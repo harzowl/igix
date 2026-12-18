@@ -16,6 +16,9 @@ pub(crate) struct PendingPlacement {
     /// Stable raw task index.
     pub raw_task_index: usize,
 
+    /// Model instance index within the owning raw task.
+    pub model_instance_index: usize,
+
     /// Raw task position triple.
     pub position: ObjectPosition,
 
@@ -34,6 +37,7 @@ pub(crate) fn collect_pending_placements(mission: &MissionData) -> Vec<PendingPl
         pending.push(PendingPlacement {
             kind: PlacementKind::Building,
             raw_task_index: building.header.raw_task_index,
+            model_instance_index: 0,
             position: building.position,
             orientation: building.orientation,
             model_name: building.model.clone(),
@@ -44,6 +48,7 @@ pub(crate) fn collect_pending_placements(mission: &MissionData) -> Vec<PendingPl
         pending.push(PendingPlacement {
             kind: PlacementKind::RigidObject,
             raw_task_index: rigid.header.raw_task_index,
+            model_instance_index: 0,
             position: rigid.position,
             orientation: rigid.orientation,
             model_name: rigid.model.clone(),
@@ -54,6 +59,7 @@ pub(crate) fn collect_pending_placements(mission: &MissionData) -> Vec<PendingPl
         pending.push(PendingPlacement {
             kind: PlacementKind::Door,
             raw_task_index: door.header.raw_task_index,
+            model_instance_index: 0,
             position: door.position_start,
             orientation: door.orientation,
             model_name: door.model.clone(),
@@ -85,6 +91,7 @@ pub(crate) fn build_placement(
         model_name: entry.model_name,
         mesh_index,
         raw_task_index: entry.raw_task_index,
+        model_instance_index: entry.model_instance_index,
         transform,
         source_position,
         render_bounds,
@@ -116,6 +123,7 @@ pub(crate) fn build_generated_placement(
         model_name: model_name.to_owned(),
         mesh_index,
         raw_task_index,
+        model_instance_index: 0,
         transform: SceneTransform {
             translation: zero,
             rotation: SceneRotation::identity(),

@@ -9,7 +9,8 @@ use igix_test_support::corpus_root;
 use igix_world::{TerrainPass, WorldScene, build_world, load_world};
 
 use support::corpus_checks::{
-    verify_lighting, verify_models, verify_spawn_and_sky, verify_terrain,
+    verify_level3_interior_lightmaps, verify_lighting, verify_models, verify_spawn_and_sky,
+    verify_terrain,
 };
 
 fn level1_data() -> (DataRoot, MissionData) {
@@ -20,11 +21,19 @@ fn level1_data() -> (DataRoot, MissionData) {
     (root, data)
 }
 
-fn level1_world_scene() -> WorldScene {
+fn world_scene(level_path: &str) -> WorldScene {
     let root = DataRoot::open(corpus_root()).expect("valid retail data root");
-    let mission = MissionPath::parse("location0/level1").expect("valid mission path");
+    let mission = MissionPath::parse(level_path).expect("valid mission path");
 
-    load_world(&root, &mission).expect("level1 static world assembly")
+    load_world(&root, &mission).expect("static world assembly")
+}
+
+fn level1_world_scene() -> WorldScene {
+    world_scene("location0/level1")
+}
+
+fn level3_world_scene() -> WorldScene {
+    world_scene("location0/level3")
 }
 
 #[test]
@@ -135,9 +144,7 @@ fn level1_terrain_lod_cut_covers_mission_region() {
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn level3_terrain_discards_cut_underground_access_holes() {
-    let root = DataRoot::open(corpus_root()).expect("valid retail data root");
-    let mission = MissionPath::parse("location0/level3").expect("valid mission path");
-    let scene = load_world(&root, &mission).expect("level3 static world assembly");
+    let scene = level3_world_scene();
 
     assert_eq!(scene.terrain.discards.len(), 14);
     assert_eq!(
@@ -187,6 +194,14 @@ fn level3_terrain_discards_cut_underground_access_holes() {
             }
         }
     }
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn level3_interior_buildings_bind_multi_model_lightmap_sets() {
+    let scene = level3_world_scene();
+
+    verify_level3_interior_lightmaps(&scene);
 }
 
 #[test]

@@ -201,6 +201,7 @@ fn build_attachment_placement(
         model_name: model_name.to_owned(),
         mesh_index,
         raw_task_index: parent.raw_task_index,
+        model_instance_index: parent.model_instance_index,
         transform,
         source_position: parent.source_position,
         render_bounds,

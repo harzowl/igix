@@ -311,7 +311,7 @@ fn load_placement_lightmaps(
     )?;
 
     for placement in &mut models.placements {
-        let key = (placement.raw_task_index, placement.attachment_path.clone());
+        let key = crate::object_lightmap::placement_key(placement);
 
         placement.lightmap = lightmaps.bindings.get(&key).cloned();
     }

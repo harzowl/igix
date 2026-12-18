@@ -236,6 +236,7 @@ fn placement(origin: (f32, f32, f32), task_index: usize) -> ModelPlacement {
         model_name: "prop".to_owned(),
         mesh_index: 0,
         raw_task_index: task_index,
+        model_instance_index: 0,
         transform: SceneTransform {
             translation: RenderPosition {
                 x: origin.0,

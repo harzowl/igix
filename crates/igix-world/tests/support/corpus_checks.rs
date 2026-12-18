@@ -231,6 +231,12 @@ fn verify_model_meshes(scene: &WorldScene) {
     }));
 }
 
+/// Checks level-3 interior building, attachment and multi-model camera bindings.
+pub fn verify_level3_interior_lightmaps(scene: &WorldScene) {
+    object_lightmaps::verify_level3_building_bindings(scene);
+    object_lightmaps::verify_level3_security_camera_bindings(scene);
+}
+
 pub fn verify_terrain(scene: &WorldScene) {
     let terrain = &scene.terrain;
     let root = &terrain.cells[1];
