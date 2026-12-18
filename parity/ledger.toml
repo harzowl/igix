@@ -19,6 +19,7 @@ tests = [
   { tier = "unit", reference = "crates/igix-formats-ilff/src/tests/mod.rs::container_handles_alignment_thirty_two_and_extension_padding" },
   { tier = "unit", reference = "crates/igix-formats-ilff/src/tests/mod.rs::container_rejects_bad_magic_short_input_and_bad_root_fields" },
   { tier = "unit", reference = "crates/igix-formats-ilff/src/tests/mod.rs::container_rejects_invalid_chunk_bounds" },
+  { tier = "property", reference = "crates/igix-formats-ilff/tests/hostile.rs::hostile_ilff_inputs_never_panic" },
   { tier = "corpus", reference = "crates/igix-formats-ilff/tests/corpus.rs::parses_all_retail_res_and_fnt_files" },
 ]
 provisional_notes = [
@@ -37,6 +38,7 @@ tests = [
   { tier = "unit", reference = "crates/igix-formats-ilff/src/tests/mod.rs::resource_archive_pairs_names_with_all_value_kinds" },
   { tier = "unit", reference = "crates/igix-formats-ilff/src/tests/mod.rs::resource_archive_rejects_malformed_entries" },
   { tier = "unit", reference = "crates/igix-formats-ilff/src/tests/mod.rs::font_container_is_not_a_resource_archive" },
+  { tier = "property", reference = "crates/igix-formats-ilff/tests/hostile.rs::hostile_ilff_inputs_never_panic" },
   { tier = "corpus", reference = "crates/igix-formats-ilff/tests/corpus.rs::mission_archive_entry_counts_match_research" },
 ]
 provisional_notes = [
@@ -80,6 +82,7 @@ tests = [
   { tier = "unit", reference = "crates/igix-formats-loop/src/tests/mod.rs::legacy_version_two_decodes_rgb555" },
   { tier = "unit", reference = "crates/igix-formats-loop/src/tests/mod.rs::version_nine_parses_atlas_blocks_and_trailer" },
   { tier = "unit", reference = "crates/igix-formats-loop/src/tests/mod.rs::dispatcher_rejects_bad_magic_version_and_short_input" },
+  { tier = "property", reference = "crates/igix-formats-loop/tests/hostile.rs::hostile_loop_inputs_never_panic" },
   { tier = "corpus", reference = "crates/igix-formats-loop/tests/corpus.rs::parses_all_standalone_retail_tex_files" },
 ]
 provisional_notes = [
@@ -118,6 +121,7 @@ implementation = ["crates/igix-formats-loop/src/terrain.rs"]
 tests = [
   { tier = "unit", reference = "crates/igix-formats-loop/src/tests/mod.rs::version_nine_parses_atlas_blocks_and_trailer" },
   { tier = "unit", reference = "crates/igix-formats-loop/src/tests/mod.rs::version_nine_rejects_bad_tables_trailers_and_blocks" },
+  { tier = "property", reference = "crates/igix-formats-loop/tests/hostile.rs::hostile_loop_inputs_never_panic" },
   { tier = "corpus", reference = "crates/igix-formats-loop/tests/corpus.rs::level1_terrain_and_sky_layers_match_measured_shape" },
 ]
 provisional_notes = [
@@ -154,6 +158,7 @@ implementation = [
 tests = [
   { tier = "unit", reference = "crates/igix-formats-mtp/src/tests/mod.rs::form_and_container_bounds_fail_with_structured_kinds" },
   { tier = "unit", reference = "crates/igix-formats-mtp/src/tests/mod.rs::package_resolves_models_textures_and_preserves_unknown_chunks" },
+  { tier = "property", reference = "crates/igix-formats-mtp/tests/hostile.rs::hostile_mtp_inputs_never_panic" },
   { tier = "corpus", reference = "crates/igix-formats-mtp/tests/corpus.rs::parses_all_retail_mtp_packages_and_matches_dat_mirrors" },
 ]
 provisional_notes = [
@@ -198,6 +203,7 @@ implementation = [
 tests = [
   { tier = "unit", reference = "crates/igix-formats-ilff/src/tests/mod.rs::generic_container_preserves_unrecognised_form_bytes" },
   { tier = "unit", reference = "crates/igix-formats-mef/src/tests/mod.rs::container_and_required_chunk_failures_are_structured" },
+  { tier = "property", reference = "crates/igix-formats-mef/tests/hostile.rs::hostile_mef_inputs_never_panic" },
   { tier = "corpus", reference = "crates/igix-formats-mef/tests/corpus.rs::mission_model_archives_match_measured_geometry_distribution" },
 ]
 provisional_notes = [
@@ -302,6 +308,7 @@ implementation = ["crates/igix-formats-terrain/src/geometry.rs"]
 tests = [
   { tier = "unit", reference = "crates/igix-formats-terrain/src/tests/geometry.rs::geometry_decodes_blocks_triangles_packed_vertices_and_references" },
   { tier = "unit", reference = "crates/igix-formats-terrain/src/tests/geometry.rs::geometry_rejects_malformed_headers_bounds_and_indices" },
+  { tier = "property", reference = "crates/igix-formats-terrain/tests/hostile.rs::hostile_terrain_inputs_never_panic" },
   { tier = "corpus", reference = "crates/igix-formats-terrain/tests/corpus.rs::level1_control_tree_and_geometry_match_measured_invariants" },
   { tier = "corpus", reference = "crates/igix-formats-terrain/tests/corpus.rs::location0_levels_parse_all_supported_terrain_families" },
 ]
@@ -580,6 +587,7 @@ tests = [
   { tier = "unit", reference = "crates/igix-qvm/src/tests/mod.rs::call_records_typed_arguments_and_preserves_script_pc" },
   { tier = "unit", reference = "crates/igix-qvm/src/tests/mod.rs::each_recording_callback_name_maps_to_its_kind" },
   { tier = "corpus", reference = "crates/igix-qvm/tests/corpus.rs::all_14_bootstrap_scripts_run_with_aggregate_callback_counts" },
+  { tier = "corpus", reference = "crates/igix-qvm/tests/corpus.rs::level1_bootstrap_scripts_match_measured_callback_counts" },
 ]
 provisional_notes = [
   "Host is intentionally schema-free and records generic script path, PC, callback kind and typed values; typed interpretation lives in igix-mission.",
@@ -633,6 +641,7 @@ implementation = [
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-mission/src/tests/extraction.rs::extracts_manifest_declarations_and_lossless_raw_tasks" },
+  { tier = "unit", reference = "crates/igix-mission/src/tests/extraction.rs::unknown_task_types_and_trailing_arguments_remain_non_fatal" },
   { tier = "corpus", reference = "crates/igix-mission/tests/corpus.rs::level1_raw_tasks_preserve_unknown_types_and_trailing_units" },
 ]
 provisional_notes = [
@@ -775,6 +784,7 @@ implementation = [
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-mission/src/tests/extraction.rs::extracts_manifest_declarations_and_lossless_raw_tasks" },
+  { tier = "unit", reference = "crates/igix-mission/src/tests/extraction.rs::unknown_task_types_and_trailing_arguments_remain_non_fatal" },
   { tier = "corpus", reference = "crates/igix-mission/tests/corpus.rs::level1_raw_tasks_preserve_unknown_types_and_trailing_units" },
 ]
 provisional_notes = [
@@ -1190,11 +1200,17 @@ tests = [
   { tier = "unit", reference = "crates/igix-settings/tests/schema.rs::dedicated_option_and_set_conflict" },
   { tier = "unit", reference = "crates/igix-settings/tests/schema.rs::missing_required_setting_names_dotted_path" },
   { tier = "unit", reference = "crates/igix-settings/tests/schema.rs::unknown_setting_suggests_closest_path" },
+  { tier = "unit", reference = "crates/igix-settings/tests/schema.rs::invalid_toml_is_rejected" },
+  { tier = "unit", reference = "crates/igix-settings/tests/schema.rs::missing_default_config_file_is_ignored" },
   { tier = "unit", reference = "apps/igix-app/tests/cli.rs::dedicated_flag_and_set_conflict_is_a_usage_error" },
   { tier = "unit", reference = "apps/igix-app/tests/cli.rs::invalid_control_value_is_a_usage_error" },
+  { tier = "unit", reference = "apps/igix-app/tests/cli.rs::unknown_flag_is_a_usage_error" },
+  { tier = "unit", reference = "apps/igix-app/tests/cli.rs::missing_explicit_config_is_a_usage_error" },
+  { tier = "unit", reference = "apps/igix-app/tests/cli.rs::invalid_toml_config_is_a_usage_error" },
+  { tier = "unit", reference = "apps/igix-app/tests/cli.rs::unknown_config_key_is_a_usage_error" },
 ]
 provisional_notes = [
-  "Settings and CLI errors exit 2 before data loading; runtime precedence remains provisional until maintainer playtest.",
+  "Settings and CLI errors exit 2 before data loading; default-file absence, malformed TOML, unknown keys and missing explicit config files are covered by synthetic tests.",
 ]
 
 [[capability]]
@@ -1230,10 +1246,12 @@ implementation = [
 tests = [
   { tier = "unit", reference = "apps/igix-app/tests/cli.rs::data_root_without_missions_fails_before_window_with_exit_one" },
   { tier = "unit", reference = "apps/igix-app/tests/cli.rs::missing_game_dir_fails_at_asset_stage_with_exit_one" },
+  { tier = "unit", reference = "apps/igix-app/tests/cli.rs::file_game_dir_fails_at_asset_stage_with_exit_one" },
   { tier = "unit", reference = "apps/igix-app/tests/cli.rs::missing_mission_script_reports_logical_path_and_exit_one" },
+  { tier = "corpus", reference = "crates/igix/tests/corpus.rs::level1_host_summary_and_texture_archives_match_invariants" },
 ]
 provisional_notes = [
-  "The app validates the root and missions directory before loading; IGI.exe is never checked or fingerprinted. Full mission and archive validation lands with the corpus suite.",
+  "The app validates the root and missions directory before loading and IGI.exe is never checked or fingerprinted; the opt-in corpus suite validates the full level1 input set.",
 ]
 
 [[capability]]
@@ -1250,6 +1268,7 @@ implementation = [
 tests = [
   { tier = "unit", reference = "crates/igix-host/src/tests/session.rs::prepare_rejects_invalid_settings_before_window_or_state" },
   { tier = "unit", reference = "apps/igix-app/tests/cli.rs::data_root_without_missions_fails_before_window_with_exit_one" },
+  { tier = "unit", reference = "apps/igix-app/tests/cli.rs::file_game_dir_fails_at_asset_stage_with_exit_one" },
   { tier = "unit", reference = "apps/igix-app/tests/cli.rs::malformed_mission_script_reports_format_stage_and_exit_one" },
 ]
 provisional_notes = [
@@ -1273,6 +1292,7 @@ tests = [
   { tier = "unit", reference = "crates/igix-core/src/tests/mod.rs::mission_path_accepts_relative_location_and_level" },
   { tier = "unit", reference = "apps/igix-app/tests/cli.rs::invalid_mission_path_is_a_usage_error" },
   { tier = "unit", reference = "crates/igix-host/src/tests/session.rs::prepare_wires_settings_into_window_camera_hud_and_hints" },
+  { tier = "corpus", reference = "crates/igix/tests/corpus.rs::level1_host_summary_and_texture_archives_match_invariants" },
 ]
 provisional_notes = [
   "The validated mission path selects the loaded mission and drives the window title and HUD; other missions remain corpus-smoke only until the level1 playtest gate.",
@@ -1367,9 +1387,10 @@ tests = [
   { tier = "unit", reference = "crates/igix-host/src/tests/hud.rs::hud_bounds_latest_diagnostic_to_one_short_line" },
   { tier = "unit", reference = "crates/igix-host/src/tests/hud.rs::frame_timing_smooths_valid_samples_and_ignores_invalid" },
   { tier = "unit", reference = "crates/igix-host/src/tests/session.rs::prepare_wires_settings_into_window_camera_hud_and_hints" },
+  { tier = "corpus", reference = "crates/igix/tests/corpus.rs::level1_host_summary_and_texture_archives_match_invariants" },
 ]
 provisional_notes = [
-  "The overlay is a text-only Bevy UI node fed from captured load stats and camera/frame state; layout, legibility and exact displayed fields remain provisional until playtest.",
+  "The overlay is a text-only Bevy UI node fed from captured load stats and camera/frame state; corpus checks cover required level1 counts, layout and legibility remain provisional until playtest.",
 ]
 
 [[capability]]
