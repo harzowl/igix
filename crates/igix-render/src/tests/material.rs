@@ -18,6 +18,7 @@ fn material_modes_and_depth_bias_order_match_legacy_passes() {
     let lighting = ModelLighting::from_world(&scene);
     let model = ModelMaterial::new(
         Handle::<Image>::default(),
+        Handle::<Image>::default(),
         MaterialDrawState::model_section(),
         lighting.model_uniform(&MaterialDrawState::model_section()),
     );
@@ -77,6 +78,7 @@ fn model_uniform_maps_lighting_alpha_test_and_fog_flags() {
     assert!(approx(uniform.fog.x, 0.1 * 4.096));
     assert_eq!(uniform.fog.y, 1.0);
     assert_eq!(uniform.light_direction.w, 1.0);
+    assert_eq!(uniform.lightmap.x, 0.0);
     assert!(approx(uniform.ambient.x, 0.3));
     state.alpha_test = AlphaTest::Disabled;
     state.lighting_enabled = false;
@@ -134,6 +136,7 @@ fn model_material_keeps_static_fog_constants() {
     let lighting = ModelLighting::from_world(&scene);
     let material = ModelMaterial::new(
         Handle::default(),
+        Handle::default(),
         MaterialDrawState::model_section(),
         ModelUniform {
             ambient: lighting.ambient,
@@ -143,6 +146,7 @@ fn model_material_keeps_static_fog_constants() {
             fog_colour: lighting.fog_colour,
             fog: bevy::math::Vec4::new(lighting.fog_rate, 1.0, 0.0, 0.0),
             alpha: bevy::math::Vec4::ZERO,
+            lightmap: bevy::math::Vec4::ZERO,
         },
     );
 

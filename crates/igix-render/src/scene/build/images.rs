@@ -14,6 +14,9 @@ pub(crate) struct TextureTable {
     /// Global image index of the first model texture.
     model_base: usize,
 
+    /// Global image index of the first object lightmap page texture.
+    object_lightmap_base: usize,
+
     /// Global image index of the first terrain atlas texture.
     terrain_base: usize,
 
@@ -29,6 +32,7 @@ impl TextureTable {
     pub(crate) fn build(world: &WorldScene) -> Self {
         let total = 1
             + world.model_textures.len()
+            + world.object_lightmap_textures.len()
             + world.terrain_textures.len()
             + world.lightmap_textures.len()
             + world.sky.textures.len();
@@ -39,6 +43,10 @@ impl TextureTable {
         let model_base = images.len();
 
         append_textures(&mut images, &world.model_textures);
+
+        let object_lightmap_base = images.len();
+
+        append_textures(&mut images, &world.object_lightmap_textures);
 
         let terrain_base = images.len();
 
@@ -55,6 +63,7 @@ impl TextureTable {
         Self {
             images,
             model_base,
+            object_lightmap_base,
             terrain_base,
             lightmap_base,
             sky_base,
@@ -67,6 +76,11 @@ impl TextureTable {
             Some(index) => self.model_base + index,
             None => 0,
         }
+    }
+
+    /// Returns the global image index for one object lightmap page.
+    pub(crate) fn object_lightmap_index(&self, index: usize) -> usize {
+        self.object_lightmap_base + index
     }
 
     /// Returns the global image index for one terrain atlas block.

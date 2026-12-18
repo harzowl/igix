@@ -207,14 +207,20 @@ fn spawn_placements(
     meshes: &[Handle<Mesh>],
     images: &[Handle<Image>],
 ) {
-    let mut cache: Vec<(usize, MaterialDrawState, Handle<ModelMaterial>)> = Vec::new();
+    let mut cache: Vec<(
+        usize,
+        MaterialDrawState,
+        Option<usize>,
+        Handle<ModelMaterial>,
+    )> = Vec::new();
 
     for placement in &plan.placements {
         let Some(model) = plan.model_meshes.get(placement.mesh_index) else {
             continue;
         };
 
-        let sections = build_placement_sections(context, plan, model, images, &mut cache);
+        let sections =
+            build_placement_sections(context, plan, placement, model, images, &mut cache);
         spawn_placement_entities(context, placement, &sections, meshes);
     }
 }
@@ -223,15 +229,28 @@ fn spawn_placements(
 fn build_placement_sections(
     context: &mut SpawnContext<'_, '_>,
     plan: &ScenePlan,
+    placement: &PlacementPlan,
     model: &ModelMeshPlan,
     images: &[Handle<Image>],
-    cache: &mut Vec<(usize, MaterialDrawState, Handle<ModelMaterial>)>,
+    cache: &mut Vec<(
+        usize,
+        MaterialDrawState,
+        Option<usize>,
+        Handle<ModelMaterial>,
+    )>,
 ) -> Vec<(usize, Handle<ModelMaterial>)> {
     model
         .sections
         .iter()
         .map(|section| {
-            let handle = shared_model_material(context, plan, section, images, cache);
+            let lightmap_image = section.lightmap_page.and_then(|page| {
+                placement
+                    .lightmap_texture_indices
+                    .get(usize::from(page))
+                    .copied()
+            });
+            let handle =
+                shared_model_material(context, plan, section, lightmap_image, images, cache);
 
             (section.mesh_index, handle)
         })
@@ -243,24 +262,32 @@ fn shared_model_material(
     context: &mut SpawnContext<'_, '_>,
     plan: &ScenePlan,
     section: &crate::scene::ModelSectionPlan,
+    lightmap_image: Option<usize>,
     images: &[Handle<Image>],
-    cache: &mut Vec<(usize, MaterialDrawState, Handle<ModelMaterial>)>,
+    cache: &mut Vec<(
+        usize,
+        MaterialDrawState,
+        Option<usize>,
+        Handle<ModelMaterial>,
+    )>,
 ) -> Handle<ModelMaterial> {
-    let key = (section.texture_index, section.state);
+    let key = (section.texture_index, section.state, lightmap_image);
 
-    if let Some((_, _, handle)) = cache
-        .iter()
-        .find(|(texture, state, _)| *texture == key.0 && *state == key.1)
-    {
+    if let Some((_, _, _, handle)) = cache.iter().find(|(texture, state, lightmap, _)| {
+        *texture == key.0 && *state == key.1 && *lightmap == key.2
+    }) {
         return handle.clone();
     }
 
-    let uniform = plan.model_lighting.model_uniform(&section.state);
+    let mut uniform = plan.model_lighting.model_uniform(&section.state);
+    uniform.lightmap.x = if lightmap_image.is_some() { 1.0 } else { 0.0 };
+
     let texture = images[section.texture_index].clone();
-    let material = ModelMaterial::new(texture, section.state, uniform);
+    let lightmap = images[lightmap_image.unwrap_or(0)].clone();
+    let material = ModelMaterial::new(texture, lightmap, section.state, uniform);
     let handle = context.model_materials.add(material);
 
-    cache.push((key.0, key.1, handle.clone()));
+    cache.push((key.0, key.1, key.2, handle.clone()));
 
     handle
 }

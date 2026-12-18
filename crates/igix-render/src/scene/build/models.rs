@@ -64,10 +64,10 @@ pub(crate) fn build_models(world: &WorldScene, textures: &TextureTable) -> Model
             .map_or(0, |model| model.sections.len());
 
         result.entity_count += section_count;
-        result.placements.push(build_placement(placement));
+        result.placements.push(build_placement(placement, textures));
     }
 
-    result.material_count = count_shared_materials(&result.plans);
+    result.material_count = count_shared_materials(&result.plans, &result.placements);
 
     result
 }
@@ -94,6 +94,7 @@ fn build_model_plan(
         sections.push(ModelSectionPlan {
             mesh_index,
             texture_index: textures.model_index(section.texture_index),
+            lightmap_page: section.lightmap_page,
             state: section.draw_state,
         });
     }
@@ -101,21 +102,47 @@ fn build_model_plan(
     ModelMeshPlan { sections }
 }
 
-/// Builds one static placement transform descriptor.
-fn build_placement(placement: &igix_world::ModelPlacement) -> PlacementPlan {
+/// Builds one static placement transform descriptor and its lightmap image list.
+fn build_placement(
+    placement: &igix_world::ModelPlacement,
+    textures: &TextureTable,
+) -> PlacementPlan {
+    let lightmap_texture_indices = placement
+        .lightmap
+        .as_ref()
+        .map(|binding| {
+            binding
+                .page_texture_indices
+                .iter()
+                .map(|index| textures.object_lightmap_index(*index))
+                .collect()
+        })
+        .unwrap_or_default();
+
     PlacementPlan {
         transform: crate::camera::placement_transform(&placement.transform),
         mesh_index: placement.mesh_index,
+        lightmap_texture_indices,
     }
 }
 
-/// Counts unique shared texture-and-state materials across all models.
-fn count_shared_materials(plans: &[ModelMeshPlan]) -> usize {
-    let mut keys: Vec<(usize, MaterialDrawState)> = Vec::new();
+/// Counts unique shared texture, state and lightmap-page materials across placements.
+fn count_shared_materials(plans: &[ModelMeshPlan], placements: &[PlacementPlan]) -> usize {
+    let mut keys: Vec<(usize, MaterialDrawState, Option<usize>)> = Vec::new();
 
-    for model in plans {
+    for placement in placements {
+        let Some(model) = plans.get(placement.mesh_index) else {
+            continue;
+        };
+
         for section in &model.sections {
-            let key = (section.texture_index, section.state);
+            let lightmap = section.lightmap_page.and_then(|page| {
+                placement
+                    .lightmap_texture_indices
+                    .get(usize::from(page))
+                    .copied()
+            });
+            let key = (section.texture_index, section.state, lightmap);
 
             if !keys.contains(&key) {
                 keys.push(key);

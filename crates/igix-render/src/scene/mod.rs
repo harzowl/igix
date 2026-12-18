@@ -108,7 +108,11 @@ static RENDER_PROVISIONAL_MARKERS: &[ProvisionalMarker] = &[
     },
     ProvisionalMarker {
         capability: "render.vertex_lighting",
-        note: "Model Gouraud direction sign, front/back colour use and category attribution await playtest.",
+        note: "Unlightmapped model Gouraud direction sign, front/back colour use and category attribution await playtest; lightmapped format-3 sections use their baked .olm page instead.",
+    },
+    ProvisionalMarker {
+        capability: "render.object_lightmaps",
+        note: "Lightmapped format-3 sections sample the placement's .olm page with the secondary UV set and multiply texture by baked light; higher LODs, ATTA magic objects and retail accept-test timestamps remain deferred.",
     },
     ProvisionalMarker {
         capability: "render.fog",

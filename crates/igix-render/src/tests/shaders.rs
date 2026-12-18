@@ -38,6 +38,9 @@ fn shader_sources_declare_material_bindings_and_legacy_features() {
     assert!(model.contains("bevy_pbr::render::"));
     assert!(model.contains("mesh_functions"));
     assert!(model.contains("@group(3) @binding(0)"));
+    assert!(model.contains("@group(3) @binding(3) var lightmap_texture"));
+    assert!(model.contains("material.lightmap.x > 0.5"));
+    assert!(model.contains("textureSample(lightmap_texture, lightmap_sampler, input.lightmap_uv)"));
     assert!(model.contains("discard"));
     assert!(model.contains("view_from_world"));
     assert!(model.contains("exp(-depth * material.fog.x)"));
