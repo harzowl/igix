@@ -31,7 +31,7 @@ impl ChunkTag {
     }
 }
 
-/// Root form kind of an ILFF container.
+/// Root form kind of a validated resource or font container.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum IlffForm {
     /// Resource archive form `IRES`.
@@ -112,9 +112,13 @@ impl<'a> Chunk<'a> {
     }
 }
 
-/// Parsed ILFF container borrowing the complete input.
+/// Generic ILFF container with an uninterpreted root form.
+///
+/// Inner model containers store a reversed form and reversed tags, so callers
+/// that own those conventions parse the shared framing here and interpret tags
+/// themselves.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct IlffFile<'a> {
+pub struct IlffContainer<'a> {
     /// Complete input bytes preserved for lossless inspection.
     bytes: &'a [u8],
 
@@ -127,8 +131,8 @@ pub struct IlffFile<'a> {
     /// Reserved header word from offset 12.
     reserved: u32,
 
-    /// Root form kind.
-    form: IlffForm,
+    /// Raw four-byte form from root header offset 16.
+    form_bytes: [u8; 4],
 
     /// Chunks in chain order.
     chunks: Vec<Chunk<'a>>,
@@ -137,8 +141,8 @@ pub struct IlffFile<'a> {
     root_trailing_start: usize,
 }
 
-impl<'a> IlffFile<'a> {
-    /// Parses an ILFF root header and its chunk chain.
+impl<'a> IlffContainer<'a> {
+    /// Parses a root header and chunk chain without restricting the form bytes.
     pub fn parse(bytes: &'a [u8]) -> Result<Self, IlffError> {
         if bytes.len() < ROOT_HEADER_SIZE {
             return Err(IlffError::new(IlffErrorKind::TooShort, 0));
@@ -161,12 +165,7 @@ impl<'a> IlffFile<'a> {
         }
 
         let reserved = read_header_u32(bytes, 12)?;
-        let form = match &bytes[16..20] {
-            b"IRES" => IlffForm::Resources,
-            b"FONT" => IlffForm::Font,
-            _ => return Err(IlffError::new(IlffErrorKind::UnsupportedForm, 16)),
-        };
-
+        let form_bytes = [bytes[16], bytes[17], bytes[18], bytes[19]];
         let start = align_up(ROOT_HEADER_SIZE, root_alignment)
             .ok_or_else(|| IlffError::new(IlffErrorKind::InvalidAlignment, 8))?;
 
@@ -245,7 +244,7 @@ impl<'a> IlffFile<'a> {
             root_size,
             root_alignment,
             reserved,
-            form,
+            form_bytes,
             chunks,
             root_trailing_start,
         })
@@ -275,10 +274,10 @@ impl<'a> IlffFile<'a> {
         self.reserved
     }
 
-    /// Returns the root form kind.
+    /// Returns the raw four bytes stored at root header offset 16.
     #[must_use]
-    pub fn form(&self) -> IlffForm {
-        self.form
+    pub fn form_bytes(&self) -> &[u8; 4] {
+        &self.form_bytes
     }
 
     /// Returns all parsed chunks in chain order.
@@ -297,6 +296,78 @@ impl<'a> IlffFile<'a> {
     #[must_use]
     pub fn file_trailing(&self) -> &'a [u8] {
         &self.bytes[self.root_size..]
+    }
+}
+
+/// Parsed ILFF container borrowing the complete input.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IlffFile<'a> {
+    /// Generic container framing.
+    container: IlffContainer<'a>,
+
+    /// Recognised root form kind.
+    form: IlffForm,
+}
+
+impl<'a> IlffFile<'a> {
+    /// Parses an ILFF root header and its chunk chain.
+    pub fn parse(bytes: &'a [u8]) -> Result<Self, IlffError> {
+        let container = IlffContainer::parse(bytes)?;
+        let form = match container.form_bytes() {
+            b"IRES" => IlffForm::Resources,
+            b"FONT" => IlffForm::Font,
+            _ => return Err(IlffError::new(IlffErrorKind::UnsupportedForm, 16)),
+        };
+
+        Ok(Self { container, form })
+    }
+
+    /// Returns the complete original input bytes.
+    #[must_use]
+    pub fn bytes(&self) -> &'a [u8] {
+        self.container.bytes()
+    }
+
+    /// Returns the declared root region size.
+    #[must_use]
+    pub fn root_size(&self) -> usize {
+        self.container.root_size()
+    }
+
+    /// Returns the power-of-two root alignment used to locate the first chunk.
+    #[must_use]
+    pub fn root_alignment(&self) -> u32 {
+        self.container.root_alignment()
+    }
+
+    /// Returns the reserved root header word.
+    #[must_use]
+    pub fn reserved(&self) -> u32 {
+        self.container.reserved()
+    }
+
+    /// Returns the root form kind.
+    #[must_use]
+    pub fn form(&self) -> IlffForm {
+        self.form
+    }
+
+    /// Returns all parsed chunks in chain order.
+    #[must_use]
+    pub fn chunks(&self) -> &[Chunk<'a>] {
+        self.container.chunks()
+    }
+
+    /// Returns bytes inside the root region after the chunk chain.
+    #[must_use]
+    pub fn root_trailing(&self) -> &'a [u8] {
+        self.container.root_trailing()
+    }
+
+    /// Returns bytes after the declared root region.
+    #[must_use]
+    pub fn file_trailing(&self) -> &'a [u8] {
+        self.container.file_trailing()
     }
 }
 

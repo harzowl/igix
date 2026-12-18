@@ -24,6 +24,53 @@ pub fn write_u32_le(bytes: &mut [u8], offset: usize, value: u32) {
     bytes[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
 }
 
+/// Builds a synthetic ILFF container with four-byte chunk alignment.
+///
+/// Tags are copied exactly as supplied, so callers constructing inner MEF
+/// containers must pass already reversed stored tags. The returned slice is
+/// aligned to the supplied alignment and contains zeroed padding between chunks.
+#[must_use]
+pub fn build_ilff_container(
+    alignment: u32,
+    form: &[u8; 4],
+    chunks: &[(&[u8; 4], &[u8])],
+) -> Vec<u8> {
+    let alignment = alignment as usize;
+    let start = (20 + alignment - 1) & !(alignment - 1);
+    let mut positions = Vec::with_capacity(chunks.len());
+    let mut position = start;
+
+    for (_, payload) in chunks {
+        position = (position + 3) & !3;
+        positions.push(position);
+        position = (position + 16 + payload.len() + 3) & !3;
+    }
+
+    let root_size = position.max(start);
+    let mut bytes = vec![0_u8; root_size];
+
+    bytes[0..4].copy_from_slice(b"ILFF");
+    write_u32_le(&mut bytes, 4, root_size as u32);
+    write_u32_le(&mut bytes, 8, alignment as u32);
+    bytes[16..20].copy_from_slice(form);
+
+    for (index, (tag, payload)) in chunks.iter().enumerate() {
+        let chunk_start = positions[index];
+        let payload_offset = chunk_start + 16;
+        let next_offset = positions
+            .get(index + 1)
+            .map_or(0, |next| (next - chunk_start) as u32);
+
+        bytes[chunk_start..chunk_start + 4].copy_from_slice(*tag);
+        write_u32_le(&mut bytes, chunk_start + 4, payload.len() as u32);
+        write_u32_le(&mut bytes, chunk_start + 8, 4);
+        write_u32_le(&mut bytes, chunk_start + 12, next_offset);
+        bytes[payload_offset..payload_offset + payload.len()].copy_from_slice(payload);
+    }
+
+    bytes
+}
+
 /// Returns the retail corpus root, requiring `IGIX_CORPUS_DIR`.
 ///
 /// Ignored corpus tests call this only when the maintainer explicitly runs

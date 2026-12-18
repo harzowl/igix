@@ -2,7 +2,7 @@
 
 use super::{
     BoundaryDiagnostic, DiagnosticStage, EnginePosition, MissionPath, RawPosition, RenderPosition,
-    read_u16_le, read_u32_le,
+    read_u16_le, read_u32_be, read_u32_le,
 };
 
 #[test]
@@ -79,6 +79,8 @@ fn byte_reads_are_bounds_checked() {
     assert_eq!(read_u16_le(&bytes, 5), None);
     assert_eq!(read_u32_le(&bytes, 3), None);
     assert_eq!(read_u32_le(&bytes, usize::MAX), None);
+    assert_eq!(read_u32_be(&bytes, 0), Some(0x3412_7856));
+    assert_eq!(read_u32_be(&bytes, 4), None);
 }
 
 #[test]
