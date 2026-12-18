@@ -823,14 +823,16 @@ summary = "Traverse the terrain control tree with orientations, active masks and
 source_refs = ["research:5", "decision:11"]
 implementation = [
   "crates/igix-world/src/terrain/control.rs",
+  "crates/igix-world/src/terrain/control/render.rs",
   "crates/igix-world/src/terrain/mod.rs",
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-world/tests/terrain_scene.rs::synthetic_world_carries_sky_lighting_and_terrain_inputs" },
+  { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_terrain_lod_cut_covers_mission_region" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_scene_matches_typed_mission_records_and_is_deterministic" },
 ]
 provisional_notes = [
-  "Breadth-first traversal records each shared control cell once with its first parent state; orientation permutation bounds and far-cutoff tuning remain provisional.",
+  "Breadth-first table traversal records each shared control record once with its first parent state for statistics, while mesh assembly walks the shared DAG spatially with a static level-15 core and level-12 outer LOD cut around mission placements; exact projected-radius LOD tuning remains provisional.",
 ]
 
 [[capability]]
@@ -849,7 +851,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_static_world_assembles_expected_invariants" },
 ]
 provisional_notes = [
-  "Leaf cells decode group A/B geometry without LOD morphing or heightmap displacement; visit cutoff tuning and group-B morph weights stay deferred.",
+  "The spatial cut decodes coarse node and leaf geometry without LOD morphing or heightmap displacement; the static core/outer level cut and group-B morph weights stay provisional.",
 ]
 
 [[capability]]
@@ -888,11 +890,12 @@ implementation = [
 tests = [
   { tier = "unit", reference = "crates/igix-world/tests/synthetic.rs::synthetic_world_is_deterministic_and_exposes_provisional_markers" },
   { tier = "unit", reference = "crates/igix-render/src/tests/mesh.rs::terrain_passes_map_uvs_masks_and_lightmap_attributes" },
+  { tier = "unit", reference = "crates/igix-render/src/tests/mesh.rs::terrain_batch_mesh_offsets_indices_across_group_concatenation" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_scene_matches_typed_mission_records_and_is_deterministic" },
   { tier = "corpus", reference = "crates/igix-render/tests/corpus.rs::level1_render_scene_plan_matches_world_invariants" },
 ]
 provisional_notes = [
-  "World emit descriptors and Bevy custom shaders execute base, additive and lightmap passes; layer-2 mask weights, lightmap palette mapping and inter-pass sorting remain provisional.",
+  "Terrain groups are batched into one mesh per pass texture and lightmap chunk before custom shaders execute base, additive and lightmap passes; layer-2 mask weights, lightmap palette mapping and inter-pass sorting remain provisional.",
 ]
 
 [[capability]]
@@ -955,13 +958,14 @@ implementation = [
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-world/tests/synthetic.rs::synthetic_world_assembles_transforms_meshes_textures_and_stats" },
-  { tier = "unit", reference = "crates/igix-render/src/tests/mesh.rs::model_section_mesh_preserves_attributes_and_indices" },
+  { tier = "unit", reference = "crates/igix-render/src/tests/mesh.rs::model_section_mesh_reverses_legacy_winding_and_preserves_attributes" },
+  { tier = "unit", reference = "crates/igix-render/src/tests/mesh.rs::model_section_mesh_reversed_legacy_triangle_faces_stored_normal" },
   { tier = "unit", reference = "crates/igix-render/src/tests/spawn.rs::spawn_scene_inserts_expected_assets_and_entities" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_scene_matches_typed_mission_records_and_is_deterministic" },
   { tier = "corpus", reference = "crates/igix-render/tests/corpus.rs::level1_render_scene_plan_matches_world_invariants" },
 ]
 provisional_notes = [
-  "Rigid formats 0 and 3 load shared per-section meshes and spawn one entity per non-empty section placement; format-1 skinning stays deferred and opaque REND blend/two-stage state words are preserved but not yet decoded.",
+  "Rigid formats 0 and 3 load shared per-section meshes, reverse legacy clockwise triangle winding for GPU back-face culling, and spawn one entity per non-empty section placement; format-1 skinning stays deferred and opaque REND blend/two-stage state words are preserved but not yet decoded.",
 ]
 
 [[capability]]
