@@ -30,7 +30,7 @@ pub(crate) struct ModelUniform {
     /// Alpha threshold and enable flag in X/Y with reserved values in Z/W.
     pub alpha: Vec4,
 
-    /// Baked lightmap enable flag in X with reserved values in YZW.
+    /// Baked lightmap enable in X and base-texture atlas enable in Y with reserved ZW.
     pub lightmap: Vec4,
 }
 

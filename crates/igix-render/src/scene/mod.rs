@@ -10,8 +10,8 @@ use igix_world::{ProvisionalMarker, SceneColor, WorldScene};
 use crate::camera::CameraSnapshot;
 
 pub(crate) use data::{
-    CloudLayerPlan, ModelMeshPlan, ModelSectionPlan, PlacementPlan, SceneAssets, ScenePlan,
-    SkyPlan, TerrainDrawPlan, initial_cloud_uniform, scene_colour_rgb,
+    CloudLayerPlan, ModelBatchPlan, SceneAssets, ScenePlan, SkyPlan, TerrainDrawPlan,
+    initial_cloud_uniform, scene_colour_rgb,
 };
 pub use stats::RenderStats;
 
@@ -108,11 +108,11 @@ static RENDER_PROVISIONAL_MARKERS: &[ProvisionalMarker] = &[
     },
     ProvisionalMarker {
         capability: "render.vertex_lighting",
-        note: "Lightmapped format-3 sections use their baked .olm page; world-baked unbound placements multiply display-space terrain-lightmap tints or vertex colours with lighting disabled, while remaining unlit models retain Gouraud direction and category uncertainty.",
+        note: "Static model batches bake placement terrain-lightmap tints or mesh vertex colours and disable uniform Gouraud lighting; the remaining directional shader path, direction sign and category attribution remain provisional.",
     },
     ProvisionalMarker {
         capability: "render.object_lightmaps",
-        note: "Lightmapped format-3 sections sample the placement's .olm page with the secondary UV set and multiply texture by baked light; higher LODs, ATTA magic objects and retail accept-test timestamps remain deferred.",
+        note: "LOD-0 placement .olm pages pack into one shared atlas with remapped secondary UVs and multiply texture by baked light; higher LODs, ATTA magic objects and retail accept-test timestamps remain deferred.",
     },
     ProvisionalMarker {
         capability: "render.fog",
@@ -128,7 +128,7 @@ static RENDER_PROVISIONAL_MARKERS: &[ProvisionalMarker] = &[
     },
     ProvisionalMarker {
         capability: "render.pass_order",
-        note: "Lightweight depth-bias ordering for sky, clouds, terrain overlays and model sections is provisional.",
+        note: "Merged model batches and a per-frame frustum/screen-size culling pass reduce draw submissions; depth-bias ordering and transparent tie-breaks remain provisional.",
     },
     ProvisionalMarker {
         capability: "render.camera_projection",

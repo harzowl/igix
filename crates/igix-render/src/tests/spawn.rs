@@ -1,8 +1,9 @@
 use bevy::camera::visibility::NoFrustumCulling;
+use bevy::mesh::Indices;
 use bevy::pbr::Material;
 use bevy::prelude::{
-    AlphaMode, App, Assets, Camera3d, ChildOf, Entity, GlobalTransform, IntoScheduleConfigs,
-    Mesh3d, Startup, Time, Transform, Update, With,
+    AlphaMode, App, Assets, Camera3d, Entity, GlobalTransform, IntoScheduleConfigs, Mesh3d,
+    Startup, Time, Transform, Update, With,
 };
 
 use crate::camera::{baseline_projection, camera_transform, spawn_camera_transform};
@@ -10,12 +11,11 @@ use crate::material::{
     CloudMaterial, ModelMaterial, SkyDomeMaterial, TerrainAdditiveMaterial, TerrainBaseMaterial,
     TerrainFogMaterial, TerrainLightmapMaterial,
 };
-use crate::mesh::model_section_mesh;
 use crate::scene::RenderSceneData;
 use crate::spawn::{TerrainDrawEntity, spawn_scene};
 use crate::systems::{
-    CameraTracking, CloudMaterialHandles, SkyDomeTarget, update_camera_tracking, update_clouds,
-    update_sky_dome, update_terrain_camera,
+    CameraTracking, CloudMaterialHandles, ObjectCullBound, SkyDomeTarget, update_camera_tracking,
+    update_clouds, update_sky_dome, update_terrain_camera,
 };
 use crate::tests::approx;
 use crate::tests::fixture;
@@ -33,9 +33,9 @@ fn spawn_scene_inserts_expected_assets_and_entities() {
     let scene = app.world().resource::<RenderSceneData>();
 
     assert!(!scene.has_pending_assets());
-    assert_eq!(asset_count::<bevy::mesh::Mesh>(&app), 8);
-    assert_eq!(asset_count::<bevy::image::Image>(&app), 5);
-    assert_eq!(asset_count::<ModelMaterial>(&app), 2);
+    assert_eq!(asset_count::<bevy::mesh::Mesh>(&app), 7);
+    assert_eq!(asset_count::<bevy::image::Image>(&app), 6);
+    assert_eq!(asset_count::<ModelMaterial>(&app), 1);
     assert_eq!(asset_count::<TerrainBaseMaterial>(&app), 1);
     assert_eq!(asset_count::<TerrainAdditiveMaterial>(&app), 1);
     assert_eq!(asset_count::<TerrainLightmapMaterial>(&app), 1);
@@ -47,10 +47,13 @@ fn spawn_scene_inserts_expected_assets_and_entities() {
         stats.sky_cloud_layer_count
     );
     assert_eq!(component_count::<TerrainDrawEntity>(&mut app), 4);
+    assert_eq!(
+        component_count::<ObjectCullBound>(&mut app),
+        stats.model_section_entity_count
+    );
     assert_eq!(component_count::<SkyDomeTarget>(&mut app), 1);
     assert_eq!(component_count::<NoFrustumCulling>(&mut app), 2);
-    assert_eq!(component_count::<ChildOf>(&mut app), 4);
-    assert_eq!(component_count::<Mesh3d>(&mut app), 11);
+    assert_eq!(component_count::<Mesh3d>(&mut app), 8);
 
     let tracking = app.world().resource::<CameraTracking>();
 
@@ -62,7 +65,6 @@ fn spawn_scene_inserts_expected_assets_and_entities() {
 fn spawn_scene_uploads_legacy_asset_attributes_and_sampler_data() {
     let world = fixture::synthetic_scene();
     let scene = RenderSceneData::from_world(&world);
-    let expected_mesh = model_section_mesh(&world.models[0].sections[0]);
     let mut app = headless_app(scene);
 
     app.update();
@@ -70,8 +72,11 @@ fn spawn_scene_uploads_legacy_asset_attributes_and_sampler_data() {
     let meshes = app.world().resource::<Assets<bevy::mesh::Mesh>>();
     let first_mesh = meshes.iter().next().map(|(_, mesh)| mesh).expect("mesh");
 
-    assert_eq!(first_mesh.count_vertices(), expected_mesh.count_vertices());
-    assert_eq!(first_mesh.indices(), expected_mesh.indices());
+    assert_eq!(first_mesh.count_vertices(), 12);
+    assert_eq!(
+        first_mesh.indices(),
+        Some(&Indices::U32(vec![0, 2, 1, 3, 5, 4, 6, 8, 7, 9, 11, 10]))
+    );
 
     let images = app.world().resource::<Assets<bevy::image::Image>>();
     let first_image = images.iter().next().map(|(_, image)| image).expect("image");

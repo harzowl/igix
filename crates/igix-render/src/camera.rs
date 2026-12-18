@@ -3,7 +3,7 @@
 use bevy::math::{Mat3, Quat, Vec3};
 use bevy::prelude::{GlobalTransform, PerspectiveProjection, Projection, Transform};
 use igix_core::RenderPosition;
-use igix_world::{PlayerSpawn, SceneRotation, SceneTransform};
+use igix_world::PlayerSpawn;
 
 /// Reads camera position, basis, aspect and vertical half-angle tangent.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -115,18 +115,4 @@ pub fn camera_transform(position: RenderPosition, yaw: f32, pitch: f32) -> Trans
 #[must_use]
 pub fn spawn_camera_transform(spawn: &PlayerSpawn) -> Transform {
     camera_transform(spawn.render_position, spawn.camera_yaw, spawn.camera_pitch)
-}
-
-/// Converts one scene placement transform into a Bevy transform.
-#[must_use]
-pub(crate) fn placement_transform(transform: &SceneTransform) -> Transform {
-    let translation = transform.translation;
-
-    Transform::from_translation(Vec3::new(translation.x, translation.y, translation.z))
-        .with_rotation(scene_rotation(transform.rotation))
-}
-
-/// Converts a world quaternion into Bevy's quaternion type.
-pub(crate) fn scene_rotation(rotation: SceneRotation) -> Quat {
-    Quat::from_xyzw(rotation.x, rotation.y, rotation.z, rotation.w)
 }

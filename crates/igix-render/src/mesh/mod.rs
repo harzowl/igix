@@ -4,7 +4,10 @@ use bevy::asset::RenderAssetUsages;
 use bevy::mesh::{Indices, Mesh};
 use bevy::render::render_resource::PrimitiveTopology;
 use igix_core::RenderPosition;
-use igix_world::{ModelMeshSection, SceneNormal, TerrainMeshGroup, TerrainPass};
+use igix_world::{SceneNormal, TerrainMeshGroup, TerrainPass, TextureCoordinate};
+
+#[cfg(test)]
+use igix_world::{ModelMeshSection, ModelVertex};
 
 mod sky;
 
@@ -14,43 +17,151 @@ pub(crate) use sky::sky_dome_mesh;
 pub(crate) use sky::sky_gradient;
 
 /// Builds one shared Bevy mesh for a single MEF material section.
+#[cfg(test)]
 #[must_use]
 pub(crate) fn model_section_mesh(section: &ModelMeshSection) -> Mesh {
-    let mut buffers = VertexBuffers::with_capacity(section.vertices.len());
+    model_section_group_mesh(&[section])
+}
 
-    for vertex in &section.vertices {
-        buffers.push_geometry(vertex.position, vertex.normal);
-        buffers.push_uv_a(vertex.uv.u, vertex.uv.v);
+/// Builds one shared Bevy mesh from same-material MEF material sections.
+#[cfg(test)]
+#[must_use]
+pub(crate) fn model_section_group_mesh(sections: &[&ModelMeshSection]) -> Mesh {
+    let vertex_count: usize = sections.iter().map(|section| section.vertices.len()).sum();
+    let index_count: usize = sections.iter().map(|section| section.indices.len()).sum();
+    let mut buffers = VertexBuffers::with_capacity(vertex_count);
+    let mut indices = Vec::with_capacity(index_count);
 
-        if let Some(uv) = vertex.secondary_uv {
-            buffers.push_uv_b(uv.u, uv.v);
-        } else {
-            buffers.push_uv_b(0.0, 0.0);
+    for section in sections {
+        let base = buffers.len();
+
+        for vertex in &section.vertices {
+            push_model_vertex(&mut buffers, vertex);
         }
 
-        let colour = vertex.colour;
+        append_reversed_indices(&mut indices, &section.indices, base);
+    }
 
+    buffers.finish(indices)
+}
+
+/// Packed base-texture atlas rectangle stored in the batch normal attribute.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct BatchAtlasRect {
+    /// Horizontal atlas offset in normalized texture units.
+    pub(crate) offset_u: f32,
+
+    /// Vertical atlas offset in normalized texture units.
+    pub(crate) offset_v: f32,
+
+    /// Horizontal page width in normalized texture units.
+    pub(crate) scale_u: f32,
+}
+
+/// Baked batch vertex colour with packed base-atlas scale V in alpha.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct BatchColour {
+    /// Red component in display space.
+    pub(crate) red: f32,
+
+    /// Green component in display space.
+    pub(crate) green: f32,
+
+    /// Blue component in display space.
+    pub(crate) blue: f32,
+
+    /// Packed base-atlas scale V.
+    pub(crate) alpha: f32,
+}
+
+/// One world-space model batch vertex carrying a base-texture atlas rectangle.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct ModelBatchVertex {
+    /// Render-local position in metres.
+    pub(crate) position: RenderPosition,
+
+    /// Packed atlas rectangle encoded as offset U, offset V and scale U.
+    pub(crate) rect: BatchAtlasRect,
+
+    /// Primary texture coordinates.
+    pub(crate) uv: TextureCoordinate,
+
+    /// Secondary lightmap-atlas texture coordinates.
+    pub(crate) uv_b: TextureCoordinate,
+
+    /// RGB baked colour and packed base-atlas scale V in alpha.
+    pub(crate) colour: BatchColour,
+}
+
+/// Builds one merged world-space model batch mesh from prepared vertices.
+#[must_use]
+pub(crate) fn model_batch_mesh(vertices: &[ModelBatchVertex], indices: &[u32]) -> Mesh {
+    let mut buffers = VertexBuffers::with_capacity(vertices.len());
+
+    for vertex in vertices {
+        buffers.push_geometry(
+            vertex.position,
+            SceneNormal {
+                x: vertex.rect.offset_u,
+                y: vertex.rect.offset_v,
+                z: vertex.rect.scale_u,
+            },
+        );
+        buffers.push_uv_a(vertex.uv.u, vertex.uv.v);
+        buffers.push_uv_b(vertex.uv_b.u, vertex.uv_b.v);
         buffers.push_colour([
-            f32::from(colour.red) / 255.0,
-            f32::from(colour.green) / 255.0,
-            f32::from(colour.blue) / 255.0,
-            f32::from(colour.alpha) / 255.0,
+            vertex.colour.red,
+            vertex.colour.green,
+            vertex.colour.blue,
+            vertex.colour.alpha,
         ]);
     }
 
-    buffers.finish(reverse_winding(&section.indices))
+    let mut reversed = Vec::with_capacity(indices.len());
+
+    append_reversed_indices(&mut reversed, indices, 0);
+
+    buffers.finish(reversed)
 }
 
-/// Reverses triangle winding from legacy clockwise front faces to GPU counter-clockwise.
-fn reverse_winding(indices: &[u32]) -> Vec<u32> {
-    let mut reversed = indices.to_vec();
-    let (triangles, _remainder) = reversed.as_chunks_mut::<3>();
+/// Appends legacy-clockwise indices as counter-clockwise GPU triangles with a base offset.
+fn append_reversed_indices(target: &mut Vec<u32>, indices: &[u32], base: usize) {
+    let (triangles, remainder) = indices.as_chunks::<3>();
+    let resolve = |index: u32| u32::try_from(base).unwrap_or(u32::MAX) + index;
 
     for triangle in triangles {
-        triangle.swap(1, 2);
+        target.extend_from_slice(&[
+            resolve(triangle[0]),
+            resolve(triangle[2]),
+            resolve(triangle[1]),
+        ]);
     }
 
-    reversed
+    for index in remainder {
+        target.push(resolve(*index));
+    }
+}
+
+/// Appends one model vertex into CPU attribute buffers.
+#[cfg(test)]
+fn push_model_vertex(buffers: &mut VertexBuffers, vertex: &ModelVertex) {
+    buffers.push_geometry(vertex.position, vertex.normal);
+    buffers.push_uv_a(vertex.uv.u, vertex.uv.v);
+
+    if let Some(uv) = vertex.secondary_uv {
+        buffers.push_uv_b(uv.u, uv.v);
+    } else {
+        buffers.push_uv_b(0.0, 0.0);
+    }
+
+    let colour = vertex.colour;
+
+    buffers.push_colour([
+        f32::from(colour.red) / 255.0,
+        f32::from(colour.green) / 255.0,
+        f32::from(colour.blue) / 255.0,
+        f32::from(colour.alpha) / 255.0,
+    ]);
 }
 
 /// Builds one terrain mesh group for its base, additive or lightmap pass.

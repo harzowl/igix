@@ -4,7 +4,7 @@ use igix_assets::DataRoot;
 use igix_core::MissionPath;
 use igix_render::RenderSceneData;
 use igix_test_support::corpus_root;
-use igix_world::{ModelMesh, TerrainPass, WorldScene, load_world};
+use igix_world::{TerrainPass, WorldScene, load_world};
 
 fn level1_world() -> WorldScene {
     let data_root = DataRoot::open(corpus_root()).expect("retail data root opens");
@@ -19,26 +19,18 @@ fn level1_render_scene_plan_matches_world_invariants() {
     let world = level1_world();
     let scene = RenderSceneData::from_world(&world);
     let stats = scene.stats();
-    let nonempty_sections = count_nonempty_sections(&world);
-    let entity_sections = count_placement_sections(&world);
 
-    assert_eq!(stats.model_section_mesh_count, nonempty_sections);
+    assert_eq!(stats.model_section_mesh_count, 4);
+    assert_eq!(stats.model_section_entity_count, 4);
     assert_eq!(stats.model_placement_count, world.placements.len());
     assert_eq!(stats.model_placement_count, 476);
-    assert_eq!(stats.model_section_entity_count, entity_sections);
-    assert!(stats.model_section_entity_count >= stats.model_section_mesh_count);
+    assert!(stats.model_section_triangle_count > 0);
     assert_eq!(stats.sky_cloud_layer_count, 2);
     assert_eq!(stats.terrain_texture_count, 18);
     assert_eq!(stats.lightmap_texture_count, 268);
 
-    let texture_tables = [
-        world.model_textures.len(),
-        world.object_lightmap_textures.len(),
-        world.terrain_textures.len(),
-        world.lightmap_textures.len(),
-        world.sky.textures.len(),
-    ];
-    let expected_images: usize = 1 + texture_tables.iter().sum::<usize>();
+    let expected_images =
+        3 + world.terrain_textures.len() + world.lightmap_textures.len() + world.sky.textures.len();
 
     assert_eq!(stats.texture_image_count, expected_images);
     verify_terrain_draws(&world, &scene);
@@ -56,26 +48,6 @@ fn level1_render_scene_plan_matches_world_invariants() {
             .any(|marker| marker.capability == "render.fog")
     );
     assert_eq!(RenderSceneData::from_world(&world).stats(), stats);
-}
-
-fn count_nonempty_sections(world: &WorldScene) -> usize {
-    world.models.iter().map(geometry_section_count).sum()
-}
-
-fn count_placement_sections(world: &WorldScene) -> usize {
-    world
-        .placements
-        .iter()
-        .map(|placement| geometry_section_count(&world.models[placement.mesh_index]))
-        .sum()
-}
-
-fn geometry_section_count(model: &ModelMesh) -> usize {
-    model
-        .sections
-        .iter()
-        .filter(|section| !section.vertices.is_empty() && !section.indices.is_empty())
-        .count()
 }
 
 fn verify_terrain_draws(world: &WorldScene, scene: &RenderSceneData) {

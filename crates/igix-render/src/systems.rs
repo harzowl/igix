@@ -2,7 +2,7 @@
 
 use bevy::prelude::{
     Assets, Camera3d, Component, GlobalTransform, Handle, Projection, Quat, Query, Res, ResMut,
-    Resource, Time, Transform, Vec3, With,
+    Resource, Time, Transform, Vec3, Visibility, With,
 };
 
 use crate::camera::CameraSnapshot;
@@ -46,6 +46,69 @@ pub(crate) struct CloudMaterialHandles {
 /// Marker for the single sky dome entity following camera translation.
 #[derive(Component, Debug, Clone, Copy)]
 pub(crate) struct SkyDomeTarget;
+
+/// Render-local bounding sphere used to cull one model placement root.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub(crate) struct ObjectCullBound {
+    /// Bounding-sphere centre in render-local metres.
+    pub(crate) center: Vec3,
+
+    /// Bounding-sphere radius in metres.
+    pub(crate) radius: f32,
+}
+
+/// Minimum projected bounding-sphere radius as a fraction of half the view height.
+const MIN_OBJECT_SCREEN_RADIUS_FRACTION: f32 = 0.025;
+
+/// Culls model placement roots outside the frustum or below the minimum screen size.
+pub(crate) fn cull_model_objects(
+    tracking: Res<CameraTracking>,
+    mut objects: Query<(&ObjectCullBound, &mut Visibility)>,
+) {
+    let camera = &tracking.snapshot;
+
+    for (bound, mut visibility) in &mut objects {
+        let target = if object_is_visible(bound, camera) {
+            Visibility::Visible
+        } else {
+            Visibility::Hidden
+        };
+
+        if *visibility != target {
+            *visibility = target;
+        }
+    }
+}
+
+/// Reports whether one placement bounding sphere survives object culling.
+pub(crate) fn object_is_visible(bound: &ObjectCullBound, camera: &CameraSnapshot) -> bool {
+    let offset = bound.center - camera.position;
+    let depth = offset.dot(camera.forward);
+
+    if depth + bound.radius <= 0.0 {
+        return false;
+    }
+
+    let tan_half_fov_y = camera.tan_half_fov_y.max(0.001);
+    let tan_half_fov_x = tan_half_fov_y * camera.aspect.max(0.01);
+    let depth = depth.max(0.0);
+
+    if offset.dot(camera.right).abs() - bound.radius > depth * tan_half_fov_x {
+        return false;
+    }
+
+    if offset.dot(camera.up).abs() - bound.radius > depth * tan_half_fov_y {
+        return false;
+    }
+
+    let distance = offset.length();
+
+    if distance <= bound.radius {
+        return true;
+    }
+
+    bound.radius / (distance * tan_half_fov_y) >= MIN_OBJECT_SCREEN_RADIUS_FRACTION
+}
 
 /// Refreshes camera snapshot values from the active perspective camera.
 pub(crate) fn update_camera_tracking(

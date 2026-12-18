@@ -1,10 +1,9 @@
 //! Internal asset and draw plans ready for Bevy entity spawning.
 
 use bevy::image::Image;
-use bevy::math::Vec4;
+use bevy::math::{Vec3, Vec4};
 use bevy::mesh::Mesh;
-use bevy::prelude::Transform;
-use igix_world::{MaterialDrawState, Rgba8, SceneColor};
+use igix_world::{MaterialDrawState, SceneColor};
 
 use crate::material::{CloudUniform, ModelLighting, TerrainFog};
 
@@ -33,11 +32,14 @@ pub(crate) struct SceneAssets {
 /// Complete render plan ready for startup asset insertion and spawning.
 #[derive(Debug, Clone)]
 pub(crate) struct ScenePlan {
-    /// Shared model plans indexed by placement `mesh_index`.
-    pub model_meshes: Vec<ModelMeshPlan>,
+    /// Merged world-space static model material batches.
+    pub model_batches: Vec<ModelBatchPlan>,
 
-    /// Static placement roots referencing shared model plans.
-    pub placements: Vec<PlacementPlan>,
+    /// Global image index of the packed model base-texture atlas.
+    pub model_atlas_index: usize,
+
+    /// Global image index of the packed object lightmap atlas.
+    pub object_lightmap_atlas_index: usize,
 
     /// Terrain draw descriptors in base, additive and lightmap order.
     pub terrain_draws: Vec<TerrainDrawPlan>,
@@ -52,43 +54,23 @@ pub(crate) struct ScenePlan {
     pub sky: SkyPlan,
 }
 
-/// Shared model plan containing non-empty section draws.
+/// One merged static model batch rendered with a shared material.
 #[derive(Debug, Clone)]
-pub(crate) struct ModelMeshPlan {
-    /// Sections in source REND chain order with empty sections omitted.
-    pub sections: Vec<ModelSectionPlan>,
-}
-
-/// One texture-bound non-empty model section.
-#[derive(Debug, Clone)]
-pub(crate) struct ModelSectionPlan {
+pub(crate) struct ModelBatchPlan {
     /// Index into `SceneAssets::model_meshes`.
     pub mesh_index: usize,
 
-    /// Index into `SceneAssets::images`, or zero for untextured sections.
-    pub texture_index: usize,
-
-    /// Format-3 lightmap page selector for this material section.
-    pub lightmap_page: Option<u16>,
-
-    /// Legacy draw state controlling blend, culling, depth and alpha test.
+    /// Legacy draw state controlling blend, culling, depth, alpha test and fog.
     pub state: MaterialDrawState,
-}
 
-/// One static model placement root and shared mesh index.
-#[derive(Debug, Clone)]
-pub(crate) struct PlacementPlan {
-    /// Render-local placement translation and rotation.
-    pub transform: Transform,
+    /// Whether the batch samples the packed object lightmap atlas.
+    pub lightmapped: bool,
 
-    /// Index into `ScenePlan::model_meshes`.
-    pub mesh_index: usize,
+    /// Render-local bounding-sphere center used for batch culling.
+    pub cull_center: Vec3,
 
-    /// Global image indices of this placement's object lightmap pages.
-    pub lightmap_texture_indices: Vec<usize>,
-
-    /// Baked display-space tint for placements without `.olm` pages.
-    pub baked_light: Option<Rgba8>,
+    /// Render-local bounding-sphere radius used for batch culling.
+    pub cull_radius: f32,
 }
 
 /// Terrain draw descriptor for one base, additive or lightmap mesh.

@@ -5,11 +5,9 @@ use std::collections::BTreeMap;
 use bevy::camera::visibility::NoFrustumCulling;
 use bevy::ecs::system::SystemParam;
 use bevy::image::Image;
-use bevy::math::Vec4;
 use bevy::mesh::Mesh;
 use bevy::prelude::{
-    Assets, ChildOf, Commands, Component, Handle, Mesh3d, MeshMaterial3d, ResMut, Transform,
-    Visibility,
+    Assets, Commands, Component, Handle, Mesh3d, MeshMaterial3d, ResMut, Transform, Visibility,
 };
 use igix_world::{MaterialDrawState, TerrainPass};
 
@@ -19,19 +17,10 @@ use crate::material::{
     TerrainFog, TerrainFogMaterial, TerrainLightmapMaterial,
 };
 use crate::scene::{
-    CloudLayerPlan, ModelMeshPlan, PlacementPlan, RenderSceneData, ScenePlan, SkyPlan,
-    TerrainDrawPlan, initial_cloud_uniform,
+    CloudLayerPlan, ModelBatchPlan, RenderSceneData, ScenePlan, SkyPlan, TerrainDrawPlan,
+    initial_cloud_uniform,
 };
-use crate::systems::{CameraTracking, CloudMaterialHandles, SkyDomeTarget};
-
-/// Cached model material key components and created material handle.
-type MaterialCache = Vec<(
-    usize,
-    MaterialDrawState,
-    Option<usize>,
-    Option<[u8; 3]>,
-    Handle<ModelMaterial>,
-)>;
+use crate::systems::{CameraTracking, CloudMaterialHandles, ObjectCullBound, SkyDomeTarget};
 
 /// Bundled asset collections used while spawning one static render scene.
 #[derive(SystemParam)]
@@ -102,7 +91,7 @@ pub(crate) fn spawn_scene(mut scene: ResMut<RenderSceneData>, mut context: Spawn
         &spawn_camera,
         terrain_fog_mesh,
     );
-    spawn_placements(&mut context, &scene.plan, &model_meshes, &image_handles);
+    spawn_model_batches(&mut context, &scene.plan, &model_meshes, &image_handles);
     spawn_sky(
         &mut context,
         &scene.plan.sky,
@@ -234,132 +223,62 @@ fn spawn_terrain_entity<M: bevy::pbr::Material>(
     ));
 }
 
-/// Spawns model placement roots and textured section children.
-fn spawn_placements(
+/// Spawns one world-space entity per merged model material batch.
+fn spawn_model_batches(
     context: &mut SpawnContext<'_, '_>,
     plan: &ScenePlan,
     meshes: &[Handle<Mesh>],
     images: &[Handle<Image>],
 ) {
-    let mut cache: MaterialCache = Vec::new();
-
-    for placement in &plan.placements {
-        let Some(model) = plan.model_meshes.get(placement.mesh_index) else {
-            continue;
-        };
-
-        let sections =
-            build_placement_sections(context, plan, placement, model, images, &mut cache);
-        spawn_placement_entities(context, placement, &sections, meshes);
+    for batch in &plan.model_batches {
+        spawn_model_batch(context, plan, batch, meshes, images);
     }
 }
 
-/// Builds per-section mesh and shared material bindings for one placement.
-fn build_placement_sections(
+/// Creates the shared material and mesh entity for one static model batch.
+fn spawn_model_batch(
     context: &mut SpawnContext<'_, '_>,
     plan: &ScenePlan,
-    placement: &PlacementPlan,
-    model: &ModelMeshPlan,
-    images: &[Handle<Image>],
-    cache: &mut MaterialCache,
-) -> Vec<(usize, Handle<ModelMaterial>)> {
-    model
-        .sections
-        .iter()
-        .map(|section| {
-            let lightmap_image = section.lightmap_page.and_then(|page| {
-                placement
-                    .lightmap_texture_indices
-                    .get(usize::from(page))
-                    .copied()
-            });
-            let baked_light = placement
-                .baked_light
-                .map(|colour| [colour.red, colour.green, colour.blue]);
-            let handle = shared_model_material(
-                context,
-                plan,
-                section,
-                lightmap_image,
-                baked_light,
-                images,
-                cache,
-            );
-
-            (section.mesh_index, handle)
-        })
-        .collect()
-}
-
-/// Returns or creates one placement-independent model material per texture and state.
-fn shared_model_material(
-    context: &mut SpawnContext<'_, '_>,
-    plan: &ScenePlan,
-    section: &crate::scene::ModelSectionPlan,
-    lightmap_image: Option<usize>,
-    baked_light: Option<[u8; 3]>,
-    images: &[Handle<Image>],
-    cache: &mut MaterialCache,
-) -> Handle<ModelMaterial> {
-    let key = (
-        section.texture_index,
-        section.state,
-        lightmap_image,
-        baked_light,
-    );
-
-    if let Some((_, _, _, _, handle)) = cache.iter().find(|(texture, state, lightmap, tint, _)| {
-        *texture == key.0 && *state == key.1 && *lightmap == key.2 && *tint == key.3
-    }) {
-        return handle.clone();
-    }
-
-    let mut uniform = plan.model_lighting.model_uniform(&section.state);
-    uniform.lightmap.x = if lightmap_image.is_some() { 1.0 } else { 0.0 };
-
-    if lightmap_image.is_none()
-        && let Some(colour) = baked_light
-    {
-        let scale = |channel: u8| f32::from(channel) / 255.0;
-
-        uniform.ambient = Vec4::new(scale(colour[0]), scale(colour[1]), scale(colour[2]), 0.0);
-        uniform.light_direction.w = 0.0;
-    }
-
-    let texture = images[section.texture_index].clone();
-    let lightmap = images[lightmap_image.unwrap_or(0)].clone();
-    let material = ModelMaterial::new(texture, lightmap, section.state, uniform);
-    let handle = context.model_materials.add(material);
-
-    cache.push((key.0, key.1, key.2, key.3, handle.clone()));
-
-    handle
-}
-
-/// Spawns one placement root and its shared section child entities.
-fn spawn_placement_entities(
-    context: &mut SpawnContext<'_, '_>,
-    placement: &PlacementPlan,
-    sections: &[(usize, Handle<ModelMaterial>)],
+    batch: &ModelBatchPlan,
     meshes: &[Handle<Mesh>],
+    images: &[Handle<Image>],
 ) {
-    let root = context
-        .commands
-        .spawn((placement.transform, Visibility::default()))
-        .id();
+    let Some(mesh) = meshes.get(batch.mesh_index) else {
+        return;
+    };
+    let Some(texture) = images.get(plan.model_atlas_index) else {
+        return;
+    };
+    let mut uniform = plan.model_lighting.model_uniform(&batch.state);
 
-    for (mesh_index, material) in sections {
-        let mesh = meshes[*mesh_index].clone();
-        let material = material.clone();
+    uniform.lightmap =
+        bevy::math::Vec4::new(if batch.lightmapped { 1.0 } else { 0.0 }, 1.0, 0.0, 0.0);
 
-        context.commands.spawn((
-            Mesh3d(mesh),
-            MeshMaterial3d(material),
-            Transform::default(),
-            Visibility::default(),
-            ChildOf(root),
-        ));
-    }
+    let lightmap = if batch.lightmapped {
+        images
+            .get(plan.object_lightmap_atlas_index)
+            .unwrap_or(&images[0])
+            .clone()
+    } else {
+        images[0].clone()
+    };
+    let material = context.model_materials.add(ModelMaterial::new(
+        texture.clone(),
+        lightmap,
+        batch.state,
+        uniform,
+    ));
+
+    context.commands.spawn((
+        Mesh3d(mesh.clone()),
+        MeshMaterial3d(material),
+        Transform::default(),
+        Visibility::default(),
+        ObjectCullBound {
+            center: batch.cull_center,
+            radius: batch.cull_radius,
+        },
+    ));
 }
 
 /// Spawns the sky dome and every projected cloud layer entity.
