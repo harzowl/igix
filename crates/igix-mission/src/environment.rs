@@ -145,6 +145,19 @@ pub struct TerrainLightMapTask {
     pub generated_when_created: bool,
 }
 
+/// Typed `DiscardTerrain` underground-access terrain hole task.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TerrainDiscardTask {
+    /// Raw task index, id and script name.
+    pub header: TaskHeader,
+
+    /// Raw world position defining the discarded terrain cell.
+    pub position: ObjectPosition,
+
+    /// Terrain level controlling the discarded square size and alignment.
+    pub level: i32,
+}
+
 /// Extracts one `FlatSky` projection using its explicit schema order.
 pub(crate) fn extract_flat_sky(
     call: &RecordedCall,
@@ -220,6 +233,20 @@ pub(crate) fn extract_height_map(
         bitmap_id: reader.int("Bitmap ID")?,
         normal_smooth: reader.int("NORMALSMOOTH")?,
         blur_smooth: reader.int("BLURSMOOTH")?,
+    })
+}
+
+/// Extracts one `DiscardTerrain` projection using its explicit schema order.
+pub(crate) fn extract_discard_terrain(
+    call: &RecordedCall,
+    header: TaskHeader,
+) -> Result<TerrainDiscardTask, MissionError> {
+    let mut reader = task_reader(call, "DiscardTerrain");
+
+    Ok(TerrainDiscardTask {
+        header,
+        position: reader.position("Position")?,
+        level: reader.int("Level")?,
     })
 }
 

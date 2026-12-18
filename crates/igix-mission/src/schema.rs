@@ -52,6 +52,9 @@ pub(crate) enum TaskKind {
     /// `HeightMap` displacement grid.
     HeightMap,
 
+    /// `DiscardTerrain` underground-access terrain hole.
+    DiscardTerrain,
+
     /// `TerrainLightMap` tile.
     TerrainLightMap,
 
@@ -175,6 +178,10 @@ const HEIGHT_MAP_SCHEMA: &[FieldSpec] = &[
     field("BLURSMOOTH", "Int32"),
 ];
 
+/// Declared fields of the DiscardTerrain task schema.
+const DISCARD_TERRAIN_SCHEMA: &[FieldSpec] =
+    &[field("Position", "ObjectPos"), field("Level", "Int32")];
+
 /// Declared fields of the TerrainLightMap task schema.
 const TERRAIN_LIGHTMAP_SCHEMA: &[FieldSpec] = &[
     field("Position", "ObjectPos"),
@@ -260,6 +267,7 @@ pub(crate) fn task_kind(type_name: &str) -> Option<TaskKind> {
         "FlatSkyLayer" => Some(TaskKind::FlatSkyLayer),
         "TextureModifier" => Some(TaskKind::TextureModifier),
         "HeightMap" => Some(TaskKind::HeightMap),
+        "DiscardTerrain" => Some(TaskKind::DiscardTerrain),
         "TerrainLightMap" => Some(TaskKind::TerrainLightMap),
         "GlobalLight" => Some(TaskKind::GlobalLight),
         "Dirlight" => Some(TaskKind::Dirlight),
@@ -281,6 +289,7 @@ fn schema_for(kind: TaskKind) -> &'static [FieldSpec] {
         TaskKind::FlatSkyLayer => FLAT_SKY_LAYER_SCHEMA,
         TaskKind::TextureModifier => TEXTURE_MODIFIER_SCHEMA,
         TaskKind::HeightMap => HEIGHT_MAP_SCHEMA,
+        TaskKind::DiscardTerrain => DISCARD_TERRAIN_SCHEMA,
         TaskKind::TerrainLightMap => TERRAIN_LIGHTMAP_SCHEMA,
         TaskKind::GlobalLight => GLOBAL_LIGHT_SCHEMA,
         TaskKind::Dirlight => DIR_LIGHT_SCHEMA,
