@@ -252,7 +252,7 @@ fn placement(origin: (f32, f32, f32), task_index: usize) -> ModelPlacement {
         render_bounds,
         local_radius: 1.5,
         lightmap: None,
-        baked_light: None,
+        baked_vertex_colours: None,
         attachment_path: Vec::new(),
     }
 }

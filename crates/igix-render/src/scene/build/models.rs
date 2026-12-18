@@ -1,4 +1,4 @@
-//! Merged static model batches with baked placement lighting and atlas UVs.
+//! Merged static model batches with baked vertex lighting and atlas UVs.
 
 use bevy::math::Vec3;
 use bevy::mesh::Mesh;
@@ -120,7 +120,14 @@ fn collect_batches(
             continue;
         };
 
+        let mut vertex_offset = 0_usize;
+
         for section in &model.sections {
+            let section_start = vertex_offset;
+            let section_end = section_start + section.vertices.len();
+
+            vertex_offset = section_end;
+
             if section.vertices.is_empty() || section.indices.is_empty() {
                 continue;
             }
@@ -132,6 +139,10 @@ fn collect_batches(
 
             let page_uv = lightmap_page_uv(placement, section, textures);
             let lightmapped = page_uv.is_some();
+            let baked_colours = placement
+                .baked_vertex_colours
+                .as_ref()
+                .and_then(|colours| colours.get(section_start..section_end));
             let batch_index = find_or_create_builder(builders, state, lightmapped);
 
             append_section(
@@ -141,6 +152,7 @@ fn collect_batches(
                 base_uv,
                 page_uv,
                 lightmapped,
+                baked_colours,
             );
             triangle_count += section.indices.len() / 3;
         }
@@ -235,10 +247,11 @@ fn append_section(
     base_uv: TextureAtlasUv,
     page_uv: Option<TextureAtlasUv>,
     lightmapped: bool,
+    baked_colours: Option<&[Rgba8]>,
 ) {
     let base = u32::try_from(batch.vertices.len()).unwrap_or(u32::MAX);
 
-    for vertex in &section.vertices {
+    for (vertex_index, vertex) in section.vertices.iter().enumerate() {
         let position = placement.transform.transform_point(vertex.position);
         let secondary_uv = page_uv.map_or_else(TextureCoordinate::zero, |uv| {
             let source = vertex.secondary_uv.unwrap_or_else(TextureCoordinate::zero);
@@ -248,7 +261,13 @@ fn append_section(
                 v: uv.offset_v + source.v * uv.scale_v,
             }
         });
-        let colour = baked_colour(placement, vertex.colour, lightmapped);
+        let colour = if lightmapped {
+            vertex.colour
+        } else {
+            baked_colours
+                .and_then(|colours| colours.get(vertex_index).copied())
+                .unwrap_or(vertex.colour)
+        };
 
         batch.push_vertex(ModelBatchVertex {
             position,
@@ -274,24 +293,4 @@ fn append_section(
     batch
         .indices
         .extend(section.indices.iter().map(|index| base + index));
-}
-
-/// Multiplies placement-level baked tint into vertex colours for unlightmapped batches.
-fn baked_colour(placement: &ModelPlacement, colour: Rgba8, lightmapped: bool) -> Rgba8 {
-    if lightmapped {
-        return colour;
-    }
-
-    let Some(tint) = placement.baked_light else {
-        return colour;
-    };
-    let scale =
-        |left: u8, right: u8| -> u8 { ((u16::from(left) * u16::from(right) + 127) / 255) as u8 };
-
-    Rgba8 {
-        red: scale(colour.red, tint.red),
-        green: scale(colour.green, tint.green),
-        blue: scale(colour.blue, tint.blue),
-        alpha: colour.alpha,
-    }
 }

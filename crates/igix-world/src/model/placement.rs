@@ -90,7 +90,7 @@ pub(crate) fn build_placement(
         render_bounds,
         local_radius: mesh.bounding_radius,
         lightmap: None,
-        baked_light: None,
+        baked_vertex_colours: None,
         attachment_path: Vec::new(),
     }
 }
@@ -124,7 +124,7 @@ pub(crate) fn build_generated_placement(
         render_bounds,
         local_radius: mesh.bounding_radius,
         lightmap: None,
-        baked_light: None,
+        baked_vertex_colours: None,
         attachment_path: Vec::new(),
     }
 }

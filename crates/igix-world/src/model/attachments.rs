@@ -206,7 +206,7 @@ fn build_attachment_placement(
         render_bounds,
         local_radius: mesh.bounding_radius,
         lightmap: None,
-        baked_light: None,
+        baked_vertex_colours: None,
         attachment_path: attachment_path.to_vec(),
     }
 }

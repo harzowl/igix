@@ -177,7 +177,7 @@ fn assert_placements(scene: &WorldScene) {
         scene
             .placements
             .iter()
-            .all(|placement| placement.baked_light.is_some())
+            .all(|placement| placement.baked_vertex_colours.is_some())
     );
     assert!(
         scene.placements[0].render_bounds.min.x

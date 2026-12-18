@@ -182,17 +182,36 @@ fn add_object_lightmap_page(world: &mut igix_world::WorldScene) {
 }
 
 #[test]
-fn placement_baked_light_is_baked_into_vertex_colours_with_shared_material() {
+fn placement_baked_vertex_colours_stay_per_vertex_and_per_shared_placement() {
     let mut world = fixture::synthetic_scene();
     let baseline = RenderSceneData::from_world(&world);
-    let tint = Rgba8 {
-        red: 64,
-        green: 96,
-        blue: 128,
+    let mut first = vec![
+        Rgba8 {
+            red: 64,
+            green: 96,
+            blue: 128,
+            alpha: 255,
+        };
+        6
+    ];
+    let second = vec![
+        Rgba8 {
+            red: 192,
+            green: 160,
+            blue: 96,
+            alpha: 255,
+        };
+        6
+    ];
+
+    first[1] = Rgba8 {
+        red: 32,
+        green: 48,
+        blue: 64,
         alpha: 255,
     };
-
-    world.placements[0].baked_light = Some(tint);
+    world.placements[0].baked_vertex_colours = Some(first);
+    world.placements[1].baked_vertex_colours = Some(second);
 
     let scene = RenderSceneData::from_world(&world);
     let batch = &scene.plan.model_batches[0];
@@ -210,9 +229,12 @@ fn placement_baked_light_is_baked_into_vertex_colours_with_shared_material() {
     assert!(approx(colours[0][0], 64.0 / 255.0));
     assert!(approx(colours[0][1], 96.0 / 255.0));
     assert!(approx(colours[0][2], 128.0 / 255.0));
-    assert!(approx(colours[6][0], 1.0));
-    assert!(approx(colours[6][1], 1.0));
-    assert!(approx(colours[6][2], 1.0));
+    assert!(approx(colours[1][0], 32.0 / 255.0));
+    assert!(approx(colours[1][1], 48.0 / 255.0));
+    assert!(approx(colours[1][2], 64.0 / 255.0));
+    assert!(approx(colours[6][0], 192.0 / 255.0));
+    assert!(approx(colours[6][1], 160.0 / 255.0));
+    assert!(approx(colours[6][2], 96.0 / 255.0));
 }
 
 #[test]
