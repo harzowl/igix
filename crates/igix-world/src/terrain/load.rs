@@ -107,6 +107,7 @@ pub(crate) fn load_terrain(
     level_path: &str,
     origin_raw: RawPosition,
     palette: &[Rgba8],
+    render_bounds: &crate::geometry::AxisAlignedBounds,
 ) -> Result<TerrainLoad, WorldError> {
     let files = read_terrain_files(store, level_path)?;
     let parsed = parse_terrain(&files)?;
@@ -120,7 +121,8 @@ pub(crate) fn load_terrain(
         ));
     }
 
-    AssembleOutput::build(mission, &parsed, palette, origin_raw).map(|output| output.load)
+    AssembleOutput::build(mission, &parsed, palette, origin_raw, render_bounds)
+        .map(|output| output.load)
 }
 
 /// Reads all six required loose terrain files from the resource store.
@@ -220,6 +222,7 @@ impl AssembleOutput {
         parsed: &ParsedTerrain<'_>,
         palette: &[Rgba8],
         origin_raw: RawPosition,
+        render_bounds: &crate::geometry::AxisAlignedBounds,
     ) -> Result<Self, WorldError> {
         let material_setup = materials::build_materials(
             mission,
@@ -228,9 +231,10 @@ impl AssembleOutput {
             parsed.textures.len(),
         )?;
         let lightmap_setup = lightmaps::build_lightmaps(mission, &parsed.lightmaps, palette)?;
-        let control = control::build_cells(&parsed.tree, &parsed.geometry, origin_raw)?;
+        let control =
+            control::build_cells(&parsed.tree, &parsed.geometry, origin_raw, render_bounds)?;
         let mesh_groups = mesh::build_mesh_groups(
-            &control.cells,
+            &control.render_cells,
             &parsed.geometry,
             &material_setup,
             &parsed.bitmaps,
