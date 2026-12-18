@@ -8,6 +8,8 @@ repository.workspace = true
 
 [dependencies]
 igix-core = { version = "0.1.0", path = "../igix-core" }
+igix-formats-ilff = { version = "0.1.0", path = "../igix-formats-ilff" }
+igix-formats-loop = { version = "0.1.0", path = "../igix-formats-loop" }
 igix-settings = { version = "0.1.0", path = "../igix-settings" }
 
 [lints]
