@@ -6,7 +6,7 @@ use crate::geometry::ProvisionalMarker;
 pub(crate) static PROVISIONAL_MARKERS: &[ProvisionalMarker] = &[
     ProvisionalMarker {
         capability: "render.transforms",
-        note: "Spawn origin anchoring, raw axis mapping and full Euler order and signs await landmark playtest.",
+        note: "Spawn origin anchoring, raw axis mapping, full Euler order and signs, and attachment rotation-basis composition await landmark playtest.",
     },
     ProvisionalMarker {
         capability: "terrain.material_assignment",
@@ -26,7 +26,7 @@ pub(crate) static PROVISIONAL_MARKERS: &[ProvisionalMarker] = &[
     },
     ProvisionalMarker {
         capability: "render.object_lightmaps",
-        note: "LOD-0 placements bind per-placement .olm pages via LightmapInfo task-tree ref order validated against model LTMP dimensions; higher LODs, ATTA magic-object rendering and timestamp accept-test rejection remain deferred.",
+        note: "LOD-0 placements and attached sub-models bind per-placement .olm pages via LightmapInfo task-tree ref order and attachment paths validated against model LTMP dimensions; higher LODs, attachment runtime behavior and timestamp accept-test rejection remain deferred.",
     },
     ProvisionalMarker {
         capability: "sky",

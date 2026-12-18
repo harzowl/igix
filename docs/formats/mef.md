@@ -34,4 +34,8 @@ Every VRTX record is `f32` position at `+0x00`, `f32` normal at `+0x0c`, and `f3
 
 Section vertex spans must tile the model's base vertex range contiguously, and decoded `u16` indices must lie inside their section span. `RenderSection::indices` returns them rebased into model vertex space. Empty geometry is accepted when counts and section totals are zero.
 
+## ATTA attachments
+
+An optional `ATTA` chunk is decoded as a sequence of 68-byte attachment records. Each record holds a NUL-padded 16-byte child part name, three `f32` local position values at `+0x10`, nine `f32` rotation-basis values at `+0x1c`, and an `i32` parent bone index at `+0x40`. Positions stay in raw model units and the rotation basis stays in stored file order. A payload length not divisible by 68 fails with `MefErrorKind::InvalidAttachment`; a missing or empty `ATTA` chunk yields no attachments. `MefModel::attachments()` exposes the decoded names, positions, bases and bone indices for world assembly.
+
 Evidence: [resource and model format research](https://github.com/harzowl/igix/blob/research/4-resource-model-texture/docs/research/4-resource-model-texture.md).

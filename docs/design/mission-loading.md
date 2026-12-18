@@ -12,7 +12,7 @@ The mission-loading boundary is split into three crates so format parsing, bound
 
 `Interpreter` runs the flat mission-loading QVM subset: literal pushes (including float and indexed text operands), unary `MINUS`, `BRA`, `CALL`, `BRK`, `POP` and eager pure-literal argument blocks. `BF`, `BT`, arithmetic other than unary `MINUS`, `ASSIGN`, `RET`, `JSR` and `BLK` fail explicitly. Default budgets allow 5,000,000 instructions, depth 64 and stack 2048 with explicit overflow errors.
 
-`RecordingHost` records only the five closed-set callbacks `DefineMission`, `Task_DeclareParameters`, `Task_New`, `CreateTerrainTileMap` and `CreateTerrainMaterial`. Calls record script path, code-relative PC, callback kind and ordered typed `Value` arguments. Callbacks return `Value::Unit`; `POP` discards it, while using a unit as a callable target or numeric operand fails closed. Nested callback unit returns that appear as raw trailing task arguments remain recorded losslessly and are rejected only when a typed schema field requires a value.
+`RecordingHost` records only the closed-set callbacks `DefineMission`, `Task_DeclareParameters`, `Task_New`, `CreateTerrainTileMap`, `CreateTerrainMaterial` and `DefineMagicObj`. Calls record script path, code-relative PC, callback kind and ordered typed `Value` arguments. Callbacks return `Value::Unit`; `POP` discards it, while using a unit as a callable target or numeric operand fails closed. Nested callback unit returns that appear as raw trailing task arguments remain recorded losslessly and are rejected only when a typed schema field requires a value.
 
 ## Typed extraction (`igix-mission`)
 
@@ -23,5 +23,6 @@ The mission-loading boundary is split into three crates so format parsing, bound
 - Typed projections cover `Building`, `EditRigidObj`, `Door`, `HumanPlayer`, `Fence`, `Wire`, `Switch`, `Terminal`, `ExplodeObject`, `SCamera`, `SplineObj`, `SplineObjWaypoint`, `FlatSky`, `FlatSkyLayer`, `TextureModifier`, `HeightMap`, `TerrainLightMap`, `GlobalLight`, `Dirlight`, `GlobalLightKeyframe`, `DirlightKeyframe` and `LightmapInfo`.
 - Every `Task_New` is retained limitlessly in `MissionData::raw_tasks`; typed records store their `raw_task_index`. Unknown task types and trailing arguments stay lossless and non-fatal.
 - `CreateTerrainTileMap` and `CreateTerrainMaterial` callbacks populate `TerrainTables`; tile-set and material indices are range-checked and duplicate table slots fail. Material level records retain all seven fields with documented half-scaling applied to the two scale fields.
+- `load_magic_object_config` runs the optional global `magicobj/magicobj.qvm` through the same recording host and decodes `DefineMagicObj` records with part name, model stem, task-type identifier or string, and trailing parameters preserved losslessly. A missing config script yields an empty list; a present malformed record fails with the normal mission diagnostic categories.
 
 Failures carry a mission error kind, logical script/resource input, optional PC/offset and reason, and convert to the shared `BoundaryDiagnostic` stage vocabulary.
