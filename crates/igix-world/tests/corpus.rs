@@ -46,6 +46,8 @@ fn level1_static_world_assembles_expected_invariants() {
     assert_eq!(stats.terrain_height_map_count, 3);
     assert_eq!(stats.terrain_lightmap_count, 268);
     assert_eq!(stats.lightmap_texture_count, 268);
+    assert_eq!(stats.object_lightmap_texture_count, 212);
+    assert_eq!(scene.object_lightmap_textures.len(), 212);
     assert_eq!(stats.sky_layer_count, 2);
     assert!(stats.loaded_model_count > 0);
     assert!(stats.loaded_texture_count > 0);
@@ -283,6 +285,49 @@ fn verify_models(scene: &WorldScene, data: &MissionData) {
             && placement.render_bounds.min.y <= placement.render_bounds.max.y
             && placement.render_bounds.min.z <= placement.render_bounds.max.z
     }));
+
+    verify_object_lightmaps(scene);
+}
+
+fn verify_object_lightmaps(scene: &WorldScene) {
+    let lightmapped = scene
+        .placements
+        .iter()
+        .filter(|placement| placement.lightmap.is_some())
+        .count();
+
+    assert_eq!(lightmapped, 212);
+    assert!(scene.object_lightmap_textures.iter().all(|texture| {
+        texture.width > 0
+            && texture.height > 0
+            && texture.pixels.len() == (texture.width * texture.height) as usize
+            && texture.pixels.iter().all(|pixel| pixel.alpha == 255)
+    }));
+    assert!(scene.placements.iter().all(|placement| {
+        placement.lightmap.as_ref().is_none_or(|binding| {
+            !binding.page_texture_indices.is_empty()
+                && binding
+                    .page_texture_indices
+                    .iter()
+                    .all(|index| *index < scene.object_lightmap_textures.len())
+        })
+    }));
+
+    let security = scene
+        .placements
+        .iter()
+        .find(|placement| placement.raw_task_index == 569)
+        .expect("SecurityBuilding placement");
+    let binding = security
+        .lightmap
+        .as_ref()
+        .expect("SecurityBuilding lightmap");
+
+    assert_eq!(binding.logical_name, "obj00014");
+    assert_eq!(binding.ref_index, 0);
+    assert_eq!(binding.page_texture_indices, vec![0]);
+    assert_eq!(scene.object_lightmap_textures[0].width, 256);
+    assert_eq!(scene.object_lightmap_textures[0].height, 64);
 }
 
 fn verify_terrain(scene: &WorldScene) {

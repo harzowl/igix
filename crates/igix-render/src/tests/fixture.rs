@@ -60,6 +60,7 @@ pub(crate) fn synthetic_scene() -> WorldScene {
         terrain: terrain_scene(),
         terrain_textures: vec![terrain_texture],
         lightmap_textures: vec![lightmap_texture],
+        object_lightmap_textures: Vec::new(),
         sky: sky_scene(sky_texture),
         lighting: lighting_scene(),
         stats: WorldStats::default(),
@@ -192,6 +193,7 @@ fn section(
         vertices: model_vertices(secondary),
         indices: vec![0, 1, 2],
         bounds: Some(bounds(0.0, 0.0, 0.0, 1.0, 1.0, 0.0)),
+        lightmap_page: None,
         raw_header: vec![0xaa; 0x1c],
         draw_state: MaterialDrawState::model_section(),
     }
@@ -248,6 +250,7 @@ fn placement(origin: (f32, f32, f32), task_index: usize) -> ModelPlacement {
         },
         render_bounds,
         local_radius: 1.5,
+        lightmap: None,
     }
 }
 

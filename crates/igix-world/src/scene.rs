@@ -9,7 +9,7 @@ use crate::geometry::{
     ProvisionalMarker, SceneRotation, SceneTransform, raw_position, rebase_engine,
 };
 use crate::lighting::{LightingScene, build_lighting};
-use crate::model::{ModelMesh, ModelPlacement, load_models, load_mtp_catalog};
+use crate::model::{ModelMesh, ModelPlacement, MtpCatalog, load_models, load_mtp_catalog};
 use crate::sky::{SkyScene, build_sky};
 use crate::terrain::{TerrainScene, load_terrain};
 use crate::texture::SceneTexture;
@@ -108,6 +108,9 @@ pub struct WorldStats {
     /// Number of decoded sky cloud textures.
     pub sky_texture_count: usize,
 
+    /// Number of decoded object lightmap pages.
+    pub object_lightmap_texture_count: usize,
+
     /// Number of unique loaded model meshes.
     pub loaded_model_count: usize,
 
@@ -157,6 +160,9 @@ pub struct WorldScene {
     /// Decoded indexed lightmap textures in `.lmp` chunk order.
     pub lightmap_textures: Vec<SceneTexture>,
 
+    /// Decoded `.olm` object lightmap pages in first-binding order.
+    pub object_lightmap_textures: Vec<SceneTexture>,
+
     /// Flat-sky dome parameters, cloud layers and decoded cloud textures.
     pub sky: SkyScene,
 
@@ -204,7 +210,11 @@ static PROVISIONAL_MARKERS: &[ProvisionalMarker] = &[
     },
     ProvisionalMarker {
         capability: "render.vertex_lighting",
-        note: "Dirlight angle signs, color scaling, category attribution and terrain lighting remain provisional.",
+        note: "Unlightmapped sections use category-one ambient plus directional front/back, while lightmapped format-3 sections use baked .olm pages and bypass Gouraud lighting; direction signs, color scaling and category attribution remain provisional.",
+    },
+    ProvisionalMarker {
+        capability: "render.object_lightmaps",
+        note: "LOD-0 placements bind per-placement .olm pages via LightmapInfo task-tree ref order validated against model LTMP dimensions; higher LODs, ATTA magic-object rendering and timestamp accept-test rejection remain deferred.",
     },
     ProvisionalMarker {
         capability: "sky",
@@ -222,6 +232,54 @@ pub fn load_world(root: &DataRoot, mission: &MissionPath) -> Result<WorldScene, 
 
 /// Assembles a static world scene from already-extracted mission records.
 pub fn build_world(root: &DataRoot, mission: &MissionData) -> Result<WorldScene, WorldError> {
+    let (store, catalog) = open_world_resources(root, mission)?;
+    let level_path = &mission.manifest.level_resource_path;
+    let (origin_raw, origin_engine, spawn) = build_spawn(mission)?;
+    let lighting = build_lighting(mission);
+    let sky = build_sky(mission, &store)?;
+    let mut models = load_models(mission, &store, &catalog, origin_engine)?;
+    let object_lightmap_textures =
+        load_placement_lightmaps(mission, &store, &catalog, &mut models)?;
+    let terrain_region = terrain_region(&models.placements);
+    let terrain = load_terrain(
+        mission,
+        &store,
+        level_path,
+        origin_raw,
+        &lighting.terrain_palette,
+        &terrain_region,
+    )?;
+    let stats = assemble_stats(
+        mission,
+        &terrain,
+        &models,
+        &sky,
+        object_lightmap_textures.len(),
+    );
+
+    Ok(WorldScene {
+        manifest: mission.manifest.clone(),
+        origin_raw,
+        origin_engine,
+        spawn,
+        models: models.models,
+        placements: models.placements,
+        model_textures: models.textures,
+        terrain: terrain.scene,
+        terrain_textures: terrain.textures,
+        lightmap_textures: terrain.lightmap_textures,
+        object_lightmap_textures,
+        sky,
+        lighting,
+        stats,
+    })
+}
+
+/// Builds the mounted archives and model-to-texture catalog for one mission.
+fn open_world_resources(
+    root: &DataRoot,
+    mission: &MissionData,
+) -> Result<(ResourceStore, MtpCatalog), WorldError> {
     let level_path = &mission.manifest.level_resource_path;
     let common_path = &mission.manifest.common_resource_path;
     let level_package = package_name(level_path);
@@ -243,37 +301,30 @@ pub fn build_world(root: &DataRoot, mission: &MissionData) -> Result<WorldScene,
         common_path,
         &common_package,
     )?;
-    let (origin_raw, origin_engine, spawn) = build_spawn(mission)?;
-    let lighting = build_lighting(mission);
-    let sky = build_sky(mission, &store)?;
-    let models = load_models(mission, &store, &catalog, origin_engine)?;
-    let terrain_region = terrain_region(&models.placements);
-    let terrain = load_terrain(
-        mission,
-        &store,
-        level_path,
-        origin_raw,
-        &lighting.terrain_palette,
-        &terrain_region,
-    )?;
-    let stats = assemble_stats(mission, &terrain, &models, &sky);
-    let manifest = mission.manifest.clone();
 
-    Ok(WorldScene {
-        manifest,
-        origin_raw,
-        origin_engine,
-        spawn,
-        models: models.models,
-        placements: models.placements,
-        model_textures: models.textures,
-        terrain: terrain.scene,
-        terrain_textures: terrain.textures,
-        lightmap_textures: terrain.lightmap_textures,
-        sky,
-        lighting,
-        stats,
-    })
+    Ok((store, catalog))
+}
+
+/// Loads object lightmaps and attaches bindings to matching placements.
+fn load_placement_lightmaps(
+    mission: &MissionData,
+    store: &ResourceStore,
+    catalog: &MtpCatalog,
+    models: &mut crate::model::ModelLoad,
+) -> Result<Vec<SceneTexture>, WorldError> {
+    let lightmaps = crate::object_lightmap::load_object_lightmaps(
+        mission,
+        store,
+        catalog,
+        &models.models,
+        &models.placements,
+    )?;
+
+    for placement in &mut models.placements {
+        placement.lightmap = lightmaps.bindings.get(&placement.raw_task_index).cloned();
+    }
+
+    Ok(lightmaps.textures)
 }
 
 /// Computes horizontal mission bounds from all static model placements.
@@ -392,6 +443,7 @@ fn assemble_stats(
     terrain: &crate::terrain::TerrainLoad,
     models: &crate::model::ModelLoad,
     sky: &SkyScene,
+    object_lightmap_texture_count: usize,
 ) -> WorldStats {
     WorldStats {
         raw_task_count: mission.raw_tasks.len(),
@@ -419,6 +471,7 @@ fn assemble_stats(
         lightmap_texture_count: terrain.lightmap_textures.len(),
         sky_layer_count: sky.cloud_layers.len(),
         sky_texture_count: sky.textures.len(),
+        object_lightmap_texture_count,
         loaded_model_count: models.models.len(),
         loaded_texture_count: models.textures.len(),
         loaded_mesh_section_count: models.section_count,

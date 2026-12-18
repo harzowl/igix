@@ -1,11 +1,34 @@
 //! MTP package loading into a first-wins model-to-texture catalog.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use igix_assets::ResourceStore;
 use igix_formats_mtp::MtpPackage;
 
 use crate::error::WorldError;
+
+/// First-wins model texture mapping plus every model name present in the packages.
+pub(crate) struct MtpCatalog {
+    /// Ordered texture names keyed by upper-case model or instance name.
+    textures: HashMap<String, Vec<String>>,
+
+    /// Upper-case VNAM instance and MODS model names from both packages.
+    names: HashSet<String>,
+}
+
+impl MtpCatalog {
+    /// Returns the ordered texture names mapped for one model stem.
+    pub(crate) fn textures_for(&self, name: &str) -> Option<&[String]> {
+        self.textures
+            .get(&name.to_ascii_uppercase())
+            .map(Vec::as_slice)
+    }
+
+    /// Reports whether either MTP package names a model stem.
+    pub(crate) fn contains_name(&self, name: &str) -> bool {
+        self.names.contains(&name.to_ascii_uppercase())
+    }
+}
 
 /// Loads both MTP packages into one first-wins model-to-texture map.
 pub(crate) fn load_mtp_catalog(
@@ -14,8 +37,11 @@ pub(crate) fn load_mtp_catalog(
     level_package: &str,
     common_path: &str,
     common_package: &str,
-) -> Result<HashMap<String, Vec<String>>, WorldError> {
-    let mut catalog = HashMap::new();
+) -> Result<MtpCatalog, WorldError> {
+    let mut catalog = MtpCatalog {
+        textures: HashMap::new(),
+        names: HashSet::new(),
+    };
     let level_mtp = format!("{level_path}/{level_package}.mtp");
     let common_mtp = format!("{common_path}/{common_package}.mtp");
 
@@ -29,12 +55,16 @@ pub(crate) fn load_mtp_catalog(
 fn load_one_mtp(
     store: &ResourceStore,
     path: &str,
-    catalog: &mut HashMap<String, Vec<String>>,
+    catalog: &mut MtpCatalog,
 ) -> Result<(), WorldError> {
     let bytes = store
         .read_loose(path)
         .map_err(|error| WorldError::from_asset(&error))?;
     let package = MtpPackage::parse(&bytes).map_err(|error| WorldError::from_mtp(path, &error))?;
+
+    for name in package.instance_names().iter().chain(package.model_names()) {
+        catalog.names.insert(name.to_ascii_uppercase());
+    }
 
     for mapping in package.models() {
         let textures: Vec<String> = mapping
@@ -44,9 +74,11 @@ fn load_one_mtp(
             .collect();
 
         catalog
+            .textures
             .entry(mapping.instance_name().to_ascii_uppercase())
             .or_insert_with(|| textures.clone());
         catalog
+            .textures
             .entry(mapping.model_name().to_ascii_uppercase())
             .or_insert(textures);
     }

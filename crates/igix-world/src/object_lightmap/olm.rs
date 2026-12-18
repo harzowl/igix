@@ -1,0 +1,183 @@
+//! `.olm` header, page table and BGRA pixel decoding.
+
+use crate::error::WorldError;
+use crate::material::TextureSampler;
+use crate::texture::{Rgba8, SceneTexture};
+
+/// Magic header word stored at `.olm` offset zero.
+pub(super) const OLM_MAGIC: u32 = 0x3df5_c28f;
+
+/// Fixed `.olm` file header size in bytes.
+pub(super) const OLM_HEADER_SIZE: usize = 60;
+
+/// Fixed `.olm` page-record size in bytes.
+pub(super) const OLM_PAGE_RECORD_SIZE: usize = 44;
+
+/// Page width field offset inside one `.olm` page record.
+pub(super) const OLM_PAGE_WIDTH_OFFSET: usize = 40;
+
+/// Page height field offset inside one `.olm` page record.
+pub(super) const OLM_PAGE_HEIGHT_OFFSET: usize = 42;
+
+/// One parsed `.olm` page borrowed from archive bytes.
+pub(super) struct OlmPage<'a> {
+    /// Page width in texels.
+    pub(super) width: u32,
+
+    /// Page height in texels.
+    pub(super) height: u32,
+
+    /// BGRA display-order pixel bytes for this page.
+    pub(super) pixels: &'a [u8],
+}
+
+/// Parses `.olm` header and page records into page dimensions only.
+pub(super) fn parse_olm_page_sizes(raw: &[u8], input: &str) -> Result<Vec<(u32, u32)>, WorldError> {
+    let pages = parse_olm_pages(raw, input)?;
+
+    Ok(pages.iter().map(|page| (page.width, page.height)).collect())
+}
+
+/// Parses one `.olm` file including all page pixel slices.
+pub(super) fn parse_olm_pages<'a>(
+    raw: &'a [u8],
+    input: &str,
+) -> Result<Vec<OlmPage<'a>>, WorldError> {
+    validate_header(raw, input)?;
+
+    let count = u32::from_le_bytes([raw[44], raw[45], raw[46], raw[47]]) as usize;
+
+    if count == 0 {
+        return Err(WorldError::format(input, Some(44), "empty .olm page count"));
+    }
+
+    let records_end = page_table_end(raw, count, input)?;
+    let mut pages = Vec::with_capacity(count);
+    let mut offset = records_end;
+
+    for index in 0..count {
+        let (width, height) = page_dimensions(raw, index, input)?;
+        let pixel_end = page_pixel_end(raw, offset, width, height, input)?;
+        let pixels = &raw[offset..pixel_end];
+
+        pages.push(OlmPage {
+            width,
+            height,
+            pixels,
+        });
+        offset = pixel_end;
+    }
+
+    if offset != raw.len() {
+        return Err(WorldError::format(
+            input,
+            Some(offset),
+            "trailing .olm bytes",
+        ));
+    }
+
+    Ok(pages)
+}
+
+/// Validates the fixed `.olm` header length and magic word.
+fn validate_header(raw: &[u8], input: &str) -> Result<(), WorldError> {
+    if raw.len() < OLM_HEADER_SIZE {
+        return Err(WorldError::format(input, None, "truncated .olm header"));
+    }
+
+    let magic = u32::from_le_bytes([raw[0], raw[1], raw[2], raw[3]]);
+
+    if magic != OLM_MAGIC {
+        return Err(WorldError::format(input, Some(0), "invalid .olm magic"));
+    }
+
+    Ok(())
+}
+
+/// Computes the byte offset ending the fixed-size page record table.
+fn page_table_end(raw: &[u8], count: usize, input: &str) -> Result<usize, WorldError> {
+    let table_size = count
+        .checked_mul(OLM_PAGE_RECORD_SIZE)
+        .ok_or_else(|| WorldError::format(input, Some(44), ".olm page table overflows"))?;
+    let end = OLM_HEADER_SIZE
+        .checked_add(table_size)
+        .ok_or_else(|| WorldError::format(input, Some(44), ".olm page table overflows"))?;
+
+    if end > raw.len() {
+        return Err(WorldError::format(
+            input,
+            Some(44),
+            "truncated .olm page table",
+        ));
+    }
+
+    Ok(end)
+}
+
+/// Reads and validates one page record's width and height.
+fn page_dimensions(raw: &[u8], index: usize, input: &str) -> Result<(u32, u32), WorldError> {
+    let record = OLM_HEADER_SIZE + index * OLM_PAGE_RECORD_SIZE;
+    let width = u32::from(u16::from_le_bytes([
+        raw[record + OLM_PAGE_WIDTH_OFFSET],
+        raw[record + OLM_PAGE_WIDTH_OFFSET + 1],
+    ]));
+    let height = u32::from(u16::from_le_bytes([
+        raw[record + OLM_PAGE_HEIGHT_OFFSET],
+        raw[record + OLM_PAGE_HEIGHT_OFFSET + 1],
+    ]));
+
+    if width == 0 || height == 0 {
+        return Err(WorldError::format(
+            input,
+            Some(record + OLM_PAGE_WIDTH_OFFSET),
+            ".olm page has zero dimensions",
+        ));
+    }
+
+    Ok((width, height))
+}
+
+/// Computes the end offset of one page's pixel payload.
+fn page_pixel_end(
+    raw: &[u8],
+    offset: usize,
+    width: u32,
+    height: u32,
+    input: &str,
+) -> Result<usize, WorldError> {
+    let byte_count = usize::try_from(u64::from(width) * u64::from(height) * 4)
+        .ok()
+        .and_then(|size| offset.checked_add(size))
+        .filter(|end| *end <= raw.len())
+        .ok_or_else(|| WorldError::format(input, Some(offset), "truncated .olm page pixels"))?;
+
+    Ok(byte_count)
+}
+
+/// Converts one OLM BGRA page into a clamp-sampled display-space texture.
+pub(super) fn olm_page_texture(
+    logical_name: &str,
+    ref_index: usize,
+    page_index: usize,
+    page: &OlmPage<'_>,
+) -> SceneTexture {
+    let mut pixels = Vec::with_capacity((page.width * page.height) as usize);
+
+    for pixel in page.pixels.as_chunks::<4>().0 {
+        pixels.push(Rgba8 {
+            red: pixel[2],
+            green: pixel[1],
+            blue: pixel[0],
+            alpha: 255,
+        });
+    }
+
+    SceneTexture {
+        name: format!("{logical_name}_{ref_index:05}/page{page_index}"),
+        width: page.width,
+        height: page.height,
+        pixels,
+        sampler: TextureSampler::terrain(),
+        has_alpha: false,
+    }
+}

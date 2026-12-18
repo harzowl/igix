@@ -97,5 +97,6 @@ pub(crate) fn build_placement(
         source_position,
         render_bounds,
         local_radius: mesh.bounding_radius,
+        lightmap: None,
     }
 }

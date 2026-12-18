@@ -85,6 +85,7 @@ fn parse_section(
         vertices: span.to_vec(),
         indices,
         bounds: bounds_for_vertices(span),
+        lightmap_page: section.lightmap_page(),
         raw_header: section.raw_header().to_vec(),
         draw_state: MaterialDrawState::model_section(),
     })

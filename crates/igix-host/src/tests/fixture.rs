@@ -52,6 +52,7 @@ pub(crate) fn world() -> WorldScene {
         terrain: terrain(),
         terrain_textures: Vec::new(),
         lightmap_textures: Vec::new(),
+        object_lightmap_textures: Vec::new(),
         sky: sky(),
         lighting: lighting(),
         stats,

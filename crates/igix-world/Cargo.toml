@@ -9,14 +9,15 @@ repository.workspace = true
 [dependencies]
 igix-assets = { version = "0.1.0", path = "../igix-assets" }
 igix-core = { version = "0.1.0", path = "../igix-core" }
+igix-formats-ilff = { version = "0.1.0", path = "../igix-formats-ilff" }
 igix-formats-loop = { version = "0.1.0", path = "../igix-formats-loop" }
 igix-formats-mef = { version = "0.1.0", path = "../igix-formats-mef" }
 igix-formats-mtp = { version = "0.1.0", path = "../igix-formats-mtp" }
 igix-formats-terrain = { version = "0.1.0", path = "../igix-formats-terrain" }
 igix-mission = { version = "0.1.0", path = "../igix-mission" }
+igix-qvm = { version = "0.1.0", path = "../igix-qvm" }
 
 [dev-dependencies]
-igix-qvm = { version = "0.1.0", path = "../igix-qvm" }
 igix-test-support = { version = "0.1.0", path = "../igix-test-support" }
 tempfile = { workspace = true }
 
