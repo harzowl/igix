@@ -69,7 +69,7 @@ pub(super) fn decode_vertices(
         &raw_positions,
         group_a_count,
         cell.level,
-        context.origin_raw,
+        cell.center_raw,
         &mut weights,
     );
     blend_group_b(
@@ -127,7 +127,7 @@ fn decode_positions(
     (positions, materials)
 }
 
-/// Assigns spawn-distance morph weights to base group-A vertices.
+/// Assigns near-camera morph weights to base group-A vertices from the cell centre.
 fn assign_group_a_weights(
     positions: &[RawPosition],
     group_a_count: usize,
@@ -179,7 +179,7 @@ fn blend_group_b(
     }
 }
 
-/// Computes the recovered terrain LOD morph weight from spawn-camera distance.
+/// Computes the recovered terrain LOD morph weight from a reference camera position.
 pub(super) fn morph_weight(raw: RawPosition, level: u8, origin_raw: RawPosition) -> f32 {
     let grid_size = MORPH_GRID_SIZE.max(MORPH_MIN_GRID_SIZE);
     let offset = ((grid_size + 64) as f64 * 0.375).round() as f32;

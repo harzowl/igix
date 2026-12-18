@@ -357,11 +357,17 @@ fn verify_terrain_winding(terrain: &igix_world::TerrainScene) {
 }
 
 pub fn verify_terrain_masks(terrain: &igix_world::TerrainScene) {
-    assert!(terrain.mesh_groups.iter().any(|group| {
+    assert!(
+        terrain
+            .mesh_groups
+            .iter()
+            .any(|group| { group.vertices.iter().any(|vertex| vertex.base_mask == 255) })
+    );
+    assert!(terrain.mesh_groups.iter().all(|group| {
         group
             .vertices
             .iter()
-            .any(|vertex| vertex.base_mask > 0 && vertex.base_mask < 255)
+            .all(|vertex| vertex.base_mask == 0 || vertex.base_mask == 255)
     }));
     assert!(
         terrain
