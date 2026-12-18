@@ -863,7 +863,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_scene_matches_typed_mission_records_and_is_deterministic" },
 ]
 provisional_notes = [
-  "Breadth-first table traversal records each shared control record once with its first parent state for statistics, while mesh assembly walks the shared DAG spatially with a static level-15 core and level-12 outer LOD cut around mission placements; exact projected-radius LOD tuning remains provisional.",
+  "Breadth-first table traversal records each shared control record once with its first parent state for statistics, while mesh assembly walks the shared DAG spatially with a static level-16 core and level-12 outer LOD cut around mission placements; exact projected-radius LOD tuning remains provisional.",
 ]
 
 [[capability]]
@@ -884,7 +884,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_static_world_assembles_expected_invariants" },
 ]
 provisional_notes = [
-  "The spatial cut decodes coarse node and leaf geometry with group-B reference blending and spawn-camera morph masks; heightmap displacement and dynamic world-space LOD morphing remain deferred.",
+  "The spatial cut decodes node and leaf geometry with group-B reference blending and cell-centre near-morph masks so near terrain keeps its fine material projection and full group-B shape; heightmap displacement and dynamic camera-relative LOD morphing remain deferred.",
 ]
 
 [[capability]]
@@ -929,7 +929,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-render/tests/corpus.rs::level1_render_scene_plan_matches_world_invariants" },
 ]
 provisional_notes = [
-  "Projection-A/B material groups emit recovered crossfade masks with the first material group opaque and later material/layer groups additive; masks multiply linearised samples so additive blending does not darken seams, and each cell multiplies its lightmap once through its first group. Terrain triangles are reoriented upward and back-face culled so undersides do not render; dynamic world-space morph weights, lightmap palette mapping and inter-pass sorting remain provisional.",
+  "Projection-A/B material groups emit recovered crossfade masks with the first material group opaque and later material/layer groups additive; masks multiply linearised samples so additive blending does not darken seams, and each cell multiplies its lightmap once through its first group. Static terrain cells use the near morph reference, keeping the fine projection and full shape near the viewer. Terrain triangles are reoriented upward and back-face culled so undersides do not render; dynamic camera-relative morph weights, lightmap palette mapping and inter-pass sorting remain provisional.",
 ]
 
 [[capability]]
