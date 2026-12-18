@@ -12,6 +12,8 @@ ILFF is the chunked container used by Project IGI `.res` resource archives and `
 | `+0x0c` | `u32 LE`  | Reserved word preserved by the parser.                               |
 | `+0x10` | `char[4]` | Form `IRES` for resources or `FONT` for fonts.                       |
 
+`IlffFile::parse` recognises the `IRES` and `FONT` forms. The lower-level `IlffContainer::parse` shares the same framing while accepting any form bytes, which inner MEF model containers use.
+
 The first chunk starts at `align_up(20, root_alignment)`. Alignment 32 therefore has a 12-byte gap after the root header.
 
 ## Chunk chain
