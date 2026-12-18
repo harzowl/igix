@@ -1,0 +1,6 @@
+include = ["**/*.toml"]
+exclude = ["target/**", "flake.lock", "docs/agent-rules/**"]
+
+[formatting]
+align_entries = false
+reorder_keys = false

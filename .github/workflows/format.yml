@@ -1,0 +1,21 @@
+name: Format
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  format:
+    name: Format
+    if: ${{ github.event_name != 'pull_request' || !contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) || contains(github.event.pull_request.labels.*.name, 'ci:run') }}
+    uses: harzowl/agent-rules/.github/workflows/format.yml@0497583ad7f9d4706b1d7a1c5d62a026c8202eda
+    with:
+      format_command: tools/format.sh --check

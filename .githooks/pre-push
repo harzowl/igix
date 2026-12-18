@@ -1,0 +1,7 @@
+#!/usr/bin/env sh
+set -eu
+
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+
+docs/agent-rules/helpers/shell/agent-rules check-push
