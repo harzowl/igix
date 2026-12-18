@@ -54,7 +54,7 @@ fn hud_formats_load_counts_camera_timing_status_and_hints() {
     );
     assert!(
         text.contains(
-            "Camera: position (1.50, -2.00, 3.25) m | yaw 90.0° | pitch 14.3° | speed 12.50 m/s"
+            "Camera: position (1.50, -2.00, 3.25) m | yaw 90.0 deg | pitch 14.3 deg | speed 12.50 m/s"
         ),
         "{text}"
     );
@@ -103,7 +103,7 @@ fn hud_bounds_latest_diagnostic_to_one_short_line() {
         .expect("status line");
     let latest = status.split("latest: ").nth(1).expect("latest field");
 
-    assert!(latest.ends_with('…'));
+    assert!(latest.ends_with("..."));
     assert_eq!(latest.chars().count(), 96);
     assert!(!text.contains("first line\nsecond"));
 }

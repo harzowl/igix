@@ -188,7 +188,7 @@ fn write_camera_line(text: &mut String, frame: &HudFrame) {
 
     let _ = writeln!(
         text,
-        "Camera: position ({:.2}, {:.2}, {:.2}) m | yaw {:.1}° | pitch {:.1}° | speed {:.2} m/s",
+        "Camera: position ({:.2}, {:.2}, {:.2}) m | yaw {:.1} deg | pitch {:.1} deg | speed {:.2} m/s",
         position.x, position.y, position.z, yaw_degrees, pitch_degrees, frame.speed,
     );
     let _ = writeln!(
@@ -224,9 +224,9 @@ fn bound_line(line: &str) -> String {
         return line.to_owned();
     }
 
-    let mut bounded: String = line.chars().take(MAX_LATEST_CHARS - 1).collect();
+    let mut bounded: String = line.chars().take(MAX_LATEST_CHARS - 3).collect();
 
-    bounded.push('…');
+    bounded.push_str("...");
 
     bounded
 }
