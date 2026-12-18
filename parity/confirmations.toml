@@ -1,0 +1,7 @@
+# Maintainer-owned confirmation records for IGIX capabilities.
+#
+# Only the maintainer adds a record after reporting a playtest pass with
+# evidence. Agents never confirm capabilities or edit this file to self-confirm.
+# Schema and rules: docs/parity/README.md.
+
+schema = 1

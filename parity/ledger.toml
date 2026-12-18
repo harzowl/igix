@@ -1,0 +1,551 @@
+# IGIX observable-capability parity ledger.
+#
+# Seeded from the settled map-viewer decisions and research tickets. Statuses
+# start as not-started and are filled as implementation and anchored tests land.
+# Rules and schema: docs/parity/README.md and ADR 0004.
+
+schema = 1
+
+[[capability]]
+id = "formats.ilff.chunk_framing"
+title = "ILFF chunk framing"
+area = "formats"
+status = "not-started"
+summary = "Parse ILFF root headers, alignment, chunk headers, bounds and next-sibling chains."
+source_refs = ["research:4"]
+
+[[capability]]
+id = "formats.ilff.resource_archive"
+title = "ILFF resource archive lookup"
+area = "formats"
+status = "not-started"
+summary = "Resolve NAME/value resource entries (BODY, CSTR, PATH) in .res archives and .fnt containers."
+source_refs = ["research:4"]
+
+[[capability]]
+id = "formats.ilff.lossless_unknowns"
+title = "ILFF lossless unknown chunks"
+area = "formats"
+status = "not-started"
+summary = "Preserve unknown chunks, padding and unsupported payload bytes byte-for-byte."
+source_refs = ["research:4"]
+
+[[capability]]
+id = "formats.loop.header_versions"
+title = "LOOP header and version parsing"
+area = "formats"
+status = "not-started"
+summary = "Parse LOOP v2, v9 and v11 headers, dimensions and payload regions."
+source_refs = ["research:4"]
+
+[[capability]]
+id = "formats.loop.texture_formats"
+title = "LOOP pixel formats"
+area = "formats"
+status = "not-started"
+summary = "Decode RGB555, RGB565 and 32-bit format 3/67 textures including alpha and preserved trailing bytes."
+source_refs = ["research:4"]
+
+[[capability]]
+id = "formats.loop.terrain_atlas"
+title = "LOOP terrain atlas"
+area = "formats"
+status = "not-started"
+summary = "Parse LOOP v9 terrain atlas records and 128x128 RGB555 texture blocks."
+source_refs = ["research:4", "research:5"]
+
+[[capability]]
+id = "formats.loop.sky_layers"
+title = "LOOP sky layers"
+area = "formats"
+status = "not-started"
+summary = "Parse LOOP v11 layered sky textures and preserve their payload structure."
+source_refs = ["research:4"]
+
+[[capability]]
+id = "formats.mtp.form_chunks"
+title = "MTP FORM container chunks"
+area = "formats"
+status = "not-started"
+summary = "Parse big-endian FORM/MTP packages and preserve unknown chunks."
+source_refs = ["research:4"]
+
+[[capability]]
+id = "formats.mtp.model_texture_map"
+title = "MTP model-to-texture mapping"
+area = "formats"
+status = "not-started"
+summary = "Derive MODS, VNAM, INST, GTT and TEXF model-to-texture mappings and validate resolved names."
+source_refs = ["research:4"]
+
+[[capability]]
+id = "formats.mef.inner_ilff"
+title = "MEF inner ILFF containers"
+area = "formats"
+status = "not-started"
+summary = "Parse MEF model containers with byte-reversed inner chunk tags inside resource BODY payloads."
+source_refs = ["research:4"]
+
+[[capability]]
+id = "formats.mef.vertex_layouts"
+title = "MEF vertex layouts"
+area = "formats"
+status = "not-started"
+summary = "Decode MEF model formats 0, 1 and 3 positions, normals, UVs and auxiliary vertex fields."
+source_refs = ["research:4"]
+
+[[capability]]
+id = "formats.mef.section_indices"
+title = "MEF REND sections and indices"
+area = "formats"
+status = "not-started"
+summary = "Decode MEF render sections, rebase local vertex indices and validate all index ranges."
+source_refs = ["research:4"]
+
+[[capability]]
+id = "formats.mef.unknown_fields"
+title = "MEF opaque field preservation"
+area = "formats"
+status = "not-started"
+summary = "Preserve opaque MEF header, REND and trailing fields losslessly for later interpretation."
+source_refs = ["research:4"]
+
+[[capability]]
+id = "formats.terrain.control_tree"
+title = "Terrain control tree"
+area = "formats"
+status = "not-started"
+summary = "Parse 32-byte .ctr control cells, child indices, rotations, active masks and geometry offsets."
+source_refs = ["research:5"]
+
+[[capability]]
+id = "formats.terrain.geometry_blocks"
+title = "Terrain geometry blocks"
+area = "formats"
+status = "not-started"
+summary = "Decode packed .cmd geometry blocks, vertices, triangles and group-A/group-B references."
+source_refs = ["research:5"]
+
+[[capability]]
+id = "formats.terrain.bitmap_grid"
+title = "Terrain bitmap grid"
+area = "formats"
+status = "not-started"
+summary = "Parse .bit grid tables and bit masks used by terrain modifiers."
+source_refs = ["research:5"]
+
+[[capability]]
+id = "formats.terrain.heightmaps"
+title = "Terrain heightmaps"
+area = "formats"
+status = "not-started"
+summary = "Parse .hmp height-grid records and 8-bit samples with documented framing."
+source_refs = ["research:5"]
+
+[[capability]]
+id = "formats.terrain.lightmaps"
+title = "Terrain lightmap chunks"
+area = "formats"
+status = "not-started"
+summary = "Parse .lmp indexed lightmap chunks and validate dimensions and counts."
+source_refs = ["research:5"]
+
+[[capability]]
+id = "formats.qvm.container"
+title = "QVM v8 container"
+area = "formats"
+status = "not-started"
+summary = "Parse the QVM v8 header, section offsets, sizes, alignment and file bounds."
+source_refs = ["research:6"]
+
+[[capability]]
+id = "formats.qvm.tables"
+title = "QVM identifier and string tables"
+area = "formats"
+status = "not-started"
+summary = "Parse QVM offset tables and NUL-terminated identifier/string data with range checks."
+source_refs = ["research:6"]
+
+[[capability]]
+id = "formats.qvm.instruction_decode"
+title = "QVM instruction decoding"
+area = "formats"
+status = "not-started"
+summary = "Decode QVM opcodes, operands and instruction boundaries without executing code."
+source_refs = ["research:6"]
+
+[[capability]]
+id = "formats.qvm.hostile_input"
+title = "QVM malformed input rejection"
+area = "formats"
+status = "not-started"
+summary = "Reject malformed, truncated and out-of-range QVM inputs with errors and no panics."
+source_refs = ["research:6", "decision:10"]
+
+[[capability]]
+id = "assets.data_root_layout"
+title = "Game data root validation"
+area = "assets"
+status = "not-started"
+summary = "Validate a readable retail data root and required mission/common layout without fingerprinting IGI.exe."
+source_refs = ["decision:9"]
+
+[[capability]]
+id = "assets.mount_order"
+title = "Archive mount order and overrides"
+area = "assets"
+status = "not-started"
+summary = "Mount mission and common archive roots with level-first override priority."
+source_refs = ["research:4", "research:5"]
+
+[[capability]]
+id = "assets.resource_lookup"
+title = "Logical resource lookup"
+area = "assets"
+status = "not-started"
+summary = "Resolve logical resource names across mounted archives and loose files with clear misses."
+source_refs = ["research:4"]
+
+[[capability]]
+id = "mission.bootstrap.flat_opcodes"
+title = "Bootstrap opcode subset"
+area = "mission"
+status = "not-started"
+summary = "Execute the flat bootstrap QVM instruction subset and fail explicitly on unsupported opcodes."
+source_refs = ["decision:10", "research:6"]
+
+[[capability]]
+id = "mission.bootstrap.call_arguments"
+title = "CALL argument blocks"
+area = "mission"
+status = "not-started"
+summary = "Evaluate pure-literal CALL argument blocks eagerly and dispatch native recording callbacks."
+source_refs = ["decision:10", "research:6"]
+
+[[capability]]
+id = "mission.bootstrap.execution_budgets"
+title = "Bootstrap execution budgets"
+area = "mission"
+status = "not-started"
+summary = "Enforce deterministic instruction-count and call-depth budgets with explicit errors."
+source_refs = ["decision:10"]
+
+[[capability]]
+id = "mission.bootstrap.recording_callbacks"
+title = "Recording callbacks"
+area = "mission"
+status = "not-started"
+summary = "Record DefineMission, Task_DeclareParameters, Task_New, CreateTerrainTileMap and CreateTerrainMaterial calls."
+source_refs = ["decision:10", "research:6"]
+
+[[capability]]
+id = "mission.bootstrap.unit_returns"
+title = "Recording callback return semantics"
+area = "mission"
+status = "not-started"
+summary = "Return unit values from recording callbacks, let POP discard them and reject typed misuse."
+source_refs = ["decision:10"]
+
+[[capability]]
+id = "mission.bootstrap.unknown_callback"
+title = "Unknown native callback rejection"
+area = "mission"
+status = "not-started"
+summary = "Fail closed with script path, PC and callback name when a native callback is unknown."
+source_refs = ["decision:10"]
+
+[[capability]]
+id = "mission.bootstrap.raw_task_records"
+title = "Lossless raw task records"
+area = "mission"
+status = "not-started"
+summary = "Retain every Task_New call losslessly, including unknown task types and extra trailing arguments."
+source_refs = ["decision:10", "research:6"]
+
+[[capability]]
+id = "mission.extract.task_schemas"
+title = "Explicit task schemas and declaration checks"
+area = "mission"
+status = "not-started"
+summary = "Own explicit Rust schemas for supported task types and validate present Task_DeclareParameters prefixes."
+source_refs = ["decision:10"]
+
+[[capability]]
+id = "mission.extract.mission_manifest"
+title = "Mission manifest extraction"
+area = "mission"
+status = "not-started"
+summary = "Extract DefineMission metadata and confirmed level/common paths while keeping pending fields unused."
+source_refs = ["decision:10", "research:6"]
+
+[[capability]]
+id = "mission.extract.static_placements"
+title = "Static placement extraction"
+area = "mission"
+status = "not-started"
+summary = "Extract Building, EditRigidObj and Door placements including full orientation records."
+source_refs = ["decision:10", "research:6"]
+
+[[capability]]
+id = "mission.extract.human_spawn"
+title = "HumanPlayer spawn extraction"
+area = "mission"
+status = "not-started"
+summary = "Extract the HumanPlayer spawn record for render-local origin anchoring."
+source_refs = ["decision:10", "research:6"]
+
+[[capability]]
+id = "mission.extract.terrain_tables"
+title = "Terrain table extraction"
+area = "mission"
+status = "not-started"
+summary = "Extract tile maps and seven-field terrain material level records from terrain callbacks."
+source_refs = ["decision:10", "research:5", "research:6"]
+
+[[capability]]
+id = "mission.extract.sky_tasks"
+title = "Sky task extraction"
+area = "mission"
+status = "not-started"
+summary = "Extract typed FlatSky and FlatSkyLayer task records."
+source_refs = ["decision:10", "research:5"]
+
+[[capability]]
+id = "mission.extract.lighting_tasks"
+title = "Lighting and lightmap task extraction"
+area = "mission"
+status = "not-started"
+summary = "Extract GlobalLight, Dirlight, keyframe and LightmapInfo records with unconfirmed fields marked provisional."
+source_refs = ["decision:10", "research:7"]
+
+[[capability]]
+id = "mission.extract.raw_remaining_tasks"
+title = "Raw preservation of remaining tasks"
+area = "mission"
+status = "not-started"
+summary = "Preserve unsupported task types and extra trailing task arguments losslessly and non-fatally."
+source_refs = ["decision:10"]
+
+[[capability]]
+id = "mission.extract.validation"
+title = "Extractor validation and schema drift"
+area = "mission"
+status = "not-started"
+summary = "Fail closed on missing or duplicate mission definitions, schema drift, bad types/ranges and malformed required records."
+source_refs = ["decision:10", "research:6"]
+
+[[capability]]
+id = "terrain.control_tree_visibility"
+title = "Terrain control-tree traversal"
+area = "terrain"
+status = "not-started"
+summary = "Traverse the terrain control tree with orientations, active masks and bounds for culling and material grouping."
+source_refs = ["research:5", "decision:11"]
+
+[[capability]]
+id = "terrain.leaf_geometry"
+title = "Terrain leaf geometry assembly"
+area = "terrain"
+status = "not-started"
+summary = "Assemble leaf terrain geometry from control cells and .cmd blocks for rendering and tests."
+source_refs = ["research:5", "decision:11"]
+
+[[capability]]
+id = "terrain.material_assignment"
+title = "Terrain material assignment"
+area = "terrain"
+status = "not-started"
+summary = "Map terrain cells to material levels, tile-map indices, TextureModifier masks and texture coordinates."
+source_refs = ["research:5", "decision:11"]
+
+[[capability]]
+id = "terrain.multi_pass_render"
+title = "Multi-pass terrain render inputs"
+area = "terrain"
+status = "not-started"
+summary = "Produce opaque base, additive secondary and multiplicative lightmap passes with correct depth-write flags."
+source_refs = ["decision:11", "research:7"]
+
+[[capability]]
+id = "terrain.static_inputs"
+title = "Terrain sky and lighting inputs"
+area = "terrain"
+status = "not-started"
+summary = "Carry level1 sky, modifier, heightmap and lightmap task data into the static world scene."
+source_refs = ["research:5", "decision:11"]
+
+[[capability]]
+id = "render.transforms"
+title = "Render-local coordinate transforms"
+area = "render"
+status = "not-started"
+summary = "Convert raw coordinates to engine space, apply full Euler orientation and rebase f64 positions to render-local f32."
+source_refs = ["decision:11", "research:5"]
+
+[[capability]]
+id = "render.mesh_sections"
+title = "Per-material-section meshes"
+area = "render"
+status = "not-started"
+summary = "Build shared MEF meshes per material section preserving normals, UV sets, colours and section draw state."
+source_refs = ["decision:11", "research:4"]
+
+[[capability]]
+id = "render.texture_sampling"
+title = "Texture sampling and mip selection"
+area = "render"
+status = "not-started"
+summary = "Expand textures to 8-bit, generate mip chains from decoded pixels and use linear min/mag with nearest-mip sampling."
+source_refs = ["decision:11", "research:7"]
+
+[[capability]]
+id = "render.colour_pipeline"
+title = "Direct 8-bit colour pipeline"
+area = "render"
+status = "not-started"
+summary = "Keep texture bytes and lighting in display space without PBR linearization, tonemapping, bloom or deband dither."
+source_refs = ["decision:11", "research:7"]
+
+[[capability]]
+id = "render.alpha_passes"
+title = "Legacy alpha and blend states"
+area = "render"
+status = "not-started"
+summary = "Apply explicit alpha-test, blend, depth and cull states for model, immediate, terrain and sky passes."
+source_refs = ["decision:11", "research:7"]
+
+[[capability]]
+id = "render.vertex_lighting"
+title = "Diffuse vertex lighting"
+area = "render"
+status = "not-started"
+summary = "Compute diffuse-only Gouraud ambient and directional lighting using GlobalLight and Dirlight categories at mission-start state."
+source_refs = ["decision:11", "research:7"]
+
+[[capability]]
+id = "render.fog"
+title = "Per-object and terrain fog"
+area = "render"
+status = "not-started"
+summary = "Compute legacy linear fog uniforms per object from camera bounds and density and feed terrain fog inputs."
+source_refs = ["decision:11", "research:7"]
+
+[[capability]]
+id = "render.sky_dome"
+title = "FlatSky dome rendering"
+area = "render"
+status = "not-started"
+summary = "Render the custom unlit vertex-coloured sky dome from FlatSky colour stops and clear colour."
+source_refs = ["decision:11", "research:7"]
+
+[[capability]]
+id = "render.sky_clouds"
+title = "Projected scrolling cloud layers"
+area = "render"
+status = "not-started"
+summary = "Render up to two FlatSkyLayer cloud layers with projection, UV scale, wrapped scroll, tint, opacity and near fade."
+source_refs = ["decision:11", "research:7"]
+
+[[capability]]
+id = "render.pass_order"
+title = "Static pass ordering"
+area = "render"
+status = "not-started"
+summary = "Order sky, terrain, opaque model and transparent passes with explicit state and Bevy distance sorting."
+source_refs = ["decision:11", "research:7"]
+
+[[capability]]
+id = "render.camera_projection"
+title = "Viewer camera projection"
+area = "render"
+status = "not-started"
+summary = "Use aspect-driven perspective with 73.74 degrees vertical FOV and the deliberate modern widescreen policy."
+source_refs = ["decision:11", "research:7"]
+
+[[capability]]
+id = "viewer.settings_schema"
+title = "Generated viewer settings schema"
+area = "viewer"
+status = "not-started"
+summary = "Declare viewer settings once through the shared agent-config schema with generated CLI, env, TOML, --set and docs surfaces."
+source_refs = ["decision:9"]
+
+[[capability]]
+id = "viewer.config_precedence"
+title = "Settings precedence and errors"
+area = "viewer"
+status = "not-started"
+summary = "Resolve flag, --set, environment, TOML and defaults in order and reject duplicates, unknown keys and missing required settings."
+source_refs = ["decision:9"]
+
+[[capability]]
+id = "viewer.generated_config_reference"
+title = "Generated configuration reference"
+area = "viewer"
+status = "not-started"
+summary = "Generate docs/configuration.md from the settings schema and fail the gate when it is stale."
+source_refs = ["decision:9"]
+
+[[capability]]
+id = "viewer.data_root_validation"
+title = "Viewer data-root validation"
+area = "viewer"
+status = "not-started"
+summary = "Validate the game data root and selected mission inputs without requiring or fingerprinting IGI.exe."
+source_refs = ["decision:9"]
+
+[[capability]]
+id = "viewer.startup_fail_closed"
+title = "Load-before-window fail-closed startup"
+area = "viewer"
+status = "not-started"
+summary = "Validate and load mission/world before opening a window; print structured diagnostics and exit non-zero on fatal errors."
+source_refs = ["decision:9", "decision:10"]
+
+[[capability]]
+id = "viewer.mission_selection"
+title = "Default and explicit mission selection"
+area = "viewer"
+status = "not-started"
+summary = "Default to location0/level1 and accept validated relative --mission paths without traversal or absolute escapes."
+source_refs = ["decision:9"]
+
+[[capability]]
+id = "viewer.free_fly_controls"
+title = "Free-fly viewer controls"
+area = "viewer"
+status = "not-started"
+summary = "Support view-relative movement, vertical movement, mouse look, boost, wheel speed adjustment, HUD toggle and quit keys."
+source_refs = ["decision:9"]
+
+[[capability]]
+id = "viewer.mouse_capture_focus"
+title = "Mouse capture and focus handling"
+area = "viewer"
+status = "not-started"
+summary = "Capture and release the pointer with click, Esc and focus changes while clearing held input when unfocused."
+source_refs = ["decision:9"]
+
+[[capability]]
+id = "viewer.defaults"
+title = "Viewer-owned camera and window defaults"
+area = "viewer"
+status = "not-started"
+summary = "Own camera speed, boost, vertical speed, wheel range, sensitivity, HUD and window defaults in the settings schema."
+source_refs = ["decision:9"]
+
+[[capability]]
+id = "viewer.debug_hud"
+title = "F1 debug HUD"
+area = "viewer"
+status = "not-started"
+summary = "Show mission path, load summary, camera position and angles, speed, frame timing, status and capture hint in a toggleable Bevy UI overlay."
+source_refs = ["decision:9"]
+
+[[capability]]
+id = "viewer.window_presentation"
+title = "Window and frame loop baseline"
+area = "viewer"
+status = "not-started"
+summary = "Open a resizable 1280x720 VSync window titled for the mission and drive camera motion from real frame delta."
+source_refs = ["decision:9"]
