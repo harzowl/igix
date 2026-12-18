@@ -50,6 +50,7 @@
             shfmt
             taplo
             rust-bin.stable."1.100.1".default
+            vulkan-loader
             wayland
           ];
           shellHook = ''
@@ -63,9 +64,19 @@
                 pkgs.libxkbcommon
                 pkgs.libxrandr
                 pkgs.libxxf86vm
+                pkgs.vulkan-loader
                 pkgs.wayland
               ]
             }''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+            if [ -d /run/opengl-driver/lib ]; then
+              export LD_LIBRARY_PATH="/run/opengl-driver/lib''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+            fi
+            if [ -d /run/opengl-driver/share/vulkan/icd.d ] \
+              && [ -z "''${VK_ADD_DRIVER_FILES:-}" ] \
+              && [ -z "''${VK_DRIVER_FILES:-}" ] \
+              && [ -z "''${VK_ICD_FILENAMES:-}" ]; then
+              export VK_ADD_DRIVER_FILES=/run/opengl-driver/share/vulkan/icd.d
+            fi
           '';
         };
       });
