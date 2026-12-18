@@ -16,7 +16,7 @@ Fatal pre-window failures print a single structured diagnostic to stderr in the 
 
 ## Window, camera and frame loop
 
-The host opens one resizable window titled `IGIX — <mission>`. Default size, VSync and initial HUD visibility come from the settings schema. VSync enabled maps to Bevy's `AutoVsync` present mode; disabled maps to `AutoNoVsync`. Closing the window quits cleanly.
+The host opens one resizable window titled `IGIX - <mission>`. Default size, VSync and initial HUD visibility come from the settings schema. VSync enabled maps to Bevy's `AutoVsync` present mode; disabled maps to `AutoNoVsync`. Closing the window quits cleanly.
 
 The camera starts at the render-local `HumanPlayer` spawn pose with the extracted yaw and pitch. It uses the renderer baseline vertical FOV through `baseline_projection`, so resizing updates aspect-driven widescreen framing without stretching. Movement applies the real frame delta from Bevy's `Time`; the camera's transform is updated before transform propagation and renderer tracking read it in `PostUpdate`. The clear colour comes from the mission sky through `RenderSceneData`.
 
