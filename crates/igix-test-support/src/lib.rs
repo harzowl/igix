@@ -8,6 +8,9 @@
 
 use std::path::{Path, PathBuf};
 
+pub mod fixtures;
+pub mod hostile;
+
 /// Writes a little-endian `u16` into a synthetic fixture buffer.
 ///
 /// The caller must provide a slice large enough for the two bytes starting at
@@ -170,6 +173,22 @@ pub fn corpus_root() -> PathBuf {
     PathBuf::from(value)
 }
 
+/// Reads one corpus file by relative logical path and panics with that path.
+///
+/// Opt-in corpus tests use this helper so a missing or unreadable maintainer
+/// file reports a portable logical path rather than the local corpus root.
+#[must_use]
+pub fn corpus_read(relative_path: &str) -> Vec<u8> {
+    let path = corpus_root().join(relative_path);
+
+    std::fs::read(&path).unwrap_or_else(|error| {
+        panic!(
+            "{relative_path}: cannot read corpus file ({})",
+            error.kind()
+        )
+    })
+}
+
 /// Read-only file inventory of the retail corpus for one extension.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CorpusFiles {
@@ -249,3 +268,6 @@ pub fn relative_display(root: &Path, path: &Path) -> String {
         .to_string_lossy()
         .into_owned()
 }
+
+#[cfg(test)]
+mod tests;
