@@ -18,15 +18,15 @@ Use the default mission `location0/level1`, or pass `--mission location0/level1`
 
 ## Route S0–S8
 
-- **S0 — Launch and load summary.** The window opens only after load. The HUD shows `location0/level1`, the level1 load counts required by issue #13, spawn camera and speed, updating frame time/FPS, zero warnings/errors and the capture hint. Stderr has no fatal diagnostic.
-- **S1 — Spawn view.** The camera starts at the spawn origin. Terrain, building and prop geometry, doors, textures, sky, lighting and fog are visible and coherent; there is no missing-world or missing-texture state.
-- **S2 — Terrain material boundary.** Fly low across a boundary between terrain materials. Inspect base textured terrain, additive secondary material regions and lightmap modulation for coherent coverage, UV alignment and intact surfaces.
-- **S3 — Buildings, props and doors orbit.** Orbit building clusters, rigid props and doors at close and medium range. Verify transforms and full orientation, model-to-texture mapping, diffuse vertex lighting and fog behavior.
-- **S4 — Alpha and transparent surfaces.** Inspect chain-link, fence cutouts and other alpha-tested or blended surfaces. Check additive and multiplicative terrain/surface behavior and overlapping transparent surfaces for missing or clearly broken rendering.
-- **S5 — Sky and horizon.** Look toward the open horizon. Verify clear colour, dome gradient, both cloud layers, scroll/wrap, tint, opacity, near fade and sky rendering behind terrain.
-- **S6 — High-altitude overview.** Climb above the map and fly around its extent. Verify terrain continuity, model placement coverage, sky/terrain horizon integration and no gross coordinate drift or missing regions.
-- **S7 — Controls, HUD, focus and resize.** Exercise `W`/`S`, `A`/`D`, `Space`, `Left Ctrl`, mouse look, `Shift` boost, wheel speed, `F1` HUD toggle, `Esc` release/recapture, `Q` and second `Esc` quit, click-to-recapture, focus-loss input clearing and resizable widescreen aspect. Confirm the HUD updates and stays legible.
-- **S8 — Clean quit.** Quit with the documented keys and by closing the window. There is no crash, hang or panic.
+- **S0 - Launch and load summary.** The window opens only after load. The HUD shows `location0/level1`, the level1 load counts required by issue #13, spawn camera and speed, updating frame time/FPS, zero warnings/errors and the capture hint. Stderr has no fatal diagnostic.
+- **S1 - Spawn view.** The camera starts at the spawn origin. Terrain, building and prop geometry, doors, textures, sky, lighting and fog are visible and coherent; there is no missing-world or missing-texture state.
+- **S2 - Terrain material boundary.** Fly low across a boundary between terrain materials. Inspect base textured terrain, additive secondary material regions and lightmap modulation for coherent coverage, UV alignment and intact surfaces.
+- **S3 - Buildings, props and doors orbit.** Orbit building clusters, rigid props and doors at close and medium range. Verify transforms and full orientation, model-to-texture mapping, diffuse vertex lighting and fog behavior.
+- **S4 - Alpha and transparent surfaces.** Inspect chain-link, fence cutouts and other alpha-tested or blended surfaces. Check additive and multiplicative terrain/surface behavior and overlapping transparent surfaces for missing or clearly broken rendering.
+- **S5 - Sky and horizon.** Look toward the open horizon. Verify clear colour, dome gradient, both cloud layers, scroll/wrap, tint, opacity, near fade and sky rendering behind terrain.
+- **S6 - High-altitude overview.** Climb above the map and fly around its extent. Verify terrain continuity, model placement coverage, sky/terrain horizon integration and no gross coordinate drift or missing regions.
+- **S7 - Controls, HUD, focus and resize.** Exercise `W`/`S`, `A`/`D`, `Space`, `Left Ctrl`, mouse look, `Shift` boost, wheel speed, `F1` HUD toggle, `Esc` release/recapture, `Q` and second `Esc` quit, click-to-recapture, focus-loss input clearing and resizable widescreen aspect. Confirm the HUD updates and stays legible.
+- **S8 - Clean quit.** Quit with the documented keys and by closing the window. There is no crash, hang or panic.
 
 Visual fidelity differences are diagnostic only unless they break a gate-level completeness or functionality item or the maintainer marks a linked mismatch blocking.
 
