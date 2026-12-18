@@ -911,7 +911,7 @@ id = "terrain.multi_pass_render"
 title = "Multi-pass terrain render inputs"
 area = "terrain"
 status = "provisional"
-summary = "Produce opaque base, additive secondary and multiplicative lightmap passes with correct depth-write flags."
+summary = "Produce opaque base, additive secondary and multiplicative lightmap passes with correct depth-write and back-face culling states."
 source_refs = ["decision:11", "research:7"]
 implementation = [
   "crates/igix-world/src/terrain/mesh.rs",
@@ -921,6 +921,7 @@ implementation = [
   "crates/igix-render/src/scene/build/terrain.rs",
 ]
 tests = [
+  { tier = "unit", reference = "crates/igix-world/src/terrain/mesh/tests.rs::terrain_triangles_orient_upward" },
   { tier = "unit", reference = "crates/igix-world/tests/synthetic.rs::synthetic_world_is_deterministic_and_exposes_provisional_markers" },
   { tier = "unit", reference = "crates/igix-render/src/tests/mesh.rs::terrain_passes_map_uvs_masks_and_lightmap_attributes" },
   { tier = "unit", reference = "crates/igix-render/src/tests/mesh.rs::terrain_batch_mesh_offsets_indices_across_group_concatenation" },
@@ -928,7 +929,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-render/tests/corpus.rs::level1_render_scene_plan_matches_world_invariants" },
 ]
 provisional_notes = [
-  "Projection-A/B material groups emit recovered crossfade masks with the first material group opaque and later material/layer groups additive; masks multiply linearised samples so additive blending does not darken seams, and each cell multiplies its lightmap once through its first group. Dynamic world-space morph weights, lightmap palette mapping and inter-pass sorting remain provisional.",
+  "Projection-A/B material groups emit recovered crossfade masks with the first material group opaque and later material/layer groups additive; masks multiply linearised samples so additive blending does not darken seams, and each cell multiplies its lightmap once through its first group. Terrain triangles are reoriented upward and back-face culled so undersides do not render; dynamic world-space morph weights, lightmap palette mapping and inter-pass sorting remain provisional.",
 ]
 
 [[capability]]
