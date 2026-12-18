@@ -978,10 +978,10 @@ provisional_notes = [
 
 [[capability]]
 id = "render.mesh_sections"
-title = "Per-material-section meshes"
+title = "Merged static model batches"
 area = "render"
 status = "provisional"
-summary = "Build shared MEF meshes per material section preserving normals, UV sets, colours and section draw state."
+summary = "Merge MEF sections into world-space model batches with packed base and lightmap atlases preserving UVs, baked colour and draw state."
 source_refs = ["decision:11", "research:4"]
 implementation = [
   "crates/igix-world/src/model/mesh.rs",
@@ -989,17 +989,22 @@ implementation = [
   "crates/igix-world/src/material.rs",
   "crates/igix-render/src/mesh/mod.rs",
   "crates/igix-render/src/scene/build/models.rs",
+  "crates/igix-render/src/scene/build/images.rs",
+  "crates/igix-render/src/spawn.rs",
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-world/tests/synthetic.rs::synthetic_world_assembles_transforms_meshes_textures_and_stats" },
   { tier = "unit", reference = "crates/igix-render/src/tests/mesh.rs::model_section_mesh_reverses_legacy_winding_and_preserves_attributes" },
   { tier = "unit", reference = "crates/igix-render/src/tests/mesh.rs::model_section_mesh_reversed_legacy_triangle_faces_stored_normal" },
+  { tier = "unit", reference = "crates/igix-render/src/tests/mesh.rs::model_section_group_mesh_offsets_and_reverses_merged_sections" },
+  { tier = "unit", reference = "crates/igix-render/src/tests/mesh.rs::model_batch_mesh_reverses_world_space_batch_winding" },
+  { tier = "unit", reference = "crates/igix-render/src/tests/scene.rs::same_material_sections_merge_into_one_model_group" },
   { tier = "unit", reference = "crates/igix-render/src/tests/spawn.rs::spawn_scene_inserts_expected_assets_and_entities" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_scene_matches_typed_mission_records_and_is_deterministic" },
   { tier = "corpus", reference = "crates/igix-render/tests/corpus.rs::level1_render_scene_plan_matches_world_invariants" },
 ]
 provisional_notes = [
-  "Rigid formats 0 and 3 load shared per-section meshes, reverse legacy clockwise triangle winding for GPU back-face culling, share model materials per texture and draw state across placements, and spawn one entity per non-empty section placement; format-1 skinning stays deferred and opaque REND blend/two-stage state words are preserved but not yet decoded.",
+  "Rigid formats 0 and 3 merge into render-local world-space batches by draw state and lightmap path, pack base textures and object lightmap pages into padded atlases, reverse legacy clockwise triangle winding for GPU back-face culling and spawn one entity per batch with cull bounds; format-1 skinning stays deferred and opaque REND blend/two-stage state words are preserved but not yet decoded.",
 ]
 
 [[capability]]
@@ -1007,7 +1012,7 @@ id = "render.texture_sampling"
 title = "Texture sampling and mip selection"
 area = "render"
 status = "provisional"
-summary = "Expand textures to 8-bit, generate mip chains from decoded pixels and use linear min/mag/mip sampling."
+summary = "Expand textures to 8-bit, generate mip chains, use linear min/mag/mip sampling and pack model/object-lightmap pages into padded atlases."
 source_refs = ["decision:11", "research:7"]
 implementation = [
   "crates/igix-render/src/image.rs",
@@ -1019,7 +1024,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-render/tests/corpus.rs::level1_render_scene_plan_matches_world_invariants" },
 ]
 provisional_notes = [
-  "Mip content uses CPU 2x2 box averaging and linear min/mag/mip selection follows the fixed-function mesh and terrain pass states; odd-size filtering and sampled display bytes await retail comparison.",
+  "Mip content uses CPU 2x2 box averaging and linear min/mag/mip selection follows the fixed-function mesh and terrain pass states; model and object-lightmap pages pack into padded atlases with remapped UVs, while odd-size filtering and sampled display bytes await retail comparison.",
 ]
 
 [[capability]]
@@ -1083,7 +1088,7 @@ id = "render.vertex_lighting"
 title = "Diffuse vertex lighting"
 area = "render"
 status = "provisional"
-summary = "Compute diffuse-only Gouraud ambient and directional lighting for unlightmapped model sections, while lightmapped format-3 sections use baked .olm pages."
+summary = "Bake placement lighting into vertex colours and sample packed object lightmaps for static batches, retaining the diffuse-only Gouraud shader path for unbatched models."
 source_refs = ["decision:11", "research:7"]
 implementation = [
   "crates/igix-render/src/shaders/model.wesl",
@@ -1092,11 +1097,12 @@ implementation = [
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-render/src/tests/material.rs::model_uniform_maps_lighting_alpha_test_and_fog_flags" },
+  { tier = "unit", reference = "crates/igix-render/src/tests/scene.rs::placement_baked_light_is_baked_into_vertex_colours_with_shared_material" },
   { tier = "unit", reference = "crates/igix-render/src/tests/shaders.rs::shader_sources_declare_material_bindings_and_legacy_features" },
   { tier = "corpus", reference = "crates/igix-render/tests/corpus.rs::level1_render_scene_plan_matches_world_invariants" },
 ]
 provisional_notes = [
-  "Unlightmapped model Gouraud lighting uses object category one ambient plus directional front/back colours; lightmapped format-3 sections multiply texture by their bound .olm page and bypass Gouraud lighting. Direction sign, back-face colour use and terrain palette lighting remain provisional.",
+  "Static model batches disable uniform Gouraud lighting, bake unbound placement terrain-lightmap tints or pre-baked vertex colours directly and pack base texture rectangles into vertex attributes; lightmapped format-3 batches multiply texture by the packed object lightmap atlas and bypass Gouraud lighting. Direction sign, back-face colour use and terrain palette lighting remain provisional.",
 ]
 
 [[capability]]
@@ -1104,7 +1110,7 @@ id = "render.object_lightmaps"
 title = "Baked object lightmaps"
 area = "render"
 status = "provisional"
-summary = "Load per-placement .olm page textures by task-tree LOD refs and multiply them into lightmapped format-3 model sections."
+summary = "Load per-placement .olm page textures by task-tree LOD refs, pack them into one atlas and multiply them into lightmapped format-3 model batches."
 source_refs = ["research:4", "research:7"]
 implementation = [
   "crates/igix-world/src/object_lightmap.rs",
@@ -1126,7 +1132,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-render/tests/corpus.rs::level1_render_scene_plan_matches_world_invariants" },
 ]
 provisional_notes = [
-  "LOD-0 placements bind .olm pages from LightmapInfo task-tree ref order validated against model LTMP page dimensions; higher LOD switching, timestamp/count accept-test rejection and ATTA magic-object rendering remain deferred.",
+  "LOD-0 placements bind .olm pages from LightmapInfo task-tree ref order validated against model LTMP page dimensions and pack those pages into one 1024-wide atlas with replicated edge padding; higher LOD switching, timestamp/count accept-test rejection and ATTA magic-object rendering remain deferred.",
 ]
 
 [[capability]]
@@ -1220,7 +1226,7 @@ tests = [
   { tier = "unit", reference = "crates/igix-render/src/tests/spawn.rs::spawn_scene_inserts_expected_assets_and_entities" },
 ]
 provisional_notes = [
-  "Sky, cloud, additive terrain, lightmap and model transparent draws use material depth biases with Bevy transparency sorting; exact tie-breaking and opaque model ordering remain provisional.",
+  "Sky, cloud, additive terrain, lightmap and merged model batch draws use material depth biases with Bevy transparency sorting; a per-frame batch culling pass hides bounds outside the frustum or below the projected screen-size threshold, while exact tie-breaking and opaque batch ordering remain provisional.",
 ]
 
 [[capability]]
