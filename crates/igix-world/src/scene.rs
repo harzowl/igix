@@ -10,6 +10,7 @@ use crate::geometry::{
 };
 use crate::lighting::{LightingScene, build_lighting};
 use crate::model::{ModelMesh, ModelPlacement, MtpCatalog, load_models, load_mtp_catalog};
+use crate::scene_markers::PROVISIONAL_MARKERS;
 use crate::sky::{SkyScene, build_sky};
 use crate::terrain::{TerrainScene, load_terrain};
 use crate::texture::SceneTexture;
@@ -50,6 +51,15 @@ pub struct WorldStats {
 
     /// Number of typed `Door` placements.
     pub door_count: usize,
+
+    /// Number of additional static object model placements.
+    pub static_object_count: usize,
+
+    /// Number of generated static spline segment placements.
+    pub spline_segment_count: usize,
+
+    /// Number of generated linear wire placements.
+    pub wire_count: usize,
 
     /// Total building, rigid-object and door placements.
     pub static_placement_count: usize,
@@ -190,38 +200,6 @@ impl WorldScene {
     }
 }
 
-/// Ordered provisional assumptions recorded alongside the first static baseline.
-static PROVISIONAL_MARKERS: &[ProvisionalMarker] = &[
-    ProvisionalMarker {
-        capability: "render.transforms",
-        note: "Spawn origin anchoring, raw axis mapping and full Euler order and signs await landmark playtest.",
-    },
-    ProvisionalMarker {
-        capability: "terrain.material_assignment",
-        note: "Row-major tile lookup, projection shifts, modifier order and bilinear mask threshold await retail comparison.",
-    },
-    ProvisionalMarker {
-        capability: "terrain.multi_pass_render",
-        note: "Projection-A/B masks, material layer groups, lightmap coverage and chunk batching are present; heightmap displacement and dynamic world-space LOD morphing are deferred.",
-    },
-    ProvisionalMarker {
-        capability: "render.alpha_passes",
-        note: "Model sections use an opaque 127/255 alpha-cutout mask; section blend and two-stage state words are not decoded yet.",
-    },
-    ProvisionalMarker {
-        capability: "render.vertex_lighting",
-        note: "Unlightmapped sections use category-one ambient plus directional front/back, while lightmapped format-3 sections use baked .olm pages and bypass Gouraud lighting; direction signs, color scaling and category attribution remain provisional.",
-    },
-    ProvisionalMarker {
-        capability: "render.object_lightmaps",
-        note: "LOD-0 placements bind per-placement .olm pages via LightmapInfo task-tree ref order validated against model LTMP dimensions; higher LODs, ATTA magic-object rendering and timestamp accept-test rejection remain deferred.",
-    },
-    ProvisionalMarker {
-        capability: "sky",
-        note: "Dome stop ordering, snap behavior, cloud projection constants and layer order await visual confirmation.",
-    },
-];
-
 /// Loads a mission through bootstrap extraction and assembles its static world.
 pub fn load_world(root: &DataRoot, mission: &MissionPath) -> Result<WorldScene, WorldError> {
     let data = igix_mission::load_mission(root, mission)
@@ -249,6 +227,16 @@ pub fn build_world(root: &DataRoot, mission: &MissionData) -> Result<WorldScene,
         &lighting.terrain_palette,
         &terrain_region,
     )?;
+
+    crate::baked_light::bake_unbound_lighting(
+        &mut models.placements,
+        &mut models.models,
+        &terrain.scene,
+        &terrain.lightmap_textures,
+        &lighting,
+        origin_raw,
+    );
+
     let stats = assemble_stats(
         mission,
         &terrain,
@@ -342,7 +330,14 @@ fn terrain_region(placements: &[ModelPlacement]) -> crate::geometry::AxisAligned
         },
     };
 
-    for placement in placements {
+    for placement in placements.iter().filter(|placement| {
+        matches!(
+            placement.kind,
+            crate::model::PlacementKind::Building
+                | crate::model::PlacementKind::RigidObject
+                | crate::model::PlacementKind::Door
+        )
+    }) {
         let placement_bounds = placement.render_bounds;
 
         bounds.min.x = bounds.min.x.min(placement_bounds.min.x);
@@ -445,11 +440,17 @@ fn assemble_stats(
     sky: &SkyScene,
     object_lightmap_texture_count: usize,
 ) -> WorldStats {
+    let (static_object_count, spline_segment_count, wire_count) =
+        crate::static_objects::placement_kind_counts(models);
+
     WorldStats {
         raw_task_count: mission.raw_tasks.len(),
         building_count: mission.buildings.len(),
         rigid_object_count: mission.rigid_objects.len(),
         door_count: mission.doors.len(),
+        static_object_count,
+        spline_segment_count,
+        wire_count,
         static_placement_count: mission.buildings.len()
             + mission.rigid_objects.len()
             + mission.doors.len(),

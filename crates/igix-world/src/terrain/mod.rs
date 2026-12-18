@@ -15,6 +15,7 @@ mod materials;
 mod mesh;
 mod projection;
 
+pub(crate) use lightmaps::{find_covering_placement, lightmap_uv};
 pub(crate) use load::{TerrainLoad, load_terrain};
 
 /// One control-tree cell in raw coordinates and render-local bounds.

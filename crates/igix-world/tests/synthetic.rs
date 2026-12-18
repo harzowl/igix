@@ -172,6 +172,12 @@ fn assert_placements(scene: &WorldScene) {
         scene.models[0].bounding_radius
     );
     assert!(
+        scene
+            .placements
+            .iter()
+            .all(|placement| placement.baked_light.is_some())
+    );
+    assert!(
         scene.placements[0].render_bounds.min.x
             <= scene.models[0].bounds.expect("bounds").min.x + 10.0
     );

@@ -123,17 +123,24 @@ fn build_placement(
         transform: crate::camera::placement_transform(&placement.transform),
         mesh_index: placement.mesh_index,
         lightmap_texture_indices,
+        baked_light: placement.baked_light,
     }
 }
 
-/// Counts unique shared texture, state and lightmap-page materials across placements.
+/// Shared model material key parts: texture, state, lightmap page and baked tint.
+type MaterialKey = (usize, MaterialDrawState, Option<usize>, Option<[u8; 3]>);
+
+/// Counts unique shared texture, state, lightmap-page and baked-tint materials.
 fn count_shared_materials(plans: &[ModelMeshPlan], placements: &[PlacementPlan]) -> usize {
-    let mut keys: Vec<(usize, MaterialDrawState, Option<usize>)> = Vec::new();
+    let mut keys: Vec<MaterialKey> = Vec::new();
 
     for placement in placements {
         let Some(model) = plans.get(placement.mesh_index) else {
             continue;
         };
+        let tint = placement
+            .baked_light
+            .map(|colour| [colour.red, colour.green, colour.blue]);
 
         for section in &model.sections {
             let lightmap = section.lightmap_page.and_then(|page| {
@@ -142,7 +149,7 @@ fn count_shared_materials(plans: &[ModelMeshPlan], placements: &[PlacementPlan])
                     .get(usize::from(page))
                     .copied()
             });
-            let key = (section.texture_index, section.state, lightmap);
+            let key = (section.texture_index, section.state, lightmap, tint);
 
             if !keys.contains(&key) {
                 keys.push(key);

@@ -19,40 +19,7 @@ pub(super) struct RefSlot {
     pub(super) task: Option<usize>,
 }
 
-/// Parsed parent/child links inferred from nested callback argument units.
-pub(super) struct TaskTree {
-    /// Direct children raw task indices in argument order.
-    children: Vec<Vec<usize>>,
-
-    /// Parent raw task index when nested inside another task call.
-    pub(super) parent: Vec<Option<usize>>,
-}
-
-/// Builds task children and parents from nested `Task_New` unit arguments.
-pub(super) fn build_task_tree(tasks: &[RawTask]) -> TaskTree {
-    let mut children = vec![Vec::new(); tasks.len()];
-    let mut parent = vec![None; tasks.len()];
-    let mut stack: Vec<usize> = Vec::new();
-
-    for (index, task) in tasks.iter().enumerate() {
-        let unit_count = task
-            .arguments
-            .iter()
-            .filter(|value| matches!(value, Value::Unit))
-            .count();
-        let start = stack.len().saturating_sub(unit_count);
-        let task_children: Vec<usize> = stack.drain(start..).collect();
-
-        for &child in &task_children {
-            parent[child] = Some(index);
-        }
-
-        children[index] = task_children;
-        stack.push(index);
-    }
-
-    TaskTree { children, parent }
-}
+pub(super) use crate::task_tree::{TaskTree, build_task_tree};
 
 /// Finds the first model stem argument of a raw task from the MTP name set.
 pub(super) fn task_model(task: &RawTask, catalog: &MtpCatalog) -> Option<String> {

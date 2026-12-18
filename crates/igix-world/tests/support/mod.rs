@@ -2,6 +2,7 @@
 
 #![allow(dead_code)]
 
+pub mod corpus_checks;
 pub mod data;
 mod lighting;
 pub mod mission;

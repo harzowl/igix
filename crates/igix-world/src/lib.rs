@@ -8,6 +8,7 @@
 //! multi-pass terrain groups, decoded textures, lightmap ramps, sky parameters
 //! and static mission-start lighting. It never imports Bevy or window types.
 
+mod baked_light;
 mod error;
 mod geometry;
 mod lighting;
@@ -15,7 +16,10 @@ mod material;
 mod model;
 mod object_lightmap;
 mod scene;
+mod scene_markers;
 mod sky;
+mod static_objects;
+mod task_tree;
 mod terrain;
 mod texture;
 
