@@ -7,10 +7,10 @@ use igix_test_support::corpus_root;
 use igix_world::{ModelMesh, TerrainPass, WorldScene, load_world};
 
 fn level1_world() -> WorldScene {
-    let root = DataRoot::open(corpus_root()).expect("valid retail data root");
-    let mission = MissionPath::parse("location0/level1").expect("valid mission path");
+    let data_root = DataRoot::open(corpus_root()).expect("retail data root opens");
+    let mission_path = MissionPath::parse("location0/level1").expect("mission path parses");
 
-    load_world(&root, &mission).expect("level1 static world assembly")
+    load_world(&data_root, &mission_path).expect("level1 static world loads")
 }
 
 #[test]
@@ -75,29 +75,37 @@ fn geometry_section_count(model: &ModelMesh) -> usize {
 }
 
 fn verify_terrain_draws(world: &WorldScene, scene: &RenderSceneData) {
+    use std::collections::BTreeSet;
+
     let stats = scene.stats();
-    let base = world
+    let base: BTreeSet<usize> = world
         .terrain
         .mesh_groups
         .iter()
         .filter(|group| group.pass == TerrainPass::Base)
-        .count();
-    let additive = world
+        .map(|group| group.base_texture_index)
+        .collect();
+    let additive: BTreeSet<usize> = world
         .terrain
         .mesh_groups
         .iter()
         .filter(|group| group.pass == TerrainPass::Additive)
-        .count();
-    let lightmaps = world
+        .map(|group| group.base_texture_index)
+        .collect();
+    let lightmaps: BTreeSet<usize> = world
         .terrain
         .mesh_groups
         .iter()
-        .filter(|group| group.lightmap.is_some())
-        .count();
+        .filter_map(|group| group.lightmap.map(|binding| binding.texture_index))
+        .collect();
 
-    assert_eq!(stats.terrain_base_draw_count, base);
-    assert_eq!(stats.terrain_additive_draw_count, additive);
-    assert_eq!(stats.terrain_lightmap_draw_count, lightmaps);
-    assert_eq!(stats.terrain_draw_count, base + additive + lightmaps);
+    assert_eq!(stats.terrain_base_draw_count, base.len());
+    assert_eq!(stats.terrain_additive_draw_count, additive.len());
+    assert_eq!(stats.terrain_lightmap_draw_count, lightmaps.len());
+    assert_eq!(
+        stats.terrain_draw_count,
+        base.len() + additive.len() + lightmaps.len()
+    );
+    assert!(stats.terrain_draw_count < world.terrain.mesh_groups.len());
     assert!(stats.terrain_draw_triangle_count > 0);
 }

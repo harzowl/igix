@@ -10,7 +10,7 @@ use crate::tests::approx;
 use crate::tests::fixture;
 
 #[test]
-fn model_section_mesh_preserves_attributes_and_indices() {
+fn model_section_mesh_reverses_legacy_winding_and_preserves_attributes() {
     let scene = fixture::synthetic_scene();
     let section = &scene.models[0].sections[0];
     let mesh = model_section_mesh(section);
@@ -50,7 +50,35 @@ fn model_section_mesh_preserves_attributes_and_indices() {
 
     assert_eq!(uv_a[1], [1.0, 0.0]);
     assert_eq!(uv_b[1], [0.0, 1.0]);
+    assert_eq!(mesh.indices(), Some(&Indices::U32(vec![0, 2, 1])));
+}
+
+#[test]
+fn model_section_mesh_reversed_legacy_triangle_faces_stored_normal() {
+    let mut section = fixture::synthetic_scene().models[0].sections[0].clone();
+
+    section.indices = vec![0, 2, 1];
+
+    let mesh = model_section_mesh(&section);
+
     assert_eq!(mesh.indices(), Some(&Indices::U32(vec![0, 1, 2])));
+
+    let Some(VertexAttributeValues::Float32x3(positions)) =
+        mesh.attribute(bevy::mesh::Mesh::ATTRIBUTE_POSITION)
+    else {
+        panic!("position attribute expected");
+    };
+    let Some(VertexAttributeValues::Float32x3(normals)) =
+        mesh.attribute(bevy::mesh::Mesh::ATTRIBUTE_NORMAL)
+    else {
+        panic!("normal attribute expected");
+    };
+    let corner_a = Vec3::from_array(positions[0]);
+    let corner_b = Vec3::from_array(positions[1]);
+    let corner_c = Vec3::from_array(positions[2]);
+    let face_normal = (corner_b - corner_a).cross(corner_c - corner_a);
+
+    assert!(face_normal.dot(Vec3::from_array(normals[0])) > 0.0);
 }
 
 #[test]
@@ -95,6 +123,16 @@ fn terrain_passes_map_uvs_masks_and_lightmap_attributes() {
 
     assert_eq!(lightmap_uv[1], [0.125, 0.375]);
     assert_eq!(white[0], [1.0, 1.0, 1.0, 1.0]);
+}
+
+#[test]
+fn terrain_batch_mesh_offsets_indices_across_group_concatenation() {
+    let scene = fixture::synthetic_scene();
+    let group = &scene.terrain.mesh_groups[0];
+    let mesh = crate::mesh::terrain_batch_mesh(&[group, group], TerrainPass::Base);
+
+    assert_eq!(mesh.count_vertices(), 6);
+    assert_eq!(mesh.indices(), Some(&Indices::U32(vec![0, 1, 2, 3, 4, 5])));
 }
 
 #[test]
