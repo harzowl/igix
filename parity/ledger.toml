@@ -273,41 +273,97 @@ provisional_notes = [
 id = "formats.terrain.control_tree"
 title = "Terrain control tree"
 area = "formats"
-status = "not-started"
+status = "provisional"
 summary = "Parse 32-byte .ctr control cells, child indices, rotations, active masks and geometry offsets."
 source_refs = ["research:5"]
+implementation = [
+  "crates/igix-formats-terrain/src/control.rs",
+  "crates/igix-formats-terrain/src/geometry.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-formats-terrain/src/tests/control.rs::control_tree_decodes_cells_masks_and_validates_geometry_offsets" },
+  { tier = "unit", reference = "crates/igix-formats-terrain/src/tests/control.rs::control_tree_rejects_short_unaligned_and_bad_active_slots" },
+  { tier = "unit", reference = "crates/igix-formats-terrain/src/tests/control.rs::control_tree_reports_missing_geometry_block_offsets" },
+  { tier = "corpus", reference = "crates/igix-formats-terrain/tests/corpus.rs::level1_control_tree_and_geometry_match_measured_invariants" },
+  { tier = "corpus", reference = "crates/igix-formats-terrain/tests/corpus.rs::location0_levels_parse_all_supported_terrain_families" },
+]
+provisional_notes = [
+  "Documented 32-byte cells cover level1 and levels 1-13; level14 .ctr uses an undecoded 44-byte cell variant. Inactive child and rotation bytes are preserved rather than validated.",
+]
 
 [[capability]]
 id = "formats.terrain.geometry_blocks"
 title = "Terrain geometry blocks"
 area = "formats"
-status = "not-started"
+status = "provisional"
 summary = "Decode packed .cmd geometry blocks, vertices, triangles and group-A/group-B references."
 source_refs = ["research:5"]
+implementation = ["crates/igix-formats-terrain/src/geometry.rs"]
+tests = [
+  { tier = "unit", reference = "crates/igix-formats-terrain/src/tests/geometry.rs::geometry_decodes_blocks_triangles_packed_vertices_and_references" },
+  { tier = "unit", reference = "crates/igix-formats-terrain/src/tests/geometry.rs::geometry_rejects_malformed_headers_bounds_and_indices" },
+  { tier = "corpus", reference = "crates/igix-formats-terrain/tests/corpus.rs::level1_control_tree_and_geometry_match_measured_invariants" },
+  { tier = "corpus", reference = "crates/igix-formats-terrain/tests/corpus.rs::location0_levels_parse_all_supported_terrain_families" },
+]
+provisional_notes = [
+  "Triangle high bytes, vertex bits 10..13 and selector plane semantics remain undecoded and preserved; cell orientation, scale and LOD assembly belong to world construction.",
+]
 
 [[capability]]
 id = "formats.terrain.bitmap_grid"
 title = "Terrain bitmap grid"
 area = "formats"
-status = "not-started"
+status = "provisional"
 summary = "Parse .bit grid tables and bit masks used by terrain modifiers."
 source_refs = ["research:5"]
+implementation = ["crates/igix-formats-terrain/src/grid.rs"]
+tests = [
+  { tier = "unit", reference = "crates/igix-formats-terrain/src/tests/grid.rs::bitmap_grid_assigns_masks_and_samples_row_major_bits" },
+  { tier = "unit", reference = "crates/igix-formats-terrain/src/tests/grid.rs::grid_tables_reject_short_headers_bad_counts_and_truncated_payloads" },
+  { tier = "unit", reference = "crates/igix-formats-terrain/src/tests/grid.rs::multi_record_grid_assigns_payloads_in_table_order" },
+  { tier = "corpus", reference = "crates/igix-formats-terrain/tests/corpus.rs::level1_bitmap_and_height_grids_match_measured_framing" },
+  { tier = "corpus", reference = "crates/igix-formats-terrain/tests/corpus.rs::location0_levels_parse_all_supported_terrain_families" },
+]
+provisional_notes = [
+  "Stale dataOffset fields are preserved without addressing; modifier grid placement and material sampling rules belong to world construction.",
+]
 
 [[capability]]
 id = "formats.terrain.heightmaps"
 title = "Terrain heightmaps"
 area = "formats"
-status = "not-started"
+status = "provisional"
 summary = "Parse .hmp height-grid records and 8-bit samples with documented framing."
 source_refs = ["research:5"]
+implementation = ["crates/igix-formats-terrain/src/grid.rs"]
+tests = [
+  { tier = "unit", reference = "crates/igix-formats-terrain/src/tests/grid.rs::height_grid_samples_signed_bordered_values" },
+  { tier = "unit", reference = "crates/igix-formats-terrain/src/tests/grid.rs::grid_tables_reject_short_headers_bad_counts_and_truncated_payloads" },
+  { tier = "corpus", reference = "crates/igix-formats-terrain/tests/corpus.rs::level1_bitmap_and_height_grids_match_measured_framing" },
+  { tier = "corpus", reference = "crates/igix-formats-terrain/tests/corpus.rs::location0_levels_parse_all_supported_terrain_families" },
+]
+provisional_notes = [
+  "Height sample displacement and level-14 blending rules are deferred; several level corpus directories omit optional .hmp files and remain valid without them.",
+]
 
 [[capability]]
 id = "formats.terrain.lightmaps"
 title = "Terrain lightmap chunks"
 area = "formats"
-status = "not-started"
+status = "provisional"
 summary = "Parse .lmp indexed lightmap chunks and validate dimensions and counts."
 source_refs = ["research:5"]
+implementation = ["crates/igix-formats-terrain/src/lightmap.rs"]
+tests = [
+  { tier = "unit", reference = "crates/igix-formats-terrain/src/tests/lightmap.rs::lightmaps_parse_sequential_square_chunks_and_texels" },
+  { tier = "unit", reference = "crates/igix-formats-terrain/src/tests/lightmap.rs::lightmaps_reject_truncated_zero_and_overflowing_chunks" },
+  { tier = "unit", reference = "crates/igix-formats-terrain/src/tests/lightmap.rs::lightmaps_preserve_trailing_zero_padding_after_chunks" },
+  { tier = "corpus", reference = "crates/igix-formats-terrain/tests/corpus.rs::level1_lightmap_chunks_match_measured_dimensions" },
+  { tier = "corpus", reference = "crates/igix-formats-terrain/tests/corpus.rs::location0_levels_parse_all_supported_terrain_families" },
+]
+provisional_notes = [
+  "Palette generation, task placement and lightmap multiply semantics are deferred; trailing all-zero padding after populated chunks is preserved as observed on level14.",
+]
 
 [[capability]]
 id = "formats.qvm.container"
