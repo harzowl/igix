@@ -102,6 +102,28 @@ pub fn verify_lighting(scene: &WorldScene, data: &MissionData) {
     );
 }
 
+fn verify_alpha_section_states(scene: &WorldScene) {
+    let tree = scene
+        .models
+        .iter()
+        .find(|model| model.model_name == "905_01_1")
+        .expect("tree sprite model");
+    assert!(tree.sections.iter().all(|section| {
+        section.texture_name.as_deref() == Some("905_01_1_argb8888")
+            && section.draw_state == igix_world::MaterialDrawState::model_sprite()
+    }));
+
+    let fence = scene
+        .models
+        .iter()
+        .find(|model| model.model_name == "303_02_1")
+        .expect("chain-link fence model");
+    assert!(fence.sections.iter().any(|section| {
+        section.texture_name.as_deref() == Some("302_03_1_argb8888")
+            && section.draw_state == igix_world::MaterialDrawState::model_section()
+    }));
+}
+
 pub fn verify_models(scene: &WorldScene, data: &MissionData) {
     assert_eq!(scene.placements.len(), 476);
     assert_eq!(
@@ -110,6 +132,7 @@ pub fn verify_models(scene: &WorldScene, data: &MissionData) {
     );
     verify_placement_counts(scene);
     verify_model_meshes(scene);
+    verify_alpha_section_states(scene);
     verify_object_lightmaps(scene);
 }
 

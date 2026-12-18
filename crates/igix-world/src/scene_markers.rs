@@ -18,7 +18,7 @@ pub(crate) static PROVISIONAL_MARKERS: &[ProvisionalMarker] = &[
     },
     ProvisionalMarker {
         capability: "render.alpha_passes",
-        note: "Model sections use an opaque 127/255 alpha-cutout mask; section blend and two-stage state words are not decoded yet.",
+        note: "Soft-alpha sprite model sections blend by source alpha without depth writes, while cutout sections keep the opaque 127/255 mask; section state words and two-stage behavior are not decoded yet.",
     },
     ProvisionalMarker {
         capability: "render.vertex_lighting",

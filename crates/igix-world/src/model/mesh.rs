@@ -77,6 +77,14 @@ fn parse_section(
         Some(name) => Some(load_model_texture(name, store, textures, texture_indices)?),
         None => None,
     };
+    let soft_alpha = texture_index
+        .and_then(|index| textures.get(index))
+        .is_some_and(has_soft_alpha);
+    let draw_state = if soft_alpha {
+        MaterialDrawState::model_sprite()
+    } else {
+        MaterialDrawState::model_section()
+    };
 
     Ok(ModelMeshSection {
         texture_slot: section.texture_slot(),
@@ -87,8 +95,30 @@ fn parse_section(
         bounds: bounds_for_vertices(span),
         lightmap_page: section.lightmap_page(),
         raw_header: section.raw_header().to_vec(),
-        draw_state: MaterialDrawState::model_section(),
+        draw_state,
     })
+}
+
+/// Reports whether a section texture uses meaningful soft/intermediate alpha.
+///
+/// Cutout masks contain only 0 and 255 alpha apart from isolated anti-aliased
+/// edge texels, while sprite art such as tree canopies carries a broad soft
+/// alpha coverage. Treating at least one percent intermediate coverage as soft
+/// keeps cutout meshes on the opaque mask path without flattening sprites.
+fn has_soft_alpha(texture: &SceneTexture) -> bool {
+    let total = texture.pixels.len();
+
+    if total == 0 {
+        return false;
+    }
+
+    let intermediate = texture
+        .pixels
+        .iter()
+        .filter(|pixel| pixel.alpha > 0 && pixel.alpha < 255)
+        .count();
+
+    intermediate > 0 && intermediate * 100 >= total
 }
 
 /// Extracts one section's contiguous vertex span and section-local indices.
@@ -234,4 +264,48 @@ fn bounding_radius_for_vertices(vertices: &[ModelVertex]) -> f32 {
             (position.x * position.x + position.y * position.y + position.z * position.z).sqrt()
         })
         .fold(0.0_f32, f32::max)
+}
+
+#[cfg(test)]
+mod tests {
+    use igix_formats_loop::Rgba8;
+
+    use super::has_soft_alpha;
+    use crate::material::TextureSampler;
+    use crate::texture::SceneTexture;
+
+    /// Builds a one-row texture from alpha bytes for soft-alpha classification.
+    fn alpha_texture(alphas: &[u8]) -> SceneTexture {
+        SceneTexture {
+            name: "alpha".to_owned(),
+            width: alphas.len() as u32,
+            height: 1,
+            pixels: alphas
+                .iter()
+                .map(|alpha| Rgba8 {
+                    red: 0,
+                    green: 0,
+                    blue: 0,
+                    alpha: *alpha,
+                })
+                .collect(),
+            sampler: TextureSampler::model(),
+            has_alpha: true,
+        }
+    }
+
+    #[test]
+    fn soft_alpha_requires_meaningful_intermediate_coverage() {
+        assert!(has_soft_alpha(&alpha_texture(&[0, 127, 255, 255])));
+        assert!(!has_soft_alpha(&alpha_texture(&[0, 0, 255, 255])));
+        assert!(!has_soft_alpha(&alpha_texture(&[0, 0, 0, 255])));
+
+        let mut at_threshold = vec![255; 100];
+        at_threshold[0] = 127;
+        assert!(has_soft_alpha(&alpha_texture(&at_threshold)));
+
+        let mut below_threshold = vec![255; 101];
+        below_threshold[0] = 127;
+        assert!(!has_soft_alpha(&alpha_texture(&below_threshold)));
+    }
 }

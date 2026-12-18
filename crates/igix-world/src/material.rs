@@ -200,6 +200,18 @@ impl MaterialDrawState {
         }
     }
 
+    /// Returns the soft alpha-blended sprite model-section state.
+    #[must_use]
+    pub fn model_sprite() -> Self {
+        let mut state = Self::model_section();
+
+        state.blend = BlendMode::AlphaBlend;
+        state.depth_write = false;
+        state.alpha_test = AlphaTest::Disabled;
+
+        state
+    }
+
     /// Returns the opaque terrain base pass state without culling.
     #[must_use]
     pub fn terrain_base() -> Self {
