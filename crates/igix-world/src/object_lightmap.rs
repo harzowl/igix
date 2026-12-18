@@ -18,14 +18,17 @@ use metadata::{MetadataLoader, validate_group};
 use olm::{olm_page_texture, parse_olm_pages};
 use tree::{RefSlot, TaskTree, build_task_tree, layout_lightmap_set, task_model};
 
-/// Loaded object lightmap pages plus bindings keyed by placement raw task index.
+/// Placement identity: owning raw task index plus attachment record path.
+pub(crate) type PlacementKey = (usize, Vec<usize>);
+
+/// Loaded object lightmap pages plus bindings keyed by placement identity.
 #[derive(Debug, Default)]
 pub(crate) struct ObjectLightmapLoad {
     /// Decoded `.olm` pages appended to the scene object lightmap table.
     pub textures: Vec<SceneTexture>,
 
-    /// Placement raw task index to resolved LOD-0 lightmap pages.
-    pub bindings: HashMap<usize, ModelLightmapBinding>,
+    /// Placement identity to resolved LOD-0 lightmap pages.
+    pub bindings: HashMap<PlacementKey, ModelLightmapBinding>,
 }
 
 /// Shared inputs for binding one `LightmapInfo` task's refs.
@@ -42,8 +45,8 @@ struct InfoContext<'a, 'b> {
     /// Recovered task tree for ownership and descendants.
     tree: &'a TaskTree,
 
-    /// Placement lookup by raw task index.
-    placement_by_raw: &'a HashMap<usize, usize>,
+    /// Placement lookup by owning raw task index and attachment path.
+    placement_by_raw: &'a HashMap<PlacementKey, usize>,
 
     /// Loaded model meshes checked for format-3 lightmap sections.
     models: &'a [ModelMesh],
@@ -61,8 +64,8 @@ struct LightmapState {
     /// Decoded `.olm` page textures in binding decode order.
     textures: Vec<SceneTexture>,
 
-    /// Placement raw task index to resolved pages.
-    bindings: HashMap<usize, ModelLightmapBinding>,
+    /// Placement identity to resolved pages.
+    bindings: HashMap<PlacementKey, ModelLightmapBinding>,
 
     /// Cache from archive-stem/ref key to decoded page texture indices.
     decoded_cache: HashMap<String, Vec<usize>>,
@@ -156,13 +159,17 @@ fn read_olm_archive(
     }
 }
 
-/// Builds placement raw-task-index to placement-index lookup.
-fn placement_lookup(placements: &[ModelPlacement]) -> HashMap<usize, usize> {
-    placements
-        .iter()
-        .enumerate()
-        .map(|(index, placement)| (placement.raw_task_index, index))
-        .collect()
+/// Builds placement identity to placement-index lookup.
+fn placement_lookup(placements: &[ModelPlacement]) -> HashMap<PlacementKey, usize> {
+    let mut lookup = HashMap::new();
+
+    for (index, placement) in placements.iter().enumerate() {
+        lookup
+            .entry((placement.raw_task_index, placement.attachment_path.clone()))
+            .or_insert(index);
+    }
+
+    lookup
 }
 
 /// Binds all matching placement refs owned by one `LightmapInfo` task.
@@ -221,7 +228,8 @@ fn bind_ref_slot(
     let Some(raw_task) = slot.task else {
         return Ok(());
     };
-    let Some(&placement_index) = context.placement_by_raw.get(&raw_task) else {
+    let placement_key = (raw_task, slot.attachment_path.clone());
+    let Some(&placement_index) = context.placement_by_raw.get(&placement_key) else {
         return Ok(());
     };
     let placement = &context.placements[placement_index];
@@ -243,7 +251,7 @@ fn bind_ref_slot(
     )?;
 
     state.bindings.insert(
-        raw_task,
+        placement_key,
         ModelLightmapBinding {
             logical_name: info.filename.clone(),
             ref_index: ref_value,

@@ -7,9 +7,9 @@ use igix_core::RenderPosition;
 use igix_formats_mef::{MefFormat, MefModel, RenderSection, Vertex, VertexExtra};
 
 use crate::error::{WorldError, WorldErrorKind};
-use crate::geometry::{AxisAlignedBounds, SceneNormal};
+use crate::geometry::{AxisAlignedBounds, SceneNormal, SceneRotation};
 use crate::material::{MaterialDrawState, TextureSampler};
-use crate::model::{ModelMesh, ModelMeshSection, ModelVertex};
+use crate::model::{ModelAttachment, ModelMesh, ModelMeshSection, ModelVertex};
 use crate::texture::{SceneTexture, TextureCoordinate, decode_loop_texture};
 
 /// Raw project units in one metre used for model vertex conversion.
@@ -53,12 +53,30 @@ pub(crate) fn parse_model_mesh(
         )?);
     }
 
+    let attachments = model.attachments().iter().map(convert_attachment).collect();
+
     Ok(ModelMesh {
         model_name: model_name.to_owned(),
         sections,
         bounds,
         bounding_radius: radius,
+        attachments,
     })
+}
+
+/// Converts one decoded MEF attachment into model-local engine coordinates.
+fn convert_attachment(attachment: &igix_formats_mef::MefAttachment) -> ModelAttachment {
+    let position = attachment.position;
+
+    ModelAttachment {
+        name: attachment.name.clone(),
+        translation: RenderPosition {
+            x: position.x / RAW_UNITS_PER_METRE,
+            y: position.z / RAW_UNITS_PER_METRE,
+            z: -position.y / RAW_UNITS_PER_METRE,
+        },
+        rotation: SceneRotation::from_raw_basis(attachment.rotation.as_array()),
+    }
 }
 
 /// Converts one MEF section span into a section-local mesh with texture binding.

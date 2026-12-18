@@ -36,7 +36,8 @@ pub use material::{
     TextureAddressMode, TextureFilterMode, TextureSampler,
 };
 pub use model::{
-    ModelLightmapBinding, ModelMesh, ModelMeshSection, ModelPlacement, ModelVertex, PlacementKind,
+    ModelAttachment, ModelLightmapBinding, ModelMesh, ModelMeshSection, ModelPlacement,
+    ModelVertex, PlacementKind,
 };
 pub use scene::{PlayerSpawn, WorldScene, WorldStats, build_world, load_world};
 pub use sky::{SkyCloudLayer, SkyScene};

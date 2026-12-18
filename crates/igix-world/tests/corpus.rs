@@ -38,7 +38,7 @@ fn level1_static_world_assembles_expected_invariants() {
     assert_eq!(stats.rigid_object_count, 380);
     assert_eq!(stats.door_count, 23);
     assert_eq!(stats.static_placement_count, 429);
-    assert_eq!(stats.static_object_count, 25);
+    assert_eq!(stats.static_object_count, 338);
     assert_eq!(stats.spline_segment_count, 19);
     assert_eq!(stats.wire_count, 3);
     assert_eq!(stats.human_player_count, 1);
@@ -55,8 +55,8 @@ fn level1_static_world_assembles_expected_invariants() {
     assert_eq!(stats.terrain_height_map_count, 3);
     assert_eq!(stats.terrain_lightmap_count, 268);
     assert_eq!(stats.lightmap_texture_count, 268);
-    assert_eq!(stats.object_lightmap_texture_count, 220);
-    assert_eq!(scene.object_lightmap_textures.len(), 220);
+    assert_eq!(stats.object_lightmap_texture_count, 533);
+    assert_eq!(scene.object_lightmap_textures.len(), 533);
     assert_eq!(stats.sky_layer_count, 2);
     assert!(stats.loaded_model_count > 0);
     assert!(stats.loaded_texture_count > 0);
@@ -65,7 +65,7 @@ fn level1_static_world_assembles_expected_invariants() {
     assert!(stats.terrain_mesh_triangle_count > 0);
     assert_eq!(stats.warning_count + stats.error_count, 0);
     assert_eq!(scene.models.len(), stats.loaded_model_count);
-    assert_eq!(scene.placements.len(), 476);
+    assert_eq!(scene.placements.len(), 789);
     assert!(
         scene
             .terrain

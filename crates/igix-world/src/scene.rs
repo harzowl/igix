@@ -215,7 +215,9 @@ pub fn build_world(root: &DataRoot, mission: &MissionData) -> Result<WorldScene,
     let (origin_raw, origin_engine, spawn) = build_spawn(mission)?;
     let lighting = build_lighting(mission);
     let sky = build_sky(mission, &store)?;
-    let mut models = load_models(mission, &store, &catalog, origin_engine)?;
+    let magic_objects = igix_mission::load_magic_object_config(root)
+        .map_err(|error| WorldError::from_mission(&error))?;
+    let mut models = load_models(mission, &store, &catalog, origin_engine, &magic_objects)?;
     let object_lightmap_textures =
         load_placement_lightmaps(mission, &store, &catalog, &mut models)?;
     let terrain_region = terrain_region(&models.placements);
@@ -309,7 +311,9 @@ fn load_placement_lightmaps(
     )?;
 
     for placement in &mut models.placements {
-        placement.lightmap = lightmaps.bindings.get(&placement.raw_task_index).cloned();
+        let key = (placement.raw_task_index, placement.attachment_path.clone());
+
+        placement.lightmap = lightmaps.bindings.get(&key).cloned();
     }
 
     Ok(lightmaps.textures)

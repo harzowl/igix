@@ -77,15 +77,7 @@ pub(crate) fn build_placement(
         translation,
         rotation,
     };
-    let zero = igix_core::RenderPosition {
-        x: 0.0,
-        y: 0.0,
-        z: 0.0,
-    };
-    let local_bounds = mesh.bounds.unwrap_or(AxisAlignedBounds {
-        min: zero,
-        max: zero,
-    });
+    let local_bounds = placement_local_bounds(mesh);
     let render_bounds = transform.transform_bounds(&local_bounds);
 
     ModelPlacement {
@@ -99,6 +91,7 @@ pub(crate) fn build_placement(
         local_radius: mesh.bounding_radius,
         lightmap: None,
         baked_light: None,
+        attachment_path: Vec::new(),
     }
 }
 
@@ -116,10 +109,7 @@ pub(crate) fn build_generated_placement(
         y: 0.0,
         z: 0.0,
     };
-    let render_bounds = mesh.bounds.unwrap_or(AxisAlignedBounds {
-        min: zero,
-        max: zero,
-    });
+    let render_bounds = placement_local_bounds(mesh);
 
     ModelPlacement {
         kind,
@@ -135,5 +125,20 @@ pub(crate) fn build_generated_placement(
         local_radius: mesh.bounding_radius,
         lightmap: None,
         baked_light: None,
+        attachment_path: Vec::new(),
     }
+}
+
+/// Returns model-local bounds, substituting a zero point for unbounded meshes.
+pub(super) fn placement_local_bounds(mesh: &ModelMesh) -> AxisAlignedBounds {
+    let zero = RenderPosition {
+        x: 0.0,
+        y: 0.0,
+        z: 0.0,
+    };
+
+    mesh.bounds.unwrap_or(AxisAlignedBounds {
+        min: zero,
+        max: zero,
+    })
 }
