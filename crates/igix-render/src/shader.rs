@@ -3,7 +3,7 @@
 /// Model section WESL shader implementing Gouraud lighting and vertex fog.
 pub(crate) const MODEL_SHADER: &str = "embedded://igix_render/shaders/model.wesl";
 
-/// Opaque terrain surface shader with exponential terrain fog.
+/// Opaque terrain surface shader for one projection/material layer.
 pub(crate) const TERRAIN_BASE_SHADER: &str = "embedded://igix_render/shaders/terrain_base.wgsl";
 
 /// Additive terrain secondary-layer shader.
@@ -13,6 +13,9 @@ pub(crate) const TERRAIN_ADDITIVE_SHADER: &str =
 /// Multiplicative terrain lightmap shader.
 pub(crate) const TERRAIN_LIGHTMAP_SHADER: &str =
     "embedded://igix_render/shaders/terrain_lightmap.wgsl";
+
+/// Alpha-blended terrain fog overlay shader.
+pub(crate) const TERRAIN_FOG_SHADER: &str = "embedded://igix_render/shaders/terrain_fog.wgsl";
 
 /// Unlit vertex-coloured sky dome shader.
 pub(crate) const SKY_DOME_SHADER: &str = "embedded://igix_render/shaders/sky_dome.wgsl";

@@ -6,7 +6,9 @@ use bevy::prelude::{
 };
 
 use crate::camera::CameraSnapshot;
-use crate::material::{CloudMaterial, TerrainAdditiveMaterial, TerrainBaseMaterial};
+use crate::material::{
+    CloudMaterial, TerrainAdditiveMaterial, TerrainBaseMaterial, TerrainFogMaterial,
+};
 
 /// Tracks the active perspective camera snapshot for material and sky updates.
 #[derive(Resource, Debug, Clone)]
@@ -75,6 +77,7 @@ pub(crate) fn update_terrain_camera(
     tracking: Res<CameraTracking>,
     mut base_materials: ResMut<Assets<TerrainBaseMaterial>>,
     mut additive_materials: ResMut<Assets<TerrainAdditiveMaterial>>,
+    mut fog_materials: ResMut<Assets<TerrainFogMaterial>>,
 ) {
     if !tracking.changed {
         return;
@@ -87,6 +90,10 @@ pub(crate) fn update_terrain_camera(
     }
 
     for (_, material) in additive_materials.iter_mut() {
+        material.set_camera(camera.position, camera.forward);
+    }
+
+    for (_, material) in fog_materials.iter_mut() {
         material.set_camera(camera.position, camera.forward);
     }
 }

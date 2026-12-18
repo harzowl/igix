@@ -45,6 +45,9 @@ pub(super) struct GroupRequest<'a> {
 
     /// Lightmap binding applied to this group when first in the cell.
     pub(super) lightmap: Option<TerrainLightmapBinding>,
+
+    /// Whether this group is the first emitted geometry copy for the cell.
+    pub(super) primary: bool,
 }
 
 /// Inputs for constructing one group's render vertices.
@@ -127,6 +130,7 @@ pub(super) fn build_group(
         base_texture_index: request.layer_projection.texture_index,
         secondary_texture_index: request.other_projection.texture_index,
         lightmap: request.lightmap,
+        cell_primary: request.primary,
         vertices,
         indices,
         bounds,

@@ -20,6 +20,9 @@ pub(crate) struct SceneAssets {
     /// Terrain base, additive and lightmap draw meshes.
     pub terrain_meshes: Vec<Mesh>,
 
+    /// Single terrain geometry copy used by the fog overlay pass.
+    pub terrain_fog_mesh: Mesh,
+
     /// Unlit vertex-coloured sky dome mesh.
     pub sky_dome_mesh: Mesh,
 

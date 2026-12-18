@@ -34,11 +34,6 @@ struct TerrainVertexInput {
 @fragment
 fn fragment(input: TerrainVertexInput) -> @location(0) vec4<f32> {
     let sampled = textureSample(base_texture, base_sampler, input.uv);
-    let depth = max(
-        dot(input.world_position.xyz - material.camera_position.xyz, material.camera_forward.xyz),
-        0.0,
-    );
-    let transmittance = exp(-depth * material.params.x);
-    let rgb = srgb_to_linear(sampled.rgb) * input.colour.r * transmittance;
+    let rgb = srgb_to_linear(sampled.rgb) * input.colour.r;
     return vec4<f32>(clamp(rgb, vec3<f32>(0.0), vec3<f32>(1.0)), 0.0);
 }

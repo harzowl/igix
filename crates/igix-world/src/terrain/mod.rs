@@ -204,6 +204,9 @@ pub struct TerrainMeshGroup {
     /// Lightmap binding when the cell is covered by a resolved lightmap task.
     pub lightmap: Option<TerrainLightmapBinding>,
 
+    /// Whether this is the first emitted group for its spatial cell instance.
+    pub cell_primary: bool,
+
     /// Cell vertices in render-local metres with per-vertex masks and UVs.
     pub vertices: Vec<TerrainMeshVertex>,
 

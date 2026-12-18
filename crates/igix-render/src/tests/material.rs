@@ -6,8 +6,8 @@ use igix_world::{AlphaTest, BlendMode, MaterialDrawState, SceneColor};
 
 use crate::material::{
     CloudMaterial, CloudUniform, ModelLighting, ModelMaterial, ModelUniform, SkyDomeMaterial,
-    TerrainAdditiveMaterial, TerrainBaseMaterial, TerrainFog, TerrainLightmapMaterial,
-    TerrainUniform,
+    TerrainAdditiveMaterial, TerrainBaseMaterial, TerrainFog, TerrainFogMaterial,
+    TerrainLightmapMaterial, TerrainUniform,
 };
 use crate::tests::approx;
 use crate::tests::fixture;
@@ -40,6 +40,7 @@ fn material_modes_and_depth_bias_order_match_legacy_passes() {
     );
     let lightmap =
         TerrainLightmapMaterial::new(Handle::default(), MaterialDrawState::terrain_lightmap());
+    let fog = TerrainFogMaterial::new(uniform, MaterialDrawState::terrain_fog());
     let dome = SkyDomeMaterial::new(MaterialDrawState::sky_dome());
     let cloud = CloudMaterial::new(
         Handle::default(),
@@ -53,13 +54,15 @@ fn material_modes_and_depth_bias_order_match_legacy_passes() {
     assert_eq!(base.alpha_mode(), AlphaMode::Opaque);
     assert_eq!(additive.alpha_mode(), AlphaMode::Add);
     assert_eq!(lightmap.alpha_mode(), AlphaMode::Multiply);
+    assert_eq!(fog.alpha_mode(), AlphaMode::Blend);
     assert_eq!(dome.alpha_mode(), AlphaMode::Blend);
     assert_eq!(cloud.alpha_mode(), AlphaMode::Blend);
     assert_eq!(base.depth_bias(), 0.0);
     assert!(dome.depth_bias() < cloud.depth_bias());
     assert!(cloud.depth_bias() < additive.depth_bias());
     assert!(additive.depth_bias() < lightmap.depth_bias());
-    assert!(lightmap.depth_bias() < 0.0);
+    assert!(lightmap.depth_bias() < fog.depth_bias());
+    assert!(fog.depth_bias() < 0.0);
     assert!(!ModelMaterial::enable_prepass());
 }
 
