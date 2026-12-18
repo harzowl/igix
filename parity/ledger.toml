@@ -369,33 +369,84 @@ provisional_notes = [
 id = "formats.qvm.container"
 title = "QVM v8 container"
 area = "formats"
-status = "not-started"
+status = "provisional"
 summary = "Parse the QVM v8 header, section offsets, sizes, alignment and file bounds."
 source_refs = ["research:6"]
+implementation = [
+  "crates/igix-formats-qvm/src/header.rs",
+  "crates/igix-formats-qvm/src/file.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-formats-qvm/src/tests/opcodes.rs::file_decodes_every_opcode_with_header_and_tables" },
+  { tier = "unit", reference = "crates/igix-formats-qvm/src/tests/malformed.rs::header_versions_ranges_and_sections_are_validated" },
+  { tier = "corpus", reference = "crates/igix-formats-qvm/tests/corpus.rs::level1_mission_qvm_matches_measured_header_shape" },
+]
+provisional_notes = [
+  "Only QVM version 8 is decoded; header field 2 accepts values above four and trailing bytes after code are preserved without semantic interpretation.",
+]
 
 [[capability]]
 id = "formats.qvm.tables"
 title = "QVM identifier and string tables"
 area = "formats"
-status = "not-started"
+status = "provisional"
 summary = "Parse QVM offset tables and NUL-terminated identifier/string data with range checks."
 source_refs = ["research:6"]
+implementation = [
+  "crates/igix-formats-qvm/src/header.rs",
+  "crates/igix-formats-qvm/src/text.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-formats-qvm/src/tests/opcodes.rs::latin1_text_trailing_bytes_and_empty_code_parse" },
+  { tier = "unit", reference = "crates/igix-formats-qvm/src/tests/malformed.rs::table_alignment_offsets_and_terminators_are_validated" },
+  { tier = "corpus", reference = "crates/igix-formats-qvm/tests/corpus.rs::parses_and_disassembles_all_corpus_qvm_files" },
+]
+provisional_notes = [
+  "Entries decode one Unicode code point per Latin-1 byte; duplicate offsets are allowed and symbol binding semantics remain for the interpreter.",
+]
 
 [[capability]]
 id = "formats.qvm.instruction_decode"
 title = "QVM instruction decoding"
 area = "formats"
-status = "not-started"
+status = "provisional"
 summary = "Decode QVM opcodes, operands and instruction boundaries without executing code."
 source_refs = ["research:6"]
+implementation = [
+  "crates/igix-formats-qvm/src/opcode.rs",
+  "crates/igix-formats-qvm/src/instruction.rs",
+  "crates/igix-formats-qvm/src/decode.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-formats-qvm/src/tests/opcodes.rs::file_decodes_every_opcode_with_header_and_tables" },
+  { tier = "unit", reference = "crates/igix-formats-qvm/src/tests/opcodes.rs::scalar_and_text_operands_match_constructed_encodings" },
+  { tier = "unit", reference = "crates/igix-formats-qvm/src/tests/opcodes.rs::branch_call_and_block_operands_match_constructed_encodings" },
+  { tier = "corpus", reference = "crates/igix-formats-qvm/tests/corpus.rs::parses_and_disassembles_all_corpus_qvm_files" },
+]
+provisional_notes = [
+  "Decoding is eager over the complete code section; branch targets are bounds-checked but no control flow, call argument evaluation or block execution occurs in this crate.",
+]
 
 [[capability]]
 id = "formats.qvm.hostile_input"
 title = "QVM malformed input rejection"
 area = "formats"
-status = "not-started"
+status = "provisional"
 summary = "Reject malformed, truncated and out-of-range QVM inputs with errors and no panics."
 source_refs = ["research:6", "decision:10"]
+implementation = [
+  "crates/igix-formats-qvm/src/error.rs",
+  "crates/igix-formats-qvm/src/decode.rs",
+  "crates/igix-formats-qvm/src/header.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-formats-qvm/src/tests/malformed.rs::instruction_operands_reject_truncation_ranges_and_unknowns" },
+  { tier = "unit", reference = "crates/igix-formats-qvm/src/tests/hostile.rs::hostile_truncations_and_mutations_never_panic" },
+  { tier = "corpus", reference = "crates/igix-formats-qvm/tests/corpus.rs::parses_and_disassembles_all_corpus_qvm_files" },
+]
+provisional_notes = [
+  "Deterministic hostile mutations cover truncation, byte flips and random short buffers; the CALL argument address ceiling is a defensive limit rather than an observed corpus maximum.",
+]
 
 [[capability]]
 id = "assets.data_root_layout"
