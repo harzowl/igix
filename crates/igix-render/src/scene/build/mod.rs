@@ -46,8 +46,9 @@ pub(crate) fn build_scene(world: &WorldScene) -> RenderSceneData {
         error_count: 0,
     };
     let plan = ScenePlan {
-        model_meshes: models.plans,
-        placements: models.placements,
+        model_batches: models.batches,
+        model_atlas_index: textures.model_atlas_index(),
+        object_lightmap_atlas_index: textures.object_lightmap_atlas_index(),
         terrain_draws: terrain.draws,
         model_lighting,
         terrain_fog,

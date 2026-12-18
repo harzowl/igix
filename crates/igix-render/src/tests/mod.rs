@@ -1,6 +1,7 @@
 //! Unit tests for renderer asset conversion, materials, systems and shaders.
 
 mod camera;
+mod culling;
 mod fixture;
 mod fog;
 mod image;

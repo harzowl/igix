@@ -1,10 +1,12 @@
 use bevy::math::Vec3;
 use bevy::mesh::{Indices, VertexAttributeValues};
 use bevy::render::render_resource::PrimitiveTopology;
+use igix_core::RenderPosition;
 use igix_world::{SceneColor, TerrainPass};
 
 use crate::mesh::{
-    cloud_quad_mesh, model_section_mesh, sky_dome_mesh, sky_gradient, terrain_group_mesh,
+    BatchAtlasRect, BatchColour, ModelBatchVertex, cloud_quad_mesh, model_batch_mesh,
+    model_section_group_mesh, model_section_mesh, sky_dome_mesh, sky_gradient, terrain_group_mesh,
 };
 use crate::tests::approx;
 use crate::tests::fixture;
@@ -79,6 +81,45 @@ fn model_section_mesh_reversed_legacy_triangle_faces_stored_normal() {
     let face_normal = (corner_b - corner_a).cross(corner_c - corner_a);
 
     assert!(face_normal.dot(Vec3::from_array(normals[0])) > 0.0);
+}
+
+#[test]
+fn model_section_group_mesh_offsets_and_reverses_merged_sections() {
+    let scene = fixture::synthetic_scene();
+    let first = &scene.models[0].sections[0];
+    let second = &scene.models[0].sections[1];
+    let mesh = model_section_group_mesh(&[first, second]);
+
+    assert_eq!(mesh.count_vertices(), 6);
+    assert_eq!(mesh.indices(), Some(&Indices::U32(vec![0, 2, 1, 3, 5, 4])));
+}
+
+#[test]
+fn model_batch_mesh_reverses_world_space_batch_winding() {
+    let vertex = ModelBatchVertex {
+        position: RenderPosition {
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+        },
+        rect: BatchAtlasRect {
+            offset_u: 0.0,
+            offset_v: 0.0,
+            scale_u: 1.0,
+        },
+        uv: igix_world::TextureCoordinate { u: 0.0, v: 0.0 },
+        uv_b: igix_world::TextureCoordinate { u: 0.0, v: 0.0 },
+        colour: BatchColour {
+            red: 1.0,
+            green: 1.0,
+            blue: 1.0,
+            alpha: 1.0,
+        },
+    };
+    let mesh = model_batch_mesh(&[vertex; 3], &[0, 1, 2]);
+
+    assert_eq!(mesh.count_vertices(), 3);
+    assert_eq!(mesh.indices(), Some(&Indices::U32(vec![0, 2, 1])));
 }
 
 #[test]

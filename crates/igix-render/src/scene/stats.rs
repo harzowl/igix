@@ -3,19 +3,19 @@
 /// Counts describing the Bevy assets and entities prepared from a world scene.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct RenderStats {
-    /// Number of non-empty shared model section meshes created.
+    /// Number of merged world-space model batch meshes created.
     pub model_section_mesh_count: usize,
 
-    /// Total triangles across shared model section meshes.
+    /// Total triangles across merged world-space model batches.
     pub model_section_triangle_count: usize,
 
-    /// Number of static model placement roots spawned.
+    /// Number of source static model placements represented in batches.
     pub model_placement_count: usize,
 
-    /// Number of non-empty model section entities spawned under placements.
+    /// Number of merged model batch entities spawned.
     pub model_section_entity_count: usize,
 
-    /// Number of model sections skipped because they carried no geometry.
+    /// Number of empty source model sections skipped across unique models.
     pub skipped_empty_section_count: usize,
 
     /// Number of terrain draw entities across all passes.
@@ -45,7 +45,7 @@ pub struct RenderStats {
     /// Number of projected cloud layer entities planned.
     pub sky_cloud_layer_count: usize,
 
-    /// Total image assets including the white untextured fallback.
+    /// Total image assets including the white fallback and packed lightmap atlas.
     pub texture_image_count: usize,
 
     /// Total material assets planned across models, terrain, sky and clouds.

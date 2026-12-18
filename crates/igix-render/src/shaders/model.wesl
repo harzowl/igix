@@ -38,6 +38,7 @@ struct ModelVertexOutput {
     @location(2) lit_colour: vec3<f32>,
     @location(3) fog_factor: f32,
     @location(4) lightmap_uv: vec2<f32>,
+    @location(5) base_rect: vec4<f32>,
 };
 
 @vertex
@@ -45,15 +46,17 @@ fn vertex(input: ModelVertexInput) -> ModelVertexOutput {
     let world_from_local = get_world_from_local(input.instance_index);
     let world_position =
         mesh_position_local_to_world(world_from_local, vec4<f32>(input.position, 1.0));
-    let world_normal =
-        normalize(mesh_normal_local_to_world(input.normal, input.instance_index));
-    let raw_dot = dot(world_normal, material.light_direction.xyz);
     var lit = material.ambient.rgb;
-    if (material.light_direction.w > 0.5) {
-        if (raw_dot >= 0.0) {
-            lit += material.light_front.rgb * raw_dot;
-        } else {
-            lit += material.light_back.rgb * (-raw_dot);
+    if (material.lightmap.y < 0.5) {
+        let world_normal =
+            normalize(mesh_normal_local_to_world(input.normal, input.instance_index));
+        let raw_dot = dot(world_normal, material.light_direction.xyz);
+        if (material.light_direction.w > 0.5) {
+            if (raw_dot >= 0.0) {
+                lit += material.light_front.rgb * raw_dot;
+            } else {
+                lit += material.light_back.rgb * (-raw_dot);
+            }
         }
     }
     let view_position = view_bindings::view.view_from_world * world_position;
@@ -65,7 +68,13 @@ fn vertex(input: ModelVertexInput) -> ModelVertexOutput {
     var out: ModelVertexOutput;
     out.clip_position = position_world_to_clip(world_position.xyz);
     out.uv = input.uv;
-    out.colour = input.colour;
+    if (material.lightmap.y > 0.5) {
+        out.colour = vec4<f32>(input.colour.rgb, 1.0);
+        out.base_rect = vec4<f32>(input.normal.x, input.normal.y, input.normal.z, input.colour.a);
+    } else {
+        out.colour = input.colour;
+        out.base_rect = vec4<f32>(0.0, 0.0, 1.0, 1.0);
+    }
     out.lit_colour = max(lit, vec3<f32>(0.0));
     out.fog_factor = fog;
     out.lightmap_uv = input.uv_b;
@@ -74,8 +83,25 @@ fn vertex(input: ModelVertexInput) -> ModelVertexOutput {
 
 @fragment
 fn fragment(input: ModelVertexOutput) -> @location(0) vec4<f32> {
-    let sampled = textureSample(base_texture, base_sampler, input.uv);
-    let alpha = sampled.a * input.colour.a;
+    let uv_dx = dpdx(input.uv);
+    let uv_dy = dpdy(input.uv);
+    var base_uv = input.uv;
+    var vertex_alpha = input.colour.a;
+    var sampled = vec4<f32>(1.0, 1.0, 1.0, 1.0);
+    if (material.lightmap.y > 0.5) {
+        base_uv = fract(input.uv) * input.base_rect.zw + input.base_rect.xy;
+        sampled = textureSampleGrad(
+            base_texture,
+            base_sampler,
+            base_uv,
+            uv_dx * input.base_rect.zw,
+            uv_dy * input.base_rect.zw,
+        );
+        vertex_alpha = 1.0;
+    } else {
+        sampled = textureSample(base_texture, base_sampler, base_uv);
+    }
+    let alpha = sampled.a * vertex_alpha;
     if (material.alpha.y > 0.5 && alpha <= material.alpha.x) {
         discard;
     }

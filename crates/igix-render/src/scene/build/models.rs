@@ -1,161 +1,297 @@
-//! Model section meshes and static placement plans.
+//! Merged static model batches with baked placement lighting and atlas UVs.
 
+use bevy::math::Vec3;
 use bevy::mesh::Mesh;
-use igix_world::{MaterialDrawState, WorldScene};
+use igix_world::{
+    MaterialDrawState, ModelMeshSection, ModelPlacement, Rgba8, TextureCoordinate, WorldScene,
+};
 
-use crate::mesh::model_section_mesh;
-use crate::scene::build::images::TextureTable;
-use crate::scene::data::{ModelMeshPlan, ModelSectionPlan, PlacementPlan};
+use crate::mesh::{BatchAtlasRect, BatchColour, ModelBatchVertex, model_batch_mesh};
+use crate::scene::build::images::{TextureAtlasUv, TextureTable};
+use crate::scene::data::ModelBatchPlan;
 
-/// Outputs from building shared model meshes and placement plans.
+/// Outputs from building merged static model batches.
 pub(crate) struct ModelBuildResult {
-    /// Shared non-empty section meshes.
+    /// Merged world-space model batch meshes.
     pub meshes: Vec<Mesh>,
 
-    /// Per-model section plans in source order.
-    pub plans: Vec<ModelMeshPlan>,
+    /// Material and culling plans for each model batch.
+    pub batches: Vec<ModelBatchPlan>,
 
-    /// Static placement roots in task order.
-    pub placements: Vec<PlacementPlan>,
-
-    /// Number of shared section meshes created.
+    /// Number of merged model batch meshes created.
     pub mesh_count: usize,
 
-    /// Total triangles across shared section meshes.
+    /// Total triangles across merged model batches.
     pub triangle_count: usize,
 
-    /// Number of placement roots planned.
+    /// Number of source placements represented in the batches.
     pub placement_count: usize,
 
-    /// Number of section entities planned under placements.
+    /// Number of model batch entities planned.
     pub entity_count: usize,
 
-    /// Number of empty sections skipped across unique models.
+    /// Number of empty source sections skipped across unique models.
     pub skipped_count: usize,
 
-    /// Number of distinct shared model materials planned.
+    /// Number of shared model materials planned.
     pub material_count: usize,
 }
 
-/// Builds shared model meshes and all static placement plans.
+/// Accumulating geometry and bounds for one model material batch.
+struct BatchBuilder {
+    /// Legacy draw state with uniform lighting disabled.
+    state: MaterialDrawState,
+
+    /// Whether geometry samples the packed object lightmap atlas.
+    lightmapped: bool,
+
+    /// World-space vertices in placement order.
+    vertices: Vec<ModelBatchVertex>,
+
+    /// Batch-local triangle indices.
+    indices: Vec<u32>,
+
+    /// Minimum world-space bounds corner.
+    min: [f32; 3],
+
+    /// Maximum world-space bounds corner.
+    max: [f32; 3],
+}
+
+impl BatchBuilder {
+    /// Creates an empty batch for one material key.
+    fn new(state: MaterialDrawState, lightmapped: bool) -> Self {
+        Self {
+            state,
+            lightmapped,
+            vertices: Vec::new(),
+            indices: Vec::new(),
+            min: [f32::INFINITY; 3],
+            max: [f32::NEG_INFINITY; 3],
+        }
+    }
+
+    /// Appends one transformed vertex and expands the batch bounds.
+    fn push_vertex(&mut self, vertex: ModelBatchVertex) {
+        let position = vertex.position;
+
+        self.min[0] = self.min[0].min(position.x);
+        self.min[1] = self.min[1].min(position.y);
+        self.min[2] = self.min[2].min(position.z);
+        self.max[0] = self.max[0].max(position.x);
+        self.max[1] = self.max[1].max(position.y);
+        self.max[2] = self.max[2].max(position.z);
+        self.vertices.push(vertex);
+    }
+}
+
+/// Builds merged world-space model meshes and material batch plans.
 pub(crate) fn build_models(world: &WorldScene, textures: &TextureTable) -> ModelBuildResult {
+    let mut builders: Vec<BatchBuilder> = Vec::new();
+    let triangle_count = collect_batches(world, textures, &mut builders);
     let mut result = ModelBuildResult {
-        meshes: Vec::new(),
-        plans: Vec::with_capacity(world.models.len()),
-        placements: Vec::with_capacity(world.placements.len()),
+        meshes: Vec::with_capacity(builders.len()),
+        batches: Vec::with_capacity(builders.len()),
         mesh_count: 0,
-        triangle_count: 0,
+        triangle_count,
         placement_count: world.placements.len(),
         entity_count: 0,
-        skipped_count: 0,
+        skipped_count: count_empty_sections(world),
         material_count: 0,
     };
 
-    for model in &world.models {
-        let plan = build_model_plan(model, textures, &mut result);
-
-        result.plans.push(plan);
-    }
-
-    for placement in &world.placements {
-        let section_count = result
-            .plans
-            .get(placement.mesh_index)
-            .map_or(0, |model| model.sections.len());
-
-        result.entity_count += section_count;
-        result.placements.push(build_placement(placement, textures));
-    }
-
-    result.material_count = count_shared_materials(&result.plans, &result.placements);
+    finish_batches(builders, &mut result);
+    result.entity_count = result.mesh_count;
+    result.material_count = result.mesh_count;
 
     result
 }
 
-/// Converts one shared model into non-empty section plans and meshes.
-fn build_model_plan(
-    model: &igix_world::ModelMesh,
+/// Accumulates all placement sections into shared material batch builders.
+fn collect_batches(
+    world: &WorldScene,
     textures: &TextureTable,
-    result: &mut ModelBuildResult,
-) -> ModelMeshPlan {
-    let mut sections = Vec::with_capacity(model.sections.len());
+    builders: &mut Vec<BatchBuilder>,
+) -> usize {
+    let mut triangle_count = 0;
 
-    for section in &model.sections {
-        if section.vertices.is_empty() || section.indices.is_empty() {
-            result.skipped_count += 1;
+    for placement in &world.placements {
+        let Some(model) = world.models.get(placement.mesh_index) else {
             continue;
+        };
+
+        for section in &model.sections {
+            if section.vertices.is_empty() || section.indices.is_empty() {
+                continue;
+            }
+
+            let base_uv = textures.model_atlas_uv(section.texture_index);
+            let mut state = section.draw_state;
+
+            state.lighting_enabled = false;
+
+            let page_uv = lightmap_page_uv(placement, section, textures);
+            let lightmapped = page_uv.is_some();
+            let batch_index = find_or_create_builder(builders, state, lightmapped);
+
+            append_section(
+                &mut builders[batch_index],
+                placement,
+                section,
+                base_uv,
+                page_uv,
+                lightmapped,
+            );
+            triangle_count += section.indices.len() / 3;
         }
+    }
 
+    triangle_count
+}
+
+/// Finds a matching batch builder or appends a new one.
+fn find_or_create_builder(
+    builders: &mut Vec<BatchBuilder>,
+    state: MaterialDrawState,
+    lightmapped: bool,
+) -> usize {
+    if let Some(index) = builders
+        .iter()
+        .position(|batch| batch.state == state && batch.lightmapped == lightmapped)
+    {
+        return index;
+    }
+
+    builders.push(BatchBuilder::new(state, lightmapped));
+
+    builders.len() - 1
+}
+
+/// Converts builders into meshes, batch plans and culling bounds.
+fn finish_batches(builders: Vec<BatchBuilder>, result: &mut ModelBuildResult) {
+    for builder in builders {
         let mesh_index = result.meshes.len();
+        let (cull_center, cull_radius) = cull_bounds(builder.min, builder.max);
 
-        result.meshes.push(model_section_mesh(section));
-        result.mesh_count += 1;
-        result.triangle_count += section.indices.len() / 3;
-        sections.push(ModelSectionPlan {
+        result
+            .meshes
+            .push(model_batch_mesh(&builder.vertices, &builder.indices));
+        result.batches.push(ModelBatchPlan {
             mesh_index,
-            texture_index: textures.model_index(section.texture_index),
-            lightmap_page: section.lightmap_page,
-            state: section.draw_state,
+            state: builder.state,
+            lightmapped: builder.lightmapped,
+            cull_center,
+            cull_radius,
+        });
+        result.mesh_count += 1;
+    }
+}
+
+/// Computes bounding-sphere centre and radius from min and max corners.
+fn cull_bounds(min: [f32; 3], max: [f32; 3]) -> (Vec3, f32) {
+    let center = Vec3::new(
+        (min[0] + max[0]) * 0.5,
+        (min[1] + max[1]) * 0.5,
+        (min[2] + max[2]) * 0.5,
+    );
+    let radius = Vec3::new(
+        (max[0] - min[0]) * 0.5,
+        (max[1] - min[1]) * 0.5,
+        (max[2] - min[2]) * 0.5,
+    )
+    .length();
+
+    (center, radius)
+}
+
+/// Counts empty sections across unique world models.
+fn count_empty_sections(world: &WorldScene) -> usize {
+    world
+        .models
+        .iter()
+        .flat_map(|model| model.sections.iter())
+        .filter(|section| section.vertices.is_empty() || section.indices.is_empty())
+        .count()
+}
+
+/// Resolves one section's page UV transform into the packed lightmap atlas.
+fn lightmap_page_uv(
+    placement: &ModelPlacement,
+    section: &ModelMeshSection,
+    textures: &TextureTable,
+) -> Option<TextureAtlasUv> {
+    let page = section.lightmap_page?;
+    let binding = placement.lightmap.as_ref()?;
+    let page_index = *binding.page_texture_indices.get(usize::from(page))?;
+
+    textures.object_lightmap_uv(page_index)
+}
+
+/// Transforms and appends one section into a merged model batch.
+fn append_section(
+    batch: &mut BatchBuilder,
+    placement: &ModelPlacement,
+    section: &ModelMeshSection,
+    base_uv: TextureAtlasUv,
+    page_uv: Option<TextureAtlasUv>,
+    lightmapped: bool,
+) {
+    let base = u32::try_from(batch.vertices.len()).unwrap_or(u32::MAX);
+
+    for vertex in &section.vertices {
+        let position = placement.transform.transform_point(vertex.position);
+        let secondary_uv = page_uv.map_or_else(TextureCoordinate::zero, |uv| {
+            let source = vertex.secondary_uv.unwrap_or_else(TextureCoordinate::zero);
+
+            TextureCoordinate {
+                u: uv.offset_u + source.u * uv.scale_u,
+                v: uv.offset_v + source.v * uv.scale_v,
+            }
+        });
+        let colour = baked_colour(placement, vertex.colour, lightmapped);
+
+        batch.push_vertex(ModelBatchVertex {
+            position,
+            rect: BatchAtlasRect {
+                offset_u: base_uv.offset_u,
+                offset_v: base_uv.offset_v,
+                scale_u: base_uv.scale_u,
+            },
+            uv: TextureCoordinate {
+                u: vertex.uv.u,
+                v: vertex.uv.v,
+            },
+            uv_b: secondary_uv,
+            colour: BatchColour {
+                red: f32::from(colour.red) / 255.0,
+                green: f32::from(colour.green) / 255.0,
+                blue: f32::from(colour.blue) / 255.0,
+                alpha: base_uv.scale_v,
+            },
         });
     }
 
-    ModelMeshPlan { sections }
+    batch
+        .indices
+        .extend(section.indices.iter().map(|index| base + index));
 }
 
-/// Builds one static placement transform descriptor and its lightmap image list.
-fn build_placement(
-    placement: &igix_world::ModelPlacement,
-    textures: &TextureTable,
-) -> PlacementPlan {
-    let lightmap_texture_indices = placement
-        .lightmap
-        .as_ref()
-        .map(|binding| {
-            binding
-                .page_texture_indices
-                .iter()
-                .map(|index| textures.object_lightmap_index(*index))
-                .collect()
-        })
-        .unwrap_or_default();
-
-    PlacementPlan {
-        transform: crate::camera::placement_transform(&placement.transform),
-        mesh_index: placement.mesh_index,
-        lightmap_texture_indices,
-        baked_light: placement.baked_light,
-    }
-}
-
-/// Shared model material key parts: texture, state, lightmap page and baked tint.
-type MaterialKey = (usize, MaterialDrawState, Option<usize>, Option<[u8; 3]>);
-
-/// Counts unique shared texture, state, lightmap-page and baked-tint materials.
-fn count_shared_materials(plans: &[ModelMeshPlan], placements: &[PlacementPlan]) -> usize {
-    let mut keys: Vec<MaterialKey> = Vec::new();
-
-    for placement in placements {
-        let Some(model) = plans.get(placement.mesh_index) else {
-            continue;
-        };
-        let tint = placement
-            .baked_light
-            .map(|colour| [colour.red, colour.green, colour.blue]);
-
-        for section in &model.sections {
-            let lightmap = section.lightmap_page.and_then(|page| {
-                placement
-                    .lightmap_texture_indices
-                    .get(usize::from(page))
-                    .copied()
-            });
-            let key = (section.texture_index, section.state, lightmap, tint);
-
-            if !keys.contains(&key) {
-                keys.push(key);
-            }
-        }
+/// Multiplies placement-level baked tint into vertex colours for unlightmapped batches.
+fn baked_colour(placement: &ModelPlacement, colour: Rgba8, lightmapped: bool) -> Rgba8 {
+    if lightmapped {
+        return colour;
     }
 
-    keys.len()
+    let Some(tint) = placement.baked_light else {
+        return colour;
+    };
+    let scale =
+        |left: u8, right: u8| -> u8 { ((u16::from(left) * u16::from(right) + 127) / 255) as u8 };
+
+    Rgba8 {
+        red: scale(colour.red, tint.red),
+        green: scale(colour.green, tint.green),
+        blue: scale(colour.blue, tint.blue),
+        alpha: colour.alpha,
+    }
 }

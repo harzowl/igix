@@ -11,10 +11,10 @@ fn synthetic_scene_plan_matches_model_terrain_and_texture_counts() {
     let scene = RenderSceneData::from_world(&world);
     let stats = scene.stats();
 
-    assert_eq!(stats.model_section_mesh_count, 2);
-    assert_eq!(stats.model_section_triangle_count, 2);
+    assert_eq!(stats.model_section_mesh_count, 1);
+    assert_eq!(stats.model_section_triangle_count, 4);
     assert_eq!(stats.model_placement_count, 2);
-    assert_eq!(stats.model_section_entity_count, 4);
+    assert_eq!(stats.model_section_entity_count, 1);
     assert_eq!(stats.skipped_empty_section_count, 1);
     assert_eq!(stats.terrain_draw_count, 3);
     assert_eq!(stats.terrain_base_draw_count, 1);
@@ -25,8 +25,8 @@ fn synthetic_scene_plan_matches_model_terrain_and_texture_counts() {
     assert_eq!(stats.lightmap_texture_count, 1);
     assert_eq!(stats.sky_texture_count, 1);
     assert_eq!(stats.sky_cloud_layer_count, 2);
-    assert_eq!(stats.texture_image_count, 5);
-    assert_eq!(stats.material_asset_count, 9);
+    assert_eq!(stats.texture_image_count, 6);
+    assert_eq!(stats.material_asset_count, 8);
     assert_eq!(stats.warning_count, 0);
     assert_eq!(stats.error_count, 0);
     assert_eq!(scene.clear_colour(), SceneColor::new(0.1, 0.2, 0.3));
@@ -44,30 +44,27 @@ fn synthetic_scene_plan_orders_model_terrain_and_cloud_images() {
     let scene = RenderSceneData::from_world(&fixture::synthetic_scene());
     let plan = &scene.plan;
 
-    assert_eq!(plan.model_meshes.len(), 1);
-    assert_eq!(plan.model_meshes[0].sections.len(), 2);
-    assert_eq!(plan.model_meshes[0].sections[0].texture_index, 1);
-    assert_eq!(plan.model_meshes[0].sections[1].texture_index, 0);
-    assert_eq!(plan.placements.len(), 2);
+    assert_eq!(plan.model_batches.len(), 1);
+    assert!(!plan.model_batches[0].lightmapped);
     assert_eq!(plan.terrain_draws.len(), 3);
-    assert_eq!(plan.terrain_draws[0].texture_index, 2);
-    assert_eq!(plan.terrain_draws[1].texture_index, 2);
-    assert_eq!(plan.terrain_draws[2].texture_index, 3);
+    assert_eq!(plan.terrain_draws[0].texture_index, 1);
+    assert_eq!(plan.terrain_draws[1].texture_index, 1);
+    assert_eq!(plan.terrain_draws[2].texture_index, 2);
     assert_eq!(plan.sky.cloud_layers.len(), 2);
-    assert_eq!(plan.sky.cloud_layers[0].texture_index, 4);
+    assert_eq!(plan.sky.cloud_layers[0].texture_index, 3);
     assert!(
         plan.sky
             .cloud_layers
             .iter()
-            .all(|layer| layer.texture_index == 4)
+            .all(|layer| layer.texture_index == 3)
     );
     assert!(approx(plan.sky.sky_params.x, 4.0 * 4096.0));
     assert!(approx(plan.sky.sky_params.y, 100.0 * 4096.0));
 
     let assets = scene.assets.as_ref().expect("pending assets");
 
-    assert_eq!(assets.images.len(), 5);
-    assert_eq!(assets.model_meshes.len(), 2);
+    assert_eq!(assets.images.len(), 6);
+    assert_eq!(assets.model_meshes.len(), 1);
     assert_eq!(assets.terrain_meshes.len(), 3);
     assert_eq!(assets.sky_dome_mesh.count_vertices(), 282);
     assert_eq!(assets.cloud_quad_mesh.count_vertices(), 4);
@@ -84,8 +81,33 @@ fn scene_without_cloud_layers_plans_fewer_materials_and_images() {
 
     assert_eq!(scene.stats().sky_cloud_layer_count, 0);
     assert_eq!(scene.stats().sky_texture_count, 0);
-    assert_eq!(scene.stats().texture_image_count, 4);
-    assert_eq!(scene.stats().material_asset_count, 7);
+    assert_eq!(scene.stats().texture_image_count, 5);
+    assert_eq!(scene.stats().material_asset_count, 6);
+}
+
+#[test]
+fn same_material_sections_merge_into_one_model_group() {
+    let mut world = fixture::synthetic_scene();
+    let first = world.models[0].sections[0].clone();
+
+    world.models[0].sections[1] = first;
+
+    let scene = RenderSceneData::from_world(&world);
+    let stats = scene.stats();
+
+    assert_eq!(stats.model_section_mesh_count, 1);
+    assert_eq!(stats.model_section_entity_count, 1);
+    assert_eq!(scene.plan.model_batches.len(), 1);
+    assert_eq!(scene.assets.as_ref().expect("assets").model_meshes.len(), 1);
+
+    let Some(bevy::mesh::VertexAttributeValues::Float32x3(positions)) =
+        scene.assets.as_ref().expect("assets").model_meshes[0]
+            .attribute(bevy::mesh::Mesh::ATTRIBUTE_POSITION)
+    else {
+        panic!("position attribute expected");
+    };
+
+    assert_eq!(positions.len(), 12);
 }
 
 #[test]
@@ -93,6 +115,51 @@ fn placement_lightmap_page_maps_to_a_distinct_shared_model_material() {
     let mut world = fixture::synthetic_scene();
     let baseline = RenderSceneData::from_world(&world);
 
+    add_object_lightmap_page(&mut world);
+
+    let scene = RenderSceneData::from_world(&world);
+    let lightmapped = scene
+        .plan
+        .model_batches
+        .iter()
+        .filter(|batch| batch.lightmapped)
+        .count();
+
+    assert_eq!(scene.plan.model_batches.len(), 2);
+    assert_eq!(lightmapped, 1);
+    assert_eq!(
+        scene.stats().texture_image_count,
+        baseline.stats().texture_image_count
+    );
+    assert_eq!(
+        scene.stats().material_asset_count,
+        baseline.stats().material_asset_count + 1
+    );
+
+    let batch = scene
+        .plan
+        .model_batches
+        .iter()
+        .find(|batch| batch.lightmapped)
+        .expect("lightmapped batch");
+    let assets = scene.assets.as_ref().expect("assets");
+    let atlas = &assets.images[scene.plan.object_lightmap_atlas_index];
+
+    assert_eq!(atlas.texture_descriptor.size.width, 1024);
+    assert_eq!(atlas.texture_descriptor.size.height, 16);
+
+    let Some(bevy::mesh::VertexAttributeValues::Float32x2(uv_b)) =
+        assets.model_meshes[batch.mesh_index].attribute(bevy::mesh::Mesh::ATTRIBUTE_UV_1)
+    else {
+        panic!("secondary UV attribute expected");
+    };
+
+    assert!(approx(uv_b[0][0], 4.0 / 1024.0));
+    assert!(approx(uv_b[0][1], 4.0 / 16.0));
+}
+
+/// Adds one single-pixel object lightmap page and binds it to the first placement.
+fn add_object_lightmap_page(world: &mut igix_world::WorldScene) {
     world.object_lightmap_textures.push(SceneTexture {
         name: "obj00000_00000/page0".to_owned(),
         width: 1,
@@ -112,27 +179,10 @@ fn placement_lightmap_page_maps_to_a_distinct_shared_model_material() {
         ref_index: 0,
         page_texture_indices: vec![0],
     });
-
-    let scene = RenderSceneData::from_world(&world);
-
-    assert_eq!(scene.plan.placements[0].lightmap_texture_indices, vec![2]);
-    assert!(scene.plan.placements[1].lightmap_texture_indices.is_empty());
-    assert_eq!(
-        scene.plan.model_meshes[0].sections[0].lightmap_page,
-        Some(0)
-    );
-    assert_eq!(
-        scene.stats().texture_image_count,
-        baseline.stats().texture_image_count + 1
-    );
-    assert_eq!(
-        scene.stats().material_asset_count,
-        baseline.stats().material_asset_count + 1
-    );
 }
 
 #[test]
-fn placement_baked_light_maps_to_a_distinct_shared_model_material() {
+fn placement_baked_light_is_baked_into_vertex_colours_with_shared_material() {
     let mut world = fixture::synthetic_scene();
     let baseline = RenderSceneData::from_world(&world);
     let tint = Rgba8 {
@@ -145,12 +195,24 @@ fn placement_baked_light_maps_to_a_distinct_shared_model_material() {
     world.placements[0].baked_light = Some(tint);
 
     let scene = RenderSceneData::from_world(&world);
+    let batch = &scene.plan.model_batches[0];
+    let mesh = &scene.assets.as_ref().expect("assets").model_meshes[batch.mesh_index];
+    let Some(bevy::mesh::VertexAttributeValues::Float32x4(colours)) =
+        mesh.attribute(bevy::mesh::Mesh::ATTRIBUTE_COLOR)
+    else {
+        panic!("vertex colour attribute expected");
+    };
 
-    assert_eq!(scene.plan.placements[0].baked_light, Some(tint));
-    assert!(
-        scene.stats().material_asset_count > baseline.stats().material_asset_count,
-        "baked tint must not share a material with unbaked placements"
+    assert_eq!(
+        scene.stats().material_asset_count,
+        baseline.stats().material_asset_count
     );
+    assert!(approx(colours[0][0], 64.0 / 255.0));
+    assert!(approx(colours[0][1], 96.0 / 255.0));
+    assert!(approx(colours[0][2], 128.0 / 255.0));
+    assert!(approx(colours[6][0], 1.0));
+    assert!(approx(colours[6][1], 1.0));
+    assert!(approx(colours[6][2], 1.0));
 }
 
 #[test]

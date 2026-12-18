@@ -1,9 +1,34 @@
-//! Image table construction and global texture-index offsets.
+//! Image table construction, atlas packing and global texture-index offsets.
 
 use bevy::image::Image;
-use igix_world::{SceneTexture, WorldScene};
+use igix_world::{Rgba8, SceneTexture, TextureSampler, WorldScene};
 
 use crate::image::{texture_to_image, white_image};
+
+/// Horizontal atlas width for packed object lightmap pages.
+const OBJECT_LIGHTMAP_ATLAS_WIDTH: u32 = 1024;
+
+/// Horizontal atlas width for packed model base-texture pages.
+const MODEL_ATLAS_WIDTH: u32 = 2048;
+
+/// Replicated border padding in pixels around each packed atlas page.
+const ATLAS_PADDING: u32 = 4;
+
+/// Normalized UV transform mapping one page's UVs into a shared atlas.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct TextureAtlasUv {
+    /// Atlas U offset for page coordinate zero.
+    pub(crate) offset_u: f32,
+
+    /// Atlas V offset for page coordinate zero.
+    pub(crate) offset_v: f32,
+
+    /// Atlas U scale applied to page U coordinates.
+    pub(crate) scale_u: f32,
+
+    /// Atlas V scale applied to page V coordinates.
+    pub(crate) scale_v: f32,
+}
 
 /// Upload-ready image table with index offsets for each scene texture family.
 #[derive(Debug)]
@@ -11,11 +36,17 @@ pub(crate) struct TextureTable {
     /// Image assets in upload order; zero is the white fallback.
     images: Vec<Image>,
 
-    /// Global image index of the first model texture.
-    model_base: usize,
+    /// Global image index of the packed model base-texture atlas.
+    model_atlas: usize,
 
-    /// Global image index of the first object lightmap page texture.
-    object_lightmap_base: usize,
+    /// UV transforms for the white page followed by each model texture page.
+    model_atlas_uvs: Vec<TextureAtlasUv>,
+
+    /// Global image index of the packed object lightmap atlas.
+    object_lightmap_atlas: usize,
+
+    /// UV transforms for each object lightmap page.
+    object_lightmap_uvs: Vec<TextureAtlasUv>,
 
     /// Global image index of the first terrain atlas texture.
     terrain_base: usize,
@@ -30,23 +61,13 @@ pub(crate) struct TextureTable {
 impl TextureTable {
     /// Converts all scene texture families into display-space images.
     pub(crate) fn build(world: &WorldScene) -> Self {
-        let total = 1
-            + world.model_textures.len()
-            + world.object_lightmap_textures.len()
+        let total = 3
             + world.terrain_textures.len()
             + world.lightmap_textures.len()
             + world.sky.textures.len();
         let mut images = Vec::with_capacity(total);
 
         images.push(white_image());
-
-        let model_base = images.len();
-
-        append_textures(&mut images, &world.model_textures);
-
-        let object_lightmap_base = images.len();
-
-        append_textures(&mut images, &world.object_lightmap_textures);
 
         let terrain_base = images.len();
 
@@ -60,27 +81,75 @@ impl TextureTable {
 
         append_textures(&mut images, &world.sky.textures);
 
+        let object_pages: Vec<&SceneTexture> = world.object_lightmap_textures.iter().collect();
+        let (object_atlas, object_lightmap_uvs) = pack_atlas(
+            &object_pages,
+            OBJECT_LIGHTMAP_ATLAS_WIDTH,
+            "object_lightmap_atlas",
+            TextureSampler::terrain(),
+            false,
+        );
+        let object_lightmap_atlas = images.len();
+
+        images.push(texture_to_image(&object_atlas));
+
+        let white_page = white_page_texture();
+        let mut model_pages = Vec::with_capacity(world.model_textures.len() + 1);
+
+        model_pages.push(&white_page);
+        model_pages.extend(world.model_textures.iter());
+
+        let (model_atlas, model_atlas_uvs) = pack_atlas(
+            &model_pages,
+            MODEL_ATLAS_WIDTH,
+            "model_atlas",
+            TextureSampler::terrain(),
+            true,
+        );
+        let model_atlas_index = images.len();
+
+        images.push(texture_to_image(&model_atlas));
+
         Self {
             images,
-            model_base,
-            object_lightmap_base,
+            model_atlas: model_atlas_index,
+            model_atlas_uvs,
+            object_lightmap_atlas,
+            object_lightmap_uvs,
             terrain_base,
             lightmap_base,
             sky_base,
         }
     }
 
-    /// Returns the global image index for an optional model texture.
-    pub(crate) fn model_index(&self, index: Option<usize>) -> usize {
-        match index {
-            Some(index) => self.model_base + index,
-            None => 0,
-        }
+    /// Returns the global image index of the packed model base-texture atlas.
+    pub(crate) fn model_atlas_index(&self) -> usize {
+        self.model_atlas
     }
 
-    /// Returns the global image index for one object lightmap page.
-    pub(crate) fn object_lightmap_index(&self, index: usize) -> usize {
-        self.object_lightmap_base + index
+    /// Returns atlas UVs for an optional model texture, falling back to white.
+    pub(crate) fn model_atlas_uv(&self, index: Option<usize>) -> TextureAtlasUv {
+        let page = index.map_or(0, |index| index + 1);
+
+        self.model_atlas_uvs
+            .get(page)
+            .copied()
+            .unwrap_or(TextureAtlasUv {
+                offset_u: 0.0,
+                offset_v: 0.0,
+                scale_u: 1.0,
+                scale_v: 1.0,
+            })
+    }
+
+    /// Returns the global image index of the packed object lightmap atlas.
+    pub(crate) fn object_lightmap_atlas_index(&self) -> usize {
+        self.object_lightmap_atlas
+    }
+
+    /// Returns the atlas UV transform for one decoded object lightmap page.
+    pub(crate) fn object_lightmap_uv(&self, index: usize) -> Option<TextureAtlasUv> {
+        self.object_lightmap_uvs.get(index).copied()
     }
 
     /// Returns the global image index for one terrain atlas block.
@@ -98,7 +167,7 @@ impl TextureTable {
         self.sky_base + index
     }
 
-    /// Returns the number of images including the white fallback.
+    /// Returns the number of images including the white fallback and atlases.
     pub(crate) fn len(&self) -> usize {
         self.images.len()
     }
@@ -113,5 +182,205 @@ impl TextureTable {
 fn append_textures(images: &mut Vec<Image>, textures: &[SceneTexture]) {
     for texture in textures {
         images.push(texture_to_image(texture));
+    }
+}
+
+/// Opaque white atlas page pixel.
+const WHITE_PIXEL: Rgba8 = Rgba8 {
+    red: 255,
+    green: 255,
+    blue: 255,
+    alpha: 255,
+};
+
+/// Opaque black atlas background pixel.
+const BLACK_PIXEL: Rgba8 = Rgba8 {
+    red: 0,
+    green: 0,
+    blue: 0,
+    alpha: 255,
+};
+
+/// Shelf-packed atlas dimensions and page placements.
+struct AtlasLayout {
+    /// Padded block top-left corner per source page.
+    placements: Vec<(u32, u32)>,
+
+    /// Final power-of-two atlas height.
+    height: u32,
+}
+
+/// Builds one opaque white scene texture used as an atlas page.
+fn white_page_texture() -> SceneTexture {
+    white_atlas_texture("white_page", TextureSampler::terrain())
+}
+
+/// Builds a 1x1 opaque white texture for an empty atlas fallback.
+fn white_atlas_texture(name: &str, sampler: TextureSampler) -> SceneTexture {
+    SceneTexture {
+        name: name.to_owned(),
+        width: 1,
+        height: 1,
+        pixels: vec![WHITE_PIXEL],
+        sampler,
+        has_alpha: false,
+    }
+}
+
+/// Packs pages into one atlas with replicated edge padding.
+fn pack_atlas(
+    pages: &[&SceneTexture],
+    initial_width: u32,
+    name: &str,
+    sampler: TextureSampler,
+    wrap_edges: bool,
+) -> (SceneTexture, Vec<TextureAtlasUv>) {
+    if pages.is_empty() {
+        return (white_atlas_texture(name, sampler), Vec::new());
+    }
+
+    let padding = ATLAS_PADDING;
+    let width = initial_width.max(max_page_width(pages, padding));
+    let width = width.next_power_of_two();
+    let layout = build_atlas_layout(pages, width, padding);
+    let mut pixels = vec![BLACK_PIXEL; (width * layout.height) as usize];
+    let mut uvs = Vec::with_capacity(pages.len());
+
+    for (index, texture) in pages.iter().enumerate() {
+        if texture.width == 0 || texture.height == 0 {
+            uvs.push(TextureAtlasUv {
+                offset_u: 0.0,
+                offset_v: 0.0,
+                scale_u: 0.0,
+                scale_v: 0.0,
+            });
+
+            continue;
+        }
+
+        let block = layout.placements[index];
+
+        write_atlas_page(&mut pixels, width, texture, block, padding, wrap_edges);
+        uvs.push(page_uv(block, texture, width, layout.height, padding));
+    }
+
+    let atlas = SceneTexture {
+        name: name.to_owned(),
+        width,
+        height: layout.height,
+        pixels,
+        sampler,
+        has_alpha: false,
+    };
+
+    (atlas, uvs)
+}
+
+/// Returns the widest padded page width.
+fn max_page_width(pages: &[&SceneTexture], padding: u32) -> u32 {
+    pages
+        .iter()
+        .map(|texture| texture.width + padding * 2)
+        .max()
+        .unwrap_or(1)
+}
+
+/// Sorts pages and computes shelf placements and power-of-two height.
+fn build_atlas_layout(pages: &[&SceneTexture], width: u32, padding: u32) -> AtlasLayout {
+    let mut order: Vec<usize> = (0..pages.len()).collect();
+
+    order.sort_by(|&left, &right| {
+        let left_texture = pages[left];
+        let right_texture = pages[right];
+
+        right_texture
+            .height
+            .cmp(&left_texture.height)
+            .then(right_texture.width.cmp(&left_texture.width))
+            .then(left.cmp(&right))
+    });
+
+    let mut placements = vec![(0_u32, 0_u32); pages.len()];
+    let mut cursor_x = 0_u32;
+    let mut cursor_y = 0_u32;
+    let mut row_height = 0_u32;
+
+    for &index in &order {
+        let texture = pages[index];
+        let page_width = texture.width + padding * 2;
+        let page_height = texture.height + padding * 2;
+
+        if cursor_x + page_width > width {
+            cursor_x = 0;
+            cursor_y += row_height;
+            row_height = 0;
+        }
+
+        placements[index] = (cursor_x, cursor_y);
+        cursor_x += page_width;
+        row_height = row_height.max(page_height);
+    }
+
+    let height = (cursor_y + row_height).max(1).next_power_of_two();
+
+    AtlasLayout { placements, height }
+}
+
+/// Copies one page with padded edges into the atlas pixel buffer.
+fn write_atlas_page(
+    pixels: &mut [Rgba8],
+    atlas_width: u32,
+    texture: &SceneTexture,
+    block: (u32, u32),
+    padding: u32,
+    wrap_edges: bool,
+) {
+    let padded_width = texture.width + padding * 2;
+    let padded_height = texture.height + padding * 2;
+    let (block_x, block_y) = block;
+
+    for dy in 0..padded_height {
+        let source_y = source_coordinate(dy, padding, texture.height, wrap_edges);
+
+        for dx in 0..padded_width {
+            let source_x = source_coordinate(dx, padding, texture.width, wrap_edges);
+            let pixel = texture.pixel(source_x, source_y).unwrap_or(BLACK_PIXEL);
+            let atlas_x = block_x + dx;
+            let atlas_y = block_y + dy;
+
+            pixels[(atlas_y * atlas_width + atlas_x) as usize] = pixel;
+        }
+    }
+}
+
+/// Maps one padded page coordinate to a wrapped or clamped source coordinate.
+fn source_coordinate(coordinate: u32, padding: u32, extent: u32, wrap: bool) -> u32 {
+    if wrap {
+        let signed = coordinate as i64 - i64::from(padding);
+        let extent = i64::from(extent);
+
+        return signed.rem_euclid(extent) as u32;
+    }
+
+    coordinate.saturating_sub(padding).min(extent - 1)
+}
+
+/// Builds one page's normalized UV transform inside the atlas.
+fn page_uv(
+    block: (u32, u32),
+    texture: &SceneTexture,
+    atlas_width: u32,
+    atlas_height: u32,
+    padding: u32,
+) -> TextureAtlasUv {
+    let (block_x, block_y) = block;
+    let page_x = block_x + padding;
+    let page_y = block_y + padding;
+
+    TextureAtlasUv {
+        offset_u: page_x as f32 / atlas_width as f32,
+        offset_v: page_y as f32 / atlas_height as f32,
+        scale_u: texture.width as f32 / atlas_width as f32,
+        scale_v: texture.height as f32 / atlas_height as f32,
     }
 }
