@@ -40,6 +40,7 @@ fn shader_sources_declare_material_bindings_and_legacy_features() {
     assert!(model.contains("@group(3) @binding(0)"));
     assert!(model.contains("discard"));
     assert!(model.contains("view_from_world"));
+    assert!(model.contains("exp(-depth * material.fog.x)"));
     assert!(model.contains("mix(material.fog_colour.rgb, shaded, input.fog_factor)"));
     assert!(model.contains("srgb_to_linear(display)"));
     assert!(base.contains("textureSample") && base.contains("input.colour.r"));

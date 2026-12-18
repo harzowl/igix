@@ -26,7 +26,7 @@ fn synthetic_scene_plan_matches_model_terrain_and_texture_counts() {
     assert_eq!(stats.sky_texture_count, 1);
     assert_eq!(stats.sky_cloud_layer_count, 2);
     assert_eq!(stats.texture_image_count, 5);
-    assert_eq!(stats.material_asset_count, 10);
+    assert_eq!(stats.material_asset_count, 8);
     assert_eq!(stats.warning_count, 0);
     assert_eq!(stats.error_count, 0);
     assert_eq!(scene.clear_colour(), SceneColor::new(0.1, 0.2, 0.3));
@@ -49,11 +49,6 @@ fn synthetic_scene_plan_orders_model_terrain_and_cloud_images() {
     assert_eq!(plan.model_meshes[0].sections[0].texture_index, 1);
     assert_eq!(plan.model_meshes[0].sections[1].texture_index, 0);
     assert_eq!(plan.placements.len(), 2);
-    assert!(
-        plan.placements
-            .iter()
-            .all(|placement| placement.initial_fog.enabled)
-    );
     assert_eq!(plan.terrain_draws.len(), 3);
     assert_eq!(plan.terrain_draws[0].texture_index, 2);
     assert_eq!(plan.terrain_draws[1].texture_index, 2);
@@ -90,7 +85,7 @@ fn scene_without_cloud_layers_plans_fewer_materials_and_images() {
     assert_eq!(scene.stats().sky_cloud_layer_count, 0);
     assert_eq!(scene.stats().sky_texture_count, 0);
     assert_eq!(scene.stats().texture_image_count, 4);
-    assert_eq!(scene.stats().material_asset_count, 8);
+    assert_eq!(scene.stats().material_asset_count, 6);
 }
 
 #[test]

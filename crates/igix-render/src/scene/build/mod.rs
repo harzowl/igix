@@ -22,7 +22,7 @@ pub(crate) fn build_scene(world: &WorldScene) -> RenderSceneData {
     let spawn_camera = CameraSnapshot::from_transform(&spawn_transform, 1.0);
     let model_lighting = ModelLighting::from_world(world);
     let terrain_fog = TerrainFog::from_world(world);
-    let models = models::build_models(world, &textures, &spawn_camera);
+    let models = models::build_models(world, &textures);
     let terrain = terrain::build_terrain(world, &textures);
     let sky = sky::build_sky(world, &textures);
     let stats = RenderStats {

@@ -112,7 +112,7 @@ static RENDER_PROVISIONAL_MARKERS: &[ProvisionalMarker] = &[
     },
     ProvisionalMarker {
         capability: "render.fog",
-        note: "Per-object linear fog conversion and terrain exponential fog rate require retail comparison.",
+        note: "Shared exponential vertex fog for models and terrain, and deferred per-object linear fog conversion, require retail comparison.",
     },
     ProvisionalMarker {
         capability: "render.sky_dome",

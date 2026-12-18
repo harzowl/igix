@@ -11,7 +11,7 @@ struct ModelUniform {
     light_front: vec4<f32>,
     light_back: vec4<f32>,
     fog_colour: vec4<f32>,
-    fog_range: vec4<f32>,
+    fog: vec4<f32>,
     alpha: vec4<f32>,
 }
 
@@ -53,14 +53,10 @@ fn vertex(input: ModelVertexInput) -> ModelVertexOutput {
         }
     }
     let view_position = view_bindings::view.view_from_world * world_position;
-    let depth = -view_position.z;
+    let depth = max(-view_position.z, 0.0);
     var fog = 1.0;
-    if (material.fog_range.z > 0.5 && material.fog_range.y > material.fog_range.x) {
-        fog = clamp(
-            (material.fog_range.y - depth) / (material.fog_range.y - material.fog_range.x),
-            0.0,
-            1.0,
-        );
+    if (material.fog.y > 0.5) {
+        fog = exp(-depth * material.fog.x);
     }
     var out: ModelVertexOutput;
     out.clip_position = position_world_to_clip(world_position.xyz);

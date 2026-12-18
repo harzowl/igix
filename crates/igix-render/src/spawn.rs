@@ -20,7 +20,7 @@ use crate::scene::{
     CloudLayerPlan, ModelMeshPlan, PlacementPlan, RenderSceneData, ScenePlan, SkyPlan,
     TerrainDrawPlan, initial_cloud_uniform,
 };
-use crate::systems::{CameraTracking, CloudMaterialHandles, ObjectFog, SkyDomeTarget};
+use crate::systems::{CameraTracking, CloudMaterialHandles, SkyDomeTarget};
 
 /// Bundled asset collections used while spawning one static render scene.
 #[derive(SystemParam)]
@@ -34,7 +34,7 @@ pub(crate) struct SpawnContext<'w, 's> {
     /// Image asset collection receiving decoded display-space textures.
     images: ResMut<'w, Assets<Image>>,
 
-    /// Model material assets with per-object fog uniforms.
+    /// Shared model material assets with static lighting and category fog constants.
     model_materials: ResMut<'w, Assets<ModelMaterial>>,
 
     /// Opaque terrain base material assets.
@@ -206,109 +206,77 @@ fn spawn_placements(
     meshes: &[Handle<Mesh>],
     images: &[Handle<Image>],
 ) {
+    let mut cache: Vec<(usize, MaterialDrawState, Handle<ModelMaterial>)> = Vec::new();
+
     for placement in &plan.placements {
         let Some(model) = plan.model_meshes.get(placement.mesh_index) else {
             continue;
         };
 
-        let built = build_placement_materials(context, plan, placement, model, images);
-        spawn_placement_entities(context, placement, &built, meshes);
+        let sections = build_placement_sections(context, plan, model, images, &mut cache);
+        spawn_placement_entities(context, placement, &sections, meshes);
     }
 }
 
-/// Material handles and section bindings for one placement.
-struct PlacementMaterials {
-    /// Unique material handles referenced by the placement fog component.
-    handles: Vec<Handle<ModelMaterial>>,
-
-    /// Per-section mesh index and shared material handle pairs.
-    sections: Vec<(usize, Handle<ModelMaterial>)>,
-}
-
-/// Builds unique model materials for one placement's section bindings.
-fn build_placement_materials(
+/// Builds per-section mesh and shared material bindings for one placement.
+fn build_placement_sections(
     context: &mut SpawnContext<'_, '_>,
     plan: &ScenePlan,
-    placement: &PlacementPlan,
     model: &ModelMeshPlan,
     images: &[Handle<Image>],
-) -> PlacementMaterials {
-    let mut handles = Vec::new();
-    let mut created: Vec<(usize, MaterialDrawState, Handle<ModelMaterial>)> = Vec::new();
-    let mut sections = Vec::with_capacity(model.sections.len());
+    cache: &mut Vec<(usize, MaterialDrawState, Handle<ModelMaterial>)>,
+) -> Vec<(usize, Handle<ModelMaterial>)> {
+    model
+        .sections
+        .iter()
+        .map(|section| {
+            let handle = shared_model_material(context, plan, section, images, cache);
 
-    for section in &model.sections {
-        let handle = model_material_for_section(
-            context,
-            &mut handles,
-            &mut created,
-            plan,
-            placement,
-            section,
-            images,
-        );
-
-        sections.push((section.mesh_index, handle));
-    }
-
-    PlacementMaterials { handles, sections }
+            (section.mesh_index, handle)
+        })
+        .collect()
 }
 
-/// Returns or creates a model material for one section binding.
-fn model_material_for_section(
+/// Returns or creates one placement-independent model material per texture and state.
+fn shared_model_material(
     context: &mut SpawnContext<'_, '_>,
-    handles: &mut Vec<Handle<ModelMaterial>>,
-    created: &mut Vec<(usize, MaterialDrawState, Handle<ModelMaterial>)>,
     plan: &ScenePlan,
-    placement: &PlacementPlan,
     section: &crate::scene::ModelSectionPlan,
     images: &[Handle<Image>],
+    cache: &mut Vec<(usize, MaterialDrawState, Handle<ModelMaterial>)>,
 ) -> Handle<ModelMaterial> {
     let key = (section.texture_index, section.state);
 
-    if let Some((_, _, handle)) = created
+    if let Some((_, _, handle)) = cache
         .iter()
         .find(|(texture, state, _)| *texture == key.0 && *state == key.1)
     {
         return handle.clone();
     }
 
-    let uniform = plan
-        .model_lighting
-        .model_uniform(&section.state, placement.initial_fog);
+    let uniform = plan.model_lighting.model_uniform(&section.state);
     let texture = images[section.texture_index].clone();
     let material = ModelMaterial::new(texture, section.state, uniform);
     let handle = context.model_materials.add(material);
 
-    handles.push(handle.clone());
-    created.push((key.0, key.1, handle.clone()));
+    cache.push((key.0, key.1, handle.clone()));
 
     handle
 }
 
-/// Spawns one placement root with fog data and its section child entities.
+/// Spawns one placement root and its shared section child entities.
 fn spawn_placement_entities(
     context: &mut SpawnContext<'_, '_>,
     placement: &PlacementPlan,
-    built: &PlacementMaterials,
+    sections: &[(usize, Handle<ModelMaterial>)],
     meshes: &[Handle<Mesh>],
 ) {
     let root = context
         .commands
-        .spawn((
-            placement.transform,
-            Visibility::default(),
-            ObjectFog {
-                center: placement.fog_center,
-                radius: placement.fog_radius,
-                density: placement.fog_density,
-                last_range: placement.initial_fog,
-                materials: built.handles.clone(),
-            },
-        ))
+        .spawn((placement.transform, Visibility::default()))
         .id();
 
-    for (mesh_index, material) in &built.sections {
+    for (mesh_index, material) in sections {
         let mesh = meshes[*mesh_index].clone();
         let material = material.clone();
 

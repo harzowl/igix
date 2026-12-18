@@ -9,7 +9,7 @@ The retail static-world look is a Direct3D 7 fixed-function 8-bit pipeline, whil
 
 ## Decision
 
-Bevy owns the window, schedules, assets, camera, meshes, images and material pipeline. Custom legacy materials and shaders implement the static-look baseline: direct 8-bit display-space colour, linear min/mag with nearest-mip sampling, diffuse-only vertex lighting and per-object fog uniforms, full multi-pass terrain (opaque base, additive secondary groups, multiplicative lightmaps), a custom vertex-coloured sky dome with projected scrolling cloud layers, per-material-section meshes, explicit pass states with Bevy transparency sorting, and rebased render-local f64-to-f32 transforms.
+Bevy owns the window, schedules, assets, camera, meshes, images and material pipeline. Custom legacy materials and shaders implement the static-look baseline: direct 8-bit display-space colour, linear min/mag with nearest-mip sampling, diffuse-only vertex lighting and shared exponential fog, full multi-pass terrain (opaque base, additive secondary groups, multiplicative lightmaps), a custom vertex-coloured sky dome with projected scrolling cloud layers, per-material-section meshes, explicit pass states with Bevy transparency sorting, and rebased render-local f64-to-f32 transforms.
 
 Use the modern aspect-driven widescreen projection anchored at 73.74° vertical FOV (90° horizontal at 4:3) as a deliberate presentation deviation from retail's stretched 4:3 framing. Terrain/model LOD, heightmap displacement, animated lighting, gamma and fixed-function dither are deferred; all unconfirmed behavior stays provisional and visual comparison is diagnostic.
 

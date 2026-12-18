@@ -1,12 +1,11 @@
 //! Internal asset and draw plans ready for Bevy entity spawning.
 
 use bevy::image::Image;
-use bevy::math::{Vec3, Vec4};
+use bevy::math::Vec4;
 use bevy::mesh::Mesh;
 use bevy::prelude::Transform;
 use igix_world::{MaterialDrawState, SceneColor};
 
-use crate::fog::FogRange;
 use crate::material::{CloudUniform, ModelLighting, TerrainFog};
 
 /// CPU Bevy assets built from a static world before plugin startup.
@@ -34,7 +33,7 @@ pub(crate) struct ScenePlan {
     /// Shared model plans indexed by placement `mesh_index`.
     pub model_meshes: Vec<ModelMeshPlan>,
 
-    /// Static placement roots with per-object fog inputs.
+    /// Static placement roots referencing shared model plans.
     pub placements: Vec<PlacementPlan>,
 
     /// Terrain draw descriptors in base, additive and lightmap order.
@@ -70,7 +69,7 @@ pub(crate) struct ModelSectionPlan {
     pub state: MaterialDrawState,
 }
 
-/// One static model placement root and its fog inputs.
+/// One static model placement root and shared mesh index.
 #[derive(Debug, Clone)]
 pub(crate) struct PlacementPlan {
     /// Render-local placement translation and rotation.
@@ -78,18 +77,6 @@ pub(crate) struct PlacementPlan {
 
     /// Index into `ScenePlan::model_meshes`.
     pub mesh_index: usize,
-
-    /// Object bounds centre in render-local metres for fog-plane distance.
-    pub fog_center: Vec3,
-
-    /// Object bounding radius in metres used around the fog plane point.
-    pub fog_radius: f32,
-
-    /// Category fog density from `GlobalLight` object category one.
-    pub fog_density: f32,
-
-    /// Fog range computed for the initial spawn camera pose.
-    pub initial_fog: FogRange,
 }
 
 /// Terrain draw descriptor for one base, additive or lightmap mesh.

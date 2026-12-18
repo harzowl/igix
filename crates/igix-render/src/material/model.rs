@@ -1,4 +1,4 @@
-//! Model-section material with vertex lighting and per-object fog uniforms.
+//! Model-section material with vertex lighting and category fog constants.
 
 use bevy::math::Vec4;
 use igix_world::MaterialDrawState;
@@ -24,8 +24,8 @@ pub(crate) struct ModelUniform {
     /// Category fog colour in RGB.
     pub fog_colour: Vec4,
 
-    /// Fog start, end, enable flag and unused padding.
-    pub fog_range: Vec4,
+    /// Exponential fog rate in X and enable flag in Y with reserved padding.
+    pub fog: Vec4,
 
     /// Alpha threshold and enable flag in X/Y with reserved values in Z/W.
     pub alpha: Vec4,
@@ -60,16 +60,6 @@ impl ModelMaterial {
             texture,
             state,
         }
-    }
-
-    /// Returns the current fog-range uniform for cheap change comparison.
-    pub(crate) fn fog_range(&self) -> Vec4 {
-        self.uniform.fog_range
-    }
-
-    /// Replaces the fog-range uniform without touching other per-object values.
-    pub(crate) fn set_fog_range(&mut self, fog_range: Vec4) {
-        self.uniform.fog_range = fog_range;
     }
 
     /// Returns the shader uniform for unit-test inspection.

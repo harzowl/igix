@@ -1,11 +1,8 @@
-//! Model section meshes, placement plans and per-object fog inputs.
+//! Model section meshes and static placement plans.
 
-use bevy::math::Vec3;
 use bevy::mesh::Mesh;
 use igix_world::{MaterialDrawState, WorldScene};
 
-use crate::camera::CameraSnapshot;
-use crate::fog::object_fog_range;
 use crate::mesh::model_section_mesh;
 use crate::scene::build::images::TextureTable;
 use crate::scene::data::{ModelMeshPlan, ModelSectionPlan, PlacementPlan};
@@ -36,16 +33,12 @@ pub(crate) struct ModelBuildResult {
     /// Number of empty sections skipped across unique models.
     pub skipped_count: usize,
 
-    /// Number of distinct per-placement model materials planned.
+    /// Number of distinct shared model materials planned.
     pub material_count: usize,
 }
 
 /// Builds shared model meshes and all static placement plans.
-pub(crate) fn build_models(
-    world: &WorldScene,
-    textures: &TextureTable,
-    spawn_camera: &CameraSnapshot,
-) -> ModelBuildResult {
+pub(crate) fn build_models(world: &WorldScene, textures: &TextureTable) -> ModelBuildResult {
     let mut result = ModelBuildResult {
         meshes: Vec::new(),
         plans: Vec::with_capacity(world.models.len()),
@@ -69,12 +62,12 @@ pub(crate) fn build_models(
             .plans
             .get(placement.mesh_index)
             .map_or(0, |model| model.sections.len());
-        let placement_plan = build_placement(world, placement, spawn_camera);
 
         result.entity_count += section_count;
-        result.material_count += count_placement_materials(result.plans.get(placement.mesh_index));
-        result.placements.push(placement_plan);
+        result.placements.push(build_placement(placement));
     }
+
+    result.material_count = count_shared_materials(&result.plans);
 
     result
 }
@@ -108,46 +101,25 @@ fn build_model_plan(
     ModelMeshPlan { sections }
 }
 
-/// Builds one placement transform and its initial spawn-view fog range.
-fn build_placement(
-    world: &WorldScene,
-    placement: &igix_world::ModelPlacement,
-    spawn_camera: &CameraSnapshot,
-) -> PlacementPlan {
-    let transform = crate::camera::placement_transform(&placement.transform);
-    let center_position = placement.render_bounds.center();
-    let fog_center = Vec3::new(center_position.x, center_position.y, center_position.z);
-    let fog_density = world.lighting.object_category_one.fog_density;
-    let initial_fog = object_fog_range(
-        spawn_camera.position,
-        spawn_camera.forward,
-        fog_center,
-        placement.local_radius,
-        fog_density,
-    );
-
+/// Builds one static placement transform descriptor.
+fn build_placement(placement: &igix_world::ModelPlacement) -> PlacementPlan {
     PlacementPlan {
-        transform,
+        transform: crate::camera::placement_transform(&placement.transform),
         mesh_index: placement.mesh_index,
-        fog_center,
-        fog_radius: placement.local_radius,
-        fog_density,
-        initial_fog,
     }
 }
 
-/// Counts unique texture-and-state material bindings for one placement.
-fn count_placement_materials(model: Option<&ModelMeshPlan>) -> usize {
-    let Some(model) = model else {
-        return 0;
-    };
+/// Counts unique shared texture-and-state materials across all models.
+fn count_shared_materials(plans: &[ModelMeshPlan]) -> usize {
     let mut keys: Vec<(usize, MaterialDrawState)> = Vec::new();
 
-    for section in &model.sections {
-        let key = (section.texture_index, section.state);
+    for model in plans {
+        for section in &model.sections {
+            let key = (section.texture_index, section.state);
 
-        if !keys.contains(&key) {
-            keys.push(key);
+            if !keys.contains(&key) {
+                keys.push(key);
+            }
         }
     }
 

@@ -4,7 +4,7 @@ use bevy::math::Vec4;
 use igix_world::{AlphaTest, MaterialDrawState, WorldScene};
 
 use crate::camera::CameraSnapshot;
-use crate::fog::{FogRange, terrain_fog_rate};
+use crate::fog::terrain_fog_rate;
 use crate::material::model::ModelUniform;
 use crate::material::sky::colour_uniform;
 use crate::material::terrain::TerrainUniform;
@@ -27,6 +27,9 @@ pub(crate) struct ModelLighting {
 
     /// Object category fog RGB.
     pub fog_colour: Vec4,
+
+    /// Exponential per-metre object fog rate from category one density.
+    pub fog_rate: f32,
 }
 
 impl ModelLighting {
@@ -47,11 +50,12 @@ impl ModelLighting {
             light_front: scene_colour_rgb(light.front_colour),
             light_back: scene_colour_rgb(light.back_colour),
             fog_colour: scene_colour_rgb(lighting.object_category_one.fog_colour),
+            fog_rate: terrain_fog_rate(lighting.object_category_one.fog_density),
         }
     }
 
-    /// Builds one model section uniform from its draw state and fog range.
-    pub(crate) fn model_uniform(&self, state: &MaterialDrawState, fog: FogRange) -> ModelUniform {
+    /// Builds one model section uniform from its static draw state.
+    pub(crate) fn model_uniform(&self, state: &MaterialDrawState) -> ModelUniform {
         let lighting_enabled = state.lighting_enabled;
         let ambient = if lighting_enabled {
             self.ambient
@@ -68,7 +72,7 @@ impl ModelLighting {
             AlphaTest::Disabled => (0.0, 0.0),
             AlphaTest::Greater { threshold } => (f32::from(threshold) / 255.0, 1.0),
         };
-        let fog_enabled = if state.fog_enabled && fog.enabled {
+        let fog_enabled = if state.fog_enabled && self.fog_rate > 0.0 {
             1.0
         } else {
             0.0
@@ -80,7 +84,7 @@ impl ModelLighting {
             light_front: self.light_front,
             light_back: self.light_back,
             fog_colour: self.fog_colour,
-            fog_range: Vec4::new(fog.start, fog.end, fog_enabled, 0.0),
+            fog: Vec4::new(self.fog_rate, fog_enabled, 0.0, 0.0),
             alpha: Vec4::new(
                 alpha_threshold,
                 alpha_enabled,
