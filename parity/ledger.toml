@@ -1184,13 +1184,14 @@ id = "render.object_lightmaps"
 title = "Baked object lightmaps"
 area = "render"
 status = "provisional"
-summary = "Load per-placement and attached-model .olm page textures by task-tree LOD refs, pack them into one atlas and multiply them into lightmapped format-3 model batches."
+summary = "Load per-placement and attached-model .olm page textures by task-tree LOD refs for every placed model instance, pack them into one atlas and multiply them into lightmapped format-3 model batches."
 source_refs = ["research:4", "research:7"]
 implementation = [
   "crates/igix-world/src/object_lightmap.rs",
   "crates/igix-world/src/object_lightmap/metadata.rs",
   "crates/igix-world/src/object_lightmap/tree.rs",
   "crates/igix-world/src/model/mod.rs",
+  "crates/igix-world/src/model/placement.rs",
   "crates/igix-world/src/model/attachments.rs",
   "crates/igix-world/src/scene.rs",
   "crates/igix-render/src/material/model.rs",
@@ -1206,10 +1207,11 @@ tests = [
   { tier = "unit", reference = "crates/igix-render/src/tests/scene.rs::placement_lightmap_page_maps_to_a_distinct_shared_model_material" },
   { tier = "unit", reference = "crates/igix-render/src/tests/shaders.rs::shader_sources_declare_material_bindings_and_legacy_features" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_scene_matches_typed_mission_records_and_is_deterministic" },
+  { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level3_interior_buildings_bind_multi_model_lightmap_sets" },
   { tier = "corpus", reference = "crates/igix-render/tests/corpus.rs::level1_render_scene_plan_matches_world_invariants" },
 ]
 provisional_notes = [
-  "LOD-0 placements and recursively attached sub-models bind .olm pages by owning raw task index and ATTA record-index path, validated against model LTMP page dimensions, and pack those pages into one 1024-wide atlas with replicated edge padding so parent buildings and their interior attachments do not share the first lightmap page; higher LOD switching, timestamp/count accept-test rejection and attachment runtime behavior remain deferred.",
+  "LOD-0 placements and recursively attached sub-models bind .olm pages by owning raw task index, model-instance index and ATTA record-index path, covering every placed model instance of multi-model tasks including SCamera holder and camera models, validated against model LTMP page dimensions, and pack those pages into one 1024-wide atlas with replicated edge padding so multi-model tasks, parent buildings and their interior attachments do not share the first lightmap page; higher LOD switching, timestamp/count accept-test rejection and attachment runtime behavior remain deferred.",
 ]
 
 [[capability]]
