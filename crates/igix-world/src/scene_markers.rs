@@ -14,7 +14,7 @@ pub(crate) static PROVISIONAL_MARKERS: &[ProvisionalMarker] = &[
     },
     ProvisionalMarker {
         capability: "terrain.multi_pass_render",
-        note: "Projection-A/B masks, material layer groups, lightmap coverage and chunk batching are present; heightmap displacement and dynamic world-space LOD morphing are deferred.",
+        note: "Projection-A/B masks, material layer groups, lightmap coverage, upward terrain winding for back-face culling and chunk batching are present; heightmap displacement and dynamic world-space LOD morphing are deferred.",
     },
     ProvisionalMarker {
         capability: "render.alpha_passes",

@@ -212,12 +212,12 @@ impl MaterialDrawState {
         state
     }
 
-    /// Returns the opaque terrain base pass state without culling.
+    /// Returns the opaque back-face-culled terrain base pass state.
     #[must_use]
     pub fn terrain_base() -> Self {
         Self {
             blend: BlendMode::Opaque,
-            cull: CullMode::None,
+            cull: CullMode::Back,
             depth_test: true,
             depth_write: true,
             alpha_test: AlphaTest::Disabled,
@@ -228,12 +228,12 @@ impl MaterialDrawState {
         }
     }
 
-    /// Returns the additive terrain secondary pass state with depth writes off.
+    /// Returns the additive back-face-culled terrain secondary pass state with depth writes off.
     #[must_use]
     pub fn terrain_additive() -> Self {
         Self {
             blend: BlendMode::Additive,
-            cull: CullMode::None,
+            cull: CullMode::Back,
             depth_test: true,
             depth_write: false,
             alpha_test: AlphaTest::Disabled,
@@ -244,12 +244,12 @@ impl MaterialDrawState {
         }
     }
 
-    /// Returns the multiplicative terrain lightmap pass state with depth writes off.
+    /// Returns the multiplicative back-face-culled terrain lightmap pass state with depth writes off.
     #[must_use]
     pub fn terrain_lightmap() -> Self {
         Self {
             blend: BlendMode::Multiply,
-            cull: CullMode::None,
+            cull: CullMode::Back,
             depth_test: true,
             depth_write: false,
             alpha_test: AlphaTest::Disabled,
