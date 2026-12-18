@@ -96,7 +96,7 @@ impl RenderSceneData {
 static RENDER_PROVISIONAL_MARKERS: &[ProvisionalMarker] = &[
     ProvisionalMarker {
         capability: "render.texture_sampling",
-        note: "CPU box-filtered mip chains, nearest-mip selection and sampled display bytes await retail comparison.",
+        note: "CPU box-filtered mip chains use linear min/mag/mip selection recovered from the fixed-function pass states; sampled display bytes await retail comparison.",
     },
     ProvisionalMarker {
         capability: "render.colour_pipeline",

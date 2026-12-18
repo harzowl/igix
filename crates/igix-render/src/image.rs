@@ -9,7 +9,7 @@ use igix_world::{Rgba8, SceneTexture, TextureAddressMode, TextureFilterMode, Tex
 ///
 /// Pixels upload as `Rgba8Unorm` so decoded bytes stay direct display-space
 /// values without sRGB decoding or linear conversion. Mip levels use 2x2 box
-/// averaging; the image keeps the scene sampler's wrap and nearest-mip policy.
+/// averaging; the image keeps the scene sampler's wrap and filtering policy.
 #[must_use]
 pub(crate) fn texture_to_image(texture: &SceneTexture) -> Image {
     let (data, mip_levels) = build_mip_chain(&texture.pixels, texture.width, texture.height);

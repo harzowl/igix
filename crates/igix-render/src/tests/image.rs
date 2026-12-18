@@ -50,11 +50,11 @@ fn textures_upload_display_space_bytes_with_box_filtered_mips_and_sampler_policy
     assert_eq!(sampler.address_mode_v, ImageAddressMode::Repeat);
     assert_eq!(sampler.mag_filter, ImageFilterMode::Linear);
     assert_eq!(sampler.min_filter, ImageFilterMode::Linear);
-    assert_eq!(sampler.mipmap_filter, ImageFilterMode::Nearest);
+    assert_eq!(sampler.mipmap_filter, ImageFilterMode::Linear);
 }
 
 #[test]
-fn fallback_and_terrain_sampler_policies_map_to_clamped_linear_nearest_mip() {
+fn fallback_and_terrain_sampler_policies_map_to_clamped_linear_filtering() {
     let white = white_image();
     let data = white.data.as_deref().expect("white bytes");
 
@@ -74,7 +74,8 @@ fn fallback_and_terrain_sampler_policies_map_to_clamped_linear_nearest_mip() {
 
     assert_eq!(terrain.address_mode_u, ImageAddressMode::ClampToEdge);
     assert_eq!(terrain.address_mode_v, ImageAddressMode::ClampToEdge);
-    assert_eq!(terrain.mipmap_filter, ImageFilterMode::Nearest);
+    assert_eq!(terrain.mipmap_filter, ImageFilterMode::Linear);
+    assert_eq!(custom.mipmap_filter, ImageFilterMode::Nearest);
     assert_eq!(custom.address_mode_u, ImageAddressMode::ClampToEdge);
     assert_eq!(custom.address_mode_v, ImageAddressMode::Repeat);
 }
