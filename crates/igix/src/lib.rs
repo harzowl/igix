@@ -25,4 +25,7 @@ pub mod formats {
 
     /// Big-endian FORM/MTP model-to-texture mapping packages.
     pub use igix_formats_mtp as mtp;
+
+    /// Terrain control trees, geometry, grids and lightmap sequences.
+    pub use igix_formats_terrain as terrain;
 }
