@@ -123,6 +123,7 @@ fn each_recording_callback_name_maps_to_its_kind() {
         "Task_New",
         "CreateTerrainTileMap",
         "CreateTerrainMaterial",
+        "DefineMagicObj",
     ];
     let expected = [
         CallbackKind::DefineMission,
@@ -130,6 +131,7 @@ fn each_recording_callback_name_maps_to_its_kind() {
         CallbackKind::TaskNew,
         CallbackKind::CreateTerrainTileMap,
         CallbackKind::CreateTerrainMaterial,
+        CallbackKind::DefineMagicObj,
     ];
 
     for (index, expected_kind) in expected.iter().enumerate() {

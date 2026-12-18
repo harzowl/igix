@@ -15,6 +15,7 @@ mod error;
 mod extractor;
 mod lighting;
 mod loader;
+mod magic_objects;
 mod placements;
 mod schema;
 mod static_objects;
@@ -29,6 +30,7 @@ pub use lighting::{
     LightCategoryState, LightmapInfoRecord,
 };
 pub use loader::load_mission;
+pub use magic_objects::{MagicObjectDefinition, load_magic_object_config};
 pub use placements::{Building, Door, EditRigidObj, HumanPlayerSpawn};
 pub use schema::{DeclaredField, TaskDeclaration};
 pub use static_objects::{

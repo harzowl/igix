@@ -2,7 +2,7 @@
 
 use igix_assets::DataRoot;
 use igix_core::MissionPath;
-use igix_mission::{MissionData, load_mission};
+use igix_mission::{MagicObjectDefinition, MissionData, load_magic_object_config, load_mission};
 use igix_qvm::Value;
 use igix_test_support::corpus_root;
 
@@ -37,6 +37,39 @@ fn level1_extracts_manifest_and_placement_counts() {
     assert_eq!(data.human_players.len(), 1);
     assert_eq!(data.human_players[0].model, "000_01_1");
     assert_eq!(data.human_players[0].gamma, 3.095987);
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn global_magic_object_config_matches_attachment_catalog() {
+    let root = DataRoot::open(corpus_root()).expect("valid retail data root");
+    let definitions = load_magic_object_config(&root).expect("magic object config");
+    let count_type = |task_type: &str| {
+        definitions
+            .iter()
+            .filter(|definition: &&MagicObjectDefinition| definition.task_type == task_type)
+            .count()
+    };
+
+    assert_eq!(definitions.len(), 374);
+    assert_eq!(count_type("TASKTYPE_LADDER"), 12);
+    assert_eq!(count_type("TASKTYPE_GLASS"), 64);
+    assert_eq!(count_type("TASKTYPE_MAGICOBJ"), 211);
+    assert_eq!(count_type("TASKTYPE_DEATHZONE"), 6);
+    assert!(
+        definitions
+            .iter()
+            .all(|definition| !definition.part_name.is_empty()
+                && definition.model_name == definition.part_name)
+    );
+    assert!(definitions.iter().any(|definition| {
+        definition.part_name == "400_17_1" && definition.task_type == "TASKTYPE_LADDER"
+    }));
+    assert!(definitions.iter().any(|definition| {
+        definition.part_name == "300_01_1"
+            && definition.task_type == "TASKTYPE_EXPLODEMAGICOBJ"
+            && definition.parameters.len() == 9
+    }));
 }
 
 #[test]

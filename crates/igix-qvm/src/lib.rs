@@ -4,7 +4,7 @@
 //!
 //! The interpreter executes the flat mission-loading subset: literal pushes,
 //! unary `MINUS`, `BRA`, `CALL`, `BRK`, `POP` and eager pure-literal argument
-//! blocks. Only the five mission bootstrap callbacks are recorded; unknown
+//! blocks. Only the closed mission and config recording callbacks are recorded; unknown
 //! callbacks and unsupported opcodes fail closed with script path and PC.
 //! Callback returns are unit values that `POP` discards, while typed use of a
 //! unit value is an error. Full control flow, script variables and native task

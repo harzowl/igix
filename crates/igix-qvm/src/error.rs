@@ -28,7 +28,7 @@ pub enum BootstrapErrorKind {
     /// CALL popped a value that is not a function identifier or string name.
     CallTargetNotCallable,
 
-    /// A native callback name is outside the closed five-callback recording set.
+    /// A native callback name is outside the closed recording callback set.
     UnknownCallback,
 
     /// A callback unit return was consumed where a typed value is required.

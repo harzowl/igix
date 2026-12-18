@@ -26,7 +26,7 @@ fn callback_count(host: &RecordingHost, kind: CallbackKind) -> usize {
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn all_14_bootstrap_scripts_run_with_aggregate_callback_counts() {
     let mut host = RecordingHost::new();
-    let mut counts = [0_usize; 5];
+    let mut counts = [0_usize; 6];
 
     for level in 1..=14 {
         let base = format!("missions/location0/level{level}");
@@ -45,12 +45,13 @@ fn all_14_bootstrap_scripts_run_with_aggregate_callback_counts() {
             CallbackKind::TaskNew => 2,
             CallbackKind::CreateTerrainTileMap => 3,
             CallbackKind::CreateTerrainMaterial => 4,
+            CallbackKind::DefineMagicObj => 5,
         };
 
         counts[slot] += 1;
     }
 
-    assert_eq!(counts, [14, 791, 22_719, 108, 89]);
+    assert_eq!(counts, [14, 791, 22_719, 108, 89, 0]);
     assert_eq!(host.calls().len(), 23_721);
 }
 
