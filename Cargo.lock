@@ -240,6 +240,7 @@ dependencies = [
  "igix-formats-loop",
  "igix-formats-mef",
  "igix-formats-mtp",
+ "igix-formats-terrain",
  "igix-settings",
 ]
 
@@ -285,6 +286,14 @@ version = "0.1.0"
 dependencies = [
  "igix-core",
  "igix-formats-ilff",
+ "igix-test-support",
+]
+
+[[package]]
+name = "igix-formats-terrain"
+version = "0.1.0"
+dependencies = [
+ "igix-core",
  "igix-test-support",
 ]
 
