@@ -706,6 +706,36 @@ provisional_notes = [
 ]
 
 [[capability]]
+id = "mission.extract.static_model_tasks"
+title = "Static model objects and spline tasks"
+area = "mission"
+status = "provisional"
+summary = "Extract fence, wire, switch, terminal, explode-object, security-camera and spline waypoint records and build their static model placements and deformed segment meshes."
+source_refs = ["research:4", "research:5", "decision:11"]
+implementation = [
+  "crates/igix-mission/src/static_objects.rs",
+  "crates/igix-mission/src/builder.rs",
+  "crates/igix-mission/src/extractor.rs",
+  "crates/igix-world/src/static_objects.rs",
+  "crates/igix-world/src/static_objects/spline.rs",
+  "crates/igix-world/src/model/mod.rs",
+  "crates/igix-world/src/model/placement.rs",
+  "crates/igix-world/src/scene.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-mission/src/tests/static_objects.rs::extracts_static_object_task_families" },
+  { tier = "unit", reference = "crates/igix-mission/src/tests/static_objects.rs::switch_initial_model_falls_back_when_preferred_is_empty" },
+  { tier = "unit", reference = "crates/igix-mission/src/tests/static_objects.rs::extracts_spline_objects_and_waypoints_in_task_order" },
+  { tier = "unit", reference = "crates/igix-world/src/static_objects/tests.rs::spline_segment_maps_model_length_axis_and_cross_section" },
+  { tier = "unit", reference = "crates/igix-world/src/static_objects/tests.rs::wire_segment_stretches_model_y_axis_between_endpoints" },
+  { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_scene_matches_typed_mission_records_and_is_deterministic" },
+  { tier = "corpus", reference = "crates/igix-render/tests/corpus.rs::level1_render_scene_plan_matches_world_invariants" },
+]
+provisional_notes = [
+  "Static spline segments use continuous Hermite sampling with waypoint Euler frames and fallback segment-model reuse; unbound placements bake terrain-lightmap display lighting into vertex colours or placement tints; dynamic deformation, waypoint marker display, inner-curve sample discretisation and exact spline roll parity remain provisional.",
+]
+
+[[capability]]
 id = "mission.extract.human_spawn"
 title = "HumanPlayer spawn extraction"
 area = "mission"
