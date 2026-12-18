@@ -28,7 +28,7 @@ Every emitted cell decodes its `.cmd` block into raw vertices using the cell ori
 
 Validated terrain material tables keep all 32 seven-field level records and 8x8 row-major tile maps. For each material group, projection B evaluates the second scale/tile-set pair and projection A evaluates the first pair, chooses XY/YX/XZ planes from the packed vertex selector bits and stores both UV sets. Cell material groups are sorted by material index; per-vertex projection-B and projection-A grayscale masks follow the recovered weight/squared-weight parent-material crossfade formula. The first material group's selected layer is opaque and every remaining material/layer group is additive; groups whose cell weights fall outside the near/far morph thresholds emit only their active projection layer. Every cell also carries a lightmap UV when a snapped `TerrainLightMap` placement covers the cell, applied once per cell through its first material group; `.lmp` chunks become display-space textures through the 256-entry terrain palette. `HeightMap` placements and modifier placements stay in scene data; heightmap displacement and dynamic world-space LOD morphing remain deferred.
 
-Terrain pass descriptors make base, additive and lightmap states explicit: opaque base writes depth, additive and multiplicative lightmap passes disable depth writes, and all three disable culling.
+Terrain pass descriptors make base, additive and lightmap states explicit: opaque base writes depth, additive and multiplicative lightmap passes disable depth writes, and all three cull back faces after terrain triangles are oriented to face upward so undersides do not render.
 
 ## Sky and lighting
 
