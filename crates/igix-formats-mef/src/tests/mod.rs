@@ -169,6 +169,12 @@ fn standard_chunks(
     ]
 }
 
+fn format_three_model(first: Vec<u8>, second: Vec<u8>) -> Vec<u8> {
+    let chunks = standard_chunks(3, 3, vec![first, second]);
+
+    build_model(&chunks)
+}
+
 fn build_model(chunks: &[(&[u8; 4], Vec<u8>)]) -> Vec<u8> {
     let payloads: Vec<(&[u8; 4], &[u8])> = chunks
         .iter()
@@ -224,6 +230,7 @@ fn format_zero_decodes_vertices_section_indices_and_raw_fields() {
     assert_eq!(model.vertices()[1].extra, VertexExtra::None);
     assert_eq!(model.sections().len(), 1);
     assert_eq!(model.sections()[0].texture_slot(), Some(0));
+    assert_eq!(model.sections()[0].lightmap_page(), None);
     assert_eq!(model.sections()[0].indices(), &[0, 1, 2]);
     assert_eq!(model.sections()[0].raw_header()[0], 0xaa);
     assert_eq!(model.mesh().raw()[0x30..0x34], [9, 8, 7, 6]);
@@ -244,8 +251,7 @@ fn format_zero_decodes_vertices_section_indices_and_raw_fields() {
 fn format_three_keeps_secondary_uv_and_rebased_section_span() {
     let first = section_record(3, &[0, 1, 0], 6, 0xffff, 0, 2);
     let second = section_record(3, &[0, 0, 0], u16::MAX, 4, 2, 1);
-    let chunks = standard_chunks(3, 3, vec![first, second]);
-    let bytes = build_model(&chunks);
+    let bytes = format_three_model(first, second);
     let model = MefModel::parse(&bytes).expect("format 3 model");
 
     assert_eq!(model.mesh().format(), MefFormat::Format3);
@@ -255,9 +261,25 @@ fn format_three_keeps_secondary_uv_and_rebased_section_span() {
     );
     assert_eq!(model.sections().len(), 2);
     assert_eq!(model.sections()[0].texture_slot(), None);
+    assert_eq!(model.sections()[0].lightmap_page(), Some(0));
     assert_eq!(model.sections()[1].texture_slot(), Some(4));
+    assert_eq!(model.sections()[1].lightmap_page(), Some(0));
     assert_eq!(model.sections()[1].vertex_base(), 2);
     assert_eq!(model.sections()[1].indices(), &[2, 2, 2]);
+}
+
+#[test]
+fn format_three_decodes_lightmap_page_selector_and_sentinel() {
+    let mut first = section_record(3, &[0, 1, 0], 6, 0, 0, 2);
+    let mut second = section_record(3, &[0, 0, 0], u16::MAX, 4, 2, 1);
+    write_u16_le(&mut first, 0x12, 1);
+    write_u16_le(&mut second, 0x12, u16::MAX);
+
+    let bytes = format_three_model(first, second);
+    let model = MefModel::parse(&bytes).expect("format 3 model");
+
+    assert_eq!(model.sections()[0].lightmap_page(), Some(1));
+    assert_eq!(model.sections()[1].lightmap_page(), None);
 }
 
 #[test]
