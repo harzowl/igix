@@ -316,6 +316,7 @@ fn verify_terrain(scene: &WorldScene) {
             .iter()
             .any(|group| group.pass == TerrainPass::Additive)
     );
+    verify_terrain_masks(terrain);
     assert_eq!(
         terrain.pass_states.base.blend,
         igix_world::BlendMode::Opaque
@@ -339,6 +340,21 @@ fn verify_terrain(scene: &WorldScene) {
             .lightmap_textures
             .iter()
             .all(|texture| texture.width == texture.height)
+    );
+}
+
+fn verify_terrain_masks(terrain: &igix_world::TerrainScene) {
+    assert!(terrain.mesh_groups.iter().any(|group| {
+        group
+            .vertices
+            .iter()
+            .any(|vertex| vertex.base_mask > 0 && vertex.base_mask < 255)
+    }));
+    assert!(
+        terrain
+            .mesh_groups
+            .iter()
+            .any(|group| group.base_texture_index != group.secondary_texture_index)
     );
 }
 
