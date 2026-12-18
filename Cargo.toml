@@ -13,6 +13,7 @@ members = [
   "crates/igix-assets",
   "crates/igix-qvm",
   "crates/igix-mission",
+  "crates/igix-render",
   "crates/igix-world",
   "crates/igix-settings",
   "crates/igix-test-support",
@@ -28,6 +29,7 @@ license = "GPL-3.0-or-later"
 repository = "https://github.com/harzowl/igix"
 
 [workspace.dependencies]
+bevy = { version = "0.20.1", default-features = false }
 agent-config = { version = "0.1.0", path = "docs/agent-rules/helpers/rust/agent-config" }
 serde = { version = "1", features = ["derive"] }
 serial_test = "3"

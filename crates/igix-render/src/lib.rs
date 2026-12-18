@@ -1,0 +1,32 @@
+#![deny(unsafe_code)]
+
+//! Bevy renderer for IGIX's static legacy world look.
+//!
+//! The crate converts a Bevy-free [`WorldScene`](igix_world::WorldScene) into
+//! display-space meshes, mip-chained textures, custom legacy materials and
+//! entity plans, then registers a Bevy plugin that spawns and updates them.
+//! Bevy stays confined to this crate and the host; world assembly remains
+//! Bevy-free. Rendering follows the baseline in ADR 0002: direct display-space
+//! bytes, linear min/mag with nearest-mip sampling, diffuse Gouraud model
+//! lighting, per-object linear fog, explicit terrain base/additive/lightmap
+//! passes, a vertex-coloured dome and projected cloud layers.
+
+mod camera;
+mod fog;
+mod image;
+mod material;
+mod mesh;
+mod plugin;
+mod scene;
+mod shader;
+mod spawn;
+mod systems;
+
+#[cfg(test)]
+mod tests;
+
+pub use camera::{
+    baseline_fov_y_radians, baseline_projection, camera_transform, spawn_camera_transform,
+};
+pub use plugin::StaticRenderPlugin;
+pub use scene::{RenderSceneData, RenderStats};

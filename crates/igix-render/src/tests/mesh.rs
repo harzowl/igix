@@ -1,0 +1,179 @@
+use bevy::math::Vec3;
+use bevy::mesh::{Indices, VertexAttributeValues};
+use bevy::render::render_resource::PrimitiveTopology;
+use igix_world::{SceneColor, TerrainPass};
+
+use crate::mesh::{
+    cloud_quad_mesh, model_section_mesh, sky_dome_mesh, sky_gradient, terrain_group_mesh,
+};
+use crate::tests::approx;
+use crate::tests::fixture;
+
+#[test]
+fn model_section_mesh_preserves_attributes_and_indices() {
+    let scene = fixture::synthetic_scene();
+    let section = &scene.models[0].sections[0];
+    let mesh = model_section_mesh(section);
+
+    assert_eq!(mesh.primitive_topology(), PrimitiveTopology::TriangleList);
+    assert_eq!(mesh.count_vertices(), 3);
+
+    let Some(VertexAttributeValues::Float32x3(positions)) =
+        mesh.attribute(bevy::mesh::Mesh::ATTRIBUTE_POSITION)
+    else {
+        panic!("position attribute expected");
+    };
+
+    assert_eq!(positions[0], [0.0, 0.0, 0.0]);
+    assert_eq!(positions[1], [1.0, 0.0, 0.0]);
+    assert_eq!(positions[2], [0.0, 1.0, 0.0]);
+
+    let Some(VertexAttributeValues::Float32x3(normals)) =
+        mesh.attribute(bevy::mesh::Mesh::ATTRIBUTE_NORMAL)
+    else {
+        panic!("normal attribute expected");
+    };
+
+    assert_eq!(normals[0], [0.0, 0.0, 1.0]);
+
+    let Some(VertexAttributeValues::Float32x2(uv_a)) =
+        mesh.attribute(bevy::mesh::Mesh::ATTRIBUTE_UV_0)
+    else {
+        panic!("primary uv attribute expected");
+    };
+
+    let Some(VertexAttributeValues::Float32x2(uv_b)) =
+        mesh.attribute(bevy::mesh::Mesh::ATTRIBUTE_UV_1)
+    else {
+        panic!("secondary uv attribute expected");
+    };
+
+    assert_eq!(uv_a[1], [1.0, 0.0]);
+    assert_eq!(uv_b[1], [0.0, 1.0]);
+    assert_eq!(mesh.indices(), Some(&Indices::U32(vec![0, 1, 2])));
+}
+
+#[test]
+fn terrain_passes_map_uvs_masks_and_lightmap_attributes() {
+    let scene = fixture::synthetic_scene();
+    let group = &scene.terrain.mesh_groups[0];
+    let base = terrain_group_mesh(group, TerrainPass::Base);
+    let lightmap = terrain_group_mesh(group, TerrainPass::Lightmap);
+
+    assert_eq!(base.count_vertices(), 3);
+
+    let Some(VertexAttributeValues::Float32x2(base_uv)) =
+        base.attribute(bevy::mesh::Mesh::ATTRIBUTE_UV_0)
+    else {
+        panic!("base uv expected");
+    };
+    let Some(VertexAttributeValues::Float32x2(secondary_uv)) =
+        base.attribute(bevy::mesh::Mesh::ATTRIBUTE_UV_1)
+    else {
+        panic!("secondary uv expected");
+    };
+    let Some(VertexAttributeValues::Float32x4(colours)) =
+        base.attribute(bevy::mesh::Mesh::ATTRIBUTE_COLOR)
+    else {
+        panic!("terrain mask colour expected");
+    };
+
+    assert_eq!(base_uv[1], [0.25, 0.5]);
+    assert_eq!(secondary_uv[1], [0.75, 0.25]);
+    assert_eq!(colours[0], [1.0, 0.0, 1.0, 1.0]);
+
+    let Some(VertexAttributeValues::Float32x2(lightmap_uv)) =
+        lightmap.attribute(bevy::mesh::Mesh::ATTRIBUTE_UV_0)
+    else {
+        panic!("lightmap uv expected");
+    };
+    let Some(VertexAttributeValues::Float32x4(white)) =
+        lightmap.attribute(bevy::mesh::Mesh::ATTRIBUTE_COLOR)
+    else {
+        panic!("lightmap vertex colour expected");
+    };
+
+    assert_eq!(lightmap_uv[1], [0.125, 0.375]);
+    assert_eq!(white[0], [1.0, 1.0, 1.0, 1.0]);
+}
+
+#[test]
+fn sky_dome_mesh_is_closed_inward_facing_and_uses_gradient_colors() {
+    let sky = fixture::synthetic_scene().sky;
+    let mesh = sky_dome_mesh(&sky);
+    let Some(VertexAttributeValues::Float32x3(positions)) =
+        mesh.attribute(bevy::mesh::Mesh::ATTRIBUTE_POSITION)
+    else {
+        panic!("sky positions expected");
+    };
+    let Some(VertexAttributeValues::Float32x4(colours)) =
+        mesh.attribute(bevy::mesh::Mesh::ATTRIBUTE_COLOR)
+    else {
+        panic!("sky colours expected");
+    };
+    let Some(Indices::U32(indices)) = mesh.indices() else {
+        panic!("sky u32 indices expected");
+    };
+
+    assert_eq!(positions.len(), 282);
+    assert_eq!(indices.len(), 560 * 3);
+    assert!(colours.iter().all(|colour| colour[3] == 1.0));
+    assert!(positions.iter().all(|position| {
+        let length_squared =
+            position[0] * position[0] + position[1] * position[1] + position[2] * position[2];
+        let radius = length_squared.sqrt();
+
+        (radius - 100_000.0).abs() < 1.0
+    }));
+    assert_inward_triangles(positions, indices);
+}
+
+#[test]
+fn sky_gradient_blends_latitude_stops_and_handles_missing_stops() {
+    let mut sky = fixture::synthetic_scene().sky;
+    let top = SceneColor::new(0.1, 0.2, 0.3);
+    let middle = SceneColor::new(0.4, 0.5, 0.6);
+    let bottom = SceneColor::new(0.7, 0.8, 0.9);
+
+    sky.dome_stops = vec![top, top, middle, middle, bottom, bottom];
+
+    let zenith = sky_gradient(&sky, [0.0, 1.0, 0.0]);
+    let nadir = sky_gradient(&sky, [0.0, -1.0, 0.0]);
+
+    assert!(approx(zenith[0], 0.1));
+    assert!(approx(zenith[1], 0.2));
+    assert!(approx(nadir[0], 0.7));
+    assert!(approx(nadir[2], 0.9));
+    sky.dome_stops.truncate(5);
+    assert_eq!(sky_gradient(&sky, [0.0, 1.0, 0.0]), [0.0, 0.0, 0.0, 1.0]);
+}
+
+#[test]
+fn cloud_quad_mesh_spans_clip_space() {
+    let mesh = cloud_quad_mesh();
+    let Some(VertexAttributeValues::Float32x3(positions)) =
+        mesh.attribute(bevy::mesh::Mesh::ATTRIBUTE_POSITION)
+    else {
+        panic!("cloud positions expected");
+    };
+
+    assert_eq!(positions.len(), 4);
+    assert_eq!(positions[0], [-1.0, -1.0, 0.0]);
+    assert_eq!(positions[3], [1.0, 1.0, 0.0]);
+    assert_eq!(mesh.indices(), Some(&Indices::U32(vec![0, 1, 2, 2, 1, 3])));
+}
+
+/// Checks every sky dome triangle faces its dome centre.
+fn assert_inward_triangles(positions: &[[f32; 3]], indices: &[u32]) {
+    let (triangles, _remainder) = indices.as_chunks::<3>();
+
+    for triangle in triangles {
+        let corner_a = Vec3::from_array(positions[triangle[0] as usize]);
+        let corner_b = Vec3::from_array(positions[triangle[1] as usize]);
+        let corner_c = Vec3::from_array(positions[triangle[2] as usize]);
+        let surface_normal = (corner_b - corner_a).cross(corner_c - corner_a);
+        let triangle_center = (corner_a + corner_b + corner_c) / 3.0;
+
+        assert!(surface_normal.dot(triangle_center) < 0.0);
+    }
+}
