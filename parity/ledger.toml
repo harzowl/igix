@@ -808,57 +808,139 @@ provisional_notes = [
 id = "terrain.control_tree_visibility"
 title = "Terrain control-tree traversal"
 area = "terrain"
-status = "not-started"
+status = "provisional"
 summary = "Traverse the terrain control tree with orientations, active masks and bounds for culling and material grouping."
 source_refs = ["research:5", "decision:11"]
+implementation = [
+  "crates/igix-world/src/terrain/control.rs",
+  "crates/igix-world/src/terrain/mod.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-world/tests/terrain_scene.rs::synthetic_world_carries_sky_lighting_and_terrain_inputs" },
+  { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_scene_matches_typed_mission_records_and_is_deterministic" },
+]
+provisional_notes = [
+  "Breadth-first traversal records each shared control cell once with its first parent state; orientation permutation bounds and far-cutoff tuning remain provisional.",
+]
 
 [[capability]]
 id = "terrain.leaf_geometry"
 title = "Terrain leaf geometry assembly"
 area = "terrain"
-status = "not-started"
+status = "provisional"
 summary = "Assemble leaf terrain geometry from control cells and .cmd blocks for rendering and tests."
 source_refs = ["research:5", "decision:11"]
+implementation = [
+  "crates/igix-world/src/terrain/mesh.rs",
+  "crates/igix-world/src/terrain/mod.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-world/tests/terrain_scene.rs::synthetic_world_carries_sky_lighting_and_terrain_inputs" },
+  { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_static_world_assembles_expected_invariants" },
+]
+provisional_notes = [
+  "Leaf cells decode group A/B geometry without LOD morphing or heightmap displacement; visit cutoff tuning and group-B morph weights stay deferred.",
+]
 
 [[capability]]
 id = "terrain.material_assignment"
 title = "Terrain material assignment"
 area = "terrain"
-status = "not-started"
+status = "provisional"
 summary = "Map terrain cells to material levels, tile-map indices, TextureModifier masks and texture coordinates."
 source_refs = ["research:5", "decision:11"]
+implementation = [
+  "crates/igix-world/src/terrain/materials.rs",
+  "crates/igix-world/src/terrain/mesh.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-world/tests/terrain_scene.rs::synthetic_world_carries_sky_lighting_and_terrain_inputs" },
+  { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_scene_matches_typed_mission_records_and_is_deterministic" },
+]
+provisional_notes = [
+  "Row-major tile lookup, projection shifts, projection-plane selectors and bilinear modifier threshold follow the best available evidence and await retail comparison.",
+]
 
 [[capability]]
 id = "terrain.multi_pass_render"
 title = "Multi-pass terrain render inputs"
 area = "terrain"
-status = "not-started"
+status = "provisional"
 summary = "Produce opaque base, additive secondary and multiplicative lightmap passes with correct depth-write flags."
 source_refs = ["decision:11", "research:7"]
+implementation = [
+  "crates/igix-world/src/terrain/mesh.rs",
+  "crates/igix-world/src/material.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-world/tests/synthetic.rs::synthetic_world_is_deterministic_and_exposes_provisional_markers" },
+  { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_scene_matches_typed_mission_records_and_is_deterministic" },
+]
+provisional_notes = [
+  "World emits base/additive/lightmap group and pass descriptors; Bevy shader execution lands with the render crate and layer-2 mask weights and lightmap palette remain provisional.",
+]
 
 [[capability]]
 id = "terrain.static_inputs"
 title = "Terrain sky and lighting inputs"
 area = "terrain"
-status = "not-started"
+status = "provisional"
 summary = "Carry level1 sky, modifier, heightmap and lightmap task data into the static world scene."
 source_refs = ["research:5", "decision:11"]
+implementation = [
+  "crates/igix-world/src/terrain/lightmaps.rs",
+  "crates/igix-world/src/terrain/materials.rs",
+  "crates/igix-world/src/sky.rs",
+  "crates/igix-world/src/lighting.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-world/tests/terrain_scene.rs::synthetic_world_carries_sky_lighting_and_terrain_inputs" },
+  { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_static_world_assembles_expected_invariants" },
+]
+provisional_notes = [
+  "Sky stop ordering, snap behavior, cloud projection constants, modifier/heightmap snapping and lightmap UV/palette placement remain provisional.",
+]
 
 [[capability]]
 id = "render.transforms"
 title = "Render-local coordinate transforms"
 area = "render"
-status = "not-started"
+status = "provisional"
 summary = "Convert raw coordinates to engine space, apply full Euler orientation and rebase f64 positions to render-local f32."
 source_refs = ["decision:11", "research:5"]
+implementation = [
+  "crates/igix-world/src/geometry.rs",
+  "crates/igix-world/src/model/placement.rs",
+  "crates/igix-world/src/scene.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-world/src/tests/mod.rs::raw_euler_angles_map_through_engine_axes_for_each_rotation" },
+  { tier = "unit", reference = "crates/igix-world/tests/synthetic.rs::synthetic_world_assembles_transforms_meshes_textures_and_stats" },
+  { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_scene_matches_typed_mission_records_and_is_deterministic" },
+]
+provisional_notes = [
+  "Spawn-origin anchoring, axis mapping and full Euler angle order and signs remain provisional until maintainer landmark comparison.",
+]
 
 [[capability]]
 id = "render.mesh_sections"
 title = "Per-material-section meshes"
 area = "render"
-status = "not-started"
+status = "provisional"
 summary = "Build shared MEF meshes per material section preserving normals, UV sets, colours and section draw state."
 source_refs = ["decision:11", "research:4"]
+implementation = [
+  "crates/igix-world/src/model/mesh.rs",
+  "crates/igix-world/src/model/mod.rs",
+  "crates/igix-world/src/material.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-world/tests/synthetic.rs::synthetic_world_assembles_transforms_meshes_textures_and_stats" },
+  { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_scene_matches_typed_mission_records_and_is_deterministic" },
+]
+provisional_notes = [
+  "Rigid formats 0 and 3 load per-section meshes; format-1 skinning stays deferred and opaque REND blend/two-stage state words are preserved but not yet decoded.",
+]
 
 [[capability]]
 id = "render.texture_sampling"
