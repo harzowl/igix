@@ -7,7 +7,7 @@ use igix_core::MissionPath;
 use igix_test_support::build_qvm_file;
 use tempfile::tempdir;
 
-use crate::{MissionErrorKind, load_mission};
+use crate::{MissionErrorKind, load_magic_object_config, load_mission};
 
 fn mission_root() -> (tempfile::TempDir, DataRoot, MissionPath) {
     let temp = tempdir().expect("temp dir");
@@ -19,6 +19,17 @@ fn mission_root() -> (tempfile::TempDir, DataRoot, MissionPath) {
     let mission = MissionPath::parse("location0/level1").expect("valid mission path");
 
     (temp, root, mission)
+}
+
+#[test]
+fn missing_magic_object_config_is_optional() {
+    let (_temp, root, _mission) = mission_root();
+
+    assert!(
+        load_magic_object_config(&root)
+            .expect("missing config is empty")
+            .is_empty()
+    );
 }
 
 #[test]

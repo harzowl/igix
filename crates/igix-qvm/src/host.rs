@@ -1,9 +1,9 @@
-//! Schema-free recording host for the five closed-set native callbacks.
+//! Schema-free recording host for the closed-set native callbacks.
 
 use crate::error::{BootstrapError, BootstrapErrorKind};
 use crate::value::Value;
 
-/// Closed set of native callbacks recorded during mission bootstrap.
+/// Closed set of native callbacks recorded during mission and config loading.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CallbackKind {
     /// `DefineMission` manifest callback.
@@ -20,10 +20,13 @@ pub enum CallbackKind {
 
     /// `CreateTerrainMaterial` terrain material table callback.
     CreateTerrainMaterial,
+
+    /// `DefineMagicObj` attachment magic-object definition callback.
+    DefineMagicObj,
 }
 
 impl CallbackKind {
-    /// Maps a native symbol name to one of the five allowed callbacks.
+    /// Maps a native symbol name to one of the allowed recording callbacks.
     #[must_use]
     pub fn from_name(name: &str) -> Option<Self> {
         match name {
@@ -32,6 +35,7 @@ impl CallbackKind {
             "Task_New" => Some(Self::TaskNew),
             "CreateTerrainTileMap" => Some(Self::CreateTerrainTileMap),
             "CreateTerrainMaterial" => Some(Self::CreateTerrainMaterial),
+            "DefineMagicObj" => Some(Self::DefineMagicObj),
             _ => None,
         }
     }
@@ -45,6 +49,7 @@ impl CallbackKind {
             Self::TaskNew => "Task_New",
             Self::CreateTerrainTileMap => "CreateTerrainTileMap",
             Self::CreateTerrainMaterial => "CreateTerrainMaterial",
+            Self::DefineMagicObj => "DefineMagicObj",
         }
     }
 }
