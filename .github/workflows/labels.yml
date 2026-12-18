@@ -1,0 +1,15 @@
+name: Labels
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  labels:
+    name: Labels
+    uses: harzowl/agent-rules/.github/workflows/labels.yml@36356b5e0dd4c90167c2d049c6cfbb89bd391c0f
