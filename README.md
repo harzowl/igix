@@ -41,6 +41,14 @@ tools/check.sh
 
 Format the repository with `tools/format.sh`.
 
+Run the opt-in retail-corpus suite with:
+
+```sh
+IGIX_CORPUS_DIR=<data-root> cargo test --workspace -- --ignored
+```
+
+The maintainer playtest route and report templates are in [docs/parity/playtest-checklist.md](docs/parity/playtest-checklist.md) and [docs/parity/playtest-template.md](docs/parity/playtest-template.md).
+
 ## Repository layout
 
 - `Cargo.toml` and `rust-toolchain.toml` hold the workspace manifest and pinned Rust toolchain. Crates arrive as real code lands.
