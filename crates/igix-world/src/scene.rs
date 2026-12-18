@@ -206,7 +206,7 @@ static PROVISIONAL_MARKERS: &[ProvisionalMarker] = &[
     },
     ProvisionalMarker {
         capability: "render.alpha_passes",
-        note: "Model section blend, alpha-test and two-stage state words are not decoded yet; baseline descriptors are provisional.",
+        note: "Model sections use an opaque 127/255 alpha-cutout mask; section blend and two-stage state words are not decoded yet.",
     },
     ProvisionalMarker {
         capability: "render.vertex_lighting",

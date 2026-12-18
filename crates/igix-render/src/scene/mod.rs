@@ -104,7 +104,7 @@ static RENDER_PROVISIONAL_MARKERS: &[ProvisionalMarker] = &[
     },
     ProvisionalMarker {
         capability: "render.alpha_passes",
-        note: "Model blend plus alpha test, additive terrain output and sky/cloud depth ordering remain provisional.",
+        note: "Model sections use an opaque 127/255 alpha-cutout mask; section blend and two-stage state words, additive terrain output and sky/cloud depth ordering remain provisional.",
     },
     ProvisionalMarker {
         capability: "render.vertex_lighting",

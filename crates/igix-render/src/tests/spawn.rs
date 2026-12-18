@@ -90,7 +90,7 @@ fn spawn_scene_uploads_legacy_asset_attributes_and_sampler_data() {
         .map(|(_, material)| material)
         .expect("model material");
 
-    assert_eq!(model_material.alpha_mode(), AlphaMode::Blend);
+    assert_eq!(model_material.alpha_mode(), AlphaMode::Opaque);
 }
 
 #[test]
