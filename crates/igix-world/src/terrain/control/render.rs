@@ -8,7 +8,7 @@ use igix_formats_terrain::{TerrainCell as ControlRecord, TerrainControlTree};
 use super::{WalkFrame, build_child_frame};
 use crate::error::WorldError;
 use crate::geometry::AxisAlignedBounds;
-use crate::terrain::{TerrainCell, cell_geometry};
+use crate::terrain::{TerrainCell, TerrainDiscardPlacement, cell_geometry};
 
 /// LOD level used for terrain cells near the mission playable region.
 const CORE_LEVEL: u8 = 16;
@@ -60,15 +60,35 @@ impl TerrainRegion {
     }
 }
 
+/// Horizontal relation between one spatial terrain cell and discard holes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DiscardRelation {
+    /// Cell is disjoint from every discard region.
+    None,
+
+    /// Cell overlaps one or more discard regions without being contained.
+    Partial,
+
+    /// Cell lies fully inside one discard region.
+    Contained,
+}
+
 /// Walks the shared control DAG spatially and emits a disjoint LOD cell cut.
 pub(crate) fn build_render_cells(
     tree: &TerrainControlTree<'_>,
+    discards: &[TerrainDiscardPlacement],
     origin_raw: RawPosition,
     region_bounds: &AxisAlignedBounds,
     block_indices: &HashMap<usize, usize>,
 ) -> Result<Vec<TerrainCell>, WorldError> {
-    let region = TerrainRegion::from_bounds(region_bounds);
-    let mut render_cells = Vec::new();
+    let mut cut = RenderCut {
+        tree,
+        discards,
+        origin_raw,
+        region: TerrainRegion::from_bounds(region_bounds),
+        block_indices,
+        render_cells: Vec::new(),
+    };
     let root = WalkFrame {
         index: 1,
         parent: None,
@@ -81,70 +101,126 @@ pub(crate) fn build_render_cells(
         },
     };
 
-    visit_frame(
-        tree,
-        origin_raw,
-        &region,
-        block_indices,
-        root,
-        &mut render_cells,
-    )?;
+    cut.visit(root)?;
 
-    Ok(render_cells)
+    Ok(cut.render_cells)
 }
 
-/// Emits one spatial cut cell or descends into its active child slots.
-fn visit_frame(
-    tree: &TerrainControlTree<'_>,
+/// Mutable spatial walk state for one terrain render cut.
+struct RenderCut<'a, 'b> {
+    /// Shared control tree being walked.
+    tree: &'a TerrainControlTree<'b>,
+
+    /// Snapped terrain discard hole placements.
+    discards: &'a [TerrainDiscardPlacement],
+
+    /// Player spawn raw origin used for render-local cell bounds.
     origin_raw: RawPosition,
-    region: &TerrainRegion,
-    block_indices: &HashMap<usize, usize>,
-    frame: WalkFrame,
-    render_cells: &mut Vec<TerrainCell>,
-) -> Result<(), WorldError> {
-    let record = tree.cell(frame.index).ok_or_else(|| {
-        WorldError::terrain(
-            "terrain/terrain.ctr",
-            format!("render traversal reached out-of-range cell {}", frame.index),
-        )
-    })?;
-    let (center_local, half_extent, bounds) =
-        cell_geometry(frame.center_raw, frame.level, origin_raw)?;
 
-    if !region.intersects(&bounds, OUTER_MARGIN - CORE_MARGIN) {
-        return Ok(());
-    }
+    /// Core and outer horizontal region bounds.
+    region: TerrainRegion,
 
-    let target_level = if region.intersects(&bounds, 0.0) {
-        CORE_LEVEL
-    } else {
-        OUTER_LEVEL
-    };
-    let stop =
-        record.active_mask() == 0 || frame.level >= target_level || frame.level >= MAX_CELL_LEVEL;
+    /// Geometry byte-offset to parsed block index lookup.
+    block_indices: &'a HashMap<usize, usize>,
 
-    if stop {
-        render_cells.push(render_cell(
-            record,
-            frame,
-            center_local,
-            half_extent,
-            bounds,
-            block_indices,
-        ));
+    /// Accumulated spatial cells in traversal order.
+    render_cells: Vec<TerrainCell>,
+}
 
-        return Ok(());
-    }
+impl RenderCut<'_, '_> {
+    /// Emits one spatial cut cell or descends into its active child slots.
+    fn visit(&mut self, frame: WalkFrame) -> Result<(), WorldError> {
+        let record = self.tree.cell(frame.index).ok_or_else(|| {
+            WorldError::terrain(
+                "terrain/terrain.ctr",
+                format!("render traversal reached out-of-range cell {}", frame.index),
+            )
+        })?;
+        let (center_local, half_extent, bounds) =
+            cell_geometry(frame.center_raw, frame.level, self.origin_raw)?;
 
-    for slot in 0..8 {
-        let Some(child) = build_child_frame(record, &frame, slot, tree.cells().len())? else {
-            continue;
+        if !self.region.intersects(&bounds, OUTER_MARGIN - CORE_MARGIN) {
+            return Ok(());
+        }
+
+        let discard = discard_relation(frame.center_raw, frame.level, self.discards);
+
+        if discard == DiscardRelation::Contained {
+            return Ok(());
+        }
+
+        let target_level = if self.region.intersects(&bounds, 0.0) {
+            CORE_LEVEL
+        } else {
+            OUTER_LEVEL
         };
+        let stop = record.active_mask() == 0
+            || frame.level >= MAX_CELL_LEVEL
+            || (frame.level >= target_level && discard == DiscardRelation::None);
 
-        visit_frame(tree, origin_raw, region, block_indices, child, render_cells)?;
+        if stop {
+            self.render_cells.push(render_cell(
+                record,
+                frame,
+                center_local,
+                half_extent,
+                bounds,
+                self.block_indices,
+            ));
+
+            return Ok(());
+        }
+
+        for slot in 0..8 {
+            let Some(child) = build_child_frame(record, &frame, slot, self.tree.cells().len())?
+            else {
+                continue;
+            };
+
+            self.visit(child)?;
+        }
+
+        Ok(())
+    }
+}
+
+/// Classifies one cell's horizontal footprint against all discard squares.
+fn discard_relation(
+    center_raw: RawPosition,
+    level: u8,
+    discards: &[TerrainDiscardPlacement],
+) -> DiscardRelation {
+    let half = (1_u64 << (30 - u32::from(level))) as f64;
+    let min_x = center_raw.x - half;
+    let max_x = center_raw.x + half;
+    let min_y = center_raw.y - half;
+    let max_y = center_raw.y + half;
+    let mut relation = DiscardRelation::None;
+
+    for discard in discards {
+        let (discard_min_x, discard_max_x, discard_min_y, discard_max_y) =
+            discard.horizontal_bounds();
+
+        if max_x <= discard_min_x
+            || min_x >= discard_max_x
+            || max_y <= discard_min_y
+            || min_y >= discard_max_y
+        {
+            continue;
+        }
+
+        if min_x >= discard_min_x
+            && max_x <= discard_max_x
+            && min_y >= discard_min_y
+            && max_y <= discard_max_y
+        {
+            return DiscardRelation::Contained;
+        }
+
+        relation = DiscardRelation::Partial;
     }
 
-    Ok(())
+    relation
 }
 
 /// Builds one spatial cell instance selected by the terrain LOD cut.
@@ -171,5 +247,74 @@ fn render_cell(
         geometry_offset: Some(geometry_offset),
         geometry_block_index: block_indices.get(&(geometry_offset as usize)).copied(),
         leaf: record.active_mask() == 0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use igix_core::RawPosition;
+
+    use super::*;
+
+    fn discard(level: u8) -> TerrainDiscardPlacement {
+        let half = (1_u64 << (30 - u32::from(level))) as f64;
+
+        TerrainDiscardPlacement {
+            task_index: 0,
+            level,
+            origin_raw: RawPosition {
+                x: 0.0,
+                y: 0.0,
+                z: 0.0,
+            },
+            center_raw: RawPosition {
+                x: half,
+                y: half,
+                z: 0.0,
+            },
+        }
+    }
+
+    #[test]
+    fn discard_relation_prunes_contained_cells_and_descends_around_holes() {
+        let discards = [discard(15)];
+        let half = (1_u64 << (30 - 15)) as f64;
+        let contained = RawPosition {
+            x: half,
+            y: half,
+            z: 0.0,
+        };
+        let finer = RawPosition {
+            x: half * 0.5,
+            y: half * 0.5,
+            z: 0.0,
+        };
+        let neighbor = RawPosition {
+            x: half * 3.0,
+            y: half,
+            z: 0.0,
+        };
+        let parent = RawPosition {
+            x: half,
+            y: half,
+            z: 0.0,
+        };
+
+        assert_eq!(
+            discard_relation(contained, 15, &discards),
+            DiscardRelation::Contained
+        );
+        assert_eq!(
+            discard_relation(finer, 16, &discards),
+            DiscardRelation::Contained
+        );
+        assert_eq!(
+            discard_relation(neighbor, 15, &discards),
+            DiscardRelation::None
+        );
+        assert_eq!(
+            discard_relation(parent, 14, &discards),
+            DiscardRelation::Partial
+        );
     }
 }

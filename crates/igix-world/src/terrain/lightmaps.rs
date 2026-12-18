@@ -79,7 +79,7 @@ fn build_placement(
         ));
     }
 
-    validate_position(task)?;
+    super::validate_finite_position(task.position, "terrain/lightmap")?;
 
     let (origin, center) =
         snap_and_center(task.position.x, task.position.y, task.position.z, level);
@@ -112,22 +112,8 @@ fn validate_level(level: i32) -> Result<u8, WorldError> {
     Ok(level as u8)
 }
 
-/// Rejects non-finite lightmap task positions before snapping.
-fn validate_position(task: &TerrainLightMapTask) -> Result<(), WorldError> {
-    let position = task.position;
-
-    if position.x.is_finite() && position.y.is_finite() && position.z.is_finite() {
-        return Ok(());
-    }
-
-    Err(WorldError::terrain(
-        "terrain/lightmap",
-        "lightmap position must be finite",
-    ))
-}
-
-/// Computes snapped origin and centered cell bounds for one lightmap task.
-fn snap_and_center(x: f32, y: f32, z: f32, level: u8) -> (RawPosition, RawPosition) {
+/// Computes snapped origin and centered cell bounds for one terrain cell task.
+pub(super) fn snap_and_center(x: f32, y: f32, z: f32, level: u8) -> (RawPosition, RawPosition) {
     let cell_size = 1_i64 << (30 - u32::from(level));
     let mask = -(cell_size * 2);
     let snap = |value: f32| -> i64 {

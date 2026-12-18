@@ -11,7 +11,7 @@ use crate::error::WorldError;
 use crate::material::TerrainPassStates;
 use crate::texture::{Rgba8, SceneTexture, decode_terrain_atlas};
 
-use super::{TerrainMeshGroup, TerrainScene, control, lightmaps, materials, mesh};
+use super::{TerrainMeshGroup, TerrainScene, control, discards, lightmaps, materials, mesh};
 
 /// Terrain outputs and measured structural counters for world statistics.
 pub(crate) struct TerrainLoad {
@@ -231,8 +231,14 @@ impl AssembleOutput {
             parsed.textures.len(),
         )?;
         let lightmap_setup = lightmaps::build_lightmaps(mission, &parsed.lightmaps, palette)?;
-        let control =
-            control::build_cells(&parsed.tree, &parsed.geometry, origin_raw, render_bounds)?;
+        let discard_placements = discards::build_discards(mission)?;
+        let control = control::build_cells(
+            &parsed.tree,
+            &parsed.geometry,
+            &discard_placements,
+            origin_raw,
+            render_bounds,
+        )?;
         let mesh_groups = mesh::build_mesh_groups(
             &control.render_cells,
             &parsed.geometry,
@@ -254,6 +260,7 @@ impl AssembleOutput {
                     materials: material_setup.materials,
                     modifiers: material_setup.modifiers,
                     height_maps: material_setup.height_maps,
+                    discards: discard_placements,
                     lightmaps: lightmap_setup.placements,
                     pass_states: TerrainPassStates::baseline(),
                 },

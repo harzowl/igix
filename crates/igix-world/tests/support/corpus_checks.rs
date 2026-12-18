@@ -268,6 +268,7 @@ pub fn verify_terrain(scene: &WorldScene) {
     verify_terrain_batch_textures(terrain);
     assert_eq!(terrain.modifiers.len(), 9);
     assert_eq!(terrain.height_maps.len(), 3);
+    assert!(terrain.discards.is_empty());
     assert_eq!(terrain.lightmaps.len(), 268);
     assert_eq!(scene.lightmap_textures.len(), 268);
     assert!(

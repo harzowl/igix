@@ -325,6 +325,7 @@ fn terrain_scene() -> TerrainScene {
         materials: Vec::new(),
         modifiers: Vec::new(),
         height_maps: Vec::new(),
+        discards: Vec::new(),
         lightmaps: Vec::new(),
         pass_states: TerrainPassStates::baseline(),
     }
