@@ -4,7 +4,7 @@ IGIX is an independent, clean-room engine for **Project IGI: I'm Going In** (200
 
 ## Status
 
-Pre-alpha. The repository contains the project rules, bootstrap tooling and an empty Rust workspace manifest. There is no playable build yet.
+Pre-alpha. The workspace contains the format, mission, world, renderer and host crates plus the `igix` executable. The viewer loads the static `location0/level1` world and provides free-fly controls and a debug HUD; maintainer playtest acceptance is still pending.
 
 The first milestone is a map fly-around: load `location0/level1` from the retail 2000 PC release through the mission pipeline and fly through its static world in a Bevy viewer.
 
@@ -13,14 +13,23 @@ The first milestone is a map fly-around: load `location0/level1` from the retail
 - A legally owned copy of the 2000 PC release of Project IGI to run the engine. Game data is not needed for repository checks.
 - Rust 1.100.1 with `rustfmt` and `clippy`, as pinned in `rust-toolchain.toml`.
 - Formatting tools used by `tools/check.sh`: `shfmt`, `prettier`, `taplo`, `nixfmt` and Python 3.
+- A supported desktop and graphics driver for the viewer: Linux runs need the usual Wayland or X11 and xkbcommon libraries plus a Vulkan-capable driver.
 
-The Nix development shell provides the pinned Rust toolchain and every formatting tool:
+The Nix development shell provides the pinned Rust toolchain, every formatting tool and the Linux window runtime libraries:
 
 ```sh
 nix develop
 ```
 
-On systems outside the Nix shell, install the pinned Rust toolchain and the required formatting tools first.
+On systems outside the Nix shell, install the pinned Rust toolchain, the required formatting tools and the desktop window libraries first.
+
+## Running the viewer
+
+```sh
+cargo run --release -p igix-app -- --game-dir <data-root>
+```
+
+`<data-root>` is the directory containing the game's `missions/`, `common/` and related data folders. The default mission is `location0/level1`; use `--mission` or [configuration](docs/configuration.md) to change settings. See [viewer host](docs/design/viewer-host.md) for controls, exit codes and HUD details.
 
 ## Checks
 
