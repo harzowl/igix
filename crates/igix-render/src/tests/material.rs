@@ -2,7 +2,7 @@ use bevy::image::Image;
 use bevy::math::Vec3;
 use bevy::pbr::Material;
 use bevy::prelude::{AlphaMode, Handle};
-use igix_world::{AlphaTest, BlendMode, MaterialDrawState, SceneColor};
+use igix_world::{AlphaTest, BlendMode, CullMode, MaterialDrawState, SceneColor};
 
 use crate::material::{
     CloudMaterial, CloudUniform, ModelLighting, ModelMaterial, ModelUniform, SkyDomeMaterial,
@@ -64,6 +64,31 @@ fn material_modes_and_depth_bias_order_match_legacy_passes() {
     assert!(lightmap.depth_bias() < fog.depth_bias());
     assert!(fog.depth_bias() < 0.0);
     assert!(!ModelMaterial::enable_prepass());
+}
+
+#[test]
+fn sprite_model_sections_blend_without_depth_writes() {
+    let scene = fixture::synthetic_scene();
+    let lighting = ModelLighting::from_world(&scene);
+    let state = MaterialDrawState::model_sprite();
+
+    assert_eq!(state.blend, BlendMode::AlphaBlend);
+    assert_eq!(state.cull, CullMode::Back);
+    assert_eq!(state.alpha_test, AlphaTest::Disabled);
+    assert!(state.depth_test);
+    assert!(!state.depth_write);
+    assert!(state.fog_enabled);
+    assert!(state.lighting_enabled);
+
+    let material = ModelMaterial::new(
+        Handle::<Image>::default(),
+        Handle::<Image>::default(),
+        state,
+        lighting.model_uniform(&state),
+    );
+
+    assert_eq!(material.alpha_mode(), AlphaMode::Blend);
+    assert!(material.uniform().alpha.y < 0.5);
 }
 
 #[test]

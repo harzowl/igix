@@ -104,7 +104,7 @@ static RENDER_PROVISIONAL_MARKERS: &[ProvisionalMarker] = &[
     },
     ProvisionalMarker {
         capability: "render.alpha_passes",
-        note: "Model sections use an opaque 127/255 alpha-cutout mask; section blend and two-stage state words, additive terrain output and sky/cloud depth ordering remain provisional.",
+        note: "Soft-alpha sprite model sections blend by source alpha without depth writes, while cutout sections keep the opaque 127/255 mask; section state words, two-stage behavior, additive terrain output and sky/cloud depth ordering remain provisional.",
     },
     ProvisionalMarker {
         capability: "render.vertex_lighting",
