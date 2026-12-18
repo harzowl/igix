@@ -1,0 +1,24 @@
+#![deny(unsafe_code)]
+
+//! Bevy viewer host for the IGIX map fly-around.
+//!
+//! The host consumes validated settings, a Bevy-free world scene and a
+//! prebuilt render scene before opening a window. It owns the window
+//! defaults, free-fly camera inputs, pointer capture and release state,
+//! debug HUD overlay and clean quit handling. Fatal load failures stay
+//! outside the host window boundary.
+
+mod camera;
+mod error;
+mod hud;
+mod input;
+mod runtime;
+mod session;
+mod timing;
+mod window;
+
+#[cfg(test)]
+mod tests;
+
+pub use error::HostError;
+pub use session::ViewerSession;

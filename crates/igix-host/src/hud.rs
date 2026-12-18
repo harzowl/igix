@@ -1,0 +1,232 @@
+//! Debug HUD model and bounded load/camera/frame text formatting.
+
+use std::fmt::Write as _;
+
+use igix_core::RenderPosition;
+use igix_render::RenderStats;
+use igix_world::WorldStats;
+
+/// Longest single-line latest diagnostic retained in the HUD summary.
+const MAX_LATEST_CHARS: usize = 96;
+
+/// Structural world and render counts copied once before window startup.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct HudLoadSummary {
+    /// Selected mission path relative to the missions directory.
+    mission: String,
+
+    /// Extracted mission, placement, terrain and sky counts.
+    world: WorldStats,
+
+    /// Planned render asset and draw counts.
+    render: RenderStats,
+}
+
+impl HudLoadSummary {
+    /// Captures the load summary from assembled world and render stats.
+    pub(crate) fn new(mission: impl Into<String>, world: WorldStats, render: RenderStats) -> Self {
+        Self {
+            mission: mission.into(),
+            world,
+            render,
+        }
+    }
+}
+
+/// Warning and error status shown in the HUD.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct HudDiagnostics {
+    /// Total non-fatal warning count from world and render planning.
+    warnings: usize,
+
+    /// Total fatal error count from world and render planning.
+    errors: usize,
+
+    /// Bounded latest diagnostic line, or `None` when no diagnostic exists.
+    latest: Option<String>,
+}
+
+impl HudDiagnostics {
+    /// Builds status from world and render planning counters.
+    pub(crate) fn from_stats(world: &WorldStats, render: &RenderStats) -> Self {
+        let warnings = world.warning_count + render.warning_count;
+        let errors = world.error_count + render.error_count;
+        let mut diagnostics = Self {
+            warnings,
+            errors,
+            latest: None,
+        };
+
+        if warnings > 0 {
+            diagnostics.set_latest(&format!("load reported {warnings} warning(s)"));
+        }
+
+        diagnostics
+    }
+
+    /// Stores the first line of a diagnostic bounded to the HUD limit.
+    pub(crate) fn set_latest(&mut self, message: &str) {
+        let line = message.lines().next().unwrap_or("").trim();
+
+        if line.is_empty() {
+            self.latest = None;
+
+            return;
+        }
+
+        self.latest = Some(bound_line(line));
+    }
+}
+
+/// Runtime camera and frame values combined with the static load summary.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct HudFrame {
+    /// Render-local camera position in engine metres.
+    pub(crate) position: RenderPosition,
+
+    /// Camera yaw in radians.
+    pub(crate) yaw: f32,
+
+    /// Camera pitch in radians.
+    pub(crate) pitch: f32,
+
+    /// Effective movement speed in metres per second.
+    pub(crate) speed: f32,
+
+    /// Smoothed frame duration in seconds.
+    pub(crate) frame_time_seconds: f32,
+
+    /// Smoothed frames per second.
+    pub(crate) fps: f32,
+
+    /// Whether pointer capture is active.
+    pub(crate) captured: bool,
+}
+
+/// Complete HUD content model without any per-frame file or world parsing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct HudModel {
+    /// Static mission and scene structural counts.
+    load: HudLoadSummary,
+
+    /// Warning, error and latest diagnostic state.
+    diagnostics: HudDiagnostics,
+}
+
+impl HudModel {
+    /// Builds the HUD model from loaded world and renderer statistics.
+    pub(crate) fn new(
+        mission: impl Into<String>,
+        world: &WorldStats,
+        render: &RenderStats,
+    ) -> Self {
+        Self {
+            load: HudLoadSummary::new(mission, *world, *render),
+            diagnostics: HudDiagnostics::from_stats(world, render),
+        }
+    }
+
+    /// Replaces the latest diagnostic line shown in the HUD.
+    #[cfg(test)]
+    pub(crate) fn set_latest_diagnostic(&mut self, message: &str) {
+        self.diagnostics.set_latest(message);
+    }
+
+    /// Formats the complete text-only HUD overlay for one frame.
+    pub(crate) fn format(&self, frame: &HudFrame) -> String {
+        let mut text = String::new();
+
+        write_load_lines(&mut text, &self.load);
+        write_camera_line(&mut text, frame);
+        write_status_lines(&mut text, &self.diagnostics, frame.captured);
+
+        text
+    }
+}
+
+/// Writes mission, placement, asset and terrain load summary lines.
+fn write_load_lines(text: &mut String, load: &HudLoadSummary) {
+    let world = load.world;
+    let render = load.render;
+
+    let _ = writeln!(text, "Mission: {}", load.mission);
+    let _ = writeln!(
+        text,
+        "Load: tasks {} | placements {} (Building {}, EditRigidObj {}, Door {}) | HumanPlayer {}",
+        world.raw_task_count,
+        world.static_placement_count,
+        world.building_count,
+        world.rigid_object_count,
+        world.door_count,
+        world.human_player_count,
+    );
+    let _ = writeln!(
+        text,
+        "Assets: models {} | textures {} | mesh sections {} | material assets {}",
+        world.loaded_model_count,
+        world.loaded_texture_count,
+        world.loaded_mesh_section_count,
+        render.material_asset_count,
+    );
+    let _ = writeln!(
+        text,
+        "Terrain: cells {} | triangles {} | materials {} | tile maps {} | textures {} | sky layers {}",
+        world.terrain_cell_count,
+        world.terrain_triangle_count,
+        world.terrain_material_count,
+        world.terrain_tile_map_count,
+        world.terrain_texture_count,
+        world.sky_layer_count,
+    );
+}
+
+/// Writes the camera pose, speed and frame timing lines.
+fn write_camera_line(text: &mut String, frame: &HudFrame) {
+    let position = frame.position;
+    let yaw_degrees = frame.yaw.to_degrees();
+    let pitch_degrees = frame.pitch.to_degrees();
+
+    let _ = writeln!(
+        text,
+        "Camera: position ({:.2}, {:.2}, {:.2}) m | yaw {:.1}° | pitch {:.1}° | speed {:.2} m/s",
+        position.x, position.y, position.z, yaw_degrees, pitch_degrees, frame.speed,
+    );
+    let _ = writeln!(
+        text,
+        "Frame: {:.2} ms | {:.1} FPS",
+        frame.frame_time_seconds * 1000.0,
+        frame.fps,
+    );
+}
+
+/// Writes warning/error status and the capture hint line.
+fn write_status_lines(text: &mut String, diagnostics: &HudDiagnostics, captured: bool) {
+    let latest = diagnostics.latest.as_deref().unwrap_or("none");
+
+    let _ = writeln!(
+        text,
+        "Status: warnings {} | errors {} | latest: {}",
+        diagnostics.warnings, diagnostics.errors, latest,
+    );
+
+    let hint = if captured {
+        "Mouse captured — Esc releases; Esc or Q quits while released"
+    } else {
+        "Click the focused window to capture the mouse — Esc or Q quits"
+    };
+
+    let _ = writeln!(text, "Hint: {hint}");
+}
+
+/// Returns the first line limited to the HUD diagnostic character budget.
+fn bound_line(line: &str) -> String {
+    if line.chars().count() <= MAX_LATEST_CHARS {
+        return line.to_owned();
+    }
+
+    let mut bounded: String = line.chars().take(MAX_LATEST_CHARS - 1).collect();
+
+    bounded.push('…');
+
+    bounded
+}

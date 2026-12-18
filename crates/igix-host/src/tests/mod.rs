@@ -1,0 +1,12 @@
+//! Unit tests for host camera, input, HUD, window defaults and session prep.
+
+mod camera;
+mod fixture;
+mod hud;
+mod input;
+mod session;
+
+/// Returns whether two floating-point values agree within a small tolerance.
+pub(crate) fn approx(left: f32, right: f32) -> bool {
+    (left - right).abs() < 1.0e-3
+}

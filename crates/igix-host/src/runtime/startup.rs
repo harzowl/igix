@@ -1,0 +1,103 @@
+//! Startup systems that initialize capture and spawn the camera and HUD.
+
+use bevy::camera::ClearColorConfig;
+use bevy::core_pipeline::tonemapping::{DebandDither, Tonemapping};
+use bevy::prelude::{
+    Camera, Camera3d, Commands, Entity, Node, PositionType, Res, ResMut, Single, Text, TextColor,
+    TextFont, TextShadow, UiRect, UiTargetCamera, Visibility, With, px,
+};
+use bevy::text::FontSize;
+use bevy::window::{CursorOptions, PrimaryWindow, Window};
+use igix_render::{RenderSceneData, baseline_projection, camera_transform};
+use igix_world::SceneColor;
+
+use crate::runtime::{HudRoot, HudText, ViewerCamera, ViewerState};
+use crate::window::sync_cursor;
+
+/// Captures the pointer on ready if the window already has focus.
+pub(crate) fn initialize_capture(
+    mut state: ResMut<ViewerState>,
+    window: Single<&Window, With<PrimaryWindow>>,
+    mut cursor: Single<&mut CursorOptions>,
+) {
+    state.input.initialize(window.focused);
+    sync_cursor(&mut cursor, state.input.captured());
+}
+
+/// Spawns the camera and debug HUD after capture state is initialized.
+pub(crate) fn spawn_viewer_scene(
+    mut commands: Commands,
+    state: Res<ViewerState>,
+    scene: Res<RenderSceneData>,
+) {
+    let camera = spawn_camera(&mut commands, &state, &scene);
+
+    spawn_hud(&mut commands, camera, &state);
+}
+
+/// Spawns the host-owned perspective camera with the legacy render setup.
+fn spawn_camera(commands: &mut Commands, state: &ViewerState, scene: &RenderSceneData) -> Entity {
+    let transform = camera_transform(
+        state.camera.position(),
+        state.camera.yaw(),
+        state.camera.pitch(),
+    );
+    let clear = clear_colour(scene.clear_colour());
+    let camera = Camera {
+        clear_color: ClearColorConfig::Custom(clear),
+        ..Camera::default()
+    };
+
+    commands
+        .spawn((
+            Camera3d::default(),
+            camera,
+            baseline_projection(),
+            Tonemapping::None,
+            DebandDither::Disabled,
+            transform,
+            ViewerCamera,
+        ))
+        .id()
+}
+
+/// Converts a display-space sky clear colour into a Bevy colour.
+fn clear_colour(colour: SceneColor) -> bevy::prelude::Color {
+    let rgba = colour.to_rgba8(255);
+
+    bevy::prelude::Color::srgb_u8(rgba.red, rgba.green, rgba.blue)
+}
+
+/// Spawns the text-only HUD overlay targeted at the host camera.
+fn spawn_hud(commands: &mut Commands, camera: Entity, state: &ViewerState) {
+    let visibility = if state.input.hud_visible() {
+        Visibility::Visible
+    } else {
+        Visibility::Hidden
+    };
+    let text = state.hud_text();
+
+    commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                top: px(12.0),
+                left: px(12.0),
+                padding: UiRect::all(px(8.0)),
+                ..Node::default()
+            },
+            UiTargetCamera(camera),
+            visibility,
+            HudRoot,
+        ))
+        .with_child((
+            Text::new(text),
+            TextFont {
+                font_size: FontSize::Px(14.0),
+                ..TextFont::default()
+            },
+            TextColor(bevy::prelude::Color::WHITE),
+            TextShadow::default(),
+            HudText,
+        ));
+}

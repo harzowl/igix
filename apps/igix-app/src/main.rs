@@ -5,11 +5,21 @@
 use std::ffi::OsString;
 use std::process::ExitCode;
 
-use igix::core::MissionPath;
+use igix::assets::DataRoot;
+use igix::core::{BoundaryDiagnostic, DiagnosticStage, MissionPath};
+use igix::host::ViewerSession;
+use igix::render::RenderSceneData;
 use igix::settings::{ConfigError, Settings, clap};
+use igix::world::load_world;
 
 /// Package version printed by `--version`.
 const PACKAGE_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// Exit code for usage and settings errors.
+const SETTINGS_EXIT_CODE: u8 = 2;
+
+/// Exit code for data, load and runtime failures.
+const RUNTIME_EXIT_CODE: u8 = 1;
 
 /// Entry point for the IGIX executable.
 fn main() -> ExitCode {
@@ -26,14 +36,7 @@ fn main() -> ExitCode {
         Err(error) => return report_config_error(error),
     };
 
-    if let Err(error) = validate_settings(&settings) {
-        eprintln!("error: {error}");
-
-        return ExitCode::from(2);
-    }
-
-    // TODO(#27): hand validated settings to the viewer host once it lands.
-    ExitCode::SUCCESS
+    run_viewer(settings)
 }
 
 /// Returns whether the arguments are exactly a version request.
@@ -44,33 +47,80 @@ fn is_version_request(args: &[OsString]) -> bool {
 /// Prints a configuration or command-line error with the agreed exit code.
 fn report_config_error(error: ConfigError) -> ExitCode {
     if let ConfigError::Cli { source } = &error {
-        let is_help = matches!(source.kind(), clap::error::ErrorKind::DisplayHelp);
+        if matches!(source.kind(), clap::error::ErrorKind::DisplayHelp) {
+            if let Err(print_error) = source.print() {
+                eprintln!("error: settings: {print_error}");
 
-        if let Err(print_error) = source.print() {
-            eprintln!("error: {print_error}");
+                return ExitCode::from(SETTINGS_EXIT_CODE);
+            }
 
-            return ExitCode::from(2);
-        }
-
-        if is_help {
             return ExitCode::SUCCESS;
         }
 
-        return ExitCode::from(2);
+        let rendered = source.render().to_string();
+        let detail = rendered
+            .trim()
+            .strip_prefix("error: ")
+            .unwrap_or(rendered.trim());
+
+        eprintln!("error: settings: {detail}");
+
+        return ExitCode::from(SETTINGS_EXIT_CODE);
     }
 
-    eprintln!("error: {error}");
+    eprintln!("error: settings: {error}");
 
-    ExitCode::from(2)
+    ExitCode::from(SETTINGS_EXIT_CODE)
 }
 
-/// Validates parsed settings before any viewer host work begins.
-fn validate_settings(settings: &Settings) -> Result<(), String> {
-    settings
-        .validate_viewer_values()
-        .map_err(|error| error.to_string())?;
+/// Validates settings and loads everything before launching the host window.
+fn run_viewer(settings: Settings) -> ExitCode {
+    let session = match prepare_viewer(settings) {
+        Ok(session) => session,
+        Err(error) => return report_failure(&error),
+    };
 
-    MissionPath::parse(&settings.viewer.mission)
-        .map(|_| ())
-        .map_err(|error| format!("viewer.mission: {error}"))
+    match session.launch() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => report_failure(error.diagnostic()),
+    }
+}
+
+/// Prepares a viewer session without creating any window.
+fn prepare_viewer(settings: Settings) -> Result<ViewerSession, BoundaryDiagnostic> {
+    let mission = validate_settings(&settings)?;
+    let root = DataRoot::open(&settings.paths.game_dir).map_err(|error| error.diagnostic())?;
+    let world = load_world(&root, &mission).map_err(|error| error.diagnostic())?;
+    let render_scene = RenderSceneData::from_world(&world);
+
+    ViewerSession::prepare(settings, &world, render_scene)
+        .map_err(|error| error.diagnostic().clone())
+}
+
+/// Validates settings values and the mission path before data access.
+fn validate_settings(settings: &Settings) -> Result<MissionPath, BoundaryDiagnostic> {
+    settings.validate_viewer_values().map_err(|error| {
+        BoundaryDiagnostic::new(DiagnosticStage::Settings, error.field(), error.reason())
+    })?;
+
+    MissionPath::parse(&settings.viewer.mission).map_err(|error| {
+        BoundaryDiagnostic::new(
+            DiagnosticStage::Settings,
+            "viewer.mission",
+            error.to_string(),
+        )
+    })
+}
+
+/// Prints one structured diagnostic and maps its stage to the exit contract.
+fn report_failure(diagnostic: &BoundaryDiagnostic) -> ExitCode {
+    eprintln!("error: {diagnostic}");
+
+    let code = if diagnostic.stage == DiagnosticStage::Settings {
+        SETTINGS_EXIT_CODE
+    } else {
+        RUNTIME_EXIT_CODE
+    };
+
+    ExitCode::from(code)
 }

@@ -13,6 +13,7 @@ members = [
   "crates/igix-assets",
   "crates/igix-qvm",
   "crates/igix-mission",
+  "crates/igix-host",
   "crates/igix-render",
   "crates/igix-world",
   "crates/igix-settings",

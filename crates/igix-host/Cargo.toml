@@ -1,0 +1,47 @@
+[package]
+name = "igix-host"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+bevy = { workspace = true, features = [
+  "std",
+  "bevy_asset",
+  "bevy_camera",
+  "bevy_color",
+  "bevy_core_pipeline",
+  "bevy_image",
+  "bevy_log",
+  "bevy_material",
+  "bevy_mesh",
+  "bevy_pbr",
+  "bevy_render",
+  "bevy_shader",
+  "bevy_text",
+  "bevy_ui",
+  "bevy_ui_render",
+  "bevy_window",
+  "bevy_winit",
+  "default_font",
+  "keyboard",
+  "mouse",
+  "wayland",
+  "x11",
+] }
+igix-core = { version = "0.1.0", path = "../igix-core" }
+igix-render = { version = "0.1.0", path = "../igix-render" }
+igix-settings = { version = "0.1.0", path = "../igix-settings" }
+igix-world = { version = "0.1.0", path = "../igix-world" }
+winit = { version = "0.30.13", default-features = false, features = [
+  "wayland-dlopen",
+] }
+
+[dev-dependencies]
+igix-mission = { version = "0.1.0", path = "../igix-mission" }
+igix-qvm = { version = "0.1.0", path = "../igix-qvm" }
+
+[lints]
+workspace = true
