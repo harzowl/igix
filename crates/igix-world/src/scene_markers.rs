@@ -22,7 +22,7 @@ pub(crate) static PROVISIONAL_MARKERS: &[ProvisionalMarker] = &[
     },
     ProvisionalMarker {
         capability: "render.vertex_lighting",
-        note: "Format-3 sections with resolved .olm pages use baked pages; unbound placements bake terrain-lightmap samples into vertex colours or placement tints, while remaining unlit sections keep category-one ambient plus directional front/back; direction signs, color scaling and category attribution remain provisional.",
+        note: "Format-3 sections with resolved .olm pages use baked pages; unbound placements bake per-vertex terrain-lightmap samples into placement vertex colours so shared meshes stay continuous, while remaining unlit sections keep category-one ambient plus directional front/back; direction signs, color scaling and category attribution remain provisional.",
     },
     ProvisionalMarker {
         capability: "render.object_lightmaps",

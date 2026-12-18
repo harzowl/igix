@@ -108,11 +108,11 @@ static RENDER_PROVISIONAL_MARKERS: &[ProvisionalMarker] = &[
     },
     ProvisionalMarker {
         capability: "render.vertex_lighting",
-        note: "Static model batches bake placement terrain-lightmap tints or mesh vertex colours and disable uniform Gouraud lighting; the remaining directional shader path, direction sign and category attribution remain provisional.",
+        note: "Static model batches bake per-vertex terrain-lightmap samples for unbound placements into batch vertex colours and pack base texture rectangles into vertex attributes; the remaining directional shader path, direction sign, color scaling and category attribution remain provisional.",
     },
     ProvisionalMarker {
         capability: "render.object_lightmaps",
-        note: "LOD-0 placement .olm pages pack into one shared atlas with remapped secondary UVs and multiply texture by baked light; higher LODs, ATTA magic objects and retail accept-test timestamps remain deferred.",
+        note: "LOD-0 placement and attached sub-model .olm pages pack into one shared atlas with remapped secondary UVs and multiply texture by baked light; higher LODs, attachment runtime behavior and retail accept-test timestamps remain deferred.",
     },
     ProvisionalMarker {
         capability: "render.fog",
