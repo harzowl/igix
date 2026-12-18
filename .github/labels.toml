@@ -1,0 +1,12 @@
+# Repository-local labels approved explicitly by a maintainer.
+# Only type:* and scope:* labels may be added here; shared labels are owned by agent-rules.
+#
+# [[extra]]
+# name = "type:example"
+# description = "Short explanation of this repository-specific type."
+# color = "a2eeef"
+#
+# [[extra]]
+# name = "scope:example"
+# description = "Scope: example"
+# color = "6c757d"
