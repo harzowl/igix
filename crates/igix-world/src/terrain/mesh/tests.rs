@@ -2,6 +2,7 @@ use igix_core::RawPosition;
 
 use super::decode::morph_weight;
 use super::groups::vertex_masks;
+use super::orient_triangle;
 
 #[test]
 fn vertex_masks_crossfade_projections_and_parent_material() {
@@ -42,4 +43,29 @@ fn morph_weight_grows_with_camera_distance_and_clamps() {
 
     assert!(middle_weight > 0.0 && middle_weight < 1.0);
     assert_eq!(morph_weight(far, 15, origin), 1.0);
+}
+
+#[test]
+fn terrain_triangles_orient_upward() {
+    let positions = [
+        RawPosition {
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+        },
+        RawPosition {
+            x: 1.0,
+            y: 0.0,
+            z: 0.0,
+        },
+        RawPosition {
+            x: 0.0,
+            y: 1.0,
+            z: 0.0,
+        },
+    ];
+
+    assert_eq!(orient_triangle(&positions, [0, 1, 2]), [0, 1, 2]);
+    assert_eq!(orient_triangle(&positions, [0, 2, 1]), [0, 1, 2]);
+    assert_eq!(orient_triangle(&positions, [0, 0, 0]), [0, 0, 0]);
 }

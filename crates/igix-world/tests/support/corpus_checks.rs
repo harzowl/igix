@@ -289,19 +289,8 @@ pub fn verify_terrain(scene: &WorldScene) {
             .any(|group| group.pass == TerrainPass::Additive)
     );
     verify_terrain_masks(terrain);
-    assert_eq!(
-        terrain.pass_states.base.blend,
-        igix_world::BlendMode::Opaque
-    );
-    assert_eq!(
-        terrain.pass_states.additive.blend,
-        igix_world::BlendMode::Additive
-    );
-    assert_eq!(
-        terrain.pass_states.lightmap.blend,
-        igix_world::BlendMode::Multiply
-    );
-    assert!(!terrain.pass_states.additive.depth_write && !terrain.pass_states.lightmap.depth_write);
+    verify_terrain_pass_states(terrain);
+    verify_terrain_winding(terrain);
     verify_terrain_batch_textures(terrain);
     assert_eq!(terrain.modifiers.len(), 9);
     assert_eq!(terrain.height_maps.len(), 3);
@@ -313,6 +302,50 @@ pub fn verify_terrain(scene: &WorldScene) {
             .iter()
             .all(|texture| texture.width == texture.height)
     );
+}
+
+fn verify_terrain_pass_states(terrain: &igix_world::TerrainScene) {
+    assert_eq!(
+        terrain.pass_states.base.blend,
+        igix_world::BlendMode::Opaque
+    );
+    assert_eq!(terrain.pass_states.base.cull, igix_world::CullMode::Back);
+
+    assert_eq!(
+        terrain.pass_states.additive.blend,
+        igix_world::BlendMode::Additive
+    );
+    assert_eq!(
+        terrain.pass_states.additive.cull,
+        igix_world::CullMode::Back
+    );
+
+    assert_eq!(
+        terrain.pass_states.lightmap.blend,
+        igix_world::BlendMode::Multiply
+    );
+    assert_eq!(
+        terrain.pass_states.lightmap.cull,
+        igix_world::CullMode::Back
+    );
+    assert!(!terrain.pass_states.additive.depth_write && !terrain.pass_states.lightmap.depth_write);
+}
+
+fn verify_terrain_winding(terrain: &igix_world::TerrainScene) {
+    assert!(terrain.mesh_groups.iter().all(|group| {
+        group.indices.as_chunks::<3>().0.iter().all(|triangle| {
+            let first = group.vertices[triangle[0] as usize].position;
+            let second = group.vertices[triangle[1] as usize].position;
+            let third = group.vertices[triangle[2] as usize].position;
+            let edge_one_z = second.z - first.z;
+            let edge_one_x = second.x - first.x;
+            let edge_two_z = third.z - first.z;
+            let edge_two_x = third.x - first.x;
+            let normal_y = edge_one_z * edge_two_x - edge_one_x * edge_two_z;
+
+            normal_y >= -1.0e-3
+        })
+    }));
 }
 
 pub fn verify_terrain_masks(terrain: &igix_world::TerrainScene) {

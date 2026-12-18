@@ -48,17 +48,19 @@ fn synthetic_world_is_deterministic_and_exposes_provisional_markers() {
             .any(|marker| marker.capability == "terrain.multi_pass_render")
     );
     assert_eq!(first.terrain.pass_states.base.blend, BlendMode::Opaque);
-    assert_eq!(first.terrain.pass_states.base.cull, CullMode::None);
+    assert_eq!(first.terrain.pass_states.base.cull, CullMode::Back);
     assert!(first.terrain.pass_states.base.depth_write);
     assert_eq!(
         first.terrain.pass_states.additive.blend,
         BlendMode::Additive
     );
+    assert_eq!(first.terrain.pass_states.additive.cull, CullMode::Back);
     assert!(!first.terrain.pass_states.additive.depth_write);
     assert_eq!(
         first.terrain.pass_states.lightmap.blend,
         BlendMode::Multiply
     );
+    assert_eq!(first.terrain.pass_states.lightmap.cull, CullMode::Back);
     assert!(!first.terrain.pass_states.lightmap.depth_write);
     assert_eq!(
         first.terrain.pass_states.base.alpha_test,
