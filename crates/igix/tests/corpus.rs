@@ -92,7 +92,10 @@ fn assert_level1_hud(world: &WorldScene, hud: &str) {
         hud.contains("Camera: position (0.00, 0.00, 0.00) m | yaw "),
         "{hud}"
     );
-    assert!(hud.contains("° | pitch 0.0° | speed 10.00 m/s"), "{hud}");
+    assert!(
+        hud.contains(" deg | pitch 0.0 deg | speed 10.00 m/s"),
+        "{hud}"
+    );
     assert!(hud.contains("Frame: 0.00 ms | 0.0 FPS"), "{hud}");
     assert!(
         hud.contains("Status: warnings 0 | errors 0 | latest: none"),
