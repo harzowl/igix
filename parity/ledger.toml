@@ -1153,22 +1153,25 @@ provisional_notes = [
   "The baseline uses modern aspect-driven widescreen projection with vertical FOV 2*atan(0.75); exact framing remains provisional until retail comparison.",
 ]
 
+
 [[capability]]
 id = "viewer.settings_schema"
 title = "Generated viewer settings schema"
 area = "viewer"
 status = "provisional"
 summary = "Declare viewer settings once through the shared agent-config schema with generated CLI, env, TOML, --set and docs surfaces."
-source_refs = ["decision:9"]
+source_refs = ["decision:9", "docs/design/viewer-host.md"]
 implementation = [
   "crates/igix-settings/src/lib.rs",
+  "crates/igix-host/src/session.rs",
   "apps/igix-app/src/main.rs",
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-settings/tests/schema.rs::schema_contains_required_launch_fields_and_defaults" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/session.rs::prepare_wires_settings_into_window_camera_hud_and_hints" },
 ]
 provisional_notes = [
-  "Viewer host and render consumers are not wired yet; viewer defaults remain provisional for playtest tuning.",
+  "Settings feed the host camera, window and HUD defaults; viewer defaults remain provisional for playtest tuning.",
 ]
 
 [[capability]]
@@ -1177,7 +1180,7 @@ title = "Settings precedence and errors"
 area = "viewer"
 status = "provisional"
 summary = "Resolve flag, --set, environment, TOML and defaults in order and reject duplicates, unknown keys and missing required settings."
-source_refs = ["decision:9"]
+source_refs = ["decision:9", "docs/design/viewer-host.md"]
 implementation = [
   "crates/igix-settings/src/lib.rs",
   "apps/igix-app/src/main.rs",
@@ -1187,9 +1190,11 @@ tests = [
   { tier = "unit", reference = "crates/igix-settings/tests/schema.rs::dedicated_option_and_set_conflict" },
   { tier = "unit", reference = "crates/igix-settings/tests/schema.rs::missing_required_setting_names_dotted_path" },
   { tier = "unit", reference = "crates/igix-settings/tests/schema.rs::unknown_setting_suggests_closest_path" },
+  { tier = "unit", reference = "apps/igix-app/tests/cli.rs::dedicated_flag_and_set_conflict_is_a_usage_error" },
+  { tier = "unit", reference = "apps/igix-app/tests/cli.rs::invalid_control_value_is_a_usage_error" },
 ]
 provisional_notes = [
-  "Settings and CLI behavior are implemented; the viewer host still needs to consume the loaded settings.",
+  "Settings and CLI errors exit 2 before data loading; runtime precedence remains provisional until maintainer playtest.",
 ]
 
 [[capability]]
@@ -1198,30 +1203,58 @@ title = "Generated configuration reference"
 area = "viewer"
 status = "provisional"
 summary = "Generate docs/configuration.md from the settings schema and fail the gate when it is stale."
-source_refs = ["decision:9"]
-implementation = ["xtask/src/main.rs", "docs/configuration.md"]
+source_refs = ["decision:9", "docs/design/viewer-host.md"]
+implementation = [
+  "xtask/src/main.rs",
+  "docs/configuration.md",
+  "docs/design/viewer-host.md",
+]
 tests = [
   { tier = "unit", reference = "crates/igix-settings/tests/generated_reference.rs::generated_reference_matches_committed_document" },
 ]
 provisional_notes = [
-  "Reference generation and stale checking are implemented; user documentation around the viewer remains with the host milestone.",
+  "Reference generation and stale checking are implemented; user-facing launch guidance lives in docs/design/viewer-host.md and README.md.",
 ]
 
 [[capability]]
 id = "viewer.data_root_validation"
 title = "Viewer data-root validation"
 area = "viewer"
-status = "not-started"
+status = "provisional"
 summary = "Validate the game data root and selected mission inputs without requiring or fingerprinting IGI.exe."
-source_refs = ["decision:9"]
+source_refs = ["decision:9", "docs/design/viewer-host.md"]
+implementation = [
+  "crates/igix-assets/src/store.rs",
+  "apps/igix-app/src/main.rs",
+]
+tests = [
+  { tier = "unit", reference = "apps/igix-app/tests/cli.rs::data_root_without_missions_fails_before_window_with_exit_one" },
+  { tier = "unit", reference = "apps/igix-app/tests/cli.rs::missing_game_dir_fails_at_asset_stage_with_exit_one" },
+  { tier = "unit", reference = "apps/igix-app/tests/cli.rs::missing_mission_script_reports_logical_path_and_exit_one" },
+]
+provisional_notes = [
+  "The app validates the root and missions directory before loading; IGI.exe is never checked or fingerprinted. Full mission and archive validation lands with the corpus suite.",
+]
 
 [[capability]]
 id = "viewer.startup_fail_closed"
 title = "Load-before-window fail-closed startup"
 area = "viewer"
-status = "not-started"
+status = "provisional"
 summary = "Validate and load mission/world before opening a window; print structured diagnostics and exit non-zero on fatal errors."
-source_refs = ["decision:9", "decision:10"]
+source_refs = ["decision:9", "decision:10", "docs/design/viewer-host.md"]
+implementation = [
+  "apps/igix-app/src/main.rs",
+  "crates/igix-host/src/session.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-host/src/tests/session.rs::prepare_rejects_invalid_settings_before_window_or_state" },
+  { tier = "unit", reference = "apps/igix-app/tests/cli.rs::data_root_without_missions_fails_before_window_with_exit_one" },
+  { tier = "unit", reference = "apps/igix-app/tests/cli.rs::malformed_mission_script_reports_format_stage_and_exit_one" },
+]
+provisional_notes = [
+  "Settings, data-root, mission, world and render planning run before ViewerSession::launch; fatal errors exit 2 or 1 with structured stderr diagnostics and never construct a window.",
+]
 
 [[capability]]
 id = "viewer.mission_selection"
@@ -1229,35 +1262,70 @@ title = "Default and explicit mission selection"
 area = "viewer"
 status = "provisional"
 summary = "Default to location0/level1 and accept validated relative --mission paths without traversal or absolute escapes."
-source_refs = ["decision:9"]
+source_refs = ["decision:9", "docs/design/viewer-host.md"]
 implementation = [
   "crates/igix-core/src/mission_path.rs",
   "crates/igix-settings/src/lib.rs",
+  "crates/igix-host/src/session.rs",
   "apps/igix-app/src/main.rs",
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-core/src/tests/mod.rs::mission_path_accepts_relative_location_and_level" },
   { tier = "unit", reference = "apps/igix-app/tests/cli.rs::invalid_mission_path_is_a_usage_error" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/session.rs::prepare_wires_settings_into_window_camera_hud_and_hints" },
 ]
 provisional_notes = [
-  "Default and syntax validation exist; loading the selected mission lands with assets, mission and host crates.",
+  "The validated mission path selects the loaded mission and drives the window title and HUD; other missions remain corpus-smoke only until the level1 playtest gate.",
 ]
 
 [[capability]]
 id = "viewer.free_fly_controls"
 title = "Free-fly viewer controls"
 area = "viewer"
-status = "not-started"
+status = "provisional"
 summary = "Support view-relative movement, vertical movement, mouse look, boost, wheel speed adjustment, HUD toggle and quit keys."
-source_refs = ["decision:9"]
+source_refs = ["decision:9", "docs/design/viewer-host.md"]
+implementation = [
+  "crates/igix-host/src/camera.rs",
+  "crates/igix-host/src/input.rs",
+  "crates/igix-host/src/runtime/input.rs",
+  "crates/igix-host/src/runtime/motion.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-host/src/tests/camera.rs::camera_moves_forward_and_back_along_view_direction" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/camera.rs::camera_strafes_and_moves_vertically" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/camera.rs::camera_boost_scales_horizontal_speed_and_reports_current_speed" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/camera.rs::camera_look_turns_right_and_clamps_pitch" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/camera.rs::wheel_speed_adjusts_multiplicatively_within_limits" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/camera.rs::diagonal_movement_stays_unit_length_and_rejects_bad_delta" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/input.rs::escape_releases_capture_then_quits_and_q_quits_only_released" },
+]
+provisional_notes = [
+  "Movement, look, boost, wheel clamping, HUD toggle and quit keys are covered by pure host tests; control feel and default speeds await maintainer playtest.",
+]
 
 [[capability]]
 id = "viewer.mouse_capture_focus"
 title = "Mouse capture and focus handling"
 area = "viewer"
-status = "not-started"
+status = "provisional"
 summary = "Capture and release the pointer with click, Esc and focus changes while clearing held input when unfocused."
-source_refs = ["decision:9"]
+source_refs = ["decision:9", "docs/design/viewer-host.md"]
+implementation = [
+  "crates/igix-host/src/input.rs",
+  "crates/igix-host/src/runtime/input.rs",
+  "crates/igix-host/src/runtime/startup.rs",
+  "crates/igix-host/src/window.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-host/src/tests/input.rs::ready_focused_viewer_captures_pointer_and_toggles_hud" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/input.rs::focus_loss_releases_capture_clears_held_input_and_requires_click" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/input.rs::unfocused_viewer_ignores_keys_and_initial_ready_captures_on_focus" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/session.rs::cursor_options_follow_capture_state_without_cursor_warp" },
+]
+provisional_notes = [
+  "Capture uses CursorGrabMode::Locked with relative mouse motion and no cursor warp; desktop capture behavior, focus events and recapture remain provisional until playtest.",
+]
 
 [[capability]]
 id = "viewer.defaults"
@@ -1265,28 +1333,63 @@ title = "Viewer-owned camera and window defaults"
 area = "viewer"
 status = "provisional"
 summary = "Own camera speed, boost, vertical speed, wheel range, sensitivity, HUD and window defaults in the settings schema."
-source_refs = ["decision:9"]
-implementation = ["crates/igix-settings/src/lib.rs"]
+source_refs = ["decision:9", "docs/design/viewer-host.md"]
+implementation = [
+  "crates/igix-settings/src/lib.rs",
+  "crates/igix-host/src/camera.rs",
+  "crates/igix-host/src/window.rs",
+]
 tests = [
   { tier = "unit", reference = "crates/igix-settings/tests/schema.rs::schema_contains_required_launch_fields_and_defaults" },
   { tier = "unit", reference = "crates/igix-settings/tests/schema.rs::metadata_accessors_update_read_and_reset_fields" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/session.rs::default_window_config_is_resizable_1280x720_vsync_with_mission_title" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/session.rs::prepare_wires_settings_into_window_camera_hud_and_hints" },
 ]
 provisional_notes = [
-  "Defaults and bounds validation are owned by the schema; camera/HUD/window behavior wiring arrives with the host and remains tunable after playtest.",
+  "Defaults feed camera speed, boost, vertical speed, wheel bounds, sensitivity, HUD visibility and window behavior; all remain tunable after playtest.",
 ]
 
 [[capability]]
 id = "viewer.debug_hud"
 title = "F1 debug HUD"
 area = "viewer"
-status = "not-started"
+status = "provisional"
 summary = "Show mission path, load summary, camera position and angles, speed, frame timing, status and capture hint in a toggleable Bevy UI overlay."
-source_refs = ["decision:9"]
+source_refs = ["decision:9", "docs/design/viewer-host.md"]
+implementation = [
+  "crates/igix-host/src/hud.rs",
+  "crates/igix-host/src/timing.rs",
+  "crates/igix-host/src/runtime/motion.rs",
+  "crates/igix-host/src/runtime/startup.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-host/src/tests/hud.rs::hud_formats_load_counts_camera_timing_status_and_hints" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/hud.rs::hud_bounds_latest_diagnostic_to_one_short_line" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/hud.rs::frame_timing_smooths_valid_samples_and_ignores_invalid" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/session.rs::prepare_wires_settings_into_window_camera_hud_and_hints" },
+]
+provisional_notes = [
+  "The overlay is a text-only Bevy UI node fed from captured load stats and camera/frame state; layout, legibility and exact displayed fields remain provisional until playtest.",
+]
 
 [[capability]]
 id = "viewer.window_presentation"
 title = "Window and frame loop baseline"
 area = "viewer"
-status = "not-started"
+status = "provisional"
 summary = "Open a resizable 1280x720 VSync window titled for the mission and drive camera motion from real frame delta."
-source_refs = ["decision:9"]
+source_refs = ["decision:9", "docs/design/viewer-host.md"]
+implementation = [
+  "crates/igix-host/src/window.rs",
+  "crates/igix-host/src/session.rs",
+  "crates/igix-host/src/runtime/startup.rs",
+  "crates/igix-host/src/runtime/motion.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-host/src/tests/session.rs::default_window_config_is_resizable_1280x720_vsync_with_mission_title" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/session.rs::prepare_wires_settings_into_window_camera_hud_and_hints" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/session.rs::prepare_rejects_invalid_settings_before_window_or_state" },
+]
+provisional_notes = [
+  "The host opens a resizable mission-titled window with settings-driven size and VSync and updates camera motion from real delta; resize aspect, capture and window behavior remain provisional until playtest.",
+]
