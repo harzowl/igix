@@ -188,7 +188,8 @@ pub(crate) fn placement_kind_counts(model_load: &crate::model::ModelLoad) -> (us
             | PlacementKind::Switch
             | PlacementKind::Terminal
             | PlacementKind::ExplodeObject
-            | PlacementKind::SecurityCamera => static_objects += 1,
+            | PlacementKind::SecurityCamera
+            | PlacementKind::Attachment => static_objects += 1,
             PlacementKind::SplineSegment => spline_segments += 1,
             PlacementKind::Wire => wires += 1,
             PlacementKind::Building | PlacementKind::RigidObject | PlacementKind::Door => {}
@@ -199,10 +200,12 @@ pub(crate) fn placement_kind_counts(model_load: &crate::model::ModelLoad) -> (us
 }
 
 /// Reports whether a model stem names renderable geometry rather than a placeholder.
-fn usable_model(model: &str) -> bool {
+pub(crate) fn usable_model(model: &str) -> bool {
     let trimmed = model.trim();
 
-    !trimmed.is_empty() && !trimmed.eq_ignore_ascii_case("waypoint")
+    !trimmed.is_empty()
+        && !trimmed.eq_ignore_ascii_case("waypoint")
+        && !trimmed.eq_ignore_ascii_case("none")
 }
 
 /// Collects linear `Wire` segment specifications.

@@ -47,6 +47,7 @@ fn source_mesh(vertices: Vec<ModelVertex>) -> ModelMesh {
         }],
         bounds: AxisAlignedBounds::from_positions(&positions),
         bounding_radius: 1.0,
+        attachments: Vec::new(),
     }
 }
 

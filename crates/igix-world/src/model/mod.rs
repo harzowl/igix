@@ -1,5 +1,6 @@
 //! MEF model meshes, MTP model mappings and render-local static placements.
 
+mod attachments;
 mod catalog;
 mod mesh;
 mod placement;
@@ -8,10 +9,10 @@ use std::collections::HashMap;
 
 use igix_assets::ResourceStore;
 use igix_core::{EnginePosition, RawPosition, RenderPosition};
-use igix_mission::MissionData;
+use igix_mission::{MagicObjectDefinition, MissionData};
 
 use crate::error::WorldError;
-use crate::geometry::{AxisAlignedBounds, SceneNormal, SceneTransform};
+use crate::geometry::{AxisAlignedBounds, SceneNormal, SceneRotation, SceneTransform};
 use crate::material::MaterialDrawState;
 use crate::texture::{Rgba8, SceneTexture, TextureCoordinate};
 
@@ -49,6 +50,22 @@ pub enum PlacementKind {
 
     /// Generated static `SplineObj` segment model.
     SplineSegment,
+
+    /// Static MEF `ATTA` attachment sub-model.
+    Attachment,
+}
+
+/// One decoded MEF attachment transform in model-local engine coordinates.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ModelAttachment {
+    /// Attachment part name matched against magic-object definitions.
+    pub name: String,
+
+    /// Model-local translation in engine metres.
+    pub translation: RenderPosition,
+
+    /// Model-local rotation in engine space.
+    pub rotation: SceneRotation,
 }
 
 /// One model vertex converted into model-local engine metres.
@@ -115,6 +132,9 @@ pub struct ModelMesh {
 
     /// Maximum distance from the model origin to any vertex.
     pub bounding_radius: f32,
+
+    /// Static `ATTA` attachment sub-models in record order.
+    pub attachments: Vec<ModelAttachment>,
 }
 
 /// Object lightmap page textures bound to one placement's LOD-0 model.
@@ -162,6 +182,9 @@ pub struct ModelPlacement {
 
     /// Baked terrain-lightmap tint for placements without `.olm` pages.
     pub baked_light: Option<Rgba8>,
+
+    /// Index chain through `ATTA` records from the owning task model.
+    pub attachment_path: Vec<usize>,
 }
 
 /// Loaded model meshes, placements and texture table for one mission.
@@ -253,6 +276,7 @@ pub(crate) fn load_models(
     store: &ResourceStore,
     catalog: &MtpCatalog,
     origin_engine: EnginePosition,
+    magic_objects: &[MagicObjectDefinition],
 ) -> Result<ModelLoad, WorldError> {
     let mut pending = placement::collect_pending_placements(mission);
 
@@ -274,6 +298,7 @@ pub(crate) fn load_models(
 
     add_static_instances(&mut tables, mission, catalog, store, origin_engine)?;
     add_generated_placements(&mut tables, mission, catalog, store, origin_engine)?;
+    attachments::expand_attachments(&mut tables, catalog, store, magic_objects)?;
     tables
         .load
         .placements

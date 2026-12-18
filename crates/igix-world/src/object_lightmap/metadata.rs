@@ -17,8 +17,8 @@ pub(super) struct ModelMetadata {
     /// LTMP page dimensions in page order.
     pub(super) dimensions: Vec<(u32, u32)>,
 
-    /// ATTA child model names in record order.
-    pub(super) attachments: Vec<String>,
+    /// ATTA child model names paired with their original record indices.
+    pub(super) attachments: Vec<(usize, String)>,
 
     /// Whether the model carries a non-empty portal chunk.
     pub(super) has_portals: bool,
@@ -91,17 +91,15 @@ impl<'a> MetadataLoader<'a> {
             })
             .unwrap_or_default();
         let attachments = parsed
-            .chunk(MefChunkKind::Atta)
-            .map(|chunk| {
-                chunk
-                    .payload()
-                    .as_chunks::<68>()
-                    .0
-                    .iter()
-                    .filter_map(attachment_name)
-                    .collect()
+            .attachments()
+            .iter()
+            .enumerate()
+            .filter_map(|(index, attachment)| {
+                let name = attachment.name.trim();
+
+                (!name.is_empty()).then(|| (index, name.to_ascii_uppercase()))
             })
-            .unwrap_or_default();
+            .collect();
         let has_portals = parsed
             .chunk(MefChunkKind::Port)
             .is_some_and(|chunk| !chunk.payload().is_empty());
@@ -138,18 +136,6 @@ impl<'a> MetadataLoader<'a> {
 
         names
     }
-}
-
-/// Decodes one 16-byte ATTA child model name when non-empty.
-fn attachment_name(record: &[u8; 68]) -> Option<String> {
-    let name_bytes = record.get(..16)?;
-    let end = name_bytes
-        .iter()
-        .position(|byte| *byte == 0)
-        .unwrap_or(name_bytes.len());
-    let name = String::from_utf8_lossy(&name_bytes[..end]);
-
-    (!name.is_empty()).then(|| name.to_ascii_uppercase())
 }
 
 /// Increments the last ASCII character of a model stem for the next LOD.

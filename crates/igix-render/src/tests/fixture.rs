@@ -51,6 +51,7 @@ pub(crate) fn synthetic_scene() -> WorldScene {
             sections: vec![textured_section(), untextured_section(), empty_section()],
             bounds: Some(bounds(-1.0, -1.0, -1.0, 1.0, 1.0, 1.0)),
             bounding_radius: 1.5,
+            attachments: Vec::new(),
         }],
         placements: vec![
             placement((2.0, 0.0, 10.0), 0),
@@ -252,6 +253,7 @@ fn placement(origin: (f32, f32, f32), task_index: usize) -> ModelPlacement {
         local_radius: 1.5,
         lightmap: None,
         baked_light: None,
+        attachment_path: Vec::new(),
     }
 }
 

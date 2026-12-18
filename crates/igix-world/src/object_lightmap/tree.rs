@@ -15,9 +15,15 @@ pub(super) struct RefSlot {
     /// LOD model name contributing this ref.
     pub(super) model: String,
 
-    /// Placement raw task index for LOD 0, or `None` for attachment refs.
+    /// Owning placement raw task index for LOD 0, or `None` for higher LODs.
     pub(super) task: Option<usize>,
+
+    /// Original `ATTA` record-index chain from the owning task model.
+    pub(super) attachment_path: Vec<usize>,
 }
+
+/// Attachment child model paired with its original `ATTA` record index.
+type IndexedAttachment = (usize, String);
 
 pub(super) use crate::task_tree::{TaskTree, build_task_tree};
 
@@ -45,7 +51,9 @@ pub(super) fn layout_lightmap_set(
             loader,
             slots: &mut slots,
         };
-        emitter.emit_model(owner_model, Some(*owner_raw), 0);
+        let mut path = Vec::new();
+
+        emitter.emit_model(owner_model, Some(*owner_raw), 0, &mut path);
     }
 
     let mut descendants = Vec::new();
@@ -82,7 +90,9 @@ fn add_descendant_slots(
     };
 
     let mut emitter = RefEmitter { loader, slots };
-    emitter.emit_model(&model, Some(raw_task), 0);
+    let mut path = Vec::new();
+
+    emitter.emit_model(&model, Some(raw_task), 0, &mut path);
 }
 
 /// Collects one raw task subtree in pre-order.
@@ -107,7 +117,13 @@ struct RefEmitter<'a, 'b> {
 
 impl RefEmitter<'_, '_> {
     /// Appends one object's LOD refs, then non-portal and portal attachments.
-    fn emit_model(&mut self, model: &str, task: Option<usize>, depth: usize) {
+    fn emit_model(
+        &mut self,
+        model: &str,
+        task: Option<usize>,
+        depth: usize,
+        path: &mut Vec<usize>,
+    ) {
         if depth > MAX_ATTACHMENT_DEPTH {
             return;
         }
@@ -122,6 +138,7 @@ impl RefEmitter<'_, '_> {
             self.slots.push(RefSlot {
                 model: lod_name,
                 task: if lod_index == 0 { task } else { None },
+                attachment_path: path.clone(),
             });
         }
 
@@ -130,33 +147,37 @@ impl RefEmitter<'_, '_> {
         };
         let (non_portal, portal) = partition_attachments(metadata.attachments, self.loader);
 
-        for attachment in non_portal {
-            self.emit_model(&attachment, None, depth + 1);
+        for (record_index, attachment) in non_portal {
+            path.push(record_index);
+            self.emit_model(&attachment, task, depth + 1, path);
+            path.pop();
         }
 
-        for attachment in portal {
-            self.emit_model(&attachment, None, depth + 1);
+        for (record_index, attachment) in portal {
+            path.push(record_index);
+            self.emit_model(&attachment, task, depth + 1, path);
+            path.pop();
         }
     }
 }
 
 /// Splits attachments into non-portal and portal child model lists.
 fn partition_attachments(
-    attachments: Vec<String>,
+    attachments: Vec<IndexedAttachment>,
     loader: &mut MetadataLoader<'_>,
-) -> (Vec<String>, Vec<String>) {
+) -> (Vec<IndexedAttachment>, Vec<IndexedAttachment>) {
     let mut non_portal = Vec::new();
     let mut portal = Vec::new();
 
-    for attachment in attachments {
+    for (record_index, attachment) in attachments {
         let is_portal = loader
             .get(&attachment)
             .is_some_and(|child| child.has_portals);
 
         if is_portal {
-            portal.push(attachment);
+            portal.push((record_index, attachment));
         } else {
-            non_portal.push(attachment);
+            non_portal.push((record_index, attachment));
         }
     }
 

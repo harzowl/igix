@@ -1,5 +1,7 @@
 //! Render-local transform math, direction types and axis-aligned bounds.
 
+mod basis;
+
 use igix_core::{EnginePosition, RawPosition, RenderPosition};
 use igix_mission::OrientationAngles;
 
@@ -111,6 +113,68 @@ impl SceneRotation {
         let about_z = axis_angle_z(-angles.second);
 
         multiply(multiply(about_x, about_z), about_y).normalized()
+    }
+
+    /// Combines a world rotation with a local child rotation.
+    #[must_use]
+    pub(crate) fn combined(self, local: Self) -> Self {
+        multiply(self, local).normalized()
+    }
+
+    /// Builds a quaternion from a row-major orthonormal rotation matrix.
+    fn from_engine_matrix(matrix: [f32; 9]) -> Self {
+        let trace = matrix[0] + matrix[4] + matrix[8];
+
+        if trace > 0.0 {
+            let scale = (trace + 1.0).sqrt() * 2.0;
+
+            return Self {
+                x: (matrix[7] - matrix[5]) / scale,
+                y: (matrix[2] - matrix[6]) / scale,
+                z: (matrix[3] - matrix[1]) / scale,
+                w: 0.25 * scale,
+            }
+            .normalized();
+        }
+
+        Self::from_engine_matrix_unstable(matrix)
+    }
+
+    /// Handles rotation matrices whose trace is non-positive.
+    fn from_engine_matrix_unstable(matrix: [f32; 9]) -> Self {
+        if matrix[0] >= matrix[4] && matrix[0] >= matrix[8] {
+            let scale = (1.0 + matrix[0] - matrix[4] - matrix[8]).sqrt() * 2.0;
+
+            return Self {
+                x: 0.25 * scale,
+                y: (matrix[1] + matrix[3]) / scale,
+                z: (matrix[2] + matrix[6]) / scale,
+                w: (matrix[7] - matrix[5]) / scale,
+            }
+            .normalized();
+        }
+
+        if matrix[4] >= matrix[8] {
+            let scale = (1.0 + matrix[4] - matrix[0] - matrix[8]).sqrt() * 2.0;
+
+            return Self {
+                x: (matrix[1] + matrix[3]) / scale,
+                y: 0.25 * scale,
+                z: (matrix[5] + matrix[7]) / scale,
+                w: (matrix[2] - matrix[6]) / scale,
+            }
+            .normalized();
+        }
+
+        let scale = (1.0 + matrix[8] - matrix[0] - matrix[4]).sqrt() * 2.0;
+
+        Self {
+            x: (matrix[2] + matrix[6]) / scale,
+            y: (matrix[5] + matrix[7]) / scale,
+            z: 0.25 * scale,
+            w: (matrix[3] - matrix[1]) / scale,
+        }
+        .normalized()
     }
 
     /// Rotates a render-local position vector about the world origin.
@@ -301,6 +365,15 @@ impl SceneTransform {
     #[must_use]
     pub(crate) fn transform_bounds(&self, bounds: &AxisAlignedBounds) -> AxisAlignedBounds {
         bounds.transformed(self.rotation, self.translation)
+    }
+
+    /// Appends one child transform expressed in this transform's local space.
+    #[must_use]
+    pub(crate) fn compose(&self, translation: RenderPosition, rotation: SceneRotation) -> Self {
+        Self {
+            translation: self.transform_point(translation),
+            rotation: self.rotation.combined(rotation),
+        }
     }
 }
 

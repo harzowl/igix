@@ -213,6 +213,7 @@ fn finish_mesh(source: &ModelMesh, sections: Vec<ModelMeshSection>) -> ModelMesh
         sections,
         bounds,
         bounding_radius,
+        attachments: Vec::new(),
     }
 }
 

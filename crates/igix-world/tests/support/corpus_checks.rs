@@ -133,10 +133,10 @@ fn verify_alpha_section_states(scene: &WorldScene) {
 }
 
 pub fn verify_models(scene: &WorldScene, data: &MissionData) {
-    assert_eq!(scene.placements.len(), 476);
+    assert_eq!(scene.placements.len(), 789);
     assert_eq!(
         scene.placements.len(),
-        data.buildings.len() + data.rigid_objects.len() + data.doors.len() + 25 + 19 + 3
+        data.buildings.len() + data.rigid_objects.len() + data.doors.len() + 25 + 313 + 19 + 3
     );
     verify_placement_counts(scene);
     verify_model_meshes(scene);
@@ -165,9 +165,20 @@ fn verify_placement_counts(scene: &WorldScene) {
             count(PlacementKind::SecurityCamera),
             count(PlacementKind::Wire),
             count(PlacementKind::SplineSegment),
+            count(PlacementKind::Attachment),
         ),
-        (1, 6, 2, 6, 10, 3, 19)
+        (1, 6, 2, 6, 10, 3, 19, 313)
     );
+
+    for ladder in ["314_01_1", "400_17_1", "400_18_1", "417_02_1", "435_02_1"] {
+        assert!(scene.placements.iter().any(|placement| {
+            placement.kind == PlacementKind::Attachment && placement.model_name == ladder
+        }));
+    }
+
+    assert!(!scene.placements.iter().any(|placement| {
+        placement.kind == PlacementKind::Attachment && placement.model_name == "313_04_1"
+    }));
     assert!(
         scene
             .placements
@@ -231,7 +242,7 @@ fn verify_object_lightmaps(scene: &WorldScene) {
         .filter(|placement| placement.lightmap.is_some())
         .count();
 
-    assert_eq!(lightmapped, 220);
+    assert_eq!(lightmapped, 533);
     assert!(scene.object_lightmap_textures.iter().all(|texture| {
         texture.width > 0
             && texture.height > 0
@@ -263,6 +274,25 @@ fn verify_object_lightmaps(scene: &WorldScene) {
     assert_eq!(binding.page_texture_indices, vec![0]);
     assert_eq!(scene.object_lightmap_textures[0].width, 256);
     assert_eq!(scene.object_lightmap_textures[0].height, 64);
+
+    let interior = scene
+        .placements
+        .iter()
+        .find(|placement| {
+            placement.raw_task_index == 569
+                && placement.kind == PlacementKind::Attachment
+                && placement.attachment_path == [0]
+        })
+        .expect("SecurityBuilding attachment");
+    let interior_binding = interior
+        .lightmap
+        .as_ref()
+        .expect("SecurityBuilding attachment lightmap");
+
+    assert_eq!(interior.model_name, "400_02_1");
+    assert_eq!(interior_binding.logical_name, "obj00014");
+    assert_eq!(interior_binding.ref_index, 41);
+    assert_eq!(interior_binding.page_texture_indices, vec![16]);
 }
 
 pub fn verify_terrain(scene: &WorldScene) {
