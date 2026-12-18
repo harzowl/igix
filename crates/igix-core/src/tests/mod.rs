@@ -2,6 +2,7 @@
 
 use super::{
     BoundaryDiagnostic, DiagnosticStage, EnginePosition, MissionPath, RawPosition, RenderPosition,
+    read_u16_le, read_u32_le,
 };
 
 #[test]
@@ -67,6 +68,17 @@ fn mission_path_rejects_unsafe_or_malformed_values() {
     ] {
         assert!(MissionPath::parse(value).is_err(), "accepted {value:?}");
     }
+}
+
+#[test]
+fn byte_reads_are_bounds_checked() {
+    let bytes = [0x34, 0x12, 0x78, 0x56, 0xbc, 0x9a];
+
+    assert_eq!(read_u16_le(&bytes, 0), Some(0x1234));
+    assert_eq!(read_u32_le(&bytes, 2), Some(0x9abc_5678));
+    assert_eq!(read_u16_le(&bytes, 5), None);
+    assert_eq!(read_u32_le(&bytes, 3), None);
+    assert_eq!(read_u32_le(&bytes, usize::MAX), None);
 }
 
 #[test]

@@ -11,3 +11,12 @@ pub use igix_core as core;
 
 /// Generated viewer settings schema and loader.
 pub use igix_settings as settings;
+
+/// Game data formats.
+pub mod formats {
+    /// ILFF resource archives and chunk containers.
+    pub use igix_formats_ilff as ilff;
+
+    /// LOOP texture and terrain-atlas containers.
+    pub use igix_formats_loop as loop_tex;
+}

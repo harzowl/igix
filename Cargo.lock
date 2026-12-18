@@ -236,6 +236,8 @@ name = "igix"
 version = "0.1.0"
 dependencies = [
  "igix-core",
+ "igix-formats-ilff",
+ "igix-formats-loop",
  "igix-settings",
 ]
 
@@ -251,6 +253,22 @@ name = "igix-core"
 version = "0.1.0"
 
 [[package]]
+name = "igix-formats-ilff"
+version = "0.1.0"
+dependencies = [
+ "igix-core",
+ "igix-test-support",
+]
+
+[[package]]
+name = "igix-formats-loop"
+version = "0.1.0"
+dependencies = [
+ "igix-core",
+ "igix-test-support",
+]
+
+[[package]]
 name = "igix-settings"
 version = "0.1.0"
 dependencies = [
@@ -260,6 +278,10 @@ dependencies = [
  "temp-env",
  "tempfile",
 ]
+
+[[package]]
+name = "igix-test-support"
+version = "0.1.0"
 
 [[package]]
 name = "indexmap"

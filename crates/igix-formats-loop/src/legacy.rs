@@ -1,0 +1,55 @@
+//! LOOP version 2 standalone texture parsing.
+
+use crate::bytes::{check_header, read_u16_le, split_pixels};
+use crate::error::{LoopError, LoopErrorKind};
+use crate::pixels::{TextureData, TextureFormat};
+
+/// Size of the LOOP version 2 header in bytes.
+const HEADER_SIZE: usize = 24;
+
+/// Parsed LOOP version 2 standalone RGB555 texture.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LegacyTexture<'a> {
+    /// Shared borrowed pixel view and payload slices.
+    data: TextureData<'a>,
+
+    /// Row pitch field from header offset 16.
+    pitch: u16,
+}
+
+impl<'a> LegacyTexture<'a> {
+    /// Parses a LOOP version 2 texture.
+    pub fn parse(bytes: &'a [u8]) -> Result<Self, LoopError> {
+        check_header(bytes, HEADER_SIZE, 2)?;
+
+        let pitch = read_u16_le(bytes, 16)?;
+        let height = read_u16_le(bytes, 18)?;
+        let width = read_u16_le(bytes, 20)?;
+        let format = TextureFormat::from_code(u32::from(read_u16_le(bytes, 22)?))
+            .filter(|format| *format == TextureFormat::Rgb555)
+            .ok_or_else(|| LoopError::new(LoopErrorKind::UnsupportedFormat, 22))?;
+
+        if width == 0 || height == 0 {
+            return Err(LoopError::new(LoopErrorKind::InvalidDimensions, 20));
+        }
+
+        let (pixels, trailing) = split_pixels(bytes, HEADER_SIZE, width, height, format)?;
+
+        Ok(Self {
+            data: TextureData::new(bytes, width, height, format, pixels, &[], trailing),
+            pitch,
+        })
+    }
+
+    /// Returns the shared borrowed texture data view.
+    #[must_use]
+    pub fn data(&self) -> &TextureData<'a> {
+        &self.data
+    }
+
+    /// Returns the raw header pitch field.
+    #[must_use]
+    pub fn pitch(&self) -> u16 {
+        self.pitch
+    }
+}

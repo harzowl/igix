@@ -4,7 +4,10 @@ members = [
   "apps/igix-app",
   "crates/igix",
   "crates/igix-core",
+  "crates/igix-formats-ilff",
+  "crates/igix-formats-loop",
   "crates/igix-settings",
+  "crates/igix-test-support",
   "xtask",
 ]
 exclude = ["docs/agent-rules"]
