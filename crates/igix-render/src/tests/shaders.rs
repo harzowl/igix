@@ -48,8 +48,13 @@ fn shader_sources_declare_material_bindings_and_legacy_features() {
     assert!(model.contains("srgb_to_linear(display)"));
     assert!(base.contains("textureSample") && base.contains("input.colour.r"));
     assert!(base.contains("1.0 - exp(-depth * material.params.x)"));
-    assert!(base.contains("srgb_to_linear(clamp(rgb"));
-    assert!(additive.contains("srgb_to_linear(clamp(rgb"));
+    assert!(
+        base.contains("let surface = srgb_to_linear(sampled.rgb) * input.colour.r * transmittance")
+    );
+    assert!(base.contains("let fog = srgb_to_linear(material.fog_colour.rgb) * fog_amount"));
+    assert!(
+        additive.contains("let rgb = srgb_to_linear(sampled.rgb) * input.colour.r * transmittance")
+    );
     assert!(additive.contains("exp(-depth * material.params.x)"));
     assert!(lightmap.contains("srgb_to_linear(sampled.rgb)"));
     assert!(dome.contains("input.colour.rgb * material.tint.rgb"));
