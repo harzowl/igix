@@ -9,7 +9,7 @@ use crate::shader::{TERRAIN_ADDITIVE_SHADER, TERRAIN_BASE_SHADER, TERRAIN_LIGHTM
 /// Terrain additive draws sort after clouds and before lightmaps.
 pub(crate) const TERRAIN_ADDITIVE_DEPTH_BIAS: f32 = -800_000_000.0;
 
-/// Terrain lightmap draws sort after additive passes and before model sections.
+/// Terrain lightmap draws sort after additive passes and before fog overlay.
 pub(crate) const TERRAIN_LIGHTMAP_DEPTH_BIAS: f32 = -700_000_000.0;
 
 /// Uniform block shared by the terrain base and additive surface shaders.
@@ -101,7 +101,7 @@ macro_rules! terrain_surface_material {
 
             /// Updates the camera position and forward vector in the fog uniform.
             pub(crate) fn set_camera(&mut self, camera_position: Vec3, camera_forward: Vec3) {
-                self.uniform.set_camera(camera_position, camera_forward);
+                set_terrain_uniform_camera(&mut self.uniform, camera_position, camera_forward);
             }
         }
 
@@ -149,3 +149,12 @@ impl_legacy_material!(
     depth_bias TERRAIN_LIGHTMAP_DEPTH_BIAS,
     alpha |material: &TerrainLightmapMaterial| alpha_mode_for(material.state.blend)
 );
+
+/// Applies camera changes to one shared terrain fog uniform.
+fn set_terrain_uniform_camera(
+    uniform: &mut TerrainUniform,
+    camera_position: Vec3,
+    camera_forward: Vec3,
+) {
+    uniform.set_camera(camera_position, camera_forward);
+}

@@ -304,6 +304,7 @@ fn terrain_group(pass: TerrainPass, texture: usize, lightmap: bool) -> TerrainMe
             texture_index: 0,
             task_index: 7,
         }),
+        cell_primary: pass == TerrainPass::Base,
         vertices,
         indices: vec![0, 1, 2],
         bounds: bounds(0.0, 0.0, 0.0, 2.0, 0.0, 1.0),

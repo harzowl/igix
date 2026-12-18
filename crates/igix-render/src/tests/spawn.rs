@@ -8,7 +8,7 @@ use bevy::prelude::{
 use crate::camera::{baseline_projection, camera_transform, spawn_camera_transform};
 use crate::material::{
     CloudMaterial, ModelMaterial, SkyDomeMaterial, TerrainAdditiveMaterial, TerrainBaseMaterial,
-    TerrainLightmapMaterial,
+    TerrainFogMaterial, TerrainLightmapMaterial,
 };
 use crate::mesh::model_section_mesh;
 use crate::scene::RenderSceneData;
@@ -33,23 +33,24 @@ fn spawn_scene_inserts_expected_assets_and_entities() {
     let scene = app.world().resource::<RenderSceneData>();
 
     assert!(!scene.has_pending_assets());
-    assert_eq!(asset_count::<bevy::mesh::Mesh>(&app), 7);
+    assert_eq!(asset_count::<bevy::mesh::Mesh>(&app), 8);
     assert_eq!(asset_count::<bevy::image::Image>(&app), 5);
     assert_eq!(asset_count::<ModelMaterial>(&app), 2);
     assert_eq!(asset_count::<TerrainBaseMaterial>(&app), 1);
     assert_eq!(asset_count::<TerrainAdditiveMaterial>(&app), 1);
     assert_eq!(asset_count::<TerrainLightmapMaterial>(&app), 1);
+    assert_eq!(asset_count::<TerrainFogMaterial>(&app), 1);
     assert_eq!(asset_count::<SkyDomeMaterial>(&app), 1);
     assert_eq!(asset_count::<CloudMaterial>(&app), 2);
     assert_eq!(
         app.world().resource::<CloudMaterialHandles>().handles.len(),
         stats.sky_cloud_layer_count
     );
-    assert_eq!(component_count::<TerrainDrawEntity>(&mut app), 3);
+    assert_eq!(component_count::<TerrainDrawEntity>(&mut app), 4);
     assert_eq!(component_count::<SkyDomeTarget>(&mut app), 1);
     assert_eq!(component_count::<NoFrustumCulling>(&mut app), 2);
     assert_eq!(component_count::<ChildOf>(&mut app), 4);
-    assert_eq!(component_count::<Mesh3d>(&mut app), 10);
+    assert_eq!(component_count::<Mesh3d>(&mut app), 11);
 
     let tracking = app.world().resource::<CameraTracking>();
 
@@ -185,6 +186,14 @@ fn assert_sky_and_cloud_moved(app: &mut App) {
         .expect("cloud");
 
     assert!(approx(cloud.uniform().camera_forward.x, 0.5_f32.sin()));
+
+    let fog = app
+        .world()
+        .resource::<Assets<TerrainFogMaterial>>()
+        .iter()
+        .next()
+        .map(|(_, material)| material);
+    assert!(fog.is_some());
 }
 
 fn headless_app(scene: RenderSceneData) -> App {
@@ -197,6 +206,7 @@ fn headless_app(scene: RenderSceneData) -> App {
     app.init_resource::<Assets<TerrainBaseMaterial>>();
     app.init_resource::<Assets<TerrainAdditiveMaterial>>();
     app.init_resource::<Assets<TerrainLightmapMaterial>>();
+    app.init_resource::<Assets<TerrainFogMaterial>>();
     app.init_resource::<Assets<SkyDomeMaterial>>();
     app.init_resource::<Assets<CloudMaterial>>();
     app.init_resource::<CameraTracking>();

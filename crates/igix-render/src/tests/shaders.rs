@@ -1,6 +1,6 @@
 use crate::shader::{
     CLOUD_SHADER, MODEL_SHADER, SKY_DOME_SHADER, TERRAIN_ADDITIVE_SHADER, TERRAIN_BASE_SHADER,
-    TERRAIN_LIGHTMAP_SHADER,
+    TERRAIN_FOG_SHADER, TERRAIN_LIGHTMAP_SHADER,
 };
 
 #[test]
@@ -19,6 +19,10 @@ fn embedded_shader_paths_point_to_expected_embedded_assets() {
         "embedded://igix_render/shaders/terrain_lightmap.wgsl"
     );
     assert_eq!(
+        TERRAIN_FOG_SHADER,
+        "embedded://igix_render/shaders/terrain_fog.wgsl"
+    );
+    assert_eq!(
         SKY_DOME_SHADER,
         "embedded://igix_render/shaders/sky_dome.wgsl"
     );
@@ -31,6 +35,7 @@ fn shader_sources_declare_material_bindings_and_legacy_features() {
     let base = include_str!("../shaders/terrain_base.wgsl");
     let additive = include_str!("../shaders/terrain_additive.wgsl");
     let lightmap = include_str!("../shaders/terrain_lightmap.wgsl");
+    let fog = include_str!("../shaders/terrain_fog.wgsl");
     let dome = include_str!("../shaders/sky_dome.wgsl");
     let cloud = include_str!("../shaders/cloud.wgsl");
 
@@ -47,16 +52,12 @@ fn shader_sources_declare_material_bindings_and_legacy_features() {
     assert!(model.contains("mix(material.fog_colour.rgb, shaded, input.fog_factor)"));
     assert!(model.contains("srgb_to_linear(display)"));
     assert!(base.contains("textureSample") && base.contains("input.colour.r"));
-    assert!(base.contains("1.0 - exp(-depth * material.params.x)"));
-    assert!(
-        base.contains("let surface = srgb_to_linear(sampled.rgb) * input.colour.r * transmittance")
-    );
-    assert!(base.contains("let fog = srgb_to_linear(material.fog_colour.rgb) * fog_amount"));
-    assert!(
-        additive.contains("let rgb = srgb_to_linear(sampled.rgb) * input.colour.r * transmittance")
-    );
-    assert!(additive.contains("exp(-depth * material.params.x)"));
+    assert!(base.contains("let rgb = srgb_to_linear(sampled.rgb) * input.colour.r;"));
+    assert!(additive.contains("let rgb = srgb_to_linear(sampled.rgb) * input.colour.r;"));
     assert!(lightmap.contains("srgb_to_linear(sampled.rgb)"));
+    assert!(fog.contains("exp(-depth * material.params.x)"));
+    assert!(fog.contains("srgb_to_linear(material.fog_colour.rgb)"));
+    assert!(fog.contains("fog_amount"));
     assert!(dome.contains("input.colour.rgb * material.tint.rgb"));
     assert!(dome.contains("srgb_to_linear(input.colour.rgb * material.tint.rgb)"));
     assert!(cloud.contains("@vertex") && cloud.contains("near_distance"));

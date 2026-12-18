@@ -78,6 +78,7 @@ impl CellEmitter<'_, '_> {
 
         let draw_b = self.decoded.iter().any(|vertex| vertex.weight < 0.99);
         let draw_a = self.decoded.iter().any(|vertex| vertex.weight > 0.01);
+        let primary = self.first;
         let (emit_b, mut emit_a, b_pass, a_pass) = self.passes(draw_b, draw_a);
 
         if !emit_b && !emit_a {
@@ -92,6 +93,7 @@ impl CellEmitter<'_, '_> {
                 layer_projection: &layer_b,
                 other_projection: &layer_a,
                 lightmap: self.next_lightmap(),
+                primary,
             };
 
             groups.push(build_group(
@@ -111,6 +113,7 @@ impl CellEmitter<'_, '_> {
                 layer_projection: &layer_a,
                 other_projection: &layer_b,
                 lightmap: self.next_lightmap(),
+                primary: primary && !emit_b,
             };
 
             groups.push(build_group(

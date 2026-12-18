@@ -248,6 +248,16 @@ impl MaterialDrawState {
         }
     }
 
+    /// Returns the depth-tested alpha-blended terrain fog overlay state.
+    #[must_use]
+    pub fn terrain_fog() -> Self {
+        let mut state = Self::terrain_lightmap();
+
+        state.blend = BlendMode::AlphaBlend;
+
+        state
+    }
+
     /// Returns the unlit depth-free sky dome state.
     #[must_use]
     pub fn sky_dome() -> Self {

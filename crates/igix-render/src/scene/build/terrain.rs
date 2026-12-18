@@ -17,6 +17,9 @@ pub(crate) struct TerrainBuildResult {
     /// Terrain draw descriptors aligned with `meshes`.
     pub draws: Vec<TerrainDrawPlan>,
 
+    /// Terrain fog overlay mesh containing each cell's triangles once.
+    pub fog_mesh: Mesh,
+
     /// Number of terrain draw descriptors.
     pub draw_count: usize,
 
@@ -45,6 +48,10 @@ pub(crate) fn build_terrain(world: &WorldScene, textures: &TextureTable) -> Terr
     let mut result = TerrainBuildResult {
         meshes: Vec::new(),
         draws: Vec::new(),
+        fog_mesh: Mesh::new(
+            bevy::render::render_resource::PrimitiveTopology::TriangleList,
+            bevy::asset::RenderAssetUsages::default(),
+        ),
         draw_count: 0,
         base_count: 0,
         additive_count: 0,
@@ -65,10 +72,18 @@ pub(crate) fn build_terrain(world: &WorldScene, textures: &TextureTable) -> Terr
         &mut additive_materials,
     );
     collect_lightmap_batches(terrain, &mut lightmap_batches);
+
+    let primary: Vec<&TerrainMeshGroup> = terrain
+        .mesh_groups
+        .iter()
+        .filter(|group| group.cell_primary)
+        .collect();
+
+    result.fog_mesh = terrain_batch_mesh(&primary, TerrainPass::Base);
     emit_surface_batches(terrain, &surface_batches, &mut result);
     emit_lightmap_batches(terrain, textures, &lightmap_batches, &mut result);
     result.material_count =
-        base_materials.len() + additive_materials.len() + lightmap_batches.len();
+        base_materials.len() + additive_materials.len() + lightmap_batches.len() + 1;
 
     result
 }

@@ -1144,7 +1144,7 @@ tests = [
   { tier = "unit", reference = "crates/igix-render/src/tests/spawn.rs::camera_movement_updates_tracking_sky_cloud_and_terrain_uniforms" },
 ]
 provisional_notes = [
-  "Model and terrain shaders use shared exponential depth fog to avoid per-frame per-object material uploads during camera rotation; per-object linear fog range conversion and exact density/clamp behaviour remain deferred pending playtest.",
+  "Model and terrain fog use shared exponential depth fog; terrain fog is applied by a depth-tested overlay after the multiplicative lightmap pass so lightmaps do not darken fog colour, while per-object linear fog range conversion and exact density/clamp behaviour remain deferred pending playtest.",
 ]
 
 [[capability]]
