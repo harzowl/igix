@@ -777,6 +777,27 @@ provisional_notes = [
 ]
 
 [[capability]]
+id = "mission.extract.terrain_discards"
+title = "Terrain discard hole tasks"
+area = "mission"
+status = "provisional"
+summary = "Extract DiscardTerrain position and level records for static underground-access terrain holes."
+source_refs = ["research:4", "research:5", "decision:11"]
+implementation = [
+  "crates/igix-mission/src/environment.rs",
+  "crates/igix-mission/src/schema.rs",
+  "crates/igix-mission/src/builder.rs",
+  "crates/igix-mission/src/extractor.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-mission/src/tests/environment.rs::extracts_terrain_discard_tasks" },
+  { tier = "corpus", reference = "crates/igix-mission/tests/corpus.rs::level3_extracts_terrain_discard_tasks" },
+]
+provisional_notes = [
+  "DiscardTerrain records retain raw ObjectPos position and level fields; centered cell snapping and terrain render-cut pruning belong to world terrain assembly.",
+]
+
+[[capability]]
 id = "mission.extract.human_spawn"
 title = "HumanPlayer spawn extraction"
 area = "mission"
@@ -891,20 +912,25 @@ id = "terrain.control_tree_visibility"
 title = "Terrain control-tree traversal"
 area = "terrain"
 status = "provisional"
-summary = "Traverse the terrain control tree with orientations, active masks and bounds for culling and material grouping."
+summary = "Traverse the terrain control tree with orientations, active masks, discard holes and bounds for culling and material grouping."
 source_refs = ["research:5", "decision:11"]
 implementation = [
   "crates/igix-world/src/terrain/control.rs",
   "crates/igix-world/src/terrain/control/render.rs",
+  "crates/igix-world/src/terrain/discards.rs",
   "crates/igix-world/src/terrain/mod.rs",
 ]
 tests = [
+  { tier = "unit", reference = "crates/igix-world/src/terrain/discards.rs::discard_snaps_to_centered_level_cell_bounds" },
+  { tier = "unit", reference = "crates/igix-world/src/terrain/discards.rs::discard_rejects_out_of_range_level_and_non_finite_position" },
+  { tier = "unit", reference = "crates/igix-world/src/terrain/control/render.rs::discard_relation_prunes_contained_cells_and_descends_around_holes" },
   { tier = "unit", reference = "crates/igix-world/tests/terrain_scene.rs::synthetic_world_carries_sky_lighting_and_terrain_inputs" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_terrain_lod_cut_covers_mission_region" },
+  { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level3_terrain_discards_cut_underground_access_holes" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_scene_matches_typed_mission_records_and_is_deterministic" },
 ]
 provisional_notes = [
-  "Breadth-first table traversal records each shared control record once with its first parent state for statistics, while mesh assembly walks the shared DAG spatially with a static level-16 core and level-12 outer LOD cut around mission placements; exact projected-radius LOD tuning remains provisional.",
+  "Breadth-first table traversal records each shared control record once with its first parent state for statistics, while mesh assembly walks the shared DAG spatially with a static level-16 core and level-12 outer LOD cut around mission placements; DiscardTerrain cells are snapped to centered terrain cells, pruned when contained and descended when partially overlapped so underground-access holes stay exact. Exact projected-radius LOD tuning remains provisional.",
 ]
 
 [[capability]]
@@ -978,9 +1004,10 @@ id = "terrain.static_inputs"
 title = "Terrain sky and lighting inputs"
 area = "terrain"
 status = "provisional"
-summary = "Carry level1 sky, modifier, heightmap and lightmap task data into the static world scene."
+summary = "Carry sky, modifier, heightmap, terrain discard and lightmap task data into the static world scene."
 source_refs = ["research:5", "decision:11"]
 implementation = [
+  "crates/igix-world/src/terrain/discards.rs",
   "crates/igix-world/src/terrain/lightmaps.rs",
   "crates/igix-world/src/terrain/materials.rs",
   "crates/igix-world/src/sky.rs",
@@ -988,10 +1015,11 @@ implementation = [
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-world/tests/terrain_scene.rs::synthetic_world_carries_sky_lighting_and_terrain_inputs" },
+  { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level3_terrain_discards_cut_underground_access_holes" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_static_world_assembles_expected_invariants" },
 ]
 provisional_notes = [
-  "Sky stop ordering, snap behavior, cloud projection constants, modifier/heightmap snapping and lightmap UV/palette placement remain provisional.",
+  "Sky stop ordering, snap behavior, cloud projection constants, modifier/heightmap/discard snapping and lightmap UV/palette placement remain provisional.",
 ]
 
 [[capability]]
