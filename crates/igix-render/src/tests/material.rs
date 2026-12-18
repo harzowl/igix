@@ -23,11 +23,7 @@ fn material_modes_and_depth_bias_order_match_legacy_passes() {
         lighting.model_uniform(&MaterialDrawState::model_section()),
     );
     let terrain_fog = TerrainFog::from_world(&scene);
-    let camera = crate::camera::CameraSnapshot::from_transform(
-        &crate::camera::spawn_camera_transform(&scene.spawn),
-        1.0,
-    );
-    let uniform = terrain_fog.uniform(&camera);
+    let uniform = terrain_fog.uniform();
     let base = TerrainBaseMaterial::new(
         Handle::default(),
         MaterialDrawState::terrain_base(),
@@ -123,25 +119,11 @@ fn model_uniform_maps_lighting_alpha_test_and_fog_flags() {
 }
 
 #[test]
-fn terrain_uniform_tracks_camera_changes_and_cloud_scroll_wraps() {
-    let camera = crate::camera::CameraSnapshot {
-        position: Vec3::ZERO,
-        forward: Vec3::Z,
-        right: Vec3::X,
-        up: Vec3::Y,
-        aspect: 1.0,
-        tan_half_fov_y: 0.75,
-    };
-    let mut terrain = TerrainUniform::new(
-        camera.position,
-        camera.forward,
-        SceneColor::new(0.5, 0.5, 0.5),
-        0.2048,
-    );
+fn terrain_fog_uniform_and_cloud_scroll_wraps() {
+    let terrain = TerrainUniform::new(SceneColor::new(0.5, 0.5, 0.5), 0.2048);
 
-    assert!(!terrain.set_camera(Vec3::ZERO, Vec3::Z));
-    assert!(terrain.set_camera(Vec3::X, Vec3::Z));
-    assert_eq!(terrain.camera_position.x, 1.0);
+    assert!(approx(terrain.fog_colour.x, 0.5));
+    assert!(approx(terrain.params.x, 0.2048));
 
     let mut cloud = CloudMaterial::new(
         Handle::default(),

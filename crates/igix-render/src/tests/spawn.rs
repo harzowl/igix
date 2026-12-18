@@ -2,8 +2,8 @@ use bevy::camera::visibility::NoFrustumCulling;
 use bevy::mesh::Indices;
 use bevy::pbr::Material;
 use bevy::prelude::{
-    AlphaMode, App, Assets, Camera3d, Entity, GlobalTransform, IntoScheduleConfigs, Mesh3d,
-    Startup, Time, Transform, Update, With,
+    AlphaMode, App, Assets, Camera3d, DetectChanges, Entity, GlobalTransform, IntoScheduleConfigs,
+    Mesh3d, Startup, Time, Transform, Update, With,
 };
 
 use crate::camera::{baseline_projection, camera_transform, spawn_camera_transform};
@@ -15,7 +15,7 @@ use crate::scene::RenderSceneData;
 use crate::spawn::{TerrainDrawEntity, spawn_scene};
 use crate::systems::{
     CameraTracking, CloudMaterialHandles, ObjectCullBound, SkyDomeTarget, update_camera_tracking,
-    update_clouds, update_sky_dome, update_terrain_camera,
+    update_clouds, update_sky_dome,
 };
 use crate::tests::approx;
 use crate::tests::fixture;
@@ -100,7 +100,7 @@ fn spawn_scene_uploads_legacy_asset_attributes_and_sampler_data() {
 }
 
 #[test]
-fn camera_movement_updates_tracking_sky_cloud_and_terrain_uniforms() {
+fn camera_movement_updates_tracking_sky_and_cloud_uniforms() {
     let world = fixture::synthetic_scene();
     let scene = RenderSceneData::from_world(&world);
     let spawn = spawn_camera_transform(&world.spawn);
@@ -129,19 +129,14 @@ fn camera_movement_updates_tracking_sky_cloud_and_terrain_uniforms() {
 
     assert_camera_moved(&app);
     assert_sky_and_cloud_moved(&mut app);
+    assert_terrain_materials_unchanged(&app);
 }
 
 fn install_update_systems(app: &mut App) {
     app.init_resource::<Time>();
     app.add_systems(
         Update,
-        (
-            update_camera_tracking,
-            update_terrain_camera,
-            update_sky_dome,
-            update_clouds,
-        )
-            .chain(),
+        (update_camera_tracking, update_sky_dome, update_clouds).chain(),
     );
 }
 
@@ -191,14 +186,24 @@ fn assert_sky_and_cloud_moved(app: &mut App) {
         .expect("cloud");
 
     assert!(approx(cloud.uniform().camera_forward.x, 0.5_f32.sin()));
+}
 
-    let fog = app
-        .world()
-        .resource::<Assets<TerrainFogMaterial>>()
-        .iter()
-        .next()
-        .map(|(_, material)| material);
-    assert!(fog.is_some());
+fn assert_terrain_materials_unchanged(app: &App) {
+    assert!(
+        !app.world()
+            .resource_ref::<Assets<TerrainBaseMaterial>>()
+            .is_changed()
+    );
+    assert!(
+        !app.world()
+            .resource_ref::<Assets<TerrainAdditiveMaterial>>()
+            .is_changed()
+    );
+    assert!(
+        !app.world()
+            .resource_ref::<Assets<TerrainFogMaterial>>()
+            .is_changed()
+    );
 }
 
 fn headless_app(scene: RenderSceneData) -> App {

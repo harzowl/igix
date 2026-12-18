@@ -15,7 +15,7 @@ pub(crate) const TERRAIN_LIGHTMAP_SHADER: &str =
     "embedded://igix_render/shaders/terrain_lightmap.wgsl";
 
 /// Alpha-blended terrain fog overlay shader.
-pub(crate) const TERRAIN_FOG_SHADER: &str = "embedded://igix_render/shaders/terrain_fog.wgsl";
+pub(crate) const TERRAIN_FOG_SHADER: &str = "embedded://igix_render/shaders/terrain_fog.wesl";
 
 /// Unlit vertex-coloured sky dome shader.
 pub(crate) const SKY_DOME_SHADER: &str = "embedded://igix_render/shaders/sky_dome.wgsl";

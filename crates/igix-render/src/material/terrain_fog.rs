@@ -1,6 +1,5 @@
 //! Alpha-blended terrain fog overlay material.
 
-use bevy::math::Vec3;
 use igix_world::MaterialDrawState;
 
 use super::prelude::*;
@@ -26,11 +25,6 @@ impl TerrainFogMaterial {
     /// Creates a terrain fog overlay material for one draw state.
     pub(crate) fn new(uniform: TerrainUniform, state: MaterialDrawState) -> Self {
         Self { uniform, state }
-    }
-
-    /// Updates the camera position and forward vector in the fog uniform.
-    pub(crate) fn set_camera(&mut self, position: Vec3, forward: Vec3) {
-        self.uniform.set_camera(position, forward);
     }
 }
 

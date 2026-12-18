@@ -20,7 +20,7 @@ fn embedded_shader_paths_point_to_expected_embedded_assets() {
     );
     assert_eq!(
         TERRAIN_FOG_SHADER,
-        "embedded://igix_render/shaders/terrain_fog.wgsl"
+        "embedded://igix_render/shaders/terrain_fog.wesl"
     );
     assert_eq!(
         SKY_DOME_SHADER,
@@ -35,7 +35,7 @@ fn shader_sources_declare_material_bindings_and_legacy_features() {
     let base = include_str!("../shaders/terrain_base.wgsl");
     let additive = include_str!("../shaders/terrain_additive.wgsl");
     let lightmap = include_str!("../shaders/terrain_lightmap.wgsl");
-    let fog = include_str!("../shaders/terrain_fog.wgsl");
+    let fog = include_str!("../shaders/terrain_fog.wesl");
     let dome = include_str!("../shaders/sky_dome.wgsl");
     let cloud = include_str!("../shaders/cloud.wgsl");
 
@@ -55,6 +55,8 @@ fn shader_sources_declare_material_bindings_and_legacy_features() {
     assert!(base.contains("let rgb = srgb_to_linear(sampled.rgb) * input.colour.r;"));
     assert!(additive.contains("let rgb = srgb_to_linear(sampled.rgb) * input.colour.r;"));
     assert!(lightmap.contains("srgb_to_linear(sampled.rgb)"));
+    assert!(fog.contains("bevy_pbr::render::mesh_view_bindings"));
+    assert!(fog.contains("view_bindings::view.view_from_world"));
     assert!(fog.contains("exp(-depth * material.params.x)"));
     assert!(fog.contains("srgb_to_linear(material.fog_colour.rgb)"));
     assert!(fog.contains("fog_amount"));
