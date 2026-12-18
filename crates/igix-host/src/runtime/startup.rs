@@ -72,7 +72,7 @@ fn clear_colour(colour: SceneColor) -> bevy::prelude::Color {
 /// Returns the compact drop shadow used to keep HUD text legible.
 pub(crate) fn hud_text_shadow() -> TextShadow {
     TextShadow {
-        offset: Vec2::splat(1.0),
+        offset: Vec2::splat(2.0),
         ..TextShadow::default()
     }
 }
