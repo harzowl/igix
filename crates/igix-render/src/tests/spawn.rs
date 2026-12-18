@@ -1,3 +1,4 @@
+use bevy::camera::visibility::NoFrustumCulling;
 use bevy::pbr::Material;
 use bevy::prelude::{
     AlphaMode, App, Assets, Camera3d, ChildOf, Entity, GlobalTransform, IntoScheduleConfigs,
@@ -46,6 +47,7 @@ fn spawn_scene_inserts_expected_assets_and_entities() {
     );
     assert_eq!(component_count::<TerrainDrawEntity>(&mut app), 3);
     assert_eq!(component_count::<SkyDomeTarget>(&mut app), 1);
+    assert_eq!(component_count::<NoFrustumCulling>(&mut app), 2);
     assert_eq!(component_count::<ChildOf>(&mut app), 4);
     assert_eq!(component_count::<Mesh3d>(&mut app), 10);
 

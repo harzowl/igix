@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use bevy::camera::visibility::NoFrustumCulling;
 use bevy::ecs::system::SystemParam;
 use bevy::image::Image;
 use bevy::mesh::Mesh;
@@ -343,6 +344,7 @@ fn spawn_cloud_layer(
         MeshMaterial3d(handle.clone()),
         Transform::default(),
         Visibility::default(),
+        NoFrustumCulling,
     ));
 
     handle
