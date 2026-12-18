@@ -232,5 +232,13 @@ pub fn default_mission() -> MissionData {
         global_light_keyframes: global_keyframe_records(),
         dir_light_keyframes: dir_keyframe_records(),
         lightmap_infos: Vec::new(),
+        spline_waypoints: Vec::new(),
+        spline_objects: Vec::new(),
+        security_cameras: Vec::new(),
+        explode_objects: Vec::new(),
+        terminals: Vec::new(),
+        switches: Vec::new(),
+        wires: Vec::new(),
+        fences: Vec::new(),
     }
 }

@@ -17,6 +17,7 @@ mod lighting;
 mod loader;
 mod placements;
 mod schema;
+mod static_objects;
 mod terrain;
 mod value;
 
@@ -30,6 +31,10 @@ pub use lighting::{
 pub use loader::load_mission;
 pub use placements::{Building, Door, EditRigidObj, HumanPlayerSpawn};
 pub use schema::{DeclaredField, TaskDeclaration};
+pub use static_objects::{
+    ExplodeObjectRecord, FenceRecord, SecurityCameraRecord, SplineObjRecord,
+    SplineObjWaypointRecord, SwitchRecord, TerminalRecord, WireRecord,
+};
 pub use terrain::{TerrainMaterial, TerrainMaterialLevel, TerrainTables, TerrainTileMap};
 pub use value::{ColorRgb, ObjectPosition, OrientationAngles, TaskHeader};
 

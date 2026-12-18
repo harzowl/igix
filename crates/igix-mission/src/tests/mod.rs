@@ -7,6 +7,7 @@ use crate::{MissionData, MissionError};
 mod extraction;
 mod failures;
 mod loader;
+mod static_objects;
 
 fn int(value: i32) -> Value {
     Value::Int { value }

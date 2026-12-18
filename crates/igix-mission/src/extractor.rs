@@ -13,6 +13,10 @@ use crate::lighting::{
 };
 use crate::placements::{Building, Door, EditRigidObj, HumanPlayerSpawn};
 use crate::schema::{TaskDeclaration, parse_declaration};
+use crate::static_objects::{
+    ExplodeObjectRecord, FenceRecord, SecurityCameraRecord, SplineObjRecord,
+    SplineObjWaypointRecord, SwitchRecord, TerminalRecord, WireRecord,
+};
 use crate::terrain::TerrainTables;
 use crate::value::{value_int, value_string};
 
@@ -131,6 +135,30 @@ pub struct MissionData {
 
     /// Typed LightmapInfo tasks.
     pub lightmap_infos: Vec<LightmapInfoRecord>,
+
+    /// Typed Fence tasks.
+    pub fences: Vec<FenceRecord>,
+
+    /// Typed Wire tasks.
+    pub wires: Vec<WireRecord>,
+
+    /// Typed Switch tasks.
+    pub switches: Vec<SwitchRecord>,
+
+    /// Typed Terminal tasks.
+    pub terminals: Vec<TerminalRecord>,
+
+    /// Typed ExplodeObject tasks.
+    pub explode_objects: Vec<ExplodeObjectRecord>,
+
+    /// Typed SCamera tasks.
+    pub security_cameras: Vec<SecurityCameraRecord>,
+
+    /// Typed SplineObj tasks.
+    pub spline_objects: Vec<SplineObjRecord>,
+
+    /// Typed SplineObjWaypoint tasks.
+    pub spline_waypoints: Vec<SplineObjWaypointRecord>,
 }
 
 impl MissionData {
