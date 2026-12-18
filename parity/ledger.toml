@@ -466,25 +466,55 @@ source_refs = ["decision:11", "research:7"]
 id = "viewer.settings_schema"
 title = "Generated viewer settings schema"
 area = "viewer"
-status = "not-started"
+status = "provisional"
 summary = "Declare viewer settings once through the shared agent-config schema with generated CLI, env, TOML, --set and docs surfaces."
 source_refs = ["decision:9"]
+implementation = [
+  "crates/igix-settings/src/lib.rs",
+  "apps/igix-app/src/main.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-settings/tests/schema.rs::schema_contains_required_launch_fields_and_defaults" },
+]
+provisional_notes = [
+  "Viewer host and render consumers are not wired yet; viewer defaults remain provisional for playtest tuning.",
+]
 
 [[capability]]
 id = "viewer.config_precedence"
 title = "Settings precedence and errors"
 area = "viewer"
-status = "not-started"
+status = "provisional"
 summary = "Resolve flag, --set, environment, TOML and defaults in order and reject duplicates, unknown keys and missing required settings."
 source_refs = ["decision:9"]
+implementation = [
+  "crates/igix-settings/src/lib.rs",
+  "apps/igix-app/src/main.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-settings/tests/schema.rs::precedence_follows_flag_set_env_file_default" },
+  { tier = "unit", reference = "crates/igix-settings/tests/schema.rs::dedicated_option_and_set_conflict" },
+  { tier = "unit", reference = "crates/igix-settings/tests/schema.rs::missing_required_setting_names_dotted_path" },
+  { tier = "unit", reference = "crates/igix-settings/tests/schema.rs::unknown_setting_suggests_closest_path" },
+]
+provisional_notes = [
+  "Settings and CLI behavior are implemented; the viewer host still needs to consume the loaded settings.",
+]
 
 [[capability]]
 id = "viewer.generated_config_reference"
 title = "Generated configuration reference"
 area = "viewer"
-status = "not-started"
+status = "provisional"
 summary = "Generate docs/configuration.md from the settings schema and fail the gate when it is stale."
 source_refs = ["decision:9"]
+implementation = ["xtask/src/main.rs", "docs/configuration.md"]
+tests = [
+  { tier = "unit", reference = "crates/igix-settings/tests/generated_reference.rs::generated_reference_matches_committed_document" },
+]
+provisional_notes = [
+  "Reference generation and stale checking are implemented; user documentation around the viewer remains with the host milestone.",
+]
 
 [[capability]]
 id = "viewer.data_root_validation"
@@ -506,9 +536,21 @@ source_refs = ["decision:9", "decision:10"]
 id = "viewer.mission_selection"
 title = "Default and explicit mission selection"
 area = "viewer"
-status = "not-started"
+status = "provisional"
 summary = "Default to location0/level1 and accept validated relative --mission paths without traversal or absolute escapes."
 source_refs = ["decision:9"]
+implementation = [
+  "crates/igix-core/src/mission_path.rs",
+  "crates/igix-settings/src/lib.rs",
+  "apps/igix-app/src/main.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-core/src/tests/mod.rs::mission_path_accepts_relative_location_and_level" },
+  { tier = "unit", reference = "apps/igix-app/tests/cli.rs::invalid_mission_path_is_a_usage_error" },
+]
+provisional_notes = [
+  "Default and syntax validation exist; loading the selected mission lands with assets, mission and host crates.",
+]
 
 [[capability]]
 id = "viewer.free_fly_controls"
@@ -530,9 +572,17 @@ source_refs = ["decision:9"]
 id = "viewer.defaults"
 title = "Viewer-owned camera and window defaults"
 area = "viewer"
-status = "not-started"
+status = "provisional"
 summary = "Own camera speed, boost, vertical speed, wheel range, sensitivity, HUD and window defaults in the settings schema."
 source_refs = ["decision:9"]
+implementation = ["crates/igix-settings/src/lib.rs"]
+tests = [
+  { tier = "unit", reference = "crates/igix-settings/tests/schema.rs::schema_contains_required_launch_fields_and_defaults" },
+  { tier = "unit", reference = "crates/igix-settings/tests/schema.rs::metadata_accessors_update_read_and_reset_fields" },
+]
+provisional_notes = [
+  "Defaults and bounds validation are owned by the schema; camera/HUD/window behavior wiring arrives with the host and remains tunable after playtest.",
+]
 
 [[capability]]
 id = "viewer.debug_hud"
