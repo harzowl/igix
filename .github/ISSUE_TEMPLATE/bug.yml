@@ -1,0 +1,55 @@
+name: Bug report
+description: Something is broken or behaves differently from what is expected.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Search existing issues first and reproduce on the latest build. Keep one bug per report, and remove secrets, local paths and personal environment details.
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: A short description of the problem you observed.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should happen?
+      description: What you expected to happen instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The smallest sequence that shows the problem.
+      placeholder: |
+        1. ...
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: Build
+      description: Commit hash or release version.
+      placeholder: "abc1234"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Project environment
+      description: Project-relevant operating system and toolchain versions only; omit hostnames, usernames, local paths, machine details and display-server or GPU choices.
+      placeholder: "Linux x86_64, compiler/toolchain version"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or trace
+      description: Relevant output with local paths, hostnames, usernames, machine details and secrets removed.
+      render: text
+    validations:
+      required: false

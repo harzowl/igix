@@ -1,0 +1,9 @@
+# Hygiene scan configuration for this repository.
+
+[rules]
+exclude = ["hygiene.toml"]
+patterns = []
+
+[deny]
+# Repository-, host- and user-specific terms to reject from tracked content.
+terms = []

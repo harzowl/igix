@@ -1,0 +1,42 @@
+name: Enhancement
+description: An improvement or new capability.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Search existing issues first and keep the proposal concrete.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+      description: The friction or limitation you ran into, separate from any proposed solution.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+      description: What you want to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Other approaches or workarounds you considered.
+    validations:
+      required: false
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: What is included and what is left out.
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: What must be true for this issue to be closed.
+    validations:
+      required: true

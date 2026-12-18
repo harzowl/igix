@@ -1,0 +1,4 @@
+[submodule "docs/agent-rules"]
+	path = docs/agent-rules
+	url = https://github.com/harzowl/agent-rules.git
+	branch = main

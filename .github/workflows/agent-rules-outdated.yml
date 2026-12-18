@@ -1,0 +1,15 @@
+name: Outdated agent-rules pin
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  outdated:
+    name: Outdated
+    uses: harzowl/agent-rules/.github/workflows/outdated.yml@0497583ad7f9d4706b1d7a1c5d62a026c8202eda
