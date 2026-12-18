@@ -34,7 +34,7 @@ The overlay shows the selected mission path, load counts for tasks, typed placem
 
 ## Build and runtime notes
 
-The host enables Bevy windowing, UI, text, input, logging and font features. It enables winit's dynamic Wayland loading so builds do not require Wayland development headers. Linux runs still need the normal Bevy/winit runtime window libraries for Wayland or X11 and xkbcommon, plus a Vulkan-capable graphics driver supplied by the system; the Nix development shell includes those libraries. No Nix-specific path or host setup is baked into source, docs or tests.
+The host enables Bevy windowing, UI, text, input, logging and font features. It enables winit's dynamic Wayland loading so builds do not require Wayland development headers. Linux runs still need the normal Bevy/winit runtime window libraries for Wayland or X11 and xkbcommon, plus a Vulkan-capable graphics driver supplied by the system. The Nix development shell provides those window libraries, the Vulkan loader and the host graphics-driver library and ICD directories when present. No Nix-specific path or host setup is baked into source, docs or tests.
 
 ## Provisional behavior and deferred work
 
