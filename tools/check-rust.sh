@@ -17,6 +17,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 if [ -f deny.toml ] && command -v cargo-deny >/dev/null 2>&1; then
     cargo deny check
 fi
+cargo test --workspace
 if cargo metadata --no-deps --format-version 1 --quiet | grep -q '"kind":\["lib"\]'; then
     cargo test --workspace --doc
 fi
