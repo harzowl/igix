@@ -65,6 +65,9 @@ pub(crate) struct ModelSectionPlan {
     /// Index into `SceneAssets::images`, or zero for untextured sections.
     pub texture_index: usize,
 
+    /// Format-3 lightmap page selector for this material section.
+    pub lightmap_page: Option<u16>,
+
     /// Legacy draw state controlling blend, culling, depth and alpha test.
     pub state: MaterialDrawState,
 }
@@ -77,6 +80,9 @@ pub(crate) struct PlacementPlan {
 
     /// Index into `ScenePlan::model_meshes`.
     pub mesh_index: usize,
+
+    /// Global image indices of this placement's object lightmap pages.
+    pub lightmap_texture_indices: Vec<usize>,
 }
 
 /// Terrain draw descriptor for one base, additive or lightmap mesh.

@@ -29,6 +29,9 @@ pub(crate) struct ModelUniform {
 
     /// Alpha threshold and enable flag in X/Y with reserved values in Z/W.
     pub alpha: Vec4,
+
+    /// Baked lightmap enable flag in X with reserved values in YZW.
+    pub lightmap: Vec4,
 }
 
 /// Material asset for one textured model section instance.
@@ -44,6 +47,11 @@ pub(crate) struct ModelMaterial {
     #[sampler(2)]
     texture: Handle<Image>,
 
+    /// Baked lightmap page; unlightmapped sections bind the white fallback.
+    #[texture(3)]
+    #[sampler(4)]
+    lightmap: Handle<Image>,
+
     /// World material draw-state descriptor used for pipeline specialization.
     state: MaterialDrawState,
 }
@@ -52,12 +60,14 @@ impl ModelMaterial {
     /// Creates a model material from its texture, draw state and uniform values.
     pub(crate) fn new(
         texture: Handle<Image>,
+        lightmap: Handle<Image>,
         state: MaterialDrawState,
         uniform: ModelUniform,
     ) -> Self {
         Self {
             uniform,
             texture,
+            lightmap,
             state,
         }
     }

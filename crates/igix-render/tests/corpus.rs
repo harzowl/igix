@@ -30,13 +30,17 @@ fn level1_render_scene_plan_matches_world_invariants() {
     assert_eq!(stats.sky_cloud_layer_count, 2);
     assert_eq!(stats.terrain_texture_count, 18);
     assert_eq!(stats.lightmap_texture_count, 268);
-    assert_eq!(
-        stats.texture_image_count,
-        1 + world.model_textures.len()
-            + world.terrain_textures.len()
-            + world.lightmap_textures.len()
-            + world.sky.textures.len()
-    );
+
+    let texture_tables = [
+        world.model_textures.len(),
+        world.object_lightmap_textures.len(),
+        world.terrain_textures.len(),
+        world.lightmap_textures.len(),
+        world.sky.textures.len(),
+    ];
+    let expected_images: usize = 1 + texture_tables.iter().sum::<usize>();
+
+    assert_eq!(stats.texture_image_count, expected_images);
     verify_terrain_draws(&world, &scene);
     assert!(stats.material_asset_count > 0);
     assert_eq!(stats.warning_count + stats.error_count, 0);

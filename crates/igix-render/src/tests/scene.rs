@@ -1,4 +1,4 @@
-use igix_world::SceneColor;
+use igix_world::{ModelLightmapBinding, Rgba8, SceneColor, SceneTexture, TextureSampler};
 
 use crate::mesh::sky_dome_mesh;
 use crate::scene::RenderSceneData;
@@ -89,6 +89,49 @@ fn scene_without_cloud_layers_plans_fewer_materials_and_images() {
 }
 
 #[test]
+fn placement_lightmap_page_maps_to_a_distinct_shared_model_material() {
+    let mut world = fixture::synthetic_scene();
+    let baseline = RenderSceneData::from_world(&world);
+
+    world.object_lightmap_textures.push(SceneTexture {
+        name: "obj00000_00000/page0".to_owned(),
+        width: 1,
+        height: 1,
+        pixels: vec![Rgba8 {
+            red: 64,
+            green: 96,
+            blue: 128,
+            alpha: 255,
+        }],
+        sampler: TextureSampler::terrain(),
+        has_alpha: false,
+    });
+    world.models[0].sections[0].lightmap_page = Some(0);
+    world.placements[0].lightmap = Some(ModelLightmapBinding {
+        logical_name: "obj00000".to_owned(),
+        ref_index: 0,
+        page_texture_indices: vec![0],
+    });
+
+    let scene = RenderSceneData::from_world(&world);
+
+    assert_eq!(scene.plan.placements[0].lightmap_texture_indices, vec![2]);
+    assert!(scene.plan.placements[1].lightmap_texture_indices.is_empty());
+    assert_eq!(
+        scene.plan.model_meshes[0].sections[0].lightmap_page,
+        Some(0)
+    );
+    assert_eq!(
+        scene.stats().texture_image_count,
+        baseline.stats().texture_image_count + 1
+    );
+    assert_eq!(
+        scene.stats().material_asset_count,
+        baseline.stats().material_asset_count + 1
+    );
+}
+
+#[test]
 fn scene_provisional_markers_cover_renderer_subsystems_and_are_deterministic() {
     let world = fixture::synthetic_scene();
     let first = RenderSceneData::from_world(&world);
@@ -111,6 +154,7 @@ fn scene_provisional_markers_cover_renderer_subsystems_and_are_deterministic() {
         "render.colour_pipeline",
         "render.alpha_passes",
         "render.vertex_lighting",
+        "render.object_lightmaps",
         "render.fog",
         "render.sky_dome",
         "render.sky_clouds",

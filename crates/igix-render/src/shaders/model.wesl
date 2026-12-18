@@ -13,11 +13,14 @@ struct ModelUniform {
     fog_colour: vec4<f32>,
     fog: vec4<f32>,
     alpha: vec4<f32>,
+    lightmap: vec4<f32>,
 }
 
 @group(3) @binding(0) var<uniform> material: ModelUniform;
 @group(3) @binding(1) var base_texture: texture_2d<f32>;
 @group(3) @binding(2) var base_sampler: sampler;
+@group(3) @binding(3) var lightmap_texture: texture_2d<f32>;
+@group(3) @binding(4) var lightmap_sampler: sampler;
 
 struct ModelVertexInput {
     @builtin(instance_index) instance_index: u32,
@@ -34,6 +37,7 @@ struct ModelVertexOutput {
     @location(1) colour: vec4<f32>,
     @location(2) lit_colour: vec3<f32>,
     @location(3) fog_factor: f32,
+    @location(4) lightmap_uv: vec2<f32>,
 };
 
 @vertex
@@ -64,6 +68,7 @@ fn vertex(input: ModelVertexInput) -> ModelVertexOutput {
     out.colour = input.colour;
     out.lit_colour = max(lit, vec3<f32>(0.0));
     out.fog_factor = fog;
+    out.lightmap_uv = input.uv_b;
     return out;
 }
 
@@ -74,7 +79,13 @@ fn fragment(input: ModelVertexOutput) -> @location(0) vec4<f32> {
     if (material.alpha.y > 0.5 && alpha <= material.alpha.x) {
         discard;
     }
-    let shaded = sampled.rgb * input.colour.rgb * input.lit_colour;
+    var shaded = sampled.rgb * input.colour.rgb;
+    if (material.lightmap.x > 0.5) {
+        let baked = textureSample(lightmap_texture, lightmap_sampler, input.lightmap_uv);
+        shaded = shaded * baked.rgb;
+    } else {
+        shaded = shaded * input.lit_colour;
+    }
     let fogged = mix(material.fog_colour.rgb, shaded, input.fog_factor);
     let display = clamp(fogged, vec3<f32>(0.0), vec3<f32>(1.0));
     return vec4<f32>(srgb_to_linear(display), alpha);

@@ -91,6 +91,7 @@ impl ModelLighting {
                 if state.two_stage_texture { 1.0 } else { 0.0 },
                 0.0,
             ),
+            lightmap: Vec4::ZERO,
         }
     }
 }
