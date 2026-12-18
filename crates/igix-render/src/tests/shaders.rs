@@ -1,0 +1,53 @@
+use crate::shader::{
+    CLOUD_SHADER, MODEL_SHADER, SKY_DOME_SHADER, TERRAIN_ADDITIVE_SHADER, TERRAIN_BASE_SHADER,
+    TERRAIN_LIGHTMAP_SHADER,
+};
+
+#[test]
+fn embedded_shader_paths_point_to_expected_embedded_assets() {
+    assert_eq!(MODEL_SHADER, "embedded://igix_render/shaders/model.wesl");
+    assert_eq!(
+        TERRAIN_BASE_SHADER,
+        "embedded://igix_render/shaders/terrain_base.wgsl"
+    );
+    assert_eq!(
+        TERRAIN_ADDITIVE_SHADER,
+        "embedded://igix_render/shaders/terrain_additive.wgsl"
+    );
+    assert_eq!(
+        TERRAIN_LIGHTMAP_SHADER,
+        "embedded://igix_render/shaders/terrain_lightmap.wgsl"
+    );
+    assert_eq!(
+        SKY_DOME_SHADER,
+        "embedded://igix_render/shaders/sky_dome.wgsl"
+    );
+    assert_eq!(CLOUD_SHADER, "embedded://igix_render/shaders/cloud.wgsl");
+}
+
+#[test]
+fn shader_sources_declare_material_bindings_and_legacy_features() {
+    let model = include_str!("../shaders/model.wesl");
+    let base = include_str!("../shaders/terrain_base.wgsl");
+    let additive = include_str!("../shaders/terrain_additive.wgsl");
+    let lightmap = include_str!("../shaders/terrain_lightmap.wgsl");
+    let dome = include_str!("../shaders/sky_dome.wgsl");
+    let cloud = include_str!("../shaders/cloud.wgsl");
+
+    assert!(model.contains("@vertex") && model.contains("@fragment"));
+    assert!(model.contains("bevy_pbr::render::mesh_functions"));
+    assert!(model.contains("@group(3) @binding(0)"));
+    assert!(model.contains("discard"));
+    assert!(model.contains("view_from_world"));
+    assert!(model.contains("mix(material.fog_colour.rgb, shaded, input.fog_factor)"));
+    assert!(base.contains("textureSample") && base.contains("input.colour.r"));
+    assert!(base.contains("1.0 - exp(-depth * material.params.x)"));
+    assert!(additive.contains("vec4<f32>(rgb, 0.0)"));
+    assert!(additive.contains("exp(-depth * material.params.x)"));
+    assert!(lightmap.contains("vec4<f32>(sampled.rgb, 1.0)"));
+    assert!(dome.contains("input.colour.rgb * material.tint.rgb"));
+    assert!(cloud.contains("@vertex") && cloud.contains("near_distance"));
+    assert!(cloud.contains("scaled_depth"));
+    assert!(cloud.contains("sampled.a * material.layer.w * near_fade"));
+    assert!(cloud.contains("vec4<f32>(sampled.rgb * material.tint.rgb, alpha)"));
+}

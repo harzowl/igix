@@ -1,0 +1,103 @@
+//! Opt-in retail corpus tests for static render scene planning.
+
+use igix_assets::DataRoot;
+use igix_core::MissionPath;
+use igix_render::RenderSceneData;
+use igix_test_support::corpus_root;
+use igix_world::{ModelMesh, TerrainPass, WorldScene, load_world};
+
+fn level1_world() -> WorldScene {
+    let root = DataRoot::open(corpus_root()).expect("valid retail data root");
+    let mission = MissionPath::parse("location0/level1").expect("valid mission path");
+
+    load_world(&root, &mission).expect("level1 static world assembly")
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn level1_render_scene_plan_matches_world_invariants() {
+    let world = level1_world();
+    let scene = RenderSceneData::from_world(&world);
+    let stats = scene.stats();
+    let nonempty_sections = count_nonempty_sections(&world);
+    let entity_sections = count_placement_sections(&world);
+
+    assert_eq!(stats.model_section_mesh_count, nonempty_sections);
+    assert_eq!(stats.model_placement_count, world.placements.len());
+    assert_eq!(stats.model_placement_count, 429);
+    assert_eq!(stats.model_section_entity_count, entity_sections);
+    assert!(stats.model_section_entity_count >= stats.model_section_mesh_count);
+    assert_eq!(stats.sky_cloud_layer_count, 2);
+    assert_eq!(stats.terrain_texture_count, 18);
+    assert_eq!(stats.lightmap_texture_count, 268);
+    assert_eq!(
+        stats.texture_image_count,
+        1 + world.model_textures.len()
+            + world.terrain_textures.len()
+            + world.lightmap_textures.len()
+            + world.sky.textures.len()
+    );
+    verify_terrain_draws(&world, &scene);
+    assert!(stats.material_asset_count > 0);
+    assert_eq!(stats.warning_count + stats.error_count, 0);
+    assert_eq!(scene.clear_colour(), world.sky.clear_colour);
+
+    let spawn = scene.spawn_camera_transform();
+
+    assert!(spawn.translation.length() < 1.0e-5);
+    assert!(
+        scene
+            .provisional_markers()
+            .iter()
+            .any(|marker| marker.capability == "render.fog")
+    );
+    assert_eq!(RenderSceneData::from_world(&world).stats(), stats);
+}
+
+fn count_nonempty_sections(world: &WorldScene) -> usize {
+    world.models.iter().map(geometry_section_count).sum()
+}
+
+fn count_placement_sections(world: &WorldScene) -> usize {
+    world
+        .placements
+        .iter()
+        .map(|placement| geometry_section_count(&world.models[placement.mesh_index]))
+        .sum()
+}
+
+fn geometry_section_count(model: &ModelMesh) -> usize {
+    model
+        .sections
+        .iter()
+        .filter(|section| !section.vertices.is_empty() && !section.indices.is_empty())
+        .count()
+}
+
+fn verify_terrain_draws(world: &WorldScene, scene: &RenderSceneData) {
+    let stats = scene.stats();
+    let base = world
+        .terrain
+        .mesh_groups
+        .iter()
+        .filter(|group| group.pass == TerrainPass::Base)
+        .count();
+    let additive = world
+        .terrain
+        .mesh_groups
+        .iter()
+        .filter(|group| group.pass == TerrainPass::Additive)
+        .count();
+    let lightmaps = world
+        .terrain
+        .mesh_groups
+        .iter()
+        .filter(|group| group.lightmap.is_some())
+        .count();
+
+    assert_eq!(stats.terrain_base_draw_count, base);
+    assert_eq!(stats.terrain_additive_draw_count, additive);
+    assert_eq!(stats.terrain_lightmap_draw_count, lightmaps);
+    assert_eq!(stats.terrain_draw_count, base + additive + lightmaps);
+    assert!(stats.terrain_draw_triangle_count > 0);
+}

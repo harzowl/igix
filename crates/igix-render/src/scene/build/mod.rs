@@ -1,0 +1,72 @@
+//! Scene planning pipeline turning a static world into CPU render assets.
+
+mod images;
+mod models;
+mod sky;
+mod terrain;
+
+use igix_world::WorldScene;
+
+use crate::camera::{CameraSnapshot, spawn_camera_transform};
+use crate::material::{ModelLighting, TerrainFog};
+use crate::scene::RenderSceneData;
+use crate::scene::data::{SceneAssets, ScenePlan};
+use crate::scene::stats::RenderStats;
+
+use images::TextureTable;
+
+/// Builds all CPU assets, draw plans and structural stats for one world.
+pub(crate) fn build_scene(world: &WorldScene) -> RenderSceneData {
+    let textures = TextureTable::build(world);
+    let spawn_transform = spawn_camera_transform(&world.spawn);
+    let spawn_camera = CameraSnapshot::from_transform(&spawn_transform, 1.0);
+    let model_lighting = ModelLighting::from_world(world);
+    let terrain_fog = TerrainFog::from_world(world);
+    let models = models::build_models(world, &textures, &spawn_camera);
+    let terrain = terrain::build_terrain(world, &textures);
+    let sky = sky::build_sky(world, &textures);
+    let stats = RenderStats {
+        model_section_mesh_count: models.mesh_count,
+        model_section_triangle_count: models.triangle_count,
+        model_placement_count: models.placement_count,
+        model_section_entity_count: models.entity_count,
+        skipped_empty_section_count: models.skipped_count,
+        terrain_draw_count: terrain.draw_count,
+        terrain_base_draw_count: terrain.base_count,
+        terrain_additive_draw_count: terrain.additive_count,
+        terrain_lightmap_draw_count: terrain.lightmap_count,
+        terrain_draw_triangle_count: terrain.triangle_count,
+        terrain_texture_count: world.terrain_textures.len(),
+        lightmap_texture_count: world.lightmap_textures.len(),
+        sky_texture_count: world.sky.textures.len(),
+        sky_cloud_layer_count: sky.plan.cloud_layers.len(),
+        texture_image_count: textures.len(),
+        material_asset_count: models.material_count + terrain.material_count + sky.material_count,
+        warning_count: 0,
+        error_count: 0,
+    };
+    let plan = ScenePlan {
+        model_meshes: models.plans,
+        placements: models.placements,
+        terrain_draws: terrain.draws,
+        model_lighting,
+        terrain_fog,
+        sky: sky.plan,
+    };
+    let assets = SceneAssets {
+        images: textures.into_images(),
+        model_meshes: models.meshes,
+        terrain_meshes: terrain.meshes,
+        sky_dome_mesh: sky.dome_mesh,
+        cloud_quad_mesh: sky.cloud_quad_mesh,
+    };
+
+    RenderSceneData {
+        stats,
+        clear_colour: world.sky.clear_colour,
+        spawn_transform,
+        spawn_camera,
+        assets: Some(assets),
+        plan,
+    }
+}

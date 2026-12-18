@@ -1,0 +1,33 @@
+[package]
+name = "igix-render"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+bevy = { workspace = true, features = [
+  "std",
+  "bevy_asset",
+  "bevy_camera",
+  "bevy_color",
+  "bevy_core_pipeline",
+  "bevy_image",
+  "bevy_material",
+  "bevy_mesh",
+  "bevy_pbr",
+  "bevy_render",
+  "bevy_shader",
+] }
+igix-core = { version = "0.1.0", path = "../igix-core" }
+igix-world = { version = "0.1.0", path = "../igix-world" }
+
+[dev-dependencies]
+igix-assets = { version = "0.1.0", path = "../igix-assets" }
+igix-mission = { version = "0.1.0", path = "../igix-mission" }
+igix-qvm = { version = "0.1.0", path = "../igix-qvm" }
+igix-test-support = { version = "0.1.0", path = "../igix-test-support" }
+
+[lints]
+workspace = true

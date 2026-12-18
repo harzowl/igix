@@ -1,0 +1,133 @@
+//! Static render scene planning from a Bevy-free world scene.
+
+mod build;
+mod data;
+mod stats;
+
+use bevy::prelude::{Resource, Transform};
+use igix_world::{ProvisionalMarker, SceneColor, WorldScene};
+
+use crate::camera::CameraSnapshot;
+
+pub(crate) use data::{
+    CloudLayerPlan, ModelMeshPlan, ModelSectionPlan, PlacementPlan, SceneAssets, ScenePlan,
+    SkyPlan, TerrainDrawPlan, initial_cloud_uniform, scene_colour_rgb,
+};
+pub use stats::RenderStats;
+
+/// CPU asset and entity plan built from a [`WorldScene`] before window startup.
+///
+/// The resource holds upload-ready Bevy meshes and images plus deterministic
+/// draw descriptors. Insert it into the Bevy app before `StaticRenderPlugin`
+/// startup; startup consumes the CPU assets into Bevy asset collections and
+/// spawns the static model, terrain, sky and cloud entities.
+#[derive(Resource, Debug, Clone)]
+pub struct RenderSceneData {
+    /// Structural counters for tests and later HUD consumption.
+    stats: RenderStats,
+
+    /// Display-space clear colour taken from the `FlatSky` task.
+    clear_colour: SceneColor,
+
+    /// Anchored spawn camera transform in render-local space.
+    spawn_transform: Transform,
+
+    /// Initial camera basis used for cloud uniforms before camera updates.
+    pub(crate) spawn_camera: CameraSnapshot,
+
+    /// Pending upload assets drained by plugin startup.
+    pub(crate) assets: Option<SceneAssets>,
+
+    /// Draw plans consumed by startup and per-frame update systems.
+    pub(crate) plan: ScenePlan,
+}
+
+impl RenderSceneData {
+    /// Converts one assembled static world into render assets and draw plans.
+    ///
+    /// Every shared model section and terrain pass becomes a CPU mesh, each
+    /// decoded texture becomes a display-space mip-chained image, and every
+    /// placement and lightmap binding becomes an entity descriptor. The world
+    /// scene invariants are assumed; malformed world data fails earlier in
+    /// `igix-world`.
+    #[must_use]
+    pub fn from_world(world: &WorldScene) -> Self {
+        build::build_scene(world)
+    }
+
+    /// Returns structural counts describing the planned static scene.
+    #[must_use]
+    pub fn stats(&self) -> RenderStats {
+        self.stats
+    }
+
+    /// Returns the display-space clear colour from the mission sky task.
+    #[must_use]
+    pub fn clear_colour(&self) -> SceneColor {
+        self.clear_colour
+    }
+
+    /// Returns the camera transform anchored at the mission spawn pose.
+    #[must_use]
+    pub fn spawn_camera_transform(&self) -> Transform {
+        self.spawn_transform
+    }
+
+    /// Returns provisional assumptions recorded for the renderer baseline.
+    #[must_use]
+    pub fn provisional_markers(&self) -> &'static [ProvisionalMarker] {
+        RENDER_PROVISIONAL_MARKERS
+    }
+
+    /// Removes pending upload assets so startup runs at most once.
+    pub(crate) fn take_assets(&mut self) -> Option<SceneAssets> {
+        self.assets.take()
+    }
+
+    /// Reports whether startup still has CPU assets waiting to be uploaded.
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn has_pending_assets(&self) -> bool {
+        self.assets.is_some()
+    }
+}
+
+/// Ordered renderer-specific assumptions recorded alongside the scene plan.
+static RENDER_PROVISIONAL_MARKERS: &[ProvisionalMarker] = &[
+    ProvisionalMarker {
+        capability: "render.texture_sampling",
+        note: "CPU box-filtered mip chains, nearest-mip selection and sampled display bytes await retail comparison.",
+    },
+    ProvisionalMarker {
+        capability: "render.colour_pipeline",
+        note: "Direct Rgba8Unorm output, clear-colour encoding and absence of tonemapping or dither await swatch checks.",
+    },
+    ProvisionalMarker {
+        capability: "render.alpha_passes",
+        note: "Model blend plus alpha test, additive terrain output and sky/cloud depth ordering remain provisional.",
+    },
+    ProvisionalMarker {
+        capability: "render.vertex_lighting",
+        note: "Model Gouraud direction sign, front/back colour use and category attribution await playtest.",
+    },
+    ProvisionalMarker {
+        capability: "render.fog",
+        note: "Per-object linear fog conversion and terrain exponential fog rate require retail comparison.",
+    },
+    ProvisionalMarker {
+        capability: "render.sky_dome",
+        note: "Dome tessellation, gradient stop ordering and depth-composited ordering remain provisional.",
+    },
+    ProvisionalMarker {
+        capability: "render.sky_clouds",
+        note: "Cloud plane projection constants, tick scale, near fade and transparent sort bias await comparison.",
+    },
+    ProvisionalMarker {
+        capability: "render.pass_order",
+        note: "Lightweight depth-bias ordering for sky, clouds, terrain overlays and model sections is provisional.",
+    },
+    ProvisionalMarker {
+        capability: "render.camera_projection",
+        note: "The modern aspect-driven widescreen projection anchored at the 73.74-degree vertical field is deliberate.",
+    },
+];
