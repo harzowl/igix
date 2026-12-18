@@ -21,6 +21,9 @@ struct SectionHeader<'a> {
     /// Material texture slot including the `0xffff` untextured marker.
     texture_slot: u16,
 
+    /// Format-3 lightmap page selector, or `None` for non-format-3 sections.
+    lightmap_page: Option<u16>,
+
     /// First model vertex in this section's contiguous span.
     vertex_base: u16,
 
@@ -148,6 +151,7 @@ fn parse_section_at<'a>(
         base + position,
         header.raw,
         header.texture_slot,
+        header.lightmap_page,
         header.vertex_base,
         header.vertex_count,
         indices,
@@ -207,9 +211,16 @@ fn parse_section_header<'a>(
         ));
     }
 
-    let (vertex_base, vertex_count) = match format {
-        MefFormat::Format0 | MefFormat::Format1 => (read_u16_at(raw, 0x12), read_u16_at(raw, 0x14)),
-        MefFormat::Format3 => (read_u16_at(raw, 0x14), read_u16_at(raw, 0x16)),
+    let (lightmap_page, vertex_base, vertex_count) = match format {
+        MefFormat::Format0 | MefFormat::Format1 => {
+            (None, read_u16_at(raw, 0x12), read_u16_at(raw, 0x14))
+        }
+        MefFormat::Format3 => {
+            let page = read_u16_at(raw, 0x12);
+            let page = (page != u16::MAX).then_some(page);
+
+            (page, read_u16_at(raw, 0x14), read_u16_at(raw, 0x16))
+        }
     };
 
     Ok(SectionHeader {
@@ -217,6 +228,7 @@ fn parse_section_header<'a>(
         index_count,
         next_word: read_u16_at(raw, 0x0e),
         texture_slot: read_u16_at(raw, 0x10),
+        lightmap_page,
         vertex_base,
         vertex_count,
     })

@@ -172,6 +172,9 @@ pub struct RenderSection<'a> {
     /// Raw texture slot word; `0xffff` marks an untextured section.
     texture_slot: u16,
 
+    /// Format-3 lightmap page selector, or `None` when absent or `0xffff`.
+    lightmap_page: Option<u16>,
+
     /// First model vertex covered by this section's span.
     vertex_base: u16,
 
@@ -188,6 +191,7 @@ impl<'a> RenderSection<'a> {
         header_offset: usize,
         raw_header: &'a [u8],
         texture_slot: u16,
+        lightmap_page: Option<u16>,
         vertex_base: u16,
         vertex_count: u16,
         indices: Vec<u32>,
@@ -196,6 +200,7 @@ impl<'a> RenderSection<'a> {
             header_offset,
             raw_header,
             texture_slot,
+            lightmap_page,
             vertex_base,
             vertex_count,
             indices,
@@ -224,6 +229,12 @@ impl<'a> RenderSection<'a> {
     #[must_use]
     pub fn raw_texture_slot(&self) -> u16 {
         self.texture_slot
+    }
+
+    /// Returns the format-3 lightmap page selector when one is present.
+    #[must_use]
+    pub fn lightmap_page(&self) -> Option<u16> {
+        self.lightmap_page
     }
 
     /// Returns the first model vertex of this section's contiguous span.
