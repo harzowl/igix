@@ -1000,6 +1000,10 @@ implementation = [
   "crates/igix-render/src/material/sky.rs",
   "crates/igix-render/src/shaders/model.wesl",
   "crates/igix-render/src/shaders/sky_dome.wgsl",
+  "crates/igix-render/src/shaders/terrain_base.wgsl",
+  "crates/igix-render/src/shaders/terrain_additive.wgsl",
+  "crates/igix-render/src/shaders/terrain_lightmap.wgsl",
+  "crates/igix-render/src/shaders/cloud.wgsl",
   "crates/igix-render/src/plugin.rs",
 ]
 tests = [
@@ -1008,7 +1012,7 @@ tests = [
   { tier = "unit", reference = "crates/igix-render/src/tests/scene.rs::synthetic_scene_plan_matches_model_terrain_and_texture_counts" },
 ]
 provisional_notes = [
-  "Images upload as Rgba8Unorm direct display bytes and the camera uses no tonemapping or dither in the baseline; clear-colour encoding and Bevy colour-target behaviour await swatch checks.",
+  "Images upload as Rgba8Unorm direct display bytes and fragment shaders convert final display-space colours to linear for Bevy's sRGB target; linear-space blending, clear-colour encoding and swatch comparison remain provisional.",
 ]
 
 [[capability]]
