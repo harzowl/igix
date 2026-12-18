@@ -184,15 +184,15 @@ pub struct MaterialDrawState {
 }
 
 impl MaterialDrawState {
-    /// Returns the baseline model-section state with alpha blending and test.
+    /// Returns the opaque model-section cutout state with an alpha mask.
     #[must_use]
     pub fn model_section() -> Self {
         Self {
-            blend: BlendMode::AlphaBlend,
+            blend: BlendMode::Opaque,
             cull: CullMode::Back,
             depth_test: true,
             depth_write: true,
-            alpha_test: AlphaTest::Greater { threshold: 1 },
+            alpha_test: AlphaTest::Greater { threshold: 127 },
             fog_enabled: true,
             lighting_enabled: true,
             two_stage_texture: false,

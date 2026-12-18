@@ -2,7 +2,7 @@ use bevy::image::Image;
 use bevy::math::Vec3;
 use bevy::pbr::Material;
 use bevy::prelude::{AlphaMode, Handle};
-use igix_world::{AlphaTest, MaterialDrawState, SceneColor};
+use igix_world::{AlphaTest, BlendMode, MaterialDrawState, SceneColor};
 
 use crate::material::{
     CloudMaterial, CloudUniform, ModelLighting, ModelMaterial, ModelUniform, SkyDomeMaterial,
@@ -49,7 +49,7 @@ fn material_modes_and_depth_bias_order_match_legacy_passes() {
         0.0,
     );
 
-    assert_eq!(model.alpha_mode(), AlphaMode::Blend);
+    assert_eq!(model.alpha_mode(), AlphaMode::Opaque);
     assert_eq!(base.alpha_mode(), AlphaMode::Opaque);
     assert_eq!(additive.alpha_mode(), AlphaMode::Add);
     assert_eq!(lightmap.alpha_mode(), AlphaMode::Multiply);
@@ -69,6 +69,8 @@ fn model_uniform_maps_lighting_alpha_test_and_fog_flags() {
     let lighting = ModelLighting::from_world(&scene);
     let mut state = MaterialDrawState::model_section();
 
+    assert_eq!(state.blend, BlendMode::Opaque);
+    assert_eq!(state.alpha_test, AlphaTest::Greater { threshold: 127 });
     state.alpha_test = AlphaTest::Greater { threshold: 1 };
 
     let uniform = lighting.model_uniform(&state);

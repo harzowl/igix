@@ -1039,7 +1039,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-render/tests/corpus.rs::level1_render_scene_plan_matches_world_invariants" },
 ]
 provisional_notes = [
-  "Model passes discard at the 1/255 threshold and blend by section state; additive and multiply terrain outputs use Bevy blend states with specialized cull/depth flags; sky and cloud depth comparison remains provisional.",
+  "Model sections discard below the 127/255 cutout threshold and render surviving texels opaque; section blend and two-stage states remain provisional, while additive and multiply terrain outputs use Bevy blend states with specialized cull/depth flags; sky and cloud depth comparison remains provisional.",
 ]
 
 [[capability]]
