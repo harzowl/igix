@@ -161,7 +161,7 @@ fn minus_branches_and_empty_break_return_numeric_values() {
 
     assert_eq!(result.expect("int run").result, Value::Int { value: -5 });
 
-    let skip = parse_fixture(&[0x14, 1, 0, 0, 0, 0x15, 0x00], &[], &[]);
+    let skip = parse_fixture(&[0x14, 5, 0, 0, 0, 0x15, 0, 0, 0, 0, 0x00], &[], &[]);
     let (result, _) = execute(&skip, "test/branch.qvm", ExecutionLimits::default());
 
     assert_eq!(result.expect("branch run").result, Value::Int { value: 0 });
@@ -169,7 +169,7 @@ fn minus_branches_and_empty_break_return_numeric_values() {
 
 #[test]
 fn unsupported_opcodes_and_stack_errors_fail_with_script_pc() {
-    let unsupported = parse_fixture(&[0x15], &[], &[]);
+    let unsupported = parse_fixture(&[0x15, 0, 0, 0, 0], &[], &[]);
     let error = expect_error(&unsupported, ExecutionLimits::default());
 
     assert_eq!(error.kind(), BootstrapErrorKind::UnsupportedOpcode);

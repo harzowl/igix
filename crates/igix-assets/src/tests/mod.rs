@@ -79,6 +79,8 @@ fn store_with_two_archives() -> (tempfile::TempDir, ResourceStore) {
     let root_path = temp.path().join("root");
 
     fs::create_dir_all(root_path.join("missions")).expect("create missions");
+    fs::create_dir_all(root_path.join("data")).expect("create data");
+
     fs::write(
         root_path.join("data/first.res"),
         archive(&[
