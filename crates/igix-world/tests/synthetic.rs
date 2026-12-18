@@ -69,7 +69,7 @@ fn synthetic_world_is_deterministic_and_exposes_provisional_markers() {
 
     assert_eq!(sampler, TextureSampler::model());
     assert_eq!(sampler.address_u, TextureAddressMode::Repeat);
-    assert_eq!(sampler.mip_filter, TextureFilterMode::Nearest);
+    assert_eq!(sampler.mip_filter, TextureFilterMode::Linear);
 }
 
 fn assert_anchor_and_stats(scene: &WorldScene) {

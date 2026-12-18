@@ -973,7 +973,7 @@ id = "render.texture_sampling"
 title = "Texture sampling and mip selection"
 area = "render"
 status = "provisional"
-summary = "Expand textures to 8-bit, generate mip chains from decoded pixels and use linear min/mag with nearest-mip sampling."
+summary = "Expand textures to 8-bit, generate mip chains from decoded pixels and use linear min/mag/mip sampling."
 source_refs = ["decision:11", "research:7"]
 implementation = [
   "crates/igix-render/src/image.rs",
@@ -981,11 +981,11 @@ implementation = [
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-render/src/tests/image.rs::textures_upload_display_space_bytes_with_box_filtered_mips_and_sampler_policy" },
-  { tier = "unit", reference = "crates/igix-render/src/tests/image.rs::fallback_and_terrain_sampler_policies_map_to_clamped_linear_nearest_mip" },
+  { tier = "unit", reference = "crates/igix-render/src/tests/image.rs::fallback_and_terrain_sampler_policies_map_to_clamped_linear_filtering" },
   { tier = "corpus", reference = "crates/igix-render/tests/corpus.rs::level1_render_scene_plan_matches_world_invariants" },
 ]
 provisional_notes = [
-  "Mip content uses CPU 2x2 box averaging; nearest-mip behaviour, odd-size filtering and sampled display bytes await retail comparison.",
+  "Mip content uses CPU 2x2 box averaging and linear min/mag/mip selection follows the fixed-function mesh and terrain pass states; odd-size filtering and sampled display bytes await retail comparison.",
 ]
 
 [[capability]]

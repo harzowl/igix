@@ -128,26 +128,26 @@ pub struct TextureSampler {
 }
 
 impl TextureSampler {
-    /// Returns the repeating linear-min/mag nearest-mip model sampler.
+    /// Returns the repeating linear-filtered model sampler.
     #[must_use]
     pub fn model() -> Self {
-        Self::linear_nearest(TextureAddressMode::Repeat)
+        Self::linear(TextureAddressMode::Repeat)
     }
 
-    /// Returns the clamped linear-min/mag nearest-mip terrain and lightmap sampler.
+    /// Returns the clamped linear-filtered terrain and lightmap sampler.
     #[must_use]
     pub fn terrain() -> Self {
-        Self::linear_nearest(TextureAddressMode::ClampToEdge)
+        Self::linear(TextureAddressMode::ClampToEdge)
     }
 
-    /// Builds the baseline linear filter pair with one address mode on both axes.
-    fn linear_nearest(address: TextureAddressMode) -> Self {
+    /// Builds the linear min/mag/mip filter pair with one address mode on both axes.
+    fn linear(address: TextureAddressMode) -> Self {
         Self {
             address_u: address,
             address_v: address,
             min_filter: TextureFilterMode::Linear,
             mag_filter: TextureFilterMode::Linear,
-            mip_filter: TextureFilterMode::Nearest,
+            mip_filter: TextureFilterMode::Linear,
         }
     }
 }
