@@ -480,6 +480,35 @@ def check_repository(root: Path) -> list[str]:
     return errors
 
 
+def closure_errors(root: Path) -> list[str]:
+    """Return first-slice closure errors for not-started capabilities."""
+    errors: list[str] = []
+    ledger = _load_toml(errors, root, LEDGER_PATH)
+
+    if ledger is None:
+        return errors
+
+    capabilities_raw = ledger.get("capability")
+
+    if not isinstance(capabilities_raw, list) or not capabilities_raw:
+        errors.append(f"{LEDGER_PATH}: closure requires a non-empty capability array")
+
+        return errors
+
+    for index, raw in enumerate(capabilities_raw):
+        if not isinstance(raw, dict):
+            continue
+
+        capability_id = raw.get("id", f"capability[{index}]")
+
+        if raw.get("status") == "not-started":
+            errors.append(
+                f"{LEDGER_PATH} {capability_id}: closure cannot include not-started capabilities"
+            )
+
+    return errors
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run the parity checker against a repository root."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -489,8 +518,16 @@ def main(argv: list[str] | None = None) -> int:
         default=Path.cwd(),
         help="repository root containing parity/ledger.toml",
     )
+    parser.add_argument(
+        "--closure",
+        action="store_true",
+        help="also require every seeded capability to be provisional or confirmed",
+    )
     args = parser.parse_args(argv)
     errors = check_repository(args.root)
+
+    if args.closure:
+        errors.extend(closure_errors(args.root))
 
     if errors:
         for error in errors:
@@ -498,7 +535,10 @@ def main(argv: list[str] | None = None) -> int:
 
         return 1
 
-    print("parity: ok")
+    if args.closure:
+        print("parity closure: ok")
+    else:
+        print("parity: ok")
 
     return 0
 

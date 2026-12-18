@@ -8,7 +8,7 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
-from tools.parity.check import check_repository, main
+from tools.parity.check import check_repository, closure_errors, main
 
 BASIC_CAPABILITY = """\
 schema = 1
@@ -170,6 +170,36 @@ source_refs = ["research:4"]
             errors = check_repository(root)
 
         self.assertTrue(any("was not found" in error for error in errors))
+
+    def test_closure_rejects_not_started_capability(self) -> None:
+        directory, root = self.make_repo(BASIC_CAPABILITY)
+
+        with directory:
+            errors = closure_errors(root)
+
+        self.assertEqual(
+            errors,
+            [
+                "parity/ledger.toml formats.test.reader: closure cannot include not-started capabilities"
+            ],
+        )
+
+    def test_closure_accepts_provisional_capability(self) -> None:
+        directory, root = self.make_repo(
+            PROVISIONAL_CAPABILITY, source="fn reader_reads_header() {}\n"
+        )
+
+        with directory:
+            self.assertEqual(closure_errors(root), [])
+
+            stdout = io.StringIO()
+            stderr = io.StringIO()
+
+            with redirect_stdout(stdout), redirect_stderr(stderr):
+                self.assertEqual(main(["--root", str(root), "--closure"]), 0)
+
+            self.assertEqual(stdout.getvalue().strip(), "parity closure: ok")
+            self.assertEqual(stderr.getvalue(), "")
 
     def test_cli_reports_success_and_failure(self) -> None:
         directory, root = self.make_repo(BASIC_CAPABILITY)
