@@ -34,6 +34,7 @@
       devShells = forAllSystems (pkgs: {
         default = pkgs.mkShell {
           packages = with pkgs; [
+            cargo-deny
             nixfmt
             prettier
             python3

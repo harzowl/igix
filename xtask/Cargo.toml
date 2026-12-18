@@ -1,0 +1,12 @@
+[package]
+name = "xtask"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[dependencies]
+agent-rules-checks = { version = "0.1.0", path = "../docs/agent-rules/helpers/rust/xtask-checks" }
+
+[lints]
+workspace = true
