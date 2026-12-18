@@ -1,0 +1,233 @@
+//! MEF model meshes, MTP model mappings and render-local static placements.
+
+mod catalog;
+mod mesh;
+mod placement;
+
+use std::collections::HashMap;
+
+use igix_assets::ResourceStore;
+use igix_core::{EnginePosition, RawPosition, RenderPosition};
+use igix_mission::MissionData;
+
+use crate::error::WorldError;
+use crate::geometry::{AxisAlignedBounds, SceneNormal, SceneTransform};
+use crate::material::MaterialDrawState;
+use crate::texture::{SceneTexture, TextureCoordinate};
+
+pub(crate) use catalog::load_mtp_catalog;
+
+/// Placement category naming the mission task family that spawned a model.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PlacementKind {
+    /// Static `Building` task.
+    Building,
+
+    /// Static `EditRigidObj` task.
+    RigidObject,
+
+    /// Static `Door` task placed at its start position.
+    Door,
+}
+
+/// One model vertex converted into model-local engine metres.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ModelVertex {
+    /// Model-local position in engine metres.
+    pub position: RenderPosition,
+
+    /// Normalized model-local engine normal.
+    pub normal: SceneNormal,
+
+    /// Primary texture coordinate set.
+    pub uv: TextureCoordinate,
+
+    /// Secondary format-3 texture coordinate set when present.
+    pub secondary_uv: Option<TextureCoordinate>,
+
+    /// White display-space vertex colour before legacy lighting.
+    pub colour: igix_formats_loop::Rgba8,
+}
+
+/// One per-material REND section mesh shared across model placements.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ModelMeshSection {
+    /// Material slot index, or `None` for the `0xffff` untextured sentinel.
+    pub texture_slot: Option<u16>,
+
+    /// Texture stem resolved through the model's MTP material list.
+    pub texture_name: Option<String>,
+
+    /// Index into the scene model texture table when textured.
+    pub texture_index: Option<usize>,
+
+    /// Section-local vertices in model-local engine metres.
+    pub vertices: Vec<ModelVertex>,
+
+    /// Triangle indices relative to this section's vertex vector.
+    pub indices: Vec<u32>,
+
+    /// Section-local bounds, or `None` for an empty section.
+    pub bounds: Option<AxisAlignedBounds>,
+
+    /// Original REND section header bytes preserved for opaque state words.
+    pub raw_header: Vec<u8>,
+
+    /// Baseline legacy draw state for this material section.
+    pub draw_state: MaterialDrawState,
+}
+
+/// One decoded shared model mesh with its material sections.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ModelMesh {
+    /// Model stem matching the placement task string.
+    pub model_name: String,
+
+    /// Per-material sections in REND chain order.
+    pub sections: Vec<ModelMeshSection>,
+
+    /// Bounds covering all model-local vertices.
+    pub bounds: Option<AxisAlignedBounds>,
+
+    /// Maximum distance from the model origin to any vertex.
+    pub bounding_radius: f32,
+}
+
+/// One static model placement in render-local space.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ModelPlacement {
+    /// Mission task family that produced this placement.
+    pub kind: PlacementKind,
+
+    /// Model stem copied from the placement task.
+    pub model_name: String,
+
+    /// Index into the scene model mesh table.
+    pub mesh_index: usize,
+
+    /// Typed task's stable raw task index.
+    pub raw_task_index: usize,
+
+    /// Render-local translation and rotation applied to the shared model mesh.
+    pub transform: SceneTransform,
+
+    /// Source raw placement position before origin rebasing.
+    pub source_position: RawPosition,
+
+    /// Render-local axis-aligned bounds used for culling and fog inputs.
+    pub render_bounds: AxisAlignedBounds,
+
+    /// Model-local bounding radius used for per-object fog range inputs.
+    pub local_radius: f32,
+}
+
+/// Loaded model meshes, placements and texture table for one mission.
+pub(crate) struct ModelLoad {
+    /// Unique loaded model meshes in first-placement order.
+    pub models: Vec<ModelMesh>,
+
+    /// Static placements sorted by raw task index.
+    pub placements: Vec<ModelPlacement>,
+
+    /// Unique loaded model textures in first-reference order.
+    pub textures: Vec<SceneTexture>,
+
+    /// Total sections across unique loaded models.
+    pub section_count: usize,
+}
+
+/// Collector state passed through model resolution.
+struct ModelTables {
+    /// Loaded scene output under construction.
+    load: ModelLoad,
+
+    /// Model stems already resolved to mesh indices.
+    model_indices: HashMap<String, usize>,
+
+    /// Texture stems already resolved to texture indices.
+    texture_indices: HashMap<String, usize>,
+}
+
+impl ModelTables {
+    /// Creates empty model tables sized for the mission placement count.
+    fn new(placement_count: usize) -> Self {
+        Self {
+            load: ModelLoad {
+                models: Vec::new(),
+                placements: Vec::with_capacity(placement_count),
+                textures: Vec::new(),
+                section_count: 0,
+            },
+            model_indices: HashMap::new(),
+            texture_indices: HashMap::new(),
+        }
+    }
+
+    /// Loads or reuses one model mesh and its texture references.
+    fn resolve_model_index(
+        &mut self,
+        model_name: &str,
+        catalog: &HashMap<String, Vec<String>>,
+        store: &ResourceStore,
+    ) -> Result<usize, WorldError> {
+        let key = model_name.to_ascii_uppercase();
+
+        if let Some(index) = self.model_indices.get(&key) {
+            return Ok(*index);
+        }
+
+        let texture_names = catalog.get(&key).ok_or_else(|| {
+            WorldError::context(
+                crate::error::WorldErrorKind::MissingModelMapping,
+                model_name,
+                "model stem is absent from the level and common MTP packages",
+            )
+        })?;
+        let bytes = store
+            .read_archive(&format!("LOCAL:models/{model_name}.mef"))
+            .map_err(|error| WorldError::from_asset(&error))?;
+        let mesh = mesh::parse_model_mesh(
+            model_name,
+            &bytes,
+            texture_names,
+            store,
+            &mut self.load.textures,
+            &mut self.texture_indices,
+        )?;
+        let index = self.load.models.len();
+
+        self.load.section_count += mesh.sections.len();
+        self.load.models.push(mesh);
+        self.model_indices.insert(key, index);
+
+        Ok(index)
+    }
+}
+
+/// Loads all unique model meshes and placements for the mission.
+pub(crate) fn load_models(
+    mission: &MissionData,
+    store: &ResourceStore,
+    catalog: &HashMap<String, Vec<String>>,
+    origin_engine: EnginePosition,
+) -> Result<ModelLoad, WorldError> {
+    let mut pending = placement::collect_pending_placements(mission);
+
+    pending.sort_by_key(|entry| entry.raw_task_index);
+
+    let mut tables = ModelTables::new(pending.len());
+
+    for entry in pending {
+        let mesh_index = tables.resolve_model_index(&entry.model_name, catalog, store)?;
+        let placement = placement::build_placement(
+            entry,
+            mesh_index,
+            &tables.load.models[mesh_index],
+            origin_engine,
+        );
+
+        tables.load.placements.push(placement);
+    }
+
+    Ok(tables.load)
+}

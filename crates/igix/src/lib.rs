@@ -21,6 +21,9 @@ pub use igix_qvm as qvm;
 /// Generated viewer settings schema and loader.
 pub use igix_settings as settings;
 
+/// Bevy-free static world and scene assembly.
+pub use igix_world as world;
+
 /// Game data formats.
 pub mod formats {
     /// ILFF resource archives and chunk containers.

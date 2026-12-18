@@ -18,6 +18,7 @@ igix-formats-terrain = { version = "0.1.0", path = "../igix-formats-terrain" }
 igix-mission = { version = "0.1.0", path = "../igix-mission" }
 igix-qvm = { version = "0.1.0", path = "../igix-qvm" }
 igix-settings = { version = "0.1.0", path = "../igix-settings" }
+igix-world = { version = "0.1.0", path = "../igix-world" }
 
 [lints]
 workspace = true

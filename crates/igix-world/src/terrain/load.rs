@@ -1,0 +1,276 @@
+//! Terrain file loading and scene assembly from parsed terrain inputs.
+
+use igix_assets::{ResourceStore, SharedBytes};
+use igix_core::RawPosition;
+use igix_formats_terrain::{
+    BitmapGrid, HeightGrid, TerrainControlTree, TerrainGeometry, TerrainLightmaps,
+};
+use igix_mission::MissionData;
+
+use crate::error::WorldError;
+use crate::material::TerrainPassStates;
+use crate::texture::{Rgba8, SceneTexture, decode_terrain_atlas};
+
+use super::{TerrainMeshGroup, TerrainScene, control, lightmaps, materials, mesh};
+
+/// Terrain outputs and measured structural counters for world statistics.
+pub(crate) struct TerrainLoad {
+    /// Assembled static terrain scene.
+    pub scene: TerrainScene,
+
+    /// Decoded 128x128 terrain atlas textures.
+    pub textures: Vec<SceneTexture>,
+
+    /// Decoded indexed lightmap textures in `.lmp` chunk order.
+    pub lightmap_textures: Vec<SceneTexture>,
+
+    /// Number of control cells including the null slot.
+    pub control_cell_count: usize,
+
+    /// Number of traversal leaf cells carrying geometry groups.
+    pub leaf_count: usize,
+
+    /// Number of distinct parsed `.cmd` geometry blocks.
+    pub geometry_block_count: usize,
+
+    /// Sum of triangle words across all distinct geometry blocks.
+    pub triangle_count: usize,
+
+    /// Sum of vertices across all distinct geometry blocks.
+    pub vertex_count: usize,
+
+    /// Sum of group-B reference vertices across all distinct geometry blocks.
+    pub group_b_vertex_count: usize,
+
+    /// Number of generated leaf/material mesh groups.
+    pub mesh_group_count: usize,
+
+    /// Sum of triangle counts across generated mesh groups.
+    pub mesh_triangle_count: usize,
+}
+
+/// Owned loose terrain bytes for one mission level.
+struct TerrainFiles {
+    /// Level terrain directory used in logical error inputs.
+    directory: String,
+
+    /// `.ctr` control cell table bytes.
+    ctr: SharedBytes,
+
+    /// `.cmd` geometry block bytes.
+    cmd: SharedBytes,
+
+    /// `.bit` bitmap grid bytes.
+    bit: SharedBytes,
+
+    /// `.hmp` height grid bytes.
+    hmp: SharedBytes,
+
+    /// `.lmp` indexed lightmap sequence bytes.
+    lmp: SharedBytes,
+
+    /// `.tex` terrain atlas bytes.
+    tex: SharedBytes,
+}
+
+/// Parsed terrain tables borrowing the owned terrain file bytes.
+struct ParsedTerrain<'a> {
+    /// Parsed control tree.
+    tree: TerrainControlTree<'a>,
+
+    /// Decoded control-cell geometry blocks paired with the control tree.
+    geometry: TerrainGeometry<'a>,
+
+    /// Parsed bitmap grid table.
+    bitmaps: BitmapGrid<'a>,
+
+    /// Parsed height grid table.
+    heights: HeightGrid<'a>,
+
+    /// Parsed lightmap chunk table.
+    lightmaps: TerrainLightmaps<'a>,
+
+    /// Decoded terrain atlas textures.
+    textures: Vec<SceneTexture>,
+}
+
+/// Intermediate scene pieces used to build the final load record.
+struct AssembleOutput {
+    /// Final terrain load result.
+    load: TerrainLoad,
+}
+
+/// Loads and assembles all static terrain files for one mission level.
+pub(crate) fn load_terrain(
+    mission: &MissionData,
+    store: &ResourceStore,
+    level_path: &str,
+    origin_raw: RawPosition,
+    palette: &[Rgba8],
+) -> Result<TerrainLoad, WorldError> {
+    let files = read_terrain_files(store, level_path)?;
+    let parsed = parse_terrain(&files)?;
+
+    if parsed.textures.is_empty() {
+        let input = format!("{}/terrain.tex", files.directory);
+
+        return Err(WorldError::terrain(
+            &input,
+            "terrain atlas has no texture blocks",
+        ));
+    }
+
+    AssembleOutput::build(mission, &parsed, palette, origin_raw).map(|output| output.load)
+}
+
+/// Reads all six required loose terrain files from the resource store.
+fn read_terrain_files(store: &ResourceStore, level_path: &str) -> Result<TerrainFiles, WorldError> {
+    let directory = format!("{level_path}/terrain");
+
+    Ok(TerrainFiles {
+        ctr: read_member(store, &directory, "ctr")?,
+        cmd: read_member(store, &directory, "cmd")?,
+        bit: read_member(store, &directory, "bit")?,
+        hmp: read_member(store, &directory, "hmp")?,
+        lmp: read_member(store, &directory, "lmp")?,
+        tex: read_member(store, &directory, "tex")?,
+        directory,
+    })
+}
+
+/// Reads one required terrain file by directory and extension.
+fn read_member(
+    store: &ResourceStore,
+    directory: &str,
+    extension: &str,
+) -> Result<SharedBytes, WorldError> {
+    let path = format!("{directory}/terrain.{extension}");
+    let bytes = store
+        .read_loose(&path)
+        .map_err(|error| WorldError::from_asset(&error))?;
+
+    Ok(bytes)
+}
+
+/// Parses and cross-validates terrain files while their bytes stay alive.
+fn parse_terrain(files: &TerrainFiles) -> Result<ParsedTerrain<'_>, WorldError> {
+    let directory = &files.directory;
+    let ctr_path = format!("{directory}/terrain.ctr");
+    let cmd_path = format!("{directory}/terrain.cmd");
+    let tree = TerrainControlTree::parse(&files.ctr)
+        .map_err(|error| WorldError::from_terrain(&ctr_path, &error))?;
+    let geometry = TerrainGeometry::parse(&files.cmd)
+        .map_err(|error| WorldError::from_terrain(&cmd_path, &error))?;
+
+    tree.validate_geometry(&geometry)
+        .map_err(|error| WorldError::from_terrain(&ctr_path, &error))?;
+
+    let bitmaps = BitmapGrid::parse(&files.bit)
+        .map_err(|error| WorldError::from_terrain(&format!("{directory}/terrain.bit"), &error))?;
+    let heights = HeightGrid::parse(&files.hmp)
+        .map_err(|error| WorldError::from_terrain(&format!("{directory}/terrain.hmp"), &error))?;
+    let lightmaps = TerrainLightmaps::parse(&files.lmp)
+        .map_err(|error| WorldError::from_terrain(&format!("{directory}/terrain.lmp"), &error))?;
+    let const_path = format!("{directory}/terrain.tex");
+    let textures = decode_terrain_atlas(&files.tex, &const_path)?;
+
+    Ok(ParsedTerrain {
+        tree,
+        geometry,
+        bitmaps,
+        heights,
+        lightmaps,
+        textures,
+    })
+}
+
+/// Sums unique geometry block counts and spans into one statistics record.
+struct BlockTotals {
+    /// Distinct block count.
+    blocks: usize,
+
+    /// Sum of parsed triangle words.
+    triangles: usize,
+
+    /// Sum of parsed vertices.
+    vertices: usize,
+
+    /// Sum of group-B reference vertices.
+    group_b_vertices: usize,
+}
+
+impl BlockTotals {
+    /// Counts block geometry once over the full parsed geometry table.
+    fn measure(geometry: &TerrainGeometry<'_>) -> Self {
+        let blocks = geometry.blocks();
+
+        Self {
+            blocks: blocks.len(),
+            triangles: blocks.iter().map(|block| block.triangles().len()).sum(),
+            vertices: blocks.iter().map(|block| block.vertices().len()).sum(),
+            group_b_vertices: blocks.iter().map(|block| block.group_b_count()).sum(),
+        }
+    }
+}
+
+impl AssembleOutput {
+    /// Builds mesh groups and final scene data from parsed terrain inputs.
+    fn build(
+        mission: &MissionData,
+        parsed: &ParsedTerrain<'_>,
+        palette: &[Rgba8],
+        origin_raw: RawPosition,
+    ) -> Result<Self, WorldError> {
+        let material_setup = materials::build_materials(
+            mission,
+            &parsed.bitmaps,
+            &parsed.heights,
+            parsed.textures.len(),
+        )?;
+        let lightmap_setup = lightmaps::build_lightmaps(mission, &parsed.lightmaps, palette)?;
+        let control = control::build_cells(&parsed.tree, &parsed.geometry, origin_raw)?;
+        let mesh_groups = mesh::build_mesh_groups(
+            &control.cells,
+            &parsed.geometry,
+            &material_setup,
+            &parsed.bitmaps,
+            &lightmap_setup.placements,
+            origin_raw,
+        )?;
+        let (mesh_group_count, mesh_triangle_count) = count_mesh_groups(&mesh_groups);
+        let totals = BlockTotals::measure(&parsed.geometry);
+        let textures = parsed.textures.clone();
+
+        Ok(Self {
+            load: TerrainLoad {
+                scene: TerrainScene {
+                    cells: control.cells,
+                    mesh_groups,
+                    tile_maps: material_setup.tile_maps,
+                    materials: material_setup.materials,
+                    modifiers: material_setup.modifiers,
+                    height_maps: material_setup.height_maps,
+                    lightmaps: lightmap_setup.placements,
+                    pass_states: TerrainPassStates::baseline(),
+                },
+                textures,
+                lightmap_textures: lightmap_setup.textures,
+                control_cell_count: control.control_cell_count,
+                leaf_count: control.leaf_count,
+                geometry_block_count: totals.blocks,
+                triangle_count: totals.triangles,
+                vertex_count: totals.vertices,
+                group_b_vertex_count: totals.group_b_vertices,
+                mesh_group_count,
+                mesh_triangle_count,
+            },
+        })
+    }
+}
+
+/// Counts generated groups and their duplicated triangle-list totals.
+fn count_mesh_groups(groups: &[TerrainMeshGroup]) -> (usize, usize) {
+    let triangles = groups.iter().map(|group| group.indices.len() / 3).sum();
+
+    (groups.len(), triangles)
+}

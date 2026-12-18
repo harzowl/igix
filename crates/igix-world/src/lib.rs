@@ -1,0 +1,43 @@
+#![deny(unsafe_code)]
+
+//! Bevy-free static world assembly from extracted mission records and assets.
+//!
+//! The crate turns mission placements, terrain scripts, sky tasks and lighting
+//! keyframes into deterministic CPU scene data: shared per-section model
+//! meshes, rebased render-local transforms, oriented terrain control cells and
+//! multi-pass terrain groups, decoded textures, lightmap ramps, sky parameters
+//! and static mission-start lighting. It never imports Bevy or window types.
+
+mod error;
+mod geometry;
+mod lighting;
+mod material;
+mod model;
+mod scene;
+mod sky;
+mod terrain;
+mod texture;
+
+pub use error::{WorldError, WorldErrorKind};
+pub use geometry::{
+    AxisAlignedBounds, ProvisionalMarker, SceneDirection, SceneNormal, SceneRotation,
+    SceneTransform,
+};
+pub use lighting::{
+    DirectionalLightState, GlobalLightBaseState, LightingScene, StaticLightCategory,
+};
+pub use material::{
+    AlphaTest, BlendMode, CullMode, MaterialDrawState, SceneColor, TerrainPass, TerrainPassStates,
+    TextureAddressMode, TextureFilterMode, TextureSampler,
+};
+pub use model::{ModelMesh, ModelMeshSection, ModelPlacement, ModelVertex, PlacementKind};
+pub use scene::{PlayerSpawn, WorldScene, WorldStats, build_world, load_world};
+pub use sky::{SkyCloudLayer, SkyScene};
+pub use terrain::{
+    TerrainCell, TerrainHeightMapPlacement, TerrainLightmapBinding, TerrainLightmapPlacement,
+    TerrainMeshGroup, TerrainMeshVertex, TerrainModifierPlacement, TerrainScene,
+};
+pub use texture::{Rgba8, SceneTexture, TextureCoordinate};
+
+#[cfg(test)]
+mod tests;

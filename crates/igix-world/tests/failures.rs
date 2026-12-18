@@ -1,0 +1,191 @@
+//! Synthetic failure tests for malformed extractor outputs and fixture files.
+
+mod support;
+
+use igix_core::{DiagnosticStage, MissionPath};
+use igix_mission::{MissionData, ObjectPosition};
+use igix_test_support::build_ilff_archive;
+use igix_world::{WorldErrorKind, build_world, load_world};
+
+fn build_error_kind(files: &[(String, Vec<u8>)], mission: &MissionData) -> WorldErrorKind {
+    let (temp, root) = support::data::write_case(files);
+    let kind = build_world(&root, mission)
+        .expect_err("world assembly should fail")
+        .kind();
+
+    drop(temp);
+
+    kind
+}
+
+fn build_error(files: &[(String, Vec<u8>)], mission: &MissionData) -> igix_world::WorldError {
+    let (temp, root) = support::data::write_case(files);
+    let error = build_world(&root, mission).expect_err("world assembly should fail");
+
+    drop(temp);
+
+    error
+}
+
+#[test]
+fn missing_spawn_and_malformed_records_fail_as_scene_errors() {
+    let files = support::data::default_files();
+    let mut mission = support::default_mission();
+
+    mission.human_players.clear();
+    assert_eq!(
+        build_error_kind(&files, &mission),
+        WorldErrorKind::MissingContext
+    );
+
+    let mut mission = support::default_mission();
+
+    mission.buildings[0].model = "missing_model".to_owned();
+    assert_eq!(
+        build_error_kind(&files, &mission),
+        WorldErrorKind::MissingModelMapping
+    );
+
+    let mut mission = support::default_mission();
+
+    mission.human_players[0].position = ObjectPosition {
+        x: f32::NAN,
+        y: 0.0,
+        z: 0.0,
+    };
+    assert_eq!(
+        build_error_kind(&files, &mission),
+        WorldErrorKind::InvalidScene
+    );
+
+    let mut mission = support::default_mission();
+
+    mission.flat_skies.clear();
+    assert_eq!(
+        build_error_kind(&files, &mission),
+        WorldErrorKind::MissingContext
+    );
+}
+
+#[test]
+fn terrain_table_and_modifier_mismatches_fail_closed() {
+    let files = support::data::default_files();
+    let mut mission = support::default_mission();
+
+    mission.terrain.tile_maps[0].tiles[0] = 7;
+    assert_eq!(
+        build_error_kind(&files, &mission),
+        WorldErrorKind::InvalidTerrain
+    );
+
+    let mut mission = support::default_mission();
+
+    mission.texture_modifiers[0].material_index = 9;
+    assert_eq!(
+        build_error_kind(&files, &mission),
+        WorldErrorKind::InvalidTerrain
+    );
+
+    let mut mission = support::default_mission();
+
+    mission.texture_modifiers[0].size = 64;
+    assert_eq!(
+        build_error_kind(&files, &mission),
+        WorldErrorKind::InvalidTerrain
+    );
+
+    let mut mission = support::default_mission();
+
+    mission.terrain_light_maps[0].size = 32;
+    assert_eq!(
+        build_error_kind(&files, &mission),
+        WorldErrorKind::InvalidTerrain
+    );
+}
+
+fn missing_asset_kind(mission: &MissionData, path: &str) -> WorldErrorKind {
+    let mut files = support::data::default_files();
+
+    support::data::replace_file(&mut files, path, build_ilff_archive(&[]));
+
+    build_error_kind(&files, mission)
+}
+
+fn missing_file_kind(mission: &MissionData, path: &str) -> WorldErrorKind {
+    let mut files = support::data::default_files();
+
+    support::data::remove_file(&mut files, path);
+
+    build_error_kind(&files, mission)
+}
+
+#[test]
+fn missing_archives_resources_and_textures_report_asset_failures() {
+    let mission = support::default_mission();
+
+    assert_eq!(
+        missing_file_kind(&mission, support::data::COMMON_MODEL_PATH),
+        WorldErrorKind::Asset
+    );
+    assert_eq!(
+        missing_file_kind(&mission, support::data::SKY_TEXTURE_PATH),
+        WorldErrorKind::Asset
+    );
+    assert_eq!(
+        missing_asset_kind(&mission, support::data::MODEL_PATH),
+        WorldErrorKind::Asset
+    );
+    assert_eq!(
+        missing_asset_kind(&mission, support::data::TEXTURE_PATH),
+        WorldErrorKind::Asset
+    );
+}
+
+#[test]
+fn malformed_model_terrain_and_skinned_model_fail_with_format_or_scene_kind() {
+    let mission = support::default_mission();
+    let mut files = support::data::default_files();
+    let bad_model = build_ilff_archive(&[("LOCAL:models/prop.mef", b"BODY", b"bad")]);
+
+    support::data::replace_file(&mut files, support::data::MODEL_PATH, bad_model);
+
+    let error = build_error(&files, &mission);
+
+    assert_eq!(error.kind(), WorldErrorKind::Format);
+    assert_eq!(error.stage(), DiagnosticStage::Format);
+
+    let mut files = support::data::default_files();
+    let skinned = support::data::skinned_empty_model_bytes();
+    let skinned_archive = build_ilff_archive(&[("LOCAL:models/prop.mef", b"BODY", &skinned)]);
+
+    support::data::replace_file(&mut files, support::data::MODEL_PATH, skinned_archive);
+    assert_eq!(
+        build_error_kind(&files, &mission),
+        WorldErrorKind::UnsupportedModelFormat
+    );
+
+    let mut files = support::data::default_files();
+
+    support::data::replace_file(
+        &mut files,
+        "missions/location0/level1/terrain/terrain.cmd",
+        vec![0; 3],
+    );
+
+    let error = build_error(&files, &mission);
+
+    assert_eq!(error.kind(), WorldErrorKind::Format);
+    assert!(error.input().ends_with("terrain.cmd"));
+}
+
+#[test]
+fn load_world_reports_missing_mission_script_as_mission_failure() {
+    let (temp, root) = support::data::write_case(&support::data::default_files());
+    let mission_path = MissionPath::parse("location0/level1").expect("mission path");
+    let error = load_world(&root, &mission_path).expect_err("missing mission.qvm");
+
+    assert_eq!(error.kind(), WorldErrorKind::Mission);
+    assert_eq!(error.input(), "missions/location0/level1/mission.qvm");
+
+    drop(temp);
+}
