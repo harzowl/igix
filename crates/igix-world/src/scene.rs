@@ -232,7 +232,7 @@ pub fn build_world(root: &DataRoot, mission: &MissionData) -> Result<WorldScene,
 
     crate::baked_light::bake_unbound_lighting(
         &mut models.placements,
-        &mut models.models,
+        &models.models,
         &terrain.scene,
         &terrain.lightmap_textures,
         &lighting,

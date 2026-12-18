@@ -22,13 +22,12 @@ const WHITE: Rgba8 = Rgba8 {
 /// Applies terrain-lightmap baked lighting to placements without `.olm` pages.
 pub(crate) fn bake_unbound_lighting(
     placements: &mut [ModelPlacement],
-    models: &mut [ModelMesh],
+    models: &[ModelMesh],
     terrain: &TerrainScene,
     lightmap_textures: &[SceneTexture],
     lighting: &LightingScene,
     origin_raw: RawPosition,
 ) {
-    let usage = mesh_usage(placements, models.len());
     let sampler = LightmapSampler {
         terrain,
         textures: lightmap_textures,
@@ -41,64 +40,49 @@ pub(crate) fn bake_unbound_lighting(
             continue;
         }
 
-        let mesh_index = placement.mesh_index;
+        let Some(mesh) = models.get(placement.mesh_index) else {
+            continue;
+        };
 
-        if usage.get(mesh_index).copied().unwrap_or(0) == 1 {
-            let transform = placement.transform;
-
-            bake_mesh_vertices(&mut models[mesh_index], &transform, &sampler);
-            placement.baked_light = None;
-        } else {
-            let centre = bounds_centre(placement.render_bounds);
-
-            placement.baked_light = Some(sampler.sample(centre));
-        }
+        placement.baked_vertex_colours = Some(bake_placement(mesh, &placement.transform, &sampler));
     }
 }
 
-/// Counts how many placements reference each shared model mesh index.
-fn mesh_usage(placements: &[ModelPlacement], model_count: usize) -> Vec<usize> {
-    let mut usage = vec![0_usize; model_count];
-
-    for placement in placements {
-        if let Some(count) = usage.get_mut(placement.mesh_index) {
-            *count += 1;
-        }
-    }
-
-    usage
-}
-
-/// Returns the centre point of a render-local bounding box.
-fn bounds_centre(bounds: crate::geometry::AxisAlignedBounds) -> RenderPosition {
-    RenderPosition {
-        x: (bounds.min.x + bounds.max.x) * 0.5,
-        y: (bounds.min.y + bounds.max.y) * 0.5,
-        z: (bounds.min.z + bounds.max.z) * 0.5,
-    }
-}
-
-/// Bakes sampled terrain light into every vertex colour of one unique mesh.
-fn bake_mesh_vertices(
-    mesh: &mut ModelMesh,
+/// Samples terrain lightmap lighting at every vertex of one unbound placement.
+fn bake_placement(
+    mesh: &ModelMesh,
     transform: &SceneTransform,
     sampler: &LightmapSampler<'_>,
-) {
-    for section in &mut mesh.sections {
-        section.draw_state.lighting_enabled = false;
+) -> Vec<Rgba8> {
+    let vertex_count: usize = mesh
+        .sections
+        .iter()
+        .map(|section| section.vertices.len())
+        .sum();
+    let mut colours = Vec::with_capacity(vertex_count);
 
-        for vertex in &mut section.vertices {
+    for section in &mesh.sections {
+        for vertex in &section.vertices {
             let world = transform.transform_point(vertex.position);
             let sampled = sampler.sample(world);
-            let alpha = vertex.colour.alpha;
 
-            vertex.colour = Rgba8 {
-                red: sampled.red,
-                green: sampled.green,
-                blue: sampled.blue,
-                alpha,
-            };
+            colours.push(modulate_colour(vertex.colour, sampled));
         }
+    }
+
+    colours
+}
+
+/// Multiplies one sampled display light colour into a source vertex colour.
+fn modulate_colour(base: Rgba8, sampled: Rgba8) -> Rgba8 {
+    let scale =
+        |left: u8, right: u8| -> u8 { ((u16::from(left) * u16::from(right) + 127) / 255) as u8 };
+
+    Rgba8 {
+        red: scale(base.red, sampled.red),
+        green: scale(base.green, sampled.green),
+        blue: scale(base.blue, sampled.blue),
+        alpha: base.alpha,
     }
 }
 

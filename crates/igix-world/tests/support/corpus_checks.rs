@@ -1,5 +1,7 @@
 //! Shared corpus assertions for level 1 static world checks.
 
+mod object_lightmaps;
+
 use igix_mission::MissionData;
 use igix_world::{PlacementKind, TerrainPass, WorldScene};
 
@@ -141,7 +143,7 @@ pub fn verify_models(scene: &WorldScene, data: &MissionData) {
     verify_placement_counts(scene);
     verify_model_meshes(scene);
     verify_alpha_section_states(scene);
-    verify_object_lightmaps(scene);
+    object_lightmaps::verify_object_lightmaps(scene);
 }
 
 /// Checks placement counts for each task family in the level-1 scene.
@@ -225,74 +227,8 @@ fn verify_model_meshes(scene: &WorldScene) {
             && placement.render_bounds.min.z <= placement.render_bounds.max.z
     }));
     assert!(scene.placements.iter().all(|placement| {
-        let model = &scene.models[placement.mesh_index];
-        placement.lightmap.is_some()
-            || placement.baked_light.is_some()
-            || model
-                .sections
-                .iter()
-                .all(|section| !section.draw_state.lighting_enabled)
+        placement.lightmap.is_some() || placement.baked_vertex_colours.is_some()
     }));
-}
-
-fn verify_object_lightmaps(scene: &WorldScene) {
-    let lightmapped = scene
-        .placements
-        .iter()
-        .filter(|placement| placement.lightmap.is_some())
-        .count();
-
-    assert_eq!(lightmapped, 533);
-    assert!(scene.object_lightmap_textures.iter().all(|texture| {
-        texture.width > 0
-            && texture.height > 0
-            && texture.pixels.len() == (texture.width * texture.height) as usize
-            && texture.pixels.iter().all(|pixel| pixel.alpha == 255)
-    }));
-    assert!(scene.placements.iter().all(|placement| {
-        placement.lightmap.as_ref().is_none_or(|binding| {
-            !binding.page_texture_indices.is_empty()
-                && binding
-                    .page_texture_indices
-                    .iter()
-                    .all(|index| *index < scene.object_lightmap_textures.len())
-        })
-    }));
-
-    let security = scene
-        .placements
-        .iter()
-        .find(|placement| placement.raw_task_index == 569)
-        .expect("SecurityBuilding placement");
-    let binding = security
-        .lightmap
-        .as_ref()
-        .expect("SecurityBuilding lightmap");
-
-    assert_eq!(binding.logical_name, "obj00014");
-    assert_eq!(binding.ref_index, 0);
-    assert_eq!(binding.page_texture_indices, vec![0]);
-    assert_eq!(scene.object_lightmap_textures[0].width, 256);
-    assert_eq!(scene.object_lightmap_textures[0].height, 64);
-
-    let interior = scene
-        .placements
-        .iter()
-        .find(|placement| {
-            placement.raw_task_index == 569
-                && placement.kind == PlacementKind::Attachment
-                && placement.attachment_path == [0]
-        })
-        .expect("SecurityBuilding attachment");
-    let interior_binding = interior
-        .lightmap
-        .as_ref()
-        .expect("SecurityBuilding attachment lightmap");
-
-    assert_eq!(interior.model_name, "400_02_1");
-    assert_eq!(interior_binding.logical_name, "obj00014");
-    assert_eq!(interior_binding.ref_index, 41);
-    assert_eq!(interior_binding.page_texture_indices, vec![16]);
 }
 
 pub fn verify_terrain(scene: &WorldScene) {

@@ -180,8 +180,11 @@ pub struct ModelPlacement {
     /// Baked object lightmap binding for LOD 0 when one was resolved.
     pub lightmap: Option<ModelLightmapBinding>,
 
-    /// Baked terrain-lightmap tint for placements without `.olm` pages.
-    pub baked_light: Option<Rgba8>,
+    /// Baked terrain-lightmap vertex colours for placements without `.olm` pages.
+    ///
+    /// One display-space colour per vertex, flattened across model sections in
+    /// section and vertex order.
+    pub baked_vertex_colours: Option<Vec<Rgba8>>,
 
     /// Index chain through `ATTA` records from the owning task model.
     pub attachment_path: Vec<usize>,
