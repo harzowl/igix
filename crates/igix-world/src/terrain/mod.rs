@@ -9,12 +9,14 @@ use crate::material::{TerrainPass, TerrainPassStates};
 use crate::texture::TextureCoordinate;
 
 mod control;
+mod discards;
 mod lightmaps;
 mod load;
 mod materials;
 mod mesh;
 mod projection;
 
+pub use discards::TerrainDiscardPlacement;
 pub(crate) use lightmaps::{find_covering_placement, lightmap_uv};
 pub(crate) use load::{TerrainLoad, load_terrain};
 
@@ -238,6 +240,9 @@ pub struct TerrainScene {
     /// Snapped heightmap placements in task order.
     pub height_maps: Vec<TerrainHeightMapPlacement>,
 
+    /// Snapped terrain hole discard placements in task order.
+    pub discards: Vec<TerrainDiscardPlacement>,
+
     /// Lightmap placements in task order.
     pub lightmaps: Vec<TerrainLightmapPlacement>,
 
@@ -286,6 +291,18 @@ fn cell_geometry(
         half_extent,
         cell_bounds(center_local, half_extent),
     ))
+}
+
+/// Rejects non-finite task positions before snapping or sampling.
+pub(super) fn validate_finite_position(
+    position: igix_mission::ObjectPosition,
+    context: &str,
+) -> Result<(), WorldError> {
+    if position.x.is_finite() && position.y.is_finite() && position.z.is_finite() {
+        return Ok(());
+    }
+
+    Err(WorldError::terrain(context, "task position must be finite"))
 }
 
 /// Validates terrain table references shared by material and mesh builders.

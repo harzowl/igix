@@ -118,6 +118,7 @@ fn terrain() -> TerrainScene {
         lightmaps: Vec::new(),
         height_maps: Vec::new(),
         modifiers: Vec::new(),
+        discards: Vec::new(),
         materials: Vec::new(),
         tile_maps: Vec::new(),
         mesh_groups: Vec::new(),

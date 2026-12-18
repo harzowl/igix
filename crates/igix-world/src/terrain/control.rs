@@ -7,7 +7,7 @@ use igix_formats_terrain::{TerrainCell as ControlRecord, TerrainControlTree, Ter
 
 use crate::error::WorldError;
 use crate::geometry::raw_to_local;
-use crate::terrain::{TerrainCell, cell_bounds, cell_geometry};
+use crate::terrain::{TerrainCell, TerrainDiscardPlacement, cell_bounds, cell_geometry};
 
 mod render;
 
@@ -77,6 +77,7 @@ pub(crate) struct ControlBuild {
 pub(crate) fn build_cells(
     tree: &TerrainControlTree<'_>,
     geometry: &TerrainGeometry<'_>,
+    discards: &[TerrainDiscardPlacement],
     origin_raw: RawPosition,
     region_bounds: &crate::geometry::AxisAlignedBounds,
 ) -> Result<ControlBuild, WorldError> {
@@ -101,7 +102,8 @@ pub(crate) fn build_cells(
         .filter(|state| state.is_some_and(|entry| entry.leaf))
         .count();
     let cells = assemble_cells(tree, &states, &block_indices, origin_raw)?;
-    let render_cells = render::build_render_cells(tree, origin_raw, region_bounds, &block_indices)?;
+    let render_cells =
+        render::build_render_cells(tree, discards, origin_raw, region_bounds, &block_indices)?;
 
     Ok(ControlBuild {
         cells,

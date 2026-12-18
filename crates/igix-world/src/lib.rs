@@ -42,8 +42,9 @@ pub use model::{
 pub use scene::{PlayerSpawn, WorldScene, WorldStats, build_world, load_world};
 pub use sky::{SkyCloudLayer, SkyScene};
 pub use terrain::{
-    TerrainCell, TerrainHeightMapPlacement, TerrainLightmapBinding, TerrainLightmapPlacement,
-    TerrainMeshGroup, TerrainMeshVertex, TerrainModifierPlacement, TerrainScene,
+    TerrainCell, TerrainDiscardPlacement, TerrainHeightMapPlacement, TerrainLightmapBinding,
+    TerrainLightmapPlacement, TerrainMeshGroup, TerrainMeshVertex, TerrainModifierPlacement,
+    TerrainScene,
 };
 pub use texture::{Rgba8, SceneTexture, TextureCoordinate};
 

@@ -208,6 +208,7 @@ fn assert_terrain_tables(scene: &WorldScene) {
     assert_eq!(terrain.height_maps.len(), 1);
     assert_eq!(terrain.height_maps[0].normal_smooth, 8);
     assert_eq!(terrain.height_maps[0].blur_smooth, 7);
+    assert!(terrain.discards.is_empty());
     assert_eq!(terrain.lightmaps.len(), 1);
     assert_eq!(terrain.lightmaps[0].density, 16);
     assert!(approx(terrain.lightmaps[0].texel_offset, 0.5 / 16.0));

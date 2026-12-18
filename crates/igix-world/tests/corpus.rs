@@ -134,6 +134,63 @@ fn level1_terrain_lod_cut_covers_mission_region() {
 
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
+fn level3_terrain_discards_cut_underground_access_holes() {
+    let root = DataRoot::open(corpus_root()).expect("valid retail data root");
+    let mission = MissionPath::parse("location0/level3").expect("valid mission path");
+    let scene = load_world(&root, &mission).expect("level3 static world assembly");
+
+    assert_eq!(scene.terrain.discards.len(), 14);
+    assert_eq!(
+        scene
+            .terrain
+            .discards
+            .iter()
+            .filter(|discard| discard.level == 15)
+            .count(),
+        13
+    );
+    assert_eq!(
+        scene
+            .terrain
+            .discards
+            .iter()
+            .filter(|discard| discard.level == 14)
+            .count(),
+        1
+    );
+    assert_eq!(scene.terrain.discards[12].task_index, 12);
+    assert!((scene.terrain.discards[12].origin_raw.x - 23_461_888.0).abs() < 1.0);
+
+    let origin = scene.origin_raw;
+
+    for group in &scene.terrain.mesh_groups {
+        for vertex in &group.vertices {
+            let raw_x = origin.x + f64::from(vertex.position.x) * 4096.0;
+            let raw_y = origin.y - f64::from(vertex.position.z) * 4096.0;
+
+            for discard in &scene.terrain.discards {
+                let half = (1_u64 << (30 - u32::from(discard.level))) as f64;
+                let min_x = discard.origin_raw.x;
+                let max_x = min_x + half * 2.0;
+                let min_y = discard.origin_raw.y;
+                let max_y = min_y + half * 2.0;
+                let inside = raw_x > min_x + 4.0
+                    && raw_x < max_x - 4.0
+                    && raw_y > min_y + 4.0
+                    && raw_y < max_y - 4.0;
+
+                assert!(
+                    !inside,
+                    "terrain vertex ({raw_x}, {raw_y}) lies inside discard task {}",
+                    discard.task_index
+                );
+            }
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
 fn level1_scene_matches_typed_mission_records_and_is_deterministic() {
     let (root, data) = level1_data();
     let scene = build_world(&root, &data).expect("level1 scene from typed mission");
