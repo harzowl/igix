@@ -165,6 +165,9 @@ pub struct ModelPlacement {
     /// Typed task's stable raw task index.
     pub raw_task_index: usize,
 
+    /// Model instance index within the owning raw task.
+    pub model_instance_index: usize,
+
     /// Render-local translation and rotation applied to the shared model mesh.
     pub transform: SceneTransform,
 
@@ -318,11 +321,21 @@ fn add_static_instances(
     store: &ResourceStore,
     origin_engine: EnginePosition,
 ) -> Result<(), WorldError> {
+    let mut instances_per_task = HashMap::new();
+
     for instance in crate::static_objects::collect_instances(mission) {
+        let instance_index = instances_per_task
+            .entry(instance.raw_task_index)
+            .or_insert(0_usize);
+        let model_instance_index = *instance_index;
+
+        *instance_index += 1;
+
         let mesh_index = tables.resolve_model_index(&instance.model_name, catalog, store)?;
         let entry = placement::PendingPlacement {
             kind: instance.kind,
             raw_task_index: instance.raw_task_index,
+            model_instance_index,
             position: instance.position,
             orientation: instance.orientation,
             model_name: instance.model_name,

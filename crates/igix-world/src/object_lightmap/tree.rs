@@ -1,5 +1,7 @@
 //! Task-tree recovery and lightmap ref-slot layout from mission callbacks.
 
+use std::collections::HashMap;
+
 use igix_mission::{MissionData, RawTask};
 use igix_qvm::Value;
 
@@ -17,6 +19,9 @@ pub(super) struct RefSlot {
 
     /// Owning placement raw task index for LOD 0, or `None` for higher LODs.
     pub(super) task: Option<usize>,
+
+    /// Owning placement model-instance index for LOD 0, or `None` for higher LODs.
+    pub(super) model_instance: Option<usize>,
 
     /// Original `ATTA` record-index chain from the owning task model.
     pub(super) attachment_path: Vec<usize>,
@@ -44,6 +49,11 @@ pub(super) fn layout_lightmap_set(
     loader: &mut MetadataLoader<'_>,
 ) -> Vec<RefSlot> {
     let catalog = loader.catalog();
+    let static_models = static_task_models(mission);
+    let owner_models = static_models
+        .get(owner_raw)
+        .cloned()
+        .unwrap_or_else(|| vec![owner_model.to_owned()]);
     let mut slots = Vec::new();
 
     {
@@ -51,9 +61,8 @@ pub(super) fn layout_lightmap_set(
             loader,
             slots: &mut slots,
         };
-        let mut path = Vec::new();
 
-        emitter.emit_model(owner_model, Some(*owner_raw), 0, &mut path);
+        emit_task_models(&mut emitter, *owner_raw, &owner_models);
     }
 
     let mut descendants = Vec::new();
@@ -65,18 +74,40 @@ pub(super) fn layout_lightmap_set(
     }
 
     for raw_task in descendants {
-        add_descendant_slots(raw_task, mission, catalog, loader, &mut slots);
+        add_descendant_slots(
+            raw_task,
+            mission,
+            catalog,
+            loader,
+            &static_models,
+            &mut slots,
+        );
     }
 
     slots
 }
 
-/// Emits one script descendant's model refs when it carries a known model.
+/// Collects placed static-object model names keyed by raw task index.
+fn static_task_models(mission: &MissionData) -> HashMap<usize, Vec<String>> {
+    let mut models: HashMap<usize, Vec<String>> = HashMap::new();
+
+    for instance in crate::static_objects::collect_instances(mission) {
+        models
+            .entry(instance.raw_task_index)
+            .or_default()
+            .push(instance.model_name);
+    }
+
+    models
+}
+
+/// Emits one script descendant's placed model refs in instance order.
 fn add_descendant_slots(
     raw_task: usize,
     mission: &MissionData,
     catalog: &MtpCatalog,
     loader: &mut MetadataLoader<'_>,
+    static_models: &HashMap<usize, Vec<String>>,
     slots: &mut Vec<RefSlot>,
 ) {
     let task = &mission.raw_tasks[raw_task];
@@ -85,14 +116,25 @@ fn add_descendant_slots(
         return;
     }
 
-    let Some(model) = task_model(task, catalog) else {
+    let models = static_models
+        .get(&raw_task)
+        .cloned()
+        .or_else(|| task_model(task, catalog).map(|model| vec![model]));
+    let Some(models) = models else {
         return;
     };
-
     let mut emitter = RefEmitter { loader, slots };
-    let mut path = Vec::new();
 
-    emitter.emit_model(&model, Some(raw_task), 0, &mut path);
+    emit_task_models(&mut emitter, raw_task, &models);
+}
+
+/// Emits refs for each placed model instance of one task in placement order.
+fn emit_task_models(emitter: &mut RefEmitter<'_, '_>, raw_task: usize, models: &[String]) {
+    for (model_instance, model) in models.iter().enumerate() {
+        let mut path = Vec::new();
+
+        emitter.emit_model(model, Some(raw_task), Some(model_instance), 0, &mut path);
+    }
 }
 
 /// Collects one raw task subtree in pre-order.
@@ -121,6 +163,7 @@ impl RefEmitter<'_, '_> {
         &mut self,
         model: &str,
         task: Option<usize>,
+        model_instance: Option<usize>,
         depth: usize,
         path: &mut Vec<usize>,
     ) {
@@ -135,9 +178,12 @@ impl RefEmitter<'_, '_> {
         }
 
         for (lod_index, lod_name) in lods.into_iter().enumerate() {
+            let root = lod_index == 0;
+
             self.slots.push(RefSlot {
                 model: lod_name,
-                task: if lod_index == 0 { task } else { None },
+                task: if root { task } else { None },
+                model_instance: if root { model_instance } else { None },
                 attachment_path: path.clone(),
             });
         }
@@ -149,13 +195,13 @@ impl RefEmitter<'_, '_> {
 
         for (record_index, attachment) in non_portal {
             path.push(record_index);
-            self.emit_model(&attachment, task, depth + 1, path);
+            self.emit_model(&attachment, task, model_instance, depth + 1, path);
             path.pop();
         }
 
         for (record_index, attachment) in portal {
             path.push(record_index);
-            self.emit_model(&attachment, task, depth + 1, path);
+            self.emit_model(&attachment, task, model_instance, depth + 1, path);
             path.pop();
         }
     }

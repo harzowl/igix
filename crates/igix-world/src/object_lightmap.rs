@@ -18,8 +18,8 @@ use metadata::{MetadataLoader, validate_group};
 use olm::{olm_page_texture, parse_olm_pages};
 use tree::{RefSlot, TaskTree, build_task_tree, layout_lightmap_set, task_model};
 
-/// Placement identity: owning raw task index plus attachment record path.
-pub(crate) type PlacementKey = (usize, Vec<usize>);
+/// Placement identity: owning raw task, model-instance index and attachment path.
+pub(crate) type PlacementKey = (usize, usize, Vec<usize>);
 
 /// Loaded object lightmap pages plus bindings keyed by placement identity.
 #[derive(Debug, Default)]
@@ -45,7 +45,7 @@ struct InfoContext<'a, 'b> {
     /// Recovered task tree for ownership and descendants.
     tree: &'a TaskTree,
 
-    /// Placement lookup by owning raw task index and attachment path.
+    /// Placement lookup by owning raw task, model-instance index and attachment path.
     placement_by_raw: &'a HashMap<PlacementKey, usize>,
 
     /// Loaded model meshes checked for format-3 lightmap sections.
@@ -159,14 +159,21 @@ fn read_olm_archive(
     }
 }
 
+/// Builds placement identity from task, model-instance index and attachment path.
+pub(crate) fn placement_key(placement: &ModelPlacement) -> PlacementKey {
+    (
+        placement.raw_task_index,
+        placement.model_instance_index,
+        placement.attachment_path.clone(),
+    )
+}
+
 /// Builds placement identity to placement-index lookup.
 fn placement_lookup(placements: &[ModelPlacement]) -> HashMap<PlacementKey, usize> {
     let mut lookup = HashMap::new();
 
     for (index, placement) in placements.iter().enumerate() {
-        lookup
-            .entry((placement.raw_task_index, placement.attachment_path.clone()))
-            .or_insert(index);
+        lookup.entry(placement_key(placement)).or_insert(index);
     }
 
     lookup
@@ -225,10 +232,10 @@ fn bind_ref_slot(
     context: &InfoContext<'_, '_>,
     state: &mut LightmapState,
 ) -> Result<(), WorldError> {
-    let Some(raw_task) = slot.task else {
+    let (Some(raw_task), Some(model_instance)) = (slot.task, slot.model_instance) else {
         return Ok(());
     };
-    let placement_key = (raw_task, slot.attachment_path.clone());
+    let placement_key = (raw_task, model_instance, slot.attachment_path.clone());
     let Some(&placement_index) = context.placement_by_raw.get(&placement_key) else {
         return Ok(());
     };

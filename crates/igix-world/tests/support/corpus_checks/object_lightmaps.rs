@@ -60,6 +60,79 @@ fn verify_unbound_wall_segments(scene: &WorldScene) {
     }
 }
 
+/// Checks level-3 building and attachment `.olm` bindings.
+pub(super) fn verify_level3_building_bindings(scene: &WorldScene) {
+    for (task, model, logical, attachment_model, attachment_ref) in [
+        (657_usize, "409_01_1", "obj00000", "409_09_1", 5_u32),
+        (1311, "490_01_1", "obj00027", "400_02_1", 75),
+    ] {
+        let placements: Vec<_> = scene
+            .placements
+            .iter()
+            .filter(|placement| placement.raw_task_index == task)
+            .collect();
+
+        assert!(placements.len() > 1);
+        assert!(
+            placements
+                .iter()
+                .all(|placement| placement.lightmap.is_some())
+        );
+
+        let parent = placements
+            .iter()
+            .find(|placement| placement.kind == PlacementKind::Building)
+            .expect("level-3 building placement");
+        let binding = parent.lightmap.as_ref().expect("level-3 building lightmap");
+
+        let attachment = placements
+            .iter()
+            .find(|placement| placement.attachment_path == [0])
+            .expect("level-3 building attachment");
+        let attachment_binding = attachment
+            .lightmap
+            .as_ref()
+            .expect("level-3 attachment lightmap");
+
+        assert_eq!(parent.model_name, model);
+        assert_eq!(binding.logical_name, logical);
+        assert_eq!(binding.ref_index, 0);
+        assert_eq!(attachment.model_name, attachment_model);
+        assert_eq!(attachment_binding.logical_name, logical);
+        assert_eq!(attachment_binding.ref_index, attachment_ref);
+        assert_ne!(attachment_binding.ref_index, binding.ref_index);
+    }
+}
+
+/// Checks level-3 SCamera holder and camera models bind separate ref slots.
+pub(super) fn verify_level3_security_camera_bindings(scene: &WorldScene) {
+    for (task, logical, refs) in [
+        (653_usize, "obj00000", [110_u32, 112_u32]),
+        (1302, "obj00027", [455_u32, 457_u32]),
+    ] {
+        let cameras: Vec<_> = scene
+            .placements
+            .iter()
+            .filter(|placement| {
+                placement.raw_task_index == task && placement.kind == PlacementKind::SecurityCamera
+            })
+            .collect();
+
+        assert_eq!(cameras.len(), 2);
+        assert_eq!(cameras[0].model_name, "313_01_1");
+        assert_eq!(cameras[1].model_name, "313_02_1");
+        assert_eq!(cameras[0].model_instance_index, 0);
+        assert_eq!(cameras[1].model_instance_index, 1);
+
+        for (camera, expected_ref) in cameras.iter().zip(refs) {
+            let binding = camera.lightmap.as_ref().expect("camera lightmap");
+
+            assert_eq!(binding.logical_name, logical);
+            assert_eq!(binding.ref_index, expected_ref);
+        }
+    }
+}
+
 /// Checks SecurityBuilding parent and interior attachment `.olm` pages.
 fn verify_security_building_bindings(scene: &WorldScene) {
     let security = scene
