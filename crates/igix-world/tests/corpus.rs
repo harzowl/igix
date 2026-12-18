@@ -109,12 +109,19 @@ fn level1_terrain_lod_cut_covers_mission_region() {
         );
     }
 
-    assert!(groups.iter().any(|group| {
-        group.vertices.iter().any(|vertex| {
-            let position = vertex.position;
+    let near_detail = groups
+        .iter()
+        .filter(|group| group.cell_primary)
+        .map(|group| group.level);
 
-            position.x * position.x + position.y * position.y + position.z * position.z < 100.0
-        })
+    assert_eq!(near_detail.max(), Some(16));
+    assert!(groups.iter().any(|group| {
+        group.level == 16
+            && group.vertices.iter().any(|vertex| {
+                let position = vertex.position;
+
+                position.x * position.x + position.y * position.y + position.z * position.z < 100.0
+            })
     }));
     assert!(groups.iter().any(|group| group.pass == TerrainPass::Base));
     assert!(

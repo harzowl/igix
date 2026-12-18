@@ -11,7 +11,7 @@ use crate::geometry::AxisAlignedBounds;
 use crate::terrain::{TerrainCell, cell_geometry};
 
 /// LOD level used for terrain cells near the mission playable region.
-const CORE_LEVEL: u8 = 15;
+const CORE_LEVEL: u8 = 16;
 
 /// LOD level used for terrain cells in the outer viewer region.
 const OUTER_LEVEL: u8 = 12;
