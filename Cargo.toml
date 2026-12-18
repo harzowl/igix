@@ -8,6 +8,7 @@ members = [
   "crates/igix-formats-loop",
   "crates/igix-formats-mef",
   "crates/igix-formats-mtp",
+  "crates/igix-formats-qvm",
   "crates/igix-formats-terrain",
   "crates/igix-settings",
   "crates/igix-test-support",

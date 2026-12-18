@@ -28,4 +28,7 @@ pub mod formats {
 
     /// Terrain control trees, geometry, grids and lightmap sequences.
     pub use igix_formats_terrain as terrain;
+
+    /// QVM v8 script containers, tables and decoded instructions.
+    pub use igix_formats_qvm as qvm;
 }
