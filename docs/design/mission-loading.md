@@ -1,0 +1,27 @@
+# Mission loading pipeline
+
+The mission-loading boundary is split into three crates so format parsing, bounded script execution and typed scene data stay independently testable.
+
+## Data root and assets (`igix-assets`)
+
+`DataRoot::open` validates a readable directory with a `missions/` child and never requires or fingerprints `IGI.exe`. Relative reads reject absolute paths, backslashes, colons, empty segments and dot traversal.
+
+`ResourceStore` mounts ILFF `.res` archives in caller order with first-mount-wins precedence. Logical names normalize to uppercase forward-slash form, exact names win over unique basename fallback, and every returned payload is an `Arc<[u8]>` shared immutable buffer. Loose files resolve under the data root through the same path validation.
+
+## Bootstrap interpreter (`igix-qvm`)
+
+`Interpreter` runs the flat mission-loading QVM subset: literal pushes (including float and indexed text operands), unary `MINUS`, `BRA`, `CALL`, `BRK`, `POP` and eager pure-literal argument blocks. `BF`, `BT`, arithmetic other than unary `MINUS`, `ASSIGN`, `RET`, `JSR` and `BLK` fail explicitly. Default budgets allow 5,000,000 instructions, depth 64 and stack 2048 with explicit overflow errors.
+
+`RecordingHost` records only the five closed-set callbacks `DefineMission`, `Task_DeclareParameters`, `Task_New`, `CreateTerrainTileMap` and `CreateTerrainMaterial`. Calls record script path, code-relative PC, callback kind and ordered typed `Value` arguments. Callbacks return `Value::Unit`; `POP` discards it, while using a unit as a callable target or numeric operand fails closed. Nested callback unit returns that appear as raw trailing task arguments remain recorded losslessly and are rejected only when a typed schema field requires a value.
+
+## Typed extraction (`igix-mission`)
+
+`load_mission` runs `mission.qvm`, reads confirmed level/common paths from its `DefineMission`, then runs `objects.qvm` and `terrain/terrain.qvm` from the confirmed level path before extracting `MissionData`.
+
+- `MissionManifest` decodes confirmed fields and keeps pending fields 3, 7, 8 and 9 as raw `Value` values that are never used for path resolution or discovery.
+- Explicit Rust schemas own field prefix layouts for supported task types. Present `Task_DeclareParameters` records must match the ordered schema field names and type names exactly; a missing declaration does not block decoding. Flattened widths treat `ObjectPos`, `RGB`, `Real32x9`, `Real32x3` and `Real64x3` as three values and all other declared types as one.
+- Typed projections cover `Building`, `EditRigidObj`, `Door`, `HumanPlayer`, `FlatSky`, `FlatSkyLayer`, `TextureModifier`, `HeightMap`, `TerrainLightMap`, `GlobalLight`, `Dirlight`, `GlobalLightKeyframe`, `DirlightKeyframe` and `LightmapInfo`.
+- Every `Task_New` is retained limitlessly in `MissionData::raw_tasks`; typed records store their `raw_task_index`. Unknown task types and trailing arguments stay lossless and non-fatal.
+- `CreateTerrainTileMap` and `CreateTerrainMaterial` callbacks populate `TerrainTables`; tile-set and material indices are range-checked and duplicate table slots fail. Material level records retain all seven fields with documented half-scaling applied to the two scale fields.
+
+Failures carry a mission error kind, logical script/resource input, optional PC/offset and reason, and convert to the shared `BoundaryDiagnostic` stage vocabulary.

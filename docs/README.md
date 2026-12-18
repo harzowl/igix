@@ -3,6 +3,7 @@
 - [Glossary](../GLOSSARY.md) — shared domain vocabulary.
 - [Architecture decisions](adr/) — settled decisions and why they were made.
 - [Crate graph](design/crate-graph.md) — target workspace packages, facade and Bevy boundary.
+- [Mission loading](design/mission-loading.md) — data root, archive lookup, bootstrap QVM execution and typed extraction.
 - [Parity](parity/README.md) — capability ledger, evidence rules and maintainer playtest workflow.
 - [Formats](formats/README.md) — container and texture format guides.
 

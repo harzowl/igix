@@ -41,6 +41,7 @@ No dedicated `igix-diagnostics` crate is created now. Shared diagnostic vocabula
 
 - `crates/igix` re-exports, as crates land: `core`, `settings`, `assets`, `qvm`, `mission`, `world`, `render`, `host`, and a `formats` module with `ilff`, `loop_tex`, `mtp`, `mef`, `terrain` and `qvm`.
 - The LOOP format crate is `igix-formats-loop`; the facade module is `igix::formats::loop_tex` because `loop` is a Rust keyword.
+- The facade re-exports `igix-assets` as `igix::assets`, `igix-qvm` as `igix::qvm` and `igix-mission` as `igix::mission` alongside the format modules.
 - The facade contains re-exports only and does not import Bevy types itself, even though re-exporting `render` and `host` makes the full facade transitively carry Bevy.
 - `igix-world` is the Bevy-free CPU scene boundary; `igix-render` maps that scene into Bevy assets/materials/shaders; `igix-host` owns the window, schedules, input/camera/HUD and Bevy app startup.
 - `apps/igix-app` depends only on `igix`; the app orchestrates settings loading, data validation, mission bootstrap, world build and host launch without carrying game or renderer rules.
