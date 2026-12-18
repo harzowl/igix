@@ -38,34 +38,67 @@ pub(crate) fn model_section_mesh(section: &ModelMeshSection) -> Mesh {
         ]);
     }
 
-    buffers.finish(section.indices.clone())
+    buffers.finish(reverse_winding(&section.indices))
+}
+
+/// Reverses triangle winding from legacy clockwise front faces to GPU counter-clockwise.
+fn reverse_winding(indices: &[u32]) -> Vec<u32> {
+    let mut reversed = indices.to_vec();
+    let (triangles, _remainder) = reversed.as_chunks_mut::<3>();
+
+    for triangle in triangles {
+        triangle.swap(1, 2);
+    }
+
+    reversed
 }
 
 /// Builds one terrain mesh group for its base, additive or lightmap pass.
+#[cfg(test)]
 #[must_use]
 pub(crate) fn terrain_group_mesh(group: &TerrainMeshGroup, pass: TerrainPass) -> Mesh {
-    let mut buffers = VertexBuffers::with_capacity(group.vertices.len());
+    terrain_batch_mesh(&[group], pass)
+}
 
-    for vertex in &group.vertices {
-        buffers.push_geometry(vertex.position, vertex.normal);
+/// Builds one terrain batch mesh from groups sharing a pass and texture.
+#[must_use]
+pub(crate) fn terrain_batch_mesh(groups: &[&TerrainMeshGroup], pass: TerrainPass) -> Mesh {
+    let vertex_count: usize = groups.iter().map(|group| group.vertices.len()).sum();
+    let index_count: usize = groups.iter().map(|group| group.indices.len()).sum();
+    let mut buffers = VertexBuffers::with_capacity(vertex_count);
+    let mut indices = Vec::with_capacity(index_count);
 
-        if pass == TerrainPass::Lightmap {
-            buffers.push_uv_a(vertex.lightmap_uv.u, vertex.lightmap_uv.v);
-            buffers.push_uv_b(0.0, 0.0);
-            buffers.push_colour([1.0, 1.0, 1.0, 1.0]);
-        } else {
-            buffers.push_uv_a(vertex.base_uv.u, vertex.base_uv.v);
-            buffers.push_uv_b(vertex.secondary_uv.u, vertex.secondary_uv.v);
-            buffers.push_colour([
-                f32::from(vertex.base_mask) / 255.0,
-                f32::from(vertex.secondary_mask) / 255.0,
-                1.0,
-                1.0,
-            ]);
+    for group in groups {
+        let base = buffers.len();
+
+        for vertex in &group.vertices {
+            buffers.push_geometry(vertex.position, vertex.normal);
+
+            if pass == TerrainPass::Lightmap {
+                buffers.push_uv_a(vertex.lightmap_uv.u, vertex.lightmap_uv.v);
+                buffers.push_uv_b(0.0, 0.0);
+                buffers.push_colour([1.0, 1.0, 1.0, 1.0]);
+            } else {
+                buffers.push_uv_a(vertex.base_uv.u, vertex.base_uv.v);
+                buffers.push_uv_b(vertex.secondary_uv.u, vertex.secondary_uv.v);
+                buffers.push_colour([
+                    f32::from(vertex.base_mask) / 255.0,
+                    f32::from(vertex.secondary_mask) / 255.0,
+                    1.0,
+                    1.0,
+                ]);
+            }
         }
+
+        indices.extend(
+            group
+                .indices
+                .iter()
+                .map(|index| *index + u32::try_from(base).unwrap_or(u32::MAX)),
+        );
     }
 
-    buffers.finish(group.indices.clone())
+    buffers.finish(indices)
 }
 
 /// Growable CPU vertex attribute arrays for one triangle-list mesh.
@@ -96,6 +129,11 @@ impl VertexBuffers {
             uv_b: Vec::with_capacity(capacity),
             colours: Vec::with_capacity(capacity),
         }
+    }
+
+    /// Returns the number of vertices appended so far.
+    fn len(&self) -> usize {
+        self.positions.len()
     }
 
     /// Appends one position and normal pair.
