@@ -1,3 +1,18 @@
+fn srgb_channel_to_linear(value: f32) -> f32 {
+    if (value <= 0.04045) {
+        return value / 12.92;
+    }
+    return pow((value + 0.055) / 1.055, 2.4);
+}
+
+fn srgb_to_linear(color: vec3<f32>) -> vec3<f32> {
+    return vec3<f32>(
+        srgb_channel_to_linear(color.r),
+        srgb_channel_to_linear(color.g),
+        srgb_channel_to_linear(color.b),
+    );
+}
+
 struct TerrainUniform {
     camera_position: vec4<f32>,
     camera_forward: vec4<f32>,
@@ -25,5 +40,5 @@ fn fragment(input: TerrainVertexInput) -> @location(0) vec4<f32> {
     );
     let transmittance = exp(-depth * material.params.x);
     let rgb = sampled.rgb * input.colour.r * transmittance;
-    return vec4<f32>(rgb, 0.0);
+    return vec4<f32>(srgb_to_linear(clamp(rgb, vec3<f32>(0.0), vec3<f32>(1.0))), 0.0);
 }

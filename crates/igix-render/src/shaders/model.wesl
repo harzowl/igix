@@ -3,6 +3,7 @@ import bevy_pbr::render::{
     view_transformations::position_world_to_clip,
 };
 import bevy_pbr::render::mesh_view_bindings as view_bindings;
+import bevy_render::color_operations::srgb_to_linear;
 
 struct ModelUniform {
     ambient: vec4<f32>,
@@ -79,5 +80,6 @@ fn fragment(input: ModelVertexOutput) -> @location(0) vec4<f32> {
     }
     let shaded = sampled.rgb * input.colour.rgb * input.lit_colour;
     let fogged = mix(material.fog_colour.rgb, shaded, input.fog_factor);
-    return vec4<f32>(clamp(fogged, vec3<f32>(0.0), vec3<f32>(1.0)), alpha);
+    let display = clamp(fogged, vec3<f32>(0.0), vec3<f32>(1.0));
+    return vec4<f32>(srgb_to_linear(display), alpha);
 }

@@ -100,7 +100,7 @@ static RENDER_PROVISIONAL_MARKERS: &[ProvisionalMarker] = &[
     },
     ProvisionalMarker {
         capability: "render.colour_pipeline",
-        note: "Direct Rgba8Unorm output, clear-colour encoding and absence of tonemapping or dither await swatch checks.",
+        note: "Display-space shader colours convert to linear at fragment exit for the sRGB target; linear-space blending, clear-colour encoding and absence of tonemapping or dither await swatch checks.",
     },
     ProvisionalMarker {
         capability: "render.alpha_passes",

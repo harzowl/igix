@@ -41,14 +41,17 @@ fn shader_sources_declare_material_bindings_and_legacy_features() {
     assert!(model.contains("discard"));
     assert!(model.contains("view_from_world"));
     assert!(model.contains("mix(material.fog_colour.rgb, shaded, input.fog_factor)"));
+    assert!(model.contains("srgb_to_linear(display)"));
     assert!(base.contains("textureSample") && base.contains("input.colour.r"));
     assert!(base.contains("1.0 - exp(-depth * material.params.x)"));
-    assert!(additive.contains("vec4<f32>(rgb, 0.0)"));
+    assert!(base.contains("srgb_to_linear(clamp(rgb"));
+    assert!(additive.contains("srgb_to_linear(clamp(rgb"));
     assert!(additive.contains("exp(-depth * material.params.x)"));
-    assert!(lightmap.contains("vec4<f32>(sampled.rgb, 1.0)"));
+    assert!(lightmap.contains("srgb_to_linear(sampled.rgb)"));
     assert!(dome.contains("input.colour.rgb * material.tint.rgb"));
+    assert!(dome.contains("srgb_to_linear(input.colour.rgb * material.tint.rgb)"));
     assert!(cloud.contains("@vertex") && cloud.contains("near_distance"));
     assert!(cloud.contains("scaled_depth"));
     assert!(cloud.contains("sampled.a * material.layer.w * near_fade"));
-    assert!(cloud.contains("vec4<f32>(sampled.rgb * material.tint.rgb, alpha)"));
+    assert!(cloud.contains("srgb_to_linear(sampled.rgb * material.tint.rgb)"));
 }
