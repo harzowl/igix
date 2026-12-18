@@ -90,13 +90,30 @@ fn run_with_game_dir(directory: &TempDir) -> Output {
     run(&["--config", &config])
 }
 
-/// Asserts a structured runtime failure exits one without stdout output.
-fn assert_runtime_failure(output: &Output, expected: &str) {
+/// Asserts a process exit code and diagnostic substring without stdout noise.
+fn assert_error_output(output: &Output, code: i32, expected: &str) {
     let stderr = String::from_utf8_lossy(&output.stderr);
 
-    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(output.status.code(), Some(code));
     assert!(output.stdout.is_empty());
     assert!(stderr.contains(expected), "{stderr}");
+}
+
+/// Asserts a structured runtime failure exits one without stdout output.
+fn assert_runtime_failure(output: &Output, expected: &str) {
+    assert_error_output(output, 1, expected);
+}
+
+/// Asserts a command-line usage error exits two with a settings diagnostic.
+fn assert_cli_usage(args: &[&str], expected: &str) {
+    let output = run(args);
+
+    assert_error_output(&output, 2, expected);
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("error: settings:"),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
 }
 
 /// Runs the binary with a generated config file and asserts a usage error.
@@ -111,11 +128,8 @@ fn assert_usage_error(label: &str, config_template: &str, extra_args: &[&str], e
 
     let borrowed: Vec<&str> = args.iter().map(String::as_str).collect();
     let output = run(&borrowed);
-    let stderr = String::from_utf8_lossy(&output.stderr);
 
-    assert_eq!(output.status.code(), Some(2));
-    assert!(output.stdout.is_empty());
-    assert!(stderr.contains(expected), "{stderr}");
+    assert_error_output(&output, 2, expected);
 }
 
 #[test]
@@ -148,6 +162,42 @@ fn missing_game_dir_is_a_usage_error() {
 }
 
 #[test]
+fn unknown_flag_is_a_usage_error() {
+    assert_cli_usage(&["--unknown-flag"], "unexpected argument '--unknown-flag'");
+}
+
+#[test]
+fn missing_explicit_config_is_a_usage_error() {
+    let directory = TempDir::new("missing-config");
+    let missing = path_string(&directory.path.join("missing.toml"));
+
+    assert_cli_usage(
+        &["--config", &missing, "--game-dir", "/game"],
+        "cannot read",
+    );
+}
+
+#[test]
+fn invalid_toml_config_is_a_usage_error() {
+    assert_usage_error(
+        "bad-toml",
+        "[paths\ngame_dir = \"{game_dir}\"\n",
+        &[],
+        "cannot parse",
+    );
+}
+
+#[test]
+fn unknown_config_key_is_a_usage_error() {
+    assert_usage_error(
+        "unknown-key",
+        "[paths]\ngame_dir = \"{game_dir}\"\nunknown_key = 1\n",
+        &[],
+        "unknown_key",
+    );
+}
+
+#[test]
 fn unknown_setting_is_a_usage_error_with_hint() {
     assert_usage_error(
         "unknown-setting",
@@ -174,12 +224,23 @@ fn dedicated_flag_and_set_conflict_is_a_usage_error() {
 
 #[test]
 fn invalid_mission_path_is_a_usage_error() {
-    assert_usage_error(
-        "mission-path",
-        "[paths]\ngame_dir = \"{game_dir}\"\n",
-        &["--mission", "../level1"],
-        "invalid mission path",
-    );
+    let paths = [
+        "/location0/level1",
+        "../level1",
+        "location0/../level1",
+        "location0\\level1",
+    ];
+
+    for (index, mission) in paths.iter().enumerate() {
+        let label = format!("mission-path-{index}");
+
+        assert_usage_error(
+            &label,
+            "[paths]\ngame_dir = \"{game_dir}\"\n",
+            &["--mission", mission],
+            "invalid mission path",
+        );
+    }
 }
 
 #[test]
@@ -209,6 +270,22 @@ fn missing_game_dir_fails_at_asset_stage_with_exit_one() {
     let output = run(&["--config", &config]);
 
     assert_runtime_failure(&output, "error: assets: data-root:");
+}
+
+#[test]
+fn file_game_dir_fails_at_asset_stage_with_exit_one() {
+    let directory = TempDir::new("file-root");
+    let file = directory.write("not-a-directory", "x");
+    let config_path = directory.write(
+        "igix.toml",
+        &format!("[paths]\ngame_dir = \"{}\"\n", path_string(&file)),
+    );
+    let config = path_string(&config_path);
+    let output = run(&["--config", &config]);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+
+    assert_runtime_failure(&output, "error: assets: data-root:");
+    assert!(stderr.contains("not a directory"), "{stderr}");
 }
 
 #[test]
