@@ -24,7 +24,7 @@ fn level1_render_scene_plan_matches_world_invariants() {
 
     assert_eq!(stats.model_section_mesh_count, nonempty_sections);
     assert_eq!(stats.model_placement_count, world.placements.len());
-    assert_eq!(stats.model_placement_count, 429);
+    assert_eq!(stats.model_placement_count, 476);
     assert_eq!(stats.model_section_entity_count, entity_sections);
     assert!(stats.model_section_entity_count >= stats.model_section_mesh_count);
     assert_eq!(stats.sky_cloud_layer_count, 2);

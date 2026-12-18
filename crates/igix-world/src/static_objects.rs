@@ -1,0 +1,297 @@
+//! Static mission model instances not covered by the primary placement kinds.
+
+mod spline;
+mod spline_math;
+
+#[cfg(test)]
+mod tests;
+
+use std::collections::HashMap;
+
+use igix_core::RawPosition;
+use igix_mission::{MissionData, ObjectPosition, OrientationAngles};
+
+use crate::model::PlacementKind;
+
+pub(crate) use spline::{
+    DeformedMesh, SplineSegmentSpec, WireSpec, deform_spline_mesh, deform_wire_mesh,
+};
+
+/// One regular static model instance extracted from a non-primary task family.
+pub(crate) struct StaticObjectInstance {
+    /// Placement category recorded on the scene placement.
+    pub kind: PlacementKind,
+
+    /// Raw task index owning this model or task family.
+    pub raw_task_index: usize,
+
+    /// Model stem resolved through the MTP catalog.
+    pub model_name: String,
+
+    /// Raw task position.
+    pub position: ObjectPosition,
+
+    /// Raw task orientation angles.
+    pub orientation: OrientationAngles,
+}
+
+/// Collects regular static model instances from typed mission records.
+pub(crate) fn collect_instances(mission: &MissionData) -> Vec<StaticObjectInstance> {
+    let mut instances = Vec::new();
+
+    collect_fences(mission, &mut instances);
+    collect_switches(mission, &mut instances);
+    collect_terminals(mission, &mut instances);
+    collect_explode_objects(mission, &mut instances);
+    collect_security_cameras(mission, &mut instances);
+
+    instances
+}
+
+/// Collects `Fence` placements with vertical gamma rotations.
+fn collect_fences(mission: &MissionData, instances: &mut Vec<StaticObjectInstance>) {
+    for fence in &mission.fences {
+        if !usable_model(&fence.model) {
+            continue;
+        }
+
+        instances.push(StaticObjectInstance {
+            kind: PlacementKind::Fence,
+            raw_task_index: fence.header.raw_task_index,
+            model_name: fence.model.clone(),
+            position: fence.position,
+            orientation: OrientationAngles {
+                first: 0.0,
+                second: 0.0,
+                third: fence.gamma,
+            },
+        });
+    }
+}
+
+/// Collects `Switch` placements using the initial state model.
+fn collect_switches(mission: &MissionData, instances: &mut Vec<StaticObjectInstance>) {
+    for switch in &mission.switches {
+        let model = switch.initial_model();
+
+        if !usable_model(model) {
+            continue;
+        }
+
+        instances.push(StaticObjectInstance {
+            kind: PlacementKind::Switch,
+            raw_task_index: switch.header.raw_task_index,
+            model_name: model.to_owned(),
+            position: switch.position,
+            orientation: switch.orientation,
+        });
+    }
+}
+
+/// Collects `Terminal` placements that carry a real model.
+fn collect_terminals(mission: &MissionData, instances: &mut Vec<StaticObjectInstance>) {
+    for terminal in &mission.terminals {
+        if !usable_model(&terminal.model) {
+            continue;
+        }
+
+        instances.push(StaticObjectInstance {
+            kind: PlacementKind::Terminal,
+            raw_task_index: terminal.header.raw_task_index,
+            model_name: terminal.model.clone(),
+            position: terminal.position,
+            orientation: terminal.orientation,
+        });
+    }
+}
+
+/// Collects `ExplodeObject` placements using their intact initial model.
+fn collect_explode_objects(mission: &MissionData, instances: &mut Vec<StaticObjectInstance>) {
+    for object in &mission.explode_objects {
+        if !usable_model(&object.model) {
+            continue;
+        }
+
+        instances.push(StaticObjectInstance {
+            kind: PlacementKind::ExplodeObject,
+            raw_task_index: object.header.raw_task_index,
+            model_name: object.model.clone(),
+            position: object.position,
+            orientation: object.orientation,
+        });
+    }
+}
+
+/// Collects `SCamera` holder and camera model placements.
+fn collect_security_cameras(mission: &MissionData, instances: &mut Vec<StaticObjectInstance>) {
+    for camera in &mission.security_cameras {
+        let raw_task_index = camera.header.raw_task_index;
+        let holder_orientation = OrientationAngles {
+            first: 0.0,
+            second: 0.0,
+            third: camera.holder_gamma,
+        };
+        let camera_orientation = OrientationAngles {
+            first: camera.camera_alpha,
+            second: 0.0,
+            third: camera.holder_gamma + camera.camera_gamma,
+        };
+
+        push_model(
+            instances,
+            PlacementKind::SecurityCamera,
+            raw_task_index,
+            &camera.holder_model,
+            camera.holder_position,
+            holder_orientation,
+        );
+        push_model(
+            instances,
+            PlacementKind::SecurityCamera,
+            raw_task_index,
+            &camera.camera_model,
+            camera.holder_position,
+            camera_orientation,
+        );
+    }
+}
+
+/// Pushes one model instance when the model stem is not a placeholder.
+fn push_model(
+    instances: &mut Vec<StaticObjectInstance>,
+    kind: PlacementKind,
+    raw_task_index: usize,
+    model_name: &str,
+    position: ObjectPosition,
+    orientation: OrientationAngles,
+) {
+    if usable_model(model_name) {
+        instances.push(StaticObjectInstance {
+            kind,
+            raw_task_index,
+            model_name: model_name.to_owned(),
+            position,
+            orientation,
+        });
+    }
+}
+
+/// Counts additional static object, spline segment and wire placements.
+pub(crate) fn placement_kind_counts(model_load: &crate::model::ModelLoad) -> (usize, usize, usize) {
+    let mut static_objects = 0;
+    let mut spline_segments = 0;
+    let mut wires = 0;
+
+    for placement in &model_load.placements {
+        match placement.kind {
+            PlacementKind::Fence
+            | PlacementKind::Switch
+            | PlacementKind::Terminal
+            | PlacementKind::ExplodeObject
+            | PlacementKind::SecurityCamera => static_objects += 1,
+            PlacementKind::SplineSegment => spline_segments += 1,
+            PlacementKind::Wire => wires += 1,
+            PlacementKind::Building | PlacementKind::RigidObject | PlacementKind::Door => {}
+        }
+    }
+
+    (static_objects, spline_segments, wires)
+}
+
+/// Reports whether a model stem names renderable geometry rather than a placeholder.
+fn usable_model(model: &str) -> bool {
+    let trimmed = model.trim();
+
+    !trimmed.is_empty() && !trimmed.eq_ignore_ascii_case("waypoint")
+}
+
+/// Collects linear `Wire` segment specifications.
+pub(crate) fn collect_wires(mission: &MissionData) -> Vec<WireSpec> {
+    let mut wires = Vec::new();
+
+    for wire in &mission.wires {
+        if !usable_model(&wire.model) {
+            continue;
+        }
+
+        let start = raw_position(wire.start);
+        let stop = raw_position(wire.stop);
+
+        if start.x == stop.x && start.y == stop.y && start.z == stop.z {
+            continue;
+        }
+
+        wires.push(WireSpec {
+            raw_task_index: wire.header.raw_task_index,
+            model_name: wire.model.clone(),
+            start,
+            stop,
+        });
+    }
+
+    wires
+}
+
+/// Collects spline segment specifications from waypoint children in task order.
+pub(crate) fn collect_spline_segments(mission: &MissionData) -> Vec<SplineSegmentSpec> {
+    let tree = crate::task_tree::build_task_tree(&mission.raw_tasks);
+    let waypoints: HashMap<usize, &igix_mission::SplineObjWaypointRecord> = mission
+        .spline_waypoints
+        .iter()
+        .map(|waypoint| (waypoint.header.raw_task_index, waypoint))
+        .collect();
+    let mut segments = Vec::new();
+
+    for spline in &mission.spline_objects {
+        let Some(children) = tree.children.get(spline.header.raw_task_index) else {
+            continue;
+        };
+        let ordered: Vec<&igix_mission::SplineObjWaypointRecord> = children
+            .iter()
+            .filter_map(|index| waypoints.get(index).copied())
+            .collect();
+
+        for pair in ordered.windows(2) {
+            let (previous, current) = (pair[0], pair[1]);
+            let model_name = segment_model_name(previous, current);
+
+            if !usable_model(&model_name) {
+                continue;
+            }
+
+            segments.push(SplineSegmentSpec {
+                raw_task_index: current.header.raw_task_index,
+                model_name: model_name.to_owned(),
+                start: raw_position(previous.position),
+                end: raw_position(current.position),
+                start_orientation: previous.orientation,
+                end_orientation: current.orientation,
+            });
+        }
+    }
+
+    segments
+}
+
+/// Chooses the later waypoint segment model, falling back to the earlier one.
+fn segment_model_name(
+    previous: &igix_mission::SplineObjWaypointRecord,
+    current: &igix_mission::SplineObjWaypointRecord,
+) -> String {
+    let preferred = current.segment_model.trim();
+
+    if usable_model(preferred) {
+        return preferred.to_owned();
+    }
+
+    previous.segment_model.trim().to_owned()
+}
+
+/// Converts an `ObjectPos` into raw f64 world coordinates.
+fn raw_position(position: ObjectPosition) -> RawPosition {
+    RawPosition {
+        x: f64::from(position.x),
+        y: f64::from(position.y),
+        z: f64::from(position.z),
+    }
+}

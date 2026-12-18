@@ -1,6 +1,6 @@
 //! Placement collection and render-local transform construction.
 
-use igix_core::EnginePosition;
+use igix_core::{EnginePosition, RawPosition, RenderPosition};
 use igix_mission::{MissionData, ObjectPosition, OrientationAngles};
 
 use crate::geometry::{
@@ -98,5 +98,42 @@ pub(crate) fn build_placement(
         render_bounds,
         local_radius: mesh.bounding_radius,
         lightmap: None,
+        baked_light: None,
+    }
+}
+
+/// Builds one identity placement for a mesh already baked in render-local space.
+pub(crate) fn build_generated_placement(
+    kind: PlacementKind,
+    raw_task_index: usize,
+    model_name: &str,
+    source_position: RawPosition,
+    mesh_index: usize,
+    mesh: &ModelMesh,
+) -> ModelPlacement {
+    let zero = RenderPosition {
+        x: 0.0,
+        y: 0.0,
+        z: 0.0,
+    };
+    let render_bounds = mesh.bounds.unwrap_or(AxisAlignedBounds {
+        min: zero,
+        max: zero,
+    });
+
+    ModelPlacement {
+        kind,
+        model_name: model_name.to_owned(),
+        mesh_index,
+        raw_task_index,
+        transform: SceneTransform {
+            translation: zero,
+            rotation: SceneRotation::identity(),
+        },
+        source_position,
+        render_bounds,
+        local_radius: mesh.bounding_radius,
+        lightmap: None,
+        baked_light: None,
     }
 }

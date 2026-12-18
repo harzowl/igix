@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use bevy::camera::visibility::NoFrustumCulling;
 use bevy::ecs::system::SystemParam;
 use bevy::image::Image;
+use bevy::math::Vec4;
 use bevy::mesh::Mesh;
 use bevy::prelude::{
     Assets, ChildOf, Commands, Component, Handle, Mesh3d, MeshMaterial3d, ResMut, Transform,
@@ -22,6 +23,15 @@ use crate::scene::{
     TerrainDrawPlan, initial_cloud_uniform,
 };
 use crate::systems::{CameraTracking, CloudMaterialHandles, SkyDomeTarget};
+
+/// Cached model material key components and created material handle.
+type MaterialCache = Vec<(
+    usize,
+    MaterialDrawState,
+    Option<usize>,
+    Option<[u8; 3]>,
+    Handle<ModelMaterial>,
+)>;
 
 /// Bundled asset collections used while spawning one static render scene.
 #[derive(SystemParam)]
@@ -207,12 +217,7 @@ fn spawn_placements(
     meshes: &[Handle<Mesh>],
     images: &[Handle<Image>],
 ) {
-    let mut cache: Vec<(
-        usize,
-        MaterialDrawState,
-        Option<usize>,
-        Handle<ModelMaterial>,
-    )> = Vec::new();
+    let mut cache: MaterialCache = Vec::new();
 
     for placement in &plan.placements {
         let Some(model) = plan.model_meshes.get(placement.mesh_index) else {
@@ -232,12 +237,7 @@ fn build_placement_sections(
     placement: &PlacementPlan,
     model: &ModelMeshPlan,
     images: &[Handle<Image>],
-    cache: &mut Vec<(
-        usize,
-        MaterialDrawState,
-        Option<usize>,
-        Handle<ModelMaterial>,
-    )>,
+    cache: &mut MaterialCache,
 ) -> Vec<(usize, Handle<ModelMaterial>)> {
     model
         .sections
@@ -249,8 +249,18 @@ fn build_placement_sections(
                     .get(usize::from(page))
                     .copied()
             });
-            let handle =
-                shared_model_material(context, plan, section, lightmap_image, images, cache);
+            let baked_light = placement
+                .baked_light
+                .map(|colour| [colour.red, colour.green, colour.blue]);
+            let handle = shared_model_material(
+                context,
+                plan,
+                section,
+                lightmap_image,
+                baked_light,
+                images,
+                cache,
+            );
 
             (section.mesh_index, handle)
         })
@@ -263,18 +273,19 @@ fn shared_model_material(
     plan: &ScenePlan,
     section: &crate::scene::ModelSectionPlan,
     lightmap_image: Option<usize>,
+    baked_light: Option<[u8; 3]>,
     images: &[Handle<Image>],
-    cache: &mut Vec<(
-        usize,
-        MaterialDrawState,
-        Option<usize>,
-        Handle<ModelMaterial>,
-    )>,
+    cache: &mut MaterialCache,
 ) -> Handle<ModelMaterial> {
-    let key = (section.texture_index, section.state, lightmap_image);
+    let key = (
+        section.texture_index,
+        section.state,
+        lightmap_image,
+        baked_light,
+    );
 
-    if let Some((_, _, _, handle)) = cache.iter().find(|(texture, state, lightmap, _)| {
-        *texture == key.0 && *state == key.1 && *lightmap == key.2
+    if let Some((_, _, _, _, handle)) = cache.iter().find(|(texture, state, lightmap, tint, _)| {
+        *texture == key.0 && *state == key.1 && *lightmap == key.2 && *tint == key.3
     }) {
         return handle.clone();
     }
@@ -282,12 +293,21 @@ fn shared_model_material(
     let mut uniform = plan.model_lighting.model_uniform(&section.state);
     uniform.lightmap.x = if lightmap_image.is_some() { 1.0 } else { 0.0 };
 
+    if lightmap_image.is_none()
+        && let Some(colour) = baked_light
+    {
+        let scale = |channel: u8| f32::from(channel) / 255.0;
+
+        uniform.ambient = Vec4::new(scale(colour[0]), scale(colour[1]), scale(colour[2]), 0.0);
+        uniform.light_direction.w = 0.0;
+    }
+
     let texture = images[section.texture_index].clone();
     let lightmap = images[lightmap_image.unwrap_or(0)].clone();
     let material = ModelMaterial::new(texture, lightmap, section.state, uniform);
     let handle = context.model_materials.add(material);
 
-    cache.push((key.0, key.1, key.2, handle.clone()));
+    cache.push((key.0, key.1, key.2, key.3, handle.clone()));
 
     handle
 }

@@ -4,7 +4,7 @@ use bevy::image::Image;
 use bevy::math::Vec4;
 use bevy::mesh::Mesh;
 use bevy::prelude::Transform;
-use igix_world::{MaterialDrawState, SceneColor};
+use igix_world::{MaterialDrawState, Rgba8, SceneColor};
 
 use crate::material::{CloudUniform, ModelLighting, TerrainFog};
 
@@ -83,6 +83,9 @@ pub(crate) struct PlacementPlan {
 
     /// Global image indices of this placement's object lightmap pages.
     pub lightmap_texture_indices: Vec<usize>,
+
+    /// Baked display-space tint for placements without `.olm` pages.
+    pub baked_light: Option<Rgba8>,
 }
 
 /// Terrain draw descriptor for one base, additive or lightmap mesh.

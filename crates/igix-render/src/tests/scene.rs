@@ -132,6 +132,28 @@ fn placement_lightmap_page_maps_to_a_distinct_shared_model_material() {
 }
 
 #[test]
+fn placement_baked_light_maps_to_a_distinct_shared_model_material() {
+    let mut world = fixture::synthetic_scene();
+    let baseline = RenderSceneData::from_world(&world);
+    let tint = Rgba8 {
+        red: 64,
+        green: 96,
+        blue: 128,
+        alpha: 255,
+    };
+
+    world.placements[0].baked_light = Some(tint);
+
+    let scene = RenderSceneData::from_world(&world);
+
+    assert_eq!(scene.plan.placements[0].baked_light, Some(tint));
+    assert!(
+        scene.stats().material_asset_count > baseline.stats().material_asset_count,
+        "baked tint must not share a material with unbaked placements"
+    );
+}
+
+#[test]
 fn scene_provisional_markers_cover_renderer_subsystems_and_are_deterministic() {
     let world = fixture::synthetic_scene();
     let first = RenderSceneData::from_world(&world);

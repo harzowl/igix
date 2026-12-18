@@ -13,7 +13,7 @@ use igix_mission::MissionData;
 use crate::error::WorldError;
 use crate::geometry::{AxisAlignedBounds, SceneNormal, SceneTransform};
 use crate::material::MaterialDrawState;
-use crate::texture::{SceneTexture, TextureCoordinate};
+use crate::texture::{Rgba8, SceneTexture, TextureCoordinate};
 
 pub(crate) use catalog::{MtpCatalog, load_mtp_catalog};
 
@@ -28,6 +28,27 @@ pub enum PlacementKind {
 
     /// Static `Door` task placed at its start position.
     Door,
+
+    /// Static `Fence` task.
+    Fence,
+
+    /// Static `Switch` task initial state.
+    Switch,
+
+    /// Static `Terminal` task model.
+    Terminal,
+
+    /// Static `ExplodeObject` task intact model.
+    ExplodeObject,
+
+    /// Static `SCamera` holder or camera model.
+    SecurityCamera,
+
+    /// Generated linear `Wire` model.
+    Wire,
+
+    /// Generated static `SplineObj` segment model.
+    SplineSegment,
 }
 
 /// One model vertex converted into model-local engine metres.
@@ -138,6 +159,9 @@ pub struct ModelPlacement {
 
     /// Baked object lightmap binding for LOD 0 when one was resolved.
     pub lightmap: Option<ModelLightmapBinding>,
+
+    /// Baked terrain-lightmap tint for placements without `.olm` pages.
+    pub baked_light: Option<Rgba8>,
 }
 
 /// Loaded model meshes, placements and texture table for one mission.
@@ -248,5 +272,107 @@ pub(crate) fn load_models(
         tables.load.placements.push(placement);
     }
 
+    add_static_instances(&mut tables, mission, catalog, store, origin_engine)?;
+    add_generated_placements(&mut tables, mission, catalog, store, origin_engine)?;
+    tables
+        .load
+        .placements
+        .sort_by_key(|placement| placement.raw_task_index);
+
     Ok(tables.load)
+}
+
+/// Resolves and appends regular static object-family placements.
+fn add_static_instances(
+    tables: &mut ModelTables,
+    mission: &MissionData,
+    catalog: &MtpCatalog,
+    store: &ResourceStore,
+    origin_engine: EnginePosition,
+) -> Result<(), WorldError> {
+    for instance in crate::static_objects::collect_instances(mission) {
+        let mesh_index = tables.resolve_model_index(&instance.model_name, catalog, store)?;
+        let entry = placement::PendingPlacement {
+            kind: instance.kind,
+            raw_task_index: instance.raw_task_index,
+            position: instance.position,
+            orientation: instance.orientation,
+            model_name: instance.model_name,
+        };
+        let placement = placement::build_placement(
+            entry,
+            mesh_index,
+            &tables.load.models[mesh_index],
+            origin_engine,
+        );
+
+        tables.load.placements.push(placement);
+    }
+
+    Ok(())
+}
+
+/// Deforms and appends wire and spline segment meshes and placements.
+fn add_generated_placements(
+    tables: &mut ModelTables,
+    mission: &MissionData,
+    catalog: &MtpCatalog,
+    store: &ResourceStore,
+    origin_engine: EnginePosition,
+) -> Result<(), WorldError> {
+    for spec in crate::static_objects::collect_wires(mission) {
+        append_deformed(tables, catalog, store, &spec.model_name, |source| {
+            crate::static_objects::deform_wire_mesh(source, &spec, origin_engine)
+        })?;
+    }
+
+    for spec in crate::static_objects::collect_spline_segments(mission) {
+        append_deformed(tables, catalog, store, &spec.model_name, |source| {
+            crate::static_objects::deform_spline_mesh(source, &spec, origin_engine)
+        })?;
+    }
+
+    Ok(())
+}
+
+/// Resolves one source model, deforms it and appends the generated placement.
+fn append_deformed<F>(
+    tables: &mut ModelTables,
+    catalog: &MtpCatalog,
+    store: &ResourceStore,
+    model_name: &str,
+    deform: F,
+) -> Result<(), WorldError>
+where
+    F: FnOnce(&ModelMesh) -> crate::static_objects::DeformedMesh,
+{
+    let source_index = tables.resolve_model_index(model_name, catalog, store)?;
+    let source = &tables.load.models[source_index];
+    let deformed = deform(source);
+
+    append_generated(tables, deformed, model_name);
+
+    Ok(())
+}
+
+/// Appends one generated mesh and builds its identity placement.
+fn append_generated(
+    tables: &mut ModelTables,
+    deformed: crate::static_objects::DeformedMesh,
+    model_name: &str,
+) {
+    let mesh_index = tables.load.models.len();
+    let section_count = deformed.mesh.sections.len();
+    let placement = placement::build_generated_placement(
+        deformed.kind,
+        deformed.raw_task_index,
+        model_name,
+        deformed.source_position,
+        mesh_index,
+        &deformed.mesh,
+    );
+
+    tables.load.section_count += section_count;
+    tables.load.models.push(deformed.mesh);
+    tables.load.placements.push(placement);
 }

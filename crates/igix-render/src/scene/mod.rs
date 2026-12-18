@@ -108,7 +108,7 @@ static RENDER_PROVISIONAL_MARKERS: &[ProvisionalMarker] = &[
     },
     ProvisionalMarker {
         capability: "render.vertex_lighting",
-        note: "Unlightmapped model Gouraud direction sign, front/back colour use and category attribution await playtest; lightmapped format-3 sections use their baked .olm page instead.",
+        note: "Lightmapped format-3 sections use their baked .olm page; world-baked unbound placements multiply display-space terrain-lightmap tints or vertex colours with lighting disabled, while remaining unlit models retain Gouraud direction and category uncertainty.",
     },
     ProvisionalMarker {
         capability: "render.object_lightmaps",
