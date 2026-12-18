@@ -26,7 +26,7 @@ pub(crate) static PROVISIONAL_MARKERS: &[ProvisionalMarker] = &[
     },
     ProvisionalMarker {
         capability: "render.object_lightmaps",
-        note: "LOD-0 placements and attached sub-models bind per-placement .olm pages via LightmapInfo task-tree ref order and attachment paths validated against model LTMP dimensions; higher LODs, attachment runtime behavior and timestamp accept-test rejection remain deferred.",
+        note: "LOD-0 placements and attached sub-models bind per-placement .olm pages via LightmapInfo task-tree ref order for every placed model instance keyed by task, model-instance index and attachment path, validated against model LTMP dimensions; higher LODs, attachment runtime behavior and timestamp accept-test rejection remain deferred.",
     },
     ProvisionalMarker {
         capability: "sky",
