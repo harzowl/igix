@@ -20,7 +20,7 @@ The mission-loading boundary is split into three crates so format parsing, bound
 
 - `MissionManifest` decodes confirmed fields and keeps pending fields 3, 7, 8 and 9 as raw `Value` values that are never used for path resolution or discovery.
 - Explicit Rust schemas own field prefix layouts for supported task types. Present `Task_DeclareParameters` records must match the ordered schema field names and type names exactly; a missing declaration does not block decoding. Flattened widths treat `ObjectPos`, `RGB`, `Real32x9`, `Real32x3` and `Real64x3` as three values and all other declared types as one.
-- Typed projections cover `Building`, `EditRigidObj`, `Door`, `HumanPlayer`, `FlatSky`, `FlatSkyLayer`, `TextureModifier`, `HeightMap`, `TerrainLightMap`, `GlobalLight`, `Dirlight`, `GlobalLightKeyframe`, `DirlightKeyframe` and `LightmapInfo`.
+- Typed projections cover `Building`, `EditRigidObj`, `Door`, `HumanPlayer`, `Fence`, `Wire`, `Switch`, `Terminal`, `ExplodeObject`, `SCamera`, `SplineObj`, `SplineObjWaypoint`, `FlatSky`, `FlatSkyLayer`, `TextureModifier`, `HeightMap`, `TerrainLightMap`, `GlobalLight`, `Dirlight`, `GlobalLightKeyframe`, `DirlightKeyframe` and `LightmapInfo`.
 - Every `Task_New` is retained limitlessly in `MissionData::raw_tasks`; typed records store their `raw_task_index`. Unknown task types and trailing arguments stay lossless and non-fatal.
 - `CreateTerrainTileMap` and `CreateTerrainMaterial` callbacks populate `TerrainTables`; tile-set and material indices are range-checked and duplicate table slots fail. Material level records retain all seven fields with documented half-scaling applied to the two scale fields.
 
