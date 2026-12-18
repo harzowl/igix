@@ -2,7 +2,7 @@
 
 mod input;
 mod motion;
-mod startup;
+pub(crate) mod startup;
 
 use crate::camera::FreeFlyCamera;
 use crate::hud::{HudFrame, HudModel};

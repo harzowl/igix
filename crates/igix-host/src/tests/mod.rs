@@ -5,6 +5,7 @@ mod fixture;
 mod hud;
 mod input;
 mod session;
+mod startup;
 
 /// Returns whether two floating-point values agree within a small tolerance.
 pub(crate) fn approx(left: f32, right: f32) -> bool {

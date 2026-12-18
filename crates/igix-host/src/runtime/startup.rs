@@ -2,6 +2,7 @@
 
 use bevy::camera::ClearColorConfig;
 use bevy::core_pipeline::tonemapping::{DebandDither, Tonemapping};
+use bevy::math::Vec2;
 use bevy::prelude::{
     Camera, Camera3d, Commands, Entity, Node, PositionType, Res, ResMut, Single, Text, TextColor,
     TextFont, TextShadow, UiRect, UiTargetCamera, Visibility, With, px,
@@ -68,6 +69,14 @@ fn clear_colour(colour: SceneColor) -> bevy::prelude::Color {
     bevy::prelude::Color::srgb_u8(rgba.red, rgba.green, rgba.blue)
 }
 
+/// Returns the compact drop shadow used to keep HUD text legible.
+pub(crate) fn hud_text_shadow() -> TextShadow {
+    TextShadow {
+        offset: Vec2::splat(1.0),
+        ..TextShadow::default()
+    }
+}
+
 /// Spawns the text-only HUD overlay targeted at the host camera.
 fn spawn_hud(commands: &mut Commands, camera: Entity, state: &ViewerState) {
     let visibility = if state.input.hud_visible() {
@@ -97,7 +106,7 @@ fn spawn_hud(commands: &mut Commands, camera: Entity, state: &ViewerState) {
                 ..TextFont::default()
             },
             TextColor(bevy::prelude::Color::WHITE),
-            TextShadow::default(),
+            hud_text_shadow(),
             HudText,
         ));
 }
