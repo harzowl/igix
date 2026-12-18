@@ -3,7 +3,6 @@
 use bevy::math::Vec4;
 use igix_world::{AlphaTest, MaterialDrawState, WorldScene};
 
-use crate::camera::CameraSnapshot;
 use crate::fog::terrain_fog_rate;
 use crate::material::model::ModelUniform;
 use crate::material::sky::colour_uniform;
@@ -117,10 +116,10 @@ impl TerrainFog {
         }
     }
 
-    /// Builds the initial terrain uniform for the spawn camera pose.
-    pub(crate) fn uniform(&self, camera: &CameraSnapshot) -> TerrainUniform {
+    /// Builds the static terrain fog uniform shared by terrain pass materials.
+    pub(crate) fn uniform(&self) -> TerrainUniform {
         let colour = igix_world::SceneColor::new(self.colour.x, self.colour.y, self.colour.z);
 
-        TerrainUniform::new(camera.position, camera.forward, colour, self.rate)
+        TerrainUniform::new(colour, self.rate)
     }
 }

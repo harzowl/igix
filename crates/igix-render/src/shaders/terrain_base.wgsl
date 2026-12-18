@@ -14,8 +14,6 @@ fn srgb_to_linear(color: vec3<f32>) -> vec3<f32> {
 }
 
 struct TerrainUniform {
-    camera_position: vec4<f32>,
-    camera_forward: vec4<f32>,
     fog_colour: vec4<f32>,
     params: vec4<f32>,
 }

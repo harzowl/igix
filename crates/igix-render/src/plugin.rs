@@ -13,7 +13,7 @@ use crate::material::{
 use crate::spawn::spawn_scene;
 use crate::systems::{
     CameraTracking, CloudMaterialHandles, cull_model_objects, update_camera_tracking,
-    update_clouds, update_sky_dome, update_terrain_camera,
+    update_clouds, update_sky_dome,
 };
 
 /// Registers the static legacy renderer assets, shaders and update systems.
@@ -22,8 +22,8 @@ use crate::systems::{
 /// [`RenderSceneData`](crate::RenderSceneData) resource before the app runs.
 /// Startup converts its CPU meshes and images into Bevy assets and spawns the
 /// static model, terrain, sky and cloud entities. Per-frame updates track the
-/// active perspective camera for terrain fog, sky and cloud uniforms; model fog
-/// reads the view transform directly in the vertex shader.
+/// active perspective camera for sky and cloud uniforms; model and terrain fog
+/// read the view transform directly in the shaders.
 pub struct StaticRenderPlugin;
 
 impl Plugin for StaticRenderPlugin {
@@ -32,7 +32,7 @@ impl Plugin for StaticRenderPlugin {
         embedded_asset!(app, "shaders/terrain_base.wgsl");
         embedded_asset!(app, "shaders/terrain_additive.wgsl");
         embedded_asset!(app, "shaders/terrain_lightmap.wgsl");
-        embedded_asset!(app, "shaders/terrain_fog.wgsl");
+        embedded_asset!(app, "shaders/terrain_fog.wesl");
         embedded_asset!(app, "shaders/sky_dome.wgsl");
         embedded_asset!(app, "shaders/cloud.wgsl");
 
@@ -54,7 +54,7 @@ impl Plugin for StaticRenderPlugin {
         );
         app.add_systems(
             PostUpdate,
-            (update_terrain_camera, update_sky_dome, update_clouds).after(update_camera_tracking),
+            (update_sky_dome, update_clouds).after(update_camera_tracking),
         );
         app.add_systems(
             PostUpdate,

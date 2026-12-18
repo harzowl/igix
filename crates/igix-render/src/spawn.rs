@@ -88,7 +88,6 @@ pub(crate) fn spawn_scene(mut scene: ResMut<RenderSceneData>, mut context: Spawn
         &terrain_meshes,
         &image_handles,
         &scene.plan.terrain_fog,
-        &spawn_camera,
         terrain_fog_mesh,
     );
     spawn_model_batches(&mut context, &scene.plan, &model_meshes, &image_handles);
@@ -121,13 +120,12 @@ fn spawn_terrain(
     meshes: &[Handle<Mesh>],
     images: &[Handle<Image>],
     fog: &TerrainFog,
-    spawn_camera: &CameraSnapshot,
     fog_mesh: Handle<Mesh>,
 ) {
     let mut base_handles: BTreeMap<usize, Handle<TerrainBaseMaterial>> = BTreeMap::new();
     let mut additive_handles: BTreeMap<usize, Handle<TerrainAdditiveMaterial>> = BTreeMap::new();
     let mut lightmap_handles: BTreeMap<usize, Handle<TerrainLightmapMaterial>> = BTreeMap::new();
-    let uniform = fog.uniform(spawn_camera);
+    let uniform = fog.uniform();
 
     for draw in draws {
         let mesh = meshes[draw.mesh_index].clone();
@@ -169,19 +167,13 @@ fn spawn_terrain(
         }
     }
 
-    spawn_terrain_fog(context, fog, spawn_camera, fog_mesh);
+    spawn_terrain_fog(context, fog, fog_mesh);
 }
 
 /// Spawns the terrain fog overlay material and single geometry entity.
-fn spawn_terrain_fog(
-    context: &mut SpawnContext<'_, '_>,
-    fog: &TerrainFog,
-    spawn_camera: &CameraSnapshot,
-    fog_mesh: Handle<Mesh>,
-) {
-    let uniform = fog.uniform(spawn_camera);
+fn spawn_terrain_fog(context: &mut SpawnContext<'_, '_>, fog: &TerrainFog, fog_mesh: Handle<Mesh>) {
     let material = context.terrain_fog_materials.add(TerrainFogMaterial::new(
-        uniform,
+        fog.uniform(),
         MaterialDrawState::terrain_fog(),
     ));
 

@@ -1,6 +1,6 @@
 //! Terrain base, additive secondary and multiplicative lightmap materials.
 
-use bevy::math::{Vec3, Vec4};
+use bevy::math::Vec4;
 use igix_world::{MaterialDrawState, SceneColor};
 
 use super::prelude::*;
@@ -12,15 +12,9 @@ pub(crate) const TERRAIN_ADDITIVE_DEPTH_BIAS: f32 = -800_000_000.0;
 /// Terrain lightmap draws sort after additive passes and before fog overlay.
 pub(crate) const TERRAIN_LIGHTMAP_DEPTH_BIAS: f32 = -700_000_000.0;
 
-/// Uniform block shared by the terrain base and additive surface shaders.
+/// Uniform block shared by terrain surface and fog materials.
 #[derive(Debug, Clone, Copy, PartialEq, ShaderType)]
 pub(crate) struct TerrainUniform {
-    /// Camera translation in render-local metres with unused W padding.
-    pub camera_position: Vec4,
-
-    /// Normalized camera forward vector with unused W padding.
-    pub camera_forward: Vec4,
-
     /// Terrain category fog colour in RGB.
     pub fog_colour: Vec4,
 
@@ -29,39 +23,14 @@ pub(crate) struct TerrainUniform {
 }
 
 impl TerrainUniform {
-    /// Builds terrain fog constants and initial camera values for the spawn view.
-    pub(crate) fn new(
-        camera_position: Vec3,
-        camera_forward: Vec3,
-        fog_colour: SceneColor,
-        fog_rate: f32,
-    ) -> Self {
+    /// Builds static terrain fog constants shared by the static pass materials.
+    pub(crate) fn new(fog_colour: SceneColor, fog_rate: f32) -> Self {
         let colour = fog_colour.clamped();
 
         Self {
-            camera_position: camera_position.extend(1.0),
-            camera_forward: camera_forward.extend(0.0),
             fog_colour: Vec4::new(colour.red, colour.green, colour.blue, 0.0),
             params: Vec4::new(fog_rate, 0.0, 0.0, 0.0),
         }
-    }
-
-    /// Updates the camera basis used by the terrain fog depth calculation.
-    ///
-    /// Returns `true` when the uniform changed, avoiding needless asset writes
-    /// while the camera remains stationary.
-    pub(crate) fn set_camera(&mut self, camera_position: Vec3, camera_forward: Vec3) -> bool {
-        let next_position = camera_position.extend(1.0);
-        let next_forward = camera_forward.extend(0.0);
-
-        if self.camera_position == next_position && self.camera_forward == next_forward {
-            return false;
-        }
-
-        self.camera_position = next_position;
-        self.camera_forward = next_forward;
-
-        true
     }
 }
 
@@ -97,11 +66,6 @@ macro_rules! terrain_surface_material {
                     texture,
                     state,
                 }
-            }
-
-            /// Updates the camera position and forward vector in the fog uniform.
-            pub(crate) fn set_camera(&mut self, camera_position: Vec3, camera_forward: Vec3) {
-                set_terrain_uniform_camera(&mut self.uniform, camera_position, camera_forward);
             }
         }
 
@@ -149,12 +113,3 @@ impl_legacy_material!(
     depth_bias TERRAIN_LIGHTMAP_DEPTH_BIAS,
     alpha |material: &TerrainLightmapMaterial| alpha_mode_for(material.state.blend)
 );
-
-/// Applies camera changes to one shared terrain fog uniform.
-fn set_terrain_uniform_camera(
-    uniform: &mut TerrainUniform,
-    camera_position: Vec3,
-    camera_forward: Vec3,
-) {
-    uniform.set_camera(camera_position, camera_forward);
-}
