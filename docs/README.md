@@ -5,6 +5,7 @@
 - [Crate graph](design/crate-graph.md) — target workspace packages, facade and Bevy boundary.
 - [Mission loading](design/mission-loading.md) — data root, archive lookup, bootstrap QVM execution and typed extraction.
 - [Static world assembly](design/world-assembly.md) — model, terrain, sky and lighting scene assembly in the Bevy-free world crate.
+- [Static legacy renderer](design/rendering.md) — Bevy asset planning, custom legacy materials, shaders, fog, sky and pass ordering.
 - [Parity](parity/README.md) — capability ledger, evidence rules and maintainer playtest workflow.
 - [Formats](formats/README.md) — container and texture format guides.
 
