@@ -6,7 +6,15 @@ no-default-features = false
 ignore = []
 
 [licenses]
-allow = ["Apache-2.0", "GPL-3.0-or-later", "MIT", "Unicode-3.0"]
+allow = [
+  "Apache-2.0",
+  "GPL-3.0-or-later",
+  "ISC",
+  "MIT",
+  "MIT-0",
+  "Unicode-3.0",
+  "Zlib",
+]
 confidence-threshold = 0.93
 unused-allowed-license = "deny"
 
