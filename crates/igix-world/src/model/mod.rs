@@ -117,7 +117,7 @@ pub struct ModelPlacement {
     /// Render-local axis-aligned bounds used for culling and fog inputs.
     pub render_bounds: AxisAlignedBounds,
 
-    /// Model-local bounding radius used for per-object fog range inputs.
+    /// Model-local bounding radius preserved as scene metadata.
     pub local_radius: f32,
 }
 

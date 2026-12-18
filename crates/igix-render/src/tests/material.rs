@@ -4,7 +4,6 @@ use bevy::pbr::Material;
 use bevy::prelude::{AlphaMode, Handle};
 use igix_world::{AlphaTest, MaterialDrawState, SceneColor};
 
-use crate::fog::FogRange;
 use crate::material::{
     CloudMaterial, CloudUniform, ModelLighting, ModelMaterial, ModelUniform, SkyDomeMaterial,
     TerrainAdditiveMaterial, TerrainBaseMaterial, TerrainFog, TerrainLightmapMaterial,
@@ -20,7 +19,7 @@ fn material_modes_and_depth_bias_order_match_legacy_passes() {
     let model = ModelMaterial::new(
         Handle::<Image>::default(),
         MaterialDrawState::model_section(),
-        lighting.model_uniform(&MaterialDrawState::model_section(), FogRange::disabled()),
+        lighting.model_uniform(&MaterialDrawState::model_section()),
     );
     let terrain_fog = TerrainFog::from_world(&scene);
     let camera = crate::camera::CameraSnapshot::from_transform(
@@ -71,28 +70,22 @@ fn model_uniform_maps_lighting_alpha_test_and_fog_flags() {
 
     state.alpha_test = AlphaTest::Greater { threshold: 1 };
 
-    let enabled_fog = FogRange {
-        start: 5.0,
-        end: 15.0,
-        enabled: true,
-    };
-    let uniform = lighting.model_uniform(&state, enabled_fog);
+    let uniform = lighting.model_uniform(&state);
 
     assert!(approx(uniform.alpha.x, 1.0 / 255.0));
     assert_eq!(uniform.alpha.y, 1.0);
-    assert_eq!(uniform.fog_range.x, 5.0);
-    assert_eq!(uniform.fog_range.y, 15.0);
-    assert_eq!(uniform.fog_range.z, 1.0);
+    assert!(approx(uniform.fog.x, 0.1 * 4.096));
+    assert_eq!(uniform.fog.y, 1.0);
     assert_eq!(uniform.light_direction.w, 1.0);
     assert!(approx(uniform.ambient.x, 0.3));
     state.alpha_test = AlphaTest::Disabled;
     state.lighting_enabled = false;
     state.fog_enabled = false;
 
-    let plain = lighting.model_uniform(&state, enabled_fog);
+    let plain = lighting.model_uniform(&state);
 
     assert_eq!(plain.alpha.y, 0.0);
-    assert_eq!(plain.fog_range.z, 0.0);
+    assert_eq!(plain.fog.y, 0.0);
     assert_eq!(plain.ambient.x, 1.0);
     assert_eq!(plain.light_direction.w, 0.0);
 }
@@ -136,10 +129,10 @@ fn terrain_uniform_tracks_camera_changes_and_cloud_scroll_wraps() {
 }
 
 #[test]
-fn model_material_fog_range_updates_only_on_change() {
+fn model_material_keeps_static_fog_constants() {
     let scene = fixture::synthetic_scene();
     let lighting = ModelLighting::from_world(&scene);
-    let mut material = ModelMaterial::new(
+    let material = ModelMaterial::new(
         Handle::default(),
         MaterialDrawState::model_section(),
         ModelUniform {
@@ -148,14 +141,12 @@ fn model_material_fog_range_updates_only_on_change() {
             light_front: lighting.light_front,
             light_back: lighting.light_back,
             fog_colour: lighting.fog_colour,
-            fog_range: bevy::math::Vec4::ZERO,
+            fog: bevy::math::Vec4::new(lighting.fog_rate, 1.0, 0.0, 0.0),
             alpha: bevy::math::Vec4::ZERO,
         },
     );
-    let target = bevy::math::Vec4::new(1.0, 9.0, 1.0, 0.0);
 
-    material.set_fog_range(target);
-    assert_eq!(material.fog_range(), target);
+    assert_eq!(material.uniform().fog.x, lighting.fog_rate);
     assert_eq!(material.uniform().fog_colour.x, lighting.fog_colour.x);
 }
 

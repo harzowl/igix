@@ -1,4 +1,4 @@
-//! Per-frame camera tracking, fog updates and sky/cloud updates.
+//! Per-frame camera tracking and sky, cloud and terrain uniform updates.
 
 use bevy::prelude::{
     Assets, Camera3d, Component, GlobalTransform, Handle, Projection, Quat, Query, Res, ResMut,
@@ -6,8 +6,7 @@ use bevy::prelude::{
 };
 
 use crate::camera::CameraSnapshot;
-use crate::fog::{FogRange, object_fog_range};
-use crate::material::{CloudMaterial, ModelMaterial, TerrainAdditiveMaterial, TerrainBaseMaterial};
+use crate::material::{CloudMaterial, TerrainAdditiveMaterial, TerrainBaseMaterial};
 
 /// Tracks the active perspective camera snapshot for material and sky updates.
 #[derive(Resource, Debug, Clone)]
@@ -42,25 +41,6 @@ pub(crate) struct CloudMaterialHandles {
     pub handles: Vec<Handle<CloudMaterial>>,
 }
 
-/// Per-placement fog inputs and the unique material handles they drive.
-#[derive(Component, Debug, Clone)]
-pub(crate) struct ObjectFog {
-    /// Placement bounds centre in render-local metres.
-    pub center: Vec3,
-
-    /// Placement bounding radius in metres.
-    pub radius: f32,
-
-    /// Object category fog density from the world scene.
-    pub density: f32,
-
-    /// Fog range last uploaded to the material assets.
-    pub last_range: FogRange,
-
-    /// Unique placement material handles sharing this fog range.
-    pub materials: Vec<Handle<ModelMaterial>>,
-}
-
 /// Marker for the single sky dome entity following camera translation.
 #[derive(Component, Debug, Clone, Copy)]
 pub(crate) struct SkyDomeTarget;
@@ -88,69 +68,6 @@ pub(crate) fn update_camera_tracking(
 
     tracking.snapshot = snapshot;
     tracking.changed = true;
-}
-
-/// Recomputes per-placement linear fog ranges when the camera moved.
-pub(crate) fn update_object_fog(
-    tracking: Res<CameraTracking>,
-    mut fogs: Query<&mut ObjectFog>,
-    mut materials: ResMut<Assets<ModelMaterial>>,
-) {
-    if !tracking.changed {
-        return;
-    }
-
-    let camera = tracking.snapshot;
-
-    for mut fog in &mut fogs {
-        let range = object_fog_range(
-            camera.position,
-            camera.forward,
-            fog.center,
-            fog.radius,
-            fog.density,
-        );
-
-        if range == fog.last_range {
-            continue;
-        }
-
-        fog.last_range = range;
-
-        let target = fog_uniform(range);
-
-        for handle in &fog.materials {
-            update_model_fog(&mut materials, handle, target);
-        }
-    }
-}
-
-/// Updates one model material fog uniform only when its value differs.
-fn update_model_fog(
-    materials: &mut Assets<ModelMaterial>,
-    handle: &Handle<ModelMaterial>,
-    target: bevy::math::Vec4,
-) {
-    if materials
-        .get(handle)
-        .is_some_and(|material| material.fog_range() == target)
-    {
-        return;
-    }
-
-    if let Some(mut material) = materials.get_mut(handle) {
-        material.set_fog_range(target);
-    }
-}
-
-/// Packs a fog range into the model shader uniform vector.
-fn fog_uniform(range: FogRange) -> bevy::math::Vec4 {
-    bevy::math::Vec4::new(
-        range.start,
-        range.end,
-        if range.enabled { 1.0 } else { 0.0 },
-        0.0,
-    )
 }
 
 /// Updates camera basis values in shared terrain surface materials.

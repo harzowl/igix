@@ -13,8 +13,8 @@ use crate::mesh::model_section_mesh;
 use crate::scene::RenderSceneData;
 use crate::spawn::{TerrainDrawEntity, spawn_scene};
 use crate::systems::{
-    CameraTracking, CloudMaterialHandles, ObjectFog, SkyDomeTarget, update_camera_tracking,
-    update_clouds, update_object_fog, update_sky_dome, update_terrain_camera,
+    CameraTracking, CloudMaterialHandles, SkyDomeTarget, update_camera_tracking, update_clouds,
+    update_sky_dome, update_terrain_camera,
 };
 use crate::tests::approx;
 use crate::tests::fixture;
@@ -34,7 +34,7 @@ fn spawn_scene_inserts_expected_assets_and_entities() {
     assert!(!scene.has_pending_assets());
     assert_eq!(asset_count::<bevy::mesh::Mesh>(&app), 7);
     assert_eq!(asset_count::<bevy::image::Image>(&app), 5);
-    assert_eq!(asset_count::<ModelMaterial>(&app), 4);
+    assert_eq!(asset_count::<ModelMaterial>(&app), 2);
     assert_eq!(asset_count::<TerrainBaseMaterial>(&app), 1);
     assert_eq!(asset_count::<TerrainAdditiveMaterial>(&app), 1);
     assert_eq!(asset_count::<TerrainLightmapMaterial>(&app), 1);
@@ -44,7 +44,6 @@ fn spawn_scene_inserts_expected_assets_and_entities() {
         app.world().resource::<CloudMaterialHandles>().handles.len(),
         stats.sky_cloud_layer_count
     );
-    assert_eq!(component_count::<ObjectFog>(&mut app), 2);
     assert_eq!(component_count::<TerrainDrawEntity>(&mut app), 3);
     assert_eq!(component_count::<SkyDomeTarget>(&mut app), 1);
     assert_eq!(component_count::<ChildOf>(&mut app), 4);
@@ -93,7 +92,7 @@ fn spawn_scene_uploads_legacy_asset_attributes_and_sampler_data() {
 }
 
 #[test]
-fn camera_movement_updates_object_fog_sky_and_cloud_uniforms() {
+fn camera_movement_updates_tracking_sky_cloud_and_terrain_uniforms() {
     let world = fixture::synthetic_scene();
     let scene = RenderSceneData::from_world(&world);
     let spawn = spawn_camera_transform(&world.spawn);
@@ -105,7 +104,6 @@ fn camera_movement_updates_object_fog_sky_and_cloud_uniforms() {
 
     app.update();
 
-    let initial_fog = model_fog_ranges(&app);
     let moved = camera_transform(
         igix_core::RenderPosition {
             x: 0.0,
@@ -121,7 +119,7 @@ fn camera_movement_updates_object_fog_sky_and_cloud_uniforms() {
         .insert(GlobalTransform::from(moved));
     app.update();
 
-    assert_camera_and_fog_moved(&mut app, &initial_fog);
+    assert_camera_moved(&app);
     assert_sky_and_cloud_moved(&mut app);
 }
 
@@ -131,7 +129,6 @@ fn install_update_systems(app: &mut App) {
         Update,
         (
             update_camera_tracking,
-            update_object_fog,
             update_terrain_camera,
             update_sky_dome,
             update_clouds,
@@ -158,12 +155,11 @@ fn spawn_camera_entity(app: &mut App, spawn: Transform) -> Entity {
         .id()
 }
 
-fn assert_camera_and_fog_moved(app: &mut App, initial_fog: &[bevy::math::Vec4]) {
+fn assert_camera_moved(app: &App) {
     let tracking = app.world().resource::<CameraTracking>().snapshot;
 
     assert!(approx(tracking.position.z, 5.0));
     assert!(approx(tracking.forward.x, 0.5_f32.sin()));
-    assert_ne!(initial_fog, model_fog_ranges(app).as_slice());
 }
 
 fn assert_sky_and_cloud_moved(app: &mut App) {
@@ -216,12 +212,4 @@ fn component_count<T: bevy::ecs::component::Component>(app: &mut App) -> usize {
     let mut query = app.world_mut().query::<&T>();
 
     query.iter(app.world()).count()
-}
-
-fn model_fog_ranges(app: &App) -> Vec<bevy::math::Vec4> {
-    app.world()
-        .resource::<Assets<ModelMaterial>>()
-        .iter()
-        .map(|(_, material)| material.fog_range())
-        .collect()
 }

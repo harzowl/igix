@@ -965,7 +965,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-render/tests/corpus.rs::level1_render_scene_plan_matches_world_invariants" },
 ]
 provisional_notes = [
-  "Rigid formats 0 and 3 load shared per-section meshes, reverse legacy clockwise triangle winding for GPU back-face culling, and spawn one entity per non-empty section placement; format-1 skinning stays deferred and opaque REND blend/two-stage state words are preserved but not yet decoded.",
+  "Rigid formats 0 and 3 load shared per-section meshes, reverse legacy clockwise triangle winding for GPU back-face culling, share model materials per texture and draw state across placements, and spawn one entity per non-empty section placement; format-1 skinning stays deferred and opaque REND blend/two-stage state words are preserved but not yet decoded.",
 ]
 
 [[capability]]
@@ -1062,10 +1062,10 @@ provisional_notes = [
 
 [[capability]]
 id = "render.fog"
-title = "Per-object and terrain fog"
+title = "Model and terrain fog"
 area = "render"
 status = "provisional"
-summary = "Compute legacy linear fog uniforms per object from camera bounds and density and feed terrain fog inputs."
+summary = "Apply category exponential fog in model and terrain shaders from view depth and recover the density scale."
 source_refs = ["decision:11", "research:7"]
 implementation = [
   "crates/igix-render/src/fog.rs",
@@ -1075,13 +1075,13 @@ implementation = [
   "crates/igix-render/src/shaders/terrain_base.wgsl",
 ]
 tests = [
-  { tier = "unit", reference = "crates/igix-render/src/tests/fog.rs::object_fog_range_matches_recovered_exponential_linearization" },
-  { tier = "unit", reference = "crates/igix-render/src/tests/fog.rs::object_fog_range_disables_zero_density_behind_camera_and_invalid_input" },
-  { tier = "unit", reference = "crates/igix-render/src/tests/fog.rs::terrain_fog_rate_scales_density_and_guards_invalid_input" },
-  { tier = "unit", reference = "crates/igix-render/src/tests/spawn.rs::camera_movement_updates_object_fog_sky_and_cloud_uniforms" },
+  { tier = "unit", reference = "crates/igix-render/src/tests/fog.rs::fog_rate_scales_density_and_guards_invalid_input" },
+  { tier = "unit", reference = "crates/igix-render/src/tests/material.rs::model_uniform_maps_lighting_alpha_test_and_fog_flags" },
+  { tier = "unit", reference = "crates/igix-render/src/tests/shaders.rs::shader_sources_declare_material_bindings_and_legacy_features" },
+  { tier = "unit", reference = "crates/igix-render/src/tests/spawn.rs::camera_movement_updates_tracking_sky_cloud_and_terrain_uniforms" },
 ]
 provisional_notes = [
-  "Per-object linear fog ranges are recomputed on camera movement and terrain uses an exponential depth rate; exact density scaling, clamp behaviour and viewport fog enable state await playtest.",
+  "Model and terrain shaders use shared exponential depth fog to avoid per-frame per-object material uploads during camera rotation; per-object linear fog range conversion and exact density/clamp behaviour remain deferred pending playtest.",
 ]
 
 [[capability]]
@@ -1123,7 +1123,7 @@ implementation = [
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-render/src/tests/material.rs::terrain_uniform_tracks_camera_changes_and_cloud_scroll_wraps" },
-  { tier = "unit", reference = "crates/igix-render/src/tests/spawn.rs::camera_movement_updates_object_fog_sky_and_cloud_uniforms" },
+  { tier = "unit", reference = "crates/igix-render/src/tests/spawn.rs::camera_movement_updates_tracking_sky_cloud_and_terrain_uniforms" },
   { tier = "unit", reference = "crates/igix-render/src/tests/shaders.rs::shader_sources_declare_material_bindings_and_legacy_features" },
   { tier = "corpus", reference = "crates/igix-render/tests/corpus.rs::level1_render_scene_plan_matches_world_invariants" },
 ]
@@ -1165,7 +1165,7 @@ implementation = ["crates/igix-render/src/camera.rs"]
 tests = [
   { tier = "unit", reference = "crates/igix-render/src/tests/camera.rs::baseline_projection_uses_wide_aspect_vertical_fov" },
   { tier = "unit", reference = "crates/igix-render/src/tests/camera.rs::camera_transform_faces_yaw_direction_with_level_horizon" },
-  { tier = "unit", reference = "crates/igix-render/src/tests/spawn.rs::camera_movement_updates_object_fog_sky_and_cloud_uniforms" },
+  { tier = "unit", reference = "crates/igix-render/src/tests/spawn.rs::camera_movement_updates_tracking_sky_cloud_and_terrain_uniforms" },
 ]
 provisional_notes = [
   "The baseline uses modern aspect-driven widescreen projection with vertical FOV 2*atan(0.75); exact framing remains provisional until retail comparison.",

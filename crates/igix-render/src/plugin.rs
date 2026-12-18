@@ -12,8 +12,8 @@ use crate::material::{
 };
 use crate::spawn::spawn_scene;
 use crate::systems::{
-    CameraTracking, CloudMaterialHandles, update_camera_tracking, update_clouds, update_object_fog,
-    update_sky_dome, update_terrain_camera,
+    CameraTracking, CloudMaterialHandles, update_camera_tracking, update_clouds, update_sky_dome,
+    update_terrain_camera,
 };
 
 /// Registers the static legacy renderer assets, shaders and update systems.
@@ -22,8 +22,8 @@ use crate::systems::{
 /// [`RenderSceneData`](crate::RenderSceneData) resource before the app runs.
 /// Startup converts its CPU meshes and images into Bevy assets and spawns the
 /// static model, terrain, sky and cloud entities. Per-frame updates track the
-/// active perspective camera for per-object fog, terrain fog, model vertex fog
-/// and cloud projection uniforms.
+/// active perspective camera for terrain fog, sky and cloud uniforms; model fog
+/// reads the view transform directly in the vertex shader.
 pub struct StaticRenderPlugin;
 
 impl Plugin for StaticRenderPlugin {
@@ -52,13 +52,7 @@ impl Plugin for StaticRenderPlugin {
         );
         app.add_systems(
             PostUpdate,
-            (
-                update_object_fog,
-                update_terrain_camera,
-                update_sky_dome,
-                update_clouds,
-            )
-                .after(update_camera_tracking),
+            (update_terrain_camera, update_sky_dome, update_clouds).after(update_camera_tracking),
         );
     }
 }
