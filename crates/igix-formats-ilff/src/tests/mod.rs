@@ -1,54 +1,11 @@
 //! Unit tests for ILFF container and resource-archive parsing.
 
-use igix_test_support::write_u32_le;
+use igix_test_support::{build_ilff_container as build_ilff, write_u32_le};
 
 use super::{
-    ArchiveValue, IlffErrorKind, IlffFile, IlffForm, ResourceArchive, ResourceArchiveErrorKind,
+    ArchiveValue, IlffContainer, IlffErrorKind, IlffFile, IlffForm, ResourceArchive,
+    ResourceArchiveErrorKind,
 };
-
-fn align_up(offset: usize, alignment: usize) -> usize {
-    (offset + alignment - 1) & !(alignment - 1)
-}
-
-fn build_ilff(alignment: u32, form: &[u8; 4], chunks: &[(&[u8; 4], &[u8])]) -> Vec<u8> {
-    let start = align_up(20, alignment as usize);
-    let mut positions = Vec::new();
-    let mut payload_offsets = Vec::new();
-    let mut position = start;
-
-    for (_, payload) in chunks {
-        position = align_up(position, 4);
-        positions.push(position);
-        payload_offsets.push(position + 16);
-        position = align_up(position + 16 + payload.len(), 4);
-    }
-
-    let root_size = position.max(start);
-    let mut bytes = vec![0_u8; root_size];
-
-    bytes[0..4].copy_from_slice(b"ILFF");
-    write_u32_le(&mut bytes, 4, root_size as u32);
-    write_u32_le(&mut bytes, 8, alignment);
-    bytes[16..20].copy_from_slice(form);
-
-    for (index, (tag, payload)) in chunks.iter().enumerate() {
-        let chunk_start = positions[index];
-        let payload_offset = payload_offsets[index];
-        let next_start = positions.get(index + 1).copied();
-
-        bytes[chunk_start..chunk_start + 4].copy_from_slice(*tag);
-        write_u32_le(&mut bytes, chunk_start + 4, payload.len() as u32);
-        write_u32_le(&mut bytes, chunk_start + 8, 4);
-        write_u32_le(
-            &mut bytes,
-            chunk_start + 12,
-            next_start.map_or(0, |next| (next - chunk_start) as u32),
-        );
-        bytes[payload_offset..payload_offset + payload.len()].copy_from_slice(payload);
-    }
-
-    bytes
-}
 
 fn archive_bytes(entries: &[(&str, &[u8; 4], &[u8])]) -> Vec<u8> {
     let names: Vec<Vec<u8>> = entries
@@ -99,6 +56,16 @@ fn container_handles_alignment_thirty_two_and_extension_padding() {
     assert_eq!(file.chunks()[0].header_offset(), 32);
     assert_eq!(file.chunks()[0].payload(), &[9; 7]);
     assert_eq!(file.root_trailing(), &[0]);
+}
+
+#[test]
+fn generic_container_preserves_unrecognised_form_bytes() {
+    let bytes = build_ilff(4, b"OCEM", &[(b"HSEM", &[1, 2, 3])]);
+    let container = IlffContainer::parse(&bytes).expect("generic container");
+
+    assert_eq!(container.form_bytes(), b"OCEM");
+    assert_eq!(container.chunks()[0].tag().as_bytes(), b"HSEM");
+    assert_eq!(container.chunks()[0].payload(), &[1, 2, 3]);
 }
 
 #[test]

@@ -19,4 +19,10 @@ pub mod formats {
 
     /// LOOP texture and terrain-atlas containers.
     pub use igix_formats_loop as loop_tex;
+
+    /// Inner-ILFF MEF model geometry containers.
+    pub use igix_formats_mef as mef;
+
+    /// Big-endian FORM/MTP model-to-texture mapping packages.
+    pub use igix_formats_mtp as mtp;
 }
