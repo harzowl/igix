@@ -1071,7 +1071,7 @@ implementation = [
   "crates/igix-render/src/shaders/model.wesl",
 ]
 tests = [
-  { tier = "unit", reference = "crates/igix-world/src/model/mesh.rs::tests::soft_alpha_requires_meaningful_intermediate_coverage" },
+  { tier = "unit", reference = "crates/igix-world/src/model/mesh.rs::tests::transparent_textures_use_sprite_blending" },
   { tier = "unit", reference = "crates/igix-render/src/tests/material.rs::sprite_model_sections_blend_without_depth_writes" },
   { tier = "unit", reference = "crates/igix-render/src/tests/material.rs::material_modes_and_depth_bias_order_match_legacy_passes" },
   { tier = "unit", reference = "crates/igix-render/src/tests/material.rs::model_uniform_maps_lighting_alpha_test_and_fog_flags" },
@@ -1080,7 +1080,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-render/tests/corpus.rs::level1_render_scene_plan_matches_world_invariants" },
 ]
 provisional_notes = [
-  "Soft-alpha sprite sections (source textures with at least one percent intermediate alpha, such as trees) blend by source alpha without depth writes; cutout sections discard below the 127/255 threshold and render surviving texels opaque; section state words and two-stage behavior remain provisional, while additive and multiply terrain outputs use Bevy blend states with specialized cull/depth flags; sky and cloud depth comparison remains provisional.",
+  "Model sections whose source textures contain any transparent or translucent texels, including trees, fences and wires, blend by source alpha without depth writes; fully opaque textures keep the opaque cutout state; section state words and two-stage behavior remain provisional, while additive and multiply terrain outputs use Bevy blend states with specialized cull/depth flags; sky and cloud depth comparison remains provisional.",
 ]
 
 [[capability]]
