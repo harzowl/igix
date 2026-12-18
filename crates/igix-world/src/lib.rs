@@ -13,6 +13,7 @@ mod geometry;
 mod lighting;
 mod material;
 mod model;
+mod object_lightmap;
 mod scene;
 mod sky;
 mod terrain;
@@ -30,7 +31,9 @@ pub use material::{
     AlphaTest, BlendMode, CullMode, MaterialDrawState, SceneColor, TerrainPass, TerrainPassStates,
     TextureAddressMode, TextureFilterMode, TextureSampler,
 };
-pub use model::{ModelMesh, ModelMeshSection, ModelPlacement, ModelVertex, PlacementKind};
+pub use model::{
+    ModelLightmapBinding, ModelMesh, ModelMeshSection, ModelPlacement, ModelVertex, PlacementKind,
+};
 pub use scene::{PlayerSpawn, WorldScene, WorldStats, build_world, load_world};
 pub use sky::{SkyCloudLayer, SkyScene};
 pub use terrain::{

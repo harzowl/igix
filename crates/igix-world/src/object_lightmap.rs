@@ -1,0 +1,396 @@
+//! Per-placement `.olm` object lightmap loading and task-tree ref resolution.
+
+mod metadata;
+mod olm;
+mod tree;
+
+use std::collections::{BTreeMap, HashMap};
+
+use igix_assets::{AssetErrorKind, ResourceStore, SharedBytes};
+use igix_formats_ilff::ResourceArchive;
+use igix_mission::{LightmapInfoRecord, MissionData};
+
+use crate::error::WorldError;
+use crate::model::{ModelLightmapBinding, ModelMesh, ModelPlacement, MtpCatalog};
+use crate::texture::SceneTexture;
+
+use metadata::{MetadataLoader, validate_group};
+use olm::{olm_page_texture, parse_olm_pages};
+use tree::{RefSlot, TaskTree, build_task_tree, layout_lightmap_set, task_model};
+
+/// Loaded object lightmap pages plus bindings keyed by placement raw task index.
+#[derive(Debug, Default)]
+pub(crate) struct ObjectLightmapLoad {
+    /// Decoded `.olm` pages appended to the scene object lightmap table.
+    pub textures: Vec<SceneTexture>,
+
+    /// Placement raw task index to resolved LOD-0 lightmap pages.
+    pub bindings: HashMap<usize, ModelLightmapBinding>,
+}
+
+/// Shared inputs for binding one `LightmapInfo` task's refs.
+struct InfoContext<'a, 'b> {
+    /// Mission owning raw tasks and lightmap info records.
+    mission: &'a MissionData,
+
+    /// Logical archive path used in diagnostics.
+    archive_path: &'a str,
+
+    /// Objective `.olm` payloads keyed by stem and ref index.
+    groups: &'a HashMap<String, BTreeMap<u32, &'b [u8]>>,
+
+    /// Recovered task tree for ownership and descendants.
+    tree: &'a TaskTree,
+
+    /// Placement lookup by raw task index.
+    placement_by_raw: &'a HashMap<usize, usize>,
+
+    /// Loaded model meshes checked for format-3 lightmap sections.
+    models: &'a [ModelMesh],
+
+    /// Static placements in world scene order.
+    placements: &'a [ModelPlacement],
+
+    /// MTP catalog used for task model resolution.
+    catalog: &'a MtpCatalog,
+}
+
+/// Accumulated page textures, bindings and decoded-ref cache.
+#[derive(Default)]
+struct LightmapState {
+    /// Decoded `.olm` page textures in binding decode order.
+    textures: Vec<SceneTexture>,
+
+    /// Placement raw task index to resolved pages.
+    bindings: HashMap<usize, ModelLightmapBinding>,
+
+    /// Cache from archive-stem/ref key to decoded page texture indices.
+    decoded_cache: HashMap<String, Vec<usize>>,
+}
+
+impl LightmapState {
+    /// Decodes and caches all page textures for one archive `.olm` ref.
+    fn decode_ref_pages(
+        &mut self,
+        key: &str,
+        logical_name: &str,
+        ref_index: usize,
+        raw_olm: &[u8],
+        archive_path: &str,
+    ) -> Result<Vec<usize>, WorldError> {
+        let cache_key = format!("{key}:{ref_index}");
+
+        if let Some(indices) = self.decoded_cache.get(&cache_key) {
+            return Ok(indices.clone());
+        }
+
+        let input = format!("{archive_path}:{key}_{ref_index:05}.olm");
+        let pages = parse_olm_pages(raw_olm, &input)?;
+        let mut indices = Vec::with_capacity(pages.len());
+
+        for (page_index, page) in pages.iter().enumerate() {
+            let texture_index = self.textures.len();
+
+            self.textures
+                .push(olm_page_texture(logical_name, ref_index, page_index, page));
+            indices.push(texture_index);
+        }
+
+        self.decoded_cache.insert(cache_key, indices.clone());
+
+        Ok(indices)
+    }
+}
+
+/// Loads object lightmaps for all static placements that resolve to a baked set.
+pub(crate) fn load_object_lightmaps(
+    mission: &MissionData,
+    store: &ResourceStore,
+    catalog: &MtpCatalog,
+    models: &[ModelMesh],
+    placements: &[ModelPlacement],
+) -> Result<ObjectLightmapLoad, WorldError> {
+    let level_path = &mission.manifest.level_resource_path;
+    let archive_path = format!("{level_path}/lightmaps/lightmaps.res");
+    let Some(bytes) = read_olm_archive(store, &archive_path)? else {
+        return Ok(ObjectLightmapLoad::default());
+    };
+    let archive = ResourceArchive::parse(&bytes).map_err(|error| {
+        WorldError::format(&archive_path, Some(error.offset()), error.to_string())
+    })?;
+    let groups = collect_olm_groups(&archive);
+    let tree = build_task_tree(&mission.raw_tasks);
+    let placement_by_raw = placement_lookup(placements);
+    let mut loader = MetadataLoader::new(store, catalog);
+    let mut state = LightmapState::default();
+    let context = InfoContext {
+        mission,
+        archive_path: &archive_path,
+        groups: &groups,
+        tree: &tree,
+        placement_by_raw: &placement_by_raw,
+        models,
+        placements,
+        catalog,
+    };
+
+    for info in &mission.lightmap_infos {
+        bind_lightmap_info(info, &context, &mut loader, &mut state)?;
+    }
+
+    Ok(ObjectLightmapLoad {
+        textures: state.textures,
+        bindings: state.bindings,
+    })
+}
+
+/// Reads the level object-lightmap archive, tolerating a missing file.
+fn read_olm_archive(
+    store: &ResourceStore,
+    archive_path: &str,
+) -> Result<Option<SharedBytes>, WorldError> {
+    match store.read_loose(archive_path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(error) if error.kind() == AssetErrorKind::MissingFile => Ok(None),
+        Err(error) => Err(WorldError::from_asset(&error)),
+    }
+}
+
+/// Builds placement raw-task-index to placement-index lookup.
+fn placement_lookup(placements: &[ModelPlacement]) -> HashMap<usize, usize> {
+    placements
+        .iter()
+        .enumerate()
+        .map(|(index, placement)| (placement.raw_task_index, index))
+        .collect()
+}
+
+/// Binds all matching placement refs owned by one `LightmapInfo` task.
+fn bind_lightmap_info(
+    info: &LightmapInfoRecord,
+    context: &InfoContext<'_, '_>,
+    loader: &mut MetadataLoader<'_>,
+    state: &mut LightmapState,
+) -> Result<(), WorldError> {
+    let Some(owner_raw) = context
+        .tree
+        .parent
+        .get(info.header.raw_task_index)
+        .copied()
+        .flatten()
+    else {
+        return Ok(());
+    };
+    let Some(owner_model) = task_model(&context.mission.raw_tasks[owner_raw], context.catalog)
+    else {
+        return Ok(());
+    };
+    let slots = layout_lightmap_set(
+        &owner_raw,
+        &owner_model,
+        context.mission,
+        context.tree,
+        loader,
+    );
+    let key = info.filename.to_ascii_uppercase();
+    let Some(group) = context.groups.get(&key) else {
+        return Ok(());
+    };
+
+    if !validate_group(&slots, group, loader, context.archive_path)? {
+        return Ok(());
+    }
+
+    for (ref_index, slot) in slots.iter().enumerate() {
+        bind_ref_slot(info, &key, ref_index, slot, group, context, state)?;
+    }
+
+    Ok(())
+}
+
+/// Binds one ref slot's pages to its placement when the placement qualifies.
+fn bind_ref_slot(
+    info: &LightmapInfoRecord,
+    key: &str,
+    ref_index: usize,
+    slot: &RefSlot,
+    group: &BTreeMap<u32, &[u8]>,
+    context: &InfoContext<'_, '_>,
+    state: &mut LightmapState,
+) -> Result<(), WorldError> {
+    let Some(raw_task) = slot.task else {
+        return Ok(());
+    };
+    let Some(&placement_index) = context.placement_by_raw.get(&raw_task) else {
+        return Ok(());
+    };
+    let placement = &context.placements[placement_index];
+
+    if !has_lightmap_sections(context.models.get(placement.mesh_index)) {
+        return Ok(());
+    }
+
+    let ref_value = u32::try_from(ref_index).unwrap_or(u32::MAX);
+    let Some(raw_olm) = group.get(&ref_value) else {
+        return Ok(());
+    };
+    let page_texture_indices = state.decode_ref_pages(
+        key,
+        &info.filename,
+        ref_index,
+        raw_olm,
+        context.archive_path,
+    )?;
+
+    state.bindings.insert(
+        raw_task,
+        ModelLightmapBinding {
+            logical_name: info.filename.clone(),
+            ref_index: ref_value,
+            page_texture_indices,
+        },
+    );
+
+    Ok(())
+}
+
+/// Reports whether a model carries any format-3 lightmap page selector.
+fn has_lightmap_sections(model: Option<&ModelMesh>) -> bool {
+    model.is_some_and(|model| {
+        model
+            .sections
+            .iter()
+            .any(|section| section.lightmap_page.is_some())
+    })
+}
+
+/// Collects archive `.olm` payloads keyed by upper-case stem and ref index.
+fn collect_olm_groups<'a>(
+    archive: &'a ResourceArchive<'a>,
+) -> HashMap<String, BTreeMap<u32, &'a [u8]>> {
+    let mut groups: HashMap<String, BTreeMap<u32, &'a [u8]>> = HashMap::new();
+
+    for entry in archive.entries() {
+        let name = entry.name().rsplit(['/', '\\']).next().unwrap_or_default();
+
+        if !name.to_ascii_lowercase().ends_with(".olm") {
+            continue;
+        }
+
+        let Some((stem, suffix)) = name.rsplit_once('_') else {
+            continue;
+        };
+        let Some(index_text) = suffix.get(..suffix.len().saturating_sub(4)) else {
+            continue;
+        };
+        let Ok(index) = index_text.parse::<u32>() else {
+            continue;
+        };
+
+        groups
+            .entry(stem.to_ascii_uppercase())
+            .or_default()
+            .insert(index, entry.value().raw_bytes());
+    }
+
+    groups
+}
+
+#[cfg(test)]
+mod tests {
+    use super::olm::{OLM_HEADER_SIZE, OLM_MAGIC, OLM_PAGE_RECORD_SIZE};
+    use super::olm::{
+        OLM_PAGE_HEIGHT_OFFSET, OLM_PAGE_WIDTH_OFFSET, olm_page_texture, parse_olm_pages,
+    };
+    use super::*;
+    use crate::texture::Rgba8;
+    use igix_mission::RawTask;
+    use igix_qvm::Value;
+
+    fn olm_bytes(count: usize, pages: &[(u16, u16, &[u8])]) -> Vec<u8> {
+        let mut bytes = vec![0_u8; OLM_HEADER_SIZE + count * OLM_PAGE_RECORD_SIZE];
+        bytes[0..4].copy_from_slice(&OLM_MAGIC.to_le_bytes());
+        bytes[44..48].copy_from_slice(&(count as u32).to_le_bytes());
+
+        for (index, (width, height, _)) in pages.iter().enumerate() {
+            let record = OLM_HEADER_SIZE + index * OLM_PAGE_RECORD_SIZE;
+            bytes[record + OLM_PAGE_WIDTH_OFFSET..record + OLM_PAGE_WIDTH_OFFSET + 2]
+                .copy_from_slice(&width.to_le_bytes());
+            bytes[record + OLM_PAGE_HEIGHT_OFFSET..record + OLM_PAGE_HEIGHT_OFFSET + 2]
+                .copy_from_slice(&height.to_le_bytes());
+        }
+
+        for (_, _, pixels) in pages {
+            bytes.extend_from_slice(pixels);
+        }
+
+        bytes
+    }
+
+    #[test]
+    fn olm_parser_reads_multiple_pages_and_bgra_channel_order() {
+        let first = [10, 20, 30, 255, 40, 50, 60, 255];
+        let second = [70, 80, 90, 255];
+        let raw = olm_bytes(2, &[(2, 1, &first), (1, 1, &second)]);
+        let pages = parse_olm_pages(&raw, "test.olm").expect("pages");
+
+        assert_eq!(pages.len(), 2);
+        assert_eq!((pages[0].width, pages[0].height), (2, 1));
+        assert_eq!((pages[1].width, pages[1].height), (1, 1));
+        assert_eq!(pages[0].pixels, &first);
+        assert_eq!(pages[1].pixels, &second);
+
+        let texture = olm_page_texture("obj00001", 2, 0, &pages[0]);
+
+        assert_eq!(texture.width, 2);
+        assert_eq!(texture.height, 1);
+        assert_eq!(
+            texture.pixels[0],
+            Rgba8 {
+                red: 30,
+                green: 20,
+                blue: 10,
+                alpha: 255
+            }
+        );
+        assert_eq!(texture.name, "obj00001_00002/page0");
+    }
+
+    #[test]
+    fn olm_parser_rejects_bad_magic_truncation_and_trailing_bytes() {
+        let mut bad_magic = olm_bytes(1, &[(1, 1, &[1, 2, 3, 4])]);
+        bad_magic[0] = 0;
+        assert!(parse_olm_pages(&bad_magic, "magic.olm").is_err());
+
+        let valid = olm_bytes(1, &[(1, 1, &[1, 2, 3, 4])]);
+        assert!(parse_olm_pages(&valid[..valid.len() - 1], "short.olm").is_err());
+
+        let mut trailing = valid.clone();
+        trailing.push(0);
+        assert!(parse_olm_pages(&trailing, "trailing.olm").is_err());
+    }
+
+    #[test]
+    fn task_tree_links_nested_unit_arguments_to_their_parent() {
+        let leaf = RawTask {
+            script: "test.qvm".to_owned(),
+            pc: 0,
+            task_id: -1,
+            type_name: "EditRigidObj".to_owned(),
+            script_name: String::new(),
+            arguments: Vec::new(),
+        };
+        let info = RawTask {
+            type_name: "LightmapInfo".to_owned(),
+            ..leaf.clone()
+        };
+        let building = RawTask {
+            type_name: "Building".to_owned(),
+            arguments: vec![Value::Unit, Value::Unit],
+            ..leaf.clone()
+        };
+        let tree = build_task_tree(&[leaf, info, building]);
+
+        assert_eq!(tree.parent, vec![Some(2), Some(2), None]);
+    }
+}

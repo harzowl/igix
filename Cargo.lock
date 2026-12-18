@@ -2813,6 +2813,7 @@ version = "0.1.0"
 dependencies = [
  "igix-assets",
  "igix-core",
+ "igix-formats-ilff",
  "igix-formats-loop",
  "igix-formats-mef",
  "igix-formats-mtp",

@@ -15,7 +15,7 @@ use crate::geometry::{AxisAlignedBounds, SceneNormal, SceneTransform};
 use crate::material::MaterialDrawState;
 use crate::texture::{SceneTexture, TextureCoordinate};
 
-pub(crate) use catalog::load_mtp_catalog;
+pub(crate) use catalog::{MtpCatalog, load_mtp_catalog};
 
 /// Placement category naming the mission task family that spawned a model.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -70,6 +70,9 @@ pub struct ModelMeshSection {
     /// Section-local bounds, or `None` for an empty section.
     pub bounds: Option<AxisAlignedBounds>,
 
+    /// Format-3 lightmap page selector from the REND header.
+    pub lightmap_page: Option<u16>,
+
     /// Original REND section header bytes preserved for opaque state words.
     pub raw_header: Vec<u8>,
 
@@ -91,6 +94,19 @@ pub struct ModelMesh {
 
     /// Maximum distance from the model origin to any vertex.
     pub bounding_radius: f32,
+}
+
+/// Object lightmap page textures bound to one placement's LOD-0 model.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModelLightmapBinding {
+    /// Logical `.olm` object stem such as `obj00000`.
+    pub logical_name: String,
+
+    /// Ref index within the logical lightmap set.
+    pub ref_index: u32,
+
+    /// Indices into `WorldScene::object_lightmap_textures`, one per `.olm` page.
+    pub page_texture_indices: Vec<usize>,
 }
 
 /// One static model placement in render-local space.
@@ -119,6 +135,9 @@ pub struct ModelPlacement {
 
     /// Model-local bounding radius preserved as scene metadata.
     pub local_radius: f32,
+
+    /// Baked object lightmap binding for LOD 0 when one was resolved.
+    pub lightmap: Option<ModelLightmapBinding>,
 }
 
 /// Loaded model meshes, placements and texture table for one mission.
@@ -167,7 +186,7 @@ impl ModelTables {
     fn resolve_model_index(
         &mut self,
         model_name: &str,
-        catalog: &HashMap<String, Vec<String>>,
+        catalog: &MtpCatalog,
         store: &ResourceStore,
     ) -> Result<usize, WorldError> {
         let key = model_name.to_ascii_uppercase();
@@ -176,7 +195,7 @@ impl ModelTables {
             return Ok(*index);
         }
 
-        let texture_names = catalog.get(&key).ok_or_else(|| {
+        let texture_names = catalog.textures_for(model_name).ok_or_else(|| {
             WorldError::context(
                 crate::error::WorldErrorKind::MissingModelMapping,
                 model_name,
@@ -208,7 +227,7 @@ impl ModelTables {
 pub(crate) fn load_models(
     mission: &MissionData,
     store: &ResourceStore,
-    catalog: &HashMap<String, Vec<String>>,
+    catalog: &MtpCatalog,
     origin_engine: EnginePosition,
 ) -> Result<ModelLoad, WorldError> {
     let mut pending = placement::collect_pending_placements(mission);
