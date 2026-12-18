@@ -196,7 +196,7 @@ static PROVISIONAL_MARKERS: &[ProvisionalMarker] = &[
     },
     ProvisionalMarker {
         capability: "terrain.multi_pass_render",
-        note: "Layer-2 masks, lightmap palette and chunk coverage remain provisional; heightmap displacement and LOD morphing are deferred.",
+        note: "Projection-A/B masks, material layer groups, lightmap coverage and chunk batching are present; heightmap displacement and dynamic world-space LOD morphing are deferred.",
     },
     ProvisionalMarker {
         capability: "render.alpha_passes",
