@@ -1,0 +1,17 @@
+[package]
+name = "igix-qvm"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+igix-core = { version = "0.1.0", path = "../igix-core" }
+igix-formats-qvm = { version = "0.1.0", path = "../igix-formats-qvm" }
+
+[dev-dependencies]
+igix-test-support = { version = "0.1.0", path = "../igix-test-support" }
+
+[lints]
+workspace = true

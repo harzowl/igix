@@ -1,0 +1,151 @@
+//! Structured failure tests for schema, task and terrain validation.
+
+use igix_qvm::CallbackKind;
+
+use crate::{MissionData, MissionErrorKind};
+
+use super::{
+    call, declaration_call, expect_kind, float, ident, int, manifest_call, material_call, string,
+    task_call, tile_map_call, unit, valid_building_fields,
+};
+
+#[test]
+fn manifest_requires_one_valid_define_mission_record() {
+    assert_eq!(
+        MissionData::extract(&[]).expect_err("missing").kind(),
+        MissionErrorKind::MissingMissionDefinition
+    );
+    expect_kind(
+        &[manifest_call(), manifest_call()],
+        MissionErrorKind::DuplicateMissionDefinition,
+    );
+
+    let short = call(CallbackKind::DefineMission, vec![int(1)]);
+
+    expect_kind(&[short], MissionErrorKind::MalformedCallback);
+}
+
+#[test]
+fn manifest_field_types_and_paths_are_validated() {
+    let mut wrong_path = manifest_call();
+
+    wrong_path.arguments[5] = int(9);
+    expect_kind(&[wrong_path], MissionErrorKind::InvalidValue);
+
+    let mut empty_level = manifest_call();
+
+    empty_level.arguments[5] = string("");
+    expect_kind(&[empty_level], MissionErrorKind::InvalidValue);
+
+    let mut wrong_id = manifest_call();
+
+    wrong_id.arguments[0] = float(1.0);
+    expect_kind(&[wrong_id], MissionErrorKind::InvalidValue);
+}
+
+#[test]
+fn declarations_must_match_explicit_schema_prefixes() {
+    let mut fields = valid_building_fields();
+
+    fields[0] = ("PositionX", "ObjectPos");
+
+    let calls = vec![declaration_call(&fields)];
+
+    expect_kind(&calls, MissionErrorKind::SchemaDrift);
+
+    let mut fields = valid_building_fields();
+
+    fields[1] = ("Orientation", "Real32");
+
+    let calls = vec![declaration_call(&fields)];
+
+    expect_kind(&calls, MissionErrorKind::SchemaDrift);
+
+    let malformed = call(
+        CallbackKind::TaskDeclareParameters,
+        vec![string("Building"), string("Position")],
+    );
+
+    expect_kind(&[malformed], MissionErrorKind::InvalidDeclaration);
+}
+
+#[test]
+fn task_ids_headers_and_required_fields_fail_closed() {
+    let valid_fields = vec![
+        float(0.0),
+        float(0.0),
+        float(0.0),
+        float(0.0),
+        float(0.0),
+        float(0.0),
+        string("model"),
+    ];
+    let duplicate = vec![
+        task_call("Building", 5, valid_fields.clone()),
+        task_call("Building", 5, valid_fields),
+    ];
+
+    expect_kind(&duplicate, MissionErrorKind::DuplicateTaskId);
+
+    let short = call(CallbackKind::TaskNew, vec![int(1), string("Building")]);
+
+    expect_kind(&[short], MissionErrorKind::InvalidTaskRecord);
+
+    let wrong_type = task_call("Building", 5, vec![unit(); 7]);
+
+    expect_kind(&[wrong_type], MissionErrorKind::InvalidValue);
+
+    let missing = task_call("Building", 5, vec![float(0.0); 6]);
+
+    expect_kind(&[missing], MissionErrorKind::MalformedCallback);
+
+    let wrong_level = task_call(
+        "TextureModifier",
+        7,
+        vec![
+            float(0.0),
+            float(0.0),
+            float(0.0),
+            float(8.0),
+            int(1),
+            int(2),
+            int(128),
+            ident("FALSE"),
+        ],
+    );
+
+    expect_kind(&[wrong_level], MissionErrorKind::InvalidValue);
+}
+
+#[test]
+fn terrain_callbacks_validate_counts_ranges_and_duplicates() {
+    expect_kind(
+        &[call(CallbackKind::CreateTerrainTileMap, vec![int(0)])],
+        MissionErrorKind::MalformedCallback,
+    );
+    expect_kind(
+        &[call(CallbackKind::CreateTerrainMaterial, vec![int(0)])],
+        MissionErrorKind::MalformedCallback,
+    );
+    expect_kind(&[tile_map_call(64)], MissionErrorKind::OutOfRange);
+    expect_kind(&[material_call(32)], MissionErrorKind::OutOfRange);
+
+    let mut bad_tile = tile_map_call(0);
+
+    bad_tile.arguments[1] = int(256);
+    expect_kind(&[bad_tile], MissionErrorKind::OutOfRange);
+
+    let mut bad_material_tile = material_call(0);
+
+    bad_material_tile.arguments[2 + 4] = int(64);
+    expect_kind(&[bad_material_tile], MissionErrorKind::OutOfRange);
+
+    expect_kind(
+        &[tile_map_call(0), tile_map_call(1), tile_map_call(0)],
+        MissionErrorKind::DuplicateTableIndex,
+    );
+    expect_kind(
+        &[material_call(0), material_call(1), material_call(0)],
+        MissionErrorKind::DuplicateTableIndex,
+    );
+}

@@ -1,0 +1,20 @@
+[package]
+name = "igix-mission"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+igix-assets = { version = "0.1.0", path = "../igix-assets" }
+igix-core = { version = "0.1.0", path = "../igix-core" }
+igix-formats-qvm = { version = "0.1.0", path = "../igix-formats-qvm" }
+igix-qvm = { version = "0.1.0", path = "../igix-qvm" }
+
+[dev-dependencies]
+igix-test-support = { version = "0.1.0", path = "../igix-test-support" }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

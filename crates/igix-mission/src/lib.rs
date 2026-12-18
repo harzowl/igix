@@ -1,0 +1,37 @@
+#![deny(unsafe_code)]
+
+//! Mission bootstrap script loading, explicit task schemas and typed extraction.
+//!
+//! The crate runs the mission, object and terrain bootstrap scripts through
+//! `igix-qvm`, retains every `Task_New` record losslessly, validates present
+//! `Task_DeclareParameters` prefixes against explicit Rust schemas and projects
+//! confirmed manifest, placement, terrain-table, sky and lighting fields into
+//! typed records. Pending manifest fields stay raw and unused; unsupported
+//! task types and trailing arguments stay lossless and non-fatal.
+
+mod builder;
+mod environment;
+mod error;
+mod extractor;
+mod lighting;
+mod loader;
+mod placements;
+mod schema;
+mod terrain;
+mod value;
+
+pub use environment::{FlatSky, FlatSkyLayer, HeightMapTask, TerrainLightMapTask, TextureModifier};
+pub use error::{MissionError, MissionErrorKind};
+pub use extractor::{MissionData, MissionManifest, RawTask, extract_manifest};
+pub use lighting::{
+    DirlightKeyframeRecord, DirlightRecord, GlobalLightKeyframeRecord, GlobalLightRecord,
+    LightCategoryState, LightmapInfoRecord,
+};
+pub use loader::load_mission;
+pub use placements::{Building, Door, EditRigidObj, HumanPlayerSpawn};
+pub use schema::{DeclaredField, TaskDeclaration};
+pub use terrain::{TerrainMaterial, TerrainMaterialLevel, TerrainTables, TerrainTileMap};
+pub use value::{ColorRgb, ObjectPosition, OrientationAngles, TaskHeader};
+
+#[cfg(test)]
+mod tests;

@@ -235,6 +235,7 @@ checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 name = "igix"
 version = "0.1.0"
 dependencies = [
+ "igix-assets",
  "igix-core",
  "igix-formats-ilff",
  "igix-formats-loop",
@@ -242,6 +243,8 @@ dependencies = [
  "igix-formats-mtp",
  "igix-formats-qvm",
  "igix-formats-terrain",
+ "igix-mission",
+ "igix-qvm",
  "igix-settings",
 ]
 
@@ -250,6 +253,16 @@ name = "igix-app"
 version = "0.1.0"
 dependencies = [
  "igix",
+]
+
+[[package]]
+name = "igix-assets"
+version = "0.1.0"
+dependencies = [
+ "igix-core",
+ "igix-formats-ilff",
+ "igix-test-support",
+ "tempfile",
 ]
 
 [[package]]
@@ -303,6 +316,27 @@ name = "igix-formats-terrain"
 version = "0.1.0"
 dependencies = [
  "igix-core",
+ "igix-test-support",
+]
+
+[[package]]
+name = "igix-mission"
+version = "0.1.0"
+dependencies = [
+ "igix-assets",
+ "igix-core",
+ "igix-formats-qvm",
+ "igix-qvm",
+ "igix-test-support",
+ "tempfile",
+]
+
+[[package]]
+name = "igix-qvm"
+version = "0.1.0"
+dependencies = [
+ "igix-core",
+ "igix-formats-qvm",
  "igix-test-support",
 ]
 

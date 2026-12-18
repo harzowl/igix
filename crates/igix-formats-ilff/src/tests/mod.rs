@@ -1,32 +1,11 @@
 //! Unit tests for ILFF container and resource-archive parsing.
 
-use igix_test_support::{build_ilff_container as build_ilff, write_u32_le};
+use igix_test_support::{build_ilff_archive, build_ilff_container as build_ilff, write_u32_le};
 
 use super::{
     ArchiveValue, IlffContainer, IlffErrorKind, IlffFile, IlffForm, ResourceArchive,
     ResourceArchiveErrorKind,
 };
-
-fn archive_bytes(entries: &[(&str, &[u8; 4], &[u8])]) -> Vec<u8> {
-    let names: Vec<Vec<u8>> = entries
-        .iter()
-        .map(|(name, _, _)| {
-            let mut bytes = name.as_bytes().to_vec();
-
-            bytes.push(0);
-
-            bytes
-        })
-        .collect();
-    let mut chunks: Vec<(&[u8; 4], &[u8])> = Vec::new();
-
-    for (index, (_, tag, payload)) in entries.iter().enumerate() {
-        chunks.push((b"NAME", names[index].as_slice()));
-        chunks.push((tag, payload));
-    }
-
-    build_ilff(4, b"IRES", &chunks)
-}
 
 #[test]
 fn container_parses_alignment_four_and_preserves_unknown_chunks() {
@@ -142,7 +121,7 @@ fn container_rejects_invalid_chunk_bounds() {
 
 #[test]
 fn resource_archive_pairs_names_with_all_value_kinds() {
-    let bytes = archive_bytes(&[
+    let bytes = build_ilff_archive(&[
         ("LOCAL:models/a.mef", b"BODY", &[1, 2, 3]),
         ("LOCAL:name", b"CSTR", b"hello"),
         ("LOCAL:paths", b"PATH", b"a;b"),
