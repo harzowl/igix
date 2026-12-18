@@ -51,6 +51,9 @@ pub enum MefErrorKind {
 
     /// The number of sections or total index count disagrees with the header counts.
     InvalidSectionCount,
+
+    /// The optional `ATTA` payload is not an exact multiple of one attachment record.
+    InvalidAttachment,
 }
 
 impl fmt::Display for MefErrorKind {
@@ -71,6 +74,7 @@ impl fmt::Display for MefErrorKind {
             Self::InvalidVertexSpan => "REND vertex spans do not tile the model",
             Self::InvalidIndexRange => "REND index outside section vertex span",
             Self::InvalidSectionCount => "REND section count mismatch",
+            Self::InvalidAttachment => "invalid ATTA attachment payload",
         };
 
         formatter.write_str(text)

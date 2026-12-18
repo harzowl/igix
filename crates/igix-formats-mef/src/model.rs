@@ -2,6 +2,7 @@
 
 use igix_formats_ilff::IlffContainer;
 
+use crate::attachments::{MefAttachment, parse_attachments};
 use crate::error::{MefError, MefErrorKind};
 use crate::geometry::{
     parse_geometry_counts, parse_mesh_header, validate_counts, validate_geometry_size,
@@ -40,6 +41,9 @@ pub struct MefModel<'a> {
 
     /// Decoded REND sections with rebased indices.
     sections: Vec<RenderSection<'a>>,
+
+    /// Decoded `ATTA` attachment entries in file order.
+    attachments: Vec<MefAttachment>,
 }
 
 impl<'a> MefModel<'a> {
@@ -71,6 +75,7 @@ impl<'a> MefModel<'a> {
 
         let vertices = parse_vertices(&vrtx_chunk, format, &geometry_counts)?;
         let sections = parse_sections(&rend_chunk, format, &geometry_counts)?;
+        let attachments = parse_attachments(find_chunk(&chunks, MefChunkKind::Atta))?;
 
         Ok(Self {
             bytes,
@@ -81,6 +86,7 @@ impl<'a> MefModel<'a> {
             geometry_counts,
             vertices,
             sections,
+            attachments,
         })
     }
 
@@ -137,6 +143,17 @@ impl<'a> MefModel<'a> {
     pub fn sections(&self) -> &[RenderSection<'a>] {
         &self.sections
     }
+
+    /// Returns all decoded `ATTA` attachment entries in file order.
+    #[must_use]
+    pub fn attachments(&self) -> &[MefAttachment] {
+        &self.attachments
+    }
+}
+
+/// Finds the first optional chunk of one logical kind.
+fn find_chunk<'a, 'b>(chunks: &'b [MefChunk<'a>], kind: MefChunkKind) -> Option<&'b MefChunk<'a>> {
+    chunks.iter().find(|chunk| chunk.kind() == kind)
 }
 
 /// Converts shared ILFF chunks into MEF views with reversed logical tags.

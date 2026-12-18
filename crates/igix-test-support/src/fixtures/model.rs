@@ -105,7 +105,7 @@ pub fn build_rigid_model() -> Vec<u8> {
     let mesh = mesh_block(0, 2, 6, total);
 
     mef_container(&[
-        (b"ATTA", &[1, 2, 3]),
+        (b"ATTA", &[0_u8; 68]),
         (b"MESH", &mesh),
         (b"RD3D", &rd3d),
         (b"REND", &rend),
