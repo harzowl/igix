@@ -34,6 +34,19 @@ impl TempDir {
         path
     }
 
+    /// Writes bytes below a relative path and creates missing parent folders.
+    fn write_relative(&self, relative: &str, bytes: &[u8]) -> PathBuf {
+        let path = self.path.join(relative);
+
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).expect("create parent directory");
+        }
+
+        std::fs::write(&path, bytes).expect("write test file");
+
+        path
+    }
+
     /// Returns the directory path as a string.
     fn as_str(&self) -> &str {
         self.path.to_str().expect("utf-8 test path")
@@ -64,6 +77,26 @@ fn run(args: &[&str]) -> Output {
 /// Converts a path to a UTF-8 string for command arguments.
 fn path_string(path: &Path) -> String {
     path.to_str().expect("utf-8 path").to_string()
+}
+
+/// Runs the binary with a temporary config pointing at `directory`.
+fn run_with_game_dir(directory: &TempDir) -> Output {
+    let config_path = directory.write(
+        "igix.toml",
+        &format!("[paths]\ngame_dir = \"{}\"\n", directory.as_str()),
+    );
+    let config = path_string(&config_path);
+
+    run(&["--config", &config])
+}
+
+/// Asserts a structured runtime failure exits one without stdout output.
+fn assert_runtime_failure(output: &Output, expected: &str) {
+    let stderr = String::from_utf8_lossy(&output.stderr);
+
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    assert!(stderr.contains(expected), "{stderr}");
 }
 
 /// Runs the binary with a generated config file and asserts a usage error.
@@ -160,16 +193,47 @@ fn invalid_control_value_is_a_usage_error() {
 }
 
 #[test]
-fn valid_settings_exit_successfully() {
-    let directory = TempDir::new("valid");
-    let config_path = directory.write(
-        "igix.toml",
-        &format!("[paths]\ngame_dir = \"{}\"\n", directory.as_str()),
-    );
+fn data_root_without_missions_fails_before_window_with_exit_one() {
+    let directory = TempDir::new("no-missions");
+    let output = run_with_game_dir(&directory);
+
+    assert_runtime_failure(&output, "error: assets: missions:");
+}
+
+#[test]
+fn missing_game_dir_fails_at_asset_stage_with_exit_one() {
+    let directory = TempDir::new("missing-root");
+    let missing = path_string(&directory.path.join("missing"));
+    let config_path = directory.write("igix.toml", &format!("[paths]\ngame_dir = \"{missing}\"\n"));
     let config = path_string(&config_path);
     let output = run(&["--config", &config]);
 
-    assert_eq!(output.status.code(), Some(0));
-    assert!(output.stdout.is_empty());
-    assert!(output.stderr.is_empty());
+    assert_runtime_failure(&output, "error: assets: data-root:");
+}
+
+#[test]
+fn missing_mission_script_reports_logical_path_and_exit_one() {
+    let directory = TempDir::new("missing-script");
+
+    std::fs::create_dir_all(directory.path.join("missions")).expect("missions directory");
+
+    let output = run_with_game_dir(&directory);
+
+    assert_runtime_failure(
+        &output,
+        "error: assets: missions/location0/level1/mission.qvm:",
+    );
+}
+
+#[test]
+fn malformed_mission_script_reports_format_stage_and_exit_one() {
+    let directory = TempDir::new("bad-script");
+    directory.write_relative("missions/location0/level1/mission.qvm", b"not a qvm");
+
+    let output = run_with_game_dir(&directory);
+
+    assert_runtime_failure(
+        &output,
+        "error: format: missions/location0/level1/mission.qvm:",
+    );
 }

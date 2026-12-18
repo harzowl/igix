@@ -18,6 +18,9 @@ pub use igix_mission as mission;
 /// Bootstrap-only QVM v8 interpreter and recording host.
 pub use igix_qvm as qvm;
 
+/// Bevy viewer host, window, controls, capture and debug HUD.
+pub use igix_host as host;
+
 /// Bevy legacy static renderer, custom materials and scene spawning.
 pub use igix_render as render;
 

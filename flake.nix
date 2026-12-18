@@ -35,6 +35,14 @@
         default = pkgs.mkShell {
           packages = with pkgs; [
             cargo-deny
+            libx11
+            libxcb
+            libxcursor
+            libxi
+            libxinerama
+            libxkbcommon
+            libxrandr
+            libxxf86vm
             nixfmt
             prettier
             python3
@@ -42,7 +50,23 @@
             shfmt
             taplo
             rust-bin.stable."1.100.1".default
+            wayland
           ];
+          shellHook = ''
+            export LD_LIBRARY_PATH=${
+              pkgs.lib.makeLibraryPath [
+                pkgs.libx11
+                pkgs.libxcb
+                pkgs.libxcursor
+                pkgs.libxi
+                pkgs.libxinerama
+                pkgs.libxkbcommon
+                pkgs.libxrandr
+                pkgs.libxxf86vm
+                pkgs.wayland
+              ]
+            }''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+          '';
         };
       });
     };
