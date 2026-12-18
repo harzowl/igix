@@ -4,7 +4,7 @@ use bevy::window::{CursorGrabMode, CursorOptions, PresentMode, Window};
 use igix_settings::Settings;
 
 /// Prefix before the mission path in the viewer window title.
-const TITLE_PREFIX: &str = "IGIX — ";
+const TITLE_PREFIX: &str = "IGIX - ";
 
 /// Viewer window size, VSync and mission title settings.
 #[derive(Debug, Clone, PartialEq, Eq)]

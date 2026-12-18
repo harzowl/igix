@@ -71,7 +71,7 @@ fn hud_formats_load_counts_camera_timing_status_and_hints() {
     let captured = model.format(&frame(true));
 
     assert!(
-        captured.contains("Hint: Mouse captured — Esc releases"),
+        captured.contains("Hint: Mouse captured - Esc releases"),
         "{captured}"
     );
 

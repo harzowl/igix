@@ -35,7 +35,7 @@ fn prepare_wires_settings_into_window_camera_hud_and_hints() {
     let window = session.window_config();
     let text = session.initial_hud_text();
 
-    assert_eq!(window.title, "IGIX — location0/level2");
+    assert_eq!(window.title, "IGIX - location0/level2");
     assert_eq!(window.width, 1600);
     assert_eq!(window.height, 900);
     assert!(!window.vsync);
@@ -64,7 +64,7 @@ fn default_window_config_is_resizable_1280x720_vsync_with_mission_title() {
     assert_eq!(config.width, 1280);
     assert_eq!(config.height, 720);
     assert!(config.vsync);
-    assert_eq!(window.title, "IGIX — location0/level1");
+    assert_eq!(window.title, "IGIX - location0/level1");
     assert_eq!(window.present_mode, PresentMode::AutoVsync);
     assert!(window.resizable);
     assert!(approx(window.resolution.width(), 1280.0));

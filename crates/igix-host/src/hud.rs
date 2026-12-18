@@ -210,9 +210,9 @@ fn write_status_lines(text: &mut String, diagnostics: &HudDiagnostics, captured:
     );
 
     let hint = if captured {
-        "Mouse captured — Esc releases; Esc or Q quits while released"
+        "Mouse captured - Esc releases; Esc or Q quits while released"
     } else {
-        "Click the focused window to capture the mouse — Esc or Q quits"
+        "Click the focused window to capture the mouse - Esc or Q quits"
     };
 
     let _ = writeln!(text, "Hint: {hint}");
