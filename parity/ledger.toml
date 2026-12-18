@@ -10,57 +10,135 @@ schema = 1
 id = "formats.ilff.chunk_framing"
 title = "ILFF chunk framing"
 area = "formats"
-status = "not-started"
+status = "provisional"
 summary = "Parse ILFF root headers, alignment, chunk headers, bounds and next-sibling chains."
 source_refs = ["research:4"]
+implementation = ["crates/igix-formats-ilff/src/container.rs"]
+tests = [
+  { tier = "unit", reference = "crates/igix-formats-ilff/src/tests/mod.rs::container_parses_alignment_four_and_preserves_unknown_chunks" },
+  { tier = "unit", reference = "crates/igix-formats-ilff/src/tests/mod.rs::container_handles_alignment_thirty_two_and_extension_padding" },
+  { tier = "unit", reference = "crates/igix-formats-ilff/src/tests/mod.rs::container_rejects_bad_magic_short_input_and_bad_root_fields" },
+  { tier = "unit", reference = "crates/igix-formats-ilff/src/tests/mod.rs::container_rejects_invalid_chunk_bounds" },
+  { tier = "corpus", reference = "crates/igix-formats-ilff/tests/corpus.rs::parses_all_retail_res_and_fnt_files" },
+]
+provisional_notes = [
+  "Container validation is covered by synthetic and opt-in corpus tests; mount precedence and case-normalized lookup wait for igix-assets.",
+]
 
 [[capability]]
 id = "formats.ilff.resource_archive"
 title = "ILFF resource archive lookup"
 area = "formats"
-status = "not-started"
+status = "provisional"
 summary = "Resolve NAME/value resource entries (BODY, CSTR, PATH) in .res archives and .fnt containers."
 source_refs = ["research:4"]
+implementation = ["crates/igix-formats-ilff/src/archive.rs"]
+tests = [
+  { tier = "unit", reference = "crates/igix-formats-ilff/src/tests/mod.rs::resource_archive_pairs_names_with_all_value_kinds" },
+  { tier = "unit", reference = "crates/igix-formats-ilff/src/tests/mod.rs::resource_archive_rejects_malformed_entries" },
+  { tier = "unit", reference = "crates/igix-formats-ilff/src/tests/mod.rs::font_container_is_not_a_resource_archive" },
+  { tier = "corpus", reference = "crates/igix-formats-ilff/tests/corpus.rs::mission_archive_entry_counts_match_research" },
+]
+provisional_notes = [
+  "Exact-name lookup returns the first entry; normalization, alias resolution and cross-archive precedence wait for igix-assets.",
+]
 
 [[capability]]
 id = "formats.ilff.lossless_unknowns"
 title = "ILFF lossless unknown chunks"
 area = "formats"
-status = "not-started"
+status = "provisional"
 summary = "Preserve unknown chunks, padding and unsupported payload bytes byte-for-byte."
 source_refs = ["research:4"]
+implementation = [
+  "crates/igix-formats-ilff/src/container.rs",
+  "crates/igix-formats-ilff/src/archive.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-formats-ilff/src/tests/mod.rs::container_parses_alignment_four_and_preserves_unknown_chunks" },
+  { tier = "unit", reference = "crates/igix-formats-ilff/src/tests/mod.rs::resource_archive_pairs_names_with_all_value_kinds" },
+]
+provisional_notes = [
+  "Unknown chunks, padding and trailing bytes are borrowed slices of the original input; a rewriting writer is outside this slice.",
+]
 
 [[capability]]
 id = "formats.loop.header_versions"
 title = "LOOP header and version parsing"
 area = "formats"
-status = "not-started"
+status = "provisional"
 summary = "Parse LOOP v2, v9 and v11 headers, dimensions and payload regions."
 source_refs = ["research:4"]
+implementation = [
+  "crates/igix-formats-loop/src/lib.rs",
+  "crates/igix-formats-loop/src/texture.rs",
+  "crates/igix-formats-loop/src/legacy.rs",
+  "crates/igix-formats-loop/src/terrain.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-formats-loop/src/tests/mod.rs::version_eleven_decodes_rgb555_and_ignores_high_bit" },
+  { tier = "unit", reference = "crates/igix-formats-loop/src/tests/mod.rs::legacy_version_two_decodes_rgb555" },
+  { tier = "unit", reference = "crates/igix-formats-loop/src/tests/mod.rs::version_nine_parses_atlas_blocks_and_trailer" },
+  { tier = "unit", reference = "crates/igix-formats-loop/src/tests/mod.rs::dispatcher_rejects_bad_magic_version_and_short_input" },
+  { tier = "corpus", reference = "crates/igix-formats-loop/tests/corpus.rs::parses_all_standalone_retail_tex_files" },
+]
+provisional_notes = [
+  "Versions 2, 9 and 11 are supported; unobserved v11 formats and embedded trailer internals remain provisional.",
+]
 
 [[capability]]
 id = "formats.loop.texture_formats"
 title = "LOOP pixel formats"
 area = "formats"
-status = "not-started"
+status = "provisional"
 summary = "Decode RGB555, RGB565 and 32-bit format 3/67 textures including alpha and preserved trailing bytes."
 source_refs = ["research:4"]
+implementation = [
+  "crates/igix-formats-loop/src/pixels.rs",
+  "crates/igix-formats-loop/src/texture.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-formats-loop/src/tests/mod.rs::version_eleven_decodes_rgb555_and_ignores_high_bit" },
+  { tier = "unit", reference = "crates/igix-formats-loop/src/tests/mod.rs::version_eleven_decodes_bgra_alpha_and_rgb565" },
+  { tier = "unit", reference = "crates/igix-formats-loop/src/tests/mod.rs::version_eleven_format_67_keeps_rectangular_mip_chain_and_trailing" },
+  { tier = "unit", reference = "crates/igix-formats-loop/src/tests/mod.rs::version_eleven_rejects_bad_headers_and_payloads" },
+]
+provisional_notes = [
+  "RGB555 bit-15 alpha semantics, RGB565 unobserved code 5, and format 3/67 alpha behavior remain provisional until retail comparison.",
+]
 
 [[capability]]
 id = "formats.loop.terrain_atlas"
 title = "LOOP terrain atlas"
 area = "formats"
-status = "not-started"
+status = "provisional"
 summary = "Parse LOOP v9 terrain atlas records and 128x128 RGB555 texture blocks."
 source_refs = ["research:4", "research:5"]
+implementation = ["crates/igix-formats-loop/src/terrain.rs"]
+tests = [
+  { tier = "unit", reference = "crates/igix-formats-loop/src/tests/mod.rs::version_nine_parses_atlas_blocks_and_trailer" },
+  { tier = "unit", reference = "crates/igix-formats-loop/src/tests/mod.rs::version_nine_rejects_bad_tables_trailers_and_blocks" },
+  { tier = "corpus", reference = "crates/igix-formats-loop/tests/corpus.rs::level1_terrain_and_sky_layers_match_measured_shape" },
+]
+provisional_notes = [
+  "Block pitch field semantics and embedded LOOP v6 trailer internals are preserved but not decoded.",
+]
 
 [[capability]]
 id = "formats.loop.sky_layers"
 title = "LOOP sky layers"
 area = "formats"
-status = "not-started"
+status = "provisional"
 summary = "Parse LOOP v11 layered sky textures and preserve their payload structure."
 source_refs = ["research:4"]
+implementation = ["crates/igix-formats-loop/src/texture.rs"]
+tests = [
+  { tier = "unit", reference = "crates/igix-formats-loop/src/tests/mod.rs::version_eleven_decodes_bgra_alpha_and_rgb565" },
+  { tier = "corpus", reference = "crates/igix-formats-loop/tests/corpus.rs::level1_terrain_and_sky_layers_match_measured_shape" },
+]
+provisional_notes = [
+  "Per-layer sky binding and scrolling parameters live in mission/world/render slices; this capability covers v11 container/pixel decoding.",
+]
 
 [[capability]]
 id = "formats.mtp.form_chunks"
