@@ -452,153 +452,357 @@ provisional_notes = [
 id = "assets.data_root_layout"
 title = "Game data root validation"
 area = "assets"
-status = "not-started"
+status = "provisional"
 summary = "Validate a readable retail data root and required mission/common layout without fingerprinting IGI.exe."
 source_refs = ["decision:9"]
+implementation = [
+  "crates/igix-assets/src/store.rs",
+  "crates/igix-assets/src/error.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-assets/src/tests/mod.rs::data_root_requires_directory_and_missions_and_validates_lookup_paths" },
+  { tier = "corpus", reference = "crates/igix-assets/tests/corpus.rs::mounts_level1_archives_with_level_first_overrides_and_loose_files" },
+]
+provisional_notes = [
+  "Root validation enforces a readable directory with missions/ but does not require common/ until referenced inputs are read; IGI.exe is never checked or fingerprinted.",
+]
 
 [[capability]]
 id = "assets.mount_order"
 title = "Archive mount order and overrides"
 area = "assets"
-status = "not-started"
+status = "provisional"
 summary = "Mount mission and common archive roots with level-first override priority."
 source_refs = ["research:4", "research:5"]
+implementation = [
+  "crates/igix-assets/src/store.rs",
+  "crates/igix-assets/src/error.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-assets/src/tests/mod.rs::resource_store_mounts_first_wins_case_insensitive_with_basenames" },
+  { tier = "corpus", reference = "crates/igix-assets/tests/corpus.rs::mounts_level1_archives_with_level_first_overrides_and_loose_files" },
+]
+provisional_notes = [
+  "First-mount-wins duplicate precedence is provisional pending retail duplicate-model comparison; the corpus test checks level1 copies override location0 for a duplicate model name.",
+]
 
 [[capability]]
 id = "assets.resource_lookup"
 title = "Logical resource lookup"
 area = "assets"
-status = "not-started"
+status = "provisional"
 summary = "Resolve logical resource names across mounted archives and loose files with clear misses."
 source_refs = ["research:4"]
+implementation = [
+  "crates/igix-assets/src/store.rs",
+  "crates/igix-assets/src/error.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-assets/src/tests/mod.rs::resource_store_reads_loose_files_and_reports_misses" },
+  { tier = "unit", reference = "crates/igix-assets/src/tests/mod.rs::resource_store_mounts_first_wins_case_insensitive_with_basenames" },
+  { tier = "corpus", reference = "crates/igix-assets/tests/corpus.rs::mounts_level1_archives_with_level_first_overrides_and_loose_files" },
+]
+provisional_notes = [
+  "Lookup normalizes names to uppercase forward-slash form and falls back to basename matching; alias-resolution semantics beyond verified names remain provisional.",
+]
 
 [[capability]]
 id = "mission.bootstrap.flat_opcodes"
 title = "Bootstrap opcode subset"
 area = "mission"
-status = "not-started"
+status = "provisional"
 summary = "Execute the flat bootstrap QVM instruction subset and fail explicitly on unsupported opcodes."
 source_refs = ["decision:10", "research:6"]
+implementation = [
+  "crates/igix-qvm/src/interpreter.rs",
+  "crates/igix-qvm/src/values.rs",
+  "crates/igix-qvm/src/value.rs",
+  "crates/igix-qvm/src/error.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-qvm/src/tests/mod.rs::minus_branches_and_empty_break_return_numeric_values" },
+  { tier = "unit", reference = "crates/igix-qvm/src/tests/mod.rs::unsupported_opcodes_and_stack_errors_fail_with_script_pc" },
+  { tier = "corpus", reference = "crates/igix-qvm/tests/corpus.rs::all_14_bootstrap_scripts_run_with_aggregate_callback_counts" },
+]
+provisional_notes = [
+  "Subset covers literal pushes, unary MINUS, BRA, CALL, BRK and POP; BF/BT, arithmetic beyond MINUS, ASSIGN, RET, JSR and BLK fail as unsupported until gameplay scripting work.",
+]
 
 [[capability]]
 id = "mission.bootstrap.call_arguments"
 title = "CALL argument blocks"
 area = "mission"
-status = "not-started"
+status = "provisional"
 summary = "Evaluate pure-literal CALL argument blocks eagerly and dispatch native recording callbacks."
 source_refs = ["decision:10", "research:6"]
+implementation = [
+  "crates/igix-qvm/src/interpreter.rs",
+  "crates/igix-qvm/src/host.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-qvm/src/tests/mod.rs::call_records_typed_arguments_and_preserves_script_pc" },
+  { tier = "corpus", reference = "crates/igix-qvm/tests/corpus.rs::all_14_bootstrap_scripts_run_with_aggregate_callback_counts" },
+]
+provisional_notes = [
+  "Argument blocks evaluate eagerly; nested callback unit returns may appear as raw trailing task arguments and are preserved until a typed field rejects them.",
+]
 
 [[capability]]
 id = "mission.bootstrap.execution_budgets"
 title = "Bootstrap execution budgets"
 area = "mission"
-status = "not-started"
+status = "provisional"
 summary = "Enforce deterministic instruction-count and call-depth budgets with explicit errors."
 source_refs = ["decision:10"]
+implementation = [
+  "crates/igix-qvm/src/interpreter.rs",
+  "crates/igix-qvm/src/error.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-qvm/src/tests/mod.rs::execution_budgets_fail_closed_with_explicit_kinds" },
+]
+provisional_notes = [
+  "Defaults cap 5,000,000 instructions, nested block depth 64 and stack 2048 with explicit budget errors; measured corpus headroom is documented by the all-14 smoke rather than a formal profile.",
+]
 
 [[capability]]
 id = "mission.bootstrap.recording_callbacks"
 title = "Recording callbacks"
 area = "mission"
-status = "not-started"
+status = "provisional"
 summary = "Record DefineMission, Task_DeclareParameters, Task_New, CreateTerrainTileMap and CreateTerrainMaterial calls."
 source_refs = ["decision:10", "research:6"]
+implementation = [
+  "crates/igix-qvm/src/host.rs",
+  "crates/igix-qvm/src/interpreter.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-qvm/src/tests/mod.rs::call_records_typed_arguments_and_preserves_script_pc" },
+  { tier = "unit", reference = "crates/igix-qvm/src/tests/mod.rs::each_recording_callback_name_maps_to_its_kind" },
+  { tier = "corpus", reference = "crates/igix-qvm/tests/corpus.rs::all_14_bootstrap_scripts_run_with_aggregate_callback_counts" },
+]
+provisional_notes = [
+  "Host is intentionally schema-free and records generic script path, PC, callback kind and typed values; typed interpretation lives in igix-mission.",
+]
 
 [[capability]]
 id = "mission.bootstrap.unit_returns"
 title = "Recording callback return semantics"
 area = "mission"
-status = "not-started"
+status = "provisional"
 summary = "Return unit values from recording callbacks, let POP discard them and reject typed misuse."
 source_refs = ["decision:10"]
+implementation = [
+  "crates/igix-qvm/src/host.rs",
+  "crates/igix-qvm/src/interpreter.rs",
+  "crates/igix-qvm/src/error.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-qvm/src/tests/mod.rs::unknown_callbacks_bad_targets_and_unit_misuse_fail_closed" },
+]
+provisional_notes = [
+  "POP discards Unit, while MINUS and CALL target use fail closed; raw Unit arguments nested in Task_New records stay lossless for extraction.",
+]
 
 [[capability]]
 id = "mission.bootstrap.unknown_callback"
 title = "Unknown native callback rejection"
 area = "mission"
-status = "not-started"
+status = "provisional"
 summary = "Fail closed with script path, PC and callback name when a native callback is unknown."
 source_refs = ["decision:10"]
+implementation = ["crates/igix-qvm/src/host.rs", "crates/igix-qvm/src/error.rs"]
+tests = [
+  { tier = "unit", reference = "crates/igix-qvm/src/tests/mod.rs::unknown_callbacks_bad_targets_and_unit_misuse_fail_closed" },
+]
+provisional_notes = [
+  "Only the five recording callback names are accepted; unknown names produce a structured bootstrap error carrying logical script path, PC and callback name.",
+]
 
 [[capability]]
 id = "mission.bootstrap.raw_task_records"
 title = "Lossless raw task records"
 area = "mission"
-status = "not-started"
+status = "provisional"
 summary = "Retain every Task_New call losslessly, including unknown task types and extra trailing arguments."
 source_refs = ["decision:10", "research:6"]
+implementation = [
+  "crates/igix-qvm/src/host.rs",
+  "crates/igix-mission/src/extractor.rs",
+  "crates/igix-mission/src/builder.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-mission/src/tests/extraction.rs::extracts_manifest_declarations_and_lossless_raw_tasks" },
+  { tier = "corpus", reference = "crates/igix-mission/tests/corpus.rs::level1_raw_tasks_preserve_unknown_types_and_trailing_units" },
+]
+provisional_notes = [
+  "Every Task_New is stored in MissionData::raw_tasks with full arguments; typed projections reference raw_task_index and trailing Unit placeholders remain raw.",
+]
 
 [[capability]]
 id = "mission.extract.task_schemas"
 title = "Explicit task schemas and declaration checks"
 area = "mission"
-status = "not-started"
+status = "provisional"
 summary = "Own explicit Rust schemas for supported task types and validate present Task_DeclareParameters prefixes."
 source_refs = ["decision:10"]
+implementation = [
+  "crates/igix-mission/src/schema.rs",
+  "crates/igix-mission/src/builder.rs",
+  "crates/igix-mission/src/error.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-mission/src/tests/failures.rs::declarations_must_match_explicit_schema_prefixes" },
+  { tier = "unit", reference = "crates/igix-mission/src/tests/extraction.rs::extracts_manifest_declarations_and_lossless_raw_tasks" },
+]
+provisional_notes = [
+  "Rust schemas own field names and types for 14 supported task types; present declarations must match the full ordered prefix and missing declarations do not block decoding.",
+]
 
 [[capability]]
 id = "mission.extract.mission_manifest"
 title = "Mission manifest extraction"
 area = "mission"
-status = "not-started"
+status = "provisional"
 summary = "Extract DefineMission metadata and confirmed level/common paths while keeping pending fields unused."
 source_refs = ["decision:10", "research:6"]
+implementation = [
+  "crates/igix-mission/src/extractor.rs",
+  "crates/igix-mission/src/loader.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-mission/src/tests/extraction.rs::extracts_manifest_declarations_and_lossless_raw_tasks" },
+  { tier = "unit", reference = "crates/igix-mission/src/tests/failures.rs::manifest_requires_one_valid_define_mission_record" },
+  { tier = "corpus", reference = "crates/igix-mission/tests/corpus.rs::level1_extracts_manifest_and_placement_counts" },
+]
+provisional_notes = [
+  "Confirmed fields 0-2, 4-6 and 10 are typed; pending fields 3, 7, 8 and 9 remain raw Value fields and are not used for path resolution or discovery.",
+]
 
 [[capability]]
 id = "mission.extract.static_placements"
 title = "Static placement extraction"
 area = "mission"
-status = "not-started"
+status = "provisional"
 summary = "Extract Building, EditRigidObj and Door placements including full orientation records."
 source_refs = ["decision:10", "research:6"]
+implementation = ["crates/igix-mission/src/placements.rs"]
+tests = [
+  { tier = "unit", reference = "crates/igix-mission/src/tests/extraction.rs::extracts_static_placements_and_player_spawn" },
+  { tier = "corpus", reference = "crates/igix-mission/tests/corpus.rs::level1_extracts_manifest_and_placement_counts" },
+]
+provisional_notes = [
+  "Building, EditRigidObj and Door fields are extracted as raw positions, three-angle orientations, model names and Door motion fields; coordinate conversion and Euler composition belong to world assembly.",
+]
 
 [[capability]]
 id = "mission.extract.human_spawn"
 title = "HumanPlayer spawn extraction"
 area = "mission"
-status = "not-started"
+status = "provisional"
 summary = "Extract the HumanPlayer spawn record for render-local origin anchoring."
 source_refs = ["decision:10", "research:6"]
+implementation = ["crates/igix-mission/src/placements.rs"]
+tests = [
+  { tier = "unit", reference = "crates/igix-mission/src/tests/extraction.rs::extracts_static_placements_and_player_spawn" },
+  { tier = "corpus", reference = "crates/igix-mission/tests/corpus.rs::level1_extracts_manifest_and_placement_counts" },
+]
+provisional_notes = [
+  "Spawn position, gamma angle, model and team are extracted; choosing the render-local origin and facing convention is deferred to world/player work.",
+]
 
 [[capability]]
 id = "mission.extract.terrain_tables"
 title = "Terrain table extraction"
 area = "mission"
-status = "not-started"
+status = "provisional"
 summary = "Extract tile maps and seven-field terrain material level records from terrain callbacks."
 source_refs = ["decision:10", "research:5", "research:6"]
+implementation = ["crates/igix-mission/src/terrain.rs"]
+tests = [
+  { tier = "unit", reference = "crates/igix-mission/src/tests/extraction.rs::extracts_terrain_tile_maps_and_material_levels" },
+  { tier = "unit", reference = "crates/igix-mission/src/tests/failures.rs::terrain_callbacks_validate_counts_ranges_and_duplicates" },
+  { tier = "corpus", reference = "crates/igix-mission/tests/corpus.rs::level1_extracts_terrain_sky_and_lighting_counts" },
+]
+provisional_notes = [
+  "Material levels retain all seven fields with documented half-scaling on scale fields; unconfirmed fields zero through two remain unmapped and row/column tile-map order remains world work.",
+]
 
 [[capability]]
 id = "mission.extract.sky_tasks"
 title = "Sky task extraction"
 area = "mission"
-status = "not-started"
+status = "provisional"
 summary = "Extract typed FlatSky and FlatSkyLayer task records."
 source_refs = ["decision:10", "research:5"]
+implementation = ["crates/igix-mission/src/environment.rs"]
+tests = [
+  { tier = "unit", reference = "crates/igix-mission/src/tests/extraction.rs::extracts_sky_tasks_with_trailing_raw_units" },
+  { tier = "corpus", reference = "crates/igix-mission/tests/corpus.rs::level1_extracts_terrain_sky_and_lighting_counts" },
+]
+provisional_notes = [
+  "FlatSky and FlatSkyLayer fields are extracted; stop remapping, cloud projection constants and layer ordering remain provisional renderer behavior.",
+]
 
 [[capability]]
 id = "mission.extract.lighting_tasks"
 title = "Lighting and lightmap task extraction"
 area = "mission"
-status = "not-started"
+status = "provisional"
 summary = "Extract GlobalLight, Dirlight, keyframe and LightmapInfo records with unconfirmed fields marked provisional."
 source_refs = ["decision:10", "research:7"]
+implementation = ["crates/igix-mission/src/lighting.rs"]
+tests = [
+  { tier = "unit", reference = "crates/igix-mission/src/tests/extraction.rs::extracts_global_and_directional_light_records" },
+  { tier = "unit", reference = "crates/igix-mission/src/tests/extraction.rs::extracts_global_light_keyframe_records" },
+  { tier = "unit", reference = "crates/igix-mission/src/tests/extraction.rs::extracts_dirlight_keyframe_and_lightmap_info_records" },
+  { tier = "corpus", reference = "crates/igix-mission/tests/corpus.rs::level1_extracts_terrain_sky_and_lighting_counts" },
+]
+provisional_notes = [
+  "GlobalLight base-state fields, object categories two through four attribution, directional-light angular effects and keyframe time behavior remain unconfirmed despite full field extraction.",
+]
 
 [[capability]]
 id = "mission.extract.raw_remaining_tasks"
 title = "Raw preservation of remaining tasks"
 area = "mission"
-status = "not-started"
+status = "provisional"
 summary = "Preserve unsupported task types and extra trailing task arguments losslessly and non-fatally."
 source_refs = ["decision:10"]
+implementation = [
+  "crates/igix-mission/src/extractor.rs",
+  "crates/igix-mission/src/builder.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-mission/src/tests/extraction.rs::extracts_manifest_declarations_and_lossless_raw_tasks" },
+  { tier = "corpus", reference = "crates/igix-mission/tests/corpus.rs::level1_raw_tasks_preserve_unknown_types_and_trailing_units" },
+]
+provisional_notes = [
+  "Unsupported task types and extra trailing arguments remain in raw_tasks; no typed schema is guessed for dynamic model or gameplay tasks.",
+]
 
 [[capability]]
 id = "mission.extract.validation"
 title = "Extractor validation and schema drift"
 area = "mission"
-status = "not-started"
+status = "provisional"
 summary = "Fail closed on missing or duplicate mission definitions, schema drift, bad types/ranges and malformed required records."
 source_refs = ["decision:10", "research:6"]
+implementation = [
+  "crates/igix-mission/src/builder.rs",
+  "crates/igix-mission/src/error.rs",
+  "crates/igix-mission/src/terrain.rs",
+  "crates/igix-mission/src/loader.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-mission/src/tests/failures.rs::manifest_field_types_and_paths_are_validated" },
+  { tier = "unit", reference = "crates/igix-mission/src/tests/failures.rs::task_ids_headers_and_required_fields_fail_closed" },
+  { tier = "unit", reference = "crates/igix-mission/src/tests/failures.rs::terrain_callbacks_validate_counts_ranges_and_duplicates" },
+  { tier = "unit", reference = "crates/igix-mission/src/tests/loader.rs::loader_rejects_missing_malformed_and_manifestless_mission_scripts" },
+]
+provisional_notes = [
+  "Validation fails closed on missing/duplicate manifest, schema drift, duplicate non-negative task id, malformed callback counts, wrong value types and out-of-range indices; unknown task types and trailing units stay non-fatal.",
+]
 
 [[capability]]
 id = "terrain.control_tree_visibility"
