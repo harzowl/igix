@@ -22,7 +22,9 @@ mod static_objects;
 mod terrain;
 mod value;
 
-pub use environment::{FlatSky, FlatSkyLayer, HeightMapTask, TerrainLightMapTask, TextureModifier};
+pub use environment::{
+    FlatSky, FlatSkyLayer, HeightMapTask, TerrainDiscardTask, TerrainLightMapTask, TextureModifier,
+};
 pub use error::{MissionError, MissionErrorKind};
 pub use extractor::{MissionData, MissionManifest, RawTask, extract_manifest};
 pub use lighting::{

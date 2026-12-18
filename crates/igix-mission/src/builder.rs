@@ -5,8 +5,9 @@ use std::collections::HashSet;
 use igix_qvm::{CallbackKind, RecordedCall};
 
 use crate::environment::{
-    FlatSky, FlatSkyLayer, HeightMapTask, TerrainLightMapTask, TextureModifier, extract_flat_sky,
-    extract_flat_sky_layer, extract_height_map, extract_terrain_lightmap, extract_texture_modifier,
+    FlatSky, FlatSkyLayer, HeightMapTask, TerrainDiscardTask, TerrainLightMapTask, TextureModifier,
+    extract_discard_terrain, extract_flat_sky, extract_flat_sky_layer, extract_height_map,
+    extract_terrain_lightmap, extract_texture_modifier,
 };
 use crate::error::{MissionError, MissionErrorKind};
 use crate::extractor::{MissionData, MissionManifest, RawTask};
@@ -76,6 +77,9 @@ pub(crate) struct Builder {
     /// Typed HeightMap projections in task order.
     height_maps: Vec<HeightMapTask>,
 
+    /// Typed DiscardTerrain projections in task order.
+    terrain_discards: Vec<TerrainDiscardTask>,
+
     /// Typed TerrainLightMap projections in task order.
     terrain_light_maps: Vec<TerrainLightMapTask>,
 
@@ -138,6 +142,7 @@ impl Builder {
             flat_sky_layers: Vec::new(),
             texture_modifiers: Vec::new(),
             height_maps: Vec::new(),
+            terrain_discards: Vec::new(),
             terrain_light_maps: Vec::new(),
             global_lights: Vec::new(),
             dir_lights: Vec::new(),
@@ -181,6 +186,7 @@ impl Builder {
             flat_sky_layers: self.flat_sky_layers,
             texture_modifiers: self.texture_modifiers,
             height_maps: self.height_maps,
+            terrain_discards: self.terrain_discards,
             terrain_light_maps: self.terrain_light_maps,
             global_lights: self.global_lights,
             dir_lights: self.dir_lights,
@@ -309,6 +315,10 @@ impl Builder {
             }
             TaskKind::HeightMap => {
                 self.height_maps.push(extract_height_map(call, header)?);
+            }
+            TaskKind::DiscardTerrain => {
+                self.terrain_discards
+                    .push(extract_discard_terrain(call, header)?);
             }
             TaskKind::TerrainLightMap => {
                 self.terrain_light_maps

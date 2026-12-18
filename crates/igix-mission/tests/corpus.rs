@@ -41,6 +41,33 @@ fn level1_extracts_manifest_and_placement_counts() {
 
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
+fn level3_extracts_terrain_discard_tasks() {
+    let root = DataRoot::open(corpus_root()).expect("valid retail data root");
+    let mission = MissionPath::parse("location0/level3").expect("valid mission path");
+    let data = load_mission(&root, &mission).expect("level3 bootstrap extraction");
+    let count_name = |name: &str| {
+        data.terrain_discards
+            .iter()
+            .filter(|discard| discard.header.script_name == name)
+            .count()
+    };
+
+    assert_eq!(data.terrain_discards.len(), 14);
+    assert_eq!(count_name("SecurityBuilding"), 1);
+    assert_eq!(count_name("Barracks"), 1);
+    assert_eq!(count_name("AmmoBuilding"), 10);
+    assert_eq!(count_name("PowerBuilding"), 2);
+    assert_eq!(data.terrain_discards[1].level, 14);
+    assert!(
+        data.terrain_discards
+            .iter()
+            .enumerate()
+            .all(|(index, discard)| index == 1 || discard.level == 15)
+    );
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
 fn global_magic_object_config_matches_attachment_catalog() {
     let root = DataRoot::open(corpus_root()).expect("valid retail data root");
     let definitions = load_magic_object_config(&root).expect("magic object config");

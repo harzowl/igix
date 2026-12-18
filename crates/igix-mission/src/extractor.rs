@@ -4,7 +4,7 @@ use igix_qvm::{CallbackKind, RecordedCall, Value};
 
 use crate::builder::Builder;
 use crate::environment::{
-    FlatSky, FlatSkyLayer, HeightMapTask, TerrainLightMapTask, TextureModifier,
+    FlatSky, FlatSkyLayer, HeightMapTask, TerrainDiscardTask, TerrainLightMapTask, TextureModifier,
 };
 use crate::error::{MissionError, MissionErrorKind};
 use crate::lighting::{
@@ -117,6 +117,9 @@ pub struct MissionData {
 
     /// Typed HeightMap tasks.
     pub height_maps: Vec<HeightMapTask>,
+
+    /// Typed DiscardTerrain tasks.
+    pub terrain_discards: Vec<TerrainDiscardTask>,
 
     /// Typed TerrainLightMap tasks.
     pub terrain_light_maps: Vec<TerrainLightMapTask>,

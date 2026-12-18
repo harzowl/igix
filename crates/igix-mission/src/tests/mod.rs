@@ -4,6 +4,7 @@ use igix_qvm::{CallbackKind, RecordedCall, Value};
 
 use crate::{MissionData, MissionError};
 
+mod environment;
 mod extraction;
 mod failures;
 mod loader;

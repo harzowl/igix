@@ -244,62 +244,6 @@ fn extracts_sky_tasks_with_trailing_raw_units() {
     assert_eq!(data.raw_tasks[0].arguments.len(), 28);
 }
 
-#[test]
-fn extracts_modifier_heightmap_and_terrain_lightmap_tasks() {
-    let modifier = task_call(
-        "TextureModifier",
-        -1,
-        vec![
-            float(1.0),
-            float(2.0),
-            float(3.0),
-            int(8),
-            int(1),
-            int(2),
-            int(128),
-            ident("FALSE"),
-        ],
-    );
-    let height = task_call(
-        "HeightMap",
-        -1,
-        vec![
-            float(1.0),
-            float(2.0),
-            float(3.0),
-            int(11),
-            int(128),
-            ident("FALSE"),
-            int(0),
-            int(8),
-            int(7),
-        ],
-    );
-    let lightmap = task_call(
-        "TerrainLightMap",
-        -1,
-        vec![
-            float(1.0),
-            float(2.0),
-            float(3.0),
-            int(10),
-            int(64),
-            int(254),
-            ident("TRUE"),
-        ],
-    );
-    let data = extract_with(vec![modifier, height, lightmap]).expect("terrain task extraction");
-
-    assert_eq!(data.texture_modifiers.len(), 1);
-    assert_eq!(data.texture_modifiers[0].material_index, 1);
-    assert!(!data.texture_modifiers[0].is_edit);
-    assert_eq!(data.height_maps.len(), 1);
-    assert_eq!(data.height_maps[0].normal_smooth, 8);
-    assert_eq!(data.terrain_light_maps.len(), 1);
-    assert_eq!(data.terrain_light_maps[0].texture_index, 254);
-    assert!(data.terrain_light_maps[0].generated_when_created);
-}
-
 fn light_calls() -> Vec<RecordedCall> {
     let global = task_call(
         "GlobalLight",
