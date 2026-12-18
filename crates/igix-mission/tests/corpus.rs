@@ -1,0 +1,101 @@
+//! Opt-in retail level1 mission extraction invariants.
+
+use igix_assets::DataRoot;
+use igix_core::MissionPath;
+use igix_mission::{MissionData, load_mission};
+use igix_qvm::Value;
+use igix_test_support::corpus_root;
+
+fn level1_data() -> MissionData {
+    let root = DataRoot::open(corpus_root()).expect("valid retail data root");
+    let mission = MissionPath::parse("location0/level1").expect("valid mission path");
+
+    load_mission(&root, &mission).expect("level1 bootstrap extraction")
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn level1_extracts_manifest_and_placement_counts() {
+    let data = level1_data();
+    let manifest = &data.manifest;
+
+    assert_eq!((manifest.mission_id, manifest.next_mission_id), (1, 2));
+    assert_eq!(manifest.level_resource_path, "missions/location0/level1");
+    assert_eq!(manifest.common_resource_path, "missions/location0/common");
+    assert_eq!(manifest.picture_resource, "mission1.spr");
+    assert_eq!(
+        manifest.pending_field_empty_string,
+        Value::String {
+            text: String::new()
+        }
+    );
+    assert_eq!(data.declarations.len(), 56);
+    assert_eq!(data.raw_tasks.len(), 1_360);
+    assert_eq!(data.buildings.len(), 26);
+    assert_eq!(data.rigid_objects.len(), 380);
+    assert_eq!(data.doors.len(), 23);
+    assert_eq!(data.human_players.len(), 1);
+    assert_eq!(data.human_players[0].model, "000_01_1");
+    assert_eq!(data.human_players[0].gamma, 3.095987);
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn level1_extracts_terrain_sky_and_lighting_counts() {
+    let data = level1_data();
+
+    assert_eq!(data.terrain.tile_maps.len(), 8);
+    assert_eq!(data.terrain.materials.len(), 6);
+    assert!(
+        data.terrain
+            .tile_maps
+            .iter()
+            .all(|tile_map| tile_map.tiles.len() == 64)
+    );
+    assert!(
+        data.terrain
+            .materials
+            .iter()
+            .all(|material| material.levels.len() == 32)
+    );
+    assert_eq!(data.flat_skies.len(), 1);
+    assert_eq!(data.flat_sky_layers.len(), 2);
+    assert!(data.flat_sky_layers.iter().all(
+        |layer| layer.texture_file_name == "missions/location0/common/textures/sky_layer1.tex"
+    ));
+    assert_eq!(data.texture_modifiers.len(), 9);
+    assert_eq!(data.height_maps.len(), 3);
+    assert_eq!(data.terrain_light_maps.len(), 268);
+    assert_eq!(data.global_lights.len(), 1);
+    assert_eq!(data.dir_lights.len(), 1);
+    assert_eq!(data.global_light_keyframes.len(), 2);
+    assert_eq!(data.dir_light_keyframes.len(), 2);
+    assert_eq!(data.lightmap_infos.len(), 22);
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn level1_raw_tasks_preserve_unknown_types_and_trailing_units() {
+    let data = level1_data();
+    let soldiers = data
+        .raw_tasks
+        .iter()
+        .filter(|task| task.type_name == "HumanSoldier")
+        .count();
+
+    assert_eq!(soldiers, 29);
+
+    let player = data
+        .raw_tasks
+        .iter()
+        .find(|task| task.type_name == "HumanPlayer")
+        .expect("human player raw task");
+
+    assert_eq!(player.arguments.len(), 15);
+    assert!(
+        player.arguments[9..]
+            .iter()
+            .all(|value| *value == Value::Unit)
+    );
+    assert_eq!(player.arguments[3], Value::Float { value: 24578514.0 });
+}

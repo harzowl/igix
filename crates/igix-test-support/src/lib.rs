@@ -71,6 +71,92 @@ pub fn build_ilff_container(
     bytes
 }
 
+/// Builds a synthetic ILFF resource archive from `(name, value tag, payload)` entries.
+///
+/// Each name is written as NUL-terminated UTF-8 followed by its value chunk.
+/// The helper is shared by format and asset tests so fixtures stay consistent.
+#[must_use]
+pub fn build_ilff_archive(entries: &[(&str, &[u8; 4], &[u8])]) -> Vec<u8> {
+    let names: Vec<Vec<u8>> = entries
+        .iter()
+        .map(|(name, _, _)| {
+            let mut bytes = name.as_bytes().to_vec();
+
+            bytes.push(0);
+
+            bytes
+        })
+        .collect();
+    let mut chunks: Vec<(&[u8; 4], &[u8])> = Vec::new();
+
+    for (index, (_, tag, payload)) in entries.iter().enumerate() {
+        chunks.push((b"NAME", names[index].as_slice()));
+        chunks.push((tag, payload));
+    }
+
+    build_ilff_container(4, b"IRES", &chunks)
+}
+
+/// Builds a synthetic QVM v8 container from raw table entry bytes.
+///
+/// The identifier and string tables are placed contiguously after the 60-byte
+/// header, followed by the code slice. Header layout field 2 is set to five.
+#[must_use]
+pub fn build_qvm_raw(code: &[u8], identifiers: &[&[u8]], strings: &[&[u8]]) -> Vec<u8> {
+    let (identifier_table, identifier_data) = qvm_table(identifiers);
+    let (string_table, string_data) = qvm_table(strings);
+    let identifier_table_offset = 60_usize;
+    let identifier_data_offset = identifier_table_offset + identifier_table.len();
+    let string_table_offset = identifier_data_offset + identifier_data.len();
+    let string_data_offset = string_table_offset + string_table.len();
+    let code_offset = string_data_offset + string_data.len();
+    let mut bytes = vec![0_u8; code_offset];
+
+    bytes[0..4].copy_from_slice(b"LOOP");
+    write_u32_le(&mut bytes, 4, 8);
+    write_u32_le(&mut bytes, 8, 5);
+    write_u32_le(&mut bytes, 12, identifier_table_offset as u32);
+    write_u32_le(&mut bytes, 16, identifier_data_offset as u32);
+    write_u32_le(&mut bytes, 20, identifier_table.len() as u32);
+    write_u32_le(&mut bytes, 24, identifier_data.len() as u32);
+    write_u32_le(&mut bytes, 28, string_table_offset as u32);
+    write_u32_le(&mut bytes, 32, string_data_offset as u32);
+    write_u32_le(&mut bytes, 36, string_table.len() as u32);
+    write_u32_le(&mut bytes, 40, string_data.len() as u32);
+    write_u32_le(&mut bytes, 44, code_offset as u32);
+    write_u32_le(&mut bytes, 48, code.len() as u32);
+    bytes[identifier_table_offset..identifier_data_offset].copy_from_slice(&identifier_table);
+    bytes[identifier_data_offset..string_table_offset].copy_from_slice(&identifier_data);
+    bytes[string_table_offset..string_data_offset].copy_from_slice(&string_table);
+    bytes[string_data_offset..code_offset].copy_from_slice(&string_data);
+    bytes.extend_from_slice(code);
+
+    bytes
+}
+
+/// Builds a synthetic QVM v8 container from UTF-8 identifier and string entries.
+#[must_use]
+pub fn build_qvm_file(code: &[u8], identifiers: &[&str], strings: &[&str]) -> Vec<u8> {
+    let identifiers: Vec<&[u8]> = identifiers.iter().map(|entry| entry.as_bytes()).collect();
+    let strings: Vec<&[u8]> = strings.iter().map(|entry| entry.as_bytes()).collect();
+
+    build_qvm_raw(code, &identifiers, &strings)
+}
+
+/// Builds one QVM offset table and its NUL-terminated data block.
+fn qvm_table(entries: &[&[u8]]) -> (Vec<u8>, Vec<u8>) {
+    let mut table = Vec::with_capacity(entries.len() * 4);
+    let mut data = Vec::new();
+
+    for entry in entries {
+        table.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        data.extend_from_slice(entry);
+        data.push(0);
+    }
+
+    (table, data)
+}
+
 /// Returns the retail corpus root, requiring `IGIX_CORPUS_DIR`.
 ///
 /// Ignored corpus tests call this only when the maintainer explicitly runs

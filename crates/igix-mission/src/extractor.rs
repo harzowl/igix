@@ -1,0 +1,277 @@
+//! Recorded-call schemas, lossless raw tasks and typed mission extraction.
+
+use igix_qvm::{CallbackKind, RecordedCall, Value};
+
+use crate::builder::Builder;
+use crate::environment::{
+    FlatSky, FlatSkyLayer, HeightMapTask, TerrainLightMapTask, TextureModifier,
+};
+use crate::error::{MissionError, MissionErrorKind};
+use crate::lighting::{
+    DirlightKeyframeRecord, DirlightRecord, GlobalLightKeyframeRecord, GlobalLightRecord,
+    LightmapInfoRecord,
+};
+use crate::placements::{Building, Door, EditRigidObj, HumanPlayerSpawn};
+use crate::schema::{TaskDeclaration, parse_declaration};
+use crate::terrain::TerrainTables;
+use crate::value::{value_int, value_string};
+
+/// Confirmed mission-manifest fields with pending fields kept raw and unused.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MissionManifest {
+    /// Mission table id from DefineMission argument zero.
+    pub mission_id: i32,
+
+    /// Localization key for the mission name.
+    pub name_key: String,
+
+    /// Localization key for the mission description.
+    pub description_key: String,
+
+    /// Next mission id from DefineMission argument four.
+    pub next_mission_id: i32,
+
+    /// Confirmed level resource path from argument five.
+    pub level_resource_path: String,
+
+    /// Confirmed common resource path from argument six.
+    pub common_resource_path: String,
+
+    /// Mission picture resource name from argument ten.
+    pub picture_resource: String,
+
+    /// Pending raw argument three, unused for path resolution.
+    pub pending_field_empty_string: Value,
+
+    /// Pending raw argument seven, unused for path resolution or discovery.
+    pub pending_field_duplicate_level_path: Value,
+
+    /// Pending raw argument eight, unused for path resolution or discovery.
+    pub pending_field_location_directory: Value,
+
+    /// Pending raw argument nine, unused for path resolution or discovery.
+    pub pending_field_level_directory: Value,
+}
+
+/// Lossless raw `Task_New` call record retained for every task instance.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RawTask {
+    /// Logical script path containing the call.
+    pub script: String,
+
+    /// Code-relative PC of the CALL instruction.
+    pub pc: usize,
+
+    /// Raw first integer task id argument.
+    pub task_id: i32,
+
+    /// Raw task type name argument.
+    pub type_name: String,
+
+    /// Raw task script name argument.
+    pub script_name: String,
+
+    /// Complete original callback argument list; trailing arguments stay raw.
+    pub arguments: Vec<Value>,
+}
+
+/// Fully extracted mission bootstrap data with typed projections and raw tasks.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MissionData {
+    /// Confirmed manifest metadata and pending raw fields.
+    pub manifest: MissionManifest,
+
+    /// All parsed Task_DeclareParameters metadata in recording order.
+    pub declarations: Vec<TaskDeclaration>,
+
+    /// Every Task_New record losslessly in recording order.
+    pub raw_tasks: Vec<RawTask>,
+
+    /// Typed static building placements.
+    pub buildings: Vec<Building>,
+
+    /// Typed static rigid-prop placements.
+    pub rigid_objects: Vec<EditRigidObj>,
+
+    /// Typed door placements and motion fields.
+    pub doors: Vec<Door>,
+
+    /// Typed HumanPlayer spawn records.
+    pub human_players: Vec<HumanPlayerSpawn>,
+
+    /// Terrain tile-map and material tables from terrain callbacks.
+    pub terrain: TerrainTables,
+
+    /// Typed FlatSky definitions.
+    pub flat_skies: Vec<FlatSky>,
+
+    /// Typed FlatSkyLayer definitions.
+    pub flat_sky_layers: Vec<FlatSkyLayer>,
+
+    /// Typed TextureModifier tasks.
+    pub texture_modifiers: Vec<TextureModifier>,
+
+    /// Typed HeightMap tasks.
+    pub height_maps: Vec<HeightMapTask>,
+
+    /// Typed TerrainLightMap tasks.
+    pub terrain_light_maps: Vec<TerrainLightMapTask>,
+
+    /// Typed GlobalLight tasks.
+    pub global_lights: Vec<GlobalLightRecord>,
+
+    /// Typed Dirlight tasks.
+    pub dir_lights: Vec<DirlightRecord>,
+
+    /// Typed GlobalLightKeyframe tasks.
+    pub global_light_keyframes: Vec<GlobalLightKeyframeRecord>,
+
+    /// Typed DirlightKeyframe tasks.
+    pub dir_light_keyframes: Vec<DirlightKeyframeRecord>,
+
+    /// Typed LightmapInfo tasks.
+    pub lightmap_infos: Vec<LightmapInfoRecord>,
+}
+
+impl MissionData {
+    /// Extracts typed and raw mission records from recorded bootstrap calls.
+    pub fn extract(calls: &[RecordedCall]) -> Result<Self, MissionError> {
+        let manifest = extract_manifest(calls)?;
+        let declarations = extract_declarations(calls)?;
+        let mut builder = Builder::new(manifest, declarations);
+
+        for call in calls {
+            builder.add_call(call)?;
+        }
+
+        Ok(builder.finish())
+    }
+
+    /// Returns one raw task by its stable index.
+    #[must_use]
+    pub fn raw_task(&self, index: usize) -> Option<&RawTask> {
+        self.raw_tasks.get(index)
+    }
+}
+
+/// Extracts the unique `DefineMission` manifest from recorded calls.
+pub fn extract_manifest(calls: &[RecordedCall]) -> Result<MissionManifest, MissionError> {
+    let mut manifest = None;
+
+    for call in calls {
+        if call.callback != CallbackKind::DefineMission {
+            continue;
+        }
+
+        let parsed = parse_define_mission(call)?;
+
+        if manifest.is_some() {
+            return Err(MissionError::at(
+                MissionErrorKind::DuplicateMissionDefinition,
+                &call.script,
+                call.pc,
+                "second DefineMission callback recorded",
+            ));
+        }
+
+        manifest = Some(parsed);
+    }
+
+    manifest.ok_or_else(|| {
+        MissionError::without_offset(
+            MissionErrorKind::MissingMissionDefinition,
+            "bootstrap",
+            "no DefineMission callback recorded",
+        )
+    })
+}
+
+/// Parses one `DefineMission` callback with its confirmed and pending fields.
+pub(crate) fn parse_define_mission(call: &RecordedCall) -> Result<MissionManifest, MissionError> {
+    if call.arguments.len() != 11 {
+        return Err(MissionError::at(
+            MissionErrorKind::MalformedCallback,
+            &call.script,
+            call.pc,
+            format!(
+                "DefineMission expects 11 arguments, found {}",
+                call.arguments.len()
+            ),
+        ));
+    }
+
+    let arguments = &call.arguments;
+    let mission_id = value_int(&arguments[0], &call.script, call.pc, "DefineMission.id")?;
+    let name_key = value_string(&arguments[1], &call.script, call.pc, "DefineMission.name")?;
+    let description_key = value_string(
+        &arguments[2],
+        &call.script,
+        call.pc,
+        "DefineMission.description",
+    )?;
+    let next_mission_id = value_int(&arguments[4], &call.script, call.pc, "DefineMission.nextId")?;
+    let (level_resource_path, common_resource_path) = parse_manifest_paths(call, arguments)?;
+    let picture_resource = value_string(
+        &arguments[10],
+        &call.script,
+        call.pc,
+        "DefineMission.picture",
+    )?;
+
+    Ok(MissionManifest {
+        mission_id,
+        name_key,
+        description_key,
+        next_mission_id,
+        level_resource_path,
+        common_resource_path,
+        picture_resource,
+        pending_field_empty_string: arguments[3].clone(),
+        pending_field_duplicate_level_path: arguments[7].clone(),
+        pending_field_location_directory: arguments[8].clone(),
+        pending_field_level_directory: arguments[9].clone(),
+    })
+}
+
+/// Parses and validates the confirmed level and common resource paths.
+fn parse_manifest_paths(
+    call: &RecordedCall,
+    arguments: &[Value],
+) -> Result<(String, String), MissionError> {
+    let level_resource_path = value_string(
+        &arguments[5],
+        &call.script,
+        call.pc,
+        "DefineMission.levelPath",
+    )?;
+    let common_resource_path = value_string(
+        &arguments[6],
+        &call.script,
+        call.pc,
+        "DefineMission.commonPath",
+    )?;
+
+    if level_resource_path.is_empty() || common_resource_path.is_empty() {
+        return Err(MissionError::at(
+            MissionErrorKind::InvalidValue,
+            &call.script,
+            call.pc,
+            "DefineMission resource paths must be nonempty",
+        ));
+    }
+
+    Ok((level_resource_path, common_resource_path))
+}
+
+/// Parses and validates all declaration metadata before task extraction.
+fn extract_declarations(calls: &[RecordedCall]) -> Result<Vec<TaskDeclaration>, MissionError> {
+    let mut declarations = Vec::new();
+
+    for call in calls {
+        if call.callback == CallbackKind::TaskDeclareParameters {
+            declarations.push(parse_declaration(call)?);
+        }
+    }
+
+    Ok(declarations)
+}
