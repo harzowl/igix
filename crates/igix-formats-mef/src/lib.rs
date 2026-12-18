@@ -8,6 +8,7 @@
 //! section indices into model vertex space, and keeps every opaque header byte,
 //! unknown chunk and original input slice available losslessly.
 
+mod attachments;
 mod error;
 mod geometry;
 mod mesh;
@@ -16,6 +17,7 @@ mod sections;
 mod types;
 mod vertices;
 
+pub use attachments::{ATTACHMENT_RECORD_SIZE, MefAttachment, MefAttachmentRotation};
 pub use error::{MefError, MefErrorKind};
 pub use mesh::{GeometryCounts, MeshHeader, RenderSection};
 pub use model::MefModel;

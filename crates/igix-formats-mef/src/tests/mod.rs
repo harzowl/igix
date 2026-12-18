@@ -140,6 +140,27 @@ fn section_record(
     bytes
 }
 
+fn attachment_payload() -> Vec<u8> {
+    let mut bytes = vec![0_u8; 68];
+
+    bytes[..7].copy_from_slice(b"child_1");
+    write_f32_le(&mut bytes, 16, 1.5);
+    write_f32_le(&mut bytes, 20, -2.25);
+    write_f32_le(&mut bytes, 24, 3.0);
+    write_f32_le(&mut bytes, 28, 1.0);
+    write_f32_le(&mut bytes, 32, -1.0);
+    write_f32_le(&mut bytes, 36, 0.0);
+    write_f32_le(&mut bytes, 40, 1.0);
+    write_f32_le(&mut bytes, 44, 0.0);
+    write_f32_le(&mut bytes, 48, 0.0);
+    write_f32_le(&mut bytes, 52, 0.0);
+    write_f32_le(&mut bytes, 56, 0.0);
+    write_f32_le(&mut bytes, 60, 1.0);
+    write_u32_le(&mut bytes, 64, 2);
+
+    bytes
+}
+
 fn standard_chunks(
     format: u32,
     vertices: usize,
@@ -160,7 +181,7 @@ fn standard_chunks(
     let mesh = mesh_payload(format, triangle_count, vertices as u32, geometry_size);
 
     vec![
-        (b"ATTA", vec![1, 2, 3]),
+        (b"ATTA", attachment_payload()),
         (b"MESH", mesh),
         (b"RD3D", rd3d),
         (b"REND", rend),
@@ -235,6 +256,7 @@ fn format_zero_decodes_vertices_section_indices_and_raw_fields() {
     assert_eq!(model.sections()[0].raw_header()[0], 0xaa);
     assert_eq!(model.mesh().raw()[0x30..0x34], [9, 8, 7, 6]);
     assert_eq!(model.chunks().len(), 6);
+    assert_eq!(model.attachments().len(), 1);
 
     let mesh_chunk = model.chunk(MefChunkKind::Mesh).expect("mesh");
 
@@ -245,6 +267,28 @@ fn format_zero_decodes_vertices_section_indices_and_raw_fields() {
         &[4, 5]
     );
     assert_eq!(model.bytes(), bytes.as_slice());
+}
+
+#[test]
+fn attachments_decode_name_position_rows_and_bone_index() {
+    let bytes = standard_model(0);
+    let model = MefModel::parse(&bytes).expect("format 0 model");
+    let attachment = &model.attachments()[0];
+
+    assert_eq!(attachment.name, "child_1");
+    assert_eq!(
+        attachment.position,
+        VertexPosition {
+            x: 1.5,
+            y: -2.25,
+            z: 3.0,
+        }
+    );
+    assert_eq!(
+        attachment.rotation.as_array(),
+        [1.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]
+    );
+    assert_eq!(attachment.bone_index, 2);
 }
 
 #[test]
@@ -303,16 +347,30 @@ fn format_one_decodes_skin_fields_and_base_vertex_spans() {
     assert_eq!(model.sections()[0].indices(), &[0, 1, 2]);
 }
 
-#[test]
-fn empty_models_are_accepted_with_zero_counts() {
+fn empty_format_three_with_attachment(attachment: Option<&[u8]>) -> Vec<u8> {
     let rd3d = rd3d_payload(3, 0, 0, 0);
     let mesh = mesh_payload(3, 0, 0, rd3d.len() as u32);
-    let bytes = build_mef(&[
-        (b"MESH", &mesh),
-        (b"RD3D", &rd3d),
-        (b"REND", &[]),
-        (b"VRTX", &[]),
-    ]);
+
+    match attachment {
+        Some(payload) => build_mef(&[
+            (b"ATTA", payload),
+            (b"MESH", &mesh),
+            (b"RD3D", &rd3d),
+            (b"REND", &[]),
+            (b"VRTX", &[]),
+        ]),
+        None => build_mef(&[
+            (b"MESH", &mesh),
+            (b"RD3D", &rd3d),
+            (b"REND", &[]),
+            (b"VRTX", &[]),
+        ]),
+    }
+}
+
+#[test]
+fn empty_models_are_accepted_with_zero_counts() {
+    let bytes = empty_format_three_with_attachment(None);
     let model = MefModel::parse(&bytes).expect("empty format 3 model");
 
     assert_eq!(model.vertices().len(), 0);
@@ -340,6 +398,13 @@ fn container_and_required_chunk_failures_are_structured() {
         (b"VRTX", &[]),
     ]);
     expect_kind(&duplicate_bytes, MefErrorKind::DuplicateChunk);
+}
+
+#[test]
+fn malformed_attachment_payload_is_rejected() {
+    let bytes = empty_format_three_with_attachment(Some(&[1, 2, 3]));
+
+    expect_kind(&bytes, MefErrorKind::InvalidAttachment);
 }
 
 #[test]
