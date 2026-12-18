@@ -118,8 +118,16 @@ fn verify_alpha_section_states(scene: &WorldScene) {
         .iter()
         .find(|model| model.model_name == "303_02_1")
         .expect("chain-link fence model");
+
+    for texture in ["302_03_1_argb8888", "302_01_1_argb8888"] {
+        assert!(fence.sections.iter().any(|section| {
+            section.texture_name.as_deref() == Some(texture)
+                && section.draw_state == igix_world::MaterialDrawState::model_sprite()
+        }));
+    }
+
     assert!(fence.sections.iter().any(|section| {
-        section.texture_name.as_deref() == Some("302_03_1_argb8888")
+        section.texture_name.as_deref() == Some("302_02_1")
             && section.draw_state == igix_world::MaterialDrawState::model_section()
     }));
 }

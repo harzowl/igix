@@ -77,10 +77,10 @@ fn parse_section(
         Some(name) => Some(load_model_texture(name, store, textures, texture_indices)?),
         None => None,
     };
-    let soft_alpha = texture_index
+    let translucent = texture_index
         .and_then(|index| textures.get(index))
-        .is_some_and(has_soft_alpha);
-    let draw_state = if soft_alpha {
+        .is_some_and(uses_alpha_blending);
+    let draw_state = if translucent {
         MaterialDrawState::model_sprite()
     } else {
         MaterialDrawState::model_section()
@@ -99,26 +99,13 @@ fn parse_section(
     })
 }
 
-/// Reports whether a section texture uses meaningful soft/intermediate alpha.
+/// Reports whether a section texture contains transparent or translucent texels.
 ///
-/// Cutout masks contain only 0 and 255 alpha apart from isolated anti-aliased
-/// edge texels, while sprite art such as tree canopies carries a broad soft
-/// alpha coverage. Treating at least one percent intermediate coverage as soft
-/// keeps cutout meshes on the opaque mask path without flattening sprites.
-fn has_soft_alpha(texture: &SceneTexture) -> bool {
-    let total = texture.pixels.len();
-
-    if total == 0 {
-        return false;
-    }
-
-    let intermediate = texture
-        .pixels
-        .iter()
-        .filter(|pixel| pixel.alpha > 0 && pixel.alpha < 255)
-        .count();
-
-    intermediate > 0 && intermediate * 100 >= total
+/// Any texture with alpha below full opacity uses soft alpha blending instead of
+/// the opaque cutout mask, covering tree canopies, fences, wires and other
+/// cutout or graded-alpha sprite sections alike.
+fn uses_alpha_blending(texture: &SceneTexture) -> bool {
+    texture.pixels.iter().any(|pixel| pixel.alpha < 255)
 }
 
 /// Extracts one section's contiguous vertex span and section-local indices.
@@ -270,11 +257,11 @@ fn bounding_radius_for_vertices(vertices: &[ModelVertex]) -> f32 {
 mod tests {
     use igix_formats_loop::Rgba8;
 
-    use super::has_soft_alpha;
+    use super::uses_alpha_blending;
     use crate::material::TextureSampler;
     use crate::texture::SceneTexture;
 
-    /// Builds a one-row texture from alpha bytes for soft-alpha classification.
+    /// Builds a one-row texture from alpha bytes for sprite classification.
     fn alpha_texture(alphas: &[u8]) -> SceneTexture {
         SceneTexture {
             name: "alpha".to_owned(),
@@ -295,17 +282,11 @@ mod tests {
     }
 
     #[test]
-    fn soft_alpha_requires_meaningful_intermediate_coverage() {
-        assert!(has_soft_alpha(&alpha_texture(&[0, 127, 255, 255])));
-        assert!(!has_soft_alpha(&alpha_texture(&[0, 0, 255, 255])));
-        assert!(!has_soft_alpha(&alpha_texture(&[0, 0, 0, 255])));
-
-        let mut at_threshold = vec![255; 100];
-        at_threshold[0] = 127;
-        assert!(has_soft_alpha(&alpha_texture(&at_threshold)));
-
-        let mut below_threshold = vec![255; 101];
-        below_threshold[0] = 127;
-        assert!(!has_soft_alpha(&alpha_texture(&below_threshold)));
+    fn transparent_textures_use_sprite_blending() {
+        assert!(uses_alpha_blending(&alpha_texture(&[0, 127, 255, 255])));
+        assert!(uses_alpha_blending(&alpha_texture(&[0, 0, 255, 255])));
+        assert!(uses_alpha_blending(&alpha_texture(&[254, 255, 255, 255])));
+        assert!(!uses_alpha_blending(&alpha_texture(&[255, 255, 255, 255])));
+        assert!(!uses_alpha_blending(&alpha_texture(&[])));
     }
 }
