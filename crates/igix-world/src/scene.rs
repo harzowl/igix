@@ -246,14 +246,16 @@ pub fn build_world(root: &DataRoot, mission: &MissionData) -> Result<WorldScene,
     let (origin_raw, origin_engine, spawn) = build_spawn(mission)?;
     let lighting = build_lighting(mission);
     let sky = build_sky(mission, &store)?;
+    let models = load_models(mission, &store, &catalog, origin_engine)?;
+    let terrain_region = terrain_region(&models.placements);
     let terrain = load_terrain(
         mission,
         &store,
         level_path,
         origin_raw,
         &lighting.terrain_palette,
+        &terrain_region,
     )?;
-    let models = load_models(mission, &store, &catalog, origin_engine)?;
     let stats = assemble_stats(mission, &terrain, &models, &sky);
     let manifest = mission.manifest.clone();
 
@@ -272,6 +274,33 @@ pub fn build_world(root: &DataRoot, mission: &MissionData) -> Result<WorldScene,
         lighting,
         stats,
     })
+}
+
+/// Computes horizontal mission bounds from all static model placements.
+fn terrain_region(placements: &[ModelPlacement]) -> crate::geometry::AxisAlignedBounds {
+    let mut bounds = crate::geometry::AxisAlignedBounds {
+        min: RenderPosition {
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+        },
+        max: RenderPosition {
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+        },
+    };
+
+    for placement in placements {
+        let placement_bounds = placement.render_bounds;
+
+        bounds.min.x = bounds.min.x.min(placement_bounds.min.x);
+        bounds.min.z = bounds.min.z.min(placement_bounds.min.z);
+        bounds.max.x = bounds.max.x.max(placement_bounds.max.x);
+        bounds.max.z = bounds.max.z.max(placement_bounds.max.z);
+    }
+
+    bounds
 }
 
 /// Derives the level or common package stem from a manifest resource path.

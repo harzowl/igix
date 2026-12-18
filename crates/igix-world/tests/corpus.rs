@@ -14,12 +14,17 @@ fn level1_data() -> (DataRoot, MissionData) {
     (root, data)
 }
 
+fn level1_world_scene() -> WorldScene {
+    let root = DataRoot::open(corpus_root()).expect("valid retail data root");
+    let mission = MissionPath::parse("location0/level1").expect("valid mission path");
+
+    load_world(&root, &mission).expect("level1 static world assembly")
+}
+
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn level1_static_world_assembles_expected_invariants() {
-    let root = DataRoot::open(corpus_root()).expect("valid retail data root");
-    let mission = MissionPath::parse("location0/level1").expect("valid mission path");
-    let scene = load_world(&root, &mission).expect("level1 static world assembly");
+    let scene = level1_world_scene();
     let stats = scene.stats;
 
     assert_eq!(stats.raw_task_count, 1_360);
@@ -59,6 +64,56 @@ fn level1_static_world_assembles_expected_invariants() {
     );
     assert_eq!(scene.lighting.terrain_palette.len(), 256);
     assert_eq!(scene.sky.dome_stops.len(), 6);
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn level1_terrain_lod_cut_covers_mission_region() {
+    let scene = level1_world_scene();
+    let groups = &scene.terrain.mesh_groups;
+
+    assert!(groups.len() > scene.stats.terrain_leaf_count);
+    assert!(groups.iter().all(|group| {
+        group.bounds.min.x.is_finite()
+            && group.bounds.max.x.is_finite()
+            && group.bounds.min.z.is_finite()
+            && group.bounds.max.z.is_finite()
+    }));
+
+    for placement in &scene.placements {
+        let center = placement.transform.translation;
+
+        assert!(
+            groups.iter().any(|group| {
+                group.bounds.min.x <= center.x
+                    && group.bounds.max.x >= center.x
+                    && group.bounds.min.z <= center.z
+                    && group.bounds.max.z >= center.z
+            }),
+            "placement {} at ({}, {}, {}) lacks terrain coverage",
+            placement.model_name,
+            center.x,
+            center.y,
+            center.z
+        );
+    }
+
+    let near_spawn = groups.iter().any(|group| {
+        group.vertices.iter().any(|vertex| {
+            let position = vertex.position;
+
+            position.x * position.x + position.y * position.y + position.z * position.z < 100.0
+        })
+    });
+
+    assert!(near_spawn, "terrain must contain vertices near spawn");
+    assert!(groups.iter().any(|group| group.pass == TerrainPass::Base));
+    assert!(
+        groups
+            .iter()
+            .any(|group| group.pass == TerrainPass::Additive)
+    );
+    assert!(groups.iter().any(|group| group.lightmap.is_some()));
 }
 
 #[test]
@@ -274,6 +329,7 @@ fn verify_terrain(scene: &WorldScene) {
         igix_world::BlendMode::Multiply
     );
     assert!(!terrain.pass_states.additive.depth_write && !terrain.pass_states.lightmap.depth_write);
+    verify_terrain_batch_textures(terrain);
     assert_eq!(terrain.modifiers.len(), 9);
     assert_eq!(terrain.height_maps.len(), 3);
     assert_eq!(terrain.lightmaps.len(), 268);
@@ -284,4 +340,30 @@ fn verify_terrain(scene: &WorldScene) {
             .iter()
             .all(|texture| texture.width == texture.height)
     );
+}
+
+fn verify_terrain_batch_textures(terrain: &igix_world::TerrainScene) {
+    use std::collections::BTreeSet;
+
+    let base_textures: BTreeSet<usize> = terrain
+        .mesh_groups
+        .iter()
+        .filter(|group| group.pass == TerrainPass::Base)
+        .map(|group| group.base_texture_index)
+        .collect();
+    let additive_textures: BTreeSet<usize> = terrain
+        .mesh_groups
+        .iter()
+        .filter(|group| group.pass == TerrainPass::Additive)
+        .map(|group| group.base_texture_index)
+        .collect();
+    let lightmap_textures: BTreeSet<usize> = terrain
+        .mesh_groups
+        .iter()
+        .filter_map(|group| group.lightmap.map(|binding| binding.texture_index))
+        .collect();
+
+    assert!(base_textures.len() > 1);
+    assert!(additive_textures.len() > 1);
+    assert!(lightmap_textures.len() > 1);
 }

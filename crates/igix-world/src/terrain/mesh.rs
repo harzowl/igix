@@ -81,7 +81,7 @@ pub(crate) fn build_mesh_groups(
     };
     let mut groups = Vec::new();
 
-    for cell in cells.iter().filter(|cell| cell.leaf) {
+    for cell in cells {
         build_cell_groups(cell, geometry, &context, &mut groups)?;
     }
 
