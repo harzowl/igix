@@ -36,7 +36,8 @@ Format the repository with `tools/format.sh`.
 
 - `Cargo.toml` and `rust-toolchain.toml` hold the workspace manifest and pinned Rust toolchain. Crates arrive as real code lands.
 - `flake.nix` provides the development shell.
-- `tools/` holds the format and check entry points.
+- `tools/` holds the format, parity and check entry points.
+- `docs/` holds the glossary, architecture decisions, crate graph and parity guide.
 - `docs/agent-rules/` is the pinned shared agent-rules submodule.
 - `AGENTS.md` is the agent entry point; `LEGAL.md` records the legal position.
 
