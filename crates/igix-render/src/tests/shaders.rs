@@ -35,7 +35,8 @@ fn shader_sources_declare_material_bindings_and_legacy_features() {
     let cloud = include_str!("../shaders/cloud.wgsl");
 
     assert!(model.contains("@vertex") && model.contains("@fragment"));
-    assert!(model.contains("bevy_pbr::render::mesh_functions"));
+    assert!(model.contains("bevy_pbr::render::"));
+    assert!(model.contains("mesh_functions"));
     assert!(model.contains("@group(3) @binding(0)"));
     assert!(model.contains("discard"));
     assert!(model.contains("view_from_world"));

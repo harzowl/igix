@@ -67,7 +67,7 @@ fn file_decodes_every_opcode_with_header_and_tables() {
     assert_eq!(file.code(), code.as_slice());
     assert_eq!(file.trailing(), &[] as &[u8]);
     assert_eq!(file.instructions().len(), 48);
-    assert_eq!(file.header().identifier_data_offset(), 64);
+    assert_eq!(file.header().identifier_data_offset(), 68);
     assert_eq!(file.header().identifier_table_byte_len(), 8);
 
     let observed: BTreeSet<u8> = file

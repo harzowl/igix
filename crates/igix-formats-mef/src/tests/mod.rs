@@ -325,9 +325,9 @@ fn mesh_rd3d_vrtx_and_rend_validation_reject_malformed_models() {
     let valid = standard_model(0);
 
     let mut bad_version = valid.clone();
-    let mesh_offset = start_of_chunk(&bad_version, b"HSEM");
+    let mesh_payload_offset = start_of_chunk(&bad_version, b"HSEM") + 16;
 
-    write_u32_le(&mut bad_version, mesh_offset, 0);
+    write_u32_le(&mut bad_version, mesh_payload_offset, 0);
 
     expect_kind(&bad_version, MefErrorKind::InvalidMeshHeader);
 

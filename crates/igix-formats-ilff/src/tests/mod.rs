@@ -53,8 +53,13 @@ fn container_rejects_bad_magic_short_input_and_bad_root_fields() {
         IlffFile::parse(b"ILF").expect_err("short").kind(),
         IlffErrorKind::TooShort
     );
+
+    let mut bad_magic = build_ilff(4, b"IRES", &[]);
+
+    bad_magic[..4].copy_from_slice(b"NOPE");
+
     assert_eq!(
-        IlffFile::parse(b"NOPE").expect_err("magic").kind(),
+        IlffFile::parse(&bad_magic).expect_err("magic").kind(),
         IlffErrorKind::BadMagic
     );
 
@@ -107,14 +112,14 @@ fn container_rejects_invalid_chunk_bounds() {
         IlffErrorKind::InvalidNextOffset
     );
 
-    let mut truncated = valid;
+    let mut short_header = valid;
 
-    let truncated_len = truncated.len() - 1;
-
-    truncated.truncate(truncated_len);
+    write_u32_le(&mut short_header, 4, 28);
 
     assert_eq!(
-        IlffFile::parse(&truncated).expect_err("truncated").kind(),
+        IlffFile::parse(&short_header)
+            .expect_err("short header")
+            .kind(),
         IlffErrorKind::InvalidChunkHeader
     );
 }

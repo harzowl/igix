@@ -89,9 +89,13 @@ fn geometry_rejects_malformed_headers_bounds_and_indices() {
 
     let valid = build_block(
         &[u32::from_le_bytes([0, 1, 2, 0xe0])],
-        2,
+        3,
         0,
-        &[pack_vertex(0, 0, 0, 0, 0, 0), pack_vertex(1, 1, 1, 0, 0, 0)],
+        &[
+            pack_vertex(0, 0, 0, 0, 0, 0),
+            pack_vertex(1, 1, 1, 0, 0, 0),
+            pack_vertex(2, 2, 2, 0, 0, 0),
+        ],
     );
 
     let mut negative_count = valid.clone();

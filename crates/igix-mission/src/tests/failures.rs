@@ -49,7 +49,7 @@ fn declarations_must_match_explicit_schema_prefixes() {
 
     fields[0] = ("PositionX", "ObjectPos");
 
-    let calls = vec![declaration_call(&fields)];
+    let calls = vec![manifest_call(), declaration_call(&fields)];
 
     expect_kind(&calls, MissionErrorKind::SchemaDrift);
 
@@ -57,7 +57,7 @@ fn declarations_must_match_explicit_schema_prefixes() {
 
     fields[1] = ("Orientation", "Real32");
 
-    let calls = vec![declaration_call(&fields)];
+    let calls = vec![manifest_call(), declaration_call(&fields)];
 
     expect_kind(&calls, MissionErrorKind::SchemaDrift);
 
@@ -66,7 +66,10 @@ fn declarations_must_match_explicit_schema_prefixes() {
         vec![string("Building"), string("Position")],
     );
 
-    expect_kind(&[malformed], MissionErrorKind::InvalidDeclaration);
+    expect_kind(
+        &[manifest_call(), malformed],
+        MissionErrorKind::InvalidDeclaration,
+    );
 }
 
 #[test]
@@ -81,6 +84,7 @@ fn task_ids_headers_and_required_fields_fail_closed() {
         string("model"),
     ];
     let duplicate = vec![
+        manifest_call(),
         task_call("Building", 5, valid_fields.clone()),
         task_call("Building", 5, valid_fields),
     ];
@@ -89,15 +93,24 @@ fn task_ids_headers_and_required_fields_fail_closed() {
 
     let short = call(CallbackKind::TaskNew, vec![int(1), string("Building")]);
 
-    expect_kind(&[short], MissionErrorKind::InvalidTaskRecord);
+    expect_kind(
+        &[manifest_call(), short],
+        MissionErrorKind::InvalidTaskRecord,
+    );
 
     let wrong_type = task_call("Building", 5, vec![unit(); 7]);
 
-    expect_kind(&[wrong_type], MissionErrorKind::InvalidValue);
+    expect_kind(
+        &[manifest_call(), wrong_type],
+        MissionErrorKind::InvalidValue,
+    );
 
     let missing = task_call("Building", 5, vec![float(0.0); 6]);
 
-    expect_kind(&[missing], MissionErrorKind::MalformedCallback);
+    expect_kind(
+        &[manifest_call(), missing],
+        MissionErrorKind::MalformedCallback,
+    );
 
     let wrong_level = task_call(
         "TextureModifier",
@@ -114,38 +127,66 @@ fn task_ids_headers_and_required_fields_fail_closed() {
         ],
     );
 
-    expect_kind(&[wrong_level], MissionErrorKind::InvalidValue);
+    expect_kind(
+        &[manifest_call(), wrong_level],
+        MissionErrorKind::InvalidValue,
+    );
 }
 
 #[test]
 fn terrain_callbacks_validate_counts_ranges_and_duplicates() {
     expect_kind(
-        &[call(CallbackKind::CreateTerrainTileMap, vec![int(0)])],
+        &[
+            manifest_call(),
+            call(CallbackKind::CreateTerrainTileMap, vec![int(0)]),
+        ],
         MissionErrorKind::MalformedCallback,
     );
     expect_kind(
-        &[call(CallbackKind::CreateTerrainMaterial, vec![int(0)])],
+        &[
+            manifest_call(),
+            call(CallbackKind::CreateTerrainMaterial, vec![int(0)]),
+        ],
         MissionErrorKind::MalformedCallback,
     );
-    expect_kind(&[tile_map_call(64)], MissionErrorKind::OutOfRange);
-    expect_kind(&[material_call(32)], MissionErrorKind::OutOfRange);
+    expect_kind(
+        &[manifest_call(), tile_map_call(64)],
+        MissionErrorKind::OutOfRange,
+    );
+    expect_kind(
+        &[manifest_call(), material_call(32)],
+        MissionErrorKind::OutOfRange,
+    );
 
     let mut bad_tile = tile_map_call(0);
 
     bad_tile.arguments[1] = int(256);
-    expect_kind(&[bad_tile], MissionErrorKind::OutOfRange);
+    expect_kind(&[manifest_call(), bad_tile], MissionErrorKind::OutOfRange);
 
     let mut bad_material_tile = material_call(0);
 
     bad_material_tile.arguments[2 + 4] = int(64);
-    expect_kind(&[bad_material_tile], MissionErrorKind::OutOfRange);
+    expect_kind(
+        &[manifest_call(), bad_material_tile],
+        MissionErrorKind::OutOfRange,
+    );
 
     expect_kind(
-        &[tile_map_call(0), tile_map_call(1), tile_map_call(0)],
+        &[
+            manifest_call(),
+            tile_map_call(0),
+            tile_map_call(1),
+            tile_map_call(0),
+        ],
         MissionErrorKind::DuplicateTableIndex,
     );
     expect_kind(
-        &[material_call(0), material_call(1), material_call(0)],
+        &[
+            manifest_call(),
+            material_call(0),
+            material_call(1),
+            material_call(0),
+        ],
         MissionErrorKind::DuplicateTableIndex,
     );
 }
