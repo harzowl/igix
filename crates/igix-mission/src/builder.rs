@@ -20,6 +20,12 @@ use crate::placements::{
     extract_edit_rigid, extract_human_player,
 };
 use crate::schema::{TaskDeclaration, TaskKind, schema_value_count, task_kind};
+use crate::static_objects::{
+    ExplodeObjectRecord, FenceRecord, SecurityCameraRecord, SplineObjRecord,
+    SplineObjWaypointRecord, SwitchRecord, TerminalRecord, WireRecord, extract_explode_object,
+    extract_fence, extract_security_camera, extract_spline_obj, extract_spline_waypoint,
+    extract_switch, extract_terminal, extract_wire,
+};
 use crate::terrain::{TerrainTables, extract_material, extract_tile_map};
 use crate::value::{TaskHeader, value_int, value_string};
 
@@ -87,6 +93,30 @@ pub(crate) struct Builder {
 
     /// Typed LightmapInfo projections in task order.
     lightmap_infos: Vec<LightmapInfoRecord>,
+
+    /// Typed Fence projections in task order.
+    fences: Vec<FenceRecord>,
+
+    /// Typed Wire projections in task order.
+    wires: Vec<WireRecord>,
+
+    /// Typed Switch projections in task order.
+    switches: Vec<SwitchRecord>,
+
+    /// Typed Terminal projections in task order.
+    terminals: Vec<TerminalRecord>,
+
+    /// Typed ExplodeObject projections in task order.
+    explode_objects: Vec<ExplodeObjectRecord>,
+
+    /// Typed SCamera projections in task order.
+    security_cameras: Vec<SecurityCameraRecord>,
+
+    /// Typed SplineObj projections in task order.
+    spline_objects: Vec<SplineObjRecord>,
+
+    /// Typed SplineObjWaypoint projections in task order.
+    spline_waypoints: Vec<SplineObjWaypointRecord>,
 }
 
 impl Builder {
@@ -114,6 +144,14 @@ impl Builder {
             global_light_keyframes: Vec::new(),
             dir_light_keyframes: Vec::new(),
             lightmap_infos: Vec::new(),
+            fences: Vec::new(),
+            wires: Vec::new(),
+            switches: Vec::new(),
+            terminals: Vec::new(),
+            explode_objects: Vec::new(),
+            security_cameras: Vec::new(),
+            spline_objects: Vec::new(),
+            spline_waypoints: Vec::new(),
         }
     }
 
@@ -148,6 +186,14 @@ impl Builder {
             global_light_keyframes: self.global_light_keyframes,
             dir_light_keyframes: self.dir_light_keyframes,
             lightmap_infos: self.lightmap_infos,
+            fences: self.fences,
+            wires: self.wires,
+            switches: self.switches,
+            terminals: self.terminals,
+            explode_objects: self.explode_objects,
+            security_cameras: self.security_cameras,
+            spline_objects: self.spline_objects,
+            spline_waypoints: self.spline_waypoints,
         }
     }
 
@@ -193,13 +239,43 @@ impl Builder {
             script: call.script.clone(),
             pc: call.pc,
             task_id,
-            type_name,
+            type_name: type_name.clone(),
             script_name,
             arguments: call.arguments.clone(),
         });
 
         if let Some(kind) = kind {
             self.add_typed(call, kind, header)?;
+        } else {
+            self.add_static_object(call, &type_name, header)?;
+        }
+
+        Ok(())
+    }
+
+    /// Dispatches supported static object and spline task families.
+    fn add_static_object(
+        &mut self,
+        call: &RecordedCall,
+        type_name: &str,
+        header: TaskHeader,
+    ) -> Result<(), MissionError> {
+        match type_name {
+            "Fence" => self.fences.push(extract_fence(call, header)?),
+            "Wire" => self.wires.push(extract_wire(call, header)?),
+            "Switch" => self.switches.push(extract_switch(call, header)?),
+            "Terminal" => self.terminals.push(extract_terminal(call, header)?),
+            "ExplodeObject" => self
+                .explode_objects
+                .push(extract_explode_object(call, header)?),
+            "SCamera" => self
+                .security_cameras
+                .push(extract_security_camera(call, header)?),
+            "SplineObj" => self.spline_objects.push(extract_spline_obj(call, header)?),
+            "SplineObjWaypoint" => self
+                .spline_waypoints
+                .push(extract_spline_waypoint(call, header)?),
+            _ => {}
         }
 
         Ok(())

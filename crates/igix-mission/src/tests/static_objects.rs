@@ -1,0 +1,197 @@
+//! Static object and spline task projection tests.
+
+use igix_qvm::{RecordedCall, Value};
+
+use super::{extract_with, float, ident, int, string, task_call};
+
+fn orientation_values() -> Vec<Value> {
+    vec![int(0), int(0), float(0.5)]
+}
+
+fn oriented_fields() -> Vec<Value> {
+    let mut fields = vec![float(1.0), float(2.0), float(3.0)];
+
+    fields.extend(orientation_values());
+
+    fields
+}
+
+fn model_pair_call(type_name: &str, model: &str, destroyed: &str) -> RecordedCall {
+    let mut fields = oriented_fields();
+
+    fields.extend([string(model), string(destroyed)]);
+
+    task_call(type_name, -1, fields)
+}
+
+fn fence_call() -> RecordedCall {
+    task_call(
+        "Fence",
+        -1,
+        vec![
+            float(1.0),
+            float(2.0),
+            float(3.0),
+            float(0.5),
+            string("302_01_1"),
+            string(""),
+        ],
+    )
+}
+
+fn wire_call() -> RecordedCall {
+    task_call(
+        "Wire",
+        -1,
+        vec![
+            float(1.0),
+            float(2.0),
+            float(3.0),
+            float(9.0),
+            float(8.0),
+            float(7.0),
+            string("320_01_1"),
+        ],
+    )
+}
+
+fn switch_call() -> RecordedCall {
+    let mut fields = oriented_fields();
+
+    fields.extend([
+        string("1"),
+        ident("FALSE"),
+        string("234_01_1"),
+        string("234_02_1"),
+        string("202_01_1"),
+        string("202_02_1"),
+        string("202_03_1"),
+        ident("FALSE"),
+    ]);
+
+    task_call("Switch", -1, fields)
+}
+
+fn terminal_call() -> RecordedCall {
+    model_pair_call("Terminal", "252_01_1", "203_02_1")
+}
+
+fn explode_call() -> RecordedCall {
+    model_pair_call("ExplodeObject", "203_01_1", "203_02_1")
+}
+
+fn camera_call() -> RecordedCall {
+    let fields = vec![
+        float(1.0),
+        float(2.0),
+        float(3.0),
+        float(0.75),
+        string("313_01_1"),
+        float(-0.1),
+        float(1.25),
+        string("313_02_1"),
+    ];
+
+    task_call("SCamera", 1301, fields)
+}
+
+fn spline_object_call() -> RecordedCall {
+    let mut fields = vec![
+        ident("TRUE"),
+        ident("FALSE"),
+        ident("FALSE"),
+        ident("FALSE"),
+        int(20),
+        int(0),
+        float(0.0),
+        float(0.0),
+        float(0.0),
+        float(std::f32::consts::PI),
+    ];
+
+    fields.extend([int(1), int(1), int(1), int(0), int(0), int(0)]);
+    fields.extend([Value::Unit, Value::Unit]);
+
+    task_call("SplineObj", -1, fields)
+}
+
+fn waypoint_call() -> RecordedCall {
+    let mut fields = vec![int(0), int(0), float(std::f32::consts::PI)];
+
+    fields.extend([float(100.0), float(200.0), float(300.0)]);
+    fields.extend([
+        string(""),
+        string("320_02_1"),
+        int(20),
+        ident("FALSE"),
+        ident("FALSE"),
+        ident("FALSE"),
+    ]);
+
+    task_call("SplineObjWaypoint", 400, fields)
+}
+
+#[test]
+fn extracts_static_object_task_families() {
+    let data = extract_with(vec![
+        fence_call(),
+        wire_call(),
+        switch_call(),
+        terminal_call(),
+        explode_call(),
+        camera_call(),
+    ])
+    .expect("static object extraction");
+
+    assert_eq!(data.fences.len(), 1);
+    assert_eq!(data.fences[0].model, "302_01_1");
+    assert_eq!(data.fences[0].gamma, 0.5);
+    assert_eq!(data.wires.len(), 1);
+    assert_eq!(data.wires[0].start.x, 1.0);
+    assert_eq!(data.wires[0].stop.z, 7.0);
+    assert_eq!(data.switches.len(), 1);
+    assert!(!data.switches[0].initial_on);
+    assert_eq!(data.switches[0].initial_model(), "202_01_1");
+    assert_eq!(data.terminals.len(), 1);
+    assert_eq!(data.terminals[0].destroyed_model, "203_02_1");
+    assert_eq!(data.explode_objects.len(), 1);
+    assert_eq!(data.explode_objects[0].model, "203_01_1");
+    assert_eq!(data.security_cameras.len(), 1);
+    assert_eq!(data.security_cameras[0].holder_gamma, 0.75);
+    assert_eq!(data.security_cameras[0].camera_gamma, 1.25);
+    assert_eq!(data.security_cameras[0].camera_model, "313_02_1");
+}
+
+#[test]
+fn switch_initial_model_falls_back_when_preferred_is_empty() {
+    let mut fields = oriented_fields();
+
+    fields.extend([
+        string("0"),
+        ident("TRUE"),
+        string(""),
+        string(""),
+        string("202_01_1"),
+        string("202_02_1"),
+        string("202_03_1"),
+        ident("FALSE"),
+    ]);
+
+    let data = extract_with(vec![task_call("Switch", -1, fields)]).expect("switch extraction");
+
+    assert_eq!(data.switches[0].initial_model(), "202_01_1");
+}
+
+#[test]
+fn extracts_spline_objects_and_waypoints_in_task_order() {
+    let data =
+        extract_with(vec![waypoint_call(), spline_object_call()]).expect("spline extraction");
+
+    assert_eq!(data.spline_objects.len(), 1);
+    assert!(data.spline_objects[0].linear_segments);
+    assert_eq!(data.spline_objects[0].matrices_per_segment, 20);
+    assert_eq!(data.spline_waypoints.len(), 1);
+    assert_eq!(data.spline_waypoints[0].position.x, 100.0);
+    assert_eq!(data.spline_waypoints[0].segment_model, "320_02_1");
+    assert_eq!(data.spline_waypoints[0].sample_count, 20);
+}
