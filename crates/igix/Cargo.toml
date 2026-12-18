@@ -22,5 +22,8 @@ igix-render = { version = "0.1.0", path = "../igix-render" }
 igix-settings = { version = "0.1.0", path = "../igix-settings" }
 igix-world = { version = "0.1.0", path = "../igix-world" }
 
+[dev-dependencies]
+igix-test-support = { version = "0.1.0", path = "../igix-test-support" }
+
 [lints]
 workspace = true
