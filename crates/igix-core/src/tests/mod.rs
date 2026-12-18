@@ -1,0 +1,85 @@
+//! Unit tests for shared IGIX core primitives.
+
+use super::{
+    BoundaryDiagnostic, DiagnosticStage, EnginePosition, MissionPath, RawPosition, RenderPosition,
+};
+
+#[test]
+fn raw_position_converts_to_engine_space() {
+    let raw = RawPosition {
+        x: 4096.0,
+        y: 8192.0,
+        z: 12288.0,
+    };
+
+    assert_eq!(
+        raw.to_engine(),
+        EnginePosition {
+            x: 1.0,
+            y: 3.0,
+            z: -2.0,
+        }
+    );
+}
+
+#[test]
+fn engine_position_rebases_to_render_local_space() {
+    let origin = EnginePosition {
+        x: 5990.0,
+        y: 42583.0,
+        z: -13636.0,
+    };
+    let position = EnginePosition {
+        x: 5991.5,
+        y: 42584.0,
+        z: -13638.25,
+    };
+
+    assert_eq!(
+        position.rebase(origin),
+        RenderPosition {
+            x: 1.5,
+            y: 1.0,
+            z: -2.25,
+        }
+    );
+}
+
+#[test]
+fn mission_path_accepts_relative_location_and_level() {
+    let path = MissionPath::parse("location0/level1").expect("valid mission path");
+
+    assert_eq!(path.as_str(), "location0/level1");
+    assert_eq!(path.to_string(), "location0/level1");
+}
+
+#[test]
+fn mission_path_rejects_unsafe_or_malformed_values() {
+    for value in [
+        "",
+        "/location0/level1",
+        "location0/../level1",
+        "location0/./level1",
+        "location0//level1",
+        "location0\\level1",
+        "C:/location0/level1",
+        "location0/level 1",
+    ] {
+        assert!(MissionPath::parse(value).is_err(), "accepted {value:?}");
+    }
+}
+
+#[test]
+fn boundary_diagnostic_formats_stage_input_reason_and_offset() {
+    let diagnostic = BoundaryDiagnostic::new(
+        DiagnosticStage::Bootstrap,
+        "mission.qvm",
+        "unknown callback",
+    )
+    .with_offset(42);
+
+    assert_eq!(
+        diagnostic.to_string(),
+        "bootstrap: mission.qvm: unknown callback (at byte 42)"
+    );
+}

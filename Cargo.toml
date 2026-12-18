@@ -1,7 +1,27 @@
 [workspace]
 resolver = "3"
-members = ["xtask"]
+members = [
+  "apps/igix-app",
+  "crates/igix",
+  "crates/igix-core",
+  "crates/igix-settings",
+  "xtask",
+]
 exclude = ["docs/agent-rules"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/harzowl/igix"
+
+[workspace.dependencies]
+agent-config = { version = "0.1.0", path = "docs/agent-rules/helpers/rust/agent-config" }
+serde = { version = "1", features = ["derive"] }
+serial_test = "3"
+temp-env = "0.3"
+tempfile = "3"
 
 [workspace.lints.rust]
 unsafe_code = "deny"
@@ -17,3 +37,18 @@ all = "deny"
 dbg_macro = "deny"
 todo = "deny"
 unwrap_used = "deny"
+
+[profile.dev]
+opt-level = 2
+debug = "line-tables-only"
+debug-assertions = false
+overflow-checks = false
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+panic = "abort"
+strip = "symbols"
