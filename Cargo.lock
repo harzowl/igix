@@ -2669,6 +2669,7 @@ dependencies = [
  "igix-qvm",
  "igix-render",
  "igix-settings",
+ "igix-test-support",
  "igix-world",
 ]
 

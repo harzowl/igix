@@ -155,6 +155,7 @@ fn mission_packages_resolve_expected_models_and_archive_textures() {
         }
 
         assert_eq!(referenced, textures, "{mtp_rel}");
+        assert_model_textures_resolve(&package, &archive, mtp_rel);
     }
 
     let level1_bytes = std::fs::read(corpus.root().join("missions/location0/level1/level1.mtp"))
@@ -166,4 +167,21 @@ fn mission_packages_resolve_expected_models_and_archive_textures() {
         Some(["207_01_1", "316_04_1"].as_slice())
     );
     assert!(level1.textures_for_model("missing_model").is_none());
+}
+
+/// Checks every per-model MTP texture reference resolves in the archive.
+fn assert_model_textures_resolve(
+    package: &MtpPackage<'_>,
+    archive: &ResourceArchive<'_>,
+    mtp_rel: &str,
+) {
+    for mapping in package.models() {
+        for name in mapping.texture_names() {
+            assert!(
+                archive_has_texture(archive, name),
+                "{mtp_rel}: {} has unresolved texture {name}",
+                mapping.instance_name()
+            );
+        }
+    }
 }
