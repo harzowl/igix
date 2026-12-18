@@ -1,0 +1,14 @@
+[package]
+name = "igix"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+igix-core = { version = "0.1.0", path = "../igix-core" }
+igix-settings = { version = "0.1.0", path = "../igix-settings" }
+
+[lints]
+workspace = true

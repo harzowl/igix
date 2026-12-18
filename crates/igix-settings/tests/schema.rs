@@ -1,0 +1,291 @@
+//! Generated settings schema tests.
+
+use std::path::PathBuf;
+
+use igix_settings::{ConfigError, Settings, UiValue, clap};
+use serial_test::serial;
+
+const CONFIG: &str = r#"
+[paths]
+game_dir = "/file-game"
+
+[viewer]
+mission = "file/location"
+
+[controls]
+move_speed = 5.0
+"#;
+
+fn config(text: &str) -> (tempfile::TempDir, String) {
+    let directory = tempfile::tempdir().expect("config home");
+    let path = directory.path().join("igix.toml");
+
+    std::fs::write(&path, text).expect("write config");
+
+    (directory, path.to_str().expect("config path").to_string())
+}
+
+fn load(args: &[&str]) -> Result<Settings, ConfigError> {
+    Settings::try_load_from(args.iter().map(std::ffi::OsString::from))
+}
+
+fn without_env<T>(body: impl FnOnce() -> T) -> T {
+    temp_env::with_vars(
+        [
+            ("IGIX_GAME_DIR", None::<&str>),
+            ("IGIX_MISSION", None::<&str>),
+            ("IGIX_CONFIG", None::<&str>),
+        ],
+        body,
+    )
+}
+
+#[test]
+#[serial]
+fn schema_contains_required_launch_fields_and_defaults() {
+    let markdown = Settings::markdown();
+
+    assert!(markdown.contains("--game-dir"), "{markdown}");
+    assert!(markdown.contains("IGIX_GAME_DIR"), "{markdown}");
+    assert!(markdown.contains("--mission"), "{markdown}");
+    assert!(markdown.contains("IGIX_MISSION"), "{markdown}");
+    assert!(markdown.contains("location0/level1"), "{markdown}");
+    assert!(markdown.contains("controls.move_speed"), "{markdown}");
+    assert!(markdown.contains("display.width"), "{markdown}");
+    assert!(!markdown.contains('|'), "{markdown}");
+
+    let paths = Settings::SECTIONS
+        .iter()
+        .find(|section| section.key == "paths")
+        .expect("paths section");
+    let game_dir = paths
+        .fields
+        .iter()
+        .find(|field| field.key == "game_dir")
+        .expect("game_dir field");
+
+    assert!(game_dir.required);
+    assert_eq!(game_dir.env, Some("GAME_DIR"));
+    assert_eq!(game_dir.long, Some("game-dir"));
+    assert_eq!(game_dir.default, None);
+
+    let controls = Settings::SECTIONS
+        .iter()
+        .find(|section| section.key == "controls")
+        .expect("controls section");
+    let move_speed = controls
+        .fields
+        .iter()
+        .find(|field| field.key == "move_speed")
+        .expect("move_speed field");
+
+    assert_eq!(move_speed.default, Some("10"));
+}
+
+#[test]
+#[serial]
+fn metadata_accessors_update_read_and_reset_fields() {
+    let mut settings = Settings::default();
+
+    assert_eq!(
+        settings.in_ui_value("hud", "visible"),
+        Some(UiValue::Bool { value: true })
+    );
+    assert!(settings.set_in_ui_value("hud", "visible", UiValue::Bool { value: false }));
+    assert_eq!(
+        settings.in_ui_value("hud", "visible"),
+        Some(UiValue::Bool { value: false })
+    );
+    assert!(settings.reset_in_ui_value("hud", "visible"));
+    assert_eq!(
+        settings.in_ui_value("hud", "visible"),
+        Some(UiValue::Bool { value: true })
+    );
+
+    assert!(settings.set_in_ui_value("controls", "move_speed", UiValue::Number { value: 42.0 }));
+    assert_eq!(
+        settings.in_ui_value("controls", "move_speed"),
+        Some(UiValue::Number { value: 42.0 })
+    );
+    assert!(settings.reset_in_ui_value("controls", "move_speed"));
+    assert_eq!(settings.controls.move_speed, 10.0);
+}
+
+#[test]
+#[serial]
+fn precedence_follows_flag_set_env_file_default() {
+    without_env(|| {
+        let (_defaults_dir, defaults_path) = config("");
+        let defaults = load(&[
+            "igix",
+            "--config",
+            &defaults_path,
+            "--game-dir",
+            "/default-game",
+        ])
+        .expect("default values");
+
+        assert_eq!(defaults.paths.game_dir, PathBuf::from("/default-game"));
+        assert_eq!(defaults.viewer.mission, "location0/level1");
+        assert_eq!(defaults.controls.move_speed, 10.0);
+
+        let (_dir, path) = config(CONFIG);
+        let file = load(&["igix", "--config", &path]).expect("file settings");
+
+        assert_eq!(file.paths.game_dir, PathBuf::from("/file-game"));
+        assert_eq!(file.viewer.mission, "file/location");
+        assert_eq!(file.controls.move_speed, 5.0);
+
+        temp_env::with_vars(
+            [
+                ("IGIX_GAME_DIR", Some("/env-game")),
+                ("IGIX_MISSION", Some("env/location")),
+            ],
+            || {
+                let env = load(&["igix", "--config", &path]).expect("environment settings");
+
+                assert_eq!(env.paths.game_dir, PathBuf::from("/env-game"));
+                assert_eq!(env.viewer.mission, "env/location");
+
+                let set = load(&[
+                    "igix",
+                    "--config",
+                    &path,
+                    "--game-dir",
+                    "/cli-game",
+                    "--set",
+                    "viewer.mission=set/location",
+                ])
+                .expect("flag and set settings");
+
+                assert_eq!(set.paths.game_dir, PathBuf::from("/cli-game"));
+                assert_eq!(set.viewer.mission, "set/location");
+                assert_eq!(set.controls.move_speed, 5.0);
+            },
+        );
+    });
+}
+
+#[test]
+#[serial]
+fn dedicated_option_and_set_conflict() {
+    without_env(|| {
+        let (_dir, path) = config("");
+        let error = load(&[
+            "igix",
+            "--config",
+            &path,
+            "--game-dir",
+            "/cli-game",
+            "--set",
+            "paths.game_dir=/set-game",
+        ])
+        .expect_err("duplicate sources");
+
+        assert!(
+            error.to_string().contains("duplicates --game-dir"),
+            "{error}"
+        );
+    });
+}
+
+#[test]
+#[serial]
+fn missing_required_setting_names_dotted_path() {
+    without_env(|| {
+        let (_dir, path) = config("");
+        let error = load(&["igix", "--config", &path]).expect_err("missing required setting");
+
+        assert!(error.to_string().contains("paths.game_dir"), "{error}");
+    });
+}
+
+#[test]
+#[serial]
+fn unknown_setting_suggests_closest_path() {
+    without_env(|| {
+        let (_dir, path) = config("");
+        let error = load(&[
+            "igix",
+            "--config",
+            &path,
+            "--game-dir",
+            "/game",
+            "--set",
+            "paths.game_dr=/wrong",
+        ])
+        .expect_err("unknown setting");
+
+        assert!(
+            error.to_string().contains("did you mean 'paths.game_dir'"),
+            "{error}"
+        );
+    });
+}
+
+#[test]
+#[serial]
+fn unknown_file_key_is_rejected() {
+    without_env(|| {
+        let (_dir, path) = config(
+            r#"
+[paths]
+game_dir = "/game"
+nope = 1
+"#,
+        );
+        let error = load(&["igix", "--config", &path]).expect_err("unknown key");
+
+        assert!(error.to_string().contains("nope"), "{error}");
+    });
+}
+
+#[test]
+#[serial]
+fn validation_rejects_invalid_viewer_values() {
+    without_env(|| {
+        let (_dir, path) = config(
+            r#"
+[paths]
+game_dir = "/game"
+
+[controls]
+move_speed = 0.0
+"#,
+        );
+        let settings = load(&["igix", "--config", &path]).expect("schema defaults");
+        let error = settings
+            .validate_viewer_values()
+            .expect_err("invalid speed");
+
+        assert_eq!(error.field(), "controls.move_speed");
+
+        let (_display_dir, display_path) = config(
+            r#"
+[paths]
+game_dir = "/game"
+
+[display]
+width = 0
+"#,
+        );
+        let display = load(&["igix", "--config", &display_path]).expect("schema defaults");
+        let error = display.validate_viewer_values().expect_err("invalid width");
+
+        assert_eq!(error.field(), "display.width");
+    });
+}
+
+#[test]
+#[serial]
+fn help_mentions_generated_options() {
+    let help = Settings::command()
+        .color(clap::ColorChoice::Never)
+        .render_help()
+        .to_string();
+
+    assert!(help.contains("--game-dir"), "{help}");
+    assert!(help.contains("--mission"), "{help}");
+    assert!(help.contains("--config"), "{help}");
+    assert!(help.contains("--set"), "{help}");
+}

@@ -1,0 +1,176 @@
+<!-- Generated from the IGIX settings schema. Do not edit. -->
+
+# IGIX configuration
+
+IGIX reads its settings from `igix.toml` in the platform config directory.
+The default is `<config-dir>/igix/igix.toml`; a missing default file is ignored.
+The schema rejects unknown keys by dotted path.
+
+## Precedence
+
+1. Dedicated command-line option.
+2. `--set section.field=value`.
+3. `IGIX_*` environment variable.
+4. `[section] field = ...` in `igix.toml`.
+5. Built-in default.
+
+A dedicated option and `--set` for the same field are rejected together.
+
+## Paths
+
+Filesystem paths used by IGIX.
+
+### `--game-dir <GAME_DIR>`
+
+- Environment: `IGIX_GAME_DIR`
+- TOML: `paths.game_dir`
+- Override: `--set paths.game_dir=<VALUE>`
+- Required
+
+Directory containing the retail `missions/`, `common/` and data folders.
+
+Required. There is no default or automatic discovery. The directory is
+read only; `IGI.exe` is not required or fingerprinted. Use `--game-dir`
+or `IGIX_GAME_DIR` to supply it directly.
+
+## Viewer
+
+Mission selection for the viewer session.
+
+### `--mission <MISSION>`
+
+- Environment: `IGIX_MISSION`
+- TOML: `viewer.mission`
+- Override: `--set viewer.mission=<VALUE>`
+- Default: location0/level1
+
+Mission path relative to `<game-dir>/missions`.
+
+Defaults to `location0/level1`; pass `--mission` or `IGIX_MISSION` to
+select another mission. Absolute paths, backslashes, colons, empty
+segments and dot segments are rejected by viewer validation.
+
+## Controls
+
+Free-fly camera and input defaults owned by the viewer.
+
+### `controls.move_speed`
+
+- TOML: `controls.move_speed`
+- Override: `--set controls.move_speed=<VALUE>`
+- Default: 10
+
+Base free-fly speed in metres per second.
+
+Must be finite and greater than zero. Shift applies the boost
+multiplier to this base speed.
+
+### `controls.boost_multiplier`
+
+- TOML: `controls.boost_multiplier`
+- Override: `--set controls.boost_multiplier=<VALUE>`
+- Default: 4
+
+Multiplier applied to movement speed while Shift is held.
+
+Must be finite and at least one.
+
+### `controls.vertical_speed`
+
+- TOML: `controls.vertical_speed`
+- Override: `--set controls.vertical_speed=<VALUE>`
+- Default: 8
+
+Vertical movement speed in metres per second.
+
+Must be finite and greater than zero. Space ascends and Left Ctrl
+descends along world up and down.
+
+### `controls.min_speed`
+
+- TOML: `controls.min_speed`
+- Override: `--set controls.min_speed=<VALUE>`
+- Default: 1
+
+Smallest base movement speed reachable with the mouse wheel.
+
+Must be finite, greater than zero and no greater than `max_speed`.
+
+### `controls.max_speed`
+
+- TOML: `controls.max_speed`
+- Override: `--set controls.max_speed=<VALUE>`
+- Default: 200
+
+Largest base movement speed reachable with the mouse wheel.
+
+Must be finite and at least `min_speed`.
+
+### `controls.wheel_step_factor`
+
+- TOML: `controls.wheel_step_factor`
+- Override: `--set controls.wheel_step_factor=<VALUE>`
+- Default: 1.25
+
+Multiplicative step applied per mouse-wheel notch.
+
+Must be finite and greater than one.
+
+### `controls.mouse_sensitivity`
+
+- TOML: `controls.mouse_sensitivity`
+- Override: `--set controls.mouse_sensitivity=<VALUE>`
+- Default: 0.0022
+
+Mouse-look sensitivity in radians per relative pointer pixel.
+
+Must be finite and greater than zero.
+
+## Hud
+
+Debug HUD defaults owned by the viewer.
+
+### `hud.visible`
+
+- TOML: `hud.visible`
+- Override: `--set hud.visible=<VALUE>`
+- Default: true
+
+Whether the debug HUD is visible when the viewer starts.
+
+Defaults to true. F1 toggles visibility at runtime.
+
+## Display
+
+Window presentation defaults owned by the viewer.
+
+### `display.width`
+
+- TOML: `display.width`
+- Override: `--set display.width=<VALUE>`
+- Default: 1280
+
+Initial window width in pixels.
+
+Must be greater than zero. The window remains resizable.
+
+### `display.height`
+
+- TOML: `display.height`
+- Override: `--set display.height=<VALUE>`
+- Default: 720
+
+Initial window height in pixels.
+
+Must be greater than zero. The window remains resizable.
+
+### `display.vsync`
+
+- TOML: `display.vsync`
+- Override: `--set display.vsync=<VALUE>`
+- Default: true
+
+Whether frame presentation waits for vertical synchronization.
+
+Defaults to true. Turning it off uses Bevy's unsynchronized present
+mode so tearing is possible.

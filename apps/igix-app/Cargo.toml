@@ -1,0 +1,17 @@
+[package]
+name = "igix-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "igix"
+path = "src/main.rs"
+
+[dependencies]
+igix = { version = "0.1.0", path = "../../crates/igix" }
+
+[lints]
+workspace = true
