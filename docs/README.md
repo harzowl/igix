@@ -4,6 +4,7 @@
 - [Architecture decisions](adr/) — settled decisions and why they were made.
 - [Crate graph](design/crate-graph.md) — target workspace packages, facade and Bevy boundary.
 - [Mission loading](design/mission-loading.md) — data root, archive lookup, bootstrap QVM execution and typed extraction.
+- [Static world assembly](design/world-assembly.md) — model, terrain, sky and lighting scene assembly in the Bevy-free world crate.
 - [Parity](parity/README.md) — capability ledger, evidence rules and maintainer playtest workflow.
 - [Formats](formats/README.md) — container and texture format guides.
 
