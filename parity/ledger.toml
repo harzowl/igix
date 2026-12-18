@@ -144,49 +144,130 @@ provisional_notes = [
 id = "formats.mtp.form_chunks"
 title = "MTP FORM container chunks"
 area = "formats"
-status = "not-started"
+status = "provisional"
 summary = "Parse big-endian FORM/MTP packages and preserve unknown chunks."
 source_refs = ["research:4"]
+implementation = [
+  "crates/igix-formats-mtp/src/form.rs",
+  "crates/igix-formats-mtp/src/error.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-formats-mtp/src/tests/mod.rs::form_and_container_bounds_fail_with_structured_kinds" },
+  { tier = "unit", reference = "crates/igix-formats-mtp/src/tests/mod.rs::package_resolves_models_textures_and_preserves_unknown_chunks" },
+  { tier = "corpus", reference = "crates/igix-formats-mtp/tests/corpus.rs::parses_all_retail_mtp_packages_and_matches_dat_mirrors" },
+]
+provisional_notes = [
+  "Optional BANM, SNDS, SVOL and PALF payload layouts beyond the PALF count remain preserved raw; retail UI behavior for unknown chunks is unconfirmed.",
+]
 
 [[capability]]
 id = "formats.mtp.model_texture_map"
 title = "MTP model-to-texture mapping"
 area = "formats"
-status = "not-started"
+status = "provisional"
 summary = "Derive MODS, VNAM, INST, GTT and TEXF model-to-texture mappings and validate resolved names."
 source_refs = ["research:4"]
+implementation = [
+  "crates/igix-formats-mtp/src/names.rs",
+  "crates/igix-formats-mtp/src/mapping.rs",
+  "crates/igix-formats-mtp/src/package.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-formats-mtp/src/tests/mod.rs::package_resolves_models_textures_and_preserves_unknown_chunks" },
+  { tier = "unit", reference = "crates/igix-formats-mtp/src/tests/mod.rs::required_chunks_and_list_layouts_are_validated" },
+  { tier = "unit", reference = "crates/igix-formats-mtp/src/tests/mod.rs::mapping_indices_and_tables_fail_when_inconsistent" },
+  { tier = "corpus", reference = "crates/igix-formats-mtp/tests/corpus.rs::parses_all_retail_mtp_packages_and_matches_dat_mirrors" },
+  { tier = "corpus", reference = "crates/igix-formats-mtp/tests/corpus.rs::mission_packages_resolve_expected_models_and_archive_textures" },
+]
+provisional_notes = [
+  "VNAM offset-table purpose remains unresolved beyond its measured cumulative layout; cross-package shared model indices at or above 0x2000 are deferred to package mounting.",
+]
 
 [[capability]]
 id = "formats.mef.inner_ilff"
 title = "MEF inner ILFF containers"
 area = "formats"
-status = "not-started"
+status = "provisional"
 summary = "Parse MEF model containers with byte-reversed inner chunk tags inside resource BODY payloads."
 source_refs = ["research:4"]
+implementation = [
+  "crates/igix-formats-ilff/src/container.rs",
+  "crates/igix-formats-mef/src/model.rs",
+  "crates/igix-formats-mef/src/types.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-formats-ilff/src/tests/mod.rs::generic_container_preserves_unrecognised_form_bytes" },
+  { tier = "unit", reference = "crates/igix-formats-mef/src/tests/mod.rs::container_and_required_chunk_failures_are_structured" },
+  { tier = "corpus", reference = "crates/igix-formats-mef/tests/corpus.rs::mission_model_archives_match_measured_geometry_distribution" },
+]
+provisional_notes = [
+  "Reversed form bytes are preserved and reversed without assigning MECO/MESH semantics beyond observed corpus conventions.",
+]
 
 [[capability]]
 id = "formats.mef.vertex_layouts"
 title = "MEF vertex layouts"
 area = "formats"
-status = "not-started"
+status = "provisional"
 summary = "Decode MEF model formats 0, 1 and 3 positions, normals, UVs and auxiliary vertex fields."
 source_refs = ["research:4"]
+implementation = [
+  "crates/igix-formats-mef/src/vertices.rs",
+  "crates/igix-formats-mef/src/geometry.rs",
+  "crates/igix-formats-mef/src/types.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-formats-mef/src/tests/mod.rs::format_zero_decodes_vertices_section_indices_and_raw_fields" },
+  { tier = "unit", reference = "crates/igix-formats-mef/src/tests/mod.rs::format_three_keeps_secondary_uv_and_rebased_section_span" },
+  { tier = "unit", reference = "crates/igix-formats-mef/src/tests/mod.rs::format_one_decodes_skin_fields_and_base_vertex_spans" },
+  { tier = "unit", reference = "crates/igix-formats-mef/src/tests/mod.rs::mesh_rd3d_vrtx_and_rend_validation_reject_malformed_models" },
+  { tier = "corpus", reference = "crates/igix-formats-mef/tests/corpus.rs::mission_model_archives_match_measured_geometry_distribution" },
+]
+provisional_notes = [
+  "Format 3 trailing float pair is exposed as provisional secondary UV data; format 1 skin weights and attachments are decoded but bind-pose skinning remains deferred.",
+]
 
 [[capability]]
 id = "formats.mef.section_indices"
 title = "MEF REND sections and indices"
 area = "formats"
-status = "not-started"
+status = "provisional"
 summary = "Decode MEF render sections, rebase local vertex indices and validate all index ranges."
 source_refs = ["research:4"]
+implementation = [
+  "crates/igix-formats-mef/src/sections.rs",
+  "crates/igix-formats-mef/src/mesh.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-formats-mef/src/tests/mod.rs::format_zero_decodes_vertices_section_indices_and_raw_fields" },
+  { tier = "unit", reference = "crates/igix-formats-mef/src/tests/mod.rs::format_three_keeps_secondary_uv_and_rebased_section_span" },
+  { tier = "unit", reference = "crates/igix-formats-mef/src/tests/mod.rs::mesh_rd3d_vrtx_and_rend_validation_reject_malformed_models" },
+  { tier = "corpus", reference = "crates/igix-formats-mef/tests/corpus.rs::mission_model_archives_match_measured_geometry_distribution" },
+]
+provisional_notes = [
+  "Texture-slot bounds against a model's MTP material list are validated during later world assembly; MEF preserves the raw slot and maps 0xffff to None.",
+]
 
 [[capability]]
 id = "formats.mef.unknown_fields"
 title = "MEF opaque field preservation"
 area = "formats"
-status = "not-started"
+status = "provisional"
 summary = "Preserve opaque MEF header, REND and trailing fields losslessly for later interpretation."
 source_refs = ["research:4"]
+implementation = [
+  "crates/igix-formats-mef/src/mesh.rs",
+  "crates/igix-formats-mef/src/model.rs",
+  "crates/igix-formats-mef/src/geometry.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-formats-mef/src/tests/mod.rs::format_zero_decodes_vertices_section_indices_and_raw_fields" },
+  { tier = "unit", reference = "crates/igix-formats-mef/src/tests/mod.rs::empty_models_are_accepted_with_zero_counts" },
+  { tier = "corpus", reference = "crates/igix-formats-mef/tests/corpus.rs::mission_model_archives_match_measured_geometry_distribution" },
+]
+provisional_notes = [
+  "MESH opaque words, RD3D format-specific words, REND leading floats and unknown chunks remain borrowed raw slices without semantic decoding.",
+]
 
 [[capability]]
 id = "formats.terrain.control_tree"
