@@ -278,6 +278,46 @@ width = 0
 
 #[test]
 #[serial]
+fn invalid_toml_is_rejected() {
+    without_env(|| {
+        let (_dir, path) = config("[paths\ngame_dir = \"/game\"\n");
+        let error = load(&["igix", "--config", &path]).expect_err("invalid TOML");
+
+        assert!(error.to_string().contains("cannot parse"), "{error}");
+    });
+}
+
+#[test]
+#[serial]
+fn missing_default_config_file_is_ignored() {
+    without_env(|| {
+        let directory = tempfile::tempdir().expect("config home");
+        let home = directory.path().to_str().expect("utf-8 home").to_string();
+        let empty = directory.path().join("empty");
+
+        std::fs::create_dir_all(&empty).expect("create empty config home");
+
+        let empty = empty.to_str().expect("utf-8 empty config");
+
+        temp_env::with_vars(
+            [
+                ("XDG_CONFIG_HOME", Some(empty)),
+                ("APPDATA", Some(home.as_str())),
+                ("HOME", Some(home.as_str())),
+            ],
+            || {
+                let settings = load(&["igix", "--game-dir", "/game"])
+                    .expect("missing default config is ignored");
+
+                assert_eq!(settings.paths.game_dir, PathBuf::from("/game"));
+                assert_eq!(settings.viewer.mission, "location0/level1");
+            },
+        );
+    });
+}
+
+#[test]
+#[serial]
 fn help_mentions_generated_options() {
     let help = Settings::command()
         .color(clap::ColorChoice::Never)

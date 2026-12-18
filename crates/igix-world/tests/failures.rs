@@ -123,14 +123,20 @@ fn missing_file_kind(mission: &MissionData, path: &str) -> WorldErrorKind {
 fn missing_archives_resources_and_textures_report_asset_failures() {
     let mission = support::default_mission();
 
-    assert_eq!(
-        missing_file_kind(&mission, support::data::COMMON_MODEL_PATH),
-        WorldErrorKind::Asset
-    );
-    assert_eq!(
-        missing_file_kind(&mission, support::data::SKY_TEXTURE_PATH),
-        WorldErrorKind::Asset
-    );
+    for path in [
+        support::data::MODEL_PATH,
+        support::data::TEXTURE_PATH,
+        support::data::COMMON_MODEL_PATH,
+        support::data::COMMON_TEXTURE_PATH,
+        support::data::SKY_TEXTURE_PATH,
+    ] {
+        assert_eq!(
+            missing_file_kind(&mission, path),
+            WorldErrorKind::Asset,
+            "missing {path}"
+        );
+    }
+
     assert_eq!(
         missing_asset_kind(&mission, support::data::MODEL_PATH),
         WorldErrorKind::Asset

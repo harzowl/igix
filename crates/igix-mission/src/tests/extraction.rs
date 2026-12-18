@@ -130,6 +130,27 @@ fn extracts_manifest_declarations_and_lossless_raw_tasks() {
 }
 
 #[test]
+fn unknown_task_types_and_trailing_arguments_remain_non_fatal() {
+    let unknown = task_call(
+        "HumanSoldier",
+        91,
+        vec![string("raw"), int(4), unit(), unit()],
+    );
+    let mut player = player_call();
+
+    player.arguments.extend([unit(), unit()]);
+
+    let data = extract_with(vec![unknown, player]).expect("non-fatal extraction");
+
+    assert_eq!(data.raw_tasks.len(), 2);
+    assert_eq!(data.raw_tasks[0].type_name, "HumanSoldier");
+    assert_eq!(data.raw_tasks[0].arguments[3], string("raw"));
+    assert_eq!(data.raw_tasks[0].arguments.last(), Some(&unit()));
+    assert_eq!(data.human_players.len(), 1);
+    assert_eq!(data.raw_tasks[1].arguments.last(), Some(&unit()));
+}
+
+#[test]
 fn extracts_static_placements_and_player_spawn() {
     let data = extract_with(vec![
         building_call(),
