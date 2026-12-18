@@ -38,6 +38,7 @@
             nixfmt
             prettier
             python3
+            ruff
             shfmt
             taplo
             rust-bin.stable."1.100.1".default
