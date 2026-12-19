@@ -9,6 +9,7 @@ use crate::hud::{HudFrame, HudModel};
 use crate::input::InputState;
 use crate::timing::FrameTiming;
 use bevy::app::{App, Plugin, Startup, Update};
+use bevy::asset::embedded_asset;
 use bevy::prelude::{Component, IntoScheduleConfigs, Resource};
 
 /// Bevy plugin wiring startup, input, camera motion and HUD systems.
@@ -17,6 +18,8 @@ pub(crate) struct ViewerPlugin;
 impl Plugin for ViewerPlugin {
     /// Registers viewer systems in the startup and update schedules.
     fn build(&self, app: &mut App) {
+        embedded_asset!(app, "fonts/alexandria.ttf");
+
         app.add_systems(
             Startup,
             (startup::initialize_capture, startup::spawn_viewer_scene).chain(),
