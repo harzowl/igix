@@ -19,6 +19,8 @@ impl Plugin for ViewerPlugin {
     /// Registers viewer systems in the startup and update schedules.
     fn build(&self, app: &mut App) {
         embedded_asset!(app, "fonts/alexandria.ttf");
+        embedded_asset!(app, "fonts/arimo.ttf");
+        embedded_asset!(app, "fonts/kelly_slab.ttf");
 
         app.add_systems(
             Startup,

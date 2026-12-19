@@ -8,7 +8,7 @@ use bevy::prelude::{
     Camera, Camera3d, Commands, Entity, Handle, Node, PositionType, Res, ResMut, Single, Text,
     TextColor, TextFont, TextShadow, UiRect, UiTargetCamera, Visibility, With, px,
 };
-use bevy::text::{Font, FontSize};
+use bevy::text::{Font, FontSize, FontSource};
 use bevy::window::{CursorOptions, PrimaryWindow, Window};
 use igix_render::{RenderSceneData, baseline_projection, camera_transform};
 use igix_world::SceneColor;
@@ -16,8 +16,16 @@ use igix_world::SceneColor;
 use crate::runtime::{HudRoot, HudText, ViewerCamera, ViewerState};
 use crate::window::sync_cursor;
 
-/// Embedded path of the bundled HUD font.
-pub(crate) const HUD_FONT_ASSET: &str = "embedded://igix_host/runtime/fonts/alexandria.ttf";
+/// Embedded path of the English primary HUD font.
+pub(crate) const HUD_ALEXANDRIA_FONT_ASSET: &str =
+    "embedded://igix_host/runtime/fonts/alexandria.ttf";
+
+/// Embedded path of the other-language primary HUD font.
+pub(crate) const HUD_KELLY_SLAB_FONT_ASSET: &str =
+    "embedded://igix_host/runtime/fonts/kelly_slab.ttf";
+
+/// Embedded path of the secondary HUD font.
+pub(crate) const HUD_ARIMO_FONT_ASSET: &str = "embedded://igix_host/runtime/fonts/arimo.ttf";
 
 /// Captures the pointer on ready if the window already has focus.
 pub(crate) fn initialize_capture(
@@ -37,9 +45,18 @@ pub(crate) fn spawn_viewer_scene(
     asset_server: Res<AssetServer>,
 ) {
     let camera = spawn_camera(&mut commands, &state, &scene);
-    let font = asset_server.load::<Font>(HUD_FONT_ASSET);
+    let english_primary = asset_server.load::<Font>(HUD_ALEXANDRIA_FONT_ASSET);
+    let other_language_primary = asset_server.load::<Font>(HUD_KELLY_SLAB_FONT_ASSET);
+    let secondary = asset_server.load::<Font>(HUD_ARIMO_FONT_ASSET);
 
-    spawn_hud(&mut commands, camera, &state, font);
+    spawn_hud(
+        &mut commands,
+        camera,
+        &state,
+        english_primary,
+        other_language_primary,
+        secondary,
+    );
 }
 
 /// Spawns the host-owned perspective camera with the legacy render setup.
@@ -85,13 +102,25 @@ pub(crate) fn hud_text_shadow() -> TextShadow {
 }
 
 /// Spawns the text-only HUD overlay targeted at the host camera.
-fn spawn_hud(commands: &mut Commands, camera: Entity, state: &ViewerState, font: Handle<Font>) {
+fn spawn_hud(
+    commands: &mut Commands,
+    camera: Entity,
+    state: &ViewerState,
+    english_primary: Handle<Font>,
+    other_language_primary: Handle<Font>,
+    secondary: Handle<Font>,
+) {
     let visibility = if state.input.hud_visible() {
         Visibility::Visible
     } else {
         Visibility::Hidden
     };
     let text = state.hud_text();
+    let font = FontSource::list([
+        FontSource::Handle(english_primary),
+        FontSource::Handle(other_language_primary),
+        FontSource::Handle(secondary),
+    ]);
 
     commands
         .spawn((
@@ -108,9 +137,7 @@ fn spawn_hud(commands: &mut Commands, camera: Entity, state: &ViewerState, font:
         ))
         .with_child((
             Text::new(text),
-            TextFont::default()
-                .with_font(font)
-                .with_font_size(FontSize::Px(14.0)),
+            TextFont::from(font).with_font_size(FontSize::Px(14.0)),
             TextColor(bevy::prelude::Color::WHITE),
             hud_text_shadow(),
             HudText,
