@@ -55,6 +55,8 @@ fn shader_sources_declare_material_bindings_and_legacy_features() {
     assert!(model.contains("material.lightmap.x > 0.5"));
     assert!(model.contains("input.lightmap_uv.x >= 0.0"));
     assert!(model.contains("textureSample(lightmap_texture, lightmap_sampler, input.lightmap_uv)"));
+    assert!(model.contains("import bevy_core_pipeline::oit::draw::oit_draw;"));
+    assert!(model.contains("oit_draw(input.clip_position, vec4<f32>(final_rgb * alpha, alpha));"));
     assert!(model.contains("discard"));
     assert!(model.contains("view_from_world"));
     assert!(model.contains("exp(-depth * material.fog.x)"));
