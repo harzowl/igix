@@ -153,6 +153,12 @@ impl RenderCut<'_, '_> {
 
     /// Emits one spatial control cell at its tree depth as terminal geometry.
     fn emit(&mut self, frame: WalkFrame, record: &ControlRecord<'_>) -> Result<(), WorldError> {
+        // Retail visibility only records render cubes once the traversal depth
+        // passes six; shallower terminal cells cover no rendered terrain.
+        if frame.level <= 6 {
+            return Ok(());
+        }
+
         let (center_local, half_extent, bounds) =
             cell_geometry(frame.center_raw, frame.level, self.origin_raw)?;
         let geometry_offset = record.geometry_offset() as usize;

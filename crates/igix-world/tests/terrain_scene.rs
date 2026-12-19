@@ -141,19 +141,22 @@ fn assert_lighting(scene: &WorldScene) {
 
 fn assert_terrain_cells(scene: &WorldScene) {
     let terrain = &scene.terrain;
-    let cell = &terrain.cells[1];
+    let cell = &terrain.cells[8];
 
-    assert_eq!(terrain.cells.len(), 2);
+    assert_eq!(terrain.cells.len(), 9);
     assert_eq!(terrain.cells[0].index, 0);
     assert!(!terrain.cells[0].leaf);
-    assert_eq!(cell.index, 1);
-    assert_eq!(cell.parent, None);
-    assert_eq!(cell.level, 0);
+    assert_eq!(cell.index, 8);
+    assert_eq!(cell.parent, Some(7));
+    assert_eq!(cell.level, 7);
     assert_eq!(cell.orientation, 0);
     assert!(cell.leaf);
-    assert!(approx_position(cell.center_local, (-1.0, -3.0, -2.0)));
-    assert!(approx(cell.half_extent, 262_144.0));
-    assert_eq!(scene.stats.terrain_cell_count, 2);
+    assert!(approx_position(
+        cell.center_local,
+        (2047.0, 2045.0, -2050.0)
+    ));
+    assert!(approx(cell.half_extent, 2048.0));
+    assert_eq!(scene.stats.terrain_cell_count, 9);
     assert_eq!(scene.stats.terrain_leaf_count, 1);
     assert_eq!(scene.stats.terrain_geometry_block_count, 1);
     assert_eq!(scene.stats.terrain_triangle_count, 1);
@@ -166,9 +169,9 @@ fn assert_terrain_cells(scene: &WorldScene) {
 fn assert_terrain_mesh(scene: &WorldScene) {
     let group = &scene.terrain.mesh_groups[0];
 
-    assert_eq!(group.cell_index, 1);
+    assert_eq!(group.cell_index, 8);
     assert_eq!(group.material_index, 1);
-    assert_eq!(group.level, 0);
+    assert_eq!(group.level, 7);
     assert_eq!(group.pass, TerrainPass::Base);
     assert_eq!(group.base_texture_index, 0);
     assert_eq!(group.secondary_texture_index, 0);
@@ -189,19 +192,22 @@ fn assert_terrain_mesh(scene: &WorldScene) {
             .all(|vertex| vertex.morph_unit > 0.0 && vertex.morph_displacement == 0.0)
     );
     assert!(approx(group.vertices[0].base_uv.u, 1.0 / 256.0));
-    assert!(approx(group.vertices[0].lightmap_uv.u, 0.5 / 16.0));
+    assert!(approx(
+        group.vertices[0].lightmap_uv.u,
+        0.003_906_25 + 0.5 / 16.0
+    ));
     assert!(approx(
         group.vertices[1].lightmap_uv.u,
-        0.020_833_33 + 0.5 / 16.0
+        0.003_906_25 + 0.000_162_76 + 0.5 / 16.0
     ));
     assert!(approx(group.vertices[2].normal.y, 1.0));
     assert!(approx_position(
         group.vertices[0].position,
-        (-1.0, -3.0, -2.0)
+        (2047.0, 2045.0, -2050.0)
     ));
     assert!(approx_position(
         group.vertices[2].position,
-        (-1.0, -3.0, -2.0 - 262_144.0 / 24.0)
+        (2047.0, 2045.0, -2050.0 - 2048.0 / 24.0)
     ));
 }
 
@@ -247,4 +253,61 @@ fn assert_terrain_tables(scene: &WorldScene) {
     assert_eq!(scene.stats.sky_layer_count, 1);
     assert_eq!(scene.stats.sky_texture_count, 1);
     assert_eq!(scene.stats.terrain_mesh_triangle_count, 2);
+}
+
+#[test]
+fn synthetic_world_skips_terminal_cells_at_or_before_depth_six() {
+    let mut files = support::data::default_files();
+    let index = files
+        .iter()
+        .position(|(path, _)| path == "missions/location0/level1/terrain/terrain.ctr")
+        .expect("control fixture");
+    let mut control = files[index].1[..8 * 32].to_vec();
+
+    control[7 * 32 + 24] = 0;
+    files[index].1 = control;
+
+    let (temp, root) = support::data::write_case(&files);
+    let scene = build_world(&root, &support::default_mission()).expect("shallow world");
+
+    assert!(scene.terrain.mesh_groups.is_empty());
+    assert_eq!(scene.stats.terrain_mesh_group_count, 0);
+    assert_eq!(scene.stats.terrain_mesh_triangle_count, 0);
+
+    drop(temp);
+}
+
+#[test]
+fn synthetic_world_samples_modifier_floor_cell() {
+    let mut files = support::data::default_files();
+    let mut bitmap = igix_test_support::fixtures::build_bitmap_grid();
+
+    bitmap[0xc00..0xc80].fill(0);
+    bitmap[0xc00 + 12] = 8;
+    support::data::replace_file(
+        &mut files,
+        "missions/location0/level1/terrain/terrain.bit",
+        bitmap,
+    );
+
+    let (temp, root) = support::data::write_case(&files);
+    let scene = build_world(&root, &support::default_mission()).expect("floor world");
+
+    assert_eq!(scene.terrain.mesh_groups.len(), 4);
+
+    let material_one: Vec<_> = scene
+        .terrain
+        .mesh_groups
+        .iter()
+        .filter(|group| group.material_index == 1)
+        .collect();
+
+    assert_eq!(material_one.len(), 2);
+
+    for group in material_one {
+        assert_ne!(group.vertices[0].mask_mode, 0);
+        assert_eq!(group.vertices[1].mask_mode, 0);
+    }
+
+    drop(temp);
 }
