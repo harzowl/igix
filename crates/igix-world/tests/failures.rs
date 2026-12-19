@@ -104,6 +104,23 @@ fn terrain_table_and_modifier_mismatches_fail_closed() {
 }
 
 #[test]
+fn unreferenced_tile_maps_do_not_reject_out_of_range_texture_indices() {
+    let files = support::data::default_files();
+    let mut mission = support::default_mission();
+    let mut unused = mission.terrain.tile_maps[0].clone();
+
+    unused.tile_set_index = 7;
+    unused.tiles.fill(255);
+    mission.terrain.tile_maps.push(unused);
+
+    let (temp, root) = support::data::write_case(&files);
+    let scene = build_world(&root, &mission).expect("unused tile map is ignored");
+
+    assert_eq!(scene.terrain.tile_maps.len(), 2);
+    drop(temp);
+}
+
+#[test]
 fn missing_height_grid_fails_when_heightmap_tasks_exist() {
     let mut files = support::data::default_files();
 

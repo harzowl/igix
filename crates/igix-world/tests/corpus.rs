@@ -386,3 +386,23 @@ fn level1_scene_matches_typed_mission_records_and_is_deterministic() {
     verify_models(&scene, &data);
     verify_terrain(&scene);
 }
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn location0_all_levels_load_static_worlds() {
+    let root = DataRoot::open(corpus_root()).expect("valid retail data root");
+
+    for level in 1..=14 {
+        let path = format!("location0/level{level}");
+        let mission = MissionPath::parse(&path).expect("valid mission path");
+        let scene = load_world(&root, &mission)
+            .unwrap_or_else(|error| panic!("{path} should load: {error}"));
+
+        if level == 14 {
+            assert!(scene.terrain.mesh_groups.is_empty());
+            assert!(!scene.terrain_source.has_terrain());
+        } else {
+            assert!(!scene.terrain.mesh_groups.is_empty());
+        }
+    }
+}

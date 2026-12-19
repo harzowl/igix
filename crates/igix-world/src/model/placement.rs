@@ -7,6 +7,7 @@ use crate::geometry::{
     AxisAlignedBounds, SceneRotation, SceneTransform, raw_position, rebase_engine,
 };
 use crate::model::{ModelMesh, ModelPlacement, PlacementKind};
+use crate::static_objects::usable_model;
 
 /// Temporary placement record before model meshes are resolved.
 pub(crate) struct PendingPlacement {
@@ -34,36 +35,42 @@ pub(crate) fn collect_pending_placements(mission: &MissionData) -> Vec<PendingPl
     let mut pending = Vec::new();
 
     for building in &mission.buildings {
-        pending.push(PendingPlacement {
-            kind: PlacementKind::Building,
-            raw_task_index: building.header.raw_task_index,
-            model_instance_index: 0,
-            position: building.position,
-            orientation: building.orientation,
-            model_name: building.model.clone(),
-        });
+        if usable_model(&building.model) {
+            pending.push(PendingPlacement {
+                kind: PlacementKind::Building,
+                raw_task_index: building.header.raw_task_index,
+                model_instance_index: 0,
+                position: building.position,
+                orientation: building.orientation,
+                model_name: building.model.clone(),
+            });
+        }
     }
 
     for rigid in &mission.rigid_objects {
-        pending.push(PendingPlacement {
-            kind: PlacementKind::RigidObject,
-            raw_task_index: rigid.header.raw_task_index,
-            model_instance_index: 0,
-            position: rigid.position,
-            orientation: rigid.orientation,
-            model_name: rigid.model.clone(),
-        });
+        if usable_model(&rigid.model) {
+            pending.push(PendingPlacement {
+                kind: PlacementKind::RigidObject,
+                raw_task_index: rigid.header.raw_task_index,
+                model_instance_index: 0,
+                position: rigid.position,
+                orientation: rigid.orientation,
+                model_name: rigid.model.clone(),
+            });
+        }
     }
 
     for door in &mission.doors {
-        pending.push(PendingPlacement {
-            kind: PlacementKind::Door,
-            raw_task_index: door.header.raw_task_index,
-            model_instance_index: 0,
-            position: door.position_start,
-            orientation: door.orientation,
-            model_name: door.model.clone(),
-        });
+        if usable_model(&door.model) {
+            pending.push(PendingPlacement {
+                kind: PlacementKind::Door,
+                raw_task_index: door.header.raw_task_index,
+                model_instance_index: 0,
+                position: door.position_start,
+                orientation: door.orientation,
+                model_name: door.model.clone(),
+            });
+        }
     }
 
     pending

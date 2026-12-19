@@ -287,7 +287,21 @@ impl ModelTables {
             return Ok(*index);
         }
 
-        let texture_names = catalog.textures_for(model_name).ok_or_else(|| {
+        let texture_names = catalog.textures_for(model_name).or_else(|| {
+            model_name
+                .strip_prefix('s')
+                .filter(|alias| !alias.is_empty())
+                .and_then(|alias| catalog.textures_for(alias))
+        });
+        let resolved_name = if catalog.textures_for(model_name).is_some() {
+            model_name
+        } else {
+            model_name
+                .strip_prefix('s')
+                .filter(|alias| !alias.is_empty() && catalog.textures_for(alias).is_some())
+                .unwrap_or(model_name)
+        };
+        let texture_names = texture_names.ok_or_else(|| {
             WorldError::context(
                 crate::error::WorldErrorKind::MissingModelMapping,
                 model_name,
@@ -295,10 +309,10 @@ impl ModelTables {
             )
         })?;
         let bytes = store
-            .read_archive(&format!("LOCAL:models/{model_name}.mef"))
+            .read_archive(&format!("LOCAL:models/{resolved_name}.mef"))
             .map_err(|error| WorldError::from_asset(&error))?;
         let mesh = mesh::parse_model_mesh(
-            model_name,
+            resolved_name,
             &bytes,
             texture_names,
             store,

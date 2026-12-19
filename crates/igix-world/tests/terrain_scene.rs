@@ -311,3 +311,56 @@ fn synthetic_world_samples_modifier_floor_cell() {
 
     drop(temp);
 }
+
+#[test]
+fn synthetic_world_skips_empty_primary_models_and_resolves_legacy_s_prefix() {
+    let (_temp, root, mut mission) = support::write_default_case();
+
+    mission.buildings[0].model = "sprop".to_owned();
+    mission.rigid_objects[0].model = String::new();
+
+    let scene = build_world(&root, &mission).expect("legacy alias and empty placeholder");
+
+    assert!(
+        !scene
+            .placements
+            .iter()
+            .any(|placement| placement.model_name.trim().is_empty())
+    );
+
+    let placement = scene
+        .placements
+        .iter()
+        .find(|placement| placement.model_name == "sprop")
+        .expect("legacy alias placement");
+    assert_eq!(scene.models[placement.mesh_index].model_name, "prop");
+}
+
+#[test]
+fn synthetic_world_treats_legacy_44_byte_control_table_as_empty_terrain() {
+    let mut files = support::data::default_files();
+    let mut control = vec![0_u8; 6 * 44];
+    let root = 44_usize;
+    let children = [1_u16, 1, 1, 1, 2, 3, 4, 5];
+
+    for (slot, child) in children.iter().enumerate() {
+        control[root + slot * 2..root + slot * 2 + 2].copy_from_slice(&child.to_le_bytes());
+    }
+
+    control[root + 24] = 0xf0;
+    support::data::replace_file(
+        &mut files,
+        "missions/location0/level1/terrain/terrain.ctr",
+        control,
+    );
+
+    let (temp, root) = support::data::write_case(&files);
+    let mission = support::default_mission();
+    let scene = build_world(&root, &mission).expect("legacy control table loads as empty terrain");
+
+    assert!(scene.terrain.cells.is_empty());
+    assert!(scene.terrain.mesh_groups.is_empty());
+    assert_eq!(scene.stats.terrain_cell_count, 0);
+    assert!(!scene.terrain_source.has_terrain());
+    drop(temp);
+}

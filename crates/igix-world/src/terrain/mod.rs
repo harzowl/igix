@@ -1,5 +1,7 @@
 //! Terrain control cells, material assignment, multi-pass meshes and lightmaps.
 
+use std::collections::BTreeSet;
+
 use igix_core::{RawPosition, RenderPosition};
 use igix_mission::{MissionData, TerrainMaterial, TerrainTileMap};
 
@@ -274,6 +276,24 @@ pub struct TerrainScene {
     pub pass_states: TerrainPassStates,
 }
 
+impl TerrainScene {
+    /// Builds an empty terrain scene for levels without a usable control table.
+    #[must_use]
+    pub fn empty() -> Self {
+        Self {
+            cells: Vec::new(),
+            mesh_groups: Vec::new(),
+            tile_maps: Vec::new(),
+            materials: Vec::new(),
+            modifiers: Vec::new(),
+            height_maps: Vec::new(),
+            discards: Vec::new(),
+            lightmaps: Vec::new(),
+            pass_states: TerrainPassStates::baseline(),
+        }
+    }
+}
+
 /// Builds the render-local bounds of one raw cell centre and half extent.
 fn cell_bounds(
     center_local: RenderPosition,
@@ -337,7 +357,77 @@ fn validate_tables(
     let tile_maps = mission.terrain.tile_maps.clone();
     let materials = mission.terrain.materials.clone();
 
-    for tile_map in &tile_maps {
+    validate_material_tables(&tile_maps, &materials)?;
+    validate_reachable_tile_maps(mission, &tile_maps, &materials, terrain_texture_count)?;
+
+    Ok((tile_maps, materials))
+}
+
+/// Validates material level counts, tile-set references and material zero.
+fn validate_material_tables(
+    tile_maps: &[TerrainTileMap],
+    materials: &[TerrainMaterial],
+) -> Result<(), WorldError> {
+    for material in materials {
+        if material.levels.len() != 32 {
+            return Err(WorldError::terrain(
+                "terrain/terrain.qvm",
+                format!(
+                    "material {} has {} level records instead of 32",
+                    material.material_index,
+                    material.levels.len()
+                ),
+            ));
+        }
+
+        for level in &material.levels {
+            validate_tile_set(tile_maps, level.tile_set_x, material.material_index)?;
+            validate_tile_set(tile_maps, level.tile_set_y, material.material_index)?;
+        }
+    }
+
+    if materials
+        .iter()
+        .any(|material| material.material_index == 0)
+    {
+        return Ok(());
+    }
+
+    Err(WorldError::terrain(
+        "terrain/terrain.qvm",
+        "terrain material 0 is required as the default material",
+    ))
+}
+
+/// Validates atlas texture indices only for tile maps reachable from active materials.
+fn validate_reachable_tile_maps(
+    mission: &MissionData,
+    tile_maps: &[TerrainTileMap],
+    materials: &[TerrainMaterial],
+    terrain_texture_count: usize,
+) -> Result<(), WorldError> {
+    let mut reachable_materials = BTreeSet::from([0_i32]);
+
+    for modifier in &mission.texture_modifiers {
+        reachable_materials.insert(modifier.material_index);
+    }
+
+    let referenced_tile_sets: BTreeSet<i32> = materials
+        .iter()
+        .filter(|material| reachable_materials.contains(&material.material_index))
+        .flat_map(|material| {
+            material
+                .levels
+                .iter()
+                .flat_map(|level| [level.tile_set_x, level.tile_set_y])
+        })
+        .collect();
+
+    for tile_map in tile_maps {
+        if !referenced_tile_sets.contains(&tile_map.tile_set_index) {
+            continue;
+        }
+
         for (index, tile) in tile_map.tiles.iter().enumerate() {
             if usize::from(*tile) >= terrain_texture_count {
                 return Err(WorldError::terrain(
@@ -351,35 +441,7 @@ fn validate_tables(
         }
     }
 
-    for material in &materials {
-        if material.levels.len() != 32 {
-            return Err(WorldError::terrain(
-                "terrain/terrain.qvm",
-                format!(
-                    "material {} has {} level records instead of 32",
-                    material.material_index,
-                    material.levels.len()
-                ),
-            ));
-        }
-
-        for level in &material.levels {
-            validate_tile_set(&tile_maps, level.tile_set_x, material.material_index)?;
-            validate_tile_set(&tile_maps, level.tile_set_y, material.material_index)?;
-        }
-    }
-
-    if !materials
-        .iter()
-        .any(|material| material.material_index == 0)
-    {
-        return Err(WorldError::terrain(
-            "terrain/terrain.qvm",
-            "terrain material 0 is required as the default material",
-        ));
-    }
-
-    Ok((tile_maps, materials))
+    Ok(())
 }
 
 /// Requires one material projection tile-set index to name a defined tile map.
