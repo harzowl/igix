@@ -16,6 +16,7 @@ mod extractor;
 mod lighting;
 mod loader;
 mod magic_objects;
+mod patrol;
 mod placements;
 mod schema;
 mod static_objects;
@@ -33,12 +34,14 @@ pub use lighting::{
 };
 pub use loader::load_mission;
 pub use magic_objects::{MagicObjectDefinition, load_magic_object_config};
+pub use patrol::{HumanAiRecord, PatrolPathCommandRecord, PatrolPathRecord};
 pub use placements::{Building, Door, EditRigidObj, HumanPlayerSpawn};
 pub use schema::{DeclaredField, TaskDeclaration};
 pub use static_objects::{
-    CharacterRig, ExplodeObjectRecord, FenceRecord, SecurityCameraRecord, SplineObjRecord,
-    SplineObjWaypointRecord, StaticModelKind, StaticModelRecord, SwitchRecord, TerminalRecord,
-    TrainRecord, WireRecord,
+    CharacterRig, ExplodeObjectRecord, FenceRecord, MotionAxes, RotatingObjectMotion,
+    SecurityCameraRecord, SplineObjRecord, SplineObjWaypointRecord, StaticModelKind,
+    StaticModelMotion, StaticModelRecord, SwitchRecord, TerminalRecord, TrainRecord, TurretMotion,
+    VehicleMotion, WireRecord,
 };
 pub use terrain::{TerrainMaterial, TerrainMaterialLevel, TerrainTables, TerrainTileMap};
 pub use value::{ColorRgb, ObjectPosition, OrientationAngles, TaskHeader};

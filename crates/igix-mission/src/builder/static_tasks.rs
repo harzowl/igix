@@ -4,11 +4,13 @@ use igix_qvm::RecordedCall;
 
 use super::Builder;
 use crate::error::MissionError;
+use crate::patrol::{extract_human_ai, extract_patrol_command, extract_patrol_path};
 use crate::static_objects::{
-    StaticModelKind, extract_explode_object, extract_fence, extract_security_camera,
-    extract_simple_static_model, extract_spline_obj, extract_spline_waypoint,
-    extract_static_alarm_light, extract_static_cabinet, extract_static_gamma_model,
-    extract_static_model_pair, extract_static_vehicle, extract_switch, extract_terminal,
+    StaticModelKind, extract_ai_gun_holder, extract_explode_object, extract_fence,
+    extract_rotating_object, extract_security_camera, extract_simple_static_model,
+    extract_spline_obj, extract_spline_waypoint, extract_static_alarm_light,
+    extract_static_cabinet, extract_static_gamma_model, extract_static_model_pair,
+    extract_static_vehicle, extract_stationary_gun, extract_switch, extract_terminal,
     extract_train, extract_wire,
 };
 use crate::value::TaskHeader;
@@ -79,6 +81,20 @@ impl Builder {
                 StaticModelKind::Plane,
             )?),
             "Train" => self.trains.push(extract_train(call, header)?),
+            "RotatingObject" => self
+                .static_models
+                .push(extract_rotating_object(call, header)?),
+            "StationaryGun" => self
+                .static_models
+                .push(extract_stationary_gun(call, header)?),
+            "AIStationaryGunHolder" => self
+                .static_models
+                .push(extract_ai_gun_holder(call, header)?),
+            "PatrolPath" => self.patrol_paths.push(extract_patrol_path(call, header)),
+            "PatrolPathCommand" => self
+                .patrol_commands
+                .push(extract_patrol_command(call, header)?),
+            "HumanAI" => self.human_ai.push(extract_human_ai(call, header)?),
             _ => self.add_extra_static_model(call, type_name, header)?,
         }
 
@@ -128,9 +144,6 @@ fn simple_static_model_spec(type_name: &str) -> Option<(StaticModelKind, &'stati
     match type_name {
         "Elevator" => Some((StaticModelKind::Elevator, "Model")),
         "GenericPickup" => Some((StaticModelKind::GenericPickup, "Model")),
-        "RotatingObject" => Some((StaticModelKind::RotatingObject, "Model")),
-        "StationaryGun" => Some((StaticModelKind::StationaryGun, "Holder model")),
-        "AIStationaryGunHolder" => Some((StaticModelKind::AiStationaryGunHolder, "Holder model")),
         _ => None,
     }
 }

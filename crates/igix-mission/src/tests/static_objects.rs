@@ -266,14 +266,12 @@ fn extracts_additional_static_model_task_families() {
         model_pair_call("GenericTBA", "202_01_1", ""),
         model_pair_call("PlaceExplosiveTBA", "", ""),
         model_pair_call("Radio", "204_01_1", "204_02_1"),
-        simple_static_call("RotatingObject", "436_02_1"),
         model_pair_call("SCameraControl", "300_01_1", ""),
         model_pair_call("Siren", "310_01_1", ""),
-        simple_static_call("StationaryGun", "123_02_1"),
     ])
     .expect("additional static model extraction");
 
-    assert_eq!(data.static_models.len(), 13);
+    assert_eq!(data.static_models.len(), 11);
     assert_eq!(data.static_models[0].kind, StaticModelKind::Generator);
     assert_eq!(data.static_models[0].model, "201_01_1");
     assert_eq!(data.static_models[1].kind, StaticModelKind::AlarmControl);
@@ -290,11 +288,8 @@ fn extracts_additional_static_model_task_families() {
         StaticModelKind::PlaceExplosiveTba
     );
     assert_eq!(data.static_models[8].model, "204_01_1");
-    assert_eq!(data.static_models[9].kind, StaticModelKind::RotatingObject);
-    assert_eq!(data.static_models[10].kind, StaticModelKind::CameraControl);
-    assert_eq!(data.static_models[11].model, "310_01_1");
-    assert_eq!(data.static_models[12].kind, StaticModelKind::StationaryGun);
-    assert_eq!(data.static_models[12].model, "123_02_1");
+    assert_eq!(data.static_models[9].kind, StaticModelKind::CameraControl);
+    assert_eq!(data.static_models[10].model, "310_01_1");
 }
 
 #[test]
@@ -306,12 +301,11 @@ fn extracts_character_vehicle_holder_and_train_families() {
         vehicle_call("Car", "622_01_1"),
         vehicle_call("Heli", "709_01_1"),
         vehicle_call("Plane", "702_02_1"),
-        simple_static_call("AIStationaryGunHolder", "456_11_1"),
         train_call("609_01_1"),
     ])
     .expect("dynamic model family extraction");
 
-    assert_eq!(data.static_models.len(), 7);
+    assert_eq!(data.static_models.len(), 6);
     assert_eq!(data.static_models[0].kind, StaticModelKind::HumanSoldier);
     assert_eq!(data.static_models[0].orientation.third, 1.25);
     assert_eq!(
@@ -332,16 +326,13 @@ fn extracts_character_vehicle_holder_and_train_families() {
     assert_eq!(data.static_models[3].rig, None);
     assert_eq!(data.static_models[4].kind, StaticModelKind::Heli);
     assert_eq!(data.static_models[5].kind, StaticModelKind::Plane);
-    assert_eq!(
-        data.static_models[6].kind,
-        StaticModelKind::AiStationaryGunHolder
-    );
-    assert_eq!(data.static_models[6].model, "456_11_1");
-    assert_eq!(data.static_models[6].rig, None);
     assert_eq!(data.trains.len(), 1);
     assert_eq!(data.trains[0].track_position, 12.5);
+    assert_eq!(data.trains[0].original_thrust, 0.5);
     assert_eq!(data.trains[0].railroad_task_id, 1500);
     assert_eq!(data.trains[0].model, "609_01_1");
+    assert_eq!(data.trains[0].thrust_step, 0.05);
+    assert_eq!(data.trains[0].max_speed, 200.0);
     assert_eq!(data.trains[0].displacement_x, 0.25);
     assert_eq!(data.trains[0].displacement_y, 0.5);
 }

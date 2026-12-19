@@ -2,9 +2,10 @@
 
 use igix_qvm::RecordedCall;
 
+use super::motion::StaticModelMotion;
 use super::read_model_pair;
 use crate::error::MissionError;
-use crate::value::{ObjectPosition, OrientationAngles, TaskHeader, task_reader};
+use crate::value::{FieldReader, ObjectPosition, OrientationAngles, TaskHeader, task_reader};
 
 /// Additional static model task families placed from direct mission records.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -79,11 +80,20 @@ pub struct TrainRecord {
     /// Authored scalar distance along the railroad spline.
     pub track_position: f32,
 
+    /// Initial throttle fraction for train travel.
+    pub original_thrust: f32,
+
     /// Script task id of the `SplineObj` railroad.
     pub railroad_task_id: i32,
 
     /// Model stem for the locomotive or carriage.
     pub model: String,
+
+    /// Throttle increment applied each game tick.
+    pub thrust_step: f32,
+
+    /// Maximum track speed in task speed units.
+    pub max_speed: f32,
 
     /// Whether the car travels backwards along the rail.
     pub flip_direction: bool,
@@ -125,16 +135,20 @@ pub struct StaticModelRecord {
 
     /// Character skeleton and stand clip, present only for human character tasks.
     pub rig: Option<CharacterRig>,
+
+    /// Runtime motion metadata for vehicles, rotating objects and turrets.
+    pub motion: StaticModelMotion,
 }
 
 /// Builds one static model record from already decoded task fields.
-fn static_model_record(
+pub(super) fn static_model_record(
     header: TaskHeader,
     kind: StaticModelKind,
     position: ObjectPosition,
     orientation: OrientationAngles,
     model: String,
     rig: Option<CharacterRig>,
+    motion: StaticModelMotion,
 ) -> StaticModelRecord {
     StaticModelRecord {
         header,
@@ -143,6 +157,7 @@ fn static_model_record(
         orientation,
         model,
         rig,
+        motion,
     }
 }
 
@@ -162,6 +177,17 @@ pub(crate) fn extract_static_model_pair(
         pair.orientation,
         pair.model,
         None,
+        StaticModelMotion::None,
+    ))
+}
+
+/// Decodes the shared Position and Orientation prefix of static model tasks.
+pub(super) fn read_pose_prefix(
+    reader: &mut FieldReader<'_>,
+) -> Result<(ObjectPosition, OrientationAngles), MissionError> {
+    Ok((
+        reader.position("Position")?,
+        reader.orientation("Orientation")?,
     ))
 }
 
@@ -174,8 +200,7 @@ pub(crate) fn extract_simple_static_model(
     model_field: &str,
 ) -> Result<StaticModelRecord, MissionError> {
     let mut reader = task_reader(call, type_name);
-    let position = reader.position("Position")?;
-    let orientation = reader.orientation("Orientation")?;
+    let (position, orientation) = read_pose_prefix(&mut reader)?;
     let model = reader.string(model_field)?;
 
     Ok(static_model_record(
@@ -185,6 +210,7 @@ pub(crate) fn extract_simple_static_model(
         orientation,
         model,
         None,
+        StaticModelMotion::None,
     ))
 }
 
@@ -219,34 +245,7 @@ pub(crate) fn extract_static_gamma_model(
             skeleton_id,
             stand_animation,
         }),
-    ))
-}
-
-/// Extracts one vehicle placement from the shared vehicle task prefix.
-pub(crate) fn extract_static_vehicle(
-    call: &RecordedCall,
-    type_name: &str,
-    header: TaskHeader,
-    kind: StaticModelKind,
-) -> Result<StaticModelRecord, MissionError> {
-    let mut records = task_reader(call, type_name);
-    let vehicle_position = records.position("Position")?;
-    let vehicle_orientation = records.orientation("Orientation")?;
-
-    records.skip("Original Thrust")?;
-    records.skip("Speed X")?;
-    records.skip("Speed Y")?;
-    records.skip("Speed Z")?;
-
-    let model = records.string("Model")?;
-
-    Ok(static_model_record(
-        header,
-        kind,
-        vehicle_position,
-        vehicle_orientation,
-        model,
-        None,
+        StaticModelMotion::None,
     ))
 }
 
@@ -257,15 +256,11 @@ pub(crate) fn extract_train(
 ) -> Result<TrainRecord, MissionError> {
     let mut reader = task_reader(call, "Train");
     let track_position = reader.float("Position")?;
-
-    reader.skip("Original thrust")?;
-
+    let original_thrust = reader.float("Original thrust")?;
     let railroad_task_id = reader.int("RailroadQTaskID")?;
     let model = reader.string("Model")?;
-
-    reader.skip("ThrustStep")?;
-    reader.skip("MaxSpeed")?;
-
+    let thrust_step = reader.float("ThrustStep")?;
+    let max_speed = reader.float("MaxSpeed")?;
     let flip_direction = reader.bool("Flip Direction")?;
     let displacement_x = reader.float("Displacement X")?;
     let displacement_y = reader.float("Displacement Y")?;
@@ -275,8 +270,11 @@ pub(crate) fn extract_train(
     Ok(TrainRecord {
         header,
         track_position,
+        original_thrust,
         railroad_task_id,
         model,
+        thrust_step,
+        max_speed,
         flip_direction,
         displacement_x,
         displacement_y,
@@ -307,6 +305,7 @@ pub(crate) fn extract_static_alarm_light(
         orientation,
         model,
         None,
+        StaticModelMotion::None,
     ))
 }
 
@@ -331,5 +330,6 @@ pub(crate) fn extract_static_cabinet(
         },
         model,
         None,
+        StaticModelMotion::None,
     ))
 }

@@ -18,6 +18,7 @@ use crate::lighting::{
     LightmapInfoRecord, extract_dirlight, extract_dirlight_keyframe, extract_global_light,
     extract_global_light_keyframe, extract_lightmap_info,
 };
+use crate::patrol::{HumanAiRecord, PatrolPathCommandRecord, PatrolPathRecord};
 use crate::placements::{
     Building, Door, EditRigidObj, HumanPlayerSpawn, extract_building, extract_door,
     extract_edit_rigid, extract_human_player,
@@ -128,6 +129,15 @@ pub(crate) struct Builder {
 
     /// Typed `Train` placements in task order.
     trains: Vec<TrainRecord>,
+
+    /// Typed patrol path containers in task order.
+    patrol_paths: Vec<PatrolPathRecord>,
+
+    /// Typed patrol path commands in task order.
+    patrol_commands: Vec<PatrolPathCommandRecord>,
+
+    /// Typed human AI records in task order.
+    human_ai: Vec<HumanAiRecord>,
 }
 
 impl Builder {
@@ -166,6 +176,9 @@ impl Builder {
             spline_waypoints: Vec::new(),
             static_models: Vec::new(),
             trains: Vec::new(),
+            patrol_paths: Vec::new(),
+            patrol_commands: Vec::new(),
+            human_ai: Vec::new(),
         }
     }
 
@@ -212,6 +225,9 @@ impl Builder {
             spline_waypoints: self.spline_waypoints,
             static_models: self.static_models,
             trains: self.trains,
+            patrol_paths: self.patrol_paths,
+            patrol_commands: self.patrol_commands,
+            human_ai: self.human_ai,
         }
     }
 
