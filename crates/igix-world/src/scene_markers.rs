@@ -6,7 +6,7 @@ use crate::geometry::ProvisionalMarker;
 pub(crate) static PROVISIONAL_MARKERS: &[ProvisionalMarker] = &[
     ProvisionalMarker {
         capability: "render.transforms",
-        note: "Spawn origin anchoring, the provisional standing eye offset above the spawn origin, raw axis mapping, full Euler order and signs, and attachment rotation-basis composition await landmark playtest.",
+        note: "Spawn origin anchoring, raw axis mapping, full Euler order and signs, and attachment rotation-basis composition await landmark playtest.",
     },
     ProvisionalMarker {
         capability: "terrain.material_assignment",
@@ -30,7 +30,7 @@ pub(crate) static PROVISIONAL_MARKERS: &[ProvisionalMarker] = &[
     },
     ProvisionalMarker {
         capability: "world.static_dynamic_families",
-        note: "Character, vehicle, gun-holder and train tasks place initial static poses; format-1 characters skin against the first stand clip frame stored in common/anims and probe nearby placed geometry and terrain to ground their lowest point, train cars walk a sampled SplineObj polyline with MVTX coupler anchors and signed displacements, and missing model mappings for these newer families stay unrendered; grounded probe range, dynamic motion, per-task pose variants and exact retail coupler/vehicle behavior await playtest.",
+        note: "Character, vehicle, gun-holder and train tasks place initial static poses; format-1 characters skin against the first stand clip frame stored in common/anims and probe nearby placed geometry and terrain to ground their lowest point, train cars walk a sampled SplineObj polyline with MVTX coupler anchors and signed displacements, and missing model mappings for these newer families stay unrendered; dynamic motion, per-task pose variants and exact retail coupler/vehicle behavior await playtest.",
     },
     ProvisionalMarker {
         capability: "sky",
