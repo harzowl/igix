@@ -1273,11 +1273,12 @@ tests = [
   { tier = "unit", reference = "crates/igix-render/src/tests/material.rs::material_modes_and_depth_bias_order_match_legacy_passes" },
   { tier = "unit", reference = "crates/igix-render/src/tests/material.rs::model_uniform_maps_lighting_alpha_test_and_fog_flags" },
   { tier = "unit", reference = "crates/igix-render/src/tests/shaders.rs::shader_sources_declare_material_bindings_and_legacy_features" },
+  { tier = "unit", reference = "crates/igix-render/src/tests/sprite.rs::sprite_batches_merge_lightmapped_and_unlightmapped_sections" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_scene_matches_typed_mission_records_and_is_deterministic" },
   { tier = "corpus", reference = "crates/igix-render/tests/corpus.rs::level1_render_scene_plan_matches_world_invariants" },
 ]
 provisional_notes = [
-  "Model sections whose source textures contain any transparent or translucent texels, including trees, fences and wires, blend by source alpha without depth writes; fully opaque textures keep the opaque cutout state; section state words and two-stage behavior remain provisional, while additive and multiply terrain outputs use Bevy blend states with specialized cull/depth flags; sky and cloud depth comparison remains provisional.",
+  "Model sections whose source textures contain any transparent or translucent texels, including trees, fences and wires, blend by source alpha without depth writes while static and dynamic sprite batches sort triangles back to front for the live camera view; lightmapped and unlightmapped sprite sections share one object-lightmap-enabled batch with unlightmapped sections using a sentinel secondary UV to skip sampling; fully opaque textures keep the opaque cutout state; section state words and two-stage behavior remain provisional, while additive and multiply terrain outputs use Bevy blend states with specialized cull/depth flags; sky and cloud depth comparison remains provisional.",
 ]
 
 [[capability]]
@@ -1430,14 +1431,17 @@ implementation = [
   "crates/igix-render/src/material/terrain.rs",
   "crates/igix-render/src/plugin.rs",
   "crates/igix-render/src/scene/build/terrain.rs",
+  "crates/igix-render/src/sprite_runtime.rs",
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-render/src/tests/material.rs::material_modes_and_depth_bias_order_match_legacy_passes" },
   { tier = "unit", reference = "crates/igix-render/src/tests/scene.rs::synthetic_scene_plan_orders_model_terrain_and_cloud_images" },
   { tier = "unit", reference = "crates/igix-render/src/tests/spawn.rs::spawn_scene_inserts_expected_assets_and_entities" },
+  { tier = "unit", reference = "crates/igix-render/src/tests/sprite.rs::sprite_triangle_order_sorts_far_before_near" },
+  { tier = "unit", reference = "crates/igix-render/src/tests/sprite.rs::sprite_runtime_reorders_mesh_indices_when_camera_turns" },
 ]
 provisional_notes = [
-  "Sky, cloud, additive terrain, lightmap and merged model batch draws use material depth biases with Bevy transparency sorting; a per-frame batch culling pass hides bounds outside the frustum or below the projected screen-size threshold, while exact tie-breaking and opaque batch ordering remain provisional.",
+  "Sky, cloud, additive terrain, lightmap and merged model batch draws use material depth biases with Bevy transparency sorting, while alpha-blended static and moving sprite batches reorder their triangle index buffers farthest to nearest from the live camera view and placement transform; a per-frame batch culling pass hides bounds outside the frustum or below the projected screen-size threshold, while exact tie-breaking and opaque batch ordering remain provisional.",
 ]
 
 [[capability]]
