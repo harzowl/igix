@@ -232,14 +232,7 @@ pub fn build_world(root: &DataRoot, mission: &MissionData) -> Result<WorldScene,
         &lighting.terrain_palette,
     )?;
 
-    crate::baked_light::bake_unbound_lighting(
-        &mut models.placements,
-        &models.models,
-        &terrain.scene,
-        &terrain.lightmap_textures,
-        &lighting,
-        origin_raw,
-    );
+    finish_model_lighting(&mut models, &terrain, &lighting, origin_raw, origin_engine);
 
     let stats = assemble_stats(
         mission,
@@ -266,6 +259,30 @@ pub fn build_world(root: &DataRoot, mission: &MissionData) -> Result<WorldScene,
         lighting,
         stats,
     })
+}
+
+/// Grounds character placements and bakes unbound placement vertex lighting.
+fn finish_model_lighting(
+    models: &mut crate::model::ModelLoad,
+    terrain: &crate::terrain::TerrainLoad,
+    lighting: &LightingScene,
+    origin_raw: RawPosition,
+    origin_engine: EnginePosition,
+) {
+    crate::model::ground_character_placements(
+        &mut models.placements,
+        &models.models,
+        &terrain.scene,
+        origin_engine,
+    );
+    crate::baked_light::bake_unbound_lighting(
+        &mut models.placements,
+        &models.models,
+        &terrain.scene,
+        &terrain.lightmap_textures,
+        lighting,
+        origin_raw,
+    );
 }
 
 /// Builds the mounted archives and model-to-texture catalog for one mission.

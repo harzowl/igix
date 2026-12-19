@@ -2,6 +2,7 @@
 
 mod attachments;
 mod catalog;
+mod grounding;
 mod load;
 mod mesh;
 mod placement;
@@ -14,6 +15,7 @@ use crate::material::MaterialDrawState;
 use crate::texture::{Rgba8, TextureCoordinate};
 
 pub(crate) use catalog::{MtpCatalog, load_mtp_catalog};
+pub(crate) use grounding::ground_character_placements;
 pub(crate) use load::{ModelLoad, ModelTables, load_models};
 
 /// Placement category naming the mission task family that spawned a model.

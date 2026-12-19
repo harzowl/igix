@@ -75,6 +75,28 @@ fn assert_level1_family_lighting_and_anchors(scene: &WorldScene) {
 
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
+fn level11_grounds_elevator_soldier_on_nearby_floor() {
+    let scene = support::world_scene("location0/level11");
+    let soldier = scene
+        .placements
+        .iter()
+        .find(|placement| placement.raw_task_index == 1939)
+        .expect("level11 elevator soldier placement");
+    let bounds = scene.models[soldier.mesh_index]
+        .bounds
+        .expect("skinned soldier bounds");
+    let declared_y = soldier.source_position.z as f32 / 4096.0 - scene.origin_engine.y as f32;
+    let feet_y = soldier.transform.translation.y + bounds.min.y;
+    let drop = declared_y - feet_y;
+
+    assert!(
+        (0.5..1.5).contains(&drop),
+        "elevator soldier should settle on the nearby floor, dropped {drop} m"
+    );
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
 fn level14_renders_female_soldiers_gun_holders_and_car() {
     let scene = support::world_scene("location0/level14");
 
