@@ -6,7 +6,7 @@ use igix_assets::DataRoot;
 use igix_core::MissionPath;
 use igix_mission::{MissionData, load_mission};
 use igix_test_support::corpus_root;
-use igix_world::{TerrainPass, WorldScene, build_world, load_world};
+use igix_world::{PlacementKind, TerrainPass, WorldScene, build_world, load_world};
 
 use support::corpus_checks::{
     verify_level3_interior_lightmaps, verify_lighting, verify_models, verify_spawn_and_sky,
@@ -204,6 +204,70 @@ fn level2_static_world_assembles_without_optional_height_grid() {
     assert!(scene.terrain.height_maps.is_empty());
     assert_eq!(scene.stats.terrain_height_map_count, 0);
     assert_eq!(scene.stats.warning_count + scene.stats.error_count, 0);
+
+    let added: Vec<_> = scene
+        .placements
+        .iter()
+        .filter(|placement| {
+            matches!(
+                placement.kind,
+                PlacementKind::GenericTba | PlacementKind::GenericPickup
+            )
+        })
+        .collect();
+
+    assert_eq!(added.len(), 4);
+    assert!(added.iter().all(|placement| {
+        placement.lightmap.is_none() && placement.baked_vertex_colours.is_some()
+    }));
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn level3_renders_additional_static_model_families_with_baked_lighting() {
+    let scene = level3_world_scene();
+    let count = |kind| {
+        scene
+            .placements
+            .iter()
+            .filter(|placement| placement.kind == kind)
+            .count()
+    };
+
+    assert_eq!(
+        (
+            count(PlacementKind::Elevator),
+            count(PlacementKind::Generator),
+            count(PlacementKind::RotatingObject),
+        ),
+        (2, 2, 1)
+    );
+    assert_eq!(count(PlacementKind::AlarmControl), 0);
+
+    let generator = scene
+        .placements
+        .iter()
+        .find(|placement| placement.raw_task_index == 1219)
+        .expect("level3 generator placement");
+    let binding = generator.lightmap.as_ref().expect("generator lightmap");
+
+    assert_eq!(generator.kind, PlacementKind::Generator);
+    assert_eq!(generator.model_name, "201_01_1");
+    assert_eq!(binding.logical_name, "obj00018");
+    assert_eq!(binding.ref_index, 93);
+
+    for placement in scene.placements.iter().filter(|placement| {
+        matches!(
+            placement.kind,
+            PlacementKind::Elevator | PlacementKind::Generator | PlacementKind::RotatingObject
+        )
+    }) {
+        assert!(
+            placement.lightmap.is_some() || placement.baked_vertex_colours.is_some(),
+            "{} lacks baked lighting",
+            placement.model_name
+        );
+    }
 }
 
 #[test]

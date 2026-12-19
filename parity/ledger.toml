@@ -731,7 +731,7 @@ id = "mission.extract.static_model_tasks"
 title = "Static model objects and spline tasks"
 area = "mission"
 status = "provisional"
-summary = "Extract fence, wire, switch, terminal, explode-object, security-camera and spline waypoint records and build their static model placements and deformed segment meshes."
+summary = "Extract fence, wire, switch, terminal, explode-object, security-camera, additional static model-family and spline waypoint records and build their static model placements and deformed segment meshes."
 source_refs = ["research:4", "research:5", "decision:11"]
 implementation = [
   "crates/igix-mission/src/static_objects.rs",
@@ -745,15 +745,19 @@ implementation = [
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-mission/src/tests/static_objects.rs::extracts_static_object_task_families" },
+  { tier = "unit", reference = "crates/igix-mission/src/tests/static_objects.rs::extracts_additional_static_model_task_families" },
   { tier = "unit", reference = "crates/igix-mission/src/tests/static_objects.rs::switch_initial_model_falls_back_when_preferred_is_empty" },
   { tier = "unit", reference = "crates/igix-mission/src/tests/static_objects.rs::extracts_spline_objects_and_waypoints_in_task_order" },
   { tier = "unit", reference = "crates/igix-world/src/static_objects/tests.rs::spline_segment_maps_model_length_axis_and_cross_section" },
   { tier = "unit", reference = "crates/igix-world/src/static_objects/tests.rs::wire_segment_stretches_model_y_axis_between_endpoints" },
+  { tier = "corpus", reference = "crates/igix-mission/tests/corpus.rs::level3_extracts_additional_static_model_task_families" },
+  { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level2_static_world_assembles_without_optional_height_grid" },
+  { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level3_renders_additional_static_model_families_with_baked_lighting" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_scene_matches_typed_mission_records_and_is_deterministic" },
   { tier = "corpus", reference = "crates/igix-render/tests/corpus.rs::level1_render_scene_plan_matches_world_invariants" },
 ]
 provisional_notes = [
-  "Static spline segments use continuous Hermite sampling with waypoint Euler frames and fallback segment-model reuse; unbound placements bake per-vertex terrain-lightmap display lighting so shared meshes stay continuous; dynamic deformation, waypoint marker display, inner-curve sample discretisation and exact spline roll parity remain provisional.",
+  "Additional static model families place initial models with empty or placeholder model stems skipped, using AlarmLight's off-state model, StationaryGun's holder model and Cabinet's single vertical angle; they join task-tree .olm bindings and per-vertex terrain-lightmap fallback lighting. Static spline segments use continuous Hermite sampling with waypoint Euler frames and fallback segment-model reuse; unbound placements bake per-vertex terrain-lightmap display lighting so shared meshes stay continuous; dynamic deformation, waypoint marker display, inner-curve sample discretisation, interactive state changes and exact spline roll parity remain provisional.",
 ]
 
 [[capability]]

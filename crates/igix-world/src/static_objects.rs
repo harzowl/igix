@@ -9,7 +9,7 @@ mod tests;
 use std::collections::HashMap;
 
 use igix_core::RawPosition;
-use igix_mission::{MissionData, ObjectPosition, OrientationAngles};
+use igix_mission::{MissionData, ObjectPosition, OrientationAngles, StaticModelKind};
 
 use crate::model::PlacementKind;
 
@@ -44,8 +44,45 @@ pub(crate) fn collect_instances(mission: &MissionData) -> Vec<StaticObjectInstan
     collect_terminals(mission, &mut instances);
     collect_explode_objects(mission, &mut instances);
     collect_security_cameras(mission, &mut instances);
+    collect_static_models(mission, &mut instances);
 
     instances
+}
+
+/// Collects additional static model-family placements with usable model stems.
+fn collect_static_models(mission: &MissionData, instances: &mut Vec<StaticObjectInstance>) {
+    for record in &mission.static_models {
+        if !usable_model(&record.model) {
+            continue;
+        }
+
+        instances.push(StaticObjectInstance {
+            kind: static_model_kind(record.kind),
+            raw_task_index: record.header.raw_task_index,
+            model_name: record.model.clone(),
+            position: record.position,
+            orientation: record.orientation,
+        });
+    }
+}
+
+/// Maps one additional static model task family to its placement category.
+fn static_model_kind(kind: StaticModelKind) -> PlacementKind {
+    match kind {
+        StaticModelKind::Generator => PlacementKind::Generator,
+        StaticModelKind::AlarmControl => PlacementKind::AlarmControl,
+        StaticModelKind::AlarmLight => PlacementKind::AlarmLight,
+        StaticModelKind::Cabinet => PlacementKind::Cabinet,
+        StaticModelKind::Elevator => PlacementKind::Elevator,
+        StaticModelKind::GenericPickup => PlacementKind::GenericPickup,
+        StaticModelKind::GenericTba => PlacementKind::GenericTba,
+        StaticModelKind::PlaceExplosiveTba => PlacementKind::PlaceExplosiveTba,
+        StaticModelKind::Radio => PlacementKind::Radio,
+        StaticModelKind::RotatingObject => PlacementKind::RotatingObject,
+        StaticModelKind::CameraControl => PlacementKind::CameraControl,
+        StaticModelKind::Siren => PlacementKind::Siren,
+        StaticModelKind::StationaryGun => PlacementKind::StationaryGun,
+    }
 }
 
 /// Collects `Fence` placements with vertical gamma rotations.
@@ -189,7 +226,20 @@ pub(crate) fn placement_kind_counts(model_load: &crate::model::ModelLoad) -> (us
             | PlacementKind::Terminal
             | PlacementKind::ExplodeObject
             | PlacementKind::SecurityCamera
-            | PlacementKind::Attachment => static_objects += 1,
+            | PlacementKind::Attachment
+            | PlacementKind::Generator
+            | PlacementKind::AlarmControl
+            | PlacementKind::AlarmLight
+            | PlacementKind::Cabinet
+            | PlacementKind::Elevator
+            | PlacementKind::GenericPickup
+            | PlacementKind::GenericTba
+            | PlacementKind::PlaceExplosiveTba
+            | PlacementKind::Radio
+            | PlacementKind::RotatingObject
+            | PlacementKind::CameraControl
+            | PlacementKind::Siren
+            | PlacementKind::StationaryGun => static_objects += 1,
             PlacementKind::SplineSegment => spline_segments += 1,
             PlacementKind::Wire => wires += 1,
             PlacementKind::Building | PlacementKind::RigidObject | PlacementKind::Door => {}

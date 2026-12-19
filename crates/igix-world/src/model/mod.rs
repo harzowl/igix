@@ -53,6 +53,45 @@ pub enum PlacementKind {
 
     /// Static MEF `ATTA` attachment sub-model.
     Attachment,
+
+    /// Static `Generator` task model.
+    Generator,
+
+    /// Static `AlarmControl` task model.
+    AlarmControl,
+
+    /// Static `AlarmLight` task model.
+    AlarmLight,
+
+    /// Static `Cabinet` task model.
+    Cabinet,
+
+    /// Static `Elevator` task model.
+    Elevator,
+
+    /// Static `GenericPickup` task model.
+    GenericPickup,
+
+    /// Static `GenericTBA` task model.
+    GenericTba,
+
+    /// Static `PlaceExplosiveTBA` task model.
+    PlaceExplosiveTba,
+
+    /// Static `Radio` task model.
+    Radio,
+
+    /// Static `RotatingObject` task model.
+    RotatingObject,
+
+    /// Static `SCameraControl` task model.
+    CameraControl,
+
+    /// Static `Siren` task model.
+    Siren,
+
+    /// Static `StationaryGun` task holder model.
+    StationaryGun,
 }
 
 /// One decoded MEF attachment transform in model-local engine coordinates.
