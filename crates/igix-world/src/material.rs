@@ -215,6 +215,23 @@ impl MaterialDrawState {
         state
     }
 
+    /// Returns the unlit additive overlay model-section state.
+    ///
+    /// Retail deferred sections flagged additive disable hardware lighting
+    /// and fog modulation and blend as an unlit overlay with no depth writes.
+    #[must_use]
+    pub fn model_unlit_additive() -> Self {
+        let mut state = Self::model_section();
+
+        state.blend = BlendMode::Additive;
+        state.depth_write = false;
+        state.alpha_test = AlphaTest::Greater { threshold: 1 };
+        state.fog_enabled = false;
+        state.lighting_enabled = false;
+
+        state
+    }
+
     /// Returns the opaque back-face-culled terrain base pass state.
     #[must_use]
     pub fn terrain_base() -> Self {

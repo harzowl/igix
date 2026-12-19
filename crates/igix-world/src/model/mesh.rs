@@ -10,7 +10,8 @@ use igix_mission::CharacterRig;
 
 use crate::error::{WorldError, WorldErrorKind};
 use crate::geometry::{AxisAlignedBounds, SceneRotation};
-use crate::material::{MaterialDrawState, TextureSampler};
+use crate::material::TextureSampler;
+use crate::model::section::section_draw_state;
 use crate::model::skin::{
     AnimationSet, ModelSkin, PosedSkinnedVertex, RawVector, convert_raw_vertex,
 };
@@ -207,14 +208,10 @@ fn parse_section(
         Some(name) => Some(load_model_texture(name, store, textures, texture_indices)?),
         None => None,
     };
-    let translucent = texture_index
-        .and_then(|index| textures.get(index))
-        .is_some_and(uses_alpha_blending);
-    let draw_state = if translucent {
-        MaterialDrawState::model_sprite()
-    } else {
-        MaterialDrawState::model_section()
-    };
+    let draw_state = section_draw_state(
+        texture_index.and_then(|index| textures.get(index)),
+        section.raw_header(),
+    );
 
     Ok(ModelMeshSection {
         texture_slot: section.texture_slot(),
@@ -234,7 +231,7 @@ fn parse_section(
 /// Any texture with alpha below full opacity uses soft alpha blending instead of
 /// the opaque cutout mask, covering tree canopies, fences, wires and other
 /// cutout or graded-alpha sprite sections alike.
-fn uses_alpha_blending(texture: &SceneTexture) -> bool {
+pub(super) fn uses_alpha_blending(texture: &SceneTexture) -> bool {
     texture.pixels.iter().any(|pixel| pixel.alpha < 255)
 }
 
@@ -388,31 +385,8 @@ fn bounding_radius_for_vertices(vertices: &[ModelVertex]) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use igix_formats_loop::Rgba8;
-
     use super::uses_alpha_blending;
-    use crate::material::TextureSampler;
-    use crate::texture::SceneTexture;
-
-    /// Builds a one-row texture from alpha bytes for sprite classification.
-    fn alpha_texture(alphas: &[u8]) -> SceneTexture {
-        SceneTexture {
-            name: "alpha".to_owned(),
-            width: alphas.len() as u32,
-            height: 1,
-            pixels: alphas
-                .iter()
-                .map(|alpha| Rgba8 {
-                    red: 0,
-                    green: 0,
-                    blue: 0,
-                    alpha: *alpha,
-                })
-                .collect(),
-            sampler: TextureSampler::model(),
-            has_alpha: true,
-        }
-    }
+    use crate::model::section::alpha_texture;
 
     #[test]
     fn transparent_textures_use_sprite_blending() {

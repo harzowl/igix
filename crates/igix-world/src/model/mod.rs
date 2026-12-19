@@ -6,6 +6,7 @@ mod grounding;
 mod load;
 mod mesh;
 mod placement;
+mod section;
 mod skin;
 pub(crate) use skin::{AnimationSet, ModelSkin};
 
