@@ -11,12 +11,12 @@ use bevy::prelude::{
     Visibility,
 };
 use igix_core::RenderPosition;
-use igix_world::{MaterialDrawState, TerrainPass};
+use igix_world::TerrainPass;
 
 use crate::camera::CameraSnapshot;
 use crate::material::{
     CloudMaterial, ModelMaterial, SkyDomeMaterial, TerrainAdditiveMaterial, TerrainBaseMaterial,
-    TerrainFog, TerrainFogMaterial, TerrainLightmapMaterial, TerrainUniform,
+    TerrainFog, TerrainLightmapMaterial, TerrainUniform,
 };
 use crate::scene::{
     CloudLayerPlan, ModelBatchPlan, RenderSceneData, ScenePlan, SkyPlan, TerrainDrawPlan,
@@ -51,9 +51,6 @@ pub(crate) struct SpawnContext<'w, 's> {
     /// Multiplicative terrain lightmap material assets.
     terrain_lightmap_materials: ResMut<'w, Assets<TerrainLightmapMaterial>>,
 
-    /// Alpha-blended terrain fog overlay materials.
-    terrain_fog_materials: ResMut<'w, Assets<TerrainFogMaterial>>,
-
     /// Unlit sky dome material assets.
     sky_dome_materials: ResMut<'w, Assets<SkyDomeMaterial>>,
 
@@ -82,7 +79,6 @@ pub(crate) fn spawn_scene(mut scene: ResMut<RenderSceneData>, mut context: Spawn
     let image_handles = add_images(&mut context.images, assets.images);
     let model_meshes = add_meshes(&mut context.meshes, assets.model_meshes);
     let terrain_meshes = add_meshes(&mut context.meshes, assets.terrain_meshes);
-    let terrain_fog_mesh = context.meshes.add(assets.terrain_fog_mesh);
     let dome_mesh = context.meshes.add(assets.sky_dome_mesh);
     let cloud_mesh = context.meshes.add(assets.cloud_quad_mesh);
     let spawn_camera = scene.spawn_camera;
@@ -94,7 +90,6 @@ pub(crate) fn spawn_scene(mut scene: ResMut<RenderSceneData>, mut context: Spawn
         &terrain_meshes,
         &image_handles,
         &scene.plan.terrain_fog,
-        terrain_fog_mesh,
     );
     spawn_model_batches(&mut context, &scene.plan, &model_meshes, &image_handles);
     spawn_sky(
@@ -157,7 +152,6 @@ fn spawn_terrain(
     meshes: &[Handle<Mesh>],
     images: &[Handle<Image>],
     fog: &TerrainFog,
-    fog_mesh: Handle<Mesh>,
 ) -> SpawnedTerrain {
     let mut caches = TerrainSpawnCaches {
         base: BTreeMap::new(),
@@ -182,14 +176,11 @@ fn spawn_terrain(
         );
     }
 
-    spawn_terrain_fog(context, fog, fog_mesh.clone());
-
     SpawnedTerrain {
         draws: spawned_draws,
         base_materials: caches.base,
         additive_materials: caches.additive,
         lightmap_materials: caches.lightmap,
-        fog_mesh,
     }
 }
 
@@ -236,16 +227,6 @@ fn spawn_terrain_draw(
             spawn_terrain_entity(context, mesh, handle)
         }
     }
-}
-
-/// Spawns the terrain fog overlay material and single geometry entity.
-fn spawn_terrain_fog(context: &mut SpawnContext<'_, '_>, fog: &TerrainFog, fog_mesh: Handle<Mesh>) {
-    let material = context.terrain_fog_materials.add(TerrainFogMaterial::new(
-        fog.uniform(),
-        MaterialDrawState::terrain_fog(),
-    ));
-
-    spawn_terrain_entity(context, fog_mesh, material);
 }
 
 /// Returns an existing terrain material handle or creates it from a texture.

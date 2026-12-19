@@ -1,18 +1,3 @@
-fn srgb_channel_to_linear(value: f32) -> f32 {
-    if (value <= 0.04045) {
-        return value / 12.92;
-    }
-    return pow((value + 0.055) / 1.055, 2.4);
-}
-
-fn srgb_to_linear(color: vec3<f32>) -> vec3<f32> {
-    return vec3<f32>(
-        srgb_channel_to_linear(color.r),
-        srgb_channel_to_linear(color.g),
-        srgb_channel_to_linear(color.b),
-    );
-}
-
 struct CloudUniform {
     camera_forward: vec4<f32>,
     camera_right: vec4<f32>,
@@ -80,5 +65,5 @@ fn fragment(input: CloudVertexOutput) -> @location(0) vec4<f32> {
     }
     let visibility = select(0.0, 1.0, upward);
     let alpha = clamp(sampled.a * material.layer.w * near_fade * visibility, 0.0, 1.0);
-    return vec4<f32>(srgb_to_linear(sampled.rgb * material.tint.rgb), alpha);
+    return vec4<f32>(sampled.rgb * material.tint.rgb, alpha);
 }

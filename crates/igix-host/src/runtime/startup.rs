@@ -1,7 +1,7 @@
 //! Startup systems that initialize capture and spawn the camera and HUD.
 
 use bevy::asset::AssetServer;
-use bevy::camera::ClearColorConfig;
+use bevy::camera::{ClearColorConfig, CompositingSpace};
 use bevy::core_pipeline::tonemapping::{DebandDither, Tonemapping};
 use bevy::math::Vec2;
 use bevy::prelude::{
@@ -59,6 +59,7 @@ fn spawn_camera(commands: &mut Commands, state: &ViewerState, scene: &RenderScen
         .spawn((
             Camera3d::default(),
             camera,
+            CompositingSpace::Srgb,
             baseline_projection(),
             Tonemapping::None,
             DebandDither::Disabled,

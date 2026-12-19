@@ -1,9 +1,21 @@
 use crate::material::TerrainUniform;
 use crate::shader::{
     CLOUD_SHADER, MODEL_SHADER, SKY_DOME_SHADER, TERRAIN_ADDITIVE_SHADER, TERRAIN_BASE_SHADER,
-    TERRAIN_FOG_SHADER, TERRAIN_LIGHTMAP_SHADER, TERRAIN_VERTEX_SHADER,
+    TERRAIN_LIGHTMAP_SHADER, TERRAIN_VERTEX_SHADER,
 };
 use igix_world::SceneColor;
+
+fn shader_sources() -> [&'static str; 7] {
+    [
+        include_str!("../shaders/model.wesl"),
+        include_str!("../shaders/terrain.wesl"),
+        include_str!("../shaders/terrain_base.wgsl"),
+        include_str!("../shaders/terrain_additive.wgsl"),
+        include_str!("../shaders/terrain_lightmap.wgsl"),
+        include_str!("../shaders/sky_dome.wgsl"),
+        include_str!("../shaders/cloud.wgsl"),
+    ]
+}
 
 #[test]
 fn embedded_shader_paths_point_to_expected_embedded_assets() {
@@ -25,10 +37,6 @@ fn embedded_shader_paths_point_to_expected_embedded_assets() {
         "embedded://igix_render/shaders/terrain_lightmap.wgsl"
     );
     assert_eq!(
-        TERRAIN_FOG_SHADER,
-        "embedded://igix_render/shaders/terrain_fog.wesl"
-    );
-    assert_eq!(
         SKY_DOME_SHADER,
         "embedded://igix_render/shaders/sky_dome.wgsl"
     );
@@ -37,14 +45,7 @@ fn embedded_shader_paths_point_to_expected_embedded_assets() {
 
 #[test]
 fn shader_sources_declare_material_bindings_and_legacy_features() {
-    let model = include_str!("../shaders/model.wesl");
-    let terrain_vertex = include_str!("../shaders/terrain.wesl");
-    let base = include_str!("../shaders/terrain_base.wgsl");
-    let additive = include_str!("../shaders/terrain_additive.wgsl");
-    let lightmap = include_str!("../shaders/terrain_lightmap.wgsl");
-    let fog = include_str!("../shaders/terrain_fog.wesl");
-    let dome = include_str!("../shaders/sky_dome.wgsl");
-    let cloud = include_str!("../shaders/cloud.wgsl");
+    let [model, terrain_vertex, base, additive, lightmap, dome, cloud] = shader_sources();
 
     assert!(model.contains("@vertex") && model.contains("@fragment"));
     assert!(model.contains("bevy_pbr::render::"));
@@ -56,25 +57,18 @@ fn shader_sources_declare_material_bindings_and_legacy_features() {
     assert!(model.contains("discard"));
     assert!(model.contains("view_from_world"));
     assert!(model.contains("exp(-depth * material.fog.x)"));
-    assert!(model.contains("srgb_to_linear(material.fog_colour.rgb)"));
-    assert!(model.contains("srgb_to_linear(display)"));
     assert!(model.contains("input.fog_factor"));
     assert!(base.contains("textureSample") && base.contains("input.colour.r"));
-    assert!(base.contains("let rgb = srgb_to_linear(sampled.rgb) * input.colour.r;"));
-    assert!(additive.contains("let rgb = srgb_to_linear(sampled.rgb) * input.colour.r;"));
-    assert!(lightmap.contains("srgb_to_linear(sampled.rgb)"));
-    assert!(fog.contains("bevy_pbr::render::mesh_view_bindings"));
-    assert!(fog.contains("view_bindings::view.view_from_world"));
-    assert!(fog.contains("exp(-depth * material.params.x)"));
-    assert!(fog.contains("srgb_to_linear(material.fog_colour.rgb)"));
-    assert!(fog.contains("fog_amount"));
+    assert!(base.contains("let rgb = sampled.rgb * input.colour.r;"));
+    assert!(additive.contains("let rgb = sampled.rgb * input.colour.r;"));
+    assert!(lightmap.contains("textureSample(lightmap_texture, lightmap_sampler, input.uv)"));
     assert!(dome.contains("input.colour.rgb * material.tint.rgb"));
-    assert!(dome.contains("srgb_to_linear(input.colour.rgb * material.tint.rgb)"));
     assert!(cloud.contains("@vertex") && cloud.contains("near_distance"));
     assert!(cloud.contains("scaled_depth"));
     assert!(cloud.contains("sampled.a * material.layer.w * near_fade"));
-    assert!(cloud.contains("srgb_to_linear(sampled.rgb * material.tint.rgb)"));
+    assert!(cloud.contains("sampled.rgb * material.tint.rgb"));
     assert!(terrain_vertex.contains("view_bindings::view.world_position"));
+    assert!(terrain_vertex.contains("view_bindings::view.view_from_world"));
     assert!(terrain_vertex.contains("mix(input.detail_position, input.coarse_position, weight)"));
     assert!(terrain_vertex.contains("weight * (1.0 - weight) * input.morph.y"));
     assert!(terrain_vertex.contains("mask_from_mode(input.morph.x, weight)"));
@@ -82,10 +76,10 @@ fn shader_sources_declare_material_bindings_and_legacy_features() {
     assert!(terrain_vertex.contains("out.uv = uv;"));
     assert!(terrain_vertex.contains("input.weight_origin.w"));
     assert!(terrain_vertex.contains("material.morph.x"));
-    assert!(terrain_vertex.contains("material.morph.z > 0.5"));
-    assert!(terrain_vertex.contains(
-        "out.clip_position.z = min(out.clip_position.z * 1.00001, out.clip_position.w);"
-    ));
+    assert!(
+        terrain_vertex
+            .contains("out.fog_factor = clamp(exp(-depth * material.params.x), 0.0, 1.0);")
+    );
 }
 
 #[test]
@@ -101,16 +95,19 @@ fn terrain_vertex_shader_morph_constants_match_world_grid() {
 }
 
 #[test]
-fn model_and_terrain_fog_blend_in_the_same_linear_space() {
-    let model = include_str!("../shaders/model.wesl");
-    let fog = include_str!("../shaders/terrain_fog.wesl");
+fn model_and_terrain_shaders_blend_in_display_space() {
+    let [model, _, base, additive, lightmap, dome, cloud] = shader_sources();
 
-    assert!(!model.contains("mix(material.fog_colour.rgb, shaded, input.fog_factor)"));
-    assert!(model.contains("let fogged_linear = mix("));
-    assert!(model.contains("srgb_to_linear(material.fog_colour.rgb),"));
-    assert!(model.contains("srgb_to_linear(display),"));
-    assert!(fog.contains("srgb_to_linear(material.fog_colour.rgb)"));
-    assert!(fog.contains("fog_amount"));
-    assert!(model.contains("let depth = max(-view_position.z, 0.0);"));
-    assert!(fog.contains("let depth = max(-view_position.z, 0.0);"));
+    assert!(
+        model.contains("let fogged = mix(material.fog_colour.rgb, display, input.fog_factor);")
+    );
+    assert!(base.contains("mix(material.fog_colour.rgb, rgb, input.fog_factor)"));
+    assert!(additive.contains("let fogged = rgb * input.fog_factor;"));
+    assert!(lightmap.contains("mix(vec3<f32>(1.0), sampled.rgb, input.fog_factor)"));
+    assert!(dome.contains("input.colour.rgb * material.tint.rgb"));
+    assert!(cloud.contains("sampled.rgb * material.tint.rgb"));
+
+    for source in [model, base, additive, lightmap, dome, cloud] {
+        assert!(!source.contains("srgb_to_linear"));
+    }
 }

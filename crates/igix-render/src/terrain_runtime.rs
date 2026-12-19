@@ -74,9 +74,6 @@ pub(crate) struct SpawnedTerrain {
 
     /// Reusable lightmap material handles keyed by global lightmap texture index.
     pub(crate) lightmap_materials: BTreeMap<usize, Handle<TerrainLightmapMaterial>>,
-
-    /// Reusable terrain fog mesh handle.
-    pub(crate) fog_mesh: Handle<Mesh>,
 }
 
 /// Named inputs used to construct the terrain runtime resource at startup.
@@ -162,12 +159,6 @@ pub(crate) struct TerrainRuntime {
 
     /// Cached lightmap material handles keyed by global texture index.
     lightmap_materials: BTreeMap<usize, Handle<TerrainLightmapMaterial>>,
-
-    /// Reusable terrain fog mesh handle.
-    fog_mesh: Handle<Mesh>,
-
-    /// Content fingerprint of the mesh currently stored in `fog_mesh`.
-    fog_fingerprint: u64,
 }
 
 impl TerrainRuntime {
@@ -181,7 +172,7 @@ impl TerrainRuntime {
             .source
             .build_cut_groups(&initial_cells)
             .unwrap_or_default();
-        let (fingerprints, fog_fingerprint) =
+        let fingerprints =
             compute_fingerprints(&initial_groups, init.terrain_base, init.lightmap_base);
         let mut spawned = init.spawned;
 
@@ -202,8 +193,6 @@ impl TerrainRuntime {
             base_materials: spawned.base_materials,
             additive_materials: spawned.additive_materials,
             lightmap_materials: spawned.lightmap_materials,
-            fog_mesh: spawned.fog_mesh,
-            fog_fingerprint,
         }
     }
 }
@@ -275,23 +264,16 @@ fn apply_cut_groups(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
 ) {
-    let (fingerprints, fog_fingerprint) =
-        compute_fingerprints(groups, runtime.terrain_base, runtime.lightmap_base);
+    let fingerprints = compute_fingerprints(groups, runtime.terrain_base, runtime.lightmap_base);
     let built = build_terrain_groups(
         groups,
         &runtime.pass_states,
         runtime.terrain_base,
         runtime.lightmap_base,
     );
-    let fog_mesh = built.fog_mesh;
     let pending = pending_batches(built.meshes, built.draws, &fingerprints);
 
     retire_stale_draws(&mut runtime.draws, &pending, commands, meshes);
-
-    if runtime.fog_fingerprint != fog_fingerprint {
-        let _ = meshes.insert(runtime.fog_mesh.id(), fog_mesh);
-        runtime.fog_fingerprint = fog_fingerprint;
-    }
 
     apply_pending_draws(runtime, pending, commands, meshes, assets);
 }

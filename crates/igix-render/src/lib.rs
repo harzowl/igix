@@ -7,7 +7,7 @@
 //! entity plans, then registers a Bevy plugin that spawns and updates them.
 //! Bevy stays confined to this crate and the host; world assembly remains
 //! Bevy-free. Rendering follows the baseline in ADR 0002: direct display-space
-//! bytes, linear min/mag with nearest-mip sampling, diffuse Gouraud model
+//! bytes, linear min/mag/mip sampling, diffuse Gouraud model
 //! lighting, shared exponential fog, explicit terrain base/additive/lightmap
 //! passes, a vertex-coloured dome and projected cloud layers.
 

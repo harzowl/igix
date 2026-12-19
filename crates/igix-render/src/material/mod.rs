@@ -8,7 +8,6 @@ mod model;
 mod pipeline;
 mod sky;
 mod terrain;
-mod terrain_fog;
 
 pub(crate) use lighting::{ModelLighting, TerrainFog};
 pub(crate) use model::ModelMaterial;
@@ -22,4 +21,3 @@ pub(crate) use sky::{
 pub(crate) use terrain::{
     TerrainAdditiveMaterial, TerrainBaseMaterial, TerrainLightmapMaterial, TerrainUniform,
 };
-pub(crate) use terrain_fog::TerrainFogMaterial;
