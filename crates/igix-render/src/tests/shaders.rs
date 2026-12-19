@@ -79,6 +79,7 @@ fn shader_sources_declare_material_bindings_and_legacy_features() {
     assert!(terrain_vertex.contains("projected_uv(input, position - input.detail_position)"));
     assert!(terrain_vertex.contains("out.uv = uv;"));
     assert!(terrain_vertex.contains("input.weight_origin.w"));
+    assert!(terrain_vertex.contains("let max_abs = max(dx, dz);"));
     assert!(terrain_vertex.contains("material.morph.x"));
     assert!(
         terrain_vertex

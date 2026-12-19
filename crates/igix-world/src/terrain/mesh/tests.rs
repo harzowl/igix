@@ -118,6 +118,29 @@ fn morph_weight_moves_with_camera_and_level_scale() {
 }
 
 #[test]
+fn morph_weight_ignores_camera_altitude() {
+    let vertex = RawPosition {
+        x: 0.0,
+        y: 0.0,
+        z: 0.0,
+    };
+    let ground_camera = RawPosition {
+        x: 280_000.0,
+        y: 0.0,
+        z: 0.0,
+    };
+    let high_camera = RawPosition {
+        x: 280_000.0,
+        y: 0.0,
+        z: 10_000_000.0,
+    };
+    let weight = morph_weight(vertex, 15, ground_camera, GRID);
+
+    assert!(weight > 0.0 && weight < 1.0);
+    assert_eq!(weight, morph_weight(vertex, 15, high_camera, GRID));
+}
+
+#[test]
 fn surface_uv_axis_modes_match_projection_branches() {
     assert_eq!(uv_axis_mode(0, 0), 0);
     assert_eq!(uv_axis_mode(0, 1), 0);
