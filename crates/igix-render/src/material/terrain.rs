@@ -11,10 +11,10 @@ use crate::shader::{
 /// Terrain additive draws sort after clouds and before lightmaps.
 pub(crate) const TERRAIN_ADDITIVE_DEPTH_BIAS: f32 = -800_000_000.0;
 
-/// Terrain lightmap draws sort after additive passes and before fog overlay.
+/// Terrain lightmap draws sort after additive passes and before transparent models.
 pub(crate) const TERRAIN_LIGHTMAP_DEPTH_BIAS: f32 = -700_000_000.0;
 
-/// Uniform block shared by terrain surface and fog materials.
+/// Uniform block shared by terrain pass materials.
 #[derive(Debug, Clone, Copy, PartialEq, ShaderType)]
 pub(crate) struct TerrainUniform {
     /// Terrain category fog colour in RGB.
@@ -23,7 +23,7 @@ pub(crate) struct TerrainUniform {
     /// Exponential fog rate per metre in X with reserved values in YZW.
     pub params: Vec4,
 
-    /// Morph grid offset in X, distance factor in Y, fog depth-nudge flag in Z and reserved W.
+    /// Morph grid offset in X, distance factor in Y and reserved values in Z and W.
     pub morph: Vec4,
 }
 

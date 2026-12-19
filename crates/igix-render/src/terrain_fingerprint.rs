@@ -86,14 +86,13 @@ fn hash_group(group: &TerrainMeshGroup) -> u64 {
     hash
 }
 
-/// Computes per-batch and fog mesh fingerprints for one group list.
+/// Computes per-batch content fingerprints for one group list.
 pub(crate) fn compute_fingerprints(
     groups: &[TerrainMeshGroup],
     terrain_base: usize,
     lightmap_base: usize,
-) -> (BTreeMap<TerrainDrawKey, u64>, u64) {
+) -> BTreeMap<TerrainDrawKey, u64> {
     let mut batches: BTreeMap<TerrainDrawKey, u64> = BTreeMap::new();
-    let mut fog = FINGERPRINT_OFFSET;
 
     for group in groups {
         let signature = hash_group(group);
@@ -112,11 +111,7 @@ pub(crate) fn compute_fingerprints(
 
             *entry = hash_u64(*entry, signature);
         }
-
-        if group.cell_primary {
-            fog = hash_u64(fog, signature);
-        }
     }
 
-    (batches, fog)
+    batches
 }

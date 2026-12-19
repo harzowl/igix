@@ -42,7 +42,6 @@ pub(crate) fn build_scene(world: &WorldScene) -> RenderSceneData {
         images: textures.into_images(),
         model_meshes: models.meshes,
         terrain_meshes: terrain.meshes,
-        terrain_fog_mesh: terrain.fog_mesh,
         sky_dome_mesh: sky.dome_mesh,
         cloud_quad_mesh: sky.cloud_quad_mesh,
     };

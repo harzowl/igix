@@ -26,7 +26,7 @@ fn synthetic_scene_plan_matches_model_terrain_and_texture_counts() {
     assert_eq!(stats.sky_texture_count, 1);
     assert_eq!(stats.sky_cloud_layer_count, 2);
     assert_eq!(stats.texture_image_count, 6);
-    assert_eq!(stats.material_asset_count, 8);
+    assert_eq!(stats.material_asset_count, 7);
     assert_eq!(stats.warning_count, 0);
     assert_eq!(stats.error_count, 0);
     assert_eq!(scene.clear_colour(), SceneColor::new(0.1, 0.2, 0.3));
@@ -82,7 +82,7 @@ fn scene_without_cloud_layers_plans_fewer_materials_and_images() {
     assert_eq!(scene.stats().sky_cloud_layer_count, 0);
     assert_eq!(scene.stats().sky_texture_count, 0);
     assert_eq!(scene.stats().texture_image_count, 5);
-    assert_eq!(scene.stats().material_asset_count, 6);
+    assert_eq!(scene.stats().material_asset_count, 5);
 }
 
 #[test]

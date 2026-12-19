@@ -3,12 +3,16 @@
 use bevy::app::{App, Plugin, PostUpdate, Startup};
 use bevy::asset::embedded_asset;
 use bevy::pbr::MaterialPlugin;
-use bevy::prelude::IntoScheduleConfigs;
+use bevy::prelude::{IntoScheduleConfigs, Query};
+use bevy::render::view::{
+    ResolveCompositingSpaces, ResolvedCompositingSpace, prepare_view_targets,
+};
+use bevy::render::{Render, RenderApp, RenderSystems};
 use bevy::transform::TransformSystems;
 
 use crate::material::{
     CloudMaterial, ModelMaterial, SkyDomeMaterial, TerrainAdditiveMaterial, TerrainBaseMaterial,
-    TerrainFogMaterial, TerrainLightmapMaterial,
+    TerrainLightmapMaterial,
 };
 use crate::spawn::spawn_scene;
 use crate::systems::{
@@ -34,7 +38,6 @@ impl Plugin for StaticRenderPlugin {
         embedded_asset!(app, "shaders/terrain_base.wgsl");
         embedded_asset!(app, "shaders/terrain_additive.wgsl");
         embedded_asset!(app, "shaders/terrain_lightmap.wgsl");
-        embedded_asset!(app, "shaders/terrain_fog.wesl");
         embedded_asset!(app, "shaders/sky_dome.wgsl");
         embedded_asset!(app, "shaders/cloud.wgsl");
 
@@ -45,7 +48,6 @@ impl Plugin for StaticRenderPlugin {
             MaterialPlugin::<TerrainBaseMaterial>::default(),
             MaterialPlugin::<TerrainAdditiveMaterial>::default(),
             MaterialPlugin::<TerrainLightmapMaterial>::default(),
-            MaterialPlugin::<TerrainFogMaterial>::default(),
             MaterialPlugin::<SkyDomeMaterial>::default(),
             MaterialPlugin::<CloudMaterial>::default(),
         ));
@@ -64,5 +66,41 @@ impl Plugin for StaticRenderPlugin {
                 .after(update_camera_tracking)
                 .before(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate),
         );
+
+        if let Some(render_app) = app.get_sub_app_mut(RenderApp) {
+            render_app.add_systems(
+                Render,
+                clear_display_space_requests
+                    .in_set(RenderSystems::CreateViews)
+                    .before(ResolveCompositingSpaces),
+            );
+            render_app.add_systems(
+                Render,
+                force_display_space_compositing
+                    .in_set(RenderSystems::PrepareViews)
+                    .after(ResolveCompositingSpaces)
+                    .before(prepare_view_targets),
+            );
+        }
+    }
+}
+
+/// Clears the Camera3d compositing-space request before Bevy rejects it.
+///
+/// Extraction has already selected the non-sRGB `Rgba8Unorm` main texture from
+/// the camera component. Bevy only supports non-linear compositing spaces on
+/// `Camera2d` views, so the request is cleared to keep resolution quiet and
+/// the resolved display-space flag is restored after resolution for clear
+/// colours and the output blit.
+fn clear_display_space_requests(mut views: Query<&mut ResolvedCompositingSpace>) {
+    for mut view in &mut views {
+        view.0 = None;
+    }
+}
+
+/// Restores display-space blending semantics after Bevy resolves the view.
+fn force_display_space_compositing(mut views: Query<&mut ResolvedCompositingSpace>) {
+    for mut view in &mut views {
+        view.0 = Some(bevy::camera::CompositingSpace::Srgb);
     }
 }

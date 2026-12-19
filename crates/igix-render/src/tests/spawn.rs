@@ -9,7 +9,7 @@ use bevy::prelude::{
 use crate::camera::{baseline_projection, camera_transform, spawn_camera_transform};
 use crate::material::{
     CloudMaterial, ModelMaterial, SkyDomeMaterial, TerrainAdditiveMaterial, TerrainBaseMaterial,
-    TerrainFogMaterial, TerrainLightmapMaterial,
+    TerrainLightmapMaterial,
 };
 use crate::scene::RenderSceneData;
 use crate::spawn::{TerrainDrawEntity, spawn_scene};
@@ -33,27 +33,26 @@ fn spawn_scene_inserts_expected_assets_and_entities() {
     let scene = app.world().resource::<RenderSceneData>();
 
     assert!(!scene.has_pending_assets());
-    assert_eq!(asset_count::<bevy::mesh::Mesh>(&app), 7);
+    assert_eq!(asset_count::<bevy::mesh::Mesh>(&app), 6);
     assert_eq!(asset_count::<bevy::image::Image>(&app), 6);
     assert_eq!(asset_count::<ModelMaterial>(&app), 1);
     assert_eq!(asset_count::<TerrainBaseMaterial>(&app), 1);
     assert_eq!(asset_count::<TerrainAdditiveMaterial>(&app), 1);
     assert_eq!(asset_count::<TerrainLightmapMaterial>(&app), 1);
-    assert_eq!(asset_count::<TerrainFogMaterial>(&app), 1);
     assert_eq!(asset_count::<SkyDomeMaterial>(&app), 1);
     assert_eq!(asset_count::<CloudMaterial>(&app), 2);
     assert_eq!(
         app.world().resource::<CloudMaterialHandles>().handles.len(),
         stats.sky_cloud_layer_count
     );
-    assert_eq!(component_count::<TerrainDrawEntity>(&mut app), 4);
+    assert_eq!(component_count::<TerrainDrawEntity>(&mut app), 3);
     assert_eq!(
         component_count::<ObjectCullBound>(&mut app),
         stats.model_section_entity_count
     );
     assert_eq!(component_count::<SkyDomeTarget>(&mut app), 1);
     assert_eq!(component_count::<NoFrustumCulling>(&mut app), 2);
-    assert_eq!(component_count::<Mesh3d>(&mut app), 8);
+    assert_eq!(component_count::<Mesh3d>(&mut app), 7);
 
     let tracking = app.world().resource::<CameraTracking>();
 
@@ -199,11 +198,6 @@ fn assert_terrain_materials_unchanged(app: &App) {
             .resource_ref::<Assets<TerrainAdditiveMaterial>>()
             .is_changed()
     );
-    assert!(
-        !app.world()
-            .resource_ref::<Assets<TerrainFogMaterial>>()
-            .is_changed()
-    );
 }
 
 fn headless_app(scene: RenderSceneData) -> App {
@@ -216,7 +210,6 @@ fn headless_app(scene: RenderSceneData) -> App {
     app.init_resource::<Assets<TerrainBaseMaterial>>();
     app.init_resource::<Assets<TerrainAdditiveMaterial>>();
     app.init_resource::<Assets<TerrainLightmapMaterial>>();
-    app.init_resource::<Assets<TerrainFogMaterial>>();
     app.init_resource::<Assets<SkyDomeMaterial>>();
     app.init_resource::<Assets<CloudMaterial>>();
     app.init_resource::<CameraTracking>();

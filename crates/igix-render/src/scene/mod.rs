@@ -100,11 +100,11 @@ impl RenderSceneData {
 static RENDER_PROVISIONAL_MARKERS: &[ProvisionalMarker] = &[
     ProvisionalMarker {
         capability: "render.texture_sampling",
-        note: "CPU box-filtered mip chains use linear min/mag/mip selection recovered from the fixed-function pass states; sampled display bytes await retail comparison.",
+        note: "CPU box-filtered mip chains use linear min/mag/mip selection recovered from the fixed-function pass states; terrain textures stay clamped while cloud layers repeat, and odd-size filtering remains provisional.",
     },
     ProvisionalMarker {
         capability: "render.colour_pipeline",
-        note: "Display-space shader colours convert to linear at fragment exit for the sRGB target; linear-space blending, clear-colour encoding and absence of tonemapping or dither await swatch checks.",
+        note: "Images and fragment shaders stay in display space while Bevy composites into a non-sRGB main texture; display-space blending and clear-colour encoding match the retail fixed-function pass, and absence of tonemapping or dither remains deliberate.",
     },
     ProvisionalMarker {
         capability: "render.alpha_passes",
@@ -120,7 +120,7 @@ static RENDER_PROVISIONAL_MARKERS: &[ProvisionalMarker] = &[
     },
     ProvisionalMarker {
         capability: "render.fog",
-        note: "Model and terrain fog share category density scaling, colour clamping and linear-space blending; deferred per-object linear fog conversion and exact density/clamp behavior require retail comparison.",
+        note: "Model and terrain fog share category density scaling and display-space blending; terrain base, additive and lightmap passes apply exponential fog per vertex, fading lightmaps toward white, while per-object fog conversion remains in the model shader.",
     },
     ProvisionalMarker {
         capability: "render.sky_dome",

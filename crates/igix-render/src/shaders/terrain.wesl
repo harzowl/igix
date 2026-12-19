@@ -25,6 +25,7 @@ struct TerrainVertexInput {
 struct TerrainVertexOutput {
     @builtin(position) clip_position: vec4<f32>,
     @location(0) world_position: vec4<f32>,
+    @location(1) fog_factor: f32,
     @location(2) uv: vec2<f32>,
     @location(5) colour: vec4<f32>,
 };
@@ -72,14 +73,12 @@ fn vertex(input: TerrainVertexInput) -> TerrainVertexOutput {
         vec4<f32>(position, 1.0),
     );
     let mask = mask_from_mode(input.morph.x, weight);
+    let view_position = view_bindings::view.view_from_world * world_position;
+    let depth = max(-view_position.z, 0.0);
     var out: TerrainVertexOutput;
     out.clip_position = position_world_to_clip(world_position.xyz);
-    // Fog overlay passes the same triangles as the surface; bias its depth toward
-    // the camera so ULP differences between pipelines do not fail the depth test.
-    if (material.morph.z > 0.5) {
-        out.clip_position.z = min(out.clip_position.z * 1.00001, out.clip_position.w);
-    }
     out.world_position = world_position;
+    out.fog_factor = clamp(exp(-depth * material.params.x), 0.0, 1.0);
     out.uv = uv;
     out.colour = vec4<f32>(mask, 0.0, 1.0, 1.0);
     return out;
