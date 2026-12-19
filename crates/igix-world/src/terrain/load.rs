@@ -63,8 +63,8 @@ struct TerrainFiles {
     /// `.bit` bitmap grid bytes.
     bit: SharedBytes,
 
-    /// `.hmp` height grid bytes.
-    hmp: SharedBytes,
+    /// Optional `.hmp` height grid bytes.
+    hmp: Option<SharedBytes>,
 
     /// `.lmp` indexed lightmap sequence bytes.
     lmp: SharedBytes,
@@ -84,8 +84,8 @@ struct ParsedTerrain<'a> {
     /// Parsed bitmap grid table.
     bitmaps: BitmapGrid<'a>,
 
-    /// Parsed height grid table.
-    heights: HeightGrid<'a>,
+    /// Parsed optional height grid table.
+    heights: Option<HeightGrid<'a>>,
 
     /// Parsed lightmap chunk table.
     lightmaps: TerrainLightmaps<'a>,
@@ -125,7 +125,7 @@ pub(crate) fn load_terrain(
         .map(|output| output.load)
 }
 
-/// Reads all six required loose terrain files from the resource store.
+/// Reads all required and optional loose terrain files from the resource store.
 fn read_terrain_files(store: &ResourceStore, level_path: &str) -> Result<TerrainFiles, WorldError> {
     let directory = format!("{level_path}/terrain");
 
@@ -133,7 +133,7 @@ fn read_terrain_files(store: &ResourceStore, level_path: &str) -> Result<Terrain
         ctr: read_member(store, &directory, "ctr")?,
         cmd: read_member(store, &directory, "cmd")?,
         bit: read_member(store, &directory, "bit")?,
-        hmp: read_member(store, &directory, "hmp")?,
+        hmp: read_optional_member(store, &directory, "hmp")?,
         lmp: read_member(store, &directory, "lmp")?,
         tex: read_member(store, &directory, "tex")?,
         directory,
@@ -154,6 +154,19 @@ fn read_member(
     Ok(bytes)
 }
 
+/// Reads one optional terrain file, treating absence as an empty input.
+fn read_optional_member(
+    store: &ResourceStore,
+    directory: &str,
+    extension: &str,
+) -> Result<Option<SharedBytes>, WorldError> {
+    let path = format!("{directory}/terrain.{extension}");
+
+    store
+        .read_loose_optional(&path)
+        .map_err(|error| WorldError::from_asset(&error))
+}
+
 /// Parses and cross-validates terrain files while their bytes stay alive.
 fn parse_terrain(files: &TerrainFiles) -> Result<ParsedTerrain<'_>, WorldError> {
     let directory = &files.directory;
@@ -169,8 +182,15 @@ fn parse_terrain(files: &TerrainFiles) -> Result<ParsedTerrain<'_>, WorldError> 
 
     let bitmaps = BitmapGrid::parse(&files.bit)
         .map_err(|error| WorldError::from_terrain(&format!("{directory}/terrain.bit"), &error))?;
-    let heights = HeightGrid::parse(&files.hmp)
-        .map_err(|error| WorldError::from_terrain(&format!("{directory}/terrain.hmp"), &error))?;
+    let heights = files
+        .hmp
+        .as_deref()
+        .map(|bytes| {
+            HeightGrid::parse(bytes).map_err(|error| {
+                WorldError::from_terrain(&format!("{directory}/terrain.hmp"), &error)
+            })
+        })
+        .transpose()?;
     let lightmaps = TerrainLightmaps::parse(&files.lmp)
         .map_err(|error| WorldError::from_terrain(&format!("{directory}/terrain.lmp"), &error))?;
     let const_path = format!("{directory}/terrain.tex");
@@ -227,7 +247,7 @@ impl AssembleOutput {
         let material_setup = materials::build_materials(
             mission,
             &parsed.bitmaps,
-            &parsed.heights,
+            parsed.heights.as_ref(),
             parsed.textures.len(),
         )?;
         let lightmap_setup = lightmaps::build_lightmaps(mission, &parsed.lightmaps, palette)?;

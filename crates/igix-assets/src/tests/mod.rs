@@ -148,6 +148,27 @@ fn resource_store_reads_loose_files_and_reports_misses() {
     );
     assert_eq!(
         store
+            .read_loose_optional("missions/loose.bin")
+            .expect("optional loose")
+            .expect("loose present")
+            .as_ref(),
+        b"loose"
+    );
+    assert!(
+        store
+            .read_loose_optional("missions/missing.bin")
+            .expect("optional missing")
+            .is_none()
+    );
+    assert_eq!(
+        store
+            .read_loose_optional("../escape")
+            .expect_err("optional invalid")
+            .kind(),
+        AssetErrorKind::InvalidLogicalPath
+    );
+    assert_eq!(
+        store
             .read_archive("LOCAL:models/missing.mef")
             .expect_err("archive miss")
             .kind(),

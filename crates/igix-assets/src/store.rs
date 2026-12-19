@@ -235,6 +235,20 @@ impl ResourceStore {
         self.root.read_relative(relative_path)
     }
 
+    /// Reads a loose file when present, returning `None` for a missing file.
+    ///
+    /// Other path-validation or read failures are returned unchanged.
+    pub fn read_loose_optional(
+        &self,
+        relative_path: &str,
+    ) -> Result<Option<SharedBytes>, AssetError> {
+        match self.root.read_relative(relative_path) {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(error) if error.kind() == AssetErrorKind::MissingFile => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
     /// Looks up exact normalized names first, then unique basenames.
     fn lookup_archive(&self, logical_name: &str) -> Option<SharedBytes> {
         let normalized = normalize_logical_name(logical_name);

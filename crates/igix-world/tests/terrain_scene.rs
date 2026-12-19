@@ -22,6 +22,25 @@ fn synthetic_world_carries_sky_lighting_and_terrain_inputs() {
     assert_terrain_tables(&scene);
 }
 
+#[test]
+fn synthetic_world_accepts_missing_optional_height_grid() {
+    let mut files = support::data::default_files();
+
+    support::data::remove_file(&mut files, "missions/location0/level1/terrain/terrain.hmp");
+
+    let mut mission = support::default_mission();
+
+    mission.height_maps.clear();
+
+    let (temp, root) = support::data::write_case(&files);
+    let scene = build_world(&root, &mission).expect("world without height grid");
+
+    assert!(scene.terrain.height_maps.is_empty());
+    assert_eq!(scene.stats.terrain_height_map_count, 0);
+
+    drop(temp);
+}
+
 fn assert_sky(scene: &WorldScene) {
     let sky = &scene.sky;
 

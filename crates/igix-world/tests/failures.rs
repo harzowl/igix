@@ -103,6 +103,19 @@ fn terrain_table_and_modifier_mismatches_fail_closed() {
     );
 }
 
+#[test]
+fn missing_height_grid_fails_when_heightmap_tasks_exist() {
+    let mut files = support::data::default_files();
+
+    support::data::remove_file(&mut files, "missions/location0/level1/terrain/terrain.hmp");
+
+    let mission = support::default_mission();
+    let error = build_error(&files, &mission);
+
+    assert_eq!(error.kind(), WorldErrorKind::InvalidTerrain);
+    assert_eq!(error.input(), "terrain/terrain.hmp");
+}
+
 fn missing_asset_kind(mission: &MissionData, path: &str) -> WorldErrorKind {
     let mut files = support::data::default_files();
 
