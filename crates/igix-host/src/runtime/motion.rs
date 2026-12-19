@@ -9,7 +9,6 @@ use bevy::prelude::{KeyCode, Query, Res, ResMut, Single, Text, Time, Transform, 
 use igix_render::camera_transform;
 
 use crate::camera::CameraInput;
-use crate::gameplay::ViewerMode;
 use crate::runtime::{HudRoot, HudText, ViewerCamera, ViewerState};
 
 /// Read-only frame input resources sampled for camera motion.
@@ -43,21 +42,15 @@ pub(crate) fn update_viewer_motion(
         CameraInput::default()
     };
     let delta_seconds = inputs.time.delta_secs();
-    let sensitivity = state.camera.mouse_sensitivity();
 
-    match state.mode {
-        ViewerMode::FreeFly => state.camera.advance(camera_input, delta_seconds),
-        ViewerMode::Gameplay => {
-            state
-                .gameplay
-                .advance(camera_input, delta_seconds, sensitivity);
-        }
-    }
-
+    state.camera.advance(camera_input, delta_seconds);
     state.timing.sample(delta_seconds);
 
-    let pose = state.active_pose();
-    let transform = camera_transform(pose.position, pose.yaw, pose.pitch);
+    let transform = camera_transform(
+        state.camera.position(),
+        state.camera.yaw(),
+        state.camera.pitch(),
+    );
 
     **camera_transform_query = transform;
 }

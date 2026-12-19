@@ -34,7 +34,6 @@ fn prepare_wires_settings_into_window_camera_hud_and_hints() {
     let session = ViewerSession::prepare(settings, &world, render).expect("valid session");
     let window = session.window_config();
     let text = session.initial_hud_text();
-    let debug = session.state().debug_hud_text();
 
     assert_eq!(window.title, "IGIX - location0/level2");
     assert_eq!(window.width, 1600);
@@ -44,18 +43,14 @@ fn prepare_wires_settings_into_window_camera_hud_and_hints() {
     assert!(approx(session.state().camera.pitch(), 0.1));
     assert!(approx(session.state().camera.current_speed(), 33.0));
     assert!(!session.state().input.hud_visible());
-    assert_eq!(session.state().mode, crate::gameplay::ViewerMode::Gameplay);
     assert!(text.contains("Mission: location0/level2"), "{text}");
-    assert!(text.contains("Mode: Gameplay"), "{text}");
-    assert!(text.contains("speed 0.00 m/s"), "{text}");
+    assert!(text.contains("tasks 12"), "{text}");
+    assert!(text.contains("speed 33.00 m/s"), "{text}");
     assert!(text.contains("Frame: 0.00 ms | 0.0 FPS"), "{text}");
     assert!(
         text.contains("Hint: Click the focused window to capture the mouse"),
         "{text}"
     );
-    assert!(debug.contains("tasks 12"), "{debug}");
-    assert!(approx(session.state().camera.current_speed(), 33.0));
-    assert!(debug.contains("Frame: 0.00 ms | 0.0 FPS"), "{debug}");
 }
 
 #[test]

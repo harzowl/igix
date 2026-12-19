@@ -79,14 +79,6 @@ fn apply_pointer_events(state: &mut ViewerState, inputs: &InputResources<'_>) {
     if inputs.keys.just_pressed(KeyCode::F1) {
         state.input.on_toggle_hud();
     }
-
-    if inputs.keys.just_pressed(KeyCode::F2) {
-        state.toggle_free_fly();
-    }
-
-    if inputs.keys.just_pressed(KeyCode::F3) {
-        state.toggle_debug();
-    }
 }
 
 /// Applies Esc release/quit and Q released-only quit keys.

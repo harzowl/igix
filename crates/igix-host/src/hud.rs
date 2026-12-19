@@ -2,10 +2,9 @@
 
 use std::fmt::Write as _;
 
+use igix_core::RenderPosition;
 use igix_render::RenderStats;
 use igix_world::WorldStats;
-
-use crate::gameplay::{CameraPose, ViewerMode};
 
 /// Longest single-line latest diagnostic retained in the HUD summary.
 const MAX_LATEST_CHARS: usize = 96;
@@ -82,11 +81,17 @@ impl HudDiagnostics {
 /// Runtime camera and frame values combined with the static load summary.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct HudFrame {
-    /// Active viewer mode.
-    pub(crate) mode: ViewerMode,
+    /// Render-local camera position in engine metres.
+    pub(crate) position: RenderPosition,
 
-    /// Active camera pose and movement speed.
-    pub(crate) pose: CameraPose,
+    /// Camera yaw in radians.
+    pub(crate) yaw: f32,
+
+    /// Camera pitch in radians.
+    pub(crate) pitch: f32,
+
+    /// Effective movement speed in metres per second.
+    pub(crate) speed: f32,
 
     /// Smoothed frame duration in seconds.
     pub(crate) frame_time_seconds: f32,
@@ -127,26 +132,13 @@ impl HudModel {
         self.diagnostics.set_latest(message);
     }
 
-    /// Formats the complete debug HUD overlay for one frame.
+    /// Formats the complete text-only HUD overlay for one frame.
     pub(crate) fn format(&self, frame: &HudFrame) -> String {
         let mut text = String::new();
 
         write_load_lines(&mut text, &self.load);
         write_camera_line(&mut text, frame);
         write_status_lines(&mut text, &self.diagnostics, frame.captured);
-
-        text
-    }
-
-    /// Formats the compact gameplay HUD overlay for one frame.
-    pub(crate) fn format_gameplay(&self, frame: &HudFrame) -> String {
-        let mut text = String::new();
-
-        let _ = writeln!(text, "Mission: {}", self.load.mission);
-        let _ = writeln!(text, "Mode: {}", frame.mode.label());
-        write_pose_line(&mut text, "Player", &frame.pose);
-        write_frame_line(&mut text, frame);
-        write_hint_line(&mut text, frame.captured, true);
 
         text
     }
@@ -188,44 +180,23 @@ fn write_load_lines(text: &mut String, load: &HudLoadSummary) {
     );
 }
 
-/// Writes the debug camera pose and frame timing lines.
+/// Writes the camera pose, speed and frame timing lines.
 fn write_camera_line(text: &mut String, frame: &HudFrame) {
-    write_pose_line(text, "Camera", &frame.pose);
-    write_frame_line(text, frame);
-}
-
-/// Writes one labelled camera or player pose line.
-fn write_pose_line(text: &mut String, label: &str, pose: &CameraPose) {
-    let position = pose.position;
-    let yaw_degrees = pose.yaw.to_degrees();
-    let pitch_degrees = pose.pitch.to_degrees();
+    let position = frame.position;
+    let yaw_degrees = frame.yaw.to_degrees();
+    let pitch_degrees = frame.pitch.to_degrees();
 
     let _ = writeln!(
         text,
-        "{label}: position ({:.2}, {:.2}, {:.2}) m | yaw {:.1} deg | pitch {:.1} deg | speed {:.2} m/s",
-        position.x, position.y, position.z, yaw_degrees, pitch_degrees, pose.speed,
+        "Camera: position ({:.2}, {:.2}, {:.2}) m | yaw {:.1} deg | pitch {:.1} deg | speed {:.2} m/s",
+        position.x, position.y, position.z, yaw_degrees, pitch_degrees, frame.speed,
     );
-}
-
-/// Writes the frame timing line.
-fn write_frame_line(text: &mut String, frame: &HudFrame) {
     let _ = writeln!(
         text,
         "Frame: {:.2} ms | {:.1} FPS",
         frame.frame_time_seconds * 1000.0,
         frame.fps,
     );
-}
-
-/// Writes the capture hint line for gameplay or debug overlays.
-fn write_hint_line(text: &mut String, captured: bool, gameplay: bool) {
-    let hint = match (captured, gameplay) {
-        (true, true) => "F1 HUD | F2 free-fly | F3 debug | Esc release | Q quit",
-        (false, _) => "Click the focused window to capture the mouse - Esc or Q quits",
-        (true, false) => "Mouse captured - Esc releases; Esc or Q quits while released",
-    };
-
-    let _ = writeln!(text, "Hint: {hint}");
 }
 
 /// Writes warning/error status and the capture hint line.
@@ -238,7 +209,13 @@ fn write_status_lines(text: &mut String, diagnostics: &HudDiagnostics, captured:
         diagnostics.warnings, diagnostics.errors, latest,
     );
 
-    write_hint_line(text, captured, false);
+    let hint = if captured {
+        "Mouse captured - Esc releases; Esc or Q quits while released"
+    } else {
+        "Click the focused window to capture the mouse - Esc or Q quits"
+    };
+
+    let _ = writeln!(text, "Hint: {hint}");
 }
 
 /// Returns the first line limited to the HUD diagnostic character budget.

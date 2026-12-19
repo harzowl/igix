@@ -2,7 +2,6 @@
 
 mod camera;
 mod fixture;
-mod gameplay;
 mod hud;
 mod input;
 mod session;
