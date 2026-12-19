@@ -1,0 +1,279 @@
+//! Per-frame updates for animated characters and moving placements.
+
+use std::collections::HashMap;
+
+use bevy::asset::Assets;
+use bevy::image::Image;
+use bevy::mesh::Mesh;
+use bevy::prelude::{
+    Component, Handle, Mesh3d, MeshMaterial3d, Quat, Query, Res, ResMut, Resource, Time, Transform,
+    Vec3, Visibility,
+};
+use igix_core::RenderPosition;
+use igix_world::{DynamicPlacementUpdate, SceneDynamics, SceneTransform};
+
+use crate::material::ModelMaterial;
+use crate::scene::{DynamicPlacementPlan, RenderSceneData, ScenePlan};
+use crate::spawn::SpawnContext;
+use crate::systems::{CameraTracking, ObjectCullBound};
+
+/// Marker linking one spawned batch entity to its dynamic placement.
+#[derive(Component, Debug, Clone)]
+pub(crate) struct DynamicSectionLink {
+    /// Index into `WorldScene::placements`.
+    pub placement_index: usize,
+
+    /// Runtime model section indices concatenated into this batch.
+    pub section_indices: Vec<usize>,
+
+    /// Model-local culling sphere centre.
+    pub local_center: Vec3,
+
+    /// Model-local culling sphere radius.
+    pub local_radius: f32,
+}
+
+/// Runtime clock and dynamics data used by the per-frame update system.
+#[derive(Resource, Debug, Clone, Default)]
+pub(crate) struct DynamicRenderState {
+    /// Immutable dynamic scene data copied from the world scene.
+    pub dynamics: SceneDynamics,
+
+    /// Accumulated runtime time in seconds.
+    pub time_seconds: f32,
+}
+
+/// Advances dynamic time, samples transforms/poses and updates spawned entities.
+pub(crate) fn update_dynamic_scene(
+    time: Res<Time>,
+    mut state: ResMut<DynamicRenderState>,
+    tracking: Res<CameraTracking>,
+    mut sections: Query<(
+        &DynamicSectionLink,
+        &Mesh3d,
+        &mut Transform,
+        &mut ObjectCullBound,
+    )>,
+    mut meshes: ResMut<Assets<Mesh>>,
+) {
+    advance_dynamic_clock(&mut state, time.delta_secs());
+
+    let camera = tracking.snapshot.position;
+    let updates = state.dynamics.sample(
+        state.time_seconds,
+        RenderPosition {
+            x: camera.x,
+            y: camera.y,
+            z: camera.z,
+        },
+    );
+
+    apply_dynamic_updates(&updates, &mut sections, &mut meshes);
+}
+
+/// Adds a finite positive frame delta to the runtime clock.
+fn advance_dynamic_clock(state: &mut DynamicRenderState, delta: f32) {
+    if delta.is_finite() && delta > 0.0 {
+        state.time_seconds += delta;
+    }
+}
+
+/// Applies sampled transforms and posed vertices to matching spawned entities.
+fn apply_dynamic_updates(
+    updates: &[DynamicPlacementUpdate],
+    sections: &mut Query<(
+        &DynamicSectionLink,
+        &Mesh3d,
+        &mut Transform,
+        &mut ObjectCullBound,
+    )>,
+    meshes: &mut Assets<Mesh>,
+) {
+    let by_placement: HashMap<usize, &DynamicPlacementUpdate> = updates
+        .iter()
+        .map(|update| (update.placement_index, update))
+        .collect();
+
+    for (link, mesh, mut transform, mut bound) in sections.iter_mut() {
+        let Some(update) = by_placement.get(&link.placement_index) else {
+            continue;
+        };
+
+        apply_link_update(link, mesh, &mut transform, &mut bound, update, meshes);
+    }
+}
+
+/// Applies one placement update to one spawned batch entity.
+fn apply_link_update(
+    link: &DynamicSectionLink,
+    mesh: &Mesh3d,
+    transform: &mut Transform,
+    bound: &mut ObjectCullBound,
+    update: &DynamicPlacementUpdate,
+    meshes: &mut Assets<Mesh>,
+) {
+    apply_scene_transform(transform, update.transform);
+    bound.center = transform.transform_point(link.local_center);
+    bound.radius = link.local_radius;
+
+    update_mesh_positions(link, mesh, update, meshes);
+}
+
+/// Replaces one animated batch mesh's position attribute from posed sections.
+fn update_mesh_positions(
+    link: &DynamicSectionLink,
+    mesh: &Mesh3d,
+    update: &DynamicPlacementUpdate,
+    meshes: &mut Assets<Mesh>,
+) {
+    if update.sections.is_empty() {
+        return;
+    }
+
+    let Some(mut mesh) = meshes.get_mut(&mesh.0) else {
+        return;
+    };
+    let mut values = Vec::new();
+
+    for &section_index in &link.section_indices {
+        if let Some(positions) = update.sections.get(section_index) {
+            values.extend(
+                positions
+                    .iter()
+                    .map(|position| [position.x, position.y, position.z]),
+            );
+        }
+    }
+
+    if !values.is_empty() {
+        mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, values);
+    }
+}
+
+/// Spawns dynamic placement batches and inserts their runtime update state.
+pub(crate) fn spawn_dynamic_scene(
+    context: &mut SpawnContext<'_, '_>,
+    scene: &mut RenderSceneData,
+    meshes: &[Handle<Mesh>],
+    images: &[Handle<Image>],
+) {
+    let placements = std::mem::take(&mut scene.plan.dynamic_placements);
+    let dynamics = std::mem::take(&mut scene.plan.dynamics);
+
+    spawn_dynamic_placements(context, &scene.plan, &placements, meshes, images);
+    context.commands.insert_resource(DynamicRenderState {
+        dynamics,
+        time_seconds: 0.0,
+    });
+}
+
+/// Spawns local-space batch entities for every dynamic placement.
+fn spawn_dynamic_placements(
+    context: &mut SpawnContext<'_, '_>,
+    plan: &ScenePlan,
+    placements: &[DynamicPlacementPlan],
+    meshes: &[Handle<Mesh>],
+    images: &[Handle<Image>],
+) {
+    let Some(texture) = images.get(plan.model_atlas_index) else {
+        return;
+    };
+
+    for placement in placements {
+        spawn_placement_batches(context, plan, placement, meshes, texture, images);
+    }
+}
+
+/// Spawns all batch entities for one dynamic placement.
+fn spawn_placement_batches(
+    context: &mut SpawnContext<'_, '_>,
+    plan: &ScenePlan,
+    placement: &DynamicPlacementPlan,
+    meshes: &[Handle<Mesh>],
+    texture: &Handle<Image>,
+    images: &[Handle<Image>],
+) {
+    let transform = bevy_transform(placement.initial_transform);
+    let cull_center = transform.transform_point(placement.local_center);
+
+    for batch in &placement.batches {
+        let Some(mesh) = meshes.get(batch.mesh_index) else {
+            continue;
+        };
+        let batch_state = batch.state;
+        let batch_lightmapped = batch.lightmapped;
+        let batch_texture = texture.clone();
+        let material = add_model_material(
+            context,
+            plan,
+            batch_state,
+            batch_lightmapped,
+            batch_texture,
+            images,
+        );
+
+        context.commands.spawn((
+            Mesh3d(mesh.clone()),
+            MeshMaterial3d(material),
+            transform,
+            Visibility::default(),
+            ObjectCullBound {
+                center: cull_center,
+                radius: placement.local_radius,
+            },
+            DynamicSectionLink {
+                placement_index: placement.placement_index,
+                section_indices: batch.section_indices.clone(),
+                local_center: placement.local_center,
+                local_radius: placement.local_radius,
+            },
+        ));
+    }
+}
+
+/// Creates one model material with atlas and lightmap settings for a batch.
+pub(crate) fn add_model_material(
+    context: &mut SpawnContext<'_, '_>,
+    plan: &ScenePlan,
+    state: igix_world::MaterialDrawState,
+    lightmapped: bool,
+    texture: Handle<Image>,
+    images: &[Handle<Image>],
+) -> Handle<ModelMaterial> {
+    let mut uniform = plan.model_lighting.model_uniform(&state);
+
+    uniform.lightmap = bevy::math::Vec4::new(if lightmapped { 1.0 } else { 0.0 }, 1.0, 0.0, 0.0);
+
+    let lightmap = if lightmapped {
+        images
+            .get(plan.object_lightmap_atlas_index)
+            .unwrap_or(&images[0])
+            .clone()
+    } else {
+        images[0].clone()
+    };
+
+    context
+        .model_materials
+        .add(ModelMaterial::new(texture, lightmap, state, uniform))
+}
+
+/// Converts one render-local scene transform into a Bevy transform.
+pub(crate) fn bevy_transform(transform: SceneTransform) -> Transform {
+    Transform::from_translation(Vec3::new(
+        transform.translation.x,
+        transform.translation.y,
+        transform.translation.z,
+    ))
+    .with_rotation(Quat::from_xyzw(
+        transform.rotation.x,
+        transform.rotation.y,
+        transform.rotation.z,
+        transform.rotation.w,
+    ))
+}
+
+/// Applies one scene transform to an existing Bevy transform.
+fn apply_scene_transform(target: &mut Transform, transform: SceneTransform) {
+    *target = bevy_transform(transform);
+}

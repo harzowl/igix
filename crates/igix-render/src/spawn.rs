@@ -14,6 +14,7 @@ use igix_core::RenderPosition;
 use igix_world::TerrainPass;
 
 use crate::camera::CameraSnapshot;
+use crate::dynamic::{add_model_material, spawn_dynamic_scene};
 use crate::material::{
     CloudMaterial, ModelMaterial, SkyDomeMaterial, TerrainAdditiveMaterial, TerrainBaseMaterial,
     TerrainFog, TerrainLightmapMaterial, TerrainUniform,
@@ -31,7 +32,7 @@ use crate::terrain_runtime::{
 #[derive(SystemParam)]
 pub(crate) struct SpawnContext<'w, 's> {
     /// Entity command queue for spawned scene roots and children.
-    commands: Commands<'w, 's>,
+    pub(crate) commands: Commands<'w, 's>,
 
     /// Mesh asset collection receiving model, terrain, dome and cloud meshes.
     meshes: ResMut<'w, Assets<Mesh>>,
@@ -40,7 +41,7 @@ pub(crate) struct SpawnContext<'w, 's> {
     images: ResMut<'w, Assets<Image>>,
 
     /// Shared model material assets with static lighting and category fog constants.
-    model_materials: ResMut<'w, Assets<ModelMaterial>>,
+    pub(crate) model_materials: ResMut<'w, Assets<ModelMaterial>>,
 
     /// Opaque terrain base material assets.
     terrain_base_materials: ResMut<'w, Assets<TerrainBaseMaterial>>,
@@ -92,6 +93,7 @@ pub(crate) fn spawn_scene(mut scene: ResMut<RenderSceneData>, mut context: Spawn
         &scene.plan.terrain_fog,
     );
     spawn_model_batches(&mut context, &scene.plan, &model_meshes, &image_handles);
+    spawn_dynamic_scene(&mut context, &mut scene, &model_meshes, &image_handles);
     spawn_sky(
         &mut context,
         &scene.plan.sky,
@@ -293,25 +295,14 @@ fn spawn_model_batch(
     let Some(texture) = images.get(plan.model_atlas_index) else {
         return;
     };
-    let mut uniform = plan.model_lighting.model_uniform(&batch.state);
-
-    uniform.lightmap =
-        bevy::math::Vec4::new(if batch.lightmapped { 1.0 } else { 0.0 }, 1.0, 0.0, 0.0);
-
-    let lightmap = if batch.lightmapped {
-        images
-            .get(plan.object_lightmap_atlas_index)
-            .unwrap_or(&images[0])
-            .clone()
-    } else {
-        images[0].clone()
-    };
-    let material = context.model_materials.add(ModelMaterial::new(
-        texture.clone(),
-        lightmap,
+    let material = add_model_material(
+        context,
+        plan,
         batch.state,
-        uniform,
-    ));
+        batch.lightmapped,
+        texture.clone(),
+        images,
+    );
 
     context.commands.spawn((
         Mesh3d(mesh.clone()),

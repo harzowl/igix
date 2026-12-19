@@ -11,8 +11,8 @@ use crate::camera::CameraSnapshot;
 
 pub(crate) use build::build_terrain_groups;
 pub(crate) use data::{
-    CloudLayerPlan, ModelBatchPlan, SceneAssets, ScenePlan, SkyPlan, TerrainDrawPlan,
-    TerrainRuntimePlan, initial_cloud_uniform, scene_colour_rgb,
+    CloudLayerPlan, DynamicPlacementPlan, ModelBatchPlan, SceneAssets, ScenePlan, SkyPlan,
+    TerrainDrawPlan, TerrainRuntimePlan, initial_cloud_uniform, scene_colour_rgb,
 };
 pub use stats::RenderStats;
 

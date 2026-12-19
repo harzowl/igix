@@ -200,7 +200,7 @@ fn assert_terrain_materials_unchanged(app: &App) {
     );
 }
 
-fn headless_app(scene: RenderSceneData) -> App {
+pub(crate) fn headless_app(scene: RenderSceneData) -> App {
     let mut app = App::new();
 
     app.insert_resource(scene);

@@ -2,6 +2,7 @@
 
 mod camera;
 mod culling;
+mod dynamic_scene;
 mod fixture;
 mod fog;
 mod image;

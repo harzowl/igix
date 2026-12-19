@@ -3,7 +3,10 @@
 use bevy::image::Image;
 use bevy::math::{Vec3, Vec4};
 use bevy::mesh::Mesh;
-use igix_world::{MaterialDrawState, SceneColor, TerrainPassStates, TerrainSource};
+use igix_core::RenderPosition;
+use igix_world::{
+    MaterialDrawState, SceneColor, SceneDynamics, SceneTransform, TerrainPassStates, TerrainSource,
+};
 
 use crate::material::{CloudUniform, ModelLighting, TerrainFog};
 
@@ -49,6 +52,52 @@ pub(crate) struct ScenePlan {
 
     /// Sky dome and cloud layer material descriptors.
     pub sky: SkyPlan,
+
+    /// Dynamic placements excluded from merged static batches.
+    pub dynamic_placements: Vec<DynamicPlacementPlan>,
+
+    /// Runtime dynamics sampled every frame for animated and moving placements.
+    pub dynamics: SceneDynamics,
+}
+
+/// One dynamic placement rendered as separate local-space section entities.
+#[derive(Debug, Clone)]
+pub(crate) struct DynamicPlacementPlan {
+    /// Index into `WorldScene::placements`.
+    pub placement_index: usize,
+
+    /// Initial authored placement transform.
+    pub initial_transform: SceneTransform,
+
+    /// Model-local culling sphere centre.
+    pub local_center: Vec3,
+
+    /// Model-local culling sphere radius.
+    pub local_radius: f32,
+
+    /// Local-space section meshes making up this placement.
+    pub batches: Vec<DynamicBatchPlan>,
+}
+
+/// One local-space material batch bound to a dynamic placement entity.
+#[derive(Debug, Clone)]
+pub(crate) struct DynamicBatchPlan {
+    /// Index into `SceneAssets::model_meshes`.
+    pub mesh_index: usize,
+
+    /// Model section indices concatenated into this batch mesh.
+    pub section_indices: Vec<usize>,
+
+    /// Legacy draw state controlling blend, culling, depth and alpha test.
+    pub state: MaterialDrawState,
+
+    /// Whether the section samples the packed object lightmap atlas.
+    pub lightmapped: bool,
+}
+
+/// Convert one render-local model centre point to a Bevy vector.
+pub(crate) fn render_position_vec3(position: RenderPosition) -> Vec3 {
+    Vec3::new(position.x, position.y, position.z)
 }
 
 /// One merged static model batch rendered with a shared material.

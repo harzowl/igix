@@ -60,6 +60,7 @@ pub(crate) fn world() -> WorldScene {
         sky: sky(),
         lighting: lighting(),
         stats,
+        dynamics: igix_world::SceneDynamics::default(),
     }
 }
 
