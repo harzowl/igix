@@ -5,12 +5,14 @@ mod models;
 mod sky;
 mod terrain;
 
+pub(crate) use terrain::build_terrain_groups;
+
 use igix_world::WorldScene;
 
 use crate::camera::{CameraSnapshot, spawn_camera_transform};
 use crate::material::{ModelLighting, TerrainFog};
 use crate::scene::RenderSceneData;
-use crate::scene::data::{SceneAssets, ScenePlan};
+use crate::scene::data::{SceneAssets, ScenePlan, TerrainRuntimePlan, TerrainTextureOffsets};
 use crate::scene::stats::RenderStats;
 
 use images::TextureTable;
@@ -25,26 +27,8 @@ pub(crate) fn build_scene(world: &WorldScene) -> RenderSceneData {
     let models = models::build_models(world, &textures);
     let terrain = terrain::build_terrain(world, &textures);
     let sky = sky::build_sky(world, &textures);
-    let stats = RenderStats {
-        model_section_mesh_count: models.mesh_count,
-        model_section_triangle_count: models.triangle_count,
-        model_placement_count: models.placement_count,
-        model_section_entity_count: models.entity_count,
-        skipped_empty_section_count: models.skipped_count,
-        terrain_draw_count: terrain.draw_count,
-        terrain_base_draw_count: terrain.base_count,
-        terrain_additive_draw_count: terrain.additive_count,
-        terrain_lightmap_draw_count: terrain.lightmap_count,
-        terrain_draw_triangle_count: terrain.triangle_count,
-        terrain_texture_count: world.terrain_textures.len(),
-        lightmap_texture_count: world.lightmap_textures.len(),
-        sky_texture_count: world.sky.textures.len(),
-        sky_cloud_layer_count: sky.plan.cloud_layers.len(),
-        texture_image_count: textures.len(),
-        material_asset_count: models.material_count + terrain.material_count + sky.material_count,
-        warning_count: 0,
-        error_count: 0,
-    };
+    let stats = build_stats(world, &textures, &models, &terrain, &sky);
+    let terrain_runtime = build_terrain_runtime(world, &textures);
     let plan = ScenePlan {
         model_batches: models.batches,
         model_atlas_index: textures.model_atlas_index(),
@@ -70,5 +54,48 @@ pub(crate) fn build_scene(world: &WorldScene) -> RenderSceneData {
         spawn_camera,
         assets: Some(assets),
         plan,
+        terrain_runtime,
+    }
+}
+
+/// Builds structural scene counters for diagnostics and tests.
+fn build_stats(
+    world: &WorldScene,
+    textures: &TextureTable,
+    models: &models::ModelBuildResult,
+    terrain: &terrain::TerrainBuildResult,
+    sky: &sky::SkyBuildResult,
+) -> RenderStats {
+    RenderStats {
+        model_section_mesh_count: models.mesh_count,
+        model_section_triangle_count: models.triangle_count,
+        model_placement_count: models.placement_count,
+        model_section_entity_count: models.entity_count,
+        skipped_empty_section_count: models.skipped_count,
+        terrain_draw_count: terrain.draw_count,
+        terrain_base_draw_count: terrain.base_count,
+        terrain_additive_draw_count: terrain.additive_count,
+        terrain_lightmap_draw_count: terrain.lightmap_count,
+        terrain_draw_triangle_count: terrain.triangle_count,
+        terrain_texture_count: world.terrain_textures.len(),
+        lightmap_texture_count: world.lightmap_textures.len(),
+        sky_texture_count: world.sky.textures.len(),
+        sky_cloud_layer_count: sky.plan.cloud_layers.len(),
+        texture_image_count: textures.len(),
+        material_asset_count: models.material_count + terrain.material_count + sky.material_count,
+        warning_count: 0,
+        error_count: 0,
+    }
+}
+
+/// Builds retained terrain runtime metadata and global texture offsets.
+fn build_terrain_runtime(world: &WorldScene, textures: &TextureTable) -> TerrainRuntimePlan {
+    TerrainRuntimePlan {
+        source: world.terrain_source.clone(),
+        offsets: TerrainTextureOffsets {
+            terrain_base: textures.terrain_base(),
+            lightmap_base: textures.lightmap_base(),
+        },
+        pass_states: world.terrain.pass_states,
     }
 }

@@ -53,6 +53,7 @@ pub(crate) fn world() -> WorldScene {
         placements: Vec::new(),
         model_textures: Vec::new(),
         terrain: terrain(),
+        terrain_source: igix_world::TerrainSource::default(),
         terrain_textures: Vec::new(),
         lightmap_textures: Vec::new(),
         object_lightmap_textures: Vec::new(),

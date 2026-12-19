@@ -152,14 +152,14 @@ impl TextureTable {
         self.object_lightmap_uvs.get(index).copied()
     }
 
-    /// Returns the global image index for one terrain atlas block.
-    pub(crate) fn terrain_index(&self, index: usize) -> usize {
-        self.terrain_base + index
+    /// Returns the base global image index of terrain atlas textures.
+    pub(crate) fn terrain_base(&self) -> usize {
+        self.terrain_base
     }
 
-    /// Returns the global image index for one terrain lightmap chunk.
-    pub(crate) fn lightmap_index(&self, index: usize) -> usize {
-        self.lightmap_base + index
+    /// Returns the base global image index of terrain lightmap textures.
+    pub(crate) fn lightmap_base(&self) -> usize {
+        self.lightmap_base
     }
 
     /// Returns the global image index for one sky cloud texture.

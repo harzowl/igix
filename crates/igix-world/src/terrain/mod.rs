@@ -10,15 +10,24 @@ use crate::texture::TextureCoordinate;
 
 mod control;
 mod discards;
+mod heights;
 mod lightmaps;
 mod load;
 mod materials;
 mod mesh;
 mod projection;
+mod source;
 
 pub use discards::TerrainDiscardPlacement;
 pub(crate) use lightmaps::{find_covering_placement, lightmap_uv};
 pub(crate) use load::{TerrainLoad, load_terrain};
+pub use source::TerrainSource;
+
+/// Recovered default scene grid size controlling terrain LOD thresholds.
+///
+/// The retail default profile graphics performance flags (`0`) select the
+/// `0xa3` quality level used by the terrain grid and morph formulas.
+pub const TERRAIN_LOD_GRID_SIZE: i32 = 163;
 
 /// One control-tree cell in raw coordinates and render-local bounds.
 #[derive(Debug, Clone, PartialEq)]
@@ -178,7 +187,7 @@ pub struct TerrainMeshVertex {
     /// White/black vertex mask for the group's base or additive pass.
     pub base_mask: u8,
 
-    /// Secondary-layer mask weight; zero while LOD morphing is deferred.
+    /// Secondary-layer mask weight retained for secondary projection state.
     pub secondary_mask: u8,
 }
 
@@ -219,7 +228,7 @@ pub struct TerrainMeshGroup {
     pub bounds: crate::geometry::AxisAlignedBounds,
 }
 
-/// Complete static terrain scene data with original material tables.
+/// Complete terrain scene data with original material tables.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TerrainScene {
     /// Control cells in table order, including index zero.

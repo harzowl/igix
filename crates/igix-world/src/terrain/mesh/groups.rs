@@ -13,7 +13,7 @@ use crate::terrain::{
 };
 use crate::texture::TextureCoordinate;
 
-use super::MeshContext;
+use super::MeshInputs;
 use super::decode::{DecodedVertex, subtract};
 
 /// Selects which projection layer a terrain mesh group renders.
@@ -92,7 +92,7 @@ pub(super) fn validate_projection(
 /// Builds one material layer group containing all cell vertices and triangles.
 pub(super) fn build_group(
     cell: &TerrainCell,
-    context: &MeshContext<'_>,
+    context: &MeshInputs<'_>,
     decoded: &[DecodedVertex],
     triangles: &[[usize; 3]],
     request: GroupRequest<'_>,

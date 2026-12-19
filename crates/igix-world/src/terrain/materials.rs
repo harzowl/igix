@@ -9,6 +9,7 @@ use crate::error::WorldError;
 use crate::terrain::{TerrainHeightMapPlacement, TerrainModifierPlacement, validate_tables};
 
 /// Resolved material table, generators and sampling parameters for mesh assembly.
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct MaterialSetup {
     /// Validated 8x8 tile maps copied from mission extraction.
     pub tile_maps: Vec<TerrainTileMap>,
@@ -30,7 +31,7 @@ pub(crate) struct MaterialSetup {
 }
 
 /// Internal sampling data for one `TextureModifier` task.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ModifierSampler {
     /// Material index returned when this coverage mask matches.
     pub material_index: i32,
@@ -136,6 +137,7 @@ fn build_modifier(
         level,
         entry.count(),
         "TextureModifier",
+        true,
     )?;
     let placement = TerrainModifierPlacement {
         task_index,
@@ -179,6 +181,7 @@ fn build_heightmap(
         level,
         entry.count(),
         "HeightMap",
+        false,
     )?;
 
     Ok(TerrainHeightMapPlacement {
@@ -301,6 +304,7 @@ fn snapped_grid(
     level: u8,
     count: u32,
     context: &str,
+    apply_count_factor: bool,
 ) -> Result<(RawPosition, f64), WorldError> {
     if !x.is_finite() || !y.is_finite() || !z.is_finite() {
         return Err(WorldError::terrain(context, "grid position must be finite"));
@@ -326,7 +330,12 @@ fn snapped_grid(
         y: snapped.1 as f64,
         z: snapped.2 as f64,
     };
-    let scale = (1.0 / (1_u64 << shift) as f64) * (f64::from(count - 1) / f64::from(count));
+    let base_scale = 1.0 / (1_u64 << shift) as f64;
+    let scale = if apply_count_factor {
+        base_scale * (f64::from(count - 1) / f64::from(count))
+    } else {
+        base_scale
+    };
 
     Ok((origin, scale))
 }

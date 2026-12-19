@@ -1,4 +1,4 @@
-//! Terrain leaf-cell geometry decoding into multi-pass mesh groups.
+//! Terrain cell geometry decoding into multi-pass mesh groups.
 
 mod decode;
 mod groups;
@@ -9,12 +9,13 @@ mod tests;
 use std::collections::BTreeSet;
 
 use igix_core::RawPosition;
-use igix_formats_terrain::{BitmapGrid, TerrainGeometry, TerrainGeometryBlock};
+use igix_formats_terrain::{BitmapGrid, HeightGrid};
 
 use crate::error::WorldError;
 use crate::material::TerrainPass;
 use crate::terrain::lightmaps::find_covering_placement;
 use crate::terrain::materials::{MaterialSetup, project_material};
+use crate::terrain::source::GeometryBlockData;
 use crate::terrain::{
     TerrainCell, TerrainLightmapBinding, TerrainLightmapPlacement, TerrainMeshGroup,
 };
@@ -22,19 +23,28 @@ use crate::terrain::{
 use decode::{DecodedVertex, decode_vertices};
 use groups::{GroupRequest, TerrainLayer, build_group, validate_projection};
 
-/// Shared immutable inputs for leaf-cell mesh group construction.
-struct MeshContext<'a> {
+/// Shared immutable inputs for cell mesh group construction.
+pub(crate) struct MeshInputs<'a> {
     /// Validated material tables and modifier samplers.
-    setup: &'a MaterialSetup,
+    pub(crate) setup: &'a MaterialSetup,
 
     /// Parsed bitmap masks sampled for vertex material assignment.
-    bitmaps: &'a BitmapGrid<'a>,
+    pub(crate) bitmaps: &'a BitmapGrid<'a>,
 
-    /// Resolved lightmap placements covering leaf cells.
-    lightmaps: &'a [TerrainLightmapPlacement],
+    /// Optional parsed height grid sampled for level-14+ displacement.
+    pub(crate) heights: Option<&'a HeightGrid<'a>>,
+
+    /// Resolved lightmap placements covering cells.
+    pub(crate) lightmaps: &'a [TerrainLightmapPlacement],
 
     /// Player spawn raw origin used for render-local rebasing.
-    origin_raw: RawPosition,
+    pub(crate) origin_raw: RawPosition,
+
+    /// Rounded absolute raw camera position driving LOD morph weights.
+    pub(crate) camera_raw: RawPosition,
+
+    /// Scene grid size controlling morph band distances.
+    pub(crate) grid_size: i32,
 }
 
 /// Per-cell state tracking pass and lightmap emission across material groups.
@@ -43,13 +53,16 @@ struct CellEmitter<'a, 'ctx> {
     cell: &'a TerrainCell,
 
     /// Shared cell construction inputs.
-    context: &'a MeshContext<'ctx>,
+    context: &'a MeshInputs<'ctx>,
 
     /// Decoded vertices for this cell.
     decoded: &'a [DecodedVertex],
 
     /// Flattened cell triangle triples.
     triangles: &'a [[usize; 3]],
+
+    /// Number of base group-A vertices driving morph flags.
+    group_a_count: usize,
 
     /// Lightmap placement covering the cell centre.
     covariance: Option<&'a TerrainLightmapPlacement>,
@@ -76,8 +89,9 @@ impl CellEmitter<'_, '_> {
         validate_projection(setup, layer_a)?;
         validate_projection(setup, layer_b)?;
 
-        let draw_b = self.decoded.iter().any(|vertex| vertex.weight < 0.99);
-        let draw_a = self.decoded.iter().any(|vertex| vertex.weight > 0.01);
+        let group_a = &self.decoded[..self.group_a_count.min(self.decoded.len())];
+        let draw_b = group_a.iter().any(|vertex| vertex.weight < 0.99);
+        let draw_a = group_a.iter().any(|vertex| vertex.weight > 0.01);
         let primary = self.first;
         let (emit_b, mut emit_a, b_pass, a_pass) = self.passes(draw_b, draw_a);
 
@@ -162,38 +176,29 @@ impl CellEmitter<'_, '_> {
     }
 }
 
-/// Builds base/additive mesh groups for every leaf control cell.
+/// Builds base/additive mesh groups for a camera-selected terrain cut.
 pub(crate) fn build_mesh_groups(
     cells: &[TerrainCell],
-    geometry: &TerrainGeometry<'_>,
-    setup: &MaterialSetup,
-    bitmaps: &BitmapGrid<'_>,
-    lightmaps: &[TerrainLightmapPlacement],
-    origin_raw: RawPosition,
+    blocks: &[GeometryBlockData],
+    context: &MeshInputs<'_>,
 ) -> Result<Vec<TerrainMeshGroup>, WorldError> {
-    let context = MeshContext {
-        setup,
-        bitmaps,
-        lightmaps,
-        origin_raw,
-    };
     let mut groups = Vec::new();
 
     for cell in cells {
-        build_cell_groups(cell, geometry, &context, &mut groups)?;
+        build_cell_groups(cell, blocks, context, &mut groups)?;
     }
 
     Ok(groups)
 }
 
-/// Decodes one leaf cell and appends each unique material layer group.
+/// Decodes one selected cell and appends each unique material layer group.
 fn build_cell_groups(
     cell: &TerrainCell,
-    geometry: &TerrainGeometry<'_>,
-    context: &MeshContext<'_>,
+    blocks: &[GeometryBlockData],
+    context: &MeshInputs<'_>,
     groups: &mut Vec<TerrainMeshGroup>,
 ) -> Result<(), WorldError> {
-    let block = cell_block(cell, geometry)?;
+    let block = cell_block(cell, blocks)?;
     let decoded = decode_vertices(cell, block, context)?;
     let triangles = cell_triangles(block, cell.orientation);
     let materials = collect_materials(&decoded, &triangles);
@@ -208,6 +213,7 @@ fn build_cell_groups(
         context,
         decoded: &decoded,
         triangles: &triangles,
+        group_a_count: block.group_a_count,
         covariance,
         first: true,
         lightmap_emitted: false,
@@ -220,23 +226,23 @@ fn build_cell_groups(
     Ok(())
 }
 
-/// Resolves and returns the geometry block owned by one leaf cell.
-fn cell_block<'a, 'b>(
+/// Resolves and returns the owned geometry block referenced by one cell.
+fn cell_block<'a>(
     cell: &TerrainCell,
-    geometry: &'a TerrainGeometry<'b>,
-) -> Result<&'a TerrainGeometryBlock<'b>, WorldError> {
-    let offset = cell.geometry_offset.ok_or_else(|| {
+    blocks: &'a [GeometryBlockData],
+) -> Result<&'a GeometryBlockData, WorldError> {
+    let index = cell.geometry_block_index.ok_or_else(|| {
         WorldError::terrain(
             "terrain/terrain.cmd",
-            format!("leaf cell {} has no geometry offset", cell.index),
+            format!("cell {} has no geometry block index", cell.index),
         )
     })?;
 
-    geometry.block_at(offset as usize).ok_or_else(|| {
+    blocks.get(index).ok_or_else(|| {
         WorldError::terrain(
             "terrain/terrain.cmd",
             format!(
-                "leaf cell {} offset {offset} is not a block start",
+                "cell {} geometry block index {index} is out of range",
                 cell.index
             ),
         )
@@ -244,19 +250,17 @@ fn cell_block<'a, 'b>(
 }
 
 /// Collects source-wound vertex-index triples for every triangle in the block.
-fn cell_triangles(block: &TerrainGeometryBlock<'_>, orientation: u8) -> Vec<[usize; 3]> {
+fn cell_triangles(block: &GeometryBlockData, orientation: u8) -> Vec<[usize; 3]> {
     block
-        .triangles()
+        .triangles
         .iter()
         .map(|triangle| {
-            let indices = triangle.indices();
-
             orient_triangle(
                 orientation,
                 [
-                    usize::from(indices[0]),
-                    usize::from(indices[1]),
-                    usize::from(indices[2]),
+                    usize::from(triangle.first),
+                    usize::from(triangle.second),
+                    usize::from(triangle.third),
                 ],
             )
         })

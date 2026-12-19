@@ -1,7 +1,7 @@
 //! Terrain file loading and scene assembly from parsed terrain inputs.
 
 use igix_assets::{ResourceStore, SharedBytes};
-use igix_core::RawPosition;
+use igix_core::{RawPosition, RenderPosition};
 use igix_formats_terrain::{
     BitmapGrid, HeightGrid, TerrainControlTree, TerrainGeometry, TerrainLightmaps,
 };
@@ -11,12 +11,19 @@ use crate::error::WorldError;
 use crate::material::TerrainPassStates;
 use crate::texture::{Rgba8, SceneTexture, decode_terrain_atlas};
 
-use super::{TerrainMeshGroup, TerrainScene, control, discards, lightmaps, materials, mesh};
+use super::source::{GeometryBlockData, TerrainSourceParts};
+use super::{
+    TERRAIN_LOD_GRID_SIZE, TerrainMeshGroup, TerrainScene, TerrainSource, control, discards,
+    lightmaps, materials,
+};
 
 /// Terrain outputs and measured structural counters for world statistics.
 pub(crate) struct TerrainLoad {
-    /// Assembled static terrain scene.
+    /// Assembled terrain scene with the spawn-camera LOD cut.
     pub scene: TerrainScene,
+
+    /// Owned terrain source retained for camera-relative LOD rebuilds.
+    pub source: TerrainSource,
 
     /// Decoded 128x128 terrain atlas textures.
     pub textures: Vec<SceneTexture>,
@@ -106,8 +113,8 @@ pub(crate) fn load_terrain(
     store: &ResourceStore,
     level_path: &str,
     origin_raw: RawPosition,
+    spawn_position: RenderPosition,
     palette: &[Rgba8],
-    render_bounds: &crate::geometry::AxisAlignedBounds,
 ) -> Result<TerrainLoad, WorldError> {
     let files = read_terrain_files(store, level_path)?;
     let parsed = parse_terrain(&files)?;
@@ -121,8 +128,15 @@ pub(crate) fn load_terrain(
         ));
     }
 
-    AssembleOutput::build(mission, &parsed, palette, origin_raw, render_bounds)
-        .map(|output| output.load)
+    AssembleOutput::build(
+        mission,
+        &parsed,
+        &files,
+        palette,
+        origin_raw,
+        spawn_position,
+    )
+    .map(|output| output.load)
 }
 
 /// Reads all required and optional loose terrain files from the resource store.
@@ -240,9 +254,10 @@ impl AssembleOutput {
     fn build(
         mission: &MissionData,
         parsed: &ParsedTerrain<'_>,
+        files: &TerrainFiles,
         palette: &[Rgba8],
         origin_raw: RawPosition,
-        render_bounds: &crate::geometry::AxisAlignedBounds,
+        spawn_position: RenderPosition,
     ) -> Result<Self, WorldError> {
         let material_setup = materials::build_materials(
             mission,
@@ -252,21 +267,24 @@ impl AssembleOutput {
         )?;
         let lightmap_setup = lightmaps::build_lightmaps(mission, &parsed.lightmaps, palette)?;
         let discard_placements = discards::build_discards(mission)?;
-        let control = control::build_cells(
-            &parsed.tree,
-            &parsed.geometry,
-            &discard_placements,
+        let control = control::build_cells(&parsed.tree, &parsed.geometry, origin_raw)?;
+        let blocks: Vec<GeometryBlockData> = parsed
+            .geometry
+            .blocks()
+            .iter()
+            .map(GeometryBlockData::from_parsed)
+            .collect();
+        let source = TerrainSource::new(TerrainSourceParts {
             origin_raw,
-            render_bounds,
-        )?;
-        let mesh_groups = mesh::build_mesh_groups(
-            &control.render_cells,
-            &parsed.geometry,
-            &material_setup,
-            &parsed.bitmaps,
-            &lightmap_setup.placements,
-            origin_raw,
-        )?;
+            control_bytes: files.ctr.to_vec(),
+            bitmap_bytes: files.bit.to_vec(),
+            height_bytes: files.hmp.as_ref().map(|bytes| bytes.to_vec()),
+            blocks,
+            material_setup: material_setup.clone(),
+            lightmaps: lightmap_setup.placements.clone(),
+            discards: discard_placements.clone(),
+        });
+        let mesh_groups = source.build_cut(spawn_position, TERRAIN_LOD_GRID_SIZE)?;
         let (mesh_group_count, mesh_triangle_count) = count_mesh_groups(&mesh_groups);
         let totals = BlockTotals::measure(&parsed.geometry);
         let textures = parsed.textures.clone();
@@ -284,6 +302,7 @@ impl AssembleOutput {
                     lightmaps: lightmap_setup.placements,
                     pass_states: TerrainPassStates::baseline(),
                 },
+                source,
                 textures,
                 lightmap_textures: lightmap_setup.textures,
                 control_cell_count: control.control_cell_count,
