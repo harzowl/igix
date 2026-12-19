@@ -6,7 +6,7 @@ mod tree;
 
 use std::collections::{BTreeMap, HashMap};
 
-use igix_assets::{AssetErrorKind, ResourceStore, SharedBytes};
+use igix_assets::{ResourceStore, SharedBytes};
 use igix_formats_ilff::ResourceArchive;
 use igix_mission::{LightmapInfoRecord, MissionData};
 
@@ -152,11 +152,9 @@ fn read_olm_archive(
     store: &ResourceStore,
     archive_path: &str,
 ) -> Result<Option<SharedBytes>, WorldError> {
-    match store.read_loose(archive_path) {
-        Ok(bytes) => Ok(Some(bytes)),
-        Err(error) if error.kind() == AssetErrorKind::MissingFile => Ok(None),
-        Err(error) => Err(WorldError::from_asset(&error)),
-    }
+    store
+        .read_loose_optional(archive_path)
+        .map_err(|error| WorldError::from_asset(&error))
 }
 
 /// Builds placement identity from task, model-instance index and attachment path.

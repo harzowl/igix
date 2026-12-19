@@ -198,6 +198,16 @@ fn level3_terrain_discards_cut_underground_access_holes() {
 
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
+fn level2_static_world_assembles_without_optional_height_grid() {
+    let scene = world_scene("location0/level2");
+
+    assert!(scene.terrain.height_maps.is_empty());
+    assert_eq!(scene.stats.terrain_height_map_count, 0);
+    assert_eq!(scene.stats.warning_count + scene.stats.error_count, 0);
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
 fn level3_interior_buildings_bind_multi_model_lightmap_sets() {
     let scene = level3_world_scene();
 

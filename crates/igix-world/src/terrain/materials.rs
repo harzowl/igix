@@ -2,7 +2,7 @@
 
 use igix_core::RawPosition;
 use igix_formats_terrain::{BitmapGrid, GridEntry, HeightGrid};
-use igix_mission::{MissionData, TerrainMaterial, TerrainTileMap};
+use igix_mission::{HeightMapTask, MissionData, TerrainMaterial, TerrainTileMap};
 
 pub(crate) use super::projection::{MaterialProjection, project_material, round_half_away};
 use crate::error::WorldError;
@@ -52,7 +52,7 @@ pub struct ModifierSampler {
 pub(crate) fn build_materials(
     mission: &MissionData,
     bitmaps: &BitmapGrid<'_>,
-    heights: &HeightGrid<'_>,
+    heights: Option<&HeightGrid<'_>>,
     terrain_texture_count: usize,
 ) -> Result<MaterialSetup, WorldError> {
     let (tile_maps, materials) = validate_tables(mission, terrain_texture_count)?;
@@ -66,12 +66,7 @@ pub(crate) fn build_materials(
         samplers.push(sampler);
     }
 
-    let height_maps = mission
-        .height_maps
-        .iter()
-        .enumerate()
-        .map(|(task_index, task)| build_heightmap(task_index, task, heights))
-        .collect::<Result<Vec<_>, _>>()?;
+    let height_maps = build_heightmaps(&mission.height_maps, heights)?;
 
     Ok(MaterialSetup {
         tile_maps,
@@ -81,6 +76,30 @@ pub(crate) fn build_materials(
         samplers,
         terrain_texture_count,
     })
+}
+
+/// Builds snapped heightmap placements when a height grid is available.
+fn build_heightmaps(
+    tasks: &[HeightMapTask],
+    heights: Option<&HeightGrid<'_>>,
+) -> Result<Vec<TerrainHeightMapPlacement>, WorldError> {
+    let mut placements = Vec::with_capacity(tasks.len());
+
+    for (task_index, task) in tasks.iter().enumerate() {
+        let Some(heights) = heights else {
+            return Err(WorldError::terrain(
+                "terrain/terrain.hmp",
+                format!(
+                    "height slot {} is absent without terrain.hmp",
+                    task.bitmap_id
+                ),
+            ));
+        };
+
+        placements.push(build_heightmap(task_index, task, heights)?);
+    }
+
+    Ok(placements)
 }
 
 /// Validates and snaps one texture modifier task into public and internal forms.
