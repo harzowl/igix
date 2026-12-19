@@ -16,6 +16,7 @@ pub(super) const MIN_POLYLINE_PIECE: f64 = 1.0e-9;
 const COUPLER_TOLERANCE: f64 = 1.0e-7;
 
 /// One sampled railroad polyline with cached arc-length intervals.
+#[derive(Debug, Clone, PartialEq)]
 pub(super) struct RailPath {
     /// Raw-space polyline vertices in waypoint order.
     points: Vec<[f64; 3]>,

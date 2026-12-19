@@ -7,6 +7,7 @@ mod load;
 mod mesh;
 mod placement;
 mod skin;
+pub(crate) use skin::{AnimationSet, ModelSkin};
 
 use igix_core::{RawPosition, RenderPosition};
 

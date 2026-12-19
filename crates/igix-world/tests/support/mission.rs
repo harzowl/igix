@@ -243,5 +243,8 @@ pub fn default_mission() -> MissionData {
         fences: Vec::new(),
         static_models: Vec::new(),
         trains: Vec::new(),
+        patrol_paths: Vec::default(),
+        patrol_commands: Vec::default(),
+        human_ai: Vec::default(),
     }
 }

@@ -1,98 +1,228 @@
-//! Static first-frame skeleton pose evaluation and vertex skinning.
+//! Skeleton hierarchy evaluation and keyframe quaternion sampling.
 
-use igix_core::RenderPosition;
-use igix_formats_mef::{MefModel, VertexExtra};
+use crate::geometry::SceneRotation;
 
-use crate::error::WorldError;
-use crate::geometry::SceneNormal;
+use super::{AnimationClip, AnimationSet, RawVector, RotationTrack};
 
-use super::super::mesh::RAW_UNITS_PER_METRE;
-use super::AnimationSet;
+/// Row-major 3x3 rotation matrix with named row vectors.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct BoneRotation {
+    /// Transforms local X components into parent-space components.
+    pub(super) x_row: RawVector,
+
+    /// Transforms local Y components into parent-space components.
+    pub(super) y_row: RawVector,
+
+    /// Transforms local Z components into parent-space components.
+    pub(super) z_row: RawVector,
+}
 
 /// One posed bone rotation and translation in model-local raw units.
-#[derive(Clone, Copy)]
-struct BonePose {
+#[derive(Debug, Clone, Copy)]
+pub(super) struct BonePose {
     /// Row-major rotation matrix.
-    rotation: [f32; 9],
+    pub(super) rotation: BoneRotation,
 
     /// World-space bone origin in raw model units.
-    position: [f32; 3],
+    pub(super) position: RawVector,
 }
 
-/// One skinned base vertex in model-local engine space.
-pub(crate) struct PosedSkinnedVertex {
-    /// Posed position in model-local engine metres.
-    pub position: RenderPosition,
-
-    /// Posed normal in model-local engine coordinates.
-    pub normal: SceneNormal,
+/// Builds one raw-space vector from scalar components.
+pub(super) fn raw_vector(x: f32, y: f32, z: f32) -> RawVector {
+    RawVector { x, y, z }
 }
 
-/// Poses every base vertex of a format-1 model with the selected stand clip.
-pub(crate) fn pose_skinned_vertices(
-    model: &MefModel<'_>,
+/// Evaluates the skeleton hierarchy for one clip at a clip-local time.
+pub(super) fn evaluate_bone_poses(
     set: &AnimationSet,
-    stand_animation: i32,
-    input: &str,
-) -> Result<Vec<PosedSkinnedVertex>, WorldError> {
-    let base_count = usize::try_from(model.geometry_counts().base_vertex_count())
-        .unwrap_or_default()
-        .min(model.vertices().len());
+    clip_id: i32,
+    time_seconds: f32,
+) -> Vec<BonePose> {
+    let rotations = sample_clip_rotations(set, clip_id, time_seconds);
 
-    if base_count != model.geometry_counts().base_vertex_count() as usize {
-        return Err(WorldError::format(
-            input,
-            Some(0),
-            "base vertex count exceeds decoded VRTX records",
-        ));
+    evaluate_with_rotations(set, &rotations)
+}
+
+/// Evaluates the hierarchy at time zero for a requested clip id.
+pub(super) fn evaluate_default_poses(set: &AnimationSet, clip_id: i32) -> Vec<BonePose> {
+    evaluate_bone_poses(set, clip_id, 0.0)
+}
+
+/// Samples local rotation quaternions for every bone in one clip.
+fn sample_clip_rotations(
+    set: &AnimationSet,
+    clip_id: i32,
+    time_seconds: f32,
+) -> Vec<SceneRotation> {
+    let Some(clip) = set.clip(clip_id) else {
+        return vec![SceneRotation::identity(); set.parents.len()];
+    };
+    let local_time = clip_local_time(clip, time_seconds);
+
+    clip.tracks
+        .iter()
+        .map(|track| sample_track(track, local_time, clip))
+        .collect()
+}
+
+/// Wraps cyclic clip time and clamps one-shot clip time into its duration.
+fn clip_local_time(clip: &AnimationClip, time_seconds: f32) -> f32 {
+    if !time_seconds.is_finite() {
+        return 0.0;
     }
 
-    let poses = evaluate_poses(set, stand_animation);
-    let mut skinned = skin_base_vertices(model, &poses, base_count, input)?;
+    if clip.cyclic && clip.duration > 0.0 {
+        return time_seconds.rem_euclid(clip.duration);
+    }
 
-    apply_extra_influences(model, &poses, base_count, &mut skinned.positions, input)?;
-
-    Ok(skinned
-        .positions
-        .into_iter()
-        .zip(skinned.normals)
-        .map(|(position, normal)| convert_posed_vertex(position, normal))
-        .collect())
+    time_seconds.clamp(0.0, clip.duration.max(0.0))
 }
 
-/// Base-vertex skinning output split into positions and normals.
-struct SkinnedBase {
-    /// Raw-space positions after single-bone skinning.
-    positions: Vec<[f32; 3]>,
+/// Samples one bone track with linear shortest-path quaternion interpolation.
+fn sample_track(track: &RotationTrack, time: f32, clip: &AnimationClip) -> SceneRotation {
+    let keys = &track.keys;
 
-    /// Raw-space normals after bone rotation.
-    normals: Vec<[f32; 3]>,
+    if keys.is_empty() {
+        return SceneRotation::identity();
+    }
+
+    let first = keys[0];
+    let last = keys[keys.len() - 1];
+
+    if keys.len() == 1 || time <= first.time {
+        return first.rotation;
+    }
+
+    if time >= last.time {
+        return last_key_sample(clip, keys, time);
+    }
+
+    for pair in keys.windows(2) {
+        let (start, end) = (pair[0], pair[1]);
+
+        if time >= start.time && time <= end.time {
+            return interpolate_key_pair(&start, &end, time);
+        }
+    }
+
+    last.rotation
 }
 
-/// Evaluates the skeleton hierarchy into world-space bone poses.
-fn evaluate_poses(set: &AnimationSet, stand_animation: i32) -> Vec<BonePose> {
-    let clip = set.clips.get(&stand_animation);
+/// Samples a cyclic clip's closing span or clamps at the final key.
+fn last_key_sample(clip: &AnimationClip, keys: &[super::RotationKey], time: f32) -> SceneRotation {
+    let first = keys[0];
+    let last = keys[keys.len() - 1];
+
+    if !clip.cyclic || clip.duration <= last.time {
+        return last.rotation;
+    }
+
+    let span = (clip.duration - last.time).max(1.0e-5);
+    let alpha = ((time - last.time) / span).clamp(0.0, 1.0);
+
+    slerp(last.rotation, first.rotation, alpha)
+}
+
+/// Interpolates between two adjacent rotation keys.
+fn interpolate_key_pair(
+    start: &super::RotationKey,
+    end: &super::RotationKey,
+    time: f32,
+) -> SceneRotation {
+    let span = end.time - start.time;
+
+    if span <= 1.0e-6 {
+        return end.rotation;
+    }
+
+    slerp(start.rotation, end.rotation, (time - start.time) / span)
+}
+
+/// Spherical interpolates two quaternions along the shortest arc.
+fn slerp(left: SceneRotation, right: SceneRotation, alpha: f32) -> SceneRotation {
+    let left = normalize_quaternion(left);
+    let mut right = normalize_quaternion(right);
+    let mut dot = left.x * right.x + left.y * right.y + left.z * right.z + left.w * right.w;
+
+    if dot < 0.0 {
+        dot = -dot;
+        right = SceneRotation {
+            x: -right.x,
+            y: -right.y,
+            z: -right.z,
+            w: -right.w,
+        };
+    }
+
+    if dot > 0.9995 {
+        return lerp_quaternion(left, right, alpha);
+    }
+
+    let theta = dot.clamp(-1.0, 1.0).acos();
+    let sin_theta = theta.sin();
+    let scale_left = ((1.0 - alpha) * theta).sin() / sin_theta;
+    let scale_right = (alpha * theta).sin() / sin_theta;
+
+    SceneRotation {
+        x: left.x * scale_left + right.x * scale_right,
+        y: left.y * scale_left + right.y * scale_right,
+        z: left.z * scale_left + right.z * scale_right,
+        w: left.w * scale_left + right.w * scale_right,
+    }
+}
+
+/// Linearly blends nearly parallel quaternion keys and normalizes.
+fn lerp_quaternion(left: SceneRotation, right: SceneRotation, alpha: f32) -> SceneRotation {
+    normalize_quaternion(SceneRotation {
+        x: left.x + (right.x - left.x) * alpha,
+        y: left.y + (right.y - left.y) * alpha,
+        z: left.z + (right.z - left.z) * alpha,
+        w: left.w + (right.w - left.w) * alpha,
+    })
+}
+
+/// Normalizes a quaternion, returning identity for degenerate input.
+fn normalize_quaternion(quaternion: SceneRotation) -> SceneRotation {
+    let magnitude = (quaternion.x * quaternion.x
+        + quaternion.y * quaternion.y
+        + quaternion.z * quaternion.z
+        + quaternion.w * quaternion.w)
+        .sqrt();
+
+    if magnitude <= 1.0e-12 {
+        return SceneRotation::identity();
+    }
+
+    SceneRotation {
+        x: quaternion.x / magnitude,
+        y: quaternion.y / magnitude,
+        z: quaternion.z / magnitude,
+        w: quaternion.w / magnitude,
+    }
+}
+
+/// Evaluates hierarchical bone poses from sampled local rotations.
+fn evaluate_with_rotations(set: &AnimationSet, rotations: &[SceneRotation]) -> Vec<BonePose> {
     let mut poses: Vec<BonePose> = Vec::with_capacity(set.parents.len());
 
     for (bone, &parent) in set.parents.iter().enumerate() {
         let (parent_rotation, parent_position) = if parent < 0 {
-            (identity_rotation(), [0.0; 3])
+            (identity_rotation(), raw_vector(0.0, 0.0, 0.0))
         } else {
             let parent_pose = poses[parent as usize];
 
             (parent_pose.rotation, parent_pose.position)
         };
         let translated = rotate(parent_rotation, set.rest_translations[bone]);
-        let position = [
-            parent_position[0] + translated[0],
-            parent_position[1] + translated[1],
-            parent_position[2] + translated[2],
-        ];
-        let local = clip
-            .and_then(|frame| frame.rotations.get(bone))
-            .map_or_else(identity_rotation, |quaternion| {
-                quaternion_to_rotation(*quaternion)
-            });
+        let position = raw_vector(
+            parent_position.x + translated.x,
+            parent_position.y + translated.y,
+            parent_position.z + translated.z,
+        );
+        let local = rotations
+            .get(bone)
+            .copied()
+            .map_or_else(identity_rotation, quaternion_to_rotation);
 
         poses.push(BonePose {
             rotation: multiply_rotation(parent_rotation, local),
@@ -103,197 +233,64 @@ fn evaluate_poses(set: &AnimationSet, stand_animation: i32) -> Vec<BonePose> {
     poses
 }
 
-/// Skins each base vertex with its single bone and trailing scale factor.
-fn skin_base_vertices(
-    model: &MefModel<'_>,
-    poses: &[BonePose],
-    base_count: usize,
-    input: &str,
-) -> Result<SkinnedBase, WorldError> {
-    let mut positions = Vec::with_capacity(base_count);
-    let mut normals = Vec::with_capacity(base_count);
-
-    for vertex in &model.vertices()[..base_count] {
-        let VertexExtra::Skin {
-            weight, bone_index, ..
-        } = vertex.extra
-        else {
-            return Err(missing_skin_fields(input));
-        };
-        let pose = bone_pose(poses, bone_index, input)?;
-        let position = transform_position(
-            pose,
-            [vertex.position.x, vertex.position.y, vertex.position.z],
-        );
-
-        positions.push([
-            position[0] * weight,
-            position[1] * weight,
-            position[2] * weight,
-        ]);
-        normals.push(rotate(
-            pose.rotation,
-            [vertex.normal.x, vertex.normal.y, vertex.normal.z],
-        ));
-    }
-
-    Ok(SkinnedBase { positions, normals })
-}
-
-/// Builds the format error for a base vertex lacking skin binding fields.
-fn missing_skin_fields(input: &str) -> WorldError {
-    WorldError::format(
-        input,
-        Some(0),
-        "format-1 base vertex is missing skin binding fields",
-    )
-}
-
-/// Accumulates extra weighted influences into their target base positions.
-fn apply_extra_influences(
-    model: &MefModel<'_>,
-    poses: &[BonePose],
-    base_count: usize,
-    positions: &mut [[f32; 3]],
-    input: &str,
-) -> Result<(), WorldError> {
-    for vertex in &model.vertices()[base_count..] {
-        let VertexExtra::Skin {
-            weight,
-            output_index,
-            bone_index,
-        } = vertex.extra
-        else {
-            continue;
-        };
-        let target = output_index as usize;
-
-        if target >= base_count {
-            continue;
-        }
-
-        let pose = bone_pose(poses, bone_index, input)?;
-        let contribution = transform_position(
-            pose,
-            [vertex.position.x, vertex.position.y, vertex.position.z],
-        );
-
-        for (channel, value) in contribution.iter().enumerate() {
-            positions[target][channel] += weight * value;
-        }
-    }
-
-    Ok(())
-}
-
-/// Applies one bone rotation and translation to a raw-space point.
-fn transform_position(pose: &BonePose, point: [f32; 3]) -> [f32; 3] {
-    let rotated = rotate(pose.rotation, point);
-
-    [
-        rotated[0] + pose.position[0],
-        rotated[1] + pose.position[1],
-        rotated[2] + pose.position[2],
-    ]
-}
-
-/// Returns one bone pose while rejecting an out-of-range skin index.
-fn bone_pose<'a>(
-    poses: &'a [BonePose],
-    bone_index: u16,
-    input: &str,
-) -> Result<&'a BonePose, WorldError> {
-    poses.get(bone_index as usize).ok_or_else(|| {
-        WorldError::format(
-            input,
-            Some(0),
-            format!("skinned model references absent bone {bone_index}"),
-        )
-    })
-}
-
-/// Converts one raw posed vertex into model-local engine coordinates.
-fn convert_posed_vertex(position: [f32; 3], normal: [f32; 3]) -> PosedSkinnedVertex {
-    PosedSkinnedVertex {
-        position: RenderPosition {
-            x: position[0] / RAW_UNITS_PER_METRE,
-            y: position[2] / RAW_UNITS_PER_METRE,
-            z: -position[1] / RAW_UNITS_PER_METRE,
-        },
-        normal: SceneNormal {
-            x: normal[0],
-            y: normal[2],
-            z: -normal[1],
-        }
-        .normalized(),
+/// Returns the identity 3x3 rotation matrix.
+pub(super) fn identity_rotation() -> BoneRotation {
+    BoneRotation {
+        x_row: raw_vector(1.0, 0.0, 0.0),
+        y_row: raw_vector(0.0, 1.0, 0.0),
+        z_row: raw_vector(0.0, 0.0, 1.0),
     }
 }
 
-/// Returns the identity 3x3 row-major rotation matrix.
-fn identity_rotation() -> [f32; 9] {
-    [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
-}
+/// Converts one stored quaternion into a row-major rotation matrix.
+fn quaternion_to_rotation(quaternion: SceneRotation) -> BoneRotation {
+    let q = normalize_quaternion(quaternion);
+    let (xx, yy, zz) = (q.x * q.x, q.y * q.y, q.z * q.z);
+    let (xy, xz, xw) = (q.x * q.y * 2.0, q.x * q.z * 2.0, q.x * q.w * 2.0);
+    let (yz, yw, zw) = (q.y * q.z * 2.0, q.y * q.w * 2.0, q.z * q.w * 2.0);
 
-/// Converts one `[x, y, z, w]` quaternion into a row-major rotation matrix.
-fn quaternion_to_rotation(quaternion: [f32; 4]) -> [f32; 9] {
-    let [x, y, z, w] = quaternion;
-    let magnitude = (x * x + y * y + z * z + w * w).sqrt();
-
-    if magnitude <= 1.0e-12 {
-        return identity_rotation();
+    BoneRotation {
+        x_row: raw_vector(1.0 - (yy + zz) * 2.0, xy - zw, xz + yw),
+        y_row: raw_vector(xy + zw, 1.0 - (xx + zz) * 2.0, yz - xw),
+        z_row: raw_vector(xz - yw, yz + xw, 1.0 - (xx + yy) * 2.0),
     }
-
-    let (x, y, z, w) = (x / magnitude, y / magnitude, z / magnitude, w / magnitude);
-    let (xx, yy, zz) = (x * x, y * y, z * z);
-    let (xy, xz, xw) = (x * y * 2.0, x * z * 2.0, x * w * 2.0);
-    let (yz, yw, zw) = (y * z * 2.0, y * w * 2.0, z * w * 2.0);
-
-    [
-        1.0 - (yy + zz) * 2.0,
-        xy - zw,
-        xz + yw,
-        xy + zw,
-        1.0 - (xx + zz) * 2.0,
-        yz - xw,
-        xz - yw,
-        yz + xw,
-        1.0 - (xx + yy) * 2.0,
-    ]
 }
 
 /// Multiplies two row-major 3x3 rotation matrices.
-fn multiply_rotation(left: [f32; 9], right: [f32; 9]) -> [f32; 9] {
-    let left_rows = left.as_chunks::<3>().0;
-    let right_rows = right.as_chunks::<3>().0;
-    let mut output = [0.0; 9];
+fn multiply_rotation(left: BoneRotation, right: BoneRotation) -> BoneRotation {
+    let column0 = raw_vector(right.x_row.x, right.y_row.x, right.z_row.x);
+    let column1 = raw_vector(right.x_row.y, right.y_row.y, right.z_row.y);
+    let column2 = raw_vector(right.x_row.z, right.y_row.z, right.z_row.z);
 
-    for row in 0..3 {
-        let columns = [
-            [right_rows[0][0], right_rows[1][0], right_rows[2][0]],
-            [right_rows[0][1], right_rows[1][1], right_rows[2][1]],
-            [right_rows[0][2], right_rows[1][2], right_rows[2][2]],
-        ];
-
-        for column in 0..3 {
-            output[row * 3 + column] = dot3(left_rows[row], columns[column]);
-        }
+    BoneRotation {
+        x_row: raw_vector(
+            dot3(left.x_row, column0),
+            dot3(left.x_row, column1),
+            dot3(left.x_row, column2),
+        ),
+        y_row: raw_vector(
+            dot3(left.y_row, column0),
+            dot3(left.y_row, column1),
+            dot3(left.y_row, column2),
+        ),
+        z_row: raw_vector(
+            dot3(left.z_row, column0),
+            dot3(left.z_row, column1),
+            dot3(left.z_row, column2),
+        ),
     }
-
-    output
 }
 
 /// Rotates one raw-space vector by a row-major 3x3 matrix.
-fn rotate(matrix: [f32; 9], vector: [f32; 3]) -> [f32; 3] {
-    let rows = matrix.as_chunks::<3>().0;
-
-    [
-        dot3(rows[0], vector),
-        dot3(rows[1], vector),
-        dot3(rows[2], vector),
-    ]
+pub(super) fn rotate(matrix: BoneRotation, vector: RawVector) -> RawVector {
+    raw_vector(
+        dot3(matrix.x_row, vector),
+        dot3(matrix.y_row, vector),
+        dot3(matrix.z_row, vector),
+    )
 }
 
-/// Returns the dot product of two three-component vectors.
-fn dot3(left: [f32; 3], right: [f32; 3]) -> f32 {
-    left[0] * right[0] + left[1] * right[1] + left[2] * right[2]
+/// Returns the dot product of two raw three-component vectors.
+fn dot3(left: RawVector, right: RawVector) -> f32 {
+    left.x * right.x + left.y * right.y + left.z * right.z
 }

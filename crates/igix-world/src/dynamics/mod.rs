@@ -1,0 +1,242 @@
+//! Runtime character animation, look aiming, locomotion and vehicle/train motion.
+
+mod build;
+mod motion;
+mod patrol;
+mod sample;
+
+#[cfg(test)]
+mod tests;
+
+use std::sync::Arc;
+
+use igix_core::RenderPosition;
+use igix_mission::MotionAxes;
+
+use crate::geometry::{SceneDirection, SceneRotation, SceneTransform};
+use crate::model::{AnimationSet, ModelSkin};
+use crate::static_objects::TrainConsistPlan;
+
+pub(crate) use build::build_dynamics;
+
+/// One dynamic placement transform and optional posed character sections.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DynamicPlacementUpdate {
+    /// Index into `WorldScene::placements`.
+    pub placement_index: usize,
+
+    /// Sampled render-local placement transform.
+    pub transform: SceneTransform,
+
+    /// Posed section vertex positions when the placement is a skinned character.
+    pub sections: Vec<Vec<RenderPosition>>,
+}
+
+/// One dynamic placement descriptor sorted by placement index.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct DynamicPlacement {
+    /// Index into `WorldScene::placements`.
+    pub(super) placement_index: usize,
+
+    /// Static placement transform used as the motion origin.
+    pub(super) initial: SceneTransform,
+
+    /// Runtime behavior driving this placement.
+    pub(super) behavior: PlacementBehavior,
+}
+
+/// Runtime behavior attached to one dynamic placement.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) enum PlacementBehavior {
+    /// Skinned character with walk clip playback and optional patrol/look behavior.
+    Character {
+        /// Character rig, clip, patrol and look state.
+        behavior: CharacterBehavior,
+    },
+
+    /// Vehicle driven along its authored forward axis by original thrust.
+    Vehicle {
+        /// Vehicle forward axis and speed.
+        behavior: VehicleBehavior,
+    },
+
+    /// Rotating object with angular velocity and acceleration.
+    Rotating {
+        /// Rotating-object angular state.
+        behavior: RotatingBehavior,
+    },
+
+    /// Stationary gun or gun holder tracking the viewer inside its side limit.
+    Turret {
+        /// Turret tracking state and limit.
+        behavior: TurretBehavior,
+    },
+
+    /// Train car driven by a consist plan.
+    Train,
+}
+
+/// Character animation and movement state.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct CharacterBehavior {
+    /// Shared model mesh index.
+    pub(super) mesh_index: usize,
+
+    /// Skeleton animation set index.
+    pub(super) skeleton_index: usize,
+
+    /// Resolved stand clip identifier.
+    pub(super) clip_id: i32,
+
+    /// Per-placement time offset in seconds.
+    pub(super) phase: f32,
+
+    /// Optional closed-form patrol movement along the authored forward axis.
+    pub(super) patrol: Option<PatrolBehavior>,
+
+    /// Whether to turn toward the viewer when stationary.
+    pub(super) look_aim: bool,
+}
+
+/// Ping-pong patrol motion along the authored character forward axis.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct PatrolBehavior {
+    /// Unit forward X component in render-local space.
+    pub(super) forward_x: f32,
+
+    /// Unit forward Z component in render-local space.
+    pub(super) forward_z: f32,
+
+    /// Maximum forward distance from the authored position in metres.
+    pub(super) half_length: f32,
+
+    /// Moving speed in metres per second.
+    pub(super) speed: f32,
+}
+
+/// Vehicle forward motion state.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct VehicleBehavior {
+    /// Unit forward X component from the initial placement orientation.
+    pub(super) forward_x: f32,
+
+    /// Unit forward Z component from the initial placement orientation.
+    pub(super) forward_z: f32,
+
+    /// Signed forward speed in metres per second.
+    pub(super) speed: f32,
+}
+
+/// Rotating-object angular state.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct RotatingBehavior {
+    /// Initial angular velocity around raw model axes in degrees per second.
+    pub(super) velocity: MotionAxes,
+
+    /// Angular acceleration around raw model axes in degrees per second squared.
+    pub(super) acceleration: MotionAxes,
+}
+
+/// Turret tracking state and side-angle limit.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct TurretBehavior {
+    /// Initial world yaw in radians.
+    pub(super) initial_yaw: f32,
+
+    /// Maximum absolute yaw deviation in radians.
+    pub(super) yaw_limit: f32,
+}
+
+/// Runtime train consist bound to final sorted placement indices.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct TrainBinding {
+    /// Train rail and coupling sampling plan.
+    pub(super) plan: TrainConsistPlan,
+
+    /// Final placement index for each car in consist order.
+    pub(super) placement_indices: Vec<usize>,
+}
+
+/// Immutable dynamic scene data retained by `WorldScene`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct SceneDynamics {
+    /// Parsed skeleton animation sets in skeleton-id order.
+    pub(super) animation_sets: Vec<Arc<AnimationSet>>,
+
+    /// Raw skin data indexed by model mesh index.
+    pub(super) skins: Vec<Option<Arc<ModelSkin>>>,
+
+    /// Dynamic placements sorted by final placement index.
+    pub(super) placements: Vec<DynamicPlacement>,
+
+    /// Runtime train consist bindings.
+    pub(super) trains: Vec<TrainBinding>,
+}
+
+impl SceneDynamics {
+    /// Reports whether one placement requires separate runtime entity transforms.
+    #[must_use]
+    pub fn is_dynamic_placement(&self, placement_index: usize) -> bool {
+        self.placements
+            .binary_search_by_key(&placement_index, |placement| placement.placement_index)
+            .is_ok()
+    }
+
+    /// Returns the authored placement transform for one dynamic placement.
+    #[must_use]
+    pub fn initial_transform(&self, placement_index: usize) -> Option<SceneTransform> {
+        self.placements
+            .binary_search_by_key(&placement_index, |placement| placement.placement_index)
+            .ok()
+            .map(|index| self.placements[index].initial)
+    }
+
+    /// Returns the number of placements driven by runtime motion or animation.
+    #[must_use]
+    pub fn dynamic_placement_count(&self) -> usize {
+        self.placements.len()
+    }
+
+    /// Returns the number of train carriages bound to runtime consist plans.
+    #[must_use]
+    pub fn train_car_count(&self) -> usize {
+        self.trains
+            .iter()
+            .map(|binding| binding.placement_indices.len())
+            .sum()
+    }
+
+    /// Returns the number of skinned character placements with runtime animation.
+    #[must_use]
+    pub fn animated_character_count(&self) -> usize {
+        self.placements
+            .iter()
+            .filter(|placement| matches!(placement.behavior, PlacementBehavior::Character { .. }))
+            .count()
+    }
+
+    /// Returns a unit rotation around engine Y for a world direction.
+    pub(super) fn yaw_for_direction(x: f32, z: f32) -> SceneRotation {
+        SceneRotation::from_raw_angles(igix_mission::OrientationAngles {
+            first: 0.0,
+            second: 0.0,
+            third: (-z).atan2(x),
+        })
+    }
+}
+
+/// Rotates local +X by an initial transform into normalized XZ forward axes.
+pub(super) fn forward_axes(initial: SceneTransform) -> Option<(f32, f32)> {
+    let forward = initial.rotation.rotate_direction(SceneDirection {
+        x: 1.0,
+        y: 0.0,
+        z: 0.0,
+    });
+    let length = forward.x.hypot(forward.z);
+
+    if length <= 1.0e-5 {
+        return None;
+    }
+
+    Some((forward.x / length, forward.z / length))
+}
