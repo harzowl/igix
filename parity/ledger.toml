@@ -1269,7 +1269,7 @@ implementation = [
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-world/src/model/mesh.rs::tests::transparent_textures_use_sprite_blending" },
-  { tier = "unit", reference = "crates/igix-render/src/tests/material.rs::sprite_model_sections_blend_without_depth_writes" },
+  { tier = "unit", reference = "crates/igix-render/src/tests/material.rs::sprite_model_sections_write_depth_and_discard_transparent_texels" },
   { tier = "unit", reference = "crates/igix-render/src/tests/material.rs::material_modes_and_depth_bias_order_match_legacy_passes" },
   { tier = "unit", reference = "crates/igix-render/src/tests/material.rs::model_uniform_maps_lighting_alpha_test_and_fog_flags" },
   { tier = "unit", reference = "crates/igix-render/src/tests/shaders.rs::shader_sources_declare_material_bindings_and_legacy_features" },

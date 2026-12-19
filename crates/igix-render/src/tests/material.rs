@@ -63,16 +63,16 @@ fn material_modes_and_depth_bias_order_match_legacy_passes() {
 }
 
 #[test]
-fn sprite_model_sections_blend_without_depth_writes() {
+fn sprite_model_sections_write_depth_and_discard_transparent_texels() {
     let scene = fixture::synthetic_scene();
     let lighting = ModelLighting::from_world(&scene);
     let state = MaterialDrawState::model_sprite();
 
     assert_eq!(state.blend, BlendMode::AlphaBlend);
     assert_eq!(state.cull, CullMode::Back);
-    assert_eq!(state.alpha_test, AlphaTest::Disabled);
+    assert_eq!(state.alpha_test, AlphaTest::Greater { threshold: 0 });
     assert!(state.depth_test);
-    assert!(!state.depth_write);
+    assert!(state.depth_write);
     assert!(state.fog_enabled);
     assert!(state.lighting_enabled);
 
@@ -84,7 +84,8 @@ fn sprite_model_sections_blend_without_depth_writes() {
     );
 
     assert_eq!(material.alpha_mode(), AlphaMode::Blend);
-    assert!(material.uniform().alpha.y < 0.5);
+    assert!(material.uniform().alpha.y > 0.5);
+    assert_eq!(material.uniform().alpha.x, 0.0);
 }
 
 #[test]
