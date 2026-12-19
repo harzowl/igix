@@ -7,7 +7,7 @@ use igix_core::RenderPosition;
 use igix_settings::Controls;
 
 /// Pitch clamp that keeps the view direction away from the vertical pole.
-const MAX_PITCH_RADIANS: f32 = FRAC_PI_2 - 0.01;
+pub(crate) const MAX_PITCH_RADIANS: f32 = FRAC_PI_2 - 0.01;
 
 /// One frame of camera controls sampled from keys, mouse and wheel.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -89,15 +89,22 @@ impl FreeFlyCamera {
         }
     }
 
+    /// Replaces the camera position and look angles for mode handoff.
+    pub(crate) fn set_pose(&mut self, position: RenderPosition, yaw: f32, pitch: f32) {
+        self.position = position;
+        self.yaw = normalize_yaw(yaw);
+        self.pitch = pitch.clamp(-MAX_PITCH_RADIANS, MAX_PITCH_RADIANS);
+    }
+
     /// Applies mouse look with rightward motion turning right and down looking down.
     pub(crate) fn apply_look(&mut self, delta_x: f32, delta_y: f32) {
-        if !delta_x.is_finite() || !delta_y.is_finite() {
-            return;
-        }
-
-        self.yaw = normalize_yaw(self.yaw - delta_x * self.mouse_sensitivity);
-        self.pitch = (self.pitch - delta_y * self.mouse_sensitivity)
-            .clamp(-MAX_PITCH_RADIANS, MAX_PITCH_RADIANS);
+        apply_look_angles(
+            &mut self.yaw,
+            &mut self.pitch,
+            delta_x,
+            delta_y,
+            self.mouse_sensitivity,
+        );
     }
 
     /// Adjusts the base movement speed by wheel notches within configured bounds.
@@ -137,6 +144,11 @@ impl FreeFlyCamera {
         self.boosting = input.boost;
     }
 
+    /// Returns the mouse look sensitivity in radians per relative pointer pixel.
+    pub(crate) fn mouse_sensitivity(&self) -> f32 {
+        self.mouse_sensitivity
+    }
+
     /// Returns the current render-local position in metres.
     pub(crate) fn position(&self) -> RenderPosition {
         self.position
@@ -169,22 +181,53 @@ impl FreeFlyCamera {
 
     /// Computes the unit view direction matching the renderer camera basis.
     fn view_forward(&self) -> Vec3 {
-        let (sin_yaw, cos_yaw) = self.yaw.sin_cos();
-        let (sin_pitch, cos_pitch) = self.pitch.sin_cos();
-
-        Vec3::new(sin_yaw * cos_pitch, sin_pitch, cos_yaw * cos_pitch)
+        forward_from_yaw_pitch(self.yaw, self.pitch)
     }
 
     /// Computes the horizontal right vector matching the renderer camera basis.
     fn view_right(&self) -> Vec3 {
-        let (sin_yaw, cos_yaw) = self.yaw.sin_cos();
-
-        Vec3::new(-cos_yaw, 0.0, sin_yaw)
+        right_from_yaw(self.yaw)
     }
 }
 
+/// Applies relative mouse look to yaw and pitch with a fixed sensitivity.
+pub(crate) fn apply_look_angles(
+    yaw: &mut f32,
+    pitch: &mut f32,
+    delta_x: f32,
+    delta_y: f32,
+    sensitivity: f32,
+) {
+    if !delta_x.is_finite() || !delta_y.is_finite() || !sensitivity.is_finite() {
+        return;
+    }
+
+    *yaw = normalize_yaw(*yaw - delta_x * sensitivity);
+    *pitch = (*pitch - delta_y * sensitivity).clamp(-MAX_PITCH_RADIANS, MAX_PITCH_RADIANS);
+}
+
+/// Computes a unit pitched view direction from yaw and pitch.
+pub(crate) fn forward_from_yaw_pitch(yaw: f32, pitch: f32) -> Vec3 {
+    let (sin_yaw, cos_yaw) = yaw.sin_cos();
+    let (sin_pitch, cos_pitch) = pitch.sin_cos();
+
+    Vec3::new(sin_yaw * cos_pitch, sin_pitch, cos_yaw * cos_pitch)
+}
+
+/// Computes a unit horizontal right vector from yaw.
+pub(crate) fn right_from_yaw(yaw: f32) -> Vec3 {
+    let (sin_yaw, cos_yaw) = yaw.sin_cos();
+
+    Vec3::new(-cos_yaw, 0.0, sin_yaw)
+}
+
 /// Combines forward and right axes and limits diagonal speed to unit length.
-fn combined_planar(forward: Vec3, right: Vec3, forward_axis: f32, right_axis: f32) -> Vec3 {
+pub(crate) fn combined_planar(
+    forward: Vec3,
+    right: Vec3,
+    forward_axis: f32,
+    right_axis: f32,
+) -> Vec3 {
     let mut planar = forward * sanitize_axis(forward_axis) + right * sanitize_axis(right_axis);
 
     if planar.length_squared() > 1.0 {
@@ -195,7 +238,7 @@ fn combined_planar(forward: Vec3, right: Vec3, forward_axis: f32, right_axis: f3
 }
 
 /// Replaces non-finite axis input with zero and clamps finite input to unit range.
-fn sanitize_axis(value: f32) -> f32 {
+pub(crate) fn sanitize_axis(value: f32) -> f32 {
     if value.is_finite() {
         value.clamp(-1.0, 1.0)
     } else {
@@ -204,7 +247,7 @@ fn sanitize_axis(value: f32) -> f32 {
 }
 
 /// Adds a render-local offset and converts back to the shared position type.
-fn offset_position(position: RenderPosition, offset: Vec3) -> RenderPosition {
+pub(crate) fn offset_position(position: RenderPosition, offset: Vec3) -> RenderPosition {
     let base = Vec3::new(position.x, position.y, position.z) + offset;
 
     RenderPosition {
@@ -215,7 +258,7 @@ fn offset_position(position: RenderPosition, offset: Vec3) -> RenderPosition {
 }
 
 /// Wraps an angle into the `-pi..=pi` interval for stable HUD display.
-fn normalize_yaw(angle: f32) -> f32 {
+pub(crate) fn normalize_yaw(angle: f32) -> f32 {
     let wrapped = angle.rem_euclid(TAU);
 
     if wrapped > PI { wrapped - TAU } else { wrapped }

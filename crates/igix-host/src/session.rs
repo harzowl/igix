@@ -111,6 +111,12 @@ impl ViewerSession {
     pub(crate) fn state(&self) -> &ViewerState {
         &self.state
     }
+
+    /// Returns the mutable host runtime state for mode and HUD checks.
+    #[cfg(test)]
+    pub(crate) fn state_mut(&mut self) -> &mut ViewerState {
+        &mut self.state
+    }
 }
 
 /// Validates viewer-owned numeric setting bounds before building state.

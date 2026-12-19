@@ -4,6 +4,7 @@ use igix_core::RenderPosition;
 use igix_render::RenderSceneData;
 use igix_world::WorldScene;
 
+use crate::gameplay::{CameraPerspective, CameraPose, ViewerMode};
 use crate::hud::{HudFrame, HudModel};
 use crate::tests::approx;
 use crate::tests::fixture;
@@ -15,14 +16,18 @@ fn hud_for_fixture(world: &WorldScene, render: &RenderSceneData) -> HudModel {
 
 fn frame(captured: bool) -> HudFrame {
     HudFrame {
-        position: RenderPosition {
-            x: 1.5,
-            y: -2.0,
-            z: 3.25,
+        mode: ViewerMode::Gameplay,
+        view: CameraPerspective::FirstPerson,
+        pose: CameraPose {
+            position: RenderPosition {
+                x: 1.5,
+                y: -2.0,
+                z: 3.25,
+            },
+            yaw: std::f32::consts::FRAC_PI_2,
+            pitch: 0.25,
+            speed: 12.5,
         },
-        yaw: std::f32::consts::FRAC_PI_2,
-        pitch: 0.25,
-        speed: 12.5,
         frame_time_seconds: 0.016,
         fps: 62.5,
         captured,
