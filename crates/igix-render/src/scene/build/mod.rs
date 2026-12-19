@@ -1,5 +1,7 @@
 //! Scene planning pipeline turning a static world into CPU render assets.
 
+mod batch;
+mod dynamic;
 mod images;
 mod models;
 mod sky;
@@ -37,6 +39,8 @@ pub(crate) fn build_scene(world: &WorldScene) -> RenderSceneData {
         model_lighting,
         terrain_fog,
         sky: sky.plan,
+        dynamic_placements: models.dynamic_placements,
+        dynamics: world.dynamics.clone(),
     };
     let assets = SceneAssets {
         images: textures.into_images(),
@@ -69,6 +73,7 @@ fn build_stats(
         model_section_mesh_count: models.mesh_count,
         model_section_triangle_count: models.triangle_count,
         model_placement_count: models.placement_count,
+        dynamic_placement_count: models.dynamic_placements.len(),
         model_section_entity_count: models.entity_count,
         skipped_empty_section_count: models.skipped_count,
         terrain_draw_count: terrain.draw_count,

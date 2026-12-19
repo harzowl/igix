@@ -10,6 +10,7 @@ use bevy::render::view::{
 use bevy::render::{Render, RenderApp, RenderSystems};
 use bevy::transform::TransformSystems;
 
+use crate::dynamic::{DynamicRenderState, update_dynamic_scene};
 use crate::material::{
     CloudMaterial, ModelMaterial, SkyDomeMaterial, TerrainAdditiveMaterial, TerrainBaseMaterial,
     TerrainLightmapMaterial,
@@ -43,6 +44,7 @@ impl Plugin for StaticRenderPlugin {
 
         app.init_resource::<CameraTracking>();
         app.init_resource::<CloudMaterialHandles>();
+        app.init_resource::<DynamicRenderState>();
         app.add_plugins((
             MaterialPlugin::<ModelMaterial>::default(),
             MaterialPlugin::<TerrainBaseMaterial>::default(),
@@ -52,6 +54,10 @@ impl Plugin for StaticRenderPlugin {
             MaterialPlugin::<CloudMaterial>::default(),
         ));
         app.add_systems(Startup, spawn_scene);
+        app.add_systems(
+            PostUpdate,
+            update_dynamic_scene.before(TransformSystems::Propagate),
+        );
         app.add_systems(
             PostUpdate,
             update_camera_tracking.after(TransformSystems::Propagate),

@@ -12,6 +12,9 @@ pub struct RenderStats {
     /// Number of source static model placements represented in batches.
     pub model_placement_count: usize,
 
+    /// Number of placements rendered through separate runtime entities.
+    pub dynamic_placement_count: usize,
+
     /// Number of merged model batch entities spawned.
     pub model_section_entity_count: usize,
 

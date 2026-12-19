@@ -12,6 +12,7 @@
 //! passes, a vertex-coloured dome and projected cloud layers.
 
 mod camera;
+mod dynamic;
 mod fog;
 mod image;
 mod material;

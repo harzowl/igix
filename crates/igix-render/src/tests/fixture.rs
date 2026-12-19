@@ -66,6 +66,7 @@ pub(crate) fn synthetic_scene() -> WorldScene {
         sky: sky_scene(sky_texture),
         lighting: lighting_scene(),
         stats: WorldStats::default(),
+        dynamics: igix_world::SceneDynamics::default(),
     }
 }
 
