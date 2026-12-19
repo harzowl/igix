@@ -15,6 +15,12 @@ use crate::sky::{SkyScene, build_sky};
 use crate::terrain::{TerrainScene, TerrainSource, load_terrain};
 use crate::texture::SceneTexture;
 
+/// Standing eye offset above the HumanPlayer task origin, in engine metres.
+///
+/// Provisional until playtest confirms the spawn eye height; the task origin
+/// remains the world rebasing anchor.
+const PLAYER_EYE_OFFSET_METRES: f64 = 0.69;
+
 /// Spawn anchor and initial camera orientation derived from `HumanPlayer`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlayerSpawn {
@@ -27,7 +33,7 @@ pub struct PlayerSpawn {
     /// Raw spawn position anchoring the render-local origin.
     pub source_raw: RawPosition,
 
-    /// Render-local camera translation; always the origin after anchoring.
+    /// Render-local camera translation: the anchored origin raised to standing eye height.
     pub render_position: RenderPosition,
 
     /// Initial engine camera yaw derived as raw gamma plus pi.
@@ -409,7 +415,11 @@ fn build_spawn(
 
     let origin_raw = raw_position(human.position.x, human.position.y, human.position.z);
     let origin_engine = origin_raw.to_engine();
-    let render_position = rebase_engine(origin_engine, origin_engine);
+    let eye_engine = EnginePosition {
+        y: origin_engine.y + PLAYER_EYE_OFFSET_METRES,
+        ..origin_engine
+    };
+    let render_position = rebase_engine(eye_engine, origin_engine);
     let spawn = PlayerSpawn {
         model: human.model.clone(),
         team: human.team,

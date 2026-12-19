@@ -6,7 +6,7 @@ use crate::geometry::ProvisionalMarker;
 pub(crate) static PROVISIONAL_MARKERS: &[ProvisionalMarker] = &[
     ProvisionalMarker {
         capability: "render.transforms",
-        note: "Spawn origin anchoring, raw axis mapping, full Euler order and signs, and attachment rotation-basis composition await landmark playtest.",
+        note: "Spawn origin anchoring, the provisional standing eye offset above the spawn origin, raw axis mapping, full Euler order and signs, and attachment rotation-basis composition await landmark playtest.",
     },
     ProvisionalMarker {
         capability: "terrain.material_assignment",

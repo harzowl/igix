@@ -99,7 +99,7 @@ fn assert_anchor_and_stats(scene: &WorldScene) {
         scene.spawn.render_position,
         RenderPosition {
             x: 0.0,
-            y: 0.0,
+            y: 0.69,
             z: 0.0,
         }
     );
