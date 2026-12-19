@@ -1612,11 +1612,10 @@ id = "viewer.free_fly_controls"
 title = "Free-fly viewer controls"
 area = "viewer"
 status = "provisional"
-summary = "Support default first-person gameplay mode with player movement, F2 free-fly toggle, F1 HUD toggle, F3 debug overlay and quit keys."
+summary = "Support view-relative movement, vertical movement, mouse look, boost, wheel speed adjustment, HUD toggle and quit keys."
 source_refs = ["decision:9", "docs/design/viewer-host.md"]
 implementation = [
   "crates/igix-host/src/camera.rs",
-  "crates/igix-host/src/gameplay.rs",
   "crates/igix-host/src/input.rs",
   "crates/igix-host/src/runtime/input.rs",
   "crates/igix-host/src/runtime/motion.rs",
@@ -1629,12 +1628,9 @@ tests = [
   { tier = "unit", reference = "crates/igix-host/src/tests/camera.rs::wheel_speed_adjusts_multiplicatively_within_limits" },
   { tier = "unit", reference = "crates/igix-host/src/tests/camera.rs::diagonal_movement_stays_unit_length_and_rejects_bad_delta" },
   { tier = "unit", reference = "crates/igix-host/src/tests/input.rs::escape_releases_capture_then_quits_and_q_quits_only_released" },
-  { tier = "unit", reference = "crates/igix-host/src/tests/gameplay.rs::gameplay_camera_stays_first_person_at_eye_height" },
-  { tier = "unit", reference = "crates/igix-host/src/tests/gameplay.rs::gameplay_camera_walks_runs_and_ignores_vertical_and_wheel_input" },
-  { tier = "unit", reference = "crates/igix-host/src/tests/gameplay.rs::mode_toggles_hand_off_free_fly_pose_and_restore_player" },
 ]
 provisional_notes = [
-  "Gameplay starts by default in first-person with grounded horizontal movement, look, F2 free-fly pose handoff, F1 HUD visibility and F3 debug overlay; retail control configuration has no bound view-toggle action and the player camera stays first-person; free-fly movement, look, boost, wheel clamping and quit keys are covered by pure host tests; collision, combat input and control feel await implementation and maintainer playtest.",
+  "Movement, look, boost, wheel clamping, HUD toggle and quit keys are covered by pure host tests; control feel and default speeds await maintainer playtest.",
 ]
 
 [[capability]]
@@ -1684,10 +1680,10 @@ provisional_notes = [
 
 [[capability]]
 id = "viewer.debug_hud"
-title = "Gameplay HUD and F3 debug overlay"
+title = "F1 debug HUD"
 area = "viewer"
 status = "provisional"
-summary = "Show a gameplay HUD by default and a toggleable F3 debug overlay with mission path, load summary, camera position and angles, speed, frame timing, status and capture hint."
+summary = "Show mission path, load summary, camera position and angles, speed, frame timing, status and capture hint in a toggleable Bevy UI overlay."
 source_refs = ["decision:9", "docs/design/viewer-host.md"]
 implementation = [
   "crates/igix-host/src/hud.rs",

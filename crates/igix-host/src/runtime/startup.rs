@@ -64,8 +64,11 @@ pub(crate) fn spawn_viewer_scene(
 
 /// Spawns the host-owned perspective camera with the legacy render setup.
 fn spawn_camera(commands: &mut Commands, state: &ViewerState, scene: &RenderSceneData) -> Entity {
-    let pose = state.active_pose();
-    let transform = camera_transform(pose.position, pose.yaw, pose.pitch);
+    let transform = camera_transform(
+        state.camera.position(),
+        state.camera.yaw(),
+        state.camera.pitch(),
+    );
     let clear = clear_colour(scene.clear_colour());
     let camera = Camera {
         clear_color: ClearColorConfig::Custom(clear),
