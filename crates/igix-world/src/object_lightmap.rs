@@ -1,5 +1,6 @@
 //! Per-placement `.olm` object lightmap loading and task-tree ref resolution.
 
+mod align;
 mod metadata;
 mod olm;
 mod tree;
@@ -8,14 +9,15 @@ use std::collections::{BTreeMap, HashMap};
 
 use igix_assets::{ResourceStore, SharedBytes};
 use igix_formats_ilff::ResourceArchive;
-use igix_mission::{LightmapInfoRecord, MissionData};
+use igix_mission::{LightmapInfoRecord, MagicObjectDefinition, MissionData};
 
 use crate::error::WorldError;
 use crate::model::{ModelLightmapBinding, ModelMesh, ModelPlacement, MtpCatalog};
 use crate::texture::SceneTexture;
 
-use metadata::{MetadataLoader, validate_group};
-use olm::{olm_page_texture, parse_olm_pages};
+use align::{ArchiveRef, align_refs};
+use metadata::MetadataLoader;
+use olm::{olm_page_texture, parse_olm_page_sizes, parse_olm_pages};
 use tree::{RefSlot, TaskTree, build_task_tree, layout_lightmap_set, task_model};
 
 /// Placement identity: owning raw task, model-instance index and attachment path.
@@ -110,6 +112,7 @@ pub(crate) fn load_object_lightmaps(
     mission: &MissionData,
     store: &ResourceStore,
     catalog: &MtpCatalog,
+    magic_objects: &[MagicObjectDefinition],
     models: &[ModelMesh],
     placements: &[ModelPlacement],
 ) -> Result<ObjectLightmapLoad, WorldError> {
@@ -124,7 +127,7 @@ pub(crate) fn load_object_lightmaps(
     let groups = collect_olm_groups(&archive);
     let tree = build_task_tree(&mission.raw_tasks);
     let placement_by_raw = placement_lookup(placements);
-    let mut loader = MetadataLoader::new(store, catalog);
+    let mut loader = MetadataLoader::new(store, catalog, magic_objects);
     let mut state = LightmapState::default();
     let context = InfoContext {
         mission,
@@ -209,15 +212,48 @@ fn bind_lightmap_info(
         return Ok(());
     };
 
-    if !validate_group(&slots, group, loader, context.archive_path)? {
-        return Ok(());
-    }
+    let refs = parse_group_refs(&key, group, context.archive_path)?;
+    let slot_dims: Vec<_> = slots
+        .iter()
+        .map(|slot| {
+            loader
+                .get(&slot.model)
+                .map(|metadata| metadata.dimensions)
+                .unwrap_or_default()
+        })
+        .collect();
+    let mapping = align_refs(&slot_dims, &refs);
 
-    for (slot, (&ref_index, raw)) in slots.iter().zip(group) {
-        bind_ref_slot(info, &key, ref_index, slot, raw, context, state)?;
+    for (slot, mapped_ref) in slots.iter().zip(mapping) {
+        let Some(ref_index) = mapped_ref else {
+            continue;
+        };
+        let Some(raw_olm) = group.get(&ref_index) else {
+            continue;
+        };
+
+        bind_ref_slot(info, &key, ref_index, slot, raw_olm, context, state)?;
     }
 
     Ok(())
+}
+
+/// Parses all archive ref page dimensions in sorted ref-index order.
+fn parse_group_refs(
+    key: &str,
+    group: &BTreeMap<u32, &[u8]>,
+    archive_path: &str,
+) -> Result<Vec<ArchiveRef>, WorldError> {
+    let mut refs = Vec::with_capacity(group.len());
+
+    for (&index, raw) in group {
+        let input = format!("{archive_path}:{key}_{index:05}.olm");
+        let dimensions = parse_olm_page_sizes(raw, &input)?;
+
+        refs.push(ArchiveRef { index, dimensions });
+    }
+
+    Ok(refs)
 }
 
 /// Binds one ref slot's pages to its placement when the placement qualifies.

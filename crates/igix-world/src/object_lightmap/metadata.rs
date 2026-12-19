@@ -1,15 +1,13 @@
 //! MEF metadata lookup and `.olm` dimension validation for lightmap refs.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 
 use igix_assets::ResourceStore;
 use igix_formats_mef::{MefChunkKind, MefModel};
+use igix_mission::MagicObjectDefinition;
+use igix_qvm::Value;
 
-use crate::error::WorldError;
 use crate::model::MtpCatalog;
-
-use super::olm::parse_olm_page_sizes;
-use super::tree::RefSlot;
 
 /// Parsed metadata needed from one model's MEF chunks.
 #[derive(Debug, Clone)]
@@ -34,15 +32,23 @@ pub(super) struct MetadataLoader<'a> {
 
     /// Cache keyed by upper-case model stem.
     cache: HashMap<String, Option<ModelMetadata>>,
+
+    /// Model-bearing AI stationary gun parameter children keyed by model stem.
+    magic_children: HashMap<String, Vec<String>>,
 }
 
 impl<'a> MetadataLoader<'a> {
     /// Creates an empty metadata cache over the world resource store.
-    pub(super) fn new(store: &'a ResourceStore, catalog: &'a MtpCatalog) -> Self {
+    pub(super) fn new(
+        store: &'a ResourceStore,
+        catalog: &'a MtpCatalog,
+        magic_objects: &[MagicObjectDefinition],
+    ) -> Self {
         Self {
             store,
             catalog,
             cache: HashMap::new(),
+            magic_children: build_magic_children(magic_objects),
         }
     }
 
@@ -111,6 +117,14 @@ impl<'a> MetadataLoader<'a> {
         })
     }
 
+    /// Returns model-bearing AI stationary gun parameter children for a model.
+    pub(super) fn magic_children(&self, model: &str) -> Vec<String> {
+        self.magic_children
+            .get(&model.to_ascii_uppercase())
+            .cloned()
+            .unwrap_or_default()
+    }
+
     /// Resolves the trailing-character LOD chain present in the MTP packages.
     pub(super) fn lod_names(&mut self, model: &str) -> Vec<String> {
         let mut current = model.to_ascii_uppercase();
@@ -138,6 +152,35 @@ impl<'a> MetadataLoader<'a> {
     }
 }
 
+/// Collects model-bearing AI stationary gun parameter children by model stem.
+fn build_magic_children(definitions: &[MagicObjectDefinition]) -> HashMap<String, Vec<String>> {
+    let mut children: HashMap<String, Vec<String>> = HashMap::new();
+
+    for definition in definitions {
+        if definition.task_type != "TASKTYPE_AISTATIONARYGUN" {
+            continue;
+        }
+
+        let Some(Value::String { text }) = definition.parameters.first() else {
+            continue;
+        };
+        let child = text.trim();
+
+        if child.is_empty() {
+            continue;
+        }
+
+        let key = definition.model_name.trim().to_ascii_uppercase();
+
+        children
+            .entry(key)
+            .or_default()
+            .push(child.to_ascii_uppercase());
+    }
+
+    children
+}
+
 /// Increments the last ASCII character of a model stem for the next LOD.
 fn next_lod_name(model: &str) -> Option<String> {
     let mut bytes = model.as_bytes().to_vec();
@@ -147,29 +190,4 @@ fn next_lod_name(model: &str) -> Option<String> {
     *last = next;
 
     String::from_utf8(bytes).ok()
-}
-
-/// Checks one predicted ref sequence against the archive files' page dimensions.
-pub(super) fn validate_group(
-    slots: &[RefSlot],
-    group: &BTreeMap<u32, &[u8]>,
-    loader: &mut MetadataLoader<'_>,
-    archive_path: &str,
-) -> Result<bool, WorldError> {
-    if group.len() > slots.len() {
-        return Ok(false);
-    }
-
-    for ((ref_index, raw), slot) in group.iter().zip(slots) {
-        let Some(metadata) = loader.get(&slot.model) else {
-            return Ok(false);
-        };
-        let pages = parse_olm_page_sizes(raw, &format!("{archive_path}:{ref_index}"))?;
-
-        if pages != metadata.dimensions {
-            return Ok(false);
-        }
-    }
-
-    Ok(true)
 }
