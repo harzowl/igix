@@ -14,7 +14,7 @@ pub(crate) static PROVISIONAL_MARKERS: &[ProvisionalMarker] = &[
     },
     ProvisionalMarker {
         capability: "terrain.multi_pass_render",
-        note: "Projection-A/B masks, material layer groups, lightmap coverage, terrain discard hole cells pruned only when terminal cells are fully contained, source-winding back-face culling with reflected-cell swaps, camera-distance LOD selection with depth-seven minimum emission, vertex-shader live horizontal-distance morph weights, heightmap displacement and chunk batching are present; exact retail LOD thresholds remain provisional pending playtest.",
+        note: "Projection-A/B masks, material layer groups, lightmap coverage, terrain discard hole cells pruned only when terminal cells are fully contained, source-winding back-face culling with reflected-cell swaps, horizontal-distance camera LOD selection with depth-seven minimum emission, vertex-shader live horizontal-distance morph weights, heightmap displacement and chunk batching are present; exact retail LOD thresholds remain provisional pending playtest.",
     },
     ProvisionalMarker {
         capability: "render.alpha_passes",
