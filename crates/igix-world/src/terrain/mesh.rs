@@ -2,6 +2,7 @@
 
 mod decode;
 mod groups;
+mod references;
 
 #[cfg(test)]
 mod tests;
@@ -39,12 +40,6 @@ pub(crate) struct MeshInputs<'a> {
 
     /// Player spawn raw origin used for render-local rebasing.
     pub(crate) origin_raw: RawPosition,
-
-    /// Rounded absolute raw camera position driving LOD morph weights.
-    pub(crate) camera_raw: RawPosition,
-
-    /// Scene grid size controlling morph band distances.
-    pub(crate) grid_size: i32,
 }
 
 /// Per-cell state tracking pass and lightmap emission across material groups.
@@ -60,9 +55,6 @@ struct CellEmitter<'a, 'ctx> {
 
     /// Flattened cell triangle triples.
     triangles: &'a [[usize; 3]],
-
-    /// Number of base group-A vertices driving morph flags.
-    group_a_count: usize,
 
     /// Lightmap placement covering the cell centre.
     covariance: Option<&'a TerrainLightmapPlacement>,
@@ -89,18 +81,21 @@ impl CellEmitter<'_, '_> {
         validate_projection(setup, layer_a)?;
         validate_projection(setup, layer_b)?;
 
-        let group_a = &self.decoded[..self.group_a_count.min(self.decoded.len())];
-        let draw_b = group_a.iter().any(|vertex| vertex.weight < 0.99);
-        let draw_a = group_a.iter().any(|vertex| vertex.weight > 0.01);
         let primary = self.first;
-        let (emit_b, mut emit_a, b_pass, a_pass) = self.passes(draw_b, draw_a);
+        let b_pass = if primary {
+            TerrainPass::Base
+        } else {
+            TerrainPass::Additive
+        };
 
-        if !emit_b && !emit_a {
-            emit_a = true;
-        }
+        self.first = false;
 
-        if emit_b {
-            let request = GroupRequest {
+        groups.push(build_group(
+            cell,
+            self.context,
+            self.decoded,
+            self.triangles,
+            GroupRequest {
                 material_index: material,
                 pass: b_pass,
                 layer: TerrainLayer::Base,
@@ -108,57 +103,25 @@ impl CellEmitter<'_, '_> {
                 other_projection: &layer_a,
                 lightmap: self.next_lightmap(),
                 primary,
-            };
-
-            groups.push(build_group(
-                cell,
-                self.context,
-                self.decoded,
-                self.triangles,
-                request,
-            ));
-        }
-
-        if emit_a {
-            let request = GroupRequest {
+            },
+        ));
+        groups.push(build_group(
+            cell,
+            self.context,
+            self.decoded,
+            self.triangles,
+            GroupRequest {
                 material_index: material,
-                pass: a_pass,
+                pass: TerrainPass::Additive,
                 layer: TerrainLayer::Secondary,
                 layer_projection: &layer_a,
                 other_projection: &layer_b,
-                lightmap: self.next_lightmap(),
-                primary: primary && !emit_b,
-            };
-
-            groups.push(build_group(
-                cell,
-                self.context,
-                self.decoded,
-                self.triangles,
-                request,
-            ));
-        }
+                lightmap: None,
+                primary: false,
+            },
+        ));
 
         Ok(())
-    }
-
-    /// Resolves which layer emits base and additive passes for the next material.
-    fn passes(&mut self, draw_b: bool, draw_a: bool) -> (bool, bool, TerrainPass, TerrainPass) {
-        let (mut emit_b, emit_a) = (draw_b, draw_a);
-
-        if !self.first {
-            return (emit_b, emit_a, TerrainPass::Additive, TerrainPass::Additive);
-        }
-
-        self.first = false;
-
-        if draw_b {
-            return (emit_b, emit_a, TerrainPass::Base, TerrainPass::Additive);
-        }
-
-        emit_b = false;
-
-        (emit_b, emit_a, TerrainPass::Additive, TerrainPass::Base)
     }
 
     /// Returns the lightmap binding once for this cell's first emitted group.
@@ -213,7 +176,6 @@ fn build_cell_groups(
         context,
         decoded: &decoded,
         triangles: &triangles,
-        group_a_count: block.group_a_count,
         covariance,
         first: true,
         lightmap_emitted: false,

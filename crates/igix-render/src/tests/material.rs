@@ -34,8 +34,11 @@ fn material_modes_and_depth_bias_order_match_legacy_passes() {
         MaterialDrawState::terrain_additive(),
         uniform,
     );
-    let lightmap =
-        TerrainLightmapMaterial::new(Handle::default(), MaterialDrawState::terrain_lightmap());
+    let lightmap = TerrainLightmapMaterial::new(
+        Handle::default(),
+        MaterialDrawState::terrain_lightmap(),
+        uniform,
+    );
     let fog = TerrainFogMaterial::new(uniform, MaterialDrawState::terrain_fog());
     let dome = SkyDomeMaterial::new(MaterialDrawState::sky_dome());
     let cloud = CloudMaterial::new(
@@ -179,6 +182,16 @@ fn terrain_fog_uniform_and_cloud_scroll_wraps() {
     assert!(approx(cloud.uniform().layer.y, 0.35));
     assert!(approx(cloud.uniform().layer.z, 0.7));
     assert!(cloud.scrolls());
+}
+
+#[test]
+fn terrain_fog_overlay_nudges_depth_toward_camera() {
+    let uniform = TerrainUniform::new(SceneColor::new(0.5, 0.5, 0.5), 0.2048);
+    let material = TerrainFogMaterial::new(uniform, MaterialDrawState::terrain_fog());
+
+    assert_eq!(material.uniform().morph.x, uniform.morph.x);
+    assert_eq!(material.uniform().morph.y, uniform.morph.y);
+    assert_eq!(material.uniform().morph.z, 1.0);
 }
 
 #[test]

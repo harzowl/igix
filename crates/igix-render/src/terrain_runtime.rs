@@ -4,21 +4,20 @@ use std::collections::BTreeMap;
 
 use bevy::image::Image;
 use bevy::mesh::Mesh;
-use bevy::prelude::{
-    Assets, Commands, Entity, Handle, Mesh3d, MeshMaterial3d, Res, ResMut, Resource, Transform,
-    Visibility,
-};
+use bevy::prelude::{Assets, Commands, Entity, Handle, Res, ResMut, Resource};
 use igix_core::RenderPosition;
 use igix_world::{
-    MaterialDrawState, TERRAIN_LOD_GRID_SIZE, TerrainPass, TerrainPassStates, TerrainSource,
+    MaterialDrawState, TERRAIN_LOD_GRID_SIZE, TerrainCell, TerrainPass, TerrainPassStates,
+    TerrainSource,
 };
 
 use crate::material::{
     TerrainAdditiveMaterial, TerrainBaseMaterial, TerrainLightmapMaterial, TerrainUniform,
 };
 use crate::scene::{TerrainDrawPlan, build_terrain_groups};
-use crate::spawn::TerrainDrawEntity;
 use crate::systems::CameraTracking;
+use crate::terrain_draw::CreatedTerrainMaterial;
+use crate::terrain_fingerprint::compute_fingerprints;
 use crate::terrain_material_cache::{
     TerrainMaterialAssets, additive_material_handle, base_material_handle, lightmap_material_handle,
 };
@@ -57,6 +56,9 @@ pub(crate) struct TerrainDrawSlot {
 
     /// Reusable mesh asset handle updated in place on camera movement.
     pub(crate) mesh: Handle<Mesh>,
+
+    /// Content fingerprint of the mesh currently stored in `mesh`.
+    pub(crate) fingerprint: u64,
 }
 
 /// Terrain batches and material caches produced during startup spawning.
@@ -117,6 +119,9 @@ struct PendingTerrainBatch {
 
     /// Global texture image index bound by the batch.
     texture_index: usize,
+
+    /// Content fingerprint of the new mesh.
+    fingerprint: u64,
 }
 
 /// Runtime state for rebuilding terrain geometry as the camera moves.
@@ -143,6 +148,9 @@ pub(crate) struct TerrainRuntime {
     /// Render-local camera position of the most recently built cut.
     last_camera: Option<RenderPosition>,
 
+    /// Selected spatial cells of the most recently rebuilt cut.
+    last_cells: Vec<TerrainCell>,
+
     /// Active terrain draw slots keyed by pass and texture.
     draws: BTreeMap<TerrainDrawKey, TerrainDrawSlot>,
 
@@ -157,11 +165,30 @@ pub(crate) struct TerrainRuntime {
 
     /// Reusable terrain fog mesh handle.
     fog_mesh: Handle<Mesh>,
+
+    /// Content fingerprint of the mesh currently stored in `fog_mesh`.
+    fog_fingerprint: u64,
 }
 
 impl TerrainRuntime {
     /// Builds runtime state from named initialization inputs.
     pub(crate) fn new(init: TerrainRuntimeInit) -> Self {
+        let initial_cells = init
+            .source
+            .build_cut_cells(init.last_camera, TERRAIN_LOD_GRID_SIZE)
+            .unwrap_or_default();
+        let initial_groups = init
+            .source
+            .build_cut_groups(&initial_cells)
+            .unwrap_or_default();
+        let (fingerprints, fog_fingerprint) =
+            compute_fingerprints(&initial_groups, init.terrain_base, init.lightmap_base);
+        let mut spawned = init.spawned;
+
+        for (key, slot) in &mut spawned.draws {
+            slot.fingerprint = fingerprints.get(key).copied().unwrap_or(0);
+        }
+
         Self {
             source: init.source,
             images: init.images,
@@ -170,16 +197,18 @@ impl TerrainRuntime {
             pass_states: init.pass_states,
             uniform: init.uniform,
             last_camera: Some(init.last_camera),
-            draws: init.spawned.draws,
-            base_materials: init.spawned.base_materials,
-            additive_materials: init.spawned.additive_materials,
-            lightmap_materials: init.spawned.lightmap_materials,
-            fog_mesh: init.spawned.fog_mesh,
+            last_cells: initial_cells,
+            draws: spawned.draws,
+            base_materials: spawned.base_materials,
+            additive_materials: spawned.additive_materials,
+            lightmap_materials: spawned.lightmap_materials,
+            fog_mesh: spawned.fog_mesh,
+            fog_fingerprint,
         }
     }
 }
 
-/// Rebuilds terrain geometry, masks and draw slots whenever the camera moves.
+/// Rebuilds terrain geometry when the camera-driven cut topology changes.
 pub(crate) fn update_terrain_runtime(
     tracking: Res<CameraTracking>,
     runtime: Option<ResMut<TerrainRuntime>>,
@@ -209,41 +238,69 @@ pub(crate) fn update_terrain_runtime(
         return;
     }
 
-    let Ok(groups) = runtime
+    let Ok(cells) = runtime
         .source
-        .build_cut(camera_local, TERRAIN_LOD_GRID_SIZE)
+        .build_cut_cells(camera_local, TERRAIN_LOD_GRID_SIZE)
     else {
         return;
     };
-    let built = build_terrain_groups(
-        &groups,
-        &runtime.pass_states,
-        runtime.terrain_base,
-        runtime.lightmap_base,
-    );
-    let fog_mesh = built.fog_mesh;
-    let pending = pending_batches(built.meshes, built.draws);
 
-    retire_stale_draws(&mut runtime.draws, &pending, &mut commands, &mut meshes);
+    if cells == runtime.last_cells {
+        return;
+    }
 
-    let _ = meshes.insert(runtime.fog_mesh.id(), fog_mesh);
-    apply_pending_draws(
+    let Ok(groups) = runtime.source.build_cut_groups(&cells) else {
+        return;
+    };
+
+    runtime.last_cells = cells;
+    apply_cut_groups(
         &mut runtime,
-        pending,
-        &mut commands,
-        &mut meshes,
+        &groups,
         &mut TerrainMaterialAssets {
             base: &mut base_assets,
             additive: &mut additive_assets,
             lightmap: &mut lightmap_assets,
         },
+        &mut commands,
+        &mut meshes,
     );
+}
+
+/// Builds and applies one cut group list while reusing unchanged mesh assets.
+fn apply_cut_groups(
+    runtime: &mut TerrainRuntime,
+    groups: &[igix_world::TerrainMeshGroup],
+    assets: &mut TerrainMaterialAssets<'_>,
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+) {
+    let (fingerprints, fog_fingerprint) =
+        compute_fingerprints(groups, runtime.terrain_base, runtime.lightmap_base);
+    let built = build_terrain_groups(
+        groups,
+        &runtime.pass_states,
+        runtime.terrain_base,
+        runtime.lightmap_base,
+    );
+    let fog_mesh = built.fog_mesh;
+    let pending = pending_batches(built.meshes, built.draws, &fingerprints);
+
+    retire_stale_draws(&mut runtime.draws, &pending, commands, meshes);
+
+    if runtime.fog_fingerprint != fog_fingerprint {
+        let _ = meshes.insert(runtime.fog_mesh.id(), fog_mesh);
+        runtime.fog_fingerprint = fog_fingerprint;
+    }
+
+    apply_pending_draws(runtime, pending, commands, meshes, assets);
 }
 
 /// Converts freshly built batch meshes into pending slots keyed by pass/texture.
 fn pending_batches(
     meshes: Vec<Mesh>,
     draws: Vec<TerrainDrawPlan>,
+    fingerprints: &BTreeMap<TerrainDrawKey, u64>,
 ) -> BTreeMap<TerrainDrawKey, PendingTerrainBatch> {
     let mut built_meshes: Vec<Option<Mesh>> = meshes.into_iter().map(Some).collect();
     let mut pending = BTreeMap::new();
@@ -252,14 +309,16 @@ fn pending_batches(
         let Some(mesh) = built_meshes.get_mut(draw.mesh_index).and_then(Option::take) else {
             continue;
         };
+        let key = TerrainDrawKey::new(draw.pass, draw.texture_index);
 
         pending.insert(
-            TerrainDrawKey::new(draw.pass, draw.texture_index),
+            key,
             PendingTerrainBatch {
                 mesh,
                 pass: draw.pass,
                 state: draw.state,
                 texture_index: draw.texture_index,
+                fingerprint: fingerprints.get(&key).copied().unwrap_or(0),
             },
         );
     }
@@ -311,7 +370,10 @@ fn apply_pending_batch(
     assets: &mut TerrainMaterialAssets<'_>,
 ) {
     if let Some(slot) = runtime.draws.get_mut(&key) {
-        let _ = meshes.insert(slot.mesh.id(), batch.mesh);
+        if slot.fingerprint != batch.fingerprint {
+            let _ = meshes.insert(slot.mesh.id(), batch.mesh);
+            slot.fingerprint = batch.fingerprint;
+        }
 
         return;
     }
@@ -333,52 +395,14 @@ fn apply_pending_batch(
         assets,
     );
 
-    material.spawn_draw(commands, meshes, &mut runtime.draws, key, batch.mesh);
-}
-
-/// Material handle selected for one newly spawned terrain draw.
-enum CreatedTerrainMaterial {
-    /// Opaque terrain base material.
-    Base {
-        /// Base material handle.
-        handle: Handle<TerrainBaseMaterial>,
-    },
-
-    /// Additive terrain secondary material.
-    Additive {
-        /// Additive material handle.
-        handle: Handle<TerrainAdditiveMaterial>,
-    },
-
-    /// Multiplicative terrain lightmap material.
-    Lightmap {
-        /// Lightmap material handle.
-        handle: Handle<TerrainLightmapMaterial>,
-    },
-}
-
-impl CreatedTerrainMaterial {
-    /// Spawns one mesh entity bound to this material handle.
-    fn spawn_draw(
-        self,
-        commands: &mut Commands,
-        meshes: &mut Assets<Mesh>,
-        draws: &mut BTreeMap<TerrainDrawKey, TerrainDrawSlot>,
-        key: TerrainDrawKey,
-        mesh: Mesh,
-    ) {
-        match self {
-            Self::Base { handle } => {
-                spawn_material_draw(commands, meshes, draws, key, mesh, handle);
-            }
-            Self::Additive { handle } => {
-                spawn_material_draw(commands, meshes, draws, key, mesh, handle);
-            }
-            Self::Lightmap { handle } => {
-                spawn_material_draw(commands, meshes, draws, key, mesh, handle);
-            }
-        }
-    }
+    material.spawn_draw(
+        commands,
+        meshes,
+        &mut runtime.draws,
+        key,
+        batch.mesh,
+        batch.fingerprint,
+    );
 }
 
 /// Creates or reuses the pass material needed for one pending batch.
@@ -417,31 +441,9 @@ fn create_terrain_material(
                 image,
                 texture_index,
                 state,
+                runtime.uniform,
                 assets.lightmap,
             ),
         },
     }
-}
-
-/// Spawns one mesh entity bound to a newly created terrain material.
-fn spawn_material_draw<M: bevy::pbr::Material>(
-    commands: &mut Commands,
-    meshes: &mut Assets<Mesh>,
-    draws: &mut BTreeMap<TerrainDrawKey, TerrainDrawSlot>,
-    key: TerrainDrawKey,
-    mesh: Mesh,
-    material: Handle<M>,
-) {
-    let mesh = meshes.add(mesh);
-    let entity = commands
-        .spawn((
-            Mesh3d(mesh.clone()),
-            MeshMaterial3d(material),
-            Transform::default(),
-            Visibility::default(),
-            TerrainDrawEntity,
-        ))
-        .id();
-
-    draws.insert(key, TerrainDrawSlot { entity, mesh });
 }

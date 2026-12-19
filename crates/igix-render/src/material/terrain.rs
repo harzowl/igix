@@ -1,10 +1,12 @@
 //! Terrain base, additive secondary and multiplicative lightmap materials.
 
 use bevy::math::Vec4;
-use igix_world::{MaterialDrawState, SceneColor};
+use igix_world::{MaterialDrawState, SceneColor, TERRAIN_LOD_GRID_SIZE};
 
 use super::prelude::*;
-use crate::shader::{TERRAIN_ADDITIVE_SHADER, TERRAIN_BASE_SHADER, TERRAIN_LIGHTMAP_SHADER};
+use crate::shader::{
+    TERRAIN_ADDITIVE_SHADER, TERRAIN_BASE_SHADER, TERRAIN_LIGHTMAP_SHADER, TERRAIN_VERTEX_SHADER,
+};
 
 /// Terrain additive draws sort after clouds and before lightmaps.
 pub(crate) const TERRAIN_ADDITIVE_DEPTH_BIAS: f32 = -800_000_000.0;
@@ -20,18 +22,45 @@ pub(crate) struct TerrainUniform {
 
     /// Exponential fog rate per metre in X with reserved values in YZW.
     pub params: Vec4,
+
+    /// Morph grid offset in X, distance factor in Y, fog depth-nudge flag in Z and reserved W.
+    pub morph: Vec4,
 }
 
 impl TerrainUniform {
-    /// Builds static terrain fog constants shared by the static pass materials.
+    /// Builds static terrain fog and morph constants shared by pass materials.
     pub(crate) fn new(fog_colour: SceneColor, fog_rate: f32) -> Self {
         let colour = fog_colour.clamped();
+        let grid_size = TERRAIN_LOD_GRID_SIZE;
+        let offset = ((grid_size + 64) as f32 * 0.375 + 0.5).floor();
+        let factor = 2.666_666_7_f32 / (grid_size - 64) as f32;
 
         Self {
             fog_colour: Vec4::new(colour.red, colour.green, colour.blue, 0.0),
             params: Vec4::new(fog_rate, 0.0, 0.0, 0.0),
+            morph: Vec4::new(offset, factor, 0.0, 0.0),
         }
     }
+}
+
+/// Declares the constructor shared by terrain surface and lightmap materials.
+macro_rules! terrain_material_constructor {
+    ($name:ident) => {
+        impl $name {
+            /// Creates a terrain material for one texture, draw state and uniform.
+            pub(crate) fn new(
+                texture: Handle<Image>,
+                state: MaterialDrawState,
+                uniform: TerrainUniform,
+            ) -> Self {
+                Self {
+                    uniform,
+                    texture,
+                    state,
+                }
+            }
+        }
+    };
 }
 
 /// Declares one texture-and-uniform terrain surface material type.
@@ -54,24 +83,11 @@ macro_rules! terrain_surface_material {
             state: MaterialDrawState,
         }
 
-        impl $name {
-            /// Creates a terrain material for one atlas texture and draw state.
-            pub(crate) fn new(
-                texture: Handle<Image>,
-                state: MaterialDrawState,
-                uniform: TerrainUniform,
-            ) -> Self {
-                Self {
-                    uniform,
-                    texture,
-                    state,
-                }
-            }
-        }
+        terrain_material_constructor!($name);
 
         impl_legacy_material!(
             $name,
-            vertex ShaderRef::Default,
+            vertex TERRAIN_VERTEX_SHADER.into(),
             fragment $shader.into(),
             depth_bias $bias,
             alpha |material: &$name| alpha_mode_for(material.state.blend)
@@ -90,6 +106,10 @@ terrain_surface_material!(
 #[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
 #[bind_group_data(PipelineStateKey)]
 pub(crate) struct TerrainLightmapMaterial {
+    /// Terrain morph constants consumed by the shared vertex shader.
+    #[uniform(0)]
+    uniform: TerrainUniform,
+
     /// Decoded lightmap texture sampled through projection lightmap UVs.
     #[texture(1)]
     #[sampler(2)]
@@ -99,16 +119,11 @@ pub(crate) struct TerrainLightmapMaterial {
     state: MaterialDrawState,
 }
 
-impl TerrainLightmapMaterial {
-    /// Creates a multiplicative lightmap material for one chunk texture.
-    pub(crate) fn new(texture: Handle<Image>, state: MaterialDrawState) -> Self {
-        Self { texture, state }
-    }
-}
+terrain_material_constructor!(TerrainLightmapMaterial);
 
 impl_legacy_material!(
     TerrainLightmapMaterial,
-    vertex ShaderRef::Default,
+    vertex TERRAIN_VERTEX_SHADER.into(),
     fragment TERRAIN_LIGHTMAP_SHADER.into(),
     depth_bias TERRAIN_LIGHTMAP_DEPTH_BIAS,
     alpha |material: &TerrainLightmapMaterial| alpha_mode_for(material.state.blend)

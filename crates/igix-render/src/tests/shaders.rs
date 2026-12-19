@@ -1,11 +1,17 @@
+use crate::material::TerrainUniform;
 use crate::shader::{
     CLOUD_SHADER, MODEL_SHADER, SKY_DOME_SHADER, TERRAIN_ADDITIVE_SHADER, TERRAIN_BASE_SHADER,
-    TERRAIN_FOG_SHADER, TERRAIN_LIGHTMAP_SHADER,
+    TERRAIN_FOG_SHADER, TERRAIN_LIGHTMAP_SHADER, TERRAIN_VERTEX_SHADER,
 };
+use igix_world::SceneColor;
 
 #[test]
 fn embedded_shader_paths_point_to_expected_embedded_assets() {
     assert_eq!(MODEL_SHADER, "embedded://igix_render/shaders/model.wesl");
+    assert_eq!(
+        TERRAIN_VERTEX_SHADER,
+        "embedded://igix_render/shaders/terrain.wesl"
+    );
     assert_eq!(
         TERRAIN_BASE_SHADER,
         "embedded://igix_render/shaders/terrain_base.wgsl"
@@ -32,6 +38,7 @@ fn embedded_shader_paths_point_to_expected_embedded_assets() {
 #[test]
 fn shader_sources_declare_material_bindings_and_legacy_features() {
     let model = include_str!("../shaders/model.wesl");
+    let terrain_vertex = include_str!("../shaders/terrain.wesl");
     let base = include_str!("../shaders/terrain_base.wgsl");
     let additive = include_str!("../shaders/terrain_additive.wgsl");
     let lightmap = include_str!("../shaders/terrain_lightmap.wgsl");
@@ -67,6 +74,30 @@ fn shader_sources_declare_material_bindings_and_legacy_features() {
     assert!(cloud.contains("scaled_depth"));
     assert!(cloud.contains("sampled.a * material.layer.w * near_fade"));
     assert!(cloud.contains("srgb_to_linear(sampled.rgb * material.tint.rgb)"));
+    assert!(terrain_vertex.contains("view_bindings::view.world_position"));
+    assert!(terrain_vertex.contains("mix(input.detail_position, input.coarse_position, weight)"));
+    assert!(terrain_vertex.contains("weight * (1.0 - weight) * input.morph.y"));
+    assert!(terrain_vertex.contains("mask_from_mode(input.morph.x, weight)"));
+    assert!(terrain_vertex.contains("projected_uv(input, position - input.detail_position)"));
+    assert!(terrain_vertex.contains("out.uv = uv;"));
+    assert!(terrain_vertex.contains("input.weight_origin.w"));
+    assert!(terrain_vertex.contains("material.morph.x"));
+    assert!(terrain_vertex.contains("material.morph.z > 0.5"));
+    assert!(terrain_vertex.contains(
+        "out.clip_position.z = min(out.clip_position.z * 1.00001, out.clip_position.w);"
+    ));
+}
+
+#[test]
+fn terrain_vertex_shader_morph_constants_match_world_grid() {
+    let vertex_shader = include_str!("../shaders/terrain.wesl");
+    let uniform = TerrainUniform::new(SceneColor::new(0.5, 0.5, 0.5), 0.1);
+    let expected_offset = ((igix_world::TERRAIN_LOD_GRID_SIZE + 64) as f32 * 0.375 + 0.5).floor();
+    let expected_factor = 2.666_666_7_f32 / (igix_world::TERRAIN_LOD_GRID_SIZE - 64) as f32;
+
+    assert!((uniform.morph.x - expected_offset).abs() < 1.0e-6);
+    assert!((uniform.morph.y - expected_factor).abs() < 1.0e-6);
+    assert!(vertex_shader.contains("- material.morph.x) * material.morph.y"));
 }
 
 #[test]

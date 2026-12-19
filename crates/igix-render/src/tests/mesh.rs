@@ -148,22 +148,28 @@ fn terrain_passes_map_uvs_masks_and_lightmap_attributes() {
     };
 
     assert_eq!(base_uv[1], [0.25, 0.5]);
-    assert_eq!(secondary_uv[1], [0.75, 0.25]);
-    assert_eq!(colours[0], [1.0, 0.0, 1.0, 1.0]);
+    assert_eq!(secondary_uv[1], [0.5, 2.0]);
+    assert_eq!(colours[0], [1.0, 0.25, 0.0, 0.0]);
 
     let Some(VertexAttributeValues::Float32x2(lightmap_uv)) =
         lightmap.attribute(bevy::mesh::Mesh::ATTRIBUTE_UV_0)
     else {
         panic!("lightmap uv expected");
     };
-    let Some(VertexAttributeValues::Float32x4(white)) =
+    let Some(VertexAttributeValues::Float32x2(lightmap_params)) =
+        lightmap.attribute(bevy::mesh::Mesh::ATTRIBUTE_UV_1)
+    else {
+        panic!("lightmap uv params expected");
+    };
+    let Some(VertexAttributeValues::Float32x4(lightmap_colour)) =
         lightmap.attribute(bevy::mesh::Mesh::ATTRIBUTE_COLOR)
     else {
         panic!("lightmap vertex colour expected");
     };
 
     assert_eq!(lightmap_uv[1], [0.125, 0.375]);
-    assert_eq!(white[0], [1.0, 1.0, 1.0, 1.0]);
+    assert_eq!(lightmap_params[1], [0.25, 0.0]);
+    assert_eq!(lightmap_colour[0], [1.0, 0.25, 0.0, 0.0]);
 }
 
 #[test]

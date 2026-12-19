@@ -1,22 +1,33 @@
-//! Terrain packed-vertex decoding, morph weights and normal accumulation.
+//! Terrain packed-vertex decoding, morph endpoints and normal accumulation.
 
 use igix_core::RawPosition;
 
 use crate::error::WorldError;
 use crate::geometry::SceneNormal;
-use crate::terrain::materials::{round_half_away, sample_material};
+use crate::terrain::materials::sample_material;
 use crate::terrain::source::{GeometryBlockData, GeometryTriangle};
 use crate::terrain::{TerrainCell, heights};
 
 use super::MeshInputs;
+use super::references::resolve_references;
 
 /// Lowest scene grid size clamped by the recovered terrain morph formula.
+#[cfg(test)]
 const MIN_MORPH_GRID_SIZE: i32 = 66;
 
-/// One decoded cell vertex in raw world coordinates after morph blending.
+/// One decoded cell vertex with live-morph endpoints and material data.
 pub(super) struct DecodedVertex {
-    /// Raw world position in z-up units after group-B morph blending.
-    pub(super) raw: RawPosition,
+    /// Raw world position at morph weight zero.
+    pub(super) detail_raw: RawPosition,
+
+    /// Raw world position at morph weight one.
+    pub(super) coarse_raw: RawPosition,
+
+    /// Raw reference position used to evaluate the live morph weight.
+    pub(super) weight_origin_raw: RawPosition,
+
+    /// Reference group-A heightmap displacement in raw units for level 14.
+    pub(super) morph_displacement_raw: f32,
 
     /// Two-bit UV plane selector from packed word bits 6..7.
     pub(super) selector_a: u8,
@@ -30,10 +41,7 @@ pub(super) struct DecodedVertex {
     /// Reference group-A material when a group-B vertex crossed a boundary.
     pub(super) parent_material: Option<i32>,
 
-    /// Terrain LOD morph weight in 0..=1 for this vertex.
-    pub(super) weight: f32,
-
-    /// Normalized engine-space normal accumulated from morphed cell triangles.
+    /// Normalized engine-space normal accumulated from detail endpoints.
     pub(super) normal: SceneNormal,
 }
 
@@ -50,105 +58,46 @@ struct RawNormal {
     z: f64,
 }
 
-/// Decodes packed vertices, morph-blends group B, and assigns final materials.
+/// Decodes packed vertices, heightmap displacement and morph endpoints.
 pub(super) fn decode_vertices(
     cell: &TerrainCell,
     block: &GeometryBlockData,
     context: &MeshInputs<'_>,
 ) -> Result<Vec<DecodedVertex>, WorldError> {
     let vertex_count = block.vertices.len();
-    let (mut raw_positions, materials) = decode_positions(cell, block, context);
-    let mut weights = vec![0.0_f32; vertex_count];
-    let mut parent_materials = vec![None; vertex_count];
+    let (base_positions, materials) = decode_positions(cell, block, context);
     let group_a_count = block.group_a_count.min(vertex_count);
-    let mut base_height_delta = vec![0.0_f32; vertex_count];
-
-    apply_height_displacement(
-        cell,
-        group_a_count,
-        context,
-        &mut raw_positions,
-        &mut base_height_delta,
-    );
-    assign_group_a_weights(
-        &raw_positions,
-        group_a_count,
-        cell.level,
-        context.camera_raw,
-        context.grid_size,
-        &mut weights,
-    );
-    fade_level_fourteen_displacement(
+    let displacements = sample_height_displacements(cell, context, &base_positions);
+    let references = resolve_references(cell, block, group_a_count, &base_positions);
+    let endpoints = build_endpoints(
         cell.level,
         group_a_count,
-        &base_height_delta,
-        &weights,
-        &mut raw_positions,
+        &base_positions,
+        &displacements,
+        &references,
     );
-    blend_group_b(
-        block,
-        group_a_count,
-        &mut raw_positions,
-        &materials,
-        &mut weights,
-        &mut parent_materials,
-    );
+    let parent_materials = parent_materials(&references, group_a_count, &materials);
+    let normals = accumulate_normals(&endpoints.detail, &block.triangles);
 
-    Ok(finish_vertices(
-        block,
-        raw_positions,
-        materials,
-        parent_materials,
-        weights,
-    ))
-}
-
-/// Fades level-14 group-A heightmap displacement by the morph weight.
-fn fade_level_fourteen_displacement(
-    level: u8,
-    group_a_count: usize,
-    base_height_delta: &[f32],
-    weights: &[f32],
-    positions: &mut [RawPosition],
-) {
-    if level != 14 {
-        return;
-    }
-
-    for index in 0..group_a_count {
-        if base_height_delta[index] != 0.0 {
-            positions[index].z += f64::from((1.0 - weights[index]) * base_height_delta[index]);
-        }
-    }
-}
-
-/// Builds decoded vertex records and accumulated normals after morphing.
-fn finish_vertices(
-    block: &GeometryBlockData,
-    raw_positions: Vec<RawPosition>,
-    materials: Vec<i32>,
-    parent_materials: Vec<Option<i32>>,
-    weights: Vec<f32>,
-) -> Vec<DecodedVertex> {
-    let normals = accumulate_normals(&raw_positions, &block.triangles);
-
-    block
+    Ok(block
         .vertices
         .iter()
         .enumerate()
         .map(|(index, vertex)| DecodedVertex {
-            raw: raw_positions[index],
+            detail_raw: endpoints.detail[index],
+            coarse_raw: endpoints.coarse[index],
+            weight_origin_raw: endpoints.origins[index],
+            morph_displacement_raw: endpoints.morph_displacements[index],
             selector_a: vertex.uv_selector_a,
             selector_b: vertex.uv_selector_b,
             material: materials[index],
             parent_material: parent_materials[index],
-            weight: weights[index],
             normal: raw_normal_to_engine(normals[index]),
         })
-        .collect()
+        .collect())
 }
 
-/// Decodes raw positions and samples per-vertex material assignments.
+/// Decodes raw base positions and samples per-vertex material assignments.
 fn decode_positions(
     cell: &TerrainCell,
     block: &GeometryBlockData,
@@ -175,98 +124,208 @@ fn decode_positions(
     (positions, materials)
 }
 
-/// Applies level-14+ heightmap displacement to cell vertices.
-fn apply_height_displacement(
+/// Samples raw heightmap displacement for every vertex of one cell.
+fn sample_height_displacements(
     cell: &TerrainCell,
-    group_a_count: usize,
     context: &MeshInputs<'_>,
-    positions: &mut [RawPosition],
-    base_height_delta: &mut [f32],
-) {
+    positions: &[RawPosition],
+) -> Vec<f32> {
+    let mut displacements = vec![0.0_f32; positions.len()];
+
     if cell.level < 14 {
-        return;
+        return displacements;
     }
 
     let Some(heights) = context.heights else {
-        return;
+        return displacements;
     };
     let Some(placement) =
         heights::find_covering_placement(&context.setup.height_maps, cell.center_raw)
     else {
-        return;
+        return displacements;
     };
 
-    for (index, position) in positions.iter_mut().enumerate() {
-        let Some(displacement) =
+    for (index, position) in positions.iter().enumerate() {
+        if let Some(displacement) =
             heights::sample_displacement(heights, placement, position.x, position.y)
-        else {
-            continue;
-        };
+        {
+            displacements[index] = displacement;
+        }
+    }
 
-        if index < group_a_count {
-            if cell.level > 14 {
-                position.z += f64::from(displacement);
-            } else {
-                base_height_delta[index] = displacement;
-            }
-        } else {
-            position.z += f64::from(displacement);
+    displacements
+}
+
+/// Mutable morph endpoint arrays built for one cell.
+struct MorphEndpoints {
+    /// Detail positions at morph weight zero.
+    detail: Vec<RawPosition>,
+
+    /// Coarse positions at morph weight one.
+    coarse: Vec<RawPosition>,
+
+    /// Reference positions used to evaluate live morph weights.
+    origins: Vec<RawPosition>,
+
+    /// Reference group-A raw heightmap displacements for level 14.
+    morph_displacements: Vec<f32>,
+}
+
+impl MorphEndpoints {
+    /// Allocates zeroed endpoint arrays for one vertex count.
+    fn new(count: usize) -> Self {
+        Self {
+            detail: vec![
+                RawPosition {
+                    x: 0.0,
+                    y: 0.0,
+                    z: 0.0,
+                };
+                count
+            ],
+            coarse: vec![
+                RawPosition {
+                    x: 0.0,
+                    y: 0.0,
+                    z: 0.0,
+                };
+                count
+            ],
+            origins: vec![
+                RawPosition {
+                    x: 0.0,
+                    y: 0.0,
+                    z: 0.0,
+                };
+                count
+            ],
+            morph_displacements: vec![0.0_f32; count],
         }
     }
 }
 
-/// Assigns near-camera morph weights to base group-A vertices.
-fn assign_group_a_weights(
-    positions: &[RawPosition],
-    group_a_count: usize,
+/// Builds detail/coarse endpoints and weight origins for every vertex.
+fn build_endpoints(
     level: u8,
-    camera_raw: RawPosition,
-    grid_size: i32,
-    weights: &mut [f32],
+    group_a_count: usize,
+    base: &[RawPosition],
+    displacements: &[f32],
+    references: &[Option<usize>],
+) -> MorphEndpoints {
+    let mut endpoints = MorphEndpoints::new(base.len());
+
+    build_group_a_endpoints(level, group_a_count, base, displacements, &mut endpoints);
+    build_group_b_endpoints(
+        level,
+        group_a_count,
+        base,
+        displacements,
+        references,
+        &mut endpoints,
+    );
+
+    endpoints
+}
+
+/// Builds morph endpoints for base group-A vertices.
+fn build_group_a_endpoints(
+    level: u8,
+    group_a_count: usize,
+    base: &[RawPosition],
+    displacements: &[f32],
+    endpoints: &mut MorphEndpoints,
 ) {
     for index in 0..group_a_count {
-        weights[index] = morph_weight(positions[index], level, camera_raw, grid_size);
+        let base_position = base[index];
+        let displacement = displacements[index];
+        let mut detail_position = base_position;
+        let mut origin_position = base_position;
+
+        if level >= 14 {
+            detail_position.z += f64::from(displacement);
+        }
+
+        if level > 14 {
+            origin_position.z += f64::from(displacement);
+            endpoints.coarse[index] = detail_position;
+        } else {
+            endpoints.coarse[index] = base_position;
+        }
+
+        endpoints.detail[index] = detail_position;
+        endpoints.origins[index] = origin_position;
     }
 }
 
-/// Blends group-B vertices toward their group-A references and parent materials.
-fn blend_group_b(
-    block: &GeometryBlockData,
+/// Builds morph endpoints for group-B vertices referencing group A.
+fn build_group_b_endpoints(
+    level: u8,
     group_a_count: usize,
-    positions: &mut [RawPosition],
-    materials: &[i32],
-    weights: &mut [f32],
-    parent_materials: &mut [Option<i32>],
+    base: &[RawPosition],
+    displacements: &[f32],
+    references: &[Option<usize>],
+    endpoints: &mut MorphEndpoints,
 ) {
-    for index in group_a_count..block.vertices.len() {
-        let Some(reference) = block.vertices[index].reference.map(usize::from) else {
-            weights[index] = 0.0;
+    for index in group_a_count..base.len() {
+        let mut own = base[index];
+
+        if level >= 14 {
+            own.z += f64::from(displacements[index]);
+        }
+
+        let Some(reference) = references[index] else {
+            endpoints.detail[index] = own;
+            endpoints.coarse[index] = own;
+            endpoints.origins[index] = own;
+
             continue;
         };
 
         if reference >= group_a_count {
-            weights[index] = 0.0;
+            endpoints.detail[index] = own;
+            endpoints.coarse[index] = own;
+            endpoints.origins[index] = own;
+
             continue;
         }
 
-        let weight = weights[reference];
-        let reference_position = positions[reference];
-        let current = positions[index];
+        endpoints.detail[index] = own;
+        endpoints.origins[index] = endpoints.origins[reference];
 
-        weights[index] = weight;
-        positions[index] = RawPosition {
-            x: current.x + (reference_position.x - current.x) * f64::from(weight),
-            y: current.y + (reference_position.y - current.y) * f64::from(weight),
-            z: current.z + (reference_position.z - current.z) * f64::from(weight),
-        };
-
-        if materials[reference] != materials[index] {
-            parent_materials[index] = Some(materials[reference]);
+        if level == 14 {
+            endpoints.coarse[index] = endpoints.coarse[reference];
+            endpoints.morph_displacements[index] = displacements[reference];
+        } else if level > 14 {
+            endpoints.coarse[index] = endpoints.detail[reference];
+        } else {
+            endpoints.coarse[index] = endpoints.coarse[reference];
         }
     }
 }
 
+/// Resolves parent group-A materials for crossing group-B vertices.
+fn parent_materials(
+    references: &[Option<usize>],
+    group_a_count: usize,
+    materials: &[i32],
+) -> Vec<Option<i32>> {
+    let mut parents = vec![None; references.len()];
+
+    for index in group_a_count..references.len() {
+        let Some(reference) = references[index] else {
+            continue;
+        };
+
+        if reference < group_a_count && materials[reference] != materials[index] {
+            parents[index] = Some(materials[reference]);
+        }
+    }
+
+    parents
+}
+
 /// Computes the recovered terrain LOD morph weight from the active camera.
+#[cfg(test)]
 pub(super) fn morph_weight(
     raw: RawPosition,
     level: u8,
@@ -274,7 +333,8 @@ pub(super) fn morph_weight(
     grid_size: i32,
 ) -> f32 {
     let grid_size = grid_size.max(MIN_MORPH_GRID_SIZE);
-    let offset = round_half_away(f64::from(grid_size + 64) * 0.375) as f32;
+    let offset =
+        crate::terrain::materials::round_half_away(f64::from(grid_size + 64) * 0.375) as f32;
     let factor = 2.666_666_7_f32 / (grid_size - 64) as f32;
     let exponent = (25_i32 - i32::from(level)) & 31;
     let unit = 0.375_f32 / (1_u64 << exponent) as f32;

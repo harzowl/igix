@@ -58,9 +58,6 @@ struct VertexBuild<'a> {
     /// Primary projection for this layer.
     layer_projection: &'a MaterialProjection,
 
-    /// Other projection retained as secondary UV input.
-    other_projection: &'a MaterialProjection,
-
     /// Projection layer rendered by the group.
     layer: TerrainLayer,
 
@@ -69,6 +66,9 @@ struct VertexBuild<'a> {
 
     /// Player spawn raw origin used for render-local rebasing.
     origin_raw: RawPosition,
+
+    /// Raw morph scale per metre for this cell level.
+    morph_unit: f32,
 }
 
 /// Checks one projection texture index against the decoded atlas length.
@@ -103,19 +103,24 @@ pub(super) fn build_group(
             .iter()
             .find(|placement| placement.task_index == binding.task_index)
     });
+    let exponent = (25_i32 - i32::from(cell.level)) & 31;
+    let morph_unit = 4096.0_f32 * 0.375_f32 / (1_u64 << exponent) as f32;
     let vertices = build_vertices(
         cell,
         decoded,
         &VertexBuild {
             material_index: request.material_index,
             layer_projection: request.layer_projection,
-            other_projection: request.other_projection,
             layer: request.layer,
             covariance,
             origin_raw: context.origin_raw,
+            morph_unit,
         },
     );
-    let positions: Vec<RenderPosition> = vertices.iter().map(|vertex| vertex.position).collect();
+    let positions: Vec<RenderPosition> = vertices
+        .iter()
+        .flat_map(|vertex| [vertex.position, vertex.coarse_position])
+        .collect();
     let bounds = AxisAlignedBounds::from_positions(&positions).unwrap_or(cell.bounds);
     let indices = triangles
         .iter()
@@ -137,6 +142,21 @@ pub(super) fn build_group(
     }
 }
 
+/// Resolved surface projection values for one vertex group.
+struct SurfaceProjection {
+    /// Texture coordinate at the detail morph endpoint.
+    uv: TextureCoordinate,
+
+    /// UV change per render-local metre of live morph movement.
+    scale: f32,
+
+    /// Axis selection flags for live UV recomputation.
+    axis_mode: u8,
+
+    /// Crossfade mask formula mode evaluated by the shader.
+    mask_mode: u8,
+}
+
 /// Builds render-local group vertices with the layer mask and projection UVs.
 fn build_vertices(
     cell: &TerrainCell,
@@ -146,98 +166,104 @@ fn build_vertices(
     decoded
         .iter()
         .map(|vertex| {
-            let (base_uv, secondary_uv, mask) = vertex_projection(cell, vertex, request);
+            let projection = vertex_projection(cell, vertex, request);
 
             TerrainMeshVertex {
-                position: raw_to_local(vertex.raw, request.origin_raw),
+                position: raw_to_local(vertex.detail_raw, request.origin_raw),
+                coarse_position: raw_to_local(vertex.coarse_raw, request.origin_raw),
                 normal: vertex.normal,
-                base_uv,
-                secondary_uv,
+                base_uv: projection.uv,
                 lightmap_uv: request
                     .covariance
                     .map_or_else(TextureCoordinate::zero, |placement| {
-                        lightmap_uv(placement, vertex.raw.x, vertex.raw.y)
+                        lightmap_uv(placement, vertex.detail_raw.x, vertex.detail_raw.y)
                     }),
-                base_mask: mask,
-                secondary_mask: 0,
+                morph_origin: raw_to_local(vertex.weight_origin_raw, request.origin_raw),
+                morph_unit: request.morph_unit,
+                morph_displacement: vertex.morph_displacement_raw / 4096.0,
+                mask_mode: projection.mask_mode,
+                uv_scale: projection.scale,
+                uv_axis_mode: projection.axis_mode,
+                lightmap_uv_scale: request
+                    .covariance
+                    .map_or(0.0, |placement| placement.world_uv_scale * 4096.0),
             }
         })
         .collect()
 }
 
-/// Selects a vertex's primary/secondary UVs and group mask for one layer.
+/// Selects a vertex's projection UV, scale, axis mode and layer mask mode.
 fn vertex_projection(
     cell: &TerrainCell,
     vertex: &DecodedVertex,
     request: &VertexBuild<'_>,
-) -> (TextureCoordinate, TextureCoordinate, u8) {
-    let relative = subtract(vertex.raw, cell.center_raw);
-    let (mask_b, mask_a) = vertex_masks(
-        request.material_index,
-        vertex.material,
-        vertex.parent_material,
-        vertex.weight,
-    );
+) -> SurfaceProjection {
+    let relative = subtract(vertex.detail_raw, cell.center_raw);
+    let selector = match request.layer {
+        TerrainLayer::Base => vertex.selector_b,
+        TerrainLayer::Secondary => vertex.selector_a,
+    };
 
-    match request.layer {
-        TerrainLayer::Base => (
-            layer_uv(
-                request.layer_projection,
-                relative,
-                vertex.selector_b,
-                cell.orientation,
-            ),
-            layer_uv(
-                request.other_projection,
-                relative,
-                vertex.selector_a,
-                cell.orientation,
-            ),
-            mask_b,
+    SurfaceProjection {
+        uv: layer_uv(
+            request.layer_projection,
+            relative,
+            selector,
+            cell.orientation,
         ),
-        TerrainLayer::Secondary => (
-            layer_uv(
-                request.layer_projection,
-                relative,
-                vertex.selector_a,
-                cell.orientation,
-            ),
-            layer_uv(
-                request.other_projection,
-                relative,
-                vertex.selector_b,
-                cell.orientation,
-            ),
-            mask_a,
+        scale: request.layer_projection.weight * 4096.0,
+        axis_mode: uv_axis_mode(selector, cell.orientation),
+        mask_mode: mask_mode_for(
+            request.layer,
+            request.material_index,
+            vertex.material,
+            vertex.parent_material,
         ),
     }
 }
 
-/// Computes projection-B and projection-A grayscale masks for one material group.
-pub(super) fn vertex_masks(
+/// Selects the engine-axis basis for shader-side live UV recomputation.
+pub(super) fn uv_axis_mode(selector: u8, orientation: u8) -> u8 {
+    if selector == 0 {
+        return 0;
+    }
+
+    if ((selector ^ (orientation & 1)) & 1) != 0 {
+        return 3;
+    }
+
+    2
+}
+
+/// Encodes the crossfade mask formula for one layer and material relation.
+pub(super) fn mask_mode_for(
+    layer: TerrainLayer,
     group_material: i32,
     vertex_material: i32,
     parent_material: Option<i32>,
-    weight: f32,
-) -> (u8, u8) {
-    let weight = weight.clamp(0.0, 1.0);
-    let s = 1.0 - weight;
-    let g1 = (s * 255.0 + 0.5) as i32;
-    let g2 = (s * s * 255.0 + 0.5) as i32;
+) -> u8 {
+    if parent_material.is_some_and(|parent| group_material == parent) {
+        return match layer {
+            TerrainLayer::Base => 5,
+            TerrainLayer::Secondary => 4,
+        };
+    }
 
-    let (mask_b, mask_a) = if parent_material.is_some_and(|parent| group_material == parent) {
-        (g1 - g2, 255 - 2 * g1 + g2)
-    } else if group_material == vertex_material {
-        if parent_material.is_some() {
-            (g2, g1 - g2)
-        } else {
-            (g1, 255 - g1)
-        }
-    } else {
-        (0, 0)
-    };
+    if group_material != vertex_material {
+        return 0;
+    }
 
-    (mask_b.clamp(0, 255) as u8, mask_a.clamp(0, 255) as u8)
+    if parent_material.is_some() {
+        return match layer {
+            TerrainLayer::Base => 2,
+            TerrainLayer::Secondary => 5,
+        };
+    }
+
+    match layer {
+        TerrainLayer::Base => 1,
+        TerrainLayer::Secondary => 3,
+    }
 }
 
 /// Computes one layer UV selecting among XY, YZ and XZ projection planes.

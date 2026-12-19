@@ -30,6 +30,7 @@ pub struct StaticRenderPlugin;
 impl Plugin for StaticRenderPlugin {
     fn build(&self, app: &mut App) {
         embedded_asset!(app, "shaders/model.wesl");
+        embedded_asset!(app, "shaders/terrain.wesl");
         embedded_asset!(app, "shaders/terrain_base.wgsl");
         embedded_asset!(app, "shaders/terrain_additive.wgsl");
         embedded_asset!(app, "shaders/terrain_lightmap.wgsl");

@@ -9,7 +9,7 @@ use crate::error::WorldError;
 use crate::terrain::materials::MaterialSetup;
 use crate::terrain::mesh::MeshInputs;
 use crate::terrain::{
-    TerrainDiscardPlacement, TerrainLightmapPlacement, TerrainMeshGroup, control, mesh,
+    TerrainCell, TerrainDiscardPlacement, TerrainLightmapPlacement, TerrainMeshGroup, control, mesh,
 };
 
 /// Raw units in one render-local metre.
@@ -192,18 +192,39 @@ impl TerrainSource {
         }
     }
 
-    /// Builds the camera-distance terrain LOD cut and its morphed mesh groups.
-    pub fn build_cut(
+    /// Builds only the camera-distance terrain LOD cell cut.
+    pub fn build_cut_cells(
         &self,
         camera_local: RenderPosition,
         grid_size: i32,
-    ) -> Result<Vec<TerrainMeshGroup>, WorldError> {
+    ) -> Result<Vec<TerrainCell>, WorldError> {
         if !self.has_terrain() {
             return Ok(Vec::new());
         }
 
         let tree = TerrainControlTree::parse(&self.control_bytes)
             .map_err(|error| WorldError::from_terrain("terrain/terrain.ctr", &error))?;
+        let camera_raw = self.camera_raw(camera_local);
+
+        control::render::build_render_cells(
+            &tree,
+            &self.blocks,
+            &self.discards,
+            self.origin_raw,
+            camera_raw,
+            grid_size,
+        )
+    }
+
+    /// Builds camera-independent morph mesh groups for one selected cell cut.
+    pub fn build_cut_groups(
+        &self,
+        cells: &[TerrainCell],
+    ) -> Result<Vec<TerrainMeshGroup>, WorldError> {
+        if !self.has_terrain() {
+            return Ok(Vec::new());
+        }
+
         let bitmaps = BitmapGrid::parse(&self.bitmap_bytes)
             .map_err(|error| WorldError::from_terrain("terrain/terrain.bit", &error))?;
         let heights = self
@@ -214,26 +235,25 @@ impl TerrainSource {
                     .map_err(|error| WorldError::from_terrain("terrain/terrain.hmp", &error))
             })
             .transpose()?;
-        let camera_raw = self.camera_raw(camera_local);
-        let cells = control::render::build_render_cells(
-            &tree,
-            &self.blocks,
-            &self.discards,
-            self.origin_raw,
-            camera_raw,
-            grid_size,
-        )?;
-
         let inputs = MeshInputs {
             setup: &self.material_setup,
             bitmaps: &bitmaps,
             heights: heights.as_ref(),
             lightmaps: &self.lightmaps,
             origin_raw: self.origin_raw,
-            camera_raw,
-            grid_size,
         };
 
-        mesh::build_mesh_groups(&cells, &self.blocks, &inputs)
+        mesh::build_mesh_groups(cells, &self.blocks, &inputs)
+    }
+
+    /// Builds the camera-distance terrain LOD cut and its mesh groups.
+    pub fn build_cut(
+        &self,
+        camera_local: RenderPosition,
+        grid_size: i32,
+    ) -> Result<Vec<TerrainMeshGroup>, WorldError> {
+        let cells = self.build_cut_cells(camera_local, grid_size)?;
+
+        self.build_cut_groups(&cells)
     }
 }
