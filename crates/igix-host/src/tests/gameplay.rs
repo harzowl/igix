@@ -1,12 +1,11 @@
-//! Gameplay mode, perspective and player camera tests.
+//! Gameplay mode and first-person player camera tests.
 
 use igix_core::RenderPosition;
 use igix_settings::Settings;
 
 use crate::camera::{CameraInput, FreeFlyCamera};
 use crate::gameplay::{
-    CameraPerspective, GameplayCamera, PLAYER_EYE_HEIGHT, PLAYER_RUN_SPEED, PLAYER_WALK_SPEED,
-    THIRD_PERSON_DISTANCE, ViewerMode,
+    GameplayCamera, PLAYER_EYE_HEIGHT, PLAYER_RUN_SPEED, PLAYER_WALK_SPEED, ViewerMode,
 };
 use crate::session::ViewerSession;
 use crate::tests::approx;
@@ -21,26 +20,21 @@ fn spawn_eye() -> RenderPosition {
 }
 
 #[test]
-fn gameplay_camera_uses_eye_and_third_person_offsets() {
+fn gameplay_camera_stays_first_person_at_eye_height() {
     let mut camera = GameplayCamera::new(spawn_eye(), 0.0, 0.0);
 
-    let first = camera.camera_pose(CameraPerspective::FirstPerson);
+    let first = camera.camera_pose();
 
     assert!(approx(first.position.x, 0.0));
     assert!(approx(first.position.y, PLAYER_EYE_HEIGHT));
     assert!(approx(first.position.z, 0.0));
     assert_eq!(first.yaw, 0.0);
 
-    let third = camera.camera_pose(CameraPerspective::ThirdPerson);
-
-    assert!(approx(third.position.x, -0.35));
-    assert!(approx(third.position.y, PLAYER_EYE_HEIGHT + 0.35));
-    assert!(approx(third.position.z, -THIRD_PERSON_DISTANCE));
-
     camera.apply_look(100.0, -100_000.0, 0.0022);
 
     assert!(camera.yaw() < 0.0);
     assert!(camera.pitch() > 1.5);
+    assert!(approx(camera.camera_pose().position.x, 0.0));
 }
 
 #[test]
@@ -97,13 +91,6 @@ fn mode_toggles_hand_off_free_fly_pose_and_restore_player() {
 
     let gameplay_pose = state.active_pose();
 
-    state.toggle_perspective();
-    assert_eq!(state.perspective, CameraPerspective::ThirdPerson);
-
-    let third_pose = state.active_pose();
-
-    assert_ne!(gameplay_pose.position, third_pose.position);
-
     state.toggle_free_fly();
     assert_eq!(state.mode, ViewerMode::FreeFly);
     assert!(approx(
@@ -121,7 +108,6 @@ fn mode_toggles_hand_off_free_fly_pose_and_restore_player() {
 
     state.toggle_free_fly();
     assert_eq!(state.mode, ViewerMode::Gameplay);
-    assert_eq!(state.perspective, CameraPerspective::ThirdPerson);
 
     state.toggle_debug();
     assert!(state.debug_visible);

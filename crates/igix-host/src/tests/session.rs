@@ -46,10 +46,7 @@ fn prepare_wires_settings_into_window_camera_hud_and_hints() {
     assert!(!session.state().input.hud_visible());
     assert_eq!(session.state().mode, crate::gameplay::ViewerMode::Gameplay);
     assert!(text.contains("Mission: location0/level2"), "{text}");
-    assert!(
-        text.contains("Mode: Gameplay | View: First Person"),
-        "{text}"
-    );
+    assert!(text.contains("Mode: Gameplay"), "{text}");
     assert!(text.contains("speed 0.00 m/s"), "{text}");
     assert!(text.contains("Frame: 0.00 ms | 0.0 FPS"), "{text}");
     assert!(

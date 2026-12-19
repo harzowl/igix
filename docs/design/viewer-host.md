@@ -22,7 +22,7 @@ The camera starts at the render-local `HumanPlayer` spawn pose with the extracte
 
 ## Controls and capture
 
-The viewer launches in gameplay mode at the mission spawn pose. Gameplay `W` and `S` move along horizontal view yaw, `A` and `D` strafe, mouse motion adjusts yaw and pitch with the settings sensitivity, `Shift` runs, and `V` toggles first-person and third-person views. First-person places the camera at standing eye height; third-person offsets the camera behind and above the player anchor.
+The viewer launches in first-person gameplay mode at the mission spawn pose. Gameplay `W` and `S` move along horizontal view yaw, `A` and `D` strafe, mouse motion adjusts yaw and pitch with the settings sensitivity and `Shift` runs. The camera stays at the player's standing eye height, matching retail's first-person gameplay view; there is no player camera view toggle.
 
 `F2` toggles developer free-fly mode, carrying the current camera pose into the free-fly camera and returning to the preserved player pose when toggled back. In free-fly mode `W` and `S` move along the view direction, `A` and `D` strafe, `Space` ascends and `Left Ctrl` descends along world up, `Shift` applies the boost multiplier to horizontal movement speed, and the mouse wheel scales the base speed multiplicatively within the configured minimum and maximum. `F1` toggles HUD visibility and `F3` toggles the detailed debug overlay.
 
@@ -30,7 +30,7 @@ The viewer launches in gameplay mode at the mission spawn pose. Gameplay `W` and
 
 ## Debug HUD
 
-The HUD is a text-only Bevy UI overlay targeted at the host camera. It is visible by default, can start hidden through settings and toggles with `F1`. By default it shows a compact gameplay HUD with mission, active mode, camera view, player/camera pose and frame timing. `F3` toggles the detailed debug overlay, whose content is driven by one load summary captured at startup and current runtime state; it never reparses files or rebuilds asset lists per frame.
+The HUD is a text-only Bevy UI overlay targeted at the host camera. It is visible by default, can start hidden through settings and toggles with `F1`. By default it shows a compact gameplay HUD with mission, active mode, player/camera pose and frame timing. `F3` toggles the detailed debug overlay, whose content is driven by one load summary captured at startup and current runtime state; it never reparses files or rebuilds asset lists per frame.
 
 The overlay shows the selected mission path, load counts for tasks, typed placements, `HumanPlayer` spawns, models, textures, mesh sections, terrain cells/triangles/materials/tile maps/textures and sky layers, plus camera position, yaw, pitch, current speed, smoothed frame time and FPS, warning/error status, the bounded latest diagnostic and the capture hint. HUD camera labels and truncated diagnostics use plain ASCII (`deg` and `...`) and render in the bundled HUD font stack embedded in the viewer binary: Alexandria is the English primary font, Kelly Slab is the other-language primary font used when Alexandria lacks coverage, and Arimo is the secondary font, with a 2 px drop shadow. Frame timing uses an exponential moving average over real frame deltas. Full structured warnings and errors go to stderr and logs; the HUD keeps only a short summary and one bounded latest line.
 

@@ -5,7 +5,7 @@ mod motion;
 pub(crate) mod startup;
 
 use crate::camera::FreeFlyCamera;
-use crate::gameplay::{CameraPerspective, CameraPose, GameplayCamera, ViewerMode};
+use crate::gameplay::{CameraPose, GameplayCamera, ViewerMode};
 use crate::hud::{HudFrame, HudModel};
 use crate::input::InputState;
 use crate::timing::FrameTiming;
@@ -57,14 +57,11 @@ pub(crate) struct ViewerState {
     /// Free-fly camera pose, speed and control tuning.
     pub(crate) camera: FreeFlyCamera,
 
-    /// Gameplay player pose, camera perspective and movement state.
+    /// Gameplay player pose and movement state.
     pub(crate) gameplay: GameplayCamera,
 
     /// Active viewer mode, defaulting to gameplay.
     pub(crate) mode: ViewerMode,
-
-    /// Active gameplay camera perspective.
-    pub(crate) perspective: CameraPerspective,
 
     /// Whether the F3 debug overlay is shown.
     pub(crate) debug_visible: bool,
@@ -88,7 +85,6 @@ impl ViewerState {
             camera,
             gameplay,
             mode: ViewerMode::Gameplay,
-            perspective: CameraPerspective::FirstPerson,
             debug_visible: false,
             input: InputState::new(hud_visible),
             timing: FrameTiming::new(),
@@ -96,7 +92,7 @@ impl ViewerState {
         }
     }
 
-    /// Returns the active camera pose for the current mode and perspective.
+    /// Returns the active camera pose for the current mode.
     pub(crate) fn active_pose(&self) -> CameraPose {
         match self.mode {
             ViewerMode::FreeFly => CameraPose {
@@ -105,7 +101,7 @@ impl ViewerState {
                 pitch: self.camera.pitch(),
                 speed: self.camera.current_speed(),
             },
-            ViewerMode::Gameplay => self.gameplay.camera_pose(self.perspective),
+            ViewerMode::Gameplay => self.gameplay.camera_pose(),
         }
     }
 
@@ -113,7 +109,7 @@ impl ViewerState {
     pub(crate) fn toggle_free_fly(&mut self) {
         match self.mode {
             ViewerMode::Gameplay => {
-                let pose = self.gameplay.camera_pose(CameraPerspective::FirstPerson);
+                let pose = self.gameplay.camera_pose();
                 self.camera.set_pose(pose.position, pose.yaw, pose.pitch);
                 self.mode = ViewerMode::FreeFly;
             }
@@ -121,14 +117,6 @@ impl ViewerState {
                 self.mode = ViewerMode::Gameplay;
             }
         }
-    }
-
-    /// Toggles the first-person and third-person gameplay perspective.
-    pub(crate) fn toggle_perspective(&mut self) {
-        self.perspective = match self.perspective {
-            CameraPerspective::FirstPerson => CameraPerspective::ThirdPerson,
-            CameraPerspective::ThirdPerson => CameraPerspective::FirstPerson,
-        };
     }
 
     /// Toggles the debug overlay visibility.
@@ -142,7 +130,6 @@ impl ViewerState {
 
         HudFrame {
             mode: self.mode,
-            view: self.perspective,
             pose,
             frame_time_seconds: self.timing.frame_time_seconds(),
             fps: self.timing.frames_per_second(),
