@@ -147,7 +147,7 @@ impl SpriteRuntime {
     }
 }
 
-/// Reorders sprite triangles back to front when the camera or moving sprites change.
+/// Reorders sprite triangles back to front when camera yaw or moving sprites change.
 pub(crate) fn update_sprite_runtime(
     tracking: Res<CameraTracking>,
     runtime: Option<ResMut<SpriteRuntime>>,
@@ -159,7 +159,7 @@ pub(crate) fn update_sprite_runtime(
     };
 
     let camera = tracking.snapshot.position;
-    let forward = tracking.snapshot.forward;
+    let forward = sprite_sort_forward(tracking.snapshot.forward);
     let view = (camera, forward);
     let view_changed = runtime.last_view != Some(view);
 
@@ -212,6 +212,25 @@ fn flatten_triangles(triangles: &[SpriteTriangle]) -> Vec<u32> {
     }
 
     indices
+}
+
+/// Projects the camera forward vector onto the horizontal plane for sprite sorting.
+///
+/// Alpha-blended sprite cards are vertical model planes, so relative depth across
+/// their shared vertical intersections depends on camera yaw rather than pitch.
+/// Sorting by a pitched view vector lets upper and lower triangles of different
+/// radial cards swap order as the viewer tilts, changing the blended result;
+/// dropping pitch keeps the card order stable while per-pixel depth writes still
+/// resolve intersections. The unprojected vector is retained for a camera looking
+/// straight up or down, where no horizontal heading remains.
+fn sprite_sort_forward(forward: Vec3) -> Vec3 {
+    let horizontal = Vec3::new(forward.x, 0.0, forward.z);
+
+    if horizontal.length_squared() > 1.0e-8 {
+        horizontal.normalize()
+    } else {
+        forward
+    }
 }
 
 /// Computes one triangle centroid from vertex positions.
