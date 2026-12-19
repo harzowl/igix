@@ -1,6 +1,6 @@
 # Terrain
 
-Terrain assets are split across five files: `.ctr` control cells, `.cmd` packed geometry blocks, `.bit` bitmap grids, `.hmp` height grids and `.lmp` indexed lightmaps. The parsers live in `igix-formats-terrain` and borrow payload bytes from the caller.
+Terrain assets are split across five files: `.ctr` control cells, `.cmd` packed geometry blocks, `.bit` bitmap grids, `.hmp` height grids and `.lmp` indexed lightmaps. `.hmp` is optional for levels with no `HeightMap` tasks; its absence leaves heightmap placements empty. The parsers live in `igix-formats-terrain` and borrow payload bytes from the caller.
 
 ## Control tree (`.ctr`)
 
