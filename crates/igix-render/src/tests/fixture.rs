@@ -4,11 +4,12 @@ use igix_core::{EnginePosition, RawPosition, RenderPosition};
 use igix_mission::MissionManifest;
 use igix_qvm::Value;
 use igix_world::{
-    AxisAlignedBounds, DirectionalLightState, LightingScene, MaterialDrawState, ModelMesh,
-    ModelMeshSection, ModelPlacement, ModelVertex, PlacementKind, PlayerSpawn, Rgba8, SceneColor,
-    SceneDirection, SceneNormal, SceneRotation, SceneTexture, SceneTransform, SkyCloudLayer,
-    SkyScene, StaticLightCategory, TerrainLightmapBinding, TerrainMeshGroup, TerrainMeshVertex,
-    TerrainPass, TerrainScene, TextureCoordinate, TextureSampler, WorldScene, WorldStats,
+    AxisAlignedBounds, DirectionalLightState, LightingScene, MaterialDrawState,
+    ModelLightmapBinding, ModelMesh, ModelMeshSection, ModelPlacement, ModelVertex, PlacementKind,
+    PlayerSpawn, Rgba8, SceneColor, SceneDirection, SceneNormal, SceneRotation, SceneTexture,
+    SceneTransform, SkyCloudLayer, SkyScene, StaticLightCategory, TerrainLightmapBinding,
+    TerrainMeshGroup, TerrainMeshVertex, TerrainPass, TerrainScene, TextureCoordinate,
+    TextureSampler, WorldScene, WorldStats,
 };
 
 /// Builds a complete small world covering all renderer input families.
@@ -68,6 +69,19 @@ pub(crate) fn synthetic_scene() -> WorldScene {
         stats: WorldStats::default(),
         dynamics: igix_world::SceneDynamics::default(),
     }
+}
+
+/// Adds one single-pixel object lightmap page and binds it to the first placement.
+pub(crate) fn add_object_lightmap_page(world: &mut WorldScene) {
+    let page = texture("obj00000_00000/page0", 1, 1, TextureSampler::terrain());
+
+    world.object_lightmap_textures.push(page);
+    world.models[0].sections[0].lightmap_page = Some(0);
+    world.placements[0].lightmap = Some(ModelLightmapBinding {
+        logical_name: "obj00000".to_owned(),
+        ref_index: 0,
+        page_texture_indices: vec![0],
+    });
 }
 
 /// Builds a 2x2 wall texture with four distinct display pixels.

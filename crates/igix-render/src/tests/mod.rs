@@ -11,6 +11,7 @@ mod mesh;
 mod scene;
 mod shaders;
 mod spawn;
+mod sprite;
 
 /// Returns whether two floating-point values agree within a small tolerance.
 pub(crate) fn approx(left: f32, right: f32) -> bool {
