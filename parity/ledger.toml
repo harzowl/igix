@@ -747,6 +747,7 @@ implementation = [
   "crates/igix-world/src/static_objects/train/sampling.rs",
   "crates/igix-world/src/model/mod.rs",
   "crates/igix-world/src/model/load.rs",
+  "crates/igix-world/src/model/grounding/mod.rs",
   "crates/igix-world/src/model/placement.rs",
   "crates/igix-world/src/model/mesh.rs",
   "crates/igix-world/src/model/skin/mod.rs",
@@ -766,18 +767,21 @@ tests = [
   { tier = "unit", reference = "crates/igix-world/src/static_objects/train/tests/mod.rs::train_geometry_measures_couplers_and_pivot_from_magic_vertices" },
   { tier = "unit", reference = "crates/igix-world/src/model/skin/tests/mod.rs::parses_skeleton_clip_and_skins_base_and_extra_influences" },
   { tier = "unit", reference = "crates/igix-world/src/model/skin/tests/mod.rs::rejects_non_iff_animation_sets" },
+  { tier = "unit", reference = "crates/igix-world/src/model/grounding/tests/mod.rs::grounds_character_on_floor_within_probe" },
+  { tier = "unit", reference = "crates/igix-world/src/model/grounding/tests/mod.rs::keeps_authored_feet_when_no_support_is_in_range" },
   { tier = "unit", reference = "crates/igix-world/tests/terrain_scene.rs::synthetic_world_skips_empty_primary_models_and_resolves_legacy_s_prefix" },
   { tier = "corpus", reference = "crates/igix-mission/tests/corpus.rs::level3_extracts_additional_static_model_task_families" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level2_static_world_assembles_without_optional_height_grid" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level3_renders_additional_static_model_families_with_baked_lighting" },
   { tier = "corpus", reference = "crates/igix-world/tests/static_model_families.rs::level1_renders_character_vehicle_and_train_families" },
+  { tier = "corpus", reference = "crates/igix-world/tests/static_model_families.rs::level11_grounds_elevator_soldier_on_nearby_floor" },
   { tier = "corpus", reference = "crates/igix-world/tests/static_model_families.rs::level14_renders_female_soldiers_gun_holders_and_car" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::location0_all_levels_load_static_worlds" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_scene_matches_typed_mission_records_and_is_deterministic" },
   { tier = "corpus", reference = "crates/igix-render/tests/corpus.rs::level1_render_scene_plan_matches_world_invariants" },
 ]
 provisional_notes = [
-  "Additional static model families place initial models with empty or placeholder model stems skipped, using AlarmLight's off-state model, StationaryGun's holder model and Cabinet's single vertical angle; primary building, rigid-object and door placements also skip empty or placeholder stems, and a legacy leading s model alias falls back to the stripped MTP mapping when present. Character, vehicle, gun-holder and train families place their initial static poses from task fields; format-1 characters load common/anims skeleton sets, skin base plus extra influences to the first stand clip frame, and lift placements so the skinned lowest point sits at the authored task position, while first-wins model rigs cannot vary pose per placement yet. Trains sample linked SplineObj Hermite polylines, walk signed MVTX coupler distances and apply pivot, flip and metre displacements; dynamic motion and exact retail coupler/vehicle/pose behavior await playtest. Missing MTP mappings for the newer families stay unrendered, while primary and older families keep failing closed. They join task-tree .olm bindings and per-vertex terrain-lightmap fallback lighting. Static spline segments use continuous Hermite sampling with waypoint Euler frames and fallback segment-model reuse; unbound placements bake per-vertex terrain-lightmap display lighting so shared meshes stay continuous; dynamic deformation, waypoint marker display, inner-curve sample discretisation, interactive state changes and exact spline roll parity remain provisional.",
+  "Additional static model families place initial models with empty or placeholder model stems skipped, using AlarmLight's off-state model, StationaryGun's holder model and Cabinet's single vertical angle; primary building, rigid-object and door placements also skip empty or placeholder stems, and a legacy leading s model alias falls back to the stripped MTP mapping when present. Character, vehicle, gun-holder and train families place their initial static poses from task fields; format-1 characters load common/anims skeleton sets, skin base plus extra influences to the first stand clip frame, and probe placed-model triangles and terrain for the highest support within half a metre above through four metres below the authored position to rest the skinned lowest point on it, falling back to the authored height, while first-wins model rigs cannot vary pose per placement yet. Trains sample linked SplineObj Hermite polylines, walk signed MVTX coupler distances and apply pivot, flip and metre displacements; dynamic motion, exact ground-probe parity and exact retail coupler/vehicle/pose behavior await playtest. Missing MTP mappings for the newer families stay unrendered, while primary and older families keep failing closed. They join task-tree .olm bindings and per-vertex terrain-lightmap fallback lighting. Static spline segments use continuous Hermite sampling with waypoint Euler frames and fallback segment-model reuse; unbound placements bake per-vertex terrain-lightmap display lighting so shared meshes stay continuous; dynamic deformation, waypoint marker display, inner-curve sample discretisation, interactive state changes and exact spline roll parity remain provisional.",
 ]
 
 [[capability]]
