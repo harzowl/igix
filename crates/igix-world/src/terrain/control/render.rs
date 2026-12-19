@@ -368,5 +368,24 @@ mod tests {
             first_expected
         );
         assert_eq!(child_lod_level(14, &second, &camera), second_expected);
+
+        let elevated_camera = RawPosition {
+            x: 0.0,
+            y: 0.0,
+            z: 10_000_000.0,
+        };
+        let elevated_child = WalkFrame {
+            center_raw: RawPosition {
+                x: 2_000_000.0,
+                y: 0.0,
+                z: 10_000_000.0,
+            },
+            ..second
+        };
+
+        assert_eq!(
+            child_lod_level(14, &elevated_child, &elevated_camera),
+            second_expected
+        );
     }
 }
