@@ -1065,14 +1065,16 @@ implementation = [
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-world/src/tests/mod.rs::raw_euler_angles_map_through_engine_axes_for_each_rotation" },
+  { tier = "unit", reference = "crates/igix-world/src/tests/mod.rs::raw_euler_angles_apply_x_then_y_then_z_order" },
   { tier = "unit", reference = "crates/igix-world/src/tests/mod.rs::raw_attachment_basis_and_composed_transform_map_engine_axes" },
   { tier = "unit", reference = "crates/igix-world/src/tests/mod.rs::attachment_composition_maps_local_translation_and_rotation" },
   { tier = "unit", reference = "crates/igix-render/src/tests/camera.rs::camera_transform_faces_yaw_direction_with_level_horizon" },
   { tier = "unit", reference = "crates/igix-world/tests/synthetic.rs::synthetic_world_assembles_transforms_meshes_textures_and_stats" },
+  { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level9_rockets_align_lengthwise_along_their_racks" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_scene_matches_typed_mission_records_and_is_deterministic" },
 ]
 provisional_notes = [
-  "Spawn-origin anchoring, axis mapping, full Euler angle order and signs, and attachment rotation-basis composition remain provisional until maintainer landmark comparison. Static attachment expansion recursively composes parent transforms and skips hidden helper task types with missing optional mappings.",
+  "Spawn-origin anchoring, axis mapping, full Euler angle signs and attachment rotation-basis composition remain provisional until maintainer landmark comparison; raw placement angles apply X then Y then Z matching spline frames. Static attachment expansion recursively composes parent transforms and skips hidden helper task types with missing optional mappings.",
 ]
 
 [[capability]]
