@@ -100,7 +100,7 @@ impl RenderSceneData {
 static RENDER_PROVISIONAL_MARKERS: &[ProvisionalMarker] = &[
     ProvisionalMarker {
         capability: "render.texture_sampling",
-        note: "CPU box-filtered mip chains use linear min/mag/mip selection recovered from the fixed-function pass states; terrain textures stay clamped while cloud layers repeat, and odd-size filtering remains provisional.",
+        note: "CPU box-filtered mip chains use linear min/mag/mip selection recovered from the fixed-function pass states; terrain textures stay clamped while cloud layers repeat, atlas pages use aligned 8-pixel blocks filled with wrapped or clamped edges and capped at four mip levels so filtering stays inside each page, and odd-size filtering remains provisional.",
     },
     ProvisionalMarker {
         capability: "render.colour_pipeline",
