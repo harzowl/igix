@@ -46,26 +46,9 @@ fn morph_weight_grows_with_camera_distance_and_clamps() {
 }
 
 #[test]
-fn terrain_triangles_orient_upward() {
-    let positions = [
-        RawPosition {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-        },
-        RawPosition {
-            x: 1.0,
-            y: 0.0,
-            z: 0.0,
-        },
-        RawPosition {
-            x: 0.0,
-            y: 1.0,
-            z: 0.0,
-        },
-    ];
-
-    assert_eq!(orient_triangle(&positions, [0, 1, 2]), [0, 1, 2]);
-    assert_eq!(orient_triangle(&positions, [0, 2, 1]), [0, 1, 2]);
-    assert_eq!(orient_triangle(&positions, [0, 0, 0]), [0, 0, 0]);
+fn reflected_cell_orientations_reverse_source_winding() {
+    assert_eq!(orient_triangle(0, [0, 1, 2]), [0, 1, 2]);
+    assert_eq!(orient_triangle(3, [0, 1, 2]), [0, 1, 2]);
+    assert_eq!(orient_triangle(4, [0, 1, 2]), [0, 2, 1]);
+    assert_eq!(orient_triangle(7, [0, 1, 2]), [0, 2, 1]);
 }

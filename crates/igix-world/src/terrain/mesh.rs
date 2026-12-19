@@ -195,8 +195,7 @@ fn build_cell_groups(
 ) -> Result<(), WorldError> {
     let block = cell_block(cell, geometry)?;
     let decoded = decode_vertices(cell, block, context)?;
-    let raw_positions: Vec<RawPosition> = decoded.iter().map(|vertex| vertex.raw).collect();
-    let triangles = cell_triangles(block, &raw_positions);
+    let triangles = cell_triangles(block, cell.orientation);
     let materials = collect_materials(&decoded, &triangles);
 
     if triangles.is_empty() || materials.is_empty() {
@@ -244,11 +243,8 @@ fn cell_block<'a, 'b>(
     })
 }
 
-/// Collects upward-oriented vertex-index triples for every triangle in the block.
-fn cell_triangles(
-    block: &TerrainGeometryBlock<'_>,
-    raw_positions: &[RawPosition],
-) -> Vec<[usize; 3]> {
+/// Collects source-wound vertex-index triples for every triangle in the block.
+fn cell_triangles(block: &TerrainGeometryBlock<'_>, orientation: u8) -> Vec<[usize; 3]> {
     block
         .triangles()
         .iter()
@@ -256,7 +252,7 @@ fn cell_triangles(
             let indices = triangle.indices();
 
             orient_triangle(
-                raw_positions,
+                orientation,
                 [
                     usize::from(indices[0]),
                     usize::from(indices[1]),
@@ -267,19 +263,9 @@ fn cell_triangles(
         .collect()
 }
 
-/// Reorders one triangle so its counter-clockwise face points toward raw +Z.
-fn orient_triangle(raw_positions: &[RawPosition], mut triangle: [usize; 3]) -> [usize; 3] {
-    let (Some(first), Some(second), Some(third)) = (
-        raw_positions.get(triangle[0]).copied(),
-        raw_positions.get(triangle[1]).copied(),
-        raw_positions.get(triangle[2]).copied(),
-    ) else {
-        return triangle;
-    };
-    let normal_z =
-        (second.x - first.x) * (third.y - first.y) - (second.y - first.y) * (third.x - first.x);
-
-    if normal_z < 0.0 {
+/// Reverses source triangle winding when the cell orientation is reflective.
+fn orient_triangle(orientation: u8, mut triangle: [usize; 3]) -> [usize; 3] {
+    if orientation & 4 != 0 {
         triangle.swap(1, 2);
     }
 
