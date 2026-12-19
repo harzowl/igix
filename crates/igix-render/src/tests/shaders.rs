@@ -53,6 +53,9 @@ fn shader_sources_declare_material_bindings_and_legacy_features() {
     assert!(model.contains("@group(3) @binding(0)"));
     assert!(model.contains("@group(3) @binding(3) var lightmap_texture"));
     assert!(model.contains("material.lightmap.x > 0.5"));
+    assert!(model.contains("material.light_direction.w > 0.5"));
+    assert!(model.contains("@location(4) model_normal: vec4<f32>"));
+    assert!(model.contains("mesh_normal_local_to_world(input.model_normal.xyz"));
     assert!(model.contains("input.lightmap_uv.x >= 0.0"));
     assert!(model.contains("textureSample(lightmap_texture, lightmap_sampler, input.lightmap_uv)"));
     assert!(model.contains("discard"));
@@ -102,6 +105,7 @@ fn model_and_terrain_shaders_blend_in_display_space() {
     assert!(
         model.contains("let fogged = mix(material.fog_colour.rgb, display, input.fog_factor);")
     );
+    assert!(model.contains("} else {\n        shaded = shaded * input.lit_colour;\n    }"));
     assert!(base.contains("mix(material.fog_colour.rgb, rgb, input.fog_factor)"));
     assert!(additive.contains("let fogged = rgb * input.fog_factor;"));
     assert!(lightmap.contains("mix(vec3<f32>(1.0), sampled.rgb, input.fog_factor)"));

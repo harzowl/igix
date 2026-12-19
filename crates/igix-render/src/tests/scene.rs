@@ -110,6 +110,24 @@ fn same_material_sections_merge_into_one_model_group() {
     assert_eq!(positions.len(), 12);
 }
 
+fn assert_batch_lighting_states(scene: &RenderSceneData) {
+    assert!(
+        scene
+            .plan
+            .model_batches
+            .iter()
+            .any(|batch| !batch.lightmapped && batch.state.lighting_enabled)
+    );
+    assert!(
+        scene
+            .plan
+            .model_batches
+            .iter()
+            .filter(|batch| batch.lightmapped)
+            .all(|batch| !batch.state.lighting_enabled)
+    );
+}
+
 #[test]
 fn placement_lightmap_page_maps_to_a_distinct_shared_model_material() {
     let mut world = fixture::synthetic_scene();
@@ -127,6 +145,7 @@ fn placement_lightmap_page_maps_to_a_distinct_shared_model_material() {
 
     assert_eq!(scene.plan.model_batches.len(), 2);
     assert_eq!(lightmapped, 1);
+    assert_batch_lighting_states(&scene);
     assert_eq!(
         scene.stats().texture_image_count,
         baseline.stats().texture_image_count
@@ -159,10 +178,10 @@ fn placement_lightmap_page_maps_to_a_distinct_shared_model_material() {
 }
 
 #[test]
-fn placement_baked_vertex_colours_stay_per_vertex_and_per_shared_placement() {
+fn lit_model_batches_ignore_baked_terrain_fallback_colours() {
     let mut world = fixture::synthetic_scene();
     let baseline = RenderSceneData::from_world(&world);
-    let mut first = vec![
+    let baked = vec![
         Rgba8 {
             red: 64,
             green: 96,
@@ -171,24 +190,9 @@ fn placement_baked_vertex_colours_stay_per_vertex_and_per_shared_placement() {
         };
         6
     ];
-    let second = vec![
-        Rgba8 {
-            red: 192,
-            green: 160,
-            blue: 96,
-            alpha: 255,
-        };
-        6
-    ];
 
-    first[1] = Rgba8 {
-        red: 32,
-        green: 48,
-        blue: 64,
-        alpha: 255,
-    };
-    world.placements[0].baked_vertex_colours = Some(first);
-    world.placements[1].baked_vertex_colours = Some(second);
+    world.placements[0].baked_vertex_colours = Some(baked.clone());
+    world.placements[1].baked_vertex_colours = Some(baked);
 
     let scene = RenderSceneData::from_world(&world);
     let batch = &scene.plan.model_batches[0];
@@ -199,19 +203,14 @@ fn placement_baked_vertex_colours_stay_per_vertex_and_per_shared_placement() {
         panic!("vertex colour attribute expected");
     };
 
+    assert!(batch.state.lighting_enabled);
     assert_eq!(
         scene.stats().material_asset_count,
         baseline.stats().material_asset_count
     );
-    assert!(approx(colours[0][0], 64.0 / 255.0));
-    assert!(approx(colours[0][1], 96.0 / 255.0));
-    assert!(approx(colours[0][2], 128.0 / 255.0));
-    assert!(approx(colours[1][0], 32.0 / 255.0));
-    assert!(approx(colours[1][1], 48.0 / 255.0));
-    assert!(approx(colours[1][2], 64.0 / 255.0));
-    assert!(approx(colours[6][0], 192.0 / 255.0));
-    assert!(approx(colours[6][1], 160.0 / 255.0));
-    assert!(approx(colours[6][2], 96.0 / 255.0));
+    assert!(colours.iter().all(|colour| {
+        approx(colour[0], 1.0) && approx(colour[1], 1.0) && approx(colour[2], 1.0)
+    }));
 }
 
 #[test]

@@ -80,6 +80,9 @@ pub(crate) struct ModelBatchVertex {
     /// Render-local position in metres.
     pub(crate) position: RenderPosition,
 
+    /// Surface normal in batch space used for directional vertex lighting.
+    pub(crate) normal: SceneNormal,
+
     /// Packed atlas rectangle encoded as offset U, offset V and scale U.
     pub(crate) rect: BatchAtlasRect,
 
@@ -109,6 +112,14 @@ pub(crate) fn model_batch_mesh(vertices: &[ModelBatchVertex], indices: &[u32]) -
         );
         buffers.push_uv_a(vertex.uv.u, vertex.uv.v);
         buffers.push_uv_b(vertex.uv_b.u, vertex.uv_b.v);
+        buffers.push_tangent(
+            RenderPosition {
+                x: vertex.normal.x,
+                y: vertex.normal.y,
+                z: vertex.normal.z,
+            },
+            0.0,
+        );
         buffers.push_colour([
             vertex.colour.red,
             vertex.colour.green,
@@ -237,7 +248,7 @@ struct VertexBuffers {
     /// Secondary texture UV or morph-parameter pairs.
     uv_b: Vec<[f32; 2]>,
 
-    /// Terrain morph origin points stored in the tangent slot.
+    /// Terrain morph origins or model surface normals stored in the tangent slot.
     tangents: Vec<[f32; 4]>,
 
     /// Normalized RGBA vertex colours or terrain mask mode codes.

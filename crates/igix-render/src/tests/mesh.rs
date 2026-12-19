@@ -102,6 +102,11 @@ fn model_batch_mesh_reverses_world_space_batch_winding() {
             y: 0.0,
             z: 0.0,
         },
+        normal: igix_world::SceneNormal {
+            x: 0.0,
+            y: 1.0,
+            z: 0.0,
+        },
         rect: BatchAtlasRect {
             offset_u: 0.0,
             offset_v: 0.0,
@@ -120,6 +125,20 @@ fn model_batch_mesh_reverses_world_space_batch_winding() {
 
     assert_eq!(mesh.count_vertices(), 3);
     assert_eq!(mesh.indices(), Some(&Indices::U32(vec![0, 2, 1])));
+
+    let Some(VertexAttributeValues::Float32x3(rect)) =
+        mesh.attribute(bevy::mesh::Mesh::ATTRIBUTE_NORMAL)
+    else {
+        panic!("atlas rect normal slot expected");
+    };
+    let Some(VertexAttributeValues::Float32x4(normals)) =
+        mesh.attribute(bevy::mesh::Mesh::ATTRIBUTE_TANGENT)
+    else {
+        panic!("surface normal tangent slot expected");
+    };
+
+    assert_eq!(rect[0], [0.0, 0.0, 1.0]);
+    assert_eq!(normals[0], [0.0, 1.0, 0.0, 0.0]);
 }
 
 #[test]
