@@ -213,8 +213,8 @@ fn bind_lightmap_info(
         return Ok(());
     }
 
-    for (ref_index, slot) in slots.iter().enumerate() {
-        bind_ref_slot(info, &key, ref_index, slot, group, context, state)?;
+    for (slot, (&ref_index, raw)) in slots.iter().zip(group) {
+        bind_ref_slot(info, &key, ref_index, slot, raw, context, state)?;
     }
 
     Ok(())
@@ -224,9 +224,9 @@ fn bind_lightmap_info(
 fn bind_ref_slot(
     info: &LightmapInfoRecord,
     key: &str,
-    ref_index: usize,
+    ref_index: u32,
     slot: &RefSlot,
-    group: &BTreeMap<u32, &[u8]>,
+    raw_olm: &[u8],
     context: &InfoContext<'_, '_>,
     state: &mut LightmapState,
 ) -> Result<(), WorldError> {
@@ -243,14 +243,10 @@ fn bind_ref_slot(
         return Ok(());
     }
 
-    let ref_value = u32::try_from(ref_index).unwrap_or(u32::MAX);
-    let Some(raw_olm) = group.get(&ref_value) else {
-        return Ok(());
-    };
     let page_texture_indices = state.decode_ref_pages(
         key,
         &info.filename,
-        ref_index,
+        ref_index as usize,
         raw_olm,
         context.archive_path,
     )?;
@@ -259,7 +255,7 @@ fn bind_ref_slot(
         placement_key,
         ModelLightmapBinding {
             logical_name: info.filename.clone(),
-            ref_index: ref_value,
+            ref_index,
             page_texture_indices,
         },
     );

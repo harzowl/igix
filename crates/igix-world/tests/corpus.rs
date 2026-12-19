@@ -314,6 +314,40 @@ fn level3_interior_buildings_bind_multi_model_lightmap_sets() {
 
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
+fn level9_lightmap_refs_skip_models_without_ltmp_pages() {
+    let scene = world_scene("location0/level9");
+
+    for (task, model) in [
+        (721_usize, "419_01_1"),
+        (723, "419_01_1"),
+        (713, "300_01_1"),
+        (718, "611_01_1"),
+    ] {
+        let placement = scene
+            .placements
+            .iter()
+            .find(|placement| placement.raw_task_index == task && placement.model_name == model)
+            .expect("level9 placement");
+
+        assert!(
+            placement.lightmap.is_some(),
+            "task {task} model {model} lacks object lightmap binding"
+        );
+    }
+
+    let cabinet = scene
+        .placements
+        .iter()
+        .find(|placement| placement.raw_task_index == 718 && placement.model_name == "611_01_1")
+        .expect("level9 cabinet");
+    let binding = cabinet.lightmap.as_ref().expect("cabinet lightmap");
+
+    assert_eq!(binding.logical_name, "obj00023");
+    assert_eq!(binding.ref_index, 32);
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
 fn level1_scene_matches_typed_mission_records_and_is_deterministic() {
     let (root, data) = level1_data();
     let scene = build_world(&root, &data).expect("level1 scene from typed mission");

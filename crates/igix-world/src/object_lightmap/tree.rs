@@ -178,6 +178,17 @@ impl RefEmitter<'_, '_> {
         }
 
         for (lod_index, lod_name) in lods.into_iter().enumerate() {
+            let has_lightmap = self
+                .loader
+                .get(&lod_name)
+                .is_some_and(|metadata| !metadata.dimensions.is_empty());
+
+            // Models without LTMP pages contribute no `.olm` ref; keeping
+            // them would shift every following ref slot out of alignment.
+            if !has_lightmap {
+                continue;
+            }
+
             let root = lod_index == 0;
 
             self.slots.push(RefSlot {
