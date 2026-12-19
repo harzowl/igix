@@ -959,12 +959,13 @@ tests = [
   { tier = "unit", reference = "crates/igix-world/src/terrain/mesh/tests.rs::vertex_masks_crossfade_projections_and_parent_material" },
   { tier = "unit", reference = "crates/igix-world/src/terrain/mesh/tests.rs::morph_weight_grows_with_camera_distance_and_clamps" },
   { tier = "unit", reference = "crates/igix-world/src/terrain/mesh/tests.rs::morph_weight_moves_with_camera_and_level_scale" },
+  { tier = "unit", reference = "crates/igix-world/src/terrain/mesh/tests.rs::surface_uv_axis_modes_match_projection_branches" },
   { tier = "unit", reference = "crates/igix-world/tests/terrain_scene.rs::synthetic_world_carries_sky_lighting_and_terrain_inputs" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_terrain_lod_cut_follows_camera_and_crossfades" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_static_world_assembles_expected_invariants" },
 ]
 provisional_notes = [
-  "The spatial cut decodes selected node and leaf geometry with live camera morph weights, group-B reference blending, level-14+ heightmap displacement and matching projection-A/B masks so geometry shape and textures crossfade continuously as the camera moves; exact heightmap selection order across overlapping tasks and mask tuning remain provisional.",
+  "The spatial cut decodes selected node and leaf geometry into camera-independent detail/coarse endpoints, weight origins, group-B reference blending, level-14+ heightmap displacement and projection mask formula modes so the shared vertex shader crossfades geometry shape and textures continuously as the camera moves; exact heightmap selection order across overlapping tasks and mask tuning remain provisional.",
 ]
 
 [[capability]]
@@ -1000,20 +1001,24 @@ implementation = [
   "crates/igix-render/src/material/terrain.rs",
   "crates/igix-render/src/scene/build/terrain.rs",
   "crates/igix-render/src/terrain_runtime.rs",
+  "crates/igix-render/src/terrain_draw.rs",
+  "crates/igix-render/src/terrain_fingerprint.rs",
   "crates/igix-render/src/spawn.rs",
   "crates/igix-render/src/plugin.rs",
+  "crates/igix-render/src/shaders/terrain.wesl",
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-world/src/terrain/mesh/tests.rs::reflected_cell_orientations_reverse_source_winding" },
   { tier = "unit", reference = "crates/igix-world/tests/synthetic.rs::synthetic_world_is_deterministic_and_exposes_provisional_markers" },
   { tier = "unit", reference = "crates/igix-render/src/tests/mesh.rs::terrain_passes_map_uvs_masks_and_lightmap_attributes" },
   { tier = "unit", reference = "crates/igix-render/src/tests/mesh.rs::terrain_batch_mesh_offsets_indices_across_group_concatenation" },
+  { tier = "unit", reference = "crates/igix-render/src/tests/shaders.rs::terrain_vertex_shader_morph_constants_match_world_grid" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_terrain_lod_cut_follows_camera_and_crossfades" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_scene_matches_typed_mission_records_and_is_deterministic" },
   { tier = "corpus", reference = "crates/igix-render/tests/corpus.rs::level1_render_scene_plan_matches_world_invariants" },
 ]
 provisional_notes = [
-  "Projection-A/B material groups emit recovered crossfade masks with the first material group opaque and later material/layer groups additive; masks multiply linearised samples so additive blending does not darken seams, and each cell multiplies its lightmap once through its first group. Live camera morph weights update projection crossfade, group-B shape and heightmap displacement together as the terrain cut is rebuilt; terrain triangles preserve source winding with index reversal only for reflected cell orientations, and back-face culling hides undersides while keeping steep and vertical source faces visible. Lightmap palette mapping, per-frame rebuild cost and inter-pass sorting remain provisional.",
+  "Projection-A/B material groups emit recovered crossfade masks with the first material group opaque and later material/layer groups additive; masks multiply linearised samples so additive blending does not darken seams, and each cell multiplies its lightmap once through its first group. A shared terrain vertex shader evaluates live camera morph weights each frame for projection crossfade, group-B endpoints and heightmap displacement; cut topology rebuilds update only batches whose content fingerprint changed. Terrain triangles preserve source winding with index reversal only for reflected cell orientations, and back-face culling hides undersides while keeping steep and vertical source faces visible. Lightmap palette mapping and inter-pass sorting remain provisional.",
 ]
 
 [[capability]]
