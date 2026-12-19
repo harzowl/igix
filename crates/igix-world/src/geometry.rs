@@ -104,15 +104,16 @@ impl SceneRotation {
     ///
     /// The mapping follows the raw-to-engine axis conjugation of the terrain
     /// and rendering decisions: raw X maps to engine X, raw Y to engine -Z and
-    /// raw Z to engine +Y, with raw rotation order X then Y then Z. Exact
-    /// sign and angle-order confirmation stays provisional until playtest.
+    /// raw Z to engine +Y, with raw rotation matrix `Rz * Ry * Rx` applying
+    /// raw X first, then Y, then Z. Exact sign and angle-order confirmation
+    /// stays provisional until playtest.
     #[must_use]
     pub(crate) fn from_raw_angles(angles: OrientationAngles) -> Self {
         let about_x = axis_angle_x(angles.first);
         let about_y = axis_angle_y(angles.third);
         let about_z = axis_angle_z(-angles.second);
 
-        multiply(multiply(about_x, about_z), about_y).normalized()
+        multiply(multiply(about_y, about_z), about_x).normalized()
     }
 
     /// Combines a world rotation with a local child rotation.

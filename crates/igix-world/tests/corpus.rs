@@ -348,6 +348,33 @@ fn level9_lightmap_refs_skip_models_without_ltmp_pages() {
 
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
+fn level9_rockets_align_lengthwise_along_their_racks() {
+    let scene = world_scene("location0/level9");
+    let rockets: Vec<_> = scene
+        .placements
+        .iter()
+        .filter(|placement| {
+            (659..=663).contains(&placement.raw_task_index) && placement.model_name == "615_01_1"
+        })
+        .collect();
+
+    assert_eq!(rockets.len(), 3);
+
+    for rocket in rockets {
+        let bounds = rocket.render_bounds;
+        let width_x = bounds.max.x - bounds.min.x;
+        let length_z = bounds.max.z - bounds.min.z;
+
+        assert!(
+            length_z > width_x * 5.0,
+            "rocket {} is not aligned along the rack length: x={width_x} z={length_z}",
+            rocket.raw_task_index
+        );
+    }
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
 fn level1_scene_matches_typed_mission_records_and_is_deterministic() {
     let (root, data) = level1_data();
     let scene = build_world(&root, &data).expect("level1 scene from typed mission");
