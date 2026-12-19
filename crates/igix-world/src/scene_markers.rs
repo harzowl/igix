@@ -18,7 +18,7 @@ pub(crate) static PROVISIONAL_MARKERS: &[ProvisionalMarker] = &[
     },
     ProvisionalMarker {
         capability: "render.alpha_passes",
-        note: "Model sections with transparent source texels discard fully transparent texels and blend by source alpha with depth writes while sprite batches sort triangles back to front, and fully opaque textures keep the opaque cutout state; section state words and two-stage behavior are not decoded yet.",
+        note: "Model sections with transparent source texels discard alpha at or below 1/255 and blend by source alpha through viewer-camera order-independent transparency while sprite batches sort triangles back to front, and fully opaque textures keep the opaque cutout state; section state words and two-stage behavior are not decoded yet.",
     },
     ProvisionalMarker {
         capability: "render.vertex_lighting",
