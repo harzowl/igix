@@ -27,6 +27,9 @@ pub(crate) const HUD_KELLY_SLAB_FONT_ASSET: &str =
 /// Embedded path of the secondary HUD font.
 pub(crate) const HUD_ARIMO_FONT_ASSET: &str = "embedded://igix_host/runtime/fonts/arimo.ttf";
 
+/// HUD text size in logical pixels.
+const HUD_FONT_SIZE_PX: f32 = 18.0;
+
 /// Captures the pointer on ready if the window already has focus.
 pub(crate) fn initialize_capture(
     mut state: ResMut<ViewerState>,
@@ -137,7 +140,7 @@ fn spawn_hud(
         ))
         .with_child((
             Text::new(text),
-            TextFont::from(font).with_font_size(FontSize::Px(14.0)),
+            TextFont::from(font).with_font_size(FontSize::Px(HUD_FONT_SIZE_PX)),
             TextColor(bevy::prelude::Color::WHITE),
             hud_text_shadow(),
             HudText,
