@@ -28,7 +28,7 @@ pub(crate) const HUD_KELLY_SLAB_FONT_ASSET: &str =
 pub(crate) const HUD_ARIMO_FONT_ASSET: &str = "embedded://igix_host/runtime/fonts/arimo.ttf";
 
 /// HUD text size in logical pixels.
-const HUD_FONT_SIZE_PX: f32 = 18.0;
+const HUD_FONT_SIZE_PX: f32 = 24.0;
 
 /// Captures the pointer on ready if the window already has focus.
 pub(crate) fn initialize_capture(
