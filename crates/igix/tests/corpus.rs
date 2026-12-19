@@ -47,7 +47,7 @@ fn level1_host_summary_and_texture_archives_match_invariants() {
     assert!(world.stats.loaded_model_count > 0);
     assert!(world.stats.loaded_texture_count > 0);
     assert!(world.stats.loaded_mesh_section_count > 0);
-    assert_eq!(render_stats.model_placement_count, 789);
+    assert_eq!(render_stats.model_placement_count, 895);
     assert_eq!(render_stats.sky_cloud_layer_count, 2);
     assert_eq!(render_stats.terrain_texture_count, 18);
     assert_eq!(render_stats.lightmap_texture_count, 268);

@@ -187,6 +187,13 @@ impl<'a> FieldReader<'a> {
         format!("{}.{field}", self.type_name)
     }
 
+    /// Advances past one field without decoding its value.
+    pub(crate) fn skip(&mut self, field: &str) -> Result<(), MissionError> {
+        self.next(field)?;
+
+        Ok(())
+    }
+
     /// Reads one required string field.
     pub(crate) fn string(&mut self, field: &str) -> Result<String, MissionError> {
         let value = self.next(field)?;

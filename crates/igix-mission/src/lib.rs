@@ -36,9 +36,9 @@ pub use magic_objects::{MagicObjectDefinition, load_magic_object_config};
 pub use placements::{Building, Door, EditRigidObj, HumanPlayerSpawn};
 pub use schema::{DeclaredField, TaskDeclaration};
 pub use static_objects::{
-    ExplodeObjectRecord, FenceRecord, SecurityCameraRecord, SplineObjRecord,
+    CharacterRig, ExplodeObjectRecord, FenceRecord, SecurityCameraRecord, SplineObjRecord,
     SplineObjWaypointRecord, StaticModelKind, StaticModelRecord, SwitchRecord, TerminalRecord,
-    WireRecord,
+    TrainRecord, WireRecord,
 };
 pub use terrain::{TerrainMaterial, TerrainMaterialLevel, TerrainTables, TerrainTileMap};
 pub use value::{ColorRgb, ObjectPosition, OrientationAngles, TaskHeader};

@@ -165,6 +165,9 @@ pub struct MissionData {
 
     /// Typed additional static model-family placements in task order.
     pub static_models: Vec<StaticModelRecord>,
+
+    /// Typed `Train` placements in task order.
+    pub trains: Vec<crate::TrainRecord>,
 }
 
 impl MissionData {

@@ -79,7 +79,7 @@ fn level3_extracts_additional_static_model_task_families() {
     let data = level3_data();
     let records = &data.static_models;
 
-    assert_eq!(records.len(), 7);
+    assert_eq!(records.len(), 70);
     assert_eq!(
         records
             .iter()
@@ -112,6 +112,21 @@ fn level3_extracts_additional_static_model_task_families() {
             .count(),
         1
     );
+    assert_eq!(count_kind(records, StaticModelKind::HumanSoldier), 56);
+    assert_eq!(count_kind(records, StaticModelKind::Car), 1);
+    assert_eq!(count_kind(records, StaticModelKind::Heli), 3);
+    assert_eq!(count_kind(records, StaticModelKind::Plane), 3);
+    assert!(
+        records
+            .iter()
+            .filter(|record| record.kind == StaticModelKind::HumanSoldier)
+            .all(|record| record.rig.is_some())
+    );
+    assert_eq!(data.trains.len(), 0);
+}
+
+fn count_kind(records: &[igix_mission::StaticModelRecord], kind: StaticModelKind) -> usize {
+    records.iter().filter(|record| record.kind == kind).count()
 }
 
 #[test]

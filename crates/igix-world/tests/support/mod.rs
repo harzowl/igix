@@ -9,6 +9,24 @@ pub mod mission;
 
 pub use mission::default_mission;
 
+/// Loads one retail corpus level into a static world scene.
+pub fn world_scene(level_path: &str) -> igix_world::WorldScene {
+    let root = igix_assets::DataRoot::open(igix_test_support::corpus_root())
+        .expect("valid retail data root");
+    let mission = igix_core::MissionPath::parse(level_path).expect("valid mission path");
+
+    igix_world::load_world(&root, &mission).expect("static world assembly")
+}
+
+/// Counts placements of one kind in a scene.
+pub fn placement_count(scene: &igix_world::WorldScene, kind: igix_world::PlacementKind) -> usize {
+    scene
+        .placements
+        .iter()
+        .filter(|placement| placement.kind == kind)
+        .count()
+}
+
 pub fn approx(left: f32, right: f32) -> bool {
     (left - right).abs() < 1.0e-3
 }

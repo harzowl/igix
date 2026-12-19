@@ -28,6 +28,16 @@ impl MtpCatalog {
     pub(crate) fn contains_name(&self, name: &str) -> bool {
         self.names.contains(&name.to_ascii_uppercase())
     }
+
+    /// Reports whether one model stem resolves directly or through a legacy `s` alias.
+    pub(crate) fn has_model_mapping(&self, name: &str) -> bool {
+        self.textures_for(name).is_some()
+            || name
+                .strip_prefix('s')
+                .filter(|alias| !alias.is_empty())
+                .and_then(|alias| self.textures_for(alias))
+                .is_some()
+    }
 }
 
 /// Loads both MTP packages into one first-wins model-to-texture map.

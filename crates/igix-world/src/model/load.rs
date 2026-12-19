@@ -1,0 +1,323 @@
+//! Model table collection, static instance placement and generated mesh appends.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use igix_assets::ResourceStore;
+use igix_core::EnginePosition;
+use igix_mission::{CharacterRig, MagicObjectDefinition, MissionData};
+
+use super::skin::AnimationSet;
+use super::{ModelMesh, ModelPlacement, MtpCatalog, mesh, placement};
+use crate::error::{WorldError, WorldErrorKind};
+use crate::texture::SceneTexture;
+
+/// Loaded model meshes, placements and texture table for one mission.
+pub(crate) struct ModelLoad {
+    /// Unique loaded model meshes in first-placement order.
+    pub models: Vec<ModelMesh>,
+
+    /// Static placements sorted by raw task index.
+    pub placements: Vec<ModelPlacement>,
+
+    /// Unique loaded model textures in first-reference order.
+    pub textures: Vec<SceneTexture>,
+
+    /// Total sections across unique loaded models.
+    pub section_count: usize,
+}
+
+/// Collector state passed through model resolution.
+pub(crate) struct ModelTables {
+    /// Loaded scene output under construction.
+    pub(crate) load: ModelLoad,
+
+    /// Model stems already resolved to mesh indices.
+    model_indices: HashMap<String, usize>,
+
+    /// Texture stems already resolved to texture indices.
+    texture_indices: HashMap<String, usize>,
+
+    /// Character skeleton and stand clip keyed by upper-case model stem.
+    character_rigs: HashMap<String, CharacterRig>,
+
+    /// Parsed skeleton animation sets cached by skeleton identifier.
+    animation_sets: HashMap<i32, Arc<AnimationSet>>,
+}
+
+impl ModelTables {
+    /// Creates empty model tables sized for the mission placement count.
+    fn new(placement_count: usize, character_rigs: HashMap<String, CharacterRig>) -> Self {
+        Self {
+            load: ModelLoad {
+                models: Vec::new(),
+                placements: Vec::with_capacity(placement_count),
+                textures: Vec::new(),
+                section_count: 0,
+            },
+            model_indices: HashMap::new(),
+            texture_indices: HashMap::new(),
+            character_rigs,
+            animation_sets: HashMap::new(),
+        }
+    }
+
+    /// Loads or reuses one model mesh and its texture references.
+    pub(super) fn resolve_model_index(
+        &mut self,
+        model_name: &str,
+        catalog: &MtpCatalog,
+        store: &ResourceStore,
+    ) -> Result<usize, WorldError> {
+        let key = model_name.to_ascii_uppercase();
+
+        if let Some(index) = self.model_indices.get(&key) {
+            return Ok(*index);
+        }
+
+        let texture_names = catalog.textures_for(model_name).or_else(|| {
+            model_name
+                .strip_prefix('s')
+                .filter(|alias| !alias.is_empty())
+                .and_then(|alias| catalog.textures_for(alias))
+        });
+        let resolved_name = if catalog.textures_for(model_name).is_some() {
+            model_name
+        } else {
+            model_name
+                .strip_prefix('s')
+                .filter(|alias| !alias.is_empty() && catalog.textures_for(alias).is_some())
+                .unwrap_or(model_name)
+        };
+        let texture_names = texture_names.ok_or_else(|| {
+            WorldError::context(
+                WorldErrorKind::MissingModelMapping,
+                model_name,
+                "model stem is absent from the level and common MTP packages",
+            )
+        })?;
+        let bytes = store
+            .read_archive(&format!("LOCAL:models/{resolved_name}.mef"))
+            .map_err(|error| WorldError::from_asset(&error))?;
+        let character_rig = self.character_rigs.get(&key).copied();
+        let mesh = mesh::parse_model_mesh(
+            resolved_name,
+            &bytes,
+            texture_names,
+            store,
+            &mut self.load.textures,
+            &mut self.texture_indices,
+            mesh::ModelSkinContext {
+                character_rig,
+                animation_sets: &mut self.animation_sets,
+            },
+        )?;
+        let index = self.load.models.len();
+
+        self.load.section_count += mesh.sections.len();
+        self.load.models.push(mesh);
+        self.model_indices.insert(key, index);
+
+        Ok(index)
+    }
+}
+
+/// Loads all unique model meshes and placements for the mission.
+pub(crate) fn load_models(
+    mission: &MissionData,
+    store: &ResourceStore,
+    catalog: &MtpCatalog,
+    origin_engine: EnginePosition,
+    magic_objects: &[MagicObjectDefinition],
+) -> Result<ModelLoad, WorldError> {
+    let mut pending = placement::collect_pending_placements(mission);
+
+    pending.sort_by_key(|entry| entry.raw_task_index);
+
+    let character_rigs = collect_character_rigs(mission);
+    let mut tables = ModelTables::new(pending.len(), character_rigs);
+
+    for entry in pending {
+        let mesh_index = tables.resolve_model_index(&entry.model_name, catalog, store)?;
+        let placement = placement::build_placement(
+            entry,
+            mesh_index,
+            &tables.load.models[mesh_index],
+            origin_engine,
+        );
+
+        tables.load.placements.push(placement);
+    }
+
+    add_static_instances(&mut tables, mission, catalog, store, origin_engine)?;
+    add_generated_placements(&mut tables, mission, catalog, store, origin_engine)?;
+    super::attachments::expand_attachments(&mut tables, catalog, store, magic_objects)?;
+    tables
+        .load
+        .placements
+        .sort_by_key(|placement| placement.raw_task_index);
+
+    Ok(tables.load)
+}
+
+/// Collects first-wins character skeletons and stand clips keyed by model stem.
+fn collect_character_rigs(mission: &MissionData) -> HashMap<String, CharacterRig> {
+    let mut rigs = HashMap::new();
+
+    for record in &mission.static_models {
+        if let Some(rig) = record.rig {
+            rigs.entry(record.model.to_ascii_uppercase()).or_insert(rig);
+        }
+    }
+
+    rigs
+}
+
+/// Resolves and appends regular static object-family placements.
+fn add_static_instances(
+    tables: &mut ModelTables,
+    mission: &MissionData,
+    catalog: &MtpCatalog,
+    store: &ResourceStore,
+    origin_engine: EnginePosition,
+) -> Result<(), WorldError> {
+    let train_geometry = resolve_train_geometry(tables, mission, catalog, store)?;
+    let mut instances_per_task = HashMap::new();
+    let mut instances = crate::static_objects::collect_instances(mission);
+
+    instances.extend(crate::static_objects::collect_train_instances(
+        mission,
+        &train_geometry,
+    ));
+
+    for instance in instances {
+        if instance.kind.allows_absent_mapping() && !catalog.has_model_mapping(&instance.model_name)
+        {
+            continue;
+        }
+
+        let instance_index = instances_per_task
+            .entry(instance.raw_task_index)
+            .or_insert(0_usize);
+        let model_instance_index = *instance_index;
+
+        *instance_index += 1;
+
+        let mesh_index = tables.resolve_model_index(&instance.model_name, catalog, store)?;
+        let entry = placement::PendingPlacement {
+            kind: instance.kind,
+            raw_task_index: instance.raw_task_index,
+            model_instance_index,
+            position: instance.position,
+            orientation: instance.orientation,
+            model_name: instance.model_name,
+        };
+        let placement = placement::build_placement(
+            entry,
+            mesh_index,
+            &tables.load.models[mesh_index],
+            origin_engine,
+        );
+
+        tables.load.placements.push(placement);
+    }
+
+    Ok(())
+}
+
+/// Resolves train models and measures their first two `MVTX` coupler anchors.
+fn resolve_train_geometry(
+    tables: &mut ModelTables,
+    mission: &MissionData,
+    catalog: &MtpCatalog,
+    store: &ResourceStore,
+) -> Result<HashMap<String, crate::static_objects::TrainGeometry>, WorldError> {
+    let mut geometry = HashMap::new();
+
+    for train in &mission.trains {
+        if !crate::static_objects::usable_model(&train.model)
+            || !catalog.has_model_mapping(&train.model)
+        {
+            continue;
+        }
+
+        let key = train.model.to_ascii_uppercase();
+
+        if geometry.contains_key(&key) {
+            continue;
+        }
+
+        let mesh_index = tables.resolve_model_index(&train.model, catalog, store)?;
+        let measured =
+            crate::static_objects::TrainGeometry::from_mesh(&tables.load.models[mesh_index]);
+
+        geometry.insert(key, measured);
+    }
+
+    Ok(geometry)
+}
+
+/// Deforms and appends wire and spline segment meshes and placements.
+fn add_generated_placements(
+    tables: &mut ModelTables,
+    mission: &MissionData,
+    catalog: &MtpCatalog,
+    store: &ResourceStore,
+    origin_engine: EnginePosition,
+) -> Result<(), WorldError> {
+    for spec in crate::static_objects::collect_wires(mission) {
+        append_deformed(tables, catalog, store, &spec.model_name, |source| {
+            crate::static_objects::deform_wire_mesh(source, &spec, origin_engine)
+        })?;
+    }
+
+    for spec in crate::static_objects::collect_spline_segments(mission) {
+        append_deformed(tables, catalog, store, &spec.model_name, |source| {
+            crate::static_objects::deform_spline_mesh(source, &spec, origin_engine)
+        })?;
+    }
+
+    Ok(())
+}
+
+/// Resolves one source model, deforms it and appends the generated placement.
+fn append_deformed<F>(
+    tables: &mut ModelTables,
+    catalog: &MtpCatalog,
+    store: &ResourceStore,
+    model_name: &str,
+    deform: F,
+) -> Result<(), WorldError>
+where
+    F: FnOnce(&ModelMesh) -> crate::static_objects::DeformedMesh,
+{
+    let source_index = tables.resolve_model_index(model_name, catalog, store)?;
+    let source = &tables.load.models[source_index];
+    let deformed = deform(source);
+
+    append_generated(tables, deformed, model_name);
+
+    Ok(())
+}
+
+/// Appends one generated mesh and builds its identity placement.
+fn append_generated(
+    tables: &mut ModelTables,
+    deformed: crate::static_objects::DeformedMesh,
+    model_name: &str,
+) {
+    let mesh_index = tables.load.models.len();
+    let section_count = deformed.mesh.sections.len();
+    let placement = placement::build_generated_placement(
+        deformed.kind,
+        deformed.raw_task_index,
+        model_name,
+        deformed.source_position,
+        mesh_index,
+        &deformed.mesh,
+    );
+
+    tables.load.section_count += section_count;
+    tables.load.models.push(deformed.mesh);
+    tables.load.placements.push(placement);
+}
