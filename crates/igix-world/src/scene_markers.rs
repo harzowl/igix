@@ -10,11 +10,11 @@ pub(crate) static PROVISIONAL_MARKERS: &[ProvisionalMarker] = &[
     },
     ProvisionalMarker {
         capability: "terrain.material_assignment",
-        note: "Row-major tile lookup, projection shifts, modifier order and bilinear mask threshold await retail comparison.",
+        note: "Row-major tile lookup, projection shifts and floor-sampled single-bit modifier masks follow the retail terrain path; exact modifier order and edge rounding await playtest.",
     },
     ProvisionalMarker {
         capability: "terrain.multi_pass_render",
-        note: "Projection-A/B masks, material layer groups, lightmap coverage, terrain discard hole cells, source-winding back-face culling with reflected-cell swaps, camera-distance LOD selection, vertex-shader live morph weights, heightmap displacement and chunk batching are present; exact retail LOD thresholds remain provisional pending playtest.",
+        note: "Projection-A/B masks, material layer groups, lightmap coverage, terrain discard hole cells, source-winding back-face culling with reflected-cell swaps, camera-distance LOD selection with depth-seven minimum emission, vertex-shader live morph weights, heightmap displacement and chunk batching are present; exact retail LOD thresholds remain provisional pending playtest.",
     },
     ProvisionalMarker {
         capability: "render.alpha_passes",

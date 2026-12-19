@@ -36,7 +36,7 @@ pub struct ModifierSampler {
     /// Material index returned when this coverage mask matches.
     pub material_index: i32,
 
-    /// Bitmap table slot sampled by the bilinear mask test.
+    /// Bitmap table slot sampled by the single-cell mask test.
     pub bitmap_index: usize,
 
     /// Snapped raw grid origin along X.
@@ -224,7 +224,7 @@ fn validate_grid_entry<'a>(
     Ok((index, entry))
 }
 
-/// Samples terrain modifiers in reverse registration order with bilinear masks.
+/// Samples terrain modifiers in reverse registration order with single-cell masks.
 pub(crate) fn sample_material(
     setup: &MaterialSetup,
     bitmaps: &BitmapGrid<'_>,
@@ -240,35 +240,28 @@ pub(crate) fn sample_material(
     0
 }
 
-/// Tests one modifier coverage bitmap with the recovered bilinear 0.3 threshold.
+/// Tests one texture-modifier coverage bitmap with the recovered cell lookup.
 fn modifier_matches(
     sampler: &ModifierSampler,
     bitmaps: &BitmapGrid<'_>,
     raw_x: f64,
     raw_y: f64,
 ) -> bool {
-    let sample_x = (raw_x - sampler.origin_x) * sampler.scale;
-    let sample_y = (raw_y - sampler.origin_y) * sampler.scale;
-    let x0 = round_half_away(sample_x);
-    let y0 = round_half_away(sample_y);
-    let fraction_x = (sample_x - x0 as f64) as f32;
-    let fraction_y = (sample_y - y0 as f64) as f32;
-    let bit = |x: i64, y: i64| -> f32 {
-        if x < 0 || y < 0 {
-            return 0.0;
-        }
+    let world_x = raw_x as f32;
+    let world_y = raw_y as f32;
+    let origin_x = sampler.origin_x as f32;
+    let origin_y = sampler.origin_y as f32;
+    let scale = sampler.scale as f32;
+    let x = f64::from((world_x - origin_x) * scale).floor() as i64;
+    let y = f64::from((world_y - origin_y) * scale).floor() as i64;
 
-        f32::from(u8::from(
-            bitmaps
-                .bit(sampler.bitmap_index, x as u32, y as u32)
-                .unwrap_or(false),
-        ))
-    };
-    let bottom = bit(x0, y0) + (bit(x0 + 1, y0) - bit(x0, y0)) * fraction_x;
-    let top = bit(x0, y0 + 1) + (bit(x0 + 1, y0 + 1) - bit(x0, y0 + 1)) * fraction_x;
-    let value = bottom + (top - bottom) * fraction_y;
+    if x < 0 || y < 0 {
+        return false;
+    }
 
-    value >= 0.3
+    bitmaps
+        .bit(sampler.bitmap_index, x as u32, y as u32)
+        .unwrap_or(false)
 }
 
 /// Validates a task level in the 0..=30 control-cell range.

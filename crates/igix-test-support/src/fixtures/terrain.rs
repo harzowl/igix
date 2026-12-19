@@ -2,10 +2,24 @@
 
 use super::put32;
 
-/// Builds a minimal one-root terrain control table.
+/// Builds a minimal camera-centred terrain control chain ending at depth seven.
 #[must_use]
 pub fn build_terrain_control() -> Vec<u8> {
-    vec![0_u8; 64]
+    const CELL_SIZE: usize = 32;
+    const ACTIVE_MASK_OFFSET: usize = 24;
+
+    let mut raw = vec![0_u8; CELL_SIZE * 9];
+    let slots = [7_usize, 0, 0, 0, 0, 0, 0];
+
+    for (depth, slot) in slots.iter().enumerate() {
+        let base = (depth + 1) * CELL_SIZE;
+        let child = u16::try_from(depth + 2).expect("chain child index");
+
+        raw[base + slot * 2..base + slot * 2 + 2].copy_from_slice(&child.to_le_bytes());
+        raw[base + ACTIVE_MASK_OFFSET] = 1_u8 << slot;
+    }
+
+    raw
 }
 
 /// Packs one terrain vertex coordinate triple and selector pair.
