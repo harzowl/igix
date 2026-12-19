@@ -69,14 +69,20 @@ impl SceneDynamics {
         viewer: RenderPosition,
     ) -> DynamicPlacementUpdate {
         let transform = character_transform(placement, character, time, viewer);
-        let sections = self
+        let (sections, section_normals) = self
             .skins
             .get(character.mesh_index)
             .and_then(Option::as_ref)
             .and_then(|skin| {
                 self.animation_sets
                     .get(character.skeleton_index)
-                    .map(|set| skin.pose_sections(set, character.clip_id, time + character.phase))
+                    .map(|set| {
+                        skin.pose_sections_and_normals(
+                            set,
+                            character.clip_id,
+                            time + character.phase,
+                        )
+                    })
             })
             .unwrap_or_default();
 
@@ -84,6 +90,7 @@ impl SceneDynamics {
             placement_index: placement.placement_index,
             transform,
             sections,
+            section_normals,
         }
     }
 }
@@ -162,10 +169,16 @@ fn sample_vehicle(
     transform.translation.x += vehicle.forward_x * distance;
     transform.translation.z += vehicle.forward_z * distance;
 
+    placement_update(placement.placement_index, transform)
+}
+
+/// Builds one transform-only dynamic placement update.
+fn placement_update(placement_index: usize, transform: SceneTransform) -> DynamicPlacementUpdate {
     DynamicPlacementUpdate {
-        placement_index: placement.placement_index,
+        placement_index,
         transform,
         sections: Vec::new(),
+        section_normals: Vec::new(),
     }
 }
 
@@ -183,14 +196,13 @@ fn sample_rotating(
     });
     let rotation = placement.initial.rotation.combined(delta);
 
-    DynamicPlacementUpdate {
-        placement_index: placement.placement_index,
-        transform: SceneTransform {
+    placement_update(
+        placement.placement_index,
+        SceneTransform {
             translation: placement.initial.translation,
             rotation,
         },
-        sections: Vec::new(),
-    }
+    )
 }
 
 /// Integrates one rotating object's three angular displacement components.
@@ -227,14 +239,13 @@ fn sample_turret(
         rotation = turn.combined(placement.initial.rotation);
     }
 
-    DynamicPlacementUpdate {
-        placement_index: placement.placement_index,
-        transform: SceneTransform {
+    placement_update(
+        placement.placement_index,
+        SceneTransform {
             translation: placement.initial.translation,
             rotation,
         },
-        sections: Vec::new(),
-    }
+    )
 }
 
 /// Wraps one angle into the `-pi..=pi` interval.
@@ -263,11 +274,7 @@ fn append_train_updates(
         {
             let _ = sample.raw_task_index;
 
-            updates.push(DynamicPlacementUpdate {
-                placement_index,
-                transform: sample.transform,
-                sections: Vec::new(),
-            });
+            updates.push(placement_update(placement_index, sample.transform));
         }
     }
 }

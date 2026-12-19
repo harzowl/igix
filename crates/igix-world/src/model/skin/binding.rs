@@ -209,25 +209,40 @@ impl ModelSkin {
     }
 
     /// Poses every section independently for runtime mesh position updates.
+    #[cfg(test)]
     pub(crate) fn pose_sections(
         &self,
         set: &AnimationSet,
         clip_id: i32,
         time_seconds: f32,
     ) -> Vec<Vec<RenderPosition>> {
+        self.pose_sections_and_normals(set, clip_id, time_seconds).0
+    }
+
+    /// Poses every section's positions and normals for runtime mesh updates.
+    pub(crate) fn pose_sections_and_normals(
+        &self,
+        set: &AnimationSet,
+        clip_id: i32,
+        time_seconds: f32,
+    ) -> (Vec<Vec<RenderPosition>>, Vec<Vec<SceneNormal>>) {
         let posed = self.pose_base_vertices(set, clip_id, time_seconds);
+        let mut positions = Vec::with_capacity(self.section_spans.len());
+        let mut normals = Vec::with_capacity(self.section_spans.len());
 
-        self.section_spans
-            .iter()
-            .map(|&(start, count)| {
-                let end = start.saturating_add(count).min(posed.len());
+        for &(start, count) in &self.section_spans {
+            let end = start.saturating_add(count).min(posed.len());
+            let Some(slice) = posed.get(start..end) else {
+                positions.push(Vec::new());
+                normals.push(Vec::new());
+                continue;
+            };
 
-                posed
-                    .get(start..end)
-                    .map(|slice| slice.iter().map(|vertex| vertex.position).collect())
-                    .unwrap_or_default()
-            })
-            .collect()
+            positions.push(slice.iter().map(|vertex| vertex.position).collect());
+            normals.push(slice.iter().map(|vertex| vertex.normal).collect());
+        }
+
+        (positions, normals)
     }
 }
 
