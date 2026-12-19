@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use bevy::mesh::{MeshVertexAttribute, VertexAttributeValues};
 use bevy::prelude::{App, Assets, Entity, Mesh3d, Time, Transform, Update};
 use igix_assets::DataRoot;
 use igix_core::MissionPath;
@@ -11,21 +12,31 @@ use super::spawn::headless_app;
 use crate::dynamic::{DynamicSectionLink, update_dynamic_scene};
 use crate::scene::RenderSceneData;
 
-fn mesh_positions(app: &App, entity: Entity) -> Vec<[f32; 3]> {
-    let Some(mesh_handle) = app.world().get::<Mesh3d>(entity) else {
-        return Vec::new();
-    };
-    let meshes = app.world().resource::<Assets<bevy::mesh::Mesh>>();
-    let Some(mesh) = meshes.get(&mesh_handle.0) else {
-        return Vec::new();
-    };
+fn mesh_for(app: &App, entity: Entity) -> Option<&bevy::mesh::Mesh> {
+    let mesh_handle = app.world().get::<Mesh3d>(entity)?;
 
-    mesh.attribute(bevy::mesh::Mesh::ATTRIBUTE_POSITION)
-        .and_then(|values| match values {
-            bevy::mesh::VertexAttributeValues::Float32x3(points) => Some(points.clone()),
-            _ => None,
-        })
-        .unwrap_or_default()
+    app.world()
+        .resource::<Assets<bevy::mesh::Mesh>>()
+        .get(&mesh_handle.0)
+}
+
+fn mesh_vectors(app: &App, entity: Entity, attribute: MeshVertexAttribute) -> Vec<[f32; 3]> {
+    match mesh_for(app, entity).and_then(|mesh| mesh.attribute(attribute)) {
+        Some(VertexAttributeValues::Float32x3(points)) => points.clone(),
+        _ => Vec::new(),
+    }
+}
+
+fn mesh_positions(app: &App, entity: Entity) -> Vec<[f32; 3]> {
+    mesh_vectors(app, entity, bevy::mesh::Mesh::ATTRIBUTE_POSITION)
+}
+
+fn mesh_normals(app: &App, entity: Entity) -> Vec<[f32; 4]> {
+    match mesh_for(app, entity).and_then(|mesh| mesh.attribute(bevy::mesh::Mesh::ATTRIBUTE_TANGENT))
+    {
+        Some(VertexAttributeValues::Float32x4(normals)) => normals.clone(),
+        _ => Vec::new(),
+    }
 }
 
 fn dynamic_links(app: &mut App) -> Vec<(Entity, usize)> {
@@ -71,6 +82,7 @@ fn dynamic_scene_updates_character_vertices_and_train_transforms() {
         })
         .collect();
     let before_positions = mesh_positions(&app, character);
+    let before_normals = mesh_normals(&app, character);
 
     app.world_mut()
         .resource_mut::<Time>()
@@ -78,6 +90,7 @@ fn dynamic_scene_updates_character_vertices_and_train_transforms() {
     app.update();
 
     let after_positions = mesh_positions(&app, character);
+    let after_normals = mesh_normals(&app, character);
     let moved_trains = trains
         .iter()
         .filter(|(entity, before)| {
@@ -89,6 +102,9 @@ fn dynamic_scene_updates_character_vertices_and_train_transforms() {
 
     assert!(links.len() > 50);
     assert!(!before_positions.is_empty());
+    assert!(!before_normals.is_empty());
     assert_ne!(before_positions, after_positions);
+    assert_ne!(before_normals, after_normals);
+    assert_eq!(before_normals.len(), after_normals.len());
     assert!(moved_trains > 0);
 }

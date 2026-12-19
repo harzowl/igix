@@ -117,37 +117,50 @@ fn apply_link_update(
     bound.center = transform.transform_point(link.local_center);
     bound.radius = link.local_radius;
 
-    update_mesh_positions(link, mesh, update, meshes);
+    update_mesh_geometry(link, mesh, update, meshes);
 }
 
-/// Replaces one animated batch mesh's position attribute from posed sections.
-fn update_mesh_positions(
+/// Replaces one animated batch mesh's posed position and normal attributes.
+fn update_mesh_geometry(
     link: &DynamicSectionLink,
     mesh: &Mesh3d,
     update: &DynamicPlacementUpdate,
     meshes: &mut Assets<Mesh>,
 ) {
-    if update.sections.is_empty() {
+    if update.sections.is_empty() && update.section_normals.is_empty() {
         return;
     }
 
     let Some(mut mesh) = meshes.get_mut(&mesh.0) else {
         return;
     };
-    let mut values = Vec::new();
+    let mut positions = Vec::new();
+    let mut tangents = Vec::new();
 
     for &section_index in &link.section_indices {
-        if let Some(positions) = update.sections.get(section_index) {
-            values.extend(
-                positions
+        if let Some(section) = update.sections.get(section_index) {
+            positions.extend(
+                section
                     .iter()
                     .map(|position| [position.x, position.y, position.z]),
             );
         }
+
+        if let Some(section) = update.section_normals.get(section_index) {
+            tangents.extend(
+                section
+                    .iter()
+                    .map(|normal| [normal.x, normal.y, normal.z, 0.0]),
+            );
+        }
     }
 
-    if !values.is_empty() {
-        mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, values);
+    if !positions.is_empty() {
+        mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, positions);
+    }
+
+    if !tangents.is_empty() {
+        mesh.insert_attribute(Mesh::ATTRIBUTE_TANGENT, tangents);
     }
 }
 

@@ -2,7 +2,8 @@
 
 use igix_core::RenderPosition;
 use igix_world::{
-    BlendMode, MaterialDrawState, ModelMeshSection, ModelPlacement, Rgba8, TextureCoordinate,
+    BlendMode, MaterialDrawState, ModelMeshSection, ModelPlacement, SceneDirection, SceneNormal,
+    TextureCoordinate,
 };
 
 use crate::mesh::{BatchAtlasRect, BatchColour, ModelBatchVertex};
@@ -72,8 +73,8 @@ impl BatchBuilder {
 }
 
 /// Prepared texture, state and lighting inputs for one model section.
-pub(super) struct SectionBinding<'a> {
-    /// Legacy draw state with uniform lighting disabled.
+pub(super) struct SectionBinding {
+    /// Legacy draw state, with object-lightmap sections rendered unlit.
     pub(super) state: MaterialDrawState,
 
     /// Whether geometry samples the packed object lightmap atlas.
@@ -84,66 +85,40 @@ pub(super) struct SectionBinding<'a> {
 
     /// Resolved object-lightmap page UV transform when lightmapped.
     pub(super) page_uv: Option<TextureAtlasUv>,
-
-    /// Per-vertex baked colours for unbound non-lightmapped placement sections.
-    pub(super) baked_colours: Option<&'a [Rgba8]>,
 }
 
-/// Advances one rolling vertex offset and returns the section's baked colour slice.
-pub(super) fn section_baked_colours<'a>(
-    placement: &'a ModelPlacement,
+/// Resolves one section's render binding.
+pub(super) fn prepare_section(
+    placement: &ModelPlacement,
     section: &ModelMeshSection,
-    vertex_offset: &mut usize,
-) -> Option<Option<&'a [Rgba8]>> {
-    let start = *vertex_offset;
-    let end = start + section.vertices.len();
-
-    *vertex_offset = end;
-
+    textures: &TextureTable,
+) -> Option<SectionBinding> {
     if section.vertices.is_empty() || section.indices.is_empty() {
         return None;
     }
 
-    Some(
-        placement
-            .baked_vertex_colours
-            .as_ref()
-            .and_then(|colours| colours.get(start..end)),
-    )
-}
-
-/// Advances the rolling offset and resolves one section's render binding.
-pub(super) fn prepare_section<'a>(
-    placement: &'a ModelPlacement,
-    section: &ModelMeshSection,
-    textures: &TextureTable,
-    vertex_offset: &mut usize,
-) -> Option<SectionBinding<'a>> {
-    let baked = section_baked_colours(placement, section, vertex_offset)?;
-
-    Some(section_binding(placement, section, textures, baked))
+    Some(section_binding(placement, section, textures))
 }
 
 /// Resolves section state, atlas rectangles and lightmap page UVs.
-pub(super) fn section_binding<'a>(
+pub(super) fn section_binding(
     placement: &ModelPlacement,
     section: &ModelMeshSection,
     textures: &TextureTable,
-    baked_colours: Option<&'a [Rgba8]>,
-) -> SectionBinding<'a> {
+) -> SectionBinding {
     let mut state = section.draw_state;
-
-    state.lighting_enabled = false;
-
     let page_uv = lightmap_page_uv(placement, section, textures);
     let lightmapped = page_uv.is_some();
+
+    if lightmapped && state.blend != BlendMode::AlphaBlend {
+        state.lighting_enabled = false;
+    }
 
     SectionBinding {
         state,
         lightmapped,
         base_uv: textures.model_atlas_uv(section.texture_index),
         page_uv,
-        baked_colours: if lightmapped { None } else { baked_colours },
     }
 }
 
@@ -152,12 +127,12 @@ pub(super) fn append_section(
     batch: &mut BatchBuilder,
     placement: &ModelPlacement,
     section: &ModelMeshSection,
-    binding: &SectionBinding<'_>,
+    binding: &SectionBinding,
     transform_points: bool,
 ) {
     let base = u32::try_from(batch.vertices.len()).unwrap_or(u32::MAX);
 
-    for (vertex_index, vertex) in section.vertices.iter().enumerate() {
+    for vertex in &section.vertices {
         let position = if transform_points {
             placement.transform.transform_point(vertex.position)
         } else {
@@ -168,10 +143,12 @@ pub(super) fn append_section(
         } else {
             secondary_uv(vertex, binding.page_uv)
         };
-        let colour = section_colour(vertex, binding, vertex_index);
+        let normal = batch_normal(vertex.normal, placement, transform_points);
+        let colour = vertex.colour;
 
         batch.push_vertex(ModelBatchVertex {
             position,
+            normal,
             rect: BatchAtlasRect {
                 offset_u: binding.base_uv.offset_u,
                 offset_v: binding.base_uv.offset_v,
@@ -196,6 +173,32 @@ pub(super) fn append_section(
         .extend(section.indices.iter().map(|index| base + index));
 }
 
+/// Rotates a model-space normal when vertices are baked into world space.
+fn batch_normal(
+    normal: SceneNormal,
+    placement: &ModelPlacement,
+    transform_points: bool,
+) -> SceneNormal {
+    if !transform_points {
+        return normal;
+    }
+
+    let rotated = placement
+        .transform
+        .rotation
+        .rotate_direction(SceneDirection {
+            x: normal.x,
+            y: normal.y,
+            z: normal.z,
+        });
+
+    SceneNormal {
+        x: rotated.x,
+        y: rotated.y,
+        z: rotated.z,
+    }
+}
+
 /// Resolves one section vertex's secondary lightmap-atlas UV pair.
 fn secondary_uv(
     vertex: &igix_world::ModelVertex,
@@ -209,22 +212,6 @@ fn secondary_uv(
             v: uv.offset_v + source.v * uv.scale_v,
         }
     })
-}
-
-/// Selects the source colour for one section vertex.
-fn section_colour(
-    vertex: &igix_world::ModelVertex,
-    binding: &SectionBinding<'_>,
-    vertex_index: usize,
-) -> Rgba8 {
-    if binding.lightmapped {
-        return vertex.colour;
-    }
-
-    binding
-        .baked_colours
-        .and_then(|colours| colours.get(vertex_index).copied())
-        .unwrap_or(vertex.colour)
 }
 
 /// Resolves one section's page UV transform into the packed lightmap atlas.

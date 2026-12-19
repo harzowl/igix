@@ -37,12 +37,9 @@ pub(super) fn collect_dynamic_placement(
     let local_radius = model.bounding_radius.max(0.01);
     let mut batches = Vec::new();
     let mut triangle_count = 0;
-    let mut vertex_offset = 0_usize;
 
     for (section_index, section) in model.sections.iter().enumerate() {
-        let Some(binding) =
-            batch::prepare_section(placement, section, textures, &mut vertex_offset)
-        else {
+        let Some(binding) = batch::prepare_section(placement, section, textures) else {
             continue;
         };
         let batch_index = find_or_create_batch(&mut batches, binding.state, binding.lightmapped);

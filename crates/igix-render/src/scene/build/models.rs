@@ -114,11 +114,9 @@ fn collect_static_placement(
     builders: &mut Vec<BatchBuilder>,
 ) -> usize {
     let mut triangle_count = 0;
-    let mut vertex_offset = 0_usize;
 
     for section in &model.sections {
-        let Some(binding) = prepare_section(placement, section, textures, &mut vertex_offset)
-        else {
+        let Some(binding) = prepare_section(placement, section, textures) else {
             continue;
         };
         let batch_index = find_or_create_builder(builders, binding.state, binding.lightmapped);

@@ -27,6 +27,7 @@ struct ModelVertexInput {
     @location(1) normal: vec3<f32>,
     @location(2) uv: vec2<f32>,
     @location(3) uv_b: vec2<f32>,
+    @location(4) model_normal: vec4<f32>,
     @location(5) colour: vec4<f32>,
 };
 
@@ -46,16 +47,14 @@ fn vertex(input: ModelVertexInput) -> ModelVertexOutput {
     let world_position =
         mesh_position_local_to_world(world_from_local, vec4<f32>(input.position, 1.0));
     var lit = material.ambient.rgb;
-    if (material.lightmap.y < 0.5) {
+    if (material.light_direction.w > 0.5) {
         let world_normal =
-            normalize(mesh_normal_local_to_world(input.normal, input.instance_index));
+            normalize(mesh_normal_local_to_world(input.model_normal.xyz, input.instance_index));
         let raw_dot = dot(world_normal, material.light_direction.xyz);
-        if (material.light_direction.w > 0.5) {
-            if (raw_dot >= 0.0) {
-                lit += material.light_front.rgb * raw_dot;
-            } else {
-                lit += material.light_back.rgb * (-raw_dot);
-            }
+        if (raw_dot >= 0.0) {
+            lit += material.light_front.rgb * raw_dot;
+        } else {
+            lit += material.light_back.rgb * (-raw_dot);
         }
     }
     let view_position = view_bindings::view.view_from_world * world_position;
@@ -108,7 +107,7 @@ fn fragment(input: ModelVertexOutput) -> @location(0) vec4<f32> {
     if (material.lightmap.x > 0.5 && input.lightmap_uv.x >= 0.0) {
         let baked = textureSample(lightmap_texture, lightmap_sampler, input.lightmap_uv);
         shaded = shaded * baked.rgb;
-    } else if (material.lightmap.x <= 0.5) {
+    } else {
         shaded = shaded * input.lit_colour;
     }
     let display = clamp(shaded, vec3<f32>(0.0), vec3<f32>(1.0));
