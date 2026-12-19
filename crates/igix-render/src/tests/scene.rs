@@ -1,4 +1,4 @@
-use igix_world::{ModelLightmapBinding, Rgba8, SceneColor, SceneTexture, TextureSampler};
+use igix_world::{Rgba8, SceneColor};
 
 use crate::mesh::sky_dome_mesh;
 use crate::scene::RenderSceneData;
@@ -115,7 +115,7 @@ fn placement_lightmap_page_maps_to_a_distinct_shared_model_material() {
     let mut world = fixture::synthetic_scene();
     let baseline = RenderSceneData::from_world(&world);
 
-    add_object_lightmap_page(&mut world);
+    fixture::add_object_lightmap_page(&mut world);
 
     let scene = RenderSceneData::from_world(&world);
     let lightmapped = scene
@@ -156,29 +156,6 @@ fn placement_lightmap_page_maps_to_a_distinct_shared_model_material() {
 
     assert!(approx(uv_b[0][0], 4.0 / 1024.0));
     assert!(approx(uv_b[0][1], 4.0 / 16.0));
-}
-
-/// Adds one single-pixel object lightmap page and binds it to the first placement.
-fn add_object_lightmap_page(world: &mut igix_world::WorldScene) {
-    world.object_lightmap_textures.push(SceneTexture {
-        name: "obj00000_00000/page0".to_owned(),
-        width: 1,
-        height: 1,
-        pixels: vec![Rgba8 {
-            red: 64,
-            green: 96,
-            blue: 128,
-            alpha: 255,
-        }],
-        sampler: TextureSampler::terrain(),
-        has_alpha: false,
-    });
-    world.models[0].sections[0].lightmap_page = Some(0);
-    world.placements[0].lightmap = Some(ModelLightmapBinding {
-        logical_name: "obj00000".to_owned(),
-        ref_index: 0,
-        page_texture_indices: vec![0],
-    });
 }
 
 #[test]
