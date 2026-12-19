@@ -4,9 +4,6 @@ import bevy_pbr::render::{
 };
 import bevy_pbr::render::mesh_view_bindings as view_bindings;
 
-@if(MATERIAL_OIT_ENABLED)
-import bevy_core_pipeline::oit::draw::oit_draw;
-
 struct ModelUniform {
     ambient: vec4<f32>,
     light_direction: vec4<f32>,
@@ -116,10 +113,5 @@ fn fragment(input: ModelVertexOutput) -> @location(0) vec4<f32> {
     }
     let display = clamp(shaded, vec3<f32>(0.0), vec3<f32>(1.0));
     let fogged = mix(material.fog_colour.rgb, display, input.fog_factor);
-    let final_rgb = clamp(fogged, vec3<f32>(0.0), vec3<f32>(1.0));
-@if(MATERIAL_OIT_ENABLED) {
-    oit_draw(input.clip_position, vec4<f32>(final_rgb * alpha, alpha));
-    discard;
-}
-    return vec4<f32>(final_rgb, alpha);
+    return vec4<f32>(clamp(fogged, vec3<f32>(0.0), vec3<f32>(1.0)), alpha);
 }
