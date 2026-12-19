@@ -280,14 +280,16 @@ fn build_directional_light(
 
 /// Derives the recovered raw-to-engine light direction for keyframe angles.
 ///
-/// The recovered write path rotates `(1, 0, 0)` by Y then Z using the
-/// negated `beta` and `gamma` angles and then applies the raw-to-engine axis
-/// mapping. Sign and scale conventions remain provisional until playtest.
+/// The direction points from surfaces toward the light source. The recovered
+/// write path starts from raw `(1, 0, 0)`, rotates it around the raw Z axis
+/// with the left-handed gamma sign and then around the raw Y axis with beta,
+/// and finally applies the raw-to-engine axis mapping. The gamma sign keeps
+/// vertex lighting aligned with the baked lightmap lighting direction.
 fn direction_for_angles(beta: f32, gamma: f32) -> SceneDirection {
     let (sin_beta, cos_beta) = beta.sin_cos();
     let (sin_gamma, cos_gamma) = gamma.sin_cos();
     let raw_x = cos_beta * cos_gamma;
-    let raw_y = sin_gamma;
+    let raw_y = -sin_gamma;
     let raw_z = -sin_beta * cos_gamma;
     let length = (raw_x * raw_x + raw_y * raw_y + raw_z * raw_z).sqrt();
 
