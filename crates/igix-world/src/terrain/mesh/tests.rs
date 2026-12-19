@@ -1,11 +1,27 @@
 use igix_core::RawPosition;
+use igix_formats_terrain::TerrainVertex;
 
 use super::decode::morph_weight;
 use super::groups::{TerrainLayer, mask_mode_for, uv_axis_mode};
 use super::orient_triangle;
+use super::references::resolve_references;
+use crate::terrain::source::{GeometryBlockData, GeometryTriangle};
 
 /// Retail default scene grid size used to evaluate morph weights.
 const GRID: i32 = 163;
+
+/// Packed group-B corner targets from one reflected cell geometry block.
+const GROUP_B_REFERENCES: [Option<u8>; 9] = [
+    Some(0),
+    Some(0),
+    Some(1),
+    Some(3),
+    Some(2),
+    Some(2),
+    Some(0),
+    Some(0),
+    Some(2),
+];
 
 /// Evaluates one encoded mask formula mode at the supplied live morph weight.
 fn evaluate_mode(mode: u8, weight: f32) -> f32 {
@@ -109,6 +125,106 @@ fn surface_uv_axis_modes_match_projection_branches() {
     assert_eq!(uv_axis_mode(1, 1), 2);
     assert_eq!(uv_axis_mode(2, 0), 2);
     assert_eq!(uv_axis_mode(2, 1), 3);
+}
+
+#[test]
+fn group_b_references_preserve_packed_corner_targets() {
+    let block = reference_block();
+    let references = resolve_references(&block, 4);
+
+    assert_eq!(&references[..4], &[None, None, None, None]);
+    assert_eq!(
+        &references[4..],
+        GROUP_B_REFERENCES
+            .iter()
+            .map(|reference| reference.map(usize::from))
+            .collect::<Vec<_>>()
+            .as_slice()
+    );
+}
+
+#[test]
+fn coarse_group_b_collapse_keeps_two_consistent_cell_triangles() {
+    let block = reference_block();
+    let references = resolve_references(&block, 4);
+    let corners = [
+        [24.0_f32, -24.0],
+        [-24.0, -24.0],
+        [24.0, 24.0],
+        [-24.0, 24.0],
+    ];
+    let mut areas = Vec::new();
+
+    for triangle in &block.triangles {
+        let oriented = orient_triangle(
+            4,
+            [
+                usize::from(triangle.first),
+                usize::from(triangle.second),
+                usize::from(triangle.third),
+            ],
+        );
+        let mapped = oriented.map(|index| references[index].unwrap_or(index));
+        let first = corners[mapped[0]];
+        let second = corners[mapped[1]];
+        let third = corners[mapped[2]];
+        let area = (second[0] - first[0]) * (third[1] - first[1])
+            - (second[1] - first[1]) * (third[0] - first[0]);
+
+        if area != 0.0 {
+            areas.push(area);
+        }
+    }
+
+    assert_eq!(areas.len(), 2);
+    assert!(areas.iter().all(|area| area.signum() == areas[0].signum()));
+    assert_eq!(
+        areas.iter().map(|area| area.abs()).sum::<f32>() / 2.0,
+        48.0 * 48.0
+    );
+}
+
+/// Builds a four-corner block whose group-B references match a shared cell.
+fn reference_block() -> GeometryBlockData {
+    let vertex = |reference| TerrainVertex {
+        raw_word: 0,
+        x: 0,
+        y: 0,
+        z: 0,
+        uv_selector_a: 0,
+        uv_selector_b: 0,
+        reference,
+    };
+    let mut references = vec![None; 4];
+    references.extend(GROUP_B_REFERENCES);
+
+    let triangle = |first, second, third| GeometryTriangle {
+        first,
+        second,
+        third,
+    };
+
+    GeometryBlockData {
+        offset: 0,
+        group_a_count: 4,
+        vertices: references.into_iter().map(vertex).collect(),
+        triangles: vec![
+            triangle(4, 5, 0),
+            triangle(10, 5, 4),
+            triangle(11, 10, 4),
+            triangle(12, 10, 11),
+            triangle(9, 12, 11),
+            triangle(8, 12, 9),
+            triangle(2, 8, 9),
+            triangle(6, 4, 1),
+            triangle(11, 4, 6),
+            triangle(7, 11, 6),
+            triangle(9, 11, 7),
+            triangle(3, 9, 7),
+            triangle(10, 8, 5),
+            triangle(12, 8, 10),
+        ],
+    }
 }
 
 #[test]
