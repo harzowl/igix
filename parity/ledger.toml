@@ -987,7 +987,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_scene_matches_typed_mission_records_and_is_deterministic" },
 ]
 provisional_notes = [
-  "Breadth-first table traversal records each shared control record once with its first parent state for statistics, while mesh assembly walks the shared DAG spatially from the live camera and stops branches using the recovered distance metric with the retail default grid size 163 and maximum rendered level 16, emitting terminal cells only at depth seven or deeper like the retail visibility cubes; mission and surrounding terrain share the same pass without a placement-bound core cut. Level14's unsupported 44-byte control stride loads as an empty terrain scene so the level still loads. DiscardTerrain cells are snapped to centered terrain cells, pruned when contained and force-descended when partially overlapped so underground-access holes stay exact. Exact retail projected-radius and grid-size tuning remains provisional.",
+  "Breadth-first table traversal records each shared control record once with its first parent state for statistics, while mesh assembly walks the shared DAG spatially from the live camera and stops branches using the recovered distance metric with the retail default grid size 163 and maximum rendered level 16, emitting terminal cells only at depth seven or deeper like the retail visibility cubes; mission and surrounding terrain share the same pass without a placement-bound core cut. Level14's unsupported 44-byte control stride loads as an empty terrain scene so the level still loads. DiscardTerrain cells are snapped to centered terrain cells and pruned when fully contained at the active terminal level, while partially overlapping cells stay at their distance LOD so discard openings follow the active terrain grid without opening mixed-level morph seams around holes. Exact retail projected-radius and grid-size tuning remains provisional.",
 ]
 
 [[capability]]
@@ -1063,6 +1063,8 @@ implementation = [
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-world/src/terrain/mesh/tests.rs::reflected_cell_orientations_reverse_source_winding" },
+  { tier = "unit", reference = "crates/igix-world/src/terrain/mesh/tests.rs::morph_weight_ignores_camera_altitude" },
+  { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level11_high_camera_keeps_coarse_cells_over_discards" },
   { tier = "unit", reference = "crates/igix-world/tests/synthetic.rs::synthetic_world_is_deterministic_and_exposes_provisional_markers" },
   { tier = "unit", reference = "crates/igix-render/src/tests/mesh.rs::terrain_passes_map_uvs_masks_and_lightmap_attributes" },
   { tier = "unit", reference = "crates/igix-render/src/tests/mesh.rs::terrain_batch_mesh_offsets_indices_across_group_concatenation" },
@@ -1072,7 +1074,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-render/tests/corpus.rs::level1_render_scene_plan_matches_world_invariants" },
 ]
 provisional_notes = [
-  "Projection-A/B material groups emit recovered crossfade masks with the first material group opaque and later material/layer groups additive; base and additive passes sample display-space textures and apply exponential fog in the shared vertex shader, fading additive layers to black, while each cell multiplies its lightmap once through its first group and the lightmap fades toward white with fog. A shared terrain vertex shader evaluates live camera morph weights each frame for projection crossfade, group-B endpoints and heightmap displacement; cut topology rebuilds update only batches whose content fingerprint changed. Terrain triangles preserve source winding with index reversal only for reflected cell orientations, and back-face culling hides undersides while keeping steep and vertical source faces visible. Lightmap palette mapping and inter-pass sorting remain provisional.",
+  "Projection-A/B material groups emit recovered crossfade masks with the first material group opaque and later material/layer groups additive; base and additive passes sample display-space textures and apply exponential fog in the shared vertex shader, fading additive layers to black, while each cell multiplies its lightmap once through its first group and the lightmap fades toward white with fog. A shared terrain vertex shader evaluates live horizontal-distance camera morph weights each frame for projection crossfade, group-B endpoints and heightmap displacement, avoiding altitude-driven LOD collapse seams next to finer neighbours; cut topology rebuilds update only batches whose content fingerprint changed. Terrain triangles preserve source winding with index reversal only for reflected cell orientations, and back-face culling hides undersides while keeping steep and vertical source faces visible. Lightmap palette mapping and inter-pass sorting remain provisional.",
 ]
 
 [[capability]]
