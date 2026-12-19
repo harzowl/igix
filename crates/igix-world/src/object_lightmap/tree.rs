@@ -208,6 +208,12 @@ impl RefEmitter<'_, '_> {
             });
         }
 
+        let magic_children = self.loader.magic_children(model);
+
+        for child in magic_children {
+            self.emit_model(&child, None, None, depth + 1, path);
+        }
+
         let Some(metadata) = self.loader.get(model) else {
             return;
         };

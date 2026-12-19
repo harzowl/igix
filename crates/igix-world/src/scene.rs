@@ -225,13 +225,11 @@ pub fn build_world(root: &DataRoot, mission: &MissionData) -> Result<WorldScene,
     let (store, catalog) = open_world_resources(root, mission)?;
     let level_path = &mission.manifest.level_resource_path;
     let (origin_raw, origin_engine, spawn) = build_spawn(mission)?;
-    let lighting = build_lighting(mission);
-    let sky = build_sky(mission, &store)?;
-    let magic_objects = igix_mission::load_magic_object_config(root)
+    let (lighting, sky) = (build_lighting(mission), build_sky(mission, &store)?);
+    let magic = igix_mission::load_magic_object_config(root)
         .map_err(|error| WorldError::from_mission(&error))?;
-    let mut models = load_models(mission, &store, &catalog, origin_engine, &magic_objects)?;
-    let object_lightmap_textures =
-        load_placement_lightmaps(mission, &store, &catalog, &mut models)?;
+    let mut models = load_models(mission, &store, &catalog, origin_engine, &magic)?;
+    let lightmaps = load_placement_lightmaps(mission, &store, &catalog, &magic, &mut models)?;
     let terrain = load_terrain(
         mission,
         &store,
@@ -245,13 +243,7 @@ pub fn build_world(root: &DataRoot, mission: &MissionData) -> Result<WorldScene,
 
     let dynamics = crate::dynamics::build_dynamics(mission, &models, &models.placements);
 
-    let stats = assemble_stats(
-        mission,
-        &terrain,
-        &models,
-        &sky,
-        object_lightmap_textures.len(),
-    );
+    let stats = assemble_stats(mission, &terrain, &models, &sky, lightmaps.len());
 
     Ok(WorldScene {
         manifest: mission.manifest.clone(),
@@ -265,7 +257,7 @@ pub fn build_world(root: &DataRoot, mission: &MissionData) -> Result<WorldScene,
         terrain_source: terrain.source,
         terrain_textures: terrain.textures,
         lightmap_textures: terrain.lightmap_textures,
-        object_lightmap_textures,
+        object_lightmap_textures: lightmaps,
         sky,
         lighting,
         stats,
@@ -332,12 +324,14 @@ fn load_placement_lightmaps(
     mission: &MissionData,
     store: &ResourceStore,
     catalog: &MtpCatalog,
+    magic: &[igix_mission::MagicObjectDefinition],
     models: &mut crate::model::ModelLoad,
 ) -> Result<Vec<SceneTexture>, WorldError> {
     let lightmaps = crate::object_lightmap::load_object_lightmaps(
         mission,
         store,
         catalog,
+        magic,
         &models.models,
         &models.placements,
     )?;
