@@ -1,6 +1,8 @@
 //! Startup HUD style tests.
 
-use crate::runtime::startup::{HUD_FONT_ASSET, hud_text_shadow};
+use crate::runtime::startup::{
+    HUD_ALEXANDRIA_FONT_ASSET, HUD_ARIMO_FONT_ASSET, HUD_KELLY_SLAB_FONT_ASSET, hud_text_shadow,
+};
 
 #[test]
 fn hud_text_shadow_stays_close_to_text() {
@@ -11,9 +13,9 @@ fn hud_text_shadow_stays_close_to_text() {
 }
 
 #[test]
-fn hud_uses_embedded_alexandria_font() {
+fn hud_uses_embedded_alexandria_primary_font() {
     assert_eq!(
-        HUD_FONT_ASSET,
+        HUD_ALEXANDRIA_FONT_ASSET,
         "embedded://igix_host/runtime/fonts/alexandria.ttf"
     );
 
@@ -22,4 +24,39 @@ fn hud_uses_embedded_alexandria_font() {
     assert!(bytes.len() > 1024);
     assert_eq!(&bytes[..4], &[0x00, 0x01, 0x00, 0x00]);
     assert!(include_str!("../runtime/fonts/Alexandria.txt").contains("Hank Gillette"));
+}
+
+#[test]
+fn hud_uses_embedded_kelly_slab_primary_font() {
+    assert_eq!(
+        HUD_KELLY_SLAB_FONT_ASSET,
+        "embedded://igix_host/runtime/fonts/kelly_slab.ttf"
+    );
+
+    assert_embedded_ofl_font(
+        include_bytes!("../runtime/fonts/kelly_slab.ttf"),
+        include_str!("../runtime/fonts/KellySlab.txt"),
+        "Denis Masharov",
+    );
+}
+
+#[test]
+fn hud_uses_embedded_arimo_secondary_font() {
+    assert_eq!(
+        HUD_ARIMO_FONT_ASSET,
+        "embedded://igix_host/runtime/fonts/arimo.ttf"
+    );
+
+    assert_embedded_ofl_font(
+        include_bytes!("../runtime/fonts/arimo.ttf"),
+        include_str!("../runtime/fonts/Arimo.txt"),
+        "The Arimo Project Authors",
+    );
+}
+
+fn assert_embedded_ofl_font(bytes: &[u8], license: &str, copyright: &str) {
+    assert!(bytes.len() > 1024);
+    assert_eq!(&bytes[..4], &[0x00, 0x01, 0x00, 0x00]);
+    assert!(license.contains(copyright));
+    assert!(license.contains("SIL OPEN FONT LICENSE Version 1.1"));
 }
