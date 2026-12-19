@@ -3,6 +3,7 @@
 use igix_qvm::{RecordedCall, Value};
 
 use super::{extract_with, float, ident, int, string, task_call};
+use crate::StaticModelKind;
 
 fn orientation_values() -> Vec<Value> {
     vec![int(0), int(0), float(0.5)]
@@ -115,6 +116,41 @@ fn spline_object_call() -> RecordedCall {
     task_call("SplineObj", -1, fields)
 }
 
+fn simple_static_call(type_name: &str, model: &str) -> RecordedCall {
+    let mut fields = oriented_fields();
+
+    fields.push(string(model));
+
+    task_call(type_name, -1, fields)
+}
+
+fn alarm_light_call() -> RecordedCall {
+    let mut fields = oriented_fields();
+
+    fields.extend([
+        string("1"),
+        string("344_03_1"),
+        string("344_01_1"),
+        string(""),
+    ]);
+
+    task_call("AlarmLight", -1, fields)
+}
+
+fn cabinet_call() -> RecordedCall {
+    task_call(
+        "Cabinet",
+        -1,
+        vec![
+            float(1.0),
+            float(2.0),
+            float(3.0),
+            float(-1.57),
+            string("206_01_1"),
+        ],
+    )
+}
+
 fn waypoint_call() -> RecordedCall {
     let mut fields = vec![int(0), int(0), float(std::f32::consts::PI)];
 
@@ -160,6 +196,49 @@ fn extracts_static_object_task_families() {
     assert_eq!(data.security_cameras[0].holder_gamma, 0.75);
     assert_eq!(data.security_cameras[0].camera_gamma, 1.25);
     assert_eq!(data.security_cameras[0].camera_model, "313_02_1");
+}
+
+#[test]
+fn extracts_additional_static_model_task_families() {
+    let data = extract_with(vec![
+        model_pair_call("Generator", "201_01_1", "300_01_1"),
+        model_pair_call("AlarmControl", "300_01_1", ""),
+        alarm_light_call(),
+        cabinet_call(),
+        simple_static_call("Elevator", "200_01_1"),
+        simple_static_call("GenericPickup", "139_02_1"),
+        model_pair_call("GenericTBA", "202_01_1", ""),
+        model_pair_call("PlaceExplosiveTBA", "", ""),
+        model_pair_call("Radio", "204_01_1", "204_02_1"),
+        simple_static_call("RotatingObject", "436_02_1"),
+        model_pair_call("SCameraControl", "300_01_1", ""),
+        model_pair_call("Siren", "310_01_1", ""),
+        simple_static_call("StationaryGun", "123_02_1"),
+    ])
+    .expect("additional static model extraction");
+
+    assert_eq!(data.static_models.len(), 13);
+    assert_eq!(data.static_models[0].kind, StaticModelKind::Generator);
+    assert_eq!(data.static_models[0].model, "201_01_1");
+    assert_eq!(data.static_models[1].kind, StaticModelKind::AlarmControl);
+    assert_eq!(data.static_models[2].kind, StaticModelKind::AlarmLight);
+    assert_eq!(data.static_models[2].model, "344_01_1");
+    assert_eq!(data.static_models[3].kind, StaticModelKind::Cabinet);
+    assert_eq!(data.static_models[3].model, "206_01_1");
+    assert_eq!(data.static_models[3].orientation.third, -1.57);
+    assert_eq!(data.static_models[4].kind, StaticModelKind::Elevator);
+    assert_eq!(data.static_models[5].model, "139_02_1");
+    assert_eq!(data.static_models[6].kind, StaticModelKind::GenericTba);
+    assert_eq!(
+        data.static_models[7].kind,
+        StaticModelKind::PlaceExplosiveTba
+    );
+    assert_eq!(data.static_models[8].model, "204_01_1");
+    assert_eq!(data.static_models[9].kind, StaticModelKind::RotatingObject);
+    assert_eq!(data.static_models[10].kind, StaticModelKind::CameraControl);
+    assert_eq!(data.static_models[11].model, "310_01_1");
+    assert_eq!(data.static_models[12].kind, StaticModelKind::StationaryGun);
+    assert_eq!(data.static_models[12].model, "123_02_1");
 }
 
 #[test]

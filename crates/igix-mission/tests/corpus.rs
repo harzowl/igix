@@ -2,7 +2,9 @@
 
 use igix_assets::DataRoot;
 use igix_core::MissionPath;
-use igix_mission::{MagicObjectDefinition, MissionData, load_magic_object_config, load_mission};
+use igix_mission::{
+    MagicObjectDefinition, MissionData, StaticModelKind, load_magic_object_config, load_mission,
+};
 use igix_qvm::Value;
 use igix_test_support::corpus_root;
 
@@ -11,6 +13,13 @@ fn level1_data() -> MissionData {
     let mission = MissionPath::parse("location0/level1").expect("valid mission path");
 
     load_mission(&root, &mission).expect("level1 bootstrap extraction")
+}
+
+fn level3_data() -> MissionData {
+    let root = DataRoot::open(corpus_root()).expect("valid retail data root");
+    let mission = MissionPath::parse("location0/level3").expect("valid mission path");
+
+    load_mission(&root, &mission).expect("level3 bootstrap extraction")
 }
 
 #[test]
@@ -42,9 +51,7 @@ fn level1_extracts_manifest_and_placement_counts() {
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn level3_extracts_terrain_discard_tasks() {
-    let root = DataRoot::open(corpus_root()).expect("valid retail data root");
-    let mission = MissionPath::parse("location0/level3").expect("valid mission path");
-    let data = load_mission(&root, &mission).expect("level3 bootstrap extraction");
+    let data = level3_data();
     let count_name = |name: &str| {
         data.terrain_discards
             .iter()
@@ -63,6 +70,47 @@ fn level3_extracts_terrain_discard_tasks() {
             .iter()
             .enumerate()
             .all(|(index, discard)| index == 1 || discard.level == 15)
+    );
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn level3_extracts_additional_static_model_task_families() {
+    let data = level3_data();
+    let records = &data.static_models;
+
+    assert_eq!(records.len(), 7);
+    assert_eq!(
+        records
+            .iter()
+            .filter(|record| record.kind == StaticModelKind::Generator
+                && record.model == "201_01_1")
+            .count(),
+        2
+    );
+    assert_eq!(
+        records
+            .iter()
+            .filter(
+                |record| record.kind == StaticModelKind::AlarmControl && record.model == "waypoint"
+            )
+            .count(),
+        2
+    );
+    assert_eq!(
+        records
+            .iter()
+            .filter(|record| record.kind == StaticModelKind::Elevator && record.model == "200_01_1")
+            .count(),
+        2
+    );
+    assert_eq!(
+        records
+            .iter()
+            .filter(|record| record.kind == StaticModelKind::RotatingObject
+                && record.model == "436_02_1")
+            .count(),
+        1
     );
 }
 

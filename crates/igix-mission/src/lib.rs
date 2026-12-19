@@ -37,7 +37,8 @@ pub use placements::{Building, Door, EditRigidObj, HumanPlayerSpawn};
 pub use schema::{DeclaredField, TaskDeclaration};
 pub use static_objects::{
     ExplodeObjectRecord, FenceRecord, SecurityCameraRecord, SplineObjRecord,
-    SplineObjWaypointRecord, SwitchRecord, TerminalRecord, WireRecord,
+    SplineObjWaypointRecord, StaticModelKind, StaticModelRecord, SwitchRecord, TerminalRecord,
+    WireRecord,
 };
 pub use terrain::{TerrainMaterial, TerrainMaterialLevel, TerrainTables, TerrainTileMap};
 pub use value::{ColorRgb, ObjectPosition, OrientationAngles, TaskHeader};
