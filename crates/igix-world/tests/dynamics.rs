@@ -41,6 +41,11 @@ fn assert_updates_finite(updates: &[DynamicPlacementUpdate]) {
             && update.sections.iter().flatten().all(|position| {
                 position.x.is_finite() && position.y.is_finite() && position.z.is_finite()
             })
+            && update
+                .section_normals
+                .iter()
+                .flatten()
+                .all(|normal| normal.x.is_finite() && normal.y.is_finite() && normal.z.is_finite())
     }));
 }
 
