@@ -48,7 +48,7 @@ impl ModelLighting {
             light_direction: Vec4::new(direction.x, direction.y, direction.z, enable),
             light_front: scene_colour_rgb(light.front_colour),
             light_back: scene_colour_rgb(light.back_colour),
-            fog_colour: scene_colour_rgb(lighting.object_category_one.fog_colour),
+            fog_colour: colour_uniform(lighting.object_category_one.fog_colour, 0.0),
             fog_rate: terrain_fog_rate(lighting.object_category_one.fog_density),
         }
     }

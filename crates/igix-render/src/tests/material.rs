@@ -119,6 +119,45 @@ fn model_uniform_maps_lighting_alpha_test_and_fog_flags() {
 }
 
 #[test]
+fn model_and_terrain_fog_share_colour_rate_and_depth_curve() {
+    let mut scene = fixture::synthetic_scene();
+    let shared = igix_world::StaticLightCategory {
+        ambient_colour: SceneColor::new(0.25, 0.25, 0.25),
+        fog_colour: SceneColor::new(0.576923, 0.538462, 0.480769),
+        fog_density: 0.000945,
+    };
+
+    scene.lighting.terrain = shared;
+    scene.lighting.object_category_one = shared;
+
+    let model_lighting = ModelLighting::from_world(&scene);
+    let terrain_fog = TerrainFog::from_world(&scene);
+    let terrain_uniform = terrain_fog.uniform();
+    let model_uniform = model_lighting.model_uniform(&MaterialDrawState::model_section());
+
+    assert_eq!(model_uniform.fog.y, 1.0);
+    assert!(approx(model_uniform.fog.x, terrain_uniform.params.x));
+    assert!(approx(
+        model_uniform.fog_colour.x,
+        terrain_uniform.fog_colour.x
+    ));
+    assert!(approx(
+        model_uniform.fog_colour.y,
+        terrain_uniform.fog_colour.y
+    ));
+    assert!(approx(
+        model_uniform.fog_colour.z,
+        terrain_uniform.fog_colour.z
+    ));
+
+    let depth = 180.0_f32;
+    let model_factor = (-depth * model_uniform.fog.x).exp();
+    let terrain_alpha = 1.0 - (-depth * terrain_uniform.params.x).exp();
+
+    assert!((model_factor + terrain_alpha - 1.0).abs() < 1.0e-5);
+}
+
+#[test]
 fn terrain_fog_uniform_and_cloud_scroll_wraps() {
     let terrain = TerrainUniform::new(SceneColor::new(0.5, 0.5, 0.5), 0.2048);
 

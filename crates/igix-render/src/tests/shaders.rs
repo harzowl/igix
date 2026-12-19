@@ -49,8 +49,9 @@ fn shader_sources_declare_material_bindings_and_legacy_features() {
     assert!(model.contains("discard"));
     assert!(model.contains("view_from_world"));
     assert!(model.contains("exp(-depth * material.fog.x)"));
-    assert!(model.contains("mix(material.fog_colour.rgb, shaded, input.fog_factor)"));
+    assert!(model.contains("srgb_to_linear(material.fog_colour.rgb)"));
     assert!(model.contains("srgb_to_linear(display)"));
+    assert!(model.contains("input.fog_factor"));
     assert!(base.contains("textureSample") && base.contains("input.colour.r"));
     assert!(base.contains("let rgb = srgb_to_linear(sampled.rgb) * input.colour.r;"));
     assert!(additive.contains("let rgb = srgb_to_linear(sampled.rgb) * input.colour.r;"));
@@ -66,4 +67,19 @@ fn shader_sources_declare_material_bindings_and_legacy_features() {
     assert!(cloud.contains("scaled_depth"));
     assert!(cloud.contains("sampled.a * material.layer.w * near_fade"));
     assert!(cloud.contains("srgb_to_linear(sampled.rgb * material.tint.rgb)"));
+}
+
+#[test]
+fn model_and_terrain_fog_blend_in_the_same_linear_space() {
+    let model = include_str!("../shaders/model.wesl");
+    let fog = include_str!("../shaders/terrain_fog.wesl");
+
+    assert!(!model.contains("mix(material.fog_colour.rgb, shaded, input.fog_factor)"));
+    assert!(model.contains("let fogged_linear = mix("));
+    assert!(model.contains("srgb_to_linear(material.fog_colour.rgb),"));
+    assert!(model.contains("srgb_to_linear(display),"));
+    assert!(fog.contains("srgb_to_linear(material.fog_colour.rgb)"));
+    assert!(fog.contains("fog_amount"));
+    assert!(model.contains("let depth = max(-view_position.z, 0.0);"));
+    assert!(fog.contains("let depth = max(-view_position.z, 0.0);"));
 }
