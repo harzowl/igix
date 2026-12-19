@@ -156,12 +156,11 @@ pub(super) fn validate_group(
     loader: &mut MetadataLoader<'_>,
     archive_path: &str,
 ) -> Result<bool, WorldError> {
-    if group.keys().any(|index| *index as usize >= slots.len()) {
+    if group.len() > slots.len() {
         return Ok(false);
     }
 
-    for (&ref_index, raw) in group {
-        let slot = &slots[ref_index as usize];
+    for ((ref_index, raw), slot) in group.iter().zip(slots) {
         let Some(metadata) = loader.get(&slot.model) else {
             return Ok(false);
         };
