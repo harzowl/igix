@@ -84,5 +84,6 @@ impl_legacy_material!(
     vertex MODEL_SHADER.into(),
     fragment MODEL_SHADER.into(),
     depth_bias 0.0,
-    alpha |material: &ModelMaterial| alpha_mode_for(material.state.blend)
+    alpha |material: &ModelMaterial| alpha_mode_for(material.state.blend),
+    oit true
 );

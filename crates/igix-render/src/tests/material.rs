@@ -60,6 +60,12 @@ fn material_modes_and_depth_bias_order_match_legacy_passes() {
     assert!(additive.depth_bias() < lightmap.depth_bias());
     assert!(lightmap.depth_bias() < 0.0);
     assert!(!ModelMaterial::enable_prepass());
+    assert!(ModelMaterial::enable_oit());
+    assert!(!TerrainBaseMaterial::enable_oit());
+    assert!(!TerrainAdditiveMaterial::enable_oit());
+    assert!(!TerrainLightmapMaterial::enable_oit());
+    assert!(!SkyDomeMaterial::enable_oit());
+    assert!(!CloudMaterial::enable_oit());
 }
 
 #[test]
@@ -70,7 +76,7 @@ fn sprite_model_sections_write_depth_and_discard_transparent_texels() {
 
     assert_eq!(state.blend, BlendMode::AlphaBlend);
     assert_eq!(state.cull, CullMode::Back);
-    assert_eq!(state.alpha_test, AlphaTest::Greater { threshold: 0 });
+    assert_eq!(state.alpha_test, AlphaTest::Greater { threshold: 1 });
     assert!(state.depth_test);
     assert!(state.depth_write);
     assert!(state.fog_enabled);
@@ -85,7 +91,7 @@ fn sprite_model_sections_write_depth_and_discard_transparent_texels() {
 
     assert_eq!(material.alpha_mode(), AlphaMode::Blend);
     assert!(material.uniform().alpha.y > 0.5);
-    assert_eq!(material.uniform().alpha.x, 0.0);
+    assert!(approx(material.uniform().alpha.x, 1.0 / 255.0));
 }
 
 #[test]

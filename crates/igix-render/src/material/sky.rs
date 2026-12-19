@@ -62,7 +62,8 @@ impl_legacy_material!(
     vertex ShaderRef::Default,
     fragment SKY_DOME_SHADER.into(),
     depth_bias SKY_DOME_DEPTH_BIAS,
-    alpha |_material: &SkyDomeMaterial| AlphaMode::Blend
+    alpha |_material: &SkyDomeMaterial| AlphaMode::Blend,
+    oit false
 );
 
 /// Uniform block consumed by the projected cloud layer shader.
@@ -206,7 +207,8 @@ impl_legacy_material!(
     vertex CLOUD_SHADER.into(),
     fragment CLOUD_SHADER.into(),
     depth_bias CLOUD_DEPTH_BIAS,
-    alpha |material: &CloudMaterial| alpha_mode_for(material.state.blend)
+    alpha |material: &CloudMaterial| alpha_mode_for(material.state.blend),
+    oit false
 );
 
 /// Computes static cloud ray-plane scales for one sky scene.
