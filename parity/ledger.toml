@@ -1295,6 +1295,7 @@ summary = "Apply category-one ambient plus directional front/back vertex lightin
 source_refs = ["decision:11", "research:7"]
 implementation = [
   "crates/igix-render/src/shaders/model.wesl",
+  "crates/igix-world/src/lighting.rs",
   "crates/igix-render/src/material/lighting.rs",
   "crates/igix-render/src/scene/build/models.rs",
 ]
@@ -1302,10 +1303,11 @@ tests = [
   { tier = "unit", reference = "crates/igix-render/src/tests/material.rs::model_uniform_maps_lighting_alpha_test_and_fog_flags" },
   { tier = "unit", reference = "crates/igix-render/src/tests/scene.rs::lit_model_batches_ignore_baked_terrain_fallback_colours" },
   { tier = "unit", reference = "crates/igix-render/src/tests/shaders.rs::shader_sources_declare_material_bindings_and_legacy_features" },
+  { tier = "unit", reference = "crates/igix-world/src/lighting.rs::tests::directional_light_angles_point_toward_the_baked_light_source" },
   { tier = "corpus", reference = "crates/igix-render/tests/corpus.rs::level1_render_scene_plan_matches_world_invariants" },
 ]
 provisional_notes = [
-  "Lit model sections in static, dynamic and skinned batches use tangent-slot surface normals for category-one ambient plus directional front/back lighting while the base-atlas rectangle stays in the normal slot, with shader lighting gated by section lighting state rather than the base-atlas flag; skinned characters update positions and tangent-slot normals each frame; unlightmapped sprites in mixed sprite batches use the sentinel-UV fallback to the lit term while object-lightmapped format-3 sections multiply the packed lightmap and ignore the lit term. Terrain-lightmap fallback vertex colours remain stored in placement data but are no longer applied by the model shader. Direction sign, back-face colour use and terrain palette lighting remain provisional.",
+  "Lit model sections in static, dynamic and skinned batches use tangent-slot surface normals for category-one ambient plus directional front/back lighting while the base-atlas rectangle stays in the normal slot, with shader lighting gated by section lighting state rather than the base-atlas flag; the light direction points toward the source using the left-handed raw Z gamma sign aligned to baked lightmap-facing sides; skinned characters update positions and tangent-slot normals each frame; unlightmapped sprites in mixed sprite batches use the sentinel-UV fallback to the lit term while object-lightmapped format-3 sections multiply the packed lightmap and ignore the lit term. Terrain-lightmap fallback vertex colours remain stored in placement data but are no longer applied by the model shader. Back-face colour use and terrain palette lighting remain provisional.",
 ]
 
 [[capability]]
