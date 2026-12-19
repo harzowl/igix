@@ -68,7 +68,7 @@ pub(super) fn decode_vertices(
     let (base_positions, materials) = decode_positions(cell, block, context);
     let group_a_count = block.group_a_count.min(vertex_count);
     let displacements = sample_height_displacements(cell, context, &base_positions);
-    let references = resolve_references(cell, block, group_a_count, &base_positions);
+    let references = resolve_references(block, group_a_count);
     let endpoints = build_endpoints(
         cell.level,
         group_a_count,
