@@ -1,4 +1,4 @@
-use igix_world::{Rgba8, SceneColor};
+use igix_world::{Rgba8, SceneColor, SceneTexture, TextureSampler};
 
 use crate::mesh::sky_dome_mesh;
 use crate::scene::RenderSceneData;
@@ -165,7 +165,7 @@ fn placement_lightmap_page_maps_to_a_distinct_shared_model_material() {
     let atlas = &assets.images[scene.plan.object_lightmap_atlas_index];
 
     assert_eq!(atlas.texture_descriptor.size.width, 1024);
-    assert_eq!(atlas.texture_descriptor.size.height, 16);
+    assert_eq!(atlas.texture_descriptor.size.height, 32);
 
     let Some(bevy::mesh::VertexAttributeValues::Float32x2(uv_b)) =
         assets.model_meshes[batch.mesh_index].attribute(bevy::mesh::Mesh::ATTRIBUTE_UV_1)
@@ -173,8 +173,74 @@ fn placement_lightmap_page_maps_to_a_distinct_shared_model_material() {
         panic!("secondary UV attribute expected");
     };
 
-    assert!(approx(uv_b[0][0], 4.0 / 1024.0));
-    assert!(approx(uv_b[0][1], 4.0 / 16.0));
+    assert!(approx(uv_b[0][0], 8.0 / 1024.0));
+    assert!(approx(uv_b[0][1], 8.0 / 32.0));
+}
+
+#[test]
+fn atlas_mips_stay_inside_aligned_padded_blocks() {
+    let scene = scene_with_neighbouring_model_textures();
+    let assets = scene.assets.as_ref().expect("assets");
+    let atlas = &assets.images[scene.plan.model_atlas_index];
+
+    assert_eq!(atlas.texture_descriptor.mip_level_count, 4);
+    assert_eq!(atlas.texture_descriptor.size.width, 2048);
+    assert_eq!(atlas.texture_descriptor.size.height, 32);
+
+    let data = atlas.data.as_deref().expect("atlas data");
+    let level3 = (2048 * 32 + 1024 * 16 + 512 * 8) * 4;
+
+    for y in 0..3 {
+        for x in 0..3 {
+            assert_mip_colour(data, level3, x, y, [128, 128, 64, 223]);
+        }
+    }
+
+    for y in 0..3 {
+        for x in 3..6 {
+            assert_mip_colour(data, level3, x, y, [255, 255, 255, 255]);
+        }
+    }
+}
+
+/// Builds a scene whose model atlas packs a textured page beside a white page.
+fn scene_with_neighbouring_model_textures() -> RenderSceneData {
+    let mut world = fixture::synthetic_scene();
+    let neighbor = SceneTexture {
+        name: "neighbor".to_owned(),
+        width: 2,
+        height: 2,
+        pixels: vec![
+            Rgba8 {
+                red: 255,
+                green: 255,
+                blue: 255,
+                alpha: 255,
+            };
+            4
+        ],
+        sampler: TextureSampler::model(),
+        has_alpha: false,
+    };
+
+    world.model_textures.push(neighbor);
+
+    RenderSceneData::from_world(&world)
+}
+
+/// Asserts one level-three atlas texel colour.
+fn assert_mip_colour(data: &[u8], offset: usize, x: usize, y: usize, expected: [u8; 4]) {
+    let index = offset + (y * 256 + x) * 4;
+    let pixel = [
+        data[index],
+        data[index + 1],
+        data[index + 2],
+        data[index + 3],
+    ];
+
+    for (actual, expected) in pixel.iter().zip(expected) {
+        assert!(approx(f32::from(*actual), f32::from(expected)));
+    }
 }
 
 #[test]
