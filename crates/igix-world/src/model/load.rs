@@ -7,7 +7,7 @@ use igix_assets::ResourceStore;
 use igix_core::EnginePosition;
 use igix_mission::{CharacterRig, MagicObjectDefinition, MissionData};
 
-use super::skin::AnimationSet;
+use super::skin::{AnimationSet, ModelSkin, load_animation_set};
 use super::{ModelMesh, ModelPlacement, MtpCatalog, mesh, placement};
 use crate::error::{WorldError, WorldErrorKind};
 use crate::texture::SceneTexture;
@@ -25,6 +25,15 @@ pub(crate) struct ModelLoad {
 
     /// Total sections across unique loaded models.
     pub section_count: usize,
+
+    /// Raw format-1 skin data indexed by mesh index.
+    pub skins: Vec<Option<ModelSkin>>,
+
+    /// Parsed skeleton animation sets in skeleton-id order.
+    pub animation_sets: Vec<Arc<AnimationSet>>,
+
+    /// Runtime train consist plans in task order.
+    pub train_plans: Vec<crate::static_objects::TrainConsistPlan>,
 }
 
 /// Collector state passed through model resolution.
@@ -54,6 +63,9 @@ impl ModelTables {
                 placements: Vec::with_capacity(placement_count),
                 textures: Vec::new(),
                 section_count: 0,
+                skins: Vec::new(),
+                animation_sets: Vec::new(),
+                train_plans: Vec::new(),
             },
             model_indices: HashMap::new(),
             texture_indices: HashMap::new(),
@@ -100,7 +112,7 @@ impl ModelTables {
             .read_archive(&format!("LOCAL:models/{resolved_name}.mef"))
             .map_err(|error| WorldError::from_asset(&error))?;
         let character_rig = self.character_rigs.get(&key).copied();
-        let mesh = mesh::parse_model_mesh(
+        let parsed = mesh::parse_model_mesh(
             resolved_name,
             &bytes,
             texture_names,
@@ -114,8 +126,9 @@ impl ModelTables {
         )?;
         let index = self.load.models.len();
 
-        self.load.section_count += mesh.sections.len();
-        self.load.models.push(mesh);
+        self.load.section_count += parsed.mesh.sections.len();
+        self.load.models.push(parsed.mesh);
+        self.load.skins.push(parsed.skin);
         self.model_indices.insert(key, index);
 
         Ok(index)
@@ -157,7 +170,32 @@ pub(crate) fn load_models(
         .placements
         .sort_by_key(|placement| placement.raw_task_index);
 
+    for rig in collect_all_character_rigs(mission) {
+        if !tables.animation_sets.contains_key(&rig.skeleton_id) {
+            load_animation_set(store, &mut tables.animation_sets, rig.skeleton_id)?;
+        }
+    }
+
+    let mut sets: Vec<Arc<AnimationSet>> = tables.animation_sets.into_values().collect();
+
+    sets.sort_by_key(|set| set.skeleton_id);
+    tables.load.animation_sets = sets;
+
     Ok(tables.load)
+}
+
+/// Collects every distinct character skeleton identifier referenced by mission tasks.
+fn collect_all_character_rigs(mission: &MissionData) -> Vec<CharacterRig> {
+    let mut rigs: Vec<CharacterRig> = mission
+        .static_models
+        .iter()
+        .filter_map(|record| record.rig)
+        .collect();
+
+    rigs.sort_by_key(|rig| rig.skeleton_id);
+    rigs.dedup_by_key(|rig| rig.skeleton_id);
+
+    rigs
 }
 
 /// Collects first-wins character skeletons and stand clips keyed by model stem.
@@ -184,11 +222,11 @@ fn add_static_instances(
     let train_geometry = resolve_train_geometry(tables, mission, catalog, store)?;
     let mut instances_per_task = HashMap::new();
     let mut instances = crate::static_objects::collect_instances(mission);
+    let (train_instances, train_plans) =
+        crate::static_objects::collect_train_instances(mission, &train_geometry, origin_engine);
 
-    instances.extend(crate::static_objects::collect_train_instances(
-        mission,
-        &train_geometry,
-    ));
+    instances.extend(train_instances);
+    tables.load.train_plans.extend(train_plans);
 
     for instance in instances {
         if instance.kind.allows_absent_mapping() && !catalog.has_model_mapping(&instance.model_name)
@@ -319,5 +357,6 @@ fn append_generated(
 
     tables.load.section_count += section_count;
     tables.load.models.push(deformed.mesh);
+    tables.load.skins.push(None);
     tables.load.placements.push(placement);
 }

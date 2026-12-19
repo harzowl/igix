@@ -1,6 +1,7 @@
 //! Initial static `Train` placement along its linked `SplineObj` railroad.
 
 mod place;
+mod plan;
 mod rail;
 mod sampling;
 
@@ -9,6 +10,7 @@ mod tests;
 
 use std::collections::HashMap;
 
+use igix_core::EnginePosition;
 use igix_mission::{MissionData, SplineObjRecord, SplineObjWaypointRecord, TrainRecord};
 
 use super::{StaticObjectInstance, usable_model};
@@ -16,10 +18,11 @@ use crate::model::{ModelMesh, PlacementKind};
 use crate::task_tree::{TaskTree, build_task_tree};
 
 use place::place_car;
+pub(crate) use plan::TrainConsistPlan;
 use rail::RailPath;
 
 /// Coupling distance and model-origin pivot fraction measured from `MVTX` anchors.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub(crate) struct TrainGeometry {
     /// Full front-to-rear coupler distance in raw model units.
     pub coupling_length: f64,
@@ -124,15 +127,17 @@ impl<'a> TrainLookup<'a> {
     }
 }
 
-/// Collects initial static train placements along their linked railroads.
+/// Collects static train placements and runtime consist plans.
 pub(crate) fn collect_train_instances(
     mission: &MissionData,
     geometry: &HashMap<String, TrainGeometry>,
-) -> Vec<StaticObjectInstance> {
+    origin_engine: EnginePosition,
+) -> (Vec<StaticObjectInstance>, Vec<TrainConsistPlan>) {
     let tree = build_task_tree(&mission.raw_tasks);
     let lookup = TrainLookup::new(mission);
     let mut paths: HashMap<i32, Option<RailPath>> = HashMap::new();
     let mut instances = Vec::new();
+    let mut plans = Vec::new();
 
     for train in &mission.trains {
         if !usable_model(&train.model)
@@ -147,34 +152,84 @@ pub(crate) fn collect_train_instances(
             .as_ref();
 
         if let Some(path) = path {
-            append_consist(train, &lookup, &tree, path, geometry, &mut instances);
+            let context = ConsistContext {
+                lookup: &lookup,
+                tree: &tree,
+                path,
+                geometry,
+            };
+
+            append_consist(train, &context, origin_engine, &mut instances, &mut plans);
         }
     }
 
-    instances
+    (instances, plans)
 }
 
-/// Appends every placed car of one lead train's consist.
+/// Shared lookup references used while appending one train consist.
+struct ConsistContext<'a, 'b> {
+    /// Mission train and spline lookup tables.
+    lookup: &'a TrainLookup<'b>,
+
+    /// Mission task tree.
+    tree: &'a TaskTree,
+
+    /// Sampled railroad path for this consist.
+    path: &'a RailPath,
+
+    /// Measured train geometry keyed by model stem.
+    geometry: &'a HashMap<String, TrainGeometry>,
+}
+
+/// Appends every placed car and runtime plan of one lead train's consist.
 fn append_consist(
     lead: &TrainRecord,
-    lookup: &TrainLookup<'_>,
-    tree: &TaskTree,
-    path: &RailPath,
-    geometry: &HashMap<String, TrainGeometry>,
+    context: &ConsistContext<'_, '_>,
+    origin_engine: EnginePosition,
     instances: &mut Vec<StaticObjectInstance>,
+    plans: &mut Vec<TrainConsistPlan>,
 ) {
     let mut consist = Vec::new();
 
-    collect_consist(lead.header.raw_task_index, lookup, tree, &mut consist);
+    collect_consist(
+        lead.header.raw_task_index,
+        context.lookup,
+        context.tree,
+        &mut consist,
+    );
 
     let steps: Vec<f64> = consist
         .iter()
-        .map(|car| signed_step(lead, car, geometry))
+        .map(|car| signed_step(lead, car, context.geometry))
         .collect();
-    let Some(couplers) = path.walk_couplers(lead.track_position, &steps) else {
+    let Some(couplers) = context.path.walk_couplers(lead.track_position, &steps) else {
         return;
     };
 
+    push_car_instances(&consist, &couplers, context.geometry, instances);
+
+    let geometries: Vec<TrainGeometry> = consist
+        .iter()
+        .map(|car| measured_geometry(car, context.geometry))
+        .collect();
+
+    plans.push(TrainConsistPlan::new(
+        lead,
+        &consist,
+        context.path.clone(),
+        steps,
+        geometries,
+        origin_engine,
+    ));
+}
+
+/// Appends one static model instance for each car in a placed consist.
+fn push_car_instances(
+    consist: &[TrainRecord],
+    couplers: &[[f64; 3]],
+    geometry: &HashMap<String, TrainGeometry>,
+    instances: &mut Vec<StaticObjectInstance>,
+) {
     for (index, car) in consist.iter().enumerate() {
         let car_geometry = measured_geometry(car, geometry);
         let (position, orientation) = place_car(

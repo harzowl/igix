@@ -1,0 +1,160 @@
+//! Unit tests for look aiming, patrol, vehicle, rotating and turret motion.
+
+use igix_core::RenderPosition;
+use igix_mission::MotionAxes;
+
+use super::{
+    CharacterBehavior, DynamicPlacement, PatrolBehavior, PlacementBehavior, RotatingBehavior,
+    SceneDynamics, TurretBehavior, VehicleBehavior,
+};
+use crate::geometry::{SceneRotation, SceneTransform};
+
+/// Builds one render-local position from scalar components.
+fn position(x: f32, y: f32, z: f32) -> RenderPosition {
+    RenderPosition { x, y, z }
+}
+
+/// Builds one identity placement at the supplied render-local origin.
+fn placement(index: usize, x: f32, z: f32, behavior: PlacementBehavior) -> DynamicPlacement {
+    DynamicPlacement {
+        placement_index: index,
+        initial: SceneTransform {
+            translation: position(x, 0.0, z),
+            rotation: SceneRotation::identity(),
+        },
+        behavior,
+    }
+}
+
+/// Builds one character behavior with no skin attached.
+fn character(patrol: Option<PatrolBehavior>, look_aim: bool) -> PlacementBehavior {
+    PlacementBehavior::Character {
+        behavior: CharacterBehavior {
+            mesh_index: 0,
+            skeleton_index: 0,
+            clip_id: 0,
+            phase: 0.0,
+            patrol,
+            look_aim,
+        },
+    }
+}
+
+/// Rotates the engine +X unit vector by one quaternion.
+fn forward_x(rotation: SceneRotation) -> (f32, f32) {
+    let rotated = rotation.rotate_position(position(1.0, 0.0, 0.0));
+
+    (rotated.x, rotated.z)
+}
+
+/// Samples one single-placement dynamics set at a time and viewer position.
+fn sample_one(
+    behavior: PlacementBehavior,
+    time: f32,
+    viewer: RenderPosition,
+) -> crate::DynamicPlacementUpdate {
+    let dynamics = SceneDynamics {
+        placements: vec![placement(0, 0.0, 0.0, behavior)],
+        ..SceneDynamics::default()
+    };
+
+    dynamics
+        .sample(time, viewer)
+        .into_iter()
+        .next()
+        .expect("placement update")
+}
+
+#[test]
+fn look_aim_turns_stationary_character_toward_viewer() {
+    let update = sample_one(character(None, true), 0.0, position(0.0, 0.0, 4.0));
+    let (x, z) = forward_x(update.transform.rotation);
+
+    assert!(x.abs() < 1.0e-4);
+    assert!((z - 1.0).abs() < 1.0e-4);
+}
+
+#[test]
+fn patrol_moves_forward_turns_and_returns_without_jump() {
+    let patrol = PatrolBehavior {
+        forward_x: 1.0,
+        forward_z: 0.0,
+        half_length: 1.0,
+        speed: 1.0,
+    };
+    let behavior = character(Some(patrol), false);
+    let dynamics = SceneDynamics {
+        placements: vec![placement(0, 0.0, 0.0, behavior)],
+        ..SceneDynamics::default()
+    };
+    let origin = position(0.0, 0.0, 0.0);
+    let start = dynamics.sample(0.0, origin);
+    let forward = dynamics.sample(0.5, origin);
+    let back = dynamics.sample(1.5, origin);
+
+    assert!(start[0].transform.translation.x.abs() < 1.0e-5);
+    assert!((forward[0].transform.translation.x - 0.5).abs() < 1.0e-4);
+    assert!((back[0].transform.translation.x - 0.5).abs() < 1.0e-4);
+    assert!(back[0].transform.rotation.y.abs() > 0.5);
+}
+
+#[test]
+fn vehicle_moves_along_forward_axis_at_thrust_speed() {
+    let behavior = PlacementBehavior::Vehicle {
+        behavior: VehicleBehavior {
+            forward_x: 0.0,
+            forward_z: 1.0,
+            speed: 2.0,
+        },
+    };
+    let update = sample_one(behavior, 3.0, position(0.0, 0.0, 0.0));
+
+    assert!((update.transform.translation.z - 6.0).abs() < 1.0e-4);
+    assert_eq!(update.transform.rotation, SceneRotation::identity());
+}
+
+#[test]
+fn rotating_object_integrates_velocity_and_acceleration() {
+    let behavior = PlacementBehavior::Rotating {
+        behavior: RotatingBehavior {
+            velocity: MotionAxes {
+                x: 0.0,
+                y: 0.0,
+                z: 0.0,
+            },
+            acceleration: MotionAxes {
+                x: 0.0,
+                y: 0.0,
+                z: 90.0,
+            },
+        },
+    };
+    let update = sample_one(behavior, 2.0, position(0.0, 0.0, 0.0));
+    let (x, z) = forward_x(update.transform.rotation);
+
+    assert!((x + 1.0).abs() < 1.0e-3);
+    assert!(z.abs() < 1.0e-3);
+}
+
+#[test]
+fn turret_clamps_yaw_to_its_sideways_limit() {
+    let behavior = PlacementBehavior::Turret {
+        behavior: TurretBehavior {
+            initial_yaw: 0.0,
+            yaw_limit: std::f32::consts::FRAC_PI_6,
+        },
+    };
+    let update = sample_one(behavior, 0.0, position(0.0, 0.0, -5.0));
+    let (x, z) = forward_x(update.transform.rotation);
+
+    assert!((x - 30.0_f32.to_radians().cos()).abs() < 1.0e-4);
+    assert!((z + 0.5).abs() < 1.0e-4);
+}
+
+#[test]
+fn character_without_skin_still_samples_an_update() {
+    let update = sample_one(character(None, false), 5.0, position(0.0, 0.0, 0.0));
+
+    assert!(update.sections.is_empty());
+    assert_eq!(update.placement_index, 0);
+}

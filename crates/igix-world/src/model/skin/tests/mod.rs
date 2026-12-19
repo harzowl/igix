@@ -1,3 +1,4 @@
+use crate::error::WorldErrorKind;
 use igix_formats_mef::MefModel;
 
 use super::*;
@@ -81,16 +82,29 @@ fn rotation_track(quaternion: [f32; 4]) -> (Vec<u8>, Vec<u8>) {
     (header, data)
 }
 
-/// Builds one `BOAN` group for clip id 2 with two bone tracks.
-fn animation_chunk() -> Vec<u8> {
-    let mut children = Vec::new();
+/// Builds the shared `BOAH` payload for clip id 2 with a 160 ms duration.
+fn clip_header_payload() -> Vec<u8> {
     let mut boah = Vec::new();
 
     push_f32(&mut boah, 160.0);
     boah.extend_from_slice(&0_u32.to_le_bytes());
     push_i32(&mut boah, 2);
-    push_chunk(&mut children, b"BOAH", &boah);
 
+    boah
+}
+
+/// Creates one `BOAN` child buffer preloaded with the shared clip header.
+fn clip_children() -> Vec<u8> {
+    let mut children = Vec::new();
+
+    push_chunk(&mut children, b"BOAH", &clip_header_payload());
+
+    children
+}
+
+/// Builds one `BOAN` group for clip id 2 with two bone tracks.
+fn animation_chunk() -> Vec<u8> {
+    let mut children = clip_children();
     let half_turn = std::f32::consts::FRAC_1_SQRT_2;
 
     for quaternion in [[0.0_f32, 0.0, 0.0, 1.0], [0.0, 0.0, half_turn, half_turn]] {
@@ -152,11 +166,83 @@ fn parses_skeleton_clip_and_skins_base_and_extra_influences() {
     assert!((normal.z + 1.0).abs() < 1.0e-6);
 }
 
+/// Builds one rotation track with stored key quaternions and times in milliseconds.
+fn multi_rotation_track(keys: &[([f32; 4], f32)]) -> (Vec<u8>, Vec<u8>) {
+    let mut header = Vec::new();
+
+    push_i32(&mut header, keys.len() as i32);
+
+    let mut data = vec![0_u8; ROTATION_KEY_STRIDE * keys.len()];
+
+    for (index, (quaternion, time)) in keys.iter().enumerate() {
+        let offset = index * ROTATION_KEY_STRIDE;
+
+        for (component, value) in quaternion.iter().enumerate() {
+            let start = offset + component * 4;
+
+            data[start..start + 4].copy_from_slice(&value.to_le_bytes());
+        }
+
+        data[offset + 16..offset + 20].copy_from_slice(&time.to_le_bytes());
+    }
+
+    (header, data)
+}
+
+/// Builds a two-key animation set rotating bone one between identity and 90 degrees.
+fn multi_key_animation_set() -> Vec<u8> {
+    let mut children = clip_children();
+    let half_turn = std::f32::consts::FRAC_1_SQRT_2;
+    let keys = [
+        ([0.0_f32, 0.0, 0.0, 1.0], 0.0_f32),
+        ([0.0, 0.0, half_turn, half_turn], 160.0),
+    ];
+
+    for bone in 0..2 {
+        let bone_keys = if bone == 0 { &keys[..1] } else { &keys[..] };
+        let (header, data) = multi_rotation_track(bone_keys);
+
+        push_chunk(&mut children, b"BORH", &header);
+        push_chunk(&mut children, b"BORD", &data);
+    }
+
+    let animation = form(b"BOAN", &children);
+    let mut balh = Vec::new();
+    let mut list_children = Vec::new();
+
+    push_i32(&mut balh, 1);
+    push_i32(&mut balh, 3);
+    push_chunk(&mut list_children, b"BALH", &balh);
+    list_children.extend_from_slice(&animation);
+
+    let mut root_children = hierarchy_chunk();
+
+    root_children.extend_from_slice(&form(b"BOAL", &list_children));
+
+    form(b"BOBJ", &root_children)
+}
+
+#[test]
+fn samples_multiple_keys_over_clip_seconds_for_runtime_poses() {
+    let bytes = multi_key_animation_set();
+    let set = parse_animation_set(&bytes, "multi.iff").expect("parse animation set");
+    let clip = set.clip(2).expect("clip 2");
+    let model_bytes = igix_test_support::fixtures::build_skinned_model();
+    let model = MefModel::parse(&model_bytes).expect("parse skinned model");
+    let skin = ModelSkin::from_model(&model, "test.mef").expect("model skin");
+    let start = skin.pose_sections(&set, 2, 0.0);
+    let middle = skin.pose_sections(&set, 2, 0.08);
+    let end = skin.pose_sections(&set, 2, 0.16);
+
+    assert!((clip.duration - 0.16).abs() < 1.0e-6);
+    assert_ne!(start, middle);
+    assert_ne!(middle, end);
+}
+
 #[test]
 fn rejects_non_iff_animation_sets() {
-    let error = parse_animation_set(b"not an iff file", "test.iff")
-        .err()
-        .expect("malformed animation set");
+    let error =
+        parse_animation_set(b"not an iff file", "test.iff").expect_err("malformed animation set");
 
     assert_eq!(error.kind(), WorldErrorKind::Format);
 }

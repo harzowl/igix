@@ -1,21 +1,23 @@
-//! Minimal EA IFF animation-set skeleton reader and static skinning for format-1 models.
+//! EA IFF animation-set parsing, keyframe pose evaluation and format-1 skinning.
 
+mod binding;
 mod iff;
+mod parse;
 mod pose;
 
 #[cfg(test)]
 mod tests;
 
 use std::collections::HashMap;
-use std::sync::Arc;
 
-use igix_assets::ResourceStore;
+pub(crate) use parse::load_animation_set;
 
-use crate::error::{WorldError, WorldErrorKind};
+#[cfg(test)]
+pub(crate) use parse::parse_animation_set;
 
-use iff::{IffChunk, parse_iff, read_f32_le, read_i32_le};
-pub(crate) use pose::PosedSkinnedVertex;
-pub(crate) use pose::pose_skinned_vertices;
+pub(crate) use binding::{
+    ModelSkin, PosedSkinnedVertex, convert_raw_vertex, pose_skinned_vertices,
+};
 
 /// Maximum bones accepted from one retail skeleton set.
 const MAX_BONES: usize = 1024;
@@ -26,25 +28,111 @@ const MAX_CLIP_ROTATIONS: usize = 4096;
 /// Fixed stride of one rotation key: quaternion, time and two tangents.
 const ROTATION_KEY_STRIDE: usize = 52;
 
-/// One animation rotation track reduced to its first key quaternion.
-struct ClipFrame {
-    /// First stored local bone quaternions in `[x, y, z, w]` order.
-    rotations: Vec<[f32; 4]>,
+/// Raw-space three-dimensional offset or vector used inside skeleton data.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub(crate) struct RawVector {
+    /// Offset along raw model X.
+    pub(crate) x: f32,
+
+    /// Offset along raw model Y.
+    pub(crate) y: f32,
+
+    /// Offset along raw model Z.
+    pub(crate) z: f32,
 }
 
-/// Parsed animation set skeleton and first-frame local rotations keyed by clip id.
+/// One stored local rotation key sampled at a clip time in seconds.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct RotationKey {
+    /// Local bone quaternion in engine rotation storage order.
+    pub(crate) rotation: crate::geometry::SceneRotation,
+
+    /// Key time in seconds from the start of the clip.
+    pub(crate) time: f32,
+}
+
+/// One bone's sampled local rotation keys in file order.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct RotationTrack {
+    /// Rotation keys in ascending time order.
+    pub(crate) keys: Vec<RotationKey>,
+}
+
+/// One parsed animation clip with its duration, loop flag and bone tracks.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct AnimationClip {
+    /// Clip duration in seconds.
+    pub(crate) duration: f32,
+
+    /// Whether the clip is marked cyclic by its header flag.
+    pub(crate) cyclic: bool,
+
+    /// Per-bone local rotation tracks in skeleton bone order.
+    pub(crate) tracks: Vec<RotationTrack>,
+}
+
+/// Parsed animation set skeleton and full rotation tracks keyed by clip id.
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct AnimationSet {
     /// Skeleton identifier stored by `BOSH`.
-    skeleton_id: i32,
+    pub(crate) skeleton_id: i32,
 
     /// Parent bone index per bone, `-1` for the root.
-    parents: Vec<i32>,
+    pub(crate) parents: Vec<i32>,
 
     /// Rest translation per bone in raw model units.
-    rest_translations: Vec<[f32; 3]>,
+    pub(crate) rest_translations: Vec<RawVector>,
 
-    /// First rotation key per bone for each parsed clip id.
-    clips: HashMap<i32, ClipFrame>,
+    /// Full parsed animation clips keyed by clip id.
+    pub(crate) clips: HashMap<i32, AnimationClip>,
+}
+
+impl AnimationClip {
+    /// Reports whether any bone track changes quaternion over multiple keys.
+    fn has_motion(&self) -> bool {
+        self.tracks.iter().any(|track| {
+            let Some(first) = track.keys.first() else {
+                return false;
+            };
+
+            track.keys.len() > 1
+                && track.keys.iter().any(|key| {
+                    (first.rotation.x - key.rotation.x).abs() > 1.0e-4
+                        || (first.rotation.y - key.rotation.y).abs() > 1.0e-4
+                        || (first.rotation.z - key.rotation.z).abs() > 1.0e-4
+                        || (first.rotation.w - key.rotation.w).abs() > 1.0e-4
+                })
+        })
+    }
+}
+
+impl AnimationSet {
+    /// Returns the requested clip id when present, otherwise a moving stand fallback.
+    pub(crate) fn resolved_clip_id(&self, requested: i32) -> Option<i32> {
+        if requested >= 0 && self.clips.contains_key(&requested) {
+            return Some(requested);
+        }
+
+        if self.clips.get(&2).is_some_and(AnimationClip::has_motion) {
+            return Some(2);
+        }
+
+        let moving = self
+            .clips
+            .iter()
+            .filter(|(_, clip)| clip.has_motion())
+            .min_by_key(|(id, clip)| (u8::from(!clip.cyclic), **id))
+            .map(|(id, _)| *id);
+
+        moving
+            .or_else(|| self.clips.contains_key(&2).then_some(2))
+            .or_else(|| self.clips.keys().copied().min())
+    }
+
+    /// Looks up a parsed clip by its stored identifier, returning `None` when absent.
+    pub(crate) fn clip(&self, clip_id: i32) -> Option<&AnimationClip> {
+        self.clips.get(&clip_id)
+    }
 }
 
 /// Parsed skeleton fields extracted from `BOBH`.
@@ -56,7 +144,7 @@ struct SkeletonParts {
     parents: Vec<i32>,
 
     /// Rest translation per bone in raw units.
-    rest_translations: Vec<[f32; 3]>,
+    rest_translations: Vec<RawVector>,
 }
 
 /// Parsed clip fields before insertion into the animation map.
@@ -64,320 +152,6 @@ struct ParsedClip {
     /// Animation identifier stored by `BOAH`.
     id: i32,
 
-    /// First local rotation key per bone.
-    rotations: Vec<[f32; 4]>,
-}
-
-/// Parses one EA IFF animation set and extracts its skeleton and first clip frames.
-pub(crate) fn parse_animation_set(bytes: &[u8], input: &str) -> Result<AnimationSet, WorldError> {
-    let chunks = parse_iff(bytes).map_err(|error| format_parse(input, error))?;
-    let root = chunks
-        .iter()
-        .find(|chunk| chunk.has_form(b"BOBJ"))
-        .ok_or_else(|| format_error(input, 0, "animation set has no BOBJ root group"))?;
-    let hierarchy = root
-        .group(*b"BOBH")
-        .ok_or_else(|| format_error(input, 0, "animation set has no BOBH skeleton group"))?;
-    let skeleton = parse_skeleton(hierarchy, input)?;
-    let clips = match root.group(*b"BOAL") {
-        Some(list) => parse_clips(list, skeleton.parents.len(), input)?,
-        None => HashMap::new(),
-    };
-
-    Ok(AnimationSet {
-        skeleton_id: skeleton.id,
-        parents: skeleton.parents,
-        rest_translations: skeleton.rest_translations,
-        clips,
-    })
-}
-
-/// Loads one skeleton animation set from the shared loose animation directory.
-pub(crate) fn load_animation_set(
-    store: &ResourceStore,
-    cache: &mut HashMap<i32, Arc<AnimationSet>>,
-    skeleton_id: i32,
-) -> Result<Arc<AnimationSet>, WorldError> {
-    if let Some(set) = cache.get(&skeleton_id) {
-        return Ok(Arc::clone(set));
-    }
-
-    if skeleton_id < 0 {
-        return Err(WorldError::context(
-            WorldErrorKind::MissingContext,
-            "character",
-            format!("negative skeleton identifier {skeleton_id}"),
-        ));
-    }
-
-    let path = format!("common/anims/{skeleton_id:03}.iff");
-    let bytes = store
-        .read_loose_optional(&path)
-        .map_err(|error| WorldError::from_asset(&error))?
-        .ok_or_else(|| {
-            WorldError::context(
-                WorldErrorKind::MissingContext,
-                &path,
-                "character skeleton animation set is absent",
-            )
-        })?;
-    let set = Arc::new(parse_animation_set(&bytes, &path)?);
-
-    if set.skeleton_id != skeleton_id {
-        return Err(format_error(
-            &path,
-            0,
-            format!(
-                "animation set declares skeleton {} but was resolved for skeleton {}",
-                set.skeleton_id, skeleton_id
-            ),
-        ));
-    }
-
-    cache.insert(skeleton_id, Arc::clone(&set));
-
-    Ok(set)
-}
-
-/// Parses the skeleton header, parent list and rest translations.
-fn parse_skeleton(hierarchy: &IffChunk<'_>, input: &str) -> Result<SkeletonParts, WorldError> {
-    let header = hierarchy
-        .child(*b"BOSH")
-        .ok_or_else(|| format_error(input, 0, "BOBH has no BOSH header"))?;
-
-    if header.payload().len() < 8 {
-        return Err(format_error(
-            input,
-            0,
-            "BOSH header is shorter than eight bytes",
-        ));
-    }
-
-    let id = read_i32_le(header.payload(), 0).unwrap_or_default();
-    let bone_count = read_i32_le(header.payload(), 4).unwrap_or_default();
-
-    if bone_count <= 0 || bone_count as usize > MAX_BONES {
-        return Err(format_error(
-            input,
-            4,
-            format!("skeleton declares {bone_count} bones"),
-        ));
-    }
-
-    let bone_count = bone_count as usize;
-    let parent_chunk = hierarchy
-        .child(*b"PLST")
-        .ok_or_else(|| format_error(input, 0, "BOBH has no PLST parent list"))?;
-    let translation_chunk = hierarchy
-        .child(*b"TLST")
-        .ok_or_else(|| format_error(input, 0, "BOBH has no TLST rest list"))?;
-
-    if parent_chunk.payload().len() < bone_count * 4 {
-        return Err(format_error(
-            input,
-            0,
-            "PLST is shorter than its declared bone count",
-        ));
-    }
-
-    if translation_chunk.payload().len() < bone_count * 12 {
-        return Err(format_error(
-            input,
-            0,
-            "TLST is shorter than its declared bone count",
-        ));
-    }
-
-    let parents = parse_parents(parent_chunk.payload(), bone_count, input)?;
-    let rest_translations = parse_rest_translations(translation_chunk.payload(), bone_count);
-
-    Ok(SkeletonParts {
-        id,
-        parents,
-        rest_translations,
-    })
-}
-
-/// Validates topological parent ordering and decodes the parent index list.
-fn parse_parents(payload: &[u8], bone_count: usize, input: &str) -> Result<Vec<i32>, WorldError> {
-    let mut parents = Vec::with_capacity(bone_count);
-
-    for bone in 0..bone_count {
-        let parent = read_i32_le(payload, bone * 4).unwrap_or(-1);
-
-        if parent < -1 || parent >= bone as i32 {
-            return Err(format_error(
-                input,
-                bone * 4,
-                format!("bone {bone} parent {parent} is not topologically earlier"),
-            ));
-        }
-
-        parents.push(parent);
-    }
-
-    Ok(parents)
-}
-
-/// Decodes raw-unit rest translation triples for every bone.
-fn parse_rest_translations(payload: &[u8], bone_count: usize) -> Vec<[f32; 3]> {
-    (0..bone_count)
-        .map(|bone| {
-            let offset = bone * 12;
-
-            [
-                read_f32_le(payload, offset).unwrap_or_default(),
-                read_f32_le(payload, offset + 4).unwrap_or_default(),
-                read_f32_le(payload, offset + 8).unwrap_or_default(),
-            ]
-        })
-        .collect()
-}
-
-/// Parses all animation groups and keeps each clip's first rotation key per bone.
-fn parse_clips(
-    list: &IffChunk<'_>,
-    bone_count: usize,
-    input: &str,
-) -> Result<HashMap<i32, ClipFrame>, WorldError> {
-    if let Some(header) = list.child(*b"BALH")
-        && header.payload().len() < 8
-    {
-        return Err(format_error(
-            input,
-            0,
-            "BALH header is shorter than eight bytes",
-        ));
-    }
-
-    let mut clips = HashMap::new();
-
-    for animation in list.groups(*b"BOAN") {
-        let clip = parse_clip(animation, bone_count, input)?;
-
-        clips.insert(
-            clip.id,
-            ClipFrame {
-                rotations: clip.rotations,
-            },
-        );
-    }
-
-    Ok(clips)
-}
-
-/// Parses one `BOAN` animation group's first rotation key per bone.
-fn parse_clip(
-    animation: &IffChunk<'_>,
-    bone_count: usize,
-    input: &str,
-) -> Result<ParsedClip, WorldError> {
-    let header = animation
-        .child(*b"BOAH")
-        .ok_or_else(|| format_error(input, 0, "BOAN has no BOAH header"))?;
-
-    if header.payload().len() < 12 {
-        return Err(format_error(
-            input,
-            0,
-            "BOAH header is shorter than twelve bytes",
-        ));
-    }
-
-    let id = read_i32_le(header.payload(), 8).unwrap_or_default();
-
-    if id < 0 {
-        return Err(format_error(
-            input,
-            8,
-            format!("animation clip id {id} is negative"),
-        ));
-    }
-
-    let headers: Vec<&IffChunk<'_>> = animation.children_with_id(*b"BORH");
-    let datas: Vec<&IffChunk<'_>> = animation.children_with_id(*b"BORD");
-
-    if headers.len() != bone_count || datas.len() != bone_count {
-        return Err(format_error(
-            input,
-            0,
-            format!(
-                "animation {id} has {} BORH and {} BORD for {bone_count} bones",
-                headers.len(),
-                datas.len()
-            ),
-        ));
-    }
-
-    let mut rotations = Vec::with_capacity(bone_count);
-
-    for bone in 0..bone_count {
-        rotations.push(parse_rotation_track(
-            headers[bone],
-            datas[bone],
-            id,
-            bone,
-            input,
-        )?);
-    }
-
-    Ok(ParsedClip { id, rotations })
-}
-
-/// Decodes the first rotation key quaternion of one bone rotation track.
-fn parse_rotation_track(
-    header: &IffChunk<'_>,
-    data: &IffChunk<'_>,
-    clip_id: i32,
-    bone: usize,
-    input: &str,
-) -> Result<[f32; 4], WorldError> {
-    if header.payload().len() < 4 {
-        return Err(format_error(
-            input,
-            0,
-            "BORH track header is shorter than four bytes",
-        ));
-    }
-
-    let key_count = read_i32_le(header.payload(), 0).unwrap_or_default();
-
-    if !(0..=MAX_CLIP_ROTATIONS as i32).contains(&key_count) {
-        return Err(format_error(
-            input,
-            0,
-            format!("animation {clip_id} bone {bone} declares {key_count} rotation keys"),
-        ));
-    }
-
-    if key_count == 0 {
-        return Ok([0.0, 0.0, 0.0, 1.0]);
-    }
-
-    let required = (key_count as usize).saturating_mul(ROTATION_KEY_STRIDE);
-
-    if data.payload().len() < required {
-        return Err(format_error(
-            input,
-            0,
-            format!("animation {clip_id} bone {bone} rotation data is shorter than its keys"),
-        ));
-    }
-
-    Ok([
-        read_f32_le(data.payload(), 0).unwrap_or_default(),
-        read_f32_le(data.payload(), 4).unwrap_or_default(),
-        read_f32_le(data.payload(), 8).unwrap_or_default(),
-        read_f32_le(data.payload(), 12).unwrap_or_default(),
-    ])
-}
-
-/// Maps one internal parse error into a world format failure.
-fn format_parse(input: &str, error: iff::SkinParseError) -> WorldError {
-    WorldError::format(input, Some(error.offset), error.reason)
-}
-
-/// Builds one format failure with an offset inside the animation set.
-fn format_error(input: &str, offset: usize, reason: impl Into<String>) -> WorldError {
-    WorldError::format(input, Some(offset), reason)
+    /// Parsed clip payload.
+    clip: AnimationClip,
 }

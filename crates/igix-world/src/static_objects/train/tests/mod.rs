@@ -90,6 +90,65 @@ fn straight_rail_walks_couplers_and_places_car_on_chord() {
     assert!(orientation.third.abs() < 1.0e-6);
 }
 
+/// Builds one synthetic train record for travel tests.
+fn train_record(raw_task_index: usize, track_position: f32) -> TrainRecord {
+    TrainRecord {
+        header: TaskHeader {
+            raw_task_index,
+            task_id: -1,
+            script_name: String::new(),
+        },
+        track_position,
+        original_thrust: 0.2,
+        railroad_task_id: 1500,
+        model: "train".to_owned(),
+        thrust_step: 0.01,
+        max_speed: 200.0,
+        flip_direction: false,
+        displacement_x: 0.0,
+        displacement_y: 0.0,
+    }
+}
+
+#[test]
+fn consist_plan_advances_with_throttle_and_updates_couplers() {
+    let spline = spline();
+    let first = waypoint(0.0, 0.0, 0.0);
+    let second = waypoint(409_600.0, 0.0, 0.0);
+    let path = RailPath::build(&spline, &[&first, &second]).expect("rail path");
+    let lead = train_record(1, 50_000.0);
+    let cars = [lead.clone(), train_record(2, 0.0)];
+    let steps = vec![-8_192.0, -8_192.0];
+    let geometry = TrainGeometry {
+        coupling_length: 8_192.0,
+        pivot_fraction: 0.5,
+    };
+    let origin = igix_core::EnginePosition {
+        x: 0.0,
+        y: 0.0,
+        z: 0.0,
+    };
+    let plan = TrainConsistPlan::new(&lead, &cars, path, steps, vec![geometry, geometry], origin);
+    let start = plan.sample(0.0);
+    let later = plan.sample(2.0);
+
+    assert!(plan.track_position_at(2.0) > plan.track_position_at(0.0));
+    assert_eq!((start.len(), later.len()), (2, 2));
+    assert_ne!(
+        start[0].transform.translation,
+        later[0].transform.translation
+    );
+    assert_ne!(
+        start[1].transform.translation,
+        later[1].transform.translation
+    );
+
+    let start_gap = (start[0].transform.translation.x - start[1].transform.translation.x).abs();
+    let later_gap = (later[0].transform.translation.x - later[1].transform.translation.x).abs();
+
+    assert!((start_gap - later_gap).abs() < 1.0e-3);
+}
+
 #[test]
 fn train_geometry_measures_couplers_and_pivot_from_magic_vertices() {
     let mesh = ModelMesh {

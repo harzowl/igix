@@ -9,9 +9,11 @@ use igix_formats_mef::{MefChunkKind, MefFormat, MefModel, RenderSection, Vertex,
 use igix_mission::CharacterRig;
 
 use crate::error::{WorldError, WorldErrorKind};
-use crate::geometry::{AxisAlignedBounds, SceneNormal, SceneRotation};
+use crate::geometry::{AxisAlignedBounds, SceneRotation};
 use crate::material::{MaterialDrawState, TextureSampler};
-use crate::model::skin::{AnimationSet, PosedSkinnedVertex};
+use crate::model::skin::{
+    AnimationSet, ModelSkin, PosedSkinnedVertex, RawVector, convert_raw_vertex,
+};
 use crate::model::{ModelAttachment, ModelMesh, ModelMeshSection, ModelVertex};
 use crate::texture::{SceneTexture, TextureCoordinate, decode_loop_texture};
 
@@ -30,6 +32,15 @@ pub(crate) struct ModelSkinContext<'a> {
     pub animation_sets: &'a mut HashMap<i32, Arc<AnimationSet>>,
 }
 
+/// Parsed mesh plus retained raw format-1 skin data for runtime animation.
+pub(crate) struct ParsedModel {
+    /// Shared model mesh with initial posed vertices.
+    pub(crate) mesh: ModelMesh,
+
+    /// Raw skin bindings retained when the model uses format 1.
+    pub(crate) skin: Option<ModelSkin>,
+}
+
 /// Parses one MEF model into shared sections and resolved textures.
 pub(crate) fn parse_model_mesh(
     model_name: &str,
@@ -39,13 +50,18 @@ pub(crate) fn parse_model_mesh(
     textures: &mut Vec<SceneTexture>,
     texture_indices: &mut HashMap<String, usize>,
     skin: ModelSkinContext<'_>,
-) -> Result<ModelMesh, WorldError> {
+) -> Result<ParsedModel, WorldError> {
     let logical_model = format!("LOCAL:models/{model_name}.mef");
     let model =
         MefModel::parse(bytes).map_err(|error| WorldError::from_mef(&logical_model, &error))?;
     let base_count = usize::try_from(model.geometry_counts().base_vertex_count())
         .unwrap_or(model.vertices().len())
         .min(model.vertices().len());
+    let raw_skin = if model.mesh().format() == MefFormat::Format1 {
+        Some(ModelSkin::from_model(&model, model_name)?)
+    } else {
+        None
+    };
     let vertices = parse_mesh_vertices(model_name, &model, base_count, store, skin)?;
     let bounds = bounds_for_vertices(&vertices);
     let radius = bounding_radius_for_vertices(&vertices);
@@ -66,13 +82,16 @@ pub(crate) fn parse_model_mesh(
     let attachments = model.attachments().iter().map(convert_attachment).collect();
     let magic_vertices = parse_magic_vertices(&model);
 
-    Ok(ModelMesh {
-        model_name: model_name.to_owned(),
-        sections,
-        bounds,
-        bounding_radius: radius,
-        attachments,
-        magic_vertices,
+    Ok(ParsedModel {
+        mesh: ModelMesh {
+            model_name: model_name.to_owned(),
+            sections,
+            bounds,
+            bounding_radius: radius,
+            attachments,
+            magic_vertices,
+        },
+        skin: raw_skin,
     })
 }
 
@@ -314,23 +333,26 @@ fn load_model_texture(
 fn convert_vertex(vertex: &Vertex) -> ModelVertex {
     let position = vertex.position;
     let normal = vertex.normal;
+    let converted = convert_raw_vertex(
+        RawVector {
+            x: position.x,
+            y: position.y,
+            z: position.z,
+        },
+        RawVector {
+            x: normal.x,
+            y: normal.y,
+            z: normal.z,
+        },
+    );
     let secondary_uv = match vertex.extra {
         VertexExtra::SecondaryUv { u, v } => Some(TextureCoordinate { u, v }),
         VertexExtra::None | VertexExtra::Skin { .. } => None,
     };
 
     ModelVertex {
-        position: RenderPosition {
-            x: position.x / RAW_UNITS_PER_METRE,
-            y: position.z / RAW_UNITS_PER_METRE,
-            z: -position.y / RAW_UNITS_PER_METRE,
-        },
-        normal: SceneNormal {
-            x: normal.x,
-            y: normal.z,
-            z: -normal.y,
-        }
-        .normalized(),
+        position: converted.position,
+        normal: converted.normal,
         uv: TextureCoordinate {
             u: vertex.uv.u,
             v: vertex.uv.v,

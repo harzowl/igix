@@ -190,6 +190,9 @@ pub struct WorldScene {
 
     /// Structural counts for diagnostics, tests and the debug HUD.
     pub stats: WorldStats,
+
+    /// Runtime animation, look-aiming, patrol and vehicle/train motion data.
+    pub dynamics: crate::SceneDynamics,
 }
 
 impl WorldScene {
@@ -240,6 +243,8 @@ pub fn build_world(root: &DataRoot, mission: &MissionData) -> Result<WorldScene,
 
     finish_model_lighting(&mut models, &terrain, &lighting, origin_raw, origin_engine);
 
+    let dynamics = crate::dynamics::build_dynamics(mission, &models, &models.placements);
+
     let stats = assemble_stats(
         mission,
         &terrain,
@@ -264,6 +269,7 @@ pub fn build_world(root: &DataRoot, mission: &MissionData) -> Result<WorldScene,
         sky,
         lighting,
         stats,
+        dynamics,
     })
 }
 

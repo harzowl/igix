@@ -9,6 +9,7 @@
 //! and static mission-start lighting. It never imports Bevy or window types.
 
 mod baked_light;
+mod dynamics;
 mod error;
 mod geometry;
 mod lighting;
@@ -23,6 +24,7 @@ mod task_tree;
 mod terrain;
 mod texture;
 
+pub use dynamics::{DynamicPlacementUpdate, SceneDynamics};
 pub use error::{WorldError, WorldErrorKind};
 pub use geometry::{
     AxisAlignedBounds, ProvisionalMarker, SceneDirection, SceneNormal, SceneRotation,

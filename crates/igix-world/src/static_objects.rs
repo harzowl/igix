@@ -17,7 +17,7 @@ use crate::model::PlacementKind;
 pub(crate) use spline::{
     DeformedMesh, SplineSegmentSpec, WireSpec, deform_spline_mesh, deform_wire_mesh,
 };
-pub(crate) use train::{TrainGeometry, collect_train_instances};
+pub(crate) use train::{TrainConsistPlan, TrainGeometry, collect_train_instances};
 
 /// One regular static model instance extracted from a non-primary task family.
 pub(crate) struct StaticObjectInstance {
@@ -69,7 +69,7 @@ fn collect_static_models(mission: &MissionData, instances: &mut Vec<StaticObject
 }
 
 /// Maps one additional static model task family to its placement category.
-fn static_model_kind(kind: StaticModelKind) -> PlacementKind {
+pub(crate) fn static_model_kind(kind: StaticModelKind) -> PlacementKind {
     match kind {
         StaticModelKind::Generator => PlacementKind::Generator,
         StaticModelKind::AlarmControl => PlacementKind::AlarmControl,
