@@ -3,7 +3,7 @@
 use bevy::image::Image;
 use igix_world::{Rgba8, SceneTexture, TextureSampler, WorldScene};
 
-use crate::image::{texture_to_image, white_image};
+use crate::image::{texture_to_image, texture_to_image_with_max_mip_levels, white_image};
 
 /// Horizontal atlas width for packed object lightmap pages.
 const OBJECT_LIGHTMAP_ATLAS_WIDTH: u32 = 1024;
@@ -12,7 +12,13 @@ const OBJECT_LIGHTMAP_ATLAS_WIDTH: u32 = 1024;
 const MODEL_ATLAS_WIDTH: u32 = 2048;
 
 /// Replicated border padding in pixels around each packed atlas page.
-const ATLAS_PADDING: u32 = 4;
+const ATLAS_PADDING: u32 = 8;
+
+/// Atlas block alignment matching the padding so coarse mip blocks stay per-page.
+const ATLAS_ALIGNMENT: u32 = 8;
+
+/// Maximum atlas mip levels whose filtering footprint stays inside one block.
+const ATLAS_MIP_LEVELS: u32 = 4;
 
 /// Normalized UV transform mapping one page's UVs into a shared atlas.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -91,7 +97,10 @@ impl TextureTable {
         );
         let object_lightmap_atlas = images.len();
 
-        images.push(texture_to_image(&object_atlas));
+        images.push(texture_to_image_with_max_mip_levels(
+            &object_atlas,
+            ATLAS_MIP_LEVELS,
+        ));
 
         let white_page = white_page_texture();
         let mut model_pages = Vec::with_capacity(world.model_textures.len() + 1);
@@ -108,7 +117,10 @@ impl TextureTable {
         );
         let model_atlas_index = images.len();
 
-        images.push(texture_to_image(&model_atlas));
+        images.push(texture_to_image_with_max_mip_levels(
+            &model_atlas,
+            ATLAS_MIP_LEVELS,
+        ));
 
         Self {
             images,
@@ -276,13 +288,18 @@ fn pack_atlas(
     (atlas, uvs)
 }
 
-/// Returns the widest padded page width.
+/// Returns the widest aligned padded page width.
 fn max_page_width(pages: &[&SceneTexture], padding: u32) -> u32 {
     pages
         .iter()
-        .map(|texture| texture.width + padding * 2)
+        .map(|texture| align_up(texture.width + padding * 2, ATLAS_ALIGNMENT))
         .max()
         .unwrap_or(1)
+}
+
+/// Rounds a dimension up to the next atlas alignment boundary.
+fn align_up(value: u32, alignment: u32) -> u32 {
+    value.div_ceil(alignment) * alignment
 }
 
 /// Sorts pages and computes shelf placements and power-of-two height.
@@ -307,8 +324,8 @@ fn build_atlas_layout(pages: &[&SceneTexture], width: u32, padding: u32) -> Atla
 
     for &index in &order {
         let texture = pages[index];
-        let page_width = texture.width + padding * 2;
-        let page_height = texture.height + padding * 2;
+        let page_width = align_up(texture.width + padding * 2, ATLAS_ALIGNMENT);
+        let page_height = align_up(texture.height + padding * 2, ATLAS_ALIGNMENT);
 
         if cursor_x + page_width > width {
             cursor_x = 0;
@@ -326,7 +343,7 @@ fn build_atlas_layout(pages: &[&SceneTexture], width: u32, padding: u32) -> Atla
     AtlasLayout { placements, height }
 }
 
-/// Copies one page with padded edges into the atlas pixel buffer.
+/// Copies one page with wrapped or clamped edges across its aligned atlas block.
 fn write_atlas_page(
     pixels: &mut [Rgba8],
     atlas_width: u32,
@@ -335,14 +352,14 @@ fn write_atlas_page(
     padding: u32,
     wrap_edges: bool,
 ) {
-    let padded_width = texture.width + padding * 2;
-    let padded_height = texture.height + padding * 2;
+    let block_width = align_up(texture.width + padding * 2, ATLAS_ALIGNMENT);
+    let block_height = align_up(texture.height + padding * 2, ATLAS_ALIGNMENT);
     let (block_x, block_y) = block;
 
-    for dy in 0..padded_height {
+    for dy in 0..block_height {
         let source_y = source_coordinate(dy, padding, texture.height, wrap_edges);
 
-        for dx in 0..padded_width {
+        for dx in 0..block_width {
             let source_x = source_coordinate(dx, padding, texture.width, wrap_edges);
             let pixel = texture.pixel(source_x, source_y).unwrap_or(BLACK_PIXEL);
             let atlas_x = block_x + dx;
