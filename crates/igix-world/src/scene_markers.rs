@@ -30,7 +30,7 @@ pub(crate) static PROVISIONAL_MARKERS: &[ProvisionalMarker] = &[
     },
     ProvisionalMarker {
         capability: "world.static_dynamic_families",
-        note: "Character, vehicle, gun-holder and train tasks place initial static poses; format-1 characters skin against the first stand clip frame stored in common/anims and probe nearby placed geometry and terrain to ground their lowest point, train cars walk a sampled SplineObj polyline with MVTX coupler anchors and signed displacements, and missing model mappings for these newer families stay unrendered; dynamic motion, per-task pose variants and exact retail coupler/vehicle behavior await playtest.",
+        note: "Character, vehicle, gun-holder and train tasks place authored records; format-1 characters parse full common/anims rotation tracks, evaluate per-placement skeleton and stand clips with support grounding, play patrol/look-aim motion, train consists travel a sampled SplineObj polyline with MVTX coupler anchors and per-frame coupling, rotating objects integrate angular velocity and acceleration, turrets track the viewer inside side limits, thrusting vehicles advance along their forward axis, and missing model mappings for these newer families stay unrendered.",
     },
     ProvisionalMarker {
         capability: "sky",
