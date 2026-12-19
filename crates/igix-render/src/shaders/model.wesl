@@ -112,7 +112,11 @@ fn fragment(input: ModelVertexOutput) -> @location(0) vec4<f32> {
     } else {
         shaded = shaded * input.lit_colour;
     }
-    let fogged = mix(material.fog_colour.rgb, shaded, input.fog_factor);
-    let display = clamp(fogged, vec3<f32>(0.0), vec3<f32>(1.0));
-    return vec4<f32>(srgb_to_linear(display), alpha);
+    let display = clamp(shaded, vec3<f32>(0.0), vec3<f32>(1.0));
+    let fogged_linear = mix(
+        srgb_to_linear(material.fog_colour.rgb),
+        srgb_to_linear(display),
+        input.fog_factor,
+    );
+    return vec4<f32>(clamp(fogged_linear, vec3<f32>(0.0), vec3<f32>(1.0)), alpha);
 }
