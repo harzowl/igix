@@ -16,6 +16,6 @@ jobs:
   format:
     name: Format
     if: ${{ github.event_name != 'pull_request' || !contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) || contains(github.event.pull_request.labels.*.name, 'ci:run') }}
-    uses: harzowl/agent-rules/.github/workflows/format.yml@2a44596987eb3c887b5c1807fe9e280f1d4626ce
+    uses: harzowl/agent-rules/.github/workflows/format.yml@73b4d4c949a1288e2f8d06c5bcbe2a39ed9aa1fd
     with:
       format_command: tools/format.sh --check
