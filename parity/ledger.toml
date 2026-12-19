@@ -1161,7 +1161,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-render/tests/corpus.rs::level1_render_scene_plan_matches_world_invariants" },
 ]
 provisional_notes = [
-  "Formats 0, 1 and 3 merge into render-local world-space batches by draw state and lightmap path, pack base textures and object lightmap pages into padded atlases, reverse legacy clockwise triangle winding for GPU back-face culling and spawn one entity per batch with cull bounds; dynamic placements instead emit separate local-space material batches with per-frame transforms and posed character position updates, while opaque REND blend/two-stage state words are preserved but not yet decoded.",
+  "Formats 0, 1 and 3 merge into render-local world-space batches by draw state and lightmap path, pack base textures and object lightmap pages into padded atlases, reverse legacy clockwise triangle winding for GPU back-face culling and spawn one entity per batch with cull bounds; dynamic placements instead emit separate local-space material batches with per-frame transforms and posed character position and normal updates, deferred REND additive flags select unlit additive overlays, and remaining opaque blend/two-stage state words remain provisional.",
 ]
 
 [[capability]]
@@ -1269,16 +1269,19 @@ implementation = [
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-world/src/model/mesh.rs::tests::transparent_textures_use_sprite_blending" },
+  { tier = "unit", reference = "crates/igix-world/src/model/section.rs::tests::standard_model_sections_keep_lit_draw_states" },
+  { tier = "unit", reference = "crates/igix-world/src/model/section.rs::tests::deferred_additive_sections_disable_lighting_and_fog" },
   { tier = "unit", reference = "crates/igix-render/src/tests/material.rs::sprite_model_sections_write_depth_and_discard_transparent_texels" },
   { tier = "unit", reference = "crates/igix-render/src/tests/material.rs::material_modes_and_depth_bias_order_match_legacy_passes" },
   { tier = "unit", reference = "crates/igix-render/src/tests/material.rs::model_uniform_maps_lighting_alpha_test_and_fog_flags" },
   { tier = "unit", reference = "crates/igix-render/src/tests/shaders.rs::shader_sources_declare_material_bindings_and_legacy_features" },
   { tier = "unit", reference = "crates/igix-render/src/tests/sprite.rs::sprite_batches_merge_lightmapped_and_unlightmapped_sections" },
+  { tier = "unit", reference = "crates/igix-render/src/tests/scene.rs::lit_model_batches_ignore_baked_terrain_fallback_colours" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_scene_matches_typed_mission_records_and_is_deterministic" },
   { tier = "corpus", reference = "crates/igix-render/tests/corpus.rs::level1_render_scene_plan_matches_world_invariants" },
 ]
 provisional_notes = [
-  "Model sections whose source textures contain any transparent or translucent texels, including trees, fences and wires, discard fully transparent texels and blend by source alpha with depth writes so intersecting sprite cards resolve per-pixel occlusion while static and dynamic sprite batches sort triangles back to front by horizontal camera yaw so vertical card order stays pitch-independent; lightmapped and unlightmapped sprite sections share one object-lightmap-enabled batch with unlightmapped sections using a sentinel secondary UV to skip sampling; fully opaque textures keep the opaque cutout state; section state words and two-stage behavior remain provisional, while additive and multiply terrain outputs use Bevy blend states with specialized cull/depth flags; sky and cloud depth comparison remains provisional.",
+  "Model sections whose source textures contain any transparent or translucent texels, including trees, fences and wires, discard fully transparent texels and blend by source alpha with depth writes so intersecting sprite cards resolve per-pixel occlusion while static and dynamic sprite batches sort triangles back to front by horizontal camera yaw so vertical card order stays pitch-independent; lightmapped and unlightmapped sprite sections share one object-lightmap-enabled batch with unlightmapped sections using a sentinel secondary UV to skip sampling; fully opaque textures keep the opaque cutout state; deferred REND additive flags select unlit additive overlays with fog modulation disabled; remaining section state words and two-stage behavior remain provisional, while additive and multiply terrain outputs use Bevy blend states with specialized cull/depth flags; sky and cloud depth comparison remains provisional.",
 ]
 
 [[capability]]
@@ -1286,7 +1289,7 @@ id = "render.vertex_lighting"
 title = "Diffuse vertex lighting"
 area = "render"
 status = "provisional"
-summary = "Bake per-vertex terrain-lightmap lighting for unbound placements into batch vertex colours and sample packed object lightmaps for lightmapped batches, retaining the diffuse-only Gouraud shader path for unbatched models."
+summary = "Apply category-one ambient plus directional front/back vertex lighting to lit static, dynamic and skinned model sections while sampling packed object lightmaps for lightmapped batches and leaving additive overlays unlit."
 source_refs = ["decision:11", "research:7"]
 implementation = [
   "crates/igix-render/src/shaders/model.wesl",
@@ -1295,12 +1298,12 @@ implementation = [
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-render/src/tests/material.rs::model_uniform_maps_lighting_alpha_test_and_fog_flags" },
-  { tier = "unit", reference = "crates/igix-render/src/tests/scene.rs::placement_baked_vertex_colours_stay_per_vertex_and_per_shared_placement" },
+  { tier = "unit", reference = "crates/igix-render/src/tests/scene.rs::lit_model_batches_ignore_baked_terrain_fallback_colours" },
   { tier = "unit", reference = "crates/igix-render/src/tests/shaders.rs::shader_sources_declare_material_bindings_and_legacy_features" },
   { tier = "corpus", reference = "crates/igix-render/tests/corpus.rs::level1_render_scene_plan_matches_world_invariants" },
 ]
 provisional_notes = [
-  "Static model batches disable uniform Gouraud lighting, bake per-vertex terrain-lightmap samples into placement vertex colours so shared meshes stay continuous, and pack base texture rectangles into vertex attributes; lightmapped format-3 batches multiply texture by the packed object lightmap atlas and bypass Gouraud lighting. Direction sign, back-face colour use and terrain palette lighting remain provisional.",
+  "Lit model sections in static, dynamic and skinned batches use tangent-slot surface normals for category-one ambient plus directional front/back lighting while the base-atlas rectangle stays in the normal slot, with shader lighting gated by section lighting state rather than the base-atlas flag; skinned characters update positions and tangent-slot normals each frame; unlightmapped sprites in mixed sprite batches use the sentinel-UV fallback to the lit term while object-lightmapped format-3 sections multiply the packed lightmap and ignore the lit term. Terrain-lightmap fallback vertex colours remain stored in placement data but are no longer applied by the model shader. Direction sign, back-face colour use and terrain palette lighting remain provisional.",
 ]
 
 [[capability]]
