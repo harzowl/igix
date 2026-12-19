@@ -8,8 +8,7 @@ use igix_world::{
     ModelMeshSection, ModelPlacement, ModelVertex, PlacementKind, PlayerSpawn, Rgba8, SceneColor,
     SceneDirection, SceneNormal, SceneRotation, SceneTexture, SceneTransform, SkyCloudLayer,
     SkyScene, StaticLightCategory, TerrainLightmapBinding, TerrainMeshGroup, TerrainMeshVertex,
-    TerrainPass, TerrainPassStates, TerrainScene, TextureCoordinate, TextureSampler, WorldScene,
-    WorldStats,
+    TerrainPass, TerrainScene, TextureCoordinate, TextureSampler, WorldScene, WorldStats,
 };
 
 /// Builds a complete small world covering all renderer input families.
@@ -327,20 +326,14 @@ fn terrain_group(pass: TerrainPass, texture: usize, lightmap: bool) -> TerrainMe
 
 /// Builds a compact terrain scene with base, additive and lightmap inputs.
 fn terrain_scene() -> TerrainScene {
-    TerrainScene {
-        cells: Vec::new(),
-        mesh_groups: vec![
-            terrain_group(TerrainPass::Base, 0, true),
-            terrain_group(TerrainPass::Additive, 0, false),
-        ],
-        tile_maps: Vec::new(),
-        materials: Vec::new(),
-        modifiers: Vec::new(),
-        height_maps: Vec::new(),
-        discards: Vec::new(),
-        lightmaps: Vec::new(),
-        pass_states: TerrainPassStates::baseline(),
-    }
+    let mut scene = TerrainScene::empty();
+
+    scene.mesh_groups = vec![
+        terrain_group(TerrainPass::Base, 0, true),
+        terrain_group(TerrainPass::Additive, 0, false),
+    ];
+
+    scene
 }
 
 /// Builds a sky scene with two cloud layers sharing one texture.

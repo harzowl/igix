@@ -117,7 +117,9 @@ pub(crate) fn load_terrain(
     palette: &[Rgba8],
 ) -> Result<TerrainLoad, WorldError> {
     let files = read_terrain_files(store, level_path)?;
-    let parsed = parse_terrain(&files)?;
+    let Some(parsed) = parse_terrain(&files)? else {
+        return Ok(empty_terrain());
+    };
 
     if parsed.textures.is_empty() {
         let input = format!("{}/terrain.tex", files.directory);
@@ -137,6 +139,24 @@ pub(crate) fn load_terrain(
         spawn_position,
     )
     .map(|output| output.load)
+}
+
+/// Returns an empty terrain scene for levels whose control table is unusable.
+fn empty_terrain() -> TerrainLoad {
+    TerrainLoad {
+        scene: TerrainScene::empty(),
+        source: TerrainSource::default(),
+        textures: Vec::new(),
+        lightmap_textures: Vec::new(),
+        control_cell_count: 0,
+        leaf_count: 0,
+        geometry_block_count: 0,
+        triangle_count: 0,
+        vertex_count: 0,
+        group_b_vertex_count: 0,
+        mesh_group_count: 0,
+        mesh_triangle_count: 0,
+    }
 }
 
 /// Reads all required and optional loose terrain files from the resource store.
@@ -182,12 +202,15 @@ fn read_optional_member(
 }
 
 /// Parses and cross-validates terrain files while their bytes stay alive.
-fn parse_terrain(files: &TerrainFiles) -> Result<ParsedTerrain<'_>, WorldError> {
+fn parse_terrain(files: &TerrainFiles) -> Result<Option<ParsedTerrain<'_>>, WorldError> {
     let directory = &files.directory;
     let ctr_path = format!("{directory}/terrain.ctr");
     let cmd_path = format!("{directory}/terrain.cmd");
-    let tree = TerrainControlTree::parse(&files.ctr)
-        .map_err(|error| WorldError::from_terrain(&ctr_path, &error))?;
+    let tree = match TerrainControlTree::parse(&files.ctr) {
+        Ok(tree) => tree,
+        Err(_) if is_legacy_44_byte_control_table(&files.ctr) => return Ok(None),
+        Err(error) => return Err(WorldError::from_terrain(&ctr_path, &error)),
+    };
     let geometry = TerrainGeometry::parse(&files.cmd)
         .map_err(|error| WorldError::from_terrain(&cmd_path, &error))?;
 
@@ -210,14 +233,40 @@ fn parse_terrain(files: &TerrainFiles) -> Result<ParsedTerrain<'_>, WorldError> 
     let const_path = format!("{directory}/terrain.tex");
     let textures = decode_terrain_atlas(&files.tex, &const_path)?;
 
-    Ok(ParsedTerrain {
+    Ok(Some(ParsedTerrain {
         tree,
         geometry,
         bitmaps,
         heights,
         lightmaps,
         textures,
-    })
+    }))
+}
+
+/// Detects the legacy 44-byte control-cell layout whose geometry offsets do not
+/// address usable `.cmd` blocks; such levels load without drawable terrain.
+fn is_legacy_44_byte_control_table(bytes: &[u8]) -> bool {
+    const LEGACY_CELL_SIZE: usize = 44;
+
+    if bytes.len() < LEGACY_CELL_SIZE * 2 || !bytes.len().is_multiple_of(LEGACY_CELL_SIZE) {
+        return false;
+    }
+
+    let count = bytes.len() / LEGACY_CELL_SIZE;
+    let root = &bytes[LEGACY_CELL_SIZE..LEGACY_CELL_SIZE * 2];
+    let active = root[24];
+
+    if active == 0 {
+        return false;
+    }
+
+    (0..8)
+        .filter(|slot| active & (1_u8 << slot) != 0)
+        .all(|slot| {
+            let child = usize::from(u16::from_le_bytes([root[slot * 2], root[slot * 2 + 1]]));
+
+            child < count && root[16 + slot] <= 7
+        })
 }
 
 /// Sums unique geometry block counts and spans into one statistics record.
