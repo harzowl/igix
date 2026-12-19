@@ -77,6 +77,9 @@ scene layer:
   `BOBH` skeleton hierarchy (`BOSH`, `PLST`, `TLST`) and `BOAL` clips. It retains
   clip duration, the cyclic header flag and full per-bone rotation keys, then
   evaluates quaternion SLERP poses and format-1 skinning per placement.
+- The parser currently treats raw clip durations and key times as milliseconds
+  and divides by 1000, but the retail time base is fixed at 4800 units/s (160
+  units per 30 Hz tick), so current playback timing is 4.8 times too slow.
 - The parser currently ignores the clip-level root translation chunks
   (`BOTH`/`BOTD`), clip event chunks (`BOEH`/`BOED`) and the auxiliary vectors in
   each rotation key. It treats clips as rotation-only, wraps cyclic clips and
@@ -114,17 +117,19 @@ tables are little-endian.
 
 | Set | Skeleton | Bones | Clips | Cyclic | Duration range (s) | Clip ids | Event clips / entries |
 | --: | -------: | ----: | ----: | -----: | ------------------ | -------- | --------------------- |
-| 000 |        0 |    33 |   122 |     58 | 0.64–259.68        | 2–246    | 33 / 73               |
-| 001 |        1 |    33 |    95 |     32 | 0.80–80.00         | 2–211    | 26 / 68               |
-| 002 |        2 |    33 |    18 |      3 | 2.40–47.84         | 2–19     | 8 / 14                |
-| 003 |        3 |    33 |    47 |      6 | 1.76–48.00         | 2–49     | 19 / 33               |
-| 005 |        5 |    56 |    78 |     20 | 1.60–20.64         | 2–80     | 21 / 52               |
-| 006 |        6 |    33 |    16 |      7 | 1.60–477.44        | 2–17     | 3 / 5                 |
+| 000 |        0 |    33 |   122 |     58 | 0.13–54.10         | 2–246    | 33 / 73               |
+| 001 |        1 |    33 |    95 |     32 | 0.17–16.67         | 2–211    | 26 / 68               |
+| 002 |        2 |    33 |    18 |      3 | 0.50–9.97          | 2–19     | 8 / 14                |
+| 003 |        3 |    33 |    47 |      6 | 0.37–10.00         | 2–49     | 19 / 33               |
+| 005 |        5 |    56 |    78 |     20 | 0.33–4.30          | 2–80     | 21 / 52               |
+| 006 |        6 |    33 |    16 |      7 | 0.33–99.47         | 2–17     | 3 / 5                 |
 
 `[corpus]` Across all six sets there are 376 clips and 245 event entries in 110
-event-bearing clips. Clip ids are sparse and vary by skeleton. The total number
-of clips and the absence of clip names confirm that clip ids are table/index
-identifiers, not portable animation identifiers.
+event-bearing clips. Clip ids are sparse and vary by skeleton. Clip durations and
+key timestamps use a fixed 4800 units/s time base: 160 units is one 30 Hz tick,
+and keys appear at exact tick multiples (for example 0, 160, 320, …) in dense
+tracks. The total number of clips and the absence of clip names confirm that clip
+ids are table/index identifiers, not portable animation identifiers.
 
 `[inferred]` Sets 0, 1, 2, 3 and 6 are 33-bone human body sets referenced by
 character task rig fields and class-specific state tables. Set 5 has 56 bones,
@@ -144,24 +149,26 @@ weapon/view-model or dedicated presentation rig, but its exact consumer is
           earlier than children and the root is `-1`.
         - `TLST`: rest translation triples per bone in raw `1/4096` m units.
     - `BOAL`: clip list, optionally with `BALH`, containing `BOAN` groups.
-        - `BOAH`: clip duration (float milliseconds), 32-bit flags (bit 31 marks a
-          cyclic clip) and signed 32-bit clip id.
-        - `BOTH` / `BOTD`: clip-level root translation key track. Every clip in the
-          shipped sets has one such track. Keys are 40-byte records carrying
-          position, time and tangent/auxiliary vectors.
+        - `BOAH`: clip duration (float in 4800 units/s time base), 32-bit flags
+          (bit 31 marks a cyclic clip) and signed 32-bit clip id.
+        - `BOTH` / `BOTD`: clip-level root translation track count and key data.
+          Every clip in the shipped sets has one such track. Keys are 40-byte
+          records carrying position, time and tangent/auxiliary vectors.
         - Per bone, `BORH` (key count) followed by `BORD` (key data). Each rotation
-          key is a 52-byte record: quaternion, timestamp and two additional vectors
-          used for interpolation/tangent data. IGIX currently reads only the
-          quaternion and time.
+          key is a 52-byte record: quaternion, timestamp and two additional 16-byte
+          vectors. Reconstruction treats the extra data as interpolation/tangent or
+          optional secondary/stereo quaternion data; IGIX currently reads only the
+          primary quaternion and time.
         - Optional `BOEH` / `BOED`: event count/list. Entries are 24 bytes carrying a
           numeric trigger id, a flag/reserved word, a timestamp and a local xyz
           offset.
 
 `[recon]` The runtime samples bone rotations by shortest-arc quaternion SLERP,
-including cyclic wrap-around interpolation between the last and first key. Root
-translation is sampled with cubic Hermite interpolation using tangent data when
-enabled, or linearly as a fallback. Both use the clip duration and cyclic flag;
-reverse playback traverses time backwards.
+including cyclic wrap-around interpolation between the last and first key and an
+optional secondary/stereo quaternion blend. Root translation is sampled with
+cubic Hermite interpolation using tangent data when enabled, or linearly as a
+fallback. Both use the clip duration and cyclic flag; reverse playback traverses
+time backwards. Clip time advances by 160 time units per 30 Hz tick.
 
 ### Clip events
 
@@ -175,9 +182,12 @@ tracks. The aggregate event distribution has three visible classes:
   similar cues). Clip events reference these ids at specific times and local
   offsets.
 - **Built-in/special ids**: the most frequent clip event id is 1010 (117
-  entries), with other occurrences of 1036–1039 and low ids 0–12. These are not
-  declared in `animtrigger.qvm`, so they represent built-in event categories
-  (movement, weapon or model cues) or another registered handler family;
+  entries), which drives character footstep cues: when its clip id matches the
+  active root track, the actor chooses one of twelve per-actor walk sound
+  variants with randomized volume and broadcasts a footstep action event for AI
+  hearing. Low event id 8 drives ladder rung progress and ladder footstep sounds.
+  Other occurrences of low ids 0–12, 1036–1039 and other undeclared ids represent
+  built-in event categories or handlers not mapped in `animtrigger.qvm`;
   exact mapping is `[pending]`.
 - **Local offset payload**: events carry a local xyz offset in the clip event
   record. The reconstruction uses it to position the dispatched event in world
@@ -185,8 +195,9 @@ tracks. The aggregate event distribution has three visible classes:
 
 `[recon]` Advancing a bone pose collects due events and dispatches each trigger
 id with the owning task and world position. A registered trigger entry looks up
-its handler and payload (for example a named sound task), and missing entries
-are ignored rather than substituted.
+its handler and payload (for example a named sound task); undefined ids simply
+do nothing through the sound table, while built-in ids such as footsteps and
+ladder rungs are handled directly by the actor update.
 
 ## Character skeleton, rig and clip selection
 
@@ -204,6 +215,8 @@ optional initial stand clip. Aggregate over the 14 missions:
 
 `[corpus]` `HumanSoldier` models are numerous (for example 190 use `018_01_1`,
 155 use `003_01_1`, and smaller counts cover many other soldier model stems).
+Class task-creation defaults are rig 1 / stand `-1` for base soldiers, rig 6 /
+`-1` for female, rig 2 / `2` for RPG and rig 3 / `-1` for pistol.
 `HumanSoldierPistol` is a registered class with its own rig/state table but has
 no placed mission tasks. The player task schema carries only position, gamma,
 model and team; the player class runtime supplies its default skeleton and
@@ -223,10 +236,14 @@ and child tasks.
 id with two flags: bit 0 makes playback cyclic and bit 1 selects reverse
 playback. Empty slots use clip 0; slots without the cyclic bit play once.
 
-- **Player**: a 49-slot table on skeleton 0, plus a separate compact 13-slot
-  weapon action table. The body slots cover idle/stand, walk/run, crouch,
-  aim/strafe, fall/land, interaction states (door pick/lock, cabinet search,
-  terminal hack, stationary gun/explosive use), ladder/wire traversal, death and
+- **Player**: a 49-slot table on skeleton 0 (entries `0..0x30`; some comments
+  elsewhere mention 52, but the reconstructed callback table uses 49), plus a
+  separate compact 13-slot weapon action table. Body slots cover idle and an
+  8-direction movement grid (`0..8`), the alternate/aim stance grid (`9..16`),
+  crouch idle (`0x13`) and crouched 8-direction grid (`0x14..0x1b`), air/landing
+  (`0x1c`/`0x1d`), interaction/mounted/vehicle states via explicit clip ids
+  (pick-lock `0x59`, cabinet `0x54`/`0x55`/`0x53`, terminal `0x5a`, fixed gun
+  `0xc6`, vehicle gun `0xbd`, wire/fence states and ladder variants), death and
   root/idle states. Weapon slots cover idle/control, trigger, fire effect,
   switch/raise, ready, fire, grenade, wait/reload/action and dry-fire states.
 - **Soldier**: a 38-slot table on the default soldier skeleton (rig 1), selected
@@ -276,9 +293,13 @@ endpoints.
 ### AI action channels and scripted animation selection
 
 `[recon]` Each human task exposes ten logical AI action channels (`0..9`). AI
-type tables map those channels into a shared action-value block consumed by the
-state machine. Channels select standing/aiming, kneel/roll, fire, close combat,
-grenade or a custom `PlayAnimation` clip id.
+type tables map those channels into named slots of a shared 40-float action
+block consumed by the human state machine. Observed channel roles are idle/aim
+stance, kneel/alert/roll, prone/combat, general play/roll direction,
+interact/stationary-gun operation, panic running, firing, weapon/task parameter,
+grenade throw and close combat. Path movement and guard/stationary-gun logic
+write those channels each tick; the AI update forwards the block to its owned
+human task, which copies it into the animation input vector.
 
 - `AIAction_PlayAnimation(id, flags)` queues an action, waits for the action
   channel to become free, then sets the animation channel to the requested clip
@@ -307,20 +328,24 @@ verification against reconstruction and playtest.
   soldier update paths sample the current root delta, scale it by movement
   parameters unless a motion flag suppresses scaling, rotate it by actor
   orientation, add it to actor velocity/position and then resolve collision.
-  Death/falling motion similarly samples root displacement.
+  Death/falling motion similarly samples root displacement. Jump launch/landing
+  states set velocity directly, while ladder, rope/wire and attached-interaction
+  states use attachment snapping or custom velocity instead of free root motion.
 - Bone rotations are hierarchy-composed from rest translations and local
-  quaternion tracks. Clip time advances at 30 Hz, wraps or clamps according to
-  the cyclic flag, supports reverse direction and compensates accumulated root
-  delta on loop wrap.
+  quaternion tracks. Clip time advances by 160 time units per 30 Hz tick, wraps
+  or clamps according to the cyclic flag, supports reverse direction and applies
+  a root-only delta correction at loop wrap (and analogously for reverse) to
+  avoid a seam jump.
 - Transitions build a two-branch blend node (start pose and destination pose)
   when the blend duration is non-zero; otherwise the destination pose chain
-  replaces the current tree directly. Blend evaluation SLERPs quaternions and
-  collapses completed blends. Locomotion phase scaling is applied alongside
-  blending.
+  replaces the current tree directly. A 0.2 s blend converts to six 30 Hz ticks,
+  weight fades from the previous branch to the incoming branch, and completed
+  blends collapse. Locomotion phase scaling is applied alongside blending.
 
-`[pending]` Exact units/conversion of root translation in the runtime, whether
-individual clips are authored in-place vs root-motion-driven, tangent vector
-interpretation and collision timing on root-motion application.
+`[pending]` Exact scene-unit conversion and collision timing on root-motion
+application, whether individual clips are authored in-place versus full
+root-motion-driven, and exact interpretation of tangent/secondary quaternion
+data.
 
 ### Weapon, attachment and view-model overlays
 
@@ -333,12 +358,17 @@ interpretation and collision timing on root-motion application.
   third-person/upper-body presentation is `[pending]`.
 - Aim offsets (pitch/yaw), weapon raise/lower and recoil modify per-bone or
   weapon-track orientation and rates rather than swapping body clips per frame.
-  Generic masked body-layer blending was not found.
+  In the reconstruction, active aiming adds procedural yaw/pitch quaternion
+  rotations to two selected skeleton bones with a ±55° clamp; overflow spills to
+  the second bone. No independent upper/lower-body clip masking layer was found.
 - Weapon model parts (`GunClip`, `GunMovingPart`, `GunFlame`, barrels, etc.) are
   child tasks driven by weapon animation events and host transform updates.
-  Reload/fire animation events dispatch `AnimSound` triggers from
-  `animtrigger.qvm`, while weapon action state prepares the weapon's own
-  animation track.
+  Each tick the human sends the weapon-view task its world position/transform,
+  local offsets, aim/trigger flags and receives a recoil/offset pair that is
+  smoothed into the view pose. A model-bone query supplies two gun anchor points
+  for barrel/effect placement. Reload/fire animation events dispatch `AnimSound`
+  triggers from `animtrigger.qvm`, while weapon action state prepares the
+  weapon's own animation track.
 - Model attachments come from MEF attachment records and
   `magicobj/magicobj.qvm` definitions (see below). Bone attachments inherit
   their parent's matrix and receive model/bone transform events.
@@ -416,8 +446,9 @@ parsing/initialization and auxiliary trigger information.
 used by character state machines: entries hold a maximum condition count, a
 condition chain with required bit patterns and timers, and a sequence index.
 This is an event/condition machine, not a scene task type; mission files contain
-no `AnimTrigger` tasks. Built-in clip event ids not declared in
-`animtrigger.qvm` likely target other registered handlers and remain pending.
+no `AnimTrigger` tasks. Directly emitted built-in ids not declared in
+`animtrigger.qvm` are handled by actor code (footsteps, ladder rungs) or ignored
+by the sound table; any remaining special ids are `[pending]`.
 
 ### `AnimTask`: keyed property stream for linked targets
 
@@ -447,6 +478,13 @@ conditional containers, level timers, edit variables, radio/alarm controls or
 area activation (`CutScene_*.isRun`, `ConditionalContainer_*.isRun`,
 `LevelTimer_*.nTick`, …). Mission door/other expressions also depend on
 `AnimTask_*.nTick` (for example at tick thresholds).
+
+`[recon]` The shared target event slot is not vehicle-only: linked human
+player/soldier tasks can interpret the dispatched 32-value block as an input/
+action vector for scripted/cutscene control, and event slots 2/3/4 exchange a
+fixed-size state snapshot with the linked task. No shipped mission `AnimTask`
+exercises a human target, so that path is a runtime compatibility requirement
+rather than observed mission data.
 
 `[recon]` Vehicle target handlers map stream slots to named descriptors and
 apply them each tick:
@@ -673,16 +711,17 @@ and remains `[pending]`.
 1. **Complete animation-set format model**: extend the `common/anims/<NNN>.iff`
    parser and data contract to include the clip-level root translation track
    (`BOTH`/`BOTD`), optional event lists (`BOEH`/`BOED`), all six shipped sets and
-   key tangent/auxiliary data needed for cubic root sampling. Keep clip ids
-   numeric and resolve semantic names from class/AI/weapon tables or tooling
-   metadata rather than guessing from heuristics. Add a format document only
-   after the parser contract is validated.
+   key tangent/auxiliary data needed for cubic root sampling. Correct the clip
+   time base to 4800 units/s instead of treating raw values as milliseconds. Keep
+   clip ids numeric and resolve semantic names from class/AI/weapon tables or
+   tooling metadata rather than guessing from heuristics. Add a format document
+   only after the parser contract is validated.
 2. **Reusable bone pose and clip playback layer**: separate clip sampling from
    actor/game logic. Support forward/reverse playback, cyclic wrap/clamp,
-   30 Hz clip time, quaternion SLERP with shortest arc and wrap compensation,
-   Hermite/linear root translation, two-branch pose blending, blend completion,
-   phase/end-time rescaling and event emission with local offsets converted to
-   world space.
+   30 Hz (`160`-unit) clip time, quaternion SLERP with shortest arc and wrap
+   compensation, Hermite/linear root translation, two-branch pose blending,
+   blend completion, phase/end-time rescaling and event emission with local
+   offsets converted to world space.
 3. **Character class/rig and animation tables**: model skeleton sets, class
    defaults, AI-type slot tables and state pairs for player, soldier variants,
    female, RPG and pistol. Resolve task `Bone Heirachy`/`Stand Animation`
@@ -703,15 +742,17 @@ and remains `[pending]`.
 6. **Trigger and sound definitions**: load `animtrigger/*.qvm`, resolve
    `DefineAnimTrigger` handlers and named sound payloads, preserve the 50 retail
    entries and built-in trigger-id classification, and dispatch clip event ids
-    - world positions through the shared event bus. Do not hardcode reload/footstep
-      sounds in actor logic.
+   plus world positions through the shared event bus. Handle built-in footstep
+   and ladder rung events in actor movement/interaction logic rather than
+   hardcoding reload/footstep sounds there.
 7. **Runtime attachments, weapon parts and view model**: extend static `ATTA`
    expansion with runtime magic-object child tasks that receive host/bone
    transforms and implement part-specific motion (wheel, rotor, doors, drawer,
    radar, gear, hatch, gun parts, glass, ladder, helper visibility). Keep
-   weapon child tasks, `HumanView` and per-bone aim offsets on explicit
-   presentation layers; implement reload/fire event routing to weapon model
-   parts and audio.
+   weapon child tasks, `HumanView`, procedural two-bone aim offsets and
+   view-model recoil on explicit presentation layers; implement per-tick
+   weapon-view event dispatch and reload/fire event routing to weapon model parts
+   and audio.
 8. **Generic 30 Hz task/expression runtime**: execute mission task expressions
    over compiled script values, expose task live symbols/properties and ordered
    event slots, and drive deterministic updates in raw task order. Use this to
@@ -741,19 +782,21 @@ and remains `[pending]`.
 
 - **Clip names and semantic mapping**: `.iff` clips store numeric ids only. The
   human-readable mapping of every slot/state to a clip and the reason for sparse
-  ids/durations (including a 477 s set 6 clip) are not confirmed. Skeleton set 5's
-  role (weapon/view-model/other) is inferred, not proven.
-- **Root and rotation key details**: exact units/scale conversion, tangent
-  layout and Hermite enable condition on `BOTH`/`BOTD`, whether clips are
-  authored in-place versus root-motion-driven, and collision timing during root
+  ids/durations (including a 99.47 s set 6 clip) are not confirmed. Skeleton set
+  5's role (weapon/view-model/other) is inferred, not proven.
+- **Root and rotation key details**: exact scene-unit conversion for root
+  translation, the two extra 16-byte rotation-key vectors and optional
+  secondary/stereo quaternion blend, Hermite enable condition on `BOTH`/`BOTD`,
+  in-place versus root-motion-driven authoring and collision timing during root
   motion. Clip event payload flag word and local-offset interpretation also need
   direct verification.
-- **Event ids**: the 50 `animtrigger.qvm` sound definitions are confirmed, but
-  built-in ids 0–12, 1010 and 1036–1039 (and any context-dependent duplicate
-  handlers) are not mapped. Confirm event dispatch order when multiple events
-  share a timestamp.
+- **Event ids**: the 50 `animtrigger.qvm` sound definitions, footstep id 1010
+  and ladder rung id 8 are identified; remaining undeclared ids in 0–12,
+  1036–1039 and other special handlers are not mapped. Confirm event dispatch
+  order when multiple events share a timestamp.
 - **Player and weapon overlays**: complete player action-state names/transitions,
-  weapon action machine details, upper-body clip use, per-bone aim offsets and
+  the 49-versus-52 state-table discrepancy, weapon action machine details,
+  weapon-record animation field semantics, approximate two-bone aim offsets and
   `HumanView` versus body presentation remain medium confidence; see research
   #166 for the weapon/view-model boundary.
 - **AI animation selection**: weighted animation entries are dormant in shipped
@@ -762,8 +805,8 @@ and remains `[pending]`.
 - **AnimTrigger matching details**: exact timer units, max sequence semantics
   and which actor state sources feed each condition bitmask.
 - **AnimTask details**: exact delay/rounding edge semantics, Plane field
-  descriptor order, whether other task classes can dynamically consume streams,
-  and save/load persistence.
+  descriptor order, human target input-vector semantics (unexercised by shipped
+  missions), and save/load persistence.
 - **Mechanism edge cases**: door expression latching/precedence, slider semantics
   and collision reversal; switch press/destruction trigger source and pulse
   length; elevator spline/floor indexing, inertia/latch and indicator mapping;
