@@ -242,5 +242,6 @@ pub fn default_mission() -> MissionData {
         wires: Vec::new(),
         fences: Vec::new(),
         static_models: Vec::new(),
+        trains: Vec::new(),
     }
 }

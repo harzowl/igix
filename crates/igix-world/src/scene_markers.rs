@@ -29,6 +29,10 @@ pub(crate) static PROVISIONAL_MARKERS: &[ProvisionalMarker] = &[
         note: "LOD-0 placements and attached sub-models bind per-placement .olm pages via LightmapInfo task-tree ref order for every placed model instance keyed by task, model-instance index and attachment path, validated against model LTMP dimensions; higher LODs, attachment runtime behavior and timestamp accept-test rejection remain deferred.",
     },
     ProvisionalMarker {
+        capability: "world.static_dynamic_families",
+        note: "Character, vehicle, gun-holder and train tasks place initial static poses; format-1 characters skin against the first stand clip frame stored in common/anims, train cars walk a sampled SplineObj polyline with MVTX coupler anchors and signed displacements, and missing model mappings for these newer families stay unrendered; dynamic motion, per-task pose variants and exact retail coupler/vehicle behavior await playtest.",
+    },
+    ProvisionalMarker {
         capability: "sky",
         note: "Dome stop ordering, snap behavior, cloud projection constants and layer order await visual confirmation.",
     },

@@ -214,6 +214,7 @@ fn finish_mesh(source: &ModelMesh, sections: Vec<ModelMeshSection>) -> ModelMesh
         bounds,
         bounding_radius,
         attachments: Vec::new(),
+        magic_vertices: Vec::new(),
     }
 }
 

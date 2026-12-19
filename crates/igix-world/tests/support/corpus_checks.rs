@@ -135,10 +135,10 @@ fn verify_alpha_section_states(scene: &WorldScene) {
 }
 
 pub fn verify_models(scene: &WorldScene, data: &MissionData) {
-    assert_eq!(scene.placements.len(), 789);
+    assert_eq!(scene.placements.len(), 895);
     assert_eq!(
         scene.placements.len(),
-        data.buildings.len() + data.rigid_objects.len() + data.doors.len() + 25 + 313 + 19 + 3
+        data.buildings.len() + data.rigid_objects.len() + data.doors.len() + 80 + 364 + 19 + 3
     );
     verify_placement_counts(scene);
     verify_model_meshes(scene);
@@ -148,30 +148,50 @@ pub fn verify_models(scene: &WorldScene, data: &MissionData) {
 
 /// Checks placement counts for each task family in the level-1 scene.
 fn verify_placement_counts(scene: &WorldScene) {
-    let count = |kind| scene.placements.iter().filter(|p| p.kind == kind).count();
-
     assert_eq!(
         (
-            count(PlacementKind::Building),
-            count(PlacementKind::RigidObject),
-            count(PlacementKind::Door),
+            super::placement_count(scene, PlacementKind::Building),
+            super::placement_count(scene, PlacementKind::RigidObject),
+            super::placement_count(scene, PlacementKind::Door),
         ),
         (26, 380, 23)
     );
     assert_eq!(
         (
-            count(PlacementKind::Fence),
-            count(PlacementKind::Switch),
-            count(PlacementKind::Terminal),
-            count(PlacementKind::ExplodeObject),
-            count(PlacementKind::SecurityCamera),
-            count(PlacementKind::Wire),
-            count(PlacementKind::SplineSegment),
-            count(PlacementKind::Attachment),
+            super::placement_count(scene, PlacementKind::Fence),
+            super::placement_count(scene, PlacementKind::Switch),
+            super::placement_count(scene, PlacementKind::Terminal),
+            super::placement_count(scene, PlacementKind::ExplodeObject),
+            super::placement_count(scene, PlacementKind::SecurityCamera),
+            super::placement_count(scene, PlacementKind::Wire),
+            super::placement_count(scene, PlacementKind::SplineSegment),
+            super::placement_count(scene, PlacementKind::Attachment),
         ),
-        (1, 6, 2, 6, 10, 3, 19, 313)
+        (1, 6, 2, 6, 10, 3, 19, 364)
     );
+    verify_dynamic_family_counts(scene);
+    verify_attachment_and_spline_models(scene);
+}
 
+/// Checks newer model-family placement counts in the level-1 scene.
+fn verify_dynamic_family_counts(scene: &WorldScene) {
+    assert_eq!(
+        (
+            super::placement_count(scene, PlacementKind::HumanSoldier),
+            super::placement_count(scene, PlacementKind::Car),
+            super::placement_count(scene, PlacementKind::Heli),
+            super::placement_count(scene, PlacementKind::Plane),
+            super::placement_count(scene, PlacementKind::Train),
+            super::placement_count(scene, PlacementKind::AiStationaryGunHolder),
+            super::placement_count(scene, PlacementKind::HumanSoldierFemale),
+            super::placement_count(scene, PlacementKind::HumanSoldierRpg),
+        ),
+        (29, 1, 2, 0, 23, 0, 0, 0)
+    );
+}
+
+/// Checks attachment and spline segment presence and placement ordering.
+fn verify_attachment_and_spline_models(scene: &WorldScene) {
     for ladder in ["314_01_1", "400_17_1", "400_18_1", "417_02_1", "435_02_1"] {
         assert!(scene.placements.iter().any(|placement| {
             placement.kind == PlacementKind::Attachment && placement.model_name == ladder

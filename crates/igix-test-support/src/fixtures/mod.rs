@@ -9,7 +9,7 @@ mod mtp;
 mod terrain;
 mod texture;
 
-pub use model::{build_rigid_model, build_skinned_empty_model};
+pub use model::{build_rigid_model, build_skinned_empty_model, build_skinned_model};
 pub use mtp::build_mtp_package;
 pub use terrain::{
     build_bitmap_grid, build_height_grid, build_lightmap_file, build_terrain_control,

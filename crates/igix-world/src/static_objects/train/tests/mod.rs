@@ -1,0 +1,118 @@
+use crate::model::ModelMesh;
+use igix_core::RenderPosition;
+use igix_mission::{ObjectPosition, SplineObjRecord, SplineObjWaypointRecord, TaskHeader};
+
+use super::place::place_car;
+use super::rail::RailPath;
+use super::*;
+
+/// Builds one waypoint with identity orientation.
+fn waypoint(x: f32, y: f32, z: f32) -> SplineObjWaypointRecord {
+    SplineObjWaypointRecord {
+        header: TaskHeader {
+            raw_task_index: 1,
+            task_id: -1,
+            script_name: String::new(),
+        },
+        orientation: igix_mission::OrientationAngles {
+            first: 0.0,
+            second: 0.0,
+            third: 0.0,
+        },
+        position: ObjectPosition { x, y, z },
+        waypoint_model: String::new(),
+        segment_model: String::new(),
+        sample_count: 1,
+        align: true,
+        flip: false,
+        automatic_orientation: false,
+    }
+}
+
+/// Builds one straight spline record.
+fn spline() -> SplineObjRecord {
+    SplineObjRecord {
+        header: TaskHeader {
+            raw_task_index: 2,
+            task_id: 1500,
+            script_name: String::new(),
+        },
+        linear_segments: false,
+        display_waypoints: false,
+        snap_length: true,
+        automatic_orientation: false,
+        matrices_per_segment: 1,
+        collision_lod: 0,
+        position: ObjectPosition {
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+        },
+        gamma: 0.0,
+    }
+}
+
+/// Asserts one raw vector matches expected components.
+fn assert_raw(actual: [f64; 3], expected: [f64; 3]) {
+    for (index, (left, right)) in actual.iter().zip(expected).enumerate() {
+        assert!(
+            (left - right).abs() < 1.0e-3,
+            "component {index}: {left} != {right}"
+        );
+    }
+}
+
+#[test]
+fn straight_rail_walks_couplers_and_places_car_on_chord() {
+    let spline = spline();
+    let first = waypoint(0.0, 0.0, 0.0);
+    let second = waypoint(40_960.0, 0.0, 0.0);
+    let path = RailPath::build(&spline, &[&first, &second]).expect("rail path");
+    let points = path
+        .walk_couplers(20_480.0, &[-8_192.0, -8_192.0])
+        .expect("coupler walk");
+
+    assert_raw(points[0], [20_480.0, 0.0, 0.0]);
+    assert_raw(points[1], [12_288.0, 0.0, 0.0]);
+    assert_raw(points[2], [4_096.0, 0.0, 0.0]);
+
+    let wrapped = path
+        .walk_couplers(-10_240.0, &[0.0])
+        .expect("wrapped coupler");
+
+    assert_raw(wrapped[0], [30_720.0, 0.0, 0.0]);
+
+    let (position, orientation) = place_car(points[0], points[1], 0.5, 1.0, 0.5);
+
+    assert_raw(position, [16_384.0, 4_096.0, 2_048.0]);
+    assert!(orientation.first.abs() < 1.0e-6);
+    assert!(orientation.second.abs() < 1.0e-6);
+    assert!(orientation.third.abs() < 1.0e-6);
+}
+
+#[test]
+fn train_geometry_measures_couplers_and_pivot_from_magic_vertices() {
+    let mesh = ModelMesh {
+        model_name: "train".to_owned(),
+        sections: Vec::new(),
+        bounds: None,
+        bounding_radius: 0.0,
+        attachments: Vec::new(),
+        magic_vertices: vec![
+            RenderPosition {
+                x: -2.0,
+                y: 0.0,
+                z: 0.0,
+            },
+            RenderPosition {
+                x: 3.0,
+                y: 0.0,
+                z: 0.0,
+            },
+        ],
+    };
+    let geometry = TrainGeometry::from_mesh(&mesh);
+
+    assert!((geometry.coupling_length - 20_480.0).abs() < 1.0e-6);
+    assert!((geometry.pivot_fraction - 0.4).abs() < 1.0e-6);
+}

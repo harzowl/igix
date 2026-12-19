@@ -51,6 +51,7 @@ pub(crate) fn synthetic_scene() -> WorldScene {
             bounds: Some(bounds(-1.0, -1.0, -1.0, 1.0, 1.0, 1.0)),
             bounding_radius: 1.5,
             attachments: Vec::new(),
+            magic_vertices: Vec::new(),
         }],
         placements: vec![
             placement((2.0, 0.0, 10.0), 0),

@@ -143,7 +143,7 @@ fn manifest_accepts_undefined_next_mission_sentinel() {
 #[test]
 fn unknown_task_types_and_trailing_arguments_remain_non_fatal() {
     let unknown = task_call(
-        "HumanSoldier",
+        "MysteryTask",
         91,
         vec![string("raw"), int(4), unit(), unit()],
     );
@@ -154,7 +154,7 @@ fn unknown_task_types_and_trailing_arguments_remain_non_fatal() {
     let data = extract_with(vec![unknown, player]).expect("non-fatal extraction");
 
     assert_eq!(data.raw_tasks.len(), 2);
-    assert_eq!(data.raw_tasks[0].type_name, "HumanSoldier");
+    assert_eq!(data.raw_tasks[0].type_name, "MysteryTask");
     assert_eq!(data.raw_tasks[0].arguments[3], string("raw"));
     assert_eq!(data.raw_tasks[0].arguments.last(), Some(&unit()));
     assert_eq!(data.human_players.len(), 1);

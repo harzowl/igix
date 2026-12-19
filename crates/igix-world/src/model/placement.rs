@@ -84,8 +84,15 @@ pub(crate) fn build_placement(
     origin_engine: EnginePosition,
 ) -> ModelPlacement {
     let source_position = raw_position(entry.position.x, entry.position.y, entry.position.z);
-    let translation = rebase_engine(source_position.to_engine(), origin_engine);
+    let mut translation = rebase_engine(source_position.to_engine(), origin_engine);
     let rotation = SceneRotation::from_raw_angles(entry.orientation);
+
+    if entry.kind.anchors_at_feet()
+        && let Some(bounds) = mesh.bounds
+    {
+        translation.y -= bounds.min.y;
+    }
+
     let transform = SceneTransform {
         translation,
         rotation,
@@ -156,4 +163,70 @@ pub(super) fn placement_local_bounds(mesh: &ModelMesh) -> AxisAlignedBounds {
         min: zero,
         max: zero,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use igix_core::RawPosition;
+    use igix_mission::OrientationAngles;
+
+    /// Builds a mesh whose local feet sit one metre below its origin.
+    fn low_origin_mesh() -> ModelMesh {
+        ModelMesh {
+            model_name: "character".to_owned(),
+            sections: Vec::new(),
+            bounds: Some(AxisAlignedBounds {
+                min: RenderPosition {
+                    x: -0.5,
+                    y: -1.0,
+                    z: -0.5,
+                },
+                max: RenderPosition {
+                    x: 0.5,
+                    y: 0.8,
+                    z: 0.5,
+                },
+            }),
+            bounding_radius: 1.0,
+            attachments: Vec::new(),
+            magic_vertices: Vec::new(),
+        }
+    }
+
+    /// Builds one pending placement at the raw origin.
+    fn pending(kind: PlacementKind) -> PendingPlacement {
+        PendingPlacement {
+            kind,
+            raw_task_index: 1,
+            model_instance_index: 0,
+            position: ObjectPosition {
+                x: 0.0,
+                y: 0.0,
+                z: 0.0,
+            },
+            orientation: OrientationAngles {
+                first: 0.0,
+                second: 0.0,
+                third: 0.0,
+            },
+            model_name: "character".to_owned(),
+        }
+    }
+
+    #[test]
+    fn character_placement_lifts_lowest_local_point_to_task_position() {
+        let origin = RawPosition {
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+        }
+        .to_engine();
+        let mesh = low_origin_mesh();
+        let character = build_placement(pending(PlacementKind::HumanSoldier), 0, &mesh, origin);
+        let vehicle = build_placement(pending(PlacementKind::Car), 0, &mesh, origin);
+
+        assert!((character.transform.translation.y - 1.0).abs() < 1.0e-6);
+        assert!(vehicle.transform.translation.y.abs() < 1.0e-6);
+    }
 }

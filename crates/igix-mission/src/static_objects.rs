@@ -7,10 +7,10 @@ use igix_qvm::RecordedCall;
 use crate::error::MissionError;
 use crate::value::{ObjectPosition, OrientationAngles, TaskHeader, task_reader};
 
-pub use models::{StaticModelKind, StaticModelRecord};
+pub use models::{CharacterRig, StaticModelKind, StaticModelRecord, TrainRecord};
 pub(crate) use models::{
     extract_simple_static_model, extract_static_alarm_light, extract_static_cabinet,
-    extract_static_model_pair,
+    extract_static_gamma_model, extract_static_model_pair, extract_static_vehicle, extract_train,
 };
 
 /// Typed `Fence` static task projection.

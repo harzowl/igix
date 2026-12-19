@@ -98,6 +98,15 @@ fn static_task_models(mission: &MissionData) -> HashMap<usize, Vec<String>> {
             .push(instance.model_name);
     }
 
+    for train in &mission.trains {
+        if crate::static_objects::usable_model(&train.model) {
+            models
+                .entry(train.header.raw_task_index)
+                .or_default()
+                .push(train.model.clone());
+        }
+    }
+
     models
 }
 

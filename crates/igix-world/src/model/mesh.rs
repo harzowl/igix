@@ -1,21 +1,36 @@
 //! MEF model mesh parsing, section conversion and texture binding.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use igix_assets::ResourceStore;
 use igix_core::RenderPosition;
-use igix_formats_mef::{MefFormat, MefModel, RenderSection, Vertex, VertexExtra};
+use igix_formats_mef::{MefChunkKind, MefFormat, MefModel, RenderSection, Vertex, VertexExtra};
+use igix_mission::CharacterRig;
 
 use crate::error::{WorldError, WorldErrorKind};
 use crate::geometry::{AxisAlignedBounds, SceneNormal, SceneRotation};
 use crate::material::{MaterialDrawState, TextureSampler};
+use crate::model::skin::{AnimationSet, PosedSkinnedVertex};
 use crate::model::{ModelAttachment, ModelMesh, ModelMeshSection, ModelVertex};
 use crate::texture::{SceneTexture, TextureCoordinate, decode_loop_texture};
 
 /// Raw project units in one metre used for model vertex conversion.
-const RAW_UNITS_PER_METRE: f32 = 4096.0;
+pub(super) const RAW_UNITS_PER_METRE: f32 = 4096.0;
 
-/// Parses one rigid MEF model into shared sections and resolved textures.
+/// Fixed byte stride of one MEF `MVTX` magic anchor record.
+const MAGIC_VERTEX_STRIDE: usize = 16;
+
+/// Character binding and animation-set cache passed into model loading.
+pub(crate) struct ModelSkinContext<'a> {
+    /// Skeleton and stand clip bound to the model being parsed, if any.
+    pub character_rig: Option<CharacterRig>,
+
+    /// Parsed skeleton animation sets cached by skeleton identifier.
+    pub animation_sets: &'a mut HashMap<i32, Arc<AnimationSet>>,
+}
+
+/// Parses one MEF model into shared sections and resolved textures.
 pub(crate) fn parse_model_mesh(
     model_name: &str,
     bytes: &[u8],
@@ -23,20 +38,15 @@ pub(crate) fn parse_model_mesh(
     store: &ResourceStore,
     textures: &mut Vec<SceneTexture>,
     texture_indices: &mut HashMap<String, usize>,
+    skin: ModelSkinContext<'_>,
 ) -> Result<ModelMesh, WorldError> {
     let logical_model = format!("LOCAL:models/{model_name}.mef");
     let model =
         MefModel::parse(bytes).map_err(|error| WorldError::from_mef(&logical_model, &error))?;
-
-    if model.mesh().format() == MefFormat::Format1 {
-        return Err(WorldError::context(
-            WorldErrorKind::UnsupportedModelFormat,
-            model_name,
-            "format-1 skinned models are outside the static rigid baseline",
-        ));
-    }
-
-    let vertices: Vec<ModelVertex> = model.vertices().iter().map(convert_vertex).collect();
+    let base_count = usize::try_from(model.geometry_counts().base_vertex_count())
+        .unwrap_or(model.vertices().len())
+        .min(model.vertices().len());
+    let vertices = parse_mesh_vertices(model_name, &model, base_count, store, skin)?;
     let bounds = bounds_for_vertices(&vertices);
     let radius = bounding_radius_for_vertices(&vertices);
     let mut sections = Vec::with_capacity(model.sections().len());
@@ -54,6 +64,7 @@ pub(crate) fn parse_model_mesh(
     }
 
     let attachments = model.attachments().iter().map(convert_attachment).collect();
+    let magic_vertices = parse_magic_vertices(&model);
 
     Ok(ModelMesh {
         model_name: model_name.to_owned(),
@@ -61,7 +72,89 @@ pub(crate) fn parse_model_mesh(
         bounds,
         bounding_radius: radius,
         attachments,
+        magic_vertices,
     })
+}
+
+/// Decodes `MVTX` magic anchor positions into model-local engine metres.
+fn parse_magic_vertices(model: &MefModel<'_>) -> Vec<RenderPosition> {
+    let Some(chunk) = model.chunk(MefChunkKind::Mvtx) else {
+        return Vec::new();
+    };
+    let payload = chunk.payload();
+    let mut vertices = Vec::with_capacity(payload.len() / MAGIC_VERTEX_STRIDE);
+
+    for record in payload.as_chunks::<MAGIC_VERTEX_STRIDE>().0 {
+        let x = read_f32_le(&record[0..4]);
+        let y = read_f32_le(&record[4..8]);
+        let z = read_f32_le(&record[8..12]);
+
+        vertices.push(RenderPosition {
+            x: x / RAW_UNITS_PER_METRE,
+            y: z / RAW_UNITS_PER_METRE,
+            z: -y / RAW_UNITS_PER_METRE,
+        });
+    }
+
+    vertices
+}
+
+/// Reads one little-endian float from a four-byte slice.
+fn read_f32_le(bytes: &[u8]) -> f32 {
+    f32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])
+}
+
+/// Converts rigid or skinned base vertices into model-local mesh vertices.
+fn parse_mesh_vertices(
+    model_name: &str,
+    model: &MefModel<'_>,
+    base_count: usize,
+    store: &ResourceStore,
+    skin: ModelSkinContext<'_>,
+) -> Result<Vec<ModelVertex>, WorldError> {
+    if model.mesh().format() != MefFormat::Format1 {
+        return Ok(model.vertices()[..base_count]
+            .iter()
+            .map(convert_vertex)
+            .collect());
+    }
+
+    let rig = skin.character_rig.ok_or_else(|| {
+        WorldError::context(
+            WorldErrorKind::UnsupportedModelFormat,
+            model_name,
+            "format-1 skinned models require a character skeleton binding",
+        )
+    })?;
+    let animation_set =
+        super::skin::load_animation_set(store, skin.animation_sets, rig.skeleton_id)?;
+    let posed =
+        super::skin::pose_skinned_vertices(model, &animation_set, rig.stand_animation, model_name)?;
+
+    Ok(posed
+        .iter()
+        .zip(&model.vertices()[..base_count])
+        .map(|(posed, source)| convert_posed_vertex(posed, source))
+        .collect())
+}
+
+/// Converts one posed skinned base vertex into a model-local mesh vertex.
+fn convert_posed_vertex(posed: &PosedSkinnedVertex, source: &Vertex) -> ModelVertex {
+    ModelVertex {
+        position: posed.position,
+        normal: posed.normal,
+        uv: TextureCoordinate {
+            u: source.uv.u,
+            v: source.uv.v,
+        },
+        secondary_uv: None,
+        colour: igix_formats_loop::Rgba8 {
+            red: 255,
+            green: 255,
+            blue: 255,
+            alpha: 255,
+        },
+    }
 }
 
 /// Converts one decoded MEF attachment into model-local engine coordinates.

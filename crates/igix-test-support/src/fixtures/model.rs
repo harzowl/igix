@@ -113,7 +113,7 @@ pub fn build_rigid_model() -> Vec<u8> {
     ])
 }
 
-/// Builds one empty format-1 model rejected by the rigid renderer baseline.
+/// Builds one empty format-1 model payload.
 #[must_use]
 pub fn build_skinned_empty_model() -> Vec<u8> {
     let mut rd3d = vec![0_u8; 56];
@@ -128,4 +128,87 @@ pub fn build_skinned_empty_model() -> Vec<u8> {
         (b"REND", &[]),
         (b"VRTX", &[]),
     ])
+}
+
+/// Builds one format-1 skinned model with two base vertices and one extra influence.
+#[must_use]
+pub fn build_skinned_model() -> Vec<u8> {
+    let mut vrtx = Vec::new();
+    let base = [
+        (
+            [4096.0_f32, 0.0, 0.0],
+            [0.0_f32, 0.0, 1.0],
+            0_u16,
+            1.0_f32,
+            0_u16,
+        ),
+        ([4096.0, 0.0, 0.0], [1.0, 0.0, 0.0], 1, 1.0, 0),
+    ];
+
+    for (position, normal, bone, weight, output) in base {
+        vrtx.extend_from_slice(&skinned_vertex_record(
+            position, normal, weight, output, bone,
+        ));
+    }
+
+    vrtx.extend_from_slice(&skinned_vertex_record(
+        [4096.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0],
+        0.5,
+        0,
+        1,
+    ));
+
+    let mut rend = vec![0_u8; 0x1c];
+
+    put16(&mut rend, 0x0c, 3);
+    put16(&mut rend, 0x0e, u16::MAX);
+    put16(&mut rend, 0x10, u16::MAX);
+    put16(&mut rend, 0x12, 0);
+    put16(&mut rend, 0x14, 2);
+
+    for index in [0_u16, 1, 0] {
+        rend.extend_from_slice(&index.to_le_bytes());
+    }
+
+    let mut rd3d = vec![0_u8; 56];
+
+    for (offset, value) in [(0, 4), (4, 1), (8, 1), (12, 1), (16, 2), (20, 3)] {
+        put32(&mut rd3d, offset, value);
+    }
+
+    let total = (vrtx.len() + rend.len() + rd3d.len()) as u32;
+    let mesh = mesh_block(1, 1, 3, total);
+
+    mef_container(&[
+        (b"MESH", &mesh),
+        (b"RD3D", &rd3d),
+        (b"REND", &rend),
+        (b"VRTX", &vrtx),
+    ])
+}
+
+/// Builds one 40-byte format-1 vertex record with trailing skin fields.
+fn skinned_vertex_record(
+    position: [f32; 3],
+    normal: [f32; 3],
+    weight: f32,
+    output_index: u16,
+    bone_index: u16,
+) -> Vec<u8> {
+    let mut record = vec![0_u8; 40];
+
+    for (index, value) in position.iter().enumerate() {
+        put_f32(&mut record, index * 4, *value);
+    }
+
+    for (index, value) in normal.iter().enumerate() {
+        put_f32(&mut record, 12 + index * 4, *value);
+    }
+
+    put_f32(&mut record, 32, weight);
+    put16(&mut record, 36, output_index);
+    put16(&mut record, 38, bone_index);
+
+    record
 }

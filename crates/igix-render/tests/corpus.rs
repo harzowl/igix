@@ -23,7 +23,7 @@ fn level1_render_scene_plan_matches_world_invariants() {
     assert_eq!(stats.model_section_mesh_count, 4);
     assert_eq!(stats.model_section_entity_count, 4);
     assert_eq!(stats.model_placement_count, world.placements.len());
-    assert_eq!(stats.model_placement_count, 789);
+    assert_eq!(stats.model_placement_count, 895);
     assert!(stats.model_section_triangle_count > 0);
     assert_eq!(stats.sky_cloud_layer_count, 2);
     assert_eq!(stats.terrain_texture_count, 18);

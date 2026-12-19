@@ -28,7 +28,7 @@ pub enum WorldErrorKind {
     /// A placed model has no entry in the level or common MTP package.
     MissingModelMapping,
 
-    /// A placed model uses geometry outside the rigid format 0/3 baseline.
+    /// A placed model uses geometry outside the supported formats or lacks a skinned rig binding.
     UnsupportedModelFormat,
 
     /// Terrain tables, modifiers or geometry disagreed with each other.

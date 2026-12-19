@@ -2,6 +2,7 @@
 
 mod spline;
 mod spline_math;
+mod train;
 
 #[cfg(test)]
 mod tests;
@@ -16,6 +17,7 @@ use crate::model::PlacementKind;
 pub(crate) use spline::{
     DeformedMesh, SplineSegmentSpec, WireSpec, deform_spline_mesh, deform_wire_mesh,
 };
+pub(crate) use train::{TrainGeometry, collect_train_instances};
 
 /// One regular static model instance extracted from a non-primary task family.
 pub(crate) struct StaticObjectInstance {
@@ -82,6 +84,13 @@ fn static_model_kind(kind: StaticModelKind) -> PlacementKind {
         StaticModelKind::CameraControl => PlacementKind::CameraControl,
         StaticModelKind::Siren => PlacementKind::Siren,
         StaticModelKind::StationaryGun => PlacementKind::StationaryGun,
+        StaticModelKind::AiStationaryGunHolder => PlacementKind::AiStationaryGunHolder,
+        StaticModelKind::HumanSoldier => PlacementKind::HumanSoldier,
+        StaticModelKind::HumanSoldierFemale => PlacementKind::HumanSoldierFemale,
+        StaticModelKind::HumanSoldierRpg => PlacementKind::HumanSoldierRpg,
+        StaticModelKind::Car => PlacementKind::Car,
+        StaticModelKind::Heli => PlacementKind::Heli,
+        StaticModelKind::Plane => PlacementKind::Plane,
     }
 }
 
@@ -239,7 +248,15 @@ pub(crate) fn placement_kind_counts(model_load: &crate::model::ModelLoad) -> (us
             | PlacementKind::RotatingObject
             | PlacementKind::CameraControl
             | PlacementKind::Siren
-            | PlacementKind::StationaryGun => static_objects += 1,
+            | PlacementKind::StationaryGun
+            | PlacementKind::AiStationaryGunHolder
+            | PlacementKind::HumanSoldier
+            | PlacementKind::HumanSoldierFemale
+            | PlacementKind::HumanSoldierRpg
+            | PlacementKind::Car
+            | PlacementKind::Heli
+            | PlacementKind::Plane
+            | PlacementKind::Train => static_objects += 1,
             PlacementKind::SplineSegment => spline_segments += 1,
             PlacementKind::Wire => wires += 1,
             PlacementKind::Building | PlacementKind::RigidObject | PlacementKind::Door => {}
