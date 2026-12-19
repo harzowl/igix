@@ -13,7 +13,7 @@ use std::sync::Arc;
 use igix_core::RenderPosition;
 use igix_mission::MotionAxes;
 
-use crate::geometry::{SceneDirection, SceneRotation, SceneTransform};
+use crate::geometry::{SceneDirection, SceneNormal, SceneRotation, SceneTransform};
 use crate::model::{AnimationSet, ModelSkin};
 use crate::static_objects::TrainConsistPlan;
 
@@ -30,6 +30,9 @@ pub struct DynamicPlacementUpdate {
 
     /// Posed section vertex positions when the placement is a skinned character.
     pub sections: Vec<Vec<RenderPosition>>,
+
+    /// Posed section vertex normals matching `sections` for lit skinned meshes.
+    pub section_normals: Vec<Vec<SceneNormal>>,
 }
 
 /// One dynamic placement descriptor sorted by placement index.
