@@ -335,3 +335,24 @@ fn build_palette(terrain: &StaticLightCategory, dirlight: &DirectionalLightState
 fn clamp_byte(value: f32) -> u8 {
     value.round().clamp(0.0, 255.0) as u8
 }
+
+#[cfg(test)]
+mod tests {
+    use super::direction_for_angles;
+
+    #[test]
+    fn directional_light_angles_point_toward_the_baked_light_source() {
+        let quarter_turn = std::f32::consts::FRAC_PI_2;
+        let gamma_turn = direction_for_angles(0.0, quarter_turn);
+
+        assert!(gamma_turn.x.abs() < 1.0e-6);
+        assert!(gamma_turn.y.abs() < 1.0e-6);
+        assert!((gamma_turn.z - 1.0).abs() < 1.0e-6);
+
+        let low_sun = direction_for_angles(0.35, -4.0);
+
+        assert!((low_sun.x + 0.614_015).abs() < 1.0e-4);
+        assert!((low_sun.y - 0.224_133).abs() < 1.0e-4);
+        assert!((low_sun.z - 0.756_802).abs() < 1.0e-4);
+    }
+}
