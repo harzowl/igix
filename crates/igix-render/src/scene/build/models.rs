@@ -3,7 +3,7 @@
 use bevy::math::Vec3;
 use bevy::mesh::Mesh;
 use igix_core::RenderPosition;
-use igix_world::{MaterialDrawState, ModelPlacement, WorldScene};
+use igix_world::{BlendMode, MaterialDrawState, ModelPlacement, WorldScene};
 
 use crate::mesh::model_batch_mesh;
 use crate::scene::build::batch::{BatchBuilder, append_section, prepare_section};
@@ -142,14 +142,19 @@ fn find_or_create_builder(
     state: MaterialDrawState,
     lightmapped: bool,
 ) -> usize {
+    let sprite = state.blend == BlendMode::AlphaBlend;
+
     if let Some(index) = builders
         .iter()
-        .position(|batch| batch.state == state && batch.lightmapped == lightmapped)
+        .position(|batch| batch.state == state && (sprite || batch.lightmapped == lightmapped))
     {
         return index;
     }
 
-    builders.push(BatchBuilder::new(state, lightmapped));
+    // Sprite batches sample the object-lightmap atlas so lightmapped and
+    // unlightmapped sections can share one camera-sorted transparent mesh,
+    // while unlightmapped sections carry a sentinel UV that skips the sample.
+    builders.push(BatchBuilder::new(state, lightmapped || sprite));
 
     builders.len() - 1
 }

@@ -105,10 +105,10 @@ fn fragment(input: ModelVertexOutput) -> @location(0) vec4<f32> {
         discard;
     }
     var shaded = sampled.rgb * input.colour.rgb;
-    if (material.lightmap.x > 0.5) {
+    if (material.lightmap.x > 0.5 && input.lightmap_uv.x >= 0.0) {
         let baked = textureSample(lightmap_texture, lightmap_sampler, input.lightmap_uv);
         shaded = shaded * baked.rgb;
-    } else {
+    } else if (material.lightmap.x <= 0.5) {
         shaded = shaded * input.lit_colour;
     }
     let display = clamp(shaded, vec3<f32>(0.0), vec3<f32>(1.0));

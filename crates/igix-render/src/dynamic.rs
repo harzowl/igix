@@ -10,11 +10,12 @@ use bevy::prelude::{
     Vec3, Visibility,
 };
 use igix_core::RenderPosition;
-use igix_world::{DynamicPlacementUpdate, SceneDynamics, SceneTransform};
+use igix_world::{BlendMode, DynamicPlacementUpdate, SceneDynamics, SceneTransform};
 
 use crate::material::ModelMaterial;
 use crate::scene::{DynamicPlacementPlan, RenderSceneData, ScenePlan};
 use crate::spawn::SpawnContext;
+use crate::sprite_runtime::SpriteBatchInit;
 use crate::systems::{CameraTracking, ObjectCullBound};
 
 /// Marker linking one spawned batch entity to its dynamic placement.
@@ -156,15 +157,17 @@ pub(crate) fn spawn_dynamic_scene(
     scene: &mut RenderSceneData,
     meshes: &[Handle<Mesh>],
     images: &[Handle<Image>],
-) {
+) -> Vec<SpriteBatchInit> {
     let placements = std::mem::take(&mut scene.plan.dynamic_placements);
     let dynamics = std::mem::take(&mut scene.plan.dynamics);
 
-    spawn_dynamic_placements(context, &scene.plan, &placements, meshes, images);
+    let sprites = spawn_dynamic_placements(context, &scene.plan, &placements, meshes, images);
     context.commands.insert_resource(DynamicRenderState {
         dynamics,
         time_seconds: 0.0,
     });
+
+    sprites
 }
 
 /// Spawns local-space batch entities for every dynamic placement.
@@ -174,14 +177,25 @@ fn spawn_dynamic_placements(
     placements: &[DynamicPlacementPlan],
     meshes: &[Handle<Mesh>],
     images: &[Handle<Image>],
-) {
+) -> Vec<SpriteBatchInit> {
     let Some(texture) = images.get(plan.model_atlas_index) else {
-        return;
+        return Vec::new();
     };
+    let mut sprites = Vec::new();
 
     for placement in placements {
-        spawn_placement_batches(context, plan, placement, meshes, texture, images);
+        spawn_placement_batches(
+            context,
+            plan,
+            placement,
+            meshes,
+            texture,
+            images,
+            &mut sprites,
+        );
     }
+
+    sprites
 }
 
 /// Spawns all batch entities for one dynamic placement.
@@ -192,6 +206,7 @@ fn spawn_placement_batches(
     meshes: &[Handle<Mesh>],
     texture: &Handle<Image>,
     images: &[Handle<Image>],
+    sprites: &mut Vec<SpriteBatchInit>,
 ) {
     let transform = bevy_transform(placement.initial_transform);
     let cull_center = transform.transform_point(placement.local_center);
@@ -211,23 +226,31 @@ fn spawn_placement_batches(
             batch_texture,
             images,
         );
+        let entity = context
+            .commands
+            .spawn((
+                Mesh3d(mesh.clone()),
+                MeshMaterial3d(material),
+                transform,
+                Visibility::default(),
+                ObjectCullBound {
+                    center: cull_center,
+                    radius: placement.local_radius,
+                },
+                DynamicSectionLink {
+                    placement_index: placement.placement_index,
+                    section_indices: batch.section_indices.clone(),
+                    local_center: placement.local_center,
+                    local_radius: placement.local_radius,
+                },
+            ))
+            .id();
 
-        context.commands.spawn((
-            Mesh3d(mesh.clone()),
-            MeshMaterial3d(material),
-            transform,
-            Visibility::default(),
-            ObjectCullBound {
-                center: cull_center,
-                radius: placement.local_radius,
-            },
-            DynamicSectionLink {
-                placement_index: placement.placement_index,
-                section_indices: batch.section_indices.clone(),
-                local_center: placement.local_center,
-                local_radius: placement.local_radius,
-            },
-        ));
+        if batch_state.blend == BlendMode::AlphaBlend
+            && let Some(init) = context.sprite_batch_init(mesh.clone(), entity, true)
+        {
+            sprites.push(init);
+        }
     }
 }
 

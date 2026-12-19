@@ -1,7 +1,7 @@
 //! Local-space material batches for dynamic model placements.
 
 use bevy::mesh::Mesh;
-use igix_world::{MaterialDrawState, ModelMesh, ModelPlacement};
+use igix_world::{BlendMode, MaterialDrawState, ModelMesh, ModelPlacement};
 
 use crate::scene::build::batch::{self, BatchBuilder};
 use crate::scene::build::images::TextureTable;
@@ -77,12 +77,16 @@ fn find_or_create_batch(
     state: MaterialDrawState,
     lightmapped: bool,
 ) -> usize {
+    let sprite = state.blend == BlendMode::AlphaBlend;
+
     if let Some(index) = batches
         .iter()
-        .position(|batch| batch.state == state && batch.lightmapped == lightmapped)
+        .position(|batch| batch.state == state && (sprite || batch.lightmapped == lightmapped))
     {
         return index;
     }
+
+    let lightmapped = lightmapped || sprite;
 
     batches.push(DynamicBatchBuilder {
         state,

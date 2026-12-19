@@ -11,7 +11,7 @@ use bevy::prelude::{
     Visibility,
 };
 use igix_core::RenderPosition;
-use igix_world::TerrainPass;
+use igix_world::{BlendMode, TerrainPass};
 
 use crate::camera::CameraSnapshot;
 use crate::dynamic::{add_model_material, spawn_dynamic_scene};
@@ -23,6 +23,7 @@ use crate::scene::{
     CloudLayerPlan, ModelBatchPlan, RenderSceneData, ScenePlan, SkyPlan, TerrainDrawPlan,
     initial_cloud_uniform,
 };
+use crate::sprite_runtime::{SpriteBatchInit, SpriteRuntime, sprite_batch_init};
 use crate::systems::{CameraTracking, CloudMaterialHandles, ObjectCullBound, SkyDomeTarget};
 use crate::terrain_runtime::{
     SpawnedTerrain, TerrainDrawKey, TerrainDrawSlot, TerrainRuntime, TerrainRuntimeInit,
@@ -65,6 +66,20 @@ pub(crate) struct SpawnContext<'w, 's> {
     tracking: ResMut<'w, CameraTracking>,
 }
 
+impl SpawnContext<'_, '_> {
+    /// Extracts sorting geometry for one newly spawned sprite batch entity.
+    pub(crate) fn sprite_batch_init(
+        &self,
+        mesh: Handle<Mesh>,
+        entity: Entity,
+        dynamic: bool,
+    ) -> Option<SpriteBatchInit> {
+        self.meshes
+            .get(&mesh)
+            .and_then(|asset| sprite_batch_init(mesh, entity, dynamic, asset))
+    }
+}
+
 /// Marker component for spawned static terrain draw entities.
 #[derive(Component, Debug, Clone, Copy)]
 pub(crate) struct TerrainDrawEntity;
@@ -92,8 +107,7 @@ pub(crate) fn spawn_scene(mut scene: ResMut<RenderSceneData>, mut context: Spawn
         &image_handles,
         &scene.plan.terrain_fog,
     );
-    spawn_model_batches(&mut context, &scene.plan, &model_meshes, &image_handles);
-    spawn_dynamic_scene(&mut context, &mut scene, &model_meshes, &image_handles);
+    let sprite_batches = spawn_models(&mut context, &mut scene, &model_meshes, &image_handles);
     spawn_sky(
         &mut context,
         &scene.plan.sky,
@@ -102,6 +116,9 @@ pub(crate) fn spawn_scene(mut scene: ResMut<RenderSceneData>, mut context: Spawn
         dome_mesh,
         cloud_mesh,
     );
+    context
+        .commands
+        .insert_resource(SpriteRuntime::new(sprite_batches));
 
     let runtime = TerrainRuntime::new(TerrainRuntimeInit {
         source: scene.terrain_runtime.source.clone(),
@@ -269,16 +286,38 @@ fn spawn_terrain_entity<M: bevy::pbr::Material>(
         .id()
 }
 
+/// Spawns static and dynamic model batches and collects sprite sorting data.
+fn spawn_models(
+    context: &mut SpawnContext<'_, '_>,
+    scene: &mut RenderSceneData,
+    model_meshes: &[Handle<Mesh>],
+    image_handles: &[Handle<Image>],
+) -> Vec<SpriteBatchInit> {
+    let mut sprites = spawn_model_batches(context, &scene.plan, model_meshes, image_handles);
+    sprites.extend(spawn_dynamic_scene(
+        context,
+        scene,
+        model_meshes,
+        image_handles,
+    ));
+
+    sprites
+}
+
 /// Spawns one world-space entity per merged model material batch.
 fn spawn_model_batches(
     context: &mut SpawnContext<'_, '_>,
     plan: &ScenePlan,
     meshes: &[Handle<Mesh>],
     images: &[Handle<Image>],
-) {
+) -> Vec<SpriteBatchInit> {
+    let mut sprites = Vec::new();
+
     for batch in &plan.model_batches {
-        spawn_model_batch(context, plan, batch, meshes, images);
+        spawn_model_batch(context, plan, batch, meshes, images, &mut sprites);
     }
+
+    sprites
 }
 
 /// Creates the shared material and mesh entity for one static model batch.
@@ -288,6 +327,7 @@ fn spawn_model_batch(
     batch: &ModelBatchPlan,
     meshes: &[Handle<Mesh>],
     images: &[Handle<Image>],
+    sprites: &mut Vec<SpriteBatchInit>,
 ) {
     let Some(mesh) = meshes.get(batch.mesh_index) else {
         return;
@@ -303,17 +343,25 @@ fn spawn_model_batch(
         texture.clone(),
         images,
     );
+    let entity = context
+        .commands
+        .spawn((
+            Mesh3d(mesh.clone()),
+            MeshMaterial3d(material),
+            Transform::default(),
+            Visibility::default(),
+            ObjectCullBound {
+                center: batch.cull_center,
+                radius: batch.cull_radius,
+            },
+        ))
+        .id();
 
-    context.commands.spawn((
-        Mesh3d(mesh.clone()),
-        MeshMaterial3d(material),
-        Transform::default(),
-        Visibility::default(),
-        ObjectCullBound {
-            center: batch.cull_center,
-            radius: batch.cull_radius,
-        },
-    ));
+    if batch.state.blend == BlendMode::AlphaBlend
+        && let Some(init) = context.sprite_batch_init(mesh.clone(), entity, false)
+    {
+        sprites.push(init);
+    }
 }
 
 /// Spawns the sky dome and every projected cloud layer entity.

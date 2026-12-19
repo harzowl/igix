@@ -1,10 +1,15 @@
 //! Shared vertex accumulation for static and dynamic model meshes.
 
 use igix_core::RenderPosition;
-use igix_world::{MaterialDrawState, ModelMeshSection, ModelPlacement, Rgba8, TextureCoordinate};
+use igix_world::{
+    BlendMode, MaterialDrawState, ModelMeshSection, ModelPlacement, Rgba8, TextureCoordinate,
+};
 
 use crate::mesh::{BatchAtlasRect, BatchColour, ModelBatchVertex};
 use crate::scene::build::images::{TextureAtlasUv, TextureTable};
+
+/// Secondary UV sentinel indicating an unlightmapped sprite vertex.
+const NO_LIGHTMAP_UV: TextureCoordinate = TextureCoordinate { u: -1.0, v: -1.0 };
 
 /// Accumulating geometry and bounds for one model material batch or section.
 pub(super) struct BatchBuilder {
@@ -158,7 +163,11 @@ pub(super) fn append_section(
         } else {
             vertex.position
         };
-        let secondary_uv = secondary_uv(vertex, binding.page_uv);
+        let secondary_uv = if binding.state.blend == BlendMode::AlphaBlend && !binding.lightmapped {
+            NO_LIGHTMAP_UV
+        } else {
+            secondary_uv(vertex, binding.page_uv)
+        };
         let colour = section_colour(vertex, binding, vertex_index);
 
         batch.push_vertex(ModelBatchVertex {
