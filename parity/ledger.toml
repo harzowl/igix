@@ -1103,7 +1103,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_scene_matches_typed_mission_records_and_is_deterministic" },
 ]
 provisional_notes = [
-  "Spawn-origin anchoring, axis mapping, full Euler angle signs and attachment rotation-basis composition remain provisional until maintainer landmark comparison; raw placement angles apply X then Y then Z matching spline frames. Static attachment expansion recursively composes parent transforms and skips hidden helper task types with missing optional mappings.",
+  "Spawn-origin anchoring with the initial camera raised by a provisional 0.69 m standing eye offset, axis mapping, full Euler angle signs and attachment rotation-basis composition remain provisional until maintainer landmark comparison; raw placement angles apply X then Y then Z matching spline frames. Static attachment expansion recursively composes parent transforms and skips hidden helper task types with missing optional mappings.",
 ]
 
 [[capability]]
