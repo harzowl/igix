@@ -41,6 +41,11 @@ fn manifest_field_types_and_paths_are_validated() {
 
     wrong_id.arguments[0] = float(1.0);
     expect_kind(&[wrong_id], MissionErrorKind::InvalidValue);
+
+    let mut unknown_next = manifest_call();
+
+    unknown_next.arguments[4] = ident("MISSION_NEXT_UNKNOWN");
+    expect_kind(&[unknown_next], MissionErrorKind::InvalidValue);
 }
 
 #[test]
