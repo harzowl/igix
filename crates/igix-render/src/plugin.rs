@@ -16,6 +16,7 @@ use crate::material::{
     TerrainLightmapMaterial,
 };
 use crate::spawn::spawn_scene;
+use crate::sprite_runtime::update_sprite_runtime;
 use crate::systems::{
     CameraTracking, CloudMaterialHandles, cull_model_objects, update_camera_tracking,
     update_clouds, update_sky_dome,
@@ -64,7 +65,13 @@ impl Plugin for StaticRenderPlugin {
         );
         app.add_systems(
             PostUpdate,
-            (update_sky_dome, update_clouds, update_terrain_runtime).after(update_camera_tracking),
+            (
+                update_sky_dome,
+                update_clouds,
+                update_terrain_runtime,
+                update_sprite_runtime,
+            )
+                .after(update_camera_tracking),
         );
         app.add_systems(
             PostUpdate,

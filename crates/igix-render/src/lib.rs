@@ -21,6 +21,7 @@ mod plugin;
 mod scene;
 mod shader;
 mod spawn;
+mod sprite_runtime;
 mod systems;
 mod terrain_draw;
 mod terrain_fingerprint;
