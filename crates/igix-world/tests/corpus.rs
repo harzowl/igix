@@ -232,9 +232,9 @@ fn level3_terrain_discards_cut_underground_access_holes() {
 fn level11_high_camera_keeps_coarse_cells_over_discards() {
     let scene = world_scene("location0/level11");
     let camera = igix_core::RenderPosition {
-        x: -335.82,
-        y: 104.92,
-        z: -232.13,
+        x: -100.0,
+        y: 100.0,
+        z: -50.0,
     };
     let cut = scene
         .terrain_source
