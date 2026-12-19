@@ -930,6 +930,7 @@ tests = [
   { tier = "unit", reference = "crates/igix-world/src/terrain/discards.rs::discard_rejects_out_of_range_level_and_non_finite_position" },
   { tier = "unit", reference = "crates/igix-world/src/terrain/control/render.rs::discard_relation_prunes_contained_cells_and_descends_around_holes" },
   { tier = "unit", reference = "crates/igix-world/src/terrain/control/render.rs::child_lod_level_matches_retail_shift_formula" },
+  { tier = "unit", reference = "crates/igix-world/tests/terrain_scene.rs::synthetic_world_skips_terminal_cells_at_or_before_depth_six" },
   { tier = "unit", reference = "crates/igix-world/tests/terrain_scene.rs::synthetic_world_carries_sky_lighting_and_terrain_inputs" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_terrain_lod_cut_covers_mission_region" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_terrain_lod_cut_follows_camera_and_crossfades" },
@@ -937,7 +938,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_scene_matches_typed_mission_records_and_is_deterministic" },
 ]
 provisional_notes = [
-  "Breadth-first table traversal records each shared control record once with its first parent state for statistics, while mesh assembly walks the shared DAG spatially from the live camera and stops branches using the recovered distance metric with the retail default grid size 163 and maximum rendered level 16; mission and surrounding terrain share the same pass without a placement-bound core cut. DiscardTerrain cells are snapped to centered terrain cells, pruned when contained and force-descended when partially overlapped so underground-access holes stay exact. Exact retail projected-radius and grid-size tuning remains provisional.",
+  "Breadth-first table traversal records each shared control record once with its first parent state for statistics, while mesh assembly walks the shared DAG spatially from the live camera and stops branches using the recovered distance metric with the retail default grid size 163 and maximum rendered level 16, emitting terminal cells only at depth seven or deeper like the retail visibility cubes; mission and surrounding terrain share the same pass without a placement-bound core cut. DiscardTerrain cells are snapped to centered terrain cells, pruned when contained and force-descended when partially overlapped so underground-access holes stay exact. Exact retail projected-radius and grid-size tuning remains provisional.",
 ]
 
 [[capability]]
@@ -980,11 +981,12 @@ implementation = [
   "crates/igix-world/src/terrain/mesh.rs",
 ]
 tests = [
+  { tier = "unit", reference = "crates/igix-world/tests/terrain_scene.rs::synthetic_world_samples_modifier_floor_cell" },
   { tier = "unit", reference = "crates/igix-world/tests/terrain_scene.rs::synthetic_world_carries_sky_lighting_and_terrain_inputs" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_scene_matches_typed_mission_records_and_is_deterministic" },
 ]
 provisional_notes = [
-  "Row-major tile lookup, projection shifts, projection-plane selectors and bilinear modifier threshold follow the best available evidence and await retail comparison.",
+  "Row-major tile lookup, projection shifts and floor-sampled single-bit modifier masks follow the retail terrain path; exact modifier ordering and edge rounding remain provisional.",
 ]
 
 [[capability]]
@@ -1018,7 +1020,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-render/tests/corpus.rs::level1_render_scene_plan_matches_world_invariants" },
 ]
 provisional_notes = [
-  "Projection-A/B material groups emit recovered crossfade masks with the first material group opaque and later material/layer groups additive; masks multiply linearised samples so additive blending does not darken seams, and each cell multiplies its lightmap once through its first group. A shared terrain vertex shader evaluates live camera morph weights each frame for projection crossfade, group-B endpoints and heightmap displacement; cut topology rebuilds update only batches whose content fingerprint changed. Terrain triangles preserve source winding with index reversal only for reflected cell orientations, and back-face culling hides undersides while keeping steep and vertical source faces visible. Lightmap palette mapping and inter-pass sorting remain provisional.",
+  "Projection-A/B material groups emit recovered crossfade masks with the first material group opaque and later material/layer groups additive; base and additive passes sample display-space textures and apply exponential fog in the shared vertex shader, fading additive layers to black, while each cell multiplies its lightmap once through its first group and the lightmap fades toward white with fog. A shared terrain vertex shader evaluates live camera morph weights each frame for projection crossfade, group-B endpoints and heightmap displacement; cut topology rebuilds update only batches whose content fingerprint changed. Terrain triangles preserve source winding with index reversal only for reflected cell orientations, and back-face culling hides undersides while keeping steep and vertical source faces visible. Lightmap palette mapping and inter-pass sorting remain provisional.",
 ]
 
 [[capability]]
@@ -1152,7 +1154,7 @@ tests = [
   { tier = "unit", reference = "crates/igix-render/src/tests/scene.rs::synthetic_scene_plan_matches_model_terrain_and_texture_counts" },
 ]
 provisional_notes = [
-  "Images upload as Rgba8Unorm direct display bytes and fragment shaders convert final display-space colours to linear for Bevy's sRGB target; linear-space blending, clear-colour encoding and swatch comparison remain provisional.",
+  "Images upload as Rgba8Unorm direct display bytes and the host selects a non-sRGB Rgba8Unorm main texture for display-space blending, with display-space clear encoding and shader outputs; tonemapping and dither stay disabled, while exact hardware blend rounding remains provisional.",
 ]
 
 [[capability]]
@@ -1254,19 +1256,21 @@ implementation = [
   "crates/igix-render/src/systems.rs",
   "crates/igix-render/src/material/lighting.rs",
   "crates/igix-render/src/shaders/model.wesl",
+  "crates/igix-render/src/shaders/terrain.wesl",
   "crates/igix-render/src/shaders/terrain_base.wgsl",
-  "crates/igix-render/src/shaders/terrain_fog.wesl",
+  "crates/igix-render/src/shaders/terrain_additive.wgsl",
+  "crates/igix-render/src/shaders/terrain_lightmap.wgsl",
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-render/src/tests/fog.rs::fog_rate_scales_density_and_guards_invalid_input" },
   { tier = "unit", reference = "crates/igix-render/src/tests/material.rs::model_uniform_maps_lighting_alpha_test_and_fog_flags" },
   { tier = "unit", reference = "crates/igix-render/src/tests/material.rs::model_and_terrain_fog_share_colour_rate_and_depth_curve" },
   { tier = "unit", reference = "crates/igix-render/src/tests/shaders.rs::shader_sources_declare_material_bindings_and_legacy_features" },
-  { tier = "unit", reference = "crates/igix-render/src/tests/shaders.rs::model_and_terrain_fog_blend_in_the_same_linear_space" },
+  { tier = "unit", reference = "crates/igix-render/src/tests/shaders.rs::model_and_terrain_shaders_blend_in_display_space" },
   { tier = "unit", reference = "crates/igix-render/src/tests/spawn.rs::camera_movement_updates_tracking_sky_and_cloud_uniforms" },
 ]
 provisional_notes = [
-  "Model and terrain fog use shared category density scaling, colour clamping, exponential depth fog from Bevy's per-frame view transform and linear-space fog blending; terrain fog is applied by a depth-tested overlay after the multiplicative lightmap pass so lightmaps do not darken fog colour without rewriting terrain material assets, while per-object linear fog range conversion and exact density/clamp behaviour remain deferred pending playtest.",
+  "Model and terrain fog use shared category density scaling, colour clamping, exponential depth fog from Bevy's per-frame view transform and display-space blending; terrain base blends toward the category fog colour, additive layers fade to black and the multiplicative lightmap mixes toward white by the same vertex fog factor, removing the separate fog overlay, while per-object fog conversion and exact density clamp behaviour remain deferred pending playtest.",
 ]
 
 [[capability]]
