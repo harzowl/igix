@@ -229,6 +229,44 @@ fn level3_terrain_discards_cut_underground_access_holes() {
 
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
+fn level11_high_camera_keeps_coarse_cells_over_discards() {
+    let scene = world_scene("location0/level11");
+    let camera = igix_core::RenderPosition {
+        x: -335.82,
+        y: 104.92,
+        z: -232.13,
+    };
+    let cut = scene
+        .terrain_source
+        .build_cut(camera, igix_world::TERRAIN_LOD_GRID_SIZE)
+        .expect("high camera cut");
+    let origin = scene.origin_raw;
+
+    assert!(!scene.terrain.discards.is_empty());
+
+    for discard in &scene.terrain.discards {
+        let center_x = ((discard.center_raw.x - origin.x) / 4096.0) as f32;
+        let center_z = (-(discard.center_raw.y - origin.y) / 4096.0) as f32;
+        let covered = cut
+            .iter()
+            .filter(|group| group.pass == TerrainPass::Base && group.cell_primary)
+            .any(|group| {
+                group.bounds.min.x <= center_x
+                    && group.bounds.max.x >= center_x
+                    && group.bounds.min.z <= center_z
+                    && group.bounds.max.z >= center_z
+            });
+
+        assert!(
+            covered,
+            "high cut split discard task {} into mixed-level cells",
+            discard.task_index
+        );
+    }
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
 fn level2_static_world_assembles_without_optional_height_grid() {
     let scene = world_scene("location0/level2");
 
