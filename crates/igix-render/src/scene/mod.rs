@@ -112,7 +112,7 @@ static RENDER_PROVISIONAL_MARKERS: &[ProvisionalMarker] = &[
     },
     ProvisionalMarker {
         capability: "render.vertex_lighting",
-        note: "Lit model sections use category-one ambient plus directional front/back vertex lighting in static, dynamic and skinned batches, object-lightmap sections multiply packed lightmap pages without the directional term, and terrain-lightmap fallback vertex colours are retained in placement data but not applied by the model shader; direction sign, color scaling and category attribution remain provisional.",
+        note: "Lit model sections use category-one ambient plus directional front/back vertex lighting in static, dynamic and skinned batches, with the light direction pointing toward the source using the left-handed raw Z gamma sign aligned to baked lightmap-facing sides; object-lightmap sections multiply packed lightmap pages without the directional term, terrain-lightmap fallback vertex colours are retained in placement data but not applied by the model shader, and color scaling and category attribution remain provisional.",
     },
     ProvisionalMarker {
         capability: "render.object_lightmaps",
