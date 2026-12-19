@@ -1574,16 +1574,18 @@ implementation = [
   "crates/igix-host/src/timing.rs",
   "crates/igix-host/src/runtime/motion.rs",
   "crates/igix-host/src/runtime/startup.rs",
+  "crates/igix-host/src/runtime/fonts/alexandria.ttf",
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-host/src/tests/hud.rs::hud_formats_load_counts_camera_timing_status_and_hints" },
   { tier = "unit", reference = "crates/igix-host/src/tests/hud.rs::hud_bounds_latest_diagnostic_to_one_short_line" },
   { tier = "unit", reference = "crates/igix-host/src/tests/hud.rs::frame_timing_smooths_valid_samples_and_ignores_invalid" },
   { tier = "unit", reference = "crates/igix-host/src/tests/session.rs::prepare_wires_settings_into_window_camera_hud_and_hints" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/startup.rs::hud_uses_embedded_alexandria_font" },
   { tier = "corpus", reference = "crates/igix/tests/corpus.rs::level1_host_summary_and_texture_archives_match_invariants" },
 ]
 provisional_notes = [
-  "The overlay is a text-only Bevy UI node fed from captured load stats and camera/frame state; corpus checks cover required level1 counts, layout and legibility remain provisional until playtest.",
+  "The overlay is a text-only Bevy UI node fed from captured load stats and camera/frame state and uses the embedded Alexandria HUD font with no external font asset; corpus checks cover required level1 counts, layout and legibility remain provisional until playtest.",
 ]
 
 [[capability]]
