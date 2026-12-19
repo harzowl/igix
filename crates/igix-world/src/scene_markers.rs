@@ -22,7 +22,7 @@ pub(crate) static PROVISIONAL_MARKERS: &[ProvisionalMarker] = &[
     },
     ProvisionalMarker {
         capability: "render.vertex_lighting",
-        note: "Lit model sections use category-one ambient plus directional front/back vertex lighting; format-3 sections with resolved .olm pages use baked lightmap pages without the directional term, and unbound placement terrain-lightmap fallback colours remain stored but are not applied by the model shader; direction signs, color scaling and category attribution remain provisional.",
+        note: "Lit model sections use category-one ambient plus directional front/back vertex lighting with the light direction pointing toward the source using the left-handed raw Z gamma sign aligned to baked lightmap-facing sides; format-3 sections with resolved .olm pages use baked lightmap pages without the directional term, and unbound placement terrain-lightmap fallback colours remain stored but are not applied by the model shader; color scaling and category attribution remain provisional.",
     },
     ProvisionalMarker {
         capability: "render.object_lightmaps",

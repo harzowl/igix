@@ -40,7 +40,7 @@ Terrain pass descriptors make base, additive and lightmap states explicit: opaqu
 
 `FlatSky` supplies the clear colour, fog amount, projected plane parameters, dome angle in radians and five colour stops. `SkyDome Snap Colours` copies opposite middle/bottom stops when set, and the scene stores the six-stop dome gradient as well as decoded cloud-layer textures. `FlatSkyLayer` tasks keep texture path, resolved texture index, scale, scroll speeds, opacity and tint in task order.
 
-Static mission-start lighting selects the earliest time keyframe for both global and directional lights. Five terrain/object categories carry ambient, fog colour and `fog_density * 0.0005`. The `GlobalLight` base fields, keyframe sky/water colours, directional task flags and a normalized engine-space direction derived from the selected keyframe angles are retained. The terrain palette ramps from terrain ambient plus directional front colour. Animated lighting keyframes remain preserved in mission data but are not simulated.
+Static mission-start lighting selects the earliest time keyframe for both global and directional lights. Five terrain/object categories carry ambient, fog colour and `fog_density * 0.0005`. The `GlobalLight` base fields, keyframe sky/water colours, directional task flags and a normalized engine-space direction derived from the selected keyframe angles are retained; the light direction points toward the light source and uses the left-handed raw Z gamma sign that keeps vertex lighting aligned with baked lightmap-facing sides. The terrain palette ramps from terrain ambient plus directional front colour. Animated lighting keyframes remain preserved in mission data but are not simulated.
 
 ## Provisional behavior and failure policy
 
