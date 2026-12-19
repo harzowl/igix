@@ -316,7 +316,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-formats-terrain/tests/corpus.rs::location0_levels_parse_all_supported_terrain_families" },
 ]
 provisional_notes = [
-  "Documented 32-byte cells cover level1 and levels 1-13; level14 .ctr uses an undecoded 44-byte cell variant. Inactive child and rotation bytes are preserved rather than validated.",
+  "Documented 32-byte cells cover level1 and levels 1-13; level14 .ctr uses a 44-byte cell stride whose offsets do not address usable .cmd blocks, so world assembly loads that unsupported layout with empty terrain. Inactive child and rotation bytes are preserved rather than validated.",
 ]
 
 [[capability]]
@@ -703,11 +703,12 @@ implementation = [
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-mission/src/tests/extraction.rs::extracts_manifest_declarations_and_lossless_raw_tasks" },
+  { tier = "unit", reference = "crates/igix-mission/src/tests/extraction.rs::manifest_accepts_undefined_next_mission_sentinel" },
   { tier = "unit", reference = "crates/igix-mission/src/tests/failures.rs::manifest_requires_one_valid_define_mission_record" },
   { tier = "corpus", reference = "crates/igix-mission/tests/corpus.rs::level1_extracts_manifest_and_placement_counts" },
 ]
 provisional_notes = [
-  "Confirmed fields 0-2, 4-6 and 10 are typed; pending fields 3, 7, 8 and 9 remain raw Value fields and are not used for path resolution or discovery.",
+  "Confirmed fields 0-2, 4-6 and 10 are typed; MISSION_NEXT_MISSION_UNDEFINED maps to -1 while unknown identifiers fail; pending fields 3, 7, 8 and 9 remain raw Value fields and are not used for path resolution or discovery.",
 ]
 
 [[capability]]
@@ -750,6 +751,7 @@ tests = [
   { tier = "unit", reference = "crates/igix-mission/src/tests/static_objects.rs::extracts_spline_objects_and_waypoints_in_task_order" },
   { tier = "unit", reference = "crates/igix-world/src/static_objects/tests.rs::spline_segment_maps_model_length_axis_and_cross_section" },
   { tier = "unit", reference = "crates/igix-world/src/static_objects/tests.rs::wire_segment_stretches_model_y_axis_between_endpoints" },
+  { tier = "unit", reference = "crates/igix-world/tests/terrain_scene.rs::synthetic_world_skips_empty_primary_models_and_resolves_legacy_s_prefix" },
   { tier = "corpus", reference = "crates/igix-mission/tests/corpus.rs::level3_extracts_additional_static_model_task_families" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level2_static_world_assembles_without_optional_height_grid" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level3_renders_additional_static_model_families_with_baked_lighting" },
@@ -757,7 +759,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-render/tests/corpus.rs::level1_render_scene_plan_matches_world_invariants" },
 ]
 provisional_notes = [
-  "Additional static model families place initial models with empty or placeholder model stems skipped, using AlarmLight's off-state model, StationaryGun's holder model and Cabinet's single vertical angle; they join task-tree .olm bindings and per-vertex terrain-lightmap fallback lighting. Static spline segments use continuous Hermite sampling with waypoint Euler frames and fallback segment-model reuse; unbound placements bake per-vertex terrain-lightmap display lighting so shared meshes stay continuous; dynamic deformation, waypoint marker display, inner-curve sample discretisation, interactive state changes and exact spline roll parity remain provisional.",
+  "Additional static model families place initial models with empty or placeholder model stems skipped, using AlarmLight's off-state model, StationaryGun's holder model and Cabinet's single vertical angle; primary building, rigid-object and door placements also skip empty or placeholder stems, and a legacy leading s model alias falls back to the stripped MTP mapping when present. They join task-tree .olm bindings and per-vertex terrain-lightmap fallback lighting. Static spline segments use continuous Hermite sampling with waypoint Euler frames and fallback segment-model reuse; unbound placements bake per-vertex terrain-lightmap display lighting so shared meshes stay continuous; dynamic deformation, waypoint marker display, inner-curve sample discretisation, interactive state changes and exact spline roll parity remain provisional.",
 ]
 
 [[capability]]
@@ -931,14 +933,16 @@ tests = [
   { tier = "unit", reference = "crates/igix-world/src/terrain/control/render.rs::discard_relation_prunes_contained_cells_and_descends_around_holes" },
   { tier = "unit", reference = "crates/igix-world/src/terrain/control/render.rs::child_lod_level_matches_retail_shift_formula" },
   { tier = "unit", reference = "crates/igix-world/tests/terrain_scene.rs::synthetic_world_skips_terminal_cells_at_or_before_depth_six" },
+  { tier = "unit", reference = "crates/igix-world/tests/terrain_scene.rs::synthetic_world_treats_legacy_44_byte_control_table_as_empty_terrain" },
   { tier = "unit", reference = "crates/igix-world/tests/terrain_scene.rs::synthetic_world_carries_sky_lighting_and_terrain_inputs" },
+  { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::location0_all_levels_load_static_worlds" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_terrain_lod_cut_covers_mission_region" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_terrain_lod_cut_follows_camera_and_crossfades" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level3_terrain_discards_cut_underground_access_holes" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_scene_matches_typed_mission_records_and_is_deterministic" },
 ]
 provisional_notes = [
-  "Breadth-first table traversal records each shared control record once with its first parent state for statistics, while mesh assembly walks the shared DAG spatially from the live camera and stops branches using the recovered distance metric with the retail default grid size 163 and maximum rendered level 16, emitting terminal cells only at depth seven or deeper like the retail visibility cubes; mission and surrounding terrain share the same pass without a placement-bound core cut. DiscardTerrain cells are snapped to centered terrain cells, pruned when contained and force-descended when partially overlapped so underground-access holes stay exact. Exact retail projected-radius and grid-size tuning remains provisional.",
+  "Breadth-first table traversal records each shared control record once with its first parent state for statistics, while mesh assembly walks the shared DAG spatially from the live camera and stops branches using the recovered distance metric with the retail default grid size 163 and maximum rendered level 16, emitting terminal cells only at depth seven or deeper like the retail visibility cubes; mission and surrounding terrain share the same pass without a placement-bound core cut. Level14's unsupported 44-byte control stride loads as an empty terrain scene so the level still loads. DiscardTerrain cells are snapped to centered terrain cells, pruned when contained and force-descended when partially overlapped so underground-access holes stay exact. Exact retail projected-radius and grid-size tuning remains provisional.",
 ]
 
 [[capability]]
@@ -983,10 +987,11 @@ implementation = [
 tests = [
   { tier = "unit", reference = "crates/igix-world/tests/terrain_scene.rs::synthetic_world_samples_modifier_floor_cell" },
   { tier = "unit", reference = "crates/igix-world/tests/terrain_scene.rs::synthetic_world_carries_sky_lighting_and_terrain_inputs" },
+  { tier = "unit", reference = "crates/igix-world/tests/failures.rs::unreferenced_tile_maps_do_not_reject_out_of_range_texture_indices" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_scene_matches_typed_mission_records_and_is_deterministic" },
 ]
 provisional_notes = [
-  "Row-major tile lookup, projection shifts and floor-sampled single-bit modifier masks follow the retail terrain path; exact modifier ordering and edge rounding remain provisional.",
+  "Row-major tile lookup, projection shifts and floor-sampled single-bit modifier masks follow the retail terrain path; atlas texture bounds are checked only for tile maps reachable from material 0 or a TextureModifier, while exact modifier ordering and edge rounding remain provisional.",
 ]
 
 [[capability]]
