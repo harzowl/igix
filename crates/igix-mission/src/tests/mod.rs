@@ -8,6 +8,7 @@ mod environment;
 mod extraction;
 mod failures;
 mod loader;
+mod motion;
 mod static_objects;
 
 fn int(value: i32) -> Value {

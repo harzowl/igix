@@ -1,6 +1,7 @@
 //! Typed static model-object and spline task projections.
 
 mod models;
+mod motion;
 
 use igix_qvm::RecordedCall;
 
@@ -10,7 +11,13 @@ use crate::value::{ObjectPosition, OrientationAngles, TaskHeader, task_reader};
 pub use models::{CharacterRig, StaticModelKind, StaticModelRecord, TrainRecord};
 pub(crate) use models::{
     extract_simple_static_model, extract_static_alarm_light, extract_static_cabinet,
-    extract_static_gamma_model, extract_static_model_pair, extract_static_vehicle, extract_train,
+    extract_static_gamma_model, extract_static_model_pair, extract_train,
+};
+pub use motion::{
+    MotionAxes, RotatingObjectMotion, StaticModelMotion, TurretMotion, VehicleMotion,
+};
+pub(crate) use motion::{
+    extract_ai_gun_holder, extract_rotating_object, extract_static_vehicle, extract_stationary_gun,
 };
 
 /// Typed `Fence` static task projection.

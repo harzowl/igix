@@ -168,6 +168,15 @@ pub struct MissionData {
 
     /// Typed `Train` placements in task order.
     pub trains: Vec<crate::TrainRecord>,
+
+    /// Typed `PatrolPath` containers in task order.
+    pub patrol_paths: Vec<crate::PatrolPathRecord>,
+
+    /// Typed `PatrolPathCommand` steps in task order.
+    pub patrol_commands: Vec<crate::PatrolPathCommandRecord>,
+
+    /// Typed `HumanAI` records in task order.
+    pub human_ai: Vec<crate::HumanAiRecord>,
 }
 
 impl MissionData {
