@@ -90,7 +90,8 @@ macro_rules! terrain_surface_material {
             vertex TERRAIN_VERTEX_SHADER.into(),
             fragment $shader.into(),
             depth_bias $bias,
-            alpha |material: &$name| alpha_mode_for(material.state.blend)
+            alpha |material: &$name| alpha_mode_for(material.state.blend),
+            oit false
         );
     };
 }
@@ -126,5 +127,6 @@ impl_legacy_material!(
     vertex TERRAIN_VERTEX_SHADER.into(),
     fragment TERRAIN_LIGHTMAP_SHADER.into(),
     depth_bias TERRAIN_LIGHTMAP_DEPTH_BIAS,
-    alpha |material: &TerrainLightmapMaterial| alpha_mode_for(material.state.blend)
+    alpha |material: &TerrainLightmapMaterial| alpha_mode_for(material.state.blend),
+    oit false
 );
