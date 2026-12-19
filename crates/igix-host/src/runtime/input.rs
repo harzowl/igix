@@ -79,6 +79,14 @@ fn apply_pointer_events(state: &mut ViewerState, inputs: &InputResources<'_>) {
     if inputs.keys.just_pressed(KeyCode::F1) {
         state.input.on_toggle_hud();
     }
+
+    if inputs.keys.just_pressed(KeyCode::F2) {
+        state.toggle_free_fly();
+    }
+
+    if inputs.keys.just_pressed(KeyCode::F3) {
+        state.toggle_debug();
+    }
 }
 
 /// Applies Esc release/quit and Q released-only quit keys.
@@ -93,6 +101,10 @@ fn apply_key_events(
 
     if inputs.keys.just_pressed(KeyCode::KeyQ) {
         actions.merge(state.input.on_quit_key());
+    }
+
+    if inputs.keys.just_pressed(KeyCode::KeyV) {
+        state.toggle_perspective();
     }
 }
 
