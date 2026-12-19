@@ -200,12 +200,15 @@ impl RenderCut<'_, '_> {
 }
 
 /// Computes the recovered integer LOD metric for one child cell.
+///
+/// Uses the horizontal raw XY separation so LOD selection stays synchronized
+/// with the horizontal-distance morph weights and does not open mixed-level
+/// seams from elevated camera positions.
 fn child_lod_level(parent_level: u8, child: &WalkFrame, camera_raw: &RawPosition) -> i64 {
     let child_half = (1_u64 << (30 - u32::from(child.level))) as f64;
     let dx = (child.center_raw.x - camera_raw.x).abs();
     let dy = (child.center_raw.y - camera_raw.y).abs();
-    let dz = (child.center_raw.z - camera_raw.z).abs();
-    let max_abs = dx.max(dy).max(dz);
+    let max_abs = dx.max(dy);
     let shift = (24_i32 - i32::from(parent_level)) & 31;
 
     ((max_abs - child_half) as i64) >> shift
