@@ -1233,10 +1233,11 @@ tests = [
   { tier = "unit", reference = "crates/igix-render/src/tests/shaders.rs::shader_sources_declare_material_bindings_and_legacy_features" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_scene_matches_typed_mission_records_and_is_deterministic" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level3_interior_buildings_bind_multi_model_lightmap_sets" },
+  { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level9_lightmap_refs_skip_models_without_ltmp_pages" },
   { tier = "corpus", reference = "crates/igix-render/tests/corpus.rs::level1_render_scene_plan_matches_world_invariants" },
 ]
 provisional_notes = [
-  "LOD-0 placements and recursively attached sub-models bind .olm pages by owning raw task index, model-instance index and ATTA record-index path, covering every placed model instance of multi-model tasks including SCamera holder and camera models, validated against model LTMP page dimensions, and pack those pages into one 1024-wide atlas with replicated edge padding so multi-model tasks, parent buildings and their interior attachments do not share the first lightmap page; higher LOD switching, timestamp/count accept-test rejection and attachment runtime behavior remain deferred.",
+  "LOD-0 placements and recursively attached sub-models bind .olm pages by owning raw task index, model-instance index and ATTA record-index path, covering every placed model instance of multi-model tasks including SCamera holder and camera models, validated against model LTMP page dimensions with page-less models omitted and archive entries aligned by sorted ref-suffix order across zero- and one-based sequences, and pack those pages into one 1024-wide atlas with replicated edge padding so multi-model tasks, parent buildings and their interior attachments do not share the first lightmap page; higher LOD switching, timestamp/count accept-test rejection and attachment runtime behavior remain deferred.",
 ]
 
 [[capability]]
