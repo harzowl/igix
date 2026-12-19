@@ -22,8 +22,7 @@ macro_rules! impl_legacy_material {
         vertex $vertex:expr,
         fragment $fragment:expr,
         depth_bias $depth:expr,
-        alpha $alpha:expr,
-        oit $oit:expr
+        alpha $alpha:expr
     ) => {
         impl From<&$material> for PipelineStateKey {
             fn from(material: &$material) -> Self {
@@ -57,7 +56,7 @@ macro_rules! impl_legacy_material {
             }
 
             fn enable_oit() -> bool {
-                $oit
+                false
             }
 
             fn specialize(

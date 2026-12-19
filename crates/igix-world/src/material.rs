@@ -202,16 +202,15 @@ impl MaterialDrawState {
 
     /// Returns the soft alpha-blended sprite model-section state.
     ///
-    /// Alpha at or below the 1/255 mesh threshold discards before depth writes
-    /// so intersecting sprite cards resolve per-pixel occlusion while retaining
-    /// soft edges.
+    /// Fully transparent texels discard before depth writes so intersecting
+    /// sprite cards resolve per-pixel occlusion while retaining soft edges.
     #[must_use]
     pub fn model_sprite() -> Self {
         let mut state = Self::model_section();
 
         state.blend = BlendMode::AlphaBlend;
         state.depth_write = true;
-        state.alpha_test = AlphaTest::Greater { threshold: 1 };
+        state.alpha_test = AlphaTest::Greater { threshold: 0 };
 
         state
     }
