@@ -18,11 +18,11 @@ pub(crate) static PROVISIONAL_MARKERS: &[ProvisionalMarker] = &[
     },
     ProvisionalMarker {
         capability: "render.alpha_passes",
-        note: "Model sections with transparent source texels discard fully transparent texels and blend by source alpha with depth writes while sprite batches sort triangles back to front by horizontal camera yaw so vertical card order stays pitch-independent, and fully opaque textures keep the opaque cutout state; section state words and two-stage behavior are not decoded yet.",
+        note: "Model sections with transparent source texels discard fully transparent texels and blend by source alpha with depth writes while sprite batches sort triangles back to front by horizontal camera yaw so vertical card order stays pitch-independent, fully opaque textures keep the opaque cutout state, and deferred REND additive flags select unlit additive overlays; remaining section state words and two-stage behavior are not decoded yet.",
     },
     ProvisionalMarker {
         capability: "render.vertex_lighting",
-        note: "Format-3 sections with resolved .olm pages use baked pages; unbound placements bake per-vertex terrain-lightmap samples into placement vertex colours so shared meshes stay continuous, while remaining unlit sections keep category-one ambient plus directional front/back; direction signs, color scaling and category attribution remain provisional.",
+        note: "Lit model sections use category-one ambient plus directional front/back vertex lighting; format-3 sections with resolved .olm pages use baked lightmap pages without the directional term, and unbound placement terrain-lightmap fallback colours remain stored but are not applied by the model shader; direction signs, color scaling and category attribution remain provisional.",
     },
     ProvisionalMarker {
         capability: "render.object_lightmaps",
