@@ -1,6 +1,5 @@
-//! Gameplay mode, camera perspective and player camera controls.
+//! Gameplay mode and first-person player camera controls.
 
-use bevy::math::Vec3;
 use igix_core::RenderPosition;
 
 use crate::camera::{
@@ -28,37 +27,8 @@ impl ViewerMode {
     }
 }
 
-/// Active gameplay camera perspective.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum CameraPerspective {
-    /// First-person camera at player eye height.
-    FirstPerson,
-
-    /// Third-person camera orbiting behind and above the player.
-    ThirdPerson,
-}
-
-impl CameraPerspective {
-    /// Returns the HUD label for this camera perspective.
-    pub(crate) fn label(self) -> &'static str {
-        match self {
-            Self::FirstPerson => "First Person",
-            Self::ThirdPerson => "Third Person",
-        }
-    }
-}
-
 /// Standing eye height above the player feet anchor in metres.
 pub(crate) const PLAYER_EYE_HEIGHT: f32 = 0.69;
-
-/// Distance behind the player eye anchor for third-person view.
-pub(crate) const THIRD_PERSON_DISTANCE: f32 = 3.4;
-
-/// Horizontal shoulder offset for third-person view.
-pub(crate) const THIRD_PERSON_SHOULDER: f32 = 0.35;
-
-/// Vertical lift above the eye anchor for third-person view.
-pub(crate) const THIRD_PERSON_HEIGHT: f32 = 0.35;
 
 /// Default walking speed in metres per second for gameplay movement.
 pub(crate) const PLAYER_WALK_SPEED: f32 = 5.0;
@@ -177,34 +147,14 @@ impl GameplayCamera {
         }
     }
 
-    /// Computes the active camera pose for the requested perspective.
-    pub(crate) fn camera_pose(&self, perspective: CameraPerspective) -> CameraPose {
-        let eye = self.eye_position();
-
-        let position = match perspective {
-            CameraPerspective::FirstPerson => eye,
-            CameraPerspective::ThirdPerson => {
-                let forward = self.view_forward_3d();
-                let right = right_from_yaw(self.yaw);
-                let offset = forward * -THIRD_PERSON_DISTANCE
-                    + right * THIRD_PERSON_SHOULDER
-                    + Vec3::Y * THIRD_PERSON_HEIGHT;
-
-                offset_position(eye, offset)
-            }
-        };
-
+    /// Computes the first-person gameplay camera pose at the player eye.
+    pub(crate) fn camera_pose(&self) -> CameraPose {
         CameraPose {
-            position,
+            position: self.eye_position(),
             yaw: self.yaw,
             pitch: self.pitch,
             speed: self.current_speed,
         }
-    }
-
-    /// Computes the pitched unit view direction.
-    fn view_forward_3d(&self) -> Vec3 {
-        forward_from_yaw_pitch(self.yaw, self.pitch)
     }
 }
 

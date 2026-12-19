@@ -102,10 +102,6 @@ fn apply_key_events(
     if inputs.keys.just_pressed(KeyCode::KeyQ) {
         actions.merge(state.input.on_quit_key());
     }
-
-    if inputs.keys.just_pressed(KeyCode::KeyV) {
-        state.toggle_perspective();
-    }
 }
 
 /// Clears held keys, buttons, motion and scroll after focus loss.

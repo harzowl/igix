@@ -4,7 +4,7 @@ use igix_core::RenderPosition;
 use igix_render::RenderSceneData;
 use igix_world::WorldScene;
 
-use crate::gameplay::{CameraPerspective, CameraPose, ViewerMode};
+use crate::gameplay::{CameraPose, ViewerMode};
 use crate::hud::{HudFrame, HudModel};
 use crate::tests::approx;
 use crate::tests::fixture;
@@ -17,7 +17,6 @@ fn hud_for_fixture(world: &WorldScene, render: &RenderSceneData) -> HudModel {
 fn frame(captured: bool) -> HudFrame {
     HudFrame {
         mode: ViewerMode::Gameplay,
-        view: CameraPerspective::FirstPerson,
         pose: CameraPose {
             position: RenderPosition {
                 x: 1.5,

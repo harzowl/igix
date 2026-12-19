@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 use igix_render::RenderStats;
 use igix_world::WorldStats;
 
-use crate::gameplay::{CameraPerspective, CameraPose, ViewerMode};
+use crate::gameplay::{CameraPose, ViewerMode};
 
 /// Longest single-line latest diagnostic retained in the HUD summary.
 const MAX_LATEST_CHARS: usize = 96;
@@ -85,9 +85,6 @@ pub(crate) struct HudFrame {
     /// Active viewer mode.
     pub(crate) mode: ViewerMode,
 
-    /// Active gameplay camera perspective.
-    pub(crate) view: CameraPerspective,
-
     /// Active camera pose and movement speed.
     pub(crate) pose: CameraPose,
 
@@ -146,12 +143,7 @@ impl HudModel {
         let mut text = String::new();
 
         let _ = writeln!(text, "Mission: {}", self.load.mission);
-        let _ = writeln!(
-            text,
-            "Mode: {} | View: {}",
-            frame.mode.label(),
-            frame.view.label(),
-        );
+        let _ = writeln!(text, "Mode: {}", frame.mode.label());
         write_pose_line(&mut text, "Player", &frame.pose);
         write_frame_line(&mut text, frame);
         write_hint_line(&mut text, frame.captured, true);
@@ -228,7 +220,7 @@ fn write_frame_line(text: &mut String, frame: &HudFrame) {
 /// Writes the capture hint line for gameplay or debug overlays.
 fn write_hint_line(text: &mut String, captured: bool, gameplay: bool) {
     let hint = match (captured, gameplay) {
-        (true, true) => "F1 HUD | F2 free-fly | F3 debug | V view | Esc release | Q quit",
+        (true, true) => "F1 HUD | F2 free-fly | F3 debug | Esc release | Q quit",
         (false, _) => "Click the focused window to capture the mouse - Esc or Q quits",
         (true, false) => "Mouse captured - Esc releases; Esc or Q quits while released",
     };
