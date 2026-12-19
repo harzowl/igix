@@ -131,8 +131,13 @@ impl RenderCut<'_, '_> {
 
             let stop_by_distance = child.level > MAX_RENDER_LEVEL - 1
                 || self.grid_size <= child_lod_level(frame.level, &child, &self.camera_raw);
-            let terminal = (stop_by_distance && discard != DiscardRelation::Partial)
-                || child.level >= MAX_CELL_LEVEL;
+
+            // Keep stop-distance cells terminal even when they only partially
+            // overlap a discard square. Forcing partial cells to descend splits
+            // the coarse cell into finer neighbours and opens morph-height
+            // seams around discard openings; contained terminal cells are
+            // still pruned above.
+            let terminal = stop_by_distance || child.level >= MAX_CELL_LEVEL;
 
             if terminal {
                 let child_record = self.tree.cell(child.index).ok_or_else(|| {
