@@ -1278,7 +1278,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-render/tests/corpus.rs::level1_render_scene_plan_matches_world_invariants" },
 ]
 provisional_notes = [
-  "Model sections whose source textures contain any transparent or translucent texels, including trees, fences and wires, blend by source alpha without depth writes while static and dynamic sprite batches sort triangles back to front for the live camera view; lightmapped and unlightmapped sprite sections share one object-lightmap-enabled batch with unlightmapped sections using a sentinel secondary UV to skip sampling; fully opaque textures keep the opaque cutout state; section state words and two-stage behavior remain provisional, while additive and multiply terrain outputs use Bevy blend states with specialized cull/depth flags; sky and cloud depth comparison remains provisional.",
+  "Model sections whose source textures contain any transparent or translucent texels, including trees, fences and wires, discard fully transparent texels and blend by source alpha with depth writes so intersecting sprite cards resolve per-pixel occlusion while static and dynamic sprite batches sort triangles back to front for the live camera view; lightmapped and unlightmapped sprite sections share one object-lightmap-enabled batch with unlightmapped sections using a sentinel secondary UV to skip sampling; fully opaque textures keep the opaque cutout state; section state words and two-stage behavior remain provisional, while additive and multiply terrain outputs use Bevy blend states with specialized cull/depth flags; sky and cloud depth comparison remains provisional.",
 ]
 
 [[capability]]
