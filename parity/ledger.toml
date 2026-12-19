@@ -1010,12 +1010,14 @@ tests = [
   { tier = "unit", reference = "crates/igix-world/src/terrain/mesh/tests.rs::morph_weight_grows_with_camera_distance_and_clamps" },
   { tier = "unit", reference = "crates/igix-world/src/terrain/mesh/tests.rs::morph_weight_moves_with_camera_and_level_scale" },
   { tier = "unit", reference = "crates/igix-world/src/terrain/mesh/tests.rs::surface_uv_axis_modes_match_projection_branches" },
+  { tier = "unit", reference = "crates/igix-world/src/terrain/mesh/tests.rs::group_b_references_preserve_packed_corner_targets" },
+  { tier = "unit", reference = "crates/igix-world/src/terrain/mesh/tests.rs::coarse_group_b_collapse_keeps_two_consistent_cell_triangles" },
   { tier = "unit", reference = "crates/igix-world/tests/terrain_scene.rs::synthetic_world_carries_sky_lighting_and_terrain_inputs" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_terrain_lod_cut_follows_camera_and_crossfades" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_static_world_assembles_expected_invariants" },
 ]
 provisional_notes = [
-  "The spatial cut decodes selected node and leaf geometry into camera-independent detail/coarse endpoints, weight origins, group-B reference blending, level-14+ heightmap displacement and projection mask formula modes so the shared vertex shader crossfades geometry shape and textures continuously as the camera moves; exact heightmap selection order across overlapping tasks and mask tuning remain provisional.",
+  "The spatial cut decodes selected node and leaf geometry into camera-independent detail/coarse endpoints, weight origins, authored group-B reference blending, level-14+ heightmap displacement and projection mask formula modes so the shared vertex shader crossfades geometry shape and textures continuously as the camera moves; exact heightmap selection order across overlapping tasks and mask tuning remain provisional.",
 ]
 
 [[capability]]
