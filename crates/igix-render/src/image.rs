@@ -12,7 +12,24 @@ use igix_world::{Rgba8, SceneTexture, TextureAddressMode, TextureFilterMode, Tex
 /// averaging; the image keeps the scene sampler's wrap and filtering policy.
 #[must_use]
 pub(crate) fn texture_to_image(texture: &SceneTexture) -> Image {
-    let (data, mip_levels) = build_mip_chain(&texture.pixels, texture.width, texture.height);
+    texture_to_image_with_max_mip_levels(texture, u32::MAX)
+}
+
+/// Builds a display-space Bevy image capped at a maximum number of mip levels.
+///
+/// Atlas images use this cap so coarse mip levels stop before their filtering
+/// footprint reaches neighbouring pages.
+#[must_use]
+pub(crate) fn texture_to_image_with_max_mip_levels(
+    texture: &SceneTexture,
+    max_mip_levels: u32,
+) -> Image {
+    let (data, mip_levels) = build_mip_chain(
+        &texture.pixels,
+        texture.width,
+        texture.height,
+        max_mip_levels,
+    );
     let size = Extent3d {
         width: texture.width,
         height: texture.height,
@@ -83,15 +100,15 @@ fn filter_mode(mode: TextureFilterMode) -> ImageFilterMode {
     }
 }
 
-/// Builds all mip levels from the top-level pixels and returns bytes plus level count.
-fn build_mip_chain(pixels: &[Rgba8], width: u32, height: u32) -> (Vec<u8>, u32) {
+/// Builds up to `max_levels` mip levels and returns bytes plus level count.
+fn build_mip_chain(pixels: &[Rgba8], width: u32, height: u32, max_levels: u32) -> (Vec<u8>, u32) {
     let mut encoded = encode_level(pixels);
     let mut levels = 1_u32;
     let mut current = pixels.to_vec();
     let mut current_width = width;
     let mut current_height = height;
 
-    while current_width > 1 || current_height > 1 {
+    while levels < max_levels && (current_width > 1 || current_height > 1) {
         let next_width = (current_width / 2).max(1);
         let next_height = (current_height / 2).max(1);
         let next = downsample_level(
