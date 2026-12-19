@@ -325,6 +325,9 @@ fn parent_materials(
 }
 
 /// Computes the recovered terrain LOD morph weight from the active camera.
+///
+/// The metric uses the horizontal raw XY separation so camera altitude does
+/// not prematurely collapse coarse cells next to finer LOD neighbours.
 #[cfg(test)]
 pub(super) fn morph_weight(
     raw: RawPosition,
@@ -340,8 +343,7 @@ pub(super) fn morph_weight(
     let unit = 0.375_f32 / (1_u64 << exponent) as f32;
     let dx = ((raw.x - camera_raw.x) as f32).abs();
     let dy = ((raw.y - camera_raw.y) as f32).abs();
-    let dz = ((raw.z - camera_raw.z) as f32).abs();
-    let max_abs = dx.max(dy).max(dz);
+    let max_abs = dx.max(dy);
 
     ((max_abs * unit - offset) * factor).clamp(0.0, 1.0)
 }
