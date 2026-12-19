@@ -108,7 +108,7 @@ static RENDER_PROVISIONAL_MARKERS: &[ProvisionalMarker] = &[
     },
     ProvisionalMarker {
         capability: "render.alpha_passes",
-        note: "Model sections with transparent source texels blend by source alpha without depth writes, while fully opaque textures keep the opaque cutout state; section state words, two-stage behavior, additive terrain output and sky/cloud depth ordering remain provisional.",
+        note: "Model sections with transparent source texels blend by source alpha without depth writes while sprite batches sort triangles back to front for the live camera, and fully opaque textures keep the opaque cutout state; section state words, two-stage behavior, additive terrain output and sky/cloud depth ordering remain provisional.",
     },
     ProvisionalMarker {
         capability: "render.vertex_lighting",
@@ -132,7 +132,7 @@ static RENDER_PROVISIONAL_MARKERS: &[ProvisionalMarker] = &[
     },
     ProvisionalMarker {
         capability: "render.pass_order",
-        note: "Merged model batches and a per-frame frustum/screen-size culling pass reduce draw submissions; depth-bias ordering and transparent tie-breaks remain provisional.",
+        note: "Merged model batches, camera-sorted sprite triangles and a per-frame frustum/screen-size culling pass reduce draw submissions; depth-bias ordering and transparent tie-breaks between separate batches remain provisional.",
     },
     ProvisionalMarker {
         capability: "render.camera_projection",
