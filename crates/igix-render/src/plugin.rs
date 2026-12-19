@@ -15,6 +15,7 @@ use crate::systems::{
     CameraTracking, CloudMaterialHandles, cull_model_objects, update_camera_tracking,
     update_clouds, update_sky_dome,
 };
+use crate::terrain_runtime::update_terrain_runtime;
 
 /// Registers the static legacy renderer assets, shaders and update systems.
 ///
@@ -54,7 +55,7 @@ impl Plugin for StaticRenderPlugin {
         );
         app.add_systems(
             PostUpdate,
-            (update_sky_dome, update_clouds).after(update_camera_tracking),
+            (update_sky_dome, update_clouds, update_terrain_runtime).after(update_camera_tracking),
         );
         app.add_systems(
             PostUpdate,

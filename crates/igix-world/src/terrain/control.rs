@@ -7,9 +7,9 @@ use igix_formats_terrain::{TerrainCell as ControlRecord, TerrainControlTree, Ter
 
 use crate::error::WorldError;
 use crate::geometry::raw_to_local;
-use crate::terrain::{TerrainCell, TerrainDiscardPlacement, cell_bounds, cell_geometry};
+use crate::terrain::{TerrainCell, cell_bounds, cell_geometry};
 
-mod render;
+pub(crate) mod render;
 
 /// Oriented child-slot permutation indexed by orientation and spatial corner bits.
 const ORIENTED_CHILD_TABLE: [u8; 64] = [
@@ -63,9 +63,6 @@ pub(crate) struct ControlBuild {
     /// All control cells in table order including index zero.
     pub cells: Vec<TerrainCell>,
 
-    /// Spatial control cells selected for the viewer LOD terrain cut.
-    pub render_cells: Vec<TerrainCell>,
-
     /// Number of control-table cells including the null slot.
     pub control_cell_count: usize,
 
@@ -77,9 +74,7 @@ pub(crate) struct ControlBuild {
 pub(crate) fn build_cells(
     tree: &TerrainControlTree<'_>,
     geometry: &TerrainGeometry<'_>,
-    discards: &[TerrainDiscardPlacement],
     origin_raw: RawPosition,
-    region_bounds: &crate::geometry::AxisAlignedBounds,
 ) -> Result<ControlBuild, WorldError> {
     let cell_count = tree.cells().len();
 
@@ -102,12 +97,9 @@ pub(crate) fn build_cells(
         .filter(|state| state.is_some_and(|entry| entry.leaf))
         .count();
     let cells = assemble_cells(tree, &states, &block_indices, origin_raw)?;
-    let render_cells =
-        render::build_render_cells(tree, discards, origin_raw, region_bounds, &block_indices)?;
 
     Ok(ControlBuild {
         cells,
-        render_cells,
         control_cell_count: cell_count,
         leaf_count,
     })

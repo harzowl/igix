@@ -3,7 +3,7 @@
 use bevy::image::Image;
 use bevy::math::{Vec3, Vec4};
 use bevy::mesh::Mesh;
-use igix_world::{MaterialDrawState, SceneColor};
+use igix_world::{MaterialDrawState, SceneColor, TerrainPassStates, TerrainSource};
 
 use crate::material::{CloudUniform, ModelLighting, TerrainFog};
 
@@ -71,6 +71,29 @@ pub(crate) struct ModelBatchPlan {
 
     /// Render-local bounding-sphere radius used for batch culling.
     pub cull_radius: f32,
+}
+
+/// Global image-table offsets for terrain atlas and lightmap textures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct TerrainTextureOffsets {
+    /// Global image index of the first terrain atlas block.
+    pub(crate) terrain_base: usize,
+
+    /// Global image index of the first lightmap chunk texture.
+    pub(crate) lightmap_base: usize,
+}
+
+/// Terrain runtime source and pass metadata retained for camera-driven rebuilds.
+#[derive(Debug, Clone)]
+pub(crate) struct TerrainRuntimePlan {
+    /// Owned terrain source for rebuilding camera-distance LOD cuts.
+    pub(crate) source: TerrainSource,
+
+    /// Global image indices for terrain and lightmap textures.
+    pub(crate) offsets: TerrainTextureOffsets,
+
+    /// Explicit pass states copied from the terrain scene.
+    pub(crate) pass_states: TerrainPassStates,
 }
 
 /// Terrain draw descriptor for one base, additive or lightmap mesh.

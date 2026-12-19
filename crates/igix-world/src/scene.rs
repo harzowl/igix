@@ -12,7 +12,7 @@ use crate::lighting::{LightingScene, build_lighting};
 use crate::model::{ModelMesh, ModelPlacement, MtpCatalog, load_models, load_mtp_catalog};
 use crate::scene_markers::PROVISIONAL_MARKERS;
 use crate::sky::{SkyScene, build_sky};
-use crate::terrain::{TerrainScene, load_terrain};
+use crate::terrain::{TerrainScene, TerrainSource, load_terrain};
 use crate::texture::SceneTexture;
 
 /// Spawn anchor and initial camera orientation derived from `HumanPlayer`.
@@ -161,8 +161,11 @@ pub struct WorldScene {
     /// Unique decoded model textures referenced by model sections.
     pub model_textures: Vec<SceneTexture>,
 
-    /// Static terrain cells, material groups, tables and pass states.
+    /// Terrain cells, spawn-camera mesh groups, tables and pass states.
     pub terrain: TerrainScene,
+
+    /// Owned terrain source retained for camera-relative LOD rebuilds.
+    pub terrain_source: TerrainSource,
 
     /// Decoded terrain atlas block textures.
     pub terrain_textures: Vec<SceneTexture>,
@@ -220,14 +223,13 @@ pub fn build_world(root: &DataRoot, mission: &MissionData) -> Result<WorldScene,
     let mut models = load_models(mission, &store, &catalog, origin_engine, &magic_objects)?;
     let object_lightmap_textures =
         load_placement_lightmaps(mission, &store, &catalog, &mut models)?;
-    let terrain_region = terrain_region(&models.placements);
     let terrain = load_terrain(
         mission,
         &store,
         level_path,
         origin_raw,
+        spawn.render_position,
         &lighting.terrain_palette,
-        &terrain_region,
     )?;
 
     crate::baked_light::bake_unbound_lighting(
@@ -256,6 +258,7 @@ pub fn build_world(root: &DataRoot, mission: &MissionData) -> Result<WorldScene,
         placements: models.placements,
         model_textures: models.textures,
         terrain: terrain.scene,
+        terrain_source: terrain.source,
         terrain_textures: terrain.textures,
         lightmap_textures: terrain.lightmap_textures,
         object_lightmap_textures,
@@ -317,40 +320,6 @@ fn load_placement_lightmaps(
     }
 
     Ok(lightmaps.textures)
-}
-
-/// Computes horizontal mission bounds from all static model placements.
-fn terrain_region(placements: &[ModelPlacement]) -> crate::geometry::AxisAlignedBounds {
-    let mut bounds = crate::geometry::AxisAlignedBounds {
-        min: RenderPosition {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-        },
-        max: RenderPosition {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-        },
-    };
-
-    for placement in placements.iter().filter(|placement| {
-        matches!(
-            placement.kind,
-            crate::model::PlacementKind::Building
-                | crate::model::PlacementKind::RigidObject
-                | crate::model::PlacementKind::Door
-        )
-    }) {
-        let placement_bounds = placement.render_bounds;
-
-        bounds.min.x = bounds.min.x.min(placement_bounds.min.x);
-        bounds.min.z = bounds.min.z.min(placement_bounds.min.z);
-        bounds.max.x = bounds.max.x.max(placement_bounds.max.x);
-        bounds.max.z = bounds.max.z.max(placement_bounds.max.z);
-    }
-
-    bounds
 }
 
 /// Derives the level or common package stem from a manifest resource path.

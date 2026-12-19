@@ -7,20 +7,25 @@ use bevy::ecs::system::SystemParam;
 use bevy::image::Image;
 use bevy::mesh::Mesh;
 use bevy::prelude::{
-    Assets, Commands, Component, Handle, Mesh3d, MeshMaterial3d, ResMut, Transform, Visibility,
+    Assets, Commands, Component, Entity, Handle, Mesh3d, MeshMaterial3d, ResMut, Transform,
+    Visibility,
 };
+use igix_core::RenderPosition;
 use igix_world::{MaterialDrawState, TerrainPass};
 
 use crate::camera::CameraSnapshot;
 use crate::material::{
     CloudMaterial, ModelMaterial, SkyDomeMaterial, TerrainAdditiveMaterial, TerrainBaseMaterial,
-    TerrainFog, TerrainFogMaterial, TerrainLightmapMaterial,
+    TerrainFog, TerrainFogMaterial, TerrainLightmapMaterial, TerrainUniform,
 };
 use crate::scene::{
     CloudLayerPlan, ModelBatchPlan, RenderSceneData, ScenePlan, SkyPlan, TerrainDrawPlan,
     initial_cloud_uniform,
 };
 use crate::systems::{CameraTracking, CloudMaterialHandles, ObjectCullBound, SkyDomeTarget};
+use crate::terrain_runtime::{
+    SpawnedTerrain, TerrainDrawKey, TerrainDrawSlot, TerrainRuntime, TerrainRuntimeInit,
+};
 
 /// Bundled asset collections used while spawning one static render scene.
 #[derive(SystemParam)]
@@ -82,7 +87,8 @@ pub(crate) fn spawn_scene(mut scene: ResMut<RenderSceneData>, mut context: Spawn
     let cloud_mesh = context.meshes.add(assets.cloud_quad_mesh);
     let spawn_camera = scene.spawn_camera;
 
-    spawn_terrain(
+    let terrain_uniform = scene.plan.terrain_fog.uniform();
+    let spawned_terrain = spawn_terrain(
         &mut context,
         &scene.plan.terrain_draws,
         &terrain_meshes,
@@ -99,6 +105,22 @@ pub(crate) fn spawn_scene(mut scene: ResMut<RenderSceneData>, mut context: Spawn
         dome_mesh,
         cloud_mesh,
     );
+
+    let runtime = TerrainRuntime::new(TerrainRuntimeInit {
+        source: scene.terrain_runtime.source.clone(),
+        images: image_handles,
+        terrain_base: scene.terrain_runtime.offsets.terrain_base,
+        lightmap_base: scene.terrain_runtime.offsets.lightmap_base,
+        pass_states: scene.terrain_runtime.pass_states,
+        uniform: terrain_uniform,
+        last_camera: RenderPosition {
+            x: spawn_camera.position.x,
+            y: spawn_camera.position.y,
+            z: spawn_camera.position.z,
+        },
+        spawned: spawned_terrain,
+    });
+    context.commands.insert_resource(runtime);
     context.tracking.snapshot = spawn_camera;
     context.tracking.changed = false;
 }
@@ -113,6 +135,21 @@ fn add_meshes(meshes: &mut Assets<Mesh>, assets: Vec<Mesh>) -> Vec<Handle<Mesh>>
     assets.into_iter().map(|mesh| meshes.add(mesh)).collect()
 }
 
+/// Material caches and fog constants shared while spawning terrain draws.
+struct TerrainSpawnCaches {
+    /// Cached base material handles keyed by global texture index.
+    base: BTreeMap<usize, Handle<TerrainBaseMaterial>>,
+
+    /// Cached additive material handles keyed by global texture index.
+    additive: BTreeMap<usize, Handle<TerrainAdditiveMaterial>>,
+
+    /// Cached lightmap material handles keyed by global texture index.
+    lightmap: BTreeMap<usize, Handle<TerrainLightmapMaterial>>,
+
+    /// Static terrain fog uniform for new surface materials.
+    uniform: TerrainUniform,
+}
+
 /// Spawns terrain draw entities and creates shared pass materials on demand.
 fn spawn_terrain(
     context: &mut SpawnContext<'_, '_>,
@@ -121,53 +158,77 @@ fn spawn_terrain(
     images: &[Handle<Image>],
     fog: &TerrainFog,
     fog_mesh: Handle<Mesh>,
-) {
-    let mut base_handles: BTreeMap<usize, Handle<TerrainBaseMaterial>> = BTreeMap::new();
-    let mut additive_handles: BTreeMap<usize, Handle<TerrainAdditiveMaterial>> = BTreeMap::new();
-    let mut lightmap_handles: BTreeMap<usize, Handle<TerrainLightmapMaterial>> = BTreeMap::new();
-    let uniform = fog.uniform();
+) -> SpawnedTerrain {
+    let mut caches = TerrainSpawnCaches {
+        base: BTreeMap::new(),
+        additive: BTreeMap::new(),
+        lightmap: BTreeMap::new(),
+        uniform: fog.uniform(),
+    };
+    let mut spawned_draws: BTreeMap<TerrainDrawKey, TerrainDrawSlot> = BTreeMap::new();
 
     for draw in draws {
         let mesh = meshes[draw.mesh_index].clone();
+        let key = TerrainDrawKey::new(draw.pass, draw.texture_index);
+        let entity = spawn_terrain_draw(context, draw, mesh.clone(), images, &mut caches);
 
-        match draw.pass {
-            TerrainPass::Base => {
-                let handle = terrain_material_handle(
-                    &mut base_handles,
-                    draw.texture_index,
-                    images,
-                    &mut context.terrain_base_materials,
-                    |texture| TerrainBaseMaterial::new(texture, draw.state, uniform),
-                );
-
-                spawn_terrain_entity(context, mesh, handle);
-            }
-            TerrainPass::Additive => {
-                let handle = terrain_material_handle(
-                    &mut additive_handles,
-                    draw.texture_index,
-                    images,
-                    &mut context.terrain_additive_materials,
-                    |texture| TerrainAdditiveMaterial::new(texture, draw.state, uniform),
-                );
-
-                spawn_terrain_entity(context, mesh, handle);
-            }
-            TerrainPass::Lightmap => {
-                let handle = terrain_material_handle(
-                    &mut lightmap_handles,
-                    draw.texture_index,
-                    images,
-                    &mut context.terrain_lightmap_materials,
-                    |texture| TerrainLightmapMaterial::new(texture, draw.state),
-                );
-
-                spawn_terrain_entity(context, mesh, handle);
-            }
-        }
+        spawned_draws.insert(key, TerrainDrawSlot { entity, mesh });
     }
 
-    spawn_terrain_fog(context, fog, fog_mesh);
+    spawn_terrain_fog(context, fog, fog_mesh.clone());
+
+    SpawnedTerrain {
+        draws: spawned_draws,
+        base_materials: caches.base,
+        additive_materials: caches.additive,
+        lightmap_materials: caches.lightmap,
+        fog_mesh,
+    }
+}
+
+/// Creates one terrain draw entity using or caching its pass material.
+fn spawn_terrain_draw(
+    context: &mut SpawnContext<'_, '_>,
+    draw: &TerrainDrawPlan,
+    mesh: Handle<Mesh>,
+    images: &[Handle<Image>],
+    caches: &mut TerrainSpawnCaches,
+) -> Entity {
+    match draw.pass {
+        TerrainPass::Base => {
+            let handle = terrain_material_handle(
+                &mut caches.base,
+                draw.texture_index,
+                images,
+                &mut context.terrain_base_materials,
+                |texture| TerrainBaseMaterial::new(texture, draw.state, caches.uniform),
+            );
+
+            spawn_terrain_entity(context, mesh, handle)
+        }
+        TerrainPass::Additive => {
+            let handle = terrain_material_handle(
+                &mut caches.additive,
+                draw.texture_index,
+                images,
+                &mut context.terrain_additive_materials,
+                |texture| TerrainAdditiveMaterial::new(texture, draw.state, caches.uniform),
+            );
+
+            spawn_terrain_entity(context, mesh, handle)
+        }
+        TerrainPass::Lightmap => {
+            let handle = terrain_material_handle(
+                &mut caches.lightmap,
+                draw.texture_index,
+                images,
+                &mut context.terrain_lightmap_materials,
+                |texture| TerrainLightmapMaterial::new(texture, draw.state),
+            );
+
+            spawn_terrain_entity(context, mesh, handle)
+        }
+    }
 }
 
 /// Spawns the terrain fog overlay material and single geometry entity.
@@ -205,14 +266,17 @@ fn spawn_terrain_entity<M: bevy::pbr::Material>(
     context: &mut SpawnContext<'_, '_>,
     mesh: Handle<Mesh>,
     material: Handle<M>,
-) {
-    context.commands.spawn((
-        Mesh3d(mesh),
-        MeshMaterial3d(material),
-        Transform::default(),
-        Visibility::default(),
-        TerrainDrawEntity,
-    ));
+) -> Entity {
+    context
+        .commands
+        .spawn((
+            Mesh3d(mesh),
+            MeshMaterial3d(material),
+            Transform::default(),
+            Visibility::default(),
+            TerrainDrawEntity,
+        ))
+        .id()
 }
 
 /// Spawns one world-space entity per merged model material batch.

@@ -21,6 +21,8 @@ mod scene;
 mod shader;
 mod spawn;
 mod systems;
+mod terrain_material_cache;
+mod terrain_runtime;
 
 #[cfg(test)]
 mod tests;

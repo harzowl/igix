@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::mesh::Mesh;
-use igix_world::{TerrainMeshGroup, TerrainPass, WorldScene};
+use igix_world::{MaterialDrawState, TerrainMeshGroup, TerrainPass, TerrainPassStates, WorldScene};
 
 use crate::mesh::terrain_batch_mesh;
 use crate::scene::build::images::TextureTable;
@@ -39,12 +39,23 @@ pub(crate) struct TerrainBuildResult {
     pub material_count: usize,
 }
 
-/// Builds every terrain draw mesh group and pass descriptor.
-///
-/// Surface draws are collected first so every base and additive draw precedes
-/// lightmap draws regardless of cell ordering in the world scene.
+/// Builds every terrain draw mesh group and pass descriptor for one cut.
 pub(crate) fn build_terrain(world: &WorldScene, textures: &TextureTable) -> TerrainBuildResult {
-    let terrain = &world.terrain;
+    build_terrain_groups(
+        &world.terrain.mesh_groups,
+        &world.terrain.pass_states,
+        textures.terrain_base(),
+        textures.lightmap_base(),
+    )
+}
+
+/// Builds batched terrain draw meshes and descriptors from one LOD cut.
+pub(crate) fn build_terrain_groups(
+    groups: &[TerrainMeshGroup],
+    pass_states: &TerrainPassStates,
+    terrain_base: usize,
+    lightmap_base: usize,
+) -> TerrainBuildResult {
     let mut result = TerrainBuildResult {
         meshes: Vec::new(),
         draws: Vec::new(),
@@ -65,39 +76,36 @@ pub(crate) fn build_terrain(world: &WorldScene, textures: &TextureTable) -> Terr
     let mut additive_materials = BTreeSet::new();
 
     collect_surface_batches(
-        terrain,
-        textures,
+        groups,
+        terrain_base,
         &mut surface_batches,
         &mut base_materials,
         &mut additive_materials,
     );
-    collect_lightmap_batches(terrain, &mut lightmap_batches);
+    collect_lightmap_batches(groups, lightmap_base, &mut lightmap_batches);
 
-    let primary: Vec<&TerrainMeshGroup> = terrain
-        .mesh_groups
-        .iter()
-        .filter(|group| group.cell_primary)
-        .collect();
+    let primary: Vec<&TerrainMeshGroup> =
+        groups.iter().filter(|group| group.cell_primary).collect();
 
     result.fog_mesh = terrain_batch_mesh(&primary, TerrainPass::Base);
-    emit_surface_batches(terrain, &surface_batches, &mut result);
-    emit_lightmap_batches(terrain, textures, &lightmap_batches, &mut result);
+    emit_surface_batches(pass_states, &surface_batches, &mut result);
+    emit_lightmap_batches(pass_states, &lightmap_batches, &mut result);
     result.material_count =
         base_materials.len() + additive_materials.len() + lightmap_batches.len() + 1;
 
     result
 }
 
-/// Groups opaque base and additive secondary groups by pass and texture.
+/// Groups opaque base and additive secondary groups by pass and global texture.
 fn collect_surface_batches<'a>(
-    terrain: &'a igix_world::TerrainScene,
-    textures: &TextureTable,
+    groups: &'a [TerrainMeshGroup],
+    terrain_base: usize,
     batches: &mut BTreeMap<(u8, usize), Vec<&'a TerrainMeshGroup>>,
     base_materials: &mut BTreeSet<usize>,
     additive_materials: &mut BTreeSet<usize>,
 ) {
-    for group in &terrain.mesh_groups {
-        let texture_index = textures.terrain_index(group.base_texture_index);
+    for group in groups {
+        let texture_index = terrain_base + group.base_texture_index;
         let (order, materials) = match group.pass {
             TerrainPass::Base => (0, &mut *base_materials),
             TerrainPass::Additive => (1, &mut *additive_materials),
@@ -112,26 +120,25 @@ fn collect_surface_batches<'a>(
     }
 }
 
-/// Groups lightmap draw inputs by their chunk texture.
+/// Groups lightmap draw inputs by their global chunk texture index.
 fn collect_lightmap_batches<'a>(
-    terrain: &'a igix_world::TerrainScene,
+    groups: &'a [TerrainMeshGroup],
+    lightmap_base: usize,
     batches: &mut BTreeMap<usize, Vec<&'a TerrainMeshGroup>>,
 ) {
-    for group in &terrain.mesh_groups {
+    for group in groups {
         let Some(binding) = group.lightmap else {
             continue;
         };
 
-        batches
-            .entry(binding.texture_index)
-            .or_default()
-            .push(group);
+        let texture_index = lightmap_base + binding.texture_index;
+        batches.entry(texture_index).or_default().push(group);
     }
 }
 
 /// Emits one batched mesh and descriptor per pass and terrain texture.
 fn emit_surface_batches(
-    terrain: &igix_world::TerrainScene,
+    pass_states: &TerrainPassStates,
     batches: &BTreeMap<(u8, usize), Vec<&TerrainMeshGroup>>,
     result: &mut TerrainBuildResult,
 ) {
@@ -141,7 +148,7 @@ fn emit_surface_batches(
         } else {
             TerrainPass::Additive
         };
-        let state = terrain.pass_states.state(pass);
+        let state = pass_states.state(pass);
         let mesh = terrain_batch_mesh(groups, pass);
 
         result.triangle_count += groups
@@ -160,18 +167,16 @@ fn emit_surface_batches(
 
 /// Emits one batched mesh and descriptor per lightmap chunk texture.
 fn emit_lightmap_batches(
-    terrain: &igix_world::TerrainScene,
-    textures: &TextureTable,
+    pass_states: &TerrainPassStates,
     batches: &BTreeMap<usize, Vec<&TerrainMeshGroup>>,
     result: &mut TerrainBuildResult,
 ) {
-    let state = terrain.pass_states.state(TerrainPass::Lightmap);
+    let state = pass_states.state(TerrainPass::Lightmap);
 
-    for (chunk_index, groups) in batches {
-        let texture_index = textures.lightmap_index(*chunk_index);
+    for (texture_index, groups) in batches {
         let mesh = terrain_batch_mesh(groups, TerrainPass::Lightmap);
 
-        push_draw(result, mesh, texture_index, TerrainPass::Lightmap, state);
+        push_draw(result, mesh, *texture_index, TerrainPass::Lightmap, state);
         result.lightmap_count += 1;
     }
 }
@@ -182,7 +187,7 @@ fn push_draw(
     mesh: Mesh,
     texture_index: usize,
     pass: TerrainPass,
-    state: igix_world::MaterialDrawState,
+    state: MaterialDrawState,
 ) {
     let mesh_index = result.meshes.len();
 

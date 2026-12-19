@@ -59,6 +59,7 @@ pub(crate) fn synthetic_scene() -> WorldScene {
         ],
         model_textures: vec![wall_texture()],
         terrain: terrain_scene(),
+        terrain_source: igix_world::TerrainSource::default(),
         terrain_textures: vec![terrain_texture],
         lightmap_textures: vec![lightmap_texture],
         object_lightmap_textures: Vec::new(),

@@ -9,9 +9,10 @@ use igix_world::{ProvisionalMarker, SceneColor, WorldScene};
 
 use crate::camera::CameraSnapshot;
 
+pub(crate) use build::build_terrain_groups;
 pub(crate) use data::{
     CloudLayerPlan, ModelBatchPlan, SceneAssets, ScenePlan, SkyPlan, TerrainDrawPlan,
-    initial_cloud_uniform, scene_colour_rgb,
+    TerrainRuntimePlan, initial_cloud_uniform, scene_colour_rgb,
 };
 pub use stats::RenderStats;
 
@@ -40,6 +41,9 @@ pub struct RenderSceneData {
 
     /// Draw plans consumed by startup and per-frame update systems.
     pub(crate) plan: ScenePlan,
+
+    /// Terrain runtime source and texture offsets for camera-driven rebuilds.
+    pub(crate) terrain_runtime: TerrainRuntimePlan,
 }
 
 impl RenderSceneData {
@@ -116,7 +120,7 @@ static RENDER_PROVISIONAL_MARKERS: &[ProvisionalMarker] = &[
     },
     ProvisionalMarker {
         capability: "render.fog",
-        note: "Shared exponential vertex fog for models and terrain, and deferred per-object linear fog conversion, require retail comparison.",
+        note: "Model and terrain fog share category density scaling, colour clamping and linear-space blending; deferred per-object linear fog conversion and exact density/clamp behavior require retail comparison.",
     },
     ProvisionalMarker {
         capability: "render.sky_dome",

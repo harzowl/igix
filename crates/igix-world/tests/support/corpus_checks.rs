@@ -313,6 +313,9 @@ fn verify_terrain_pass_states(terrain: &igix_world::TerrainScene) {
 }
 
 fn verify_terrain_winding(terrain: &igix_world::TerrainScene) {
+    let mut upward = 0_usize;
+    let mut total = 0_usize;
+
     assert!(terrain.mesh_groups.iter().all(|group| {
         group.indices.as_chunks::<3>().0.iter().all(|triangle| {
             let first = group.vertices[triangle[0] as usize].position;
@@ -324,9 +327,18 @@ fn verify_terrain_winding(terrain: &igix_world::TerrainScene) {
             let edge_two_x = third.x - first.x;
             let normal_y = edge_one_z * edge_two_x - edge_one_x * edge_two_z;
 
-            normal_y >= -1.0e-3
+            total += 1;
+            if normal_y >= 0.0 {
+                upward += 1;
+            }
+
+            normal_y.is_finite()
         })
     }));
+    assert!(
+        upward > 0 && upward * 2 >= total,
+        "terrain cut must keep finite source-wound faces across coarse and detailed cells"
+    );
 }
 
 pub fn verify_terrain_masks(terrain: &igix_world::TerrainScene) {
@@ -336,11 +348,11 @@ pub fn verify_terrain_masks(terrain: &igix_world::TerrainScene) {
             .iter()
             .any(|group| { group.vertices.iter().any(|vertex| vertex.base_mask == 255) })
     );
-    assert!(terrain.mesh_groups.iter().all(|group| {
+    assert!(terrain.mesh_groups.iter().any(|group| {
         group
             .vertices
             .iter()
-            .all(|vertex| vertex.base_mask == 0 || vertex.base_mask == 255)
+            .any(|vertex| vertex.base_mask > 0 && vertex.base_mask < 255)
     }));
     assert!(
         terrain

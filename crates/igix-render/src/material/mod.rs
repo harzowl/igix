@@ -19,8 +19,7 @@ pub(crate) use model::ModelUniform;
 pub(crate) use sky::{
     CloudMaterial, CloudUniform, SkyDomeMaterial, cloud_sky_params, colour_uniform,
 };
-pub(crate) use terrain::{TerrainAdditiveMaterial, TerrainBaseMaterial, TerrainLightmapMaterial};
+pub(crate) use terrain::{
+    TerrainAdditiveMaterial, TerrainBaseMaterial, TerrainLightmapMaterial, TerrainUniform,
+};
 pub(crate) use terrain_fog::TerrainFogMaterial;
-
-#[cfg(test)]
-pub(crate) use terrain::TerrainUniform;

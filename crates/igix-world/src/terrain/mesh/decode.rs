@@ -1,20 +1,17 @@
 //! Terrain packed-vertex decoding, morph weights and normal accumulation.
 
 use igix_core::RawPosition;
-use igix_formats_terrain::TerrainGeometryBlock;
 
 use crate::error::WorldError;
 use crate::geometry::SceneNormal;
-use crate::terrain::TerrainCell;
-use crate::terrain::materials::sample_material;
+use crate::terrain::materials::{round_half_away, sample_material};
+use crate::terrain::source::{GeometryBlockData, GeometryTriangle};
+use crate::terrain::{TerrainCell, heights};
 
-use super::MeshContext;
+use super::MeshInputs;
 
-/// Default scene grid size recovered for terrain LOD morph weighting.
-const MORPH_GRID_SIZE: i32 = 115;
-
-/// Minimum scene grid size clamped by the recovered terrain morph formula.
-const MORPH_MIN_GRID_SIZE: i32 = 70;
+/// Lowest scene grid size clamped by the recovered terrain morph formula.
+const MIN_MORPH_GRID_SIZE: i32 = 66;
 
 /// One decoded cell vertex in raw world coordinates after morph blending.
 pub(super) struct DecodedVertex {
@@ -56,21 +53,37 @@ struct RawNormal {
 /// Decodes packed vertices, morph-blends group B, and assigns final materials.
 pub(super) fn decode_vertices(
     cell: &TerrainCell,
-    block: &TerrainGeometryBlock<'_>,
-    context: &MeshContext<'_>,
+    block: &GeometryBlockData,
+    context: &MeshInputs<'_>,
 ) -> Result<Vec<DecodedVertex>, WorldError> {
-    let vertex_count = block.vertices().len();
+    let vertex_count = block.vertices.len();
     let (mut raw_positions, materials) = decode_positions(cell, block, context);
     let mut weights = vec![0.0_f32; vertex_count];
     let mut parent_materials = vec![None; vertex_count];
-    let group_a_count = block.group_a_count().min(vertex_count);
+    let group_a_count = block.group_a_count.min(vertex_count);
+    let mut base_height_delta = vec![0.0_f32; vertex_count];
 
+    apply_height_displacement(
+        cell,
+        group_a_count,
+        context,
+        &mut raw_positions,
+        &mut base_height_delta,
+    );
     assign_group_a_weights(
         &raw_positions,
         group_a_count,
         cell.level,
-        cell.center_raw,
+        context.camera_raw,
+        context.grid_size,
         &mut weights,
+    );
+    fade_level_fourteen_displacement(
+        cell.level,
+        group_a_count,
+        &base_height_delta,
+        &weights,
+        &mut raw_positions,
     );
     blend_group_b(
         block,
@@ -81,9 +94,46 @@ pub(super) fn decode_vertices(
         &mut parent_materials,
     );
 
-    let normals = accumulate_normals(&raw_positions, block.triangles());
-    let vertices = block
-        .vertices()
+    Ok(finish_vertices(
+        block,
+        raw_positions,
+        materials,
+        parent_materials,
+        weights,
+    ))
+}
+
+/// Fades level-14 group-A heightmap displacement by the morph weight.
+fn fade_level_fourteen_displacement(
+    level: u8,
+    group_a_count: usize,
+    base_height_delta: &[f32],
+    weights: &[f32],
+    positions: &mut [RawPosition],
+) {
+    if level != 14 {
+        return;
+    }
+
+    for index in 0..group_a_count {
+        if base_height_delta[index] != 0.0 {
+            positions[index].z += f64::from((1.0 - weights[index]) * base_height_delta[index]);
+        }
+    }
+}
+
+/// Builds decoded vertex records and accumulated normals after morphing.
+fn finish_vertices(
+    block: &GeometryBlockData,
+    raw_positions: Vec<RawPosition>,
+    materials: Vec<i32>,
+    parent_materials: Vec<Option<i32>>,
+    weights: Vec<f32>,
+) -> Vec<DecodedVertex> {
+    let normals = accumulate_normals(&raw_positions, &block.triangles);
+
+    block
+        .vertices
         .iter()
         .enumerate()
         .map(|(index, vertex)| DecodedVertex {
@@ -95,19 +145,17 @@ pub(super) fn decode_vertices(
             weight: weights[index],
             normal: raw_normal_to_engine(normals[index]),
         })
-        .collect();
-
-    Ok(vertices)
+        .collect()
 }
 
 /// Decodes raw positions and samples per-vertex material assignments.
 fn decode_positions(
     cell: &TerrainCell,
-    block: &TerrainGeometryBlock<'_>,
-    context: &MeshContext<'_>,
+    block: &GeometryBlockData,
+    context: &MeshInputs<'_>,
 ) -> (Vec<RawPosition>, Vec<i32>) {
     let scale = (1_u64 << (30 - u32::from(cell.level))) as f64 / 24.0;
-    let packed = block.vertices();
+    let packed = &block.vertices;
     let mut positions = Vec::with_capacity(packed.len());
     let mut materials = Vec::with_capacity(packed.len());
 
@@ -127,32 +175,71 @@ fn decode_positions(
     (positions, materials)
 }
 
-/// Assigns near-camera morph weights to base group-A vertices from the cell centre.
+/// Applies level-14+ heightmap displacement to cell vertices.
+fn apply_height_displacement(
+    cell: &TerrainCell,
+    group_a_count: usize,
+    context: &MeshInputs<'_>,
+    positions: &mut [RawPosition],
+    base_height_delta: &mut [f32],
+) {
+    if cell.level < 14 {
+        return;
+    }
+
+    let Some(heights) = context.heights else {
+        return;
+    };
+    let Some(placement) =
+        heights::find_covering_placement(&context.setup.height_maps, cell.center_raw)
+    else {
+        return;
+    };
+
+    for (index, position) in positions.iter_mut().enumerate() {
+        let Some(displacement) =
+            heights::sample_displacement(heights, placement, position.x, position.y)
+        else {
+            continue;
+        };
+
+        if index < group_a_count {
+            if cell.level > 14 {
+                position.z += f64::from(displacement);
+            } else {
+                base_height_delta[index] = displacement;
+            }
+        } else {
+            position.z += f64::from(displacement);
+        }
+    }
+}
+
+/// Assigns near-camera morph weights to base group-A vertices.
 fn assign_group_a_weights(
     positions: &[RawPosition],
     group_a_count: usize,
     level: u8,
-    origin_raw: RawPosition,
+    camera_raw: RawPosition,
+    grid_size: i32,
     weights: &mut [f32],
 ) {
     for index in 0..group_a_count {
-        weights[index] = morph_weight(positions[index], level, origin_raw);
+        weights[index] = morph_weight(positions[index], level, camera_raw, grid_size);
     }
 }
 
 /// Blends group-B vertices toward their group-A references and parent materials.
 fn blend_group_b(
-    block: &TerrainGeometryBlock<'_>,
+    block: &GeometryBlockData,
     group_a_count: usize,
     positions: &mut [RawPosition],
     materials: &[i32],
     weights: &mut [f32],
     parent_materials: &mut [Option<i32>],
 ) {
-    let packed = block.vertices();
-
-    for index in group_a_count..packed.len() {
-        let Some(reference) = packed[index].reference.map(usize::from) else {
+    for index in group_a_count..block.vertices.len() {
+        let Some(reference) = block.vertices[index].reference.map(usize::from) else {
             weights[index] = 0.0;
             continue;
         };
@@ -179,16 +266,21 @@ fn blend_group_b(
     }
 }
 
-/// Computes the recovered terrain LOD morph weight from a reference camera position.
-pub(super) fn morph_weight(raw: RawPosition, level: u8, origin_raw: RawPosition) -> f32 {
-    let grid_size = MORPH_GRID_SIZE.max(MORPH_MIN_GRID_SIZE);
-    let offset = ((grid_size + 64) as f64 * 0.375).round() as f32;
+/// Computes the recovered terrain LOD morph weight from the active camera.
+pub(super) fn morph_weight(
+    raw: RawPosition,
+    level: u8,
+    camera_raw: RawPosition,
+    grid_size: i32,
+) -> f32 {
+    let grid_size = grid_size.max(MIN_MORPH_GRID_SIZE);
+    let offset = round_half_away(f64::from(grid_size + 64) * 0.375) as f32;
     let factor = 2.666_666_7_f32 / (grid_size - 64) as f32;
     let exponent = (25_i32 - i32::from(level)) & 31;
     let unit = 0.375_f32 / (1_u64 << exponent) as f32;
-    let dx = ((raw.x - origin_raw.x) as f32).abs();
-    let dy = ((raw.y - origin_raw.y) as f32).abs();
-    let dz = ((raw.z - origin_raw.z) as f32).abs();
+    let dx = ((raw.x - camera_raw.x) as f32).abs();
+    let dy = ((raw.y - camera_raw.y) as f32).abs();
+    let dz = ((raw.z - camera_raw.z) as f32).abs();
     let max_abs = dx.max(dy).max(dz);
 
     ((max_abs * unit - offset) * factor).clamp(0.0, 1.0)
@@ -221,14 +313,15 @@ fn rotate_raw_xy(mut x: f64, mut y: f64, flags: u8) -> (f64, f64) {
 }
 
 /// Accumulates raw face normals over valid triangle words.
-fn accumulate_normals(
-    positions: &[RawPosition],
-    triangles: &[igix_formats_terrain::TerrainTriangle],
-) -> Vec<RawNormal> {
+fn accumulate_normals(positions: &[RawPosition], triangles: &[GeometryTriangle]) -> Vec<RawNormal> {
     let mut normals = vec![RawNormal::default(); positions.len()];
 
     for triangle in triangles {
-        let indices = triangle.indices().map(usize::from);
+        let indices = [
+            usize::from(triangle.first),
+            usize::from(triangle.second),
+            usize::from(triangle.third),
+        ];
 
         if indices.iter().any(|index| *index >= positions.len()) {
             continue;

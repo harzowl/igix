@@ -118,12 +118,14 @@ fn level1_terrain_lod_cut_covers_mission_region() {
         );
     }
 
-    let near_detail = groups
+    let near_detail: Vec<u8> = groups
         .iter()
         .filter(|group| group.cell_primary)
-        .map(|group| group.level);
+        .map(|group| group.level)
+        .collect();
 
-    assert_eq!(near_detail.max(), Some(16));
+    assert_eq!(near_detail.iter().copied().max(), Some(16));
+    assert!(near_detail.iter().any(|level| *level < 16));
     assert!(groups.iter().any(|group| {
         group.level == 16
             && group.vertices.iter().any(|vertex| {
@@ -139,6 +141,50 @@ fn level1_terrain_lod_cut_covers_mission_region() {
             .any(|group| group.pass == TerrainPass::Additive)
     );
     assert!(groups.iter().any(|group| group.lightmap.is_some()));
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn level1_terrain_lod_cut_follows_camera_and_crossfades() {
+    let scene = level1_world_scene();
+    let spawn_cut = &scene.terrain.mesh_groups;
+    let east = scene
+        .terrain_source
+        .build_cut(
+            igix_core::RenderPosition {
+                x: 200.0,
+                y: 0.0,
+                z: 0.0,
+            },
+            igix_world::TERRAIN_LOD_GRID_SIZE,
+        )
+        .expect("east cut");
+    let tiny = scene
+        .terrain_source
+        .build_cut(
+            igix_core::RenderPosition {
+                x: 0.5,
+                y: 0.0,
+                z: 0.0,
+            },
+            igix_world::TERRAIN_LOD_GRID_SIZE,
+        )
+        .expect("tiny shifted cut");
+
+    assert_ne!(east, *spawn_cut);
+    assert_ne!(tiny, *spawn_cut);
+    assert!(east.iter().any(|group| group.level == 16));
+    assert!(east.iter().any(|group| group.level < 16));
+    assert!(
+        spawn_cut
+            .iter()
+            .filter(|group| group.cell_primary)
+            .map(|group| (group.cell_index, group.level))
+            .ne(east
+                .iter()
+                .filter(|group| group.cell_primary)
+                .map(|group| (group.cell_index, group.level)))
+    );
 }
 
 #[test]

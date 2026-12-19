@@ -1,64 +1,18 @@
-//! Spatial terrain LOD cut over the shared control DAG.
-
-use std::collections::HashMap;
+//! Camera-distance terrain LOD cut over the shared control DAG.
 
 use igix_core::RawPosition;
 use igix_formats_terrain::{TerrainCell as ControlRecord, TerrainControlTree};
 
-use super::{WalkFrame, build_child_frame};
+use super::{MAX_CELL_LEVEL, WalkFrame, build_child_frame};
 use crate::error::WorldError;
-use crate::geometry::AxisAlignedBounds;
+use crate::terrain::source::GeometryBlockData;
 use crate::terrain::{TerrainCell, TerrainDiscardPlacement, cell_geometry};
 
-/// LOD level used for terrain cells near the mission playable region.
-const CORE_LEVEL: u8 = 16;
+/// Maximum control-tree level emitted by the retail terrain LOD traversal.
+const MAX_RENDER_LEVEL: u8 = 16;
 
-/// LOD level used for terrain cells in the outer viewer region.
-const OUTER_LEVEL: u8 = 12;
-
-/// Horizontal margin around mission placements rendered at core detail.
-const CORE_MARGIN: f32 = 400.0;
-
-/// Horizontal margin around mission placements rendered at outer detail.
-const OUTER_MARGIN: f32 = 2500.0;
-
-/// Maximum control-tree traversal depth supported by the recovered layout.
-const MAX_CELL_LEVEL: u8 = 30;
-
-/// Horizontal render bounds used to prune and select terrain LOD cells.
-struct TerrainRegion {
-    /// Core minimum X coordinate in render-local metres.
-    min_x: f32,
-
-    /// Core maximum X coordinate in render-local metres.
-    max_x: f32,
-
-    /// Core minimum Z coordinate in render-local metres.
-    min_z: f32,
-
-    /// Core maximum Z coordinate in render-local metres.
-    max_z: f32,
-}
-
-impl TerrainRegion {
-    /// Expands mission placement bounds into core and outer terrain regions.
-    fn from_bounds(bounds: &AxisAlignedBounds) -> Self {
-        Self {
-            min_x: bounds.min.x.min(0.0) - CORE_MARGIN,
-            max_x: bounds.max.x.max(0.0) + CORE_MARGIN,
-            min_z: bounds.min.z.min(0.0) - CORE_MARGIN,
-            max_z: bounds.max.z.max(0.0) + CORE_MARGIN,
-        }
-    }
-
-    /// Reports whether a terrain cell bounds box overlaps the prism.
-    fn intersects(&self, bounds: &AxisAlignedBounds, margin: f32) -> bool {
-        bounds.max.x >= self.min_x - margin
-            && bounds.min.x <= self.max_x + margin
-            && bounds.max.z >= self.min_z - margin
-            && bounds.min.z <= self.max_z + margin
-    }
-}
+/// Maximum child evaluations per camera cut, matching the recovered traverse cap.
+const MAX_VISITS: usize = 32_768;
 
 /// Horizontal relation between one spatial terrain cell and discard holes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -73,21 +27,29 @@ enum DiscardRelation {
     Contained,
 }
 
-/// Walks the shared control DAG spatially and emits a disjoint LOD cell cut.
+/// Walks the shared control DAG from the camera and emits one disjoint LOD cut.
 pub(crate) fn build_render_cells(
     tree: &TerrainControlTree<'_>,
+    blocks: &[GeometryBlockData],
     discards: &[TerrainDiscardPlacement],
     origin_raw: RawPosition,
-    region_bounds: &AxisAlignedBounds,
-    block_indices: &HashMap<usize, usize>,
+    camera_raw: RawPosition,
+    grid_size: i32,
 ) -> Result<Vec<TerrainCell>, WorldError> {
+    let camera_raw = RawPosition {
+        x: round_raw(camera_raw.x),
+        y: round_raw(camera_raw.y),
+        z: round_raw(camera_raw.z),
+    };
     let mut cut = RenderCut {
         tree,
+        blocks,
         discards,
         origin_raw,
-        region: TerrainRegion::from_bounds(region_bounds),
-        block_indices,
+        camera_raw,
+        grid_size: i64::from(grid_size.max(1)),
         render_cells: Vec::new(),
+        visits: 0,
     };
     let root = WalkFrame {
         index: 1,
@@ -101,15 +63,18 @@ pub(crate) fn build_render_cells(
         },
     };
 
-    cut.visit(root)?;
+    cut.walk(root)?;
 
     Ok(cut.render_cells)
 }
 
-/// Mutable spatial walk state for one terrain render cut.
+/// Mutable camera-distance walk state for one terrain LOD cut.
 struct RenderCut<'a, 'b> {
     /// Shared control tree being walked.
     tree: &'a TerrainControlTree<'b>,
+
+    /// Owned geometry blocks used to resolve control geometry offsets.
+    blocks: &'a [GeometryBlockData],
 
     /// Snapped terrain discard hole placements.
     discards: &'a [TerrainDiscardPlacement],
@@ -117,70 +82,130 @@ struct RenderCut<'a, 'b> {
     /// Player spawn raw origin used for render-local cell bounds.
     origin_raw: RawPosition,
 
-    /// Core and outer horizontal region bounds.
-    region: TerrainRegion,
+    /// Rounded absolute raw camera position driving LOD selection.
+    camera_raw: RawPosition,
 
-    /// Geometry byte-offset to parsed block index lookup.
-    block_indices: &'a HashMap<usize, usize>,
+    /// Scene grid size controlling the distance descent threshold.
+    grid_size: i64,
 
-    /// Accumulated spatial cells in traversal order.
+    /// Accumulated terminal cells in traversal order.
     render_cells: Vec<TerrainCell>,
+
+    /// Number of child evaluations performed so far.
+    visits: usize,
 }
 
 impl RenderCut<'_, '_> {
-    /// Emits one spatial cut cell or descends into its active child slots.
-    fn visit(&mut self, frame: WalkFrame) -> Result<(), WorldError> {
+    /// Walks one spatial control cell and emits its terminal descendants.
+    fn walk(&mut self, frame: WalkFrame) -> Result<(), WorldError> {
         let record = self.tree.cell(frame.index).ok_or_else(|| {
             WorldError::terrain(
                 "terrain/terrain.ctr",
                 format!("render traversal reached out-of-range cell {}", frame.index),
             )
         })?;
-        let (center_local, half_extent, bounds) =
-            cell_geometry(frame.center_raw, frame.level, self.origin_raw)?;
 
-        if !self.region.intersects(&bounds, OUTER_MARGIN - CORE_MARGIN) {
-            return Ok(());
-        }
-
-        let discard = discard_relation(frame.center_raw, frame.level, self.discards);
-
-        if discard == DiscardRelation::Contained {
-            return Ok(());
-        }
-
-        let target_level = if self.region.intersects(&bounds, 0.0) {
-            CORE_LEVEL
-        } else {
-            OUTER_LEVEL
-        };
-        let stop = record.active_mask() == 0
-            || frame.level >= MAX_CELL_LEVEL
-            || (frame.level >= target_level && discard == DiscardRelation::None);
-
-        if stop {
-            self.render_cells.push(render_cell(
-                record,
-                frame,
-                center_local,
-                half_extent,
-                bounds,
-                self.block_indices,
-            ));
+        if record.active_mask() == 0 || frame.level >= MAX_CELL_LEVEL {
+            self.emit(frame, record)?;
 
             return Ok(());
         }
 
         for slot in 0..8 {
+            if self.visits >= MAX_VISITS {
+                return Ok(());
+            }
+
             let Some(child) = build_child_frame(record, &frame, slot, self.tree.cells().len())?
             else {
                 continue;
             };
 
-            self.visit(child)?;
+            self.visits += 1;
+
+            let discard = discard_relation(child.center_raw, child.level, self.discards);
+
+            if discard == DiscardRelation::Contained {
+                continue;
+            }
+
+            let stop_by_distance = child.level > MAX_RENDER_LEVEL - 1
+                || self.grid_size <= child_lod_level(frame.level, &child, &self.camera_raw);
+            let terminal = (stop_by_distance && discard != DiscardRelation::Partial)
+                || child.level >= MAX_CELL_LEVEL;
+
+            if terminal {
+                let child_record = self.tree.cell(child.index).ok_or_else(|| {
+                    WorldError::terrain(
+                        "terrain/terrain.ctr",
+                        format!("render traversal reached out-of-range cell {}", child.index),
+                    )
+                })?;
+
+                self.emit(child, child_record)?;
+            } else {
+                self.walk(child)?;
+            }
         }
 
         Ok(())
+    }
+
+    /// Emits one spatial control cell at its tree depth as terminal geometry.
+    fn emit(&mut self, frame: WalkFrame, record: &ControlRecord<'_>) -> Result<(), WorldError> {
+        let (center_local, half_extent, bounds) =
+            cell_geometry(frame.center_raw, frame.level, self.origin_raw)?;
+        let geometry_offset = record.geometry_offset() as usize;
+        let geometry_block_index = self
+            .blocks
+            .binary_search_by_key(&geometry_offset, |block| block.offset)
+            .map_err(|_| {
+                WorldError::terrain(
+                    "terrain/terrain.cmd",
+                    format!(
+                        "cell {} geometry offset {geometry_offset} is not a block start",
+                        frame.index
+                    ),
+                )
+            })?;
+
+        self.render_cells.push(TerrainCell {
+            index: frame.index,
+            parent: frame.parent,
+            level: frame.level,
+            orientation: frame.orientation,
+            active_mask: record.active_mask(),
+            center_raw: frame.center_raw,
+            center_local,
+            half_extent,
+            bounds,
+            geometry_offset: Some(record.geometry_offset()),
+            geometry_block_index: Some(geometry_block_index),
+            leaf: record.active_mask() == 0,
+        });
+
+        Ok(())
+    }
+}
+
+/// Computes the recovered integer LOD metric for one child cell.
+fn child_lod_level(parent_level: u8, child: &WalkFrame, camera_raw: &RawPosition) -> i64 {
+    let child_half = (1_u64 << (30 - u32::from(child.level))) as f64;
+    let dx = (child.center_raw.x - camera_raw.x).abs();
+    let dy = (child.center_raw.y - camera_raw.y).abs();
+    let dz = (child.center_raw.z - camera_raw.z).abs();
+    let max_abs = dx.max(dy).max(dz);
+    let shift = (24_i32 - i32::from(parent_level)) & 31;
+
+    ((max_abs - child_half) as i64) >> shift
+}
+
+/// Rounds a raw camera coordinate half away from zero like the recovered code.
+fn round_raw(value: f64) -> f64 {
+    if value >= 0.0 {
+        (value + 0.5).floor()
+    } else {
+        (value - 0.5).ceil()
     }
 }
 
@@ -221,33 +246,6 @@ fn discard_relation(
     }
 
     relation
-}
-
-/// Builds one spatial cell instance selected by the terrain LOD cut.
-fn render_cell(
-    record: &ControlRecord<'_>,
-    frame: WalkFrame,
-    center_local: igix_core::RenderPosition,
-    half_extent: f32,
-    bounds: AxisAlignedBounds,
-    block_indices: &HashMap<usize, usize>,
-) -> TerrainCell {
-    let geometry_offset = record.geometry_offset();
-
-    TerrainCell {
-        index: frame.index,
-        parent: frame.parent,
-        level: frame.level,
-        orientation: frame.orientation,
-        active_mask: record.active_mask(),
-        center_raw: frame.center_raw,
-        center_local,
-        half_extent,
-        bounds,
-        geometry_offset: Some(geometry_offset),
-        geometry_block_index: block_indices.get(&(geometry_offset as usize)).copied(),
-        leaf: record.active_mask() == 0,
-    }
 }
 
 #[cfg(test)]
@@ -316,5 +314,45 @@ mod tests {
             discard_relation(parent, 14, &discards),
             DiscardRelation::Partial
         );
+    }
+
+    #[test]
+    fn child_lod_level_matches_retail_shift_formula() {
+        let camera = RawPosition {
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+        };
+        let level_one_child = WalkFrame {
+            index: 2,
+            parent: Some(1),
+            level: 1,
+            orientation: 0,
+            center_raw: RawPosition {
+                x: 536_870_912.0,
+                y: 0.0,
+                z: 0.0,
+            },
+        };
+        let second = WalkFrame {
+            level: 15,
+            center_raw: RawPosition {
+                x: 2_000_000.0,
+                y: 0.0,
+                z: 0.0,
+            },
+            ..level_one_child
+        };
+
+        let first_half = (1_u64 << (30 - 1)) as f64;
+        let first_expected = ((536_870_912.0_f64 - first_half) as i64) >> (24_i32 & 31);
+        let second_half = (1_u64 << (30 - 15)) as f64;
+        let second_expected = ((2_000_000.0_f64 - second_half) as i64) >> ((24_i32 - 14) & 31);
+
+        assert_eq!(
+            child_lod_level(0, &level_one_child, &camera),
+            first_expected
+        );
+        assert_eq!(child_lod_level(14, &second, &camera), second_expected);
     }
 }
