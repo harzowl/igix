@@ -3,6 +3,9 @@
 /// Model section WESL shader implementing Gouraud lighting and vertex fog.
 pub(crate) const MODEL_SHADER: &str = "embedded://igix_render/shaders/model.wesl";
 
+/// Shared terrain vertex shader applying live camera morphing and masks.
+pub(crate) const TERRAIN_VERTEX_SHADER: &str = "embedded://igix_render/shaders/terrain.wesl";
+
 /// Opaque terrain surface shader for one projection/material layer.
 pub(crate) const TERRAIN_BASE_SHADER: &str = "embedded://igix_render/shaders/terrain_base.wgsl";
 

@@ -68,13 +68,14 @@ pub(crate) fn lightmap_material_handle(
     image: &Handle<Image>,
     texture_index: usize,
     state: MaterialDrawState,
+    uniform: TerrainUniform,
     assets: &mut Assets<TerrainLightmapMaterial>,
 ) -> Handle<TerrainLightmapMaterial> {
     if let Some(handle) = handles.get(&texture_index) {
         return handle.clone();
     }
 
-    let handle = assets.add(TerrainLightmapMaterial::new(image.clone(), state));
+    let handle = assets.add(TerrainLightmapMaterial::new(image.clone(), state, uniform));
 
     handles.insert(texture_index, handle.clone());
 

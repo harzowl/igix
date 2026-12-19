@@ -9,8 +9,8 @@ use igix_test_support::corpus_root;
 use igix_world::{PlacementKind, TerrainPass, WorldScene, build_world, load_world};
 
 use support::corpus_checks::{
-    verify_level3_interior_lightmaps, verify_lighting, verify_models, verify_spawn_and_sky,
-    verify_terrain,
+    verify_camera_morph_vertices, verify_level3_interior_lightmaps, verify_lighting, verify_models,
+    verify_spawn_and_sky, verify_terrain,
 };
 
 fn level1_data() -> (DataRoot, MissionData) {
@@ -159,22 +159,10 @@ fn level1_terrain_lod_cut_follows_camera_and_crossfades() {
             igix_world::TERRAIN_LOD_GRID_SIZE,
         )
         .expect("east cut");
-    let tiny = scene
-        .terrain_source
-        .build_cut(
-            igix_core::RenderPosition {
-                x: 0.5,
-                y: 0.0,
-                z: 0.0,
-            },
-            igix_world::TERRAIN_LOD_GRID_SIZE,
-        )
-        .expect("tiny shifted cut");
-
     assert_ne!(east, *spawn_cut);
-    assert_ne!(tiny, *spawn_cut);
     assert!(east.iter().any(|group| group.level == 16));
     assert!(east.iter().any(|group| group.level < 16));
+    verify_camera_morph_vertices(&east);
     assert!(
         spawn_cut
             .iter()

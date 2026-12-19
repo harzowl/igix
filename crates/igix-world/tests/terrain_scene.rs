@@ -159,8 +159,8 @@ fn assert_terrain_cells(scene: &WorldScene) {
     assert_eq!(scene.stats.terrain_triangle_count, 1);
     assert_eq!(scene.stats.terrain_vertex_count, 3);
     assert_eq!(scene.stats.terrain_group_b_vertex_count, 0);
-    assert_eq!(terrain.mesh_groups.len(), 1);
-    assert_eq!(scene.stats.terrain_mesh_group_count, 1);
+    assert_eq!(terrain.mesh_groups.len(), 2);
+    assert_eq!(scene.stats.terrain_mesh_group_count, 2);
 }
 
 fn assert_terrain_mesh(scene: &WorldScene) {
@@ -181,12 +181,12 @@ fn assert_terrain_mesh(scene: &WorldScene) {
             task_index: 0,
         })
     );
-    assert!(group.vertices.iter().all(|vertex| vertex.base_mask == 255));
+    assert!(group.vertices.iter().all(|vertex| vertex.mask_mode == 1));
     assert!(
         group
             .vertices
             .iter()
-            .all(|vertex| vertex.secondary_mask == 0)
+            .all(|vertex| vertex.morph_unit > 0.0 && vertex.morph_displacement == 0.0)
     );
     assert!(approx(group.vertices[0].base_uv.u, 1.0 / 256.0));
     assert!(approx(group.vertices[0].lightmap_uv.u, 0.5 / 16.0));
@@ -246,5 +246,5 @@ fn assert_terrain_tables(scene: &WorldScene) {
     assert_eq!(scene.stats.lightmap_texture_count, 1);
     assert_eq!(scene.stats.sky_layer_count, 1);
     assert_eq!(scene.stats.sky_texture_count, 1);
-    assert_eq!(scene.stats.terrain_mesh_triangle_count, 1);
+    assert_eq!(scene.stats.terrain_mesh_triangle_count, 2);
 }

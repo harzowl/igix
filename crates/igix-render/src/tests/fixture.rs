@@ -267,6 +267,11 @@ fn terrain_vertex(index: f32) -> TerrainMeshVertex {
             y: 0.0,
             z: index * 0.5,
         },
+        coarse_position: RenderPosition {
+            x: index,
+            y: 0.0,
+            z: index * 0.5,
+        },
         normal: SceneNormal {
             x: 0.0,
             y: 1.0,
@@ -276,16 +281,21 @@ fn terrain_vertex(index: f32) -> TerrainMeshVertex {
             u: index * 0.25,
             v: index * 0.5,
         },
-        secondary_uv: TextureCoordinate {
-            u: index * 0.75,
-            v: index * 0.25,
-        },
         lightmap_uv: TextureCoordinate {
             u: index * 0.125,
             v: index * 0.375,
         },
-        base_mask: 255,
-        secondary_mask: 0,
+        morph_origin: RenderPosition {
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+        },
+        morph_unit: 0.75,
+        morph_displacement: 0.25,
+        mask_mode: 1,
+        uv_scale: 0.5,
+        uv_axis_mode: 2,
+        lightmap_uv_scale: 0.25,
     }
 }
 

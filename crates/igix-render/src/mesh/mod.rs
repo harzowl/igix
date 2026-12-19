@@ -183,22 +183,33 @@ pub(crate) fn terrain_batch_mesh(groups: &[&TerrainMeshGroup], pass: TerrainPass
         let base = buffers.len();
 
         for vertex in &group.vertices {
-            buffers.push_geometry(vertex.position, vertex.normal);
+            let coarse = vertex.coarse_position;
+
+            buffers.push_geometry(
+                vertex.position,
+                SceneNormal {
+                    x: coarse.x,
+                    y: coarse.y,
+                    z: coarse.z,
+                },
+            );
 
             if pass == TerrainPass::Lightmap {
                 buffers.push_uv_a(vertex.lightmap_uv.u, vertex.lightmap_uv.v);
-                buffers.push_uv_b(0.0, 0.0);
-                buffers.push_colour([1.0, 1.0, 1.0, 1.0]);
+                buffers.push_colour([1.0, vertex.morph_displacement, 0.0, 0.0]);
+                buffers.push_uv_b(vertex.lightmap_uv_scale, 0.0);
             } else {
                 buffers.push_uv_a(vertex.base_uv.u, vertex.base_uv.v);
-                buffers.push_uv_b(vertex.secondary_uv.u, vertex.secondary_uv.v);
                 buffers.push_colour([
-                    f32::from(vertex.base_mask) / 255.0,
-                    f32::from(vertex.secondary_mask) / 255.0,
-                    1.0,
-                    1.0,
+                    f32::from(vertex.mask_mode),
+                    vertex.morph_displacement,
+                    0.0,
+                    0.0,
                 ]);
+                buffers.push_uv_b(vertex.uv_scale, f32::from(vertex.uv_axis_mode));
             }
+
+            buffers.push_tangent(vertex.morph_origin, vertex.morph_unit);
         }
 
         indices.extend(
@@ -223,10 +234,13 @@ struct VertexBuffers {
     /// Primary texture UV pairs.
     uv_a: Vec<[f32; 2]>,
 
-    /// Secondary texture UV pairs.
+    /// Secondary texture UV or morph-parameter pairs.
     uv_b: Vec<[f32; 2]>,
 
-    /// Normalized RGBA vertex colours.
+    /// Terrain morph origin points stored in the tangent slot.
+    tangents: Vec<[f32; 4]>,
+
+    /// Normalized RGBA vertex colours or terrain mask mode codes.
     colours: Vec<[f32; 4]>,
 }
 
@@ -238,6 +252,7 @@ impl VertexBuffers {
             normals: Vec::with_capacity(capacity),
             uv_a: Vec::with_capacity(capacity),
             uv_b: Vec::with_capacity(capacity),
+            tangents: Vec::new(),
             colours: Vec::with_capacity(capacity),
         }
     }
@@ -263,6 +278,12 @@ impl VertexBuffers {
         self.uv_b.push([u, v]);
     }
 
+    /// Appends one terrain morph origin and cell scale tangent-slot value.
+    fn push_tangent(&mut self, origin: RenderPosition, morph_unit: f32) {
+        self.tangents
+            .push([origin.x, origin.y, origin.z, morph_unit]);
+    }
+
     /// Appends one normalized RGBA vertex colour.
     fn push_colour(&mut self, colour: [f32; 4]) {
         self.colours.push(colour);
@@ -271,11 +292,17 @@ impl VertexBuffers {
     /// Builds the triangle-list mesh with the supplied index buffer.
     fn finish(self, indices: Vec<u32>) -> Mesh {
         let mut mesh = empty_triangle_mesh();
+        let has_tangents = self.tangents.len() == self.positions.len();
 
         mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, self.positions);
         mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, self.normals);
         mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, self.uv_a);
         mesh.insert_attribute(Mesh::ATTRIBUTE_UV_1, self.uv_b);
+
+        if has_tangents {
+            mesh.insert_attribute(Mesh::ATTRIBUTE_TANGENT, self.tangents);
+        }
+
         mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, self.colours);
         mesh.insert_indices(Indices::U32(indices));
 

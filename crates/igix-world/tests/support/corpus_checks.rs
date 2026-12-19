@@ -341,18 +341,29 @@ fn verify_terrain_winding(terrain: &igix_world::TerrainScene) {
     );
 }
 
+pub fn verify_camera_morph_vertices(groups: &[igix_world::TerrainMeshGroup]) {
+    assert!(groups.iter().any(|group| {
+        group.vertices.iter().any(|vertex| {
+            vertex.position != vertex.coarse_position
+                || vertex.morph_displacement != 0.0
+                || vertex.morph_unit > 0.0
+        })
+    }));
+}
+
 pub fn verify_terrain_masks(terrain: &igix_world::TerrainScene) {
-    assert!(
-        terrain
-            .mesh_groups
-            .iter()
-            .any(|group| { group.vertices.iter().any(|vertex| vertex.base_mask == 255) })
-    );
     assert!(terrain.mesh_groups.iter().any(|group| {
         group
             .vertices
             .iter()
-            .any(|vertex| vertex.base_mask > 0 && vertex.base_mask < 255)
+            .any(|vertex| vertex.mask_mode == 1 || vertex.mask_mode == 3)
+    }));
+    verify_camera_morph_vertices(&terrain.mesh_groups);
+    assert!(terrain.mesh_groups.iter().any(|group| {
+        group
+            .vertices
+            .iter()
+            .any(|vertex| vertex.mask_mode == 2 || vertex.mask_mode == 4 || vertex.mask_mode == 5)
     }));
     assert!(
         terrain

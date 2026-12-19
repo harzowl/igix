@@ -172,7 +172,14 @@ fn spawn_terrain(
         let key = TerrainDrawKey::new(draw.pass, draw.texture_index);
         let entity = spawn_terrain_draw(context, draw, mesh.clone(), images, &mut caches);
 
-        spawned_draws.insert(key, TerrainDrawSlot { entity, mesh });
+        spawned_draws.insert(
+            key,
+            TerrainDrawSlot {
+                entity,
+                mesh,
+                fingerprint: 0,
+            },
+        );
     }
 
     spawn_terrain_fog(context, fog, fog_mesh.clone());
@@ -223,7 +230,7 @@ fn spawn_terrain_draw(
                 draw.texture_index,
                 images,
                 &mut context.terrain_lightmap_materials,
-                |texture| TerrainLightmapMaterial::new(texture, draw.state),
+                |texture| TerrainLightmapMaterial::new(texture, draw.state, caches.uniform),
             );
 
             spawn_terrain_entity(context, mesh, handle)

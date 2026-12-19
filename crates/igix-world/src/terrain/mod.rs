@@ -169,26 +169,41 @@ pub struct TerrainLightmapBinding {
 /// One vertex in a cell/material terrain render group.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TerrainMeshVertex {
-    /// Render-local vertex position in metres.
+    /// Render-local vertex position at morph weight zero.
     pub position: RenderPosition,
+
+    /// Render-local vertex position at morph weight one.
+    pub coarse_position: RenderPosition,
 
     /// Normalized engine-space vertex normal.
     pub normal: crate::geometry::SceneNormal,
 
-    /// Primary projection-B texture coordinate used by the base pass.
+    /// Primary texture coordinate for this layer group.
     pub base_uv: TextureCoordinate,
-
-    /// Secondary projection-A texture coordinate retained for layer state.
-    pub secondary_uv: TextureCoordinate,
 
     /// Multiplicative lightmap coordinate when a lightmap covers the cell.
     pub lightmap_uv: TextureCoordinate,
 
-    /// White/black vertex mask for the group's base or additive pass.
-    pub base_mask: u8,
+    /// Render-local reference position used to compute the live morph weight.
+    pub morph_origin: RenderPosition,
 
-    /// Secondary-layer mask weight retained for secondary projection state.
-    pub secondary_mask: u8,
+    /// Raw-unit morph scale converted to metres for this vertex's cell level.
+    pub morph_unit: f32,
+
+    /// Reference group-A heightmap displacement in metres for level 14.
+    pub morph_displacement: f32,
+
+    /// Crossfade mask formula mode evaluated by the terrain vertex shader.
+    pub mask_mode: u8,
+
+    /// Surface projection UV scale per render-local metre of movement.
+    pub uv_scale: f32,
+
+    /// Surface projection axis selection mode for live UV recomputation.
+    pub uv_axis_mode: u8,
+
+    /// Lightmap projection scale per render-local metre of movement.
+    pub lightmap_uv_scale: f32,
 }
 
 /// One cell/material draw group for the terrain base or additive pass.
