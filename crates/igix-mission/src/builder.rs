@@ -23,9 +23,11 @@ use crate::placements::{
 use crate::schema::{TaskDeclaration, TaskKind, schema_value_count, task_kind};
 use crate::static_objects::{
     ExplodeObjectRecord, FenceRecord, SecurityCameraRecord, SplineObjRecord,
-    SplineObjWaypointRecord, SwitchRecord, TerminalRecord, WireRecord, extract_explode_object,
-    extract_fence, extract_security_camera, extract_spline_obj, extract_spline_waypoint,
-    extract_switch, extract_terminal, extract_wire,
+    SplineObjWaypointRecord, StaticModelKind, StaticModelRecord, SwitchRecord, TerminalRecord,
+    WireRecord, extract_explode_object, extract_fence, extract_security_camera,
+    extract_simple_static_model, extract_spline_obj, extract_spline_waypoint,
+    extract_static_alarm_light, extract_static_cabinet, extract_static_model_pair, extract_switch,
+    extract_terminal, extract_wire,
 };
 use crate::terrain::{TerrainTables, extract_material, extract_tile_map};
 use crate::value::{TaskHeader, value_int, value_string};
@@ -121,6 +123,9 @@ pub(crate) struct Builder {
 
     /// Typed SplineObjWaypoint projections in task order.
     spline_waypoints: Vec<SplineObjWaypointRecord>,
+
+    /// Typed additional static model-family placements in task order.
+    static_models: Vec<StaticModelRecord>,
 }
 
 impl Builder {
@@ -157,6 +162,7 @@ impl Builder {
             security_cameras: Vec::new(),
             spline_objects: Vec::new(),
             spline_waypoints: Vec::new(),
+            static_models: Vec::new(),
         }
     }
 
@@ -201,6 +207,7 @@ impl Builder {
             security_cameras: self.security_cameras,
             spline_objects: self.spline_objects,
             spline_waypoints: self.spline_waypoints,
+            static_models: self.static_models,
         }
     }
 
@@ -282,7 +289,36 @@ impl Builder {
             "SplineObjWaypoint" => self
                 .spline_waypoints
                 .push(extract_spline_waypoint(call, header)?),
-            _ => {}
+            "AlarmLight" => self
+                .static_models
+                .push(extract_static_alarm_light(call, header)?),
+            "Cabinet" => self
+                .static_models
+                .push(extract_static_cabinet(call, header)?),
+            _ => self.add_extra_static_model(call, type_name, header)?,
+        }
+
+        Ok(())
+    }
+
+    /// Dispatches remaining static model task families by shared field layout.
+    fn add_extra_static_model(
+        &mut self,
+        call: &RecordedCall,
+        type_name: &str,
+        header: TaskHeader,
+    ) -> Result<(), MissionError> {
+        if let Some(kind) = pair_static_model_kind(type_name) {
+            self.static_models
+                .push(extract_static_model_pair(call, type_name, header, kind)?);
+        } else if let Some((kind, model_field)) = simple_static_model_spec(type_name) {
+            self.static_models.push(extract_simple_static_model(
+                call,
+                type_name,
+                header,
+                kind,
+                model_field,
+            )?);
         }
 
         Ok(())
@@ -379,6 +415,31 @@ impl Builder {
         self.terrain.materials.push(material);
 
         Ok(())
+    }
+}
+
+/// Maps task types sharing Position/Orientation/Model/Destroyed model fields.
+fn pair_static_model_kind(type_name: &str) -> Option<StaticModelKind> {
+    match type_name {
+        "Generator" => Some(StaticModelKind::Generator),
+        "AlarmControl" => Some(StaticModelKind::AlarmControl),
+        "GenericTBA" => Some(StaticModelKind::GenericTba),
+        "PlaceExplosiveTBA" => Some(StaticModelKind::PlaceExplosiveTba),
+        "Radio" => Some(StaticModelKind::Radio),
+        "SCameraControl" => Some(StaticModelKind::CameraControl),
+        "Siren" => Some(StaticModelKind::Siren),
+        _ => None,
+    }
+}
+
+/// Maps task types with standard Position/Orientation plus one model field.
+fn simple_static_model_spec(type_name: &str) -> Option<(StaticModelKind, &'static str)> {
+    match type_name {
+        "Elevator" => Some((StaticModelKind::Elevator, "Model")),
+        "GenericPickup" => Some((StaticModelKind::GenericPickup, "Model")),
+        "RotatingObject" => Some((StaticModelKind::RotatingObject, "Model")),
+        "StationaryGun" => Some((StaticModelKind::StationaryGun, "Holder model")),
+        _ => None,
     }
 }
 

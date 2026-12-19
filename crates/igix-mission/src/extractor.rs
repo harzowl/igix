@@ -15,7 +15,7 @@ use crate::placements::{Building, Door, EditRigidObj, HumanPlayerSpawn};
 use crate::schema::{TaskDeclaration, parse_declaration};
 use crate::static_objects::{
     ExplodeObjectRecord, FenceRecord, SecurityCameraRecord, SplineObjRecord,
-    SplineObjWaypointRecord, SwitchRecord, TerminalRecord, WireRecord,
+    SplineObjWaypointRecord, StaticModelRecord, SwitchRecord, TerminalRecord, WireRecord,
 };
 use crate::terrain::TerrainTables;
 use crate::value::{value_int, value_string};
@@ -162,6 +162,9 @@ pub struct MissionData {
 
     /// Typed SplineObjWaypoint tasks.
     pub spline_waypoints: Vec<SplineObjWaypointRecord>,
+
+    /// Typed additional static model-family placements in task order.
+    pub static_models: Vec<StaticModelRecord>,
 }
 
 impl MissionData {
