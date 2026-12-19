@@ -15,3 +15,7 @@ Existing reverse-engineering and recovery references may be read to establish ob
 ## Licence
 
 IGIX's original code and documentation are licensed under GPL-3.0-or-later. The licence text is in `LICENSE`. This licence covers only IGIX's original work and cannot grant rights in the game, its assets or its trademarks.
+
+## Third-party assets
+
+- **Alexandria font**: `crates/igix-host/src/runtime/fonts/alexandria.ttf` is Copyright 1990 by Hank Gillette and released as free by the author; the accompanying notice is in `crates/igix-host/src/runtime/fonts/Alexandria.txt`. It is embedded unmodified in the viewer binary for HUD text and is separate from IGIX's GPL-3.0-or-later work.
