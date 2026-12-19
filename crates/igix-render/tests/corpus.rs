@@ -40,7 +40,9 @@ fn level1_render_scene_plan_matches_world_invariants() {
 
     let spawn = scene.spawn_camera_transform();
 
-    assert!(spawn.translation.length() < 1.0e-5);
+    assert!(spawn.translation.x.abs() < 1.0e-5);
+    assert!((spawn.translation.y - 0.69).abs() < 1.0e-5);
+    assert!(spawn.translation.z.abs() < 1.0e-5);
     assert!(
         scene
             .provisional_markers()
