@@ -6,7 +6,7 @@ Terrain assets are split across five files: `.ctr` control cells, `.cmd` packed 
 
 Cells are 32-byte little-endian records: eight `u16` child indices at `+0x00`, eight rotation bytes at `+0x10`, active-child mask at `+0x18`, and a `u32` `.cmd` byte offset at `+0x1c`. Cell 0 is unused and cell 1 is the root. Child bounds and rotation values (`0..7`) are validated only for slots whose active-mask bit is set; inactive child and rotation bytes are preserved raw. `TerrainControlTree::validate_geometry` checks every cell offset addresses a parsed block start.
 
-Level14 uses a different 44-byte cell variant not decoded here; documented 32-byte cells cover the level1 target and levels 1–13.
+Level14 uses a 44-byte cell stride that does not expose usable `.cmd` geometry offsets through the 32-byte layout; the parser rejects it and world assembly loads such a level with no drawable terrain. The documented 32-byte cells cover level1 and levels 1–13.
 
 ## Packed geometry (`.cmd`)
 
