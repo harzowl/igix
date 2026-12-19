@@ -5,8 +5,8 @@ use igix_qvm::{RecordedCall, Value};
 use crate::{ColorRgb, ObjectPosition, OrientationAngles};
 
 use super::{
-    declaration_call, extract_with, float, ident, int, material_call, string, task_call,
-    tile_map_call, unit, valid_building_fields,
+    declaration_call, extract_with, float, ident, int, manifest_call, material_call, string,
+    task_call, tile_map_call, unit, valid_building_fields,
 };
 
 fn light_category(ambient: f32, fog: f32, density: f32, link: i32) -> Vec<Value> {
@@ -127,6 +127,17 @@ fn extracts_manifest_declarations_and_lossless_raw_tasks() {
     assert_eq!(data.raw_tasks[1].type_name, "MysteryTask");
     assert_eq!(data.raw_tasks[1].arguments.len(), 5);
     assert_eq!(data.raw_tasks[1].arguments[3], string("kept"));
+}
+
+#[test]
+fn manifest_accepts_undefined_next_mission_sentinel() {
+    let mut manifest = manifest_call();
+
+    manifest.arguments[4] = ident("MISSION_NEXT_MISSION_UNDEFINED");
+
+    let data = crate::MissionData::extract(&[manifest]).expect("sentinel manifest");
+
+    assert_eq!(data.manifest.next_mission_id, -1);
 }
 
 #[test]

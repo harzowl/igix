@@ -32,7 +32,7 @@ pub struct MissionManifest {
     /// Localization key for the mission description.
     pub description_key: String,
 
-    /// Next mission id from DefineMission argument four.
+    /// Next mission id from DefineMission argument four; `-1` for the undefined sentinel.
     pub next_mission_id: i32,
 
     /// Confirmed level resource path from argument five.
@@ -243,7 +243,14 @@ pub(crate) fn parse_define_mission(call: &RecordedCall) -> Result<MissionManifes
         call.pc,
         "DefineMission.description",
     )?;
-    let next_mission_id = value_int(&arguments[4], &call.script, call.pc, "DefineMission.nextId")?;
+    let next_mission_id = match &arguments[4] {
+        Value::Identifier { name }
+            if name.eq_ignore_ascii_case("MISSION_NEXT_MISSION_UNDEFINED") =>
+        {
+            -1
+        }
+        value => value_int(value, &call.script, call.pc, "DefineMission.nextId")?,
+    };
     let (level_resource_path, common_resource_path) = parse_manifest_paths(call, arguments)?;
     let picture_resource = value_string(
         &arguments[10],
