@@ -6,10 +6,9 @@ use bevy::input::mouse::{
     AccumulatedMouseMotion, AccumulatedMouseScroll, MouseScrollPixelsPerLine,
 };
 use bevy::prelude::{
-    KeyCode, Local, Query, Res, ResMut, Single, Text, Time, Transform, Visibility, With,
+    KeyCode, Local, Projection, Query, Res, ResMut, Single, Text, Time, Transform, Visibility, With,
 };
-use igix_core::RenderPosition;
-use igix_render::camera_transform;
+use igix_render::{baseline_fov_y_radians, camera_transform};
 
 use crate::camera::CameraInput;
 use crate::gameplay::ViewerGameplay;
@@ -40,26 +39,22 @@ pub(crate) fn update_viewer_motion(
     inputs: MotionResources<'_>,
     gameplay: Option<Res<ViewerGameplay>>,
     mut camera_transform_query: Single<&mut Transform, With<ViewerCamera>>,
+    mut projection_query: Single<&mut Projection, With<ViewerCamera>>,
 ) {
     let _span = tracing::trace_span!("host_viewer_motion").entered();
     let delta_seconds = inputs.time.delta_secs();
+    let baseline_fov = baseline_fov_y_radians();
 
     if let Some(gameplay) = gameplay.as_deref()
         && !gameplay.free_fly
     {
         state.timing.sample(delta_seconds);
 
-        let pose = gameplay.render_camera_pose();
-        let position = RenderPosition {
-            x: pose.position.x as f32,
-            y: pose.position.y as f32,
-            z: pose.position.z as f32,
-        };
-        let yaw = (pose.direction.x as f32).atan2(pose.direction.z as f32);
-        let pitch = (pose.direction.y as f32).clamp(-1.0, 1.0).asin();
+        let view = gameplay.render_camera();
 
-        state.camera.set_pose(position, yaw, pitch);
-        **camera_transform_query = camera_transform(position, yaw, pitch);
+        state.camera.set_pose(view.position, view.yaw, view.pitch);
+        **camera_transform_query = view.transform;
+        set_vertical_fov(&mut projection_query, baseline_fov * view.fov_scale);
 
         return;
     }
@@ -80,6 +75,18 @@ pub(crate) fn update_viewer_motion(
     );
 
     **camera_transform_query = transform;
+    set_vertical_fov(&mut projection_query, baseline_fov);
+}
+
+/// Applies one vertical field of view to the host perspective projection.
+fn set_vertical_fov(projection: &mut Projection, fov_radians: f32) {
+    if let Projection::Perspective(perspective) = projection {
+        let clamped = fov_radians.clamp(0.01, std::f32::consts::PI - 0.01);
+
+        if (perspective.fov - clamped).abs() > f32::EPSILON {
+            perspective.fov = clamped;
+        }
+    }
 }
 
 /// Samples keys, relative mouse motion and wheel notches into one camera input.

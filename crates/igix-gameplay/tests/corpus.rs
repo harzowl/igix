@@ -149,12 +149,20 @@ fn level1_gameplay_session_builds_and_steps() {
     let mut gameplay =
         igix_gameplay::GameplaySession::load(&data_root, &mission_path, spawn_point, 45.0)
             .expect("load gameplay session");
+
+    assert_eq!(gameplay.tick(), 0);
+
+    let _ = gameplay
+        .step(&PlayerInput::default(), &[], &CollisionWorld::default())
+        .expect("first session step");
     let result = gameplay
         .step(&PlayerInput::default(), &[], &CollisionWorld::default())
         .expect("step session");
 
-    assert_eq!(gameplay.tick(), 1);
-    assert!(result.flow.tick >= 1);
+    assert_eq!(gameplay.tick(), 2);
+    assert_eq!(result.flow.tick, 2);
+    assert!(gameplay.cutscene_active());
+    assert!(gameplay.cutscene_camera_pose().is_some());
     assert_eq!(gameplay.ai_mission_script_count(), 37);
     assert_eq!(gameplay.ai_common_script_count(), 9);
     assert_eq!(gameplay.ai_script_count(), 29);

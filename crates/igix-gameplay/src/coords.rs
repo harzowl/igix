@@ -51,3 +51,12 @@ pub(crate) fn object_to_local(
         origin_engine,
     )
 }
+
+/// Converts one render-local gameplay point back into raw mission coordinates.
+pub(crate) fn local_to_raw(position: WorldVector, origin_engine: EnginePosition) -> [f64; 3] {
+    let x = origin_engine.x + position.x;
+    let y = origin_engine.y + position.y;
+    let z = origin_engine.z + position.z;
+
+    [x * 4096.0, -z * 4096.0, y * 4096.0]
+}

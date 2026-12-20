@@ -156,6 +156,22 @@ pub struct ObjectModelSelection {
     pub model: Option<String>,
 }
 
+/// Interpolated cutscene camera pose in render-local engine space.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CutsceneCameraPose {
+    /// Render-local camera position in metres.
+    pub position: WorldVector,
+
+    /// Unit camera forward direction in render-local engine space.
+    pub forward: WorldVector,
+
+    /// Unit camera up direction in render-local engine space.
+    pub up: WorldVector,
+
+    /// Field-of-view multiplier relative to the baseline projection.
+    pub fov_scale: f64,
+}
+
 /// Render-local elevator transform and floor state at one mission tick.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ElevatorPose {

@@ -2,13 +2,33 @@
 
 use bevy::input::ButtonInput;
 use bevy::input::mouse::AccumulatedMouseMotion;
-use bevy::prelude::{KeyCode, MouseButton, Res, ResMut, Resource, Time};
+use bevy::prelude::{KeyCode, MouseButton, Res, ResMut, Resource, Time, Transform};
+use igix_core::RenderPosition;
 use igix_gameplay::GameplaySession;
 use igix_gameplay::flow::MissionFlowOutcome;
-use igix_gameplay::player::{CameraPose, CollisionWorld, PlayerInput};
+use igix_gameplay::player::{CameraPose, CollisionWorld, PlayerInput, WorldVector};
+use igix_render::{DynamicTaskPoses, camera_transform, camera_transform_from_basis};
 
 use crate::pause::PauseMenuState;
 use crate::runtime::ViewerState;
+
+/// Resolved host camera transform and field-of-view multiplier for one frame.
+pub(crate) struct RenderCamera {
+    /// Bevy camera transform from the active gameplay or cutscene pose.
+    pub(crate) transform: Transform,
+
+    /// Render-local camera position for runtime state synchronization.
+    pub(crate) position: RenderPosition,
+
+    /// Camera yaw in radians for free-fly and debug state.
+    pub(crate) yaw: f32,
+
+    /// Camera pitch in radians for free-fly and debug state.
+    pub(crate) pitch: f32,
+
+    /// Field-of-view multiplier relative to the baseline projection.
+    pub(crate) fov_scale: f32,
+}
 
 /// Bevy resource wrapping the Bevy-free integrated gameplay session.
 #[derive(Resource, Debug)]
@@ -81,11 +101,56 @@ impl ViewerGameplay {
     pub(crate) fn render_camera_pose(&self) -> CameraPose {
         self.session.camera_pose_with_world(&self.collision)
     }
+
+    /// Returns the current gameplay or active cutscene camera frame.
+    pub(crate) fn render_camera(&self) -> RenderCamera {
+        if let Some(pose) = self.session.cutscene_camera_pose() {
+            let position = RenderPosition {
+                x: pose.position.x as f32,
+                y: pose.position.y as f32,
+                z: pose.position.z as f32,
+            };
+            let forward = [
+                pose.forward.x as f32,
+                pose.forward.y as f32,
+                pose.forward.z as f32,
+            ];
+            let up = [pose.up.x as f32, pose.up.y as f32, pose.up.z as f32];
+            let yaw = forward[0].atan2(forward[2]);
+            let pitch = forward[1].clamp(-1.0, 1.0).asin();
+
+            return RenderCamera {
+                transform: camera_transform_from_basis(position, forward, up),
+                position,
+                yaw,
+                pitch,
+                fov_scale: pose.fov_scale.clamp(0.01, 10.0) as f32,
+            };
+        }
+
+        let pose = self.render_camera_pose();
+        let position = RenderPosition {
+            x: pose.position.x as f32,
+            y: pose.position.y as f32,
+            z: pose.position.z as f32,
+        };
+        let yaw = (pose.direction.x as f32).atan2(pose.direction.z as f32);
+        let pitch = (pose.direction.y as f32).clamp(-1.0, 1.0).asin();
+
+        RenderCamera {
+            transform: camera_transform(position, yaw, pitch),
+            position,
+            yaw,
+            pitch,
+            fov_scale: 1.0,
+        }
+    }
 }
 
 /// Maps keyboard input, handles hotkeys and advances gameplay each frame.
 pub(crate) fn update_gameplay(
     gameplay: Option<ResMut<ViewerGameplay>>,
+    dynamic_poses: Option<Res<DynamicTaskPoses>>,
     keys: Res<ButtonInput<KeyCode>>,
     mouse: Option<Res<ButtonInput<MouseButton>>>,
     motion: Res<AccumulatedMouseMotion>,
@@ -110,7 +175,12 @@ pub(crate) fn update_gameplay(
         return;
     }
 
-    if state.input.input_active() && state.input.captured() {
+    let cutscene_active = gameplay.session.cutscene_active();
+    gameplay
+        .session
+        .set_break_cutscene_key(cutscene_active && keys.pressed(KeyCode::Escape));
+
+    if state.input.input_active() && state.input.captured() && !cutscene_active {
         let sensitivity = gameplay.look_sensitivity_degrees;
 
         gameplay.session.look(
@@ -127,12 +197,32 @@ pub(crate) fn update_gameplay(
     let input = sample_input(&keys, fire, captured);
     let gameplay = &mut *gameplay;
 
+    apply_dynamic_task_poses(gameplay, dynamic_poses.as_deref());
+
     tracing::trace_span!("gameplay_update").in_scope(|| {
         let _ = gameplay
             .session
             .advance(time.delta_secs_f64(), &input, &[], &gameplay.collision);
         gameplay.refresh_status();
     });
+}
+
+/// Copies renderer-published dynamic task positions into the gameplay flow runtime.
+fn apply_dynamic_task_poses(gameplay: &mut ViewerGameplay, poses: Option<&DynamicTaskPoses>) {
+    let Some(poses) = poses else {
+        return;
+    };
+
+    for pose in poses.poses() {
+        gameplay.session.set_task_position_by_raw_index(
+            pose.raw_task_index,
+            WorldVector::new(
+                f64::from(pose.position.x),
+                f64::from(pose.position.y),
+                f64::from(pose.position.z),
+            ),
+        );
+    }
 }
 
 /// Applies F2/F3/Enter hotkeys to one gameplay resource.

@@ -12,8 +12,26 @@ pub(crate) fn level_session(level: &str) -> GameplaySession {
     let root = DataRoot::open(corpus_root()).expect("open corpus root");
     let mission_path = MissionPath::parse(level).expect("mission path");
 
-    GameplaySession::load(&root, &mission_path, WorldVector::new(0.0, 0.0, 0.0), 0.0)
-        .expect("level session")
+    let mut session =
+        GameplaySession::load(&root, &mission_path, WorldVector::new(0.0, 0.0, 0.0), 0.0)
+            .expect("level session");
+
+    skip_intro(&mut session);
+
+    session
+}
+
+/// Releases scripted intro cutscenes through the mission break-key path.
+fn skip_intro(session: &mut GameplaySession) {
+    session.set_break_cutscene_key(true);
+
+    for _ in 0..4 {
+        session
+            .step(&PlayerInput::default(), &[], &CollisionWorld::default())
+            .expect("skip intro step");
+    }
+
+    session.set_break_cutscene_key(false);
 }
 
 /// Resolves one loaded weapon id by authored script constant.

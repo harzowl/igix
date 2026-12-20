@@ -7,7 +7,7 @@ use igix_world::PlayerSpawn;
 
 use crate::camera::{
     CameraSnapshot, baseline_fov_y_radians, baseline_projection, camera_transform,
-    spawn_camera_transform,
+    camera_transform_from_basis, spawn_camera_transform,
 };
 use crate::tests::approx;
 
@@ -49,6 +49,36 @@ fn camera_transform_faces_yaw_direction_with_level_horizon() {
     assert!(approx(forward.x, 1.0) && approx(forward.y, 0.0) && approx(forward.z, 0.0));
     assert!(approx(right.z, 1.0) && approx(right.x, 0.0));
     assert!(approx(up.y, 1.0));
+}
+
+#[test]
+fn basis_camera_transform_matches_yaw_pitch_camera_axes() {
+    let position = RenderPosition {
+        x: 1.0,
+        y: 2.0,
+        z: 3.0,
+    };
+    let yaw = 0.7_f32;
+    let pitch = -0.2_f32;
+    let yaw_transform = camera_transform(position, yaw, pitch);
+    let forward = yaw_transform.rotation * Vec3::NEG_Z;
+    let expected_up = yaw_transform.rotation * Vec3::Y;
+    let basis_transform =
+        camera_transform_from_basis(position, forward.to_array(), expected_up.to_array());
+    let basis_forward = basis_transform.rotation * Vec3::NEG_Z;
+    let basis_right = basis_transform.rotation * Vec3::X;
+    let basis_up = basis_transform.rotation * Vec3::Y;
+    let expected_right = yaw_transform.rotation * Vec3::X;
+
+    assert!(approx(basis_transform.translation.x, 1.0));
+    assert!(approx(basis_transform.translation.y, 2.0));
+    assert!(approx(basis_transform.translation.z, 3.0));
+
+    for axis in 0..3 {
+        assert!(approx(basis_forward[axis], forward[axis]));
+        assert!(approx(basis_right[axis], expected_right[axis]));
+        assert!(approx(basis_up[axis], expected_up[axis]));
+    }
 }
 
 #[test]

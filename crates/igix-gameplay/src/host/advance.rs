@@ -31,7 +31,8 @@ impl GameplaySession {
             0.0
         };
         let disabled_input = PlayerInput::default();
-        let active_input = if self.flow.player_input_enabled() {
+        let accepting_input = self.flow.player_input_enabled() && !self.flow.cutscene_active();
+        let active_input = if accepting_input {
             input
         } else {
             &disabled_input
@@ -51,7 +52,7 @@ impl GameplaySession {
         tracing::trace_span!("player_pickups").in_scope(|| self.collect_pickups())?;
 
         tracing::trace_span!("player_weapons").in_scope(|| {
-            if !self.flow.player_input_enabled() || player.hud.health <= 0.0 {
+            if !accepting_input || player.hud.health <= 0.0 {
                 self.advance_player_weapon(&PlayerInput::default(), world)
             } else {
                 self.advance_player_weapon(active_input, world)
@@ -77,6 +78,7 @@ impl GameplaySession {
         tracing::trace_span!("scamera_detection")
             .in_scope(|| self.update_scamera_detection(player.camera.position, world))?;
         self.publish_area_occupants();
+        self.sync_flow_task_positions(player.camera.position);
 
         let (_outcome, transitions) =
             tracing::trace_span!("flow_advance").in_scope(|| self.flow.advance(delta))?;
@@ -95,5 +97,29 @@ impl GameplaySession {
             effects: self.effects.descriptors(),
             living_ai: self.living_ai(),
         })
+    }
+
+    /// Publishes current actor task positions for cutscene target and link references.
+    fn sync_flow_task_positions(&mut self, player_position: crate::player::WorldVector) {
+        for record in &self.mission.human_players {
+            self.flow
+                .set_task_position(record.header.task_id, player_position);
+        }
+
+        let mut updates = Vec::new();
+
+        for agent in &self.ai {
+            if agent.soldier_task_id >= 0 {
+                updates.push((agent.soldier_task_id, agent.position));
+            }
+
+            if agent.ai_task_id >= 0 {
+                updates.push((agent.ai_task_id, agent.position));
+            }
+        }
+
+        for (task_id, position) in updates {
+            self.flow.set_task_position(task_id, position);
+        }
     }
 }

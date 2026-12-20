@@ -2347,11 +2347,15 @@ id = "gameplay.mission.flow_runtime"
 title = "Data-driven mission flow runtime"
 area = "gameplay"
 status = "provisional"
-summary = "Run LevelFlow, LevelTimer, StatusMessage, CutScene, ConditionalContainer, DefineComputerObjective, EditVariable and AreaActivate tasks from parsed expressions evaluated through the generic QVM script runtime with task-local symbol scopes, declared EditVariable initial/Add/Sub fields, grouped declared computer-objective complete/failed fields and resource labels, loaded StatusMessage presentation/display-timing fields, loaded CutScene initial-run/time-scale fields, loaded AreaActivate oriented-box geometry and criteria counting, real-delta task timing, completion/failure outcomes, HUD snapshots and full restart reset."
+summary = "Run LevelFlow, LevelTimer, StatusMessage, CutScene, ConditionalContainer, DefineComputerObjective, EditVariable and AreaActivate tasks from parsed expressions evaluated through the generic QVM script runtime with task-local symbol scopes, declared EditVariable initial/Add/Sub fields, grouped declared computer-objective complete/failed fields and resource labels, loaded StatusMessage presentation/display-timing fields, loaded CutScene initial-run/start-time/time-scale and EditCamera camera-keyframe playback with target/link tracking, script-driven break-key skipping, loaded AreaActivate oriented-box geometry and criteria counting, real-delta task timing, completion/failure outcomes, HUD snapshots and full restart reset."
 source_refs = ["research:164", "decision:172", "decision:177", "issue:227"]
 implementation = [
   "crates/igix-gameplay/src/flow/runtime.rs",
   "crates/igix-gameplay/src/flow/tasks.rs",
+  "crates/igix-gameplay/src/flow/cutscene.rs",
+  "crates/igix-gameplay/src/flow/cutscene_pose.rs",
+  "crates/igix-gameplay/src/flow/cutscene_runtime.rs",
+  "crates/igix-gameplay/src/flow/api.rs",
   "crates/igix-gameplay/src/flow/state.rs",
   "crates/igix-gameplay/src/flow/symbols.rs",
   "crates/igix-gameplay/src/flow/hud.rs",
@@ -2377,6 +2381,8 @@ tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/flow_status.rs::status_messages_use_loaded_fields_and_repeat_flag" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/flow_status.rs::status_messages_track_display_completion_ticks" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/flow_status.rs::cutscene_uses_loaded_initial_run_and_time_scale" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/flow_cutscene.rs::cutscene_timeline_finishes_from_child_camera_durations_under_parent_container" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/flow_cutscene.rs::cutscene_camera_pose_plays_and_break_key_runs_scripted_stop" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/flow_status.rs::status_message_text_symbol_restores_on_restart" },
   { tier = "corpus", reference = "crates/igix-gameplay/src/tests/flow_status.rs::retail_level1_status_messages_expose_loaded_text_key" },
   { tier = "corpus", reference = "crates/igix-gameplay/src/host/objects/tests.rs::retail_level1_area_activations_count_loaded_occupants" },
@@ -2384,7 +2390,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus.rs::all_location_missions_load_and_dispatch_ai_events" },
 ]
 provisional_notes = [
-  "Full cinematic presentation and subtitle rendering remain deferred; remaining native gap details and the exhaustive gameplay fallback audit are in docs/design/gameplay-data.md; flow expressions evaluate through the generic script runtime and task-local symbol scopes, native task-state schemas initialize and publish task symbols for all mission instances, flow/UI commands are native expression handlers with recovered return values and flow-script state, and canonical task names/field expressions, declared EditVariable initial/Add/Sub behavior, grouped computer-objective complete/failed fields with loaded resource labels, loaded StatusMessage text/sprite/sound/flags/duration fields with display-finished tick counters, repeat-send handling and fail-closed missing-field validation, loaded CutScene initial-run/time-scale behavior with fail-closed required-field validation, fail-closed scalar setup and required expression binding validation across AnimTask, Switch, EditVariable, LevelTimer, LevelFlow, ConditionalContainer, SCamera, GuardGenerator and explodable tasks, loaded AreaActivate oriented boxes with criteria counting of host-fed player/actor/vehicle occupants, edge-triggered container actions, standard script constants, real-delta timer/variable scaling and outcome/restart behavior are implemented data-driven.",
+  "Full cinematic presentation and subtitle rendering remain deferred; remaining native gap details and the exhaustive gameplay fallback audit are in docs/design/gameplay-data.md; flow expressions evaluate through the generic script runtime and task-local symbol scopes, native task-state schemas initialize and publish task symbols for all mission instances, flow/UI commands are native expression handlers with recovered return values and flow-script state, and canonical task names/field expressions, declared EditVariable initial/Add/Sub behavior, grouped computer-objective complete/failed fields with loaded resource labels, loaded StatusMessage text/sprite/sound/flags/duration fields with display-finished tick counters, repeat-send handling and fail-closed missing-field validation, loaded CutScene initial-run/start-time/time-scale and EditCamera keyframe playback with fail-closed required-field validation, parent ConditionalContainer enable gating, recovered cubic Hermite camera sampling, authored FOV scaling, target look-at/link translation following loaded task positions and renderer-published dynamic task transforms, script-driven break-key skipping through mission container stop expressions, and host camera application with pause-menu suppression while active, fail-closed scalar setup and required expression binding validation across AnimTask, Switch, EditVariable, LevelTimer, LevelFlow, ConditionalContainer, SCamera, GuardGenerator and explodable tasks, loaded AreaActivate oriented boxes with criteria counting of host-fed player/actor/vehicle occupants, edge-triggered container actions, standard script constants, real-delta timer/variable scaling and outcome/restart behavior are implemented data-driven.",
 ]
 
 [[capability]]
