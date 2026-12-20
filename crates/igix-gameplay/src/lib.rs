@@ -12,6 +12,7 @@ pub mod definitions;
 mod error;
 pub mod flow;
 pub mod mission;
+pub mod player;
 mod script;
 mod value;
 

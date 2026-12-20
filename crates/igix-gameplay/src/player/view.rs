@@ -1,0 +1,239 @@
+//! Player camera pose, contextual modes, view-cone interactions and HUD.
+
+use super::collision::CollisionBox;
+use super::controller::{
+    CROUCHED_EYE_HEIGHT, GUN_VIEW_FORWARD, GUN_VIEW_LATERAL, MAX_PITCH_DEGREES, OCCLUSION_STANDOFF,
+    ORBIT_MAX_DISTANCE, ORBIT_MIN_DISTANCE, PlayerController, STANDING_EYE_HEIGHT,
+};
+use super::types::{
+    CameraMode, CameraPose, InteractionEvent, InteractionTarget, PlayerFrame, PlayerHud,
+    PlayerStance, StationaryGunView, WorldVector,
+};
+
+impl PlayerController {
+    /// Returns the stance-dependent eye position in metres.
+    pub(super) fn eye_position(&self) -> WorldVector {
+        let eye_height = if self.stance == PlayerStance::Crouched {
+            CROUCHED_EYE_HEIGHT
+        } else {
+            STANDING_EYE_HEIGHT
+        };
+
+        WorldVector::new(
+            self.position.x,
+            self.position.y + eye_height,
+            self.position.z,
+        )
+    }
+
+    /// Advances interaction detection and returns the resolved gameplay frame.
+    pub(super) fn frame(
+        &self,
+        events: Vec<InteractionEvent>,
+        boxes: &[CollisionBox],
+    ) -> PlayerFrame {
+        let eye = self.eye_position();
+        let direction = self.look_direction();
+        let mode = self.camera_mode();
+        let camera_position = match mode {
+            CameraMode::FirstPerson { .. } => eye,
+            CameraMode::ContextOrbit { distance } => {
+                let hit_distance = orbit_distance(eye, direction, boxes, distance);
+
+                eye.minus(direction.scale(hit_distance))
+            }
+            CameraMode::StationaryGun { .. } => eye,
+        };
+
+        PlayerFrame {
+            camera: CameraPose {
+                position: camera_position,
+                direction,
+                mode,
+                pitch_degrees: self.pitch_degrees,
+            },
+            hud: self.hud_snapshot(self.active_target.is_some()),
+            events,
+        }
+    }
+
+    /// Builds the current contextual camera mode.
+    fn camera_mode(&self) -> CameraMode {
+        if self.gun_view.is_some() {
+            return CameraMode::StationaryGun {
+                lateral: GUN_VIEW_LATERAL,
+                forward: GUN_VIEW_FORWARD,
+            };
+        }
+
+        let interacting = self.active_target.is_some() && self.progress_seconds > 0.0;
+
+        if interacting
+            && self
+                .active_target
+                .as_ref()
+                .is_some_and(|target| target.contextual_orbit)
+        {
+            CameraMode::ContextOrbit { distance: 2.0 }
+        } else {
+            let eye_height = if self.stance == PlayerStance::Crouched {
+                CROUCHED_EYE_HEIGHT
+            } else {
+                STANDING_EYE_HEIGHT
+            };
+
+            CameraMode::FirstPerson { eye_height }
+        }
+    }
+
+    /// Builds the stationary-gun override camera frame.
+    pub(super) fn gun_frame(&self, gun: StationaryGunView, boxes: &[CollisionBox]) -> PlayerFrame {
+        let yaw = gun.yaw_degrees.to_radians();
+        let yaw_sin = yaw.sin();
+        let yaw_cos = yaw.cos();
+        let forward = WorldVector::new(yaw_sin, 0.0, yaw_cos);
+        let right = WorldVector::new(yaw_cos, 0.0, -yaw_sin);
+        let view_pitch = gun
+            .pitch_degrees
+            .clamp(-MAX_PITCH_DEGREES, MAX_PITCH_DEGREES);
+        let pitch = view_pitch.to_radians();
+        let elevation = WorldVector::new(
+            forward.x * pitch.cos(),
+            pitch.sin(),
+            forward.z * pitch.cos(),
+        );
+        let position = gun
+            .position
+            .offset_by(right.scale(GUN_VIEW_LATERAL))
+            .offset_by(forward.scale(GUN_VIEW_FORWARD));
+        let frame = PlayerFrame {
+            camera: CameraPose {
+                position,
+                direction: elevation.normalized(),
+                mode: CameraMode::StationaryGun {
+                    lateral: GUN_VIEW_LATERAL,
+                    forward: GUN_VIEW_FORWARD,
+                },
+                pitch_degrees: view_pitch,
+            },
+            hud: self.hud_snapshot(false),
+            events: Vec::new(),
+        };
+
+        if boxes.is_empty() {
+            return frame;
+        }
+
+        frame
+    }
+
+    /// Returns normalized view direction from current yaw and pitch.
+    pub(super) fn look_direction(&self) -> WorldVector {
+        let yaw = self.yaw_degrees.to_radians();
+        let pitch = self.pitch_degrees.to_radians();
+
+        WorldVector::new(
+            yaw.sin() * pitch.cos(),
+            pitch.sin(),
+            yaw.cos() * pitch.cos(),
+        )
+        .normalized()
+    }
+
+    /// Builds the current HUD snapshot from player state.
+    fn hud_snapshot(&self, has_prompt: bool) -> PlayerHud {
+        let (prompt, duration) = if let Some(target) = &self.active_target
+            && has_prompt
+        {
+            (Some(target.prompt_key.clone()), target.duration_seconds)
+        } else {
+            (None, 0.0)
+        };
+        let progress = if duration > 0.0 {
+            (self.progress_seconds / duration).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+
+        PlayerHud {
+            health: self.health,
+            max_health: self.max_health,
+            stance: self.stance,
+            interaction_prompt: prompt,
+            interaction_progress: progress,
+            interaction_duration: duration,
+            paused: self.paused,
+        }
+    }
+
+    /// Returns a HUD snapshot using current active interaction state.
+    #[must_use]
+    pub fn hud(&self) -> PlayerHud {
+        self.hud_snapshot(self.active_target.is_some())
+    }
+}
+
+/// Finds the nearest target inside radius and view cone from eye position.
+pub(super) fn nearest_target(
+    eye: WorldVector,
+    direction: WorldVector,
+    targets: &[InteractionTarget],
+) -> Option<InteractionTarget> {
+    let mut best: Option<(f64, InteractionTarget)> = None;
+
+    for target in targets {
+        let offset = target.position.minus(eye);
+        let distance = offset.length();
+
+        if distance > target.radius {
+            continue;
+        }
+
+        let alignment = if distance <= f64::EPSILON {
+            1.0
+        } else {
+            let unit = offset.normalized();
+            let dot = unit.x * direction.x + unit.y * direction.y + unit.z * direction.z;
+
+            dot.clamp(-1.0, 1.0)
+        };
+        let cone = target.view_angle_degrees.to_radians().cos();
+
+        if alignment < cone {
+            continue;
+        }
+
+        if best
+            .as_ref()
+            .is_none_or(|(best_distance, _)| distance < *best_distance)
+        {
+            best = Some((distance, target.clone()));
+        }
+    }
+
+    best.map(|(_, target)| target)
+}
+
+/// Clamps orbit distance and pulls the camera back before occluding boxes.
+pub(super) fn orbit_distance(
+    eye: WorldVector,
+    direction: WorldVector,
+    boxes: &[CollisionBox],
+    requested: f64,
+) -> f64 {
+    let desired = requested.clamp(ORBIT_MIN_DISTANCE, ORBIT_MAX_DISTANCE);
+    let mut distance = ORBIT_MIN_DISTANCE;
+
+    while distance < desired {
+        let probe = distance + 0.05;
+        let point = eye.minus(direction.scale(probe));
+
+        if boxes.iter().any(|collision| collision.contains(point, 0.0)) {
+            return (distance - OCCLUSION_STANDOFF).max(ORBIT_MIN_DISTANCE);
+        }
+
+        distance = probe;
+    }
+
+    desired
+}

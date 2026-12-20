@@ -36,3 +36,7 @@ Unit tests cover definition extraction, override precedence, named extras, sound
 - `LevelTimer` evaluates `On`/`Reset`, accumulates `nTick` and exposes running HUD state.
 - `StatusMessage` latches `Send` into `isSendt` with the first send tick; `CutScene` tracks run/reset ticks and emits completion transitions; `ConditionalContainer` emits edge changes; `DefineComputerObjective` tracks up to six expression-driven objectives; `EditVariable` accumulates expression deltas; `AreaActivate` exposes activity state.
 - `step()` returns the current outcome plus deterministic transition events, `hud()` exposes objectives/messages/timers/tick/outcome, `set_symbol()` feeds external state such as player death or key flags, and `restart()` resets all flow state and symbols for full mission reloads.
+
+## Player controller
+
+`PlayerController` provides the deterministic 30 Hz first-person layer: stance-dependent eye heights (0.69 m standing, 0.35 m crouched), forward/side speed scales from `HumanPlayerGeneral`, jump/gravity/fall damage, three-height axis-aligned collision sweep with wall blocking and step-up, view-cone interaction targets with hold progress, contextual third-person orbit only during interactions, stationary-gun view override offsets (0.2 m lateral, 0.5 m forward), pitch clamping to ±75 degrees, free-fly pause preserving state, and HUD/status snapshots separate from debug overlays.
