@@ -8,7 +8,7 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-agent-rules-checks = { version = "0.1.0", path = "../docs/agent-rules/helpers/rust/xtask-checks" }
+repo-kit-checks = { version = "0.1.0", path = "../docs/repo-kit/helpers/rust/xtask-checks" }
 igix-settings = { version = "0.1.0", path = "../crates/igix-settings" }
 
 [lints]
