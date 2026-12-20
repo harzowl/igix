@@ -117,3 +117,14 @@ fn ai_script_preserves_event_position_in_move_actions() {
         }]
     );
 }
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn all_retail_common_ai_scripts_resolve_native_calls() {
+    use igix_assets::DataRoot;
+    use igix_test_support::corpus_root;
+
+    let root = DataRoot::open(corpus_root()).expect("open corpus root");
+
+    super::verify_common_ai_scripts(&root).expect("resolve common AI profile calls");
+}

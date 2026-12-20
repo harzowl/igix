@@ -46,6 +46,13 @@ fn inner_b_handler(
     Ok(Value::Unit)
 }
 
+/// Encodes the nested Outer/Inner runtime call fixture used by frame tests.
+fn nested_call_fixture() -> Vec<u8> {
+    let code = build_call_script(0, &[vec![0x0d, 1, 0x18, 0, 0, 0, 0, 0x12, 0x00]]);
+
+    parse_fixture(&code, &["Outer", "Inner"], &[])
+}
+
 /// Native `Double` handler for integer argument doubling tests.
 fn double_handler(
     runtime: &mut ScriptRuntime<()>,
@@ -239,8 +246,7 @@ fn script_runtime_shares_global_symbols_between_cooperating_runtimes() {
 
 #[test]
 fn script_runtime_exposes_nested_call_frame_ids() {
-    let code = build_call_script(0, &[vec![0x0d, 1, 0x18, 0, 0, 0, 0, 0x12, 0x00]]);
-    let encoded = parse_fixture(&code, &["Outer", "Inner"], &[]);
+    let encoded = nested_call_fixture();
     let mut runtime = ScriptRuntime::new(Vec::<String>::new());
 
     runtime
@@ -296,4 +302,29 @@ fn script_runtime_seeds_standard_game_constants() {
     };
 
     assert!((pi - std::f32::consts::PI).abs() < 1.0e-6);
+}
+
+#[test]
+fn script_runtime_validates_every_call_site_statically() {
+    let encoded = nested_call_fixture();
+    let decoded = QvmFile::parse(&encoded).expect("valid fixture");
+    let mut runtime = ScriptRuntime::new(());
+
+    runtime
+        .registry_mut()
+        .register_function("Outer", |_runtime, _arguments| Ok(Value::Int { value: 0 }))
+        .expect("register Outer");
+
+    let error = runtime
+        .validate_calls("test/static-calls.qvm", &decoded)
+        .expect_err("nested unbound callback");
+    assert_eq!(error.kind(), BootstrapErrorKind::UnknownCallback);
+
+    runtime
+        .registry_mut()
+        .register_function("Inner", |_runtime, _arguments| Ok(Value::Unit))
+        .expect("register Inner");
+    runtime
+        .validate_calls("test/static-calls.qvm", &decoded)
+        .expect("all call sites bound");
 }

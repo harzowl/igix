@@ -15,8 +15,11 @@ mod tests;
 use std::sync::Arc;
 
 use igix_assets::DataRoot;
+use igix_formats_qvm::QvmFile;
 use igix_mission::MissionData;
 use igix_qvm::ScriptGlobals;
+
+use crate::error::read_script_bytes;
 
 use crate::error::GameplayError;
 use crate::player::WorldVector;
@@ -179,4 +182,156 @@ impl AiScriptRuntime {
             agent_yaw_degrees,
         )
     }
+}
+
+/// Executes every present common AI profile script against the native bindings.
+///
+/// Used by corpus verification to ensure all common profile call targets
+/// resolve; an execution failure is returned as the structured gameplay error.
+pub fn verify_common_ai_scripts(root: &DataRoot) -> Result<(), GameplayError> {
+    let bank = Arc::new(AiScriptBank::load_common(root)?);
+    let validator = host::new_runtime(
+        Arc::clone(&bank),
+        0,
+        "AITYPE_PATROL_AK".to_owned(),
+        ScriptGlobals::new(),
+    );
+    let profiles = [
+        ("AITYPE_RPG", "rpg"),
+        ("AITYPE_GUNNER", "gunner"),
+        ("AITYPE_SNIPER", "sniper"),
+        ("AITYPE_ANYA", "anya"),
+        ("AITYPE_EKK", "ekk"),
+        ("AITYPE_PRIBOI", "priboi"),
+        ("AITYPE_CIVILIAN", "civilian"),
+        ("AITYPE_PATROL_AK", "patrol"),
+        ("AITYPE_GUARD_AK", "guard"),
+    ];
+
+    for profile in bank.common_names() {
+        if let Some(source) = bank.common_script(&profile) {
+            validate_source_calls(&validator, source)?;
+        }
+    }
+
+    for (ai_type, profile) in profiles {
+        if bank.common_script(profile).is_none() {
+            continue;
+        }
+
+        let mut runtime = host::new_runtime(
+            Arc::clone(&bank),
+            0,
+            ai_type.to_owned(),
+            ScriptGlobals::new(),
+        );
+
+        let _ = host::run_default_handler(&mut runtime);
+
+        if let Some(error) = runtime.state_mut().failure.take() {
+            return Err(error);
+        }
+    }
+
+    Ok(())
+}
+
+/// Executes one AI script file through an AI runtime with native bindings.
+pub fn verify_ai_script_file(root: &DataRoot, logical_path: &str) -> Result<(), GameplayError> {
+    let bank = Arc::new(AiScriptBank::load_common(root)?);
+    let bytes = read_script_bytes(root, logical_path)?;
+    let file =
+        QvmFile::parse(&bytes).map_err(|error| GameplayError::from_qvm(logical_path, &error))?;
+    let mut runtime =
+        host::new_runtime(bank, 0, "AITYPE_PATROL_AK".to_owned(), ScriptGlobals::new());
+
+    runtime
+        .validate_calls(logical_path, &file)
+        .map_err(|error| GameplayError::from_bootstrap(&error))?;
+    runtime
+        .run(logical_path, &file)
+        .map_err(|error| GameplayError::from_bootstrap(&error))?;
+
+    if let Some(error) = runtime.state_mut().failure.take() {
+        return Err(error);
+    }
+
+    Ok(())
+}
+
+/// Executes every mission AI script for all event types through native bindings.
+pub fn verify_ai_scripts(
+    root: &DataRoot,
+    mission_rel: &str,
+    mission: &MissionData,
+) -> Result<(), GameplayError> {
+    verify_ai_scripts_with_globals(root, mission_rel, mission, ScriptGlobals::new())
+}
+
+/// Validates every mission AI script call target and executes scripts bound to agents.
+pub fn verify_ai_scripts_with_globals(
+    root: &DataRoot,
+    mission_rel: &str,
+    mission: &MissionData,
+    globals: ScriptGlobals,
+) -> Result<(), GameplayError> {
+    let bank = Arc::new(AiScriptBank::load(root, mission_rel)?);
+    let validator = host::new_runtime(
+        Arc::clone(&bank),
+        0,
+        "AITYPE_PATROL_AK".to_owned(),
+        globals.clone(),
+    );
+
+    for script_id in bank.mission_ids() {
+        if let Some(source) = bank.mission_script(script_id) {
+            validate_source_calls(&validator, source)?;
+        }
+    }
+
+    for profile in bank.common_names() {
+        if let Some(source) = bank.common_script(&profile) {
+            validate_source_calls(&validator, source)?;
+        }
+    }
+
+    for record in &mission.human_ai {
+        let script_id = record.header.task_id;
+
+        if bank.mission_script(script_id).is_none() {
+            continue;
+        }
+
+        let mut runtime = host::new_runtime(
+            Arc::clone(&bank),
+            script_id,
+            record.ai_type.clone(),
+            globals.clone(),
+        );
+
+        for event_code in 0..24 {
+            runtime.state_mut().begin_event(
+                event_code,
+                WorldVector::new(0.0, 0.0, 0.0),
+                WorldVector::new(0.0, 0.0, 0.0),
+                0.0,
+            );
+
+            let _ = host::run_mission_script(&mut runtime)?;
+
+            if let Some(error) = runtime.state_mut().failure.take() {
+                return Err(error);
+            }
+        }
+    }
+
+    Ok(())
+}
+
+/// Parses one AI script source and validates all static call sites.
+fn validate_source_calls(
+    runtime: &AiRuntime,
+    source: &bank::ScriptSource,
+) -> Result<(), GameplayError> {
+    host::validate_source_calls(source, runtime)
 }

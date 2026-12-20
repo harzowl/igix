@@ -3,10 +3,11 @@
 //! Bevy-free retail gameplay definitions and typed mission gameplay projections.
 //!
 //! The crate executes the retail weapon, ammunition, human-player, material,
-//! weapon-config and sound-definition QVM scripts through the QVM recording
-//! host, builds canonical gameplay data models with override and raw-value
-//! preservation, and projects mission task records into typed declared fields
-//! classified by gameplay family.
+//! weapon-config, sound, configuration-profile, physics-object, animation-trigger
+//! and subtitle QVM scripts through the generic runtime with native bindings,
+//! builds canonical gameplay data models with override and raw-value preservation,
+//! and projects mission task records into typed declared fields classified by
+//! gameplay family.
 
 pub mod definitions;
 mod error;

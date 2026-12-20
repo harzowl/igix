@@ -5,9 +5,13 @@ use std::collections::{HashMap, HashSet};
 use crate::error::GameplayError;
 
 use super::ammo::AmmoDefinition;
+use super::anim_trigger::AnimTriggerDefinition;
 use super::material::MaterialAccumulator;
+use super::physics::PhysicsObjectDefinition;
 use super::player::PlayerAccumulator;
+use super::profile::PlayerProfileCatalog;
 use super::sound::SoundAccumulator;
+use super::subtitle::MovieSubtitleCatalog;
 use super::weapon::WeaponConfigAccumulator;
 use super::weapon_model::WeaponDefinition;
 
@@ -43,6 +47,18 @@ pub(crate) struct DefinitionState {
 
     /// Nested TagItem extras keyed by parent callback frame id.
     pub(crate) pending_weapon_extras: HashMap<u64, Vec<super::weapon_model::WeaponExtra>>,
+
+    /// Player profiles parsed from config scripts.
+    pub(crate) profiles: PlayerProfileCatalog,
+
+    /// Physics-object definitions loaded from `physicsobj/*.qvm`.
+    pub(crate) physics_objects: Vec<PhysicsObjectDefinition>,
+
+    /// Animation-trigger definitions loaded from `animtrigger.qvm`.
+    pub(crate) anim_triggers: Vec<AnimTriggerDefinition>,
+
+    /// Movie subtitle definitions loaded from intro/outro scripts.
+    pub(crate) subtitles: MovieSubtitleCatalog,
 }
 
 impl DefinitionState {

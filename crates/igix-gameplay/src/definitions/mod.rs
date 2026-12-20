@@ -1,13 +1,17 @@
 //! Retail gameplay script loading and canonical definition models.
 
 pub(crate) mod ammo;
+mod anim_trigger;
 pub(crate) mod material;
+pub(crate) mod physics;
 pub(crate) mod player;
 mod player_motion;
+pub(crate) mod profile;
 mod reader;
 mod script;
 pub(crate) mod sound;
 mod state;
+mod subtitle;
 mod types;
 pub(crate) mod weapon;
 pub(crate) mod weapon_core;
@@ -20,12 +24,18 @@ use crate::error::{GameplayError, GameplayErrorKind};
 use crate::script::list_subdirectories;
 
 pub use ammo::AmmoDefinition;
+pub use anim_trigger::{AnimTriggerDefinition, load_anim_triggers};
 pub use material::{
     GameMaterialDefinition, MaterialDefinition, MaterialImpactBlock, QMaterialValues,
 };
+pub use physics::{PhysicsBone, PhysicsObjectDefinition, load_physics_definitions};
 pub use player::{HumanPlayerGeneral, PlayerAmmoLimit, PlayerDefinition, PlayerWeaponCategory};
 pub use player_motion::{DirectionalMotion, DirectionalVelocity, PlayerLocomotion};
+pub use profile::{PlayerProfile, PlayerProfileCatalog, ProfileInputRemap};
 pub use sound::{SoundCatalog, SoundDefinition, SoundDefinitionKind};
+pub use subtitle::{
+    MovieSubtitleCatalog, MovieSubtitleFont, MovieSubtitleText, load_movie_subtitles,
+};
 pub use types::{ColorBytes, TaskTypeRef};
 pub use weapon_model::{WeaponAnimations, WeaponDefinition, WeaponExtra};
 
@@ -91,6 +101,14 @@ pub(crate) fn definition_runtime() -> Result<DefinitionRuntime, GameplayError> {
     ammo::register(&mut runtime).map_err(|error| GameplayError::from_bootstrap(&error))?;
     player::register(&mut runtime).map_err(|error| GameplayError::from_bootstrap(&error))?;
     material::register(&mut runtime).map_err(|error| GameplayError::from_bootstrap(&error))?;
+    profile::register_lifecycle(&mut runtime)
+        .and_then(|()| profile::register_input(&mut runtime))
+        .and_then(|()| profile::register_graphics(&mut runtime))
+        .and_then(|()| profile::register_sound(&mut runtime))
+        .map_err(|error| GameplayError::from_bootstrap(&error))?;
+    physics::register(&mut runtime).map_err(|error| GameplayError::from_bootstrap(&error))?;
+    anim_trigger::register(&mut runtime).map_err(|error| GameplayError::from_bootstrap(&error))?;
+    subtitle::register(&mut runtime).map_err(|error| GameplayError::from_bootstrap(&error))?;
 
     Ok(runtime)
 }
@@ -254,4 +272,14 @@ fn load_weapon_config(
     run_definition_script(runtime, root, "weapons/weaponconfig.qvm")?;
 
     Ok(std::mem::take(&mut runtime.state_mut().weapon_config).records)
+}
+
+/// Loads player profiles from one configuration QVM script.
+pub fn load_player_profiles(
+    root: &DataRoot,
+    logical_path: &str,
+) -> Result<PlayerProfileCatalog, GameplayError> {
+    script::load_definition_file(root, logical_path, |state| {
+        std::mem::take(&mut state.profiles)
+    })
 }
