@@ -2,6 +2,7 @@
 
 use crate::geometry::SceneRotation;
 
+use super::root::{clip_local_time, sample_root_translation};
 use super::{AnimationClip, AnimationSet, RawVector, RotationTrack};
 
 /// Row-major 3x3 rotation matrix with named row vectors.
@@ -39,8 +40,11 @@ pub(super) fn evaluate_bone_poses(
     time_seconds: f32,
 ) -> Vec<BonePose> {
     let rotations = sample_clip_rotations(set, clip_id, time_seconds);
+    let root_translation = set.clip(clip_id).map_or_else(RawVector::default, |clip| {
+        sample_root_translation(clip, time_seconds)
+    });
 
-    evaluate_with_rotations(set, &rotations)
+    evaluate_with_rotations(set, &rotations, root_translation)
 }
 
 /// Evaluates the hierarchy at time zero for a requested clip id.
@@ -63,19 +67,6 @@ fn sample_clip_rotations(
         .iter()
         .map(|track| sample_track(track, local_time, clip))
         .collect()
-}
-
-/// Wraps cyclic clip time and clamps one-shot clip time into its duration.
-fn clip_local_time(clip: &AnimationClip, time_seconds: f32) -> f32 {
-    if !time_seconds.is_finite() {
-        return 0.0;
-    }
-
-    if clip.cyclic && clip.duration > 0.0 {
-        return time_seconds.rem_euclid(clip.duration);
-    }
-
-    time_seconds.clamp(0.0, clip.duration.max(0.0))
 }
 
 /// Samples one bone track with linear shortest-path quaternion interpolation.
@@ -201,13 +192,17 @@ fn normalize_quaternion(quaternion: SceneRotation) -> SceneRotation {
     }
 }
 
-/// Evaluates hierarchical bone poses from sampled local rotations.
-fn evaluate_with_rotations(set: &AnimationSet, rotations: &[SceneRotation]) -> Vec<BonePose> {
+/// Evaluates hierarchical bone poses from sampled local rotations and root offset.
+fn evaluate_with_rotations(
+    set: &AnimationSet,
+    rotations: &[SceneRotation],
+    root_translation: RawVector,
+) -> Vec<BonePose> {
     let mut poses: Vec<BonePose> = Vec::with_capacity(set.parents.len());
 
     for (bone, &parent) in set.parents.iter().enumerate() {
         let (parent_rotation, parent_position) = if parent < 0 {
-            (identity_rotation(), raw_vector(0.0, 0.0, 0.0))
+            (identity_rotation(), root_translation)
         } else {
             let parent_pose = poses[parent as usize];
 

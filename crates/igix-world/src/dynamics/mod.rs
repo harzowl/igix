@@ -19,6 +19,22 @@ use crate::static_objects::TrainConsistPlan;
 
 pub(crate) use build::build_dynamics;
 
+/// One timestamped animation event transformed into render-local space.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AnimationEventDescriptor {
+    /// Index into `WorldScene::placements` that owns the clip.
+    pub placement_index: usize,
+
+    /// Numeric animation trigger identifier.
+    pub trigger_id: i32,
+
+    /// Event time inside the clip in seconds.
+    pub clip_time: f32,
+
+    /// Render-local world position of the event offset payload.
+    pub position: RenderPosition,
+}
+
 /// One dynamic placement transform and optional posed character sections.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DynamicPlacementUpdate {
@@ -33,6 +49,9 @@ pub struct DynamicPlacementUpdate {
 
     /// Posed section vertex normals matching `sections` for lit skinned meshes.
     pub section_normals: Vec<Vec<SceneNormal>>,
+
+    /// Clip events emitted during the sampled interval for this placement.
+    pub animation_events: Vec<AnimationEventDescriptor>,
 }
 
 /// One dynamic placement descriptor sorted by placement index.

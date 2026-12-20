@@ -1,5 +1,8 @@
 //! Unit tests for look aiming, patrol, vehicle, rotating and turret motion.
 
+use std::collections::HashMap;
+use std::sync::Arc;
+
 use igix_core::RenderPosition;
 use igix_mission::MotionAxes;
 
@@ -8,6 +11,7 @@ use super::{
     SceneDynamics, TurretBehavior, VehicleBehavior,
 };
 use crate::geometry::{SceneRotation, SceneTransform};
+use crate::model::{AnimationClip, AnimationEvent, AnimationSet, RawVector, RootKey};
 
 /// Builds one render-local position from scalar components.
 fn position(x: f32, y: f32, z: f32) -> RenderPosition {
@@ -157,4 +161,53 @@ fn character_without_skin_still_samples_an_update() {
 
     assert!(update.sections.is_empty());
     assert_eq!(update.placement_index, 0);
+}
+
+#[test]
+fn sample_interval_emits_character_clip_events_at_transformed_offsets() {
+    let clip = AnimationClip {
+        duration: 1.0,
+        cyclic: true,
+        root_keys: Vec::<RootKey>::new(),
+        tracks: Vec::new(),
+        events: vec![AnimationEvent {
+            trigger_id: 1010,
+            reserved: 0,
+            time: 0.5,
+            offset: RawVector {
+                x: 4096.0,
+                y: 0.0,
+                z: 0.0,
+            },
+        }],
+    };
+    let set = AnimationSet {
+        skeleton_id: 1,
+        parents: Vec::new(),
+        rest_translations: Vec::new(),
+        clips: HashMap::from([(2, clip)]),
+    };
+    let behavior = PlacementBehavior::Character {
+        behavior: CharacterBehavior {
+            mesh_index: 0,
+            skeleton_index: 0,
+            clip_id: 2,
+            phase: 0.0,
+            patrol: None,
+            look_aim: false,
+        },
+    };
+    let dynamics = SceneDynamics {
+        animation_sets: vec![Arc::new(set)],
+        placements: vec![placement(3, 2.0, 0.0, behavior)],
+        ..SceneDynamics::default()
+    };
+    let updates = dynamics.sample_interval(0.0, 0.6, position(0.0, 0.0, 0.0));
+    let events = &updates[0].animation_events;
+
+    assert_eq!(updates[0].placement_index, 3);
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].trigger_id, 1010);
+    assert!((events[0].position.x - 3.0).abs() < 1.0e-5);
+    assert_eq!(events[0].clip_time, 0.5);
 }

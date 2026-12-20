@@ -8,7 +8,12 @@ mod mesh;
 mod placement;
 mod section;
 mod skin;
-pub(crate) use skin::{AnimationSet, ModelSkin};
+pub(crate) use skin::{
+    AnimationClip, AnimationSet, ModelSkin, RawVector, clip_local_time, collect_clip_events,
+};
+
+#[cfg(test)]
+pub(crate) use skin::{AnimationEvent, RootKey};
 
 use igix_core::{RawPosition, RenderPosition};
 

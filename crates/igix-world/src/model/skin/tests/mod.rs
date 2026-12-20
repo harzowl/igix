@@ -38,6 +38,20 @@ fn push_f32(target: &mut Vec<u8>, value: f32) {
     target.extend_from_slice(&value.to_le_bytes());
 }
 
+/// Builds one test model skin from the shared synthetic skinned fixture.
+fn test_model_skin() -> ModelSkin {
+    let model_bytes = igix_test_support::fixtures::build_skinned_model();
+    let model = MefModel::parse(&model_bytes).expect("parse skinned model");
+
+    ModelSkin::from_model(&model, "test.mef").expect("model skin")
+}
+
+/// Appends one `BORH`/`BORD` rotation track pair to a clip group.
+fn push_rotation_track(target: &mut Vec<u8>, header: &[u8], data: &[u8]) {
+    push_chunk(target, b"BORH", header);
+    push_chunk(target, b"BORD", data);
+}
+
 /// Builds the `BOBH` skeleton group with two bones.
 fn hierarchy_chunk() -> Vec<u8> {
     let mut bosh = Vec::new();
@@ -67,26 +81,39 @@ fn hierarchy_chunk() -> Vec<u8> {
 
 /// Builds one rotation track with a single key quaternion.
 fn rotation_track(quaternion: [f32; 4]) -> (Vec<u8>, Vec<u8>) {
+    rotation_track_with_auxiliary(quaternion, [0.0; 4], [0.0; 4])
+}
+
+/// Builds one rotation track with preserved auxiliary blocks.
+fn rotation_track_with_auxiliary(
+    quaternion: [f32; 4],
+    first_auxiliary: [f32; 4],
+    second_auxiliary: [f32; 4],
+) -> (Vec<u8>, Vec<u8>) {
     let mut header = Vec::new();
 
     push_i32(&mut header, 1);
 
     let mut data = vec![0_u8; ROTATION_KEY_STRIDE];
+    let blocks = [quaternion, first_auxiliary, second_auxiliary];
+    let offsets = [0_usize, 20, 36];
 
-    for (index, value) in quaternion.iter().enumerate() {
-        let offset = index * 4;
+    for (block, base) in blocks.iter().zip(offsets) {
+        for (index, value) in block.iter().enumerate() {
+            let offset = base + index * 4;
 
-        data[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+            data[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+        }
     }
 
     (header, data)
 }
 
-/// Builds the shared `BOAH` payload for clip id 2 with a 160 ms duration.
+/// Builds the shared `BOAH` payload for clip id 2 with a one-second duration.
 fn clip_header_payload() -> Vec<u8> {
     let mut boah = Vec::new();
 
-    push_f32(&mut boah, 160.0);
+    push_f32(&mut boah, 4800.0);
     boah.extend_from_slice(&0_u32.to_le_bytes());
     push_i32(&mut boah, 2);
 
@@ -107,11 +134,15 @@ fn animation_chunk() -> Vec<u8> {
     let mut children = clip_children();
     let half_turn = std::f32::consts::FRAC_1_SQRT_2;
 
-    for quaternion in [[0.0_f32, 0.0, 0.0, 1.0], [0.0, 0.0, half_turn, half_turn]] {
-        let (header, data) = rotation_track(quaternion);
+    let first = rotation_track_with_auxiliary(
+        [0.0, 0.0, 0.0, 1.0],
+        [0.25, 0.5, 0.75, 1.0],
+        [-0.25, -0.5, -0.75, -1.0],
+    );
+    let second = rotation_track([0.0, 0.0, half_turn, half_turn]);
 
-        push_chunk(&mut children, b"BORH", &header);
-        push_chunk(&mut children, b"BORD", &data);
+    for (header, data) in [first, second] {
+        push_rotation_track(&mut children, &header, &data);
     }
 
     form(b"BOAN", &children)
@@ -151,6 +182,26 @@ fn parses_skeleton_clip_and_skins_base_and_extra_influences() {
     assert_eq!(set.parents, vec![-1, 0]);
     assert_eq!(posed.len(), 2);
 
+    let first_key = set.clip(2).expect("clip 2").tracks[0].keys[0];
+    assert_eq!(
+        first_key.auxiliary_first,
+        RawQuaternion {
+            x: 0.25,
+            y: 0.5,
+            z: 0.75,
+            w: 1.0,
+        }
+    );
+    assert_eq!(
+        first_key.auxiliary_second,
+        RawQuaternion {
+            x: -0.25,
+            y: -0.5,
+            z: -0.75,
+            w: -1.0,
+        }
+    );
+
     let first = posed[0].position;
     let second = posed[1].position;
     let normal = posed[1].normal;
@@ -166,7 +217,7 @@ fn parses_skeleton_clip_and_skins_base_and_extra_influences() {
     assert!((normal.z + 1.0).abs() < 1.0e-6);
 }
 
-/// Builds one rotation track with stored key quaternions and times in milliseconds.
+/// Builds one rotation track with stored key quaternions and raw 4800 Hz times.
 fn multi_rotation_track(keys: &[([f32; 4], f32)]) -> (Vec<u8>, Vec<u8>) {
     let mut header = Vec::new();
 
@@ -189,23 +240,8 @@ fn multi_rotation_track(keys: &[([f32; 4], f32)]) -> (Vec<u8>, Vec<u8>) {
     (header, data)
 }
 
-/// Builds a two-key animation set rotating bone one between identity and 90 degrees.
-fn multi_key_animation_set() -> Vec<u8> {
-    let mut children = clip_children();
-    let half_turn = std::f32::consts::FRAC_1_SQRT_2;
-    let keys = [
-        ([0.0_f32, 0.0, 0.0, 1.0], 0.0_f32),
-        ([0.0, 0.0, half_turn, half_turn], 160.0),
-    ];
-
-    for bone in 0..2 {
-        let bone_keys = if bone == 0 { &keys[..1] } else { &keys[..] };
-        let (header, data) = multi_rotation_track(bone_keys);
-
-        push_chunk(&mut children, b"BORH", &header);
-        push_chunk(&mut children, b"BORD", &data);
-    }
-
+/// Wraps one `BOAN` child buffer in a single-clip `BOAL` inside a `BOBJ` set.
+fn animation_set_with_clip(children: Vec<u8>) -> Vec<u8> {
     let animation = form(b"BOAN", &children);
     let mut balh = Vec::new();
     let mut list_children = Vec::new();
@@ -222,21 +258,80 @@ fn multi_key_animation_set() -> Vec<u8> {
     form(b"BOBJ", &root_children)
 }
 
+/// Builds a two-key animation set rotating bone one between identity and 90 degrees.
+fn multi_key_animation_set() -> Vec<u8> {
+    let mut children = clip_children();
+    let half_turn = std::f32::consts::FRAC_1_SQRT_2;
+    let keys = [
+        ([0.0_f32, 0.0, 0.0, 1.0], 0.0_f32),
+        ([0.0, 0.0, half_turn, half_turn], 4800.0),
+    ];
+
+    for bone in 0..2 {
+        let bone_keys = if bone == 0 { &keys[..1] } else { &keys[..] };
+        let (header, data) = multi_rotation_track(bone_keys);
+
+        push_rotation_track(&mut children, &header, &data);
+    }
+
+    animation_set_with_clip(children)
+}
+
 #[test]
 fn samples_multiple_keys_over_clip_seconds_for_runtime_poses() {
     let bytes = multi_key_animation_set();
     let set = parse_animation_set(&bytes, "multi.iff").expect("parse animation set");
     let clip = set.clip(2).expect("clip 2");
-    let model_bytes = igix_test_support::fixtures::build_skinned_model();
-    let model = MefModel::parse(&model_bytes).expect("parse skinned model");
-    let skin = ModelSkin::from_model(&model, "test.mef").expect("model skin");
+    let skin = test_model_skin();
     let start = skin.pose_sections(&set, 2, 0.0);
-    let middle = skin.pose_sections(&set, 2, 0.08);
-    let end = skin.pose_sections(&set, 2, 0.16);
+    let middle = skin.pose_sections(&set, 2, 0.5);
+    let end = skin.pose_sections(&set, 2, 1.0);
 
-    assert!((clip.duration - 0.16).abs() < 1.0e-6);
+    assert!((clip.duration - 1.0).abs() < 1.0e-6);
+    assert!((clip.tracks[1].keys[1].time - 1.0).abs() < 1.0e-6);
     assert_ne!(start, middle);
     assert_ne!(middle, end);
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn retail_animation_sets_match_measured_clip_root_and_event_counts() {
+    let directory = igix_test_support::corpus_root().join("common/anims");
+    let mut files = 0_usize;
+    let mut clips = 0_usize;
+    let mut cyclic = 0_usize;
+    let mut event_clips = 0_usize;
+    let mut events = 0_usize;
+    let mut root_keys = 0_usize;
+
+    for entry in std::fs::read_dir(&directory).expect("read animation directory") {
+        let path = entry.expect("animation entry").path();
+
+        if path.extension().and_then(|value| value.to_str()) != Some("iff") {
+            continue;
+        }
+
+        let bytes = std::fs::read(&path).expect("read animation set");
+        let name = path.file_name().expect("animation name").to_string_lossy();
+        let set = parse_animation_set(&bytes, &name).expect("parse retail animation set");
+
+        files += 1;
+
+        for clip in set.clips.values() {
+            clips += 1;
+            cyclic += usize::from(clip.cyclic);
+            root_keys += clip.root_keys.len();
+            event_clips += usize::from(!clip.events.is_empty());
+            events += clip.events.len();
+        }
+    }
+
+    assert_eq!(files, 6);
+    assert_eq!(clips, 376);
+    assert_eq!(cyclic, 126);
+    assert_eq!(event_clips, 110);
+    assert_eq!(events, 245);
+    assert_eq!(root_keys, 3_198);
 }
 
 #[test]
@@ -245,4 +340,120 @@ fn rejects_non_iff_animation_sets() {
         parse_animation_set(b"not an iff file", "test.iff").expect_err("malformed animation set");
 
     assert_eq!(error.kind(), WorldErrorKind::Format);
+}
+
+/// Appends one root translation key with position, time and tangent triples.
+fn push_root_key(target: &mut Vec<u8>, position: [f32; 3], time: f32, tangents: [f32; 6]) {
+    for value in position {
+        push_f32(target, value);
+    }
+
+    push_f32(target, time);
+
+    for value in tangents {
+        push_f32(target, value);
+    }
+}
+
+/// Appends one event record with trigger id, timestamp and local offset.
+fn push_event(target: &mut Vec<u8>, trigger_id: i32, time: f32, offset: [f32; 3]) {
+    push_i32(target, trigger_id);
+    push_i32(target, 0);
+    push_f32(target, time);
+
+    for value in offset {
+        push_f32(target, value);
+    }
+}
+
+/// Builds one two-key root track and two-event list inside a clip.
+fn root_and_event_animation_set() -> Vec<u8> {
+    let mut children = clip_children();
+    let mut both = Vec::new();
+
+    push_i32(&mut both, 2);
+
+    let mut botd = Vec::new();
+
+    push_root_key(&mut botd, [0.0, 0.0, 0.0], 0.0, [0.0; 6]);
+    push_root_key(&mut botd, [4096.0, 0.0, 0.0], 4800.0, [0.0; 6]);
+    push_chunk(&mut children, b"BOTH", &both);
+    push_chunk(&mut children, b"BOTD", &botd);
+
+    let mut boeh = Vec::new();
+
+    push_i32(&mut boeh, 2);
+
+    let mut boed = Vec::new();
+
+    push_event(&mut boed, 1010, 2400.0, [100.0, 200.0, 300.0]);
+    push_event(&mut boed, 8, 4800.0, [0.0, 0.0, 0.0]);
+    push_chunk(&mut children, b"BOEH", &boeh);
+    push_chunk(&mut children, b"BOED", &boed);
+
+    for quaternion in [[0.0_f32, 0.0, 0.0, 1.0], [0.0, 0.0, 0.0, 1.0]] {
+        let (header, data) = rotation_track(quaternion);
+
+        push_rotation_track(&mut children, &header, &data);
+    }
+
+    animation_set_with_clip(children)
+}
+
+#[test]
+fn parses_root_track_events_and_samples_hermite_translation() {
+    let set =
+        parse_animation_set(&root_and_event_animation_set(), "keys.iff").expect("parse keyed set");
+    let clip = set.clip(2).expect("clip 2");
+
+    assert_eq!(clip.root_keys.len(), 2);
+    assert_eq!(clip.events.len(), 2);
+    assert_eq!(clip.events[0].trigger_id, 1010);
+    assert_eq!(clip.events[0].time, 0.5);
+    assert_eq!(
+        clip.events[0].offset,
+        RawVector {
+            x: 100.0,
+            y: 200.0,
+            z: 300.0,
+        }
+    );
+    assert_eq!(clip.events[1].trigger_id, 8);
+    assert_eq!(clip.events[1].time, 1.0);
+
+    let start = super::root::sample_root_translation(clip, 0.0);
+    let middle = super::root::sample_root_translation(clip, 0.5);
+    let end = super::root::sample_root_translation(clip, 1.0);
+
+    assert_eq!(start, RawVector::default());
+    assert!((middle.x - 2048.0).abs() < 1.0e-3);
+    assert!((end.x - 4096.0).abs() < 1.0e-3);
+}
+
+#[test]
+fn root_motion_offsets_skinned_root_bone() {
+    let set =
+        parse_animation_set(&root_and_event_animation_set(), "keys.iff").expect("parse keyed set");
+    let skin = test_model_skin();
+    let before = skin.pose_sections(&set, 2, 0.0)[0][0];
+    let after = skin.pose_sections(&set, 2, 1.0)[0][0];
+
+    assert!((after.x - before.x - 1.5).abs() < 1.0e-5);
+}
+
+#[test]
+fn event_collection_matches_forward_and_reverse_boundaries() {
+    let set =
+        parse_animation_set(&root_and_event_animation_set(), "keys.iff").expect("parse keyed set");
+    let clip = set.clip(2).expect("clip 2");
+    let forward = super::root::collect_clip_events(clip, 0.0, 0.5);
+    let exact = super::root::collect_clip_events(clip, 0.5, 0.5);
+    let reverse = super::root::collect_clip_events(clip, 1.0, 0.5);
+
+    assert_eq!(forward.len(), 1);
+    assert_eq!(forward[0].trigger_id, 1010);
+    assert_eq!(exact.len(), 1);
+    assert_eq!(reverse.len(), 1);
+    assert_eq!(reverse[0].trigger_id, 1010);
+    assert!(super::root::collect_clip_events(clip, 0.5, 1.0)[0].trigger_id == 8);
 }

@@ -24,7 +24,7 @@ mod task_tree;
 mod terrain;
 mod texture;
 
-pub use dynamics::{DynamicPlacementUpdate, SceneDynamics};
+pub use dynamics::{AnimationEventDescriptor, DynamicPlacementUpdate, SceneDynamics};
 pub use error::{WorldError, WorldErrorKind};
 pub use geometry::{
     AxisAlignedBounds, ProvisionalMarker, SceneDirection, SceneNormal, SceneRotation,

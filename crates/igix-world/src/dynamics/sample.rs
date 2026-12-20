@@ -1,13 +1,15 @@
 //! Closed-form sampling of runtime poses, transforms and train travel.
 
-use igix_core::RenderPosition;
+use igix_core::{RawPosition, RenderPosition};
 use igix_mission::OrientationAngles;
 
 use crate::geometry::{SceneRotation, SceneTransform};
+use crate::model::{AnimationClip, RawVector, clip_local_time, collect_clip_events};
 
 use super::{
-    CharacterBehavior, DynamicPlacement, DynamicPlacementUpdate, PatrolBehavior, PlacementBehavior,
-    RotatingBehavior, SceneDynamics, TurretBehavior, VehicleBehavior,
+    AnimationEventDescriptor, CharacterBehavior, DynamicPlacement, DynamicPlacementUpdate,
+    PatrolBehavior, PlacementBehavior, RotatingBehavior, SceneDynamics, TurretBehavior,
+    VehicleBehavior,
 };
 
 /// Maximum distance in metres at which stationary characters aim toward the viewer.
@@ -17,15 +19,23 @@ impl SceneDynamics {
     /// Samples every dynamic placement transform and character pose at one time.
     #[must_use]
     pub fn sample(&self, time_seconds: f32, viewer: RenderPosition) -> Vec<DynamicPlacementUpdate> {
-        let time = if time_seconds.is_finite() {
-            time_seconds.max(0.0)
-        } else {
-            0.0
-        };
+        self.sample_interval(time_seconds, time_seconds, viewer)
+    }
+
+    /// Samples placements and character clip events over one frame interval.
+    #[must_use]
+    pub fn sample_interval(
+        &self,
+        previous_time_seconds: f32,
+        time_seconds: f32,
+        viewer: RenderPosition,
+    ) -> Vec<DynamicPlacementUpdate> {
+        let previous = finite_time(previous_time_seconds);
+        let time = finite_time(time_seconds);
         let mut updates = Vec::with_capacity(self.placements.len());
 
         for placement in &self.placements {
-            if let Some(update) = self.sample_placement(placement, time, viewer) {
+            if let Some(update) = self.sample_placement(placement, previous, time, viewer) {
                 updates.push(update);
             }
         }
@@ -40,13 +50,14 @@ impl SceneDynamics {
     fn sample_placement(
         &self,
         placement: &DynamicPlacement,
+        previous: f32,
         time: f32,
         viewer: RenderPosition,
     ) -> Option<DynamicPlacementUpdate> {
         match &placement.behavior {
             PlacementBehavior::Character {
                 behavior: character,
-            } => Some(self.sample_character(placement, character, time, viewer)),
+            } => Some(self.sample_character(placement, character, previous, time, viewer)),
             PlacementBehavior::Vehicle { behavior: vehicle } => {
                 Some(sample_vehicle(placement, vehicle, time))
             }
@@ -65,6 +76,7 @@ impl SceneDynamics {
         &self,
         placement: &DynamicPlacement,
         character: &CharacterBehavior,
+        previous: f32,
         time: f32,
         viewer: RenderPosition,
     ) -> DynamicPlacementUpdate {
@@ -85,13 +97,116 @@ impl SceneDynamics {
                     })
             })
             .unwrap_or_default();
+        let animation_events = self
+            .animation_sets
+            .get(character.skeleton_index)
+            .and_then(|set| set.clip(character.clip_id))
+            .map_or_else(Vec::new, |clip| {
+                collect_character_events(placement, character, clip, previous, time, transform)
+            });
 
         DynamicPlacementUpdate {
             placement_index: placement.placement_index,
             transform,
             sections,
             section_normals,
+            animation_events,
         }
+    }
+}
+
+/// Sanitizes one dynamic sampling time to a finite non-negative value.
+fn finite_time(time_seconds: f32) -> f32 {
+    if time_seconds.is_finite() {
+        time_seconds.max(0.0)
+    } else {
+        0.0
+    }
+}
+
+/// Collects clip events emitted between two interval endpoints for one character.
+fn collect_character_events(
+    placement: &DynamicPlacement,
+    character: &CharacterBehavior,
+    clip: &AnimationClip,
+    previous: f32,
+    time: f32,
+    transform: SceneTransform,
+) -> Vec<AnimationEventDescriptor> {
+    if (time - previous).abs() <= f32::EPSILON {
+        return Vec::new();
+    }
+
+    let previous_local = clip_local_time(clip, previous + character.phase);
+    let current_local = clip_local_time(clip, time + character.phase);
+    let mut events = Vec::new();
+
+    if clip.cyclic && current_local < previous_local {
+        append_event_descriptors(
+            &mut events,
+            placement.placement_index,
+            transform,
+            clip,
+            previous_local,
+            clip.duration,
+        );
+        append_event_descriptors(
+            &mut events,
+            placement.placement_index,
+            transform,
+            clip,
+            -1.0,
+            current_local,
+        );
+    } else {
+        append_event_descriptors(
+            &mut events,
+            placement.placement_index,
+            transform,
+            clip,
+            previous_local,
+            current_local,
+        );
+    }
+
+    events
+}
+
+/// Appends transformed event descriptors for one clip-local time interval.
+fn append_event_descriptors(
+    target: &mut Vec<AnimationEventDescriptor>,
+    placement_index: usize,
+    transform: SceneTransform,
+    clip: &AnimationClip,
+    start: f32,
+    end: f32,
+) {
+    for event in collect_clip_events(clip, start, end) {
+        let local = event_local_position(event.offset);
+        let position = transform.transform_point(local);
+
+        target.push(AnimationEventDescriptor {
+            placement_index,
+            trigger_id: event.trigger_id,
+            clip_time: event.time,
+            position,
+        });
+    }
+}
+
+/// Converts one raw-space event offset payload into render-local metres.
+fn event_local_position(offset: RawVector) -> RenderPosition {
+    let engine = RawPosition {
+        x: f64::from(offset.x),
+        y: f64::from(offset.y),
+        z: f64::from(offset.z),
+    }
+    .to_engine();
+
+    RenderPosition {
+        x: engine.x as f32,
+        y: engine.y as f32,
+        z: engine.z as f32,
     }
 }
 
@@ -179,6 +294,7 @@ fn placement_update(placement_index: usize, transform: SceneTransform) -> Dynami
         transform,
         sections: Vec::new(),
         section_normals: Vec::new(),
+        animation_events: Vec::new(),
     }
 }
 
