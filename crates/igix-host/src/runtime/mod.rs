@@ -35,7 +35,6 @@ impl Plugin for ViewerPlugin {
                 crate::object_presentation::update_object_model_variants,
                 crate::gameplay_hud::update_gameplay_hud,
                 crate::pause_ui::update_pause_ui,
-                crate::cursor::update_game_cursor,
                 motion::update_viewer_motion,
                 motion::update_hud,
             )
@@ -70,38 +69,17 @@ pub(crate) struct ViewerState {
 
     /// Static load summary plus diagnostic status.
     pub(crate) hud: HudModel,
-
-    /// Whether the scene provides the retail pointer sprite.
-    software_cursor: bool,
 }
 
 impl ViewerState {
     /// Builds runtime state from prepared camera, HUD and cursor settings.
-    pub(crate) fn new(
-        camera: FreeFlyCamera,
-        hud_visible: bool,
-        hud: HudModel,
-        software_cursor: bool,
-    ) -> Self {
+    pub(crate) fn new(camera: FreeFlyCamera, hud_visible: bool, hud: HudModel) -> Self {
         Self {
             camera,
             input: InputState::new(hud_visible),
             timing: FrameTiming::new(),
             hud,
-            software_cursor,
         }
-    }
-
-    /// Reports whether the retail pointer sprite replaces the system cursor.
-    #[must_use]
-    pub(crate) fn software_cursor_enabled(&self) -> bool {
-        self.software_cursor
-    }
-
-    /// Reports whether the software cursor should be visible this frame.
-    #[must_use]
-    pub(crate) fn software_cursor_visible(&self) -> bool {
-        self.software_cursor && !self.input.captured()
     }
 
     /// Builds the current camera, timing and capture values for HUD formatting.

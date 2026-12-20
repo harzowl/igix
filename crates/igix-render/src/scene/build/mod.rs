@@ -13,7 +13,7 @@ pub(crate) use terrain::build_terrain_groups;
 use igix_world::WorldScene;
 
 use crate::camera::{CameraSnapshot, spawn_camera_transform};
-use crate::image::texture_to_image;
+use crate::image::{texture_to_image, texture_to_image_with_max_mip_levels};
 use crate::material::{ModelLighting, TerrainFog};
 use crate::scene::RenderSceneData;
 use crate::scene::data::HudSpriteImages;
@@ -35,7 +35,11 @@ pub(crate) fn build_scene(world: &WorldScene) -> RenderSceneData {
     let stats = build_stats(world, &textures, &models, &terrain, &sky);
     let terrain_runtime = build_terrain_runtime(world, &textures);
     let hud_sprites = build_hud_sprites(world);
-    let cursor_image = world.cursor.sprite.as_ref().map(texture_to_image);
+    let cursor_image = world
+        .cursor
+        .sprite
+        .as_ref()
+        .map(|texture| texture_to_image_with_max_mip_levels(texture, 1));
     let plan = ScenePlan {
         model_batches: models.batches,
         model_atlas_index: textures.model_atlas_index(),
