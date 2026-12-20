@@ -1,12 +1,15 @@
 //! Sound definition catalog from `sounds.qvm` callback calls.
 
-use igix_qvm::RecordedCall;
+use std::collections::HashMap;
+
+use igix_qvm::BootstrapError;
 
 use crate::error::{GameplayError, GameplayErrorKind};
-use crate::value::call_values;
 
 use super::reader::ArgumentReader;
-use super::tree::build_call_tree;
+use super::script::{
+    DefinitionRuntime, ScriptCall, bind_frame_call, require_arity, require_min_arity,
+};
 
 /// Emitter-local three-axis position offset in metres.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -189,61 +192,93 @@ fn kind_label(kind: &SoundDefinitionKind) -> &'static str {
     }
 }
 
-/// Extracts one sound definition catalog from recorded sounds script calls.
-pub(crate) fn extract_sound_catalog(calls: &[RecordedCall]) -> Result<SoundCatalog, GameplayError> {
-    let tree = build_call_tree(calls);
-    let mut definitions = Vec::new();
-    let mut call_to_definition = vec![None; calls.len()];
+/// Sound definition tree accumulated during one script run.
+#[derive(Debug, Default)]
+pub(crate) struct SoundAccumulator {
+    /// Every definition in callback completion order.
+    definitions: Vec<SoundDefinition>,
 
-    for (call_index, call) in calls.iter().enumerate() {
-        let Some(mut definition) = parse_sound_call(call)? else {
-            continue;
-        };
+    /// Child definition indices keyed by parent callback frame id.
+    pending_children: HashMap<u64, Vec<usize>>,
 
-        let children = tree.children[call_index]
-            .iter()
-            .filter_map(|child| call_to_definition.get(*child).copied().flatten())
-            .collect();
-
-        definition.children = children;
-        call_to_definition[call_index] = Some(definitions.len());
-        definitions.push(definition);
-    }
-
-    let roots = tree
-        .roots
-        .iter()
-        .filter_map(|root| call_to_definition.get(*root).copied().flatten())
-        .collect();
-
-    if definitions.is_empty() {
-        return Err(GameplayError::without_offset(
-            GameplayErrorKind::UnknownDefinition,
-            "sounds",
-            "sound script defines no definitions",
-        ));
-    }
-
-    Ok(SoundCatalog { definitions, roots })
+    /// Top-level definition indices in declaration order.
+    roots: Vec<usize>,
 }
 
-/// Parses one callback when it is a sound definition command.
-fn parse_sound_call(call: &RecordedCall) -> Result<Option<SoundDefinition>, GameplayError> {
-    match call.name.as_str() {
-        "DefineGroup" => parse_group(call).map(Some),
-        "DefineSound" => parse_sound(call).map(Some),
-        "DefineGraph" => parse_graph(call).map(Some),
-        "DefineTriggerOnce" => parse_trigger(call).map(Some),
-        _ => Ok(None),
+impl SoundAccumulator {
+    /// Finalizes the ordered sound catalog and rejects empty scripts.
+    pub(crate) fn finish(self) -> Result<SoundCatalog, GameplayError> {
+        if self.definitions.is_empty() {
+            return Err(GameplayError::without_offset(
+                GameplayErrorKind::UnknownDefinition,
+                "sounds",
+                "sound script defines no definitions",
+            ));
+        }
+
+        Ok(SoundCatalog {
+            definitions: self.definitions,
+            roots: self.roots,
+        })
     }
+}
+
+/// Registers native sound catalog callback bindings.
+pub(crate) fn register(runtime: &mut DefinitionRuntime) -> Result<(), BootstrapError> {
+    bind_frame_call(runtime, "DefineGroup", |runtime, frame, parent, call| {
+        attach_definition(runtime, frame, parent, parse_group(call)?)
+    })?;
+    bind_frame_call(runtime, "DefineSound", |runtime, frame, parent, call| {
+        attach_definition(runtime, frame, parent, parse_sound(call)?)
+    })?;
+    bind_frame_call(runtime, "DefineGraph", |runtime, frame, parent, call| {
+        attach_definition(runtime, frame, parent, parse_graph(call)?)
+    })?;
+
+    bind_frame_call(
+        runtime,
+        "DefineTriggerOnce",
+        |runtime, frame, parent, call| {
+            attach_definition(runtime, frame, parent, parse_trigger(call)?)
+        },
+    )
+}
+
+/// Attaches one parsed definition to its parent frame and declaration roots.
+fn attach_definition(
+    runtime: &mut DefinitionRuntime,
+    frame_id: Option<u64>,
+    parent_id: Option<u64>,
+    mut definition: SoundDefinition,
+) -> Result<(), GameplayError> {
+    let state = runtime.state_mut();
+
+    if let Some(frame) = frame_id
+        && let Some(children) = state.sounds.pending_children.remove(&frame)
+    {
+        definition.children = children;
+    }
+
+    let index = state.sounds.definitions.len();
+
+    state.sounds.definitions.push(definition);
+
+    if let Some(parent) = parent_id {
+        state
+            .sounds
+            .pending_children
+            .entry(parent)
+            .or_default()
+            .push(index);
+    } else {
+        state.sounds.roots.push(index);
+    }
+
+    Ok(())
 }
 
 /// Builds the common header fields of one parsed sound definition.
-fn definition_shell(
-    call: &RecordedCall,
-    name: String,
-    kind: SoundDefinitionKind,
-) -> SoundDefinition {
+fn definition_shell(call: &ScriptCall, name: String, kind: SoundDefinitionKind) -> SoundDefinition {
     SoundDefinition {
         name,
         kind,
@@ -254,8 +289,8 @@ fn definition_shell(
 }
 
 /// Parses one `DefineGroup` callback with child placeholders after its name.
-fn parse_group(call: &RecordedCall) -> Result<SoundDefinition, GameplayError> {
-    let values = call_values(call);
+fn parse_group(call: &ScriptCall) -> Result<SoundDefinition, GameplayError> {
+    let values = call.values();
     let name = values
         .first()
         .and_then(crate::DataValue::as_text)
@@ -313,18 +348,10 @@ fn read_sound_base(reader: &mut ArgumentReader<'_>) -> Result<SoundBase, Gamepla
 }
 
 /// Parses one `DefineSound` callback with its 13 positional fields.
-fn parse_sound(call: &RecordedCall) -> Result<SoundDefinition, GameplayError> {
-    let values = call_values(call);
+fn parse_sound(call: &ScriptCall) -> Result<SoundDefinition, GameplayError> {
+    require_min_arity(call, 13, "DefineSound")?;
 
-    if values.len() < 13 {
-        return Err(crate::value::malformed(
-            &call.script,
-            call.pc,
-            format!("DefineSound expects 13 arguments, found {}", values.len()),
-        ));
-    }
-
-    let mut reader = ArgumentReader::new(&values, &call.script, call.pc, "DefineSound", 0);
+    let mut reader = call.reader("DefineSound", 0);
     let head = read_sound_head(&mut reader)?;
     let volume_param = reader.int("volume param")?;
     let pitch_param = reader.int("pitch param")?;
@@ -347,18 +374,10 @@ fn parse_sound(call: &RecordedCall) -> Result<SoundDefinition, GameplayError> {
 }
 
 /// Parses one `DefineGraph` callback with two 11-point curves.
-fn parse_graph(call: &RecordedCall) -> Result<SoundDefinition, GameplayError> {
-    let values = call_values(call);
+fn parse_graph(call: &ScriptCall) -> Result<SoundDefinition, GameplayError> {
+    require_arity(call, 34, "DefineGraph")?;
 
-    if values.len() != 34 {
-        return Err(crate::value::malformed(
-            &call.script,
-            call.pc,
-            format!("DefineGraph expects 34 arguments, found {}", values.len()),
-        ));
-    }
-
-    let mut reader = ArgumentReader::new(&values, &call.script, call.pc, "DefineGraph", 0);
+    let mut reader = call.reader("DefineGraph", 0);
     let head = read_sound_head(&mut reader)?;
     let gain_param = reader.int("gain param")?;
     let pitch_param = reader.int("pitch param")?;
@@ -383,21 +402,10 @@ fn parse_graph(call: &RecordedCall) -> Result<SoundDefinition, GameplayError> {
 }
 
 /// Parses one `DefineTriggerOnce` callback with 15 positional fields.
-fn parse_trigger(call: &RecordedCall) -> Result<SoundDefinition, GameplayError> {
-    let values = call_values(call);
+fn parse_trigger(call: &ScriptCall) -> Result<SoundDefinition, GameplayError> {
+    require_arity(call, 15, "DefineTriggerOnce")?;
 
-    if values.len() != 15 {
-        return Err(crate::value::malformed(
-            &call.script,
-            call.pc,
-            format!(
-                "DefineTriggerOnce expects 15 arguments, found {}",
-                values.len()
-            ),
-        ));
-    }
-
-    let mut reader = ArgumentReader::new(&values, &call.script, call.pc, "DefineTriggerOnce", 0);
+    let mut reader = call.reader("DefineTriggerOnce", 0);
     let head = read_sound_head(&mut reader)?;
     let duration = reader.float("duration")?;
     let trigger_param = reader.int("trigger param")?;

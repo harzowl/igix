@@ -1,87 +1,80 @@
-//! Direct extraction tests for gameplay definition parsers.
-
-use std::collections::HashMap;
-
-use igix_qvm::{RecordedCall, Value};
+//! Native definition binding tests through synthetic QVM callbacks.
 
 use crate::GameplayErrorKind;
-use crate::definitions::sound::extract_sound_catalog;
-use crate::definitions::weapon::{apply_weapon_configs, parse_weapon_config_script};
-use crate::definitions::weapon_core::parse_weapon_seed;
+use crate::definitions::weapon::apply_weapon_configs;
+use crate::definitions::{
+    DefinitionRuntime, definition_runtime, load_sound_definitions, run_script_bytes,
+};
+use crate::error::GameplayError;
 use crate::tests::fixtures::{
-    FixtureArg, ammo_args, float, graph_args, int, material_game_args, player_general_args,
-    recorded, symbol, text, to_value, weapon_config_fields, weapon_seed_args,
+    FixtureArg, ScriptCall, ammo_args, build_script, float, graph_args, int, material_game_args,
+    nested, player_general_args, symbol, text, weapon_config_fields, weapon_seed_args, write_root,
 };
 
-fn base_symbols() -> HashMap<String, i32> {
-    [
-        ("WEAPONTYPE_PISTOL", 1),
-        ("SIGHTDISPLAYTYPE_CROSSHAIR", 1),
-        ("AMMODISPLAYTYPE_CLIP", 2),
-        ("WEAPON_ID_GLOCK", 1),
-        ("AMMO_ID_919", 4),
-    ]
-    .into_iter()
-    .map(|(name, value)| (name.to_owned(), value))
-    .collect()
+fn call(name: &'static str, args: Vec<FixtureArg>) -> ScriptCall {
+    ScriptCall { name, args }
 }
 
-fn with_unit(values: &[FixtureArg], count: usize) -> Vec<Value> {
-    let mut raw: Vec<Value> = values.iter().map(to_value).collect();
+fn run_calls(
+    runtime: &mut DefinitionRuntime,
+    logical: &str,
+    calls: &[ScriptCall],
+) -> Result<(), GameplayError> {
+    let bytes = build_script(calls);
 
-    raw.extend(std::iter::repeat_n(Value::Unit, count));
-
-    raw
+    run_script_bytes(runtime, logical, &bytes)
 }
 
-fn extra_tag_call() -> RecordedCall {
-    RecordedCall {
-        script: "test/weaponconfig.qvm".to_owned(),
-        pc: 2,
-        name: "Task_New".to_owned(),
-        arguments: vec![
-            Value::Int { value: 2 },
-            Value::String {
-                text: "TagItemReal32".to_owned(),
-            },
-            Value::String {
-                text: "tag".to_owned(),
-            },
-            Value::String {
-                text: "Zoom - Min FOV (degrees)".to_owned(),
-            },
-            Value::Float { value: 60.0 },
+fn register_weapon_and_ammo(runtime: &mut DefinitionRuntime) {
+    run_calls(
+        runtime,
+        "test/registrations.qvm",
+        &[
+            call(
+                "DefineWeaponType",
+                weapon_seed_args(1, "WEAPON_ID_GLOCK", "Glock 17", 0.25, 400),
+            ),
+            call("DefineAmmoType", ammo_args(4, "AMMO_ID_919", 919)),
         ],
-    }
+    )
+    .expect("register weapon and ammo constants");
 }
 
-fn configured_weapon_call(damage: f32) -> RecordedCall {
-    let mut args = vec![int(1), text("WeaponConfig"), text("glock.config")];
+fn configured_weapon_call() -> ScriptCall {
+    let mut parent = vec![int(1), text("WeaponConfig"), text("glock.config")];
 
-    args.extend(weapon_config_fields(
+    parent.extend(weapon_config_fields(
         1,
         "WEAPON_ID_GLOCK",
         "Glock 17",
-        damage,
+        0.2,
         400,
     ));
+    parent.push(nested(vec![call(
+        "Task_New",
+        vec![
+            int(2),
+            text("TagItemReal32"),
+            text("tag"),
+            text("Zoom - Min FOV (degrees)"),
+            float(60.0),
+        ],
+    )]));
 
-    RecordedCall {
-        script: "test/weaponconfig.qvm".to_owned(),
-        pc: 20,
-        name: "Task_New".to_owned(),
-        arguments: with_unit(&args, 1),
-    }
+    call("Task_New", parent)
 }
 
 #[test]
 fn weapon_seed_config_override_and_tag_extras_apply() {
-    let symbols = base_symbols();
-    let seed_call = recorded(
+    let mut runtime = definition_runtime().expect("runtime");
+    let seed_call = call(
         "DefineWeaponType",
-        &weapon_seed_args(1, "WEAPON_ID_GLOCK", "Glock 17", 0.25, 400),
+        weapon_seed_args(1, "WEAPON_ID_GLOCK", "Glock 17", 0.25, 400),
     );
-    let seed = parse_weapon_seed(&seed_call, &symbols).expect("seed");
+
+    run_calls(&mut runtime, "test/weapon.qvm", &[seed_call]).expect("seed");
+
+    let seed = runtime.state().weapon_seeds[0].clone();
 
     assert_eq!(seed.weapon_id, 1);
     assert_eq!(seed.damage_factor, 0.25);
@@ -89,8 +82,14 @@ fn weapon_seed_config_override_and_tag_extras_apply() {
     assert_eq!(seed.script_constant, "WEAPON_ID_GLOCK");
     assert_eq!(seed.projectile_task_type.name(), Some("TASKTYPE_GUNSHOT"));
 
-    let calls = [extra_tag_call(), configured_weapon_call(0.2)];
-    let configs = parse_weapon_config_script(&calls, &symbols).expect("config");
+    run_calls(
+        &mut runtime,
+        "test/weaponconfig.qvm",
+        &[configured_weapon_call()],
+    )
+    .expect("config");
+
+    let configs = std::mem::take(&mut runtime.state_mut().weapon_config).records;
     let final_weapons = apply_weapon_configs(
         std::slice::from_ref(&seed),
         configs,
@@ -111,12 +110,12 @@ fn weapon_seed_config_override_and_tag_extras_apply() {
     assert_eq!(seed.damage_factor, 0.25);
 }
 
-fn material_calls() -> Vec<RecordedCall> {
+fn material_calls() -> Vec<ScriptCall> {
     vec![
-        recorded("SetActiveMaterial", &[FixtureArg::Int { value: 0 }]),
-        recorded(
+        call("SetActiveMaterial", vec![int(0)]),
+        call(
             "DefineQMaterial",
-            &[
+            vec![
                 float(1.0),
                 float(2.0),
                 float(3.0),
@@ -125,16 +124,35 @@ fn material_calls() -> Vec<RecordedCall> {
                 int(1_048_576),
             ],
         ),
-        recorded("DefineGameMaterial", &material_game_args()),
+        call("DefineGameMaterial", material_game_args()),
     ]
 }
 
-fn sound_calls() -> Vec<RecordedCall> {
-    let sound = recorded(
+#[test]
+fn material_callbacks_project_q_and_game_values() {
+    let mut runtime = definition_runtime().expect("runtime");
+
+    run_calls(&mut runtime, "test/material.qvm", &material_calls()).expect("materials");
+
+    let materials = std::mem::take(&mut runtime.state_mut().materials)
+        .finish()
+        .expect("materials");
+
+    assert_eq!(materials.len(), 1);
+    assert_eq!(materials[0].index, 0);
+    assert_eq!(materials[0].q_material.primary.scaled, 1.0);
+    assert_eq!(materials[0].q_material.secondary.real, 2.0);
+    assert_eq!(materials[0].game_material.name, "Concrete");
+    assert_eq!(materials[0].game_material.impact_sounds[0], "impact_0");
+    assert_eq!(materials[0].game_material.primary_impact.decal_scale, 0.05);
+}
+
+fn sound_leaf(name: &str, sample: &str, looping: bool) -> ScriptCall {
+    call(
         "DefineSound",
-        &[
-            text("door_open"),
-            text("DOOR_01"),
+        vec![
+            text(name),
+            text(sample),
             float(0.0),
             float(1.0),
             float(2.0),
@@ -145,13 +163,15 @@ fn sound_calls() -> Vec<RecordedCall> {
             int(-1),
             int(-1),
             float(-1.0),
-            symbol("FALSE"),
+            symbol(if looping { "TRUE" } else { "FALSE" }),
         ],
-    );
-    let graph = recorded("DefineGraph", &graph_args());
-    let trigger = recorded(
+    )
+}
+
+fn sound_calls() -> Vec<ScriptCall> {
+    let trigger = call(
         "DefineTriggerOnce",
-        &[
+        vec![
             text("alarm_1"),
             text("ALARM_01"),
             float(0.0),
@@ -169,41 +189,37 @@ fn sound_calls() -> Vec<RecordedCall> {
             symbol("TRUE"),
         ],
     );
-    let group = recorded("DefineGroup", &[text("vehicles"), text(""), text("")]);
+    let child = sound_leaf("vehicle_hum", "VEHICLE_01", true);
+    let group = call("DefineGroup", vec![text("vehicles"), nested(vec![child])]);
 
-    vec![sound, graph, trigger, group]
-}
-
-#[test]
-fn material_callbacks_project_q_and_game_values() {
-    let materials =
-        crate::definitions::material::extract_materials(&material_calls()).expect("materials");
-
-    assert_eq!(materials.len(), 1);
-    assert_eq!(materials[0].index, 0);
-    assert_eq!(materials[0].q_material.primary.scaled, 1.0);
-    assert_eq!(materials[0].q_material.secondary.real, 2.0);
-    assert_eq!(materials[0].game_material.name, "Concrete");
-    assert_eq!(materials[0].game_material.impact_sounds[0], "impact_0");
-    assert_eq!(materials[0].game_material.primary_impact.decal_scale, 0.05);
+    vec![
+        sound_leaf("door_open", "DOOR_01", false),
+        call("DefineGraph", graph_args()),
+        trigger,
+        group,
+    ]
 }
 
 #[test]
 fn sound_callbacks_build_kinds_and_lookup_catalog() {
-    let catalog = extract_sound_catalog(&sound_calls()).expect("sound catalog");
+    let (_temp, root) = write_root(&[("common/sounds/sounds.qvm", build_script(&sound_calls()))]);
 
-    assert_eq!(catalog.count_kind("sound"), 1);
+    let catalog = load_sound_definitions(&root, "common/sounds/sounds.qvm").expect("sound catalog");
+
+    assert_eq!(catalog.count_kind("sound"), 2);
     assert_eq!(catalog.count_kind("graph"), 1);
     assert_eq!(catalog.count_kind("trigger_once"), 1);
     assert_eq!(catalog.count_kind("group"), 1);
     assert!(catalog.find("door_open").is_some());
     assert!(catalog.find("missing").is_none());
+    assert_eq!(catalog.find("vehicles").expect("group").children.len(), 1);
+    assert!(catalog.find("vehicle_hum").is_some());
 }
 
-fn player_calls() -> Vec<RecordedCall> {
-    let cycle = recorded(
+fn player_calls() -> Vec<ScriptCall> {
+    let cycle = call(
         "DefineHumanPlayerWeaponCycle",
-        &[symbol("WEAPON_ID_GLOCK"), symbol("WEAPON_ID_GLOCK")],
+        vec![symbol("WEAPON_ID_GLOCK"), symbol("WEAPON_ID_GLOCK")],
     );
     let mut category_args = Vec::new();
 
@@ -217,21 +233,29 @@ fn player_calls() -> Vec<RecordedCall> {
         }
     }
 
-    let categories = recorded("DefineHumanPlayerWeaponCategory", &category_args);
-    let limits = recorded(
-        "DefineHumanPlayerAmmoLimit",
-        &[symbol("AMMO_ID_919"), int(196)],
-    );
-    let general = recorded("DefineHumanPlayerGeneral", &player_general_args());
-
-    vec![general, cycle, categories, limits]
+    vec![
+        call("DefineHumanPlayerGeneral", player_general_args()),
+        cycle,
+        call("DefineHumanPlayerWeaponCategory", category_args),
+        call(
+            "DefineHumanPlayerAmmoLimit",
+            vec![symbol("AMMO_ID_919"), int(196)],
+        ),
+    ]
 }
 
 #[test]
 fn player_definition_resolves_symbols_and_limits() {
-    let player =
-        crate::definitions::player::extract_player_definition(&player_calls(), &base_symbols())
-            .expect("player definition");
+    let mut runtime = definition_runtime().expect("runtime");
+
+    register_weapon_and_ammo(&mut runtime);
+
+    run_calls(&mut runtime, "humanplayer/humanplayer.qvm", &player_calls())
+        .expect("player definition");
+
+    let player = std::mem::take(&mut runtime.state_mut().player)
+        .finish()
+        .expect("player definition");
 
     assert_eq!(player.weapon_cycle, vec![1, 1]);
     assert_eq!(player.categories[0].weapon_ids, vec![1, 1]);
@@ -242,9 +266,13 @@ fn player_definition_resolves_symbols_and_limits() {
 
 #[test]
 fn malformed_definition_callbacks_fail_closed() {
-    let malformed = recorded("DefineAmmoType", &ammo_args(4, "AMMO_ID_919", 919)[..14]);
-    let error = crate::definitions::ammo::parse_ammo_definition(&malformed)
-        .expect_err("short ammo callback");
+    let mut runtime = definition_runtime().expect("runtime");
+    let malformed = call(
+        "DefineAmmoType",
+        ammo_args(4, "AMMO_ID_919", 919)[..14].to_vec(),
+    );
+    let error =
+        run_calls(&mut runtime, "test/ammo.qvm", &[malformed]).expect_err("short ammo callback");
 
     assert_eq!(error.kind(), GameplayErrorKind::MalformedCallback);
 
@@ -252,12 +280,12 @@ fn malformed_definition_callbacks_fail_closed() {
 
     args[6] = int(300);
 
-    let bad_color = recorded("DefineAmmoType", &args);
+    let error = run_calls(
+        &mut runtime,
+        "test/ammo.qvm",
+        &[call("DefineAmmoType", args)],
+    )
+    .expect_err("bad color");
 
-    assert_eq!(
-        crate::definitions::ammo::parse_ammo_definition(&bad_color)
-            .expect_err("bad color")
-            .kind(),
-        GameplayErrorKind::InvalidValue
-    );
+    assert_eq!(error.kind(), GameplayErrorKind::InvalidValue);
 }

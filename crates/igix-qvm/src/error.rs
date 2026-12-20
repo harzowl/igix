@@ -109,6 +109,12 @@ impl BootstrapError {
         }
     }
 
+    /// Creates a host-failure error for a native handler returning a domain error.
+    #[must_use]
+    pub fn host_failure(script: &str, pc: Option<usize>, reason: impl Into<String>) -> Self {
+        Self::new(BootstrapErrorKind::HostFailure, script, pc, reason)
+    }
+
     /// Returns the failure category.
     #[must_use]
     pub fn kind(&self) -> BootstrapErrorKind {

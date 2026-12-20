@@ -154,11 +154,6 @@ pub(crate) fn required_arg<'a>(
     })
 }
 
-/// Converts all recorded callback arguments into typed data values.
-pub(crate) fn call_values(call: &igix_qvm::RecordedCall) -> Vec<DataValue> {
-    call.arguments.iter().map(DataValue::from_qvm).collect()
-}
-
 /// Reads one required string argument at an index.
 pub(crate) fn arg_text(
     values: &[DataValue],
@@ -226,36 +221,6 @@ pub(crate) fn arg_bool(
             other,
         )),
     }
-}
-
-/// Reads one integer argument that may be a script symbol resolved by `lookup`.
-pub(crate) fn arg_resolved_int(
-    arguments: &[DataValue],
-    position: usize,
-    symbol_table: &std::collections::HashMap<String, i32>,
-    source: &str,
-    pc: usize,
-    label: &str,
-) -> Result<i32, GameplayError> {
-    let value = required_arg(arguments, position, source, pc, label)?;
-
-    if let Some(number) = value.as_i32() {
-        return Ok(number);
-    }
-
-    if let Some(name) = value.as_symbol()
-        && let Some(number) = symbol_table.get(name)
-    {
-        return Ok(*number);
-    }
-
-    Err(invalid_value(
-        source,
-        pc,
-        label,
-        "integer or known script symbol",
-        value,
-    ))
 }
 
 /// Validates one byte-sized colour channel argument.

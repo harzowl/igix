@@ -33,6 +33,12 @@ pub(crate) enum FixtureArg {
         /// Symbol name.
         name: String,
     },
+
+    /// Nested callback call evaluated lazily as one argument block.
+    Nested {
+        /// Nested callback invocations in argument-block order.
+        calls: Vec<ScriptCall>,
+    },
 }
 
 /// One synthetic callback call with its callback name and arguments.
@@ -95,6 +101,7 @@ fn encode_arg(arg: &FixtureArg) -> Vec<u8> {
             code.extend_from_slice(raw.as_bytes());
             code.push(0);
         }
+        FixtureArg::Nested { .. } => unreachable!("nested calls are encoded as argument blocks"),
     }
 
     code.push(0x00);
@@ -102,28 +109,50 @@ fn encode_arg(arg: &FixtureArg) -> Vec<u8> {
     code
 }
 
-/// Builds a QVM script executing a sequence of flat callback calls.
+/// Builds a QVM script executing a sequence of callback calls.
 pub(crate) fn build_script(calls: &[ScriptCall]) -> Vec<u8> {
     let mut code = Vec::new();
 
     for call in calls {
-        let call_pc = push_call_header(&mut code, call);
-        let branch_pc = code.len();
-        let mut offsets = Vec::with_capacity(call.args.len());
-
-        code.extend_from_slice(&[0x14, 0, 0, 0, 0]);
-
-        for arg in &call.args {
-            offsets.push(code.len() as u32);
-            code.extend_from_slice(&encode_arg(arg));
-        }
-
-        patch_call(&mut code, call_pc, branch_pc, &offsets);
+        encode_call(&mut code, call);
     }
 
     code.push(0x00);
 
     build_qvm_file(&code, &[], &[])
+}
+
+/// Appends one callback call with literal and nested argument blocks.
+fn encode_call(code: &mut Vec<u8>, call: &ScriptCall) {
+    let call_pc = push_call_header(code, call);
+    let branch_pc = code.len();
+    let mut offsets = Vec::with_capacity(call.args.len());
+
+    code.extend_from_slice(&[0x14, 0, 0, 0, 0]);
+
+    for arg in &call.args {
+        offsets.push(code.len() as u32);
+        encode_argument(code, arg);
+        code.push(0x00);
+    }
+
+    patch_call(code, call_pc, branch_pc, &offsets);
+}
+
+/// Appends one literal or nested callback argument block body.
+fn encode_argument(code: &mut Vec<u8>, arg: &FixtureArg) {
+    if let FixtureArg::Nested { calls } = arg {
+        for nested in calls {
+            encode_call(code, nested);
+        }
+    } else {
+        code.extend_from_slice(&encode_arg(arg));
+    }
+}
+
+/// Creates one nested callback argument.
+pub(crate) fn nested(calls: Vec<ScriptCall>) -> FixtureArg {
+    FixtureArg::Nested { calls }
 }
 
 /// Emits callback push and CALL argument table, returning the CALL pc.
@@ -187,6 +216,7 @@ pub(crate) fn to_value(arg: &FixtureArg) -> Value {
             text: value.clone(),
         },
         FixtureArg::Symbol { name } => Value::Identifier { name: name.clone() },
+        FixtureArg::Nested { .. } => Value::Unit,
     }
 }
 

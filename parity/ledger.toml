@@ -1974,6 +1974,7 @@ tests = [
   { tier = "unit", reference = "crates/igix-qvm/src/runtime/tests.rs::script_runtime_resolves_constants_and_pushes_native_returns" },
   { tier = "unit", reference = "crates/igix-qvm/src/runtime/tests.rs::script_runtime_fails_closed_for_missing_duplicate_and_read_only_bindings" },
   { tier = "unit", reference = "crates/igix-qvm/src/runtime/tests.rs::script_runtime_shares_global_symbols_between_cooperating_runtimes" },
+  { tier = "unit", reference = "crates/igix-qvm/src/runtime/tests.rs::script_runtime_exposes_nested_call_frame_ids" },
 ]
 provisional_notes = [
   "Scalar operations cover the full decoded opcode table and symbol host hooks; native task callbacks and expression-to-task bindings are implemented in later gameplay runtime tasks, and unobserved opcode semantics remain corpus-validated only for measured scripts.",
@@ -2044,6 +2045,9 @@ summary = "Load weapons/*/weapon.qvm seeds, ammo/*/ammo.qvm, humanplayer.qvm, ma
 source_refs = ["research:166", "research:168"]
 implementation = [
   "crates/igix-gameplay/src/definitions/mod.rs",
+  "crates/igix-gameplay/src/definitions/script.rs",
+  "crates/igix-gameplay/src/definitions/state.rs",
+  "crates/igix-gameplay/src/definitions/reader.rs",
   "crates/igix-gameplay/src/definitions/weapon.rs",
   "crates/igix-gameplay/src/definitions/weapon_core.rs",
   "crates/igix-gameplay/src/definitions/weapon_model.rs",
@@ -2070,11 +2074,12 @@ id = "gameplay.definitions.sounds"
 title = "Retail sound definition catalog"
 area = "gameplay"
 status = "provisional"
-summary = "Parse DefineGroup, DefineSound, DefineGraph and DefineTriggerOnce calls into an ordered declaration tree preserving groups, curves, trigger polarity and raw field values."
+summary = "Handle DefineGroup, DefineSound, DefineGraph and DefineTriggerOnce native callbacks directly into an ordered declaration tree preserving groups, curves, trigger polarity and raw field values."
 source_refs = ["research:170"]
 implementation = [
   "crates/igix-gameplay/src/definitions/sound.rs",
-  "crates/igix-gameplay/src/definitions/tree.rs",
+  "crates/igix-gameplay/src/definitions/script.rs",
+  "crates/igix-gameplay/src/definitions/state.rs",
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/definitions.rs::sound_callbacks_build_kinds_and_lookup_catalog" },
@@ -2082,7 +2087,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus.rs::common_gameplay_definitions_match_measured_counts_and_overrides" },
 ]
 provisional_notes = [
-  "Group membership follows trailing Unit placeholders in recorded calls; mission-specific sound overlay loading is opt-in through load_mission_sound_definitions.",
+  "Group membership attaches nested sound callbacks to their active parent callback frame; mission-specific sound overlay loading is opt-in through load_mission_sound_definitions.",
 ]
 
 [[capability]]

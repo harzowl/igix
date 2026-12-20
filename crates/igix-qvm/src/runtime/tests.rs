@@ -236,3 +236,42 @@ fn script_runtime_shares_global_symbols_between_cooperating_runtimes() {
     assert_eq!(ai.symbol_value("nTick"), Some(Value::Int { value: 4 }));
     assert_eq!(flow.symbol_value("nTick"), None);
 }
+
+#[test]
+fn script_runtime_exposes_nested_call_frame_ids() {
+    let code = build_call_script(0, &[vec![0x0d, 1, 0x18, 0, 0, 0, 0, 0x12, 0x00]]);
+    let encoded = parse_fixture(&code, &["Outer", "Inner"], &[]);
+    let mut runtime = ScriptRuntime::new(Vec::<String>::new());
+
+    runtime
+        .registry_mut()
+        .register_function("Outer", |runtime, arguments| {
+            let outer = runtime.current_call_id().expect("outer frame");
+
+            assert_eq!(runtime.parent_call_id(), None);
+            runtime.state_mut().push(format!("outer={outer}"));
+
+            let _ = arguments.evaluate(runtime, 0)?;
+
+            Ok(Value::Unit)
+        })
+        .expect("register Outer");
+    runtime
+        .registry_mut()
+        .register_function("Inner", |runtime, _arguments| {
+            assert!(runtime.current_call_id().is_some());
+            assert!(runtime.parent_call_id().is_some());
+            runtime.state_mut().push("inner".to_owned());
+
+            Ok(Value::Unit)
+        })
+        .expect("register Inner");
+
+    let file = QvmFile::parse(&encoded).expect("valid nested fixture");
+
+    runtime.run("test/frames.qvm", &file).expect("run nested");
+
+    assert_eq!(runtime.state().len(), 2);
+    assert!(runtime.state()[0].starts_with("outer="));
+    assert_eq!(runtime.state()[1], "inner");
+}
