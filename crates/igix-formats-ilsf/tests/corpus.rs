@@ -9,7 +9,11 @@ use igix_test_support::corpus_read;
 fn common_sound_archive_matches_measured_format_and_rates() {
     let bytes = corpus_read("common/sounds/sounds.res");
     let archive = ResourceArchive::parse(&bytes).expect("parse sounds archive");
-    let entries = archive.entries();
+    let entries: Vec<_> = archive
+        .entries()
+        .iter()
+        .filter(|entry| entry.value().as_body().is_some())
+        .collect();
 
     assert_eq!(entries.len(), 333);
 

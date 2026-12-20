@@ -44,3 +44,7 @@ Unit tests cover definition extraction, override precedence, named extras, sound
 ## Gameplay runtimes
 
 The `systems` module provides Bevy-free deterministic runtime foundations: ten-channel 4800 Hz animation timing with six-tick blends, interpolation mechanism state machines, shared data-driven weapon/inventory/hitscan/damage rules, AI perception/team/patrol/event states, car/aircraft/train/turret/stationary-gun kinematics, sprite particle/explosion descriptors with lifetimes, and a fixed 32-voice spatial audio mixer with linear/log attenuation, lateral pan, pitch clamp and 11-point graph envelopes. Weapon definitions and ammo drive runtime state without hardcoded weapon tables.
+
+## Playtest verification refinements
+
+The host now derives stage collision boxes from loaded world placement bounds and passes them into the 30 Hz player controller. Completed missions can advance through the manifest next-mission id by locating the matching mission script under the data root, reloading mission data, flow, player spawn and AI state. Streamed audio voices use a four-second ring buffer with a 90% prefill target and decoder reset on loop rewind. Real mission expressions tolerate absent/empty fields and intrinsic calls as zero-valued placeholders until the corresponding task bindings are completed.

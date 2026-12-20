@@ -265,40 +265,31 @@ fn parse_categories(
     Ok(categories)
 }
 
-/// Parses the count-prefixed ammo-limit pair list.
+/// Parses the flat `(calibre-or-ammo-id, limit)` pair list.
 fn parse_limits(
     call: &RecordedCall,
     symbols: &HashMap<String, i32>,
 ) -> Result<Vec<PlayerAmmoLimit>, GameplayError> {
     let values = call_values(call);
-    let mut reader = ArgumentReader::new(&values, &call.script, call.pc, "HumanPlayerAmmoLimit", 0);
-    let count = reader.int("limit count")?;
 
-    if !(0..=64).contains(&count) {
+    if !values.len().is_multiple_of(2) {
         return Err(malformed(
             &call.script,
             call.pc,
-            format!("ammo limit count {count} is outside supported range"),
+            "DefineHumanPlayerAmmoLimit expects key/limit pairs",
         ));
     }
 
-    let mut limits = Vec::with_capacity(count as usize);
+    let mut reader = ArgumentReader::new(&values, &call.script, call.pc, "HumanPlayerAmmoLimit", 0);
+    let mut limits = Vec::with_capacity(values.len() / 2);
 
-    for index in 0..count {
+    for index in 0..(values.len() / 2) {
         let key_label = format!("limit[{index}].key");
         let limit_label = format!("limit[{index}].limit");
         let key = reader.resolved_int(&key_label, symbols)?;
         let limit = reader.int(&limit_label)?;
 
         limits.push(PlayerAmmoLimit { key, limit });
-    }
-
-    if !reader.remaining().is_empty() {
-        return Err(malformed(
-            &call.script,
-            call.pc,
-            "DefineHumanPlayerAmmoLimit has trailing arguments",
-        ));
     }
 
     Ok(limits)

@@ -14,6 +14,16 @@ The launch command is:
 cargo run --release -p igix-app -- --game-dir <data-root>
 ```
 
+Agent/preflight checks run the release binary inside headless Sway rather than the maintainer desktop session:
+
+```sh
+tools/check.sh
+IGIX_CORPUS_DIR=<data-root> cargo test --workspace --no-fail-fast -- --ignored
+cargo build --release -p igix-app
+# Optional headless launch smoke (uses WLR_BACKENDS=headless and a private wrapper runtime):
+SWAY_BIN=<sway> tools/playtest-headless-sway.sh <data-root> location0/level1
+```
+
 Use the default mission `location0/level1`, or pass `--mission location0/level1`. The equivalent built binary is `target/release/igix`; game data can also come from `IGIX_GAME_DIR` or `igix.toml`.
 
 ## Route S0–S8

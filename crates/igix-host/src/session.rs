@@ -5,6 +5,7 @@ use bevy::prelude::DefaultPlugins;
 use bevy::window::WindowPlugin;
 use igix_core::{DiagnosticStage, MissionPath};
 use igix_gameplay::GameplaySession;
+use igix_gameplay::player::{CollisionBox, WorldVector};
 use igix_render::{RenderSceneData, StaticRenderPlugin};
 use igix_settings::Settings;
 use igix_world::WorldScene;
@@ -76,11 +77,14 @@ impl ViewerSession {
         let hud = HudModel::new(mission.as_str(), &world.stats, &render_scene.stats());
         let state = ViewerState::new(camera, settings.hud.visible, hud);
 
+        let boxes = world_collision_boxes(world);
+        let gameplay = gameplay.map(|session| ViewerGameplay::new(session, boxes));
+
         Ok(Self {
             state,
             render_scene,
             window_config,
-            gameplay: gameplay.map(ViewerGameplay::new),
+            gameplay,
         })
     }
 
@@ -132,6 +136,26 @@ impl ViewerSession {
     pub(crate) fn state(&self) -> &ViewerState {
         &self.state
     }
+}
+
+/// Builds stage collision boxes from render-local model placement bounds.
+fn world_collision_boxes(world: &WorldScene) -> Vec<CollisionBox> {
+    world
+        .placements
+        .iter()
+        .map(|placement| CollisionBox {
+            min: WorldVector::new(
+                f64::from(placement.render_bounds.min.x),
+                f64::from(placement.render_bounds.min.y),
+                f64::from(placement.render_bounds.min.z),
+            ),
+            max: WorldVector::new(
+                f64::from(placement.render_bounds.max.x),
+                f64::from(placement.render_bounds.max.y),
+                f64::from(placement.render_bounds.max.z),
+            ),
+        })
+        .collect()
 }
 
 /// Validates viewer-owned numeric setting bounds before building state.

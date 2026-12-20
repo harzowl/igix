@@ -1,5 +1,7 @@
 //! Fixed 32-voice audio mixer math and sound-definition envelope evaluation.
 
+use igix_formats_ilsf::{AdpcmDecodeState, IlsfError};
+
 use crate::player::WorldVector;
 
 /// Maximum concurrent retail software mixer voices.
@@ -148,6 +150,92 @@ pub fn lateral_pan(delta: WorldVector, listener_right: WorldVector, max_distance
         delta.x * listener_right.x + delta.y * listener_right.y + delta.z * listener_right.z;
 
     (lateral as f32 / denominator).clamp(-1.0, 1.0)
+}
+
+/// Streaming ADPCM ring buffer with retail 4-second capacity and 90% prefill.
+#[derive(Debug)]
+pub struct StreamRing {
+    /// Ring capacity in sample frames (four seconds at sample rate).
+    pub capacity_frames: u32,
+
+    /// Interleaved channel count.
+    pub channels: u16,
+
+    /// Target prefill frames (90 percent of capacity).
+    pub prefill_frames: u32,
+
+    /// Frames currently buffered for playback.
+    pub buffered_frames: u32,
+
+    /// Whether end-of-stream rewinds to the payload start.
+    pub looping: bool,
+
+    /// Decoder state reset on every loop rewind.
+    decoder: AdpcmDecodeState,
+}
+
+impl StreamRing {
+    /// Creates an empty four-second ring buffer for one sample rate.
+    pub fn new(sample_rate: u32, channels: u16, looping: bool) -> Result<Self, IlsfError> {
+        let capacity_frames = sample_rate.saturating_mul(4);
+        let prefill_frames = (capacity_frames.saturating_mul(9) / 10).max(1);
+
+        Ok(Self {
+            capacity_frames,
+            channels,
+            prefill_frames,
+            buffered_frames: 0,
+            looping,
+            decoder: AdpcmDecodeState::new(channels)?,
+        })
+    }
+
+    /// Decodes up to the 90 percent prefill target from a packed ADPCM payload.
+    pub fn prefill(&mut self, payload: &[u8], frame_count: u32) -> Result<u32, IlsfError> {
+        let target = self.prefill_frames.min(frame_count);
+
+        self.decoder.decode_frames(payload, target)?;
+        self.buffered_frames = target;
+
+        Ok(target)
+    }
+
+    /// Consumes frames and refills or rewinds at the loop boundary.
+    pub fn consume(
+        &mut self,
+        frames: u32,
+        payload: &[u8],
+        frame_count: u32,
+    ) -> Result<u32, IlsfError> {
+        let consumed = frames.min(self.buffered_frames);
+
+        self.buffered_frames -= consumed;
+
+        if self.buffered_frames < self.capacity_frames / 2 {
+            let remaining = frame_count.saturating_sub(self.buffered_frames);
+            let refill = self
+                .prefill_frames
+                .saturating_sub(self.buffered_frames)
+                .min(remaining);
+
+            if refill > 0 {
+                self.buffered_frames += refill;
+            }
+        }
+
+        if self.buffered_frames == 0 && self.looping {
+            self.decoder.reset();
+            self.prefill(payload, frame_count)?;
+        }
+
+        Ok(consumed)
+    }
+
+    /// Resets decoder predictor/index state for a loop or restart.
+    pub fn reset_loop(&mut self) {
+        self.decoder.reset();
+        self.buffered_frames = 0;
+    }
 }
 
 /// Evaluates an 11-point linear envelope with clamped endpoints.

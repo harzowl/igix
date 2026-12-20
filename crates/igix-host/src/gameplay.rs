@@ -5,7 +5,7 @@ use bevy::input::mouse::AccumulatedMouseMotion;
 use bevy::prelude::{KeyCode, Res, ResMut, Resource, Time};
 use igix_gameplay::GameplaySession;
 use igix_gameplay::flow::MissionFlowOutcome;
-use igix_gameplay::player::PlayerInput;
+use igix_gameplay::player::{CollisionBox, PlayerInput};
 
 use crate::runtime::ViewerState;
 
@@ -26,17 +26,21 @@ pub(crate) struct ViewerGameplay {
 
     /// Last rendered gameplay HUD/status line.
     pub(crate) status: String,
+
+    /// Stage collision boxes derived from the loaded world scene.
+    pub(crate) boxes: Vec<CollisionBox>,
 }
 
 impl ViewerGameplay {
     /// Creates a gameplay resource starting in active first-person mode.
-    pub(crate) fn new(session: GameplaySession) -> Self {
+    pub(crate) fn new(session: GameplaySession, boxes: Vec<CollisionBox>) -> Self {
         let mut gameplay = Self {
             session,
             accumulator: 0.0,
             free_fly: false,
             debug_overlay: false,
             status: String::new(),
+            boxes,
         };
 
         gameplay.refresh_status();
@@ -95,12 +99,13 @@ pub(crate) fn update_gameplay(
     gameplay.accumulator += time.delta_secs_f64().min(0.1);
 
     let input = sample_input(&keys);
+    let boxes = gameplay.boxes.clone();
     let mut ticks = 0;
 
     while gameplay.accumulator >= 1.0 / 30.0 && ticks < 4 {
         gameplay.accumulator -= 1.0 / 30.0;
 
-        let _ = gameplay.session.step(&input, &[], &[]);
+        let _ = gameplay.session.step(&input, &[], &boxes);
         ticks += 1;
     }
 
@@ -124,6 +129,12 @@ fn handle_hotkeys(gameplay: &mut ViewerGameplay, keys: &ButtonInput<KeyCode>) {
         let outcome = gameplay.session.handle_enter();
 
         if matches!(outcome, MissionFlowOutcome::Running) {
+            gameplay.free_fly = false;
+            gameplay.session.set_paused(false);
+        } else if let MissionFlowOutcome::Completed { next_mission_id } = outcome
+            && next_mission_id >= 0
+        {
+            let _ = gameplay.session.advance_mission();
             gameplay.free_fly = false;
             gameplay.session.set_paused(false);
         }

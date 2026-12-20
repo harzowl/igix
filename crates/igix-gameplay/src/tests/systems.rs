@@ -6,8 +6,8 @@ use crate::systems::evaluate_curve;
 use crate::systems::{
     ACTION_CHANNEL_COUNT, AiAgent, AiAgentState, AiEvent, AiPerception, AnimationRuntime,
     AudioMixer, Combatant, EffectRuntime, ExplosionBurst, Inventory, Mechanism, MechanismKind,
-    MechanismState, StationaryGunMount, TrainConsist, TurretMount, VehicleBody, VehicleKind,
-    VoiceRequest, WeaponRuntime, apply_damage,
+    MechanismState, StationaryGunMount, StreamRing, TrainConsist, TurretMount, VehicleBody,
+    VehicleKind, VoiceRequest, WeaponRuntime, apply_damage,
 };
 
 fn sample_animations() -> WeaponAnimations {
@@ -288,4 +288,23 @@ fn audio_mixer_enforces_voice_pool_and_spatial_math() {
     assert_eq!(evaluate_curve(&[0.0, 0.5, 1.0], 0.5), 0.5);
     mixer.release(0);
     assert_eq!(mixer.voices.len(), 31);
+}
+
+#[test]
+fn stream_ring_prefills_ninety_percent_and_rewinds_loop() {
+    let mut ring = StreamRing::new(22_050, 1, true).expect("stream ring");
+
+    assert_eq!(ring.capacity_frames, 88_200);
+    assert_eq!(ring.prefill_frames, 79_380);
+
+    let payload = vec![0x44; 40_000];
+    let prefilled = ring.prefill(&payload, 40_000).expect("prefill");
+
+    assert_eq!(prefilled, 40_000);
+    assert_eq!(ring.buffered_frames, 40_000);
+    ring.consume(40_000, &payload, 40_000).expect("consume");
+    assert!(ring.buffered_frames > 0);
+    ring.reset_loop();
+    assert_eq!(ring.buffered_frames, 0);
+    assert_eq!(ring.prefill(&payload, 100).expect("refill"), 100);
 }

@@ -229,7 +229,7 @@ fn player_calls() -> Vec<RecordedCall> {
     );
     let limits = recorded(
         CallbackKind::DefineHumanPlayerAmmoLimit,
-        &[int(1), symbol("AMMO_ID_919"), int(196)],
+        &[symbol("AMMO_ID_919"), int(196)],
     );
     let general = recorded(
         CallbackKind::DefineHumanPlayerGeneral,
