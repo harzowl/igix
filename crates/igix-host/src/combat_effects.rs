@@ -44,6 +44,7 @@ pub(crate) fn update_combat_effects(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
+    let _span = tracing::trace_span!("host_combat_effects").entered();
     let descriptors = gameplay
         .as_deref()
         .map_or_else(Vec::new, |gameplay| gameplay.session.effect_descriptors());

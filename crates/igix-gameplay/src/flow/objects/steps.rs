@@ -64,7 +64,7 @@ impl MissionFlowRuntime {
             }
         }
 
-        self.tasks[index].flags.insert("isRun".to_owned(), running);
+        self.tasks[index].set_flag("isRun", running);
         self.sync_task_symbols(index);
     }
 
@@ -73,13 +73,11 @@ impl MissionFlowRuntime {
         let picked = self.task_flag(index, "isPicked");
 
         if let Some(locked) = self.expression_truthy(index, "Locked expression") {
-            self.tasks[index]
-                .flags
-                .insert("isLocked".to_owned(), locked && !picked);
+            self.tasks[index].set_flag("isLocked", locked && !picked);
         }
 
         if picked {
-            self.tasks[index].flags.insert("isLocked".to_owned(), false);
+            self.tasks[index].set_flag("isLocked", false);
         }
 
         let was_open = self.task_flag(index, "isOpen");
@@ -111,16 +109,10 @@ impl MissionFlowRuntime {
         let is_open = requested && progress >= 1.0 - 1.0e-4;
         let is_closed = !requested && progress <= 1.0e-4;
 
-        self.tasks[index]
-            .flags
-            .insert("isLastOpen".to_owned(), was_open);
-        self.tasks[index]
-            .flags
-            .insert("isLastClosed".to_owned(), was_closed);
-        self.tasks[index].flags.insert("isOpen".to_owned(), is_open);
-        self.tasks[index]
-            .flags
-            .insert("isClosed".to_owned(), is_closed);
+        self.tasks[index].set_flag("isLastOpen", was_open);
+        self.tasks[index].set_flag("isLastClosed", was_closed);
+        self.tasks[index].set_flag("isOpen", is_open);
+        self.tasks[index].set_flag("isClosed", is_closed);
 
         let open_ticks = if is_open {
             self.tasks[index]
@@ -133,9 +125,7 @@ impl MissionFlowRuntime {
             0
         };
 
-        self.tasks[index]
-            .integers
-            .insert("nDoorOpenTicks".to_owned(), open_ticks);
+        self.tasks[index].set_integer("nDoorOpenTicks", open_ticks);
         self.tasks[index].object.door_open_requested = requested;
         self.tasks[index].object.door_progress = progress;
         self.sync_task_symbols(index);
@@ -146,10 +136,8 @@ impl MissionFlowRuntime {
         let was_on = self.task_flag(index, "isOn");
 
         if let Some(on) = self.expression_truthy(index, "On") {
-            self.tasks[index]
-                .flags
-                .insert("isLastOn".to_owned(), was_on);
-            self.tasks[index].flags.insert("isOn".to_owned(), on);
+            self.tasks[index].set_flag("isLastOn", was_on);
+            self.tasks[index].set_flag("isOn", on);
         }
 
         if let Some(pressed_at) = self.tasks[index].object.switch_pressed_at
@@ -157,12 +145,8 @@ impl MissionFlowRuntime {
         {
             let pressed = self.task_flag(index, "isPressed");
 
-            self.tasks[index]
-                .flags
-                .insert("isLastPressed".to_owned(), pressed);
-            self.tasks[index]
-                .flags
-                .insert("isPressed".to_owned(), false);
+            self.tasks[index].set_flag("isLastPressed", pressed);
+            self.tasks[index].set_flag("isPressed", false);
         }
 
         self.sync_task_symbols(index);
@@ -197,9 +181,9 @@ impl MissionFlowRuntime {
         self.update_explosion(index, delta_seconds);
 
         if self.task_flag(index, "isExploded") {
-            self.tasks[index].flags.insert("isOn".to_owned(), false);
+            self.tasks[index].set_flag("isOn", false);
         } else if let Some(on) = self.expression_truthy(index, expression) {
-            self.tasks[index].flags.insert("isOn".to_owned(), on);
+            self.tasks[index].set_flag("isOn", on);
         }
     }
 
@@ -208,14 +192,12 @@ impl MissionFlowRuntime {
         if let Some(used_at) = self.tasks[index].object.tba_in_use_at
             && self.tick > used_at + 2
         {
-            self.tasks[index].flags.insert("isInUse".to_owned(), false);
+            self.tasks[index].set_flag("isInUse", false);
         }
 
         let in_use = self.task_flag(index, "isInUse");
 
-        self.tasks[index]
-            .flags
-            .insert("isLastInUse".to_owned(), in_use);
+        self.tasks[index].set_flag("isLastInUse", in_use);
     }
 
     /// Clears one pulse flag after its originating tick ages past two ticks.
@@ -223,7 +205,7 @@ impl MissionFlowRuntime {
         if let Some(tick) = started_at
             && self.tick > tick + 2
         {
-            self.tasks[index].flags.insert(field.to_owned(), false);
+            self.tasks[index].set_flag(field, false);
         }
     }
 
@@ -235,10 +217,8 @@ impl MissionFlowRuntime {
                 .unwrap_or(true);
 
         if !enabled {
-            self.tasks[index]
-                .flags
-                .insert("isTrigger".to_owned(), false);
-            self.tasks[index].flags.insert("isAlarm".to_owned(), false);
+            self.tasks[index].set_flag("isTrigger", false);
+            self.tasks[index].set_flag("isAlarm", false);
         } else {
             let trigger = self
                 .expression_truthy(index, "Trigger Expression")
@@ -247,15 +227,11 @@ impl MissionFlowRuntime {
                 .expression_truthy(index, "Alarm Expression")
                 .unwrap_or(false);
 
-            self.tasks[index]
-                .flags
-                .insert("isTrigger".to_owned(), trigger);
-            self.tasks[index].flags.insert("isAlarm".to_owned(), alarm);
+            self.tasks[index].set_flag("isTrigger", trigger);
+            self.tasks[index].set_flag("isAlarm", alarm);
 
             if trigger {
-                self.tasks[index]
-                    .integers
-                    .insert("nTriggerLastTick".to_owned(), self.tick as i64);
+                self.tasks[index].set_integer("nTriggerLastTick", self.tick as i64);
             }
         }
 
@@ -278,22 +254,18 @@ impl MissionFlowRuntime {
     /// Advances camera-control enable, detection expression and explosion state.
     fn step_scamera_control(&mut self, index: usize) {
         if self.task_flag(index, "isExploded") {
-            self.tasks[index].flags.insert("isOn".to_owned(), false);
-            self.tasks[index]
-                .flags
-                .insert("isDetection".to_owned(), false);
+            self.tasks[index].set_flag("isOn", false);
+            self.tasks[index].set_flag("isDetection", false);
         } else {
             if let Some(on) = self.expression_truthy(index, "On Expression") {
-                self.tasks[index].flags.insert("isOn".to_owned(), on);
+                self.tasks[index].set_flag("isOn", on);
             }
 
             let detection = self
                 .expression_truthy(index, "Detection Expression")
                 .unwrap_or(false);
 
-            self.tasks[index]
-                .flags
-                .insert("isDetection".to_owned(), detection);
+            self.tasks[index].set_flag("isDetection", detection);
         }
 
         self.sync_task_symbols(index);
@@ -327,9 +299,7 @@ impl MissionFlowRuntime {
         let delay_ticks = (delay * 30.0).round() as i64;
 
         if delay_ticks <= 0 {
-            self.tasks[index]
-                .flags
-                .insert("isExploded".to_owned(), true);
+            self.tasks[index].set_flag("isExploded", true);
             self.tasks[index].object.explosion_countdown = None;
 
             return;
@@ -342,9 +312,7 @@ impl MissionFlowRuntime {
         let remaining = remaining - ticks_from_seconds(delta_seconds) as i64;
 
         if remaining <= 0 {
-            self.tasks[index]
-                .flags
-                .insert("isExploded".to_owned(), true);
+            self.tasks[index].set_flag("isExploded", true);
             self.tasks[index].object.explosion_countdown = None;
         } else {
             self.tasks[index].object.explosion_countdown = Some(remaining);

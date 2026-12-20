@@ -11,7 +11,7 @@
 use std::fmt;
 use std::path::PathBuf;
 
-use agent_config::AgentConfig;
+use agent_config::{AgentConfig, AgentValueEnum};
 
 pub use agent_config::{ConfigError, UiValue, clap};
 
@@ -49,6 +49,10 @@ pub struct Settings {
     /// Window presentation defaults owned by the viewer.
     #[config(section)]
     pub display: Display,
+
+    /// Diagnostic output and tracing.
+    #[config(section)]
+    pub diagnostics: Diagnostics,
 }
 
 /// Filesystem paths used by IGIX.
@@ -162,6 +166,87 @@ pub struct Display {
     /// mode so tearing is possible.
     #[config(default = true)]
     pub vsync: bool,
+}
+
+/// Diagnostic output and tracing.
+#[derive(Debug, Clone, PartialEq, AgentConfig)]
+pub struct Diagnostics {
+    /// Which trace event groups to record.
+    ///
+    /// `off` disables tracing, `all` records every IGIX span and frame, and
+    /// `cpu`, `gpu` and `frame` select one group. A bare `--trace` means all.
+    ///
+    /// ```sh
+    /// igix --trace all
+    /// ```
+    #[config(
+        cli,
+        env,
+        value_enum,
+        implicit = TraceTargets::All,
+        default = TraceTargets::Off
+    )]
+    pub trace: TraceTargets,
+
+    /// Where `--trace` writes the report; a missing parent directory is created.
+    ///
+    /// Defaults to a timestamped file under the system temporary directory.
+    ///
+    /// ```sh
+    /// igix --trace-out trace.json
+    /// ```
+    #[config(
+        cli,
+        env,
+        default_text = "a timestamped file under the system temporary directory"
+    )]
+    pub trace_out: Option<PathBuf>,
+}
+
+/// Groups of trace events the trace layer may record.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, AgentValueEnum)]
+pub enum TraceTargets {
+    /// Tracing is disabled.
+    #[default]
+    Off,
+
+    /// Record every IGIX span and frame.
+    All,
+
+    /// Record CPU-side IGIX spans and frames.
+    Cpu,
+
+    /// Record only render-side IGIX spans and frames.
+    Gpu,
+
+    /// Record only frame durations.
+    Frame,
+}
+
+impl TraceTargets {
+    /// Reports whether tracing is enabled.
+    #[must_use]
+    pub fn enabled(self) -> bool {
+        !matches!(self, Self::Off)
+    }
+
+    /// Reports whether one tracing target belongs to the selected group.
+    #[must_use]
+    pub fn records_span(self, target: &str) -> bool {
+        match self {
+            Self::Off => false,
+            Self::All => true,
+            Self::Cpu => !target.starts_with("igix_render"),
+            Self::Gpu => target.starts_with("igix_render"),
+            Self::Frame => false,
+        }
+    }
+
+    /// Reports whether frame-duration events are recorded.
+    #[must_use]
+    pub fn records_frame(self) -> bool {
+        self.enabled()
+    }
 }
 
 /// Validation failure for a viewer setting outside schema-level parsing.

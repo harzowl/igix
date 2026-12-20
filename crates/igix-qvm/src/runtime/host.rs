@@ -147,6 +147,16 @@ impl<S> ScriptRuntime<S> {
         self.symbols.set_global(name, value);
     }
 
+    /// Sets one global symbol using a borrowed name, reusing its key when present.
+    pub fn set_global_symbol_ref(&mut self, name: &str, value: Value) {
+        self.symbols.set_global_ref(name, value);
+    }
+
+    /// Sets one task-scoped symbol using borrowed names, reusing existing keys.
+    pub fn set_scope_symbol_ref(&mut self, scope: ScopeId, name: &str, value: Value) -> bool {
+        self.symbols.set_scope_ref(scope, name, value)
+    }
+
     /// Resolves a symbol through scopes and constants.
     #[must_use]
     pub fn symbol_value(&self, name: &str) -> Option<Value> {

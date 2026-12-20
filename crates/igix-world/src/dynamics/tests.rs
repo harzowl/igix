@@ -317,3 +317,42 @@ fn attachment_follows_dynamic_parent_transform() {
     assert!((parent.transform.translation.x - 2.0).abs() < 1.0e-5);
     assert!((child.transform.translation.x - 3.0).abs() < 1.0e-5);
 }
+
+#[test]
+fn render_sampling_culls_rejected_character_poses_and_omits_events() {
+    let clips = HashMap::from([(2, event_clip(2020))]);
+    let dynamics = event_dynamics(clips, 5.0);
+    let overrides = HashMap::new();
+    let mut rejected = Vec::new();
+    let updates = dynamics.sample_for_render(
+        0.0,
+        0.6,
+        position(0.0, 0.0, 0.0),
+        &overrides,
+        |index, transform| {
+            rejected.push((index, transform.translation));
+
+            false
+        },
+    );
+
+    assert_eq!(rejected.len(), 1);
+    assert_eq!(rejected[0].0, 3);
+    assert_eq!(updates.len(), 1);
+    assert_eq!(updates[0].placement_index, 3);
+    assert!(updates[0].sections.is_empty());
+    assert!(updates[0].section_normals.is_empty());
+    assert!(updates[0].animation_events.is_empty());
+
+    let mut kept = Vec::new();
+    let updates =
+        dynamics.sample_for_render(0.0, 0.6, position(0.0, 0.0, 0.0), &overrides, |index, _| {
+            kept.push(index);
+
+            true
+        });
+
+    assert_eq!(kept, vec![3]);
+    assert_eq!(updates[0].placement_index, 3);
+    assert!(updates[0].animation_events.is_empty());
+}

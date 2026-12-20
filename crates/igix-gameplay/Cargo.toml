@@ -15,6 +15,8 @@ igix-mission = { version = "0.1.0", path = "../igix-mission" }
 igix-qvm = { version = "0.1.0", path = "../igix-qvm" }
 igix-task = { version = "0.1.0", path = "../igix-task" }
 
+tracing.workspace = true
+
 [dev-dependencies]
 igix-test-support = { version = "0.1.0", path = "../igix-test-support" }
 tempfile = { workspace = true }

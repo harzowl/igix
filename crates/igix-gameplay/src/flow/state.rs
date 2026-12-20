@@ -15,8 +15,69 @@ pub(super) struct FlowExpression {
     /// Symbol-visible field name.
     pub(super) name: String,
 
+    /// Precomputed global script symbol key `<task>.<field>`.
+    pub(super) key: String,
+
     /// Parsed expression evaluated each tick.
     pub(super) expression: Expr,
+}
+
+/// Precomputed script symbol keys for one task field.
+#[derive(Debug)]
+pub(super) struct FlowSymbolKeys {
+    /// Qualified global symbol name `<task>.<field>`.
+    pub(super) global: String,
+
+    /// Task-local alias for `this.<field>`.
+    pub(super) this_scoped: String,
+}
+
+/// Supported mission-flow task categories.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum TaskKind {
+    /// Level completion/failure flow task.
+    LevelFlow,
+
+    /// Mission timer task.
+    LevelTimer,
+
+    /// Status-message task.
+    StatusMessage,
+
+    /// Cutscene state task.
+    CutScene,
+
+    /// Conditional container task.
+    ConditionalContainer,
+
+    /// Computer objective task.
+    DefineComputerObjective,
+
+    /// Script variable edit task.
+    EditVariable,
+
+    /// Area occupant counting task.
+    AreaActivate,
+
+    /// State-bearing mission object task.
+    Object,
+}
+
+impl TaskKind {
+    /// Classifies one loaded task type name.
+    pub(super) fn from_type_name(type_name: &str) -> Self {
+        match type_name {
+            "LevelFlow" => Self::LevelFlow,
+            "LevelTimer" => Self::LevelTimer,
+            "StatusMessage" => Self::StatusMessage,
+            "CutScene" => Self::CutScene,
+            "ConditionalContainer" => Self::ConditionalContainer,
+            "DefineComputerObjective" => Self::DefineComputerObjective,
+            "EditVariable" => Self::EditVariable,
+            "AreaActivate" => Self::AreaActivate,
+            _ => Self::Object,
+        }
+    }
 }
 
 /// Runtime state for one supported mission-flow task.
@@ -33,6 +94,12 @@ pub(super) struct FlowTask {
 
     /// Task type name.
     pub(super) type_name: String,
+
+    /// Classified task category used by per-frame dispatch.
+    pub(super) kind: TaskKind,
+
+    /// Precomputed symbol keys keyed by declared field name.
+    pub(super) symbol_keys: BTreeMap<String, FlowSymbolKeys>,
 
     /// Task-local script scope holding short field aliases and `this` names.
     pub(super) scope: ScopeId,
@@ -78,6 +145,62 @@ pub(super) struct FlowTask {
 
     /// Fractional edit-variable value awaiting whole-tick publication.
     pub(super) fraction: f64,
+}
+
+impl FlowTask {
+    /// Stores one boolean state field without reallocating an existing key.
+    pub(super) fn set_flag(&mut self, name: &str, value: bool) {
+        set_bool_map(&mut self.flags, name, value);
+    }
+
+    /// Stores one integer state field without reallocating an existing key.
+    pub(super) fn set_integer(&mut self, name: &str, value: i64) {
+        set_int_map(&mut self.integers, name, value);
+    }
+
+    /// Stores one floating-point state field without reallocating an existing key.
+    pub(super) fn set_real(&mut self, name: &str, value: f64) {
+        set_map_value(&mut self.reals, name, value);
+    }
+
+    /// Ensures precomputed symbol keys exist for one declared field name.
+    pub(super) fn ensure_symbol_key(&mut self, name: &str) {
+        if self.symbol_keys.contains_key(name) {
+            return;
+        }
+
+        let global = format!("{}.{}", self.script_name, name);
+        let this_scoped = format!("this.{name}");
+
+        self.symbol_keys.insert(
+            name.to_owned(),
+            FlowSymbolKeys {
+                global,
+                this_scoped,
+            },
+        );
+    }
+}
+
+/// Stores one boolean value while reusing an existing map key.
+pub(super) fn set_bool_map(map: &mut BTreeMap<String, bool>, name: &str, value: bool) {
+    set_map_value(map, name, value);
+}
+
+/// Stores one integer value while reusing an existing map key.
+pub(super) fn set_int_map(map: &mut BTreeMap<String, i64>, name: &str, value: i64) {
+    set_map_value(map, name, value);
+}
+
+/// Stores one map value while updating an existing slot without reallocating its key.
+fn set_map_value<T: PartialEq>(map: &mut BTreeMap<String, T>, name: &str, value: T) {
+    if let Some(slot) = map.get_mut(name) {
+        if *slot != value {
+            *slot = value;
+        }
+    } else {
+        map.insert(name.to_owned(), value);
+    }
 }
 
 /// Converts continuous seconds into whole 30 Hz task ticks with rounding slack.

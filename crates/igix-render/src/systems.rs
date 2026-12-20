@@ -94,6 +94,7 @@ pub(crate) fn cull_model_objects(
         &mut Visibility,
     )>,
 ) {
+    let _span = tracing::trace_span!("render_cull_objects").entered();
     let camera = &tracking.snapshot;
 
     for (bound, variant, mut visibility) in &mut objects {
@@ -145,6 +146,7 @@ pub(crate) fn update_camera_tracking(
     mut tracking: ResMut<CameraTracking>,
     cameras: Query<(&GlobalTransform, &Projection), With<Camera3d>>,
 ) {
+    let _span = tracing::trace_span!("render_camera_tracking").entered();
     let snapshot = cameras
         .iter()
         .find_map(|(transform, projection)| CameraSnapshot::from_camera(transform, projection));
@@ -171,6 +173,7 @@ pub(crate) fn update_view_model_transform(
     cameras: Query<&Transform, (With<Camera3d>, bevy::prelude::Without<ViewModelTarget>)>,
     mut models: Query<&mut Transform, (With<ViewModelTarget>, bevy::prelude::Without<Camera3d>)>,
 ) {
+    let _span = tracing::trace_span!("render_view_model_transform").entered();
     let Some(camera) = cameras.iter().next() else {
         return;
     };
@@ -185,6 +188,8 @@ pub(crate) fn update_sky_dome(
     tracking: Res<CameraTracking>,
     mut domes: Query<&mut Transform, With<SkyDomeTarget>>,
 ) {
+    let _span = tracing::trace_span!("render_sky_dome").entered();
+
     if !tracking.changed {
         return;
     }
@@ -202,6 +207,7 @@ pub(crate) fn update_clouds(
     handles: Res<CloudMaterialHandles>,
     mut materials: ResMut<Assets<CloudMaterial>>,
 ) {
+    let _span = tracing::trace_span!("render_clouds").entered();
     let delta_secs = time.delta_secs();
 
     for handle in &handles.handles {

@@ -17,7 +17,8 @@ use crate::player::WorldVector;
 use super::commands::{FlowScriptState, register as register_commands};
 use super::objects::{ObjectState, initialize_behavior, initialize_task_state};
 use super::state::{
-    FlowExpression, FlowTask, is_flow_type, scalar_from_field, task_label, ticks_from_seconds,
+    FlowExpression, FlowTask, TaskKind, is_flow_type, scalar_from_field, set_bool_map, set_int_map,
+    task_label, ticks_from_seconds,
 };
 use super::tasks::initialize_task_defaults;
 use super::types::{
@@ -149,7 +150,9 @@ impl MissionFlowRuntime {
             task_id: record.header.task_id,
             raw_task_index: record.header.raw_task_index,
             script_name: script_name.clone(),
+            kind: TaskKind::from_type_name(&record.type_name),
             type_name: record.type_name.clone(),
+            symbol_keys: BTreeMap::new(),
             scope,
             expressions: Vec::new(),
             flags: BTreeMap::new(),
@@ -174,6 +177,20 @@ impl MissionFlowRuntime {
         initialize_task_defaults(&mut task);
         initialize_task_state(&mut task);
         initialize_behavior(&mut task, record, data, self.origin_engine)?;
+
+        let names: Vec<String> = task
+            .flags
+            .keys()
+            .chain(task.integers.keys())
+            .chain(task.reals.keys())
+            .chain(task.expressions.iter().map(|expression| &expression.name))
+            .cloned()
+            .collect();
+
+        for name in &names {
+            task.ensure_symbol_key(name);
+        }
+
         task.initial_flags = task.flags.clone();
         task.initial_integers = task.integers.clone();
         task.initial_reals = task.reals.clone();
@@ -210,8 +227,10 @@ impl MissionFlowRuntime {
                 }
             };
 
+            let key = format!("{}.{}", task.script_name, field.name);
             task.expressions.push(FlowExpression {
                 name: field.name.clone(),
+                key,
                 expression,
             });
 
@@ -283,41 +302,52 @@ impl MissionFlowRuntime {
         delta_seconds: f64,
         transitions: &mut Vec<MissionFlowTransition>,
     ) -> Result<(), GameplayError> {
-        let type_name = self.tasks[index].type_name.clone();
-        let script_name = self.tasks[index].script_name.clone();
+        let kind = self.tasks[index].kind;
         let expression_count = self.tasks[index].expressions.len();
 
         for expression_index in 0..expression_count {
-            let field_name = self.tasks[index].expressions[expression_index].name.clone();
+            let skip = {
+                let expression = &self.tasks[index].expressions[expression_index];
 
-            if type_name == "ConditionalContainer"
-                && matches!(field_name.as_str(), "Run at start" | "Run at stop")
-            {
+                kind == TaskKind::ConditionalContainer
+                    && matches!(expression.name.as_str(), "Run at start" | "Run at stop")
+            };
+
+            if skip {
                 continue;
             }
 
             let value = self.evaluate_task_expression(index, expression_index)?;
-            let key = format!("{script_name}.{field_name}");
+            let key = &self.tasks[index].expressions[expression_index].key;
 
-            self.script.set_global_symbol(key, value.to_runtime_value());
+            self.script
+                .set_global_symbol_ref(key, value.to_runtime_value());
+
+            let FlowTask {
+                expressions,
+                flags,
+                integers,
+                ..
+            } = &mut self.tasks[index];
+            let field_name = &expressions[expression_index].name;
 
             if let Scalar::Bool { value: flag } = value {
-                self.tasks[index].flags.insert(field_name, flag);
+                set_bool_map(flags, field_name, flag);
             } else if let Scalar::Int { value: number } = value {
-                self.tasks[index].integers.insert(field_name, number);
+                set_int_map(integers, field_name, number);
             }
         }
 
-        match type_name.as_str() {
-            "LevelFlow" => self.step_level_flow(index, delta_seconds, transitions),
-            "LevelTimer" => self.step_timer(index, delta_seconds),
-            "StatusMessage" => self.step_status(index),
-            "CutScene" => self.step_cutscene(index, delta_seconds, transitions),
-            "ConditionalContainer" => self.step_container(index, transitions),
-            "DefineComputerObjective" => self.step_objectives(index, transitions),
-            "EditVariable" => self.step_variable(index, delta_seconds),
-            "AreaActivate" => self.step_area(index),
-            _ => self.step_object_task(index, delta_seconds),
+        match kind {
+            TaskKind::LevelFlow => self.step_level_flow(index, delta_seconds, transitions),
+            TaskKind::LevelTimer => self.step_timer(index, delta_seconds),
+            TaskKind::StatusMessage => self.step_status(index),
+            TaskKind::CutScene => self.step_cutscene(index, delta_seconds, transitions),
+            TaskKind::ConditionalContainer => self.step_container(index, transitions),
+            TaskKind::DefineComputerObjective => self.step_objectives(index, transitions),
+            TaskKind::EditVariable => self.step_variable(index, delta_seconds),
+            TaskKind::AreaActivate => self.step_area(index),
+            TaskKind::Object => self.step_object_task(index, delta_seconds),
         }
     }
 
@@ -330,99 +360,6 @@ impl MissionFlowRuntime {
             self.message_clear_tick = Some(self.tick);
             self.messages.clear();
         }
-    }
-
-    /// Evaluates one task expression with current symbols and `this` aliases.
-    pub(super) fn evaluate_task_expression(
-        &mut self,
-        index: usize,
-        expression_index: usize,
-    ) -> Result<Scalar, GameplayError> {
-        let task = &self.tasks[index];
-        let scope = task.scope;
-        let script_name = task.script_name.clone();
-        let expression = task.expressions[expression_index].expression.clone();
-
-        self.script.push_scope(scope).map_err(|error| {
-            GameplayError::at(
-                GameplayErrorKind::InvalidValue,
-                &script_name,
-                expression_index,
-                format!("flow expression scope failed: {error}"),
-            )
-        })?;
-
-        let result = self.script.evaluate_parsed_expression(&expression);
-        let popped = self.script.pop_scope();
-
-        let scalar = result.map_err(|error| {
-            GameplayError::at(
-                GameplayErrorKind::InvalidValue,
-                &script_name,
-                expression_index,
-                format!("flow expression failed: {error}"),
-            )
-        })?;
-
-        popped.map_err(|error| {
-            GameplayError::at(
-                GameplayErrorKind::InvalidValue,
-                &script_name,
-                expression_index,
-                format!("flow expression scope failed: {error}"),
-            )
-        })?;
-
-        Ok(scalar)
-    }
-
-    /// Reads one bool flag from one task.
-    pub(super) fn task_flag(&self, index: usize, name: &str) -> bool {
-        self.tasks
-            .get(index)
-            .and_then(|task| task.flags.get(name))
-            .copied()
-            .unwrap_or(false)
-    }
-
-    /// Publishes task-local flags and integers to global and scoped symbols.
-    pub(super) fn sync_task_symbols(&mut self, index: usize) {
-        let script_name = self.tasks[index].script_name.clone();
-        let scope = self.tasks[index].scope;
-        let flags = self.tasks[index].flags.clone();
-        let integers = self.tasks[index].integers.clone();
-
-        for (name, value) in flags {
-            self.set_task_symbol(scope, &script_name, &name, Scalar::Bool { value });
-        }
-
-        for (name, value) in integers {
-            self.set_task_symbol(scope, &script_name, &name, Scalar::Int { value });
-        }
-
-        for (name, value) in self.tasks[index].reals.clone() {
-            self.set_task_symbol(scope, &script_name, &name, Scalar::Float { value });
-        }
-    }
-
-    /// Writes one field to its qualified global name and task-local aliases.
-    fn set_task_symbol(
-        &mut self,
-        scope: igix_qvm::ScopeId,
-        script: &str,
-        name: &str,
-        value: Scalar,
-    ) {
-        let runtime_value = value.to_runtime_value();
-
-        self.script
-            .set_global_symbol(format!("{script}.{name}"), runtime_value.clone());
-        self.script
-            .symbols_mut()
-            .set_scope(scope, name, runtime_value.clone());
-        self.script
-            .symbols_mut()
-            .set_scope(scope, format!("this.{name}"), runtime_value);
     }
 
     /// Returns the current mission outcome.

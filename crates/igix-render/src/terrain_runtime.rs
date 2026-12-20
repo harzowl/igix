@@ -210,6 +210,7 @@ pub(crate) fn update_terrain_runtime(
     let Some(mut runtime) = runtime else {
         return;
     };
+    let _span = tracing::trace_span!("terrain_runtime_update").entered();
     let camera = tracking.snapshot.position;
     let camera_local = RenderPosition {
         x: camera.x,

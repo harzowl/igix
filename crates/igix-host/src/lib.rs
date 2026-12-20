@@ -23,6 +23,7 @@ mod pause_ui;
 mod runtime;
 mod session;
 mod timing;
+pub mod trace;
 mod view_model;
 mod window;
 

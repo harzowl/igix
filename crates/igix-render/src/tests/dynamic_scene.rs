@@ -102,7 +102,7 @@ fn dynamic_scene_updates_character_vertices_and_train_transforms() {
     app.update();
 
     let links = dynamic_links(&mut app);
-    let character = links
+    let (character, placement_index) = links
         .iter()
         .find(|(_, index)| {
             matches!(
@@ -110,10 +110,12 @@ fn dynamic_scene_updates_character_vertices_and_train_transforms() {
                 igix_world::PlacementKind::HumanSoldier
             )
         })
-        .map(|(entity, _)| *entity)
+        .map(|(entity, index)| (*entity, *index))
         .expect("dynamic character entity");
     let trains = train_transforms(&app, &links, &world);
     assert_character_selection(&app, &world, &links, character);
+
+    pin_camera_to_placement(&mut app, &world, placement_index);
 
     let before_positions = mesh_positions(&app, character);
     let before_normals = mesh_normals(&app, character);
@@ -141,4 +143,14 @@ fn dynamic_scene_updates_character_vertices_and_train_transforms() {
     assert_ne!(before_normals, after_normals);
     assert_eq!(before_normals.len(), after_normals.len());
     assert!(moved_trains > 0);
+}
+
+/// Places the test camera at one dynamic placement so culling keeps it posed.
+fn pin_camera_to_placement(app: &mut App, world: &igix_world::WorldScene, placement_index: usize) {
+    let position = world.placements[placement_index].transform.translation;
+
+    app.world_mut()
+        .resource_mut::<crate::systems::CameraTracking>()
+        .snapshot
+        .position = bevy::math::Vec3::new(position.x, position.y, position.z);
 }

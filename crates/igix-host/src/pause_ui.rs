@@ -236,6 +236,8 @@ pub(crate) fn update_pause_ui(
     mut body: Query<(&mut Text, &mut Visibility), BodyFilter>,
     mut panel: Query<&mut UiTransform, With<PausePanel>>,
 ) {
+    let _span = tracing::trace_span!("host_pause_ui").entered();
+
     let Some(gameplay) = gameplay.as_deref() else {
         hide_overlay(&mut root);
 
@@ -256,7 +258,9 @@ pub(crate) fn update_pause_ui(
 /// Hides the pause overlay when gameplay is absent or the menu is closed.
 fn hide_overlay(root: &mut Query<&mut Visibility, With<PauseRoot>>) {
     for mut visibility in root {
-        *visibility = Visibility::Hidden;
+        if *visibility != Visibility::Hidden {
+            *visibility = Visibility::Hidden;
+        }
     }
 }
 
@@ -269,18 +273,29 @@ fn show_overlay(
 ) {
     // Children stay inherited so hiding the root also hides every menu text node.
     for mut visibility in root {
-        *visibility = Visibility::Inherited;
+        if *visibility != Visibility::Inherited {
+            *visibility = Visibility::Inherited;
+        }
     }
 
+    let title = view.title();
+
     for mut text in header {
-        text.0 = view.title().to_owned();
+        if text.0 != title {
+            text.0 = title.to_owned();
+        }
     }
 
     for (mut text, mut visibility) in body {
         if let Some(lines) = view.body_text() {
-            *visibility = Visibility::Inherited;
-            text.0 = lines.to_owned();
-        } else {
+            if *visibility != Visibility::Inherited {
+                *visibility = Visibility::Inherited;
+            }
+
+            if text.0 != lines {
+                text.0 = lines.to_owned();
+            }
+        } else if *visibility != Visibility::Hidden {
             *visibility = Visibility::Hidden;
         }
     }
@@ -297,7 +312,9 @@ fn update_panel_expansion(expansion: f32, panel: &mut Query<&mut UiTransform, Wi
     let scale = panel_scale(expansion);
 
     for mut transform in panel {
-        transform.scale = scale;
+        if transform.scale != scale {
+            transform.scale = scale;
+        }
     }
 }
 
@@ -309,11 +326,15 @@ fn update_rows(
     labels: &mut Query<(&PauseRowLabel, &mut Text, &mut TextColor), RowLabelFilter>,
 ) {
     for (row, mut visibility) in nodes {
-        *visibility = if view.row_label(row.index).is_some() {
+        let target = if view.row_label(row.index).is_some() {
             Visibility::Inherited
         } else {
             Visibility::Hidden
         };
+
+        if *visibility != target {
+            *visibility = target;
+        }
     }
 
     for (label, mut text, mut colour) in labels {
@@ -321,12 +342,19 @@ fn update_rows(
             continue;
         };
 
-        text.0 = caption.to_owned();
-        colour.0 = if label.index == pause.selected() {
+        if text.0 != caption {
+            text.0 = caption.to_owned();
+        }
+
+        let target = if label.index == pause.selected() {
             Color::srgb(0.92, 1.0, 0.90)
         } else {
             menu_green()
         };
+
+        if colour.0 != target {
+            colour.0 = target;
+        }
     }
 }
 

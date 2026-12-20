@@ -23,6 +23,8 @@ bevy = { workspace = true, features = [
 igix-core = { version = "0.1.0", path = "../igix-core" }
 igix-world = { version = "0.1.0", path = "../igix-world" }
 
+tracing.workspace = true
+
 [dev-dependencies]
 igix-assets = { version = "0.1.0", path = "../igix-assets" }
 igix-mission = { version = "0.1.0", path = "../igix-mission" }

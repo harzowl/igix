@@ -2,6 +2,7 @@
 
 use bevy::app::{App, AppExit, PluginGroup};
 use bevy::prelude::DefaultPlugins;
+use bevy::render::pipelined_rendering::PipelinedRenderingPlugin;
 use bevy::window::WindowPlugin;
 use std::sync::Arc;
 
@@ -108,11 +109,20 @@ impl ViewerSession {
         let window = self.window_config.to_bevy_window();
         let mut app = App::new();
 
-        app.add_plugins(DefaultPlugins.set(WindowPlugin {
-            primary_window: Some(window),
-            primary_cursor_options: Some(captured_cursor_options()),
-            ..WindowPlugin::default()
-        }));
+        app.add_plugins(
+            DefaultPlugins
+                .set(WindowPlugin {
+                    primary_window: Some(window),
+                    primary_cursor_options: Some(captured_cursor_options()),
+                    ..WindowPlugin::default()
+                })
+                .disable::<bevy::log::LogPlugin>(),
+        );
+
+        // Run rendering on its own thread even without Bevy's `multi_threaded`
+        // feature, overlapping the render schedule with the next main update
+        // without starting task-pool worker threads.
+        app.add_plugins(PipelinedRenderingPlugin);
         app.insert_resource(self.render_scene);
         app.insert_resource(self.state);
 
@@ -244,6 +254,12 @@ struct StageTerrainCollision {
 }
 
 impl TerrainCollisionSource for StageTerrainCollision {
+    /// Reports whether terrain blocks one gameplay segment without finding the nearest hit.
+    fn segment_blocked(&self, start: WorldVector, end: WorldVector, wall_only: bool) -> bool {
+        self.collider
+            .segment_blocked(render_position(start), render_position(end), wall_only)
+    }
+
     /// Converts one gameplay segment query into a terrain collider hit.
     fn segment_hit(
         &self,

@@ -12,6 +12,7 @@ path = "src/main.rs"
 
 [dependencies]
 igix = { version = "0.1.0", path = "../../crates/igix" }
+tracing.workspace = true
 
 [lints]
 workspace = true

@@ -16,6 +16,7 @@ pub(crate) fn update_player_view_model(
     gameplay: Option<Res<ViewerGameplay>>,
     mut models: Query<(&mut ViewModelWeapon, &mut Visibility)>,
 ) {
+    let _span = tracing::trace_span!("host_view_model").entered();
     let Some(gameplay) = gameplay else {
         return;
     };
