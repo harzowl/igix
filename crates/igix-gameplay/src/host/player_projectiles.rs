@@ -51,14 +51,17 @@ pub(super) struct PlayerGrenade {
 
 impl GameplaySession {
     /// Launches one authored grenade-family projectile from the player's camera.
-    pub(super) fn launch_player_grenade(&mut self, weapon: &WeaponDefinition) {
+    pub(super) fn launch_player_grenade(
+        &mut self,
+        weapon: &WeaponDefinition,
+    ) -> Result<(), GameplayError> {
         let camera = self.last_camera;
         let direction = camera.direction.normalized();
         let origin = camera
             .position
             .offset_by(direction.scale(PLAYER_GRENADE_LAUNCH_OFFSET));
         let velocity = direction.scale(f64::from(weapon.muzzle_velocity.max(0.0)));
-        let physics = grenade_physics_for_weapon(&self.definitions, weapon);
+        let physics = grenade_physics_for_weapon(&self.definitions, weapon)?;
         let flashbang = grenade_is_flashbang(&self.definitions, weapon);
 
         self.player_grenades.push(PlayerGrenade {
@@ -70,6 +73,8 @@ impl GameplaySession {
             physics,
             flashbang,
         });
+
+        Ok(())
     }
 
     /// Advances all player grenades, spawning smoke trails and detonations.
@@ -130,7 +135,7 @@ impl GameplaySession {
         let Some(weapon) = weapon_by_id(&self.definitions, grenade.weapon_id) else {
             return Ok(());
         };
-        let blast = grenade_blast_for_weapon(&self.definitions, weapon);
+        let blast = grenade_blast_for_weapon(&self.definitions, weapon)?;
         let event_type = if grenade.flashbang {
             AiScriptEventType::Flashbang
         } else {

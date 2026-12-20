@@ -6,22 +6,10 @@ use crate::player::{CollisionWorld, WorldVector};
 use crate::systems::{AiAgentState, AiScriptEventType};
 
 use super::GameplaySession;
-use super::combat::{GrenadeBlast, weapon_real_extra};
+use super::combat::{GrenadeBlast, required_weapon_real_extra};
 
 /// Maximum device integration substep in seconds.
 const DEVICE_SUBSTEP_SECONDS: f64 = 1.0 / 30.0;
-
-/// Fallback proximity-mine arming time when its extra is absent.
-const DEFAULT_MINE_ARMING_SECONDS: f64 = 3.0;
-
-/// Fallback proximity-mine countdown time when its extra is absent.
-const DEFAULT_MINE_COUNTDOWN_SECONDS: f64 = 0.5;
-
-/// Fallback proximity-mine activation radius in metres.
-const DEFAULT_MINE_ACTIVATE_RADIUS: f64 = 2.5;
-
-/// Fallback proximity-mine explosion radius in metres.
-const DEFAULT_MINE_EXPLOSION_RADIUS: f64 = 3.5;
 
 /// Fallback missile explosion radius in metres until an authored extra exists.
 const DEFAULT_MISSILE_EXPLOSION_RADIUS: f64 = 5.0;
@@ -107,9 +95,12 @@ pub(super) struct PlayerMissile {
 
 impl GameplaySession {
     /// Places one proximity mine at the player's current feet when authored metadata exists.
-    pub(super) fn launch_player_mine(&mut self, weapon: &WeaponDefinition) {
-        let Some(profile) = mine_profile(weapon) else {
-            return;
+    pub(super) fn launch_player_mine(
+        &mut self,
+        weapon: &WeaponDefinition,
+    ) -> Result<(), GameplayError> {
+        let Some(profile) = mine_profile(weapon)? else {
+            return Ok(());
         };
 
         self.player_mines.push(PlayerMine {
@@ -118,6 +109,8 @@ impl GameplaySession {
             arming_remaining: profile.arming_seconds,
             countdown_remaining: None,
         });
+
+        Ok(())
     }
 
     /// Launches one direct-flight missile from the player camera when authored metadata exists.
@@ -287,38 +280,34 @@ impl GameplaySession {
 }
 
 /// Reads proximity-mine timing and radius extras from one loaded weapon.
-fn mine_profile(weapon: &WeaponDefinition) -> Option<MineProfile> {
+fn mine_profile(weapon: &WeaponDefinition) -> Result<Option<MineProfile>, GameplayError> {
     if !weapon
         .projectile_task_type
         .name()
         .is_some_and(|task| task.eq_ignore_ascii_case("TASKTYPE_MINE"))
     {
-        return None;
+        return Ok(None);
     }
 
-    Some(MineProfile {
-        arming_seconds: weapon_real_extra(
-            Some(weapon),
+    Ok(Some(MineProfile {
+        arming_seconds: f64::from(required_weapon_real_extra(
+            weapon,
             "Proximitymine - Time before arming (seconds)",
-        )
-        .map_or(DEFAULT_MINE_ARMING_SECONDS, f64::from),
-        countdown_seconds: weapon_real_extra(
-            Some(weapon),
+        )?),
+        countdown_seconds: f64::from(required_weapon_real_extra(
+            weapon,
             "Proximitymine - Countdown time (seconds)",
-        )
-        .map_or(DEFAULT_MINE_COUNTDOWN_SECONDS, f64::from),
-        activate_radius: weapon_real_extra(
-            Some(weapon),
+        )?),
+        activate_radius: f64::from(required_weapon_real_extra(
+            weapon,
             "Proximitymine - Activate radius (meters)",
-        )
-        .map_or(DEFAULT_MINE_ACTIVATE_RADIUS, f64::from),
-        explosion_radius: weapon_real_extra(
-            Some(weapon),
+        )?),
+        explosion_radius: f64::from(required_weapon_real_extra(
+            weapon,
             "Proximitymine - Explosion radius (meters)",
-        )
-        .map_or(DEFAULT_MINE_EXPLOSION_RADIUS, f64::from),
+        )?),
         damage_factor: weapon.damage_factor.max(0.0),
-    })
+    }))
 }
 
 /// Resolves missile physics metadata and weapon flight fields for one launcher.
@@ -406,7 +395,9 @@ mod tests {
     #[ignore = "requires IGIX_CORPUS_DIR"]
     fn retail_player_mine_profile_and_detonation_follow_loaded_extras() {
         let (mut session, weapon) = level1_session_with_weapon("WEAPON_ID_PROXIMITYMINE");
-        let profile = mine_profile(&weapon).expect("mine profile");
+        let profile = mine_profile(&weapon)
+            .expect("mine profile query")
+            .expect("mine profile");
 
         assert_eq!(
             (
@@ -420,7 +411,7 @@ mod tests {
         );
         assert_eq!(weapon_fire_kind(&weapon), Some(PlayerFireKind::Mine));
 
-        session.launch_player_mine(&weapon);
+        session.launch_player_mine(&weapon).expect("launch mine");
 
         let world = CollisionWorld::default();
         let exploded = (0..130).any(|_| {
@@ -438,6 +429,22 @@ mod tests {
         });
 
         assert!(exploded, "armed proximity mine should detonate");
+    }
+
+    #[test]
+    #[ignore = "requires IGIX_CORPUS_DIR"]
+    fn retail_mine_profile_fails_closed_without_required_extra() {
+        let (_session, mut weapon) = level1_session_with_weapon("WEAPON_ID_PROXIMITYMINE");
+        let name = "Proximitymine - Countdown time (seconds)";
+
+        weapon.extras.retain(|extra| {
+            !matches!(extra, crate::definitions::WeaponExtra::Real { name: key, .. } if key.eq_ignore_ascii_case(name))
+        });
+
+        let error = mine_profile(&weapon).expect_err("missing mine extra must fail closed");
+
+        assert_eq!(error.kind(), crate::GameplayErrorKind::InvalidValue);
+        assert!(error.reason().contains(name), "{}", error.reason());
     }
 
     #[test]

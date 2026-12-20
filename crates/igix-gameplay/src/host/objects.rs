@@ -219,8 +219,12 @@ impl GameplaySession {
         let player_feet = self.player.position();
         let mut notifications = Vec::new();
         let mut pending_damage = 0.0_f32;
-        let grenade_blast = grenade_blast(&self.definitions);
-        let grenade_physics = grenade_physics(&self.definitions);
+        let grenade_physics = self
+            .ai
+            .iter()
+            .any(|agent| agent.state != AiAgentState::Dead && agent.combat.config.is_some())
+            .then(|| grenade_physics(&self.definitions))
+            .transpose()?;
 
         for index in 0..self.ai.len() {
             if self.ai[index].state == AiAgentState::Dead {
@@ -263,7 +267,9 @@ impl GameplaySession {
 
                 let reloading = agent.combat.sequence_cooldown_ticks > 0;
                 let started = trace.then(Instant::now);
-                let explosion = advance_grenade(agent, reloading, world, &grenade_physics);
+                let explosion = grenade_physics
+                    .as_ref()
+                    .and_then(|physics| advance_grenade(agent, reloading, world, physics));
 
                 if let Some(started) = started {
                     grenade_ns += started.elapsed().as_nanos() as u64;
@@ -302,16 +308,13 @@ impl GameplaySession {
             }
 
             if let Some(explosion) = explosion {
+                let blast = grenade_blast(&self.definitions)?;
                 let position = explosion.0.position;
                 let distance = player_feet.minus(position).length();
 
-                self.effects.spawn_explosion(
-                    position,
-                    grenade_blast.radius as f32,
-                    4,
-                    grenade_blast.fragments,
-                );
-                pending_damage += grenade_blast_damage(grenade_blast, explosion.1, distance);
+                self.effects
+                    .spawn_explosion(position, blast.radius as f32, 4, blast.fragments);
+                pending_damage += grenade_blast_damage(blast, explosion.1, distance);
             } else if let Some(flight) = flight {
                 self.effects.spawn_smoke(flight, 1, 12);
             }
