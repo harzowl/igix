@@ -202,16 +202,16 @@ pub(super) fn required_weapon_real_extra(
 }
 
 /// Returns loaded knife effective range in metres for close-combat actions.
-fn knife_range(definitions: &crate::definitions::GameplayDefinitions) -> f64 {
-    definitions
-        .weapons
-        .iter()
-        .find(|weapon| {
-            weapon
-                .script_constant
-                .eq_ignore_ascii_case("WEAPON_ID_KNIFE")
-        })
-        .map_or(0.0, |weapon| f64::from(weapon.effective_range.max(0.0)))
+fn knife_range(definitions: &GameplayDefinitions) -> Result<f64, GameplayError> {
+    let weapon = weapon_by_constant(definitions, "WEAPON_ID_KNIFE").ok_or_else(|| {
+        GameplayError::without_offset(
+            GameplayErrorKind::UnknownDefinition,
+            "weapon definitions",
+            "missing WEAPON_ID_KNIFE definition",
+        )
+    })?;
+
+    Ok(f64::from(weapon.effective_range.max(0.0)))
 }
 
 /// Resolves one AI shot's player damage from the loaded weapon and profile.
@@ -220,15 +220,15 @@ pub(super) fn ai_shot_damage(
     agent_index: usize,
     distance: f64,
     tick: u64,
-) -> f32 {
+) -> Result<f32, GameplayError> {
     let Some(agent) = session.ai.get(agent_index) else {
-        return 0.0;
+        return Ok(0.0);
     };
     let Some(weapon_id) = agent.combat.weapon_id else {
-        return 0.0;
+        return Ok(0.0);
     };
     let Some(config) = agent.combat.config else {
-        return 0.0;
+        return Ok(0.0);
     };
     let Some(weapon) = session
         .definitions
@@ -236,14 +236,14 @@ pub(super) fn ai_shot_damage(
         .iter()
         .find(|weapon| weapon.weapon_id == weapon_id)
     else {
-        return 0.0;
+        return Ok(0.0);
     };
-    let knife_range = knife_range(&session.definitions);
+    let knife_range = knife_range(&session.definitions)?;
     let close_roll = deterministic_unit(agent.id as u32, tick as u32, 0xC105);
     let close_damage = config.close_combat_damage_at(distance, knife_range, close_roll);
 
     if close_damage > 0.0 {
-        return close_damage;
+        return Ok(close_damage);
     }
 
     let max_range = f64::from(weapon.effective_range).max(1.0);
@@ -251,8 +251,50 @@ pub(super) fn ai_shot_damage(
     let roll = deterministic_unit(agent.id as u32, tick as u32, agent.combat.shot_sequence);
 
     if roll > hit_probability {
-        return 0.0;
+        return Ok(0.0);
     }
 
-    (weapon.damage_factor * config.damage_scale).max(0.0)
+    Ok((weapon.damage_factor * config.damage_scale).max(0.0))
+}
+
+#[cfg(test)]
+mod tests {
+    use igix_assets::DataRoot;
+    use igix_core::MissionPath;
+    use igix_test_support::corpus_root;
+
+    use crate::player::WorldVector;
+
+    use super::{GameplaySession, ai_shot_damage};
+
+    #[test]
+    #[ignore = "requires IGIX_CORPUS_DIR"]
+    fn ai_shot_damage_fails_closed_without_knife_definition() {
+        let root = DataRoot::open(corpus_root()).expect("load corpus root");
+        let level = MissionPath::parse("location0/level1").expect("level path");
+        let spawn = WorldVector::new(0.0, 0.0, 0.0);
+        let mut session = GameplaySession::load(&root, &level, spawn, 0.0).expect("load session");
+        let index = (0..session.ai.len())
+            .find(|index| {
+                let combat = &session.ai[*index].combat;
+
+                combat.config.is_some() && combat.weapon_id.is_some()
+            })
+            .expect("configured armed AI agent");
+
+        session.definitions.weapons.retain(|weapon| {
+            !weapon
+                .script_constant
+                .eq_ignore_ascii_case("WEAPON_ID_KNIFE")
+        });
+
+        let error = ai_shot_damage(&session, index, 1.0, 1).expect_err("missing knife must fail");
+
+        assert_eq!(error.kind(), crate::GameplayErrorKind::UnknownDefinition);
+        assert!(
+            error.reason().contains("WEAPON_ID_KNIFE"),
+            "{}",
+            error.reason()
+        );
+    }
 }

@@ -322,7 +322,7 @@ impl GameplaySession {
             if fired && has_los && self.ai[index].target_id == Some(0) {
                 let distance = self.ai[index].position.minus(player_feet).length();
 
-                pending_damage += ai_shot_damage(self, index, distance, tick);
+                pending_damage += ai_shot_damage(self, index, distance, tick)?;
             }
         }
 
