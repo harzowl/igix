@@ -3,13 +3,14 @@
 use std::collections::BTreeMap;
 
 use igix_mission::{MissionData, MissionManifest};
-use igix_qvm::{BootstrapError, ScriptGlobals, ScriptRuntime};
+use igix_qvm::{ScriptGlobals, ScriptRuntime};
 use igix_task::{Expr, Scalar};
 
 use crate::error::{GameplayError, GameplayErrorKind};
 use crate::mission::project_mission_gameplay;
 use crate::mission::{GameplayField, GameplayFieldValue, GameplayTaskRecord, MissionGameplayData};
 
+use super::commands::{FlowScriptState, register as register_commands};
 use super::state::{
     FlowExpression, FlowTask, is_flow_type, scalar_from_field, task_label, ticks_from_seconds,
 };
@@ -28,13 +29,19 @@ pub struct MissionFlowRuntime {
     pub(super) tasks: Vec<FlowTask>,
 
     /// Generic script runtime holding symbols and evaluating expressions.
-    pub(super) script: ScriptRuntime<()>,
+    pub(super) script: ScriptRuntime<FlowScriptState>,
 
     /// Current gameplay tick derived from elapsed mission time.
     pub(super) tick: u64,
 
     /// Continuous elapsed mission time in seconds.
     time_seconds: f64,
+
+    /// Last observed status-message clear serial.
+    last_clear_serial: u64,
+
+    /// Tick cutoff for clearing previously sent status messages.
+    pub(super) message_clear_tick: Option<u64>,
 
     /// Current mission outcome.
     pub(super) outcome: MissionFlowOutcome,
@@ -74,31 +81,9 @@ impl MissionFlowRuntime {
 
     /// Creates an empty runtime with no flow tasks.
     fn empty(manifest: MissionManifest) -> Result<Self, GameplayError> {
-        let mut script = ScriptRuntime::new(());
+        let mut script = ScriptRuntime::new(FlowScriptState::default());
 
-        for name in [
-            "Game_CutsceneDelete",
-            "Game_DisableMusic",
-            "Game_DisablePlayerInput",
-            "Game_EnableMusic",
-            "Game_EnablePlayerInput",
-            "Game_SetMission",
-            "Game_SetMusicVolume",
-            "Game_SetSFXVolume",
-            "Game_UpdateVolume",
-            "LevelFlow_GetBreakCutSceneKey",
-            "LevelFlow_IsCountryUSA",
-            "LevelFlow_LevelFailed",
-            "MenuManager_SetEnabled",
-            "MovieSubtitle_RegisterFont",
-            "MovieSubtitle_RegisterText",
-            "StatusMessageScreen_ClearMessages",
-        ] {
-            script
-                .registry_mut()
-                .register_expression_function(name, zero_expression)
-                .map_err(|error| GameplayError::from_bootstrap(&error))?;
-        }
+        register_commands(&mut script).map_err(|error| GameplayError::from_bootstrap(&error))?;
 
         Ok(Self {
             manifest,
@@ -106,6 +91,8 @@ impl MissionFlowRuntime {
             script,
             tick: 0,
             time_seconds: 0.0,
+            last_clear_serial: 0,
+            message_clear_tick: None,
             outcome: MissionFlowOutcome::Running,
             objectives: Vec::new(),
             messages: Vec::new(),
@@ -222,6 +209,7 @@ impl MissionFlowRuntime {
             self.step_task(index, delta, &mut transitions)?;
         }
 
+        self.consume_command_effects();
         self.refresh_hud();
 
         Ok((self.outcome, transitions))
@@ -239,8 +227,15 @@ impl MissionFlowRuntime {
         let expression_count = self.tasks[index].expressions.len();
 
         for expression_index in 0..expression_count {
-            let value = self.evaluate_task_expression(index, expression_index)?;
             let field_name = self.tasks[index].expressions[expression_index].name.clone();
+
+            if type_name == "ConditionalContainer"
+                && matches!(field_name.as_str(), "Run at start" | "Run at stop")
+            {
+                continue;
+            }
+
+            let value = self.evaluate_task_expression(index, expression_index)?;
             let key = format!("{script_name}.{field_name}");
 
             self.script.set_global_symbol(key, value.to_runtime_value());
@@ -262,6 +257,17 @@ impl MissionFlowRuntime {
             "EditVariable" => self.step_variable(index, delta_seconds),
             "AreaActivate" => self.step_area(index),
             _ => Ok(()),
+        }
+    }
+
+    /// Applies status-message clearing requested by native flow commands.
+    fn consume_command_effects(&mut self) {
+        let serial = self.script.state().clear_messages_serial;
+
+        if serial != self.last_clear_serial {
+            self.last_clear_serial = serial;
+            self.message_clear_tick = Some(self.tick);
+            self.messages.clear();
         }
     }
 
@@ -384,7 +390,10 @@ impl MissionFlowRuntime {
     pub fn restart(&mut self) {
         self.tick = 0;
         self.time_seconds = 0.0;
+        self.last_clear_serial = 0;
+        self.message_clear_tick = None;
         self.outcome = MissionFlowOutcome::Running;
+        *self.script.state_mut() = FlowScriptState::default();
         self.script.symbols_mut().clear_values();
         self.objectives.clear();
         self.messages.clear();
@@ -418,12 +427,4 @@ impl MissionFlowRuntime {
     pub fn globals_handle(&self) -> ScriptGlobals {
         self.script.globals_handle()
     }
-}
-
-/// Native expression helper returning the default zero flow-command result.
-fn zero_expression(
-    _runtime: &mut ScriptRuntime<()>,
-    _args: &[Scalar],
-) -> Result<Scalar, BootstrapError> {
-    Ok(Scalar::Int { value: 0 })
 }

@@ -24,7 +24,7 @@ pub(super) const RAW_UNITS_PER_METRE: f32 = 4096.0;
 pub(super) type AiRuntime = ScriptRuntime<AiScriptHost>;
 
 /// Recovered engine script constants visible to AI scripts.
-const AI_SCRIPT_CONSTANTS: [(&str, i32); 29] = [
+const AI_SCRIPT_CONSTANTS: [(&str, i32); 28] = [
     ("AIEVENT_CREATE", 0),
     ("AIEVENT_DELETE", 1),
     ("AIEVENT_DEAD", 2),
@@ -53,7 +53,6 @@ const AI_SCRIPT_CONSTANTS: [(&str, i32); 29] = [
     ("AIACTIONFLAG_PUSHABLE", 1),
     ("AIALARMACCESS_BEFORECOMBAT", 0),
     ("AIALARMACCESS_AFTERCOMBAT", 1),
-    ("WORLD_METER", 4096),
 ];
 
 /// One entry in the per-agent weighted animation selection table.

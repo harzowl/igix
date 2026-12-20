@@ -275,3 +275,25 @@ fn script_runtime_exposes_nested_call_frame_ids() {
     assert!(runtime.state()[0].starts_with("outer="));
     assert_eq!(runtime.state()[1], "inner");
 }
+
+#[test]
+fn script_runtime_seeds_standard_game_constants() {
+    let runtime = ScriptRuntime::new(());
+
+    assert_eq!(
+        runtime.symbol_value("GAME_FREQUENCY"),
+        Some(Value::Int { value: 30 })
+    );
+    assert_eq!(
+        runtime.symbol_value("WORLD_METER"),
+        Some(Value::Int { value: 4096 })
+    );
+    assert_eq!(runtime.symbol_value("TRUE"), Some(Value::Int { value: 1 }));
+    assert_eq!(runtime.symbol_value("FALSE"), Some(Value::Int { value: 0 }));
+
+    let Some(Value::Float { value: pi }) = runtime.symbol_value("MATH_PI") else {
+        panic!("MATH_PI must be a float constant");
+    };
+
+    assert!((pi - std::f32::consts::PI).abs() < 1.0e-6);
+}

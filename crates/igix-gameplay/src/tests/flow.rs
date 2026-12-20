@@ -201,3 +201,85 @@ fn flow_advance_scales_timers_and_edit_variables_by_real_delta() {
     );
     assert!(runtime.hud().timers[0].ticks == 30);
 }
+
+fn command_flow_calls() -> Vec<RecordedCall> {
+    vec![
+        recorded("DefineMission", &manifest_args()),
+        declare("LevelTimer", &[("On", "VarString"), ("Reset", "VarString")]),
+        declare("StatusMessage", &[("Send", "VarString")]),
+        declare(
+            "ConditionalContainer",
+            &[
+                ("Condition", "VarString"),
+                ("Run at start", "VarString"),
+                ("Run at stop", "VarString"),
+            ],
+        ),
+        task(1, "LevelTimer", "", &[text("TRUE"), text("FALSE")]),
+        task(
+            2,
+            "StatusMessage",
+            "",
+            &[text("LevelTimer_1.nTick == 2*GAME_FREQUENCY")],
+        ),
+        task(
+            3,
+            "ConditionalContainer",
+            "",
+            &[
+                text("LevelTimer_1.nTick >= 2 && LevelTimer_1.nTick < 4"),
+                text(
+                    "MenuManager_SetEnabled(FALSE) && Game_DisableMusic() && Game_DisablePlayerInput() && Game_CutsceneDelete()",
+                ),
+                text(
+                    "MenuManager_SetEnabled(TRUE) && Game_EnableMusic() && Game_EnablePlayerInput()",
+                ),
+            ],
+        ),
+    ]
+}
+
+fn command_runtime() -> MissionFlowRuntime {
+    let data = igix_mission::MissionData::extract(&command_flow_calls()).expect("mission data");
+    let projected = project_mission_gameplay(&data).expect("projected");
+
+    MissionFlowRuntime::from_mission(&data, &projected).expect("runtime")
+}
+
+#[test]
+fn flow_commands_fire_on_container_edges_and_use_game_frequency() {
+    let mut runtime = command_runtime();
+
+    assert_eq!(
+        runtime.symbol("GAME_FREQUENCY"),
+        Some(Scalar::Int { value: 30 })
+    );
+    runtime.step().expect("tick 1");
+
+    assert_eq!(runtime.tick(), 1);
+    assert!(runtime.player_input_enabled());
+    assert!(runtime.menu_enabled());
+    assert!(runtime.music_enabled());
+
+    runtime.step().expect("tick 2");
+    assert!(!runtime.player_input_enabled());
+    assert!(!runtime.menu_enabled());
+    assert!(!runtime.music_enabled());
+    assert_eq!(runtime.cutscene_deletions(), 1);
+
+    runtime.step().expect("tick 3");
+    assert_eq!(runtime.cutscene_deletions(), 1);
+
+    runtime.step().expect("tick 4");
+    assert!(runtime.player_input_enabled());
+    assert!(runtime.menu_enabled());
+    assert!(runtime.music_enabled());
+    assert_eq!(runtime.cutscene_deletions(), 1);
+
+    for _ in 4..60 {
+        runtime.step().expect("step to tick 60");
+    }
+
+    assert_eq!(runtime.tick(), 60);
+    assert_eq!(runtime.hud().messages[0].sent_tick, 60);
+}
