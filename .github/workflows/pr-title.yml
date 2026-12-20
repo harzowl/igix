@@ -1,0 +1,13 @@
+name: PR title
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  title:
+    name: Title
+    uses: harzowl/repo-kit/.github/workflows/pr-title.yml@a4e4d7ec24aa88f9f5392b1ce3e5bc8a98dfa312
