@@ -1,10 +1,10 @@
 # Gameplay definitions and typed mission data
 
-`igix-gameplay` is the Bevy-free data layer between script execution and gameplay runtime systems. It loads retail definition scripts through the generic QVM script runtime with configured recording bindings and projects mission task records using their `Task_DeclareParameters` declarations.
+`igix-gameplay` is the Bevy-free data layer between script execution and gameplay runtime systems. It loads retail definition scripts through the generic QVM script runtime with script-named native bindings that build typed definitions directly, and projects mission task records using their `Task_DeclareParameters` declarations.
 
 ## Definition loading
 
-`load_gameplay_definitions(root)` runs the retail scripts in startup order:
+`load_gameplay_definitions(root)` runs the retail scripts in startup order through one shared `ScriptRuntime<DefinitionState>` whose native handlers (`DefineWeaponType`, `DefineAmmoType`, `DefineHumanPlayer*`, `SetActiveMaterial`, `DefineQMaterial`, `DefineGameMaterial`, `Task_New`) update definition builders directly; nested `TagItem` children attach to their active parent callback frame, script constants enter the runtime registry, and engine enum constants are registered read-only:
 
 1. `weapons/*/weapon.qvm` baseline `DefineWeaponType` records and their script constants.
 2. `ammo/*/ammo.qvm` `DefineAmmoType` records with calibre keys, colours, tracer flag, pickup model and script constants.
@@ -14,7 +14,7 @@
 6. `weapons/weaponconfig.qvm` 50-field `WeaponConfig` task records plus direct `TagItemReal32`/`TagItemString16`/`TagItemInt32` children; final values override the matching seeds while `weapon_seeds` preserves baseline values and source paths.
 7. `common/sounds/sounds.qvm` `DefineGroup`, `DefineSound`, `DefineGraph` and `DefineTriggerOnce` callbacks assembled into ordered declaration-tree definitions.
 
-`load_sound_definitions(root, logical_path)` parses another sound script, and `load_mission_sound_definitions(root, level_resource_path)` decodes an optional mission `sounds/sounds.qvm`. Symbol constants such as `WEAPON_ID_*` and `AMMO_ID_*` resolve through the loaded catalogs; unknown symbols, wrong arity, malformed values and duplicate ids fail with structured `GameplayError` categories.
+`load_sound_definitions(root, logical_path)` parses another sound script, and `load_mission_sound_definitions(root, level_resource_path)` decodes an optional mission `sounds/sounds.qvm`. Symbol constants such as `WEAPON_ID_*` and `AMMO_ID_*` are registered into the runtime binding registry as their defining callbacks run and resolve lazily in later callbacks; unknown symbols, wrong arity, malformed values and duplicate ids fail with structured `GameplayError` categories recorded by the native handler wrapper. Sound definitions run on their own sound-binding runtime and build the declaration tree from nested callback frames.
 
 ## Typed mission gameplay projection
 

@@ -1,13 +1,16 @@
 //! Sequential callback argument reader with field-labelled diagnostics.
 
-use crate::value::{DataValue, arg_bool, arg_byte, arg_float, arg_int, arg_resolved_int, arg_text};
+use crate::value::{DataValue, arg_bool, arg_byte, arg_float, arg_int, arg_text};
 
 use super::types::TaskTypeRef;
 
 /// Cursor over one callback argument list with reusable field labels.
 pub(crate) struct ArgumentReader<'a> {
-    /// Converted callback arguments.
+    /// Converted raw callback arguments.
     values: &'a [DataValue],
+
+    /// Converted arguments with registered script symbols resolved.
+    resolved: &'a [DataValue],
 
     /// Logical script path used in diagnostics.
     input: &'a str,
@@ -24,8 +27,9 @@ pub(crate) struct ArgumentReader<'a> {
 
 impl<'a> ArgumentReader<'a> {
     /// Creates a reader positioned at an explicit starting argument index.
-    pub(crate) fn new(
+    pub(crate) fn with_resolved(
         values: &'a [DataValue],
+        resolved: &'a [DataValue],
         input: &'a str,
         offset: usize,
         context: &'a str,
@@ -33,6 +37,7 @@ impl<'a> ArgumentReader<'a> {
     ) -> Self {
         Self {
             values,
+            resolved,
             input,
             offset,
             context,
@@ -52,26 +57,23 @@ impl<'a> ArgumentReader<'a> {
 
     /// Reads one integer argument for a named field.
     pub(crate) fn int(&mut self, field: &str) -> Result<i32, crate::GameplayError> {
-        let index = self.cursor;
-        let label = self.label(field);
-
-        self.cursor += 1;
-
-        arg_int(self.values, index, self.input, self.offset, &label)
+        self.read_int(field, false)
     }
 
-    /// Reads one integer argument resolved through a symbol table if needed.
-    pub(crate) fn resolved_int(
-        &mut self,
-        field: &str,
-        symbols: &std::collections::HashMap<String, i32>,
-    ) -> Result<i32, crate::GameplayError> {
+    /// Reads one integer argument with prior registered symbols resolved.
+    pub(crate) fn resolved_int(&mut self, field: &str) -> Result<i32, crate::GameplayError> {
+        self.read_int(field, true)
+    }
+
+    /// Reads one integer from raw or symbol-resolved argument values.
+    fn read_int(&mut self, field: &str, resolved: bool) -> Result<i32, crate::GameplayError> {
         let index = self.cursor;
         let label = self.label(field);
+        let values = if resolved { self.resolved } else { self.values };
 
         self.cursor += 1;
 
-        arg_resolved_int(self.values, index, symbols, self.input, self.offset, &label)
+        arg_int(values, index, self.input, self.offset, &label)
     }
 
     /// Reads one finite float argument for a named field.

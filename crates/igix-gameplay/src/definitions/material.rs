@@ -2,14 +2,15 @@
 
 use std::collections::BTreeMap;
 
-use igix_qvm::RecordedCall;
+use igix_qvm::BootstrapError;
 
 use crate::{
     error::{GameplayError, GameplayErrorKind},
-    value::{call_values, malformed},
+    value::malformed,
 };
 
 use super::reader::ArgumentReader;
+use super::script::{DefinitionRuntime, ScriptCall, bind_call};
 use super::types::TaskTypeRef;
 
 /// Scale factor converting fixed-point QMaterial integers to floats.
@@ -132,6 +133,7 @@ pub struct MaterialDefinition {
 }
 
 /// Partial material accumulated between the three script callbacks.
+#[derive(Debug)]
 struct PartialMaterial {
     /// Parsed QMaterial values.
     q_material: Option<QMaterialValues>,
@@ -141,7 +143,8 @@ struct PartialMaterial {
 }
 
 /// Incremental material callback state during one script pass.
-struct MaterialState {
+#[derive(Debug, Default)]
+pub(crate) struct MaterialAccumulator {
     /// Most recent `SetActiveMaterial` index.
     active: Option<usize>,
 
@@ -152,28 +155,9 @@ struct MaterialState {
     source: String,
 }
 
-impl MaterialState {
-    /// Creates empty material extraction state.
-    fn new() -> Self {
-        Self {
-            active: None,
-            partials: BTreeMap::new(),
-            source: String::new(),
-        }
-    }
-
-    /// Advances state with one recorded callback.
-    fn add_call(&mut self, call: &RecordedCall) -> Result<(), GameplayError> {
-        match call.name.as_str() {
-            "SetActiveMaterial" => self.set_active(call),
-            "DefineQMaterial" => self.define_q(call),
-            "DefineGameMaterial" => self.define_game(call),
-            _ => Ok(()),
-        }
-    }
-
+impl MaterialAccumulator {
     /// Handles one `SetActiveMaterial` callback.
-    fn set_active(&mut self, call: &RecordedCall) -> Result<(), GameplayError> {
+    fn set_active(&mut self, call: &ScriptCall) -> Result<(), GameplayError> {
         let index = parse_active_index(call)?;
 
         if self.partials.contains_key(&index) {
@@ -192,7 +176,7 @@ impl MaterialState {
     }
 
     /// Handles one `DefineQMaterial` callback.
-    fn define_q(&mut self, call: &RecordedCall) -> Result<(), GameplayError> {
+    fn define_q(&mut self, call: &ScriptCall) -> Result<(), GameplayError> {
         let index = self.require_active(call, "DefineQMaterial")?;
         let partial = self.partial_mut(index);
 
@@ -206,7 +190,7 @@ impl MaterialState {
     }
 
     /// Handles one `DefineGameMaterial` callback.
-    fn define_game(&mut self, call: &RecordedCall) -> Result<(), GameplayError> {
+    fn define_game(&mut self, call: &ScriptCall) -> Result<(), GameplayError> {
         let index = self.require_active(call, "DefineGameMaterial")?;
         let partial = self.partial_mut(index);
 
@@ -220,7 +204,7 @@ impl MaterialState {
     }
 
     /// Requires a preceding active material selection.
-    fn require_active(&self, call: &RecordedCall, context: &str) -> Result<usize, GameplayError> {
+    fn require_active(&self, call: &ScriptCall, context: &str) -> Result<usize, GameplayError> {
         self.active.ok_or_else(|| {
             malformed(
                 &call.script,
@@ -237,25 +221,31 @@ impl MaterialState {
             game_material: None,
         })
     }
+
+    /// Finalizes active material entries and requires complete Q/game pairs.
+    pub(crate) fn finish(self) -> Result<Vec<MaterialDefinition>, GameplayError> {
+        finish_materials(self.partials, &self.source)
+    }
 }
 
-/// Extracts active material definitions from one recorded material script.
-pub(crate) fn extract_materials(
-    calls: &[RecordedCall],
-) -> Result<Vec<MaterialDefinition>, GameplayError> {
-    let mut state = MaterialState::new();
+/// Registers native surface-material definition bindings.
+pub(crate) fn register(runtime: &mut DefinitionRuntime) -> Result<(), BootstrapError> {
+    bind_call(runtime, "SetActiveMaterial", |state, call| {
+        state.materials.set_active(call)
+    })?;
+    bind_call(runtime, "DefineQMaterial", |state, call| {
+        state.materials.define_q(call)
+    })?;
 
-    for call in calls {
-        state.add_call(call)?;
-    }
-
-    finish_materials(state.partials, &state.source)
+    bind_call(runtime, "DefineGameMaterial", |state, call| {
+        state.materials.define_game(call)
+    })
 }
 
 /// Parses `SetActiveMaterial` and rejects negative indices.
-fn parse_active_index(call: &RecordedCall) -> Result<usize, GameplayError> {
-    let values = call_values(call);
-    let index = values
+fn parse_active_index(call: &ScriptCall) -> Result<usize, GameplayError> {
+    let index = call
+        .values()
         .first()
         .and_then(crate::DataValue::as_i32)
         .ok_or_else(|| {
@@ -276,7 +266,7 @@ fn parse_active_index(call: &RecordedCall) -> Result<usize, GameplayError> {
 }
 
 /// Builds one duplicate material callback error.
-fn duplicate_material(call: &RecordedCall, index: usize, context: &str) -> GameplayError {
+fn duplicate_material(call: &ScriptCall, index: usize, context: &str) -> GameplayError {
     GameplayError::at(
         GameplayErrorKind::DuplicateDefinition,
         &call.script,
@@ -286,8 +276,8 @@ fn duplicate_material(call: &RecordedCall, index: usize, context: &str) -> Gamep
 }
 
 /// Parses the six `DefineQMaterial` components into named triples.
-fn parse_q_material(call: &RecordedCall) -> Result<QMaterialValues, GameplayError> {
-    let values = call_values(call);
+fn parse_q_material(call: &ScriptCall) -> Result<QMaterialValues, GameplayError> {
+    let values = call.values();
 
     if values.len() != 6 {
         return Err(malformed(
@@ -300,7 +290,7 @@ fn parse_q_material(call: &RecordedCall) -> Result<QMaterialValues, GameplayErro
         ));
     }
 
-    let mut reader = ArgumentReader::new(&values, &call.script, call.pc, "DefineQMaterial", 0);
+    let mut reader = call.reader("DefineQMaterial", 0);
     let real_primary = reader.float("value 0")?;
     let real_secondary = reader.float("value 1")?;
     let real_tertiary = reader.float("value 2")?;
@@ -325,8 +315,8 @@ fn q_component(real: f32, raw: i32) -> QMaterialComponent {
 }
 
 /// Parses the fixed-prefix and two impact blocks of `DefineGameMaterial`.
-fn parse_game_material(call: &RecordedCall) -> Result<GameMaterialDefinition, GameplayError> {
-    let values = call_values(call);
+fn parse_game_material(call: &ScriptCall) -> Result<GameMaterialDefinition, GameplayError> {
+    let values = call.values();
 
     if values.len() != 36 {
         return Err(malformed(
@@ -339,7 +329,7 @@ fn parse_game_material(call: &RecordedCall) -> Result<GameMaterialDefinition, Ga
         ));
     }
 
-    let mut reader = ArgumentReader::new(&values, &call.script, call.pc, "DefineGameMaterial", 0);
+    let mut reader = call.reader("DefineGameMaterial", 0);
     let name = reader.text("name")?;
     let response_primary = reader.float("response 0")?;
     let response_secondary = reader.float("response 1")?;

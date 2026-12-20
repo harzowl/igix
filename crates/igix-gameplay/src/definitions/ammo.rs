@@ -1,11 +1,14 @@
-//! Retail ammunition definition callback extraction.
+//! Retail ammunition definition native binding.
 
-use igix_qvm::RecordedCall;
+use igix_qvm::BootstrapError;
 
 use crate::error::GameplayError;
-use crate::value::call_values;
 
 use super::reader::ArgumentReader;
+use super::script::{
+    DefinitionRuntime, ScriptCall, bind_runtime_call, duplicate_binding, register_constant,
+    require_arity,
+};
 use super::types::ColorBytes;
 
 /// Canonical ammunition record from `DefineAmmoType`.
@@ -48,23 +51,36 @@ pub struct AmmoDefinition {
     pub source_script: String,
 }
 
+/// Registers the native `DefineAmmoType` binding.
+pub(crate) fn register(runtime: &mut DefinitionRuntime) -> Result<(), BootstrapError> {
+    bind_runtime_call(runtime, "DefineAmmoType", |runtime, call| {
+        let definition = parse_ammo_definition(call)?;
+
+        if !runtime.state_mut().ammo_ids.insert(definition.ammo_id) {
+            return Err(duplicate_binding(
+                &call.script,
+                call.pc,
+                format!("duplicate ammo id {}", definition.ammo_id),
+            ));
+        }
+
+        register_constant(
+            runtime,
+            call,
+            &definition.script_constant,
+            definition.ammo_id,
+        )?;
+        runtime.state_mut().ammo.push(definition);
+
+        Ok(())
+    })
+}
+
 /// Parses one `DefineAmmoType` callback with its 15 positional fields.
-pub(crate) fn parse_ammo_definition(call: &RecordedCall) -> Result<AmmoDefinition, GameplayError> {
-    let values = call_values(call);
-    let input = call.script.as_str();
+fn parse_ammo_definition(call: &ScriptCall) -> Result<AmmoDefinition, GameplayError> {
+    require_arity(call, 15, "DefineAmmoType")?;
 
-    if values.len() != 15 {
-        return Err(crate::value::malformed(
-            input,
-            call.pc,
-            format!(
-                "DefineAmmoType expects 15 arguments, found {}",
-                values.len()
-            ),
-        ));
-    }
-
-    let mut reader = ArgumentReader::new(&values, input, call.pc, "DefineAmmoType", 0);
+    let mut reader = call.reader("DefineAmmoType", 0);
     let ammo_id = reader.int("ammo id")?;
     let script_constant = reader.text("script constant")?;
     let display_name = reader.text("display name")?;

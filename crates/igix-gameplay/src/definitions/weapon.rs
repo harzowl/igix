@@ -1,56 +1,97 @@
-//! Weapon seed and weapon-config script extraction.
+//! Weapon seed and weapon-config native bindings.
 
 use std::collections::HashMap;
 
-use igix_qvm::RecordedCall;
+use igix_qvm::BootstrapError;
 
 use crate::error::{GameplayError, GameplayErrorKind};
-use crate::value::{DataValue, call_values, malformed};
+use crate::value::{DataValue, malformed};
 
-use super::reader::ArgumentReader;
-use super::tree::build_call_tree;
-use super::weapon_core::read_weapon_core;
+use super::script::{
+    DefinitionRuntime, ScriptCall, bind_call, bind_frame_call, bind_runtime_call,
+    duplicate_binding, register_constant,
+};
+use super::weapon_core::{parse_weapon_seed, read_weapon_core};
 use super::weapon_model::{WeaponDefinition, WeaponExtra};
 
 /// Fixed field count of a final `WeaponConfig` task.
 const WEAPON_CONFIG_FIELDS: usize = 50;
 
 /// One parsed `WeaponConfig` parent task and its named TagItem extras.
+#[derive(Debug)]
 pub(crate) struct WeaponConfigRecord {
     /// Final weapon fields parsed from the parent task record.
-    weapon: WeaponDefinition,
+    pub(crate) weapon: WeaponDefinition,
 
     /// Named extras recovered from direct TagItem children.
-    extras: Vec<WeaponExtra>,
+    pub(crate) extras: Vec<WeaponExtra>,
 }
 
-/// Parses all `WeaponConfig` tasks from one recorded config script run.
-pub(crate) fn parse_weapon_config_script(
-    calls: &[RecordedCall],
-    symbols: &HashMap<String, i32>,
-) -> Result<Vec<WeaponConfigRecord>, GameplayError> {
-    let tree = build_call_tree(calls);
-    let mut records = Vec::new();
+/// Weapon configuration callback accumulator.
+#[derive(Debug, Default)]
+pub(crate) struct WeaponConfigAccumulator {
+    /// Parsed final weapon configuration records in callback order.
+    pub(crate) records: Vec<WeaponConfigRecord>,
+}
 
-    for (index, call) in calls.iter().enumerate() {
-        if call.name != "Task_New" {
-            continue;
+/// Registers baseline weapon seed and config task native bindings.
+pub(crate) fn register(runtime: &mut DefinitionRuntime) -> Result<(), BootstrapError> {
+    bind_runtime_call(runtime, "DefineWeaponType", |runtime, call| {
+        let seed = parse_weapon_seed(call)?;
+
+        if !runtime.state_mut().weapon_ids.insert(seed.weapon_id) {
+            return Err(duplicate_binding(
+                &call.script,
+                call.pc,
+                format!("duplicate weapon id {}", seed.weapon_id),
+            ));
         }
 
-        let values = call_values(call);
+        register_constant(runtime, call, &seed.script_constant, seed.weapon_id)?;
+        runtime.state_mut().weapon_seeds.push(seed);
 
-        if task_type_name(&values) != Some("WeaponConfig") {
-            continue;
-        }
+        Ok(())
+    })?;
+    bind_call(runtime, "Task_DeclareParameters", |_state, _call| Ok(()))?;
 
-        let mut weapon = parse_weapon_config_parent(call, &values, symbols)?;
-        let extras = parse_child_extras(calls, &tree.children[index])?;
+    bind_frame_call(runtime, "Task_New", handle_task_new)
+}
+
+/// Handles `WeaponConfig` parents and nested `TagItem` child tasks.
+fn handle_task_new(
+    runtime: &mut DefinitionRuntime,
+    frame_id: Option<u64>,
+    parent_id: Option<u64>,
+    call: &ScriptCall,
+) -> Result<(), GameplayError> {
+    let Some(kind) = task_type_name(call.values()) else {
+        return Ok(());
+    };
+
+    if kind == "WeaponConfig" {
+        let mut weapon = parse_weapon_config_parent(call)?;
+        let extras = frame_id
+            .and_then(|id| runtime.state_mut().pending_weapon_extras.remove(&id))
+            .unwrap_or_default();
 
         weapon.extras = extras.clone();
-        records.push(WeaponConfigRecord { weapon, extras });
+        runtime
+            .state_mut()
+            .weapon_config
+            .records
+            .push(WeaponConfigRecord { weapon, extras });
+    } else if let Some(extra) = parse_tag_item(kind, call)?
+        && let Some(parent) = parent_id
+    {
+        runtime
+            .state_mut()
+            .pending_weapon_extras
+            .entry(parent)
+            .or_default()
+            .push(extra);
     }
 
-    Ok(records)
+    Ok(())
 }
 
 /// Extracts the task type name from one `Task_New` call argument list.
@@ -62,17 +103,13 @@ fn task_type_name(values: &[DataValue]) -> Option<&str> {
 }
 
 /// Parses one 50-field `WeaponConfig` parent task.
-fn parse_weapon_config_parent(
-    call: &RecordedCall,
-    values: &[DataValue],
-    symbols: &HashMap<String, i32>,
-) -> Result<WeaponDefinition, GameplayError> {
-    let input = call.script.as_str();
+fn parse_weapon_config_parent(call: &ScriptCall) -> Result<WeaponDefinition, GameplayError> {
+    let values = call.values();
     let minimum = 3 + WEAPON_CONFIG_FIELDS;
 
     if values.len() < minimum {
         return Err(malformed(
-            input,
+            &call.script,
             call.pc,
             format!(
                 "WeaponConfig expects {WEAPON_CONFIG_FIELDS} fields, found {}",
@@ -83,8 +120,8 @@ fn parse_weapon_config_parent(
 
     validate_trailing_units(&values[minimum..], call, "WeaponConfig")?;
 
-    let mut reader = ArgumentReader::new(values, input, call.pc, "WeaponConfig", 3);
-    let mut weapon = read_weapon_core(&mut reader, symbols)?;
+    let mut reader = call.reader("WeaponConfig", 3);
+    let mut weapon = read_weapon_core(&mut reader)?;
 
     weapon.projectile_task_type = reader.task_type("Projectile Task Type")?;
     weapon.weapon_task_type = reader.task_type("Weapon Task Type")?;
@@ -100,7 +137,7 @@ fn parse_weapon_config_parent(
 /// Validates that trailing parent arguments are only unit placeholders.
 fn validate_trailing_units(
     trailing: &[DataValue],
-    call: &RecordedCall,
+    call: &ScriptCall,
     context: &str,
 ) -> Result<(), GameplayError> {
     if trailing
@@ -117,39 +154,8 @@ fn validate_trailing_units(
     ))
 }
 
-/// Parses TagItem child records in direct argument order.
-fn parse_child_extras(
-    calls: &[RecordedCall],
-    children: &[usize],
-) -> Result<Vec<WeaponExtra>, GameplayError> {
-    let mut extras = Vec::new();
-
-    for &index in children {
-        let call = &calls[index];
-
-        if call.name != "Task_New" {
-            continue;
-        }
-
-        let values = call_values(call);
-        let Some(kind) = task_type_name(&values) else {
-            continue;
-        };
-
-        if let Some(extra) = parse_tag_item(kind, &values, call)? {
-            extras.push(extra);
-        }
-    }
-
-    Ok(extras)
-}
-
 /// Parses one supported TagItem child task or ignores unrelated child types.
-fn parse_tag_item(
-    kind: &str,
-    values: &[DataValue],
-    call: &RecordedCall,
-) -> Result<Option<WeaponExtra>, GameplayError> {
+fn parse_tag_item(kind: &str, call: &ScriptCall) -> Result<Option<WeaponExtra>, GameplayError> {
     if !matches!(
         kind,
         "TagItemReal32" | "TagItemString16" | "TagItemString256" | "TagItemInt32"
@@ -157,7 +163,7 @@ fn parse_tag_item(
         return Ok(None);
     }
 
-    if values.len() < 5 {
+    if call.values().len() < 5 {
         return Err(malformed(
             &call.script,
             call.pc,
@@ -165,7 +171,7 @@ fn parse_tag_item(
         ));
     }
 
-    let mut reader = ArgumentReader::new(values, &call.script, call.pc, kind, 3);
+    let mut reader = call.reader(kind, 3);
     let name = reader.text("Name")?;
     let extra = match kind {
         "TagItemReal32" => WeaponExtra::Real {

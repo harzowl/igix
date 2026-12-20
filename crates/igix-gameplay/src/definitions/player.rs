@@ -1,13 +1,12 @@
 //! Human-player tuning, weapon cycle, category and ammo-limit extraction.
 
-use std::collections::HashMap;
-
-use igix_qvm::RecordedCall;
+use igix_qvm::BootstrapError;
 
 use crate::error::{GameplayError, GameplayErrorKind};
-use crate::value::{call_values, malformed};
+use crate::value::malformed;
 
 use super::reader::ArgumentReader;
+use super::script::{DefinitionRuntime, ScriptCall, bind_call};
 
 /// Converts recovered script speed scales to metres per second.
 ///
@@ -136,44 +135,89 @@ pub struct PlayerDefinition {
     pub ammo_limits: Vec<PlayerAmmoLimit>,
 }
 
-/// Extracts all four human-player definition callbacks from recorded calls.
-pub(crate) fn extract_player_definition(
-    calls: &[RecordedCall],
-    symbols: &HashMap<String, i32>,
-) -> Result<PlayerDefinition, GameplayError> {
-    let mut general = None;
-    let mut cycle = None;
-    let mut categories = None;
-    let mut limits = None;
+/// Partial player definition accumulated from native callbacks.
+#[derive(Debug, Default)]
+pub(crate) struct PlayerAccumulator {
+    /// General movement and action tuning callback result.
+    general: Option<HumanPlayerGeneral>,
 
-    for call in calls {
-        match call.name.as_str() {
-            "DefineHumanPlayerGeneral" => {
-                set_once(&mut general, parse_general(call)?, call)?;
-            }
-            "DefineHumanPlayerWeaponCycle" => {
-                set_once(&mut cycle, parse_cycle(call, symbols)?, call)?;
-            }
-            "DefineHumanPlayerWeaponCategory" => {
-                set_once(&mut categories, parse_categories(call, symbols)?, call)?;
-            }
-            "DefineHumanPlayerAmmoLimit" => {
-                set_once(&mut limits, parse_limits(call, symbols)?, call)?;
-            }
-            _ => {}
-        }
+    /// Ordered weapon selection cycle.
+    cycle: Option<Vec<i32>>,
+
+    /// Nine weapon selection categories.
+    categories: Option<Vec<PlayerWeaponCategory>>,
+
+    /// Reserve ammunition limits.
+    limits: Option<Vec<PlayerAmmoLimit>>,
+}
+
+impl PlayerAccumulator {
+    /// Stores the general tuning callback and rejects duplicate calls.
+    fn set_general(
+        &mut self,
+        value: HumanPlayerGeneral,
+        call: &ScriptCall,
+    ) -> Result<(), GameplayError> {
+        set_once(&mut self.general, value, call)
     }
 
-    Ok(PlayerDefinition {
-        general: require_part(general, "DefineHumanPlayerGeneral", "humanplayer")?,
-        weapon_cycle: require_part(cycle, "DefineHumanPlayerWeaponCycle", "humanplayer")?,
-        categories: require_part(categories, "DefineHumanPlayerWeaponCategory", "humanplayer")?,
-        ammo_limits: require_part(limits, "DefineHumanPlayerAmmoLimit", "humanplayer")?,
+    /// Stores the weapon cycle callback and rejects duplicate calls.
+    fn set_cycle(&mut self, value: Vec<i32>, call: &ScriptCall) -> Result<(), GameplayError> {
+        set_once(&mut self.cycle, value, call)
+    }
+
+    /// Stores the category callback and rejects duplicate calls.
+    fn set_categories(
+        &mut self,
+        value: Vec<PlayerWeaponCategory>,
+        call: &ScriptCall,
+    ) -> Result<(), GameplayError> {
+        set_once(&mut self.categories, value, call)
+    }
+
+    /// Stores the ammo-limit callback and rejects duplicate calls.
+    fn set_limits(
+        &mut self,
+        value: Vec<PlayerAmmoLimit>,
+        call: &ScriptCall,
+    ) -> Result<(), GameplayError> {
+        set_once(&mut self.limits, value, call)
+    }
+
+    /// Requires all four callbacks and returns the complete player definition.
+    pub(crate) fn finish(self) -> Result<PlayerDefinition, GameplayError> {
+        Ok(PlayerDefinition {
+            general: require_part(self.general, "DefineHumanPlayerGeneral", "humanplayer")?,
+            weapon_cycle: require_part(self.cycle, "DefineHumanPlayerWeaponCycle", "humanplayer")?,
+            categories: require_part(
+                self.categories,
+                "DefineHumanPlayerWeaponCategory",
+                "humanplayer",
+            )?,
+            ammo_limits: require_part(self.limits, "DefineHumanPlayerAmmoLimit", "humanplayer")?,
+        })
+    }
+}
+
+/// Registers native human-player definition bindings.
+pub(crate) fn register(runtime: &mut DefinitionRuntime) -> Result<(), BootstrapError> {
+    bind_call(runtime, "DefineHumanPlayerGeneral", |state, call| {
+        state.player.set_general(parse_general(call)?, call)
+    })?;
+    bind_call(runtime, "DefineHumanPlayerWeaponCycle", |state, call| {
+        state.player.set_cycle(parse_cycle(call)?, call)
+    })?;
+    bind_call(runtime, "DefineHumanPlayerWeaponCategory", |state, call| {
+        state.player.set_categories(parse_categories(call)?, call)
+    })?;
+
+    bind_call(runtime, "DefineHumanPlayerAmmoLimit", |state, call| {
+        state.player.set_limits(parse_limits(call)?, call)
     })
 }
 
 /// Stores one parsed callback value and rejects duplicate callbacks.
-fn set_once<T>(slot: &mut Option<T>, value: T, call: &RecordedCall) -> Result<(), GameplayError> {
+fn set_once<T>(slot: &mut Option<T>, value: T, call: &ScriptCall) -> Result<(), GameplayError> {
     if slot.is_some() {
         return Err(GameplayError::at(
             GameplayErrorKind::DuplicateDefinition,
@@ -200,8 +244,8 @@ fn require_part<T>(value: Option<T>, name: &str, input: &str) -> Result<T, Gamep
 }
 
 /// Parses the 43-number `DefineHumanPlayerGeneral` callback.
-fn parse_general(call: &RecordedCall) -> Result<HumanPlayerGeneral, GameplayError> {
-    let values = call_values(call);
+fn parse_general(call: &ScriptCall) -> Result<HumanPlayerGeneral, GameplayError> {
+    let values = call.values();
 
     if values.len() != 43 {
         return Err(malformed(
@@ -214,7 +258,7 @@ fn parse_general(call: &RecordedCall) -> Result<HumanPlayerGeneral, GameplayErro
         ));
     }
 
-    let mut reader = ArgumentReader::new(&values, &call.script, call.pc, "HumanPlayerGeneral", 0);
+    let mut reader = call.reader("HumanPlayerGeneral", 0);
 
     Ok(HumanPlayerGeneral {
         movement_scale: reader.float("movement scale")?,
@@ -247,11 +291,8 @@ fn read_f32_array(
 }
 
 /// Parses the `DefineHumanPlayerWeaponCycle` callback.
-fn parse_cycle(
-    call: &RecordedCall,
-    symbols: &HashMap<String, i32>,
-) -> Result<Vec<i32>, GameplayError> {
-    let values = call_values(call);
+fn parse_cycle(call: &ScriptCall) -> Result<Vec<i32>, GameplayError> {
+    let values = call.values();
 
     if values.is_empty() {
         return Err(malformed(
@@ -261,30 +302,19 @@ fn parse_cycle(
         ));
     }
 
-    let mut reader =
-        ArgumentReader::new(&values, &call.script, call.pc, "HumanPlayerWeaponCycle", 0);
+    let mut reader = call.reader("HumanPlayerWeaponCycle", 0);
     let mut cycle = Vec::with_capacity(values.len());
 
     for index in 0..values.len() {
-        cycle.push(reader.resolved_int(&format!("cycle[{index}]"), symbols)?);
+        cycle.push(reader.resolved_int(&format!("cycle[{index}]"))?);
     }
 
     Ok(cycle)
 }
 
 /// Parses nine count-prefixed weapon category groups.
-fn parse_categories(
-    call: &RecordedCall,
-    symbols: &HashMap<String, i32>,
-) -> Result<Vec<PlayerWeaponCategory>, GameplayError> {
-    let values = call_values(call);
-    let mut reader = ArgumentReader::new(
-        &values,
-        &call.script,
-        call.pc,
-        "HumanPlayerWeaponCategory",
-        0,
-    );
+fn parse_categories(call: &ScriptCall) -> Result<Vec<PlayerWeaponCategory>, GameplayError> {
+    let mut reader = call.reader("HumanPlayerWeaponCategory", 0);
     let mut categories = Vec::with_capacity(9);
 
     for group in 0..9 {
@@ -302,7 +332,7 @@ fn parse_categories(
 
         for index in 0..count {
             let label = format!("group[{group}].weapon[{index}]");
-            weapon_ids.push(reader.resolved_int(&label, symbols)?);
+            weapon_ids.push(reader.resolved_int(&label)?);
         }
 
         categories.push(PlayerWeaponCategory { group, weapon_ids });
@@ -320,11 +350,8 @@ fn parse_categories(
 }
 
 /// Parses the flat `(calibre-or-ammo-id, limit)` pair list.
-fn parse_limits(
-    call: &RecordedCall,
-    symbols: &HashMap<String, i32>,
-) -> Result<Vec<PlayerAmmoLimit>, GameplayError> {
-    let values = call_values(call);
+fn parse_limits(call: &ScriptCall) -> Result<Vec<PlayerAmmoLimit>, GameplayError> {
+    let values = call.values();
 
     if !values.len().is_multiple_of(2) {
         return Err(malformed(
@@ -334,13 +361,13 @@ fn parse_limits(
         ));
     }
 
-    let mut reader = ArgumentReader::new(&values, &call.script, call.pc, "HumanPlayerAmmoLimit", 0);
+    let mut reader = call.reader("HumanPlayerAmmoLimit", 0);
     let mut limits = Vec::with_capacity(values.len() / 2);
 
     for index in 0..(values.len() / 2) {
         let key_label = format!("limit[{index}].key");
         let limit_label = format!("limit[{index}].limit");
-        let key = reader.resolved_int(&key_label, symbols)?;
+        let key = reader.resolved_int(&key_label)?;
         let limit = reader.int(&limit_label)?;
 
         limits.push(PlayerAmmoLimit { key, limit });

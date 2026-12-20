@@ -1,27 +1,20 @@
 //! Shared weapon core field reader for seed and final config callbacks.
 
-use std::collections::HashMap;
-
-use igix_qvm::RecordedCall;
-
 use crate::error::GameplayError;
-use crate::value::{DataValue, call_values, malformed};
+use crate::value::{DataValue, malformed};
 
 use super::reader::ArgumentReader;
+use super::script::ScriptCall;
 use super::types::TaskTypeRef;
 use super::weapon_model::{WeaponAnimations, WeaponDefinition};
 
 /// Parses one `DefineWeaponType` baseline seed callback.
-pub(crate) fn parse_weapon_seed(
-    call: &RecordedCall,
-    symbols: &HashMap<String, i32>,
-) -> Result<WeaponDefinition, GameplayError> {
-    let values = call_values(call);
-    let input = call.script.as_str();
+pub(crate) fn parse_weapon_seed(call: &ScriptCall) -> Result<WeaponDefinition, GameplayError> {
+    let values = call.values();
 
     if values.len() < 48 {
         return Err(malformed(
-            input,
+            &call.script,
             call.pc,
             format!(
                 "DefineWeaponType expects at least 48 arguments, found {}",
@@ -30,8 +23,8 @@ pub(crate) fn parse_weapon_seed(
         ));
     }
 
-    let mut reader = ArgumentReader::new(&values, input, call.pc, "DefineWeaponType", 0);
-    let mut seed = read_weapon_core(&mut reader, symbols)?;
+    let mut reader = call.reader("DefineWeaponType", 0);
+    let mut seed = read_weapon_core(&mut reader)?;
 
     seed.projectile_task_type = reader.task_type("Projectile Task Type")?;
 
@@ -50,11 +43,10 @@ pub(crate) fn parse_weapon_seed(
 /// Reads the shared core weapon fields from token zero through detection range.
 pub(crate) fn read_weapon_core(
     reader: &mut ArgumentReader<'_>,
-    symbols: &HashMap<String, i32>,
 ) -> Result<WeaponDefinition, GameplayError> {
     let mut weapon = blank_weapon();
 
-    read_identity(reader, symbols, &mut weapon)?;
+    read_identity(reader, &mut weapon)?;
     read_ballistics(reader, &mut weapon)?;
     read_presentation(reader, &mut weapon)?;
 
@@ -132,7 +124,6 @@ fn empty_animations() -> WeaponAnimations {
 /// Reads weapon identity fields from tokens zero through seven.
 fn read_identity(
     reader: &mut ArgumentReader<'_>,
-    symbols: &HashMap<String, i32>,
     weapon: &mut WeaponDefinition,
 ) -> Result<(), GameplayError> {
     weapon.weapon_id = reader.int("Weapon ID")?;
@@ -140,9 +131,9 @@ fn read_identity(
     weapon.name = reader.text("Name")?;
     weapon.manufacturer = reader.text("Manufacturer")?;
     weapon.description = reader.text("Description")?;
-    weapon.weapon_type = reader.resolved_int("Weapon Type", symbols)?;
-    weapon.sight_display_type = reader.resolved_int("Sight Display Type", symbols)?;
-    weapon.ammo_display_type = reader.resolved_int("Ammo Display Type", symbols)?;
+    weapon.weapon_type = reader.resolved_int("Weapon Type")?;
+    weapon.sight_display_type = reader.resolved_int("Sight Display Type")?;
+    weapon.ammo_display_type = reader.resolved_int("Ammo Display Type")?;
 
     Ok(())
 }

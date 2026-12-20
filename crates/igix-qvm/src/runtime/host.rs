@@ -12,6 +12,22 @@ use crate::runtime::symbols::{ScopeId, ScriptGlobals, ScriptSymbols};
 use crate::value::Value;
 use crate::vm::VmArguments;
 
+/// One active native callback frame on the runtime call stack.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct CallFrame {
+    /// Monotonic callback frame identifier.
+    id: u64,
+
+    /// Logical script path of the active call.
+    script: String,
+
+    /// Code-relative program counter of the active call.
+    pc: usize,
+
+    /// Script-visible native callback name.
+    name: String,
+}
+
 /// Reusable QVM script runtime with host state, symbol scopes and native bindings.
 pub struct ScriptRuntime<S> {
     /// Host-owned subsystem state accessible from native callbacks.
@@ -29,8 +45,11 @@ pub struct ScriptRuntime<S> {
     /// Native callback invocations recorded by recording bindings.
     recorded_calls: Vec<RecordedCall>,
 
-    /// Current native call site during callback dispatch.
-    current_call: Option<(String, usize, String)>,
+    /// Active native callback frames from outermost to innermost.
+    call_stack: Vec<CallFrame>,
+
+    /// Next callback frame identifier to allocate.
+    next_call_id: u64,
 }
 
 impl<S> ScriptRuntime<S> {
@@ -74,8 +93,15 @@ impl<S> ScriptRuntime<S> {
             registry,
             callbacks: 0,
             recorded_calls: Vec::new(),
-            current_call: None,
+            call_stack: Vec::new(),
+            next_call_id: 0,
         }
+    }
+
+    /// Consumes the runtime and returns its host state.
+    #[must_use]
+    pub fn into_state(self) -> S {
+        self.state
     }
 
     /// Returns immutable host state.
@@ -159,7 +185,25 @@ impl<S> ScriptRuntime<S> {
     /// Returns the script path, PC and name of the active native call.
     #[must_use]
     pub fn current_call(&self) -> Option<(String, usize, String)> {
-        self.current_call.clone()
+        self.call_stack
+            .last()
+            .map(|frame| (frame.script.clone(), frame.pc, frame.name.clone()))
+    }
+
+    /// Returns the unique identifier of the innermost active native call.
+    #[must_use]
+    pub fn current_call_id(&self) -> Option<u64> {
+        self.call_stack.last().map(|frame| frame.id)
+    }
+
+    /// Returns the identifier of the native call that invoked the current one.
+    #[must_use]
+    pub fn parent_call_id(&self) -> Option<u64> {
+        self.call_stack
+            .len()
+            .checked_sub(2)
+            .and_then(|index| self.call_stack.get(index))
+            .map(|frame| frame.id)
     }
 
     /// Allocates a persistent task-local symbol scope.
@@ -231,13 +275,20 @@ impl<S> VmHost for ScriptRuntime<S> {
         };
 
         self.callbacks += 1;
+        self.next_call_id += 1;
 
-        let previous =
-            self.current_call
-                .replace((source.to_owned(), call_offset, native_name.to_owned()));
+        let frame = CallFrame {
+            id: self.next_call_id,
+            script: source.to_owned(),
+            pc: call_offset,
+            name: native_name.to_owned(),
+        };
+
+        self.call_stack.push(frame);
+
         let result = function(self, args);
 
-        self.current_call = previous;
+        self.call_stack.pop();
 
         result
     }
