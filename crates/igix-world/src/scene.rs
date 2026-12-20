@@ -168,6 +168,9 @@ pub struct WorldScene {
     /// Decoded status-screen HUD sprites for the gameplay overlay.
     pub hud: crate::HudScene,
 
+    /// Selectable object model variants grouped by owning raw task index.
+    pub presentation_objects: Vec<crate::PresentationObjectPlacement>,
+
     /// Decoded retail pointer sprite for the software game cursor.
     pub cursor: crate::CursorScene,
 
@@ -221,6 +224,7 @@ pub fn build_world(root: &DataRoot, mission: &MissionData) -> Result<WorldScene,
         &lighting.terrain_palette,
     )?;
 
+    bind_presentation_lightmaps(&mut models);
     finish_model_lighting(&mut models, &terrain, &lighting, origin_raw, origin_engine);
     crate::spawn::ground_spawn(
         &mut spawn,
@@ -231,9 +235,8 @@ pub fn build_world(root: &DataRoot, mission: &MissionData) -> Result<WorldScene,
 
     let dynamics =
         crate::dynamics::build_dynamics(mission, &models, &models.placements, origin_engine);
-    let hud = crate::hud::load_hud_scene(root);
-    let cursor = crate::cursor::load_cursor_scene(root);
-
+    let (hud, cursor) = load_scene_overlays(root);
+    let presentation_objects = models.presentation_objects.clone();
     let stats = assemble_stats(mission, &terrain, &models, &sky, lightmaps.len());
 
     Ok(WorldScene {
@@ -254,9 +257,18 @@ pub fn build_world(root: &DataRoot, mission: &MissionData) -> Result<WorldScene,
         stats,
         dynamics,
         hud,
+        presentation_objects,
         cursor,
         view_model,
     })
+}
+
+/// Loads decode-only status HUD sprites and the retail pointer cursor.
+fn load_scene_overlays(root: &DataRoot) -> (crate::HudScene, crate::CursorScene) {
+    (
+        crate::hud::load_hud_scene(root),
+        crate::cursor::load_cursor_scene(root),
+    )
 }
 
 /// Grounds character placements and bakes unbound placement vertex lighting.
@@ -281,6 +293,42 @@ fn finish_model_lighting(
         lighting,
         origin_raw,
     );
+
+    let meshes = &models.models;
+
+    for object in &mut models.presentation_objects {
+        for variant in &mut object.variants {
+            if variant.lightmap.is_none() {
+                crate::baked_light::bake_unbound_lighting(
+                    std::slice::from_mut(variant),
+                    meshes,
+                    &terrain.scene,
+                    &terrain.lightmap_textures,
+                    lighting,
+                    origin_raw,
+                );
+            }
+        }
+    }
+}
+
+/// Copies each presentation object's initial lightmap binding onto its variants.
+fn bind_presentation_lightmaps(models: &mut crate::model::ModelLoad) {
+    for object in &mut models.presentation_objects {
+        let binding = models
+            .placements
+            .iter()
+            .find(|placement| {
+                placement.raw_task_index == object.raw_task_index
+                    && placement.attachment_path.is_empty()
+                    && placement.kind == object.variants[0].kind
+            })
+            .and_then(|placement| placement.lightmap.clone());
+
+        for variant in &mut object.variants {
+            variant.lightmap = binding.clone();
+        }
+    }
 }
 
 /// Builds the mounted archives and model-to-texture catalog for one mission.

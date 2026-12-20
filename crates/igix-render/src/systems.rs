@@ -49,6 +49,19 @@ pub(crate) struct SkyDomeTarget;
 #[derive(Component, Debug, Clone, Copy)]
 pub(crate) struct ViewModelTarget;
 
+/// Selectable model variant entity toggled by gameplay object state.
+#[derive(Component, Debug, Clone, PartialEq, Eq)]
+pub struct PresentationVariant {
+    /// Raw task index owning the presentation object.
+    pub raw_task_index: usize,
+
+    /// Authored model stem displayed by this variant.
+    pub model_name: String,
+
+    /// Whether gameplay currently selects this model variant.
+    pub active: bool,
+}
+
 /// Render-local bounding sphere used to cull one model placement root.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
 pub(crate) struct ObjectCullBound {
@@ -65,12 +78,17 @@ const MIN_OBJECT_SCREEN_RADIUS_FRACTION: f32 = 0.025;
 /// Culls model placement roots outside the frustum or below the minimum screen size.
 pub(crate) fn cull_model_objects(
     tracking: Res<CameraTracking>,
-    mut objects: Query<(&ObjectCullBound, &mut Visibility)>,
+    mut objects: Query<(
+        &ObjectCullBound,
+        Option<&PresentationVariant>,
+        &mut Visibility,
+    )>,
 ) {
     let camera = &tracking.snapshot;
 
-    for (bound, mut visibility) in &mut objects {
-        let target = if object_is_visible(bound, camera) {
+    for (bound, variant, mut visibility) in &mut objects {
+        let selected = variant.is_none_or(|variant| variant.active);
+        let target = if selected && object_is_visible(bound, camera) {
             Visibility::Visible
         } else {
             Visibility::Hidden

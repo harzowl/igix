@@ -45,6 +45,7 @@ pub(crate) fn build_scene(world: &WorldScene) -> RenderSceneData {
         terrain_fog,
         sky: sky.plan,
         dynamic_placements: models.dynamic_placements,
+        presentation_objects: models.presentation_objects,
         dynamics: world.dynamics.clone(),
         view_model: models.view_model,
     };
@@ -106,6 +107,8 @@ fn build_stats(
         sky_cloud_layer_count: sky.plan.cloud_layers.len(),
         texture_image_count: textures.len(),
         material_asset_count: models.material_count + terrain.material_count + sky.material_count,
+        presentation_object_count: models.presentation_object_count,
+        presentation_variant_count: models.presentation_variant_count,
         warning_count: 0,
         error_count: 0,
     }

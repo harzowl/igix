@@ -7,8 +7,10 @@ mod grounding;
 mod load;
 mod mesh;
 mod placement;
+mod presentation;
 mod section;
 mod skin;
+mod viewmodel;
 pub(crate) use skin::{
     AnimationClip, AnimationSet, BonePoseTransform, ModelSkin, RawVector, clip_local_time,
     collect_clip_events,
@@ -25,7 +27,8 @@ use crate::texture::{Rgba8, TextureCoordinate};
 
 pub(crate) use catalog::{MtpCatalog, load_mtp_catalog};
 pub(crate) use grounding::{ground_character_placements, spawn_support_height};
-pub(crate) use load::{ModelLoad, ModelTables, load_models, load_view_model};
+pub(crate) use load::{ModelLoad, ModelTables, load_models};
+pub(crate) use viewmodel::load_view_model;
 
 /// Placement category naming the mission task family that spawned a model.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -155,6 +158,16 @@ impl PlacementKind {
             Self::HumanSoldier | Self::HumanSoldierFemale | Self::HumanSoldierRpg
         )
     }
+}
+
+/// Selectable model variants grouped for one presentation object task.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PresentationObjectPlacement {
+    /// Raw task index owning the object.
+    pub raw_task_index: usize,
+
+    /// Initial placement followed by alternate model variants.
+    pub variants: Vec<ModelPlacement>,
 }
 
 /// One decoded MEF attachment transform in model-local engine coordinates.

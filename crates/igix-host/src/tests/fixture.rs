@@ -50,6 +50,7 @@ pub(crate) fn world() -> WorldScene {
         },
         spawn: spawn(),
         hud: igix_world::HudScene::default(),
+        presentation_objects: Vec::default(),
         cursor: igix_world::CursorScene::default(),
         view_model: igix_world::ViewModelScene::default(),
         models: Vec::new(),
@@ -77,21 +78,21 @@ pub(crate) fn world_and_render() -> (WorldScene, RenderSceneData) {
 
 /// Builds the synthetic mission manifest.
 fn manifest() -> MissionManifest {
-    let empty = || Value::String {
+    let blank = || Value::String {
         text: String::new(),
     };
 
     MissionManifest {
-        pending_field_level_directory: empty(),
-        pending_field_location_directory: empty(),
-        pending_field_duplicate_level_path: empty(),
-        pending_field_empty_string: empty(),
+        pending_field_level_directory: blank(),
+        pending_field_location_directory: blank(),
+        pending_field_duplicate_level_path: blank(),
+        pending_field_empty_string: blank(),
+        description_key: "Synthetic Description".to_owned(),
+        name_key: "Synthetic Mission".to_owned(),
         picture_resource: "synthetic.spr".to_owned(),
         common_resource_path: "missions/location0/common".to_owned(),
         level_resource_path: "missions/location0/level1".to_owned(),
         next_mission_id: 2,
-        description_key: "Synthetic Description".to_owned(),
-        name_key: "Synthetic Mission".to_owned(),
         mission_id: 1,
     }
 }

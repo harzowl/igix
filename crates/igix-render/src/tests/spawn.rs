@@ -15,8 +15,8 @@ use crate::material::{
 use crate::scene::RenderSceneData;
 use crate::spawn::{TerrainDrawEntity, spawn_scene};
 use crate::systems::{
-    CameraTracking, CloudMaterialHandles, ObjectCullBound, SkyDomeTarget, update_camera_tracking,
-    update_clouds, update_sky_dome,
+    CameraTracking, CloudMaterialHandles, ObjectCullBound, PresentationVariant, SkyDomeTarget,
+    update_camera_tracking, update_clouds, update_sky_dome,
 };
 use crate::tests::approx;
 use crate::tests::fixture;
@@ -260,4 +260,41 @@ fn component_count<T: bevy::ecs::component::Component>(app: &mut App) -> usize {
     let mut query = app.world_mut().query::<&T>();
 
     query.iter(app.world()).count()
+}
+
+#[test]
+fn spawn_scene_creates_toggleable_presentation_variants() {
+    let mut world = fixture::synthetic_scene();
+    let initial = world.placements[0].clone();
+    let mut alternate = initial.clone();
+
+    alternate.model_name = "alt".to_owned();
+    world
+        .presentation_objects
+        .push(igix_world::PresentationObjectPlacement {
+            raw_task_index: initial.raw_task_index,
+            variants: vec![initial, alternate],
+        });
+
+    let scene = RenderSceneData::from_world(&world);
+    let stats = scene.stats();
+
+    assert_eq!(stats.presentation_object_count, 1);
+    assert_eq!(stats.presentation_variant_count, 2);
+
+    let mut app = headless_app(scene);
+
+    app.update();
+
+    let mut query = app.world_mut().query::<&PresentationVariant>();
+    let mut flags: Vec<(String, bool)> = query
+        .iter(app.world())
+        .map(|variant| (variant.model_name.clone(), variant.active))
+        .collect();
+
+    flags.sort();
+    assert_eq!(
+        flags,
+        vec![("alt".to_owned(), false), ("prop".to_owned(), true)]
+    );
 }

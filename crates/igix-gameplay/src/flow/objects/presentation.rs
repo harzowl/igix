@@ -119,15 +119,17 @@ fn select_switch_model(
         return usable_model(models[4]);
     }
 
-    let primary = match (on, pressed) {
-        (true, true) => models[1],
-        (true, false) => models[0],
-        (false, true) => models[3],
-        (false, false) => models[2],
+    let (primary, same_state) = match (on, pressed) {
+        (true, true) => (models[1], models[0]),
+        (true, false) => (models[0], models[0]),
+        (false, true) => (models[3], models[2]),
+        (false, false) => (models[2], models[2]),
     };
-    let fallback = if on { models[0] } else { models[2] };
+    let alternate = if on { models[2] } else { models[0] };
 
-    usable_model(primary).or_else(|| usable_model(fallback))
+    usable_model(primary)
+        .or_else(|| usable_model(same_state))
+        .or_else(|| usable_model(alternate))
 }
 
 /// Selects one intact or destroyed model variant.

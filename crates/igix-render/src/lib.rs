@@ -17,7 +17,9 @@ mod fog;
 mod image;
 mod material;
 mod mesh;
+mod model_spawn;
 mod plugin;
+mod presentation;
 mod scene;
 mod shader;
 mod spawn;
@@ -36,3 +38,4 @@ pub use camera::{
 };
 pub use plugin::StaticRenderPlugin;
 pub use scene::{HudSpriteImages, RenderSceneData, RenderStats};
+pub use systems::PresentationVariant;

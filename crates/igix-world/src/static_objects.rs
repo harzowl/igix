@@ -1,5 +1,6 @@
 //! Static mission model instances not covered by the primary placement kinds.
 
+mod presentation;
 mod spline;
 mod spline_math;
 mod train;
@@ -15,6 +16,7 @@ use igix_mission::{
 
 use crate::model::PlacementKind;
 
+pub(crate) use presentation::{PresentationVariantGroup, collect_presentation_variants};
 pub(crate) use spline::{
     DeformedMesh, SplineSegmentSpec, WireSpec, deform_spline_mesh, deform_wire_mesh,
 };

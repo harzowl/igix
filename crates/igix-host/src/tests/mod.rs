@@ -6,6 +6,7 @@ mod fixture;
 mod gameplay_hud;
 mod hud;
 mod input;
+mod object_presentation;
 mod pause;
 mod session;
 mod startup;
