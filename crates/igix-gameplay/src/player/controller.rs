@@ -149,6 +149,13 @@ impl PlayerController {
         self.health = health.clamp(0.0, self.max_health);
     }
 
+    /// Restores a fraction of maximum health, clamped to full health.
+    pub fn heal_fraction(&mut self, fraction: f32) {
+        if fraction.is_finite() && fraction > 0.0 {
+            self.set_health(self.health + self.max_health * fraction);
+        }
+    }
+
     /// Applies non-negative authored damage to current health.
     pub fn apply_damage(&mut self, damage: f32) {
         if damage.is_finite() && damage > 0.0 {

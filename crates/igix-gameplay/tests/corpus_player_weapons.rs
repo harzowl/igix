@@ -1,88 +1,15 @@
 //! Opt-in retail checks for player loadout, ammo reserves and weapon selection.
 
-use igix_assets::DataRoot;
-use igix_core::MissionPath;
+mod support;
+
 use igix_gameplay::GameplaySession;
-use igix_gameplay::player::{CollisionWorld, PlayerInput, WorldVector};
+use igix_gameplay::player::{CollisionWorld, PlayerInput};
 use igix_mission::TaskTree;
-use igix_test_support::corpus_root;
 
-/// Loads one fresh retail gameplay session at the mission spawn.
-fn level_session(level: &str) -> GameplaySession {
-    let root = DataRoot::open(corpus_root()).expect("open corpus root");
-    let mission_path = MissionPath::parse(level).expect("mission path");
-
-    GameplaySession::load(&root, &mission_path, WorldVector::new(0.0, 0.0, 0.0), 0.0)
-        .expect("level session")
-}
-
-/// Resolves one loaded weapon id by authored script constant.
-fn weapon_id(session: &GameplaySession, constant: &str) -> i32 {
-    session
-        .definitions()
-        .weapons
-        .iter()
-        .find(|weapon| weapon.script_constant == constant)
-        .unwrap_or_else(|| panic!("missing {constant}"))
-        .weapon_id
-}
-
-/// Resolves one loaded ammo id by authored script constant.
-fn ammo_id(session: &GameplaySession, constant: &str) -> i32 {
-    session
-        .definitions()
-        .ammo
-        .iter()
-        .find(|ammo| ammo.script_constant == constant)
-        .unwrap_or_else(|| panic!("missing {constant}"))
-        .ammo_id
-}
-
-/// Steps one input snapshot and returns the active weapon id.
-fn step_weapon(session: &mut GameplaySession, input: PlayerInput) -> i32 {
-    session
-        .step(&input, &[], &CollisionWorld::default())
-        .expect("weapon step");
-
-    session.player_weapon().expect("weapon").weapon_id
-}
-
-/// Steps one loaded category selection and returns the active weapon id.
-fn select_category(session: &mut GameplaySession, slot: u8) -> i32 {
-    step_weapon(
-        session,
-        PlayerInput {
-            weapon_category: Some(slot),
-            ..PlayerInput::default()
-        },
-    )
-}
-
-/// Steps one cycle-input selection and returns the active weapon id.
-fn step_cycle(session: &mut GameplaySession, next: bool, previous: bool) -> i32 {
-    step_weapon(
-        session,
-        PlayerInput {
-            next_weapon: next,
-            previous_weapon: previous,
-            ..PlayerInput::default()
-        },
-    )
-}
-
-/// Steps one primary-fire input.
-fn fire_once(session: &mut GameplaySession) {
-    session
-        .step(
-            &PlayerInput {
-                fire: true,
-                ..PlayerInput::default()
-            },
-            &[],
-            &CollisionWorld::default(),
-        )
-        .expect("fire");
-}
+use support::player::{
+    ammo_id, fire_once, level_session, level9_throwable_session, select_category, step_cycle,
+    weapon_id,
+};
 
 /// Returns the authored weapon-cycle subset owned by the mission player.
 fn owned_cycle_ids(session: &GameplaySession) -> Vec<i32> {
@@ -370,9 +297,7 @@ fn retail_player_category_cursors_cycle_owned_weapons() {
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn retail_player_empty_non_selectable_weapons_are_skipped() {
-    let mut session = level_session("location0/level9");
-    let grenade = weapon_id(&session, "WEAPON_ID_GRENADE");
-    let flashbang = weapon_id(&session, "WEAPON_ID_FLASHBANG");
+    let (mut session, grenade, flashbang) = level9_throwable_session();
 
     assert_eq!(select_category(&mut session, 6), grenade);
     empty_active_weapon(&mut session);

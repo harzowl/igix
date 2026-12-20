@@ -2399,17 +2399,23 @@ id = "gameplay.systems.combat"
 title = "Shared weapon combat runtime"
 area = "gameplay"
 status = "provisional"
-summary = "Data-driven weapon cadence/magazine/burst state from WeaponDefinition, mission-owned player loadout and AddAmmo reserves within authored limits, actor health/death, hitscan hit outcomes with penetration/material rules and player primary fire, authored reload timing/reserve use, cycle and nine-category switching against AI actors."
+summary = "Data-driven weapon cadence/magazine/burst state from WeaponDefinition, mission-owned player loadout and AddAmmo reserves within authored limits, actor health/death, hitscan hit outcomes with penetration/material rules and player projectile-family dispatch (hitscan, unlimited-clip angled knife stabs, ballistic grenade/flashbang throws with authored physics and blast extras, medipack heal factor), authored reload timing/reserve use, cycle and nine-category switching against AI actors."
 source_refs = ["research:166"]
 implementation = [
   "crates/igix-gameplay/src/systems/combat.rs",
+  "crates/igix-gameplay/src/systems/ai_grenade.rs",
+  "crates/igix-gameplay/src/host/combat.rs",
   "crates/igix-gameplay/src/host/player_combat.rs",
+  "crates/igix-gameplay/src/host/player_fire.rs",
   "crates/igix-gameplay/src/host/player_loadout.rs",
+  "crates/igix-gameplay/src/host/player_projectiles.rs",
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/systems.rs::weapons_inventory_and_damage_use_data_driven_values" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/systems.rs::ai_agent_damage_accumulates_health_and_enters_dead_state" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/systems.rs::weapon_runtime_keeps_negative_clip_unlimited" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/loader.rs::gameplay_session_fails_closed_on_unknown_player_add_ammo" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/player.rs::heal_fraction_restores_clamped_health" },
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_player_weapons.rs::retail_player_weapon_fires_from_loaded_definition_cycle" },
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_player_weapons.rs::retail_player_weapon_reloads_from_authored_time_and_reserve" },
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_player_weapons.rs::retail_player_weapon_cycle_skips_unowned_entries" },
@@ -2418,9 +2424,12 @@ tests = [
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_player_weapons.rs::retail_player_categories_follow_loaded_groups" },
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_player_weapons.rs::retail_player_category_cursors_cycle_owned_weapons" },
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_player_weapons.rs::retail_player_empty_non_selectable_weapons_are_skipped" },
+  { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_player_specials.rs::retail_player_knife_stab_uses_unlimited_clip" },
+  { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_player_specials.rs::retail_player_grenades_use_loaded_ballistics_and_blast_extras" },
+  { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_player_specials.rs::retail_player_medipack_reads_authored_heal_factor" },
 ]
 provisional_notes = [
-  "The host builds per-weapon runtimes for mission HumanPlayer Gun child tasks resolved against loaded definitions (falling back to the first usable cycle entry), applies reserve limits from DefineHumanPlayerAmmoLimit and mission AddAmmo reserves resolved through loaded ammo constants with fail-closed unknown bindings, reloads on loaded reload_time using calibre-matched reserve inventory, and selects owned weapons through loaded next/previous weapon_cycle entries and nine category groups with per-category cursors while skipping unowned and empty non-selectable weapons; each weapon persists magazine, cooldown and reload state across switches, switching cancels reload, and an empty trigger auto-cycles. It applies hitscan damage to living spherical AI actor targets with world collision blocking and emits shot tracer plus actor/world impact descriptors with lethal hit marking; switch timing/animation, ammo pickups, projectile/explosive families, deeper view-model effects and full combat presentation remain provisional.",
+  "The host builds per-weapon runtimes for mission HumanPlayer Gun child tasks resolved against loaded definitions (falling back to the first usable cycle entry), applies reserve limits from DefineHumanPlayerAmmoLimit and mission AddAmmo reserves resolved through loaded ammo constants with fail-closed unknown bindings, reloads on loaded reload_time using calibre-matched reserve inventory, and selects owned weapons through loaded next/previous weapon_cycle entries and nine category groups with per-category cursors while skipping unowned and empty non-selectable weapons; each weapon persists magazine, cooldown and reload state across switches, switching cancels reload, and an empty trigger auto-cycles. Firing dispatches by the weapon's authored projectile task type: gunshot hitscan applies damage to living spherical AI actor targets with world collision blocking and emits tracer plus impact descriptors with lethal marking; knife stab traces use unlimited negative clip and three angled traces without tracer; grenade-family throws use loaded muzzle_velocity, matching physics definitions, authored explosion extras and fragment count with ballistic collision, smoke, blast damage and AI event dispatch; medipack restores the authored per-round health fraction; unsupported mine/missile/binocular paths do not fall through to hitscan. Player grenade fuse, switch timing/animation, ammo pickups, missile/mine details, deeper view-model effects and full combat presentation remain provisional.",
 ]
 
 [[capability]]

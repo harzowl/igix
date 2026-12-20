@@ -26,28 +26,54 @@ pub(super) struct GrenadeBlast {
 
 /// Resolves the loaded grenade blast profile with recovered fallback values.
 pub(super) fn grenade_blast(definitions: &GameplayDefinitions) -> GrenadeBlast {
-    let weapon = definitions.weapons.iter().find(|weapon| {
-        weapon
-            .script_constant
-            .eq_ignore_ascii_case("WEAPON_ID_GRENADE")
-    });
+    weapon_by_constant(definitions, "WEAPON_ID_GRENADE")
+        .map_or_else(default_grenade_blast, |weapon| {
+            grenade_blast_for_weapon(definitions, weapon)
+        })
+}
 
-    let physics = grenade_physics_object(definitions);
+/// Resolves one grenade-family weapon's authored explosion profile.
+pub(super) fn grenade_blast_for_weapon(
+    definitions: &GameplayDefinitions,
+    weapon: &WeaponDefinition,
+) -> GrenadeBlast {
+    let physics = grenade_physics_object(definitions, weapon);
 
     GrenadeBlast {
-        radius: weapon_real_extra(weapon, "Grenade - Explosion radius (meters)")
+        radius: weapon_real_extra(Some(weapon), "Grenade - Explosion radius (meters)")
             .map_or(5.0, f64::from),
-        falloff: weapon_real_extra(weapon, "Grenade - Explosion falloff (meters)")
+        falloff: weapon_real_extra(Some(weapon), "Grenade - Explosion falloff (meters)")
             .map_or(0.0, f64::from),
-        damage_factor: weapon_real_extra(weapon, "Grenade - Explosion damage factor")
+        damage_factor: weapon_real_extra(Some(weapon), "Grenade - Explosion damage factor")
             .unwrap_or(1.0),
         fragments: physics_fragments(physics).unwrap_or(2),
     }
 }
 
+/// Builds the fallback explosion profile when the grenade weapon is absent.
+fn default_grenade_blast() -> GrenadeBlast {
+    GrenadeBlast {
+        radius: 5.0,
+        falloff: 0.0,
+        damage_factor: 1.0,
+        fragments: 2,
+    }
+}
+
 /// Resolves loaded grenade physics dimensions, bounce count and rest threshold.
 pub(super) fn grenade_physics(definitions: &GameplayDefinitions) -> GrenadePhysics {
-    let Some(physics) = grenade_physics_object(definitions) else {
+    weapon_by_constant(definitions, "WEAPON_ID_GRENADE")
+        .map_or_else(GrenadePhysics::default, |weapon| {
+            grenade_physics_for_weapon(definitions, weapon)
+        })
+}
+
+/// Resolves loaded physics parameters for one grenade-family weapon.
+pub(super) fn grenade_physics_for_weapon(
+    definitions: &GameplayDefinitions,
+    weapon: &WeaponDefinition,
+) -> GrenadePhysics {
+    let Some(physics) = grenade_physics_object(definitions, weapon) else {
         return GrenadePhysics::default();
     };
     let mut resolved = GrenadePhysics::default();
@@ -65,23 +91,47 @@ pub(super) fn grenade_physics(definitions: &GameplayDefinitions) -> GrenadePhysi
     resolved
 }
 
-/// Finds the loaded physics definition matching the grenade weapon model.
-fn grenade_physics_object(definitions: &GameplayDefinitions) -> Option<&PhysicsObjectDefinition> {
-    let model = definitions
-        .weapons
-        .iter()
-        .find(|weapon| {
-            weapon
-                .script_constant
-                .eq_ignore_ascii_case("WEAPON_ID_GRENADE")
+/// Reports whether one grenade-family weapon selects the flashbang payload mode.
+pub(super) fn grenade_is_flashbang(
+    definitions: &GameplayDefinitions,
+    weapon: &WeaponDefinition,
+) -> bool {
+    grenade_physics_object(definitions, weapon).is_some_and(|physics| {
+        physics.payload.iter().any(|value| {
+            matches!(
+                value,
+                DataValue::Symbol { name }
+                    if name.eq_ignore_ascii_case("GRENADE_EXPLOSIONTYPE_FLASHBANG")
+            )
         })
-        .map(|weapon| weapon.gun_model.trim());
+    })
+}
+
+/// Finds the loaded physics definition matching one grenade weapon model.
+fn grenade_physics_object<'a>(
+    definitions: &'a GameplayDefinitions,
+    weapon: &WeaponDefinition,
+) -> Option<&'a PhysicsObjectDefinition> {
+    let model = weapon.gun_model.trim();
 
     definitions.physics_objects.iter().find(|definition| {
         matches!(
             &definition.task_type,
             DataValue::Symbol { name } if name.eq_ignore_ascii_case("TASKTYPE_GRENADE")
-        ) && model.is_some_and(|model| definition.model.eq_ignore_ascii_case(model))
+        ) && definition.model.eq_ignore_ascii_case(model)
+    })
+}
+
+/// Finds one loaded weapon by authored script constant.
+fn weapon_by_constant<'a>(
+    definitions: &'a GameplayDefinitions,
+    script_constant: &str,
+) -> Option<&'a WeaponDefinition> {
+    definitions.weapons.iter().find(|weapon| {
+        weapon
+            .script_constant
+            .trim()
+            .eq_ignore_ascii_case(script_constant)
     })
 }
 
@@ -103,7 +153,7 @@ pub(super) fn grenade_blast_damage(blast: GrenadeBlast, damage_scale: f32, dista
 }
 
 /// Reads one named real TagItem extra from a weapon definition.
-fn weapon_real_extra(weapon: Option<&WeaponDefinition>, name: &str) -> Option<f32> {
+pub(super) fn weapon_real_extra(weapon: Option<&WeaponDefinition>, name: &str) -> Option<f32> {
     weapon?.extras.iter().find_map(|extra| match extra {
         WeaponExtra::Real { name: key, value } if key.eq_ignore_ascii_case(name) => Some(*value),
         _ => None,

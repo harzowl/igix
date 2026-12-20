@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::definitions::{AmmoDefinition, WeaponDefinition};
+use crate::definitions::WeaponDefinition;
 use crate::player::{CollisionWorld, WorldVector};
 
 /// Logical 30 Hz firing cadence example.
@@ -11,7 +11,7 @@ pub struct WeaponRuntime {
     /// Weapon definition id.
     pub weapon_id: i32,
 
-    /// Rounds currently loaded in the magazine.
+    /// Rounds currently loaded in the magazine; negative values mean unlimited.
     pub clip: i32,
 
     /// Remaining burst rounds.
@@ -125,7 +125,7 @@ pub fn weapon_runtime(weapon: &WeaponDefinition) -> WeaponRuntime {
 
     WeaponRuntime {
         weapon_id: weapon.weapon_id,
-        clip: weapon.rounds_per_clip.max(0),
+        clip: weapon.rounds_per_clip,
         burst: weapon.max_rounds_per_burst.max(1),
         cooldown_ticks: 0,
         shots_fired: 0,
@@ -142,14 +142,16 @@ pub fn tick_weapon(runtime: &mut WeaponRuntime, trigger: bool, reload: bool) -> 
 
     if reload {
         runtime.reloading = true;
-        runtime.clip = runtime.clip.max(0);
     }
 
-    if !trigger || runtime.reloading || runtime.cooldown_ticks > 0 || runtime.clip <= 0 {
+    if !trigger || runtime.reloading || runtime.cooldown_ticks > 0 || runtime.clip == 0 {
         return false;
     }
 
-    runtime.clip -= 1;
+    if runtime.clip > 0 {
+        runtime.clip -= 1;
+    }
+
     runtime.burst -= 1;
     runtime.shots_fired += 1;
     runtime.cooldown_ticks = runtime.shot_interval_ticks;
@@ -178,7 +180,6 @@ pub fn hitscan_fire(
     direction: WorldVector,
     range: f64,
     weapon: &WeaponDefinition,
-    _ammo: &AmmoDefinition,
     targets: &[(Combatant, WorldVector, f64)],
     world: &CollisionWorld,
 ) -> HitOutcome {

@@ -166,60 +166,94 @@ fn launch_velocity(
 
 /// Advances one in-flight grenade segment against world collision surfaces.
 fn step_projectile(agent: &mut AiAgent, world: &CollisionWorld, physics: &GrenadePhysics) {
-    let (Some(position), Some(velocity)) =
+    let (Some(mut position), Some(mut velocity)) =
         (agent.combat.grenade_position, agent.combat.grenade_velocity)
     else {
         return;
     };
+    let mut bounces = agent.combat.grenade_bounces;
 
+    step_grenade_projectile(
+        &mut position,
+        &mut velocity,
+        &mut bounces,
+        TICK_SECONDS,
+        world,
+        physics,
+    );
+
+    agent.combat.grenade_position = Some(position);
+    agent.combat.grenade_velocity = Some(velocity);
+    agent.combat.grenade_bounces = bounces;
+}
+
+/// Advances one ballistic grenade segment by a timestep and reflects surface hits.
+pub fn step_grenade_projectile(
+    position: &mut WorldVector,
+    velocity: &mut WorldVector,
+    bounces: &mut u32,
+    dt_seconds: f64,
+    world: &CollisionWorld,
+    physics: &GrenadePhysics,
+) {
     if velocity.length() <= physics.sleep_speed {
         return;
     }
 
     let gravity = WorldVector::new(0.0, -physics.gravity.max(0.0), 0.0);
-    let next_velocity = velocity.offset_by(gravity.scale(TICK_SECONDS));
-    let next_position = position.offset_by(next_velocity.scale(TICK_SECONDS));
+    let next_velocity = velocity.offset_by(gravity.scale(dt_seconds));
+    let next_position = position.offset_by(next_velocity.scale(dt_seconds));
 
     if let Some(hit) = world
-        .segment_hit(position, next_position)
+        .segment_hit(*position, next_position)
         .filter(|hit| hit.distance > MIN_HIT_DISTANCE || next_velocity.dot(hit.normal) < 0.0)
     {
-        bounce_off_surface(agent, hit.point, hit.normal, next_velocity, physics);
+        bounce_off_surface(
+            position,
+            velocity,
+            bounces,
+            hit.point,
+            hit.normal,
+            next_velocity,
+            physics,
+        );
     } else {
-        agent.combat.grenade_position = Some(next_position);
-        agent.combat.grenade_velocity = Some(next_velocity);
+        *position = next_position;
+        *velocity = next_velocity;
     }
 }
 
 /// Reflects projectile velocity off one surface hit and advances its bounce count.
 fn bounce_off_surface(
-    agent: &mut AiAgent,
+    position: &mut WorldVector,
+    velocity: &mut WorldVector,
+    bounces: &mut u32,
     point: WorldVector,
     mut normal: WorldVector,
-    velocity: WorldVector,
+    incoming: WorldVector,
     physics: &GrenadePhysics,
 ) {
-    if normal.dot(velocity) > 0.0 {
+    if normal.dot(incoming) > 0.0 {
         normal = normal.scale(-1.0);
     }
 
-    let normal_speed = velocity.dot(normal);
-    let reflected = velocity.minus(normal.scale((1.0 + physics.restitution) * normal_speed));
+    let normal_speed = incoming.dot(normal);
+    let reflected = incoming.minus(normal.scale((1.0 + physics.restitution) * normal_speed));
     let normal_after = normal.scale(reflected.dot(normal));
     let tangent_after = reflected
         .minus(normal_after)
         .scale(physics.friction.clamp(0.0, 1.0));
     let mut bounced = normal_after.offset_by(tangent_after);
-    let bounces = agent.combat.grenade_bounces.saturating_add(1);
+    let count = bounces.saturating_add(1);
 
-    agent.combat.grenade_bounces = bounces;
+    *bounces = count;
 
-    if bounces >= physics.max_bounces.max(1) || bounced.length() <= physics.sleep_speed {
+    if count >= physics.max_bounces.max(1) || bounced.length() <= physics.sleep_speed {
         bounced = WorldVector::new(0.0, 0.0, 0.0);
     }
 
-    agent.combat.grenade_position = Some(point.offset_by(normal.scale(physics.radius.max(0.0))));
-    agent.combat.grenade_velocity = Some(bounced);
+    *position = point.offset_by(normal.scale(physics.radius.max(0.0)));
+    *velocity = bounced;
 }
 
 /// Builds the detonation at the current projectile position and clears flight state.

@@ -1,0 +1,185 @@
+//! Player-thrown grenade-family ballistic projectiles and explosions.
+
+use crate::error::GameplayError;
+use crate::player::CollisionWorld;
+use crate::player::WorldVector;
+use crate::systems::{
+    AiAgentState, AiScriptEventType, GrenadePhysics, apply_agent_damage, blast_damage_at,
+    step_grenade_projectile,
+};
+
+use crate::definitions::WeaponDefinition;
+
+use super::GameplaySession;
+use super::combat::{grenade_blast_for_weapon, grenade_is_flashbang, grenade_physics_for_weapon};
+use super::player_loadout::weapon_by_id;
+
+/// Provisional player grenade fuse until a shipped player fuse consumer is confirmed.
+const PLAYER_GRENADE_FUSE_SECONDS: f64 = 2.0;
+
+/// Maximum ballistic integration substep in seconds.
+const GRENADE_SUBSTEP_SECONDS: f64 = 1.0 / 30.0;
+
+/// Forward camera offset for the thrown projectile origin in metres.
+const PLAYER_GRENADE_LAUNCH_OFFSET: f64 = 0.35;
+
+/// One player-thrown grenade-family projectile in flight.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct PlayerGrenade {
+    /// Loaded weapon definition id owning blast and model data.
+    weapon_id: i32,
+
+    /// Current projectile world position.
+    position: WorldVector,
+
+    /// Current projectile world velocity.
+    velocity: WorldVector,
+
+    /// Surface bounces accumulated so far.
+    bounces: u32,
+
+    /// Remaining seconds before fuse detonation.
+    fuse_seconds: f64,
+
+    /// Resolved physics profile for this weapon model.
+    physics: GrenadePhysics,
+
+    /// Whether the physics payload selects flashbang mode.
+    flashbang: bool,
+}
+
+impl GameplaySession {
+    /// Launches one authored grenade-family projectile from the player's camera.
+    pub(super) fn launch_player_grenade(&mut self, weapon: &WeaponDefinition) {
+        let camera = self.last_camera;
+        let direction = camera.direction.normalized();
+        let origin = camera
+            .position
+            .offset_by(direction.scale(PLAYER_GRENADE_LAUNCH_OFFSET));
+        let velocity = direction.scale(f64::from(weapon.muzzle_velocity.max(0.0)));
+        let physics = grenade_physics_for_weapon(&self.definitions, weapon);
+        let flashbang = grenade_is_flashbang(&self.definitions, weapon);
+
+        self.player_grenades.push(PlayerGrenade {
+            weapon_id: weapon.weapon_id,
+            position: origin,
+            velocity,
+            bounces: 0,
+            fuse_seconds: PLAYER_GRENADE_FUSE_SECONDS,
+            physics,
+            flashbang,
+        });
+    }
+
+    /// Advances all player grenades, spawning smoke trails and detonations.
+    pub(super) fn advance_player_grenades(
+        &mut self,
+        delta_seconds: f64,
+        world: &CollisionWorld,
+    ) -> Result<(), GameplayError> {
+        if !delta_seconds.is_finite() || delta_seconds <= 0.0 || self.player_grenades.is_empty() {
+            return Ok(());
+        }
+
+        let grenades = std::mem::take(&mut self.player_grenades);
+        let mut remaining_grenades = Vec::with_capacity(grenades.len());
+
+        for mut grenade in grenades {
+            let mut remaining = delta_seconds;
+            let mut exploded = false;
+            let mut smoke_spawned = false;
+
+            while remaining > 1.0e-6 && !exploded {
+                let dt = remaining.min(GRENADE_SUBSTEP_SECONDS);
+
+                remaining -= dt;
+                grenade.fuse_seconds -= dt;
+                step_grenade_projectile(
+                    &mut grenade.position,
+                    &mut grenade.velocity,
+                    &mut grenade.bounces,
+                    dt,
+                    world,
+                    &grenade.physics,
+                );
+
+                if !smoke_spawned {
+                    self.effects.spawn_smoke(grenade.position, 1, 12);
+                    smoke_spawned = true;
+                }
+
+                if grenade.fuse_seconds <= 0.0 {
+                    self.detonate_player_grenade(&grenade)?;
+                    exploded = true;
+                }
+            }
+
+            if !exploded {
+                remaining_grenades.push(grenade);
+            }
+        }
+
+        self.player_grenades = remaining_grenades;
+
+        Ok(())
+    }
+
+    /// Detonates one player grenade with authored blast radius, falloff and damage.
+    fn detonate_player_grenade(&mut self, grenade: &PlayerGrenade) -> Result<(), GameplayError> {
+        let Some(weapon) = weapon_by_id(&self.definitions, grenade.weapon_id) else {
+            return Ok(());
+        };
+        let blast = grenade_blast_for_weapon(&self.definitions, weapon);
+        let position = grenade.position;
+
+        self.effects
+            .spawn_explosion(position, blast.radius as f32, 4, blast.fragments);
+
+        let mut killed_tasks = Vec::new();
+
+        for agent in &mut self.ai {
+            if agent.state == AiAgentState::Dead {
+                continue;
+            }
+
+            let distance = agent.position.minus(position).length();
+            let damage =
+                blast_damage_at(distance, blast.radius, blast.falloff, blast.damage_factor);
+
+            if damage > 0.0 && apply_agent_damage(agent, damage) && agent.soldier_task_id >= 0 {
+                killed_tasks.push(agent.soldier_task_id);
+            }
+        }
+
+        for task_id in killed_tasks {
+            self.flow
+                .set_task_flag("HumanSoldier", task_id, "isDead", true)?;
+        }
+
+        let distance = self.player.position().minus(position).length();
+        let damage = blast_damage_at(distance, blast.radius, blast.falloff, blast.damage_factor);
+
+        if damage > 0.0 {
+            self.player.apply_damage(damage);
+        }
+
+        let event_type = if grenade.flashbang {
+            AiScriptEventType::Flashbang
+        } else {
+            AiScriptEventType::Explosion
+        };
+        let living: Vec<usize> = self
+            .ai
+            .iter()
+            .enumerate()
+            .filter(|(_, agent)| agent.state != AiAgentState::Dead)
+            .map(|(index, _)| index)
+            .collect();
+
+        for index in living {
+            let _ = self.dispatch_ai_event(index, event_type, position)?;
+        }
+
+        Ok(())
+    }
+}
