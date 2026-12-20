@@ -137,6 +137,13 @@ impl FreeFlyCamera {
         self.boosting = input.boost;
     }
 
+    /// Copies another camera pose into this free-fly camera.
+    pub(crate) fn set_pose(&mut self, position: RenderPosition, yaw: f32, pitch: f32) {
+        self.position = position;
+        self.yaw = normalize_yaw(yaw);
+        self.pitch = pitch.clamp(-MAX_PITCH_RADIANS, MAX_PITCH_RADIANS);
+    }
+
     /// Returns the current render-local position in metres.
     pub(crate) fn position(&self) -> RenderPosition {
         self.position

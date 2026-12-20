@@ -276,11 +276,12 @@ impl PlayerController {
         world: &CollisionWorld,
     ) {
         let snapped_from_ground = self.on_ground && !jumping;
-        let probe = probe_ground(
-            motion.position,
-            self.stance == PlayerStance::Crouched,
-            world,
+        let probe_base = WorldVector::new(
+            motion.position.x,
+            self.position.y.max(motion.position.y),
+            motion.position.z,
         );
+        let probe = probe_ground(probe_base, self.stance == PlayerStance::Crouched, world);
         let snap_limit = if snapped_from_ground {
             ground_snap_distance()
         } else {

@@ -1,7 +1,9 @@
 //! Root-motion movement direction, gait and crouch speed tests.
 
 use crate::definitions::{DirectionalMotion, DirectionalVelocity, PlayerLocomotion};
-use crate::player::{CollisionBox, CollisionWorld, PlayerController, PlayerInput, WorldVector};
+use crate::player::{
+    CollisionBox, CollisionWorld, PlayerController, PlayerInput, PlayerStance, WorldVector,
+};
 use crate::tests::player::{general, locomotion};
 
 #[test]
@@ -106,13 +108,17 @@ fn all_direction_locomotion() -> PlayerLocomotion {
     }
 }
 
+/// Builds a flat synthetic floor at one top height.
+fn floor_world(top: f64) -> CollisionWorld {
+    CollisionWorld::from_boxes(&[CollisionBox {
+        min: WorldVector::new(-10.0, -10.0, -10.0),
+        max: WorldVector::new(10.0, top, 10.0),
+    }])
+}
+
 #[test]
 fn settle_on_ground_places_spawn_feet_on_support() {
-    let floor = CollisionBox {
-        min: WorldVector::new(-10.0, -10.0, -10.0),
-        max: WorldVector::new(10.0, -2.084_635_5, 10.0),
-    };
-    let world = CollisionWorld::from_boxes(&[floor]);
+    let world = floor_world(-2.084_635_5);
     let mut player = PlayerController::new(WorldVector::new(0.0, 0.0, 0.0), 0.0);
 
     player.settle_on_ground(&world);
@@ -128,4 +134,22 @@ fn settle_on_ground_places_spawn_feet_on_support() {
     );
 
     assert!((player.position().y + 2.084_635_5).abs() < 1.0e-4);
+}
+
+#[test]
+fn large_frame_delta_does_not_tunnel_through_ground() {
+    let world = floor_world(-0.928_385_4);
+    let mut player = PlayerController::new(WorldVector::new(0.0, 0.0, 0.0), 0.0);
+
+    player.step_delta(
+        &PlayerInput::default(),
+        &general(),
+        &locomotion(),
+        &[],
+        &world,
+        1.0,
+    );
+
+    assert!((player.position().y + 0.928_385_4).abs() < 1.0e-4);
+    assert_eq!(player.stance(), PlayerStance::Standing);
 }

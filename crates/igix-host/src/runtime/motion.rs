@@ -55,6 +55,7 @@ pub(crate) fn update_viewer_motion(
         let yaw = (pose.direction.x as f32).atan2(pose.direction.z as f32);
         let pitch = (pose.direction.y as f32).clamp(-1.0, 1.0).asin();
 
+        state.camera.set_pose(position, yaw, pitch);
         **camera_transform_query = camera_transform(position, yaw, pitch);
 
         return;

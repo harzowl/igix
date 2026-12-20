@@ -7,10 +7,9 @@ use igix_formats_qvm::QvmFile;
 use igix_mission::{MissionData, extract_manifest};
 use igix_qvm::{Interpreter, RecordingHost};
 
-use crate::definitions::{HumanPlayerGeneral, PlayerLocomotion};
 use crate::error::GameplayError;
 use crate::flow::MissionFlowRuntime;
-use crate::player::{CameraPose, CollisionWorld, PlayerController, PlayerInput, WorldVector};
+use crate::player::{CameraPose, CollisionWorld, PlayerController, WorldVector};
 use crate::systems::{AiAgent, AiScriptRuntime};
 
 use super::ai::{mission_ai_agents, seed_ai_scripts};
@@ -38,22 +37,12 @@ pub(super) fn initialize_mission(
     root: &DataRoot,
     mission_rel: &str,
     mission: &MissionData,
-    general: &HumanPlayerGeneral,
-    locomotion: &PlayerLocomotion,
     spawn_position: WorldVector,
     spawn_yaw: f64,
 ) -> Result<MissionSetup, GameplayError> {
     let flow = MissionFlowRuntime::load(mission)?;
     let player = PlayerController::new(spawn_position, spawn_yaw);
-    let last_camera = PlayerController::new(spawn_position, spawn_yaw)
-        .step(
-            &PlayerInput::default(),
-            general,
-            locomotion,
-            &[],
-            &CollisionWorld::default(),
-        )
-        .camera;
+    let last_camera = player.camera_pose(&CollisionWorld::default());
     let mut ai = mission_ai_agents(mission, spawn_position, spawn_yaw);
     let mut ai_scripts = AiScriptRuntime::load(root, mission_rel, mission)?;
 

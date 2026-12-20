@@ -99,8 +99,6 @@ impl GameplaySession {
             root,
             mission_path.as_str(),
             &mission,
-            &definitions.player.general,
-            &definitions.locomotion,
             spawn_position,
             spawn_yaw,
         )?;
@@ -372,8 +370,6 @@ impl GameplaySession {
             &self.root,
             next_path.as_str(),
             &mission,
-            &self.definitions.player.general,
-            &self.definitions.locomotion,
             spawn_position,
             spawn_yaw,
         )?;
