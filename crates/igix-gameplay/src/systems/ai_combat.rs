@@ -268,6 +268,15 @@ pub struct AiCombatState {
 
     /// Target position of the in-flight grenade.
     pub grenade_target: Option<WorldVector>,
+
+    /// Origin position where the in-flight grenade was thrown.
+    pub grenade_origin: Option<WorldVector>,
+
+    /// Total fuse ticks from throw to detonation.
+    pub grenade_fuse_total_ticks: i32,
+
+    /// Total flight ticks before the grenade reaches its target.
+    pub grenade_flight_ticks: i32,
 }
 
 impl AiCombatState {
@@ -288,6 +297,9 @@ impl AiCombatState {
         self.grenade_fuse_ticks = 0;
         self.grenade_cooldown_ticks = 0;
         self.grenade_target = None;
+        self.grenade_origin = None;
+        self.grenade_fuse_total_ticks = 0;
+        self.grenade_flight_ticks = 0;
     }
 
     /// Applies the authored initial combat movement delay on engage entry.

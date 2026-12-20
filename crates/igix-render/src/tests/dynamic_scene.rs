@@ -9,7 +9,7 @@ use igix_core::MissionPath;
 use igix_test_support::corpus_root;
 
 use super::spawn::headless_app;
-use crate::dynamic::{DynamicSectionLink, update_dynamic_scene};
+use crate::dynamic::{CharacterAnimationSelection, DynamicSectionLink, update_dynamic_scene};
 use crate::scene::RenderSceneData;
 
 fn mesh_for(app: &App, entity: Entity) -> Option<&bevy::mesh::Mesh> {
@@ -48,6 +48,46 @@ fn dynamic_links(app: &mut App) -> Vec<(Entity, usize)> {
         .collect()
 }
 
+/// Collects initial transform snapshots for all train batch entities.
+fn train_transforms(
+    app: &App,
+    links: &[(Entity, usize)],
+    world: &igix_world::WorldScene,
+) -> Vec<(Entity, Transform)> {
+    links
+        .iter()
+        .filter(|(_, index)| world.placements[*index].kind == igix_world::PlacementKind::Train)
+        .filter_map(|(entity, _)| {
+            app.world()
+                .get::<Transform>(*entity)
+                .map(|transform| (*entity, *transform))
+        })
+        .collect()
+}
+
+/// Asserts one dynamic character carries its mission task selection link.
+fn assert_character_selection(
+    app: &App,
+    world: &igix_world::WorldScene,
+    links: &[(Entity, usize)],
+    character: Entity,
+) {
+    let placement_index = links
+        .iter()
+        .find(|(entity, _)| *entity == character)
+        .expect("character link")
+        .1;
+    let selection = app
+        .world()
+        .get::<CharacterAnimationSelection>(character)
+        .expect("dynamic character animation selection");
+
+    assert_eq!(
+        selection.raw_task_index,
+        world.placements[placement_index].raw_task_index
+    );
+}
+
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn dynamic_scene_updates_character_vertices_and_train_transforms() {
@@ -72,15 +112,9 @@ fn dynamic_scene_updates_character_vertices_and_train_transforms() {
         })
         .map(|(entity, _)| *entity)
         .expect("dynamic character entity");
-    let trains: Vec<(Entity, Transform)> = links
-        .iter()
-        .filter(|(_, index)| world.placements[*index].kind == igix_world::PlacementKind::Train)
-        .filter_map(|(entity, _)| {
-            app.world()
-                .get::<Transform>(*entity)
-                .map(|transform| (*entity, *transform))
-        })
-        .collect();
+    let trains = train_transforms(&app, &links, &world);
+    assert_character_selection(&app, &world, &links, character);
+
     let before_positions = mesh_positions(&app, character);
     let before_normals = mesh_normals(&app, character);
 

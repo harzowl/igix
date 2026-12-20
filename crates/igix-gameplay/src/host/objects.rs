@@ -3,11 +3,11 @@
 use crate::error::GameplayError;
 use crate::flow::MissionObjectEvent;
 use crate::player::{CollisionWorld, WorldVector};
-use crate::systems::{AiAgentState, AiScriptEventType, advance_grenade};
+use crate::systems::{AiAgentState, AiScriptEventType, advance_grenade, grenade_position};
 
 use super::GameplaySession;
 use super::ai::{advance_ai_order, seed_agent_script};
-use super::combat::ai_shot_damage;
+use super::combat::{ai_shot_damage, grenade_blast, grenade_blast_damage};
 
 impl GameplaySession {
     /// Sets the current observer and line-of-sight results for security cameras.
@@ -119,6 +119,7 @@ impl GameplaySession {
         let player_feet = self.player.position();
         let mut notifications = Vec::new();
         let mut pending_damage = 0.0_f32;
+        let grenade_blast = grenade_blast(&self.definitions);
 
         for index in 0..self.ai.len() {
             if self.ai[index].state == AiAgentState::Dead {
@@ -131,16 +132,17 @@ impl GameplaySession {
                 .offset_by(WorldVector::new(0.0, 1.5, 0.0));
             let has_los = world.is_empty() || world.segment_hit(agent_eye, player_eye).is_none();
             let candidate = (0, player_team, player_feet, has_los);
-            let fired = {
+            let (fired, flight, explosion) = {
                 let agent = &mut self.ai[index];
                 let _ = agent.perceive([&candidate], tick);
                 let fired = advance_ai_order(agent, &self.navigation, delta_seconds, world);
                 let reloading = agent.combat.sequence_cooldown_ticks > 0;
                 let explosion = advance_grenade(agent, reloading);
-
-                if let Some(explosion) = explosion {
-                    self.effects.spawn_explosion(explosion.target, 5.0, 4, 2);
-                }
+                let flight = grenade_position(agent);
+                let damage_scale = agent
+                    .combat
+                    .config
+                    .map_or(0.0, |config| config.damage_scale);
 
                 if !matches!(old_state, AiAgentState::Alert | AiAgentState::Engage) {
                     match agent.state {
@@ -154,8 +156,22 @@ impl GameplaySession {
                     }
                 }
 
-                fired
+                (
+                    fired,
+                    flight,
+                    explosion.map(|explosion| (explosion, damage_scale)),
+                )
             };
+
+            if let Some(explosion) = explosion {
+                let distance = player_feet.minus(explosion.0.target).length();
+
+                self.effects
+                    .spawn_explosion(explosion.0.target, grenade_blast.radius as f32, 4, 2);
+                pending_damage += grenade_blast_damage(grenade_blast, explosion.1, distance);
+            } else if let Some(flight) = flight {
+                self.effects.spawn_smoke(flight, 1, 12);
+            }
 
             if fired && has_los && self.ai[index].target_id == Some(0) {
                 let distance = self.ai[index].position.minus(player_feet).length();

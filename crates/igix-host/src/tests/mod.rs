@@ -1,6 +1,7 @@
 //! Unit tests for host camera, input, HUD, window defaults and session prep.
 
 mod camera;
+mod character_animation;
 mod cursor;
 mod fixture;
 mod gameplay_hud;

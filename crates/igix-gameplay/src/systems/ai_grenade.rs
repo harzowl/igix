@@ -72,14 +72,65 @@ fn try_schedule_grenade(agent: &mut AiAgent, reloading: bool) -> Option<AiGrenad
         return None;
     }
 
-    let fuse = grenade_fuse_ticks(&config, agent.id as u32, counter);
+    let (flight, fuse) = grenade_timings(&config, agent.id as u32, counter);
 
     agent.combat.grenades_thrown = agent.combat.grenades_thrown.wrapping_add(1);
+    agent.combat.grenade_origin = Some(agent.position);
     agent.combat.grenade_target = Some(target);
+    agent.combat.grenade_fuse_total_ticks = fuse;
+    agent.combat.grenade_flight_ticks = flight;
     agent.combat.grenade_fuse_ticks = fuse;
     agent.combat.grenade_cooldown_ticks = fuse;
 
     None
+}
+
+/// Returns the current render-local projectile position for an in-flight grenade.
+#[must_use]
+pub fn grenade_position(agent: &AiAgent) -> Option<WorldVector> {
+    if agent.combat.grenade_fuse_ticks <= 0 {
+        return None;
+    }
+
+    let origin = agent.combat.grenade_origin?;
+    let target = agent.combat.grenade_target?;
+    let total = agent.combat.grenade_fuse_total_ticks.max(1) as f64;
+    let elapsed = (total - f64::from(agent.combat.grenade_fuse_ticks)).clamp(0.0, total);
+    let flight = f64::from(agent.combat.grenade_flight_ticks.max(0));
+
+    if flight <= 0.0 || elapsed >= flight {
+        return Some(target);
+    }
+
+    let progress = elapsed / flight;
+    let offset = target.minus(origin).scale(progress);
+    let arc = target.minus(origin).length() * 0.25 * 4.0 * progress * (1.0 - progress);
+
+    Some(WorldVector::new(
+        origin.x + offset.x,
+        origin.y + offset.y + arc,
+        origin.z + offset.z,
+    ))
+}
+
+/// Computes authored explosion damage with linear falloff beyond the radius.
+#[must_use]
+pub fn blast_damage_at(distance: f64, radius: f64, falloff: f64, base_damage: f32) -> f32 {
+    let base = base_damage.max(0.0);
+    let distance = distance.max(0.0);
+    let radius = radius.max(0.0);
+
+    if distance <= radius {
+        return base;
+    }
+
+    if falloff > 0.0 && distance < radius + falloff {
+        let fraction = (1.0 - (distance - radius) / falloff).clamp(0.0, 1.0);
+
+        return base * fraction as f32;
+    }
+
+    0.0
 }
 
 /// Selects throw or throw-while-reloading probability.
@@ -91,14 +142,16 @@ fn throw_probability(config: &AiCombatConfig, reloading: bool) -> f32 {
     }
 }
 
-/// Computes the authored fly plus explode fuse duration in 30 Hz ticks.
-fn grenade_fuse_ticks(config: &AiCombatConfig, agent_id: u32, counter: u32) -> i32 {
+/// Computes authored flight and total fuse durations in 30 Hz ticks.
+fn grenade_timings(config: &AiCombatConfig, agent_id: u32, counter: u32) -> (i32, i32) {
     let fly_roll = deterministic_unit(agent_id, counter, 0xF1E5);
     let explode_roll = deterministic_unit(agent_id, counter, 0xE1E5);
     let fly = f64::from(config.grenade_min_fly_time_seconds)
         + fly_roll * f64::from(config.grenade_random_fly_time_seconds.max(0.0));
     let explode = f64::from(config.grenade_min_explode_time_seconds.max(0.0))
         + explode_roll * f64::from(config.grenade_random_explode_time_seconds.max(0.0));
+    let flight = delay_ticks(fly.max(0.0)).max(1);
+    let fuse = delay_ticks(fly.max(0.0) + explode.max(0.0)).max(1);
 
-    delay_ticks(fly.max(0.0) + explode.max(0.0)).max(1)
+    (flight, fuse)
 }

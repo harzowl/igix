@@ -51,6 +51,7 @@ pub(super) fn collect_dynamic_placement(
 
     dynamic_placements.push(DynamicPlacementPlan {
         placement_index,
+        raw_task_index: placement.raw_task_index,
         initial_transform: placement.transform,
         local_center: geometry.local_center,
         local_radius: geometry.local_radius,

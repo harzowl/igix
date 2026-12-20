@@ -9,6 +9,7 @@
 //! outside the host window boundary.
 
 mod camera;
+mod character_animation;
 mod cursor;
 mod error;
 mod gameplay;
