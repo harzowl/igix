@@ -6,7 +6,9 @@ mod combat;
 mod missions;
 mod objects;
 mod player_combat;
+mod player_fire;
 mod player_loadout;
+mod player_projectiles;
 mod setup;
 
 use std::collections::BTreeMap;
@@ -112,6 +114,9 @@ pub struct GameplaySession {
 
     /// Initial mission player loadout state cloned on retry and restart.
     player_combat_template: PlayerCombat,
+
+    /// In-flight player-thrown grenade-family projectiles.
+    player_grenades: Vec<player_projectiles::PlayerGrenade>,
 }
 
 impl GameplaySession {
@@ -160,6 +165,7 @@ impl GameplaySession {
             difficulty,
             player_combat,
             player_combat_template,
+            player_grenades: Vec::new(),
         })
     }
 
@@ -325,7 +331,9 @@ impl GameplaySession {
             self.advance_player_weapon(active_input, world)?;
         }
 
-        let player_dead = player.hud.health <= 0.0;
+        self.advance_player_grenades(delta, world)?;
+
+        let player_dead = self.player.health() <= 0.0;
 
         for record in &self.mission.human_players {
             self.flow
@@ -375,6 +383,7 @@ impl GameplaySession {
         self.effects = EffectRuntime::new();
         self.mount = StationaryGunMount::detached();
         self.player_combat = self.player_combat_template.clone();
+        self.player_grenades.clear();
     }
 
     /// Restarts flow, player, effects and AI scripts from mission start.

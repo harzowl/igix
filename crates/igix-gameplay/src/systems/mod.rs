@@ -20,6 +20,7 @@ pub use ai_combat::{
 };
 pub use ai_grenade::{
     AiGrenadeExplosion, GrenadePhysics, advance_grenade, blast_damage_at, grenade_position,
+    step_grenade_projectile,
 };
 pub use ai_script::{
     AiAction, AiActionTarget, AiScriptEventType, AiScriptRuntime, AiScriptSettings,

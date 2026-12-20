@@ -4,22 +4,12 @@ use igix_mission::MissionData;
 
 use crate::definitions::GameplayDefinitions;
 use crate::error::GameplayError;
-use crate::player::{CollisionWorld, PlayerInput, WeaponHud, WorldVector};
-use crate::systems::{
-    Combatant, Inventory, WeaponRuntime, apply_agent_damage, hitscan_fire, tick_weapon,
-};
+use crate::player::{PlayerInput, WeaponHud};
+use crate::systems::{Inventory, WeaponRuntime, tick_weapon};
 
 use super::GameplaySession;
+use super::player_fire::weapon_fire_supported;
 use super::player_loadout::{ammo_for_weapon, load_player_loadout, reload_context, weapon_by_id};
-
-/// Hit-test radius in metres used for one human AI actor sphere.
-const ACTOR_HIT_RADIUS: f64 = 0.6;
-
-/// Vertical centre offset in metres from an agent's feet.
-const ACTOR_CENTRE_HEIGHT: f64 = 1.0;
-
-/// Lifetime of one rendered player-shot tracer in 30 Hz ticks.
-const SHOT_TRACER_LIFE_TICKS: u32 = 2;
 
 /// Player weapon runtimes, owned loadout, reserve inventory and selection cursors.
 #[derive(Debug, Clone)]
@@ -72,7 +62,11 @@ impl PlayerCombat {
     }
 
     /// Advances reload, switching and trigger state for one tick.
-    fn advance(&mut self, definitions: &GameplayDefinitions, input: &PlayerInput) -> Option<i32> {
+    pub(super) fn advance(
+        &mut self,
+        definitions: &GameplayDefinitions,
+        input: &PlayerInput,
+    ) -> Option<i32> {
         let mut switched = false;
 
         if let Some(slot) = input.weapon_category {
@@ -90,7 +84,7 @@ impl PlayerCombat {
         let was_reloading = self.reload_remaining_ticks > 0;
         let clip = self.weapon().map_or(0, |runtime| runtime.clip);
 
-        if input.reload || (!was_reloading && input.fire && clip <= 0) {
+        if input.reload || (!was_reloading && input.fire && clip == 0) {
             self.begin_reload(definitions);
         }
 
@@ -115,9 +109,18 @@ impl PlayerCombat {
         if input.fire
             && self
                 .weapon()
-                .is_some_and(|runtime| runtime.clip <= 0 && !runtime.reloading)
+                .is_some_and(|runtime| runtime.clip == 0 && !runtime.reloading)
             && self.cycle_weapon(definitions, 1)
         {
+            return None;
+        }
+
+        let supported = self
+            .weapon()
+            .and_then(|runtime| weapon_by_id(definitions, runtime.weapon_id))
+            .is_some_and(weapon_fire_supported);
+
+        if !supported {
             return None;
         }
 
@@ -356,80 +359,5 @@ impl GameplaySession {
             clip: runtime.clip.max(0),
             reserve,
         })
-    }
-
-    /// Advances player primary fire from the loaded weapon definition.
-    pub(super) fn advance_player_weapon(
-        &mut self,
-        input: &PlayerInput,
-        world: &CollisionWorld,
-    ) -> Result<(), GameplayError> {
-        let Some(weapon_id) = self.player_combat.advance(&self.definitions, input) else {
-            return Ok(());
-        };
-        let Some(weapon) = weapon_by_id(&self.definitions, weapon_id) else {
-            return Ok(());
-        };
-        let Some(ammo) = ammo_for_weapon(&self.definitions, weapon) else {
-            return Ok(());
-        };
-        let targets: Vec<(Combatant, WorldVector, f64)> = self
-            .ai
-            .iter()
-            .filter(|agent| agent.state != crate::systems::AiAgentState::Dead)
-            .map(|agent| {
-                let combatant = Combatant {
-                    id: agent.id,
-                    team: agent.team,
-                    health: agent.health,
-                    max_health: agent.max_health,
-                    dead: agent.state == crate::systems::AiAgentState::Dead,
-                };
-                let centre =
-                    agent
-                        .position
-                        .offset_by(WorldVector::new(0.0, ACTOR_CENTRE_HEIGHT, 0.0));
-
-                (combatant, centre, ACTOR_HIT_RADIUS)
-            })
-            .collect();
-        let camera = self.last_camera;
-        let outcome = hitscan_fire(
-            camera.position,
-            camera.direction,
-            f64::from(weapon.effective_range),
-            weapon,
-            ammo,
-            &targets,
-            world,
-        );
-
-        self.effects
-            .spawn_tracer(camera.position, outcome.point, SHOT_TRACER_LIFE_TICKS);
-
-        let Some(target_id) = outcome.target else {
-            if outcome.world_hit {
-                self.effects.spawn_impact(outcome.point, false);
-            }
-
-            return Ok(());
-        };
-        let Some(index) = self.ai.iter().position(|agent| agent.id == target_id) else {
-            return Ok(());
-        };
-        let killed = apply_agent_damage(&mut self.ai[index], outcome.damage);
-
-        self.effects.spawn_impact(outcome.point, killed);
-
-        if killed {
-            let task_id = self.ai[index].soldier_task_id;
-
-            if task_id >= 0 {
-                self.flow
-                    .set_task_flag("HumanSoldier", task_id, "isDead", true)?;
-            }
-        }
-
-        Ok(())
     }
 }

@@ -157,6 +157,20 @@ fn weapons_inventory_and_damage_use_data_driven_values() {
 }
 
 #[test]
+fn weapon_runtime_keeps_negative_clip_unlimited() {
+    let mut weapon = sample_weapon();
+
+    weapon.rounds_per_clip = -1;
+
+    let mut runtime = crate::systems::weapon_runtime(&weapon);
+
+    assert_eq!(runtime.clip, -1);
+    assert!(crate::systems::tick_weapon(&mut runtime, true, false));
+    assert_eq!(runtime.clip, -1);
+    assert_eq!(runtime.shots_fired, 1);
+}
+
+#[test]
 fn ai_perception_team_filter_patrol_and_events_transition() {
     let mut agent = AiAgent::new(
         1,

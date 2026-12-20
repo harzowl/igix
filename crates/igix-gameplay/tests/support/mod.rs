@@ -1,5 +1,7 @@
 //! Shared helpers for opt-in gameplay corpus test binaries.
 
+#![allow(dead_code)]
+
 use igix_gameplay::flow::MissionFlowRuntime;
 use igix_task::Scalar;
 
@@ -20,3 +22,5 @@ pub(crate) fn script_integer(runtime: &MissionFlowRuntime, name: &str) -> i64 {
 
     value
 }
+
+pub mod player;

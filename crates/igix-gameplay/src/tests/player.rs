@@ -410,3 +410,14 @@ fn forward_speed_uses_loaded_retail_player_scales() {
     assert!((diagonal.position().z - 3.5).abs() < 1.0e-4);
     assert!((diagonal.position().x + 3.5).abs() < 1.0e-4);
 }
+
+#[test]
+fn heal_fraction_restores_clamped_health() {
+    let mut player = PlayerController::new(WorldVector::new(0.0, 0.0, 0.0), 0.0);
+
+    player.apply_damage(0.5);
+    player.heal_fraction(0.01);
+    assert!((player.health() - 0.51).abs() < 1.0e-6);
+    player.heal_fraction(2.0);
+    assert_eq!(player.health(), 1.0);
+}
