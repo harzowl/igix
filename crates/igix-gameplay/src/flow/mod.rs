@@ -2,6 +2,7 @@
 
 mod commands;
 mod hud;
+mod objects;
 mod runtime;
 mod state;
 mod tasks;

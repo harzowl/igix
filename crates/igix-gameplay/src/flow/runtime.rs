@@ -13,6 +13,7 @@ use crate::mission::{
 };
 
 use super::commands::{FlowScriptState, register as register_commands};
+use super::objects::{ObjectState, initialize_task_state};
 use super::state::{
     FlowExpression, FlowTask, is_flow_type, scalar_from_field, task_label, ticks_from_seconds,
 };
@@ -68,7 +69,6 @@ impl MissionFlowRuntime {
         let mut runtime = Self::empty(manifest)?;
 
         for record in &projected.tasks {
-            runtime.publish_task_state_defaults(record);
             runtime.add_record(record)?;
         }
 
@@ -103,36 +103,30 @@ impl MissionFlowRuntime {
         })
     }
 
-    /// Publishes zero-valued native task-state fields for one task instance.
-    fn publish_task_state_defaults(&mut self, record: &GameplayTaskRecord) {
-        let Some(fields) = task_state::task_state_fields(&record.type_name) else {
-            return;
-        };
-        let label = task_label(record);
-
-        for field in fields {
-            self.script.set_global_symbol(
-                format!("{label}.{field}"),
-                Scalar::Int { value: 0 }.to_runtime_value(),
-            );
-        }
-    }
-
-    /// Adds one supported task record or ignores unrelated gameplay tasks.
+    /// Adds one flow or state-bearing object task record.
     fn add_record(&mut self, record: &GameplayTaskRecord) -> Result<(), GameplayError> {
-        if !is_flow_type(&record.type_name) {
+        let state_bearing = task_state::task_state_fields(&record.type_name).is_some();
+
+        if !is_flow_type(&record.type_name) && !state_bearing {
             return Ok(());
         }
 
         let script_name = task_label(record);
         let scope = self.script.create_scope();
         let mut task = FlowTask {
+            task_id: record.header.task_id,
             script_name: script_name.clone(),
             type_name: record.type_name.clone(),
             scope,
             expressions: Vec::new(),
             flags: BTreeMap::new(),
             integers: BTreeMap::new(),
+            reals: BTreeMap::new(),
+            object: ObjectState::default(),
+            initial_flags: BTreeMap::new(),
+            initial_integers: BTreeMap::new(),
+            initial_reals: BTreeMap::new(),
+            initial_object: ObjectState::default(),
             last_enabled: false,
             last_finished: false,
             seconds: 0.0,
@@ -144,6 +138,11 @@ impl MissionFlowRuntime {
         }
 
         initialize_task_defaults(&mut task);
+        initialize_task_state(&mut task);
+        task.initial_flags = task.flags.clone();
+        task.initial_integers = task.integers.clone();
+        task.initial_reals = task.reals.clone();
+        task.initial_object = task.object.clone();
         self.tasks.push(task);
         self.sync_task_symbols(self.tasks.len() - 1);
         self.refresh_hud();
@@ -163,14 +162,18 @@ impl MissionFlowRuntime {
                 return Ok(());
             }
 
-            let expression = Expr::parse(source).map_err(|error| {
-                GameplayError::at(
-                    GameplayErrorKind::InvalidValue,
-                    &record.header.script_name,
-                    0,
-                    format!("{} expression: {error}", field.name),
-                )
-            })?;
+            let expression = match Expr::parse(source) {
+                Ok(expression) => expression,
+                Err(_) if !is_flow_type(&record.type_name) => return Ok(()),
+                Err(error) => {
+                    return Err(GameplayError::at(
+                        GameplayErrorKind::InvalidValue,
+                        &record.header.script_name,
+                        0,
+                        format!("{} expression: {error}", field.name),
+                    ));
+                }
+            };
 
             task.expressions.push(FlowExpression {
                 name: field.name.clone(),
@@ -192,6 +195,9 @@ impl MissionFlowRuntime {
                 }
                 Scalar::Int { value } => {
                     task.integers.insert(field.name.clone(), value);
+                }
+                Scalar::Float { value } => {
+                    task.reals.insert(field.name.clone(), value);
                 }
                 _ => {}
             }
@@ -274,7 +280,7 @@ impl MissionFlowRuntime {
             "DefineComputerObjective" => self.step_objectives(index, transitions),
             "EditVariable" => self.step_variable(index, delta_seconds),
             "AreaActivate" => self.step_area(index),
-            _ => Ok(()),
+            _ => self.step_object_task(index, delta_seconds),
         }
     }
 
@@ -356,6 +362,10 @@ impl MissionFlowRuntime {
         for (name, value) in integers {
             self.set_task_symbol(scope, &script_name, &name, Scalar::Int { value });
         }
+
+        for (name, value) in self.tasks[index].reals.clone() {
+            self.set_task_symbol(scope, &script_name, &name, Scalar::Float { value });
+        }
     }
 
     /// Writes one field to its qualified global name and task-local aliases.
@@ -418,13 +428,14 @@ impl MissionFlowRuntime {
         self.timers.clear();
 
         for task in &mut self.tasks {
-            task.flags.clear();
-            task.integers.clear();
+            task.flags = task.initial_flags.clone();
+            task.integers = task.initial_integers.clone();
+            task.reals = task.initial_reals.clone();
+            task.object = task.initial_object.clone();
             task.last_enabled = false;
             task.last_finished = false;
             task.seconds = 0.0;
             task.fraction = 0.0;
-            initialize_task_defaults(task);
         }
 
         for index in 0..self.tasks.len() {

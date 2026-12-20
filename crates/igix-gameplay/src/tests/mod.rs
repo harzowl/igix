@@ -6,6 +6,7 @@ pub(crate) mod fixtures;
 mod flow;
 mod loader;
 mod movement;
+mod objects;
 mod player;
 mod projection;
 mod script_families;

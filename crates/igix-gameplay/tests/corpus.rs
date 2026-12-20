@@ -17,6 +17,7 @@ use igix_gameplay::systems::{
     verify_common_ai_scripts,
 };
 use igix_mission::{load_magic_object_script, load_mission, load_task_script};
+use igix_task::Scalar;
 use igix_test_support::{CorpusFiles, corpus_root};
 
 #[test]
@@ -378,4 +379,63 @@ fn every_shipped_qvm_script_resolves_native_calls() {
     assert!(unhandled.is_empty(), "unhandled scripts: {unhandled:?}");
     assert_eq!(handled.len(), paths.len());
     assert!(paths.len() > 900);
+}
+
+fn script_flag(runtime: &MissionFlowRuntime, name: &str) -> bool {
+    let Some(Scalar::Bool { value }) = runtime.symbol(name) else {
+        panic!("{name}: bool expected");
+    };
+
+    value
+}
+
+fn script_integer(runtime: &MissionFlowRuntime, name: &str) -> i64 {
+    let Some(Scalar::Int { value }) = runtime.symbol(name) else {
+        panic!("{name}: integer expected");
+    };
+
+    value
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn retail_missions_update_object_task_state() {
+    let root = DataRoot::open(corpus_root()).expect("open corpus root");
+    let level1 = load_mission(
+        &root,
+        &MissionPath::parse("location0/level1").expect("mission path"),
+    )
+    .expect("load level1");
+    let mut runtime = MissionFlowRuntime::load(&level1).expect("level1 flow");
+
+    assert!(!script_flag(&runtime, "Switch_94.isOn"));
+    runtime.step().expect("level1 step");
+    assert!(script_flag(&runtime, "Switch_94.isOn"));
+    assert!(script_flag(&runtime, "Terminal_501.isOn"));
+    assert!(script_flag(&runtime, "SCameraControl_90.isOn"));
+
+    runtime
+        .apply_interaction(501, "use")
+        .expect("hack terminal 501");
+    assert!(script_flag(&runtime, "Terminal_501.isHacked"));
+    runtime.step().expect("level1 timer step");
+    assert!(script_flag(&runtime, "LevelTimer_95.isRun"));
+
+    for _ in 0..3 {
+        runtime.step().expect("level1 timer run");
+    }
+
+    assert!(script_flag(&runtime, "Terminal_501.isHacked"));
+    assert!(!script_flag(&runtime, "Terminal_501.isHackedThisTick"));
+    assert_eq!(script_integer(&runtime, "LevelTimer_95.nTick"), 2);
+
+    let level11 = load_mission(
+        &root,
+        &MissionPath::parse("location0/level11").expect("mission path"),
+    )
+    .expect("load level11");
+    let mut runtime = MissionFlowRuntime::load(&level11).expect("level11 flow");
+
+    runtime.step().expect("level11 step");
+    assert!(script_flag(&runtime, "Generator_100.isOn"));
 }

@@ -2100,6 +2100,35 @@ provisional_notes = [
 ]
 
 [[capability]]
+id = "gameplay.mission.object_task_state"
+title = "Per-object mission task-state initialization and event updates"
+area = "gameplay"
+status = "provisional"
+summary = "Initialize state-bearing object tasks from authored fields, evaluate task expressions each tick and apply player-interaction and subsystem event updates for doors, switches, terminals, generators, alarms, cameras, TBAs, pickups and actors."
+source_refs = ["issue:227", "research:164"]
+implementation = [
+  "crates/igix-gameplay/src/flow/objects/mod.rs",
+  "crates/igix-gameplay/src/flow/objects/state.rs",
+  "crates/igix-gameplay/src/flow/objects/steps.rs",
+  "crates/igix-gameplay/src/flow/objects/events.rs",
+  "crates/igix-gameplay/src/flow/runtime.rs",
+  "crates/igix-gameplay/src/flow/state.rs",
+  "crates/igix-gameplay/src/mission/task_state.rs",
+  "crates/igix-gameplay/src/host.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/objects.rs::object_initial_state_matches_retail_defaults" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/objects.rs::object_expressions_update_anim_door_and_generator_state" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/objects.rs::door_switch_terminal_and_pickup_interactions_update_state" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/objects.rs::alarm_camera_actor_and_explosion_state_updates" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/objects.rs::object_restart_restores_initial_task_state" },
+  { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus.rs::retail_missions_update_object_task_state" },
+]
+provisional_notes = [
+  "Expression-driven object state, interaction pulses, event APIs and host actor updates follow recovered callbacks; geometric camera detection, guard spawning, elevator spline travel, object visual model/animation swaps and full AI combat/patrol execution remain subsystem follow-ups and all behavior stays provisional until maintainer playtest.",
+]
+
+[[capability]]
 id = "gameplay.mission.typed_projection"
 title = "Typed mission gameplay task projection"
 area = "gameplay"
@@ -2149,7 +2178,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus.rs::all_location_missions_load_and_dispatch_ai_events" },
 ]
 provisional_notes = [
-  "Full cinematic presentation, subtitle rendering and per-object state updates remain deferred; flow expressions evaluate through the generic script runtime and task-local symbol scopes, native task-state schemas publish default task symbols for all mission instances, flow/UI commands are native expression handlers with recovered return values and flow-script state, and canonical task names/field expressions, edge-triggered container actions, standard script constants, real-delta timer/variable scaling and outcome/restart behavior are implemented data-driven.",
+  "Full cinematic presentation and subtitle rendering remain deferred; flow expressions evaluate through the generic script runtime and task-local symbol scopes, native task-state schemas initialize and publish task symbols for all mission instances, flow/UI commands are native expression handlers with recovered return values and flow-script state, and canonical task names/field expressions, edge-triggered container actions, standard script constants, real-delta timer/variable scaling and outcome/restart behavior are implemented data-driven.",
 ]
 
 [[capability]]
@@ -2376,5 +2405,5 @@ tests = [
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus.rs::every_shipped_qvm_script_resolves_native_calls" },
 ]
 provisional_notes = [
-  "All shipped QVM files are assigned to a family loader and statically checked for bound native call targets; profile defaults preserve authored language/difficulty/remap tokens rather than resolving the full input/language enum tables yet, and physics/menu/LOD/subtitle runtime presentation and per-object task-state updates remain follow-up simulation work.",
+  "All shipped QVM files are assigned to a family loader and statically checked for bound native call targets; profile defaults preserve authored language/difficulty/remap tokens rather than resolving the full input/language enum tables yet, and physics/menu/LOD/subtitle runtime presentation remains follow-up simulation work.",
 ]

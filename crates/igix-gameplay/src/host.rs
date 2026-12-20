@@ -6,7 +6,6 @@ mod setup;
 use igix_assets::DataRoot;
 use igix_core::MissionPath;
 use igix_mission::{MissionData, load_mission};
-use igix_task::Scalar;
 
 use crate::definitions::{GameplayDefinitions, load_gameplay_definitions};
 use crate::error::{GameplayError, GameplayErrorKind};
@@ -206,6 +205,8 @@ impl GameplaySession {
             apply_ai_actions(agent, &actions);
         }
 
+        self.sync_ai_detection()?;
+
         Ok(actions)
     }
 
@@ -248,12 +249,18 @@ impl GameplaySession {
         );
 
         self.last_camera = player.camera;
-        self.flow.set_symbol(
-            "HumanPlayer.isDead",
-            Scalar::Bool {
-                value: player.hud.health <= 0.0,
-            },
-        );
+
+        let player_dead = player.hud.health <= 0.0;
+
+        for record in &self.mission.human_players {
+            self.flow
+                .set_task_flag("HumanPlayer", record.header.task_id, "isDead", player_dead)?;
+        }
+
+        for event in &player.events {
+            self.flow
+                .apply_interaction(event.task_id, &event.prompt_key)?;
+        }
 
         let (_outcome, transitions) = self.flow.advance(delta)?;
 
@@ -261,6 +268,7 @@ impl GameplaySession {
             agent.tick(self.flow.tick());
         }
 
+        self.sync_ai_detection()?;
         self.effects.advance(delta);
         self.mount.advance(delta);
 
@@ -271,6 +279,20 @@ impl GameplaySession {
             effects: self.effects.descriptors(),
             living_ai: self.living_ai(),
         })
+    }
+
+    /// Publishes script-visible HumanAI detection state from agent behaviour.
+    fn sync_ai_detection(&mut self) -> Result<(), GameplayError> {
+        for (index, record) in self.mission.human_ai.iter().enumerate() {
+            let detecting = self.ai.get(index).is_some_and(|agent| {
+                matches!(agent.state, AiAgentState::Alert | AiAgentState::Engage)
+            });
+
+            self.flow
+                .set_task_flag("HumanAI", record.header.task_id, "isDetection", detecting)?;
+        }
+
+        Ok(())
     }
 
     /// Handles Enter for failure retry or completed mission outcome.
