@@ -241,3 +241,38 @@ fn clip_override_switches_character_events_when_clip_exists() {
 
     assert_eq!(updates[0].animation_events[0].trigger_id, 2020);
 }
+
+#[test]
+fn attachment_follows_dynamic_parent_transform() {
+    let vehicle = PlacementBehavior::Vehicle {
+        behavior: VehicleBehavior {
+            forward_x: 1.0,
+            forward_z: 0.0,
+            speed: 2.0,
+        },
+    };
+    let attachment = PlacementBehavior::Attachment {
+        parent_index: 0,
+        local_translation: position(1.0, 0.0, 0.0),
+        local_rotation: SceneRotation::identity(),
+    };
+    let dynamics = SceneDynamics {
+        placements: vec![
+            placement(0, 0.0, 0.0, vehicle),
+            placement(1, 1.0, 0.0, attachment),
+        ],
+        ..SceneDynamics::default()
+    };
+    let updates = dynamics.sample(1.0, position(0.0, 0.0, 0.0));
+    let parent = updates
+        .iter()
+        .find(|update| update.placement_index == 0)
+        .expect("vehicle update");
+    let child = updates
+        .iter()
+        .find(|update| update.placement_index == 1)
+        .expect("attachment update");
+
+    assert!((parent.transform.translation.x - 2.0).abs() < 1.0e-5);
+    assert!((child.transform.translation.x - 3.0).abs() < 1.0e-5);
+}

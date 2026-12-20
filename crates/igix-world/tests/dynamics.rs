@@ -101,7 +101,7 @@ fn level1_animates_characters_and_trains() {
 
     assert_eq!(dynamics.animated_character_count(), 29);
     assert_eq!(dynamics.train_car_count(), 23);
-    assert_eq!(dynamics.dynamic_placement_count(), 54);
+    assert_eq!(dynamics.dynamic_placement_count(), 94);
 
     let start = sample_at(dynamics, 0.0);
     let later = sample_at(dynamics, 3.0);
@@ -150,6 +150,7 @@ fn level3_rotates_objects_moves_vehicles_and_varies_character_poses() {
         update_for(&start, vehicle).transform.translation,
         update_for(&later, vehicle).transform.translation
     );
+    assert_dynamic_attachments_follow(&scene, &start, &later);
     assert!(characters.iter().any(|&index| {
         update_for(&start, index).transform.translation
             != update_for(&later, index).transform.translation
@@ -236,4 +237,49 @@ fn assert_look_aim(scene: &WorldScene, dynamics: &SceneDynamics) {
     let dot = (aimed_x * target_dx + aimed_z * target_dz) / target_length;
 
     assert!(dot > 0.99, "stationary soldier should aim toward viewer");
+}
+
+/// Asserts attachments of every vehicle root move with their parent.
+fn assert_dynamic_attachments_follow(
+    scene: &WorldScene,
+    start: &[DynamicPlacementUpdate],
+    later: &[DynamicPlacementUpdate],
+) {
+    let mut checked = 0;
+
+    for (root_index, root) in scene.placements.iter().enumerate() {
+        if !matches!(
+            root.kind,
+            PlacementKind::Car | PlacementKind::Heli | PlacementKind::Plane
+        ) {
+            continue;
+        }
+
+        for (attachment_index, attachment) in scene.placements.iter().enumerate() {
+            if attachment.attachment_path.is_empty()
+                || attachment.raw_task_index != root.raw_task_index
+                || attachment.model_instance_index != root.model_instance_index
+            {
+                continue;
+            }
+
+            let start_parent = update_for(start, root_index).transform;
+            let start_child = update_for(start, attachment_index).transform;
+            let later_parent = update_for(later, root_index).transform;
+            let later_child = update_for(later, attachment_index).transform;
+            let parent_dx = later_parent.translation.x - start_parent.translation.x;
+            let parent_dy = later_parent.translation.y - start_parent.translation.y;
+            let parent_dz = later_parent.translation.z - start_parent.translation.z;
+            let child_dx = later_child.translation.x - start_child.translation.x;
+            let child_dy = later_child.translation.y - start_child.translation.y;
+            let child_dz = later_child.translation.z - start_child.translation.z;
+
+            assert!((parent_dx - child_dx).abs() < 1.0e-4);
+            assert!((parent_dy - child_dy).abs() < 1.0e-4);
+            assert!((parent_dz - child_dz).abs() < 1.0e-4);
+            checked += 1;
+        }
+    }
+
+    assert!(checked > 0, "vehicle attachments should be checked");
 }

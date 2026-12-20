@@ -1,5 +1,6 @@
 //! Runtime character animation, look aiming, locomotion and vehicle/train motion.
 
+mod attachment;
 mod build;
 mod motion;
 mod patrol;
@@ -96,6 +97,18 @@ pub(super) enum PlacementBehavior {
 
     /// Train car driven by a consist plan.
     Train,
+
+    /// Static attachment following one dynamic root placement.
+    Attachment {
+        /// Placement index of the dynamic root owning this attachment.
+        parent_index: usize,
+
+        /// Attachment translation relative to the root initial transform.
+        local_translation: RenderPosition,
+
+        /// Attachment rotation relative to the root initial transform.
+        local_rotation: SceneRotation,
+    },
 }
 
 /// Character animation and movement state.
