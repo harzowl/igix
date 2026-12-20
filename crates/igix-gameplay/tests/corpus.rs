@@ -47,6 +47,7 @@ fn common_gameplay_definitions_match_measured_counts_and_overrides() {
     assert_eq!(definitions.sounds.count_kind("sound"), 361);
     assert_eq!(definitions.sounds.count_kind("graph"), 10);
     assert_eq!(definitions.sounds.count_kind("trigger_once"), 7);
+    assert_grenade_physics(&definitions);
 
     let glock = definitions
         .weapons
@@ -69,6 +70,29 @@ fn common_gameplay_definitions_match_measured_counts_and_overrides() {
             .map(|weapon| weapon.extras.len())
             .sum::<usize>(),
         23
+    );
+}
+
+/// Checks loaded physics-object count and authored grenade tuning values.
+fn assert_grenade_physics(definitions: &igix_gameplay::definitions::GameplayDefinitions) {
+    assert_eq!(definitions.physics_objects.len(), 37);
+
+    let grenade = definitions
+        .physics_objects
+        .iter()
+        .find(|object| object.model == "135_01_1")
+        .expect("grenade physics definition");
+
+    assert_eq!(
+        (
+            grenade.primary_tuning,
+            grenade.secondary_tuning,
+            grenade.tertiary_tuning,
+            grenade.quaternary_tuning,
+            grenade.penultimate_tuning,
+            grenade.final_tuning,
+        ),
+        (0.3, 0.1, 0.1, 0.15, 3.0, 0.016)
     );
 }
 

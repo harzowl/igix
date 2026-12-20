@@ -21,6 +21,9 @@ const ACTOR_HIT_RADIUS: f64 = 0.6;
 /// Vertical centre offset in metres from an agent's feet.
 const ACTOR_CENTRE_HEIGHT: f64 = 1.0;
 
+/// Lifetime of one rendered player-shot tracer in 30 Hz ticks.
+const SHOT_TRACER_LIFE_TICKS: u32 = 2;
+
 /// Player weapon runtime, reserve inventory and authored starting weapon.
 #[derive(Debug)]
 pub(super) struct PlayerCombat {
@@ -237,6 +240,7 @@ impl GameplaySession {
         let targets: Vec<(Combatant, WorldVector, f64)> = self
             .ai
             .iter()
+            .filter(|agent| agent.state != crate::systems::AiAgentState::Dead)
             .map(|agent| {
                 let combatant = Combatant {
                     id: agent.id,
@@ -263,14 +267,25 @@ impl GameplaySession {
             &targets,
             world,
         );
+
+        self.effects
+            .spawn_tracer(camera.position, outcome.point, SHOT_TRACER_LIFE_TICKS);
+
         let Some(target_id) = outcome.target else {
+            if outcome.world_hit {
+                self.effects.spawn_impact(outcome.point, false);
+            }
+
             return Ok(());
         };
         let Some(index) = self.ai.iter().position(|agent| agent.id == target_id) else {
             return Ok(());
         };
+        let killed = apply_agent_damage(&mut self.ai[index], outcome.damage);
 
-        if apply_agent_damage(&mut self.ai[index], outcome.damage) {
+        self.effects.spawn_impact(outcome.point, killed);
+
+        if killed {
             let task_id = self.ai[index].soldier_task_id;
 
             if task_id >= 0 {

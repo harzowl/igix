@@ -52,6 +52,50 @@ pub struct ExplosionBurst {
     pub fragments_left: u32,
 }
 
+/// One short-lived fired-shot tracer segment.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShotTracer {
+    /// World-space ray start.
+    pub start: WorldVector,
+
+    /// World-space ray end or impact point.
+    pub end: WorldVector,
+
+    /// Elapsed lifetime ticks.
+    pub age_ticks: u32,
+
+    /// Fractional elapsed tick awaiting integer lifetime publication.
+    pub age_fraction: f32,
+
+    /// Total tracer lifetime ticks.
+    pub life_ticks: u32,
+
+    /// Blended alpha in 0..=1 derived from remaining lifetime fraction.
+    pub alpha: f32,
+}
+
+/// One short-lived impact flash at a hit point.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ImpactBurst {
+    /// Impact world position.
+    pub position: WorldVector,
+
+    /// Whether the hit killed its target.
+    pub lethal: bool,
+
+    /// Elapsed lifetime ticks.
+    pub age_ticks: u32,
+
+    /// Fractional elapsed tick awaiting integer lifetime publication.
+    pub age_fraction: f32,
+
+    /// Total impact lifetime ticks.
+    pub duration_ticks: u32,
+
+    /// Maximum impact flash radius in metres.
+    pub radius: f32,
+}
+
 /// Renderer-facing effect draw descriptor.
 #[derive(Debug, Clone, PartialEq)]
 pub enum EffectDescriptor {
@@ -81,6 +125,33 @@ pub enum EffectDescriptor {
         /// Source radius in metres.
         radius: f32,
     },
+
+    /// Fired-shot tracer line descriptor.
+    Tracer {
+        /// Ray start position.
+        start: WorldVector,
+
+        /// Ray end or impact position.
+        end: WorldVector,
+
+        /// Remaining alpha in 0..=1.
+        alpha: f32,
+    },
+
+    /// Hit-point flash descriptor.
+    Impact {
+        /// Impact world position.
+        position: WorldVector,
+
+        /// Whether the hit was lethal.
+        lethal: bool,
+
+        /// Current normalized expansion in 0..=1.
+        expansion: f32,
+
+        /// Maximum flash radius in metres.
+        radius: f32,
+    },
 }
 
 /// Deterministic particle and transient effect runtime.
@@ -91,6 +162,12 @@ pub struct EffectRuntime {
 
     /// Active explosion bursts.
     pub explosions: Vec<ExplosionBurst>,
+
+    /// Active shot tracer segments.
+    pub tracers: Vec<ShotTracer>,
+
+    /// Active hit-point impact flashes.
+    pub impacts: Vec<ImpactBurst>,
 }
 
 impl EffectRuntime {
@@ -136,6 +213,30 @@ impl EffectRuntime {
         });
     }
 
+    /// Spawns one short-lived tracer segment between two world points.
+    pub fn spawn_tracer(&mut self, start: WorldVector, end: WorldVector, life_ticks: u32) {
+        self.tracers.push(ShotTracer {
+            start,
+            end,
+            age_ticks: 0,
+            age_fraction: 0.0,
+            life_ticks: life_ticks.max(1),
+            alpha: 1.0,
+        });
+    }
+
+    /// Spawns one short-lived impact flash at a hit point.
+    pub fn spawn_impact(&mut self, position: WorldVector, lethal: bool) {
+        self.impacts.push(ImpactBurst {
+            position,
+            lethal,
+            age_ticks: 0,
+            age_fraction: 0.0,
+            duration_ticks: 8,
+            radius: 0.35,
+        });
+    }
+
     /// Advances all particles and bursts one tick and removes expired ones.
     pub fn step(&mut self) {
         let dt = 1.0 / 30.0;
@@ -159,6 +260,9 @@ impl EffectRuntime {
 
         self.explosions
             .retain(|explosion| explosion.age_ticks < explosion.duration_ticks);
+
+        advance_tracers(&mut self.tracers, 1.0);
+        advance_impacts(&mut self.impacts, 1.0);
     }
 
     /// Advances particles and bursts by a real elapsed time delta in seconds.
@@ -204,6 +308,9 @@ impl EffectRuntime {
 
         self.explosions
             .retain(|explosion| explosion.age_ticks < explosion.duration_ticks);
+
+        advance_tracers(&mut self.tracers, tick_delta);
+        advance_impacts(&mut self.impacts, tick_delta);
     }
 
     /// Removes particles whose integer lifetime has elapsed.
@@ -234,8 +341,57 @@ impl EffectRuntime {
             });
         }
 
+        for tracer in &self.tracers {
+            output.push(EffectDescriptor::Tracer {
+                start: tracer.start,
+                end: tracer.end,
+                alpha: tracer.alpha,
+            });
+        }
+
+        for impact in &self.impacts {
+            output.push(EffectDescriptor::Impact {
+                position: impact.position,
+                lethal: impact.lethal,
+                expansion: impact.age_ticks as f32 / impact.duration_ticks as f32,
+                radius: impact.radius,
+            });
+        }
+
         output
     }
+}
+
+/// Advances and expires tracer segments for one tick delta.
+fn advance_tracers(tracers: &mut Vec<ShotTracer>, tick_delta: f32) {
+    for tracer in tracers.iter_mut() {
+        advance_effect_clock(&mut tracer.age_ticks, &mut tracer.age_fraction, tick_delta);
+
+        let ratio = (tracer.age_ticks as f32 + tracer.age_fraction) / tracer.life_ticks as f32;
+
+        tracer.alpha = (1.0 - ratio).clamp(0.0, 1.0);
+    }
+
+    tracers.retain(|tracer| tracer.age_ticks < tracer.life_ticks);
+}
+
+/// Advances and expires hit impact flashes for one tick delta.
+fn advance_impacts(impacts: &mut Vec<ImpactBurst>, tick_delta: f32) {
+    for impact in impacts.iter_mut() {
+        advance_effect_clock(&mut impact.age_ticks, &mut impact.age_fraction, tick_delta);
+    }
+
+    impacts.retain(|impact| impact.age_ticks < impact.duration_ticks);
+}
+
+/// Advances one fractional 30 Hz tick clock into integer age ticks.
+fn advance_effect_clock(age_ticks: &mut u32, age_fraction: &mut f32, tick_delta: f32) {
+    *age_fraction += tick_delta;
+
+    let whole = age_fraction.floor();
+
+    *age_fraction -= whole;
+    *age_ticks += whole as u32;
 }
 
 /// Moves one particle and updates alpha from its lifetime ratio.

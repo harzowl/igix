@@ -109,6 +109,12 @@ pub struct HitOutcome {
 
     /// Damage applied after weapon and material rules.
     pub damage: f32,
+
+    /// World-space endpoint of the fired ray or actor impact.
+    pub point: WorldVector,
+
+    /// Whether the ray struck world geometry before any target.
+    pub world_hit: bool,
 }
 
 /// Builds runtime state for one canonical weapon definition.
@@ -202,6 +208,7 @@ pub fn hitscan_fire(
     }
 
     let ray_end = origin.offset_by(direction.scale(best_distance.min(range)));
+    let mut world_hit = false;
 
     if let Some(hit) = world.segment_hit(origin, ray_end)
         && hit.distance <= best_distance
@@ -209,9 +216,11 @@ pub fn hitscan_fire(
         best_distance = hit.distance;
         best_target = None;
         best_material = usize::try_from(hit.material).unwrap_or(0) % 24;
+        world_hit = true;
     }
 
     let damage = best_target.as_ref().map_or(0.0, |(_, amount)| *amount);
+    let point = origin.offset_by(direction.scale(best_distance.min(range)));
 
     HitOutcome {
         target: best_target.map(|(id, _)| id),
@@ -219,5 +228,7 @@ pub fn hitscan_fire(
         distance: best_distance,
         penetrated: weapon.penetration_power > 2.5,
         damage,
+        point,
+        world_hit,
     }
 }
