@@ -6,7 +6,7 @@ use igix_task::Scalar;
 use crate::flow::{FlowObjective, MissionFlowOutcome, MissionFlowRuntime, MissionFlowTransition};
 use crate::mission::project_mission_gameplay;
 use crate::tests::fixtures::{int, manifest_args, recorded, text};
-use crate::tests::flow_support::{flow_declaration, flow_task_record};
+use crate::tests::flow_support::{flow_declaration, flow_task_record, runtime_from_calls};
 
 fn flow_declarations() -> Vec<RecordedCall> {
     vec![
@@ -76,12 +76,6 @@ fn flow_calls() -> Vec<RecordedCall> {
     calls.extend(flow_tasks());
 
     calls
-}
-fn runtime_from_calls(calls: &[RecordedCall]) -> MissionFlowRuntime {
-    let data = igix_mission::MissionData::extract(calls).expect("mission data");
-    let projected = project_mission_gameplay(&data).expect("projected");
-
-    MissionFlowRuntime::from_mission(&data, &projected).expect("runtime")
 }
 
 fn runtime() -> MissionFlowRuntime {

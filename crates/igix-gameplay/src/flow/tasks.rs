@@ -92,25 +92,6 @@ impl MissionFlowRuntime {
         Ok(())
     }
 
-    /// Latches `StatusMessage` send conditions and records send tick.
-    pub(super) fn step_status(&mut self, index: usize) -> Result<(), GameplayError> {
-        let send = self.task_flag(index, "Send");
-
-        let was_sent = self.task_flag(index, "isSendt");
-
-        if send {
-            self.tasks[index].set_flag("isSendt", true);
-
-            if !was_sent {
-                self.tasks[index].set_integer("nTickSendt", self.tick as i64);
-            }
-        }
-
-        self.sync_task_symbols(index);
-
-        Ok(())
-    }
-
     /// Advances `CutScene` run/finish state from its expressions.
     pub(super) fn step_cutscene(
         &mut self,
@@ -134,8 +115,15 @@ impl MissionFlowRuntime {
             self.tasks[index].set_flag("isFinished", false);
         }
 
+        let time_scale = self.tasks[index]
+            .reals
+            .get("Time scale")
+            .copied()
+            .filter(|scale| scale.is_finite())
+            .map_or(1.0, |scale| scale.max(0.0));
+
         if running {
-            self.advance_task_seconds(index, delta_seconds);
+            self.advance_task_seconds(index, delta_seconds * time_scale);
             self.tasks[index].set_flag("isRun", true);
         } else if self.tasks[index]
             .flags

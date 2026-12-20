@@ -117,4 +117,21 @@ impl MissionFlowRuntime {
         self.tasks[index].integers = integers;
         self.tasks[index].reals = reals;
     }
+
+    /// Publishes static authored task text fields to qualified global symbols.
+    pub(super) fn sync_task_texts(&mut self, index: usize) {
+        let script_name = self.tasks[index].script_name.clone();
+        let texts: Vec<(String, String)> = self.tasks[index]
+            .texts
+            .iter()
+            .map(|(name, value)| (name.clone(), value.clone()))
+            .collect();
+
+        for (name, value) in texts {
+            let key = format!("{script_name}.{name}");
+
+            self.script
+                .set_global_symbol_ref(&key, Scalar::Text { value }.to_runtime_value());
+        }
+    }
 }

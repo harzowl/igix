@@ -214,6 +214,17 @@ impl MissionFlowRuntime {
                 return Ok(());
             }
 
+            if record.type_name == "StatusMessage" && field.name == "Text" {
+                super::objects::apply_status_message_text(
+                    &mut self.script,
+                    task,
+                    &field.name,
+                    source,
+                );
+
+                return Ok(());
+            }
+
             let expression = match Expr::parse(source) {
                 Ok(expression) => expression,
                 Err(_) if !is_flow_type(&record.type_name) => return Ok(()),
@@ -341,7 +352,11 @@ impl MissionFlowRuntime {
         match kind {
             TaskKind::LevelFlow => self.step_level_flow(index, delta_seconds, transitions),
             TaskKind::LevelTimer => self.step_timer(index, delta_seconds),
-            TaskKind::StatusMessage => self.step_status(index),
+            TaskKind::StatusMessage => {
+                self.step_status_message(index);
+
+                Ok(())
+            }
             TaskKind::CutScene => self.step_cutscene(index, delta_seconds, transitions),
             TaskKind::ConditionalContainer => self.step_container(index, transitions),
             TaskKind::DefineComputerObjective => self.step_objectives(index, transitions),

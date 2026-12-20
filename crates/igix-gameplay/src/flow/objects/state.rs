@@ -4,7 +4,7 @@ use crate::mission::task_state;
 
 use super::super::state::FlowTask;
 use super::{area::AreaState, elevator::ElevatorState, guard::GuardGeneratorState};
-use super::{presentation::ObjectPresentation, scamera::ScameraState};
+use super::{presentation::ObjectPresentation, scamera::ScameraState, status::StatusMessageState};
 
 /// Internal timers and interpolation state for one object task instance.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -56,6 +56,12 @@ pub(in crate::flow) enum ObjectBehavior {
         state: AreaState,
     },
 
+    /// Loaded status message presentation and send state.
+    StatusMessage {
+        /// Loaded message fields and send-edge tracking.
+        state: StatusMessageState,
+    },
+
     /// Elevator spline travel state.
     Elevator {
         /// Elevator path, speed and floor state.
@@ -99,6 +105,11 @@ fn initialize_authored_defaults(task: &mut FlowTask) {
     match task.type_name.as_str() {
         "AnimTask" => {
             let running = task.flags.get("Initial run").copied().unwrap_or(true);
+
+            task.flags.insert("isRun".to_owned(), running);
+        }
+        "CutScene" => {
+            let running = task.flags.get("Initial run").copied().unwrap_or(false);
 
             task.flags.insert("isRun".to_owned(), running);
         }

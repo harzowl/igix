@@ -13,6 +13,7 @@ use super::guard::GuardGeneratorState;
 use super::presentation::ObjectPresentation;
 use super::scamera::ScameraState;
 use super::state::ObjectBehavior;
+use super::status::StatusMessageState;
 
 /// Attaches the native behavior matching one object task type.
 pub(in crate::flow) fn initialize_behavior(
@@ -31,6 +32,9 @@ pub(in crate::flow) fn initialize_behavior(
         },
         "SCamera" => ObjectBehavior::Scamera {
             state: ScameraState::from_record(record, origin_engine),
+        },
+        "StatusMessage" => ObjectBehavior::StatusMessage {
+            state: StatusMessageState::from_record(record),
         },
         "GuardGenerator" => ObjectBehavior::GuardGenerator {
             state: GuardGeneratorState::from_record(mission, record),

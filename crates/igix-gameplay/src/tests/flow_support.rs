@@ -2,6 +2,8 @@
 
 use igix_qvm::RecordedCall;
 
+use crate::flow::MissionFlowRuntime;
+use crate::mission::project_mission_gameplay;
 use crate::tests::fixtures::{FixtureArg, declaration_args, int, recorded, text};
 
 /// Builds one synthetic `Task_DeclareParameters` callback.
@@ -24,4 +26,12 @@ pub(crate) fn flow_task_record(
     args.extend_from_slice(values);
 
     recorded("Task_New", &args)
+}
+
+/// Builds a mission-flow runtime from synthetic recorded callbacks.
+pub(crate) fn runtime_from_calls(calls: &[RecordedCall]) -> MissionFlowRuntime {
+    let data = igix_mission::MissionData::extract(calls).expect("mission data");
+    let projected = project_mission_gameplay(&data).expect("projected");
+
+    MissionFlowRuntime::from_mission(&data, &projected).expect("runtime")
 }

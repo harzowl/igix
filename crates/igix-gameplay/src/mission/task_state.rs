@@ -86,7 +86,13 @@ fn flow_state_fields(type_name: &str) -> Option<&'static [&'static str]> {
         "EditVariable" => &["nValue"],
         "LevelFlow" => &["isFailed", "nTick"],
         "LevelTimer" => &["isRun", "nTick"],
-        "StatusMessage" => &["isSendt", "nTickSendt", "nTicksSinceFinishedDisplay"],
+        "StatusMessage" => &[
+            "isFinishedDisplay",
+            "isSendt",
+            "nFinishedDisplay",
+            "nTickSendt",
+            "nTicksSinceFinishedDisplay",
+        ],
         _ => return None,
     };
 
