@@ -1,8 +1,9 @@
 //! Mission-flow task-specific state transitions.
 
 use crate::error::{GameplayError, GameplayErrorKind};
+use crate::mission::GameplayTaskRecord;
 
-use super::objects::ObjectBehavior;
+use super::objects::{ObjectBehavior, missing_field};
 use super::runtime::MissionFlowRuntime;
 use super::state::FlowTask;
 use super::state::ticks_from_seconds;
@@ -285,7 +286,10 @@ fn apply_scaled_delta(fraction: &mut f64, delta: f64) -> i64 {
 }
 
 /// Seeds script-visible state defaults for one flow task type.
-pub(super) fn initialize_task_defaults(task: &mut FlowTask) {
+pub(super) fn initialize_task_defaults(
+    task: &mut FlowTask,
+    record: &GameplayTaskRecord,
+) -> Result<(), GameplayError> {
     match task.type_name.as_str() {
         "LevelFlow" => {
             task.set_flag("isComplete", false);
@@ -312,12 +316,18 @@ pub(super) fn initialize_task_defaults(task: &mut FlowTask) {
             task.set_integer("nActive", 0);
         }
         "EditVariable" => {
-            let initial = task.integers.get("Initial value").copied().unwrap_or(0);
+            let initial = task
+                .integers
+                .get("Initial value")
+                .copied()
+                .ok_or_else(|| missing_field(record, "EditVariable", "Initial value"))?;
 
             task.set_integer("nValue", initial);
         }
         _ => {}
     }
+
+    Ok(())
 }
 
 /// One objective row resolved from loaded task field names.

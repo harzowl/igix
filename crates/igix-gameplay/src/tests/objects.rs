@@ -65,6 +65,8 @@ fn object_tasks_a() -> Vec<GameplayTaskRecord> {
                 expression("On Expression", "external.alarm_on"),
                 expression("Trigger Expression", "external.trigger"),
                 expression("Alarm Expression", "external.alarm"),
+                expression("Explosion expression", "external.boom"),
+                float_field("Explosion delay", 0.0),
             ],
         ),
     ]
@@ -143,6 +145,7 @@ fn switch_selection_falls_back_to_available_state_model() {
         41,
         "Switch",
         vec![
+            expression("On", "external.switch_on"),
             bool_field("Initial on", false),
             text_field("On model", "FALLBACK_ON"),
             text_field("Off model", ""),

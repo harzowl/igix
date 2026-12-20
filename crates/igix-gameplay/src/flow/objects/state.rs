@@ -1,8 +1,10 @@
 //! Object task-state defaults and per-object internal state storage.
 
-use crate::mission::task_state;
+use crate::error::GameplayError;
+use crate::mission::{GameplayTaskRecord, task_state};
 
 use super::super::state::FlowTask;
+use super::init::missing_field;
 use super::{area::AreaState, elevator::ElevatorState, guard::GuardGeneratorState};
 use super::{presentation::ObjectPresentation, scamera::ScameraState, status::StatusMessageState};
 
@@ -82,9 +84,12 @@ pub(in crate::flow) enum ObjectBehavior {
 }
 
 /// Initializes default and authored task-state fields for one task instance.
-pub(in crate::flow) fn initialize_task_state(task: &mut FlowTask) {
+pub(in crate::flow) fn initialize_task_state(
+    task: &mut FlowTask,
+    record: &GameplayTaskRecord,
+) -> Result<(), GameplayError> {
     let Some(fields) = task_state::task_state_fields(&task.type_name) else {
-        return;
+        return Ok(());
     };
 
     for field in fields {
@@ -97,19 +102,34 @@ pub(in crate::flow) fn initialize_task_state(task: &mut FlowTask) {
         }
     }
 
-    initialize_authored_defaults(task);
+    initialize_authored_defaults(task, record)
 }
 
 /// Applies recovered per-type initial values to one object task.
-fn initialize_authored_defaults(task: &mut FlowTask) {
+fn initialize_authored_defaults(
+    task: &mut FlowTask,
+    record: &GameplayTaskRecord,
+) -> Result<(), GameplayError> {
     match task.type_name.as_str() {
         "AnimTask" => {
-            let running = task.flags.get("Initial run").copied().unwrap_or(true);
+            let running = task
+                .flags
+                .get("Initial run")
+                .copied()
+                .ok_or_else(|| missing_field(record, "AnimTask", "Initial run"))?;
 
             task.flags.insert("isRun".to_owned(), running);
         }
         "CutScene" => {
-            let running = task.flags.get("Initial run").copied().unwrap_or(false);
+            let running = task
+                .flags
+                .get("Initial run")
+                .copied()
+                .ok_or_else(|| missing_field(record, "CutScene", "Initial run"))?;
+
+            if !task.reals.contains_key("Time scale") {
+                return Err(missing_field(record, "CutScene", "Time scale"));
+            }
 
             task.flags.insert("isRun".to_owned(), running);
         }
@@ -118,7 +138,11 @@ fn initialize_authored_defaults(task: &mut FlowTask) {
             task.flags.insert("isLastClosed".to_owned(), true);
         }
         "Switch" => {
-            let initial_on = task.flags.get("Initial on").copied().unwrap_or(true);
+            let initial_on = task
+                .flags
+                .get("Initial on")
+                .copied()
+                .ok_or_else(|| missing_field(record, "Switch", "Initial on"))?;
 
             task.flags.insert("isOn".to_owned(), initial_on);
             task.flags.insert("isLastOn".to_owned(), initial_on);
@@ -131,6 +155,8 @@ fn initialize_authored_defaults(task: &mut FlowTask) {
         }
         _ => {}
     }
+
+    Ok(())
 }
 
 /// Returns whether a type has an interaction event that mutates task state.

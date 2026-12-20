@@ -33,7 +33,14 @@ fn flow_declarations() -> Vec<RecordedCall> {
                 ("Time scale", "Real32"),
             ],
         ),
-        flow_declaration("ConditionalContainer", &[("Condition", "VarString")]),
+        flow_declaration(
+            "ConditionalContainer",
+            &[
+                ("Condition", "VarString"),
+                ("Run at start", "VarString"),
+                ("Run at stop", "VarString"),
+            ],
+        ),
         flow_declaration(
             "DefineComputerObjective",
             &[
@@ -41,7 +48,10 @@ fn flow_declarations() -> Vec<RecordedCall> {
                 ("Objective 1 Failed", "VarString"),
             ],
         ),
-        flow_declaration("EditVariable", &[("Add", "VarString")]),
+        flow_declaration(
+            "EditVariable",
+            &[("Initial value", "Int32"), ("Add", "VarString")],
+        ),
         flow_declaration(
             "LevelFlow",
             &[("Complete", "VarString"), ("Failed", "VarString")],
@@ -81,7 +91,7 @@ fn flow_tasks() -> Vec<RecordedCall> {
             4,
             "ConditionalContainer",
             "Container_1",
-            &[text("LevelTimer_1.nTick > 0")],
+            &[text("LevelTimer_1.nTick > 0"), text(""), text("")],
         ),
         flow_task_record(
             5,
@@ -89,7 +99,7 @@ fn flow_tasks() -> Vec<RecordedCall> {
             "Objectives_1",
             &[text("LevelTimer_1.nTick >= 2"), text("external.failed")],
         ),
-        flow_task_record(6, "EditVariable", "EditVariable_6", &[text("1")]),
+        flow_task_record(6, "EditVariable", "EditVariable_6", &[int(0), text("1")]),
         flow_task_record(
             7,
             "LevelFlow",

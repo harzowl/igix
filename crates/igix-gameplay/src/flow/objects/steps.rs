@@ -18,21 +18,21 @@ impl MissionFlowRuntime {
             "AnimTask" => self.step_anim_task(index, delta_seconds),
             "Door" => self.step_door(index, delta_seconds)?,
             "Switch" => self.step_switch(index),
-            "Terminal" => self.step_terminal(index, delta_seconds),
-            "GenericTBA" | "PlaceExplosiveTBA" => self.step_generic_tba(index, delta_seconds),
+            "Terminal" => self.step_terminal(index, delta_seconds)?,
+            "GenericTBA" | "PlaceExplosiveTBA" => self.step_generic_tba(index, delta_seconds)?,
             "AlarmControl" => {
-                self.update_explosion(index, delta_seconds);
+                self.update_explosion(index, delta_seconds)?;
                 self.step_alarm_control(index);
             }
-            "SCamera" => self.step_scamera(index, delta_seconds),
+            "SCamera" => self.step_scamera(index, delta_seconds)?,
             "Elevator" => self.step_elevator(index),
             "SCameraControl" => {
-                self.update_explosion(index, delta_seconds);
+                self.update_explosion(index, delta_seconds)?;
                 self.step_scamera_control(index);
             }
-            "ExplodeObject" => self.update_explosion(index, delta_seconds),
-            "Generator" | "Radio" => self.step_on_off_object(index, delta_seconds),
-            "GuardGenerator" => self.step_guard_generator(index),
+            "ExplodeObject" => self.update_explosion(index, delta_seconds)?,
+            "Generator" | "Radio" => self.step_on_off_object(index, delta_seconds)?,
+            "GuardGenerator" => self.step_guard_generator(index)?,
             _ => {}
         }
 
@@ -161,38 +161,51 @@ impl MissionFlowRuntime {
     }
 
     /// Advances one `Terminal` power, explosion and hack pulse state.
-    fn step_terminal(&mut self, index: usize, delta_seconds: f64) {
-        self.update_powered_object(index, delta_seconds, "On Expression");
-        self.update_tba_in_use_pulse(index);
-        self.clear_timed_flag(
-            index,
-            "isHackedThisTick",
-            self.tasks[index].object.terminal_hacked_at,
-        );
-        self.sync_task_symbols(index);
+    fn step_terminal(&mut self, index: usize, delta_seconds: f64) -> Result<(), GameplayError> {
+        let started = self.tasks[index].object.terminal_hacked_at;
+
+        self.step_powered_tba(index, delta_seconds, "isHackedThisTick", started)
     }
 
     /// Advances one generic TBA activation and completion pulse state.
-    fn step_generic_tba(&mut self, index: usize, delta_seconds: f64) {
-        self.update_powered_object(index, delta_seconds, "On Expression");
+    fn step_generic_tba(&mut self, index: usize, delta_seconds: f64) -> Result<(), GameplayError> {
+        let started = self.tasks[index].object.tba_finished_at;
+
+        self.step_powered_tba(index, delta_seconds, "isFinishedThisTick", started)
+    }
+
+    /// Advances shared TBA power, pulse and timed-flag state.
+    fn step_powered_tba(
+        &mut self,
+        index: usize,
+        delta_seconds: f64,
+        flag: &str,
+        started: Option<u64>,
+    ) -> Result<(), GameplayError> {
+        self.update_powered_object(index, delta_seconds, "On Expression")?;
         self.update_tba_in_use_pulse(index);
-        self.clear_timed_flag(
-            index,
-            "isFinishedThisTick",
-            self.tasks[index].object.tba_finished_at,
-        );
+        self.clear_timed_flag(index, flag, started);
         self.sync_task_symbols(index);
+
+        Ok(())
     }
 
     /// Evaluates a named object power expression and explosion state.
-    fn update_powered_object(&mut self, index: usize, delta_seconds: f64, expression: &str) {
-        self.update_explosion(index, delta_seconds);
+    fn update_powered_object(
+        &mut self,
+        index: usize,
+        delta_seconds: f64,
+        expression: &str,
+    ) -> Result<(), GameplayError> {
+        self.update_explosion(index, delta_seconds)?;
 
         if self.task_flag(index, "isExploded") {
             self.tasks[index].set_flag("isOn", false);
         } else if let Some(on) = self.expression_truthy(index, expression) {
             self.tasks[index].set_flag("isOn", on);
         }
+
+        Ok(())
     }
 
     /// Advances the shared two-tick TBA in-use and last-in-use flags.
@@ -280,15 +293,21 @@ impl MissionFlowRuntime {
     }
 
     /// Advances generator or radio power expressions and explosion state.
-    fn step_on_off_object(&mut self, index: usize, delta_seconds: f64) {
-        self.update_powered_object(index, delta_seconds, "On expression");
+    fn step_on_off_object(
+        &mut self,
+        index: usize,
+        delta_seconds: f64,
+    ) -> Result<(), GameplayError> {
+        self.update_powered_object(index, delta_seconds, "On expression")?;
         self.sync_task_symbols(index);
+
+        Ok(())
     }
 
     /// Applies scripted explosion expression and delay to one object task.
-    fn update_explosion(&mut self, index: usize, delta_seconds: f64) {
+    fn update_explosion(&mut self, index: usize, delta_seconds: f64) -> Result<(), GameplayError> {
         if self.task_flag(index, "isExploded") {
-            return;
+            return Ok(());
         }
 
         let triggered = self
@@ -296,21 +315,27 @@ impl MissionFlowRuntime {
             .unwrap_or(false);
 
         if !triggered {
-            return;
+            return Ok(());
         }
 
         let delay = self.tasks[index]
             .reals
             .get("Explosion delay")
             .copied()
-            .unwrap_or(0.0);
+            .ok_or_else(|| {
+                GameplayError::without_offset(
+                    GameplayErrorKind::InvalidValue,
+                    &self.tasks[index].script_name,
+                    "Explodable task is missing its Explosion delay field",
+                )
+            })?;
         let delay_ticks = (delay * 30.0).round() as i64;
 
         if delay_ticks <= 0 {
             self.tasks[index].set_flag("isExploded", true);
             self.tasks[index].object.explosion_countdown = None;
 
-            return;
+            return Ok(());
         }
 
         let remaining = self.tasks[index]
@@ -325,6 +350,8 @@ impl MissionFlowRuntime {
         } else {
             self.tasks[index].object.explosion_countdown = Some(remaining);
         }
+
+        Ok(())
     }
 
     /// Returns a previously evaluated boolean expression value for one task.

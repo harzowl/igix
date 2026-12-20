@@ -7,13 +7,23 @@ use super::state::ObjectBehavior;
 
 impl MissionFlowRuntime {
     /// Advances camera sweep, view-cone detection and pose state.
-    pub(super) fn step_scamera(&mut self, index: usize, delta_seconds: f64) {
+    pub(super) fn step_scamera(
+        &mut self,
+        index: usize,
+        delta_seconds: f64,
+    ) -> Result<(), crate::error::GameplayError> {
         let was_detection = self.task_flag(index, "isDetection");
         let exploded = self.task_flag(index, "isExploded");
-        let active = !exploded
-            && self
-                .expression_truthy(index, "On Expression")
-                .unwrap_or(true);
+        let enabled = self
+            .expression_truthy(index, "On Expression")
+            .ok_or_else(|| {
+                crate::error::GameplayError::without_offset(
+                    crate::error::GameplayErrorKind::InvalidValue,
+                    &self.tasks[index].script_name,
+                    "SCamera task is missing its On Expression field",
+                )
+            })?;
+        let active = !exploded && enabled;
         let observer = self.scamera_observer;
 
         self.tasks[index].object.camera_active = active;
@@ -39,6 +49,8 @@ impl MissionFlowRuntime {
         }
 
         self.sync_task_symbols(index);
+
+        Ok(())
     }
 
     /// Advances authored elevator travel, floor state and arrival events.
@@ -96,10 +108,19 @@ impl MissionFlowRuntime {
     }
 
     /// Evaluates guard-generator enable state and instantiates templates.
-    pub(super) fn step_guard_generator(&mut self, index: usize) {
+    pub(super) fn step_guard_generator(
+        &mut self,
+        index: usize,
+    ) -> Result<(), crate::error::GameplayError> {
         let is_on = self
             .expression_truthy(index, "Generate guards")
-            .unwrap_or(false);
+            .ok_or_else(|| {
+                crate::error::GameplayError::without_offset(
+                    crate::error::GameplayErrorKind::InvalidValue,
+                    &self.tasks[index].script_name,
+                    "GuardGenerator task is missing its Generate guards field",
+                )
+            })?;
         let task_id = self.tasks[index].task_id;
         let mut threshold = None;
 
@@ -117,6 +138,8 @@ impl MissionFlowRuntime {
         }
 
         self.sync_task_symbols(index);
+
+        Ok(())
     }
 }
 

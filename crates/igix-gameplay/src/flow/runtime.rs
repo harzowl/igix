@@ -174,8 +174,8 @@ impl MissionFlowRuntime {
             self.add_field(record, &mut task, field)?;
         }
 
-        initialize_task_defaults(&mut task);
-        initialize_task_state(&mut task);
+        initialize_task_defaults(&mut task, record)?;
+        initialize_task_state(&mut task, record)?;
         initialize_behavior(&mut task, record, data, self.origin_engine)?;
 
         let names: Vec<String> = task
