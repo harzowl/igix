@@ -30,22 +30,7 @@ pub(crate) fn synthetic_scene() -> WorldScene {
             y: 0.0,
             z: 0.0,
         },
-        spawn: PlayerSpawn {
-            model: "prop".to_owned(),
-            team: 1,
-            source_raw: RawPosition {
-                x: 4096.0,
-                y: 0.0,
-                z: 0.0,
-            },
-            render_position: RenderPosition {
-                x: 0.0,
-                y: 0.0,
-                z: 0.0,
-            },
-            camera_yaw: 0.4,
-            camera_pitch: 0.1,
-        },
+        spawn: view_spawn(),
         models: vec![ModelMesh {
             model_name: "prop".to_owned(),
             sections: vec![textured_section(), untextured_section(), empty_section()],
@@ -70,6 +55,7 @@ pub(crate) fn synthetic_scene() -> WorldScene {
         stats: WorldStats::default(),
         dynamics: igix_world::SceneDynamics::default(),
         hud: igix_world::HudScene::default(),
+        view_model: igix_world::ViewModelScene::default(),
     }
 }
 
@@ -84,6 +70,19 @@ pub(crate) fn add_object_lightmap_page(world: &mut WorldScene) {
         ref_index: 0,
         page_texture_indices: vec![0],
     });
+}
+
+/// Builds synthetic spawn metadata for view-model checks.
+#[rustfmt::skip]
+fn view_spawn() -> PlayerSpawn {
+    PlayerSpawn {
+        model: "prop".to_owned(),
+        team: 1,
+        source_raw: RawPosition { x: 4096.0, y: 0.0, z: 0.0 },
+        render_position: RenderPosition { x: 0.0, y: 0.0, z: 0.0 },
+        camera_yaw: 0.4,
+        camera_pitch: 0.1,
+    }
 }
 
 /// Builds a 2x2 wall texture with four distinct display pixels.

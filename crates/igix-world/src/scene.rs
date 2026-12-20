@@ -167,6 +167,9 @@ pub struct WorldScene {
 
     /// Decoded status-screen HUD sprites for the gameplay overlay.
     pub hud: crate::HudScene,
+
+    /// Decoded first-person hand and weapon view-model meshes.
+    pub view_model: crate::ViewModelScene,
 }
 
 impl WorldScene {
@@ -203,6 +206,8 @@ pub fn build_world(root: &DataRoot, mission: &MissionData) -> Result<WorldScene,
     let magic = igix_mission::load_magic_object_config(root)
         .map_err(|error| WorldError::from_mission(&error))?;
     let mut models = load_models(mission, &store, &catalog, origin_engine, &magic)?;
+    let view_model =
+        crate::model::load_view_model(&store, &catalog, &mut models.textures)?.unwrap_or_default();
     let lightmaps = load_placement_lightmaps(mission, &store, &catalog, &magic, &mut models)?;
     let terrain = load_terrain(
         mission,
@@ -244,6 +249,7 @@ pub fn build_world(root: &DataRoot, mission: &MissionData) -> Result<WorldScene,
         stats,
         dynamics,
         hud,
+        view_model,
     })
 }
 

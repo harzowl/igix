@@ -6,6 +6,7 @@ mod images;
 mod models;
 mod sky;
 mod terrain;
+mod viewmodel;
 
 pub(crate) use terrain::build_terrain_groups;
 
@@ -44,6 +45,7 @@ pub(crate) fn build_scene(world: &WorldScene) -> RenderSceneData {
         sky: sky.plan,
         dynamic_placements: models.dynamic_placements,
         dynamics: world.dynamics.clone(),
+        view_model: models.view_model,
     };
     let assets = SceneAssets {
         images: textures.into_images(),

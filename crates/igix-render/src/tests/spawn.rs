@@ -5,6 +5,7 @@ use bevy::prelude::{
     AlphaMode, App, Assets, Camera3d, DetectChanges, Entity, GlobalTransform, IntoScheduleConfigs,
     Mesh3d, Startup, Time, Transform, Update, With,
 };
+use bevy::transform::TransformSystems;
 
 use crate::camera::{baseline_projection, camera_transform, spawn_camera_transform};
 use crate::material::{
@@ -155,6 +156,38 @@ fn spawn_camera_entity(app: &mut App, spawn: Transform) -> Entity {
             spawn_local,
         ))
         .id()
+}
+
+#[test]
+fn view_model_transform_tracks_camera_in_the_same_propagated_frame() {
+    let mut app = App::new();
+
+    app.add_plugins(bevy::transform::TransformPlugin);
+    app.add_systems(
+        bevy::prelude::PostUpdate,
+        crate::systems::update_view_model_transform.before(TransformSystems::Propagate),
+    );
+
+    let transform = Transform::from_xyz(3.0, 4.0, 5.0);
+    let camera = app
+        .world_mut()
+        .spawn((Camera3d::default(), transform, GlobalTransform::default()))
+        .id();
+    let model = app
+        .world_mut()
+        .spawn((
+            crate::systems::ViewModelTarget,
+            Transform::default(),
+            GlobalTransform::default(),
+        ))
+        .id();
+
+    app.update();
+
+    let camera_global = *app.world().get::<GlobalTransform>(camera).expect("camera");
+    let model_global = *app.world().get::<GlobalTransform>(model).expect("model");
+
+    assert_eq!(model_global.translation(), camera_global.translation());
 }
 
 fn assert_camera_moved(app: &App) {

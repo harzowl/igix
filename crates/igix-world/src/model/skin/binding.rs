@@ -4,7 +4,7 @@ use igix_core::RenderPosition;
 use igix_formats_mef::{MefModel, VertexExtra};
 
 use crate::error::WorldError;
-use crate::geometry::SceneNormal;
+use crate::geometry::{SceneNormal, SceneRotation};
 
 use super::super::mesh::RAW_UNITS_PER_METRE;
 use super::pose::{BonePose, evaluate_bone_poses, evaluate_default_poses, raw_vector, rotate};
@@ -18,6 +18,55 @@ pub(crate) struct PosedSkinnedVertex {
 
     /// Posed normal in model-local engine coordinates.
     pub(crate) normal: SceneNormal,
+}
+
+/// Engine-space pose of one skeleton bone at a sampled clip time.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct BonePoseTransform {
+    /// Bone origin in model-local engine metres.
+    pub(crate) position: RenderPosition,
+
+    /// Bone orientation in engine space.
+    pub(crate) rotation: SceneRotation,
+}
+
+/// Evaluates one skeleton bone into model-local engine coordinates.
+///
+/// The raw row-major bone basis is conjugated into engine Y-up space and the
+/// raw translation is converted at the same 4096-units-per-metre scale as the
+/// mesh vertices.
+pub(crate) fn pose_bone_transform(
+    set: &AnimationSet,
+    clip_id: i32,
+    time_seconds: f32,
+    bone_index: usize,
+) -> Option<BonePoseTransform> {
+    let poses = evaluate_bone_poses(set, clip_id, time_seconds);
+    let pose = poses.get(bone_index)?;
+    let rows = pose.rotation;
+
+    // Bone matrices are row-major column-vector transforms; from_raw_basis
+    // expects the transposed basis layout used by MEF attachment records.
+    let basis = [
+        rows.x_row.x,
+        rows.y_row.x,
+        rows.z_row.x,
+        rows.x_row.y,
+        rows.y_row.y,
+        rows.z_row.y,
+        rows.x_row.z,
+        rows.y_row.z,
+        rows.z_row.z,
+    ];
+
+    Some(BonePoseTransform {
+        position: RenderPosition {
+            x: pose.position.x / RAW_UNITS_PER_METRE,
+            y: pose.position.z / RAW_UNITS_PER_METRE,
+            z: -pose.position.y / RAW_UNITS_PER_METRE,
+        },
+        rotation: SceneRotation::from_raw_basis(basis),
+    })
 }
 
 /// Raw-space base vertex binding before animation evaluation.

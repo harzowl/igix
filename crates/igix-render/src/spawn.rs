@@ -294,14 +294,56 @@ fn spawn_models(
     image_handles: &[Handle<Image>],
 ) -> Vec<SpriteBatchInit> {
     let mut sprites = spawn_model_batches(context, &scene.plan, model_meshes, image_handles);
-    sprites.extend(spawn_dynamic_scene(
-        context,
-        scene,
-        model_meshes,
-        image_handles,
-    ));
+    let dynamic = spawn_dynamic_scene(context, scene, model_meshes, image_handles);
+    sprites.extend(dynamic);
+    spawn_view_model(context, &scene.plan, model_meshes, image_handles);
 
     sprites
+}
+
+/// Spawns camera-relative first-person hand and weapon batches.
+fn spawn_view_model(
+    context: &mut SpawnContext<'_, '_>,
+    plan: &ScenePlan,
+    mesh_handles: &[Handle<Mesh>],
+    image_handles: &[Handle<Image>],
+) {
+    let texture = &image_handles[plan.model_atlas_index];
+
+    for batch in &plan.view_model.batches {
+        let mesh = &mesh_handles[batch.mesh_index];
+        let material = add_model_material(
+            context,
+            plan,
+            batch.state,
+            false,
+            texture.clone(),
+            image_handles,
+        );
+        let entity = spawn_model_entity(context, mesh.clone(), material);
+
+        context
+            .commands
+            .entity(entity)
+            .insert((crate::systems::ViewModelTarget, NoFrustumCulling));
+    }
+}
+
+/// Spawns one shared model mesh entity with baseline transform and visibility.
+fn spawn_model_entity(
+    context: &mut SpawnContext<'_, '_>,
+    mesh: Handle<Mesh>,
+    material: Handle<crate::material::ModelMaterial>,
+) -> Entity {
+    context
+        .commands
+        .spawn((
+            Mesh3d(mesh),
+            MeshMaterial3d(material),
+            Transform::default(),
+            Visibility::default(),
+        ))
+        .id()
 }
 
 /// Spawns one world-space entity per merged model material batch.
@@ -343,19 +385,12 @@ fn spawn_model_batch(
         texture.clone(),
         images,
     );
-    let entity = context
-        .commands
-        .spawn((
-            Mesh3d(mesh.clone()),
-            MeshMaterial3d(material),
-            Transform::default(),
-            Visibility::default(),
-            ObjectCullBound {
-                center: batch.cull_center,
-                radius: batch.cull_radius,
-            },
-        ))
-        .id();
+    let entity = spawn_model_entity(context, mesh.clone(), material);
+
+    context.commands.entity(entity).insert(ObjectCullBound {
+        center: batch.cull_center,
+        radius: batch.cull_radius,
+    });
 
     if batch.state.blend == BlendMode::AlphaBlend
         && let Some(init) = context.sprite_batch_init(mesh.clone(), entity, false)

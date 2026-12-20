@@ -19,7 +19,7 @@ use crate::spawn::spawn_scene;
 use crate::sprite_runtime::update_sprite_runtime;
 use crate::systems::{
     CameraTracking, CloudMaterialHandles, cull_model_objects, update_camera_tracking,
-    update_clouds, update_sky_dome,
+    update_clouds, update_sky_dome, update_view_model_transform,
 };
 use crate::terrain_runtime::update_terrain_runtime;
 
@@ -62,6 +62,10 @@ impl Plugin for StaticRenderPlugin {
         app.add_systems(
             PostUpdate,
             update_camera_tracking.after(TransformSystems::Propagate),
+        );
+        app.add_systems(
+            PostUpdate,
+            update_view_model_transform.before(TransformSystems::Propagate),
         );
         app.add_systems(
             PostUpdate,

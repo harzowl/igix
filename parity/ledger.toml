@@ -1863,6 +1863,32 @@ provisional_notes = [
 
 
 [[capability]]
+id = "viewer.gameplay_view_model"
+title = "First-person hand and weapon view model"
+area = "viewer"
+status = "provisional"
+summary = "Load the retail HumanView 005_01_1 arm/hand mesh with skeleton 5 posed by the initial weapon's stand clip, attach the equipped weapon model from gameplay definitions rigidly at recovered HumanView bone 3 using its evaluated bone transform, and render both camera-local meshes in the same propagated frame as the camera."
+source_refs = ["research:166", "research:167", "research:171", "issue:209"]
+implementation = [
+  "crates/igix-world/src/viewmodel.rs",
+  "crates/igix-world/src/model/load.rs",
+  "crates/igix-world/src/model/skin/binding.rs",
+  "crates/igix-world/src/scene.rs",
+  "crates/igix-render/src/scene/build/viewmodel.rs",
+  "crates/igix-render/src/scene/data.rs",
+  "crates/igix-render/src/spawn.rs",
+  "crates/igix-render/src/systems.rs",
+  "crates/igix-render/src/plugin.rs",
+]
+tests = [
+  { tier = "corpus", reference = "crates/igix-world/tests/viewmodel_corpus.rs::level4_view_model_loads_human_view_hand_and_weapon_on_bone_three" },
+  { tier = "unit", reference = "crates/igix-render/src/tests/spawn.rs::view_model_transform_tracks_camera_in_the_same_propagated_frame" },
+]
+provisional_notes = [
+  "Placement derives from the retail HumanView 005_01_1 arm/hand pose and skeleton-5 bone 3 transform with no arbitrary position constants; the initial weapon model and stand clip come from the first cycle weapon in gameplay definitions. First-person projection scaling, sway/recoil/fall offsets, weapon switching, fire animations and first-person depth policy remain provisional until maintainer playtest.",
+]
+
+[[capability]]
 id = "viewer.gameplay_health_hud"
 title = "Retail bottom-left health silhouette HUD"
 area = "viewer"

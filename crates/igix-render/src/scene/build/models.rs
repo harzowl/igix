@@ -9,7 +9,8 @@ use crate::mesh::model_batch_mesh;
 use crate::scene::build::batch::{BatchBuilder, append_section, prepare_section};
 use crate::scene::build::dynamic::collect_dynamic_placement;
 use crate::scene::build::images::TextureTable;
-use crate::scene::data::{DynamicPlacementPlan, ModelBatchPlan};
+use crate::scene::build::viewmodel::build_view_model;
+use crate::scene::data::{DynamicPlacementPlan, ModelBatchPlan, ViewModelPlan};
 
 /// Outputs from building merged static batches and dynamic section meshes.
 pub(crate) struct ModelBuildResult {
@@ -21,6 +22,9 @@ pub(crate) struct ModelBuildResult {
 
     /// Dynamic placement descriptors referencing appended local-space meshes.
     pub dynamic_placements: Vec<DynamicPlacementPlan>,
+
+    /// Camera-relative view-model batch plan.
+    pub view_model: ViewModelPlan,
 
     /// Number of model meshes created across static batches and dynamic sections.
     pub mesh_count: usize,
@@ -57,6 +61,7 @@ pub(crate) fn build_models(world: &WorldScene, textures: &TextureTable) -> Model
         meshes: Vec::with_capacity(builders.len() + dynamic_meshes.len()),
         batches: Vec::with_capacity(builders.len()),
         dynamic_placements,
+        view_model: ViewModelPlan::default(),
         mesh_count: 0,
         triangle_count,
         placement_count: world.placements.len(),
@@ -67,6 +72,7 @@ pub(crate) fn build_models(world: &WorldScene, textures: &TextureTable) -> Model
 
     finish_batches(builders, &mut result);
     append_dynamic_meshes(&mut result, dynamic_meshes, dynamic_count);
+    result.view_model = build_view_model(world, textures, &mut result.meshes);
     result.entity_count = result.mesh_count;
     result.material_count = result.mesh_count;
 

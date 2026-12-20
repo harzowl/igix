@@ -21,7 +21,8 @@ pub(crate) use root::{clip_local_time, collect_clip_events};
 pub(crate) use parse::parse_animation_set;
 
 pub(crate) use binding::{
-    ModelSkin, PosedSkinnedVertex, convert_raw_vertex, pose_skinned_vertices,
+    BonePoseTransform, ModelSkin, PosedSkinnedVertex, convert_raw_vertex, pose_bone_transform,
+    pose_skinned_vertices,
 };
 
 /// Maximum bones accepted from one retail skeleton set.

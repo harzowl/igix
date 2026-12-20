@@ -49,6 +49,8 @@ pub(crate) fn world() -> WorldScene {
             z: 0.0,
         },
         spawn: spawn(),
+        hud: igix_world::HudScene::default(),
+        view_model: igix_world::ViewModelScene::default(),
         models: Vec::new(),
         placements: Vec::new(),
         model_textures: Vec::new(),
@@ -61,7 +63,6 @@ pub(crate) fn world() -> WorldScene {
         lighting: lighting(),
         stats,
         dynamics: igix_world::SceneDynamics::default(),
-        hud: igix_world::HudScene::default(),
     }
 }
 
