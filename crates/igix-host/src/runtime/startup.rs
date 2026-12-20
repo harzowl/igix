@@ -52,6 +52,12 @@ pub(crate) fn spawn_viewer_scene(
     let other_language_primary = asset_server.load::<Font>(HUD_KELLY_SLAB_FONT_ASSET);
     let secondary = asset_server.load::<Font>(HUD_ARIMO_FONT_ASSET);
 
+    crate::pause_ui::spawn_pause_menu(
+        &mut commands,
+        camera,
+        english_primary.clone(),
+        secondary.clone(),
+    );
     spawn_hud(
         &mut commands,
         camera,

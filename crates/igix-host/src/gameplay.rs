@@ -7,6 +7,7 @@ use igix_gameplay::GameplaySession;
 use igix_gameplay::flow::MissionFlowOutcome;
 use igix_gameplay::player::{CameraPose, CollisionWorld, PlayerInput};
 
+use crate::pause::PauseMenuState;
 use crate::runtime::ViewerState;
 
 /// Bevy resource wrapping the Bevy-free integrated gameplay session.
@@ -20,6 +21,9 @@ pub(crate) struct ViewerGameplay {
 
     /// Whether F3 debug details are appended to the HUD status.
     pub(crate) debug_overlay: bool,
+
+    /// Retail in-mission pause menu state.
+    pub(crate) pause: PauseMenuState,
 
     /// Last rendered gameplay HUD/status line.
     pub(crate) status: String,
@@ -42,6 +46,7 @@ impl ViewerGameplay {
             session,
             free_fly: false,
             debug_overlay: false,
+            pause: PauseMenuState::new(),
             status: String::new(),
             collision,
             look_sensitivity_degrees,
@@ -53,7 +58,7 @@ impl ViewerGameplay {
     }
 
     /// Refreshes HUD status text from current gameplay state.
-    fn refresh_status(&mut self) {
+    pub(crate) fn refresh_status(&mut self) {
         let hud = self.session.hud();
 
         self.status = format!(
@@ -89,6 +94,12 @@ pub(crate) fn update_gameplay(
     let Some(mut gameplay) = gameplay else {
         return;
     };
+
+    if gameplay.pause.is_open() {
+        gameplay.refresh_status();
+
+        return;
+    }
 
     handle_hotkeys(&mut gameplay, &keys);
 

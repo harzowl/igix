@@ -4,6 +4,7 @@ mod camera;
 mod fixture;
 mod hud;
 mod input;
+mod pause;
 mod session;
 mod startup;
 

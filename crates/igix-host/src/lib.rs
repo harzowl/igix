@@ -13,6 +13,8 @@ mod error;
 mod gameplay;
 mod hud;
 mod input;
+mod pause;
+mod pause_ui;
 mod runtime;
 mod session;
 mod timing;
