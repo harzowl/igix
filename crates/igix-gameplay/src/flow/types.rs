@@ -86,14 +86,26 @@ pub struct AreaHuman {
 /// One active or completed status message for HUD display.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FlowStatusMessage {
-    /// Script message field or task name used as text key.
+    /// Loaded message text key, falling back to the task script name.
     pub label: String,
+
+    /// Loaded sprite token from the task `Sprite` field.
+    pub sprite: String,
+
+    /// Loaded sound token from the task `Sound` field.
+    pub sound: String,
+
+    /// Whether the task marks this as a cutscene message.
+    pub cutscene_message: bool,
 
     /// Whether the send condition has latched true.
     pub sent: bool,
 
     /// Tick when the message was first sent.
     pub sent_tick: u64,
+
+    /// Whether the authored display duration has elapsed.
+    pub finished_display: bool,
 }
 
 /// One timer state for HUD display.

@@ -35,6 +35,7 @@ impl MissionFlowRuntime {
 
         for index in 0..self.tasks.len() {
             self.sync_task_symbols(index);
+            self.sync_task_texts(index);
         }
 
         self.refresh_hud();

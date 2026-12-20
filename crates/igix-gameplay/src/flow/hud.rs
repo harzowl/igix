@@ -1,5 +1,6 @@
 //! Mission-flow HUD snapshot assembly from live task state.
 
+use super::objects::ObjectBehavior;
 use super::runtime::MissionFlowRuntime;
 use super::tasks::objective_entries;
 use super::types::{FlowHudState, FlowStatusMessage, FlowTimer};
@@ -33,10 +34,35 @@ impl MissionFlowRuntime {
             .tasks
             .iter()
             .filter(|task| task.type_name == "StatusMessage")
-            .map(|task| FlowStatusMessage {
-                label: task.script_name.clone(),
-                sent: task.flags.get("isSendt").copied().unwrap_or(false),
-                sent_tick: task.integers.get("nTickSendt").copied().unwrap_or(0) as u64,
+            .map(|task| {
+                let (text, sprite, sound, cutscene) = match &task.object.behavior {
+                    ObjectBehavior::StatusMessage { state } => (
+                        state.text_key.clone(),
+                        state.sprite.clone(),
+                        state.sound.clone(),
+                        state.cutscene_message,
+                    ),
+                    _ => (String::new(), String::new(), String::new(), false),
+                };
+                let label = if text.is_empty() {
+                    task.script_name.clone()
+                } else {
+                    text
+                };
+
+                FlowStatusMessage {
+                    label,
+                    sprite,
+                    sound,
+                    cutscene_message: cutscene,
+                    sent: task.flags.get("isSendt").copied().unwrap_or(false),
+                    sent_tick: task.integers.get("nTickSendt").copied().unwrap_or(0) as u64,
+                    finished_display: task
+                        .flags
+                        .get("isFinishedDisplay")
+                        .copied()
+                        .unwrap_or(false),
+                }
             })
             .filter(|message| {
                 self.message_clear_tick

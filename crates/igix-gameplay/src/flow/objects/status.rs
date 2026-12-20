@@ -1,0 +1,147 @@
+//! Loaded `StatusMessage` presentation fields and display timing state.
+
+use igix_qvm::ScriptRuntime;
+use igix_task::Scalar;
+
+use crate::flow::commands::FlowScriptState;
+use crate::flow::state::FlowTask;
+use crate::mission::GameplayTaskRecord;
+
+use super::super::runtime::MissionFlowRuntime;
+use super::init::{field_bool, field_expression, field_float, field_text};
+use super::state::ObjectBehavior;
+
+/// Reference tick rate converting authored message duration seconds to ticks.
+const TICKS_PER_SECOND: f64 = 30.0;
+
+/// Loaded message presentation values and last observed send condition.
+#[derive(Debug, Clone, PartialEq)]
+pub(in crate::flow) struct StatusMessageState {
+    /// Loaded message text key from the `Text` field.
+    pub(in crate::flow) text_key: String,
+
+    /// Loaded sprite token from the `Sprite` field.
+    pub(in crate::flow) sprite: String,
+
+    /// Loaded sound token from the `Sound` field.
+    pub(in crate::flow) sound: String,
+
+    /// Whether `Send` may trigger only once.
+    pub(in crate::flow) send_once: bool,
+
+    /// Loaded `Cutscene message` flag.
+    pub(in crate::flow) cutscene_message: bool,
+
+    /// Authored display duration converted to 30 Hz ticks.
+    pub(in crate::flow) duration_ticks: u64,
+
+    /// Last tick's `Send` condition value for repeat-send edge detection.
+    pub(in crate::flow) last_send: bool,
+}
+
+impl StatusMessageState {
+    /// Reads loaded presentation fields from one projected `StatusMessage` record.
+    pub(in crate::flow) fn from_record(record: &GameplayTaskRecord) -> Self {
+        let text_key = field_expression(record, "Text")
+            .map(|source| source.trim().to_owned())
+            .unwrap_or_default();
+        let duration_seconds = f64::from(field_float(record, "Duration").unwrap_or(0.0).max(0.0));
+
+        Self {
+            text_key,
+            sprite: field_text(record, "Sprite").unwrap_or_default(),
+            sound: field_text(record, "Sound").unwrap_or_default(),
+            send_once: field_bool(record, "Is send once").unwrap_or(true),
+            cutscene_message: field_bool(record, "Cutscene message").unwrap_or(false),
+            duration_ticks: (duration_seconds * TICKS_PER_SECOND).round() as u64,
+            last_send: false,
+        }
+    }
+}
+
+impl MissionFlowRuntime {
+    /// Advances one loaded `StatusMessage` send latch, display completion and timers.
+    pub(in crate::flow) fn step_status_message(&mut self, index: usize) {
+        let send = self.task_flag(index, "Send");
+        let (send_once, duration_ticks, last_send) = match &self.tasks[index].object.behavior {
+            ObjectBehavior::StatusMessage { state } => {
+                (state.send_once, state.duration_ticks, state.last_send)
+            }
+            _ => (true, 0, false),
+        };
+        let was_sent = self.task_flag(index, "isSendt");
+
+        if send && (!was_sent || (!send_once && !last_send)) {
+            let tick = self.tick as i64;
+
+            self.tasks[index].set_flag("isSendt", true);
+            self.tasks[index].set_flag("isFinishedDisplay", false);
+            self.tasks[index].set_integer("nTickSendt", tick);
+            self.tasks[index].set_integer("nFinishedDisplay", 0);
+            self.tasks[index].set_integer("nTicksSinceFinishedDisplay", 0);
+        }
+
+        if let ObjectBehavior::StatusMessage { state } = &mut self.tasks[index].object.behavior {
+            state.last_send = send;
+        }
+
+        self.update_status_display_timing(index, duration_ticks);
+        self.sync_task_symbols(index);
+    }
+
+    /// Updates display completion and post-display tick counters from the global tick.
+    fn update_status_display_timing(&mut self, index: usize, duration_ticks: u64) {
+        if !self.task_flag(index, "isSendt") {
+            return;
+        }
+
+        let tick = self.tick as i64;
+
+        if !self.task_flag(index, "isFinishedDisplay") {
+            let start = self.tasks[index]
+                .integers
+                .get("nTickSendt")
+                .copied()
+                .unwrap_or(tick);
+
+            if tick.saturating_sub(start) >= duration_ticks as i64 {
+                self.tasks[index].set_flag("isFinishedDisplay", true);
+                self.tasks[index].set_integer("nFinishedDisplay", tick);
+                self.tasks[index].set_integer("nTicksSinceFinishedDisplay", 0);
+            }
+
+            return;
+        }
+
+        let finished = self.tasks[index]
+            .integers
+            .get("nFinishedDisplay")
+            .copied()
+            .unwrap_or(tick);
+
+        self.tasks[index].set_integer(
+            "nTicksSinceFinishedDisplay",
+            tick.saturating_sub(finished).max(0),
+        );
+    }
+}
+
+/// Stores one loaded `StatusMessage.Text` key as task text and script symbol.
+pub(in crate::flow) fn apply_status_message_text(
+    script: &mut ScriptRuntime<FlowScriptState>,
+    task: &mut FlowTask,
+    field_name: &str,
+    source: &str,
+) {
+    let key = format!("{}.{}", task.script_name, field_name);
+    let text = source.trim().to_owned();
+
+    script.set_global_symbol_ref(
+        &key,
+        Scalar::Text {
+            value: text.clone(),
+        }
+        .to_runtime_value(),
+    );
+    task.texts.insert(field_name.to_owned(), text);
+}
