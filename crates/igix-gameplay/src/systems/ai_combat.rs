@@ -2,7 +2,7 @@
 
 use crate::definitions::AiConfigProfile;
 
-use super::ai::AiAgent;
+use super::ai::{AiAgent, AiAgentState};
 
 /// 30 Hz reference tick rate used to convert authored seconds.
 const TICKS_PER_SECOND: f32 = 30.0;
@@ -50,6 +50,33 @@ impl AiCombatConfig {
             firing_hit_probability_max_range: profile.firing_hit_probability_max_range,
         }
     }
+}
+
+/// Applies one damage amount to an agent and returns whether it died.
+pub fn apply_agent_damage(agent: &mut AiAgent, damage: f32) -> bool {
+    if agent.state == AiAgentState::Dead {
+        return true;
+    }
+
+    let amount = if damage.is_finite() {
+        damage.max(0.0)
+    } else {
+        0.0
+    };
+
+    agent.health = (agent.health - amount).max(0.0);
+
+    if agent.health <= 0.0 {
+        agent.state = AiAgentState::Dead;
+        agent.ready_to_fire = false;
+        agent.clear_route();
+
+        return true;
+    }
+
+    agent.state = AiAgentState::Engage;
+
+    false
 }
 
 /// Authored weapon binding and mutable firing cadence state.

@@ -3,7 +3,9 @@
 mod ai;
 mod ai_agents;
 mod combat;
+mod missions;
 mod objects;
+mod player_combat;
 mod setup;
 
 use std::collections::BTreeMap;
@@ -28,7 +30,8 @@ use crate::systems::{
 };
 use ai::{apply_ai_actions, seed_ai_scripts};
 use ai_agents::mission_ai_agents;
-use setup::{active_difficulty, find_mission_path, initialize_mission, mission_spawn};
+use player_combat::PlayerCombat;
+use setup::{active_difficulty, initialize_mission};
 
 /// Output of one integrated gameplay update.
 #[derive(Debug, Clone, PartialEq)]
@@ -102,6 +105,9 @@ pub struct GameplaySession {
 
     /// Active player profile difficulty token used for AI config lookup.
     difficulty: String,
+
+    /// Player primary weapon runtime and reserve inventory.
+    player_combat: PlayerCombat,
 }
 
 impl GameplaySession {
@@ -116,6 +122,7 @@ impl GameplaySession {
         let mission = load_mission(root, mission_path)
             .map_err(|error| GameplayError::from_mission(&error))?;
         let difficulty = active_difficulty(root)?;
+        let player_combat = PlayerCombat::from_definitions(&definitions, &mission);
         let setup = initialize_mission(
             root,
             mission_path.as_str(),
@@ -146,6 +153,7 @@ impl GameplaySession {
             root: root.clone(),
             mission_rel: mission_path.as_str().to_owned(),
             difficulty,
+            player_combat,
         })
     }
 
@@ -299,6 +307,12 @@ impl GameplaySession {
 
         self.last_camera = player.camera;
 
+        if !self.flow.player_input_enabled() || player.hud.health <= 0.0 {
+            self.advance_player_weapon(&crate::player::PlayerInput::default(), world)?;
+        } else {
+            self.advance_player_weapon(active_input, world)?;
+        }
+
         let player_dead = player.hud.health <= 0.0;
 
         for record in &self.mission.human_players {
@@ -344,12 +358,18 @@ impl GameplaySession {
         }
     }
 
+    /// Clears round-scoped combat state and reinitializes player weapon data.
+    fn reset_transient_runtime(&mut self) {
+        self.effects = EffectRuntime::new();
+        self.mount = StationaryGunMount::detached();
+        self.player_combat = PlayerCombat::from_definitions(&self.definitions, &self.mission);
+    }
+
     /// Restarts flow, player, effects and AI scripts from mission start.
     pub fn retry(&mut self) {
         self.flow.restart();
         self.player = PlayerController::new(self.spawn_position, self.spawn_yaw);
-        self.effects = EffectRuntime::new();
-        self.mount = StationaryGunMount::detached();
+        self.reset_transient_runtime();
         self.ai = mission_ai_agents(
             &self.mission,
             self.spawn_position,
@@ -408,60 +428,5 @@ impl GameplaySession {
     #[must_use]
     pub fn mission_path(&self) -> &str {
         &self.mission_rel
-    }
-
-    /// Loads the manifest next mission when the current mission completed.
-    pub fn advance_mission(&mut self) -> Result<Option<MissionFlowOutcome>, GameplayError> {
-        let MissionFlowOutcome::Completed { next_mission_id } = self.flow.outcome() else {
-            return Ok(None);
-        };
-
-        if next_mission_id < 0 {
-            return Ok(None);
-        }
-
-        let Some(next_rel) = find_mission_path(&self.root, next_mission_id)? else {
-            return Err(GameplayError::without_offset(
-                crate::GameplayErrorKind::UnknownDefinition,
-                &self.mission_rel,
-                format!("manifest next mission id {next_mission_id} not found"),
-            ));
-        };
-        let next_path = MissionPath::parse(&next_rel).map_err(|error| {
-            GameplayError::without_offset(
-                crate::GameplayErrorKind::InvalidValue,
-                &next_rel,
-                error.to_string(),
-            )
-        })?;
-        let mission = load_mission(&self.root, &next_path)
-            .map_err(|error| GameplayError::from_mission(&error))?;
-        let (spawn_position, spawn_yaw) = mission_spawn(&mission);
-        let setup = initialize_mission(
-            &self.root,
-            next_path.as_str(),
-            &mission,
-            spawn_position,
-            spawn_yaw,
-            &self.definitions,
-            &self.difficulty,
-        )?;
-
-        self.mission = mission;
-        self.flow = setup.flow;
-        self.player = setup.player;
-        self.navigation = setup.navigation;
-        self.ai_templates = setup.ai.clone();
-        self.ai = setup.ai;
-        self.ai_scripts = setup.ai_scripts;
-        self.guard_spawns.clear();
-        self.effects = EffectRuntime::new();
-        self.mount = StationaryGunMount::detached();
-        self.spawn_position = spawn_position;
-        self.spawn_yaw = spawn_yaw;
-        self.last_camera = setup.last_camera;
-        self.mission_rel = next_rel;
-
-        Ok(Some(self.flow.outcome()))
     }
 }

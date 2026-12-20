@@ -2,7 +2,7 @@
 
 use bevy::input::ButtonInput;
 use bevy::input::mouse::AccumulatedMouseMotion;
-use bevy::prelude::{KeyCode, Res, ResMut, Resource, Time};
+use bevy::prelude::{KeyCode, MouseButton, Res, ResMut, Resource, Time};
 use igix_gameplay::GameplaySession;
 use igix_gameplay::flow::MissionFlowOutcome;
 use igix_gameplay::player::{CameraPose, CollisionWorld, PlayerInput};
@@ -87,6 +87,7 @@ impl ViewerGameplay {
 pub(crate) fn update_gameplay(
     gameplay: Option<ResMut<ViewerGameplay>>,
     keys: Res<ButtonInput<KeyCode>>,
+    mouse: Option<Res<ButtonInput<MouseButton>>>,
     motion: Res<AccumulatedMouseMotion>,
     state: Res<ViewerState>,
     time: Res<Time>,
@@ -118,7 +119,10 @@ pub(crate) fn update_gameplay(
         );
     }
 
-    let input = sample_input(&keys);
+    let fire = mouse
+        .as_deref()
+        .is_some_and(|buttons| buttons.pressed(MouseButton::Left));
+    let input = sample_input(&keys, fire && state.input.captured());
     let gameplay = &mut *gameplay;
 
     let _ = gameplay
@@ -156,8 +160,8 @@ fn handle_hotkeys(gameplay: &mut ViewerGameplay, keys: &ButtonInput<KeyCode>) {
     }
 }
 
-/// Samples keyboard keys into one deterministic player input snapshot.
-fn sample_input(keys: &ButtonInput<KeyCode>) -> PlayerInput {
+/// Samples keyboard and mouse input into one player input snapshot.
+fn sample_input(keys: &ButtonInput<KeyCode>, fire: bool) -> PlayerInput {
     PlayerInput {
         forward: keys.pressed(KeyCode::KeyW),
         backward: keys.pressed(KeyCode::KeyS),
@@ -166,5 +170,6 @@ fn sample_input(keys: &ButtonInput<KeyCode>) -> PlayerInput {
         jump: keys.just_pressed(KeyCode::Space),
         crouch: keys.pressed(KeyCode::ControlLeft) || keys.pressed(KeyCode::KeyC),
         interact: keys.pressed(KeyCode::KeyE),
+        fire,
     }
 }

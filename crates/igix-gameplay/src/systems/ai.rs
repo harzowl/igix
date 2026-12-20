@@ -150,6 +150,12 @@ pub struct AiAgent {
 
     /// Authored weapon binding and firing cadence state.
     pub combat: AiCombatState,
+
+    /// Current normalized actor health in `0..=max_health`.
+    pub health: f32,
+
+    /// Maximum normalized actor health from the human actor scale.
+    pub max_health: f32,
 }
 
 impl AiAgent {
@@ -187,6 +193,8 @@ impl AiAgent {
             patrol_path: Vec::new(),
             patrol_path_index: 0,
             combat: AiCombatState::default(),
+            health: 1.0,
+            max_health: 1.0,
         }
     }
 
@@ -225,6 +233,7 @@ impl AiAgent {
         self.patrol_path.clear();
         self.patrol_path_index = 0;
         self.combat.reset_transient();
+        self.health = self.max_health;
     }
 
     /// Stores one script-supplied movement destination.

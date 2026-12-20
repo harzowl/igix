@@ -25,11 +25,7 @@ pub(super) fn mission_ai_agents(
         .iter()
         .map(|record| (record.header.raw_task_index, record))
         .collect();
-    let guns: HashMap<usize, &GunRecord> = mission
-        .guns
-        .iter()
-        .map(|record| (record.header.raw_task_index, record))
-        .collect();
+    let guns = gun_map(mission);
 
     mission
         .human_ai
@@ -65,6 +61,15 @@ pub(super) fn mission_ai_agents(
 
             agent
         })
+        .collect()
+}
+
+/// Indexes mission gun child tasks by raw task index.
+pub(super) fn gun_map(mission: &MissionData) -> HashMap<usize, &GunRecord> {
+    mission
+        .guns
+        .iter()
+        .map(|record| (record.header.raw_task_index, record))
         .collect()
 }
 
@@ -153,7 +158,7 @@ fn primary_gun_for_soldier<'a>(
 }
 
 /// Recursively searches a task subtree for a non-empty primary gun record.
-fn find_primary_gun<'a>(
+pub(super) fn find_primary_gun<'a>(
     tree: &TaskTree,
     raw_index: usize,
     guns: &'a HashMap<usize, &'a GunRecord>,

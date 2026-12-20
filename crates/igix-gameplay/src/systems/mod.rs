@@ -12,7 +12,7 @@ mod navigation;
 mod vehicles;
 
 pub use ai::{AiAgent, AiAgentState, AiEvent, AiPerception};
-pub use ai_combat::{AiCombatConfig, AiCombatState, deterministic_unit};
+pub use ai_combat::{AiCombatConfig, AiCombatState, apply_agent_damage, deterministic_unit};
 pub use ai_script::{
     AiAction, AiActionTarget, AiScriptEventType, AiScriptRuntime, AiScriptSettings,
     verify_ai_script_file, verify_ai_scripts, verify_ai_scripts_with_globals,
