@@ -1,11 +1,12 @@
 //! Builds dynamic placement descriptors from extracted mission records.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use igix_core::EnginePosition;
 use igix_mission::{MissionData, StaticModelRecord};
 
+use crate::geometry::{SceneRotation, SceneTransform};
 use crate::model::{ModelLoad, ModelPlacement};
 
 use super::motion::{append_static_motion, append_trains};
@@ -39,6 +40,8 @@ pub(crate) fn build_dynamics(
 
     let trains = append_trains(&mut dynamic, models, placements);
 
+    append_dynamic_attachments(&mut dynamic, placements);
+
     dynamic.sort_by_key(|placement| placement.placement_index);
 
     SceneDynamics {
@@ -47,6 +50,81 @@ pub(crate) fn build_dynamics(
         placements: dynamic,
         trains,
     }
+}
+
+/// Appends attachments owned by dynamic roots so parts follow parent motion.
+fn append_dynamic_attachments(dynamic: &mut Vec<DynamicPlacement>, placements: &[ModelPlacement]) {
+    let roots: Vec<(usize, SceneTransform)> = dynamic
+        .iter()
+        .map(|placement| (placement.placement_index, placement.initial))
+        .collect();
+    let mut claimed: HashSet<usize> = dynamic
+        .iter()
+        .map(|placement| placement.placement_index)
+        .collect();
+
+    for (root_index, root_initial) in roots {
+        append_root_attachments(dynamic, placements, root_index, root_initial, &mut claimed);
+    }
+}
+
+/// Appends all attachments owned by one dynamic root placement.
+fn append_root_attachments(
+    dynamic: &mut Vec<DynamicPlacement>,
+    placements: &[ModelPlacement],
+    root_index: usize,
+    root_initial: SceneTransform,
+    claimed: &mut HashSet<usize>,
+) {
+    let root = &placements[root_index];
+
+    for (attachment_index, attachment) in placements.iter().enumerate() {
+        if attachment.attachment_path.is_empty()
+            || claimed.contains(&attachment_index)
+            || attachment.raw_task_index != root.raw_task_index
+            || attachment.model_instance_index != root.model_instance_index
+        {
+            continue;
+        }
+
+        let (local_translation, local_rotation) =
+            relative_child_transform(root_initial, attachment.transform);
+
+        claimed.insert(attachment_index);
+        dynamic.push(DynamicPlacement {
+            placement_index: attachment_index,
+            initial: attachment.transform,
+            behavior: PlacementBehavior::Attachment {
+                parent_index: root_index,
+                local_translation,
+                local_rotation,
+            },
+        });
+    }
+}
+
+/// Expresses one world child transform in one parent's local space.
+fn relative_child_transform(
+    parent: SceneTransform,
+    child: SceneTransform,
+) -> (igix_core::RenderPosition, SceneRotation) {
+    let rotation = parent.rotation;
+    let inverse = SceneRotation {
+        x: -rotation.x,
+        y: -rotation.y,
+        z: -rotation.z,
+        w: rotation.w,
+    };
+    let delta = igix_core::RenderPosition {
+        x: child.translation.x - parent.translation.x,
+        y: child.translation.y - parent.translation.y,
+        z: child.translation.z - parent.translation.z,
+    };
+
+    (
+        inverse.rotate_position(delta),
+        inverse.combined(child.rotation),
+    )
 }
 
 /// Appends character, vehicle, rotating-object and turret placements.

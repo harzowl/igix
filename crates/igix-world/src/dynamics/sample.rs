@@ -68,7 +68,7 @@ impl SceneDynamics {
                 PlacementBehavior::Turret { behavior } => {
                     Some(sample_turret(placement, behavior, viewer))
                 }
-                PlacementBehavior::Train => None,
+                PlacementBehavior::Train | PlacementBehavior::Attachment { .. } => None,
             };
 
             if let Some(update) = update {
@@ -77,6 +77,7 @@ impl SceneDynamics {
         }
 
         append_train_updates(self, time, &mut updates);
+        super::attachment::append_attachment_updates(self, &mut updates);
         updates.sort_by_key(|update| update.placement_index);
 
         updates
