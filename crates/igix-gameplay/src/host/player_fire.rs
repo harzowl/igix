@@ -38,6 +38,12 @@ pub(super) enum PlayerFireKind {
 
     /// Medipack health restore action.
     Medipack,
+
+    /// Armed proximity mine placement action.
+    Mine,
+
+    /// Direct-flight missile launch action.
+    Missile,
 }
 
 /// Reports whether the player weapon has a supported scripted firing path.
@@ -58,6 +64,14 @@ pub(super) fn weapon_fire_kind(weapon: &WeaponDefinition) -> Option<PlayerFireKi
 
         if task.eq_ignore_ascii_case("TASKTYPE_GRENADE") {
             return Some(PlayerFireKind::Grenade);
+        }
+
+        if task.eq_ignore_ascii_case("TASKTYPE_MINE") {
+            return Some(PlayerFireKind::Mine);
+        }
+
+        if task.eq_ignore_ascii_case("TASKTYPE_MISSILE") {
+            return Some(PlayerFireKind::Missile);
         }
     }
 
@@ -93,6 +107,16 @@ impl GameplaySession {
             }
             PlayerFireKind::Medipack => {
                 self.fire_player_medipack(&weapon);
+
+                Ok(())
+            }
+            PlayerFireKind::Mine => {
+                self.launch_player_mine(&weapon);
+
+                Ok(())
+            }
+            PlayerFireKind::Missile => {
+                self.launch_player_missile(&weapon);
 
                 Ok(())
             }

@@ -6,6 +6,7 @@ mod combat;
 mod missions;
 mod objects;
 mod player_combat;
+mod player_devices;
 mod player_fire;
 mod player_loadout;
 mod player_projectiles;
@@ -117,6 +118,12 @@ pub struct GameplaySession {
 
     /// In-flight player-thrown grenade-family projectiles.
     player_grenades: Vec<player_projectiles::PlayerGrenade>,
+
+    /// Deployed player proximity mines.
+    player_mines: Vec<player_devices::PlayerMine>,
+
+    /// In-flight player direct-flight missiles.
+    player_missiles: Vec<player_devices::PlayerMissile>,
 }
 
 impl GameplaySession {
@@ -166,6 +173,8 @@ impl GameplaySession {
             player_combat,
             player_combat_template,
             player_grenades: Vec::new(),
+            player_mines: Vec::new(),
+            player_missiles: Vec::new(),
         })
     }
 
@@ -332,6 +341,7 @@ impl GameplaySession {
         }
 
         self.advance_player_grenades(delta, world)?;
+        self.advance_player_devices(delta, world)?;
 
         let player_dead = self.player.health() <= 0.0;
 
@@ -384,6 +394,8 @@ impl GameplaySession {
         self.mount = StationaryGunMount::detached();
         self.player_combat = self.player_combat_template.clone();
         self.player_grenades.clear();
+        self.player_mines.clear();
+        self.player_missiles.clear();
     }
 
     /// Restarts flow, player, effects and AI scripts from mission start.
