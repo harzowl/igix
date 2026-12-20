@@ -12,6 +12,7 @@ mod baked_light;
 mod dynamics;
 mod error;
 mod geometry;
+mod hud;
 mod lighting;
 mod material;
 mod model;
@@ -31,6 +32,7 @@ pub use geometry::{
     AxisAlignedBounds, ProvisionalMarker, SceneDirection, SceneNormal, SceneRotation,
     SceneTransform,
 };
+pub use hud::HudScene;
 pub use lighting::{
     DirectionalLightState, GlobalLightBaseState, LightingScene, StaticLightCategory,
 };

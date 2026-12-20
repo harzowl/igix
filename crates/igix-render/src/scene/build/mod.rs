@@ -12,8 +12,10 @@ pub(crate) use terrain::build_terrain_groups;
 use igix_world::WorldScene;
 
 use crate::camera::{CameraSnapshot, spawn_camera_transform};
+use crate::image::texture_to_image;
 use crate::material::{ModelLighting, TerrainFog};
 use crate::scene::RenderSceneData;
+use crate::scene::data::HudSpriteImages;
 use crate::scene::data::{SceneAssets, ScenePlan, TerrainRuntimePlan, TerrainTextureOffsets};
 use crate::scene::stats::RenderStats;
 
@@ -31,6 +33,7 @@ pub(crate) fn build_scene(world: &WorldScene) -> RenderSceneData {
     let sky = sky::build_sky(world, &textures);
     let stats = build_stats(world, &textures, &models, &terrain, &sky);
     let terrain_runtime = build_terrain_runtime(world, &textures);
+    let hud_sprites = build_hud_sprites(world);
     let plan = ScenePlan {
         model_batches: models.batches,
         model_atlas_index: textures.model_atlas_index(),
@@ -58,7 +61,19 @@ pub(crate) fn build_scene(world: &WorldScene) -> RenderSceneData {
         assets: Some(assets),
         plan,
         terrain_runtime,
+        hud_sprites,
     }
+}
+
+/// Converts decoded retail status-screen sprites into CPU images.
+fn build_hud_sprites(world: &WorldScene) -> Option<HudSpriteImages> {
+    let background = world.hud.powerbar_background.as_ref()?;
+    let fill = world.hud.powerbar.as_ref()?;
+
+    Some(HudSpriteImages {
+        background: texture_to_image(background),
+        fill: texture_to_image(fill),
+    })
 }
 
 /// Builds structural scene counters for diagnostics and tests.

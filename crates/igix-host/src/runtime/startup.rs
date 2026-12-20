@@ -3,7 +3,9 @@
 use bevy::asset::AssetServer;
 use bevy::camera::{ClearColorConfig, CompositingSpace};
 use bevy::core_pipeline::tonemapping::{DebandDither, Tonemapping};
+use bevy::image::Image;
 use bevy::math::Vec2;
+use bevy::prelude::Assets;
 use bevy::prelude::{
     Camera, Camera3d, Commands, Entity, Handle, Node, PositionType, Res, ResMut, Single, Text,
     TextColor, TextFont, TextShadow, UiRect, UiTargetCamera, Visibility, With, px,
@@ -46,12 +48,14 @@ pub(crate) fn spawn_viewer_scene(
     state: Res<ViewerState>,
     scene: Res<RenderSceneData>,
     asset_server: Res<AssetServer>,
+    mut images: ResMut<Assets<Image>>,
 ) {
     let camera = spawn_camera(&mut commands, &state, &scene);
     let english_primary = asset_server.load::<Font>(HUD_ALEXANDRIA_FONT_ASSET);
     let other_language_primary = asset_server.load::<Font>(HUD_KELLY_SLAB_FONT_ASSET);
     let secondary = asset_server.load::<Font>(HUD_ARIMO_FONT_ASSET);
 
+    crate::gameplay_hud::spawn_gameplay_hud(&mut commands, camera, &scene, &mut images);
     crate::pause_ui::spawn_pause_menu(
         &mut commands,
         camera,

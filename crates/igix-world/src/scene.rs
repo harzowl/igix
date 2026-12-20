@@ -164,6 +164,9 @@ pub struct WorldScene {
 
     /// Runtime animation, look-aiming, patrol and vehicle/train motion data.
     pub dynamics: crate::SceneDynamics,
+
+    /// Decoded status-screen HUD sprites for the gameplay overlay.
+    pub hud: crate::HudScene,
 }
 
 impl WorldScene {
@@ -219,6 +222,7 @@ pub fn build_world(root: &DataRoot, mission: &MissionData) -> Result<WorldScene,
     );
 
     let dynamics = crate::dynamics::build_dynamics(mission, &models, &models.placements);
+    let hud = crate::hud::load_hud_scene(root);
 
     let stats = assemble_stats(mission, &terrain, &models, &sky, lightmaps.len());
 
@@ -239,6 +243,7 @@ pub fn build_world(root: &DataRoot, mission: &MissionData) -> Result<WorldScene,
         lighting,
         stats,
         dynamics,
+        hud,
     })
 }
 

@@ -10,6 +10,7 @@ use igix_world::{ProvisionalMarker, SceneColor, WorldScene};
 use crate::camera::CameraSnapshot;
 
 pub(crate) use build::build_terrain_groups;
+pub use data::HudSpriteImages;
 pub(crate) use data::{
     CloudLayerPlan, DynamicPlacementPlan, ModelBatchPlan, SceneAssets, ScenePlan, SkyPlan,
     TerrainDrawPlan, TerrainRuntimePlan, initial_cloud_uniform, scene_colour_rgb,
@@ -44,6 +45,9 @@ pub struct RenderSceneData {
 
     /// Terrain runtime source and texture offsets for camera-driven rebuilds.
     pub(crate) terrain_runtime: TerrainRuntimePlan,
+
+    /// Decoded status-screen HUD sprite textures when the mission data carries them.
+    hud_sprites: Option<HudSpriteImages>,
 }
 
 impl RenderSceneData {
@@ -63,6 +67,12 @@ impl RenderSceneData {
     #[must_use]
     pub fn stats(&self) -> RenderStats {
         self.stats
+    }
+
+    /// Returns decoded HUD sprite textures ready for Bevy image insertion.
+    #[must_use]
+    pub fn hud_sprites(&self) -> Option<&HudSpriteImages> {
+        self.hud_sprites.as_ref()
     }
 
     /// Returns the display-space clear colour from the mission sky task.
