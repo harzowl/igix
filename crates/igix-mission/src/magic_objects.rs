@@ -2,9 +2,10 @@
 
 use igix_assets::{AssetErrorKind, DataRoot};
 use igix_formats_qvm::QvmFile;
-use igix_qvm::{RecordedCall, ScriptRuntime, Value};
+use igix_qvm::{BootstrapError, RecordedCall, ScriptRuntime, Value, VmArguments};
 
 use crate::error::{MissionError, MissionErrorKind};
+use crate::script::{FailureState, evaluate_call, fail_callback};
 use crate::value::value_string;
 
 /// Logical path of the global magic-object definition script.
@@ -41,30 +42,61 @@ pub fn load_magic_object_config(
     };
     let script = QvmFile::parse(&bytes)
         .map_err(|error| MissionError::from_qvm(MAGIC_OBJECT_SCRIPT, &error))?;
-    let mut host = ScriptRuntime::new(());
+    let mut host = ScriptRuntime::new(MagicState::default());
 
-    host.registry_mut()
-        .register_recording_function("DefineMagicObj")
-        .map_err(|error| MissionError::from_bootstrap(&error))?;
-    host.run(MAGIC_OBJECT_SCRIPT, &script)
-        .map_err(|error| MissionError::from_bootstrap(&error))?;
+    register_magic_binding(&mut host).map_err(|error| MissionError::from_bootstrap(&error))?;
 
-    extract_magic_objects(host.recorded_calls())
-}
+    let result = host.run(MAGIC_OBJECT_SCRIPT, &script);
 
-/// Extracts all `DefineMagicObj` calls in recording order.
-fn extract_magic_objects(
-    calls: &[RecordedCall],
-) -> Result<Vec<MagicObjectDefinition>, MissionError> {
-    let mut definitions = Vec::new();
-
-    for call in calls {
-        if call.name == "DefineMagicObj" {
-            definitions.push(parse_magic_object(call)?);
-        }
+    if let Some(error) = host.state_mut().failure.take() {
+        return Err(error);
     }
 
-    Ok(definitions)
+    result.map_err(|error| MissionError::from_bootstrap(&error))?;
+
+    Ok(host.into_state().definitions)
+}
+
+/// Mutable state accumulated by the magic-object definition binding.
+#[derive(Default)]
+struct MagicState {
+    /// Parsed definitions in callback order.
+    definitions: Vec<MagicObjectDefinition>,
+
+    /// First domain error raised by the native callback.
+    failure: Option<MissionError>,
+}
+
+/// Registers the native `DefineMagicObj` callback.
+fn register_magic_binding(runtime: &mut ScriptRuntime<MagicState>) -> Result<(), BootstrapError> {
+    runtime
+        .registry_mut()
+        .register_function("DefineMagicObj", handle_define_magic)
+}
+
+/// Handles one `DefineMagicObj` callback into definition state.
+fn handle_define_magic(
+    runtime: &mut ScriptRuntime<MagicState>,
+    arguments: &mut VmArguments<'_>,
+) -> Result<Value, BootstrapError> {
+    let result = evaluate_call(runtime, arguments).and_then(|call| parse_magic_object(&call));
+
+    match result {
+        Ok(definition) => {
+            runtime.state_mut().definitions.push(definition);
+
+            Ok(Value::Unit)
+        }
+        Err(error) => fail_callback(runtime, error),
+    }
+}
+
+impl FailureState for MagicState {
+    fn record_failure(&mut self, error: MissionError) {
+        if self.failure.is_none() {
+            self.failure = Some(error);
+        }
+    }
 }
 
 /// Validates and projects one `DefineMagicObj` callback.
@@ -148,7 +180,7 @@ mod tests {
             },
             Value::Int { value: 3 },
         ]);
-        let extracted = extract_magic_objects(&[valid]).expect("valid definition");
+        let extracted = [parse_magic_object(&valid).expect("valid definition")];
 
         assert_eq!(extracted.len(), 1);
         assert_eq!(extracted[0].part_name, "400_17_1");
@@ -160,7 +192,7 @@ mod tests {
             text: "only".to_owned(),
         }]);
         assert_eq!(
-            extract_magic_objects(&[short])
+            parse_magic_object(&short)
                 .expect_err("short callback")
                 .kind(),
             MissionErrorKind::MalformedCallback
@@ -176,7 +208,7 @@ mod tests {
             Value::Float { value: 1.0 },
         ]);
         assert_eq!(
-            extract_magic_objects(&[bad_type])
+            parse_magic_object(&bad_type)
                 .expect_err("bad task type")
                 .kind(),
             MissionErrorKind::InvalidValue

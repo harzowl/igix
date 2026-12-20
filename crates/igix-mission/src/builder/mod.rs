@@ -12,7 +12,7 @@ use crate::environment::{
     extract_terrain_lightmap, extract_texture_modifier,
 };
 use crate::error::{MissionError, MissionErrorKind};
-use crate::extractor::{MissionData, MissionManifest, RawTask};
+use crate::extractor::{MissionData, MissionManifest, RawTask, parse_define_mission};
 use crate::lighting::{
     DirlightKeyframeRecord, DirlightRecord, GlobalLightKeyframeRecord, GlobalLightRecord,
     LightmapInfoRecord, extract_dirlight, extract_dirlight_keyframe, extract_global_light,
@@ -34,11 +34,14 @@ use crate::value::{TaskHeader, value_int, value_string};
 
 /// Incremental extractor state collecting typed projections and raw records.
 pub(crate) struct Builder {
-    /// Confirmed manifest metadata with pending raw fields.
-    manifest: MissionManifest,
+    /// Confirmed manifest metadata with pending raw fields once defined.
+    manifest: Option<MissionManifest>,
 
-    /// Parsed declaration metadata validated before task projection.
+    /// Parsed declaration metadata validated during callback handling.
     declarations: Vec<TaskDeclaration>,
+
+    /// First domain error raised by a native mission callback.
+    failure: Option<MissionError>,
 
     /// Every lossless Task_New record in recording order.
     raw_tasks: Vec<RawTask>,
@@ -141,11 +144,12 @@ pub(crate) struct Builder {
 }
 
 impl Builder {
-    /// Creates empty extraction state with validated metadata.
-    pub(crate) fn new(manifest: MissionManifest, declarations: Vec<TaskDeclaration>) -> Self {
+    /// Creates empty extraction state ready for native callback updates.
+    pub(crate) fn new() -> Self {
         Self {
-            manifest,
-            declarations,
+            manifest: None,
+            declarations: Vec::new(),
+            failure: None,
             raw_tasks: Vec::new(),
             task_ids: HashSet::new(),
             tile_map_ids: HashSet::new(),
@@ -182,10 +186,55 @@ impl Builder {
         }
     }
 
-    /// Processes one recorded call during the extraction pass.
+    /// Records one domain failure without overwriting an earlier one.
+    pub(crate) fn record_failure(&mut self, error: MissionError) {
+        if self.failure.is_none() {
+            self.failure = Some(error);
+        }
+    }
+
+    /// Takes the first recorded failure for loader reporting.
+    pub(crate) fn take_pending_failure(&mut self) -> Option<MissionError> {
+        self.failure.take()
+    }
+
+    /// Returns the confirmed mission manifest when already defined.
+    pub(crate) fn manifest(&self) -> Option<&MissionManifest> {
+        self.manifest.as_ref()
+    }
+
+    /// Handles one `DefineMission` callback into builder state.
+    pub(crate) fn set_manifest(&mut self, call: &RecordedCall) -> Result<(), MissionError> {
+        let manifest = parse_define_mission(call)?;
+
+        if self.manifest.is_some() {
+            return Err(MissionError::at(
+                MissionErrorKind::DuplicateMissionDefinition,
+                &call.script,
+                call.pc,
+                "second DefineMission callback recorded",
+            ));
+        }
+
+        self.manifest = Some(manifest);
+
+        Ok(())
+    }
+
+    /// Handles one `Task_DeclareParameters` callback into builder state.
+    pub(crate) fn add_declaration(&mut self, call: &RecordedCall) -> Result<(), MissionError> {
+        let declaration = crate::schema::parse_declaration(call)?;
+
+        self.declarations.push(declaration);
+
+        Ok(())
+    }
+
+    /// Processes one call for compatibility helpers and native callback state.
     pub(crate) fn add_call(&mut self, call: &RecordedCall) -> Result<(), MissionError> {
         match call.name.as_str() {
-            "DefineMission" | "Task_DeclareParameters" => Ok(()),
+            "DefineMission" => self.set_manifest(call),
+            "Task_DeclareParameters" => self.add_declaration(call),
             "Task_New" => self.add_task(call),
             "CreateTerrainTileMap" => self.add_tile_map(call),
             "CreateTerrainMaterial" => self.add_material(call),
@@ -193,10 +242,22 @@ impl Builder {
         }
     }
 
-    /// Finalizes the collected extraction state.
-    pub(crate) fn finish(self) -> MissionData {
-        MissionData {
-            manifest: self.manifest,
+    /// Finalizes the collected extraction state and requires a manifest.
+    pub(crate) fn finish(mut self) -> Result<MissionData, MissionError> {
+        if let Some(error) = self.take_pending_failure() {
+            return Err(error);
+        }
+
+        let manifest = self.manifest.take().ok_or_else(|| {
+            MissionError::without_offset(
+                MissionErrorKind::MissingMissionDefinition,
+                "bootstrap",
+                "no DefineMission callback recorded",
+            )
+        })?;
+
+        Ok(MissionData {
+            manifest,
             declarations: self.declarations,
             raw_tasks: self.raw_tasks,
             buildings: self.buildings,
@@ -228,11 +289,11 @@ impl Builder {
             patrol_paths: self.patrol_paths,
             patrol_commands: self.patrol_commands,
             human_ai: self.human_ai,
-        }
+        })
     }
 
     /// Parses one Task_New, retains its raw record and builds any typed projection.
-    fn add_task(&mut self, call: &RecordedCall) -> Result<(), MissionError> {
+    pub(crate) fn add_task(&mut self, call: &RecordedCall) -> Result<(), MissionError> {
         let (task_id, type_name, script_name) = task_header(call)?;
 
         if task_id >= 0 && !self.task_ids.insert(task_id) {
@@ -345,7 +406,7 @@ impl Builder {
     }
 
     /// Adds one terrain tile map while rejecting duplicate table indices.
-    fn add_tile_map(&mut self, call: &RecordedCall) -> Result<(), MissionError> {
+    pub(crate) fn add_tile_map(&mut self, call: &RecordedCall) -> Result<(), MissionError> {
         let tile_map = extract_tile_map(call)?;
 
         if !self.tile_map_ids.insert(tile_map.tile_set_index) {
@@ -363,7 +424,7 @@ impl Builder {
     }
 
     /// Adds one terrain material while rejecting duplicate table indices.
-    fn add_material(&mut self, call: &RecordedCall) -> Result<(), MissionError> {
+    pub(crate) fn add_material(&mut self, call: &RecordedCall) -> Result<(), MissionError> {
         let material = extract_material(call)?;
 
         if !self.material_ids.insert(material.material_index) {

@@ -12,7 +12,7 @@ use crate::lighting::{
     LightmapInfoRecord,
 };
 use crate::placements::{Building, Door, EditRigidObj, HumanPlayerSpawn};
-use crate::schema::{TaskDeclaration, parse_declaration};
+use crate::schema::TaskDeclaration;
 use crate::static_objects::{
     ExplodeObjectRecord, FenceRecord, SecurityCameraRecord, SplineObjRecord,
     SplineObjWaypointRecord, StaticModelRecord, SwitchRecord, TerminalRecord, WireRecord,
@@ -182,15 +182,13 @@ pub struct MissionData {
 impl MissionData {
     /// Extracts typed and raw mission records from recorded bootstrap calls.
     pub fn extract(calls: &[RecordedCall]) -> Result<Self, MissionError> {
-        let manifest = extract_manifest(calls)?;
-        let declarations = extract_declarations(calls)?;
-        let mut builder = Builder::new(manifest, declarations);
+        let mut builder = Builder::new();
 
         for call in calls {
             builder.add_call(call)?;
         }
 
-        Ok(builder.finish())
+        builder.finish()
     }
 
     /// Returns one raw task by its stable index.
@@ -314,17 +312,4 @@ fn parse_manifest_paths(
     }
 
     Ok((level_resource_path, common_resource_path))
-}
-
-/// Parses and validates all declaration metadata before task extraction.
-fn extract_declarations(calls: &[RecordedCall]) -> Result<Vec<TaskDeclaration>, MissionError> {
-    let mut declarations = Vec::new();
-
-    for call in calls {
-        if call.name == "Task_DeclareParameters" {
-            declarations.push(parse_declaration(call)?);
-        }
-    }
-
-    Ok(declarations)
 }
