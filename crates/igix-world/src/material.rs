@@ -140,6 +140,12 @@ impl TextureSampler {
         Self::linear(TextureAddressMode::ClampToEdge)
     }
 
+    /// Returns the clamped linear-filtered sprite and HUD sampler.
+    #[must_use]
+    pub fn sprite() -> Self {
+        Self::linear(TextureAddressMode::ClampToEdge)
+    }
+
     /// Builds the linear min/mag/mip filter pair with one address mode on both axes.
     fn linear(address: TextureAddressMode) -> Self {
         Self {

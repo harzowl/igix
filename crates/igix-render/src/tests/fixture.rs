@@ -69,6 +69,7 @@ pub(crate) fn synthetic_scene() -> WorldScene {
         lighting: lighting_scene(),
         stats: WorldStats::default(),
         dynamics: igix_world::SceneDynamics::default(),
+        hud: igix_world::HudScene::default(),
     }
 }
 

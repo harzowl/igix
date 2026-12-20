@@ -1863,6 +1863,31 @@ provisional_notes = [
 
 
 [[capability]]
+id = "viewer.gameplay_health_hud"
+title = "Retail bottom-left health silhouette HUD"
+area = "viewer"
+status = "provisional"
+summary = "Decode the retail status-screen powerbar sprites and render the green ring/bracket with an orange striped figure cropped vertically by the live player health ratio."
+source_refs = ["research:171", "research:166", "issue:210"]
+implementation = [
+  "crates/igix-world/src/hud.rs",
+  "crates/igix-world/src/scene.rs",
+  "crates/igix-render/src/scene/data.rs",
+  "crates/igix-render/src/scene/build/mod.rs",
+  "crates/igix-host/src/gameplay_hud.rs",
+  "crates/igix-host/src/runtime/startup.rs",
+  "crates/igix-host/src/runtime/mod.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-host/src/tests/gameplay_hud.rs::health_fill_crops_vertically_from_the_top_by_health_fraction" },
+  { tier = "corpus", reference = "crates/igix-world/tests/hud_corpus.rs::level1_status_hud_sprites_match_retail_dimensions" },
+  { tier = "corpus", reference = "crates/igix/tests/corpus.rs::level1_host_summary_and_texture_archives_match_invariants" },
+]
+provisional_notes = [
+  "Sprites load from screens/game/status/status.res and use the recovered 6.25% width / 89.5833% height anchor with the bottom-anchored health crop formula; exact screen scaling, sprite tint/alpha and the remaining weapon/ammo/action HUD widgets remain provisional until maintainer playtest.",
+]
+
+[[capability]]
 id = "viewer.pause_menu"
 title = "Retail-style in-mission pause menu"
 area = "viewer"

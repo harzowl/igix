@@ -2,6 +2,7 @@
 
 mod camera;
 mod fixture;
+mod gameplay_hud;
 mod hud;
 mod input;
 mod pause;

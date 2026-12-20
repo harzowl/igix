@@ -1,0 +1,29 @@
+//! Bottom-left health silhouette layout tests.
+
+use bevy::math::Vec2;
+
+use crate::gameplay_hud::health_fill_layout;
+
+#[test]
+fn health_fill_crops_vertically_from_the_top_by_health_fraction() {
+    let full = health_fill_layout(1.0);
+
+    assert_eq!(full.height, 70.0);
+    assert_eq!(full.rect_top, 0.0);
+    assert_eq!(full.translation, Vec2::new(-13.5, -37.0));
+
+    let half = health_fill_layout(0.5);
+
+    assert_eq!(half.height, 35.0);
+    assert_eq!(half.rect_top, 35.0);
+    assert_eq!(half.translation, Vec2::new(-13.5, -2.0));
+
+    let empty = health_fill_layout(0.0);
+
+    assert_eq!(empty.height, 0.0);
+    assert_eq!(empty.rect_top, 70.0);
+    assert_eq!(empty.translation, Vec2::new(-13.5, 33.0));
+
+    assert_eq!(health_fill_layout(2.0), full);
+    assert_eq!(health_fill_layout(-1.0), empty);
+}

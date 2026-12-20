@@ -61,6 +61,7 @@ pub(crate) fn world() -> WorldScene {
         lighting: lighting(),
         stats,
         dynamics: igix_world::SceneDynamics::default(),
+        hud: igix_world::HudScene::default(),
     }
 }
 

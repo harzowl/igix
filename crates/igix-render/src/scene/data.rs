@@ -10,6 +10,16 @@ use igix_world::{
 
 use crate::material::{CloudUniform, ModelLighting, TerrainFog};
 
+/// Upload-ready CPU textures for the bottom-left retail health HUD.
+#[derive(Debug, Clone)]
+pub struct HudSpriteImages {
+    /// Green silhouette outline, circular ring and ticked bracket background.
+    pub background: Image,
+
+    /// Orange striped human figure fill cropped vertically by health fraction.
+    pub fill: Image,
+}
+
 /// CPU Bevy assets built from a static world before plugin startup.
 #[derive(Debug, Clone)]
 pub(crate) struct SceneAssets {

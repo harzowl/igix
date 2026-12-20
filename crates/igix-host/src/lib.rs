@@ -11,6 +11,7 @@
 mod camera;
 mod error;
 mod gameplay;
+mod gameplay_hud;
 mod hud;
 mod input;
 mod pause;

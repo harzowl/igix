@@ -43,7 +43,15 @@ fn level1_host_summary_and_texture_archives_match_invariants() {
     let world = load_world(&root, &mission).expect("level1 static world");
     let render_scene = RenderSceneData::from_world(&world);
     let render_stats = render_scene.stats();
+    let hud_sprites = render_scene
+        .hud_sprites()
+        .expect("decoded status HUD sprites");
 
+    assert_eq!(hud_sprites.background.texture_descriptor.size.width, 64);
+    assert_eq!(hud_sprites.background.texture_descriptor.size.height, 78);
+    assert_eq!(hud_sprites.fill.texture_descriptor.size.width, 23);
+    assert_eq!(hud_sprites.fill.texture_descriptor.size.height, 70);
+    assert!(world.hud.has_health_sprites());
     assert!(world.stats.loaded_model_count > 0);
     assert!(world.stats.loaded_texture_count > 0);
     assert!(world.stats.loaded_mesh_section_count > 0);
