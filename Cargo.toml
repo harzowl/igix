@@ -34,7 +34,7 @@ repository = "https://github.com/harzowl/igix"
 
 [workspace.dependencies]
 bevy = { version = "0.20.1", default-features = false }
-agent-config = { version = "0.1.0", path = "docs/repo-kit/helpers/rust/agent-config" }
+repo-tools = { version = "0.1.0", path = "docs/repo-kit/helpers/rust/repo-tools" }
 serde = { version = "1", features = ["derive"] }
 serial_test = "3"
 tracing = "0.1"

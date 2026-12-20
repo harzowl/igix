@@ -7,7 +7,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-agent-config.workspace = true
+repo-tools.workspace = true
 serde.workspace = true
 
 [dev-dependencies]
