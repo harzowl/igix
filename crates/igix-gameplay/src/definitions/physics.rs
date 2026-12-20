@@ -194,15 +194,23 @@ fn parse_bones(
     Ok(bones)
 }
 
+/// Runs every physics-object definition script on one shared definition runtime.
+pub(crate) fn load_physics_objects(
+    runtime: &mut DefinitionRuntime,
+    root: &DataRoot,
+) -> Result<Vec<PhysicsObjectDefinition>, GameplayError> {
+    for logical in list_script_files(root, "physicsobj")? {
+        run_definition_script(runtime, root, &logical)?;
+    }
+
+    Ok(std::mem::take(&mut runtime.state_mut().physics_objects))
+}
+
 /// Loads every physics-object definition script under `physicsobj`.
 pub fn load_physics_definitions(
     root: &DataRoot,
 ) -> Result<Vec<PhysicsObjectDefinition>, GameplayError> {
     let mut runtime = definition_runtime()?;
 
-    for logical in list_script_files(root, "physicsobj")? {
-        run_definition_script(&mut runtime, root, &logical)?;
-    }
-
-    Ok(std::mem::take(&mut runtime.state_mut().physics_objects))
+    load_physics_objects(&mut runtime, root)
 }

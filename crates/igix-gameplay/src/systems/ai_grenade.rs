@@ -1,20 +1,79 @@
-//! Authored AI grenade throw scheduling and fuse timing.
+//! Authored AI grenade throw scheduling, ballistic flight and fuse timing.
 
-use crate::player::WorldVector;
+use crate::player::{CollisionWorld, WorldVector};
 
 use super::ai::AiAgent;
 use super::ai_combat::{AiCombatConfig, delay_ticks, deterministic_unit};
 use super::ai_types::AiAgentState;
 
+/// 30 Hz reference tick duration used by projectile integration.
+const TICK_SECONDS: f64 = 1.0 / 30.0;
+
+/// Engine gravitational acceleration in metres per second squared.
+const DEFAULT_GRAVITY: f64 = 9.8;
+
+/// Fraction of normal speed retained after a grenade surface impact.
+const DEFAULT_RESTITUTION: f64 = 0.35;
+
+/// Fraction of tangential speed retained after a grenade surface impact.
+const DEFAULT_FRICTION: f64 = 0.65;
+
+/// Smallest speed treated as a resting grenade.
+const DEFAULT_SLEEP_SPEED: f64 = 0.05;
+
+/// Minimum segment hit distance accepted to ignore a start point on a surface.
+const MIN_HIT_DISTANCE: f64 = 1.0e-5;
+
+/// Resolved grenade collision parameters from loaded physics definitions.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GrenadePhysics {
+    /// Gravitational acceleration in metres per second squared.
+    pub gravity: f64,
+
+    /// Fraction of normal velocity retained by a bounce.
+    pub restitution: f64,
+
+    /// Fraction of tangential velocity retained by a surface impact.
+    pub friction: f64,
+
+    /// Collision skin radius in metres.
+    pub radius: f64,
+
+    /// Maximum surface impacts before the projectile comes to rest.
+    pub max_bounces: u32,
+
+    /// Speed at or below which the projectile is treated as resting.
+    pub sleep_speed: f64,
+}
+
+impl Default for GrenadePhysics {
+    /// Builds provisional engine collision parameters when scripts omit a profile.
+    fn default() -> Self {
+        Self {
+            gravity: DEFAULT_GRAVITY,
+            restitution: DEFAULT_RESTITUTION,
+            friction: DEFAULT_FRICTION,
+            radius: 0.05,
+            max_bounces: 3,
+            sleep_speed: DEFAULT_SLEEP_SPEED,
+        }
+    }
+}
+
 /// Scheduled grenade explosion emitted when an authored fuse elapses.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AiGrenadeExplosion {
-    /// Target world position chosen when the grenade was thrown.
-    pub target: WorldVector,
+    /// Actual world position where the fuse expired.
+    pub position: WorldVector,
 }
 
-/// Advances authored grenade throw and fuse timers for one agent tick.
-pub fn advance_grenade(agent: &mut AiAgent, reloading: bool) -> Option<AiGrenadeExplosion> {
+/// Advances authored grenade throw, ballistic flight and fuse timers for one agent tick.
+pub fn advance_grenade(
+    agent: &mut AiAgent,
+    reloading: bool,
+    world: &CollisionWorld,
+    physics: &GrenadePhysics,
+) -> Option<AiGrenadeExplosion> {
     if agent.state == AiAgentState::Dead {
         return None;
     }
@@ -24,14 +83,11 @@ pub fn advance_grenade(agent: &mut AiAgent, reloading: bool) -> Option<AiGrenade
     }
 
     if agent.combat.grenade_fuse_ticks > 0 {
+        step_projectile(agent, world, physics);
         agent.combat.grenade_fuse_ticks -= 1;
 
         if agent.combat.grenade_fuse_ticks == 0 {
-            return agent
-                .combat
-                .grenade_target
-                .take()
-                .map(|target| AiGrenadeExplosion { target });
+            return detonate(agent);
         }
 
         return None;
@@ -41,11 +97,15 @@ pub fn advance_grenade(agent: &mut AiAgent, reloading: bool) -> Option<AiGrenade
         return None;
     }
 
-    try_schedule_grenade(agent, reloading)
+    try_schedule_grenade(agent, reloading, physics)
 }
 
-/// Rolls an authored grenade throw and starts its fuse when eligible.
-fn try_schedule_grenade(agent: &mut AiAgent, reloading: bool) -> Option<AiGrenadeExplosion> {
+/// Rolls an authored grenade throw and starts its ballistic projectile and fuse.
+fn try_schedule_grenade(
+    agent: &mut AiAgent,
+    reloading: bool,
+    physics: &GrenadePhysics,
+) -> Option<AiGrenadeExplosion> {
     let config = agent.combat.config?;
     let target = agent.target_position?;
     let probability = throw_probability(&config, reloading);
@@ -73,16 +133,109 @@ fn try_schedule_grenade(agent: &mut AiAgent, reloading: bool) -> Option<AiGrenad
     }
 
     let (flight, fuse) = grenade_timings(&config, agent.id as u32, counter);
+    let origin = agent.position;
+    let velocity = launch_velocity(origin, target, flight, physics.gravity);
 
     agent.combat.grenades_thrown = agent.combat.grenades_thrown.wrapping_add(1);
-    agent.combat.grenade_origin = Some(agent.position);
+    agent.combat.grenade_origin = Some(origin);
     agent.combat.grenade_target = Some(target);
+    agent.combat.grenade_position = Some(origin);
+    agent.combat.grenade_velocity = Some(velocity);
+    agent.combat.grenade_bounces = 0;
     agent.combat.grenade_fuse_total_ticks = fuse;
     agent.combat.grenade_flight_ticks = flight;
     agent.combat.grenade_fuse_ticks = fuse;
     agent.combat.grenade_cooldown_ticks = fuse;
 
     None
+}
+
+/// Computes initial ballistic velocity that reaches a target at the authored flight time.
+fn launch_velocity(
+    origin: WorldVector,
+    target: WorldVector,
+    flight_ticks: i32,
+    gravity: f64,
+) -> WorldVector {
+    let seconds = f64::from(flight_ticks.max(1)) * TICK_SECONDS;
+    let delta = target.minus(origin);
+    let vertical = (delta.y + 0.5 * gravity * seconds * seconds) / seconds;
+
+    WorldVector::new(delta.x / seconds, vertical, delta.z / seconds)
+}
+
+/// Advances one in-flight grenade segment against world collision surfaces.
+fn step_projectile(agent: &mut AiAgent, world: &CollisionWorld, physics: &GrenadePhysics) {
+    let (Some(position), Some(velocity)) =
+        (agent.combat.grenade_position, agent.combat.grenade_velocity)
+    else {
+        return;
+    };
+
+    if velocity.length() <= physics.sleep_speed {
+        return;
+    }
+
+    let gravity = WorldVector::new(0.0, -physics.gravity.max(0.0), 0.0);
+    let next_velocity = velocity.offset_by(gravity.scale(TICK_SECONDS));
+    let next_position = position.offset_by(next_velocity.scale(TICK_SECONDS));
+
+    if let Some(hit) = world
+        .segment_hit(position, next_position)
+        .filter(|hit| hit.distance > MIN_HIT_DISTANCE || next_velocity.dot(hit.normal) < 0.0)
+    {
+        bounce_off_surface(agent, hit.point, hit.normal, next_velocity, physics);
+    } else {
+        agent.combat.grenade_position = Some(next_position);
+        agent.combat.grenade_velocity = Some(next_velocity);
+    }
+}
+
+/// Reflects projectile velocity off one surface hit and advances its bounce count.
+fn bounce_off_surface(
+    agent: &mut AiAgent,
+    point: WorldVector,
+    mut normal: WorldVector,
+    velocity: WorldVector,
+    physics: &GrenadePhysics,
+) {
+    if normal.dot(velocity) > 0.0 {
+        normal = normal.scale(-1.0);
+    }
+
+    let normal_speed = velocity.dot(normal);
+    let reflected = velocity.minus(normal.scale((1.0 + physics.restitution) * normal_speed));
+    let normal_after = normal.scale(reflected.dot(normal));
+    let tangent_after = reflected
+        .minus(normal_after)
+        .scale(physics.friction.clamp(0.0, 1.0));
+    let mut bounced = normal_after.offset_by(tangent_after);
+    let bounces = agent.combat.grenade_bounces.saturating_add(1);
+
+    agent.combat.grenade_bounces = bounces;
+
+    if bounces >= physics.max_bounces.max(1) || bounced.length() <= physics.sleep_speed {
+        bounced = WorldVector::new(0.0, 0.0, 0.0);
+    }
+
+    agent.combat.grenade_position = Some(point.offset_by(normal.scale(physics.radius.max(0.0))));
+    agent.combat.grenade_velocity = Some(bounced);
+}
+
+/// Builds the detonation at the current projectile position and clears flight state.
+fn detonate(agent: &mut AiAgent) -> Option<AiGrenadeExplosion> {
+    let position = agent
+        .combat
+        .grenade_position
+        .take()
+        .or(agent.combat.grenade_target.take());
+
+    agent.combat.grenade_origin = None;
+    agent.combat.grenade_target = None;
+    agent.combat.grenade_velocity = None;
+    agent.combat.grenade_bounces = 0;
+
+    position.map(|position| AiGrenadeExplosion { position })
 }
 
 /// Returns the current render-local projectile position for an in-flight grenade.
@@ -92,25 +245,7 @@ pub fn grenade_position(agent: &AiAgent) -> Option<WorldVector> {
         return None;
     }
 
-    let origin = agent.combat.grenade_origin?;
-    let target = agent.combat.grenade_target?;
-    let total = agent.combat.grenade_fuse_total_ticks.max(1) as f64;
-    let elapsed = (total - f64::from(agent.combat.grenade_fuse_ticks)).clamp(0.0, total);
-    let flight = f64::from(agent.combat.grenade_flight_ticks.max(0));
-
-    if flight <= 0.0 || elapsed >= flight {
-        return Some(target);
-    }
-
-    let progress = elapsed / flight;
-    let offset = target.minus(origin).scale(progress);
-    let arc = target.minus(origin).length() * 0.25 * 4.0 * progress * (1.0 - progress);
-
-    Some(WorldVector::new(
-        origin.x + offset.x,
-        origin.y + offset.y + arc,
-        origin.z + offset.z,
-    ))
+    agent.combat.grenade_position
 }
 
 /// Computes authored explosion damage with linear falloff beyond the radius.

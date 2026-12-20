@@ -277,6 +277,15 @@ pub struct AiCombatState {
 
     /// Total flight ticks before the grenade reaches its target.
     pub grenade_flight_ticks: i32,
+
+    /// Current render-local projectile position while in flight.
+    pub grenade_position: Option<WorldVector>,
+
+    /// Current projectile velocity in metres per second.
+    pub grenade_velocity: Option<WorldVector>,
+
+    /// Number of world surfaces hit since the throw.
+    pub grenade_bounces: u32,
 }
 
 impl AiCombatState {
@@ -300,6 +309,9 @@ impl AiCombatState {
         self.grenade_origin = None;
         self.grenade_fuse_total_ticks = 0;
         self.grenade_flight_ticks = 0;
+        self.grenade_position = None;
+        self.grenade_velocity = None;
+        self.grenade_bounces = 0;
     }
 
     /// Applies the authored initial combat movement delay on engage entry.

@@ -10,6 +10,7 @@
 
 mod camera;
 mod character_animation;
+mod combat_effects;
 mod cursor;
 mod error;
 mod gameplay;

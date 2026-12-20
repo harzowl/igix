@@ -283,6 +283,12 @@ fn retail_player_weapon_fires_from_loaded_definition_cycle() {
 
     assert_eq!(runtime.clip, magazine - 1);
     assert_eq!(runtime.shots_fired, 1);
+    assert!(session.effect_descriptors().iter().any(|descriptor| {
+        matches!(
+            descriptor,
+            igix_gameplay::systems::EffectDescriptor::Tracer { .. }
+        )
+    }));
 }
 
 /// Reads capacity, reload ticks, ammo id and reserve count for one weapon.

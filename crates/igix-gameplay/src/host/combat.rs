@@ -1,7 +1,10 @@
 //! Authored AI weapon damage application against the player.
 
-use crate::definitions::{GameplayDefinitions, WeaponDefinition, WeaponExtra};
-use crate::systems::{blast_damage_at, deterministic_unit};
+use crate::DataValue;
+use crate::definitions::{
+    GameplayDefinitions, PhysicsObjectDefinition, WeaponDefinition, WeaponExtra,
+};
+use crate::systems::{GrenadePhysics, blast_damage_at, deterministic_unit};
 
 use super::GameplaySession;
 
@@ -16,6 +19,9 @@ pub(super) struct GrenadeBlast {
 
     /// Explosion damage factor.
     pub(super) damage_factor: f32,
+
+    /// Authored explosion fragment count from the physics definition.
+    pub(super) fragments: u32,
 }
 
 /// Resolves the loaded grenade blast profile with recovered fallback values.
@@ -26,6 +32,8 @@ pub(super) fn grenade_blast(definitions: &GameplayDefinitions) -> GrenadeBlast {
             .eq_ignore_ascii_case("WEAPON_ID_GRENADE")
     });
 
+    let physics = grenade_physics_object(definitions);
+
     GrenadeBlast {
         radius: weapon_real_extra(weapon, "Grenade - Explosion radius (meters)")
             .map_or(5.0, f64::from),
@@ -33,7 +41,55 @@ pub(super) fn grenade_blast(definitions: &GameplayDefinitions) -> GrenadeBlast {
             .map_or(0.0, f64::from),
         damage_factor: weapon_real_extra(weapon, "Grenade - Explosion damage factor")
             .unwrap_or(1.0),
+        fragments: physics_fragments(physics).unwrap_or(2),
     }
+}
+
+/// Resolves loaded grenade physics dimensions, bounce count and rest threshold.
+pub(super) fn grenade_physics(definitions: &GameplayDefinitions) -> GrenadePhysics {
+    let Some(physics) = grenade_physics_object(definitions) else {
+        return GrenadePhysics::default();
+    };
+    let mut resolved = GrenadePhysics::default();
+    let radius = physics
+        .secondary_tuning
+        .max(physics.tertiary_tuning)
+        .max(physics.quaternary_tuning)
+        .max(0.0)
+        * 0.5;
+
+    resolved.radius = f64::from(radius);
+    resolved.max_bounces = physics.penultimate_tuning.max(1.0).round() as u32;
+    resolved.sleep_speed = f64::from(physics.final_tuning.max(0.0));
+
+    resolved
+}
+
+/// Finds the loaded physics definition matching the grenade weapon model.
+fn grenade_physics_object(definitions: &GameplayDefinitions) -> Option<&PhysicsObjectDefinition> {
+    let model = definitions
+        .weapons
+        .iter()
+        .find(|weapon| {
+            weapon
+                .script_constant
+                .eq_ignore_ascii_case("WEAPON_ID_GRENADE")
+        })
+        .map(|weapon| weapon.gun_model.trim());
+
+    definitions.physics_objects.iter().find(|definition| {
+        matches!(
+            &definition.task_type,
+            DataValue::Symbol { name } if name.eq_ignore_ascii_case("TASKTYPE_GRENADE")
+        ) && model.is_some_and(|model| definition.model.eq_ignore_ascii_case(model))
+    })
+}
+
+/// Reads the first positive integer payload entry as the authored fragment count.
+fn physics_fragments(physics: Option<&PhysicsObjectDefinition>) -> Option<u32> {
+    let value = physics?.payload.first()?.as_i32()?;
+
+    u32::try_from(value).ok().filter(|count| *count > 0)
 }
 
 /// Computes one grenade blast's player damage with falloff and AI damage scale.

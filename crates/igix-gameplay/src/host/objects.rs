@@ -7,7 +7,7 @@ use crate::systems::{AiAgentState, AiScriptEventType, advance_grenade, grenade_p
 
 use super::GameplaySession;
 use super::ai::{advance_ai_order, seed_agent_script};
-use super::combat::{ai_shot_damage, grenade_blast, grenade_blast_damage};
+use super::combat::{ai_shot_damage, grenade_blast, grenade_blast_damage, grenade_physics};
 
 impl GameplaySession {
     /// Sets the current observer and line-of-sight results for security cameras.
@@ -120,6 +120,7 @@ impl GameplaySession {
         let mut notifications = Vec::new();
         let mut pending_damage = 0.0_f32;
         let grenade_blast = grenade_blast(&self.definitions);
+        let grenade_physics = grenade_physics(&self.definitions);
 
         for index in 0..self.ai.len() {
             if self.ai[index].state == AiAgentState::Dead {
@@ -137,7 +138,7 @@ impl GameplaySession {
                 let _ = agent.perceive([&candidate], tick);
                 let fired = advance_ai_order(agent, &self.navigation, delta_seconds, world);
                 let reloading = agent.combat.sequence_cooldown_ticks > 0;
-                let explosion = advance_grenade(agent, reloading);
+                let explosion = advance_grenade(agent, reloading, world, &grenade_physics);
                 let flight = grenade_position(agent);
                 let damage_scale = agent
                     .combat
@@ -164,10 +165,15 @@ impl GameplaySession {
             };
 
             if let Some(explosion) = explosion {
-                let distance = player_feet.minus(explosion.0.target).length();
+                let position = explosion.0.position;
+                let distance = player_feet.minus(position).length();
 
-                self.effects
-                    .spawn_explosion(explosion.0.target, grenade_blast.radius as f32, 4, 2);
+                self.effects.spawn_explosion(
+                    position,
+                    grenade_blast.radius as f32,
+                    4,
+                    grenade_blast.fragments,
+                );
                 pending_damage += grenade_blast_damage(grenade_blast, explosion.1, distance);
             } else if let Some(flight) = flight {
                 self.effects.spawn_smoke(flight, 1, 12);

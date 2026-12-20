@@ -194,6 +194,12 @@ impl GameplaySession {
         self.flow.object_models()
     }
 
+    /// Returns renderer-facing descriptors for active transient effects.
+    #[must_use]
+    pub fn effect_descriptors(&self) -> Vec<EffectDescriptor> {
+        self.effects.descriptors()
+    }
+
     /// Returns current player health ratio.
     #[must_use]
     pub fn health(&self) -> f32 {

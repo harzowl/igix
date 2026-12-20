@@ -26,12 +26,14 @@ impl Plugin for ViewerPlugin {
             Startup,
             (startup::initialize_capture, startup::spawn_viewer_scene).chain(),
         );
+        app.init_resource::<crate::combat_effects::CombatEffectVisuals>();
         app.add_systems(
             Update,
             (
                 input::handle_input_events,
                 crate::pause::handle_pause_input,
                 crate::gameplay::update_gameplay,
+                crate::combat_effects::update_combat_effects,
                 crate::character_animation::update_character_animations,
                 crate::object_presentation::update_object_model_variants,
                 crate::gameplay_hud::update_gameplay_hud,

@@ -18,7 +18,9 @@ pub use ai_combat::{
     AiCombatConfig, AiCombatState, AiMovementConfig, advance_evasive, apply_agent_damage,
     deterministic_unit,
 };
-pub use ai_grenade::{AiGrenadeExplosion, advance_grenade, blast_damage_at, grenade_position};
+pub use ai_grenade::{
+    AiGrenadeExplosion, GrenadePhysics, advance_grenade, blast_damage_at, grenade_position,
+};
 pub use ai_script::{
     AiAction, AiActionTarget, AiScriptEventType, AiScriptRuntime, AiScriptSettings,
     verify_ai_script_file, verify_ai_scripts, verify_ai_scripts_with_globals,

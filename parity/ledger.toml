@@ -1375,6 +1375,8 @@ tests = [
   { tier = "unit", reference = "crates/igix-host/src/tests/character_animation.rs::selected_ai_clip_rejects_unset_clip_ids" },
   { tier = "unit", reference = "crates/igix-host/src/tests/character_animation.rs::state_clip_prefers_weapon_movement_and_firing_clips" },
   { tier = "unit", reference = "crates/igix-host/src/tests/character_animation.rs::facing_for_yaw_matches_forward_sine_cosine_axes" },
+  { tier = "unit", reference = "crates/igix-host/src/combat_effects.rs::tests::tracer_transform_spans_between_endpoints" },
+  { tier = "unit", reference = "crates/igix-host/src/combat_effects.rs::tests::effect_materials_stay_unlit_and_blended" },
 ]
 provisional_notes = [
   "Rotation and root tracks use the 4800 units/second time base, shortest-path quaternion interpolation, Hermite root translation, cyclic wrap or clamped one-shot endpoints, anchored planar root motion with vertical offsets preserved, and interval event collection with render-local offset descriptors; auxiliary rotation blocks are preserved raw for future stereo/tangent blending. Attachments owned by dynamic roots become follower dynamic placements rendering in local batches and composing their initial-relative transform onto the sampled parent transform so vehicle wheels, glass and other parts stay attached during motion; enemy weapon placements instead follow the parent character's sampled hand bone using the same validated clip and animation clock. Characters face model-local -Z along authored or gameplay directions, prefer a stationary animated idle when the authored stand clip is absent, and apply `CharacterAnimationSelection` translation, facing and skeleton-validated clip overrides synced from gameplay. Host state clips use loaded weapon stand, moving and fire_primary ids with script clip fallback; character initial stand clips and patrol leg speeds also come from loaded weapon and locomotion script data; patrol movement follows cyclic graph-node legs selected by descendant walk/run commands and the soldier's bound `AIGraph`; stationary soldiers, gun holders and turrets track the viewer, thrusting vehicles advance along their forward axis, rotating objects integrate angular velocity with linear acceleration, and train consists integrate throttle to maximum speed with per-frame MVTX coupler walking. Exact retail target selection, collision, event-triggered effects/audio and rail/coupler feel remain provisional.",
@@ -2116,7 +2118,7 @@ id = "gameplay.definitions.weapons"
 title = "Retail weapon, ammo, player and material definitions"
 area = "gameplay"
 status = "provisional"
-summary = "Load weapons/*/weapon.qvm seeds, ammo/*/ammo.qvm, humanplayer.qvm, material/material.qvm and weaponconfig.qvm through the generic QVM script runtime with native definition callbacks, apply 50-field overrides and preserve named TagItem extras and raw fields."
+summary = "Load weapons/*/weapon.qvm seeds, ammo/*/ammo.qvm, humanplayer.qvm, material/material.qvm, weaponconfig.qvm and physicsobj definitions through the generic QVM script runtime with native definition callbacks, apply 50-field overrides and preserve named TagItem extras and raw fields."
 source_refs = ["research:166", "research:168"]
 implementation = [
   "crates/igix-gameplay/src/definitions/mod.rs",
@@ -2130,6 +2132,7 @@ implementation = [
   "crates/igix-gameplay/src/definitions/player.rs",
   "crates/igix-gameplay/src/definitions/player_motion.rs",
   "crates/igix-gameplay/src/definitions/material.rs",
+  "crates/igix-gameplay/src/definitions/physics.rs",
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/definitions.rs::weapon_seed_config_override_and_tag_extras_apply" },
@@ -2141,7 +2144,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus.rs::player_locomotion_uses_retail_root_motion_in_all_directions" },
 ]
 provisional_notes = [
-  "Player locomotion velocities come from skeleton-0 animation root translation cycle endpoints and animation slot clip ids; the alternate walk/run gait toggle and arcade/steep-slope feel remain provisional. Weapon seed task-type tokens beyond the shared core are preserved raw and final behavior uses WeaponConfig fields; unused metadata fields, material tuning semantics and paletted material paths remain provisional.",
+  "Player locomotion velocities come from skeleton-0 animation root translation cycle endpoints and animation slot clip ids; the alternate walk/run gait toggle and arcade/steep-slope feel remain provisional. Weapon seed task-type tokens beyond the shared core are preserved raw and final behavior uses WeaponConfig fields; unused metadata fields, material tuning semantics and paletted material paths remain provisional. Physics-object definitions load into GameplayDefinitions; grenade dimensions, bounce count, rest threshold and fragment count consume the authored GRENADE record while gravity, restitution and tangential friction remain provisional engine constants.",
 ]
 
 [[capability]]
@@ -2149,7 +2152,7 @@ id = "gameplay.ai.config_combat"
 title = "Authored AI type settings, gun bindings and combat damage"
 area = "gameplay"
 status = "provisional"
-summary = "Project common/ai/settings.qvm HumanAIConfigItem records by declared field names into 87 AI type/difficulty profiles, extract mission Gun child tasks, resolve soldier primary weapons and active-profile difficulty, and drive authored firing cadence, aim precision, recoil recovery, close combat, arcing grenade scheduling with authored explosion blast damage, damage-scaled player health loss, loaded locomotion movement speeds, target timeouts and evasive cover behavior."
+summary = "Project common/ai/settings.qvm HumanAIConfigItem records by declared field names into 87 AI type/difficulty profiles, extract mission Gun child tasks, resolve soldier primary weapons and active-profile difficulty, and drive authored firing cadence, aim precision, recoil recovery, close combat, ballistic bouncing grenade scheduling with authored physics and explosion blast damage, damage-scaled player health loss, loaded locomotion movement speeds, target timeouts and evasive cover behavior."
 source_refs = ["issue:227", "research:165", "research:166"]
 implementation = [
   "crates/igix-gameplay/src/definitions/ai_config.rs",
@@ -2179,6 +2182,8 @@ tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/ai_evasive.rs::ai_recoil_recovery_uses_authored_threshold_probability" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/ai_evasive.rs::ai_aim_precision_and_close_combat_scale_authored_fields" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/ai_evasive.rs::ai_grenade_schedules_authored_fuse_and_emits_explosion" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/ai_evasive.rs::ai_grenade_ballistic_flight_bounces_off_ground" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/ai_evasive.rs::ai_grenade_ballistic_flight_bounces_off_wall" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/ai_evasive.rs::ai_grenade_blast_damage_applies_authored_falloff" },
   { tier = "unit", reference = "crates/igix-gameplay/src/host/ai_agents.rs::tests::authored_gamma_maps_to_negative_z_forward_heading" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/ai_evasive.rs::ai_engaged_agent_turns_to_face_detected_target" },
@@ -2188,7 +2193,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_objects.rs::retail_ai_gunfire_applies_config_scaled_player_damage" },
 ]
 provisional_notes = [
-  "AI firing uses deterministic shot rolls with authored min/max range interpolation, aim-precision scaling, sequence/shot delays and damage scale; recoil threshold probability adds deterministic recovery pauses, close combat uses loaded knife range with authored hit probability/damage, and grenade throws schedule authored probability/range/fly/explode timers into an arcing projectile path with smoke trail and fuse detonation. Blast damage reads the loaded GRENADE weapon explosion radius/falloff/damage-factor extras with linear falloff beyond radius. Active difficulty is read from config.qvm with the retail profile default fallback; authored soldier headings convert raw gamma to the engine forward convention with model-local -Z forward, engaged agents face detected targets, walk/run speeds use loaded locomotion root motion, targeting timeouts and movement delays gate target retention, and evasive probabilities route rolling agents to reachable non-view cover nodes within the authored tracking radius. Physical grenade bounce/collision, player-to-AI damage presentation and full combat effects remain provisional pending maintainer playtest.",
+  "AI firing uses deterministic shot rolls with authored min/max range interpolation, aim-precision scaling, sequence/shot delays and damage scale; recoil threshold probability adds deterministic recovery pauses, close combat uses loaded knife range with authored hit probability/damage, and grenade throws schedule authored probability/range/fly/explode timers into a gravity-driven ballistic projectile integrated against world collision surfaces with reflection, smoke trail and fuse detonation at the projectile position. Blast damage reads the loaded GRENADE weapon explosion radius/falloff/damage-factor extras with linear falloff beyond radius; loaded GRENADE physics dimensions set collision skin radius, penultimate tuning sets bounce limit, final tuning sets rest speed and the payload count sets fragments. Active difficulty is read from config.qvm with the retail profile default fallback; authored soldier headings convert raw gamma to the engine forward convention with model-local -Z forward, engaged agents face detected targets, walk/run speeds use loaded locomotion root motion, targeting timeouts and movement delays gate target retention, and evasive probabilities route rolling agents to reachable non-view cover nodes within the authored tracking radius. Engine gravity/restitution/tangent friction constants and full combat presentation remain provisional pending maintainer playtest.",
 ]
 
 [[capability]]
@@ -2396,7 +2401,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_objects.rs::retail_player_weapon_switch_cycles_loaded_definitions" },
 ]
 provisional_notes = [
-  "The host fires the player primary Gun task weapon (falling back to the first usable cycle entry) via `WeaponRuntime`, reloads on loaded reload_time using calibre-matched reserve inventory and cycles loaded weapon_cycle entries, and applies hitscan damage to spherical AI actor targets with world collision blocking; category selection, switch timing/animation, projectile/explosive families, visible shot effects and full combat presentation remain provisional.",
+  "The host fires the player primary Gun task weapon (falling back to the first usable cycle entry) via `WeaponRuntime`, reloads on loaded reload_time using calibre-matched reserve inventory and cycles loaded weapon_cycle entries, applies hitscan damage to living spherical AI actor targets with world collision blocking, and emits shot tracer plus actor/world impact descriptors with lethal hit marking; category selection, switch timing/animation, projectile/explosive families, deeper view-model effects and full combat presentation remain provisional.",
 ]
 
 [[capability]]
@@ -2419,7 +2424,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_objects.rs::retail_ai_gunfire_applies_config_scaled_player_damage" },
 ]
 provisional_notes = [
-  "Graph-routed node orders, authored patrol-path steps and node fire targets execute against loaded map graphs; firing cadence, hit probability, damage scale, movement speeds and evasive cover-node routing follow authored AI config profiles and loaded locomotion data, while grenade/close-combat/stance actions, player-to-AI damage resolution and full combat presentation remain provisional.",
+  "Graph-routed node orders, authored patrol-path steps and node fire targets execute against loaded map graphs; firing cadence, hit probability, damage scale, movement speeds, close combat, grenade throws with ballistic bounce/collision and evasive cover-node routing follow authored AI config profiles and loaded data, while stance actions and full combat presentation remain provisional.",
 ]
 
 [[capability]]
@@ -2447,7 +2452,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus.rs::all_location_missions_load_and_dispatch_ai_events" },
 ]
 provisional_notes = [
-  "The host runs retail mission and common profile scripts through the generic bytecode VM and native binding registry with default `<type>_<task id>` flow symbols, seeds active agents from authored soldier placements and script vision settings, reports alert/engage detection symbols, applies script movement destinations and fire timing with collision-aware motion, routes node and patrol-path orders through loaded AI navigation graphs, applies authored AI config firing cadence and player damage, and reconciles guard-generator spawns; player-to-AI damage, evasive/cover/grenade actions and complete action-state behavior remain provisional.",
+  "The host runs retail mission and common profile scripts through the generic bytecode VM and native binding registry with default `<type>_<task id>` flow symbols, seeds active agents from authored soldier placements and script vision settings, reports alert/engage detection symbols, applies script movement destinations and fire timing with collision-aware motion, routes node and patrol-path orders through loaded AI navigation graphs, applies authored AI config firing cadence, ballistic grenade scheduling and player damage, and reconciles guard-generator spawns; player-to-AI presentation, full evasive/stance action-state behavior and complete action-state transitions remain provisional.",
 ]
 
 [[capability]]
@@ -2470,15 +2475,16 @@ id = "gameplay.systems.effects"
 title = "Particle and transient effect runtime"
 area = "gameplay"
 status = "provisional"
-summary = "Data-driven smoke sprite particles with real-delta motion/lifetimes/fade, explosion bursts with fragment budgets and renderer-facing sprite/explosion descriptors."
+summary = "Data-driven smoke sprite particles with real-delta motion/lifetimes/fade, explosion bursts with fragment budgets, tracer segments, hit impact flashes and renderer-facing effect descriptors."
 source_refs = ["research:168"]
 implementation = ["crates/igix-gameplay/src/systems/effects.rs"]
 tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/systems.rs::effects_spawn_step_describe_and_expire" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/systems.rs::effects_advance_uses_real_elapsed_time" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/systems.rs::effects_spawn_advance_and_describe_tracers_and_impacts" },
 ]
 provisional_notes = [
-  "Full LOOP sprite atlas binding and renderer draw integration are completed in host/render integration.",
+  "Smoke, explosion, tracer and impact descriptors carry real-delta lifetimes and feed host primitive fallback rendering; full LOOP sprite atlas binding and textured retail effect draw integration remain provisional.",
 ]
 
 [[capability]]
@@ -2514,6 +2520,7 @@ implementation = [
   "crates/igix-gameplay/src/host/player_combat.rs",
   "crates/igix-gameplay/src/host/setup.rs",
   "crates/igix-host/src/character_animation.rs",
+  "crates/igix-host/src/combat_effects.rs",
   "crates/igix-host/src/gameplay.rs",
   "crates/igix-host/src/object_presentation.rs",
   "crates/igix-host/src/runtime/mod.rs",
@@ -2532,7 +2539,7 @@ tests = [
   { tier = "unit", reference = "crates/igix-host/src/tests/character_animation.rs::facing_for_yaw_matches_forward_sine_cosine_axes" },
 ]
 provisional_notes = [
-  "The Bevy host integration supplies the session resource, per-frame real-delta input/camera/player/flow/effect updates with immediate render camera pose, captured left-mouse primary fire plus R reload and Tab weapon cycling from loaded definitions, live free-fly camera pose synchronization for HUD/F2, transformed model and terrain triangle collision geometry while skipping enemy weapon placements, live object model variant selection sync, raw-soldier-task-indexed enemy position/facing/weapon-animation selection sync, retry, manifest next-mission chaining and mission AI QVM script execution; release build and ignored corpus suite were verified, while renderer effect/view-model presentation, category/switch animation presentation, Linux audio-device output and maintainer playtest remain provisional.",
+  "The Bevy host integration supplies the session resource, per-frame real-delta input/camera/player/flow/effect updates with immediate render camera pose, captured left-mouse primary fire plus R reload and Tab weapon cycling from loaded definitions, live free-fly camera pose synchronization for HUD/F2, transformed model and terrain triangle collision geometry while skipping enemy weapon placements, live object model variant selection sync, raw-soldier-task-indexed enemy position/facing/weapon-animation selection sync, and transient combat effect entity presentation using unlit primitive geometry for smoke, explosions, tracers and impact flashes, retry, manifest next-mission chaining and mission AI QVM script execution; release build and ignored corpus suite were verified, while textured retail effect art, muzzle flash/decals, view-model recoil, category/switch animation presentation, Linux audio-device output and maintainer playtest remain provisional.",
 ]
 
 [[capability]]

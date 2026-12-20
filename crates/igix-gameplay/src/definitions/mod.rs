@@ -95,6 +95,9 @@ pub struct GameplayDefinitions {
 
     /// AI type and difficulty configuration from `common/ai/settings.qvm`.
     pub ai_configs: AiConfigCatalog,
+
+    /// Physics-object definitions loaded from `physicsobj/**/*.qvm`.
+    pub physics_objects: Vec<PhysicsObjectDefinition>,
 }
 
 /// Builds the shared definition runtime with all native callback bindings.
@@ -152,6 +155,7 @@ pub fn load_gameplay_definitions(root: &DataRoot) -> Result<GameplayDefinitions,
     let weapons = apply_weapon_configs(&weapon_seeds, weapon_config, "weapons/weaponconfig.qvm")?;
     let sounds = load_sound_definitions(root, "common/sounds/sounds.qvm")?;
     let ai_configs = load_ai_configs(root)?;
+    let physics_objects = physics::load_physics_objects(&mut runtime, root)?;
 
     Ok(GameplayDefinitions {
         weapon_seeds,
@@ -162,6 +166,7 @@ pub fn load_gameplay_definitions(root: &DataRoot) -> Result<GameplayDefinitions,
         materials,
         sounds,
         ai_configs,
+        physics_objects,
     })
 }
 
