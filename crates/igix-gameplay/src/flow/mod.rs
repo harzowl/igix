@@ -6,6 +6,7 @@ mod lifecycle;
 mod objects;
 mod runtime;
 mod state;
+mod symbols;
 mod tasks;
 mod types;
 

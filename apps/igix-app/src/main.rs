@@ -77,6 +77,14 @@ fn report_config_error(error: ConfigError) -> ExitCode {
 
 /// Validates settings and loads everything before launching the host window.
 fn run_viewer(settings: Settings) -> ExitCode {
+    let _tracing = match igix::host::trace::init(&settings) {
+        Ok(guards) => guards,
+        Err(error) => {
+            eprintln!("error: trace: {error}");
+
+            return ExitCode::from(RUNTIME_EXIT_CODE);
+        }
+    };
     let session = match prepare_viewer(settings) {
         Ok(session) => session,
         Err(error) => return report_failure(&error),
@@ -90,17 +98,25 @@ fn run_viewer(settings: Settings) -> ExitCode {
 
 /// Prepares a viewer session without creating any window.
 fn prepare_viewer(settings: Settings) -> Result<ViewerSession, BoundaryDiagnostic> {
+    let _span = tracing::info_span!("prepare_viewer").entered();
     let mission = validate_settings(&settings)?;
     let root = DataRoot::open(&settings.paths.game_dir).map_err(|error| error.diagnostic())?;
-    let world = load_world(&root, &mission).map_err(|error| error.diagnostic())?;
-    let render_scene = RenderSceneData::from_world(&world);
+    let world = tracing::info_span!("load_world")
+        .in_scope(|| load_world(&root, &mission))
+        .map_err(|error| error.diagnostic())?;
+    let render_scene =
+        tracing::info_span!("build_render_scene").in_scope(|| RenderSceneData::from_world(&world));
     let feet = world.spawn.feet_position();
     let spawn = WorldVector::new(f64::from(feet.x), f64::from(feet.y), f64::from(feet.z));
     let spawn_yaw = f64::from(world.spawn.camera_yaw).to_degrees();
-    let gameplay = GameplaySession::load(&root, &mission, spawn, spawn_yaw)
+    let gameplay = tracing::info_span!("load_gameplay")
+        .in_scope(|| GameplaySession::load(&root, &mission, spawn, spawn_yaw))
         .map_err(|error| error.diagnostic())?;
 
-    ViewerSession::prepare_with_gameplay(settings, &world, render_scene, Some(gameplay))
+    tracing::info_span!("prepare_host_session")
+        .in_scope(|| {
+            ViewerSession::prepare_with_gameplay(settings, &world, render_scene, Some(gameplay))
+        })
         .map_err(|error| error.diagnostic().clone())
 }
 

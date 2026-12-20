@@ -35,6 +35,8 @@ fn without_env<T>(body: impl FnOnce() -> T) -> T {
             ("IGIX_GAME_DIR", None::<&str>),
             ("IGIX_MISSION", None::<&str>),
             ("IGIX_CONFIG", None::<&str>),
+            ("IGIX_TRACE", None::<&str>),
+            ("IGIX_TRACE_OUT", None::<&str>),
         ],
         body,
     )
@@ -328,4 +330,50 @@ fn help_mentions_generated_options() {
     assert!(help.contains("--mission"), "{help}");
     assert!(help.contains("--config"), "{help}");
     assert!(help.contains("--set"), "{help}");
+}
+
+#[test]
+#[serial]
+fn trace_options_parse_bare_flag_and_output_path() {
+    let defaults = load(&["igix", "--game-dir", "/game"]).expect("default settings");
+
+    assert_eq!(defaults.diagnostics.trace, igix_settings::TraceTargets::Off);
+
+    let traced = load(&["igix", "--game-dir", "/game", "--trace"]).expect("bare trace flag");
+
+    assert_eq!(traced.diagnostics.trace, igix_settings::TraceTargets::All);
+
+    let trace_path = "trace-output.json";
+    let cpu = load(&[
+        "igix",
+        "--game-dir",
+        "/game",
+        "--trace",
+        "cpu",
+        "--trace-out",
+        trace_path,
+    ])
+    .expect("cpu trace options");
+
+    assert_eq!(cpu.diagnostics.trace, igix_settings::TraceTargets::Cpu);
+    assert_eq!(
+        cpu.diagnostics.trace_out.as_deref(),
+        Some(std::path::Path::new(trace_path))
+    );
+}
+
+#[test]
+fn trace_target_groups_filter_spans_and_frames() {
+    use igix_settings::TraceTargets;
+
+    assert!(!TraceTargets::Off.enabled());
+    assert!(!TraceTargets::Off.records_frame());
+    assert!(TraceTargets::All.records_span("igix_render::dynamic"));
+    assert!(TraceTargets::All.records_span("igix_gameplay::host"));
+    assert!(TraceTargets::Cpu.records_span("igix_gameplay::host"));
+    assert!(!TraceTargets::Cpu.records_span("igix_render::dynamic"));
+    assert!(TraceTargets::Gpu.records_span("igix_render::dynamic"));
+    assert!(!TraceTargets::Gpu.records_span("igix_gameplay::host"));
+    assert!(!TraceTargets::Frame.records_span("igix_gameplay::host"));
+    assert!(TraceTargets::Frame.records_frame());
 }

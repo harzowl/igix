@@ -70,6 +70,8 @@ fn run(args: &[&str]) -> Output {
         .env_remove("IGIX_GAME_DIR")
         .env_remove("IGIX_MISSION")
         .env_remove("IGIX_CONFIG")
+        .env_remove("IGIX_TRACE")
+        .env_remove("IGIX_TRACE_OUT")
         .output()
         .expect("run igix")
 }
@@ -153,6 +155,7 @@ fn help_lists_launch_options_and_exits_zero() {
     assert!(stdout.contains("--game-dir"), "{stdout}");
     assert!(stdout.contains("--mission"), "{stdout}");
     assert!(stdout.contains("--config"), "{stdout}");
+    assert!(stdout.contains("--trace"), "{stdout}");
     assert!(output.stderr.is_empty());
 }
 

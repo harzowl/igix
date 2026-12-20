@@ -211,6 +211,7 @@ pub(crate) fn update_gameplay_hud(
     >,
     mut weapon_text: Query<&mut Text, With<WeaponHudText>>,
 ) {
+    let _span = tracing::trace_span!("host_gameplay_hud").entered();
     let session = gameplay.as_deref().map(|gameplay| &gameplay.session);
     let health = session
         .map(|session| session.health().clamp(0.0, 1.0))
@@ -221,20 +222,31 @@ pub(crate) fn update_gameplay_hud(
         .unwrap_or_default();
     let metrics = health_fill_layout(health);
 
+    let target_height = px(metrics.height);
+    let target_rect = Rect::new(0.0, metrics.rect_top, HEALTH_FILL_WIDTH, HEALTH_FILL_HEIGHT);
+    let target_translation = Val2::px(metrics.translation.x, metrics.translation.y);
+    let target_visibility = if health <= 0.0 {
+        Visibility::Hidden
+    } else {
+        Visibility::Inherited
+    };
+
     for (mut node, mut image, mut transform, mut visibility) in &mut fill {
-        node.height = px(metrics.height);
-        image.rect = Some(Rect::new(
-            0.0,
-            metrics.rect_top,
-            HEALTH_FILL_WIDTH,
-            HEALTH_FILL_HEIGHT,
-        ));
-        transform.translation = Val2::px(metrics.translation.x, metrics.translation.y);
-        *visibility = if health <= 0.0 {
-            Visibility::Hidden
-        } else {
-            Visibility::Inherited
-        };
+        if node.height != target_height {
+            node.height = target_height;
+        }
+
+        if image.rect != Some(target_rect) {
+            image.rect = Some(target_rect);
+        }
+
+        if transform.translation != target_translation {
+            transform.translation = target_translation;
+        }
+
+        if *visibility != target_visibility {
+            *visibility = target_visibility;
+        }
     }
 
     for mut text in &mut weapon_text {

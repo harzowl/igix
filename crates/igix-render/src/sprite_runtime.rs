@@ -157,6 +157,7 @@ pub(crate) fn update_sprite_runtime(
     let Some(mut runtime) = runtime else {
         return;
     };
+    let _span = tracing::trace_span!("sprite_runtime_update").entered();
 
     let camera = tracking.snapshot.position;
     let forward = sprite_sort_forward(tracking.snapshot.forward);

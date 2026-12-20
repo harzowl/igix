@@ -16,13 +16,13 @@ impl MissionFlowRuntime {
 
         let tick = ticks_from_seconds(self.tasks[index].seconds) as i64;
 
-        self.tasks[index].integers.insert("nTick".to_owned(), tick);
+        self.tasks[index].set_integer("nTick", tick);
     }
 
     /// Clears one task's elapsed time and published tick counter.
     fn reset_task_seconds(&mut self, index: usize) {
         self.tasks[index].seconds = 0.0;
-        self.tasks[index].integers.insert("nTick".to_owned(), 0);
+        self.tasks[index].set_integer("nTick", 0);
     }
 
     /// Evaluates `LevelFlow` complete/failed expressions and increments tick.
@@ -38,12 +38,8 @@ impl MissionFlowRuntime {
         let complete = self.task_flag(index, "isComplete") || self.task_flag(index, "Complete");
         let failed = self.task_flag(index, "isFailed") || self.task_flag(index, "Failed");
 
-        self.tasks[index]
-            .flags
-            .insert("isComplete".to_owned(), complete);
-        self.tasks[index]
-            .flags
-            .insert("isFailed".to_owned(), failed);
+        self.tasks[index].set_flag("isComplete", complete);
+        self.tasks[index].set_flag("isFailed", failed);
         self.script.state_mut().level_failed = failed;
 
         if failed {
@@ -90,7 +86,7 @@ impl MissionFlowRuntime {
             self.advance_task_seconds(index, delta_seconds);
         }
 
-        self.tasks[index].flags.insert("isRun".to_owned(), on);
+        self.tasks[index].set_flag("isRun", on);
         self.sync_task_symbols(index);
 
         Ok(())
@@ -103,12 +99,10 @@ impl MissionFlowRuntime {
         let was_sent = self.task_flag(index, "isSendt");
 
         if send {
-            self.tasks[index].flags.insert("isSendt".to_owned(), true);
+            self.tasks[index].set_flag("isSendt", true);
 
             if !was_sent {
-                self.tasks[index]
-                    .integers
-                    .insert("nTickSendt".to_owned(), self.tick as i64);
+                self.tasks[index].set_integer("nTickSendt", self.tick as i64);
             }
         }
 
@@ -137,24 +131,20 @@ impl MissionFlowRuntime {
 
         if reset {
             self.reset_task_seconds(index);
-            self.tasks[index]
-                .flags
-                .insert("isFinished".to_owned(), false);
+            self.tasks[index].set_flag("isFinished", false);
         }
 
         if running {
             self.advance_task_seconds(index, delta_seconds);
-            self.tasks[index].flags.insert("isRun".to_owned(), true);
+            self.tasks[index].set_flag("isRun", true);
         } else if self.tasks[index]
             .flags
             .get("isRun")
             .copied()
             .unwrap_or(false)
         {
-            self.tasks[index].flags.insert("isRun".to_owned(), false);
-            self.tasks[index]
-                .flags
-                .insert("isFinished".to_owned(), true);
+            self.tasks[index].set_flag("isRun", false);
+            self.tasks[index].set_flag("isFinished", true);
         }
 
         let finished = self.task_flag(index, "isFinished");
@@ -194,7 +184,7 @@ impl MissionFlowRuntime {
         }
 
         self.tasks[index].last_enabled = enabled;
-        self.tasks[index].flags.insert("isRun".to_owned(), enabled);
+        self.tasks[index].set_flag("isRun", enabled);
         self.sync_task_symbols(index);
 
         Ok(())
@@ -257,9 +247,7 @@ impl MissionFlowRuntime {
             }
         }
 
-        self.tasks[index]
-            .integers
-            .insert("nValue".to_owned(), value);
+        self.tasks[index].set_integer("nValue", value);
         self.tasks[index].fraction = fraction;
         self.sync_task_symbols(index);
 
@@ -275,9 +263,7 @@ impl MissionFlowRuntime {
             _ => 0,
         };
 
-        self.tasks[index]
-            .integers
-            .insert("nActive".to_owned(), amount);
+        self.tasks[index].set_integer("nActive", amount);
         self.sync_task_symbols(index);
 
         Ok(())
@@ -299,33 +285,33 @@ fn apply_scaled_delta(fraction: &mut f64, delta: f64) -> i64 {
 pub(super) fn initialize_task_defaults(task: &mut FlowTask) {
     match task.type_name.as_str() {
         "LevelFlow" => {
-            task.flags.insert("isComplete".to_owned(), false);
-            task.flags.insert("isFailed".to_owned(), false);
-            task.integers.insert("nTick".to_owned(), 0);
+            task.set_flag("isComplete", false);
+            task.set_flag("isFailed", false);
+            task.set_integer("nTick", 0);
         }
         "LevelTimer" => {
-            task.flags.insert("isRun".to_owned(), false);
-            task.integers.insert("nTick".to_owned(), 0);
+            task.set_flag("isRun", false);
+            task.set_integer("nTick", 0);
         }
         "StatusMessage" => {
-            task.flags.insert("isSendt".to_owned(), false);
-            task.integers.insert("nTickSendt".to_owned(), 0);
+            task.set_flag("isSendt", false);
+            task.set_integer("nTickSendt", 0);
         }
         "CutScene" => {
-            task.flags.insert("isRun".to_owned(), false);
-            task.flags.insert("isFinished".to_owned(), false);
-            task.integers.insert("nTick".to_owned(), 0);
+            task.set_flag("isRun", false);
+            task.set_flag("isFinished", false);
+            task.set_integer("nTick", 0);
         }
         "ConditionalContainer" => {
-            task.flags.insert("isRun".to_owned(), false);
+            task.set_flag("isRun", false);
         }
         "AreaActivate" => {
-            task.integers.insert("nActive".to_owned(), 0);
+            task.set_integer("nActive", 0);
         }
         "EditVariable" => {
             let initial = task.integers.get("Initial value").copied().unwrap_or(0);
 
-            task.integers.insert("nValue".to_owned(), initial);
+            task.set_integer("nValue", initial);
         }
         _ => {}
     }

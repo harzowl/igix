@@ -37,6 +37,8 @@ bevy = { version = "0.20.1", default-features = false }
 agent-config = { version = "0.1.0", path = "docs/repo-kit/helpers/rust/agent-config" }
 serde = { version = "1", features = ["derive"] }
 serial_test = "3"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 temp-env = "0.3"
 tempfile = "3"
 

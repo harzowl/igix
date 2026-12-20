@@ -328,3 +328,64 @@ fn script_runtime_validates_every_call_site_statically() {
         .validate_calls("test/static-calls.qvm", &decoded)
         .expect("all call sites bound");
 }
+
+#[test]
+fn script_runtime_updates_existing_and_new_keys_through_borrowed_names() {
+    let mut runtime = ScriptRuntime::new(());
+
+    runtime.set_global_symbol("Task.field", Value::Int { value: 1 });
+    runtime.set_global_symbol_ref("Task.field", Value::Int { value: 2 });
+    runtime.set_global_symbol_ref("Task.other", Value::Bool { value: true });
+
+    assert_eq!(
+        runtime.symbol_value("Task.field"),
+        Some(Value::Int { value: 2 })
+    );
+    assert_eq!(
+        runtime.symbol_value("Task.other"),
+        Some(Value::Bool { value: true })
+    );
+
+    let scope = runtime.create_scope();
+
+    assert!(runtime.set_scope_symbol_ref(scope, "nTick", Value::Int { value: 3 }));
+    assert!(runtime.set_scope_symbol_ref(scope, "nTick", Value::Int { value: 4 }));
+    runtime.push_scope(scope).expect("push task scope");
+
+    assert_eq!(runtime.symbol_value("nTick"), Some(Value::Int { value: 4 }));
+}
+
+#[test]
+fn script_runtime_writes_update_existing_global_without_reallocating_semantics() {
+    let mut runtime = ScriptRuntime::new(());
+
+    runtime.set_global_symbol("Counter", Value::Int { value: 1 });
+
+    let scope = runtime.create_scope();
+
+    assert!(
+        runtime
+            .symbols_mut()
+            .set_scope(scope, "local", Value::Int { value: 2 })
+    );
+    runtime.push_scope(scope).expect("push scope");
+
+    assert_eq!(
+        runtime
+            .symbols_mut()
+            .write("local", Value::Int { value: 5 }),
+        Value::Int { value: 5 }
+    );
+    assert_eq!(
+        runtime
+            .symbols_mut()
+            .write("Counter", Value::Int { value: 6 }),
+        Value::Int { value: 6 }
+    );
+
+    assert_eq!(runtime.symbol_value("local"), Some(Value::Int { value: 5 }));
+    assert_eq!(
+        runtime.symbol_value("Counter"),
+        Some(Value::Int { value: 6 })
+    );
+}

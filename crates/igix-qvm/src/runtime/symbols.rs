@@ -34,6 +34,17 @@ impl ScriptGlobals {
             .insert(name, value);
     }
 
+    /// Stores one global script value without allocating when the name exists.
+    pub fn set_ref(&self, name: &str, value: Value) {
+        let mut values = self.values.lock().expect("script globals lock");
+
+        if let Some(slot) = values.get_mut(name) {
+            *slot = value;
+        } else {
+            values.insert(name.to_owned(), value);
+        }
+    }
+
     /// Reads one global script value.
     #[must_use]
     pub fn get(&self, name: &str) -> Option<Value> {
@@ -159,6 +170,11 @@ impl ScriptSymbols {
         self.globals.set(name.into(), value);
     }
 
+    /// Sets one global script value using a borrowed name, reusing its key.
+    pub fn set_global_ref(&mut self, name: &str, value: Value) {
+        self.globals.set_ref(name, value);
+    }
+
     /// Returns one global script value.
     #[must_use]
     pub fn global(&self, name: &str) -> Option<Value> {
@@ -172,6 +188,21 @@ impl ScriptSymbols {
         };
 
         scope.insert(name.into(), value);
+
+        true
+    }
+
+    /// Sets one value in an existing task scope without reallocating existing keys.
+    pub fn set_scope_ref(&mut self, id: ScopeId, name: &str, value: Value) -> bool {
+        let Some(scope) = self.scopes.get_mut(&id) else {
+            return false;
+        };
+
+        if let Some(slot) = scope.get_mut(name) {
+            *slot = value;
+        } else {
+            scope.insert(name.to_owned(), value);
+        }
 
         true
     }
@@ -197,25 +228,21 @@ impl ScriptSymbols {
     /// Writes one symbol to the nearest existing active/global binding or innermost scope.
     pub fn write(&mut self, name: &str, value: Value) -> Value {
         if let Some(id) = self.find_active_binding(name) {
-            if let Some(scope) = self.scopes.get_mut(&id) {
-                scope.insert(name.to_owned(), value.clone());
-            }
+            self.set_scope_ref(id, name, value.clone());
 
             return value;
         }
 
         if self.globals.contains(name) {
-            self.globals.set(name.to_owned(), value.clone());
+            self.globals.set_ref(name, value.clone());
 
             return value;
         }
 
         if let Some(id) = self.active.last().copied() {
-            if let Some(scope) = self.scopes.get_mut(&id) {
-                scope.insert(name.to_owned(), value.clone());
-            }
+            self.set_scope_ref(id, name, value.clone());
         } else {
-            self.globals.set(name.to_owned(), value.clone());
+            self.globals.set_ref(name, value.clone());
         }
 
         value

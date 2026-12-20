@@ -1,5 +1,6 @@
 //! Integrated Bevy-free gameplay session combining flow, player, AI and effects.
 
+mod advance;
 mod ai;
 mod ai_agents;
 mod ai_events;
@@ -29,8 +30,7 @@ use crate::flow::{
     ObjectModelSelection,
 };
 use crate::player::{
-    CameraPose, CollisionWorld, InteractionTarget, PlayerController, PlayerFrame, PlayerHud,
-    PlayerInput, WorldVector,
+    CameraPose, CollisionWorld, PlayerController, PlayerFrame, PlayerHud, WorldVector,
 };
 use crate::systems::{
     AiAction, AiAgent, AiAgentState, AiScriptEventType, AiScriptRuntime, AiScriptSettings,
@@ -306,88 +306,6 @@ impl GameplaySession {
         self.sync_ai_detection()?;
 
         Ok(actions)
-    }
-
-    /// Advances one reference fixed-step gameplay tick.
-    pub fn step(
-        &mut self,
-        input: &PlayerInput,
-        targets: &[InteractionTarget],
-        world: &CollisionWorld,
-    ) -> Result<GameplayFrame, GameplayError> {
-        self.advance(1.0 / 30.0, input, targets, world)
-    }
-
-    /// Advances gameplay every frame using a real elapsed delta in seconds.
-    pub fn advance(
-        &mut self,
-        delta_seconds: f64,
-        input: &PlayerInput,
-        targets: &[InteractionTarget],
-        world: &CollisionWorld,
-    ) -> Result<GameplayFrame, GameplayError> {
-        let delta = if delta_seconds.is_finite() && delta_seconds > 0.0 {
-            delta_seconds
-        } else {
-            0.0
-        };
-        let disabled_input = PlayerInput::default();
-        let active_input = if self.flow.player_input_enabled() {
-            input
-        } else {
-            &disabled_input
-        };
-        let player = self.player.step_delta(
-            active_input,
-            &self.definitions.player.general,
-            &self.definitions.locomotion,
-            targets,
-            world,
-            delta,
-        );
-
-        self.last_camera = player.camera;
-        self.collect_pickups()?;
-
-        if !self.flow.player_input_enabled() || player.hud.health <= 0.0 {
-            self.advance_player_weapon(&crate::player::PlayerInput::default(), world)?;
-        } else {
-            self.advance_player_weapon(active_input, world)?;
-        }
-
-        self.advance_player_grenades(delta, world)?;
-        self.advance_player_devices(delta, world)?;
-
-        let player_dead = self.player.health() <= 0.0;
-
-        for record in &self.mission.human_players {
-            self.flow
-                .set_task_flag("HumanPlayer", record.header.task_id, "isDead", player_dead)?;
-        }
-
-        for event in &player.events {
-            self.flow
-                .apply_interaction(event.task_id, &event.prompt_key)?;
-        }
-
-        self.update_scamera_detection(player.camera.position, world)?;
-        self.publish_area_occupants();
-
-        let (_outcome, transitions) = self.flow.advance(delta)?;
-        self.handle_object_events()?;
-        self.advance_ai(player.camera.position, delta, world)?;
-        self.reconcile_guard_deaths()?;
-        self.sync_ai_detection()?;
-        self.effects.advance(delta);
-        self.mount.advance(delta);
-
-        Ok(GameplayFrame {
-            player,
-            flow: self.flow.hud(),
-            transitions,
-            effects: self.effects.descriptors(),
-            living_ai: self.living_ai(),
-        })
     }
 
     /// Handles Enter for failure retry or completed mission outcome.

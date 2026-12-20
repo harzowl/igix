@@ -2701,6 +2701,7 @@ name = "igix-app"
 version = "0.1.0"
 dependencies = [
  "igix",
+ "tracing",
 ]
 
 [[package]]
@@ -2790,6 +2791,7 @@ dependencies = [
  "igix-task",
  "igix-test-support",
  "tempfile",
+ "tracing",
 ]
 
 [[package]]
@@ -2804,6 +2806,8 @@ dependencies = [
  "igix-render",
  "igix-settings",
  "igix-world",
+ "tracing",
+ "tracing-subscriber",
  "winit",
 ]
 
@@ -2839,6 +2843,7 @@ dependencies = [
  "igix-qvm",
  "igix-test-support",
  "igix-world",
+ "tracing",
 ]
 
 [[package]]
@@ -2881,6 +2886,7 @@ dependencies = [
  "igix-qvm",
  "igix-test-support",
  "tempfile",
+ "tracing",
 ]
 
 [[package]]

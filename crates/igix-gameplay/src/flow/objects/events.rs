@@ -30,14 +30,10 @@ impl MissionFlowRuntime {
             "Switch" => self.interact_switch(index),
             "Terminal" => self.interact_terminal(index),
             "GenericPickup" | "GunPickup" | "AmmoPickup" => {
-                self.tasks[index]
-                    .flags
-                    .insert("isPickedUp".to_owned(), true);
+                self.tasks[index].set_flag("isPickedUp", true);
             }
             "Cabinet" => {
-                self.tasks[index]
-                    .flags
-                    .insert("isSearched".to_owned(), true);
+                self.tasks[index].set_flag("isSearched", true);
             }
             "GenericTBA" | "PlaceExplosiveTBA" => self.interact_generic_tba(index),
             _ => {}
@@ -52,8 +48,8 @@ impl MissionFlowRuntime {
     fn interact_door(&mut self, index: usize) {
         if self.task_flag(index, "isLocked") {
             if self.task_flag(index, "Pickable") {
-                self.tasks[index].flags.insert("isPicked".to_owned(), true);
-                self.tasks[index].flags.insert("isLocked".to_owned(), false);
+                self.tasks[index].set_flag("isPicked", true);
+                self.tasks[index].set_flag("isLocked", false);
             }
 
             return;
@@ -65,7 +61,7 @@ impl MissionFlowRuntime {
 
     /// Starts a switch press pulse with a two-tick settle window.
     fn interact_switch(&mut self, index: usize) {
-        self.tasks[index].flags.insert("isPressed".to_owned(), true);
+        self.tasks[index].set_flag("isPressed", true);
         self.tasks[index].object.switch_pressed_at = Some(self.tick);
     }
 
@@ -76,23 +72,17 @@ impl MissionFlowRuntime {
             && !self.task_flag(index, "isHacked");
 
         if usable {
-            self.tasks[index].flags.insert("isHacked".to_owned(), true);
-            self.tasks[index]
-                .flags
-                .insert("isHackedThisTick".to_owned(), true);
+            self.tasks[index].set_flag("isHacked", true);
+            self.tasks[index].set_flag("isHackedThisTick", true);
             self.tasks[index].object.terminal_hacked_at = Some(self.tick);
         }
     }
 
     /// Latches a generic TBA use and completion pulse.
     fn interact_generic_tba(&mut self, index: usize) {
-        self.tasks[index].flags.insert("isInUse".to_owned(), true);
-        self.tasks[index]
-            .flags
-            .insert("isFinished".to_owned(), true);
-        self.tasks[index]
-            .flags
-            .insert("isFinishedThisTick".to_owned(), true);
+        self.tasks[index].set_flag("isInUse", true);
+        self.tasks[index].set_flag("isFinished", true);
+        self.tasks[index].set_flag("isFinishedThisTick", true);
         self.tasks[index].object.tba_in_use_at = Some(self.tick);
         self.tasks[index].object.tba_finished_at = Some(self.tick);
     }
@@ -142,7 +132,7 @@ impl MissionFlowRuntime {
         let type_name = self.tasks[index].type_name.clone();
 
         validate_state_field(&type_name, field)?;
-        self.tasks[index].flags.insert(field.to_owned(), value);
+        self.tasks[index].set_flag(field, value);
         self.sync_task_symbols(index);
 
         Ok(())
@@ -167,7 +157,7 @@ impl MissionFlowRuntime {
     ) -> Result<(), GameplayError> {
         let index = self.state_task_index(type_name, task_id, field)?;
 
-        self.tasks[index].integers.insert(field.to_owned(), value);
+        self.tasks[index].set_integer(field, value);
         self.sync_task_symbols(index);
 
         Ok(())

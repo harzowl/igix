@@ -80,7 +80,7 @@ struct Frame {
     center_raw: RawPosition,
 }
 
-/// Raw-space query segment and its axis-aligned bounds.
+/// Raw-space query segment.
 #[derive(Debug, Clone, Copy)]
 struct RawSegment {
     /// Raw segment start.
@@ -88,12 +88,6 @@ struct RawSegment {
 
     /// Raw segment end.
     end: RawPosition,
-
-    /// Minimum raw corner along each axis.
-    min: RawPosition,
-
-    /// Maximum raw corner along each axis.
-    max: RawPosition,
 }
 
 /// Mutable probe state shared by one segment traversal.
@@ -112,6 +106,9 @@ struct TerrainProbe<'a> {
 
     /// Nearest accepted terrain hit so far.
     best: Option<TerrainCollisionHit>,
+
+    /// Whether traversal may stop after finding the first blocking hit.
+    stop_on_hit: bool,
 }
 
 /// Owned terrain collision structure backed by control-tree spatial queries.
@@ -179,6 +176,28 @@ impl TerrainCollider {
         end: RenderPosition,
         wall_only: bool,
     ) -> Option<TerrainCollisionHit> {
+        self.probe_segment(start, end, wall_only, false)
+    }
+
+    /// Reports whether any terrain surface blocks one local-space segment.
+    #[must_use]
+    pub fn segment_blocked(
+        &self,
+        start: RenderPosition,
+        end: RenderPosition,
+        wall_only: bool,
+    ) -> bool {
+        self.probe_segment(start, end, wall_only, true).is_some()
+    }
+
+    /// Traverses the control tree for one segment query.
+    fn probe_segment(
+        &self,
+        start: RenderPosition,
+        end: RenderPosition,
+        wall_only: bool,
+        stop_on_hit: bool,
+    ) -> Option<TerrainCollisionHit> {
         if self.is_empty() {
             return None;
         }
@@ -204,6 +223,7 @@ impl TerrainCollider {
             heights,
             local_start: start,
             best: None,
+            stop_on_hit,
         };
 
         self.visit(root, &mut probe);
@@ -217,7 +237,7 @@ impl TerrainCollider {
             return;
         };
 
-        if frame.index == 0 || !cell_bounds_overlap(frame, probe.segment) {
+        if frame.index == 0 || !cell_intersects_segment(frame, probe.segment) {
             return;
         }
 
@@ -234,6 +254,10 @@ impl TerrainCollider {
 
             if let Some(child) = self.child_frame(frame, cell, slot) {
                 self.visit(child, probe);
+
+                if probe.stop_on_hit && probe.best.is_some() {
+                    return;
+                }
             }
         }
     }
@@ -281,21 +305,19 @@ impl TerrainCollider {
         let mut best: Option<TerrainCollisionHit> = None;
 
         for triangle in &block.triangles {
-            let indices = [triangle.first, triangle.second, triangle.third];
-            let Some(corners) = indices
-                .iter()
-                .map(|index| positions.get(usize::from(*index)).copied())
-                .collect::<Option<Vec<_>>>()
-            else {
+            let first = positions.get(usize::from(triangle.first)).copied();
+            let second = positions.get(usize::from(triangle.second)).copied();
+            let third = positions.get(usize::from(triangle.third)).copied();
+            let (Some(first), Some(second), Some(third)) = (first, second, third) else {
                 continue;
             };
 
             let Some((parameter, raw_normal)) = intersect_raw_triangle(
                 probe.segment.start,
                 probe.segment.end,
-                corners[0],
-                corners[1],
-                corners[2],
+                first,
+                second,
+                third,
             ) else {
                 continue;
             };
@@ -313,6 +335,10 @@ impl TerrainCollider {
                 normal,
                 distance,
             };
+
+            if probe.stop_on_hit {
+                return Some(hit);
+            }
 
             if best.is_none_or(|current| hit.distance < current.distance) {
                 best = Some(hit);
@@ -340,22 +366,9 @@ impl TerrainCollider {
 }
 
 impl RawSegment {
-    /// Builds one raw segment with inclusive axis-aligned bounds.
+    /// Builds one raw query segment from its endpoints.
     fn new(start: RawPosition, end: RawPosition) -> Self {
-        Self {
-            start,
-            end,
-            min: RawPosition {
-                x: start.x.min(end.x),
-                y: start.y.min(end.y),
-                z: start.z.min(end.z),
-            },
-            max: RawPosition {
-                x: start.x.max(end.x),
-                y: start.y.max(end.y),
-                z: start.z.max(end.z),
-            },
-        }
+        Self { start, end }
     }
 }
 
@@ -368,16 +381,59 @@ fn local_to_raw(position: RenderPosition, origin_raw: RawPosition) -> RawPositio
     }
 }
 
-/// Reports whether one spatial frame overlaps the query segment bounds.
-fn cell_bounds_overlap(frame: Frame, segment: RawSegment) -> bool {
+/// Reports whether one spatial frame intersects the query segment.
+fn cell_intersects_segment(frame: Frame, segment: RawSegment) -> bool {
     let half = (1_u64 << (30 - u32::from(frame.level))) as f64;
+    let min = RawPosition {
+        x: frame.center_raw.x - half,
+        y: frame.center_raw.y - half,
+        z: frame.center_raw.z - half,
+    };
+    let max = RawPosition {
+        x: frame.center_raw.x + half,
+        y: frame.center_raw.y + half,
+        z: frame.center_raw.z + half,
+    };
+    let mut enter = 0.0_f64;
+    let mut exit = 1.0_f64;
 
-    segment.max.x >= frame.center_raw.x - half
-        && segment.min.x <= frame.center_raw.x + half
-        && segment.max.y >= frame.center_raw.y - half
-        && segment.min.y <= frame.center_raw.y + half
-        && segment.max.z >= frame.center_raw.z - half
-        && segment.min.z <= frame.center_raw.z + half
+    for (start, end, axis_min, axis_max) in [
+        (segment.start.x, segment.end.x, min.x, max.x),
+        (segment.start.y, segment.end.y, min.y, max.y),
+        (segment.start.z, segment.end.z, min.z, max.z),
+    ] {
+        if !clip_segment_axis(start, end, axis_min, axis_max, &mut enter, &mut exit) {
+            return false;
+        }
+    }
+
+    true
+}
+
+/// Clips one segment parameter interval against one axis slab.
+fn clip_segment_axis(
+    start: f64,
+    end: f64,
+    axis_min: f64,
+    axis_max: f64,
+    enter: &mut f64,
+    exit: &mut f64,
+) -> bool {
+    let delta = end - start;
+
+    if delta.abs() <= f64::EPSILON {
+        return start >= axis_min && start <= axis_max;
+    }
+
+    let first = (axis_min - start) / delta;
+    let second = (axis_max - start) / delta;
+    let near = first.min(second);
+    let far = first.max(second);
+
+    *enter = enter.max(near);
+    *exit = exit.min(far);
+
+    *enter <= *exit
 }
 
 /// Reports whether one terminal spatial cell lies inside a discard hole.

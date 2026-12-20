@@ -26,28 +26,16 @@ impl MissionFlowRuntime {
                 step.detection
             };
 
-            self.tasks[index]
-                .flags
-                .insert("isDetection".to_owned(), detection);
-            self.tasks[index]
-                .flags
-                .insert("isLastDetection".to_owned(), was_detection);
-            self.tasks[index]
-                .integers
-                .insert("nDetectionTime".to_owned(), i64::from(step.detection_timer));
+            self.tasks[index].set_flag("isDetection", detection);
+            self.tasks[index].set_flag("isLastDetection", was_detection);
+            self.tasks[index].set_integer("nDetectionTime", i64::from(step.detection_timer));
         } else {
-            self.tasks[index]
-                .flags
-                .insert("isDetection".to_owned(), false);
-            self.tasks[index]
-                .flags
-                .insert("isLastDetection".to_owned(), false);
+            self.tasks[index].set_flag("isDetection", false);
+            self.tasks[index].set_flag("isLastDetection", false);
         }
 
         if !active {
-            self.tasks[index]
-                .flags
-                .insert("isDetection".to_owned(), false);
+            self.tasks[index].set_flag("isDetection", false);
         }
 
         self.sync_task_symbols(index);
@@ -81,18 +69,10 @@ impl MissionFlowRuntime {
         if let ObjectBehavior::Elevator { state } = &mut self.tasks[index].object.behavior {
             let step = state.step(can_start, &wanted, floor_up, floor_down);
 
-            self.tasks[index]
-                .flags
-                .insert("isMoving".to_owned(), step.moving);
-            self.tasks[index]
-                .flags
-                .insert("isStart".to_owned(), step.start_pulse);
-            self.tasks[index]
-                .flags
-                .insert("isStop".to_owned(), step.stop_pulse);
-            self.tasks[index]
-                .integers
-                .insert("nWantedFloor".to_owned(), i64::from(step.target_floor));
+            self.tasks[index].set_flag("isMoving", step.moving);
+            self.tasks[index].set_flag("isStart", step.start_pulse);
+            self.tasks[index].set_flag("isStop", step.stop_pulse);
+            self.tasks[index].set_integer("nWantedFloor", i64::from(step.target_floor));
 
             for (floor, value) in wanted.iter().copied().enumerate() {
                 self.tasks[index]
@@ -102,12 +82,8 @@ impl MissionFlowRuntime {
 
             if step.stop_pulse {
                 arrived = Some(step.current_floor);
-                self.tasks[index]
-                    .reals
-                    .insert("vLastFloor".to_owned(), previous_floor);
-                self.tasks[index]
-                    .reals
-                    .insert("vFloor".to_owned(), f64::from(step.current_floor));
+                self.tasks[index].set_real("vLastFloor", previous_floor);
+                self.tasks[index].set_real("vFloor", f64::from(step.current_floor));
             }
         }
 
@@ -130,20 +106,14 @@ impl MissionFlowRuntime {
         if let ObjectBehavior::GuardGenerator { state } = &mut self.tasks[index].object.behavior {
             let step = state.step(is_on, task_id, &mut self.object_events);
 
-            self.tasks[index]
-                .flags
-                .insert("isOn".to_owned(), step.is_on);
-            self.tasks[index]
-                .flags
-                .insert("isSpawned".to_owned(), step.is_spawned);
-            self.tasks[index]
-                .integers
-                .insert("nSpawns".to_owned(), i64::from(step.spawn_count));
+            self.tasks[index].set_flag("isOn", step.is_on);
+            self.tasks[index].set_flag("isSpawned", step.is_spawned);
+            self.tasks[index].set_integer("nSpawns", i64::from(step.spawn_count));
             threshold = Some(step);
         }
 
         if threshold.is_none() {
-            self.tasks[index].flags.insert("isOn".to_owned(), is_on);
+            self.tasks[index].set_flag("isOn", is_on);
         }
 
         self.sync_task_symbols(index);

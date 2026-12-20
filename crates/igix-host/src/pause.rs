@@ -316,6 +316,8 @@ pub(crate) fn handle_pause_input(
     mut cursor: Single<&mut CursorOptions>,
     mut app_exit: MessageWriter<AppExit>,
 ) {
+    let _span = tracing::trace_span!("host_pause_input").entered();
+
     let Some(gameplay) = gameplay.as_deref_mut() else {
         return;
     };

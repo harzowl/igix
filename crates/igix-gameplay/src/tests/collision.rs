@@ -88,3 +88,17 @@ fn ground_probe_follows_sloped_terrain_triangles() {
     assert!(position.x > 2.0);
     assert!((position.y - position.x * 0.2).abs() < 0.05);
 }
+
+#[test]
+fn segment_blocked_reports_any_static_hit() {
+    let world = floor_world();
+
+    assert!(world.segment_blocked(
+        WorldVector::new(0.0, -0.5, 0.0),
+        WorldVector::new(0.0, -2.0, 0.0)
+    ));
+    assert!(!world.segment_blocked(
+        WorldVector::new(0.0, 1.0, 0.0),
+        WorldVector::new(0.0, 2.0, 0.0)
+    ));
+}

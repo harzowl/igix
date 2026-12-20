@@ -44,6 +44,7 @@ impl Plugin for ViewerPlugin {
             )
                 .chain(),
         );
+        crate::trace::add_frame_timer(app);
     }
 }
 

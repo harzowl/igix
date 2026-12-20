@@ -96,6 +96,11 @@ pub trait TerrainCollisionSource: fmt::Debug + Send + Sync {
         wall_only: bool,
     ) -> Option<SurfaceHit>;
 
+    /// Reports whether any terrain surface blocks the segment.
+    fn segment_blocked(&self, start: WorldVector, end: WorldVector, wall_only: bool) -> bool {
+        self.segment_hit(start, end, wall_only).is_some()
+    }
+
     /// Reports whether the terrain source contains no queryable geometry.
     fn is_empty(&self) -> bool;
 }
@@ -213,6 +218,18 @@ impl CollisionWorld {
         }
 
         best
+    }
+
+    /// Reports whether any surface blocks a world-space segment.
+    #[must_use]
+    pub fn segment_blocked(&self, start: WorldVector, end: WorldVector) -> bool {
+        if query::blocks(&self.volumes, start, end, false) {
+            return true;
+        }
+
+        self.terrain
+            .as_ref()
+            .is_some_and(|terrain| terrain.segment_blocked(start, end, false))
     }
 
     /// Returns the closest wall-like hit along one world-space segment.

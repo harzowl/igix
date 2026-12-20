@@ -92,6 +92,7 @@ pub(crate) fn update_character_animations(
     gameplay: Option<Res<ViewerGameplay>>,
     mut selections: Query<&mut CharacterAnimationSelection>,
 ) {
+    let _span = tracing::trace_span!("host_character_animation").entered();
     let Some(gameplay) = gameplay else {
         return;
     };

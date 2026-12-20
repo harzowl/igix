@@ -127,10 +127,12 @@ pub(crate) fn update_gameplay(
     let input = sample_input(&keys, fire, captured);
     let gameplay = &mut *gameplay;
 
-    let _ = gameplay
-        .session
-        .advance(time.delta_secs_f64(), &input, &[], &gameplay.collision);
-    gameplay.refresh_status();
+    tracing::trace_span!("gameplay_update").in_scope(|| {
+        let _ = gameplay
+            .session
+            .advance(time.delta_secs_f64(), &input, &[], &gameplay.collision);
+        gameplay.refresh_status();
+    });
 }
 
 /// Applies F2/F3/Enter hotkeys to one gameplay resource.

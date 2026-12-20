@@ -5,6 +5,7 @@ mod build;
 mod motion;
 mod patrol;
 mod sample;
+mod sample_motion;
 
 #[cfg(test)]
 mod tests;

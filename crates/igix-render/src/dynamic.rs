@@ -6,8 +6,8 @@ use bevy::asset::Assets;
 use bevy::image::Image;
 use bevy::mesh::Mesh;
 use bevy::prelude::{
-    Component, Handle, Mesh3d, MeshMaterial3d, Quat, Query, Res, ResMut, Resource, Time, Transform,
-    Vec3, Visibility,
+    Component, Handle, Local, Mesh3d, MeshMaterial3d, Quat, Query, Res, ResMut, Resource, Time,
+    Transform, Vec3, Visibility,
 };
 use igix_core::RenderPosition;
 use igix_world::{
@@ -15,11 +15,12 @@ use igix_world::{
     SceneTransform,
 };
 
+use crate::camera::CameraSnapshot;
 use crate::material::ModelMaterial;
 use crate::scene::{DynamicPlacementPlan, RenderSceneData, ScenePlan};
 use crate::spawn::SpawnContext;
 use crate::sprite_runtime::SpriteBatchInit;
-use crate::systems::{CameraTracking, ObjectCullBound};
+use crate::systems::{CameraTracking, ObjectCullBound, object_is_visible};
 
 /// Marker linking one spawned batch entity to its dynamic placement.
 #[derive(Component, Debug, Clone)]
@@ -64,6 +65,9 @@ pub(crate) struct DynamicRenderState {
 
     /// Accumulated runtime time in seconds.
     pub time_seconds: f32,
+
+    /// Model-local culling spheres keyed by dynamic placement index.
+    pub bounds: HashMap<usize, (Vec3, f32)>,
 }
 
 /// Advances dynamic time, samples transforms/poses and updates spawned entities.
@@ -71,6 +75,7 @@ pub(crate) fn update_dynamic_scene(
     time: Res<Time>,
     mut state: ResMut<DynamicRenderState>,
     tracking: Res<CameraTracking>,
+    mut overrides: Local<HashMap<usize, CharacterOverride>>,
     mut sections: Query<(
         &DynamicSectionLink,
         &Mesh3d,
@@ -80,10 +85,10 @@ pub(crate) fn update_dynamic_scene(
     )>,
     mut meshes: ResMut<Assets<Mesh>>,
 ) {
+    let _span = tracing::trace_span!("dynamic_scene_update").entered();
     advance_dynamic_clock(&mut state, time.delta_secs());
 
-    let camera = tracking.snapshot.position;
-    let mut overrides: HashMap<usize, CharacterOverride> = HashMap::new();
+    overrides.clear();
 
     for (link, _, _, _, selection) in sections.iter() {
         if let Some(selection) = selection {
@@ -95,18 +100,61 @@ pub(crate) fn update_dynamic_scene(
         }
     }
 
-    let updates = state.dynamics.sample_with_overrides(
-        state.time_seconds,
-        state.time_seconds,
-        RenderPosition {
-            x: camera.x,
-            y: camera.y,
-            z: camera.z,
-        },
-        &overrides,
-    );
+    let updates = {
+        let _span = tracing::trace_span!("dynamic_sample").entered();
 
-    apply_dynamic_updates(&updates, &mut sections, &mut meshes);
+        sample_dynamic_updates(
+            &state.dynamics,
+            &state.bounds,
+            state.time_seconds,
+            &tracking.snapshot,
+            &overrides,
+        )
+    };
+
+    {
+        let _span = tracing::trace_span!("dynamic_apply").entered();
+
+        apply_dynamic_updates(&updates, &mut sections, &mut meshes);
+    }
+}
+
+/// Samples dynamic updates, skipping skinned poses rejected by render culling.
+fn sample_dynamic_updates(
+    dynamics: &SceneDynamics,
+    bounds: &HashMap<usize, (Vec3, f32)>,
+    time_seconds: f32,
+    camera: &CameraSnapshot,
+    overrides: &HashMap<usize, CharacterOverride>,
+) -> Vec<DynamicPlacementUpdate> {
+    let viewer = RenderPosition {
+        x: camera.position.x,
+        y: camera.position.y,
+        z: camera.position.z,
+    };
+
+    dynamics.sample_for_render(
+        time_seconds,
+        time_seconds,
+        viewer,
+        overrides,
+        |placement_index, transform| {
+            let Some(&(local_center, local_radius)) = bounds.get(&placement_index) else {
+                return true;
+            };
+            let center = transform.transform_point(RenderPosition {
+                x: local_center.x,
+                y: local_center.y,
+                z: local_center.z,
+            });
+            let bound = ObjectCullBound {
+                center: Vec3::new(center.x, center.y, center.z),
+                radius: local_radius,
+            };
+
+            object_is_visible(&bound, camera)
+        },
+    )
 }
 
 /// Adds a finite positive frame delta to the runtime clock.
@@ -128,17 +176,21 @@ fn apply_dynamic_updates(
     )>,
     meshes: &mut Assets<Mesh>,
 ) {
-    let by_placement: HashMap<usize, &DynamicPlacementUpdate> = updates
-        .iter()
-        .map(|update| (update.placement_index, update))
-        .collect();
-
     for (link, mesh, mut transform, mut bound, _) in sections.iter_mut() {
-        let Some(update) = by_placement.get(&link.placement_index) else {
+        let Ok(index) =
+            updates.binary_search_by_key(&link.placement_index, |update| update.placement_index)
+        else {
             continue;
         };
 
-        apply_link_update(link, mesh, &mut transform, &mut bound, update, meshes);
+        apply_link_update(
+            link,
+            mesh,
+            &mut transform,
+            &mut bound,
+            &updates[index],
+            meshes,
+        );
     }
 }
 
@@ -151,9 +203,18 @@ fn apply_link_update(
     update: &DynamicPlacementUpdate,
     meshes: &mut Assets<Mesh>,
 ) {
-    apply_scene_transform(transform, update.transform);
-    bound.center = transform.transform_point(link.local_center);
-    bound.radius = link.local_radius;
+    let next_transform = bevy_transform(update.transform);
+
+    if *transform != next_transform {
+        *transform = next_transform;
+    }
+
+    let center = transform.transform_point(link.local_center);
+
+    if bound.center != center || bound.radius != link.local_radius {
+        bound.center = center;
+        bound.radius = link.local_radius;
+    }
 
     update_mesh_geometry(link, mesh, update, meshes);
 }
@@ -211,11 +272,21 @@ pub(crate) fn spawn_dynamic_scene(
 ) -> Vec<SpriteBatchInit> {
     let placements = std::mem::take(&mut scene.plan.dynamic_placements);
     let dynamics = std::mem::take(&mut scene.plan.dynamics);
+    let bounds: HashMap<usize, (Vec3, f32)> = placements
+        .iter()
+        .map(|placement| {
+            (
+                placement.placement_index,
+                (placement.local_center, placement.local_radius),
+            )
+        })
+        .collect();
 
     let sprites = spawn_dynamic_placements(context, &scene.plan, &placements, meshes, images);
     context.commands.insert_resource(DynamicRenderState {
         dynamics,
         time_seconds: 0.0,
+        bounds,
     });
 
     sprites
@@ -357,9 +428,4 @@ pub(crate) fn bevy_transform(transform: SceneTransform) -> Transform {
         transform.rotation.z,
         transform.rotation.w,
     ))
-}
-
-/// Applies one scene transform to an existing Bevy transform.
-fn apply_scene_transform(target: &mut Transform, transform: SceneTransform) {
-    *target = bevy_transform(transform);
 }

@@ -112,9 +112,7 @@ impl MissionFlowRuntime {
         if let ObjectBehavior::GuardGenerator { state } = &mut self.tasks[index].object.behavior
             && state.report_dead(instance_id)
         {
-            self.tasks[index]
-                .flags
-                .insert("isSpawned".to_owned(), false);
+            self.tasks[index].set_flag("isSpawned", false);
             self.sync_task_symbols(index);
         }
 

@@ -39,6 +39,7 @@ pub(crate) fn handle_input_events(
     mut cursor: Single<&mut CursorOptions>,
     mut app_exit: MessageWriter<AppExit>,
 ) {
+    let _span = tracing::trace_span!("host_input").entered();
     let mut actions = InputActions::default();
     let gameplay = gameplay.as_deref();
 

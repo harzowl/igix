@@ -37,6 +37,8 @@ igix-gameplay = { version = "0.1.0", path = "../igix-gameplay" }
 igix-render = { version = "0.1.0", path = "../igix-render" }
 igix-settings = { version = "0.1.0", path = "../igix-settings" }
 igix-world = { version = "0.1.0", path = "../igix-world" }
+tracing.workspace = true
+tracing-subscriber.workspace = true
 winit = { version = "0.30.13", default-features = false, features = [
   "wayland-dlopen",
 ] }

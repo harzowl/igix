@@ -16,6 +16,7 @@ pub(crate) fn update_object_model_variants(
     gameplay: Option<Res<ViewerGameplay>>,
     mut variants: Query<&mut PresentationVariant>,
 ) {
+    let _span = tracing::trace_span!("host_object_presentation").entered();
     let Some(gameplay) = gameplay else {
         return;
     };

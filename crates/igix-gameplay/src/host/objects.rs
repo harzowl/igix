@@ -1,5 +1,7 @@
 //! Object subsystem, guard spawn and AI perception advancement helpers.
 
+use std::time::Instant;
+
 use crate::error::GameplayError;
 use crate::flow::MissionObjectEvent;
 use crate::player::{CollisionWorld, WorldVector};
@@ -25,7 +27,7 @@ impl GameplaySession {
         let poses = self.flow.scamera_poses();
 
         for pose in poses {
-            let clear = world.is_empty() || world.segment_hit(pose.position, observer).is_none();
+            let clear = world.is_empty() || !world.segment_blocked(pose.position, observer);
 
             self.flow.set_scamera_line_of_sight(pose.task_id, clear)?;
         }
@@ -191,6 +193,23 @@ impl GameplaySession {
         delta_seconds: f64,
         world: &CollisionWorld,
     ) -> Result<(), GameplayError> {
+        let trace = tracing::enabled!(tracing::Level::TRACE);
+        let detail = tracing::trace_span!(
+            "ai_advance_detail",
+            agents = self.ai.len(),
+            los_us = tracing::field::Empty,
+            perceive_us = tracing::field::Empty,
+            order_us = tracing::field::Empty,
+            grenade_us = tracing::field::Empty,
+            activation_us = tracing::field::Empty,
+            script_us = tracing::field::Empty
+        );
+        let _detail_guard = detail.enter();
+        let mut los_ns = 0_u64;
+        let mut perceive_ns = 0_u64;
+        let mut order_ns = 0_u64;
+        let mut grenade_ns = 0_u64;
+        let mut activation_ns = 0_u64;
         let tick = self.flow.tick();
         let player_team = self
             .mission
@@ -212,14 +231,44 @@ impl GameplaySession {
             let agent_eye = self.ai[index]
                 .position
                 .offset_by(WorldVector::new(0.0, 1.5, 0.0));
-            let has_los = world.is_empty() || world.segment_hit(agent_eye, player_eye).is_none();
+            let started = trace.then(Instant::now);
+            let in_sight = player_feet.minus(self.ai[index].position).length()
+                <= self.ai[index].perception.sight_range;
+            let has_los = if in_sight {
+                world.is_empty() || !world.segment_blocked(agent_eye, player_eye)
+            } else {
+                false
+            };
+
+            if let Some(started) = started {
+                los_ns += started.elapsed().as_nanos() as u64;
+            }
+
             let candidate = (0, player_team, player_feet, has_los);
             let (fired, flight, explosion) = {
                 let agent = &mut self.ai[index];
+                let started = trace.then(Instant::now);
                 let _ = agent.perceive([&candidate], tick);
+
+                if let Some(started) = started {
+                    perceive_ns += started.elapsed().as_nanos() as u64;
+                }
+
+                let started = trace.then(Instant::now);
                 let fired = advance_ai_order(agent, &self.navigation, delta_seconds, world);
+
+                if let Some(started) = started {
+                    order_ns += started.elapsed().as_nanos() as u64;
+                }
+
                 let reloading = agent.combat.sequence_cooldown_ticks > 0;
+                let started = trace.then(Instant::now);
                 let explosion = advance_grenade(agent, reloading, world, &grenade_physics);
+
+                if let Some(started) = started {
+                    grenade_ns += started.elapsed().as_nanos() as u64;
+                }
+
                 let flight = grenade_position(agent);
                 let damage_scale = agent
                     .combat
@@ -245,7 +294,12 @@ impl GameplaySession {
                 )
             };
 
+            let started = trace.then(Instant::now);
             self.advance_ai_activation(index)?;
+
+            if let Some(started) = started {
+                activation_ns += started.elapsed().as_nanos() as u64;
+            }
 
             if let Some(explosion) = explosion {
                 let position = explosion.0.position;
@@ -273,9 +327,20 @@ impl GameplaySession {
             self.player.apply_damage(pending_damage);
         }
 
+        let started = trace.then(Instant::now);
+
         for (index, event_type) in notifications {
             let _ = self.dispatch_ai_event(index, event_type, player_eye)?;
         }
+
+        let script_ns = started.map_or(0, |started| started.elapsed().as_nanos() as u64);
+
+        detail.record("los_us", los_ns / 1_000);
+        detail.record("perceive_us", perceive_ns / 1_000);
+        detail.record("order_us", order_ns / 1_000);
+        detail.record("grenade_us", grenade_ns / 1_000);
+        detail.record("activation_us", activation_ns / 1_000);
+        detail.record("script_us", script_ns / 1_000);
 
         Ok(())
     }

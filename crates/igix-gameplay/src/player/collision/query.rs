@@ -38,8 +38,7 @@ pub(super) fn nearest_hit(
     end: WorldVector,
     wall_only: bool,
 ) -> Option<SurfaceHit> {
-    let segment_min = WorldVector::new(start.x.min(end.x), start.y.min(end.y), start.z.min(end.z));
-    let segment_max = WorldVector::new(start.x.max(end.x), start.y.max(end.y), start.z.max(end.z));
+    let (segment_min, segment_max) = segment_bounds(start, end);
     let mut best: Option<SurfaceHit> = None;
 
     for volume in volumes {
@@ -59,6 +58,38 @@ pub(super) fn nearest_hit(
     }
 
     best
+}
+
+/// Reports whether any volume contains a blocking segment hit.
+pub(super) fn blocks(
+    volumes: &[CollisionVolume],
+    start: WorldVector,
+    end: WorldVector,
+    wall_only: bool,
+) -> bool {
+    let (segment_min, segment_max) = segment_bounds(start, end);
+
+    for volume in volumes {
+        if !bounds_overlap(volume.min, volume.max, segment_min, segment_max) {
+            continue;
+        }
+
+        for triangle in &volume.triangles {
+            if intersect_segment(start, end, triangle, wall_only).is_some() {
+                return true;
+            }
+        }
+    }
+
+    false
+}
+
+/// Builds the axis-aligned bounds of one segment.
+fn segment_bounds(start: WorldVector, end: WorldVector) -> (WorldVector, WorldVector) {
+    let min = WorldVector::new(start.x.min(end.x), start.y.min(end.y), start.z.min(end.z));
+    let max = WorldVector::new(start.x.max(end.x), start.y.max(end.y), start.z.max(end.z));
+
+    (min, max)
 }
 
 /// Checks two inclusive axis-aligned bounds for overlap.

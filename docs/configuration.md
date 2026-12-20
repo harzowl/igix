@@ -174,3 +174,46 @@ Whether frame presentation waits for vertical synchronization.
 
 Defaults to true. Turning it off uses Bevy's unsynchronized present
 mode so tearing is possible.
+
+## Diagnostics
+
+Diagnostic output and tracing.
+
+### `--trace [<TRACE>]`
+
+- Environment: `IGIX_TRACE`
+- TOML: `diagnostics.trace`
+- Override: `--set diagnostics.trace=<VALUE>`
+- Default: off
+
+Which trace event groups to record.
+
+`off` disables tracing, `all` records every IGIX span and frame, and
+`cpu`, `gpu` and `frame` select one group. A bare `--trace` means all.
+
+```sh
+igix --trace all
+```
+
+Possible values:
+
+- `off` - Tracing is disabled.
+- `all` - Record every IGIX span and frame.
+- `cpu` - Record CPU-side IGIX spans and frames.
+- `gpu` - Record only render-side IGIX spans and frames.
+- `frame` - Record only frame durations.
+
+### `--trace-out <TRACE_OUT>`
+
+- Environment: `IGIX_TRACE_OUT`
+- TOML: `diagnostics.trace_out`
+- Override: `--set diagnostics.trace_out=<VALUE>`
+- Default: a timestamped file under the system temporary directory
+
+Where `--trace` writes the report; a missing parent directory is created.
+
+Defaults to a timestamped file under the system temporary directory.
+
+```sh
+igix --trace-out trace.json
+```
