@@ -182,8 +182,8 @@ fn register_queries(runtime: &mut AiRuntime) -> Result<(), BootstrapError> {
     registry.register_function("AIFunction_GetGunnerID", |runtime, _args| {
         Ok(int_value(runtime.state().gunner_id))
     })?;
-    registry.register_function("AIFunction_GetAlarmControlStatus", |_runtime, _args| {
-        Ok(int_value(0))
+    registry.register_function("AIFunction_GetAlarmControlStatus", |runtime, _args| {
+        Ok(int_value(runtime.state().alarm_control_status))
     })?;
     registry.register_function("AIFunction_GetGunnerStatus", |_runtime, _args| {
         Ok(int_value(0))

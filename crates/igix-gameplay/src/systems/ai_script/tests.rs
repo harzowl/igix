@@ -5,10 +5,10 @@ use igix_core::MissionPath;
 use igix_mission::load_mission;
 
 use crate::player::WorldVector;
-use crate::systems::ai_script::{AiAction, AiScriptEventType, AiScriptRuntime};
+use crate::systems::ai_script::{AiAction, AiScriptEventType, AiScriptRuntime, AiScriptSettings};
 use crate::tests::fixtures::{
-    ScriptCall, build_script, declaration_args, float, int, manifest_args, task_new_args, text,
-    write_root,
+    ScriptCall, build_script, declaration_args, float, int, manifest_args, nested, task_new_args,
+    text, write_root,
 };
 
 /// Builds one flat-call QVM fixture from a callback name and arguments.
@@ -64,6 +64,20 @@ fn runtime_fixture(
     (temp, runtime)
 }
 
+/// Dispatches one event at the origin and returns the updated settings snapshot.
+fn settings_after_event(
+    runtime: &mut AiScriptRuntime,
+    event_type: AiScriptEventType,
+) -> AiScriptSettings {
+    let origin = WorldVector::new(0.0, 0.0, 0.0);
+
+    runtime
+        .dispatch_event(0, event_type, origin, origin, 0.0)
+        .expect("dispatch script event");
+
+    runtime.settings(0).expect("settings snapshot")
+}
+
 #[test]
 fn ai_script_runs_mission_default_handler_and_reports_settings() {
     let common = build_script(&[
@@ -100,17 +114,36 @@ fn ai_script_event_updates_persistent_defense_and_death_settings() {
         call("AIFunction_SetDeathAnimation", vec![int(85)]),
     ]);
     let (_temp, mut runtime) = runtime_fixture(mission, None);
-    let origin = WorldVector::new(0.0, 0.0, 0.0);
-
-    runtime
-        .dispatch_event(0, AiScriptEventType::TakingDamage, origin, origin, 0.0)
-        .expect("dispatch damage");
-
-    let settings = runtime.settings(0).expect("settings snapshot");
+    let settings = settings_after_event(&mut runtime, AiScriptEventType::TakingDamage);
 
     assert_eq!(settings.invulnerability, 1);
     assert!(settings.instant_death);
     assert_eq!(settings.death_animation, 85);
+}
+
+#[test]
+fn ai_script_alarm_control_query_tracks_host_status() {
+    let mission = build_script(&[
+        call("AIFunction_SetAlarmControlID", vec![int(77)]),
+        call(
+            "AIFunction_SetDeathAnimation",
+            vec![nested(vec![call(
+                "AIFunction_GetAlarmControlStatus",
+                Vec::new(),
+            )])],
+        ),
+    ]);
+    let (_temp, mut runtime) = runtime_fixture(mission, None);
+    let settings = settings_after_event(&mut runtime, AiScriptEventType::Create);
+
+    assert_eq!(settings.death_animation, 0);
+
+    runtime.set_alarm_control_status(77, true);
+
+    let settings = settings_after_event(&mut runtime, AiScriptEventType::AlarmOn);
+
+    assert_eq!(settings.death_animation, 1);
+    assert_eq!(settings.alarm_control_status, 1);
 }
 
 #[test]

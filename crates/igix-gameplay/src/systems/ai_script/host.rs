@@ -110,6 +110,9 @@ pub(super) struct AiScriptHost {
     /// Alarm access mode configured by scripts.
     pub(super) alarm_access: i32,
 
+    /// Current active state of the configured alarm-control task.
+    pub(super) alarm_control_status: i32,
+
     /// Stationary-gun task id configured by scripts.
     pub(super) gunner_id: i32,
 
@@ -180,6 +183,7 @@ impl AiScriptHost {
             alarm_trigger_id: -1,
             alarm_control_id: -1,
             alarm_access: 0,
+            alarm_control_status: 0,
             gunner_id: -1,
             death_animation: -1,
             invulnerability: 0,
@@ -227,6 +231,13 @@ impl AiScriptHost {
     /// Returns the current event distance in raw world units.
     pub(super) fn event_distance_raw(&self) -> f64 {
         self.event_position.minus(self.agent_position).length() * f64::from(RAW_UNITS_PER_METRE)
+    }
+
+    /// Updates the alarm-control status observed by script query callbacks.
+    pub(super) fn set_alarm_control_status(&mut self, control_id: i32, active: bool) {
+        if self.alarm_control_id == control_id {
+            self.alarm_control_status = i32::from(active);
+        }
     }
 
     /// Captures the current configuration snapshot for read-only inspection.
