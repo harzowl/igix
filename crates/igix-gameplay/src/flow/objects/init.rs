@@ -3,7 +3,7 @@
 use igix_core::EnginePosition;
 use igix_mission::{MissionData, ObjectPosition, OrientationAngles};
 
-use crate::error::GameplayError;
+use crate::error::{GameplayError, GameplayErrorKind};
 use crate::flow::state::FlowTask;
 use crate::mission::{GameplayFieldValue, GameplayTaskRecord};
 
@@ -28,21 +28,34 @@ pub(in crate::flow) fn initialize_behavior(
             state: AreaState::from_record(record, origin_engine)?,
         },
         "Elevator" => ObjectBehavior::Elevator {
-            state: ElevatorState::from_record(mission, record),
+            state: ElevatorState::from_record(mission, record)?,
         },
         "SCamera" => ObjectBehavior::Scamera {
-            state: ScameraState::from_record(record, origin_engine),
+            state: ScameraState::from_record(record, origin_engine)?,
         },
         "StatusMessage" => ObjectBehavior::StatusMessage {
             state: StatusMessageState::from_record(record),
         },
         "GuardGenerator" => ObjectBehavior::GuardGenerator {
-            state: GuardGeneratorState::from_record(mission, record),
+            state: GuardGeneratorState::from_record(mission, record)?,
         },
         _ => ObjectBehavior::None,
     };
 
     Ok(())
+}
+
+/// Builds one fail-closed missing-object-field error.
+pub(in crate::flow) fn missing_field(
+    record: &GameplayTaskRecord,
+    type_name: &str,
+    field: &str,
+) -> GameplayError {
+    GameplayError::without_offset(
+        GameplayErrorKind::InvalidValue,
+        &record.header.script_name,
+        format!("{type_name} task is missing its {field} field"),
+    )
 }
 
 /// Reads one projected string field, including raw text values.

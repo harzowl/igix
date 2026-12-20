@@ -14,6 +14,7 @@ mod loader;
 mod movement;
 mod navigation;
 mod object_behaviors;
+mod object_defaults;
 mod objects;
 mod player;
 mod projection;

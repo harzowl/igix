@@ -5,7 +5,10 @@ use igix_mission::{MissionData, OrientationAngles, TaskTree, ordered_spline_wayp
 use crate::flow::objects::spline::SplinePath;
 use crate::flow::types::ElevatorPose;
 
-use crate::flow::objects::init::{field_bool, field_float, field_int, field_orientation};
+use crate::error::GameplayError;
+use crate::flow::objects::init::{
+    field_bool, field_float, field_int, field_orientation, missing_field,
+};
 
 /// Minimum speed used while easing into a target floor.
 const MINIMUM_SPEED: f32 = 0.1;
@@ -83,12 +86,16 @@ impl ElevatorState {
     pub(in crate::flow) fn from_record(
         mission: &MissionData,
         record: &crate::mission::GameplayTaskRecord,
-    ) -> Self {
-        let track_id = field_int(record, "SplineObj taskid").unwrap_or(-1);
+    ) -> Result<Self, GameplayError> {
+        let track_id = field_int(record, "SplineObj taskid")
+            .ok_or_else(|| missing_field(record, "Elevator", "SplineObj taskid"))?;
         let track = build_track(mission, track_id);
-        let max_speed = field_float(record, "Max speed").unwrap_or(5.0);
-        let inertia = field_float(record, "Speed inertia").unwrap_or(0.99);
-        let requested = field_float(record, "Pos").unwrap_or(0.0);
+        let max_speed = field_float(record, "Max speed")
+            .ok_or_else(|| missing_field(record, "Elevator", "Max speed"))?;
+        let inertia = field_float(record, "Speed inertia")
+            .ok_or_else(|| missing_field(record, "Elevator", "Speed inertia"))?;
+        let requested =
+            field_float(record, "Pos").ok_or_else(|| missing_field(record, "Elevator", "Pos"))?;
         let total = track
             .as_ref()
             .map_or(0.0, |path| path.total_length() as f32);
@@ -97,18 +104,18 @@ impl ElevatorState {
         } else {
             0.0
         };
+        let linear = field_bool(record, "Linear")
+            .ok_or_else(|| missing_field(record, "Elevator", "Linear"))?;
+        let force_orientation = field_bool(record, "Force orientation")
+            .ok_or_else(|| missing_field(record, "Elevator", "Force orientation"))?;
+        let initial_orientation = field_orientation(record, "Orientation")
+            .ok_or_else(|| missing_field(record, "Elevator", "Orientation"))?;
 
-        Self {
+        Ok(Self {
             track,
-            linear: field_bool(record, "Linear").unwrap_or(false),
-            force_orientation: field_bool(record, "Force orientation").unwrap_or(false),
-            initial_orientation: field_orientation(record, "Orientation").unwrap_or(
-                OrientationAngles {
-                    first: 0.0,
-                    second: 0.0,
-                    third: 0.0,
-                },
-            ),
+            linear,
+            force_orientation,
+            initial_orientation,
             position,
             speed: 0.0,
             max_speed: max_speed.max(0.0),
@@ -116,7 +123,7 @@ impl ElevatorState {
             target_floor: 0,
             current_floor: 0,
             moving: false,
-        }
+        })
     }
 
     /// Returns the number of authored floor waypoints.

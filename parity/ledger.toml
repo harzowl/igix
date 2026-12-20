@@ -2302,6 +2302,7 @@ tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/objects.rs::door_switch_terminal_and_pickup_interactions_update_state" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/objects.rs::alarm_camera_actor_and_explosion_state_updates" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/objects.rs::object_restart_restores_initial_task_state" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/object_defaults.rs::object_tasks_fail_closed_on_missing_required_fields" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/object_behaviors.rs::elevator_travels_authored_spline_floors_and_emits_arrival" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/object_behaviors.rs::scamera_detects_observer_inside_cone_after_delay_and_respects_los" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/object_behaviors.rs::guard_generator_spawns_respawns_and_respects_max_count" },
@@ -2314,7 +2315,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_objects.rs::retail_guard_generators_spawn_and_reset_agents" },
 ]
 provisional_notes = [
-  "Elevator spline travel, geometric security-camera sweep/detection, guard-generator template spawning, host guard activation and native switch/terminal/explode-object model selection follow authored data and live task state, with world variant resolution and renderer presentation toggling wired to that selection; renderer consumption of animation swaps, full AI damage/combat presentation, cinematic/subtitle/menu/audio presentation and all behavior confirmation remain pending maintainer playtest.",
+  "Elevator spline travel, geometric security-camera sweep/detection, guard-generator template spawning, host guard activation and native switch/terminal/explode-object model selection follow authored data and live task state, with required Door/Elevator/SCamera/GuardGenerator fields failing closed when missing rather than using guessed timings, speeds, view-cone sizes or spawn limits; world variant resolution and renderer presentation toggling are wired to that selection, while renderer consumption of animation swaps, full AI damage/combat presentation, cinematic/subtitle/menu/audio presentation and all behavior confirmation remain pending maintainer playtest.",
 ]
 
 [[capability]]
