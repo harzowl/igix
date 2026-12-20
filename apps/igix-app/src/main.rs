@@ -94,11 +94,8 @@ fn prepare_viewer(settings: Settings) -> Result<ViewerSession, BoundaryDiagnosti
     let root = DataRoot::open(&settings.paths.game_dir).map_err(|error| error.diagnostic())?;
     let world = load_world(&root, &mission).map_err(|error| error.diagnostic())?;
     let render_scene = RenderSceneData::from_world(&world);
-    let spawn = WorldVector::new(
-        f64::from(world.spawn.render_position.x),
-        f64::from(world.spawn.render_position.y),
-        f64::from(world.spawn.render_position.z),
-    );
+    let feet = world.spawn.feet_position();
+    let spawn = WorldVector::new(f64::from(feet.x), f64::from(feet.y), f64::from(feet.z));
     let spawn_yaw = f64::from(world.spawn.camera_yaw).to_degrees();
     let gameplay = GameplaySession::load(&root, &mission, spawn, spawn_yaw)
         .map_err(|error| error.diagnostic())?;

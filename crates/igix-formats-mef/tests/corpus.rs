@@ -12,6 +12,9 @@ struct ArchiveGeometry {
     secondary_uv_models: usize,
     empty_models: usize,
     untextured_sections: usize,
+    collision_models: usize,
+    collision_parts: usize,
+    collision_triangles: usize,
 }
 
 fn scan_archive(relative_path: &str) -> ArchiveGeometry {
@@ -29,6 +32,18 @@ fn scan_archive(relative_path: &str) -> ArchiveGeometry {
             MefModel::parse(body).unwrap_or_else(|error| panic!("{}: {error}", entry.name()));
 
         geometry.models += 1;
+
+        let collision_parts = model.collision_parts();
+
+        if !collision_parts.is_empty() {
+            geometry.collision_models += 1;
+        }
+
+        geometry.collision_parts += collision_parts.len();
+        geometry.collision_triangles += collision_parts
+            .iter()
+            .map(|part| part.triangles.len())
+            .sum::<usize>();
 
         match model.mesh().format() {
             MefFormat::Format0 => geometry.rigid_models += 1,
@@ -72,6 +87,9 @@ fn mission_model_archives_match_measured_geometry_distribution() {
     assert_eq!(location0.skinned_models, 1);
 
     assert_eq!(level1.empty_models + location0.empty_models, 10);
+    assert!(level1.collision_models > 0);
+    assert!(level1.collision_parts > level1.collision_models);
+    assert!(level1.collision_triangles > 0);
     assert_eq!(
         level1.untextured_sections + location0.untextured_sections,
         4

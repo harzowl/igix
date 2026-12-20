@@ -183,3 +183,21 @@ fn failure_and_restart_reload_from_mission_start() {
     );
     assert_eq!(runtime.hud().objectives.len(), 2);
 }
+
+#[test]
+fn flow_advance_scales_timers_and_edit_variables_by_real_delta() {
+    let mut runtime = runtime();
+
+    runtime.advance(1.0).expect("advance one second");
+
+    assert_eq!(runtime.tick(), 30);
+    assert_eq!(
+        runtime.symbol("Timer_1.nTick"),
+        Some(&Scalar::Int { value: 30 })
+    );
+    assert_eq!(
+        runtime.symbol("Variable_1.nValue"),
+        Some(&Scalar::Int { value: 30 })
+    );
+    assert!(runtime.hud().timers[0].ticks == 30);
+}

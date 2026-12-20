@@ -9,6 +9,7 @@
 //! unknown chunk and original input slice available losslessly.
 
 mod attachments;
+mod collision;
 mod error;
 mod geometry;
 mod mesh;
@@ -18,6 +19,9 @@ mod types;
 mod vertices;
 
 pub use attachments::{ATTACHMENT_RECORD_SIZE, MefAttachment, MefAttachmentRotation};
+pub use collision::{
+    MefCollisionMaterial, MefCollisionPart, MefCollisionTriangle, MefCollisionVertex,
+};
 pub use error::{MefError, MefErrorKind};
 pub use mesh::{GeometryCounts, MeshHeader, RenderSection};
 pub use model::MefModel;

@@ -16,7 +16,7 @@ use super::types::{
     MissionFlowTransition,
 };
 
-/// Deterministic 30 Hz mission-flow runtime driven by task expressions.
+/// Deterministic mission-flow runtime driven by task expressions.
 #[derive(Debug)]
 pub struct MissionFlowRuntime {
     /// Mission manifest next-mission id and metadata.
@@ -28,8 +28,11 @@ pub struct MissionFlowRuntime {
     /// Global script-visible symbol table.
     pub(super) symbols: BTreeMap<String, Scalar>,
 
-    /// Current 30 Hz gameplay tick.
+    /// Current gameplay tick derived from elapsed mission time.
     pub(super) tick: u64,
+
+    /// Continuous elapsed mission time in seconds.
+    time_seconds: f64,
 
     /// Current mission outcome.
     pub(super) outcome: MissionFlowOutcome,
@@ -74,6 +77,7 @@ impl MissionFlowRuntime {
             tasks: Vec::new(),
             symbols: BTreeMap::new(),
             tick: 0,
+            time_seconds: 0.0,
             outcome: MissionFlowOutcome::Running,
             objectives: Vec::new(),
             messages: Vec::new(),
@@ -96,6 +100,8 @@ impl MissionFlowRuntime {
             integers: BTreeMap::new(),
             last_enabled: false,
             last_finished: false,
+            seconds: 0.0,
+            fraction: 0.0,
         };
 
         for field in &record.fields {
@@ -158,16 +164,31 @@ impl MissionFlowRuntime {
         Ok(())
     }
 
-    /// Advances one deterministic 30 Hz mission-flow tick.
+    /// Advances one reference 1/30 second mission-flow step.
     pub fn step(
         &mut self,
     ) -> Result<(MissionFlowOutcome, Vec<MissionFlowTransition>), GameplayError> {
-        self.tick = self.tick.saturating_add(1);
+        self.advance(1.0 / 30.0)
+    }
+
+    /// Advances flow tasks by one real elapsed time delta in seconds.
+    pub fn advance(
+        &mut self,
+        delta_seconds: f64,
+    ) -> Result<(MissionFlowOutcome, Vec<MissionFlowTransition>), GameplayError> {
+        let delta = if delta_seconds.is_finite() && delta_seconds > 0.0 {
+            delta_seconds
+        } else {
+            0.0
+        };
+
+        self.time_seconds += delta;
+        self.tick = ticks_from_seconds(self.time_seconds);
 
         let mut transitions = Vec::new();
 
         for index in 0..self.tasks.len() {
-            self.step_task(index, &mut transitions)?;
+            self.step_task(index, delta, &mut transitions)?;
         }
 
         self.refresh_hud();
@@ -179,6 +200,7 @@ impl MissionFlowRuntime {
     fn step_task(
         &mut self,
         index: usize,
+        delta_seconds: f64,
         transitions: &mut Vec<MissionFlowTransition>,
     ) -> Result<(), GameplayError> {
         let type_name = self.tasks[index].type_name.clone();
@@ -200,13 +222,13 @@ impl MissionFlowRuntime {
         }
 
         match type_name.as_str() {
-            "LevelFlow" => self.step_level_flow(index, transitions),
-            "LevelTimer" => self.step_timer(index),
+            "LevelFlow" => self.step_level_flow(index, delta_seconds, transitions),
+            "LevelTimer" => self.step_timer(index, delta_seconds),
             "StatusMessage" => self.step_status(index),
-            "CutScene" => self.step_cutscene(index, transitions),
+            "CutScene" => self.step_cutscene(index, delta_seconds, transitions),
             "ConditionalContainer" => self.step_container(index, transitions),
             "DefineComputerObjective" => self.step_objectives(index, transitions),
-            "EditVariable" => self.step_variable(index),
+            "EditVariable" => self.step_variable(index, delta_seconds),
             "AreaActivate" => self.step_area(index),
             _ => Ok(()),
         }
@@ -351,7 +373,7 @@ impl MissionFlowRuntime {
         self.outcome
     }
 
-    /// Returns the global 30 Hz mission tick.
+    /// Returns the global mission tick derived from elapsed time.
     #[must_use]
     pub fn tick(&self) -> u64 {
         self.tick
@@ -371,6 +393,7 @@ impl MissionFlowRuntime {
     /// Resets runtime state for a full mission retry from mission start.
     pub fn restart(&mut self) {
         self.tick = 0;
+        self.time_seconds = 0.0;
         self.outcome = MissionFlowOutcome::Running;
         self.symbols.clear();
         self.objectives.clear();
@@ -382,6 +405,8 @@ impl MissionFlowRuntime {
             task.integers.clear();
             task.last_enabled = false;
             task.last_finished = false;
+            task.seconds = 0.0;
+            task.fraction = 0.0;
             initialize_task_defaults(task);
         }
 
@@ -397,6 +422,11 @@ impl MissionFlowRuntime {
     pub fn next_mission_id(&self) -> i32 {
         self.manifest.next_mission_id
     }
+}
+
+/// Converts continuous seconds into whole 30 Hz task ticks with rounding slack.
+pub(super) fn ticks_from_seconds(seconds: f64) -> u64 {
+    ((seconds * 30.0) + 1.0e-6).floor().max(0.0) as u64
 }
 
 /// Returns whether a task type belongs to the mission-flow runtime.

@@ -14,6 +14,12 @@ const PROBE_ABOVE: f32 = 0.5;
 /// Probe distance below the authored character position, in metres.
 const PROBE_BELOW: f32 = 4.0;
 
+/// Probe distance above an authored spawn point, in metres.
+const SPAWN_PROBE_ABOVE: f32 = 0.5;
+
+/// Probe distance below an authored spawn point, in metres.
+const SPAWN_PROBE_BELOW: f32 = 4.0;
+
 /// Horizontal determinant below which a triangle is treated as vertical.
 const MIN_TRIANGLE_DETERMINANT: f32 = 1.0e-9;
 
@@ -63,6 +69,23 @@ pub(crate) fn ground_character_placements(
     }
 }
 
+/// Returns the highest support surface under one spawn point within its probe span.
+pub(crate) fn spawn_support_height(
+    placements: &[ModelPlacement],
+    models: &[ModelMesh],
+    terrain: &TerrainScene,
+    x: f32,
+    z: f32,
+) -> Option<f32> {
+    let probe = FloorProbe {
+        placements,
+        models,
+        terrain,
+    };
+
+    probe.highest_surface(None, x, z, SPAWN_PROBE_ABOVE, -SPAWN_PROBE_BELOW)
+}
+
 /// Computes the support height for one character, falling back to its declared height.
 fn grounded_feet(
     probe: &FloorProbe<'_>,
@@ -76,7 +99,13 @@ fn grounded_feet(
     let declared = rebase_engine(placement.source_position.to_engine(), origin_engine);
     let top = declared.y + PROBE_ABOVE;
     let bottom = declared.y - PROBE_BELOW;
-    let support = probe.highest_surface(placement, declared.x, declared.z, top, bottom);
+    let support = probe.highest_surface(
+        Some(placement.raw_task_index),
+        declared.x,
+        declared.z,
+        top,
+        bottom,
+    );
 
     Some(support.unwrap_or(declared.y))
 }
@@ -98,13 +127,13 @@ impl FloorProbe<'_> {
     /// Returns the highest support surface under `(x, z)` inside the probe span.
     fn highest_surface(
         &self,
-        character: &ModelPlacement,
+        skip_task: Option<usize>,
         x: f32,
         z: f32,
         top: f32,
         bottom: f32,
     ) -> Option<f32> {
-        let mut best = self.highest_model_surface(character, x, z, top, bottom);
+        let mut best = self.highest_model_surface(skip_task, x, z, top, bottom);
 
         update_best(
             &mut best,
@@ -117,7 +146,7 @@ impl FloorProbe<'_> {
     /// Returns the highest transformed model triangle under `(x, z)` inside range.
     fn highest_model_surface(
         &self,
-        character: &ModelPlacement,
+        skip_task: Option<usize>,
         x: f32,
         z: f32,
         top: f32,
@@ -127,7 +156,7 @@ impl FloorProbe<'_> {
 
         for placement in self.placements {
             if placement.kind.anchors_at_feet()
-                || placement.raw_task_index == character.raw_task_index
+                || skip_task == Some(placement.raw_task_index)
                 || !bounds_overlap(&placement.render_bounds, x, z, top, bottom)
             {
                 continue;

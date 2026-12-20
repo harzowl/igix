@@ -14,6 +14,9 @@ pub struct SpriteParticle {
     /// Elapsed lifetime ticks.
     pub age_ticks: u32,
 
+    /// Fractional elapsed tick awaiting integer lifetime publication.
+    pub age_fraction: f32,
+
     /// Total lifetime ticks.
     pub life_ticks: u32,
 
@@ -38,6 +41,9 @@ pub struct ExplosionBurst {
 
     /// Elapsed ticks since detonation.
     pub age_ticks: u32,
+
+    /// Fractional elapsed tick awaiting integer lifetime publication.
+    pub age_fraction: f32,
 
     /// Total burst duration ticks.
     pub duration_ticks: u32,
@@ -77,7 +83,7 @@ pub enum EffectDescriptor {
     },
 }
 
-/// Deterministic 30 Hz particle and transient effect runtime.
+/// Deterministic particle and transient effect runtime.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct EffectRuntime {
     /// Active sprite particles.
@@ -103,6 +109,7 @@ impl EffectRuntime {
                 position: position.offset_by(WorldVector::new(offset, 0.0, 0.0)),
                 velocity: WorldVector::new(0.0, 0.22 + index as f64 * 0.01, 0.0),
                 age_ticks: 0,
+                age_fraction: 0.0,
                 life_ticks: life_ticks.max(1),
                 frame: index,
                 size: 0.5,
@@ -123,6 +130,7 @@ impl EffectRuntime {
             position,
             radius,
             age_ticks: 0,
+            age_fraction: 0.0,
             duration_ticks: duration_ticks.max(1),
             fragments_left: fragments,
         });
@@ -136,12 +144,10 @@ impl EffectRuntime {
             let ratio = particle.age_ticks as f32 / particle.life_ticks as f32;
 
             particle.age_ticks += 1;
-            particle.position = particle.position.offset_by(particle.velocity.scale(dt));
-            particle.alpha = (1.0 - ratio).clamp(0.0, 1.0);
+            move_particle(particle, ratio, dt);
         }
 
-        self.particles
-            .retain(|particle| particle.age_ticks < particle.life_ticks);
+        self.retain_particles();
 
         for explosion in &mut self.explosions {
             explosion.age_ticks += 1;
@@ -153,6 +159,57 @@ impl EffectRuntime {
 
         self.explosions
             .retain(|explosion| explosion.age_ticks < explosion.duration_ticks);
+    }
+
+    /// Advances particles and bursts by a real elapsed time delta in seconds.
+    pub fn advance(&mut self, delta_seconds: f64) {
+        if !delta_seconds.is_finite() || delta_seconds <= 0.0 {
+            return;
+        }
+
+        let dt = delta_seconds as f32;
+        let tick_delta = dt * 30.0;
+
+        for particle in &mut self.particles {
+            particle.age_fraction += tick_delta;
+
+            let whole = particle.age_fraction.floor();
+
+            particle.age_fraction -= whole;
+            particle.age_ticks += whole as u32;
+
+            let ratio =
+                (particle.age_ticks as f32 + particle.age_fraction) / particle.life_ticks as f32;
+
+            move_particle(particle, ratio, dt);
+        }
+
+        self.retain_particles();
+
+        for explosion in &mut self.explosions {
+            explosion.age_fraction += tick_delta;
+
+            let whole = explosion.age_fraction.floor();
+
+            explosion.age_fraction -= whole;
+
+            for _ in 0..whole as u32 {
+                explosion.age_ticks += 1;
+
+                if explosion.age_ticks % 3 == 0 && explosion.fragments_left > 0 {
+                    explosion.fragments_left -= 1;
+                }
+            }
+        }
+
+        self.explosions
+            .retain(|explosion| explosion.age_ticks < explosion.duration_ticks);
+    }
+
+    /// Removes particles whose integer lifetime has elapsed.
+    fn retain_particles(&mut self) {
+        self.particles
+            .retain(|particle| particle.age_ticks < particle.life_ticks);
     }
 
     /// Builds renderer-facing descriptors for active effects.
@@ -179,4 +236,12 @@ impl EffectRuntime {
 
         output
     }
+}
+
+/// Moves one particle and updates alpha from its lifetime ratio.
+fn move_particle(particle: &mut SpriteParticle, ratio: f32, delta_seconds: f32) {
+    particle.position = particle
+        .position
+        .offset_by(particle.velocity.scale(f64::from(delta_seconds)));
+    particle.alpha = (1.0 - ratio).clamp(0.0, 1.0);
 }

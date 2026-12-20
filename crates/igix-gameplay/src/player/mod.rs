@@ -5,7 +5,9 @@ mod controller;
 mod types;
 mod view;
 
-pub use collision::{CollisionBox, move_player};
+pub use collision::{
+    CollisionBox, CollisionTriangle, CollisionWorld, SurfaceHit, TerrainCollisionSource,
+};
 pub use controller::PlayerController;
 pub use types::{
     CameraMode, CameraPose, InteractionEvent, InteractionTarget, PlayerFrame, PlayerHud,

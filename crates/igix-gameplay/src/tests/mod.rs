@@ -1,9 +1,11 @@
 //! Unit and opt-in corpus tests for gameplay data loading.
 
+mod collision;
 mod definitions;
-mod fixtures;
+pub(crate) mod fixtures;
 mod flow;
 mod loader;
+mod movement;
 mod player;
 mod projection;
 mod systems;

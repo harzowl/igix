@@ -3,6 +3,7 @@
 pub(crate) mod ammo;
 pub(crate) mod material;
 pub(crate) mod player;
+mod player_motion;
 mod reader;
 pub(crate) mod sound;
 mod tree;
@@ -24,6 +25,7 @@ pub use material::{
     GameMaterialDefinition, MaterialDefinition, MaterialImpactBlock, QMaterialValues,
 };
 pub use player::{HumanPlayerGeneral, PlayerAmmoLimit, PlayerDefinition, PlayerWeaponCategory};
+pub use player_motion::{DirectionalMotion, DirectionalVelocity, PlayerLocomotion};
 pub use sound::{SoundCatalog, SoundDefinition, SoundDefinitionKind};
 pub use types::{ColorBytes, TaskTypeRef};
 pub use weapon_model::{WeaponAnimations, WeaponDefinition, WeaponExtra};
@@ -46,6 +48,9 @@ pub struct GameplayDefinitions {
     /// Human-player cycle, categories, limits and tuning values.
     pub player: PlayerDefinition,
 
+    /// Player root-motion velocities loaded from the retail animation set.
+    pub locomotion: PlayerLocomotion,
+
     /// Active surface materials loaded from `material/material.qvm`.
     pub materials: Vec<MaterialDefinition>,
 
@@ -59,6 +64,7 @@ pub fn load_gameplay_definitions(root: &DataRoot) -> Result<GameplayDefinitions,
     let weapon_seeds = load_weapon_seeds(root, &mut symbols)?;
     let ammo = load_ammo(root, &mut symbols)?;
     let player = load_player(root, &symbols)?;
+    let locomotion = PlayerLocomotion::load(root)?;
     let materials = load_materials(root)?;
     let weapon_config = load_weapon_config(root, &symbols)?;
     let weapons = apply_weapon_configs(&weapon_seeds, weapon_config, "weapons/weaponconfig.qvm")?;
@@ -69,6 +75,7 @@ pub fn load_gameplay_definitions(root: &DataRoot) -> Result<GameplayDefinitions,
         weapons,
         ammo,
         player,
+        locomotion,
         materials,
         sounds,
     })

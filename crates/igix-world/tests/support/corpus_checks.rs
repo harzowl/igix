@@ -14,8 +14,9 @@ pub fn verify_spawn_and_sky(scene: &WorldScene, data: &MissionData) {
     assert_eq!(scene.spawn.source_raw.y, f64::from(player.position.y));
     assert_eq!(scene.spawn.source_raw.z, f64::from(player.position.z));
     assert_eq!(scene.spawn.render_position.x, 0.0);
-    assert!((scene.spawn.render_position.y - 0.69).abs() < 1.0e-6);
+    assert!((scene.spawn.render_position.y + 1.394_635_5).abs() < 0.01);
     assert_eq!(scene.spawn.render_position.z, 0.0);
+    assert!((scene.spawn.feet_position().y + 2.084_635_5).abs() < 0.01);
     assert!((scene.spawn.camera_yaw - (player.gamma + std::f32::consts::PI)).abs() < 1.0e-6);
     assert_eq!(scene.spawn.camera_pitch, 0.0);
 

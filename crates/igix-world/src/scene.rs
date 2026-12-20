@@ -1,47 +1,18 @@
 //! End-to-end static world assembly from mission data and retail resources.
 
 use igix_assets::{DataRoot, ResourceStore};
-use igix_core::{EnginePosition, MissionPath, RawPosition, RenderPosition};
+use igix_core::{EnginePosition, MissionPath, RawPosition};
 use igix_mission::{MissionData, MissionManifest};
 
-use crate::error::{WorldError, WorldErrorKind};
-use crate::geometry::{
-    ProvisionalMarker, SceneRotation, SceneTransform, raw_position, rebase_engine,
-};
+use crate::error::WorldError;
+use crate::geometry::{ProvisionalMarker, SceneRotation, SceneTransform};
 use crate::lighting::{LightingScene, build_lighting};
 use crate::model::{ModelMesh, ModelPlacement, MtpCatalog, load_models, load_mtp_catalog};
 use crate::scene_markers::PROVISIONAL_MARKERS;
 use crate::sky::{SkyScene, build_sky};
+use crate::spawn::{PlayerSpawn, build_spawn};
 use crate::terrain::{TerrainScene, TerrainSource, load_terrain};
 use crate::texture::SceneTexture;
-
-/// Standing eye offset above the HumanPlayer task origin, in engine metres.
-///
-/// Provisional until playtest confirms the spawn eye height; the task origin
-/// remains the world rebasing anchor.
-const PLAYER_EYE_OFFSET_METRES: f64 = 0.69;
-
-/// Spawn anchor and initial camera orientation derived from `HumanPlayer`.
-#[derive(Debug, Clone, PartialEq)]
-pub struct PlayerSpawn {
-    /// Player model stem from the typed `HumanPlayer` task.
-    pub model: String,
-
-    /// Script team identifier copied from the spawn task.
-    pub team: i32,
-
-    /// Raw spawn position anchoring the render-local origin.
-    pub source_raw: RawPosition,
-
-    /// Render-local camera translation: the anchored origin raised to standing eye height.
-    pub render_position: RenderPosition,
-
-    /// Initial engine camera yaw derived as raw gamma plus pi.
-    pub camera_yaw: f32,
-
-    /// Initial engine camera pitch; zero for the static spawn view.
-    pub camera_pitch: f32,
-}
 
 /// Structural counts displayed by the debug HUD and asserted by tests.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -224,7 +195,7 @@ pub fn load_world(root: &DataRoot, mission: &MissionPath) -> Result<WorldScene, 
 pub fn build_world(root: &DataRoot, mission: &MissionData) -> Result<WorldScene, WorldError> {
     let (store, catalog) = open_world_resources(root, mission)?;
     let level_path = &mission.manifest.level_resource_path;
-    let (origin_raw, origin_engine, spawn) = build_spawn(mission)?;
+    let (origin_raw, origin_engine, mut spawn) = build_spawn(mission)?;
     let (lighting, sky) = (build_lighting(mission), build_sky(mission, &store)?);
     let magic = igix_mission::load_magic_object_config(root)
         .map_err(|error| WorldError::from_mission(&error))?;
@@ -240,6 +211,12 @@ pub fn build_world(root: &DataRoot, mission: &MissionData) -> Result<WorldScene,
     )?;
 
     finish_model_lighting(&mut models, &terrain, &lighting, origin_raw, origin_engine);
+    crate::spawn::ground_spawn(
+        &mut spawn,
+        &models.placements,
+        &models.models,
+        &terrain.scene,
+    );
 
     let dynamics = crate::dynamics::build_dynamics(mission, &models, &models.placements);
 
@@ -382,54 +359,6 @@ fn mount_world_archives(
     }
 
     Ok(())
-}
-
-/// Extracts the unique human spawn anchor and initial camera orientation.
-fn build_spawn(
-    mission: &MissionData,
-) -> Result<(RawPosition, EnginePosition, PlayerSpawn), WorldError> {
-    if mission.human_players.len() != 1 {
-        return Err(WorldError::context(
-            WorldErrorKind::MissingContext,
-            "HumanPlayer",
-            format!(
-                "expected exactly one HumanPlayer spawn, found {}",
-                mission.human_players.len()
-            ),
-        ));
-    }
-
-    let human = &mission.human_players[0];
-
-    if !human.position.x.is_finite()
-        || !human.position.y.is_finite()
-        || !human.position.z.is_finite()
-        || !human.gamma.is_finite()
-    {
-        return Err(WorldError::context(
-            WorldErrorKind::InvalidScene,
-            "HumanPlayer",
-            "spawn position and gamma must be finite",
-        ));
-    }
-
-    let origin_raw = raw_position(human.position.x, human.position.y, human.position.z);
-    let origin_engine = origin_raw.to_engine();
-    let eye_engine = EnginePosition {
-        y: origin_engine.y + PLAYER_EYE_OFFSET_METRES,
-        ..origin_engine
-    };
-    let render_position = rebase_engine(eye_engine, origin_engine);
-    let spawn = PlayerSpawn {
-        model: human.model.clone(),
-        team: human.team,
-        source_raw: origin_raw,
-        render_position,
-        camera_yaw: human.gamma + std::f32::consts::PI,
-        camera_pitch: 0.0,
-    };
-
-    Ok((origin_raw, origin_engine, spawn))
 }
 
 /// Collects measured structural counters from assembled world parts.

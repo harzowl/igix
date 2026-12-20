@@ -1,6 +1,7 @@
 //! Animation, combat, AI, vehicle, effect and audio gameplay runtimes.
 
 mod ai;
+mod ai_script;
 mod animation;
 mod audio;
 mod combat;
@@ -8,6 +9,7 @@ mod effects;
 mod vehicles;
 
 pub use ai::{AiAgent, AiAgentState, AiEvent, AiPerception};
+pub use ai_script::{AiAction, AiScriptEventType, AiScriptRuntime, AiScriptSettings};
 pub use animation::{
     ACTION_CHANNEL_COUNT, AnimationRuntime, Mechanism, MechanismKind, MechanismState,
 };

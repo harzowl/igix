@@ -1,15 +1,15 @@
-//! Deterministic 30 Hz player movement, camera, interaction and HUD state.
+//! Deterministic player movement, camera, interaction and HUD state.
 
-use crate::definitions::HumanPlayerGeneral;
+use crate::definitions::{HumanPlayerGeneral, PlayerLocomotion};
 
-use super::collision::{CollisionBox, move_player};
+use super::collision::{CollisionWorld, ground_snap_distance, probe_ground, resolve_human_motion};
 use super::types::{
     InteractionEvent, InteractionTarget, PlayerFrame, PlayerInput, PlayerStance, StationaryGunView,
     WorldVector,
 };
 use super::view::nearest_target;
 
-/// Logic tick duration at 30 Hz.
+/// Reference logic tick duration used by fixed-step callers and tests.
 pub(super) const TICK_SECONDS: f64 = 1.0 / 30.0;
 
 /// Retail standing eye height in metres.
@@ -36,23 +36,11 @@ pub(super) const GUN_VIEW_FORWARD: f64 = 0.5;
 /// Maximum absolute camera pitch in degrees.
 pub(super) const MAX_PITCH_DEGREES: f64 = 75.0;
 
-/// Base walk speed scale in metres per second.
-const BASE_WALK_SPEED: f64 = 3.0;
+/// Recovered retail downward acceleration in raw units per tick squared.
+const FALL_ACCELERATION_RAW_PER_TICK_SQUARED: f64 = 84.741_691_589_355_47;
 
-/// Player body radius for collision and interaction.
-const BODY_RADIUS: f64 = 0.35;
-
-/// Player standing collision height in metres.
-const BODY_HEIGHT: f64 = 1.8;
-
-/// Step-up height in metres.
-const STEP_HEIGHT: f64 = 0.35;
-
-/// Jump impulse in metres per second.
-const JUMP_SPEED: f64 = 4.5;
-
-/// Gravity acceleration in metres per second squared.
-const GRAVITY: f64 = 9.8;
+/// Converts raw units per tick squared to metres per second squared.
+const RAW_TICK_SQUARED_TO_METRES_PER_SECOND_SQUARED: f64 = 30.0 * 30.0 / 4096.0;
 
 /// Deterministic first-person player controller.
 #[derive(Debug)]
@@ -94,7 +82,7 @@ pub struct PlayerController {
     pub(super) progress_seconds: f64,
 
     /// Cached frame for paused state returns.
-    paused_frame: Option<PlayerFrame>,
+    pub(super) paused_frame: Option<PlayerFrame>,
 }
 
 impl PlayerController {
@@ -165,34 +153,67 @@ impl PlayerController {
         self.gun_view = view;
     }
 
-    /// Advances one deterministic 30 Hz gameplay tick.
+    /// Places the player's feet on the highest support below the current position.
+    pub fn settle_on_ground(&mut self, world: &CollisionWorld) {
+        let probe = probe_ground(self.position, self.stance == PlayerStance::Crouched, world);
+
+        if let Some(ground_y) = probe.ground_y {
+            self.position = WorldVector::new(self.position.x, ground_y, self.position.z);
+            self.vertical_velocity = 0.0;
+            self.on_ground = true;
+        }
+    }
+
+    /// Advances one reference fixed-step gameplay tick.
     pub fn step(
         &mut self,
         input: &PlayerInput,
         general: &HumanPlayerGeneral,
+        locomotion: &PlayerLocomotion,
         targets: &[InteractionTarget],
-        boxes: &[CollisionBox],
+        world: &CollisionWorld,
+    ) -> PlayerFrame {
+        self.step_delta(input, general, locomotion, targets, world, TICK_SECONDS)
+    }
+
+    /// Advances movement, interaction and camera by a real frame delta.
+    pub fn step_delta(
+        &mut self,
+        input: &PlayerInput,
+        general: &HumanPlayerGeneral,
+        locomotion: &PlayerLocomotion,
+        targets: &[InteractionTarget],
+        world: &CollisionWorld,
+        delta_seconds: f64,
     ) -> PlayerFrame {
         if self.paused {
             return self
                 .paused_frame
                 .clone()
-                .unwrap_or_else(|| self.frame(Vec::new(), boxes));
+                .unwrap_or_else(|| self.frame(Vec::new(), world));
         }
 
         if let Some(gun) = self.gun_view {
-            let frame = self.gun_frame(gun, boxes);
+            let frame = self.gun_frame(gun, world);
 
             self.paused_frame = Some(frame.clone());
 
             return frame;
         }
 
-        self.move_body(input, general, boxes);
-        self.update_stance(input);
+        let delta_seconds = if delta_seconds.is_finite() && delta_seconds > 0.0 {
+            delta_seconds
+        } else {
+            0.0
+        };
 
-        let events = self.update_interaction(input, targets, boxes);
-        let frame = self.frame(events, boxes);
+        if delta_seconds > 0.0 {
+            self.move_body(input, general, locomotion, world, delta_seconds);
+            self.update_stance(input);
+        }
+
+        let events = self.update_interaction(input, targets, world, delta_seconds);
+        let frame = self.frame(events, world);
 
         self.paused_frame = Some(frame.clone());
 
@@ -204,60 +225,87 @@ impl PlayerController {
         &mut self,
         input: &PlayerInput,
         general: &HumanPlayerGeneral,
-        boxes: &[CollisionBox],
+        locomotion: &PlayerLocomotion,
+        world: &CollisionWorld,
+        delta_seconds: f64,
     ) {
-        let forward_axis = axis_value(input.forward, input.backward);
-        let side_axis = axis_value(input.right, input.left);
-        let speed = BASE_WALK_SPEED * f64::from(general.movement_scale);
-        let forward_speed = speed * f64::from(general.forward_speed_scale) * forward_axis;
-        let side_speed = speed * f64::from(general.side_speed_scale) * side_axis;
+        let forward_axis = axis_sign(input.forward, input.backward);
+        let side_axis = axis_sign(input.right, input.left);
+        let crouched = input.crouch || self.stance == PlayerStance::Crouched;
+        let root = locomotion.ground_velocity(crouched, forward_axis, side_axis);
+        let scale = f64::from(general.movement_scale);
         let yaw = self.yaw_degrees.to_radians();
         let forward = WorldVector::new(yaw.sin(), 0.0, yaw.cos());
-        let right = WorldVector::new(yaw.cos(), 0.0, -yaw.sin());
+        let right = WorldVector::new(-yaw.cos(), 0.0, yaw.sin());
         let horizontal = forward
-            .scale(forward_speed * TICK_SECONDS)
-            .offset_by(right.scale(side_speed * TICK_SECONDS));
+            .scale(root.forward * scale * delta_seconds)
+            .offset_by(right.scale(root.right * scale * delta_seconds));
+        let jumping = input.jump && self.on_ground && self.stance != PlayerStance::Crouched;
 
-        if input.jump && self.on_ground && self.stance != PlayerStance::Crouched {
-            self.vertical_velocity = JUMP_SPEED;
+        if jumping {
+            self.vertical_velocity = general.jump_speed_metres_per_second();
             self.on_ground = false;
         }
 
-        self.vertical_velocity -= GRAVITY * TICK_SECONDS;
+        let gravity =
+            FALL_ACCELERATION_RAW_PER_TICK_SQUARED * RAW_TICK_SQUARED_TO_METRES_PER_SECOND_SQUARED;
 
-        let delta = WorldVector::new(
+        self.vertical_velocity -= gravity * delta_seconds;
+
+        let desired = self.position.offset_by(WorldVector::new(
             horizontal.x,
-            self.vertical_velocity * TICK_SECONDS,
+            self.vertical_velocity * delta_seconds,
             horizontal.z,
-        );
-        let next = move_player(
+        ));
+        let motion = resolve_human_motion(
             self.position,
-            BODY_RADIUS,
-            BODY_HEIGHT,
-            STEP_HEIGHT,
-            delta,
-            boxes,
+            desired,
+            self.stance == PlayerStance::Crouched,
+            self.on_ground,
+            world,
         );
-        let vertical_blocked =
-            (next.y - self.position.y).abs() < f64::EPSILON && self.vertical_velocity < 0.0;
 
-        self.position = WorldVector::new(next.x, next.y.max(0.0), next.z);
+        self.apply_ground_probe(motion, jumping, world);
+    }
 
-        if self.position.y <= 0.0 {
-            if !self.on_ground && self.vertical_velocity < -8.0 {
-                let damage = ((-self.vertical_velocity - 8.0) / 40.0) as f32;
+    /// Resolves ground contact and landing damage after the swept motion.
+    fn apply_ground_probe(
+        &mut self,
+        motion: super::collision::MotionResult,
+        jumping: bool,
+        world: &CollisionWorld,
+    ) {
+        let snapped_from_ground = self.on_ground && !jumping;
+        let probe = probe_ground(
+            motion.position,
+            self.stance == PlayerStance::Crouched,
+            world,
+        );
+        let snap_limit = if snapped_from_ground {
+            ground_snap_distance()
+        } else {
+            0.0
+        };
+        let landed = probe
+            .ground_y
+            .filter(|ground_y| motion.position.y - *ground_y <= snap_limit);
+
+        if let Some(ground_y) = landed {
+            if !self.on_ground && self.vertical_velocity < -14.0 {
+                let damage = ((-self.vertical_velocity - 14.0) / 40.0) as f32;
 
                 self.set_health(self.health - damage);
             }
 
+            self.position = WorldVector::new(motion.position.x, ground_y, motion.position.z);
             self.vertical_velocity = 0.0;
             self.on_ground = true;
-        } else if vertical_blocked {
-            self.vertical_velocity = 0.0;
-            self.on_ground = true;
-        } else {
-            self.on_ground = self.position.y < 0.2 && self.vertical_velocity <= 0.0;
+
+            return;
         }
+
+        self.position = motion.position;
+        self.on_ground = false;
     }
 
     /// Updates stance from crouch input and grounded state.
@@ -276,7 +324,8 @@ impl PlayerController {
         &mut self,
         input: &PlayerInput,
         targets: &[InteractionTarget],
-        _boxes: &[CollisionBox],
+        _world: &CollisionWorld,
+        delta_seconds: f64,
     ) -> Vec<InteractionEvent> {
         let mut events = Vec::new();
         let eye = self.eye_position();
@@ -307,7 +356,7 @@ impl PlayerController {
         }
 
         self.active_target = Some(target.clone());
-        self.progress_seconds += TICK_SECONDS;
+        self.progress_seconds += delta_seconds;
 
         if self.progress_seconds >= target.duration_seconds {
             events.push(InteractionEvent {
@@ -321,7 +370,7 @@ impl PlayerController {
     }
 }
 
-/// Converts two opposing input flags into a signed axis.
-fn axis_value(positive: bool, negative: bool) -> f64 {
-    f64::from(u8::from(positive)) - f64::from(u8::from(negative))
+/// Converts two opposing input flags into a signed discrete axis.
+fn axis_sign(positive: bool, negative: bool) -> i8 {
+    i8::from(positive) - i8::from(negative)
 }

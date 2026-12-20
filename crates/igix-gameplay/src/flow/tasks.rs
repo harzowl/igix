@@ -2,26 +2,35 @@
 
 use crate::error::GameplayError;
 
-use super::runtime::MissionFlowRuntime;
+use super::runtime::{MissionFlowRuntime, ticks_from_seconds};
 use super::state::FlowTask;
 use super::types::FlowObjective;
 use super::types::{MissionFlowOutcome, MissionFlowTransition};
 
 impl MissionFlowRuntime {
+    /// Adds real elapsed seconds and publishes whole task ticks for one task.
+    fn advance_task_seconds(&mut self, index: usize, delta_seconds: f64) {
+        self.tasks[index].seconds += delta_seconds;
+
+        let tick = ticks_from_seconds(self.tasks[index].seconds) as i64;
+
+        self.tasks[index].integers.insert("nTick".to_owned(), tick);
+    }
+
+    /// Clears one task's elapsed time and published tick counter.
+    fn reset_task_seconds(&mut self, index: usize) {
+        self.tasks[index].seconds = 0.0;
+        self.tasks[index].integers.insert("nTick".to_owned(), 0);
+    }
+
     /// Evaluates `LevelFlow` complete/failed expressions and increments tick.
     pub(super) fn step_level_flow(
         &mut self,
         index: usize,
+        delta_seconds: f64,
         transitions: &mut Vec<MissionFlowTransition>,
     ) -> Result<(), GameplayError> {
-        let tick = self.tasks[index]
-            .integers
-            .get("nTick")
-            .copied()
-            .unwrap_or(0)
-            .saturating_add(1);
-
-        self.tasks[index].integers.insert("nTick".to_owned(), tick);
+        self.advance_task_seconds(index, delta_seconds);
         self.sync_task_symbols(index);
 
         let complete = self.task_flag(index, "isComplete") || self.task_flag(index, "Complete");
@@ -58,7 +67,11 @@ impl MissionFlowRuntime {
     }
 
     /// Advances one `LevelTimer` from its `On` and `Reset` expressions.
-    pub(super) fn step_timer(&mut self, index: usize) -> Result<(), GameplayError> {
+    pub(super) fn step_timer(
+        &mut self,
+        index: usize,
+        delta_seconds: f64,
+    ) -> Result<(), GameplayError> {
         let on = self.tasks[index]
             .flags
             .get("On")
@@ -67,19 +80,11 @@ impl MissionFlowRuntime {
         let reset = self.task_flag(index, "Reset");
 
         if reset {
-            self.tasks[index].integers.insert("nTick".to_owned(), 0);
+            self.reset_task_seconds(index);
         }
 
         if on {
-            let current = self.tasks[index]
-                .integers
-                .get("nTick")
-                .copied()
-                .unwrap_or(0);
-
-            self.tasks[index]
-                .integers
-                .insert("nTick".to_owned(), current.saturating_add(1));
+            self.advance_task_seconds(index, delta_seconds);
         }
 
         self.tasks[index].flags.insert("isRun".to_owned(), on);
@@ -113,6 +118,7 @@ impl MissionFlowRuntime {
     pub(super) fn step_cutscene(
         &mut self,
         index: usize,
+        delta_seconds: f64,
         transitions: &mut Vec<MissionFlowTransition>,
     ) -> Result<(), GameplayError> {
         let has_run_expression = self.tasks[index]
@@ -127,21 +133,14 @@ impl MissionFlowRuntime {
         let reset = self.task_flag(index, "Reset");
 
         if reset {
-            self.tasks[index].integers.insert("nTick".to_owned(), 0);
+            self.reset_task_seconds(index);
             self.tasks[index]
                 .flags
                 .insert("isFinished".to_owned(), false);
         }
 
         if running {
-            let tick = self.tasks[index]
-                .integers
-                .get("nTick")
-                .copied()
-                .unwrap_or(0)
-                + 1;
-
-            self.tasks[index].integers.insert("nTick".to_owned(), tick);
+            self.advance_task_seconds(index, delta_seconds);
             self.tasks[index].flags.insert("isRunning".to_owned(), true);
         } else if self.tasks[index]
             .flags
@@ -234,13 +233,18 @@ impl MissionFlowRuntime {
     }
 
     /// Applies `EditVariable` expressions to its `nValue`.
-    pub(super) fn step_variable(&mut self, index: usize) -> Result<(), GameplayError> {
+    pub(super) fn step_variable(
+        &mut self,
+        index: usize,
+        delta_seconds: f64,
+    ) -> Result<(), GameplayError> {
         let mut value = self.tasks[index]
             .integers
             .get("nValue")
             .copied()
             .unwrap_or(0);
-
+        let mut fraction = self.tasks[index].fraction;
+        let scale = delta_seconds * 30.0;
         let names: Vec<String> = self.tasks[index]
             .expressions
             .iter()
@@ -254,18 +258,20 @@ impl MissionFlowRuntime {
                 .as_int()
                 .unwrap_or(0);
 
-            if lower.contains("sub") {
-                value -= delta;
-            } else if lower.contains("set") {
+            if lower.contains("set") {
                 value = delta;
+                fraction = 0.0;
+            } else if lower.contains("sub") {
+                value += apply_scaled_delta(&mut fraction, -(delta as f64) * scale);
             } else {
-                value += delta;
+                value += apply_scaled_delta(&mut fraction, (delta as f64) * scale);
             }
         }
 
         self.tasks[index]
             .integers
             .insert("nValue".to_owned(), value);
+        self.tasks[index].fraction = fraction;
         self.sync_task_symbols(index);
 
         Ok(())
@@ -287,6 +293,17 @@ impl MissionFlowRuntime {
 
         Ok(())
     }
+}
+
+/// Accumulates a fractional per-tick value and returns whole units.
+fn apply_scaled_delta(fraction: &mut f64, delta: f64) -> i64 {
+    *fraction += delta;
+
+    let whole = fraction.trunc();
+
+    *fraction -= whole;
+
+    whole as i64
 }
 
 /// Seeds script-visible state defaults for one flow task type.

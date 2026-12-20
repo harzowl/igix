@@ -1,32 +1,73 @@
 //! Player movement, collision, interaction, camera and HUD tests.
 
-use crate::definitions::HumanPlayerGeneral;
+use crate::definitions::{
+    DirectionalMotion, DirectionalVelocity, HumanPlayerGeneral, PlayerLocomotion,
+};
 use crate::player::{
-    CameraMode, CollisionBox, InteractionTarget, PlayerController, PlayerInput, PlayerStance,
-    StationaryGunView, WorldVector,
+    CameraMode, CollisionBox, CollisionWorld, InteractionTarget, PlayerController, PlayerInput,
+    PlayerStance, StationaryGunView, WorldVector,
 };
 
-fn general() -> HumanPlayerGeneral {
+pub(super) fn general() -> HumanPlayerGeneral {
     HumanPlayerGeneral {
-        movement_scale: 1.0,
-        forward_speed_scale: 1.0,
-        vertical_speed_scale: 1.0,
-        side_speed_scale: 1.0,
-        fall_scale_low: 1.0,
-        fall_scale_high: 1.0,
-        fall_tick_count: 1.0,
-        fall_sound_scale: 1.0,
-        fall_sound_limit: 1.0,
-        movement_tuning: vec![0.0; 17],
-        action_tuning: vec![0.0; 17],
+        movement_scale: 1.75,
+        forward_speed_scale: 17.5,
+        vertical_speed_scale: 27.0,
+        side_speed_scale: 0.5,
+        fall_scale_low: 0.85,
+        fall_scale_high: 0.85,
+        fall_tick_count: 0.25,
+        fall_sound_scale: 3.0,
+        fall_sound_limit: 0.5,
+        movement_tuning: vec![0.5; 17],
+        action_tuning: vec![0.5; 17],
     }
 }
 
-fn forward_input() -> PlayerInput {
+pub(super) fn locomotion() -> PlayerLocomotion {
+    let motion = DirectionalMotion {
+        forward: DirectionalVelocity {
+            forward: 2.0,
+            right: 0.0,
+        },
+        backward: DirectionalVelocity {
+            forward: -2.0,
+            right: 0.0,
+        },
+        right: DirectionalVelocity {
+            forward: 0.0,
+            right: 2.0,
+        },
+        left: DirectionalVelocity {
+            forward: 0.0,
+            right: -2.0,
+        },
+        ..DirectionalMotion::default()
+    };
+
+    PlayerLocomotion {
+        run: motion.clone(),
+        walk: motion.clone(),
+        crouch: motion,
+    }
+}
+
+pub(super) fn forward_input() -> PlayerInput {
     PlayerInput {
         forward: true,
         ..PlayerInput::default()
     }
+}
+
+/// Advances a test player on an empty collision world with default tuning.
+fn step_player(player: &mut PlayerController, input: &PlayerInput) -> crate::player::PlayerFrame {
+    player.step(
+        input,
+        &general(),
+        &locomotion(),
+        &[],
+        &CollisionWorld::default(),
+    )
 }
 
 #[test]
@@ -34,7 +75,13 @@ fn player_moves_forward_crouches_and_clamps_pitch() {
     let mut player = PlayerController::new(WorldVector::new(0.0, 0.0, 0.0), 0.0);
 
     for _ in 0..30 {
-        player.step(&forward_input(), &general(), &[], &[]);
+        player.step(
+            &forward_input(),
+            &general(),
+            &locomotion(),
+            &[],
+            &CollisionWorld::default(),
+        );
     }
 
     assert!(player.position().z > 2.9);
@@ -44,7 +91,13 @@ fn player_moves_forward_crouches_and_clamps_pitch() {
         crouch: true,
         ..PlayerInput::default()
     };
-    let frame = player.step(&crouched, &general(), &[], &[]);
+    let frame = player.step(
+        &crouched,
+        &general(),
+        &locomotion(),
+        &[],
+        &CollisionWorld::default(),
+    );
 
     assert_eq!(player.stance(), PlayerStance::Crouched);
     assert_eq!(
@@ -53,7 +106,13 @@ fn player_moves_forward_crouches_and_clamps_pitch() {
     );
     player.look(10.0, 120.0);
 
-    let frame = player.step(&PlayerInput::default(), &general(), &[], &[]);
+    let frame = player.step(
+        &PlayerInput::default(),
+        &general(),
+        &locomotion(),
+        &[],
+        &CollisionWorld::default(),
+    );
 
     assert_eq!(frame.camera.pitch_degrees, 75.0);
 }
@@ -64,22 +123,35 @@ fn collision_blocks_walls_and_steps_over_low_obstacles() {
         min: WorldVector::new(1.0, 0.0, -2.0),
         max: WorldVector::new(1.4, 3.0, 2.0),
     };
+    let floor = CollisionBox {
+        min: WorldVector::new(-10.0, -1.0, -10.0),
+        max: WorldVector::new(10.0, 0.0, 10.0),
+    };
+    let wall_world = CollisionWorld::from_boxes(&[floor, wall]);
     let mut player = PlayerController::new(WorldVector::new(0.0, 0.0, 0.0), 90.0);
 
     for _ in 0..40 {
-        player.step(&forward_input(), &general(), &[], &[wall]);
+        player.step(
+            &forward_input(),
+            &general(),
+            &locomotion(),
+            &[],
+            &wall_world,
+        );
     }
 
-    assert!(player.position().x < 0.7);
+    assert!(player.position().x < 1.0);
+    assert!(player.position().x > 0.9);
 
     let low = CollisionBox {
         min: WorldVector::new(1.0, 0.0, -2.0),
         max: WorldVector::new(1.4, 0.3, 2.0),
     };
+    let low_world = CollisionWorld::from_boxes(&[floor, low]);
     let mut climbing = PlayerController::new(WorldVector::new(0.5, 0.0, 0.0), 90.0);
 
     for _ in 0..5 {
-        climbing.step(&forward_input(), &general(), &[], &[low]);
+        climbing.step(&forward_input(), &general(), &locomotion(), &[], &low_world);
     }
 
     assert!(climbing.position().y >= 0.2 || climbing.position().x > 0.6);
@@ -102,12 +174,21 @@ fn interaction_cone_progress_orbit_camera_and_hud() {
         ..PlayerInput::default()
     };
     let mut events = Vec::new();
-    let mut frame = player.step(&hold, &general(), std::slice::from_ref(&target), &[]);
+    let mut frame = None;
 
-    for _ in 0..4 {
-        frame = player.step(&hold, &general(), std::slice::from_ref(&target), &[]);
-        events.extend(frame.events.clone());
+    for _ in 0..5 {
+        let next = player.step(
+            &hold,
+            &general(),
+            &locomotion(),
+            std::slice::from_ref(&target),
+            &CollisionWorld::default(),
+        );
+        events.extend(next.events.clone());
+        frame = Some(next);
     }
+
+    let frame = frame.expect("interaction frame");
 
     assert_eq!(frame.hud.interaction_prompt.as_deref(), Some("DOOR_OPEN"));
     assert!(matches!(
@@ -121,19 +202,18 @@ fn interaction_cone_progress_orbit_camera_and_hud() {
 fn stationary_gun_override_pause_and_restart_preserve_state() {
     let mut player = PlayerController::new(WorldVector::new(0.0, 0.0, 0.0), 90.0);
 
-    for _ in 0..5 {
-        player.step(&forward_input(), &general(), &[], &[]);
-    }
+    step_player(&mut player, &forward_input());
 
     let stopped = player.position();
 
     player.set_paused(true);
-    player.step(&PlayerInput::default(), &general(), &[], &[]);
-    assert_eq!(player.position(), stopped);
 
+    step_player(&mut player, &PlayerInput::default());
+
+    assert_eq!(player.position(), stopped);
     player.set_paused(false);
 
-    let forward_frame = player.step(&PlayerInput::default(), &general(), &[], &[]);
+    let forward_frame = step_player(&mut player, &PlayerInput::default());
 
     assert!(!forward_frame.hud.paused);
     assert!(forward_frame.camera.position.x >= 0.0);
@@ -144,7 +224,7 @@ fn stationary_gun_override_pause_and_restart_preserve_state() {
         pitch_degrees: 10.0,
     }));
 
-    let frame = player.step(&forward_input(), &general(), &[], &[]);
+    let frame = step_player(&mut player, &forward_input());
 
     assert_eq!(
         frame.camera.mode,
@@ -153,6 +233,163 @@ fn stationary_gun_override_pause_and_restart_preserve_state() {
             forward: 0.5
         }
     );
-    assert!((frame.camera.position.x - 0.5).abs() < 1e-6);
-    assert!((frame.camera.position.z + 0.2).abs() < 1e-6);
+
+    let position = frame.camera.position;
+
+    assert!((position.x - 0.5).abs() < 1e-6 && (position.z + 0.2).abs() < 1e-6);
+}
+
+#[test]
+fn camera_look_is_immediate_and_strafe_matches_renderer_right_axis() {
+    let mut player = PlayerController::new(WorldVector::new(0.0, 0.0, 0.0), 0.0);
+    let before = player.camera_pose(&CollisionWorld::default());
+
+    player.look(-10.0, 0.0);
+
+    let after = player.camera_pose(&CollisionWorld::default());
+
+    assert!(after != before);
+    assert!(
+        after.direction.x < 0.0,
+        "negative yaw must look screen-right"
+    );
+
+    let strafe = PlayerInput {
+        right: true,
+        ..PlayerInput::default()
+    };
+    let mut moving = PlayerController::new(WorldVector::new(0.0, 0.0, 0.0), 0.0);
+
+    moving.step(
+        &strafe,
+        &general(),
+        &locomotion(),
+        &[],
+        &CollisionWorld::default(),
+    );
+
+    assert!(moving.position().x < 0.0, "D must move screen-right");
+}
+
+#[test]
+fn gameplay_camera_does_not_require_a_logic_tick_after_look() {
+    let mut player = PlayerController::new(WorldVector::new(0.0, 0.0, 0.0), 0.0);
+    let first = player.camera_pose(&CollisionWorld::default());
+
+    player.look(-5.0, -5.0);
+
+    let second = player.camera_pose(&CollisionWorld::default());
+
+    assert!(second.direction.x < first.direction.x);
+    assert!(second.direction.y < first.direction.y);
+}
+
+#[test]
+fn player_step_delta_moves_at_real_elapsed_time_without_fixed_tick_cap() {
+    let mut real = PlayerController::new(WorldVector::new(0.0, 0.0, 0.0), 0.0);
+    let mut ticked = PlayerController::new(WorldVector::new(0.0, 0.0, 0.0), 0.0);
+
+    real.step_delta(
+        &forward_input(),
+        &general(),
+        &locomotion(),
+        &[],
+        &CollisionWorld::default(),
+        1.0,
+    );
+
+    for _ in 0..30 {
+        ticked.step(
+            &forward_input(),
+            &general(),
+            &locomotion(),
+            &[],
+            &CollisionWorld::default(),
+        );
+    }
+
+    assert!((real.position().z - ticked.position().z).abs() < 1.0e-6);
+}
+
+#[test]
+fn holding_jump_does_not_fly() {
+    let mut player = PlayerController::new(WorldVector::new(0.0, 0.0, 0.0), 0.0);
+    let jump = PlayerInput {
+        jump: true,
+        ..PlayerInput::default()
+    };
+    let mut max_y = 0.0_f64;
+
+    for _ in 0..600 {
+        player.step_delta(
+            &jump,
+            &general(),
+            &locomotion(),
+            &[],
+            &CollisionWorld::default(),
+            1.0 / 60.0,
+        );
+        max_y = max_y.max(player.position().y);
+    }
+
+    assert!(max_y < 3.0, "holding jump must not accumulate flight");
+}
+
+#[test]
+fn forward_speed_uses_loaded_retail_player_scales() {
+    let mut player = PlayerController::new(WorldVector::new(0.0, 0.0, 0.0), 0.0);
+    let motion = DirectionalMotion {
+        forward: DirectionalVelocity {
+            forward: 3.0,
+            right: 0.0,
+        },
+        forward_right: DirectionalVelocity {
+            forward: 2.0,
+            right: 2.0,
+        },
+        backward: DirectionalVelocity {
+            forward: -2.0,
+            right: 0.0,
+        },
+        right: DirectionalVelocity {
+            forward: 0.0,
+            right: 1.5,
+        },
+        ..DirectionalMotion::default()
+    };
+    let loaded = PlayerLocomotion {
+        run: motion.clone(),
+        walk: motion.clone(),
+        crouch: motion,
+    };
+
+    player.step_delta(
+        &forward_input(),
+        &general(),
+        &loaded,
+        &[],
+        &CollisionWorld::default(),
+        1.0,
+    );
+
+    assert!((player.position().z - 5.25).abs() < 1.0e-4);
+
+    let mut diagonal = PlayerController::new(WorldVector::new(0.0, 0.0, 0.0), 0.0);
+    let diagonal_input = PlayerInput {
+        forward: true,
+        right: true,
+        ..PlayerInput::default()
+    };
+
+    diagonal.step_delta(
+        &diagonal_input,
+        &general(),
+        &loaded,
+        &[],
+        &CollisionWorld::default(),
+        1.0,
+    );
+
+    assert!((diagonal.position().z - 3.5).abs() < 1.0e-4);
+    assert!((diagonal.position().x + 3.5).abs() < 1.0e-4);
 }

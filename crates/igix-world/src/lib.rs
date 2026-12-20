@@ -19,6 +19,7 @@ mod object_lightmap;
 mod scene;
 mod scene_markers;
 mod sky;
+mod spawn;
 mod static_objects;
 mod task_tree;
 mod terrain;
@@ -38,15 +39,17 @@ pub use material::{
     TextureAddressMode, TextureFilterMode, TextureSampler,
 };
 pub use model::{
-    ModelAttachment, ModelLightmapBinding, ModelMesh, ModelMeshSection, ModelPlacement,
-    ModelVertex, PlacementKind,
+    ModelAttachment, ModelCollisionMaterial, ModelCollisionPart, ModelCollisionTriangle,
+    ModelLightmapBinding, ModelMesh, ModelMeshSection, ModelPlacement, ModelVertex, PlacementKind,
 };
-pub use scene::{PlayerSpawn, WorldScene, WorldStats, build_world, load_world};
+pub use scene::{WorldScene, WorldStats, build_world, load_world};
 pub use sky::{SkyCloudLayer, SkyScene};
+pub use spawn::PlayerSpawn;
 pub use terrain::{
-    TERRAIN_LOD_GRID_SIZE, TerrainCell, TerrainDiscardPlacement, TerrainHeightMapPlacement,
-    TerrainLightmapBinding, TerrainLightmapPlacement, TerrainMeshGroup, TerrainMeshVertex,
-    TerrainModifierPlacement, TerrainScene, TerrainSource,
+    TERRAIN_LOD_GRID_SIZE, TerrainCell, TerrainCollider, TerrainCollisionHit,
+    TerrainDiscardPlacement, TerrainHeightMapPlacement, TerrainLightmapBinding,
+    TerrainLightmapPlacement, TerrainMeshGroup, TerrainMeshVertex, TerrainModifierPlacement,
+    TerrainScene, TerrainSource,
 };
 pub use texture::{Rgba8, SceneTexture, TextureCoordinate};
 

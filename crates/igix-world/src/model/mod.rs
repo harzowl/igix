@@ -2,6 +2,7 @@
 
 mod attachments;
 mod catalog;
+mod collision;
 mod grounding;
 mod load;
 mod mesh;
@@ -22,7 +23,7 @@ use crate::material::MaterialDrawState;
 use crate::texture::{Rgba8, TextureCoordinate};
 
 pub(crate) use catalog::{MtpCatalog, load_mtp_catalog};
-pub(crate) use grounding::ground_character_placements;
+pub(crate) use grounding::{ground_character_placements, spawn_support_height};
 pub(crate) use load::{ModelLoad, ModelTables, load_models};
 
 /// Placement category naming the mission task family that spawned a model.
@@ -218,6 +219,51 @@ pub struct ModelMeshSection {
     pub draw_state: MaterialDrawState,
 }
 
+/// One decoded collision material record from a model's `CMAT` chunk.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ModelCollisionMaterial {
+    /// Surface opacity value stored on the collision material record.
+    pub opacity: f32,
+
+    /// Portal identifier, or `0xffff` for solid collision faces.
+    pub portal: u16,
+
+    /// Diffuse value stored on the collision material record.
+    pub diffuse: i16,
+
+    /// Game material identifier used for impact lookup.
+    pub material_id: i16,
+}
+
+/// One model-local collision triangle indexing a collision part vertex list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ModelCollisionTriangle {
+    /// First collision vertex index.
+    pub first: u32,
+
+    /// Second collision vertex index.
+    pub second: u32,
+
+    /// Third collision vertex index.
+    pub third: u32,
+
+    /// Material index into the owning part's material list.
+    pub material: u16,
+}
+
+/// One decoded model collision part in model-local engine metres.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ModelCollisionPart {
+    /// Collision vertices converted to model-local engine metres.
+    pub vertices: Vec<RenderPosition>,
+
+    /// Collision triangles indexing `vertices`.
+    pub triangles: Vec<ModelCollisionTriangle>,
+
+    /// Collision material records indexed by triangle material words.
+    pub materials: Vec<ModelCollisionMaterial>,
+}
+
 /// One decoded shared model mesh with its material sections.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ModelMesh {
@@ -242,6 +288,9 @@ pub struct ModelMesh {
     /// fourth word is a bone selector not retained here. Models without an
     /// `MVTX` chunk or with a trailing partial record yield fewer points.
     pub magic_vertices: Vec<RenderPosition>,
+
+    /// Decoded collision parts from optional `CMSH` collision chunks.
+    pub collision_parts: Vec<ModelCollisionPart>,
 }
 
 /// Object lightmap page textures bound to one placement's LOD-0 model.

@@ -191,6 +191,7 @@ mod tests {
             bounding_radius: 1.0,
             attachments: Vec::new(),
             magic_vertices: Vec::new(),
+            collision_parts: Vec::new(),
         }
     }
 

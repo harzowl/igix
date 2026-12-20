@@ -36,6 +36,9 @@ pub enum GameplayErrorKind {
 
     /// Underlying mission extraction or loading failure.
     Mission,
+
+    /// Animation set or root-motion format failure.
+    AnimationFormat,
 }
 
 impl fmt::Display for GameplayErrorKind {
@@ -50,6 +53,7 @@ impl fmt::Display for GameplayErrorKind {
             Self::UnknownDefinition => "unknown gameplay definition",
             Self::InvalidDeclaration => "invalid gameplay declaration",
             Self::Mission => "mission load failure",
+            Self::AnimationFormat => "gameplay animation format failure",
         };
 
         formatter.write_str(text)

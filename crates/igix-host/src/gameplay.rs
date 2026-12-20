@@ -5,7 +5,7 @@ use bevy::input::mouse::AccumulatedMouseMotion;
 use bevy::prelude::{KeyCode, Res, ResMut, Resource, Time};
 use igix_gameplay::GameplaySession;
 use igix_gameplay::flow::MissionFlowOutcome;
-use igix_gameplay::player::{CollisionBox, PlayerInput};
+use igix_gameplay::player::{CameraPose, CollisionWorld, PlayerInput};
 
 use crate::runtime::ViewerState;
 
@@ -14,9 +14,6 @@ use crate::runtime::ViewerState;
 pub(crate) struct ViewerGameplay {
     /// Integrated gameplay session state.
     pub(crate) session: GameplaySession,
-
-    /// Accumulated real time toward the next 30 Hz logic tick.
-    accumulator: f64,
 
     /// Whether F2 free-fly mode pauses gameplay and restores free camera.
     pub(crate) free_fly: bool,
@@ -27,20 +24,27 @@ pub(crate) struct ViewerGameplay {
     /// Last rendered gameplay HUD/status line.
     pub(crate) status: String,
 
-    /// Stage collision boxes derived from the loaded world scene.
-    pub(crate) boxes: Vec<CollisionBox>,
+    /// Stage collision geometry derived from loaded model meshes and terrain.
+    pub(crate) collision: CollisionWorld,
+
+    /// Mouse look sensitivity in degrees per relative pointer pixel.
+    look_sensitivity_degrees: f64,
 }
 
 impl ViewerGameplay {
     /// Creates a gameplay resource starting in active first-person mode.
-    pub(crate) fn new(session: GameplaySession, boxes: Vec<CollisionBox>) -> Self {
+    pub(crate) fn new(
+        session: GameplaySession,
+        collision: CollisionWorld,
+        look_sensitivity_degrees: f64,
+    ) -> Self {
         let mut gameplay = Self {
             session,
-            accumulator: 0.0,
             free_fly: false,
             debug_overlay: false,
             status: String::new(),
-            boxes,
+            collision,
+            look_sensitivity_degrees,
         };
 
         gameplay.refresh_status();
@@ -67,7 +71,14 @@ impl ViewerGameplay {
     }
 }
 
-/// Maps keyboard input, handles hotkeys and advances 30 Hz gameplay ticks.
+impl ViewerGameplay {
+    /// Returns the current frame camera pose directly from player state.
+    pub(crate) fn render_camera_pose(&self) -> CameraPose {
+        self.session.camera_pose_with_world(&self.collision)
+    }
+}
+
+/// Maps keyboard input, handles hotkeys and advances gameplay each frame.
 pub(crate) fn update_gameplay(
     gameplay: Option<ResMut<ViewerGameplay>>,
     keys: Res<ButtonInput<KeyCode>>,
@@ -88,27 +99,20 @@ pub(crate) fn update_gameplay(
     }
 
     if state.input.input_active() && state.input.captured() {
-        let sensitivity = 0.12;
+        let sensitivity = gameplay.look_sensitivity_degrees;
 
         gameplay.session.look(
-            f64::from(motion.delta.x) * sensitivity,
+            -f64::from(motion.delta.x) * sensitivity,
             -f64::from(motion.delta.y) * sensitivity,
         );
     }
 
-    gameplay.accumulator += time.delta_secs_f64().min(0.1);
-
     let input = sample_input(&keys);
-    let boxes = gameplay.boxes.clone();
-    let mut ticks = 0;
+    let gameplay = &mut *gameplay;
 
-    while gameplay.accumulator >= 1.0 / 30.0 && ticks < 4 {
-        gameplay.accumulator -= 1.0 / 30.0;
-
-        let _ = gameplay.session.step(&input, &[], &boxes);
-        ticks += 1;
-    }
-
+    let _ = gameplay
+        .session
+        .advance(time.delta_secs_f64(), &input, &[], &gameplay.collision);
     gameplay.refresh_status();
 }
 
@@ -148,7 +152,7 @@ fn sample_input(keys: &ButtonInput<KeyCode>) -> PlayerInput {
         backward: keys.pressed(KeyCode::KeyS),
         left: keys.pressed(KeyCode::KeyA),
         right: keys.pressed(KeyCode::KeyD),
-        jump: keys.pressed(KeyCode::Space),
+        jump: keys.just_pressed(KeyCode::Space),
         crouch: keys.pressed(KeyCode::ControlLeft) || keys.pressed(KeyCode::KeyC),
         interact: keys.pressed(KeyCode::KeyE),
     }

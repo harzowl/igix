@@ -277,6 +277,13 @@ impl StationaryGunMount {
 
     /// Decays recoil one 30 Hz tick.
     pub fn step(&mut self) {
-        self.recoil = (self.recoil * 0.9).max(0.0);
+        self.advance(1.0 / 30.0);
+    }
+
+    /// Decays recoil by one real elapsed time delta in seconds.
+    pub fn advance(&mut self, delta_seconds: f64) {
+        if delta_seconds.is_finite() && delta_seconds > 0.0 {
+            self.recoil = (self.recoil * 0.9_f64.powf(delta_seconds * 30.0)).max(0.0);
+        }
     }
 }

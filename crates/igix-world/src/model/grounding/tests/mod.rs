@@ -18,6 +18,7 @@ fn floor_mesh(surface_y: f32) -> ModelMesh {
 
     ModelMesh {
         magic_vertices: Vec::new(),
+        collision_parts: Vec::new(),
         attachments: Vec::new(),
         bounding_radius: 1.0,
         bounds,
@@ -60,6 +61,7 @@ fn test_vertex(x: f32, y: f32, z: f32) -> ModelVertex {
 fn character_mesh() -> ModelMesh {
     ModelMesh {
         magic_vertices: Vec::new(),
+        collision_parts: Vec::new(),
         attachments: Vec::new(),
         bounding_radius: 1.0,
         bounds: Some(AxisAlignedBounds {

@@ -2,6 +2,8 @@
 
 use igix_test_support::{build_ilff_container, write_u16_le, write_u32_le};
 
+mod collision;
+
 use super::{
     MefChunkKind, MefErrorKind, MefFormat, MefModel, TextureUv, VertexExtra, VertexPosition,
 };
@@ -23,11 +25,11 @@ fn build_mef(chunks: &[(&[u8; 4], &[u8])]) -> Vec<u8> {
     build_ilff_container(4, b"OCEM", &stored)
 }
 
-fn write_f32_le(bytes: &mut [u8], offset: usize, value: f32) {
+pub(super) fn write_f32_le(bytes: &mut [u8], offset: usize, value: f32) {
     write_u32_le(bytes, offset, value.to_bits());
 }
 
-fn mesh_payload(
+pub(super) fn mesh_payload(
     format: u32,
     triangle_count: u32,
     vertex_count: u32,
@@ -45,7 +47,12 @@ fn mesh_payload(
     bytes
 }
 
-fn rd3d_payload(format: u32, triangle_count: u32, sections: u32, vertices: u32) -> Vec<u8> {
+pub(super) fn rd3d_payload(
+    format: u32,
+    triangle_count: u32,
+    sections: u32,
+    vertices: u32,
+) -> Vec<u8> {
     let mut bytes = vec![0_u8; if format == 0 { 48 } else { 56 }];
 
     write_u32_le(&mut bytes, 0, 4);
@@ -196,7 +203,7 @@ fn format_three_model(first: Vec<u8>, second: Vec<u8>) -> Vec<u8> {
     build_model(&chunks)
 }
 
-fn build_model(chunks: &[(&[u8; 4], Vec<u8>)]) -> Vec<u8> {
+pub(super) fn build_model(chunks: &[(&[u8; 4], Vec<u8>)]) -> Vec<u8> {
     let payloads: Vec<(&[u8; 4], &[u8])> = chunks
         .iter()
         .map(|(tag, payload)| (*tag, payload.as_slice()))
@@ -212,7 +219,7 @@ fn standard_model(format: u32) -> Vec<u8> {
     build_model(&chunks)
 }
 
-fn expect_kind(bytes: &[u8], expected: MefErrorKind) {
+pub(super) fn expect_kind(bytes: &[u8], expected: MefErrorKind) {
     match MefModel::parse(bytes) {
         Ok(_) => panic!("expected MEF error {expected:?}"),
         Err(error) => assert_eq!(error.kind(), expected),
@@ -347,25 +354,28 @@ fn format_one_decodes_skin_fields_and_base_vertex_spans() {
     assert_eq!(model.sections()[0].indices(), &[0, 1, 2]);
 }
 
-fn empty_format_three_with_attachment(attachment: Option<&[u8]>) -> Vec<u8> {
+pub(super) fn empty_model_chunks() -> Vec<(&'static [u8; 4], Vec<u8>)> {
     let rd3d = rd3d_payload(3, 0, 0, 0);
     let mesh = mesh_payload(3, 0, 0, rd3d.len() as u32);
 
-    match attachment {
-        Some(payload) => build_mef(&[
-            (b"ATTA", payload),
-            (b"MESH", &mesh),
-            (b"RD3D", &rd3d),
-            (b"REND", &[]),
-            (b"VRTX", &[]),
-        ]),
-        None => build_mef(&[
-            (b"MESH", &mesh),
-            (b"RD3D", &rd3d),
-            (b"REND", &[]),
-            (b"VRTX", &[]),
-        ]),
+    vec![
+        (b"MESH", mesh),
+        (b"RD3D", rd3d),
+        (b"REND", Vec::new()),
+        (b"VRTX", Vec::new()),
+    ]
+}
+
+fn empty_format_three_with_attachment(attachment: Option<&[u8]>) -> Vec<u8> {
+    let mut chunks = Vec::new();
+
+    if let Some(payload) = attachment {
+        chunks.push((b"ATTA", payload.to_vec()));
     }
+
+    chunks.extend(empty_model_chunks());
+
+    build_model(&chunks)
 }
 
 #[test]
