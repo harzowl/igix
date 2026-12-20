@@ -51,7 +51,15 @@ fn level1_host_summary_and_texture_archives_match_invariants() {
     assert_eq!(hud_sprites.background.texture_descriptor.size.height, 78);
     assert_eq!(hud_sprites.fill.texture_descriptor.size.width, 23);
     assert_eq!(hud_sprites.fill.texture_descriptor.size.height, 70);
+
+    let cursor_image = render_scene
+        .cursor_image()
+        .expect("decoded retail pointer image");
+
+    assert_eq!(cursor_image.texture_descriptor.size.width, 20);
+    assert_eq!(cursor_image.texture_descriptor.size.height, 22);
     assert!(world.hud.has_health_sprites());
+    assert!(world.cursor.has_pointer_sprite());
     assert!(world.stats.loaded_model_count > 0);
     assert!(world.stats.loaded_texture_count > 0);
     assert!(world.stats.loaded_mesh_section_count > 0);

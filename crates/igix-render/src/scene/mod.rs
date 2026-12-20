@@ -4,6 +4,7 @@ mod build;
 mod data;
 mod stats;
 
+use bevy::image::Image;
 use bevy::prelude::{Resource, Transform};
 use igix_world::{ProvisionalMarker, SceneColor, WorldScene};
 
@@ -48,6 +49,9 @@ pub struct RenderSceneData {
 
     /// Decoded status-screen HUD sprite textures when the mission data carries them.
     hud_sprites: Option<HudSpriteImages>,
+
+    /// Decoded retail pointer sprite image for the software game cursor.
+    cursor_image: Option<Image>,
 }
 
 impl RenderSceneData {
@@ -73,6 +77,12 @@ impl RenderSceneData {
     #[must_use]
     pub fn hud_sprites(&self) -> Option<&HudSpriteImages> {
         self.hud_sprites.as_ref()
+    }
+
+    /// Returns decoded retail pointer image ready for Bevy image insertion.
+    #[must_use]
+    pub fn cursor_image(&self) -> Option<&Image> {
+        self.cursor_image.as_ref()
     }
 
     /// Returns the display-space clear colour from the mission sky task.

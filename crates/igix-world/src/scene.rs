@@ -168,6 +168,9 @@ pub struct WorldScene {
     /// Decoded status-screen HUD sprites for the gameplay overlay.
     pub hud: crate::HudScene,
 
+    /// Decoded retail pointer sprite for the software game cursor.
+    pub cursor: crate::CursorScene,
+
     /// Decoded first-person hand and weapon view-model meshes.
     pub view_model: crate::ViewModelScene,
 }
@@ -226,8 +229,10 @@ pub fn build_world(root: &DataRoot, mission: &MissionData) -> Result<WorldScene,
         &terrain.scene,
     );
 
-    let dynamics = crate::dynamics::build_dynamics(mission, &models, &models.placements);
+    let dynamics =
+        crate::dynamics::build_dynamics(mission, &models, &models.placements, origin_engine);
     let hud = crate::hud::load_hud_scene(root);
+    let cursor = crate::cursor::load_cursor_scene(root);
 
     let stats = assemble_stats(mission, &terrain, &models, &sky, lightmaps.len());
 
@@ -249,6 +254,7 @@ pub fn build_world(root: &DataRoot, mission: &MissionData) -> Result<WorldScene,
         stats,
         dynamics,
         hud,
+        cursor,
         view_model,
     })
 }

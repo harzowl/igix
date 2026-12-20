@@ -5,6 +5,7 @@ use crate::mission::task_state;
 use super::super::state::FlowTask;
 use super::elevator::ElevatorState;
 use super::guard::GuardGeneratorState;
+use super::presentation::ObjectPresentation;
 use super::scamera::ScameraState;
 
 /// Internal timers and interpolation state for one object task instance.
@@ -36,6 +37,9 @@ pub(in crate::flow) struct ObjectState {
 
     /// Native motion, sweep or spawner behavior attached at mission load.
     pub(in crate::flow) behavior: ObjectBehavior,
+
+    /// Authored selectable model variants for this object task.
+    pub(in crate::flow) presentation: ObjectPresentation,
 }
 
 /// Authored native behavior state attached to one object task.

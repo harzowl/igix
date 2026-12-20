@@ -1,11 +1,13 @@
 //! Animation, combat, AI, vehicle, effect and audio gameplay runtimes.
 
 mod ai;
+mod ai_patrol;
 mod ai_script;
 mod animation;
 mod audio;
 mod combat;
 mod effects;
+mod navigation;
 mod vehicles;
 
 pub use ai::{AiAgent, AiAgentState, AiEvent, AiPerception};
@@ -26,4 +28,5 @@ pub use combat::{
     weapon_runtime,
 };
 pub use effects::{EffectDescriptor, EffectRuntime, ExplosionBurst, SpriteParticle};
+pub use navigation::{NavigationGraph, NavigationPatrolStep, NavigationWaypoint};
 pub use vehicles::{StationaryGunMount, TrainConsist, TurretMount, VehicleBody, VehicleKind};

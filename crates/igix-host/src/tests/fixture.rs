@@ -50,6 +50,7 @@ pub(crate) fn world() -> WorldScene {
         },
         spawn: spawn(),
         hud: igix_world::HudScene::default(),
+        cursor: igix_world::CursorScene::default(),
         view_model: igix_world::ViewModelScene::default(),
         models: Vec::new(),
         placements: Vec::new(),

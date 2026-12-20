@@ -55,6 +55,7 @@ pub(crate) fn synthetic_scene() -> WorldScene {
         stats: WorldStats::default(),
         dynamics: igix_world::SceneDynamics::default(),
         hud: igix_world::HudScene::default(),
+        cursor: igix_world::CursorScene::default(),
         view_model: igix_world::ViewModelScene::default(),
     }
 }

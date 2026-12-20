@@ -7,6 +7,7 @@ mod flow;
 mod gameplay_fields;
 mod loader;
 mod movement;
+mod navigation;
 mod object_behaviors;
 mod objects;
 mod player;

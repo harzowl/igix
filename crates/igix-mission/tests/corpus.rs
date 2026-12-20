@@ -15,6 +15,13 @@ fn level1_data() -> MissionData {
     load_mission(&root, &mission).expect("level1 bootstrap extraction")
 }
 
+fn level8_data() -> MissionData {
+    let root = DataRoot::open(corpus_root()).expect("valid retail data root");
+    let mission = MissionPath::parse("location0/level8").expect("valid mission path");
+
+    load_mission(&root, &mission).expect("level8 bootstrap extraction")
+}
+
 fn level3_data() -> MissionData {
     let root = DataRoot::open(corpus_root()).expect("valid retail data root");
     let mission = MissionPath::parse("location0/level3").expect("valid mission path");
@@ -46,6 +53,92 @@ fn level1_extracts_manifest_and_placement_counts() {
     assert_eq!(data.human_players.len(), 1);
     assert_eq!(data.human_players[0].model, "000_01_1");
     assert_eq!(data.human_players[0].gamma, 3.095987);
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn level1_and_level8_load_ai_graph_tasks_and_files() {
+    let level1 = level1_data();
+
+    assert_eq!(level1.ai_graph_tasks.len(), 11);
+    assert_eq!(level1.ai_graphs.len(), 11);
+
+    let graph = level1
+        .ai_graphs
+        .iter()
+        .find(|graph| graph.task_id() == 7)
+        .expect("level1 graph 7");
+    let task = level1
+        .ai_graph_tasks
+        .iter()
+        .find(|task| task.header.task_id == 7)
+        .expect("level1 graph 7 task");
+
+    assert_eq!(task.declared_max_nodes, 100);
+    assert_eq!(task.params.cover_mid_offset, 1.0);
+    assert!((task.params.link_width - 0.3).abs() < 1.0e-6);
+    assert!(!task.params.precise_links);
+    assert_eq!(graph.nodes().len(), 11);
+    assert_eq!(graph.file.links.len(), 8);
+    assert_eq!(graph.route_hops(1, 2), Some(vec![6, 2]));
+    assert!(
+        graph
+            .nearest_node(graph.node_world_raw(1).expect("node 1 world"), false)
+            .is_some()
+    );
+
+    let level8 = level8_data();
+
+    assert_eq!(level8.ai_graph_tasks.len(), level8.ai_graphs.len());
+
+    let legacy = level8
+        .ai_graphs
+        .iter()
+        .find(|graph| graph.task_id() == 7)
+        .expect("level8 legacy graph 7");
+
+    assert_eq!(legacy.nodes().len(), 3);
+    assert_eq!(legacy.file.links.len(), 3);
+    assert!(legacy.route_hops(1, 3).is_some());
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn every_retail_level_loads_its_ai_graph_files() {
+    let root = DataRoot::open(corpus_root()).expect("valid retail data root");
+    let missions = root.path().join("missions");
+
+    for location in std::fs::read_dir(&missions).expect("missions directory") {
+        let location = location.expect("location entry").path();
+
+        if !location.is_dir() {
+            continue;
+        }
+
+        for level in std::fs::read_dir(&location).expect("location directory") {
+            let level = level.expect("level entry").path();
+            let name = level
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or_default();
+
+            if !level.is_dir() || name == "common" {
+                continue;
+            }
+
+            let location_name = location
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or_default();
+            let relative = format!("{location_name}/{name}");
+            let path = MissionPath::parse(&relative).expect("mission path");
+            let data = load_mission(&root, &path)
+                .unwrap_or_else(|error| panic!("{relative} failed to load AI graphs: {error}"));
+
+            assert_eq!(data.ai_graphs.len(), data.ai_graph_tasks.len());
+            assert!(data.ai_graphs.iter().all(|graph| !graph.nodes().is_empty()));
+        }
+    }
 }
 
 #[test]

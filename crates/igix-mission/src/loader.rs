@@ -36,7 +36,11 @@ pub fn load_mission(root: &DataRoot, mission: &MissionPath) -> Result<MissionDat
     run_script_file(&mut runtime, root, &objects_script)?;
     run_script_file(&mut runtime, root, &terrain_script)?;
 
-    runtime.into_state().finish()
+    let mut mission = runtime.into_state().finish()?;
+
+    crate::ai_graph::load_ai_graphs(root, &mut mission)?;
+
+    Ok(mission)
 }
 
 /// Parses only the `DefineMission` manifest from in-memory mission script bytes.

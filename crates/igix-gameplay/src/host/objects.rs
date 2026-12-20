@@ -6,7 +6,7 @@ use crate::player::{CollisionWorld, WorldVector};
 use crate::systems::{AiAgentState, AiScriptEventType};
 
 use super::GameplaySession;
-use super::ai::seed_agent_script;
+use super::ai::{advance_ai_order, seed_agent_script};
 
 impl GameplaySession {
     /// Sets the current observer and line-of-sight results for security cameras.
@@ -69,7 +69,7 @@ impl GameplaySession {
 
         agent.activate();
 
-        seed_agent_script(&mut agent, &mut self.ai_scripts, index)?;
+        seed_agent_script(&mut agent, &mut self.ai_scripts, index, &self.navigation)?;
 
         if let Some(slot) = self.ai.get_mut(index) {
             *slot = agent;
@@ -132,7 +132,7 @@ impl GameplaySession {
             let agent = &mut self.ai[index];
 
             let _ = agent.perceive([&candidate], tick);
-            let _ = agent.advance_order(delta_seconds, world);
+            let _ = advance_ai_order(agent, &self.navigation, delta_seconds, world);
 
             if !matches!(old_state, AiAgentState::Alert | AiAgentState::Engage) {
                 match agent.state {

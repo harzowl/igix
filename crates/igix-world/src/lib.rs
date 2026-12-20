@@ -9,6 +9,7 @@
 //! and static mission-start lighting. It never imports Bevy or window types.
 
 mod baked_light;
+mod cursor;
 mod dynamics;
 mod error;
 mod geometry;
@@ -21,11 +22,13 @@ mod scene;
 mod scene_markers;
 mod sky;
 mod spawn;
+mod sprites;
 mod static_objects;
 mod terrain;
 mod texture;
 mod viewmodel;
 
+pub use cursor::CursorScene;
 pub use dynamics::{AnimationEventDescriptor, DynamicPlacementUpdate, SceneDynamics};
 pub use error::{WorldError, WorldErrorKind};
 pub use geometry::{

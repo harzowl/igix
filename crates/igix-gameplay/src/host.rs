@@ -12,14 +12,17 @@ use igix_mission::{MissionData, load_mission};
 
 use crate::definitions::{GameplayDefinitions, load_gameplay_definitions};
 use crate::error::{GameplayError, GameplayErrorKind};
-use crate::flow::{FlowHudState, MissionFlowOutcome, MissionFlowRuntime, MissionFlowTransition};
+use crate::flow::{
+    FlowHudState, MissionFlowOutcome, MissionFlowRuntime, MissionFlowTransition,
+    ObjectModelSelection,
+};
 use crate::player::{
     CameraPose, CollisionWorld, InteractionTarget, PlayerController, PlayerFrame, PlayerHud,
     PlayerInput, WorldVector,
 };
 use crate::systems::{
     AiAction, AiAgent, AiAgentState, AiScriptEventType, AiScriptRuntime, AiScriptSettings,
-    EffectDescriptor, EffectRuntime, StationaryGunMount,
+    EffectDescriptor, EffectRuntime, NavigationGraph, StationaryGunMount,
 };
 use ai::{apply_ai_actions, mission_ai_agents, seed_ai_scripts};
 use setup::{find_mission_path, initialize_mission, mission_spawn};
@@ -63,6 +66,9 @@ pub struct GameplaySession {
 
     /// Mission AI script runtime aligned with the AI agent list.
     ai_scripts: AiScriptRuntime,
+
+    /// Loaded native AI navigation graphs.
+    navigation: NavigationGraph,
 
     /// Pristine agent template snapshots for generator respawns and retries.
     ai_templates: Vec<AiAgent>,
@@ -120,6 +126,7 @@ impl GameplaySession {
             player: setup.player,
             ai: setup.ai,
             ai_scripts: setup.ai_scripts,
+            navigation: setup.navigation,
             ai_templates,
             guard_spawns: BTreeMap::new(),
             effects: EffectRuntime::new(),
@@ -149,6 +156,24 @@ impl GameplaySession {
     #[must_use]
     pub fn mission(&self) -> &MissionData {
         &self.mission
+    }
+
+    /// Returns loaded native AI navigation graphs.
+    #[must_use]
+    pub fn navigation(&self) -> &NavigationGraph {
+        &self.navigation
+    }
+
+    /// Returns one AI agent by mission slot index.
+    #[must_use]
+    pub fn ai_agent(&self, index: usize) -> Option<&AiAgent> {
+        self.ai.get(index)
+    }
+
+    /// Returns selected model stems for state-bearing mission objects.
+    #[must_use]
+    pub fn object_models(&self) -> Vec<ObjectModelSelection> {
+        self.flow.object_models()
     }
 
     /// Returns current player health ratio.
@@ -215,7 +240,7 @@ impl GameplaySession {
         )?;
 
         if let Some(agent) = self.ai.get_mut(agent_index) {
-            apply_ai_actions(agent, &actions);
+            apply_ai_actions(agent, &actions, &self.navigation);
         }
 
         self.reconcile_guard_deaths()?;
@@ -320,7 +345,7 @@ impl GameplaySession {
         self.guard_spawns.clear();
         self.ai_scripts.reset_for_mission(&self.mission);
 
-        let _seeded = seed_ai_scripts(&mut self.ai, &mut self.ai_scripts);
+        let _seeded = seed_ai_scripts(&mut self.ai, &mut self.ai_scripts, &self.navigation);
     }
 
     /// Returns the player HUD snapshot.
@@ -407,6 +432,7 @@ impl GameplaySession {
         self.mission = mission;
         self.flow = setup.flow;
         self.player = setup.player;
+        self.navigation = setup.navigation;
         self.ai_templates = setup.ai.clone();
         self.ai = setup.ai;
         self.ai_scripts = setup.ai_scripts;

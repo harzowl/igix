@@ -233,29 +233,77 @@ fn character_transform(
     placement.initial
 }
 
-/// Computes ping-pong forward translation and facing for one patrol.
+/// Computes cyclic authored-waypoint translation and facing for one patrol.
 fn patrol_transform(initial: SceneTransform, patrol: &PatrolBehavior, time: f32) -> SceneTransform {
-    let half = patrol.half_length.max(1.0e-4);
-    let cycle = 4.0 * half;
-    let distance = (time * patrol.speed).rem_euclid(cycle);
-    let (offset, direction) = if distance < half {
-        (distance, 1.0)
-    } else if distance < 3.0 * half {
-        (2.0 * half - distance, -1.0)
-    } else {
-        (distance - cycle, 1.0)
-    };
-    let mut translation = initial.translation;
+    if patrol.legs.is_empty() {
+        return initial;
+    }
 
-    translation.x += patrol.forward_x * offset;
-    translation.z += patrol.forward_z * offset;
+    let mut cycle_time = 0.0_f32;
+
+    for leg in &patrol.legs {
+        cycle_time += leg_duration(leg);
+    }
+
+    if cycle_time <= f32::EPSILON {
+        return SceneTransform {
+            translation: patrol.legs[0].start,
+            rotation: initial.rotation,
+        };
+    }
+
+    let mut phase = time.max(0.0).rem_euclid(cycle_time);
+
+    for leg in &patrol.legs {
+        let duration = leg_duration(leg);
+
+        if phase <= duration || duration <= f32::EPSILON {
+            let fraction = if duration > f32::EPSILON {
+                (phase / duration).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            let translation = lerp_position(leg.start, leg.end, fraction);
+            let dx = leg.end.x - leg.start.x;
+            let dz = leg.end.z - leg.start.z;
+            let rotation = if dx.hypot(dz) > 1.0e-4 {
+                SceneDynamics::yaw_for_direction(dx, dz)
+            } else {
+                initial.rotation
+            };
+
+            return SceneTransform {
+                translation,
+                rotation,
+            };
+        }
+
+        phase -= duration;
+    }
 
     SceneTransform {
-        translation,
-        rotation: SceneDynamics::yaw_for_direction(
-            patrol.forward_x * direction,
-            patrol.forward_z * direction,
-        ),
+        translation: patrol.legs[0].start,
+        rotation: initial.rotation,
+    }
+}
+
+/// Returns one leg's travel duration in seconds, guarding zero speed.
+fn leg_duration(leg: &crate::dynamics::PatrolLeg) -> f32 {
+    let dx = leg.end.x - leg.start.x;
+    let dy = leg.end.y - leg.start.y;
+    let dz = leg.end.z - leg.start.z;
+    let length = (dx * dx + dy * dy + dz * dz).sqrt();
+    let speed = leg.speed.max(1.0e-4);
+
+    length / speed
+}
+
+/// Linearly interpolates two render-local positions.
+fn lerp_position(start: RenderPosition, end: RenderPosition, fraction: f32) -> RenderPosition {
+    RenderPosition {
+        x: start.x + (end.x - start.x) * fraction,
+        y: start.y + (end.y - start.y) * fraction,
+        z: start.z + (end.z - start.z) * fraction,
     }
 }
 
