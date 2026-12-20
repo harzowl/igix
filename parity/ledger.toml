@@ -2060,13 +2060,14 @@ tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/player.rs::forward_speed_uses_loaded_retail_player_scales" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/movement.rs::movement_uses_distinct_root_motion_speeds_for_every_direction" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/movement.rs::settle_on_ground_places_spawn_feet_on_support" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/movement.rs::large_frame_delta_does_not_tunnel_through_ground" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/player.rs::holding_jump_does_not_fly" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/collision.rs::collision_world_uses_triangle_gap_instead_of_bounding_box" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/collision.rs::sweep_slides_along_wall_at_retail_skin_distance" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/collision.rs::ground_probe_follows_sloped_terrain_triangles" },
 ]
 provisional_notes = [
-  "Ground movement uses the loaded skeleton-0 root-motion velocity for each cardinal, diagonal and crouch input direction scaled by HumanPlayerGeneral movement scale and the recovered three-height triangle sweep against transformed model and terrain collision meshes with a grounded 0.5 m snap allowance; airborne input, walk/run gait toggling, character-vs-character separation, steep-slope slide tuning, step semantics and first-person view-model presentation remain provisional until maintainer playtest.",
+  "Ground movement uses the loaded skeleton-0 root-motion velocity for each cardinal, diagonal and crouch input direction scaled by HumanPlayerGeneral movement scale and the recovered three-height triangle sweep against transformed model and terrain collision meshes with a grounded 0.5 m snap allowance; ground probing starts from the pre-motion height so large frame deltas cannot tunnel through terrain. Airborne input, walk/run gait toggling, character-vs-character separation, steep-slope slide tuning, step semantics and first-person view-model presentation remain provisional until maintainer playtest.",
 ]
 
 [[capability]]
@@ -2184,5 +2185,5 @@ tests = [
   { tier = "unit", reference = "crates/igix-host/src/tests/session.rs::prepare_wires_settings_into_window_camera_hud_and_hints" },
 ]
 provisional_notes = [
-  "The Bevy host integration supplies the session resource, per-frame real-delta input/camera/player/flow/effect updates with immediate render camera pose, transformed model and terrain triangle collision geometry, retry, manifest next-mission chaining and mission AI QVM script execution; release build and ignored corpus suite were verified, while renderer effect/view-model presentation, Linux audio-device output and maintainer playtest remain provisional.",
+  "The Bevy host integration supplies the session resource, per-frame real-delta input/camera/player/flow/effect updates with immediate render camera pose, live free-fly camera pose synchronization for HUD/F2, transformed model and terrain triangle collision geometry, retry, manifest next-mission chaining and mission AI QVM script execution; release build and ignored corpus suite were verified, while renderer effect/view-model presentation, Linux audio-device output and maintainer playtest remain provisional.",
 ]
