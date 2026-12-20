@@ -2804,6 +2804,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "igix-task"
+version = "0.1.0"
+
+[[package]]
 name = "igix-test-support"
 version = "0.1.0"
 

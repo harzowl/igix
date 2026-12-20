@@ -1,7 +1,10 @@
-//! Schema-free recording host for the closed-set native callbacks.
+//! Schema-free recording host and callback traits for the QVM interpreter.
+
+use std::collections::HashMap;
 
 use crate::error::{BootstrapError, BootstrapErrorKind};
 use crate::value::Value;
+use crate::vm::VmArguments;
 
 /// Closed set of native callbacks recorded during mission and config loading.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -70,11 +73,42 @@ pub struct RecordedCall {
     pub arguments: Vec<Value>,
 }
 
+/// Native callback and script-symbol host used by the QVM interpreter.
+///
+/// Callback implementations receive a lazy argument cursor and may evaluate
+/// argument blocks in whatever order the native callback requires. This is
+/// required for live task creation, where trailing arguments may execute
+/// nested callbacks under a newly-created task context.
+pub trait VmHost {
+    /// Invokes one native callback with lazy argument access.
+    fn call(
+        &mut self,
+        script: &str,
+        pc: usize,
+        name: &str,
+        arguments: &mut VmArguments<'_>,
+    ) -> Result<Value, BootstrapError>;
+
+    /// Reads a script-visible symbol, returning `None` when it is unknown.
+    fn read_symbol(&mut self, name: &str) -> Result<Option<Value>, BootstrapError>;
+
+    /// Writes a script-visible symbol and returns the stored value.
+    fn write_symbol(&mut self, name: &str, value: Value) -> Result<Value, BootstrapError>;
+
+    /// Returns the host callback counter used in execution summaries.
+    fn callback_count(&self) -> usize {
+        0
+    }
+}
+
 /// Recording host accumulating calls without native task lifecycle behavior.
 #[derive(Debug, Clone, Default)]
 pub struct RecordingHost {
     /// Calls captured in execution order.
     calls: Vec<RecordedCall>,
+
+    /// Script variables written through ASSIGN during interpretation.
+    symbols: HashMap<String, Value>,
 }
 
 impl RecordingHost {
@@ -90,9 +124,21 @@ impl RecordingHost {
         &self.calls
     }
 
-    /// Discards all recorded calls while keeping the host reusable.
+    /// Discards all recorded calls and variables while keeping the host reusable.
     pub fn clear(&mut self) {
         self.calls.clear();
+        self.symbols.clear();
+    }
+
+    /// Declares a script-visible symbol value for tests or simple loaders.
+    pub fn set_symbol(&mut self, name: impl Into<String>, value: Value) {
+        self.symbols.insert(name.into(), value);
+    }
+
+    /// Returns a script-visible symbol value when present.
+    #[must_use]
+    pub fn symbol(&self, name: &str) -> Option<&Value> {
+        self.symbols.get(name)
     }
 
     /// Records one callback invocation and returns a unit value.
@@ -120,5 +166,37 @@ impl RecordingHost {
         });
 
         Ok(Value::Unit)
+    }
+}
+
+impl VmHost for RecordingHost {
+    fn call(
+        &mut self,
+        script_path: &str,
+        call_pc: usize,
+        callback: &str,
+        args: &mut VmArguments<'_>,
+    ) -> Result<Value, BootstrapError> {
+        let mut values = Vec::with_capacity(args.len());
+
+        for index in 0..args.len() {
+            values.push(args.evaluate(self, index)?);
+        }
+
+        self.invoke(script_path, call_pc, callback, values)
+    }
+
+    fn read_symbol(&mut self, name: &str) -> Result<Option<Value>, BootstrapError> {
+        Ok(self.symbols.get(name).cloned())
+    }
+
+    fn write_symbol(&mut self, name: &str, value: Value) -> Result<Value, BootstrapError> {
+        self.symbols.insert(name.to_owned(), value.clone());
+
+        Ok(value)
+    }
+
+    fn callback_count(&self) -> usize {
+        self.calls.len()
     }
 }
