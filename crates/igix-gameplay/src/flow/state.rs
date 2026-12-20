@@ -71,13 +71,9 @@ pub(super) fn is_flow_type(type_name: &str) -> bool {
     )
 }
 
-/// Chooses a stable script-visible task label from the task header.
+/// Formats the engine script-visible task name `<type>_<task id>`.
 pub(super) fn task_label(record: &GameplayTaskRecord) -> String {
-    if record.script_name.is_empty() {
-        format!("Task_{}", record.header.task_id)
-    } else {
-        record.script_name.clone()
-    }
+    format!("{}_{}", record.type_name, record.header.task_id)
 }
 
 /// Converts one typed field value into an expression scalar.

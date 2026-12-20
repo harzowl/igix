@@ -1,6 +1,7 @@
 //! Script symbol storage with global and task-local scopes.
 
 use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
 
 use crate::value::Value;
 
@@ -11,11 +12,58 @@ pub struct ScopeId(
     pub u64,
 );
 
+/// Shareable handle to one mission-wide global symbol table.
+#[derive(Debug, Clone, Default)]
+pub struct ScriptGlobals {
+    /// Global script values shared by cooperating mission script runtimes.
+    values: Arc<Mutex<BTreeMap<String, Value>>>,
+}
+
+impl ScriptGlobals {
+    /// Creates an empty shared global symbol table.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Stores one global script value.
+    pub fn set(&self, name: String, value: Value) {
+        self.values
+            .lock()
+            .expect("script globals lock")
+            .insert(name, value);
+    }
+
+    /// Reads one global script value.
+    #[must_use]
+    pub fn get(&self, name: &str) -> Option<Value> {
+        self.values
+            .lock()
+            .expect("script globals lock")
+            .get(name)
+            .cloned()
+    }
+
+    /// Reports whether one global symbol is present.
+    #[must_use]
+    pub fn contains(&self, name: &str) -> bool {
+        self.values
+            .lock()
+            .expect("script globals lock")
+            .contains_key(name)
+    }
+
+    /// Clears every global script value.
+    pub fn clear(&self) {
+        self.values.lock().expect("script globals lock").clear();
+    }
+}
+
 /// Script-visible values stored in global and nested task scopes.
 #[derive(Debug, Clone, Default)]
 pub struct ScriptSymbols {
-    /// Global script values.
-    globals: BTreeMap<String, Value>,
+    /// Shared global script values.
+    globals: ScriptGlobals,
 
     /// Values declared in each task scope.
     scopes: BTreeMap<ScopeId, BTreeMap<String, Value>>,
@@ -32,6 +80,21 @@ impl ScriptSymbols {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Creates a symbol store sharing one mission-wide global table.
+    #[must_use]
+    pub fn with_globals(globals: ScriptGlobals) -> Self {
+        Self {
+            globals,
+            ..Self::default()
+        }
+    }
+
+    /// Returns the shareable global symbol table handle.
+    #[must_use]
+    pub fn shared_globals(&self) -> ScriptGlobals {
+        self.globals.clone()
     }
 
     /// Allocates a persistent task-local scope.
@@ -93,12 +156,12 @@ impl ScriptSymbols {
 
     /// Sets one global script value.
     pub fn set_global(&mut self, name: impl Into<String>, value: Value) {
-        self.globals.insert(name.into(), value);
+        self.globals.set(name.into(), value);
     }
 
     /// Returns one global script value.
     #[must_use]
-    pub fn global(&self, name: &str) -> Option<&Value> {
+    pub fn global(&self, name: &str) -> Option<Value> {
         self.globals.get(name)
     }
 
@@ -128,7 +191,7 @@ impl ScriptSymbols {
             }
         }
 
-        self.globals.get(name).cloned()
+        self.globals.get(name)
     }
 
     /// Writes one symbol to the nearest existing active/global binding or innermost scope.
@@ -141,8 +204,8 @@ impl ScriptSymbols {
             return value;
         }
 
-        if self.globals.contains_key(name) {
-            self.globals.insert(name.to_owned(), value.clone());
+        if self.globals.contains(name) {
+            self.globals.set(name.to_owned(), value.clone());
 
             return value;
         }
@@ -152,7 +215,7 @@ impl ScriptSymbols {
                 scope.insert(name.to_owned(), value.clone());
             }
         } else {
-            self.globals.insert(name.to_owned(), value.clone());
+            self.globals.set(name.to_owned(), value.clone());
         }
 
         value

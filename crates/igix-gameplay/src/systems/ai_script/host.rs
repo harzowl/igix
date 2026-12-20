@@ -1,10 +1,10 @@
-//! QVM host state, symbol lookup and nested default-handler execution.
+//! QVM runtime state, symbol lookup and nested default-handler execution.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use igix_formats_qvm::QvmFile;
-use igix_qvm::{BootstrapError, Interpreter, Value, VmArguments, VmHost};
+use igix_qvm::{ScriptGlobals, ScriptRuntime, Value};
 
 use crate::error::{GameplayError, GameplayErrorKind};
 use crate::player::WorldVector;
@@ -15,10 +15,46 @@ use super::settings::AiScriptSettings;
 use super::types::AiAction;
 
 /// Maximum nested common AI script default-handler depth.
-const MAX_DEFAULT_DEPTH: u32 = 4;
+pub(super) const MAX_DEFAULT_DEPTH: u32 = 4;
 
 /// Raw units per metre used by recovered script distance helpers.
 pub(super) const RAW_UNITS_PER_METRE: f32 = 4096.0;
+
+/// Generic script runtime bound to one AI host state.
+pub(super) type AiRuntime = ScriptRuntime<AiScriptHost>;
+
+/// Recovered engine script constants visible to AI scripts.
+const AI_SCRIPT_CONSTANTS: [(&str, i32); 29] = [
+    ("AIEVENT_CREATE", 0),
+    ("AIEVENT_DELETE", 1),
+    ("AIEVENT_DEAD", 2),
+    ("AIEVENT_ANIMATION", 3),
+    ("AIEVENT_IDLE", 4),
+    ("AIEVENT_ALERT", 5),
+    ("AIEVENT_ALERT_RESPONSE", 6),
+    ("AIEVENT_COMBAT", 7),
+    ("AIEVENT_ALARMON", 8),
+    ("AIEVENT_ALARMOFF", 9),
+    ("AIEVENT_WALK", 10),
+    ("AIEVENT_GROUNDIMPACT", 11),
+    ("AIEVENT_DOOR", 12),
+    ("AIEVENT_FENCE", 13),
+    ("AIEVENT_LADDER", 14),
+    ("AIEVENT_TAKINGDAMAGE", 15),
+    ("AIEVENT_GUNSHOT", 16),
+    ("AIEVENT_GRENADETHROWN", 17),
+    ("AIEVENT_GRENADELAND", 18),
+    ("AIEVENT_FLASHBANG", 19),
+    ("AIEVENT_GUNSHOTMISS", 20),
+    ("AIEVENT_EXPLOSION", 21),
+    ("AIEVENT_ENEMYDETECTION", 22),
+    ("AIEVENT_FRIENDLYDETECTION", 23),
+    ("AIACTIONFLAG_NONE", 0),
+    ("AIACTIONFLAG_PUSHABLE", 1),
+    ("AIALARMACCESS_BEFORECOMBAT", 0),
+    ("AIALARMACCESS_AFTERCOMBAT", 1),
+    ("WORLD_METER", 4096),
+];
 
 /// One entry in the per-agent weighted animation selection table.
 #[derive(Debug, Clone, PartialEq)]
@@ -62,9 +98,6 @@ pub(super) struct AiScriptHost {
 
     /// Deterministic script RNG state.
     pub(super) random: AiRandom,
-
-    /// Script-visible assigned symbols.
-    pub(super) symbols: HashMap<String, Value>,
 
     /// Nested default-handler recursion depth.
     pub(super) default_depth: u32,
@@ -144,7 +177,6 @@ impl AiScriptHost {
             actions: Vec::new(),
             failure: None,
             random: AiRandom::seeded(script_id as u32),
-            symbols: HashMap::new(),
             default_depth: 0,
             alarm_trigger_id: -1,
             alarm_control_id: -1,
@@ -186,76 +218,11 @@ impl AiScriptHost {
         self.response_sent = false;
     }
 
-    /// Runs the bound mission script and returns actions queued for this event.
-    pub(super) fn run_mission_script(&mut self) -> Result<Vec<AiAction>, GameplayError> {
-        let Some(source) = self.bank.mission_script(self.script_id).cloned() else {
-            return Ok(Vec::new());
-        };
-        let result = run_source(&source, self);
-
-        if let Some(error) = self.failure.take() {
-            return Err(error);
-        }
-
-        result?;
-
-        Ok(std::mem::take(&mut self.actions))
-    }
-
     /// Records one structured callback failure without overwriting an earlier one.
     pub(super) fn record_failure(&mut self, error: GameplayError) {
         if self.failure.is_none() {
             self.failure = Some(error);
         }
-    }
-
-    /// Executes the common profile script for the current event.
-    pub(super) fn run_default_handler(&mut self) -> i32 {
-        let Some(profile) = common_profile_for_ai_type(&self.ai_type) else {
-            return 0;
-        };
-
-        if self.default_depth >= MAX_DEFAULT_DEPTH {
-            self.record_failure(GameplayError::without_offset(
-                GameplayErrorKind::InvalidValue,
-                "common/ai",
-                "AI default-handler recursion limit exceeded",
-            ));
-
-            return 0;
-        }
-
-        let Some(source) = self.bank.common_script(profile).cloned() else {
-            return 1;
-        };
-
-        self.default_depth += 1;
-
-        let result = run_source(&source, self);
-
-        self.default_depth -= 1;
-
-        match result {
-            Ok(()) if self.failure.is_none() => 1,
-            Ok(()) => 0,
-            Err(error) => {
-                self.record_failure(error);
-
-                0
-            }
-        }
-    }
-
-    /// Returns the recovered numeric constant or assigned symbol value.
-    pub(super) fn symbol_value(&self, name: &str) -> Value {
-        if let Some(value) = script_constant(name) {
-            return Value::Int { value };
-        }
-
-        self.symbols
-            .get(name)
-            .cloned()
-            .unwrap_or(Value::Int { value: 0 })
     }
 
     /// Returns the current event distance in raw world units.
@@ -272,106 +239,112 @@ impl AiScriptHost {
     pub(super) fn event_is_behind(&self) -> bool {
         let yaw = self.agent_yaw_degrees.to_radians();
         let offset = self.event_position.minus(self.agent_position);
-        let forward_x = yaw.sin();
-        let forward_z = yaw.cos();
 
-        offset.x * forward_x + offset.z * forward_z < 0.0
+        offset.x * yaw.sin() + offset.z * yaw.cos() < 0.0
     }
 }
 
-impl VmHost for AiScriptHost {
-    /// Dispatches one AI action or function intrinsic by script symbol name.
-    fn call(
-        &mut self,
-        logical_path: &str,
-        call_offset: usize,
-        symbol_name: &str,
-        argument_cursor: &mut VmArguments<'_>,
-    ) -> Result<Value, BootstrapError> {
-        if let Some(result) = super::actions::handle(self, symbol_name, argument_cursor) {
-            return result;
-        }
+/// Builds one bound runtime with constants and native AI callbacks registered.
+pub(super) fn new_runtime(
+    bank: Arc<AiScriptBank>,
+    script_id: i32,
+    ai_type: String,
+    globals: ScriptGlobals,
+) -> AiRuntime {
+    let mut runtime = ScriptRuntime::new(AiScriptHost::new(bank, script_id, ai_type))
+        .with_shared_globals(globals);
 
-        if let Some(result) = super::functions::handle(symbol_name, self, argument_cursor) {
-            return result;
-        }
-
-        self.record_failure(GameplayError::at(
-            GameplayErrorKind::InvalidValue,
-            logical_path,
-            call_offset,
-            format!("unknown AI callback '{symbol_name}'"),
-        ));
-
-        Ok(Value::Int { value: 0 })
+    for (name, value) in AI_SCRIPT_CONSTANTS {
+        runtime
+            .registry_mut()
+            .register_constant(name, Value::Int { value })
+            .expect("AI script constants are unique");
     }
 
-    /// Resolves registered AI constants and task-symbol placeholders.
-    fn read_symbol(&mut self, symbol_name: &str) -> Result<Option<Value>, BootstrapError> {
-        Ok(Some(self.symbol_value(symbol_name)))
+    super::actions::register(&mut runtime).expect("AI action bindings are unique");
+    super::functions::register(&mut runtime).expect("AI function bindings are unique");
+
+    runtime
+}
+
+/// Runs the bound mission script and returns actions queued for this event.
+pub(super) fn run_mission_script(runtime: &mut AiRuntime) -> Result<Vec<AiAction>, GameplayError> {
+    let Some(source) = runtime
+        .state()
+        .bank
+        .mission_script(runtime.state().script_id)
+        .cloned()
+    else {
+        return Ok(Vec::new());
+    };
+    let result = run_source(&source, runtime);
+
+    if let Some(error) = runtime.state_mut().failure.take() {
+        return Err(error);
     }
 
-    /// Stores one assigned script symbol value.
-    fn write_symbol(
-        &mut self,
-        symbol_name: &str,
-        assigned: Value,
-    ) -> Result<Value, BootstrapError> {
-        self.symbols
-            .insert(symbol_name.to_owned(), assigned.clone());
+    result?;
 
-        Ok(assigned)
+    Ok(std::mem::take(&mut runtime.state_mut().actions))
+}
+
+/// Executes the common profile script for the current event.
+pub(super) fn run_default_handler(runtime: &mut AiRuntime) -> i32 {
+    let profile = {
+        let ai_type = runtime.state().ai_type.clone();
+
+        common_profile_for_ai_type(&ai_type)
+    };
+    let Some(profile) = profile else {
+        return 0;
+    };
+
+    if runtime.state().default_depth >= MAX_DEFAULT_DEPTH {
+        runtime
+            .state_mut()
+            .record_failure(GameplayError::without_offset(
+                GameplayErrorKind::InvalidValue,
+                "common/ai",
+                "AI default-handler recursion limit exceeded",
+            ));
+
+        return 0;
+    }
+
+    let source = {
+        let bank = Arc::clone(&runtime.state().bank);
+
+        bank.common_script(profile).cloned()
+    };
+    let Some(source) = source else {
+        return 1;
+    };
+
+    runtime.state_mut().default_depth += 1;
+
+    let result = run_source(&source, runtime);
+
+    runtime.state_mut().default_depth -= 1;
+
+    match result {
+        Ok(()) if runtime.state().failure.is_none() => 1,
+        Ok(()) => 0,
+        Err(error) => {
+            runtime.state_mut().record_failure(error);
+
+            0
+        }
     }
 }
 
-/// Parses and executes one script source against the supplied host.
-fn run_source(source: &ScriptSource, host: &mut AiScriptHost) -> Result<(), GameplayError> {
+/// Parses and executes one script source against the supplied runtime.
+fn run_source(source: &ScriptSource, runtime: &mut AiRuntime) -> Result<(), GameplayError> {
     let file = QvmFile::parse(&source.bytes)
         .map_err(|error| GameplayError::from_qvm(&source.logical_path, &error))?;
 
-    Interpreter::new()
-        .run_with_host(&source.logical_path, &file, host)
+    runtime
+        .run(&source.logical_path, &file)
         .map_err(|error| GameplayError::from_bootstrap(&error))?;
 
     Ok(())
-}
-
-/// Maps recovered AI script constants to their numeric values.
-fn script_constant(name: &str) -> Option<i32> {
-    let value = match name {
-        "AIEVENT_CREATE" => 0,
-        "AIEVENT_DELETE" => 1,
-        "AIEVENT_DEAD" => 2,
-        "AIEVENT_ANIMATION" => 3,
-        "AIEVENT_IDLE" => 4,
-        "AIEVENT_ALERT" => 5,
-        "AIEVENT_ALERT_RESPONSE" => 6,
-        "AIEVENT_COMBAT" => 7,
-        "AIEVENT_ALARMON" => 8,
-        "AIEVENT_ALARMOFF" => 9,
-        "AIEVENT_WALK" => 10,
-        "AIEVENT_GROUNDIMPACT" => 11,
-        "AIEVENT_DOOR" => 12,
-        "AIEVENT_FENCE" => 13,
-        "AIEVENT_LADDER" => 14,
-        "AIEVENT_TAKINGDAMAGE" => 15,
-        "AIEVENT_GUNSHOT" => 16,
-        "AIEVENT_GRENADETHROWN" => 17,
-        "AIEVENT_GRENADELAND" => 18,
-        "AIEVENT_FLASHBANG" => 19,
-        "AIEVENT_GUNSHOTMISS" => 20,
-        "AIEVENT_EXPLOSION" => 21,
-        "AIEVENT_ENEMYDETECTION" => 22,
-        "AIEVENT_FRIENDLYDETECTION" => 23,
-        "AIACTIONFLAG_NONE" => 0,
-        "AIACTIONFLAG_PUSHABLE" => 1,
-        "AIALARMACCESS_BEFORECOMBAT" => 0,
-        "AIALARMACCESS_AFTERCOMBAT" => 1,
-        "TRUE" => 1,
-        "FALSE" => 0,
-        "WORLD_METER" => 4096,
-        _ => return None,
-    };
-
-    Some(value)
 }
