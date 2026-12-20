@@ -19,6 +19,7 @@ mod magic_objects;
 mod patrol;
 mod placements;
 mod schema;
+mod script;
 mod static_objects;
 mod terrain;
 mod value;
@@ -32,7 +33,7 @@ pub use lighting::{
     DirlightKeyframeRecord, DirlightRecord, GlobalLightKeyframeRecord, GlobalLightRecord,
     LightCategoryState, LightmapInfoRecord,
 };
-pub use loader::load_mission;
+pub use loader::{load_mission, parse_mission_manifest};
 pub use magic_objects::{MagicObjectDefinition, load_magic_object_config};
 pub use patrol::{HumanAiRecord, PatrolPathCommandRecord, PatrolPathRecord};
 pub use placements::{Building, Door, EditRigidObj, HumanPlayerSpawn};

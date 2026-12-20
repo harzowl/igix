@@ -643,7 +643,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-qvm/tests/corpus.rs::all_14_bootstrap_scripts_run_with_aggregate_callback_counts" },
 ]
 provisional_notes = [
-  "The bootstrap compatibility path still records the closed callback set; the interpreter now also executes scalar arithmetic/logical/comparison operations, BF/BT/JSR/RET/BLK/ASSIGN and lazy CALL arguments for gameplay scripts, with full native task callbacks still landing in later gameplay tasks.",
+  "Bootstrap scripts execute on the shared bytecode VM with native runtime callbacks; gameplay AI and definitions use their own registered native handlers, while full mission task lifecycle simulation remains a later stage.",
 ]
 
 [[capability]]
@@ -689,13 +689,15 @@ id = "mission.bootstrap.recording_callbacks"
 title = "Recording callbacks"
 area = "mission"
 status = "provisional"
-summary = "Register script-named recording bindings for mission, terrain and mission-loading callbacks and capture script path, PC, callback name and typed values."
+summary = "Provide script-named recording callbacks as a generic runtime facility and use direct native bootstrap handlers for mission, terrain and magic-object loading."
 source_refs = ["decision:10", "research:6", "issue:227"]
 implementation = [
   "crates/igix-qvm/src/host.rs",
   "crates/igix-qvm/src/runtime/binding.rs",
   "crates/igix-qvm/src/runtime/host.rs",
   "crates/igix-mission/src/loader.rs",
+  "crates/igix-mission/src/script.rs",
+  "crates/igix-mission/src/builder/mod.rs",
   "crates/igix-mission/src/magic_objects.rs",
 ]
 tests = [
@@ -705,7 +707,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-qvm/tests/corpus.rs::level1_bootstrap_scripts_match_measured_callback_counts" },
 ]
 provisional_notes = [
-  "Loaders register only the recording bindings their scripts need through the generic native registry; records carry script path, PC, callback name and typed values, while typed interpretation lives in igix-mission and igix-gameplay.",
+  "Mission and magic-object loaders now register direct native handlers that update typed extraction state during execution; recording callbacks remain a generic registry facility verified by runtime/corpus tests.",
 ]
 
 [[capability]]
@@ -739,7 +741,7 @@ tests = [
   { tier = "unit", reference = "crates/igix-qvm/src/tests/mod.rs::unknown_callbacks_bad_targets_and_unit_misuse_fail_closed" },
 ]
 provisional_notes = [
-  "Only the closed recording callback names are accepted; unknown names produce a structured bootstrap error carrying logical script path, PC and callback name.",
+  "Only native binding names registered in the runtime registry are accepted; unknown names produce a structured bootstrap error carrying logical script path, PC and callback name.",
 ]
 
 [[capability]]
@@ -752,6 +754,7 @@ source_refs = ["decision:10", "research:6"]
 implementation = [
   "crates/igix-qvm/src/host.rs",
   "crates/igix-mission/src/extractor.rs",
+  "crates/igix-mission/src/script.rs",
   "crates/igix-mission/src/builder/mod.rs",
 ]
 tests = [
@@ -793,6 +796,8 @@ source_refs = ["decision:10", "research:6"]
 implementation = [
   "crates/igix-mission/src/extractor.rs",
   "crates/igix-mission/src/loader.rs",
+  "crates/igix-mission/src/script.rs",
+  "crates/igix-mission/src/builder/mod.rs",
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-mission/src/tests/extraction.rs::extracts_manifest_declarations_and_lossless_raw_tasks" },
@@ -942,6 +947,7 @@ summary = "Load optional magicobj/magicobj.qvm DefineMagicObj records with part 
 source_refs = ["research:4", "decision:11"]
 implementation = [
   "crates/igix-mission/src/magic_objects.rs",
+  "crates/igix-mission/src/script.rs",
   "crates/igix-mission/src/lib.rs",
 ]
 tests = [
