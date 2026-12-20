@@ -2,8 +2,13 @@
 
 use igix_qvm::RecordedCall;
 
+use crate::flow::MissionFlowRuntime;
+use crate::mission::{GameplayTaskRecord, MissionGameplayData};
 use crate::tests::fixtures::{manifest_args, recorded, symbol, text};
 use crate::tests::flow_support::{flow_declaration, flow_task_record, runtime_from_data};
+use crate::tests::gameplay_fields::{
+    gameplay_bool as bool_field, gameplay_expression as expression, gameplay_record as record,
+};
 
 /// Projects and loads one synthetic mission flow, returning the structured failure.
 fn load_error(calls: &[RecordedCall]) -> crate::GameplayError {
@@ -59,4 +64,52 @@ fn flow_status_and_cutscene_fields_fail_closed_when_missing() {
 
     assert_eq!(error.kind(), crate::GameplayErrorKind::InvalidValue);
     assert!(error.reason().contains("Initial run"), "{}", error.reason());
+}
+
+/// Builds one projected task directly and returns its load failure.
+fn task_error(task: GameplayTaskRecord) -> crate::GameplayError {
+    let data = igix_mission::MissionData::extract(&[recorded("DefineMission", &manifest_args())])
+        .expect("mission data");
+    let projected = MissionGameplayData { tasks: vec![task] };
+
+    MissionFlowRuntime::from_mission(&data, &projected).expect_err("runtime should fail closed")
+}
+
+#[test]
+fn remaining_scalar_and_expression_fields_fail_closed_when_missing() {
+    let error = task_error(record(3, "EditVariable", vec![expression("Add", "1")]));
+
+    assert_eq!(error.kind(), crate::GameplayErrorKind::InvalidValue);
+    assert!(
+        error.reason().contains("Initial value"),
+        "{}",
+        error.reason()
+    );
+
+    let error = task_error(record(4, "Switch", vec![expression("On", "TRUE")]));
+
+    assert_eq!(error.kind(), crate::GameplayErrorKind::InvalidValue);
+    assert!(error.reason().contains("Initial on"), "{}", error.reason());
+
+    let error = task_error(record(
+        5,
+        "AnimTask",
+        vec![bool_field("Initial run", false)],
+    ));
+
+    assert_eq!(error.kind(), crate::GameplayErrorKind::InvalidValue);
+    assert!(error.reason().contains("Run"), "{}", error.reason());
+
+    let error = task_error(record(
+        6,
+        "ExplodeObject",
+        vec![expression("Explosion expression", "TRUE")],
+    ));
+
+    assert_eq!(error.kind(), crate::GameplayErrorKind::InvalidValue);
+    assert!(
+        error.reason().contains("Explosion delay"),
+        "{}",
+        error.reason()
+    );
 }

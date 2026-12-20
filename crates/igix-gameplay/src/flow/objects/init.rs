@@ -39,19 +39,56 @@ pub(in crate::flow) fn initialize_behavior(
         "GuardGenerator" => ObjectBehavior::GuardGenerator {
             state: GuardGeneratorState::from_record(mission, record)?,
         },
-        "CutScene" => {
-            if !task.flags.contains_key("Initial run") {
-                return Err(missing_field(record, "CutScene", "Initial run"));
-            }
-
-            if !task.reals.contains_key("Time scale") {
-                return Err(missing_field(record, "CutScene", "Time scale"));
-            }
-
-            ObjectBehavior::None
-        }
         _ => ObjectBehavior::None,
     };
+
+    validate_required_fields(record)?;
+
+    Ok(())
+}
+
+/// Validates required script field presence after type-specific parsing.
+fn validate_required_fields(record: &GameplayTaskRecord) -> Result<(), GameplayError> {
+    let type_name = record.type_name.as_str();
+    let expressions: &[&str] = match type_name {
+        "AnimTask" => &["Run"],
+        "Switch" => &["On"],
+        "GuardGenerator" => &["Generate guards"],
+        "SCamera" => &["On Expression"],
+        "AlarmControl" => &[
+            "On Expression",
+            "Trigger Expression",
+            "Alarm Expression",
+            "Explosion expression",
+        ],
+        "ExplodeObject" => &["Explosion expression"],
+        "Terminal" | "GenericTBA" | "PlaceExplosiveTBA" | "SCameraControl" => {
+            &["On Expression", "Explosion expression"]
+        }
+        "Generator" | "Radio" => &["On expression", "Explosion expression"],
+        "LevelTimer" => &["On", "Reset"],
+        "LevelFlow" => &["Complete", "Failed"],
+        "ConditionalContainer" => &["Condition", "Run at start", "Run at stop"],
+        _ => &[],
+    };
+
+    for field in expressions {
+        if field_expression(record, field).is_none() {
+            return Err(missing_field(record, type_name, field));
+        }
+    }
+
+    let floats: &[&str] = match type_name {
+        "AlarmControl" | "ExplodeObject" | "Terminal" | "GenericTBA" | "PlaceExplosiveTBA"
+        | "SCameraControl" | "Generator" | "Radio" => &["Explosion delay"],
+        _ => &[],
+    };
+
+    for field in floats {
+        if field_float(record, field).is_none() {
+            return Err(missing_field(record, type_name, field));
+        }
+    }
 
     Ok(())
 }
