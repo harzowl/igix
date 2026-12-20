@@ -91,10 +91,15 @@ fn flow_calls() -> Vec<RecordedCall> {
 
     calls
 }
-fn runtime() -> MissionFlowRuntime {
-    let data = igix_mission::MissionData::extract(&flow_calls()).expect("mission data");
+fn runtime_from_calls(calls: &[RecordedCall]) -> MissionFlowRuntime {
+    let data = igix_mission::MissionData::extract(calls).expect("mission data");
     let projected = project_mission_gameplay(&data).expect("projected");
-    let mut runtime = MissionFlowRuntime::from_mission(&data, &projected).expect("runtime");
+
+    MissionFlowRuntime::from_mission(&data, &projected).expect("runtime")
+}
+
+fn runtime() -> MissionFlowRuntime {
+    let mut runtime = runtime_from_calls(&flow_calls());
 
     runtime.set_symbol("external.dead", Scalar::Bool { value: false });
     runtime.set_symbol("external.failed", Scalar::Bool { value: false });
@@ -181,7 +186,7 @@ fn failure_and_restart_reload_from_mission_start() {
         runtime.symbol("LevelTimer_1.nTick"),
         Some(Scalar::Int { value: 0 })
     );
-    assert_eq!(runtime.hud().objectives.len(), 2);
+    assert_eq!(runtime.hud().objectives.len(), 1);
 }
 
 #[test]
@@ -200,6 +205,102 @@ fn flow_advance_scales_timers_and_edit_variables_by_real_delta() {
         Some(Scalar::Int { value: 30 })
     );
     assert!(runtime.hud().timers[0].ticks == 30);
+}
+
+fn loaded_field_calls() -> Vec<RecordedCall> {
+    vec![
+        recorded("DefineMission", &manifest_args()),
+        declare(
+            "EditVariable",
+            &[
+                ("Initial value", "Int32"),
+                ("Add", "VarString"),
+                ("Sub", "VarString"),
+            ],
+        ),
+        declare(
+            "DefineComputerObjective",
+            &[
+                ("Objectives Valid", "VarString"),
+                ("Objective 1 Text Resource", "String32"),
+                ("Objective 1 Link To Position", "Int32"),
+                ("Objective 1 Complete Expression", "VarString"),
+                ("Objective 1 Failed Expression", "VarString"),
+                ("Objective 2 Text Resource", "String32"),
+                ("Objective 2 Link To Position", "Int32"),
+                ("Objective 2 Complete Expression", "VarString"),
+                ("Objective 2 Failed Expression", "VarString"),
+            ],
+        ),
+        task(
+            20,
+            "EditVariable",
+            "EditVariable_20",
+            &[int(5), text("external.add"), text("external.sub")],
+        ),
+        task(
+            21,
+            "DefineComputerObjective",
+            "Objectives_21",
+            &[
+                text(""),
+                text("OBJ_ONE"),
+                int(10),
+                text("external.one_done"),
+                text("external.one_failed"),
+                text("OBJ_TWO"),
+                int(-1),
+                text("external.two_done"),
+                text(""),
+            ],
+        ),
+    ]
+}
+
+#[test]
+fn flow_uses_loaded_edit_variable_fields() {
+    let mut runtime = runtime_from_calls(&loaded_field_calls());
+
+    runtime.set_symbol("external.add", Scalar::Bool { value: true });
+    runtime.set_symbol("external.sub", Scalar::Bool { value: false });
+    runtime.step().expect("step");
+
+    assert_eq!(
+        runtime.symbol("EditVariable_20.nValue"),
+        Some(Scalar::Int { value: 6 })
+    );
+
+    runtime.set_symbol("external.add", Scalar::Bool { value: false });
+    runtime.set_symbol("external.sub", Scalar::Bool { value: true });
+    runtime.step().expect("step");
+
+    assert_eq!(
+        runtime.symbol("EditVariable_20.nValue"),
+        Some(Scalar::Int { value: 5 })
+    );
+}
+
+#[test]
+fn flow_groups_declared_computer_objectives() {
+    let mut runtime = runtime_from_calls(&loaded_field_calls());
+
+    runtime.set_symbol("external.one_done", Scalar::Bool { value: false });
+    runtime.set_symbol("external.one_failed", Scalar::Bool { value: false });
+    runtime.set_symbol("external.two_done", Scalar::Bool { value: true });
+    runtime.step().expect("step");
+
+    let objectives = runtime.hud().objectives;
+
+    assert_eq!(objectives.len(), 2);
+    assert_eq!(objectives[0].label, "OBJ_ONE");
+    assert!(!objectives[0].complete);
+    assert_eq!(objectives[1].label, "OBJ_TWO");
+    assert!(objectives[1].complete);
+
+    runtime.set_symbol("external.one_failed", Scalar::Bool { value: true });
+    runtime.step().expect("step");
+
+    assert!(runtime.hud().objectives[0].failed);
 }
 
 fn command_flow_calls() -> Vec<RecordedCall> {

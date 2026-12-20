@@ -1,8 +1,8 @@
 //! Mission-flow HUD snapshot assembly from live task state.
 
 use super::runtime::MissionFlowRuntime;
-use super::tasks::objective_label;
-use super::types::{FlowHudState, FlowObjective, FlowStatusMessage, FlowTimer};
+use super::tasks::objective_entries;
+use super::types::{FlowHudState, FlowStatusMessage, FlowTimer};
 
 impl MissionFlowRuntime {
     /// Rebuilds HUD objectives, messages and timers from current task state.
@@ -21,16 +21,7 @@ impl MissionFlowRuntime {
                 continue;
             }
 
-            for expression in &task.expressions {
-                let value = task.flags.get(&expression.name).copied().unwrap_or(false);
-                let failed = expression.name.to_ascii_lowercase().contains("fail");
-
-                entries.push(FlowObjective {
-                    label: objective_label(&expression.name),
-                    complete: value && !failed,
-                    failed: value && failed,
-                });
-            }
+            entries.extend(objective_entries(task));
         }
 
         self.objectives = entries;

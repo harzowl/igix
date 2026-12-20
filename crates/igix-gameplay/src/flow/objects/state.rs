@@ -79,11 +79,11 @@ pub(in crate::flow) fn initialize_task_state(task: &mut FlowTask) {
 
     for field in fields {
         if task_state::task_state_float_field(&task.type_name, field) {
-            task.reals.insert((*field).to_owned(), 0.0);
+            task.reals.entry((*field).to_owned()).or_insert(0.0);
         } else if field.starts_with("is") {
-            task.flags.insert((*field).to_owned(), false);
+            task.flags.entry((*field).to_owned()).or_insert(false);
         } else {
-            task.integers.insert((*field).to_owned(), 0);
+            task.integers.entry((*field).to_owned()).or_insert(0);
         }
     }
 

@@ -34,16 +34,22 @@ fn retail_elevator_moves_along_authored_spline() {
     assert_ne!(moving.position, initial.position);
 }
 
-#[test]
-#[ignore = "requires IGIX_CORPUS_DIR"]
-fn retail_scamera_detects_observer_inside_cone() {
+/// Loads one fresh level1 mission flow runtime.
+fn level1_flow() -> MissionFlowRuntime {
     let root = DataRoot::open(corpus_root()).expect("open corpus root");
     let mission = load_mission(
         &root,
         &MissionPath::parse("location0/level1").expect("mission path"),
     )
     .expect("load level1");
-    let mut cameras = MissionFlowRuntime::load(&mission).expect("level1 flow");
+
+    MissionFlowRuntime::load(&mission).expect("level1 flow")
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn retail_scamera_detects_observer_inside_cone() {
+    let mut cameras = level1_flow();
 
     cameras.step().expect("camera enable step");
 
@@ -244,4 +250,14 @@ fn retail_ai_gunfire_applies_config_scaled_player_damage() {
 
     assert!(session.health() < initial);
     assert!(session.health() > 0.0);
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn retail_level1_objectives_use_declared_resource_labels() {
+    let flow = level1_flow();
+    let objectives = flow.hud().objectives;
+
+    assert_eq!(objectives.len(), 1);
+    assert_eq!(objectives[0].label, "M1_OBJ1");
 }
