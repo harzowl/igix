@@ -1945,3 +1945,24 @@ tests = [
 provisional_notes = [
   "Family classification is by task type name; undeclared tasks keep raw trailing values without invented fields, and concrete mission-flow/AI/weapon runtimes consume these projections in later tasks.",
 ]
+
+[[capability]]
+id = "gameplay.mission.flow_runtime"
+title = "Data-driven mission flow runtime"
+area = "gameplay"
+status = "provisional"
+summary = "Run LevelFlow, LevelTimer, StatusMessage, CutScene, ConditionalContainer, DefineComputerObjective, EditVariable and AreaActivate tasks from parsed expressions with 30 Hz state, completion/failure outcomes, HUD snapshots and full restart reset."
+source_refs = ["research:164", "decision:172", "decision:177"]
+implementation = [
+  "crates/igix-gameplay/src/flow/runtime.rs",
+  "crates/igix-gameplay/src/flow/tasks.rs",
+  "crates/igix-gameplay/src/flow/state.rs",
+  "crates/igix-gameplay/src/flow/types.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/flow.rs::mission_flow_completes_tasks_emits_transitions_and_updates_hud" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/flow.rs::failure_and_restart_reload_from_mission_start" },
+]
+provisional_notes = [
+  "Full cinematic presentation and expression intrinsic functions remain deferred; canonical task names/field expressions and outcome/restart behavior are implemented data-driven.",
+]
