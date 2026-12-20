@@ -38,7 +38,7 @@ jobs:
     if: ${{ always() && (github.event_name != 'pull_request' || !contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) || contains(github.event.pull_request.labels.*.name, 'ci:run')) && (github.event_name != 'pull_request' || needs.changes.outputs.docs_only != 'true') }}
     permissions:
       contents: read
-    uses: harzowl/repo-kit/.github/workflows/tests.yml@0455bc1c2218bd2f5d2a21b2e663d3097012164a
+    uses: harzowl/repo-kit/.github/workflows/tests.yml@7dcc69e7e99f1e5e394869e267313d336ef5ab11
     with:
       test_command: cargo test --workspace
       doc_test_command: cargo test --workspace --doc
