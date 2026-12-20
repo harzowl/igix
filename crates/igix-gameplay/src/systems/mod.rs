@@ -12,8 +12,8 @@ pub use animation::{
     ACTION_CHANNEL_COUNT, AnimationRuntime, Mechanism, MechanismKind, MechanismState,
 };
 pub use audio::{
-    AudioMixer, MAX_PITCH, MAX_VOICES, MIN_PITCH, MixedVoice, VoiceRequest, distance_attenuation,
-    evaluate_curve, lateral_pan,
+    AudioMixer, MAX_PITCH, MAX_VOICES, MIN_PITCH, MixedVoice, StreamRing, VoiceRequest,
+    distance_attenuation, evaluate_curve, lateral_pan,
 };
 pub use combat::{
     Combatant, HitOutcome, Inventory, WeaponRuntime, apply_damage, hitscan_fire, tick_weapon,

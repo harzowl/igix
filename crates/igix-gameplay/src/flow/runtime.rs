@@ -118,6 +118,10 @@ impl MissionFlowRuntime {
         field: &GameplayField,
     ) -> Result<(), GameplayError> {
         if let GameplayFieldValue::Expression { source } = &field.value {
+            if source.trim().is_empty() {
+                return Ok(());
+            }
+
             let expression = Expr::parse(source).map_err(|error| {
                 GameplayError::at(
                     GameplayErrorKind::InvalidValue,

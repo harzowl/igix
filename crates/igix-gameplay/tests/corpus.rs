@@ -4,6 +4,7 @@ use igix_assets::DataRoot;
 use igix_core::MissionPath;
 use igix_gameplay::definitions::load_gameplay_definitions;
 use igix_gameplay::mission::{GameplayTaskFamily, project_mission_gameplay};
+use igix_gameplay::player::{PlayerInput, WorldVector};
 use igix_mission::load_mission;
 use igix_test_support::corpus_root;
 
@@ -71,4 +72,23 @@ fn level1_mission_gameplay_projection_preserves_all_tasks() {
     assert!(projected.tasks_in(GameplayTaskFamily::Ai).count() > 0);
     assert!(projected.tasks_in(GameplayTaskFamily::Patrol).count() > 0);
     assert!(projected.tasks_in(GameplayTaskFamily::Vehicle).count() > 0);
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn level1_gameplay_session_builds_and_steps() {
+    let data_root = DataRoot::open(corpus_root()).expect("open corpus root");
+    let mission_path = MissionPath::parse("location0/level1").expect("mission path");
+    let spawn_point = WorldVector::new(1.0, 0.0, 2.0);
+    let mut gameplay =
+        igix_gameplay::GameplaySession::load(&data_root, &mission_path, spawn_point, 45.0)
+            .expect("load gameplay session");
+    let result = gameplay
+        .step(&PlayerInput::default(), &[], &[])
+        .expect("step session");
+
+    assert_eq!(gameplay.tick(), 1);
+    assert!(result.flow.tick >= 1);
+    gameplay.retry();
+    assert_eq!(gameplay.tick(), 0);
 }

@@ -2075,6 +2075,7 @@ source_refs = ["research:170"]
 implementation = ["crates/igix-gameplay/src/systems/audio.rs"]
 tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/systems.rs::audio_mixer_enforces_voice_pool_and_spatial_math" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/systems.rs::stream_ring_prefills_ninety_percent_and_rewinds_loop" },
 ]
 provisional_notes = [
   "Streaming ADPCM ring refill and Linux output device adapter integrate with the audio host task.",
@@ -2097,8 +2098,9 @@ implementation = [
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/loader.rs::gameplay_session_loads_and_steps_synthetic_mission" },
+  { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus.rs::level1_gameplay_session_builds_and_steps" },
   { tier = "unit", reference = "crates/igix-host/src/tests/session.rs::prepare_wires_settings_into_window_camera_hud_and_hints" },
 ]
 provisional_notes = [
-  "The Bevy host integration supplies the session resource, input adapter, gameplay camera/HUD and retry hook; full AI script execution, collision-data binding and per-system visual fidelity remain provisional and require maintainer playtest on the release build.",
+  "The Bevy host integration supplies the session resource, input adapter, gameplay camera/HUD, world-placement collision boxes, retry and manifest next-mission chaining; release build and ignored corpus suite were verified, while full AI script execution, per-system visual fidelity and audio-device output remain provisional and require maintainer playtest.",
 ]

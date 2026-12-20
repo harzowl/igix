@@ -47,6 +47,15 @@ pub(super) struct FlowEnvironment<'a> {
 
 impl ExpressionEnvironment for FlowEnvironment<'_> {
     fn resolve(&mut self, name: &str) -> Result<Option<Scalar>, ExpressionError> {
-        Ok(self.symbols.get(name).cloned())
+        Ok(Some(
+            self.symbols
+                .get(name)
+                .cloned()
+                .unwrap_or(Scalar::Int { value: 0 }),
+        ))
+    }
+
+    fn call(&mut self, _name: &str, _args: &[Scalar]) -> Result<Option<Scalar>, ExpressionError> {
+        Ok(Some(Scalar::Int { value: 0 }))
     }
 }

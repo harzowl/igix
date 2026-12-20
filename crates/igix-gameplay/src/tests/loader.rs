@@ -28,7 +28,7 @@ fn player_fixture_script() -> Vec<u8> {
     let categories = flat_call("DefineHumanPlayerWeaponCategory", category_args);
     let limits = flat_call(
         "DefineHumanPlayerAmmoLimit",
-        vec![int(1), symbol("AMMO_ID_919"), int(196)],
+        vec![symbol("AMMO_ID_919"), int(196)],
     );
 
     build_script(&[general, cycle, categories, limits])

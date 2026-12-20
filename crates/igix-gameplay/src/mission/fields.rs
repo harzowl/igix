@@ -160,9 +160,10 @@ fn convert_bool(
 ) -> Result<GameplayFieldValue, GameplayError> {
     match flag_raw {
         Some(DataValue::Bool { value }) => Ok(GameplayFieldValue::Bool { value: *value }),
-        Some(DataValue::Int { value }) if *value == 0 || *value == 1 => {
-            Ok(GameplayFieldValue::Bool { value: *value == 1 })
-        }
+        Some(DataValue::Int { value }) => Ok(GameplayFieldValue::Bool { value: *value != 0 }),
+        Some(DataValue::Float { value }) if value.is_finite() => Ok(GameplayFieldValue::Bool {
+            value: *value != 0.0,
+        }),
         Some(other) => Err(invalid_value(
             flag_source,
             flag_pc,
