@@ -14,6 +14,7 @@ mod builder;
 mod environment;
 mod error;
 mod extractor;
+mod gun;
 mod lighting;
 mod loader;
 mod magic_objects;
@@ -37,6 +38,7 @@ pub use environment::{
 };
 pub use error::{MissionError, MissionErrorKind};
 pub use extractor::{MissionData, MissionManifest, RawTask, ScriptTaskCatalog, extract_manifest};
+pub use gun::GunRecord;
 pub use lighting::{
     DirlightKeyframeRecord, DirlightRecord, GlobalLightKeyframeRecord, GlobalLightRecord,
     LightCategoryState, LightmapInfoRecord,

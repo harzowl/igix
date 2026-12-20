@@ -1,6 +1,8 @@
 //! Integrated Bevy-free gameplay session combining flow, player, AI and effects.
 
 mod ai;
+mod ai_agents;
+mod combat;
 mod objects;
 mod setup;
 
@@ -24,8 +26,9 @@ use crate::systems::{
     AiAction, AiAgent, AiAgentState, AiScriptEventType, AiScriptRuntime, AiScriptSettings,
     EffectDescriptor, EffectRuntime, NavigationGraph, StationaryGunMount,
 };
-use ai::{apply_ai_actions, mission_ai_agents, seed_ai_scripts};
-use setup::{find_mission_path, initialize_mission, mission_spawn};
+use ai::{apply_ai_actions, seed_ai_scripts};
+use ai_agents::mission_ai_agents;
+use setup::{active_difficulty, find_mission_path, initialize_mission, mission_spawn};
 
 /// Output of one integrated gameplay update.
 #[derive(Debug, Clone, PartialEq)]
@@ -96,6 +99,9 @@ pub struct GameplaySession {
 
     /// Relative mission path such as `location0/level1`.
     mission_rel: String,
+
+    /// Active player profile difficulty token used for AI config lookup.
+    difficulty: String,
 }
 
 impl GameplaySession {
@@ -109,12 +115,15 @@ impl GameplaySession {
         let definitions = load_gameplay_definitions(root)?;
         let mission = load_mission(root, mission_path)
             .map_err(|error| GameplayError::from_mission(&error))?;
+        let difficulty = active_difficulty(root)?;
         let setup = initialize_mission(
             root,
             mission_path.as_str(),
             &mission,
             spawn_position,
             spawn_yaw,
+            &definitions,
+            &difficulty,
         )?;
 
         let ai_templates = setup.ai.clone();
@@ -136,6 +145,7 @@ impl GameplaySession {
             last_camera: setup.last_camera,
             root: root.clone(),
             mission_rel: mission_path.as_str().to_owned(),
+            difficulty,
         })
     }
 
@@ -340,7 +350,13 @@ impl GameplaySession {
         self.player = PlayerController::new(self.spawn_position, self.spawn_yaw);
         self.effects = EffectRuntime::new();
         self.mount = StationaryGunMount::detached();
-        self.ai = mission_ai_agents(&self.mission, self.spawn_position, self.spawn_yaw);
+        self.ai = mission_ai_agents(
+            &self.mission,
+            self.spawn_position,
+            self.spawn_yaw,
+            &self.definitions,
+            &self.difficulty,
+        );
         self.ai_templates = self.ai.clone();
         self.guard_spawns.clear();
         self.ai_scripts.reset_for_mission(&self.mission);
@@ -427,6 +443,8 @@ impl GameplaySession {
             &mission,
             spawn_position,
             spawn_yaw,
+            &self.definitions,
+            &self.difficulty,
         )?;
 
         self.mission = mission;

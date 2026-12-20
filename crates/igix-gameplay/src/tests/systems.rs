@@ -4,11 +4,20 @@ use crate::definitions::{TaskTypeRef, WeaponAnimations, WeaponDefinition};
 use crate::player::WorldVector;
 use crate::systems::evaluate_curve;
 use crate::systems::{
-    ACTION_CHANNEL_COUNT, AiAgent, AiAgentState, AiEvent, AiPerception, AnimationRuntime,
-    AudioMixer, Combatant, EffectRuntime, ExplosionBurst, Inventory, Mechanism, MechanismKind,
-    MechanismState, StationaryGunMount, StreamRing, TrainConsist, TurretMount, VehicleBody,
-    VehicleKind, VoiceRequest, WeaponRuntime, apply_damage,
+    ACTION_CHANNEL_COUNT, AiAgent, AiAgentState, AiCombatConfig, AiEvent, AiPerception,
+    AnimationRuntime, AudioMixer, Combatant, EffectRuntime, ExplosionBurst, Inventory, Mechanism,
+    MechanismKind, MechanismState, StationaryGunMount, StreamRing, TrainConsist, TurretMount,
+    VehicleBody, VehicleKind, VoiceRequest, WeaponRuntime, apply_damage,
 };
+
+fn sample_perception() -> AiPerception {
+    AiPerception {
+        cone_half_angle_degrees: 45.0,
+        sight_range: 50.0,
+        hearing_range: 20.0,
+        aim_tolerance_degrees: 15.0,
+    }
+}
 
 fn sample_animations() -> WeaponAnimations {
     WeaponAnimations {
@@ -148,13 +157,13 @@ fn weapons_inventory_and_damage_use_data_driven_values() {
 
 #[test]
 fn ai_perception_team_filter_patrol_and_events_transition() {
-    let perception = AiPerception {
-        cone_half_angle_degrees: 45.0,
-        sight_range: 50.0,
-        hearing_range: 20.0,
-        aim_tolerance_degrees: 15.0,
-    };
-    let mut agent = AiAgent::new(1, 1, WorldVector::new(0.0, 0.0, 0.0), 0.0, perception);
+    let mut agent = AiAgent::new(
+        1,
+        1,
+        WorldVector::new(0.0, 0.0, 0.0),
+        0.0,
+        sample_perception(),
+    );
     let friendly = (2, 1, WorldVector::new(0.0, 0.0, 5.0), true);
     let enemy = (3, 2, WorldVector::new(0.0, 0.0, 10.0), true);
 
@@ -321,4 +330,48 @@ fn effects_advance_uses_real_elapsed_time() {
     assert!(effects.particles[0].alpha < 1.0);
     effects.advance(0.6);
     assert!(effects.particles.is_empty());
+}
+
+#[test]
+fn ai_firing_cadence_uses_authored_sequence_and_shot_delays() {
+    let mut agent = AiAgent::new(
+        1,
+        1,
+        WorldVector::new(0.0, 0.0, 0.0),
+        0.0,
+        sample_perception(),
+    );
+
+    agent.state = AiAgentState::Engage;
+    agent.ready_to_fire = true;
+    agent.combat.config = Some(AiCombatConfig {
+        damage_scale: 0.5,
+        firing_max_rounds_per_sequence: 2,
+        firing_minimum_delay_seconds: 1.0,
+        firing_random_delay_seconds: 0.0,
+        firing_minimum_shot_delay_seconds: 0.1,
+        firing_random_shot_delay_seconds: 0.0,
+        firing_hit_probability_min_range: 1.0,
+        firing_hit_probability_max_range: 0.3,
+    });
+
+    let world = crate::player::CollisionWorld::default();
+    let shot_delay_ticks = 3;
+    let sequence_delay_ticks = 30;
+
+    assert!(agent.advance_order(1.0 / 30.0, &world));
+    assert_eq!(agent.combat.sequence_rounds, 1);
+
+    for _ in 0..shot_delay_ticks {
+        assert!(!agent.advance_order(1.0 / 30.0, &world));
+    }
+
+    assert!(agent.advance_order(1.0 / 30.0, &world));
+    assert_eq!(agent.combat.sequence_rounds, 0);
+
+    for _ in 0..sequence_delay_ticks + shot_delay_ticks {
+        assert!(!agent.advance_order(1.0 / 30.0, &world));
+    }
+
+    assert!(agent.advance_order(1.0 / 30.0, &world));
 }

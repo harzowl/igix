@@ -1,6 +1,7 @@
 //! Animation, combat, AI, vehicle, effect and audio gameplay runtimes.
 
 mod ai;
+mod ai_combat;
 mod ai_patrol;
 mod ai_script;
 mod animation;
@@ -11,6 +12,7 @@ mod navigation;
 mod vehicles;
 
 pub use ai::{AiAgent, AiAgentState, AiEvent, AiPerception};
+pub use ai_combat::{AiCombatConfig, AiCombatState, deterministic_unit};
 pub use ai_script::{
     AiAction, AiActionTarget, AiScriptEventType, AiScriptRuntime, AiScriptSettings,
     verify_ai_script_file, verify_ai_scripts, verify_ai_scripts_with_globals,

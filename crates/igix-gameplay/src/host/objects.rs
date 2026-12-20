@@ -7,6 +7,7 @@ use crate::systems::{AiAgentState, AiScriptEventType};
 
 use super::GameplaySession;
 use super::ai::{advance_ai_order, seed_agent_script};
+use super::combat::ai_shot_damage;
 
 impl GameplaySession {
     /// Sets the current observer and line-of-sight results for security cameras.
@@ -117,6 +118,7 @@ impl GameplaySession {
             .map_or(0, |human| human.team);
         let player_feet = self.player.position();
         let mut notifications = Vec::new();
+        let mut pending_damage = 0.0_f32;
 
         for index in 0..self.ai.len() {
             if self.ai[index].state == AiAgentState::Dead {
@@ -129,22 +131,35 @@ impl GameplaySession {
                 .offset_by(WorldVector::new(0.0, 1.5, 0.0));
             let has_los = world.is_empty() || world.segment_hit(agent_eye, player_eye).is_none();
             let candidate = (0, player_team, player_feet, has_los);
-            let agent = &mut self.ai[index];
+            let fired = {
+                let agent = &mut self.ai[index];
+                let _ = agent.perceive([&candidate], tick);
+                let fired = advance_ai_order(agent, &self.navigation, delta_seconds, world);
 
-            let _ = agent.perceive([&candidate], tick);
-            let _ = advance_ai_order(agent, &self.navigation, delta_seconds, world);
-
-            if !matches!(old_state, AiAgentState::Alert | AiAgentState::Engage) {
-                match agent.state {
-                    AiAgentState::Engage => {
-                        notifications.push((index, AiScriptEventType::EnemyDetection));
+                if !matches!(old_state, AiAgentState::Alert | AiAgentState::Engage) {
+                    match agent.state {
+                        AiAgentState::Engage => {
+                            notifications.push((index, AiScriptEventType::EnemyDetection));
+                        }
+                        AiAgentState::Alert => {
+                            notifications.push((index, AiScriptEventType::Alert));
+                        }
+                        _ => {}
                     }
-                    AiAgentState::Alert => {
-                        notifications.push((index, AiScriptEventType::Alert));
-                    }
-                    _ => {}
                 }
+
+                fired
+            };
+
+            if fired && has_los && self.ai[index].target_id == Some(0) {
+                let distance = self.ai[index].position.minus(player_feet).length();
+
+                pending_damage += ai_shot_damage(self, index, distance, tick);
             }
+        }
+
+        if pending_damage > 0.0 {
+            self.player.apply_damage(pending_damage);
         }
 
         for (index, event_type) in notifications {

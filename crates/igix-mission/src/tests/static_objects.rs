@@ -371,3 +371,19 @@ fn extracts_spline_objects_and_waypoints_in_task_order() {
     assert_eq!(data.spline_waypoints[0].segment_model, "320_02_1");
     assert_eq!(data.spline_waypoints[0].sample_count, 20);
 }
+
+#[test]
+fn extracts_gun_child_tasks_with_weapon_ids_and_slots() {
+    let data = extract_with(vec![
+        task_call("Gun", -1, vec![string("WEAPON_ID_AK47"), int(0)]),
+        task_call("GunMP5SD", -1, vec![string("WEAPON_ID_MP5SD"), int(1)]),
+        task_call("GunPickup", 5, vec![string("WEAPON_ID_GLOCK")]),
+    ])
+    .expect("gun task extraction");
+
+    assert_eq!(data.guns.len(), 2);
+    assert_eq!(data.guns[0].weapon_id, "WEAPON_ID_AK47");
+    assert_eq!(data.guns[0].slot, 0);
+    assert_eq!(data.guns[1].weapon_id, "WEAPON_ID_MP5SD");
+    assert_eq!(data.guns[1].slot, 1);
+}
