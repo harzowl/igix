@@ -1,0 +1,45 @@
+# Diagnostics and tracing
+
+IGIX always logs through a `tracing` subscriber on stderr. `--trace` adds a Chrome Trace Event Format report alongside the console log. The trace layer records only coarse IGIX spans and frame durations, so per-frame detail costs nothing when tracing is off.
+
+The trace flags and their configuration keys are generated from the settings schema; see the [diagnostics section of the configuration reference](../configuration.md#diagnostics). The generated reference is the source of truth for accepted values, defaults, environment aliases and the output path option.
+
+## Trace reports
+
+Open a report in a Chrome Trace Event Format viewer such as Perfetto or Chrome tracing, or summarize it in the terminal:
+
+```sh
+python3 tools/trace_report.py traces/IGIX-trace.json
+python3 tools/trace_report.py traces/IGIX-trace.json --frames
+python3 tools/trace_report.py traces/IGIX-trace.json --span gameplay_advance
+```
+
+The report prints frame percentiles, stalls, longest spans, aggregate hot spots and instant metric events. Trace span field names and values are stored under `args.fields`. Each complete `frame` event records `frame_us` for the full interval between frame ends, `main_us` for the main schedule duration and `wait_us` for time spent between the previous main end and the next main schedule start, including render synchronization.
+
+## Log levels and filters
+
+| Level   | Use                                                 |
+| ------- | --------------------------------------------------- |
+| `error` | A failed operation that leaves the session unusable |
+| `warn`  | A skipped capability or recoverable failure         |
+| `info`  | Startup, session readiness and one-off load phases  |
+| `debug` | State transitions and aggregate counts              |
+| `trace` | Per-frame spans and hot subsystem detail            |
+
+Default logs are at `info`, with IGIX crates at `debug`. A trace run records IGIX targets at `trace` and keeps other targets at `warn`. Set `RUST_LOG` to override the filter; widening it to Bevy's internal render or ECS spans adds many events and changes frame rate, so do not use a widened filter for frame-rate comparisons.
+
+## Tracing rules
+
+- Keep spans coarse: phase boundaries and per-frame systems, never one span per entity, triangle, collider or fixed substep.
+- Log once per batch or phase, with counts or an identifier, not once per item in a loop.
+- Do not log inside hot per-frame systems at `info` or `debug`; use a `trace_span!`.
+- Record numbers and short names in span fields rather than formatting paths or debug structures.
+- Never include local filesystem paths, user names, credentials or retail asset contents in shared logs or traces.
+
+## Adding a span
+
+```rust
+let _span = tracing::trace_span!("subsystem_phase").entered();
+```
+
+Use `info_span!` for one-off startup work and `trace_span!` for repeated per-frame work. The crate emitting the span must depend on `tracing`.

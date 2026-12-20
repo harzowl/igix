@@ -8,6 +8,7 @@
 - [Static world assembly](design/world-assembly.md) - model, terrain, sky and lighting scene assembly in the Bevy-free world crate.
 - [Static legacy renderer](design/rendering.md) - Bevy asset planning, custom legacy materials, shaders, fog, sky and pass ordering.
 - [Viewer host](design/viewer-host.md) - launch order, exit contract, window, free-fly controls, capture and debug HUD.
+- [Diagnostics and tracing](design/diagnostics.md) - console logs, `--trace` reports, trace spans, filtering and report tooling.
 - [Parity](parity/README.md) - capability ledger, evidence rules and maintainer playtest workflow.
 - [Playtest checklist](parity/playtest-checklist.md) - S0–S8 maintainer route, gates and capability mapping.
 - [Playtest template](parity/playtest-template.md) - issue, comment and confirmation recording templates.

@@ -4,7 +4,7 @@
 
 ## Launch order and exit contract
 
-`ViewerSession::prepare` validates settings values and the mission path and builds the camera, HUD and window configuration without creating a Bevy app. The app calls it only after settings loading, data-root validation, mission bootstrap, static world assembly and `RenderSceneData::from_world` have all succeeded. `ViewerSession::launch` then builds the Bevy app with `DefaultPlugins`, `StaticRenderPlugin` and the host plugin, so the window opens already pointed at the loaded scene.
+`ViewerSession::prepare` validates settings values and the mission path and builds the camera, HUD and window configuration without creating a Bevy app. The app calls it only after settings loading, data-root validation, mission bootstrap, static world assembly and `RenderSceneData::from_world` have all succeeded. `ViewerSession::launch` then builds the Bevy app with `DefaultPlugins`, `PipelinedRenderingPlugin`, `StaticRenderPlugin` and the host plugin, so the window opens already pointed at the loaded scene. Pipelined rendering runs the render schedule on its own thread so it overlaps with the next main update while the single-threaded task pool avoids starting extra worker threads.
 
 Exit codes follow one contract:
 
@@ -36,7 +36,7 @@ For every loaded weapon-cycle weapon, the world loader builds a retail HumanView
 
 ## Debug HUD
 
-The debug HUD is a text-only Bevy UI overlay targeted at the host camera. It is visible by default, can start hidden through settings and toggles with `F1`. Its content is driven by one load summary captured at startup and current runtime state; it never reparses files or rebuilds asset lists per frame.
+The debug HUD is a text-only Bevy UI overlay targeted at the host camera. It is visible by default, can start hidden through settings and toggles with `F1`. Its content is driven by one load summary captured at startup and current runtime state; it never reparses files or rebuilds asset lists per frame. HUD text refreshes are throttled to at most ten per second, and gameplay HUD, pause UI and root visibility writes only touch Bevy components when their values change so unchanged UI nodes skip per-frame text layout and change propagation.
 
 The overlay shows the selected mission path, load counts for tasks, typed placements, `HumanPlayer` spawns, models, textures, mesh sections, terrain cells/triangles/materials/tile maps/textures and sky layers, plus camera position, yaw, pitch, current speed, smoothed frame time and FPS, warning/error status, the bounded latest diagnostic and the capture hint. HUD camera labels and truncated diagnostics use plain ASCII (`deg` and `...`) and render in the bundled HUD font stack embedded in the viewer binary: Alexandria is the English primary font, Kelly Slab is the other-language primary font used when Alexandria lacks coverage, and Arimo is the secondary font, with a 2 px drop shadow. Frame timing uses an exponential moving average over real frame deltas. Full structured warnings and errors go to stderr and logs; the HUD keeps only a short summary and one bounded latest line.
 
