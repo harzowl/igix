@@ -45,7 +45,7 @@
             libxxf86vm
             nixfmt
             prettier
-            python3
+            (python3.withPackages (ps: [ ps.mistune ]))
             ruff
             shfmt
             taplo
