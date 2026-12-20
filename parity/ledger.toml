@@ -1966,3 +1966,26 @@ tests = [
 provisional_notes = [
   "Full cinematic presentation and expression intrinsic functions remain deferred; canonical task names/field expressions and outcome/restart behavior are implemented data-driven.",
 ]
+
+[[capability]]
+id = "gameplay.player.controller"
+title = "First-person player controller and HUD state"
+area = "gameplay"
+status = "provisional"
+summary = "Implement 30 Hz movement from HumanPlayerGeneral scales, stance eye heights, jump/fall, three-height collision and step-up, view-cone interactions with progress, contextual orbit and stationary-gun camera modes, pitch clamp, pause/resume preservation and HUD snapshots."
+source_refs = ["research:171", "decision:172", "decision:174"]
+implementation = [
+  "crates/igix-gameplay/src/player/controller.rs",
+  "crates/igix-gameplay/src/player/view.rs",
+  "crates/igix-gameplay/src/player/collision.rs",
+  "crates/igix-gameplay/src/player/types.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/player.rs::player_moves_forward_crouches_and_clamps_pitch" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/player.rs::collision_blocks_walls_and_steps_over_low_obstacles" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/player.rs::interaction_cone_progress_orbit_camera_and_hud" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/player.rs::stationary_gun_override_pause_and_restart_preserve_state" },
+]
+provisional_notes = [
+  "Collision volumes are stage collision primitives; full world/character collision queries and first-person view-model presentation integrate with the host/render tasks.",
+]
