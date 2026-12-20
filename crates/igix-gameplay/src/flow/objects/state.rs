@@ -1,0 +1,93 @@
+//! Object task-state defaults and per-object internal state storage.
+
+use crate::mission::task_state;
+
+use super::super::state::FlowTask;
+
+/// Internal timers and interpolation state for one object task instance.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(in crate::flow) struct ObjectState {
+    /// Whether a door interaction currently requests the open position.
+    pub(in crate::flow) door_open_requested: bool,
+
+    /// Door interpolation progress in `0..=1` from closed to open.
+    pub(in crate::flow) door_progress: f32,
+
+    /// Logic tick when a switch press pulse began.
+    pub(in crate::flow) switch_pressed_at: Option<u64>,
+
+    /// Logic tick when a terminal hack was activated.
+    pub(in crate::flow) terminal_hacked_at: Option<u64>,
+
+    /// Logic tick when a generic TBA interaction began.
+    pub(in crate::flow) tba_in_use_at: Option<u64>,
+
+    /// Logic tick when a generic TBA completion pulse began.
+    pub(in crate::flow) tba_finished_at: Option<u64>,
+
+    /// Remaining ticks before a script-triggered explosion fires.
+    pub(in crate::flow) explosion_countdown: Option<i64>,
+
+    /// Whether an enabled security camera may report detection.
+    pub(in crate::flow) camera_active: bool,
+}
+
+/// Initializes default and authored task-state fields for one task instance.
+pub(in crate::flow) fn initialize_task_state(task: &mut FlowTask) {
+    let Some(fields) = task_state::task_state_fields(&task.type_name) else {
+        return;
+    };
+
+    for field in fields {
+        if field.starts_with("is") {
+            task.flags.insert((*field).to_owned(), false);
+        } else {
+            task.integers.insert((*field).to_owned(), 0);
+        }
+    }
+
+    initialize_authored_defaults(task);
+}
+
+/// Applies recovered per-type initial values to one object task.
+fn initialize_authored_defaults(task: &mut FlowTask) {
+    match task.type_name.as_str() {
+        "AnimTask" => {
+            let running = task.flags.get("Initial run").copied().unwrap_or(true);
+
+            task.flags.insert("isRun".to_owned(), running);
+        }
+        "Door" => {
+            task.flags.insert("isClosed".to_owned(), true);
+            task.flags.insert("isLastClosed".to_owned(), true);
+        }
+        "Switch" => {
+            let initial_on = task.flags.get("Initial on").copied().unwrap_or(true);
+
+            task.flags.insert("isOn".to_owned(), initial_on);
+            task.flags.insert("isLastOn".to_owned(), initial_on);
+        }
+        "Terminal" | "GenericTBA" | "PlaceExplosiveTBA" | "SCameraControl" => {
+            task.flags.insert("isOn".to_owned(), true);
+        }
+        "AlarmControl" => {
+            task.integers.insert("nTriggerLastTick".to_owned(), -10_000);
+        }
+        _ => {}
+    }
+}
+
+/// Returns whether a type has an interaction event that mutates task state.
+pub(super) fn is_interactable(type_name: &str) -> bool {
+    matches!(
+        type_name,
+        "Door"
+            | "Switch"
+            | "Terminal"
+            | "GenericPickup"
+            | "GunPickup"
+            | "Cabinet"
+            | "GenericTBA"
+            | "PlaceExplosiveTBA"
+    )
+}

@@ -7,6 +7,8 @@ use igix_task::{Expr, Scalar};
 
 use crate::mission::{GameplayField, GameplayFieldValue, GameplayTaskRecord};
 
+use super::objects::ObjectState;
+
 /// One expression field owned by a mission-flow task.
 #[derive(Debug)]
 pub(super) struct FlowExpression {
@@ -20,6 +22,9 @@ pub(super) struct FlowExpression {
 /// Runtime state for one supported mission-flow task.
 #[derive(Debug)]
 pub(super) struct FlowTask {
+    /// Raw engine task id used by interaction and subsystem event lookups.
+    pub(super) task_id: i32,
+
     /// Script task instance name used in symbol keys and HUD labels.
     pub(super) script_name: String,
 
@@ -37,6 +42,24 @@ pub(super) struct FlowTask {
 
     /// Integer state fields exposed as `<task>.<field>`.
     pub(super) integers: BTreeMap<String, i64>,
+
+    /// Authored floating-point fields used by object timing and tuning.
+    pub(super) reals: BTreeMap<String, f64>,
+
+    /// Object subsystem state and timers not directly exposed as symbols.
+    pub(super) object: ObjectState,
+
+    /// Authored and default boolean state restored on mission retry.
+    pub(super) initial_flags: BTreeMap<String, bool>,
+
+    /// Authored and default integer state restored on mission retry.
+    pub(super) initial_integers: BTreeMap<String, i64>,
+
+    /// Authored and default real state restored on mission retry.
+    pub(super) initial_reals: BTreeMap<String, f64>,
+
+    /// Initial object subsystem state restored on mission retry.
+    pub(super) initial_object: ObjectState,
 
     /// Last enabled state for edge detection.
     pub(super) last_enabled: bool,
