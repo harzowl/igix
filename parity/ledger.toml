@@ -1377,6 +1377,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-world/src/model/skin/tests/mod.rs::retail_animation_sets_match_measured_clip_root_and_event_counts" },
   { tier = "corpus", reference = "crates/igix-world/tests/dynamics.rs::level14_turrets_track_viewer_and_stationary_characters_look_aim" },
   { tier = "corpus", reference = "crates/igix-render/src/tests/dynamic_scene.rs::dynamic_scene_updates_character_vertices_and_train_transforms" },
+  { tier = "unit", reference = "crates/igix-world/src/dynamics/tests.rs::render_sampling_culls_rejected_character_poses_and_omits_events" },
   { tier = "unit", reference = "crates/igix-host/src/tests/character_animation.rs::selected_ai_clip_rejects_unset_clip_ids" },
   { tier = "unit", reference = "crates/igix-host/src/tests/character_animation.rs::state_clip_prefers_weapon_movement_and_firing_clips" },
   { tier = "unit", reference = "crates/igix-host/src/tests/character_animation.rs::facing_for_yaw_matches_forward_sine_cosine_axes" },
@@ -1384,7 +1385,7 @@ tests = [
   { tier = "unit", reference = "crates/igix-host/src/combat_effects.rs::tests::effect_materials_stay_unlit_and_blended" },
 ]
 provisional_notes = [
-  "Rotation and root tracks use the 4800 units/second time base, shortest-path quaternion interpolation, Hermite root translation, cyclic wrap or clamped one-shot endpoints, anchored planar root motion with vertical offsets preserved, and interval event collection with render-local offset descriptors; auxiliary rotation blocks are preserved raw for future stereo/tangent blending. Attachments owned by dynamic roots become follower dynamic placements rendering in local batches and composing their initial-relative transform onto the sampled parent transform so vehicle wheels, glass and other parts stay attached during motion; enemy weapon placements instead follow the parent character's sampled hand bone using the same validated clip and animation clock. Characters face model-local -Z along authored or gameplay directions, prefer a stationary animated idle when the authored stand clip is absent, and apply `CharacterAnimationSelection` translation, facing and skeleton-validated clip overrides synced from gameplay. Host state clips use loaded weapon stand, moving and fire_primary ids with script clip fallback; character initial stand clips and patrol leg speeds also come from loaded weapon and locomotion script data; patrol movement follows cyclic graph-node legs selected by descendant walk/run commands and the soldier's bound `AIGraph`; stationary soldiers, gun holders and turrets track the viewer, thrusting vehicles advance along their forward axis, rotating objects integrate angular velocity with linear acceleration, and train consists integrate throttle to maximum speed with per-frame MVTX coupler walking. Exact retail target selection, collision, event-triggered effects/audio and rail/coupler feel remain provisional.",
+  "Rotation and root tracks use the 4800 units/second time base, shortest-path quaternion interpolation, Hermite root translation, cyclic wrap or clamped one-shot endpoints, anchored planar root motion with vertical offsets preserved, and interval event collection with render-local offset descriptors; auxiliary rotation blocks are preserved raw for future stereo/tangent blending. Attachments owned by dynamic roots become follower dynamic placements rendering in local batches and composing their initial-relative transform onto the sampled parent transform so vehicle wheels, glass and other parts stay attached during motion; enemy weapon placements instead follow the parent character's sampled hand bone using the same validated clip and animation clock. Characters face model-local -Z along authored or gameplay directions, prefer a stationary animated idle when the authored stand clip is absent, and apply `CharacterAnimationSelection` translation, facing and skeleton-validated clip overrides synced from gameplay. Host state clips use loaded weapon stand, moving and fire_primary ids with script clip fallback; character initial stand clips and patrol leg speeds also come from loaded weapon and locomotion script data; patrol movement follows cyclic graph-node legs selected by descendant walk/run commands and the soldier's bound `AIGraph`; stationary soldiers, gun holders and turrets track the viewer, thrusting vehicles advance along their forward axis, rotating objects integrate angular velocity with linear acceleration, and train consists integrate throttle to maximum speed with per-frame MVTX coupler walking. Render sampling skips skinned character pose and mesh uploads for placements rejected by camera culling while still updating their transforms. Exact retail target selection, collision, event-triggered effects/audio and rail/coupler feel remain provisional.",
 ]
 
 [[capability]]
@@ -1652,6 +1653,36 @@ provisional_notes = [
   "The baseline uses modern aspect-driven widescreen projection with vertical FOV 2*atan(0.75); exact framing remains provisional until retail comparison.",
 ]
 
+
+[[capability]]
+id = "viewer.diagnostics"
+title = "Console logging, trace reports and profiling spans"
+area = "viewer"
+status = "provisional"
+summary = "Write console logs through a tracing subscriber and optional Chrome Trace Event Format reports selected by diagnostics trace settings, recording coarse IGIX spans, complete frame-duration events and a terminal report summarizer."
+source_refs = ["docs/design/diagnostics.md"]
+implementation = [
+  "crates/igix-host/src/trace/mod.rs",
+  "crates/igix-host/src/trace/layer.rs",
+  "crates/igix-host/src/trace/writer.rs",
+  "crates/igix-settings/src/lib.rs",
+  "crates/igix-gameplay/src/host/advance.rs",
+  "crates/igix-render/src/dynamic.rs",
+  "crates/igix-render/src/terrain_runtime.rs",
+  "crates/igix-render/src/sprite_runtime.rs",
+  "crates/igix-render/src/systems.rs",
+  "tools/trace_report.py",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-host/src/trace/tests.rs::trace_writer_emits_valid_framed_json_with_escaping" },
+  { tier = "unit", reference = "crates/igix-host/src/trace/tests.rs::trace_layer_records_spans_and_complete_frame_events" },
+  { tier = "unit", reference = "crates/igix-settings/tests/schema.rs::trace_options_parse_bare_flag_and_output_path" },
+  { tier = "unit", reference = "crates/igix-settings/tests/schema.rs::trace_target_groups_filter_spans_and_frames" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/collision.rs::segment_blocked_reports_any_static_hit" },
+]
+provisional_notes = [
+  "Trace reports capture only coarse IGIX spans and frame durations; widening RUST_LOG or recording Bevy render/ECS spans changes measured frame rate and is not part of the default trace filter. Normal shutdown closes the JSON report; an externally killed trace report may be incomplete.",
+]
 
 [[capability]]
 id = "viewer.settings_schema"
