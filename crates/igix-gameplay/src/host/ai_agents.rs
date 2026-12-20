@@ -8,7 +8,7 @@ use igix_mission::{GunRecord, MissionData, StaticModelRecord, TaskTree};
 use crate::coords::{mission_origin_engine, raw_to_local};
 use crate::definitions::GameplayDefinitions;
 use crate::player::WorldVector;
-use crate::systems::{AiAgent, AiCombatConfig, AiPerception};
+use crate::systems::{AiAgent, AiCombatConfig, AiMovementConfig, AiPerception};
 
 /// Builds AI agents from authored soldier placements, guns and AI config.
 pub(super) fn mission_ai_agents(
@@ -26,6 +26,7 @@ pub(super) fn mission_ai_agents(
         .map(|record| (record.header.raw_task_index, record))
         .collect();
     let guns = gun_map(mission);
+    let movement = movement_config(definitions);
 
     mission
         .human_ai
@@ -47,6 +48,8 @@ pub(super) fn mission_ai_agents(
                 agent.combat.weapon_id = gun.and_then(|gun| resolve_weapon_id(definitions, gun));
             }
 
+            agent.combat.movement = movement;
+
             if let Some(profile) = definitions.ai_configs.profile(&record.ai_type, difficulty) {
                 agent.combat.config = Some(AiCombatConfig::from_profile(profile));
             }
@@ -62,6 +65,16 @@ pub(super) fn mission_ai_agents(
             agent
         })
         .collect()
+}
+
+/// Derives walk and run speeds from loaded locomotion root motion.
+fn movement_config(definitions: &GameplayDefinitions) -> AiMovementConfig {
+    let scale = f64::from(definitions.player.general.movement_scale);
+
+    AiMovementConfig {
+        walk_speed: definitions.locomotion.walk.forward.forward * scale,
+        run_speed: definitions.locomotion.run.forward.forward * scale,
+    }
 }
 
 /// Indexes mission gun child tasks by raw task index.

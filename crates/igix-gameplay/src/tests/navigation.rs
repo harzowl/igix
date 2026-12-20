@@ -170,3 +170,28 @@ fn navigation_graph_converts_raw_nodes_to_local_metres_and_routes() {
     assert_eq!(patrol[1].node_id, 2);
     assert!(patrol[1].run);
 }
+
+#[test]
+fn navigation_cover_node_selects_reachable_non_view_node() {
+    let mission = mission_with_graph();
+    let navigation = NavigationGraph::from_mission(&mission);
+
+    assert_eq!(
+        navigation.cover_node(
+            7,
+            WorldVector::new(1.0, 0.0, 0.0),
+            WorldVector::new(1.0, 0.0, 0.0),
+            20.0,
+        ),
+        Some(2)
+    );
+    assert_eq!(
+        navigation.cover_node(
+            7,
+            WorldVector::new(1.0, 0.0, 0.0),
+            WorldVector::new(1.0, 0.0, 0.0),
+            1.0,
+        ),
+        None
+    );
+}

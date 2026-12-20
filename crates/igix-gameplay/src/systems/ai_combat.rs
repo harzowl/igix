@@ -2,7 +2,8 @@
 
 use crate::definitions::AiConfigProfile;
 
-use super::ai::{AiAgent, AiAgentState};
+use super::ai::AiAgent;
+use super::ai_types::AiAgentState;
 
 /// 30 Hz reference tick rate used to convert authored seconds.
 const TICKS_PER_SECOND: f32 = 30.0;
@@ -10,8 +11,41 @@ const TICKS_PER_SECOND: f32 = 30.0;
 /// Authored combat tuning copied from one AI type and difficulty profile.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct AiCombatConfig {
-    /// Authored Outgoing damage scale factor.
+    /// Authored damage scale factor applied to outgoing weapon damage.
     pub damage_scale: f32,
+
+    /// Authored recoil threshold probability.
+    pub recoil_threshold: f32,
+
+    /// Authored delay before initial combat movement in seconds.
+    pub combat_initial_movement_delay_seconds: f32,
+
+    /// Authored delay between combat movement decisions in seconds.
+    pub combat_movement_delay_seconds: f32,
+
+    /// Authored target-tracking timeout in seconds.
+    pub combat_targeting_timeout_seconds: f32,
+
+    /// Authored maximum tracking radius for evasive cover selection in metres.
+    pub combat_tracking_distance_metres: f32,
+
+    /// Authored minimum target distance for lie-down evasive actions in metres.
+    pub combat_lie_down_min_distance_metres: f32,
+
+    /// Authored probability of choosing an evasive action.
+    pub evasive_action_probability: f32,
+
+    /// Authored probability of a standing roll or lie-down action.
+    pub evasive_stand_roll_lie_down_probability: f32,
+
+    /// Authored probability of a kneeling roll or lie-down action.
+    pub evasive_kneel_roll_lie_down_probability: f32,
+
+    /// Authored probability of a standing side-roll action.
+    pub evasive_stand_roll_side_probability: f32,
+
+    /// Authored probability of a kneeling side-roll action.
+    pub evasive_kneel_roll_side_probability: f32,
 
     /// Authored Maximum rounds per firing sequence.
     pub firing_max_rounds_per_sequence: i32,
@@ -33,6 +67,39 @@ pub struct AiCombatConfig {
 
     /// Authored Hit probability at maximum weapon range.
     pub firing_hit_probability_max_range: f32,
+
+    /// Authored firing aim precision factor.
+    pub firing_aim_precision: f32,
+
+    /// Authored grenade throw probability.
+    pub grenade_throw_probability: f32,
+
+    /// Authored grenade throw-when-reloading probability.
+    pub grenade_throw_when_reload_probability: f32,
+
+    /// Authored grenade minimum throw distance in metres.
+    pub grenade_min_distance_metres: f32,
+
+    /// Authored grenade maximum throw distance in metres.
+    pub grenade_max_distance_metres: f32,
+
+    /// Authored grenade minimum fly time in seconds.
+    pub grenade_min_fly_time_seconds: f32,
+
+    /// Authored grenade random fly time in seconds.
+    pub grenade_random_fly_time_seconds: f32,
+
+    /// Authored grenade minimum explode delay in seconds.
+    pub grenade_min_explode_time_seconds: f32,
+
+    /// Authored grenade random explode delay in seconds.
+    pub grenade_random_explode_time_seconds: f32,
+
+    /// Authored close-combat hit probability.
+    pub close_combat_hit_probability: f32,
+
+    /// Authored close-combat damage amount.
+    pub close_combat_damage: f32,
 }
 
 impl AiCombatConfig {
@@ -41,6 +108,19 @@ impl AiCombatConfig {
     pub fn from_profile(profile: &AiConfigProfile) -> Self {
         Self {
             damage_scale: profile.damage_scale,
+            recoil_threshold: profile.recoil_threshold,
+            combat_initial_movement_delay_seconds: profile.combat_initial_movement_delay_seconds,
+            combat_movement_delay_seconds: profile.combat_movement_delay_seconds,
+            combat_targeting_timeout_seconds: profile.combat_targeting_timeout_seconds,
+            combat_tracking_distance_metres: profile.combat_tracking_distance_metres,
+            combat_lie_down_min_distance_metres: profile.combat_lie_down_min_distance_metres,
+            evasive_action_probability: profile.evasive_action_probability,
+            evasive_stand_roll_lie_down_probability: profile
+                .evasive_stand_roll_lie_down_probability,
+            evasive_kneel_roll_lie_down_probability: profile
+                .evasive_kneel_roll_lie_down_probability,
+            evasive_stand_roll_side_probability: profile.evasive_stand_roll_side_probability,
+            evasive_kneel_roll_side_probability: profile.evasive_kneel_roll_side_probability,
             firing_max_rounds_per_sequence: profile.firing_max_rounds_per_sequence,
             firing_minimum_delay_seconds: profile.firing_minimum_delay_seconds,
             firing_random_delay_seconds: profile.firing_random_delay_seconds,
@@ -48,6 +128,17 @@ impl AiCombatConfig {
             firing_random_shot_delay_seconds: profile.firing_random_shot_delay_seconds,
             firing_hit_probability_min_range: profile.firing_hit_probability_min_range,
             firing_hit_probability_max_range: profile.firing_hit_probability_max_range,
+            firing_aim_precision: profile.firing_aim_precision,
+            grenade_throw_probability: profile.grenade_throw_probability,
+            grenade_throw_when_reload_probability: profile.grenade_throw_when_reload_probability,
+            grenade_min_distance_metres: profile.grenade_min_distance_metres,
+            grenade_max_distance_metres: profile.grenade_max_distance_metres,
+            grenade_min_fly_time_seconds: profile.grenade_min_fly_time_seconds,
+            grenade_random_fly_time_seconds: profile.grenade_random_fly_time_seconds,
+            grenade_min_explode_time_seconds: profile.grenade_min_explode_time_seconds,
+            grenade_random_explode_time_seconds: profile.grenade_random_explode_time_seconds,
+            close_combat_hit_probability: profile.close_combat_hit_probability,
+            close_combat_damage: profile.close_combat_damage,
         }
     }
 }
@@ -79,6 +170,44 @@ pub fn apply_agent_damage(agent: &mut AiAgent, damage: f32) -> bool {
     false
 }
 
+/// Loaded walk and run movement speeds for one AI actor.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct AiMovementConfig {
+    /// Walk speed in metres per second from loaded locomotion root motion.
+    pub walk_speed: f64,
+
+    /// Run speed in metres per second from loaded locomotion root motion.
+    pub run_speed: f64,
+}
+
+/// Eased evasive combat action selected from authored profile probabilities.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum AiEvasiveAction {
+    /// No active evasive action.
+    #[default]
+    None,
+
+    /// Standing side-roll movement.
+    StandSideRoll,
+
+    /// Kneeling side-roll movement.
+    KneelSideRoll,
+
+    /// Standing lie-down action.
+    StandLieDown,
+
+    /// Kneeling lie-down action.
+    KneelLieDown,
+}
+
+impl AiEvasiveAction {
+    /// Reports whether this evasive action changes the cover destination.
+    #[must_use]
+    pub fn moves(self) -> bool {
+        matches!(self, Self::StandSideRoll | Self::KneelSideRoll)
+    }
+}
+
 /// Authored weapon binding and mutable firing cadence state.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct AiCombatState {
@@ -99,6 +228,24 @@ pub struct AiCombatState {
 
     /// Remaining ticks before the next firing sequence may start.
     pub sequence_cooldown_ticks: i32,
+
+    /// Loaded walk and run movement speeds for this actor.
+    pub movement: AiMovementConfig,
+
+    /// Active or most recent evasive action.
+    pub evasive_action: AiEvasiveAction,
+
+    /// Side sign for evasive roll movement, or zero when unused.
+    pub evasive_direction: i8,
+
+    /// Remaining ticks of the active evasive action.
+    pub evasive_ticks_remaining: i32,
+
+    /// Remaining ticks before the next evasive decision.
+    pub evasive_cooldown_ticks: i32,
+
+    /// Deterministic evasive decision counter.
+    pub evasive_counter: u32,
 }
 
 impl AiCombatState {
@@ -108,6 +255,115 @@ impl AiCombatState {
         self.shot_cooldown_ticks = 0;
         self.sequence_rounds = 0;
         self.sequence_cooldown_ticks = 0;
+        self.evasive_action = AiEvasiveAction::None;
+        self.evasive_direction = 0;
+        self.evasive_ticks_remaining = 0;
+        self.evasive_cooldown_ticks = 0;
+        self.evasive_counter = 0;
+    }
+
+    /// Applies the authored initial combat movement delay on engage entry.
+    pub(super) fn begin_engage_delay(&mut self) {
+        if let Some(config) = self.config {
+            self.evasive_cooldown_ticks =
+                delay_ticks(f64::from(config.combat_initial_movement_delay_seconds));
+        }
+    }
+}
+
+/// Advances evasive action timing and returns a newly chosen action.
+pub fn advance_evasive(agent: &mut AiAgent) -> Option<AiEvasiveAction> {
+    if agent.state == AiAgentState::Dead {
+        return None;
+    }
+
+    if agent.combat.evasive_ticks_remaining > 0 {
+        agent.combat.evasive_ticks_remaining -= 1;
+
+        if agent.combat.evasive_ticks_remaining == 0 {
+            agent.combat.evasive_action = AiEvasiveAction::None;
+        }
+    }
+
+    if agent.combat.evasive_cooldown_ticks > 0 {
+        agent.combat.evasive_cooldown_ticks -= 1;
+
+        return None;
+    }
+
+    let config = agent.combat.config?;
+
+    if agent.state != AiAgentState::Engage
+        || config.evasive_action_probability <= 0.0
+        || agent.combat.evasive_ticks_remaining > 0
+    {
+        return None;
+    }
+
+    let target = agent.target_position?;
+    let counter = agent.combat.evasive_counter;
+
+    agent.combat.evasive_counter = counter.wrapping_add(1);
+    agent.combat.evasive_cooldown_ticks =
+        delay_ticks(f64::from(config.combat_movement_delay_seconds)).max(1);
+
+    let trigger_roll = deterministic_unit(agent.id as u32, counter, 0xE7A5);
+
+    if trigger_roll > f64::from(config.evasive_action_probability.max(0.0)) {
+        return None;
+    }
+
+    let distance = target.minus(agent.position).length();
+    let variant_roll = deterministic_unit(agent.id as u32, counter, 0x51DE);
+    let action = choose_evasive_action(&config, distance, variant_roll);
+    let direction_roll = deterministic_unit(agent.id as u32, counter, 0xD1A);
+
+    agent.combat.evasive_action = action;
+    agent.combat.evasive_direction = if direction_roll < 0.5 { -1 } else { 1 };
+    agent.combat.evasive_ticks_remaining =
+        delay_ticks(f64::from(config.combat_movement_delay_seconds)).max(1);
+
+    (action != AiEvasiveAction::None).then_some(action)
+}
+
+/// Chooses one evasive action from authored weights and target distance.
+fn choose_evasive_action(config: &AiCombatConfig, distance: f64, roll: f64) -> AiEvasiveAction {
+    let mut weights = [
+        f64::from(config.evasive_stand_roll_lie_down_probability.max(0.0)),
+        f64::from(config.evasive_kneel_roll_lie_down_probability.max(0.0)),
+        f64::from(config.evasive_stand_roll_side_probability.max(0.0)),
+        f64::from(config.evasive_kneel_roll_side_probability.max(0.0)),
+    ];
+    let total: f64 = weights.iter().sum();
+
+    if total <= f64::EPSILON {
+        return AiEvasiveAction::None;
+    }
+
+    let scaled = roll.clamp(0.0, 1.0) * total;
+    let mut cumulative = 0.0;
+
+    for (index, weight) in weights.iter_mut().enumerate() {
+        cumulative += *weight;
+
+        if scaled <= cumulative {
+            return evasive_variant(
+                index,
+                distance >= f64::from(config.combat_lie_down_min_distance_metres),
+            );
+        }
+    }
+
+    AiEvasiveAction::StandLieDown
+}
+
+/// Maps one weighted evasive index to an action, downgrading close lie-down.
+fn evasive_variant(index: usize, can_lie_down: bool) -> AiEvasiveAction {
+    match (index, can_lie_down) {
+        (0, true) => AiEvasiveAction::StandLieDown,
+        (1, true) => AiEvasiveAction::KneelLieDown,
+        (0, false) | (2, _) => AiEvasiveAction::StandSideRoll,
+        _ => AiEvasiveAction::KneelSideRoll,
     }
 }
 

@@ -3,78 +3,7 @@
 use crate::player::WorldVector;
 
 use super::ai_combat::{AiCombatState, advance_fire_order};
-
-/// Perception limits loaded from AI type and difficulty tables.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct AiPerception {
-    /// Half-angle of the forward vision cone in degrees.
-    pub cone_half_angle_degrees: f64,
-
-    /// Maximum sight distance in metres.
-    pub sight_range: f64,
-
-    /// Hearing radius for noise events in metres.
-    pub hearing_range: f64,
-
-    /// Half-angle of the weapon firing cone in degrees.
-    pub aim_tolerance_degrees: f64,
-}
-
-/// AI behaviour state values.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AiAgentState {
-    /// Idle without current target.
-    Idle,
-
-    /// Following patrol commands.
-    Patrol,
-
-    /// Alert and investigating a stimulus.
-    Alert,
-
-    /// Engaged with a target.
-    Engage,
-
-    /// Dead and inactive.
-    Dead,
-}
-
-/// Script/event inputs delivered to one AI agent.
-#[derive(Debug, Clone, PartialEq)]
-pub enum AiEvent {
-    /// Noise stimulus at a world position.
-    Noise {
-        /// Stimulus world position.
-        position: WorldVector,
-
-        /// Audible radius in metres.
-        radius: f64,
-    },
-
-    /// Damage stimulus from an attacker.
-    Damage {
-        /// Damage amount received.
-        amount: f32,
-
-        /// Attacker actor id.
-        attacker_id: i32,
-    },
-
-    /// Alarm state change.
-    Alarm {
-        /// Whether alarm became active.
-        active: bool,
-    },
-
-    /// Patrol waypoint command sequence.
-    Patrol {
-        /// Waypoint indices or node ids in command order.
-        nodes: Vec<i32>,
-    },
-
-    /// Kill notification.
-    Dead,
-}
+use super::ai_types::{AiAgentState, AiEvent, AiPerception};
 
 /// One deterministic scripted AI agent.
 #[derive(Debug, Clone, PartialEq)]
@@ -99,6 +28,9 @@ pub struct AiAgent {
 
     /// Current hostile target id.
     pub target_id: Option<i32>,
+
+    /// Last known target world position for combat timeout and evasive cover.
+    pub target_position: Option<WorldVector>,
 
     /// Patrol node sequence from task data.
     pub patrol_nodes: Vec<i32>,
@@ -176,6 +108,7 @@ impl AiAgent {
             state: AiAgentState::Idle,
             perception,
             target_id: None,
+            target_position: None,
             patrol_nodes: Vec::new(),
             patrol_index: 0,
             last_engage_tick: 0,
@@ -219,6 +152,7 @@ impl AiAgent {
     pub fn activate(&mut self) {
         self.state = AiAgentState::Idle;
         self.target_id = None;
+        self.target_position = None;
         self.patrol_nodes.clear();
         self.patrol_index = 0;
         self.last_engage_tick = 0;
@@ -313,10 +247,10 @@ impl AiAgent {
             } else if delta > 0.0 {
                 self.face_point(destination);
 
-                let speed = if self.state == AiAgentState::Patrol {
-                    1.5
+                let speed = if self.move_run {
+                    self.combat.movement.run_speed
                 } else {
-                    2.8
+                    self.combat.movement.walk_speed
                 };
                 let step = (speed * delta).min(distance);
                 let next = self.position.offset_by(offset.normalized().scale(step));
@@ -356,6 +290,7 @@ impl AiAgent {
         let forward = WorldVector::new(yaw.sin(), 0.0, yaw.cos());
         let cone = self.perception.cone_half_angle_degrees.to_radians().cos();
         let mut selected = None;
+        let mut selected_position = None;
         let mut best = f64::INFINITY;
         let candidates: Vec<&(i32, i32, WorldVector, bool)> = candidates.into_iter().collect();
 
@@ -382,17 +317,43 @@ impl AiAgent {
             if alignment >= cone && distance < best {
                 best = distance;
                 selected = Some(*id);
+                selected_position = Some(*position);
             }
         }
 
         if let Some(target) = selected {
+            if self.state != AiAgentState::Engage {
+                self.combat.begin_engage_delay();
+            }
+
             self.target_id = Some(target);
+            self.target_position = selected_position;
             self.state = AiAgentState::Engage;
             self.last_engage_tick = tick;
             self.ready_to_fire = self.aligned(target, &candidates, yaw);
-        } else if self.state == AiAgentState::Engage {
-            self.state = AiAgentState::Alert;
-            self.target_id = None;
+
+            return selected;
+        }
+
+        if self.state == AiAgentState::Engage {
+            let expired = self
+                .combat
+                .config
+                .zip(self.target_position)
+                .is_none_or(|(config, _)| {
+                    let timeout = (f64::from(config.combat_targeting_timeout_seconds.max(0.0))
+                        * 30.0)
+                        .round() as u64;
+
+                    tick.saturating_sub(self.last_engage_tick) > timeout
+                });
+
+            if expired {
+                self.state = AiAgentState::Alert;
+                self.target_id = None;
+                self.target_position = None;
+            }
+
             self.ready_to_fire = false;
         }
 

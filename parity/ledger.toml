@@ -2134,7 +2134,7 @@ id = "gameplay.ai.config_combat"
 title = "Authored AI type settings, gun bindings and combat damage"
 area = "gameplay"
 status = "provisional"
-summary = "Project common/ai/settings.qvm HumanAIConfigItem records by declared field names into 87 AI type/difficulty profiles, extract mission Gun child tasks, resolve soldier primary weapons and active-profile difficulty, and drive authored firing cadence, hit probability and damage-scaled player health loss."
+summary = "Project common/ai/settings.qvm HumanAIConfigItem records by declared field names into 87 AI type/difficulty profiles, extract mission Gun child tasks, resolve soldier primary weapons and active-profile difficulty, and drive authored firing cadence, hit probability, damage-scaled player health loss, loaded locomotion movement speeds, target timeouts and evasive cover behavior."
 source_refs = ["issue:227", "research:165", "research:166"]
 implementation = [
   "crates/igix-gameplay/src/definitions/ai_config.rs",
@@ -2146,7 +2146,9 @@ implementation = [
   "crates/igix-gameplay/src/host/setup.rs",
   "crates/igix-gameplay/src/host.rs",
   "crates/igix-gameplay/src/systems/ai.rs",
+  "crates/igix-gameplay/src/systems/ai_types.rs",
   "crates/igix-gameplay/src/systems/ai_combat.rs",
+  "crates/igix-gameplay/src/systems/navigation.rs",
   "crates/igix-gameplay/src/player/controller.rs",
   "crates/igix-mission/src/gun.rs",
   "crates/igix-mission/src/builder/static_tasks.rs",
@@ -2155,12 +2157,16 @@ tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/ai_config.rs::ai_config_loader_reads_typed_profiles_from_settings_script" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/ai_config.rs::ai_config_loader_rejects_invalid_field_types_and_absent_files" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/systems.rs::ai_firing_cadence_uses_authored_sequence_and_shot_delays" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/ai_evasive.rs::ai_movement_uses_loaded_walk_and_run_speeds" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/ai_evasive.rs::ai_evasive_lie_down_and_side_roll_respect_distance" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/ai_evasive.rs::ai_evasive_disabled_probability_does_not_trigger" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/navigation.rs::navigation_cover_node_selects_reachable_non_view_node" },
   { tier = "unit", reference = "crates/igix-mission/src/tests/static_objects.rs::extracts_gun_child_tasks_with_weapon_ids_and_slots" },
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_objects.rs::retail_ai_profiles_and_soldier_guns_wire_into_session" },
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_objects.rs::retail_ai_gunfire_applies_config_scaled_player_damage" },
 ]
 provisional_notes = [
-  "AI firing uses deterministic shot rolls with authored min/max range interpolation, sequence/shot delays and damage scale; active difficulty is read from config.qvm with the retail profile default fallback. Evasive probabilities, recoil, grenade and close-combat fields are parsed but not yet simulated, and player-to-AI damage/projectile presentation remain provisional pending maintainer playtest.",
+  "AI firing uses deterministic shot rolls with authored min/max range interpolation, sequence/shot delays and damage scale; active difficulty is read from config.qvm with the retail profile default fallback. Walk/run speeds use loaded player locomotion root motion, targeting timeouts and combat movement delays gate target retention, and evasive probabilities select side-roll/lie-down actions that route to reachable non-view cover nodes within the authored tracking radius. Recoil, firing-aim-precision, grenade and close-combat fields are parsed into runtime config but not yet simulated; player-to-AI damage/projectile presentation remain provisional pending maintainer playtest.",
 ]
 
 [[capability]]
@@ -2391,7 +2397,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_objects.rs::retail_ai_gunfire_applies_config_scaled_player_damage" },
 ]
 provisional_notes = [
-  "Graph-routed node orders, authored patrol-path steps and node fire targets execute against loaded map graphs; firing cadence, hit probability and damage scale follow authored AI config profiles, while evasive/cover/grenade/stance actions, player-to-AI damage resolution and full combat presentation remain provisional.",
+  "Graph-routed node orders, authored patrol-path steps and node fire targets execute against loaded map graphs; firing cadence, hit probability, damage scale, movement speeds and evasive cover-node routing follow authored AI config profiles and loaded locomotion data, while grenade/close-combat/stance actions, player-to-AI damage resolution and full combat presentation remain provisional.",
 ]
 
 [[capability]]

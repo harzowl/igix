@@ -1,0 +1,75 @@
+//! Shared AI perception, state and stimulus event types.
+
+use crate::player::WorldVector;
+
+/// Perception limits loaded from AI type and difficulty tables.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AiPerception {
+    /// Half-angle of the forward vision cone in degrees.
+    pub cone_half_angle_degrees: f64,
+
+    /// Maximum sight distance in metres.
+    pub sight_range: f64,
+
+    /// Hearing radius for noise events in metres.
+    pub hearing_range: f64,
+
+    /// Half-angle of the weapon firing cone in degrees.
+    pub aim_tolerance_degrees: f64,
+}
+
+/// AI behaviour state values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AiAgentState {
+    /// Idle without current target.
+    Idle,
+
+    /// Following patrol commands.
+    Patrol,
+
+    /// Alert and investigating a stimulus.
+    Alert,
+
+    /// Engaged with a target.
+    Engage,
+
+    /// Dead and inactive.
+    Dead,
+}
+
+/// Script/event inputs delivered to one AI agent.
+#[derive(Debug, Clone, PartialEq)]
+pub enum AiEvent {
+    /// Noise stimulus at a world position.
+    Noise {
+        /// Stimulus world position.
+        position: WorldVector,
+
+        /// Audible radius in metres.
+        radius: f64,
+    },
+
+    /// Damage stimulus from an attacker.
+    Damage {
+        /// Damage amount received.
+        amount: f32,
+
+        /// Attacker actor id.
+        attacker_id: i32,
+    },
+
+    /// Alarm state change.
+    Alarm {
+        /// Whether alarm became active.
+        active: bool,
+    },
+
+    /// Patrol waypoint command sequence.
+    Patrol {
+        /// Waypoint indices or node ids in command order.
+        nodes: Vec<i32>,
+    },
+
+    /// Kill notification.
+    Dead,
+}
