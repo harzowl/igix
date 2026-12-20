@@ -2042,7 +2042,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus.rs::player_locomotion_uses_retail_root_motion_in_all_directions" },
 ]
 provisional_notes = [
-  "Player locomotion velocities come from skeleton-0 animation root translation cycle endpoints and animation slot clip ids; the alternate walk/run gait toggle, airborne movement and arcade/steep-slope feel remain provisional. Weapon seed task-type tokens beyond the shared core are preserved raw and final behavior uses WeaponConfig fields; unused metadata fields, material tuning semantics and paletted material paths remain provisional.",
+  "Player locomotion velocities come from skeleton-0 animation root translation cycle endpoints and animation slot clip ids; the alternate walk/run gait toggle and arcade/steep-slope feel remain provisional. Weapon seed task-type tokens beyond the shared core are preserved raw and final behavior uses WeaponConfig fields; unused metadata fields, material tuning semantics and paletted material paths remain provisional.",
 ]
 
 [[capability]]
@@ -2115,10 +2115,11 @@ id = "gameplay.player.controller"
 title = "First-person player controller and HUD state"
 area = "gameplay"
 status = "provisional"
-summary = "Implement real-delta root-motion movement in all eight directions with loaded run/walk/crouch grids and movement scale, recovered stance eye heights above grounded feet (1.618 m standing, 1.278 m crouched), jump/fall, three-height triangle collision and ground probing, view-cone interactions with progress, contextual orbit and stationary-gun camera modes, immediate frame camera pose, pitch clamp, pause/resume preservation and HUD snapshots."
+summary = "Implement real-delta root-motion movement in all eight directions with loaded run/walk/crouch grids and movement scale, recovered stance eye heights above grounded feet (1.618 m standing, 1.278 m crouched), edge-triggered jump launch with persistent airborne horizontal velocity, loaded air input acceleration, recovered fall gravity and landing reset, three-height triangle collision and ground probing, view-cone interactions with progress, contextual orbit and stationary-gun camera modes, immediate frame camera pose, pitch clamp, pause/resume preservation and HUD snapshots."
 source_refs = ["research:171", "decision:172", "decision:174"]
 implementation = [
   "crates/igix-gameplay/src/player/controller.rs",
+  "crates/igix-gameplay/src/player/motion.rs",
   "crates/igix-gameplay/src/player/view.rs",
   "crates/igix-gameplay/src/player/collision.rs",
   "crates/igix-gameplay/src/player/collision/query.rs",
@@ -2139,13 +2140,16 @@ tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/movement.rs::movement_uses_distinct_root_motion_speeds_for_every_direction" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/movement.rs::settle_on_ground_places_spawn_feet_on_support" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/movement.rs::large_frame_delta_does_not_tunnel_through_ground" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/movement.rs::jump_launch_and_fall_use_recovered_air_velocity" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/movement.rs::air_input_accelerates_and_landing_clears_air_velocity" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/movement.rs::held_jump_requires_release_before_relaunch" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/player.rs::holding_jump_does_not_fly" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/collision.rs::collision_world_uses_triangle_gap_instead_of_bounding_box" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/collision.rs::sweep_slides_along_wall_at_retail_skin_distance" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/collision.rs::ground_probe_follows_sloped_terrain_triangles" },
 ]
 provisional_notes = [
-  "Ground movement uses the loaded skeleton-0 root-motion velocity for each cardinal, diagonal and crouch input direction scaled by HumanPlayerGeneral movement scale and the recovered three-height triangle sweep against transformed model and terrain collision meshes with a grounded 0.5 m snap allowance; ground probing starts from the pre-motion height so large frame deltas cannot tunnel through terrain. Airborne input, walk/run gait toggling, character-vs-character separation, steep-slope slide tuning, step semantics and first-person view-model presentation remain provisional until maintainer playtest.",
+  "Ground movement uses the loaded skeleton-0 root-motion velocity for each cardinal, diagonal and crouch input direction scaled by HumanPlayerGeneral movement scale and the recovered three-height triangle sweep against transformed model and terrain collision meshes with a grounded 0.5 m snap allowance; ground probing starts from the pre-motion height so large frame deltas cannot tunnel through terrain. Jump launch is edge-triggered, seeds horizontal velocity from the normalized root-motion direction scaled by the loaded forward speed, sets the loaded vertical launch speed, persists horizontal velocity through falling, accelerates airborne input by the loaded side-speed scale without drag and clears horizontal velocity on landing. Airborne feel, walk/run gait toggling, character-vs-character separation, steep-slope slide tuning, step semantics and first-person view-model presentation remain provisional until maintainer playtest.",
 ]
 
 [[capability]]

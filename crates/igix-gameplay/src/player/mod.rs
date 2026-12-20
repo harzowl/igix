@@ -2,6 +2,7 @@
 
 mod collision;
 mod controller;
+mod motion;
 mod types;
 mod view;
 
