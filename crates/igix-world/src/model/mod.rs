@@ -10,7 +10,8 @@ mod placement;
 mod section;
 mod skin;
 pub(crate) use skin::{
-    AnimationClip, AnimationSet, ModelSkin, RawVector, clip_local_time, collect_clip_events,
+    AnimationClip, AnimationSet, BonePoseTransform, ModelSkin, RawVector, clip_local_time,
+    collect_clip_events,
 };
 
 #[cfg(test)]
@@ -24,7 +25,7 @@ use crate::texture::{Rgba8, TextureCoordinate};
 
 pub(crate) use catalog::{MtpCatalog, load_mtp_catalog};
 pub(crate) use grounding::{ground_character_placements, spawn_support_height};
-pub(crate) use load::{ModelLoad, ModelTables, load_models};
+pub(crate) use load::{ModelLoad, ModelTables, load_models, load_view_model};
 
 /// Placement category naming the mission task family that spawned a model.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

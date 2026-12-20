@@ -2850,6 +2850,7 @@ dependencies = [
  "igix-formats-mef",
  "igix-formats-mtp",
  "igix-formats-terrain",
+ "igix-gameplay",
  "igix-mission",
  "igix-qvm",
  "igix-test-support",

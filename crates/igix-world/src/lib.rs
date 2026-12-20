@@ -25,6 +25,7 @@ mod static_objects;
 mod task_tree;
 mod terrain;
 mod texture;
+mod viewmodel;
 
 pub use dynamics::{AnimationEventDescriptor, DynamicPlacementUpdate, SceneDynamics};
 pub use error::{WorldError, WorldErrorKind};
@@ -54,6 +55,7 @@ pub use terrain::{
     TerrainScene, TerrainSource,
 };
 pub use texture::{Rgba8, SceneTexture, TextureCoordinate};
+pub use viewmodel::ViewModelScene;
 
 #[cfg(test)]
 mod tests;

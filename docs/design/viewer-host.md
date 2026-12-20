@@ -30,6 +30,10 @@ The camera starts at the render-local `HumanPlayer` spawn pose with the extracte
 
 When the loaded world carries decoded status-screen sprites, the host renders the retail bottom-left health silhouette in a gameplay UI layer under the camera. The green ring/bracket background sprite sits at the recovered 6.25% width and 89.5833% height anchor; the orange striped figure is bottom-anchored and cropped from the top by the current health fraction. The debug HUD remains a separate F1-toggleable layer.
 
+## Gameplay view model
+
+When gameplay definitions resolve the first cycle weapon, the world loader builds the retail HumanView `005_01_1` arm/hand mesh with skeleton 5 posed by that weapon's stand clip and attaches the weapon's `gun_model` mesh rigidly at recovered HumanView bone 3 using the evaluated bone position and rotation. No arbitrary hand or weapon placement constants are used: the posed hand mesh and bone-attached weapon already live in camera-local engine space with forward along `-Z`. The renderer copies the active camera transform onto the view-model batches before transform propagation so the view model moves in the same frame as the camera, uses frustum culling disabled, renders the hand unlit and keeps model lighting on the weapon with fog disabled. Aim/fall offsets, sway/recoil, weapon switching, fire animations and the retail first-person projection policy remain provisional.
+
 ## Debug HUD
 
 The debug HUD is a text-only Bevy UI overlay targeted at the host camera. It is visible by default, can start hidden through settings and toggles with `F1`. Its content is driven by one load summary captured at startup and current runtime state; it never reparses files or rebuilds asset lists per frame.

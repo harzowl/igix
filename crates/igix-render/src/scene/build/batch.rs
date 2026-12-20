@@ -2,8 +2,8 @@
 
 use igix_core::RenderPosition;
 use igix_world::{
-    BlendMode, MaterialDrawState, ModelMeshSection, ModelPlacement, SceneDirection, SceneNormal,
-    TextureCoordinate,
+    BlendMode, MaterialDrawState, ModelMeshSection, ModelPlacement, Rgba8, SceneDirection,
+    SceneNormal, TextureCoordinate,
 };
 
 use crate::mesh::{BatchAtlasRect, BatchColour, ModelBatchVertex};
@@ -146,31 +146,47 @@ pub(super) fn append_section(
         let normal = batch_normal(vertex.normal, placement, transform_points);
         let colour = vertex.colour;
 
-        batch.push_vertex(ModelBatchVertex {
+        batch.push_vertex(make_batch_vertex(
             position,
             normal,
-            rect: BatchAtlasRect {
-                offset_u: binding.base_uv.offset_u,
-                offset_v: binding.base_uv.offset_v,
-                scale_u: binding.base_uv.scale_u,
-            },
-            uv: TextureCoordinate {
-                u: vertex.uv.u,
-                v: vertex.uv.v,
-            },
-            uv_b: secondary_uv,
-            colour: BatchColour {
-                red: f32::from(colour.red) / 255.0,
-                green: f32::from(colour.green) / 255.0,
-                blue: f32::from(colour.blue) / 255.0,
-                alpha: binding.base_uv.scale_v,
-            },
-        });
+            binding.base_uv,
+            vertex.uv,
+            secondary_uv,
+            colour,
+        ));
     }
 
     batch
         .indices
         .extend(section.indices.iter().map(|index| base + index));
+}
+
+/// Builds one prepared batch vertex with packed atlas rectangle and colour.
+pub(super) fn make_batch_vertex(
+    position: RenderPosition,
+    normal: SceneNormal,
+    base_uv: TextureAtlasUv,
+    uv: TextureCoordinate,
+    secondary_uv: TextureCoordinate,
+    colour: Rgba8,
+) -> ModelBatchVertex {
+    ModelBatchVertex {
+        position,
+        normal,
+        rect: BatchAtlasRect {
+            offset_u: base_uv.offset_u,
+            offset_v: base_uv.offset_v,
+            scale_u: base_uv.scale_u,
+        },
+        uv,
+        uv_b: secondary_uv,
+        colour: BatchColour {
+            red: f32::from(colour.red) / 255.0,
+            green: f32::from(colour.green) / 255.0,
+            blue: f32::from(colour.blue) / 255.0,
+            alpha: base_uv.scale_v,
+        },
+    }
 }
 
 /// Rotates a model-space normal when vertices are baked into world space.

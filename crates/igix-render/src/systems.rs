@@ -45,6 +45,10 @@ pub(crate) struct CloudMaterialHandles {
 #[derive(Component, Debug, Clone, Copy)]
 pub(crate) struct SkyDomeTarget;
 
+/// Marker for camera-relative first-person hand and weapon mesh batches.
+#[derive(Component, Debug, Clone, Copy)]
+pub(crate) struct ViewModelTarget;
+
 /// Render-local bounding sphere used to cull one model placement root.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
 pub(crate) struct ObjectCullBound {
@@ -131,6 +135,21 @@ pub(crate) fn update_camera_tracking(
 
     tracking.snapshot = snapshot;
     tracking.changed = true;
+}
+
+/// Copies the active root camera transform onto camera-relative view-model batches
+/// before transform propagation so the view model moves in the same frame.
+pub(crate) fn update_view_model_transform(
+    cameras: Query<&Transform, (With<Camera3d>, bevy::prelude::Without<ViewModelTarget>)>,
+    mut models: Query<&mut Transform, (With<ViewModelTarget>, bevy::prelude::Without<Camera3d>)>,
+) {
+    let Some(camera) = cameras.iter().next() else {
+        return;
+    };
+
+    for mut model in &mut models {
+        *model = *camera;
+    }
 }
 
 /// Moves the sky dome to the camera translation each time the camera moves.

@@ -68,6 +68,26 @@ pub(crate) struct ScenePlan {
 
     /// Runtime dynamics sampled every frame for animated and moving placements.
     pub dynamics: SceneDynamics,
+
+    /// Camera-relative first-person hand and weapon batches.
+    pub view_model: ViewModelPlan,
+}
+
+/// Camera-relative view-model batches rendered after world geometry.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct ViewModelPlan {
+    /// Material batches making up the first-person hand and weapon.
+    pub batches: Vec<ViewModelBatchPlan>,
+}
+
+/// One camera-relative view-model material batch.
+#[derive(Debug, Clone)]
+pub(crate) struct ViewModelBatchPlan {
+    /// Index into `SceneAssets::model_meshes`.
+    pub mesh_index: usize,
+
+    /// Legacy draw state controlling blend, culling, depth and alpha test.
+    pub state: MaterialDrawState,
 }
 
 /// One dynamic placement rendered as separate local-space section entities.
