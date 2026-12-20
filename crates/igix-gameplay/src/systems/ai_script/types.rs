@@ -161,6 +161,9 @@ pub enum AiAction {
 
         /// Pushed-action extra value.
         extra: i32,
+
+        /// Event position copied when the action was queued.
+        event_position: WorldVector,
     },
 
     /// Move to or activate a referenced level task.

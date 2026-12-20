@@ -218,6 +218,12 @@ pub struct AiCombatState {
     /// Remaining ticks of the active evasive action.
     pub evasive_ticks_remaining: i32,
 
+    /// Remaining ticks of the scripted prone posture from `AIAction_FallFlat`.
+    pub prone_ticks_remaining: i32,
+
+    /// Whether the active route was installed by `AIAction_RunPanicking`.
+    pub panic_active: bool,
+
     /// Remaining ticks before the next evasive decision.
     pub evasive_cooldown_ticks: i32,
 
@@ -271,6 +277,8 @@ impl AiCombatState {
         self.evasive_action = AiEvasiveAction::None;
         self.evasive_direction = 0;
         self.evasive_ticks_remaining = 0;
+        self.prone_ticks_remaining = 0;
+        self.panic_active = false;
         self.evasive_cooldown_ticks = 0;
         self.evasive_counter = 0;
         self.recoil_recoveries = 0;
@@ -472,7 +480,7 @@ fn begin_sequence_delay(agent: &mut AiAgent, config: &AiCombatConfig) {
 }
 
 /// Converts one authored delay in seconds into rounded 30 Hz ticks.
-pub(super) fn delay_ticks(seconds: f64) -> i32 {
+pub(crate) fn delay_ticks(seconds: f64) -> i32 {
     (seconds.max(0.0) * f64::from(TICKS_PER_SECOND)).round() as i32
 }
 

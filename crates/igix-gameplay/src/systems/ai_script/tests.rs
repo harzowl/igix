@@ -146,27 +146,47 @@ fn ai_script_alarm_control_query_tracks_host_status() {
     assert_eq!(settings.alarm_control_status, 1);
 }
 
+/// Dispatches one script event from a synthetic mission and returns queued actions.
+fn dispatch_position_action(
+    mission: Vec<u8>,
+    event_type: AiScriptEventType,
+    event_position: WorldVector,
+) -> Vec<AiAction> {
+    let (_temp, mut runtime) = runtime_fixture(mission, None);
+    let agent_position = WorldVector::new(0.0, 0.0, 0.0);
+
+    runtime
+        .dispatch_event(0, event_type, event_position, agent_position, 0.0)
+        .expect("dispatch event")
+}
+
 #[test]
 fn ai_script_preserves_event_position_in_move_actions() {
     let mission = build_script(&[call("AIAction_MoveToEvent", vec![int(1), int(4)])]);
-    let (_temp, mut runtime) = runtime_fixture(mission, None);
     let event_position = WorldVector::new(1.0, 2.0, 3.0);
-    let agent_position = WorldVector::new(0.0, 0.0, 0.0);
-    let actions = runtime
-        .dispatch_event(
-            0,
-            AiScriptEventType::Alert,
-            event_position,
-            agent_position,
-            0.0,
-        )
-        .expect("dispatch alert");
+    let actions = dispatch_position_action(mission, AiScriptEventType::Alert, event_position);
 
     assert_eq!(
         actions,
         vec![AiAction::MoveToEvent {
             run_mode: 1,
             extra: 4,
+            event_position,
+        }]
+    );
+}
+
+#[test]
+fn ai_script_preserves_event_position_in_fall_flat_actions() {
+    let mission = build_script(&[call("AIAction_FallFlat", vec![float(2.5), int(0)])]);
+    let event_position = WorldVector::new(1.0, 2.0, 3.0);
+    let actions = dispatch_position_action(mission, AiScriptEventType::GunshotMiss, event_position);
+
+    assert_eq!(
+        actions,
+        vec![AiAction::FallFlat {
+            duration_seconds: 2.5,
+            extra: 0,
             event_position,
         }]
     );

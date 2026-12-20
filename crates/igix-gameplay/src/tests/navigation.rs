@@ -10,7 +10,7 @@ use crate::player::WorldVector;
 use crate::systems::NavigationGraph;
 use crate::tests::fixtures::{FixtureArg, int, manifest_args, recorded, text};
 
-const CAPACITY: i32 = 4;
+const CAPACITY: i32 = 5;
 
 fn task_call(task_id: i32, type_name: &str, fields: &[FixtureArg]) -> igix_qvm::RecordedCall {
     let mut args = vec![int(task_id), text(type_name), text("")];
@@ -73,6 +73,14 @@ fn graph_nodes() -> Vec<AiGraphNodeRecord> {
                 ..AiNodeCriteria::default()
             },
         ),
+        node(
+            4,
+            81920.0,
+            AiNodeCriteria {
+                stair: true,
+                ..AiNodeCriteria::default()
+            },
+        ),
     ]
 }
 
@@ -93,7 +101,7 @@ fn route_table() -> Vec<AiRouteCell> {
     route_table
 }
 
-fn mission_with_graph() -> MissionData {
+pub(crate) fn mission_with_graph() -> MissionData {
     let mut data = MissionData::extract(&mission_calls()).expect("mission data");
 
     data.ai_graph_tasks = vec![graph_task()];
@@ -131,7 +139,7 @@ fn navigation_graph_converts_raw_nodes_to_local_metres_and_routes() {
     let navigation = NavigationGraph::from_mission(&mission);
 
     assert_eq!(navigation.graph_count(), 1);
-    assert_eq!(navigation.node_count(), 3);
+    assert_eq!(navigation.node_count(), 4);
 
     let first = navigation.node_position(7, 1).expect("node 1");
     let second = navigation.node_position(7, 2).expect("node 2");
