@@ -92,7 +92,10 @@ pub(crate) struct PauseMenuState {
     /// Selected row index within the active screen.
     selected: usize,
 
-    /// Seconds elapsed since the current screen opened for expansion animation.
+    /// Whether the visible screen is closing horizontally back to zero width.
+    closing: bool,
+
+    /// Seconds elapsed toward the current open or close animation target.
     animation_elapsed: f32,
 }
 
@@ -103,6 +106,7 @@ impl PauseMenuState {
         Self {
             view: None,
             selected: 0,
+            closing: false,
             animation_elapsed: 0.0,
         }
     }
@@ -111,20 +115,33 @@ impl PauseMenuState {
     pub(crate) fn open(&mut self) {
         self.view = Some(PauseMenuView::Main);
         self.selected = 0;
+        self.closing = false;
         self.animation_elapsed = 0.0;
     }
 
-    /// Closes the menu and clears selection.
+    /// Starts the horizontal close contraction while keeping the view visible.
+    pub(crate) fn begin_close(&mut self) {
+        if self.view.is_none() {
+            return;
+        }
+
+        self.closing = true;
+        self.selected = 0;
+        self.animation_elapsed = PAUSE_EXPAND_SECONDS;
+    }
+
+    /// Closes the menu immediately and clears selection.
     pub(crate) fn close(&mut self) {
         self.view = None;
         self.selected = 0;
+        self.closing = false;
         self.animation_elapsed = 0.0;
     }
 
-    /// Reports whether the pause menu is visible.
+    /// Reports whether the pause menu is open and accepting input.
     #[must_use]
     pub(crate) fn is_open(&self) -> bool {
-        self.view.is_some()
+        self.view.is_some() && !self.closing
     }
 
     /// Returns the active screen when open.
@@ -171,6 +188,7 @@ impl PauseMenuState {
     pub(crate) fn show_submenu(&mut self, view: PauseMenuView) {
         self.view = Some(view);
         self.selected = 0;
+        self.closing = false;
         self.animation_elapsed = 0.0;
     }
 
@@ -180,12 +198,13 @@ impl PauseMenuState {
             Some(PauseMenuView::Sound | PauseMenuView::Controls) => {
                 self.view = Some(PauseMenuView::Main);
                 self.selected = 0;
+                self.closing = false;
                 self.animation_elapsed = 0.0;
 
                 false
             }
             Some(PauseMenuView::Main) => {
-                self.close();
+                self.begin_close();
 
                 true
             }
@@ -193,14 +212,25 @@ impl PauseMenuState {
         }
     }
 
-    /// Advances the panel expansion clock by a real frame delta.
+    /// Advances the panel open or close clock by a real frame delta.
     pub(crate) fn advance(&mut self, delta_seconds: f32) {
-        if self.is_open() && delta_seconds.is_finite() && delta_seconds > 0.0 {
-            self.animation_elapsed += delta_seconds;
+        if self.view.is_none() || !delta_seconds.is_finite() || delta_seconds <= 0.0 {
+            return;
+        }
+
+        if self.closing {
+            self.animation_elapsed = (self.animation_elapsed - delta_seconds).max(0.0);
+
+            if self.animation_elapsed <= 0.0 {
+                self.close();
+            }
+        } else {
+            self.animation_elapsed =
+                (self.animation_elapsed + delta_seconds).min(PAUSE_EXPAND_SECONDS);
         }
     }
 
-    /// Returns the linear 0..=1 center-expansion scale.
+    /// Returns the linear 0..=1 horizontal center-expansion scale.
     #[must_use]
     pub(crate) fn expansion(&self) -> f32 {
         (self.animation_elapsed / PAUSE_EXPAND_SECONDS).clamp(0.0, 1.0)
@@ -214,12 +244,12 @@ impl PauseMenuState {
 
         match (view, self.selected) {
             (PauseMenuView::Main, 0) => {
-                self.close();
+                self.begin_close();
 
                 PauseAction::Resume
             }
             (PauseMenuView::Main, 1) => {
-                self.close();
+                self.begin_close();
 
                 PauseAction::Restart
             }
@@ -295,6 +325,10 @@ pub(crate) fn handle_pause_input(
     }
 
     gameplay.pause.advance(resources.time.delta_secs());
+
+    if gameplay.pause.view().is_some() && !gameplay.pause.is_open() {
+        return;
+    }
 
     let escape = resources.keys.just_pressed(KeyCode::Escape);
 
