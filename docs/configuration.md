@@ -208,11 +208,12 @@ Possible values:
 - Environment: `IGIX_TRACE_OUT`
 - TOML: `diagnostics.trace_out`
 - Override: `--set diagnostics.trace_out=<VALUE>`
-- Default: a timestamped file under the system temporary directory
+- Default: a timestamped file under the platform data directory's logs/traces/
 
 Where `--trace` writes the report; a missing parent directory is created.
 
-Defaults to a timestamped file under the system temporary directory.
+Defaults to a timestamped file under the platform data directory's
+`logs/traces/` folder.
 
 ```sh
 igix --trace-out trace.json

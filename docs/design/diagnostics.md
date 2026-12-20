@@ -1,6 +1,6 @@
 # Diagnostics and tracing
 
-IGIX always logs through a `tracing` subscriber on stderr. `--trace` adds a Chrome Trace Event Format report alongside the console log. The trace layer records only coarse IGIX spans and frame durations, so per-frame detail costs nothing when tracing is off.
+IGIX logs through the shared `repo_tools::trace` runtime: a console log on stderr and an always-on daily file log named `igix-<UTC date>.log` under `logs/` in the IGIX platform data directory. `--trace` adds a Chrome Trace Event Format report alongside the console log. The trace layer records only coarse IGIX spans and frame durations, so per-frame detail costs nothing when tracing is off.
 
 The trace flags and their configuration keys are generated from the settings schema; see the [diagnostics section of the configuration reference](../configuration.md#diagnostics). The generated reference is the source of truth for accepted values, defaults, environment aliases and the output path option.
 
@@ -9,12 +9,12 @@ The trace flags and their configuration keys are generated from the settings sch
 Open a report in a Chrome Trace Event Format viewer such as Perfetto or Chrome tracing, or summarize it in the terminal:
 
 ```sh
-python3 tools/trace_report.py traces/IGIX-trace.json
-python3 tools/trace_report.py traces/IGIX-trace.json --frames
-python3 tools/trace_report.py traces/IGIX-trace.json --span gameplay_advance
+python3 tools/trace_report.py trace.json
+python3 tools/trace_report.py trace.json --frames
+python3 tools/trace_report.py trace.json --span gameplay_advance
 ```
 
-The report prints frame percentiles, stalls, longest spans, aggregate hot spots and instant metric events. Trace span field names and values are stored under `args.fields`. Each complete `frame` event records `frame_us` for the full interval between frame ends, `main_us` for the main schedule duration and `wait_us` for time spent between the previous main end and the next main schedule start, including render synchronization.
+The report prints frame percentiles, stalls, longest spans, aggregate hot spots and instant metric events. Trace span field names and values are stored under `args.fields`. Each complete `frame` event records `frame_us` for the full interval between frame ends. By default the report is written under `logs/traces/` in the IGIX platform data directory; set `--trace-out` or `IGIX_TRACE_OUT` to choose another path.
 
 ## Log levels and filters
 

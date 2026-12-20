@@ -1659,12 +1659,11 @@ id = "viewer.diagnostics"
 title = "Console logging, trace reports and profiling spans"
 area = "viewer"
 status = "provisional"
-summary = "Write console logs through a tracing subscriber and optional Chrome Trace Event Format reports selected by diagnostics trace settings, recording coarse IGIX spans, complete frame-duration events and a terminal report summarizer."
+summary = "Write console and daily file logs through the shared repo_tools trace runtime and optional Chrome Trace Event Format reports selected by diagnostics trace settings, recording coarse IGIX spans, complete frame-duration events and a terminal report summarizer."
 source_refs = ["docs/design/diagnostics.md"]
 implementation = [
+  "apps/igix-app/src/main.rs",
   "crates/igix-host/src/trace/mod.rs",
-  "crates/igix-host/src/trace/layer.rs",
-  "crates/igix-host/src/trace/writer.rs",
   "crates/igix-settings/src/lib.rs",
   "crates/igix-gameplay/src/host/advance.rs",
   "crates/igix-render/src/dynamic.rs",
@@ -1674,8 +1673,8 @@ implementation = [
   "tools/trace_report.py",
 ]
 tests = [
-  { tier = "unit", reference = "crates/igix-host/src/trace/tests.rs::trace_writer_emits_valid_framed_json_with_escaping" },
-  { tier = "unit", reference = "crates/igix-host/src/trace/tests.rs::trace_layer_records_spans_and_complete_frame_events" },
+  { tier = "unit", reference = "crates/igix-host/src/trace/mod.rs::options_use_shared_program_log_dir_filters_and_groups" },
+  { tier = "unit", reference = "crates/igix-host/src/trace/mod.rs::builder_initializes_shared_trace_daily_log" },
   { tier = "unit", reference = "crates/igix-settings/tests/schema.rs::trace_options_parse_bare_flag_and_output_path" },
   { tier = "unit", reference = "crates/igix-settings/tests/schema.rs::trace_target_groups_filter_spans_and_frames" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/collision.rs::segment_blocked_reports_any_static_hit" },

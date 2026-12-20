@@ -1,272 +1,241 @@
-//! Console logging and optional Chrome Trace Event Format reporting.
+//! Thin IGIX adapter over the shared `repo_tools::trace` runtime.
 //!
-//! `--trace` installs a trace layer that records coarse IGIX spans and frame
-//! durations without recording Bevy's internal spans. Set `RUST_LOG` to widen
-//! the filter when detailed debugging is needed.
+//! Daily logs and optional Chrome Trace Event Format reports are owned by
+//! `repo_tools::trace`; this module maps generated settings onto shared trace
+//! options and exposes the host frame-timer hook.
 
-use std::fmt;
-use std::io;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use bevy::prelude::{App, Last, ResMut, Resource};
+use igix_settings::{Settings, TraceTargets};
+use repo_tools::config::default_data_dir;
+use repo_tools::trace::{
+    FrameTimer as SharedFrameTimer, TraceOptions, TraceSelection, TraceTargetGroup,
+};
 
-use bevy::prelude::{App, First, Last, ResMut, Resource};
-use igix_settings::Settings;
-use tracing::Level;
-use tracing_subscriber::EnvFilter;
-use tracing_subscriber::Layer;
-use tracing_subscriber::layer::SubscriberExt;
-use tracing_subscriber::util::SubscriberInitExt;
+/// Program name used for daily log files and default trace report names.
+const PROGRAM_NAME: &str = "igix";
 
-mod layer;
-mod writer;
+/// Default filter: startup phases, state transitions and aggregate counts.
+const DEFAULT_FILTER: &str = "info,\
+     igix=debug,\
+     igix_app=debug,\
+     igix_gameplay=debug,\
+     igix_host=debug,\
+     igix_render=debug,\
+     igix_world=debug";
 
-use layer::{TraceGuard, TraceLayer};
+/// Trace filter: coarse IGIX spans without Bevy render or ECS noise.
+const TRACE_FILTER: &str = "warn,\
+     igix=trace,\
+     igix_app=trace,\
+     igix_gameplay=trace,\
+     igix_host=trace,\
+     igix_render=trace,\
+     igix_world=trace";
 
-/// Set once `init` opens a report; gates adding the frame timer.
-static TRACE_ENABLED: AtomicBool = AtomicBool::new(false);
+/// CPU trace target prefixes; render targets stay in the `gpu` group.
+const CPU_TARGETS: &[&str] = &[
+    "igix::",
+    "igix_app",
+    "igix_assets",
+    "igix_core",
+    "igix_formats",
+    "igix_gameplay",
+    "igix_host",
+    "igix_mission",
+    "igix_qvm",
+    "igix_settings",
+    "igix_task",
+    "igix_test_support",
+    "igix_world",
+];
 
-/// Target of the synthetic frame event.
-const FRAME_TARGET: &str = "igix_host::frame";
+/// Render trace target prefixes selected by the `gpu` group.
+const GPU_TARGETS: &[&str] = &["igix_render"];
 
-/// Event name treated as a complete frame rather than a begin/end span.
-const FRAME_NAME: &str = "frame";
-
-/// A trace report or log destination could not be prepared.
-#[derive(Debug)]
-pub enum TraceError {
-    /// The trace report parent directory could not be created.
-    TraceDirectory {
-        /// Underlying filesystem error.
-        source: io::Error,
-    },
-
-    /// The trace report file could not be created.
-    TraceReport {
-        /// Underlying filesystem error.
-        source: io::Error,
-    },
-}
-
-impl fmt::Display for TraceError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::TraceDirectory { source } => {
-                write!(formatter, "cannot create trace directory: {source}")
-            }
-            Self::TraceReport { source } => {
-                write!(formatter, "cannot create trace report: {source}")
-            }
-        }
-    }
-}
-
-impl std::error::Error for TraceError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match self {
-            Self::TraceDirectory { source } | Self::TraceReport { source } => Some(source),
-        }
-    }
-}
-
-/// Keeps the optional trace report open until shutdown.
-pub struct TraceGuards {
-    /// Flushes and closes the trace report when dropped.
-    _trace: Option<TraceGuard>,
-}
-
-/// Reports whether `init` opened a trace report and installed the frame timer.
+/// Maps IGIX settings onto shared trace options.
 #[must_use]
-pub fn enabled() -> bool {
-    TRACE_ENABLED.load(Ordering::Relaxed)
-}
+pub fn options(settings: &Settings) -> TraceOptions {
+    let log_dir = default_data_dir(PROGRAM_NAME).join("logs");
+    let options = TraceOptions::new(PROGRAM_NAME, log_dir)
+        .with_console(true)
+        .with_default_filter(DEFAULT_FILTER)
+        .with_trace_filter(TRACE_FILTER)
+        .with_target_group(TraceTargetGroup::new("cpu", CPU_TARGETS.iter().copied()))
+        .with_target_group(TraceTargetGroup::new("gpu", GPU_TARGETS.iter().copied()))
+        .with_selection(selection(settings.diagnostics.trace));
 
-/// Installs the panic hook, console logging and optional trace report.
-pub fn init(settings: &Settings) -> Result<TraceGuards, TraceError> {
-    install_panic_hook();
-
-    let targets = settings.diagnostics.trace;
-    let trace_file = targets.enabled().then(|| trace_path(settings));
-    let (trace_layer, trace_guard) = match &trace_file {
-        Some(path) => {
-            ensure_trace_parent(path)?;
-
-            let (layer, guard) = TraceLayer::new(path, targets)
-                .map_err(|source| TraceError::TraceReport { source })?;
-
-            (Some(layer), Some(guard))
-        }
-        None => (None, None),
-    };
-    let console = tracing_subscriber::fmt::layer()
-        .with_writer(io::stderr)
-        .with_ansi(false)
-        .with_filter(console_filter());
-
-    tracing_subscriber::registry()
-        .with(filter(targets.enabled()))
-        .with(console)
-        .with(trace_layer)
-        .try_init()
-        .ok();
-
-    if let Some(path) = &trace_file {
-        TRACE_ENABLED.store(true, Ordering::Relaxed);
-        tracing::info!(file = %file_name(path), "writing trace report");
+    match &settings.diagnostics.trace_out {
+        Some(path) => options.with_trace_output(path.clone()),
+        None => options,
     }
-
-    Ok(TraceGuards {
-        _trace: trace_guard,
-    })
 }
 
-/// Creates the parent folder of a trace report when missing.
-fn ensure_trace_parent(path: &Path) -> Result<(), TraceError> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|source| TraceError::TraceDirectory { source })?;
+/// Maps one generated trace target setting onto shared trace selection.
+fn selection(trace: TraceTargets) -> TraceSelection {
+    match trace {
+        TraceTargets::Off => TraceSelection::default(),
+        TraceTargets::All => TraceSelection {
+            enabled: true,
+            record_all: true,
+            record_frame: true,
+            groups: Vec::new(),
+        },
+        TraceTargets::Cpu => TraceSelection {
+            enabled: true,
+            record_all: false,
+            record_frame: true,
+            groups: vec!["cpu".to_owned()],
+        },
+        TraceTargets::Gpu => TraceSelection {
+            enabled: true,
+            record_all: false,
+            record_frame: true,
+            groups: vec!["gpu".to_owned()],
+        },
+        TraceTargets::Frame => TraceSelection {
+            enabled: true,
+            record_all: false,
+            record_frame: true,
+            groups: Vec::new(),
+        },
     }
-
-    Ok(())
 }
 
-/// Logs a panic through tracing before the default hook prints it.
-fn install_panic_hook() {
-    let default = std::panic::take_hook();
-
-    std::panic::set_hook(Box::new(move |info| {
-        tracing::error!(target: "igix", %info, "panic");
-        default(info);
-    }));
-}
-
-/// Builds the `EnvFilter`; `RUST_LOG` overrides both defaults.
-fn filter(trace: bool) -> EnvFilter {
-    if let Ok(filter) = EnvFilter::try_from_default_env() {
-        return filter;
-    }
-
-    if trace {
-        return EnvFilter::new(
-            "warn,\
-             igix=trace,\
-             igix_app=trace,\
-             igix_gameplay=trace,\
-             igix_host=trace,\
-             igix_render=trace,\
-             igix_world=trace",
-        );
-    }
-
-    EnvFilter::new(
-        "info,\
-         igix=debug,\
-         igix_app=debug,\
-         igix_gameplay=debug,\
-         igix_host=debug,\
-         igix_render=debug,\
-         igix_world=debug",
-    )
-}
-
-/// Keeps frame trace events out of the console unless `RUST_LOG` asks for them.
-fn console_filter() -> EnvFilter {
-    EnvFilter::try_from_default_env().unwrap_or_else(|_| filter(false))
-}
-
-/// Returns the report path from `--trace-out` or the temporary directory.
-fn trace_path(settings: &Settings) -> PathBuf {
-    if let Some(path) = &settings.diagnostics.trace_out {
-        return path.clone();
-    }
-
-    let stamp = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |duration| duration.as_millis());
-
-    std::env::temp_dir()
-        .join("igix")
-        .join("traces")
-        .join(format!("IGIX-{stamp}.json"))
-}
-
-/// Reduces a path to its last component so logs avoid host directories.
-fn file_name(path: &Path) -> String {
-    path.file_name().map_or_else(
-        || "trace".to_owned(),
-        |name| name.to_string_lossy().into_owned(),
-    )
-}
-
-/// Remembers the previous frame end for complete frame events.
-#[derive(Resource, Default)]
-struct FrameTimer {
-    /// Previous frame timestamp, absent on the first frame.
-    last: Option<Instant>,
-}
-
-/// Remembers schedule entry time and previous end for phase timing.
-#[derive(Resource, Default)]
-struct FramePhaseClock {
-    /// Time the current frame entered the `First` schedule.
-    frame_start: Option<Instant>,
-
-    /// Time the previous frame finished the `Last` schedule.
-    last_end: Option<Instant>,
-}
-
-/// Marks the main schedule entry timestamp for frame phase metrics.
-fn mark_frame_start(mut clock: ResMut<FramePhaseClock>) {
-    clock.frame_start = Some(Instant::now());
-}
-
-/// Adds the frame-duration reporter when tracing is on.
+/// Adds the shared frame-duration reporter when tracing is on.
 pub(crate) fn add_frame_timer(app: &mut App) {
-    if !enabled() {
+    if !repo_tools::trace::enabled() {
         return;
     }
 
     app.init_resource::<FrameTimer>()
-        .init_resource::<FramePhaseClock>()
-        .add_systems(First, mark_frame_start)
         .add_systems(Last, record_frame);
 }
 
-/// Emits one complete frame event with elapsed microseconds since the last frame.
-fn record_frame(mut timer: ResMut<FrameTimer>, mut clock: ResMut<FramePhaseClock>) {
-    let now = Instant::now();
+/// Thin host wrapper around the shared repo-kit frame timer.
+#[derive(Resource, Default)]
+struct FrameTimer {
+    /// Shared repo-kit frame timer.
+    inner: SharedFrameTimer,
+}
 
-    if let Some(last) = timer.last.replace(now) {
-        let us = now
-            .duration_since(last)
-            .as_micros()
-            .min(u128::from(u64::MAX)) as u64;
-        let wait_us = clock
-            .last_end
-            .zip(clock.frame_start)
-            .map_or(0, |(last_end, start)| {
-                start
-                    .duration_since(last_end)
-                    .as_micros()
-                    .min(u128::from(u64::MAX)) as u64
-            });
-        let main_us = clock.frame_start.map_or(0, |start| {
-            now.duration_since(start)
-                .as_micros()
-                .min(u128::from(u64::MAX)) as u64
-        });
-
-        tracing::event!(
-            name: FRAME_NAME,
-            target: FRAME_TARGET,
-            Level::TRACE,
-            frame_us = us,
-            wait_us = wait_us,
-            main_us = main_us
-        );
-    }
-
-    clock.last_end = Some(now);
+/// Records one frame boundary through the shared frame timer.
+fn record_frame(mut timer: ResMut<FrameTimer>) {
+    let _ = timer.inner.record();
 }
 
 #[cfg(test)]
-mod tests;
+mod tests {
+    use igix_settings::Settings;
+
+    use super::*;
+
+    #[test]
+    fn selection_maps_generated_trace_targets() {
+        assert_eq!(selection(TraceTargets::Off), TraceSelection::default());
+
+        let all = selection(TraceTargets::All);
+        assert!(all.enabled && all.record_all && all.record_frame);
+        assert!(all.groups.is_empty());
+
+        let cpu = selection(TraceTargets::Cpu);
+        assert!(cpu.enabled && !cpu.record_all && cpu.record_frame);
+        assert_eq!(cpu.groups, ["cpu"]);
+
+        let gpu = selection(TraceTargets::Gpu);
+        assert!(gpu.enabled && !gpu.record_all && gpu.record_frame);
+        assert_eq!(gpu.groups, ["gpu"]);
+
+        let frame = selection(TraceTargets::Frame);
+        assert!(frame.enabled && !frame.record_all && frame.record_frame);
+        assert!(frame.groups.is_empty());
+    }
+
+    #[test]
+    fn options_use_shared_program_log_dir_filters_and_groups() {
+        let mut settings = Settings::default();
+        settings.diagnostics.trace = TraceTargets::Cpu;
+
+        let options = options(&settings);
+
+        assert_eq!(options.program_name, "igix");
+        assert_eq!(options.log_dir, default_data_dir("igix").join("logs"));
+        assert!(options.console);
+        assert_eq!(options.default_filter, DEFAULT_FILTER);
+        assert_eq!(options.trace_filter, TRACE_FILTER);
+        assert_eq!(options.effective_filter(), TRACE_FILTER);
+        assert!(options.trace_output.is_none());
+        assert_eq!(options.selection.groups, ["cpu"]);
+        assert!(options.selection.record_frame);
+        assert!(options.target_groups.iter().any(|group| group.name == "cpu"
+            && group.targets.iter().any(|target| target == "igix_host")
+            && group.targets.iter().all(|target| target != "igix_render")));
+        assert!(options.target_groups.iter().any(|group| group.name == "gpu"
+            && group.targets.iter().any(|target| target == "igix_render")));
+    }
+
+    #[test]
+    fn trace_output_override_reaches_shared_options() {
+        let mut settings = Settings::default();
+        settings.diagnostics.trace = TraceTargets::Frame;
+        settings.diagnostics.trace_out = Some(std::path::PathBuf::from("custom/trace.json"));
+
+        let options = options(&settings);
+
+        assert_eq!(
+            options.trace_output,
+            Some(std::path::PathBuf::from("custom/trace.json"))
+        );
+        assert!(options.selection.enabled);
+        assert!(options.selection.groups.is_empty());
+    }
+
+    #[test]
+    fn off_selection_uses_default_filter() {
+        let mut settings = Settings::default();
+        settings.diagnostics.trace = TraceTargets::Off;
+
+        let options = options(&settings);
+
+        assert_eq!(options.effective_filter(), DEFAULT_FILTER);
+        assert_eq!(options.selection, TraceSelection::default());
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn builder_initializes_shared_trace_daily_log() {
+        let root = tempfile::tempdir().expect("tempdir");
+
+        temp_env::with_vars(
+            [
+                ("HOME", Some(root.path().to_str().expect("utf-8 home"))),
+                (
+                    "XDG_DATA_HOME",
+                    Some(root.path().to_str().expect("utf-8 data home")),
+                ),
+            ],
+            || {
+                let loaded = Settings::builder()
+                    .args(["igix", "--game-dir", "synthetic-data"])
+                    .write_default_config(false)
+                    .trace_with(options)
+                    .load()
+                    .expect("load with shared trace");
+                let guards = loaded.guards.as_ref().expect("trace guards");
+                let expected = guards.log_path().to_path_buf();
+                let file_name = expected
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .expect("log file name");
+
+                assert!(expected.starts_with(root.path()), "{}", expected.display());
+                assert_eq!(
+                    file_name,
+                    format!("igix-{}.log", repo_tools::trace::current_utc_date())
+                );
+                assert!(guards.trace_path().is_none());
+                drop(loaded);
+                assert!(expected.is_file(), "{}", expected.display());
+            },
+        );
+    }
+}

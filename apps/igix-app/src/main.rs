@@ -13,6 +13,8 @@ use igix::host::ViewerSession;
 use igix::render::RenderSceneData;
 use igix::settings::{ConfigError, Settings, clap};
 use igix::world::load_world;
+use repo_tools::config::Loaded;
+use repo_tools::trace::TraceGuards;
 
 /// Package version printed by `--version`.
 const PACKAGE_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -33,12 +35,25 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
-    let settings = match Settings::try_load_from(args) {
-        Ok(settings) => settings,
+    let loaded = match load_settings(args) {
+        Ok(loaded) => loaded,
         Err(error) => return report_config_error(error),
     };
+    let Loaded {
+        settings,
+        guards,
+        audit: _,
+    } = loaded;
 
-    run_viewer(settings)
+    run_viewer(settings, guards)
+}
+
+/// Loads settings and initializes shared trace support through the config builder.
+fn load_settings(args: Vec<OsString>) -> Result<Loaded<Settings>, ConfigError> {
+    Settings::builder()
+        .args(args)
+        .trace_with(igix::host::trace::options)
+        .load()
 }
 
 /// Returns whether the arguments are exactly a version request.
@@ -48,6 +63,12 @@ fn is_version_request(args: &[OsString]) -> bool {
 
 /// Prints a configuration or command-line error with the agreed exit code.
 fn report_config_error(error: ConfigError) -> ExitCode {
+    if let ConfigError::Trace { source } = &error {
+        eprintln!("error: trace: {source}");
+
+        return ExitCode::from(RUNTIME_EXIT_CODE);
+    }
+
     if let ConfigError::Cli { source } = &error {
         if matches!(source.kind(), clap::error::ErrorKind::DisplayHelp) {
             if let Err(print_error) = source.print() {
@@ -76,21 +97,19 @@ fn report_config_error(error: ConfigError) -> ExitCode {
 }
 
 /// Validates settings and loads everything before launching the host window.
-fn run_viewer(settings: Settings) -> ExitCode {
-    let _tracing = match igix::host::trace::init(&settings) {
-        Ok(guards) => guards,
-        Err(error) => {
-            eprintln!("error: trace: {error}");
-
-            return ExitCode::from(RUNTIME_EXIT_CODE);
-        }
-    };
+fn run_viewer(settings: Settings, guards: Option<TraceGuards>) -> ExitCode {
     let session = match prepare_viewer(settings) {
         Ok(session) => session,
-        Err(error) => return report_failure(&error),
-    };
+        Err(error) => {
+            drop(guards);
 
-    match session.launch() {
+            return report_failure(&error);
+        }
+    };
+    let result = session.launch();
+    drop(guards);
+
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => report_failure(error.diagnostic()),
     }

@@ -63,7 +63,7 @@ pub struct Paths {
     /// Required. There is no default or automatic discovery. The directory is
     /// read only; `IGI.exe` is not required or fingerprinted. Use `--game-dir`
     /// or `IGIX_GAME_DIR` to supply it directly.
-    #[config(cli, env, required)]
+    #[config(cli, env, secret, required)]
     pub game_dir: PathBuf,
 }
 
@@ -190,7 +190,8 @@ pub struct Diagnostics {
 
     /// Where `--trace` writes the report; a missing parent directory is created.
     ///
-    /// Defaults to a timestamped file under the system temporary directory.
+    /// Defaults to a timestamped file under the platform data directory's
+    /// `logs/traces/` folder.
     ///
     /// ```sh
     /// igix --trace-out trace.json
@@ -198,7 +199,8 @@ pub struct Diagnostics {
     #[config(
         cli,
         env,
-        default_text = "a timestamped file under the system temporary directory"
+        secret,
+        default_text = "a timestamped file under the platform data directory's logs/traces/"
     )]
     pub trace_out: Option<PathBuf>,
 }
