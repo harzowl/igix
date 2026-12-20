@@ -89,6 +89,9 @@ pub enum UnaryOp {
 
     /// Numeric identity.
     Plus,
+
+    /// Bitwise one's complement.
+    BitwiseNot,
 }
 
 /// Binary expression operator.
@@ -129,6 +132,24 @@ pub enum BinaryOp {
 
     /// Numeric division.
     Div,
+
+    /// Combines integer operands with bitwise OR.
+    BitwiseOr,
+
+    /// Combines integer operands with bitwise XOR.
+    BitwiseXor,
+
+    /// Combines integer operands with bitwise AND.
+    BitwiseAnd,
+
+    /// Shifts an integer left by a masked count.
+    Shl,
+
+    /// Shifts a signed integer right by a masked count.
+    Shr,
+
+    /// Sequential comma expression returning its right operand.
+    Comma,
 }
 
 /// Parsed task-expression node.
@@ -193,6 +214,27 @@ pub enum Expr {
         /// Right operand.
         right: Box<Expr>,
     },
+
+    /// Conditional ternary expression.
+    Conditional {
+        /// Test expression.
+        condition: Box<Expr>,
+
+        /// Value selected when the condition is true.
+        when_true: Box<Expr>,
+
+        /// Value selected when the condition is false.
+        when_false: Box<Expr>,
+    },
+
+    /// Assignment to one named symbol.
+    Assign {
+        /// Destination reference name.
+        name: String,
+
+        /// Assigned value expression.
+        value: Box<Expr>,
+    },
 }
 
 /// Expression parse or evaluation failure.
@@ -207,7 +249,7 @@ pub struct ExpressionError {
 
 impl ExpressionError {
     /// Creates an expression error without a source offset.
-    pub(crate) fn new(message: impl Into<String>) -> Self {
+    pub fn new(message: impl Into<String>) -> Self {
         Self {
             message: message.into(),
             offset: None,
@@ -255,6 +297,13 @@ pub trait ExpressionEnvironment {
     fn call(&mut self, name: &str, _args: &[Scalar]) -> Result<Option<Scalar>, ExpressionError> {
         Err(ExpressionError::new(format!(
             "unsupported expression function '{name}'"
+        )))
+    }
+
+    /// Assigns one reference name when the environment is writable.
+    fn assign(&mut self, name: &str, _value: Scalar) -> Result<(), ExpressionError> {
+        Err(ExpressionError::new(format!(
+            "cannot assign to '{name}' in this environment"
         )))
     }
 }

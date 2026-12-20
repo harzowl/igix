@@ -1,0 +1,160 @@
+//! Script symbol storage with global and task-local scopes.
+
+use std::collections::BTreeMap;
+
+use crate::value::Value;
+
+/// Stable identifier for one task-local script symbol scope.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ScopeId(
+    /// One-based scope identifier.
+    pub u64,
+);
+
+/// Script-visible values stored in global and nested task scopes.
+#[derive(Debug, Clone, Default)]
+pub struct ScriptSymbols {
+    /// Global script values.
+    globals: BTreeMap<String, Value>,
+
+    /// Values declared in each task scope.
+    scopes: BTreeMap<ScopeId, BTreeMap<String, Value>>,
+
+    /// Active innermost-to-outermost scope stack.
+    active: Vec<ScopeId>,
+
+    /// Next scope identifier to allocate.
+    next_scope: u64,
+}
+
+impl ScriptSymbols {
+    /// Creates an empty symbol store.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Allocates a persistent task-local scope.
+    pub fn create_scope(&mut self) -> ScopeId {
+        self.next_scope += 1;
+
+        let id = ScopeId(self.next_scope);
+
+        self.scopes.insert(id, BTreeMap::new());
+
+        id
+    }
+
+    /// Reports whether a scope identifier exists.
+    #[must_use]
+    pub fn has_scope(&self, id: ScopeId) -> bool {
+        self.scopes.contains_key(&id)
+    }
+
+    /// Pushes an existing scope onto the active lookup stack.
+    pub fn push_scope(&mut self, id: ScopeId) -> bool {
+        if !self.scopes.contains_key(&id) {
+            return false;
+        }
+
+        self.active.push(id);
+
+        true
+    }
+
+    /// Pops the innermost active scope, returning its identifier.
+    pub fn pop_scope(&mut self) -> Option<ScopeId> {
+        self.active.pop()
+    }
+
+    /// Returns the currently active scope identifier when one is pushed.
+    #[must_use]
+    pub fn active_scope(&self) -> Option<ScopeId> {
+        self.active.last().copied()
+    }
+
+    /// Removes one inactive task scope and its stored values.
+    pub fn remove_scope(&mut self, id: ScopeId) -> bool {
+        if self.active.contains(&id) {
+            return false;
+        }
+
+        self.scopes.remove(&id).is_some()
+    }
+
+    /// Sets one global script value.
+    pub fn set_global(&mut self, name: impl Into<String>, value: Value) {
+        self.globals.insert(name.into(), value);
+    }
+
+    /// Returns one global script value.
+    #[must_use]
+    pub fn global(&self, name: &str) -> Option<&Value> {
+        self.globals.get(name)
+    }
+
+    /// Sets one value in an existing task scope.
+    pub fn set_scope(&mut self, id: ScopeId, name: impl Into<String>, value: Value) -> bool {
+        let Some(scope) = self.scopes.get_mut(&id) else {
+            return false;
+        };
+
+        scope.insert(name.into(), value);
+
+        true
+    }
+
+    /// Returns one value from an existing task scope.
+    #[must_use]
+    pub fn scope_value(&self, id: ScopeId, name: &str) -> Option<&Value> {
+        self.scopes.get(&id).and_then(|scope| scope.get(name))
+    }
+
+    /// Reads one symbol through active scopes then globals.
+    #[must_use]
+    pub fn read(&self, name: &str) -> Option<Value> {
+        for id in self.active.iter().rev() {
+            if let Some(value) = self.scopes.get(id).and_then(|scope| scope.get(name)) {
+                return Some(value.clone());
+            }
+        }
+
+        self.globals.get(name).cloned()
+    }
+
+    /// Writes one symbol to the nearest existing active/global binding or innermost scope.
+    pub fn write(&mut self, name: &str, value: Value) -> Value {
+        if let Some(id) = self.find_active_binding(name) {
+            if let Some(scope) = self.scopes.get_mut(&id) {
+                scope.insert(name.to_owned(), value.clone());
+            }
+
+            return value;
+        }
+
+        if self.globals.contains_key(name) {
+            self.globals.insert(name.to_owned(), value.clone());
+
+            return value;
+        }
+
+        if let Some(id) = self.active.last().copied() {
+            if let Some(scope) = self.scopes.get_mut(&id) {
+                scope.insert(name.to_owned(), value.clone());
+            }
+        } else {
+            self.globals.insert(name.to_owned(), value.clone());
+        }
+
+        value
+    }
+
+    /// Finds the innermost active scope containing a symbol.
+    fn find_active_binding(&self, name: &str) -> Option<ScopeId> {
+        self.active.iter().rev().copied().find(|id| {
+            self.scopes
+                .get(id)
+                .is_some_and(|scope| scope.contains_key(name))
+        })
+    }
+}

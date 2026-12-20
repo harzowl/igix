@@ -7,6 +7,11 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+igix-formats-qvm = { version = "0.1.0", path = "../igix-formats-qvm" }
+igix-qvm = { version = "0.1.0", path = "../igix-qvm" }
+
+[dev-dependencies]
+igix-test-support = { version = "0.1.0", path = "../igix-test-support" }
 
 [lints]
 workspace = true

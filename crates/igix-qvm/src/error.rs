@@ -31,6 +31,12 @@ pub enum BootstrapErrorKind {
     /// A native callback name is outside the closed recording callback set.
     UnknownCallback,
 
+    /// A native script binding name was registered more than once.
+    DuplicateNativeBinding,
+
+    /// An assignment targeted a read-only script constant.
+    ImmutableSymbol,
+
     /// A callback unit return was consumed where a typed value is required.
     UnitUsedAsValue,
 
@@ -58,6 +64,8 @@ impl fmt::Display for BootstrapErrorKind {
             Self::InvalidProgramCounter => "program counter is not an instruction boundary",
             Self::CallTargetNotCallable => "CALL target is not a callable symbol",
             Self::UnknownCallback => "unknown native callback",
+            Self::DuplicateNativeBinding => "duplicate native script binding",
+            Self::ImmutableSymbol => "read-only script symbol assignment",
             Self::UnitUsedAsValue => "unit callback return used as a value",
             Self::TypeMismatch => "operand type mismatch",
             Self::UnknownSymbol => "unknown script symbol",

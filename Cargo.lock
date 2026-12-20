@@ -2834,6 +2834,11 @@ dependencies = [
 [[package]]
 name = "igix-task"
 version = "0.1.0"
+dependencies = [
+ "igix-formats-qvm",
+ "igix-qvm",
+ "igix-test-support",
+]
 
 [[package]]
 name = "igix-test-support"
