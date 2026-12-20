@@ -74,6 +74,9 @@ pub struct AiAgent {
     /// Scripted fire target graph node when one was supplied.
     pub fire_target_node: Option<i32>,
 
+    /// Render-local position of the active scripted fire target.
+    pub fire_target_position: Option<WorldVector>,
+
     /// Authored navigation graph identifier bound to this agent, or `-1`.
     pub graph_id: i32,
 
@@ -144,6 +147,7 @@ impl AiAgent {
             gunner_task_id: None,
             fire_aim_ticks: 0,
             fire_target_node: None,
+            fire_target_position: None,
             graph_id: -1,
             path_nodes: Vec::new(),
             path_index: 0,
@@ -200,6 +204,7 @@ impl AiAgent {
         self.gunner_task_id = None;
         self.fire_aim_ticks = 0;
         self.fire_target_node = None;
+        self.fire_target_position = None;
         self.path_nodes.clear();
         self.path_index = 0;
         self.move_run = false;

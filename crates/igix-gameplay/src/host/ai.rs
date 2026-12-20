@@ -4,8 +4,8 @@ use crate::error::GameplayError;
 use crate::player::CollisionWorld;
 use crate::player::WorldVector;
 use crate::systems::{
-    AiAction, AiAgent, AiAgentState, AiEvasiveAction, AiScriptEventType, AiScriptRuntime,
-    AiScriptSettings, NavigationGraph, advance_evasive,
+    AiAction, AiActionTarget, AiAgent, AiAgentState, AiEvasiveAction, AiScriptEventType,
+    AiScriptRuntime, AiScriptSettings, NavigationGraph, advance_evasive,
 };
 
 use super::ai_tasks::AiTaskTargets;
@@ -139,7 +139,7 @@ fn apply_ai_action(
         AiAction::Combat { .. } | AiAction::SetCombat { .. } => enter_engage(agent),
         AiAction::FireAt {
             target, aim_ticks, ..
-        } => apply_fire_order(agent, navigation, *aim_ticks, target_node_id(*target)),
+        } => apply_fire_order(agent, navigation, targets, *aim_ticks, *target),
         AiAction::PlayAnimation { clip_id, .. } => agent.animation_clip_id = *clip_id,
         AiAction::PlaySound { .. } => {}
         _ if agent.state != AiAgentState::Dead => agent.state = AiAgentState::Alert,
@@ -246,12 +246,13 @@ fn enter_engage(agent: &mut AiAgent) {
     }
 }
 
-/// Arms one fire order and initially faces a resolved node target.
+/// Arms one fire order and initially faces its resolved node or task target.
 fn apply_fire_order(
     agent: &mut AiAgent,
     navigation: &NavigationGraph,
+    targets: &AiTaskTargets,
     aim_ticks: i32,
-    target_node: Option<i32>,
+    target: AiActionTarget,
 ) {
     enter_engage(agent);
 
@@ -259,21 +260,26 @@ fn apply_fire_order(
         return;
     }
 
+    let target_node = target_node_id(target);
+    let target_position = match target {
+        AiActionTarget::Node { node_id } => navigation.node_position(agent.graph_id, node_id),
+        AiActionTarget::Task { task_id } => targets.get(&task_id).map(|entry| entry.position),
+    };
+
     agent.ready_to_fire = true;
     agent.arm_fire(aim_ticks, target_node);
+    agent.fire_target_position = target_position;
 
-    if let Some(node_id) = target_node
-        && let Some(position) = navigation.node_position(agent.graph_id, node_id)
-    {
+    if let Some(position) = target_position {
         agent.face_point(position);
     }
 }
 
 /// Returns the numeric node id carried by one fire target when present.
-fn target_node_id(target: crate::systems::AiActionTarget) -> Option<i32> {
+fn target_node_id(target: AiActionTarget) -> Option<i32> {
     match target {
-        crate::systems::AiActionTarget::Node { node_id } => Some(node_id),
-        crate::systems::AiActionTarget::Task { .. } => None,
+        AiActionTarget::Node { node_id } => Some(node_id),
+        AiActionTarget::Task { .. } => None,
     }
 }
 
@@ -291,7 +297,9 @@ pub(super) fn advance_ai_order(
         return false;
     }
 
-    if let Some(node_id) = agent.fire_target_node
+    if let Some(position) = agent.fire_target_position {
+        agent.face_point(position);
+    } else if let Some(node_id) = agent.fire_target_node
         && let Some(position) = navigation.node_position(agent.graph_id, node_id)
     {
         agent.face_point(position);

@@ -1,10 +1,14 @@
 //! Unit tests for AI script setting and activation application.
 
 use crate::player::WorldVector;
-use crate::systems::{AiAgent, AiAgentState, AiPerception, AiScriptSettings, apply_agent_damage};
+use crate::systems::{
+    AiActionTarget, AiAgent, AiAgentState, AiPerception, AiScriptSettings, NavigationGraph,
+    apply_agent_damage,
+};
+use crate::tests::fixtures::{manifest_args, recorded};
 
 use super::super::ai_tasks::{AiTaskKind, AiTaskTarget, AiTaskTargets};
-use super::{apply_script_settings, apply_task_activation};
+use super::{apply_fire_order, apply_script_settings, apply_task_activation};
 
 /// Creates one baseline test AI agent.
 fn test_agent() -> AiAgent {
@@ -85,4 +89,37 @@ fn task_activation_moves_to_loaded_switch_target() {
     assert_eq!(agent.destination, Some(position));
     assert!(agent.move_run);
     assert_eq!(agent.state, AiAgentState::Alert);
+}
+
+#[test]
+fn fire_at_task_faces_loaded_task_position() {
+    let mut targets = AiTaskTargets::new();
+    let position = WorldVector::new(3.0, 0.0, 4.0);
+
+    targets.insert(
+        204,
+        AiTaskTarget {
+            kind: AiTaskKind::Target,
+            position,
+        },
+    );
+
+    let mut agent = test_agent();
+    let mission =
+        igix_mission::MissionData::extract(&[recorded("DefineMission", &manifest_args())])
+            .expect("mission");
+    let navigation = NavigationGraph::from_mission(&mission);
+
+    apply_fire_order(
+        &mut agent,
+        &navigation,
+        &targets,
+        15,
+        AiActionTarget::Task { task_id: 204 },
+    );
+
+    assert!(agent.ready_to_fire);
+    assert_eq!(agent.fire_aim_ticks, 15);
+    assert_eq!(agent.fire_target_position, Some(position));
+    assert!((agent.yaw_degrees - 3.0_f64.atan2(4.0).to_degrees()).abs() < 1.0e-6);
 }
