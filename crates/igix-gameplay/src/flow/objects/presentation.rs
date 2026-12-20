@@ -2,9 +2,10 @@
 
 use std::collections::BTreeMap;
 
+use crate::error::GameplayError;
 use crate::mission::GameplayTaskRecord;
 
-use super::init::field_text;
+use super::init::{field_text, missing_field};
 
 /// Authored model variants for one state-bearing mission object.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -52,25 +53,30 @@ pub(in crate::flow) enum ObjectPresentation {
 
 impl ObjectPresentation {
     /// Builds presentation variants from one projected object task record.
-    pub(in crate::flow) fn from_record(type_name: &str, record: &GameplayTaskRecord) -> Self {
-        match type_name {
+    pub(in crate::flow) fn from_record(
+        type_name: &str,
+        record: &GameplayTaskRecord,
+    ) -> Result<Self, GameplayError> {
+        let presentation = match type_name {
             "Switch" => Self::Switch {
-                on: field_text(record, "On model").unwrap_or_default(),
-                on_pressed: field_text(record, "On pressed model").unwrap_or_default(),
-                off: field_text(record, "Off model").unwrap_or_default(),
-                off_pressed: field_text(record, "Off pressed model").unwrap_or_default(),
-                destroyed: field_text(record, "Destroyed model").unwrap_or_default(),
+                on: required_text(record, type_name, "On model")?,
+                on_pressed: required_text(record, type_name, "On pressed model")?,
+                off: required_text(record, type_name, "Off model")?,
+                off_pressed: required_text(record, type_name, "Off pressed model")?,
+                destroyed: required_text(record, type_name, "Destroyed model")?,
             },
             "Terminal" => Self::Terminal {
-                intact: field_text(record, "Model").unwrap_or_default(),
-                destroyed: field_text(record, "Destroyed model").unwrap_or_default(),
+                intact: required_text(record, type_name, "Model")?,
+                destroyed: required_text(record, type_name, "Destroyed model")?,
             },
             "ExplodeObject" => Self::ExplodeObject {
-                intact: field_text(record, "Model").unwrap_or_default(),
-                destroyed: field_text(record, "Destroyed model").unwrap_or_default(),
+                intact: required_text(record, type_name, "Model")?,
+                destroyed: required_text(record, type_name, "Destroyed model")?,
             },
             _ => Self::None,
-        }
+        };
+
+        Ok(presentation)
     }
 
     /// Reports whether this task type carries selectable model variants.
@@ -106,6 +112,15 @@ impl ObjectPresentation {
             ),
         }
     }
+}
+
+/// Reads one required model field, failing closed when the declaration is absent.
+fn required_text(
+    record: &GameplayTaskRecord,
+    type_name: &str,
+    field: &str,
+) -> Result<String, GameplayError> {
+    field_text(record, field).ok_or_else(|| missing_field(record, type_name, field))
 }
 
 /// Selects the switch model for destroyed, on/off and pressed combinations.

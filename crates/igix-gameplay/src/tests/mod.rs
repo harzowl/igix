@@ -16,6 +16,8 @@ mod movement;
 pub(crate) mod navigation;
 mod object_behaviors;
 mod object_defaults;
+mod object_selection;
+mod object_support;
 mod objects;
 mod player;
 mod projection;

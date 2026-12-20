@@ -8,6 +8,7 @@ use crate::tests::fixtures::{manifest_args, recorded, symbol, text};
 use crate::tests::flow_support::{flow_declaration, flow_task_record, runtime_from_data};
 use crate::tests::gameplay_fields::{
     gameplay_bool as bool_field, gameplay_expression as expression, gameplay_record as record,
+    gameplay_text as text_field,
 };
 
 /// Projects and loads one synthetic mission flow, returning the structured failure.
@@ -103,7 +104,11 @@ fn remaining_scalar_and_expression_fields_fail_closed_when_missing() {
     let error = task_error(record(
         6,
         "ExplodeObject",
-        vec![expression("Explosion expression", "TRUE")],
+        vec![
+            expression("Explosion expression", "TRUE"),
+            text_field("Model", ""),
+            text_field("Destroyed model", ""),
+        ],
     ));
 
     assert_eq!(error.kind(), crate::GameplayErrorKind::InvalidValue);

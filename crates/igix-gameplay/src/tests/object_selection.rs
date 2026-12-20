@@ -1,0 +1,112 @@
+//! Object model-variant selection tests.
+
+use igix_task::Scalar;
+
+use crate::flow::MissionFlowRuntime;
+use crate::mission::GameplayTaskRecord;
+use crate::tests::gameplay_fields as fields;
+use crate::tests::object_support::runtime_from;
+
+/// Builds one full state-bearing switch record.
+fn switch_task(
+    task_id: i32,
+    on: &str,
+    pressed_on: &str,
+    off: &str,
+    pressed_off: &str,
+    broken: &str,
+) -> GameplayTaskRecord {
+    fields::gameplay_record(
+        task_id,
+        "Switch",
+        vec![
+            fields::gameplay_expression("On", "external.switch_on"),
+            fields::gameplay_bool("Initial on", false),
+            fields::gameplay_text("On model", on),
+            fields::gameplay_text("On pressed model", pressed_on),
+            fields::gameplay_text("Off model", off),
+            fields::gameplay_text("Off pressed model", pressed_off),
+            fields::gameplay_text("Destroyed model", broken),
+        ],
+    )
+}
+
+/// Builds one full terminal or explode-object record.
+fn paired_task(task_id: i32, type_name: &str, intact: &str, broken: &str) -> GameplayTaskRecord {
+    fields::gameplay_record(
+        task_id,
+        type_name,
+        vec![
+            fields::gameplay_expression("On Expression", "external.terminal_on"),
+            fields::gameplay_expression("Explosion expression", "external.boom"),
+            fields::gameplay_float("Explosion delay", 0.0),
+            fields::gameplay_text("Model", intact),
+            fields::gameplay_text("Destroyed model", broken),
+        ],
+    )
+}
+
+fn selection_tasks() -> Vec<GameplayTaskRecord> {
+    vec![
+        switch_task(
+            31,
+            "S_ON",
+            "S_ON_PRESSED",
+            "S_OFF",
+            "S_OFF_PRESSED",
+            "S_BROKEN",
+        ),
+        paired_task(32, "Terminal", "T_INTACT", "T_BROKEN"),
+        paired_task(33, "ExplodeObject", "E_INTACT", "E_BROKEN"),
+    ]
+}
+
+fn model_for(runtime: &MissionFlowRuntime, task_id: i32) -> Option<String> {
+    runtime
+        .object_models()
+        .into_iter()
+        .find(|selection| selection.task_id == task_id)
+        .and_then(|selection| selection.model)
+}
+
+fn assert_selection(runtime: &MissionFlowRuntime, switch: &str, terminal: &str, explode: &str) {
+    assert_eq!(model_for(runtime, 31).as_deref(), Some(switch));
+    assert_eq!(model_for(runtime, 32).as_deref(), Some(terminal));
+    assert_eq!(model_for(runtime, 33).as_deref(), Some(explode));
+}
+
+#[test]
+fn switch_selection_falls_back_to_available_state_model() {
+    let tasks = vec![switch_task(41, "FALLBACK_ON", "", "", "", "")];
+    let runtime = runtime_from(tasks);
+
+    assert_eq!(model_for(&runtime, 41).as_deref(), Some("FALLBACK_ON"));
+}
+
+#[test]
+fn object_model_selection_tracks_switch_terminal_and_explosion_state() {
+    let mut runtime = runtime_from(selection_tasks());
+
+    assert_selection(&runtime, "S_OFF", "T_INTACT", "E_INTACT");
+
+    runtime.set_symbol("external.switch_on", Scalar::Bool { value: true });
+    runtime.step().expect("switch on");
+    assert_eq!(model_for(&runtime, 31).as_deref(), Some("S_ON"));
+
+    runtime.apply_interaction(31, "use").expect("switch press");
+    assert_eq!(model_for(&runtime, 31).as_deref(), Some("S_ON_PRESSED"));
+
+    runtime
+        .set_task_flag("Switch", 31, "isDestroyed", true)
+        .expect("switch destroyed");
+    assert_eq!(model_for(&runtime, 31).as_deref(), Some("S_BROKEN"));
+
+    runtime.set_symbol("external.boom", Scalar::Bool { value: true });
+    runtime.set_symbol("external.boom2", Scalar::Bool { value: true });
+    runtime.step().expect("explosion");
+    assert_eq!(model_for(&runtime, 32).as_deref(), Some("T_BROKEN"));
+    assert_eq!(model_for(&runtime, 33).as_deref(), Some("E_BROKEN"));
+
+    runtime.restart();
+    assert_selection(&runtime, "S_OFF", "T_INTACT", "E_INTACT");
+}
