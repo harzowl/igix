@@ -4,7 +4,7 @@ Use this page when opening the maintainer playtest handoff issue and when postin
 
 ## Issue template
 
-Title: `Playtest S0–S8: location0/level1 map viewer`
+Title: `Playtest S0–S8 and G0–G9: location0/level1 viewer and gameplay`
 
 ```markdown
 ## Build
@@ -31,6 +31,18 @@ Title: `Playtest S0–S8: location0/level1 map viewer`
 - [ ] S6 High-altitude overview
 - [ ] S7 Controls, HUD, focus and resize
 - [ ] S8 Clean quit
+- [ ] G0 Gameplay startup and definitions
+- [ ] G1 Mission flow
+- [ ] G2 Player control and camera
+- [ ] G3 Animation and mechanisms
+- [ ] G4 Combat and pickups
+- [ ] G5 AI
+- [ ] G6 Vehicles, trains, aircraft and guns
+- [ ] G7 Effects
+- [ ] G8 Audio
+- [ ] G9 Representative missions
+
+General maintainer list: check HUD legibility and separation from F3 debug, agreed controls, F2 pause/state preservation, retry/completion behavior, deterministic mission runtime, no hardcoded mission logic, clean exit and linked follow-ups for provisional fidelity gaps.
 
 Checklist details: `docs/parity/playtest-checklist.md`.
 
@@ -47,7 +59,7 @@ Use one comment per checkpoint or coherent group. Include the evidence URL of ea
 ## Playtest report
 
 - Build: `<commit>`
-- Checkpoint: `S0` (or list the checkpoints exercised)
+- Checkpoint: `S0` or `G0` (or list the checkpoints exercised)
 - Capabilities: `capability.id`, `capability.id`
 - Result: `pass` or `mismatch`
 - Blocking mismatch: `no` for pass; `yes` or `no` for mismatch

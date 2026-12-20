@@ -151,4 +151,10 @@ impl InputState {
     pub(crate) fn hud_visible(&self) -> bool {
         self.hud_visible
     }
+
+    /// Returns whether captured gameplay input is currently active.
+    #[must_use]
+    pub(crate) fn input_active(&self) -> bool {
+        self.is_active()
+    }
 }

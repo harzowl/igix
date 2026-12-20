@@ -30,6 +30,7 @@ impl Plugin for ViewerPlugin {
             Update,
             (
                 input::handle_input_events,
+                crate::gameplay::update_gameplay,
                 motion::update_viewer_motion,
                 motion::update_hud,
             )

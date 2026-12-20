@@ -28,6 +28,23 @@ Use the default mission `location0/level1`, or pass `--mission location0/level1`
 - **S7 - Controls, HUD, focus and resize.** Exercise `W`/`S`, `A`/`D`, `Space`, `Left Ctrl`, mouse look, `Shift` boost, wheel speed, `F1` HUD toggle, `Esc` release/recapture, `Q` and second `Esc` quit, click-to-recapture, focus-loss input clearing and resizable widescreen aspect. Confirm the HUD updates and stays legible.
 - **S8 - Clean quit.** Quit with the documented keys and by closing the window. There is no crash, hang or panic.
 
+## Gameplay route and general maintainer checklist
+
+The release build launches the default mission `location0/level1` through the same CLI contract and starts integrated gameplay from the recovered mission and definition scripts. Use `--mission` to check representative missions as the generic runtimes expand across all 14 missions. Keep every capability provisional until maintainer sign-off.
+
+- [ ] **G0 - Gameplay startup and definitions.** Load mission scripts and retail weapon/ammo/player/material/sound/weapon-config definitions with no hardcoded tables; F1 HUD, F2 free-fly pause preserving state, F3 debug overlay and capture/exit semantics work.
+- [ ] **G1 - Mission flow.** Objectives, timers, status messages, conditional containers, cutscenes and `LevelFlow` completion/failure update from mission expressions; Enter retries a failed mission from mission start; completion exposes the manifest next-mission id.
+- [ ] **G2 - Player control and camera.** WASD/F/Ctrl/Space first-person movement, crouch/stance, jump/fall, collision/step-up, view-cone interaction prompts/progress, contextual third-person orbit and stationary-gun view override match the agreed controller contract; no normal view-toggle key.
+- [ ] **G3 - Animation and mechanisms.** Character/object clips, events, blends and mechanisms (doors/switches/elevators/rotating/destructibles) follow recovered task data and observable transforms.
+- [ ] **G4 - Combat and pickups.** Shared player/AI weapon cadence, clip/burst, spread/recoil, reload, switching, pickups, hitscan/projectiles, material feedback, damage and death use loaded weapon/ammo/material data.
+- [ ] **G5 - AI.** Scripted patrol, perception, alarm/event, alert/engage/dead transitions and friendly/enemy filtering follow mission AI data with deterministic behavior.
+- [ ] **G6 - Vehicles, trains, aircraft and guns.** Scripted car/heli/plane/train motion, spline train placement, AI turrets and player M2HB mount/detach/aim/fire/recoil behave from data without player driving of non-mountable vehicles.
+- [ ] **G7 - Effects.** Smoke particles, weather, explosions, material dust/decals and weapon effects render with correct sprite frames, lifetimes, depth and blend roles.
+- [ ] **G8 - Audio.** ILSF samples, sound definitions/graphs/triggers, 32-voice mixer, spatial attenuation/pan, pitch clamp and music/ambience selection work with silent fallback when no audio device exists.
+- [ ] **G9 - Representative missions.** Load default mission 1 and representative further missions with `--mission`, confirm no hardcoded mission logic and record fidelity gaps as linked follow-up issues.
+
+General maintainer list: verify the release binary opens after-load only, runs at a usable frame rate, shows legible gameplay HUD separately from F3 debug, responds to all agreed controls, preserves state across F2 free-fly, reloads cleanly on retry/Enter, exits cleanly, and records pass/mismatch with capability IDs and commit.
+
 Visual fidelity differences are diagnostic only unless they break a gate-level completeness or functionality item or the maintainer marks a linked mismatch blocking.
 
 ## Capability mapping for reports

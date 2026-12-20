@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use igix_task::{Expr, ExpressionEnvironment, ExpressionError, Scalar};
 
 /// One expression field owned by a mission-flow task.
+#[derive(Debug)]
 pub(super) struct FlowExpression {
     /// Symbol-visible field name.
     pub(super) name: String,
@@ -14,6 +15,7 @@ pub(super) struct FlowExpression {
 }
 
 /// Runtime state for one supported mission-flow task.
+#[derive(Debug)]
 pub(super) struct FlowTask {
     /// Script task instance name used in symbol keys and HUD labels.
     pub(super) script_name: String,

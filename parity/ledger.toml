@@ -2079,3 +2079,26 @@ tests = [
 provisional_notes = [
   "Streaming ADPCM ring refill and Linux output device adapter integrate with the audio host task.",
 ]
+
+[[capability]]
+id = "viewer.gameplay_host"
+title = "Integrated gameplay host session and playtest checklist"
+area = "viewer"
+status = "provisional"
+summary = "Load definitions and mission gameplay into the Bevy host, run the 30 Hz player/flow/AI/effect session with F1/F2/F3/Enter/capture controls, append gameplay HUD status, drive the render camera from the controller pose, and publish the general maintainer gameplay route."
+source_refs = ["research:164", "decision:172", "decision:176", "decision:177"]
+implementation = [
+  "crates/igix-gameplay/src/host.rs",
+  "crates/igix-host/src/gameplay.rs",
+  "crates/igix-host/src/runtime/mod.rs",
+  "crates/igix-host/src/runtime/motion.rs",
+  "crates/igix-host/src/session.rs",
+  "apps/igix-app/src/main.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/loader.rs::gameplay_session_loads_and_steps_synthetic_mission" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/session.rs::prepare_wires_settings_into_window_camera_hud_and_hints" },
+]
+provisional_notes = [
+  "The Bevy host integration supplies the session resource, input adapter, gameplay camera/HUD and retry hook; full AI script execution, collision-data binding and per-system visual fidelity remain provisional and require maintainer playtest on the release build.",
+]

@@ -1,9 +1,12 @@
 //! Synthetic data-root loader tests for all gameplay definitions.
 
+use crate::GameplaySession;
 use crate::definitions::load_gameplay_definitions;
+use crate::player::{PlayerInput, WorldVector};
 use crate::tests::fixtures::{
-    FixtureArg, ScriptCall, ammo_args, build_script, float, graph_args, int, material_game_args,
-    player_general_args, symbol, text, weapon_config_fields, weapon_seed_args, write_root,
+    FixtureArg, ScriptCall, ammo_args, build_script, float, graph_args, int, manifest_args,
+    material_game_args, player_general_args, symbol, text, weapon_config_fields, weapon_seed_args,
+    write_root,
 };
 
 fn flat_call(name: &'static str, args: Vec<FixtureArg>) -> ScriptCall {
@@ -104,6 +107,15 @@ fn root_files() -> Vec<(&'static str, Vec<u8>)> {
         ("material/material.qvm", material_fixture_script()),
         ("weapons/weaponconfig.qvm", config_fixture_script()),
         ("common/sounds/sounds.qvm", sound_fixture_script()),
+        (
+            "missions/location0/level1/mission.qvm",
+            build_script(&[flat_call("DefineMission", manifest_args())]),
+        ),
+        ("missions/location0/level1/objects.qvm", build_script(&[])),
+        (
+            "missions/location0/level1/terrain/terrain.qvm",
+            build_script(&[]),
+        ),
     ]
 }
 
@@ -140,4 +152,28 @@ fn loader_reports_missing_definition_scripts_as_asset_errors() {
     let error = load_gameplay_definitions(&root).expect_err("missing definitions");
 
     assert_eq!(error.kind(), crate::GameplayErrorKind::Asset);
+}
+
+#[test]
+fn gameplay_session_loads_and_steps_synthetic_mission() {
+    let (_temp, root) = write_root(&root_files());
+    let mission = igix_core::MissionPath::parse("location0/level1").expect("valid mission path");
+    let mut session = GameplaySession::load(&root, &mission, WorldVector::new(0.0, 0.0, 0.0), 0.0)
+        .expect("load gameplay session");
+    let frame = session
+        .step(
+            &PlayerInput {
+                forward: true,
+                ..PlayerInput::default()
+            },
+            &[],
+            &[],
+        )
+        .expect("step gameplay");
+
+    assert_eq!(session.definitions().weapons.len(), 1);
+    assert!(frame.player.camera.position.z > 0.0);
+    assert_eq!(frame.flow.tick, 1);
+    session.retry();
+    assert_eq!(session.tick(), 0);
 }

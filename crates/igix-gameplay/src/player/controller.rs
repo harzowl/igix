@@ -55,6 +55,7 @@ const JUMP_SPEED: f64 = 4.5;
 const GRAVITY: f64 = 9.8;
 
 /// Deterministic first-person player controller.
+#[derive(Debug)]
 pub struct PlayerController {
     /// Feet world position in metres.
     pub(super) position: WorldVector,

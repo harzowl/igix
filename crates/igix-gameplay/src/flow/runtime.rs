@@ -17,6 +17,7 @@ use super::types::{
 };
 
 /// Deterministic 30 Hz mission-flow runtime driven by task expressions.
+#[derive(Debug)]
 pub struct MissionFlowRuntime {
     /// Mission manifest next-mission id and metadata.
     pub(super) manifest: MissionManifest,
