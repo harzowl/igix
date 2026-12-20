@@ -202,12 +202,7 @@ fn model_vertices(points: [(f32, f32, f32); 6]) -> Vec<ModelVertex> {
             },
             uv: TextureCoordinate { u: 0.0, v: 0.0 },
             secondary_uv: None,
-            colour: Rgba8 {
-                red: 255,
-                green: 255,
-                blue: 255,
-                alpha: 255,
-            },
+            colour: Rgba8::opaque(255, 255, 255),
         })
         .collect()
 }

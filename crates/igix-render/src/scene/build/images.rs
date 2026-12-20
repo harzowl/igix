@@ -198,20 +198,10 @@ fn append_textures(images: &mut Vec<Image>, textures: &[SceneTexture]) {
 }
 
 /// Opaque white atlas page pixel.
-const WHITE_PIXEL: Rgba8 = Rgba8 {
-    red: 255,
-    green: 255,
-    blue: 255,
-    alpha: 255,
-};
+const WHITE_PIXEL: Rgba8 = Rgba8::opaque(255, 255, 255);
 
 /// Opaque black atlas background pixel.
-const BLACK_PIXEL: Rgba8 = Rgba8 {
-    red: 0,
-    green: 0,
-    blue: 0,
-    alpha: 255,
-};
+const BLACK_PIXEL: Rgba8 = Rgba8::opaque(0, 0, 0);
 
 /// Shelf-packed atlas dimensions and page placements.
 struct AtlasLayout {
@@ -229,14 +219,7 @@ fn white_page_texture() -> SceneTexture {
 
 /// Builds a 1x1 opaque white texture for an empty atlas fallback.
 fn white_atlas_texture(name: &str, sampler: TextureSampler) -> SceneTexture {
-    SceneTexture {
-        name: name.to_owned(),
-        width: 1,
-        height: 1,
-        pixels: vec![WHITE_PIXEL],
-        sampler,
-        has_alpha: false,
-    }
+    SceneTexture::without_alpha(name.to_owned(), 1, 1, vec![WHITE_PIXEL], sampler)
 }
 
 /// Packs pages into one atlas with replicated edge padding.
@@ -276,14 +259,7 @@ fn pack_atlas(
         uvs.push(page_uv(block, texture, width, layout.height, padding));
     }
 
-    let atlas = SceneTexture {
-        name: name.to_owned(),
-        width,
-        height: layout.height,
-        pixels,
-        sampler,
-        has_alpha: false,
-    };
+    let atlas = SceneTexture::without_alpha(name.to_owned(), width, layout.height, pixels, sampler);
 
     (atlas, uvs)
 }

@@ -36,9 +36,9 @@ impl TerrainUniform {
         let factor = 2.666_666_7_f32 / (grid_size - 64) as f32;
 
         Self {
-            fog_colour: Vec4::new(colour.red, colour.green, colour.blue, 0.0),
-            params: Vec4::new(fog_rate, 0.0, 0.0, 0.0),
-            morph: Vec4::new(offset, factor, 0.0, 0.0),
+            fog_colour: crate::vectors::vec4_rgb(colour.red, colour.green, colour.blue),
+            params: crate::vectors::vec4_x(fog_rate),
+            morph: crate::vectors::vec4_xy(offset, factor),
         }
     }
 }

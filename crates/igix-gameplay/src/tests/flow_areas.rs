@@ -66,17 +66,17 @@ fn flow_areas_use_loaded_geometry_rotation_and_criteria() {
     let mut runtime = MissionFlowRuntime::from_mission(&data, &projected).expect("runtime");
     let humans = [
         AreaHuman {
-            position: WorldVector::new(1.0, 0.0, 0.0),
+            position: WorldVector::horizontal(1.0, 0.0),
             team: 0,
         },
         AreaHuman {
-            position: WorldVector::new(0.0, 0.0, -1.5),
+            position: WorldVector::horizontal(0.0, -1.5),
             team: 1,
         },
     ];
     let vehicles = [
-        WorldVector::new(0.0, 0.0, -1.0),
-        WorldVector::new(0.8, 0.0, 0.0),
+        WorldVector::horizontal(0.0, -1.0),
+        WorldVector::horizontal(0.8, 0.0),
     ];
 
     runtime.set_area_occupants(&humans, &vehicles);

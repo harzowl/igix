@@ -103,7 +103,7 @@ impl CloudUniform {
         self.camera_forward = forward.extend(0.0);
         self.camera_right = right.extend(0.0);
         self.camera_up = up.extend(0.0);
-        self.projection = Vec4::new(tan_half_fov_y, aspect, 0.0, 0.0);
+        self.projection = crate::vectors::vec4_projection(tan_half_fov_y, aspect);
     }
 }
 
@@ -216,7 +216,7 @@ pub(crate) fn cloud_sky_params(sky: &SkyScene) -> Vec4 {
     let near_factor = sky.fog_amount.clamp(0.0, 1.0);
     let near_distance = grid_scale - (grid_scale - NEAR_CLIP_RAW_UNITS) * near_factor;
 
-    Vec4::new(level_scale, grid_scale, near_distance, 0.0)
+    crate::vectors::vec4_xyz(level_scale, grid_scale, near_distance)
 }
 
 /// Converts a display-space scene colour into a clamped RGBA uniform vector.

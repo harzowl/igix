@@ -84,21 +84,13 @@ fn changed_count(
 }
 
 fn forward_x(rotation: SceneRotation) -> (f32, f32) {
-    let direction = rotation.rotate_direction(SceneDirection {
-        x: 1.0,
-        y: 0.0,
-        z: 0.0,
-    });
+    let direction = rotation.rotate_direction(SceneDirection::horizontal(1.0, 0.0));
 
     (direction.x, direction.z)
 }
 
 fn model_forward(rotation: SceneRotation) -> (f32, f32) {
-    let direction = rotation.rotate_direction(SceneDirection {
-        x: 0.0,
-        y: 0.0,
-        z: -1.0,
-    });
+    let direction = rotation.rotate_direction(SceneDirection::horizontal(0.0, -1.0));
 
     (direction.x, direction.z)
 }

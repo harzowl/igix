@@ -124,11 +124,7 @@ pub(crate) struct TerrainSourceParts {
 impl Default for TerrainSource {
     fn default() -> Self {
         Self {
-            origin_raw: RawPosition {
-                x: 0.0,
-                y: 0.0,
-                z: 0.0,
-            },
+            origin_raw: RawPosition::ZERO,
             control_bytes: Vec::new(),
             bitmap_bytes: Vec::new(),
             height_bytes: None,

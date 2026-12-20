@@ -57,7 +57,7 @@ impl<'a> IlsfSample<'a> {
         let payload_end = HEADER_SIZE
             .checked_add(required)
             .filter(|end| *end <= bytes.len())
-            .ok_or_else(|| IlsfError::new(IlsfErrorKind::InvalidPayloadSize, 0x14))?;
+            .ok_or_else(|| IlsfError::invalid_payload_size(0x14))?;
 
         Ok(Self {
             format,
@@ -145,7 +145,7 @@ impl<'a> IlsfSample<'a> {
             SampleCodec::Pcm => Ok(decode_raw_pcm(self.payload)),
             SampleCodec::ImaAdpcm => {
                 if state.channels() != self.channels as u8 {
-                    return Err(IlsfError::new(IlsfErrorKind::InvalidChannels, 0));
+                    return Err(IlsfError::at_start(IlsfErrorKind::InvalidChannels));
                 }
 
                 state.decode_frames(self.payload, self.frame_count)
@@ -157,7 +157,7 @@ impl<'a> IlsfSample<'a> {
 /// Ensures the input contains the fixed ILSF header.
 fn require_header(bytes: &[u8]) -> Result<(), IlsfError> {
     if bytes.len() < HEADER_SIZE {
-        return Err(IlsfError::new(IlsfErrorKind::TooShort, 0));
+        return Err(IlsfError::at_start(IlsfErrorKind::TooShort));
     }
 
     Ok(())
@@ -166,7 +166,7 @@ fn require_header(bytes: &[u8]) -> Result<(), IlsfError> {
 /// Validates the four-byte ILSF magic prefix.
 fn validate_magic(bytes: &[u8]) -> Result<(), IlsfError> {
     if &bytes[0..4] != b"ILSF" {
-        return Err(IlsfError::new(IlsfErrorKind::BadMagic, 0));
+        return Err(IlsfError::at_start(IlsfErrorKind::BadMagic));
     }
 
     Ok(())
@@ -211,16 +211,16 @@ fn payload_bytes(format: IlsfFormat, frame_count: u32, channels: u16) -> Result<
     let samples = usize::try_from(frame_count)
         .ok()
         .and_then(|frames| usize::from(channels).checked_mul(frames))
-        .ok_or_else(|| IlsfError::new(IlsfErrorKind::InvalidPayloadSize, 0x10))?;
+        .ok_or_else(|| IlsfError::invalid_payload_size(0x10))?;
 
     let bytes = match format.codec() {
         SampleCodec::Pcm => samples
             .checked_mul(2)
-            .ok_or_else(|| IlsfError::new(IlsfErrorKind::InvalidPayloadSize, 0x10))?,
+            .ok_or_else(|| IlsfError::invalid_payload_size(0x10))?,
         SampleCodec::ImaAdpcm => samples
             .checked_add(1)
             .map(|nibbles| nibbles / 2)
-            .ok_or_else(|| IlsfError::new(IlsfErrorKind::InvalidPayloadSize, 0x10))?,
+            .ok_or_else(|| IlsfError::invalid_payload_size(0x10))?,
     };
 
     Ok(bytes)

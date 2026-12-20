@@ -287,9 +287,12 @@ pub(crate) fn initial_cloud_uniform(
         camera_forward: spawn_camera.forward.extend(0.0),
         camera_right: spawn_camera.right.extend(0.0),
         camera_up: spawn_camera.up.extend(0.0),
-        projection: Vec4::new(spawn_camera.tan_half_fov_y, spawn_camera.aspect, 0.0, 0.0),
+        projection: crate::vectors::vec4_projection(
+            spawn_camera.tan_half_fov_y,
+            spawn_camera.aspect,
+        ),
         sky: plan.sky_params,
-        layer: Vec4::new(layer.scale, 0.0, 0.0, layer.alpha),
+        layer: crate::vectors::vec4_layer(layer.scale, 0.0, 0.0, layer.alpha),
         tint: layer.tint,
     }
 }
@@ -298,5 +301,5 @@ pub(crate) fn initial_cloud_uniform(
 pub(crate) fn scene_colour_rgb(colour: SceneColor) -> Vec4 {
     let clamped = colour.clamped();
 
-    Vec4::new(clamped.red, clamped.green, clamped.blue, 0.0)
+    crate::vectors::vec4_rgb(clamped.red, clamped.green, clamped.blue)
 }

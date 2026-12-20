@@ -406,3 +406,8 @@ pub struct ModelPlacement {
     /// Index chain through `ATTA` records from the owning task model.
     pub attachment_path: Vec<usize>,
 }
+
+/// Returns empty baked-lighting fields for newly generated model placements.
+pub(crate) fn unbaked_placement_lighting() -> (Option<ModelLightmapBinding>, Option<Vec<Rgba8>>) {
+    (None, None)
+}

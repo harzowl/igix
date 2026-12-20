@@ -164,20 +164,14 @@ pub(super) fn olm_page_texture(
     let mut pixels = Vec::with_capacity((page.width * page.height) as usize);
 
     for pixel in page.pixels.as_chunks::<4>().0 {
-        pixels.push(Rgba8 {
-            red: pixel[2],
-            green: pixel[1],
-            blue: pixel[0],
-            alpha: 255,
-        });
+        pixels.push(Rgba8::opaque(pixel[2], pixel[1], pixel[0]));
     }
 
-    SceneTexture {
-        name: format!("{logical_name}_{ref_index:05}/page{page_index}"),
-        width: page.width,
-        height: page.height,
+    SceneTexture::without_alpha(
+        format!("{logical_name}_{ref_index:05}/page{page_index}"),
+        page.width,
+        page.height,
         pixels,
-        sampler: TextureSampler::terrain(),
-        has_alpha: false,
-    }
+        TextureSampler::terrain(),
+    )
 }

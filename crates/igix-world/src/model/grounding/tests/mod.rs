@@ -40,12 +40,7 @@ fn floor_mesh(surface_y: f32) -> ModelMesh {
 /// Builds one test model vertex with a reordered literal for this module.
 fn test_vertex(x: f32, y: f32, z: f32) -> ModelVertex {
     ModelVertex {
-        colour: igix_formats_loop::Rgba8 {
-            red: 255,
-            green: 255,
-            blue: 255,
-            alpha: 255,
-        },
+        colour: igix_formats_loop::Rgba8::opaque(255, 255, 255),
         secondary_uv: None,
         uv: TextureCoordinate::zero(),
         normal: SceneNormal {
@@ -123,12 +118,7 @@ fn placement(
 fn run_case(floor_y: f32, declared_z: f32, translation_y: f32) -> ModelPlacement {
     let floor = floor_mesh(floor_y);
     let character = character_mesh();
-    let origin = RawPosition {
-        x: 0.0,
-        y: 0.0,
-        z: 0.0,
-    }
-    .to_engine();
+    let origin = RawPosition::ZERO.to_engine();
     let mut placements = vec![
         placement(PlacementKind::RigidObject, &floor, 0, 0.0, 0.0),
         placement(

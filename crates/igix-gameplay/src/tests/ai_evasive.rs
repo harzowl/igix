@@ -18,16 +18,10 @@ fn sample_perception() -> AiPerception {
 
 /// Builds an engaged agent with one target position and config.
 fn engaged_agent(id: i32, target_x: f64, config: AiCombatConfig) -> AiAgent {
-    let mut agent = AiAgent::new(
-        id,
-        1,
-        WorldVector::new(0.0, 0.0, 0.0),
-        0.0,
-        sample_perception(),
-    );
+    let mut agent = AiAgent::new(id, 1, WorldVector::ZERO, 0.0, sample_perception());
 
     agent.state = AiAgentState::Engage;
-    agent.target_position = Some(WorldVector::new(target_x, 0.0, 0.0));
+    agent.target_position = Some(WorldVector::horizontal(target_x, 0.0));
     agent.combat.config = Some(config);
 
     agent
@@ -35,25 +29,19 @@ fn engaged_agent(id: i32, target_x: f64, config: AiCombatConfig) -> AiAgent {
 
 #[test]
 fn ai_movement_uses_loaded_walk_and_run_speeds() {
-    let mut agent = AiAgent::new(
-        1,
-        1,
-        WorldVector::new(0.0, 0.0, 0.0),
-        0.0,
-        sample_perception(),
-    );
+    let mut agent = AiAgent::new(1, 1, WorldVector::ZERO, 0.0, sample_perception());
     let world = crate::player::CollisionWorld::default();
 
     agent.combat.movement = AiMovementConfig {
         walk_speed: 2.0,
         run_speed: 5.0,
     };
-    agent.set_destination(WorldVector::new(20.0, 0.0, 0.0));
+    agent.set_destination(WorldVector::horizontal(20.0, 0.0));
     agent.advance_order(1.0, &world);
     assert!((agent.position.x - 2.0).abs() < 1.0e-6);
 
-    agent.position = WorldVector::new(0.0, 0.0, 0.0);
-    agent.set_destination(WorldVector::new(20.0, 0.0, 0.0));
+    agent.position = WorldVector::ZERO;
+    agent.set_destination(WorldVector::horizontal(20.0, 0.0));
     agent.move_run = true;
     agent.advance_order(1.0, &world);
     assert!((agent.position.x - 5.0).abs() < 1.0e-6);
@@ -168,10 +156,7 @@ fn ai_grenade_schedules_authored_fuse_and_emits_explosion() {
     assert_eq!(agent.combat.grenade_fuse_ticks, 45);
     assert_eq!(agent.combat.grenade_flight_ticks, 30);
     assert!(agent.combat.grenade_target.is_some());
-    assert_eq!(
-        grenade_position(&agent),
-        Some(WorldVector::new(0.0, 0.0, 0.0))
-    );
+    assert_eq!(grenade_position(&agent), Some(WorldVector::ZERO));
     assert!(agent.combat.grenade_velocity.is_some());
 
     assert_eq!(advance_grenade(&mut agent, false, &world, &physics), None);
@@ -207,7 +192,7 @@ fn ai_grenade_ballistic_flight_bounces_off_ground() {
     let mut agent = engaged_agent(5, 10.0, config);
     let ground = CollisionBox {
         min: WorldVector::new(-100.0, -1.0, -100.0),
-        max: WorldVector::new(100.0, 0.0, 100.0),
+        max: WorldVector::horizontal(100.0, 100.0),
     };
     let world = CollisionWorld::from_boxes(&[ground]);
     let physics = GrenadePhysics::default();
@@ -253,7 +238,7 @@ fn ai_grenade_ballistic_flight_bounces_off_wall() {
     };
     let mut agent = engaged_agent(5, 10.0, config);
     let wall = CollisionBox {
-        min: WorldVector::new(2.0, 0.0, -5.0),
+        min: WorldVector::horizontal(2.0, -5.0),
         max: WorldVector::new(3.0, 10.0, 5.0),
     };
     let world = CollisionWorld::from_boxes(&[wall]);
@@ -297,7 +282,7 @@ fn ai_engaged_agent_turns_to_face_detected_target() {
     let mut agent = AiAgent::new(
         1,
         1,
-        WorldVector::new(0.0, 0.0, 0.0),
+        WorldVector::ZERO,
         70.0,
         AiPerception {
             cone_half_angle_degrees: 45.0,
@@ -306,7 +291,7 @@ fn ai_engaged_agent_turns_to_face_detected_target() {
             aim_tolerance_degrees: 15.0,
         },
     );
-    let target = (2, 2, WorldVector::new(10.0, 0.0, 0.0), true);
+    let target = (2, 2, WorldVector::horizontal(10.0, 0.0), true);
 
     assert_eq!(agent.perceive(&[target], 1), Some(2));
     assert!((agent.yaw_degrees - 90.0).abs() < 1.0e-6);

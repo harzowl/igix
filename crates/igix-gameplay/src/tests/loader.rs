@@ -133,7 +133,7 @@ fn load_error_with_objects(calls: Vec<ScriptCall>) -> crate::GameplayError {
     let (_temp, root) = write_root(&files);
     let mission = igix_core::MissionPath::parse("location0/level1").expect("valid mission path");
 
-    GameplaySession::load(&root, &mission, WorldVector::new(0.0, 0.0, 0.0), 0.0)
+    GameplaySession::load(&root, &mission, WorldVector::ZERO, 0.0)
         .expect_err("unknown binding should fail closed")
 }
 
@@ -261,7 +261,7 @@ fn loader_reports_missing_definition_scripts_as_asset_errors() {
 fn gameplay_session_loads_and_steps_synthetic_mission() {
     let (_temp, root) = write_root(&root_files());
     let mission = igix_core::MissionPath::parse("location0/level1").expect("valid mission path");
-    let mut session = GameplaySession::load(&root, &mission, WorldVector::new(0.0, 0.0, 0.0), 0.0)
+    let mut session = GameplaySession::load(&root, &mission, WorldVector::ZERO, 0.0)
         .expect("load gameplay session");
     let frame = session
         .step(

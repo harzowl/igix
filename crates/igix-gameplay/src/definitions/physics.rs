@@ -111,7 +111,7 @@ fn handle_definition(
 
     runtime.state_mut().physics_objects.push(definition);
 
-    Ok(Value::Int { value: 1 })
+    Ok(Value::int(1))
 }
 
 /// Parses one `DefinePhysicsObjType` argument list.

@@ -18,7 +18,7 @@ fn twice_handler(
 fn expression_supports_retail_bitwise_conditional_comma_and_assignment() {
     let mut runtime = ScriptRuntime::new(());
 
-    runtime.set_global_symbol("n", Value::Int { value: 5 });
+    runtime.set_global_symbol("n", Value::int(5));
 
     let selected = runtime
         .evaluate_expression("n > 3 && TRUE ? n * 2 : 0")
@@ -37,7 +37,7 @@ fn expression_supports_retail_bitwise_conditional_comma_and_assignment() {
         .expect("assignment expression");
 
     assert_eq!(assigned, Scalar::Int { value: 5 });
-    assert_eq!(runtime.symbol_value("x"), Some(Value::Int { value: 4 }));
+    assert_eq!(runtime.symbol_value("x"), Some(Value::int(4)));
 }
 
 #[test]
@@ -48,7 +48,7 @@ fn expression_calls_registered_native_and_uses_runtime_symbols() {
         .registry_mut()
         .register_expression_function("Twice", twice_handler)
         .expect("register expression function");
-    runtime.set_global_symbol("count", Value::Int { value: 6 });
+    runtime.set_global_symbol("count", Value::int(6));
 
     let result = runtime
         .evaluate_expression("Twice(count) == 12 && !FALSE")
@@ -68,7 +68,7 @@ fn expression_calls_registered_native_and_uses_runtime_symbols() {
 fn expression_tolerates_trailing_unrecognized_character() {
     let mut runtime = ScriptRuntime::new(());
 
-    runtime.set_global_symbol("Terminal_552.isHacked", Value::Int { value: 1 });
+    runtime.set_global_symbol("Terminal_552.isHacked", Value::int(1));
 
     let value = runtime
         .evaluate_expression("Terminal_552.isHacked`")

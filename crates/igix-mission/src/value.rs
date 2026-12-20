@@ -30,6 +30,24 @@ pub struct OrientationAngles {
     pub third: f32,
 }
 
+impl OrientationAngles {
+    /// Creates a zeroed raw orientation.
+    #[must_use]
+    pub const fn zero() -> Self {
+        Self::yaw(0.0)
+    }
+
+    /// Creates a raw orientation with only the vertical gamma/yaw angle.
+    #[must_use]
+    pub const fn yaw(third: f32) -> Self {
+        Self {
+            first: 0.0,
+            second: 0.0,
+            third,
+        }
+    }
+}
+
 /// Three-channel real colour from an `RGB` field.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ColorRgb {

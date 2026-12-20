@@ -4,8 +4,8 @@ use crate::runtime::startup::hud_text_shadow;
 use bevy::image::Image;
 use bevy::math::{Rect, Vec2};
 use bevy::prelude::{
-    Assets, Commands, Component, Entity, ImageNode, Node, NodeImageMode, PositionType, Query, Res,
-    Text, TextColor, TextFont, UiTargetCamera, Val, Visibility, With, px,
+    Assets, Commands, Component, Entity, ImageNode, Node, NodeImageMode, Query, Res, Text,
+    TextColor, TextFont, UiTargetCamera, Val, Visibility, With, px,
 };
 use bevy::text::{FontSize, FontSource, Justify, TextLayout};
 use bevy::ui::{UiTransform, Val2};
@@ -104,10 +104,7 @@ pub(crate) fn spawn_gameplay_hud(
     commands
         .spawn((
             Node {
-                position_type: PositionType::Absolute,
-                width: Val::Percent(100.0),
-                height: Val::Percent(100.0),
-                ..Node::default()
+                ..crate::ui::full_screen_node()
             },
             UiTargetCamera(camera),
             GameplayHudRoot,
@@ -125,10 +122,9 @@ pub(crate) fn spawn_gameplay_hud(
 /// Spawns the bottom-right active weapon name and ammunition text.
 fn spawn_weapon_text(root: &mut bevy::prelude::ChildSpawnerCommands<'_>, font: FontSource) {
     root.spawn(Node {
-        position_type: PositionType::Absolute,
         right: px(WEAPON_HUD_RIGHT_PX),
         bottom: px(WEAPON_HUD_BOTTOM_PX),
-        ..Node::default()
+        ..crate::ui::absolute_node()
     })
     .with_child((
         Text::new(""),
@@ -157,12 +153,11 @@ fn spawn_health_background(
     root.spawn((
         ImageNode::new(background).with_mode(NodeImageMode::Stretch),
         Node {
-            position_type: PositionType::Absolute,
             left: Val::Percent(HEALTH_X_PERCENT),
             top: Val::Percent(HEALTH_Y_PERCENT),
             width: px(HEALTH_BACKGROUND_WIDTH),
             height: px(HEALTH_BACKGROUND_HEIGHT),
-            ..Node::default()
+            ..crate::ui::absolute_node()
         },
         UiTransform::from_translation(Val2::px(
             -HEALTH_BACKGROUND_WIDTH * 0.5,
@@ -189,12 +184,11 @@ fn spawn_health_fill(
     root.spawn((
         image,
         Node {
-            position_type: PositionType::Absolute,
             left: Val::Percent(HEALTH_X_PERCENT),
             top: Val::Percent(HEALTH_Y_PERCENT),
             width: px(HEALTH_FILL_WIDTH),
             height: px(metrics.height),
-            ..Node::default()
+            ..crate::ui::absolute_node()
         },
         UiTransform::from_translation(Val2::px(metrics.translation.x, metrics.translation.y)),
         Visibility::Inherited,

@@ -343,7 +343,7 @@ fn sound_pair(call: &ScriptCall, callback: &str) -> Result<(bool, f32), Gameplay
 
 /// Builds the recovered zero result returned by configuration commands.
 fn config_result() -> Value {
-    Value::Int { value: 0 }
+    Value::int(0)
 }
 
 /// Converts one config token to its authored label or decimal number.

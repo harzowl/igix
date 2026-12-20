@@ -90,11 +90,9 @@ fn attachment_composition_maps_local_translation_and_rotation() {
             y: 0.0,
             z: 0.0,
         },
-        rotation: SceneRotation::from_raw_angles(OrientationAngles {
-            first: 0.0,
-            second: 0.0,
-            third: std::f32::consts::FRAC_PI_2,
-        }),
+        rotation: SceneRotation::from_raw_angles(OrientationAngles::yaw(
+            std::f32::consts::FRAC_PI_2,
+        )),
     };
     let child = parent.compose(
         RenderPosition {

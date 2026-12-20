@@ -172,15 +172,9 @@ fn weapon_runtime_keeps_negative_clip_unlimited() {
 
 #[test]
 fn ai_perception_team_filter_patrol_and_events_transition() {
-    let mut agent = AiAgent::new(
-        1,
-        1,
-        WorldVector::new(0.0, 0.0, 0.0),
-        0.0,
-        sample_perception(),
-    );
-    let friendly = (2, 1, WorldVector::new(0.0, 0.0, 5.0), true);
-    let enemy = (3, 2, WorldVector::new(0.0, 0.0, 10.0), true);
+    let mut agent = AiAgent::new(1, 1, WorldVector::ZERO, 0.0, sample_perception());
+    let friendly = (2, 1, WorldVector::horizontal(0.0, 5.0), true);
+    let enemy = (3, 2, WorldVector::horizontal(0.0, 10.0), true);
 
     assert_eq!(agent.perceive(&[friendly, enemy], 1), Some(3));
     assert_eq!(agent.state, AiAgentState::Engage);
@@ -200,7 +194,7 @@ fn ai_perception_team_filter_patrol_and_events_transition() {
 
 #[test]
 fn vehicles_trains_turrets_and_gun_mount_step() {
-    let mut car = VehicleBody::new(VehicleKind::Car, WorldVector::new(0.0, 0.0, 0.0), 0.0);
+    let mut car = VehicleBody::new(VehicleKind::Car, WorldVector::ZERO, 0.0);
 
     for _ in 0..30 {
         car.step(1.0, 0.0);
@@ -208,15 +202,12 @@ fn vehicles_trains_turrets_and_gun_mount_step() {
 
     assert!(car.position.z > 1.0);
 
-    let path = vec![
-        WorldVector::new(0.0, 0.0, 0.0),
-        WorldVector::new(100.0, 0.0, 0.0),
-    ];
+    let path = vec![WorldVector::ZERO, WorldVector::horizontal(100.0, 0.0)];
     let mut train = TrainConsist::place(&path, 20.0, 2, 5.0);
 
-    assert_eq!(train.car_positions[0], WorldVector::new(20.0, 0.0, 0.0));
+    assert_eq!(train.car_positions[0], WorldVector::horizontal(20.0, 0.0));
     train.advance(&path, 10.0, 2);
-    assert_eq!(train.car_positions[0], WorldVector::new(30.0, 0.0, 0.0));
+    assert_eq!(train.car_positions[0], WorldVector::horizontal(30.0, 0.0));
 
     let mut turret = TurretMount {
         yaw_degrees: 0.0,
@@ -227,10 +218,7 @@ fn vehicles_trains_turrets_and_gun_mount_step() {
         ammo: 2,
     };
 
-    turret.aim_at(
-        WorldVector::new(0.0, 0.0, 0.0),
-        WorldVector::new(10.0, 10.0, 1.0),
-    );
+    turret.aim_at(WorldVector::ZERO, WorldVector::new(10.0, 10.0, 1.0));
     assert!(turret.yaw_degrees.abs() <= 10.0);
     assert!(turret.fire());
     assert!(turret.fire());
@@ -252,8 +240,8 @@ fn vehicles_trains_turrets_and_gun_mount_step() {
 fn effects_spawn_step_describe_and_expire() {
     let mut effects = EffectRuntime::new();
 
-    effects.spawn_smoke(WorldVector::new(0.0, 0.0, 0.0), 4, 2);
-    effects.spawn_explosion(WorldVector::new(1.0, 0.0, 0.0), 5.0, 4, 2);
+    effects.spawn_smoke(WorldVector::ZERO, 4, 2);
+    effects.spawn_explosion(WorldVector::horizontal(1.0, 0.0), 5.0, 4, 2);
     assert_eq!(effects.particles.len(), 4);
     assert_eq!(effects.descriptors().len(), 5);
     effects.step();
@@ -264,7 +252,7 @@ fn effects_spawn_step_describe_and_expire() {
     assert!(effects.explosions.is_empty());
 
     let burst = ExplosionBurst {
-        position: WorldVector::new(0.0, 0.0, 0.0),
+        position: WorldVector::ZERO,
         radius: 1.0,
         age_ticks: 0,
         age_fraction: 0.0,
@@ -277,7 +265,7 @@ fn effects_spawn_step_describe_and_expire() {
 #[test]
 fn effects_spawn_advance_and_describe_tracers_and_impacts() {
     let mut effects = EffectRuntime::new();
-    let start = WorldVector::new(0.0, 1.0, 0.0);
+    let start = WorldVector::vertical(1.0);
     let end = WorldVector::new(0.0, 1.0, -5.0);
 
     effects.spawn_tracer(start, end, 2);
@@ -322,7 +310,7 @@ fn audio_mixer_enforces_voice_pool_and_spatial_math() {
     for index in 0..32 {
         assert!(mixer.submit(VoiceRequest {
             sound_id: index,
-            position: WorldVector::new(0.0, 0.0, 0.0),
+            position: WorldVector::ZERO,
             base_gain: 1.0,
             pitch: 5.0,
             sample_rate: 22_050,
@@ -332,7 +320,7 @@ fn audio_mixer_enforces_voice_pool_and_spatial_math() {
 
     assert!(!mixer.submit(VoiceRequest {
         sound_id: 99,
-        position: WorldVector::new(0.0, 0.0, 0.0),
+        position: WorldVector::ZERO,
         base_gain: 1.0,
         pitch: 1.0,
         sample_rate: 22_050,
@@ -340,8 +328,8 @@ fn audio_mixer_enforces_voice_pool_and_spatial_math() {
     }));
 
     let mixed = mixer.mix(
-        WorldVector::new(0.0, 0.0, 0.0),
-        WorldVector::new(1.0, 0.0, 0.0),
+        WorldVector::ZERO,
+        WorldVector::horizontal(1.0, 0.0),
         1.0,
         20.0,
     );
@@ -379,7 +367,7 @@ fn stream_ring_prefills_ninety_percent_and_rewinds_loop() {
 fn effects_advance_uses_real_elapsed_time() {
     let mut effects = EffectRuntime::new();
 
-    effects.spawn_smoke(WorldVector::new(0.0, 0.0, 0.0), 1, 30);
+    effects.spawn_smoke(WorldVector::ZERO, 1, 30);
     effects.advance(0.5);
 
     assert_eq!(effects.particles[0].age_ticks, 15);
@@ -390,13 +378,7 @@ fn effects_advance_uses_real_elapsed_time() {
 
 #[test]
 fn ai_firing_cadence_uses_authored_sequence_and_shot_delays() {
-    let mut agent = AiAgent::new(
-        1,
-        1,
-        WorldVector::new(0.0, 0.0, 0.0),
-        0.0,
-        sample_perception(),
-    );
+    let mut agent = AiAgent::new(1, 1, WorldVector::ZERO, 0.0, sample_perception());
 
     agent.state = AiAgentState::Engage;
     agent.ready_to_fire = true;
@@ -435,13 +417,7 @@ fn ai_firing_cadence_uses_authored_sequence_and_shot_delays() {
 
 #[test]
 fn ai_agent_damage_accumulates_health_and_enters_dead_state() {
-    let mut agent = AiAgent::new(
-        7,
-        2,
-        WorldVector::new(0.0, 0.0, 0.0),
-        0.0,
-        sample_perception(),
-    );
+    let mut agent = AiAgent::new(7, 2, WorldVector::ZERO, 0.0, sample_perception());
 
     assert_eq!(agent.health, 1.0);
     assert!(!apply_agent_damage(&mut agent, 0.3));

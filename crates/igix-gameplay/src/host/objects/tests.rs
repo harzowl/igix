@@ -15,8 +15,8 @@ use super::AiTaskKind;
 fn retail_level1_alarm_changes_reach_configured_ai_scripts() {
     let root = DataRoot::open(corpus_root()).expect("corpus root");
     let mission = MissionPath::parse("location0/level1").expect("mission path");
-    let mut session = GameplaySession::load(&root, &mission, WorldVector::new(0.0, 0.0, 0.0), 0.0)
-        .expect("level1 session");
+    let mut session =
+        GameplaySession::load(&root, &mission, WorldVector::ZERO, 0.0).expect("level1 session");
     let index = (0..session.ai.len())
         .find(|index| {
             session
@@ -56,8 +56,8 @@ fn retail_level1_alarm_changes_reach_configured_ai_scripts() {
 fn retail_level7_gunner_script_activates_loaded_stationary_gun() {
     let root = DataRoot::open(corpus_root()).expect("corpus root");
     let mission = MissionPath::parse("location0/level7").expect("mission path");
-    let mut session = GameplaySession::load(&root, &mission, WorldVector::new(0.0, 0.0, 0.0), 0.0)
-        .expect("level7 session");
+    let mut session =
+        GameplaySession::load(&root, &mission, WorldVector::ZERO, 0.0).expect("level7 session");
     let index = (0..session.ai.len())
         .find(|index| {
             session
@@ -107,8 +107,8 @@ fn retail_level7_gunner_script_activates_loaded_stationary_gun() {
 fn retail_level3_alarm_switch_activation_presses_loaded_switch() {
     let root = DataRoot::open(corpus_root()).expect("corpus root");
     let mission = MissionPath::parse("location0/level3").expect("mission path");
-    let mut session = GameplaySession::load(&root, &mission, WorldVector::new(0.0, 0.0, 0.0), 0.0)
-        .expect("level3 session");
+    let mut session =
+        GameplaySession::load(&root, &mission, WorldVector::ZERO, 0.0).expect("level3 session");
     let index = (0..session.ai.len())
         .find(|index| {
             session
@@ -157,8 +157,8 @@ fn retail_level3_alarm_switch_activation_presses_loaded_switch() {
 fn retail_level6_ai_targets_include_fire_task_positions() {
     let root = DataRoot::open(corpus_root()).expect("corpus root");
     let mission = MissionPath::parse("location0/level6").expect("mission path");
-    let session = GameplaySession::load(&root, &mission, WorldVector::new(0.0, 0.0, 0.0), 0.0)
-        .expect("level6 session");
+    let session =
+        GameplaySession::load(&root, &mission, WorldVector::ZERO, 0.0).expect("level6 session");
     let target = session.ai_task_targets.get(&204).expect("target task 204");
     let gun = session
         .ai_task_targets
@@ -177,9 +177,8 @@ fn retail_level1_area_activations_count_loaded_occupants() {
 
     let root = DataRoot::open(corpus_root()).expect("corpus root");
     let mission_path = MissionPath::parse("location0/level1").expect("mission path");
-    let mut session =
-        GameplaySession::load(&root, &mission_path, WorldVector::new(0.0, 0.0, 0.0), 0.0)
-            .expect("level1 session");
+    let mut session = GameplaySession::load(&root, &mission_path, WorldVector::ZERO, 0.0)
+        .expect("level1 session");
 
     session
         .step(

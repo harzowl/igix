@@ -1,6 +1,19 @@
 //! Raw attachment rotation-basis conversion into engine-space quaternions.
 
-use super::SceneRotation;
+use igix_core::RenderPosition;
+
+use super::{SceneRotation, SceneTransform};
+
+impl SceneTransform {
+    /// Creates a placement transform with identity rotation.
+    #[must_use]
+    pub fn from_translation(translation: RenderPosition) -> Self {
+        Self {
+            translation,
+            rotation: SceneRotation::identity(),
+        }
+    }
+}
 
 impl SceneRotation {
     /// Converts a stored raw model attachment rotation basis into engine space.

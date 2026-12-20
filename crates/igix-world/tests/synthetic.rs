@@ -210,15 +210,7 @@ fn assert_model_sections(scene: &WorldScene) {
     assert!(approx(textured.vertices[0].normal.y, 1.0));
     assert!(approx(textured.vertices[0].uv.u, 0.0));
     assert_eq!(textured.vertices[0].secondary_uv, None);
-    assert_eq!(
-        textured.vertices[0].colour,
-        Rgba8 {
-            red: 255,
-            green: 255,
-            blue: 255,
-            alpha: 255,
-        }
-    );
+    assert_eq!(textured.vertices[0].colour, Rgba8::opaque(255, 255, 255));
 
     let untextured = &model.sections[1];
 
@@ -240,13 +232,5 @@ fn assert_model_texture(scene: &WorldScene) {
     assert_eq!(texture.pixels.len(), 4);
     assert!(!texture.has_alpha);
     assert_eq!(texture.sampler, TextureSampler::model());
-    assert_eq!(
-        texture.pixels[0],
-        Rgba8 {
-            red: 255,
-            green: 0,
-            blue: 0,
-            alpha: 255,
-        }
-    );
+    assert_eq!(texture.pixels[0], Rgba8::opaque(255, 0, 0));
 }

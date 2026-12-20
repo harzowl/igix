@@ -40,6 +40,12 @@ pub enum Value {
 }
 
 impl Value {
+    /// Creates a signed 32-bit integer runtime value.
+    #[must_use]
+    pub const fn int(value: i32) -> Self {
+        Self::Int { value }
+    }
+
     /// Returns the runtime kind label used in diagnostics.
     #[must_use]
     pub fn kind_name(&self) -> &'static str {

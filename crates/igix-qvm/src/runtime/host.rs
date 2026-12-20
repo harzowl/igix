@@ -227,10 +227,9 @@ impl<S> ScriptRuntime<S> {
             return Ok(());
         }
 
-        Err(BootstrapError::new(
+        Err(BootstrapError::without_pc(
             BootstrapErrorKind::HostFailure,
             "<runtime>",
-            None,
             "cannot push an unknown symbol scope",
         ))
     }
@@ -238,10 +237,9 @@ impl<S> ScriptRuntime<S> {
     /// Pops the innermost active task scope.
     pub fn pop_scope(&mut self) -> Result<ScopeId, BootstrapError> {
         self.symbols.pop_scope().ok_or_else(|| {
-            BootstrapError::new(
+            BootstrapError::without_pc(
                 BootstrapErrorKind::HostFailure,
                 "<runtime>",
-                None,
                 "no active symbol scope to pop",
             )
         })
@@ -269,8 +267,7 @@ impl<S> ScriptRuntime<S> {
                 .checked_sub(1)
                 .and_then(|prior| instructions.get(prior))
             else {
-                return Err(BootstrapError::new(
-                    BootstrapErrorKind::TypeMismatch,
+                return Err(BootstrapError::type_mismatch(
                     script_path,
                     Some(pc),
                     "CALL has no preceding callback name push",
@@ -278,8 +275,7 @@ impl<S> ScriptRuntime<S> {
             };
 
             if !crate::values::is_literal_push(previous.opcode()) {
-                return Err(BootstrapError::new(
-                    BootstrapErrorKind::TypeMismatch,
+                return Err(BootstrapError::type_mismatch(
                     script_path,
                     Some(pc),
                     "CALL target is not a literal pushed callback name",
@@ -364,10 +360,9 @@ impl<S> VmHost for ScriptRuntime<S> {
 
     fn write_symbol(&mut self, name: &str, value: Value) -> Result<Value, BootstrapError> {
         if self.registry.contains_constant(name) {
-            return Err(BootstrapError::new(
+            return Err(BootstrapError::without_pc(
                 BootstrapErrorKind::ImmutableSymbol,
                 "<runtime>",
-                None,
                 format!("cannot assign read-only script constant '{name}'"),
             ));
         }

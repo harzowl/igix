@@ -91,24 +91,8 @@ fn version_one_sprite_exposes_single_surface_frame() {
 
     let decoded = frame.data().decode_pixels();
 
-    assert_eq!(
-        decoded[0],
-        Rgba8 {
-            red: 255,
-            green: 0,
-            blue: 0,
-            alpha: 255,
-        }
-    );
-    assert_eq!(
-        decoded[1],
-        Rgba8 {
-            red: 0,
-            green: 255,
-            blue: 0,
-            alpha: 255,
-        }
-    );
+    assert_eq!(decoded[0], Rgba8::opaque(255, 0, 0));
+    assert_eq!(decoded[1], Rgba8::opaque(0, 255, 0));
 }
 
 #[test]
@@ -207,16 +191,7 @@ fn version_nine_sprite_reads_per_frame_formats_metrics_and_flags() {
     assert_eq!(frame.bearing_y(), 4);
     assert_eq!(frame.flags(), 0x1234);
     assert_eq!(frame.uv_rect(), SpriteUvRect::FULL);
-    expect_pixels(
-        &container,
-        0,
-        Rgba8 {
-            red: 255,
-            green: 0,
-            blue: 0,
-            alpha: 255,
-        },
-    );
+    expect_pixels(&container, 0, Rgba8::opaque(255, 0, 0));
     assert_eq!(container.frame(1).expect("second").flags(), 7);
     expect_pixels(
         &container,

@@ -200,11 +200,7 @@ pub(super) fn sample_turret(
         let target_yaw = (-delta_z).atan2(delta_x);
         let delta =
             wrap_angle(target_yaw - turret.initial_yaw).clamp(-turret.yaw_limit, turret.yaw_limit);
-        let turn = SceneRotation::from_raw_angles(OrientationAngles {
-            first: 0.0,
-            second: 0.0,
-            third: delta,
-        });
+        let turn = SceneRotation::from_raw_angles(OrientationAngles::yaw(delta));
 
         rotation = turn.combined(placement.initial.rotation);
     }

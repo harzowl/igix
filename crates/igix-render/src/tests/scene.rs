@@ -210,15 +210,7 @@ fn scene_with_neighbouring_model_textures() -> RenderSceneData {
         name: "neighbor".to_owned(),
         width: 2,
         height: 2,
-        pixels: vec![
-            Rgba8 {
-                red: 255,
-                green: 255,
-                blue: 255,
-                alpha: 255,
-            };
-            4
-        ],
+        pixels: vec![Rgba8::opaque(255, 255, 255); 4],
         sampler: TextureSampler::model(),
         has_alpha: false,
     };
@@ -247,15 +239,7 @@ fn assert_mip_colour(data: &[u8], offset: usize, x: usize, y: usize, expected: [
 fn lit_model_batches_ignore_baked_terrain_fallback_colours() {
     let mut world = fixture::synthetic_scene();
     let baseline = RenderSceneData::from_world(&world);
-    let baked = vec![
-        Rgba8 {
-            red: 64,
-            green: 96,
-            blue: 128,
-            alpha: 255,
-        };
-        6
-    ];
+    let baked = vec![Rgba8::opaque(64, 96, 128); 6];
 
     world.placements[0].baked_vertex_colours = Some(baked.clone());
     world.placements[1].baked_vertex_colours = Some(baked);

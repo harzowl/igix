@@ -121,11 +121,7 @@ fn collect_fences(mission: &MissionData, instances: &mut Vec<StaticObjectInstanc
             raw_task_index: fence.header.raw_task_index,
             model_name: fence.model.clone(),
             position: fence.position,
-            orientation: OrientationAngles {
-                first: 0.0,
-                second: 0.0,
-                third: fence.gamma,
-            },
+            orientation: OrientationAngles::yaw(fence.gamma),
         });
     }
 }
@@ -187,11 +183,7 @@ fn collect_explode_objects(mission: &MissionData, instances: &mut Vec<StaticObje
 fn collect_security_cameras(mission: &MissionData, instances: &mut Vec<StaticObjectInstance>) {
     for camera in &mission.security_cameras {
         let raw_task_index = camera.header.raw_task_index;
-        let holder_orientation = OrientationAngles {
-            first: 0.0,
-            second: 0.0,
-            third: camera.holder_gamma,
-        };
+        let holder_orientation = OrientationAngles::yaw(camera.holder_gamma);
         let camera_orientation = OrientationAngles {
             first: camera.camera_alpha,
             second: 0.0,

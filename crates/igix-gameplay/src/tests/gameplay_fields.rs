@@ -85,11 +85,7 @@ pub(crate) fn gameplay_orientation(name: &str) -> crate::mission::GameplayField 
         name,
         "Real32x9",
         crate::mission::GameplayFieldValue::Orientation {
-            value: igix_mission::OrientationAngles {
-                first: 0.0,
-                second: 0.0,
-                third: 0.0,
-            },
+            value: igix_mission::OrientationAngles::zero(),
         },
     )
 }

@@ -2,7 +2,7 @@
 
 use igix_core::read_u32_le;
 
-use crate::error::{MefError, MefErrorKind};
+use crate::error::MefError;
 use crate::types::{MefChunk, MefChunkKind};
 
 /// Fixed byte stride of one `CVTX` collision vertex record.
@@ -110,7 +110,7 @@ fn part_count(
     let count = vertices.len().max(triangles.len()).max(materials.len());
 
     if count > MAX_COLLISION_PARTS {
-        return Err(MefError::new(MefErrorKind::InvalidCollision, 0));
+        return Err(MefError::invalid_collision(0));
     }
 
     Ok(count)
@@ -148,7 +148,7 @@ fn optional_payload<'a>(chunk: Option<&MefChunk<'a>>) -> Result<&'a [u8], MefErr
 /// Parses `CVTX` 16-byte collision vertices.
 fn parse_vertices(payload: &[u8]) -> Result<Vec<MefCollisionVertex>, MefError> {
     if !payload.len().is_multiple_of(COLLISION_VERTEX_STRIDE) {
-        return Err(MefError::new(MefErrorKind::InvalidCollision, 0));
+        return Err(MefError::invalid_collision(0));
     }
 
     let (records, _) = payload.as_chunks::<COLLISION_VERTEX_STRIDE>();
@@ -168,7 +168,7 @@ fn parse_vertices(payload: &[u8]) -> Result<Vec<MefCollisionVertex>, MefError> {
 /// Parses `CFCE` 8-byte collision triangles.
 fn parse_triangles(payload: &[u8]) -> Result<Vec<MefCollisionTriangle>, MefError> {
     if !payload.len().is_multiple_of(COLLISION_TRIANGLE_STRIDE) {
-        return Err(MefError::new(MefErrorKind::InvalidCollision, 0));
+        return Err(MefError::invalid_collision(0));
     }
 
     let (records, _) = payload.as_chunks::<COLLISION_TRIANGLE_STRIDE>();
@@ -189,7 +189,7 @@ fn parse_triangles(payload: &[u8]) -> Result<Vec<MefCollisionTriangle>, MefError
 /// Parses `CMAT` 12-byte collision material records.
 fn parse_materials(payload: &[u8]) -> Result<Vec<MefCollisionMaterial>, MefError> {
     if !payload.len().is_multiple_of(COLLISION_MATERIAL_STRIDE) {
-        return Err(MefError::new(MefErrorKind::InvalidCollision, 0));
+        return Err(MefError::invalid_collision(0));
     }
 
     let (records, _) = payload.as_chunks::<COLLISION_MATERIAL_STRIDE>();
@@ -219,7 +219,7 @@ fn validate_part(part: &MefCollisionPart) -> Result<(), MefError> {
             .any(|index| usize::from(*index) >= part.vertices.len())
             || usize::from(triangle.material) >= part.materials.len()
         {
-            return Err(MefError::new(MefErrorKind::InvalidCollision, 0));
+            return Err(MefError::invalid_collision(0));
         }
     }
 
@@ -230,7 +230,7 @@ fn validate_part(part: &MefCollisionPart) -> Result<(), MefError> {
 fn read_u16(bytes: &[u8], offset: usize) -> Result<u16, MefError> {
     let slice = bytes
         .get(offset..offset + 2)
-        .ok_or_else(|| MefError::new(MefErrorKind::InvalidCollision, offset))?;
+        .ok_or_else(|| MefError::invalid_collision(offset))?;
 
     Ok(u16::from_le_bytes([slice[0], slice[1]]))
 }
@@ -242,8 +242,7 @@ fn read_i16(bytes: &[u8], offset: usize) -> Result<i16, MefError> {
 
 /// Reads one little-endian `f32` from four bytes.
 fn read_f32(bytes: &[u8], offset: usize) -> Result<f32, MefError> {
-    let bits = read_u32_le(bytes, offset)
-        .ok_or_else(|| MefError::new(MefErrorKind::InvalidCollision, offset))?;
+    let bits = read_u32_le(bytes, offset).ok_or_else(|| MefError::invalid_collision(offset))?;
 
     Ok(f32::from_bits(bits))
 }

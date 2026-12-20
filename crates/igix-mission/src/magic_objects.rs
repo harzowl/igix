@@ -201,7 +201,7 @@ mod tests {
             Value::Identifier {
                 name: "TASKTYPE_LADDER".to_owned(),
             },
-            Value::Int { value: 3 },
+            Value::int(3),
         ]);
         let extracted = [parse_magic_object(&valid).expect("valid definition")];
 
@@ -209,7 +209,7 @@ mod tests {
         assert_eq!(extracted[0].part_name, "400_17_1");
         assert_eq!(extracted[0].model_name, "400_17_1");
         assert_eq!(extracted[0].task_type, "TASKTYPE_LADDER");
-        assert_eq!(extracted[0].parameters, vec![Value::Int { value: 3 }]);
+        assert_eq!(extracted[0].parameters, vec![Value::int(3)]);
 
         let short = magic_call(vec![Value::String {
             text: "only".to_owned(),

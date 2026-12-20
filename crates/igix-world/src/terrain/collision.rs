@@ -211,11 +211,7 @@ impl TerrainCollider {
             index: 1,
             level: 0,
             orientation: 0,
-            center_raw: RawPosition {
-                x: 0.0,
-                y: 0.0,
-                z: 0.0,
-            },
+            center_raw: RawPosition::ZERO,
         };
         let mut probe = TerrainProbe {
             segment,

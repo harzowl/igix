@@ -49,6 +49,25 @@ pub struct SceneTexture {
 }
 
 impl SceneTexture {
+    /// Creates a texture without an explicit source alpha channel.
+    #[must_use]
+    pub fn without_alpha(
+        name: String,
+        width: u32,
+        height: u32,
+        pixels: Vec<Rgba8>,
+        sampler: TextureSampler,
+    ) -> Self {
+        Self {
+            name,
+            width,
+            height,
+            pixels,
+            sampler,
+            has_alpha: false,
+        }
+    }
+
     /// Reads one pixel by row-major coordinates, or `None` outside bounds.
     #[must_use]
     pub fn pixel(&self, x: u32, y: u32) -> Option<Rgba8> {
@@ -126,14 +145,13 @@ pub(crate) fn decode_terrain_atlas(
         let data = block.data();
         let pixels = data.decode_pixels();
 
-        textures.push(SceneTexture {
-            name: format!("terrain/texture_{}", block.index()),
-            width: u32::from(data.width()),
-            height: u32::from(data.height()),
+        textures.push(SceneTexture::without_alpha(
+            format!("terrain/texture_{}", block.index()),
+            u32::from(data.width()),
+            u32::from(data.height()),
             pixels,
             sampler,
-            has_alpha: false,
-        });
+        ));
     }
 
     Ok(textures)
@@ -168,14 +186,13 @@ pub(crate) fn build_lightmap_texture(
         pixels.push(mapped);
     }
 
-    Ok(SceneTexture {
-        name: format!("terrain/lightmap_{index}"),
-        width: chunk.dimension(),
-        height: chunk.dimension(),
+    Ok(SceneTexture::without_alpha(
+        format!("terrain/lightmap_{index}"),
+        chunk.dimension(),
+        chunk.dimension(),
         pixels,
         sampler,
-        has_alpha: false,
-    })
+    ))
 }
 
 /// Reports whether the LOOP format stores a meaningful alpha channel.

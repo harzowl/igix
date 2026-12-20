@@ -145,7 +145,7 @@ fn level1_mission_gameplay_projection_preserves_all_tasks() {
 fn level1_gameplay_session_builds_and_steps() {
     let data_root = DataRoot::open(corpus_root()).expect("open corpus root");
     let mission_path = MissionPath::parse("location0/level1").expect("mission path");
-    let spawn_point = WorldVector::new(1.0, 0.0, 2.0);
+    let spawn_point = WorldVector::horizontal(1.0, 2.0);
     let mut gameplay =
         igix_gameplay::GameplaySession::load(&data_root, &mission_path, spawn_point, 45.0)
             .expect("load gameplay session");
@@ -187,7 +187,7 @@ fn dispatch_all_agent_events(
     for agent_index in 0..gameplay.ai_script_count() {
         for event_type in events {
             let actions = gameplay
-                .dispatch_ai_event(agent_index, *event_type, WorldVector::new(3.0, 0.0, 4.0))
+                .dispatch_ai_event(agent_index, *event_type, WorldVector::horizontal(3.0, 4.0))
                 .expect("dispatch AI script event");
 
             total_actions += actions.len();
@@ -202,7 +202,7 @@ fn dispatch_all_agent_events(
 fn level1_ai_scripts_dispatch_every_event_type() {
     let data_root = DataRoot::open(corpus_root()).expect("open corpus root");
     let mission_path = MissionPath::parse("location0/level1").expect("mission path");
-    let spawn = WorldVector::new(1.0, 0.0, 2.0);
+    let spawn = WorldVector::horizontal(1.0, 2.0);
     let mut gameplay = GameplaySession::load(&data_root, &mission_path, spawn, 45.0)
         .expect("load gameplay session");
     let total_actions = dispatch_all_agent_events(&mut gameplay, &all_ai_events());
@@ -251,7 +251,7 @@ fn all_location_missions_load_and_dispatch_ai_events() {
         let mut gameplay = GameplaySession::load(
             &data_root,
             &mission_path,
-            WorldVector::new(1.0, 0.0, 2.0),
+            WorldVector::horizontal(1.0, 2.0),
             45.0,
         )
         .unwrap_or_else(|error| panic!("level{level}: {error}"));

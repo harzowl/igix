@@ -59,7 +59,7 @@ impl ModelLighting {
         let ambient = if lighting_enabled {
             self.ambient
         } else {
-            Vec4::new(1.0, 1.0, 1.0, 0.0)
+            crate::vectors::vec4_rgb(1.0, 1.0, 1.0)
         };
         let mut direction = self.light_direction;
 
@@ -83,12 +83,11 @@ impl ModelLighting {
             light_front: self.light_front,
             light_back: self.light_back,
             fog_colour: self.fog_colour,
-            fog: Vec4::new(self.fog_rate, fog_enabled, 0.0, 0.0),
-            alpha: Vec4::new(
+            fog: crate::vectors::vec4_xy(self.fog_rate, fog_enabled),
+            alpha: crate::vectors::vec4_xyz(
                 alpha_threshold,
                 alpha_enabled,
                 if state.two_stage_texture { 1.0 } else { 0.0 },
-                0.0,
             ),
             lightmap: Vec4::ZERO,
         }

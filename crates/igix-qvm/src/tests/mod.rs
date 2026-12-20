@@ -106,7 +106,7 @@ fn call_records_typed_arguments_and_preserves_script_pc() {
 
     assert_eq!(summary.callbacks_recorded, 1);
     assert!(summary.instructions_executed > 0);
-    assert_eq!(summary.result, Value::Int { value: 0 });
+    assert_eq!(summary.result, Value::int(0));
     assert_eq!(host.recorded_calls().len(), 1);
 
     let call = &host.recorded_calls()[0];
@@ -115,7 +115,7 @@ fn call_records_typed_arguments_and_preserves_script_pc() {
     assert_eq!(call.pc, 2);
     assert_eq!(call.name, "DefineMission");
     assert_eq!(call.arguments.len(), 4);
-    assert_eq!(call.arguments[0], Value::Int { value: 7 });
+    assert_eq!(call.arguments[0], Value::int(7));
     assert_eq!(call.arguments[1], Value::Float { value: 2.5 });
     assert_eq!(
         call.arguments[2],
@@ -169,12 +169,12 @@ fn minus_branches_and_empty_break_return_numeric_values() {
     let negative_int = parse_fixture(&[0x03, 5, 0x2c, 0x00], &[], &[]);
     let (result, _) = execute(&negative_int, "test/int.qvm", ExecutionLimits::default());
 
-    assert_eq!(result.expect("int run").result, Value::Int { value: -5 });
+    assert_eq!(result.expect("int run").result, Value::int(-5));
 
     let skip = parse_fixture(&[0x14, 5, 0, 0, 0, 0x15, 0, 0, 0, 0, 0x00], &[], &[]);
     let (result, _) = execute(&skip, "test/branch.qvm", ExecutionLimits::default());
 
-    assert_eq!(result.expect("branch run").result, Value::Int { value: 0 });
+    assert_eq!(result.expect("branch run").result, Value::int(0));
 }
 
 #[test]
@@ -265,7 +265,7 @@ fn scalar_arithmetic_comparisons_and_string_concatenation_execute() {
     let add = parse_fixture(&[0x03, 6, 0x03, 7, 0x19, 0x00], &[], &[]);
     let (result, _) = execute(&add, "test/add.qvm", ExecutionLimits::default());
 
-    assert_eq!(result.expect("int add").result, Value::Int { value: 13 });
+    assert_eq!(result.expect("int add").result, Value::int(13));
 
     let multiply = parse_fixture(&[0x05, 0, 0, 0x40, 0x40, 0x03, 3, 0x1b, 0x00], &[], &[]);
     let (result, _) = execute(&multiply, "test/mul.qvm", ExecutionLimits::default());
@@ -278,7 +278,7 @@ fn scalar_arithmetic_comparisons_and_string_concatenation_execute() {
     let compare = parse_fixture(&[0x03, 4, 0x03, 7, 0x26, 0x00], &[], &[]);
     let (result, _) = execute(&compare, "test/lt.qvm", ExecutionLimits::default());
 
-    assert_eq!(result.expect("int lt").result, Value::Int { value: 1 });
+    assert_eq!(result.expect("int lt").result, Value::int(1));
 
     let concat = parse_fixture(&[0x07, b'a', 0, 0x07, b'b', 0, 0x19, 0x00], &[], &[]);
     let (result, _) = execute(&concat, "test/concat.qvm", ExecutionLimits::default());
@@ -293,7 +293,7 @@ fn scalar_arithmetic_comparisons_and_string_concatenation_execute() {
     let logical = parse_fixture(&[0x10, 0x10, 0x22, 0x00], &[], &[]);
     let (result, _) = execute(&logical, "test/land.qvm", ExecutionLimits::default());
 
-    assert_eq!(result.expect("logical and").result, Value::Int { value: 1 });
+    assert_eq!(result.expect("logical and").result, Value::int(1));
 
     let divide = parse_fixture(&[0x03, 9, 0x0f, 0x1c, 0x00], &[], &[]);
     let error = expect_error(&divide, ExecutionLimits::default());
@@ -313,7 +313,7 @@ fn conditional_branches_and_jsr_ret_execute() {
     );
     let (result, _) = execute(&false_branch, "test/bf.qvm", ExecutionLimits::default());
 
-    assert_eq!(result.expect("bf").result, Value::Int { value: 5 });
+    assert_eq!(result.expect("bf").result, Value::int(5));
 
     // JSR over a return block: PUSH 7; JSR +4; BRA +2; PUSH 3; RET ... simpler:
     // PUSH 7; JSR +1? use layout: 0: PUSH 7, 2: JSR +4, 7: BRK, 8: PUSH 1, 10: ADD, 11: RET
@@ -325,12 +325,12 @@ fn conditional_branches_and_jsr_ret_execute() {
     );
     let (result, _) = execute(&jsr, "test/jsr.qvm", ExecutionLimits::default());
 
-    assert_eq!(result.expect("jsr").result, Value::Int { value: 8 });
+    assert_eq!(result.expect("jsr").result, Value::int(8));
 
     let blk = parse_fixture(&[0x2f, 2, 0, 0, 0, 0xaa, 0xbb, 0x0f, 0x00], &[], &[]);
     let (result, _) = execute(&blk, "test/blk.qvm", ExecutionLimits::default());
 
-    assert_eq!(result.expect("blk").result, Value::Int { value: 0 });
+    assert_eq!(result.expect("blk").result, Value::int(0));
 }
 
 #[test]
@@ -339,8 +339,8 @@ fn assign_writes_and_reads_script_symbols() {
     let bytes = parse_fixture(&[0x0d, 0, 0x03, 41, 0x2a, 0x0d, 0, 0x2b, 0x00], &["x"], &[]);
     let (result, host) = execute(&bytes, "test/assign.qvm", ExecutionLimits::default());
 
-    assert_eq!(result.expect("assign").result, Value::Int { value: 41 });
-    assert_eq!(host.symbol_value("x"), Some(Value::Int { value: 41 }));
+    assert_eq!(result.expect("assign").result, Value::int(41));
+    assert_eq!(host.symbol_value("x"), Some(Value::int(41)));
 
     let unknown = parse_fixture(&[0x0d, 0, 0x2b, 0x00], &["missing"], &[]);
     let error = expect_error(&unknown, ExecutionLimits::default());
@@ -374,10 +374,10 @@ impl crate::VmHost for LazyHost {
 
             self.order.push(format!("arg0={first}"));
 
-            return Ok(Value::Int { value: 1 });
+            return Ok(Value::int(1));
         }
 
-        Ok(Value::Int { value: 0 })
+        Ok(Value::int(0))
     }
 
     fn read_symbol(&mut self, _name: &str) -> Result<Option<Value>, BootstrapError> {

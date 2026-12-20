@@ -59,9 +59,8 @@ fn retail_scamera_detects_observer_inside_cone() {
             .into_iter()
             .find(|pose| pose.task_id == 1301)
             .expect("camera 1301");
-        let forward = WorldVector::new(
+        let forward = WorldVector::horizontal(
             f64::from(pose.yaw_radians.cos()),
-            0.0,
             f64::from(-pose.yaw_radians.sin()),
         );
 
@@ -120,9 +119,8 @@ fn retail_navigation_graphs_and_object_models_are_wired_in_session() {
     let root = DataRoot::open(corpus_root()).expect("open corpus root");
     let mission_path = MissionPath::parse("location0/level1").expect("mission path");
     let mission = load_mission(&root, &mission_path).expect("load level1");
-    let mut session =
-        GameplaySession::load(&root, &mission_path, WorldVector::new(0.0, 0.0, 0.0), 0.0)
-            .expect("level1 session");
+    let mut session = GameplaySession::load(&root, &mission_path, WorldVector::ZERO, 0.0)
+        .expect("level1 session");
     let navigation = session.navigation();
 
     assert_eq!(navigation.graph_count(), mission.ai_graph_tasks.len());
@@ -164,9 +162,13 @@ fn retail_guard_generators_spawn_and_reset_agents() {
     assert_eq!(spawned, 4);
     assert_eq!(script_integer(&generators, "GuardGenerator_600.nSpawns"), 1);
 
-    let mut session =
-        GameplaySession::load(&root, &mission_path, WorldVector::new(1.0, 0.0, 2.0), 45.0)
-            .expect("level4 session");
+    let mut session = GameplaySession::load(
+        &root,
+        &mission_path,
+        WorldVector::horizontal(1.0, 2.0),
+        45.0,
+    )
+    .expect("level4 session");
     let initially_living = session.living_ai();
 
     session
@@ -182,8 +184,7 @@ fn level1_session() -> GameplaySession {
     let root = DataRoot::open(corpus_root()).expect("open corpus root");
     let mission_path = MissionPath::parse("location0/level1").expect("mission path");
 
-    GameplaySession::load(&root, &mission_path, WorldVector::new(0.0, 0.0, 0.0), 0.0)
-        .expect("level1 session")
+    GameplaySession::load(&root, &mission_path, WorldVector::ZERO, 0.0).expect("level1 session")
 }
 
 #[test]
