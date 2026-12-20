@@ -116,6 +116,9 @@ pub(super) struct AiScriptHost {
     /// Stationary-gun task id configured by scripts.
     pub(super) gunner_id: i32,
 
+    /// Whether the configured stationary-gun task is currently occupied.
+    pub(super) gunner_status: i32,
+
     /// Configured death animation clip id.
     pub(super) death_animation: i32,
 
@@ -185,6 +188,7 @@ impl AiScriptHost {
             alarm_access: 0,
             alarm_control_status: 0,
             gunner_id: -1,
+            gunner_status: 0,
             death_animation: -1,
             invulnerability: 0,
             instant_death: false,
@@ -237,6 +241,13 @@ impl AiScriptHost {
     pub(super) fn set_alarm_control_status(&mut self, control_id: i32, active: bool) {
         if self.alarm_control_id == control_id {
             self.alarm_control_status = i32::from(active);
+        }
+    }
+
+    /// Updates the gunner occupancy status observed by script query callbacks.
+    pub(super) fn set_gunner_status(&mut self, gunner_id: i32, active: bool) {
+        if self.gunner_id == gunner_id {
+            self.gunner_status = i32::from(active);
         }
     }
 

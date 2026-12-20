@@ -59,6 +59,15 @@ pub struct AiAgent {
     /// Optional movement destination supplied by a script action.
     pub destination: Option<WorldVector>,
 
+    /// Script task id waiting for the agent to arrive and activate.
+    pub activation_task_id: Option<i32>,
+
+    /// Render-local position of the pending activation target.
+    pub activation_position: Option<WorldVector>,
+
+    /// Stationary-gun task id currently occupied by the agent.
+    pub gunner_task_id: Option<i32>,
+
     /// Remaining scripted fire aim ticks.
     pub fire_aim_ticks: i32,
 
@@ -130,6 +139,9 @@ impl AiAgent {
             soldier_raw_task_index: None,
             ai_task_id: -1,
             destination: None,
+            activation_task_id: None,
+            activation_position: None,
+            gunner_task_id: None,
             fire_aim_ticks: 0,
             fire_target_node: None,
             graph_id: -1,
@@ -183,6 +195,9 @@ impl AiAgent {
         self.ready_to_fire = false;
         self.animation_clip_id = -1;
         self.destination = None;
+        self.activation_task_id = None;
+        self.activation_position = None;
+        self.gunner_task_id = None;
         self.fire_aim_ticks = 0;
         self.fire_target_node = None;
         self.path_nodes.clear();
@@ -195,17 +210,6 @@ impl AiAgent {
         self.script_invulnerability = 0;
         self.script_instant_death = false;
         self.death_animation_id = -1;
-    }
-
-    /// Marks the agent dead and applies any scripted death animation clip.
-    pub fn enter_dead(&mut self) {
-        self.state = AiAgentState::Dead;
-        self.ready_to_fire = false;
-        self.clear_route();
-
-        if self.death_animation_id >= 0 {
-            self.animation_clip_id = self.death_animation_id;
-        }
     }
 
     /// Stores one script-supplied movement destination.
