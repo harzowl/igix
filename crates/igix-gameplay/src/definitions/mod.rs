@@ -100,6 +100,36 @@ pub struct GameplayDefinitions {
     pub physics_objects: Vec<PhysicsObjectDefinition>,
 }
 
+impl GameplayDefinitions {
+    /// Finds one loaded weapon definition by authored script constant.
+    #[must_use]
+    pub fn weapon_by_script_constant(&self, script_constant: &str) -> Option<&WeaponDefinition> {
+        let constant = script_constant.trim();
+
+        if constant.is_empty() {
+            return None;
+        }
+
+        self.weapons
+            .iter()
+            .find(|weapon| weapon.script_constant.trim().eq_ignore_ascii_case(constant))
+    }
+
+    /// Finds one loaded ammunition record by authored script constant.
+    #[must_use]
+    pub fn ammo_by_script_constant(&self, script_constant: &str) -> Option<&AmmoDefinition> {
+        let constant = script_constant.trim();
+
+        if constant.is_empty() {
+            return None;
+        }
+
+        self.ammo
+            .iter()
+            .find(|ammo| ammo.script_constant.trim().eq_ignore_ascii_case(constant))
+    }
+}
+
 /// Builds the shared definition runtime with all native callback bindings.
 pub(crate) fn definition_runtime() -> Result<DefinitionRuntime, GameplayError> {
     let mut runtime = ScriptRuntime::new(DefinitionState::default());

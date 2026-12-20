@@ -5,7 +5,7 @@ use igix_mission::MissionData;
 use crate::definitions::GameplayDefinitions;
 use crate::error::GameplayError;
 use crate::player::{PlayerInput, WeaponHud};
-use crate::systems::{Inventory, WeaponRuntime, tick_weapon};
+use crate::systems::{Inventory, WeaponRuntime, tick_weapon, weapon_runtime};
 
 use super::GameplaySession;
 use super::player_fire::weapon_fire_supported;
@@ -49,6 +49,45 @@ impl PlayerCombat {
             active_category: None,
             category_cursors: [0; 9],
         })
+    }
+
+    /// Adds reserve ammunition to the shared inventory.
+    pub(super) fn add_ammo(&mut self, ammo_id: i32, amount: i32) {
+        self.inventory.add_ammo(ammo_id, amount);
+    }
+
+    /// Grants one picked-up weapon, adding reserve ammo when it is already owned.
+    pub(super) fn collect_weapon(
+        &mut self,
+        definitions: &GameplayDefinitions,
+        weapon: &crate::definitions::WeaponDefinition,
+    ) {
+        if self
+            .weapons
+            .iter()
+            .any(|runtime| runtime.weapon_id == weapon.weapon_id)
+        {
+            if let Some(ammo) = ammo_for_weapon(definitions, weapon) {
+                self.inventory
+                    .add_ammo(ammo.ammo_id, weapon.rounds_per_clip.max(0));
+            }
+
+            return;
+        }
+
+        self.weapons.push(weapon_runtime(weapon));
+
+        if self.active_index.is_none() {
+            self.active_index = Some(self.weapons.len() - 1);
+        }
+    }
+
+    /// Reports whether the player currently owns one loaded weapon id.
+    #[cfg(test)]
+    pub(super) fn owns_weapon(&self, weapon_id: i32) -> bool {
+        self.weapons
+            .iter()
+            .any(|runtime| runtime.weapon_id == weapon_id)
     }
 
     /// Returns the active weapon runtime state.

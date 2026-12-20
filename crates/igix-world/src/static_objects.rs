@@ -9,6 +9,7 @@ mod train;
 mod tests;
 
 use igix_core::RawPosition;
+use igix_gameplay::definitions::GameplayDefinitions;
 use igix_mission::{
     MissionData, ObjectPosition, OrientationAngles, StaticModelKind, TaskTree,
     ordered_spline_waypoints,
@@ -236,6 +237,49 @@ fn push_model(
     }
 }
 
+/// Collects gun and ammo pickup placements resolved from loaded definitions.
+pub(crate) fn collect_pickup_instances(
+    mission: &MissionData,
+    definitions: Option<&GameplayDefinitions>,
+) -> Vec<StaticObjectInstance> {
+    let Some(definitions) = definitions else {
+        return Vec::new();
+    };
+    let mut instances = Vec::new();
+
+    for pickup in &mission.gun_pickups {
+        let Some(weapon) = definitions.weapon_by_script_constant(&pickup.weapon_id) else {
+            continue;
+        };
+
+        push_model(
+            &mut instances,
+            PlacementKind::GunPickup,
+            pickup.header.raw_task_index,
+            weapon.gun_model.trim(),
+            pickup.position,
+            pickup.orientation,
+        );
+    }
+
+    for pickup in &mission.ammo_pickups {
+        let Some(ammo) = definitions.ammo_by_script_constant(&pickup.ammo_id) else {
+            continue;
+        };
+
+        push_model(
+            &mut instances,
+            PlacementKind::AmmoPickup,
+            pickup.header.raw_task_index,
+            ammo.pickup_model.trim(),
+            pickup.position,
+            pickup.orientation,
+        );
+    }
+
+    instances
+}
+
 /// Counts additional static object, spline segment and wire placements.
 pub(crate) fn placement_kind_counts(model_load: &crate::model::ModelLoad) -> (usize, usize, usize) {
     let mut static_objects = 0;
@@ -256,6 +300,8 @@ pub(crate) fn placement_kind_counts(model_load: &crate::model::ModelLoad) -> (us
             | PlacementKind::Cabinet
             | PlacementKind::Elevator
             | PlacementKind::GenericPickup
+            | PlacementKind::GunPickup
+            | PlacementKind::AmmoPickup
             | PlacementKind::GenericTba
             | PlacementKind::PlaceExplosiveTba
             | PlacementKind::Radio

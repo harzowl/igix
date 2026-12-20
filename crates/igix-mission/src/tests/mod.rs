@@ -11,6 +11,7 @@ mod failures;
 mod loader;
 mod motion;
 mod static_objects;
+mod weapons;
 
 fn int(value: i32) -> Value {
     Value::Int { value }

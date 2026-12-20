@@ -6,6 +6,7 @@ use super::Builder;
 use crate::error::MissionError;
 use crate::gun::{extract_add_ammo, extract_gun, is_gun_task_type};
 use crate::patrol::{extract_human_ai, extract_patrol_command, extract_patrol_path};
+use crate::pickup::{extract_ammo_pickup, extract_gun_pickup};
 use crate::static_objects::{
     StaticModelKind, extract_ai_gun_holder, extract_explode_object, extract_fence,
     extract_rotating_object, extract_security_camera, extract_simple_static_model,
@@ -32,6 +33,8 @@ impl Builder {
 
         match type_name {
             "AddAmmo" => self.add_ammo.push(extract_add_ammo(call, header)?),
+            "GunPickup" => self.gun_pickups.push(extract_gun_pickup(call, header)?),
+            "AmmoPickup" => self.ammo_pickups.push(extract_ammo_pickup(call, header)?),
             "Fence" => self.fences.push(extract_fence(call, header)?),
             "Wire" => self.wires.push(extract_wire(call, header)?),
             "Switch" => self.switches.push(extract_switch(call, header)?),

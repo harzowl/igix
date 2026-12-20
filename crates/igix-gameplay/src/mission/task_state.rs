@@ -101,7 +101,7 @@ fn simple_state_fields(type_name: &str) -> Option<&'static [&'static str]> {
         "ControlsMenu" => &["isReset", "nOffset"],
         "ExplodeObject" => &["isExploded"],
         "Generator" => &["isExploded", "isOn"],
-        "GenericPickup" | "GunPickup" => &["isPickedUp"],
+        "GenericPickup" | "GunPickup" | "AmmoPickup" => &["isPickedUp"],
         "Radio" => &["isExploded", "isOn"],
         _ => return None,
     };

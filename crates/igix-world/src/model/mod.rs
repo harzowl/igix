@@ -111,6 +111,12 @@ pub enum PlacementKind {
     /// Static `GenericPickup` task model.
     GenericPickup,
 
+    /// Static `GunPickup` task model derived from its weapon definition.
+    GunPickup,
+
+    /// Static `AmmoPickup` task model derived from its ammo definition.
+    AmmoPickup,
+
     /// Static `GenericTBA` task model.
     GenericTba,
 
@@ -172,6 +178,8 @@ impl PlacementKind {
                 | Self::HumanSoldierFemale
                 | Self::HumanSoldierRpg
                 | Self::EnemyWeapon
+                | Self::GunPickup
+                | Self::AmmoPickup
                 | Self::Car
                 | Self::Heli
                 | Self::Plane

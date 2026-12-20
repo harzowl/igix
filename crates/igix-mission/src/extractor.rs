@@ -194,6 +194,12 @@ pub struct MissionData {
     /// Typed `AddAmmo` child task records in task order.
     pub add_ammo: Vec<crate::AddAmmoRecord>,
 
+    /// Typed `GunPickup` task records in task order.
+    pub gun_pickups: Vec<crate::GunPickupRecord>,
+
+    /// Typed `AmmoPickup` task records in task order.
+    pub ammo_pickups: Vec<crate::AmmoPickupRecord>,
+
     /// Typed `AIGraph` task metadata in task order.
     pub ai_graph_tasks: Vec<crate::AiGraphTaskRecord>,
 

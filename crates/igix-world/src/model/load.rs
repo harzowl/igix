@@ -146,6 +146,48 @@ impl ModelTables {
     }
 }
 
+/// Loads base mission placements into fresh model tables.
+fn load_base_placements(
+    mission: &MissionData,
+    catalog: &MtpCatalog,
+    store: &ResourceStore,
+    origin_engine: EnginePosition,
+) -> Result<ModelTables, WorldError> {
+    let mut pending = placement::collect_pending_placements(mission);
+
+    pending.sort_by_key(|entry| entry.raw_task_index);
+
+    let character_rigs = collect_character_rigs(mission);
+    let mut tables = ModelTables::new(pending.len(), character_rigs);
+
+    for entry in pending {
+        push_placement(&mut tables, entry, catalog, store, origin_engine)?;
+    }
+
+    Ok(tables)
+}
+
+/// Resolves one pending placement and appends it to the model tables.
+fn push_placement(
+    tables: &mut ModelTables,
+    entry: placement::PendingPlacement,
+    catalog: &MtpCatalog,
+    store: &ResourceStore,
+    origin_engine: EnginePosition,
+) -> Result<(), WorldError> {
+    let mesh_index = tables.resolve_model_index(&entry.model_name, catalog, store)?;
+    let placement = placement::build_placement(
+        entry,
+        mesh_index,
+        &tables.load.models[mesh_index],
+        origin_engine,
+    );
+
+    tables.load.placements.push(placement);
+
+    Ok(())
+}
+
 /// Loads all unique model meshes and placements for the mission.
 pub(crate) fn load_models(
     mission: &MissionData,
@@ -155,26 +197,16 @@ pub(crate) fn load_models(
     magic_objects: &[MagicObjectDefinition],
     definitions: Option<&igix_gameplay::definitions::GameplayDefinitions>,
 ) -> Result<ModelLoad, WorldError> {
-    let mut pending = placement::collect_pending_placements(mission);
+    let mut tables = load_base_placements(mission, catalog, store, origin_engine)?;
 
-    pending.sort_by_key(|entry| entry.raw_task_index);
-
-    let character_rigs = collect_character_rigs(mission);
-    let mut tables = ModelTables::new(pending.len(), character_rigs);
-
-    for entry in pending {
-        let mesh_index = tables.resolve_model_index(&entry.model_name, catalog, store)?;
-        let placement = placement::build_placement(
-            entry,
-            mesh_index,
-            &tables.load.models[mesh_index],
-            origin_engine,
-        );
-
-        tables.load.placements.push(placement);
-    }
-
-    add_static_instances(&mut tables, mission, catalog, store, origin_engine)?;
+    add_static_instances(
+        &mut tables,
+        mission,
+        catalog,
+        store,
+        origin_engine,
+        definitions,
+    )?;
     super::presentation::add_presentation_variants(
         &mut tables,
         mission,
@@ -253,10 +285,17 @@ fn add_static_instances(
     catalog: &MtpCatalog,
     store: &ResourceStore,
     origin_engine: EnginePosition,
+    definitions: Option<&igix_gameplay::definitions::GameplayDefinitions>,
 ) -> Result<(), WorldError> {
     let train_geometry = resolve_train_geometry(tables, mission, catalog, store)?;
     let mut instances_per_task = HashMap::new();
     let mut instances = crate::static_objects::collect_instances(mission);
+
+    instances.extend(crate::static_objects::collect_pickup_instances(
+        mission,
+        definitions,
+    ));
+
     let (train_instances, train_plans) =
         crate::static_objects::collect_train_instances(mission, &train_geometry, origin_engine);
 
@@ -276,7 +315,6 @@ fn add_static_instances(
 
         *instance_index += 1;
 
-        let mesh_index = tables.resolve_model_index(&instance.model_name, catalog, store)?;
         let entry = placement::PendingPlacement {
             kind: instance.kind,
             raw_task_index: instance.raw_task_index,
@@ -285,14 +323,8 @@ fn add_static_instances(
             orientation: instance.orientation,
             model_name: instance.model_name,
         };
-        let placement = placement::build_placement(
-            entry,
-            mesh_index,
-            &tables.load.models[mesh_index],
-            origin_engine,
-        );
 
-        tables.load.placements.push(placement);
+        push_placement(tables, entry, catalog, store, origin_engine)?;
     }
 
     Ok(())

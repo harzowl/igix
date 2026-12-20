@@ -120,6 +120,23 @@ fn root_files() -> Vec<(&'static str, Vec<u8>)> {
     ]
 }
 
+/// Loads a session over synthetic objects and returns its fail-closed error.
+fn load_error_with_objects(calls: Vec<ScriptCall>) -> crate::GameplayError {
+    let mut files = root_files();
+
+    for (path, bytes) in &mut files {
+        if *path == "missions/location0/level1/objects.qvm" {
+            *bytes = build_script(&calls);
+        }
+    }
+
+    let (_temp, root) = write_root(&files);
+    let mission = igix_core::MissionPath::parse("location0/level1").expect("valid mission path");
+
+    GameplaySession::load(&root, &mission, WorldVector::new(0.0, 0.0, 0.0), 0.0)
+        .expect_err("unknown binding should fail closed")
+}
+
 #[test]
 fn loader_builds_canonical_definitions_and_applies_weapon_override() {
     let (_temp, root) = write_root(&root_files());
@@ -149,7 +166,6 @@ fn loader_builds_canonical_definitions_and_applies_weapon_override() {
 
 #[test]
 fn gameplay_session_fails_closed_on_unknown_player_add_ammo() {
-    let mut files = root_files();
     let add_ammo = flat_call(
         "Task_New",
         task_new_args(-1, "AddAmmo", &[text("AMMO_ID_MISSING"), int(5)]),
@@ -169,19 +185,55 @@ fn gameplay_session_fails_closed_on_unknown_player_add_ammo() {
             nested(vec![add_ammo]),
         ],
     );
-
-    for (path, bytes) in &mut files {
-        if *path == "missions/location0/level1/objects.qvm" {
-            *bytes = build_script(std::slice::from_ref(&player));
-        }
-    }
-
-    let (_temp, root) = write_root(&files);
-    let mission = igix_core::MissionPath::parse("location0/level1").expect("valid mission path");
-    let error = GameplaySession::load(&root, &mission, WorldVector::new(0.0, 0.0, 0.0), 0.0)
-        .expect_err("unknown AddAmmo should fail closed");
+    let error = load_error_with_objects(vec![player]);
 
     assert_eq!(error.kind(), crate::GameplayErrorKind::UnknownDefinition);
+}
+
+#[test]
+fn gameplay_session_fails_closed_on_unknown_pickup_constants() {
+    let gun = flat_call(
+        "Task_New",
+        task_new_args(
+            -1,
+            "GunPickup",
+            &[
+                float(0.0),
+                float(0.0),
+                float(0.0),
+                float(0.0),
+                float(0.0),
+                float(0.0),
+                text("WEAPON_ID_MISSING"),
+            ],
+        ),
+    );
+    let ammo = flat_call(
+        "Task_New",
+        task_new_args(
+            -1,
+            "AmmoPickup",
+            &[
+                float(0.0),
+                float(0.0),
+                float(0.0),
+                float(0.0),
+                float(0.0),
+                float(0.0),
+                text("AMMO_ID_MISSING"),
+                int(8),
+            ],
+        ),
+    );
+
+    assert_eq!(
+        load_error_with_objects(vec![gun]).kind(),
+        crate::GameplayErrorKind::UnknownDefinition
+    );
+    assert_eq!(
+        load_error_with_objects(vec![ammo]).kind(),
+        crate::GameplayErrorKind::UnknownDefinition
+    );
 }
 
 #[test]
