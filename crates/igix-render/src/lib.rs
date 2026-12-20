@@ -39,4 +39,4 @@ pub use camera::{
 pub use dynamic::CharacterAnimationSelection;
 pub use plugin::StaticRenderPlugin;
 pub use scene::{HudSpriteImages, RenderSceneData, RenderStats};
-pub use systems::PresentationVariant;
+pub use systems::{PresentationVariant, ViewModelWeapon};

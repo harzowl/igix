@@ -9,8 +9,16 @@ fn level4_view_model_loads_human_view_hand_and_weapon_on_bone_three() {
 
     assert!(scene.view_model.is_loaded());
 
-    let hand = scene.view_model.hand.as_ref().expect("hand mesh");
-    let weapon = scene.view_model.weapon.as_ref().expect("weapon mesh");
+    let initial_id = scene
+        .view_model
+        .initial_weapon_id()
+        .expect("initial weapon");
+    let variant = scene
+        .view_model
+        .variant(initial_id)
+        .expect("initial variant");
+    let hand = &variant.hand;
+    let weapon = &variant.weapon;
 
     assert_eq!(hand.model_name, "005_01_1");
     assert_eq!(hand.sections.len(), 3);
@@ -40,4 +48,41 @@ fn level4_view_model_loads_human_view_hand_and_weapon_on_bone_three() {
     assert!(weapon_bounds.min.x > 0.0 && weapon_bounds.max.x < 0.3);
     assert!(weapon_bounds.min.y < -0.15 && weapon_bounds.max.y < 0.0);
     assert!(weapon_bounds.min.z < -0.5 && weapon_bounds.max.z > -0.3);
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn view_model_loads_selectable_cycle_weapon_variants() {
+    let scene = support::world_scene("location0/level4");
+
+    assert_eq!(scene.view_model.variants.len(), 18);
+
+    for model_name in ["133_01_1", "103_01_1", "117_01_1", "108_01_1"] {
+        assert!(
+            scene
+                .view_model
+                .variants
+                .iter()
+                .any(|variant| variant.weapon.model_name == model_name),
+            "missing view-model variant for {model_name}"
+        );
+    }
+
+    let knife = scene
+        .view_model
+        .variants
+        .iter()
+        .find(|variant| variant.weapon.model_name == "133_01_1")
+        .expect("knife variant");
+    let mp5 = scene
+        .view_model
+        .variants
+        .iter()
+        .find(|variant| variant.weapon.model_name == "103_01_1")
+        .expect("mp5 variant");
+
+    assert_ne!(knife.weapon_id, mp5.weapon_id);
+    assert_eq!(knife.hand.model_name, "005_01_1");
+    assert_eq!(mp5.hand.model_name, "005_01_1");
+    assert_ne!(knife.hand.bounds, mp5.hand.bounds);
 }

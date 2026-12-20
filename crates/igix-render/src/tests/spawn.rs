@@ -3,7 +3,7 @@ use bevy::mesh::Indices;
 use bevy::pbr::Material;
 use bevy::prelude::{
     AlphaMode, App, Assets, Camera3d, DetectChanges, Entity, GlobalTransform, IntoScheduleConfigs,
-    Mesh3d, Startup, Time, Transform, Update, With,
+    Mesh3d, Startup, Time, Transform, Update, Visibility, With,
 };
 use bevy::transform::TransformSystems;
 
@@ -16,7 +16,7 @@ use crate::scene::RenderSceneData;
 use crate::spawn::{TerrainDrawEntity, spawn_scene};
 use crate::systems::{
     CameraTracking, CloudMaterialHandles, ObjectCullBound, PresentationVariant, SkyDomeTarget,
-    update_camera_tracking, update_clouds, update_sky_dome,
+    ViewModelWeapon, update_camera_tracking, update_clouds, update_sky_dome,
 };
 use crate::tests::approx;
 use crate::tests::fixture;
@@ -296,5 +296,46 @@ fn spawn_scene_creates_toggleable_presentation_variants() {
     assert_eq!(
         flags,
         vec![("alt".to_owned(), false), ("prop".to_owned(), true)]
+    );
+}
+
+#[test]
+fn spawn_scene_creates_toggleable_view_model_variants() {
+    let mut world = fixture::synthetic_scene();
+    let part = world.models[0].clone();
+
+    for weapon_id in [1, 2] {
+        world
+            .view_model
+            .variants
+            .push(igix_world::ViewModelVariant {
+                weapon_id,
+                hand: part.clone(),
+                weapon: part.clone(),
+            });
+    }
+
+    let scene = RenderSceneData::from_world(&world);
+    let mut app = headless_app(scene);
+
+    app.update();
+
+    let mut query = app.world_mut().query::<(&ViewModelWeapon, &Visibility)>();
+    let mut states: Vec<(i32, bool, Visibility)> = query
+        .iter(app.world())
+        .map(|(weapon, visibility)| (weapon.weapon_id, weapon.active, *visibility))
+        .collect();
+
+    states.sort_by_key(|state| state.0);
+    assert_eq!(states.len(), 8);
+    assert!(
+        states[..4]
+            .iter()
+            .all(|state| { state.0 == 1 && state.1 && state.2 == Visibility::Visible })
+    );
+    assert!(
+        states[4..]
+            .iter()
+            .all(|state| { state.0 == 2 && !state.1 && state.2 == Visibility::Hidden })
     );
 }

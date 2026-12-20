@@ -23,6 +23,7 @@ mod pause_ui;
 mod runtime;
 mod session;
 mod timing;
+mod view_model;
 mod window;
 
 #[cfg(test)]

@@ -49,6 +49,16 @@ pub(crate) struct SkyDomeTarget;
 #[derive(Component, Debug, Clone, Copy)]
 pub(crate) struct ViewModelTarget;
 
+/// Selectable first-person hand and weapon variant entity toggled by gameplay.
+#[derive(Component, Debug, Clone, PartialEq, Eq)]
+pub struct ViewModelWeapon {
+    /// Authored weapon id displayed by this variant.
+    pub weapon_id: i32,
+
+    /// Whether gameplay currently selects this weapon variant.
+    pub active: bool,
+}
+
 /// Selectable model variant entity toggled by gameplay object state.
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
 pub struct PresentationVariant {

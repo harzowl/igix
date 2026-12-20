@@ -9,7 +9,7 @@ use igix_world::{
 use crate::mesh::model_batch_mesh;
 use crate::scene::build::batch::make_batch_vertex;
 use crate::scene::build::images::TextureTable;
-use crate::scene::data::{ViewModelBatchPlan, ViewModelPlan};
+use crate::scene::data::{ViewModelBatchPlan, ViewModelPlan, ViewModelVariantPlan};
 
 /// Recovered HumanCamera projection width (`tan(45 degrees)`) for the world.
 const WORLD_PROJECTION_WIDTH: f32 = 1.0;
@@ -35,12 +35,22 @@ pub(crate) fn build_view_model(
 ) -> ViewModelPlan {
     let mut plan = ViewModelPlan::default();
 
-    if let Some(hand) = &world.view_model.hand {
-        append_part(hand, textures, meshes, &mut plan);
-    }
+    for variant in &world.view_model.variants {
+        let mut batches = Vec::new();
+        let active_initially = plan.variants.is_empty();
 
-    if let Some(weapon) = &world.view_model.weapon {
-        append_part(weapon, textures, meshes, &mut plan);
+        append_part(&variant.hand, textures, meshes, &mut batches);
+        append_part(&variant.weapon, textures, meshes, &mut batches);
+
+        if batches.is_empty() {
+            continue;
+        }
+
+        plan.variants.push(ViewModelVariantPlan {
+            weapon_id: variant.weapon_id,
+            active_initially,
+            batches,
+        });
     }
 
     plan
@@ -51,7 +61,7 @@ fn append_part(
     mesh: &ModelMesh,
     textures: &TextureTable,
     meshes: &mut Vec<Mesh>,
-    plan: &mut ViewModelPlan,
+    batches: &mut Vec<ViewModelBatchPlan>,
 ) {
     for section in &mesh.sections {
         let Some(batch_mesh) = build_section_mesh(section, textures) else {
@@ -63,7 +73,7 @@ fn append_part(
         state.fog_enabled = false;
 
         meshes.push(batch_mesh);
-        plan.batches.push(ViewModelBatchPlan { mesh_index, state });
+        batches.push(ViewModelBatchPlan { mesh_index, state });
     }
 }
 

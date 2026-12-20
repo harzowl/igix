@@ -61,7 +61,7 @@ pub use terrain::{
     TerrainScene, TerrainSource,
 };
 pub use texture::{Rgba8, SceneTexture, TextureCoordinate};
-pub use viewmodel::ViewModelScene;
+pub use viewmodel::{ViewModelScene, ViewModelVariant};
 
 #[cfg(test)]
 mod tests;

@@ -296,8 +296,7 @@ fn load_world_models(
 ) -> Result<WorldModelBundle, WorldError> {
     let mut models = load_models(mission, store, catalog, origin_engine, magic, definitions)?;
     let view_model =
-        crate::model::load_view_model(store, catalog, &mut models.textures, definitions)?
-            .unwrap_or_default();
+        crate::model::load_view_model(store, catalog, &mut models.textures, definitions)?;
     let lightmaps = load_placement_lightmaps(mission, store, catalog, magic, &mut models)?;
 
     Ok((models, view_model, lightmaps))
