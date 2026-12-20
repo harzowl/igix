@@ -3,7 +3,7 @@
 use crate::player::WorldVector;
 use crate::systems::{
     AiAgent, AiAgentState, AiCombatConfig, AiEvasiveAction, AiGrenadeExplosion, AiMovementConfig,
-    AiPerception, advance_evasive, advance_grenade,
+    AiPerception, advance_evasive, advance_grenade, blast_damage_at, grenade_position,
 };
 
 /// Builds one test perception snapshot.
@@ -164,9 +164,19 @@ fn ai_grenade_schedules_authored_fuse_and_emits_explosion() {
     assert_eq!(advance_grenade(&mut agent, false), None);
     assert_eq!(agent.combat.grenades_thrown, 1);
     assert_eq!(agent.combat.grenade_fuse_ticks, 45);
+    assert_eq!(agent.combat.grenade_flight_ticks, 30);
     assert!(agent.combat.grenade_target.is_some());
+    assert_eq!(
+        grenade_position(&agent),
+        Some(WorldVector::new(0.0, 0.0, 0.0))
+    );
 
-    for _ in 0..44 {
+    assert_eq!(advance_grenade(&mut agent, false), None);
+
+    let projectile = grenade_position(&agent).expect("flight projectile");
+    assert!(projectile.x > 0.0 && projectile.x < 10.0);
+
+    for _ in 0..43 {
         assert_eq!(advance_grenade(&mut agent, false), None);
     }
 
@@ -176,4 +186,13 @@ fn ai_grenade_schedules_authored_fuse_and_emits_explosion() {
             target: WorldVector::new(10.0, 0.0, 0.0)
         })
     );
+    assert_eq!(grenade_position(&agent), None);
+}
+
+#[test]
+fn ai_grenade_blast_damage_applies_authored_falloff() {
+    assert_eq!(blast_damage_at(2.0, 5.0, 10.0, 0.5), 0.5);
+    assert_eq!(blast_damage_at(5.0, 5.0, 10.0, 0.5), 0.5);
+    assert_eq!(blast_damage_at(10.0, 5.0, 10.0, 0.5), 0.25);
+    assert_eq!(blast_damage_at(20.0, 5.0, 10.0, 0.5), 0.0);
 }

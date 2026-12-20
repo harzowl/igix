@@ -51,6 +51,52 @@ fn forward_x(rotation: SceneRotation) -> (f32, f32) {
     (rotated.x, rotated.z)
 }
 
+/// Builds one cyclic clip emitting one event at the half-second mark.
+fn event_clip(trigger_id: i32) -> AnimationClip {
+    AnimationClip {
+        duration: 1.0,
+        cyclic: true,
+        root_keys: Vec::<RootKey>::new(),
+        tracks: Vec::new(),
+        events: vec![AnimationEvent {
+            trigger_id,
+            reserved: 0,
+            time: 0.5,
+            offset: RawVector {
+                x: 4096.0,
+                y: 0.0,
+                z: 0.0,
+            },
+        }],
+    }
+}
+
+/// Builds one character dynamics set with authored and override test clips.
+fn event_dynamics(clips: HashMap<i32, AnimationClip>, x: f32) -> SceneDynamics {
+    let set = AnimationSet {
+        skeleton_id: 1,
+        parents: Vec::new(),
+        rest_translations: Vec::new(),
+        clips,
+    };
+    let behavior = PlacementBehavior::Character {
+        behavior: CharacterBehavior {
+            mesh_index: 0,
+            skeleton_index: 0,
+            clip_id: 2,
+            phase: 0.0,
+            patrol: None,
+            look_aim: false,
+        },
+    };
+
+    SceneDynamics {
+        animation_sets: vec![Arc::new(set)],
+        placements: vec![placement(3, x, 0.0, behavior)],
+        ..SceneDynamics::default()
+    }
+}
+
 /// Samples one single-placement dynamics set at a time and viewer position.
 fn sample_one(
     behavior: PlacementBehavior,
@@ -173,43 +219,7 @@ fn character_without_skin_still_samples_an_update() {
 
 #[test]
 fn sample_interval_emits_character_clip_events_at_transformed_offsets() {
-    let clip = AnimationClip {
-        duration: 1.0,
-        cyclic: true,
-        root_keys: Vec::<RootKey>::new(),
-        tracks: Vec::new(),
-        events: vec![AnimationEvent {
-            trigger_id: 1010,
-            reserved: 0,
-            time: 0.5,
-            offset: RawVector {
-                x: 4096.0,
-                y: 0.0,
-                z: 0.0,
-            },
-        }],
-    };
-    let set = AnimationSet {
-        skeleton_id: 1,
-        parents: Vec::new(),
-        rest_translations: Vec::new(),
-        clips: HashMap::from([(2, clip)]),
-    };
-    let behavior = PlacementBehavior::Character {
-        behavior: CharacterBehavior {
-            mesh_index: 0,
-            skeleton_index: 0,
-            clip_id: 2,
-            phase: 0.0,
-            patrol: None,
-            look_aim: false,
-        },
-    };
-    let dynamics = SceneDynamics {
-        animation_sets: vec![Arc::new(set)],
-        placements: vec![placement(3, 2.0, 0.0, behavior)],
-        ..SceneDynamics::default()
-    };
+    let dynamics = event_dynamics(HashMap::from([(2, event_clip(1010))]), 2.0);
     let updates = dynamics.sample_interval(0.0, 0.6, position(0.0, 0.0, 0.0));
     let events = &updates[0].animation_events;
 
@@ -218,4 +228,16 @@ fn sample_interval_emits_character_clip_events_at_transformed_offsets() {
     assert_eq!(events[0].trigger_id, 1010);
     assert!((events[0].position.x - 3.0).abs() < 1.0e-5);
     assert_eq!(events[0].clip_time, 0.5);
+}
+
+#[test]
+fn clip_override_switches_character_events_when_clip_exists() {
+    let dynamics = event_dynamics(
+        HashMap::from([(2, event_clip(1010)), (4, event_clip(2020))]),
+        0.0,
+    );
+    let overrides = HashMap::from([(3, 4)]);
+    let updates = dynamics.sample_with_overrides(0.0, 0.6, position(0.0, 0.0, 0.0), &overrides);
+
+    assert_eq!(updates[0].animation_events[0].trigger_id, 2020);
 }

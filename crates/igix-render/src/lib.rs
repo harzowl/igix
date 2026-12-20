@@ -36,6 +36,7 @@ mod tests;
 pub use camera::{
     baseline_fov_y_radians, baseline_projection, camera_transform, spawn_camera_transform,
 };
+pub use dynamic::CharacterAnimationSelection;
 pub use plugin::StaticRenderPlugin;
 pub use scene::{HudSpriteImages, RenderSceneData, RenderStats};
 pub use systems::PresentationVariant;

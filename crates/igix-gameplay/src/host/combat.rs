@@ -1,8 +1,58 @@
 //! Authored AI weapon damage application against the player.
 
-use crate::systems::deterministic_unit;
+use crate::definitions::{GameplayDefinitions, WeaponDefinition, WeaponExtra};
+use crate::systems::{blast_damage_at, deterministic_unit};
 
 use super::GameplaySession;
+
+/// Authored grenade explosion profile read from loaded weapon extras.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct GrenadeBlast {
+    /// Explosion radius in metres.
+    pub(super) radius: f64,
+
+    /// Linear falloff distance beyond the radius in metres.
+    pub(super) falloff: f64,
+
+    /// Explosion damage factor.
+    pub(super) damage_factor: f32,
+}
+
+/// Resolves the loaded grenade blast profile with recovered fallback values.
+pub(super) fn grenade_blast(definitions: &GameplayDefinitions) -> GrenadeBlast {
+    let weapon = definitions.weapons.iter().find(|weapon| {
+        weapon
+            .script_constant
+            .eq_ignore_ascii_case("WEAPON_ID_GRENADE")
+    });
+
+    GrenadeBlast {
+        radius: weapon_real_extra(weapon, "Grenade - Explosion radius (meters)")
+            .map_or(5.0, f64::from),
+        falloff: weapon_real_extra(weapon, "Grenade - Explosion falloff (meters)")
+            .map_or(0.0, f64::from),
+        damage_factor: weapon_real_extra(weapon, "Grenade - Explosion damage factor")
+            .unwrap_or(1.0),
+    }
+}
+
+/// Computes one grenade blast's player damage with falloff and AI damage scale.
+pub(super) fn grenade_blast_damage(blast: GrenadeBlast, damage_scale: f32, distance: f64) -> f32 {
+    blast_damage_at(
+        distance,
+        blast.radius,
+        blast.falloff,
+        blast.damage_factor * damage_scale.max(0.0),
+    )
+}
+
+/// Reads one named real TagItem extra from a weapon definition.
+fn weapon_real_extra(weapon: Option<&WeaponDefinition>, name: &str) -> Option<f32> {
+    weapon?.extras.iter().find_map(|extra| match extra {
+        WeaponExtra::Real { name: key, value } if key.eq_ignore_ascii_case(name) => Some(*value),
+        _ => None,
+    })
+}
 
 /// Returns loaded knife effective range in metres for close-combat actions.
 fn knife_range(definitions: &crate::definitions::GameplayDefinitions) -> f64 {

@@ -216,6 +216,18 @@ fn retail_ai_profiles_and_soldier_guns_wire_into_session() {
 
     assert_eq!(configured, agents);
     assert_eq!(weaponized, 26);
+
+    let grenade = session
+        .definitions()
+        .weapons
+        .iter()
+        .find(|weapon| weapon.script_constant == "WEAPON_ID_GRENADE")
+        .expect("grenade weapon definition");
+
+    let extra_names: Vec<&str> = grenade.extras.iter().map(|extra| extra.name()).collect();
+
+    assert!(extra_names.contains(&"Grenade - Explosion radius (meters)"));
+    assert!(extra_names.contains(&"Grenade - Explosion damage factor"));
 }
 
 #[test]

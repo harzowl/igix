@@ -99,6 +99,9 @@ pub(crate) struct DynamicPlacementPlan {
     /// Index into `WorldScene::placements`.
     pub placement_index: usize,
 
+    /// Raw mission task index owning the placement.
+    pub raw_task_index: usize,
+
     /// Initial authored placement transform.
     pub initial_transform: SceneTransform,
 

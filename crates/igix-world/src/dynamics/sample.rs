@@ -1,5 +1,7 @@
 //! Closed-form sampling of runtime poses, transforms and train travel.
 
+use std::collections::HashMap;
+
 use igix_core::{RawPosition, RenderPosition};
 use igix_mission::OrientationAngles;
 
@@ -30,12 +32,46 @@ impl SceneDynamics {
         time_seconds: f32,
         viewer: RenderPosition,
     ) -> Vec<DynamicPlacementUpdate> {
+        self.sample_with_overrides(previous_time_seconds, time_seconds, viewer, &HashMap::new())
+    }
+
+    /// Samples placements using optional per-placement animation clip overrides.
+    #[must_use]
+    pub fn sample_with_overrides(
+        &self,
+        previous_time_seconds: f32,
+        time_seconds: f32,
+        viewer: RenderPosition,
+        clip_overrides: &HashMap<usize, i32>,
+    ) -> Vec<DynamicPlacementUpdate> {
         let previous = finite_time(previous_time_seconds);
         let time = finite_time(time_seconds);
         let mut updates = Vec::with_capacity(self.placements.len());
 
         for placement in &self.placements {
-            if let Some(update) = self.sample_placement(placement, previous, time, viewer) {
+            let override_clip = clip_overrides.get(&placement.placement_index).copied();
+            let update = match &placement.behavior {
+                PlacementBehavior::Character { behavior } => Some(self.sample_character(
+                    placement,
+                    behavior,
+                    previous,
+                    time,
+                    viewer,
+                    override_clip,
+                )),
+                PlacementBehavior::Vehicle { behavior } => {
+                    Some(sample_vehicle(placement, behavior, time))
+                }
+                PlacementBehavior::Rotating { behavior } => {
+                    Some(sample_rotating(placement, behavior, time))
+                }
+                PlacementBehavior::Turret { behavior } => {
+                    Some(sample_turret(placement, behavior, viewer))
+                }
+                PlacementBehavior::Train => None,
+            };
+
+            if let Some(update) = update {
                 updates.push(update);
             }
         }
@@ -46,31 +82,6 @@ impl SceneDynamics {
         updates
     }
 
-    /// Samples one non-train dynamic placement.
-    fn sample_placement(
-        &self,
-        placement: &DynamicPlacement,
-        previous: f32,
-        time: f32,
-        viewer: RenderPosition,
-    ) -> Option<DynamicPlacementUpdate> {
-        match &placement.behavior {
-            PlacementBehavior::Character {
-                behavior: character,
-            } => Some(self.sample_character(placement, character, previous, time, viewer)),
-            PlacementBehavior::Vehicle { behavior: vehicle } => {
-                Some(sample_vehicle(placement, vehicle, time))
-            }
-            PlacementBehavior::Rotating { behavior: rotating } => {
-                Some(sample_rotating(placement, rotating, time))
-            }
-            PlacementBehavior::Turret { behavior: turret } => {
-                Some(sample_turret(placement, turret, viewer))
-            }
-            PlacementBehavior::Train => None,
-        }
-    }
-
     /// Samples one skinned character's transform and posed section vertices.
     fn sample_character(
         &self,
@@ -79,28 +90,23 @@ impl SceneDynamics {
         previous: f32,
         time: f32,
         viewer: RenderPosition,
+        override_clip: Option<i32>,
     ) -> DynamicPlacementUpdate {
         let transform = character_transform(placement, character, time, viewer);
+        let set = self.animation_sets.get(character.skeleton_index);
+        let clip_id = override_clip
+            .filter(|clip_id| set.is_some_and(|set| set.clip(*clip_id).is_some()))
+            .unwrap_or(character.clip_id);
         let (sections, section_normals) = self
             .skins
             .get(character.mesh_index)
             .and_then(Option::as_ref)
             .and_then(|skin| {
-                self.animation_sets
-                    .get(character.skeleton_index)
-                    .map(|set| {
-                        skin.pose_sections_and_normals(
-                            set,
-                            character.clip_id,
-                            time + character.phase,
-                        )
-                    })
+                set.map(|set| skin.pose_sections_and_normals(set, clip_id, time + character.phase))
             })
             .unwrap_or_default();
-        let animation_events = self
-            .animation_sets
-            .get(character.skeleton_index)
-            .and_then(|set| set.clip(character.clip_id))
+        let animation_events = set
+            .and_then(|set| set.clip(clip_id))
             .map_or_else(Vec::new, |clip| {
                 collect_character_events(placement, character, clip, previous, time, transform)
             });

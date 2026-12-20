@@ -34,6 +34,16 @@ pub(crate) struct DynamicSectionLink {
     pub local_radius: f32,
 }
 
+/// Selectable animation clip override for one dynamic placement entity.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CharacterAnimationSelection {
+    /// Raw mission task index owning this placement.
+    pub raw_task_index: usize,
+
+    /// Overridden animation clip id, or `None` for authored playback.
+    pub clip_id: Option<i32>,
+}
+
 /// Runtime clock and dynamics data used by the per-frame update system.
 #[derive(Resource, Debug, Clone, Default)]
 pub(crate) struct DynamicRenderState {
@@ -54,19 +64,32 @@ pub(crate) fn update_dynamic_scene(
         &Mesh3d,
         &mut Transform,
         &mut ObjectCullBound,
+        Option<&CharacterAnimationSelection>,
     )>,
     mut meshes: ResMut<Assets<Mesh>>,
 ) {
     advance_dynamic_clock(&mut state, time.delta_secs());
 
     let camera = tracking.snapshot.position;
-    let updates = state.dynamics.sample(
+    let mut overrides = HashMap::new();
+
+    for (link, _, _, _, selection) in sections.iter() {
+        if let Some(selection) = selection
+            && let Some(clip_id) = selection.clip_id
+        {
+            overrides.insert(link.placement_index, clip_id);
+        }
+    }
+
+    let updates = state.dynamics.sample_with_overrides(
+        state.time_seconds,
         state.time_seconds,
         RenderPosition {
             x: camera.x,
             y: camera.y,
             z: camera.z,
         },
+        &overrides,
     );
 
     apply_dynamic_updates(&updates, &mut sections, &mut meshes);
@@ -87,6 +110,7 @@ fn apply_dynamic_updates(
         &Mesh3d,
         &mut Transform,
         &mut ObjectCullBound,
+        Option<&CharacterAnimationSelection>,
     )>,
     meshes: &mut Assets<Mesh>,
 ) {
@@ -95,7 +119,7 @@ fn apply_dynamic_updates(
         .map(|update| (update.placement_index, update))
         .collect();
 
-    for (link, mesh, mut transform, mut bound) in sections.iter_mut() {
+    for (link, mesh, mut transform, mut bound, _) in sections.iter_mut() {
         let Some(update) = by_placement.get(&link.placement_index) else {
             continue;
         };
@@ -255,6 +279,10 @@ fn spawn_placement_batches(
                     section_indices: batch.section_indices.clone(),
                     local_center: placement.local_center,
                     local_radius: placement.local_radius,
+                },
+                CharacterAnimationSelection {
+                    raw_task_index: placement.raw_task_index,
+                    clip_id: None,
                 },
             ))
             .id();
