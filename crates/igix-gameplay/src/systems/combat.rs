@@ -1,0 +1,226 @@
+//! Shared data-driven weapon, inventory, hitscan and damage runtime.
+
+use std::collections::BTreeMap;
+
+use crate::definitions::{AmmoDefinition, WeaponDefinition};
+use crate::player::CollisionBox;
+use crate::player::WorldVector;
+
+/// Logical 30 Hz firing cadence example.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WeaponRuntime {
+    /// Weapon definition id.
+    pub weapon_id: i32,
+
+    /// Rounds currently loaded in the magazine.
+    pub clip: i32,
+
+    /// Remaining burst rounds.
+    pub burst: i32,
+
+    /// Ticks until the next shot is ready.
+    pub cooldown_ticks: i32,
+
+    /// Rounds fired since the last reload/switch.
+    pub shots_fired: u32,
+
+    /// Cadence in 30 Hz ticks per shot.
+    pub shot_interval_ticks: i32,
+
+    /// Whether a reload is in progress.
+    pub reloading: bool,
+}
+
+/// Ammunition storage table keyed by ammo id or calibre.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Inventory {
+    /// Reserve ammo counts keyed by ammo id.
+    pub ammo: BTreeMap<i32, i32>,
+
+    /// Maximum reserve limits keyed by ammo id, or `-1` unlimited.
+    pub limits: BTreeMap<i32, i32>,
+}
+
+impl Inventory {
+    /// Adds reserve ammo and clamps it to the configured limit.
+    pub fn add_ammo(&mut self, ammo_id: i32, amount: i32) {
+        let limit = self.limits.get(&ammo_id).copied().unwrap_or(-1);
+        let next = self
+            .ammo
+            .get(&ammo_id)
+            .copied()
+            .unwrap_or(0)
+            .saturating_add(amount);
+        let value = if limit >= 0 {
+            next.clamp(0, limit)
+        } else {
+            next.max(0)
+        };
+
+        self.ammo.insert(ammo_id, value);
+    }
+
+    /// Consumes one reserve round when available.
+    pub fn take_round(&mut self, ammo_id: i32) -> bool {
+        let current = self.ammo.get(&ammo_id).copied().unwrap_or(0);
+
+        if current <= 0 {
+            return false;
+        }
+
+        self.ammo.insert(ammo_id, current - 1);
+
+        true
+    }
+}
+
+/// One combat-capable actor with health and team state.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Combatant {
+    /// Stable actor id.
+    pub id: i32,
+
+    /// Team identifier for friendly/enemy filtering.
+    pub team: i32,
+
+    /// Remaining health in damage units.
+    pub health: f32,
+
+    /// Maximum health in damage units.
+    pub max_health: f32,
+
+    /// Whether the actor is dead.
+    pub dead: bool,
+}
+
+/// Result of one hitscan query.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HitOutcome {
+    /// Target actor id when hit.
+    pub target: Option<i32>,
+
+    /// Hit material index.
+    pub material_index: usize,
+
+    /// Distance to hit in metres.
+    pub distance: f64,
+
+    /// Whether the ray penetrated and continued.
+    pub penetrated: bool,
+
+    /// Damage applied after weapon and material rules.
+    pub damage: f32,
+}
+
+/// Builds runtime state for one canonical weapon definition.
+#[must_use]
+pub fn weapon_runtime(weapon: &WeaponDefinition) -> WeaponRuntime {
+    let rpm = weapon.rounds_per_minute.max(1);
+    let ticks = ((60.0 / f64::from(rpm)) * 30.0).round().max(1.0) as i32;
+
+    WeaponRuntime {
+        weapon_id: weapon.weapon_id,
+        clip: weapon.rounds_per_clip.max(0),
+        burst: weapon.max_rounds_per_burst.max(1),
+        cooldown_ticks: 0,
+        shots_fired: 0,
+        shot_interval_ticks: ticks,
+        reloading: false,
+    }
+}
+
+/// Advances one weapon tick and returns whether a round can fire now.
+pub fn tick_weapon(runtime: &mut WeaponRuntime, trigger: bool, reload: bool) -> bool {
+    if runtime.cooldown_ticks > 0 {
+        runtime.cooldown_ticks -= 1;
+    }
+
+    if reload {
+        runtime.reloading = true;
+        runtime.clip = runtime.clip.max(0);
+    }
+
+    if !trigger || runtime.reloading || runtime.cooldown_ticks > 0 || runtime.clip <= 0 {
+        return false;
+    }
+
+    runtime.clip -= 1;
+    runtime.burst -= 1;
+    runtime.shots_fired += 1;
+    runtime.cooldown_ticks = runtime.shot_interval_ticks;
+
+    true
+}
+
+/// Applies damage to a combatant and returns whether it died.
+pub fn apply_damage(target: &mut Combatant, damage: f32) -> bool {
+    if target.dead {
+        return true;
+    }
+
+    target.health = (target.health - damage.max(0.0)).max(0.0);
+
+    if target.health <= 0.0 {
+        target.dead = true;
+    }
+
+    target.dead
+}
+
+/// Fires one hitscan ray against actor spheres/boxes and returns a hit outcome.
+pub fn hitscan_fire(
+    origin: WorldVector,
+    direction: WorldVector,
+    range: f64,
+    weapon: &WeaponDefinition,
+    _ammo: &AmmoDefinition,
+    targets: &[(Combatant, WorldVector, f64)],
+    boxes: &[CollisionBox],
+) -> HitOutcome {
+    let direction = direction.normalized();
+    let mut best_distance = range;
+    let mut best_target: Option<(i32, f32)> = None;
+    let mut best_material = 0_usize;
+
+    for (target, center, radius) in targets {
+        let offset = center.minus(origin);
+        let projection = offset.x * direction.x + offset.y * direction.y + offset.z * direction.z;
+
+        if projection < 0.0 || projection > best_distance {
+            continue;
+        }
+
+        let closest = origin.offset_by(direction.scale(projection));
+        let miss = center.minus(closest).length();
+
+        if miss <= *radius {
+            best_distance = projection;
+            best_target = Some((
+                target.id,
+                weapon.damage_factor * weapon.bullets_per_round as f32,
+            ));
+        }
+    }
+
+    for (index, collision) in boxes.iter().enumerate() {
+        if !collision.contains(
+            origin.offset_by(direction.scale(best_distance.min(10.0))),
+            0.0,
+        ) {
+            continue;
+        }
+
+        best_target = None;
+        best_material = index % 24;
+    }
+
+    let damage = best_target.as_ref().map_or(0.0, |(_, amount)| *amount);
+
+    HitOutcome {
+        target: best_target.map(|(id, _)| id),
+        material_index: best_material,
+        distance: best_distance,
+        penetrated: weapon.penetration_power > 2.5,
+        damage,
+    }
+}

@@ -1989,3 +1989,93 @@ tests = [
 provisional_notes = [
   "Collision volumes are stage collision primitives; full world/character collision queries and first-person view-model presentation integrate with the host/render tasks.",
 ]
+
+[[capability]]
+id = "gameplay.systems.animation"
+title = "Animation and mechanism runtime"
+area = "gameplay"
+status = "provisional"
+summary = "Ten-channel 4800 Hz animation timing with six-tick blend weights, clip completion events and data-driven door/switch/elevator/rotating/destructible mechanism interpolation."
+source_refs = ["research:167"]
+implementation = ["crates/igix-gameplay/src/systems/animation.rs"]
+tests = [
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/systems.rs::animation_channels_blend_and_mechanisms_interpolate" },
+]
+provisional_notes = [
+  "Animation state tables are runtime foundations; BOBJ root-track/aux data and six-tick exact pose blending remain provisional.",
+]
+
+[[capability]]
+id = "gameplay.systems.combat"
+title = "Shared weapon combat runtime"
+area = "gameplay"
+status = "provisional"
+summary = "Data-driven weapon cadence/magazine/burst state from WeaponDefinition, reserve inventory limits, actor health/death and hitscan hit outcomes with penetration/material rules."
+source_refs = ["research:166"]
+implementation = ["crates/igix-gameplay/src/systems/combat.rs"]
+tests = [
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/systems.rs::weapons_inventory_and_damage_use_data_driven_values" },
+]
+provisional_notes = [
+  "Hitscan geometry and projectile/explosive special families remain provisional until world collision and render presentation integrate.",
+]
+
+[[capability]]
+id = "gameplay.systems.ai"
+title = "AI perception and state runtime"
+area = "gameplay"
+status = "provisional"
+summary = "Cone/LOS/team perception, noise/damage/alarm events, patrol node cursor, alert/engage/dead transitions and deterministic firing decisions."
+source_refs = ["research:165"]
+implementation = ["crates/igix-gameplay/src/systems/ai.rs"]
+tests = [
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/systems.rs::ai_perception_team_filter_patrol_and_events_transition" },
+]
+provisional_notes = [
+  "Full mission AI QVM script execution and graph/pathfinding integrate in the AI task follow-up.",
+]
+
+[[capability]]
+id = "gameplay.systems.vehicles"
+title = "Scripted vehicles, trains and gun mounts"
+area = "gameplay"
+status = "provisional"
+summary = "Kinematic car/helicopter/plane bodies, arc-length spline train consists, aim-limited turrets and player stationary-gun mount/detach/aim/fire/recoil state."
+source_refs = ["research:169"]
+implementation = ["crates/igix-gameplay/src/systems/vehicles.rs"]
+tests = [
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/systems.rs::vehicles_trains_turrets_and_gun_mount_step" },
+]
+provisional_notes = [
+  "Wheel/suspension physics, model-bound parts and audio/particle hooks remain integration work.",
+]
+
+[[capability]]
+id = "gameplay.systems.effects"
+title = "Particle and transient effect runtime"
+area = "gameplay"
+status = "provisional"
+summary = "Data-driven smoke sprite particles with lifetimes/fade, explosion bursts with fragment budgets and renderer-facing sprite/explosion descriptors."
+source_refs = ["research:168"]
+implementation = ["crates/igix-gameplay/src/systems/effects.rs"]
+tests = [
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/systems.rs::effects_spawn_step_describe_and_expire" },
+]
+provisional_notes = [
+  "Full LOOP sprite atlas binding and renderer draw integration are completed in host/render integration.",
+]
+
+[[capability]]
+id = "gameplay.systems.audio"
+title = "Spatial mixer and sound envelopes"
+area = "gameplay"
+status = "provisional"
+summary = "Fixed 32-voice drop-when-full pool, distance attenuation, lateral pan, pitch clamp to 0.5..2, sample-rate frequency scaling and 11-point curve evaluation."
+source_refs = ["research:170"]
+implementation = ["crates/igix-gameplay/src/systems/audio.rs"]
+tests = [
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/systems.rs::audio_mixer_enforces_voice_pool_and_spatial_math" },
+]
+provisional_notes = [
+  "Streaming ADPCM ring refill and Linux output device adapter integrate with the audio host task.",
+]

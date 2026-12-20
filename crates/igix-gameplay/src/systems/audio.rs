@@ -1,0 +1,175 @@
+//! Fixed 32-voice audio mixer math and sound-definition envelope evaluation.
+
+use crate::player::WorldVector;
+
+/// Maximum concurrent retail software mixer voices.
+pub const MAX_VOICES: usize = 32;
+
+/// Minimum playback pitch multiplier.
+pub const MIN_PITCH: f32 = 0.5;
+
+/// Maximum playback pitch multiplier.
+pub const MAX_PITCH: f32 = 2.0;
+
+/// One queued sound request occupying a voice.
+#[derive(Debug, Clone, PartialEq)]
+pub struct VoiceRequest {
+    /// Logical sound id or definition index.
+    pub sound_id: i32,
+
+    /// World sample position in metres.
+    pub position: WorldVector,
+
+    /// Base definition gain in 0..=1.
+    pub base_gain: f32,
+
+    /// Requested pitch multiplier before clamping.
+    pub pitch: f32,
+
+    /// Sample rate in Hz.
+    pub sample_rate: u32,
+
+    /// Whether playback loops.
+    pub looping: bool,
+}
+
+/// Mixed per-voice output values for one audio update.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MixedVoice {
+    /// Source voice index.
+    pub voice_index: usize,
+
+    /// Final linear gain after distance and base gain.
+    pub gain: f32,
+
+    /// Lateral pan in -1..=1.
+    pub pan: f32,
+
+    /// Clamped pitch multiplier.
+    pub pitch: f32,
+
+    /// Final playback frequency in Hz.
+    pub frequency: u32,
+
+    /// Whether the voice loops.
+    pub looping: bool,
+}
+
+/// Fixed-capacity 32-voice mixer that drops requests when full.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct AudioMixer {
+    /// Active voice requests in allocation order.
+    pub voices: Vec<VoiceRequest>,
+}
+
+impl AudioMixer {
+    /// Creates an empty mixer.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Submits a voice request and returns false when all 32 slots are full.
+    pub fn submit(&mut self, request: VoiceRequest) -> bool {
+        if self.voices.len() >= MAX_VOICES {
+            return false;
+        }
+
+        self.voices.push(request);
+
+        true
+    }
+
+    /// Removes one voice by index while preserving remaining order.
+    pub fn release(&mut self, index: usize) {
+        if index < self.voices.len() {
+            self.voices.remove(index);
+        }
+    }
+
+    /// Mixes all active voices against one listener transform.
+    pub fn mix(
+        &self,
+        listener_position: WorldVector,
+        listener_right: WorldVector,
+        min_distance: f32,
+        max_distance: f32,
+    ) -> Vec<MixedVoice> {
+        self.voices
+            .iter()
+            .enumerate()
+            .map(|(index, voice)| {
+                let delta = voice.position.minus(listener_position);
+                let distance = delta.length() as f32;
+                let attenuation = distance_attenuation(distance, min_distance, max_distance);
+                let pan = lateral_pan(delta, listener_right, max_distance);
+                let pitch = voice.pitch.clamp(MIN_PITCH, MAX_PITCH);
+                let frequency = (voice.sample_rate as f32 * pitch).round() as u32;
+
+                MixedVoice {
+                    voice_index: index,
+                    gain: (voice.base_gain.clamp(0.0, 1.0) * attenuation).clamp(0.0, 1.0),
+                    pan,
+                    pitch,
+                    frequency,
+                    looping: voice.looping,
+                }
+            })
+            .collect()
+    }
+}
+
+/// Computes linear distance rolloff and a shared logarithmic attenuation curve.
+#[must_use]
+pub fn distance_attenuation(distance: f32, min_distance: f32, max_distance: f32) -> f32 {
+    if distance <= min_distance {
+        return 1.0;
+    }
+
+    if max_distance <= min_distance || distance >= max_distance {
+        return 0.0;
+    }
+
+    let linear = 1.0 - (distance - min_distance) / (max_distance - min_distance);
+    let log_curve = (-3.0 * (1.0 - linear)).exp();
+
+    (linear * 0.5 + log_curve * 0.5).clamp(0.0, 1.0)
+}
+
+/// Computes lateral pan from listener right axis and source offset.
+#[must_use]
+pub fn lateral_pan(delta: WorldVector, listener_right: WorldVector, max_distance: f32) -> f32 {
+    if max_distance <= 0.0 {
+        return 0.0;
+    }
+
+    let denominator = max_distance.max(delta.length() as f32);
+    let lateral =
+        delta.x * listener_right.x + delta.y * listener_right.y + delta.z * listener_right.z;
+
+    (lateral as f32 / denominator).clamp(-1.0, 1.0)
+}
+
+/// Evaluates an 11-point linear envelope with clamped endpoints.
+#[must_use]
+pub fn evaluate_curve(points: &[f32], parameter: f32) -> f32 {
+    if points.is_empty() {
+        return 0.0;
+    }
+
+    if points.len() == 1 || parameter <= 0.0 {
+        return points[0];
+    }
+
+    let last = points.len() - 1;
+
+    if parameter >= 1.0 {
+        return points[last];
+    }
+
+    let scaled = parameter * last as f32;
+    let index = scaled.floor() as usize;
+    let fraction = scaled - index as f32;
+
+    points[index] + (points[index + 1] - points[index]) * fraction
+}

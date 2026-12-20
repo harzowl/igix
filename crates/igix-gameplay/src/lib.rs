@@ -14,6 +14,7 @@ pub mod flow;
 pub mod mission;
 pub mod player;
 mod script;
+pub mod systems;
 mod value;
 
 pub use error::{GameplayError, GameplayErrorKind};
