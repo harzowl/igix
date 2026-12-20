@@ -2455,6 +2455,7 @@ source_refs = ["research:165"]
 implementation = [
   "crates/igix-gameplay/src/systems/ai.rs",
   "crates/igix-gameplay/src/systems/ai_combat.rs",
+  "crates/igix-gameplay/src/systems/ai_damage.rs",
   "crates/igix-gameplay/src/systems/navigation.rs",
 ]
 tests = [
@@ -2473,7 +2474,7 @@ id = "gameplay.systems.ai_scripts"
 title = "Mission AI QVM script runtime"
 area = "gameplay"
 status = "provisional"
-summary = "Execute mission and common AI QVM scripts on the generic ScriptRuntime with script-named AIAction_*/AIFunction_* native bindings, recovered constants, shared mission global symbols, event dispatch, action capture, default-handler recursion limits and fail-closed diagnostics."
+summary = "Execute mission and common AI QVM scripts on the generic ScriptRuntime with script-named AIAction_*/AIFunction_* native bindings, recovered constants, shared mission global symbols, event dispatch, action capture, script setting application (vision, invulnerability, instant-death, death animation), damage/death event routing, default-handler recursion limits and fail-closed diagnostics."
 source_refs = ["research:165", "issue:227"]
 implementation = [
   "crates/igix-gameplay/src/systems/ai_script/actions.rs",
@@ -2484,16 +2485,22 @@ implementation = [
   "crates/igix-gameplay/src/systems/ai_script/mod.rs",
   "crates/igix-gameplay/src/systems/ai_script/settings.rs",
   "crates/igix-gameplay/src/systems/ai_script/types.rs",
+  "crates/igix-gameplay/src/host/ai.rs",
+  "crates/igix-gameplay/src/host/ai_events.rs",
   "crates/igix-gameplay/src/mission/task_state.rs",
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/systems/ai_script/tests.rs::ai_script_runs_mission_default_handler_and_reports_settings" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/systems/ai_script/tests.rs::ai_script_event_updates_persistent_defense_and_death_settings" },
   { tier = "unit", reference = "crates/igix-gameplay/src/systems/ai_script/tests.rs::ai_script_preserves_event_position_in_move_actions" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/host/ai.rs::tests::script_settings_update_agent_vision_defense_and_death_animation" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/host/ai.rs::tests::script_settings_gate_damage_and_select_death_animation" },
+  { tier = "corpus", reference = "crates/igix-gameplay/src/host/ai_events.rs::tests::retail_level14_ai_scripts_apply_invulnerability_to_agents" },
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus.rs::level1_ai_scripts_dispatch_every_event_type" },
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus.rs::all_location_missions_load_and_dispatch_ai_events" },
 ]
 provisional_notes = [
-  "The host runs retail mission and common profile scripts through the generic bytecode VM and native binding registry with default `<type>_<task id>` flow symbols, seeds active agents from authored soldier placements and script vision settings, reports alert/engage detection symbols, applies script movement destinations and fire timing with collision-aware motion, routes node and patrol-path orders through loaded AI navigation graphs, applies authored AI config firing cadence, ballistic grenade scheduling and player damage, and reconciles guard-generator spawns; player-to-AI presentation, full evasive/stance action-state behavior and complete action-state transitions remain provisional.",
+  "The host runs retail mission and common profile scripts through the generic bytecode VM and native binding registry with default `<type>_<task id>` flow symbols, seeds active agents from authored soldier placements and script vision settings, reapplies script invulnerability, recovered instant-death and death-animation settings after create/idle and every dispatched event, routes player-hit and explosion TakingDamage/Dead events to affected agents before explosion-family events, reports alert/engage detection symbols, applies script movement destinations and fire timing with collision-aware motion, routes node and patrol-path orders through loaded AI navigation graphs, applies authored AI config firing cadence, ballistic grenade scheduling and player damage, and reconciles guard-generator spawns; script invulnerability/instant-death/death-animation semantics, player-to-AI presentation, full evasive/stance action-state behavior and complete action-state transitions remain provisional.",
 ]
 
 [[capability]]

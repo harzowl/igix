@@ -4,8 +4,7 @@ use crate::error::GameplayError;
 use crate::player::CollisionWorld;
 use crate::player::WorldVector;
 use crate::systems::{
-    AiAgentState, AiScriptEventType, GrenadePhysics, apply_agent_damage, blast_damage_at,
-    step_grenade_projectile,
+    AiAgentState, AiScriptEventType, GrenadePhysics, blast_damage_at, step_grenade_projectile,
 };
 
 use crate::definitions::WeaponDefinition;
@@ -151,25 +150,25 @@ impl GameplaySession {
         self.effects
             .spawn_explosion(position, blast.radius as f32, 4, blast.fragments);
 
-        let mut killed_tasks = Vec::new();
+        let hits: Vec<(usize, f32)> = self
+            .ai
+            .iter()
+            .enumerate()
+            .filter_map(|(index, agent)| {
+                if agent.state == AiAgentState::Dead {
+                    return None;
+                }
 
-        for agent in &mut self.ai {
-            if agent.state == AiAgentState::Dead {
-                continue;
-            }
+                let distance = agent.position.minus(position).length();
+                let damage =
+                    blast_damage_at(distance, blast.radius, blast.falloff, blast.damage_factor);
 
-            let distance = agent.position.minus(position).length();
-            let damage =
-                blast_damage_at(distance, blast.radius, blast.falloff, blast.damage_factor);
+                (damage > 0.0).then_some((index, damage))
+            })
+            .collect();
 
-            if damage > 0.0 && apply_agent_damage(agent, damage) && agent.soldier_task_id >= 0 {
-                killed_tasks.push(agent.soldier_task_id);
-            }
-        }
-
-        for task_id in killed_tasks {
-            self.flow
-                .set_task_flag("HumanSoldier", task_id, "isDead", true)?;
+        for (index, damage) in hits {
+            super::ai_events::damage_ai_agent(self, index, damage, position)?;
         }
 
         let distance = self.player.position().minus(position).length();

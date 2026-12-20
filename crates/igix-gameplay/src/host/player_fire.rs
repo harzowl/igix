@@ -3,7 +3,7 @@
 use crate::definitions::WeaponDefinition;
 use crate::error::GameplayError;
 use crate::player::{CollisionWorld, WorldVector};
-use crate::systems::{Combatant, HitOutcome, apply_agent_damage, hitscan_fire};
+use crate::systems::{Combatant, HitOutcome, hitscan_fire};
 
 use super::GameplaySession;
 use super::combat::weapon_real_extra;
@@ -224,18 +224,9 @@ impl GameplaySession {
         let Some(index) = self.ai.iter().position(|agent| agent.id == target_id) else {
             return Ok(());
         };
-        let killed = apply_agent_damage(&mut self.ai[index], outcome.damage);
+        let killed = super::ai_events::damage_ai_agent(self, index, outcome.damage, outcome.point)?;
 
         self.effects.spawn_impact(outcome.point, killed);
-
-        if killed {
-            let task_id = self.ai[index].soldier_task_id;
-
-            if task_id >= 0 {
-                self.flow
-                    .set_task_flag("HumanSoldier", task_id, "isDead", true)?;
-            }
-        }
 
         Ok(())
     }

@@ -3,7 +3,7 @@
 use super::host::AiScriptHost;
 
 /// Public snapshot of one agent's AI script configuration and script slots.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct AiScriptSettings {
     /// Alarm trigger task id or `-1`.
     pub alarm_trigger_id: i32,
