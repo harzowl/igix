@@ -1,6 +1,6 @@
 # Gameplay definitions and typed mission data
 
-`igix-gameplay` is the Bevy-free data layer between script execution and gameplay runtime systems. It loads retail definition scripts through the QVM recording host and projects mission task records using their `Task_DeclareParameters` declarations.
+`igix-gameplay` is the Bevy-free data layer between script execution and gameplay runtime systems. It loads retail definition scripts through the generic QVM script runtime with configured recording bindings and projects mission task records using their `Task_DeclareParameters` declarations.
 
 ## Definition loading
 

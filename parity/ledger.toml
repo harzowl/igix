@@ -663,7 +663,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-qvm/tests/corpus.rs::all_14_bootstrap_scripts_run_with_aggregate_callback_counts" },
 ]
 provisional_notes = [
-  "Native hosts receive a VmArguments cursor and may evaluate argument blocks in any order or skip unused arguments; the RecordingHost evaluates all arguments in order for bootstrap compatibility and preserves nested callback unit returns raw.",
+  "Native hosts receive a VmArguments cursor and may evaluate argument blocks in any order or skip unused arguments; recording bindings evaluate arguments in order and preserve nested callback unit returns raw.",
 ]
 
 [[capability]]
@@ -689,20 +689,23 @@ id = "mission.bootstrap.recording_callbacks"
 title = "Recording callbacks"
 area = "mission"
 status = "provisional"
-summary = "Record DefineMission, Task_DeclareParameters, Task_New, CreateTerrainTileMap, CreateTerrainMaterial and DefineMagicObj calls."
-source_refs = ["decision:10", "research:6"]
+summary = "Register script-named recording bindings for mission, terrain and mission-loading callbacks and capture script path, PC, callback name and typed values."
+source_refs = ["decision:10", "research:6", "issue:227"]
 implementation = [
   "crates/igix-qvm/src/host.rs",
-  "crates/igix-qvm/src/interpreter.rs",
+  "crates/igix-qvm/src/runtime/binding.rs",
+  "crates/igix-qvm/src/runtime/host.rs",
+  "crates/igix-mission/src/loader.rs",
+  "crates/igix-mission/src/magic_objects.rs",
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-qvm/src/tests/mod.rs::call_records_typed_arguments_and_preserves_script_pc" },
-  { tier = "unit", reference = "crates/igix-qvm/src/tests/mod.rs::each_recording_callback_name_maps_to_its_kind" },
+  { tier = "unit", reference = "crates/igix-qvm/src/tests/mod.rs::each_registered_recording_callback_records_its_script_name" },
   { tier = "corpus", reference = "crates/igix-qvm/tests/corpus.rs::all_14_bootstrap_scripts_run_with_aggregate_callback_counts" },
   { tier = "corpus", reference = "crates/igix-qvm/tests/corpus.rs::level1_bootstrap_scripts_match_measured_callback_counts" },
 ]
 provisional_notes = [
-  "Host is intentionally schema-free and records generic script path, PC, callback kind and typed values; typed interpretation lives in igix-mission.",
+  "Loaders register only the recording bindings their scripts need through the generic native registry; records carry script path, PC, callback name and typed values, while typed interpretation lives in igix-mission and igix-gameplay.",
 ]
 
 [[capability]]
@@ -2036,7 +2039,7 @@ id = "gameplay.definitions.weapons"
 title = "Retail weapon, ammo, player and material definitions"
 area = "gameplay"
 status = "provisional"
-summary = "Load weapons/*/weapon.qvm seeds, ammo/*/ammo.qvm, humanplayer.qvm, material/material.qvm and weaponconfig.qvm through the QVM recording host, apply 50-field overrides and preserve named TagItem extras and raw fields."
+summary = "Load weapons/*/weapon.qvm seeds, ammo/*/ammo.qvm, humanplayer.qvm, material/material.qvm and weaponconfig.qvm through the generic QVM script runtime with configured recording bindings, apply 50-field overrides and preserve named TagItem extras and raw fields."
 source_refs = ["research:166", "research:168"]
 implementation = [
   "crates/igix-gameplay/src/definitions/mod.rs",
@@ -2109,12 +2112,13 @@ id = "gameplay.mission.flow_runtime"
 title = "Data-driven mission flow runtime"
 area = "gameplay"
 status = "provisional"
-summary = "Run LevelFlow, LevelTimer, StatusMessage, CutScene, ConditionalContainer, DefineComputerObjective, EditVariable and AreaActivate tasks from parsed expressions with real-delta task timing, completion/failure outcomes, HUD snapshots and full restart reset."
-source_refs = ["research:164", "decision:172", "decision:177"]
+summary = "Run LevelFlow, LevelTimer, StatusMessage, CutScene, ConditionalContainer, DefineComputerObjective, EditVariable and AreaActivate tasks from parsed expressions evaluated through the generic QVM script runtime with task-local symbol scopes, real-delta task timing, completion/failure outcomes, HUD snapshots and full restart reset."
+source_refs = ["research:164", "decision:172", "decision:177", "issue:227"]
 implementation = [
   "crates/igix-gameplay/src/flow/runtime.rs",
   "crates/igix-gameplay/src/flow/tasks.rs",
   "crates/igix-gameplay/src/flow/state.rs",
+  "crates/igix-gameplay/src/flow/hud.rs",
   "crates/igix-gameplay/src/flow/types.rs",
 ]
 tests = [
@@ -2123,7 +2127,7 @@ tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/flow.rs::flow_advance_scales_timers_and_edit_variables_by_real_delta" },
 ]
 provisional_notes = [
-  "Full cinematic presentation and expression intrinsic functions remain deferred; canonical task names/field expressions, real-delta timer/variable scaling and outcome/restart behavior are implemented data-driven.",
+  "Full cinematic presentation and concrete intrinsic behavior remain deferred; flow expressions evaluate through the generic script runtime and task-local symbol scopes, known native flow/UI commands are registered as zero-result bindings, and canonical task names/field expressions, real-delta timer/variable scaling and outcome/restart behavior are implemented data-driven.",
 ]
 
 [[capability]]
