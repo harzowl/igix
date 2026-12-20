@@ -66,9 +66,8 @@ mod tests {
     fn retail_level14_ai_scripts_apply_invulnerability_to_agents() {
         let root = DataRoot::open(corpus_root()).expect("open corpus root");
         let mission = MissionPath::parse("location0/level14").expect("mission path");
-        let mut session =
-            GameplaySession::load(&root, &mission, WorldVector::new(0.0, 0.0, 0.0), 0.0)
-                .expect("level14 session");
+        let mut session = GameplaySession::load(&root, &mission, WorldVector::ZERO, 0.0)
+            .expect("level14 session");
         let index = (0..session.mission().human_ai.len())
             .find(|index| {
                 session

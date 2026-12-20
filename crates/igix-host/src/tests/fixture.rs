@@ -38,11 +38,7 @@ pub(crate) fn world() -> WorldScene {
 
     WorldScene {
         manifest: manifest(),
-        origin_raw: RawPosition {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-        },
+        origin_raw: RawPosition::ZERO,
         origin_engine: EnginePosition {
             x: 0.0,
             y: 0.0,

@@ -125,12 +125,12 @@ pub(super) fn find_mission_path(
 /// Derives render-local spawn position and yaw from the mission HumanPlayer.
 pub(super) fn mission_spawn(mission: &MissionData) -> (WorldVector, f64) {
     let Some(human) = mission.human_players.first() else {
-        return (WorldVector::new(0.0, 0.0, 0.0), 0.0);
+        return (WorldVector::ZERO, 0.0);
     };
 
     let yaw = f64::from(human.gamma + std::f32::consts::PI).to_degrees();
 
-    (WorldVector::new(0.0, 0.0, 0.0), yaw)
+    (WorldVector::ZERO, yaw)
 }
 
 /// Lists directory names beneath one path in deterministic sorted order.

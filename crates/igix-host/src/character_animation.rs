@@ -74,11 +74,7 @@ pub(crate) fn state_animation_clip(
 pub(crate) fn facing_for_yaw(yaw_degrees: f64) -> SceneDirection {
     let yaw = yaw_degrees.to_radians();
 
-    SceneDirection {
-        x: yaw.sin() as f32,
-        y: 0.0,
-        z: yaw.cos() as f32,
-    }
+    SceneDirection::horizontal(yaw.sin() as f32, yaw.cos() as f32)
 }
 
 /// Converts one AI script clip id into an optional renderer override.

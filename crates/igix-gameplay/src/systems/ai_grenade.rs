@@ -200,7 +200,7 @@ pub fn step_grenade_projectile(
         return;
     }
 
-    let gravity = WorldVector::new(0.0, -physics.gravity.max(0.0), 0.0);
+    let gravity = WorldVector::vertical(-physics.gravity.max(0.0));
     let next_velocity = velocity.offset_by(gravity.scale(dt_seconds));
     let next_position = position.offset_by(next_velocity.scale(dt_seconds));
 
@@ -249,7 +249,7 @@ fn bounce_off_surface(
     *bounces = count;
 
     if count >= physics.max_bounces.max(1) || bounced.length() <= physics.sleep_speed {
-        bounced = WorldVector::new(0.0, 0.0, 0.0);
+        bounced = WorldVector::ZERO;
     }
 
     *position = point.offset_by(normal.scale(physics.radius.max(0.0)));

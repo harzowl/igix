@@ -73,7 +73,7 @@ fn shared_runtime_evaluates_expression_with_symbols_and_constants() {
 
     runtime
         .borrow_mut()
-        .set_global_symbol("count", Value::Int { value: 3 });
+        .set_global_symbol("count", Value::int(3));
 
     let result = evaluate_runtime_expression(&runtime, "count + 2 == 5 && TRUE")
         .expect("evaluate runtime expression");

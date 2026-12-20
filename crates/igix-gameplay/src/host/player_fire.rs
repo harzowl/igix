@@ -192,10 +192,9 @@ impl GameplaySession {
                     max_health: agent.max_health,
                     dead: agent.state == crate::systems::AiAgentState::Dead,
                 };
-                let centre =
-                    agent
-                        .position
-                        .offset_by(WorldVector::new(0.0, ACTOR_CENTRE_HEIGHT, 0.0));
+                let centre = agent
+                    .position
+                    .offset_by(WorldVector::vertical(ACTOR_CENTRE_HEIGHT));
 
                 (combatant, centre, ACTOR_HIT_RADIUS)
             })

@@ -180,14 +180,7 @@ fn extracts_static_placements_and_player_spawn() {
             z: 174413140.0,
         }
     );
-    assert_eq!(
-        data.buildings[0].orientation,
-        OrientationAngles {
-            first: 0.0,
-            second: 0.0,
-            third: 0.0,
-        }
-    );
+    assert_eq!(data.buildings[0].orientation, OrientationAngles::zero());
     assert_eq!(data.buildings[0].model, "438_01_1");
     assert_eq!(data.rigid_objects.len(), 1);
     assert_eq!(

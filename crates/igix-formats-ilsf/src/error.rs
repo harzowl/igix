@@ -67,6 +67,16 @@ impl IlsfError {
         Self { kind, offset }
     }
 
+    /// Creates an ILSF error at byte offset zero.
+    pub(crate) fn at_start(kind: IlsfErrorKind) -> Self {
+        Self::new(kind, 0)
+    }
+
+    /// Creates an invalid-payload-size error at one input byte offset.
+    pub(crate) fn invalid_payload_size(offset: usize) -> Self {
+        Self::new(IlsfErrorKind::InvalidPayloadSize, offset)
+    }
+
     /// Returns the failure classification.
     #[must_use]
     pub fn kind(&self) -> IlsfErrorKind {

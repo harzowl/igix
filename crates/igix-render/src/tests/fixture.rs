@@ -190,12 +190,7 @@ fn model_vertices(secondary: bool) -> Vec<ModelVertex> {
             },
             uv: TextureCoordinate { u, v },
             secondary_uv: secondary.then_some(TextureCoordinate { u: v, v: u }),
-            colour: Rgba8 {
-                red: 255,
-                green: 255,
-                blue: 255,
-                alpha: 255,
-            },
+            colour: Rgba8::opaque(255, 255, 255),
         })
         .collect()
 }

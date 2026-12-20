@@ -150,7 +150,7 @@ fn parse_block<'a>(
     let pixel_offset = read_u32_le(bytes, record)? as usize;
     let format = TextureFormat::from_code(read_u32_le(bytes, record + 4)?)
         .filter(|format| !format.has_mip_chain())
-        .ok_or_else(|| LoopError::new(LoopErrorKind::UnsupportedFormat, record + 4))?;
+        .ok_or_else(|| LoopError::unsupported_format(record + 4))?;
     let pitch = read_u16_le(bytes, record + 8)?;
     let width = read_u16_le(bytes, record + 10)?;
     let height = read_u16_le(bytes, record + 12)?;
@@ -174,13 +174,12 @@ fn parse_block<'a>(
         .ok_or_else(|| LoopError::new(LoopErrorKind::InvalidBlockData, record))?;
 
     Ok(TerrainBlock {
-        data: TextureData::new(
+        data: TextureData::without_mips(
             bytes,
             width,
             height,
             format,
             &bytes[pixel_offset..pixel_end],
-            &[],
             &[],
         ),
         index,

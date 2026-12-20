@@ -3,8 +3,8 @@
 use bevy::math::Vec2;
 use bevy::prelude::{
     AlignItems, BackgroundColor, BorderColor, ChildSpawnerCommands, Color, Commands, Component,
-    Entity, FlexDirection, Handle, JustifyContent, Node, PositionType, Query, Res, Text, TextColor,
-    TextFont, UiRect, UiTargetCamera, Val, Visibility, With, Without, px,
+    Entity, FlexDirection, Handle, JustifyContent, Node, Query, Res, Text, TextColor, TextFont,
+    UiRect, UiTargetCamera, Val, Visibility, With, Without, px,
 };
 use bevy::text::{Font, FontSize, FontSource};
 use bevy::ui::{RelativeCursorPosition, UiTransform};
@@ -104,12 +104,9 @@ pub(crate) fn spawn_pause_menu(
     commands
         .spawn((
             Node {
-                position_type: PositionType::Absolute,
-                width: Val::Percent(100.0),
-                height: Val::Percent(100.0),
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
-                ..Node::default()
+                ..crate::ui::full_screen_node()
             },
             BackgroundColor(Color::srgba(0.0, 0.04, 0.0, 0.42)),
             UiTargetCamera(camera),
@@ -147,12 +144,11 @@ fn spawn_bordered_panel(
         outer
             .spawn((
                 Node {
-                    width: Val::Percent(100.0),
                     padding: UiRect::px(26.0, 26.0, 10.0, 16.0),
                     border: UiRect::all(px(1.0)),
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Center,
-                    ..Node::default()
+                    ..crate::ui::full_width_node()
                 },
                 BorderColor::all(green),
                 BackgroundColor(Color::srgba(0.0, 0.10, 0.02, 0.86)),
@@ -181,10 +177,9 @@ fn spawn_title(panel: &mut ChildSpawnerCommands<'_>, font: &FontSource, title: &
 fn spawn_divider(panel: &mut ChildSpawnerCommands<'_>, green: Color) {
     panel.spawn((
         Node {
-            width: Val::Percent(100.0),
             height: px(1.0),
             margin: UiRect::px(0.0, 0.0, 4.0, 10.0),
-            ..Node::default()
+            ..crate::ui::full_width_node()
         },
         BackgroundColor(green),
     ));
@@ -196,10 +191,9 @@ fn spawn_rows(panel: &mut ChildSpawnerCommands<'_>, font: &FontSource, green: Co
         panel
             .spawn((
                 Node {
-                    width: Val::Percent(100.0),
                     justify_content: JustifyContent::Center,
                     padding: UiRect::vertical(px(2.0)),
-                    ..Node::default()
+                    ..crate::ui::full_width_node()
                 },
                 RelativeCursorPosition::default(),
                 PauseRow { index },

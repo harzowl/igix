@@ -23,12 +23,12 @@ pub(crate) fn parse_vnam<'a>(chunk: &FormChunk<'a>) -> Result<(Vec<&'a str>, Vec
         .checked_mul(4)
         .and_then(|value| value.checked_add(4))
         .filter(|end| *end <= payload.len())
-        .ok_or_else(|| MtpError::new(MtpErrorKind::InvalidListHeader, base))?;
+        .ok_or_else(|| MtpError::invalid_list_header(base))?;
     let mut offsets = Vec::with_capacity(count);
 
     for index in 0..count {
         let value = read_u32_le(payload, 4 + index * 4)
-            .ok_or_else(|| MtpError::new(MtpErrorKind::InvalidVnamTable, base + 4 + index * 4))?;
+            .ok_or_else(|| MtpError::invalid_vnam_table(base + 4 + index * 4))?;
 
         offsets.push(value);
     }
@@ -40,7 +40,7 @@ pub(crate) fn parse_vnam<'a>(chunk: &FormChunk<'a>) -> Result<(Vec<&'a str>, Vec
 
 /// Reads a leading little-endian count word from a payload.
 pub(crate) fn read_count(payload: &[u8], base: usize) -> Result<u32, MtpError> {
-    read_u32_le(payload, 0).ok_or_else(|| MtpError::new(MtpErrorKind::InvalidListHeader, base))
+    read_u32_le(payload, 0).ok_or_else(|| MtpError::invalid_list_header(base))
 }
 
 /// Reads exactly `count` terminated names from a starting offset and validates padding.

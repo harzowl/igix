@@ -203,7 +203,7 @@ mod tests {
     fn corpus_session(level: &str) -> GameplaySession {
         let mission_path = MissionPath::parse(level).expect("mission path");
         let root = DataRoot::open(corpus_root()).expect("open corpus root");
-        let spawn = WorldVector::new(0.0, 0.0, 0.0);
+        let spawn = WorldVector::ZERO;
 
         GameplaySession::load(&root, &mission_path, spawn, 0.0).expect("level session")
     }
@@ -266,10 +266,8 @@ mod tests {
             pickup.kind == PickupKind::Weapon { weapon_id: uzi_id }
         });
 
-        session.player = PlayerController::new(
-            pickup.position.offset_by(WorldVector::new(0.0, 2.0, 0.0)),
-            0.0,
-        );
+        session.player =
+            PlayerController::new(pickup.position.offset_by(WorldVector::vertical(2.0)), 0.0);
         session.collect_pickups().expect("out-of-range pickup");
         assert!(!session.player_combat.owns_weapon(uzi_id));
         assert_eq!(

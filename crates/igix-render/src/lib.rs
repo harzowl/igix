@@ -30,6 +30,7 @@ mod terrain_draw;
 mod terrain_fingerprint;
 mod terrain_material_cache;
 mod terrain_runtime;
+mod vectors;
 
 #[cfg(test)]
 mod tests;

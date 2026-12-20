@@ -109,6 +109,24 @@ impl BootstrapError {
         }
     }
 
+    /// Creates a bootstrap error without a code-relative PC.
+    pub(crate) fn without_pc(
+        kind: BootstrapErrorKind,
+        script: &str,
+        reason: impl Into<String>,
+    ) -> Self {
+        Self::new(kind, script, None, reason)
+    }
+
+    /// Creates a type-mismatch bootstrap error at one code-relative PC.
+    pub(crate) fn type_mismatch(
+        script: &str,
+        pc: Option<usize>,
+        reason: impl Into<String>,
+    ) -> Self {
+        Self::new(BootstrapErrorKind::TypeMismatch, script, pc, reason)
+    }
+
     /// Creates a host-failure error for a native handler returning a domain error.
     #[must_use]
     pub fn host_failure(script: &str, pc: Option<usize>, reason: impl Into<String>) -> Self {

@@ -108,6 +108,16 @@ impl MefError {
         }
     }
 
+    /// Creates an invalid-collision error at one model payload offset.
+    pub(crate) fn invalid_collision(offset: usize) -> Self {
+        Self::new(MefErrorKind::InvalidCollision, offset)
+    }
+
+    /// Creates an invalid-counts error at one model payload offset.
+    pub(crate) fn invalid_counts(offset: usize) -> Self {
+        Self::new(MefErrorKind::InvalidCounts, offset)
+    }
+
     /// Wraps an ILFF framing error while retaining its source.
     pub(crate) fn from_container(error: IlffError) -> Self {
         let offset = error.offset();

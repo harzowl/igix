@@ -186,8 +186,13 @@ impl FreeFlyCamera {
     fn view_right(&self) -> Vec3 {
         let (sin_yaw, cos_yaw) = self.yaw.sin_cos();
 
-        Vec3::new(-cos_yaw, 0.0, sin_yaw)
+        horizontal_vec3(-cos_yaw, sin_yaw)
     }
+}
+
+/// Creates a horizontal vector with zero vertical component.
+fn horizontal_vec3(x: f32, z: f32) -> Vec3 {
+    Vec3::new(x, 0.0, z)
 }
 
 /// Combines forward and right axes and limits diagonal speed to unit length.

@@ -13,8 +13,7 @@ pub(crate) fn level_session(level: &str) -> GameplaySession {
     let mission_path = MissionPath::parse(level).expect("mission path");
 
     let mut session =
-        GameplaySession::load(&root, &mission_path, WorldVector::new(0.0, 0.0, 0.0), 0.0)
-            .expect("level session");
+        GameplaySession::load(&root, &mission_path, WorldVector::ZERO, 0.0).expect("level session");
 
     skip_intro(&mut session);
 

@@ -224,7 +224,7 @@ fn scamera_runtime() -> MissionFlowRuntime {
     };
     let mut runtime = MissionFlowRuntime::from_mission(&data, &projected).expect("camera runtime");
 
-    runtime.set_scamera_observer(Some(WorldVector::new(5.0, 0.0, 0.0)));
+    runtime.set_scamera_observer(Some(WorldVector::horizontal(5.0, 0.0)));
 
     runtime
 }

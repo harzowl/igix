@@ -19,12 +19,7 @@ fn vertex(position: RenderPosition) -> ModelVertex {
         },
         uv: crate::texture::TextureCoordinate::zero(),
         secondary_uv: None,
-        colour: igix_formats_loop::Rgba8 {
-            red: 255,
-            green: 255,
-            blue: 255,
-            alpha: 255,
-        },
+        colour: igix_formats_loop::Rgba8::opaque(255, 255, 255),
     }
 }
 
@@ -55,12 +50,7 @@ fn source_mesh(vertices: Vec<ModelVertex>) -> ModelMesh {
 
 /// Returns the engine-space world origin used as the test rebase anchor.
 fn identity_origin() -> igix_core::EnginePosition {
-    RawPosition {
-        x: 0.0,
-        y: 0.0,
-        z: 0.0,
-    }
-    .to_engine()
+    RawPosition::ZERO.to_engine()
 }
 
 /// Asserts a render-local position matches expected coordinates.
@@ -87,26 +77,14 @@ fn spline_segment_maps_model_length_axis_and_cross_section() {
     let spec = SplineSegmentSpec {
         raw_task_index: 1,
         model_name: "test_model".to_owned(),
-        start: RawPosition {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-        },
+        start: RawPosition::ZERO,
         end: RawPosition {
             x: 4096.0,
             y: 0.0,
             z: 0.0,
         },
-        start_orientation: OrientationAngles {
-            first: 0.0,
-            second: 0.0,
-            third: 0.0,
-        },
-        end_orientation: OrientationAngles {
-            first: 0.0,
-            second: 0.0,
-            third: 0.0,
-        },
+        start_orientation: OrientationAngles::zero(),
+        end_orientation: OrientationAngles::zero(),
     };
     let spline = deform_spline_mesh(&source, &spec, identity_origin());
     let spline_start = spline.mesh.sections[0].vertices[0].position;
@@ -133,11 +111,7 @@ fn wire_segment_stretches_model_y_axis_between_endpoints() {
     let spec = WireSpec {
         raw_task_index: 2,
         model_name: "test_model".to_owned(),
-        start: RawPosition {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-        },
+        start: RawPosition::ZERO,
         stop: RawPosition {
             x: 8192.0,
             y: 0.0,

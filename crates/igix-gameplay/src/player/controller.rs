@@ -105,7 +105,7 @@ impl PlayerController {
             yaw_degrees,
             pitch_degrees: 0.0,
             vertical_velocity: 0.0,
-            air_velocity: WorldVector::new(0.0, 0.0, 0.0),
+            air_velocity: WorldVector::ZERO,
             jump_held: false,
             on_ground: true,
             stance: PlayerStance::Standing,
@@ -187,7 +187,7 @@ impl PlayerController {
         if let Some(ground_y) = probe.ground_y {
             self.position = WorldVector::new(self.position.x, ground_y, self.position.z);
             self.vertical_velocity = 0.0;
-            self.air_velocity = WorldVector::new(0.0, 0.0, 0.0);
+            self.air_velocity = WorldVector::ZERO;
             self.on_ground = true;
         }
     }
@@ -268,7 +268,7 @@ impl PlayerController {
             let crouched = input.crouch || self.stance == PlayerStance::Crouched;
             let velocity = ground_velocity(locomotion, general, crouched, &axes);
 
-            self.air_velocity = WorldVector::new(0.0, 0.0, 0.0);
+            self.air_velocity = WorldVector::ZERO;
             self.vertical_velocity -= FALL_GRAVITY_METRES_PER_SECOND_SQUARED * delta_seconds;
 
             let delta = flight_delta(velocity, self.vertical_velocity, delta_seconds);
@@ -365,7 +365,7 @@ impl PlayerController {
 
             self.position = WorldVector::new(motion.position.x, ground_y, motion.position.z);
             self.vertical_velocity = 0.0;
-            self.air_velocity = WorldVector::new(0.0, 0.0, 0.0);
+            self.air_velocity = WorldVector::ZERO;
             self.on_ground = true;
 
             return;

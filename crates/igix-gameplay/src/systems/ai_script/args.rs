@@ -16,9 +16,7 @@ pub(super) fn arg_value(
     let value = arguments.evaluate(runtime, index)?;
 
     Ok(match value {
-        Value::Identifier { name } => runtime
-            .symbol_value(&name)
-            .unwrap_or(Value::Int { value: 0 }),
+        Value::Identifier { name } => runtime.symbol_value(&name).unwrap_or(Value::int(0)),
         other => other,
     })
 }
@@ -76,9 +74,7 @@ pub(super) fn value_to_int(runtime: &AiRuntime, value: Value) -> i32 {
         Value::String { text } => text.parse().unwrap_or_default(),
         Value::Identifier { name } => value_to_int(
             runtime,
-            runtime
-                .symbol_value(&name)
-                .unwrap_or(Value::Int { value: 0 }),
+            runtime.symbol_value(&name).unwrap_or(Value::int(0)),
         ),
         Value::Unit => 0,
     }
@@ -93,9 +89,7 @@ pub(super) fn value_to_float(runtime: &AiRuntime, value: Value) -> f32 {
         Value::String { text } => text.parse().unwrap_or_default(),
         Value::Identifier { name } => value_to_float(
             runtime,
-            runtime
-                .symbol_value(&name)
-                .unwrap_or(Value::Int { value: 0 }),
+            runtime.symbol_value(&name).unwrap_or(Value::int(0)),
         ),
         Value::Unit => 0.0,
     }

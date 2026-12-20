@@ -59,8 +59,7 @@ pub(crate) fn pushed_value(
             Value::Identifier { name: text.clone() }
         }
         Operand::None | Operand::Branch { .. } | Operand::Call { .. } | Operand::Block { .. } => {
-            return Err(BootstrapError::new(
-                BootstrapErrorKind::TypeMismatch,
+            return Err(BootstrapError::type_mismatch(
                 script,
                 Some(pc),
                 format!(
@@ -77,9 +76,9 @@ pub(crate) fn pushed_value(
 /// Maps operand-free small constant opcodes to their integer values.
 fn small_push_value(opcode: Opcode) -> Option<Value> {
     match opcode {
-        Opcode::Push0 => Some(Value::Int { value: 0 }),
-        Opcode::Push1 => Some(Value::Int { value: 1 }),
-        Opcode::PushM => Some(Value::Int { value: -1 }),
+        Opcode::Push0 => Some(Value::int(0)),
+        Opcode::Push1 => Some(Value::int(1)),
+        Opcode::PushM => Some(Value::int(-1)),
         _ => None,
     }
 }
@@ -92,8 +91,7 @@ pub(crate) fn branch_target(
 ) -> Result<usize, BootstrapError> {
     match instruction.operand() {
         Operand::Branch { target, .. } => Ok(*target),
-        _ => Err(BootstrapError::new(
-            BootstrapErrorKind::TypeMismatch,
+        _ => Err(BootstrapError::type_mismatch(
             script,
             Some(pc),
             "BRA lacks a decoded branch target",

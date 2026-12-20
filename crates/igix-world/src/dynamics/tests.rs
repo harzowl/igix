@@ -53,11 +53,7 @@ fn forward_x(rotation: SceneRotation) -> (f32, f32) {
 
 /// Rotates the character model's local -Z forward axis into world X/Z.
 fn model_forward(rotation: SceneRotation) -> (f32, f32) {
-    let rotated = rotation.rotate_direction(SceneDirection {
-        x: 0.0,
-        y: 0.0,
-        z: -1.0,
-    });
+    let rotated = rotation.rotate_direction(SceneDirection::horizontal(0.0, -1.0));
 
     (rotated.x, rotated.z)
 }
@@ -266,11 +262,7 @@ fn character_override_applies_translation_and_forward_direction() {
         3,
         CharacterOverride {
             translation: Some(position(5.0, 1.0, -2.0)),
-            facing: Some(SceneDirection {
-                x: 1.0,
-                y: 0.0,
-                z: 0.0,
-            }),
+            facing: Some(SceneDirection::horizontal(1.0, 0.0)),
             clip_id: None,
         },
     )]);

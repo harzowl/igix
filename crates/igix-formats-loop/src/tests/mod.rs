@@ -104,24 +104,9 @@ fn mutate32(bytes: &[u8], offset: usize, value: u32) -> Vec<u8> {
 
 fn rgb_test_pixels() -> Vec<Rgba8> {
     vec![
-        Rgba8 {
-            red: 255,
-            green: 0,
-            blue: 0,
-            alpha: 255,
-        },
-        Rgba8 {
-            red: 0,
-            green: 255,
-            blue: 0,
-            alpha: 255,
-        },
-        Rgba8 {
-            red: 0,
-            green: 0,
-            blue: 255,
-            alpha: 255,
-        },
+        Rgba8::opaque(255, 0, 0),
+        Rgba8::opaque(0, 255, 0),
+        Rgba8::opaque(0, 0, 255),
     ]
 }
 
@@ -136,12 +121,7 @@ fn version_eleven_decodes_rgb555_and_ignores_high_bit() {
 
     let mut expected = rgb_test_pixels();
 
-    expected.push(Rgba8 {
-        red: 255,
-        green: 0,
-        blue: 0,
-        alpha: 255,
-    });
+    expected.push(Rgba8::opaque(255, 0, 0));
 
     assert_eq!(texture.data().decode_pixels(), expected);
 }

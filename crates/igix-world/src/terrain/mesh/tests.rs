@@ -62,16 +62,8 @@ fn vertex_masks_crossfade_projections_and_parent_material() {
 
 #[test]
 fn morph_weight_grows_with_camera_distance_and_clamps() {
-    let camera = RawPosition {
-        x: 0.0,
-        y: 0.0,
-        z: 0.0,
-    };
-    let near = RawPosition {
-        x: 0.0,
-        y: 0.0,
-        z: 0.0,
-    };
+    let camera = RawPosition::ZERO;
+    let near = RawPosition::ZERO;
     let middle = RawPosition {
         x: 270_000.0,
         y: 0.0,
@@ -93,11 +85,7 @@ fn morph_weight_grows_with_camera_distance_and_clamps() {
 
 #[test]
 fn morph_weight_moves_with_camera_and_level_scale() {
-    let vertex = RawPosition {
-        x: 0.0,
-        y: 0.0,
-        z: 0.0,
-    };
+    let vertex = RawPosition::ZERO;
     let near_camera = RawPosition {
         x: 200_000.0,
         y: 0.0,
@@ -119,11 +107,7 @@ fn morph_weight_moves_with_camera_and_level_scale() {
 
 #[test]
 fn morph_weight_ignores_camera_altitude() {
-    let vertex = RawPosition {
-        x: 0.0,
-        y: 0.0,
-        z: 0.0,
-    };
+    let vertex = RawPosition::ZERO;
     let ground_camera = RawPosition {
         x: 280_000.0,
         y: 0.0,

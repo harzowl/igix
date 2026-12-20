@@ -234,7 +234,7 @@ impl GameplaySession {
             let old_state = self.ai[index].state;
             let agent_eye = self.ai[index]
                 .position
-                .offset_by(WorldVector::new(0.0, 1.5, 0.0));
+                .offset_by(WorldVector::vertical(1.5));
             let started = trace.then(Instant::now);
             let in_sight = player_feet.minus(self.ai[index].position).length()
                 <= self.ai[index].perception.sight_range;

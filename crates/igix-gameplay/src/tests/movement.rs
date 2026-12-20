@@ -23,7 +23,7 @@ fn movement_uses_distinct_root_motion_speeds_for_every_direction() {
     ];
 
     for (forward, backward, right, left, expected_forward, expected_right) in cases {
-        let mut player = PlayerController::new(WorldVector::new(0.0, 0.0, 0.0), 0.0);
+        let mut player = PlayerController::new(WorldVector::ZERO, 0.0);
         let input = PlayerInput {
             forward,
             backward,
@@ -47,7 +47,7 @@ fn movement_uses_distinct_root_motion_speeds_for_every_direction() {
         assert!((position.x + expected_right).abs() < 1.0e-4);
     }
 
-    let mut crouched = PlayerController::new(WorldVector::new(0.0, 0.0, 0.0), 0.0);
+    let mut crouched = PlayerController::new(WorldVector::ZERO, 0.0);
     let crouch_input = PlayerInput {
         forward: true,
         crouch: true,
@@ -140,7 +140,7 @@ fn jump_input() -> PlayerInput {
 
 /// Creates a test player at the world origin.
 fn origin_player() -> PlayerController {
-    PlayerController::new(WorldVector::new(0.0, 0.0, 0.0), 0.0)
+    PlayerController::new(WorldVector::ZERO, 0.0)
 }
 
 /// Steps with the supplied input until the player lands.
@@ -162,7 +162,7 @@ fn jump_launch_and_fall_use_recovered_air_velocity() {
         jump: true,
         ..PlayerInput::default()
     };
-    let mut airborne = PlayerController::new(WorldVector::new(0.0, 0.0, 0.0), 0.0);
+    let mut airborne = PlayerController::new(WorldVector::ZERO, 0.0);
 
     step_world(&mut airborne, &input, &world);
 
@@ -174,7 +174,7 @@ fn jump_launch_and_fall_use_recovered_air_velocity() {
     assert!((airborne.position().z - launch_step).abs() < 1.0e-6);
     assert!((airborne.position().y - launch_height).abs() < 1.0e-6);
 
-    let mut grounded = PlayerController::new(WorldVector::new(0.0, 0.0, 0.0), 0.0);
+    let mut grounded = PlayerController::new(WorldVector::ZERO, 0.0);
     let ground_input = PlayerInput {
         forward: true,
         ..PlayerInput::default()
@@ -273,7 +273,7 @@ fn held_jump_requires_release_before_relaunch() {
 #[test]
 fn settle_on_ground_places_spawn_feet_on_support() {
     let world = floor_world(-2.084_635_5);
-    let mut player = PlayerController::new(WorldVector::new(0.0, 0.0, 0.0), 0.0);
+    let mut player = PlayerController::new(WorldVector::ZERO, 0.0);
 
     player.settle_on_ground(&world);
 
@@ -293,7 +293,7 @@ fn settle_on_ground_places_spawn_feet_on_support() {
 #[test]
 fn large_frame_delta_does_not_tunnel_through_ground() {
     let world = floor_world(-0.928_385_4);
-    let mut player = PlayerController::new(WorldVector::new(0.0, 0.0, 0.0), 0.0);
+    let mut player = PlayerController::new(WorldVector::ZERO, 0.0);
 
     player.step_delta(
         &PlayerInput::default(),

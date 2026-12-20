@@ -56,11 +56,7 @@ pub(crate) fn build_render_cells(
         parent: None,
         level: 0,
         orientation: 0,
-        center_raw: RawPosition {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-        },
+        center_raw: RawPosition::ZERO,
     };
 
     cut.walk(root)?;
@@ -274,11 +270,7 @@ mod tests {
         TerrainDiscardPlacement {
             task_index: 0,
             level,
-            origin_raw: RawPosition {
-                x: 0.0,
-                y: 0.0,
-                z: 0.0,
-            },
+            origin_raw: RawPosition::ZERO,
             center_raw: RawPosition {
                 x: half,
                 y: half,
@@ -332,11 +324,7 @@ mod tests {
 
     #[test]
     fn child_lod_level_matches_retail_shift_formula() {
-        let camera = RawPosition {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-        };
+        let camera = RawPosition::ZERO;
         let level_one_child = WalkFrame {
             index: 2,
             parent: Some(1),

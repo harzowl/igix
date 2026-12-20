@@ -292,21 +292,15 @@ impl SceneDynamics {
 
     /// Returns a unit rotation aligning model-local forward `-Z` with a direction.
     pub(super) fn yaw_for_direction(x: f32, z: f32) -> SceneRotation {
-        SceneRotation::from_raw_angles(igix_mission::OrientationAngles {
-            first: 0.0,
-            second: 0.0,
-            third: (-x).atan2(-z),
-        })
+        SceneRotation::from_raw_angles(igix_mission::OrientationAngles::yaw((-x).atan2(-z)))
     }
 }
 
 /// Rotates local +X by an initial transform into normalized XZ forward axes.
 pub(super) fn forward_axes(initial: SceneTransform) -> Option<(f32, f32)> {
-    let forward = initial.rotation.rotate_direction(SceneDirection {
-        x: 1.0,
-        y: 0.0,
-        z: 0.0,
-    });
+    let forward = initial
+        .rotation
+        .rotate_direction(SceneDirection::horizontal(1.0, 0.0));
     let length = forward.x.hypot(forward.z);
 
     if length <= 1.0e-5 {

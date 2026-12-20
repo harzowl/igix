@@ -147,26 +147,22 @@ fn navigation_graph_converts_raw_nodes_to_local_metres_and_routes() {
     assert!((first.x - 1.0).abs() < 1.0e-6);
     assert!((second.x - 11.0).abs() < 1.0e-6);
     assert_eq!(
-        navigation.nearest_node(7, WorldVector::new(1.5, 0.0, 0.0), false),
+        navigation.nearest_node(7, WorldVector::horizontal(1.5, 0.0), false),
         Some(1)
     );
     assert_eq!(
-        navigation.nearest_node(7, WorldVector::new(5.0, 0.0, 0.0), true),
+        navigation.nearest_node(7, WorldVector::horizontal(5.0, 0.0), true),
         Some(3)
     );
 
     let route = navigation
-        .route_to_node(7, WorldVector::new(1.0, 0.0, 0.0), 2)
+        .route_to_node(7, WorldVector::horizontal(1.0, 0.0), 2)
         .expect("route to node 2");
 
     assert_eq!(route.len(), 1);
     assert_eq!(route[0].node_id, 2);
     assert!((route[0].position.x - 11.0).abs() < 1.0e-6);
-    assert!(
-        navigation
-            .route_to_node(7, WorldVector::new(0.0, 0.0, 0.0), 3)
-            .is_none()
-    );
+    assert!(navigation.route_to_node(7, WorldVector::ZERO, 3).is_none());
     assert!(navigation.nearest_node(99, first, false).is_none());
     assert!(navigation.node_position(7, 99).is_none());
 
@@ -187,8 +183,8 @@ fn navigation_cover_node_selects_reachable_non_view_node() {
     assert_eq!(
         navigation.cover_node(
             7,
-            WorldVector::new(1.0, 0.0, 0.0),
-            WorldVector::new(1.0, 0.0, 0.0),
+            WorldVector::horizontal(1.0, 0.0),
+            WorldVector::horizontal(1.0, 0.0),
             20.0,
         ),
         Some(2)
@@ -196,8 +192,8 @@ fn navigation_cover_node_selects_reachable_non_view_node() {
     assert_eq!(
         navigation.cover_node(
             7,
-            WorldVector::new(1.0, 0.0, 0.0),
-            WorldVector::new(1.0, 0.0, 0.0),
+            WorldVector::horizontal(1.0, 0.0),
+            WorldVector::horizontal(1.0, 0.0),
             1.0,
         ),
         None

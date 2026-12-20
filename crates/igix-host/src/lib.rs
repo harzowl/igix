@@ -24,6 +24,7 @@ mod runtime;
 mod session;
 mod timing;
 pub mod trace;
+mod ui;
 mod view_model;
 mod window;
 

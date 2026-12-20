@@ -42,6 +42,12 @@ pub struct SceneDirection {
 }
 
 impl SceneDirection {
+    /// Creates a horizontal direction with zero vertical component.
+    #[must_use]
+    pub const fn horizontal(x: f32, z: f32) -> Self {
+        Self { x, y: 0.0, z }
+    }
+
     /// Normalizes the vector while preserving an upward fallback for zero input.
     #[must_use]
     pub fn normalized(self) -> Self {

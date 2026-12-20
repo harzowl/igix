@@ -99,6 +99,7 @@ pub(crate) fn build_placement(
     };
     let local_bounds = placement_local_bounds(mesh);
     let render_bounds = transform.transform_bounds(&local_bounds);
+    let (lightmap, baked_vertex_colours) = crate::model::unbaked_placement_lighting();
 
     ModelPlacement {
         kind: entry.kind,
@@ -110,8 +111,8 @@ pub(crate) fn build_placement(
         source_position,
         render_bounds,
         local_radius: mesh.bounding_radius,
-        lightmap: None,
-        baked_vertex_colours: None,
+        lightmap,
+        baked_vertex_colours,
         attachment_path: Vec::new(),
     }
 }
@@ -131,6 +132,7 @@ pub(crate) fn build_generated_placement(
         z: 0.0,
     };
     let render_bounds = placement_local_bounds(mesh);
+    let (lightmap, baked_vertex_colours) = crate::model::unbaked_placement_lighting();
 
     ModelPlacement {
         kind,
@@ -138,15 +140,12 @@ pub(crate) fn build_generated_placement(
         mesh_index,
         raw_task_index,
         model_instance_index: 0,
-        transform: SceneTransform {
-            translation: zero,
-            rotation: SceneRotation::identity(),
-        },
+        transform: SceneTransform::from_translation(zero),
         source_position,
         render_bounds,
         local_radius: mesh.bounding_radius,
-        lightmap: None,
-        baked_vertex_colours: None,
+        lightmap,
+        baked_vertex_colours,
         attachment_path: Vec::new(),
     }
 }
@@ -206,23 +205,14 @@ mod tests {
                 y: 0.0,
                 z: 0.0,
             },
-            orientation: OrientationAngles {
-                first: 0.0,
-                second: 0.0,
-                third: 0.0,
-            },
+            orientation: OrientationAngles::zero(),
             model_name: "character".to_owned(),
         }
     }
 
     #[test]
     fn character_placement_lifts_lowest_local_point_to_task_position() {
-        let origin = RawPosition {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-        }
-        .to_engine();
+        let origin = RawPosition::ZERO.to_engine();
         let mesh = low_origin_mesh();
         let character = build_placement(pending(PlacementKind::HumanSoldier), 0, &mesh, origin);
         let vehicle = build_placement(pending(PlacementKind::Car), 0, &mesh, origin);

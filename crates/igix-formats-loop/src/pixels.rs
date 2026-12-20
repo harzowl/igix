@@ -16,6 +16,19 @@ pub struct Rgba8 {
     pub alpha: u8,
 }
 
+impl Rgba8 {
+    /// Creates an opaque display-space RGBA colour.
+    #[must_use]
+    pub const fn opaque(red: u8, green: u8, blue: u8) -> Self {
+        Self {
+            red,
+            green,
+            blue,
+            alpha: 255,
+        }
+    }
+}
+
 /// Pixel encoding recognised in LOOP texture headers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TextureFormat {
@@ -106,6 +119,18 @@ impl<'a> TextureData<'a> {
             mip_chain,
             trailing,
         }
+    }
+
+    /// Creates a borrowed texture view that has no embedded mip chain.
+    pub(crate) fn without_mips(
+        bytes: &'a [u8],
+        width: u16,
+        height: u16,
+        format: TextureFormat,
+        pixels: &'a [u8],
+        trailing: &'a [u8],
+    ) -> Self {
+        Self::new(bytes, width, height, format, pixels, &[], trailing)
     }
 
     /// Returns the complete original input bytes.

@@ -14,11 +14,7 @@ fn waypoint(x: f32, y: f32, z: f32) -> SplineObjWaypointRecord {
             task_id: -1,
             script_name: String::new(),
         },
-        orientation: igix_mission::OrientationAngles {
-            first: 0.0,
-            second: 0.0,
-            third: 0.0,
-        },
+        orientation: igix_mission::OrientationAngles::zero(),
         position: ObjectPosition { x, y, z },
         waypoint_model: String::new(),
         segment_model: String::new(),

@@ -272,7 +272,7 @@ mod tests {
     fn ai_shot_damage_fails_closed_without_knife_definition() {
         let root = DataRoot::open(corpus_root()).expect("load corpus root");
         let level = MissionPath::parse("location0/level1").expect("level path");
-        let spawn = WorldVector::new(0.0, 0.0, 0.0);
+        let spawn = WorldVector::ZERO;
         let mut session = GameplaySession::load(&root, &level, spawn, 0.0).expect("load session");
         let index = (0..session.ai.len())
             .find(|index| {

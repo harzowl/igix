@@ -73,7 +73,7 @@ pub(crate) fn register(runtime: &mut DefinitionRuntime) -> Result<(), BootstrapE
             .fonts
             .push(MovieSubtitleFont { slot, path });
 
-        Ok(Value::Int { value: 2 })
+        Ok(Value::int(2))
     })?;
 
     bind_runtime_value(runtime, "MovieSubtitle_RegisterText", |runtime, call| {
@@ -101,7 +101,7 @@ pub(crate) fn register(runtime: &mut DefinitionRuntime) -> Result<(), BootstrapE
             arguments: values.to_vec(),
         });
 
-        Ok(Value::Int { value: 14 })
+        Ok(Value::int(14))
     })
 }
 

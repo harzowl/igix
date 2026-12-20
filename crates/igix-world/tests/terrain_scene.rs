@@ -119,24 +119,8 @@ fn assert_lighting(scene: &WorldScene) {
     assert!(lighting.dirlight.affects_terrain && lighting.dirlight.affects_objects);
     assert!(lighting.dirlight.has_task);
     assert_eq!(lighting.terrain_palette.len(), 256);
-    assert_eq!(
-        lighting.terrain_palette[0],
-        Rgba8 {
-            red: 64,
-            green: 64,
-            blue: 64,
-            alpha: 255,
-        }
-    );
-    assert_eq!(
-        lighting.terrain_palette[255],
-        Rgba8 {
-            red: 255,
-            green: 191,
-            blue: 128,
-            alpha: 255,
-        }
-    );
+    assert_eq!(lighting.terrain_palette[0], Rgba8::opaque(64, 64, 64));
+    assert_eq!(lighting.terrain_palette[255], Rgba8::opaque(255, 191, 128));
 }
 
 fn assert_terrain_cells(scene: &WorldScene) {
@@ -218,14 +202,7 @@ fn assert_terrain_tables(scene: &WorldScene) {
     assert_eq!(terrain.modifiers[0].level, 5);
     assert_eq!(terrain.modifiers[0].bitmap_id, 2);
     assert_eq!(terrain.modifiers[0].grid_count, 32);
-    assert_eq!(
-        terrain.modifiers[0].origin_raw,
-        RawPosition {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-        }
-    );
+    assert_eq!(terrain.modifiers[0].origin_raw, RawPosition::ZERO);
     assert!(approx(
         terrain.modifiers[0].grid_scale as f32,
         31.0 / 67_108_864.0

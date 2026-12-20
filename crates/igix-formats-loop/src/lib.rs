@@ -55,7 +55,7 @@ impl<'a> LoopTexture<'a> {
             2 => LegacyTexture::parse(bytes).map(|texture| Self::Legacy { texture }),
             9 => TerrainAtlas::parse(bytes).map(|atlas| Self::Terrain { atlas }),
             11 => Texture11::parse(bytes).map(|texture| Self::Texture { texture }),
-            _ => Err(LoopError::new(LoopErrorKind::UnsupportedVersion, 4)),
+            _ => Err(LoopError::unsupported_version()),
         }
     }
 

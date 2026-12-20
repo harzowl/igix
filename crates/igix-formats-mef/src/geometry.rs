@@ -150,7 +150,7 @@ fn parse_format_one_counts<'a>(
         .checked_add(attachment_vertex_count)
         .is_none_or(|sum| sum != total_vertex_count)
     {
-        return Err(MefError::new(MefErrorKind::InvalidCounts, reader.base + 20));
+        return Err(MefError::invalid_counts(reader.base + 20));
     }
 
     Ok(GeometryCounts::new(
@@ -172,7 +172,7 @@ pub(crate) fn validate_counts(
     if mesh.triangle_count() != counts.triangle_count()
         || mesh.vertex_count() != counts.total_vertex_count()
     {
-        return Err(MefError::new(MefErrorKind::InvalidCounts, offset));
+        return Err(MefError::invalid_counts(offset));
     }
 
     Ok(())

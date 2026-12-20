@@ -384,15 +384,7 @@ mod tests {
 
         assert_eq!(texture.width, 2);
         assert_eq!(texture.height, 1);
-        assert_eq!(
-            texture.pixels[0],
-            Rgba8 {
-                red: 30,
-                green: 20,
-                blue: 10,
-                alpha: 255
-            }
-        );
+        assert_eq!(texture.pixels[0], Rgba8::opaque(30, 20, 10));
         assert_eq!(texture.name, "obj00001_00002/page0");
     }
 

@@ -267,7 +267,7 @@ fn sum_index_counts(sections: &[RenderSection<'_>], base: usize) -> Result<usize
     sections.iter().try_fold(0_usize, |total, section| {
         total
             .checked_add(section.indices().len())
-            .ok_or_else(|| MefError::new(MefErrorKind::InvalidCounts, base))
+            .ok_or_else(|| MefError::invalid_counts(base))
     })
 }
 
@@ -284,7 +284,7 @@ fn validate_section_totals(
 
     let expected_indices = (counts.triangle_count() as usize)
         .checked_mul(3)
-        .ok_or_else(|| MefError::new(MefErrorKind::InvalidCounts, offset))?;
+        .ok_or_else(|| MefError::invalid_counts(offset))?;
 
     if total_indices != expected_indices {
         return Err(MefError::new(MefErrorKind::InvalidIndexCount, offset));

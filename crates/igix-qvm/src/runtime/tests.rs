@@ -21,7 +21,7 @@ fn outer_handler(
 
     runtime.state_mut().push(format!("arg0={first}"));
 
-    Ok(Value::Int { value: 1 })
+    Ok(Value::int(1))
 }
 
 /// Native `InnerA` handler recording its zero-argument call.
@@ -33,7 +33,7 @@ fn inner_a_handler(
 
     context.state_mut().push("InnerA".to_owned());
 
-    Ok(Value::Int { value: 0 })
+    Ok(Value::int(0))
 }
 
 /// Native `InnerB` handler recording its zero-argument call.
@@ -109,33 +109,29 @@ fn script_runtime_persists_globals_and_resolves_scoped_symbols() {
     let read_file = QvmFile::parse(&read).expect("valid read fixture");
     let mut runtime = ScriptRuntime::new(());
 
-    runtime.set_global_symbol("x", Value::Int { value: 7 });
+    runtime.set_global_symbol("x", Value::int(7));
 
     let scope = runtime.create_scope();
 
-    assert!(
-        runtime
-            .symbols_mut()
-            .set_scope(scope, "x", Value::Int { value: 10 })
-    );
+    assert!(runtime.symbols_mut().set_scope(scope, "x", Value::int(10)));
     runtime.push_scope(scope).expect("push scope");
 
     let scoped_result = runtime
         .run("test/scope.qvm", &assign_file)
         .expect("run scoped assign");
 
-    assert_eq!(scoped_result.result, Value::Int { value: 41 });
-    assert_eq!(runtime.symbol_value("x"), Some(Value::Int { value: 41 }));
+    assert_eq!(scoped_result.result, Value::int(41));
+    assert_eq!(runtime.symbol_value("x"), Some(Value::int(41)));
 
     runtime.pop_scope().expect("pop scope");
-    assert_eq!(runtime.symbol_value("x"), Some(Value::Int { value: 7 }));
+    assert_eq!(runtime.symbol_value("x"), Some(Value::int(7)));
 
     let global_result = runtime
         .run("test/read.qvm", &read_file)
         .expect("run global read")
         .result;
 
-    assert_eq!(global_result, Value::Int { value: 8 });
+    assert_eq!(global_result, Value::int(8));
 }
 
 #[test]
@@ -154,7 +150,7 @@ fn script_runtime_resolves_constants_and_pushes_native_returns() {
 
     runtime
         .registry_mut()
-        .register_constant("VALUE", Value::Int { value: 5 })
+        .register_constant("VALUE", Value::int(5))
         .expect("register VALUE");
     runtime
         .registry_mut()
@@ -166,7 +162,7 @@ fn script_runtime_resolves_constants_and_pushes_native_returns() {
         .expect("run call")
         .result;
 
-    assert_eq!(result, Value::Int { value: 10 });
+    assert_eq!(result, Value::int(10));
 
     let truth = parse_fixture(&[0x0d, 0, 0x2b, 0x00], &["TRUE"], &[]);
     let truth_file = QvmFile::parse(&truth).expect("valid truth fixture");
@@ -175,7 +171,7 @@ fn script_runtime_resolves_constants_and_pushes_native_returns() {
         .expect("run truth")
         .result;
 
-    assert_eq!(truth_result, Value::Int { value: 1 });
+    assert_eq!(truth_result, Value::int(1));
 }
 
 #[test]
@@ -216,14 +212,11 @@ fn script_runtime_fails_closed_for_missing_duplicate_and_read_only_bindings() {
 fn script_runtime_shares_global_symbols_between_cooperating_runtimes() {
     let mut flow = ScriptRuntime::new(());
 
-    flow.set_global_symbol("CutScene_1203.nTick", Value::Int { value: 12 });
+    flow.set_global_symbol("CutScene_1203.nTick", Value::int(12));
 
     let mut ai = ScriptRuntime::new(()).with_shared_globals(flow.globals_handle());
 
-    assert_eq!(
-        ai.symbol_value("CutScene_1203.nTick"),
-        Some(Value::Int { value: 12 })
-    );
+    assert_eq!(ai.symbol_value("CutScene_1203.nTick"), Some(Value::int(12)));
 
     ai.set_global_symbol("CutScene_1203.isFinished", Value::Bool { value: true });
     assert_eq!(
@@ -233,14 +226,11 @@ fn script_runtime_shares_global_symbols_between_cooperating_runtimes() {
 
     let scope = ai.create_scope();
 
-    assert!(
-        ai.symbols_mut()
-            .set_scope(scope, "nTick", Value::Int { value: 3 })
-    );
+    assert!(ai.symbols_mut().set_scope(scope, "nTick", Value::int(3)));
     ai.push_scope(scope).expect("push task scope");
-    ai.set_symbol("nTick", Value::Int { value: 4 });
+    ai.set_symbol("nTick", Value::int(4));
 
-    assert_eq!(ai.symbol_value("nTick"), Some(Value::Int { value: 4 }));
+    assert_eq!(ai.symbol_value("nTick"), Some(Value::int(4)));
     assert_eq!(flow.symbol_value("nTick"), None);
 }
 
@@ -286,16 +276,10 @@ fn script_runtime_exposes_nested_call_frame_ids() {
 fn script_runtime_seeds_standard_game_constants() {
     let runtime = ScriptRuntime::new(());
 
-    assert_eq!(
-        runtime.symbol_value("GAME_FREQUENCY"),
-        Some(Value::Int { value: 30 })
-    );
-    assert_eq!(
-        runtime.symbol_value("WORLD_METER"),
-        Some(Value::Int { value: 4096 })
-    );
-    assert_eq!(runtime.symbol_value("TRUE"), Some(Value::Int { value: 1 }));
-    assert_eq!(runtime.symbol_value("FALSE"), Some(Value::Int { value: 0 }));
+    assert_eq!(runtime.symbol_value("GAME_FREQUENCY"), Some(Value::int(30)));
+    assert_eq!(runtime.symbol_value("WORLD_METER"), Some(Value::int(4096)));
+    assert_eq!(runtime.symbol_value("TRUE"), Some(Value::int(1)));
+    assert_eq!(runtime.symbol_value("FALSE"), Some(Value::int(0)));
 
     let Some(Value::Float { value: pi }) = runtime.symbol_value("MATH_PI") else {
         panic!("MATH_PI must be a float constant");
@@ -312,7 +296,7 @@ fn script_runtime_validates_every_call_site_statically() {
 
     runtime
         .registry_mut()
-        .register_function("Outer", |_runtime, _arguments| Ok(Value::Int { value: 0 }))
+        .register_function("Outer", |_runtime, _arguments| Ok(Value::int(0)))
         .expect("register Outer");
 
     let error = runtime
@@ -333,14 +317,11 @@ fn script_runtime_validates_every_call_site_statically() {
 fn script_runtime_updates_existing_and_new_keys_through_borrowed_names() {
     let mut runtime = ScriptRuntime::new(());
 
-    runtime.set_global_symbol("Task.field", Value::Int { value: 1 });
-    runtime.set_global_symbol_ref("Task.field", Value::Int { value: 2 });
+    runtime.set_global_symbol("Task.field", Value::int(1));
+    runtime.set_global_symbol_ref("Task.field", Value::int(2));
     runtime.set_global_symbol_ref("Task.other", Value::Bool { value: true });
 
-    assert_eq!(
-        runtime.symbol_value("Task.field"),
-        Some(Value::Int { value: 2 })
-    );
+    assert_eq!(runtime.symbol_value("Task.field"), Some(Value::int(2)));
     assert_eq!(
         runtime.symbol_value("Task.other"),
         Some(Value::Bool { value: true })
@@ -348,44 +329,37 @@ fn script_runtime_updates_existing_and_new_keys_through_borrowed_names() {
 
     let scope = runtime.create_scope();
 
-    assert!(runtime.set_scope_symbol_ref(scope, "nTick", Value::Int { value: 3 }));
-    assert!(runtime.set_scope_symbol_ref(scope, "nTick", Value::Int { value: 4 }));
+    assert!(runtime.set_scope_symbol_ref(scope, "nTick", Value::int(3)));
+    assert!(runtime.set_scope_symbol_ref(scope, "nTick", Value::int(4)));
     runtime.push_scope(scope).expect("push task scope");
 
-    assert_eq!(runtime.symbol_value("nTick"), Some(Value::Int { value: 4 }));
+    assert_eq!(runtime.symbol_value("nTick"), Some(Value::int(4)));
 }
 
 #[test]
 fn script_runtime_writes_update_existing_global_without_reallocating_semantics() {
     let mut runtime = ScriptRuntime::new(());
 
-    runtime.set_global_symbol("Counter", Value::Int { value: 1 });
+    runtime.set_global_symbol("Counter", Value::int(1));
 
     let scope = runtime.create_scope();
 
     assert!(
         runtime
             .symbols_mut()
-            .set_scope(scope, "local", Value::Int { value: 2 })
+            .set_scope(scope, "local", Value::int(2))
     );
     runtime.push_scope(scope).expect("push scope");
 
     assert_eq!(
-        runtime
-            .symbols_mut()
-            .write("local", Value::Int { value: 5 }),
-        Value::Int { value: 5 }
+        runtime.symbols_mut().write("local", Value::int(5)),
+        Value::int(5)
     );
     assert_eq!(
-        runtime
-            .symbols_mut()
-            .write("Counter", Value::Int { value: 6 }),
-        Value::Int { value: 6 }
+        runtime.symbols_mut().write("Counter", Value::int(6)),
+        Value::int(6)
     );
 
-    assert_eq!(runtime.symbol_value("local"), Some(Value::Int { value: 5 }));
-    assert_eq!(
-        runtime.symbol_value("Counter"),
-        Some(Value::Int { value: 6 })
-    );
+    assert_eq!(runtime.symbol_value("local"), Some(Value::int(5)));
+    assert_eq!(runtime.symbol_value("Counter"), Some(Value::int(6)));
 }

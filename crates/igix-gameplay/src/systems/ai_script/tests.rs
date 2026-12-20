@@ -69,7 +69,7 @@ fn settings_after_event(
     runtime: &mut AiScriptRuntime,
     event_type: AiScriptEventType,
 ) -> AiScriptSettings {
-    let origin = WorldVector::new(0.0, 0.0, 0.0);
+    let origin = WorldVector::ZERO;
 
     runtime
         .dispatch_event(0, event_type, origin, origin, 0.0)
@@ -93,7 +93,7 @@ fn ai_script_runs_mission_default_handler_and_reports_settings() {
     assert_eq!(runtime.agent_count(), 1);
     assert_eq!(runtime.loaded_count(), 1);
 
-    let origin = WorldVector::new(0.0, 0.0, 0.0);
+    let origin = WorldVector::ZERO;
     let actions = runtime
         .dispatch_event(0, AiScriptEventType::Idle, origin, origin, 0.0)
         .expect("dispatch idle");
@@ -153,7 +153,7 @@ fn dispatch_position_action(
     event_position: WorldVector,
 ) -> Vec<AiAction> {
     let (_temp, mut runtime) = runtime_fixture(mission, None);
-    let agent_position = WorldVector::new(0.0, 0.0, 0.0);
+    let agent_position = WorldVector::ZERO;
 
     runtime
         .dispatch_event(0, event_type, event_position, agent_position, 0.0)

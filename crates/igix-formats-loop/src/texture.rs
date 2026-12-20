@@ -26,7 +26,7 @@ impl<'a> Texture11<'a> {
         check_header(bytes, HEADER_SIZE, 11)?;
 
         let format = TextureFormat::from_code(read_u32_le(bytes, 8)?)
-            .ok_or_else(|| LoopError::new(LoopErrorKind::UnsupportedFormat, 8))?;
+            .ok_or_else(|| LoopError::unsupported_format(8))?;
         let flags = read_u16_le(bytes, 20)?;
         let width = read_u16_le(bytes, 22)?;
         let height = read_u16_le(bytes, 24)?;
@@ -36,13 +36,13 @@ impl<'a> Texture11<'a> {
             || width != read_u16_le(bytes, 26)?
             || height != read_u16_le(bytes, 28)?
         {
-            return Err(LoopError::new(LoopErrorKind::InvalidDimensions, 22));
+            return Err(LoopError::invalid_dimensions(22));
         }
 
         let bytes_per_texel = read_u16_le(bytes, 30)?;
 
         if bytes_per_texel != format.bytes_per_texel() {
-            return Err(LoopError::new(LoopErrorKind::InvalidPayloadSize, 30));
+            return Err(LoopError::invalid_payload_size(30));
         }
 
         let (pixels, remainder) = split_pixels(bytes, HEADER_SIZE, width, height, format)?;

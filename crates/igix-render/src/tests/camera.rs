@@ -86,11 +86,7 @@ fn spawn_camera_transform_and_camera_snapshot_preserve_pose_values() {
     let spawn = PlayerSpawn {
         model: "player".to_owned(),
         team: 1,
-        source_raw: igix_core::RawPosition {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-        },
+        source_raw: igix_core::RawPosition::ZERO,
         render_position: RenderPosition {
             x: 0.0,
             y: 0.0,

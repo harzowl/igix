@@ -70,12 +70,12 @@ impl VehicleBody {
         self.vertical_speed += (vertical_throttle * 4.0 - self.vertical_speed) * 0.1;
 
         let yaw = self.yaw_degrees.to_radians();
-        let forward = WorldVector::new(yaw.sin(), 0.0, yaw.cos());
+        let forward = WorldVector::horizontal(yaw.sin(), yaw.cos());
 
         self.position = self
             .position
             .offset_by(forward.scale(self.speed * dt))
-            .offset_by(WorldVector::new(0.0, self.vertical_speed * dt, 0.0));
+            .offset_by(WorldVector::vertical(self.vertical_speed * dt));
     }
 }
 
@@ -141,9 +141,7 @@ fn point_on_path(path: &[WorldVector], distance: f64) -> WorldVector {
         remaining -= length;
     }
 
-    path.last()
-        .copied()
-        .unwrap_or_else(|| WorldVector::new(0.0, 0.0, 0.0))
+    path.last().copied().unwrap_or(WorldVector::ZERO)
 }
 
 /// Sums world-space segment lengths along the polyline path.

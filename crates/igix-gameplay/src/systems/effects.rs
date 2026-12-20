@@ -183,8 +183,8 @@ impl EffectRuntime {
             let offset = (index as f64 - count as f64 * 0.5) * 0.05;
 
             self.particles.push(SpriteParticle {
-                position: position.offset_by(WorldVector::new(offset, 0.0, 0.0)),
-                velocity: WorldVector::new(0.0, 0.22 + index as f64 * 0.01, 0.0),
+                position: position.offset_by(WorldVector::horizontal(offset, 0.0)),
+                velocity: WorldVector::vertical(0.22 + index as f64 * 0.01),
                 age_ticks: 0,
                 age_fraction: 0.0,
                 life_ticks: life_ticks.max(1),

@@ -14,10 +14,29 @@ pub struct WorldVector {
 }
 
 impl WorldVector {
+    /// Zero vector identity.
+    pub const ZERO: Self = Self {
+        x: 0.0,
+        y: 0.0,
+        z: 0.0,
+    };
+
     /// Creates a vector from three coordinates.
     #[must_use]
     pub const fn new(x: f64, y: f64, z: f64) -> Self {
         Self { x, y, z }
+    }
+
+    /// Creates a horizontal vector with zero vertical component.
+    #[must_use]
+    pub const fn horizontal(x: f64, z: f64) -> Self {
+        Self { x, y: 0.0, z }
+    }
+
+    /// Creates a vertical vector with zero horizontal components.
+    #[must_use]
+    pub const fn vertical(y: f64) -> Self {
+        Self { x: 0.0, y, z: 0.0 }
     }
 
     /// Adds another vector.
@@ -72,7 +91,7 @@ impl WorldVector {
         let length = self.length();
 
         if length <= f64::EPSILON {
-            Self::new(0.0, 0.0, 0.0)
+            Self::ZERO
         } else {
             self.scale(1.0 / length)
         }
