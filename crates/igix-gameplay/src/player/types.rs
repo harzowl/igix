@@ -102,6 +102,9 @@ pub struct PlayerInput {
 
     /// Held interaction intent.
     pub interact: bool,
+
+    /// Held primary weapon fire intent.
+    pub fire: bool,
 }
 
 /// Player body stance.

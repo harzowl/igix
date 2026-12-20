@@ -7,7 +7,7 @@ use crate::systems::{
     ACTION_CHANNEL_COUNT, AiAgent, AiAgentState, AiCombatConfig, AiEvent, AiPerception,
     AnimationRuntime, AudioMixer, Combatant, EffectRuntime, ExplosionBurst, Inventory, Mechanism,
     MechanismKind, MechanismState, StationaryGunMount, StreamRing, TrainConsist, TurretMount,
-    VehicleBody, VehicleKind, VoiceRequest, WeaponRuntime, apply_damage,
+    VehicleBody, VehicleKind, VoiceRequest, WeaponRuntime, apply_agent_damage, apply_damage,
 };
 
 fn sample_perception() -> AiPerception {
@@ -374,4 +374,24 @@ fn ai_firing_cadence_uses_authored_sequence_and_shot_delays() {
     }
 
     assert!(agent.advance_order(1.0 / 30.0, &world));
+}
+
+#[test]
+fn ai_agent_damage_accumulates_health_and_enters_dead_state() {
+    let mut agent = AiAgent::new(
+        7,
+        2,
+        WorldVector::new(0.0, 0.0, 0.0),
+        0.0,
+        sample_perception(),
+    );
+
+    assert_eq!(agent.health, 1.0);
+    assert!(!apply_agent_damage(&mut agent, 0.3));
+    assert_eq!(agent.state, AiAgentState::Engage);
+    assert!((agent.health - 0.7).abs() < 1.0e-6);
+    assert!(apply_agent_damage(&mut agent, 0.8));
+    assert_eq!(agent.state, AiAgentState::Dead);
+    assert_eq!(agent.health, 0.0);
+    assert!(apply_agent_damage(&mut agent, 0.5));
 }

@@ -1,0 +1,65 @@
+//! Manifest next-mission chaining for the integrated gameplay session.
+
+use igix_core::MissionPath;
+use igix_mission::load_mission;
+
+use super::GameplaySession;
+use super::setup::{find_mission_path, initialize_mission, mission_spawn};
+use crate::error::GameplayError;
+use crate::flow::MissionFlowOutcome;
+
+impl GameplaySession {
+    /// Loads the manifest next mission when the current mission completed.
+    pub fn advance_mission(&mut self) -> Result<Option<MissionFlowOutcome>, GameplayError> {
+        let MissionFlowOutcome::Completed { next_mission_id } = self.flow.outcome() else {
+            return Ok(None);
+        };
+
+        if next_mission_id < 0 {
+            return Ok(None);
+        }
+
+        let Some(next_rel) = find_mission_path(&self.root, next_mission_id)? else {
+            return Err(GameplayError::without_offset(
+                crate::GameplayErrorKind::UnknownDefinition,
+                &self.mission_rel,
+                format!("manifest next mission id {next_mission_id} not found"),
+            ));
+        };
+        let next_path = MissionPath::parse(&next_rel).map_err(|error| {
+            GameplayError::without_offset(
+                crate::GameplayErrorKind::InvalidValue,
+                &next_rel,
+                error.to_string(),
+            )
+        })?;
+        let mission = load_mission(&self.root, &next_path)
+            .map_err(|error| GameplayError::from_mission(&error))?;
+        let (spawn_position, spawn_yaw) = mission_spawn(&mission);
+        let setup = initialize_mission(
+            &self.root,
+            next_path.as_str(),
+            &mission,
+            spawn_position,
+            spawn_yaw,
+            &self.definitions,
+            &self.difficulty,
+        )?;
+
+        self.mission = mission;
+        self.flow = setup.flow;
+        self.player = setup.player;
+        self.navigation = setup.navigation;
+        self.ai_templates = setup.ai.clone();
+        self.ai = setup.ai;
+        self.ai_scripts = setup.ai_scripts;
+        self.guard_spawns.clear();
+        self.reset_transient_runtime();
+        self.spawn_position = spawn_position;
+        self.spawn_yaw = spawn_yaw;
+        self.last_camera = setup.last_camera;
+        self.mission_rel = next_rel;
+
+        Ok(Some(self.flow.outcome()))
+    }
+}

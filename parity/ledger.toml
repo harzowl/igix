@@ -2353,14 +2353,19 @@ id = "gameplay.systems.combat"
 title = "Shared weapon combat runtime"
 area = "gameplay"
 status = "provisional"
-summary = "Data-driven weapon cadence/magazine/burst state from WeaponDefinition, reserve inventory limits, actor health/death and hitscan hit outcomes with penetration/material rules."
+summary = "Data-driven weapon cadence/magazine/burst state from WeaponDefinition, reserve inventory limits, actor health/death, hitscan hit outcomes with penetration/material rules and player starting-weapon primary fire from the primary Gun task or cycle fallback against AI actors."
 source_refs = ["research:166"]
-implementation = ["crates/igix-gameplay/src/systems/combat.rs"]
+implementation = [
+  "crates/igix-gameplay/src/systems/combat.rs",
+  "crates/igix-gameplay/src/host/player_combat.rs",
+]
 tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/systems.rs::weapons_inventory_and_damage_use_data_driven_values" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/systems.rs::ai_agent_damage_accumulates_health_and_enters_dead_state" },
+  { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_objects.rs::retail_player_weapon_fires_from_loaded_definition_cycle" },
 ]
 provisional_notes = [
-  "Hitscan geometry and projectile/explosive special families remain provisional until world collision and render presentation integrate.",
+  "The host fires the player primary Gun task weapon (falling back to the first usable cycle entry) via `WeaponRuntime` and applies hitscan damage to spherical AI actor targets with world collision blocking; reload/reserve consumption, weapon switching, projectile/explosive families, visible shot effects and full combat presentation remain provisional.",
 ]
 
 [[capability]]
@@ -2466,11 +2471,16 @@ id = "viewer.gameplay_host"
 title = "Integrated gameplay host session and playtest checklist"
 area = "viewer"
 status = "provisional"
-summary = "Load definitions and mission gameplay into the Bevy host, advance player/camera/flow/AI/effects every frame from real delta with immediate mouse-look and F1/F2/F3/Enter/capture controls, append gameplay HUD status, derive the render camera directly from current player state, and publish the general maintainer gameplay route."
+summary = "Load definitions and mission gameplay into the Bevy host, advance player/camera/flow/AI/effects/player-weapon fire every frame from real delta with immediate mouse-look and F1/F2/F3/Enter/capture controls, append gameplay HUD status, derive the render camera directly from current player state, and publish the general maintainer gameplay route."
 source_refs = ["research:164", "decision:172", "decision:176", "decision:177"]
 implementation = [
   "crates/igix-gameplay/src/host.rs",
   "crates/igix-gameplay/src/host/ai.rs",
+  "crates/igix-gameplay/src/host/ai_agents.rs",
+  "crates/igix-gameplay/src/host/combat.rs",
+  "crates/igix-gameplay/src/host/missions.rs",
+  "crates/igix-gameplay/src/host/objects.rs",
+  "crates/igix-gameplay/src/host/player_combat.rs",
   "crates/igix-gameplay/src/host/setup.rs",
   "crates/igix-host/src/gameplay.rs",
   "crates/igix-host/src/object_presentation.rs",
@@ -2482,11 +2492,12 @@ implementation = [
 tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/loader.rs::gameplay_session_loads_and_steps_synthetic_mission" },
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus.rs::level1_gameplay_session_builds_and_steps" },
+  { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_objects.rs::retail_player_weapon_fires_from_loaded_definition_cycle" },
   { tier = "unit", reference = "crates/igix-host/src/tests/session.rs::prepare_wires_settings_into_window_camera_hud_and_hints" },
   { tier = "unit", reference = "crates/igix-host/src/tests/object_presentation.rs::presentation_variant_matches_selected_model_case_insensitively" },
 ]
 provisional_notes = [
-  "The Bevy host integration supplies the session resource, per-frame real-delta input/camera/player/flow/effect updates with immediate render camera pose, live free-fly camera pose synchronization for HUD/F2, transformed model and terrain triangle collision geometry, live object model variant selection sync, retry, manifest next-mission chaining and mission AI QVM script execution; release build and ignored corpus suite were verified, while renderer effect/view-model presentation, Linux audio-device output and maintainer playtest remain provisional.",
+  "The Bevy host integration supplies the session resource, per-frame real-delta input/camera/player/flow/effect updates with immediate render camera pose, captured left-mouse primary fire from the loaded weapon cycle, live free-fly camera pose synchronization for HUD/F2, transformed model and terrain triangle collision geometry, live object model variant selection sync, retry, manifest next-mission chaining and mission AI QVM script execution; release build and ignored corpus suite were verified, while renderer effect/view-model presentation, reload/switching, Linux audio-device output and maintainer playtest remain provisional.",
 ]
 
 [[capability]]
