@@ -147,6 +147,7 @@ impl MissionFlowRuntime {
             flags: BTreeMap::new(),
             integers: BTreeMap::new(),
             reals: BTreeMap::new(),
+            texts: BTreeMap::new(),
             object: ObjectState::default(),
             initial_flags: BTreeMap::new(),
             initial_integers: BTreeMap::new(),
@@ -225,7 +226,9 @@ impl MissionFlowRuntime {
                 Scalar::Float { value } => {
                     task.reals.insert(field.name.clone(), value);
                 }
-                _ => {}
+                Scalar::Text { value } => {
+                    task.texts.insert(field.name.clone(), value);
+                }
             }
         }
 

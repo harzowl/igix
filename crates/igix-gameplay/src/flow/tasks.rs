@@ -199,30 +199,13 @@ impl MissionFlowRuntime {
         Ok(())
     }
 
-    /// Evaluates all `DefineComputerObjective` expression slots into objectives.
+    /// Evaluates all declared objective slots into complete/failed rows.
     pub(super) fn step_objectives(
         &mut self,
         index: usize,
         transitions: &mut Vec<MissionFlowTransition>,
     ) -> Result<(), GameplayError> {
-        let names: Vec<String> = self.tasks[index]
-            .expressions
-            .iter()
-            .map(|expression| expression.name.clone())
-            .collect();
-        let mut entries = Vec::new();
-
-        for name in names {
-            let value = self.task_flag(index, &name);
-            let lower = name.to_ascii_lowercase();
-            let failed = lower.contains("fail");
-
-            entries.push(FlowObjective {
-                label: objective_label(&name),
-                complete: value && !failed,
-                failed: value && failed,
-            });
-        }
+        let entries = objective_entries(&self.tasks[index]);
 
         for objective in &entries {
             transitions.push(MissionFlowTransition::ObjectiveChanged {
@@ -237,7 +220,7 @@ impl MissionFlowRuntime {
         Ok(())
     }
 
-    /// Applies `EditVariable` expressions to its `nValue`.
+    /// Applies declared `Add` and `Sub` expressions to `EditVariable.nValue`.
     pub(super) fn step_variable(
         &mut self,
         index: usize,
@@ -257,19 +240,19 @@ impl MissionFlowRuntime {
             .collect();
 
         for (expression_index, name) in names.into_iter().enumerate() {
-            let lower = name.to_ascii_lowercase();
             let delta = self
                 .evaluate_task_expression(index, expression_index)?
                 .as_int()
                 .unwrap_or(0);
 
-            if lower.contains("set") {
-                value = delta;
-                fraction = 0.0;
-            } else if lower.contains("sub") {
-                value += apply_scaled_delta(&mut fraction, -(delta as f64) * scale);
-            } else {
-                value += apply_scaled_delta(&mut fraction, (delta as f64) * scale);
+            match name.as_str() {
+                "Add" => {
+                    value += apply_scaled_delta(&mut fraction, (delta as f64) * scale);
+                }
+                "Sub" => {
+                    value += apply_scaled_delta(&mut fraction, -(delta as f64) * scale);
+                }
+                _ => {}
             }
         }
 
@@ -335,18 +318,141 @@ pub(super) fn initialize_task_defaults(task: &mut FlowTask) {
         "ConditionalContainer" => {
             task.flags.insert("isRun".to_owned(), false);
         }
-        "AreaActivate" | "EditVariable" => {
+        "AreaActivate" => {
             task.integers.insert("nActive".to_owned(), 0);
-            task.integers.insert("nValue".to_owned(), 0);
+        }
+        "EditVariable" => {
+            let initial = task.integers.get("Initial value").copied().unwrap_or(0);
+
+            task.integers.insert("nValue".to_owned(), initial);
         }
         _ => {}
     }
 }
 
-/// Strips Complete/Failed suffixes to form a display objective label.
-pub(super) fn objective_label(name: &str) -> String {
-    name.replace("Failed", "")
-        .replace("Complete", "")
-        .trim()
-        .to_owned()
+/// One objective row resolved from loaded task field names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ObjectiveSlot {
+    /// Display label from the loaded text resource or field prefix.
+    label: String,
+
+    /// Expression field name controlling completion, when present.
+    complete_field: Option<String>,
+
+    /// Expression field name controlling failure, when present.
+    failed_field: Option<String>,
+}
+
+/// Builds objective rows from declared `DefineComputerObjective` fields.
+pub(super) fn objective_entries(task: &FlowTask) -> Vec<FlowObjective> {
+    let slots = objective_slots(task);
+
+    slots
+        .into_iter()
+        .map(|slot| {
+            let complete = slot
+                .complete_field
+                .as_deref()
+                .and_then(|name| task.flags.get(name).copied())
+                .unwrap_or(false);
+            let failed = slot
+                .failed_field
+                .as_deref()
+                .and_then(|name| task.flags.get(name).copied())
+                .unwrap_or(false);
+
+            FlowObjective {
+                label: slot.label,
+                complete: complete && !failed,
+                failed,
+            }
+        })
+        .collect()
+}
+
+/// Resolves objective labels, complete fields and failed fields in order.
+fn objective_slots(task: &FlowTask) -> Vec<ObjectiveSlot> {
+    let mut slots: Vec<(String, ObjectiveSlot)> = Vec::new();
+
+    for expression in &task.expressions {
+        let Some((prefix, complete)) = objective_field(&expression.name) else {
+            continue;
+        };
+
+        let slot = slot_for_prefix(&mut slots, &prefix, task);
+
+        if complete {
+            slot.complete_field = Some(expression.name.clone());
+        } else {
+            slot.failed_field = Some(expression.name.clone());
+        }
+    }
+
+    for name in task.texts.keys() {
+        let Some(prefix) = name.strip_suffix(" Text Resource") else {
+            continue;
+        };
+
+        let prefix = prefix.trim();
+
+        if task
+            .texts
+            .get(name)
+            .is_some_and(|text| !text.trim().is_empty())
+        {
+            let _ = slot_for_prefix(&mut slots, prefix, task);
+        }
+    }
+
+    slots.into_iter().map(|(_, slot)| slot).collect()
+}
+
+/// Returns the mutable objective slot for one prefix, creating it when absent.
+fn slot_for_prefix<'a>(
+    slots: &'a mut Vec<(String, ObjectiveSlot)>,
+    prefix: &str,
+    task: &FlowTask,
+) -> &'a mut ObjectiveSlot {
+    if let Some(index) = slots.iter().position(|(existing, _)| existing == prefix) {
+        return &mut slots[index].1;
+    }
+
+    let resource = format!("{prefix} Text Resource");
+    let label = task
+        .texts
+        .get(&resource)
+        .filter(|text| !text.trim().is_empty())
+        .cloned()
+        .unwrap_or_else(|| prefix.to_owned());
+
+    slots.push((
+        prefix.to_owned(),
+        ObjectiveSlot {
+            label,
+            complete_field: None,
+            failed_field: None,
+        },
+    ));
+
+    &mut slots.last_mut().expect("objective slot was pushed").1
+}
+
+/// Splits one objective expression field name into prefix and kind flag.
+fn objective_field(name: &str) -> Option<(String, bool)> {
+    for (suffix, complete) in [
+        (" Complete Expression", true),
+        (" Failed Expression", false),
+        (" Complete", true),
+        (" Failed", false),
+    ] {
+        if let Some(prefix) = name.strip_suffix(suffix) {
+            let prefix = prefix.trim();
+
+            if !prefix.is_empty() {
+                return Some((prefix.to_owned(), complete));
+            }
+        }
+    }
+
+    None
 }

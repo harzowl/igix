@@ -49,6 +49,9 @@ pub(super) struct FlowTask {
     /// Authored floating-point fields used by object timing and tuning.
     pub(super) reals: BTreeMap<String, f64>,
 
+    /// Authored fixed-text and symbol fields keyed by declared field name.
+    pub(super) texts: BTreeMap<String, String>,
+
     /// Object subsystem state and timers not directly exposed as symbols.
     pub(super) object: ObjectState,
 
