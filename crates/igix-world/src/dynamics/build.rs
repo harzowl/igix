@@ -7,7 +7,7 @@ use igix_core::EnginePosition;
 use igix_mission::{MissionData, StaticModelRecord};
 
 use crate::geometry::{SceneRotation, SceneTransform};
-use crate::model::{ModelLoad, ModelPlacement};
+use crate::model::{ModelLoad, ModelPlacement, PlacementKind, weapon_hand_bone};
 
 use super::motion::{append_static_motion, append_trains};
 use super::patrol::PatrolLookup;
@@ -19,8 +19,15 @@ pub(crate) fn build_dynamics(
     models: &ModelLoad,
     placements: &[ModelPlacement],
     origin_engine: EnginePosition,
+    definitions: Option<&igix_gameplay::definitions::GameplayDefinitions>,
 ) -> SceneDynamics {
-    let patrols = PatrolLookup::new(mission, origin_engine);
+    let patrol_speeds = definitions.map(|definitions| {
+        (
+            definitions.locomotion.walk.forward.forward as f32,
+            definitions.locomotion.run.forward.forward as f32,
+        )
+    });
+    let patrols = PatrolLookup::new(mission, origin_engine, patrol_speeds);
     let skeleton_indices = skeleton_indices(models);
     let skins = models
         .skins
@@ -41,6 +48,7 @@ pub(crate) fn build_dynamics(
     let trains = append_trains(&mut dynamic, models, placements);
 
     append_dynamic_attachments(&mut dynamic, placements);
+    append_character_weapons(&mut dynamic, models, placements);
 
     dynamic.sort_by_key(|placement| placement.placement_index);
 
@@ -81,6 +89,7 @@ fn append_root_attachments(
     for (attachment_index, attachment) in placements.iter().enumerate() {
         if attachment.attachment_path.is_empty()
             || claimed.contains(&attachment_index)
+            || attachment.kind == PlacementKind::EnemyWeapon
             || attachment.raw_task_index != root.raw_task_index
             || attachment.model_instance_index != root.model_instance_index
         {
@@ -101,6 +110,58 @@ fn append_root_attachments(
             },
         });
     }
+}
+
+/// Appends hand-attached enemy weapons following their character animation bones.
+fn append_character_weapons(
+    dynamic: &mut Vec<DynamicPlacement>,
+    models: &ModelLoad,
+    placements: &[ModelPlacement],
+) {
+    for (weapon_index, weapon) in placements.iter().enumerate() {
+        if weapon.kind != PlacementKind::EnemyWeapon {
+            continue;
+        }
+
+        let Some(parent_index) = find_weapon_parent(placements, weapon) else {
+            continue;
+        };
+        let Some(character) = dynamic.iter().find(|placement| {
+            placement.placement_index == parent_index
+                && matches!(placement.behavior, PlacementBehavior::Character { .. })
+        }) else {
+            continue;
+        };
+        let PlacementBehavior::Character { behavior } = &character.behavior else {
+            continue;
+        };
+        let Some(set) = models.animation_sets.get(behavior.skeleton_index) else {
+            continue;
+        };
+        let Some(bone_index) = weapon_hand_bone(set) else {
+            continue;
+        };
+
+        dynamic.push(DynamicPlacement {
+            placement_index: weapon_index,
+            initial: weapon.transform,
+            behavior: PlacementBehavior::CharacterWeapon {
+                parent_index,
+                skeleton_index: behavior.skeleton_index,
+                bone_index,
+            },
+        });
+    }
+}
+
+/// Finds the character placement owning one carried enemy weapon.
+fn find_weapon_parent(placements: &[ModelPlacement], weapon: &ModelPlacement) -> Option<usize> {
+    placements.iter().position(|placement| {
+        placement.raw_task_index == weapon.raw_task_index
+            && placement.model_instance_index == weapon.model_instance_index
+            && placement.attachment_path.is_empty()
+            && placement.kind.is_character()
+    })
 }
 
 /// Expresses one world child transform in one parent's local space.
@@ -186,7 +247,17 @@ fn append_character(
     let Some(set) = models.animation_sets.get(skeleton_index) else {
         return;
     };
-    let clip_id = set.resolved_clip_id(rig.stand_animation).unwrap_or(0);
+    let requested_clip = models
+        .character_stand_clips
+        .get(&record.header.raw_task_index)
+        .copied()
+        .filter(|clip_id| *clip_id >= 0 && set.clip(*clip_id).is_some())
+        .or_else(|| {
+            (rig.stand_animation >= 0 && set.clip(rig.stand_animation).is_some())
+                .then_some(rig.stand_animation)
+        })
+        .unwrap_or(-1);
+    let clip_id = set.resolved_clip_id(requested_clip).unwrap_or(0);
     let look_aim = patrol.is_none();
 
     dynamic.push(DynamicPlacement {

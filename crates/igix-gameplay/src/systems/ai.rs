@@ -50,6 +50,9 @@ pub struct AiAgent {
     /// Authored owner soldier task id when paired with mission data.
     pub soldier_task_id: i32,
 
+    /// Raw mission task index of the authored soldier placement when paired.
+    pub soldier_raw_task_index: Option<usize>,
+
     /// Authored HumanAI script task id when paired with mission data.
     pub ai_task_id: i32,
 
@@ -115,6 +118,7 @@ impl AiAgent {
             ready_to_fire: false,
             animation_clip_id: -1,
             soldier_task_id: -1,
+            soldier_raw_task_index: None,
             ai_task_id: -1,
             destination: None,
             fire_aim_ticks: 0,
@@ -136,6 +140,14 @@ impl AiAgent {
     pub fn with_source_task_ids(mut self, soldier_task_id: i32, ai_task_id: i32) -> Self {
         self.soldier_task_id = soldier_task_id;
         self.ai_task_id = ai_task_id;
+
+        self
+    }
+
+    /// Records the raw mission task index owning the soldier placement.
+    #[must_use]
+    pub fn with_source_raw_task_index(mut self, raw_task_index: usize) -> Self {
+        self.soldier_raw_task_index = Some(raw_task_index);
 
         self
     }
@@ -330,6 +342,12 @@ impl AiAgent {
             self.target_position = selected_position;
             self.state = AiAgentState::Engage;
             self.last_engage_tick = tick;
+
+            if let Some(position) = selected_position {
+                self.face_point(position);
+            }
+
+            let yaw = self.yaw_degrees.to_radians();
             self.ready_to_fire = self.aligned(target, &candidates, yaw);
 
             return selected;

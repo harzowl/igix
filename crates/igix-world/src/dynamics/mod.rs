@@ -55,6 +55,19 @@ pub struct DynamicPlacementUpdate {
     pub animation_events: Vec<AnimationEventDescriptor>,
 }
 
+/// Runtime character override supplied by gameplay for one placement.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct CharacterOverride {
+    /// Selected animation clip id validated against the placement skeleton.
+    pub clip_id: Option<i32>,
+
+    /// Render-local world translation overriding authored patrol travel.
+    pub translation: Option<RenderPosition>,
+
+    /// Horizontal forward direction overriding authored facing or look aim.
+    pub facing: Option<SceneDirection>,
+}
+
 /// One dynamic placement descriptor sorted by placement index.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct DynamicPlacement {
@@ -108,6 +121,18 @@ pub(super) enum PlacementBehavior {
 
         /// Attachment rotation relative to the root initial transform.
         local_rotation: SceneRotation,
+    },
+
+    /// Enemy weapon attached to one animated character hand bone.
+    CharacterWeapon {
+        /// Placement index of the owning character placement.
+        parent_index: usize,
+
+        /// Skeleton animation set index shared with the owner.
+        skeleton_index: usize,
+
+        /// Hand bone index sampled from the parent animation pose.
+        bone_index: usize,
     },
 }
 
@@ -264,12 +289,12 @@ impl SceneDynamics {
             .count()
     }
 
-    /// Returns a unit rotation around engine Y for a world direction.
+    /// Returns a unit rotation aligning model-local forward `-Z` with a direction.
     pub(super) fn yaw_for_direction(x: f32, z: f32) -> SceneRotation {
         SceneRotation::from_raw_angles(igix_mission::OrientationAngles {
             first: 0.0,
             second: 0.0,
-            third: (-z).atan2(x),
+            third: (-x).atan2(-z),
         })
     }
 }

@@ -294,7 +294,7 @@ fn initial_weapon<'a>(
         .human_players
         .first()
         .and_then(|player| {
-            super::ai_agents::find_primary_gun(&tree, player.header.raw_task_index, &guns)
+            igix_mission::find_primary_gun(&tree, player.header.raw_task_index, &guns)
         })
         .and_then(|gun| {
             definitions

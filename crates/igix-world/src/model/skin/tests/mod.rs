@@ -457,3 +457,25 @@ fn event_collection_matches_forward_and_reverse_boundaries() {
     assert_eq!(reverse[0].trigger_id, 1010);
     assert!(super::root::collect_clip_events(clip, 0.5, 1.0)[0].trigger_id == 8);
 }
+
+#[test]
+fn resolved_clip_prefers_default_stand_two_before_moving_fallback() {
+    let set = parse_animation_set(&animation_set_bytes(), "test.iff").expect("animation set");
+
+    assert_eq!(set.resolved_clip_id(-1), Some(2));
+
+    let mut moving_only = set.clone();
+
+    moving_only.clips.remove(&2);
+    moving_only.clips.insert(
+        4,
+        AnimationClip {
+            duration: 1.0,
+            cyclic: true,
+            root_keys: Vec::new(),
+            tracks: Vec::new(),
+            events: Vec::new(),
+        },
+    );
+    assert_eq!(moving_only.resolved_clip_id(-1), Some(4));
+}

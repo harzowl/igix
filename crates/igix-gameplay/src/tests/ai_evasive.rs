@@ -196,3 +196,24 @@ fn ai_grenade_blast_damage_applies_authored_falloff() {
     assert_eq!(blast_damage_at(10.0, 5.0, 10.0, 0.5), 0.25);
     assert_eq!(blast_damage_at(20.0, 5.0, 10.0, 0.5), 0.0);
 }
+
+#[test]
+fn ai_engaged_agent_turns_to_face_detected_target() {
+    let mut agent = AiAgent::new(
+        1,
+        1,
+        WorldVector::new(0.0, 0.0, 0.0),
+        70.0,
+        AiPerception {
+            cone_half_angle_degrees: 45.0,
+            sight_range: 50.0,
+            hearing_range: 20.0,
+            aim_tolerance_degrees: 15.0,
+        },
+    );
+    let target = (2, 2, WorldVector::new(10.0, 0.0, 0.0), true);
+
+    assert_eq!(agent.perceive(&[target], 1), Some(2));
+    assert!((agent.yaw_degrees - 90.0).abs() < 1.0e-6);
+    assert!(agent.ready_to_fire);
+}

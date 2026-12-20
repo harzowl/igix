@@ -93,6 +93,16 @@ fn forward_x(rotation: SceneRotation) -> (f32, f32) {
     (direction.x, direction.z)
 }
 
+fn model_forward(rotation: SceneRotation) -> (f32, f32) {
+    let direction = rotation.rotate_direction(SceneDirection {
+        x: 0.0,
+        y: 0.0,
+        z: -1.0,
+    });
+
+    (direction.x, direction.z)
+}
+
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn level1_animates_characters_and_trains() {
@@ -101,7 +111,7 @@ fn level1_animates_characters_and_trains() {
 
     assert_eq!(dynamics.animated_character_count(), 29);
     assert_eq!(dynamics.train_car_count(), 23);
-    assert_eq!(dynamics.dynamic_placement_count(), 94);
+    assert_eq!(dynamics.dynamic_placement_count(), 120);
 
     let start = sample_at(dynamics, 0.0);
     let later = sample_at(dynamics, 3.0);
@@ -117,6 +127,46 @@ fn level1_animates_characters_and_trains() {
     assert!(posed_changes > 0, "characters should animate over time");
     assert!(changed_count(&scene, &start, &later, PlacementKind::Train) > 0);
     assert!(changed_count(&scene, &start, &later, PlacementKind::Heli) > 0);
+    assert_enemy_weapons_follow(&scene, &start, &later);
+}
+
+/// Asserts hand-carried enemy weapons stay attached and move with their owners.
+fn assert_enemy_weapons_follow(
+    scene: &WorldScene,
+    start: &[DynamicPlacementUpdate],
+    later: &[DynamicPlacementUpdate],
+) {
+    let mut checked = 0;
+    let mut moved = 0;
+
+    for (index, weapon) in scene.placements.iter().enumerate() {
+        if weapon.kind != PlacementKind::EnemyWeapon {
+            continue;
+        }
+
+        let parent_index = scene
+            .placements
+            .iter()
+            .position(|placement| {
+                placement.kind == PlacementKind::HumanSoldier
+                    && placement.raw_task_index == weapon.raw_task_index
+            })
+            .expect("weapon parent character");
+        let weapon_start = update_for(start, index).transform.translation;
+        let parent_start = update_for(start, parent_index).transform.translation;
+        let weapon_later = update_for(later, index).transform.translation;
+        let dx = weapon_start.x - parent_start.x;
+        let dy = weapon_start.y - parent_start.y;
+        let dz = weapon_start.z - parent_start.z;
+        let offset = (dx * dx + dy * dy + dz * dz).sqrt();
+
+        assert!(offset > 0.05 && offset < 3.0, "weapon offset {offset} m");
+        moved += usize::from(weapon_later != weapon_start);
+        checked += 1;
+    }
+
+    assert_eq!(checked, 26);
+    assert!(moved > 0, "animated hands should move carried weapons");
 }
 
 #[test]
@@ -219,7 +269,7 @@ fn assert_look_aim(scene: &WorldScene, dynamics: &SceneDynamics) {
         .position(|placement| placement.kind == PlacementKind::HumanSoldier)
         .expect("level14 soldier");
     let soldier = &scene.placements[soldier_index];
-    let (fx, fz) = forward_x(soldier.transform.rotation);
+    let (fx, fz) = model_forward(soldier.transform.rotation);
     let side_target = RenderPosition {
         x: soldier.transform.translation.x - fz * 4.0,
         y: soldier.transform.translation.y,
@@ -230,7 +280,7 @@ fn assert_look_aim(scene: &WorldScene, dynamics: &SceneDynamics) {
         .into_iter()
         .find(|update| update.placement_index == soldier_index)
         .expect("soldier update");
-    let (aimed_x, aimed_z) = forward_x(update.transform.rotation);
+    let (aimed_x, aimed_z) = model_forward(update.transform.rotation);
     let target_dx = side_target.x - soldier.transform.translation.x;
     let target_dz = side_target.z - soldier.transform.translation.z;
     let target_length = target_dx.hypot(target_dz);

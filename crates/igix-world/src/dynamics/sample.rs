@@ -9,9 +9,9 @@ use crate::geometry::{SceneRotation, SceneTransform};
 use crate::model::{AnimationClip, RawVector, clip_local_time, collect_clip_events};
 
 use super::{
-    AnimationEventDescriptor, CharacterBehavior, DynamicPlacement, DynamicPlacementUpdate,
-    PatrolBehavior, PlacementBehavior, RotatingBehavior, SceneDynamics, TurretBehavior,
-    VehicleBehavior,
+    AnimationEventDescriptor, CharacterBehavior, CharacterOverride, DynamicPlacement,
+    DynamicPlacementUpdate, PatrolBehavior, PlacementBehavior, RotatingBehavior, SceneDynamics,
+    TurretBehavior, VehicleBehavior,
 };
 
 /// Maximum distance in metres at which stationary characters aim toward the viewer.
@@ -35,21 +35,21 @@ impl SceneDynamics {
         self.sample_with_overrides(previous_time_seconds, time_seconds, viewer, &HashMap::new())
     }
 
-    /// Samples placements using optional per-placement animation clip overrides.
+    /// Samples placements using optional runtime character overrides.
     #[must_use]
     pub fn sample_with_overrides(
         &self,
         previous_time_seconds: f32,
         time_seconds: f32,
         viewer: RenderPosition,
-        clip_overrides: &HashMap<usize, i32>,
+        clip_overrides: &HashMap<usize, CharacterOverride>,
     ) -> Vec<DynamicPlacementUpdate> {
-        let previous = finite_time(previous_time_seconds);
-        let time = finite_time(time_seconds);
+        let previous = super::attachment::finite_time(previous_time_seconds);
+        let time = super::attachment::finite_time(time_seconds);
         let mut updates = Vec::with_capacity(self.placements.len());
 
         for placement in &self.placements {
-            let override_clip = clip_overrides.get(&placement.placement_index).copied();
+            let character_override = clip_overrides.get(&placement.placement_index);
             let update = match &placement.behavior {
                 PlacementBehavior::Character { behavior } => Some(self.sample_character(
                     placement,
@@ -57,7 +57,7 @@ impl SceneDynamics {
                     previous,
                     time,
                     viewer,
-                    override_clip,
+                    character_override,
                 )),
                 PlacementBehavior::Vehicle { behavior } => {
                     Some(sample_vehicle(placement, behavior, time))
@@ -68,7 +68,9 @@ impl SceneDynamics {
                 PlacementBehavior::Turret { behavior } => {
                     Some(sample_turret(placement, behavior, viewer))
                 }
-                PlacementBehavior::Train | PlacementBehavior::Attachment { .. } => None,
+                PlacementBehavior::Train
+                | PlacementBehavior::Attachment { .. }
+                | PlacementBehavior::CharacterWeapon { .. } => None,
             };
 
             if let Some(update) = update {
@@ -77,7 +79,7 @@ impl SceneDynamics {
         }
 
         append_train_updates(self, time, &mut updates);
-        super::attachment::append_attachment_updates(self, &mut updates);
+        super::attachment::append_attachment_updates(self, time, clip_overrides, &mut updates);
         updates.sort_by_key(|update| update.placement_index);
 
         updates
@@ -91,11 +93,17 @@ impl SceneDynamics {
         previous: f32,
         time: f32,
         viewer: RenderPosition,
-        override_clip: Option<i32>,
+        character_override: Option<&CharacterOverride>,
     ) -> DynamicPlacementUpdate {
-        let transform = character_transform(placement, character, time, viewer);
+        let mut transform = character_transform(placement, character, time, viewer);
+
+        if let Some(character_override) = character_override {
+            super::attachment::apply_character_override(&mut transform, character_override);
+        }
+
         let set = self.animation_sets.get(character.skeleton_index);
-        let clip_id = override_clip
+        let clip_id = character_override
+            .and_then(|override_state| override_state.clip_id)
             .filter(|clip_id| set.is_some_and(|set| set.clip(*clip_id).is_some()))
             .unwrap_or(character.clip_id);
         let (sections, section_normals) = self
@@ -103,7 +111,9 @@ impl SceneDynamics {
             .get(character.mesh_index)
             .and_then(Option::as_ref)
             .and_then(|skin| {
-                set.map(|set| skin.pose_sections_and_normals(set, clip_id, time + character.phase))
+                set.map(|set| {
+                    skin.pose_sections_and_normals_anchored(set, clip_id, time + character.phase)
+                })
             })
             .unwrap_or_default();
         let animation_events = set
@@ -119,15 +129,6 @@ impl SceneDynamics {
             section_normals,
             animation_events,
         }
-    }
-}
-
-/// Sanitizes one dynamic sampling time to a finite non-negative value.
-fn finite_time(time_seconds: f32) -> f32 {
-    if time_seconds.is_finite() {
-        time_seconds.max(0.0)
-    } else {
-        0.0
     }
 }
 

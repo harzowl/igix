@@ -7,10 +7,10 @@ use igix_core::RenderPosition;
 use igix_mission::MotionAxes;
 
 use super::{
-    CharacterBehavior, DynamicPlacement, PatrolBehavior, PatrolLeg, PlacementBehavior,
-    RotatingBehavior, SceneDynamics, TurretBehavior, VehicleBehavior,
+    CharacterBehavior, CharacterOverride, DynamicPlacement, PatrolBehavior, PatrolLeg,
+    PlacementBehavior, RotatingBehavior, SceneDynamics, TurretBehavior, VehicleBehavior,
 };
-use crate::geometry::{SceneRotation, SceneTransform};
+use crate::geometry::{SceneDirection, SceneRotation, SceneTransform};
 use crate::model::{AnimationClip, AnimationEvent, AnimationSet, RawVector, RootKey};
 
 /// Builds one render-local position from scalar components.
@@ -47,6 +47,17 @@ fn character(patrol: Option<PatrolBehavior>, look_aim: bool) -> PlacementBehavio
 /// Rotates the engine +X unit vector by one quaternion.
 fn forward_x(rotation: SceneRotation) -> (f32, f32) {
     let rotated = rotation.rotate_position(position(1.0, 0.0, 0.0));
+
+    (rotated.x, rotated.z)
+}
+
+/// Rotates the character model's local -Z forward axis into world X/Z.
+fn model_forward(rotation: SceneRotation) -> (f32, f32) {
+    let rotated = rotation.rotate_direction(SceneDirection {
+        x: 0.0,
+        y: 0.0,
+        z: -1.0,
+    });
 
     (rotated.x, rotated.z)
 }
@@ -118,7 +129,7 @@ fn sample_one(
 #[test]
 fn look_aim_turns_stationary_character_toward_viewer() {
     let update = sample_one(character(None, true), 0.0, position(0.0, 0.0, 4.0));
-    let (x, z) = forward_x(update.transform.rotation);
+    let (x, z) = model_forward(update.transform.rotation);
 
     assert!(x.abs() < 1.0e-4);
     assert!((z - 1.0).abs() < 1.0e-4);
@@ -236,10 +247,40 @@ fn clip_override_switches_character_events_when_clip_exists() {
         HashMap::from([(2, event_clip(1010)), (4, event_clip(2020))]),
         0.0,
     );
-    let overrides = HashMap::from([(3, 4)]);
+    let overrides = HashMap::from([(
+        3,
+        CharacterOverride {
+            clip_id: Some(4),
+            ..CharacterOverride::default()
+        },
+    )]);
     let updates = dynamics.sample_with_overrides(0.0, 0.6, position(0.0, 0.0, 0.0), &overrides);
 
     assert_eq!(updates[0].animation_events[0].trigger_id, 2020);
+}
+
+#[test]
+fn character_override_applies_translation_and_forward_direction() {
+    let dynamics = event_dynamics(HashMap::from([(2, event_clip(1010))]), 0.0);
+    let overrides = HashMap::from([(
+        3,
+        CharacterOverride {
+            translation: Some(position(5.0, 1.0, -2.0)),
+            facing: Some(SceneDirection {
+                x: 1.0,
+                y: 0.0,
+                z: 0.0,
+            }),
+            clip_id: None,
+        },
+    )]);
+    let updates = dynamics.sample_with_overrides(0.0, 0.0, position(0.0, 0.0, 0.0), &overrides);
+    let transform = updates[0].transform;
+    let (x, z) = model_forward(transform.rotation);
+
+    assert_eq!(transform.translation, position(5.0, 1.0, -2.0));
+    assert!((x - 1.0).abs() < 1.0e-5);
+    assert!(z.abs() < 1.0e-5);
 }
 
 #[test]

@@ -24,12 +24,15 @@ mod sky;
 mod spawn;
 mod sprites;
 mod static_objects;
+mod stats;
 mod terrain;
 mod texture;
 mod viewmodel;
 
 pub use cursor::CursorScene;
-pub use dynamics::{AnimationEventDescriptor, DynamicPlacementUpdate, SceneDynamics};
+pub use dynamics::{
+    AnimationEventDescriptor, CharacterOverride, DynamicPlacementUpdate, SceneDynamics,
+};
 pub use error::{WorldError, WorldErrorKind};
 pub use geometry::{
     AxisAlignedBounds, ProvisionalMarker, SceneDirection, SceneNormal, SceneRotation,

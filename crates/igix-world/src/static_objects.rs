@@ -273,7 +273,10 @@ pub(crate) fn placement_kind_counts(model_load: &crate::model::ModelLoad) -> (us
             | PlacementKind::Train => static_objects += 1,
             PlacementKind::SplineSegment => spline_segments += 1,
             PlacementKind::Wire => wires += 1,
-            PlacementKind::Building | PlacementKind::RigidObject | PlacementKind::Door => {}
+            PlacementKind::Building
+            | PlacementKind::RigidObject
+            | PlacementKind::Door
+            | PlacementKind::EnemyWeapon => {}
         }
     }
 

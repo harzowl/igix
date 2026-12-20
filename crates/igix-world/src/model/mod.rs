@@ -11,9 +11,10 @@ mod presentation;
 mod section;
 mod skin;
 mod viewmodel;
+mod weapons;
 pub(crate) use skin::{
     AnimationClip, AnimationSet, BonePoseTransform, ModelSkin, RawVector, clip_local_time,
-    collect_clip_events,
+    collect_clip_events, pose_bone_transform, pose_bone_transform_anchored,
 };
 
 #[cfg(test)]
@@ -29,6 +30,29 @@ pub(crate) use catalog::{MtpCatalog, load_mtp_catalog};
 pub(crate) use grounding::{ground_character_placements, spawn_support_height};
 pub(crate) use load::{ModelLoad, ModelTables, load_models};
 pub(crate) use viewmodel::load_view_model;
+pub(crate) use weapons::weapon_hand_bone;
+
+/// Resolves a model while tolerating absent mappings or archive entries.
+pub(crate) fn resolve_optional_model(
+    tables: &mut ModelTables,
+    model_name: &str,
+    catalog: &MtpCatalog,
+    store: &igix_assets::ResourceStore,
+) -> Result<Option<usize>, crate::error::WorldError> {
+    match tables.resolve_model_index(model_name, catalog, store) {
+        Ok(index) => Ok(Some(index)),
+        Err(error)
+            if matches!(
+                error.kind(),
+                crate::error::WorldErrorKind::Asset
+                    | crate::error::WorldErrorKind::MissingModelMapping
+            ) =>
+        {
+            Ok(None)
+        }
+        Err(error) => Err(error),
+    }
+}
 
 /// Placement category naming the mission task family that spawned a model.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -65,6 +89,9 @@ pub enum PlacementKind {
 
     /// Static MEF `ATTA` attachment sub-model.
     Attachment,
+
+    /// Weapon model carried in an enemy character's hand.
+    EnemyWeapon,
 
     /// Static `Generator` task model.
     Generator,
@@ -144,10 +171,19 @@ impl PlacementKind {
                 | Self::HumanSoldier
                 | Self::HumanSoldierFemale
                 | Self::HumanSoldierRpg
+                | Self::EnemyWeapon
                 | Self::Car
                 | Self::Heli
                 | Self::Plane
                 | Self::Train
+        )
+    }
+
+    /// Reports whether the placement is a skinned humanoid character.
+    pub(crate) fn is_character(self) -> bool {
+        matches!(
+            self,
+            Self::HumanSoldier | Self::HumanSoldierFemale | Self::HumanSoldierRpg
         )
     }
 

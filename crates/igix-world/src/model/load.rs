@@ -37,6 +37,9 @@ pub(crate) struct ModelLoad {
 
     /// Selectable object model variants grouped by raw task index.
     pub presentation_objects: Vec<super::PresentationObjectPlacement>,
+
+    /// Primary weapon standing clip id keyed by raw soldier task index.
+    pub character_stand_clips: HashMap<usize, i32>,
 }
 
 /// Collector state passed through model resolution.
@@ -73,6 +76,7 @@ impl ModelTables {
                 animation_sets: Vec::new(),
                 train_plans: Vec::new(),
                 presentation_objects: Vec::new(),
+                character_stand_clips: HashMap::new(),
             },
             model_indices: HashMap::new(),
             texture_indices: HashMap::new(),
@@ -149,6 +153,7 @@ pub(crate) fn load_models(
     catalog: &MtpCatalog,
     origin_engine: EnginePosition,
     magic_objects: &[MagicObjectDefinition],
+    definitions: Option<&igix_gameplay::definitions::GameplayDefinitions>,
 ) -> Result<ModelLoad, WorldError> {
     let mut pending = placement::collect_pending_placements(mission);
 
@@ -184,11 +189,12 @@ pub(crate) fn load_models(
         .placements
         .sort_by_key(|placement| placement.raw_task_index);
 
-    for rig in collect_all_character_rigs(mission) {
-        if !tables.animation_sets.contains_key(&rig.skeleton_id) {
-            load_animation_set(store, &mut tables.animation_sets, rig.skeleton_id)?;
-        }
-    }
+    load_character_animation_sets(&mut tables, mission, store)?;
+    super::weapons::add_enemy_weapon_placements(&mut tables, mission, catalog, store, definitions)?;
+    tables
+        .load
+        .placements
+        .sort_by_key(|placement| placement.raw_task_index);
 
     let mut sets: Vec<Arc<AnimationSet>> = tables.animation_sets.into_values().collect();
 
@@ -196,6 +202,21 @@ pub(crate) fn load_models(
     tables.load.animation_sets = sets;
 
     Ok(tables.load)
+}
+
+/// Loads character animation sets referenced by mission soldier rigs.
+fn load_character_animation_sets(
+    tables: &mut ModelTables,
+    mission: &MissionData,
+    store: &ResourceStore,
+) -> Result<(), WorldError> {
+    for rig in collect_all_character_rigs(mission) {
+        if !tables.animation_sets.contains_key(&rig.skeleton_id) {
+            load_animation_set(store, &mut tables.animation_sets, rig.skeleton_id)?;
+        }
+    }
+
+    Ok(())
 }
 
 /// Collects every distinct character skeleton identifier referenced by mission tasks.

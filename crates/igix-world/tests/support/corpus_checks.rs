@@ -136,10 +136,10 @@ fn verify_alpha_section_states(scene: &WorldScene) {
 }
 
 pub fn verify_models(scene: &WorldScene, data: &MissionData) {
-    assert_eq!(scene.placements.len(), 895);
+    assert_eq!(scene.placements.len(), 921);
     assert_eq!(
         scene.placements.len(),
-        data.buildings.len() + data.rigid_objects.len() + data.doors.len() + 80 + 364 + 19 + 3
+        data.buildings.len() + data.rigid_objects.len() + data.doors.len() + 80 + 364 + 19 + 3 + 26
     );
     verify_placement_counts(scene);
     verify_model_meshes(scene);
@@ -186,8 +186,9 @@ fn verify_dynamic_family_counts(scene: &WorldScene) {
             super::placement_count(scene, PlacementKind::AiStationaryGunHolder),
             super::placement_count(scene, PlacementKind::HumanSoldierFemale),
             super::placement_count(scene, PlacementKind::HumanSoldierRpg),
+            super::placement_count(scene, PlacementKind::EnemyWeapon),
         ),
-        (29, 1, 2, 0, 23, 0, 0, 0)
+        (29, 1, 2, 0, 23, 0, 0, 0, 26)
     );
 }
 

@@ -29,13 +29,9 @@ pub(crate) fn load_view_model(
     store: &ResourceStore,
     catalog: &MtpCatalog,
     world_textures: &mut Vec<SceneTexture>,
+    definitions: Option<&igix_gameplay::definitions::GameplayDefinitions>,
 ) -> Result<Option<crate::ViewModelScene>, WorldError> {
-    let Ok(definitions) = igix_gameplay::definitions::load_gameplay_definitions(store.root())
-    else {
-        return Ok(None);
-    };
-
-    let Some(weapon) = initial_view_weapon(&definitions) else {
+    let Some(weapon) = definitions.and_then(initial_view_weapon) else {
         return Ok(None);
     };
     let Some((mut hand, mut weapon_mesh, textures)) = view_model_meshes(store, catalog, weapon)
