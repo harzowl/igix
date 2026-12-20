@@ -2,7 +2,7 @@
 
 use igix_task::Scalar;
 
-use crate::flow::MissionFlowRuntime;
+use crate::flow::{MissionFlowRuntime, MissionObjectEvent};
 use crate::mission::{GameplayTaskRecord, MissionGameplayData};
 use crate::tests::fixtures::{manifest_args, recorded};
 use crate::tests::gameplay_fields::{
@@ -350,6 +350,33 @@ fn door_switch_terminal_and_pickup_interactions_update_state() {
         .apply_interaction(10, "pickup")
         .expect("pickup item");
     assert!(flag(&runtime, "GenericPickup_10.isPickedUp"));
+}
+
+#[test]
+fn alarm_control_emits_edge_events_with_state_changes() {
+    let mut runtime = object_runtime();
+
+    runtime.set_symbol("external.alarm", Scalar::Bool { value: true });
+    runtime.step().expect("alarm step");
+    assert!(
+        runtime
+            .drain_object_events()
+            .contains(&MissionObjectEvent::AlarmChanged {
+                task_id: 6,
+                active: true,
+            })
+    );
+
+    runtime.set_symbol("external.alarm_on", Scalar::Bool { value: false });
+    runtime.step().expect("alarm off step");
+    assert!(
+        runtime
+            .drain_object_events()
+            .contains(&MissionObjectEvent::AlarmChanged {
+                task_id: 6,
+                active: false,
+            })
+    );
 }
 
 #[test]

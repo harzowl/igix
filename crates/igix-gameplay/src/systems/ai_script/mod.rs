@@ -162,6 +162,16 @@ impl AiScriptRuntime {
             .map(|instance| instance.runtime.state().settings())
     }
 
+    /// Updates all bound AI hosts with one alarm-control task state change.
+    pub fn set_alarm_control_status(&mut self, control_id: i32, active: bool) {
+        for instance in self.instances.iter_mut().flatten() {
+            instance
+                .runtime
+                .state_mut()
+                .set_alarm_control_status(control_id, active);
+        }
+    }
+
     /// Dispatches one script event to one agent slot and returns queued actions.
     pub fn dispatch_event(
         &mut self,

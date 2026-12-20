@@ -3,7 +3,7 @@
 use crate::error::GameplayError;
 use crate::flow::MissionObjectEvent;
 use crate::player::{CollisionWorld, WorldVector};
-use crate::systems::{AiAgentState, AiScriptEventType, advance_grenade, grenade_position};
+use crate::systems::{AiAgentState, AiEvent, AiScriptEventType, advance_grenade, grenade_position};
 
 use super::GameplaySession;
 use super::ai::{advance_ai_order, seed_agent_script};
@@ -42,7 +42,43 @@ impl GameplaySession {
                     ..
                 } => self.spawn_guard(generator_task_id, template_ai_task_id, instance_id)?,
                 MissionObjectEvent::ElevatorArrived { .. } => {}
+                MissionObjectEvent::AlarmChanged { task_id, active } => {
+                    self.apply_alarm_change(task_id, active)?;
+                }
             }
+        }
+
+        Ok(())
+    }
+
+    /// Publishes one alarm state change to configured AI scripts and agents.
+    fn apply_alarm_change(&mut self, control_id: i32, active: bool) -> Result<(), GameplayError> {
+        self.ai_scripts.set_alarm_control_status(control_id, active);
+
+        let event_type = if active {
+            AiScriptEventType::AlarmOn
+        } else {
+            AiScriptEventType::AlarmOff
+        };
+        let indices: Vec<usize> = (0..self.ai.len())
+            .filter(|index| {
+                self.ai_scripts
+                    .settings(*index)
+                    .is_some_and(|settings| settings.alarm_control_id == control_id)
+            })
+            .collect();
+        let event_position = self.player.position();
+
+        for index in indices {
+            if self.ai[index].state == AiAgentState::Dead {
+                continue;
+            }
+
+            if active {
+                self.ai[index].apply_event(&AiEvent::Alarm { active });
+            }
+
+            let _ = self.dispatch_ai_event(index, event_type, event_position)?;
         }
 
         Ok(())
@@ -209,5 +245,56 @@ impl GameplaySession {
         }
 
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::GameplaySession;
+    use crate::player::WorldVector;
+    use igix_assets::DataRoot;
+    use igix_core::MissionPath;
+    use igix_test_support::corpus_root;
+
+    #[test]
+    #[ignore = "requires IGIX_CORPUS_DIR"]
+    fn retail_level1_alarm_changes_reach_configured_ai_scripts() {
+        let root = DataRoot::open(corpus_root()).expect("corpus root");
+        let mission = MissionPath::parse("location0/level1").expect("mission path");
+        let mut session =
+            GameplaySession::load(&root, &mission, WorldVector::new(0.0, 0.0, 0.0), 0.0)
+                .expect("level1 session");
+        let index = (0..session.ai.len())
+            .find(|index| {
+                session
+                    .ai_script_settings(*index)
+                    .is_some_and(|settings| settings.alarm_control_id >= 0)
+            })
+            .expect("alarm-configured agent");
+        let control_id = session
+            .ai_script_settings(index)
+            .expect("alarm settings")
+            .alarm_control_id;
+
+        session
+            .apply_alarm_change(control_id, true)
+            .expect("alarm on");
+        assert_eq!(
+            session
+                .ai_script_settings(index)
+                .expect("alarm settings")
+                .alarm_control_status,
+            1
+        );
+        session
+            .apply_alarm_change(control_id, false)
+            .expect("alarm off");
+        assert_eq!(
+            session
+                .ai_script_settings(index)
+                .expect("alarm settings")
+                .alarm_control_status,
+            0
+        );
     }
 }

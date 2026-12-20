@@ -35,6 +35,9 @@ pub(in crate::flow) struct ObjectState {
     /// Whether an enabled security camera may report detection.
     pub(in crate::flow) camera_active: bool,
 
+    /// Last published alarm active state used to emit edge events.
+    pub(in crate::flow) alarm_active: bool,
+
     /// Native motion, sweep or spawner behavior attached at mission load.
     pub(in crate::flow) behavior: ObjectBehavior,
 

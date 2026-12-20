@@ -3,6 +3,7 @@
 use crate::error::GameplayError;
 use crate::flow::runtime::MissionFlowRuntime;
 use crate::flow::state::ticks_from_seconds;
+use crate::flow::types::MissionObjectEvent;
 
 impl MissionFlowRuntime {
     /// Evaluates and publishes one object task's expression-driven state.
@@ -256,6 +257,19 @@ impl MissionFlowRuntime {
                     .integers
                     .insert("nTriggerLastTick".to_owned(), self.tick as i64);
             }
+        }
+
+        let alarm = self.task_flag(index, "isAlarm");
+        let previous = self.tasks[index].object.alarm_active;
+
+        if alarm != previous {
+            let task_id = self.tasks[index].task_id;
+
+            self.tasks[index].object.alarm_active = alarm;
+            self.object_events.push(MissionObjectEvent::AlarmChanged {
+                task_id,
+                active: alarm,
+            });
         }
 
         self.sync_task_symbols(index);

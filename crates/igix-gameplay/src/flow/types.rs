@@ -202,6 +202,15 @@ pub enum MissionObjectEvent {
         floor: i32,
     },
 
+    /// An alarm-control task changed its active alarm state.
+    AlarmChanged {
+        /// Script task id of the alarm control.
+        task_id: i32,
+
+        /// Whether the alarm is now active.
+        active: bool,
+    },
+
     /// A guard generator instantiated one template guard.
     GuardSpawned {
         /// Script task id of the owning generator.
