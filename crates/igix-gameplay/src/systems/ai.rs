@@ -304,8 +304,8 @@ impl AiAgent {
                 let blocked = !world.is_empty()
                     && world
                         .segment_hit(
-                            self.position.offset_by(WorldVector::new(0.0, 1.0, 0.0)),
-                            next.offset_by(WorldVector::new(0.0, 1.0, 0.0)),
+                            self.position.offset_by(WorldVector::from_yz(1.0, 0.0)),
+                            next.offset_by(WorldVector::from_yz(1.0, 0.0)),
                         )
                         .is_some();
 
@@ -334,7 +334,7 @@ impl AiAgent {
         }
 
         let yaw = self.yaw_degrees.to_radians();
-        let forward = WorldVector::new(yaw.sin(), 0.0, yaw.cos());
+        let forward = WorldVector::horizontal(yaw.sin(), yaw.cos());
         let cone = self.perception.cone_half_angle_degrees.to_radians().cos();
         let mut selected = None;
         let mut selected_position = None;
@@ -420,7 +420,7 @@ impl AiAgent {
         candidates: &[&(i32, i32, WorldVector, bool)],
         yaw: f64,
     ) -> bool {
-        let forward = WorldVector::new(yaw.sin(), 0.0, yaw.cos());
+        let forward = WorldVector::horizontal(yaw.sin(), yaw.cos());
         let cos_aim = self.perception.aim_tolerance_degrees.to_radians().cos();
 
         for (id, _, position, _) in candidates {

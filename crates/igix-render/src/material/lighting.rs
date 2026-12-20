@@ -45,7 +45,7 @@ impl ModelLighting {
 
         Self {
             ambient: scene_colour_rgb(lighting.object_category_one.ambient_colour),
-            light_direction: Vec4::new(direction.x, direction.y, direction.z, enable),
+            light_direction: Vec4::from_array([direction.x, direction.y, direction.z, enable]),
             light_front: scene_colour_rgb(light.front_colour),
             light_back: scene_colour_rgb(light.back_colour),
             fog_colour: colour_uniform(lighting.object_category_one.fog_colour, 0.0),
@@ -59,7 +59,7 @@ impl ModelLighting {
         let ambient = if lighting_enabled {
             self.ambient
         } else {
-            Vec4::new(1.0, 1.0, 1.0, 0.0)
+            Vec4::from_array([1.0, 1.0, 1.0, 0.0])
         };
         let mut direction = self.light_direction;
 
@@ -83,13 +83,13 @@ impl ModelLighting {
             light_front: self.light_front,
             light_back: self.light_back,
             fog_colour: self.fog_colour,
-            fog: Vec4::new(self.fog_rate, fog_enabled, 0.0, 0.0),
-            alpha: Vec4::new(
+            fog: Vec4::from_array([self.fog_rate, fog_enabled, 0.0, 0.0]),
+            alpha: Vec4::from_array([
                 alpha_threshold,
                 alpha_enabled,
                 if state.two_stage_texture { 1.0 } else { 0.0 },
                 0.0,
-            ),
+            ]),
             lightmap: Vec4::ZERO,
         }
     }

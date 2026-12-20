@@ -1,7 +1,7 @@
 //! LOOP version 2 standalone texture parsing.
 
 use crate::bytes::{check_header, read_u16_le, split_pixels};
-use crate::error::{LoopError, LoopErrorKind};
+use crate::error::LoopError;
 use crate::pixels::{TextureData, TextureFormat};
 
 /// Size of the LOOP version 2 header in bytes.
@@ -27,16 +27,16 @@ impl<'a> LegacyTexture<'a> {
         let width = read_u16_le(bytes, 20)?;
         let format = TextureFormat::from_code(u32::from(read_u16_le(bytes, 22)?))
             .filter(|format| *format == TextureFormat::Rgb555)
-            .ok_or_else(|| LoopError::new(LoopErrorKind::UnsupportedFormat, 22))?;
+            .ok_or_else(|| LoopError::unsupported_format(22))?;
 
         if width == 0 || height == 0 {
-            return Err(LoopError::new(LoopErrorKind::InvalidDimensions, 20));
+            return Err(LoopError::invalid_dimensions(20));
         }
 
         let (pixels, trailing) = split_pixels(bytes, HEADER_SIZE, width, height, format)?;
 
         Ok(Self {
-            data: TextureData::new(bytes, width, height, format, pixels, &[], trailing),
+            data: TextureData::with_trailing(bytes, width, height, format, pixels, trailing),
             pitch,
         })
     }

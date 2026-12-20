@@ -326,7 +326,7 @@ fn pc_error(script: &str, pc: usize, reason: &str) -> BootstrapError {
 
 /// Returns the value left by `BRK`, defaulting to integer zero on empty stack.
 fn final_block_value(state: &mut ExecState) -> Value {
-    state.stack.pop().unwrap_or(Value::Int { value: 0 })
+    state.stack.pop().unwrap_or(Value::int(0))
 }
 
 /// Invokes one native callback with lazy argument access and pushes its result.
@@ -359,10 +359,9 @@ fn call_operands<'a>(
     pc: usize,
 ) -> Result<(&'a [u32], usize), BootstrapError> {
     let igix_formats_qvm::Operand::Call { arg_addresses, .. } = instruction.operand() else {
-        return Err(BootstrapError::new(
-            BootstrapErrorKind::TypeMismatch,
+        return Err(BootstrapError::type_mismatch(
             script,
-            Some(pc),
+            pc,
             "CALL lacks decoded argument addresses",
         ));
     };

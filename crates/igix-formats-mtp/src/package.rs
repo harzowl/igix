@@ -68,10 +68,7 @@ impl<'a> MtpPackage<'a> {
         let texture_names = parse_name_list(texf_chunk)?;
 
         if instance_names.len() != model_names.len() {
-            return Err(MtpError::new(
-                MtpErrorKind::InvalidVnamTable,
-                vnam_chunk.payload_offset(),
-            ));
+            return Err(MtpError::invalid_vnam_table(vnam_chunk.payload_offset()));
         }
 
         let material_table = parse_gtt(gtt_chunk, texture_names.len(), palette_count)?;

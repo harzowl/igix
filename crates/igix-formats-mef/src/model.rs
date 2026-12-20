@@ -215,5 +215,5 @@ fn required_chunk<'a>(
         }
     }
 
-    found.ok_or_else(|| MefError::new(MefErrorKind::MissingChunk, 0))
+    found.ok_or_else(|| MefError::at_start(MefErrorKind::MissingChunk))
 }

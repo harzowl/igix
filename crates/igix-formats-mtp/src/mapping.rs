@@ -108,10 +108,10 @@ pub(crate) fn parse_gtt(
     let required = count
         .checked_mul(8)
         .and_then(|value| value.checked_add(4))
-        .ok_or_else(|| MtpError::new(MtpErrorKind::InvalidListHeader, base))?;
+        .ok_or_else(|| MtpError::invalid_list_header(base))?;
 
     if payload.len() != required {
-        return Err(MtpError::new(MtpErrorKind::InvalidListHeader, base + 4));
+        return Err(MtpError::invalid_list_header(base + 4));
     }
 
     let mut entries = Vec::with_capacity(count);
@@ -291,13 +291,10 @@ fn validate_vnam_offset(
     let stored = offsets
         .get(record_index)
         .copied()
-        .ok_or_else(|| MtpError::new(MtpErrorKind::InvalidVnamTable, table_entry_offset))?;
+        .ok_or_else(|| MtpError::invalid_vnam_table(table_entry_offset))?;
 
     if stored != expected {
-        return Err(MtpError::new(
-            MtpErrorKind::InvalidVnamTable,
-            table_entry_offset,
-        ));
+        return Err(MtpError::invalid_vnam_table(table_entry_offset));
     }
 
     Ok(())
@@ -328,11 +325,11 @@ fn advance_vnam_offset(
         .checked_add(
             (material_count as u32)
                 .checked_mul(4)
-                .ok_or_else(|| MtpError::new(MtpErrorKind::InvalidVnamTable, table_entry_offset))?,
+                .ok_or_else(|| MtpError::invalid_vnam_table(table_entry_offset))?,
         )
-        .ok_or_else(|| MtpError::new(MtpErrorKind::InvalidVnamTable, table_entry_offset))?;
+        .ok_or_else(|| MtpError::invalid_vnam_table(table_entry_offset))?;
 
     current
         .checked_add(step)
-        .ok_or_else(|| MtpError::new(MtpErrorKind::InvalidVnamTable, table_entry_offset))
+        .ok_or_else(|| MtpError::invalid_vnam_table(table_entry_offset))
 }

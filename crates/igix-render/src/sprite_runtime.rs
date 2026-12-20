@@ -225,7 +225,7 @@ fn flatten_triangles(triangles: &[SpriteTriangle]) -> Vec<u32> {
 /// resolve intersections. The unprojected vector is retained for a camera looking
 /// straight up or down, where no horizontal heading remains.
 fn sprite_sort_forward(forward: Vec3) -> Vec3 {
-    let horizontal = Vec3::new(forward.x, 0.0, forward.z);
+    let horizontal = Vec3::from_array([forward.x, 0.0, forward.z]);
 
     if horizontal.length_squared() > 1.0e-8 {
         horizontal.normalize()

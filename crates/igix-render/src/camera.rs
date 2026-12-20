@@ -103,7 +103,7 @@ pub fn camera_transform(position: RenderPosition, yaw: f32, pitch: f32) -> Trans
     let (sin_yaw, cos_yaw) = yaw.sin_cos();
     let (sin_pitch, cos_pitch) = pitch.sin_cos();
     let forward = Vec3::new(sin_yaw * cos_pitch, sin_pitch, cos_yaw * cos_pitch);
-    let right = Vec3::new(-cos_yaw, 0.0, sin_yaw);
+    let right = Vec3::from_array([-cos_yaw, 0.0, sin_yaw]);
     let up = Vec3::new(-sin_pitch * sin_yaw, cos_pitch, -sin_pitch * cos_yaw);
 
     transform_from_camera_axes(position, right, up, forward)

@@ -115,6 +115,16 @@ impl MtpError {
         Self { kind, offset }
     }
 
+    /// Creates an error for an invalid count-prefixed payload at one offset.
+    pub(crate) fn invalid_list_header(offset: usize) -> Self {
+        Self::new(MtpErrorKind::InvalidListHeader, offset)
+    }
+
+    /// Creates an error for an invalid VNAM table entry at one offset.
+    pub(crate) fn invalid_vnam_table(offset: usize) -> Self {
+        Self::new(MtpErrorKind::InvalidVnamTable, offset)
+    }
+
     /// Reports which validation rule rejected the input.
     #[must_use]
     pub fn kind(&self) -> MtpErrorKind {

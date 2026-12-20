@@ -14,10 +14,38 @@ pub struct WorldVector {
 }
 
 impl WorldVector {
+    /// Returns the world origin.
+    #[must_use]
+    pub const fn zero() -> Self {
+        Self {
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+        }
+    }
+
     /// Creates a vector from three coordinates.
     #[must_use]
     pub const fn new(x: f64, y: f64, z: f64) -> Self {
         Self { x, y, z }
+    }
+
+    /// Creates a horizontal vector with zero Y from its X and Z coordinates.
+    #[must_use]
+    pub const fn horizontal(x: f64, z: f64) -> Self {
+        Self { x, y: 0.0, z }
+    }
+
+    /// Creates a vector with zero X from its Y and Z coordinates.
+    #[must_use]
+    pub const fn from_yz(y: f64, z: f64) -> Self {
+        Self { x: 0.0, y, z }
+    }
+
+    /// Creates a vector with zero Z from its X and Y coordinates.
+    #[must_use]
+    pub const fn from_xy(x: f64, y: f64) -> Self {
+        Self { x, y, z: 0.0 }
     }
 
     /// Adds another vector.

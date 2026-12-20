@@ -414,7 +414,8 @@ pub(crate) fn add_model_material(
 ) -> Handle<ModelMaterial> {
     let mut uniform = plan.model_lighting.model_uniform(&state);
 
-    uniform.lightmap = bevy::math::Vec4::new(if lightmapped { 1.0 } else { 0.0 }, 1.0, 0.0, 0.0);
+    uniform.lightmap =
+        bevy::math::Vec4::from_array([if lightmapped { 1.0 } else { 0.0 }, 1.0, 0.0, 0.0]);
 
     let lightmap = if lightmapped {
         images

@@ -16,28 +16,66 @@ use super::init::{field_expression, field_orientation, field_position, field_tri
 /// Raw engine units per metre used by loaded area dimensions.
 const RAW_UNITS_PER_METRE: f64 = 4096.0;
 
-/// Script-visible criteria selectors registered for mission expressions.
-pub(in crate::flow) const CRITERIA_CONSTANTS: [(&str, i32); 10] = [
-    ("CRITERIA_HUMAN", 1),
-    ("CRITERIA_VEHICLE", 2),
-    ("CRITERIA_HUMAN0", 4),
-    ("CRITERIA_HUMAN1", 8),
-    ("CRITERIA_HUMAN2", 16),
-    ("CRITERIA_HUMAN3", 32),
-    ("CRITERIA_HUMAN4", 64),
-    ("CRITERIA_HUMAN5", 128),
-    ("CRITERIA_HUMAN6", 256),
-    ("CRITERIA_HUMAN7", 512),
-];
+/// Script-visible `AreaActivate` criteria selectors.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CriteriaSelector {
+    /// Any human inside the box.
+    Human,
 
-/// Bit selecting any human inside an `AreaActivate` box.
-const CRITERIA_HUMAN_BIT: u32 = 1;
+    /// Any vehicle inside the box.
+    Vehicle,
 
-/// Bit selecting any vehicle inside an `AreaActivate` box.
-const CRITERIA_VEHICLE_BIT: u32 = 2;
+    /// Human from one specific script team.
+    HumanTeam {
+        /// Team index from zero through seven.
+        index: u8,
+    },
+}
 
-/// First bit assigned to team-specific human criteria selectors.
-const CRITERIA_HUMAN_TEAM_BASE: u32 = 2;
+impl CriteriaSelector {
+    /// Number of team-specific human selectors.
+    const TEAM_COUNT: u8 = 8;
+
+    /// Every registered selector in declaration order.
+    const ALL: [Self; 10] = [
+        Self::Human,
+        Self::Vehicle,
+        Self::HumanTeam { index: 0 },
+        Self::HumanTeam { index: 1 },
+        Self::HumanTeam { index: 2 },
+        Self::HumanTeam { index: 3 },
+        Self::HumanTeam { index: 4 },
+        Self::HumanTeam { index: 5 },
+        Self::HumanTeam { index: 6 },
+        Self::HumanTeam { index: 7 },
+    ];
+
+    /// Script-visible selector name.
+    fn name(self) -> &'static str {
+        match self {
+            Self::Human => "CRITERIA_HUMAN",
+            Self::Vehicle => "CRITERIA_VEHICLE",
+            Self::HumanTeam { index: 0 } => "CRITERIA_HUMAN0",
+            Self::HumanTeam { index: 1 } => "CRITERIA_HUMAN1",
+            Self::HumanTeam { index: 2 } => "CRITERIA_HUMAN2",
+            Self::HumanTeam { index: 3 } => "CRITERIA_HUMAN3",
+            Self::HumanTeam { index: 4 } => "CRITERIA_HUMAN4",
+            Self::HumanTeam { index: 5 } => "CRITERIA_HUMAN5",
+            Self::HumanTeam { index: 6 } => "CRITERIA_HUMAN6",
+            Self::HumanTeam { index: 7 } => "CRITERIA_HUMAN7",
+            Self::HumanTeam { .. } => "",
+        }
+    }
+
+    /// Bitmask value exposed to and accepted from mission expressions.
+    fn bit(self) -> u32 {
+        match self {
+            Self::Human => 1,
+            Self::Vehicle => 2,
+            Self::HumanTeam { index } => 1_u32 << (2 + u32::from(index)),
+        }
+    }
+}
 
 /// Loaded oriented-box geometry and criteria mask for one `AreaActivate` task.
 #[derive(Debug, Clone, PartialEq)]
@@ -51,7 +89,7 @@ pub(in crate::flow) struct AreaState {
     /// Raw local-to-world rotation matrix from authored Euler angles.
     rotation: [[f64; 3]; 3],
 
-    /// Bitmask of criteria selectors evaluated by [`CRITERIA_CONSTANTS`].
+    /// Bitmask of criteria selectors evaluated by mission expressions.
     criteria: u32,
 }
 
@@ -97,7 +135,7 @@ impl AreaState {
             .iter()
             .filter(|human| self.matches_human(human.team) && self.contains(human.position));
         let vehicles = vehicles.iter().filter(|vehicle| {
-            self.criteria & CRITERIA_VEHICLE_BIT != 0 && self.contains(**vehicle)
+            self.criteria & CriteriaSelector::Vehicle.bit() != 0 && self.contains(**vehicle)
         });
 
         (humans.count() + vehicles.count()) as i64
@@ -105,12 +143,12 @@ impl AreaState {
 
     /// Reports whether one human team matches the authored criteria mask.
     fn matches_human(&self, team: i32) -> bool {
-        if self.criteria & CRITERIA_HUMAN_BIT != 0 {
+        if self.criteria & CriteriaSelector::Human.bit() != 0 {
             return true;
         }
 
-        (0..8).contains(&team)
-            && self.criteria & (1_u32 << (CRITERIA_HUMAN_TEAM_BASE + team as u32)) != 0
+        (0..i32::from(CriteriaSelector::TEAM_COUNT)).contains(&team)
+            && self.criteria & CriteriaSelector::HumanTeam { index: team as u8 }.bit() != 0
     }
 
     /// Reports whether one render-local point lies inside this oriented box.
@@ -159,10 +197,10 @@ fn parse_criteria(source: &str) -> Result<u32, String> {
 
 /// Resolves one script criteria selector name into its internal bit.
 fn criteria_token(token: &str) -> Option<u32> {
-    CRITERIA_CONSTANTS
-        .iter()
-        .find(|(name, _)| *name == token)
-        .and_then(|(_, value)| u32::try_from(*value).ok())
+    CriteriaSelector::ALL
+        .into_iter()
+        .find(|selector| selector.name() == token)
+        .map(CriteriaSelector::bit)
 }
 
 /// Builds a raw z-up Euler rotation matrix `Rz(third) * Ry(second) * Rx(first)`.
@@ -196,10 +234,10 @@ fn multiply_matrix(left: [[f64; 3]; 3], right: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
 pub(in crate::flow) fn register_criteria_constants(
     runtime: &mut ScriptRuntime<FlowScriptState>,
 ) -> Result<(), BootstrapError> {
-    for (name, value) in CRITERIA_CONSTANTS {
+    for selector in CriteriaSelector::ALL {
         runtime
             .registry_mut()
-            .register_constant(name, igix_qvm::Value::Int { value })?;
+            .register_constant(selector.name(), igix_qvm::Value::int(selector.bit() as i32))?;
     }
 
     Ok(())

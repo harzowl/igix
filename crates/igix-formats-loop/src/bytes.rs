@@ -42,7 +42,7 @@ pub(crate) fn check_header(
     require_size(bytes, minimum_size)?;
 
     if loop_version(bytes)? != expected_version {
-        return Err(LoopError::new(LoopErrorKind::UnsupportedVersion, 4));
+        return Err(LoopError::unsupported_version());
     }
 
     Ok(())
@@ -59,11 +59,11 @@ pub(crate) fn split_pixels(
     let pixel_count = usize::from(width) * usize::from(height);
     let pixel_bytes = pixel_count
         .checked_mul(usize::from(format.bytes_per_texel()))
-        .ok_or_else(|| LoopError::new(LoopErrorKind::InvalidPayloadSize, header_size))?;
+        .ok_or_else(|| LoopError::invalid_payload(header_size))?;
     let pixel_end = header_size
         .checked_add(pixel_bytes)
         .filter(|end| *end <= bytes.len())
-        .ok_or_else(|| LoopError::new(LoopErrorKind::InvalidPayloadSize, header_size))?;
+        .ok_or_else(|| LoopError::invalid_payload(header_size))?;
 
     Ok((&bytes[header_size..pixel_end], &bytes[pixel_end..]))
 }

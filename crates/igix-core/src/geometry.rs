@@ -53,6 +53,16 @@ pub struct RenderPosition {
 }
 
 impl RawPosition {
+    /// Returns the raw-coordinate origin.
+    #[must_use]
+    pub const fn zero() -> Self {
+        Self {
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+        }
+    }
+
     /// Converts z-up raw coordinates to Y-up engine metres.
     #[must_use]
     pub fn to_engine(self) -> EnginePosition {

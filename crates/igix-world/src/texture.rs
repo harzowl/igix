@@ -49,6 +49,33 @@ pub struct SceneTexture {
 }
 
 impl SceneTexture {
+    /// Creates one opaque scene texture without an explicit alpha channel.
+    #[must_use]
+    pub fn new(
+        name: impl Into<String>,
+        width: u32,
+        height: u32,
+        pixels: Vec<Rgba8>,
+        sampler: TextureSampler,
+    ) -> Self {
+        Self {
+            name: name.into(),
+            width,
+            height,
+            pixels,
+            sampler,
+            has_alpha: false,
+        }
+    }
+
+    /// Returns this texture with its explicit-alpha marker set.
+    #[must_use]
+    pub fn with_alpha(mut self, has_alpha: bool) -> Self {
+        self.has_alpha = has_alpha;
+
+        self
+    }
+
     /// Reads one pixel by row-major coordinates, or `None` outside bounds.
     #[must_use]
     pub fn pixel(&self, x: u32, y: u32) -> Option<Rgba8> {
@@ -126,14 +153,13 @@ pub(crate) fn decode_terrain_atlas(
         let data = block.data();
         let pixels = data.decode_pixels();
 
-        textures.push(SceneTexture {
-            name: format!("terrain/texture_{}", block.index()),
-            width: u32::from(data.width()),
-            height: u32::from(data.height()),
+        textures.push(SceneTexture::new(
+            format!("terrain/texture_{}", block.index()),
+            u32::from(data.width()),
+            u32::from(data.height()),
             pixels,
             sampler,
-            has_alpha: false,
-        });
+        ));
     }
 
     Ok(textures)
@@ -168,14 +194,13 @@ pub(crate) fn build_lightmap_texture(
         pixels.push(mapped);
     }
 
-    Ok(SceneTexture {
-        name: format!("terrain/lightmap_{index}"),
-        width: chunk.dimension(),
-        height: chunk.dimension(),
+    Ok(SceneTexture::new(
+        format!("terrain/lightmap_{index}"),
+        chunk.dimension(),
+        chunk.dimension(),
         pixels,
         sampler,
-        has_alpha: false,
-    })
+    ))
 }
 
 /// Reports whether the LOOP format stores a meaningful alpha channel.

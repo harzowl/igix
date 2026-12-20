@@ -8,12 +8,7 @@ use crate::player::WorldVector;
 /// Resolves the mission HumanPlayer raw origin into engine space.
 pub(crate) fn mission_origin_engine(data: &MissionData) -> EnginePosition {
     let Some(human) = data.human_players.first() else {
-        return RawPosition {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-        }
-        .to_engine();
+        return RawPosition::zero().to_engine();
     };
 
     RawPosition {

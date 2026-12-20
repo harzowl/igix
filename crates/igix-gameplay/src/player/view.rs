@@ -105,8 +105,8 @@ impl PlayerController {
         let yaw = gun.yaw_degrees.to_radians();
         let yaw_sin = yaw.sin();
         let yaw_cos = yaw.cos();
-        let forward = WorldVector::new(yaw_sin, 0.0, yaw_cos);
-        let right = WorldVector::new(yaw_cos, 0.0, -yaw_sin);
+        let forward = WorldVector::horizontal(yaw_sin, yaw_cos);
+        let right = WorldVector::horizontal(yaw_cos, -yaw_sin);
         let view_pitch = gun
             .pitch_degrees
             .clamp(-MAX_PITCH_DEGREES, MAX_PITCH_DEGREES);

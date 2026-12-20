@@ -174,7 +174,7 @@ fn orient_normal(triangle: &CollisionTriangle, wall_only: bool) -> Option<WorldV
         return None;
     }
 
-    let horizontal = WorldVector::new(normal.x, 0.0, normal.z);
+    let horizontal = WorldVector::horizontal(normal.x, normal.z);
 
     if horizontal.length() <= f64::EPSILON {
         return None;

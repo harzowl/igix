@@ -406,3 +406,56 @@ pub struct ModelPlacement {
     /// Index chain through `ATTA` records from the owning task model.
     pub attachment_path: Vec<usize>,
 }
+
+/// Inputs for a placement without baked lightmap data.
+pub(crate) struct ModelPlacementSeed {
+    /// Model stem copied from the placement task.
+    pub model_name: String,
+
+    /// Mission task family that produced this placement.
+    pub kind: PlacementKind,
+
+    /// Typed task's stable raw task index.
+    pub raw_task_index: usize,
+
+    /// Index into the scene model mesh table.
+    pub mesh_index: usize,
+
+    /// Model instance index within the owning raw task.
+    pub model_instance_index: usize,
+
+    /// Source raw placement position before origin rebasing.
+    pub source_position: RawPosition,
+
+    /// Render-local translation and rotation applied to the shared model mesh.
+    pub transform: SceneTransform,
+
+    /// Model-local bounding radius preserved as scene metadata.
+    pub local_radius: f32,
+
+    /// Render-local axis-aligned bounds used for culling and fog inputs.
+    pub render_bounds: AxisAlignedBounds,
+
+    /// Index chain through `ATTA` records from the owning task model.
+    pub attachment_path: Vec<usize>,
+}
+
+impl ModelPlacement {
+    /// Creates a placement without baked object or vertex lightmap data.
+    pub(crate) fn without_lightmap(seed: ModelPlacementSeed) -> Self {
+        Self {
+            kind: seed.kind,
+            model_name: seed.model_name,
+            mesh_index: seed.mesh_index,
+            raw_task_index: seed.raw_task_index,
+            model_instance_index: seed.model_instance_index,
+            transform: seed.transform,
+            source_position: seed.source_position,
+            render_bounds: seed.render_bounds,
+            local_radius: seed.local_radius,
+            lightmap: None,
+            baked_vertex_colours: None,
+            attachment_path: seed.attachment_path,
+        }
+    }
+}

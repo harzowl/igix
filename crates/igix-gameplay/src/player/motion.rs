@@ -24,8 +24,8 @@ pub(super) fn motion_axes(yaw_degrees: f64, input: &PlayerInput) -> MotionAxes {
     let yaw = yaw_degrees.to_radians();
 
     MotionAxes {
-        forward: WorldVector::new(yaw.sin(), 0.0, yaw.cos()),
-        right: WorldVector::new(-yaw.cos(), 0.0, yaw.sin()),
+        forward: WorldVector::horizontal(yaw.sin(), yaw.cos()),
+        right: WorldVector::horizontal(-yaw.cos(), yaw.sin()),
         forward_axis: axis_sign(input.forward, input.backward),
         side_axis: axis_sign(input.right, input.left),
     }
@@ -59,7 +59,7 @@ pub(super) fn jump_seed_velocity(
         .offset_by(axes.right.scale(root.right));
 
     if direction.horizontal_length() <= f64::EPSILON {
-        return WorldVector::new(0.0, 0.0, 0.0);
+        return WorldVector::zero();
     }
 
     direction
@@ -73,11 +73,9 @@ pub(super) fn flight_delta(
     vertical_velocity: f64,
     delta_seconds: f64,
 ) -> WorldVector {
-    horizontal.scale(delta_seconds).offset_by(WorldVector::new(
-        0.0,
-        vertical_velocity * delta_seconds,
-        0.0,
-    ))
+    horizontal
+        .scale(delta_seconds)
+        .offset_by(WorldVector::from_yz(vertical_velocity * delta_seconds, 0.0))
 }
 
 /// Converts two opposing input flags into a signed discrete axis.

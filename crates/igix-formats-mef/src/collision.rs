@@ -110,7 +110,7 @@ fn part_count(
     let count = vertices.len().max(triangles.len()).max(materials.len());
 
     if count > MAX_COLLISION_PARTS {
-        return Err(MefError::new(MefErrorKind::InvalidCollision, 0));
+        return Err(MefError::at_start(MefErrorKind::InvalidCollision));
     }
 
     Ok(count)
@@ -148,7 +148,7 @@ fn optional_payload<'a>(chunk: Option<&MefChunk<'a>>) -> Result<&'a [u8], MefErr
 /// Parses `CVTX` 16-byte collision vertices.
 fn parse_vertices(payload: &[u8]) -> Result<Vec<MefCollisionVertex>, MefError> {
     if !payload.len().is_multiple_of(COLLISION_VERTEX_STRIDE) {
-        return Err(MefError::new(MefErrorKind::InvalidCollision, 0));
+        return Err(MefError::at_start(MefErrorKind::InvalidCollision));
     }
 
     let (records, _) = payload.as_chunks::<COLLISION_VERTEX_STRIDE>();
@@ -168,7 +168,7 @@ fn parse_vertices(payload: &[u8]) -> Result<Vec<MefCollisionVertex>, MefError> {
 /// Parses `CFCE` 8-byte collision triangles.
 fn parse_triangles(payload: &[u8]) -> Result<Vec<MefCollisionTriangle>, MefError> {
     if !payload.len().is_multiple_of(COLLISION_TRIANGLE_STRIDE) {
-        return Err(MefError::new(MefErrorKind::InvalidCollision, 0));
+        return Err(MefError::at_start(MefErrorKind::InvalidCollision));
     }
 
     let (records, _) = payload.as_chunks::<COLLISION_TRIANGLE_STRIDE>();
@@ -189,7 +189,7 @@ fn parse_triangles(payload: &[u8]) -> Result<Vec<MefCollisionTriangle>, MefError
 /// Parses `CMAT` 12-byte collision material records.
 fn parse_materials(payload: &[u8]) -> Result<Vec<MefCollisionMaterial>, MefError> {
     if !payload.len().is_multiple_of(COLLISION_MATERIAL_STRIDE) {
-        return Err(MefError::new(MefErrorKind::InvalidCollision, 0));
+        return Err(MefError::at_start(MefErrorKind::InvalidCollision));
     }
 
     let (records, _) = payload.as_chunks::<COLLISION_MATERIAL_STRIDE>();
@@ -219,7 +219,7 @@ fn validate_part(part: &MefCollisionPart) -> Result<(), MefError> {
             .any(|index| usize::from(*index) >= part.vertices.len())
             || usize::from(triangle.material) >= part.materials.len()
         {
-            return Err(MefError::new(MefErrorKind::InvalidCollision, 0));
+            return Err(MefError::at_start(MefErrorKind::InvalidCollision));
         }
     }
 

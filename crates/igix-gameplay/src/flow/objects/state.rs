@@ -158,19 +158,3 @@ fn initialize_authored_defaults(
 
     Ok(())
 }
-
-/// Returns whether a type has an interaction event that mutates task state.
-pub(super) fn is_interactable(type_name: &str) -> bool {
-    matches!(
-        type_name,
-        "Door"
-            | "Switch"
-            | "Terminal"
-            | "GenericPickup"
-            | "GunPickup"
-            | "AmmoPickup"
-            | "Cabinet"
-            | "GenericTBA"
-            | "PlaceExplosiveTBA"
-    )
-}

@@ -38,7 +38,7 @@ impl AdpcmDecodeState {
     /// Creates a zeroed decoder state for mono or stereo audio.
     pub fn new(channels: u16) -> Result<Self, IlsfError> {
         if !(1..=2).contains(&channels) {
-            return Err(IlsfError::new(IlsfErrorKind::InvalidChannels, 0));
+            return Err(IlsfError::at_start(IlsfErrorKind::InvalidChannels));
         }
 
         Ok(Self {
@@ -71,7 +71,7 @@ impl AdpcmDecodeState {
         let sample_count = usize::try_from(frame_count)
             .ok()
             .and_then(|frames| frames.checked_mul(usize::from(next.channels)))
-            .ok_or_else(|| IlsfError::new(IlsfErrorKind::InvalidPayloadSize, 0))?;
+            .ok_or_else(|| IlsfError::invalid_payload(0))?;
         let mut output = Vec::with_capacity(sample_count);
         let mut bytes = input;
 
@@ -103,7 +103,7 @@ impl AdpcmDecodeState {
         }
 
         let Some((&byte, rest)) = bytes.split_first() else {
-            return Err(IlsfError::new(IlsfErrorKind::TruncatedAdpcm, 0));
+            return Err(IlsfError::at_start(IlsfErrorKind::TruncatedAdpcm));
         };
 
         *bytes = rest;

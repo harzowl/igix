@@ -237,11 +237,7 @@ pub(crate) fn extract_static_gamma_model(
         header,
         kind,
         person_position,
-        OrientationAngles {
-            first: 0.0,
-            second: 0.0,
-            third: heading,
-        },
+        OrientationAngles::around_z(heading),
         model,
         Some(CharacterRig {
             skeleton_id,
@@ -326,11 +322,7 @@ pub(crate) fn extract_static_cabinet(
         header,
         StaticModelKind::Cabinet,
         position,
-        OrientationAngles {
-            first: 0.0,
-            second: 0.0,
-            third: gamma,
-        },
+        OrientationAngles::around_z(gamma),
         model,
         None,
         StaticModelMotion::None,

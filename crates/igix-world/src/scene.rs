@@ -5,7 +5,7 @@ use igix_core::{EnginePosition, MissionPath, RawPosition};
 use igix_mission::{MissionData, MissionManifest};
 
 use crate::error::WorldError;
-use crate::geometry::{ProvisionalMarker, SceneRotation, SceneTransform};
+use crate::geometry::{ProvisionalMarker, SceneTransform};
 use crate::lighting::{LightingScene, build_lighting};
 use crate::model::{ModelMesh, ModelPlacement, MtpCatalog, load_models, load_mtp_catalog};
 use crate::scene_markers::PROVISIONAL_MARKERS;
@@ -188,10 +188,7 @@ impl WorldScene {
     /// Returns the spawn transform that places the camera at render-local zero.
     #[must_use]
     pub fn spawn_transform(&self) -> SceneTransform {
-        SceneTransform {
-            translation: self.spawn.render_position,
-            rotation: SceneRotation::identity(),
-        }
+        SceneTransform::from_translation(self.spawn.render_position)
     }
 }
 

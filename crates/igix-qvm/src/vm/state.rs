@@ -129,10 +129,9 @@ impl VmArguments<'_> {
     /// Resolves one argument block address with a diagnostic on out-of-range access.
     fn argument_address(&self, index: usize) -> Result<usize, BootstrapError> {
         let Some(&address) = self.arg_addresses.get(index) else {
-            return Err(BootstrapError::new(
-                BootstrapErrorKind::TypeMismatch,
+            return Err(BootstrapError::type_mismatch(
                 self.program.script,
-                Some(self.call_pc),
+                self.call_pc,
                 format!("callback argument index {index} is out of range"),
             ));
         };

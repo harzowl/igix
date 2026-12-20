@@ -175,12 +175,7 @@ fn convert_posed_vertex(posed: &PosedSkinnedVertex, source: &Vertex) -> ModelVer
             v: source.uv.v,
         },
         secondary_uv: None,
-        colour: igix_formats_loop::Rgba8 {
-            red: 255,
-            green: 255,
-            blue: 255,
-            alpha: 255,
-        },
+        colour: igix_formats_loop::Rgba8::opaque(255, 255, 255),
     }
 }
 
@@ -362,12 +357,7 @@ fn convert_vertex(vertex: &Vertex) -> ModelVertex {
             v: vertex.uv.v,
         },
         secondary_uv,
-        colour: igix_formats_loop::Rgba8 {
-            red: 255,
-            green: 255,
-            blue: 255,
-            alpha: 255,
-        },
+        colour: igix_formats_loop::Rgba8::opaque(255, 255, 255),
     }
 }
 

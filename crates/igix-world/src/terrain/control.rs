@@ -118,11 +118,7 @@ fn traverse(tree: &TerrainControlTree<'_>) -> Result<Vec<Option<TraversalState>>
         parent: None,
         level: 0,
         orientation: 0,
-        center_raw: RawPosition {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-        },
+        center_raw: RawPosition::zero(),
     });
 
     while let Some(frame) = queue.pop_front() {
@@ -275,11 +271,7 @@ fn assemble_cells(
 
 /// Builds the placeholder entry for unused control-table slot zero.
 fn null_cell(origin_raw: RawPosition, active_mask: u8) -> TerrainCell {
-    let center_raw = RawPosition {
-        x: 0.0,
-        y: 0.0,
-        z: 0.0,
-    };
+    let center_raw = RawPosition::zero();
     let center_local = raw_to_local(center_raw, origin_raw);
 
     TerrainCell {

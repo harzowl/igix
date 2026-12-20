@@ -12,12 +12,7 @@ use crate::texture::{Rgba8, SceneTexture};
 const RAW_UNITS_PER_METRE: f64 = 4096.0;
 
 /// Smallest finite light fallback used when the mission lighting is empty.
-const WHITE: Rgba8 = Rgba8 {
-    red: 255,
-    green: 255,
-    blue: 255,
-    alpha: 255,
-};
+const WHITE: Rgba8 = Rgba8::opaque(255, 255, 255);
 
 /// Applies terrain-lightmap baked lighting to placements without `.olm` pages.
 pub(crate) fn bake_unbound_lighting(
@@ -166,12 +161,11 @@ fn mix_rgba(left: Rgba8, right: Rgba8, weight: f32) -> Rgba8 {
             .clamp(0.0, 255.0) as u8
     };
 
-    Rgba8 {
-        red: mix(left.red, right.red),
-        green: mix(left.green, right.green),
-        blue: mix(left.blue, right.blue),
-        alpha: 255,
-    }
+    Rgba8::opaque(
+        mix(left.red, right.red),
+        mix(left.green, right.green),
+        mix(left.blue, right.blue),
+    )
 }
 
 /// Computes a constant baked light colour from category ambient and directional front.
@@ -186,12 +180,11 @@ fn fallback_colour(lighting: &LightingScene) -> Rgba8 {
         return WHITE;
     }
 
-    Rgba8 {
-        red: (red * 255.0).round() as u8,
-        green: (green * 255.0).round() as u8,
-        blue: (blue * 255.0).round() as u8,
-        alpha: 255,
-    }
+    Rgba8::opaque(
+        (red * 255.0).round() as u8,
+        (green * 255.0).round() as u8,
+        (blue * 255.0).round() as u8,
+    )
 }
 
 /// Grounds character placements and bakes unbound placement vertex lighting.

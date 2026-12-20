@@ -7,8 +7,8 @@ use bevy::image::Image;
 use bevy::math::Vec2;
 use bevy::prelude::Assets;
 use bevy::prelude::{
-    Camera, Camera3d, Commands, Entity, Handle, Node, PositionType, Res, ResMut, Single, Text,
-    TextColor, TextFont, TextShadow, UiRect, UiTargetCamera, Visibility, With, px,
+    Camera, Camera3d, Commands, Entity, Handle, Node, Res, ResMut, Single, Text, TextColor,
+    TextFont, TextShadow, UiRect, UiTargetCamera, Visibility, With, px,
 };
 use bevy::text::{Font, FontSize, FontSource};
 use bevy::window::{CursorOptions, PrimaryWindow, Window};
@@ -16,6 +16,7 @@ use igix_render::{RenderSceneData, baseline_projection, camera_transform};
 use igix_world::SceneColor;
 
 use crate::runtime::{HudRoot, HudText, ViewerCamera, ViewerState};
+use crate::ui_layout::absolute_node;
 use crate::window::sync_cursor;
 
 /// Embedded path of the English primary HUD font.
@@ -152,11 +153,10 @@ fn spawn_hud(
     commands
         .spawn((
             Node {
-                position_type: PositionType::Absolute,
                 top: px(12.0),
                 left: px(12.0),
                 padding: UiRect::all(px(8.0)),
-                ..Node::default()
+                ..absolute_node()
             },
             UiTargetCamera(camera),
             visibility,

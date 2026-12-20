@@ -186,7 +186,7 @@ impl FreeFlyCamera {
     fn view_right(&self) -> Vec3 {
         let (sin_yaw, cos_yaw) = self.yaw.sin_cos();
 
-        Vec3::new(-cos_yaw, 0.0, sin_yaw)
+        Vec3::from_array([-cos_yaw, 0.0, sin_yaw])
     }
 }
 

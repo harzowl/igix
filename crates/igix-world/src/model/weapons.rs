@@ -7,8 +7,8 @@ use igix_mission::{GunRecord, MissionData, TaskTree, find_primary_gun};
 
 use super::placement::placement_local_bounds;
 use super::{
-    ModelPlacement, ModelTables, MtpCatalog, PlacementKind, pose_bone_transform,
-    resolve_optional_model,
+    ModelPlacement, ModelPlacementSeed, ModelTables, MtpCatalog, PlacementKind,
+    pose_bone_transform, resolve_optional_model,
 };
 use crate::error::WorldError;
 
@@ -152,20 +152,21 @@ fn append_weapon_placement(
     let transform = parent.transform.compose(bone.position, bone.rotation);
     let render_bounds = transform.transform_bounds(&local_bounds);
 
-    tables.load.placements.push(ModelPlacement {
-        kind: PlacementKind::EnemyWeapon,
-        model_name: model_name.to_owned(),
-        mesh_index,
-        raw_task_index: parent.raw_task_index,
-        model_instance_index: parent.model_instance_index,
-        transform,
-        source_position: parent.source_position,
-        render_bounds,
-        local_radius,
-        lightmap: None,
-        baked_vertex_colours: None,
-        attachment_path: vec![WEAPON_ATTACHMENT_MARKER],
-    });
+    tables
+        .load
+        .placements
+        .push(ModelPlacement::without_lightmap(ModelPlacementSeed {
+            kind: PlacementKind::EnemyWeapon,
+            model_name: model_name.to_owned(),
+            mesh_index,
+            raw_task_index: parent.raw_task_index,
+            model_instance_index: parent.model_instance_index,
+            transform,
+            source_position: parent.source_position,
+            render_bounds,
+            local_radius,
+            attachment_path: vec![WEAPON_ATTACHMENT_MARKER],
+        }));
 
     Ok(())
 }

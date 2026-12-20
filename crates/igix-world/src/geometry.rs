@@ -42,6 +42,11 @@ pub struct SceneDirection {
 }
 
 impl SceneDirection {
+    /// Creates a horizontal direction with zero vertical component.
+    pub const fn horizontal(x: f32, z: f32) -> Self {
+        Self { x, y: 0.0, z }
+    }
+
     /// Normalizes the vector while preserving an upward fallback for zero input.
     #[must_use]
     pub fn normalized(self) -> Self {
@@ -91,7 +96,7 @@ pub struct SceneRotation {
 impl SceneRotation {
     /// Creates the identity rotation used for unrotated placements.
     #[must_use]
-    pub fn identity() -> Self {
+    pub const fn identity() -> Self {
         Self {
             x: 0.0,
             y: 0.0,
@@ -350,6 +355,15 @@ pub struct SceneTransform {
 }
 
 impl SceneTransform {
+    /// Creates a translation-only transform with identity rotation.
+    #[must_use]
+    pub const fn from_translation(translation: RenderPosition) -> Self {
+        Self {
+            translation,
+            rotation: SceneRotation::identity(),
+        }
+    }
+
     /// Transforms a model-local point into render-local world space.
     #[must_use]
     pub fn transform_point(&self, point: RenderPosition) -> RenderPosition {

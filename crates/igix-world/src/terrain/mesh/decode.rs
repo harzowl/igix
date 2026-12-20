@@ -195,30 +195,9 @@ impl MorphEndpoints {
     /// Allocates zeroed endpoint arrays for one vertex count.
     fn new(count: usize) -> Self {
         Self {
-            detail: vec![
-                RawPosition {
-                    x: 0.0,
-                    y: 0.0,
-                    z: 0.0,
-                };
-                count
-            ],
-            coarse: vec![
-                RawPosition {
-                    x: 0.0,
-                    y: 0.0,
-                    z: 0.0,
-                };
-                count
-            ],
-            origins: vec![
-                RawPosition {
-                    x: 0.0,
-                    y: 0.0,
-                    z: 0.0,
-                };
-                count
-            ],
+            detail: vec![RawPosition::zero(); count],
+            coarse: vec![RawPosition::zero(); count],
+            origins: vec![RawPosition::zero(); count],
             morph_displacements: vec![0.0_f32; count],
         }
     }

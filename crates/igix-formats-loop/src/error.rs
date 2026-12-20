@@ -83,6 +83,26 @@ impl LoopError {
         Self { kind, offset }
     }
 
+    /// Creates an error for an unsupported version word at header offset four.
+    pub(crate) fn unsupported_version() -> Self {
+        Self::new(LoopErrorKind::UnsupportedVersion, 4)
+    }
+
+    /// Creates a payload-size error at one header or record offset.
+    pub(crate) fn invalid_payload(offset: usize) -> Self {
+        Self::new(LoopErrorKind::InvalidPayloadSize, offset)
+    }
+
+    /// Creates an unsupported-format error at one header or record offset.
+    pub(crate) fn unsupported_format(offset: usize) -> Self {
+        Self::new(LoopErrorKind::UnsupportedFormat, offset)
+    }
+
+    /// Creates an invalid-dimensions error at one header or record offset.
+    pub(crate) fn invalid_dimensions(offset: usize) -> Self {
+        Self::new(LoopErrorKind::InvalidDimensions, offset)
+    }
+
     /// Returns the failure classification.
     #[must_use]
     pub fn kind(&self) -> LoopErrorKind {

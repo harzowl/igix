@@ -166,7 +166,7 @@ impl<'a> SpriteContainer<'a> {
             1 => parse_v1(bytes),
             7 => parse_modern(bytes, true),
             9 => parse_modern(bytes, false),
-            _ => Err(LoopError::new(LoopErrorKind::UnsupportedVersion, 4)),
+            _ => Err(LoopError::unsupported_version()),
         }
     }
 
@@ -356,13 +356,11 @@ fn parse_v7_spec(
     index: usize,
     format: Option<TextureFormat>,
 ) -> Result<FrameSpec, LoopError> {
-    let format = format.ok_or_else(|| LoopError::new(LoopErrorKind::UnsupportedFormat, offset))?;
+    let format = format.ok_or_else(|| LoopError::unsupported_format(offset))?;
     let width = read_u32_le(bytes, offset + 8)?;
     let height = read_u32_le(bytes, offset + 0x0c)?;
-    let width = u16::try_from(width)
-        .map_err(|_| LoopError::new(LoopErrorKind::InvalidDimensions, offset + 8))?;
-    let height = u16::try_from(height)
-        .map_err(|_| LoopError::new(LoopErrorKind::InvalidDimensions, offset + 0x0c))?;
+    let width = u16::try_from(width).map_err(|_| LoopError::invalid_dimensions(offset + 8))?;
+    let height = u16::try_from(height).map_err(|_| LoopError::invalid_dimensions(offset + 0x0c))?;
 
     Ok(FrameSpec {
         index,
@@ -418,22 +416,20 @@ fn build_frame<'a>(bytes: &'a [u8], spec: FrameSpec) -> Result<SpriteFrame<'a>, 
 
     let byte_len = row_bytes
         .checked_mul(usize::from(spec.height))
-        .ok_or_else(|| LoopError::new(LoopErrorKind::InvalidPayloadSize, spec.record_offset))?;
+        .ok_or_else(|| LoopError::invalid_payload(spec.record_offset))?;
     let end = spec
         .data_offset
         .checked_add(byte_len)
         .filter(|end| *end <= bytes.len())
-        .ok_or_else(|| LoopError::new(LoopErrorKind::InvalidPayloadSize, spec.record_offset))?;
+        .ok_or_else(|| LoopError::invalid_payload(spec.record_offset))?;
 
     Ok(SpriteFrame {
-        data: TextureData::new(
+        data: TextureData::without_extras(
             bytes,
             spec.width,
             spec.height,
             spec.format,
             &bytes[spec.data_offset..end],
-            &[],
-            &[],
         ),
         index: spec.index,
         pitch: spec.pitch,
@@ -469,5 +465,5 @@ fn validate_layout(bytes: &[u8], layout_offset: u32) -> Result<(), LoopError> {
 fn sprite_format(code: u32, offset: usize) -> Result<TextureFormat, LoopError> {
     TextureFormat::from_code(code)
         .filter(|format| !format.has_mip_chain())
-        .ok_or_else(|| LoopError::new(LoopErrorKind::UnsupportedFormat, offset))
+        .ok_or_else(|| LoopError::unsupported_format(offset))
 }

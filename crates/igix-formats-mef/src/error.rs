@@ -108,6 +108,16 @@ impl MefError {
         }
     }
 
+    /// Creates an error anchored at the start of the model payload.
+    pub(crate) fn at_start(kind: MefErrorKind) -> Self {
+        Self::new(kind, 0)
+    }
+
+    /// Creates an inconsistent-counts error at one payload offset.
+    pub(crate) fn invalid_counts(offset: usize) -> Self {
+        Self::new(MefErrorKind::InvalidCounts, offset)
+    }
+
     /// Wraps an ILFF framing error while retaining its source.
     pub(crate) fn from_container(error: IlffError) -> Self {
         let offset = error.offset();

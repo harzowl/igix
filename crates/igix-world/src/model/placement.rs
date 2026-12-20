@@ -6,7 +6,7 @@ use igix_mission::{MissionData, ObjectPosition, OrientationAngles};
 use crate::geometry::{
     AxisAlignedBounds, SceneRotation, SceneTransform, raw_position, rebase_engine,
 };
-use crate::model::{ModelMesh, ModelPlacement, PlacementKind};
+use crate::model::{ModelMesh, ModelPlacement, ModelPlacementSeed, PlacementKind};
 use crate::static_objects::usable_model;
 
 /// Temporary placement record before model meshes are resolved.
@@ -100,7 +100,7 @@ pub(crate) fn build_placement(
     let local_bounds = placement_local_bounds(mesh);
     let render_bounds = transform.transform_bounds(&local_bounds);
 
-    ModelPlacement {
+    ModelPlacement::without_lightmap(ModelPlacementSeed {
         kind: entry.kind,
         model_name: entry.model_name,
         mesh_index,
@@ -110,10 +110,8 @@ pub(crate) fn build_placement(
         source_position,
         render_bounds,
         local_radius: mesh.bounding_radius,
-        lightmap: None,
-        baked_vertex_colours: None,
         attachment_path: Vec::new(),
-    }
+    })
 }
 
 /// Builds one identity placement for a mesh already baked in render-local space.
@@ -132,23 +130,18 @@ pub(crate) fn build_generated_placement(
     };
     let render_bounds = placement_local_bounds(mesh);
 
-    ModelPlacement {
+    ModelPlacement::without_lightmap(ModelPlacementSeed {
         kind,
         model_name: model_name.to_owned(),
         mesh_index,
         raw_task_index,
         model_instance_index: 0,
-        transform: SceneTransform {
-            translation: zero,
-            rotation: SceneRotation::identity(),
-        },
+        transform: SceneTransform::from_translation(zero),
         source_position,
         render_bounds,
         local_radius: mesh.bounding_radius,
-        lightmap: None,
-        baked_vertex_colours: None,
         attachment_path: Vec::new(),
-    }
+    })
 }
 
 /// Returns model-local bounds, substituting a zero point for unbounded meshes.
@@ -206,23 +199,14 @@ mod tests {
                 y: 0.0,
                 z: 0.0,
             },
-            orientation: OrientationAngles {
-                first: 0.0,
-                second: 0.0,
-                third: 0.0,
-            },
+            orientation: OrientationAngles::around_z(0.0),
             model_name: "character".to_owned(),
         }
     }
 
     #[test]
     fn character_placement_lifts_lowest_local_point_to_task_position() {
-        let origin = RawPosition {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-        }
-        .to_engine();
+        let origin = RawPosition::zero().to_engine();
         let mesh = low_origin_mesh();
         let character = build_placement(pending(PlacementKind::HumanSoldier), 0, &mesh, origin);
         let vehicle = build_placement(pending(PlacementKind::Car), 0, &mesh, origin);

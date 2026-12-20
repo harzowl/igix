@@ -56,7 +56,7 @@ fn handle_definition(
 
     runtime.state_mut().anim_triggers.push(definition);
 
-    Ok(Value::Int { value: 1 })
+    Ok(Value::int(1))
 }
 
 /// Loads every animation-trigger definition from `animtrigger/animtrigger.qvm`.

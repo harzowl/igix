@@ -64,19 +64,24 @@ pub(super) enum TaskKind {
 }
 
 impl TaskKind {
+    /// Classifies one supported mission-flow type name.
+    pub(super) fn from_flow_type_name(type_name: &str) -> Option<Self> {
+        match type_name {
+            "LevelFlow" => Some(Self::LevelFlow),
+            "LevelTimer" => Some(Self::LevelTimer),
+            "StatusMessage" => Some(Self::StatusMessage),
+            "CutScene" => Some(Self::CutScene),
+            "ConditionalContainer" => Some(Self::ConditionalContainer),
+            "DefineComputerObjective" => Some(Self::DefineComputerObjective),
+            "EditVariable" => Some(Self::EditVariable),
+            "AreaActivate" => Some(Self::AreaActivate),
+            _ => None,
+        }
+    }
+
     /// Classifies one loaded task type name.
     pub(super) fn from_type_name(type_name: &str) -> Self {
-        match type_name {
-            "LevelFlow" => Self::LevelFlow,
-            "LevelTimer" => Self::LevelTimer,
-            "StatusMessage" => Self::StatusMessage,
-            "CutScene" => Self::CutScene,
-            "ConditionalContainer" => Self::ConditionalContainer,
-            "DefineComputerObjective" => Self::DefineComputerObjective,
-            "EditVariable" => Self::EditVariable,
-            "AreaActivate" => Self::AreaActivate,
-            _ => Self::Object,
-        }
+        Self::from_flow_type_name(type_name).unwrap_or(Self::Object)
     }
 }
 
@@ -225,17 +230,7 @@ pub(super) fn ticks_from_seconds(seconds: f64) -> u64 {
 
 /// Returns whether a task type belongs to the mission-flow runtime.
 pub(super) fn is_flow_type(type_name: &str) -> bool {
-    matches!(
-        type_name,
-        "LevelFlow"
-            | "LevelTimer"
-            | "StatusMessage"
-            | "CutScene"
-            | "ConditionalContainer"
-            | "DefineComputerObjective"
-            | "EditVariable"
-            | "AreaActivate"
-    )
+    TaskKind::from_flow_type_name(type_name).is_some()
 }
 
 /// Formats the engine script-visible task name `<type>_<task id>`.

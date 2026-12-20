@@ -16,6 +16,19 @@ pub struct Rgba8 {
     pub alpha: u8,
 }
 
+impl Rgba8 {
+    /// Creates an opaque display-space colour.
+    #[must_use]
+    pub const fn opaque(red: u8, green: u8, blue: u8) -> Self {
+        Self {
+            red,
+            green,
+            blue,
+            alpha: 255,
+        }
+    }
+}
+
 /// Pixel encoding recognised in LOOP texture headers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TextureFormat {
@@ -106,6 +119,29 @@ impl<'a> TextureData<'a> {
             mip_chain,
             trailing,
         }
+    }
+
+    /// Creates a texture view without an embedded mip chain.
+    pub(crate) fn with_trailing(
+        bytes: &'a [u8],
+        width: u16,
+        height: u16,
+        format: TextureFormat,
+        pixels: &'a [u8],
+        trailing: &'a [u8],
+    ) -> Self {
+        Self::new(bytes, width, height, format, pixels, &[], trailing)
+    }
+
+    /// Creates a texture view without mip-chain or trailing payload bytes.
+    pub(crate) fn without_extras(
+        bytes: &'a [u8],
+        width: u16,
+        height: u16,
+        format: TextureFormat,
+        pixels: &'a [u8],
+    ) -> Self {
+        Self::with_trailing(bytes, width, height, format, pixels, &[])
     }
 
     /// Returns the complete original input bytes.

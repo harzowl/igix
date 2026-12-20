@@ -6,7 +6,7 @@ use igix_assets::ResourceStore;
 use igix_mission::MagicObjectDefinition;
 
 use crate::error::WorldError;
-use crate::model::{ModelAttachment, ModelMesh, ModelPlacement, PlacementKind};
+use crate::model::{ModelAttachment, ModelMesh, ModelPlacement, ModelPlacementSeed, PlacementKind};
 
 use super::placement::placement_local_bounds;
 use super::{ModelTables, MtpCatalog};
@@ -185,7 +185,7 @@ fn build_attachment_placement(
     let local_bounds = placement_local_bounds(mesh);
     let render_bounds = transform.transform_bounds(&local_bounds);
 
-    ModelPlacement {
+    ModelPlacement::without_lightmap(ModelPlacementSeed {
         kind: PlacementKind::Attachment,
         model_name: model_name.to_owned(),
         mesh_index,
@@ -195,8 +195,6 @@ fn build_attachment_placement(
         source_position: parent.source_position,
         render_bounds,
         local_radius: mesh.bounding_radius,
-        lightmap: None,
-        baked_vertex_colours: None,
         attachment_path: attachment_path.to_vec(),
-    }
+    })
 }

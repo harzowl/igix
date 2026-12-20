@@ -377,9 +377,8 @@ mod tests {
     fn level1_session_with_weapon(constant: &str) -> (GameplaySession, WeaponDefinition) {
         let root = DataRoot::open(corpus_root()).expect("open corpus root");
         let mission_path = MissionPath::parse("location0/level1").expect("mission path");
-        let session =
-            GameplaySession::load(&root, &mission_path, WorldVector::new(0.0, 0.0, 0.0), 0.0)
-                .expect("level1 session");
+        let session = GameplaySession::load(&root, &mission_path, WorldVector::zero(), 0.0)
+            .expect("level1 session");
         let weapon = session
             .definitions()
             .weapons

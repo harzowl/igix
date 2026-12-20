@@ -301,7 +301,7 @@ fn nearest_wall_hit(
     let mut best: Option<SurfaceHit> = None;
 
     for height in &heights[first_sample..] {
-        let lift = WorldVector::new(0.0, *height, 0.0);
+        let lift = WorldVector::from_yz(*height, 0.0);
         let Some(hit) = world.nearest_wall_hit(start.offset_by(lift), extended.offset_by(lift))
         else {
             continue;

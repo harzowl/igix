@@ -5,8 +5,6 @@ use crate::mission::task_state;
 
 use crate::flow::runtime::MissionFlowRuntime;
 
-use super::state::is_interactable;
-
 impl MissionFlowRuntime {
     /// Applies one completed player interaction to the matching task state.
     pub fn apply_interaction(
@@ -16,11 +14,7 @@ impl MissionFlowRuntime {
     ) -> Result<(), GameplayError> {
         let _ = prompt_key;
 
-        let Some(index) = self
-            .tasks
-            .iter()
-            .position(|task| task.task_id == task_id && is_interactable(&task.type_name))
-        else {
+        let Some(index) = self.tasks.iter().position(|task| task.task_id == task_id) else {
             return Ok(());
         };
         let type_name = self.tasks[index].type_name.clone();

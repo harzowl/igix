@@ -332,8 +332,8 @@ pub fn verify_ai_scripts_with_globals(
         for event_code in 0..24 {
             runtime.state_mut().begin_event(
                 event_code,
-                WorldVector::new(0.0, 0.0, 0.0),
-                WorldVector::new(0.0, 0.0, 0.0),
+                WorldVector::zero(),
+                WorldVector::zero(),
                 0.0,
             );
 

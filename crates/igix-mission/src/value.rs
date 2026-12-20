@@ -30,6 +30,18 @@ pub struct OrientationAngles {
     pub third: f32,
 }
 
+impl OrientationAngles {
+    /// Creates angles with only the third raw z-up component set.
+    #[must_use]
+    pub const fn around_z(third: f32) -> Self {
+        Self {
+            first: 0.0,
+            second: 0.0,
+            third,
+        }
+    }
+}
+
 /// Three-channel real colour from an `RGB` field.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ColorRgb {

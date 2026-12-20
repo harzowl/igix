@@ -83,10 +83,9 @@ impl<S> NativeRegistry<S> {
     ) -> Result<(), BootstrapError> {
         self.register_function(name, |runtime, arguments| {
             let Some((script, pc, callback_name)) = runtime.current_call() else {
-                return Err(BootstrapError::new(
+                return Err(BootstrapError::without_pc(
                     BootstrapErrorKind::HostFailure,
                     "<recording>",
-                    None,
                     "recording callback invoked outside a script call",
                 ));
             };
@@ -240,10 +239,9 @@ impl<S> fmt::Debug for NativeRegistry<S> {
 
 /// Builds a duplicate native binding diagnostic.
 fn duplicate_binding(name: &str) -> BootstrapError {
-    BootstrapError::new(
+    BootstrapError::without_pc(
         BootstrapErrorKind::DuplicateNativeBinding,
         name,
-        None,
         format!("native script binding '{name}' is already registered"),
     )
 }
