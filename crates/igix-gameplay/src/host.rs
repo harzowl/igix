@@ -2,6 +2,7 @@
 
 mod ai;
 mod ai_agents;
+mod ai_events;
 mod combat;
 mod missions;
 mod objects;
@@ -33,7 +34,7 @@ use crate::systems::{
     AiAction, AiAgent, AiAgentState, AiScriptEventType, AiScriptRuntime, AiScriptSettings,
     EffectDescriptor, EffectRuntime, NavigationGraph, StationaryGunMount,
 };
-use ai::{apply_ai_actions, seed_ai_scripts};
+use ai::{dispatch_agent_event, seed_ai_scripts};
 use ai_agents::mission_ai_agents;
 use player_combat::PlayerCombat;
 use setup::{active_difficulty, initialize_mission};
@@ -273,26 +274,26 @@ impl GameplaySession {
         event_type: AiScriptEventType,
         event_position: WorldVector,
     ) -> Result<Vec<AiAction>, GameplayError> {
-        let Some(agent) = self.ai.get(agent_index) else {
+        if agent_index >= self.ai.len() {
             return Err(GameplayError::without_offset(
                 GameplayErrorKind::InvalidValue,
                 &self.mission_rel,
                 format!("AI agent index {agent_index} is out of range"),
             ));
-        };
-        let position = agent.position;
-        let yaw = agent.yaw_degrees;
-        let actions = self.ai_scripts.dispatch_event(
-            agent_index,
-            event_type,
-            event_position,
-            position,
-            yaw,
-        )?;
-
-        if let Some(agent) = self.ai.get_mut(agent_index) {
-            apply_ai_actions(agent, &actions, &self.navigation);
         }
+
+        let actions = {
+            let agent = &mut self.ai[agent_index];
+
+            dispatch_agent_event(
+                agent,
+                agent_index,
+                &mut self.ai_scripts,
+                &self.navigation,
+                event_type,
+                event_position,
+            )?
+        };
 
         self.reconcile_guard_deaths()?;
         self.sync_ai_detection()?;

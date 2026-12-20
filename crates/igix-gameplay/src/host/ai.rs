@@ -5,7 +5,7 @@ use crate::player::CollisionWorld;
 use crate::player::WorldVector;
 use crate::systems::{
     AiAction, AiAgent, AiAgentState, AiEvasiveAction, AiScriptEventType, AiScriptRuntime,
-    NavigationGraph, advance_evasive,
+    AiScriptSettings, NavigationGraph, advance_evasive,
 };
 
 /// Dispatches initial create and idle script events for active AI agents.
@@ -33,24 +33,39 @@ pub(super) fn seed_agent_script(
     navigation: &NavigationGraph,
 ) -> Result<(), GameplayError> {
     let position = agent.position;
-    let yaw = agent.yaw_degrees;
 
     for event_type in [AiScriptEventType::Create, AiScriptEventType::Idle] {
-        let actions = scripts.dispatch_event(index, event_type, position, position, yaw)?;
-
-        apply_ai_actions(agent, &actions, navigation);
+        dispatch_agent_event(agent, index, scripts, navigation, event_type, position)?;
     }
-
-    apply_script_perception(agent, scripts.settings(index));
 
     Ok(())
 }
 
-/// Applies script-provided vision settings to one agent perception snapshot.
-fn apply_script_perception(
+/// Dispatches one AI script event, applies actions and refreshes script settings.
+pub(super) fn dispatch_agent_event(
     agent: &mut AiAgent,
-    settings: Option<crate::systems::AiScriptSettings>,
-) {
+    index: usize,
+    scripts: &mut AiScriptRuntime,
+    navigation: &NavigationGraph,
+    event_type: AiScriptEventType,
+    event_position: WorldVector,
+) -> Result<Vec<AiAction>, GameplayError> {
+    let actions = scripts.dispatch_event(
+        index,
+        event_type,
+        event_position,
+        agent.position,
+        agent.yaw_degrees,
+    )?;
+
+    apply_ai_actions(agent, &actions, navigation);
+    apply_script_settings(agent, scripts.settings(index));
+
+    Ok(actions)
+}
+
+/// Applies script-provided perception, defense and death settings to one agent.
+fn apply_script_settings(agent: &mut AiAgent, settings: Option<AiScriptSettings>) {
     let Some(settings) = settings else {
         return;
     };
@@ -65,6 +80,14 @@ fn apply_script_perception(
 
     if settings.view_alpha_radians > 0.0 {
         agent.perception.aim_tolerance_degrees = settings.view_alpha_radians.to_degrees();
+    }
+
+    agent.script_invulnerability = settings.invulnerability;
+    agent.script_instant_death = settings.instant_death;
+    agent.death_animation_id = settings.death_animation;
+
+    if agent.state == AiAgentState::Dead && agent.death_animation_id >= 0 {
+        agent.animation_clip_id = agent.death_animation_id;
     }
 }
 
@@ -82,11 +105,7 @@ pub(super) fn apply_ai_actions(
 /// Applies one queued AI script action to agent state fields.
 fn apply_ai_action(agent: &mut AiAgent, action: &AiAction, navigation: &NavigationGraph) {
     match action {
-        AiAction::Dead { .. } => {
-            agent.state = AiAgentState::Dead;
-            agent.ready_to_fire = false;
-            agent.clear_route();
-        }
+        AiAction::Dead { .. } => agent.enter_dead(),
         AiAction::Patrol { node_id, .. } => {
             apply_patrol_action(agent, navigation, *node_id);
         }
@@ -338,5 +357,71 @@ fn advance_route_progress(
 
     if agent.state == AiAgentState::Patrol && agent.current_patrol_step().is_some() {
         agent.advance_patrol_step();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::player::WorldVector;
+    use crate::systems::{
+        AiAgent, AiAgentState, AiPerception, AiScriptSettings, apply_agent_damage,
+    };
+
+    use super::apply_script_settings;
+
+    fn test_agent() -> AiAgent {
+        let perception = AiPerception {
+            cone_half_angle_degrees: 45.0,
+            sight_range: 30.0,
+            hearing_range: 20.0,
+            aim_tolerance_degrees: 15.0,
+        };
+
+        AiAgent::new(1, 1, WorldVector::new(0.0, 0.0, 0.0), 0.0, perception)
+    }
+
+    #[test]
+    fn script_settings_update_agent_vision_defense_and_death_animation() {
+        let mut agent = test_agent();
+        let settings = AiScriptSettings {
+            invulnerability: 1,
+            instant_death: true,
+            death_animation: 85,
+            view_length: 51_200.0,
+            view_gamma_radians: std::f64::consts::FRAC_PI_4,
+            view_alpha_radians: std::f64::consts::FRAC_PI_6,
+            ..AiScriptSettings::default()
+        };
+
+        apply_script_settings(&mut agent, Some(settings));
+
+        assert_eq!(agent.script_invulnerability, 1);
+        assert!(agent.script_instant_death);
+        assert_eq!(agent.death_animation_id, 85);
+        assert!((agent.perception.sight_range - 12.5).abs() < 1.0e-6);
+        assert!((agent.perception.cone_half_angle_degrees - 45.0).abs() < 1.0e-6);
+        assert!((agent.perception.aim_tolerance_degrees - 30.0).abs() < 1.0e-6);
+
+        agent.enter_dead();
+        assert_eq!(agent.state, AiAgentState::Dead);
+        assert_eq!(agent.animation_clip_id, 85);
+    }
+
+    #[test]
+    fn script_settings_gate_damage_and_select_death_animation() {
+        let mut agent = test_agent();
+
+        agent.script_invulnerability = 1;
+        assert!(!apply_agent_damage(&mut agent, 2.0));
+        assert_eq!(agent.state, AiAgentState::Idle);
+        assert_eq!(agent.health, 1.0);
+
+        agent.script_invulnerability = 0;
+        agent.script_instant_death = true;
+        agent.death_animation_id = 85;
+        assert!(apply_agent_damage(&mut agent, 0.05));
+        assert_eq!(agent.state, AiAgentState::Dead);
+        assert_eq!(agent.health, 0.0);
+        assert_eq!(agent.animation_clip_id, 85);
     }
 }

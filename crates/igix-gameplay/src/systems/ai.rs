@@ -91,6 +91,15 @@ pub struct AiAgent {
 
     /// Maximum normalized actor health from the human actor scale.
     pub max_health: f32,
+
+    /// Raw script-controlled invulnerability setting; positive prevents damage.
+    pub script_invulnerability: i32,
+
+    /// Whether positive damage triggers an immediate scripted kill.
+    pub script_instant_death: bool,
+
+    /// Script-configured death animation clip id, or `-1`.
+    pub death_animation_id: i32,
 }
 
 impl AiAgent {
@@ -132,6 +141,9 @@ impl AiAgent {
             combat: AiCombatState::default(),
             health: 1.0,
             max_health: 1.0,
+            script_invulnerability: 0,
+            script_instant_death: false,
+            death_animation_id: -1,
         }
     }
 
@@ -180,6 +192,20 @@ impl AiAgent {
         self.patrol_path_index = 0;
         self.combat.reset_transient();
         self.health = self.max_health;
+        self.script_invulnerability = 0;
+        self.script_instant_death = false;
+        self.death_animation_id = -1;
+    }
+
+    /// Marks the agent dead and applies any scripted death animation clip.
+    pub fn enter_dead(&mut self) {
+        self.state = AiAgentState::Dead;
+        self.ready_to_fire = false;
+        self.clear_route();
+
+        if self.death_animation_id >= 0 {
+            self.animation_clip_id = self.death_animation_id;
+        }
     }
 
     /// Stores one script-supplied movement destination.
@@ -431,10 +457,7 @@ impl AiAgent {
                     self.state = AiAgentState::Patrol;
                 }
             }
-            AiEvent::Dead => {
-                self.state = AiAgentState::Dead;
-                self.ready_to_fire = false;
-            }
+            AiEvent::Dead => self.enter_dead(),
             _ => {}
         }
     }

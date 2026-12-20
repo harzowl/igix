@@ -93,6 +93,27 @@ fn ai_script_runs_mission_default_handler_and_reports_settings() {
 }
 
 #[test]
+fn ai_script_event_updates_persistent_defense_and_death_settings() {
+    let mission = build_script(&[
+        call("AIFunction_SetInvulnerability", vec![int(1)]),
+        call("AIFunction_SetInstantDeath", vec![int(0)]),
+        call("AIFunction_SetDeathAnimation", vec![int(85)]),
+    ]);
+    let (_temp, mut runtime) = runtime_fixture(mission, None);
+    let origin = WorldVector::new(0.0, 0.0, 0.0);
+
+    runtime
+        .dispatch_event(0, AiScriptEventType::TakingDamage, origin, origin, 0.0)
+        .expect("dispatch damage");
+
+    let settings = runtime.settings(0).expect("settings snapshot");
+
+    assert_eq!(settings.invulnerability, 1);
+    assert!(settings.instant_death);
+    assert_eq!(settings.death_animation, 85);
+}
+
+#[test]
 fn ai_script_preserves_event_position_in_move_actions() {
     let mission = build_script(&[call("AIAction_MoveToEvent", vec![int(1), int(4)])]);
     let (_temp, mut runtime) = runtime_fixture(mission, None);

@@ -2,6 +2,7 @@
 
 mod ai;
 mod ai_combat;
+mod ai_damage;
 mod ai_grenade;
 mod ai_patrol;
 mod ai_script;
@@ -15,9 +16,9 @@ mod vehicles;
 
 pub use ai::AiAgent;
 pub use ai_combat::{
-    AiCombatConfig, AiCombatState, AiMovementConfig, advance_evasive, apply_agent_damage,
-    deterministic_unit,
+    AiCombatConfig, AiCombatState, AiMovementConfig, advance_evasive, deterministic_unit,
 };
+pub use ai_damage::apply_agent_damage;
 pub use ai_grenade::{
     AiGrenadeExplosion, GrenadePhysics, advance_grenade, blast_damage_at, grenade_position,
     step_grenade_projectile,

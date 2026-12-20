@@ -175,33 +175,6 @@ impl AiCombatConfig {
     }
 }
 
-/// Applies one damage amount to an agent and returns whether it died.
-pub fn apply_agent_damage(agent: &mut AiAgent, damage: f32) -> bool {
-    if agent.state == AiAgentState::Dead {
-        return true;
-    }
-
-    let amount = if damage.is_finite() {
-        damage.max(0.0)
-    } else {
-        0.0
-    };
-
-    agent.health = (agent.health - amount).max(0.0);
-
-    if agent.health <= 0.0 {
-        agent.state = AiAgentState::Dead;
-        agent.ready_to_fire = false;
-        agent.clear_route();
-
-        return true;
-    }
-
-    agent.state = AiAgentState::Engage;
-
-    false
-}
-
 /// Loaded walk and run movement speeds for one AI actor.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct AiMovementConfig {
