@@ -3,7 +3,7 @@
 use igix_qvm::{BootstrapError, Value, VmArguments};
 
 use super::args::{arg_float, arg_int, arg_text, arg_ticks, int_value};
-use super::host::AiScriptHost;
+use super::host::AiRuntime;
 use super::types::{AiAction, AiActionTarget};
 
 /// Shared shape selector for one-extra action callbacks.
@@ -35,47 +35,64 @@ enum TimedAction {
     Stunned,
 }
 
-/// Handles one known `AIAction_*` callback or returns `None`.
-pub(super) fn handle(
-    host: &mut AiScriptHost,
-    name: &str,
-    arguments: &mut VmArguments<'_>,
-) -> Option<Result<Value, BootstrapError>> {
-    let result = match name {
-        "AIAction_Patrol" => action_patrol(host, arguments),
-        "AIAction_Combat" => action_extra(host, arguments, ExtraAction::Combat, 1),
-        "AIAction_Dead" => action_extra(host, arguments, ExtraAction::Dead, 1),
-        "AIAction_FallFlat" => action_timed(host, arguments, TimedAction::FallFlat),
-        "AIAction_Activate" => action_activate(host, arguments),
-        "AIAction_WalkToNode" => action_node(host, arguments, false),
-        "AIAction_RunToNode" => action_node(host, arguments, true),
-        "AIAction_FireAtNode" => action_fire(host, arguments, false),
-        "AIAction_FireAtTask" => action_fire(host, arguments, true),
-        "AIAction_PlayAnimation" => action_play_animation(host, arguments),
-        "AIAction_PlaySound" => action_play_sound(host, arguments),
-        "AIAction_MoveToEvent" => action_move_to_event(host, arguments),
-        "AIAction_LookAtEvent" => action_look_at_event(host, arguments),
-        "AIAction_Stunned" => action_timed(host, arguments, TimedAction::Stunned),
-        "AIAction_KickGrenade" => action_extra(host, arguments, ExtraAction::KickGrenade, 1),
-        "AIAction_RunPanicking" => action_run_panicking(host, arguments),
-        "AIAction_Idle" => action_extra(host, arguments, ExtraAction::Idle, 1),
-        "AIAction_SetCombat" => action_extra(host, arguments, ExtraAction::SetCombat, 1),
-        _ => return None,
-    };
+/// Registers all native `AIAction_*` callbacks on the AI runtime registry.
+pub(super) fn register(runtime: &mut AiRuntime) -> Result<(), BootstrapError> {
+    let registry = runtime.registry_mut();
 
-    Some(result)
+    registry.register_function("AIAction_Patrol", action_patrol)?;
+    registry.register_function("AIAction_Combat", |runtime, args| {
+        action_extra(runtime, args, ExtraAction::Combat, 1)
+    })?;
+    registry.register_function("AIAction_Dead", |runtime, args| {
+        action_extra(runtime, args, ExtraAction::Dead, 1)
+    })?;
+    registry.register_function("AIAction_FallFlat", |runtime, args| {
+        action_timed(runtime, args, TimedAction::FallFlat)
+    })?;
+    registry.register_function("AIAction_Activate", action_activate)?;
+    registry.register_function("AIAction_WalkToNode", |runtime, args| {
+        action_node(runtime, args, false)
+    })?;
+    registry.register_function("AIAction_RunToNode", |runtime, args| {
+        action_node(runtime, args, true)
+    })?;
+    registry.register_function("AIAction_FireAtNode", |runtime, args| {
+        action_fire(runtime, args, false)
+    })?;
+    registry.register_function("AIAction_FireAtTask", |runtime, args| {
+        action_fire(runtime, args, true)
+    })?;
+    registry.register_function("AIAction_PlayAnimation", action_play_animation)?;
+    registry.register_function("AIAction_PlaySound", action_play_sound)?;
+    registry.register_function("AIAction_MoveToEvent", action_move_to_event)?;
+    registry.register_function("AIAction_LookAtEvent", action_look_at_event)?;
+    registry.register_function("AIAction_Stunned", |runtime, args| {
+        action_timed(runtime, args, TimedAction::Stunned)
+    })?;
+    registry.register_function("AIAction_KickGrenade", |runtime, args| {
+        action_extra(runtime, args, ExtraAction::KickGrenade, 1)
+    })?;
+    registry.register_function("AIAction_RunPanicking", action_run_panicking)?;
+    registry.register_function("AIAction_Idle", |runtime, args| {
+        action_extra(runtime, args, ExtraAction::Idle, 1)
+    })?;
+    registry.register_function("AIAction_SetCombat", |runtime, args| {
+        action_extra(runtime, args, ExtraAction::SetCombat, 1)
+    })?;
+
+    Ok(())
 }
 
 /// Parses `AIAction_Patrol(node, mode, extra)`.
 fn action_patrol(
-    host: &mut AiScriptHost,
+    runtime: &mut AiRuntime,
     arguments: &mut VmArguments<'_>,
 ) -> Result<Value, BootstrapError> {
-    let node_id = arg_int(host, arguments, 0)?;
-    let mode = arg_int(host, arguments, 1)?;
-    let extra = arg_int(host, arguments, 2)?;
+    let node_id = arg_int(runtime, arguments, 0)?;
+    let mode = arg_int(runtime, arguments, 1)?;
+    let extra = arg_int(runtime, arguments, 2)?;
 
-    host.actions.push(AiAction::Patrol {
+    runtime.state_mut().actions.push(AiAction::Patrol {
         node_id,
         mode,
         extra,
@@ -86,12 +103,12 @@ fn action_patrol(
 
 /// Parses one one-extra action callback selected by its variant kind.
 fn action_extra(
-    host: &mut AiScriptHost,
+    runtime: &mut AiRuntime,
     arguments: &mut VmArguments<'_>,
     kind: ExtraAction,
     result: i32,
 ) -> Result<Value, BootstrapError> {
-    let extra = arg_int(host, arguments, 0)?;
+    let extra = arg_int(runtime, arguments, 0)?;
     let action = match kind {
         ExtraAction::Combat => AiAction::Combat { extra },
         ExtraAction::Dead => AiAction::Dead { extra },
@@ -100,19 +117,19 @@ fn action_extra(
         ExtraAction::KickGrenade => AiAction::KickGrenade { extra },
     };
 
-    host.actions.push(action);
+    runtime.state_mut().actions.push(action);
 
     Ok(int_value(result))
 }
 
 /// Parses one timed action callback selected by its variant kind.
 fn action_timed(
-    host: &mut AiScriptHost,
+    runtime: &mut AiRuntime,
     arguments: &mut VmArguments<'_>,
     kind: TimedAction,
 ) -> Result<Value, BootstrapError> {
-    let duration_seconds = arg_float(host, arguments, 0)?;
-    let extra = arg_int(host, arguments, 1)?;
+    let duration_seconds = arg_float(runtime, arguments, 0)?;
+    let extra = arg_int(runtime, arguments, 1)?;
     let action = match kind {
         TimedAction::FallFlat => AiAction::FallFlat {
             duration_seconds,
@@ -124,21 +141,21 @@ fn action_timed(
         },
     };
 
-    host.actions.push(action);
+    runtime.state_mut().actions.push(action);
 
     Ok(int_value(2))
 }
 
 /// Parses `AIAction_Activate(task, run_mode, extra)`.
 fn action_activate(
-    host: &mut AiScriptHost,
+    runtime: &mut AiRuntime,
     arguments: &mut VmArguments<'_>,
 ) -> Result<Value, BootstrapError> {
-    let task_id = arg_int(host, arguments, 0)?;
-    let run_mode = arg_int(host, arguments, 1)?;
-    let extra = arg_int(host, arguments, 2)?;
+    let task_id = arg_int(runtime, arguments, 0)?;
+    let run_mode = arg_int(runtime, arguments, 1)?;
+    let extra = arg_int(runtime, arguments, 2)?;
 
-    host.actions.push(AiAction::Activate {
+    runtime.state_mut().actions.push(AiAction::Activate {
         task_id,
         run_mode,
         extra,
@@ -149,14 +166,14 @@ fn action_activate(
 
 /// Parses `AIAction_WalkToNode` or `AIAction_RunToNode`.
 fn action_node(
-    host: &mut AiScriptHost,
+    runtime: &mut AiRuntime,
     arguments: &mut VmArguments<'_>,
     run: bool,
 ) -> Result<Value, BootstrapError> {
-    let node_id = arg_int(host, arguments, 0)?;
-    let extra = arg_int(host, arguments, 1)?;
+    let node_id = arg_int(runtime, arguments, 0)?;
+    let extra = arg_int(runtime, arguments, 1)?;
 
-    host.actions.push(AiAction::MoveToNode {
+    runtime.state_mut().actions.push(AiAction::MoveToNode {
         node_id,
         run,
         extra,
@@ -167,15 +184,15 @@ fn action_node(
 
 /// Parses `AIAction_FireAtNode` or `AIAction_FireAtTask`.
 fn action_fire(
-    host: &mut AiScriptHost,
+    runtime: &mut AiRuntime,
     arguments: &mut VmArguments<'_>,
     at_task: bool,
 ) -> Result<Value, BootstrapError> {
-    let target_value = arg_int(host, arguments, 0)?;
-    let aim_ticks = arg_ticks(host, arguments, 1)?;
-    let fire_ticks = arg_ticks(host, arguments, 2)?;
-    let flags = arg_int(host, arguments, 3)?;
-    let extra = arg_int(host, arguments, 4)?;
+    let target_value = arg_int(runtime, arguments, 0)?;
+    let aim_ticks = arg_ticks(runtime, arguments, 1)?;
+    let fire_ticks = arg_ticks(runtime, arguments, 2)?;
+    let flags = arg_int(runtime, arguments, 3)?;
+    let extra = arg_int(runtime, arguments, 4)?;
     let target = if at_task {
         AiActionTarget::Task {
             task_id: target_value,
@@ -186,7 +203,7 @@ fn action_fire(
         }
     };
 
-    host.actions.push(AiAction::FireAt {
+    runtime.state_mut().actions.push(AiAction::FireAt {
         target,
         aim_ticks,
         fire_ticks,
@@ -199,13 +216,17 @@ fn action_fire(
 
 /// Parses `AIAction_PlayAnimation(clip, extra)`.
 fn action_play_animation(
-    host: &mut AiScriptHost,
+    runtime: &mut AiRuntime,
     arguments: &mut VmArguments<'_>,
 ) -> Result<Value, BootstrapError> {
-    let clip_id = arg_int(host, arguments, 0)?;
-    let extra = arg_int(host, arguments, 1)?;
+    let (clip_id, extra) = (
+        arg_int(runtime, arguments, 0)?,
+        arg_int(runtime, arguments, 1)?,
+    );
 
-    host.actions
+    runtime
+        .state_mut()
+        .actions
         .push(AiAction::PlayAnimation { clip_id, extra });
 
     Ok(int_value(2))
@@ -213,14 +234,14 @@ fn action_play_animation(
 
 /// Parses `AIAction_PlaySound(name, global, extra)`.
 fn action_play_sound(
-    host: &mut AiScriptHost,
+    runtime: &mut AiRuntime,
     arguments: &mut VmArguments<'_>,
 ) -> Result<Value, BootstrapError> {
-    let sound = arg_text(host, arguments, 0)?;
-    let global = arg_int(host, arguments, 1)?;
-    let extra = arg_int(host, arguments, 2)?;
+    let sound = arg_text(runtime, arguments, 0)?;
+    let global = arg_int(runtime, arguments, 1)?;
+    let extra = arg_int(runtime, arguments, 2)?;
 
-    host.actions.push(AiAction::PlaySound {
+    runtime.state_mut().actions.push(AiAction::PlaySound {
         sound,
         global,
         extra,
@@ -231,16 +252,16 @@ fn action_play_sound(
 
 /// Parses `AIAction_MoveToEvent(run_mode, extra)`.
 fn action_move_to_event(
-    host: &mut AiScriptHost,
+    runtime: &mut AiRuntime,
     arguments: &mut VmArguments<'_>,
 ) -> Result<Value, BootstrapError> {
-    let run_mode = arg_int(host, arguments, 0)?;
-    let extra = arg_int(host, arguments, 1)?;
+    let run_mode = arg_int(runtime, arguments, 0)?;
+    let extra = arg_int(runtime, arguments, 1)?;
 
-    host.actions.push(AiAction::MoveToEvent {
+    push_event_action(runtime, |event_position| AiAction::MoveToEvent {
         run_mode,
         extra,
-        event_position: host.event_position,
+        event_position,
     });
 
     Ok(int_value(2))
@@ -248,16 +269,16 @@ fn action_move_to_event(
 
 /// Parses `AIAction_LookAtEvent(angle, extra)`.
 fn action_look_at_event(
-    host: &mut AiScriptHost,
+    runtime: &mut AiRuntime,
     arguments: &mut VmArguments<'_>,
 ) -> Result<Value, BootstrapError> {
-    let angle_seconds = arg_float(host, arguments, 0)?;
-    let extra = arg_int(host, arguments, 1)?;
+    let angle_seconds = arg_float(runtime, arguments, 0)?;
+    let extra = arg_int(runtime, arguments, 1)?;
 
-    host.actions.push(AiAction::LookAtEvent {
+    push_event_action(runtime, |event_position| AiAction::LookAtEvent {
         angle_seconds,
         extra,
-        event_position: host.event_position,
+        event_position,
     });
 
     Ok(int_value(2))
@@ -265,17 +286,27 @@ fn action_look_at_event(
 
 /// Parses `AIAction_RunPanicking(threshold, extra)`.
 fn action_run_panicking(
-    host: &mut AiScriptHost,
+    runtime: &mut AiRuntime,
     arguments: &mut VmArguments<'_>,
 ) -> Result<Value, BootstrapError> {
-    let threshold = arg_float(host, arguments, 0)?;
-    let extra = arg_int(host, arguments, 1)?;
+    let threshold = arg_float(runtime, arguments, 0)?;
+    let extra = arg_int(runtime, arguments, 1)?;
 
-    host.actions.push(AiAction::RunPanicking {
+    push_event_action(runtime, |event_position| AiAction::RunPanicking {
         threshold,
         extra,
-        event_position: host.event_position,
+        event_position,
     });
 
     Ok(int_value(2))
+}
+
+/// Queues one action carrying the current event position.
+fn push_event_action(
+    runtime: &mut AiRuntime,
+    build: impl FnOnce(crate::player::WorldVector) -> AiAction,
+) {
+    let event_position = runtime.state().event_position;
+
+    runtime.state_mut().actions.push(build(event_position));
 }

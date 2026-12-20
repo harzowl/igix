@@ -3,7 +3,7 @@
 use igix_qvm::{BootstrapError, Value, VmArguments};
 
 use super::args::{arg_float, arg_int, float_value, int_value};
-use super::host::{AiScriptHost, AnimationEntry, RAW_UNITS_PER_METRE};
+use super::host::{AiRuntime, AnimationEntry, RAW_UNITS_PER_METRE, run_default_handler};
 
 /// Maximum weighted animation entries retained per agent.
 const MAX_ANIMATION_ENTRIES: usize = 5;
@@ -81,81 +81,162 @@ enum ScriptSlotKind {
     Real,
 }
 
-/// Handles one known `AIFunction_*` callback or returns `None`.
-pub(super) fn handle(
-    name: &str,
-    host: &mut AiScriptHost,
-    arguments: &mut VmArguments<'_>,
-) -> Option<Result<Value, BootstrapError>> {
-    let result = match name {
-        "AIFunction_DefaultHandler" => Ok(int_value(host.run_default_handler())),
-        "AIFunction_RemoveAlarmActions" => Ok(int_value(1)),
-        "AIFunction_SetViewLength" => set_length(host, arguments, LengthSetting::Primary),
-        "AIFunction_SetAlarmViewLength" => set_length(host, arguments, LengthSetting::Alarm),
-        "AIFunction_SetViewAlpha" => set_angle(host, arguments, AngleSetting::PrimaryAlpha),
-        "AIFunction_SetViewGamma" => set_angle(host, arguments, AngleSetting::PrimaryGamma),
-        "AIFunction_SetSecondaryViewLength" => {
-            set_length(host, arguments, LengthSetting::Secondary)
-        }
-        "AIFunction_SetSecondaryAlarmViewLength" => {
-            set_length(host, arguments, LengthSetting::SecondaryAlarm)
-        }
-        "AIFunction_SetSecondaryViewAlpha" => {
-            set_angle(host, arguments, AngleSetting::SecondaryAlpha)
-        }
-        "AIFunction_SetSecondaryViewGamma" => {
-            set_angle(host, arguments, AngleSetting::SecondaryGamma)
-        }
-        "AIFunction_SetEventPriority" => set_int(host, arguments, IntSetting::PriorityEvent),
-        "AIFunction_SetInvulnerability" => set_int(host, arguments, IntSetting::Invulnerability),
-        "AIFunction_SetInstantDeath" => set_int(host, arguments, IntSetting::InstantDeath),
-        "AIFunction_SetDeathAnimation" => set_int(host, arguments, IntSetting::DeathAnimation),
-        "AIFunction_SetAlarmTriggerID" => set_int(host, arguments, IntSetting::AlarmTriggerId),
-        "AIFunction_SetAlarmControlID" => set_int(host, arguments, IntSetting::AlarmControlId),
-        "AIFunction_SetAlarmAccess" => set_int(host, arguments, IntSetting::AlarmAccess),
-        "AIFunction_SetGunnerID" => set_int(host, arguments, IntSetting::GunnerId),
-        "AIFunction_SetScriptIntegerValue" => set_slot(host, arguments, ScriptSlotKind::Integer),
-        "AIFunction_SetScriptRealValue" => set_slot(host, arguments, ScriptSlotKind::Real),
-        "AIFunction_GetAlarmTriggerID" => Ok(int_value(host.alarm_trigger_id)),
-        "AIFunction_GetAlarmControlID" => Ok(int_value(host.alarm_control_id)),
-        "AIFunction_GetAlarmAccess" => Ok(int_value(host.alarm_access)),
-        "AIFunction_GetGunnerID" => Ok(int_value(host.gunner_id)),
-        "AIFunction_GetAlarmControlStatus" | "AIFunction_GetGunnerStatus" => Ok(int_value(0)),
-        "AIFunction_GetScriptIntegerValue" => get_slot(ScriptSlotKind::Integer, host, arguments),
-        "AIFunction_GetCurrentEventType" => Ok(int_value(host.current_event_type)),
-        "AIFunction_IsEventBehind" => Ok(int_value(i32::from(host.event_is_behind()))),
-        "AIFunction_GetScriptRealValue" => get_slot(ScriptSlotKind::Real, host, arguments),
-        "AIFunction_GetRandomValue" => get_random_value(host, arguments),
-        "AIFunction_GetEventDistance" => Ok(float_value(host.event_distance_raw())),
-        "AIFunction_GetAlarmTriggerDistance" => get_alarm_trigger_distance(host),
-        "AIFunction_SetAnimationInterval" => set_animation_interval(host, arguments),
-        "AIFunction_AddAnimationEntry" => add_animation_entry(arguments, host),
-        "AIFunction_GetAnimationToPlay" => get_animation_to_play(host),
-        "AIFunction_SendResponse" => set_send_response(host),
-        _ => return None,
-    };
+/// Registers all native `AIFunction_*` callbacks on the AI runtime registry.
+pub(super) fn register(runtime: &mut AiRuntime) -> Result<(), BootstrapError> {
+    register_view_setters(runtime)?;
+    register_setters(runtime)?;
+    register_queries(runtime)?;
 
-    Some(result)
+    Ok(())
+}
+
+/// Registers primary and secondary vision range setters.
+fn register_view_setters(runtime: &mut AiRuntime) -> Result<(), BootstrapError> {
+    let registry = runtime.registry_mut();
+
+    registry.register_function("AIFunction_SetViewLength", |runtime, args| {
+        set_length(runtime, args, LengthSetting::Primary)
+    })?;
+    registry.register_function("AIFunction_SetAlarmViewLength", |runtime, args| {
+        set_length(runtime, args, LengthSetting::Alarm)
+    })?;
+    registry.register_function("AIFunction_SetViewAlpha", |runtime, args| {
+        set_angle(runtime, args, AngleSetting::PrimaryAlpha)
+    })?;
+    registry.register_function("AIFunction_SetViewGamma", |runtime, args| {
+        set_angle(runtime, args, AngleSetting::PrimaryGamma)
+    })?;
+    registry.register_function("AIFunction_SetSecondaryViewLength", |runtime, args| {
+        set_length(runtime, args, LengthSetting::Secondary)
+    })?;
+    registry.register_function("AIFunction_SetSecondaryAlarmViewLength", |runtime, args| {
+        set_length(runtime, args, LengthSetting::SecondaryAlarm)
+    })?;
+    registry.register_function("AIFunction_SetSecondaryViewAlpha", |runtime, args| {
+        set_angle(runtime, args, AngleSetting::SecondaryAlpha)
+    })?;
+    registry.register_function("AIFunction_SetSecondaryViewGamma", |runtime, args| {
+        set_angle(runtime, args, AngleSetting::SecondaryGamma)
+    })?;
+
+    Ok(())
+}
+
+/// Registers script-owned behavioral state setters.
+fn register_setters(runtime: &mut AiRuntime) -> Result<(), BootstrapError> {
+    let registry = runtime.registry_mut();
+
+    registry.register_function("AIFunction_RemoveAlarmActions", |_runtime, _args| {
+        Ok(int_value(1))
+    })?;
+    registry.register_function("AIFunction_SetEventPriority", |runtime, args| {
+        set_int(runtime, args, IntSetting::PriorityEvent)
+    })?;
+    registry.register_function("AIFunction_SetInvulnerability", |runtime, args| {
+        set_int(runtime, args, IntSetting::Invulnerability)
+    })?;
+    registry.register_function("AIFunction_SetInstantDeath", |runtime, args| {
+        set_int(runtime, args, IntSetting::InstantDeath)
+    })?;
+    registry.register_function("AIFunction_SetDeathAnimation", |runtime, args| {
+        set_int(runtime, args, IntSetting::DeathAnimation)
+    })?;
+    registry.register_function("AIFunction_SetAlarmTriggerID", |runtime, args| {
+        set_int(runtime, args, IntSetting::AlarmTriggerId)
+    })?;
+    registry.register_function("AIFunction_SetAlarmControlID", |runtime, args| {
+        set_int(runtime, args, IntSetting::AlarmControlId)
+    })?;
+    registry.register_function("AIFunction_SetAlarmAccess", |runtime, args| {
+        set_int(runtime, args, IntSetting::AlarmAccess)
+    })?;
+    registry.register_function("AIFunction_SetGunnerID", |runtime, args| {
+        set_int(runtime, args, IntSetting::GunnerId)
+    })?;
+    registry.register_function("AIFunction_SetScriptIntegerValue", |runtime, args| {
+        set_slot(runtime, args, ScriptSlotKind::Integer)
+    })?;
+    registry.register_function("AIFunction_SetScriptRealValue", |runtime, args| {
+        set_slot(runtime, args, ScriptSlotKind::Real)
+    })?;
+
+    Ok(())
+}
+
+/// Registers script-visible state queries and animation helpers.
+fn register_queries(runtime: &mut AiRuntime) -> Result<(), BootstrapError> {
+    let registry = runtime.registry_mut();
+
+    registry.register_function("AIFunction_DefaultHandler", |runtime, _args| {
+        Ok(int_value(run_default_handler(runtime)))
+    })?;
+    registry.register_function("AIFunction_GetAlarmTriggerID", |runtime, _args| {
+        Ok(int_value(runtime.state().alarm_trigger_id))
+    })?;
+    registry.register_function("AIFunction_GetAlarmControlID", |runtime, _args| {
+        Ok(int_value(runtime.state().alarm_control_id))
+    })?;
+    registry.register_function("AIFunction_GetAlarmAccess", |runtime, _args| {
+        Ok(int_value(runtime.state().alarm_access))
+    })?;
+    registry.register_function("AIFunction_GetGunnerID", |runtime, _args| {
+        Ok(int_value(runtime.state().gunner_id))
+    })?;
+    registry.register_function("AIFunction_GetAlarmControlStatus", |_runtime, _args| {
+        Ok(int_value(0))
+    })?;
+    registry.register_function("AIFunction_GetGunnerStatus", |_runtime, _args| {
+        Ok(int_value(0))
+    })?;
+    registry.register_function("AIFunction_GetScriptIntegerValue", |runtime, args| {
+        get_slot(ScriptSlotKind::Integer, runtime, args)
+    })?;
+    registry.register_function("AIFunction_GetCurrentEventType", |runtime, _args| {
+        Ok(int_value(runtime.state().current_event_type))
+    })?;
+    registry.register_function("AIFunction_IsEventBehind", |runtime, _args| {
+        Ok(int_value(i32::from(runtime.state().event_is_behind())))
+    })?;
+    registry.register_function("AIFunction_GetScriptRealValue", |runtime, args| {
+        get_slot(ScriptSlotKind::Real, runtime, args)
+    })?;
+    registry.register_function("AIFunction_GetRandomValue", get_random_value)?;
+    registry.register_function("AIFunction_GetEventDistance", |runtime, _args| {
+        Ok(float_value(runtime.state().event_distance_raw()))
+    })?;
+    registry.register_function("AIFunction_GetAlarmTriggerDistance", |runtime, _args| {
+        get_alarm_trigger_distance(runtime)
+    })?;
+    registry.register_function("AIFunction_SetAnimationInterval", set_animation_interval)?;
+    registry.register_function("AIFunction_AddAnimationEntry", add_animation_entry)?;
+    registry.register_function("AIFunction_GetAnimationToPlay", |runtime, _args| {
+        get_animation_to_play(runtime)
+    })?;
+    registry.register_function("AIFunction_SendResponse", |runtime, _args| {
+        set_send_response(runtime)
+    })?;
+
+    Ok(())
 }
 
 /// Applies one integer setter selected by its setting kind.
 fn set_int(
-    host: &mut AiScriptHost,
+    runtime: &mut AiRuntime,
     arguments: &mut VmArguments<'_>,
     setting: IntSetting,
 ) -> Result<Value, BootstrapError> {
-    let value = arg_int(host, arguments, 0)?;
+    let value = arg_int(runtime, arguments, 0)?;
 
     match setting {
-        IntSetting::AlarmTriggerId => host.alarm_trigger_id = value,
-        IntSetting::AlarmControlId => host.alarm_control_id = value,
-        IntSetting::AlarmAccess => host.alarm_access = value,
-        IntSetting::GunnerId => host.gunner_id = value,
-        IntSetting::DeathAnimation => host.death_animation = value,
-        IntSetting::Invulnerability => host.invulnerability = value,
-        IntSetting::InstantDeath => host.instant_death = value == 0,
+        IntSetting::AlarmTriggerId => runtime.state_mut().alarm_trigger_id = value,
+        IntSetting::AlarmControlId => runtime.state_mut().alarm_control_id = value,
+        IntSetting::AlarmAccess => runtime.state_mut().alarm_access = value,
+        IntSetting::GunnerId => runtime.state_mut().gunner_id = value,
+        IntSetting::DeathAnimation => runtime.state_mut().death_animation = value,
+        IntSetting::Invulnerability => runtime.state_mut().invulnerability = value,
+        IntSetting::InstantDeath => runtime.state_mut().instant_death = value == 0,
         IntSetting::PriorityEvent => {
-            host.event_priorities.insert(value);
+            runtime.state_mut().event_priorities.insert(value);
         }
     }
 
@@ -164,23 +245,25 @@ fn set_int(
 
 /// Applies one vision length setter in raw units.
 fn set_length(
-    host: &mut AiScriptHost,
+    runtime: &mut AiRuntime,
     arguments: &mut VmArguments<'_>,
     setting: LengthSetting,
 ) -> Result<Value, BootstrapError> {
-    let raw = f64::from(arg_float(host, arguments, 0)?) * f64::from(RAW_UNITS_PER_METRE);
+    let raw = f64::from(arg_float(runtime, arguments, 0)?) * f64::from(RAW_UNITS_PER_METRE);
 
     match setting {
         LengthSetting::Primary => {
-            host.view_length = raw;
-            host.alarm_view_length = host.alarm_view_length.max(raw);
+            let state = runtime.state_mut();
+            state.view_length = raw;
+            state.alarm_view_length = state.alarm_view_length.max(raw);
         }
-        LengthSetting::Alarm => host.alarm_view_length = raw,
+        LengthSetting::Alarm => runtime.state_mut().alarm_view_length = raw,
         LengthSetting::Secondary => {
-            host.secondary_view_length = raw;
-            host.secondary_alarm_view_length = host.secondary_alarm_view_length.max(raw);
+            let state = runtime.state_mut();
+            state.secondary_view_length = raw;
+            state.secondary_alarm_view_length = state.secondary_alarm_view_length.max(raw);
         }
-        LengthSetting::SecondaryAlarm => host.secondary_alarm_view_length = raw,
+        LengthSetting::SecondaryAlarm => runtime.state_mut().secondary_alarm_view_length = raw,
     }
 
     Ok(int_value(1))
@@ -188,17 +271,17 @@ fn set_length(
 
 /// Applies one vision angle setter converting degrees to radians.
 fn set_angle(
-    host: &mut AiScriptHost,
+    runtime: &mut AiRuntime,
     arguments: &mut VmArguments<'_>,
     setting: AngleSetting,
 ) -> Result<Value, BootstrapError> {
-    let radians = f64::from(arg_float(host, arguments, 0)?.to_radians());
+    let radians = f64::from(arg_float(runtime, arguments, 0)?.to_radians());
 
     match setting {
-        AngleSetting::PrimaryAlpha => host.view_alpha_radians = radians,
-        AngleSetting::PrimaryGamma => host.view_gamma_radians = radians,
-        AngleSetting::SecondaryAlpha => host.secondary_view_alpha_radians = radians,
-        AngleSetting::SecondaryGamma => host.secondary_view_gamma_radians = radians,
+        AngleSetting::PrimaryAlpha => runtime.state_mut().view_alpha_radians = radians,
+        AngleSetting::PrimaryGamma => runtime.state_mut().view_gamma_radians = radians,
+        AngleSetting::SecondaryAlpha => runtime.state_mut().secondary_view_alpha_radians = radians,
+        AngleSetting::SecondaryGamma => runtime.state_mut().secondary_view_gamma_radians = radians,
     }
 
     Ok(int_value(1))
@@ -206,22 +289,22 @@ fn set_angle(
 
 /// Stores one indexed script slot value.
 fn set_slot(
-    host: &mut AiScriptHost,
+    runtime: &mut AiRuntime,
     arguments: &mut VmArguments<'_>,
     kind: ScriptSlotKind,
 ) -> Result<Value, BootstrapError> {
-    let index = arg_int(host, arguments, 0)?;
+    let index = arg_int(runtime, arguments, 0)?;
 
     match kind {
         ScriptSlotKind::Integer => {
-            let value = arg_int(host, arguments, 1)?;
+            let value = arg_int(runtime, arguments, 1)?;
 
-            host.script_integers.insert(index, value);
+            runtime.state_mut().script_integers.insert(index, value);
         }
         ScriptSlotKind::Real => {
-            let value = f64::from(arg_float(host, arguments, 1)?);
+            let value = f64::from(arg_float(runtime, arguments, 1)?);
 
-            host.script_reals.insert(index, value);
+            runtime.state_mut().script_reals.insert(index, value);
         }
     }
 
@@ -231,14 +314,15 @@ fn set_slot(
 /// Reads one indexed script slot value, defaulting to zero.
 fn get_slot(
     kind: ScriptSlotKind,
-    host: &mut AiScriptHost,
+    runtime: &mut AiRuntime,
     arguments: &mut VmArguments<'_>,
 ) -> Result<Value, BootstrapError> {
-    let index = arg_int(host, arguments, 0)?;
+    let index = arg_int(runtime, arguments, 0)?;
 
     match kind {
         ScriptSlotKind::Integer => {
-            let value = host
+            let value = runtime
+                .state()
                 .script_integers
                 .get(&index)
                 .copied()
@@ -247,7 +331,12 @@ fn get_slot(
             Ok(int_value(value))
         }
         ScriptSlotKind::Real => {
-            let value = host.script_reals.get(&index).copied().unwrap_or_default();
+            let value = runtime
+                .state()
+                .script_reals
+                .get(&index)
+                .copied()
+                .unwrap_or_default();
 
             Ok(float_value(value))
         }
@@ -256,45 +345,47 @@ fn get_slot(
 
 /// Draws a uniform deterministic random value below the supplied maximum.
 fn get_random_value(
-    host: &mut AiScriptHost,
+    runtime: &mut AiRuntime,
     arguments: &mut VmArguments<'_>,
 ) -> Result<Value, BootstrapError> {
-    let maximum = f64::from(arg_float(host, arguments, 0)?);
-    let value = host.random.next_unit() * maximum;
+    let maximum = f64::from(arg_float(runtime, arguments, 0)?);
+    let value = runtime.state_mut().random.next_unit() * maximum;
 
     Ok(float_value(value))
 }
 
 /// Returns the alarm trigger distance or `-1` when no trigger is configured.
-fn get_alarm_trigger_distance(host: &mut AiScriptHost) -> Result<Value, BootstrapError> {
-    if host.alarm_trigger_id == -1 {
+fn get_alarm_trigger_distance(runtime: &mut AiRuntime) -> Result<Value, BootstrapError> {
+    if runtime.state().alarm_trigger_id == -1 {
         return Ok(float_value(-1.0));
     }
 
-    Ok(float_value(host.event_distance_raw()))
+    Ok(float_value(runtime.state().event_distance_raw()))
 }
 
 /// Evaluates dormant animation interval arguments and returns the callback count.
 fn set_animation_interval(
-    host: &mut AiScriptHost,
+    runtime: &mut AiRuntime,
     arguments: &mut VmArguments<'_>,
 ) -> Result<Value, BootstrapError> {
-    let _minimum = arg_float(host, arguments, 0)?;
-    let _maximum = arg_float(host, arguments, 1)?;
+    let _minimum = arg_float(runtime, arguments, 0)?;
+    let _maximum = arg_float(runtime, arguments, 1)?;
 
     Ok(int_value(2))
 }
 
 /// Appends one weighted animation selection entry up to the recovered cap.
 fn add_animation_entry(
+    runtime: &mut AiRuntime,
     arguments: &mut VmArguments<'_>,
-    host: &mut AiScriptHost,
 ) -> Result<Value, BootstrapError> {
-    let clip_id = arg_int(host, arguments, 0)?;
-    let duration = f64::from(arg_float(host, arguments, 1)?);
+    let clip_id = arg_int(runtime, arguments, 0)?;
+    let duration = f64::from(arg_float(runtime, arguments, 1)?);
 
-    if host.animation_entries.len() < MAX_ANIMATION_ENTRIES {
-        host.animation_entries
+    if runtime.state().animation_entries.len() < MAX_ANIMATION_ENTRIES {
+        runtime
+            .state_mut()
+            .animation_entries
             .push(AnimationEntry { clip_id, duration });
     }
 
@@ -302,45 +393,55 @@ fn add_animation_entry(
 }
 
 /// Selects one animation clip id by uniform or weighted deterministic roll.
-fn get_animation_to_play(host: &mut AiScriptHost) -> Result<Value, BootstrapError> {
-    let count = host.animation_entries.len();
+fn get_animation_to_play(runtime: &mut AiRuntime) -> Result<Value, BootstrapError> {
+    let count = runtime.state().animation_entries.len();
 
     if count == 0 {
         return Ok(int_value(-1));
     }
 
-    let total = host
+    let total = runtime
+        .state()
         .animation_entries
         .iter()
         .map(|entry| entry.duration)
         .sum::<f64>();
 
     if total < WEIGHTED_TOTAL_THRESHOLD {
-        let index = host.random.bounded(count as u32) as usize;
+        let index = runtime.state_mut().random.bounded(count as u32) as usize;
 
-        return Ok(int_value(host.animation_entries[index].clip_id));
+        return Ok(int_value(runtime.state().animation_entries[index].clip_id));
     }
 
-    let mut remaining = host.random.next_unit() * total;
+    let mut remaining = runtime.state_mut().random.next_unit() * total;
 
-    for entry in &host.animation_entries {
-        remaining -= entry.duration;
+    let clip_ids: Vec<(i32, f64)> = runtime
+        .state()
+        .animation_entries
+        .iter()
+        .map(|entry| (entry.clip_id, entry.duration))
+        .collect();
+
+    for (clip_id, duration) in clip_ids {
+        remaining -= duration;
 
         if remaining <= 0.0 {
-            return Ok(int_value(entry.clip_id));
+            return Ok(int_value(clip_id));
         }
     }
 
     Ok(int_value(
-        host.animation_entries
+        runtime
+            .state()
+            .animation_entries
             .last()
             .map_or(-1, |entry| entry.clip_id),
     ))
 }
 
 /// Records that an alert response was sent for the current event.
-fn set_send_response(host: &mut AiScriptHost) -> Result<Value, BootstrapError> {
-    host.response_sent = true;
+fn set_send_response(runtime: &mut AiRuntime) -> Result<Value, BootstrapError> {
+    runtime.state_mut().response_sent = true;
 
     Ok(int_value(0))
 }

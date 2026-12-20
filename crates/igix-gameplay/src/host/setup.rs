@@ -44,7 +44,8 @@ pub(super) fn initialize_mission(
     let player = PlayerController::new(spawn_position, spawn_yaw);
     let last_camera = player.camera_pose(&CollisionWorld::default());
     let mut ai = mission_ai_agents(mission, spawn_position, spawn_yaw);
-    let mut ai_scripts = AiScriptRuntime::load(root, mission_rel, mission)?;
+    let mut ai_scripts =
+        AiScriptRuntime::load_with_globals(root, mission_rel, mission, flow.globals_handle())?;
 
     seed_ai_scripts(&mut ai, &mut ai_scripts)?;
 

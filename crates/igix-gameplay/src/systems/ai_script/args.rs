@@ -2,89 +2,101 @@
 
 use igix_qvm::{BootstrapError, Value, VmArguments};
 
-use super::host::AiScriptHost;
+use super::host::AiRuntime;
 
 /// One 30 Hz tick per second conversion used by scripted timing arguments.
 const TICKS_PER_SECOND: f32 = 30.0;
 
 /// Reads and resolves one argument value by index.
 pub(super) fn arg_value(
-    host: &mut AiScriptHost,
+    runtime: &mut AiRuntime,
     arguments: &mut VmArguments<'_>,
     index: usize,
 ) -> Result<Value, BootstrapError> {
-    let value = arguments.evaluate(host, index)?;
+    let value = arguments.evaluate(runtime, index)?;
 
     Ok(match value {
-        Value::Identifier { name } => host.symbol_value(&name),
+        Value::Identifier { name } => runtime
+            .symbol_value(&name)
+            .unwrap_or(Value::Int { value: 0 }),
         other => other,
     })
 }
 
 /// Reads one argument as an integer.
 pub(super) fn arg_int(
-    host: &mut AiScriptHost,
+    runtime: &mut AiRuntime,
     arguments: &mut VmArguments<'_>,
     index: usize,
 ) -> Result<i32, BootstrapError> {
-    let value = arg_value(host, arguments, index)?;
+    let value = arg_value(runtime, arguments, index)?;
 
-    Ok(value_to_int(host, value))
+    Ok(value_to_int(runtime, value))
 }
 
 /// Reads one argument as a float.
 pub(super) fn arg_float(
-    host: &mut AiScriptHost,
+    runtime: &mut AiRuntime,
     arguments: &mut VmArguments<'_>,
     index: usize,
 ) -> Result<f32, BootstrapError> {
-    let value = arg_value(host, arguments, index)?;
+    let value = arg_value(runtime, arguments, index)?;
 
-    Ok(value_to_float(host, value))
+    Ok(value_to_float(runtime, value))
 }
 
 /// Reads one argument as text.
 pub(super) fn arg_text(
-    host: &mut AiScriptHost,
+    runtime: &mut AiRuntime,
     arguments: &mut VmArguments<'_>,
     index: usize,
 ) -> Result<String, BootstrapError> {
-    let value = arg_value(host, arguments, index)?;
+    let value = arg_value(runtime, arguments, index)?;
 
     Ok(value_to_text(value))
 }
 
 /// Reads a real-valued timing argument and converts it to rounded 30 Hz ticks.
 pub(super) fn arg_ticks(
-    host: &mut AiScriptHost,
+    runtime: &mut AiRuntime,
     arguments: &mut VmArguments<'_>,
     index: usize,
 ) -> Result<i32, BootstrapError> {
-    let seconds = arg_float(host, arguments, index)?;
+    let seconds = arg_float(runtime, arguments, index)?;
 
     Ok((seconds * TICKS_PER_SECOND).round() as i32)
 }
 
 /// Converts one already-evaluated value to an integer.
-pub(super) fn value_to_int(host: &AiScriptHost, value: Value) -> i32 {
+pub(super) fn value_to_int(runtime: &AiRuntime, value: Value) -> i32 {
     match value {
         Value::Int { value } => value,
         Value::Float { value } => value.round() as i32,
         Value::Bool { value } => i32::from(value),
         Value::String { text } => text.parse().unwrap_or_default(),
-        Value::Identifier { name } => value_to_int(host, host.symbol_value(&name)),
+        Value::Identifier { name } => value_to_int(
+            runtime,
+            runtime
+                .symbol_value(&name)
+                .unwrap_or(Value::Int { value: 0 }),
+        ),
         Value::Unit => 0,
     }
 }
 
 /// Converts one already-evaluated value to a float.
-pub(super) fn value_to_float(host: &AiScriptHost, value: Value) -> f32 {
+pub(super) fn value_to_float(runtime: &AiRuntime, value: Value) -> f32 {
     match value {
         Value::Int { value } => value as f32,
         Value::Float { value } => value,
         Value::Bool { value } => f32::from(u8::from(value)),
         Value::String { text } => text.parse().unwrap_or_default(),
-        Value::Identifier { name } => value_to_float(host, host.symbol_value(&name)),
+        Value::Identifier { name } => value_to_float(
+            runtime,
+            runtime
+                .symbol_value(&name)
+                .unwrap_or(Value::Int { value: 0 }),
+        ),
         Value::Unit => 0.0,
     }
 }

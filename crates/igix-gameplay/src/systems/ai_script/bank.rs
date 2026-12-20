@@ -9,8 +9,8 @@ use igix_formats_qvm::QvmFile;
 
 use crate::error::{GameplayError, GameplayErrorKind, read_script_bytes};
 
-/// Common AI script profile names in recovered script path order.
-const COMMON_PROFILES: [&str; 9] = [
+/// Common AI type profile scripts loaded by the engine.
+const COMMON_AI_PROFILES: [&str; 9] = [
     "rpg", "gunner", "sniper", "anya", "ekk", "priboi", "civilian", "patrol", "guard",
 ];
 
@@ -104,31 +104,8 @@ fn load_mission_scripts(
     output: &mut HashMap<i32, ScriptSource>,
 ) -> Result<(), GameplayError> {
     let relative = format!("missions/{mission_rel}/ai");
-    let directory = root.path().join(&relative);
 
-    if !directory.is_dir() {
-        return Ok(());
-    }
-
-    let entries = fs::read_dir(&directory).map_err(|error| {
-        GameplayError::without_offset(
-            GameplayErrorKind::Asset,
-            &relative,
-            format!("cannot read AI script directory: {}", error.kind()),
-        )
-    })?;
-    let mut paths: Vec<_> = entries
-        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-        .filter(|path| is_qvm_path(path))
-        .collect();
-
-    paths.sort();
-
-    for path in paths {
-        let stem = path
-            .file_stem()
-            .and_then(|value| value.to_str())
-            .unwrap_or_default();
+    for stem in script_stems(root, &relative)? {
         let Ok(task_id) = stem.parse::<i32>() else {
             continue;
         };
@@ -146,7 +123,7 @@ fn load_common_scripts(
     root: &DataRoot,
     output: &mut HashMap<String, ScriptSource>,
 ) -> Result<(), GameplayError> {
-    for profile in COMMON_PROFILES {
+    for profile in COMMON_AI_PROFILES {
         let logical_path = format!("common/ai/{profile}.qvm");
 
         if !root.path().join(&logical_path).is_file() {
@@ -159,6 +136,36 @@ fn load_common_scripts(
     }
 
     Ok(())
+}
+
+/// Returns sorted QVM file stems from one data-root directory.
+fn script_stems(root: &DataRoot, relative: &str) -> Result<Vec<String>, GameplayError> {
+    let directory = root.path().join(relative);
+
+    if !directory.is_dir() {
+        return Ok(Vec::new());
+    }
+
+    let entries = fs::read_dir(&directory).map_err(|error| {
+        GameplayError::without_offset(
+            GameplayErrorKind::Asset,
+            relative,
+            format!("cannot read AI script directory: {}", error.kind()),
+        )
+    })?;
+    let mut stems: Vec<String> = entries
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .filter(|path| is_qvm_path(path))
+        .filter_map(|path| {
+            path.file_stem()
+                .and_then(|value| value.to_str())
+                .map(str::to_owned)
+        })
+        .collect();
+
+    stems.sort();
+
+    Ok(stems)
 }
 
 /// Reads and validates one AI QVM script file.

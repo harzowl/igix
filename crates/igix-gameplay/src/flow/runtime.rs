@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use igix_mission::{MissionData, MissionManifest};
-use igix_qvm::{BootstrapError, ScriptRuntime};
+use igix_qvm::{BootstrapError, ScriptGlobals, ScriptRuntime};
 use igix_task::{Expr, Scalar};
 
 use crate::error::{GameplayError, GameplayErrorKind};
@@ -411,6 +411,12 @@ impl MissionFlowRuntime {
     #[must_use]
     pub fn next_mission_id(&self) -> i32 {
         self.manifest.next_mission_id
+    }
+
+    /// Returns the shared global symbol table handle for cooperating runtimes.
+    #[must_use]
+    pub fn globals_handle(&self) -> ScriptGlobals {
+        self.script.globals_handle()
     }
 }
 

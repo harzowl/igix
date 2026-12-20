@@ -1973,6 +1973,7 @@ tests = [
   { tier = "unit", reference = "crates/igix-qvm/src/runtime/tests.rs::script_runtime_persists_globals_and_resolves_scoped_symbols" },
   { tier = "unit", reference = "crates/igix-qvm/src/runtime/tests.rs::script_runtime_resolves_constants_and_pushes_native_returns" },
   { tier = "unit", reference = "crates/igix-qvm/src/runtime/tests.rs::script_runtime_fails_closed_for_missing_duplicate_and_read_only_bindings" },
+  { tier = "unit", reference = "crates/igix-qvm/src/runtime/tests.rs::script_runtime_shares_global_symbols_between_cooperating_runtimes" },
 ]
 provisional_notes = [
   "Scalar operations cover the full decoded opcode table and symbol host hooks; native task callbacks and expression-to-task bindings are implemented in later gameplay runtime tasks, and unobserved opcode semantics remain corpus-validated only for measured scripts.",
@@ -2215,6 +2216,32 @@ tests = [
 ]
 provisional_notes = [
   "Full mission AI QVM script execution and graph/pathfinding integrate in the AI task follow-up.",
+]
+
+[[capability]]
+id = "gameplay.systems.ai_scripts"
+title = "Mission AI QVM script runtime"
+area = "gameplay"
+status = "provisional"
+summary = "Execute mission and common AI QVM scripts on the generic ScriptRuntime with script-named AIAction_*/AIFunction_* native bindings, recovered constants, shared mission global symbols, event dispatch, action capture, default-handler recursion limits and fail-closed diagnostics."
+source_refs = ["research:165", "issue:227"]
+implementation = [
+  "crates/igix-gameplay/src/systems/ai_script/actions.rs",
+  "crates/igix-gameplay/src/systems/ai_script/args.rs",
+  "crates/igix-gameplay/src/systems/ai_script/bank.rs",
+  "crates/igix-gameplay/src/systems/ai_script/functions.rs",
+  "crates/igix-gameplay/src/systems/ai_script/host.rs",
+  "crates/igix-gameplay/src/systems/ai_script/mod.rs",
+  "crates/igix-gameplay/src/systems/ai_script/settings.rs",
+  "crates/igix-gameplay/src/systems/ai_script/types.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-gameplay/src/systems/ai_script/tests.rs::ai_script_runs_mission_default_handler_and_reports_settings" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/systems/ai_script/tests.rs::ai_script_preserves_event_position_in_move_actions" },
+  { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus.rs::level1_ai_scripts_dispatch_every_event_type" },
+]
+provisional_notes = [
+  "The host runs retail mission and common profile scripts through the generic bytecode VM and native binding registry with default `<type>_<task id>` flow symbols; AI perception, pathfinding, combat execution and full action-state behavior remain later gameplay integration work.",
 ]
 
 [[capability]]

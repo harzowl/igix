@@ -16,28 +16,29 @@ use std::sync::Arc;
 
 use igix_assets::DataRoot;
 use igix_mission::MissionData;
+use igix_qvm::ScriptGlobals;
 
 use crate::error::GameplayError;
 use crate::player::WorldVector;
 
 use bank::AiScriptBank;
-use host::AiScriptHost;
+use host::AiRuntime;
 
 pub use settings::AiScriptSettings;
 pub use types::{AiAction, AiScriptEventType};
 
-/// One bound mission AI script instance with persistent host state.
+/// One bound mission AI script instance with persistent runtime state.
 #[derive(Debug)]
 struct AiScriptInstance {
-    /// Persistent QVM host state and captured actions.
-    host: AiScriptHost,
+    /// Persistent generic script runtime and captured actions.
+    runtime: AiRuntime,
 }
 
 impl AiScriptInstance {
     /// Creates one instance for a mission AI task id and AI type string.
-    fn new(bank: Arc<AiScriptBank>, task_id: i32, ai_type: String) -> Self {
+    fn new(bank: Arc<AiScriptBank>, task_id: i32, ai_type: String, globals: ScriptGlobals) -> Self {
         Self {
-            host: AiScriptHost::new(bank, task_id, ai_type),
+            runtime: host::new_runtime(bank, task_id, ai_type, globals),
         }
     }
 
@@ -49,14 +50,14 @@ impl AiScriptInstance {
         agent_position: WorldVector,
         agent_yaw_degrees: f64,
     ) -> Result<Vec<AiAction>, GameplayError> {
-        self.host.begin_event(
+        self.runtime.state_mut().begin_event(
             event_type.code(),
             event_position,
             agent_position,
             agent_yaw_degrees,
         );
 
-        self.host.run_mission_script()
+        host::run_mission_script(&mut self.runtime)
     }
 }
 
@@ -68,6 +69,9 @@ pub struct AiScriptRuntime {
 
     /// Script instances aligned with extracted `HumanAI` records.
     instances: Vec<Option<AiScriptInstance>>,
+
+    /// Shared mission-wide global symbol table.
+    globals: ScriptGlobals,
 }
 
 impl AiScriptRuntime {
@@ -77,10 +81,21 @@ impl AiScriptRuntime {
         mission_rel: &str,
         mission: &MissionData,
     ) -> Result<Self, GameplayError> {
+        Self::load_with_globals(root, mission_rel, mission, ScriptGlobals::new())
+    }
+
+    /// Loads AI scripts sharing one mission-wide global symbol table.
+    pub fn load_with_globals(
+        root: &DataRoot,
+        mission_rel: &str,
+        mission: &MissionData,
+        globals: ScriptGlobals,
+    ) -> Result<Self, GameplayError> {
         let bank = Arc::new(AiScriptBank::load(root, mission_rel)?);
         let mut runtime = Self {
             bank,
             instances: Vec::new(),
+            globals,
         };
 
         runtime.reset_for_mission(mission);
@@ -97,7 +112,12 @@ impl AiScriptRuntime {
                 let task_id = record.header.task_id;
 
                 self.bank.mission_script(task_id).map(|_| {
-                    AiScriptInstance::new(Arc::clone(&self.bank), task_id, record.ai_type.clone())
+                    AiScriptInstance::new(
+                        Arc::clone(&self.bank),
+                        task_id,
+                        record.ai_type.clone(),
+                        self.globals.clone(),
+                    )
                 })
             })
             .collect();
@@ -136,7 +156,7 @@ impl AiScriptRuntime {
         self.instances
             .get(agent_index)?
             .as_ref()
-            .map(|instance| instance.host.settings())
+            .map(|instance| instance.runtime.state().settings())
     }
 
     /// Dispatches one script event to one agent slot and returns queued actions.

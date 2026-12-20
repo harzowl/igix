@@ -49,35 +49,35 @@ fn flow_tasks() -> Vec<RecordedCall> {
         task(
             2,
             "StatusMessage",
-            "Status_1",
-            &[text("Timer_1.nTick == 2")],
+            "StatusMessage_2",
+            &[text("LevelTimer_1.nTick == 2")],
         ),
         task(
             3,
             "CutScene",
-            "Cutscene_1",
-            &[text("Timer_1.nTick < 4"), text("FALSE")],
+            "CutScene_3",
+            &[text("LevelTimer_1.nTick < 4"), text("FALSE")],
         ),
         task(
             4,
             "ConditionalContainer",
             "Container_1",
-            &[text("Timer_1.nTick > 0")],
+            &[text("LevelTimer_1.nTick > 0")],
         ),
         task(
             5,
             "DefineComputerObjective",
             "Objectives_1",
-            &[text("Timer_1.nTick >= 2"), text("external.failed")],
+            &[text("LevelTimer_1.nTick >= 2"), text("external.failed")],
         ),
-        task(6, "EditVariable", "Variable_1", &[text("1")]),
+        task(6, "EditVariable", "EditVariable_6", &[text("1")]),
         task(
             7,
             "LevelFlow",
             "Flow_1",
             &[
-                text("Cutscene_1.isFinished"),
-                text("Status_1.isSendt && external.dead"),
+                text("CutScene_3.isFinished"),
+                text("StatusMessage_2.isSendt && external.dead"),
             ],
         ),
     ]
@@ -133,11 +133,11 @@ fn mission_flow_completes_tasks_emits_transitions_and_updates_hud() {
     )));
     assert_eq!(runtime.next_mission_id(), -1);
     assert_eq!(
-        runtime.symbol("Timer_1.nTick"),
+        runtime.symbol("LevelTimer_1.nTick"),
         Some(Scalar::Int { value: 5 })
     );
     assert_eq!(
-        runtime.symbol("Variable_1.nValue"),
+        runtime.symbol("EditVariable_6.nValue"),
         Some(Scalar::Int { value: 5 })
     );
 
@@ -178,7 +178,7 @@ fn failure_and_restart_reload_from_mission_start() {
     assert_eq!(runtime.outcome(), MissionFlowOutcome::Running);
     assert_eq!(runtime.tick(), 0);
     assert_eq!(
-        runtime.symbol("Timer_1.nTick"),
+        runtime.symbol("LevelTimer_1.nTick"),
         Some(Scalar::Int { value: 0 })
     );
     assert_eq!(runtime.hud().objectives.len(), 2);
@@ -192,11 +192,11 @@ fn flow_advance_scales_timers_and_edit_variables_by_real_delta() {
 
     assert_eq!(runtime.tick(), 30);
     assert_eq!(
-        runtime.symbol("Timer_1.nTick"),
+        runtime.symbol("LevelTimer_1.nTick"),
         Some(Scalar::Int { value: 30 })
     );
     assert_eq!(
-        runtime.symbol("Variable_1.nValue"),
+        runtime.symbol("EditVariable_6.nValue"),
         Some(Scalar::Int { value: 30 })
     );
     assert!(runtime.hud().timers[0].ticks == 30);

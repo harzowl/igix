@@ -8,7 +8,7 @@ use crate::error::{BootstrapError, BootstrapErrorKind};
 use crate::host::{RecordedCall, VmHost};
 use crate::interpreter::{ExecutionLimits, ExecutionSummary, Interpreter};
 use crate::runtime::binding::NativeRegistry;
-use crate::runtime::symbols::{ScopeId, ScriptSymbols};
+use crate::runtime::symbols::{ScopeId, ScriptGlobals, ScriptSymbols};
 use crate::value::Value;
 use crate::vm::VmArguments;
 
@@ -49,6 +49,20 @@ impl<S> ScriptRuntime<S> {
         }
 
         Ok(runtime)
+    }
+
+    /// Binds this runtime to one shared mission-wide global symbol table.
+    #[must_use]
+    pub fn with_shared_globals(mut self, globals: ScriptGlobals) -> Self {
+        self.symbols = ScriptSymbols::with_globals(globals);
+
+        self
+    }
+
+    /// Returns the shareable handle for this runtime's global symbol table.
+    #[must_use]
+    pub fn globals_handle(&self) -> ScriptGlobals {
+        self.symbols.shared_globals()
     }
 
     /// Creates a runtime with an existing prepared native registry.

@@ -33,6 +33,7 @@ Unit tests cover definition extraction, override precedence, named extras, sound
 
 `MissionFlowRuntime` consumes projected mission tasks and owns a 30 Hz expression-driven state machine without per-mission logic:
 
+- Task symbols use the engine `<type>_<task id>` name format and publish through a shared mission global symbol table read by flow and AI runtimes.
 - `LevelFlow` evaluate its complete/failed expressions into `isComplete`, `isFailed`, `nTick` and emit `Completed { next_mission_id }` or `Failed` outcomes using the manifest next-mission chain.
 - `LevelTimer` evaluates `On`/`Reset`, accumulates `nTick` and exposes running HUD state.
 - `StatusMessage` latches `Send` into `isSendt` with the first send tick; `CutScene` tracks run/reset ticks and emits completion transitions; `ConditionalContainer` emits edge changes; `DefineComputerObjective` tracks up to six expression-driven objectives; `EditVariable` accumulates expression deltas; `AreaActivate` exposes activity state.
@@ -44,7 +45,7 @@ Unit tests cover definition extraction, override precedence, named extras, sound
 
 ## Gameplay runtimes
 
-The `systems` module provides Bevy-free deterministic runtime foundations: ten-channel 4800 Hz animation timing with six-tick blends, interpolation mechanism state machines, shared data-driven weapon/inventory/hitscan/damage rules, AI perception/team/patrol/event states, a mission AI QVM script runtime with mission/common profile loading, recovered event constants, action capture, default-handler dispatch and deterministic RNG, car/aircraft/train/turret/stationary-gun kinematics, sprite particle/explosion descriptors with real-delta lifetimes, and a fixed 32-voice spatial audio mixer with linear/log attenuation, lateral pan, pitch clamp and 11-point graph envelopes. Weapon definitions and ammo drive runtime state without hardcoded weapon tables.
+The `systems` module provides Bevy-free deterministic runtime foundations: ten-channel 4800 Hz animation timing with six-tick blends, interpolation mechanism state machines, shared data-driven weapon/inventory/hitscan/damage rules, AI perception/team/patrol/event states, a mission AI QVM script runtime with mission/common profile loading on the generic `ScriptRuntime` with script-named native `AIAction_*`/`AIFunction_*` bindings, recovered event/action constants, action capture, nested default-handler dispatch and deterministic RNG, car/aircraft/train/turret/stationary-gun kinematics, sprite particle/explosion descriptors with real-delta lifetimes, and a fixed 32-voice spatial audio mixer with linear/log attenuation, lateral pan, pitch clamp and 11-point graph envelopes. Weapon definitions and ammo drive runtime state without hardcoded weapon tables.
 
 ## Playtest verification refinements
 

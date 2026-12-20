@@ -204,3 +204,35 @@ fn script_runtime_fails_closed_for_missing_duplicate_and_read_only_bindings() {
 
     assert_eq!(error.kind(), BootstrapErrorKind::ImmutableSymbol);
 }
+
+#[test]
+fn script_runtime_shares_global_symbols_between_cooperating_runtimes() {
+    let mut flow = ScriptRuntime::new(());
+
+    flow.set_global_symbol("CutScene_1203.nTick", Value::Int { value: 12 });
+
+    let mut ai = ScriptRuntime::new(()).with_shared_globals(flow.globals_handle());
+
+    assert_eq!(
+        ai.symbol_value("CutScene_1203.nTick"),
+        Some(Value::Int { value: 12 })
+    );
+
+    ai.set_global_symbol("CutScene_1203.isFinished", Value::Bool { value: true });
+    assert_eq!(
+        flow.symbol_value("CutScene_1203.isFinished"),
+        Some(Value::Bool { value: true })
+    );
+
+    let scope = ai.create_scope();
+
+    assert!(
+        ai.symbols_mut()
+            .set_scope(scope, "nTick", Value::Int { value: 3 })
+    );
+    ai.push_scope(scope).expect("push task scope");
+    ai.set_symbol("nTick", Value::Int { value: 4 });
+
+    assert_eq!(ai.symbol_value("nTick"), Some(Value::Int { value: 4 }));
+    assert_eq!(flow.symbol_value("nTick"), None);
+}
