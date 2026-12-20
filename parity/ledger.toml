@@ -2477,7 +2477,7 @@ id = "gameplay.systems.ai_scripts"
 title = "Mission AI QVM script runtime"
 area = "gameplay"
 status = "provisional"
-summary = "Execute mission and common AI QVM scripts on the generic ScriptRuntime with script-named AIAction_*/AIFunction_* native bindings, recovered constants, shared mission global symbols, event dispatch, action capture, script setting application (vision, invulnerability, instant-death, death animation), damage/death event routing, alarm-control and gunner status queries/events, loaded task-target activation movement, default-handler recursion limits and fail-closed diagnostics."
+summary = "Execute mission and common AI QVM scripts on the generic ScriptRuntime with script-named AIAction_*/AIFunction_* native bindings, recovered constants, shared mission global symbols, event dispatch, action capture, script setting application (vision, invulnerability, instant-death, death animation), damage/death event routing, alarm-control and gunner status queries/events, loaded task-target activation movement and task-targeted fire aiming, default-handler recursion limits and fail-closed diagnostics."
 source_refs = ["research:165", "issue:227"]
 implementation = [
   "crates/igix-gameplay/src/systems/ai_script/actions.rs",
@@ -2503,10 +2503,12 @@ tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/host/ai/tests.rs::script_settings_update_agent_vision_defense_and_death_animation" },
   { tier = "unit", reference = "crates/igix-gameplay/src/host/ai/tests.rs::script_settings_gate_damage_and_select_death_animation" },
   { tier = "unit", reference = "crates/igix-gameplay/src/host/ai/tests.rs::task_activation_moves_to_loaded_switch_target" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/host/ai/tests.rs::fire_at_task_faces_loaded_task_position" },
   { tier = "corpus", reference = "crates/igix-gameplay/src/host/ai_events.rs::tests::retail_level14_ai_scripts_apply_invulnerability_to_agents" },
-  { tier = "corpus", reference = "crates/igix-gameplay/src/host/objects.rs::tests::retail_level1_alarm_changes_reach_configured_ai_scripts" },
-  { tier = "corpus", reference = "crates/igix-gameplay/src/host/objects.rs::tests::retail_level7_gunner_script_activates_loaded_stationary_gun" },
-  { tier = "corpus", reference = "crates/igix-gameplay/src/host/objects.rs::tests::retail_level3_alarm_switch_activation_presses_loaded_switch" },
+  { tier = "corpus", reference = "crates/igix-gameplay/src/host/objects/tests.rs::retail_level1_alarm_changes_reach_configured_ai_scripts" },
+  { tier = "corpus", reference = "crates/igix-gameplay/src/host/objects/tests.rs::retail_level7_gunner_script_activates_loaded_stationary_gun" },
+  { tier = "corpus", reference = "crates/igix-gameplay/src/host/objects/tests.rs::retail_level3_alarm_switch_activation_presses_loaded_switch" },
+  { tier = "corpus", reference = "crates/igix-gameplay/src/host/objects/tests.rs::retail_level6_ai_targets_include_fire_task_positions" },
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus.rs::level1_ai_scripts_dispatch_every_event_type" },
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus.rs::all_location_missions_load_and_dispatch_ai_events" },
 ]
