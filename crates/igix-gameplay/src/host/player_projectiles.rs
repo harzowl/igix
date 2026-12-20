@@ -11,7 +11,9 @@ use crate::systems::{
 use crate::definitions::WeaponDefinition;
 
 use super::GameplaySession;
-use super::combat::{grenade_blast_for_weapon, grenade_is_flashbang, grenade_physics_for_weapon};
+use super::combat::{
+    GrenadeBlast, grenade_blast_for_weapon, grenade_is_flashbang, grenade_physics_for_weapon,
+};
 use super::player_loadout::weapon_by_id;
 
 /// Provisional player grenade fuse until a shipped player fuse consumer is confirmed.
@@ -130,8 +132,22 @@ impl GameplaySession {
             return Ok(());
         };
         let blast = grenade_blast_for_weapon(&self.definitions, weapon);
-        let position = grenade.position;
+        let event_type = if grenade.flashbang {
+            AiScriptEventType::Flashbang
+        } else {
+            AiScriptEventType::Explosion
+        };
 
+        self.apply_player_explosion(grenade.position, blast, event_type)
+    }
+
+    /// Applies one player explosion effect, blast damage and AI script event.
+    pub(super) fn apply_player_explosion(
+        &mut self,
+        position: WorldVector,
+        blast: GrenadeBlast,
+        event_type: AiScriptEventType,
+    ) -> Result<(), GameplayError> {
         self.effects
             .spawn_explosion(position, blast.radius as f32, 4, blast.fragments);
 
@@ -163,11 +179,6 @@ impl GameplaySession {
             self.player.apply_damage(damage);
         }
 
-        let event_type = if grenade.flashbang {
-            AiScriptEventType::Flashbang
-        } else {
-            AiScriptEventType::Explosion
-        };
         let living: Vec<usize> = self
             .ai
             .iter()
