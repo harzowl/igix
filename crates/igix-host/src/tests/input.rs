@@ -52,6 +52,20 @@ fn escape_releases_capture_then_quits_and_q_quits_only_released() {
 }
 
 #[test]
+fn pause_releases_then_resumes_pointer_capture() {
+    let mut state = InputState::new(true);
+
+    state.initialize(true);
+    state.release_capture();
+    assert!(!state.captured());
+    assert!(!state.is_active());
+
+    state.resume_capture();
+    assert!(state.captured());
+    assert!(state.is_active());
+}
+
+#[test]
 fn focus_loss_releases_capture_clears_held_input_and_requires_click() {
     let mut state = InputState::new(true);
 

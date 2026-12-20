@@ -5,9 +5,10 @@ use bevy::ecs::system::SystemParam;
 use bevy::input::ButtonInput;
 use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll};
 use bevy::math::Vec2;
-use bevy::prelude::{KeyCode, MessageReader, MessageWriter, MouseButton, ResMut, Single};
+use bevy::prelude::{KeyCode, MessageReader, MessageWriter, MouseButton, Res, ResMut, Single};
 use bevy::window::{CursorOptions, WindowCloseRequested, WindowFocused};
 
+use crate::gameplay::ViewerGameplay;
 use crate::input::InputActions;
 use crate::runtime::ViewerState;
 use crate::window::sync_cursor;
@@ -31,6 +32,7 @@ pub(crate) struct InputResources<'w> {
 /// Applies focus, click, key and close events to capture and quit state.
 pub(crate) fn handle_input_events(
     mut state: ResMut<ViewerState>,
+    gameplay: Option<Res<ViewerGameplay>>,
     mut inputs: InputResources<'_>,
     mut focus_events: MessageReader<WindowFocused>,
     mut close_events: MessageReader<WindowCloseRequested>,
@@ -38,10 +40,11 @@ pub(crate) fn handle_input_events(
     mut app_exit: MessageWriter<AppExit>,
 ) {
     let mut actions = InputActions::default();
+    let gameplay = gameplay.as_deref();
 
     apply_focus_events(&mut state, &mut focus_events, &mut actions);
-    apply_pointer_events(&mut state, &inputs);
-    apply_key_events(&mut state, &inputs, &mut actions);
+    apply_pointer_events(&mut state, gameplay, &inputs);
+    apply_key_events(&mut state, gameplay, &inputs, &mut actions);
 
     for _ in close_events.read() {
         actions.merge(state.input.on_window_close());
@@ -71,8 +74,14 @@ fn apply_focus_events(
 }
 
 /// Applies primary-click capture and F1 HUD toggles.
-fn apply_pointer_events(state: &mut ViewerState, inputs: &InputResources<'_>) {
-    if inputs.mouse_buttons.just_pressed(MouseButton::Left) {
+fn apply_pointer_events(
+    state: &mut ViewerState,
+    gameplay: Option<&ViewerGameplay>,
+    inputs: &InputResources<'_>,
+) {
+    let menu_open = gameplay.is_some_and(|gameplay| gameplay.pause.is_open());
+
+    if inputs.mouse_buttons.just_pressed(MouseButton::Left) && !menu_open {
         state.input.on_click();
     }
 
@@ -84,14 +93,21 @@ fn apply_pointer_events(state: &mut ViewerState, inputs: &InputResources<'_>) {
 /// Applies Esc release/quit and Q released-only quit keys.
 fn apply_key_events(
     state: &mut ViewerState,
+    gameplay: Option<&ViewerGameplay>,
     inputs: &InputResources<'_>,
     actions: &mut InputActions,
 ) {
-    if inputs.keys.just_pressed(KeyCode::Escape) {
+    let pause_controls = gameplay.is_some_and(|gameplay| {
+        !gameplay.free_fly && (gameplay.pause.is_open() || state.input.captured())
+    });
+
+    if inputs.keys.just_pressed(KeyCode::Escape) && !pause_controls {
         actions.merge(state.input.on_escape());
     }
 
-    if inputs.keys.just_pressed(KeyCode::KeyQ) {
+    if inputs.keys.just_pressed(KeyCode::KeyQ)
+        && !gameplay.is_some_and(|gameplay| gameplay.pause.is_open())
+    {
         actions.merge(state.input.on_quit_key());
     }
 }

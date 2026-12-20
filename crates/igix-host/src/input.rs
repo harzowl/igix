@@ -84,6 +84,22 @@ impl InputState {
         }
     }
 
+    /// Releases the pointer capture without requesting quit.
+    pub(crate) fn release_capture(&mut self) {
+        if self.focused {
+            self.startup_capture_pending = false;
+            self.captured = false;
+        }
+    }
+
+    /// Recaptures the pointer for active gameplay after a pause overlay closes.
+    pub(crate) fn resume_capture(&mut self) {
+        if self.focused {
+            self.startup_capture_pending = false;
+            self.captured = true;
+        }
+    }
+
     /// Releases capture on Esc, or requests quit when already released.
     pub(crate) fn on_escape(&mut self) -> InputActions {
         let mut actions = InputActions::default();
@@ -93,8 +109,7 @@ impl InputState {
         }
 
         if self.captured {
-            self.startup_capture_pending = false;
-            self.captured = false;
+            self.release_capture();
         } else {
             actions.quit = true;
         }

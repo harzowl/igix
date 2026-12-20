@@ -1863,6 +1863,30 @@ provisional_notes = [
 
 
 [[capability]]
+id = "viewer.pause_menu"
+title = "Retail-style in-mission pause menu"
+area = "viewer"
+status = "provisional"
+summary = "Pause captured gameplay into a centered green double-bordered menu with center expansion, keyboard and pointer navigation, submenus, retry and clean quit."
+source_refs = ["research:171", "decision:172", "issue:214"]
+implementation = [
+  "crates/igix-host/src/pause.rs",
+  "crates/igix-host/src/pause_ui.rs",
+  "crates/igix-host/src/gameplay.rs",
+  "crates/igix-host/src/runtime/input.rs",
+  "crates/igix-host/src/runtime/startup.rs",
+  "crates/igix-host/src/input.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-host/src/tests/pause.rs::pause_menu_opens_navigates_submenus_and_resumes" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/pause.rs::pause_panel_expands_over_four_thirty_hz_updates" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/input.rs::pause_releases_then_resumes_pointer_capture" },
+]
+provisional_notes = [
+  "The overlay, labels, submenu placeholders and expansion timing (four 30 Hz steps, about 0.133 s) follow recovered menu timing and the retail screenshot; exact pixel layout, fonts, mouse hover response, sound/controls submenu contents and menu sounds remain provisional until maintainer playtest.",
+]
+
+[[capability]]
 id = "mission.runtime.qvm_scalar_ops"
 title = "QVM v8 scalar and control operations"
 area = "mission"
