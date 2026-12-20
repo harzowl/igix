@@ -2685,6 +2685,7 @@ name = "igix-app"
 version = "0.1.0"
 dependencies = [
  "igix",
+ "repo-tools",
  "tracing",
 ]
 
@@ -2790,8 +2791,11 @@ dependencies = [
  "igix-render",
  "igix-settings",
  "igix-world",
+ "repo-tools",
+ "serial_test",
+ "temp-env",
+ "tempfile",
  "tracing",
- "tracing-subscriber",
  "winit",
 ]
 

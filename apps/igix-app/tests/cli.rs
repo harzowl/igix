@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Controlled temporary directory removed when the test ends.
@@ -63,17 +64,34 @@ impl Drop for TempDir {
     }
 }
 
-/// Runs the IGIX binary with isolated environment variables.
+/// Counter that keeps per-invocation data directories unique across tests.
+static NEXT_DATA_HOME: AtomicU64 = AtomicU64::new(0);
+
+/// Runs the IGIX binary with isolated environment variables and data directory.
 fn run(args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_igix"))
+    let data_home = std::env::temp_dir().join(format!(
+        "igix-app-data-{}-{}",
+        std::process::id(),
+        NEXT_DATA_HOME.fetch_add(1, Ordering::Relaxed)
+    ));
+
+    std::fs::create_dir_all(&data_home).expect("create isolated data directory");
+
+    let output = Command::new(env!("CARGO_BIN_EXE_igix"))
         .args(args)
+        .env("HOME", &data_home)
+        .env("XDG_DATA_HOME", &data_home)
         .env_remove("IGIX_GAME_DIR")
         .env_remove("IGIX_MISSION")
         .env_remove("IGIX_CONFIG")
         .env_remove("IGIX_TRACE")
         .env_remove("IGIX_TRACE_OUT")
         .output()
-        .expect("run igix")
+        .expect("run igix");
+
+    let _ = std::fs::remove_dir_all(&data_home);
+
+    output
 }
 
 /// Converts a path to a UTF-8 string for command arguments.

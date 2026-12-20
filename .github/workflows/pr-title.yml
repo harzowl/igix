@@ -10,4 +10,4 @@ permissions:
 jobs:
   title:
     name: Title
-    uses: harzowl/repo-kit/.github/workflows/pr-title.yml@3ba718e6ab63570a5a417069434366fdc77deccf
+    uses: harzowl/repo-kit/.github/workflows/pr-title.yml@d77d29868ed72dbc20b6a7859314a22e15734320
