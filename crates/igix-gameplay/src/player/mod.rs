@@ -12,5 +12,5 @@ pub use collision::{
 pub use controller::PlayerController;
 pub use types::{
     CameraMode, CameraPose, InteractionEvent, InteractionTarget, PlayerFrame, PlayerHud,
-    PlayerInput, PlayerStance, StationaryGunView, WorldVector,
+    PlayerInput, PlayerStance, StationaryGunView, WeaponHud, WorldVector,
 };

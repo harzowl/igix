@@ -175,5 +175,27 @@ fn sample_input(keys: &ButtonInput<KeyCode>, fire: bool, captured: bool) -> Play
         fire,
         reload: captured && keys.just_pressed(KeyCode::KeyR),
         next_weapon: captured && keys.just_pressed(KeyCode::Tab),
+        previous_weapon: captured && keys.just_pressed(KeyCode::KeyO),
+        weapon_category: captured.then(|| category_slot(keys)).flatten(),
     }
+}
+
+/// Returns the just-pressed number-key weapon category slot from zero through eight.
+fn category_slot(keys: &ButtonInput<KeyCode>) -> Option<u8> {
+    const SLOTS: [KeyCode; 9] = [
+        KeyCode::Digit1,
+        KeyCode::Digit2,
+        KeyCode::Digit3,
+        KeyCode::Digit4,
+        KeyCode::Digit5,
+        KeyCode::Digit6,
+        KeyCode::Digit7,
+        KeyCode::Digit8,
+        KeyCode::Digit9,
+    ];
+
+    SLOTS
+        .iter()
+        .position(|slot| keys.just_pressed(*slot))
+        .map(|index| index as u8)
 }

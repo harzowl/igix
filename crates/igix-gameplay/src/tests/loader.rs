@@ -5,8 +5,8 @@ use crate::definitions::load_gameplay_definitions;
 use crate::player::{CollisionWorld, PlayerInput, WorldVector};
 use crate::tests::fixtures::{
     FixtureArg, ScriptCall, ammo_args, build_script, float, graph_args, int, manifest_args,
-    material_game_args, player_general_args, symbol, text, weapon_config_fields, weapon_seed_args,
-    write_root,
+    material_game_args, nested, player_general_args, symbol, task_new_args, text,
+    weapon_config_fields, weapon_seed_args, write_root,
 };
 
 fn flat_call(name: &'static str, args: Vec<FixtureArg>) -> ScriptCall {
@@ -145,6 +145,43 @@ fn loader_builds_canonical_definitions_and_applies_weapon_override() {
     assert_eq!(definitions.materials[0].game_material.name, "Concrete");
     assert_eq!(definitions.sounds.count_kind("sound"), 1);
     assert_eq!(definitions.sounds.count_kind("graph"), 1);
+}
+
+#[test]
+fn gameplay_session_fails_closed_on_unknown_player_add_ammo() {
+    let mut files = root_files();
+    let add_ammo = flat_call(
+        "Task_New",
+        task_new_args(-1, "AddAmmo", &[text("AMMO_ID_MISSING"), int(5)]),
+    );
+    let player = flat_call(
+        "Task_New",
+        vec![
+            int(0),
+            text("HumanPlayer"),
+            text("player.instance"),
+            float(0.0),
+            float(0.0),
+            float(0.0),
+            float(0.0),
+            text("000_01_1"),
+            int(0),
+            nested(vec![add_ammo]),
+        ],
+    );
+
+    for (path, bytes) in &mut files {
+        if *path == "missions/location0/level1/objects.qvm" {
+            *bytes = build_script(std::slice::from_ref(&player));
+        }
+    }
+
+    let (_temp, root) = write_root(&files);
+    let mission = igix_core::MissionPath::parse("location0/level1").expect("valid mission path");
+    let error = GameplaySession::load(&root, &mission, WorldVector::new(0.0, 0.0, 0.0), 0.0)
+        .expect_err("unknown AddAmmo should fail closed");
+
+    assert_eq!(error.kind(), crate::GameplayErrorKind::UnknownDefinition);
 }
 
 #[test]
