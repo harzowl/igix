@@ -97,7 +97,7 @@ fn assert_level1_hud(world: &WorldScene, hud: &str) {
         "{hud}"
     );
     assert!(
-        hud.contains("Camera: position (0.00, -1.39, 0.00) m | yaw "),
+        hud.contains("Camera: position (0.00, -0.47, 0.00) m | yaw "),
         "{hud}"
     );
     assert!(

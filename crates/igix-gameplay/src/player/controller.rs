@@ -12,11 +12,11 @@ use super::view::nearest_target;
 /// Reference logic tick duration used by fixed-step callers and tests.
 pub(super) const TICK_SECONDS: f64 = 1.0 / 30.0;
 
-/// Retail standing eye height in metres.
-pub(super) const STANDING_EYE_HEIGHT: f64 = 0.69;
+/// Retail standing eye height above grounded feet in metres.
+pub(super) const STANDING_EYE_HEIGHT: f64 = igix_core::STANDING_EYE_HEIGHT;
 
-/// Retail crouched/action-locked eye height in metres.
-pub(super) const CROUCHED_EYE_HEIGHT: f64 = 0.35;
+/// Retail crouched/action-locked eye height above grounded feet in metres.
+pub(super) const CROUCHED_EYE_HEIGHT: f64 = igix_core::CROUCHED_EYE_HEIGHT;
 
 /// Minimum contextual orbit distance in metres.
 pub(super) const ORBIT_MIN_DISTANCE: f64 = 0.25;
