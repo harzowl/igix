@@ -2,10 +2,11 @@
 
 use crate::player::WorldVector;
 use crate::systems::{
-    AiAction, AiActionTarget, AiAgent, AiAgentState, AiPerception, AiScriptSettings,
-    NavigationGraph, apply_agent_damage,
+    AiAction, AiActionTarget, AiAgent, AiAgentState, AiCombatConfig, AiPerception,
+    AiScriptSettings, NavigationGraph, apply_agent_damage,
 };
 use crate::tests::fixtures::{manifest_args, recorded};
+use crate::tests::navigation::mission_with_graph;
 
 use super::super::ai_tasks::{AiTaskKind, AiTaskTarget, AiTaskTargets};
 use super::{apply_ai_actions, apply_fire_order, apply_script_settings, apply_task_activation};
@@ -29,6 +30,11 @@ fn test_navigation() -> NavigationGraph {
             .expect("mission");
 
     NavigationGraph::from_mission(&mission)
+}
+
+/// Builds the shared test navigation graph with reachable, view and stair nodes.
+fn graph_navigation() -> NavigationGraph {
+    NavigationGraph::from_mission(&mission_with_graph())
 }
 
 #[test]
@@ -135,20 +141,11 @@ fn unhandled_script_actions_do_not_infer_agent_state() {
     let navigation = test_navigation();
     let targets = AiTaskTargets::new();
     let actions = vec![
-        AiAction::FallFlat {
-            duration_seconds: 0.5,
-            extra: 0,
-        },
         AiAction::Stunned {
             duration_seconds: 1.0,
             extra: 0,
         },
         AiAction::KickGrenade { extra: 0 },
-        AiAction::RunPanicking {
-            threshold: 4.0,
-            extra: 0,
-            event_position: WorldVector::new(1.0, 0.0, 0.0),
-        },
         AiAction::PlaySound {
             sound: "test".to_owned(),
             global: 0,
@@ -162,4 +159,68 @@ fn unhandled_script_actions_do_not_infer_agent_state() {
 
     assert_eq!(agent.state, initial_state);
     assert_eq!(agent.destination, None);
+}
+
+#[test]
+fn scripted_fall_flat_requires_distance_and_non_stair_node() {
+    let navigation = graph_navigation();
+    let targets = AiTaskTargets::new();
+    let config = AiCombatConfig {
+        combat_lie_down_min_distance_metres: 5.0,
+        ..AiCombatConfig::default()
+    };
+    let action = |x: f32| AiAction::FallFlat {
+        duration_seconds: 0.5,
+        extra: 0,
+        event_position: WorldVector::new(f64::from(x), 0.0, 0.0),
+    };
+
+    let mut far = test_agent().with_graph_id(7);
+    far.position = WorldVector::new(1.0, 0.0, 0.0);
+    far.combat.config = Some(config);
+    apply_ai_actions(&mut far, &[action(11.0)], &navigation, &targets);
+    assert_eq!(far.combat.prone_ticks_remaining, 15);
+
+    let mut close = test_agent().with_graph_id(7);
+    close.position = WorldVector::new(1.0, 0.0, 0.0);
+    close.combat.config = Some(config);
+    apply_ai_actions(&mut close, &[action(2.0)], &navigation, &targets);
+    assert_eq!(close.combat.prone_ticks_remaining, 0);
+
+    let mut stair = test_agent().with_graph_id(7);
+    stair.position = WorldVector::new(21.0, 0.0, 0.0);
+    stair.combat.config = Some(config);
+    apply_ai_actions(&mut stair, &[action(31.0)], &navigation, &targets);
+    assert_eq!(stair.combat.prone_ticks_remaining, 0);
+}
+
+#[test]
+fn scripted_run_panicking_routes_beyond_threshold() {
+    let navigation = graph_navigation();
+    let targets = AiTaskTargets::new();
+    let panic = |threshold: f32, event_x: f64| AiAction::RunPanicking {
+        threshold,
+        extra: 0,
+        event_position: WorldVector::new(event_x, 0.0, 0.0),
+    };
+
+    let mut agent = test_agent().with_graph_id(7);
+    agent.position = WorldVector::new(1.0, 0.0, 0.0);
+    apply_ai_actions(&mut agent, &[panic(5.0, 2.0)], &navigation, &targets);
+    assert!(agent.combat.panic_active);
+    assert!(agent.move_run);
+    assert_eq!(agent.path_nodes, vec![2]);
+    assert_eq!(agent.destination, Some(WorldVector::new(11.0, 0.0, 0.0)));
+
+    let mut far = test_agent().with_graph_id(7);
+    far.position = WorldVector::new(1.0, 0.0, 0.0);
+    apply_ai_actions(&mut far, &[panic(5.0, 11.0)], &navigation, &targets);
+    assert!(!far.combat.panic_active);
+    assert_eq!(far.destination, None);
+
+    let mut unreachable = test_agent().with_graph_id(7);
+    unreachable.position = WorldVector::new(1.0, 0.0, 0.0);
+    apply_ai_actions(&mut unreachable, &[panic(10.0, 2.0)], &navigation, &targets);
+    assert!(!unreachable.combat.panic_active);
+    assert_eq!(unreachable.destination, None);
 }

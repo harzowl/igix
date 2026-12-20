@@ -25,16 +25,6 @@ enum ExtraAction {
     KickGrenade,
 }
 
-/// Shared shape selector for timed action callbacks.
-#[derive(Clone, Copy)]
-enum TimedAction {
-    /// Fall-flat timed action.
-    FallFlat,
-
-    /// Stunned timed action.
-    Stunned,
-}
-
 /// Registers all native `AIAction_*` callbacks on the AI runtime registry.
 pub(super) fn register(runtime: &mut AiRuntime) -> Result<(), BootstrapError> {
     let registry = runtime.registry_mut();
@@ -46,9 +36,7 @@ pub(super) fn register(runtime: &mut AiRuntime) -> Result<(), BootstrapError> {
     registry.register_function("AIAction_Dead", |runtime, args| {
         action_extra(runtime, args, ExtraAction::Dead, 1)
     })?;
-    registry.register_function("AIAction_FallFlat", |runtime, args| {
-        action_timed(runtime, args, TimedAction::FallFlat)
-    })?;
+    registry.register_function("AIAction_FallFlat", action_fall_flat)?;
     registry.register_function("AIAction_Activate", action_activate)?;
     registry.register_function("AIAction_WalkToNode", |runtime, args| {
         action_node(runtime, args, false)
@@ -66,9 +54,7 @@ pub(super) fn register(runtime: &mut AiRuntime) -> Result<(), BootstrapError> {
     registry.register_function("AIAction_PlaySound", action_play_sound)?;
     registry.register_function("AIAction_MoveToEvent", action_move_to_event)?;
     registry.register_function("AIAction_LookAtEvent", action_look_at_event)?;
-    registry.register_function("AIAction_Stunned", |runtime, args| {
-        action_timed(runtime, args, TimedAction::Stunned)
-    })?;
+    registry.register_function("AIAction_Stunned", action_stunned)?;
     registry.register_function("AIAction_KickGrenade", |runtime, args| {
         action_extra(runtime, args, ExtraAction::KickGrenade, 1)
     })?;
@@ -122,28 +108,50 @@ fn action_extra(
     Ok(int_value(result))
 }
 
-/// Parses one timed action callback selected by its variant kind.
+/// Parses one duration-and-extra callback into a queued action.
 fn action_timed(
     runtime: &mut AiRuntime,
     arguments: &mut VmArguments<'_>,
-    kind: TimedAction,
+    build: impl FnOnce(f32, i32) -> AiAction,
 ) -> Result<Value, BootstrapError> {
     let duration_seconds = arg_float(runtime, arguments, 0)?;
     let extra = arg_int(runtime, arguments, 1)?;
-    let action = match kind {
-        TimedAction::FallFlat => AiAction::FallFlat {
-            duration_seconds,
-            extra,
-        },
-        TimedAction::Stunned => AiAction::Stunned {
-            duration_seconds,
-            extra,
-        },
-    };
 
-    runtime.state_mut().actions.push(action);
+    runtime
+        .state_mut()
+        .actions
+        .push(build(duration_seconds, extra));
 
     Ok(int_value(2))
+}
+
+/// Parses `AIAction_Stunned(duration, extra)`.
+fn action_stunned(
+    runtime: &mut AiRuntime,
+    arguments: &mut VmArguments<'_>,
+) -> Result<Value, BootstrapError> {
+    action_timed(runtime, arguments, |duration_seconds, extra| {
+        AiAction::Stunned {
+            duration_seconds,
+            extra,
+        }
+    })
+}
+
+/// Parses `AIAction_FallFlat(duration, extra)`.
+fn action_fall_flat(
+    runtime: &mut AiRuntime,
+    arguments: &mut VmArguments<'_>,
+) -> Result<Value, BootstrapError> {
+    let event_position = runtime.state().event_position;
+
+    action_timed(runtime, arguments, |duration_seconds, extra| {
+        AiAction::FallFlat {
+            duration_seconds,
+            extra,
+            event_position,
+        }
+    })
 }
 
 /// Parses `AIAction_Activate(task, run_mode, extra)`.

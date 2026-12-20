@@ -15,6 +15,7 @@ mod navigation;
 mod vehicles;
 
 pub use ai::AiAgent;
+pub(crate) use ai_combat::delay_ticks;
 pub use ai_combat::{
     AiCombatConfig, AiCombatState, AiMovementConfig, advance_evasive, deterministic_unit,
 };

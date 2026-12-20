@@ -12,7 +12,7 @@ mod flow_support;
 mod gameplay_fields;
 mod loader;
 mod movement;
-mod navigation;
+pub(crate) mod navigation;
 mod object_behaviors;
 mod object_defaults;
 mod objects;

@@ -9,6 +9,9 @@ use crate::systems::{
 };
 
 use super::ai_tasks::AiTaskTargets;
+use actions::{apply_fall_flat, apply_run_panicking};
+
+mod actions;
 
 /// Dispatches initial create and idle script events for active AI agents.
 pub(super) fn seed_ai_scripts(
@@ -130,6 +133,7 @@ fn apply_ai_action(
         }
         AiAction::MoveToEvent { event_position, .. } => {
             agent.clear_route();
+            agent.combat.panic_active = false;
             agent.clear_patrol_path();
             agent.set_destination(*event_position);
             enter_passive_patrol(agent);
@@ -141,11 +145,17 @@ fn apply_ai_action(
             target, aim_ticks, ..
         } => apply_fire_order(agent, navigation, targets, *aim_ticks, *target),
         AiAction::PlayAnimation { clip_id, .. } => agent.animation_clip_id = *clip_id,
-        AiAction::PlaySound { .. } => {}
-        AiAction::FallFlat { .. }
-        | AiAction::Stunned { .. }
-        | AiAction::KickGrenade { .. }
-        | AiAction::RunPanicking { .. } => {}
+        AiAction::FallFlat {
+            duration_seconds,
+            event_position,
+            ..
+        } => apply_fall_flat(agent, navigation, *duration_seconds, *event_position),
+        AiAction::RunPanicking {
+            threshold,
+            event_position,
+            ..
+        } => apply_run_panicking(agent, navigation, *threshold, *event_position),
+        AiAction::PlaySound { .. } | AiAction::Stunned { .. } | AiAction::KickGrenade { .. } => {}
     }
 }
 
@@ -165,6 +175,7 @@ fn apply_task_activation(
     }
 
     agent.clear_route();
+    agent.combat.panic_active = false;
     agent.clear_patrol_path();
     agent.activation_task_id = Some(task_id);
     agent.activation_position = Some(target.position);
@@ -187,6 +198,7 @@ fn apply_patrol_action(agent: &mut AiAgent, navigation: &NavigationGraph, path_i
     }
 
     agent.clear_route();
+    agent.combat.panic_active = false;
     agent.set_patrol_path(steps.to_vec());
     enter_passive_patrol(agent);
 }
@@ -197,14 +209,29 @@ fn apply_node_order(agent: &mut AiAgent, navigation: &NavigationGraph, node_id: 
         agent.patrol_nodes.push(node_id);
     }
 
+    agent.combat.panic_active = false;
+
+    let _ = install_node_route(agent, navigation, node_id, run);
+    enter_passive_patrol(agent);
+}
+
+/// Replaces the agent route with a resolved graph-node path and run/walk mode.
+fn install_node_route(
+    agent: &mut AiAgent,
+    navigation: &NavigationGraph,
+    node_id: i32,
+    run: bool,
+) -> bool {
     agent.clear_route();
     agent.clear_patrol_path();
 
-    if let Some((nodes, destination)) = resolve_route(agent, navigation, node_id) {
-        agent.set_route(nodes, destination, run);
-    }
+    let Some((nodes, destination)) = resolve_route(agent, navigation, node_id) else {
+        return false;
+    };
 
-    enter_passive_patrol(agent);
+    agent.set_route(nodes, destination, run);
+
+    true
 }
 
 /// Resolves a complete node route including a direct target when already at it.
@@ -236,6 +263,8 @@ fn enter_passive_patrol(agent: &mut AiAgent) {
 
 /// Enters idle state when the agent is neither dead nor engaged.
 fn enter_idle(agent: &mut AiAgent) {
+    agent.combat.panic_active = false;
+
     if agent.state != AiAgentState::Dead && agent.state != AiAgentState::Engage {
         agent.state = AiAgentState::Idle;
     }
@@ -243,6 +272,8 @@ fn enter_idle(agent: &mut AiAgent) {
 
 /// Enters engage state when the agent is alive.
 fn enter_engage(agent: &mut AiAgent) {
+    agent.combat.panic_active = false;
+
     if agent.state != AiAgentState::Dead {
         agent.state = AiAgentState::Engage;
     }
@@ -299,6 +330,10 @@ pub(super) fn advance_ai_order(
         return false;
     }
 
+    if agent.combat.prone_ticks_remaining > 0 {
+        agent.combat.prone_ticks_remaining -= 1;
+    }
+
     if let Some(position) = agent.fire_target_position {
         agent.face_point(position);
     } else if let Some(node_id) = agent.fire_target_node
@@ -325,6 +360,7 @@ pub(super) fn advance_ai_order(
     };
     let Some(position) = navigation.node_position(agent.graph_id, node_id) else {
         agent.clear_route();
+        agent.combat.panic_active = false;
         agent.destination = None;
 
         return agent.advance_order(delta_seconds, world);
@@ -393,6 +429,7 @@ fn advance_route_progress(
 
     if remaining > ROUTE_ARRIVAL_DISTANCE {
         agent.clear_route();
+        agent.combat.panic_active = false;
         agent.clear_patrol_path();
 
         return;
@@ -407,6 +444,7 @@ fn advance_route_progress(
     }
 
     agent.clear_route();
+    agent.combat.panic_active = false;
 
     if agent.state == AiAgentState::Patrol && agent.current_patrol_step().is_some() {
         agent.advance_patrol_step();

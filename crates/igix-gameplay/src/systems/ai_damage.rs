@@ -41,6 +41,8 @@ impl AiAgent {
     pub fn enter_dead(&mut self) {
         self.state = AiAgentState::Dead;
         self.ready_to_fire = false;
+        self.combat.prone_ticks_remaining = 0;
+        self.combat.panic_active = false;
         self.clear_route();
 
         if self.death_animation_id >= 0 {

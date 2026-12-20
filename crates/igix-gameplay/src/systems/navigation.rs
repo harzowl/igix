@@ -126,6 +126,33 @@ impl NavigationGraph {
         self.graph(task_id)?.route_hops(from, to)
     }
 
+    /// Reports whether the nearest non-view node to a local position is a stair node.
+    #[must_use]
+    pub fn position_is_stair(&self, task_id: i32, position: WorldVector) -> bool {
+        self.graph(task_id)
+            .and_then(|graph| {
+                self.nearest_node(task_id, position, false)
+                    .and_then(|node_id| graph.node(node_id))
+            })
+            .is_some_and(|node| node.criteria.stair)
+    }
+
+    /// Selects a reachable non-view node beyond `threshold` from an event position.
+    #[must_use]
+    pub fn panic_node(
+        &self,
+        task_id: i32,
+        position: WorldVector,
+        event_position: WorldVector,
+        threshold: f64,
+    ) -> Option<i32> {
+        let threshold = threshold.max(0.0);
+
+        self.select_route_node(task_id, position, event_position, true, |_, from_event| {
+            from_event > threshold
+        })
+    }
+
     /// Selects a reachable non-view cover node near the agent avoiding the threat.
     #[must_use]
     pub fn cover_node(
@@ -135,28 +162,47 @@ impl NavigationGraph {
         threat_position: WorldVector,
         max_distance: f64,
     ) -> Option<i32> {
+        let max_distance = max_distance.max(0.0);
+
+        self.select_route_node(
+            task_id,
+            position,
+            threat_position,
+            false,
+            |from_agent, _| from_agent <= max_distance,
+        )
+    }
+
+    /// Finds the reachable non-view node with the best threat-distance score.
+    fn select_route_node(
+        &self,
+        task_id: i32,
+        position: WorldVector,
+        threat_position: WorldVector,
+        exclude_nearest: bool,
+        eligible: impl Fn(f64, f64) -> bool,
+    ) -> Option<i32> {
         let graph = self.graph(task_id)?;
         let nearest = self.nearest_node(task_id, position, false)?;
         let mut best: Option<(i32, f64)> = None;
 
         for node in graph.nodes() {
-            if node.criteria.view {
+            if node.criteria.view || (exclude_nearest && node.id == nearest) {
                 continue;
             }
 
             let point = graph.node_world_raw(node.id)?;
             let candidate = self.local_position(point);
             let from_agent = candidate.minus(position).length();
-
-            if from_agent <= 1.0e-4 || from_agent > max_distance.max(0.0) {
-                continue;
-            }
-
-            if self.route_hops(task_id, nearest, node.id).is_none() {
-                continue;
-            }
-
             let from_threat = candidate.minus(threat_position).length();
+
+            if from_agent <= 1.0e-4
+                || !eligible(from_agent, from_threat)
+                || self.route_hops(task_id, nearest, node.id).is_none()
+            {
+                continue;
+            }
+
             let score = from_threat - from_agent * 0.1;
 
             if best.is_none_or(|(_, previous)| score > previous) {
