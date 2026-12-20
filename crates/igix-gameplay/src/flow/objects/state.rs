@@ -3,10 +3,8 @@
 use crate::mission::task_state;
 
 use super::super::state::FlowTask;
-use super::elevator::ElevatorState;
-use super::guard::GuardGeneratorState;
-use super::presentation::ObjectPresentation;
-use super::scamera::ScameraState;
+use super::{area::AreaState, elevator::ElevatorState, guard::GuardGeneratorState};
+use super::{presentation::ObjectPresentation, scamera::ScameraState};
 
 /// Internal timers and interpolation state for one object task instance.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -51,6 +49,12 @@ pub(in crate::flow) enum ObjectBehavior {
     /// No native behavior state attached.
     #[default]
     None,
+
+    /// Loaded oriented volume and criteria state.
+    Area {
+        /// Area geometry and criteria mask.
+        state: AreaState,
+    },
 
     /// Elevator spline travel state.
     Elevator {

@@ -4,6 +4,7 @@ mod ai;
 mod ai_agents;
 mod ai_events;
 mod ai_tasks;
+mod areas;
 mod combat;
 mod missions;
 mod objects;
@@ -370,6 +371,7 @@ impl GameplaySession {
         }
 
         self.update_scamera_detection(player.camera.position, world)?;
+        self.publish_area_occupants();
 
         let (_outcome, transitions) = self.flow.advance(delta)?;
         self.handle_object_events()?;

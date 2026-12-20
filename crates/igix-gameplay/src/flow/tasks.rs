@@ -2,6 +2,7 @@
 
 use crate::error::GameplayError;
 
+use super::objects::ObjectBehavior;
 use super::runtime::MissionFlowRuntime;
 use super::state::FlowTask;
 use super::state::ticks_from_seconds;
@@ -265,14 +266,14 @@ impl MissionFlowRuntime {
         Ok(())
     }
 
-    /// Exposes `AreaActivate` boolean activity condition as `nActive`.
+    /// Counts matching humans and vehicles inside one loaded `AreaActivate` box.
     pub(super) fn step_area(&mut self, index: usize) -> Result<(), GameplayError> {
-        let active = self.tasks[index]
-            .expressions
-            .iter()
-            .any(|_| self.task_flag(index, "Condition"))
-            || self.task_flag(index, "nActive");
-        let amount = i64::from(active);
+        let amount = match &self.tasks[index].object.behavior {
+            ObjectBehavior::Area { state } => {
+                state.count_active(&self.area_humans, &self.area_vehicles)
+            }
+            _ => 0,
+        };
 
         self.tasks[index]
             .integers

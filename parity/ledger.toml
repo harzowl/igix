@@ -2314,7 +2314,7 @@ id = "gameplay.mission.flow_runtime"
 title = "Data-driven mission flow runtime"
 area = "gameplay"
 status = "provisional"
-summary = "Run LevelFlow, LevelTimer, StatusMessage, CutScene, ConditionalContainer, DefineComputerObjective, EditVariable and AreaActivate tasks from parsed expressions evaluated through the generic QVM script runtime with task-local symbol scopes, declared EditVariable initial/Add/Sub fields, grouped declared computer-objective complete/failed fields and resource labels, real-delta task timing, completion/failure outcomes, HUD snapshots and full restart reset."
+summary = "Run LevelFlow, LevelTimer, StatusMessage, CutScene, ConditionalContainer, DefineComputerObjective, EditVariable and AreaActivate tasks from parsed expressions evaluated through the generic QVM script runtime with task-local symbol scopes, declared EditVariable initial/Add/Sub fields, grouped declared computer-objective complete/failed fields and resource labels, loaded AreaActivate oriented-box geometry and criteria counting, real-delta task timing, completion/failure outcomes, HUD snapshots and full restart reset."
 source_refs = ["research:164", "decision:172", "decision:177", "issue:227"]
 implementation = [
   "crates/igix-gameplay/src/flow/runtime.rs",
@@ -2335,11 +2335,14 @@ tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/flow/commands.rs::tests::game_commands_update_flow_script_state" },
   { tier = "unit", reference = "crates/igix-gameplay/src/flow/commands.rs::tests::ui_commands_update_flow_script_state" },
   { tier = "unit", reference = "crates/igix-gameplay/src/flow/commands.rs::tests::flow_queries_reflect_host_state" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/flow_areas.rs::flow_areas_use_loaded_geometry_rotation_and_criteria" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/flow_areas.rs::flow_areas_fail_closed_on_unknown_criteria" },
+  { tier = "corpus", reference = "crates/igix-gameplay/src/host/objects/tests.rs::retail_level1_area_activations_count_loaded_occupants" },
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_objects.rs::retail_level1_objectives_use_declared_resource_labels" },
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus.rs::all_location_missions_load_and_dispatch_ai_events" },
 ]
 provisional_notes = [
-  "Full cinematic presentation and subtitle rendering remain deferred; flow expressions evaluate through the generic script runtime and task-local symbol scopes, native task-state schemas initialize and publish task symbols for all mission instances, flow/UI commands are native expression handlers with recovered return values and flow-script state, and canonical task names/field expressions, declared EditVariable initial/Add/Sub behavior, grouped computer-objective complete/failed fields with loaded resource labels, edge-triggered container actions, standard script constants, real-delta timer/variable scaling and outcome/restart behavior are implemented data-driven.",
+  "Full cinematic presentation and subtitle rendering remain deferred; flow expressions evaluate through the generic script runtime and task-local symbol scopes, native task-state schemas initialize and publish task symbols for all mission instances, flow/UI commands are native expression handlers with recovered return values and flow-script state, and canonical task names/field expressions, declared EditVariable initial/Add/Sub behavior, grouped computer-objective complete/failed fields with loaded resource labels, loaded AreaActivate oriented boxes with criteria counting of host-fed player/actor/vehicle occupants, edge-triggered container actions, standard script constants, real-delta timer/variable scaling and outcome/restart behavior are implemented data-driven.",
 ]
 
 [[capability]]

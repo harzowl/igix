@@ -5,38 +5,24 @@ use igix_task::Scalar;
 
 use crate::flow::{FlowObjective, MissionFlowOutcome, MissionFlowRuntime, MissionFlowTransition};
 use crate::mission::project_mission_gameplay;
-use crate::tests::fixtures::{FixtureArg, declaration_args, int, manifest_args, recorded, text};
-
-fn declare(type_name: &str, fields: &[(&str, &str)]) -> RecordedCall {
-    recorded(
-        "Task_DeclareParameters",
-        &declaration_args(type_name, fields),
-    )
-}
-
-fn task(task_id: i32, type_name: &str, script_name: &str, values: &[FixtureArg]) -> RecordedCall {
-    let mut args = vec![int(task_id), text(type_name), text(script_name)];
-
-    args.extend_from_slice(values);
-
-    recorded("Task_New", &args)
-}
+use crate::tests::fixtures::{int, manifest_args, recorded, text};
+use crate::tests::flow_support::{flow_declaration, flow_task_record};
 
 fn flow_declarations() -> Vec<RecordedCall> {
     vec![
-        declare("LevelTimer", &[("On", "VarString"), ("Reset", "VarString")]),
-        declare("StatusMessage", &[("Send", "VarString")]),
-        declare("CutScene", &[("Run", "VarString"), ("Reset", "VarString")]),
-        declare("ConditionalContainer", &[("Condition", "VarString")]),
-        declare(
+        flow_declaration("LevelTimer", &[("On", "VarString"), ("Reset", "VarString")]),
+        flow_declaration("StatusMessage", &[("Send", "VarString")]),
+        flow_declaration("CutScene", &[("Run", "VarString"), ("Reset", "VarString")]),
+        flow_declaration("ConditionalContainer", &[("Condition", "VarString")]),
+        flow_declaration(
             "DefineComputerObjective",
             &[
                 ("Objective 1 Complete", "VarString"),
                 ("Objective 1 Failed", "VarString"),
             ],
         ),
-        declare("EditVariable", &[("Add", "VarString")]),
-        declare(
+        flow_declaration("EditVariable", &[("Add", "VarString")]),
+        flow_declaration(
             "LevelFlow",
             &[("Complete", "VarString"), ("Failed", "VarString")],
         ),
@@ -45,33 +31,33 @@ fn flow_declarations() -> Vec<RecordedCall> {
 
 fn flow_tasks() -> Vec<RecordedCall> {
     vec![
-        task(1, "LevelTimer", "Timer_1", &[text("TRUE"), text("FALSE")]),
-        task(
+        flow_task_record(1, "LevelTimer", "Timer_1", &[text("TRUE"), text("FALSE")]),
+        flow_task_record(
             2,
             "StatusMessage",
             "StatusMessage_2",
             &[text("LevelTimer_1.nTick == 2")],
         ),
-        task(
+        flow_task_record(
             3,
             "CutScene",
             "CutScene_3",
             &[text("LevelTimer_1.nTick < 4"), text("FALSE")],
         ),
-        task(
+        flow_task_record(
             4,
             "ConditionalContainer",
             "Container_1",
             &[text("LevelTimer_1.nTick > 0")],
         ),
-        task(
+        flow_task_record(
             5,
             "DefineComputerObjective",
             "Objectives_1",
             &[text("LevelTimer_1.nTick >= 2"), text("external.failed")],
         ),
-        task(6, "EditVariable", "EditVariable_6", &[text("1")]),
-        task(
+        flow_task_record(6, "EditVariable", "EditVariable_6", &[text("1")]),
+        flow_task_record(
             7,
             "LevelFlow",
             "Flow_1",
@@ -210,7 +196,7 @@ fn flow_advance_scales_timers_and_edit_variables_by_real_delta() {
 fn loaded_field_calls() -> Vec<RecordedCall> {
     vec![
         recorded("DefineMission", &manifest_args()),
-        declare(
+        flow_declaration(
             "EditVariable",
             &[
                 ("Initial value", "Int32"),
@@ -218,7 +204,7 @@ fn loaded_field_calls() -> Vec<RecordedCall> {
                 ("Sub", "VarString"),
             ],
         ),
-        declare(
+        flow_declaration(
             "DefineComputerObjective",
             &[
                 ("Objectives Valid", "VarString"),
@@ -232,13 +218,13 @@ fn loaded_field_calls() -> Vec<RecordedCall> {
                 ("Objective 2 Failed Expression", "VarString"),
             ],
         ),
-        task(
+        flow_task_record(
             20,
             "EditVariable",
             "EditVariable_20",
             &[int(5), text("external.add"), text("external.sub")],
         ),
-        task(
+        flow_task_record(
             21,
             "DefineComputerObjective",
             "Objectives_21",
@@ -306,9 +292,9 @@ fn flow_groups_declared_computer_objectives() {
 fn command_flow_calls() -> Vec<RecordedCall> {
     vec![
         recorded("DefineMission", &manifest_args()),
-        declare("LevelTimer", &[("On", "VarString"), ("Reset", "VarString")]),
-        declare("StatusMessage", &[("Send", "VarString")]),
-        declare(
+        flow_declaration("LevelTimer", &[("On", "VarString"), ("Reset", "VarString")]),
+        flow_declaration("StatusMessage", &[("Send", "VarString")]),
+        flow_declaration(
             "ConditionalContainer",
             &[
                 ("Condition", "VarString"),
@@ -316,14 +302,14 @@ fn command_flow_calls() -> Vec<RecordedCall> {
                 ("Run at stop", "VarString"),
             ],
         ),
-        task(1, "LevelTimer", "", &[text("TRUE"), text("FALSE")]),
-        task(
+        flow_task_record(1, "LevelTimer", "", &[text("TRUE"), text("FALSE")]),
+        flow_task_record(
             2,
             "StatusMessage",
             "",
             &[text("LevelTimer_1.nTick == 2*GAME_FREQUENCY")],
         ),
-        task(
+        flow_task_record(
             3,
             "ConditionalContainer",
             "",

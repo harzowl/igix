@@ -21,8 +21,8 @@ use super::state::{
 };
 use super::tasks::initialize_task_defaults;
 use super::types::{
-    FlowObjective, FlowStatusMessage, FlowTimer, MissionFlowOutcome, MissionFlowTransition,
-    MissionObjectEvent,
+    AreaHuman, FlowObjective, FlowStatusMessage, FlowTimer, MissionFlowOutcome,
+    MissionFlowTransition, MissionObjectEvent,
 };
 use crate::coords::mission_origin_engine;
 
@@ -70,6 +70,12 @@ pub struct MissionFlowRuntime {
 
     /// Native object events emitted during the latest advance calls.
     pub(super) object_events: Vec<MissionObjectEvent>,
+
+    /// Living human candidates supplied for `AreaActivate` counting.
+    pub(super) area_humans: Vec<AreaHuman>,
+
+    /// Vehicle candidates supplied for `AreaActivate` counting.
+    pub(super) area_vehicles: Vec<WorldVector>,
 }
 
 impl MissionFlowRuntime {
@@ -120,6 +126,8 @@ impl MissionFlowRuntime {
             origin_engine,
             scamera_observer: None,
             object_events: Vec::new(),
+            area_humans: Vec::new(),
+            area_vehicles: Vec::new(),
         })
     }
 
@@ -165,7 +173,7 @@ impl MissionFlowRuntime {
 
         initialize_task_defaults(&mut task);
         initialize_task_state(&mut task);
-        initialize_behavior(&mut task, record, data, self.origin_engine);
+        initialize_behavior(&mut task, record, data, self.origin_engine)?;
         task.initial_flags = task.flags.clone();
         task.initial_integers = task.integers.clone();
         task.initial_reals = task.reals.clone();

@@ -6,6 +6,8 @@ mod collision;
 mod definitions;
 pub(crate) mod fixtures;
 mod flow;
+mod flow_areas;
+mod flow_support;
 mod gameplay_fields;
 mod loader;
 mod movement;
