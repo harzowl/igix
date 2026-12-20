@@ -9,6 +9,7 @@
 //! and projects mission task records into typed declared fields classified by
 //! gameplay family.
 
+pub(crate) mod coords;
 pub mod definitions;
 mod error;
 pub mod flow;

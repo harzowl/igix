@@ -7,10 +7,11 @@ mod train;
 #[cfg(test)]
 mod tests;
 
-use std::collections::HashMap;
-
 use igix_core::RawPosition;
-use igix_mission::{MissionData, ObjectPosition, OrientationAngles, StaticModelKind};
+use igix_mission::{
+    MissionData, ObjectPosition, OrientationAngles, StaticModelKind, TaskTree,
+    ordered_spline_waypoints,
+};
 
 use crate::model::PlacementKind;
 
@@ -39,6 +40,7 @@ pub(crate) struct StaticObjectInstance {
 
 /// Collects regular static model instances from typed mission records.
 pub(crate) fn collect_instances(mission: &MissionData) -> Vec<StaticObjectInstance> {
+    let tree = TaskTree::build(&mission.raw_tasks);
     let mut instances = Vec::new();
 
     collect_fences(mission, &mut instances);
@@ -46,15 +48,25 @@ pub(crate) fn collect_instances(mission: &MissionData) -> Vec<StaticObjectInstan
     collect_terminals(mission, &mut instances);
     collect_explode_objects(mission, &mut instances);
     collect_security_cameras(mission, &mut instances);
-    collect_static_models(mission, &mut instances);
+    collect_static_models(mission, &tree, &mut instances);
 
     instances
 }
 
 /// Collects additional static model-family placements with usable model stems.
-fn collect_static_models(mission: &MissionData, instances: &mut Vec<StaticObjectInstance>) {
+fn collect_static_models(
+    mission: &MissionData,
+    tree: &TaskTree,
+    instances: &mut Vec<StaticObjectInstance>,
+) {
     for record in &mission.static_models {
-        if !usable_model(&record.model) {
+        if !usable_model(&record.model)
+            || tree.has_ancestor_type(
+                &mission.raw_tasks,
+                record.header.raw_task_index,
+                "GuardGenerator",
+            )
+        {
             continue;
         }
 
@@ -304,22 +316,11 @@ pub(crate) fn collect_wires(mission: &MissionData) -> Vec<WireSpec> {
 
 /// Collects spline segment specifications from waypoint children in task order.
 pub(crate) fn collect_spline_segments(mission: &MissionData) -> Vec<SplineSegmentSpec> {
-    let tree = crate::task_tree::build_task_tree(&mission.raw_tasks);
-    let waypoints: HashMap<usize, &igix_mission::SplineObjWaypointRecord> = mission
-        .spline_waypoints
-        .iter()
-        .map(|waypoint| (waypoint.header.raw_task_index, waypoint))
-        .collect();
+    let tree = TaskTree::build(&mission.raw_tasks);
     let mut segments = Vec::new();
 
     for spline in &mission.spline_objects {
-        let Some(children) = tree.children.get(spline.header.raw_task_index) else {
-            continue;
-        };
-        let ordered: Vec<&igix_mission::SplineObjWaypointRecord> = children
-            .iter()
-            .filter_map(|index| waypoints.get(index).copied())
-            .collect();
+        let ordered = ordered_spline_waypoints(mission, &tree, spline.header.raw_task_index);
 
         for pair in ordered.windows(2) {
             let (previous, current) = (pair[0], pair[1]);

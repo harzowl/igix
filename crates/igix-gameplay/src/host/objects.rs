@@ -1,0 +1,170 @@
+//! Object subsystem, guard spawn and AI perception advancement helpers.
+
+use crate::error::GameplayError;
+use crate::flow::MissionObjectEvent;
+use crate::player::{CollisionWorld, WorldVector};
+use crate::systems::{AiAgentState, AiScriptEventType};
+
+use super::GameplaySession;
+use super::ai::seed_agent_script;
+
+impl GameplaySession {
+    /// Sets the current observer and line-of-sight results for security cameras.
+    pub(super) fn update_scamera_detection(
+        &mut self,
+        observer: WorldVector,
+        world: &CollisionWorld,
+    ) -> Result<(), GameplayError> {
+        self.flow.set_scamera_observer(Some(observer));
+
+        let poses = self.flow.scamera_poses();
+
+        for pose in poses {
+            let clear = world.is_empty() || world.segment_hit(pose.position, observer).is_none();
+
+            self.flow.set_scamera_line_of_sight(pose.task_id, clear)?;
+        }
+
+        Ok(())
+    }
+
+    /// Spawns guards requested by generator events and seeds their scripts.
+    pub(super) fn handle_object_events(&mut self) -> Result<(), GameplayError> {
+        let events = self.flow.drain_object_events();
+
+        for event in events {
+            match event {
+                MissionObjectEvent::GuardSpawned {
+                    generator_task_id,
+                    template_ai_task_id,
+                    instance_id,
+                    ..
+                } => self.spawn_guard(generator_task_id, template_ai_task_id, instance_id)?,
+                MissionObjectEvent::ElevatorArrived { .. } => {}
+            }
+        }
+
+        Ok(())
+    }
+
+    /// Activates one template agent slot for a generator spawn event.
+    fn spawn_guard(
+        &mut self,
+        generator_task_id: i32,
+        template_ai_task_id: i32,
+        instance_id: u64,
+    ) -> Result<(), GameplayError> {
+        let Some(index) = self
+            .mission
+            .human_ai
+            .iter()
+            .position(|record| record.header.task_id == template_ai_task_id)
+        else {
+            return Ok(());
+        };
+        let Some(template) = self.ai_templates.get(index).cloned() else {
+            return Ok(());
+        };
+        let mut agent = template;
+
+        agent.activate();
+
+        seed_agent_script(&mut agent, &mut self.ai_scripts, index)?;
+
+        if let Some(slot) = self.ai.get_mut(index) {
+            *slot = agent;
+        }
+
+        self.guard_spawns
+            .insert(generator_task_id, (index, instance_id));
+
+        Ok(())
+    }
+
+    /// Reports dead spawned guards back to their owning generators.
+    pub(super) fn reconcile_guard_deaths(&mut self) -> Result<(), GameplayError> {
+        let dead: Vec<(i32, usize, u64)> = self
+            .guard_spawns
+            .iter()
+            .filter_map(|(&generator, &(index, instance))| {
+                self.ai
+                    .get(index)
+                    .is_some_and(|agent| agent.state == AiAgentState::Dead)
+                    .then_some((generator, index, instance))
+            })
+            .collect();
+
+        for (generator, _, instance) in dead {
+            self.guard_spawns.remove(&generator);
+            self.flow.report_guard_dead(generator, Some(instance))?;
+        }
+
+        Ok(())
+    }
+
+    /// Advances AI perception, script event dispatch and movement orders.
+    pub(super) fn advance_ai(
+        &mut self,
+        player_eye: WorldVector,
+        delta_seconds: f64,
+        world: &CollisionWorld,
+    ) -> Result<(), GameplayError> {
+        let tick = self.flow.tick();
+        let player_team = self
+            .mission
+            .human_players
+            .first()
+            .map_or(0, |human| human.team);
+        let player_feet = self.player.position();
+        let mut notifications = Vec::new();
+
+        for index in 0..self.ai.len() {
+            if self.ai[index].state == AiAgentState::Dead {
+                continue;
+            }
+
+            let old_state = self.ai[index].state;
+            let agent_eye = self.ai[index]
+                .position
+                .offset_by(WorldVector::new(0.0, 1.5, 0.0));
+            let has_los = world.is_empty() || world.segment_hit(agent_eye, player_eye).is_none();
+            let candidate = (0, player_team, player_feet, has_los);
+            let agent = &mut self.ai[index];
+
+            let _ = agent.perceive([&candidate], tick);
+            let _ = agent.advance_order(delta_seconds, world);
+
+            if !matches!(old_state, AiAgentState::Alert | AiAgentState::Engage) {
+                match agent.state {
+                    AiAgentState::Engage => {
+                        notifications.push((index, AiScriptEventType::EnemyDetection));
+                    }
+                    AiAgentState::Alert => {
+                        notifications.push((index, AiScriptEventType::Alert));
+                    }
+                    _ => {}
+                }
+            }
+        }
+
+        for (index, event_type) in notifications {
+            let _ = self.dispatch_ai_event(index, event_type, player_eye)?;
+        }
+
+        Ok(())
+    }
+
+    /// Publishes script-visible HumanAI detection state from agent behaviour.
+    pub(super) fn sync_ai_detection(&mut self) -> Result<(), GameplayError> {
+        for (index, record) in self.mission.human_ai.iter().enumerate() {
+            let detecting = self.ai.get(index).is_some_and(|agent| {
+                matches!(agent.state, AiAgentState::Alert | AiAgentState::Engage)
+            });
+
+            self.flow
+                .set_task_flag("HumanAI", record.header.task_id, "isDetection", detecting)?;
+        }
+
+        Ok(())
+    }
+}

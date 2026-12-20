@@ -1,7 +1,15 @@
 //! Object task-state initialization, expression updates and interaction events.
 
+pub(in crate::flow) mod api;
+mod elevator;
 mod events;
+mod guard;
+mod init;
+mod scamera;
+mod special_steps;
+mod spline;
 mod state;
 mod steps;
 
+pub(in crate::flow) use init::initialize_behavior;
 pub(in crate::flow) use state::{ObjectState, initialize_task_state};

@@ -22,7 +22,6 @@ mod scene_markers;
 mod sky;
 mod spawn;
 mod static_objects;
-mod task_tree;
 mod terrain;
 mod texture;
 mod viewmodel;

@@ -313,6 +313,7 @@ fn extracts_character_vehicle_holder_and_train_families() {
         Some(CharacterRig {
             skeleton_id: 1,
             stand_animation: 2,
+            team: 1,
         })
     );
     assert_eq!(

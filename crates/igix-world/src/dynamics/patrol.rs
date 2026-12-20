@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use igix_mission::{MissionData, PatrolPathCommandRecord};
 
 use crate::geometry::SceneTransform;
-use crate::task_tree::{TaskTree, build_task_tree};
+use igix_mission::TaskTree;
 
 use super::PatrolBehavior;
 
@@ -53,7 +53,7 @@ impl<'a> PatrolLookup<'a> {
             .collect();
 
         Self {
-            tree: build_task_tree(&mission.raw_tasks),
+            tree: TaskTree::build(&mission.raw_tasks),
             path_indices,
             commands,
             ai_indices,
@@ -117,11 +117,7 @@ struct PatrolCollect<'a> {
 impl PatrolCollect<'_> {
     /// Visits all direct and nested children of one task index.
     fn visit_children(&mut self, parent: usize) {
-        let Some(children) = self.tree.children.get(parent) else {
-            return;
-        };
-
-        for &child in children {
+        for &child in self.tree.children(parent) {
             if self.ai_indices.contains(&child) {
                 self.has_ai = true;
             }
@@ -136,11 +132,7 @@ impl PatrolCollect<'_> {
 
     /// Collects direct command children of one patrol path container.
     fn collect_path_commands(&mut self, path: usize) {
-        let Some(children) = self.tree.children.get(path) else {
-            return;
-        };
-
-        for &child in children {
+        for &child in self.tree.children(path) {
             if let Some(command) = self.commands.get(&child) {
                 self.commands_found.push(command.command);
             }

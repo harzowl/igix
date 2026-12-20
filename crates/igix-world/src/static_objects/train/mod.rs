@@ -11,11 +11,10 @@ mod tests;
 use std::collections::HashMap;
 
 use igix_core::EnginePosition;
-use igix_mission::{MissionData, SplineObjRecord, SplineObjWaypointRecord, TrainRecord};
+use igix_mission::{MissionData, SplineObjRecord, SplineObjWaypointRecord, TaskTree, TrainRecord};
 
 use super::{StaticObjectInstance, usable_model};
 use crate::model::{ModelMesh, PlacementKind};
-use crate::task_tree::{TaskTree, build_task_tree};
 
 use place::place_car;
 pub(crate) use plan::TrainConsistPlan;
@@ -112,8 +111,7 @@ impl<'a> TrainLookup<'a> {
         let &spline_index = self.splines_by_id.get(&railroad_task_id)?;
         let spline = self.splines.get(&spline_index)?;
         let ordered: Vec<&SplineObjWaypointRecord> = tree
-            .children
-            .get(spline_index)?
+            .children(spline_index)
             .iter()
             .filter_map(|child| self.waypoints.get(child).copied())
             .collect();
@@ -123,7 +121,8 @@ impl<'a> TrainLookup<'a> {
 
     /// Reports whether one raw task is a child carriage of another train.
     fn has_train_parent(&self, tree: &TaskTree, raw_task_index: usize) -> bool {
-        tree.parent[raw_task_index].is_some_and(|parent| self.trains.contains_key(&parent))
+        tree.parent(raw_task_index)
+            .is_some_and(|parent| self.trains.contains_key(&parent))
     }
 }
 
@@ -133,7 +132,7 @@ pub(crate) fn collect_train_instances(
     geometry: &HashMap<String, TrainGeometry>,
     origin_engine: EnginePosition,
 ) -> (Vec<StaticObjectInstance>, Vec<TrainConsistPlan>) {
-    let tree = build_task_tree(&mission.raw_tasks);
+    let tree = TaskTree::build(&mission.raw_tasks);
     let lookup = TrainLookup::new(mission);
     let mut paths: HashMap<i32, Option<RailPath>> = HashMap::new();
     let mut instances = Vec::new();
@@ -289,8 +288,8 @@ fn collect_consist(
 
     consist.push(train.clone());
 
-    if let Some(children) = tree.children.get(raw_task_index) {
-        for &child in children {
+    {
+        for &child in tree.children(raw_task_index) {
             if lookup.trains.contains_key(&child) {
                 collect_consist(child, lookup, tree, consist);
             }

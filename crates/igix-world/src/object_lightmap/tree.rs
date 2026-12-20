@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use igix_mission::{MissionData, RawTask};
+use igix_mission::{MissionData, RawTask, TaskTree};
 use igix_qvm::Value;
 
 use crate::model::MtpCatalog;
@@ -29,8 +29,6 @@ pub(super) struct RefSlot {
 
 /// Attachment child model paired with its original `ATTA` record index.
 type IndexedAttachment = (usize, String);
-
-pub(super) use crate::task_tree::{TaskTree, build_task_tree};
 
 /// Finds the first model stem argument of a raw task from the MTP name set.
 pub(super) fn task_model(task: &RawTask, catalog: &MtpCatalog) -> Option<String> {
@@ -67,10 +65,8 @@ pub(super) fn layout_lightmap_set(
 
     let mut descendants = Vec::new();
 
-    if let Some(owner_children) = tree.children.get(*owner_raw) {
-        for &child in owner_children {
-            collect_descendants(child, &tree.children, &mut descendants);
-        }
+    for &child in tree.children(*owner_raw) {
+        collect_descendants(child, tree, &mut descendants);
     }
 
     for raw_task in descendants {
@@ -147,13 +143,11 @@ fn emit_task_models(emitter: &mut RefEmitter<'_, '_>, raw_task: usize, models: &
 }
 
 /// Collects one raw task subtree in pre-order.
-fn collect_descendants(index: usize, children: &[Vec<usize>], out: &mut Vec<usize>) {
+fn collect_descendants(index: usize, tree: &TaskTree, out: &mut Vec<usize>) {
     out.push(index);
 
-    if let Some(task_children) = children.get(index) {
-        for &child in task_children {
-            collect_descendants(child, children, out);
-        }
+    for &child in tree.children(index) {
+        collect_descendants(child, tree, out);
     }
 }
 

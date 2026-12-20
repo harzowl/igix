@@ -429,6 +429,7 @@ fn view_model_meshes(
         CharacterRig {
             skeleton_id: HUMAN_VIEW_SKELETON_ID,
             stand_animation: clip_id,
+            team: 0,
         },
     );
 

@@ -13,6 +13,68 @@ pub(crate) fn task_state_fields(type_name: &str) -> Option<&'static [&'static st
         .or_else(|| ui_state_fields(type_name))
 }
 
+/// State fields owned by doors.
+const DOOR_FIELDS: &[&str] = &[
+    "isClosed",
+    "isLastClosed",
+    "isLastOpen",
+    "isLocked",
+    "isOpen",
+    "isPicked",
+    "nDoorOpenTicks",
+];
+
+/// State fields owned by elevator task instances.
+const ELEVATOR_FIELDS: &[&str] = &[
+    "isMoving",
+    "isStart",
+    "isStop",
+    "isWantedFloor0",
+    "isWantedFloor1",
+    "isWantedFloor2",
+    "isWantedFloor3",
+    "isWantedFloor4",
+    "isWantedFloor5",
+    "isWantedFloor6",
+    "isWantedFloor7",
+    "isWantedFloor8",
+    "isWantedFloor9",
+    "nInactive",
+    "nWantedFloor",
+    "vFloor",
+    "vLastFloor",
+];
+
+/// State fields shared by generic TBA variants.
+const GENERIC_TBA_FIELDS: &[&str] = &[
+    "isExploded",
+    "isFinished",
+    "isFinishedThisTick",
+    "isInUse",
+    "isLastInUse",
+    "isOn",
+];
+
+/// State fields owned by switches.
+const SWITCH_FIELDS: &[&str] = &[
+    "isDestroyed",
+    "isLastDestroyed",
+    "isLastOn",
+    "isLastPressed",
+    "isOn",
+    "isPressed",
+];
+
+/// State fields owned by terminals and camera controls.
+const TERMINAL_FIELDS: &[&str] = &[
+    "isExploded",
+    "isHacked",
+    "isHackedThisTick",
+    "isInUse",
+    "isLastInUse",
+    "isOn",
+];
+
 /// Returns state fields for mission-flow and container task types.
 fn flow_state_fields(type_name: &str) -> Option<&'static [&'static str]> {
     let fields: &'static [&'static str] = match type_name {
@@ -50,30 +112,9 @@ fn simple_state_fields(type_name: &str) -> Option<&'static [&'static str]> {
 /// Returns state fields for world-object, vehicle and mechanism task types.
 fn object_state_fields(type_name: &str) -> Option<&'static [&'static str]> {
     let fields: &'static [&'static str] = match type_name {
-        "Door" => &[
-            "isClosed",
-            "isLastClosed",
-            "isLastOpen",
-            "isLocked",
-            "isOpen",
-            "isPicked",
-            "nDoorOpenTicks",
-        ],
-        "Elevator" => &[
-            "isMoving",
-            "nInactive",
-            "nWantedFloor",
-            "vFloor",
-            "vLastFloor",
-        ],
-        "GenericTBA" | "PlaceExplosiveTBA" => &[
-            "isExploded",
-            "isFinished",
-            "isFinishedThisTick",
-            "isInUse",
-            "isLastInUse",
-            "isOn",
-        ],
+        "Door" => DOOR_FIELDS,
+        "Elevator" => ELEVATOR_FIELDS,
+        "GenericTBA" | "PlaceExplosiveTBA" => GENERIC_TBA_FIELDS,
         "GuardGenerator" => &["isOn", "isSpawned", "nSpawns"],
         "SCamera" => &[
             "isDetection",
@@ -82,22 +123,8 @@ fn object_state_fields(type_name: &str) -> Option<&'static [&'static str]> {
             "nDetectionTime",
         ],
         "SCameraControl" => &["isDetection", "isExploded", "isOn"],
-        "Switch" => &[
-            "isDestroyed",
-            "isLastDestroyed",
-            "isLastOn",
-            "isLastPressed",
-            "isOn",
-            "isPressed",
-        ],
-        "Terminal" => &[
-            "isExploded",
-            "isHacked",
-            "isHackedThisTick",
-            "isInUse",
-            "isLastInUse",
-            "isOn",
-        ],
+        "Switch" => SWITCH_FIELDS,
+        "Terminal" => TERMINAL_FIELDS,
         _ => return None,
     };
 
@@ -129,4 +156,9 @@ fn ui_state_fields(type_name: &str) -> Option<&'static [&'static str]> {
     };
 
     Some(fields)
+}
+
+/// Returns state fields stored as floating-point script symbols.
+pub(crate) fn task_state_float_field(type_name: &str, field: &str) -> bool {
+    type_name == "Elevator" && matches!(field, "vFloor" | "vLastFloor")
 }

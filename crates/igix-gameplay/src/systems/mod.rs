@@ -10,8 +10,9 @@ mod vehicles;
 
 pub use ai::{AiAgent, AiAgentState, AiEvent, AiPerception};
 pub use ai_script::{
-    AiAction, AiScriptEventType, AiScriptRuntime, AiScriptSettings, verify_ai_script_file,
-    verify_ai_scripts, verify_ai_scripts_with_globals, verify_common_ai_scripts,
+    AiAction, AiActionTarget, AiScriptEventType, AiScriptRuntime, AiScriptSettings,
+    verify_ai_script_file, verify_ai_scripts, verify_ai_scripts_with_globals,
+    verify_common_ai_scripts,
 };
 pub use animation::{
     ACTION_CHANNEL_COUNT, AnimationRuntime, Mechanism, MechanismKind, MechanismState,

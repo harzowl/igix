@@ -89,11 +89,6 @@ pub(super) fn mission_spawn(mission: &MissionData) -> (WorldVector, f64) {
         return (WorldVector::new(0.0, 0.0, 0.0), 0.0);
     };
 
-    let _ = igix_core::RawPosition {
-        x: f64::from(human.position.x),
-        y: f64::from(human.position.y),
-        z: f64::from(human.position.z),
-    };
     let yaw = f64::from(human.gamma + std::f32::consts::PI).to_degrees();
 
     (WorldVector::new(0.0, 0.0, 0.0), yaw)

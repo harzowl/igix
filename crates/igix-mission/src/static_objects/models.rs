@@ -113,6 +113,9 @@ pub struct CharacterRig {
 
     /// Initial stand clip identifier within that animation set.
     pub stand_animation: i32,
+
+    /// Script team identifier assigned to the character.
+    pub team: i32,
 }
 
 /// Typed static model placement from one additional task family.
@@ -226,8 +229,7 @@ pub(crate) fn extract_static_gamma_model(
     let heading = fields.float("Gamma")?;
     let model = fields.string("Model")?;
 
-    fields.skip("Team")?;
-
+    let team = fields.int("Team")?;
     let skeleton_id = fields.int("Bone Heirachy")?;
     let stand_animation = fields.int("Stand Animation")?;
 
@@ -244,6 +246,7 @@ pub(crate) fn extract_static_gamma_model(
         Some(CharacterRig {
             skeleton_id,
             stand_animation,
+            team,
         }),
         StaticModelMotion::None,
     ))

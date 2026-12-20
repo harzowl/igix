@@ -2,6 +2,7 @@
 
 mod commands;
 mod hud;
+mod lifecycle;
 mod objects;
 mod runtime;
 mod state;
@@ -10,6 +11,6 @@ mod types;
 
 pub use runtime::MissionFlowRuntime;
 pub use types::{
-    FlowHudState, FlowObjective, FlowStatusMessage, FlowTimer, MissionFlowOutcome,
-    MissionFlowTransition,
+    ElevatorPose, FlowHudState, FlowObjective, FlowStatusMessage, FlowTimer, MissionFlowOutcome,
+    MissionFlowTransition, MissionObjectEvent, ScameraPose,
 };

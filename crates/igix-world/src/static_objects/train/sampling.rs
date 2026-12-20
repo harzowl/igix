@@ -1,6 +1,9 @@
 //! Railroad polyline sampling, waypoint frames and sphere crossings.
 
-use igix_mission::{ObjectPosition, SplineObjRecord, SplineObjWaypointRecord};
+use igix_mission::{
+    SplineObjRecord, SplineObjWaypointRecord, clamped_segment_samples, object_position_point,
+    spline_segment_chord,
+};
 
 use super::super::raw_position;
 use super::super::spline_math::{SplineFrame, add, dot, hermite_sample, length, scale, subtract};
@@ -22,15 +25,12 @@ pub(super) fn append_segment(
     start_frame: SplineFrame,
     end_frame: SplineFrame,
 ) {
-    let start = object_point(previous.position);
-    let end = object_point(current.position);
-    let chord = subtract(end, start);
-    let chord_length = length(chord);
+    let (start, end, chord, chord_length) = spline_segment_chord(previous, current);
     let straight = spline.snap_length || current.align;
     let count = if straight {
         1
     } else {
-        rail_sample_count(spline, current)
+        clamped_segment_samples(spline, current, MAX_RAIL_SAMPLES)
     };
     let tangent_start = scale(start_frame.forward(), chord_length);
     let tangent_end = scale(end_frame.forward(), chord_length);
@@ -78,18 +78,24 @@ pub(super) fn waypoint_frame(
         return SplineFrame::from_angles(waypoint.orientation);
     }
 
-    let position = object_point(waypoint.position);
+    let position = object_position_point(waypoint.position);
     let mut direction = [0.0; 3];
 
     if index > 0 {
         direction = add(
             direction,
-            subtract(position, object_point(waypoints[index - 1].position)),
+            subtract(
+                position,
+                object_position_point(waypoints[index - 1].position),
+            ),
         );
     }
 
     if let Some(next) = waypoints.get(index + 1) {
-        direction = add(direction, subtract(object_point(next.position), position));
+        direction = add(
+            direction,
+            subtract(object_position_point(next.position), position),
+        );
     }
 
     if length(direction) <= MIN_POLYLINE_PIECE {
@@ -97,16 +103,6 @@ pub(super) fn waypoint_frame(
     }
 
     SplineFrame::from_forward(direction, [0.0, 0.0, 1.0])
-}
-
-/// Clamps the waypoint sample request against the spline's matrix budget.
-fn rail_sample_count(spline: &SplineObjRecord, waypoint: &SplineObjWaypointRecord) -> usize {
-    let matrices = usize::try_from(spline.matrices_per_segment.max(1))
-        .unwrap_or(1)
-        .clamp(1, MAX_RAIL_SAMPLES);
-    let areas = usize::try_from(waypoint.sample_count).unwrap_or(1).max(1);
-
-    areas.min(matrices).clamp(1, MAX_RAIL_SAMPLES)
 }
 
 /// Solves the first uniform sphere crossing on one straight polyline piece.
@@ -172,13 +168,4 @@ pub(super) fn linear_fraction(
     } else {
         maximum * (1.0 - ratio)
     }
-}
-
-/// Converts one mission object position into raw f64 coordinates.
-fn object_point(position: ObjectPosition) -> [f64; 3] {
-    [
-        f64::from(position.x),
-        f64::from(position.y),
-        f64::from(position.z),
-    ]
 }

@@ -1,7 +1,10 @@
 //! Integrated Bevy-free gameplay session combining flow, player, AI and effects.
 
 mod ai;
+mod objects;
 mod setup;
+
+use std::collections::BTreeMap;
 
 use igix_assets::DataRoot;
 use igix_core::MissionPath;
@@ -61,6 +64,12 @@ pub struct GameplaySession {
     /// Mission AI script runtime aligned with the AI agent list.
     ai_scripts: AiScriptRuntime,
 
+    /// Pristine agent template snapshots for generator respawns and retries.
+    ai_templates: Vec<AiAgent>,
+
+    /// Active guard generator spawns mapped to agent index and instance id.
+    guard_spawns: BTreeMap<i32, (usize, u64)>,
+
     /// Transient effect runtime.
     effects: EffectRuntime,
 
@@ -102,6 +111,8 @@ impl GameplaySession {
             spawn_yaw,
         )?;
 
+        let ai_templates = setup.ai.clone();
+
         Ok(Self {
             definitions,
             mission,
@@ -109,6 +120,8 @@ impl GameplaySession {
             player: setup.player,
             ai: setup.ai,
             ai_scripts: setup.ai_scripts,
+            ai_templates,
+            guard_spawns: BTreeMap::new(),
             effects: EffectRuntime::new(),
             mount: StationaryGunMount::detached(),
             spawn_position,
@@ -205,6 +218,7 @@ impl GameplaySession {
             apply_ai_actions(agent, &actions);
         }
 
+        self.reconcile_guard_deaths()?;
         self.sync_ai_detection()?;
 
         Ok(actions)
@@ -262,12 +276,12 @@ impl GameplaySession {
                 .apply_interaction(event.task_id, &event.prompt_key)?;
         }
 
+        self.update_scamera_detection(player.camera.position, world)?;
+
         let (_outcome, transitions) = self.flow.advance(delta)?;
-
-        for agent in &mut self.ai {
-            agent.tick(self.flow.tick());
-        }
-
+        self.handle_object_events()?;
+        self.advance_ai(player.camera.position, delta, world)?;
+        self.reconcile_guard_deaths()?;
         self.sync_ai_detection()?;
         self.effects.advance(delta);
         self.mount.advance(delta);
@@ -279,20 +293,6 @@ impl GameplaySession {
             effects: self.effects.descriptors(),
             living_ai: self.living_ai(),
         })
-    }
-
-    /// Publishes script-visible HumanAI detection state from agent behaviour.
-    fn sync_ai_detection(&mut self) -> Result<(), GameplayError> {
-        for (index, record) in self.mission.human_ai.iter().enumerate() {
-            let detecting = self.ai.get(index).is_some_and(|agent| {
-                matches!(agent.state, AiAgentState::Alert | AiAgentState::Engage)
-            });
-
-            self.flow
-                .set_task_flag("HumanAI", record.header.task_id, "isDetection", detecting)?;
-        }
-
-        Ok(())
     }
 
     /// Handles Enter for failure retry or completed mission outcome.
@@ -316,6 +316,8 @@ impl GameplaySession {
         self.effects = EffectRuntime::new();
         self.mount = StationaryGunMount::detached();
         self.ai = mission_ai_agents(&self.mission, self.spawn_position, self.spawn_yaw);
+        self.ai_templates = self.ai.clone();
+        self.guard_spawns.clear();
         self.ai_scripts.reset_for_mission(&self.mission);
 
         let _seeded = seed_ai_scripts(&mut self.ai, &mut self.ai_scripts);
@@ -405,8 +407,10 @@ impl GameplaySession {
         self.mission = mission;
         self.flow = setup.flow;
         self.player = setup.player;
+        self.ai_templates = setup.ai.clone();
         self.ai = setup.ai;
         self.ai_scripts = setup.ai_scripts;
+        self.guard_spawns.clear();
         self.effects = EffectRuntime::new();
         self.mount = StationaryGunMount::detached();
         self.spawn_position = spawn_position;
