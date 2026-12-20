@@ -1,9 +1,10 @@
 //! Authored AI combat configuration and firing cadence state.
 
 use crate::definitions::AiConfigProfile;
+use crate::player::WorldVector;
 
 use super::ai::AiAgent;
-use super::ai_types::AiAgentState;
+use super::ai_types::{AiAgentState, AiEvasiveAction};
 
 /// 30 Hz reference tick rate used to convert authored seconds.
 const TICKS_PER_SECOND: f32 = 30.0;
@@ -143,6 +144,37 @@ impl AiCombatConfig {
     }
 }
 
+impl AiCombatConfig {
+    /// Returns the aim-precision factor scaling authored hit probabilities.
+    #[must_use]
+    pub fn aim_precision_factor(&self) -> f64 {
+        (0.5 + 0.5 * f64::from(self.firing_aim_precision.clamp(0.0, 1.0))).clamp(0.0, 1.0)
+    }
+
+    /// Interpolates authored hit probability across weapon range with precision.
+    #[must_use]
+    pub fn hit_probability_at(&self, distance: f64, max_range: f64) -> f64 {
+        let range = max_range.max(1.0);
+        let factor = (distance / range).clamp(0.0, 1.0);
+        let min_hit = f64::from(self.firing_hit_probability_min_range);
+        let max_hit = f64::from(self.firing_hit_probability_max_range);
+
+        ((min_hit + (max_hit - min_hit) * factor) * self.aim_precision_factor()).clamp(0.0, 1.0)
+    }
+
+    /// Resolves close-combat damage when within authored melee range.
+    #[must_use]
+    pub fn close_combat_damage_at(&self, distance: f64, knife_range: f64, roll: f64) -> f32 {
+        if distance > knife_range.max(0.0)
+            || roll > f64::from(self.close_combat_hit_probability.clamp(0.0, 1.0))
+        {
+            return 0.0;
+        }
+
+        self.close_combat_damage.max(0.0)
+    }
+}
+
 /// Applies one damage amount to an agent and returns whether it died.
 pub fn apply_agent_damage(agent: &mut AiAgent, damage: f32) -> bool {
     if agent.state == AiAgentState::Dead {
@@ -178,34 +210,6 @@ pub struct AiMovementConfig {
 
     /// Run speed in metres per second from loaded locomotion root motion.
     pub run_speed: f64,
-}
-
-/// Eased evasive combat action selected from authored profile probabilities.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum AiEvasiveAction {
-    /// No active evasive action.
-    #[default]
-    None,
-
-    /// Standing side-roll movement.
-    StandSideRoll,
-
-    /// Kneeling side-roll movement.
-    KneelSideRoll,
-
-    /// Standing lie-down action.
-    StandLieDown,
-
-    /// Kneeling lie-down action.
-    KneelLieDown,
-}
-
-impl AiEvasiveAction {
-    /// Reports whether this evasive action changes the cover destination.
-    #[must_use]
-    pub fn moves(self) -> bool {
-        matches!(self, Self::StandSideRoll | Self::KneelSideRoll)
-    }
 }
 
 /// Authored weapon binding and mutable firing cadence state.
@@ -246,6 +250,24 @@ pub struct AiCombatState {
 
     /// Deterministic evasive decision counter.
     pub evasive_counter: u32,
+
+    /// Count of authored recoil recovery pauses triggered.
+    pub recoil_recoveries: u32,
+
+    /// Count of scheduled grenade throws.
+    pub grenades_thrown: u32,
+
+    /// Deterministic grenade decision counter.
+    pub grenade_counter: u32,
+
+    /// Remaining fuse ticks for the in-flight grenade.
+    pub grenade_fuse_ticks: i32,
+
+    /// Remaining ticks before another grenade may be thrown.
+    pub grenade_cooldown_ticks: i32,
+
+    /// Target position of the in-flight grenade.
+    pub grenade_target: Option<WorldVector>,
 }
 
 impl AiCombatState {
@@ -260,6 +282,12 @@ impl AiCombatState {
         self.evasive_ticks_remaining = 0;
         self.evasive_cooldown_ticks = 0;
         self.evasive_counter = 0;
+        self.recoil_recoveries = 0;
+        self.grenades_thrown = 0;
+        self.grenade_counter = 0;
+        self.grenade_fuse_ticks = 0;
+        self.grenade_cooldown_ticks = 0;
+        self.grenade_target = None;
     }
 
     /// Applies the authored initial combat movement delay on engage entry.
@@ -412,7 +440,28 @@ pub(super) fn advance_fire_order(agent: &mut AiAgent) -> bool {
         begin_sequence_delay(agent, &config);
     }
 
+    apply_recoil_recovery(agent, &config);
+
     true
+}
+
+/// Applies one deterministic recoil recovery pause after a shot.
+fn apply_recoil_recovery(agent: &mut AiAgent, config: &AiCombatConfig) {
+    let threshold = f64::from(config.recoil_threshold.clamp(0.0, 1.0));
+
+    if threshold <= 0.0 {
+        return;
+    }
+
+    let roll = deterministic_unit(agent.id as u32, agent.combat.shot_sequence, 0x5EC0);
+
+    if roll <= threshold {
+        agent.combat.recoil_recoveries = agent.combat.recoil_recoveries.wrapping_add(1);
+
+        let recovery = delay_ticks(f64::from(config.combat_movement_delay_seconds)).max(1);
+
+        agent.combat.sequence_cooldown_ticks = agent.combat.sequence_cooldown_ticks.max(recovery);
+    }
 }
 
 /// Starts the authored inter-sequence delay and resets the burst count.
@@ -426,7 +475,7 @@ fn begin_sequence_delay(agent: &mut AiAgent, config: &AiCombatConfig) {
 }
 
 /// Converts one authored delay in seconds into rounded 30 Hz ticks.
-fn delay_ticks(seconds: f64) -> i32 {
+pub(super) fn delay_ticks(seconds: f64) -> i32 {
     (seconds.max(0.0) * f64::from(TICKS_PER_SECOND)).round() as i32
 }
 

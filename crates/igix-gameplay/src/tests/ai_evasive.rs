@@ -2,8 +2,8 @@
 
 use crate::player::WorldVector;
 use crate::systems::{
-    AiAgent, AiAgentState, AiCombatConfig, AiEvasiveAction, AiMovementConfig, AiPerception,
-    advance_evasive,
+    AiAgent, AiAgentState, AiCombatConfig, AiEvasiveAction, AiGrenadeExplosion, AiMovementConfig,
+    AiPerception, advance_evasive, advance_grenade,
 };
 
 /// Builds one test perception snapshot.
@@ -99,4 +99,81 @@ fn ai_evasive_disabled_probability_does_not_trigger() {
 
     assert_eq!(advance_evasive(&mut agent), None);
     assert_eq!(agent.combat.evasive_action, AiEvasiveAction::None);
+}
+
+#[test]
+fn ai_recoil_recovery_uses_authored_threshold_probability() {
+    let mut config = AiCombatConfig {
+        recoil_threshold: 1.0,
+        combat_movement_delay_seconds: 0.5,
+        firing_max_rounds_per_sequence: 10,
+        ..AiCombatConfig::default()
+    };
+    let mut agent = engaged_agent(4, 10.0, config);
+
+    agent.ready_to_fire = true;
+    assert!(agent.advance_order(1.0 / 30.0, &crate::player::CollisionWorld::default()));
+    assert_eq!(agent.combat.recoil_recoveries, 1);
+    assert!(agent.combat.sequence_cooldown_ticks >= 15);
+
+    config.recoil_threshold = 0.0;
+
+    let mut quiet = engaged_agent(4, 10.0, config);
+
+    quiet.ready_to_fire = true;
+    assert!(quiet.advance_order(1.0 / 30.0, &crate::player::CollisionWorld::default()));
+    assert_eq!(quiet.combat.recoil_recoveries, 0);
+}
+
+#[test]
+fn ai_aim_precision_and_close_combat_scale_authored_fields() {
+    let precise = AiCombatConfig {
+        firing_hit_probability_min_range: 1.0,
+        firing_hit_probability_max_range: 1.0,
+        firing_aim_precision: 1.0,
+        close_combat_hit_probability: 0.5,
+        close_combat_damage: 0.4,
+        ..AiCombatConfig::default()
+    };
+    let imprecise = AiCombatConfig {
+        firing_aim_precision: 0.0,
+        ..precise
+    };
+
+    assert!((precise.hit_probability_at(0.0, 100.0) - 1.0).abs() < 1.0e-6);
+    assert!((imprecise.hit_probability_at(0.0, 100.0) - 0.5).abs() < 1.0e-6);
+    assert!((precise.close_combat_damage_at(0.5, 1.0, 0.2) - 0.4).abs() < 1.0e-6);
+    assert_eq!(precise.close_combat_damage_at(2.0, 1.0, 0.2), 0.0);
+    assert_eq!(precise.close_combat_damage_at(0.5, 1.0, 0.9), 0.0);
+}
+
+#[test]
+fn ai_grenade_schedules_authored_fuse_and_emits_explosion() {
+    let config = AiCombatConfig {
+        grenade_throw_probability: 1.0,
+        grenade_min_distance_metres: 5.0,
+        grenade_max_distance_metres: 20.0,
+        grenade_min_fly_time_seconds: 1.0,
+        grenade_random_fly_time_seconds: 0.0,
+        grenade_min_explode_time_seconds: 0.5,
+        grenade_random_explode_time_seconds: 0.0,
+        ..AiCombatConfig::default()
+    };
+    let mut agent = engaged_agent(5, 10.0, config);
+
+    assert_eq!(advance_grenade(&mut agent, false), None);
+    assert_eq!(agent.combat.grenades_thrown, 1);
+    assert_eq!(agent.combat.grenade_fuse_ticks, 45);
+    assert!(agent.combat.grenade_target.is_some());
+
+    for _ in 0..44 {
+        assert_eq!(advance_grenade(&mut agent, false), None);
+    }
+
+    assert_eq!(
+        advance_grenade(&mut agent, false),
+        Some(AiGrenadeExplosion {
+            target: WorldVector::new(10.0, 0.0, 0.0)
+        })
+    );
 }
