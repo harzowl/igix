@@ -10,12 +10,17 @@
 
 pub mod expression;
 pub mod runtime;
+mod script;
 
 pub use expression::{BinaryOp, Expr, ExpressionEnvironment, ExpressionError, Scalar, UnaryOp};
 pub use runtime::{
     EventPayload, EventSlot, EventTarget, TaskContext, TaskError, TaskId, TaskRuntime, TaskState,
     TaskTypeId,
 };
+pub use script::{ScriptTask, evaluate_runtime_expression};
+
+#[cfg(test)]
+mod script_tests;
 
 #[cfg(test)]
 mod tests;

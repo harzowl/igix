@@ -8,7 +8,7 @@ use crate::{
     Interpreter, RecordingHost, Value,
 };
 
-fn build_call_script(identifier_index: u8, argument_blocks: &[Vec<u8>]) -> Vec<u8> {
+pub(crate) fn build_call_script(identifier_index: u8, argument_blocks: &[Vec<u8>]) -> Vec<u8> {
     let mut code = vec![0x0d, identifier_index];
     let nargs = argument_blocks.len() as u32;
     let call_pc = code.len();
@@ -49,7 +49,7 @@ fn build_call_script(identifier_index: u8, argument_blocks: &[Vec<u8>]) -> Vec<u
     code
 }
 
-fn parse_fixture(code: &[u8], identifiers: &[&str], strings: &[&str]) -> Vec<u8> {
+pub(crate) fn parse_fixture(code: &[u8], identifiers: &[&str], strings: &[&str]) -> Vec<u8> {
     build_qvm_file(code, identifiers, strings)
 }
 
@@ -385,7 +385,7 @@ impl crate::VmHost for LazyHost {
     }
 }
 
-fn lazy_argument_code() -> Vec<u8> {
+pub(crate) fn lazy_argument_code() -> Vec<u8> {
     let mut code = vec![0x0d, 0, 0x18];
 
     code.extend_from_slice(&2u32.to_le_bytes());

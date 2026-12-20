@@ -18,7 +18,7 @@ pub use igix_gameplay as gameplay;
 /// Typed mission manifest, placements, terrain tables, sky and lighting.
 pub use igix_mission as mission;
 
-/// QVM v8 interpreter, script symbol host and recording host.
+/// QVM v8 bytecode VM, generic script runtime, expression engine and recording host.
 pub use igix_qvm as qvm;
 
 /// Bevy viewer host, window, controls, capture and debug HUD.

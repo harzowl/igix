@@ -10,7 +10,7 @@ pub(crate) fn parse(source: &str) -> Result<Expr, ExpressionError> {
         tokens,
         position: 0,
     };
-    let expression = parser.parse_or()?;
+    let expression = parser.parse_comma()?;
 
     if let Some(token) = parser.peek()
         && !matches!(token.kind, TokenKind::End)
@@ -98,6 +98,60 @@ impl Parser {
         Ok(expression)
     }
 
+    /// Parses a comma sequence expression.
+    fn parse_comma(&mut self) -> Result<Expr, ExpressionError> {
+        self.parse_binary_level(Self::parse_assignment, |kind| match kind {
+            TokenKind::Comma => Some(BinaryOp::Comma),
+            _ => None,
+        })
+    }
+
+    /// Parses a right-associative assignment expression.
+    fn parse_assignment(&mut self) -> Result<Expr, ExpressionError> {
+        let left = self.parse_conditional()?;
+
+        if !matches!(self.peek_kind(), Some(TokenKind::Assign)) {
+            return Ok(left);
+        }
+
+        self.position += 1;
+
+        let value = self.parse_assignment()?;
+        let Expr::Reference { name } = left else {
+            return Err(ExpressionError::new(
+                "assignment target must be a symbol reference",
+            ));
+        };
+
+        Ok(Expr::Assign {
+            name,
+            value: Box::new(value),
+        })
+    }
+
+    /// Parses a right-associative ternary conditional expression.
+    fn parse_conditional(&mut self) -> Result<Expr, ExpressionError> {
+        let condition = self.parse_or()?;
+
+        if !matches!(self.peek_kind(), Some(TokenKind::Question)) {
+            return Ok(condition);
+        }
+
+        self.position += 1;
+
+        let when_true = self.parse_comma()?;
+
+        self.expect(|kind| matches!(kind, TokenKind::Colon), "':'")?;
+
+        let when_false = self.parse_conditional()?;
+
+        Ok(Expr::Conditional {
+            condition: Box::new(condition),
+            when_true: Box::new(when_true),
+            when_false: Box::new(when_false),
+        })
+    }
+
     /// Parses a logical-or expression.
     fn parse_or(&mut self) -> Result<Expr, ExpressionError> {
         self.parse_binary_level(Self::parse_and, |kind| match kind {
@@ -108,15 +162,63 @@ impl Parser {
 
     /// Parses a logical-and expression.
     fn parse_and(&mut self) -> Result<Expr, ExpressionError> {
-        self.parse_binary_level(Self::parse_comparison, |kind| match kind {
+        self.parse_binary_level(Self::parse_bitwise_or, |kind| match kind {
             TokenKind::And => Some(BinaryOp::And),
             _ => None,
         })
     }
 
-    /// Parses a comparison expression.
-    fn parse_comparison(&mut self) -> Result<Expr, ExpressionError> {
-        self.parse_binary_level(Self::parse_additive, comparison_operator)
+    /// Parses a bitwise-or expression.
+    fn parse_bitwise_or(&mut self) -> Result<Expr, ExpressionError> {
+        self.parse_binary_level(Self::parse_bitwise_xor, |kind| match kind {
+            TokenKind::BitwiseOr => Some(BinaryOp::BitwiseOr),
+            _ => None,
+        })
+    }
+
+    /// Parses a bitwise-xor expression.
+    fn parse_bitwise_xor(&mut self) -> Result<Expr, ExpressionError> {
+        self.parse_binary_level(Self::parse_bitwise_and, |kind| match kind {
+            TokenKind::BitwiseXor => Some(BinaryOp::BitwiseXor),
+            _ => None,
+        })
+    }
+
+    /// Parses a bitwise-and expression.
+    fn parse_bitwise_and(&mut self) -> Result<Expr, ExpressionError> {
+        self.parse_binary_level(Self::parse_equality, |kind| match kind {
+            TokenKind::BitwiseAnd => Some(BinaryOp::BitwiseAnd),
+            _ => None,
+        })
+    }
+
+    /// Parses equality comparisons.
+    fn parse_equality(&mut self) -> Result<Expr, ExpressionError> {
+        self.parse_binary_level(Self::parse_relational, |kind| match kind {
+            TokenKind::Eq => Some(BinaryOp::Eq),
+            TokenKind::Ne => Some(BinaryOp::Ne),
+            _ => None,
+        })
+    }
+
+    /// Parses ordering comparisons.
+    fn parse_relational(&mut self) -> Result<Expr, ExpressionError> {
+        self.parse_binary_level(Self::parse_shift, |kind| match kind {
+            TokenKind::Lt => Some(BinaryOp::Lt),
+            TokenKind::Le => Some(BinaryOp::Le),
+            TokenKind::Gt => Some(BinaryOp::Gt),
+            TokenKind::Ge => Some(BinaryOp::Ge),
+            _ => None,
+        })
+    }
+
+    /// Parses left and right shift expressions.
+    fn parse_shift(&mut self) -> Result<Expr, ExpressionError> {
+        self.parse_binary_level(Self::parse_additive, |kind| match kind {
+            TokenKind::Shl => Some(BinaryOp::Shl),
+            TokenKind::Shr => Some(BinaryOp::Shr),
+            _ => None,
+        })
     }
 
     /// Parses an additive expression.
@@ -143,6 +245,7 @@ impl Parser {
             Some(TokenKind::Not) => Some(UnaryOp::Not),
             Some(TokenKind::Sub) => Some(UnaryOp::Negate),
             Some(TokenKind::Add) => Some(UnaryOp::Plus),
+            Some(TokenKind::BitwiseNot) => Some(UnaryOp::BitwiseNot),
             _ => None,
         };
 
@@ -205,7 +308,7 @@ impl Parser {
         }
 
         loop {
-            arguments.push(self.parse_or()?);
+            arguments.push(self.parse_assignment()?);
 
             if !matches!(self.peek_kind(), Some(TokenKind::Comma)) {
                 return Ok(arguments);
@@ -217,23 +320,10 @@ impl Parser {
 
     /// Parses a parenthesized sub-expression.
     fn parse_group(&mut self) -> Result<Expr, ExpressionError> {
-        let expression = self.parse_or()?;
+        let expression = self.parse_comma()?;
 
         self.expect(|kind| matches!(kind, TokenKind::RParen), "')'")?;
 
         Ok(expression)
-    }
-}
-
-/// Maps comparison tokens to binary operators.
-fn comparison_operator(kind: &TokenKind) -> Option<BinaryOp> {
-    match kind {
-        TokenKind::Eq => Some(BinaryOp::Eq),
-        TokenKind::Ne => Some(BinaryOp::Ne),
-        TokenKind::Lt => Some(BinaryOp::Lt),
-        TokenKind::Le => Some(BinaryOp::Le),
-        TokenKind::Gt => Some(BinaryOp::Gt),
-        TokenKind::Ge => Some(BinaryOp::Ge),
-        _ => None,
     }
 }

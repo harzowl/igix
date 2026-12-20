@@ -28,6 +28,26 @@ pub(crate) fn evaluate(
             left,
             right,
         } => evaluate_binary_node(environment, *operator, left, right),
+        Expr::Conditional {
+            condition,
+            when_true,
+            when_false,
+        } => {
+            let selected = if evaluate(condition, environment)?.truthy() {
+                when_true
+            } else {
+                when_false
+            };
+
+            evaluate(selected, environment)
+        }
+        Expr::Assign { name, value } => {
+            let value = evaluate(value, environment)?;
+
+            environment.assign(name, value.clone())?;
+
+            Ok(value)
+        }
     }
 }
 
@@ -91,6 +111,10 @@ fn evaluate_unary(operator: UnaryOp, value: Scalar) -> Result<Scalar, Expression
             .as_float()
             .map(|value| Scalar::Float { value })
             .ok_or_else(|| ExpressionError::new(format!("cannot apply unary plus to {value}"))),
+        UnaryOp::BitwiseNot => value
+            .as_int()
+            .map(|value| Scalar::Int { value: !value })
+            .ok_or_else(|| ExpressionError::new(format!("cannot invert {value}"))),
     }
 }
 
@@ -125,6 +149,12 @@ fn evaluate_binary(
         }
         BinaryOp::Add => add_binary(left, right),
         BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div => arithmetic_binary(operator, left, right),
+        BinaryOp::BitwiseOr
+        | BinaryOp::BitwiseXor
+        | BinaryOp::BitwiseAnd
+        | BinaryOp::Shl
+        | BinaryOp::Shr => int_arithmetic(operator, &left, &right),
+        BinaryOp::Comma => Ok(right),
     }
 }
 
@@ -254,6 +284,11 @@ fn int_arithmetic(
         BinaryOp::Sub => left.wrapping_sub(right),
         BinaryOp::Mul => left.wrapping_mul(right),
         BinaryOp::Div => left.wrapping_div(right),
+        BinaryOp::BitwiseOr => left | right,
+        BinaryOp::BitwiseXor => left ^ right,
+        BinaryOp::BitwiseAnd => left & right,
+        BinaryOp::Shl => left.wrapping_shl((right & 0x1f) as u32),
+        BinaryOp::Shr => left >> (right & 0x1f) as u32,
         _ => return Err(ExpressionError::new("unsupported integer operator")),
     };
 

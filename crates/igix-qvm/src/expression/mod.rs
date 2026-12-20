@@ -21,3 +21,6 @@ impl Expr {
         eval::evaluate(self, environment)
     }
 }
+
+#[cfg(test)]
+mod tests;

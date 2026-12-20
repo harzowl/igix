@@ -50,6 +50,33 @@ pub(crate) enum TokenKind {
     /// Logical and operator.
     And,
 
+    /// Bitwise or operator.
+    BitwiseOr,
+
+    /// Bitwise xor operator.
+    BitwiseXor,
+
+    /// Bitwise and operator.
+    BitwiseAnd,
+
+    /// Left shift operator.
+    Shl,
+
+    /// Right shift operator.
+    Shr,
+
+    /// Bitwise complement operator.
+    BitwiseNot,
+
+    /// Assignment operator.
+    Assign,
+
+    /// Ternary condition separator.
+    Question,
+
+    /// Ternary branch separator.
+    Colon,
+
     /// Equality operator.
     Eq,
 
@@ -112,6 +139,15 @@ impl Token {
             TokenKind::Comma => ",".to_owned(),
             TokenKind::Or => "||".to_owned(),
             TokenKind::And => "&&".to_owned(),
+            TokenKind::BitwiseOr => "|".to_owned(),
+            TokenKind::BitwiseXor => "^".to_owned(),
+            TokenKind::BitwiseAnd => "&".to_owned(),
+            TokenKind::Shl => "<<".to_owned(),
+            TokenKind::Shr => ">>".to_owned(),
+            TokenKind::BitwiseNot => "~".to_owned(),
+            TokenKind::Assign => "=".to_owned(),
+            TokenKind::Question => "?".to_owned(),
+            TokenKind::Colon => ":".to_owned(),
             TokenKind::Eq => "==".to_owned(),
             TokenKind::Ne => "!=".to_owned(),
             TokenKind::Lt => "<".to_owned(),
@@ -294,12 +330,21 @@ fn operator_kind(
         b'!' if next == Some(b'=') => double(index, TokenKind::Ne),
         b'!' => single(index, TokenKind::Not),
         b'=' if next == Some(b'=') => double(index, TokenKind::Eq),
+        b'=' => single(index, TokenKind::Assign),
+        b'<' if next == Some(b'<') => double(index, TokenKind::Shl),
         b'<' if next == Some(b'=') => double(index, TokenKind::Le),
         b'<' => single(index, TokenKind::Lt),
+        b'>' if next == Some(b'>') => double(index, TokenKind::Shr),
         b'>' if next == Some(b'=') => double(index, TokenKind::Ge),
         b'>' => single(index, TokenKind::Gt),
         b'&' if next == Some(b'&') => double(index, TokenKind::And),
+        b'&' => single(index, TokenKind::BitwiseAnd),
         b'|' if next == Some(b'|') => double(index, TokenKind::Or),
+        b'|' => single(index, TokenKind::BitwiseOr),
+        b'^' => single(index, TokenKind::BitwiseXor),
+        b'~' => single(index, TokenKind::BitwiseNot),
+        b'?' => single(index, TokenKind::Question),
+        b':' => single(index, TokenKind::Colon),
         _ => Err(ExpressionError::at(
             format!("unexpected character '{}'", char::from(byte)),
             offset,
