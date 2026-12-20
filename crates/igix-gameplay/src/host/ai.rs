@@ -8,18 +8,21 @@ use crate::systems::{
     AiScriptSettings, NavigationGraph, advance_evasive,
 };
 
+use super::ai_tasks::AiTaskTargets;
+
 /// Dispatches initial create and idle script events for active AI agents.
 pub(super) fn seed_ai_scripts(
     agents: &mut [AiAgent],
     scripts: &mut AiScriptRuntime,
     navigation: &NavigationGraph,
+    targets: &AiTaskTargets,
 ) -> Result<(), GameplayError> {
     for (index, agent) in agents.iter_mut().enumerate() {
         if agent.state == AiAgentState::Dead {
             continue;
         }
 
-        seed_agent_script(agent, scripts, index, navigation)?;
+        seed_agent_script(agent, scripts, index, navigation, targets)?;
     }
 
     Ok(())
@@ -31,11 +34,14 @@ pub(super) fn seed_agent_script(
     scripts: &mut AiScriptRuntime,
     index: usize,
     navigation: &NavigationGraph,
+    targets: &AiTaskTargets,
 ) -> Result<(), GameplayError> {
     let position = agent.position;
 
     for event_type in [AiScriptEventType::Create, AiScriptEventType::Idle] {
-        dispatch_agent_event(agent, index, scripts, navigation, event_type, position)?;
+        dispatch_agent_event(
+            agent, index, scripts, navigation, targets, event_type, position,
+        )?;
     }
 
     Ok(())
@@ -47,6 +53,7 @@ pub(super) fn dispatch_agent_event(
     index: usize,
     scripts: &mut AiScriptRuntime,
     navigation: &NavigationGraph,
+    targets: &AiTaskTargets,
     event_type: AiScriptEventType,
     event_position: WorldVector,
 ) -> Result<Vec<AiAction>, GameplayError> {
@@ -58,7 +65,7 @@ pub(super) fn dispatch_agent_event(
         agent.yaw_degrees,
     )?;
 
-    apply_ai_actions(agent, &actions, navigation);
+    apply_ai_actions(agent, &actions, navigation, targets);
     apply_script_settings(agent, scripts.settings(index));
 
     Ok(actions)
@@ -96,19 +103,28 @@ pub(super) fn apply_ai_actions(
     agent: &mut AiAgent,
     actions: &[AiAction],
     navigation: &NavigationGraph,
+    targets: &AiTaskTargets,
 ) {
     for action in actions {
-        apply_ai_action(agent, action, navigation);
+        apply_ai_action(agent, action, navigation, targets);
     }
 }
 
 /// Applies one queued AI script action to agent state fields.
-fn apply_ai_action(agent: &mut AiAgent, action: &AiAction, navigation: &NavigationGraph) {
+fn apply_ai_action(
+    agent: &mut AiAgent,
+    action: &AiAction,
+    navigation: &NavigationGraph,
+    targets: &AiTaskTargets,
+) {
     match action {
         AiAction::Dead { .. } => agent.enter_dead(),
         AiAction::Patrol { node_id, .. } => {
             apply_patrol_action(agent, navigation, *node_id);
         }
+        AiAction::Activate {
+            task_id, run_mode, ..
+        } => apply_task_activation(agent, targets, *task_id, *run_mode),
         AiAction::MoveToNode { node_id, run, .. } => {
             apply_node_order(agent, navigation, *node_id, *run);
         }
@@ -128,6 +144,33 @@ fn apply_ai_action(agent: &mut AiAgent, action: &AiAction, navigation: &Navigati
         AiAction::PlaySound { .. } => {}
         _ if agent.state != AiAgentState::Dead => agent.state = AiAgentState::Alert,
         _ => {}
+    }
+}
+
+/// Starts moving to and activates one loaded mission task when it is reachable.
+fn apply_task_activation(
+    agent: &mut AiAgent,
+    targets: &AiTaskTargets,
+    task_id: i32,
+    run_mode: i32,
+) {
+    let Some(target) = targets.get(&task_id) else {
+        return;
+    };
+
+    if agent.state == AiAgentState::Dead {
+        return;
+    }
+
+    agent.clear_route();
+    agent.clear_patrol_path();
+    agent.activation_task_id = Some(task_id);
+    agent.activation_position = Some(target.position);
+    agent.move_run = run_mode != 0;
+    agent.set_destination(target.position);
+
+    if agent.state != AiAgentState::Engage {
+        agent.state = AiAgentState::Alert;
     }
 }
 
@@ -361,67 +404,4 @@ fn advance_route_progress(
 }
 
 #[cfg(test)]
-mod tests {
-    use crate::player::WorldVector;
-    use crate::systems::{
-        AiAgent, AiAgentState, AiPerception, AiScriptSettings, apply_agent_damage,
-    };
-
-    use super::apply_script_settings;
-
-    fn test_agent() -> AiAgent {
-        let perception = AiPerception {
-            cone_half_angle_degrees: 45.0,
-            sight_range: 30.0,
-            hearing_range: 20.0,
-            aim_tolerance_degrees: 15.0,
-        };
-
-        AiAgent::new(1, 1, WorldVector::new(0.0, 0.0, 0.0), 0.0, perception)
-    }
-
-    #[test]
-    fn script_settings_update_agent_vision_defense_and_death_animation() {
-        let mut agent = test_agent();
-        let settings = AiScriptSettings {
-            invulnerability: 1,
-            instant_death: true,
-            death_animation: 85,
-            view_length: 51_200.0,
-            view_gamma_radians: std::f64::consts::FRAC_PI_4,
-            view_alpha_radians: std::f64::consts::FRAC_PI_6,
-            ..AiScriptSettings::default()
-        };
-
-        apply_script_settings(&mut agent, Some(settings));
-
-        assert_eq!(agent.script_invulnerability, 1);
-        assert!(agent.script_instant_death);
-        assert_eq!(agent.death_animation_id, 85);
-        assert!((agent.perception.sight_range - 12.5).abs() < 1.0e-6);
-        assert!((agent.perception.cone_half_angle_degrees - 45.0).abs() < 1.0e-6);
-        assert!((agent.perception.aim_tolerance_degrees - 30.0).abs() < 1.0e-6);
-
-        agent.enter_dead();
-        assert_eq!(agent.state, AiAgentState::Dead);
-        assert_eq!(agent.animation_clip_id, 85);
-    }
-
-    #[test]
-    fn script_settings_gate_damage_and_select_death_animation() {
-        let mut agent = test_agent();
-
-        agent.script_invulnerability = 1;
-        assert!(!apply_agent_damage(&mut agent, 2.0));
-        assert_eq!(agent.state, AiAgentState::Idle);
-        assert_eq!(agent.health, 1.0);
-
-        agent.script_invulnerability = 0;
-        agent.script_instant_death = true;
-        agent.death_animation_id = 85;
-        assert!(apply_agent_damage(&mut agent, 0.05));
-        assert_eq!(agent.state, AiAgentState::Dead);
-        assert_eq!(agent.health, 0.0);
-        assert_eq!(agent.animation_clip_id, 85);
-    }
-}
+mod tests;

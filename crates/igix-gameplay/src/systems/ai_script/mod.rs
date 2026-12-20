@@ -172,6 +172,16 @@ impl AiScriptRuntime {
         }
     }
 
+    /// Updates all bound AI hosts with one stationary-gun occupancy change.
+    pub fn set_gunner_status(&mut self, gunner_id: i32, active: bool) {
+        for instance in self.instances.iter_mut().flatten() {
+            instance
+                .runtime
+                .state_mut()
+                .set_gunner_status(gunner_id, active);
+        }
+    }
+
     /// Dispatches one script event to one agent slot and returns queued actions.
     pub fn dispatch_event(
         &mut self,

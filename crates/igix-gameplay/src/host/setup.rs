@@ -13,6 +13,7 @@ use crate::systems::{AiAgent, AiScriptRuntime, NavigationGraph};
 
 use super::ai::seed_ai_scripts;
 use super::ai_agents::mission_ai_agents;
+use super::ai_tasks::{AiTaskTargets, mission_ai_task_targets};
 
 /// Prepared runtime state shared by initial mission load and chain advance.
 pub(super) struct MissionSetup {
@@ -33,6 +34,9 @@ pub(super) struct MissionSetup {
 
     /// Loaded navigation graphs with local coordinate conversion.
     pub(super) navigation: NavigationGraph,
+
+    /// Loaded switch and stationary-gun task activation targets.
+    pub(super) ai_task_targets: AiTaskTargets,
 }
 
 /// Initializes flow, player, AI agents and scripts for one mission.
@@ -53,7 +57,9 @@ pub(super) fn initialize_mission(
     let mut ai_scripts =
         AiScriptRuntime::load_with_globals(root, mission_rel, mission, flow.globals_handle())?;
 
-    seed_ai_scripts(&mut ai, &mut ai_scripts, &navigation)?;
+    let ai_task_targets = mission_ai_task_targets(mission);
+
+    seed_ai_scripts(&mut ai, &mut ai_scripts, &navigation, &ai_task_targets)?;
 
     Ok(MissionSetup {
         flow,
@@ -62,6 +68,7 @@ pub(super) fn initialize_mission(
         ai,
         ai_scripts,
         navigation,
+        ai_task_targets,
     })
 }
 

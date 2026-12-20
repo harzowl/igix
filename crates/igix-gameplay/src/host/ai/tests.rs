@@ -1,0 +1,88 @@
+//! Unit tests for AI script setting and activation application.
+
+use crate::player::WorldVector;
+use crate::systems::{AiAgent, AiAgentState, AiPerception, AiScriptSettings, apply_agent_damage};
+
+use super::super::ai_tasks::{AiTaskKind, AiTaskTarget, AiTaskTargets};
+use super::{apply_script_settings, apply_task_activation};
+
+/// Creates one baseline test AI agent.
+fn test_agent() -> AiAgent {
+    let perception = AiPerception {
+        cone_half_angle_degrees: 45.0,
+        sight_range: 30.0,
+        hearing_range: 20.0,
+        aim_tolerance_degrees: 15.0,
+    };
+
+    AiAgent::new(1, 1, WorldVector::new(0.0, 0.0, 0.0), 0.0, perception)
+}
+
+#[test]
+fn script_settings_update_agent_vision_defense_and_death_animation() {
+    let mut agent = test_agent();
+    let settings = AiScriptSettings {
+        invulnerability: 1,
+        instant_death: true,
+        death_animation: 85,
+        view_length: 51_200.0,
+        view_gamma_radians: std::f64::consts::FRAC_PI_4,
+        view_alpha_radians: std::f64::consts::FRAC_PI_6,
+        ..AiScriptSettings::default()
+    };
+
+    apply_script_settings(&mut agent, Some(settings));
+
+    assert_eq!(agent.script_invulnerability, 1);
+    assert!(agent.script_instant_death);
+    assert_eq!(agent.death_animation_id, 85);
+    assert!((agent.perception.sight_range - 12.5).abs() < 1.0e-6);
+    assert!((agent.perception.cone_half_angle_degrees - 45.0).abs() < 1.0e-6);
+    assert!((agent.perception.aim_tolerance_degrees - 30.0).abs() < 1.0e-6);
+
+    agent.enter_dead();
+    assert_eq!(agent.state, AiAgentState::Dead);
+    assert_eq!(agent.animation_clip_id, 85);
+}
+
+#[test]
+fn script_settings_gate_damage_and_select_death_animation() {
+    let mut agent = test_agent();
+
+    agent.script_invulnerability = 1;
+    assert!(!apply_agent_damage(&mut agent, 2.0));
+    assert_eq!(agent.state, AiAgentState::Idle);
+    assert_eq!(agent.health, 1.0);
+
+    agent.script_invulnerability = 0;
+    agent.script_instant_death = true;
+    agent.death_animation_id = 85;
+    assert!(apply_agent_damage(&mut agent, 0.05));
+    assert_eq!(agent.state, AiAgentState::Dead);
+    assert_eq!(agent.health, 0.0);
+    assert_eq!(agent.animation_clip_id, 85);
+}
+
+#[test]
+fn task_activation_moves_to_loaded_switch_target() {
+    let mut targets = AiTaskTargets::new();
+    let position = WorldVector::new(4.0, 0.0, 2.0);
+
+    targets.insert(
+        1200,
+        AiTaskTarget {
+            kind: AiTaskKind::Switch,
+            position,
+        },
+    );
+
+    let mut agent = test_agent();
+
+    apply_task_activation(&mut agent, &targets, 1200, 1);
+
+    assert_eq!(agent.activation_task_id, Some(1200));
+    assert_eq!(agent.activation_position, Some(position));
+    assert_eq!(agent.destination, Some(position));
+    assert!(agent.move_run);
+    assert_eq!(agent.state, AiAgentState::Alert);
+}

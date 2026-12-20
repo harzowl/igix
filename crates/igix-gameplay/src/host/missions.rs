@@ -11,6 +11,20 @@ use crate::error::GameplayError;
 use crate::flow::MissionFlowOutcome;
 
 impl GameplaySession {
+    /// Clears round-scoped combat state and reinitializes player weapon data.
+    pub(super) fn reset_transient_runtime(&mut self) {
+        self.effects = crate::systems::EffectRuntime::new();
+        self.mount = crate::systems::StationaryGunMount::detached();
+        self.player_combat = self.player_combat_template.clone();
+        self.player_grenades.clear();
+        self.player_mines.clear();
+        self.player_missiles.clear();
+
+        for pickup in &mut self.pickups {
+            pickup.collected = false;
+        }
+    }
+
     /// Loads the manifest next mission when the current mission completed.
     pub fn advance_mission(&mut self) -> Result<Option<MissionFlowOutcome>, GameplayError> {
         let MissionFlowOutcome::Completed { next_mission_id } = self.flow.outcome() else {
@@ -53,6 +67,7 @@ impl GameplaySession {
         self.mission = mission;
         self.player_combat_template = player_combat;
         self.pickups = pickups;
+        self.ai_task_targets = setup.ai_task_targets;
         self.flow = setup.flow;
         self.player = setup.player;
         self.navigation = setup.navigation;

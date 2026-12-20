@@ -7,7 +7,11 @@ use crate::systems::{AiAgentState, AiEvent, AiScriptEventType, advance_grenade, 
 
 use super::GameplaySession;
 use super::ai::{advance_ai_order, seed_agent_script};
+use super::ai_tasks::AiTaskKind;
 use super::combat::{ai_shot_damage, grenade_blast, grenade_blast_damage, grenade_physics};
+
+/// Horizontal arrival tolerance in metres for scripted task activation.
+const AI_TASK_ACTIVATE_DISTANCE: f64 = 0.75;
 
 impl GameplaySession {
     /// Sets the current observer and line-of-sight results for security cameras.
@@ -106,7 +110,13 @@ impl GameplaySession {
 
         agent.activate();
 
-        seed_agent_script(&mut agent, &mut self.ai_scripts, index, &self.navigation)?;
+        seed_agent_script(
+            &mut agent,
+            &mut self.ai_scripts,
+            index,
+            &self.navigation,
+            &self.ai_task_targets,
+        )?;
 
         if let Some(slot) = self.ai.get_mut(index) {
             *slot = agent;
@@ -114,6 +124,40 @@ impl GameplaySession {
 
         self.guard_spawns
             .insert(generator_task_id, (index, instance_id));
+
+        Ok(())
+    }
+
+    /// Activates a pending task once the agent reaches its loaded position.
+    pub(super) fn advance_ai_activation(&mut self, index: usize) -> Result<(), GameplayError> {
+        let Some(agent) = self.ai.get(index) else {
+            return Ok(());
+        };
+        let (Some(task_id), Some(target)) = (agent.activation_task_id, agent.activation_position)
+        else {
+            return Ok(());
+        };
+
+        if agent.destination.is_some()
+            || agent.position.minus(target).horizontal_length() > AI_TASK_ACTIVATE_DISTANCE
+        {
+            return Ok(());
+        }
+
+        self.ai[index].activation_task_id = None;
+        self.ai[index].activation_position = None;
+
+        let Some(kind) = self.ai_task_targets.get(&task_id).map(|target| target.kind) else {
+            return Ok(());
+        };
+
+        match kind {
+            AiTaskKind::Switch => self.flow.apply_interaction(task_id, "ai_activate")?,
+            AiTaskKind::StationaryGun => {
+                self.ai[index].gunner_task_id = Some(task_id);
+                self.ai_scripts.set_gunner_status(task_id, true);
+            }
+        }
 
         Ok(())
     }
@@ -200,6 +244,8 @@ impl GameplaySession {
                 )
             };
 
+            self.advance_ai_activation(index)?;
+
             if let Some(explosion) = explosion {
                 let position = explosion.0.position;
                 let distance = player_feet.minus(position).length();
@@ -252,9 +298,13 @@ impl GameplaySession {
 mod tests {
     use crate::GameplaySession;
     use crate::player::WorldVector;
+    use crate::systems::{AiAction, AiScriptEventType};
     use igix_assets::DataRoot;
     use igix_core::MissionPath;
+    use igix_task::Scalar;
     use igix_test_support::corpus_root;
+
+    use super::AiTaskKind;
 
     #[test]
     #[ignore = "requires IGIX_CORPUS_DIR"]
@@ -295,6 +345,107 @@ mod tests {
                 .expect("alarm settings")
                 .alarm_control_status,
             0
+        );
+    }
+
+    #[test]
+    #[ignore = "requires IGIX_CORPUS_DIR"]
+    fn retail_level7_gunner_script_activates_loaded_stationary_gun() {
+        let root = DataRoot::open(corpus_root()).expect("corpus root");
+        let mission = MissionPath::parse("location0/level7").expect("mission path");
+        let mut session =
+            GameplaySession::load(&root, &mission, WorldVector::new(0.0, 0.0, 0.0), 0.0)
+                .expect("level7 session");
+        let index = (0..session.ai.len())
+            .find(|index| {
+                session
+                    .ai_script_settings(*index)
+                    .is_some_and(|settings| settings.gunner_id >= 0)
+            })
+            .expect("gunner-configured agent");
+        let gunner_id = session
+            .ai_script_settings(index)
+            .expect("gunner settings")
+            .gunner_id;
+        let event_position = session.player.position();
+        let actions = session
+            .dispatch_ai_event(index, AiScriptEventType::Combat, event_position)
+            .expect("dispatch combat");
+
+        assert!(actions.iter().any(|action| {
+            matches!(action, AiAction::Activate { task_id, .. } if *task_id == gunner_id)
+        }));
+
+        let target = *session
+            .ai_task_targets
+            .get(&gunner_id)
+            .expect("loaded gunner target");
+
+        assert_eq!(target.kind, AiTaskKind::StationaryGun);
+        assert_eq!(session.ai[index].activation_task_id, Some(gunner_id));
+
+        session.ai[index].position = target.position;
+        session.ai[index].destination = None;
+        session
+            .advance_ai_activation(index)
+            .expect("activate gunner");
+
+        assert_eq!(session.ai[index].gunner_task_id, Some(gunner_id));
+        assert_eq!(
+            session
+                .ai_script_settings(index)
+                .expect("gunner settings")
+                .gunner_status,
+            1
+        );
+    }
+
+    #[test]
+    #[ignore = "requires IGIX_CORPUS_DIR"]
+    fn retail_level3_alarm_switch_activation_presses_loaded_switch() {
+        let root = DataRoot::open(corpus_root()).expect("corpus root");
+        let mission = MissionPath::parse("location0/level3").expect("mission path");
+        let mut session =
+            GameplaySession::load(&root, &mission, WorldVector::new(0.0, 0.0, 0.0), 0.0)
+                .expect("level3 session");
+        let index = (0..session.ai.len())
+            .find(|index| {
+                session
+                    .ai_script_settings(*index)
+                    .is_some_and(|settings| settings.alarm_trigger_id >= 0)
+            })
+            .expect("alarm-trigger agent");
+        let switch_id = session
+            .ai_script_settings(index)
+            .expect("alarm settings")
+            .alarm_trigger_id;
+        let event_position = session.player.position();
+        let actions = session
+            .dispatch_ai_event(index, AiScriptEventType::Combat, event_position)
+            .expect("dispatch combat");
+        let activate = actions
+            .iter()
+            .find(|action| matches!(action, AiAction::Activate { task_id, .. } if *task_id == switch_id))
+            .cloned()
+            .expect("Activate action");
+        let AiAction::Activate { task_id, .. } = activate else {
+            unreachable!("filtered Activate action");
+        };
+        let target = *session
+            .ai_task_targets
+            .get(&task_id)
+            .expect("loaded switch target");
+
+        assert_eq!(target.kind, AiTaskKind::Switch);
+        session.ai[index].position = target.position;
+        session.ai[index].destination = None;
+        session
+            .advance_ai_activation(index)
+            .expect("activate switch");
+
+        assert_eq!(
+            session.flow.symbol("Switch_1200.isPressed"),
+            Some(Scalar::Bool { value: true })
         );
     }
 }

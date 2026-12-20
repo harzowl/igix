@@ -35,3 +35,16 @@ pub fn apply_agent_damage(agent: &mut AiAgent, damage: f32) -> bool {
 
     false
 }
+
+impl AiAgent {
+    /// Marks the agent dead and applies any scripted death animation clip.
+    pub fn enter_dead(&mut self) {
+        self.state = AiAgentState::Dead;
+        self.ready_to_fire = false;
+        self.clear_route();
+
+        if self.death_animation_id >= 0 {
+            self.animation_clip_id = self.death_animation_id;
+        }
+    }
+}

@@ -20,6 +20,9 @@ pub struct AiScriptSettings {
     /// Configured stationary-gun task id or `-1`.
     pub gunner_id: i32,
 
+    /// Whether the configured stationary-gun task is occupied.
+    pub gunner_status: i32,
+
     /// Configured death animation clip id or `-1`.
     pub death_animation: i32,
 
@@ -82,6 +85,7 @@ impl AiScriptSettings {
             alarm_access: host.alarm_access,
             alarm_control_status: host.alarm_control_status,
             gunner_id: host.gunner_id,
+            gunner_status: host.gunner_status,
             death_animation: host.death_animation,
             invulnerability: host.invulnerability,
             instant_death: host.instant_death,

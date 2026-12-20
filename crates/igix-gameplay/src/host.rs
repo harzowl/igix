@@ -3,6 +3,7 @@
 mod ai;
 mod ai_agents;
 mod ai_events;
+mod ai_tasks;
 mod combat;
 mod missions;
 mod objects;
@@ -129,6 +130,9 @@ pub struct GameplaySession {
 
     /// Resolved world gun and ammo pickups for this mission.
     pickups: Vec<pickups::PickupState>,
+
+    /// Loaded mission switch and stationary-gun targets for AI task actions.
+    ai_task_targets: ai_tasks::AiTaskTargets,
 }
 
 impl GameplaySession {
@@ -182,6 +186,7 @@ impl GameplaySession {
             player_mines: Vec::new(),
             player_missiles: Vec::new(),
             pickups,
+            ai_task_targets: setup.ai_task_targets,
         })
     }
 
@@ -290,6 +295,7 @@ impl GameplaySession {
                 agent_index,
                 &mut self.ai_scripts,
                 &self.navigation,
+                &self.ai_task_targets,
                 event_type,
                 event_position,
             )?
@@ -396,20 +402,6 @@ impl GameplaySession {
         }
     }
 
-    /// Clears round-scoped combat state and reinitializes player weapon data.
-    fn reset_transient_runtime(&mut self) {
-        self.effects = EffectRuntime::new();
-        self.mount = StationaryGunMount::detached();
-        self.player_combat = self.player_combat_template.clone();
-        self.player_grenades.clear();
-        self.player_mines.clear();
-        self.player_missiles.clear();
-
-        for pickup in &mut self.pickups {
-            pickup.collected = false;
-        }
-    }
-
     /// Restarts flow, player, effects and AI scripts from mission start.
     pub fn retry(&mut self) {
         self.flow.restart();
@@ -426,7 +418,12 @@ impl GameplaySession {
         self.guard_spawns.clear();
         self.ai_scripts.reset_for_mission(&self.mission);
 
-        let _seeded = seed_ai_scripts(&mut self.ai, &mut self.ai_scripts, &self.navigation);
+        let _seeded = seed_ai_scripts(
+            &mut self.ai,
+            &mut self.ai_scripts,
+            &self.navigation,
+            &self.ai_task_targets,
+        );
     }
 
     /// Returns the player HUD snapshot.

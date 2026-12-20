@@ -185,8 +185,8 @@ fn register_queries(runtime: &mut AiRuntime) -> Result<(), BootstrapError> {
     registry.register_function("AIFunction_GetAlarmControlStatus", |runtime, _args| {
         Ok(int_value(runtime.state().alarm_control_status))
     })?;
-    registry.register_function("AIFunction_GetGunnerStatus", |_runtime, _args| {
-        Ok(int_value(0))
+    registry.register_function("AIFunction_GetGunnerStatus", |runtime, _args| {
+        Ok(int_value(runtime.state().gunner_status))
     })?;
     registry.register_function("AIFunction_GetScriptIntegerValue", |runtime, args| {
         get_slot(ScriptSlotKind::Integer, runtime, args)
@@ -231,7 +231,12 @@ fn set_int(
         IntSetting::AlarmTriggerId => runtime.state_mut().alarm_trigger_id = value,
         IntSetting::AlarmControlId => runtime.state_mut().alarm_control_id = value,
         IntSetting::AlarmAccess => runtime.state_mut().alarm_access = value,
-        IntSetting::GunnerId => runtime.state_mut().gunner_id = value,
+        IntSetting::GunnerId => {
+            let state = runtime.state_mut();
+
+            state.gunner_id = value;
+            state.gunner_status = 0;
+        }
         IntSetting::DeathAnimation => runtime.state_mut().death_animation = value,
         IntSetting::Invulnerability => runtime.state_mut().invulnerability = value,
         IntSetting::InstantDeath => runtime.state_mut().instant_death = value == 0,
