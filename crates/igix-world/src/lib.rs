@@ -46,6 +46,7 @@ pub use material::{
 pub use model::{
     ModelAttachment, ModelCollisionMaterial, ModelCollisionPart, ModelCollisionTriangle,
     ModelLightmapBinding, ModelMesh, ModelMeshSection, ModelPlacement, ModelVertex, PlacementKind,
+    PresentationObjectPlacement,
 };
 pub use scene::{WorldScene, WorldStats, build_world, load_world};
 pub use sky::{SkyCloudLayer, SkyScene};

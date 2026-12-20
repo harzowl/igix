@@ -15,6 +15,7 @@ mod gameplay;
 mod gameplay_hud;
 mod hud;
 mod input;
+mod object_presentation;
 mod pause;
 mod pause_ui;
 mod runtime;

@@ -54,6 +54,12 @@ pub struct RenderStats {
     /// Total material assets planned across models, terrain, sky and clouds.
     pub material_asset_count: usize,
 
+    /// Number of selectable presentation objects with model variants.
+    pub presentation_object_count: usize,
+
+    /// Number of selectable object variant batch entities planned.
+    pub presentation_variant_count: usize,
+
     /// Number of non-fatal renderer warnings accumulated during planning.
     pub warning_count: usize,
 

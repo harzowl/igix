@@ -66,6 +66,9 @@ pub(crate) struct ScenePlan {
     /// Dynamic placements excluded from merged static batches.
     pub dynamic_placements: Vec<DynamicPlacementPlan>,
 
+    /// Selectable object model variants rendered as toggleable local entities.
+    pub presentation_objects: Vec<PresentationObjectPlan>,
+
     /// Runtime dynamics sampled every frame for animated and moving placements.
     pub dynamics: SceneDynamics,
 
@@ -106,6 +109,38 @@ pub(crate) struct DynamicPlacementPlan {
     pub local_radius: f32,
 
     /// Local-space section meshes making up this placement.
+    pub batches: Vec<DynamicBatchPlan>,
+}
+
+/// One selectable presentation object with all decoded model variants.
+#[derive(Debug, Clone)]
+pub(crate) struct PresentationObjectPlan {
+    /// Raw task index owning the presentation object.
+    pub raw_task_index: usize,
+
+    /// Model variants rendered as mutually exclusive entities.
+    pub variants: Vec<PresentationVariantPlan>,
+}
+
+/// One toggleable model variant of a presentation object.
+#[derive(Debug, Clone)]
+pub(crate) struct PresentationVariantPlan {
+    /// Authored model stem matched against gameplay selections.
+    pub model_name: String,
+
+    /// Authored placement transform.
+    pub initial_transform: SceneTransform,
+
+    /// Model-local culling sphere centre.
+    pub local_center: Vec3,
+
+    /// Model-local culling sphere radius.
+    pub local_radius: f32,
+
+    /// Whether this variant matches the initial authored placement model.
+    pub active_initially: bool,
+
+    /// Local-space section meshes making up this variant.
     pub batches: Vec<DynamicBatchPlan>,
 }
 

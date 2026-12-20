@@ -1,5 +1,6 @@
-//! Local-space material batches for dynamic model placements.
+//! Local-space material batches for dynamic and presentation placements.
 
+use bevy::math::Vec3;
 use bevy::mesh::Mesh;
 use igix_world::{BlendMode, MaterialDrawState, ModelMesh, ModelPlacement};
 
@@ -7,8 +8,8 @@ use crate::scene::build::batch::{self, BatchBuilder};
 use crate::scene::build::images::TextureTable;
 use crate::scene::data::{DynamicBatchPlan, DynamicPlacementPlan, render_position_vec3};
 
-/// Accumulating local-space batch for one dynamic placement material key.
-struct DynamicBatchBuilder {
+/// Accumulating local-space batch for one placement material key.
+struct LocalBatchBuilder {
     /// Legacy draw state with uniform lighting disabled.
     state: MaterialDrawState,
 
@@ -22,6 +23,21 @@ struct DynamicBatchBuilder {
     section_indices: Vec<usize>,
 }
 
+/// Local-space batch output shared by dynamic and presentation placements.
+pub(super) struct LocalBatchGeometry {
+    /// Triangle count across all emitted batches.
+    pub(super) triangle_count: usize,
+
+    /// Model-local culling sphere centre.
+    pub(super) local_center: Vec3,
+
+    /// Model-local culling sphere radius.
+    pub(super) local_radius: f32,
+
+    /// Emitted local-space material batches.
+    pub(super) batches: Vec<DynamicBatchPlan>,
+}
+
 /// Creates local-space material batches for one dynamic placement.
 pub(super) fn collect_dynamic_placement(
     placement_index: usize,
@@ -31,9 +47,29 @@ pub(super) fn collect_dynamic_placement(
     dynamic_meshes: &mut Vec<Mesh>,
     dynamic_placements: &mut Vec<DynamicPlacementPlan>,
 ) -> usize {
-    let local_center = model.bounds.map_or(bevy::math::Vec3::ZERO, |bounds| {
-        render_position_vec3(bounds.center())
+    let geometry = collect_local_batches(placement, model, textures, dynamic_meshes);
+
+    dynamic_placements.push(DynamicPlacementPlan {
+        placement_index,
+        initial_transform: placement.transform,
+        local_center: geometry.local_center,
+        local_radius: geometry.local_radius,
+        batches: geometry.batches,
     });
+
+    geometry.triangle_count
+}
+
+/// Builds local-space material batches for one rigid placement variant.
+pub(super) fn collect_local_batches(
+    placement: &ModelPlacement,
+    model: &ModelMesh,
+    textures: &TextureTable,
+    dynamic_meshes: &mut Vec<Mesh>,
+) -> LocalBatchGeometry {
+    let local_center = model
+        .bounds
+        .map_or(Vec3::ZERO, |bounds| render_position_vec3(bounds.center()));
     let local_radius = model.bounding_radius.max(0.01);
     let mut batches = Vec::new();
     let mut triangle_count = 0;
@@ -55,22 +91,19 @@ pub(super) fn collect_dynamic_placement(
         triangle_count += section.indices.len() / 3;
     }
 
-    let plans = finish_dynamic_batches(batches, dynamic_meshes);
+    let plans = finish_batches(batches, dynamic_meshes);
 
-    dynamic_placements.push(DynamicPlacementPlan {
-        placement_index,
-        initial_transform: placement.transform,
+    LocalBatchGeometry {
+        triangle_count,
         local_center,
         local_radius,
         batches: plans,
-    });
-
-    triangle_count
+    }
 }
 
-/// Finds or creates one dynamic batch builder keyed by draw state and lightmap flag.
+/// Finds or creates one batch builder keyed by draw state and lightmap flag.
 fn find_or_create_batch(
-    batches: &mut Vec<DynamicBatchBuilder>,
+    batches: &mut Vec<LocalBatchBuilder>,
     state: MaterialDrawState,
     lightmapped: bool,
 ) -> usize {
@@ -85,7 +118,7 @@ fn find_or_create_batch(
 
     let lightmapped = lightmapped || sprite;
 
-    batches.push(DynamicBatchBuilder {
+    batches.push(LocalBatchBuilder {
         state,
         lightmapped,
         builder: BatchBuilder::new(state, lightmapped),
@@ -95,9 +128,9 @@ fn find_or_create_batch(
     batches.len() - 1
 }
 
-/// Builds local meshes and batch plans from accumulated dynamic batches.
-fn finish_dynamic_batches(
-    batches: Vec<DynamicBatchBuilder>,
+/// Builds local meshes and batch plans from accumulated local batches.
+fn finish_batches(
+    batches: Vec<LocalBatchBuilder>,
     dynamic_meshes: &mut Vec<Mesh>,
 ) -> Vec<DynamicBatchPlan> {
     let mut plans = Vec::with_capacity(batches.len());

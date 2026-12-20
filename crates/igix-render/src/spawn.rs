@@ -11,20 +11,21 @@ use bevy::prelude::{
     Visibility,
 };
 use igix_core::RenderPosition;
-use igix_world::{BlendMode, TerrainPass};
+use igix_world::TerrainPass;
 
 use crate::camera::CameraSnapshot;
-use crate::dynamic::{add_model_material, spawn_dynamic_scene};
+use crate::dynamic::spawn_dynamic_scene;
 use crate::material::{
     CloudMaterial, ModelMaterial, SkyDomeMaterial, TerrainAdditiveMaterial, TerrainBaseMaterial,
     TerrainFog, TerrainLightmapMaterial, TerrainUniform,
 };
+use crate::model_spawn::{spawn_model_batches, spawn_view_model};
+use crate::presentation::spawn_presentation_models;
 use crate::scene::{
-    CloudLayerPlan, ModelBatchPlan, RenderSceneData, ScenePlan, SkyPlan, TerrainDrawPlan,
-    initial_cloud_uniform,
+    CloudLayerPlan, RenderSceneData, SkyPlan, TerrainDrawPlan, initial_cloud_uniform,
 };
 use crate::sprite_runtime::{SpriteBatchInit, SpriteRuntime, sprite_batch_init};
-use crate::systems::{CameraTracking, CloudMaterialHandles, ObjectCullBound, SkyDomeTarget};
+use crate::systems::{CameraTracking, CloudMaterialHandles, SkyDomeTarget};
 use crate::terrain_runtime::{
     SpawnedTerrain, TerrainDrawKey, TerrainDrawSlot, TerrainRuntime, TerrainRuntimeInit,
 };
@@ -294,109 +295,18 @@ fn spawn_models(
     image_handles: &[Handle<Image>],
 ) -> Vec<SpriteBatchInit> {
     let mut sprites = spawn_model_batches(context, &scene.plan, model_meshes, image_handles);
+    sprites.extend(spawn_presentation_models(
+        context,
+        &scene.plan,
+        image_handles,
+        model_meshes,
+    ));
+
     let dynamic = spawn_dynamic_scene(context, scene, model_meshes, image_handles);
     sprites.extend(dynamic);
     spawn_view_model(context, &scene.plan, model_meshes, image_handles);
 
     sprites
-}
-
-/// Spawns camera-relative first-person hand and weapon batches.
-fn spawn_view_model(
-    context: &mut SpawnContext<'_, '_>,
-    plan: &ScenePlan,
-    mesh_handles: &[Handle<Mesh>],
-    image_handles: &[Handle<Image>],
-) {
-    let texture = &image_handles[plan.model_atlas_index];
-
-    for batch in &plan.view_model.batches {
-        let mesh = &mesh_handles[batch.mesh_index];
-        let material = add_model_material(
-            context,
-            plan,
-            batch.state,
-            false,
-            texture.clone(),
-            image_handles,
-        );
-        let entity = spawn_model_entity(context, mesh.clone(), material);
-
-        context
-            .commands
-            .entity(entity)
-            .insert((crate::systems::ViewModelTarget, NoFrustumCulling));
-    }
-}
-
-/// Spawns one shared model mesh entity with baseline transform and visibility.
-fn spawn_model_entity(
-    context: &mut SpawnContext<'_, '_>,
-    mesh: Handle<Mesh>,
-    material: Handle<crate::material::ModelMaterial>,
-) -> Entity {
-    context
-        .commands
-        .spawn((
-            Mesh3d(mesh),
-            MeshMaterial3d(material),
-            Transform::default(),
-            Visibility::default(),
-        ))
-        .id()
-}
-
-/// Spawns one world-space entity per merged model material batch.
-fn spawn_model_batches(
-    context: &mut SpawnContext<'_, '_>,
-    plan: &ScenePlan,
-    meshes: &[Handle<Mesh>],
-    images: &[Handle<Image>],
-) -> Vec<SpriteBatchInit> {
-    let mut sprites = Vec::new();
-
-    for batch in &plan.model_batches {
-        spawn_model_batch(context, plan, batch, meshes, images, &mut sprites);
-    }
-
-    sprites
-}
-
-/// Creates the shared material and mesh entity for one static model batch.
-fn spawn_model_batch(
-    context: &mut SpawnContext<'_, '_>,
-    plan: &ScenePlan,
-    batch: &ModelBatchPlan,
-    meshes: &[Handle<Mesh>],
-    images: &[Handle<Image>],
-    sprites: &mut Vec<SpriteBatchInit>,
-) {
-    let Some(mesh) = meshes.get(batch.mesh_index) else {
-        return;
-    };
-    let Some(texture) = images.get(plan.model_atlas_index) else {
-        return;
-    };
-    let material = add_model_material(
-        context,
-        plan,
-        batch.state,
-        batch.lightmapped,
-        texture.clone(),
-        images,
-    );
-    let entity = spawn_model_entity(context, mesh.clone(), material);
-
-    context.commands.entity(entity).insert(ObjectCullBound {
-        center: batch.cull_center,
-        radius: batch.cull_radius,
-    });
-
-    if batch.state.blend == BlendMode::AlphaBlend
-        && let Some(init) = context.sprite_batch_init(mesh.clone(), entity, false)
-    {
-        sprites.push(init);
-    }
 }
 
 /// Spawns the sky dome and every projected cloud layer entity.

@@ -1,0 +1,134 @@
+//! Selectable model variant collection for presentation object tasks.
+
+use igix_mission::{MissionData, ObjectPosition, OrientationAngles};
+
+use crate::model::PlacementKind;
+
+use super::usable_model;
+
+/// Pending selectable model variants for one presentation object task.
+pub(crate) struct PresentationVariantGroup {
+    /// Raw task index owning the object.
+    pub raw_task_index: usize,
+
+    /// Placement kind of the presentation object.
+    pub kind: PlacementKind,
+
+    /// Raw task position.
+    pub position: ObjectPosition,
+
+    /// Raw task orientation angles.
+    pub orientation: OrientationAngles,
+
+    /// Unique usable model stems authored for all states of the task.
+    pub models: Vec<String>,
+}
+
+/// Collects selectable Switch, Terminal and ExplodeObject model variants.
+pub(crate) fn collect_presentation_variants(
+    mission: &MissionData,
+) -> Vec<PresentationVariantGroup> {
+    let mut groups = Vec::new();
+
+    collect_switch_variants(mission, &mut groups);
+    collect_terminal_variants(mission, &mut groups);
+    collect_explode_variants(mission, &mut groups);
+
+    groups
+}
+
+/// Collects switch state model stems in authored order.
+fn collect_switch_variants(mission: &MissionData, groups: &mut Vec<PresentationVariantGroup>) {
+    for switch in &mission.switches {
+        let mut models = Vec::new();
+
+        for model in [
+            &switch.on_model,
+            &switch.on_pressed_model,
+            &switch.off_model,
+            &switch.off_pressed_model,
+            &switch.destroyed_model,
+        ] {
+            push_unique_model(&mut models, model);
+        }
+
+        push_presentation_group(
+            groups,
+            switch.header.raw_task_index,
+            PlacementKind::Switch,
+            switch.position,
+            switch.orientation,
+            models,
+        );
+    }
+}
+
+/// Collects terminal intact and destroyed model stems.
+fn collect_terminal_variants(mission: &MissionData, groups: &mut Vec<PresentationVariantGroup>) {
+    for terminal in &mission.terminals {
+        let mut models = Vec::new();
+
+        push_unique_model(&mut models, &terminal.model);
+        push_unique_model(&mut models, &terminal.destroyed_model);
+        push_presentation_group(
+            groups,
+            terminal.header.raw_task_index,
+            PlacementKind::Terminal,
+            terminal.position,
+            terminal.orientation,
+            models,
+        );
+    }
+}
+
+/// Collects explode-object intact and destroyed model stems.
+fn collect_explode_variants(mission: &MissionData, groups: &mut Vec<PresentationVariantGroup>) {
+    for object in &mission.explode_objects {
+        let mut models = Vec::new();
+
+        push_unique_model(&mut models, &object.model);
+        push_unique_model(&mut models, &object.destroyed_model);
+        push_presentation_group(
+            groups,
+            object.header.raw_task_index,
+            PlacementKind::ExplodeObject,
+            object.position,
+            object.orientation,
+            models,
+        );
+    }
+}
+
+/// Appends one presentation group when at least one usable model exists.
+fn push_presentation_group(
+    groups: &mut Vec<PresentationVariantGroup>,
+    raw_task_index: usize,
+    kind: PlacementKind,
+    position: ObjectPosition,
+    orientation: OrientationAngles,
+    models: Vec<String>,
+) {
+    if models.is_empty() {
+        return;
+    }
+
+    groups.push(PresentationVariantGroup {
+        raw_task_index,
+        kind,
+        position,
+        orientation,
+        models,
+    });
+}
+
+/// Appends one trimmed model stem when usable and not already present.
+fn push_unique_model(models: &mut Vec<String>, model: &str) {
+    let trimmed = model.trim();
+    let duplicate = models
+        .iter()
+        .any(|existing| existing.eq_ignore_ascii_case(trimmed));
+
+    if usable_model(trimmed) && !duplicate {
+        models.push(trimmed.to_owned());
+    }
+}

@@ -1287,12 +1287,16 @@ source_refs = ["decision:11", "research:4"]
 implementation = [
   "crates/igix-world/src/model/mesh.rs",
   "crates/igix-world/src/model/mod.rs",
+  "crates/igix-world/src/model/presentation.rs",
+  "crates/igix-world/src/static_objects/presentation.rs",
   "crates/igix-world/src/material.rs",
   "crates/igix-render/src/mesh/mod.rs",
   "crates/igix-render/src/scene/build/batch.rs",
   "crates/igix-render/src/scene/build/dynamic.rs",
   "crates/igix-render/src/scene/build/models.rs",
   "crates/igix-render/src/scene/build/images.rs",
+  "crates/igix-render/src/presentation.rs",
+  "crates/igix-render/src/model_spawn.rs",
   "crates/igix-render/src/spawn.rs",
 ]
 tests = [
@@ -1303,11 +1307,15 @@ tests = [
   { tier = "unit", reference = "crates/igix-render/src/tests/mesh.rs::model_batch_mesh_reverses_world_space_batch_winding" },
   { tier = "unit", reference = "crates/igix-render/src/tests/scene.rs::same_material_sections_merge_into_one_model_group" },
   { tier = "unit", reference = "crates/igix-render/src/tests/spawn.rs::spawn_scene_inserts_expected_assets_and_entities" },
+  { tier = "unit", reference = "crates/igix-render/src/tests/spawn.rs::spawn_scene_creates_toggleable_presentation_variants" },
+  { tier = "unit", reference = "crates/igix-render/src/tests/culling.rs::inactive_presentation_variant_stays_hidden_even_when_visible_to_camera" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_scene_matches_typed_mission_records_and_is_deterministic" },
+  { tier = "corpus", reference = "crates/igix-world/tests/presentation_corpus.rs::level1_presentation_variants_resolve_terminal_and_explode_models" },
+  { tier = "corpus", reference = "crates/igix-world/tests/presentation_corpus.rs::all_levels_resolve_presentation_variant_models_with_lighting" },
   { tier = "corpus", reference = "crates/igix-render/tests/corpus.rs::level1_render_scene_plan_matches_world_invariants" },
 ]
 provisional_notes = [
-  "Formats 0, 1 and 3 merge into render-local world-space batches by draw state and lightmap path, pack base textures and object lightmap pages into padded atlases, reverse legacy clockwise triangle winding for GPU back-face culling and spawn one entity per batch with cull bounds; dynamic placements instead emit separate local-space material batches with per-frame transforms and posed character position and normal updates, deferred REND additive flags select unlit additive overlays, and remaining opaque blend/two-stage state words remain provisional.",
+  "Formats 0, 1 and 3 merge into render-local world-space batches by draw state and lightmap path, pack base textures and object lightmap pages into padded atlases, reverse legacy clockwise triangle winding for GPU back-face culling and spawn one entity per batch with cull bounds; dynamic placements and selectable object model variants instead emit separate local-space material batches with per-frame transforms or toggleable variant tags, posed character position and normal updates, deferred REND additive flags select unlit additive overlays, and remaining opaque blend/two-stage state words remain provisional.",
 ]
 
 [[capability]]
@@ -2185,6 +2193,7 @@ tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/object_behaviors.rs::scamera_detects_observer_inside_cone_after_delay_and_respects_los" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/object_behaviors.rs::guard_generator_spawns_respawns_and_respects_max_count" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/objects.rs::object_model_selection_tracks_switch_terminal_and_explosion_state" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/objects.rs::switch_selection_falls_back_to_available_state_model" },
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus.rs::retail_missions_update_object_task_state" },
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_objects.rs::retail_navigation_graphs_and_object_models_are_wired_in_session" },
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_objects.rs::retail_elevator_moves_along_authored_spline" },
@@ -2192,7 +2201,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_objects.rs::retail_guard_generators_spawn_and_reset_agents" },
 ]
 provisional_notes = [
-  "Elevator spline travel, geometric security-camera sweep/detection, guard-generator template spawning, host guard activation and native switch/terminal/explode-object model selection follow authored data and live task state; renderer consumption of model and animation swaps, full AI damage/combat presentation, cinematic/subtitle/menu/audio presentation and all behavior confirmation remain pending maintainer playtest.",
+  "Elevator spline travel, geometric security-camera sweep/detection, guard-generator template spawning, host guard activation and native switch/terminal/explode-object model selection follow authored data and live task state, with world variant resolution and renderer presentation toggling wired to that selection; renderer consumption of animation swaps, full AI damage/combat presentation, cinematic/subtitle/menu/audio presentation and all behavior confirmation remain pending maintainer playtest.",
 ]
 
 [[capability]]
@@ -2427,6 +2436,7 @@ implementation = [
   "crates/igix-gameplay/src/host/ai.rs",
   "crates/igix-gameplay/src/host/setup.rs",
   "crates/igix-host/src/gameplay.rs",
+  "crates/igix-host/src/object_presentation.rs",
   "crates/igix-host/src/runtime/mod.rs",
   "crates/igix-host/src/runtime/motion.rs",
   "crates/igix-host/src/session.rs",
@@ -2436,9 +2446,10 @@ tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/loader.rs::gameplay_session_loads_and_steps_synthetic_mission" },
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus.rs::level1_gameplay_session_builds_and_steps" },
   { tier = "unit", reference = "crates/igix-host/src/tests/session.rs::prepare_wires_settings_into_window_camera_hud_and_hints" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/object_presentation.rs::presentation_variant_matches_selected_model_case_insensitively" },
 ]
 provisional_notes = [
-  "The Bevy host integration supplies the session resource, per-frame real-delta input/camera/player/flow/effect updates with immediate render camera pose, live free-fly camera pose synchronization for HUD/F2, transformed model and terrain triangle collision geometry, retry, manifest next-mission chaining and mission AI QVM script execution; release build and ignored corpus suite were verified, while renderer effect/view-model presentation, Linux audio-device output and maintainer playtest remain provisional.",
+  "The Bevy host integration supplies the session resource, per-frame real-delta input/camera/player/flow/effect updates with immediate render camera pose, live free-fly camera pose synchronization for HUD/F2, transformed model and terrain triangle collision geometry, live object model variant selection sync, retry, manifest next-mission chaining and mission AI QVM script execution; release build and ignored corpus suite were verified, while renderer effect/view-model presentation, Linux audio-device output and maintainer playtest remain provisional.",
 ]
 
 [[capability]]
