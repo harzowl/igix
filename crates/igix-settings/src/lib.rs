@@ -2,7 +2,7 @@
 
 //! Generated IGIX viewer settings schema.
 //!
-//! Every viewer option is declared once through the shared `agent-config`
+//! Every viewer option is declared once through the shared `repo-tools`
 //! schema. The derive supplies command-line options, environment aliases, TOML
 //! loading, `--set` resolution, defaults, help text and the generated
 //! configuration reference. The default surface is `igix.toml` plus `--set`;
@@ -11,9 +11,9 @@
 use std::fmt;
 use std::path::PathBuf;
 
-use agent_config::{AgentConfig, AgentValueEnum};
+use repo_tools::config::{AgentConfig, AgentValueEnum};
 
-pub use agent_config::{ConfigError, UiValue, clap};
+pub use repo_tools::config::{ConfigError, UiValue, clap};
 
 /// Smallest positive speed or sensitivity value accepted for viewer controls.
 const MIN_POSITIVE_VALUE: f32 = 0.0;
