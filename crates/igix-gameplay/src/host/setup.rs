@@ -8,7 +8,7 @@ use igix_mission::{MissionData, parse_mission_manifest};
 use crate::error::GameplayError;
 use crate::flow::MissionFlowRuntime;
 use crate::player::{CameraPose, CollisionWorld, PlayerController, WorldVector};
-use crate::systems::{AiAgent, AiScriptRuntime};
+use crate::systems::{AiAgent, AiScriptRuntime, NavigationGraph};
 
 use super::ai::{mission_ai_agents, seed_ai_scripts};
 
@@ -28,6 +28,9 @@ pub(super) struct MissionSetup {
 
     /// Seeded mission AI script runtime.
     pub(super) ai_scripts: AiScriptRuntime,
+
+    /// Loaded navigation graphs with local coordinate conversion.
+    pub(super) navigation: NavigationGraph,
 }
 
 /// Initializes flow, player, AI agents and scripts for one mission.
@@ -41,11 +44,12 @@ pub(super) fn initialize_mission(
     let flow = MissionFlowRuntime::load(mission)?;
     let player = PlayerController::new(spawn_position, spawn_yaw);
     let last_camera = player.camera_pose(&CollisionWorld::default());
+    let navigation = NavigationGraph::from_mission(mission);
     let mut ai = mission_ai_agents(mission, spawn_position, spawn_yaw);
     let mut ai_scripts =
         AiScriptRuntime::load_with_globals(root, mission_rel, mission, flow.globals_handle())?;
 
-    seed_ai_scripts(&mut ai, &mut ai_scripts)?;
+    seed_ai_scripts(&mut ai, &mut ai_scripts, &navigation)?;
 
     Ok(MissionSetup {
         flow,
@@ -53,6 +57,7 @@ pub(super) fn initialize_mission(
         last_camera,
         ai,
         ai_scripts,
+        navigation,
     })
 }
 

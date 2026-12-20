@@ -187,6 +187,12 @@ pub struct MissionData {
 
     /// Typed `HumanAI` records in task order.
     pub human_ai: Vec<crate::HumanAiRecord>,
+
+    /// Typed `AIGraph` task metadata in task order.
+    pub ai_graph_tasks: Vec<crate::AiGraphTaskRecord>,
+
+    /// Loaded AI navigation graphs paired with their task metadata.
+    pub ai_graphs: Vec<crate::AiGraphRecord>,
 }
 
 impl MissionData {

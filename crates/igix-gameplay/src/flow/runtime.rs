@@ -139,6 +139,7 @@ impl MissionFlowRuntime {
         let scope = self.script.create_scope();
         let mut task = FlowTask {
             task_id: record.header.task_id,
+            raw_task_index: record.header.raw_task_index,
             script_name: script_name.clone(),
             type_name: record.type_name.clone(),
             scope,

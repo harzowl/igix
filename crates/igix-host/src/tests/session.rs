@@ -109,11 +109,15 @@ fn prepare_rejects_invalid_settings_before_window_or_state() {
 fn cursor_options_follow_capture_state_without_cursor_warp() {
     let mut cursor = CursorOptions::default();
 
-    sync_cursor(&mut cursor, true);
+    sync_cursor(&mut cursor, true, false);
     assert!(!cursor.visible);
     assert_eq!(cursor.grab_mode, CursorGrabMode::Locked);
 
-    sync_cursor(&mut cursor, false);
+    sync_cursor(&mut cursor, false, false);
     assert!(cursor.visible);
+    assert_eq!(cursor.grab_mode, CursorGrabMode::None);
+
+    sync_cursor(&mut cursor, false, true);
+    assert!(!cursor.visible);
     assert_eq!(cursor.grab_mode, CursorGrabMode::None);
 }

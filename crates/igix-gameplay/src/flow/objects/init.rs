@@ -8,6 +8,7 @@ use crate::mission::{GameplayFieldValue, GameplayTaskRecord};
 
 use super::elevator::ElevatorState;
 use super::guard::GuardGeneratorState;
+use super::presentation::ObjectPresentation;
 use super::scamera::ScameraState;
 use super::state::ObjectBehavior;
 
@@ -18,6 +19,7 @@ pub(in crate::flow) fn initialize_behavior(
     mission: &MissionData,
     origin_engine: EnginePosition,
 ) {
+    task.object.presentation = ObjectPresentation::from_record(task.type_name.as_str(), record);
     task.object.behavior = match task.type_name.as_str() {
         "Elevator" => ObjectBehavior::Elevator {
             state: ElevatorState::from_record(mission, record),
@@ -30,6 +32,15 @@ pub(in crate::flow) fn initialize_behavior(
         },
         _ => ObjectBehavior::None,
     };
+}
+
+/// Reads one projected string field, including raw text values.
+pub(in crate::flow) fn field_text(record: &GameplayTaskRecord, name: &str) -> Option<String> {
+    match &record.field(name)?.value {
+        GameplayFieldValue::Text { value } => Some(value.clone()),
+        GameplayFieldValue::Raw { value } => value.as_text().map(str::to_owned),
+        _ => None,
+    }
 }
 
 /// Reads one projected boolean field.

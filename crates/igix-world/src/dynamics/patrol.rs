@@ -1,22 +1,26 @@
-//! Patrol command lookup and closed-form character patrol descriptors.
+//! Authored patrol command lookup and navigation-graph waypoint construction.
 
 use std::collections::{HashMap, HashSet};
 
-use igix_mission::{MissionData, PatrolPathCommandRecord};
+use igix_core::{EnginePosition, RawPosition, RenderPosition};
+use igix_mission::{AiGraphPoint, AiGraphRecord, MissionData, PatrolPathCommandRecord, TaskTree};
 
-use crate::geometry::SceneTransform;
-use igix_mission::TaskTree;
+use super::{PatrolBehavior, PatrolLeg, PatrolWaypoint};
 
-use super::PatrolBehavior;
-
-/// Forward distance in metres travelled each way by a walking patrol.
-const PATROL_HALF_LENGTH: f32 = 0.8;
-
-/// Speed in metres per second for a patrol walk command.
+/// Speed in metres per second for a walk-to-node patrol command.
 const PATROL_WALK_SPEED: f32 = 1.25;
 
-/// Speed in metres per second for a patrol run command.
+/// Speed in metres per second for a run-to-node patrol command.
 const PATROL_RUN_SPEED: f32 = 2.8;
+
+/// Patrol command code selecting walk-to-node movement.
+const PATROL_COMMAND_WALK: i32 = 2;
+
+/// Patrol command code selecting run-to-node movement.
+const PATROL_COMMAND_RUN: i32 = 3;
+
+/// Minimum leg length in metres treated as a real movement segment.
+const MIN_LEG_LENGTH: f32 = 1.0e-4;
 
 /// Mission task-tree indexes used to resolve patrol scripts for soldiers.
 pub(super) struct PatrolLookup<'a> {
@@ -29,13 +33,19 @@ pub(super) struct PatrolLookup<'a> {
     /// Patrol command records keyed by raw task index.
     commands: HashMap<usize, &'a PatrolPathCommandRecord>,
 
-    /// Raw task indices of human AI records.
-    ai_indices: HashSet<usize>,
+    /// Navigation graph id keyed by HumanAI raw task index.
+    ai_graph_ids: HashMap<usize, i32>,
+
+    /// Loaded navigation graph records keyed by script task id.
+    graphs: HashMap<i32, &'a AiGraphRecord>,
+
+    /// Mission player origin in engine-space metres.
+    origin: EnginePosition,
 }
 
 impl<'a> PatrolLookup<'a> {
     /// Builds lookup sets from one extracted mission.
-    pub(super) fn new(mission: &'a MissionData) -> Self {
+    pub(super) fn new(mission: &'a MissionData, origin: EnginePosition) -> Self {
         let path_indices = mission
             .patrol_paths
             .iter()
@@ -46,54 +56,118 @@ impl<'a> PatrolLookup<'a> {
             .iter()
             .map(|command| (command.header.raw_task_index, command))
             .collect();
-        let ai_indices = mission
+        let ai_graph_ids = mission
             .human_ai
             .iter()
-            .map(|record| record.header.raw_task_index)
+            .map(|record| (record.header.raw_task_index, record.graph_id))
+            .collect();
+        let graphs = mission
+            .ai_graphs
+            .iter()
+            .map(|graph| (graph.task_id(), graph))
             .collect();
 
         Self {
             tree: TaskTree::build(&mission.raw_tasks),
             path_indices,
             commands,
-            ai_indices,
+            ai_graph_ids,
+            graphs,
+            origin,
         }
     }
 
-    /// Resolves a walking patrol for one soldier task when commands and AI exist.
-    pub(super) fn patrol_for(
-        &self,
-        raw_task_index: usize,
-        initial: SceneTransform,
-    ) -> Option<PatrolBehavior> {
+    /// Resolves authored graph-waypoint patrol motion for one soldier task.
+    pub(super) fn patrol_for(&self, raw_task_index: usize) -> Option<PatrolBehavior> {
         let mut collect = PatrolCollect {
             tree: &self.tree,
             path_indices: &self.path_indices,
             commands: &self.commands,
-            ai_indices: &self.ai_indices,
+            ai_graph_ids: &self.ai_graph_ids,
             commands_found: Vec::new(),
-            has_ai: false,
+            graph_id: None,
         };
 
         collect.visit_children(raw_task_index);
 
-        if !collect.has_ai {
-            return None;
-        }
+        let graph_id = collect.graph_id?;
+        let graph = self.graphs.get(&graph_id)?;
+        let waypoints = self.waypoints(&collect.commands_found, graph);
 
-        let speed = command_speed(&collect.commands_found)?;
-        let (forward_x, forward_z) = super::forward_axes(initial).unwrap_or((1.0, 0.0));
+        build_patrol_behavior(waypoints)
+    }
 
-        Some(PatrolBehavior {
-            forward_x,
-            forward_z,
-            half_length: PATROL_HALF_LENGTH,
-            speed,
-        })
+    /// Converts walk/run patrol commands into graph-node local waypoints.
+    fn waypoints(&self, commands: &[(i32, i32)], graph: &AiGraphRecord) -> Vec<PatrolWaypoint> {
+        commands
+            .iter()
+            .filter_map(|&(command, node_id)| {
+                let speed = command_speed(command)?;
+                let point = graph.node_world_raw(node_id)?;
+
+                Some(PatrolWaypoint {
+                    position: raw_point_to_render(point, self.origin),
+                    speed,
+                })
+            })
+            .collect()
     }
 }
 
-/// Recursive collector for patrol commands and AI children under one task.
+/// Converts one raw graph point into render-local metres.
+fn raw_point_to_render(point: AiGraphPoint, origin: EnginePosition) -> RenderPosition {
+    RawPosition {
+        x: point.x,
+        y: point.y,
+        z: point.z,
+    }
+    .to_engine()
+    .rebase(origin)
+}
+
+/// Builds cyclic patrol legs from ordered node waypoints.
+fn build_patrol_behavior(waypoints: Vec<PatrolWaypoint>) -> Option<PatrolBehavior> {
+    if waypoints.len() < 2 {
+        return None;
+    }
+
+    let count = waypoints.len();
+    let mut legs = Vec::with_capacity(count);
+
+    for index in 0..count {
+        let next = (index + 1) % count;
+        let start = waypoints[index].position;
+        let end = waypoints[next].position;
+        let speed = waypoints[next].speed;
+
+        if !speed.is_finite() || speed <= 0.0 {
+            continue;
+        }
+
+        let length = distance(start, end);
+
+        if length > MIN_LEG_LENGTH {
+            legs.push(PatrolLeg { start, end, speed });
+        }
+    }
+
+    if legs.is_empty() {
+        return None;
+    }
+
+    Some(PatrolBehavior { legs })
+}
+
+/// Returns the Euclidean distance between two render-local positions.
+fn distance(first: RenderPosition, second: RenderPosition) -> f32 {
+    let dx = first.x - second.x;
+    let dy = first.y - second.y;
+    let dz = first.z - second.z;
+
+    (dx * dx + dy * dy + dz * dz).sqrt()
+}
+
+/// Recursive collector for patrol commands and AI graph ids under one task.
 struct PatrolCollect<'a> {
     /// Mission task tree.
     tree: &'a TaskTree,
@@ -104,22 +178,24 @@ struct PatrolCollect<'a> {
     /// Patrol command records keyed by raw task index.
     commands: &'a HashMap<usize, &'a PatrolPathCommandRecord>,
 
-    /// Raw task indices of human AI records.
-    ai_indices: &'a HashSet<usize>,
+    /// Navigation graph ids keyed by HumanAI raw task index.
+    ai_graph_ids: &'a HashMap<usize, i32>,
 
-    /// Collected patrol commands in task-tree order.
-    commands_found: Vec<i32>,
+    /// Collected command and parameter pairs in task-tree order.
+    commands_found: Vec<(i32, i32)>,
 
-    /// Whether a HumanAI child was found.
-    has_ai: bool,
+    /// Navigation graph id from the first HumanAI child found.
+    graph_id: Option<i32>,
 }
 
 impl PatrolCollect<'_> {
     /// Visits all direct and nested children of one task index.
     fn visit_children(&mut self, parent: usize) {
         for &child in self.tree.children(parent) {
-            if self.ai_indices.contains(&child) {
-                self.has_ai = true;
+            if let Some(&graph_id) = self.ai_graph_ids.get(&child)
+                && self.graph_id.is_none()
+            {
+                self.graph_id = Some(graph_id);
             }
 
             if self.path_indices.contains(&child) {
@@ -134,21 +210,18 @@ impl PatrolCollect<'_> {
     fn collect_path_commands(&mut self, path: usize) {
         for &child in self.tree.children(path) {
             if let Some(command) = self.commands.get(&child) {
-                self.commands_found.push(command.command);
+                self.commands_found
+                    .push((command.command, command.parameter));
             }
         }
     }
 }
 
-/// Selects patrol speed from the first walk or run command.
-fn command_speed(commands: &[i32]) -> Option<f32> {
-    for &command in commands {
-        match command {
-            2 => return Some(PATROL_WALK_SPEED),
-            3 => return Some(PATROL_RUN_SPEED),
-            _ => {}
-        }
+/// Maps one patrol command code to its walk or run speed.
+fn command_speed(command: i32) -> Option<f32> {
+    match command {
+        PATROL_COMMAND_WALK => Some(PATROL_WALK_SPEED),
+        PATROL_COMMAND_RUN => Some(PATROL_RUN_SPEED),
+        _ => None,
     }
-
-    None
 }

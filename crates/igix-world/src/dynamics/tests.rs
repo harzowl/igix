@@ -7,8 +7,8 @@ use igix_core::RenderPosition;
 use igix_mission::MotionAxes;
 
 use super::{
-    CharacterBehavior, DynamicPlacement, PatrolBehavior, PlacementBehavior, RotatingBehavior,
-    SceneDynamics, TurretBehavior, VehicleBehavior,
+    CharacterBehavior, DynamicPlacement, PatrolBehavior, PatrolLeg, PlacementBehavior,
+    RotatingBehavior, SceneDynamics, TurretBehavior, VehicleBehavior,
 };
 use crate::geometry::{SceneRotation, SceneTransform};
 use crate::model::{AnimationClip, AnimationEvent, AnimationSet, RawVector, RootKey};
@@ -79,12 +79,20 @@ fn look_aim_turns_stationary_character_toward_viewer() {
 }
 
 #[test]
-fn patrol_moves_forward_turns_and_returns_without_jump() {
+fn patrol_follows_authored_waypoint_legs_and_turns_without_jump() {
     let patrol = PatrolBehavior {
-        forward_x: 1.0,
-        forward_z: 0.0,
-        half_length: 1.0,
-        speed: 1.0,
+        legs: vec![
+            PatrolLeg {
+                start: position(0.0, 0.0, 0.0),
+                end: position(2.0, 0.0, 0.0),
+                speed: 1.0,
+            },
+            PatrolLeg {
+                start: position(2.0, 0.0, 0.0),
+                end: position(0.0, 0.0, 0.0),
+                speed: 1.0,
+            },
+        ],
     };
     let behavior = character(Some(patrol), false);
     let dynamics = SceneDynamics {
@@ -93,12 +101,12 @@ fn patrol_moves_forward_turns_and_returns_without_jump() {
     };
     let origin = position(0.0, 0.0, 0.0);
     let start = dynamics.sample(0.0, origin);
-    let forward = dynamics.sample(0.5, origin);
-    let back = dynamics.sample(1.5, origin);
+    let forward = dynamics.sample(1.0, origin);
+    let back = dynamics.sample(3.0, origin);
 
     assert!(start[0].transform.translation.x.abs() < 1.0e-5);
-    assert!((forward[0].transform.translation.x - 0.5).abs() < 1.0e-4);
-    assert!((back[0].transform.translation.x - 0.5).abs() < 1.0e-4);
+    assert!((forward[0].transform.translation.x - 1.0).abs() < 1.0e-4);
+    assert!((back[0].transform.translation.x - 1.0).abs() < 1.0e-4);
     assert!(back[0].transform.rotation.y.abs() > 0.5);
 }
 

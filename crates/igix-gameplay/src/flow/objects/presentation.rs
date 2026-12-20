@@ -1,0 +1,154 @@
+//! Native object model selection driven by live task-state flags.
+
+use std::collections::BTreeMap;
+
+use crate::mission::GameplayTaskRecord;
+
+use super::init::field_text;
+
+/// Authored model variants for one state-bearing mission object.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(in crate::flow) enum ObjectPresentation {
+    /// Task type has no selectable model variants.
+    #[default]
+    None,
+
+    /// Switch models for on/off, pressed and destroyed states.
+    Switch {
+        /// Released on model.
+        on: String,
+
+        /// Pressed on model.
+        on_pressed: String,
+
+        /// Released off model.
+        off: String,
+
+        /// Pressed off model.
+        off_pressed: String,
+
+        /// Destroyed switch model.
+        destroyed: String,
+    },
+
+    /// Terminal intact and destroyed models.
+    Terminal {
+        /// Intact terminal model.
+        intact: String,
+
+        /// Destroyed terminal model.
+        destroyed: String,
+    },
+
+    /// Explode-object intact and destroyed models.
+    ExplodeObject {
+        /// Intact object model.
+        intact: String,
+
+        /// Destroyed object model.
+        destroyed: String,
+    },
+}
+
+impl ObjectPresentation {
+    /// Builds presentation variants from one projected object task record.
+    pub(in crate::flow) fn from_record(type_name: &str, record: &GameplayTaskRecord) -> Self {
+        match type_name {
+            "Switch" => Self::Switch {
+                on: field_text(record, "On model").unwrap_or_default(),
+                on_pressed: field_text(record, "On pressed model").unwrap_or_default(),
+                off: field_text(record, "Off model").unwrap_or_default(),
+                off_pressed: field_text(record, "Off pressed model").unwrap_or_default(),
+                destroyed: field_text(record, "Destroyed model").unwrap_or_default(),
+            },
+            "Terminal" => Self::Terminal {
+                intact: field_text(record, "Model").unwrap_or_default(),
+                destroyed: field_text(record, "Destroyed model").unwrap_or_default(),
+            },
+            "ExplodeObject" => Self::ExplodeObject {
+                intact: field_text(record, "Model").unwrap_or_default(),
+                destroyed: field_text(record, "Destroyed model").unwrap_or_default(),
+            },
+            _ => Self::None,
+        }
+    }
+
+    /// Reports whether this task type carries selectable model variants.
+    pub(in crate::flow) fn is_selectable(&self) -> bool {
+        !matches!(self, Self::None)
+    }
+
+    /// Selects the currently visible model stem from task flags.
+    pub(in crate::flow) fn model(&self, flags: &BTreeMap<String, bool>) -> Option<String> {
+        match self {
+            Self::None => None,
+            Self::Switch {
+                on,
+                on_pressed,
+                off,
+                off_pressed,
+                destroyed,
+            } => select_switch_model(
+                flags.get("isDestroyed").copied().unwrap_or(false),
+                flags.get("isOn").copied().unwrap_or(false),
+                flags.get("isPressed").copied().unwrap_or(false),
+                [on, on_pressed, off, off_pressed, destroyed],
+            ),
+            Self::Terminal { intact, destroyed } => select_pair(
+                flags.get("isExploded").copied().unwrap_or(false),
+                intact,
+                destroyed,
+            ),
+            Self::ExplodeObject { intact, destroyed } => select_pair(
+                flags.get("isExploded").copied().unwrap_or(false),
+                intact,
+                destroyed,
+            ),
+        }
+    }
+}
+
+/// Selects the switch model for destroyed, on/off and pressed combinations.
+fn select_switch_model(
+    destroyed: bool,
+    on: bool,
+    pressed: bool,
+    models: [&String; 5],
+) -> Option<String> {
+    if destroyed {
+        return usable_model(models[4]);
+    }
+
+    let primary = match (on, pressed) {
+        (true, true) => models[1],
+        (true, false) => models[0],
+        (false, true) => models[3],
+        (false, false) => models[2],
+    };
+    let fallback = if on { models[0] } else { models[2] };
+
+    usable_model(primary).or_else(|| usable_model(fallback))
+}
+
+/// Selects one intact or destroyed model variant.
+fn select_pair(destroyed: bool, intact: &str, destroyed_model: &str) -> Option<String> {
+    if destroyed {
+        usable_model(destroyed_model)
+    } else {
+        usable_model(intact)
+    }
+}
+
+/// Converts one trimmed non-placeholder model stem into an owned string.
+fn usable_model(model: &str) -> Option<String> {
+    let trimmed = model.trim();
+
+    if trimmed.is_empty()
+        || trimmed.eq_ignore_ascii_case("waypoint")
+        || trimmed.eq_ignore_ascii_case("none")
+    {
+        None
+    } else {
+        Some(trimmed.to_owned())
+    }
+}

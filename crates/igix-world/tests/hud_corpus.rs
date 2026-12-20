@@ -24,3 +24,18 @@ fn level1_status_hud_sprites_match_retail_dimensions() {
     assert!(fill.pixels.iter().any(|pixel| pixel.alpha > 0));
     assert!(fill.pixels.iter().any(|pixel| pixel.red > pixel.blue));
 }
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn level1_retail_pointer_sprite_matches_dimensions() {
+    let scene = support::world_scene("location0/level1");
+
+    assert!(scene.cursor.has_pointer_sprite());
+
+    let pointer = scene.cursor.sprite.as_ref().expect("retail pointer sprite");
+
+    assert_eq!((pointer.width, pointer.height), (20, 22));
+    assert_eq!(pointer.pixels.len(), 20 * 22);
+    assert!(pointer.pixels.iter().any(|pixel| pixel.alpha == 0));
+    assert!(pointer.pixels.iter().any(|pixel| pixel.alpha > 0));
+}

@@ -39,7 +39,11 @@ pub(crate) fn initialize_capture(
     mut cursor: Single<&mut CursorOptions>,
 ) {
     state.input.initialize(window.focused);
-    sync_cursor(&mut cursor, state.input.captured());
+    sync_cursor(
+        &mut cursor,
+        state.input.captured(),
+        state.software_cursor_enabled(),
+    );
 }
 
 /// Spawns the camera and debug HUD after capture state is initialized.
@@ -70,6 +74,7 @@ pub(crate) fn spawn_viewer_scene(
         other_language_primary,
         secondary,
     );
+    crate::cursor::spawn_game_cursor(&mut commands, camera, &scene, &mut images);
 }
 
 /// Spawns the host-owned perspective camera with the legacy render setup.

@@ -836,6 +836,12 @@ implementation = [
   "crates/igix-mission/src/static_objects.rs",
   "crates/igix-mission/src/static_objects/motion.rs",
   "crates/igix-mission/src/patrol.rs",
+  "crates/igix-mission/src/ai_graph/mod.rs",
+  "crates/igix-mission/src/ai_graph/task.rs",
+  "crates/igix-mission/src/ai_graph/parse/mod.rs",
+  "crates/igix-mission/src/ai_graph/parse/cursor.rs",
+  "crates/igix-mission/src/ai_graph/parse/new.rs",
+  "crates/igix-mission/src/ai_graph/parse/legacy.rs",
   "crates/igix-mission/src/builder/mod.rs",
   "crates/igix-mission/src/builder/static_tasks.rs",
   "crates/igix-mission/src/extractor.rs",
@@ -875,6 +881,8 @@ tests = [
   { tier = "unit", reference = "crates/igix-mission/src/tests/motion.rs::extracts_rotating_and_turret_motion_fields" },
   { tier = "unit", reference = "crates/igix-mission/src/tests/motion.rs::extracts_vehicle_motion_from_shared_vehicle_fields" },
   { tier = "unit", reference = "crates/igix-mission/src/tests/motion.rs::extracts_patrol_paths_commands_and_human_ai" },
+  { tier = "unit", reference = "crates/igix-mission/src/tests/ai_graph.rs::parses_new_style_graph_nodes_links_and_routes" },
+  { tier = "unit", reference = "crates/igix-mission/src/tests/ai_graph.rs::parses_legacy_graph_and_rejects_malformed_files" },
   { tier = "unit", reference = "crates/igix-world/src/static_objects/tests.rs::spline_segment_maps_model_length_axis_and_cross_section" },
   { tier = "unit", reference = "crates/igix-world/src/static_objects/tests.rs::wire_segment_stretches_model_y_axis_between_endpoints" },
   { tier = "unit", reference = "crates/igix-world/src/static_objects/train/tests/mod.rs::straight_rail_walks_couplers_and_places_car_on_chord" },
@@ -889,7 +897,7 @@ tests = [
   { tier = "unit", reference = "crates/igix-world/src/model/grounding/tests/mod.rs::grounds_character_on_floor_within_probe" },
   { tier = "unit", reference = "crates/igix-world/src/model/grounding/tests/mod.rs::keeps_authored_feet_when_no_support_is_in_range" },
   { tier = "unit", reference = "crates/igix-world/src/dynamics/tests.rs::look_aim_turns_stationary_character_toward_viewer" },
-  { tier = "unit", reference = "crates/igix-world/src/dynamics/tests.rs::patrol_moves_forward_turns_and_returns_without_jump" },
+  { tier = "unit", reference = "crates/igix-world/src/dynamics/tests.rs::patrol_follows_authored_waypoint_legs_and_turns_without_jump" },
   { tier = "unit", reference = "crates/igix-world/src/dynamics/tests.rs::vehicle_moves_along_forward_axis_at_thrust_speed" },
   { tier = "unit", reference = "crates/igix-world/src/dynamics/tests.rs::rotating_object_integrates_velocity_and_acceleration" },
   { tier = "unit", reference = "crates/igix-world/src/dynamics/tests.rs::turret_clamps_yaw_to_its_sideways_limit" },
@@ -900,6 +908,8 @@ tests = [
   { tier = "corpus", reference = "crates/igix-world/tests/static_model_families.rs::level1_renders_character_vehicle_and_train_families" },
   { tier = "corpus", reference = "crates/igix-world/tests/static_model_families.rs::level11_grounds_elevator_soldier_on_nearby_floor" },
   { tier = "corpus", reference = "crates/igix-world/tests/static_model_families.rs::level14_renders_female_soldiers_gun_holders_and_car" },
+  { tier = "corpus", reference = "crates/igix-mission/tests/corpus.rs::level1_and_level8_load_ai_graph_tasks_and_files" },
+  { tier = "corpus", reference = "crates/igix-mission/tests/corpus.rs::every_retail_level_loads_its_ai_graph_files" },
   { tier = "corpus", reference = "crates/igix-world/tests/dynamics.rs::level1_animates_characters_and_trains" },
   { tier = "corpus", reference = "crates/igix-world/tests/dynamics.rs::level3_rotates_objects_moves_vehicles_and_varies_character_poses" },
   { tier = "corpus", reference = "crates/igix-world/src/model/skin/tests/mod.rs::retail_animation_sets_match_measured_clip_root_and_event_counts" },
@@ -909,7 +919,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-render/tests/corpus.rs::level1_render_scene_plan_matches_world_invariants" },
 ]
 provisional_notes = [
-  "Additional static model families place initial models with empty or placeholder model stems skipped, using AlarmLight's off-state model and Cabinet's single vertical angle; primary building, rigid-object and door placements also skip empty or placeholder stems, and a legacy leading s model alias falls back to the stripped MTP mapping when present. Character, vehicle, rotating-object, turret and train families place authored records from task fields; format-1 characters parse complete common/anims rotation key tracks, clip root translation keys, auxiliary rotation blocks and event records on the 4800 units/second time base, retain raw skin bindings, evaluate per-placement skeleton, root-translation and stand-clip bindings at runtime with support probing within half a metre above through four metres below the authored position to rest the skinned lowest point on it, fall back to the authored height, ground the player spawn on the same nearby model or terrain support, and apply closed-form walk/run patrol and stationary look-aim behavior. Stationary and AI gun holders track the viewer inside authored sideways limits, rotating objects integrate angular velocity and acceleration, thrusting vehicles advance along their forward axis, and train consists integrate original thrust and thrust step to maximum speed along sampled SplineObj Hermite polylines with signed MVTX coupler walking, pivot, flip and metre displacements updated per frame. Missing MTP mappings for the newer families stay unrendered, while primary and older families keep failing closed. They join task-tree .olm bindings and per-vertex terrain-lightmap fallback lighting. Static spline segments use continuous Hermite sampling with waypoint Euler frames and fallback segment-model reuse; unbound placements bake per-vertex terrain-lightmap display lighting so shared meshes stay continuous; dynamic deformation, waypoint marker display, inner-curve sample discretisation, interactive state changes and exact spline roll parity remain provisional.",
+  "Additional static model families place initial models with empty or placeholder model stems skipped, using AlarmLight's off-state model and Cabinet's single vertical angle; primary building, rigid-object and door placements also skip empty or placeholder stems, and a legacy leading s model alias falls back to the stripped MTP mapping when present. Character, vehicle, rotating-object, turret and train families place authored records from task fields; format-1 characters parse complete common/anims rotation key tracks, clip root translation keys, auxiliary rotation blocks and event records on the 4800 units/second time base, retain raw skin bindings, evaluate per-placement skeleton, root-translation and stand-clip bindings at runtime with support probing within half a metre above through four metres below the authored position to rest the skinned lowest point on it, fall back to the authored height, ground the player spawn on the same nearby model or terrain support, and apply authored graph-waypoint walk/run patrol legs and stationary look-aim behavior. Stationary and AI gun holders track the viewer inside authored sideways limits, rotating objects integrate angular velocity and acceleration, thrusting vehicles advance along their forward axis, and train consists integrate original thrust and thrust step to maximum speed along sampled SplineObj Hermite polylines with signed MVTX coupler walking, pivot, flip and metre displacements updated per frame. Missing MTP mappings for the newer families stay unrendered, while primary and older families keep failing closed. They join task-tree .olm bindings and per-vertex terrain-lightmap fallback lighting. Static spline segments use continuous Hermite sampling with waypoint Euler frames and fallback segment-model reuse; unbound placements bake per-vertex terrain-lightmap display lighting so shared meshes stay continuous; dynamic deformation, waypoint marker display, inner-curve sample discretisation, interactive state changes and exact spline roll parity remain provisional.",
 ]
 
 [[capability]]
@@ -1333,7 +1343,7 @@ tests = [
   { tier = "unit", reference = "crates/igix-world/src/dynamics/tests.rs::sample_interval_emits_character_clip_events_at_transformed_offsets" },
   { tier = "unit", reference = "crates/igix-world/src/static_objects/train/tests/mod.rs::consist_plan_advances_with_throttle_and_updates_couplers" },
   { tier = "unit", reference = "crates/igix-world/src/dynamics/tests.rs::look_aim_turns_stationary_character_toward_viewer" },
-  { tier = "unit", reference = "crates/igix-world/src/dynamics/tests.rs::patrol_moves_forward_turns_and_returns_without_jump" },
+  { tier = "unit", reference = "crates/igix-world/src/dynamics/tests.rs::patrol_follows_authored_waypoint_legs_and_turns_without_jump" },
   { tier = "unit", reference = "crates/igix-world/src/dynamics/tests.rs::vehicle_moves_along_forward_axis_at_thrust_speed" },
   { tier = "unit", reference = "crates/igix-world/src/dynamics/tests.rs::rotating_object_integrates_velocity_and_acceleration" },
   { tier = "unit", reference = "crates/igix-world/src/dynamics/tests.rs::turret_clamps_yaw_to_its_sideways_limit" },
@@ -1344,7 +1354,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-render/src/tests/dynamic_scene.rs::dynamic_scene_updates_character_vertices_and_train_transforms" },
 ]
 provisional_notes = [
-  "Rotation and root tracks use the 4800 units/second time base, shortest-path quaternion interpolation, Hermite root translation, cyclic wrap or clamped one-shot endpoints, root translation applied to the skinned root bone, and interval event collection with render-local offset descriptors; auxiliary rotation blocks are preserved raw for future stereo/tangent blending. Characters resolve a moving cyclic fallback when the authored stand clip is absent. Patrol movement uses closed-form ping-pong travel along the authored forward axis from descendant walk/run commands and AI markers; stationary soldiers, gun holders and turrets track the viewer, thrusting vehicles advance along their forward axis, rotating objects integrate angular velocity with linear acceleration, and train consists integrate throttle to maximum speed with per-frame MVTX coupler walking. Exact retail target selection, collision, event-triggered effects/audio and rail/coupler feel remain provisional.",
+  "Rotation and root tracks use the 4800 units/second time base, shortest-path quaternion interpolation, Hermite root translation, cyclic wrap or clamped one-shot endpoints, root translation applied to the skinned root bone, and interval event collection with render-local offset descriptors; auxiliary rotation blocks are preserved raw for future stereo/tangent blending. Characters resolve a moving cyclic fallback when the authored stand clip is absent. Patrol movement follows cyclic legs built from authored graph-node positions selected by descendant walk/run commands and the soldier's bound `AIGraph`; stationary soldiers, gun holders and turrets track the viewer, thrusting vehicles advance along their forward axis, rotating objects integrate angular velocity with linear acceleration, and train consists integrate throttle to maximum speed with per-frame MVTX coupler walking. Exact retail target selection, collision, event-triggered effects/audio and rail/coupler feel remain provisional.",
 ]
 
 [[capability]]
@@ -1924,6 +1934,38 @@ provisional_notes = [
 ]
 
 [[capability]]
+id = "viewer.game_cursor"
+title = "Retail pointer sprite software cursor"
+area = "viewer"
+status = "provisional"
+summary = "Decode the retail menu pointer sprite, render it above UI at the logical pointer position with the recovered (-2, 0) pixel offset while pointer capture is released, hide the system cursor when the sprite is present and fall back to the system cursor for synthetic data roots."
+source_refs = ["issue:240"]
+implementation = [
+  "crates/igix-world/src/cursor.rs",
+  "crates/igix-world/src/sprites.rs",
+  "crates/igix-world/src/hud.rs",
+  "crates/igix-world/src/scene.rs",
+  "crates/igix-render/src/scene/mod.rs",
+  "crates/igix-render/src/scene/build/mod.rs",
+  "crates/igix-host/src/cursor.rs",
+  "crates/igix-host/src/window.rs",
+  "crates/igix-host/src/session.rs",
+  "crates/igix-host/src/runtime/mod.rs",
+  "crates/igix-host/src/runtime/startup.rs",
+  "crates/igix-host/src/runtime/input.rs",
+  "crates/igix-host/src/pause_ui.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-host/src/tests/cursor.rs::cursor_sprite_applies_retail_pointer_offset" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/session.rs::cursor_options_follow_capture_state_without_cursor_warp" },
+  { tier = "corpus", reference = "crates/igix-world/tests/hud_corpus.rs::level1_retail_pointer_sprite_matches_dimensions" },
+  { tier = "corpus", reference = "crates/igix/tests/corpus.rs::level1_host_summary_and_texture_archives_match_invariants" },
+]
+provisional_notes = [
+  "The pointer sprite decodes from menusystem/menusystem.res with ingamemenu.res fallback at 20x22 ARGB8888 and draws at the live logical pointer plus (-2, 0) pixels while capture is released; the sprite uses source pixels without 640x480 upscaling, and animation/hot-state cursor variants remain provisional until maintainer playtest.",
+]
+
+[[capability]]
 id = "viewer.pause_menu"
 title = "Retail-style in-mission pause menu"
 area = "viewer"
@@ -2110,6 +2152,7 @@ implementation = [
   "crates/igix-gameplay/src/flow/objects/mod.rs",
   "crates/igix-gameplay/src/flow/objects/api.rs",
   "crates/igix-gameplay/src/flow/objects/state.rs",
+  "crates/igix-gameplay/src/flow/objects/presentation.rs",
   "crates/igix-gameplay/src/flow/objects/init.rs",
   "crates/igix-gameplay/src/flow/objects/steps.rs",
   "crates/igix-gameplay/src/flow/objects/special_steps.rs",
@@ -2141,13 +2184,15 @@ tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/object_behaviors.rs::elevator_travels_authored_spline_floors_and_emits_arrival" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/object_behaviors.rs::scamera_detects_observer_inside_cone_after_delay_and_respects_los" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/object_behaviors.rs::guard_generator_spawns_respawns_and_respects_max_count" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/objects.rs::object_model_selection_tracks_switch_terminal_and_explosion_state" },
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus.rs::retail_missions_update_object_task_state" },
+  { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_objects.rs::retail_navigation_graphs_and_object_models_are_wired_in_session" },
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_objects.rs::retail_elevator_moves_along_authored_spline" },
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_objects.rs::retail_scamera_detects_observer_inside_cone" },
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_objects.rs::retail_guard_generators_spawn_and_reset_agents" },
 ]
 provisional_notes = [
-  "Elevator spline travel, geometric security-camera sweep/detection, guard-generator template spawning and host guard activation follow authored data and recovered callbacks; object visual model/animation swaps, nav-graph pathfinding, full AI damage/combat presentation, cinematic/subtitle/menu/audio presentation and all behavior confirmation remain pending maintainer playtest.",
+  "Elevator spline travel, geometric security-camera sweep/detection, guard-generator template spawning, host guard activation and native switch/terminal/explode-object model selection follow authored data and live task state; renderer consumption of model and animation swaps, full AI damage/combat presentation, cinematic/subtitle/menu/audio presentation and all behavior confirmation remain pending maintainer playtest.",
 ]
 
 [[capability]]
@@ -2282,12 +2327,17 @@ area = "gameplay"
 status = "provisional"
 summary = "Cone/LOS/team perception, noise/damage/alarm events, patrol node cursor, alert/engage/dead transitions and deterministic firing decisions."
 source_refs = ["research:165"]
-implementation = ["crates/igix-gameplay/src/systems/ai.rs"]
+implementation = [
+  "crates/igix-gameplay/src/systems/ai.rs",
+  "crates/igix-gameplay/src/systems/navigation.rs",
+]
 tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/systems.rs::ai_perception_team_filter_patrol_and_events_transition" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/navigation.rs::navigation_graph_converts_raw_nodes_to_local_metres_and_routes" },
+  { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_objects.rs::retail_navigation_graphs_and_object_models_are_wired_in_session" },
 ]
 provisional_notes = [
-  "Full mission AI QVM script execution and graph/pathfinding integrate in the AI task follow-up.",
+  "Graph-routed node orders, authored patrol-path steps and node fire targets execute against loaded map graphs; full AI damage/combat presentation remains provisional.",
 ]
 
 [[capability]]
@@ -2315,7 +2365,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus.rs::all_location_missions_load_and_dispatch_ai_events" },
 ]
 provisional_notes = [
-  "The host runs retail mission and common profile scripts through the generic bytecode VM and native binding registry with default `<type>_<task id>` flow symbols, seeds active agents from authored soldier placements and script vision settings, reports alert/engage detection symbols, applies script movement destinations and fire timing with collision-aware motion, and reconciles guard-generator spawns; nav-graph pathfinding, full combat damage resolution and complete action-state behavior remain provisional.",
+  "The host runs retail mission and common profile scripts through the generic bytecode VM and native binding registry with default `<type>_<task id>` flow symbols, seeds active agents from authored soldier placements and script vision settings, reports alert/engage detection symbols, applies script movement destinations and fire timing with collision-aware motion, routes node and patrol-path orders through loaded AI navigation graphs, and reconciles guard-generator spawns; full combat damage resolution and complete action-state behavior remain provisional.",
 ]
 
 [[capability]]

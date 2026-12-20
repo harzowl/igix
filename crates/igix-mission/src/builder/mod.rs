@@ -1,5 +1,6 @@
 //! Incremental mission extraction state and typed task dispatch.
 
+mod catalog;
 mod static_tasks;
 
 use std::collections::HashSet;
@@ -12,9 +13,7 @@ use crate::environment::{
     extract_terrain_lightmap, extract_texture_modifier,
 };
 use crate::error::{MissionError, MissionErrorKind};
-use crate::extractor::{
-    MissionData, MissionManifest, RawTask, ScriptTaskCatalog, parse_define_mission,
-};
+use crate::extractor::{MissionData, MissionManifest, RawTask, parse_define_mission};
 use crate::lighting::{
     DirlightKeyframeRecord, DirlightRecord, GlobalLightKeyframeRecord, GlobalLightRecord,
     LightmapInfoRecord, extract_dirlight, extract_dirlight_keyframe, extract_global_light,
@@ -291,18 +290,8 @@ impl Builder {
             patrol_paths: self.patrol_paths,
             patrol_commands: self.patrol_commands,
             human_ai: self.human_ai,
-        })
-    }
-
-    /// Finalizes a generic task script catalog that requires no manifest.
-    pub(crate) fn finish_task_catalog(mut self) -> Result<ScriptTaskCatalog, MissionError> {
-        if let Some(error) = self.take_pending_failure() {
-            return Err(error);
-        }
-
-        Ok(ScriptTaskCatalog {
-            declarations: self.declarations,
-            raw_tasks: self.raw_tasks,
+            ai_graph_tasks: Vec::new(),
+            ai_graphs: Vec::new(),
         })
     }
 

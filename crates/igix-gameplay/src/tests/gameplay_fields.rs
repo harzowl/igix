@@ -52,6 +52,17 @@ pub(crate) fn gameplay_float(name: &str, value: f32) -> crate::mission::Gameplay
     )
 }
 
+/// Builds one projected fixed-text field.
+pub(crate) fn gameplay_text(name: &str, value: &str) -> crate::mission::GameplayField {
+    gameplay_field(
+        name,
+        "String16",
+        crate::mission::GameplayFieldValue::Text {
+            value: value.to_owned(),
+        },
+    )
+}
+
 /// Builds one projected world-position field.
 pub(crate) fn gameplay_position(
     name: &str,

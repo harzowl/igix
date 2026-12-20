@@ -48,6 +48,9 @@ pub enum MissionErrorKind {
 
     /// A terrain table index appeared more than once.
     DuplicateTableIndex,
+
+    /// A graph stream file had malformed, unknown or inconsistent data.
+    MalformedGraphFile,
 }
 
 impl fmt::Display for MissionErrorKind {
@@ -66,6 +69,7 @@ impl fmt::Display for MissionErrorKind {
             Self::InvalidValue => "invalid typed value",
             Self::OutOfRange => "value outside documented range",
             Self::DuplicateTableIndex => "duplicate terrain table index",
+            Self::MalformedGraphFile => "malformed graph file",
         };
 
         formatter.write_str(message)

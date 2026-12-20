@@ -35,6 +35,7 @@ pub(crate) fn build_scene(world: &WorldScene) -> RenderSceneData {
     let stats = build_stats(world, &textures, &models, &terrain, &sky);
     let terrain_runtime = build_terrain_runtime(world, &textures);
     let hud_sprites = build_hud_sprites(world);
+    let cursor_image = world.cursor.sprite.as_ref().map(texture_to_image);
     let plan = ScenePlan {
         model_batches: models.batches,
         model_atlas_index: textures.model_atlas_index(),
@@ -64,6 +65,7 @@ pub(crate) fn build_scene(world: &WorldScene) -> RenderSceneData {
         plan,
         terrain_runtime,
         hud_sprites,
+        cursor_image,
     }
 }
 

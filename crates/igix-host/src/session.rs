@@ -79,7 +79,8 @@ impl ViewerSession {
             &settings.controls,
         );
         let hud = HudModel::new(mission.as_str(), &world.stats, &render_scene.stats());
-        let state = ViewerState::new(camera, settings.hud.visible, hud);
+        let software_cursor = render_scene.cursor_image().is_some();
+        let state = ViewerState::new(camera, settings.hud.visible, hud, software_cursor);
 
         let collision = world_collision(world)?;
         let look_sensitivity_degrees = f64::from(settings.controls.mouse_sensitivity).to_degrees();

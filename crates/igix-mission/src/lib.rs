@@ -9,6 +9,7 @@
 //! typed records. Pending manifest fields stay raw and unused; unsupported
 //! task types and trailing arguments stay lossless and non-fatal.
 
+mod ai_graph;
 mod builder;
 mod environment;
 mod error;
@@ -26,6 +27,11 @@ mod task_tree;
 mod terrain;
 mod value;
 
+pub use ai_graph::{
+    AiGraphFileRecord, AiGraphLinkRecord, AiGraphNodeRecord, AiGraphPoint, AiGraphRecord,
+    AiGraphRouteParams, AiGraphTaskRecord, AiNodeCriteria, AiRouteCell, load_ai_graphs,
+    parse_ai_graph_file,
+};
 pub use environment::{
     FlatSky, FlatSkyLayer, HeightMapTask, TerrainDiscardTask, TerrainLightMapTask, TextureModifier,
 };

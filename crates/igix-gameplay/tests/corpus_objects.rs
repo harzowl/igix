@@ -70,6 +70,75 @@ fn retail_scamera_detects_observer_inside_cone() {
     assert_eq!(script_integer(&cameras, "SCamera_1301.nDetectionTime"), 0);
 }
 
+fn assert_object_models(session: &GameplaySession, mission: &igix_mission::MissionData) {
+    let models = session.object_models();
+    let expected = mission.switches.len() + mission.terminals.len() + mission.explode_objects.len();
+
+    assert_eq!(models.len(), expected);
+    assert!(
+        models
+            .iter()
+            .any(|selection| selection.model.as_deref() == Some("202_01_1"))
+    );
+    assert!(models.iter().any(|selection| {
+        selection.task_id == 1402 && selection.type_name == "Terminal" && selection.model.is_none()
+    }));
+}
+
+fn assert_patrol_agents_move(session: &mut GameplaySession, mission: &igix_mission::MissionData) {
+    let before: Vec<_> = (0..mission.human_ai.len())
+        .filter_map(|index| session.ai_agent(index).map(|agent| agent.position))
+        .collect();
+
+    for _ in 0..30 {
+        session
+            .step(&PlayerInput::default(), &[], &CollisionWorld::default())
+            .expect("level1 step");
+    }
+
+    let moved = (0..mission.human_ai.len()).any(|index| {
+        session.ai_agent(index).is_some_and(|agent| {
+            before.get(index).is_some_and(|position| {
+                (agent.position.x - position.x).abs() > 0.01
+                    || (agent.position.z - position.z).abs() > 0.01
+            })
+        })
+    });
+
+    assert!(moved, "authored patrol agents should move on graph routes");
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn retail_navigation_graphs_and_object_models_are_wired_in_session() {
+    let root = DataRoot::open(corpus_root()).expect("open corpus root");
+    let mission_path = MissionPath::parse("location0/level1").expect("mission path");
+    let mission = load_mission(&root, &mission_path).expect("load level1");
+    let mut session =
+        GameplaySession::load(&root, &mission_path, WorldVector::new(0.0, 0.0, 0.0), 0.0)
+            .expect("level1 session");
+    let navigation = session.navigation();
+
+    assert_eq!(navigation.graph_count(), mission.ai_graph_tasks.len());
+    assert!(navigation.node_count() > 0);
+
+    let start = navigation
+        .node_position(7, 1)
+        .expect("graph 7 node 1 position");
+    let route = navigation
+        .route_to_node(7, start, 8)
+        .expect("graph 7 route to node 8");
+
+    assert_eq!(route.last().map(|waypoint| waypoint.node_id), Some(8));
+    assert!(
+        session
+            .ai_agent(0)
+            .is_some_and(|agent| agent.graph_id == mission.human_ai[0].graph_id)
+    );
+    assert_object_models(&session, &mission);
+    assert_patrol_agents_move(&mut session, &mission);
+}
+
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn retail_guard_generators_spawn_and_reset_agents() {

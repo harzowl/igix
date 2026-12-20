@@ -25,6 +25,9 @@ pub(super) struct FlowTask {
     /// Raw engine task id used by interaction and subsystem event lookups.
     pub(super) task_id: i32,
 
+    /// Index into the lossless mission raw-task list.
+    pub(super) raw_task_index: usize,
+
     /// Script task instance name used in symbol keys and HUD labels.
     pub(super) script_name: String,
 

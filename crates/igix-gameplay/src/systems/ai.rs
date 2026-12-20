@@ -127,6 +127,24 @@ pub struct AiAgent {
 
     /// Scripted fire target graph node when one was supplied.
     pub fire_target_node: Option<i32>,
+
+    /// Authored navigation graph identifier bound to this agent, or `-1`.
+    pub graph_id: i32,
+
+    /// Remaining dense node ids along the active navigation route.
+    pub path_nodes: Vec<i32>,
+
+    /// Cursor of the next node in `path_nodes`.
+    pub path_index: usize,
+
+    /// Whether the active route uses the scripted run mode.
+    pub move_run: bool,
+
+    /// Authored patrol path steps owned by the current patrol action.
+    pub patrol_path: Vec<crate::systems::NavigationPatrolStep>,
+
+    /// Cursor of the current patrol step in `patrol_path`.
+    pub patrol_path_index: usize,
 }
 
 impl AiAgent {
@@ -157,6 +175,12 @@ impl AiAgent {
             destination: None,
             fire_aim_ticks: 0,
             fire_target_node: None,
+            graph_id: -1,
+            path_nodes: Vec::new(),
+            path_index: 0,
+            move_run: false,
+            patrol_path: Vec::new(),
+            patrol_path_index: 0,
         }
     }
 
@@ -165,6 +189,14 @@ impl AiAgent {
     pub fn with_source_task_ids(mut self, soldier_task_id: i32, ai_task_id: i32) -> Self {
         self.soldier_task_id = soldier_task_id;
         self.ai_task_id = ai_task_id;
+
+        self
+    }
+
+    /// Binds the authored navigation graph identifier used by node orders.
+    #[must_use]
+    pub fn with_graph_id(mut self, graph_id: i32) -> Self {
+        self.graph_id = graph_id;
 
         self
     }
@@ -181,11 +213,46 @@ impl AiAgent {
         self.destination = None;
         self.fire_aim_ticks = 0;
         self.fire_target_node = None;
+        self.path_nodes.clear();
+        self.path_index = 0;
+        self.move_run = false;
+        self.patrol_path.clear();
+        self.patrol_path_index = 0;
     }
 
     /// Stores one script-supplied movement destination.
     pub fn set_destination(&mut self, destination: WorldVector) {
         self.destination = Some(destination);
+    }
+
+    /// Installs a resolved node route and its first movement destination.
+    pub fn set_route(&mut self, nodes: Vec<i32>, destination: WorldVector, run: bool) {
+        self.path_nodes = nodes;
+        self.path_index = 0;
+        self.move_run = run;
+        self.destination = Some(destination);
+    }
+
+    /// Returns the node id at the current route cursor.
+    #[must_use]
+    pub fn current_route_node(&self) -> Option<i32> {
+        self.path_nodes.get(self.path_index).copied()
+    }
+
+    /// Advances the route cursor after reaching the current node.
+    pub fn advance_route(&mut self) -> Option<i32> {
+        if self.path_index < self.path_nodes.len() {
+            self.path_index += 1;
+        }
+
+        self.current_route_node()
+    }
+
+    /// Clears any active navigation route while retaining patrol path state.
+    pub fn clear_route(&mut self) {
+        self.path_nodes.clear();
+        self.path_index = 0;
+        self.move_run = false;
     }
 
     /// Turns the agent horizontally toward one world point.

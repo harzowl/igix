@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use igix_core::EnginePosition;
 use igix_mission::{MissionData, StaticModelRecord};
 
 use crate::model::{ModelLoad, ModelPlacement};
@@ -16,8 +17,9 @@ pub(crate) fn build_dynamics(
     mission: &MissionData,
     models: &ModelLoad,
     placements: &[ModelPlacement],
+    origin_engine: EnginePosition,
 ) -> SceneDynamics {
-    let patrols = PatrolLookup::new(mission);
+    let patrols = PatrolLookup::new(mission, origin_engine);
     let skeleton_indices = skeleton_indices(models);
     let skins = models
         .skins
@@ -72,7 +74,7 @@ fn append_static_models(
                 placement,
                 models,
                 skeleton_indices,
-                patrols.patrol_for(record.header.raw_task_index, initial),
+                patrols.patrol_for(record.header.raw_task_index),
             );
             continue;
         }

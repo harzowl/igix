@@ -4,6 +4,7 @@ use igix_qvm::{RecordedCall, Value};
 
 use crate::{MissionData, MissionError};
 
+mod ai_graph;
 mod environment;
 mod extraction;
 mod failures;

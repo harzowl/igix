@@ -5,7 +5,7 @@ use crate::error::{GameplayError, GameplayErrorKind};
 use crate::player::WorldVector;
 
 use super::super::runtime::MissionFlowRuntime;
-use super::super::types::{ElevatorPose, MissionObjectEvent, ScameraPose};
+use super::super::types::{ElevatorPose, MissionObjectEvent, ObjectModelSelection, ScameraPose};
 use super::state::ObjectBehavior;
 
 impl MissionFlowRuntime {
@@ -109,6 +109,21 @@ impl MissionFlowRuntime {
         }
 
         Ok(())
+    }
+
+    /// Returns every selectable object's current model stem in mission order.
+    #[must_use]
+    pub fn object_models(&self) -> Vec<ObjectModelSelection> {
+        self.tasks
+            .iter()
+            .filter(|task| task.object.presentation.is_selectable())
+            .map(|task| ObjectModelSelection {
+                task_id: task.task_id,
+                raw_task_index: task.raw_task_index,
+                type_name: task.type_name.clone(),
+                model: task.object.presentation.model(&task.flags),
+            })
+            .collect()
     }
 
     /// Drains native object events emitted since the previous call.

@@ -113,26 +113,40 @@ pub(super) struct CharacterBehavior {
     /// Per-placement time offset in seconds.
     pub(super) phase: f32,
 
-    /// Optional closed-form patrol movement along the authored forward axis.
+    /// Optional patrol movement along authored navigation-graph waypoints.
     pub(super) patrol: Option<PatrolBehavior>,
 
     /// Whether to turn toward the viewer when stationary.
     pub(super) look_aim: bool,
 }
 
-/// Ping-pong patrol motion along the authored character forward axis.
+/// Patrol motion along an authored cyclic list of graph-node legs.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct PatrolBehavior {
-    /// Unit forward X component in render-local space.
-    pub(super) forward_x: f32,
+    /// Ordered cyclic legs sampled by path distance.
+    pub(super) legs: Vec<PatrolLeg>,
+}
 
-    /// Unit forward Z component in render-local space.
-    pub(super) forward_z: f32,
+/// One straight patrol leg between two graph-node waypoints.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct PatrolLeg {
+    /// Start position in render-local metres.
+    pub(super) start: RenderPosition,
 
-    /// Maximum forward distance from the authored position in metres.
-    pub(super) half_length: f32,
+    /// End position in render-local metres.
+    pub(super) end: RenderPosition,
 
-    /// Moving speed in metres per second.
+    /// Travel speed in metres per second.
+    pub(super) speed: f32,
+}
+
+/// One graph-node patrol waypoint with the authored arrival speed.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct PatrolWaypoint {
+    /// Render-local node position.
+    pub(super) position: RenderPosition,
+
+    /// Authored arrival speed in metres per second.
     pub(super) speed: f32,
 }
 

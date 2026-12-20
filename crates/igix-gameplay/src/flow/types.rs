@@ -118,6 +118,22 @@ pub struct FlowHudState {
     pub timers: Vec<FlowTimer>,
 }
 
+/// Selected model stem for one state-bearing mission object.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ObjectModelSelection {
+    /// Script task id of the object.
+    pub task_id: i32,
+
+    /// Index into the lossless mission raw-task list.
+    pub raw_task_index: usize,
+
+    /// Script task type name such as `Switch`.
+    pub type_name: String,
+
+    /// Selected model stem, or `None` when the object has no visible model.
+    pub model: Option<String>,
+}
+
 /// Render-local elevator transform and floor state at one mission tick.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ElevatorPose {
