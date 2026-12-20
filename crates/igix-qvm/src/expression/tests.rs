@@ -63,3 +63,16 @@ fn expression_calls_registered_native_and_uses_runtime_symbols() {
 
     assert!(error.message().contains("Missing"));
 }
+
+#[test]
+fn expression_tolerates_trailing_unrecognized_character() {
+    let mut runtime = ScriptRuntime::new(());
+
+    runtime.set_global_symbol("Terminal_552.isHacked", Value::Int { value: 1 });
+
+    let value = runtime
+        .evaluate_expression("Terminal_552.isHacked`")
+        .expect("trailing backtick ends token stream");
+
+    assert_eq!(value, Scalar::Int { value: 1 });
+}

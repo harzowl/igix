@@ -31,7 +31,7 @@ Unit tests cover definition extraction, override precedence, named extras, sound
 
 ## Mission flow runtime
 
-`MissionFlowRuntime` consumes projected mission tasks and owns a 30 Hz expression-driven state machine without per-mission logic:
+`MissionFlowRuntime` consumes projected mission tasks and owns a 30 Hz expression-driven state machine without per-mission logic. Native task-type state schemas (`mission/task_state.rs`) publish zero-initialised script-visible state fields such as `CutScene_1203.nTick`, `Door_402.isClosed`, `AlarmControl_98.isAlarm` and `HumanSoldier_422.isDead` for every mission task instance, so fail-closed AI and flow scripts resolve their task-state symbols before subsystem handlers update them:
 
 - Task symbols use the engine `<type>_<task id>` name format and publish through a shared mission global symbol table read by flow and AI runtimes.
 - `LevelFlow` evaluate its complete/failed expressions into `isComplete`, `isFailed`, `nTick` and emit `Completed { next_mission_id }` or `Failed` outcomes using the manifest next-mission chain.

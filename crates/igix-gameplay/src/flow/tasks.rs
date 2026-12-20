@@ -130,7 +130,7 @@ impl MissionFlowRuntime {
         let running = if has_run_expression {
             self.task_flag(index, "Run")
         } else {
-            self.task_flag(index, "isRunning")
+            self.task_flag(index, "isRun")
         };
         let reset = self.task_flag(index, "Reset");
 
@@ -143,16 +143,14 @@ impl MissionFlowRuntime {
 
         if running {
             self.advance_task_seconds(index, delta_seconds);
-            self.tasks[index].flags.insert("isRunning".to_owned(), true);
+            self.tasks[index].flags.insert("isRun".to_owned(), true);
         } else if self.tasks[index]
             .flags
-            .get("isRunning")
+            .get("isRun")
             .copied()
             .unwrap_or(false)
         {
-            self.tasks[index]
-                .flags
-                .insert("isRunning".to_owned(), false);
+            self.tasks[index].flags.insert("isRun".to_owned(), false);
             self.tasks[index]
                 .flags
                 .insert("isFinished".to_owned(), true);
@@ -195,9 +193,7 @@ impl MissionFlowRuntime {
         }
 
         self.tasks[index].last_enabled = enabled;
-        self.tasks[index]
-            .flags
-            .insert("isRunning".to_owned(), enabled);
+        self.tasks[index].flags.insert("isRun".to_owned(), enabled);
         self.sync_task_symbols(index);
 
         Ok(())
@@ -332,12 +328,12 @@ pub(super) fn initialize_task_defaults(task: &mut FlowTask) {
             task.integers.insert("nTickSendt".to_owned(), 0);
         }
         "CutScene" => {
-            task.flags.insert("isRunning".to_owned(), false);
+            task.flags.insert("isRun".to_owned(), false);
             task.flags.insert("isFinished".to_owned(), false);
             task.integers.insert("nTick".to_owned(), 0);
         }
         "ConditionalContainer" => {
-            task.flags.insert("isRunning".to_owned(), false);
+            task.flags.insert("isRun".to_owned(), false);
         }
         "AreaActivate" | "EditVariable" => {
             task.integers.insert("nActive".to_owned(), 0);
