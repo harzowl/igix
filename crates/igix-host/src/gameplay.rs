@@ -119,10 +119,12 @@ pub(crate) fn update_gameplay(
         );
     }
 
-    let fire = mouse
-        .as_deref()
-        .is_some_and(|buttons| buttons.pressed(MouseButton::Left));
-    let input = sample_input(&keys, fire && state.input.captured());
+    let captured = state.input.captured();
+    let fire = captured
+        && mouse
+            .as_deref()
+            .is_some_and(|buttons| buttons.pressed(MouseButton::Left));
+    let input = sample_input(&keys, fire, captured);
     let gameplay = &mut *gameplay;
 
     let _ = gameplay
@@ -161,7 +163,7 @@ fn handle_hotkeys(gameplay: &mut ViewerGameplay, keys: &ButtonInput<KeyCode>) {
 }
 
 /// Samples keyboard and mouse input into one player input snapshot.
-fn sample_input(keys: &ButtonInput<KeyCode>, fire: bool) -> PlayerInput {
+fn sample_input(keys: &ButtonInput<KeyCode>, fire: bool, captured: bool) -> PlayerInput {
     PlayerInput {
         forward: keys.pressed(KeyCode::KeyW),
         backward: keys.pressed(KeyCode::KeyS),
@@ -171,5 +173,7 @@ fn sample_input(keys: &ButtonInput<KeyCode>, fire: bool) -> PlayerInput {
         crouch: keys.pressed(KeyCode::ControlLeft) || keys.pressed(KeyCode::KeyC),
         interact: keys.pressed(KeyCode::KeyE),
         fire,
+        reload: captured && keys.just_pressed(KeyCode::KeyR),
+        next_weapon: captured && keys.just_pressed(KeyCode::Tab),
     }
 }

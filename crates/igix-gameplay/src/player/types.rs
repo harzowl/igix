@@ -105,6 +105,12 @@ pub struct PlayerInput {
 
     /// Held primary weapon fire intent.
     pub fire: bool,
+
+    /// Reload request for the active player weapon.
+    pub reload: bool,
+
+    /// Advance to the next authored weapon cycle entry.
+    pub next_weapon: bool,
 }
 
 /// Player body stance.

@@ -272,3 +272,127 @@ fn retail_player_weapon_fires_from_loaded_definition_cycle() {
     assert_eq!(runtime.clip, magazine - 1);
     assert_eq!(runtime.shots_fired, 1);
 }
+
+/// Reads capacity, reload ticks, ammo id and reserve count for one weapon.
+fn reload_metadata(session: &GameplaySession, weapon_id: i32) -> (i32, usize, i32, i32) {
+    let definitions = session.definitions();
+    let weapon = definitions
+        .weapons
+        .iter()
+        .find(|weapon| weapon.weapon_id == weapon_id)
+        .expect("active weapon definition");
+    let ammo = definitions
+        .ammo
+        .iter()
+        .find(|ammo| ammo.calibre_id == weapon.calibre_id)
+        .expect("active weapon ammo");
+    let ticks = (f64::from(weapon.reload_time.max(0.0)) * 30.0)
+        .ceil()
+        .max(1.0) as usize;
+    let reserve = session
+        .player_inventory()
+        .ammo
+        .get(&ammo.ammo_id)
+        .copied()
+        .unwrap_or(0);
+
+    (weapon.rounds_per_clip.max(0), ticks, ammo.ammo_id, reserve)
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn retail_player_weapon_reloads_from_authored_time_and_reserve() {
+    let mut session = level1_session();
+    let weapon_id = session
+        .player_weapon()
+        .expect("player weapon runtime")
+        .weapon_id;
+    let (capacity, reload_ticks, ammo_id, reserve_before) = reload_metadata(&session, weapon_id);
+
+    assert!(capacity > 1);
+    assert!(reserve_before > 0);
+
+    session
+        .step(
+            &PlayerInput {
+                fire: true,
+                ..PlayerInput::default()
+            },
+            &[],
+            &CollisionWorld::default(),
+        )
+        .expect("fire before reload");
+    session
+        .step(
+            &PlayerInput {
+                reload: true,
+                ..PlayerInput::default()
+            },
+            &[],
+            &CollisionWorld::default(),
+        )
+        .expect("start reload");
+
+    assert!(session.player_weapon().expect("weapon").reloading);
+
+    for _ in 0..reload_ticks {
+        session
+            .step(&PlayerInput::default(), &[], &CollisionWorld::default())
+            .expect("reload step");
+    }
+
+    let runtime = session.player_weapon().expect("weapon");
+
+    assert!(!runtime.reloading);
+    assert_eq!(runtime.clip, capacity);
+    assert_eq!(
+        session
+            .player_inventory()
+            .ammo
+            .get(&ammo_id)
+            .copied()
+            .unwrap_or(0),
+        reserve_before - 1
+    );
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn retail_player_weapon_switch_cycles_loaded_definitions() {
+    let mut session = level1_session();
+    let weapon_id = session.player_weapon().expect("weapon").weapon_id;
+    let expected = {
+        let definitions = session.definitions();
+        let cycle = &definitions.player.weapon_cycle;
+        let start = cycle
+            .iter()
+            .position(|id| *id == weapon_id)
+            .expect("active weapon in cycle");
+        let next_id = cycle[(start + 1) % cycle.len()];
+        let weapon = definitions
+            .weapons
+            .iter()
+            .find(|weapon| weapon.weapon_id == next_id)
+            .expect("next cycle weapon definition");
+
+        (next_id, weapon.rounds_per_clip.max(0))
+    };
+
+    assert_ne!(expected.0, weapon_id);
+
+    session
+        .step(
+            &PlayerInput {
+                next_weapon: true,
+                ..PlayerInput::default()
+            },
+            &[],
+            &CollisionWorld::default(),
+        )
+        .expect("switch step");
+
+    let runtime = session.player_weapon().expect("weapon");
+
+    assert_eq!(runtime.weapon_id, expected.0);
+    assert_eq!(runtime.clip, expected.1);
+}

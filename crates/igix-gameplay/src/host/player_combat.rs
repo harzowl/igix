@@ -4,13 +4,16 @@ use igix_mission::TaskTree;
 
 use crate::definitions::{GameplayDefinitions, WeaponDefinition};
 use crate::error::GameplayError;
-use crate::player::{CollisionWorld, WorldVector};
+use crate::player::{CollisionWorld, PlayerInput, WorldVector};
 use crate::systems::{
     Combatant, Inventory, WeaponRuntime, apply_agent_damage, hitscan_fire, tick_weapon,
     weapon_runtime,
 };
 
 use super::GameplaySession;
+
+/// 30 Hz reference tick rate used to convert authored reload seconds.
+const TICKS_PER_SECOND: f64 = 30.0;
 
 /// Hit-test radius in metres used for one human AI actor sphere.
 const ACTOR_HIT_RADIUS: f64 = 0.6;
@@ -26,6 +29,9 @@ pub(super) struct PlayerCombat {
 
     /// Shared reserve ammunition inventory keyed by ammo id.
     inventory: Inventory,
+
+    /// Remaining reload ticks before the magazine refills.
+    reload_remaining_ticks: i32,
 }
 
 impl PlayerCombat {
@@ -38,21 +44,18 @@ impl PlayerCombat {
 
         for limit in &definitions.player.ammo_limits {
             inventory.limits.insert(limit.key, limit.limit);
+
+            if limit.limit > 0 {
+                inventory.add_ammo(limit.key, limit.limit);
+            }
         }
 
         let weapon = initial_weapon(definitions, mission);
 
-        if let Some(weapon) = weapon
-            && let Some(ammo) = ammo_for_weapon(definitions, weapon)
-            && let Some(limit) = inventory.limits.get(&ammo.ammo_id).copied()
-            && limit > 0
-        {
-            inventory.add_ammo(ammo.ammo_id, limit);
-        }
-
         Self {
             weapon: weapon.map(weapon_runtime),
             inventory,
+            reload_remaining_ticks: 0,
         }
     }
 
@@ -61,16 +64,146 @@ impl PlayerCombat {
         self.weapon.as_ref()
     }
 
-    /// Advances the weapon trigger and returns a fired weapon id when ready.
-    fn fire_step(&mut self, trigger: bool) -> Option<i32> {
+    /// Advances reload, switching and trigger state for one tick.
+    fn advance(&mut self, definitions: &GameplayDefinitions, input: &PlayerInput) -> Option<i32> {
+        if input.next_weapon {
+            self.switch_to_next(definitions);
+        }
+
+        let was_reloading = self.reload_remaining_ticks > 0;
+        let clip = self.weapon.as_ref().map_or(0, |runtime| runtime.clip);
+
+        if input.reload || (!was_reloading && input.fire && clip <= 0) {
+            self.begin_reload(definitions);
+        }
+
+        if self.reload_remaining_ticks > 0 {
+            if was_reloading {
+                self.reload_remaining_ticks -= 1;
+
+                if self.reload_remaining_ticks == 0 {
+                    self.finish_reload(definitions);
+                }
+            }
+
+            if let Some(runtime) = self.weapon.as_mut() {
+                tick_weapon(runtime, false, false);
+            }
+
+            return None;
+        }
+
         let runtime = self.weapon.as_mut()?;
 
-        if tick_weapon(runtime, trigger, false) {
+        if tick_weapon(runtime, input.fire, false) {
             Some(runtime.weapon_id)
         } else {
             None
         }
     }
+
+    /// Starts an authored-duration reload when reserve ammunition exists.
+    fn begin_reload(&mut self, definitions: &GameplayDefinitions) {
+        let Some(runtime) = self.weapon.as_ref() else {
+            return;
+        };
+
+        if runtime.reloading || self.reload_remaining_ticks > 0 {
+            return;
+        }
+
+        let Some((capacity, _, reserve, duration)) =
+            reload_context(definitions, runtime.weapon_id, &self.inventory)
+        else {
+            return;
+        };
+
+        if capacity <= 0 || runtime.clip >= capacity || reserve <= 0 {
+            return;
+        }
+
+        if let Some(runtime) = self.weapon.as_mut() {
+            runtime.reloading = true;
+        }
+
+        self.reload_remaining_ticks = duration;
+    }
+
+    /// Refills the magazine from reserve ammunition when reload finishes.
+    fn finish_reload(&mut self, definitions: &GameplayDefinitions) {
+        let Some(runtime) = self.weapon.as_mut() else {
+            return;
+        };
+
+        runtime.reloading = false;
+
+        let Some((capacity, ammo_id, reserve, _)) =
+            reload_context(definitions, runtime.weapon_id, &self.inventory)
+        else {
+            return;
+        };
+        let loaded = (capacity - runtime.clip).max(0).min(reserve.max(0));
+
+        if loaded > 0 {
+            self.inventory.ammo.insert(ammo_id, reserve - loaded);
+            runtime.clip += loaded;
+        }
+    }
+
+    /// Switches to the next loaded entry in the authored weapon cycle.
+    fn switch_to_next(&mut self, definitions: &GameplayDefinitions) {
+        let cycle = &definitions.player.weapon_cycle;
+
+        if cycle.is_empty() {
+            return;
+        }
+
+        let current_id = self.weapon.as_ref().map(|runtime| runtime.weapon_id);
+        let start = current_id
+            .and_then(|weapon_id| cycle.iter().position(|id| *id == weapon_id))
+            .map_or(0, |index| index + 1);
+
+        for offset in 0..cycle.len() {
+            let candidate = cycle[(start + offset) % cycle.len()];
+
+            if Some(candidate) == current_id {
+                continue;
+            }
+
+            if let Some(weapon) = weapon_by_id(definitions, candidate) {
+                self.weapon = Some(weapon_runtime(weapon));
+                self.reload_remaining_ticks = 0;
+
+                return;
+            }
+        }
+    }
+}
+
+/// Resolves capacity, ammo id, reserve count and reload ticks for one weapon.
+fn reload_context(
+    definitions: &GameplayDefinitions,
+    weapon_id: i32,
+    inventory: &Inventory,
+) -> Option<(i32, i32, i32, i32)> {
+    let weapon = weapon_by_id(definitions, weapon_id)?;
+    let ammo = ammo_for_weapon(definitions, weapon)?;
+    let capacity = weapon.rounds_per_clip.max(0);
+    let reserve = inventory.ammo.get(&ammo.ammo_id).copied().unwrap_or(0);
+
+    Some((
+        capacity,
+        ammo.ammo_id,
+        reserve,
+        reload_ticks(weapon.reload_time),
+    ))
+}
+
+/// Converts one authored reload duration into 30 Hz ticks.
+fn reload_ticks(seconds: f32) -> i32 {
+    (f64::from(seconds.max(0.0)) * TICKS_PER_SECOND)
+        .ceil()
+        .max(1.0) as i32
 }
 
 impl GameplaySession {
@@ -89,10 +222,10 @@ impl GameplaySession {
     /// Advances player primary fire from the loaded weapon definition.
     pub(super) fn advance_player_weapon(
         &mut self,
-        input: &crate::player::PlayerInput,
+        input: &PlayerInput,
         world: &CollisionWorld,
     ) -> Result<(), GameplayError> {
-        let Some(weapon_id) = self.player_combat.fire_step(input.fire) else {
+        let Some(weapon_id) = self.player_combat.advance(&self.definitions, input) else {
             return Ok(());
         };
         let Some(weapon) = weapon_by_id(&self.definitions, weapon_id) else {
