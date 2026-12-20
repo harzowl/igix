@@ -355,7 +355,7 @@ impl MissionFlowRuntime {
     }
 
     /// Returns a previously evaluated boolean expression value for one task.
-    pub(super) fn expression_truthy(&self, index: usize, name: &str) -> Option<bool> {
+    pub(in crate::flow) fn expression_truthy(&self, index: usize, name: &str) -> Option<bool> {
         if let Some(value) = self.tasks[index].flags.get(name) {
             return Some(*value);
         }

@@ -1,10 +1,10 @@
 //! Expression-driven mission-flow task runtime built from projected mission data.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
-use igix_core::EnginePosition;
-use igix_mission::{MissionData, MissionManifest};
-use igix_qvm::{ScriptGlobals, ScriptRuntime};
+use igix_core::{EnginePosition, RawPosition};
+use igix_mission::{MissionData, MissionManifest, TaskTree};
+use igix_qvm::ScriptRuntime;
 use igix_task::{Expr, Scalar};
 
 use crate::error::{GameplayError, GameplayErrorKind};
@@ -15,6 +15,8 @@ use crate::mission::{
 use crate::player::WorldVector;
 
 use super::commands::{FlowScriptState, register as register_commands};
+use super::cutscene::{build_cutscene_timeline, collect_task_positions, cutscene_start_seconds};
+use super::lifecycle::nearest_ancestor_container;
 use super::objects::{ObjectState, initialize_behavior, initialize_task_state};
 use super::state::{
     FlowExpression, FlowTask, TaskKind, is_flow_type, scalar_from_field, set_bool_map, set_int_map,
@@ -77,6 +79,18 @@ pub struct MissionFlowRuntime {
 
     /// Vehicle candidates supplied for `AreaActivate` counting.
     pub(super) area_vehicles: Vec<WorldVector>,
+
+    /// Current raw task positions used by cutscene link and look-at references.
+    pub(super) task_positions: HashMap<i32, RawPosition>,
+
+    /// Initial raw task positions used to follow moving link references.
+    pub(super) task_initial_positions: HashMap<i32, RawPosition>,
+
+    /// Whether a scripted cutscene is actively playing this tick.
+    pub(super) cutscene_active: bool,
+
+    /// Active interpolated cutscene camera pose for host rendering.
+    pub(super) cutscene_pose: Option<super::types::CutsceneCameraPose>,
 }
 
 impl MissionFlowRuntime {
@@ -88,9 +102,50 @@ impl MissionFlowRuntime {
         let manifest = data.manifest.clone();
         let origin_engine = mission_origin_engine(data);
         let mut runtime = Self::empty(manifest, origin_engine)?;
+        let tree = TaskTree::build(&data.raw_tasks);
+        let by_raw: HashMap<usize, &GameplayTaskRecord> = projected
+            .tasks
+            .iter()
+            .map(|record| (record.header.raw_task_index, record))
+            .collect();
+        let task_positions = collect_task_positions(data, &tree, &projected.tasks);
+        runtime.task_initial_positions = task_positions.clone();
+        runtime.task_positions = task_positions;
+
+        let raw_to_task: HashMap<usize, usize> = projected
+            .tasks
+            .iter()
+            .filter(|record| {
+                is_flow_type(&record.type_name)
+                    || task_state::task_state_fields(&record.type_name).is_some()
+            })
+            .enumerate()
+            .map(|(index, record)| (record.header.raw_task_index, index))
+            .collect();
 
         for record in &projected.tasks {
-            runtime.add_record(data, record)?;
+            let raw = record.header.raw_task_index;
+            let container_parent = nearest_ancestor_container(&tree, data, raw)
+                .and_then(|parent| raw_to_task.get(&parent).copied());
+            let cutscene_timeline = if record.type_name == "CutScene" {
+                build_cutscene_timeline(&by_raw, &tree, record)?
+            } else {
+                None
+            };
+
+            let cutscene_start_seconds = if record.type_name == "CutScene" {
+                cutscene_start_seconds(record)?
+            } else {
+                0.0
+            };
+
+            runtime.add_record(
+                data,
+                record,
+                container_parent,
+                cutscene_timeline,
+                cutscene_start_seconds,
+            )?;
         }
 
         Ok(runtime)
@@ -129,6 +184,10 @@ impl MissionFlowRuntime {
             object_events: Vec::new(),
             area_humans: Vec::new(),
             area_vehicles: Vec::new(),
+            task_positions: HashMap::new(),
+            task_initial_positions: HashMap::new(),
+            cutscene_active: false,
+            cutscene_pose: None,
         })
     }
 
@@ -137,6 +196,9 @@ impl MissionFlowRuntime {
         &mut self,
         data: &MissionData,
         record: &GameplayTaskRecord,
+        container_parent: Option<usize>,
+        cutscene_timeline: Option<super::cutscene::CutsceneTimeline>,
+        cutscene_start_seconds: f64,
     ) -> Result<(), GameplayError> {
         let state_bearing = task_state::task_state_fields(&record.type_name).is_some();
 
@@ -166,6 +228,11 @@ impl MissionFlowRuntime {
             initial_object: ObjectState::default(),
             last_enabled: false,
             last_finished: false,
+            container_parent,
+            evaluated: false,
+            last_run: false,
+            cutscene_timeline,
+            cutscene_start_seconds,
             seconds: 0.0,
             fraction: 0.0,
         };
@@ -177,6 +244,11 @@ impl MissionFlowRuntime {
         initialize_task_defaults(&mut task, record)?;
         initialize_task_state(&mut task, record)?;
         initialize_behavior(&mut task, record, data, self.origin_engine)?;
+
+        if task.type_name == "CutScene" {
+            task.seconds = cutscene_start_seconds;
+            task.set_integer("nTick", ticks_from_seconds(cutscene_start_seconds) as i64);
+        }
 
         let names: Vec<String> = task
             .flags
@@ -301,6 +373,7 @@ impl MissionFlowRuntime {
         }
 
         self.consume_command_effects();
+        self.update_cutscene_camera();
         self.refresh_hud();
 
         Ok((self.outcome, transitions))
@@ -375,43 +448,5 @@ impl MissionFlowRuntime {
             self.message_clear_tick = Some(self.tick);
             self.messages.clear();
         }
-    }
-
-    /// Returns the current mission outcome.
-    #[must_use]
-    pub fn outcome(&self) -> MissionFlowOutcome {
-        self.outcome
-    }
-
-    /// Returns the global mission tick derived from elapsed time.
-    #[must_use]
-    pub fn tick(&self) -> u64 {
-        self.tick
-    }
-
-    /// Sets one external script symbol such as player health or a key flag.
-    pub fn set_symbol(&mut self, name: impl Into<String>, value: Scalar) {
-        self.script
-            .set_global_symbol(name, value.to_runtime_value());
-    }
-
-    /// Reads one script-visible symbol value.
-    #[must_use]
-    pub fn symbol(&self, name: &str) -> Option<Scalar> {
-        self.script
-            .symbol_value(name)
-            .and_then(Scalar::from_runtime_value)
-    }
-
-    /// Returns the manifest next-mission id for completion chaining.
-    #[must_use]
-    pub fn next_mission_id(&self) -> i32 {
-        self.manifest.next_mission_id
-    }
-
-    /// Returns the shared global symbol table handle for cooperating runtimes.
-    #[must_use]
-    pub fn globals_handle(&self) -> ScriptGlobals {
-        self.script.globals_handle()
     }
 }

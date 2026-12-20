@@ -29,8 +29,16 @@ fn status_calls() -> Vec<RecordedCall> {
 
 /// Builds one minimal `CutScene` task with selected setup fields present.
 fn cutscene_calls(include_initial_run: bool, include_time_scale: bool) -> Vec<RecordedCall> {
-    let mut fields = vec![("Run", "VarString"), ("Reset", "VarString")];
-    let mut values = vec![text("TRUE"), text("FALSE")];
+    let mut fields = vec![
+        ("Run", "VarString"),
+        ("Reset", "VarString"),
+        ("Start time (seconds)", "Real32"),
+    ];
+    let mut values = vec![
+        text("TRUE"),
+        text("FALSE"),
+        crate::tests::fixtures::float(0.0),
+    ];
 
     if include_initial_run {
         fields.push(("Initial run", "bool8"));

@@ -21,6 +21,7 @@ use crate::scene::{DynamicPlacementPlan, RenderSceneData, ScenePlan};
 use crate::spawn::SpawnContext;
 use crate::sprite_runtime::SpriteBatchInit;
 use crate::systems::{CameraTracking, ObjectCullBound, object_is_visible};
+use crate::task_pose::{DynamicTaskPoses, publish_task_poses};
 
 /// Marker linking one spawned batch entity to its dynamic placement.
 #[derive(Component, Debug, Clone)]
@@ -68,12 +69,16 @@ pub(crate) struct DynamicRenderState {
 
     /// Model-local culling spheres keyed by dynamic placement index.
     pub bounds: HashMap<usize, (Vec3, f32)>,
+
+    /// Raw mission task index keyed by dynamic placement index.
+    pub placement_tasks: HashMap<usize, usize>,
 }
 
 /// Advances dynamic time, samples transforms/poses and updates spawned entities.
 pub(crate) fn update_dynamic_scene(
     time: Res<Time>,
     mut state: ResMut<DynamicRenderState>,
+    mut task_poses: ResMut<DynamicTaskPoses>,
     tracking: Res<CameraTracking>,
     mut overrides: Local<HashMap<usize, CharacterOverride>>,
     mut sections: Query<(
@@ -111,6 +116,8 @@ pub(crate) fn update_dynamic_scene(
             &overrides,
         )
     };
+
+    publish_task_poses(&updates, &state.placement_tasks, &mut task_poses);
 
     {
         let _span = tracing::trace_span!("dynamic_apply").entered();
@@ -281,13 +288,21 @@ pub(crate) fn spawn_dynamic_scene(
             )
         })
         .collect();
+    let placement_tasks: HashMap<usize, usize> = placements
+        .iter()
+        .map(|placement| (placement.placement_index, placement.raw_task_index))
+        .collect();
 
     let sprites = spawn_dynamic_placements(context, &scene.plan, &placements, meshes, images);
     context.commands.insert_resource(DynamicRenderState {
         dynamics,
         time_seconds: 0.0,
         bounds,
+        placement_tasks,
     });
+    context
+        .commands
+        .insert_resource(DynamicTaskPoses::default());
 
     sprites
 }

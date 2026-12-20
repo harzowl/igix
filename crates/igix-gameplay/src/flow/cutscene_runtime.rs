@@ -1,0 +1,200 @@
+//! Script-driven cutscene playback transitions and active camera selection.
+
+use crate::coords::local_to_raw;
+use crate::error::{GameplayError, GameplayErrorKind};
+use crate::player::WorldVector;
+
+use super::cutscene_pose::sample_camera_pose;
+use super::runtime::MissionFlowRuntime;
+use super::state::TaskKind;
+use super::types::{CutsceneCameraPose, MissionFlowTransition};
+
+impl MissionFlowRuntime {
+    /// Advances one `CutScene` run, reset, timeline and completion state.
+    pub(super) fn step_cutscene(
+        &mut self,
+        index: usize,
+        delta_seconds: f64,
+        transitions: &mut Vec<MissionFlowTransition>,
+    ) -> Result<(), GameplayError> {
+        let reset = self.expression_truthy(index, "Reset").unwrap_or(false);
+
+        if reset {
+            self.tasks[index].seconds = 0.0;
+            self.tasks[index].set_integer("nTick", 0);
+            self.tasks[index].set_flag("isFinished", false);
+            self.tasks[index].set_flag("isRun", false);
+            self.tasks[index].last_run = false;
+        }
+
+        let parent_enabled = self.tasks[index]
+            .container_parent
+            .is_none_or(|parent| self.task_flag(parent, "isRun"));
+
+        if !parent_enabled {
+            let parent_ready = self.tasks[index]
+                .container_parent
+                .is_none_or(|parent| self.tasks.get(parent).is_none_or(|task| task.evaluated));
+
+            if parent_ready {
+                self.tasks[index].set_flag("isRun", false);
+                self.tasks[index].last_run = false;
+            }
+
+            self.sync_task_symbols(index);
+
+            return Ok(());
+        }
+
+        let time_scale = self.tasks[index]
+            .reals
+            .get("Time scale")
+            .copied()
+            .ok_or_else(|| {
+                GameplayError::without_offset(
+                    GameplayErrorKind::InvalidValue,
+                    &self.tasks[index].script_name,
+                    "CutScene task is missing its Time scale field",
+                )
+            })?;
+
+        if !time_scale.is_finite() {
+            return Err(GameplayError::without_offset(
+                GameplayErrorKind::InvalidValue,
+                &self.tasks[index].script_name,
+                "CutScene task has a non-finite Time scale field",
+            ));
+        }
+
+        let time_scale = time_scale.max(0.0);
+        let has_run_expression = self.tasks[index]
+            .expressions
+            .iter()
+            .any(|expression| expression.name == "Run");
+        let requested = if has_run_expression {
+            self.expression_truthy(index, "Run").unwrap_or(false)
+        } else {
+            self.task_flag(index, "isRun")
+        };
+
+        if requested != self.tasks[index].last_run {
+            let name = if requested {
+                "Start expression"
+            } else {
+                "Stop expression"
+            };
+
+            self.evaluate_named_expression(index, name)?;
+        }
+
+        let was_finished = self.task_flag(index, "isFinished");
+
+        if requested && !was_finished {
+            if let Some(duration) = self.tasks[index]
+                .cutscene_timeline
+                .as_ref()
+                .map(|timeline| timeline.duration)
+            {
+                let seconds = self.tasks[index].seconds + delta_seconds;
+
+                self.set_task_seconds(index, seconds);
+
+                if seconds + 1.0e-9 >= duration {
+                    self.set_task_seconds(index, duration);
+                    self.tasks[index].set_flag("isFinished", true);
+                }
+            } else {
+                let seconds = self.tasks[index].seconds + delta_seconds * time_scale;
+
+                self.set_task_seconds(index, seconds);
+            }
+        } else if !requested
+            && !was_finished
+            && self.tasks[index].cutscene_timeline.is_none()
+            && self.tasks[index].last_run
+        {
+            self.tasks[index].set_flag("isFinished", true);
+        }
+
+        self.tasks[index].set_flag("isRun", requested);
+
+        let finished = self.task_flag(index, "isFinished");
+
+        if finished && !self.tasks[index].last_finished {
+            transitions.push(MissionFlowTransition::CutSceneFinished {
+                script_name: self.tasks[index].script_name.clone(),
+            });
+        }
+
+        self.tasks[index].last_finished = finished;
+        self.tasks[index].last_run = requested;
+        self.sync_task_symbols(index);
+
+        Ok(())
+    }
+
+    /// Recomputes active cutscene state and camera pose from current task state.
+    pub(super) fn update_cutscene_camera(&mut self) {
+        let mut active = false;
+        let mut pose = None;
+
+        for index in 0..self.tasks.len() {
+            let task = &self.tasks[index];
+
+            if task.kind != TaskKind::CutScene
+                || !task.flags.get("isRun").copied().unwrap_or(false)
+                || task.flags.get("isFinished").copied().unwrap_or(false)
+                || !task.container_parent.is_none_or(|parent| {
+                    self.tasks
+                        .get(parent)
+                        .and_then(|task| task.flags.get("isRun"))
+                        .copied()
+                        .unwrap_or(false)
+                })
+            {
+                continue;
+            }
+
+            active = true;
+
+            if let Some(timeline) = &task.cutscene_timeline {
+                pose = sample_camera_pose(
+                    timeline,
+                    task.seconds,
+                    &self.task_positions,
+                    &self.task_initial_positions,
+                    self.origin_engine,
+                );
+            }
+        }
+
+        self.cutscene_active = active;
+        self.cutscene_pose = pose;
+    }
+
+    /// Updates one level task's current position from render-local coordinates.
+    pub fn set_task_position(&mut self, task_id: i32, position: WorldVector) {
+        let raw = local_to_raw(position, self.origin_engine);
+
+        self.task_positions.insert(
+            task_id,
+            igix_core::RawPosition {
+                x: raw[0],
+                y: raw[1],
+                z: raw[2],
+            },
+        );
+    }
+
+    /// Reports whether a scripted cutscene is actively playing.
+    #[must_use]
+    pub fn cutscene_active(&self) -> bool {
+        self.cutscene_active
+    }
+
+    /// Returns the current interpolated cutscene camera pose when active.
+    #[must_use]
+    pub fn cutscene_camera_pose(&self) -> Option<CutsceneCameraPose> {
+        self.cutscene_pose
+    }
+}

@@ -1,0 +1,346 @@
+//! Script-driven cutscene camera timelines, playback and active pose sampling.
+
+use std::collections::HashMap;
+
+use igix_core::RawPosition;
+use igix_mission::{MissionData, TaskTree, ordered_spline_waypoints};
+
+use crate::error::{GameplayError, GameplayErrorKind};
+use crate::mission::{GameplayFieldValue, GameplayTaskRecord};
+
+use super::objects::init::{field_bool, field_float, field_int, field_position, field_text};
+use super::objects::missing_field;
+use super::objects::spline::SplinePath;
+
+/// Upper bound for relative timeline Euler angle normalization.
+const ANGLE_WRAP_HIGH: f64 = std::f64::consts::PI;
+
+/// Lower bound for relative timeline Euler angle normalization.
+const ANGLE_WRAP_LOW: f64 = -std::f64::consts::PI;
+
+/// Full-turn angular step used by timeline angle normalization.
+const ANGLE_WRAP_STEP: f64 = std::f64::consts::TAU;
+
+/// Raw camera keyframe authored on one `EditCamera` task.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct EditCameraKeyframe {
+    /// Raw z-up world position at the keyframe.
+    pub(super) position: RawPosition,
+
+    /// Interpolated Alpha Euler angle in radians.
+    pub(super) alpha: f64,
+
+    /// Interpolated Beta Euler angle in radians.
+    pub(super) beta: f64,
+
+    /// Interpolated Gamma Euler angle in radians.
+    pub(super) gamma: f64,
+
+    /// Loaded field-of-view multiplier.
+    pub(super) fov: f64,
+
+    /// Timeline start time in seconds after time-scale scaling.
+    pub(super) start_time: f64,
+
+    /// Linked level task id used to follow a moving origin, or `-1`.
+    pub(super) link_task_id: i32,
+
+    /// Look-at target level task id, or `-1`.
+    pub(super) target_task_id: i32,
+
+    /// Whether this keyframe participates in smooth spline blending.
+    pub(super) smooth_to_next: bool,
+}
+
+/// Authored `CutScene` camera timeline built from its descendant `EditCamera` tasks.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct CutsceneTimeline {
+    /// Flattened camera keyframes in authored play order.
+    pub(super) cameras: Vec<EditCameraKeyframe>,
+
+    /// Total scaled timeline duration in seconds.
+    pub(super) duration: f64,
+}
+
+/// Reads one required finite real field from an `EditCamera` task.
+fn required_float(record: &GameplayTaskRecord, field: &str) -> Result<f64, GameplayError> {
+    let value =
+        field_float(record, field).ok_or_else(|| missing_field(record, "EditCamera", field))?;
+
+    if !value.is_finite() {
+        return Err(GameplayError::without_offset(
+            GameplayErrorKind::InvalidValue,
+            &record.header.script_name,
+            format!("EditCamera task has a non-finite {field} field"),
+        ));
+    }
+
+    Ok(f64::from(value))
+}
+
+/// Reads one required integer field from an `EditCamera` task.
+fn required_int(record: &GameplayTaskRecord, field: &str) -> Result<i32, GameplayError> {
+    field_int(record, field).ok_or_else(|| missing_field(record, "EditCamera", field))
+}
+
+/// Reads one required boolean field from an `EditCamera` task.
+fn required_bool(record: &GameplayTaskRecord, field: &str) -> Result<bool, GameplayError> {
+    field_bool(record, field).ok_or_else(|| missing_field(record, "EditCamera", field))
+}
+
+/// Reads and validates one authored `EditCamera` keyframe.
+fn parse_edit_camera(
+    record: &GameplayTaskRecord,
+    start_time: f64,
+) -> Result<EditCameraKeyframe, GameplayError> {
+    let position = field_position(record, "Position")
+        .ok_or_else(|| missing_field(record, "EditCamera", "Position"))?;
+    let alpha = required_float(record, "Alpha")?;
+    let beta = required_float(record, "Beta")?;
+    let gamma = required_float(record, "Gamma")?;
+    let fov = required_float(record, "FOV")?;
+    let duration = required_float(record, "Duration")?;
+
+    if fov <= 0.0 || duration < 0.0 {
+        return Err(GameplayError::without_offset(
+            GameplayErrorKind::InvalidValue,
+            &record.header.script_name,
+            "EditCamera task has an invalid FOV or Duration field",
+        ));
+    }
+
+    let link_task_id = required_int(record, "Link task ID")?;
+    let target_task_id = required_int(record, "Target task ID")?;
+    let smooth_to_next = required_bool(record, "Smooth to next")?;
+
+    let _ = required_bool(record, "Update link continously")?;
+    let _ = required_bool(record, "Update target continously")?;
+    let _ = required_float(record, "Time of day (-1 means use default)")?;
+    let _ = field_text(record, "FILTER")
+        .ok_or_else(|| missing_field(record, "EditCamera", "FILTER"))?;
+    let _ = required_float(record, "Noise")?;
+    let _ = required_float(record, "Camera shake")?;
+
+    if !matches!(
+        record.field("Filter color").map(|field| &field.value),
+        Some(GameplayFieldValue::Color { .. })
+    ) {
+        return Err(missing_field(record, "EditCamera", "Filter color"));
+    }
+
+    Ok(EditCameraKeyframe {
+        position: RawPosition {
+            x: f64::from(position.x),
+            y: f64::from(position.y),
+            z: f64::from(position.z),
+        },
+        alpha,
+        beta,
+        gamma,
+        fov,
+        start_time,
+        link_task_id,
+        target_task_id,
+        smooth_to_next,
+    })
+}
+
+/// Recursively collects descendant `EditCamera` keyframes in authored order.
+fn collect_camera_keyframes(
+    tree: &TaskTree,
+    by_raw: &HashMap<usize, &GameplayTaskRecord>,
+    parent: usize,
+    cursor: &mut f64,
+    time_scale: f64,
+    cameras: &mut Vec<EditCameraKeyframe>,
+) -> Result<(), GameplayError> {
+    for &child in tree.children(parent) {
+        let Some(record) = by_raw.get(&child) else {
+            continue;
+        };
+
+        if record.type_name != "EditCamera" {
+            continue;
+        }
+
+        let mut camera = parse_edit_camera(record, *cursor)?;
+        let duration = required_float(record, "Duration")?;
+
+        *cursor += duration * time_scale;
+        camera.start_time = camera.start_time.max(0.0);
+        cameras.push(camera);
+        collect_camera_keyframes(tree, by_raw, child, cursor, time_scale, cameras)?;
+    }
+
+    Ok(())
+}
+
+/// Wraps each keyframe Euler angle relative to the previous entry into one turn.
+fn normalize_camera_angles(cameras: &mut [EditCameraKeyframe]) {
+    if cameras.len() <= 1 {
+        return;
+    }
+
+    let mut previous = (cameras[0].alpha, cameras[0].beta, cameras[0].gamma);
+
+    for camera in cameras.iter_mut().skip(1) {
+        for (value, previous_value) in [
+            (&mut camera.alpha, previous.0),
+            (&mut camera.beta, previous.1),
+            (&mut camera.gamma, previous.2),
+        ] {
+            while *value - previous_value > ANGLE_WRAP_HIGH {
+                *value -= ANGLE_WRAP_STEP;
+            }
+
+            while *value - previous_value < ANGLE_WRAP_LOW {
+                *value += ANGLE_WRAP_STEP;
+            }
+        }
+
+        previous = (camera.alpha, camera.beta, camera.gamma);
+    }
+}
+
+/// Builds one cutscene timeline from its authored child `EditCamera` tasks.
+pub(super) fn build_cutscene_timeline(
+    by_raw: &HashMap<usize, &GameplayTaskRecord>,
+    tree: &TaskTree,
+    record: &GameplayTaskRecord,
+) -> Result<Option<CutsceneTimeline>, GameplayError> {
+    let time_scale = field_float(record, "Time scale")
+        .ok_or_else(|| missing_field(record, "CutScene", "Time scale"))?;
+
+    if !time_scale.is_finite() {
+        return Err(GameplayError::without_offset(
+            GameplayErrorKind::InvalidValue,
+            &record.header.script_name,
+            "CutScene task has a non-finite Time scale field",
+        ));
+    }
+
+    let mut cameras = Vec::new();
+    let mut cursor = 0.0;
+
+    collect_camera_keyframes(
+        tree,
+        by_raw,
+        record.header.raw_task_index,
+        &mut cursor,
+        f64::from(time_scale.max(0.0)),
+        &mut cameras,
+    )?;
+
+    if cameras.is_empty() {
+        return Ok(None);
+    }
+
+    normalize_camera_angles(&mut cameras);
+
+    Ok(Some(CutsceneTimeline {
+        cameras,
+        duration: cursor,
+    }))
+}
+
+/// Reads the required authored cutscene start offset in seconds.
+pub(super) fn cutscene_start_seconds(record: &GameplayTaskRecord) -> Result<f64, GameplayError> {
+    let value = field_float(record, "Start time (seconds)")
+        .ok_or_else(|| missing_field(record, "CutScene", "Start time (seconds)"))?;
+
+    if !value.is_finite() {
+        return Err(GameplayError::without_offset(
+            GameplayErrorKind::InvalidValue,
+            &record.header.script_name,
+            "CutScene task has a non-finite Start time (seconds) field",
+        ));
+    }
+
+    Ok(f64::from(value))
+}
+
+/// Collects initial raw positions for tasks referenced by cutscene cameras.
+pub(super) fn collect_task_positions(
+    mission: &MissionData,
+    tree: &TaskTree,
+    projected: &[GameplayTaskRecord],
+) -> HashMap<i32, RawPosition> {
+    let mut positions = HashMap::new();
+
+    for record in projected {
+        if record.header.task_id < 0 {
+            continue;
+        }
+
+        if let Some(position) = task_record_position(record) {
+            positions.insert(record.header.task_id, position);
+        }
+    }
+
+    let mut splines: HashMap<i32, Option<SplinePath>> = HashMap::new();
+
+    for train in &mission.trains {
+        if train.header.task_id < 0 || positions.contains_key(&train.header.task_id) {
+            continue;
+        }
+
+        let path = splines
+            .entry(train.railroad_task_id)
+            .or_insert_with(|| build_rail_path(mission, tree, train.railroad_task_id));
+        let Some(path) = path.as_ref() else {
+            continue;
+        };
+        let total = path.total_length();
+
+        if total <= 1.0e-9 {
+            continue;
+        }
+
+        let mut distance = f64::from(train.track_position) % total;
+
+        if distance < 0.0 {
+            distance += total;
+        }
+
+        if let Some(position) = path.sample_position(distance) {
+            positions.insert(
+                train.header.task_id,
+                RawPosition {
+                    x: position[0],
+                    y: position[1],
+                    z: position[2],
+                },
+            );
+        }
+    }
+
+    positions
+}
+
+/// Resolves one rail spline path by script task id.
+fn build_rail_path(mission: &MissionData, tree: &TaskTree, task_id: i32) -> Option<SplinePath> {
+    let spline = mission
+        .spline_objects
+        .iter()
+        .find(|spline| spline.header.task_id == task_id)?;
+    let ordered = ordered_spline_waypoints(mission, tree, spline.header.raw_task_index);
+
+    SplinePath::build(spline, &ordered)
+}
+
+/// Reads one authored world position field from a projected task record.
+fn task_record_position(record: &GameplayTaskRecord) -> Option<RawPosition> {
+    for name in ["Position", "Position start", "Holder Position"] {
+        if let Some(position) = field_position(record, name) {
+            let point = igix_mission::object_position_point(position);
+
+            return Some(RawPosition {
+                x: point[0],
+                y: point[1],
+                z: point[2],
+            });
+        }
+    }
+
+    None
+}

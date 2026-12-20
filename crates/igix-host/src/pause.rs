@@ -335,6 +335,10 @@ pub(crate) fn handle_pause_input(
     let escape = resources.keys.just_pressed(KeyCode::Escape);
 
     if escape {
+        if gameplay.session.cutscene_active() {
+            return;
+        }
+
         apply_escape(gameplay, &mut state, &mut cursor);
 
         return;

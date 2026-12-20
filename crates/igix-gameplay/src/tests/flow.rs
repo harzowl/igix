@@ -29,6 +29,7 @@ fn flow_declarations() -> Vec<RecordedCall> {
             &[
                 ("Run", "VarString"),
                 ("Reset", "VarString"),
+                ("Start time (seconds)", "Real32"),
                 ("Initial run", "bool8"),
                 ("Time scale", "Real32"),
             ],
@@ -83,6 +84,7 @@ fn flow_tasks() -> Vec<RecordedCall> {
             &[
                 text("LevelTimer_1.nTick < 4"),
                 text("FALSE"),
+                float(0.0),
                 bool_symbol("FALSE"),
                 float(1.0),
             ],

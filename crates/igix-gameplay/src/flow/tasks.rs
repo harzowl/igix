@@ -1,6 +1,6 @@
 //! Mission-flow task-specific state transitions.
 
-use crate::error::{GameplayError, GameplayErrorKind};
+use crate::error::GameplayError;
 use crate::mission::GameplayTaskRecord;
 
 use super::objects::{ObjectBehavior, missing_field};
@@ -13,17 +13,23 @@ use super::types::{MissionFlowOutcome, MissionFlowTransition};
 impl MissionFlowRuntime {
     /// Adds real elapsed seconds and publishes whole task ticks for one task.
     fn advance_task_seconds(&mut self, index: usize, delta_seconds: f64) {
-        self.tasks[index].seconds += delta_seconds;
+        let seconds = self.tasks[index].seconds + delta_seconds;
 
-        let tick = ticks_from_seconds(self.tasks[index].seconds) as i64;
+        self.set_task_seconds(index, seconds);
+    }
+
+    /// Stores one task's elapsed seconds and publishes its whole tick counter.
+    pub(super) fn set_task_seconds(&mut self, index: usize, seconds: f64) {
+        self.tasks[index].seconds = seconds;
+
+        let tick = ticks_from_seconds(seconds) as i64;
 
         self.tasks[index].set_integer("nTick", tick);
     }
 
     /// Clears one task's elapsed time and published tick counter.
     fn reset_task_seconds(&mut self, index: usize) {
-        self.tasks[index].seconds = 0.0;
-        self.tasks[index].set_integer("nTick", 0);
+        self.set_task_seconds(index, 0.0);
     }
 
     /// Evaluates `LevelFlow` complete/failed expressions and increments tick.
@@ -93,85 +99,13 @@ impl MissionFlowRuntime {
         Ok(())
     }
 
-    /// Advances `CutScene` run/finish state from its expressions.
-    pub(super) fn step_cutscene(
-        &mut self,
-        index: usize,
-        delta_seconds: f64,
-        transitions: &mut Vec<MissionFlowTransition>,
-    ) -> Result<(), GameplayError> {
-        let has_run_expression = self.tasks[index]
-            .expressions
-            .iter()
-            .any(|expression| expression.name == "Run");
-        let running = if has_run_expression {
-            self.task_flag(index, "Run")
-        } else {
-            self.task_flag(index, "isRun")
-        };
-        let reset = self.task_flag(index, "Reset");
-
-        if reset {
-            self.reset_task_seconds(index);
-            self.tasks[index].set_flag("isFinished", false);
-        }
-
-        let time_scale = self.tasks[index]
-            .reals
-            .get("Time scale")
-            .copied()
-            .ok_or_else(|| {
-                GameplayError::without_offset(
-                    GameplayErrorKind::InvalidValue,
-                    &self.tasks[index].script_name,
-                    "CutScene task is missing its Time scale field",
-                )
-            })?;
-
-        if !time_scale.is_finite() {
-            return Err(GameplayError::without_offset(
-                GameplayErrorKind::InvalidValue,
-                &self.tasks[index].script_name,
-                "CutScene task has a non-finite Time scale field",
-            ));
-        }
-
-        let time_scale = time_scale.max(0.0);
-
-        if running {
-            self.advance_task_seconds(index, delta_seconds * time_scale);
-            self.tasks[index].set_flag("isRun", true);
-        } else if self.tasks[index]
-            .flags
-            .get("isRun")
-            .copied()
-            .unwrap_or(false)
-        {
-            self.tasks[index].set_flag("isRun", false);
-            self.tasks[index].set_flag("isFinished", true);
-        }
-
-        let finished = self.task_flag(index, "isFinished");
-
-        if finished && !self.tasks[index].last_finished {
-            transitions.push(MissionFlowTransition::CutSceneFinished {
-                script_name: self.tasks[index].script_name.clone(),
-            });
-        }
-
-        self.tasks[index].last_finished = finished;
-        self.sync_task_symbols(index);
-
-        Ok(())
-    }
-
     /// Evaluates `ConditionalContainer` conditions and emits rising/falling edges.
     pub(super) fn step_container(
         &mut self,
         index: usize,
         transitions: &mut Vec<MissionFlowTransition>,
     ) -> Result<(), GameplayError> {
-        let enabled = self.task_flag(index, "Condition");
+        let enabled = self.expression_truthy(index, "Condition").unwrap_or(false);
         let was_enabled = self.tasks[index].last_enabled;
 
         if enabled != was_enabled {
@@ -188,6 +122,7 @@ impl MissionFlowRuntime {
         }
 
         self.tasks[index].last_enabled = enabled;
+        self.tasks[index].evaluated = true;
         self.tasks[index].set_flag("isRun", enabled);
         self.sync_task_symbols(index);
 

@@ -140,6 +140,21 @@ pub(super) struct FlowTask {
     /// Last finished state for cutscene transition detection.
     pub(super) last_finished: bool,
 
+    /// Compiled flow-task index of the nearest ancestor `ConditionalContainer`.
+    pub(super) container_parent: Option<usize>,
+
+    /// Whether a container has evaluated its condition at least once.
+    pub(super) evaluated: bool,
+
+    /// Previous cutscene run state for start/stop expression edges.
+    pub(super) last_run: bool,
+
+    /// Loaded cutscene camera timeline owned by a `CutScene`, when present.
+    pub(super) cutscene_timeline: Option<super::cutscene::CutsceneTimeline>,
+
+    /// Authored `CutScene` start offset restored at load and retry.
+    pub(super) cutscene_start_seconds: f64,
+
     /// Continuous elapsed seconds for timer, cutscene and level-flow counters.
     pub(super) seconds: f64,
 

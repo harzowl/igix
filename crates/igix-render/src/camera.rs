@@ -105,6 +105,49 @@ pub fn camera_transform(position: RenderPosition, yaw: f32, pitch: f32) -> Trans
     let forward = Vec3::new(sin_yaw * cos_pitch, sin_pitch, cos_yaw * cos_pitch);
     let right = Vec3::new(-cos_yaw, 0.0, sin_yaw);
     let up = Vec3::new(-sin_pitch * sin_yaw, cos_pitch, -sin_pitch * cos_yaw);
+
+    transform_from_camera_axes(position, right, up, forward)
+}
+
+/// Converts a render-local position and orthonormal forward/up pair into a Bevy transform.
+#[must_use]
+pub fn camera_transform_from_basis(
+    position: RenderPosition,
+    forward: [f32; 3],
+    up: [f32; 3],
+) -> Transform {
+    let mut forward = Vec3::from_array(forward).normalize_or_zero();
+
+    if forward.length_squared() <= f32::EPSILON {
+        forward = Vec3::Z;
+    }
+
+    let mut up = Vec3::from_array(up);
+
+    up = (up - forward * up.dot(forward)).normalize_or_zero();
+
+    if up.length_squared() <= f32::EPSILON {
+        let reference = if forward.y.abs() > 0.99 {
+            Vec3::X
+        } else {
+            Vec3::Y
+        };
+
+        up = (reference - forward * reference.dot(forward)).normalize_or_zero();
+    }
+
+    let right = forward.cross(up);
+
+    transform_from_camera_axes(position, right, up, forward)
+}
+
+/// Builds one Bevy camera transform from position and orthonormal world axes.
+fn transform_from_camera_axes(
+    position: RenderPosition,
+    right: Vec3,
+    up: Vec3,
+    forward: Vec3,
+) -> Transform {
     let rotation = Quat::from_mat3(&Mat3::from_cols(right, up, -forward));
 
     Transform::from_translation(Vec3::new(position.x, position.y, position.z))

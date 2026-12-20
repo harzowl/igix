@@ -26,8 +26,8 @@ use igix_mission::{MissionData, load_mission};
 use crate::definitions::{GameplayDefinitions, load_gameplay_definitions};
 use crate::error::{GameplayError, GameplayErrorKind};
 use crate::flow::{
-    FlowHudState, MissionFlowOutcome, MissionFlowRuntime, MissionFlowTransition,
-    ObjectModelSelection,
+    CutsceneCameraPose, FlowHudState, MissionFlowOutcome, MissionFlowRuntime,
+    MissionFlowTransition, ObjectModelSelection,
 };
 use crate::player::{
     CameraPose, CollisionWorld, PlayerController, PlayerFrame, PlayerHud, WorldVector,
@@ -325,6 +325,7 @@ impl GameplaySession {
     /// Restarts flow, player, effects and AI scripts from mission start.
     pub fn retry(&mut self) {
         self.flow.restart();
+
         self.player = PlayerController::new(self.spawn_position, self.spawn_yaw);
         self.reset_transient_runtime();
         self.ai = mission_ai_agents(
@@ -371,7 +372,39 @@ impl GameplaySession {
 
     /// Applies mouse look deltas to the player camera.
     pub fn look(&mut self, yaw_delta: f64, pitch_delta: f64) {
+        if self.flow.cutscene_active() {
+            return;
+        }
+
         self.player.look(yaw_delta, pitch_delta);
+    }
+
+    /// Reports whether a scripted cutscene is actively playing.
+    #[must_use]
+    pub fn cutscene_active(&self) -> bool {
+        self.flow.cutscene_active()
+    }
+
+    /// Returns the current interpolated cutscene camera pose when active.
+    #[must_use]
+    pub fn cutscene_camera_pose(&self) -> Option<CutsceneCameraPose> {
+        self.flow.cutscene_camera_pose()
+    }
+
+    /// Updates the script-visible cutscene break key state.
+    pub fn set_break_cutscene_key(&mut self, pressed: bool) {
+        self.flow.set_break_cutscene_key(pressed);
+    }
+
+    /// Updates a task position by its raw mission task index.
+    pub fn set_task_position_by_raw_index(&mut self, raw_task_index: usize, position: WorldVector) {
+        let Some(task) = self.mission.raw_tasks.get(raw_task_index) else {
+            return;
+        };
+
+        if task.task_id >= 0 {
+            self.flow.set_task_position(task.task_id, position);
+        }
     }
 
     /// Returns current flow outcome.

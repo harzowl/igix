@@ -25,6 +25,7 @@ mod shader;
 mod spawn;
 mod sprite_runtime;
 mod systems;
+mod task_pose;
 mod terrain_draw;
 mod terrain_fingerprint;
 mod terrain_material_cache;
@@ -34,9 +35,11 @@ mod terrain_runtime;
 mod tests;
 
 pub use camera::{
-    baseline_fov_y_radians, baseline_projection, camera_transform, spawn_camera_transform,
+    baseline_fov_y_radians, baseline_projection, camera_transform, camera_transform_from_basis,
+    spawn_camera_transform,
 };
 pub use dynamic::CharacterAnimationSelection;
 pub use plugin::StaticRenderPlugin;
 pub use scene::{HudSpriteImages, RenderSceneData, RenderStats};
 pub use systems::{PresentationVariant, ViewModelWeapon};
+pub use task_pose::{DynamicTaskPose, DynamicTaskPoses};
