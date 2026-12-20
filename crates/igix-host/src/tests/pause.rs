@@ -3,6 +3,7 @@
 use crate::pause::{
     PAUSE_EXPAND_SECONDS, PAUSE_MENU_ITEMS, PauseAction, PauseMenuState, PauseMenuView,
 };
+use crate::pause_ui::panel_scale;
 
 #[test]
 fn pause_menu_opens_navigates_submenus_and_resumes() {
@@ -61,4 +62,6 @@ fn pause_panel_expands_over_four_thirty_hz_updates() {
 
     pause.show_submenu(PauseMenuView::Controls);
     assert_eq!(pause.expansion(), 0.0);
+    assert_eq!(panel_scale(0.0), bevy::math::Vec2::new(0.001, 1.0));
+    assert_eq!(panel_scale(1.0), bevy::math::Vec2::new(1.0, 1.0));
 }

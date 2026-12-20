@@ -267,8 +267,9 @@ fn show_overlay(
     body: &mut Query<(&mut Text, &mut Visibility), BodyFilter>,
     view: PauseMenuView,
 ) {
+    // Children stay inherited so hiding the root also hides every menu text node.
     for mut visibility in root {
-        *visibility = Visibility::Visible;
+        *visibility = Visibility::Inherited;
     }
 
     for mut text in header {
@@ -277,7 +278,7 @@ fn show_overlay(
 
     for (mut text, mut visibility) in body {
         if let Some(lines) = view.body_text() {
-            *visibility = Visibility::Visible;
+            *visibility = Visibility::Inherited;
             text.0 = lines.to_owned();
         } else {
             *visibility = Visibility::Hidden;
@@ -285,12 +286,18 @@ fn show_overlay(
     }
 }
 
-/// Scales the panel around its center during the retail-like open expansion.
+/// Returns the horizontal-only center expansion scale matching retail menu boxes.
+#[must_use]
+pub(crate) fn panel_scale(expansion: f32) -> Vec2 {
+    Vec2::new(expansion.clamp(0.0, 1.0).max(0.001), 1.0)
+}
+
+/// Scales the panel horizontally around its center during the open expansion.
 fn update_panel_expansion(expansion: f32, panel: &mut Query<&mut UiTransform, With<PausePanel>>) {
-    let scale = expansion.max(0.001);
+    let scale = panel_scale(expansion);
 
     for mut transform in panel {
-        transform.scale = Vec2::splat(scale);
+        transform.scale = scale;
     }
 }
 
@@ -303,7 +310,7 @@ fn update_rows(
 ) {
     for (row, mut visibility) in nodes {
         *visibility = if view.row_label(row.index).is_some() {
-            Visibility::Visible
+            Visibility::Inherited
         } else {
             Visibility::Hidden
         };

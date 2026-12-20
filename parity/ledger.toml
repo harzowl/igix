@@ -1867,7 +1867,7 @@ id = "viewer.pause_menu"
 title = "Retail-style in-mission pause menu"
 area = "viewer"
 status = "provisional"
-summary = "Pause captured gameplay into a centered green double-bordered menu with center expansion, keyboard and pointer navigation, submenus, retry and clean quit."
+summary = "Pause captured gameplay into a centered green double-bordered menu with horizontal center expansion, keyboard and pointer navigation, submenus, retry and clean quit."
 source_refs = ["research:171", "decision:172", "issue:214"]
 implementation = [
   "crates/igix-host/src/pause.rs",
