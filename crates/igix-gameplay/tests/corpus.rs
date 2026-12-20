@@ -4,7 +4,8 @@ use igix_assets::DataRoot;
 use igix_core::MissionPath;
 use igix_gameplay::definitions::load_gameplay_definitions;
 use igix_gameplay::mission::{GameplayTaskFamily, project_mission_gameplay};
-use igix_gameplay::player::{PlayerInput, WorldVector};
+use igix_gameplay::player::{CollisionWorld, PlayerInput, WorldVector};
+use igix_gameplay::systems::AiScriptEventType;
 use igix_mission::load_mission;
 use igix_test_support::corpus_root;
 
@@ -59,6 +60,33 @@ fn common_gameplay_definitions_match_measured_counts_and_overrides() {
 
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
+fn player_locomotion_uses_retail_root_motion_in_all_directions() {
+    let root = DataRoot::open(corpus_root()).expect("open corpus root");
+    let definitions = load_gameplay_definitions(&root).expect("load definitions");
+    let scale = f64::from(definitions.player.general.movement_scale);
+    let run = &definitions.locomotion.run;
+    let walk = &definitions.locomotion.walk;
+    let crouch = &definitions.locomotion.crouch;
+
+    assert!((run.forward.forward * scale - 5.875_3).abs() < 0.01);
+    assert!(run.forward.right.abs() < 0.001);
+    assert!((run.backward.forward * scale + 4.799_8).abs() < 0.01);
+    assert!((run.right.right * scale - 4.805_5).abs() < 0.01);
+    assert!((run.left.right * scale + 4.805_5).abs() < 0.01);
+    assert!((run.forward_right.forward * scale - 3.394).abs() < 0.01);
+    assert!((run.forward_right.right * scale - 3.394).abs() < 0.01);
+    assert!((run.forward_left.right * scale + 3.394).abs() < 0.01);
+    assert!((run.backward_right.forward * scale + 3.394).abs() < 0.01);
+    assert!((run.backward_left.right * scale + 3.394).abs() < 0.01);
+    assert!((walk.forward.forward * scale - 2.177_1).abs() < 0.01);
+    assert!((walk.right.right * scale - 1.756_1).abs() < 0.01);
+    assert!((crouch.forward.forward * scale - 2.788).abs() < 0.01);
+    assert!((crouch.forward_right.forward * scale - 1.971_4).abs() < 0.01);
+    assert!((crouch.right.right * scale - 2.788).abs() < 0.01);
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
 fn level1_mission_gameplay_projection_preserves_all_tasks() {
     let root = DataRoot::open(corpus_root()).expect("open corpus root");
     let mission = MissionPath::parse("location0/level1").expect("mission path");
@@ -84,11 +112,70 @@ fn level1_gameplay_session_builds_and_steps() {
         igix_gameplay::GameplaySession::load(&data_root, &mission_path, spawn_point, 45.0)
             .expect("load gameplay session");
     let result = gameplay
-        .step(&PlayerInput::default(), &[], &[])
+        .step(&PlayerInput::default(), &[], &CollisionWorld::default())
         .expect("step session");
 
     assert_eq!(gameplay.tick(), 1);
     assert!(result.flow.tick >= 1);
+    assert_eq!(gameplay.ai_mission_script_count(), 37);
+    assert_eq!(gameplay.ai_common_script_count(), 9);
+    assert_eq!(gameplay.ai_script_count(), 29);
+    assert!(
+        gameplay
+            .ai_script_settings(0)
+            .expect("first agent settings")
+            .view_length
+            > 0.0
+    );
     gameplay.retry();
     assert_eq!(gameplay.tick(), 0);
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn level1_ai_scripts_dispatch_every_event_type() {
+    let data_root = DataRoot::open(corpus_root()).expect("open corpus root");
+    let mission_path = MissionPath::parse("location0/level1").expect("mission path");
+    let spawn = WorldVector::new(1.0, 0.0, 2.0);
+    let mut gameplay = igix_gameplay::GameplaySession::load(&data_root, &mission_path, spawn, 45.0)
+        .expect("load gameplay session");
+    let events = [
+        AiScriptEventType::Create,
+        AiScriptEventType::Delete,
+        AiScriptEventType::Dead,
+        AiScriptEventType::Animation,
+        AiScriptEventType::Idle,
+        AiScriptEventType::Alert,
+        AiScriptEventType::AlertResponse,
+        AiScriptEventType::Combat,
+        AiScriptEventType::AlarmOn,
+        AiScriptEventType::AlarmOff,
+        AiScriptEventType::Walk,
+        AiScriptEventType::GroundImpact,
+        AiScriptEventType::Door,
+        AiScriptEventType::Fence,
+        AiScriptEventType::Ladder,
+        AiScriptEventType::TakingDamage,
+        AiScriptEventType::Gunshot,
+        AiScriptEventType::GrenadeThrown,
+        AiScriptEventType::GrenadeLand,
+        AiScriptEventType::Flashbang,
+        AiScriptEventType::GunshotMiss,
+        AiScriptEventType::Explosion,
+        AiScriptEventType::EnemyDetection,
+        AiScriptEventType::FriendlyDetection,
+    ];
+    let mut total_actions = 0_usize;
+
+    for agent_index in 0..gameplay.ai_script_count() {
+        for event_type in events {
+            let actions = gameplay
+                .dispatch_ai_event(agent_index, event_type, WorldVector::new(3.0, 0.0, 4.0))
+                .expect("dispatch AI script event");
+
+            total_actions += actions.len();
+        }
+    }
+
+    assert!(total_actions > 0, "retail AI scripts must queue actions");
 }

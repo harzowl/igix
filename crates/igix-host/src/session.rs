@@ -3,12 +3,16 @@
 use bevy::app::{App, AppExit, PluginGroup};
 use bevy::prelude::DefaultPlugins;
 use bevy::window::WindowPlugin;
-use igix_core::{DiagnosticStage, MissionPath};
+use std::sync::Arc;
+
+use igix_core::{DiagnosticStage, MissionPath, RenderPosition};
 use igix_gameplay::GameplaySession;
-use igix_gameplay::player::{CollisionBox, WorldVector};
+use igix_gameplay::player::{
+    CollisionTriangle, CollisionWorld, SurfaceHit, TerrainCollisionSource, WorldVector,
+};
 use igix_render::{RenderSceneData, StaticRenderPlugin};
 use igix_settings::Settings;
-use igix_world::WorldScene;
+use igix_world::{SceneDirection, TerrainCollider, WorldScene};
 
 use crate::camera::FreeFlyCamera;
 use crate::error::HostError;
@@ -77,8 +81,13 @@ impl ViewerSession {
         let hud = HudModel::new(mission.as_str(), &world.stats, &render_scene.stats());
         let state = ViewerState::new(camera, settings.hud.visible, hud);
 
-        let boxes = world_collision_boxes(world);
-        let gameplay = gameplay.map(|session| ViewerGameplay::new(session, boxes));
+        let collision = world_collision(world)?;
+        let look_sensitivity_degrees = f64::from(settings.controls.mouse_sensitivity).to_degrees();
+        let gameplay = gameplay.map(|mut session| {
+            session.settle_spawn(&collision);
+
+            ViewerGameplay::new(session, collision, look_sensitivity_degrees)
+        });
 
         Ok(Self {
             state,
@@ -138,24 +147,144 @@ impl ViewerSession {
     }
 }
 
-/// Builds stage collision boxes from render-local model placement bounds.
-fn world_collision_boxes(world: &WorldScene) -> Vec<CollisionBox> {
-    world
-        .placements
+/// Builds stage collision geometry from model collision meshes and terrain cells.
+fn world_collision(world: &WorldScene) -> Result<CollisionWorld, HostError> {
+    let mut collision = CollisionWorld::new();
+
+    add_placement_collision(&mut collision, world);
+
+    let collider = world.terrain_source.collision_collider().map_err(|error| {
+        HostError::new(
+            DiagnosticStage::Scene,
+            "terrain collision",
+            error.to_string(),
+        )
+    })?;
+
+    collision.set_terrain(Arc::new(StageTerrainCollision { collider }));
+
+    Ok(collision)
+}
+
+/// Appends transformed model collision triangles for every placement.
+fn add_placement_collision(collision: &mut CollisionWorld, world: &WorldScene) {
+    for placement in &world.placements {
+        let Some(mesh) = world.models.get(placement.mesh_index) else {
+            continue;
+        };
+
+        for part in &mesh.collision_parts {
+            let triangles = placement_part_triangles(part, placement.transform);
+
+            collision.add_triangles(triangles);
+        }
+    }
+}
+
+/// Converts one model collision part under its placement transform.
+fn placement_part_triangles(
+    part: &igix_world::ModelCollisionPart,
+    transform: igix_world::SceneTransform,
+) -> Vec<CollisionTriangle> {
+    let vertices: Vec<WorldVector> = part
+        .vertices
         .iter()
-        .map(|placement| CollisionBox {
-            min: WorldVector::new(
-                f64::from(placement.render_bounds.min.x),
-                f64::from(placement.render_bounds.min.y),
-                f64::from(placement.render_bounds.min.z),
-            ),
-            max: WorldVector::new(
-                f64::from(placement.render_bounds.max.x),
-                f64::from(placement.render_bounds.max.y),
-                f64::from(placement.render_bounds.max.z),
-            ),
+        .map(|vertex| {
+            let point = transform.transform_point(*vertex);
+
+            WorldVector::new(f64::from(point.x), f64::from(point.y), f64::from(point.z))
         })
-        .collect()
+        .collect();
+    let mut triangles = Vec::with_capacity(part.triangles.len());
+
+    for triangle in &part.triangles {
+        let Some(material) = part.materials.get(usize::from(triangle.material)) else {
+            continue;
+        };
+
+        if material.portal != 0xffff {
+            continue;
+        }
+
+        let Some(first) = vertices.get(triangle.first as usize) else {
+            continue;
+        };
+        let Some(second) = vertices.get(triangle.second as usize) else {
+            continue;
+        };
+        let Some(third) = vertices.get(triangle.third as usize) else {
+            continue;
+        };
+
+        triangles.push(CollisionTriangle {
+            first: *first,
+            second: *second,
+            third: *third,
+            material: material.material_id,
+        });
+    }
+
+    triangles
+}
+
+/// Host adapter implementing gameplay terrain collision queries.
+#[derive(Debug)]
+struct StageTerrainCollision {
+    /// Owned terrain control-tree collider.
+    collider: TerrainCollider,
+}
+
+impl TerrainCollisionSource for StageTerrainCollision {
+    /// Converts one gameplay segment query into a terrain collider hit.
+    fn segment_hit(
+        &self,
+        start: WorldVector,
+        end: WorldVector,
+        wall_only: bool,
+    ) -> Option<SurfaceHit> {
+        let hit =
+            self.collider
+                .segment_hit(render_position(start), render_position(end), wall_only)?;
+
+        Some(SurfaceHit {
+            point: world_vector(hit.point),
+            normal: direction_vector(hit.normal),
+            distance: f64::from(hit.distance),
+            material: -1,
+        })
+    }
+
+    /// Reports whether the terrain collider holds no queryable geometry.
+    fn is_empty(&self) -> bool {
+        self.collider.is_empty()
+    }
+}
+
+/// Converts one gameplay vector into a render-local position.
+fn render_position(position: WorldVector) -> RenderPosition {
+    RenderPosition {
+        x: position.x as f32,
+        y: position.y as f32,
+        z: position.z as f32,
+    }
+}
+
+/// Converts one render-local position into a gameplay vector.
+fn world_vector(position: RenderPosition) -> WorldVector {
+    WorldVector::new(
+        f64::from(position.x),
+        f64::from(position.y),
+        f64::from(position.z),
+    )
+}
+
+/// Converts one render-local direction into a gameplay vector.
+fn direction_vector(direction: SceneDirection) -> WorldVector {
+    WorldVector::new(
+        f64::from(direction.x),
+        f64::from(direction.y),
+        f64::from(direction.z),
+    )
 }
 
 /// Validates viewer-owned numeric setting bounds before building state.
@@ -165,4 +294,55 @@ fn validate_settings(settings: &Settings) -> Result<(), HostError> {
     })?;
 
     Ok(())
+}
+
+#[cfg(test)]
+mod collision_tests {
+    use igix_core::RenderPosition;
+    use igix_world::{
+        ModelCollisionMaterial, ModelCollisionPart, ModelCollisionTriangle, SceneRotation,
+        SceneTransform,
+    };
+
+    use super::placement_part_triangles;
+
+    fn solid_portal_part() -> ModelCollisionPart {
+        let vertex = |x: f32, y: f32| RenderPosition { x, y, z: 0.0 };
+        let triangle = |material: u16| ModelCollisionTriangle {
+            first: 0,
+            second: 1,
+            third: 2,
+            material,
+        };
+        let material = |portal: u16, material_id: i16| ModelCollisionMaterial {
+            opacity: 0.0,
+            portal,
+            diffuse: 0,
+            material_id,
+        };
+
+        ModelCollisionPart {
+            vertices: vec![vertex(0.0, 0.0), vertex(1.0, 0.0), vertex(0.0, 1.0)],
+            triangles: vec![triangle(0), triangle(1)],
+            materials: vec![material(0xffff, 5), material(1, 9)],
+        }
+    }
+
+    #[test]
+    fn placement_collision_transforms_solid_triangles_and_skips_portals() {
+        let transform = SceneTransform {
+            translation: RenderPosition {
+                x: 10.0,
+                y: 0.0,
+                z: 0.0,
+            },
+            rotation: SceneRotation::identity(),
+        };
+        let triangles = placement_part_triangles(&solid_portal_part(), transform);
+
+        assert_eq!(triangles.len(), 1);
+        assert_eq!(triangles[0].first.x, 10.0);
+        assert_eq!(triangles[0].second.x, 11.0);
+        assert_eq!(triangles[0].material, 5);
+    }
 }

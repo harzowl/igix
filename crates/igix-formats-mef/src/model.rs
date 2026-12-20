@@ -3,6 +3,7 @@
 use igix_formats_ilff::IlffContainer;
 
 use crate::attachments::{MefAttachment, parse_attachments};
+use crate::collision::{MefCollisionPart, parse_collision_parts};
 use crate::error::{MefError, MefErrorKind};
 use crate::geometry::{
     parse_geometry_counts, parse_mesh_header, validate_counts, validate_geometry_size,
@@ -44,6 +45,9 @@ pub struct MefModel<'a> {
 
     /// Decoded `ATTA` attachment entries in file order.
     attachments: Vec<MefAttachment>,
+
+    /// Decoded non-empty collision parts from optional collision chunks.
+    collision_parts: Vec<MefCollisionPart>,
 }
 
 impl<'a> MefModel<'a> {
@@ -76,6 +80,7 @@ impl<'a> MefModel<'a> {
         let vertices = parse_vertices(&vrtx_chunk, format, &geometry_counts)?;
         let sections = parse_sections(&rend_chunk, format, &geometry_counts)?;
         let attachments = parse_attachments(find_chunk(&chunks, MefChunkKind::Atta))?;
+        let collision_parts = parse_collision_parts(&chunks)?;
 
         Ok(Self {
             bytes,
@@ -87,6 +92,7 @@ impl<'a> MefModel<'a> {
             vertices,
             sections,
             attachments,
+            collision_parts,
         })
     }
 
@@ -148,6 +154,12 @@ impl<'a> MefModel<'a> {
     #[must_use]
     pub fn attachments(&self) -> &[MefAttachment] {
         &self.attachments
+    }
+
+    /// Returns decoded non-empty collision parts in chunk order.
+    #[must_use]
+    pub fn collision_parts(&self) -> &[MefCollisionPart] {
+        &self.collision_parts
     }
 }
 

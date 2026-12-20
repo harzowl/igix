@@ -1,5 +1,38 @@
 //! Terrain cell geometry decoding into multi-pass mesh groups.
 
+/// Decodes collision vertex positions for one cell frame with heightmap displacement.
+pub(crate) fn collision_positions(
+    level: u8,
+    center_raw: RawPosition,
+    orientation: u8,
+    block: &GeometryBlockData,
+    heights: Option<&HeightGrid<'_>>,
+    height_maps: &[TerrainHeightMapPlacement],
+) -> Vec<RawPosition> {
+    let mut positions = decode::decode_raw_positions_at(level, center_raw, orientation, block);
+
+    if level < 14 {
+        return positions;
+    }
+
+    let Some(heights) = heights else {
+        return positions;
+    };
+    let Some(placement) = heights::find_covering_placement(height_maps, center_raw) else {
+        return positions;
+    };
+
+    for position in &mut positions {
+        if let Some(displacement) =
+            heights::sample_displacement(heights, placement, position.x, position.y)
+        {
+            position.z += f64::from(displacement);
+        }
+    }
+
+    positions
+}
+
 mod decode;
 mod groups;
 mod references;
@@ -14,11 +47,13 @@ use igix_formats_terrain::{BitmapGrid, HeightGrid};
 
 use crate::error::WorldError;
 use crate::material::TerrainPass;
+use crate::terrain::heights;
 use crate::terrain::lightmaps::find_covering_placement;
 use crate::terrain::materials::{MaterialSetup, project_material};
 use crate::terrain::source::GeometryBlockData;
 use crate::terrain::{
-    TerrainCell, TerrainLightmapBinding, TerrainLightmapPlacement, TerrainMeshGroup,
+    TerrainCell, TerrainHeightMapPlacement, TerrainLightmapBinding, TerrainLightmapPlacement,
+    TerrainMeshGroup,
 };
 
 use decode::{DecodedVertex, decode_vertices};

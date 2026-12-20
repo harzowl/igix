@@ -307,7 +307,7 @@ fn oriented_child(orientation: u8, x_bit: u8, y_bit: u8, z_bit: u8) -> u8 {
 }
 
 /// Finds the spatial side bits producing one stored child slot.
-fn spatial_bits_for_slot(orientation: u8, slot: usize) -> Option<[u8; 3]> {
+pub(super) fn spatial_bits_for_slot(orientation: u8, slot: usize) -> Option<[u8; 3]> {
     for bits in 0..8 {
         let x_bit = bits & 1;
         let y_bit = (bits >> 1) & 1;
@@ -322,7 +322,7 @@ fn spatial_bits_for_slot(orientation: u8, slot: usize) -> Option<[u8; 3]> {
 }
 
 /// Combines a parent orientation with one stored child rotation byte.
-fn rotate_orientation(orientation: u8, rotation: u8) -> u8 {
+pub(super) fn rotate_orientation(orientation: u8, rotation: u8) -> u8 {
     let angle = orientation & 7;
     let rotation = rotation & 7;
 
@@ -334,7 +334,7 @@ fn rotate_orientation(orientation: u8, rotation: u8) -> u8 {
 }
 
 /// Computes a child raw centre from the parent centre and spatial side bits.
-fn child_center(center: RawPosition, bits: [u8; 3], offset: f64) -> RawPosition {
+pub(super) fn child_center(center: RawPosition, bits: [u8; 3], offset: f64) -> RawPosition {
     RawPosition {
         x: center.x + if bits[0] != 0 { offset } else { -offset },
         y: center.y + if bits[1] != 0 { offset } else { -offset },

@@ -54,6 +54,9 @@ pub enum MefErrorKind {
 
     /// The optional `ATTA` payload is not an exact multiple of one attachment record.
     InvalidAttachment,
+
+    /// Optional collision chunks have malformed sizes, counts or references.
+    InvalidCollision,
 }
 
 impl fmt::Display for MefErrorKind {
@@ -75,6 +78,7 @@ impl fmt::Display for MefErrorKind {
             Self::InvalidIndexRange => "REND index outside section vertex span",
             Self::InvalidSectionCount => "REND section count mismatch",
             Self::InvalidAttachment => "invalid ATTA attachment payload",
+            Self::InvalidCollision => "invalid collision chunk payload",
         };
 
         formatter.write_str(text)

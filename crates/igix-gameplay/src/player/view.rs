@@ -1,6 +1,6 @@
 //! Player camera pose, contextual modes, view-cone interactions and HUD.
 
-use super::collision::CollisionBox;
+use super::collision::CollisionWorld;
 use super::controller::{
     CROUCHED_EYE_HEIGHT, GUN_VIEW_FORWARD, GUN_VIEW_LATERAL, MAX_PITCH_DEGREES, OCCLUSION_STANDOFF,
     ORBIT_MAX_DISTANCE, ORBIT_MIN_DISTANCE, PlayerController, STANDING_EYE_HEIGHT,
@@ -30,7 +30,7 @@ impl PlayerController {
     pub(super) fn frame(
         &self,
         events: Vec<InteractionEvent>,
-        boxes: &[CollisionBox],
+        world: &CollisionWorld,
     ) -> PlayerFrame {
         let eye = self.eye_position();
         let direction = self.look_direction();
@@ -38,7 +38,7 @@ impl PlayerController {
         let camera_position = match mode {
             CameraMode::FirstPerson { .. } => eye,
             CameraMode::ContextOrbit { distance } => {
-                let hit_distance = orbit_distance(eye, direction, boxes, distance);
+                let hit_distance = orbit_distance(eye, direction, world, distance);
 
                 eye.minus(direction.scale(hit_distance))
             }
@@ -55,6 +55,20 @@ impl PlayerController {
             hud: self.hud_snapshot(self.active_target.is_some()),
             events,
         }
+    }
+
+    /// Returns the current camera pose without advancing the 30 Hz logic tick.
+    #[must_use]
+    pub fn camera_pose(&self, world: &CollisionWorld) -> CameraPose {
+        if let Some(frame) = &self.paused_frame {
+            return frame.camera;
+        }
+
+        if let Some(gun) = self.gun_view {
+            return self.gun_frame(gun, world).camera;
+        }
+
+        self.frame(Vec::new(), world).camera
     }
 
     /// Builds the current contextual camera mode.
@@ -87,7 +101,7 @@ impl PlayerController {
     }
 
     /// Builds the stationary-gun override camera frame.
-    pub(super) fn gun_frame(&self, gun: StationaryGunView, boxes: &[CollisionBox]) -> PlayerFrame {
+    pub(super) fn gun_frame(&self, gun: StationaryGunView, _world: &CollisionWorld) -> PlayerFrame {
         let yaw = gun.yaw_degrees.to_radians();
         let yaw_sin = yaw.sin();
         let yaw_cos = yaw.cos();
@@ -106,7 +120,8 @@ impl PlayerController {
             .position
             .offset_by(right.scale(GUN_VIEW_LATERAL))
             .offset_by(forward.scale(GUN_VIEW_FORWARD));
-        let frame = PlayerFrame {
+
+        PlayerFrame {
             camera: CameraPose {
                 position,
                 direction: elevation.normalized(),
@@ -118,13 +133,7 @@ impl PlayerController {
             },
             hud: self.hud_snapshot(false),
             events: Vec::new(),
-        };
-
-        if boxes.is_empty() {
-            return frame;
         }
-
-        frame
     }
 
     /// Returns normalized view direction from current yaw and pitch.
@@ -214,25 +223,18 @@ pub(super) fn nearest_target(
     best.map(|(_, target)| target)
 }
 
-/// Clamps orbit distance and pulls the camera back before occluding boxes.
+/// Clamps orbit distance and pulls the camera back before occluding geometry.
 pub(super) fn orbit_distance(
     eye: WorldVector,
     direction: WorldVector,
-    boxes: &[CollisionBox],
+    world: &CollisionWorld,
     requested: f64,
 ) -> f64 {
     let desired = requested.clamp(ORBIT_MIN_DISTANCE, ORBIT_MAX_DISTANCE);
-    let mut distance = ORBIT_MIN_DISTANCE;
+    let target = eye.minus(direction.scale(desired));
 
-    while distance < desired {
-        let probe = distance + 0.05;
-        let point = eye.minus(direction.scale(probe));
-
-        if boxes.iter().any(|collision| collision.contains(point, 0.0)) {
-            return (distance - OCCLUSION_STANDOFF).max(ORBIT_MIN_DISTANCE);
-        }
-
-        distance = probe;
+    if let Some(hit) = world.segment_hit(eye, target) {
+        return (hit.distance - OCCLUSION_STANDOFF).clamp(ORBIT_MIN_DISTANCE, desired);
     }
 
     desired

@@ -243,6 +243,7 @@ fn effects_spawn_step_describe_and_expire() {
         position: WorldVector::new(0.0, 0.0, 0.0),
         radius: 1.0,
         age_ticks: 0,
+        age_fraction: 0.0,
         duration_ticks: 1,
         fragments_left: 0,
     };
@@ -307,4 +308,17 @@ fn stream_ring_prefills_ninety_percent_and_rewinds_loop() {
     ring.reset_loop();
     assert_eq!(ring.buffered_frames, 0);
     assert_eq!(ring.prefill(&payload, 100).expect("refill"), 100);
+}
+
+#[test]
+fn effects_advance_uses_real_elapsed_time() {
+    let mut effects = EffectRuntime::new();
+
+    effects.spawn_smoke(WorldVector::new(0.0, 0.0, 0.0), 1, 30);
+    effects.advance(0.5);
+
+    assert_eq!(effects.particles[0].age_ticks, 15);
+    assert!(effects.particles[0].alpha < 1.0);
+    effects.advance(0.6);
+    assert!(effects.particles.is_empty());
 }

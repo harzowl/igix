@@ -1,26 +1,28 @@
 //! Integrated Bevy-free gameplay session combining flow, player, AI and effects.
 
-use std::fs;
+mod ai;
+mod setup;
 
 use igix_assets::DataRoot;
 use igix_core::MissionPath;
-use igix_formats_qvm::QvmFile;
-use igix_mission::{MissionData, extract_manifest, load_mission};
-use igix_qvm::{Interpreter, RecordingHost};
+use igix_mission::{MissionData, load_mission};
 use igix_task::Scalar;
 
 use crate::definitions::{GameplayDefinitions, load_gameplay_definitions};
-use crate::error::GameplayError;
+use crate::error::{GameplayError, GameplayErrorKind};
 use crate::flow::{FlowHudState, MissionFlowOutcome, MissionFlowRuntime, MissionFlowTransition};
 use crate::player::{
-    CameraPose, CollisionBox, InteractionTarget, PlayerController, PlayerFrame, PlayerHud,
+    CameraPose, CollisionWorld, InteractionTarget, PlayerController, PlayerFrame, PlayerHud,
     PlayerInput, WorldVector,
 };
 use crate::systems::{
-    AiAgent, AiAgentState, AiPerception, EffectDescriptor, EffectRuntime, StationaryGunMount,
+    AiAction, AiAgent, AiAgentState, AiScriptEventType, AiScriptRuntime, AiScriptSettings,
+    EffectDescriptor, EffectRuntime, StationaryGunMount,
 };
+use ai::{apply_ai_actions, mission_ai_agents, seed_ai_scripts};
+use setup::{find_mission_path, initialize_mission, mission_spawn};
 
-/// Output of one integrated 30 Hz gameplay tick.
+/// Output of one integrated gameplay update.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GameplayFrame {
     /// Player controller frame with camera pose and HUD state.
@@ -57,6 +59,9 @@ pub struct GameplaySession {
     /// AI agents seeded from mission placements.
     ai: Vec<AiAgent>,
 
+    /// Mission AI script runtime aligned with the AI agent list.
+    ai_scripts: AiScriptRuntime,
+
     /// Transient effect runtime.
     effects: EffectRuntime,
 
@@ -90,32 +95,38 @@ impl GameplaySession {
         let definitions = load_gameplay_definitions(root)?;
         let mission = load_mission(root, mission_path)
             .map_err(|error| GameplayError::from_mission(&error))?;
-        let flow = MissionFlowRuntime::load(&mission)?;
-        let player = PlayerController::new(spawn_position, spawn_yaw);
-        let last_camera = PlayerController::new(spawn_position, spawn_yaw)
-            .step(
-                &PlayerInput::default(),
-                &definitions.player.general,
-                &[],
-                &[],
-            )
-            .camera;
-        let ai = mission_ai_agents(&mission, spawn_position, spawn_yaw);
+        let setup = initialize_mission(
+            root,
+            mission_path.as_str(),
+            &mission,
+            &definitions.player.general,
+            &definitions.locomotion,
+            spawn_position,
+            spawn_yaw,
+        )?;
 
         Ok(Self {
             definitions,
             mission,
-            flow,
-            player,
-            ai,
+            flow: setup.flow,
+            player: setup.player,
+            ai: setup.ai,
+            ai_scripts: setup.ai_scripts,
             effects: EffectRuntime::new(),
             mount: StationaryGunMount::detached(),
             spawn_position,
             spawn_yaw,
-            last_camera,
+            last_camera: setup.last_camera,
             root: root.clone(),
             mission_rel: mission_path.as_str().to_owned(),
         })
+    }
+
+    /// Grounds the current spawn and player feet on loaded world collision.
+    pub fn settle_spawn(&mut self, world: &CollisionWorld) {
+        self.player.settle_on_ground(world);
+        self.spawn_position = self.player.position();
+        self.last_camera = self.player.camera_pose(world);
     }
 
     /// Returns loaded gameplay definitions.
@@ -145,19 +156,94 @@ impl GameplaySession {
             .count()
     }
 
-    /// Advances one deterministic 30 Hz gameplay tick.
+    /// Returns the number of AI agents bound to loaded mission scripts.
+    #[must_use]
+    pub fn ai_script_count(&self) -> usize {
+        self.ai_scripts.loaded_count()
+    }
+
+    /// Returns the number of mission AI script files loaded.
+    #[must_use]
+    pub fn ai_mission_script_count(&self) -> usize {
+        self.ai_scripts.mission_script_count()
+    }
+
+    /// Returns the number of common AI profile script files loaded.
+    #[must_use]
+    pub fn ai_common_script_count(&self) -> usize {
+        self.ai_scripts.common_script_count()
+    }
+
+    /// Returns one agent's AI script configuration snapshot.
+    #[must_use]
+    pub fn ai_script_settings(&self, agent_index: usize) -> Option<AiScriptSettings> {
+        self.ai_scripts.settings(agent_index)
+    }
+
+    /// Dispatches one scripted AI event to one agent and applies its actions.
+    pub fn dispatch_ai_event(
+        &mut self,
+        agent_index: usize,
+        event_type: AiScriptEventType,
+        event_position: WorldVector,
+    ) -> Result<Vec<AiAction>, GameplayError> {
+        let Some(agent) = self.ai.get(agent_index) else {
+            return Err(GameplayError::without_offset(
+                GameplayErrorKind::InvalidValue,
+                &self.mission_rel,
+                format!("AI agent index {agent_index} is out of range"),
+            ));
+        };
+        let position = agent.position;
+        let yaw = agent.yaw_degrees;
+        let actions = self.ai_scripts.dispatch_event(
+            agent_index,
+            event_type,
+            event_position,
+            position,
+            yaw,
+        )?;
+
+        if let Some(agent) = self.ai.get_mut(agent_index) {
+            apply_ai_actions(agent, &actions);
+        }
+
+        Ok(actions)
+    }
+
+    /// Advances one reference fixed-step gameplay tick.
     pub fn step(
         &mut self,
         input: &PlayerInput,
         targets: &[InteractionTarget],
-        boxes: &[CollisionBox],
+        world: &CollisionWorld,
     ) -> Result<GameplayFrame, GameplayError> {
-        let player = self
-            .player
-            .step(input, &self.definitions.player.general, targets, boxes);
+        self.advance(1.0 / 30.0, input, targets, world)
+    }
+
+    /// Advances gameplay every frame using a real elapsed delta in seconds.
+    pub fn advance(
+        &mut self,
+        delta_seconds: f64,
+        input: &PlayerInput,
+        targets: &[InteractionTarget],
+        world: &CollisionWorld,
+    ) -> Result<GameplayFrame, GameplayError> {
+        let delta = if delta_seconds.is_finite() && delta_seconds > 0.0 {
+            delta_seconds
+        } else {
+            0.0
+        };
+        let player = self.player.step_delta(
+            input,
+            &self.definitions.player.general,
+            &self.definitions.locomotion,
+            targets,
+            world,
+            delta,
+        );
 
         self.last_camera = player.camera;
-
         self.flow.set_symbol(
             "HumanPlayer.isDead",
             Scalar::Bool {
@@ -165,14 +251,14 @@ impl GameplaySession {
             },
         );
 
-        let (_outcome, transitions) = self.flow.step()?;
+        let (_outcome, transitions) = self.flow.advance(delta)?;
 
         for agent in &mut self.ai {
             agent.tick(self.flow.tick());
         }
 
-        self.effects.step();
-        self.mount.step();
+        self.effects.advance(delta);
+        self.mount.advance(delta);
 
         Ok(GameplayFrame {
             player,
@@ -197,13 +283,16 @@ impl GameplaySession {
         }
     }
 
-    /// Restarts flow, player and effects from mission start.
+    /// Restarts flow, player, effects and AI scripts from mission start.
     pub fn retry(&mut self) {
         self.flow.restart();
         self.player = PlayerController::new(self.spawn_position, self.spawn_yaw);
         self.effects = EffectRuntime::new();
         self.mount = StationaryGunMount::detached();
         self.ai = mission_ai_agents(&self.mission, self.spawn_position, self.spawn_yaw);
+        self.ai_scripts.reset_for_mission(&self.mission);
+
+        let _seeded = seed_ai_scripts(&mut self.ai, &mut self.ai_scripts);
     }
 
     /// Returns the player HUD snapshot.
@@ -216,6 +305,12 @@ impl GameplaySession {
     #[must_use]
     pub fn camera_pose(&self) -> CameraPose {
         self.last_camera
+    }
+
+    /// Returns a fresh camera pose from current player state for frame rendering.
+    #[must_use]
+    pub fn camera_pose_with_world(&self, world: &CollisionWorld) -> CameraPose {
+        self.player.camera_pose(world)
     }
 
     /// Pauses or resumes player simulation while preserving state.
@@ -272,123 +367,29 @@ impl GameplaySession {
         })?;
         let mission = load_mission(&self.root, &next_path)
             .map_err(|error| GameplayError::from_mission(&error))?;
-        let flow = MissionFlowRuntime::load(&mission)?;
         let (spawn_position, spawn_yaw) = mission_spawn(&mission);
-        let last_camera = PlayerController::new(spawn_position, spawn_yaw)
-            .step(
-                &PlayerInput::default(),
-                &self.definitions.player.general,
-                &[],
-                &[],
-            )
-            .camera;
-        let ai = mission_ai_agents(&mission, spawn_position, spawn_yaw);
+        let setup = initialize_mission(
+            &self.root,
+            next_path.as_str(),
+            &mission,
+            &self.definitions.player.general,
+            &self.definitions.locomotion,
+            spawn_position,
+            spawn_yaw,
+        )?;
 
         self.mission = mission;
-        self.flow = flow;
-        self.player = PlayerController::new(spawn_position, spawn_yaw);
-        self.ai = ai;
+        self.flow = setup.flow;
+        self.player = setup.player;
+        self.ai = setup.ai;
+        self.ai_scripts = setup.ai_scripts;
         self.effects = EffectRuntime::new();
         self.mount = StationaryGunMount::detached();
         self.spawn_position = spawn_position;
         self.spawn_yaw = spawn_yaw;
-        self.last_camera = last_camera;
+        self.last_camera = setup.last_camera;
         self.mission_rel = next_rel;
 
         Ok(Some(self.flow.outcome()))
     }
-}
-
-/// Finds the mission directory whose `mission.qvm` declares one mission id.
-fn find_mission_path(root: &DataRoot, target_id: i32) -> Result<Option<String>, GameplayError> {
-    let missions = root.path().join("missions");
-
-    for location in sorted_dirs(&missions) {
-        let location_path = missions.join(&location);
-
-        for level in sorted_dirs(&location_path) {
-            let script_path = location_path.join(&level).join("mission.qvm");
-            let Ok(bytes) = fs::read(&script_path) else {
-                continue;
-            };
-            let Ok(file) = QvmFile::parse(&bytes) else {
-                continue;
-            };
-            let mut host = RecordingHost::new();
-
-            if Interpreter::new()
-                .run("mission.qvm", &file, &mut host)
-                .is_err()
-            {
-                continue;
-            }
-
-            if let Ok(manifest) = extract_manifest(host.calls())
-                && manifest.mission_id == target_id
-            {
-                return Ok(Some(format!("{location}/{level}")));
-            }
-        }
-    }
-
-    Ok(None)
-}
-
-/// Lists directory names beneath one path in deterministic sorted order.
-fn sorted_dirs(path: &std::path::Path) -> Vec<String> {
-    let Ok(entries) = fs::read_dir(path) else {
-        return Vec::new();
-    };
-    let mut names: Vec<String> = entries
-        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-        .filter(|path| path.is_dir())
-        .filter_map(|path| path.file_name()?.to_str().map(str::to_owned))
-        .collect();
-
-    names.sort();
-
-    names
-}
-
-/// Derives render-local spawn position and yaw from the mission HumanPlayer.
-fn mission_spawn(mission: &MissionData) -> (WorldVector, f64) {
-    let Some(human) = mission.human_players.first() else {
-        return (WorldVector::new(0.0, 0.0, 0.0), 0.0);
-    };
-
-    let _ = igix_core::RawPosition {
-        x: f64::from(human.position.x),
-        y: f64::from(human.position.y),
-        z: f64::from(human.position.z),
-    };
-    let yaw = f64::from(human.gamma + std::f32::consts::PI).to_degrees();
-
-    (WorldVector::new(0.0, 0.0, 0.0), yaw)
-}
-
-/// Builds AI agents from mission HumanAI placements and default perception.
-fn mission_ai_agents(mission: &MissionData, spawn: WorldVector, spawn_yaw: f64) -> Vec<AiAgent> {
-    let perception = AiPerception {
-        cone_half_angle_degrees: 45.0,
-        sight_range: 50.0,
-        hearing_range: 20.0,
-        aim_tolerance_degrees: 15.0,
-    };
-
-    mission
-        .human_ai
-        .iter()
-        .enumerate()
-        .map(|(index, _record)| {
-            let offset = index as f64 * 1.5;
-
-            AiAgent::new(
-                index as i32 + 1,
-                2,
-                WorldVector::new(spawn.x + offset, spawn.y, spawn.z + 4.0),
-                spawn_yaw,
-                perception,
-            )
-        })
-        .collect()
 }

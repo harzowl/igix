@@ -42,4 +42,8 @@ An optional `MVTX` chunk holds fixed sixteen-byte records. Each record starts wi
 
 An optional `ATTA` chunk is decoded as a sequence of 68-byte attachment records. Each record holds a NUL-padded 16-byte child part name, three `f32` local position values at `+0x10`, nine `f32` rotation-basis values at `+0x1c`, and an `i32` parent bone index at `+0x40`. Positions stay in raw model units and the rotation basis stays in stored file order. A payload length not divisible by 68 fails with `MefErrorKind::InvalidAttachment`; a missing or empty `ATTA` chunk yields no attachments. `MefModel::attachments()` exposes the decoded names, positions, bases and bone indices for world assembly.
 
+## Collision meshes
+
+Optional collision chunks form up to two parts in chain order (`CVTX` vertices, `CFCE` triangles, `CMAT` materials, with `CSPH` acceleration data kept opaque). `CVTX` holds 16-byte records with three little-endian `f32` coordinates in raw model units and a trailing word; `CFCE` holds 8-byte records with four `u16` values (three vertex indices and a material index); `CMAT` holds 12-byte records with `f32` opacity, `u16` portal, `i16` diffuse, `i16` material id and two opaque trailing bytes. Malformed chunk lengths, out-of-range vertex indices or out-of-range material indices fail with `MefErrorKind::InvalidCollision`. World assembly converts collision vertices into model-local engine metres and exposes the parts through `ModelMesh::collision_parts`.
+
 Evidence: [resource and model format research](https://github.com/harzowl/igix/blob/research/4-resource-model-texture/docs/research/4-resource-model-texture.md).

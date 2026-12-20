@@ -3,9 +3,23 @@
 use igix_core::RawPosition;
 use igix_formats_terrain::HeightGrid;
 
+use crate::error::WorldError;
+
 use crate::terrain::TerrainHeightMapPlacement;
 
 use super::materials::round_half_away;
+
+/// Parses an optional terrain height grid with structured error context.
+pub(crate) fn parse_optional_height_grid(
+    height_bytes: Option<&[u8]>,
+) -> Result<Option<HeightGrid<'_>>, WorldError> {
+    height_bytes
+        .map(|bytes| {
+            HeightGrid::parse(bytes)
+                .map_err(|error| WorldError::from_terrain("terrain/terrain.hmp", &error))
+        })
+        .transpose()
+}
 
 /// Finds the most detailed heightmap placement covering one raw cell centre.
 pub(crate) fn find_covering_placement(

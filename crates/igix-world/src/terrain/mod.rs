@@ -10,6 +10,7 @@ use crate::geometry::raw_to_local;
 use crate::material::{TerrainPass, TerrainPassStates};
 use crate::texture::TextureCoordinate;
 
+mod collision;
 mod control;
 mod discards;
 mod heights;
@@ -20,6 +21,7 @@ mod mesh;
 mod projection;
 mod source;
 
+pub use collision::{TerrainCollider, TerrainCollisionHit};
 pub use discards::TerrainDiscardPlacement;
 pub(crate) use lightmaps::{find_covering_placement, lightmap_uv};
 pub(crate) use load::{TerrainLoad, load_terrain};

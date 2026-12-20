@@ -1,0 +1,119 @@
+//! Synthetic AI script host, default-handler and action tests.
+
+use igix_assets::DataRoot;
+use igix_core::MissionPath;
+use igix_mission::load_mission;
+
+use crate::player::WorldVector;
+use crate::systems::ai_script::{AiAction, AiScriptEventType, AiScriptRuntime};
+use crate::tests::fixtures::{
+    ScriptCall, build_script, declaration_args, float, int, manifest_args, task_new_args, text,
+    write_root,
+};
+
+/// Builds one flat-call QVM fixture from a callback name and arguments.
+fn call(name: &'static str, args: Vec<crate::tests::fixtures::FixtureArg>) -> ScriptCall {
+    ScriptCall { name, args }
+}
+
+/// Builds a minimal mission fixture with one HumanAI task and script files.
+fn mission_root(
+    mission_script: Vec<u8>,
+    common_script: Option<Vec<u8>>,
+) -> (tempfile::TempDir, DataRoot) {
+    let objects = build_script(&[
+        call(
+            "Task_DeclareParameters",
+            declaration_args("HumanAI", &[("AI Type", "String32"), ("Graph ID", "Int32")]),
+        ),
+        call(
+            "Task_New",
+            task_new_args(42, "HumanAI", &[text("AITYPE_PATROL_AK"), int(11)]),
+        ),
+    ]);
+    let mut files = vec![
+        (
+            "missions/location0/level1/mission.qvm",
+            build_script(&[call("DefineMission", manifest_args())]),
+        ),
+        ("missions/location0/level1/objects.qvm", objects),
+        (
+            "missions/location0/level1/terrain/terrain.qvm",
+            build_script(&[]),
+        ),
+        ("missions/location0/level1/ai/42.qvm", mission_script),
+    ];
+
+    if let Some(common) = common_script {
+        files.push(("common/ai/patrol.qvm", common));
+    }
+
+    write_root(&files)
+}
+
+/// Builds one mission fixture and loads its AI script runtime.
+fn runtime_fixture(
+    mission_script: Vec<u8>,
+    common_script: Option<Vec<u8>>,
+) -> (tempfile::TempDir, AiScriptRuntime) {
+    let (temp, root) = mission_root(mission_script, common_script);
+    let path = MissionPath::parse("location0/level1").expect("mission path");
+    let data = load_mission(&root, &path).expect("load mission");
+    let runtime = AiScriptRuntime::load(&root, "location0/level1", &data).expect("load AI scripts");
+
+    (temp, runtime)
+}
+
+#[test]
+fn ai_script_runs_mission_default_handler_and_reports_settings() {
+    let common = build_script(&[
+        call("AIAction_Idle", vec![int(9)]),
+        call("AIFunction_SetViewLength", vec![float(12.5)]),
+        call("AIFunction_SetAlarmControlID", vec![int(77)]),
+    ]);
+    let mission = build_script(&[call("AIFunction_DefaultHandler", Vec::new())]);
+    let (_temp, mut runtime) = runtime_fixture(mission, Some(common));
+
+    assert_eq!(runtime.mission_script_count(), 1);
+    assert_eq!(runtime.common_script_count(), 1);
+    assert_eq!(runtime.agent_count(), 1);
+    assert_eq!(runtime.loaded_count(), 1);
+
+    let origin = WorldVector::new(0.0, 0.0, 0.0);
+    let actions = runtime
+        .dispatch_event(0, AiScriptEventType::Idle, origin, origin, 0.0)
+        .expect("dispatch idle");
+
+    assert_eq!(actions, vec![AiAction::Idle { extra: 9 }]);
+
+    let settings = runtime.settings(0).expect("settings snapshot");
+
+    assert_eq!(settings.alarm_control_id, 77);
+    assert!((settings.view_length - 51_200.0).abs() < 1.0e-6);
+}
+
+#[test]
+fn ai_script_preserves_event_position_in_move_actions() {
+    let mission = build_script(&[call("AIAction_MoveToEvent", vec![int(1), int(4)])]);
+    let (_temp, mut runtime) = runtime_fixture(mission, None);
+    let event_position = WorldVector::new(1.0, 2.0, 3.0);
+    let agent_position = WorldVector::new(0.0, 0.0, 0.0);
+    let actions = runtime
+        .dispatch_event(
+            0,
+            AiScriptEventType::Alert,
+            event_position,
+            agent_position,
+            0.0,
+        )
+        .expect("dispatch alert");
+
+    assert_eq!(
+        actions,
+        vec![AiAction::MoveToEvent {
+            run_mode: 1,
+            extra: 4,
+            event_position,
+        }]
+    );
+}

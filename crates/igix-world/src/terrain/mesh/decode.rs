@@ -103,25 +103,45 @@ fn decode_positions(
     block: &GeometryBlockData,
     context: &MeshInputs<'_>,
 ) -> (Vec<RawPosition>, Vec<i32>) {
-    let scale = (1_u64 << (30 - u32::from(cell.level))) as f64 / 24.0;
-    let packed = &block.vertices;
-    let mut positions = Vec::with_capacity(packed.len());
-    let mut materials = Vec::with_capacity(packed.len());
-
-    for vertex in packed {
-        let (x, y) = rotate_raw_xy(f64::from(vertex.x), f64::from(vertex.y), cell.orientation);
-        let raw = RawPosition {
-            x: cell.center_raw.x + x * scale,
-            y: cell.center_raw.y + y * scale,
-            z: cell.center_raw.z + f64::from(vertex.z) * scale,
-        };
-        let material = sample_material(context.setup, context.bitmaps, raw.x, raw.y);
-
-        materials.push(material);
-        positions.push(raw);
-    }
+    let positions = decode_raw_positions(cell, block);
+    let materials = positions
+        .iter()
+        .map(|raw| sample_material(context.setup, context.bitmaps, raw.x, raw.y))
+        .collect();
 
     (positions, materials)
+}
+
+/// Decodes raw base vertex positions for one terrain cell geometry block.
+pub(super) fn decode_raw_positions(
+    cell: &TerrainCell,
+    block: &GeometryBlockData,
+) -> Vec<RawPosition> {
+    decode_raw_positions_at(cell.level, cell.center_raw, cell.orientation, block)
+}
+
+/// Decodes raw base positions for one spatial cell frame and geometry block.
+pub(super) fn decode_raw_positions_at(
+    level: u8,
+    center_raw: RawPosition,
+    orientation: u8,
+    block: &GeometryBlockData,
+) -> Vec<RawPosition> {
+    let scale = (1_u64 << (30 - u32::from(level))) as f64 / 24.0;
+    let packed = &block.vertices;
+    let mut positions = Vec::with_capacity(packed.len());
+
+    for vertex in packed {
+        let (x, y) = rotate_raw_xy(f64::from(vertex.x), f64::from(vertex.y), orientation);
+
+        positions.push(RawPosition {
+            x: center_raw.x + x * scale,
+            y: center_raw.y + y * scale,
+            z: center_raw.z + f64::from(vertex.z) * scale,
+        });
+    }
+
+    positions
 }
 
 /// Samples raw heightmap displacement for every vertex of one cell.

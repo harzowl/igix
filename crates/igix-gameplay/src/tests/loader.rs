@@ -2,7 +2,7 @@
 
 use crate::GameplaySession;
 use crate::definitions::load_gameplay_definitions;
-use crate::player::{PlayerInput, WorldVector};
+use crate::player::{CollisionWorld, PlayerInput, WorldVector};
 use crate::tests::fixtures::{
     FixtureArg, ScriptCall, ammo_args, build_script, float, graph_args, int, manifest_args,
     material_game_args, player_general_args, symbol, text, weapon_config_fields, weapon_seed_args,
@@ -107,6 +107,7 @@ fn root_files() -> Vec<(&'static str, Vec<u8>)> {
         ("material/material.qvm", material_fixture_script()),
         ("weapons/weaponconfig.qvm", config_fixture_script()),
         ("common/sounds/sounds.qvm", sound_fixture_script()),
+        ("common/anims/000.iff", player_animation_fixture()),
         (
             "missions/location0/level1/mission.qvm",
             build_script(&[flat_call("DefineMission", manifest_args())]),
@@ -147,6 +148,19 @@ fn loader_builds_canonical_definitions_and_applies_weapon_override() {
 }
 
 #[test]
+fn loader_reads_player_root_motion_animation_tracks() {
+    let (_temp, root) = write_root(&root_files());
+    let locomotion = crate::definitions::PlayerLocomotion::load(&root).expect("load locomotion");
+    let expected_forward = 2000.0 / 4096.0;
+    let expected_right = 1000.0 / 4096.0;
+
+    assert!((locomotion.run.forward.forward - expected_forward).abs() < 1.0e-9);
+    assert!((locomotion.run.right.right - expected_right).abs() < 1.0e-9);
+    assert!((locomotion.walk.forward.forward - expected_forward).abs() < 1.0e-9);
+    assert!((locomotion.crouch.right.right - expected_right).abs() < 1.0e-9);
+}
+
+#[test]
 fn loader_reports_missing_definition_scripts_as_asset_errors() {
     let (_temp, root) = write_root(&[]);
     let error = load_gameplay_definitions(&root).expect_err("missing definitions");
@@ -167,7 +181,7 @@ fn gameplay_session_loads_and_steps_synthetic_mission() {
                 ..PlayerInput::default()
             },
             &[],
-            &[],
+            &CollisionWorld::default(),
         )
         .expect("step gameplay");
 
@@ -176,4 +190,66 @@ fn gameplay_session_loads_and_steps_synthetic_mission() {
     assert_eq!(frame.flow.tick, 1);
     session.retry();
     assert_eq!(session.tick(), 0);
+}
+
+/// Builds a minimal animation set containing every player locomotion clip.
+fn player_animation_fixture() -> Vec<u8> {
+    let clip_ids = [
+        4, 37, 35, 64, 70, 68, 11, 10, 57, 74, 72, 75, 77, 76, 81, 80, 17, 41, 39, 27, 49, 47, 29,
+        28,
+    ];
+    let mut list_payload = b"BOAL".to_vec();
+
+    for clip_id in clip_ids {
+        list_payload.extend(animation_group_fixture(clip_id));
+    }
+
+    let mut root_payload = b"BOBJ".to_vec();
+
+    root_payload.extend(iff_chunk(b"FORM", &list_payload));
+
+    iff_chunk(b"FORM", &root_payload)
+}
+
+/// Encodes one complete big-endian IFF chunk from tag and payload bytes.
+fn iff_chunk(tag: &[u8], payload: &[u8]) -> Vec<u8> {
+    let mut chunk = tag.to_vec();
+
+    chunk.extend((payload.len() as u32).to_be_bytes());
+    chunk.extend(payload);
+
+    if !chunk.len().is_multiple_of(2) {
+        chunk.push(0);
+    }
+
+    chunk
+}
+
+/// Builds one synthetic `BOAN` group with a two-key root track.
+fn animation_group_fixture(clip_id: i32) -> Vec<u8> {
+    let mut header = 4800.0_f32.to_le_bytes().to_vec();
+
+    header.extend(0x8000_0000_u32.to_le_bytes());
+    header.extend(clip_id.to_le_bytes());
+
+    let mut root_keys = Vec::new();
+
+    for (time, x, y) in [(0.0_f32, 0.0_f32, 0.0_f32), (4800.0, 1000.0, 2000.0)] {
+        root_keys.extend(x.to_le_bytes());
+        root_keys.extend(y.to_le_bytes());
+        root_keys.extend(0.0_f32.to_le_bytes());
+        root_keys.extend(time.to_le_bytes());
+        root_keys.extend([0_u8; 24]);
+    }
+
+    let mut children = iff_chunk(b"BOAH", &header);
+
+    children.extend(iff_chunk(b"BOTH", &2_i32.to_le_bytes()));
+    children.extend(iff_chunk(b"BOTD", &root_keys));
+
+    let mut group = b"BOAN".to_vec();
+
+    group.extend(children);
+
+    iff_chunk(b"FORM", &group)
 }

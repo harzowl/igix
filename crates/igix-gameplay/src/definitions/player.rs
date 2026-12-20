@@ -9,6 +9,13 @@ use crate::value::{call_values, malformed};
 
 use super::reader::ArgumentReader;
 
+/// Converts recovered script speed scales to metres per second.
+///
+/// `DefineHumanPlayerGeneral` stores forward, vertical and side speed values
+/// scaled by `4096000 * 9.259259059e-06` raw units per tick; multiplying by
+/// 30 ticks/second and dividing by 4096 raw units/metre reduces to `5 / 18`.
+const SCRIPT_SPEED_TO_METRES_PER_SECOND: f64 = 5.0 / 18.0;
+
 /// Scalar player tuning values from `DefineHumanPlayerGeneral`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct HumanPlayerGeneral {
@@ -44,6 +51,26 @@ pub struct HumanPlayerGeneral {
 
     /// Seventeen action tuning values in declaration order.
     pub action_tuning: Vec<f32>,
+}
+
+impl HumanPlayerGeneral {
+    /// Returns retail forward/back movement speed in metres per second.
+    #[must_use]
+    pub fn forward_speed_metres_per_second(&self) -> f64 {
+        f64::from(self.forward_speed_scale) * SCRIPT_SPEED_TO_METRES_PER_SECOND
+    }
+
+    /// Returns retail sidestep speed in metres per second from the side scale.
+    #[must_use]
+    pub fn side_speed_metres_per_second(&self) -> f64 {
+        self.forward_speed_metres_per_second() * f64::from(self.side_speed_scale)
+    }
+
+    /// Returns retail jump launch speed in metres per second.
+    #[must_use]
+    pub fn jump_speed_metres_per_second(&self) -> f64 {
+        f64::from(self.vertical_speed_scale) * SCRIPT_SPEED_TO_METRES_PER_SECOND
+    }
 }
 
 /// One player weapon-selection category group.

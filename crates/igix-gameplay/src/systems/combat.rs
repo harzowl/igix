@@ -3,8 +3,7 @@
 use std::collections::BTreeMap;
 
 use crate::definitions::{AmmoDefinition, WeaponDefinition};
-use crate::player::CollisionBox;
-use crate::player::WorldVector;
+use crate::player::{CollisionWorld, WorldVector};
 
 /// Logical 30 Hz firing cadence example.
 #[derive(Debug, Clone, PartialEq)]
@@ -167,7 +166,7 @@ pub fn apply_damage(target: &mut Combatant, damage: f32) -> bool {
     target.dead
 }
 
-/// Fires one hitscan ray against actor spheres/boxes and returns a hit outcome.
+/// Fires one hitscan ray against actor spheres and world triangles.
 pub fn hitscan_fire(
     origin: WorldVector,
     direction: WorldVector,
@@ -175,7 +174,7 @@ pub fn hitscan_fire(
     weapon: &WeaponDefinition,
     _ammo: &AmmoDefinition,
     targets: &[(Combatant, WorldVector, f64)],
-    boxes: &[CollisionBox],
+    world: &CollisionWorld,
 ) -> HitOutcome {
     let direction = direction.normalized();
     let mut best_distance = range;
@@ -202,16 +201,14 @@ pub fn hitscan_fire(
         }
     }
 
-    for (index, collision) in boxes.iter().enumerate() {
-        if !collision.contains(
-            origin.offset_by(direction.scale(best_distance.min(10.0))),
-            0.0,
-        ) {
-            continue;
-        }
+    let ray_end = origin.offset_by(direction.scale(best_distance.min(range)));
 
+    if let Some(hit) = world.segment_hit(origin, ray_end)
+        && hit.distance <= best_distance
+    {
+        best_distance = hit.distance;
         best_target = None;
-        best_material = index % 24;
+        best_material = usize::try_from(hit.material).unwrap_or(0) % 24;
     }
 
     let damage = best_target.as_ref().map_or(0.0, |(_, amount)| *amount);

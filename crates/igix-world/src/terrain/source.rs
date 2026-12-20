@@ -1,9 +1,7 @@
 //! Owned terrain source data used to rebuild camera-relative LOD cuts.
 
 use igix_core::{RawPosition, RenderPosition};
-use igix_formats_terrain::{
-    BitmapGrid, HeightGrid, TerrainControlTree, TerrainGeometryBlock, TerrainVertex,
-};
+use igix_formats_terrain::{BitmapGrid, TerrainControlTree, TerrainGeometryBlock, TerrainVertex};
 
 use crate::error::WorldError;
 use crate::terrain::materials::MaterialSetup;
@@ -227,14 +225,7 @@ impl TerrainSource {
 
         let bitmaps = BitmapGrid::parse(&self.bitmap_bytes)
             .map_err(|error| WorldError::from_terrain("terrain/terrain.bit", &error))?;
-        let heights = self
-            .height_bytes
-            .as_deref()
-            .map(|bytes| {
-                HeightGrid::parse(bytes)
-                    .map_err(|error| WorldError::from_terrain("terrain/terrain.hmp", &error))
-            })
-            .transpose()?;
+        let heights = super::heights::parse_optional_height_grid(self.height_bytes.as_deref())?;
         let inputs = MeshInputs {
             setup: &self.material_setup,
             bitmaps: &bitmaps,
@@ -255,5 +246,17 @@ impl TerrainSource {
         let cells = self.build_cut_cells(camera_local, grid_size)?;
 
         self.build_cut_groups(&cells)
+    }
+
+    /// Builds an owned on-demand terrain collision collider for this source.
+    pub fn collision_collider(&self) -> Result<super::TerrainCollider, WorldError> {
+        super::collision::TerrainCollider::new(
+            self.origin_raw,
+            &self.control_bytes,
+            self.height_bytes.as_deref(),
+            &self.blocks,
+            &self.material_setup.height_maps,
+            &self.discards,
+        )
     }
 }

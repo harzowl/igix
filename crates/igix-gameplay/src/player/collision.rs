@@ -1,6 +1,38 @@
-//! Axis-aligned collision volumes and three-height swept player movement.
+//! Triangle-mesh collision world and recovered three-height player sweep.
+
+mod query;
+
+use std::fmt;
+use std::sync::Arc;
 
 use super::types::WorldVector;
+
+/// Retail collision skin distance in metres (10.24 raw units).
+const SKIN_DISTANCE: f64 = 10.24 / 4096.0;
+
+/// Standing collision sample heights above the feet in metres.
+const STANDING_SAMPLE_HEIGHTS: [f64; 3] = [0.1, 0.4, 1.8];
+
+/// Crouched collision sample heights above the feet in metres.
+const CROUCHED_SAMPLE_HEIGHTS: [f64; 3] = [0.1, 0.2, 1.3];
+
+/// Standing downward ground probe start bias in metres.
+const STANDING_GROUND_BIAS: f64 = 0.4;
+
+/// Crouched downward ground probe start bias in metres.
+const CROUCHED_GROUND_BIAS: f64 = 0.2;
+
+/// Downward ground probe length in metres.
+const GROUND_PROBE_LENGTH: f64 = 1000.0;
+
+/// Maximum grounded drop snapped to the ground in metres.
+const GROUND_SNAP_DISTANCE: f64 = 0.5;
+
+/// Wall-normal vertical threshold matching retail collision filtering.
+const WALL_NORMAL_LIMIT: f64 = 0.1;
+
+/// Maximum wall projection corrections before resetting the motion.
+const MAX_WALL_CORRECTIONS: usize = 10;
 
 /// Axis-aligned world collision box in metres.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -12,176 +44,298 @@ pub struct CollisionBox {
     pub max: WorldVector,
 }
 
-impl CollisionBox {
-    /// Reports whether a world point lies inside the box expanded by `radius`.
-    pub(crate) fn contains(self, point: WorldVector, radius: f64) -> bool {
-        point.x >= self.min.x - radius
-            && point.x <= self.max.x + radius
-            && point.y >= self.min.y
-            && point.y <= self.max.y
-            && point.z >= self.min.z - radius
-            && point.z <= self.max.z + radius
-    }
+/// One world-space collision triangle in metres.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CollisionTriangle {
+    /// First triangle corner.
+    pub first: WorldVector,
+
+    /// Second triangle corner.
+    pub second: WorldVector,
+
+    /// Third triangle corner.
+    pub third: WorldVector,
+
+    /// Collision surface material identifier, or `-1` when unknown.
+    pub material: i16,
 }
 
-/// Moves a body with collision response, step-up and three-height sweep checks.
-pub fn move_player(
-    position: WorldVector,
-    radius: f64,
-    height: f64,
-    step_height: f64,
-    delta: WorldVector,
-    boxes: &[CollisionBox],
-) -> WorldVector {
-    let mut next = position;
-
-    next.x = slide_horizontal(next, radius, height, step_height, delta.x, true, boxes);
-    next.z = slide_horizontal(next, radius, height, step_height, delta.z, false, boxes);
-    next.y = slide_vertical(next, radius, height, delta.y, boxes);
-
-    if delta.y <= 0.0 {
-        next.y = snap_support(next, radius, height, boxes);
-    }
-
-    next
-}
-
-/// Moves one horizontal axis and attempts a step-up over low obstacles.
-fn slide_horizontal(
-    position: WorldVector,
-    radius: f64,
-    height: f64,
-    step_height: f64,
-    delta: f64,
-    is_x: bool,
-    boxes: &[CollisionBox],
-) -> f64 {
-    if delta == 0.0 {
-        return if is_x { position.x } else { position.z };
-    }
-
-    let candidate = shifted(position, delta, is_x);
-
-    if !blocked_at(candidate, radius, height, boxes) {
-        return if is_x { candidate.x } else { candidate.z };
-    }
-
-    if let Some(stepped) = step_up(position, candidate, radius, height, step_height, boxes) {
-        return if is_x { stepped.x } else { stepped.z };
-    }
-
-    if is_x { position.x } else { position.z }
-}
-
-/// Finds an obstacle top reachable within the step-up height.
-fn step_up(
-    position: WorldVector,
-    candidate: WorldVector,
-    radius: f64,
-    height: f64,
-    step_height: f64,
-    boxes: &[CollisionBox],
-) -> Option<WorldVector> {
-    let highest = boxes
-        .iter()
-        .filter(|collision| collision_under(candidate, radius, **collision, position.y))
-        .map(|collision| collision.max.y)
-        .filter(|top| *top > position.y && *top - position.y <= step_height)
-        .fold(position.y, f64::max);
-    let lifted = WorldVector::new(candidate.x, highest, candidate.z);
-
-    if highest > position.y && !blocked_at(lifted, radius, height, boxes) {
-        Some(lifted)
-    } else {
-        None
-    }
-}
-
-/// Reports whether one box can support a point from its horizontal footprint.
-fn collision_under(
-    candidate: WorldVector,
-    radius: f64,
-    collision: CollisionBox,
-    base_y: f64,
-) -> bool {
-    let inside_x =
-        candidate.x >= collision.min.x - radius && candidate.x <= collision.max.x + radius;
-    let inside_z =
-        candidate.z >= collision.min.z - radius && candidate.z <= collision.max.z + radius;
-    let near_y = collision.max.y >= base_y - 0.1 && collision.max.y <= base_y + 1.8;
-
-    inside_x && inside_z && near_y
-}
-
-/// Applies vertical motion with floor/ceiling collision checks.
-fn slide_vertical(
-    position: WorldVector,
-    radius: f64,
-    height: f64,
-    delta_y: f64,
-    boxes: &[CollisionBox],
-) -> f64 {
-    let candidate = WorldVector::new(position.x, position.y + delta_y, position.z);
-
-    if blocked_at(candidate, radius, height, boxes) {
-        position.y
-    } else {
-        candidate.y
-    }
-}
-
-/// Keeps feet on nearby box support while allowing free falling off edges.
-fn snap_support(position: WorldVector, radius: f64, height: f64, boxes: &[CollisionBox]) -> f64 {
-    let mut support = f64::NEG_INFINITY;
-
-    for collision in boxes {
-        let inside = position.x >= collision.min.x - radius
-            && position.x <= collision.max.x + radius
-            && position.z >= collision.min.z - radius
-            && position.z <= collision.max.z + radius;
-
-        if inside && collision.max.y <= position.y + 0.01 && collision.max.y >= position.y - 0.25 {
-            support = support.max(collision.max.y);
+impl CollisionTriangle {
+    /// Creates a triangle with unknown material identifier.
+    #[must_use]
+    pub const fn new(first: WorldVector, second: WorldVector, third: WorldVector) -> Self {
+        Self {
+            first,
+            second,
+            third,
+            material: -1,
         }
     }
+}
 
-    if support.is_finite()
-        && !blocked_at(
-            WorldVector::new(position.x, support, position.z),
-            radius,
-            height,
-            boxes,
-        )
-    {
-        support
-    } else {
-        position.y
+/// Bounds-filtered collision triangle batch.
+#[derive(Debug, Clone, PartialEq)]
+struct CollisionVolume {
+    /// Minimum X/Y/Z corner in metres.
+    min: WorldVector,
+
+    /// Maximum X/Y/Z corner in metres.
+    max: WorldVector,
+
+    /// Triangles enclosed by the bounds.
+    triangles: Vec<CollisionTriangle>,
+}
+
+/// Dynamic terrain collision source queried alongside static triangle batches.
+pub trait TerrainCollisionSource: fmt::Debug + Send + Sync {
+    /// Returns the closest terrain hit along one world-space segment.
+    fn segment_hit(
+        &self,
+        start: WorldVector,
+        end: WorldVector,
+        wall_only: bool,
+    ) -> Option<SurfaceHit>;
+
+    /// Reports whether the terrain source contains no queryable geometry.
+    fn is_empty(&self) -> bool;
+}
+
+/// Static and terrain collision geometry queried by movement and cameras.
+#[derive(Default)]
+pub struct CollisionWorld {
+    /// Triangle batches with spatial bounds for segment filtering.
+    volumes: Vec<CollisionVolume>,
+
+    /// Optional terrain collision source queried on demand.
+    terrain: Option<Arc<dyn TerrainCollisionSource>>,
+}
+
+impl fmt::Debug for CollisionWorld {
+    /// Formats collision world geometry counts without traversing triangles.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("CollisionWorld")
+            .field("volumes", &self.volumes.len())
+            .field("has_terrain", &self.terrain.is_some())
+            .finish()
     }
 }
 
-/// Checks the three sweep heights for overlap with any collision box.
-fn blocked_at(position: WorldVector, radius: f64, height: f64, boxes: &[CollisionBox]) -> bool {
-    let heights = [0.1_f64, height * 0.5, (height - 0.1).max(0.1)];
+/// Closest swept-segment surface hit.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SurfaceHit {
+    /// World-space intersection point.
+    pub point: WorldVector,
 
-    for offset in heights {
-        let point = WorldVector::new(position.x, position.y + offset, position.z);
+    /// Surface normal, horizontalized for wall hits.
+    pub normal: WorldVector,
 
-        if boxes
-            .iter()
-            .any(|collision| collision.contains(point, radius))
+    /// Segment distance to the hit point in metres.
+    pub distance: f64,
+
+    /// Collision surface material identifier.
+    pub material: i16,
+}
+
+/// Resolved swept motion result.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct MotionResult {
+    /// Collision-clamped end position in metres.
+    pub(crate) position: WorldVector,
+}
+
+/// Resolved downward ground surface probe.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct GroundProbe {
+    /// Ground surface height in metres when a surface was found.
+    pub(crate) ground_y: Option<f64>,
+}
+
+impl CollisionWorld {
+    /// Creates an empty collision world.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Adds one triangle batch and computes its spatial bounds.
+    pub fn add_triangles(&mut self, triangles: Vec<CollisionTriangle>) {
+        let Some(volume) = query::bounded_volume(triangles) else {
+            return;
+        };
+
+        self.volumes.push(volume);
+    }
+
+    /// Builds one collision world from a flat triangle list.
+    #[must_use]
+    pub fn from_triangles(triangles: Vec<CollisionTriangle>) -> Self {
+        let mut world = Self::new();
+
+        world.add_triangles(triangles);
+
+        world
+    }
+
+    /// Builds a collision world from synthetic axis-aligned boxes.
+    #[must_use]
+    pub fn from_boxes(boxes: &[CollisionBox]) -> Self {
+        let mut world = Self::new();
+
+        for collision in boxes {
+            world.add_triangles(query::box_triangles(*collision));
+        }
+
+        world
+    }
+
+    /// Attaches one on-demand terrain collision source.
+    pub fn set_terrain(&mut self, terrain: Arc<dyn TerrainCollisionSource>) {
+        self.terrain = Some(terrain);
+    }
+
+    /// Reports whether neither static triangles nor terrain geometry are loaded.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.volumes.is_empty() && self.terrain.as_ref().is_none_or(|source| source.is_empty())
+    }
+
+    /// Returns the closest surface hit along one world-space segment.
+    #[must_use]
+    pub fn segment_hit(&self, start: WorldVector, end: WorldVector) -> Option<SurfaceHit> {
+        let mut best = query::nearest_hit(&self.volumes, start, end, false);
+
+        if let Some(terrain) = &self.terrain
+            && let Some(hit) = terrain.segment_hit(start, end, false)
+            && best.is_none_or(|current| hit.distance < current.distance)
         {
-            return true;
+            best = Some(hit);
+        }
+
+        best
+    }
+
+    /// Returns the closest wall-like hit along one world-space segment.
+    pub(crate) fn nearest_wall_hit(
+        &self,
+        start: WorldVector,
+        end: WorldVector,
+    ) -> Option<SurfaceHit> {
+        let mut best = query::nearest_hit(&self.volumes, start, end, true);
+
+        if let Some(terrain) = &self.terrain
+            && let Some(hit) = terrain.segment_hit(start, end, true)
+            && best.is_none_or(|current| hit.distance < current.distance)
+        {
+            best = Some(hit);
+        }
+
+        best
+    }
+}
+
+/// Resolves a full player motion delta using the retail three-height wall sweep.
+pub(crate) fn resolve_human_motion(
+    start: WorldVector,
+    end: WorldVector,
+    crouched: bool,
+    grounded: bool,
+    world: &CollisionWorld,
+) -> MotionResult {
+    let heights = if crouched {
+        &CROUCHED_SAMPLE_HEIGHTS[..]
+    } else {
+        &STANDING_SAMPLE_HEIGHTS[..]
+    };
+    let first_sample = usize::from(grounded);
+    let mut end = end;
+    let mut corrections = 0_usize;
+
+    while let Some(hit) = nearest_wall_hit(world, start, end, heights, first_sample) {
+        end = project_off_wall(start, end, hit);
+        corrections += 1;
+
+        if corrections > MAX_WALL_CORRECTIONS {
+            end = start;
+            break;
         }
     }
 
-    false
+    MotionResult { position: end }
 }
 
-/// Returns a position with one horizontal axis shifted.
-fn shifted(position: WorldVector, delta: f64, is_x: bool) -> WorldVector {
-    if is_x {
-        WorldVector::new(position.x + delta, position.y, position.z)
-    } else {
-        WorldVector::new(position.x, position.y, position.z + delta)
+/// Finds the nearest wall hit among the swept height samples.
+fn nearest_wall_hit(
+    world: &CollisionWorld,
+    start: WorldVector,
+    end: WorldVector,
+    heights: &[f64],
+    first_sample: usize,
+) -> Option<SurfaceHit> {
+    let delta = end.minus(start);
+    let length = delta.length();
+
+    if length <= f64::EPSILON {
+        return None;
     }
+
+    let direction = delta.scale(1.0 / length);
+    let extended = start.offset_by(direction.scale(length + SKIN_DISTANCE));
+    let mut best: Option<SurfaceHit> = None;
+
+    for height in &heights[first_sample..] {
+        let lift = WorldVector::new(0.0, *height, 0.0);
+        let Some(hit) = world.nearest_wall_hit(start.offset_by(lift), extended.offset_by(lift))
+        else {
+            continue;
+        };
+
+        if best.is_none_or(|current| hit.distance < current.distance) {
+            best = Some(hit);
+        }
+    }
+
+    best
+}
+
+/// Projects the endpoint along the wall plane and pushes out by the skin margin.
+fn project_off_wall(start: WorldVector, end: WorldVector, mut hit: SurfaceHit) -> WorldVector {
+    let toward_start = start.minus(hit.point);
+
+    if toward_start.dot(hit.normal) < 0.0 {
+        hit.normal = hit.normal.scale(-1.0);
+    }
+
+    let relative = end.minus(hit.point);
+    let projected = relative.minus(hit.normal.scale(relative.dot(hit.normal)));
+
+    hit.point
+        .offset_by(projected)
+        .offset_by(hit.normal.scale(SKIN_DISTANCE))
+}
+
+/// Probes the highest ground surface below and slightly above the feet.
+pub(crate) fn probe_ground(
+    position: WorldVector,
+    crouched: bool,
+    world: &CollisionWorld,
+) -> GroundProbe {
+    let bias = if crouched {
+        CROUCHED_GROUND_BIAS
+    } else {
+        STANDING_GROUND_BIAS
+    };
+    let start = WorldVector::new(position.x, position.y + bias, position.z);
+    let end = WorldVector::new(position.x, position.y - GROUND_PROBE_LENGTH, position.z);
+    let ground_y = world
+        .segment_hit(start, end)
+        .map(|hit| hit.point.y)
+        .or_else(|| world.is_empty().then_some(0.0));
+
+    GroundProbe { ground_y }
+}
+
+/// Returns the maximum grounded downward snap distance in metres.
+pub(crate) const fn ground_snap_distance() -> f64 {
+    GROUND_SNAP_DISTANCE
 }

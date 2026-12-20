@@ -345,6 +345,27 @@ provisional_notes = [
 ]
 
 [[capability]]
+id = "formats.mef.collision"
+title = "MEF collision mesh chunks"
+area = "formats"
+status = "provisional"
+summary = "Decode optional CVTX collision vertices, CFCE triangles and CMAT material records into up to two model collision parts with fail-closed validation."
+source_refs = ["research:4", "issue:206"]
+implementation = [
+  "crates/igix-formats-mef/src/collision.rs",
+  "crates/igix-formats-mef/src/model.rs",
+  "crates/igix-formats-mef/src/error.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-formats-mef/src/tests/collision.rs::collision_chunks_decode_vertices_triangles_and_materials" },
+  { tier = "unit", reference = "crates/igix-formats-mef/src/tests/collision.rs::malformed_collision_chunks_fail_closed" },
+  { tier = "corpus", reference = "crates/igix-formats-mef/tests/corpus.rs::mission_model_archives_match_measured_geometry_distribution" },
+]
+provisional_notes = [
+  "Collision chunks are decorative-free collision data with two ordered part sets; CSPH acceleration nodes remain opaque while gameplay queries test the decoded triangles directly.",
+]
+
+[[capability]]
 id = "formats.mef.unknown_fields"
 title = "MEF opaque field preservation"
 area = "formats"
@@ -820,6 +841,7 @@ implementation = [
   "crates/igix-world/src/model/mod.rs",
   "crates/igix-world/src/model/load.rs",
   "crates/igix-world/src/model/grounding/mod.rs",
+  "crates/igix-world/src/spawn.rs",
   "crates/igix-world/src/model/placement.rs",
   "crates/igix-world/src/model/mesh.rs",
   "crates/igix-world/src/model/skin/mod.rs",
@@ -879,7 +901,33 @@ tests = [
   { tier = "corpus", reference = "crates/igix-render/tests/corpus.rs::level1_render_scene_plan_matches_world_invariants" },
 ]
 provisional_notes = [
-  "Additional static model families place initial models with empty or placeholder model stems skipped, using AlarmLight's off-state model and Cabinet's single vertical angle; primary building, rigid-object and door placements also skip empty or placeholder stems, and a legacy leading s model alias falls back to the stripped MTP mapping when present. Character, vehicle, rotating-object, turret and train families place authored records from task fields; format-1 characters parse complete common/anims rotation key tracks, clip root translation keys, auxiliary rotation blocks and event records on the 4800 units/second time base, retain raw skin bindings, evaluate per-placement skeleton, root-translation and stand-clip bindings at runtime with support probing within half a metre above through four metres below the authored position to rest the skinned lowest point on it, fall back to the authored height, and apply closed-form walk/run patrol and stationary look-aim behavior. Stationary and AI gun holders track the viewer inside authored sideways limits, rotating objects integrate angular velocity and acceleration, thrusting vehicles advance along their forward axis, and train consists integrate original thrust and thrust step to maximum speed along sampled SplineObj Hermite polylines with signed MVTX coupler walking, pivot, flip and metre displacements updated per frame. Missing MTP mappings for the newer families stay unrendered, while primary and older families keep failing closed. They join task-tree .olm bindings and per-vertex terrain-lightmap fallback lighting. Static spline segments use continuous Hermite sampling with waypoint Euler frames and fallback segment-model reuse; unbound placements bake per-vertex terrain-lightmap display lighting so shared meshes stay continuous; dynamic deformation, waypoint marker display, inner-curve sample discretisation, interactive state changes and exact spline roll parity remain provisional.",
+  "Additional static model families place initial models with empty or placeholder model stems skipped, using AlarmLight's off-state model and Cabinet's single vertical angle; primary building, rigid-object and door placements also skip empty or placeholder stems, and a legacy leading s model alias falls back to the stripped MTP mapping when present. Character, vehicle, rotating-object, turret and train families place authored records from task fields; format-1 characters parse complete common/anims rotation key tracks, clip root translation keys, auxiliary rotation blocks and event records on the 4800 units/second time base, retain raw skin bindings, evaluate per-placement skeleton, root-translation and stand-clip bindings at runtime with support probing within half a metre above through four metres below the authored position to rest the skinned lowest point on it, fall back to the authored height, ground the player spawn on the same nearby model or terrain support, and apply closed-form walk/run patrol and stationary look-aim behavior. Stationary and AI gun holders track the viewer inside authored sideways limits, rotating objects integrate angular velocity and acceleration, thrusting vehicles advance along their forward axis, and train consists integrate original thrust and thrust step to maximum speed along sampled SplineObj Hermite polylines with signed MVTX coupler walking, pivot, flip and metre displacements updated per frame. Missing MTP mappings for the newer families stay unrendered, while primary and older families keep failing closed. They join task-tree .olm bindings and per-vertex terrain-lightmap fallback lighting. Static spline segments use continuous Hermite sampling with waypoint Euler frames and fallback segment-model reuse; unbound placements bake per-vertex terrain-lightmap display lighting so shared meshes stay continuous; dynamic deformation, waypoint marker display, inner-curve sample discretisation, interactive state changes and exact spline roll parity remain provisional.",
+]
+
+[[capability]]
+id = "world.collision_geometry"
+title = "Model and terrain collision geometry"
+area = "world"
+status = "provisional"
+summary = "Convert MEF collision parts to model-local geometry and expose transformed model and terrain leaf collision triangles for gameplay movement and camera occlusion."
+source_refs = ["issue:206"]
+implementation = [
+  "crates/igix-world/src/model/collision.rs",
+  "crates/igix-world/src/model/mod.rs",
+  "crates/igix-world/src/model/mesh.rs",
+  "crates/igix-world/src/terrain/collision.rs",
+  "crates/igix-world/src/terrain/collision/math.rs",
+  "crates/igix-world/src/terrain/control.rs",
+  "crates/igix-world/src/terrain/mesh.rs",
+  "crates/igix-world/src/terrain/source.rs",
+  "crates/igix-host/src/session.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-host/src/session.rs::collision_tests::placement_collision_transforms_solid_triangles_and_skips_portals" },
+  { tier = "corpus", reference = "crates/igix-world/tests/collision.rs::level1_collision_meshes_and_terrain_collider_cover_spawn" },
+]
+provisional_notes = [
+  "Level1 carries 233 loaded model collision parts with 24276 triangles and a terrain collider returning the spawn terrain surface at the rendered height matching the grounded spawn feet; terrain discard holes are pruned at contained terminal cells while character-vs-character and moving-object collision updates remain pending.",
 ]
 
 [[capability]]
@@ -1193,6 +1241,7 @@ implementation = [
   "crates/igix-world/src/model/placement.rs",
   "crates/igix-world/src/model/mod.rs",
   "crates/igix-world/src/scene.rs",
+  "crates/igix-world/src/spawn.rs",
   "crates/igix-render/src/camera.rs",
 ]
 tests = [
@@ -1206,7 +1255,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_scene_matches_typed_mission_records_and_is_deterministic" },
 ]
 provisional_notes = [
-  "Spawn-origin anchoring with the initial camera raised by a 0.69 m standing eye offset, axis mapping, full Euler angle signs and attachment rotation-basis composition remain provisional until maintainer landmark comparison; raw placement angles apply X then Y then Z matching spline frames. Static attachment expansion recursively composes parent transforms and skips hidden helper task types with missing optional mappings.",
+  "Spawn-origin anchoring with feet grounded on the highest nearby model or terrain support within 0.5 m above through 4 m below the authored position and the initial camera raised by a 0.69 m standing eye offset, axis mapping, full Euler angle signs and attachment rotation-basis composition remain provisional until maintainer landmark comparison; raw placement angles apply X then Y then Z matching spline frames. Static attachment expansion recursively composes parent transforms and skips hidden helper task types with missing optional mappings.",
 ]
 
 [[capability]]
@@ -1903,6 +1952,7 @@ implementation = [
   "crates/igix-gameplay/src/definitions/weapon_model.rs",
   "crates/igix-gameplay/src/definitions/ammo.rs",
   "crates/igix-gameplay/src/definitions/player.rs",
+  "crates/igix-gameplay/src/definitions/player_motion.rs",
   "crates/igix-gameplay/src/definitions/material.rs",
 ]
 tests = [
@@ -1910,10 +1960,12 @@ tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/definitions.rs::material_callbacks_project_q_and_game_values" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/definitions.rs::player_definition_resolves_symbols_and_limits" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/loader.rs::loader_builds_canonical_definitions_and_applies_weapon_override" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/loader.rs::loader_reads_player_root_motion_animation_tracks" },
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus.rs::common_gameplay_definitions_match_measured_counts_and_overrides" },
+  { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus.rs::player_locomotion_uses_retail_root_motion_in_all_directions" },
 ]
 provisional_notes = [
-  "Weapon seed task-type tokens beyond the shared core are preserved raw and final behavior uses WeaponConfig fields; unused metadata fields, material tuning semantics and paletted material paths remain provisional.",
+  "Player locomotion velocities come from skeleton-0 animation root translation cycle endpoints and animation slot clip ids; the alternate walk/run gait toggle, airborne movement and arcade/steep-slope feel remain provisional. Weapon seed task-type tokens beyond the shared core are preserved raw and final behavior uses WeaponConfig fields; unused metadata fields, material tuning semantics and paletted material paths remain provisional.",
 ]
 
 [[capability]]
@@ -1964,7 +2016,7 @@ id = "gameplay.mission.flow_runtime"
 title = "Data-driven mission flow runtime"
 area = "gameplay"
 status = "provisional"
-summary = "Run LevelFlow, LevelTimer, StatusMessage, CutScene, ConditionalContainer, DefineComputerObjective, EditVariable and AreaActivate tasks from parsed expressions with 30 Hz state, completion/failure outcomes, HUD snapshots and full restart reset."
+summary = "Run LevelFlow, LevelTimer, StatusMessage, CutScene, ConditionalContainer, DefineComputerObjective, EditVariable and AreaActivate tasks from parsed expressions with real-delta task timing, completion/failure outcomes, HUD snapshots and full restart reset."
 source_refs = ["research:164", "decision:172", "decision:177"]
 implementation = [
   "crates/igix-gameplay/src/flow/runtime.rs",
@@ -1975,9 +2027,10 @@ implementation = [
 tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/flow.rs::mission_flow_completes_tasks_emits_transitions_and_updates_hud" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/flow.rs::failure_and_restart_reload_from_mission_start" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/flow.rs::flow_advance_scales_timers_and_edit_variables_by_real_delta" },
 ]
 provisional_notes = [
-  "Full cinematic presentation and expression intrinsic functions remain deferred; canonical task names/field expressions and outcome/restart behavior are implemented data-driven.",
+  "Full cinematic presentation and expression intrinsic functions remain deferred; canonical task names/field expressions, real-delta timer/variable scaling and outcome/restart behavior are implemented data-driven.",
 ]
 
 [[capability]]
@@ -1985,22 +2038,35 @@ id = "gameplay.player.controller"
 title = "First-person player controller and HUD state"
 area = "gameplay"
 status = "provisional"
-summary = "Implement 30 Hz movement from HumanPlayerGeneral scales, stance eye heights, jump/fall, three-height collision and step-up, view-cone interactions with progress, contextual orbit and stationary-gun camera modes, pitch clamp, pause/resume preservation and HUD snapshots."
+summary = "Implement real-delta root-motion movement in all eight directions with loaded run/walk/crouch grids and movement scale, stance eye heights, jump/fall, three-height triangle collision and ground probing, view-cone interactions with progress, contextual orbit and stationary-gun camera modes, immediate frame camera pose, pitch clamp, pause/resume preservation and HUD snapshots."
 source_refs = ["research:171", "decision:172", "decision:174"]
 implementation = [
   "crates/igix-gameplay/src/player/controller.rs",
   "crates/igix-gameplay/src/player/view.rs",
   "crates/igix-gameplay/src/player/collision.rs",
+  "crates/igix-gameplay/src/player/collision/query.rs",
   "crates/igix-gameplay/src/player/types.rs",
+  "crates/igix-gameplay/src/definitions/player_motion.rs",
+  "crates/igix-gameplay/src/tests/movement.rs",
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/player.rs::player_moves_forward_crouches_and_clamps_pitch" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/player.rs::collision_blocks_walls_and_steps_over_low_obstacles" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/player.rs::interaction_cone_progress_orbit_camera_and_hud" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/player.rs::stationary_gun_override_pause_and_restart_preserve_state" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/player.rs::camera_look_is_immediate_and_strafe_matches_renderer_right_axis" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/player.rs::gameplay_camera_does_not_require_a_logic_tick_after_look" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/player.rs::player_step_delta_moves_at_real_elapsed_time_without_fixed_tick_cap" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/player.rs::forward_speed_uses_loaded_retail_player_scales" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/movement.rs::movement_uses_distinct_root_motion_speeds_for_every_direction" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/movement.rs::settle_on_ground_places_spawn_feet_on_support" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/player.rs::holding_jump_does_not_fly" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/collision.rs::collision_world_uses_triangle_gap_instead_of_bounding_box" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/collision.rs::sweep_slides_along_wall_at_retail_skin_distance" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/collision.rs::ground_probe_follows_sloped_terrain_triangles" },
 ]
 provisional_notes = [
-  "Collision volumes are stage collision primitives; full world/character collision queries and first-person view-model presentation integrate with the host/render tasks.",
+  "Ground movement uses the loaded skeleton-0 root-motion velocity for each cardinal, diagonal and crouch input direction scaled by HumanPlayerGeneral movement scale and the recovered three-height triangle sweep against transformed model and terrain collision meshes with a grounded 0.5 m snap allowance; airborne input, walk/run gait toggling, character-vs-character separation, steep-slope slide tuning, step semantics and first-person view-model presentation remain provisional until maintainer playtest.",
 ]
 
 [[capability]]
@@ -2068,11 +2134,12 @@ id = "gameplay.systems.effects"
 title = "Particle and transient effect runtime"
 area = "gameplay"
 status = "provisional"
-summary = "Data-driven smoke sprite particles with lifetimes/fade, explosion bursts with fragment budgets and renderer-facing sprite/explosion descriptors."
+summary = "Data-driven smoke sprite particles with real-delta motion/lifetimes/fade, explosion bursts with fragment budgets and renderer-facing sprite/explosion descriptors."
 source_refs = ["research:168"]
 implementation = ["crates/igix-gameplay/src/systems/effects.rs"]
 tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/systems.rs::effects_spawn_step_describe_and_expire" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/systems.rs::effects_advance_uses_real_elapsed_time" },
 ]
 provisional_notes = [
   "Full LOOP sprite atlas binding and renderer draw integration are completed in host/render integration.",
@@ -2099,10 +2166,12 @@ id = "viewer.gameplay_host"
 title = "Integrated gameplay host session and playtest checklist"
 area = "viewer"
 status = "provisional"
-summary = "Load definitions and mission gameplay into the Bevy host, run the 30 Hz player/flow/AI/effect session with F1/F2/F3/Enter/capture controls, append gameplay HUD status, drive the render camera from the controller pose, and publish the general maintainer gameplay route."
+summary = "Load definitions and mission gameplay into the Bevy host, advance player/camera/flow/AI/effects every frame from real delta with immediate mouse-look and F1/F2/F3/Enter/capture controls, append gameplay HUD status, derive the render camera directly from current player state, and publish the general maintainer gameplay route."
 source_refs = ["research:164", "decision:172", "decision:176", "decision:177"]
 implementation = [
   "crates/igix-gameplay/src/host.rs",
+  "crates/igix-gameplay/src/host/ai.rs",
+  "crates/igix-gameplay/src/host/setup.rs",
   "crates/igix-host/src/gameplay.rs",
   "crates/igix-host/src/runtime/mod.rs",
   "crates/igix-host/src/runtime/motion.rs",
@@ -2115,5 +2184,5 @@ tests = [
   { tier = "unit", reference = "crates/igix-host/src/tests/session.rs::prepare_wires_settings_into_window_camera_hud_and_hints" },
 ]
 provisional_notes = [
-  "The Bevy host integration supplies the session resource, input adapter, gameplay camera/HUD, world-placement collision boxes, retry and manifest next-mission chaining; release build and ignored corpus suite were verified, while full AI script execution, per-system visual fidelity and audio-device output remain provisional and require maintainer playtest.",
+  "The Bevy host integration supplies the session resource, per-frame real-delta input/camera/player/flow/effect updates with immediate render camera pose, transformed model and terrain triangle collision geometry, retry, manifest next-mission chaining and mission AI QVM script execution; release build and ignored corpus suite were verified, while renderer effect/view-model presentation, Linux audio-device output and maintainer playtest remain provisional.",
 ]

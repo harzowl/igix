@@ -109,6 +109,9 @@ pub struct AiAgent {
 
     /// Whether the agent may dispatch a weapon shot now.
     pub ready_to_fire: bool,
+
+    /// Last animation clip requested by a recovered AI action, or `-1`.
+    pub animation_clip_id: i32,
 }
 
 impl AiAgent {
@@ -133,6 +136,7 @@ impl AiAgent {
             patrol_index: 0,
             last_engage_tick: 0,
             ready_to_fire: false,
+            animation_clip_id: -1,
         }
     }
 

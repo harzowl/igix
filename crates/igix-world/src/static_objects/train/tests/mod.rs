@@ -169,6 +169,7 @@ fn train_geometry_measures_couplers_and_pivot_from_magic_vertices() {
                 z: 0.0,
             },
         ],
+        collision_parts: Vec::new(),
     };
     let geometry = TrainGeometry::from_mesh(&mesh);
 

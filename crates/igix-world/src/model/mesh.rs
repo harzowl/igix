@@ -11,6 +11,7 @@ use igix_mission::CharacterRig;
 use crate::error::{WorldError, WorldErrorKind};
 use crate::geometry::{AxisAlignedBounds, SceneRotation};
 use crate::material::TextureSampler;
+use crate::model::collision::convert_collision_part;
 use crate::model::section::section_draw_state;
 use crate::model::skin::{
     AnimationSet, ModelSkin, PosedSkinnedVertex, RawVector, convert_raw_vertex,
@@ -82,6 +83,11 @@ pub(crate) fn parse_model_mesh(
 
     let attachments = model.attachments().iter().map(convert_attachment).collect();
     let magic_vertices = parse_magic_vertices(&model);
+    let collision_parts = model
+        .collision_parts()
+        .iter()
+        .map(convert_collision_part)
+        .collect();
 
     Ok(ParsedModel {
         mesh: ModelMesh {
@@ -91,6 +97,7 @@ pub(crate) fn parse_model_mesh(
             bounding_radius: radius,
             attachments,
             magic_vertices,
+            collision_parts,
         },
         skin: raw_skin,
     })

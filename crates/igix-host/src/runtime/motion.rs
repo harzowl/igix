@@ -46,7 +46,7 @@ pub(crate) fn update_viewer_motion(
     {
         state.timing.sample(delta_seconds);
 
-        let pose = gameplay.session.camera_pose();
+        let pose = gameplay.render_camera_pose();
         let position = RenderPosition {
             x: pose.position.x as f32,
             y: pose.position.y as f32,

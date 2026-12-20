@@ -37,6 +37,12 @@ pub(super) struct FlowTask {
 
     /// Last finished state for cutscene transition detection.
     pub(super) last_finished: bool,
+
+    /// Continuous elapsed seconds for timer, cutscene and level-flow counters.
+    pub(super) seconds: f64,
+
+    /// Fractional edit-variable value awaiting whole-tick publication.
+    pub(super) fraction: f64,
 }
 
 /// Expression environment reading a flat string-keyed scalar map.
