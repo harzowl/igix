@@ -189,7 +189,7 @@ impl Builder {
             CallbackKind::TaskNew => self.add_task(call),
             CallbackKind::CreateTerrainTileMap => self.add_tile_map(call),
             CallbackKind::CreateTerrainMaterial => self.add_material(call),
-            CallbackKind::DefineMagicObj => Ok(()),
+            _ => Ok(()),
         }
     }
 

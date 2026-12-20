@@ -1875,3 +1875,73 @@ tests = [
 provisional_notes = [
   "The core provides deterministic 30 Hz stepping, ordered create/destroy, event subscription inheritance, priority scheduling and expression/symbol evaluation; concrete mission/AI/object task families are added in following gameplay tasks.",
 ]
+
+[[capability]]
+id = "gameplay.definitions.weapons"
+title = "Retail weapon, ammo, player and material definitions"
+area = "gameplay"
+status = "provisional"
+summary = "Load weapons/*/weapon.qvm seeds, ammo/*/ammo.qvm, humanplayer.qvm, material/material.qvm and weaponconfig.qvm through the QVM recording host, apply 50-field overrides and preserve named TagItem extras and raw fields."
+source_refs = ["research:166", "research:168"]
+implementation = [
+  "crates/igix-gameplay/src/definitions/mod.rs",
+  "crates/igix-gameplay/src/definitions/weapon.rs",
+  "crates/igix-gameplay/src/definitions/weapon_core.rs",
+  "crates/igix-gameplay/src/definitions/weapon_model.rs",
+  "crates/igix-gameplay/src/definitions/ammo.rs",
+  "crates/igix-gameplay/src/definitions/player.rs",
+  "crates/igix-gameplay/src/definitions/material.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/definitions.rs::weapon_seed_config_override_and_tag_extras_apply" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/definitions.rs::material_callbacks_project_q_and_game_values" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/definitions.rs::player_definition_resolves_symbols_and_limits" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/loader.rs::loader_builds_canonical_definitions_and_applies_weapon_override" },
+  { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus.rs::common_gameplay_definitions_match_measured_counts_and_overrides" },
+]
+provisional_notes = [
+  "Weapon seed task-type tokens beyond the shared core are preserved raw and final behavior uses WeaponConfig fields; unused metadata fields, material tuning semantics and paletted material paths remain provisional.",
+]
+
+[[capability]]
+id = "gameplay.definitions.sounds"
+title = "Retail sound definition catalog"
+area = "gameplay"
+status = "provisional"
+summary = "Parse DefineGroup, DefineSound, DefineGraph and DefineTriggerOnce calls into an ordered declaration tree preserving groups, curves, trigger polarity and raw field values."
+source_refs = ["research:170"]
+implementation = [
+  "crates/igix-gameplay/src/definitions/sound.rs",
+  "crates/igix-gameplay/src/definitions/tree.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/definitions.rs::sound_callbacks_build_kinds_and_lookup_catalog" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/loader.rs::loader_builds_canonical_definitions_and_applies_weapon_override" },
+  { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus.rs::common_gameplay_definitions_match_measured_counts_and_overrides" },
+]
+provisional_notes = [
+  "Group membership follows trailing Unit placeholders in recorded calls; mission-specific sound overlay loading is opt-in through load_mission_sound_definitions.",
+]
+
+[[capability]]
+id = "gameplay.mission.typed_projection"
+title = "Typed mission gameplay task projection"
+area = "gameplay"
+status = "provisional"
+summary = "Project every mission Task_New record through Task_DeclareParameters into typed fields with raw value preservation, gameplay-family classification and fail-closed malformed-input validation."
+source_refs = ["research:164", "research:165", "research:168", "research:169"]
+implementation = [
+  "crates/igix-gameplay/src/mission/types.rs",
+  "crates/igix-gameplay/src/mission/fields.rs",
+  "crates/igix-gameplay/src/mission/family.rs",
+  "crates/igix-gameplay/src/mission/project.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/projection.rs::mission_projection_preserves_typed_fields_and_classifies_families" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/projection.rs::malformed_declared_tasks_fail_closed" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/definitions.rs::malformed_definition_callbacks_fail_closed" },
+  { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus.rs::level1_mission_gameplay_projection_preserves_all_tasks" },
+]
+provisional_notes = [
+  "Family classification is by task type name; undeclared tasks keep raw trailing values without invented fields, and concrete mission-flow/AI/weapon runtimes consume these projections in later tasks.",
+]

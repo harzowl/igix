@@ -2665,6 +2665,7 @@ dependencies = [
  "igix-formats-mtp",
  "igix-formats-qvm",
  "igix-formats-terrain",
+ "igix-gameplay",
  "igix-host",
  "igix-mission",
  "igix-qvm",
@@ -2753,6 +2754,19 @@ version = "0.1.0"
 dependencies = [
  "igix-core",
  "igix-test-support",
+]
+
+[[package]]
+name = "igix-gameplay"
+version = "0.1.0"
+dependencies = [
+ "igix-assets",
+ "igix-core",
+ "igix-formats-qvm",
+ "igix-mission",
+ "igix-qvm",
+ "igix-test-support",
+ "tempfile",
 ]
 
 [[package]]

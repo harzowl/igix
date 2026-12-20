@@ -300,7 +300,8 @@ fn schema_for(kind: TaskKind) -> &'static [FieldSpec] {
 }
 
 /// Returns how many flattened runtime values one declared type consumes.
-pub(crate) fn type_width(type_name: &str) -> usize {
+#[must_use]
+pub fn declared_type_width(type_name: &str) -> usize {
     match type_name {
         "ObjectPos" | "Real32x3" | "RGB" | "Real32x9" | "Real64x3" => 3,
         _ => 1,
@@ -403,6 +404,6 @@ fn schema_drift(
 pub(crate) fn schema_value_count(kind: TaskKind) -> usize {
     schema_for(kind)
         .iter()
-        .map(|field| type_width(field.type_name))
+        .map(|field| declared_type_width(field.type_name))
         .sum()
 }

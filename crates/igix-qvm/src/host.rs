@@ -26,6 +26,45 @@ pub enum CallbackKind {
 
     /// `DefineMagicObj` attachment magic-object definition callback.
     DefineMagicObj,
+
+    /// `DefineWeaponType` baseline weapon definition callback.
+    DefineWeaponType,
+
+    /// `DefineAmmoType` ammunition definition callback.
+    DefineAmmoType,
+
+    /// `DefineHumanPlayerGeneral` player tuning callback.
+    DefineHumanPlayerGeneral,
+
+    /// `DefineHumanPlayerWeaponCycle` ordered weapon-cycle callback.
+    DefineHumanPlayerWeaponCycle,
+
+    /// `DefineHumanPlayerWeaponCategory` weapon selection-group callback.
+    DefineHumanPlayerWeaponCategory,
+
+    /// `DefineHumanPlayerAmmoLimit` reserve-limit callback.
+    DefineHumanPlayerAmmoLimit,
+
+    /// `SetActiveMaterial` material index selection callback.
+    SetActiveMaterial,
+
+    /// `DefineQMaterial` material render/audio values callback.
+    DefineQMaterial,
+
+    /// `DefineGameMaterial` gameplay material definition callback.
+    DefineGameMaterial,
+
+    /// `DefineGroup` sound definition group callback.
+    DefineGroup,
+
+    /// `DefineSound` sound definition callback.
+    DefineSound,
+
+    /// `DefineGraph` parameter-envelope sound graph callback.
+    DefineGraph,
+
+    /// `DefineTriggerOnce` edge-triggered sound callback.
+    DefineTriggerOnce,
 }
 
 impl CallbackKind {
@@ -39,6 +78,19 @@ impl CallbackKind {
             "CreateTerrainTileMap" => Some(Self::CreateTerrainTileMap),
             "CreateTerrainMaterial" => Some(Self::CreateTerrainMaterial),
             "DefineMagicObj" => Some(Self::DefineMagicObj),
+            "DefineWeaponType" => Some(Self::DefineWeaponType),
+            "DefineAmmoType" => Some(Self::DefineAmmoType),
+            "DefineHumanPlayerGeneral" => Some(Self::DefineHumanPlayerGeneral),
+            "DefineHumanPlayerWeaponCycle" => Some(Self::DefineHumanPlayerWeaponCycle),
+            "DefineHumanPlayerWeaponCategory" => Some(Self::DefineHumanPlayerWeaponCategory),
+            "DefineHumanPlayerAmmoLimit" => Some(Self::DefineHumanPlayerAmmoLimit),
+            "SetActiveMaterial" => Some(Self::SetActiveMaterial),
+            "DefineQMaterial" => Some(Self::DefineQMaterial),
+            "DefineGameMaterial" => Some(Self::DefineGameMaterial),
+            "DefineGroup" => Some(Self::DefineGroup),
+            "DefineSound" => Some(Self::DefineSound),
+            "DefineGraph" => Some(Self::DefineGraph),
+            "DefineTriggerOnce" => Some(Self::DefineTriggerOnce),
             _ => None,
         }
     }
@@ -53,6 +105,19 @@ impl CallbackKind {
             Self::CreateTerrainTileMap => "CreateTerrainTileMap",
             Self::CreateTerrainMaterial => "CreateTerrainMaterial",
             Self::DefineMagicObj => "DefineMagicObj",
+            Self::DefineWeaponType => "DefineWeaponType",
+            Self::DefineAmmoType => "DefineAmmoType",
+            Self::DefineHumanPlayerGeneral => "DefineHumanPlayerGeneral",
+            Self::DefineHumanPlayerWeaponCycle => "DefineHumanPlayerWeaponCycle",
+            Self::DefineHumanPlayerWeaponCategory => "DefineHumanPlayerWeaponCategory",
+            Self::DefineHumanPlayerAmmoLimit => "DefineHumanPlayerAmmoLimit",
+            Self::SetActiveMaterial => "SetActiveMaterial",
+            Self::DefineQMaterial => "DefineQMaterial",
+            Self::DefineGameMaterial => "DefineGameMaterial",
+            Self::DefineGroup => "DefineGroup",
+            Self::DefineSound => "DefineSound",
+            Self::DefineGraph => "DefineGraph",
+            Self::DefineTriggerOnce => "DefineTriggerOnce",
         }
     }
 }
