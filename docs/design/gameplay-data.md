@@ -40,3 +40,7 @@ Unit tests cover definition extraction, override precedence, named extras, sound
 ## Player controller
 
 `PlayerController` provides the deterministic 30 Hz first-person layer: stance-dependent eye heights (0.69 m standing, 0.35 m crouched), forward/side speed scales from `HumanPlayerGeneral`, jump/gravity/fall damage, three-height axis-aligned collision sweep with wall blocking and step-up, view-cone interaction targets with hold progress, contextual third-person orbit only during interactions, stationary-gun view override offsets (0.2 m lateral, 0.5 m forward), pitch clamping to ±75 degrees, free-fly pause preserving state, and HUD/status snapshots separate from debug overlays.
+
+## Gameplay runtimes
+
+The `systems` module provides Bevy-free deterministic runtime foundations: ten-channel 4800 Hz animation timing with six-tick blends, interpolation mechanism state machines, shared data-driven weapon/inventory/hitscan/damage rules, AI perception/team/patrol/event states, car/aircraft/train/turret/stationary-gun kinematics, sprite particle/explosion descriptors with lifetimes, and a fixed 32-voice spatial audio mixer with linear/log attenuation, lateral pan, pitch clamp and 11-point graph envelopes. Weapon definitions and ammo drive runtime state without hardcoded weapon tables.
