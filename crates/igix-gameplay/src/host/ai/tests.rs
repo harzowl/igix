@@ -2,13 +2,13 @@
 
 use crate::player::WorldVector;
 use crate::systems::{
-    AiActionTarget, AiAgent, AiAgentState, AiPerception, AiScriptSettings, NavigationGraph,
-    apply_agent_damage,
+    AiAction, AiActionTarget, AiAgent, AiAgentState, AiPerception, AiScriptSettings,
+    NavigationGraph, apply_agent_damage,
 };
 use crate::tests::fixtures::{manifest_args, recorded};
 
 use super::super::ai_tasks::{AiTaskKind, AiTaskTarget, AiTaskTargets};
-use super::{apply_fire_order, apply_script_settings, apply_task_activation};
+use super::{apply_ai_actions, apply_fire_order, apply_script_settings, apply_task_activation};
 
 /// Creates one baseline test AI agent.
 fn test_agent() -> AiAgent {
@@ -20,6 +20,15 @@ fn test_agent() -> AiAgent {
     };
 
     AiAgent::new(1, 1, WorldVector::new(0.0, 0.0, 0.0), 0.0, perception)
+}
+
+/// Builds the empty navigation graph for tests without map data.
+fn test_navigation() -> NavigationGraph {
+    let mission =
+        igix_mission::MissionData::extract(&[recorded("DefineMission", &manifest_args())])
+            .expect("mission");
+
+    NavigationGraph::from_mission(&mission)
 }
 
 #[test]
@@ -105,10 +114,7 @@ fn fire_at_task_faces_loaded_task_position() {
     );
 
     let mut agent = test_agent();
-    let mission =
-        igix_mission::MissionData::extract(&[recorded("DefineMission", &manifest_args())])
-            .expect("mission");
-    let navigation = NavigationGraph::from_mission(&mission);
+    let navigation = test_navigation();
 
     apply_fire_order(
         &mut agent,
@@ -122,4 +128,38 @@ fn fire_at_task_faces_loaded_task_position() {
     assert_eq!(agent.fire_aim_ticks, 15);
     assert_eq!(agent.fire_target_position, Some(position));
     assert!((agent.yaw_degrees - 3.0_f64.atan2(4.0).to_degrees()).abs() < 1.0e-6);
+}
+
+#[test]
+fn unhandled_script_actions_do_not_infer_agent_state() {
+    let navigation = test_navigation();
+    let targets = AiTaskTargets::new();
+    let actions = vec![
+        AiAction::FallFlat {
+            duration_seconds: 0.5,
+            extra: 0,
+        },
+        AiAction::Stunned {
+            duration_seconds: 1.0,
+            extra: 0,
+        },
+        AiAction::KickGrenade { extra: 0 },
+        AiAction::RunPanicking {
+            threshold: 4.0,
+            extra: 0,
+            event_position: WorldVector::new(1.0, 0.0, 0.0),
+        },
+        AiAction::PlaySound {
+            sound: "test".to_owned(),
+            global: 0,
+            extra: 0,
+        },
+    ];
+    let mut agent = test_agent();
+    let initial_state = agent.state;
+
+    apply_ai_actions(&mut agent, &actions, &navigation, &targets);
+
+    assert_eq!(agent.state, initial_state);
+    assert_eq!(agent.destination, None);
 }

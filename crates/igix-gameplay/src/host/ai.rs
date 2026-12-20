@@ -142,8 +142,10 @@ fn apply_ai_action(
         } => apply_fire_order(agent, navigation, targets, *aim_ticks, *target),
         AiAction::PlayAnimation { clip_id, .. } => agent.animation_clip_id = *clip_id,
         AiAction::PlaySound { .. } => {}
-        _ if agent.state != AiAgentState::Dead => agent.state = AiAgentState::Alert,
-        _ => {}
+        AiAction::FallFlat { .. }
+        | AiAction::Stunned { .. }
+        | AiAction::KickGrenade { .. }
+        | AiAction::RunPanicking { .. } => {}
     }
 }
 
