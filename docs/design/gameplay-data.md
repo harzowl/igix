@@ -27,3 +27,12 @@
 ## Tests
 
 Unit tests cover definition extraction, override precedence, named extras, sound groups/catalogs, player symbol resolution, typed mission fields and fail-closed malformed input. Opt-in `#[ignore]` corpus tests check measured counts for 24 weapons/seeds, 14 ammo records, 24 materials, 18 cycle entries, 9 categories, 5 ammo limits, 361/10/7 common sound callbacks and level-1 mission projection coverage.
+
+## Mission flow runtime
+
+`MissionFlowRuntime` consumes projected mission tasks and owns a 30 Hz expression-driven state machine without per-mission logic:
+
+- `LevelFlow` evaluate its complete/failed expressions into `isComplete`, `isFailed`, `nTick` and emit `Completed { next_mission_id }` or `Failed` outcomes using the manifest next-mission chain.
+- `LevelTimer` evaluates `On`/`Reset`, accumulates `nTick` and exposes running HUD state.
+- `StatusMessage` latches `Send` into `isSendt` with the first send tick; `CutScene` tracks run/reset ticks and emits completion transitions; `ConditionalContainer` emits edge changes; `DefineComputerObjective` tracks up to six expression-driven objectives; `EditVariable` accumulates expression deltas; `AreaActivate` exposes activity state.
+- `step()` returns the current outcome plus deterministic transition events, `hud()` exposes objectives/messages/timers/tick/outcome, `set_symbol()` feeds external state such as player death or key flags, and `restart()` resets all flow state and symbols for full mission reloads.

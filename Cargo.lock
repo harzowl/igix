@@ -2765,6 +2765,7 @@ dependencies = [
  "igix-formats-qvm",
  "igix-mission",
  "igix-qvm",
+ "igix-task",
  "igix-test-support",
  "tempfile",
 ]

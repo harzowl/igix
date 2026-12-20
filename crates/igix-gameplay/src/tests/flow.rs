@@ -1,0 +1,185 @@
+//! Mission-flow runtime transition, objective, HUD and retry tests.
+
+use igix_qvm::{CallbackKind, RecordedCall};
+use igix_task::Scalar;
+
+use crate::flow::{FlowObjective, MissionFlowOutcome, MissionFlowRuntime, MissionFlowTransition};
+use crate::mission::project_mission_gameplay;
+use crate::tests::fixtures::{FixtureArg, declaration_args, int, manifest_args, recorded, text};
+
+fn declare(type_name: &str, fields: &[(&str, &str)]) -> RecordedCall {
+    recorded(
+        CallbackKind::TaskDeclareParameters,
+        &declaration_args(type_name, fields),
+    )
+}
+
+fn task(task_id: i32, type_name: &str, script_name: &str, values: &[FixtureArg]) -> RecordedCall {
+    let mut args = vec![int(task_id), text(type_name), text(script_name)];
+
+    args.extend_from_slice(values);
+
+    recorded(CallbackKind::TaskNew, &args)
+}
+
+fn flow_declarations() -> Vec<RecordedCall> {
+    vec![
+        declare("LevelTimer", &[("On", "VarString"), ("Reset", "VarString")]),
+        declare("StatusMessage", &[("Send", "VarString")]),
+        declare("CutScene", &[("Run", "VarString"), ("Reset", "VarString")]),
+        declare("ConditionalContainer", &[("Condition", "VarString")]),
+        declare(
+            "DefineComputerObjective",
+            &[
+                ("Objective 1 Complete", "VarString"),
+                ("Objective 1 Failed", "VarString"),
+            ],
+        ),
+        declare("EditVariable", &[("Add", "VarString")]),
+        declare(
+            "LevelFlow",
+            &[("Complete", "VarString"), ("Failed", "VarString")],
+        ),
+    ]
+}
+
+fn flow_tasks() -> Vec<RecordedCall> {
+    vec![
+        task(1, "LevelTimer", "Timer_1", &[text("TRUE"), text("FALSE")]),
+        task(
+            2,
+            "StatusMessage",
+            "Status_1",
+            &[text("Timer_1.nTick == 2")],
+        ),
+        task(
+            3,
+            "CutScene",
+            "Cutscene_1",
+            &[text("Timer_1.nTick < 4"), text("FALSE")],
+        ),
+        task(
+            4,
+            "ConditionalContainer",
+            "Container_1",
+            &[text("Timer_1.nTick > 0")],
+        ),
+        task(
+            5,
+            "DefineComputerObjective",
+            "Objectives_1",
+            &[text("Timer_1.nTick >= 2"), text("external.failed")],
+        ),
+        task(6, "EditVariable", "Variable_1", &[text("1")]),
+        task(
+            7,
+            "LevelFlow",
+            "Flow_1",
+            &[
+                text("Cutscene_1.isFinished"),
+                text("Status_1.isSendt && external.dead"),
+            ],
+        ),
+    ]
+}
+
+fn flow_calls() -> Vec<RecordedCall> {
+    let mut calls = vec![recorded(CallbackKind::DefineMission, &manifest_args())];
+
+    calls.extend(flow_declarations());
+    calls.extend(flow_tasks());
+
+    calls
+}
+fn runtime() -> MissionFlowRuntime {
+    let data = igix_mission::MissionData::extract(&flow_calls()).expect("mission data");
+    let projected = project_mission_gameplay(&data).expect("projected");
+    let mut runtime = MissionFlowRuntime::from_mission(&data, &projected).expect("runtime");
+
+    runtime.set_symbol("external.dead", Scalar::Bool { value: false });
+    runtime.set_symbol("external.failed", Scalar::Bool { value: false });
+
+    runtime
+}
+
+#[test]
+fn mission_flow_completes_tasks_emits_transitions_and_updates_hud() {
+    let mut runtime = runtime();
+    let mut transitions = Vec::new();
+
+    for _ in 0..5 {
+        let (_, events) = runtime.step().expect("step");
+
+        transitions.extend(events);
+    }
+
+    assert_eq!(
+        runtime.outcome(),
+        MissionFlowOutcome::Completed {
+            next_mission_id: -1
+        }
+    );
+    assert!(transitions.contains(&MissionFlowTransition::Completed {
+        next_mission_id: -1
+    }));
+    assert!(
+        transitions
+            .iter()
+            .any(|event| matches!(event, MissionFlowTransition::CutSceneFinished { .. }))
+    );
+    assert!(transitions.iter().any(|event| matches!(
+        event,
+        MissionFlowTransition::ContainerChanged { enabled: true, .. }
+    )));
+    assert_eq!(runtime.next_mission_id(), -1);
+    assert_eq!(
+        runtime.symbol("Timer_1.nTick"),
+        Some(&Scalar::Int { value: 5 })
+    );
+    assert_eq!(
+        runtime.symbol("Variable_1.nValue"),
+        Some(&Scalar::Int { value: 5 })
+    );
+
+    let hud = runtime.hud();
+
+    assert_eq!(hud.tick, 5);
+    assert_eq!(hud.timers[0].ticks, 5);
+    assert!(hud.messages[0].sent);
+    assert!(hud.messages[0].sent_tick == 2);
+    assert!(hud.objectives.contains(&FlowObjective {
+        label: "Objective 1".to_owned(),
+        complete: true,
+        failed: false,
+    }));
+}
+
+#[test]
+fn failure_and_restart_reload_from_mission_start() {
+    let mut runtime = runtime();
+
+    runtime.set_symbol("external.dead", Scalar::Bool { value: true });
+
+    let mut transitions = Vec::new();
+    let mut outcome = MissionFlowOutcome::Running;
+
+    for _ in 0..3 {
+        let (next, events) = runtime.step().expect("failure tick");
+
+        outcome = next;
+        transitions.extend(events);
+    }
+
+    assert_eq!(outcome, MissionFlowOutcome::Failed);
+    assert!(transitions.contains(&MissionFlowTransition::Failed));
+
+    runtime.restart();
+    runtime.set_symbol("external.dead", Scalar::Bool { value: false });
+    assert_eq!(runtime.outcome(), MissionFlowOutcome::Running);
+    assert_eq!(runtime.tick(), 0);
+    assert_eq!(
+        runtime.symbol("Timer_1.nTick"),
+        Some(&Scalar::Int { value: 0 })
+    );
+    assert_eq!(runtime.hud().objectives.len(), 2);
+}
