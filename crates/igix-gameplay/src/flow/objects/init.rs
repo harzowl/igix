@@ -34,11 +34,22 @@ pub(in crate::flow) fn initialize_behavior(
             state: ScameraState::from_record(record, origin_engine)?,
         },
         "StatusMessage" => ObjectBehavior::StatusMessage {
-            state: StatusMessageState::from_record(record),
+            state: StatusMessageState::from_record(record)?,
         },
         "GuardGenerator" => ObjectBehavior::GuardGenerator {
             state: GuardGeneratorState::from_record(mission, record)?,
         },
+        "CutScene" => {
+            if !task.flags.contains_key("Initial run") {
+                return Err(missing_field(record, "CutScene", "Initial run"));
+            }
+
+            if !task.reals.contains_key("Time scale") {
+                return Err(missing_field(record, "CutScene", "Time scale"));
+            }
+
+            ObjectBehavior::None
+        }
         _ => ObjectBehavior::None,
     };
 

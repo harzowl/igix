@@ -28,10 +28,18 @@ pub(crate) fn flow_task_record(
     recorded("Task_New", &args)
 }
 
+/// Projects mission data and builds its mission-flow runtime.
+pub(crate) fn runtime_from_data(
+    data: &igix_mission::MissionData,
+) -> Result<MissionFlowRuntime, crate::GameplayError> {
+    let projected = project_mission_gameplay(data)?;
+
+    MissionFlowRuntime::from_mission(data, &projected)
+}
+
 /// Builds a mission-flow runtime from synthetic recorded callbacks.
 pub(crate) fn runtime_from_calls(calls: &[RecordedCall]) -> MissionFlowRuntime {
     let data = igix_mission::MissionData::extract(calls).expect("mission data");
-    let projected = project_mission_gameplay(&data).expect("projected");
 
-    MissionFlowRuntime::from_mission(&data, &projected).expect("runtime")
+    runtime_from_data(&data).expect("runtime")
 }
