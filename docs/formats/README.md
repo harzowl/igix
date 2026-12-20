@@ -1,7 +1,8 @@
 # Formats
 
 - [ILFF](ilff.md) - `.res` resource archives and `.fnt` containers.
-- [LOOP](loop.md) - `.tex` textures, terrain atlases and sky layers.
+- [LOOP](loop.md) - `.tex` textures, terrain atlases, sky layers and sprite/font containers.
+- [ILSF](ilsf.md) - `.wav` audio samples, headers, raw PCM and IMA ADPCM.
 - [MEF](mef.md) - inner-ILFF static model geometry.
 - [MTP](mtp.md) - FORM packages mapping models to ordered textures.
 - [Terrain](terrain.md) - control trees, packed geometry, grids and lightmaps.

@@ -1,4 +1,6 @@
-//! Unit tests for LOOP texture and terrain-atlas parsing.
+//! Unit tests for LOOP texture, terrain-atlas and sprite parsing.
+
+mod sprites;
 
 use igix_test_support::{write_u16_le, write_u32_le};
 

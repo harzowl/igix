@@ -17,6 +17,7 @@ members = [
   "crates/igix-render",
   "crates/igix-world",
   "crates/igix-task",
+  "crates/igix-formats-ilsf",
   "crates/igix-settings",
   "crates/igix-test-support",
   "xtask",

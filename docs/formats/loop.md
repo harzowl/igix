@@ -1,6 +1,6 @@
-# LOOP textures
+# LOOP textures and sprites
 
-LOOP holds Project IGI `.tex` textures. The parser lives in `igix-formats-loop` and dispatches on the version word to versions 2, 9 and 11 while borrowing the input bytes.
+LOOP holds Project IGI `.tex` textures and `.spr` sprite/font containers. The parser lives in `igix-formats-loop` and dispatches on the version word while borrowing the input bytes: `LoopTexture` handles texture versions 2, 9 and 11, while `SpriteContainer` handles sprite/font container versions 1, 7 and 9.
 
 ## Version 11 (models, sky, effects)
 
@@ -24,3 +24,13 @@ Version 2 uses a 24-byte header. Offset 16 holds pitch, offset 18 height, offset
 The 0x34-byte header stores the trailer offset at `+0x1c` and block count at `+0x20`. Each of the block records at `+0x34` is 32 bytes: pixel offset, format code, pitch, width, height and reserved zeros. Block pixels are borrowed slices; a trailer beginning with `LOOP` version 6 is preserved without decoding its internals.
 
 Evidence: [resource and model format research](https://github.com/harzowl/igix/blob/research/4-resource-model-texture/docs/research/4-resource-model-texture.md) and [terrain and sky research](https://github.com/harzowl/igix/blob/research/5-terrain-material-sky/docs/research/5-terrain-material-sky.md).
+
+## Sprite/font containers
+
+`SpriteContainer::parse` decodes the LOOP v1 single-surface container and the LOOP v7/v9 multi-surface containers used by `common/sprites/*.spr` entries. Each stored surface becomes one `SpriteFrame` with a borrowed `TextureData` pixel view, row-pitch field, advance, bearings, flags and a full-page normalized UV rectangle (`SpriteUvRect::FULL`); the frame index is also its texture-page index. Format 2 frames decode as RGB555 and format 3 frames decode as four-byte BGRA with alpha; format 67 and paletted records are rejected fail-closed as unsupported for now.
+
+- **v1:** header size `0x1c`; optional palette offset at `+0x0c`; pitch at `+0x16`; width and height at `+0x18` and `+0x1a`; pixels at `+0x1c`. A zero palette offset selects RGB555; no palette record is decoded in this slice.
+- **v7:** header prefix `0x34`; options at `+0x12`; palette offset at `+0x18`; layout offset at `+0x1c`; frame count at `+0x20`; default cell dimensions at `+0x28`/`+0x2c`; format code at `+0x30`. Records are `0x28` bytes each starting at `0x34` and store pixel offset, pitch, width, height, advance, bearings and reserved fields.
+- **v9:** shared `0x34` header layout, but each `0x20`-byte record holds its own pixel offset, format code, pitch, width, height, advance, bearings and flags. The optional layout offset is bounds-checked and preserved without decoding character-map tables.
+
+`SpriteFrame::data().decode_pixels()` exposes display-space RGBA for effects, weapon sprites and UI drawing. Pixel formats 2/3 match the texture decoder; exact transparency semantics for RGB555 frames remain provisional until retail visual comparison.

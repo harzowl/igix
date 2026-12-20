@@ -10,6 +10,7 @@ repository.workspace = true
 igix-core = { version = "0.1.0", path = "../igix-core" }
 
 [dev-dependencies]
+igix-formats-ilff = { version = "0.1.0", path = "../igix-formats-ilff" }
 igix-test-support = { version = "0.1.0", path = "../igix-test-support" }
 
 [lints]

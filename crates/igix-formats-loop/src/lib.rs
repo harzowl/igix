@@ -1,21 +1,24 @@
 #![deny(unsafe_code)]
 
-//! LOOP texture container decoding.
+//! LOOP texture, terrain-atlas and sprite container decoding.
 //!
-//! The crate parses standalone and archive-borrowed LOOP bytes for versions 2,
-//! 9 and 11, decodes the supported pixel formats into RGBA bytes, and keeps
-//! mip-chain and trailing payload bytes available without copying the input.
+//! The crate parses standalone and archive-borrowed LOOP bytes for texture
+//! versions 2, 9 and 11 plus sprite/font containers for versions 1, 7 and 9,
+//! decodes the supported pixel formats into RGBA bytes, and keeps mip-chain
+//! and trailing payload bytes available without copying the input.
 
 mod bytes;
 mod error;
 mod legacy;
 mod pixels;
+mod sprite;
 mod terrain;
 mod texture;
 
 pub use error::{LoopError, LoopErrorKind};
 pub use legacy::LegacyTexture;
 pub use pixels::{Rgba8, TextureData, TextureFormat};
+pub use sprite::{SpriteContainer, SpriteFrame, SpriteUvRect};
 pub use terrain::{TerrainAtlas, TerrainBlock};
 pub use texture::Texture11;
 
