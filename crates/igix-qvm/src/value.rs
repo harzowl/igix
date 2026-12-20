@@ -17,6 +17,12 @@ pub enum Value {
         value: f32,
     },
 
+    /// Logical boolean value supplied by typed runtime hosts.
+    Bool {
+        /// Stored truth value.
+        value: bool,
+    },
+
     /// String-table or inline string literal value.
     String {
         /// Decoded Latin-1 text payload.
@@ -40,6 +46,7 @@ impl Value {
         match self {
             Self::Int { .. } => "int",
             Self::Float { .. } => "float",
+            Self::Bool { .. } => "bool",
             Self::String { .. } => "string",
             Self::Identifier { .. } => "identifier",
             Self::Unit => "unit",
@@ -52,6 +59,7 @@ impl fmt::Display for Value {
         match self {
             Self::Int { value } => write!(formatter, "{value}"),
             Self::Float { value } => write!(formatter, "{value}"),
+            Self::Bool { value } => write!(formatter, "{value}"),
             Self::String { text } => write!(formatter, "{text:?}"),
             Self::Identifier { name } => write!(formatter, "{name}"),
             Self::Unit => formatter.write_str("unit"),

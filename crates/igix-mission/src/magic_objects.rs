@@ -2,7 +2,7 @@
 
 use igix_assets::{AssetErrorKind, DataRoot};
 use igix_formats_qvm::QvmFile;
-use igix_qvm::{CallbackKind, Interpreter, RecordedCall, RecordingHost, Value};
+use igix_qvm::{RecordedCall, ScriptRuntime, Value};
 
 use crate::error::{MissionError, MissionErrorKind};
 use crate::value::value_string;
@@ -41,13 +41,15 @@ pub fn load_magic_object_config(
     };
     let script = QvmFile::parse(&bytes)
         .map_err(|error| MissionError::from_qvm(MAGIC_OBJECT_SCRIPT, &error))?;
-    let mut host = RecordingHost::new();
+    let mut host = ScriptRuntime::new(());
 
-    Interpreter::new()
-        .run(MAGIC_OBJECT_SCRIPT, &script, &mut host)
+    host.registry_mut()
+        .register_recording_function("DefineMagicObj")
+        .map_err(|error| MissionError::from_bootstrap(&error))?;
+    host.run(MAGIC_OBJECT_SCRIPT, &script)
         .map_err(|error| MissionError::from_bootstrap(&error))?;
 
-    extract_magic_objects(host.calls())
+    extract_magic_objects(host.recorded_calls())
 }
 
 /// Extracts all `DefineMagicObj` calls in recording order.
@@ -57,7 +59,7 @@ fn extract_magic_objects(
     let mut definitions = Vec::new();
 
     for call in calls {
-        if call.callback == CallbackKind::DefineMagicObj {
+        if call.name == "DefineMagicObj" {
             definitions.push(parse_magic_object(call)?);
         }
     }
@@ -121,14 +123,13 @@ fn task_type_name(value: &Value, call: &RecordedCall) -> Result<String, MissionE
 #[cfg(test)]
 mod tests {
     use super::*;
-    use igix_qvm::CallbackKind;
 
     /// Builds one synthetic DefineMagicObj callback record.
     fn magic_call(arguments: Vec<Value>) -> RecordedCall {
         RecordedCall {
             script: MAGIC_OBJECT_SCRIPT.to_owned(),
             pc: 4,
-            callback: CallbackKind::DefineMagicObj,
+            name: "DefineMagicObj".to_owned(),
             arguments,
         }
     }

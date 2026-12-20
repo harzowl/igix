@@ -73,6 +73,15 @@ impl ScriptSymbols {
         self.active.last().copied()
     }
 
+    /// Clears all global and scoped symbol values while keeping scope ids.
+    pub fn clear_values(&mut self) {
+        self.globals.clear();
+
+        for scope in self.scopes.values_mut() {
+            scope.clear();
+        }
+    }
+
     /// Removes one inactive task scope and its stored values.
     pub fn remove_scope(&mut self, id: ScopeId) -> bool {
         if self.active.contains(&id) {

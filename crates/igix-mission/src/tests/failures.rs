@@ -1,7 +1,5 @@
 //! Structured failure tests for schema, task and terrain validation.
 
-use igix_qvm::CallbackKind;
-
 use crate::{MissionData, MissionErrorKind};
 
 use super::{
@@ -20,7 +18,7 @@ fn manifest_requires_one_valid_define_mission_record() {
         MissionErrorKind::DuplicateMissionDefinition,
     );
 
-    let short = call(CallbackKind::DefineMission, vec![int(1)]);
+    let short = call("DefineMission", vec![int(1)]);
 
     expect_kind(&[short], MissionErrorKind::MalformedCallback);
 }
@@ -67,7 +65,7 @@ fn declarations_must_match_explicit_schema_prefixes() {
     expect_kind(&calls, MissionErrorKind::SchemaDrift);
 
     let malformed = call(
-        CallbackKind::TaskDeclareParameters,
+        "Task_DeclareParameters",
         vec![string("Building"), string("Position")],
     );
 
@@ -96,7 +94,7 @@ fn task_ids_headers_and_required_fields_fail_closed() {
 
     expect_kind(&duplicate, MissionErrorKind::DuplicateTaskId);
 
-    let short = call(CallbackKind::TaskNew, vec![int(1), string("Building")]);
+    let short = call("Task_New", vec![int(1), string("Building")]);
 
     expect_kind(
         &[manifest_call(), short],
@@ -141,17 +139,11 @@ fn task_ids_headers_and_required_fields_fail_closed() {
 #[test]
 fn terrain_callbacks_validate_counts_ranges_and_duplicates() {
     expect_kind(
-        &[
-            manifest_call(),
-            call(CallbackKind::CreateTerrainTileMap, vec![int(0)]),
-        ],
+        &[manifest_call(), call("CreateTerrainTileMap", vec![int(0)])],
         MissionErrorKind::MalformedCallback,
     );
     expect_kind(
-        &[
-            manifest_call(),
-            call(CallbackKind::CreateTerrainMaterial, vec![int(0)]),
-        ],
+        &[manifest_call(), call("CreateTerrainMaterial", vec![int(0)])],
         MissionErrorKind::MalformedCallback,
     );
     expect_kind(

@@ -1,6 +1,6 @@
 //! Mission-flow runtime transition, objective, HUD and retry tests.
 
-use igix_qvm::{CallbackKind, RecordedCall};
+use igix_qvm::RecordedCall;
 use igix_task::Scalar;
 
 use crate::flow::{FlowObjective, MissionFlowOutcome, MissionFlowRuntime, MissionFlowTransition};
@@ -9,7 +9,7 @@ use crate::tests::fixtures::{FixtureArg, declaration_args, int, manifest_args, r
 
 fn declare(type_name: &str, fields: &[(&str, &str)]) -> RecordedCall {
     recorded(
-        CallbackKind::TaskDeclareParameters,
+        "Task_DeclareParameters",
         &declaration_args(type_name, fields),
     )
 }
@@ -19,7 +19,7 @@ fn task(task_id: i32, type_name: &str, script_name: &str, values: &[FixtureArg])
 
     args.extend_from_slice(values);
 
-    recorded(CallbackKind::TaskNew, &args)
+    recorded("Task_New", &args)
 }
 
 fn flow_declarations() -> Vec<RecordedCall> {
@@ -84,7 +84,7 @@ fn flow_tasks() -> Vec<RecordedCall> {
 }
 
 fn flow_calls() -> Vec<RecordedCall> {
-    let mut calls = vec![recorded(CallbackKind::DefineMission, &manifest_args())];
+    let mut calls = vec![recorded("DefineMission", &manifest_args())];
 
     calls.extend(flow_declarations());
     calls.extend(flow_tasks());
@@ -134,11 +134,11 @@ fn mission_flow_completes_tasks_emits_transitions_and_updates_hud() {
     assert_eq!(runtime.next_mission_id(), -1);
     assert_eq!(
         runtime.symbol("Timer_1.nTick"),
-        Some(&Scalar::Int { value: 5 })
+        Some(Scalar::Int { value: 5 })
     );
     assert_eq!(
         runtime.symbol("Variable_1.nValue"),
-        Some(&Scalar::Int { value: 5 })
+        Some(Scalar::Int { value: 5 })
     );
 
     let hud = runtime.hud();
@@ -179,7 +179,7 @@ fn failure_and_restart_reload_from_mission_start() {
     assert_eq!(runtime.tick(), 0);
     assert_eq!(
         runtime.symbol("Timer_1.nTick"),
-        Some(&Scalar::Int { value: 0 })
+        Some(Scalar::Int { value: 0 })
     );
     assert_eq!(runtime.hud().objectives.len(), 2);
 }
@@ -193,11 +193,11 @@ fn flow_advance_scales_timers_and_edit_variables_by_real_delta() {
     assert_eq!(runtime.tick(), 30);
     assert_eq!(
         runtime.symbol("Timer_1.nTick"),
-        Some(&Scalar::Int { value: 30 })
+        Some(Scalar::Int { value: 30 })
     );
     assert_eq!(
         runtime.symbol("Variable_1.nValue"),
-        Some(&Scalar::Int { value: 30 })
+        Some(Scalar::Int { value: 30 })
     );
     assert!(runtime.hud().timers[0].ticks == 30);
 }

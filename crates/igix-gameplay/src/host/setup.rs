@@ -5,7 +5,7 @@ use std::fs;
 use igix_assets::DataRoot;
 use igix_formats_qvm::QvmFile;
 use igix_mission::{MissionData, extract_manifest};
-use igix_qvm::{Interpreter, RecordingHost};
+use igix_qvm::ScriptRuntime;
 
 use crate::error::GameplayError;
 use crate::flow::MissionFlowRuntime;
@@ -75,16 +75,18 @@ pub(super) fn find_mission_path(
             let Ok(file) = QvmFile::parse(&bytes) else {
                 continue;
             };
-            let mut host = RecordingHost::new();
+            let mut runtime = ScriptRuntime::new(());
 
-            if Interpreter::new()
-                .run("mission.qvm", &file, &mut host)
+            if runtime
+                .registry_mut()
+                .register_recording_function("DefineMission")
                 .is_err()
+                || runtime.run("mission.qvm", &file).is_err()
             {
                 continue;
             }
 
-            if let Ok(manifest) = extract_manifest(host.calls())
+            if let Ok(manifest) = extract_manifest(runtime.recorded_calls())
                 && manifest.mission_id == target_id
             {
                 return Ok(Some(format!("{location}/{level}")));

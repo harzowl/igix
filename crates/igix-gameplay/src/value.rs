@@ -48,6 +48,7 @@ impl DataValue {
         match value {
             Value::Int { value } => Self::Int { value: *value },
             Value::Float { value } => Self::Float { value: *value },
+            Value::Bool { value } => Self::Bool { value: *value },
             Value::String { text } => Self::Text {
                 value: text.clone(),
             },

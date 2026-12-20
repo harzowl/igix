@@ -2,22 +2,25 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
-use std::rc::Rc;
+use std::sync::Arc;
 
 use crate::error::{BootstrapError, BootstrapErrorKind};
 use crate::expression::Scalar;
+use crate::host::RecordedCall;
 use crate::runtime::ScriptRuntime;
 use crate::value::Value;
 use crate::vm::VmArguments;
 
 /// Shared native function callback invoked by a QVM `CALL`.
-type NativeCall<S> = Rc<
-    dyn for<'a> Fn(&mut ScriptRuntime<S>, &mut VmArguments<'a>) -> Result<Value, BootstrapError>,
+type NativeCall<S> = Arc<
+    dyn for<'a> Fn(&mut ScriptRuntime<S>, &mut VmArguments<'a>) -> Result<Value, BootstrapError>
+        + Send
+        + Sync,
 >;
 
 /// Shared native function callback invoked from a dynamic expression.
 type NativeExpressionCall<S> =
-    Rc<dyn Fn(&mut ScriptRuntime<S>, &[Scalar]) -> Result<Scalar, BootstrapError>>;
+    Arc<dyn Fn(&mut ScriptRuntime<S>, &[Scalar]) -> Result<Scalar, BootstrapError> + Send + Sync>;
 
 /// Registry of script-visible native functions/commands and value constants.
 pub struct NativeRegistry<S> {
@@ -60,15 +63,48 @@ impl<S> NativeRegistry<S> {
     ) -> Result<(), BootstrapError>
     where
         F: for<'a> Fn(&mut ScriptRuntime<S>, &mut VmArguments<'a>) -> Result<Value, BootstrapError>
+            + Send
+            + Sync
             + 'static,
     {
         let name = name.into();
         let conflict = self.functions.contains_key(&name);
 
         self.ensure_name_available(&name, conflict)?;
-        self.functions.insert(name, Rc::new(handler));
+        self.functions.insert(name, Arc::new(handler));
 
         Ok(())
+    }
+
+    /// Registers one callback that evaluates its arguments and records the call.
+    pub fn register_recording_function(
+        &mut self,
+        name: impl Into<String>,
+    ) -> Result<(), BootstrapError> {
+        self.register_function(name, |runtime, arguments| {
+            let Some((script, pc, callback_name)) = runtime.current_call() else {
+                return Err(BootstrapError::new(
+                    BootstrapErrorKind::HostFailure,
+                    "<recording>",
+                    None,
+                    "recording callback invoked outside a script call",
+                ));
+            };
+            let mut values = Vec::with_capacity(arguments.len());
+
+            for index in 0..arguments.len() {
+                values.push(arguments.evaluate(runtime, index)?);
+            }
+
+            runtime.record_call(RecordedCall {
+                script,
+                pc,
+                name: callback_name,
+                arguments: values,
+            });
+
+            Ok(Value::Unit)
+        })
     }
 
     /// Registers one native function callable from dynamic expressions.
@@ -78,13 +114,16 @@ impl<S> NativeRegistry<S> {
         handler: F,
     ) -> Result<(), BootstrapError>
     where
-        F: Fn(&mut ScriptRuntime<S>, &[Scalar]) -> Result<Scalar, BootstrapError> + 'static,
+        F: Fn(&mut ScriptRuntime<S>, &[Scalar]) -> Result<Scalar, BootstrapError>
+            + Send
+            + Sync
+            + 'static,
     {
         let name = name.into();
         let conflict = self.expression_functions.contains_key(&name);
 
         self.ensure_name_available(&name, conflict)?;
-        self.expression_functions.insert(name, Rc::new(handler));
+        self.expression_functions.insert(name, Arc::new(handler));
 
         Ok(())
     }

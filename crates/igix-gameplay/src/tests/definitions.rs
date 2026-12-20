@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use igix_qvm::{CallbackKind, RecordedCall, Value};
+use igix_qvm::{RecordedCall, Value};
 
 use crate::GameplayErrorKind;
 use crate::definitions::sound::extract_sound_catalog;
@@ -38,7 +38,7 @@ fn extra_tag_call() -> RecordedCall {
     RecordedCall {
         script: "test/weaponconfig.qvm".to_owned(),
         pc: 2,
-        callback: CallbackKind::TaskNew,
+        name: "Task_New".to_owned(),
         arguments: vec![
             Value::Int { value: 2 },
             Value::String {
@@ -69,7 +69,7 @@ fn configured_weapon_call(damage: f32) -> RecordedCall {
     RecordedCall {
         script: "test/weaponconfig.qvm".to_owned(),
         pc: 20,
-        callback: CallbackKind::TaskNew,
+        name: "Task_New".to_owned(),
         arguments: with_unit(&args, 1),
     }
 }
@@ -78,7 +78,7 @@ fn configured_weapon_call(damage: f32) -> RecordedCall {
 fn weapon_seed_config_override_and_tag_extras_apply() {
     let symbols = base_symbols();
     let seed_call = recorded(
-        CallbackKind::DefineWeaponType,
+        "DefineWeaponType",
         &weapon_seed_args(1, "WEAPON_ID_GLOCK", "Glock 17", 0.25, 400),
     );
     let seed = parse_weapon_seed(&seed_call, &symbols).expect("seed");
@@ -113,12 +113,9 @@ fn weapon_seed_config_override_and_tag_extras_apply() {
 
 fn material_calls() -> Vec<RecordedCall> {
     vec![
+        recorded("SetActiveMaterial", &[FixtureArg::Int { value: 0 }]),
         recorded(
-            CallbackKind::SetActiveMaterial,
-            &[FixtureArg::Int { value: 0 }],
-        ),
-        recorded(
-            CallbackKind::DefineQMaterial,
+            "DefineQMaterial",
             &[
                 float(1.0),
                 float(2.0),
@@ -128,13 +125,13 @@ fn material_calls() -> Vec<RecordedCall> {
                 int(1_048_576),
             ],
         ),
-        recorded(CallbackKind::DefineGameMaterial, &material_game_args()),
+        recorded("DefineGameMaterial", &material_game_args()),
     ]
 }
 
 fn sound_calls() -> Vec<RecordedCall> {
     let sound = recorded(
-        CallbackKind::DefineSound,
+        "DefineSound",
         &[
             text("door_open"),
             text("DOOR_01"),
@@ -151,9 +148,9 @@ fn sound_calls() -> Vec<RecordedCall> {
             symbol("FALSE"),
         ],
     );
-    let graph = recorded(CallbackKind::DefineGraph, &graph_args());
+    let graph = recorded("DefineGraph", &graph_args());
     let trigger = recorded(
-        CallbackKind::DefineTriggerOnce,
+        "DefineTriggerOnce",
         &[
             text("alarm_1"),
             text("ALARM_01"),
@@ -172,10 +169,7 @@ fn sound_calls() -> Vec<RecordedCall> {
             symbol("TRUE"),
         ],
     );
-    let group = recorded(
-        CallbackKind::DefineGroup,
-        &[text("vehicles"), text(""), text("")],
-    );
+    let group = recorded("DefineGroup", &[text("vehicles"), text(""), text("")]);
 
     vec![sound, graph, trigger, group]
 }
@@ -208,7 +202,7 @@ fn sound_callbacks_build_kinds_and_lookup_catalog() {
 
 fn player_calls() -> Vec<RecordedCall> {
     let cycle = recorded(
-        CallbackKind::DefineHumanPlayerWeaponCycle,
+        "DefineHumanPlayerWeaponCycle",
         &[symbol("WEAPON_ID_GLOCK"), symbol("WEAPON_ID_GLOCK")],
     );
     let mut category_args = Vec::new();
@@ -223,18 +217,12 @@ fn player_calls() -> Vec<RecordedCall> {
         }
     }
 
-    let categories = recorded(
-        CallbackKind::DefineHumanPlayerWeaponCategory,
-        &category_args,
-    );
+    let categories = recorded("DefineHumanPlayerWeaponCategory", &category_args);
     let limits = recorded(
-        CallbackKind::DefineHumanPlayerAmmoLimit,
+        "DefineHumanPlayerAmmoLimit",
         &[symbol("AMMO_ID_919"), int(196)],
     );
-    let general = recorded(
-        CallbackKind::DefineHumanPlayerGeneral,
-        &player_general_args(),
-    );
+    let general = recorded("DefineHumanPlayerGeneral", &player_general_args());
 
     vec![general, cycle, categories, limits]
 }
@@ -254,10 +242,7 @@ fn player_definition_resolves_symbols_and_limits() {
 
 #[test]
 fn malformed_definition_callbacks_fail_closed() {
-    let malformed = recorded(
-        CallbackKind::DefineAmmoType,
-        &ammo_args(4, "AMMO_ID_919", 919)[..14],
-    );
+    let malformed = recorded("DefineAmmoType", &ammo_args(4, "AMMO_ID_919", 919)[..14]);
     let error = crate::definitions::ammo::parse_ammo_definition(&malformed)
         .expect_err("short ammo callback");
 
@@ -267,7 +252,7 @@ fn malformed_definition_callbacks_fail_closed() {
 
     args[6] = int(300);
 
-    let bad_color = recorded(CallbackKind::DefineAmmoType, &args);
+    let bad_color = recorded("DefineAmmoType", &args);
 
     assert_eq!(
         crate::definitions::ammo::parse_ammo_definition(&bad_color)

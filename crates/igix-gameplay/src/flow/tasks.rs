@@ -2,8 +2,9 @@
 
 use crate::error::GameplayError;
 
-use super::runtime::{MissionFlowRuntime, ticks_from_seconds};
+use super::runtime::MissionFlowRuntime;
 use super::state::FlowTask;
+use super::state::ticks_from_seconds;
 use super::types::FlowObjective;
 use super::types::{MissionFlowOutcome, MissionFlowTransition};
 

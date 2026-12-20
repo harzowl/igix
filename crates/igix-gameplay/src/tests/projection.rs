@@ -1,7 +1,7 @@
 //! Typed mission gameplay projection tests.
 
 use igix_mission::{MissionData, extract_manifest};
-use igix_qvm::{CallbackKind, RecordedCall};
+use igix_qvm::RecordedCall;
 
 use crate::GameplayErrorKind;
 use crate::mission::{
@@ -11,13 +11,13 @@ use crate::tests::fixtures::{
     FixtureArg, declaration_args, float, int, manifest_args, recorded, symbol, task_new_args, text,
 };
 
-fn call(callback: CallbackKind, args: &[FixtureArg]) -> RecordedCall {
-    recorded(callback, args)
+fn call(name: &str, args: &[FixtureArg]) -> RecordedCall {
+    recorded(name, args)
 }
 
 fn declare(type_name: &str, fields: &[(&str, &str)]) -> RecordedCall {
     call(
-        CallbackKind::TaskDeclareParameters,
+        "Task_DeclareParameters",
         &declaration_args(type_name, fields),
     )
 }
@@ -88,7 +88,7 @@ fn object_declarations() -> Vec<RecordedCall> {
 fn trigger_task_calls() -> Vec<RecordedCall> {
     vec![
         call(
-            CallbackKind::TaskNew,
+            "Task_New",
             &task_new_args(
                 1,
                 "AreaActivate",
@@ -102,7 +102,7 @@ fn trigger_task_calls() -> Vec<RecordedCall> {
             ),
         ),
         call(
-            CallbackKind::TaskNew,
+            "Task_New",
             &task_new_args(
                 2,
                 "GunPickup",
@@ -116,16 +116,16 @@ fn trigger_task_calls() -> Vec<RecordedCall> {
             ),
         ),
         call(
-            CallbackKind::TaskNew,
+            "Task_New",
             &task_new_args(3, "Smoke", &[float(1.0), float(2.0), float(3.0), int(8)]),
         ),
-        call(CallbackKind::TaskNew, &task_new_args(4, "PatrolPath", &[])),
+        call("Task_New", &task_new_args(4, "PatrolPath", &[])),
         call(
-            CallbackKind::TaskNew,
+            "Task_New",
             &task_new_args(5, "PatrolPathCommand", &[int(0), int(41)]),
         ),
         call(
-            CallbackKind::TaskNew,
+            "Task_New",
             &task_new_args(6, "HumanAI", &[text("AITYPE_PATROL_AK"), int(12)]),
         ),
     ]
@@ -134,11 +134,11 @@ fn trigger_task_calls() -> Vec<RecordedCall> {
 fn object_task_calls() -> Vec<RecordedCall> {
     vec![
         call(
-            CallbackKind::TaskNew,
+            "Task_New",
             &task_new_args(7, "Vehicle", &[text("car_model")]),
         ),
         call(
-            CallbackKind::TaskNew,
+            "Task_New",
             &task_new_args(
                 8,
                 "StationaryGun",
@@ -159,11 +159,11 @@ fn object_task_calls() -> Vec<RecordedCall> {
             ),
         ),
         call(
-            CallbackKind::TaskNew,
+            "Task_New",
             &task_new_args(9, "AnimTask", &[int(12), symbol("TRUE")]),
         ),
         call(
-            CallbackKind::TaskNew,
+            "Task_New",
             &task_new_args(
                 10,
                 "ConditionalSound",
@@ -171,7 +171,7 @@ fn object_task_calls() -> Vec<RecordedCall> {
             ),
         ),
         call(
-            CallbackKind::TaskNew,
+            "Task_New",
             &task_new_args(
                 11,
                 "Building",
@@ -190,7 +190,7 @@ fn object_task_calls() -> Vec<RecordedCall> {
 }
 
 fn sample_calls() -> Vec<RecordedCall> {
-    let mut calls = vec![call(CallbackKind::DefineMission, &manifest_args())];
+    let mut calls = vec![call("DefineMission", &manifest_args())];
 
     calls.extend(trigger_declarations());
     calls.extend(object_declarations());
@@ -253,10 +253,10 @@ fn mission_projection_preserves_typed_fields_and_classifies_families() {
 #[test]
 fn malformed_declared_tasks_fail_closed() {
     let mut calls = vec![
-        call(CallbackKind::DefineMission, &manifest_args()),
+        call("DefineMission", &manifest_args()),
         declare("Smoke", &[("Position", "ObjectPos"), ("Count", "Int32")]),
         call(
-            CallbackKind::TaskNew,
+            "Task_New",
             &task_new_args(1, "Smoke", &[float(1.0), float(2.0), float(3.0)]),
         ),
     ];
@@ -267,7 +267,7 @@ fn malformed_declared_tasks_fail_closed() {
 
     calls.pop();
     calls.push(call(
-        CallbackKind::TaskNew,
+        "Task_New",
         &task_new_args(
             1,
             "Smoke",

@@ -2,11 +2,12 @@
 
 use std::collections::BTreeMap;
 
-use igix_qvm::CallbackKind;
 use igix_qvm::RecordedCall;
 
-use crate::error::{GameplayError, GameplayErrorKind};
-use crate::value::{call_values, malformed};
+use crate::{
+    error::{GameplayError, GameplayErrorKind},
+    value::{call_values, malformed},
+};
 
 use super::reader::ArgumentReader;
 use super::types::TaskTypeRef;
@@ -163,10 +164,10 @@ impl MaterialState {
 
     /// Advances state with one recorded callback.
     fn add_call(&mut self, call: &RecordedCall) -> Result<(), GameplayError> {
-        match call.callback {
-            CallbackKind::SetActiveMaterial => self.set_active(call),
-            CallbackKind::DefineQMaterial => self.define_q(call),
-            CallbackKind::DefineGameMaterial => self.define_game(call),
+        match call.name.as_str() {
+            "SetActiveMaterial" => self.set_active(call),
+            "DefineQMaterial" => self.define_q(call),
+            "DefineGameMaterial" => self.define_game(call),
             _ => Ok(()),
         }
     }

@@ -4,7 +4,7 @@ mod static_tasks;
 
 use std::collections::HashSet;
 
-use igix_qvm::{CallbackKind, RecordedCall};
+use igix_qvm::RecordedCall;
 
 use crate::environment::{
     FlatSky, FlatSkyLayer, HeightMapTask, TerrainDiscardTask, TerrainLightMapTask, TextureModifier,
@@ -184,11 +184,11 @@ impl Builder {
 
     /// Processes one recorded call during the extraction pass.
     pub(crate) fn add_call(&mut self, call: &RecordedCall) -> Result<(), MissionError> {
-        match call.callback {
-            CallbackKind::DefineMission | CallbackKind::TaskDeclareParameters => Ok(()),
-            CallbackKind::TaskNew => self.add_task(call),
-            CallbackKind::CreateTerrainTileMap => self.add_tile_map(call),
-            CallbackKind::CreateTerrainMaterial => self.add_material(call),
+        match call.name.as_str() {
+            "DefineMission" | "Task_DeclareParameters" => Ok(()),
+            "Task_New" => self.add_task(call),
+            "CreateTerrainTileMap" => self.add_tile_map(call),
+            "CreateTerrainMaterial" => self.add_material(call),
             _ => Ok(()),
         }
     }

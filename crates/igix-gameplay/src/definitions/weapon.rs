@@ -2,7 +2,6 @@
 
 use std::collections::HashMap;
 
-use igix_qvm::CallbackKind;
 use igix_qvm::RecordedCall;
 
 use crate::error::{GameplayError, GameplayErrorKind};
@@ -34,7 +33,7 @@ pub(crate) fn parse_weapon_config_script(
     let mut records = Vec::new();
 
     for (index, call) in calls.iter().enumerate() {
-        if call.callback != CallbackKind::TaskNew {
+        if call.name != "Task_New" {
             continue;
         }
 
@@ -128,7 +127,7 @@ fn parse_child_extras(
     for &index in children {
         let call = &calls[index];
 
-        if call.callback != CallbackKind::TaskNew {
+        if call.name != "Task_New" {
             continue;
         }
 

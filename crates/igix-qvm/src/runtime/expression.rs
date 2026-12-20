@@ -3,7 +3,6 @@
 use crate::expression::{Expr, ExpressionEnvironment, ExpressionError, Scalar};
 use crate::host::VmHost;
 use crate::runtime::ScriptRuntime;
-use crate::value::Value;
 
 impl<S> ScriptRuntime<S> {
     /// Parses and evaluates one task-expression source string.
@@ -32,7 +31,13 @@ struct RuntimeExpressionEnvironment<'a, S> {
 
 impl<S> ExpressionEnvironment for RuntimeExpressionEnvironment<'_, S> {
     fn resolve(&mut self, name: &str) -> Result<Option<Scalar>, ExpressionError> {
-        Ok(self.runtime.symbol_value(name).and_then(value_to_scalar))
+        let value = self
+            .runtime
+            .symbol_value(name)
+            .and_then(Scalar::from_runtime_value)
+            .unwrap_or(Scalar::Int { value: 0 });
+
+        Ok(Some(value))
     }
 
     fn call(&mut self, name: &str, args: &[Scalar]) -> Result<Option<Scalar>, ExpressionError> {
@@ -47,40 +52,9 @@ impl<S> ExpressionEnvironment for RuntimeExpressionEnvironment<'_, S> {
 
     fn assign(&mut self, name: &str, value: Scalar) -> Result<(), ExpressionError> {
         self.runtime
-            .write_symbol(name, scalar_to_value(value))
+            .write_symbol(name, value.to_runtime_value())
             .map_err(|error| ExpressionError::new(error.to_string()))?;
 
         Ok(())
-    }
-}
-
-/// Converts one runtime value into an expression scalar when representable.
-fn value_to_scalar(value: Value) -> Option<Scalar> {
-    match value {
-        Value::Int { value } => Some(Scalar::Int {
-            value: i64::from(value),
-        }),
-        Value::Float { value } => Some(Scalar::Float {
-            value: f64::from(value),
-        }),
-        Value::String { text } => Some(Scalar::Text { value: text }),
-        Value::Identifier { name } => Some(Scalar::Text { value: name }),
-        Value::Unit => None,
-    }
-}
-
-/// Converts one expression scalar into a runtime value.
-fn scalar_to_value(value: Scalar) -> Value {
-    match value {
-        Scalar::Int { value } => Value::Int {
-            value: value as i32,
-        },
-        Scalar::Float { value } => Value::Float {
-            value: value as f32,
-        },
-        Scalar::Bool { value } => Value::Int {
-            value: i32::from(value),
-        },
-        Scalar::Text { value } => Value::String { text: value },
     }
 }

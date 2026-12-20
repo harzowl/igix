@@ -1,5 +1,6 @@
 //! Data-driven mission flow, objectives, timers, status and cutscene state.
 
+mod hud;
 mod runtime;
 mod state;
 mod tasks;
