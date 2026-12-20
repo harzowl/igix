@@ -3,7 +3,7 @@
 use crate::error::GameplayError;
 use crate::flow::MissionObjectEvent;
 use crate::player::{CollisionWorld, WorldVector};
-use crate::systems::{AiAgentState, AiScriptEventType};
+use crate::systems::{AiAgentState, AiScriptEventType, advance_grenade};
 
 use super::GameplaySession;
 use super::ai::{advance_ai_order, seed_agent_script};
@@ -135,6 +135,12 @@ impl GameplaySession {
                 let agent = &mut self.ai[index];
                 let _ = agent.perceive([&candidate], tick);
                 let fired = advance_ai_order(agent, &self.navigation, delta_seconds, world);
+                let reloading = agent.combat.sequence_cooldown_ticks > 0;
+                let explosion = advance_grenade(agent, reloading);
+
+                if let Some(explosion) = explosion {
+                    self.effects.spawn_explosion(explosion.target, 5.0, 4, 2);
+                }
 
                 if !matches!(old_state, AiAgentState::Alert | AiAgentState::Engage) {
                     match agent.state {

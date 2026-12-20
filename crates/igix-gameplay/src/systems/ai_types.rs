@@ -73,3 +73,31 @@ pub enum AiEvent {
     /// Kill notification.
     Dead,
 }
+
+/// Eased evasive combat action selected from authored profile probabilities.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum AiEvasiveAction {
+    /// No active evasive action.
+    #[default]
+    None,
+
+    /// Standing side-roll movement.
+    StandSideRoll,
+
+    /// Kneeling side-roll movement.
+    KneelSideRoll,
+
+    /// Standing lie-down action.
+    StandLieDown,
+
+    /// Kneeling lie-down action.
+    KneelLieDown,
+}
+
+impl AiEvasiveAction {
+    /// Reports whether this evasive action changes the cover destination.
+    #[must_use]
+    pub fn moves(self) -> bool {
+        matches!(self, Self::StandSideRoll | Self::KneelSideRoll)
+    }
+}
