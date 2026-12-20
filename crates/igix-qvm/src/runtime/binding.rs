@@ -207,11 +207,20 @@ impl<S> NativeRegistry<S> {
             ("SCRIPT_WARNINGLEVEL_NO_WARNINGS", 0),
             ("SCRIPT_WARNINGLEVEL_NORMAL", 1),
             ("SCRIPT_WARNINGLEVEL_HIGH", 2),
+            ("GAME_FREQUENCY", 30),
+            ("WORLD_METER", 4096),
         ];
 
         for (name, value) in entries {
             self.constants.insert(name.to_owned(), Value::Int { value });
         }
+
+        self.constants.insert(
+            "MATH_PI".to_owned(),
+            Value::Float {
+                value: std::f32::consts::PI,
+            },
+        );
     }
 }
 

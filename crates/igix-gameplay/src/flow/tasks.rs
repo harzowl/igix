@@ -43,6 +43,7 @@ impl MissionFlowRuntime {
         self.tasks[index]
             .flags
             .insert("isFailed".to_owned(), failed);
+        self.script.state_mut().level_failed = failed;
 
         if failed {
             if self.outcome != MissionFlowOutcome::Failed {
@@ -178,8 +179,15 @@ impl MissionFlowRuntime {
         transitions: &mut Vec<MissionFlowTransition>,
     ) -> Result<(), GameplayError> {
         let enabled = self.task_flag(index, "Condition");
+        let was_enabled = self.tasks[index].last_enabled;
 
-        if enabled != self.tasks[index].last_enabled {
+        if enabled != was_enabled {
+            if enabled {
+                self.evaluate_named_expression(index, "Run at start")?;
+            } else {
+                self.evaluate_named_expression(index, "Run at stop")?;
+            }
+
             transitions.push(MissionFlowTransition::ContainerChanged {
                 script_name: self.tasks[index].script_name.clone(),
                 enabled,

@@ -47,6 +47,10 @@ impl MissionFlowRuntime {
                 sent: task.flags.get("isSendt").copied().unwrap_or(false),
                 sent_tick: task.integers.get("nTickSendt").copied().unwrap_or(0) as u64,
             })
+            .filter(|message| {
+                self.message_clear_tick
+                    .is_none_or(|cleared| message.sent_tick > cleared)
+            })
             .collect();
 
         self.messages = messages;

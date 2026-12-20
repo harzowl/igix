@@ -232,8 +232,14 @@ impl GameplaySession {
         } else {
             0.0
         };
+        let disabled_input = PlayerInput::default();
+        let active_input = if self.flow.player_input_enabled() {
+            input
+        } else {
+            &disabled_input
+        };
         let player = self.player.step_delta(
-            input,
+            active_input,
             &self.definitions.player.general,
             &self.definitions.locomotion,
             targets,

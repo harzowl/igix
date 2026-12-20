@@ -1981,6 +1981,7 @@ tests = [
   { tier = "unit", reference = "crates/igix-qvm/src/runtime/tests.rs::script_runtime_fails_closed_for_missing_duplicate_and_read_only_bindings" },
   { tier = "unit", reference = "crates/igix-qvm/src/runtime/tests.rs::script_runtime_shares_global_symbols_between_cooperating_runtimes" },
   { tier = "unit", reference = "crates/igix-qvm/src/runtime/tests.rs::script_runtime_exposes_nested_call_frame_ids" },
+  { tier = "unit", reference = "crates/igix-qvm/src/runtime/tests.rs::script_runtime_seeds_standard_game_constants" },
 ]
 provisional_notes = [
   "Scalar operations cover the full decoded opcode table and symbol host hooks; native task callbacks and expression-to-task bindings are implemented in later gameplay runtime tasks, and unobserved opcode semantics remain corpus-validated only for measured scripts.",
@@ -2131,15 +2132,20 @@ implementation = [
   "crates/igix-gameplay/src/flow/tasks.rs",
   "crates/igix-gameplay/src/flow/state.rs",
   "crates/igix-gameplay/src/flow/hud.rs",
+  "crates/igix-gameplay/src/flow/commands.rs",
   "crates/igix-gameplay/src/flow/types.rs",
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/flow.rs::mission_flow_completes_tasks_emits_transitions_and_updates_hud" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/flow.rs::failure_and_restart_reload_from_mission_start" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/flow.rs::flow_advance_scales_timers_and_edit_variables_by_real_delta" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/flow.rs::flow_commands_fire_on_container_edges_and_use_game_frequency" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/flow/commands.rs::tests::game_commands_update_flow_script_state" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/flow/commands.rs::tests::ui_commands_update_flow_script_state" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/flow/commands.rs::tests::flow_queries_reflect_host_state" },
 ]
 provisional_notes = [
-  "Full cinematic presentation and concrete intrinsic behavior remain deferred; flow expressions evaluate through the generic script runtime and task-local symbol scopes, known native flow/UI commands are registered as zero-result bindings, and canonical task names/field expressions, real-delta timer/variable scaling and outcome/restart behavior are implemented data-driven.",
+  "Full cinematic presentation, subtitle rendering and object-task state providers remain deferred; flow expressions evaluate through the generic script runtime and task-local symbol scopes, flow/UI commands are native expression handlers with recovered return values and flow-script state, and canonical task names/field expressions, edge-triggered container actions, standard script constants, real-delta timer/variable scaling and outcome/restart behavior are implemented data-driven.",
 ]
 
 [[capability]]
