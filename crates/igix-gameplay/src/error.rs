@@ -33,6 +33,9 @@ pub enum GameplayErrorKind {
 
     /// Declaration metadata is malformed or inconsistent.
     InvalidDeclaration,
+
+    /// Underlying mission extraction or loading failure.
+    Mission,
 }
 
 impl fmt::Display for GameplayErrorKind {
@@ -46,6 +49,7 @@ impl fmt::Display for GameplayErrorKind {
             Self::DuplicateDefinition => "duplicate gameplay definition",
             Self::UnknownDefinition => "unknown gameplay definition",
             Self::InvalidDeclaration => "invalid gameplay declaration",
+            Self::Mission => "mission load failure",
         };
 
         formatter.write_str(text)
@@ -115,6 +119,19 @@ impl GameplayError {
             input: input.to_owned(),
             offset: Some(error.offset()),
             reason: error.to_string(),
+        }
+    }
+
+    /// Converts a mission loading or extraction failure into a gameplay error.
+    pub(crate) fn from_mission(failure: &igix_mission::MissionError) -> Self {
+        let input = failure.input().to_owned();
+        let reason = format!("{}: {}", failure.kind(), failure.reason());
+
+        Self {
+            kind: GameplayErrorKind::Mission,
+            input,
+            offset: failure.offset(),
+            reason,
         }
     }
 

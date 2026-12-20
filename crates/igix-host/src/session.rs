@@ -4,12 +4,14 @@ use bevy::app::{App, AppExit, PluginGroup};
 use bevy::prelude::DefaultPlugins;
 use bevy::window::WindowPlugin;
 use igix_core::{DiagnosticStage, MissionPath};
+use igix_gameplay::GameplaySession;
 use igix_render::{RenderSceneData, StaticRenderPlugin};
 use igix_settings::Settings;
 use igix_world::WorldScene;
 
 use crate::camera::FreeFlyCamera;
 use crate::error::HostError;
+use crate::gameplay::ViewerGameplay;
 use crate::hud::HudModel;
 use crate::runtime::{ViewerPlugin, ViewerState};
 use crate::window::{WindowConfig, captured_cursor_options};
@@ -29,6 +31,9 @@ pub struct ViewerSession {
 
     /// Window title, size and VSync defaults from settings.
     window_config: WindowConfig,
+
+    /// Optional integrated gameplay session resource.
+    gameplay: Option<ViewerGameplay>,
 }
 
 impl ViewerSession {
@@ -41,6 +46,16 @@ impl ViewerSession {
         settings: Settings,
         world: &WorldScene,
         render_scene: RenderSceneData,
+    ) -> Result<Self, HostError> {
+        Self::prepare_with_gameplay(settings, world, render_scene, None)
+    }
+
+    /// Prepare a session with an optional integrated gameplay session.
+    pub fn prepare_with_gameplay(
+        settings: Settings,
+        world: &WorldScene,
+        render_scene: RenderSceneData,
+        gameplay: Option<GameplaySession>,
     ) -> Result<Self, HostError> {
         validate_settings(&settings)?;
 
@@ -65,6 +80,7 @@ impl ViewerSession {
             state,
             render_scene,
             window_config,
+            gameplay: gameplay.map(ViewerGameplay::new),
         })
     }
 
@@ -86,6 +102,11 @@ impl ViewerSession {
         }));
         app.insert_resource(self.render_scene);
         app.insert_resource(self.state);
+
+        if let Some(gameplay) = self.gameplay {
+            app.insert_resource(gameplay);
+        }
+
         app.add_plugins((StaticRenderPlugin, ViewerPlugin));
 
         let exit = app.run();

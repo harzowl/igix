@@ -5,3 +5,8 @@
 # Schema and rules: docs/parity/README.md.
 
 schema = 1
+
+# Planned gameplay confirmations (maintainer records only after playtest):
+# viewer.gameplay_host, gameplay.mission.flow_runtime, gameplay.player.controller,
+# gameplay.systems.animation, gameplay.systems.combat, gameplay.systems.ai,
+# gameplay.systems.vehicles, gameplay.systems.effects, gameplay.systems.audio.

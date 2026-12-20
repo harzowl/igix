@@ -11,6 +11,7 @@
 pub mod definitions;
 mod error;
 pub mod flow;
+mod host;
 pub mod mission;
 pub mod player;
 mod script;
@@ -18,6 +19,7 @@ pub mod systems;
 mod value;
 
 pub use error::{GameplayError, GameplayErrorKind};
+pub use host::{GameplayFrame, GameplaySession};
 pub use value::DataValue;
 
 #[cfg(test)]

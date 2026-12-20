@@ -6,9 +6,11 @@ use bevy::input::mouse::{
     AccumulatedMouseMotion, AccumulatedMouseScroll, MouseScrollPixelsPerLine,
 };
 use bevy::prelude::{KeyCode, Query, Res, ResMut, Single, Text, Time, Transform, Visibility, With};
+use igix_core::RenderPosition;
 use igix_render::camera_transform;
 
 use crate::camera::CameraInput;
+use crate::gameplay::ViewerGameplay;
 use crate::runtime::{HudRoot, HudText, ViewerCamera, ViewerState};
 
 /// Read-only frame input resources sampled for camera motion.
@@ -34,14 +36,35 @@ pub(crate) struct MotionResources<'w> {
 pub(crate) fn update_viewer_motion(
     mut state: ResMut<ViewerState>,
     inputs: MotionResources<'_>,
+    gameplay: Option<Res<ViewerGameplay>>,
     mut camera_transform_query: Single<&mut Transform, With<ViewerCamera>>,
 ) {
+    let delta_seconds = inputs.time.delta_secs();
+
+    if let Some(gameplay) = gameplay.as_deref()
+        && !gameplay.free_fly
+    {
+        state.timing.sample(delta_seconds);
+
+        let pose = gameplay.session.camera_pose();
+        let position = RenderPosition {
+            x: pose.position.x as f32,
+            y: pose.position.y as f32,
+            z: pose.position.z as f32,
+        };
+        let yaw = (pose.direction.x as f32).atan2(pose.direction.z as f32);
+        let pitch = (pose.direction.y as f32).clamp(-1.0, 1.0).asin();
+
+        **camera_transform_query = camera_transform(position, yaw, pitch);
+
+        return;
+    }
+
     let camera_input = if state.input.is_active() {
         sample_camera_input(&inputs)
     } else {
         CameraInput::default()
     };
-    let delta_seconds = inputs.time.delta_secs();
 
     state.camera.advance(camera_input, delta_seconds);
     state.timing.sample(delta_seconds);
@@ -88,10 +111,16 @@ fn pressed_axis(positive: bool, negative: bool) -> f32 {
 /// Updates HUD text content and root visibility from current runtime state.
 pub(crate) fn update_hud(
     state: Res<ViewerState>,
+    gameplay: Option<Res<ViewerGameplay>>,
     mut text_query: Query<&mut Text, With<HudText>>,
     mut visibility_query: Query<&mut Visibility, With<HudRoot>>,
 ) {
-    let rendered = state.hud_text();
+    let mut rendered = state.hud_text();
+
+    if let Some(gameplay) = gameplay.as_deref() {
+        rendered.push('\n');
+        rendered.push_str(&gameplay.status);
+    }
 
     for mut text in &mut text_query {
         if text.0 != rendered {

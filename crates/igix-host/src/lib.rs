@@ -10,6 +10,7 @@
 
 mod camera;
 mod error;
+mod gameplay;
 mod hud;
 mod input;
 mod runtime;
