@@ -7,7 +7,10 @@ use crate::error::WorldError;
 use crate::geometry::{SceneNormal, SceneRotation};
 
 use super::super::mesh::RAW_UNITS_PER_METRE;
-use super::pose::{BonePose, evaluate_bone_poses, evaluate_default_poses, raw_vector, rotate};
+use super::pose::{
+    BonePose, evaluate_bone_poses, evaluate_bone_poses_anchored, evaluate_default_poses,
+    raw_vector, rotate,
+};
 use super::{AnimationSet, RawVector};
 
 /// One posed base vertex in model-local engine space.
@@ -42,7 +45,24 @@ pub(crate) fn pose_bone_transform(
     bone_index: usize,
 ) -> Option<BonePoseTransform> {
     let poses = evaluate_bone_poses(set, clip_id, time_seconds);
-    let pose = poses.get(bone_index)?;
+
+    poses.get(bone_index).map(bone_pose_transform)
+}
+
+/// Evaluates one bone with planar root motion anchored at clip start.
+pub(crate) fn pose_bone_transform_anchored(
+    set: &AnimationSet,
+    clip_id: i32,
+    time_seconds: f32,
+    bone_index: usize,
+) -> Option<BonePoseTransform> {
+    let poses = evaluate_bone_poses_anchored(set, clip_id, time_seconds);
+
+    poses.get(bone_index).map(bone_pose_transform)
+}
+
+/// Converts one raw-space evaluated bone pose into engine-space coordinates.
+fn bone_pose_transform(pose: &BonePose) -> BonePoseTransform {
     let rows = pose.rotation;
 
     // Bone matrices are row-major column-vector transforms; from_raw_basis
@@ -59,14 +79,14 @@ pub(crate) fn pose_bone_transform(
         rows.z_row.z,
     ];
 
-    Some(BonePoseTransform {
+    BonePoseTransform {
         position: RenderPosition {
             x: pose.position.x / RAW_UNITS_PER_METRE,
             y: pose.position.z / RAW_UNITS_PER_METRE,
             z: -pose.position.y / RAW_UNITS_PER_METRE,
         },
         rotation: SceneRotation::from_raw_basis(basis),
-    })
+    }
 }
 
 /// Raw-space base vertex binding before animation evaluation.
@@ -188,6 +208,7 @@ impl ModelSkin {
     }
 
     /// Poses every base vertex for one clip and time into model-local engine space.
+    #[cfg(test)]
     pub(crate) fn pose_base_vertices(
         &self,
         set: &AnimationSet,
@@ -195,6 +216,16 @@ impl ModelSkin {
         time_seconds: f32,
     ) -> Vec<PosedSkinnedVertex> {
         self.pose_from_poses(&evaluate_bone_poses(set, clip_id, time_seconds))
+    }
+
+    /// Poses every base vertex with planar root motion anchored at clip start.
+    pub(crate) fn pose_base_vertices_anchored(
+        &self,
+        set: &AnimationSet,
+        clip_id: i32,
+        time_seconds: f32,
+    ) -> Vec<PosedSkinnedVertex> {
+        self.pose_from_poses(&evaluate_bone_poses_anchored(set, clip_id, time_seconds))
     }
 
     /// Poses each decoded section at time zero for static mesh construction.
@@ -265,17 +296,28 @@ impl ModelSkin {
         clip_id: i32,
         time_seconds: f32,
     ) -> Vec<Vec<RenderPosition>> {
-        self.pose_sections_and_normals(set, clip_id, time_seconds).0
+        let posed = self.pose_base_vertices(set, clip_id, time_seconds);
+
+        self.sections_from_posed(&posed).0
     }
 
-    /// Poses every section's positions and normals for runtime mesh updates.
-    pub(crate) fn pose_sections_and_normals(
+    /// Poses every section with planar root motion anchored at clip start.
+    pub(crate) fn pose_sections_and_normals_anchored(
         &self,
         set: &AnimationSet,
         clip_id: i32,
         time_seconds: f32,
     ) -> (Vec<Vec<RenderPosition>>, Vec<Vec<SceneNormal>>) {
-        let posed = self.pose_base_vertices(set, clip_id, time_seconds);
+        let posed = self.pose_base_vertices_anchored(set, clip_id, time_seconds);
+
+        self.sections_from_posed(&posed)
+    }
+
+    /// Splits posed base vertices into per-section positions and normals.
+    fn sections_from_posed(
+        &self,
+        posed: &[PosedSkinnedVertex],
+    ) -> (Vec<Vec<RenderPosition>>, Vec<Vec<SceneNormal>>) {
         let mut positions = Vec::with_capacity(self.section_spans.len());
         let mut normals = Vec::with_capacity(self.section_spans.len());
 

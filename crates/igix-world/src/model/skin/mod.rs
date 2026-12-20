@@ -22,7 +22,7 @@ pub(crate) use parse::parse_animation_set;
 
 pub(crate) use binding::{
     BonePoseTransform, ModelSkin, PosedSkinnedVertex, convert_raw_vertex, pose_bone_transform,
-    pose_skinned_vertices,
+    pose_bone_transform_anchored, pose_skinned_vertices,
 };
 
 /// Maximum bones accepted from one retail skeleton set.
@@ -193,8 +193,18 @@ impl AnimationClip {
     }
 }
 
+/// Reports whether a clip's root track changes horizontal model position.
+fn clip_has_planar_root_motion(clip: &AnimationClip) -> bool {
+    let (Some(first), Some(last)) = (clip.root_keys.first(), clip.root_keys.last()) else {
+        return false;
+    };
+
+    (first.position.x - last.position.x).abs() > 1.0e-3
+        || (first.position.y - last.position.y).abs() > 1.0e-3
+}
+
 impl AnimationSet {
-    /// Returns the requested clip id when present, otherwise a moving stand fallback.
+    /// Returns the requested clip id, else a stationary idle or moving fallback.
     pub(crate) fn resolved_clip_id(&self, requested: i32) -> Option<i32> {
         if requested >= 0 && self.clips.contains_key(&requested) {
             return Some(requested);
@@ -204,15 +214,23 @@ impl AnimationSet {
             return Some(2);
         }
 
-        let moving = self
+        let stationary = self
             .clips
             .iter()
-            .filter(|(_, clip)| clip.has_motion())
-            .min_by_key(|(id, clip)| (u8::from(!clip.cyclic), **id))
-            .map(|(id, _)| *id);
+            .filter(|(_, clip)| clip.cyclic && clip.has_motion())
+            .filter(|(_, clip)| !clip_has_planar_root_motion(clip))
+            .map(|(id, _)| *id)
+            .min();
 
-        moving
+        stationary
             .or_else(|| self.clips.contains_key(&2).then_some(2))
+            .or_else(|| {
+                self.clips
+                    .iter()
+                    .filter(|(_, clip)| clip.has_motion())
+                    .min_by_key(|(id, clip)| (u8::from(!clip.cyclic), **id))
+                    .map(|(id, _)| *id)
+            })
             .or_else(|| self.clips.keys().copied().min())
     }
 

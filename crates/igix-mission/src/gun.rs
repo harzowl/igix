@@ -1,6 +1,10 @@
 //! Typed `Gun` task projections attached to character and player tasks.
 
+use std::collections::HashMap;
+
 use igix_qvm::RecordedCall;
+
+use crate::TaskTree;
 
 use crate::error::MissionError;
 use crate::value::{TaskHeader, task_reader};
@@ -36,4 +40,27 @@ pub(crate) fn extract_gun(
         weapon_id: reader.string("ID")?,
         slot: reader.int("Slot")?,
     })
+}
+
+/// Finds the first non-empty slot-zero gun descendant of one task.
+#[must_use]
+pub fn find_primary_gun<'a>(
+    tree: &TaskTree,
+    raw_index: usize,
+    guns: &'a HashMap<usize, &'a GunRecord>,
+) -> Option<&'a GunRecord> {
+    for &child in tree.children(raw_index) {
+        if let Some(gun) = guns.get(&child)
+            && gun.slot == 0
+            && !gun.weapon_id.trim().is_empty()
+        {
+            return Some(gun);
+        }
+
+        if let Some(found) = find_primary_gun(tree, child, guns) {
+            return Some(found);
+        }
+    }
+
+    None
 }

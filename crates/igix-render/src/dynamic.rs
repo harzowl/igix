@@ -10,7 +10,10 @@ use bevy::prelude::{
     Vec3, Visibility,
 };
 use igix_core::RenderPosition;
-use igix_world::{BlendMode, DynamicPlacementUpdate, SceneDynamics, SceneTransform};
+use igix_world::{
+    BlendMode, CharacterOverride, DynamicPlacementUpdate, SceneDirection, SceneDynamics,
+    SceneTransform,
+};
 
 use crate::material::ModelMaterial;
 use crate::scene::{DynamicPlacementPlan, RenderSceneData, ScenePlan};
@@ -34,14 +37,23 @@ pub(crate) struct DynamicSectionLink {
     pub local_radius: f32,
 }
 
-/// Selectable animation clip override for one dynamic placement entity.
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+/// Selectable animation, position, facing and clip state for one dynamic character.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
 pub struct CharacterAnimationSelection {
     /// Raw mission task index owning this placement.
     pub raw_task_index: usize,
 
     /// Overridden animation clip id, or `None` for authored playback.
     pub clip_id: Option<i32>,
+
+    /// Render-local gameplay translation overriding authored patrol travel.
+    pub translation: Option<RenderPosition>,
+
+    /// Horizontal gameplay facing direction overriding authored rotation.
+    pub facing: Option<SceneDirection>,
+
+    /// Grounded placement height preserved when gameplay supplies horizontal motion.
+    pub base_y: f32,
 }
 
 /// Runtime clock and dynamics data used by the per-frame update system.
@@ -71,13 +83,15 @@ pub(crate) fn update_dynamic_scene(
     advance_dynamic_clock(&mut state, time.delta_secs());
 
     let camera = tracking.snapshot.position;
-    let mut overrides = HashMap::new();
+    let mut overrides: HashMap<usize, CharacterOverride> = HashMap::new();
 
     for (link, _, _, _, selection) in sections.iter() {
-        if let Some(selection) = selection
-            && let Some(clip_id) = selection.clip_id
-        {
-            overrides.insert(link.placement_index, clip_id);
+        if let Some(selection) = selection {
+            let override_state = overrides.entry(link.placement_index).or_default();
+
+            override_state.clip_id = selection.clip_id;
+            override_state.translation = selection.translation;
+            override_state.facing = selection.facing;
         }
     }
 
@@ -280,10 +294,7 @@ fn spawn_placement_batches(
                     local_center: placement.local_center,
                     local_radius: placement.local_radius,
                 },
-                CharacterAnimationSelection {
-                    raw_task_index: placement.raw_task_index,
-                    clip_id: None,
-                },
+                character_selection(placement),
             ))
             .id();
 
@@ -292,6 +303,17 @@ fn spawn_placement_batches(
         {
             sprites.push(init);
         }
+    }
+}
+
+/// Builds one freshly spawned character selection initialized to authored state.
+fn character_selection(placement: &DynamicPlacementPlan) -> CharacterAnimationSelection {
+    CharacterAnimationSelection {
+        raw_task_index: placement.raw_task_index,
+        clip_id: None,
+        translation: None,
+        facing: None,
+        base_y: placement.initial_transform.translation.y,
     }
 }
 

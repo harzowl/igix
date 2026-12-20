@@ -1,6 +1,8 @@
 //! Decoded retail status-screen sprites used by the in-game HUD overlay.
 
 use igix_assets::DataRoot;
+
+use crate::cursor::CursorScene;
 use igix_formats_ilff::ResourceArchive;
 
 use crate::sprites::decode_named_sprite;
@@ -51,4 +53,9 @@ pub(crate) fn load_hud_scene(root: &DataRoot) -> HudScene {
         powerbar_background: decode_named_sprite(&archive, POWERBAR_BACKGROUND_SPRITE),
         powerbar: decode_named_sprite(&archive, POWERBAR_SPRITE),
     }
+}
+
+/// Loads decode-only status HUD sprites and the retail pointer cursor.
+pub(crate) fn load_scene_overlays(root: &DataRoot) -> (HudScene, CursorScene) {
+    (load_hud_scene(root), crate::cursor::load_cursor_scene(root))
 }

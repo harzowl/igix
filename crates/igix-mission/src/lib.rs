@@ -38,7 +38,7 @@ pub use environment::{
 };
 pub use error::{MissionError, MissionErrorKind};
 pub use extractor::{MissionData, MissionManifest, RawTask, ScriptTaskCatalog, extract_manifest};
-pub use gun::GunRecord;
+pub use gun::{GunRecord, find_primary_gun};
 pub use lighting::{
     DirlightKeyframeRecord, DirlightRecord, GlobalLightKeyframeRecord, GlobalLightRecord,
     LightCategoryState, LightmapInfoRecord,

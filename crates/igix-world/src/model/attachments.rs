@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use igix_assets::ResourceStore;
 use igix_mission::MagicObjectDefinition;
 
-use crate::error::{WorldError, WorldErrorKind};
+use crate::error::WorldError;
 use crate::model::{ModelAttachment, ModelMesh, ModelPlacement, PlacementKind};
 
 use super::placement::placement_local_bounds;
@@ -167,18 +167,7 @@ fn try_resolve_model(
         return Ok(None);
     }
 
-    match tables.resolve_model_index(model_name, catalog, store) {
-        Ok(index) => Ok(Some(index)),
-        Err(error)
-            if matches!(
-                error.kind(),
-                WorldErrorKind::Asset | WorldErrorKind::MissingModelMapping
-            ) =>
-        {
-            Ok(None)
-        }
-        Err(error) => Err(error),
-    }
+    super::resolve_optional_model(tables, model_name, catalog, store)
 }
 
 /// Builds one render-local placement composed from parent and attachment transforms.

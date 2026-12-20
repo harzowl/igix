@@ -1,6 +1,6 @@
 //! Baked lighting fallback for model placements without `.olm` pages.
 
-use igix_core::{RawPosition, RenderPosition};
+use igix_core::{EnginePosition, RawPosition, RenderPosition};
 
 use crate::geometry::SceneTransform;
 use crate::lighting::LightingScene;
@@ -191,5 +191,65 @@ fn fallback_colour(lighting: &LightingScene) -> Rgba8 {
         green: (green * 255.0).round() as u8,
         blue: (blue * 255.0).round() as u8,
         alpha: 255,
+    }
+}
+
+/// Grounds character placements and bakes unbound placement vertex lighting.
+pub(crate) fn finish_model_lighting(
+    models: &mut crate::model::ModelLoad,
+    terrain: &crate::terrain::TerrainLoad,
+    lighting: &LightingScene,
+    origin_raw: RawPosition,
+    origin_engine: EnginePosition,
+) {
+    crate::model::ground_character_placements(
+        &mut models.placements,
+        &models.models,
+        &terrain.scene,
+        origin_engine,
+    );
+    crate::baked_light::bake_unbound_lighting(
+        &mut models.placements,
+        &models.models,
+        &terrain.scene,
+        &terrain.lightmap_textures,
+        lighting,
+        origin_raw,
+    );
+
+    let meshes = &models.models;
+
+    for object in &mut models.presentation_objects {
+        for variant in &mut object.variants {
+            if variant.lightmap.is_none() {
+                crate::baked_light::bake_unbound_lighting(
+                    std::slice::from_mut(variant),
+                    meshes,
+                    &terrain.scene,
+                    &terrain.lightmap_textures,
+                    lighting,
+                    origin_raw,
+                );
+            }
+        }
+    }
+}
+
+/// Copies each presentation object's initial lightmap binding onto its variants.
+pub(crate) fn bind_presentation_lightmaps(models: &mut crate::model::ModelLoad) {
+    for object in &mut models.presentation_objects {
+        let binding = models
+            .placements
+            .iter()
+            .find(|placement| {
+                placement.raw_task_index == object.raw_task_index
+                    && placement.attachment_path.is_empty()
+                    && placement.kind == object.variants[0].kind
+            })
+            .and_then(|placement| placement.lightmap.clone());
+
+        for variant in &mut object.variants {
+            variant.lightmap = binding.clone();
+        }
     }
 }

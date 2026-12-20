@@ -16,6 +16,10 @@ fn level1_renders_character_vehicle_and_train_families() {
     assert_eq!(support::placement_count(&scene, PlacementKind::Car), 1);
     assert_eq!(support::placement_count(&scene, PlacementKind::Heli), 2);
     assert_eq!(support::placement_count(&scene, PlacementKind::Train), 23);
+    assert_eq!(
+        support::placement_count(&scene, PlacementKind::EnemyWeapon),
+        26
+    );
     assert_level1_character_mesh(&scene);
     assert_level1_family_lighting_and_anchors(&scene);
 }

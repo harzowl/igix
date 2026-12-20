@@ -39,12 +39,55 @@ pub(super) fn evaluate_bone_poses(
     clip_id: i32,
     time_seconds: f32,
 ) -> Vec<BonePose> {
-    let rotations = sample_clip_rotations(set, clip_id, time_seconds);
-    let root_translation = set.clip(clip_id).map_or_else(RawVector::default, |clip| {
-        sample_root_translation(clip, time_seconds)
-    });
+    evaluate_pose_hierarchy(set, clip_id, time_seconds, false)
+}
 
-    evaluate_with_rotations(set, &rotations, root_translation)
+/// Evaluates the skeleton hierarchy with planar root motion anchored at clip start.
+pub(super) fn evaluate_bone_poses_anchored(
+    set: &AnimationSet,
+    clip_id: i32,
+    time_seconds: f32,
+) -> Vec<BonePose> {
+    evaluate_pose_hierarchy(set, clip_id, time_seconds, true)
+}
+
+/// Samples rotations and root translation into hierarchical raw bone poses.
+fn evaluate_pose_hierarchy(
+    set: &AnimationSet,
+    clip_id: i32,
+    time_seconds: f32,
+    anchored: bool,
+) -> Vec<BonePose> {
+    let rotations = sample_clip_rotations(set, clip_id, time_seconds);
+
+    evaluate_with_rotations(
+        set,
+        &rotations,
+        clip_root_translation(set, clip_id, time_seconds, anchored),
+    )
+}
+
+/// Resolves root translation, optionally anchoring planar x/y at clip start.
+fn clip_root_translation(
+    set: &AnimationSet,
+    clip_id: i32,
+    time_seconds: f32,
+    anchored: bool,
+) -> RawVector {
+    let Some(clip) = set.clip(clip_id) else {
+        return RawVector::default();
+    };
+    let sampled = sample_root_translation(clip, time_seconds);
+
+    if !anchored {
+        return sampled;
+    }
+
+    clip.root_keys.first().map_or(sampled, |first| RawVector {
+        x: first.position.x,
+        y: first.position.y,
+        z: sampled.z,
+    })
 }
 
 /// Evaluates the hierarchy at time zero for a requested clip id.

@@ -106,6 +106,7 @@ fn agent_from_soldier(
 
     AiAgent::new(index as i32 + 1, team, local, yaw, default_perception())
         .with_source_task_ids(soldier.header.task_id, ai_task_id)
+        .with_source_raw_task_index(soldier.header.raw_task_index)
 }
 
 /// Builds a fallback agent when no authored soldier placement is paired.
@@ -132,8 +133,12 @@ fn default_perception() -> AiPerception {
 }
 
 /// Converts an authored raw heading into the agent yaw convention.
-fn authored_yaw_degrees(raw_gamma: f32) -> f64 {
-    f64::from(raw_gamma).to_degrees() + 90.0
+///
+/// Character models face local `-Z`, so raw gamma zero faces engine `-Z` and
+/// the gameplay forward convention `(sin yaw, cos yaw)` maps to `gamma + pi`.
+#[must_use]
+pub(crate) fn authored_yaw_degrees(raw_gamma: f32) -> f64 {
+    f64::from(raw_gamma).to_degrees() + 180.0
 }
 
 /// Finds the authored soldier parent of one HumanAI task.
@@ -167,29 +172,7 @@ fn primary_gun_for_soldier<'a>(
     soldier: &StaticModelRecord,
     guns: &'a HashMap<usize, &'a GunRecord>,
 ) -> Option<&'a GunRecord> {
-    find_primary_gun(tree, soldier.header.raw_task_index, guns)
-}
-
-/// Recursively searches a task subtree for a non-empty primary gun record.
-pub(super) fn find_primary_gun<'a>(
-    tree: &TaskTree,
-    raw_index: usize,
-    guns: &'a HashMap<usize, &'a GunRecord>,
-) -> Option<&'a GunRecord> {
-    for &child in tree.children(raw_index) {
-        if let Some(gun) = guns.get(&child)
-            && gun.slot == 0
-            && !gun.weapon_id.trim().is_empty()
-        {
-            return Some(gun);
-        }
-
-        if let Some(found) = find_primary_gun(tree, child, guns) {
-            return Some(found);
-        }
-    }
-
-    None
+    igix_mission::find_primary_gun(tree, soldier.header.raw_task_index, guns)
 }
 
 /// Resolves one authored gun weapon script id into a loaded weapon id.
@@ -199,4 +182,15 @@ fn resolve_weapon_id(definitions: &GameplayDefinitions, gun: &GunRecord) -> Opti
         .iter()
         .find(|weapon| weapon.script_constant.eq_ignore_ascii_case(&gun.weapon_id))
         .map(|weapon| weapon.weapon_id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::authored_yaw_degrees;
+
+    #[test]
+    fn authored_gamma_maps_to_negative_z_forward_heading() {
+        assert!((authored_yaw_degrees(0.0) - 180.0).abs() < 1.0e-6);
+        assert!((authored_yaw_degrees(std::f32::consts::FRAC_PI_2) - 270.0).abs() < 1.0e-4);
+    }
 }

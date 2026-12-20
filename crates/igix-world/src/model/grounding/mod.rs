@@ -156,6 +156,7 @@ impl FloorProbe<'_> {
 
         for placement in self.placements {
             if placement.kind.anchors_at_feet()
+                || placement.kind == crate::model::PlacementKind::EnemyWeapon
                 || skip_task == Some(placement.raw_task_index)
                 || !bounds_overlap(&placement.render_bounds, x, z, top, bottom)
             {

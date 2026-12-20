@@ -7,12 +7,6 @@ use igix_mission::{AiGraphPoint, AiGraphRecord, MissionData, PatrolPathCommandRe
 
 use super::{PatrolBehavior, PatrolLeg, PatrolWaypoint};
 
-/// Speed in metres per second for a walk-to-node patrol command.
-const PATROL_WALK_SPEED: f32 = 1.25;
-
-/// Speed in metres per second for a run-to-node patrol command.
-const PATROL_RUN_SPEED: f32 = 2.8;
-
 /// Patrol command code selecting walk-to-node movement.
 const PATROL_COMMAND_WALK: i32 = 2;
 
@@ -41,11 +35,21 @@ pub(super) struct PatrolLookup<'a> {
 
     /// Mission player origin in engine-space metres.
     origin: EnginePosition,
+
+    /// Loaded locomotion walk speed in metres per second.
+    walk_speed: Option<f32>,
+
+    /// Loaded locomotion run speed in metres per second.
+    run_speed: Option<f32>,
 }
 
 impl<'a> PatrolLookup<'a> {
-    /// Builds lookup sets from one extracted mission.
-    pub(super) fn new(mission: &'a MissionData, origin: EnginePosition) -> Self {
+    /// Builds lookup sets from one extracted mission and loaded locomotion speeds.
+    pub(super) fn new(
+        mission: &'a MissionData,
+        origin: EnginePosition,
+        speeds: Option<(f32, f32)>,
+    ) -> Self {
         let path_indices = mission
             .patrol_paths
             .iter()
@@ -74,6 +78,8 @@ impl<'a> PatrolLookup<'a> {
             ai_graph_ids,
             graphs,
             origin,
+            walk_speed: speeds.map(|(walk, _)| walk),
+            run_speed: speeds.map(|(_, run)| run),
         }
     }
 
@@ -102,7 +108,7 @@ impl<'a> PatrolLookup<'a> {
         commands
             .iter()
             .filter_map(|&(command, node_id)| {
-                let speed = command_speed(command)?;
+                let speed = self.command_speed(command)?;
                 let point = graph.node_world_raw(node_id)?;
 
                 Some(PatrolWaypoint {
@@ -111,6 +117,17 @@ impl<'a> PatrolLookup<'a> {
                 })
             })
             .collect()
+    }
+}
+
+impl PatrolLookup<'_> {
+    /// Maps one patrol command code to its loaded walk or run speed.
+    fn command_speed(&self, command: i32) -> Option<f32> {
+        match command {
+            PATROL_COMMAND_WALK => self.walk_speed,
+            PATROL_COMMAND_RUN => self.run_speed,
+            _ => None,
+        }
     }
 }
 
@@ -214,14 +231,5 @@ impl PatrolCollect<'_> {
                     .push((command.command, command.parameter));
             }
         }
-    }
-}
-
-/// Maps one patrol command code to its walk or run speed.
-fn command_speed(command: i32) -> Option<f32> {
-    match command {
-        PATROL_COMMAND_WALK => Some(PATROL_WALK_SPEED),
-        PATROL_COMMAND_RUN => Some(PATROL_RUN_SPEED),
-        _ => None,
     }
 }

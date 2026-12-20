@@ -203,43 +203,58 @@ pub fn load_world(root: &DataRoot, mission: &MissionPath) -> Result<WorldScene, 
     build_world(root, &data)
 }
 
-/// Assembles a static world scene from already-extracted mission records.
-pub fn build_world(root: &DataRoot, mission: &MissionData) -> Result<WorldScene, WorldError> {
-    let (store, catalog) = open_world_resources(root, mission)?;
-    let level_path = &mission.manifest.level_resource_path;
-    let (origin_raw, origin_engine, mut spawn) = build_spawn(mission)?;
-    let (lighting, sky) = (build_lighting(mission), build_sky(mission, &store)?);
-    let magic = igix_mission::load_magic_object_config(root)
-        .map_err(|error| WorldError::from_mission(&error))?;
-    let mut models = load_models(mission, &store, &catalog, origin_engine, &magic)?;
-    let view_model =
-        crate::model::load_view_model(&store, &catalog, &mut models.textures)?.unwrap_or_default();
-    let lightmaps = load_placement_lightmaps(mission, &store, &catalog, &magic, &mut models)?;
-    let terrain = load_terrain(
-        mission,
-        &store,
-        level_path,
+/// Build outputs collected before final scene assembly.
+struct WorldSceneAssembly {
+    /// Player spawn and camera pose.
+    spawn: PlayerSpawn,
+
+    /// Render-local origin raw coordinates.
+    origin_raw: RawPosition,
+
+    /// Engine-space spawn origin.
+    origin_engine: EnginePosition,
+
+    /// Loaded model meshes, placements and textures.
+    models: crate::model::ModelLoad,
+
+    /// Loaded terrain scene and collision source.
+    terrain: crate::terrain::TerrainLoad,
+
+    /// Decoded object lightmap page textures.
+    lightmaps: Vec<SceneTexture>,
+
+    /// Loaded sky scene.
+    sky: SkyScene,
+
+    /// Mission-start lighting values.
+    lighting: LightingScene,
+
+    /// Runtime dynamics sampled by the renderer.
+    dynamics: crate::dynamics::SceneDynamics,
+
+    /// First-person view-model meshes.
+    view_model: crate::ViewModelScene,
+}
+
+/// Finalizes HUD, statistics and owned scene fields from assembled parts.
+fn assemble_scene(root: &DataRoot, mission: &MissionData, parts: WorldSceneAssembly) -> WorldScene {
+    let WorldSceneAssembly {
+        spawn,
         origin_raw,
-        spawn.render_position,
-        &lighting.terrain_palette,
-    )?;
-
-    bind_presentation_lightmaps(&mut models);
-    finish_model_lighting(&mut models, &terrain, &lighting, origin_raw, origin_engine);
-    crate::spawn::ground_spawn(
-        &mut spawn,
-        &models.placements,
-        &models.models,
-        &terrain.scene,
-    );
-
-    let dynamics =
-        crate::dynamics::build_dynamics(mission, &models, &models.placements, origin_engine);
-    let (hud, cursor) = load_scene_overlays(root);
+        origin_engine,
+        models,
+        terrain,
+        lightmaps,
+        sky,
+        lighting,
+        dynamics,
+        view_model,
+    } = parts;
+    let (hud, cursor) = crate::hud::load_scene_overlays(root);
     let presentation_objects = models.presentation_objects.clone();
-    let stats = assemble_stats(mission, &terrain, &models, &sky, lightmaps.len());
+    let stats = crate::stats::assemble_stats(mission, &terrain, &models, &sky, lightmaps.len());
 
-    Ok(WorldScene {
+    WorldScene {
         manifest: mission.manifest.clone(),
         origin_raw,
         origin_engine,
@@ -260,75 +275,107 @@ pub fn build_world(root: &DataRoot, mission: &MissionData) -> Result<WorldScene,
         presentation_objects,
         cursor,
         view_model,
-    })
+    }
 }
 
-/// Loads decode-only status HUD sprites and the retail pointer cursor.
-fn load_scene_overlays(root: &DataRoot) -> (crate::HudScene, crate::CursorScene) {
-    (
-        crate::hud::load_hud_scene(root),
-        crate::cursor::load_cursor_scene(root),
-    )
+/// Loaded models, first-person view model and object lightmaps for one mission.
+type WorldModelBundle = (
+    crate::model::ModelLoad,
+    crate::ViewModelScene,
+    Vec<SceneTexture>,
+);
+
+/// Loads world models, view-model geometry and placement lightmap bindings.
+fn load_world_models(
+    mission: &MissionData,
+    store: &ResourceStore,
+    catalog: &MtpCatalog,
+    origin_engine: EnginePosition,
+    magic: &[igix_mission::MagicObjectDefinition],
+    definitions: Option<&igix_gameplay::definitions::GameplayDefinitions>,
+) -> Result<WorldModelBundle, WorldError> {
+    let mut models = load_models(mission, store, catalog, origin_engine, magic, definitions)?;
+    let view_model =
+        crate::model::load_view_model(store, catalog, &mut models.textures, definitions)?
+            .unwrap_or_default();
+    let lightmaps = load_placement_lightmaps(mission, store, catalog, magic, &mut models)?;
+
+    Ok((models, view_model, lightmaps))
 }
 
-/// Grounds character placements and bakes unbound placement vertex lighting.
-fn finish_model_lighting(
+/// Binds presentation lightmaps, bakes lighting and grounds the player spawn.
+fn finalize_world_models(
     models: &mut crate::model::ModelLoad,
     terrain: &crate::terrain::TerrainLoad,
     lighting: &LightingScene,
+    spawn: &mut PlayerSpawn,
     origin_raw: RawPosition,
     origin_engine: EnginePosition,
 ) {
-    crate::model::ground_character_placements(
-        &mut models.placements,
-        &models.models,
-        &terrain.scene,
-        origin_engine,
-    );
-    crate::baked_light::bake_unbound_lighting(
-        &mut models.placements,
-        &models.models,
-        &terrain.scene,
-        &terrain.lightmap_textures,
-        lighting,
-        origin_raw,
-    );
-
-    let meshes = &models.models;
-
-    for object in &mut models.presentation_objects {
-        for variant in &mut object.variants {
-            if variant.lightmap.is_none() {
-                crate::baked_light::bake_unbound_lighting(
-                    std::slice::from_mut(variant),
-                    meshes,
-                    &terrain.scene,
-                    &terrain.lightmap_textures,
-                    lighting,
-                    origin_raw,
-                );
-            }
-        }
-    }
+    crate::baked_light::bind_presentation_lightmaps(models);
+    crate::baked_light::finish_model_lighting(models, terrain, lighting, origin_raw, origin_engine);
+    crate::spawn::ground_spawn(spawn, &models.placements, &models.models, &terrain.scene);
 }
 
-/// Copies each presentation object's initial lightmap binding onto its variants.
-fn bind_presentation_lightmaps(models: &mut crate::model::ModelLoad) {
-    for object in &mut models.presentation_objects {
-        let binding = models
-            .placements
-            .iter()
-            .find(|placement| {
-                placement.raw_task_index == object.raw_task_index
-                    && placement.attachment_path.is_empty()
-                    && placement.kind == object.variants[0].kind
-            })
-            .and_then(|placement| placement.lightmap.clone());
+/// Assembles a static world scene from already-extracted mission records.
+pub fn build_world(root: &DataRoot, mission: &MissionData) -> Result<WorldScene, WorldError> {
+    let (store, catalog) = open_world_resources(root, mission)?;
+    let level_path = &mission.manifest.level_resource_path;
+    let (origin_raw, origin_engine, mut spawn) = build_spawn(mission)?;
+    let (lighting, sky) = (build_lighting(mission), build_sky(mission, &store)?);
+    let magic = igix_mission::load_magic_object_config(root)
+        .map_err(|error| WorldError::from_mission(&error))?;
+    let gameplay_definitions = igix_gameplay::definitions::load_gameplay_definitions(root).ok();
+    let (mut models, view_model, lightmaps) = load_world_models(
+        mission,
+        &store,
+        &catalog,
+        origin_engine,
+        &magic,
+        gameplay_definitions.as_ref(),
+    )?;
+    let terrain = load_terrain(
+        mission,
+        &store,
+        level_path,
+        origin_raw,
+        spawn.render_position,
+        &lighting.terrain_palette,
+    )?;
 
-        for variant in &mut object.variants {
-            variant.lightmap = binding.clone();
-        }
-    }
+    finalize_world_models(
+        &mut models,
+        &terrain,
+        &lighting,
+        &mut spawn,
+        origin_raw,
+        origin_engine,
+    );
+
+    let dynamics = crate::dynamics::build_dynamics(
+        mission,
+        &models,
+        &models.placements,
+        origin_engine,
+        gameplay_definitions.as_ref(),
+    );
+
+    Ok(assemble_scene(
+        root,
+        mission,
+        WorldSceneAssembly {
+            spawn,
+            origin_raw,
+            origin_engine,
+            models,
+            terrain,
+            lightmaps,
+            sky,
+            lighting,
+            dynamics,
+            view_model,
+        },
+    ))
 }
 
 /// Builds the mounted archives and model-to-texture catalog for one mission.
@@ -424,53 +471,4 @@ fn mount_world_archives(
     }
 
     Ok(())
-}
-
-/// Collects measured structural counters from assembled world parts.
-fn assemble_stats(
-    mission: &MissionData,
-    terrain: &crate::terrain::TerrainLoad,
-    models: &crate::model::ModelLoad,
-    sky: &SkyScene,
-    object_lightmap_texture_count: usize,
-) -> WorldStats {
-    let (static_object_count, spline_segment_count, wire_count) =
-        crate::static_objects::placement_kind_counts(models);
-
-    WorldStats {
-        raw_task_count: mission.raw_tasks.len(),
-        building_count: mission.buildings.len(),
-        rigid_object_count: mission.rigid_objects.len(),
-        door_count: mission.doors.len(),
-        static_object_count,
-        spline_segment_count,
-        wire_count,
-        static_placement_count: mission.buildings.len()
-            + mission.rigid_objects.len()
-            + mission.doors.len(),
-        human_player_count: mission.human_players.len(),
-        terrain_cell_count: terrain.control_cell_count,
-        terrain_leaf_count: terrain.leaf_count,
-        terrain_geometry_block_count: terrain.geometry_block_count,
-        terrain_triangle_count: terrain.triangle_count,
-        terrain_vertex_count: terrain.vertex_count,
-        terrain_group_b_vertex_count: terrain.group_b_vertex_count,
-        terrain_mesh_group_count: terrain.mesh_group_count,
-        terrain_mesh_triangle_count: terrain.mesh_triangle_count,
-        terrain_material_count: mission.terrain.materials.len(),
-        terrain_tile_map_count: mission.terrain.tile_maps.len(),
-        terrain_texture_count: terrain.textures.len(),
-        terrain_modifier_count: mission.texture_modifiers.len(),
-        terrain_height_map_count: mission.height_maps.len(),
-        terrain_lightmap_count: mission.terrain_light_maps.len(),
-        lightmap_texture_count: terrain.lightmap_textures.len(),
-        sky_layer_count: sky.cloud_layers.len(),
-        sky_texture_count: sky.textures.len(),
-        object_lightmap_texture_count,
-        loaded_model_count: models.models.len(),
-        loaded_texture_count: models.textures.len(),
-        loaded_mesh_section_count: models.section_count,
-        warning_count: 0,
-        error_count: 0,
-    }
 }

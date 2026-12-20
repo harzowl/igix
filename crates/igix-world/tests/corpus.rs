@@ -71,7 +71,7 @@ fn level1_static_world_assembles_expected_invariants() {
     assert!(stats.terrain_mesh_triangle_count > 0);
     assert_eq!(stats.warning_count + stats.error_count, 0);
     assert_eq!(scene.models.len(), stats.loaded_model_count);
-    assert_eq!(scene.placements.len(), 895);
+    assert_eq!(scene.placements.len(), 921);
     assert!(
         scene
             .terrain

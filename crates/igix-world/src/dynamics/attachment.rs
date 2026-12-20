@@ -3,12 +3,17 @@
 use std::collections::HashMap;
 
 use crate::geometry::SceneTransform;
+use crate::model::pose_bone_transform_anchored;
 
-use super::{DynamicPlacementUpdate, PlacementBehavior, SceneDynamics};
+use super::{
+    CharacterOverride, DynamicPlacement, DynamicPlacementUpdate, PlacementBehavior, SceneDynamics,
+};
 
-/// Appends sampled transforms for attachments following dynamic roots.
+/// Appends sampled transforms for attachments following dynamic roots and hands.
 pub(super) fn append_attachment_updates(
     dynamics: &SceneDynamics,
+    time: f32,
+    clip_overrides: &HashMap<usize, CharacterOverride>,
     updates: &mut Vec<DynamicPlacementUpdate>,
 ) {
     let transforms: HashMap<usize, SceneTransform> = updates
@@ -17,26 +22,93 @@ pub(super) fn append_attachment_updates(
         .collect();
 
     for placement in &dynamics.placements {
-        let PlacementBehavior::Attachment {
-            parent_index,
-            local_translation,
-            local_rotation,
-        } = placement.behavior
-        else {
-            continue;
-        };
-        let parent = transforms
-            .get(&parent_index)
-            .copied()
-            .unwrap_or(placement.initial);
-        let transform = parent.compose(local_translation, local_rotation);
+        let transform = match placement.behavior {
+            PlacementBehavior::Attachment {
+                parent_index,
+                local_translation,
+                local_rotation,
+            } => {
+                let parent = transforms
+                    .get(&parent_index)
+                    .copied()
+                    .unwrap_or(placement.initial);
 
-        updates.push(DynamicPlacementUpdate {
-            placement_index: placement.placement_index,
-            transform,
-            sections: Vec::new(),
-            section_normals: Vec::new(),
-            animation_events: Vec::new(),
-        });
+                Some(parent.compose(local_translation, local_rotation))
+            }
+            PlacementBehavior::CharacterWeapon { .. } => {
+                weapon_transform(dynamics, placement, time, clip_overrides, &transforms)
+            }
+            _ => None,
+        };
+
+        if let Some(transform) = transform {
+            updates.push(DynamicPlacementUpdate {
+                placement_index: placement.placement_index,
+                transform,
+                sections: Vec::new(),
+                section_normals: Vec::new(),
+                animation_events: Vec::new(),
+            });
+        }
+    }
+}
+
+/// Composes one hand-attached weapon onto its animated parent's sampled bone.
+fn weapon_transform(
+    dynamics: &SceneDynamics,
+    weapon: &DynamicPlacement,
+    time: f32,
+    clip_overrides: &HashMap<usize, CharacterOverride>,
+    transforms: &HashMap<usize, SceneTransform>,
+) -> Option<SceneTransform> {
+    let PlacementBehavior::CharacterWeapon {
+        parent_index,
+        skeleton_index,
+        bone_index,
+    } = &weapon.behavior
+    else {
+        return Some(weapon.initial);
+    };
+    let parent_transform = transforms.get(parent_index).copied()?;
+    let parent = dynamics
+        .placements
+        .iter()
+        .find(|placement| placement.placement_index == *parent_index)?;
+    let PlacementBehavior::Character { behavior } = &parent.behavior else {
+        return Some(weapon.initial);
+    };
+    let set = dynamics.animation_sets.get(*skeleton_index)?;
+    let clip_id = clip_overrides
+        .get(parent_index)
+        .and_then(|override_state| override_state.clip_id)
+        .filter(|clip_id| set.clip(*clip_id).is_some())
+        .unwrap_or(behavior.clip_id);
+    let bone = pose_bone_transform_anchored(set, clip_id, time + behavior.phase, *bone_index)?;
+
+    Some(parent_transform.compose(bone.position, bone.rotation))
+}
+
+/// Applies gameplay-supplied translation and facing to one sampled transform.
+pub(super) fn apply_character_override(
+    transform: &mut SceneTransform,
+    override_state: &CharacterOverride,
+) {
+    if let Some(translation) = override_state.translation {
+        transform.translation = translation;
+    }
+
+    if let Some(facing) = override_state.facing
+        && facing.x.hypot(facing.z) > 1.0e-5
+    {
+        transform.rotation = SceneDynamics::yaw_for_direction(facing.x, facing.z);
+    }
+}
+
+/// Sanitizes one dynamic sampling time to a finite non-negative value.
+pub(super) fn finite_time(time_seconds: f32) -> f32 {
+    if time_seconds.is_finite() {
+        time_seconds.max(0.0)
+    } else {
+        0.0
     }
 }

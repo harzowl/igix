@@ -1,25 +1,84 @@
-//! Host sync from native AI animation selections to renderer characters.
+//! Host sync from native AI animation, facing and motion state to renderer characters.
 
 use bevy::prelude::{Query, Res};
+use igix_core::RenderPosition;
 use igix_gameplay::GameplaySession;
+use igix_gameplay::definitions::WeaponAnimations;
+use igix_gameplay::systems::AiAgentState;
 use igix_render::CharacterAnimationSelection;
+use igix_world::SceneDirection;
 
 use crate::gameplay::ViewerGameplay;
 
-/// Resolves one renderer placement's current scripted AI animation clip.
+/// Resolves one renderer placement's authored AI agent by raw soldier task index.
+fn agent_for_placement(
+    session: &GameplaySession,
+    raw_task_index: usize,
+) -> Option<&igix_gameplay::systems::AiAgent> {
+    (0..session.mission().human_ai.len())
+        .filter_map(|index| session.ai_agent(index))
+        .find(|agent| agent.soldier_raw_task_index == Some(raw_task_index))
+}
+
+/// Resolves one renderer placement's current gameplay animation clip.
 #[must_use]
 pub(crate) fn selected_ai_clip(session: &GameplaySession, raw_task_index: usize) -> Option<i32> {
-    let soldier_task_id = session
-        .mission()
-        .static_models
-        .iter()
-        .find(|record| record.header.raw_task_index == raw_task_index)
-        .map(|record| record.header.task_id)?;
-    let agent = (0..session.mission().human_ai.len())
-        .filter_map(|index| session.ai_agent(index))
-        .find(|agent| agent.soldier_task_id == soldier_task_id)?;
+    let agent = agent_for_placement(session, raw_task_index)?;
 
-    clip_id_from_agent(agent.animation_clip_id)
+    if agent.state == AiAgentState::Dead {
+        return clip_id_from_agent(agent.animation_clip_id);
+    }
+
+    let animations = agent.combat.weapon_id.and_then(|weapon_id| {
+        session
+            .definitions()
+            .weapons
+            .iter()
+            .find(|weapon| weapon.weapon_id == weapon_id)
+            .map(|weapon| &weapon.animations)
+    });
+
+    state_animation_clip(
+        animations,
+        agent.destination.is_some(),
+        agent.combat.shot_cooldown_ticks > 0,
+        agent.animation_clip_id,
+    )
+}
+
+/// Chooses a weapon full-body clip for movement, firing or standing state.
+#[must_use]
+pub(crate) fn state_animation_clip(
+    animations: Option<&WeaponAnimations>,
+    moving: bool,
+    firing: bool,
+    script_clip: i32,
+) -> Option<i32> {
+    let state_clip = animations.and_then(|animations| {
+        let stand = clip_id_from_agent(animations.stand);
+
+        if moving {
+            clip_id_from_agent(animations.moving).or(stand)
+        } else if firing {
+            clip_id_from_agent(animations.fire_primary).or(stand)
+        } else {
+            stand
+        }
+    });
+
+    state_clip.or_else(|| clip_id_from_agent(script_clip))
+}
+
+/// Converts one AI yaw in degrees into a horizontal engine forward direction.
+#[must_use]
+pub(crate) fn facing_for_yaw(yaw_degrees: f64) -> SceneDirection {
+    let yaw = yaw_degrees.to_radians();
+
+    SceneDirection {
+        x: yaw.sin() as f32,
+        y: 0.0,
+        z: yaw.cos() as f32,
+    }
 }
 
 /// Converts one AI script clip id into an optional renderer override.
@@ -28,7 +87,7 @@ pub(crate) fn clip_id_from_agent(clip_id: i32) -> Option<i32> {
     (clip_id >= 0).then_some(clip_id)
 }
 
-/// Applies scripted AI animation selections to dynamic renderer characters.
+/// Applies gameplay animation, position and facing state to dynamic characters.
 pub(crate) fn update_character_animations(
     gameplay: Option<Res<ViewerGameplay>>,
     mut selections: Query<&mut CharacterAnimationSelection>,
@@ -38,10 +97,27 @@ pub(crate) fn update_character_animations(
     };
 
     for mut selection in &mut selections {
+        let Some(agent) = agent_for_placement(&gameplay.session, selection.raw_task_index) else {
+            continue;
+        };
         let clip = selected_ai_clip(&gameplay.session, selection.raw_task_index);
+        let facing = Some(facing_for_yaw(agent.yaw_degrees));
+        let translation = Some(RenderPosition {
+            x: agent.position.x as f32,
+            y: selection.base_y,
+            z: agent.position.z as f32,
+        });
 
         if selection.clip_id != clip {
             selection.clip_id = clip;
+        }
+
+        if selection.facing != facing {
+            selection.facing = facing;
+        }
+
+        if selection.translation != translation {
+            selection.translation = translation;
         }
     }
 }
