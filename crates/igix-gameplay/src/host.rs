@@ -5,6 +5,7 @@ mod ai_agents;
 mod combat;
 mod missions;
 mod objects;
+mod pickups;
 mod player_combat;
 mod player_devices;
 mod player_fire;
@@ -124,6 +125,9 @@ pub struct GameplaySession {
 
     /// In-flight player direct-flight missiles.
     player_missiles: Vec<player_devices::PlayerMissile>,
+
+    /// Resolved world gun and ammo pickups for this mission.
+    pickups: Vec<pickups::PickupState>,
 }
 
 impl GameplaySession {
@@ -140,6 +144,7 @@ impl GameplaySession {
         let difficulty = active_difficulty(root)?;
         let player_combat = PlayerCombat::from_definitions(&definitions, &mission)?;
         let player_combat_template = player_combat.clone();
+        let pickups = pickups::build_mission_pickups(&mission, &definitions)?;
         let setup = initialize_mission(
             root,
             mission_path.as_str(),
@@ -175,6 +180,7 @@ impl GameplaySession {
             player_grenades: Vec::new(),
             player_mines: Vec::new(),
             player_missiles: Vec::new(),
+            pickups,
         })
     }
 
@@ -333,6 +339,7 @@ impl GameplaySession {
         );
 
         self.last_camera = player.camera;
+        self.collect_pickups()?;
 
         if !self.flow.player_input_enabled() || player.hud.health <= 0.0 {
             self.advance_player_weapon(&crate::player::PlayerInput::default(), world)?;
@@ -396,6 +403,10 @@ impl GameplaySession {
         self.player_grenades.clear();
         self.player_mines.clear();
         self.player_missiles.clear();
+
+        for pickup in &mut self.pickups {
+            pickup.collected = false;
+        }
     }
 
     /// Restarts flow, player, effects and AI scripts from mission start.

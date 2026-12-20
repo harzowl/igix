@@ -169,7 +169,12 @@ fn world_collision(world: &WorldScene) -> Result<CollisionWorld, HostError> {
 /// Appends transformed model collision triangles for every placement.
 fn add_placement_collision(collision: &mut CollisionWorld, world: &WorldScene) {
     for placement in &world.placements {
-        if placement.kind == igix_world::PlacementKind::EnemyWeapon {
+        if matches!(
+            placement.kind,
+            igix_world::PlacementKind::EnemyWeapon
+                | igix_world::PlacementKind::GunPickup
+                | igix_world::PlacementKind::AmmoPickup
+        ) {
             continue;
         }
 

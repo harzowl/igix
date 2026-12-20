@@ -29,7 +29,7 @@ impl MissionFlowRuntime {
             "Door" => self.interact_door(index),
             "Switch" => self.interact_switch(index),
             "Terminal" => self.interact_terminal(index),
-            "GenericPickup" | "GunPickup" => {
+            "GenericPickup" | "GunPickup" | "AmmoPickup" => {
                 self.tasks[index]
                     .flags
                     .insert("isPickedUp".to_owned(), true);
@@ -107,10 +107,54 @@ impl MissionFlowRuntime {
     ) -> Result<(), GameplayError> {
         let index = self.state_task_index(type_name, task_id, field)?;
 
+        self.apply_task_flag(index, field, value)
+    }
+
+    /// Updates one schema-validated boolean task-state field by raw task index.
+    pub fn set_task_flag_by_raw_index(
+        &mut self,
+        raw_task_index: usize,
+        field: &str,
+        value: bool,
+    ) -> Result<(), GameplayError> {
+        let Some(index) = self
+            .tasks
+            .iter()
+            .position(|task| task.raw_task_index == raw_task_index)
+        else {
+            return Err(GameplayError::without_offset(
+                GameplayErrorKind::UnknownDefinition,
+                "mission_task",
+                format!("raw task index {raw_task_index} was not loaded as a flow task"),
+            ));
+        };
+
+        self.apply_task_flag(index, field, value)
+    }
+
+    /// Writes one validated boolean flag and synchronizes its script symbols.
+    fn apply_task_flag(
+        &mut self,
+        index: usize,
+        field: &str,
+        value: bool,
+    ) -> Result<(), GameplayError> {
+        let type_name = self.tasks[index].type_name.clone();
+
+        validate_state_field(&type_name, field)?;
         self.tasks[index].flags.insert(field.to_owned(), value);
         self.sync_task_symbols(index);
 
         Ok(())
+    }
+
+    /// Reads one boolean task-state field by raw task index.
+    #[must_use]
+    pub fn task_flag_by_raw_index(&self, raw_task_index: usize, field: &str) -> Option<bool> {
+        self.tasks
+            .iter()
+            .find(|task| task.raw_task_index == raw_task_index)
+            .and_then(|task| task.flags.get(field).copied())
     }
 
     /// Updates one schema-validated integer task-state field from a subsystem.

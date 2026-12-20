@@ -4,6 +4,7 @@ use igix_core::MissionPath;
 use igix_mission::load_mission;
 
 use super::GameplaySession;
+use super::pickups;
 use super::player_combat::PlayerCombat;
 use super::setup::{find_mission_path, initialize_mission, mission_spawn};
 use crate::error::GameplayError;
@@ -37,6 +38,7 @@ impl GameplaySession {
         let mission = load_mission(&self.root, &next_path)
             .map_err(|error| GameplayError::from_mission(&error))?;
         let player_combat = PlayerCombat::from_definitions(&self.definitions, &mission)?;
+        let pickups = pickups::build_mission_pickups(&mission, &self.definitions)?;
         let (spawn_position, spawn_yaw) = mission_spawn(&mission);
         let setup = initialize_mission(
             &self.root,
@@ -50,6 +52,7 @@ impl GameplaySession {
 
         self.mission = mission;
         self.player_combat_template = player_combat;
+        self.pickups = pickups;
         self.flow = setup.flow;
         self.player = setup.player;
         self.navigation = setup.navigation;

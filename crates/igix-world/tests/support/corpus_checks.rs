@@ -136,10 +136,18 @@ fn verify_alpha_section_states(scene: &WorldScene) {
 }
 
 pub fn verify_models(scene: &WorldScene, data: &MissionData) {
-    assert_eq!(scene.placements.len(), 921);
+    assert_eq!(scene.placements.len(), 943);
     assert_eq!(
         scene.placements.len(),
-        data.buildings.len() + data.rigid_objects.len() + data.doors.len() + 80 + 364 + 19 + 3 + 26
+        data.buildings.len()
+            + data.rigid_objects.len()
+            + data.doors.len()
+            + 80
+            + 375
+            + 19
+            + 3
+            + 26
+            + 11
     );
     verify_placement_counts(scene);
     verify_model_meshes(scene);
@@ -167,8 +175,10 @@ fn verify_placement_counts(scene: &WorldScene) {
             super::placement_count(scene, PlacementKind::Wire),
             super::placement_count(scene, PlacementKind::SplineSegment),
             super::placement_count(scene, PlacementKind::Attachment),
+            super::placement_count(scene, PlacementKind::GunPickup),
+            super::placement_count(scene, PlacementKind::AmmoPickup),
         ),
-        (1, 6, 2, 6, 10, 3, 19, 364)
+        (1, 6, 2, 6, 10, 3, 19, 375, 6, 5)
     );
     verify_dynamic_family_counts(scene);
     verify_attachment_and_spline_models(scene);

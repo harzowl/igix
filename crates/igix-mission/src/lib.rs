@@ -19,6 +19,7 @@ mod lighting;
 mod loader;
 mod magic_objects;
 mod patrol;
+mod pickup;
 mod placements;
 mod schema;
 mod script;
@@ -48,6 +49,7 @@ pub use magic_objects::{
     MagicObjectDefinition, load_magic_object_config, load_magic_object_script,
 };
 pub use patrol::{HumanAiRecord, PatrolPathCommandRecord, PatrolPathRecord};
+pub use pickup::{AmmoPickupRecord, GunPickupRecord};
 pub use placements::{Building, Door, EditRigidObj, HumanPlayerSpawn};
 pub use schema::{DeclaredField, TaskDeclaration, declared_type_width};
 pub use spline::{

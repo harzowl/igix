@@ -44,7 +44,7 @@ fn level1_static_world_assembles_expected_invariants() {
     assert_eq!(stats.rigid_object_count, 380);
     assert_eq!(stats.door_count, 23);
     assert_eq!(stats.static_placement_count, 429);
-    assert_eq!(stats.static_object_count, 444);
+    assert_eq!(stats.static_object_count, 466);
     assert_eq!(stats.spline_segment_count, 19);
     assert_eq!(stats.wire_count, 3);
     assert_eq!(stats.human_player_count, 1);
@@ -71,7 +71,7 @@ fn level1_static_world_assembles_expected_invariants() {
     assert!(stats.terrain_mesh_triangle_count > 0);
     assert_eq!(stats.warning_count + stats.error_count, 0);
     assert_eq!(scene.models.len(), stats.loaded_model_count);
-    assert_eq!(scene.placements.len(), 921);
+    assert_eq!(scene.placements.len(), 943);
     assert!(
         scene
             .terrain

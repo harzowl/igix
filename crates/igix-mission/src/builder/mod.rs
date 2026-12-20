@@ -2,6 +2,7 @@
 
 mod catalog;
 mod static_tasks;
+mod terrain_tables;
 
 use std::collections::HashSet;
 
@@ -30,7 +31,7 @@ use crate::static_objects::{
     SplineObjWaypointRecord, StaticModelRecord, SwitchRecord, TerminalRecord, TrainRecord,
     WireRecord,
 };
-use crate::terrain::{TerrainTables, extract_material, extract_tile_map};
+use crate::terrain::TerrainTables;
 use crate::value::{TaskHeader, value_int, value_string};
 
 /// Incremental extractor state collecting typed projections and raw records.
@@ -148,6 +149,12 @@ pub(crate) struct Builder {
 
     /// Typed ammo reserve records in task order.
     add_ammo: Vec<crate::AddAmmoRecord>,
+
+    /// Typed gun pickup records in task order.
+    gun_pickups: Vec<crate::GunPickupRecord>,
+
+    /// Typed ammo pickup records in task order.
+    ammo_pickups: Vec<crate::AmmoPickupRecord>,
 }
 
 impl Builder {
@@ -192,6 +199,8 @@ impl Builder {
             human_ai: Vec::new(),
             guns: Vec::new(),
             add_ammo: Vec::new(),
+            gun_pickups: Vec::new(),
+            ammo_pickups: Vec::new(),
         }
     }
 
@@ -300,6 +309,8 @@ impl Builder {
             human_ai: self.human_ai,
             guns: self.guns,
             add_ammo: self.add_ammo,
+            gun_pickups: self.gun_pickups,
+            ammo_pickups: self.ammo_pickups,
             ai_graph_tasks: Vec::new(),
             ai_graphs: Vec::new(),
         })
@@ -414,42 +425,6 @@ impl Builder {
                     .push(extract_lightmap_info(call, header)?);
             }
         }
-
-        Ok(())
-    }
-
-    /// Adds one terrain tile map while rejecting duplicate table indices.
-    pub(crate) fn add_tile_map(&mut self, call: &RecordedCall) -> Result<(), MissionError> {
-        let tile_map = extract_tile_map(call)?;
-
-        if !self.tile_map_ids.insert(tile_map.tile_set_index) {
-            return Err(MissionError::at(
-                MissionErrorKind::DuplicateTableIndex,
-                &call.script,
-                call.pc,
-                format!("duplicate tile-set index {}", tile_map.tile_set_index),
-            ));
-        }
-
-        self.terrain.tile_maps.push(tile_map);
-
-        Ok(())
-    }
-
-    /// Adds one terrain material while rejecting duplicate table indices.
-    pub(crate) fn add_material(&mut self, call: &RecordedCall) -> Result<(), MissionError> {
-        let material = extract_material(call)?;
-
-        if !self.material_ids.insert(material.material_index) {
-            return Err(MissionError::at(
-                MissionErrorKind::DuplicateTableIndex,
-                &call.script,
-                call.pc,
-                format!("duplicate material index {}", material.material_index),
-            ));
-        }
-
-        self.terrain.materials.push(material);
 
         Ok(())
     }

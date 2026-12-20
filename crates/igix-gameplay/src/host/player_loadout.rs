@@ -85,7 +85,8 @@ fn collect_owned_weapons(
             continue;
         }
 
-        let weapon = weapon_by_constant(definitions, &gun.weapon_id)
+        let weapon = definitions
+            .weapon_by_script_constant(&gun.weapon_id)
             .ok_or_else(|| unknown_loadout_weapon(&gun.weapon_id))?;
 
         if !owned_ids.contains(&weapon.weapon_id) {
@@ -109,7 +110,8 @@ fn apply_mission_ammo(
             continue;
         }
 
-        let ammo = ammo_by_constant(definitions, &record.ammo_id)
+        let ammo = definitions
+            .ammo_by_script_constant(&record.ammo_id)
             .ok_or_else(|| unknown_loadout_ammo(&record.ammo_id))?;
 
         inventory.add_ammo(ammo.ammo_id, record.amount);
@@ -144,7 +146,7 @@ fn initial_weapon<'a>(
         .and_then(|player| {
             igix_mission::find_primary_gun(tree, player.header.raw_task_index, &guns)
         })
-        .and_then(|gun| weapon_by_constant(definitions, &gun.weapon_id));
+        .and_then(|gun| definitions.weapon_by_script_constant(&gun.weapon_id));
 
     if primary_gun.is_some() {
         return primary_gun;
@@ -181,35 +183,6 @@ fn unknown_loadout_ammo(ammo_id: &str) -> GameplayError {
         "missions/player_loadout",
         format!("player AddAmmo task references unknown ammo id '{ammo_id}'"),
     )
-}
-
-/// Finds one loaded weapon by authored script constant.
-fn weapon_by_constant<'a>(
-    definitions: &'a GameplayDefinitions,
-    script_constant: &str,
-) -> Option<&'a WeaponDefinition> {
-    let script_constant = script_constant.trim();
-
-    definitions.weapons.iter().find(|weapon| {
-        weapon
-            .script_constant
-            .trim()
-            .eq_ignore_ascii_case(script_constant)
-    })
-}
-
-/// Finds one loaded ammunition record by authored script constant.
-fn ammo_by_constant<'a>(
-    definitions: &'a GameplayDefinitions,
-    script_constant: &str,
-) -> Option<&'a AmmoDefinition> {
-    let script_constant = script_constant.trim();
-
-    definitions.ammo.iter().find(|ammo| {
-        ammo.script_constant
-            .trim()
-            .eq_ignore_ascii_case(script_constant)
-    })
 }
 
 /// Resolves capacity, ammo id, reserve count and reload ticks for one weapon.

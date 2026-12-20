@@ -124,6 +124,7 @@ pub(super) fn is_interactable(type_name: &str) -> bool {
             | "Terminal"
             | "GenericPickup"
             | "GunPickup"
+            | "AmmoPickup"
             | "Cabinet"
             | "GenericTBA"
             | "PlaceExplosiveTBA"

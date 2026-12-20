@@ -40,8 +40,8 @@ fn trigger_declarations() -> Vec<RecordedCall> {
             "GunPickup",
             &[
                 ("Position", "ObjectPos"),
-                ("ID", "Int32"),
-                ("Model", "String16"),
+                ("Orientation", "Real32x9"),
+                ("ID", "String16"),
             ],
         ),
         declare("Smoke", &[("Position", "ObjectPos"), ("Count", "Int32")]),
@@ -110,8 +110,10 @@ fn trigger_task_calls() -> Vec<RecordedCall> {
                     float(4.0),
                     float(5.0),
                     float(6.0),
-                    symbol("WEAPON_ID_GLOCK"),
-                    text("117_01_1"),
+                    float(0.0),
+                    float(0.0),
+                    float(0.5),
+                    text("WEAPON_ID_GLOCK"),
                 ],
             ),
         ),
@@ -240,8 +242,8 @@ fn mission_projection_preserves_typed_fields_and_classifies_families() {
 
     assert_eq!(
         pickup.value,
-        GameplayFieldValue::Symbol {
-            name: "WEAPON_ID_GLOCK".to_owned()
+        GameplayFieldValue::Text {
+            value: "WEAPON_ID_GLOCK".to_owned()
         }
     );
 

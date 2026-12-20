@@ -830,7 +830,7 @@ id = "mission.extract.static_model_tasks"
 title = "Static model objects and spline tasks"
 area = "mission"
 status = "provisional"
-summary = "Extract fence, wire, switch, terminal, explode-object, security-camera, character, vehicle, rotating-object, gun-holder, train, patrol/AI, gun/ammo child, additional static model-family and spline waypoint records and build their placements, hand-carried enemy weapons, runtime dynamics and deformed segment meshes."
+summary = "Extract fence, wire, switch, terminal, explode-object, security-camera, character, vehicle, rotating-object, gun-holder, train, patrol/AI, gun/ammo child and pickup, additional static model-family and spline waypoint records and build their placements, hand-carried enemy weapons, runtime dynamics and deformed segment meshes."
 source_refs = ["research:4", "research:5", "decision:11"]
 implementation = [
   "crates/igix-mission/src/static_objects.rs",
@@ -846,6 +846,7 @@ implementation = [
   "crates/igix-mission/src/builder/static_tasks.rs",
   "crates/igix-mission/src/extractor.rs",
   "crates/igix-mission/src/gun.rs",
+  "crates/igix-mission/src/pickup.rs",
   "crates/igix-world/src/static_objects.rs",
   "crates/igix-world/src/static_objects/spline.rs",
   "crates/igix-world/src/static_objects/train/mod.rs",
@@ -884,8 +885,9 @@ tests = [
   { tier = "unit", reference = "crates/igix-mission/src/tests/static_objects.rs::extracts_character_vehicle_holder_and_train_families" },
   { tier = "unit", reference = "crates/igix-mission/src/tests/static_objects.rs::switch_initial_model_falls_back_when_preferred_is_empty" },
   { tier = "unit", reference = "crates/igix-mission/src/tests/static_objects.rs::extracts_spline_objects_and_waypoints_in_task_order" },
-  { tier = "unit", reference = "crates/igix-mission/src/tests/static_objects.rs::extracts_gun_child_tasks_with_weapon_ids_and_slots" },
-  { tier = "unit", reference = "crates/igix-mission/src/tests/static_objects.rs::extracts_add_ammo_child_tasks_with_script_ids_and_amounts" },
+  { tier = "unit", reference = "crates/igix-mission/src/tests/weapons.rs::extracts_gun_child_tasks_with_weapon_ids_and_slots" },
+  { tier = "unit", reference = "crates/igix-mission/src/tests/weapons.rs::extracts_add_ammo_child_tasks_with_script_ids_and_amounts" },
+  { tier = "unit", reference = "crates/igix-mission/src/tests/weapons.rs::extracts_gun_and_ammo_pickup_tasks" },
   { tier = "unit", reference = "crates/igix-mission/src/tests/motion.rs::extracts_rotating_and_turret_motion_fields" },
   { tier = "unit", reference = "crates/igix-mission/src/tests/motion.rs::extracts_vehicle_motion_from_shared_vehicle_fields" },
   { tier = "unit", reference = "crates/igix-mission/src/tests/motion.rs::extracts_patrol_paths_commands_and_human_ai" },
@@ -2200,7 +2202,7 @@ tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/host/ai_agents.rs::tests::authored_gamma_maps_to_negative_z_forward_heading" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/ai_evasive.rs::ai_engaged_agent_turns_to_face_detected_target" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/navigation.rs::navigation_cover_node_selects_reachable_non_view_node" },
-  { tier = "unit", reference = "crates/igix-mission/src/tests/static_objects.rs::extracts_gun_child_tasks_with_weapon_ids_and_slots" },
+  { tier = "unit", reference = "crates/igix-mission/src/tests/weapons.rs::extracts_gun_child_tasks_with_weapon_ids_and_slots" },
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_objects.rs::retail_ai_profiles_and_soldier_guns_wire_into_session" },
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_objects.rs::retail_ai_gunfire_applies_config_scaled_player_damage" },
 ]
@@ -2399,23 +2401,27 @@ id = "gameplay.systems.combat"
 title = "Shared weapon combat runtime"
 area = "gameplay"
 status = "provisional"
-summary = "Data-driven weapon cadence/magazine/burst state from WeaponDefinition, mission-owned player loadout and AddAmmo reserves within authored limits, actor health/death, hitscan hit outcomes with penetration/material rules and player projectile-family dispatch (hitscan, unlimited-clip angled knife stabs, ballistic grenade/flashbang throws with authored physics and blast extras, proximity mine arming/countdown/activation/explosion extras, direct-flight missile physics-model/steering resolution, medipack heal factor), authored reload timing/reserve use, cycle and nine-category switching against AI actors."
+summary = "Data-driven weapon cadence/magazine/burst state from WeaponDefinition, mission-owned player loadout and AddAmmo reserves within authored limits, world gun/ammo pickup collection into owned weapons and reserve inventory with task-state updates, actor health/death, hitscan hit outcomes with penetration/material rules and player projectile-family dispatch (hitscan, unlimited-clip angled knife stabs, ballistic grenade/flashbang throws with authored physics and blast extras, proximity mine arming/countdown/activation/explosion extras, direct-flight missile physics-model/steering resolution, medipack heal factor), authored reload timing/reserve use, cycle and nine-category switching against AI actors."
 source_refs = ["research:166"]
 implementation = [
   "crates/igix-gameplay/src/systems/combat.rs",
   "crates/igix-gameplay/src/systems/ai_grenade.rs",
   "crates/igix-gameplay/src/host/combat.rs",
   "crates/igix-gameplay/src/host/player_combat.rs",
+  "crates/igix-gameplay/src/host/pickups.rs",
   "crates/igix-gameplay/src/host/player_devices.rs",
   "crates/igix-gameplay/src/host/player_fire.rs",
   "crates/igix-gameplay/src/host/player_loadout.rs",
   "crates/igix-gameplay/src/host/player_projectiles.rs",
+  "crates/igix-gameplay/src/flow/objects/events.rs",
+  "crates/igix-gameplay/src/mission/task_state.rs",
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/systems.rs::weapons_inventory_and_damage_use_data_driven_values" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/systems.rs::ai_agent_damage_accumulates_health_and_enters_dead_state" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/systems.rs::weapon_runtime_keeps_negative_clip_unlimited" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/loader.rs::gameplay_session_fails_closed_on_unknown_player_add_ammo" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/loader.rs::gameplay_session_fails_closed_on_unknown_pickup_constants" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/player.rs::heal_fraction_restores_clamped_health" },
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_player_weapons.rs::retail_player_weapon_fires_from_loaded_definition_cycle" },
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_player_weapons.rs::retail_player_weapon_reloads_from_authored_time_and_reserve" },
@@ -2430,9 +2436,13 @@ tests = [
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_player_specials.rs::retail_player_medipack_reads_authored_heal_factor" },
   { tier = "corpus", reference = "crates/igix-gameplay/src/host/player_devices.rs::tests::retail_player_mine_profile_and_detonation_follow_loaded_extras" },
   { tier = "corpus", reference = "crates/igix-gameplay/src/host/player_devices.rs::tests::retail_player_missile_profile_and_impact_follow_loaded_metadata" },
+  { tier = "corpus", reference = "crates/igix-gameplay/src/host/pickups.rs::tests::retail_pickup_tasks_project_seven_gun_and_five_ammo_records" },
+  { tier = "corpus", reference = "crates/igix-gameplay/src/host/pickups.rs::tests::retail_gun_pickup_enforces_range_updates_state_and_resets_on_retry" },
+  { tier = "corpus", reference = "crates/igix-gameplay/src/host/pickups.rs::tests::retail_ammo_pickup_adds_authored_reserve_and_marks_task" },
+  { tier = "corpus", reference = "crates/igix-gameplay/src/host/pickups.rs::tests::retail_duplicate_gun_pickups_add_authored_magazine_reserve" },
 ]
 provisional_notes = [
-  "The host builds per-weapon runtimes for mission HumanPlayer Gun child tasks resolved against loaded definitions (falling back to the first usable cycle entry), applies reserve limits from DefineHumanPlayerAmmoLimit and mission AddAmmo reserves resolved through loaded ammo constants with fail-closed unknown bindings, reloads on loaded reload_time using calibre-matched reserve inventory, and selects owned weapons through loaded next/previous weapon_cycle entries and nine category groups with per-category cursors while skipping unowned and empty non-selectable weapons; each weapon persists magazine, cooldown and reload state across switches, switching cancels reload, and an empty trigger auto-cycles. Firing dispatches by the weapon's authored projectile task type: gunshot hitscan applies damage to living spherical AI actor targets with world collision blocking and emits tracer plus impact descriptors with lethal marking; knife stab traces use unlimited negative clip and three angled traces without tracer; grenade-family throws use loaded muzzle_velocity, matching physics definitions, authored explosion extras and fragment count with ballistic collision, smoke, blast damage and AI event dispatch; proximity mines use loaded arming/countdown/activate/explosion extras and the weapon damage factor, arm then trigger on nearby player/AI and detonate after countdown; direct-flight missiles resolve Missile - Model against TASKTYPE_MISSILE physics metadata, require MISSILE_TYPE_MISSILE_DIRECT guidance, fly with loaded muzzle_velocity/effective range, smoke and collision/range detonation; medipack restores the authored per-round health fraction; non-direct missile modes and binocular metadata do not fall through to hitscan. Player grenade fuse, mine placement-overlap/ownership policy, missile speed scaling/explosion radius/fragment fallback, switch timing/animation, ammo pickups, deeper view-model effects and full combat presentation remain provisional.",
+  "The host builds per-weapon runtimes for mission HumanPlayer Gun child tasks resolved against loaded definitions (falling back to the first usable cycle entry), applies reserve limits from DefineHumanPlayerAmmoLimit and mission AddAmmo reserves resolved through loaded ammo constants with fail-closed unknown bindings, reloads on loaded reload_time using calibre-matched reserve inventory, and selects owned weapons through loaded next/previous weapon_cycle entries and nine category groups with per-category cursors while skipping unowned and empty non-selectable weapons; each weapon persists magazine, cooldown and reload state across switches, switching cancels reload, and an empty trigger auto-cycles. Firing dispatches by the weapon's authored projectile task type: gunshot hitscan applies damage to living spherical AI actor targets with world collision blocking and emits tracer plus impact descriptors with lethal marking; knife stab traces use unlimited negative clip and three angled traces without tracer; grenade-family throws use loaded muzzle_velocity, matching physics definitions, authored explosion extras and fragment count with ballistic collision, smoke, blast damage and AI event dispatch; proximity mines use loaded arming/countdown/activate/explosion extras and the weapon damage factor, arm then trigger on nearby player/AI and detonate after countdown; direct-flight missiles resolve Missile - Model against TASKTYPE_MISSILE physics metadata, require MISSILE_TYPE_MISSILE_DIRECT guidance, fly with loaded muzzle_velocity/effective range, smoke and collision/range detonation; medipack restores the authored per-round health fraction; non-direct missile modes and binocular metadata do not fall through to hitscan. World GunPickup/AmmoPickup tasks resolve against loaded definitions, check the recovered 2867.2 raw-unit minimum radius and 1 m vertical delta each update, grant owned weapons or add one loaded magazine of calibre-matched reserve ammo for already-owned weapons, add authored ammo amounts within inventory limits, and update flow isPickedUp state while resetting on retry/restart. Player grenade fuse, mine placement-overlap/ownership policy, missile speed scaling/explosion radius/fragment fallback, duplicate-pickup ammo amount, pickup sounds/notifications/pickup lock, switch timing/animation, deeper view-model effects and full combat presentation remain provisional.",
 ]
 
 [[capability]]

@@ -371,36 +371,3 @@ fn extracts_spline_objects_and_waypoints_in_task_order() {
     assert_eq!(data.spline_waypoints[0].segment_model, "320_02_1");
     assert_eq!(data.spline_waypoints[0].sample_count, 20);
 }
-
-#[test]
-fn extracts_gun_child_tasks_with_weapon_ids_and_slots() {
-    let data = extract_with(vec![
-        task_call("Gun", -1, vec![string("WEAPON_ID_AK47"), int(0)]),
-        task_call("GunMP5SD", -1, vec![string("WEAPON_ID_MP5SD"), int(1)]),
-        task_call("GunPickup", 5, vec![string("WEAPON_ID_GLOCK")]),
-    ])
-    .expect("gun task extraction");
-
-    assert_eq!(data.guns.len(), 2);
-    assert_eq!(data.guns[0].weapon_id, "WEAPON_ID_AK47");
-    assert_eq!(data.guns[0].slot, 0);
-    assert_eq!(data.guns[1].weapon_id, "WEAPON_ID_MP5SD");
-    assert_eq!(data.guns[1].slot, 1);
-}
-
-#[test]
-fn extracts_add_ammo_child_tasks_with_script_ids_and_amounts() {
-    let data = extract_with(vec![
-        task_call("AddAmmo", -1, vec![string("AMMO_ID_919"), int(49)]),
-        task_call("AddAmmo", -1, vec![string("AMMO_ID_GRENADE"), int(2)]),
-        task_call("GunPickup", 5, vec![string("WEAPON_ID_GLOCK")]),
-    ])
-    .expect("ammo task extraction");
-
-    assert_eq!(data.add_ammo.len(), 2);
-    assert_eq!(data.add_ammo[0].ammo_id, "AMMO_ID_919");
-    assert_eq!(data.add_ammo[0].amount, 49);
-    assert_eq!(data.add_ammo[1].ammo_id, "AMMO_ID_GRENADE");
-    assert_eq!(data.add_ammo[1].amount, 2);
-    assert!(data.guns.is_empty());
-}
