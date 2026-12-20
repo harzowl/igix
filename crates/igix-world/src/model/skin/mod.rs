@@ -4,13 +4,18 @@ mod binding;
 mod iff;
 mod parse;
 mod pose;
+mod root;
+mod tracks;
 
 #[cfg(test)]
 mod tests;
 
 use std::collections::HashMap;
 
+use crate::error::WorldError;
+
 pub(crate) use parse::load_animation_set;
+pub(crate) use root::{clip_local_time, collect_clip_events};
 
 #[cfg(test)]
 pub(crate) use parse::parse_animation_set;
@@ -25,8 +30,29 @@ const MAX_BONES: usize = 1024;
 /// Maximum rotation tracks parsed for one animation clip.
 const MAX_CLIP_ROTATIONS: usize = 4096;
 
-/// Fixed stride of one rotation key: quaternion, time and two tangents.
+/// Maximum root translation keys parsed for one animation clip.
+const MAX_CLIP_ROOT_KEYS: usize = 4096;
+
+/// Maximum event entries parsed for one animation clip.
+const MAX_CLIP_EVENTS: usize = 4096;
+
+/// Fixed stride of one multi-key rotation record in bytes.
 const ROTATION_KEY_STRIDE: usize = 52;
+
+/// Minimal stride of a single-key rotation record without auxiliary blocks.
+const SINGLE_ROTATION_KEY_STRIDE: usize = 20;
+
+/// Fixed stride of one multi-key root translation record in bytes.
+const ROOT_KEY_STRIDE: usize = 40;
+
+/// Minimal stride of a single-key root translation record without tangents.
+const SINGLE_ROOT_KEY_STRIDE: usize = 16;
+
+/// Fixed stride of one clip event record in bytes.
+const EVENT_STRIDE: usize = 24;
+
+/// Retail clip, rotation-key and root-key time units per second.
+const TIME_UNITS_PER_SECOND: f32 = 4800.0;
 
 /// Raw-space three-dimensional offset or vector used inside skeleton data.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -41,6 +67,22 @@ pub(crate) struct RawVector {
     pub(crate) z: f32,
 }
 
+/// Raw four-component vector preserved from auxiliary key blocks.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub(crate) struct RawQuaternion {
+    /// First stored raw component.
+    pub(crate) x: f32,
+
+    /// Second stored raw component.
+    pub(crate) y: f32,
+
+    /// Third stored raw component.
+    pub(crate) z: f32,
+
+    /// Fourth stored raw component.
+    pub(crate) w: f32,
+}
+
 /// One stored local rotation key sampled at a clip time in seconds.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct RotationKey {
@@ -49,6 +91,12 @@ pub(crate) struct RotationKey {
 
     /// Key time in seconds from the start of the clip.
     pub(crate) time: f32,
+
+    /// First auxiliary sixteen-byte block preserved from the record.
+    pub(crate) auxiliary_first: RawQuaternion,
+
+    /// Second auxiliary sixteen-byte block preserved from the record.
+    pub(crate) auxiliary_second: RawQuaternion,
 }
 
 /// One bone's sampled local rotation keys in file order.
@@ -58,7 +106,39 @@ pub(crate) struct RotationTrack {
     pub(crate) keys: Vec<RotationKey>,
 }
 
-/// One parsed animation clip with its duration, loop flag and bone tracks.
+/// One clip-level root translation key in raw model units.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub(crate) struct RootKey {
+    /// Root translation at the key time in raw model units.
+    pub(crate) position: RawVector,
+
+    /// Key time in seconds from the start of the clip.
+    pub(crate) time: f32,
+
+    /// Outgoing Hermite tangent triple stored first in the record.
+    pub(crate) outgoing_tangent: RawVector,
+
+    /// Incoming Hermite tangent triple stored second in the record.
+    pub(crate) incoming_tangent: RawVector,
+}
+
+/// One timestamped clip event with trigger id and local offset payload.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct AnimationEvent {
+    /// Numeric animation trigger identifier.
+    pub(crate) trigger_id: i32,
+
+    /// Reserved flag word preserved from the event record.
+    pub(crate) reserved: u32,
+
+    /// Event timestamp in seconds from the start of the clip.
+    pub(crate) time: f32,
+
+    /// Local event offset in raw model units.
+    pub(crate) offset: RawVector,
+}
+
+/// One parsed animation clip with root track, rotations and events.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct AnimationClip {
     /// Clip duration in seconds.
@@ -67,11 +147,17 @@ pub(crate) struct AnimationClip {
     /// Whether the clip is marked cyclic by its header flag.
     pub(crate) cyclic: bool,
 
+    /// Clip-level root translation keys in file order.
+    pub(crate) root_keys: Vec<RootKey>,
+
     /// Per-bone local rotation tracks in skeleton bone order.
     pub(crate) tracks: Vec<RotationTrack>,
+
+    /// Timestamped animation events in file order.
+    pub(crate) events: Vec<AnimationEvent>,
 }
 
-/// Parsed animation set skeleton and full rotation tracks keyed by clip id.
+/// Parsed animation set skeleton, root, rotation and event data keyed by clip id.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct AnimationSet {
     /// Skeleton identifier stored by `BOSH`.
@@ -154,4 +240,9 @@ struct ParsedClip {
 
     /// Parsed clip payload.
     clip: AnimationClip,
+}
+
+/// Builds one format failure with an offset inside the animation set.
+pub(super) fn format_error(input: &str, offset: usize, reason: impl Into<String>) -> WorldError {
+    WorldError::format(input, Some(offset), reason)
 }

@@ -1,4 +1,4 @@
-//! EA IFF animation-set skeleton and full keyframe track parsing.
+//! EA IFF animation-set skeleton and clip orchestration.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -7,21 +7,15 @@ use igix_assets::ResourceStore;
 
 use crate::error::{WorldError, WorldErrorKind};
 
-use super::iff::{IffChunk, parse_iff, read_f32_le, read_i32_le};
-use crate::geometry::SceneRotation;
-
+use super::iff::{IffChunk, parse_iff, read_i32_le};
+use super::tracks::{
+    parse_clip_header, parse_events, parse_root_track, parse_rotation_track, read_raw_vector,
+};
 use super::{
-    AnimationClip, AnimationSet, MAX_BONES, MAX_CLIP_ROTATIONS, ParsedClip, ROTATION_KEY_STRIDE,
-    RawVector, RotationKey, RotationTrack, SkeletonParts,
+    AnimationClip, AnimationSet, MAX_BONES, ParsedClip, RawVector, SkeletonParts, format_error,
 };
 
-/// Converts stored clip and key times from milliseconds into seconds.
-const TIME_MILLISECONDS_PER_SECOND: f32 = 1000.0;
-
-/// High bit of the `BOAH` flags word marking a cyclic clip.
-const CYCLIC_CLIP_FLAG: u32 = 0x8000_0000;
-
-/// Parses one EA IFF animation set with all rotation keyframes.
+/// Parses one EA IFF animation set with root tracks, rotations and events.
 pub(crate) fn parse_animation_set(bytes: &[u8], input: &str) -> Result<AnimationSet, WorldError> {
     let chunks = parse_iff(bytes).map_err(|error| format_parse(input, error))?;
     let root = chunks
@@ -172,15 +166,6 @@ fn parse_parents(payload: &[u8], bone_count: usize, input: &str) -> Result<Vec<i
     Ok(parents)
 }
 
-/// Decodes one raw-unit float triple starting at a byte offset.
-fn read_raw_vector(payload: &[u8], offset: usize) -> RawVector {
-    RawVector {
-        x: read_f32_le(payload, offset).unwrap_or_default(),
-        y: read_f32_le(payload, offset + 4).unwrap_or_default(),
-        z: read_f32_le(payload, offset + 8).unwrap_or_default(),
-    }
-}
-
 /// Decodes raw-unit rest translation triples for every bone.
 fn parse_rest_translations(payload: &[u8], bone_count: usize) -> Vec<RawVector> {
     (0..bone_count)
@@ -188,7 +173,7 @@ fn parse_rest_translations(payload: &[u8], bone_count: usize) -> Vec<RawVector> 
         .collect()
 }
 
-/// Parses all animation groups and keeps each clip's complete rotation tracks.
+/// Parses all animation groups and keeps each clip's full tracks and events.
 fn parse_clips(
     list: &IffChunk<'_>,
     bone_count: usize,
@@ -215,19 +200,7 @@ fn parse_clips(
     Ok(clips)
 }
 
-/// Decoded `BOAH` fields used to build one animation clip.
-struct ClipHeader {
-    /// Clip duration in seconds.
-    duration: f32,
-
-    /// Whether the header flags mark the clip cyclic.
-    cyclic: bool,
-
-    /// Animation identifier stored by the header.
-    id: i32,
-}
-
-/// Parses one `BOAN` animation group's duration, flags and bone rotation tracks.
+/// Parses one `BOAN` animation group's header, root, rotation and event data.
 fn parse_clip(
     animation: &IffChunk<'_>,
     bone_count: usize,
@@ -265,114 +238,22 @@ fn parse_clip(
         )?);
     }
 
+    let root_keys = parse_root_track(animation, header.id, input)?;
+    let events = parse_events(animation, header.id, input)?;
+
     Ok(ParsedClip {
         id: header.id,
         clip: AnimationClip {
             duration: header.duration,
             cyclic: header.cyclic,
+            root_keys,
             tracks,
+            events,
         },
     })
-}
-
-/// Reads and validates one `BOAH` clip header.
-fn parse_clip_header(header: &IffChunk<'_>, input: &str) -> Result<ClipHeader, WorldError> {
-    if header.payload().len() < 12 {
-        return Err(format_error(
-            input,
-            0,
-            "BOAH header is shorter than twelve bytes",
-        ));
-    }
-
-    let duration_ms = read_f32_le(header.payload(), 0).unwrap_or_default();
-    let flags = read_i32_le(header.payload(), 4).unwrap_or_default() as u32;
-    let id = read_i32_le(header.payload(), 8).unwrap_or_default();
-
-    if id < 0 {
-        return Err(format_error(
-            input,
-            8,
-            format!("animation clip id {id} is negative"),
-        ));
-    }
-
-    Ok(ClipHeader {
-        duration: (duration_ms / TIME_MILLISECONDS_PER_SECOND).max(0.0),
-        cyclic: flags & CYCLIC_CLIP_FLAG != 0,
-        id,
-    })
-}
-
-/// Decodes all rotation keys of one bone track.
-fn parse_rotation_track(
-    header: &IffChunk<'_>,
-    data: &IffChunk<'_>,
-    clip_id: i32,
-    bone: usize,
-    input: &str,
-) -> Result<RotationTrack, WorldError> {
-    if header.payload().len() < 4 {
-        return Err(format_error(
-            input,
-            0,
-            "BORH track header is shorter than four bytes",
-        ));
-    }
-
-    let key_count = read_i32_le(header.payload(), 0).unwrap_or_default();
-
-    if !(0..=MAX_CLIP_ROTATIONS as i32).contains(&key_count) {
-        return Err(format_error(
-            input,
-            0,
-            format!("animation {clip_id} bone {bone} declares {key_count} rotation keys"),
-        ));
-    }
-
-    if key_count == 0 {
-        return Ok(RotationTrack { keys: Vec::new() });
-    }
-
-    let required = (key_count as usize).saturating_mul(ROTATION_KEY_STRIDE);
-
-    if data.payload().len() < required {
-        return Err(format_error(
-            input,
-            0,
-            format!("animation {clip_id} bone {bone} rotation data is shorter than its keys"),
-        ));
-    }
-
-    let keys = (0..key_count as usize)
-        .map(|key| parse_rotation_key(data.payload(), key))
-        .collect();
-
-    Ok(RotationTrack { keys })
-}
-
-/// Decodes one 52-byte rotation key with its stored time.
-fn parse_rotation_key(payload: &[u8], key: usize) -> RotationKey {
-    let offset = key * ROTATION_KEY_STRIDE;
-    let vector = read_raw_vector(payload, offset);
-
-    RotationKey {
-        rotation: SceneRotation {
-            x: vector.x,
-            y: vector.y,
-            z: vector.z,
-            w: read_f32_le(payload, offset + 12).unwrap_or_default(),
-        },
-        time: read_f32_le(payload, offset + 16).unwrap_or_default() / TIME_MILLISECONDS_PER_SECOND,
-    }
 }
 
 /// Maps one internal parse error into a world format failure.
 fn format_parse(input: &str, error: super::iff::SkinParseError) -> WorldError {
     WorldError::format(input, Some(error.offset), error.reason)
-}
-
-/// Builds one format failure with an offset inside the animation set.
-fn format_error(input: &str, offset: usize, reason: impl Into<String>) -> WorldError {
-    WorldError::format(input, Some(offset), reason)
 }

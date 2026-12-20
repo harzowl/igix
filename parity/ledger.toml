@@ -825,6 +825,8 @@ implementation = [
   "crates/igix-world/src/model/skin/mod.rs",
   "crates/igix-world/src/model/skin/iff.rs",
   "crates/igix-world/src/model/skin/parse.rs",
+  "crates/igix-world/src/model/skin/tracks.rs",
+  "crates/igix-world/src/model/skin/root.rs",
   "crates/igix-world/src/model/skin/pose.rs",
   "crates/igix-world/src/model/skin/binding.rs",
   "crates/igix-world/src/dynamics/mod.rs",
@@ -850,6 +852,9 @@ tests = [
   { tier = "unit", reference = "crates/igix-world/src/static_objects/train/tests/mod.rs::consist_plan_advances_with_throttle_and_updates_couplers" },
   { tier = "unit", reference = "crates/igix-world/src/model/skin/tests/mod.rs::parses_skeleton_clip_and_skins_base_and_extra_influences" },
   { tier = "unit", reference = "crates/igix-world/src/model/skin/tests/mod.rs::samples_multiple_keys_over_clip_seconds_for_runtime_poses" },
+  { tier = "unit", reference = "crates/igix-world/src/model/skin/tests/mod.rs::parses_root_track_events_and_samples_hermite_translation" },
+  { tier = "unit", reference = "crates/igix-world/src/model/skin/tests/mod.rs::root_motion_offsets_skinned_root_bone" },
+  { tier = "unit", reference = "crates/igix-world/src/model/skin/tests/mod.rs::event_collection_matches_forward_and_reverse_boundaries" },
   { tier = "unit", reference = "crates/igix-world/src/model/skin/tests/mod.rs::rejects_non_iff_animation_sets" },
   { tier = "unit", reference = "crates/igix-world/src/model/grounding/tests/mod.rs::grounds_character_on_floor_within_probe" },
   { tier = "unit", reference = "crates/igix-world/src/model/grounding/tests/mod.rs::keeps_authored_feet_when_no_support_is_in_range" },
@@ -867,13 +872,14 @@ tests = [
   { tier = "corpus", reference = "crates/igix-world/tests/static_model_families.rs::level14_renders_female_soldiers_gun_holders_and_car" },
   { tier = "corpus", reference = "crates/igix-world/tests/dynamics.rs::level1_animates_characters_and_trains" },
   { tier = "corpus", reference = "crates/igix-world/tests/dynamics.rs::level3_rotates_objects_moves_vehicles_and_varies_character_poses" },
+  { tier = "corpus", reference = "crates/igix-world/src/model/skin/tests/mod.rs::retail_animation_sets_match_measured_clip_root_and_event_counts" },
   { tier = "corpus", reference = "crates/igix-world/tests/dynamics.rs::level14_turrets_track_viewer_and_stationary_characters_look_aim" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::location0_all_levels_load_static_worlds" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_scene_matches_typed_mission_records_and_is_deterministic" },
   { tier = "corpus", reference = "crates/igix-render/tests/corpus.rs::level1_render_scene_plan_matches_world_invariants" },
 ]
 provisional_notes = [
-  "Additional static model families place initial models with empty or placeholder model stems skipped, using AlarmLight's off-state model and Cabinet's single vertical angle; primary building, rigid-object and door placements also skip empty or placeholder stems, and a legacy leading s model alias falls back to the stripped MTP mapping when present. Character, vehicle, rotating-object, turret and train families place authored records from task fields; format-1 characters parse complete common/anims rotation key tracks, retain raw skin bindings, evaluate per-placement skeleton and stand-clip bindings at runtime with support probing within half a metre above through four metres below the authored position to rest the skinned lowest point on it, fall back to the authored height, and apply closed-form walk/run patrol and stationary look-aim behavior. Stationary and AI gun holders track the viewer inside authored sideways limits, rotating objects integrate angular velocity and acceleration, thrusting vehicles advance along their forward axis, and train consists integrate original thrust and thrust step to maximum speed along sampled SplineObj Hermite polylines with signed MVTX coupler walking, pivot, flip and metre displacements updated per frame. Missing MTP mappings for the newer families stay unrendered, while primary and older families keep failing closed. They join task-tree .olm bindings and per-vertex terrain-lightmap fallback lighting. Static spline segments use continuous Hermite sampling with waypoint Euler frames and fallback segment-model reuse; unbound placements bake per-vertex terrain-lightmap display lighting so shared meshes stay continuous; dynamic deformation, waypoint marker display, inner-curve sample discretisation, interactive state changes and exact spline roll parity remain provisional.",
+  "Additional static model families place initial models with empty or placeholder model stems skipped, using AlarmLight's off-state model and Cabinet's single vertical angle; primary building, rigid-object and door placements also skip empty or placeholder stems, and a legacy leading s model alias falls back to the stripped MTP mapping when present. Character, vehicle, rotating-object, turret and train families place authored records from task fields; format-1 characters parse complete common/anims rotation key tracks, clip root translation keys, auxiliary rotation blocks and event records on the 4800 units/second time base, retain raw skin bindings, evaluate per-placement skeleton, root-translation and stand-clip bindings at runtime with support probing within half a metre above through four metres below the authored position to rest the skinned lowest point on it, fall back to the authored height, and apply closed-form walk/run patrol and stationary look-aim behavior. Stationary and AI gun holders track the viewer inside authored sideways limits, rotating objects integrate angular velocity and acceleration, thrusting vehicles advance along their forward axis, and train consists integrate original thrust and thrust step to maximum speed along sampled SplineObj Hermite polylines with signed MVTX coupler walking, pivot, flip and metre displacements updated per frame. Missing MTP mappings for the newer families stay unrendered, while primary and older families keep failing closed. They join task-tree .olm bindings and per-vertex terrain-lightmap fallback lighting. Static spline segments use continuous Hermite sampling with waypoint Euler frames and fallback segment-model reuse; unbound placements bake per-vertex terrain-lightmap display lighting so shared meshes stay continuous; dynamic deformation, waypoint marker display, inner-curve sample discretisation, interactive state changes and exact spline roll parity remain provisional.",
 ]
 
 [[capability]]
@@ -1251,6 +1257,8 @@ implementation = [
   "crates/igix-world/src/dynamics/sample.rs",
   "crates/igix-world/src/model/skin/mod.rs",
   "crates/igix-world/src/model/skin/parse.rs",
+  "crates/igix-world/src/model/skin/tracks.rs",
+  "crates/igix-world/src/model/skin/root.rs",
   "crates/igix-world/src/model/skin/pose.rs",
   "crates/igix-world/src/model/skin/binding.rs",
   "crates/igix-world/src/static_objects/train/plan.rs",
@@ -1261,6 +1269,10 @@ implementation = [
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-world/src/model/skin/tests/mod.rs::samples_multiple_keys_over_clip_seconds_for_runtime_poses" },
+  { tier = "unit", reference = "crates/igix-world/src/model/skin/tests/mod.rs::parses_root_track_events_and_samples_hermite_translation" },
+  { tier = "unit", reference = "crates/igix-world/src/model/skin/tests/mod.rs::root_motion_offsets_skinned_root_bone" },
+  { tier = "unit", reference = "crates/igix-world/src/model/skin/tests/mod.rs::event_collection_matches_forward_and_reverse_boundaries" },
+  { tier = "unit", reference = "crates/igix-world/src/dynamics/tests.rs::sample_interval_emits_character_clip_events_at_transformed_offsets" },
   { tier = "unit", reference = "crates/igix-world/src/static_objects/train/tests/mod.rs::consist_plan_advances_with_throttle_and_updates_couplers" },
   { tier = "unit", reference = "crates/igix-world/src/dynamics/tests.rs::look_aim_turns_stationary_character_toward_viewer" },
   { tier = "unit", reference = "crates/igix-world/src/dynamics/tests.rs::patrol_moves_forward_turns_and_returns_without_jump" },
@@ -1269,11 +1281,12 @@ tests = [
   { tier = "unit", reference = "crates/igix-world/src/dynamics/tests.rs::turret_clamps_yaw_to_its_sideways_limit" },
   { tier = "corpus", reference = "crates/igix-world/tests/dynamics.rs::level1_animates_characters_and_trains" },
   { tier = "corpus", reference = "crates/igix-world/tests/dynamics.rs::level3_rotates_objects_moves_vehicles_and_varies_character_poses" },
+  { tier = "corpus", reference = "crates/igix-world/src/model/skin/tests/mod.rs::retail_animation_sets_match_measured_clip_root_and_event_counts" },
   { tier = "corpus", reference = "crates/igix-world/tests/dynamics.rs::level14_turrets_track_viewer_and_stationary_characters_look_aim" },
   { tier = "corpus", reference = "crates/igix-render/src/tests/dynamic_scene.rs::dynamic_scene_updates_character_vertices_and_train_transforms" },
 ]
 provisional_notes = [
-  "Rotation tracks sample nearest key spans with shortest-path quaternion interpolation and cyclic wrap or clamped one-shot endpoints, and characters resolve a moving cyclic fallback when the authored stand clip is absent. Patrol movement uses closed-form ping-pong travel along the authored forward axis from descendant walk/run commands and AI markers; stationary soldiers, gun holders and turrets track the viewer, thrusting vehicles advance along their forward axis, rotating objects integrate angular velocity with linear acceleration, and train consists integrate throttle to maximum speed with per-frame MVTX coupler walking. Exact retail target selection, collision, scripted events and rail/coupler feel remain provisional.",
+  "Rotation and root tracks use the 4800 units/second time base, shortest-path quaternion interpolation, Hermite root translation, cyclic wrap or clamped one-shot endpoints, root translation applied to the skinned root bone, and interval event collection with render-local offset descriptors; auxiliary rotation blocks are preserved raw for future stereo/tangent blending. Characters resolve a moving cyclic fallback when the authored stand clip is absent. Patrol movement uses closed-form ping-pong travel along the authored forward axis from descendant walk/run commands and AI markers; stationary soldiers, gun holders and turrets track the viewer, thrusting vehicles advance along their forward axis, rotating objects integrate angular velocity with linear acceleration, and train consists integrate throttle to maximum speed with per-frame MVTX coupler walking. Exact retail target selection, collision, event-triggered effects/audio and rail/coupler feel remain provisional.",
 ]
 
 [[capability]]
@@ -2002,7 +2015,7 @@ tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/systems.rs::animation_channels_blend_and_mechanisms_interpolate" },
 ]
 provisional_notes = [
-  "Animation state tables are runtime foundations; BOBJ root-track/aux data and six-tick exact pose blending remain provisional.",
+  "Animation state tables are runtime foundations; BOBJ root-track, auxiliary and event data now feed world animation sampling, while six-tick actor state-table blending and event-triggered gameplay handlers remain provisional.",
 ]
 
 [[capability]]
