@@ -1,0 +1,284 @@
+//! Typed mission gameplay projection tests.
+
+use igix_mission::{MissionData, extract_manifest};
+use igix_qvm::{CallbackKind, RecordedCall};
+
+use crate::GameplayErrorKind;
+use crate::mission::{
+    GameplayFieldValue, GameplayTaskFamily, MissionGameplayData, project_mission_gameplay,
+};
+use crate::tests::fixtures::{
+    FixtureArg, declaration_args, float, int, manifest_args, recorded, symbol, task_new_args, text,
+};
+
+fn call(callback: CallbackKind, args: &[FixtureArg]) -> RecordedCall {
+    recorded(callback, args)
+}
+
+fn declare(type_name: &str, fields: &[(&str, &str)]) -> RecordedCall {
+    call(
+        CallbackKind::TaskDeclareParameters,
+        &declaration_args(type_name, fields),
+    )
+}
+
+fn mission_with(calls: &[RecordedCall]) -> MissionData {
+    MissionData::extract(calls).expect("extract mission")
+}
+
+fn trigger_declarations() -> Vec<RecordedCall> {
+    vec![
+        declare(
+            "AreaActivate",
+            &[
+                ("Position", "ObjectPos"),
+                ("Radius", "Real32"),
+                ("Expression", "VarString"),
+            ],
+        ),
+        declare(
+            "GunPickup",
+            &[
+                ("Position", "ObjectPos"),
+                ("ID", "Int32"),
+                ("Model", "String16"),
+            ],
+        ),
+        declare("Smoke", &[("Position", "ObjectPos"), ("Count", "Int32")]),
+        declare(
+            "PatrolPathCommand",
+            &[("Command", "Int32"), ("Command Parameter", "Int32")],
+        ),
+        declare("HumanAI", &[("AI Type", "String16"), ("Graph ID", "Int32")]),
+    ]
+}
+
+fn object_declarations() -> Vec<RecordedCall> {
+    vec![
+        declare("Vehicle", &[("Model", "String16")]),
+        declare(
+            "StationaryGun",
+            &[
+                ("Position", "ObjectPos"),
+                ("Orientation", "Real32x9"),
+                ("Holder model", "String16"),
+                ("Weapon ID", "String16"),
+                ("Max up angle", "Real32"),
+                ("Max down angle", "Real32"),
+                ("Max sideways angle", "Real32"),
+                ("Ammo", "Int32"),
+            ],
+        ),
+        declare("AnimTask", &[("Clip", "Int32"), ("Enabled", "bool8")]),
+        declare(
+            "ConditionalSound",
+            &[("Condition", "VarString"), ("Definition", "String16")],
+        ),
+        declare(
+            "Building",
+            &[
+                ("Position", "ObjectPos"),
+                ("Orientation", "Real32x9"),
+                ("Model", "String16"),
+            ],
+        ),
+    ]
+}
+
+fn trigger_task_calls() -> Vec<RecordedCall> {
+    vec![
+        call(
+            CallbackKind::TaskNew,
+            &task_new_args(
+                1,
+                "AreaActivate",
+                &[
+                    int(1),
+                    int(2),
+                    int(3),
+                    float(5.0),
+                    text("AreaActivate_1.nActive > 0"),
+                ],
+            ),
+        ),
+        call(
+            CallbackKind::TaskNew,
+            &task_new_args(
+                2,
+                "GunPickup",
+                &[
+                    float(4.0),
+                    float(5.0),
+                    float(6.0),
+                    symbol("WEAPON_ID_GLOCK"),
+                    text("117_01_1"),
+                ],
+            ),
+        ),
+        call(
+            CallbackKind::TaskNew,
+            &task_new_args(3, "Smoke", &[float(1.0), float(2.0), float(3.0), int(8)]),
+        ),
+        call(CallbackKind::TaskNew, &task_new_args(4, "PatrolPath", &[])),
+        call(
+            CallbackKind::TaskNew,
+            &task_new_args(5, "PatrolPathCommand", &[int(0), int(41)]),
+        ),
+        call(
+            CallbackKind::TaskNew,
+            &task_new_args(6, "HumanAI", &[text("AITYPE_PATROL_AK"), int(12)]),
+        ),
+    ]
+}
+
+fn object_task_calls() -> Vec<RecordedCall> {
+    vec![
+        call(
+            CallbackKind::TaskNew,
+            &task_new_args(7, "Vehicle", &[text("car_model")]),
+        ),
+        call(
+            CallbackKind::TaskNew,
+            &task_new_args(
+                8,
+                "StationaryGun",
+                &[
+                    float(1.0),
+                    float(2.0),
+                    float(3.0),
+                    float(0.0),
+                    float(0.0),
+                    float(0.0),
+                    text("holder"),
+                    text("WEAPON_ID_M2HB"),
+                    float(45.0),
+                    float(30.0),
+                    float(180.0),
+                    int(10000),
+                ],
+            ),
+        ),
+        call(
+            CallbackKind::TaskNew,
+            &task_new_args(9, "AnimTask", &[int(12), symbol("TRUE")]),
+        ),
+        call(
+            CallbackKind::TaskNew,
+            &task_new_args(
+                10,
+                "ConditionalSound",
+                &[text("AlarmControl_1.isAlarm"), text("alarmsystem_working")],
+            ),
+        ),
+        call(
+            CallbackKind::TaskNew,
+            &task_new_args(
+                11,
+                "Building",
+                &[
+                    float(10.0),
+                    float(20.0),
+                    float(30.0),
+                    float(0.0),
+                    float(0.0),
+                    float(0.0),
+                    text("building_model"),
+                ],
+            ),
+        ),
+    ]
+}
+
+fn sample_calls() -> Vec<RecordedCall> {
+    let mut calls = vec![call(CallbackKind::DefineMission, &manifest_args())];
+
+    calls.extend(trigger_declarations());
+    calls.extend(object_declarations());
+    calls.extend(trigger_task_calls());
+    calls.extend(object_task_calls());
+
+    calls
+}
+
+fn assert_family_counts(projected: &MissionGameplayData) {
+    let expected = [
+        (GameplayTaskFamily::Trigger, 1),
+        (GameplayTaskFamily::Pickup, 1),
+        (GameplayTaskFamily::Effect, 1),
+        (GameplayTaskFamily::Patrol, 2),
+        (GameplayTaskFamily::Ai, 1),
+        (GameplayTaskFamily::Vehicle, 1),
+        (GameplayTaskFamily::StationaryGun, 1),
+        (GameplayTaskFamily::Animation, 1),
+        (GameplayTaskFamily::Audio, 1),
+        (GameplayTaskFamily::Object, 1),
+    ];
+
+    for (family, count) in expected {
+        assert_eq!(projected.tasks_in(family).count(), count, "{family:?}");
+    }
+}
+
+#[test]
+fn mission_projection_preserves_typed_fields_and_classifies_families() {
+    let data = mission_with(&sample_calls());
+    let projected = project_mission_gameplay(&data).expect("project gameplay");
+
+    assert_eq!(projected.tasks.len(), data.raw_tasks.len());
+    assert_family_counts(&projected);
+
+    let trigger = projected.tasks[0].field("Expression").expect("expression");
+
+    assert_eq!(
+        trigger.value,
+        GameplayFieldValue::Expression {
+            source: "AreaActivate_1.nActive > 0".to_owned()
+        }
+    );
+
+    let pickup = projected.tasks[1].field("ID").expect("pickup id");
+
+    assert_eq!(
+        pickup.value,
+        GameplayFieldValue::Symbol {
+            name: "WEAPON_ID_GLOCK".to_owned()
+        }
+    );
+
+    let smoke = projected.tasks[2].field("Position").expect("position");
+
+    assert!(matches!(smoke.value, GameplayFieldValue::Position { .. }));
+}
+
+#[test]
+fn malformed_declared_tasks_fail_closed() {
+    let mut calls = vec![
+        call(CallbackKind::DefineMission, &manifest_args()),
+        declare("Smoke", &[("Position", "ObjectPos"), ("Count", "Int32")]),
+        call(
+            CallbackKind::TaskNew,
+            &task_new_args(1, "Smoke", &[float(1.0), float(2.0), float(3.0)]),
+        ),
+    ];
+    let data = mission_with(&calls);
+    let error = project_mission_gameplay(&data).expect_err("missing count");
+
+    assert_eq!(error.kind(), GameplayErrorKind::MalformedCallback);
+
+    calls.pop();
+    calls.push(call(
+        CallbackKind::TaskNew,
+        &task_new_args(
+            1,
+            "Smoke",
+            &[float(1.0), float(2.0), float(3.0), text("bad-count")],
+        ),
+    ));
+
+    let data = mission_with(&calls);
+    let error = project_mission_gameplay(&data).expect_err("bad count type");
+
+    assert_eq!(error.kind(), GameplayErrorKind::InvalidValue);
+
+    let _ = extract_manifest(&calls);
+}

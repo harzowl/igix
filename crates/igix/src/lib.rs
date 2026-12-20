@@ -12,6 +12,9 @@ pub use igix_assets as assets;
 /// Shared domain primitives and boundary diagnostic vocabulary.
 pub use igix_core as core;
 
+/// Bevy-free retail gameplay definitions and typed mission gameplay projections.
+pub use igix_gameplay as gameplay;
+
 /// Typed mission manifest, placements, terrain tables, sky and lighting.
 pub use igix_mission as mission;
 

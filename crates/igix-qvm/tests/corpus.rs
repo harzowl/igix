@@ -46,6 +46,7 @@ fn all_14_bootstrap_scripts_run_with_aggregate_callback_counts() {
             CallbackKind::CreateTerrainTileMap => 3,
             CallbackKind::CreateTerrainMaterial => 4,
             CallbackKind::DefineMagicObj => 5,
+            _ => continue,
         };
 
         counts[slot] += 1;

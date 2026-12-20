@@ -16,6 +16,7 @@ igix-formats-mef = { version = "0.1.0", path = "../igix-formats-mef" }
 igix-formats-mtp = { version = "0.1.0", path = "../igix-formats-mtp" }
 igix-formats-qvm = { version = "0.1.0", path = "../igix-formats-qvm" }
 igix-formats-terrain = { version = "0.1.0", path = "../igix-formats-terrain" }
+igix-gameplay = { version = "0.1.0", path = "../igix-gameplay" }
 igix-host = { version = "0.1.0", path = "../igix-host" }
 igix-mission = { version = "0.1.0", path = "../igix-mission" }
 igix-qvm = { version = "0.1.0", path = "../igix-qvm" }

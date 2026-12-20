@@ -1,0 +1,29 @@
+# Gameplay definitions and typed mission data
+
+`igix-gameplay` is the Bevy-free data layer between script execution and gameplay runtime systems. It loads retail definition scripts through the QVM recording host and projects mission task records using their `Task_DeclareParameters` declarations.
+
+## Definition loading
+
+`load_gameplay_definitions(root)` runs the retail scripts in startup order:
+
+1. `weapons/*/weapon.qvm` baseline `DefineWeaponType` records and their script constants.
+2. `ammo/*/ammo.qvm` `DefineAmmoType` records with calibre keys, colours, tracer flag, pickup model and script constants.
+3. `humanplayer/humanplayer.qvm` general tuning, ordered weapon cycle, nine weapon categories and reserve limits.
+4. `material/material.qvm` `SetActiveMaterial`/`DefineQMaterial`/`DefineGameMaterial` active material records, including six QMaterial components and both surface impact blocks.
+5. `weapons/weaponconfig.qvm` 50-field `WeaponConfig` task records plus direct `TagItemReal32`/`TagItemString16`/`TagItemInt32` children; final values override the matching seeds while `weapon_seeds` preserves baseline values and source paths.
+6. `common/sounds/sounds.qvm` `DefineGroup`, `DefineSound`, `DefineGraph` and `DefineTriggerOnce` callbacks assembled into ordered declaration-tree definitions.
+
+`load_sound_definitions(root, logical_path)` parses another sound script, and `load_mission_sound_definitions(root, level_resource_path)` decodes an optional mission `sounds/sounds.qvm`. Symbol constants such as `WEAPON_ID_*` and `AMMO_ID_*` resolve through the loaded catalogs; unknown symbols, wrong arity, malformed values and duplicate ids fail with structured `GameplayError` categories.
+
+## Typed mission gameplay projection
+
+`project_mission_gameplay(&MissionData)` maps every raw `Task_New` to a `GameplayTaskRecord`:
+
+- Records carry task header metadata, type name, `GameplayTaskFamily` (`MissionFlow`, `Trigger`, `Pickup`, `Effect`, `Ai`, `Patrol`, `Object`, `Vehicle`, `StationaryGun`, `Animation`, `Audio`, `Other`), declared fields and trailing values.
+- Declared fields are consumed by width (`ObjectPos`, `RGB`, `Real32x9`, `Real32x3`, `Real64x3` consume three values; scalar/string types consume one) and converted to typed `GameplayFieldValue` variants while keeping raw `DataValue` snapshots in every field.
+- `VarString` expressions keep their exact source text; enum constants remain `Symbol` values; undeclared tasks preserve raw trailing arguments rather than inventing fields.
+- Missing declared values, conflicting declarations and value/type mismatches fail closed with input and script PC diagnostics.
+
+## Tests
+
+Unit tests cover definition extraction, override precedence, named extras, sound groups/catalogs, player symbol resolution, typed mission fields and fail-closed malformed input. Opt-in `#[ignore]` corpus tests check measured counts for 24 weapons/seeds, 14 ammo records, 24 materials, 18 cycle entries, 9 categories, 5 ammo limits, 361/10/7 common sound callbacks and level-1 mission projection coverage.
