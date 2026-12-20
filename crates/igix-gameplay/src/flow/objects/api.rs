@@ -5,7 +5,9 @@ use crate::error::{GameplayError, GameplayErrorKind};
 use crate::player::WorldVector;
 
 use super::super::runtime::MissionFlowRuntime;
-use super::super::types::{ElevatorPose, MissionObjectEvent, ObjectModelSelection, ScameraPose};
+use super::super::types::{
+    AreaHuman, ElevatorPose, MissionObjectEvent, ObjectModelSelection, ScameraPose,
+};
 use super::state::ObjectBehavior;
 
 impl MissionFlowRuntime {
@@ -52,6 +54,14 @@ impl MissionFlowRuntime {
     /// Sets the render-local observer position tested by security camera cones.
     pub fn set_scamera_observer(&mut self, position: Option<WorldVector>) {
         self.scamera_observer = position;
+    }
+
+    /// Replaces living humans and vehicles tested by loaded `AreaActivate` boxes.
+    pub fn set_area_occupants(&mut self, humans: &[AreaHuman], vehicles: &[WorldVector]) {
+        self.area_humans.clear();
+        self.area_humans.extend_from_slice(humans);
+        self.area_vehicles.clear();
+        self.area_vehicles.extend_from_slice(vehicles);
     }
 
     /// Updates a shooter-supplied line-of-sight result for one security camera.

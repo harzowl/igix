@@ -73,6 +73,16 @@ pub struct FlowObjective {
     pub failed: bool,
 }
 
+/// One living human candidate tested by loaded `AreaActivate` volumes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AreaHuman {
+    /// Render-local feet position in metres.
+    pub position: WorldVector,
+
+    /// Script team identifier used by `CRITERIA_HUMAN<n>` selectors.
+    pub team: i32,
+}
+
 /// One active or completed status message for HUD display.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FlowStatusMessage {

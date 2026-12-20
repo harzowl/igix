@@ -3,9 +3,11 @@
 use igix_core::EnginePosition;
 use igix_mission::{MissionData, ObjectPosition, OrientationAngles};
 
+use crate::error::GameplayError;
 use crate::flow::state::FlowTask;
 use crate::mission::{GameplayFieldValue, GameplayTaskRecord};
 
+use super::area::AreaState;
 use super::elevator::ElevatorState;
 use super::guard::GuardGeneratorState;
 use super::presentation::ObjectPresentation;
@@ -18,9 +20,12 @@ pub(in crate::flow) fn initialize_behavior(
     record: &GameplayTaskRecord,
     mission: &MissionData,
     origin_engine: EnginePosition,
-) {
+) -> Result<(), GameplayError> {
     task.object.presentation = ObjectPresentation::from_record(task.type_name.as_str(), record);
     task.object.behavior = match task.type_name.as_str() {
+        "AreaActivate" => ObjectBehavior::Area {
+            state: AreaState::from_record(record, origin_engine)?,
+        },
         "Elevator" => ObjectBehavior::Elevator {
             state: ElevatorState::from_record(mission, record),
         },
@@ -32,6 +37,8 @@ pub(in crate::flow) fn initialize_behavior(
         },
         _ => ObjectBehavior::None,
     };
+
+    Ok(())
 }
 
 /// Reads one projected string field, including raw text values.
@@ -95,6 +102,29 @@ pub(in crate::flow) fn field_orientation(
 ) -> Option<OrientationAngles> {
     match &record.field(name)?.value {
         GameplayFieldValue::Orientation { value } => Some(*value),
+        _ => None,
+    }
+}
+
+/// Reads one projected expression-source field verbatim.
+pub(in crate::flow) fn field_expression(record: &GameplayTaskRecord, name: &str) -> Option<String> {
+    match &record.field(name)?.value {
+        GameplayFieldValue::Expression { source } => Some(source.clone()),
+        _ => None,
+    }
+}
+
+/// Reads one projected three-number tuple field.
+pub(in crate::flow) fn field_triple(
+    record: &GameplayTaskRecord,
+    name: &str,
+) -> Option<(f32, f32, f32)> {
+    match &record.field(name)?.value {
+        GameplayFieldValue::Triple {
+            first,
+            second,
+            third,
+        } => Some((*first, *second, *third)),
         _ => None,
     }
 }

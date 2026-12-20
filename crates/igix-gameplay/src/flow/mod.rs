@@ -11,6 +11,7 @@ mod types;
 
 pub use runtime::MissionFlowRuntime;
 pub use types::{
-    ElevatorPose, FlowHudState, FlowObjective, FlowStatusMessage, FlowTimer, MissionFlowOutcome,
-    MissionFlowTransition, MissionObjectEvent, ObjectModelSelection, ScameraPose,
+    AreaHuman, ElevatorPose, FlowHudState, FlowObjective, FlowStatusMessage, FlowTimer,
+    MissionFlowOutcome, MissionFlowTransition, MissionObjectEvent, ObjectModelSelection,
+    ScameraPose,
 };

@@ -168,3 +168,60 @@ fn retail_level6_ai_targets_include_fire_task_positions() {
     assert_eq!(target.kind, AiTaskKind::Target);
     assert_eq!(gun.kind, AiTaskKind::StationaryGun);
 }
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn retail_level1_area_activations_count_loaded_occupants() {
+    use crate::coords::{mission_origin_engine, raw_to_local};
+    use igix_qvm::Value;
+
+    let root = DataRoot::open(corpus_root()).expect("corpus root");
+    let mission_path = MissionPath::parse("location0/level1").expect("mission path");
+    let mut session =
+        GameplaySession::load(&root, &mission_path, WorldVector::new(0.0, 0.0, 0.0), 0.0)
+            .expect("level1 session");
+
+    session
+        .step(
+            &crate::player::PlayerInput::default(),
+            &[],
+            &crate::player::CollisionWorld::default(),
+        )
+        .expect("step");
+    assert_eq!(
+        session.flow.symbol("AreaActivate_306.nActive"),
+        Some(Scalar::Int { value: 2 })
+    );
+
+    let area = session
+        .mission
+        .raw_tasks
+        .iter()
+        .find(|task| {
+            task.task_id == 200
+                && matches!(&task.arguments[1], Value::String { text } if text == "AreaActivate")
+        })
+        .expect("AreaActivate_200");
+    let value = |index: usize| match &area.arguments[index] {
+        Value::Int { value } => f64::from(*value),
+        Value::Float { value } => f64::from(*value),
+        _ => 0.0,
+    };
+    let origin = mission_origin_engine(&session.mission);
+    let center = raw_to_local([value(3), value(4), value(5)], origin);
+    let agent = session
+        .ai
+        .iter_mut()
+        .find(|agent| agent.state != crate::systems::AiAgentState::Dead)
+        .expect("live agent");
+
+    agent.position = center;
+    agent.team = 0;
+    session.publish_area_occupants();
+    session.flow.step().expect("area step");
+
+    assert_eq!(
+        session.flow.symbol("AreaActivate_200.nActive"),
+        Some(Scalar::Int { value: 1 })
+    );
+}

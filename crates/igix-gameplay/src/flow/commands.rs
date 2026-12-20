@@ -5,6 +5,7 @@ use igix_qvm::{BootstrapError, ScriptRuntime};
 
 use crate::error::GameplayError;
 
+use super::objects::register_criteria_constants;
 use super::runtime::MissionFlowRuntime;
 
 /// One registered movie-subtitle text descriptor argument list.
@@ -81,6 +82,7 @@ impl Default for FlowScriptState {
 pub(crate) fn register(runtime: &mut ScriptRuntime<FlowScriptState>) -> Result<(), BootstrapError> {
     register_game_commands(runtime)?;
     register_flow_queries(runtime)?;
+    register_criteria_constants(runtime)?;
 
     register_ui_commands(runtime)
 }

@@ -19,6 +19,8 @@ impl MissionFlowRuntime {
         self.timers.clear();
         self.scamera_observer = None;
         self.object_events.clear();
+        self.area_humans.clear();
+        self.area_vehicles.clear();
 
         for task in &mut self.tasks {
             task.flags = task.initial_flags.clone();
