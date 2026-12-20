@@ -4,6 +4,7 @@ use igix_qvm::RecordedCall;
 
 use super::Builder;
 use crate::error::MissionError;
+use crate::gun::{extract_gun, is_gun_task_type};
 use crate::patrol::{extract_human_ai, extract_patrol_command, extract_patrol_path};
 use crate::static_objects::{
     StaticModelKind, extract_ai_gun_holder, extract_explode_object, extract_fence,
@@ -23,6 +24,12 @@ impl Builder {
         type_name: &str,
         header: TaskHeader,
     ) -> Result<(), MissionError> {
+        if is_gun_task_type(type_name) {
+            self.guns.push(extract_gun(call, type_name, header)?);
+
+            return Ok(());
+        }
+
         match type_name {
             "Fence" => self.fences.push(extract_fence(call, header)?),
             "Wire" => self.wires.push(extract_wire(call, header)?),

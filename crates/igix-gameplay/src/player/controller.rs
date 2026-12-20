@@ -149,6 +149,13 @@ impl PlayerController {
         self.health = health.clamp(0.0, self.max_health);
     }
 
+    /// Applies non-negative authored damage to current health.
+    pub fn apply_damage(&mut self, damage: f32) {
+        if damage.is_finite() && damage > 0.0 {
+            self.set_health(self.health - damage);
+        }
+    }
+
     /// Pauses or resumes gameplay, preserving the last frame while paused.
     pub fn set_paused(&mut self, paused: bool) {
         self.paused = paused;

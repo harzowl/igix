@@ -2,6 +2,8 @@
 
 use crate::player::WorldVector;
 
+use super::ai_combat::{AiCombatState, advance_fire_order};
+
 /// Perception limits loaded from AI type and difficulty tables.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AiPerception {
@@ -145,6 +147,9 @@ pub struct AiAgent {
 
     /// Cursor of the current patrol step in `patrol_path`.
     pub patrol_path_index: usize,
+
+    /// Authored weapon binding and firing cadence state.
+    pub combat: AiCombatState,
 }
 
 impl AiAgent {
@@ -181,6 +186,7 @@ impl AiAgent {
             move_run: false,
             patrol_path: Vec::new(),
             patrol_path_index: 0,
+            combat: AiCombatState::default(),
         }
     }
 
@@ -218,6 +224,7 @@ impl AiAgent {
         self.move_run = false;
         self.patrol_path.clear();
         self.patrol_path_index = 0;
+        self.combat.reset_transient();
     }
 
     /// Stores one script-supplied movement destination.
@@ -321,13 +328,7 @@ impl AiAgent {
         }
 
         if self.state == AiAgentState::Engage && self.ready_to_fire {
-            if self.fire_aim_ticks > 0 {
-                self.fire_aim_ticks -= 1;
-
-                return false;
-            }
-
-            return true;
+            return advance_fire_order(self);
         }
 
         false

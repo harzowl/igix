@@ -1,0 +1,184 @@
+//! Mission AI agent construction with authored weapon and config wiring.
+
+use std::collections::HashMap;
+
+use igix_core::EnginePosition;
+use igix_mission::{GunRecord, MissionData, StaticModelRecord, TaskTree};
+
+use crate::coords::{mission_origin_engine, raw_to_local};
+use crate::definitions::GameplayDefinitions;
+use crate::player::WorldVector;
+use crate::systems::{AiAgent, AiCombatConfig, AiPerception};
+
+/// Builds AI agents from authored soldier placements, guns and AI config.
+pub(super) fn mission_ai_agents(
+    mission: &MissionData,
+    spawn: WorldVector,
+    spawn_yaw: f64,
+    definitions: &GameplayDefinitions,
+    difficulty: &str,
+) -> Vec<AiAgent> {
+    let tree = TaskTree::build(&mission.raw_tasks);
+    let origin = mission_origin_engine(mission);
+    let static_models: HashMap<usize, &StaticModelRecord> = mission
+        .static_models
+        .iter()
+        .map(|record| (record.header.raw_task_index, record))
+        .collect();
+    let guns: HashMap<usize, &GunRecord> = mission
+        .guns
+        .iter()
+        .map(|record| (record.header.raw_task_index, record))
+        .collect();
+
+    mission
+        .human_ai
+        .iter()
+        .enumerate()
+        .map(|(index, record)| {
+            let soldier =
+                soldier_for_ai(mission, &tree, &static_models, record.header.raw_task_index);
+            let mut agent = if let Some(soldier) = soldier {
+                agent_from_soldier(index, record.header.task_id, soldier, origin)
+            } else {
+                default_agent(index, spawn, spawn_yaw)
+            }
+            .with_graph_id(record.graph_id);
+
+            if let Some(soldier) = soldier {
+                let gun = primary_gun_for_soldier(&tree, soldier, &guns);
+
+                agent.combat.weapon_id = gun.and_then(|gun| resolve_weapon_id(definitions, gun));
+            }
+
+            if let Some(profile) = definitions.ai_configs.profile(&record.ai_type, difficulty) {
+                agent.combat.config = Some(AiCombatConfig::from_profile(profile));
+            }
+
+            if tree.has_ancestor_type(
+                &mission.raw_tasks,
+                record.header.raw_task_index,
+                "GuardGenerator",
+            ) {
+                agent.state = crate::systems::AiAgentState::Dead;
+            }
+
+            agent
+        })
+        .collect()
+}
+
+/// Builds one agent from authored soldier placement fields.
+fn agent_from_soldier(
+    index: usize,
+    ai_task_id: i32,
+    soldier: &StaticModelRecord,
+    origin: EnginePosition,
+) -> AiAgent {
+    let local = raw_to_local(
+        [
+            f64::from(soldier.position.x),
+            f64::from(soldier.position.y),
+            f64::from(soldier.position.z),
+        ],
+        origin,
+    );
+    let team = soldier.rig.map_or(1, |rig| rig.team);
+    let yaw = authored_yaw_degrees(soldier.orientation.third);
+
+    AiAgent::new(index as i32 + 1, team, local, yaw, default_perception())
+        .with_source_task_ids(soldier.header.task_id, ai_task_id)
+}
+
+/// Builds a fallback agent when no authored soldier placement is paired.
+fn default_agent(index: usize, spawn: WorldVector, spawn_yaw: f64) -> AiAgent {
+    let offset = index as f64 * 1.5;
+
+    AiAgent::new(
+        index as i32 + 1,
+        1,
+        WorldVector::new(spawn.x + offset, spawn.y, spawn.z + 4.0),
+        spawn_yaw,
+        default_perception(),
+    )
+}
+
+/// Returns the default perception limits before script overrides apply.
+fn default_perception() -> AiPerception {
+    AiPerception {
+        cone_half_angle_degrees: 45.0,
+        sight_range: 30.0,
+        hearing_range: 20.0,
+        aim_tolerance_degrees: 15.0,
+    }
+}
+
+/// Converts an authored raw heading into the agent yaw convention.
+fn authored_yaw_degrees(raw_gamma: f32) -> f64 {
+    f64::from(raw_gamma).to_degrees() + 90.0
+}
+
+/// Finds the authored soldier parent of one HumanAI task.
+fn soldier_for_ai<'a>(
+    mission: &MissionData,
+    tree: &TaskTree,
+    static_models: &'a HashMap<usize, &'a StaticModelRecord>,
+    ai_raw_index: usize,
+) -> Option<&'a StaticModelRecord> {
+    let mut cursor = tree.parent(ai_raw_index);
+
+    while let Some(parent) = cursor {
+        if let Some(record) = static_models.get(&parent)
+            && record.rig.is_some()
+        {
+            return Some(record);
+        }
+
+        cursor = mission
+            .raw_tasks
+            .get(parent)
+            .and_then(|_| tree.parent(parent));
+    }
+
+    None
+}
+
+/// Finds the primary slot gun task attached to one soldier.
+fn primary_gun_for_soldier<'a>(
+    tree: &TaskTree,
+    soldier: &StaticModelRecord,
+    guns: &'a HashMap<usize, &'a GunRecord>,
+) -> Option<&'a GunRecord> {
+    find_primary_gun(tree, soldier.header.raw_task_index, guns)
+}
+
+/// Recursively searches a task subtree for a non-empty primary gun record.
+fn find_primary_gun<'a>(
+    tree: &TaskTree,
+    raw_index: usize,
+    guns: &'a HashMap<usize, &'a GunRecord>,
+) -> Option<&'a GunRecord> {
+    for &child in tree.children(raw_index) {
+        if let Some(gun) = guns.get(&child)
+            && gun.slot == 0
+            && !gun.weapon_id.trim().is_empty()
+        {
+            return Some(gun);
+        }
+
+        if let Some(found) = find_primary_gun(tree, child, guns) {
+            return Some(found);
+        }
+    }
+
+    None
+}
+
+/// Resolves one authored gun weapon script id into a loaded weapon id.
+fn resolve_weapon_id(definitions: &GameplayDefinitions, gun: &GunRecord) -> Option<i32> {
+    definitions
+        .weapons
+        .iter()
+        .find(|weapon| weapon.script_constant.eq_ignore_ascii_case(&gun.weapon_id))
+        .map(|weapon| weapon.weapon_id)
+}

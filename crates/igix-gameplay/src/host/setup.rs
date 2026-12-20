@@ -2,15 +2,17 @@
 
 use std::fs;
 
-use igix_assets::DataRoot;
+use igix_assets::{AssetErrorKind, DataRoot};
 use igix_mission::{MissionData, parse_mission_manifest};
 
+use crate::definitions::{GameplayDefinitions, PlayerProfile, load_player_profiles};
 use crate::error::GameplayError;
 use crate::flow::MissionFlowRuntime;
 use crate::player::{CameraPose, CollisionWorld, PlayerController, WorldVector};
 use crate::systems::{AiAgent, AiScriptRuntime, NavigationGraph};
 
-use super::ai::{mission_ai_agents, seed_ai_scripts};
+use super::ai::seed_ai_scripts;
+use super::ai_agents::mission_ai_agents;
 
 /// Prepared runtime state shared by initial mission load and chain advance.
 pub(super) struct MissionSetup {
@@ -40,12 +42,14 @@ pub(super) fn initialize_mission(
     mission: &MissionData,
     spawn_position: WorldVector,
     spawn_yaw: f64,
+    definitions: &GameplayDefinitions,
+    difficulty: &str,
 ) -> Result<MissionSetup, GameplayError> {
     let flow = MissionFlowRuntime::load(mission)?;
     let player = PlayerController::new(spawn_position, spawn_yaw);
     let last_camera = player.camera_pose(&CollisionWorld::default());
     let navigation = NavigationGraph::from_mission(mission);
-    let mut ai = mission_ai_agents(mission, spawn_position, spawn_yaw);
+    let mut ai = mission_ai_agents(mission, spawn_position, spawn_yaw, definitions, difficulty);
     let mut ai_scripts =
         AiScriptRuntime::load_with_globals(root, mission_rel, mission, flow.globals_handle())?;
 
@@ -59,6 +63,29 @@ pub(super) fn initialize_mission(
         ai_scripts,
         navigation,
     })
+}
+
+/// Resolves the active player profile difficulty, defaulting when config is absent.
+pub(super) fn active_difficulty(root: &DataRoot) -> Result<String, GameplayError> {
+    let missing = root
+        .read_relative("config.qvm")
+        .err()
+        .is_some_and(|error| error.kind() == AssetErrorKind::MissingFile);
+
+    if missing {
+        return Ok(PlayerProfile::default().difficulty);
+    }
+
+    let catalog = load_player_profiles(root, "config.qvm")?;
+    let index = usize::try_from(catalog.active_index).ok();
+    let profile = index
+        .and_then(|index| catalog.profiles.get(index))
+        .or_else(|| catalog.profiles.first());
+
+    Ok(profile.map_or_else(
+        || PlayerProfile::default().difficulty,
+        |profile| profile.difficulty.clone(),
+    ))
 }
 
 /// Finds the mission directory whose `mission.qvm` declares one mission id.

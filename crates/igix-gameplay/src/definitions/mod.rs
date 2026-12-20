@@ -1,5 +1,6 @@
 //! Retail gameplay script loading and canonical definition models.
 
+pub(crate) mod ai_config;
 pub(crate) mod ammo;
 mod anim_trigger;
 pub(crate) mod material;
@@ -23,6 +24,7 @@ use igix_qvm::{ScriptRuntime, Value};
 use crate::error::{GameplayError, GameplayErrorKind};
 use crate::script::list_subdirectories;
 
+pub use ai_config::{AiConfigCatalog, AiConfigProfile, load_ai_configs};
 pub use ammo::AmmoDefinition;
 pub use anim_trigger::{AnimTriggerDefinition, load_anim_triggers};
 pub use material::{
@@ -90,6 +92,9 @@ pub struct GameplayDefinitions {
 
     /// Common `common/sounds/sounds.qvm` definition tree.
     pub sounds: SoundCatalog,
+
+    /// AI type and difficulty configuration from `common/ai/settings.qvm`.
+    pub ai_configs: AiConfigCatalog,
 }
 
 /// Builds the shared definition runtime with all native callback bindings.
@@ -146,6 +151,7 @@ pub fn load_gameplay_definitions(root: &DataRoot) -> Result<GameplayDefinitions,
     let weapon_config = load_weapon_config(root, &mut runtime)?;
     let weapons = apply_weapon_configs(&weapon_seeds, weapon_config, "weapons/weaponconfig.qvm")?;
     let sounds = load_sound_definitions(root, "common/sounds/sounds.qvm")?;
+    let ai_configs = load_ai_configs(root)?;
 
     Ok(GameplayDefinitions {
         weapon_seeds,
@@ -155,6 +161,7 @@ pub fn load_gameplay_definitions(root: &DataRoot) -> Result<GameplayDefinitions,
         locomotion,
         materials,
         sounds,
+        ai_configs,
     })
 }
 

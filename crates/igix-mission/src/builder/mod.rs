@@ -142,6 +142,9 @@ pub(crate) struct Builder {
 
     /// Typed human AI records in task order.
     human_ai: Vec<HumanAiRecord>,
+
+    /// Typed gun attachment records in task order.
+    guns: Vec<crate::GunRecord>,
 }
 
 impl Builder {
@@ -184,6 +187,7 @@ impl Builder {
             patrol_paths: Vec::new(),
             patrol_commands: Vec::new(),
             human_ai: Vec::new(),
+            guns: Vec::new(),
         }
     }
 
@@ -290,6 +294,7 @@ impl Builder {
             patrol_paths: self.patrol_paths,
             patrol_commands: self.patrol_commands,
             human_ai: self.human_ai,
+            guns: self.guns,
             ai_graph_tasks: Vec::new(),
             ai_graphs: Vec::new(),
         })

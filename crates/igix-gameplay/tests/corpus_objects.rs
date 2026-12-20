@@ -170,3 +170,64 @@ fn retail_guard_generators_spawn_and_reset_agents() {
     session.retry();
     assert_eq!(session.living_ai(), initially_living);
 }
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn retail_ai_profiles_and_soldier_guns_wire_into_session() {
+    let root = DataRoot::open(corpus_root()).expect("open corpus root");
+    let mission_path = MissionPath::parse("location0/level1").expect("mission path");
+    let session = GameplaySession::load(&root, &mission_path, WorldVector::new(0.0, 0.0, 0.0), 0.0)
+        .expect("level1 session");
+    let profiles = &session.definitions().ai_configs.profiles;
+
+    assert_eq!(profiles.len(), 87);
+
+    let patrol = session
+        .definitions()
+        .ai_configs
+        .profile("AITYPE_PATROL_AK", "GD_2")
+        .expect("patrol AK GD_2 profile");
+
+    assert!((patrol.damage_scale - 0.5).abs() < 1.0e-6);
+    assert_eq!(patrol.firing_max_rounds_per_sequence, 30);
+    assert_eq!(session.mission().guns.len(), 45);
+
+    let agents = session.mission().human_ai.len();
+    let configured = (0..agents)
+        .filter(|index| {
+            session
+                .ai_agent(*index)
+                .is_some_and(|agent| agent.combat.config.is_some())
+        })
+        .count();
+    let weaponized = (0..agents)
+        .filter(|index| {
+            session
+                .ai_agent(*index)
+                .is_some_and(|agent| agent.combat.weapon_id.is_some())
+        })
+        .count();
+
+    assert_eq!(configured, agents);
+    assert_eq!(weaponized, 26);
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn retail_ai_gunfire_applies_config_scaled_player_damage() {
+    let root = DataRoot::open(corpus_root()).expect("open corpus root");
+    let mission_path = MissionPath::parse("location0/level1").expect("mission path");
+    let mut session =
+        GameplaySession::load(&root, &mission_path, WorldVector::new(0.0, 0.0, 0.0), 0.0)
+            .expect("level1 session");
+    let initial = session.health();
+
+    for _ in 0..5 {
+        session
+            .step(&PlayerInput::default(), &[], &CollisionWorld::default())
+            .expect("level1 step");
+    }
+
+    assert!(session.health() < initial);
+    assert!(session.health() > 0.0);
+}
