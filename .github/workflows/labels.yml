@@ -12,4 +12,4 @@ permissions:
 jobs:
   labels:
     name: Labels
-    uses: harzowl/repo-kit/.github/workflows/labels.yml@7192efb1a1c16d5e703d938b689f458dd913e424
+    uses: harzowl/repo-kit/.github/workflows/labels.yml@a4e4d7ec24aa88f9f5392b1ce3e5bc8a98dfa312
