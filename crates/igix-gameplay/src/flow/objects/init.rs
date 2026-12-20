@@ -22,7 +22,7 @@ pub(in crate::flow) fn initialize_behavior(
     mission: &MissionData,
     origin_engine: EnginePosition,
 ) -> Result<(), GameplayError> {
-    task.object.presentation = ObjectPresentation::from_record(task.type_name.as_str(), record);
+    task.object.presentation = ObjectPresentation::from_record(task.type_name.as_str(), record)?;
     task.object.behavior = match task.type_name.as_str() {
         "AreaActivate" => ObjectBehavior::Area {
             state: AreaState::from_record(record, origin_engine)?,

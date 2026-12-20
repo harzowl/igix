@@ -4,8 +4,8 @@ use crate::flow::MissionFlowRuntime;
 use crate::mission::{GameplayField, MissionGameplayData};
 use crate::tests::fixtures::{manifest_args, recorded};
 use crate::tests::gameplay_fields::{
-    gameplay_float as float_field, gameplay_int as int_field, gameplay_position as position_field,
-    gameplay_record as record,
+    gameplay_bool as bool_field, gameplay_expression as expression, gameplay_float as float_field,
+    gameplay_int as int_field, gameplay_position as position_field, gameplay_record as record,
 };
 
 /// Builds the declared SCamera fields required by object-behavior validation.
@@ -70,4 +70,15 @@ fn object_tasks_fail_closed_on_missing_required_fields() {
     let error =
         MissionFlowRuntime::from_mission(&data, &guard).expect_err("missing guard max spawns");
     assert!(error.reason().contains("Max spawns"), "{}", error.reason());
+
+    let switch = MissionGameplayData {
+        tasks: vec![record(
+            60,
+            "Switch",
+            vec![expression("On", "TRUE"), bool_field("Initial on", false)],
+        )],
+    };
+    let error =
+        MissionFlowRuntime::from_mission(&data, &switch).expect_err("missing switch model fields");
+    assert!(error.reason().contains("On model"), "{}", error.reason());
 }

@@ -3,13 +3,13 @@
 use igix_task::Scalar;
 
 use crate::flow::{MissionFlowRuntime, MissionObjectEvent};
-use crate::mission::{GameplayTaskRecord, MissionGameplayData};
-use crate::tests::fixtures::{manifest_args, recorded};
+use crate::mission::GameplayTaskRecord;
 use crate::tests::gameplay_fields::{
     gameplay_bool as bool_field, gameplay_expression as expression, gameplay_float as float_field,
     gameplay_record as record, gameplay_text as text_field,
 };
 use crate::tests::object_defaults::scamera_task_fields;
+use crate::tests::object_support::runtime_from;
 
 fn object_tasks_a() -> Vec<GameplayTaskRecord> {
     vec![
@@ -38,6 +38,11 @@ fn object_tasks_a() -> Vec<GameplayTaskRecord> {
             vec![
                 expression("On", "external.switch_on"),
                 bool_field("Initial on", false),
+                text_field("On model", ""),
+                text_field("On pressed model", ""),
+                text_field("Off model", ""),
+                text_field("Off pressed model", ""),
+                text_field("Destroyed model", ""),
             ],
         ),
         record(
@@ -47,6 +52,8 @@ fn object_tasks_a() -> Vec<GameplayTaskRecord> {
                 expression("On Expression", "external.terminal_on"),
                 expression("Explosion expression", "external.boom"),
                 float_field("Explosion delay", 0.0),
+                text_field("Model", ""),
+                text_field("Destroyed model", ""),
             ],
         ),
         record(
@@ -58,130 +65,21 @@ fn object_tasks_a() -> Vec<GameplayTaskRecord> {
                 float_field("Explosion delay", 0.0),
             ],
         ),
-        record(
-            6,
-            "AlarmControl",
-            vec![
-                expression("On Expression", "external.alarm_on"),
-                expression("Trigger Expression", "external.trigger"),
-                expression("Alarm Expression", "external.alarm"),
-                expression("Explosion expression", "external.boom"),
-                float_field("Explosion delay", 0.0),
-            ],
-        ),
     ]
 }
 
-fn runtime_from(tasks: Vec<GameplayTaskRecord>) -> MissionFlowRuntime {
-    let data = igix_mission::MissionData::extract(&[recorded("DefineMission", &manifest_args())])
-        .expect("mission data");
-    let projected = MissionGameplayData { tasks };
-    let mut runtime = MissionFlowRuntime::from_mission(&data, &projected).expect("runtime");
-
-    runtime.set_symbol("external.switch_on", Scalar::Bool { value: false });
-    runtime.set_symbol("external.terminal_on", Scalar::Bool { value: true });
-    runtime.set_symbol("external.boom", Scalar::Bool { value: false });
-    runtime.set_symbol("external.boom2", Scalar::Bool { value: false });
-
-    runtime
-}
-
-fn selection_tasks() -> Vec<GameplayTaskRecord> {
-    vec![
-        record(
-            31,
-            "Switch",
-            vec![
-                expression("On", "external.switch_on"),
-                bool_field("Initial on", false),
-                text_field("On model", "S_ON"),
-                text_field("On pressed model", "S_ON_PRESSED"),
-                text_field("Off model", "S_OFF"),
-                text_field("Off pressed model", "S_OFF_PRESSED"),
-                text_field("Destroyed model", "S_BROKEN"),
-            ],
-        ),
-        record(
-            32,
-            "Terminal",
-            vec![
-                expression("On Expression", "external.terminal_on"),
-                expression("Explosion expression", "external.boom"),
-                float_field("Explosion delay", 0.0),
-                text_field("Model", "T_INTACT"),
-                text_field("Destroyed model", "T_BROKEN"),
-            ],
-        ),
-        record(
-            33,
-            "ExplodeObject",
-            vec![
-                expression("Explosion expression", "external.boom2"),
-                float_field("Explosion delay", 0.0),
-                text_field("Model", "E_INTACT"),
-                text_field("Destroyed model", "E_BROKEN"),
-            ],
-        ),
-    ]
-}
-
-fn model_for(runtime: &MissionFlowRuntime, task_id: i32) -> Option<String> {
-    runtime
-        .object_models()
-        .into_iter()
-        .find(|selection| selection.task_id == task_id)
-        .and_then(|selection| selection.model)
-}
-
-fn assert_selection(runtime: &MissionFlowRuntime, switch: &str, terminal: &str, explode: &str) {
-    assert_eq!(model_for(runtime, 31).as_deref(), Some(switch));
-    assert_eq!(model_for(runtime, 32).as_deref(), Some(terminal));
-    assert_eq!(model_for(runtime, 33).as_deref(), Some(explode));
-}
-
-#[test]
-fn switch_selection_falls_back_to_available_state_model() {
-    let tasks = vec![record(
-        41,
-        "Switch",
+fn object_tasks_a_alarm() -> GameplayTaskRecord {
+    record(
+        6,
+        "AlarmControl",
         vec![
-            expression("On", "external.switch_on"),
-            bool_field("Initial on", false),
-            text_field("On model", "FALLBACK_ON"),
-            text_field("Off model", ""),
+            expression("On Expression", "external.alarm_on"),
+            expression("Trigger Expression", "external.trigger"),
+            expression("Alarm Expression", "external.alarm"),
+            expression("Explosion expression", "external.boom"),
+            float_field("Explosion delay", 0.0),
         ],
-    )];
-    let runtime = runtime_from(tasks);
-
-    assert_eq!(model_for(&runtime, 41).as_deref(), Some("FALLBACK_ON"));
-}
-
-#[test]
-fn object_model_selection_tracks_switch_terminal_and_explosion_state() {
-    let mut runtime = runtime_from(selection_tasks());
-
-    assert_selection(&runtime, "S_OFF", "T_INTACT", "E_INTACT");
-
-    runtime.set_symbol("external.switch_on", Scalar::Bool { value: true });
-    runtime.step().expect("switch on");
-    assert_eq!(model_for(&runtime, 31).as_deref(), Some("S_ON"));
-
-    runtime.apply_interaction(31, "use").expect("switch press");
-    assert_eq!(model_for(&runtime, 31).as_deref(), Some("S_ON_PRESSED"));
-
-    runtime
-        .set_task_flag("Switch", 31, "isDestroyed", true)
-        .expect("switch destroyed");
-    assert_eq!(model_for(&runtime, 31).as_deref(), Some("S_BROKEN"));
-
-    runtime.set_symbol("external.boom", Scalar::Bool { value: true });
-    runtime.set_symbol("external.boom2", Scalar::Bool { value: true });
-    runtime.step().expect("explosion");
-    assert_eq!(model_for(&runtime, 32).as_deref(), Some("T_BROKEN"));
-    assert_eq!(model_for(&runtime, 33).as_deref(), Some("E_BROKEN"));
-
-    runtime.restart();
-    assert_selection(&runtime, "S_OFF", "T_INTACT", "E_INTACT");
+    )
 }
 
 fn object_tasks_b() -> Vec<GameplayTaskRecord> {
@@ -220,6 +118,7 @@ fn object_tasks_b() -> Vec<GameplayTaskRecord> {
 fn object_runtime() -> MissionFlowRuntime {
     let mut tasks = object_tasks_a();
 
+    tasks.push(object_tasks_a_alarm());
     tasks.extend(object_tasks_b());
 
     let mut runtime = runtime_from(tasks);
