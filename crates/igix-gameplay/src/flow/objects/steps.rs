@@ -1,6 +1,6 @@
 //! Expression-driven object task-state updates.
 
-use crate::error::GameplayError;
+use crate::error::{GameplayError, GameplayErrorKind};
 use crate::flow::runtime::MissionFlowRuntime;
 use crate::flow::state::ticks_from_seconds;
 use crate::flow::types::MissionObjectEvent;
@@ -16,7 +16,7 @@ impl MissionFlowRuntime {
 
         match type_name.as_str() {
             "AnimTask" => self.step_anim_task(index, delta_seconds),
-            "Door" => self.step_door(index, delta_seconds),
+            "Door" => self.step_door(index, delta_seconds)?,
             "Switch" => self.step_switch(index),
             "Terminal" => self.step_terminal(index, delta_seconds),
             "GenericTBA" | "PlaceExplosiveTBA" => self.step_generic_tba(index, delta_seconds),
@@ -69,7 +69,7 @@ impl MissionFlowRuntime {
     }
 
     /// Advances one `Door` lock, open/close request and interpolation state.
-    fn step_door(&mut self, index: usize, delta_seconds: f64) {
+    fn step_door(&mut self, index: usize, delta_seconds: f64) -> Result<(), GameplayError> {
         let picked = self.task_flag(index, "isPicked");
 
         if let Some(locked) = self.expression_truthy(index, "Locked expression") {
@@ -96,7 +96,13 @@ impl MissionFlowRuntime {
             .reals
             .get("Open time")
             .copied()
-            .unwrap_or(1.0);
+            .ok_or_else(|| {
+                GameplayError::without_offset(
+                    GameplayErrorKind::InvalidValue,
+                    &self.tasks[index].script_name,
+                    "Door task is missing its Open time field",
+                )
+            })?;
         let duration_ticks = (duration * 30.0).max(1.0);
         let delta_ticks = (delta_seconds * 30.0).max(0.0);
         let step = (delta_ticks / duration_ticks) as f32;
@@ -129,6 +135,8 @@ impl MissionFlowRuntime {
         self.tasks[index].object.door_open_requested = requested;
         self.tasks[index].object.door_progress = progress;
         self.sync_task_symbols(index);
+
+        Ok(())
     }
 
     /// Advances one `Switch` expression and two-tick press pulse timing.

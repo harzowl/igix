@@ -2,6 +2,7 @@
 
 use igix_mission::{MissionData, TaskTree};
 
+use crate::error::{GameplayError, GameplayErrorKind};
 use crate::flow::objects::init::field_int;
 use crate::flow::types::MissionObjectEvent;
 
@@ -58,7 +59,14 @@ impl GuardGeneratorState {
     pub(in crate::flow) fn from_record(
         mission: &MissionData,
         record: &crate::mission::GameplayTaskRecord,
-    ) -> Self {
+    ) -> Result<Self, GameplayError> {
+        let max_spawns = field_int(record, "Max spawns").ok_or_else(|| {
+            GameplayError::without_offset(
+                GameplayErrorKind::InvalidValue,
+                &record.header.script_name,
+                "GuardGenerator task is missing its Max spawns field",
+            )
+        })?;
         let tree = TaskTree::build(&mission.raw_tasks);
         let raw_index = record.header.raw_task_index;
         let ai_raw = tree
@@ -75,15 +83,15 @@ impl GuardGeneratorState {
             })
             .unwrap_or(raw_index);
 
-        Self {
-            max_spawns: field_int(record, "Max spawns").unwrap_or(0).max(0),
+        Ok(Self {
+            max_spawns: max_spawns.max(0),
             spawn_count: 0,
             next_instance: 1,
             active: None,
             template_ai_task_id: ai_task_id,
             template_ai_raw_index: ai_raw,
             template_soldier_raw_index: soldier_raw,
-        }
+        })
     }
 
     /// Reports whether a template child was resolved for spawning.

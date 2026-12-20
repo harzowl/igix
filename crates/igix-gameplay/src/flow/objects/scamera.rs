@@ -1,10 +1,10 @@
 //! Security camera sweep, view-cone detection and pose state.
 
 use igix_core::EnginePosition;
-use igix_mission::ObjectPosition;
 
 use crate::coords::object_to_local;
-use crate::flow::objects::init::{field_float, field_position};
+use crate::error::GameplayError;
+use crate::flow::objects::init::{field_float, field_position, missing_field};
 use crate::flow::types::ScameraPose;
 use crate::player::WorldVector;
 
@@ -111,29 +111,43 @@ impl ScameraState {
     pub(in crate::flow) fn from_record(
         record: &crate::mission::GameplayTaskRecord,
         origin_engine: EnginePosition,
-    ) -> Self {
-        let pivot = object_to_local(
-            field_position(record, "Holder Position").unwrap_or(ObjectPosition {
-                x: 0.0,
-                y: 0.0,
-                z: 0.0,
-            }),
-            origin_engine,
-        );
+    ) -> Result<Self, GameplayError> {
+        let holder_position = field_position(record, "Holder Position")
+            .ok_or_else(|| missing_field(record, "SCamera", "Holder Position"))?;
+        let pivot = object_to_local(holder_position, origin_engine);
+        let holder_gamma = field_float(record, "Holder Gamma")
+            .ok_or_else(|| missing_field(record, "SCamera", "Holder Gamma"))?;
+        let camera_gamma = field_float(record, "Camera Gamma")
+            .ok_or_else(|| missing_field(record, "SCamera", "Camera Gamma"))?;
+        let camera_alpha = field_float(record, "Camera Alpha")
+            .ok_or_else(|| missing_field(record, "SCamera", "Camera Alpha"))?;
+        let right_degrees = field_float(record, "Rotate Gamma Right (d)")
+            .ok_or_else(|| missing_field(record, "SCamera", "Rotate Gamma Right (d)"))?;
+        let left_degrees = field_float(record, "Rotate Gamma Left (d)")
+            .ok_or_else(|| missing_field(record, "SCamera", "Rotate Gamma Left (d)"))?;
+        let speed_degrees_per_second = field_float(record, "Rotate Gamma Speed (d/s)")
+            .ok_or_else(|| missing_field(record, "SCamera", "Rotate Gamma Speed (d/s)"))?;
+        let gamma_delay_seconds = field_float(record, "Gamma Delay (s)")
+            .ok_or_else(|| missing_field(record, "SCamera", "Gamma Delay (s)"))?;
+        let viewcone_alpha_degrees = field_float(record, "Viewcone Alpha (d)")
+            .ok_or_else(|| missing_field(record, "SCamera", "Viewcone Alpha (d)"))?;
+        let viewcone_gamma_degrees = field_float(record, "Viewcone Gamma (d)")
+            .ok_or_else(|| missing_field(record, "SCamera", "Viewcone Gamma (d)"))?;
+        let viewcone_length = field_float(record, "Viewcone length (m)")
+            .ok_or_else(|| missing_field(record, "SCamera", "Viewcone length (m)"))?;
 
-        Self {
+        Ok(Self {
             pivot,
-            holder_gamma: field_float(record, "Holder Gamma").unwrap_or(0.0),
-            camera_gamma: field_float(record, "Camera Gamma").unwrap_or(0.0),
-            camera_alpha: field_float(record, "Camera Alpha").unwrap_or(0.0),
-            right_degrees: field_float(record, "Rotate Gamma Right (d)").unwrap_or(0.0),
-            left_degrees: field_float(record, "Rotate Gamma Left (d)").unwrap_or(0.0),
-            speed_degrees_per_second: field_float(record, "Rotate Gamma Speed (d/s)")
-                .unwrap_or(0.0),
-            gamma_delay_seconds: field_float(record, "Gamma Delay (s)").unwrap_or(0.0),
-            viewcone_alpha_degrees: field_float(record, "Viewcone Alpha (d)").unwrap_or(90.0),
-            viewcone_gamma_degrees: field_float(record, "Viewcone Gamma (d)").unwrap_or(90.0),
-            viewcone_length: field_float(record, "Viewcone length (m)").unwrap_or(10.0),
+            holder_gamma,
+            camera_gamma,
+            camera_alpha,
+            right_degrees,
+            left_degrees,
+            speed_degrees_per_second,
+            gamma_delay_seconds,
+            viewcone_alpha_degrees,
+            viewcone_gamma_degrees,
+            viewcone_length,
             lens_pitch: 0.0,
             lens_yaw: 0.0,
             sweep_target: 0.0,
@@ -144,7 +158,7 @@ impl ScameraState {
             active: false,
             line_of_sight: true,
             pending_ticks: 0.0,
-        }
+        })
     }
 
     /// Sets the shooter-supplied line-of-sight result for this camera.

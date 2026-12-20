@@ -9,6 +9,7 @@ use crate::tests::gameplay_fields::{
     gameplay_bool as bool_field, gameplay_expression as expression, gameplay_float as float_field,
     gameplay_record as record, gameplay_text as text_field,
 };
+use crate::tests::object_defaults::scamera_task_fields;
 
 fn object_tasks_a() -> Vec<GameplayTaskRecord> {
     vec![
@@ -182,11 +183,11 @@ fn object_model_selection_tracks_switch_terminal_and_explosion_state() {
 
 fn object_tasks_b() -> Vec<GameplayTaskRecord> {
     vec![
-        record(
-            7,
-            "SCamera",
-            vec![expression("On Expression", "external.camera_on")],
-        ),
+        record(7, "SCamera", {
+            let mut fields = scamera_task_fields();
+            fields.push(expression("On Expression", "external.camera_on"));
+            fields
+        }),
         record(
             8,
             "SCameraControl",
