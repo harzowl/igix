@@ -4,6 +4,7 @@ use crate::DataValue;
 use crate::definitions::{
     GameplayDefinitions, PhysicsObjectDefinition, WeaponDefinition, WeaponExtra,
 };
+use crate::error::{GameplayError, GameplayErrorKind};
 use crate::systems::{GrenadePhysics, blast_damage_at, deterministic_unit};
 
 use super::GameplaySession;
@@ -24,58 +25,84 @@ pub(super) struct GrenadeBlast {
     pub(super) fragments: u32,
 }
 
-/// Resolves the loaded grenade blast profile with recovered fallback values.
-pub(super) fn grenade_blast(definitions: &GameplayDefinitions) -> GrenadeBlast {
-    weapon_by_constant(definitions, "WEAPON_ID_GRENADE")
-        .map_or_else(default_grenade_blast, |weapon| {
-            grenade_blast_for_weapon(definitions, weapon)
-        })
+/// Resolves the loaded grenade blast profile.
+pub(super) fn grenade_blast(
+    definitions: &GameplayDefinitions,
+) -> Result<GrenadeBlast, GameplayError> {
+    let weapon = weapon_by_constant(definitions, "WEAPON_ID_GRENADE").ok_or_else(|| {
+        GameplayError::without_offset(
+            GameplayErrorKind::UnknownDefinition,
+            "weapon definitions",
+            "missing WEAPON_ID_GRENADE definition",
+        )
+    })?;
+
+    grenade_blast_for_weapon(definitions, weapon)
 }
 
 /// Resolves one grenade-family weapon's authored explosion profile.
 pub(super) fn grenade_blast_for_weapon(
     definitions: &GameplayDefinitions,
     weapon: &WeaponDefinition,
-) -> GrenadeBlast {
-    let physics = grenade_physics_object(definitions, weapon);
+) -> Result<GrenadeBlast, GameplayError> {
+    let physics = grenade_physics_object(definitions, weapon)
+        .ok_or_else(|| missing_grenade_physics(weapon))?;
+    let fragments = physics_fragments(Some(physics)).ok_or_else(|| {
+        GameplayError::without_offset(
+            GameplayErrorKind::InvalidValue,
+            weapon.script_constant.as_str(),
+            "grenade physics definition is missing a positive fragment count",
+        )
+    })?;
 
-    GrenadeBlast {
-        radius: weapon_real_extra(Some(weapon), "Grenade - Explosion radius (meters)")
-            .map_or(5.0, f64::from),
-        falloff: weapon_real_extra(Some(weapon), "Grenade - Explosion falloff (meters)")
-            .map_or(0.0, f64::from),
-        damage_factor: weapon_real_extra(Some(weapon), "Grenade - Explosion damage factor")
-            .unwrap_or(1.0),
-        fragments: physics_fragments(physics).unwrap_or(2),
-    }
+    Ok(GrenadeBlast {
+        radius: f64::from(required_weapon_real_extra(
+            weapon,
+            "Grenade - Explosion radius (meters)",
+        )?),
+        falloff: f64::from(required_weapon_real_extra(
+            weapon,
+            "Grenade - Explosion falloff (meters)",
+        )?),
+        damage_factor: required_weapon_real_extra(weapon, "Grenade - Explosion damage factor")?,
+        fragments,
+    })
 }
 
-/// Builds the fallback explosion profile when the grenade weapon is absent.
-fn default_grenade_blast() -> GrenadeBlast {
-    GrenadeBlast {
-        radius: 5.0,
-        falloff: 0.0,
-        damage_factor: 1.0,
-        fragments: 2,
-    }
+/// Builds one missing-physics diagnostic for a grenade-family weapon.
+fn missing_grenade_physics(weapon: &WeaponDefinition) -> GameplayError {
+    GameplayError::without_offset(
+        GameplayErrorKind::UnknownDefinition,
+        weapon.script_constant.as_str(),
+        format!(
+            "missing TASKTYPE_GRENADE physics definition for model '{}'",
+            weapon.gun_model.trim()
+        ),
+    )
 }
 
 /// Resolves loaded grenade physics dimensions, bounce count and rest threshold.
-pub(super) fn grenade_physics(definitions: &GameplayDefinitions) -> GrenadePhysics {
-    weapon_by_constant(definitions, "WEAPON_ID_GRENADE")
-        .map_or_else(GrenadePhysics::default, |weapon| {
-            grenade_physics_for_weapon(definitions, weapon)
-        })
+pub(super) fn grenade_physics(
+    definitions: &GameplayDefinitions,
+) -> Result<GrenadePhysics, GameplayError> {
+    let weapon = weapon_by_constant(definitions, "WEAPON_ID_GRENADE").ok_or_else(|| {
+        GameplayError::without_offset(
+            GameplayErrorKind::UnknownDefinition,
+            "weapon definitions",
+            "missing WEAPON_ID_GRENADE definition",
+        )
+    })?;
+
+    grenade_physics_for_weapon(definitions, weapon)
 }
 
 /// Resolves loaded physics parameters for one grenade-family weapon.
 pub(super) fn grenade_physics_for_weapon(
     definitions: &GameplayDefinitions,
     weapon: &WeaponDefinition,
-) -> GrenadePhysics {
-    let Some(physics) = grenade_physics_object(definitions, weapon) else {
-        return GrenadePhysics::default();
-    };
+) -> Result<GrenadePhysics, GameplayError> {
+    let physics = grenade_physics_object(definitions, weapon)
+        .ok_or_else(|| missing_grenade_physics(weapon))?;
     let mut resolved = GrenadePhysics::default();
     let radius = physics
         .secondary_tuning
@@ -88,7 +115,7 @@ pub(super) fn grenade_physics_for_weapon(
     resolved.max_bounces = physics.penultimate_tuning.max(1.0).round() as u32;
     resolved.sleep_speed = f64::from(physics.final_tuning.max(0.0));
 
-    resolved
+    Ok(resolved)
 }
 
 /// Reports whether one grenade-family weapon selects the flashbang payload mode.
@@ -157,6 +184,20 @@ pub(super) fn weapon_real_extra(weapon: Option<&WeaponDefinition>, name: &str) -
     weapon?.extras.iter().find_map(|extra| match extra {
         WeaponExtra::Real { name: key, value } if key.eq_ignore_ascii_case(name) => Some(*value),
         _ => None,
+    })
+}
+
+/// Reads one required named real TagItem extra or fails closed.
+pub(super) fn required_weapon_real_extra(
+    weapon: &WeaponDefinition,
+    name: &str,
+) -> Result<f32, GameplayError> {
+    weapon_real_extra(Some(weapon), name).ok_or_else(|| {
+        GameplayError::without_offset(
+            GameplayErrorKind::InvalidValue,
+            weapon.script_constant.as_str(),
+            format!("weapon definition is missing required '{name}' extra"),
+        )
     })
 }
 

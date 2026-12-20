@@ -6,7 +6,7 @@ use crate::player::{CollisionWorld, WorldVector};
 use crate::systems::{Combatant, HitOutcome, hitscan_fire};
 
 use super::GameplaySession;
-use super::combat::weapon_real_extra;
+use super::combat::required_weapon_real_extra;
 use super::player_loadout::weapon_by_id;
 
 /// Hit-test radius in metres used for one human AI actor sphere.
@@ -101,17 +101,17 @@ impl GameplaySession {
                 self.fire_player_rays(&weapon, world, &KNIFE_STAB_ANGLES_DEGREES, false)
             }
             PlayerFireKind::Grenade => {
-                self.launch_player_grenade(&weapon);
+                self.launch_player_grenade(&weapon)?;
 
                 Ok(())
             }
             PlayerFireKind::Medipack => {
-                self.fire_player_medipack(&weapon);
+                self.fire_player_medipack(&weapon)?;
 
                 Ok(())
             }
             PlayerFireKind::Mine => {
-                self.launch_player_mine(&weapon);
+                self.launch_player_mine(&weapon)?;
 
                 Ok(())
             }
@@ -170,14 +170,13 @@ impl GameplaySession {
     }
 
     /// Restores player health from the medipack's authored per-round factor.
-    fn fire_player_medipack(&mut self, weapon: &WeaponDefinition) {
-        let factor = weapon_real_extra(
-            Some(weapon),
-            "Factor of human max damage to add for each round",
-        )
-        .unwrap_or(0.0);
+    fn fire_player_medipack(&mut self, weapon: &WeaponDefinition) -> Result<(), GameplayError> {
+        let factor =
+            required_weapon_real_extra(weapon, "Factor of human max damage to add for each round")?;
 
         self.player.heal_fraction(factor);
+
+        Ok(())
     }
 
     /// Builds living AI actor hit spheres for player ray queries.
