@@ -1949,6 +1949,11 @@ source_refs = ["research:164"]
 implementation = [
   "crates/igix-qvm/src/interpreter.rs",
   "crates/igix-qvm/src/host.rs",
+  "crates/igix-qvm/src/runtime/mod.rs",
+  "crates/igix-qvm/src/runtime/binding.rs",
+  "crates/igix-qvm/src/runtime/host.rs",
+  "crates/igix-qvm/src/runtime/symbols.rs",
+  "crates/igix-qvm/src/runtime/expression.rs",
   "crates/igix-qvm/src/error.rs",
   "crates/igix-qvm/src/vm/mod.rs",
   "crates/igix-qvm/src/vm/control.rs",
@@ -1961,6 +1966,10 @@ tests = [
   { tier = "unit", reference = "crates/igix-qvm/src/tests/mod.rs::scalar_arithmetic_comparisons_and_string_concatenation_execute" },
   { tier = "unit", reference = "crates/igix-qvm/src/tests/mod.rs::conditional_branches_and_jsr_ret_execute" },
   { tier = "unit", reference = "crates/igix-qvm/src/tests/mod.rs::assign_writes_and_reads_script_symbols" },
+  { tier = "unit", reference = "crates/igix-qvm/src/runtime/tests.rs::script_runtime_dispatches_natives_with_lazy_argument_order" },
+  { tier = "unit", reference = "crates/igix-qvm/src/runtime/tests.rs::script_runtime_persists_globals_and_resolves_scoped_symbols" },
+  { tier = "unit", reference = "crates/igix-qvm/src/runtime/tests.rs::script_runtime_resolves_constants_and_pushes_native_returns" },
+  { tier = "unit", reference = "crates/igix-qvm/src/runtime/tests.rs::script_runtime_fails_closed_for_missing_duplicate_and_read_only_bindings" },
 ]
 provisional_notes = [
   "Scalar operations cover the full decoded opcode table and symbol host hooks; native task callbacks and expression-to-task bindings are implemented in later gameplay runtime tasks, and unobserved opcode semantics remain corpus-validated only for measured scripts.",
@@ -1971,19 +1980,23 @@ id = "mission.runtime.task_expressions"
 title = "Task-field expression engine"
 area = "mission"
 status = "provisional"
-summary = "Parse and evaluate task expression strings with literals, references, booleans, unary/binary operators, short-circuit logic and environment callbacks."
-source_refs = ["research:164"]
+summary = "Parse and evaluate task expression strings with literals, references, booleans, bitwise/shift, conditional, assignment and comma operators, short-circuit logic, runtime symbols and native callbacks."
+source_refs = ["research:164", "issue:227"]
 implementation = [
-  "crates/igix-task/src/expression/mod.rs",
-  "crates/igix-task/src/expression/types.rs",
-  "crates/igix-task/src/expression/lexer.rs",
-  "crates/igix-task/src/expression/parser.rs",
-  "crates/igix-task/src/expression/eval.rs",
+  "crates/igix-qvm/src/expression/mod.rs",
+  "crates/igix-qvm/src/expression/types.rs",
+  "crates/igix-qvm/src/expression/lexer.rs",
+  "crates/igix-qvm/src/expression/parser.rs",
+  "crates/igix-qvm/src/expression/eval.rs",
+  "crates/igix-qvm/src/runtime/expression.rs",
+  "crates/igix-task/src/expression.rs",
   "crates/igix-task/src/lib.rs",
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-task/src/tests.rs::expression_parses_precedence_references_and_booleans" },
   { tier = "unit", reference = "crates/igix-task/src/tests.rs::expression_reports_parse_and_evaluation_errors" },
+  { tier = "unit", reference = "crates/igix-qvm/src/expression/tests.rs::expression_supports_retail_bitwise_conditional_comma_and_assignment" },
+  { tier = "unit", reference = "crates/igix-qvm/src/expression/tests.rs::expression_calls_registered_native_and_uses_runtime_symbols" },
 ]
 provisional_notes = [
   "The grammar covers recovered numeric/string/text/boolean literals, dotted references, arithmetic, comparisons, logical operators, parentheses and function hooks; task-specific field binding and expression invalidation attach in the task-host/mission tasks.",
@@ -1994,8 +2007,8 @@ id = "mission.runtime.task_host"
 title = "Typed task host core"
 area = "mission"
 status = "provisional"
-summary = "Own task type registration/inheritance, ordered task hierarchy, lifecycle/event callbacks, deterministic priority event queue, task-scoped symbols and fixed-tick stepping."
-source_refs = ["research:164"]
+summary = "Own task type registration/inheritance, ordered task hierarchy, lifecycle/event callbacks, deterministic priority event queue, task-scoped symbols, attached script task execution and fixed-tick stepping."
+source_refs = ["research:164", "issue:227"]
 implementation = [
   "crates/igix-task/src/runtime/mod.rs",
   "crates/igix-task/src/runtime/types.rs",
@@ -2003,6 +2016,7 @@ implementation = [
   "crates/igix-task/src/runtime/context.rs",
   "crates/igix-task/src/runtime/tasks.rs",
   "crates/igix-task/src/runtime/events.rs",
+  "crates/igix-task/src/script.rs",
   "crates/igix-task/src/lib.rs",
 ]
 tests = [
@@ -2010,6 +2024,8 @@ tests = [
   { tier = "unit", reference = "crates/igix-task/src/tests.rs::task_events_updates_and_destruction_follow_order" },
   { tier = "unit", reference = "crates/igix-task/src/tests.rs::timer_events_are_ordered_by_due_tick_priority_and_sequence" },
   { tier = "unit", reference = "crates/igix-task/src/tests.rs::task_symbols_evaluate_expressions_and_clear_on_destroy" },
+  { tier = "unit", reference = "crates/igix-task/src/script_tests.rs::script_task_runs_on_create_update_event_and_releases_scope" },
+  { tier = "unit", reference = "crates/igix-task/src/script_tests.rs::shared_runtime_evaluates_expression_with_symbols_and_constants" },
 ]
 provisional_notes = [
   "The core provides deterministic 30 Hz stepping, ordered create/destroy, event subscription inheritance, priority scheduling and expression/symbol evaluation; concrete mission/AI/object task families are added in following gameplay tasks.",
