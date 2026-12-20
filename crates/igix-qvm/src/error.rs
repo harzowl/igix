@@ -7,7 +7,7 @@ use igix_core::{BoundaryDiagnostic, DiagnosticStage};
 /// Category of bootstrap VM or recording-host failure.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BootstrapErrorKind {
-    /// An opcode outside the flat bootstrap subset was executed.
+    /// An opcode outside the implemented subset was executed.
     UnsupportedOpcode,
 
     /// A stack-consuming operation found an empty stack.
@@ -19,7 +19,7 @@ pub enum BootstrapErrorKind {
     /// Executed instruction count exceeded the configured budget.
     InstructionBudgetExceeded,
 
-    /// Recursive argument-block depth exceeded the configured budget.
+    /// Recursive argument-block or call depth exceeded the configured budget.
     DepthBudgetExceeded,
 
     /// Execution reached a byte offset that is not a decoded instruction start.
@@ -36,12 +36,21 @@ pub enum BootstrapErrorKind {
 
     /// An operand value had a type incompatible with the executing operation.
     TypeMismatch,
+
+    /// An identifier or symbol could not be resolved.
+    UnknownSymbol,
+
+    /// A division by zero was attempted.
+    DivisionByZero,
+
+    /// A callback or native handler failed with script/task context.
+    HostFailure,
 }
 
 impl fmt::Display for BootstrapErrorKind {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let message = match self {
-            Self::UnsupportedOpcode => "unsupported bootstrap opcode",
+            Self::UnsupportedOpcode => "unsupported QVM opcode",
             Self::StackUnderflow => "value stack underflow",
             Self::StackOverflow => "value stack limit exceeded",
             Self::InstructionBudgetExceeded => "instruction budget exceeded",
@@ -51,6 +60,9 @@ impl fmt::Display for BootstrapErrorKind {
             Self::UnknownCallback => "unknown native callback",
             Self::UnitUsedAsValue => "unit callback return used as a value",
             Self::TypeMismatch => "operand type mismatch",
+            Self::UnknownSymbol => "unknown script symbol",
+            Self::DivisionByZero => "division by zero",
+            Self::HostFailure => "native host failure",
         };
 
         formatter.write_str(message)

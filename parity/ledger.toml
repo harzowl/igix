@@ -550,11 +550,11 @@ implementation = [
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-qvm/src/tests/mod.rs::minus_branches_and_empty_break_return_numeric_values" },
-  { tier = "unit", reference = "crates/igix-qvm/src/tests/mod.rs::unsupported_opcodes_and_stack_errors_fail_with_script_pc" },
+  { tier = "unit", reference = "crates/igix-qvm/src/tests/mod.rs::stack_errors_fail_with_script_pc" },
   { tier = "corpus", reference = "crates/igix-qvm/tests/corpus.rs::all_14_bootstrap_scripts_run_with_aggregate_callback_counts" },
 ]
 provisional_notes = [
-  "Subset covers literal pushes, unary MINUS, BRA, CALL, BRK and POP; BF/BT, arithmetic beyond MINUS, ASSIGN, RET, JSR and BLK fail as unsupported until gameplay scripting work.",
+  "The bootstrap compatibility path still records the closed callback set; the interpreter now also executes scalar arithmetic/logical/comparison operations, BF/BT/JSR/RET/BLK/ASSIGN and lazy CALL arguments for gameplay scripts, with full native task callbacks still landing in later gameplay tasks.",
 ]
 
 [[capability]]
@@ -562,7 +562,7 @@ id = "mission.bootstrap.call_arguments"
 title = "CALL argument blocks"
 area = "mission"
 status = "provisional"
-summary = "Evaluate pure-literal CALL argument blocks eagerly and dispatch native recording callbacks."
+summary = "Evaluate CALL argument blocks lazily through a callback cursor and dispatch native callbacks."
 source_refs = ["decision:10", "research:6"]
 implementation = [
   "crates/igix-qvm/src/interpreter.rs",
@@ -570,10 +570,11 @@ implementation = [
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-qvm/src/tests/mod.rs::call_records_typed_arguments_and_preserves_script_pc" },
+  { tier = "unit", reference = "crates/igix-qvm/src/tests/mod.rs::callbacks_can_evaluate_arguments_lazily_in_requested_order" },
   { tier = "corpus", reference = "crates/igix-qvm/tests/corpus.rs::all_14_bootstrap_scripts_run_with_aggregate_callback_counts" },
 ]
 provisional_notes = [
-  "Argument blocks evaluate eagerly; nested callback unit returns may appear as raw trailing task arguments and are preserved until a typed field rejects them.",
+  "Native hosts receive a VmArguments cursor and may evaluate argument blocks in any order or skip unused arguments; the RecordingHost evaluates all arguments in order for bootstrap compatibility and preserves nested callback unit returns raw.",
 ]
 
 [[capability]]
@@ -1728,4 +1729,81 @@ tests = [
 ]
 provisional_notes = [
   "The host opens a resizable mission-titled window with settings-driven size and VSync and updates camera motion from real delta; resize aspect, capture and window behavior remain provisional until playtest.",
+]
+
+
+[[capability]]
+id = "mission.runtime.qvm_scalar_ops"
+title = "QVM v8 scalar and control operations"
+area = "mission"
+status = "provisional"
+summary = "Execute QVM scalar arithmetic, logical/comparison, string, branch, call/return, block skip and symbol assignment operations with fail-closed diagnostics."
+source_refs = ["research:164"]
+implementation = [
+  "crates/igix-qvm/src/interpreter.rs",
+  "crates/igix-qvm/src/host.rs",
+  "crates/igix-qvm/src/error.rs",
+  "crates/igix-qvm/src/vm/mod.rs",
+  "crates/igix-qvm/src/vm/control.rs",
+  "crates/igix-qvm/src/vm/ops.rs",
+  "crates/igix-qvm/src/vm/unary.rs",
+  "crates/igix-qvm/src/vm/program.rs",
+  "crates/igix-qvm/src/vm/state.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-qvm/src/tests/mod.rs::scalar_arithmetic_comparisons_and_string_concatenation_execute" },
+  { tier = "unit", reference = "crates/igix-qvm/src/tests/mod.rs::conditional_branches_and_jsr_ret_execute" },
+  { tier = "unit", reference = "crates/igix-qvm/src/tests/mod.rs::assign_writes_and_reads_script_symbols" },
+]
+provisional_notes = [
+  "Scalar operations cover the full decoded opcode table and symbol host hooks; native task callbacks and expression-to-task bindings are implemented in later gameplay runtime tasks, and unobserved opcode semantics remain corpus-validated only for measured scripts.",
+]
+
+[[capability]]
+id = "mission.runtime.task_expressions"
+title = "Task-field expression engine"
+area = "mission"
+status = "provisional"
+summary = "Parse and evaluate task expression strings with literals, references, booleans, unary/binary operators, short-circuit logic and environment callbacks."
+source_refs = ["research:164"]
+implementation = [
+  "crates/igix-task/src/expression/mod.rs",
+  "crates/igix-task/src/expression/types.rs",
+  "crates/igix-task/src/expression/lexer.rs",
+  "crates/igix-task/src/expression/parser.rs",
+  "crates/igix-task/src/expression/eval.rs",
+  "crates/igix-task/src/lib.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-task/src/tests.rs::expression_parses_precedence_references_and_booleans" },
+  { tier = "unit", reference = "crates/igix-task/src/tests.rs::expression_reports_parse_and_evaluation_errors" },
+]
+provisional_notes = [
+  "The grammar covers recovered numeric/string/text/boolean literals, dotted references, arithmetic, comparisons, logical operators, parentheses and function hooks; task-specific field binding and expression invalidation attach in the task-host/mission tasks.",
+]
+
+[[capability]]
+id = "mission.runtime.task_host"
+title = "Typed task host core"
+area = "mission"
+status = "provisional"
+summary = "Own task type registration/inheritance, ordered task hierarchy, lifecycle/event callbacks, deterministic priority event queue, task-scoped symbols and fixed-tick stepping."
+source_refs = ["research:164"]
+implementation = [
+  "crates/igix-task/src/runtime/mod.rs",
+  "crates/igix-task/src/runtime/types.rs",
+  "crates/igix-task/src/runtime/state.rs",
+  "crates/igix-task/src/runtime/context.rs",
+  "crates/igix-task/src/runtime/tasks.rs",
+  "crates/igix-task/src/runtime/events.rs",
+  "crates/igix-task/src/lib.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-task/src/tests.rs::task_registry_inheritance_and_hierarchy_work" },
+  { tier = "unit", reference = "crates/igix-task/src/tests.rs::task_events_updates_and_destruction_follow_order" },
+  { tier = "unit", reference = "crates/igix-task/src/tests.rs::timer_events_are_ordered_by_due_tick_priority_and_sequence" },
+  { tier = "unit", reference = "crates/igix-task/src/tests.rs::task_symbols_evaluate_expressions_and_clear_on_destroy" },
+]
+provisional_notes = [
+  "The core provides deterministic 30 Hz stepping, ordered create/destroy, event subscription inheritance, priority scheduling and expression/symbol evaluation; concrete mission/AI/object task families are added in following gameplay tasks.",
 ]
