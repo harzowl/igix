@@ -70,6 +70,7 @@ pub(super) fn value_to_int(host: &AiScriptHost, value: Value) -> i32 {
     match value {
         Value::Int { value } => value,
         Value::Float { value } => value.round() as i32,
+        Value::Bool { value } => i32::from(value),
         Value::String { text } => text.parse().unwrap_or_default(),
         Value::Identifier { name } => value_to_int(host, host.symbol_value(&name)),
         Value::Unit => 0,
@@ -81,6 +82,7 @@ pub(super) fn value_to_float(host: &AiScriptHost, value: Value) -> f32 {
     match value {
         Value::Int { value } => value as f32,
         Value::Float { value } => value,
+        Value::Bool { value } => f32::from(u8::from(value)),
         Value::String { text } => text.parse().unwrap_or_default(),
         Value::Identifier { name } => value_to_float(host, host.symbol_value(&name)),
         Value::Unit => 0.0,

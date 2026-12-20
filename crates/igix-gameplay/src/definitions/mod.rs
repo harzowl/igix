@@ -15,7 +15,7 @@ mod weapon_model;
 use std::collections::{HashMap, HashSet};
 
 use igix_assets::{AssetErrorKind, DataRoot};
-use igix_qvm::{CallbackKind, RecordedCall};
+use igix_qvm::RecordedCall;
 
 use crate::error::{GameplayError, GameplayErrorKind};
 use crate::script::{list_subdirectories, run_script};
@@ -86,7 +86,16 @@ pub fn load_sound_definitions(
     root: &DataRoot,
     logical_path: &str,
 ) -> Result<SoundCatalog, GameplayError> {
-    let calls = run_script(root, logical_path)?;
+    let calls = run_script(
+        root,
+        logical_path,
+        &[
+            "DefineGroup",
+            "DefineSound",
+            "DefineGraph",
+            "DefineTriggerOnce",
+        ],
+    )?;
 
     sound::extract_sound_catalog(&calls)
 }
@@ -98,7 +107,16 @@ pub fn load_mission_sound_definitions(
 ) -> Result<Option<SoundCatalog>, GameplayError> {
     let logical = format!("{level_resource_path}/sounds/sounds.qvm");
 
-    match run_script(root, &logical) {
+    match run_script(
+        root,
+        &logical,
+        &[
+            "DefineGroup",
+            "DefineSound",
+            "DefineGraph",
+            "DefineTriggerOnce",
+        ],
+    ) {
         Ok(calls) => sound::extract_sound_catalog(&calls).map(Some),
         Err(error)
             if error.kind() == GameplayErrorKind::Asset
@@ -151,10 +169,10 @@ fn load_weapon_seeds(
 
     for directory in directories {
         let logical = format!("weapons/{directory}/weapon.qvm");
-        let calls = run_script(root, &logical)?;
+        let calls = run_script(root, &logical, &["DefineWeaponType"])?;
 
         for call in &calls {
-            if call.callback != CallbackKind::DefineWeaponType {
+            if call.name != "DefineWeaponType" {
                 continue;
             }
 
@@ -195,10 +213,10 @@ fn load_ammo(
 
     for directory in directories {
         let logical = format!("ammo/{directory}/ammo.qvm");
-        let calls = run_script(root, &logical)?;
+        let calls = run_script(root, &logical, &["DefineAmmoType"])?;
 
         for call in &calls {
-            if call.callback != CallbackKind::DefineAmmoType {
+            if call.name != "DefineAmmoType" {
                 continue;
             }
 
@@ -238,14 +256,27 @@ fn load_player(
     root: &DataRoot,
     symbols: &HashMap<String, i32>,
 ) -> Result<PlayerDefinition, GameplayError> {
-    let calls = run_script(root, "humanplayer/humanplayer.qvm")?;
+    let calls = run_script(
+        root,
+        "humanplayer/humanplayer.qvm",
+        &[
+            "DefineHumanPlayerGeneral",
+            "DefineHumanPlayerWeaponCycle",
+            "DefineHumanPlayerWeaponCategory",
+            "DefineHumanPlayerAmmoLimit",
+        ],
+    )?;
 
     player::extract_player_definition(&calls, symbols)
 }
 
 /// Loads surface materials from `material/material.qvm`.
 fn load_materials(root: &DataRoot) -> Result<Vec<MaterialDefinition>, GameplayError> {
-    let calls = run_script(root, "material/material.qvm")?;
+    let calls = run_script(
+        root,
+        "material/material.qvm",
+        &["SetActiveMaterial", "DefineQMaterial", "DefineGameMaterial"],
+    )?;
 
     material::extract_materials(&calls)
 }
@@ -255,7 +286,11 @@ fn load_weapon_config(
     root: &DataRoot,
     symbols: &HashMap<String, i32>,
 ) -> Result<Vec<weapon::WeaponConfigRecord>, GameplayError> {
-    let calls = run_script(root, "weapons/weaponconfig.qvm")?;
+    let calls = run_script(
+        root,
+        "weapons/weaponconfig.qvm",
+        &["Task_DeclareParameters", "Task_New"],
+    )?;
 
     parse_weapon_config_script(&calls, symbols)
 }

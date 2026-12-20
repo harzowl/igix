@@ -109,6 +109,9 @@ pub(crate) fn scalar_value<H: VmHost + ?Sized>(
     match resolve_identifier(value, script, pc, host)? {
         Value::Int { value } => Ok(Scalar::Int { value }),
         Value::Float { value } => Ok(Scalar::Float { value }),
+        Value::Bool { value } => Ok(Scalar::Int {
+            value: i32::from(value),
+        }),
         Value::Unit => Err(unit_error(script, pc)),
         other => Err(type_error(script, pc, "expected numeric scalar", &other)),
     }

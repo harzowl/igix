@@ -2,6 +2,8 @@
 
 use std::fmt;
 
+use crate::value::Value;
+
 /// Scalar value used by task expressions.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Scalar {
@@ -61,6 +63,42 @@ impl Scalar {
             Self::Float { value } => Some(value.trunc() as i64),
             Self::Bool { value } => Some(i64::from(*value)),
             Self::Text { .. } => None,
+        }
+    }
+}
+
+impl Scalar {
+    /// Converts this expression scalar into a generic script runtime value.
+    #[must_use]
+    pub fn to_runtime_value(&self) -> Value {
+        match self {
+            Self::Int { value } => Value::Int {
+                value: *value as i32,
+            },
+            Self::Float { value } => Value::Float {
+                value: *value as f32,
+            },
+            Self::Bool { value } => Value::Bool { value: *value },
+            Self::Text { value } => Value::String {
+                text: value.clone(),
+            },
+        }
+    }
+
+    /// Converts a generic script runtime value into an expression scalar.
+    #[must_use]
+    pub fn from_runtime_value(value: Value) -> Option<Self> {
+        match value {
+            Value::Int { value } => Some(Self::Int {
+                value: i64::from(value),
+            }),
+            Value::Float { value } => Some(Self::Float {
+                value: f64::from(value),
+            }),
+            Value::Bool { value } => Some(Self::Bool { value }),
+            Value::String { text } => Some(Self::Text { value: text }),
+            Value::Identifier { name } => Some(Self::Text { value: name }),
+            Value::Unit => None,
         }
     }
 }

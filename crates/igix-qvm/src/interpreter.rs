@@ -3,7 +3,7 @@
 use igix_formats_qvm::QvmFile;
 
 use crate::error::BootstrapError;
-use crate::host::{RecordingHost, VmHost};
+use crate::host::VmHost;
 use crate::value::Value;
 use crate::vm;
 
@@ -76,16 +76,6 @@ impl Interpreter {
     #[must_use]
     pub fn limits(&self) -> ExecutionLimits {
         self.limits
-    }
-
-    /// Runs a decoded script from PC zero and records callbacks in a recording host.
-    pub fn run(
-        &self,
-        script_path: &str,
-        file: &QvmFile<'_>,
-        host: &mut RecordingHost,
-    ) -> Result<ExecutionSummary, BootstrapError> {
-        self.run_with_host(script_path, file, host)
     }
 
     /// Runs a decoded script from PC zero against any native host implementation.

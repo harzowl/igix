@@ -5,37 +5,32 @@ use std::path::Path;
 
 use igix_assets::DataRoot;
 use igix_formats_qvm::QvmFile;
-use igix_qvm::{Interpreter, RecordingHost};
+use igix_qvm::{RecordedCall, ScriptRuntime};
 
 use crate::error::{GameplayError, GameplayErrorKind, read_script_bytes};
 
-/// Executes one loose QVM script into the supplied recording host.
-pub(crate) fn run_into_host(
+/// Creates a generic runtime with recording bindings for the named callbacks.
+pub(crate) fn recording_runtime(names: &[&str]) -> Result<ScriptRuntime<()>, GameplayError> {
+    ScriptRuntime::with_recording_bindings((), names)
+        .map_err(|error| GameplayError::from_bootstrap(&error))
+}
+
+/// Executes one loose QVM script through a generic runtime and returns calls.
+pub(crate) fn run_script(
     root: &DataRoot,
     logical_path: &str,
-    host: &mut RecordingHost,
-) -> Result<(), GameplayError> {
+    names: &[&str],
+) -> Result<Vec<RecordedCall>, GameplayError> {
+    let mut runtime = recording_runtime(names)?;
     let bytes = read_script_bytes(root, logical_path)?;
     let script =
         QvmFile::parse(&bytes).map_err(|error| GameplayError::from_qvm(logical_path, &error))?;
 
-    Interpreter::new()
-        .run(logical_path, &script, host)
+    runtime
+        .run(logical_path, &script)
         .map_err(|error| GameplayError::from_bootstrap(&error))?;
 
-    Ok(())
-}
-
-/// Executes one loose QVM script into a fresh recording host and returns calls.
-pub(crate) fn run_script(
-    root: &DataRoot,
-    logical_path: &str,
-) -> Result<Vec<igix_qvm::RecordedCall>, GameplayError> {
-    let mut host = RecordingHost::new();
-
-    run_into_host(root, logical_path, &mut host)?;
-
-    Ok(host.calls().to_vec())
+    Ok(runtime.recorded_calls().to_vec())
 }
 
 /// Lists child directories of `root/relative` in deterministic sorted order.

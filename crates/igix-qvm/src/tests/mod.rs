@@ -1,11 +1,11 @@
-//! Unit tests for the QVM interpreter, symbols, laziness and recording host.
+//! Unit tests for the QVM bytecode VM, symbols, laziness and recording runtime.
 
 use igix_formats_qvm::QvmFile;
 use igix_test_support::build_qvm_file;
 
 use crate::{
-    BootstrapError, BootstrapErrorKind, CallbackKind, ExecutionLimits, ExecutionSummary,
-    Interpreter, RecordingHost, Value,
+    BootstrapError, BootstrapErrorKind, ExecutionLimits, ExecutionSummary, Interpreter,
+    ScriptRuntime, Value,
 };
 
 pub(crate) fn build_call_script(identifier_index: u8, argument_blocks: &[Vec<u8>]) -> Vec<u8> {
@@ -53,14 +53,30 @@ pub(crate) fn parse_fixture(code: &[u8], identifiers: &[&str], strings: &[&str])
     build_qvm_file(code, identifiers, strings)
 }
 
+/// Builds a script runtime with bootstrap recording bindings registered.
+fn recording_runtime() -> ScriptRuntime<()> {
+    ScriptRuntime::with_recording_bindings(
+        (),
+        &[
+            "DefineMission",
+            "Task_DeclareParameters",
+            "Task_New",
+            "CreateTerrainTileMap",
+            "CreateTerrainMaterial",
+            "DefineMagicObj",
+        ],
+    )
+    .expect("recording runtime")
+}
+
 fn execute(
     bytes: &[u8],
     script: &str,
     limits: ExecutionLimits,
-) -> (Result<ExecutionSummary, BootstrapError>, RecordingHost) {
+) -> (Result<ExecutionSummary, BootstrapError>, ScriptRuntime<()>) {
     let file = QvmFile::parse(bytes).expect("valid QVM fixture");
-    let mut host = RecordingHost::new();
-    let result = Interpreter::with_limits(limits).run(script, &file, &mut host);
+    let mut host = recording_runtime();
+    let result = Interpreter::with_limits(limits).run_with_host(script, &file, &mut host);
 
     (result, host)
 }
@@ -91,13 +107,13 @@ fn call_records_typed_arguments_and_preserves_script_pc() {
     assert_eq!(summary.callbacks_recorded, 1);
     assert!(summary.instructions_executed > 0);
     assert_eq!(summary.result, Value::Int { value: 0 });
-    assert_eq!(host.calls().len(), 1);
+    assert_eq!(host.recorded_calls().len(), 1);
 
-    let call = &host.calls()[0];
+    let call = &host.recorded_calls()[0];
 
     assert_eq!(call.script, "missions/location0/level1/mission.qvm");
     assert_eq!(call.pc, 2);
-    assert_eq!(call.callback, CallbackKind::DefineMission);
+    assert_eq!(call.name, "DefineMission");
     assert_eq!(call.arguments.len(), 4);
     assert_eq!(call.arguments[0], Value::Int { value: 7 });
     assert_eq!(call.arguments[1], Value::Float { value: 2.5 });
@@ -116,7 +132,7 @@ fn call_records_typed_arguments_and_preserves_script_pc() {
 }
 
 #[test]
-fn each_recording_callback_name_maps_to_its_kind() {
+fn each_registered_recording_callback_records_its_script_name() {
     let names = [
         "DefineMission",
         "Task_DeclareParameters",
@@ -125,22 +141,14 @@ fn each_recording_callback_name_maps_to_its_kind() {
         "CreateTerrainMaterial",
         "DefineMagicObj",
     ];
-    let expected = [
-        CallbackKind::DefineMission,
-        CallbackKind::TaskDeclareParameters,
-        CallbackKind::TaskNew,
-        CallbackKind::CreateTerrainTileMap,
-        CallbackKind::CreateTerrainMaterial,
-        CallbackKind::DefineMagicObj,
-    ];
 
-    for (index, expected_kind) in expected.iter().enumerate() {
+    for (index, expected_name) in names.iter().enumerate() {
         let code = build_call_script(index as u8, &[]);
         let bytes = parse_fixture(&code, &names, &[]);
         let (result, host) = execute(&bytes, "test/all.qvm", ExecutionLimits::default());
 
         result.expect("callback recorded");
-        assert_eq!(host.calls()[0].callback, *expected_kind);
+        assert_eq!(host.recorded_calls()[0].name, *expected_name);
     }
 }
 
@@ -332,7 +340,7 @@ fn assign_writes_and_reads_script_symbols() {
     let (result, host) = execute(&bytes, "test/assign.qvm", ExecutionLimits::default());
 
     assert_eq!(result.expect("assign").result, Value::Int { value: 41 });
-    assert_eq!(host.symbol("x"), Some(&Value::Int { value: 41 }));
+    assert_eq!(host.symbol_value("x"), Some(Value::Int { value: 41 }));
 
     let unknown = parse_fixture(&[0x0d, 0, 0x2b, 0x00], &["missing"], &[]);
     let error = expect_error(&unknown, ExecutionLimits::default());

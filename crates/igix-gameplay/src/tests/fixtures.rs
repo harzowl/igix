@@ -3,7 +3,7 @@
 use std::fs;
 
 use igix_assets::DataRoot;
-use igix_qvm::{CallbackKind, RecordedCall, Value};
+use igix_qvm::{RecordedCall, Value};
 use igix_test_support::build_qvm_file;
 use tempfile::TempDir;
 
@@ -191,11 +191,11 @@ pub(crate) fn to_value(arg: &FixtureArg) -> Value {
 }
 
 /// Builds one direct synthetic recorded callback for extraction unit tests.
-pub(crate) fn recorded(callback: CallbackKind, args: &[FixtureArg]) -> RecordedCall {
+pub(crate) fn recorded(name: &str, args: &[FixtureArg]) -> RecordedCall {
     RecordedCall {
         script: "test/script.qvm".to_owned(),
         pc: 4,
-        callback,
+        name: name.to_owned(),
         arguments: args.iter().map(to_value).collect(),
     }
 }

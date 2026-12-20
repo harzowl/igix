@@ -1,6 +1,6 @@
 //! Mission extraction and schema failure tests.
 
-use igix_qvm::{CallbackKind, RecordedCall, Value};
+use igix_qvm::{RecordedCall, Value};
 
 use crate::{MissionData, MissionError};
 
@@ -35,18 +35,18 @@ fn unit() -> Value {
     Value::Unit
 }
 
-fn call(callback: CallbackKind, arguments: Vec<Value>) -> RecordedCall {
+fn call(name: &str, arguments: Vec<Value>) -> RecordedCall {
     RecordedCall {
         script: "test/script.qvm".to_owned(),
         pc: 4,
-        callback,
+        name: name.to_owned(),
         arguments,
     }
 }
 
 fn manifest_call() -> RecordedCall {
     call(
-        CallbackKind::DefineMission,
+        "DefineMission",
         vec![
             int(1),
             string("Mission 1 Name"),
@@ -68,7 +68,7 @@ fn task_call(type_name: &str, task_id: i32, fields: Vec<Value>) -> RecordedCall 
 
     arguments.extend(fields);
 
-    call(CallbackKind::TaskNew, arguments)
+    call("Task_New", arguments)
 }
 
 fn declaration_call(fields: &[(&str, &str)]) -> RecordedCall {
@@ -79,7 +79,7 @@ fn declaration_call(fields: &[(&str, &str)]) -> RecordedCall {
         arguments.push(string(type_name));
     }
 
-    call(CallbackKind::TaskDeclareParameters, arguments)
+    call("Task_DeclareParameters", arguments)
 }
 
 fn valid_building_fields() -> Vec<(&'static str, &'static str)> {
@@ -95,7 +95,7 @@ fn tile_map_call(tile_set: i32) -> RecordedCall {
 
     fields.extend((0..64).map(|index| int(index % 18)));
 
-    call(CallbackKind::CreateTerrainTileMap, fields)
+    call("CreateTerrainTileMap", fields)
 }
 
 fn material_call(material: i32) -> RecordedCall {
@@ -113,7 +113,7 @@ fn material_call(material: i32) -> RecordedCall {
         ]);
     }
 
-    call(CallbackKind::CreateTerrainMaterial, fields)
+    call("CreateTerrainMaterial", fields)
 }
 
 fn extract_with(extra: Vec<RecordedCall>) -> Result<MissionData, MissionError> {

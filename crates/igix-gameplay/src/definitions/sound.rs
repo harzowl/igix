@@ -1,6 +1,6 @@
 //! Sound definition catalog from `sounds.qvm` callback calls.
 
-use igix_qvm::{CallbackKind, RecordedCall};
+use igix_qvm::RecordedCall;
 
 use crate::error::{GameplayError, GameplayErrorKind};
 use crate::value::call_values;
@@ -229,11 +229,11 @@ pub(crate) fn extract_sound_catalog(calls: &[RecordedCall]) -> Result<SoundCatal
 
 /// Parses one callback when it is a sound definition command.
 fn parse_sound_call(call: &RecordedCall) -> Result<Option<SoundDefinition>, GameplayError> {
-    match call.callback {
-        CallbackKind::DefineGroup => parse_group(call).map(Some),
-        CallbackKind::DefineSound => parse_sound(call).map(Some),
-        CallbackKind::DefineGraph => parse_graph(call).map(Some),
-        CallbackKind::DefineTriggerOnce => parse_trigger(call).map(Some),
+    match call.name.as_str() {
+        "DefineGroup" => parse_group(call).map(Some),
+        "DefineSound" => parse_sound(call).map(Some),
+        "DefineGraph" => parse_graph(call).map(Some),
+        "DefineTriggerOnce" => parse_trigger(call).map(Some),
         _ => Ok(None),
     }
 }

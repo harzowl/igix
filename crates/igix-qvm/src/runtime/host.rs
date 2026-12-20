@@ -5,7 +5,7 @@ use std::fmt;
 use igix_formats_qvm::QvmFile;
 
 use crate::error::{BootstrapError, BootstrapErrorKind};
-use crate::host::VmHost;
+use crate::host::{RecordedCall, VmHost};
 use crate::interpreter::{ExecutionLimits, ExecutionSummary, Interpreter};
 use crate::runtime::binding::NativeRegistry;
 use crate::runtime::symbols::{ScopeId, ScriptSymbols};
@@ -25,6 +25,12 @@ pub struct ScriptRuntime<S> {
 
     /// Native callback invocations completed by this runtime.
     callbacks: usize,
+
+    /// Native callback invocations recorded by recording bindings.
+    recorded_calls: Vec<RecordedCall>,
+
+    /// Current native call site during callback dispatch.
+    current_call: Option<(String, usize, String)>,
 }
 
 impl<S> ScriptRuntime<S> {
@@ -32,6 +38,17 @@ impl<S> ScriptRuntime<S> {
     #[must_use]
     pub fn new(state: S) -> Self {
         Self::with_registry(state, NativeRegistry::new())
+    }
+
+    /// Creates a runtime and binds recording callbacks for the supplied names.
+    pub fn with_recording_bindings(state: S, names: &[&str]) -> Result<Self, BootstrapError> {
+        let mut runtime = Self::new(state);
+
+        for name in names {
+            runtime.registry_mut().register_recording_function(*name)?;
+        }
+
+        Ok(runtime)
     }
 
     /// Creates a runtime with an existing prepared native registry.
@@ -42,6 +59,8 @@ impl<S> ScriptRuntime<S> {
             symbols: ScriptSymbols::new(),
             registry,
             callbacks: 0,
+            recorded_calls: Vec::new(),
+            current_call: None,
         }
     }
 
@@ -105,6 +124,28 @@ impl<S> ScriptRuntime<S> {
                 .unwrap_or(Value::Identifier { name }),
             other => other,
         }
+    }
+
+    /// Returns all calls captured by recording native bindings in order.
+    #[must_use]
+    pub fn recorded_calls(&self) -> &[RecordedCall] {
+        &self.recorded_calls
+    }
+
+    /// Discards all recorded native calls.
+    pub fn clear_recorded_calls(&mut self) {
+        self.recorded_calls.clear();
+    }
+
+    /// Stores one recorded native call captured by a binding handler.
+    pub fn record_call(&mut self, call: RecordedCall) {
+        self.recorded_calls.push(call);
+    }
+
+    /// Returns the script path, PC and name of the active native call.
+    #[must_use]
+    pub fn current_call(&self) -> Option<(String, usize, String)> {
+        self.current_call.clone()
     }
 
     /// Allocates a persistent task-local symbol scope.
@@ -177,7 +218,14 @@ impl<S> VmHost for ScriptRuntime<S> {
 
         self.callbacks += 1;
 
-        function(self, args)
+        let previous =
+            self.current_call
+                .replace((source.to_owned(), call_offset, native_name.to_owned()));
+        let result = function(self, args);
+
+        self.current_call = previous;
+
+        result
     }
 
     fn read_symbol(&mut self, name: &str) -> Result<Option<Value>, BootstrapError> {
@@ -210,6 +258,7 @@ impl<S: fmt::Debug> fmt::Debug for ScriptRuntime<S> {
             .field("symbols", &self.symbols)
             .field("registry", &self.registry)
             .field("callbacks", &self.callbacks)
+            .field("recorded_calls", &self.recorded_calls.len())
             .finish()
     }
 }

@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use igix_qvm::{CallbackKind, RecordedCall};
+use igix_qvm::RecordedCall;
 
 use crate::error::{GameplayError, GameplayErrorKind};
 use crate::value::{call_values, malformed};
@@ -147,17 +147,17 @@ pub(crate) fn extract_player_definition(
     let mut limits = None;
 
     for call in calls {
-        match call.callback {
-            CallbackKind::DefineHumanPlayerGeneral => {
+        match call.name.as_str() {
+            "DefineHumanPlayerGeneral" => {
                 set_once(&mut general, parse_general(call)?, call)?;
             }
-            CallbackKind::DefineHumanPlayerWeaponCycle => {
+            "DefineHumanPlayerWeaponCycle" => {
                 set_once(&mut cycle, parse_cycle(call, symbols)?, call)?;
             }
-            CallbackKind::DefineHumanPlayerWeaponCategory => {
+            "DefineHumanPlayerWeaponCategory" => {
                 set_once(&mut categories, parse_categories(call, symbols)?, call)?;
             }
-            CallbackKind::DefineHumanPlayerAmmoLimit => {
+            "DefineHumanPlayerAmmoLimit" => {
                 set_once(&mut limits, parse_limits(call, symbols)?, call)?;
             }
             _ => {}
@@ -179,7 +179,7 @@ fn set_once<T>(slot: &mut Option<T>, value: T, call: &RecordedCall) -> Result<()
             GameplayErrorKind::DuplicateDefinition,
             &call.script,
             call.pc,
-            format!("duplicate {} callback", call.callback.name()),
+            format!("duplicate {} callback", call.name),
         ));
     }
 

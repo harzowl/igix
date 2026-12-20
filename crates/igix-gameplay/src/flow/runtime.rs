@@ -3,17 +3,19 @@
 use std::collections::BTreeMap;
 
 use igix_mission::{MissionData, MissionManifest};
+use igix_qvm::{BootstrapError, ScriptRuntime};
 use igix_task::{Expr, Scalar};
 
 use crate::error::{GameplayError, GameplayErrorKind};
 use crate::mission::project_mission_gameplay;
 use crate::mission::{GameplayField, GameplayFieldValue, GameplayTaskRecord, MissionGameplayData};
 
-use super::state::{FlowEnvironment, FlowExpression, FlowTask};
-use super::tasks::{initialize_task_defaults, objective_label};
+use super::state::{
+    FlowExpression, FlowTask, is_flow_type, scalar_from_field, task_label, ticks_from_seconds,
+};
+use super::tasks::initialize_task_defaults;
 use super::types::{
-    FlowHudState, FlowObjective, FlowStatusMessage, FlowTimer, MissionFlowOutcome,
-    MissionFlowTransition,
+    FlowObjective, FlowStatusMessage, FlowTimer, MissionFlowOutcome, MissionFlowTransition,
 };
 
 /// Deterministic mission-flow runtime driven by task expressions.
@@ -25,8 +27,8 @@ pub struct MissionFlowRuntime {
     /// Supported flow tasks in mission task order.
     pub(super) tasks: Vec<FlowTask>,
 
-    /// Global script-visible symbol table.
-    pub(super) symbols: BTreeMap<String, Scalar>,
+    /// Generic script runtime holding symbols and evaluating expressions.
+    pub(super) script: ScriptRuntime<()>,
 
     /// Current gameplay tick derived from elapsed mission time.
     pub(super) tick: u64,
@@ -41,10 +43,10 @@ pub struct MissionFlowRuntime {
     pub(super) objectives: Vec<FlowObjective>,
 
     /// Status messages for HUD.
-    messages: Vec<FlowStatusMessage>,
+    pub(super) messages: Vec<FlowStatusMessage>,
 
     /// Level timers for HUD.
-    timers: Vec<FlowTimer>,
+    pub(super) timers: Vec<FlowTimer>,
 }
 
 impl MissionFlowRuntime {
@@ -54,7 +56,7 @@ impl MissionFlowRuntime {
         projected: &MissionGameplayData,
     ) -> Result<Self, GameplayError> {
         let manifest = data.manifest.clone();
-        let mut runtime = Self::empty(manifest);
+        let mut runtime = Self::empty(manifest)?;
 
         for record in &projected.tasks {
             runtime.add_record(record)?;
@@ -71,18 +73,44 @@ impl MissionFlowRuntime {
     }
 
     /// Creates an empty runtime with no flow tasks.
-    fn empty(manifest: MissionManifest) -> Self {
-        Self {
+    fn empty(manifest: MissionManifest) -> Result<Self, GameplayError> {
+        let mut script = ScriptRuntime::new(());
+
+        for name in [
+            "Game_CutsceneDelete",
+            "Game_DisableMusic",
+            "Game_DisablePlayerInput",
+            "Game_EnableMusic",
+            "Game_EnablePlayerInput",
+            "Game_SetMission",
+            "Game_SetMusicVolume",
+            "Game_SetSFXVolume",
+            "Game_UpdateVolume",
+            "LevelFlow_GetBreakCutSceneKey",
+            "LevelFlow_IsCountryUSA",
+            "LevelFlow_LevelFailed",
+            "MenuManager_SetEnabled",
+            "MovieSubtitle_RegisterFont",
+            "MovieSubtitle_RegisterText",
+            "StatusMessageScreen_ClearMessages",
+        ] {
+            script
+                .registry_mut()
+                .register_expression_function(name, zero_expression)
+                .map_err(|error| GameplayError::from_bootstrap(&error))?;
+        }
+
+        Ok(Self {
             manifest,
             tasks: Vec::new(),
-            symbols: BTreeMap::new(),
+            script,
             tick: 0,
             time_seconds: 0.0,
             outcome: MissionFlowOutcome::Running,
             objectives: Vec::new(),
             messages: Vec::new(),
             timers: Vec::new(),
-        }
+        })
     }
 
     /// Adds one supported task record or ignores unrelated gameplay tasks.
@@ -92,9 +120,11 @@ impl MissionFlowRuntime {
         }
 
         let script_name = task_label(record);
+        let scope = self.script.create_scope();
         let mut task = FlowTask {
             script_name: script_name.clone(),
             type_name: record.type_name.clone(),
+            scope,
             expressions: Vec::new(),
             flags: BTreeMap::new(),
             integers: BTreeMap::new(),
@@ -148,7 +178,8 @@ impl MissionFlowRuntime {
         if let Some(scalar) = scalar_from_field(field) {
             let key = format!("{}.{}", task.script_name, field.name);
 
-            self.symbols.insert(key, scalar.clone());
+            self.script
+                .set_global_symbol(key, scalar.to_runtime_value());
 
             match scalar {
                 Scalar::Bool { value } => {
@@ -212,7 +243,7 @@ impl MissionFlowRuntime {
             let field_name = self.tasks[index].expressions[expression_index].name.clone();
             let key = format!("{script_name}.{field_name}");
 
-            self.symbols.insert(key, value.clone());
+            self.script.set_global_symbol(key, value.to_runtime_value());
 
             if let Scalar::Bool { value: flag } = value {
                 self.tasks[index].flags.insert(field_name, flag);
@@ -236,34 +267,46 @@ impl MissionFlowRuntime {
 
     /// Evaluates one task expression with current symbols and `this` aliases.
     pub(super) fn evaluate_task_expression(
-        &self,
+        &mut self,
         index: usize,
         expression_index: usize,
     ) -> Result<Scalar, GameplayError> {
         let task = &self.tasks[index];
-        let mut env_symbols = self.symbols.clone();
-        let prefix = format!("{}.", task.script_name);
+        let scope = task.scope;
+        let script_name = task.script_name.clone();
+        let expression = task.expressions[expression_index].expression.clone();
 
-        for (key, value) in &self.symbols {
-            if let Some(rest) = key.strip_prefix(&prefix) {
-                env_symbols.insert(format!("this.{rest}"), value.clone());
-                env_symbols.insert(rest.to_owned(), value.clone());
-            }
-        }
-
-        let mut environment = FlowEnvironment {
-            symbols: &env_symbols,
-        };
-        let expression = &task.expressions[expression_index].expression;
-
-        expression.evaluate(&mut environment).map_err(|error| {
+        self.script.push_scope(scope).map_err(|error| {
             GameplayError::at(
                 GameplayErrorKind::InvalidValue,
-                &task.script_name,
+                &script_name,
+                expression_index,
+                format!("flow expression scope failed: {error}"),
+            )
+        })?;
+
+        let result = self.script.evaluate_parsed_expression(&expression);
+        let popped = self.script.pop_scope();
+
+        let scalar = result.map_err(|error| {
+            GameplayError::at(
+                GameplayErrorKind::InvalidValue,
+                &script_name,
                 expression_index,
                 format!("flow expression failed: {error}"),
             )
-        })
+        })?;
+
+        popped.map_err(|error| {
+            GameplayError::at(
+                GameplayErrorKind::InvalidValue,
+                &script_name,
+                expression_index,
+                format!("flow expression scope failed: {error}"),
+            )
+        })?;
+
+        Ok(scalar)
     }
 
     /// Reads one bool flag from one task.
@@ -275,96 +318,40 @@ impl MissionFlowRuntime {
             .unwrap_or(false)
     }
 
-    /// Copies task-local integer/flag maps into the global symbol table.
+    /// Publishes task-local flags and integers to global and scoped symbols.
     pub(super) fn sync_task_symbols(&mut self, index: usize) {
         let script_name = self.tasks[index].script_name.clone();
+        let scope = self.tasks[index].scope;
         let flags = self.tasks[index].flags.clone();
         let integers = self.tasks[index].integers.clone();
 
         for (name, value) in flags {
-            self.symbols
-                .insert(format!("{script_name}.{name}"), Scalar::Bool { value });
+            self.set_task_symbol(scope, &script_name, &name, Scalar::Bool { value });
         }
 
         for (name, value) in integers {
-            self.symbols
-                .insert(format!("{script_name}.{name}"), Scalar::Int { value });
+            self.set_task_symbol(scope, &script_name, &name, Scalar::Int { value });
         }
     }
 
-    /// Rebuilds HUD objectives, messages and timers from current task state.
-    fn refresh_hud(&mut self) {
-        self.refresh_objectives();
-        self.refresh_messages();
-        self.refresh_timers();
-    }
+    /// Writes one field to its qualified global name and task-local aliases.
+    fn set_task_symbol(
+        &mut self,
+        scope: igix_qvm::ScopeId,
+        script: &str,
+        name: &str,
+        value: Scalar,
+    ) {
+        let runtime_value = value.to_runtime_value();
 
-    /// Rebuilds objective rows from one computer-objective task.
-    fn refresh_objectives(&mut self) {
-        let mut entries = Vec::new();
-
-        for task in &self.tasks {
-            if task.type_name != "DefineComputerObjective" {
-                continue;
-            }
-
-            for expression in &task.expressions {
-                let value = task.flags.get(&expression.name).copied().unwrap_or(false);
-                let failed = expression.name.to_ascii_lowercase().contains("fail");
-
-                entries.push(FlowObjective {
-                    label: objective_label(&expression.name),
-                    complete: value && !failed,
-                    failed: value && failed,
-                });
-            }
-        }
-
-        self.objectives = entries;
-    }
-
-    /// Rebuilds status message rows from current tasks.
-    fn refresh_messages(&mut self) {
-        let messages = self
-            .tasks
-            .iter()
-            .filter(|task| task.type_name == "StatusMessage")
-            .map(|task| FlowStatusMessage {
-                label: task.script_name.clone(),
-                sent: task.flags.get("isSendt").copied().unwrap_or(false),
-                sent_tick: task.integers.get("nTickSendt").copied().unwrap_or(0) as u64,
-            })
-            .collect();
-
-        self.messages = messages;
-    }
-
-    /// Rebuilds timer rows from current tasks.
-    fn refresh_timers(&mut self) {
-        let timers = self
-            .tasks
-            .iter()
-            .filter(|task| task.type_name == "LevelTimer")
-            .map(|task| FlowTimer {
-                label: task.script_name.clone(),
-                running: task.flags.get("isRun").copied().unwrap_or(false),
-                ticks: task.integers.get("nTick").copied().unwrap_or(0) as u64,
-            })
-            .collect();
-
-        self.timers = timers;
-    }
-
-    /// Returns a snapshot of HUD-facing mission flow state.
-    #[must_use]
-    pub fn hud(&self) -> FlowHudState {
-        FlowHudState {
-            outcome: self.outcome,
-            tick: self.tick,
-            objectives: self.objectives.clone(),
-            messages: self.messages.clone(),
-            timers: self.timers.clone(),
-        }
+        self.script
+            .set_global_symbol(format!("{script}.{name}"), runtime_value.clone());
+        self.script
+            .symbols_mut()
+            .set_scope(scope, name, runtime_value.clone());
+        self.script
+            .symbols_mut()
+            .set_scope(scope, format!("this.{name}"), runtime_value);
     }
 
     /// Returns the current mission outcome.
@@ -381,13 +368,16 @@ impl MissionFlowRuntime {
 
     /// Sets one external script symbol such as player health or a key flag.
     pub fn set_symbol(&mut self, name: impl Into<String>, value: Scalar) {
-        self.symbols.insert(name.into(), value);
+        self.script
+            .set_global_symbol(name, value.to_runtime_value());
     }
 
     /// Reads one script-visible symbol value.
     #[must_use]
-    pub fn symbol(&self, name: &str) -> Option<&Scalar> {
-        self.symbols.get(name)
+    pub fn symbol(&self, name: &str) -> Option<Scalar> {
+        self.script
+            .symbol_value(name)
+            .and_then(Scalar::from_runtime_value)
     }
 
     /// Resets runtime state for a full mission retry from mission start.
@@ -395,7 +385,7 @@ impl MissionFlowRuntime {
         self.tick = 0;
         self.time_seconds = 0.0;
         self.outcome = MissionFlowOutcome::Running;
-        self.symbols.clear();
+        self.script.symbols_mut().clear_values();
         self.objectives.clear();
         self.messages.clear();
         self.timers.clear();
@@ -424,51 +414,10 @@ impl MissionFlowRuntime {
     }
 }
 
-/// Converts continuous seconds into whole 30 Hz task ticks with rounding slack.
-pub(super) fn ticks_from_seconds(seconds: f64) -> u64 {
-    ((seconds * 30.0) + 1.0e-6).floor().max(0.0) as u64
-}
-
-/// Returns whether a task type belongs to the mission-flow runtime.
-fn is_flow_type(type_name: &str) -> bool {
-    matches!(
-        type_name,
-        "LevelFlow"
-            | "LevelTimer"
-            | "StatusMessage"
-            | "CutScene"
-            | "ConditionalContainer"
-            | "DefineComputerObjective"
-            | "EditVariable"
-            | "AreaActivate"
-    )
-}
-
-/// Chooses a stable script-visible task label from the task header.
-fn task_label(record: &GameplayTaskRecord) -> String {
-    if record.script_name.is_empty() {
-        format!("Task_{}", record.header.task_id)
-    } else {
-        record.script_name.clone()
-    }
-}
-
-/// Converts one typed field value into an expression scalar.
-fn scalar_from_field(field: &GameplayField) -> Option<Scalar> {
-    match &field.value {
-        GameplayFieldValue::Int { value } => Some(Scalar::Int {
-            value: i64::from(*value),
-        }),
-        GameplayFieldValue::Float { value } => Some(Scalar::Float {
-            value: f64::from(*value),
-        }),
-        GameplayFieldValue::Bool { value } => Some(Scalar::Bool { value: *value }),
-        GameplayFieldValue::Text { value } => Some(Scalar::Text {
-            value: value.clone(),
-        }),
-        GameplayFieldValue::Symbol { name } => Some(Scalar::Text {
-            value: name.clone(),
-        }),
-        _ => None,
-    }
+/// Native expression helper returning the default zero flow-command result.
+fn zero_expression(
+    _runtime: &mut ScriptRuntime<()>,
+    _args: &[Scalar],
+) -> Result<Scalar, BootstrapError> {
+    Ok(Scalar::Int { value: 0 })
 }

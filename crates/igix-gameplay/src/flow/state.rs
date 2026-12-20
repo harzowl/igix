@@ -1,8 +1,11 @@
-//! Flow task state structs and expression environment binding.
+//! Flow task state structs owned by the mission-flow runtime.
 
 use std::collections::BTreeMap;
 
-use igix_task::{Expr, ExpressionEnvironment, ExpressionError, Scalar};
+use igix_qvm::ScopeId;
+use igix_task::{Expr, Scalar};
+
+use crate::mission::{GameplayField, GameplayFieldValue, GameplayTaskRecord};
 
 /// One expression field owned by a mission-flow task.
 #[derive(Debug)]
@@ -22,6 +25,9 @@ pub(super) struct FlowTask {
 
     /// Task type name.
     pub(super) type_name: String,
+
+    /// Task-local script scope holding short field aliases and `this` names.
+    pub(super) scope: ScopeId,
 
     /// Variable-expression fields in declaration order.
     pub(super) expressions: Vec<FlowExpression>,
@@ -45,23 +51,51 @@ pub(super) struct FlowTask {
     pub(super) fraction: f64,
 }
 
-/// Expression environment reading a flat string-keyed scalar map.
-pub(super) struct FlowEnvironment<'a> {
-    /// Current symbol values.
-    pub(super) symbols: &'a BTreeMap<String, Scalar>,
+/// Converts continuous seconds into whole 30 Hz task ticks with rounding slack.
+pub(super) fn ticks_from_seconds(seconds: f64) -> u64 {
+    ((seconds * 30.0) + 1.0e-6).floor().max(0.0) as u64
 }
 
-impl ExpressionEnvironment for FlowEnvironment<'_> {
-    fn resolve(&mut self, name: &str) -> Result<Option<Scalar>, ExpressionError> {
-        Ok(Some(
-            self.symbols
-                .get(name)
-                .cloned()
-                .unwrap_or(Scalar::Int { value: 0 }),
-        ))
-    }
+/// Returns whether a task type belongs to the mission-flow runtime.
+pub(super) fn is_flow_type(type_name: &str) -> bool {
+    matches!(
+        type_name,
+        "LevelFlow"
+            | "LevelTimer"
+            | "StatusMessage"
+            | "CutScene"
+            | "ConditionalContainer"
+            | "DefineComputerObjective"
+            | "EditVariable"
+            | "AreaActivate"
+    )
+}
 
-    fn call(&mut self, _name: &str, _args: &[Scalar]) -> Result<Option<Scalar>, ExpressionError> {
-        Ok(Some(Scalar::Int { value: 0 }))
+/// Chooses a stable script-visible task label from the task header.
+pub(super) fn task_label(record: &GameplayTaskRecord) -> String {
+    if record.script_name.is_empty() {
+        format!("Task_{}", record.header.task_id)
+    } else {
+        record.script_name.clone()
+    }
+}
+
+/// Converts one typed field value into an expression scalar.
+pub(super) fn scalar_from_field(field: &GameplayField) -> Option<Scalar> {
+    match &field.value {
+        GameplayFieldValue::Int { value } => Some(Scalar::Int {
+            value: i64::from(*value),
+        }),
+        GameplayFieldValue::Float { value } => Some(Scalar::Float {
+            value: f64::from(*value),
+        }),
+        GameplayFieldValue::Bool { value } => Some(Scalar::Bool { value: *value }),
+        GameplayFieldValue::Text { value } => Some(Scalar::Text {
+            value: value.clone(),
+        }),
+        GameplayFieldValue::Symbol { name } => Some(Scalar::Text {
+            value: name.clone(),
+        }),
+        _ => None,
     }
 }

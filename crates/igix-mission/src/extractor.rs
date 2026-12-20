@@ -1,6 +1,6 @@
 //! Recorded-call schemas, lossless raw tasks and typed mission extraction.
 
-use igix_qvm::{CallbackKind, RecordedCall, Value};
+use igix_qvm::{RecordedCall, Value};
 
 use crate::builder::Builder;
 use crate::environment::{
@@ -205,7 +205,7 @@ pub fn extract_manifest(calls: &[RecordedCall]) -> Result<MissionManifest, Missi
     let mut manifest = None;
 
     for call in calls {
-        if call.callback != CallbackKind::DefineMission {
+        if call.name != "DefineMission" {
             continue;
         }
 
@@ -321,7 +321,7 @@ fn extract_declarations(calls: &[RecordedCall]) -> Result<Vec<TaskDeclaration>, 
     let mut declarations = Vec::new();
 
     for call in calls {
-        if call.callback == CallbackKind::TaskDeclareParameters {
+        if call.name == "Task_DeclareParameters" {
             declarations.push(parse_declaration(call)?);
         }
     }
