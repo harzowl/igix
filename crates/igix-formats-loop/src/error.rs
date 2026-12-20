@@ -37,6 +37,12 @@ pub enum LoopErrorKind {
 
     /// Embedded terrain trailer header is invalid.
     InvalidTrailer,
+
+    /// Sprite surface table or optional layout offset is invalid.
+    InvalidSpriteTable,
+
+    /// Paletted sprite decoding is not supported yet.
+    UnsupportedPalette,
 }
 
 impl fmt::Display for LoopErrorKind {
@@ -53,6 +59,8 @@ impl fmt::Display for LoopErrorKind {
             Self::InvalidBlockTable => "invalid terrain block table",
             Self::InvalidBlockData => "invalid terrain block data",
             Self::InvalidTrailer => "invalid terrain trailer",
+            Self::InvalidSpriteTable => "invalid sprite surface table",
+            Self::UnsupportedPalette => "paletted sprite is unsupported",
         };
 
         formatter.write_str(text)

@@ -15,7 +15,7 @@ pub use igix_core as core;
 /// Typed mission manifest, placements, terrain tables, sky and lighting.
 pub use igix_mission as mission;
 
-/// Bootstrap-only QVM v8 interpreter and recording host.
+/// QVM v8 interpreter, script symbol host and recording host.
 pub use igix_qvm as qvm;
 
 /// Bevy viewer host, window, controls, capture and debug HUD.
@@ -35,7 +35,10 @@ pub mod formats {
     /// ILFF resource archives and chunk containers.
     pub use igix_formats_ilff as ilff;
 
-    /// LOOP texture and terrain-atlas containers.
+    /// ILSF audio sample headers, raw PCM and IMA ADPCM decoding.
+    pub use igix_formats_ilsf as ilsf;
+
+    /// LOOP texture, terrain-atlas and sprite containers.
     pub use igix_formats_loop as loop_tex;
 
     /// Inner-ILFF MEF model geometry containers.

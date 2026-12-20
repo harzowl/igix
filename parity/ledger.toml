@@ -145,6 +145,74 @@ provisional_notes = [
 ]
 
 [[capability]]
+id = "formats.loop.sprite_containers"
+title = "LOOP sprite/font containers"
+area = "formats"
+status = "provisional"
+summary = "Parse LOOP v1/v7/v9 sprite containers into per-frame surfaces with pixel views, pitch, advance, bearings, flags and full-page UV rectangles."
+source_refs = ["research:4", "research:168"]
+implementation = [
+  "crates/igix-formats-loop/src/sprite.rs",
+  "crates/igix-formats-loop/src/lib.rs",
+  "crates/igix-formats-loop/src/error.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-formats-loop/src/tests/sprites.rs::version_one_sprite_exposes_single_surface_frame" },
+  { tier = "unit", reference = "crates/igix-formats-loop/src/tests/sprites.rs::version_seven_sprite_decodes_frames_metrics_and_bgra_alpha" },
+  { tier = "unit", reference = "crates/igix-formats-loop/src/tests/sprites.rs::version_nine_sprite_reads_per_frame_formats_metrics_and_flags" },
+  { tier = "unit", reference = "crates/igix-formats-loop/src/tests/sprites.rs::sprite_parser_rejects_malformed_and_unsupported_containers" },
+  { tier = "property", reference = "crates/igix-formats-loop/tests/hostile.rs::hostile_sprite_inputs_never_panic" },
+  { tier = "corpus", reference = "crates/igix-formats-loop/tests/corpus.rs::common_sprite_archive_matches_measured_frames_and_formats" },
+]
+provisional_notes = [
+  "Paletted sprite records and RGB555 frame transparency semantics remain provisional; per-surface pages currently expose full-page UV rectangles.",
+]
+
+[[capability]]
+id = "formats.ilsf.container"
+title = "ILSF sample container and raw PCM"
+area = "formats"
+status = "provisional"
+summary = "Parse ILSF headers, residency/codec formats, mono/stereo rates and frame counts, preserve trailing bytes and decode resident or streamed raw PCM."
+source_refs = ["research:170"]
+implementation = [
+  "crates/igix-formats-ilsf/src/sample.rs",
+  "crates/igix-formats-ilsf/src/format.rs",
+  "crates/igix-formats-ilsf/src/error.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-formats-ilsf/src/tests.rs::raw_pcm_formats_decode_samples_and_preserve_trailing_bytes" },
+  { tier = "unit", reference = "crates/igix-formats-ilsf/src/tests.rs::parser_rejects_bad_magic_headers_and_short_payloads" },
+  { tier = "property", reference = "crates/igix-formats-ilsf/tests/hostile.rs::hostile_ilsf_inputs_never_panic" },
+  { tier = "corpus", reference = "crates/igix-formats-ilsf/tests/corpus.rs::common_sound_archive_matches_measured_format_and_rates" },
+]
+provisional_notes = [
+  "The reserved header word is preserved without interpretation; zero-frame samples and non-16-bit widths fail closed.",
+]
+
+[[capability]]
+id = "formats.ilsf.adpcm"
+title = "ILSF IMA ADPCM decoding"
+area = "formats"
+status = "provisional"
+summary = "Decode high-first interleaved 4-bit IMA ADPCM with the 89/16-entry tables, frame-count bounds and reset-able per-channel state for loop restarts."
+source_refs = ["research:170"]
+implementation = [
+  "crates/igix-formats-ilsf/src/adpcm.rs",
+  "crates/igix-formats-ilsf/src/sample.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-formats-ilsf/src/tests.rs::adpcm_decodes_high_nibble_first_and_resets_on_loop" },
+  { tier = "unit", reference = "crates/igix-formats-ilsf/src/tests.rs::adpcm_stereo_interleaves_channels_and_preserves_reset_predictors" },
+  { tier = "unit", reference = "crates/igix-formats-ilsf/src/tests.rs::truncated_adpcm_leaves_state_unchanged" },
+  { tier = "property", reference = "crates/igix-formats-ilsf/tests/hostile.rs::hostile_ilsf_inputs_never_panic" },
+  { tier = "corpus", reference = "crates/igix-formats-ilsf/tests/corpus.rs::streamed_mission_music_decodes_to_declared_stereo_frames" },
+]
+provisional_notes = [
+  "Decoded samples are interleaved i16 PCM for the mixer; voice playback and 30/60 Hz streaming refill timing belong to the audio runtime task.",
+]
+
+[[capability]]
 id = "formats.mtp.form_chunks"
 title = "MTP FORM container chunks"
 area = "formats"

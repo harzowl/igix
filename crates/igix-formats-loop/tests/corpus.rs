@@ -1,9 +1,11 @@
 //! Opt-in retail-corpus tests for standalone LOOP `.tex` files.
 
+use igix_formats_ilff::ResourceArchive;
 use igix_formats_loop::{
-    LegacyTexture, LoopTexture, TerrainAtlas, Texture11, TextureData, TextureFormat,
+    LegacyTexture, LoopTexture, SpriteContainer, TerrainAtlas, Texture11, TextureData,
+    TextureFormat,
 };
-use igix_test_support::CorpusFiles;
+use igix_test_support::{CorpusFiles, corpus_read};
 
 fn check_image(data: &TextureData<'_>, label: &str) {
     assert_eq!(data.width(), 64, "{label}");
@@ -117,4 +119,65 @@ fn level1_terrain_and_sky_layers_match_measured_shape() {
 
     assert_eq!(sky_two.data().format(), TextureFormat::Rgb555);
     assert_eq!(sky_two.data().pixels().len(), 8_192);
+}
+
+fn sprite_entry<'a>(
+    entries: &'a [igix_formats_ilff::ArchiveEntry<'a>],
+    suffix: &str,
+) -> SpriteContainer<'a> {
+    let entry = entries
+        .iter()
+        .find(|entry| entry.name().ends_with(suffix))
+        .unwrap_or_else(|| panic!("missing sprite {suffix}"));
+    let body = entry.value().as_body().expect("sprite body");
+
+    SpriteContainer::parse(body).unwrap_or_else(|error| panic!("{suffix}: {error}"))
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn common_sprite_archive_matches_measured_frames_and_formats() {
+    let bytes = corpus_read("common/sprites/sprites.res");
+    let archive = ResourceArchive::parse(&bytes).expect("parse sprites archive");
+    let entries = archive.entries();
+
+    assert_eq!(entries.len(), 16);
+
+    let expected = [
+        ("smoke1.spr", 1, 128, 128, TextureFormat::Argb8888),
+        ("smoke2.spr", 1, 128, 128, TextureFormat::Rgb555),
+        ("fireball.spr", 1, 32, 32, TextureFormat::Rgb555),
+        ("blood1.spr", 7, 32, 32, TextureFormat::Argb8888),
+        ("blood2.spr", 1, 8, 8, TextureFormat::Argb8888),
+        ("concrete1.spr", 1, 8, 8, TextureFormat::Argb8888),
+        ("concrete2.spr", 1, 8, 8, TextureFormat::Argb8888),
+        ("alarmlight.spr", 1, 16, 16, TextureFormat::Argb8888),
+        ("filter_linje.spr", 1, 1, 16, TextureFormat::Argb8888),
+    ];
+
+    for entry in entries {
+        let body = entry.value().as_body().expect("sprite body");
+        let container = SpriteContainer::parse(body)
+            .unwrap_or_else(|error| panic!("{}: {error}", entry.name()));
+
+        for frame in container.frames() {
+            assert_eq!(
+                frame.data().decode_pixels().len(),
+                usize::from(frame.data().width()) * usize::from(frame.data().height())
+            );
+        }
+    }
+
+    for (suffix, frames, width, height, format) in expected {
+        let container = sprite_entry(entries, suffix);
+
+        assert_eq!(container.frames().len(), frames, "{suffix}");
+
+        for frame in container.frames() {
+            assert_eq!(frame.data().width(), width, "{suffix}");
+            assert_eq!(frame.data().height(), height, "{suffix}");
+            assert_eq!(frame.data().format(), format, "{suffix}");
+            assert_eq!(frame.uv_rect(), igix_formats_loop::SpriteUvRect::FULL);
+        }
+    }
 }
