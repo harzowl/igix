@@ -103,7 +103,7 @@ fn level14_renders_female_soldiers_gun_holders_and_car() {
     assert!(scene.terrain.mesh_groups.is_empty());
     assert_eq!(
         support::placement_count(&scene, PlacementKind::HumanSoldier),
-        94
+        56
     );
     assert_eq!(
         support::placement_count(&scene, PlacementKind::HumanSoldierFemale),

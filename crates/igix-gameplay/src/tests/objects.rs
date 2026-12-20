@@ -1,55 +1,14 @@
 //! Object task-state initialization, expression and interaction tests.
 
-use igix_mission::TaskHeader;
 use igix_task::Scalar;
 
 use crate::flow::MissionFlowRuntime;
-use crate::mission::{
-    GameplayField, GameplayFieldValue, GameplayTaskFamily, GameplayTaskRecord, MissionGameplayData,
-};
+use crate::mission::{GameplayTaskRecord, MissionGameplayData};
 use crate::tests::fixtures::{manifest_args, recorded};
-
-fn field(name: &str, type_name: &str, value: GameplayFieldValue) -> GameplayField {
-    GameplayField {
-        name: name.to_owned(),
-        type_name: type_name.to_owned(),
-        raw_values: Vec::new(),
-        value,
-    }
-}
-
-fn expression(name: &str, source: &str) -> GameplayField {
-    field(
-        name,
-        "VarString",
-        GameplayFieldValue::Expression {
-            source: source.to_owned(),
-        },
-    )
-}
-
-fn bool_field(name: &str, value: bool) -> GameplayField {
-    field(name, "bool8", GameplayFieldValue::Bool { value })
-}
-
-fn float_field(name: &str, value: f32) -> GameplayField {
-    field(name, "Real32", GameplayFieldValue::Float { value })
-}
-
-fn record(task_id: i32, type_name: &str, fields: Vec<GameplayField>) -> GameplayTaskRecord {
-    GameplayTaskRecord {
-        header: TaskHeader {
-            raw_task_index: 0,
-            task_id,
-            script_name: String::new(),
-        },
-        type_name: type_name.to_owned(),
-        script_name: String::new(),
-        family: GameplayTaskFamily::Other,
-        fields,
-        trailing: Vec::new(),
-    }
-}
+use crate::tests::gameplay_fields::{
+    gameplay_bool as bool_field, gameplay_expression as expression, gameplay_float as float_field,
+    gameplay_record as record,
+};
 
 fn object_tasks_a() -> Vec<GameplayTaskRecord> {
     vec![

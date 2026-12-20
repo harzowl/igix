@@ -1,4 +1,8 @@
-//! Mission-flow outcome and HUD state types.
+//! Mission-flow outcome, HUD snapshot and object runtime event types.
+
+use igix_mission::OrientationAngles;
+
+use crate::player::WorldVector;
 
 /// Mission-level win/lose state produced by `LevelFlow`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -112,4 +116,91 @@ pub struct FlowHudState {
 
     /// Level timer states.
     pub timers: Vec<FlowTimer>,
+}
+
+/// Render-local elevator transform and floor state at one mission tick.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ElevatorPose {
+    /// Script task id of the elevator.
+    pub task_id: i32,
+
+    /// Render-local raw path position.
+    pub position: WorldVector,
+
+    /// Raw path orientation angles.
+    pub orientation: OrientationAngles,
+
+    /// Current raw path distance along the authored spline.
+    pub track_position: f32,
+
+    /// Active target floor index.
+    pub target_floor: i32,
+
+    /// Current settled floor index.
+    pub current_floor: i32,
+
+    /// Whether the elevator is moving.
+    pub moving: bool,
+}
+
+/// Render-local security camera pose and view-cone geometry.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ScameraPose {
+    /// Script task id of the security camera.
+    pub task_id: i32,
+
+    /// Render-local camera pivot position.
+    pub position: WorldVector,
+
+    /// Current engine-convention yaw in radians.
+    pub yaw_radians: f32,
+
+    /// Current lens pitch in radians.
+    pub pitch_radians: f32,
+
+    /// Half horizontal view-cone angle in radians.
+    pub half_horizontal_radians: f32,
+
+    /// Half vertical view-cone angle in radians.
+    pub half_vertical_radians: f32,
+
+    /// View-cone range in metres.
+    pub range_metres: f32,
+
+    /// Whether the camera is enabled and intact.
+    pub active: bool,
+
+    /// Whether the camera currently reports detection.
+    pub detection: bool,
+}
+
+/// One observable event emitted by native object task behavior.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MissionObjectEvent {
+    /// An elevator reached one target floor.
+    ElevatorArrived {
+        /// Script task id of the elevator.
+        task_id: i32,
+
+        /// Settled floor index.
+        floor: i32,
+    },
+
+    /// A guard generator instantiated one template guard.
+    GuardSpawned {
+        /// Script task id of the owning generator.
+        generator_task_id: i32,
+
+        /// Raw task index of the template soldier.
+        template_soldier_raw_index: usize,
+
+        /// Raw task index of the template HumanAI task.
+        template_ai_raw_index: usize,
+
+        /// Script task id selecting the template AI script.
+        template_ai_task_id: i32,
+
+        /// Monotonic generator-local spawn instance identifier.
+        instance_id: u64,
+    },
 }

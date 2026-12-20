@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use igix_core::EnginePosition;
 use igix_mission::{MissionData, MissionManifest};
 use igix_qvm::{ScriptGlobals, ScriptRuntime};
 use igix_task::{Expr, Scalar};
@@ -11,16 +12,19 @@ use crate::mission::project_mission_gameplay;
 use crate::mission::{
     GameplayField, GameplayFieldValue, GameplayTaskRecord, MissionGameplayData, task_state,
 };
+use crate::player::WorldVector;
 
 use super::commands::{FlowScriptState, register as register_commands};
-use super::objects::{ObjectState, initialize_task_state};
+use super::objects::{ObjectState, initialize_behavior, initialize_task_state};
 use super::state::{
     FlowExpression, FlowTask, is_flow_type, scalar_from_field, task_label, ticks_from_seconds,
 };
 use super::tasks::initialize_task_defaults;
 use super::types::{
     FlowObjective, FlowStatusMessage, FlowTimer, MissionFlowOutcome, MissionFlowTransition,
+    MissionObjectEvent,
 };
+use crate::coords::mission_origin_engine;
 
 /// Deterministic mission-flow runtime driven by task expressions.
 #[derive(Debug)]
@@ -38,10 +42,10 @@ pub struct MissionFlowRuntime {
     pub(super) tick: u64,
 
     /// Continuous elapsed mission time in seconds.
-    time_seconds: f64,
+    pub(super) time_seconds: f64,
 
     /// Last observed status-message clear serial.
-    last_clear_serial: u64,
+    pub(super) last_clear_serial: u64,
 
     /// Tick cutoff for clearing previously sent status messages.
     pub(super) message_clear_tick: Option<u64>,
@@ -57,6 +61,15 @@ pub struct MissionFlowRuntime {
 
     /// Level timers for HUD.
     pub(super) timers: Vec<FlowTimer>,
+
+    /// Engine-space mission HumanPlayer origin for raw-to-local rebasing.
+    pub(super) origin_engine: EnginePosition,
+
+    /// Optional render-local player observer used by security camera cones.
+    pub(super) scamera_observer: Option<WorldVector>,
+
+    /// Native object events emitted during the latest advance calls.
+    pub(super) object_events: Vec<MissionObjectEvent>,
 }
 
 impl MissionFlowRuntime {
@@ -66,10 +79,11 @@ impl MissionFlowRuntime {
         projected: &MissionGameplayData,
     ) -> Result<Self, GameplayError> {
         let manifest = data.manifest.clone();
-        let mut runtime = Self::empty(manifest)?;
+        let origin_engine = mission_origin_engine(data);
+        let mut runtime = Self::empty(manifest, origin_engine)?;
 
         for record in &projected.tasks {
-            runtime.add_record(record)?;
+            runtime.add_record(data, record)?;
         }
 
         Ok(runtime)
@@ -83,7 +97,10 @@ impl MissionFlowRuntime {
     }
 
     /// Creates an empty runtime with no flow tasks.
-    fn empty(manifest: MissionManifest) -> Result<Self, GameplayError> {
+    fn empty(
+        manifest: MissionManifest,
+        origin_engine: EnginePosition,
+    ) -> Result<Self, GameplayError> {
         let mut script = ScriptRuntime::new(FlowScriptState::default());
 
         register_commands(&mut script).map_err(|error| GameplayError::from_bootstrap(&error))?;
@@ -100,11 +117,18 @@ impl MissionFlowRuntime {
             objectives: Vec::new(),
             messages: Vec::new(),
             timers: Vec::new(),
+            origin_engine,
+            scamera_observer: None,
+            object_events: Vec::new(),
         })
     }
 
     /// Adds one flow or state-bearing object task record.
-    fn add_record(&mut self, record: &GameplayTaskRecord) -> Result<(), GameplayError> {
+    fn add_record(
+        &mut self,
+        data: &MissionData,
+        record: &GameplayTaskRecord,
+    ) -> Result<(), GameplayError> {
         let state_bearing = task_state::task_state_fields(&record.type_name).is_some();
 
         if !is_flow_type(&record.type_name) && !state_bearing {
@@ -139,6 +163,7 @@ impl MissionFlowRuntime {
 
         initialize_task_defaults(&mut task);
         initialize_task_state(&mut task);
+        initialize_behavior(&mut task, record, data, self.origin_engine);
         task.initial_flags = task.flags.clone();
         task.initial_integers = task.integers.clone();
         task.initial_reals = task.reals.clone();
@@ -412,37 +437,6 @@ impl MissionFlowRuntime {
         self.script
             .symbol_value(name)
             .and_then(Scalar::from_runtime_value)
-    }
-
-    /// Resets runtime state for a full mission retry from mission start.
-    pub fn restart(&mut self) {
-        self.tick = 0;
-        self.time_seconds = 0.0;
-        self.last_clear_serial = 0;
-        self.message_clear_tick = None;
-        self.outcome = MissionFlowOutcome::Running;
-        *self.script.state_mut() = FlowScriptState::default();
-        self.script.symbols_mut().clear_values();
-        self.objectives.clear();
-        self.messages.clear();
-        self.timers.clear();
-
-        for task in &mut self.tasks {
-            task.flags = task.initial_flags.clone();
-            task.integers = task.initial_integers.clone();
-            task.reals = task.initial_reals.clone();
-            task.object = task.initial_object.clone();
-            task.last_enabled = false;
-            task.last_finished = false;
-            task.seconds = 0.0;
-            task.fraction = 0.0;
-        }
-
-        for index in 0..self.tasks.len() {
-            self.sync_task_symbols(index);
-        }
-
-        self.refresh_hud();
     }
 
     /// Returns the manifest next-mission id for completion chaining.

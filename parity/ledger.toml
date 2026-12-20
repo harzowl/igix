@@ -2104,17 +2104,33 @@ id = "gameplay.mission.object_task_state"
 title = "Per-object mission task-state initialization and event updates"
 area = "gameplay"
 status = "provisional"
-summary = "Initialize state-bearing object tasks from authored fields, evaluate task expressions each tick and apply player-interaction and subsystem event updates for doors, switches, terminals, generators, alarms, cameras, TBAs, pickups and actors."
+summary = "Initialize state-bearing object tasks from authored fields, evaluate task expressions each tick, drive elevator spline travel, geometric security-camera sweep/detection and guard-generator template spawning, and apply player-interaction and subsystem event updates for doors, switches, terminals, generators, alarms, cameras, TBAs, pickups and actors."
 source_refs = ["issue:227", "research:164"]
 implementation = [
   "crates/igix-gameplay/src/flow/objects/mod.rs",
+  "crates/igix-gameplay/src/flow/objects/api.rs",
   "crates/igix-gameplay/src/flow/objects/state.rs",
+  "crates/igix-gameplay/src/flow/objects/init.rs",
   "crates/igix-gameplay/src/flow/objects/steps.rs",
+  "crates/igix-gameplay/src/flow/objects/special_steps.rs",
   "crates/igix-gameplay/src/flow/objects/events.rs",
+  "crates/igix-gameplay/src/flow/objects/elevator.rs",
+  "crates/igix-gameplay/src/flow/objects/scamera.rs",
+  "crates/igix-gameplay/src/flow/objects/guard.rs",
+  "crates/igix-gameplay/src/flow/objects/spline.rs",
+  "crates/igix-gameplay/src/flow/lifecycle.rs",
   "crates/igix-gameplay/src/flow/runtime.rs",
   "crates/igix-gameplay/src/flow/state.rs",
+  "crates/igix-gameplay/src/flow/types.rs",
+  "crates/igix-gameplay/src/coords.rs",
   "crates/igix-gameplay/src/mission/task_state.rs",
   "crates/igix-gameplay/src/host.rs",
+  "crates/igix-gameplay/src/host/ai.rs",
+  "crates/igix-gameplay/src/host/objects.rs",
+  "crates/igix-gameplay/src/systems/ai.rs",
+  "crates/igix-mission/src/task_tree.rs",
+  "crates/igix-mission/src/spline.rs",
+  "crates/igix-world/src/static_objects.rs",
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/objects.rs::object_initial_state_matches_retail_defaults" },
@@ -2122,10 +2138,16 @@ tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/objects.rs::door_switch_terminal_and_pickup_interactions_update_state" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/objects.rs::alarm_camera_actor_and_explosion_state_updates" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/objects.rs::object_restart_restores_initial_task_state" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/object_behaviors.rs::elevator_travels_authored_spline_floors_and_emits_arrival" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/object_behaviors.rs::scamera_detects_observer_inside_cone_after_delay_and_respects_los" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/object_behaviors.rs::guard_generator_spawns_respawns_and_respects_max_count" },
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus.rs::retail_missions_update_object_task_state" },
+  { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_objects.rs::retail_elevator_moves_along_authored_spline" },
+  { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_objects.rs::retail_scamera_detects_observer_inside_cone" },
+  { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_objects.rs::retail_guard_generators_spawn_and_reset_agents" },
 ]
 provisional_notes = [
-  "Expression-driven object state, interaction pulses, event APIs and host actor updates follow recovered callbacks; geometric camera detection, guard spawning, elevator spline travel, object visual model/animation swaps and full AI combat/patrol execution remain subsystem follow-ups and all behavior stays provisional until maintainer playtest.",
+  "Elevator spline travel, geometric security-camera sweep/detection, guard-generator template spawning and host guard activation follow authored data and recovered callbacks; object visual model/animation swaps, nav-graph pathfinding, full AI damage/combat presentation, cinematic/subtitle/menu/audio presentation and all behavior confirmation remain pending maintainer playtest.",
 ]
 
 [[capability]]
@@ -2293,7 +2315,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus.rs::all_location_missions_load_and_dispatch_ai_events" },
 ]
 provisional_notes = [
-  "The host runs retail mission and common profile scripts through the generic bytecode VM and native binding registry with default `<type>_<task id>` flow symbols; AI perception, pathfinding, combat execution and full action-state behavior remain later gameplay integration work.",
+  "The host runs retail mission and common profile scripts through the generic bytecode VM and native binding registry with default `<type>_<task id>` flow symbols, seeds active agents from authored soldier placements and script vision settings, reports alert/engage detection symbols, applies script movement destinations and fire timing with collision-aware motion, and reconciles guard-generator spawns; nav-graph pathfinding, full combat damage resolution and complete action-state behavior remain provisional.",
 ]
 
 [[capability]]

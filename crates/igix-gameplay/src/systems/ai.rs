@@ -112,6 +112,21 @@ pub struct AiAgent {
 
     /// Last animation clip requested by a recovered AI action, or `-1`.
     pub animation_clip_id: i32,
+
+    /// Authored owner soldier task id when paired with mission data.
+    pub soldier_task_id: i32,
+
+    /// Authored HumanAI script task id when paired with mission data.
+    pub ai_task_id: i32,
+
+    /// Optional movement destination supplied by a script action.
+    pub destination: Option<WorldVector>,
+
+    /// Remaining scripted fire aim ticks.
+    pub fire_aim_ticks: i32,
+
+    /// Scripted fire target graph node when one was supplied.
+    pub fire_target_node: Option<i32>,
 }
 
 impl AiAgent {
@@ -137,7 +152,118 @@ impl AiAgent {
             last_engage_tick: 0,
             ready_to_fire: false,
             animation_clip_id: -1,
+            soldier_task_id: -1,
+            ai_task_id: -1,
+            destination: None,
+            fire_aim_ticks: 0,
+            fire_target_node: None,
         }
+    }
+
+    /// Records the authored soldier and HumanAI task ids bound to this agent.
+    #[must_use]
+    pub fn with_source_task_ids(mut self, soldier_task_id: i32, ai_task_id: i32) -> Self {
+        self.soldier_task_id = soldier_task_id;
+        self.ai_task_id = ai_task_id;
+
+        self
+    }
+
+    /// Resets transient behavior when a template guard is newly spawned.
+    pub fn activate(&mut self) {
+        self.state = AiAgentState::Idle;
+        self.target_id = None;
+        self.patrol_nodes.clear();
+        self.patrol_index = 0;
+        self.last_engage_tick = 0;
+        self.ready_to_fire = false;
+        self.animation_clip_id = -1;
+        self.destination = None;
+        self.fire_aim_ticks = 0;
+        self.fire_target_node = None;
+    }
+
+    /// Stores one script-supplied movement destination.
+    pub fn set_destination(&mut self, destination: WorldVector) {
+        self.destination = Some(destination);
+    }
+
+    /// Turns the agent horizontally toward one world point.
+    pub fn face_point(&mut self, point: WorldVector) {
+        let offset = point.minus(self.position);
+
+        if offset.horizontal_length() <= f64::EPSILON {
+            return;
+        }
+
+        self.yaw_degrees = offset.x.atan2(offset.z).to_degrees();
+    }
+
+    /// Arms a scripted fire order with aim ticks and optional target node.
+    pub fn arm_fire(&mut self, aim_ticks: i32, target_node: Option<i32>) {
+        self.fire_aim_ticks = aim_ticks.max(0);
+        self.fire_target_node = target_node;
+    }
+
+    /// Advances scripted movement and fire timing for one tick.
+    pub fn advance_order(
+        &mut self,
+        delta_seconds: f64,
+        world: &crate::player::CollisionWorld,
+    ) -> bool {
+        let delta = if delta_seconds.is_finite() && delta_seconds > 0.0 {
+            delta_seconds
+        } else {
+            0.0
+        };
+
+        if self.state == AiAgentState::Dead {
+            return false;
+        }
+
+        if let Some(destination) = self.destination {
+            let offset = destination.minus(self.position);
+            let distance = offset.horizontal_length();
+
+            if distance <= 0.05 {
+                self.destination = None;
+            } else if delta > 0.0 {
+                self.face_point(destination);
+
+                let speed = if self.state == AiAgentState::Patrol {
+                    1.5
+                } else {
+                    2.8
+                };
+                let step = (speed * delta).min(distance);
+                let next = self.position.offset_by(offset.normalized().scale(step));
+                let blocked = !world.is_empty()
+                    && world
+                        .segment_hit(
+                            self.position.offset_by(WorldVector::new(0.0, 1.0, 0.0)),
+                            next.offset_by(WorldVector::new(0.0, 1.0, 0.0)),
+                        )
+                        .is_some();
+
+                if blocked {
+                    self.destination = None;
+                } else {
+                    self.position = next;
+                }
+            }
+        }
+
+        if self.state == AiAgentState::Engage && self.ready_to_fire {
+            if self.fire_aim_ticks > 0 {
+                self.fire_aim_ticks -= 1;
+
+                return false;
+            }
+
+            return true;
+        }
+
+        false
     }
 
     /// Updates perception from candidate hostile actors `(id, team, pos, los)`.

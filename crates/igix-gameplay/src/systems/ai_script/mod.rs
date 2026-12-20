@@ -28,7 +28,7 @@ use bank::AiScriptBank;
 use host::AiRuntime;
 
 pub use settings::AiScriptSettings;
-pub use types::{AiAction, AiScriptEventType};
+pub use types::{AiAction, AiActionTarget, AiScriptEventType};
 
 /// One bound mission AI script instance with persistent runtime state.
 #[derive(Debug)]

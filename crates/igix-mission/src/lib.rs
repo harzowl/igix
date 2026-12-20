@@ -20,7 +20,9 @@ mod patrol;
 mod placements;
 mod schema;
 mod script;
+mod spline;
 mod static_objects;
+mod task_tree;
 mod terrain;
 mod value;
 
@@ -40,12 +42,16 @@ pub use magic_objects::{
 pub use patrol::{HumanAiRecord, PatrolPathCommandRecord, PatrolPathRecord};
 pub use placements::{Building, Door, EditRigidObj, HumanPlayerSpawn};
 pub use schema::{DeclaredField, TaskDeclaration, declared_type_width};
+pub use spline::{
+    clamped_segment_samples, object_position_point, ordered_spline_waypoints, spline_segment_chord,
+};
 pub use static_objects::{
     CharacterRig, ExplodeObjectRecord, FenceRecord, MotionAxes, RotatingObjectMotion,
     SecurityCameraRecord, SplineObjRecord, SplineObjWaypointRecord, StaticModelKind,
     StaticModelMotion, StaticModelRecord, SwitchRecord, TerminalRecord, TrainRecord, TurretMotion,
     VehicleMotion, WireRecord,
 };
+pub use task_tree::TaskTree;
 pub use terrain::{TerrainMaterial, TerrainMaterialLevel, TerrainTables, TerrainTileMap};
 pub use value::{ColorRgb, ObjectPosition, OrientationAngles, TaskHeader};
 

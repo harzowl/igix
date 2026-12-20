@@ -17,8 +17,11 @@ use igix_gameplay::systems::{
     verify_common_ai_scripts,
 };
 use igix_mission::{load_magic_object_script, load_mission, load_task_script};
-use igix_task::Scalar;
 use igix_test_support::{CorpusFiles, corpus_root};
+
+mod support;
+
+use support::{script_flag, script_integer};
 
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
@@ -379,22 +382,6 @@ fn every_shipped_qvm_script_resolves_native_calls() {
     assert!(unhandled.is_empty(), "unhandled scripts: {unhandled:?}");
     assert_eq!(handled.len(), paths.len());
     assert!(paths.len() > 900);
-}
-
-fn script_flag(runtime: &MissionFlowRuntime, name: &str) -> bool {
-    let Some(Scalar::Bool { value }) = runtime.symbol(name) else {
-        panic!("{name}: bool expected");
-    };
-
-    value
-}
-
-fn script_integer(runtime: &MissionFlowRuntime, name: &str) -> i64 {
-    let Some(Scalar::Int { value }) = runtime.symbol(name) else {
-        panic!("{name}: integer expected");
-    };
-
-    value
 }
 
 #[test]

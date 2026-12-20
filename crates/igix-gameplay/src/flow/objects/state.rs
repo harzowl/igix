@@ -3,6 +3,9 @@
 use crate::mission::task_state;
 
 use super::super::state::FlowTask;
+use super::elevator::ElevatorState;
+use super::guard::GuardGeneratorState;
+use super::scamera::ScameraState;
 
 /// Internal timers and interpolation state for one object task instance.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -30,6 +33,35 @@ pub(in crate::flow) struct ObjectState {
 
     /// Whether an enabled security camera may report detection.
     pub(in crate::flow) camera_active: bool,
+
+    /// Native motion, sweep or spawner behavior attached at mission load.
+    pub(in crate::flow) behavior: ObjectBehavior,
+}
+
+/// Authored native behavior state attached to one object task.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(in crate::flow) enum ObjectBehavior {
+    /// No native behavior state attached.
+    #[default]
+    None,
+
+    /// Elevator spline travel state.
+    Elevator {
+        /// Elevator path, speed and floor state.
+        state: ElevatorState,
+    },
+
+    /// Security camera sweep and detection state.
+    Scamera {
+        /// Camera sweep, cone and detection state.
+        state: ScameraState,
+    },
+
+    /// Guard generator template spawning state.
+    GuardGenerator {
+        /// Generator counters and resolved template references.
+        state: GuardGeneratorState,
+    },
 }
 
 /// Initializes default and authored task-state fields for one task instance.
@@ -39,7 +71,9 @@ pub(in crate::flow) fn initialize_task_state(task: &mut FlowTask) {
     };
 
     for field in fields {
-        if field.starts_with("is") {
+        if task_state::task_state_float_field(&task.type_name, field) {
+            task.reals.insert((*field).to_owned(), 0.0);
+        } else if field.starts_with("is") {
             task.flags.insert((*field).to_owned(), false);
         } else {
             task.integers.insert((*field).to_owned(), 0);

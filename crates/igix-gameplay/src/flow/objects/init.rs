@@ -1,0 +1,89 @@
+//! Authored field readers and native object behavior initialization.
+
+use igix_core::EnginePosition;
+use igix_mission::{MissionData, ObjectPosition, OrientationAngles};
+
+use crate::flow::state::FlowTask;
+use crate::mission::{GameplayFieldValue, GameplayTaskRecord};
+
+use super::elevator::ElevatorState;
+use super::guard::GuardGeneratorState;
+use super::scamera::ScameraState;
+use super::state::ObjectBehavior;
+
+/// Attaches the native behavior matching one object task type.
+pub(in crate::flow) fn initialize_behavior(
+    task: &mut FlowTask,
+    record: &GameplayTaskRecord,
+    mission: &MissionData,
+    origin_engine: EnginePosition,
+) {
+    task.object.behavior = match task.type_name.as_str() {
+        "Elevator" => ObjectBehavior::Elevator {
+            state: ElevatorState::from_record(mission, record),
+        },
+        "SCamera" => ObjectBehavior::Scamera {
+            state: ScameraState::from_record(record, origin_engine),
+        },
+        "GuardGenerator" => ObjectBehavior::GuardGenerator {
+            state: GuardGeneratorState::from_record(mission, record),
+        },
+        _ => ObjectBehavior::None,
+    };
+}
+
+/// Reads one projected boolean field.
+pub(in crate::flow) fn field_bool(record: &GameplayTaskRecord, name: &str) -> Option<bool> {
+    match &record.field(name)?.value {
+        GameplayFieldValue::Bool { value } => Some(*value),
+        GameplayFieldValue::Int { value } => Some(*value != 0),
+        GameplayFieldValue::Raw { value } => match value {
+            crate::DataValue::Bool { value } => Some(*value),
+            crate::DataValue::Int { value } => Some(*value != 0),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// Reads one projected integer field, including raw integer values.
+pub(in crate::flow) fn field_int(record: &GameplayTaskRecord, name: &str) -> Option<i32> {
+    match &record.field(name)?.value {
+        GameplayFieldValue::Int { value } => Some(*value),
+        GameplayFieldValue::Float { value } if value.fract() == 0.0 => Some(*value as i32),
+        GameplayFieldValue::Raw { value } => value.as_i32(),
+        _ => None,
+    }
+}
+
+/// Reads one projected floating-point field, including raw numeric values.
+pub(in crate::flow) fn field_float(record: &GameplayTaskRecord, name: &str) -> Option<f32> {
+    match &record.field(name)?.value {
+        GameplayFieldValue::Float { value } => Some(*value),
+        GameplayFieldValue::Int { value } => Some(*value as f32),
+        GameplayFieldValue::Raw { value } => value.as_f32(),
+        _ => None,
+    }
+}
+
+/// Reads one projected raw world position field.
+pub(in crate::flow) fn field_position(
+    record: &GameplayTaskRecord,
+    name: &str,
+) -> Option<ObjectPosition> {
+    match &record.field(name)?.value {
+        GameplayFieldValue::Position { value } => Some(*value),
+        _ => None,
+    }
+}
+
+/// Reads one projected orientation angle field.
+pub(in crate::flow) fn field_orientation(
+    record: &GameplayTaskRecord,
+    name: &str,
+) -> Option<OrientationAngles> {
+    match &record.field(name)?.value {
+        GameplayFieldValue::Orientation { value } => Some(*value),
+        _ => None,
+    }
+}

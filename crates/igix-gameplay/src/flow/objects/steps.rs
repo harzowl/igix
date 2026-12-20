@@ -23,7 +23,8 @@ impl MissionFlowRuntime {
                 self.update_explosion(index, delta_seconds);
                 self.step_alarm_control(index);
             }
-            "SCamera" => self.step_scamera(index),
+            "SCamera" => self.step_scamera(index, delta_seconds),
+            "Elevator" => self.step_elevator(index),
             "SCameraControl" => {
                 self.update_explosion(index, delta_seconds);
                 self.step_scamera_control(index);
@@ -260,32 +261,6 @@ impl MissionFlowRuntime {
         self.sync_task_symbols(index);
     }
 
-    /// Advances camera enable, explosion and detection state.
-    fn step_scamera(&mut self, index: usize) {
-        let was_detection = self.task_flag(index, "isDetection");
-        let exploded = self.task_flag(index, "isExploded");
-
-        if exploded {
-            self.tasks[index].object.camera_active = false;
-            self.tasks[index]
-                .flags
-                .insert("isDetection".to_owned(), false);
-        } else if let Some(active) = self.expression_truthy(index, "On Expression") {
-            self.tasks[index].object.camera_active = active;
-
-            if !active {
-                self.tasks[index]
-                    .flags
-                    .insert("isDetection".to_owned(), false);
-            }
-        }
-
-        self.tasks[index]
-            .flags
-            .insert("isLastDetection".to_owned(), was_detection);
-        self.sync_task_symbols(index);
-    }
-
     /// Advances camera-control enable, detection expression and explosion state.
     fn step_scamera_control(&mut self, index: usize) {
         if self.task_flag(index, "isExploded") {
@@ -313,16 +288,6 @@ impl MissionFlowRuntime {
     /// Advances generator or radio power expressions and explosion state.
     fn step_on_off_object(&mut self, index: usize, delta_seconds: f64) {
         self.update_powered_object(index, delta_seconds, "On expression");
-        self.sync_task_symbols(index);
-    }
-
-    /// Evaluates guard-generator enable state from its generate expression.
-    fn step_guard_generator(&mut self, index: usize) {
-        let on = self
-            .expression_truthy(index, "Generate guards")
-            .unwrap_or(false);
-
-        self.tasks[index].flags.insert("isOn".to_owned(), on);
         self.sync_task_symbols(index);
     }
 
@@ -373,7 +338,7 @@ impl MissionFlowRuntime {
     }
 
     /// Returns a previously evaluated boolean expression value for one task.
-    fn expression_truthy(&self, index: usize, name: &str) -> Option<bool> {
+    pub(super) fn expression_truthy(&self, index: usize, name: &str) -> Option<bool> {
         if let Some(value) = self.tasks[index].flags.get(name) {
             return Some(*value);
         }

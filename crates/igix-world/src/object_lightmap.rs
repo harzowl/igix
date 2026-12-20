@@ -16,9 +16,10 @@ use crate::model::{ModelLightmapBinding, ModelMesh, ModelPlacement, MtpCatalog};
 use crate::texture::SceneTexture;
 
 use align::{ArchiveRef, align_refs};
+use igix_mission::TaskTree;
 use metadata::MetadataLoader;
 use olm::{olm_page_texture, parse_olm_page_sizes, parse_olm_pages};
-use tree::{RefSlot, TaskTree, build_task_tree, layout_lightmap_set, task_model};
+use tree::{RefSlot, layout_lightmap_set, task_model};
 
 /// Placement identity: owning raw task, model-instance index and attachment path.
 pub(crate) type PlacementKey = (usize, usize, Vec<usize>);
@@ -125,7 +126,7 @@ pub(crate) fn load_object_lightmaps(
         WorldError::format(&archive_path, Some(error.offset()), error.to_string())
     })?;
     let groups = collect_olm_groups(&archive);
-    let tree = build_task_tree(&mission.raw_tasks);
+    let tree = TaskTree::build(&mission.raw_tasks);
     let placement_by_raw = placement_lookup(placements);
     let mut loader = MetadataLoader::new(store, catalog, magic_objects);
     let mut state = LightmapState::default();
@@ -187,13 +188,7 @@ fn bind_lightmap_info(
     loader: &mut MetadataLoader<'_>,
     state: &mut LightmapState,
 ) -> Result<(), WorldError> {
-    let Some(owner_raw) = context
-        .tree
-        .parent
-        .get(info.header.raw_task_index)
-        .copied()
-        .flatten()
-    else {
+    let Some(owner_raw) = context.tree.parent(info.header.raw_task_index) else {
         return Ok(());
     };
     let Some(owner_model) = task_model(&context.mission.raw_tasks[owner_raw], context.catalog)
@@ -434,8 +429,10 @@ mod tests {
             arguments: vec![Value::Unit, Value::Unit],
             ..leaf.clone()
         };
-        let tree = build_task_tree(&[leaf, info, building]);
+        let tree = TaskTree::build(&[leaf, info, building]);
 
-        assert_eq!(tree.parent, vec![Some(2), Some(2), None]);
+        assert_eq!(tree.parent(0), Some(2));
+        assert_eq!(tree.parent(1), Some(2));
+        assert_eq!(tree.parent(2), None);
     }
 }

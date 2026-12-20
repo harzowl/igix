@@ -1,0 +1,118 @@
+//! Public object pose queries and subsystem event interfaces.
+
+use crate::coords::raw_to_local;
+use crate::error::{GameplayError, GameplayErrorKind};
+use crate::player::WorldVector;
+
+use super::super::runtime::MissionFlowRuntime;
+use super::super::types::{ElevatorPose, MissionObjectEvent, ScameraPose};
+use super::state::ObjectBehavior;
+
+impl MissionFlowRuntime {
+    /// Returns the current pose for one elevator task id.
+    #[must_use]
+    pub fn elevator_pose(&self, task_id: i32) -> Option<ElevatorPose> {
+        self.tasks
+            .iter()
+            .find(|task| task.type_name == "Elevator" && task.task_id == task_id)
+            .and_then(|task| match &task.object.behavior {
+                ObjectBehavior::Elevator { state } => {
+                    Some(state.pose(task_id, |raw| raw_to_local(raw, self.origin_engine)))
+                }
+                _ => None,
+            })
+    }
+
+    /// Returns every loaded elevator pose in mission task order.
+    #[must_use]
+    pub fn elevator_poses(&self) -> Vec<ElevatorPose> {
+        self.tasks
+            .iter()
+            .filter_map(|task| match &task.object.behavior {
+                ObjectBehavior::Elevator { state } => {
+                    Some(state.pose(task.task_id, |raw| raw_to_local(raw, self.origin_engine)))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Returns every loaded security camera pose in mission task order.
+    #[must_use]
+    pub fn scamera_poses(&self) -> Vec<ScameraPose> {
+        self.tasks
+            .iter()
+            .filter_map(|task| match &task.object.behavior {
+                ObjectBehavior::Scamera { state } => Some(state.pose(task.task_id)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Sets the render-local observer position tested by security camera cones.
+    pub fn set_scamera_observer(&mut self, position: Option<WorldVector>) {
+        self.scamera_observer = position;
+    }
+
+    /// Updates a shooter-supplied line-of-sight result for one security camera.
+    pub fn set_scamera_line_of_sight(
+        &mut self,
+        task_id: i32,
+        clear: bool,
+    ) -> Result<(), GameplayError> {
+        let index = self
+            .tasks
+            .iter()
+            .position(|task| task.type_name == "SCamera" && task.task_id == task_id)
+            .ok_or_else(|| {
+                GameplayError::without_offset(
+                    GameplayErrorKind::UnknownDefinition,
+                    "SCamera",
+                    format!("security camera task {task_id} was not loaded"),
+                )
+            })?;
+
+        if let ObjectBehavior::Scamera { state } = &mut self.tasks[index].object.behavior {
+            state.set_line_of_sight(clear);
+        }
+
+        Ok(())
+    }
+
+    /// Reports that a spawned guard instance is no longer alive.
+    pub fn report_guard_dead(
+        &mut self,
+        generator_task_id: i32,
+        instance_id: Option<u64>,
+    ) -> Result<(), GameplayError> {
+        let index = self
+            .tasks
+            .iter()
+            .position(|task| {
+                task.type_name == "GuardGenerator" && task.task_id == generator_task_id
+            })
+            .ok_or_else(|| {
+                GameplayError::without_offset(
+                    GameplayErrorKind::UnknownDefinition,
+                    "GuardGenerator",
+                    format!("guard generator task {generator_task_id} was not loaded"),
+                )
+            })?;
+
+        if let ObjectBehavior::GuardGenerator { state } = &mut self.tasks[index].object.behavior
+            && state.report_dead(instance_id)
+        {
+            self.tasks[index]
+                .flags
+                .insert("isSpawned".to_owned(), false);
+            self.sync_task_symbols(index);
+        }
+
+        Ok(())
+    }
+
+    /// Drains native object events emitted since the previous call.
+    pub fn drain_object_events(&mut self) -> Vec<MissionObjectEvent> {
+        std::mem::take(&mut self.object_events)
+    }
+}

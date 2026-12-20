@@ -187,7 +187,7 @@ fn level14_turrets_track_viewer_and_stationary_characters_look_aim() {
     let scene = support::world_scene("location0/level14");
     let dynamics = &scene.dynamics;
 
-    assert_eq!(dynamics.animated_character_count(), 99);
+    assert_eq!(dynamics.animated_character_count(), 61);
 
     let turret_index = scene
         .placements
