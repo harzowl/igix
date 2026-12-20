@@ -79,6 +79,16 @@ pub struct RawTask {
     pub arguments: Vec<Value>,
 }
 
+/// Lossless declaration and task script output without a mission manifest.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ScriptTaskCatalog {
+    /// Parsed `Task_DeclareParameters` records in callback order.
+    pub declarations: Vec<TaskDeclaration>,
+
+    /// Every `Task_New` record in callback order.
+    pub raw_tasks: Vec<RawTask>,
+}
+
 /// Fully extracted mission bootstrap data with typed projections and raw tasks.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MissionData {

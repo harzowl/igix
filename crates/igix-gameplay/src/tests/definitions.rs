@@ -2,28 +2,12 @@
 
 use crate::GameplayErrorKind;
 use crate::definitions::weapon::apply_weapon_configs;
-use crate::definitions::{
-    DefinitionRuntime, definition_runtime, load_sound_definitions, run_script_bytes,
-};
-use crate::error::GameplayError;
+use crate::definitions::{DefinitionRuntime, definition_runtime, load_sound_definitions};
 use crate::tests::fixtures::{
-    FixtureArg, ScriptCall, ammo_args, build_script, float, graph_args, int, material_game_args,
-    nested, player_general_args, symbol, text, weapon_config_fields, weapon_seed_args, write_root,
+    ScriptCall, ammo_args, build_script, float, graph_args, int, material_game_args, nested,
+    player_general_args, symbol, text, weapon_config_fields, weapon_seed_args, write_root,
 };
-
-fn call(name: &'static str, args: Vec<FixtureArg>) -> ScriptCall {
-    ScriptCall { name, args }
-}
-
-fn run_calls(
-    runtime: &mut DefinitionRuntime,
-    logical: &str,
-    calls: &[ScriptCall],
-) -> Result<(), GameplayError> {
-    let bytes = build_script(calls);
-
-    run_script_bytes(runtime, logical, &bytes)
-}
+use crate::tests::script_helpers::{call, run_calls};
 
 fn register_weapon_and_ammo(runtime: &mut DefinitionRuntime) {
     run_calls(

@@ -1982,9 +1982,10 @@ tests = [
   { tier = "unit", reference = "crates/igix-qvm/src/runtime/tests.rs::script_runtime_shares_global_symbols_between_cooperating_runtimes" },
   { tier = "unit", reference = "crates/igix-qvm/src/runtime/tests.rs::script_runtime_exposes_nested_call_frame_ids" },
   { tier = "unit", reference = "crates/igix-qvm/src/runtime/tests.rs::script_runtime_seeds_standard_game_constants" },
+  { tier = "unit", reference = "crates/igix-qvm/src/runtime/tests.rs::script_runtime_validates_every_call_site_statically" },
 ]
 provisional_notes = [
-  "Scalar operations cover the full decoded opcode table and symbol host hooks; native task callbacks and expression-to-task bindings are implemented in later gameplay runtime tasks, and unobserved opcode semantics remain corpus-validated only for measured scripts.",
+  "Scalar operations cover the full decoded opcode table and symbol host hooks; native task callbacks and expression-to-task bindings are implemented in later gameplay runtime tasks, and unobserved opcode semantics remain corpus-validated only for measured scripts. Static CALL validation expects the retail compiler's literal callback-name push immediately before each CALL.",
 ]
 
 [[capability]]
@@ -2049,7 +2050,7 @@ id = "gameplay.definitions.weapons"
 title = "Retail weapon, ammo, player and material definitions"
 area = "gameplay"
 status = "provisional"
-summary = "Load weapons/*/weapon.qvm seeds, ammo/*/ammo.qvm, humanplayer.qvm, material/material.qvm and weaponconfig.qvm through the generic QVM script runtime with configured recording bindings, apply 50-field overrides and preserve named TagItem extras and raw fields."
+summary = "Load weapons/*/weapon.qvm seeds, ammo/*/ammo.qvm, humanplayer.qvm, material/material.qvm and weaponconfig.qvm through the generic QVM script runtime with native definition callbacks, apply 50-field overrides and preserve named TagItem extras and raw fields."
 source_refs = ["research:166", "research:168"]
 implementation = [
   "crates/igix-gameplay/src/definitions/mod.rs",
@@ -2337,4 +2338,43 @@ tests = [
 ]
 provisional_notes = [
   "The Bevy host integration supplies the session resource, per-frame real-delta input/camera/player/flow/effect updates with immediate render camera pose, live free-fly camera pose synchronization for HUD/F2, transformed model and terrain triangle collision geometry, retry, manifest next-mission chaining and mission AI QVM script execution; release build and ignored corpus suite were verified, while renderer effect/view-model presentation, Linux audio-device output and maintainer playtest remain provisional.",
+]
+
+[[capability]]
+id = "gameplay.definitions.script_families"
+title = "Remaining shipped QVM script families and call-site verification"
+area = "gameplay"
+status = "provisional"
+summary = "Bind configuration/language profiles, physics objects, animation triggers, movie subtitles, task-script catalogs and explicit magic-object scripts to native runtime handlers, and statically verify every decoded CALL target across all shipped QVM files."
+source_refs = ["issue:227", "research:164"]
+implementation = [
+  "crates/igix-qvm/src/runtime/host.rs",
+  "crates/igix-gameplay/src/definitions/profile.rs",
+  "crates/igix-gameplay/src/definitions/physics.rs",
+  "crates/igix-gameplay/src/definitions/anim_trigger.rs",
+  "crates/igix-gameplay/src/definitions/subtitle.rs",
+  "crates/igix-gameplay/src/definitions/script.rs",
+  "crates/igix-gameplay/src/definitions/state.rs",
+  "crates/igix-gameplay/src/definitions/mod.rs",
+  "crates/igix-mission/src/loader.rs",
+  "crates/igix-mission/src/magic_objects.rs",
+  "crates/igix-mission/src/extractor.rs",
+  "crates/igix-mission/src/builder/mod.rs",
+  "crates/igix-mission/src/script.rs",
+  "crates/igix-gameplay/src/systems/ai_script/bank.rs",
+  "crates/igix-gameplay/src/systems/ai_script/mod.rs",
+  "crates/igix-gameplay/src/systems/ai_script/host.rs",
+]
+tests = [
+  { tier = "unit", reference = "crates/igix-qvm/src/runtime/tests.rs::script_runtime_validates_every_call_site_statically" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/script_families.rs::config_script_builds_player_profile_and_options" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/script_families.rs::physics_object_callbacks_parse_bones_and_reject_duplicates" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/script_families.rs::animation_trigger_callbacks_preserve_event_and_payload" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/script_families.rs::movie_subtitle_callbacks_parse_fonts_and_text_descriptors" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/script_families.rs::generic_task_and_magic_scripts_load_through_native_bindings" },
+  { tier = "corpus", reference = "crates/igix-gameplay/src/systems/ai_script/tests.rs::all_retail_common_ai_scripts_resolve_native_calls" },
+  { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus.rs::every_shipped_qvm_script_resolves_native_calls" },
+]
+provisional_notes = [
+  "All shipped QVM files are assigned to a family loader and statically checked for bound native call targets; profile defaults preserve authored language/difficulty/remap tokens rather than resolving the full input/language enum tables yet, and physics/menu/LOD/subtitle runtime presentation and per-object task-state updates remain follow-up simulation work.",
 ]

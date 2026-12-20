@@ -336,11 +336,38 @@ pub(super) fn run_default_handler(runtime: &mut AiRuntime) -> i32 {
     }
 }
 
+/// Decodes one validated AI script source for execution or static checks.
+fn parse_source(source: &ScriptSource) -> Result<QvmFile<'_>, GameplayError> {
+    QvmFile::parse(&source.bytes)
+        .map_err(|error| GameplayError::from_qvm(&source.logical_path, &error))
+}
+
+/// Validates every static call site in one decoded AI script source.
+fn check_source_calls(
+    runtime: &AiRuntime,
+    source: &ScriptSource,
+    file: &QvmFile<'_>,
+) -> Result<(), GameplayError> {
+    runtime
+        .validate_calls(&source.logical_path, file)
+        .map_err(|error| GameplayError::from_bootstrap(&error))
+}
+
+/// Statically validates every call site in one AI script source.
+pub(super) fn validate_source_calls(
+    source: &ScriptSource,
+    runtime: &AiRuntime,
+) -> Result<(), GameplayError> {
+    let file = parse_source(source)?;
+
+    check_source_calls(runtime, source, &file)
+}
+
 /// Parses and executes one script source against the supplied runtime.
 fn run_source(source: &ScriptSource, runtime: &mut AiRuntime) -> Result<(), GameplayError> {
-    let file = QvmFile::parse(&source.bytes)
-        .map_err(|error| GameplayError::from_qvm(&source.logical_path, &error))?;
+    let file = parse_source(source)?;
 
+    check_source_calls(runtime, source, &file)?;
     runtime
         .run(&source.logical_path, &file)
         .map_err(|error| GameplayError::from_bootstrap(&error))?;

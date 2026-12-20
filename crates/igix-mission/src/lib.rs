@@ -28,13 +28,15 @@ pub use environment::{
     FlatSky, FlatSkyLayer, HeightMapTask, TerrainDiscardTask, TerrainLightMapTask, TextureModifier,
 };
 pub use error::{MissionError, MissionErrorKind};
-pub use extractor::{MissionData, MissionManifest, RawTask, extract_manifest};
+pub use extractor::{MissionData, MissionManifest, RawTask, ScriptTaskCatalog, extract_manifest};
 pub use lighting::{
     DirlightKeyframeRecord, DirlightRecord, GlobalLightKeyframeRecord, GlobalLightRecord,
     LightCategoryState, LightmapInfoRecord,
 };
-pub use loader::{load_mission, parse_mission_manifest};
-pub use magic_objects::{MagicObjectDefinition, load_magic_object_config};
+pub use loader::{load_mission, load_task_script, parse_mission_manifest};
+pub use magic_objects::{
+    MagicObjectDefinition, load_magic_object_config, load_magic_object_script,
+};
 pub use patrol::{HumanAiRecord, PatrolPathCommandRecord, PatrolPathRecord};
 pub use placements::{Building, Door, EditRigidObj, HumanPlayerSpawn};
 pub use schema::{DeclaredField, TaskDeclaration, declared_type_width};

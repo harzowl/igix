@@ -1,14 +1,23 @@
 //! Opt-in retail corpus counts for gameplay definitions and mission tasks.
 
+use std::collections::BTreeSet;
+
 use igix_assets::DataRoot;
 use igix_core::MissionPath;
 use igix_gameplay::GameplaySession;
-use igix_gameplay::definitions::load_gameplay_definitions;
+use igix_gameplay::definitions::{
+    load_anim_triggers, load_gameplay_definitions, load_mission_sound_definitions,
+    load_movie_subtitles, load_physics_definitions, load_player_profiles,
+};
+use igix_gameplay::flow::MissionFlowRuntime;
 use igix_gameplay::mission::{GameplayTaskFamily, project_mission_gameplay};
 use igix_gameplay::player::{CollisionWorld, PlayerInput, WorldVector};
-use igix_gameplay::systems::AiScriptEventType;
-use igix_mission::load_mission;
-use igix_test_support::corpus_root;
+use igix_gameplay::systems::{
+    AiScriptEventType, verify_ai_script_file, verify_ai_scripts_with_globals,
+    verify_common_ai_scripts,
+};
+use igix_mission::{load_magic_object_script, load_mission, load_task_script};
+use igix_test_support::{CorpusFiles, corpus_root};
 
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
@@ -219,4 +228,154 @@ fn all_location_missions_load_and_dispatch_ai_events() {
     }
 
     assert!(total_actions > 0, "all missions must queue AI actions");
+}
+
+fn definition_script_path(path: &str) -> bool {
+    path == "humanplayer/humanplayer.qvm"
+        || path == "material/material.qvm"
+        || path == "common/sounds/sounds.qvm"
+        || path == "weapons/weaponconfig.qvm"
+        || (path.starts_with("weapons/") && path.ends_with("/weapon.qvm"))
+        || (path.starts_with("ammo/") && path.ends_with("/ammo.qvm"))
+}
+
+fn verify_definition_scripts(root: &DataRoot, paths: &[String], handled: &mut BTreeSet<String>) {
+    let definitions = load_gameplay_definitions(root).expect("load gameplay definitions");
+
+    assert_eq!(definitions.weapons.len(), 24);
+    load_physics_definitions(root).expect("load physics object definitions");
+    load_anim_triggers(root).expect("load animation triggers");
+    verify_common_ai_scripts(root).expect("verify common AI profiles");
+
+    for path in paths {
+        if definition_script_path(path)
+            || path.starts_with("physicsobj/")
+            || path == "animtrigger/animtrigger.qvm"
+        {
+            handled.insert(path.clone());
+        }
+    }
+}
+
+fn verify_config_and_task_scripts(
+    root: &DataRoot,
+    paths: &[String],
+    handled: &mut BTreeSet<String>,
+) {
+    for path in paths {
+        if path == "config.qvm" || path.starts_with("language/") {
+            let catalog = load_player_profiles(root, path).expect("load config profile");
+            assert_eq!(catalog.profiles.len(), 1, "{path}");
+            handled.insert(path.clone());
+        } else if path.starts_with("magicobj/") {
+            load_magic_object_script(root, path).expect("load magic object script");
+            handled.insert(path.clone());
+        } else if path.starts_with("menusystem/") || path == "lod.qvm" {
+            load_task_script(root, path).expect("load task script");
+            handled.insert(path.clone());
+        } else if path.starts_with("screens/") {
+            let catalog = load_movie_subtitles(root, path).expect("load movie subtitles");
+            assert!(!catalog.texts.is_empty(), "{path}");
+            handled.insert(path.clone());
+        }
+    }
+}
+
+fn verify_common_ai_files(root: &DataRoot, paths: &[String], handled: &mut BTreeSet<String>) {
+    for path in paths {
+        if !path.starts_with("common/ai/") {
+            continue;
+        }
+
+        if path == "common/ai/settings.qvm" {
+            load_task_script(root, path).expect("load AI settings task script");
+        } else {
+            verify_ai_script_file(root, path).expect("verify common AI script");
+        }
+
+        handled.insert(path.clone());
+    }
+}
+
+fn verify_mission_scripts(root: &DataRoot, paths: &[String], handled: &mut BTreeSet<String>) {
+    for level in 1..=14 {
+        let mission_rel = format!("location0/level{level}");
+        let mission_path = MissionPath::parse(&mission_rel).expect("mission path");
+        let mission = load_mission(root, &mission_path).unwrap_or_else(|error| {
+            panic!("{mission_rel}: {error}");
+        });
+        let prefix = format!("missions/{mission_rel}/");
+        let sound_path = format!("{}/sounds/sounds.qvm", mission.manifest.level_resource_path);
+        let sounds = load_mission_sound_definitions(root, &mission.manifest.level_resource_path)
+            .unwrap_or_else(|error| panic!("{mission_rel} sounds: {error}"));
+
+        if paths.contains(&sound_path) {
+            assert!(sounds.is_some(), "{sound_path}");
+            handled.insert(sound_path);
+        }
+
+        for required in ["mission.qvm", "objects.qvm", "terrain/terrain.qvm"] {
+            let path = format!("{prefix}{required}");
+
+            assert!(paths.contains(&path), "missing mission script {path}");
+            handled.insert(path);
+        }
+
+        let flow = MissionFlowRuntime::load(&mission).unwrap_or_else(|error| {
+            panic!("{mission_rel} flow: {error}");
+        });
+        verify_ai_scripts_with_globals(root, &mission_rel, &mission, flow.globals_handle())
+            .unwrap_or_else(|error| {
+                panic!("{mission_rel} AI: {error}");
+            });
+
+        let ai_prefix = format!("{prefix}ai/");
+
+        for path in paths {
+            if !path.starts_with(&ai_prefix) {
+                continue;
+            }
+
+            let stem = path
+                .strip_prefix(&ai_prefix)
+                .and_then(|rest| rest.strip_suffix(".qvm"))
+                .unwrap_or(path);
+
+            assert!(
+                stem.parse::<i32>().is_ok(),
+                "unexpected mission AI script path {path}"
+            );
+            handled.insert(path.clone());
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn every_shipped_qvm_script_resolves_native_calls() {
+    let root = DataRoot::open(corpus_root()).expect("open corpus root");
+    let inventory = CorpusFiles::with_extension("qvm");
+    let mut paths: Vec<String> = inventory
+        .files()
+        .iter()
+        .map(|path| inventory.relative(path))
+        .collect();
+
+    paths.sort();
+
+    let mut handled = BTreeSet::new();
+
+    verify_definition_scripts(&root, &paths, &mut handled);
+    verify_config_and_task_scripts(&root, &paths, &mut handled);
+    verify_common_ai_files(&root, &paths, &mut handled);
+    verify_mission_scripts(&root, &paths, &mut handled);
+
+    let unhandled: Vec<&String> = paths
+        .iter()
+        .filter(|path| !handled.contains(*path))
+        .collect();
+
+    assert!(unhandled.is_empty(), "unhandled scripts: {unhandled:?}");
+    assert_eq!(handled.len(), paths.len());
+    assert!(paths.len() > 900);
 }

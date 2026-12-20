@@ -40,13 +40,36 @@ pub fn load_magic_object_config(
         Err(error) if error.kind() == AssetErrorKind::MissingFile => return Ok(Vec::new()),
         Err(error) => return Err(MissionError::from_asset(&error)),
     };
-    let script = QvmFile::parse(&bytes)
-        .map_err(|error| MissionError::from_qvm(MAGIC_OBJECT_SCRIPT, &error))?;
+
+    load_magic_objects_bytes(MAGIC_OBJECT_SCRIPT, &bytes)
+}
+
+/// Loads magic-object definitions from one explicit logical script path.
+pub fn load_magic_object_script(
+    root: &DataRoot,
+    logical_path: &str,
+) -> Result<Vec<MagicObjectDefinition>, MissionError> {
+    let bytes = root
+        .read_relative(logical_path)
+        .map_err(|error| MissionError::from_asset(&error))?;
+
+    load_magic_objects_bytes(logical_path, &bytes)
+}
+
+/// Decodes and runs magic-object definition script bytes.
+fn load_magic_objects_bytes(
+    logical_path: &str,
+    bytes: &[u8],
+) -> Result<Vec<MagicObjectDefinition>, MissionError> {
+    let script =
+        QvmFile::parse(bytes).map_err(|error| MissionError::from_qvm(logical_path, &error))?;
     let mut host = ScriptRuntime::new(MagicState::default());
 
     register_magic_binding(&mut host).map_err(|error| MissionError::from_bootstrap(&error))?;
+    host.validate_calls(logical_path, &script)
+        .map_err(|error| MissionError::from_bootstrap(&error))?;
 
-    let result = host.run(MAGIC_OBJECT_SCRIPT, &script);
+    let result = host.run(logical_path, &script);
 
     if let Some(error) = host.state_mut().failure.take() {
         return Err(error);

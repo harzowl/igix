@@ -45,6 +45,15 @@ impl AiScriptBank {
         Ok(bank)
     }
 
+    /// Loads only common AI profile scripts for script-binding validation.
+    pub(super) fn load_common(root: &DataRoot) -> Result<Self, GameplayError> {
+        let mut bank = Self::default();
+
+        load_common_scripts(root, &mut bank.common)?;
+
+        Ok(bank)
+    }
+
     /// Returns one mission script source by task id.
     pub(super) fn mission_script(&self, task_id: i32) -> Option<&ScriptSource> {
         self.mission.get(&task_id)
@@ -53,6 +62,24 @@ impl AiScriptBank {
     /// Returns one common profile script source by profile name.
     pub(super) fn common_script(&self, profile: &str) -> Option<&ScriptSource> {
         self.common.get(profile)
+    }
+
+    /// Returns loaded mission AI script task ids in ascending order.
+    pub(super) fn mission_ids(&self) -> Vec<i32> {
+        let mut ids: Vec<i32> = self.mission.keys().copied().collect();
+
+        ids.sort_unstable();
+
+        ids
+    }
+
+    /// Returns loaded common profile names in ascending order.
+    pub(super) fn common_names(&self) -> Vec<String> {
+        let mut names: Vec<String> = self.common.keys().cloned().collect();
+
+        names.sort();
+
+        names
     }
 
     /// Returns the number of loaded mission AI script files.

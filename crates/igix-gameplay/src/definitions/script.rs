@@ -84,19 +84,36 @@ impl ScriptCall {
     }
 }
 
-/// Registers one native callback whose handler receives the definition runtime.
-pub(crate) fn bind_runtime_call<F>(
+/// Registers one native callback whose handler returns an explicit value.
+pub(crate) fn bind_runtime_value<F>(
     runtime: &mut DefinitionRuntime,
     name: &str,
     handler: F,
 ) -> Result<(), BootstrapError>
 where
-    F: Fn(&mut DefinitionRuntime, &ScriptCall) -> Result<(), GameplayError> + Send + Sync + 'static,
+    F: Fn(&mut DefinitionRuntime, &ScriptCall) -> Result<Value, GameplayError>
+        + Send
+        + Sync
+        + 'static,
 {
     bind(runtime, name, move |runtime, arguments| {
         let call = ScriptCall::evaluate(runtime, arguments)?;
 
-        handler(runtime, &call)?;
+        handler(runtime, &call)
+    })
+}
+
+/// Registers one native callback whose handler receives the definition runtime.
+pub(crate) fn bind_runtime_call<F>(
+    runtime: &mut DefinitionRuntime,
+    name: &str,
+    callback: F,
+) -> Result<(), BootstrapError>
+where
+    F: Fn(&mut DefinitionRuntime, &ScriptCall) -> Result<(), GameplayError> + Send + Sync + 'static,
+{
+    bind_runtime_value(runtime, name, move |runtime, call| {
+        callback(runtime, call)?;
 
         Ok(Value::Unit)
     })
@@ -244,6 +261,10 @@ pub(crate) fn run_script_bytes(
 ) -> Result<(), GameplayError> {
     let script =
         QvmFile::parse(bytes).map_err(|error| GameplayError::from_qvm(logical_path, &error))?;
+    runtime
+        .validate_calls(logical_path, &script)
+        .map_err(|error| GameplayError::from_bootstrap(&error))?;
+
     let result = runtime.run(logical_path, &script);
 
     if let Some(error) = runtime.state_mut().take_failure() {
@@ -253,6 +274,19 @@ pub(crate) fn run_script_bytes(
     result
         .map(|_| ())
         .map_err(|error| GameplayError::from_bootstrap(&error))
+}
+
+/// Loads one definition script file and extracts its accumulated state.
+pub(crate) fn load_definition_file<T>(
+    root: &DataRoot,
+    logical_path: &str,
+    extract: impl FnOnce(&mut DefinitionState) -> T,
+) -> Result<T, GameplayError> {
+    let mut runtime = super::definition_runtime()?;
+
+    run_definition_script(&mut runtime, root, logical_path)?;
+
+    Ok(extract(runtime.state_mut()))
 }
 
 /// Registers one script constant in the runtime binding registry.
@@ -274,4 +308,63 @@ pub(crate) fn register_constant<S>(
         .registry_mut()
         .register_constant(name, Value::Int { value })
         .map_err(|error| GameplayError::from_bootstrap(&error))
+}
+
+/// Lists QVM script logical paths beneath one data-root directory recursively.
+pub(crate) fn list_script_files(
+    root: &DataRoot,
+    relative: &str,
+) -> Result<Vec<String>, GameplayError> {
+    let directory = root.path().join(relative);
+    let mut files = Vec::new();
+
+    if directory.is_dir() {
+        collect_script_files(root, &directory, &mut files)?;
+    }
+
+    files.sort();
+
+    Ok(files)
+}
+
+/// Recursively collects QVM files under one directory in logical-path form.
+fn collect_script_files(
+    root: &DataRoot,
+    directory: &std::path::Path,
+    output: &mut Vec<String>,
+) -> Result<(), GameplayError> {
+    let entries = std::fs::read_dir(directory).map_err(|error| {
+        GameplayError::without_offset(
+            GameplayErrorKind::Asset,
+            "definitions",
+            format!("cannot read script directory: {}", error.kind()),
+        )
+    })?;
+
+    for entry in entries {
+        let entry = entry.map_err(|error| {
+            GameplayError::without_offset(
+                GameplayErrorKind::Asset,
+                "definitions",
+                format!("cannot read script entry: {}", error.kind()),
+            )
+        })?;
+        let path = entry.path();
+
+        if path.is_dir() {
+            collect_script_files(root, &path, output)?;
+        } else if path.extension().and_then(|value| value.to_str()) == Some("qvm") {
+            let relative = path.strip_prefix(root.path()).map_err(|_| {
+                GameplayError::without_offset(
+                    GameplayErrorKind::Asset,
+                    "definitions",
+                    "script path is outside the data root",
+                )
+            })?;
+
+            output.push(relative.to_string_lossy().replace('\\', "/"));
+        }
+    }
+
+    Ok(())
 }

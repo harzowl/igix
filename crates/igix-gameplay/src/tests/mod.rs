@@ -8,4 +8,6 @@ mod loader;
 mod movement;
 mod player;
 mod projection;
+mod script_families;
+mod script_helpers;
 mod systems;

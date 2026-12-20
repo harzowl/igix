@@ -4,7 +4,7 @@ use igix_assets::DataRoot;
 use igix_core::MissionPath;
 
 use crate::error::{MissionError, MissionErrorKind};
-use crate::extractor::MissionData;
+use crate::extractor::{MissionData, ScriptTaskCatalog};
 use crate::script::{mission_runtime, run_script_bytes, run_script_file};
 
 /// Loads the mission bootstrap scripts and builds typed mission data.
@@ -55,4 +55,16 @@ pub fn parse_mission_manifest(
             "no DefineMission callback recorded",
         )
     })
+}
+
+/// Loads declaration/task metadata from one generic task QVM script.
+pub fn load_task_script(
+    root: &DataRoot,
+    logical_path: &str,
+) -> Result<ScriptTaskCatalog, MissionError> {
+    let mut runtime = mission_runtime().map_err(|error| MissionError::from_bootstrap(&error))?;
+
+    run_script_file(&mut runtime, root, logical_path)?;
+
+    runtime.into_state().finish_task_catalog()
 }

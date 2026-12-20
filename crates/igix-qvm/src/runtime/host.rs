@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use igix_formats_qvm::QvmFile;
+use igix_formats_qvm::{Opcode, QvmFile};
 
 use crate::error::{BootstrapError, BootstrapErrorKind};
 use crate::host::{RecordedCall, VmHost};
@@ -235,6 +235,61 @@ impl<S> ScriptRuntime<S> {
                 "no active symbol scope to pop",
             )
         })
+    }
+
+    /// Statically validates that every QVM `CALL` targets a bound native function.
+    ///
+    /// The compiler emits a literal callback-name push immediately before each
+    /// `CALL`, including calls inside lazy argument blocks. This checks every
+    /// call site in a decoded file even when a branch is not executed.
+    pub fn validate_calls(
+        &self,
+        script_path: &str,
+        file: &QvmFile<'_>,
+    ) -> Result<(), BootstrapError> {
+        let instructions = file.instructions();
+
+        for (index, instruction) in instructions.iter().enumerate() {
+            if instruction.opcode() != Opcode::Call {
+                continue;
+            }
+
+            let pc = instruction.pc();
+            let Some(previous) = index
+                .checked_sub(1)
+                .and_then(|prior| instructions.get(prior))
+            else {
+                return Err(BootstrapError::new(
+                    BootstrapErrorKind::TypeMismatch,
+                    script_path,
+                    Some(pc),
+                    "CALL has no preceding callback name push",
+                ));
+            };
+
+            if !crate::values::is_literal_push(previous.opcode()) {
+                return Err(BootstrapError::new(
+                    BootstrapErrorKind::TypeMismatch,
+                    script_path,
+                    Some(pc),
+                    "CALL target is not a literal pushed callback name",
+                ));
+            }
+
+            let value = crate::values::pushed_value(previous, script_path, pc)?;
+            let name = crate::values::callable_name(value, script_path, pc)?;
+
+            if !self.registry.contains_function(&name) {
+                return Err(BootstrapError::new(
+                    BootstrapErrorKind::UnknownCallback,
+                    script_path,
+                    Some(pc),
+                    format!("unknown native callback '{name}'"),
+                ));
+            }
+        }
+
+        Ok(())
     }
 
     /// Executes one decoded script with default Rust-side budgets.

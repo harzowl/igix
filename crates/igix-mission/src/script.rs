@@ -112,6 +112,10 @@ pub(crate) fn run_script_bytes(
 ) -> Result<(), MissionError> {
     let script =
         QvmFile::parse(bytes).map_err(|error| MissionError::from_qvm(logical_path, &error))?;
+    runtime
+        .validate_calls(logical_path, &script)
+        .map_err(|error| MissionError::from_bootstrap(&error))?;
+
     let execution = runtime.run(logical_path, &script);
 
     match runtime.state_mut().take_pending_failure() {
