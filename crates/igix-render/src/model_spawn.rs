@@ -21,22 +21,35 @@ pub(crate) fn spawn_view_model(
 ) {
     let texture = &image_handles[plan.model_atlas_index];
 
-    for batch in &plan.view_model.batches {
-        let mesh = &mesh_handles[batch.mesh_index];
-        let material = add_model_material(
-            context,
-            plan,
-            batch.state,
-            false,
-            texture.clone(),
-            image_handles,
-        );
-        let entity = spawn_model_entity(context, mesh.clone(), material);
+    for variant in &plan.view_model.variants {
+        let visibility = if variant.active_initially {
+            Visibility::Visible
+        } else {
+            Visibility::Hidden
+        };
 
-        context
-            .commands
-            .entity(entity)
-            .insert((crate::systems::ViewModelTarget, NoFrustumCulling));
+        for batch in &variant.batches {
+            let mesh = &mesh_handles[batch.mesh_index];
+            let material = add_model_material(
+                context,
+                plan,
+                batch.state,
+                false,
+                texture.clone(),
+                image_handles,
+            );
+            let entity = spawn_model_entity(context, mesh.clone(), material);
+
+            context.commands.entity(entity).insert((
+                crate::systems::ViewModelTarget,
+                NoFrustumCulling,
+                crate::systems::ViewModelWeapon {
+                    weapon_id: variant.weapon_id,
+                    active: variant.active_initially,
+                },
+                visibility,
+            ));
+        }
     }
 }
 

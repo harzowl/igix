@@ -1,14 +1,16 @@
 //! First-person hand and equipped weapon model loading.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use igix_assets::ResourceStore;
+use igix_gameplay::definitions::{GameplayDefinitions, WeaponDefinition};
 use igix_mission::CharacterRig;
 
 use super::load::ModelTables;
 use super::{ModelMesh, MtpCatalog};
 use crate::error::WorldError;
 use crate::texture::SceneTexture;
+use crate::viewmodel::ViewModelVariant;
 
 /// Retail HumanView arm/hand model presented by the first-person task.
 const HUMAN_VIEW_MODEL: &str = "005_01_1";
@@ -19,42 +21,78 @@ const HUMAN_VIEW_SKELETON_ID: i32 = 5;
 /// Recovered primary weapon attachment bone in the HumanView bone array.
 const HUMAN_VIEW_WEAPON_BONE: usize = 3;
 
-/// Loads the first-person hand and equipped weapon meshes from retail data.
+/// Loads first-person hand and equipped weapon variants for cycle weapons.
 ///
-/// The initial weapon comes from the first human-player cycle entry in the
-/// loaded gameplay definitions. Its stand clip poses the HumanView arm/hand
-/// model and the weapon model attaches rigidly at HumanView bone 3, matching
-/// the recovered HumanView render and attach callbacks.
+/// Each variant poses the HumanView arm/hand model with that weapon's stand
+/// clip and attaches its `gun_model` rigidly at HumanView bone 3, matching the
+/// recovered HumanView render and attach callbacks. Shared model textures are
+/// deduplicated in the world texture table.
 pub(crate) fn load_view_model(
     store: &ResourceStore,
     catalog: &MtpCatalog,
     world_textures: &mut Vec<SceneTexture>,
-    definitions: Option<&igix_gameplay::definitions::GameplayDefinitions>,
-) -> Result<Option<crate::ViewModelScene>, WorldError> {
-    let Some(weapon) = definitions.and_then(initial_view_weapon) else {
-        return Ok(None);
+    definitions: Option<&GameplayDefinitions>,
+) -> Result<crate::ViewModelScene, WorldError> {
+    let Some(definitions) = definitions else {
+        return Ok(crate::ViewModelScene::default());
     };
-    let Some((mut hand, mut weapon_mesh, textures)) = view_model_meshes(store, catalog, weapon)
-    else {
-        return Ok(None);
-    };
-    let base_texture = world_textures.len();
+    let mut textures_by_name = world_texture_indices(world_textures);
+    let mut seen = HashSet::new();
+    let mut variants = Vec::new();
 
-    rebase_view_model_texture(&mut hand, base_texture);
-    rebase_view_model_texture(&mut weapon_mesh, base_texture);
-    world_textures.extend(textures);
+    for weapon_id in &definitions.player.weapon_cycle {
+        if !seen.insert(*weapon_id) {
+            continue;
+        }
 
-    Ok(Some(crate::ViewModelScene {
-        hand: Some(hand),
-        weapon: Some(weapon_mesh),
-    }))
+        let Some(weapon) = definitions
+            .weapons
+            .iter()
+            .find(|weapon| weapon.weapon_id == *weapon_id)
+        else {
+            continue;
+        };
+
+        let Some((mut hand, mut weapon_mesh, textures)) = view_model_meshes(store, catalog, weapon)
+        else {
+            continue;
+        };
+
+        remap_view_model_textures(
+            &mut hand,
+            &mut weapon_mesh,
+            &textures,
+            world_textures,
+            &mut textures_by_name,
+        );
+        variants.push(ViewModelVariant {
+            weapon_id: *weapon_id,
+            hand,
+            weapon: weapon_mesh,
+        });
+    }
+
+    Ok(crate::ViewModelScene { variants })
+}
+
+/// Maps existing world texture names to their indices for deduplication.
+fn world_texture_indices(textures: &[SceneTexture]) -> HashMap<String, usize> {
+    let mut indices = HashMap::with_capacity(textures.len());
+
+    for (index, texture) in textures.iter().enumerate() {
+        indices
+            .entry(texture.name.to_ascii_uppercase())
+            .or_insert(index);
+    }
+
+    indices
 }
 
 /// Resolves posed hand and bone-attached weapon meshes plus their textures.
 fn view_model_meshes(
     store: &ResourceStore,
     catalog: &MtpCatalog,
-    weapon: &igix_gameplay::definitions::WeaponDefinition,
+    weapon: &WeaponDefinition,
 ) -> Option<(ModelMesh, ModelMesh, Vec<SceneTexture>)> {
     let weapon_name = weapon.gun_model.as_str();
     let clip_id = weapon.animations.stand;
@@ -99,23 +137,41 @@ fn view_model_meshes(
     Some((hand, weapon_mesh, tables.load.textures))
 }
 
-/// Resolves the first cycle weapon definition used at mission start.
-fn initial_view_weapon(
-    definitions: &igix_gameplay::definitions::GameplayDefinitions,
-) -> Option<&igix_gameplay::definitions::WeaponDefinition> {
-    let weapon_id = *definitions.player.weapon_cycle.first()?;
+/// Deduplicates variant textures into the shared world texture table and remaps sections.
+fn remap_view_model_textures(
+    hand: &mut ModelMesh,
+    weapon: &mut ModelMesh,
+    textures: &[SceneTexture],
+    world_textures: &mut Vec<SceneTexture>,
+    texture_indices: &mut HashMap<String, usize>,
+) {
+    let mut local_to_global = Vec::with_capacity(textures.len());
 
-    definitions
-        .weapons
-        .iter()
-        .find(|weapon| weapon.weapon_id == weapon_id)
+    for texture in textures {
+        let key = texture.name.to_ascii_uppercase();
+        let global = if let Some(index) = texture_indices.get(&key).copied() {
+            index
+        } else {
+            let index = world_textures.len();
+
+            world_textures.push(texture.clone());
+            texture_indices.insert(key, index);
+
+            index
+        };
+
+        local_to_global.push(global);
+    }
+
+    remap_mesh_texture_indices(hand, &local_to_global);
+    remap_mesh_texture_indices(weapon, &local_to_global);
 }
 
-/// Shifts every view-model section texture index after appending shared textures.
-fn rebase_view_model_texture(mesh: &mut ModelMesh, base_texture: usize) {
+/// Rewrites section texture indices through one local-to-global table.
+fn remap_mesh_texture_indices(mesh: &mut ModelMesh, local_to_global: &[usize]) {
     for section in &mut mesh.sections {
-        if let Some(index) = &mut section.texture_index {
-            *index += base_texture;
+        if let Some(index) = section.texture_index {
+            section.texture_index = local_to_global.get(index).copied();
         }
     }
 }

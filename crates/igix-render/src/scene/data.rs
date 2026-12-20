@@ -76,10 +76,23 @@ pub(crate) struct ScenePlan {
     pub view_model: ViewModelPlan,
 }
 
-/// Camera-relative view-model batches rendered after world geometry.
+/// Camera-relative view-model variants rendered after world geometry.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct ViewModelPlan {
-    /// Material batches making up the first-person hand and weapon.
+    /// Selectable first-person hand and weapon variants.
+    pub variants: Vec<ViewModelVariantPlan>,
+}
+
+/// One selectable camera-relative hand and weapon variant.
+#[derive(Debug, Clone)]
+pub(crate) struct ViewModelVariantPlan {
+    /// Authored weapon id selecting this variant.
+    pub weapon_id: i32,
+
+    /// Whether this variant is visible before gameplay selects an active weapon.
+    pub active_initially: bool,
+
+    /// Material batches making up this variant's hand and weapon.
     pub batches: Vec<ViewModelBatchPlan>,
 }
 

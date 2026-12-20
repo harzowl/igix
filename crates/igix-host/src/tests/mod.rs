@@ -11,6 +11,7 @@ mod object_presentation;
 mod pause;
 mod session;
 mod startup;
+mod view_model;
 
 /// Returns whether two floating-point values agree within a small tolerance.
 pub(crate) fn approx(left: f32, right: f32) -> bool {

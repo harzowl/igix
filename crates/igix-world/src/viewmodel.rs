@@ -6,21 +6,45 @@ use crate::geometry::{AxisAlignedBounds, SceneDirection, SceneNormal};
 use crate::model::BonePoseTransform;
 use crate::model::{ModelMesh, ModelVertex};
 
-/// Camera-relative first-person hand and weapon meshes decoded from retail models.
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct ViewModelScene {
-    /// `005_01_1` HumanView arm/hand mesh posed with skeleton 5 idle clip 2.
-    pub hand: Option<ModelMesh>,
+/// One selectable first-person hand and weapon model variant.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ViewModelVariant {
+    /// Authored weapon id selecting this variant.
+    pub weapon_id: i32,
+
+    /// `005_01_1` HumanView arm/hand mesh posed with this weapon's stand clip.
+    pub hand: ModelMesh,
 
     /// Equipped weapon mesh attached at the recovered HumanView weapon bone.
-    pub weapon: Option<ModelMesh>,
+    pub weapon: ModelMesh,
+}
+
+/// Camera-relative first-person hand and weapon variants decoded from retail models.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ViewModelScene {
+    /// Loaded weapon variants in authored cycle order.
+    pub variants: Vec<ViewModelVariant>,
 }
 
 impl ViewModelScene {
-    /// Reports whether both first-person hand and weapon meshes were loaded.
+    /// Reports whether any first-person hand and weapon variant was loaded.
     #[must_use]
     pub fn is_loaded(&self) -> bool {
-        self.hand.is_some() && self.weapon.is_some()
+        !self.variants.is_empty()
+    }
+
+    /// Returns the first loaded variant weapon id used before gameplay sync.
+    #[must_use]
+    pub fn initial_weapon_id(&self) -> Option<i32> {
+        self.variants.first().map(|variant| variant.weapon_id)
+    }
+
+    /// Finds the loaded variant matching one authored weapon id.
+    #[must_use]
+    pub fn variant(&self, weapon_id: i32) -> Option<&ViewModelVariant> {
+        self.variants
+            .iter()
+            .find(|variant| variant.weapon_id == weapon_id)
     }
 }
 

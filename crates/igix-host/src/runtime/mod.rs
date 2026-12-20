@@ -36,6 +36,7 @@ impl Plugin for ViewerPlugin {
                 crate::combat_effects::update_combat_effects,
                 crate::character_animation::update_character_animations,
                 crate::object_presentation::update_object_model_variants,
+                crate::view_model::update_player_view_model,
                 crate::gameplay_hud::update_gameplay_hud,
                 crate::pause_ui::update_pause_ui,
                 motion::update_viewer_motion,
