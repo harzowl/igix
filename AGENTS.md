@@ -4,7 +4,7 @@
 
 ## Shared agent rules
 
-Shared rules live in `docs/repo-kit` as a pinned submodule. Read [`rules/README.md`](docs/repo-kit/rules/README.md) in order, starting with [`rule-placement.md`](docs/repo-kit/rules/general/rule-placement.md).
+Shared rules live in `docs/repo-kit` as a pinned submodule. Read [`rules/README.md`](docs/repo-kit/rules/README.md) in order, starting with [`rule-placement.md`](docs/repo-kit/rules/general/rule-placement.md). Follow [`agent-protocol.md`](docs/repo-kit/rules/general/agent-protocol.md) on every reply, tool call or edit; it defines the grounding, verification and stop conditions.
 
 Rules that depend on a fact unique to this repository stay in this repository. A general rule belongs in `repo-kit`: add it there in the same task, then update the pin.
 
