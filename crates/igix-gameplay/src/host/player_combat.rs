@@ -1,19 +1,16 @@
 //! Player primary weapon runtime and hitscan damage application.
 
-use igix_mission::TaskTree;
+use igix_mission::MissionData;
 
-use crate::definitions::{GameplayDefinitions, WeaponDefinition};
+use crate::definitions::GameplayDefinitions;
 use crate::error::GameplayError;
-use crate::player::{CollisionWorld, PlayerInput, WorldVector};
+use crate::player::{CollisionWorld, PlayerInput, WeaponHud, WorldVector};
 use crate::systems::{
     Combatant, Inventory, WeaponRuntime, apply_agent_damage, hitscan_fire, tick_weapon,
-    weapon_runtime,
 };
 
 use super::GameplaySession;
-
-/// 30 Hz reference tick rate used to convert authored reload seconds.
-const TICKS_PER_SECOND: f64 = 30.0;
+use super::player_loadout::{ammo_for_weapon, load_player_loadout, reload_context, weapon_by_id};
 
 /// Hit-test radius in metres used for one human AI actor sphere.
 const ACTOR_HIT_RADIUS: f64 = 0.6;
@@ -24,57 +21,74 @@ const ACTOR_CENTRE_HEIGHT: f64 = 1.0;
 /// Lifetime of one rendered player-shot tracer in 30 Hz ticks.
 const SHOT_TRACER_LIFE_TICKS: u32 = 2;
 
-/// Player weapon runtime, reserve inventory and authored starting weapon.
-#[derive(Debug)]
+/// Player weapon runtimes, owned loadout, reserve inventory and selection cursors.
+#[derive(Debug, Clone)]
 pub(super) struct PlayerCombat {
-    /// Active canonical weapon runtime, or `None` when definitions omit one.
-    weapon: Option<WeaponRuntime>,
+    /// Per-weapon runtime states for all owned weapons in loadout order.
+    weapons: Vec<WeaponRuntime>,
+
+    /// Index of the active weapon in `weapons`.
+    active_index: Option<usize>,
 
     /// Shared reserve ammunition inventory keyed by ammo id.
     inventory: Inventory,
 
-    /// Remaining reload ticks before the magazine refills.
+    /// Remaining reload ticks before the active magazine refills.
     reload_remaining_ticks: i32,
+
+    /// Category slot whose cursor was last advanced.
+    active_category: Option<usize>,
+
+    /// Per-category selection cursors from zero through eight.
+    category_cursors: [usize; 9],
 }
 
 impl PlayerCombat {
-    /// Initializes the starting player weapon and ammunition limits from data.
+    /// Initializes owned weapon runtimes, mission ammo reserves and limits from data.
     pub(super) fn from_definitions(
         definitions: &GameplayDefinitions,
-        mission: &igix_mission::MissionData,
-    ) -> Self {
-        let mut inventory = Inventory::default();
+        mission: &MissionData,
+    ) -> Result<Self, GameplayError> {
+        let loadout = load_player_loadout(definitions, mission)?;
 
-        for limit in &definitions.player.ammo_limits {
-            inventory.limits.insert(limit.key, limit.limit);
-
-            if limit.limit > 0 {
-                inventory.add_ammo(limit.key, limit.limit);
-            }
-        }
-
-        let weapon = initial_weapon(definitions, mission);
-
-        Self {
-            weapon: weapon.map(weapon_runtime),
-            inventory,
+        Ok(Self {
+            weapons: loadout.weapons,
+            active_index: loadout.active_index,
+            inventory: loadout.inventory,
             reload_remaining_ticks: 0,
-        }
+            active_category: None,
+            category_cursors: [0; 9],
+        })
     }
 
     /// Returns the active weapon runtime state.
     pub(super) fn weapon(&self) -> Option<&WeaponRuntime> {
-        self.weapon.as_ref()
+        self.active_index.and_then(|index| self.weapons.get(index))
+    }
+
+    /// Returns the active weapon id when one exists.
+    fn active_weapon_id(&self) -> Option<i32> {
+        self.weapon().map(|runtime| runtime.weapon_id)
     }
 
     /// Advances reload, switching and trigger state for one tick.
     fn advance(&mut self, definitions: &GameplayDefinitions, input: &PlayerInput) -> Option<i32> {
-        if input.next_weapon {
-            self.switch_to_next(definitions);
+        let mut switched = false;
+
+        if let Some(slot) = input.weapon_category {
+            switched = self.select_category(definitions, usize::from(slot));
+        } else if input.next_weapon {
+            switched = self.cycle_weapon(definitions, 1);
+        } else if input.previous_weapon {
+            switched = self.cycle_weapon(definitions, -1);
+        }
+
+        if switched {
+            return None;
         }
 
         let was_reloading = self.reload_remaining_ticks > 0;
-        let clip = self.weapon.as_ref().map_or(0, |runtime| runtime.clip);
+        let clip = self.weapon().map_or(0, |runtime| runtime.clip);
 
         if input.reload || (!was_reloading && input.fire && clip <= 0) {
             self.begin_reload(definitions);
@@ -89,14 +103,26 @@ impl PlayerCombat {
                 }
             }
 
-            if let Some(runtime) = self.weapon.as_mut() {
+            if let Some(index) = self.active_index
+                && let Some(runtime) = self.weapons.get_mut(index)
+            {
                 tick_weapon(runtime, false, false);
             }
 
             return None;
         }
 
-        let runtime = self.weapon.as_mut()?;
+        if input.fire
+            && self
+                .weapon()
+                .is_some_and(|runtime| runtime.clip <= 0 && !runtime.reloading)
+            && self.cycle_weapon(definitions, 1)
+        {
+            return None;
+        }
+
+        let index = self.active_index?;
+        let runtime = self.weapons.get_mut(index)?;
 
         if tick_weapon(runtime, input.fire, false) {
             Some(runtime.weapon_id)
@@ -107,25 +133,28 @@ impl PlayerCombat {
 
     /// Starts an authored-duration reload when reserve ammunition exists.
     fn begin_reload(&mut self, definitions: &GameplayDefinitions) {
-        let Some(runtime) = self.weapon.as_ref() else {
+        let Some(index) = self.active_index else {
             return;
         };
+        let runtime = &self.weapons[index];
 
         if runtime.reloading || self.reload_remaining_ticks > 0 {
             return;
         }
 
+        let weapon_id = runtime.weapon_id;
+        let clip = runtime.clip;
         let Some((capacity, _, reserve, duration)) =
-            reload_context(definitions, runtime.weapon_id, &self.inventory)
+            reload_context(definitions, weapon_id, &self.inventory)
         else {
             return;
         };
 
-        if capacity <= 0 || runtime.clip >= capacity || reserve <= 0 {
+        if capacity <= 0 || clip >= capacity || reserve <= 0 {
             return;
         }
 
-        if let Some(runtime) = self.weapon.as_mut() {
+        if let Some(runtime) = self.weapons.get_mut(index) {
             runtime.reloading = true;
         }
 
@@ -134,18 +163,21 @@ impl PlayerCombat {
 
     /// Refills the magazine from reserve ammunition when reload finishes.
     fn finish_reload(&mut self, definitions: &GameplayDefinitions) {
-        let Some(runtime) = self.weapon.as_mut() else {
+        let Some(index) = self.active_index else {
             return;
         };
+        let runtime = &mut self.weapons[index];
 
         runtime.reloading = false;
 
+        let weapon_id = runtime.weapon_id;
+        let clip = runtime.clip;
         let Some((capacity, ammo_id, reserve, _)) =
-            reload_context(definitions, runtime.weapon_id, &self.inventory)
+            reload_context(definitions, weapon_id, &self.inventory)
         else {
             return;
         };
-        let loaded = (capacity - runtime.clip).max(0).min(reserve.max(0));
+        let loaded = (capacity - clip).max(0).min(reserve.max(0));
 
         if loaded > 0 {
             self.inventory.ammo.insert(ammo_id, reserve - loaded);
@@ -153,60 +185,138 @@ impl PlayerCombat {
         }
     }
 
-    /// Switches to the next loaded entry in the authored weapon cycle.
-    fn switch_to_next(&mut self, definitions: &GameplayDefinitions) {
+    /// Moves forward or backward through owned, selectable cycle entrants.
+    fn cycle_weapon(&mut self, definitions: &GameplayDefinitions, direction: i32) -> bool {
         let cycle = &definitions.player.weapon_cycle;
+        let count = cycle.len();
 
-        if cycle.is_empty() {
-            return;
+        if count == 0 || self.weapons.is_empty() {
+            return false;
         }
 
-        let current_id = self.weapon.as_ref().map(|runtime| runtime.weapon_id);
-        let start = current_id
-            .and_then(|weapon_id| cycle.iter().position(|id| *id == weapon_id))
-            .map_or(0, |index| index + 1);
+        let current_id = self.active_weapon_id();
+        let current_position =
+            current_id.and_then(|weapon_id| cycle.iter().position(|id| *id == weapon_id));
 
-        for offset in 0..cycle.len() {
-            let candidate = cycle[(start + offset) % cycle.len()];
+        for step in 0..count {
+            let index = if let Some(position) = current_position {
+                (position as isize + direction as isize * (step as isize + 1))
+                    .rem_euclid(count as isize) as usize
+            } else if direction > 0 {
+                step
+            } else {
+                count - 1 - step
+            };
+            let candidate = cycle[index];
 
             if Some(candidate) == current_id {
                 continue;
             }
 
-            if let Some(weapon) = weapon_by_id(definitions, candidate) {
-                self.weapon = Some(weapon_runtime(weapon));
-                self.reload_remaining_ticks = 0;
-
-                return;
+            if !self
+                .weapons
+                .iter()
+                .any(|runtime| runtime.weapon_id == candidate)
+            {
+                continue;
             }
+
+            if !self.weapon_selectable(definitions, candidate) {
+                continue;
+            }
+
+            self.activate_weapon(candidate);
+            self.active_category = None;
+
+            return true;
         }
+
+        false
     }
-}
 
-/// Resolves capacity, ammo id, reserve count and reload ticks for one weapon.
-fn reload_context(
-    definitions: &GameplayDefinitions,
-    weapon_id: i32,
-    inventory: &Inventory,
-) -> Option<(i32, i32, i32, i32)> {
-    let weapon = weapon_by_id(definitions, weapon_id)?;
-    let ammo = ammo_for_weapon(definitions, weapon)?;
-    let capacity = weapon.rounds_per_clip.max(0);
-    let reserve = inventory.ammo.get(&ammo.ammo_id).copied().unwrap_or(0);
+    /// Selects or cycles one owned weapon in an authored category group.
+    fn select_category(&mut self, definitions: &GameplayDefinitions, group: usize) -> bool {
+        let Some(category) = definitions.player.categories.get(group) else {
+            return false;
+        };
+        let candidates: Vec<i32> = category
+            .weapon_ids
+            .iter()
+            .copied()
+            .filter(|weapon_id| {
+                self.weapons
+                    .iter()
+                    .any(|runtime| runtime.weapon_id == *weapon_id)
+                    && self.weapon_selectable(definitions, *weapon_id)
+            })
+            .collect();
 
-    Some((
-        capacity,
-        ammo.ammo_id,
-        reserve,
-        reload_ticks(weapon.reload_time),
-    ))
-}
+        if candidates.is_empty() {
+            return false;
+        }
 
-/// Converts one authored reload duration into 30 Hz ticks.
-fn reload_ticks(seconds: f32) -> i32 {
-    (f64::from(seconds.max(0.0)) * TICKS_PER_SECOND)
-        .ceil()
-        .max(1.0) as i32
+        if self.active_category != Some(group) {
+            self.active_category = Some(group);
+            self.category_cursors[group] = 0;
+        }
+
+        let cursor = self.category_cursors[group] % candidates.len();
+        let target = candidates[cursor];
+
+        self.category_cursors[group] = (cursor + 1) % candidates.len();
+
+        if Some(target) == self.active_weapon_id() {
+            return false;
+        }
+
+        self.activate_weapon(target);
+
+        true
+    }
+
+    /// Reports whether one weapon can be selected given its ammo state.
+    fn weapon_selectable(&self, definitions: &GameplayDefinitions, weapon_id: i32) -> bool {
+        let Some(weapon) = weapon_by_id(definitions, weapon_id) else {
+            return false;
+        };
+
+        if weapon.selectable_when_empty {
+            return true;
+        }
+
+        let Some(runtime) = self
+            .weapons
+            .iter()
+            .find(|runtime| runtime.weapon_id == weapon_id)
+        else {
+            return false;
+        };
+        let reserve = ammo_for_weapon(definitions, weapon)
+            .and_then(|ammo| self.inventory.ammo.get(&ammo.ammo_id).copied())
+            .unwrap_or(0);
+
+        runtime.clip.max(0).saturating_add(reserve.max(0)) > 0
+    }
+
+    /// Activates one owned weapon runtime and cancels any reload in progress.
+    fn activate_weapon(&mut self, weapon_id: i32) {
+        let Some(index) = self
+            .weapons
+            .iter()
+            .position(|runtime| runtime.weapon_id == weapon_id)
+        else {
+            return;
+        };
+
+        if let Some(active) = self.active_index
+            && let Some(runtime) = self.weapons.get_mut(active)
+        {
+            runtime.reloading = false;
+        }
+
+        self.reload_remaining_ticks = 0;
+        self.active_index = Some(index);
+    }
 }
 
 impl GameplaySession {
@@ -220,6 +330,32 @@ impl GameplaySession {
     #[must_use]
     pub fn player_inventory(&self) -> &Inventory {
         &self.player_combat.inventory
+    }
+
+    /// Returns the active weapon HUD snapshot with loaded name and ammunition.
+    #[must_use]
+    pub fn player_weapon_hud(&self) -> Option<WeaponHud> {
+        let runtime = self.player_combat.weapon()?;
+        let weapon = weapon_by_id(&self.definitions, runtime.weapon_id)?;
+        let name = if weapon.name.trim().is_empty() {
+            weapon.script_constant.clone()
+        } else {
+            weapon.name.clone()
+        };
+        let reserve = ammo_for_weapon(&self.definitions, weapon).map(|ammo| {
+            self.player_combat
+                .inventory
+                .ammo
+                .get(&ammo.ammo_id)
+                .copied()
+                .unwrap_or(0)
+        });
+
+        Some(WeaponHud {
+            name,
+            clip: runtime.clip.max(0),
+            reserve,
+        })
     }
 
     /// Advances player primary fire from the loaded weapon definition.
@@ -296,62 +432,4 @@ impl GameplaySession {
 
         Ok(())
     }
-}
-
-/// Selects the player primary gun task or first authored weapon cycle entry.
-fn initial_weapon<'a>(
-    definitions: &'a GameplayDefinitions,
-    mission: &igix_mission::MissionData,
-) -> Option<&'a WeaponDefinition> {
-    let tree = TaskTree::build(&mission.raw_tasks);
-    let guns = super::ai_agents::gun_map(mission);
-    let primary_gun = mission
-        .human_players
-        .first()
-        .and_then(|player| {
-            igix_mission::find_primary_gun(&tree, player.header.raw_task_index, &guns)
-        })
-        .and_then(|gun| {
-            definitions
-                .weapons
-                .iter()
-                .find(|weapon| weapon.script_constant.eq_ignore_ascii_case(&gun.weapon_id))
-        });
-
-    if primary_gun.is_some() {
-        return primary_gun;
-    }
-
-    definitions
-        .player
-        .weapon_cycle
-        .iter()
-        .filter_map(|weapon_id| weapon_by_id(definitions, *weapon_id))
-        .find(|weapon| weapon.rounds_per_clip > 0)
-        .or_else(|| {
-            definitions
-                .player
-                .weapon_cycle
-                .iter()
-                .find_map(|weapon_id| weapon_by_id(definitions, *weapon_id))
-        })
-}
-
-/// Finds one loaded weapon by numeric id.
-fn weapon_by_id(definitions: &GameplayDefinitions, weapon_id: i32) -> Option<&WeaponDefinition> {
-    definitions
-        .weapons
-        .iter()
-        .find(|weapon| weapon.weapon_id == weapon_id)
-}
-
-/// Finds the loaded ammunition record matching a weapon calibre.
-fn ammo_for_weapon<'a>(
-    definitions: &'a GameplayDefinitions,
-    weapon: &WeaponDefinition,
-) -> Option<&'a crate::definitions::AmmoDefinition> {
-    definitions
-        .ammo
-        .iter()
-        .find(|ammo| ammo.calibre_id == weapon.calibre_id)
 }

@@ -247,6 +247,7 @@ pub fn default_mission() -> MissionData {
         patrol_commands: Vec::default(),
         human_ai: Vec::default(),
         guns: Vec::default(),
+        add_ammo: Vec::default(),
         ai_graph_tasks: Vec::default(),
         ai_graphs: Vec::default(),
     }

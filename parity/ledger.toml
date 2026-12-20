@@ -830,7 +830,7 @@ id = "mission.extract.static_model_tasks"
 title = "Static model objects and spline tasks"
 area = "mission"
 status = "provisional"
-summary = "Extract fence, wire, switch, terminal, explode-object, security-camera, character, vehicle, rotating-object, gun-holder, train, patrol/AI, additional static model-family and spline waypoint records and build their placements, hand-carried enemy weapons, runtime dynamics and deformed segment meshes."
+summary = "Extract fence, wire, switch, terminal, explode-object, security-camera, character, vehicle, rotating-object, gun-holder, train, patrol/AI, gun/ammo child, additional static model-family and spline waypoint records and build their placements, hand-carried enemy weapons, runtime dynamics and deformed segment meshes."
 source_refs = ["research:4", "research:5", "decision:11"]
 implementation = [
   "crates/igix-mission/src/static_objects.rs",
@@ -845,6 +845,7 @@ implementation = [
   "crates/igix-mission/src/builder/mod.rs",
   "crates/igix-mission/src/builder/static_tasks.rs",
   "crates/igix-mission/src/extractor.rs",
+  "crates/igix-mission/src/gun.rs",
   "crates/igix-world/src/static_objects.rs",
   "crates/igix-world/src/static_objects/spline.rs",
   "crates/igix-world/src/static_objects/train/mod.rs",
@@ -883,6 +884,8 @@ tests = [
   { tier = "unit", reference = "crates/igix-mission/src/tests/static_objects.rs::extracts_character_vehicle_holder_and_train_families" },
   { tier = "unit", reference = "crates/igix-mission/src/tests/static_objects.rs::switch_initial_model_falls_back_when_preferred_is_empty" },
   { tier = "unit", reference = "crates/igix-mission/src/tests/static_objects.rs::extracts_spline_objects_and_waypoints_in_task_order" },
+  { tier = "unit", reference = "crates/igix-mission/src/tests/static_objects.rs::extracts_gun_child_tasks_with_weapon_ids_and_slots" },
+  { tier = "unit", reference = "crates/igix-mission/src/tests/static_objects.rs::extracts_add_ammo_child_tasks_with_script_ids_and_amounts" },
   { tier = "unit", reference = "crates/igix-mission/src/tests/motion.rs::extracts_rotating_and_turret_motion_fields" },
   { tier = "unit", reference = "crates/igix-mission/src/tests/motion.rs::extracts_vehicle_motion_from_shared_vehicle_fields" },
   { tier = "unit", reference = "crates/igix-mission/src/tests/motion.rs::extracts_patrol_paths_commands_and_human_ai" },
@@ -1935,10 +1938,10 @@ provisional_notes = [
 
 [[capability]]
 id = "viewer.gameplay_health_hud"
-title = "Retail bottom-left health silhouette HUD"
+title = "Retail health silhouette and weapon HUD"
 area = "viewer"
 status = "provisional"
-summary = "Decode the retail status-screen powerbar sprites and render the green ring/bracket with an orange striped figure cropped vertically by the live player health ratio."
+summary = "Decode the retail status-screen powerbar sprites and render the green ring/bracket with an orange striped figure cropped vertically by the live player health ratio, alongside a bottom-right active weapon name and clip/reserve ammo counter from loaded definitions and runtime state."
 source_refs = ["research:171", "research:166", "issue:210"]
 implementation = [
   "crates/igix-world/src/hud.rs",
@@ -1951,11 +1954,13 @@ implementation = [
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-host/src/tests/gameplay_hud.rs::health_fill_crops_vertically_from_the_top_by_health_fraction" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/gameplay_hud.rs::weapon_hud_formats_loaded_name_and_ammo_counts" },
+  { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_player_weapons.rs::retail_player_weapon_hud_reports_loaded_name_and_ammo_counts" },
   { tier = "corpus", reference = "crates/igix-world/tests/hud_corpus.rs::level1_status_hud_sprites_match_retail_dimensions" },
   { tier = "corpus", reference = "crates/igix/tests/corpus.rs::level1_host_summary_and_texture_archives_match_invariants" },
 ]
 provisional_notes = [
-  "Sprites load from screens/game/status/status.res and use the recovered 6.25% width / 89.5833% height anchor with the bottom-anchored health crop formula; exact screen scaling, sprite tint/alpha and the remaining weapon/ammo/action HUD widgets remain provisional until maintainer playtest.",
+  "Sprites load from screens/game/status/status.res and use the recovered 6.25% width / 89.5833% height anchor with the bottom-anchored health crop formula; the bottom-right weapon/ammo text uses the loaded weapon display name and clip/reserve counts from live runtime state. Exact screen scaling, sprite tint/alpha, retail label/icon placement, localized weapon strings and the remaining weapon/ammo/action HUD widgets remain provisional until maintainer playtest.",
 ]
 
 [[capability]]
@@ -2387,21 +2392,28 @@ id = "gameplay.systems.combat"
 title = "Shared weapon combat runtime"
 area = "gameplay"
 status = "provisional"
-summary = "Data-driven weapon cadence/magazine/burst state from WeaponDefinition, reserve inventory limits, actor health/death, hitscan hit outcomes with penetration/material rules and player starting-weapon primary fire, authored reload timing/reserve use and cycle switching against AI actors."
+summary = "Data-driven weapon cadence/magazine/burst state from WeaponDefinition, mission-owned player loadout and AddAmmo reserves within authored limits, actor health/death, hitscan hit outcomes with penetration/material rules and player primary fire, authored reload timing/reserve use, cycle and nine-category switching against AI actors."
 source_refs = ["research:166"]
 implementation = [
   "crates/igix-gameplay/src/systems/combat.rs",
   "crates/igix-gameplay/src/host/player_combat.rs",
+  "crates/igix-gameplay/src/host/player_loadout.rs",
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/systems.rs::weapons_inventory_and_damage_use_data_driven_values" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/systems.rs::ai_agent_damage_accumulates_health_and_enters_dead_state" },
-  { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_objects.rs::retail_player_weapon_fires_from_loaded_definition_cycle" },
-  { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_objects.rs::retail_player_weapon_reloads_from_authored_time_and_reserve" },
-  { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_objects.rs::retail_player_weapon_switch_cycles_loaded_definitions" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/loader.rs::gameplay_session_fails_closed_on_unknown_player_add_ammo" },
+  { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_player_weapons.rs::retail_player_weapon_fires_from_loaded_definition_cycle" },
+  { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_player_weapons.rs::retail_player_weapon_reloads_from_authored_time_and_reserve" },
+  { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_player_weapons.rs::retail_player_weapon_cycle_skips_unowned_entries" },
+  { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_player_weapons.rs::retail_player_weapon_runtime_persists_across_switches" },
+  { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_player_weapons.rs::retail_player_loadout_reserves_follow_mission_add_ammo" },
+  { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_player_weapons.rs::retail_player_categories_follow_loaded_groups" },
+  { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_player_weapons.rs::retail_player_category_cursors_cycle_owned_weapons" },
+  { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_player_weapons.rs::retail_player_empty_non_selectable_weapons_are_skipped" },
 ]
 provisional_notes = [
-  "The host fires the player primary Gun task weapon (falling back to the first usable cycle entry) via `WeaponRuntime`, reloads on loaded reload_time using calibre-matched reserve inventory and cycles loaded weapon_cycle entries, applies hitscan damage to living spherical AI actor targets with world collision blocking, and emits shot tracer plus actor/world impact descriptors with lethal hit marking; category selection, switch timing/animation, projectile/explosive families, deeper view-model effects and full combat presentation remain provisional.",
+  "The host builds per-weapon runtimes for mission HumanPlayer Gun child tasks resolved against loaded definitions (falling back to the first usable cycle entry), applies reserve limits from DefineHumanPlayerAmmoLimit and mission AddAmmo reserves resolved through loaded ammo constants with fail-closed unknown bindings, reloads on loaded reload_time using calibre-matched reserve inventory, and selects owned weapons through loaded next/previous weapon_cycle entries and nine category groups with per-category cursors while skipping unowned and empty non-selectable weapons; each weapon persists magazine, cooldown and reload state across switches, switching cancels reload, and an empty trigger auto-cycles. It applies hitscan damage to living spherical AI actor targets with world collision blocking and emits shot tracer plus actor/world impact descriptors with lethal hit marking; switch timing/animation, ammo pickups, projectile/explosive families, deeper view-model effects and full combat presentation remain provisional.",
 ]
 
 [[capability]]
@@ -2508,7 +2520,7 @@ id = "viewer.gameplay_host"
 title = "Integrated gameplay host session and playtest checklist"
 area = "viewer"
 status = "provisional"
-summary = "Load definitions and mission gameplay into the Bevy host, advance player/camera/flow/AI/effects/player-weapon fire, reload and switching every frame from real delta with immediate mouse-look and F1/F2/F3/Enter/capture controls, sync enemy position, facing and weapon-driven animation state into renderer dynamic characters, append gameplay HUD status, derive the render camera directly from current player state, and publish the general maintainer gameplay route."
+summary = "Load definitions and mission gameplay into the Bevy host, advance player/camera/flow/AI/effects/player-weapon fire, reload, cycle and category switching every frame from real delta with immediate mouse-look and F1/F2/F3/Enter/capture controls, sync enemy position, facing and weapon-driven animation state into renderer dynamic characters, append gameplay HUD status, derive the render camera directly from current player state, and publish the general maintainer gameplay route."
 source_refs = ["research:164", "decision:172", "decision:176", "decision:177"]
 implementation = [
   "crates/igix-gameplay/src/host.rs",
@@ -2531,7 +2543,7 @@ implementation = [
 tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/loader.rs::gameplay_session_loads_and_steps_synthetic_mission" },
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus.rs::level1_gameplay_session_builds_and_steps" },
-  { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_objects.rs::retail_player_weapon_fires_from_loaded_definition_cycle" },
+  { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_player_weapons.rs::retail_player_weapon_fires_from_loaded_definition_cycle" },
   { tier = "unit", reference = "crates/igix-host/src/tests/session.rs::prepare_wires_settings_into_window_camera_hud_and_hints" },
   { tier = "unit", reference = "crates/igix-host/src/tests/object_presentation.rs::presentation_variant_matches_selected_model_case_insensitively" },
   { tier = "unit", reference = "crates/igix-host/src/tests/character_animation.rs::selected_ai_clip_rejects_unset_clip_ids" },
@@ -2539,7 +2551,7 @@ tests = [
   { tier = "unit", reference = "crates/igix-host/src/tests/character_animation.rs::facing_for_yaw_matches_forward_sine_cosine_axes" },
 ]
 provisional_notes = [
-  "The Bevy host integration supplies the session resource, per-frame real-delta input/camera/player/flow/effect updates with immediate render camera pose, captured left-mouse primary fire plus R reload and Tab weapon cycling from loaded definitions, live free-fly camera pose synchronization for HUD/F2, transformed model and terrain triangle collision geometry while skipping enemy weapon placements, live object model variant selection sync, raw-soldier-task-indexed enemy position/facing/weapon-animation selection sync, and transient combat effect entity presentation using unlit primitive geometry for smoke, explosions, tracers and impact flashes, retry, manifest next-mission chaining and mission AI QVM script execution; release build and ignored corpus suite were verified, while textured retail effect art, muzzle flash/decals, view-model recoil, category/switch animation presentation, Linux audio-device output and maintainer playtest remain provisional.",
+  "The Bevy host integration supplies the session resource, per-frame real-delta input/camera/player/flow/effect updates with immediate render camera pose, captured left-mouse primary fire plus R reload, Tab/O cycle and 1-9 weapon-category selection from loaded mission/player definitions, live free-fly camera pose synchronization for HUD/F2, transformed model and terrain triangle collision geometry while skipping enemy weapon placements, live object model variant selection sync, raw-soldier-task-indexed enemy position/facing/weapon-animation selection sync, and transient combat effect entity presentation using unlit primitive geometry for smoke, explosions, tracers and impact flashes, retry, manifest next-mission chaining and mission AI QVM script execution; release build and ignored corpus suite were verified, while textured retail effect art, muzzle flash/decals, view-model recoil, switch timing/animation presentation, Linux audio-device output and maintainer playtest remain provisional.",
 ]
 
 [[capability]]

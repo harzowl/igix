@@ -2,7 +2,8 @@
 
 use bevy::math::Vec2;
 
-use crate::gameplay_hud::health_fill_layout;
+use crate::gameplay_hud::{health_fill_layout, weapon_hud_text};
+use igix_gameplay::player::WeaponHud;
 
 #[test]
 fn health_fill_crops_vertically_from_the_top_by_health_fraction() {
@@ -26,4 +27,23 @@ fn health_fill_crops_vertically_from_the_top_by_health_fraction() {
 
     assert_eq!(health_fill_layout(2.0), full);
     assert_eq!(health_fill_layout(-1.0), empty);
+}
+
+#[test]
+fn weapon_hud_formats_loaded_name_and_ammo_counts() {
+    let loaded = WeaponHud {
+        name: "Glock 17".to_owned(),
+        clip: 16,
+        reserve: Some(49),
+    };
+
+    assert_eq!(weapon_hud_text(&loaded), "Glock 17\n16 / 49");
+
+    let melee = WeaponHud {
+        name: "Knife".to_owned(),
+        clip: 0,
+        reserve: None,
+    };
+
+    assert_eq!(weapon_hud_text(&melee), "Knife\n--");
 }

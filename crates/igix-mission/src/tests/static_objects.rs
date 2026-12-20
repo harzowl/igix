@@ -387,3 +387,20 @@ fn extracts_gun_child_tasks_with_weapon_ids_and_slots() {
     assert_eq!(data.guns[1].weapon_id, "WEAPON_ID_MP5SD");
     assert_eq!(data.guns[1].slot, 1);
 }
+
+#[test]
+fn extracts_add_ammo_child_tasks_with_script_ids_and_amounts() {
+    let data = extract_with(vec![
+        task_call("AddAmmo", -1, vec![string("AMMO_ID_919"), int(49)]),
+        task_call("AddAmmo", -1, vec![string("AMMO_ID_GRENADE"), int(2)]),
+        task_call("GunPickup", 5, vec![string("WEAPON_ID_GLOCK")]),
+    ])
+    .expect("ammo task extraction");
+
+    assert_eq!(data.add_ammo.len(), 2);
+    assert_eq!(data.add_ammo[0].ammo_id, "AMMO_ID_919");
+    assert_eq!(data.add_ammo[0].amount, 49);
+    assert_eq!(data.add_ammo[1].ammo_id, "AMMO_ID_GRENADE");
+    assert_eq!(data.add_ammo[1].amount, 2);
+    assert!(data.guns.is_empty());
+}

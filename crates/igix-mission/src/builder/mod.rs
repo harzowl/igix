@@ -145,6 +145,9 @@ pub(crate) struct Builder {
 
     /// Typed gun attachment records in task order.
     guns: Vec<crate::GunRecord>,
+
+    /// Typed ammo reserve records in task order.
+    add_ammo: Vec<crate::AddAmmoRecord>,
 }
 
 impl Builder {
@@ -188,6 +191,7 @@ impl Builder {
             patrol_commands: Vec::new(),
             human_ai: Vec::new(),
             guns: Vec::new(),
+            add_ammo: Vec::new(),
         }
     }
 
@@ -295,6 +299,7 @@ impl Builder {
             patrol_commands: self.patrol_commands,
             human_ai: self.human_ai,
             guns: self.guns,
+            add_ammo: self.add_ammo,
             ai_graph_tasks: Vec::new(),
             ai_graphs: Vec::new(),
         })

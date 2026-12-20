@@ -6,6 +6,7 @@ mod combat;
 mod missions;
 mod objects;
 mod player_combat;
+mod player_loadout;
 mod setup;
 
 use std::collections::BTreeMap;
@@ -108,6 +109,9 @@ pub struct GameplaySession {
 
     /// Player primary weapon runtime and reserve inventory.
     player_combat: PlayerCombat,
+
+    /// Initial mission player loadout state cloned on retry and restart.
+    player_combat_template: PlayerCombat,
 }
 
 impl GameplaySession {
@@ -122,7 +126,8 @@ impl GameplaySession {
         let mission = load_mission(root, mission_path)
             .map_err(|error| GameplayError::from_mission(&error))?;
         let difficulty = active_difficulty(root)?;
-        let player_combat = PlayerCombat::from_definitions(&definitions, &mission);
+        let player_combat = PlayerCombat::from_definitions(&definitions, &mission)?;
+        let player_combat_template = player_combat.clone();
         let setup = initialize_mission(
             root,
             mission_path.as_str(),
@@ -154,6 +159,7 @@ impl GameplaySession {
             mission_rel: mission_path.as_str().to_owned(),
             difficulty,
             player_combat,
+            player_combat_template,
         })
     }
 
@@ -368,7 +374,7 @@ impl GameplaySession {
     fn reset_transient_runtime(&mut self) {
         self.effects = EffectRuntime::new();
         self.mount = StationaryGunMount::detached();
-        self.player_combat = PlayerCombat::from_definitions(&self.definitions, &self.mission);
+        self.player_combat = self.player_combat_template.clone();
     }
 
     /// Restarts flow, player, effects and AI scripts from mission start.

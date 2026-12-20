@@ -1,4 +1,4 @@
-//! Typed `Gun` task projections attached to character and player tasks.
+//! Typed `Gun` and `AddAmmo` task projections attached to character and player tasks.
 
 use std::collections::HashMap;
 
@@ -20,6 +20,33 @@ pub struct GunRecord {
 
     /// Authored weapon slot index.
     pub slot: i32,
+}
+
+/// Typed `AddAmmo` child task projection.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AddAmmoRecord {
+    /// Raw task metadata.
+    pub header: TaskHeader,
+
+    /// Authored ammunition script id such as `AMMO_ID_919`.
+    pub ammo_id: String,
+
+    /// Signed reserve amount added to the owner inventory.
+    pub amount: i32,
+}
+
+/// Extracts one `AddAmmo` child task from its two authored fields.
+pub(crate) fn extract_add_ammo(
+    call: &RecordedCall,
+    header: TaskHeader,
+) -> Result<AddAmmoRecord, MissionError> {
+    let mut reader = task_reader(call, "AddAmmo");
+
+    Ok(AddAmmoRecord {
+        header,
+        ammo_id: reader.string("ID")?,
+        amount: reader.int("Ammo")?,
+    })
 }
 
 /// Reports whether one task type is a gun attachment task.

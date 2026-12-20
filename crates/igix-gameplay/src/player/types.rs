@@ -111,6 +111,12 @@ pub struct PlayerInput {
 
     /// Advance to the next authored weapon cycle entry.
     pub next_weapon: bool,
+
+    /// Move to the previous authored weapon cycle entry.
+    pub previous_weapon: bool,
+
+    /// Zero-based player weapon category slot to select, from zero through eight.
+    pub weapon_category: Option<u8>,
 }
 
 /// Player body stance.
@@ -238,6 +244,19 @@ pub struct PlayerHud {
 
     /// Whether gameplay is paused for free-fly/debug.
     pub paused: bool,
+}
+
+/// HUD snapshot for the active player weapon and its ammunition counts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WeaponHud {
+    /// Loaded weapon display name, or its script constant when unnamed.
+    pub name: String,
+
+    /// Rounds currently loaded in the magazine, clamped to non-negative values.
+    pub clip: i32,
+
+    /// Reserve rounds for the weapon's ammo record, or `None` when it uses no ammo.
+    pub reserve: Option<i32>,
 }
 
 /// Output produced by one player controller step.

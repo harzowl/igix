@@ -1,12 +1,15 @@
-//! Retail bottom-left health silhouette HUD drawn from decoded status sprites.
+//! Retail bottom-left health silhouette and bottom-right weapon HUD.
 
+use crate::runtime::startup::hud_text_shadow;
 use bevy::image::Image;
 use bevy::math::{Rect, Vec2};
 use bevy::prelude::{
     Assets, Commands, Component, Entity, ImageNode, Node, NodeImageMode, PositionType, Query, Res,
-    UiTargetCamera, Val, Visibility, With, px,
+    Text, TextColor, TextFont, UiTargetCamera, Val, Visibility, With, px,
 };
+use bevy::text::{FontSize, FontSource, Justify, TextLayout};
 use bevy::ui::{UiTransform, Val2};
+use igix_gameplay::player::WeaponHud;
 use igix_render::RenderSceneData;
 
 use crate::gameplay::ViewerGameplay;
@@ -35,6 +38,19 @@ const HEALTH_BAR_ANCHOR_OFFSET: f32 = 2.0;
 /// Marker for the full-screen gameplay HUD layer.
 #[derive(Component, Debug, Clone, Copy)]
 pub(crate) struct GameplayHudRoot;
+
+/// Horizontal inset of the bottom-right weapon HUD in logical pixels.
+const WEAPON_HUD_RIGHT_PX: f32 = 24.0;
+
+/// Vertical inset of the bottom-right weapon HUD in logical pixels.
+const WEAPON_HUD_BOTTOM_PX: f32 = 20.0;
+
+/// Weapon HUD font size in logical pixels.
+const WEAPON_HUD_FONT_SIZE_PX: f32 = 22.0;
+
+/// Marker for the bottom-right active weapon and ammo text.
+#[derive(Component, Debug, Clone, Copy)]
+pub(crate) struct WeaponHudText;
 
 /// Marker for the cropped orange striped health figure image node.
 #[derive(Component, Debug, Clone, Copy)]
@@ -69,19 +85,20 @@ pub(crate) fn health_fill_layout(health: f32) -> HealthFillLayout {
     }
 }
 
-/// Spawns the retail health silhouette overlay when decoded sprites exist.
+/// Spawns the gameplay HUD layer with health sprites and weapon status text.
 pub(crate) fn spawn_gameplay_hud(
     commands: &mut Commands,
     camera: Entity,
     scene: &RenderSceneData,
     images: &mut Assets<Image>,
+    font: FontSource,
 ) {
-    let Some(sprites) = scene.hud_sprites() else {
-        return;
-    };
-
-    let background = images.add(sprites.background.clone());
-    let fill = images.add(sprites.fill.clone());
+    let sprites = scene.hud_sprites().map(|sprites| {
+        (
+            images.add(sprites.background.clone()),
+            images.add(sprites.fill.clone()),
+        )
+    });
     let metrics = health_fill_layout(1.0);
 
     commands
@@ -96,9 +113,40 @@ pub(crate) fn spawn_gameplay_hud(
             GameplayHudRoot,
         ))
         .with_children(|root| {
-            spawn_health_background(root, background);
-            spawn_health_fill(root, fill, metrics);
+            if let Some((background, fill)) = sprites {
+                spawn_health_background(root, background);
+                spawn_health_fill(root, fill, metrics);
+            }
+
+            spawn_weapon_text(root, font);
         });
+}
+
+/// Spawns the bottom-right active weapon name and ammunition text.
+fn spawn_weapon_text(root: &mut bevy::prelude::ChildSpawnerCommands<'_>, font: FontSource) {
+    root.spawn(Node {
+        position_type: PositionType::Absolute,
+        right: px(WEAPON_HUD_RIGHT_PX),
+        bottom: px(WEAPON_HUD_BOTTOM_PX),
+        ..Node::default()
+    })
+    .with_child((
+        Text::new(""),
+        TextFont::from(font).with_font_size(FontSize::Px(WEAPON_HUD_FONT_SIZE_PX)),
+        TextColor(bevy::prelude::Color::WHITE),
+        TextLayout::justify(Justify::Right),
+        hud_text_shadow(),
+        WeaponHudText,
+    ));
+}
+
+/// Formats one weapon HUD snapshot into display lines.
+#[must_use]
+pub(crate) fn weapon_hud_text(weapon: &WeaponHud) -> String {
+    match weapon.reserve {
+        Some(reserve) => format!("{}\n{} / {}", weapon.name, weapon.clip, reserve),
+        None => format!("{}\n--", weapon.name),
+    }
 }
 
 /// Spawns the fixed green ring, bracket and tick-guide sprite.
@@ -161,10 +209,16 @@ pub(crate) fn update_gameplay_hud(
         (&mut Node, &mut ImageNode, &mut UiTransform, &mut Visibility),
         With<HealthBarFill>,
     >,
+    mut weapon_text: Query<&mut Text, With<WeaponHudText>>,
 ) {
-    let health = gameplay
-        .map(|gameplay| gameplay.session.health().clamp(0.0, 1.0))
+    let session = gameplay.as_deref().map(|gameplay| &gameplay.session);
+    let health = session
+        .map(|session| session.health().clamp(0.0, 1.0))
         .unwrap_or(1.0);
+    let weapon_rendered = session
+        .and_then(|session| session.player_weapon_hud())
+        .map(|weapon| weapon_hud_text(&weapon))
+        .unwrap_or_default();
     let metrics = health_fill_layout(health);
 
     for (mut node, mut image, mut transform, mut visibility) in &mut fill {
@@ -181,5 +235,11 @@ pub(crate) fn update_gameplay_hud(
         } else {
             Visibility::Inherited
         };
+    }
+
+    for mut text in &mut weapon_text {
+        if text.0 != weapon_rendered {
+            text.0.clone_from(&weapon_rendered);
+        }
     }
 }
