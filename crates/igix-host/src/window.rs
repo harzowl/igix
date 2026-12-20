@@ -49,13 +49,9 @@ impl WindowConfig {
     }
 }
 
-/// Synchronizes cursor visibility and grab mode with capture and cursor mode.
-///
-/// When a decoded retail pointer sprite is active the system cursor stays
-/// hidden in every state and the host draws the software cursor only while
-/// pointer capture is released.
-pub(crate) fn sync_cursor(cursor: &mut CursorOptions, captured: bool, software_cursor: bool) {
-    let visible = !captured && !software_cursor;
+/// Synchronizes cursor visibility and grab mode with pointer capture state.
+pub(crate) fn sync_cursor(cursor: &mut CursorOptions, captured: bool) {
+    let visible = !captured;
     let grab_mode = if captured {
         CursorGrabMode::Locked
     } else {

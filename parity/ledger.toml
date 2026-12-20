@@ -1943,10 +1943,10 @@ provisional_notes = [
 
 [[capability]]
 id = "viewer.game_cursor"
-title = "Retail pointer sprite software cursor"
+title = "Retail pointer sprite native OS cursor"
 area = "viewer"
 status = "provisional"
-summary = "Decode the retail menu pointer sprite, render it above UI at the logical pointer position with the recovered (-2, 0) pixel offset while pointer capture is released, hide the system cursor when the sprite is present and fall back to the system cursor for synthetic data roots."
+summary = "Decode the retail menu pointer sprite and install it as a native OS custom cursor image with a (2, 0) hotspot matching the recovered (-2, 0) top-left offset; hide the OS cursor while pointer capture is locked, show it on release, and fall back to the default OS arrow cursor for synthetic data roots."
 source_refs = ["issue:240"]
 implementation = [
   "crates/igix-world/src/cursor.rs",
@@ -1965,12 +1965,13 @@ implementation = [
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-host/src/tests/cursor.rs::cursor_sprite_applies_retail_pointer_offset" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/cursor.rs::custom_system_cursor_uses_retail_pointer_hotspot" },
   { tier = "unit", reference = "crates/igix-host/src/tests/session.rs::cursor_options_follow_capture_state_without_cursor_warp" },
   { tier = "corpus", reference = "crates/igix-world/tests/hud_corpus.rs::level1_retail_pointer_sprite_matches_dimensions" },
   { tier = "corpus", reference = "crates/igix/tests/corpus.rs::level1_host_summary_and_texture_archives_match_invariants" },
 ]
 provisional_notes = [
-  "The pointer sprite decodes from menusystem/menusystem.res with ingamemenu.res fallback at 20x22 ARGB8888 and draws at the live logical pointer plus (-2, 0) pixels while capture is released; the sprite uses source pixels without 640x480 upscaling, and animation/hot-state cursor variants remain provisional until maintainer playtest.",
+  "The pointer sprite decodes from menusystem/menusystem.res with ingamemenu.res fallback at 20x22 ARGB8888 and becomes a winit/OS custom cursor with hotspot (2, 0) while capture is released; the sprite uses source pixels without 640x480 upscaling, and platform cursor-cache behaviour plus animation/hot-state cursor variants remain provisional until maintainer playtest.",
 ]
 
 [[capability]]

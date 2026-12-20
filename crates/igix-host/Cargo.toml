@@ -25,6 +25,7 @@ bevy = { workspace = true, features = [
   "bevy_ui_render",
   "bevy_window",
   "bevy_winit",
+  "custom_cursor",
   "default_font",
   "keyboard",
   "mouse",

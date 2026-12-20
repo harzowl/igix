@@ -1,14 +1,28 @@
-//! Retail software cursor offset and sprite helper tests.
+//! Native OS cursor hotspot and icon helper tests.
 
-use bevy::math::Vec2;
+use bevy::prelude::Handle;
+use bevy::window::{CursorIcon, CustomCursor};
 
-use crate::cursor::cursor_sprite_origin;
+use crate::cursor::cursor_hotspot;
 
 #[test]
 fn cursor_sprite_applies_retail_pointer_offset() {
-    let origin = cursor_sprite_origin(Some(Vec2::new(40.0, 25.0))).expect("cursor origin");
+    let hotspot = cursor_hotspot();
 
-    assert!((origin.x - 38.0).abs() < 1.0e-4);
-    assert!((origin.y - 25.0).abs() < 1.0e-4);
-    assert!(cursor_sprite_origin(None).is_none());
+    assert_eq!(hotspot, (2, 0));
+}
+
+#[test]
+fn custom_system_cursor_uses_retail_pointer_hotspot() {
+    let icon = crate::cursor::custom_cursor_icon(Handle::default());
+
+    let CursorIcon::Custom(CustomCursor::Image(image)) = icon else {
+        panic!("expected custom image cursor");
+    };
+
+    assert_eq!(image.hotspot, (2, 0));
+    assert!(image.texture_atlas.is_none());
+    assert!(!image.flip_x);
+    assert!(!image.flip_y);
+    assert!(image.rect.is_none());
 }

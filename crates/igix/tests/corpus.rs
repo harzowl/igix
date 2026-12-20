@@ -58,6 +58,8 @@ fn level1_host_summary_and_texture_archives_match_invariants() {
 
     assert_eq!(cursor_image.texture_descriptor.size.width, 20);
     assert_eq!(cursor_image.texture_descriptor.size.height, 22);
+    assert_eq!(cursor_image.texture_descriptor.mip_level_count, 1);
+    assert_eq!(cursor_image.data.as_ref().map(Vec::len), Some(20 * 22 * 4));
     assert!(world.hud.has_health_sprites());
     assert!(world.cursor.has_pointer_sprite());
     assert!(world.stats.loaded_model_count > 0);

@@ -54,14 +54,10 @@ pub(crate) fn handle_input_events(
         clear_held_inputs(&mut inputs);
     }
 
-    sync_cursor(
-        &mut cursor,
-        state.input.captured(),
-        state.software_cursor_enabled(),
-    );
+    sync_cursor(&mut cursor, state.input.captured());
 
     if actions.quit {
-        sync_cursor(&mut cursor, false, false);
+        sync_cursor(&mut cursor, false);
         app_exit.write(AppExit::Success);
     }
 }

@@ -332,11 +332,7 @@ fn update_rows(
 
 /// Syncs cursor visibility and grab mode with current pointer capture state.
 pub(crate) fn sync_pause_cursor(cursor: &mut CursorOptions, state: &ViewerState) {
-    sync_cursor(
-        cursor,
-        state.input.captured(),
-        state.software_cursor_enabled(),
-    );
+    sync_cursor(cursor, state.input.captured());
 }
 
 /// Returns the retail menu green used for borders, rows and divider.
