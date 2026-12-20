@@ -3,6 +3,7 @@
 use crate::definitions::{HumanPlayerGeneral, PlayerLocomotion};
 
 use super::collision::{CollisionWorld, ground_snap_distance, probe_ground, resolve_human_motion};
+use super::motion::{MotionAxes, flight_delta, ground_velocity, jump_seed_velocity, motion_axes};
 use super::types::{
     InteractionEvent, InteractionTarget, PlayerFrame, PlayerInput, PlayerStance, StationaryGunView,
     WorldVector,
@@ -42,6 +43,10 @@ const FALL_ACCELERATION_RAW_PER_TICK_SQUARED: f64 = 84.741_691_589_355_47;
 /// Converts raw units per tick squared to metres per second squared.
 const RAW_TICK_SQUARED_TO_METRES_PER_SECOND_SQUARED: f64 = 30.0 * 30.0 / 4096.0;
 
+/// Recovered retail falling gravity in metres per second squared.
+const FALL_GRAVITY_METRES_PER_SECOND_SQUARED: f64 =
+    FALL_ACCELERATION_RAW_PER_TICK_SQUARED * RAW_TICK_SQUARED_TO_METRES_PER_SECOND_SQUARED;
+
 /// Deterministic first-person player controller.
 #[derive(Debug)]
 pub struct PlayerController {
@@ -56,6 +61,12 @@ pub struct PlayerController {
 
     /// Vertical velocity component in metres per second.
     vertical_velocity: f64,
+
+    /// Persistent horizontal velocity in metres per second while airborne.
+    air_velocity: WorldVector,
+
+    /// Previous tick jump input for edge-triggered jumping.
+    jump_held: bool,
 
     /// Whether feet touch ground support.
     on_ground: bool,
@@ -94,6 +105,8 @@ impl PlayerController {
             yaw_degrees,
             pitch_degrees: 0.0,
             vertical_velocity: 0.0,
+            air_velocity: WorldVector::new(0.0, 0.0, 0.0),
+            jump_held: false,
             on_ground: true,
             stance: PlayerStance::Standing,
             health: 1.0,
@@ -160,6 +173,7 @@ impl PlayerController {
         if let Some(ground_y) = probe.ground_y {
             self.position = WorldVector::new(self.position.x, ground_y, self.position.z);
             self.vertical_velocity = 0.0;
+            self.air_velocity = WorldVector::new(0.0, 0.0, 0.0);
             self.on_ground = true;
         }
     }
@@ -229,34 +243,72 @@ impl PlayerController {
         world: &CollisionWorld,
         delta_seconds: f64,
     ) {
-        let forward_axis = axis_sign(input.forward, input.backward);
-        let side_axis = axis_sign(input.right, input.left);
-        let crouched = input.crouch || self.stance == PlayerStance::Crouched;
-        let root = locomotion.ground_velocity(crouched, forward_axis, side_axis);
-        let scale = f64::from(general.movement_scale);
-        let yaw = self.yaw_degrees.to_radians();
-        let forward = WorldVector::new(yaw.sin(), 0.0, yaw.cos());
-        let right = WorldVector::new(-yaw.cos(), 0.0, yaw.sin());
-        let horizontal = forward
-            .scale(root.forward * scale * delta_seconds)
-            .offset_by(right.scale(root.right * scale * delta_seconds));
-        let jumping = input.jump && self.on_ground && self.stance != PlayerStance::Crouched;
+        let axes = motion_axes(self.yaw_degrees, input);
+        let jumping = input.jump
+            && !self.jump_held
+            && self.on_ground
+            && self.stance != PlayerStance::Crouched;
+        self.jump_held = input.jump;
 
-        if jumping {
-            self.vertical_velocity = general.jump_speed_metres_per_second();
-            self.on_ground = false;
+        if self.on_ground && !jumping {
+            let crouched = input.crouch || self.stance == PlayerStance::Crouched;
+            let velocity = ground_velocity(locomotion, general, crouched, &axes);
+
+            self.air_velocity = WorldVector::new(0.0, 0.0, 0.0);
+            self.vertical_velocity -= FALL_GRAVITY_METRES_PER_SECOND_SQUARED * delta_seconds;
+
+            let delta = flight_delta(velocity, self.vertical_velocity, delta_seconds);
+
+            self.integrate_motion(delta, world);
+
+            if !self.on_ground {
+                self.air_velocity = velocity;
+            }
+
+            return;
         }
 
-        let gravity =
-            FALL_ACCELERATION_RAW_PER_TICK_SQUARED * RAW_TICK_SQUARED_TO_METRES_PER_SECOND_SQUARED;
+        if jumping {
+            self.air_velocity = jump_seed_velocity(general, locomotion, &axes);
+            self.vertical_velocity = general.jump_speed_metres_per_second();
+            self.on_ground = false;
 
-        self.vertical_velocity -= gravity * delta_seconds;
+            let delta = flight_delta(self.air_velocity, self.vertical_velocity, delta_seconds);
 
-        let desired = self.position.offset_by(WorldVector::new(
-            horizontal.x,
-            self.vertical_velocity * delta_seconds,
-            horizontal.z,
-        ));
+            self.integrate_motion(delta, world);
+
+            return;
+        }
+
+        self.air_move(general, &axes, delta_seconds, world);
+    }
+
+    /// Advances persistent airborne velocity with gravity and input acceleration.
+    fn air_move(
+        &mut self,
+        general: &HumanPlayerGeneral,
+        axes: &MotionAxes,
+        delta_seconds: f64,
+        world: &CollisionWorld,
+    ) {
+        self.vertical_velocity -= FALL_GRAVITY_METRES_PER_SECOND_SQUARED * delta_seconds;
+
+        let acceleration = general.air_acceleration_metres_per_second_squared();
+        let input = axes
+            .forward
+            .scale(f64::from(axes.forward_axis) * acceleration)
+            .offset_by(axes.right.scale(f64::from(axes.side_axis) * acceleration));
+
+        self.air_velocity = self.air_velocity.offset_by(input.scale(delta_seconds));
+
+        let delta = flight_delta(self.air_velocity, self.vertical_velocity, delta_seconds);
+
+        self.integrate_motion(delta, world);
+    }
+
+    /// Applies one swept motion delta and resolves ground contact.
+    fn integrate_motion(&mut self, delta: WorldVector, world: &CollisionWorld) {
+        let desired = self.position.offset_by(delta);
         let motion = resolve_human_motion(
             self.position,
             desired,
@@ -265,17 +317,16 @@ impl PlayerController {
             world,
         );
 
-        self.apply_ground_probe(motion, jumping, world);
+        self.apply_ground_probe(motion, world);
     }
 
     /// Resolves ground contact and landing damage after the swept motion.
     fn apply_ground_probe(
         &mut self,
         motion: super::collision::MotionResult,
-        jumping: bool,
         world: &CollisionWorld,
     ) {
-        let snapped_from_ground = self.on_ground && !jumping;
+        let snapped_from_ground = self.on_ground;
         let probe_base = WorldVector::new(
             motion.position.x,
             self.position.y.max(motion.position.y),
@@ -300,6 +351,7 @@ impl PlayerController {
 
             self.position = WorldVector::new(motion.position.x, ground_y, motion.position.z);
             self.vertical_velocity = 0.0;
+            self.air_velocity = WorldVector::new(0.0, 0.0, 0.0);
             self.on_ground = true;
 
             return;
@@ -311,10 +363,10 @@ impl PlayerController {
 
     /// Updates stance from crouch input and grounded state.
     fn update_stance(&mut self, input: &PlayerInput) {
-        self.stance = if input.crouch {
-            PlayerStance::Crouched
-        } else if !self.on_ground {
+        self.stance = if !self.on_ground {
             PlayerStance::Falling
+        } else if input.crouch {
+            PlayerStance::Crouched
         } else {
             PlayerStance::Standing
         };
@@ -369,9 +421,4 @@ impl PlayerController {
 
         events
     }
-}
-
-/// Converts two opposing input flags into a signed discrete axis.
-fn axis_sign(positive: bool, negative: bool) -> i8 {
-    i8::from(positive) - i8::from(negative)
 }

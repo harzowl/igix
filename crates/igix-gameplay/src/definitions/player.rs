@@ -16,6 +16,15 @@ use super::reader::ArgumentReader;
 /// 30 ticks/second and dividing by 4096 raw units/metre reduces to `5 / 18`.
 const SCRIPT_SPEED_TO_METRES_PER_SECOND: f64 = 5.0 / 18.0;
 
+/// Converts the recovered side-speed token to airborne acceleration.
+///
+/// The fall state adds the script side scale, stored as
+/// `token * 4096000 * 9.259259059e-06` raw units per tick, to velocity on
+/// every fall tick. Converting raw units per tick squared through 30
+/// ticks/second and 4096 raw units/metre yields `token * 8.333333` m/s².
+const SCRIPT_AIR_ACCELERATION_TO_METRES_PER_SECOND_SQUARED: f64 =
+    4096000.0 * 9.259259059e-06 * 30.0 * 30.0 / 4096.0;
+
 /// Scalar player tuning values from `DefineHumanPlayerGeneral`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct HumanPlayerGeneral {
@@ -70,6 +79,24 @@ impl HumanPlayerGeneral {
     #[must_use]
     pub fn jump_speed_metres_per_second(&self) -> f64 {
         f64::from(self.vertical_speed_scale) * SCRIPT_SPEED_TO_METRES_PER_SECOND
+    }
+
+    /// Returns retail horizontal jump launch speed in metres per second.
+    ///
+    /// `EnterPlayerState1C` normalizes the current root-motion direction and
+    /// scales it by the loaded forward speed scale.
+    #[must_use]
+    pub fn jump_horizontal_speed_metres_per_second(&self) -> f64 {
+        self.forward_speed_metres_per_second()
+    }
+
+    /// Returns recovered airborne input acceleration in metres per second squared.
+    ///
+    /// `UpdateHumanPlayerFall` applies the loaded side-speed scale to both
+    /// forward/back and side input on every airborne tick.
+    #[must_use]
+    pub fn air_acceleration_metres_per_second_squared(&self) -> f64 {
+        f64::from(self.side_speed_scale) * SCRIPT_AIR_ACCELERATION_TO_METRES_PER_SECOND_SQUARED
     }
 }
 
