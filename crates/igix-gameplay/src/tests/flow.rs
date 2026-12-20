@@ -5,14 +5,34 @@ use igix_task::Scalar;
 
 use crate::flow::{FlowObjective, MissionFlowOutcome, MissionFlowRuntime, MissionFlowTransition};
 use crate::mission::project_mission_gameplay;
-use crate::tests::fixtures::{int, manifest_args, recorded, text};
+use crate::tests::fixtures::symbol as bool_symbol;
+use crate::tests::fixtures::{float, int, manifest_args, recorded, text};
 use crate::tests::flow_support::{flow_declaration, flow_task_record, runtime_from_calls};
 
 fn flow_declarations() -> Vec<RecordedCall> {
     vec![
         flow_declaration("LevelTimer", &[("On", "VarString"), ("Reset", "VarString")]),
-        flow_declaration("StatusMessage", &[("Send", "VarString")]),
-        flow_declaration("CutScene", &[("Run", "VarString"), ("Reset", "VarString")]),
+        flow_declaration(
+            "StatusMessage",
+            &[
+                ("Send", "VarString"),
+                ("Text", "VarString"),
+                ("Sprite", "String256"),
+                ("Sound", "String16"),
+                ("Is send once", "bool8"),
+                ("Cutscene message", "bool8"),
+                ("Duration", "Real32"),
+            ],
+        ),
+        flow_declaration(
+            "CutScene",
+            &[
+                ("Run", "VarString"),
+                ("Reset", "VarString"),
+                ("Initial run", "bool8"),
+                ("Time scale", "Real32"),
+            ],
+        ),
         flow_declaration("ConditionalContainer", &[("Condition", "VarString")]),
         flow_declaration(
             "DefineComputerObjective",
@@ -36,13 +56,26 @@ fn flow_tasks() -> Vec<RecordedCall> {
             2,
             "StatusMessage",
             "StatusMessage_2",
-            &[text("LevelTimer_1.nTick == 2")],
+            &[
+                text("LevelTimer_1.nTick == 2"),
+                text("FLOW_MESSAGE"),
+                text(""),
+                text(""),
+                bool_symbol("TRUE"),
+                bool_symbol("FALSE"),
+                float(1.0),
+            ],
         ),
         flow_task_record(
             3,
             "CutScene",
             "CutScene_3",
-            &[text("LevelTimer_1.nTick < 4"), text("FALSE")],
+            &[
+                text("LevelTimer_1.nTick < 4"),
+                text("FALSE"),
+                bool_symbol("FALSE"),
+                float(1.0),
+            ],
         ),
         flow_task_record(
             4,
@@ -287,7 +320,18 @@ fn command_flow_calls() -> Vec<RecordedCall> {
     vec![
         recorded("DefineMission", &manifest_args()),
         flow_declaration("LevelTimer", &[("On", "VarString"), ("Reset", "VarString")]),
-        flow_declaration("StatusMessage", &[("Send", "VarString")]),
+        flow_declaration(
+            "StatusMessage",
+            &[
+                ("Send", "VarString"),
+                ("Text", "VarString"),
+                ("Sprite", "String256"),
+                ("Sound", "String16"),
+                ("Is send once", "bool8"),
+                ("Cutscene message", "bool8"),
+                ("Duration", "Real32"),
+            ],
+        ),
         flow_declaration(
             "ConditionalContainer",
             &[
@@ -301,7 +345,15 @@ fn command_flow_calls() -> Vec<RecordedCall> {
             2,
             "StatusMessage",
             "",
-            &[text("LevelTimer_1.nTick == 2*GAME_FREQUENCY")],
+            &[
+                text("LevelTimer_1.nTick == 2*GAME_FREQUENCY"),
+                text("FLOW_MESSAGE"),
+                text(""),
+                text(""),
+                bool_symbol("TRUE"),
+                bool_symbol("FALSE"),
+                float(1.0),
+            ],
         ),
         flow_task_record(
             3,

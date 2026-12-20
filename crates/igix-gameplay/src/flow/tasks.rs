@@ -1,6 +1,6 @@
 //! Mission-flow task-specific state transitions.
 
-use crate::error::GameplayError;
+use crate::error::{GameplayError, GameplayErrorKind};
 
 use super::objects::ObjectBehavior;
 use super::runtime::MissionFlowRuntime;
@@ -119,8 +119,23 @@ impl MissionFlowRuntime {
             .reals
             .get("Time scale")
             .copied()
-            .filter(|scale| scale.is_finite())
-            .map_or(1.0, |scale| scale.max(0.0));
+            .ok_or_else(|| {
+                GameplayError::without_offset(
+                    GameplayErrorKind::InvalidValue,
+                    &self.tasks[index].script_name,
+                    "CutScene task is missing its Time scale field",
+                )
+            })?;
+
+        if !time_scale.is_finite() {
+            return Err(GameplayError::without_offset(
+                GameplayErrorKind::InvalidValue,
+                &self.tasks[index].script_name,
+                "CutScene task has a non-finite Time scale field",
+            ));
+        }
+
+        let time_scale = time_scale.max(0.0);
 
         if running {
             self.advance_task_seconds(index, delta_seconds * time_scale);
