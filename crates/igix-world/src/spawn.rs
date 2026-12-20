@@ -1,15 +1,14 @@
 //! Player spawn anchoring, grounding and initial camera orientation.
 
-use igix_core::{EnginePosition, RawPosition, RenderPosition};
+use igix_core::{
+    EnginePosition, HUMAN_STANDING_TARGET_HEIGHT, RawPosition, RenderPosition, STANDING_EYE_HEIGHT,
+};
 use igix_mission::MissionData;
 
 use crate::error::{WorldError, WorldErrorKind};
 use crate::geometry::{raw_position, rebase_engine};
 use crate::model::{ModelMesh, ModelPlacement};
 use crate::terrain::TerrainScene;
-
-/// Standing eye offset above the HumanPlayer task origin, in engine metres.
-pub(crate) const PLAYER_EYE_OFFSET_METRES: f64 = 0.69;
 
 /// Spawn anchor and initial camera orientation derived from `HumanPlayer`.
 #[derive(Debug, Clone, PartialEq)]
@@ -34,12 +33,12 @@ pub struct PlayerSpawn {
 }
 
 impl PlayerSpawn {
-    /// Returns the render-local feet position below the standing eye offset.
+    /// Returns the render-local feet position below the standing eye height.
     #[must_use]
     pub fn feet_position(&self) -> RenderPosition {
         RenderPosition {
             x: self.render_position.x,
-            y: self.render_position.y - PLAYER_EYE_OFFSET_METRES as f32,
+            y: self.render_position.y - STANDING_EYE_HEIGHT as f32,
             z: self.render_position.z,
         }
     }
@@ -77,7 +76,7 @@ pub(crate) fn build_spawn(
     let origin_raw = raw_position(human.position.x, human.position.y, human.position.z);
     let origin_engine = origin_raw.to_engine();
     let eye_engine = EnginePosition {
-        y: origin_engine.y + PLAYER_EYE_OFFSET_METRES,
+        y: origin_engine.y + HUMAN_STANDING_TARGET_HEIGHT,
         ..origin_engine
     };
     let render_position = rebase_engine(eye_engine, origin_engine);
@@ -105,5 +104,5 @@ pub(crate) fn ground_spawn(
         return;
     };
 
-    spawn.render_position.y = support + PLAYER_EYE_OFFSET_METRES as f32;
+    spawn.render_position.y = support + STANDING_EYE_HEIGHT as f32;
 }

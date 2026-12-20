@@ -1255,7 +1255,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_scene_matches_typed_mission_records_and_is_deterministic" },
 ]
 provisional_notes = [
-  "Spawn-origin anchoring with feet grounded on the highest nearby model or terrain support within 0.5 m above through 4 m below the authored position and the initial camera raised by a 0.69 m standing eye offset, axis mapping, full Euler angle signs and attachment rotation-basis composition remain provisional until maintainer landmark comparison; raw placement angles apply X then Y then Z matching spline frames. Static attachment expansion recursively composes parent transforms and skips hidden helper task types with missing optional mappings.",
+  "Spawn-origin anchoring with feet grounded on the highest nearby model or terrain support within 0.5 m above through 4 m below the authored position and the initial camera raised by the recovered 1.618 m standing eye height (0.928 m grounded body origin plus the 0.69 m standing target offset), axis mapping, full Euler angle signs and attachment rotation-basis composition remain provisional until maintainer landmark comparison; raw placement angles apply X then Y then Z matching spline frames. Static attachment expansion recursively composes parent transforms and skips hidden helper task types with missing optional mappings.",
 ]
 
 [[capability]]
@@ -2115,7 +2115,7 @@ id = "gameplay.player.controller"
 title = "First-person player controller and HUD state"
 area = "gameplay"
 status = "provisional"
-summary = "Implement real-delta root-motion movement in all eight directions with loaded run/walk/crouch grids and movement scale, stance eye heights, jump/fall, three-height triangle collision and ground probing, view-cone interactions with progress, contextual orbit and stationary-gun camera modes, immediate frame camera pose, pitch clamp, pause/resume preservation and HUD snapshots."
+summary = "Implement real-delta root-motion movement in all eight directions with loaded run/walk/crouch grids and movement scale, recovered stance eye heights above grounded feet (1.618 m standing, 1.278 m crouched), jump/fall, three-height triangle collision and ground probing, view-cone interactions with progress, contextual orbit and stationary-gun camera modes, immediate frame camera pose, pitch clamp, pause/resume preservation and HUD snapshots."
 source_refs = ["research:171", "decision:172", "decision:174"]
 implementation = [
   "crates/igix-gameplay/src/player/controller.rs",
@@ -2128,6 +2128,7 @@ implementation = [
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/player.rs::player_moves_forward_crouches_and_clamps_pitch" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/player.rs::first_person_camera_uses_grounded_eye_height" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/player.rs::collision_blocks_walls_and_steps_over_low_obstacles" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/player.rs::interaction_cone_progress_orbit_camera_and_hud" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/player.rs::stationary_gun_override_pause_and_restart_preserve_state" },

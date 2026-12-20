@@ -102,7 +102,9 @@ fn player_moves_forward_crouches_and_clamps_pitch() {
     assert_eq!(player.stance(), PlayerStance::Crouched);
     assert_eq!(
         frame.camera.mode,
-        CameraMode::FirstPerson { eye_height: 0.35 }
+        CameraMode::FirstPerson {
+            eye_height: igix_core::CROUCHED_EYE_HEIGHT,
+        }
     );
     player.look(10.0, 120.0);
 
@@ -115,6 +117,21 @@ fn player_moves_forward_crouches_and_clamps_pitch() {
     );
 
     assert_eq!(frame.camera.pitch_degrees, 75.0);
+}
+
+#[test]
+fn first_person_camera_uses_grounded_eye_height() {
+    let feet = WorldVector::new(1.0, -0.5, 2.0);
+    let player = PlayerController::new(feet, 0.0);
+    let camera = player.camera_pose(&CollisionWorld::default());
+
+    assert!((camera.position.y - (feet.y + igix_core::STANDING_EYE_HEIGHT)).abs() < 1.0e-6);
+    assert_eq!(
+        camera.mode,
+        CameraMode::FirstPerson {
+            eye_height: igix_core::STANDING_EYE_HEIGHT,
+        }
+    );
 }
 
 #[test]
@@ -163,7 +180,7 @@ fn interaction_cone_progress_orbit_camera_and_hud() {
     let target = InteractionTarget {
         task_id: 42,
         prompt_key: "DOOR_OPEN".to_owned(),
-        position: WorldVector::new(0.0, 0.69, 1.0),
+        position: WorldVector::new(0.0, igix_core::STANDING_EYE_HEIGHT, 1.0),
         radius: 2.0,
         view_angle_degrees: 30.0,
         duration_seconds: 0.1,

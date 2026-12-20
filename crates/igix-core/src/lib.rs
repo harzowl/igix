@@ -10,11 +10,16 @@ mod bytes;
 mod diagnostic;
 mod geometry;
 mod mission_path;
+mod player;
 
 pub use bytes::{read_u16_le, read_u32_be, read_u32_le};
 pub use diagnostic::{BoundaryDiagnostic, DiagnosticStage};
 pub use geometry::{EnginePosition, RawPosition, RenderPosition};
 pub use mission_path::{MissionPath, MissionPathError};
+pub use player::{
+    CROUCHED_EYE_HEIGHT, HUMAN_BODY_ORIGIN_HEIGHT, HUMAN_CROUCHED_TARGET_HEIGHT,
+    HUMAN_STANDING_TARGET_HEIGHT, STANDING_EYE_HEIGHT,
+};
 
 #[cfg(test)]
 mod tests;
