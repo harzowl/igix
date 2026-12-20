@@ -6,7 +6,7 @@ use std::fs::File;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use agent_rules_checks::Config;
+use repo_kit_checks::Config;
 
 /// Repository-relative path of the generated configuration reference.
 const CONFIG_DOC_PATH: &str = "docs/configuration.md";
@@ -34,7 +34,7 @@ fn check() -> std::process::ExitCode {
         roots: roots(),
         ..Config::default()
     };
-    let failures = agent_rules_checks::check(&config);
+    let failures = repo_kit_checks::check(&config);
     let mut passed = true;
 
     for failure in failures {

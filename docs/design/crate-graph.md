@@ -10,7 +10,7 @@ This is the target workspace graph settled by [issue #12](https://github.com/har
 - Bevy and wgpu are confined to `igix-render` and `igix-host`. No crate outside those two imports Bevy or wgpu; raw wgpu in render needs a documented reason.
 - No crate depends on `igix-host`, `apps/igix-app` or the `igix` facade. Apps depend only on the facade; library crates depend directly on each other.
 - Package creation follows first real code: a crate appears in the workspace and facade when its first parser, type, contract or integration code lands. Future crates follow the same naming families and appear only when their contracts land.
-- Settings use the shared `agent-config` crate from `docs/agent-rules/helpers/rust/agent-config`; IGIX owns only the application settings schema in `igix-settings`, not a local config framework.
+- Settings use the shared `agent-config` crate from `docs/repo-kit/helpers/rust/agent-config`; IGIX owns only the application settings schema in `igix-settings`, not a local config framework.
 
 ## Target graph
 
@@ -36,7 +36,7 @@ This is the target workspace graph settled by [issue #12](https://github.com/har
 | Facade        | `igix`                 | `crates/igix`                 | Stable public paths; re-exports public crates, no logic and no direct Bevy imports                                                                                                | Public crates                                                                                                                                        |
 | App           | `igix-app`             | `apps/igix-app`               | Thin entry point (binary `igix`): load settings, validate/bootstrap through facade crates, launch host                                                                            | `igix` facade only                                                                                                                                   |
 | Dev           | `igix-test-support`    | `crates/igix-test-support`    | Shared synthetic fixture builders and opt-in retail-corpus harness; never game assets                                                                                             | None                                                                                                                                                 |
-| Dev           | `xtask`                | `xtask`                       | Shared repository checks, generated configuration-reference write/check and future project checks                                                                                 | Dev-only; `agent-rules-checks`, `igix-settings`                                                                                                      |
+| Dev           | `xtask`                | `xtask`                       | Shared repository checks, generated configuration-reference write/check and future project checks                                                                                 | Dev-only; `repo-kit-checks`, `igix-settings`                                                                                                         |
 
 No dedicated `igix-diagnostics` crate is created now. Shared diagnostic vocabulary starts in `igix-core`, with host logging/diagnostics at the host edge until a real reusable subsystem justifies a crate. Python `tools/parity` is the parity-ledger checker, not a Rust crate.
 

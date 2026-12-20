@@ -1,4 +1,4 @@
-[submodule "docs/agent-rules"]
-	path = docs/agent-rules
-	url = https://github.com/harzowl/agent-rules.git
+[submodule "docs/repo-kit"]
+	path = docs/repo-kit
+	url = https://github.com/harzowl/repo-kit.git
 	branch = main

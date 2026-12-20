@@ -13,7 +13,7 @@ Adopt a small-crate workspace with a re-export-only `igix` facade, thin `apps/ig
 
 The target graph has 18 packages: `igix-core`, `igix-settings` (using shared `agent-config` instead of local config crates per issue #16), six `igix-formats-*` crates, `igix-assets`, `igix-qvm`, `igix-mission`, `igix-world`, `igix-render`, `igix-host`, the `igix` facade, `apps/igix-app`, plus dev-only `igix-test-support` and `xtask`. Libraries depend directly on each other; apps depend only on the facade; no crate depends on host, app or facade.
 
-Create packages as their first real code lands with no empty skeletons: first core, settings, six format crates, facade and app; then assets, qvm, mission, world, render and host in dependency order; test-support and xtask commands on first use. Adopt the shared `agent-rules` strict workspace lints and dev/release profiles.
+Create packages as their first real code lands with no empty skeletons: first core, settings, six format crates, facade and app; then assets, qvm, mission, world, render and host in dependency order; test-support and xtask commands on first use. Adopt the shared `repo-kit` strict workspace lints and dev/release profiles.
 
 Investigation: [issue #12](https://github.com/harzowl/igix/issues/12), resolution [comment](https://github.com/harzowl/igix/issues/12#issuecomment-7843289200), updated by [issue #16](https://github.com/harzowl/igix/issues/16). Full table: [crate graph](../design/crate-graph.md).
 
