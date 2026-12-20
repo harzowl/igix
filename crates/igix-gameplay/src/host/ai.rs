@@ -4,7 +4,8 @@ use crate::error::GameplayError;
 use crate::player::CollisionWorld;
 use crate::player::WorldVector;
 use crate::systems::{
-    AiAction, AiAgent, AiAgentState, AiScriptEventType, AiScriptRuntime, NavigationGraph,
+    AiAction, AiAgent, AiAgentState, AiEvasiveAction, AiScriptEventType, AiScriptRuntime,
+    NavigationGraph, advance_evasive,
 };
 
 /// Dispatches initial create and idle script events for active AI agents.
@@ -234,6 +235,15 @@ pub(super) fn advance_ai_order(
         agent.face_point(position);
     }
 
+    if let Some(action) = advance_evasive(agent) {
+        if action.moves() {
+            plan_evasive_cover(agent, navigation, action);
+        } else {
+            agent.clear_route();
+            agent.destination = None;
+        }
+    }
+
     if agent.current_route_node().is_none() && agent.state == AiAgentState::Patrol {
         plan_patrol_route(agent, navigation);
     }
@@ -255,6 +265,31 @@ pub(super) fn advance_ai_order(
     advance_route_progress(agent, navigation, position);
 
     fired
+}
+
+/// Routes one evasive rolling agent to the best authored cover node.
+fn plan_evasive_cover(agent: &mut AiAgent, navigation: &NavigationGraph, _action: AiEvasiveAction) {
+    let Some(config) = agent.combat.config else {
+        return;
+    };
+    let Some(threat) = agent.target_position else {
+        return;
+    };
+    let Some(node_id) = navigation.cover_node(
+        agent.graph_id,
+        agent.position,
+        threat,
+        f64::from(config.combat_tracking_distance_metres),
+    ) else {
+        return;
+    };
+    let Some((nodes, destination)) = resolve_route(agent, navigation, node_id) else {
+        return;
+    };
+
+    agent.clear_route();
+    agent.clear_patrol_path();
+    agent.set_route(nodes, destination, true);
 }
 
 /// Plans the current authored patrol step into a concrete graph route.

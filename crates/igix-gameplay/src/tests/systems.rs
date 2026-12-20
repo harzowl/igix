@@ -353,6 +353,7 @@ fn ai_firing_cadence_uses_authored_sequence_and_shot_delays() {
         firing_random_shot_delay_seconds: 0.0,
         firing_hit_probability_min_range: 1.0,
         firing_hit_probability_max_range: 0.3,
+        ..AiCombatConfig::default()
     });
 
     let world = crate::player::CollisionWorld::default();

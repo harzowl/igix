@@ -1,6 +1,7 @@
 //! Unit and opt-in corpus tests for gameplay data loading.
 
 mod ai_config;
+mod ai_evasive;
 mod collision;
 mod definitions;
 pub(crate) mod fixtures;

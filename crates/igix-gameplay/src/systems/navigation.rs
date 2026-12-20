@@ -126,6 +126,47 @@ impl NavigationGraph {
         self.graph(task_id)?.route_hops(from, to)
     }
 
+    /// Selects a reachable non-view cover node near the agent avoiding the threat.
+    #[must_use]
+    pub fn cover_node(
+        &self,
+        task_id: i32,
+        position: WorldVector,
+        threat_position: WorldVector,
+        max_distance: f64,
+    ) -> Option<i32> {
+        let graph = self.graph(task_id)?;
+        let nearest = self.nearest_node(task_id, position, false)?;
+        let mut best: Option<(i32, f64)> = None;
+
+        for node in graph.nodes() {
+            if node.criteria.view {
+                continue;
+            }
+
+            let point = graph.node_world_raw(node.id)?;
+            let candidate = self.local_position(point);
+            let from_agent = candidate.minus(position).length();
+
+            if from_agent <= 1.0e-4 || from_agent > max_distance.max(0.0) {
+                continue;
+            }
+
+            if self.route_hops(task_id, nearest, node.id).is_none() {
+                continue;
+            }
+
+            let from_threat = candidate.minus(threat_position).length();
+            let score = from_threat - from_agent * 0.1;
+
+            if best.is_none_or(|(_, previous)| score > previous) {
+                best = Some((node.id, score));
+            }
+        }
+
+        best.map(|(node_id, _)| node_id)
+    }
+
     /// Resolves a route from a render-local position to one target node.
     ///
     /// The returned waypoints begin at the next node after the nearest start

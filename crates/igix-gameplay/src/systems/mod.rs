@@ -4,6 +4,7 @@ mod ai;
 mod ai_combat;
 mod ai_patrol;
 mod ai_script;
+mod ai_types;
 mod animation;
 mod audio;
 mod combat;
@@ -11,13 +12,17 @@ mod effects;
 mod navigation;
 mod vehicles;
 
-pub use ai::{AiAgent, AiAgentState, AiEvent, AiPerception};
-pub use ai_combat::{AiCombatConfig, AiCombatState, apply_agent_damage, deterministic_unit};
+pub use ai::AiAgent;
+pub use ai_combat::{
+    AiCombatConfig, AiCombatState, AiEvasiveAction, AiMovementConfig, advance_evasive,
+    apply_agent_damage, deterministic_unit,
+};
 pub use ai_script::{
     AiAction, AiActionTarget, AiScriptEventType, AiScriptRuntime, AiScriptSettings,
     verify_ai_script_file, verify_ai_scripts, verify_ai_scripts_with_globals,
     verify_common_ai_scripts,
 };
+pub use ai_types::{AiAgentState, AiEvent, AiPerception};
 pub use animation::{
     ACTION_CHANNEL_COUNT, AnimationRuntime, Mechanism, MechanismKind, MechanismState,
 };
