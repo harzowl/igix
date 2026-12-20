@@ -180,7 +180,10 @@ pub(crate) fn tokenize(source: &str) -> Result<Vec<Token>, ExpressionError> {
         }
 
         let offset = index;
-        let kind = next_kind(source, bytes, &mut index, offset)?;
+
+        let Some(kind) = next_kind(source, bytes, &mut index, offset)? else {
+            break;
+        };
 
         tokens.push(Token { kind, offset });
     }
@@ -199,19 +202,19 @@ fn next_kind(
     bytes: &[u8],
     index: &mut usize,
     offset: usize,
-) -> Result<TokenKind, ExpressionError> {
+) -> Result<Option<TokenKind>, ExpressionError> {
     let byte = bytes[*index];
 
     if byte.is_ascii_digit() {
-        return number_kind(source, bytes, index, offset);
+        return number_kind(source, bytes, index, offset).map(Some);
     }
 
     if is_ident_start(byte) {
-        return ident_kind(source, bytes, index);
+        return ident_kind(source, bytes, index).map(Some);
     }
 
     if byte == b'"' {
-        return quoted_text(source, bytes, index, offset);
+        return quoted_text(source, bytes, index, offset).map(Some);
     }
 
     operator_kind(bytes, index, offset)
@@ -314,42 +317,40 @@ fn quoted_text(
 fn operator_kind(
     bytes: &[u8],
     index: &mut usize,
-    offset: usize,
-) -> Result<TokenKind, ExpressionError> {
+    _offset: usize,
+) -> Result<Option<TokenKind>, ExpressionError> {
     let byte = bytes[*index];
     let next = bytes.get(*index + 1).copied();
+    let kind = match byte {
+        b'(' => single(index, TokenKind::LParen)?,
+        b')' => single(index, TokenKind::RParen)?,
+        b',' => single(index, TokenKind::Comma)?,
+        b'+' => single(index, TokenKind::Add)?,
+        b'-' => single(index, TokenKind::Sub)?,
+        b'*' => single(index, TokenKind::Mul)?,
+        b'/' => single(index, TokenKind::Div)?,
+        b'!' if next == Some(b'=') => double(index, TokenKind::Ne)?,
+        b'!' => single(index, TokenKind::Not)?,
+        b'=' if next == Some(b'=') => double(index, TokenKind::Eq)?,
+        b'=' => single(index, TokenKind::Assign)?,
+        b'<' if next == Some(b'<') => double(index, TokenKind::Shl)?,
+        b'<' if next == Some(b'=') => double(index, TokenKind::Le)?,
+        b'<' => single(index, TokenKind::Lt)?,
+        b'>' if next == Some(b'>') => double(index, TokenKind::Shr)?,
+        b'>' if next == Some(b'=') => double(index, TokenKind::Ge)?,
+        b'>' => single(index, TokenKind::Gt)?,
+        b'&' if next == Some(b'&') => double(index, TokenKind::And)?,
+        b'&' => single(index, TokenKind::BitwiseAnd)?,
+        b'|' if next == Some(b'|') => double(index, TokenKind::Or)?,
+        b'|' => single(index, TokenKind::BitwiseOr)?,
+        b'^' => single(index, TokenKind::BitwiseXor)?,
+        b'~' => single(index, TokenKind::BitwiseNot)?,
+        b'?' => single(index, TokenKind::Question)?,
+        b':' => single(index, TokenKind::Colon)?,
+        _ => return Ok(None),
+    };
 
-    match byte {
-        b'(' => single(index, TokenKind::LParen),
-        b')' => single(index, TokenKind::RParen),
-        b',' => single(index, TokenKind::Comma),
-        b'+' => single(index, TokenKind::Add),
-        b'-' => single(index, TokenKind::Sub),
-        b'*' => single(index, TokenKind::Mul),
-        b'/' => single(index, TokenKind::Div),
-        b'!' if next == Some(b'=') => double(index, TokenKind::Ne),
-        b'!' => single(index, TokenKind::Not),
-        b'=' if next == Some(b'=') => double(index, TokenKind::Eq),
-        b'=' => single(index, TokenKind::Assign),
-        b'<' if next == Some(b'<') => double(index, TokenKind::Shl),
-        b'<' if next == Some(b'=') => double(index, TokenKind::Le),
-        b'<' => single(index, TokenKind::Lt),
-        b'>' if next == Some(b'>') => double(index, TokenKind::Shr),
-        b'>' if next == Some(b'=') => double(index, TokenKind::Ge),
-        b'>' => single(index, TokenKind::Gt),
-        b'&' if next == Some(b'&') => double(index, TokenKind::And),
-        b'&' => single(index, TokenKind::BitwiseAnd),
-        b'|' if next == Some(b'|') => double(index, TokenKind::Or),
-        b'|' => single(index, TokenKind::BitwiseOr),
-        b'^' => single(index, TokenKind::BitwiseXor),
-        b'~' => single(index, TokenKind::BitwiseNot),
-        b'?' => single(index, TokenKind::Question),
-        b':' => single(index, TokenKind::Colon),
-        _ => Err(ExpressionError::at(
-            format!("unexpected character '{}'", char::from(byte)),
-            offset,
-        )),
-    }
+    Ok(Some(kind))
 }
 
 /// Advances one byte and returns a single-character token.

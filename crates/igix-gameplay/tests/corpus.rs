@@ -2,6 +2,7 @@
 
 use igix_assets::DataRoot;
 use igix_core::MissionPath;
+use igix_gameplay::GameplaySession;
 use igix_gameplay::definitions::load_gameplay_definitions;
 use igix_gameplay::mission::{GameplayTaskFamily, project_mission_gameplay};
 use igix_gameplay::player::{CollisionWorld, PlayerInput, WorldVector};
@@ -131,15 +132,41 @@ fn level1_gameplay_session_builds_and_steps() {
     assert_eq!(gameplay.tick(), 0);
 }
 
+/// Dispatches every AI event type to every scripted agent, returning action count.
+fn dispatch_all_agent_events(
+    gameplay: &mut GameplaySession,
+    events: &[AiScriptEventType],
+) -> usize {
+    let mut total_actions = 0_usize;
+
+    for agent_index in 0..gameplay.ai_script_count() {
+        for event_type in events {
+            let actions = gameplay
+                .dispatch_ai_event(agent_index, *event_type, WorldVector::new(3.0, 0.0, 4.0))
+                .expect("dispatch AI script event");
+
+            total_actions += actions.len();
+        }
+    }
+
+    total_actions
+}
+
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn level1_ai_scripts_dispatch_every_event_type() {
     let data_root = DataRoot::open(corpus_root()).expect("open corpus root");
     let mission_path = MissionPath::parse("location0/level1").expect("mission path");
     let spawn = WorldVector::new(1.0, 0.0, 2.0);
-    let mut gameplay = igix_gameplay::GameplaySession::load(&data_root, &mission_path, spawn, 45.0)
+    let mut gameplay = GameplaySession::load(&data_root, &mission_path, spawn, 45.0)
         .expect("load gameplay session");
-    let events = [
+    let total_actions = dispatch_all_agent_events(&mut gameplay, &all_ai_events());
+
+    assert!(total_actions > 0, "retail AI scripts must queue actions");
+}
+
+fn all_ai_events() -> [AiScriptEventType; 24] {
+    [
         AiScriptEventType::Create,
         AiScriptEventType::Delete,
         AiScriptEventType::Dead,
@@ -164,18 +191,32 @@ fn level1_ai_scripts_dispatch_every_event_type() {
         AiScriptEventType::Explosion,
         AiScriptEventType::EnemyDetection,
         AiScriptEventType::FriendlyDetection,
-    ];
+    ]
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn all_location_missions_load_and_dispatch_ai_events() {
+    let data_root = DataRoot::open(corpus_root()).expect("open corpus root");
+    let events = all_ai_events();
     let mut total_actions = 0_usize;
 
-    for agent_index in 0..gameplay.ai_script_count() {
-        for event_type in events {
-            let actions = gameplay
-                .dispatch_ai_event(agent_index, event_type, WorldVector::new(3.0, 0.0, 4.0))
-                .expect("dispatch AI script event");
+    for level in 1..=14 {
+        let mission_path = MissionPath::parse(&format!("location0/level{level}")).expect("path");
+        let mut gameplay = GameplaySession::load(
+            &data_root,
+            &mission_path,
+            WorldVector::new(1.0, 0.0, 2.0),
+            45.0,
+        )
+        .unwrap_or_else(|error| panic!("level{level}: {error}"));
 
-            total_actions += actions.len();
-        }
+        gameplay
+            .step(&PlayerInput::default(), &[], &CollisionWorld::default())
+            .expect("step mission");
+
+        total_actions += dispatch_all_agent_events(&mut gameplay, &events);
     }
 
-    assert!(total_actions > 0, "retail AI scripts must queue actions");
+    assert!(total_actions > 0, "all missions must queue AI actions");
 }

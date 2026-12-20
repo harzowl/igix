@@ -8,7 +8,9 @@ use igix_task::{Expr, Scalar};
 
 use crate::error::{GameplayError, GameplayErrorKind};
 use crate::mission::project_mission_gameplay;
-use crate::mission::{GameplayField, GameplayFieldValue, GameplayTaskRecord, MissionGameplayData};
+use crate::mission::{
+    GameplayField, GameplayFieldValue, GameplayTaskRecord, MissionGameplayData, task_state,
+};
 
 use super::commands::{FlowScriptState, register as register_commands};
 use super::state::{
@@ -66,6 +68,7 @@ impl MissionFlowRuntime {
         let mut runtime = Self::empty(manifest)?;
 
         for record in &projected.tasks {
+            runtime.publish_task_state_defaults(record);
             runtime.add_record(record)?;
         }
 
@@ -98,6 +101,21 @@ impl MissionFlowRuntime {
             messages: Vec::new(),
             timers: Vec::new(),
         })
+    }
+
+    /// Publishes zero-valued native task-state fields for one task instance.
+    fn publish_task_state_defaults(&mut self, record: &GameplayTaskRecord) {
+        let Some(fields) = task_state::task_state_fields(&record.type_name) else {
+            return;
+        };
+        let label = task_label(record);
+
+        for field in fields {
+            self.script.set_global_symbol(
+                format!("{label}.{field}"),
+                Scalar::Int { value: 0 }.to_runtime_value(),
+            );
+        }
     }
 
     /// Adds one supported task record or ignores unrelated gameplay tasks.
