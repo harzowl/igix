@@ -22,6 +22,7 @@ Run `tools/check.sh` before committing. Maintainer pull requests skip hosted che
 
 - IGIX targets the retail 2000 PC release of Project IGI. Game assets, executables, saves, captures and decompiler dumps never enter the repository or public records. Use synthetic fixtures or a local corpus outside the repository.
 - Existing IGI recovery references and the retail game may be read to establish behavior and formats, but findings stay in our own words. Do not copy reconstructed source, decompiler identifiers or addresses, or raw output. Mark confirmed, inferred and pending facts.
-- Crate names use the `igix-` prefix and the facade crate is `igix`. Bevy belongs at the host and render edge, not in format, data, world or game-logic crates. Add crates only when real code lands; do not keep empty skeleton crates.
+- Crate existence follows first real code: add a crate only when its first parser, type, contract or integration code lands. Do not keep helper-only crates or empty skeleton crates; this stays a review judgment alongside the shared non-empty crate check.
+- Package naming, facade layout, dependency direction, Bevy/wgpu ownership and metadata inheritance are enforced by the shared workspace checks configured in [`xtask.toml`](xtask.toml); see the [repo-kit workspace rules](docs/repo-kit/rules/rust/workspace.md) and [`docs/design/crate-graph.md`](docs/design/crate-graph.md).
 - The maintainer is the parity oracle. AI-written tests are regression and specification evidence; only the maintainer confirms behavior after playtesting.
-- IGIX's original code is licensed under GPL-3.0-or-later. See `LEGAL.md` before adding references, captures or assets.
+- Keep IGIX clean-room and its original code licensed under GPL-3.0-or-later. See [`LEGAL.md`](LEGAL.md) before adding references, captures or assets.
