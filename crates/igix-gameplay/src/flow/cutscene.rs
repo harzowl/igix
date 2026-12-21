@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use igix_core::RawPosition;
 use igix_mission::{MissionData, TaskTree, TaskType, ordered_spline_waypoints};
 
+use super::types::{CutsceneFilterColor, CutsceneFilterMode};
 use crate::error::{GameplayError, GameplayErrorKind};
 use crate::mission::{GameplayFieldValue, GameplayTaskRecord};
 
@@ -50,6 +51,24 @@ pub(super) struct EditCameraKeyframe {
 
     /// Whether this keyframe participates in smooth spline blending.
     pub(super) smooth_to_next: bool,
+
+    /// Whether linked-task translation is sampled every frame.
+    pub(super) update_link_continuously: bool,
+
+    /// Whether look-at target position is sampled every frame.
+    pub(super) update_target_continuously: bool,
+
+    /// Authored line/band filter strength.
+    pub(super) noise: f64,
+
+    /// Authored camera-shake strength.
+    pub(super) camera_shake: f64,
+
+    /// Authored full-screen camera filter mode.
+    pub(super) filter_mode: CutsceneFilterMode,
+
+    /// Authored full-screen camera filter tint.
+    pub(super) filter_color: CutsceneFilterColor,
 }
 
 /// Authored `CutScene` camera timeline built from its descendant `EditCamera` tasks.
@@ -60,6 +79,15 @@ pub(super) struct CutsceneTimeline {
 
     /// Total scaled timeline duration in seconds.
     pub(super) duration: f64,
+
+    /// Authored viewport height factor before fade scaling.
+    pub(super) viewport_height_factor: f64,
+
+    /// Authored fade-in duration for letterbox viewport height.
+    pub(super) viewport_fade_in_seconds: f64,
+
+    /// Authored fade-out duration for letterbox viewport height.
+    pub(super) viewport_fade_out_seconds: f64,
 }
 
 /// Reads one required finite real field from an `EditCamera` task.
@@ -88,6 +116,31 @@ fn required_bool(record: &GameplayTaskRecord, field: &str) -> Result<bool, Gamep
     field_bool(record, field).ok_or_else(|| missing_field(record, "EditCamera", field))
 }
 
+/// Reads one required authored `EditCamera` filter mode and RGB tint.
+fn parse_camera_filter(
+    record: &GameplayTaskRecord,
+) -> Result<(CutsceneFilterMode, CutsceneFilterColor), GameplayError> {
+    let token = field_text(record, "FILTER")
+        .ok_or_else(|| missing_field(record, "EditCamera", "FILTER"))?;
+    let mode = CutsceneFilterMode::from_token(&token).ok_or_else(|| {
+        GameplayError::without_offset(
+            GameplayErrorKind::InvalidValue,
+            &record.header.script_name,
+            format!("EditCamera task has unknown FILTER value '{token}'"),
+        )
+    })?;
+    let color = match record.field("Filter color").map(|field| &field.value) {
+        Some(GameplayFieldValue::Color { value }) => CutsceneFilterColor {
+            red: f64::from(value.red.clamp(0.0, 1.0)),
+            green: f64::from(value.green.clamp(0.0, 1.0)),
+            blue: f64::from(value.blue.clamp(0.0, 1.0)),
+        },
+        _ => return Err(missing_field(record, "EditCamera", "Filter color")),
+    };
+
+    Ok((mode, color))
+}
+
 /// Reads and validates one authored `EditCamera` keyframe.
 fn parse_edit_camera(
     record: &GameplayTaskRecord,
@@ -112,21 +165,14 @@ fn parse_edit_camera(
     let link_task_id = required_int(record, "Link task ID")?;
     let target_task_id = required_int(record, "Target task ID")?;
     let smooth_to_next = required_bool(record, "Smooth to next")?;
+    let update_link_continuously = required_bool(record, "Update link continously")?;
+    let update_target_continuously = required_bool(record, "Update target continously")?;
 
-    let _ = required_bool(record, "Update link continously")?;
-    let _ = required_bool(record, "Update target continously")?;
     let _ = required_float(record, "Time of day (-1 means use default)")?;
-    let _ = field_text(record, "FILTER")
-        .ok_or_else(|| missing_field(record, "EditCamera", "FILTER"))?;
-    let _ = required_float(record, "Noise")?;
-    let _ = required_float(record, "Camera shake")?;
 
-    if !matches!(
-        record.field("Filter color").map(|field| &field.value),
-        Some(GameplayFieldValue::Color { .. })
-    ) {
-        return Err(missing_field(record, "EditCamera", "Filter color"));
-    }
+    let (filter_mode, filter_color) = parse_camera_filter(record)?;
+    let noise = required_float(record, "Noise")?.max(0.0);
+    let camera_shake = required_float(record, "Camera shake")?.max(0.0);
 
     Ok(EditCameraKeyframe {
         position: RawPosition {
@@ -142,6 +188,12 @@ fn parse_edit_camera(
         link_task_id,
         target_task_id,
         smooth_to_next,
+        update_link_continuously,
+        update_target_continuously,
+        noise,
+        camera_shake,
+        filter_mode,
+        filter_color,
     })
 }
 
@@ -202,6 +254,22 @@ fn normalize_camera_angles(cameras: &mut [EditCameraKeyframe]) {
     }
 }
 
+/// Reads one required finite real field from a `CutScene` task.
+fn required_cutscene_float(record: &GameplayTaskRecord, field: &str) -> Result<f64, GameplayError> {
+    let value =
+        field_float(record, field).ok_or_else(|| missing_field(record, "CutScene", field))?;
+
+    if !value.is_finite() {
+        return Err(GameplayError::without_offset(
+            GameplayErrorKind::InvalidValue,
+            &record.header.script_name,
+            format!("CutScene task has a non-finite {field} field"),
+        ));
+    }
+
+    Ok(f64::from(value))
+}
+
 /// Builds one cutscene timeline from its authored child `EditCamera` tasks.
 pub(super) fn build_cutscene_timeline(
     by_raw: &HashMap<usize, &GameplayTaskRecord>,
@@ -218,6 +286,13 @@ pub(super) fn build_cutscene_timeline(
             "CutScene task has a non-finite Time scale field",
         ));
     }
+
+    let viewport_height_factor =
+        required_cutscene_float(record, "Viewport height factor")?.clamp(0.0, 1.0);
+    let viewport_fade_in_seconds =
+        required_cutscene_float(record, "Viewport height factor fade in time")?.max(0.0);
+    let viewport_fade_out_seconds =
+        required_cutscene_float(record, "Viewport height factor fade out time")?.max(0.0);
 
     let mut cameras = Vec::new();
     let mut cursor = 0.0;
@@ -240,6 +315,9 @@ pub(super) fn build_cutscene_timeline(
     Ok(Some(CutsceneTimeline {
         cameras,
         duration: cursor,
+        viewport_height_factor,
+        viewport_fade_in_seconds,
+        viewport_fade_out_seconds,
     }))
 }
 

@@ -50,6 +50,17 @@ fn cutscene_calls(include_initial_run: bool, include_time_scale: bool) -> Vec<Re
         values.push(crate::tests::fixtures::float(1.0));
     }
 
+    fields.extend([
+        ("Viewport height factor", "Real32"),
+        ("Viewport height factor fade in time", "Real32"),
+        ("Viewport height factor fade out time", "Real32"),
+    ]);
+    values.extend([
+        crate::tests::fixtures::float(0.7),
+        crate::tests::fixtures::float(0.0),
+        crate::tests::fixtures::float(0.0),
+    ]);
+
     vec![
         recorded("DefineMission", &manifest_args()),
         flow_declaration("CutScene", &fields),

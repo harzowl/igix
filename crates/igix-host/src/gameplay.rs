@@ -2,10 +2,11 @@
 
 use bevy::input::ButtonInput;
 use bevy::input::mouse::AccumulatedMouseMotion;
+use bevy::math::{EulerRot, Quat, Vec3};
 use bevy::prelude::{KeyCode, MouseButton, Res, ResMut, Resource, Time, Transform};
 use igix_core::RenderPosition;
 use igix_gameplay::GameplaySession;
-use igix_gameplay::flow::MissionFlowOutcome;
+use igix_gameplay::flow::{CutsceneCameraPose, MissionFlowOutcome};
 use igix_gameplay::player::{CameraPose, CollisionWorld, PlayerInput, WorldVector};
 use igix_render::{DynamicTaskPoses, camera_transform, camera_transform_from_basis};
 
@@ -28,7 +29,28 @@ pub(crate) struct RenderCamera {
 
     /// Field-of-view multiplier relative to the baseline projection.
     pub(crate) fov_scale: f32,
+
+    /// Letterbox viewport height factor used to scale the projection vertically.
+    pub(crate) viewport_scale: f32,
 }
+
+/// Raw-to-engine camera shake position scale for unit shake strength in metres.
+const CUTSCENE_SHAKE_POSITION_SCALE: f64 = 1.0;
+
+/// Camera shake angular scale in radians per unit shake strength.
+const CUTSCENE_SHAKE_ANGLE_SCALE: f64 = 0.534_070_79;
+
+/// Center offset subtracted from each uniform random shake sample.
+const CUTSCENE_SHAKE_CENTER: f64 = 0.5;
+
+/// First FNV seed word used for deterministic frame shake hashing.
+const SHAKE_HASH_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
+
+/// FNV prime used for deterministic frame shake hashing.
+const SHAKE_HASH_PRIME: u64 = 0x0000_0100_0000_01b3;
+
+/// SplitMix64 increment used to decorrelate frame shake channels.
+const SHAKE_CHANNEL_STEP: u64 = 0x9e37_79b9_7f4a_7c15;
 
 /// Bevy resource wrapping the Bevy-free integrated gameplay session.
 #[derive(Resource, Debug)]
@@ -118,13 +140,17 @@ impl ViewerGameplay {
             let up = [pose.up.x as f32, pose.up.y as f32, pose.up.z as f32];
             let yaw = forward[0].atan2(forward[2]);
             let pitch = forward[1].clamp(-1.0, 1.0).asin();
+            let mut transform = camera_transform_from_basis(position, forward, up);
+
+            apply_cutscene_shake(&mut transform, &pose, self.session.tick());
 
             return RenderCamera {
-                transform: camera_transform_from_basis(position, forward, up),
+                transform,
                 position,
                 yaw,
                 pitch,
                 fov_scale: pose.fov_scale.clamp(0.01, 10.0) as f32,
+                viewport_scale: pose.viewport_height_factor.clamp(0.05, 1.0) as f32,
             };
         }
 
@@ -143,8 +169,50 @@ impl ViewerGameplay {
             yaw,
             pitch,
             fov_scale: 1.0,
+            viewport_scale: 1.0,
         }
     }
+}
+
+/// Applies deterministic authored camera shake to one cutscene transform.
+fn apply_cutscene_shake(transform: &mut Transform, pose: &CutsceneCameraPose, tick: u64) {
+    let shake = pose.camera_shake;
+
+    if shake <= 0.0 {
+        return;
+    }
+
+    let dx = (shake_random(tick, 0) - CUTSCENE_SHAKE_CENTER) * shake;
+    let dy = (shake_random(tick, 1) - CUTSCENE_SHAKE_CENTER) * shake;
+    let dz = (shake_random(tick, 2) - CUTSCENE_SHAKE_CENTER) * shake;
+
+    transform.translation += Vec3::new(
+        (dx * CUTSCENE_SHAKE_POSITION_SCALE) as f32,
+        (dy * CUTSCENE_SHAKE_POSITION_SCALE) as f32,
+        (dz * CUTSCENE_SHAKE_POSITION_SCALE) as f32,
+    );
+
+    let ax = ((shake_random(tick, 3) - CUTSCENE_SHAKE_CENTER) * shake * CUTSCENE_SHAKE_ANGLE_SCALE)
+        as f32;
+    let ay = ((shake_random(tick, 4) - CUTSCENE_SHAKE_CENTER) * shake * CUTSCENE_SHAKE_ANGLE_SCALE)
+        as f32;
+    let az = ((shake_random(tick, 5) - CUTSCENE_SHAKE_CENTER) * shake * CUTSCENE_SHAKE_ANGLE_SCALE)
+        as f32;
+
+    transform.rotation *= Quat::from_euler(EulerRot::XYZ, ax, ay, az);
+}
+
+/// Returns one deterministic uniform pseudo-random sample in zero..one.
+fn shake_random(tick: u64, channel: u64) -> f64 {
+    let mut hash = SHAKE_HASH_OFFSET
+        ^ tick.wrapping_mul(SHAKE_HASH_PRIME)
+        ^ channel.wrapping_mul(SHAKE_CHANNEL_STEP);
+
+    hash = (hash ^ (hash >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    hash = (hash ^ (hash >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    hash ^= hash >> 31;
+
+    (hash >> 11) as f64 / ((1_u64 << 53) as f64)
 }
 
 /// Maps keyboard input, handles hotkeys and advances gameplay each frame.
@@ -232,10 +300,6 @@ fn handle_hotkeys(gameplay: &mut ViewerGameplay, keys: &ButtonInput<KeyCode>) {
 
         gameplay.free_fly = paused;
         gameplay.session.set_paused(paused);
-    }
-
-    if keys.just_pressed(KeyCode::F3) {
-        gameplay.debug_overlay = !gameplay.debug_overlay;
     }
 
     if keys.just_pressed(KeyCode::Enter) {

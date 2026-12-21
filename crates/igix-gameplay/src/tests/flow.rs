@@ -32,6 +32,9 @@ fn flow_declarations() -> Vec<RecordedCall> {
                 ("Start time (seconds)", "Real32"),
                 ("Initial run", "bool8"),
                 ("Time scale", "Real32"),
+                ("Viewport height factor", "Real32"),
+                ("Viewport height factor fade in time", "Real32"),
+                ("Viewport height factor fade out time", "Real32"),
             ],
         ),
         flow_declaration(
@@ -87,6 +90,9 @@ fn flow_tasks() -> Vec<RecordedCall> {
                 float(0.0),
                 bool_symbol("FALSE"),
                 float(1.0),
+                float(0.7),
+                float(0.0),
+                float(0.0),
             ],
         ),
         flow_task_record(

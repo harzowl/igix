@@ -156,6 +156,53 @@ pub struct ObjectModelSelection {
     pub model: Option<String>,
 }
 
+/// Visual filter mode authored on one `EditCamera` keyframe.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CutsceneFilterMode {
+    /// No full-screen filter.
+    None,
+
+    /// Scanline and noise overlay.
+    Line,
+
+    /// Horizontal colour band overlay.
+    Band,
+
+    /// Animated horizontal colour band overlay.
+    BandUpdate,
+
+    /// Handheld-camera viewfinder overlay.
+    Handicam,
+}
+
+impl CutsceneFilterMode {
+    /// Parses one authored `CAMERAFILTER_TYPE_*` enum token.
+    #[must_use]
+    pub fn from_token(token: &str) -> Option<Self> {
+        match token.trim() {
+            "CAMERAFILTER_TYPE_NONE" => Some(Self::None),
+            "CAMERAFILTER_TYPE_LINE" => Some(Self::Line),
+            "CAMERAFILTER_TYPE_BAND" => Some(Self::Band),
+            "CAMERAFILTER_TYPE_BAND_UPDATE" => Some(Self::BandUpdate),
+            "CAMERAFILTER_TYPE_HANDICAM" => Some(Self::Handicam),
+            _ => None,
+        }
+    }
+}
+
+/// Authored RGB filter tint for one `EditCamera` keyframe.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CutsceneFilterColor {
+    /// Red component in the authored zero-to-one range.
+    pub red: f64,
+
+    /// Green component in the authored zero-to-one range.
+    pub green: f64,
+
+    /// Blue component in the authored zero-to-one range.
+    pub blue: f64,
+}
+
 /// Interpolated cutscene camera pose in render-local engine space.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CutsceneCameraPose {
@@ -170,6 +217,30 @@ pub struct CutsceneCameraPose {
 
     /// Field-of-view multiplier relative to the baseline projection.
     pub fov_scale: f64,
+
+    /// Effective viewport height factor after cutscene fade timing.
+    pub viewport_height_factor: f64,
+
+    /// Active full-screen camera filter mode.
+    pub filter_mode: CutsceneFilterMode,
+
+    /// Active full-screen camera filter tint.
+    pub filter_color: CutsceneFilterColor,
+
+    /// Active line/band filter strength from the authored `Noise` field.
+    pub noise: f64,
+
+    /// Active engine camera-filter mode number used by band overlay labels.
+    pub filter_mode_number: i32,
+
+    /// Active camera-shake strength from the authored `Camera shake` field.
+    pub camera_shake: f64,
+
+    /// Cutscene playback time in seconds used by animated filters and shake.
+    pub playback_seconds: f64,
+
+    /// Index of the active camera keyframe within its loaded timeline.
+    pub camera_keyframe_index: usize,
 }
 
 /// Render-local elevator transform and floor state at one mission tick.

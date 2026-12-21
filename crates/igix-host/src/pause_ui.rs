@@ -199,7 +199,7 @@ fn spawn_rows(panel: &mut ChildSpawnerCommands<'_>, font: &FontSource, green: Co
                 PauseRow { index },
             ))
             .with_child((
-                Text::new(""),
+                Text::default(),
                 TextFont::from(font.clone()).with_font_size(FontSize::Px(PAUSE_ROW_FONT_SIZE_PX)),
                 TextColor(green),
                 hud_text_shadow(),
@@ -211,7 +211,7 @@ fn spawn_rows(panel: &mut ChildSpawnerCommands<'_>, font: &FontSource, green: Co
 /// Spawns the hidden body text used by Sound and Controls submenus.
 fn spawn_body(panel: &mut ChildSpawnerCommands<'_>, font: &FontSource, green: Color) {
     panel.spawn((
-        Text::new(""),
+        Text::default(),
         TextFont::from(font.clone()).with_font_size(FontSize::Px(PAUSE_BODY_FONT_SIZE_PX)),
         TextColor(green),
         hud_text_shadow(),

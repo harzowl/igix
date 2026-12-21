@@ -2793,6 +2793,7 @@ dependencies = [
  "igix-world",
  "repo-tools",
  "serial_test",
+ "skrifa 0.50.0",
  "temp-env",
  "tempfile",
  "tracing",

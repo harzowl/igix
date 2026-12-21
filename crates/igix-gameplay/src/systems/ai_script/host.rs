@@ -8,9 +8,9 @@ use igix_qvm::{ScriptGlobals, ScriptRuntime, Value};
 
 use crate::error::{GameplayError, GameplayErrorKind};
 use crate::player::WorldVector;
+use crate::random::PseudoRandomState;
 
 use super::bank::{AiScriptBank, ScriptSource, common_profile_for_ai_type};
-use super::random::AiRandom;
 use super::settings::AiScriptSettings;
 use super::types::AiAction;
 
@@ -96,7 +96,7 @@ pub(super) struct AiScriptHost {
     pub(super) failure: Option<GameplayError>,
 
     /// Deterministic script RNG state.
-    pub(super) random: AiRandom,
+    pub(super) random: PseudoRandomState,
 
     /// Nested default-handler recursion depth.
     pub(super) default_depth: u32,
@@ -181,7 +181,7 @@ impl AiScriptHost {
             agent_yaw_degrees: 0.0,
             actions: Vec::new(),
             failure: None,
-            random: AiRandom::seeded(script_id as u32),
+            random: PseudoRandomState::seeded(script_id as u32),
             default_depth: 0,
             alarm_trigger_id: -1,
             alarm_control_id: -1,

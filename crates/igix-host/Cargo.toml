@@ -38,6 +38,7 @@ igix-render = { version = "0.1.0", path = "../igix-render" }
 igix-settings = { version = "0.1.0", path = "../igix-settings" }
 igix-world = { version = "0.1.0", path = "../igix-world" }
 repo-tools.workspace = true
+skrifa = { version = "0.50.0", default-features = false, features = ["std"] }
 tracing.workspace = true
 winit = { version = "0.30.13", default-features = false, features = [
   "wayland-dlopen",

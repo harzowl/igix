@@ -16,6 +16,7 @@ pub mod flow;
 mod host;
 pub mod mission;
 pub mod player;
+pub mod random;
 mod script;
 pub mod systems;
 mod value;
