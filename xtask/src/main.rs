@@ -7,87 +7,45 @@ use std::io::Write;
 use std::path::Path;
 
 use repo_kit_checks::Config;
+use repo_kit_checks::xtask::{Project, run};
 
 /// Repository-relative path of the generated configuration reference.
 const CONFIG_DOC_PATH: &str = "docs/configuration.md";
 
 /// Entry point for the repository `xtask` runner.
 fn main() -> std::process::ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-
-    match args.as_slice() {
-        [] => check(),
-        [command] if command == "check" => check(),
-        [command] if command == "config-doc" => config_doc(false),
-        [command, flag] if command == "config-doc" && flag == "--check" => config_doc(true),
-        _ => {
-            eprintln!("usage: xtask [check | config-doc [--check]]");
-
-            std::process::ExitCode::FAILURE
-        }
-    }
+    run(IgixProject)
 }
 
-/// Runs the shared repository checks, project checks and reference freshness.
-fn check() -> std::process::ExitCode {
-    let mut config = match Config::load(Path::new("xtask.toml")) {
-        Ok(config) => config,
-        Err(error) => {
-            eprintln!("{error}");
+/// IGIX-specific configuration, checks and generated-reference commands.
+struct IgixProject;
 
-            return std::process::ExitCode::FAILURE;
-        }
-    };
-    let mut generated_spellings: Vec<String> = igix_mission::TaskType::NAMES
-        .iter()
-        .chain(igix_mission::FieldType::NAMES.iter())
-        .map(|name| (*name).to_string())
-        .collect();
-    generated_spellings.extend(
-        igix_mission::task_field_names()
-            .into_iter()
-            .map(str::to_owned),
-    );
-    config.generated_spellings = generated_spellings;
+impl Project for IgixProject {
+    fn configure(&self, config: &mut Config) {
+        let mut generated_spellings: Vec<String> = igix_mission::TaskType::NAMES
+            .iter()
+            .chain(igix_mission::FieldType::NAMES.iter())
+            .map(|name| (*name).to_string())
+            .collect();
+        generated_spellings.extend(
+            igix_mission::task_field_names()
+                .into_iter()
+                .map(str::to_owned),
+        );
 
-    let failures = repo_kit_checks::check(&config);
-    let mut passed = true;
-
-    for failure in failures {
-        eprintln!("{failure}");
-
-        passed = false;
+        config.generated_spellings = generated_spellings;
     }
 
-    if let Err(error) = verify_config_doc() {
-        eprintln!("{error}");
-
-        passed = false;
+    fn check(&self, _root: &Path) -> Vec<String> {
+        verify_config_doc().err().into_iter().collect()
     }
 
-    if passed {
-        println!("xtask check: ok");
-
-        return std::process::ExitCode::SUCCESS;
-    }
-
-    std::process::ExitCode::FAILURE
-}
-
-/// Writes the generated configuration reference or checks that it is current.
-fn config_doc(check_only: bool) -> std::process::ExitCode {
-    let result = if check_only {
-        verify_config_doc()
-    } else {
-        write_config_doc()
-    };
-
-    match result {
-        Ok(()) => std::process::ExitCode::SUCCESS,
-        Err(error) => {
-            eprintln!("{error}");
-
-            std::process::ExitCode::FAILURE
+    fn command(&mut self, name: &str, args: &[String]) -> Option<Result<(), String>> {
+        match (name, args) {
+            ("config-doc", []) => Some(write_config_doc()),
+            ("config-doc", [flag]) if flag == "--check" => Some(verify_config_doc()),
+            ("config-doc", _) => Some(Err("usage: xtask config-doc [--check]".to_string())),
+            _ => None,
         }
     }
 }
