@@ -1,2 +1,5 @@
 # Shared repo-kit check configuration. Omitted keys keep strict defaults.
 roots = ["crates", "xtask"]
+
+# Function ownership checks are enabled after the reviewed rollout.
+check_function_ownership = true
