@@ -2,7 +2,6 @@
 
 //! Thin IGIX executable entry point.
 
-use std::ffi::OsString;
 use std::process::ExitCode;
 
 use igix::assets::DataRoot;
@@ -17,9 +16,6 @@ use igix::world::WorldScene;
 use keel_tools::config::{ConfigAudit, Loaded};
 use keel_tools::trace::TraceGuards;
 
-/// Package version printed by `--version`.
-const PACKAGE_VERSION: &str = env!("CARGO_PKG_VERSION");
-
 /// Exit code for usage and settings errors.
 const SETTINGS_EXIT_CODE: u8 = 2;
 
@@ -28,15 +24,7 @@ const RUNTIME_EXIT_CODE: u8 = 1;
 
 /// Entry point for the IGIX executable.
 fn main() -> ExitCode {
-    let args: Vec<OsString> = std::env::args_os().collect();
-
-    if is_version_request(&args) {
-        println!("igix {PACKAGE_VERSION}");
-
-        return ExitCode::SUCCESS;
-    }
-
-    let loaded = match load_settings(args) {
+    let loaded = match load_settings() {
         Ok(loaded) => loaded,
         Err(error) => return report_config_error(error),
     };
@@ -45,21 +33,16 @@ fn main() -> ExitCode {
         guards,
         audit,
     } = loaded;
+    let mute_audio = values.settings.audio.mute_audio;
 
-    run_viewer(values.settings, guards, &audit)
+    run_viewer(values.settings, guards, &audit, mute_audio)
 }
 
 /// Loads settings and initializes shared trace support through the config builder.
-fn load_settings(args: Vec<OsString>) -> Result<Loaded<Settings>, ConfigError> {
+fn load_settings() -> Result<Loaded<Settings>, ConfigError> {
     Settings::builder()
-        .args(args)
         .trace_with(|settings| settings.trace_options())
         .load()
-}
-
-/// Returns whether the arguments are exactly a version request.
-fn is_version_request(args: &[OsString]) -> bool {
-    args.len() == 2 && matches!(args[1].to_str(), Some("--version" | "-V"))
 }
 
 /// Prints a configuration or command-line error with the agreed exit code.
@@ -71,7 +54,10 @@ fn report_config_error(error: ConfigError) -> ExitCode {
     }
 
     if let ConfigError::Cli { source } = &error {
-        if matches!(source.kind(), clap::error::ErrorKind::DisplayHelp) {
+        if matches!(
+            source.kind(),
+            clap::error::ErrorKind::DisplayHelp | clap::error::ErrorKind::DisplayVersion
+        ) {
             if let Err(print_error) = source.print() {
                 eprintln!("error: settings: {print_error}");
 
@@ -98,7 +84,12 @@ fn report_config_error(error: ConfigError) -> ExitCode {
 }
 
 /// Validates settings and loads everything before launching the host window.
-fn run_viewer(settings: Settings, guards: Option<TraceGuards>, audit: &ConfigAudit) -> ExitCode {
+fn run_viewer(
+    settings: Settings,
+    guards: Option<TraceGuards>,
+    audit: &ConfigAudit,
+    mute_audio: bool,
+) -> ExitCode {
     let session = match prepare_viewer(settings, audit) {
         Ok(session) => session,
         Err(error) => {
@@ -107,7 +98,7 @@ fn run_viewer(settings: Settings, guards: Option<TraceGuards>, audit: &ConfigAud
             return report_failure(&error);
         }
     };
-    let result = session.launch();
+    let result = session.launch_with_audio(!mute_audio);
     drop(guards);
 
     match result {

@@ -42,7 +42,7 @@ if [ -z "$SOCK" ]; then
 fi
 export WAYLAND_DISPLAY="$SOCK"
 set +e
-timeout "${SECONDS_TO_RUN}s" ./target/release/igix --game-dir "$GAME_DIR" --mission "$MISSION" >"$RUN_DIR/app.log" 2>&1
+timeout "${SECONDS_TO_RUN}s" ./target/release/igix --game-dir "$GAME_DIR" --mission "$MISSION" --mute-audio >"$RUN_DIR/app.log" 2>&1
 APP_EXIT=$?
 set -e
 cat "$RUN_DIR/app.log"
