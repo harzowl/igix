@@ -2,8 +2,11 @@
 
 use igix_mission::{MissionData, TaskTree, TaskType};
 
+use std::collections::HashMap;
+
 use super::commands::FlowScriptState;
 use super::runtime::MissionFlowRuntime;
+use super::state::ContainerMember;
 use super::types::MissionFlowOutcome;
 
 impl MissionFlowRuntime {
@@ -52,23 +55,46 @@ impl MissionFlowRuntime {
     }
 }
 
-/// Finds the nearest flow-task ancestor of a `ConditionalContainer`.
-pub(super) fn nearest_ancestor_container(
+/// Returns every raw `ConditionalContainer` ancestor from nearest to outermost.
+pub(super) fn ancestor_container_indices(
     tree: &TaskTree,
     mission: &MissionData,
     raw_task_index: usize,
-) -> Option<usize> {
-    let mut cursor = tree.parent(raw_task_index);
+) -> Vec<usize> {
+    tree.ancestors(raw_task_index)
+        .into_iter()
+        .filter(|parent| {
+            mission.raw_tasks.get(*parent).is_some_and(|task| {
+                TaskType::from_name(&task.type_name) == Some(TaskType::ConditionalContainer)
+            })
+        })
+        .collect()
+}
 
-    while let Some(parent) = cursor {
-        if mission.raw_tasks.get(parent).is_some_and(|task| {
-            TaskType::from_name(&task.type_name) == Some(TaskType::ConditionalContainer)
-        }) {
-            return Some(parent);
+/// Builds per-raw-task ancestor container flow indices and gated member records.
+pub(super) fn container_ancestry(
+    tree: &TaskTree,
+    mission: &MissionData,
+    raw_to_task: &HashMap<usize, usize>,
+) -> (Vec<Vec<usize>>, Vec<ContainerMember>) {
+    let mut by_raw = vec![Vec::new(); mission.raw_tasks.len()];
+    let mut members = Vec::new();
+
+    for (raw, slot) in by_raw.iter_mut().enumerate() {
+        let containers: Vec<usize> = ancestor_container_indices(tree, mission, raw)
+            .into_iter()
+            .filter_map(|parent| raw_to_task.get(&parent).copied())
+            .collect();
+
+        if !containers.is_empty() {
+            members.push(ContainerMember {
+                raw_task_index: raw,
+                container_tasks: containers.clone(),
+            });
         }
 
-        cursor = tree.parent(parent);
+        *slot = containers;
     }
 
-    None
+    (by_raw, members)
 }

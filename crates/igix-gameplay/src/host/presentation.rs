@@ -311,6 +311,24 @@ impl GameplaySession {
         self.flow.object_visibilities()
     }
 
+    /// Returns raw task indices whose scene placement is hidden this frame.
+    #[must_use]
+    pub fn hidden_raw_tasks(&self) -> Vec<usize> {
+        let mut hidden = self.flow.container_hidden_raw_tasks();
+
+        hidden.extend(
+            self.flow
+                .object_visibilities()
+                .into_iter()
+                .filter(|visibility| !visibility.visible)
+                .map(|visibility| visibility.raw_task_index),
+        );
+        hidden.sort_unstable();
+        hidden.dedup();
+
+        hidden
+    }
+
     /// Reports whether the scripted binocular overlay holder is visible.
     #[must_use]
     pub fn binocular_overlay_visible(&self) -> bool {

@@ -8,7 +8,6 @@ use igix_qvm::ScriptRuntime;
 use igix_task::{Expr, Scalar};
 
 use crate::error::{GameplayError, GameplayErrorKind};
-use crate::mission::project_mission_gameplay;
 use crate::mission::{
     GameplayField, GameplayFieldValue, GameplayTaskRecord, MissionGameplayData, task_state,
 };
@@ -16,11 +15,11 @@ use crate::player::WorldVector;
 
 use super::commands::{FlowScriptState, register as register_commands};
 use super::cutscene::{build_cutscene_timeline, collect_task_positions, cutscene_start_seconds};
-use super::lifecycle::nearest_ancestor_container;
+use super::lifecycle::container_ancestry;
 use super::objects::{ObjectState, initialize_behavior, initialize_task_state};
 use super::state::{
-    FlowExpression, FlowTask, TaskKind, is_flow_type, scalar_from_field, set_bool_map, set_int_map,
-    task_label, ticks_from_seconds,
+    ContainerMember, FlowExpression, FlowTask, TaskKind, is_flow_type, scalar_from_field,
+    set_bool_map, set_int_map, task_label, ticks_from_seconds,
 };
 use super::tasks::initialize_task_defaults;
 use super::types::{
@@ -89,6 +88,9 @@ pub struct MissionFlowRuntime {
     /// Initial raw task positions used to follow moving link references.
     pub(super) task_initial_positions: HashMap<i32, RawPosition>,
 
+    /// Raw mission tasks gated by one or more ancestor conditional containers.
+    pub(super) container_members: Vec<ContainerMember>,
+
     /// Whether a scripted cutscene is actively playing this tick.
     pub(super) cutscene_active: bool,
 
@@ -130,10 +132,15 @@ impl MissionFlowRuntime {
             .map(|(index, record)| (record.header.raw_task_index, index))
             .collect();
 
+        let (container_ancestors_by_raw, container_members) =
+            container_ancestry(&tree, data, &raw_to_task);
+
         for record in &projected.tasks {
             let raw = record.header.raw_task_index;
-            let container_parent = nearest_ancestor_container(&tree, data, raw)
-                .and_then(|parent| raw_to_task.get(&parent).copied());
+            let container_ancestors = container_ancestors_by_raw
+                .get(raw)
+                .cloned()
+                .unwrap_or_default();
             let is_cutscene = TaskType::from_name(&record.type_name) == Some(TaskType::CutScene);
             let cutscene_timeline = if is_cutscene {
                 build_cutscene_timeline(&by_raw, &tree, record)?
@@ -149,22 +156,16 @@ impl MissionFlowRuntime {
             runtime.add_record(
                 data,
                 record,
-                container_parent,
+                container_ancestors,
                 cutscene_timeline,
                 cutscene_start_seconds,
             )?;
         }
 
+        runtime.container_members = container_members;
         runtime.bind_anim_task_targets(&projected.tasks);
 
         Ok(runtime)
-    }
-
-    /// Builds a runtime directly from mission data by projecting gameplay tasks.
-    pub fn load(data: &MissionData) -> Result<Self, GameplayError> {
-        let projected = project_mission_gameplay(data)?;
-
-        Self::from_mission(data, &projected)
     }
 
     /// Creates an empty runtime with no flow tasks.
@@ -196,6 +197,7 @@ impl MissionFlowRuntime {
             area_vehicles: Vec::new(),
             task_positions: HashMap::new(),
             task_initial_positions: HashMap::new(),
+            container_members: Vec::new(),
             cutscene_active: false,
             cutscene_pose: None,
             camera_filter_mode: 1,
@@ -207,7 +209,7 @@ impl MissionFlowRuntime {
         &mut self,
         data: &MissionData,
         record: &GameplayTaskRecord,
-        container_parent: Option<usize>,
+        container_ancestors: Vec<usize>,
         cutscene_timeline: Option<super::cutscene::CutsceneTimeline>,
         cutscene_start_seconds: f64,
     ) -> Result<(), GameplayError> {
@@ -241,7 +243,7 @@ impl MissionFlowRuntime {
             initial_object: ObjectState::default(),
             last_enabled: false,
             last_finished: false,
-            container_parent,
+            container_ancestors,
             evaluated: false,
             last_run: false,
             cutscene_timeline,
