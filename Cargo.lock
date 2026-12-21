@@ -2769,6 +2769,7 @@ version = "0.1.0"
 dependencies = [
  "igix-assets",
  "igix-core",
+ "igix-formats-ilff",
  "igix-formats-ilsf",
  "igix-formats-qvm",
  "igix-mission",

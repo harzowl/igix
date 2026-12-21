@@ -42,6 +42,8 @@ impl Plugin for ViewerPlugin {
                 crate::cutscene_filter::update_cutscene_filter_material,
                 crate::cutscene_overlay::update_cutscene_overlay,
                 crate::cutscene_overlay::update_cutscene_band_label,
+                crate::status_hud::update_status_hud,
+                crate::status_screen_update::update_status_screen,
                 crate::combat_effects::update_combat_effects,
                 crate::character_animation::update_character_animations,
                 crate::object_presentation::update_object_model_variants,

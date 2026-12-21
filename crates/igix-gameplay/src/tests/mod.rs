@@ -14,6 +14,7 @@ mod flow_status;
 mod flow_support;
 mod gameplay_fields;
 mod loader;
+mod localization;
 mod movement;
 pub(crate) mod navigation;
 mod object_behaviors;

@@ -29,6 +29,7 @@ use crate::flow::{
     CutsceneCameraPose, FlowHudState, MissionFlowOutcome, MissionFlowRuntime,
     MissionFlowTransition, ObjectModelSelection,
 };
+use crate::localization::MessageCatalog;
 use crate::player::{
     CameraPose, CollisionWorld, PlayerController, PlayerFrame, PlayerHud, WorldVector,
 };
@@ -39,7 +40,7 @@ use crate::systems::{
 use ai::{dispatch_agent_event, seed_ai_scripts};
 use ai_agents::mission_ai_agents;
 use player_combat::PlayerCombat;
-use setup::{active_difficulty, initialize_mission};
+use setup::{active_difficulty, active_language, initialize_mission};
 
 /// Output of one integrated gameplay update.
 #[derive(Debug, Clone, PartialEq)]
@@ -108,6 +109,9 @@ pub struct GameplaySession {
     /// Validated data root retained for manifest next-mission chaining.
     root: DataRoot,
 
+    /// Localized status and cutscene message table.
+    messages: MessageCatalog,
+
     /// Relative mission path such as `location0/level1`.
     mission_rel: String,
 
@@ -148,6 +152,8 @@ impl GameplaySession {
         let mission = load_mission(root, mission_path)
             .map_err(|error| GameplayError::from_mission(&error))?;
         let difficulty = active_difficulty(root)?;
+        let language = active_language(root)?;
+        let messages = MessageCatalog::load(root, &language)?;
         let player_combat = PlayerCombat::from_definitions(&definitions, &mission)?;
         let player_combat_template = player_combat.clone();
         let pickups = pickups::build_mission_pickups(&mission, &definitions)?;
@@ -179,6 +185,7 @@ impl GameplaySession {
             spawn_yaw,
             last_camera: setup.last_camera,
             root: root.clone(),
+            messages,
             mission_rel: mission_path.as_str().to_owned(),
             difficulty,
             player_combat,
@@ -389,6 +396,30 @@ impl GameplaySession {
     #[must_use]
     pub fn cutscene_camera_pose(&self) -> Option<CutsceneCameraPose> {
         self.flow.cutscene_camera_pose()
+    }
+
+    /// Returns the current mission-flow HUD snapshot.
+    #[must_use]
+    pub fn flow_hud(&self) -> FlowHudState {
+        self.flow.hud()
+    }
+
+    /// Returns the loaded localized message catalog.
+    #[must_use]
+    pub fn message_catalog(&self) -> &MessageCatalog {
+        &self.messages
+    }
+
+    /// Resolves one status-message text key through the localized catalog.
+    #[must_use]
+    pub fn localized_message_text(&self, key: &str) -> Option<&str> {
+        self.messages.get(key)
+    }
+
+    /// Returns whether the mission script currently allows menu input.
+    #[must_use]
+    pub fn menu_enabled(&self) -> bool {
+        self.flow.menu_enabled()
     }
 
     /// Updates the script-visible cutscene break key state.

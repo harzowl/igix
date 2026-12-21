@@ -72,7 +72,7 @@ pub(crate) fn spawn_viewer_scene(
         camera,
         &scene,
         &mut images,
-        gameplay_font,
+        gameplay_font.clone(),
     );
     crate::cutscene_overlay::spawn_cutscene_overlay(
         &mut commands,
@@ -82,6 +82,7 @@ pub(crate) fn spawn_viewer_scene(
         display_height,
         overlay_font,
     );
+    crate::status_hud::spawn_status_hud(&mut commands, camera, &scene, &mut images, gameplay_font);
     crate::pause_ui::spawn_pause_menu(
         &mut commands,
         camera,

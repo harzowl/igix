@@ -138,27 +138,60 @@ fn status_messages_track_display_completion_ticks() {
     runtime.set_symbol("external.send", Scalar::Bool { value: true });
     runtime.step().expect("tick 2");
 
-    for _ in 0..6 {
-        runtime.step().expect("ticks 3 to 8");
+    for _ in 0..38 {
+        runtime.step().expect("ticks 3 to 40");
     }
 
+    assert_eq!(
+        runtime.symbol("StatusMessage_10.isFinishedDisplay"),
+        Some(Scalar::Bool { value: false })
+    );
+
+    runtime.step().expect("tick 41");
     assert_eq!(
         runtime.symbol("StatusMessage_10.isFinishedDisplay"),
         Some(Scalar::Bool { value: true })
     );
     assert_eq!(
         runtime.symbol("StatusMessage_10.nFinishedDisplay"),
-        Some(Scalar::Int { value: 8 })
+        Some(Scalar::Int { value: 41 })
     );
     assert_eq!(
         runtime.symbol("StatusMessage_10.nTicksSinceFinishedDisplay"),
         Some(Scalar::Int { value: 0 })
     );
 
-    runtime.step().expect("tick 9");
+    runtime.step().expect("tick 42");
     assert_eq!(
         runtime.symbol("StatusMessage_10.nTicksSinceFinishedDisplay"),
         Some(Scalar::Int { value: 1 })
+    );
+}
+
+#[test]
+fn cutscene_status_messages_finish_after_authored_duration() {
+    let mut runtime = status_runtime();
+
+    runtime.set_symbol("external.repeat", Scalar::Bool { value: true });
+    runtime.step().expect("tick 2");
+
+    for _ in 0..5 {
+        runtime.step().expect("ticks 3 to 7");
+    }
+
+    assert_eq!(
+        runtime.symbol("StatusMessage_11.isFinishedDisplay"),
+        Some(Scalar::Bool { value: false })
+    );
+
+    runtime.step().expect("tick 8");
+    assert_eq!(
+        runtime.symbol("StatusMessage_11.isFinishedDisplay"),
+        Some(Scalar::Bool { value: true })
+    );
+    assert_eq!(
+        runtime.symbol("StatusMessage_11.nFinishedDisplay"),
+        Some(Scalar::Int { value: 8 })
     );
 }
 
