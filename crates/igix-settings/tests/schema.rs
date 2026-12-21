@@ -53,7 +53,11 @@ fn schema_contains_required_launch_fields_and_defaults() {
     assert!(markdown.contains("IGIX_MISSION"), "{markdown}");
     assert!(markdown.contains("location0/level1"), "{markdown}");
     assert!(markdown.contains("controls.move_speed"), "{markdown}");
-    assert!(markdown.contains("input.move_up"), "{markdown}");
+    assert!(markdown.contains("inputs.move_up"), "{markdown}");
+    assert!(
+        markdown.contains("inputs.weapon_categories.slot_1"),
+        "{markdown}"
+    );
     assert!(markdown.contains("display.width"), "{markdown}");
     assert!(!markdown.contains('|'), "{markdown}");
 
@@ -88,18 +92,20 @@ fn schema_contains_required_launch_fields_and_defaults() {
 #[test]
 #[serial]
 fn schema_exposes_input_defaults() {
-    let input = Settings::SECTIONS
+    let inputs = Settings::SECTIONS
         .iter()
-        .find(|section| section.key == "input")
-        .expect("input section");
-    let move_up = input
+        .find(|section| section.key == "inputs")
+        .expect("inputs section");
+    let move_up = inputs
         .fields
         .iter()
         .find(|field| field.binding.key == "move_up")
         .expect("move_up field");
+
     assert_eq!(move_up.documentation.default, Some("W"));
 
-    let categories = Settings::SECTIONS
+    let categories = inputs
+        .children
         .iter()
         .find(|section| section.key == "weapon_categories")
         .expect("weapon_categories section");
@@ -156,10 +162,10 @@ fn assert_default_settings() {
     assert_eq!(defaults.paths.game_dir, PathBuf::from("/default-game"));
     assert_eq!(defaults.viewer.mission, "location0/level1");
     assert_eq!(defaults.controls.move_speed, 10.0);
-    assert_eq!(defaults.input.move_up, "W");
-    assert_eq!(defaults.input.crouch, "LeftCtrl,C");
-    assert_eq!(defaults.weapon_categories.slot_1, "1");
-    assert_eq!(defaults.weapon_categories.slot_9, "9");
+    assert_eq!(defaults.inputs.move_up, "W");
+    assert_eq!(defaults.inputs.crouch, "LeftCtrl,C");
+    assert_eq!(defaults.inputs.weapon_categories.slot_1, "1");
+    assert_eq!(defaults.inputs.weapon_categories.slot_9, "9");
 }
 
 /// Asserts config-file values override built-in defaults.
@@ -225,38 +231,38 @@ fn input_bindings_read_file_and_set_values() {
 [paths]
 game_dir = "/game"
 
-[input]
+[inputs]
 move_up = "Up"
 fire = "MouseRight"
 
-[weapon_categories]
+[inputs.weapon_categories]
 slot_1 = "q"
 slot_5 = "none"
 "#,
         );
         let file = load(&["igix", "--config", &path]).expect("input file settings");
 
-        assert_eq!(file.input.move_up, "Up");
-        assert_eq!(file.input.move_down, "S");
-        assert_eq!(file.input.fire, "MouseRight");
-        assert_eq!(file.weapon_categories.slot_1, "q");
-        assert_eq!(file.weapon_categories.slot_2, "2");
-        assert_eq!(file.weapon_categories.slot_5, "none");
+        assert_eq!(file.inputs.move_up, "Up");
+        assert_eq!(file.inputs.move_down, "S");
+        assert_eq!(file.inputs.fire, "MouseRight");
+        assert_eq!(file.inputs.weapon_categories.slot_1, "q");
+        assert_eq!(file.inputs.weapon_categories.slot_2, "2");
+        assert_eq!(file.inputs.weapon_categories.slot_5, "none");
 
         let set = load(&[
             "igix",
             "--config",
             &path,
             "--set",
-            "input.jump=Enter",
+            "inputs.jump=Enter",
             "--set",
-            "weapon_categories.slot_3=Q",
+            "inputs.weapon_categories.slot_3=Q",
         ])
         .expect("input set setting");
 
-        assert_eq!(set.input.jump, "Enter");
-        assert_eq!(set.input.move_up, "Up");
-        assert_eq!(set.weapon_categories.slot_3, "Q");
+        assert_eq!(set.inputs.jump, "Enter");
+        assert_eq!(set.inputs.move_up, "Up");
+        assert_eq!(set.inputs.weapon_categories.slot_3, "Q");
     });
 }
 

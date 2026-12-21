@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use igix_gameplay::ActivePlayerProfile;
-use igix_settings::{Input, WeaponCategories};
+use igix_settings::{Inputs, WeaponCategories};
 
 use crate::error::HostError;
 use crate::input_map::{InputAction, InputBinding, PlayerInputBindings};
@@ -23,14 +23,13 @@ struct ConfiguredBinding<'a> {
 impl PlayerInputBindings {
     /// Resolves configured viewer bindings with optional profile remaps.
     pub(crate) fn resolve_bindings(
-        input: &Input,
-        weapon_categories: &WeaponCategories,
+        inputs: &Inputs,
         profile: Option<&ActivePlayerProfile>,
     ) -> Result<Self, HostError> {
         let profile_actions = profile_bindings(profile)?;
         let mut actions = BTreeMap::new();
 
-        for configured in configured_bindings(input, weapon_categories) {
+        for configured in configured_bindings(inputs) {
             insert_configured_binding(&mut actions, &configured, profile_actions.as_ref())?;
         }
 
@@ -39,40 +38,37 @@ impl PlayerInputBindings {
 }
 
 /// Builds all configured action fields in viewer order.
-fn configured_bindings<'a>(
-    input: &'a Input,
-    weapon_categories: &'a WeaponCategories,
-) -> Vec<ConfiguredBinding<'a>> {
-    let mut bindings = action_bindings(input);
+fn configured_bindings(inputs: &Inputs) -> Vec<ConfiguredBinding<'_>> {
+    let mut bindings = action_bindings(inputs);
 
-    bindings.extend(weapon_bindings(weapon_categories));
+    bindings.extend(weapon_bindings(&inputs.weapon_categories));
 
     bindings
 }
 
 /// Builds the configured movement, combat and interaction bindings.
-fn action_bindings(input: &Input) -> Vec<ConfiguredBinding<'_>> {
+fn action_bindings(input: &Inputs) -> Vec<ConfiguredBinding<'_>> {
     vec![
-        configured("input.move_up", InputAction::MoveUp, &input.move_up),
-        configured("input.move_down", InputAction::MoveDown, &input.move_down),
-        configured("input.move_left", InputAction::MoveLeft, &input.move_left),
+        configured("inputs.move_up", InputAction::MoveUp, &input.move_up),
+        configured("inputs.move_down", InputAction::MoveDown, &input.move_down),
+        configured("inputs.move_left", InputAction::MoveLeft, &input.move_left),
         configured(
-            "input.move_right",
+            "inputs.move_right",
             InputAction::MoveRight,
             &input.move_right,
         ),
-        configured("input.jump", InputAction::Jump, &input.jump),
-        configured("input.crouch", InputAction::Crouch, &input.crouch),
-        configured("input.interact", InputAction::Activate, &input.interact),
-        configured("input.fire", InputAction::Fire, &input.fire),
-        configured("input.reload", InputAction::Reload, &input.reload),
+        configured("inputs.jump", InputAction::Jump, &input.jump),
+        configured("inputs.crouch", InputAction::Crouch, &input.crouch),
+        configured("inputs.interact", InputAction::Activate, &input.interact),
+        configured("inputs.fire", InputAction::Fire, &input.fire),
+        configured("inputs.reload", InputAction::Reload, &input.reload),
         configured(
-            "input.next_weapon",
+            "inputs.next_weapon",
             InputAction::NextWeapon,
             &input.next_weapon,
         ),
         configured(
-            "input.prev_weapon",
+            "inputs.prev_weapon",
             InputAction::PrevWeapon,
             &input.prev_weapon,
         ),
@@ -82,15 +78,15 @@ fn action_bindings(input: &Input) -> Vec<ConfiguredBinding<'_>> {
 /// Builds the configured weapon category bindings.
 fn weapon_bindings(categories: &WeaponCategories) -> Vec<ConfiguredBinding<'_>> {
     vec![
-        configured_weapon("weapon_categories.slot_1", 0, &categories.slot_1),
-        configured_weapon("weapon_categories.slot_2", 1, &categories.slot_2),
-        configured_weapon("weapon_categories.slot_3", 2, &categories.slot_3),
-        configured_weapon("weapon_categories.slot_4", 3, &categories.slot_4),
-        configured_weapon("weapon_categories.slot_5", 4, &categories.slot_5),
-        configured_weapon("weapon_categories.slot_6", 5, &categories.slot_6),
-        configured_weapon("weapon_categories.slot_7", 6, &categories.slot_7),
-        configured_weapon("weapon_categories.slot_8", 7, &categories.slot_8),
-        configured_weapon("weapon_categories.slot_9", 8, &categories.slot_9),
+        configured_weapon("inputs.weapon_categories.slot_1", 0, &categories.slot_1),
+        configured_weapon("inputs.weapon_categories.slot_2", 1, &categories.slot_2),
+        configured_weapon("inputs.weapon_categories.slot_3", 2, &categories.slot_3),
+        configured_weapon("inputs.weapon_categories.slot_4", 3, &categories.slot_4),
+        configured_weapon("inputs.weapon_categories.slot_5", 4, &categories.slot_5),
+        configured_weapon("inputs.weapon_categories.slot_6", 5, &categories.slot_6),
+        configured_weapon("inputs.weapon_categories.slot_7", 6, &categories.slot_7),
+        configured_weapon("inputs.weapon_categories.slot_8", 7, &categories.slot_8),
+        configured_weapon("inputs.weapon_categories.slot_9", 8, &categories.slot_9),
     ]
 }
 

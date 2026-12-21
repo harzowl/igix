@@ -11,14 +11,14 @@
 use std::fmt;
 use std::path::PathBuf;
 
-use repo_tools::config::{AgentConfig, AgentValueEnum};
+use repo_tools::config::{SettingsSchema, SettingsValueEnum};
 
 mod explicit;
 mod input;
 
 pub use explicit::ExplicitSettings;
-use input::{__AgentConfigInputFile, __AgentConfigWeaponCategoriesFile};
-pub use input::{Input, WeaponCategories};
+use input::__SettingsSchemaInputsFile;
+pub use input::{Inputs, WeaponCategories};
 pub use repo_tools::config::{ConfigError, UiValue, clap};
 
 /// Smallest positive speed or sensitivity value accepted for viewer controls.
@@ -36,7 +36,7 @@ const MAX_AUDIO_VOLUME: f32 = 1.0;
 /// present, or from an explicit `--config`/`IGIX_CONFIG` path. A dedicated
 /// command-line option overrides `--set`, which overrides an environment
 /// alias, which overrides the TOML file, which overrides compiled defaults.
-#[derive(Debug, Clone, PartialEq, AgentConfig)]
+#[derive(Debug, Clone, PartialEq, SettingsSchema)]
 #[config(prefix = "IGIX", file = "igix.toml", title = "IGIX", app = "igix")]
 pub struct Settings {
     /// Filesystem paths used by IGIX.
@@ -53,11 +53,7 @@ pub struct Settings {
 
     /// Remappable viewer input bindings owned by IGIX.
     #[config(section)]
-    pub input: Input,
-
-    /// Weapon category input bindings owned by IGIX.
-    #[config(section)]
-    pub weapon_categories: WeaponCategories,
+    pub inputs: Inputs,
 
     /// Debug HUD defaults owned by the viewer.
     #[config(section)]
@@ -77,7 +73,7 @@ pub struct Settings {
 }
 
 /// Filesystem paths used by IGIX.
-#[derive(Debug, Clone, PartialEq, AgentConfig)]
+#[derive(Debug, Clone, PartialEq, SettingsSchema)]
 pub struct Paths {
     /// Directory containing the retail `missions/`, `common/` and data folders.
     ///
@@ -89,7 +85,7 @@ pub struct Paths {
 }
 
 /// Mission selection for the viewer session.
-#[derive(Debug, Clone, PartialEq, AgentConfig)]
+#[derive(Debug, Clone, PartialEq, SettingsSchema)]
 pub struct Viewer {
     /// Mission path relative to `<game-dir>/missions`.
     ///
@@ -109,7 +105,7 @@ pub struct Viewer {
 ///
 /// These values are provisional viewer defaults, not retail parity constants.
 /// They can be tuned through TOML or `--set` and remain subject to playtest.
-#[derive(Debug, Clone, PartialEq, AgentConfig)]
+#[derive(Debug, Clone, PartialEq, SettingsSchema)]
 pub struct Controls {
     /// Base free-fly speed in metres per second.
     ///
@@ -163,7 +159,7 @@ pub struct Controls {
 }
 
 /// Debug HUD defaults owned by the viewer.
-#[derive(Debug, Clone, PartialEq, AgentConfig)]
+#[derive(Debug, Clone, PartialEq, SettingsSchema)]
 pub struct Hud {
     /// Whether the debug HUD is visible when the viewer starts.
     ///
@@ -173,7 +169,7 @@ pub struct Hud {
 }
 
 /// Window presentation defaults owned by the viewer.
-#[derive(Debug, Clone, PartialEq, AgentConfig)]
+#[derive(Debug, Clone, PartialEq, SettingsSchema)]
 pub struct Display {
     /// Initial window width in pixels.
     ///
@@ -203,7 +199,7 @@ pub struct Display {
 }
 
 /// Audio channel defaults owned by the viewer.
-#[derive(Debug, Clone, PartialEq, AgentConfig)]
+#[derive(Debug, Clone, PartialEq, SettingsSchema)]
 pub struct Audio {
     /// Whether speech playback is enabled.
     #[config(default = true)]
@@ -231,7 +227,7 @@ pub struct Audio {
 }
 
 /// Diagnostic output and tracing.
-#[derive(Debug, Clone, PartialEq, AgentConfig)]
+#[derive(Debug, Clone, PartialEq, SettingsSchema)]
 pub struct Diagnostics {
     /// Which trace event groups to record.
     ///
@@ -268,7 +264,7 @@ pub struct Diagnostics {
 }
 
 /// Groups of trace events the trace layer may record.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, AgentValueEnum)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, SettingsValueEnum)]
 pub enum TraceTargets {
     /// Tracing is disabled.
     #[default]

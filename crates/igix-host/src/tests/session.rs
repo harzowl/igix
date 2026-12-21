@@ -137,7 +137,7 @@ fn prepare_applies_configured_input_and_rejects_invalid_tokens() {
     let (world, render) = fixture::world_and_render();
     let mut settings = settings_with_mission("location0/level1");
 
-    settings.input.move_up = "Up".to_owned();
+    settings.inputs.move_up = "Up".to_owned();
 
     let session = ViewerSession::builder()
         .settings(settings)
@@ -160,7 +160,7 @@ fn prepare_applies_configured_input_and_rejects_invalid_tokens() {
     let (invalid_world, invalid_render) = fixture::world_and_render();
     let mut invalid = settings_with_mission("location0/level1");
 
-    invalid.input.fire = "MouseUnknown".to_owned();
+    invalid.inputs.fire = "MouseUnknown".to_owned();
 
     let error = ViewerSession::builder()
         .settings(invalid)
@@ -170,7 +170,7 @@ fn prepare_applies_configured_input_and_rejects_invalid_tokens() {
         .expect_err("invalid configured input");
 
     assert_eq!(error.stage(), igix_core::DiagnosticStage::Settings);
-    assert_eq!(error.input(), "input.fire");
+    assert_eq!(error.input(), "inputs.fire");
     assert!(error.reason().contains("MouseUnknown"));
 }
 
