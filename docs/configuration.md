@@ -244,7 +244,7 @@ input bindings fail before window launch.
 - Override: `--set inputs.weapon_categories.slot_1=<VALUE>`
 - Default: 1
 
-Selects weapon category one.
+Selects the knife.
 
 ### `inputs.weapon_categories.slot_2`
 
@@ -252,7 +252,7 @@ Selects weapon category one.
 - Override: `--set inputs.weapon_categories.slot_2=<VALUE>`
 - Default: 2
 
-Selects weapon category two.
+Cycles pistols.
 
 ### `inputs.weapon_categories.slot_3`
 
@@ -260,7 +260,7 @@ Selects weapon category two.
 - Override: `--set inputs.weapon_categories.slot_3=<VALUE>`
 - Default: 3
 
-Selects weapon category three.
+Cycles submachine guns.
 
 ### `inputs.weapon_categories.slot_4`
 
@@ -268,7 +268,7 @@ Selects weapon category three.
 - Override: `--set inputs.weapon_categories.slot_4=<VALUE>`
 - Default: 4
 
-Selects weapon category four.
+Cycles assault rifles.
 
 ### `inputs.weapon_categories.slot_5`
 
@@ -276,7 +276,7 @@ Selects weapon category four.
 - Override: `--set inputs.weapon_categories.slot_5=<VALUE>`
 - Default: 5
 
-Selects weapon category five.
+Cycles shotguns.
 
 ### `inputs.weapon_categories.slot_6`
 
@@ -284,7 +284,7 @@ Selects weapon category five.
 - Override: `--set inputs.weapon_categories.slot_6=<VALUE>`
 - Default: 6
 
-Selects weapon category six.
+Selects the sniper rifle.
 
 ### `inputs.weapon_categories.slot_7`
 
@@ -292,7 +292,7 @@ Selects weapon category six.
 - Override: `--set inputs.weapon_categories.slot_7=<VALUE>`
 - Default: 7
 
-Selects weapon category seven.
+Cycles grenades.
 
 ### `inputs.weapon_categories.slot_8`
 
@@ -300,7 +300,7 @@ Selects weapon category seven.
 - Override: `--set inputs.weapon_categories.slot_8=<VALUE>`
 - Default: 8
 
-Selects weapon category eight.
+Selects the LAW.
 
 ### `inputs.weapon_categories.slot_9`
 
@@ -308,7 +308,7 @@ Selects weapon category eight.
 - Override: `--set inputs.weapon_categories.slot_9=<VALUE>`
 - Default: 9
 
-Selects weapon category nine.
+Selects the medipack.
 
 ## Hud
 
