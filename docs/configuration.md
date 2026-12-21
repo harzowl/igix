@@ -136,6 +136,174 @@ Whether vertical mouse motion is inverted after profile seeding.
 
 Defaults to false when no profile script exists.
 
+## Input
+
+Remappable viewer input bindings owned by IGIX.
+
+### `input.move_up`
+
+- TOML: `input.move_up`
+- Override: `--set input.move_up=<VALUE>`
+- Default: W
+
+Forward gameplay and free-fly movement.
+
+### `input.move_down`
+
+- TOML: `input.move_down`
+- Override: `--set input.move_down=<VALUE>`
+- Default: S
+
+Backward gameplay and free-fly movement.
+
+### `input.move_left`
+
+- TOML: `input.move_left`
+- Override: `--set input.move_left=<VALUE>`
+- Default: A
+
+Left gameplay and free-fly strafing.
+
+### `input.move_right`
+
+- TOML: `input.move_right`
+- Override: `--set input.move_right=<VALUE>`
+- Default: D
+
+Right gameplay and free-fly strafing.
+
+### `input.jump`
+
+- TOML: `input.jump`
+- Override: `--set input.jump=<VALUE>`
+- Default: Space
+
+Jump or free-fly ascent.
+
+### `input.crouch`
+
+- TOML: `input.crouch`
+- Override: `--set input.crouch=<VALUE>`
+- Default: LeftCtrl,C
+
+Crouch or free-fly descent.
+
+### `input.interact`
+
+- TOML: `input.interact`
+- Override: `--set input.interact=<VALUE>`
+- Default: E
+
+Interaction with the world.
+
+### `input.fire`
+
+- TOML: `input.fire`
+- Override: `--set input.fire=<VALUE>`
+- Default: MouseLeft
+
+Primary weapon fire.
+
+### `input.reload`
+
+- TOML: `input.reload`
+- Override: `--set input.reload=<VALUE>`
+- Default: R
+
+Weapon reload.
+
+### `input.next_weapon`
+
+- TOML: `input.next_weapon`
+- Override: `--set input.next_weapon=<VALUE>`
+- Default: Tab
+
+Selects the next owned weapon.
+
+### `input.prev_weapon`
+
+- TOML: `input.prev_weapon`
+- Override: `--set input.prev_weapon=<VALUE>`
+- Default: O
+
+Selects the previous owned weapon.
+
+## Weapon Categories
+
+Weapon category input bindings owned by IGIX.
+
+### `weapon_categories.slot_1`
+
+- TOML: `weapon_categories.slot_1`
+- Override: `--set weapon_categories.slot_1=<VALUE>`
+- Default: 1
+
+Selects weapon category one.
+
+### `weapon_categories.slot_2`
+
+- TOML: `weapon_categories.slot_2`
+- Override: `--set weapon_categories.slot_2=<VALUE>`
+- Default: 2
+
+Selects weapon category two.
+
+### `weapon_categories.slot_3`
+
+- TOML: `weapon_categories.slot_3`
+- Override: `--set weapon_categories.slot_3=<VALUE>`
+- Default: 3
+
+Selects weapon category three.
+
+### `weapon_categories.slot_4`
+
+- TOML: `weapon_categories.slot_4`
+- Override: `--set weapon_categories.slot_4=<VALUE>`
+- Default: 4
+
+Selects weapon category four.
+
+### `weapon_categories.slot_5`
+
+- TOML: `weapon_categories.slot_5`
+- Override: `--set weapon_categories.slot_5=<VALUE>`
+- Default: 5
+
+Selects weapon category five.
+
+### `weapon_categories.slot_6`
+
+- TOML: `weapon_categories.slot_6`
+- Override: `--set weapon_categories.slot_6=<VALUE>`
+- Default: 6
+
+Selects weapon category six.
+
+### `weapon_categories.slot_7`
+
+- TOML: `weapon_categories.slot_7`
+- Override: `--set weapon_categories.slot_7=<VALUE>`
+- Default: 7
+
+Selects weapon category seven.
+
+### `weapon_categories.slot_8`
+
+- TOML: `weapon_categories.slot_8`
+- Override: `--set weapon_categories.slot_8=<VALUE>`
+- Default: 8
+
+Selects weapon category eight.
+
+### `weapon_categories.slot_9`
+
+- TOML: `weapon_categories.slot_9`
+- Override: `--set weapon_categories.slot_9=<VALUE>`
+- Default: 9
+
+Selects weapon category nine.
+
 ## Hud
 
 Debug HUD defaults owned by the viewer.
