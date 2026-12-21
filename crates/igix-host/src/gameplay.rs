@@ -9,10 +9,10 @@ use igix_gameplay::GameplaySession;
 use igix_gameplay::flow::{CutsceneCameraPose, MissionFlowOutcome};
 use igix_gameplay::player::{CameraPose, CollisionWorld, PlayerInput, WorldVector};
 use igix_render::{
-    AnimTaskOverrideInput, CameraBasis, DynamicObjectOverrides, DynamicTaskOverrides,
-    DynamicTaskPoses, ObjectPlacementOverride, RenderPositionExt,
+    CameraBasis, DynamicObjectOverrides, DynamicTaskOverrides, DynamicTaskPoses,
+    ObjectPlacementOverride, RenderPositionExt,
 };
-use igix_world::{SceneDirection, SceneRotation};
+use igix_world::{SceneDirection, SceneRotation, VehicleControlInput, VehicleRuntime};
 
 use crate::pause::PauseMenuState;
 use crate::runtime::ViewerState;
@@ -79,6 +79,9 @@ pub(crate) struct ViewerGameplay {
 
     /// Stage collision geometry derived from loaded model meshes and terrain.
     pub(crate) collision: CollisionWorld,
+
+    /// Data-driven fixed 30 Hz vehicle and train simulation.
+    pub(crate) vehicles: VehicleRuntime,
 }
 
 impl ViewerGameplay {
@@ -86,6 +89,7 @@ impl ViewerGameplay {
     pub(crate) fn new(
         session: GameplaySession,
         collision: CollisionWorld,
+        vehicles: VehicleRuntime,
         look_sensitivity_degrees: f64,
         mouse_invert: bool,
     ) -> Self {
@@ -97,6 +101,7 @@ impl ViewerGameplay {
             mouse_invert,
             pause: PauseMenuState::new(),
             collision,
+            vehicles,
         };
 
         gameplay.refresh_status();
@@ -296,12 +301,25 @@ fn advance_gameplay_frame(
         let _ = gameplay
             .session
             .advance(delta_seconds, input, &[], &gameplay.collision);
+        let controls = vehicle_controls(&gameplay.session);
+        gameplay
+            .vehicles
+            .step(delta_seconds as f32, &controls, &gameplay.collision);
         gameplay.refresh_status();
     });
 }
 
-/// Publishes animated task parameter streams to the renderer each frame.
-pub(crate) fn sync_anim_task_overrides(
+/// Builds runtime control snapshots from linked AnimTask drives.
+fn vehicle_controls(session: &GameplaySession) -> Vec<VehicleControlInput> {
+    session
+        .anim_task_drives()
+        .iter()
+        .filter_map(VehicleControlInput::from_anim_task_drive)
+        .collect()
+}
+
+/// Publishes runtime-sampled vehicle and train poses to the renderer each frame.
+pub(crate) fn sync_vehicle_overrides(
     gameplay: Option<Res<ViewerGameplay>>,
     mut overrides: ResMut<DynamicTaskOverrides>,
 ) {
@@ -311,22 +329,9 @@ pub(crate) fn sync_anim_task_overrides(
         return;
     };
 
-    let inputs = gameplay
-        .session
-        .anim_task_drives()
-        .into_iter()
-        .filter_map(|drive| {
-            let raw_task_index = drive.target_raw_task_index?;
+    let alpha = gameplay.vehicles.interpolation_alpha();
 
-            Some(AnimTaskOverrideInput {
-                raw_task_index,
-                running: drive.running,
-                parameters: drive.parameters,
-            })
-        })
-        .collect();
-
-    overrides.replace(inputs);
+    overrides.replace(gameplay.vehicles.sample_updates_interpolated(alpha));
 }
 
 /// Publishes scripted door, elevator and visibility overrides to the renderer.
