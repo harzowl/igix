@@ -11,6 +11,7 @@ bon.workspace = true
 bevy = { workspace = true, features = [
   "std",
   "bevy_asset",
+  "bevy_audio",
   "bevy_camera",
   "bevy_color",
   "bevy_core_pipeline",

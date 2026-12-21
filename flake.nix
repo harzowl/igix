@@ -34,11 +34,13 @@
       devShells = forAllSystems (pkgs: {
         default = pkgs.mkShell {
           packages = with pkgs; [
+            alsa-lib
             cargo-deny
             cargo-llvm-cov
             cargo-machete
             cargo-mutants
             cargo-nextest
+            pkg-config
             libx11
             libxcb
             libxcursor
@@ -63,6 +65,7 @@
           shellHook = ''
             export LD_LIBRARY_PATH=${
               pkgs.lib.makeLibraryPath [
+                pkgs.alsa-lib
                 pkgs.libx11
                 pkgs.libxcb
                 pkgs.libxcursor
