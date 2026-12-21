@@ -200,15 +200,12 @@ fn apply_cutscene_shake(transform: &mut Transform, pose: &CutsceneCameraPose, ti
 
 /// Returns one deterministic uniform pseudo-random sample in zero..one.
 fn shake_random(tick: u64, channel: u64) -> f64 {
-    let mut hash = SHAKE_HASH_OFFSET
+    let hash = SHAKE_HASH_OFFSET
         ^ tick.wrapping_mul(SHAKE_HASH_PRIME)
         ^ channel.wrapping_mul(SHAKE_CHANNEL_STEP);
+    let mixed = crate::effect_hash::mix64(hash);
 
-    hash = (hash ^ (hash >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-    hash = (hash ^ (hash >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-    hash ^= hash >> 31;
-
-    (hash >> 11) as f64 / ((1_u64 << 53) as f64)
+    (mixed >> 11) as f64 / ((1_u64 << 53) as f64)
 }
 
 /// Maps keyboard input, handles hotkeys and advances gameplay each frame.

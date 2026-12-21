@@ -1,5 +1,7 @@
 //! Synthetic unit tests for transform math, world assembly, terrain and failures.
 
+mod effect_art;
+
 use igix_core::RenderPosition;
 use igix_mission::OrientationAngles;
 

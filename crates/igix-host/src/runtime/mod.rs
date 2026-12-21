@@ -32,6 +32,7 @@ impl Plugin for ViewerPlugin {
             (startup::initialize_capture, startup::spawn_viewer_scene).chain(),
         );
         app.init_resource::<crate::combat_effects::CombatEffectVisuals>();
+        app.init_resource::<crate::weather_effects::WeatherVisuals>();
         app.init_resource::<crate::audio::HostAudio>();
         app.init_resource::<crate::cutscene_filter::CutsceneFilterAnimation>();
         app.add_systems(
@@ -48,13 +49,14 @@ impl Plugin for ViewerPlugin {
                 crate::cutscene_overlay::update_cutscene_band_label,
                 crate::status_hud::update_status_hud,
                 crate::status_screen_update::update_status_screen,
-                crate::combat_effects::update_combat_effects,
                 crate::character_animation::update_character_animations,
                 crate::object_presentation::update_object_model_variants,
                 crate::view_model::update_player_view_model,
                 crate::gameplay_hud::update_gameplay_hud,
                 crate::pause_ui::update_pause_ui,
                 motion::update_viewer_motion,
+                crate::combat_effects::update_combat_effects,
+                crate::weather_effects::update_weather_effects,
                 motion::update_hud,
             )
                 .chain(),

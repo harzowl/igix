@@ -216,11 +216,23 @@ pub enum EffectDescriptor {
         /// Authored sprite resource selection.
         sprite: EffectSprite,
 
-        /// Sprite frame index.
+        /// Authored sprite frame hint from the effect task.
         frame: usize,
 
-        /// World size in metres.
+        /// Current world size in metres.
         size: f32,
+
+        /// Authored base billboard size in metres.
+        base_size: f32,
+
+        /// Authored per-second billboard size growth factor.
+        size_delta: f32,
+
+        /// Elapsed particle age in 30 Hz ticks for sprite-frame selection.
+        age_ticks: u32,
+
+        /// Total particle lifetime in 30 Hz ticks.
+        life_ticks: u32,
 
         /// Screen rotation angle in radians.
         rotation: f32,

@@ -18,11 +18,7 @@ const ACTOR_HIT_RADIUS: f64 = 0.6;
 const ACTOR_CENTRE_HEIGHT: f64 = 1.0;
 
 /// Engine fallback tracer colour used only when no loaded ammo colour exists.
-const ENGINE_TRACER_FALLBACK_COLOUR: ColorRgb = ColorRgb {
-    red: 1.0,
-    green: 1.0,
-    blue: 1.0,
-};
+const ENGINE_TRACER_FALLBACK_COLOUR: ColorRgb = ColorRgb::WHITE;
 
 /// Engine weapon type code for medipack use actions.
 const WEAPON_TYPE_MEDIPACK: i32 = 6;

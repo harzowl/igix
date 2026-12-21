@@ -12,9 +12,9 @@ use crate::camera::CameraSnapshot;
 
 pub(crate) use build::build_terrain_groups;
 pub(crate) use data::{
-    CloudLayerPlan, DynamicPlacementPlan, ModelBatchPlan, PresentationVariantPlan, SceneAssets,
-    ScenePlan, SkyPlan, TerrainDrawPlan, TerrainRuntimePlan, initial_cloud_uniform,
-    scene_colour_rgb,
+    CloudLayerPlan, DynamicPlacementPlan, EffectArtImagePlan, ModelBatchPlan,
+    PresentationVariantPlan, SceneAssets, ScenePlan, SkyPlan, TerrainDrawPlan, TerrainRuntimePlan,
+    initial_cloud_uniform, scene_colour_rgb,
 };
 pub use data::{HudIconImage, HudSpriteImages};
 pub use stats::RenderStats;
@@ -154,6 +154,10 @@ static RENDER_PROVISIONAL_MARKERS: &[ProvisionalMarker] = &[
     ProvisionalMarker {
         capability: "render.pass_order",
         note: "Merged model batches, camera-sorted sprite triangles and a per-frame frustum/screen-size culling pass reduce draw submissions; depth-bias ordering and transparent tie-breaks between separate batches remain provisional.",
+    },
+    ProvisionalMarker {
+        capability: "render.effect_presentation",
+        note: "Authored LOOP effect sprites, material decals and snow textures decode into display-space GPU images; host billboard cards, oriented impact/decal quads, vertex-coloured tracer ribbons and camera-relative weather batches consume descriptor frame, blend, colour, alpha, traceline and fade fields. Exact retail depth-write and culling policy, cross-emitter transparent ordering, frame-advance timing and traceline depth scaling remain provisional pending maintainer playtest.",
     },
     ProvisionalMarker {
         capability: "render.camera_projection",

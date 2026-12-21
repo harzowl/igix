@@ -1,6 +1,6 @@
 //! Decoded scene textures, texture coordinates and lightmap ramps.
 
-use igix_formats_loop::{LoopTexture, TextureFormat};
+use igix_formats_loop::{LoopTexture, TextureData, TextureFormat};
 use igix_formats_terrain::LightmapChunk;
 
 pub use igix_formats_loop::Rgba8;
@@ -100,8 +100,17 @@ pub(crate) fn decode_loop_texture(
             "texture is not LOOP version 11",
         ));
     };
-    let data = texture.data();
-    let format = data.format();
+
+    scene_texture_from_data(texture.data(), name, logical_input, sampler)
+}
+
+/// Decodes one borrowed LOOP pixel view into a validated display-space texture.
+pub(crate) fn scene_texture_from_data(
+    data: &TextureData<'_>,
+    name: &str,
+    logical_input: &str,
+    sampler: TextureSampler,
+) -> Result<SceneTexture, WorldError> {
     let pixels = data.decode_pixels();
     let expected = usize::from(data.width()) * usize::from(data.height());
 
@@ -119,7 +128,7 @@ pub(crate) fn decode_loop_texture(
         height: u32::from(data.height()),
         pixels,
         sampler,
-        has_alpha: has_explicit_alpha(format),
+        has_alpha: has_explicit_alpha(data.format()),
     })
 }
 

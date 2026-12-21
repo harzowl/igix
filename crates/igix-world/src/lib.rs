@@ -11,6 +11,7 @@
 mod baked_light;
 mod cursor;
 mod dynamics;
+mod effect_art;
 mod error;
 mod geometry;
 mod hud;
@@ -33,6 +34,7 @@ pub use cursor::CursorScene;
 pub use dynamics::{
     AnimationEventDescriptor, CharacterOverride, DynamicPlacementUpdate, SceneDynamics,
 };
+pub use effect_art::{EffectArtScene, EffectSpriteFrameScene, EffectSpriteScene};
 pub use error::{WorldError, WorldErrorKind};
 pub use geometry::{
     AxisAlignedBounds, ProvisionalMarker, SceneDirection, SceneNormal, SceneRotation,

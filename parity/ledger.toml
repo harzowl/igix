@@ -1385,8 +1385,8 @@ tests = [
   { tier = "unit", reference = "crates/igix-host/src/tests/character_animation.rs::selected_ai_clip_rejects_unset_clip_ids" },
   { tier = "unit", reference = "crates/igix-host/src/tests/character_animation.rs::state_clip_prefers_weapon_movement_and_firing_clips" },
   { tier = "unit", reference = "crates/igix-host/src/tests/character_animation.rs::facing_for_yaw_matches_forward_sine_cosine_axes" },
-  { tier = "unit", reference = "crates/igix-host/src/combat_effects.rs::tests::tracer_transform_spans_between_endpoints" },
-  { tier = "unit", reference = "crates/igix-host/src/combat_effects.rs::tests::effect_materials_stay_unlit_and_blended" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/effects.rs::tracer_ribbon_mesh_uses_authored_endpoint_colours_and_alpha" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/effects.rs::authored_fade_modes_select_blend_additive_and_multiply_states" },
 ]
 provisional_notes = [
   "Rotation and root tracks use the 4800 units/second time base, shortest-path quaternion interpolation, Hermite root translation, cyclic wrap or clamped one-shot endpoints, anchored planar root motion with vertical offsets preserved, and interval event collection with render-local offset descriptors; auxiliary rotation blocks are preserved raw for future stereo/tangent blending. Attachments owned by dynamic roots become follower dynamic placements rendering in local batches and composing their initial-relative transform onto the sampled parent transform so vehicle wheels, glass and other parts stay attached during motion; enemy weapon placements instead follow the parent character's sampled hand bone using the same validated clip and animation clock. Characters face model-local -Z along authored or gameplay directions, prefer a stationary animated idle when the authored stand clip is absent, and apply `CharacterAnimationSelection` translation, facing and skeleton-validated clip overrides synced from gameplay. Host state clips use loaded weapon stand, moving and fire_primary ids with script clip fallback; character initial stand clips and patrol leg speeds also come from loaded weapon and locomotion script data; patrol movement follows cyclic graph-node legs selected by descendant walk/run commands and the soldier's bound `AIGraph`; stationary soldiers, gun holders and turrets track the viewer, thrusting vehicles advance along their forward axis, rotating objects integrate angular velocity with linear acceleration, and train consists integrate throttle to maximum speed with per-frame MVTX coupler walking. Render sampling skips skinned character pose and mesh uploads for placements rejected by camera culling while still updating their transforms. Exact retail target selection, collision, event-triggered effects/audio and rail/coupler feel remain provisional.",
@@ -2651,7 +2651,17 @@ implementation = [
   "crates/igix-gameplay/src/host/player_devices.rs",
   "crates/igix-gameplay/src/player/controller.rs",
   "crates/igix-gameplay/src/player/controller/ground.rs",
-  "crates/igix-host/src/combat_effects.rs",
+  "crates/igix-world/src/effect_art.rs",
+  "crates/igix-render/src/effect_art.rs",
+  "crates/igix-render/src/scene/build/images.rs",
+  "crates/igix-render/src/spawn.rs",
+  "crates/igix-host/src/combat_effects/mod.rs",
+  "crates/igix-host/src/combat_effects/geometry.rs",
+  "crates/igix-host/src/combat_effects/parts.rs",
+  "crates/igix-host/src/weather_effects/mod.rs",
+  "crates/igix-host/src/weather_effects/geometry.rs",
+  "crates/igix-host/src/effect_mesh.rs",
+  "crates/igix-host/src/effect_hash.rs",
   "crates/igix-host/src/audio/mod.rs",
 ]
 tests = [
@@ -2671,10 +2681,23 @@ tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/definitions.rs::physics_effect_payload_reads_authored_missile_symbols_sprite_and_sound" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/player_sounds.rs::player_motion_emits_authored_material_footstep_landing_and_rain_sounds" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/cutscene_objects.rs::explode_object_emits_detonation_event_once" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/effects_runtime.rs::descriptor_exposes_frame_growth_timing_colour_and_fade_mode" },
+  { tier = "unit", reference = "crates/igix-world/src/tests/effect_art.rs::loads_effect_sprite_frames_and_snow_texture_from_archives" },
+  { tier = "unit", reference = "crates/igix-world/src/tests/effect_art.rs::missing_effect_archives_return_empty_art_without_failing_world_assembly" },
+  { tier = "unit", reference = "crates/igix-render/src/tests/effect_art.rs::effect_art_images_append_after_scene_textures_and_keep_metadata" },
+  { tier = "unit", reference = "crates/igix-render/src/tests/effect_art.rs::effect_sprite_handles_select_advancing_frames_and_clamp_at_last" },
+  { tier = "unit", reference = "crates/igix-render/src/tests/effect_art.rs::spawn_scene_inserts_uploaded_effect_art_handles" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/effects.rs::sprite_material_uses_authored_colour_alpha_texture_and_frame_uvs" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/effects.rs::billboard_transform_faces_camera_and_applies_screen_rotation_and_size" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/effects.rs::decal_transform_aligns_quad_normal_and_offsets_from_surface" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/effects.rs::weather_geometry_follows_authored_depth_alpha_fade_and_snow_selection" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/effects.rs::weather_geometry_tracks_traceline_depth_and_stops_at_zero_fade" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/effects.rs::weather_camera_world_point_uses_camera_basis_and_frustum_extent" },
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_effects.rs::all_location_missions_load_authored_effect_tasks_and_material_data" },
+  { tier = "corpus", reference = "crates/igix-world/tests/corpus_effects.rs::level1_loads_authored_effect_sprites_material_decals_and_snow_texture" },
 ]
 provisional_notes = [
-  "Smoke, weather, mine-field and shared explodable task fields load from mission QVM data and fail closed when required fields are missing or invalid; material.qvm drives material lookup, hitscan penetration/damage response, QMaterial tints, impact sound/decal/effect selection and footstep/landing/rain sound selection; physics-object effect payloads expose missile smoke sprite/sound tokens. Effect descriptors and host audio requests consume authored values, while host combat visuals retain explicitly labelled primitive fallback geometry and engine fallback constants cover values with no authored QVM mapping (missile/mine blast radius/fragments, tracer life/thickness, weather rendering, decal/sprite art). Full LOOP sprite atlas binding, textured retail effect draw integration and maintainer playtest remain provisional.",
+  "Smoke, weather, mine-field and shared explodable task fields load from mission QVM data and fail closed when required fields are missing or invalid; material.qvm drives material lookup, hitscan penetration/damage response, QMaterial tints, impact sound/decal/effect selection and footstep/landing/rain sound selection; physics-object effect payloads expose missile smoke sprite/sound tokens. Authored LOOP effect sprites, material decals and snow textures decode into display-space images; effect descriptors carry frame hints, sprite growth, age/lifetime, rotation, colour, fade mode and alpha; host presentation renders textured billboard cards, oriented impact/decal quads, vertex-coloured tracer ribbons and camera-relative rain-line/snow-card weather batches from authored traceline, alpha and fade fields. Untextured white-card fallbacks remain explicitly documented for missing-art fixtures, and engine fallback constants cover values with no authored QVM mapping (missile/mine blast radius/fragments, tracer life/thickness, weather distribution constants, decal offsets). Exact retail depth-write/culling policy, cross-emitter transparent ordering, frame-advance timing, traceline depth scaling and maintainer playtest remain provisional.",
 ]
 
 [[capability]]
@@ -2733,7 +2756,13 @@ implementation = [
   "crates/igix-host/src/audio/mixer.rs",
   "crates/igix-host/src/audio/output.rs",
   "crates/igix-host/src/character_animation.rs",
-  "crates/igix-host/src/combat_effects.rs",
+  "crates/igix-host/src/combat_effects/mod.rs",
+  "crates/igix-host/src/combat_effects/geometry.rs",
+  "crates/igix-host/src/combat_effects/parts.rs",
+  "crates/igix-host/src/weather_effects/mod.rs",
+  "crates/igix-host/src/weather_effects/geometry.rs",
+  "crates/igix-host/src/effect_mesh.rs",
+  "crates/igix-host/src/effect_hash.rs",
   "crates/igix-host/src/cutscene_filter.rs",
   "crates/igix-host/src/cutscene_overlay.rs",
   "crates/igix-host/src/cutscene_overlay_metrics.rs",
@@ -2774,7 +2803,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_audio.rs::all_location_missions_cutscene_audio_definitions_resolve_samples" },
 ]
 provisional_notes = [
-  "The Bevy host integration supplies the session resource, per-frame real-delta input/camera/player/flow/effect updates with immediate render camera pose, captured left-mouse primary fire plus R reload, Tab/O cycle and 1-9 weapon-category selection from loaded mission/player definitions, live free-fly camera pose synchronization for HUD/F2, transformed model and terrain triangle collision geometry while skipping enemy weapon placements, live object model variant selection sync, raw-soldier-task-indexed enemy position/facing/weapon-animation selection sync, transient combat effect entity presentation using descriptor-driven tints/scales over explicitly labelled primitive fallbacks and host spatial audio requests for material impacts, explosions, footsteps, landings and active rain, QVM filter mode/colour/noise-driven cutscene filter shader/render passes: multiplicative band blocks (5% display-height alternating gradient/solid regions with 2-pixel rows and CAMERA N label), alpha-blended line filters with 1-pixel 4-pixel-step scanlines plus exact reference PRNG streak table (three-word generator, 1-pixel random grey segments up to 50 px, spacing/thickness/alpha from authored Noise), alpha-blended handicam scanlines with corner brackets/timecode using the embedded Arimo font sized from its metrics to fit the reference 117x20 handicam font box and anchored at the reference 90%/80% fractions, letterbox/binocular overlay and localized subtitle presentation, AnimTask-driven dynamic vehicle/train renderer overrides, scripted door/elevator poses and object visibility overrides, scripted menu-enable pause gating, host spatial audio/music PCM output with silent fallback, retry, manifest next-mission chaining and mission AI QVM script execution; release build, ignored corpus suite and headless Sway launch smoke were verified; textured retail effect art, weather-line rendering, muzzle flash, view-model recoil, direct platform audio-device output, production menu/music screen runtime, exact band-filter texel darkening PRNG sequence, handicam battery sprite/glyph font, and maintainer playtest remain provisional.",
+  "The Bevy host integration supplies the session resource, per-frame real-delta input/camera/player/flow/effect updates with immediate render camera pose, captured left-mouse primary fire plus R reload, Tab/O cycle and 1-9 weapon-category selection from loaded mission/player definitions, live free-fly camera pose synchronization for HUD/F2, transformed model and terrain triangle collision geometry while skipping enemy weapon placements, live object model variant selection sync, raw-soldier-task-indexed enemy position/facing/weapon-animation selection sync, transient combat effect presentation through authored effect sprite frames, material decals, texture-tinted billboard cards, oriented decal quads, vertex-coloured tracer ribbons, camera-relative rain-line/snow-card weather batches and host spatial audio requests for material impacts, explosions, footsteps, landings and active rain, QVM filter mode/colour/noise-driven cutscene filter shader/render passes: multiplicative band blocks (5% display-height alternating gradient/solid regions with 2-pixel rows and CAMERA N label), alpha-blended line filters with 1-pixel 4-pixel-step scanlines plus exact reference PRNG streak table (three-word generator, 1-pixel random grey segments up to 50 px, spacing/thickness/alpha from authored Noise), alpha-blended handicam scanlines with corner brackets/timecode using the embedded Arimo font sized from its metrics to fit the reference 117x20 handicam font box and anchored at the reference 90%/80% fractions, letterbox/binocular overlay and localized subtitle presentation, AnimTask-driven dynamic vehicle/train renderer overrides, scripted door/elevator poses and object visibility overrides, scripted menu-enable pause gating, host spatial audio/music PCM output with silent fallback, retry, manifest next-mission chaining and mission AI QVM script execution; release build, ignored corpus suite and headless Sway launch smoke were verified; exact effect blend/depth ordering and frame timing, muzzle flash, view-model recoil, direct platform audio-device output, production menu/music screen runtime, exact band-filter texel darkening PRNG sequence, handicam battery sprite/glyph font, and maintainer playtest remain provisional.",
 ]
 
 [[capability]]

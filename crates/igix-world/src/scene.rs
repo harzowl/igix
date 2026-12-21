@@ -176,6 +176,9 @@ pub struct WorldScene {
 
     /// Decoded first-person hand and weapon view-model meshes.
     pub view_model: crate::ViewModelScene,
+
+    /// Decoded authored effect sprites, decals and snow art.
+    pub effect_art: crate::EffectArtScene,
 }
 
 impl WorldScene {
@@ -231,6 +234,9 @@ struct WorldSceneAssembly {
 
     /// First-person view-model meshes.
     view_model: crate::ViewModelScene,
+
+    /// Decoded authored effect art.
+    effect_art: crate::EffectArtScene,
 }
 
 /// Finalizes HUD, statistics and owned scene fields from assembled parts.
@@ -246,6 +252,7 @@ fn assemble_scene(root: &DataRoot, mission: &MissionData, parts: WorldSceneAssem
         lighting,
         dynamics,
         view_model,
+        effect_art,
     } = parts;
     let (hud, cursor) = crate::hud::load_scene_overlays(root);
     let presentation_objects = models.presentation_objects.clone();
@@ -279,6 +286,7 @@ fn assemble_scene(root: &DataRoot, mission: &MissionData, parts: WorldSceneAssem
         presentation_objects,
         cursor,
         view_model,
+        effect_art,
     }
 }
 
@@ -326,9 +334,7 @@ pub fn build_world(root: &DataRoot, mission: &MissionData) -> Result<WorldScene,
     let level_path = &mission.manifest.level_resource_path;
     let (origin_raw, origin_engine, mut spawn) = build_spawn(mission)?;
     let (lighting, sky) = (build_lighting(mission), build_sky(mission, &store)?);
-    let magic = igix_mission::load_magic_object_config(root)
-        .map_err(|error| WorldError::from_mission(&error))?;
-    let gameplay_definitions = igix_gameplay::definitions::load_gameplay_definitions(root).ok();
+    let (magic, gameplay_definitions, effect_art) = crate::effect_art::load_world_extras(root)?;
     let (mut models, view_model, lightmaps) = load_world_models(
         mission,
         &store,
@@ -377,6 +383,7 @@ pub fn build_world(root: &DataRoot, mission: &MissionData) -> Result<WorldScene,
             lighting,
             dynamics,
             view_model,
+            effect_art,
         },
     ))
 }

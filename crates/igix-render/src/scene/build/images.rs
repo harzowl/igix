@@ -4,6 +4,7 @@ use bevy::image::Image;
 use igix_world::{Rgba8, SceneTexture, TextureSampler, WorldScene};
 
 use crate::image::{texture_to_image, texture_to_image_with_max_mip_levels, white_image};
+use crate::scene::data::{EffectArtImagePlan, EffectDecalImagePlan, EffectSpriteImagePlan};
 
 /// Horizontal atlas width for packed object lightmap pages.
 const OBJECT_LIGHTMAP_ATLAS_WIDTH: u32 = 1024;
@@ -62,15 +63,22 @@ pub(crate) struct TextureTable {
 
     /// Global image index of the first sky cloud texture.
     sky_base: usize,
+
+    /// Uploaded effect art image indices and frame metadata.
+    effect_art: EffectArtImagePlan,
 }
 
 impl TextureTable {
     /// Converts all scene texture families into display-space images.
     pub(crate) fn build(world: &WorldScene) -> Self {
+        let effect_image_count = world.effect_art.sprites.len()
+            + world.effect_art.decals.len()
+            + usize::from(world.effect_art.snow.is_some());
         let total = 3
             + world.terrain_textures.len()
             + world.lightmap_textures.len()
-            + world.sky.textures.len();
+            + world.sky.textures.len()
+            + effect_image_count;
         let mut images = Vec::with_capacity(total);
 
         images.push(white_image());
@@ -122,6 +130,8 @@ impl TextureTable {
             ATLAS_MIP_LEVELS,
         ));
 
+        let effect_art = append_effect_art(&mut images, world);
+
         Self {
             images,
             model_atlas: model_atlas_index,
@@ -131,6 +141,7 @@ impl TextureTable {
             terrain_base,
             lightmap_base,
             sky_base,
+            effect_art,
         }
     }
 
@@ -179,6 +190,11 @@ impl TextureTable {
         self.sky_base + index
     }
 
+    /// Returns the uploaded effect art plan with global image indices.
+    pub(crate) fn effect_art(&self) -> EffectArtImagePlan {
+        self.effect_art.clone()
+    }
+
     /// Returns the number of images including the white fallback and atlases.
     pub(crate) fn len(&self) -> usize {
         self.images.len()
@@ -187,6 +203,49 @@ impl TextureTable {
     /// Consumes the table and returns the upload-ready image list.
     pub(crate) fn into_images(self) -> Vec<Image> {
         self.images
+    }
+}
+
+/// Appends decoded effect sprites, decals and snow textures to the image table.
+fn append_effect_art(images: &mut Vec<Image>, world: &WorldScene) -> EffectArtImagePlan {
+    let mut sprites = Vec::with_capacity(world.effect_art.sprites.len());
+
+    for sprite in &world.effect_art.sprites {
+        let image_index = images.len();
+
+        images.push(texture_to_image_with_max_mip_levels(&sprite.texture, 1));
+
+        sprites.push(EffectSpriteImagePlan {
+            file_name: sprite.file_name.clone(),
+            image_index,
+            frames: sprite.frames.clone(),
+        });
+    }
+
+    let mut decals = Vec::with_capacity(world.effect_art.decals.len());
+
+    for decal in &world.effect_art.decals {
+        let image_index = images.len();
+
+        images.push(texture_to_image(decal));
+        decals.push(EffectDecalImagePlan {
+            name: decal.name.clone(),
+            image_index,
+        });
+    }
+
+    let snow = world.effect_art.snow.as_ref().map(|texture| {
+        let image_index = images.len();
+
+        images.push(texture_to_image(texture));
+
+        image_index
+    });
+
+    EffectArtImagePlan {
+        sprites,
+        decals,
+        snow,
     }
 }
 

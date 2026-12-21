@@ -61,6 +61,15 @@ pub struct ColorRgb {
     pub blue: f32,
 }
 
+impl ColorRgb {
+    /// Opaque white display-space colour used as a neutral effect tint.
+    pub const WHITE: Self = Self {
+        red: 1.0,
+        green: 1.0,
+        blue: 1.0,
+    };
+}
+
 /// Common raw-task location metadata carried by every typed projection.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TaskHeader {

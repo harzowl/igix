@@ -5,7 +5,8 @@ use bevy::math::{Vec3, Vec4};
 use bevy::mesh::Mesh;
 use igix_core::RenderPosition;
 use igix_world::{
-    MaterialDrawState, SceneColor, SceneDynamics, SceneTransform, TerrainPassStates, TerrainSource,
+    EffectSpriteFrameScene, MaterialDrawState, SceneColor, SceneDynamics, SceneTransform,
+    TerrainPassStates, TerrainSource,
 };
 
 use crate::material::{CloudUniform, ModelLighting, TerrainFog};
@@ -87,6 +88,45 @@ pub(crate) struct ScenePlan {
 
     /// Camera-relative first-person hand and weapon batches.
     pub view_model: ViewModelPlan,
+
+    /// Uploaded effect sprite and weather art indices.
+    pub effect_art: EffectArtImagePlan,
+}
+
+/// Planned effect sprite frames and decal image table indices.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct EffectArtImagePlan {
+    /// Uploaded effect sprite atlases in world effect-art order.
+    pub sprites: Vec<EffectSpriteImagePlan>,
+
+    /// Uploaded material decal textures.
+    pub decals: Vec<EffectDecalImagePlan>,
+
+    /// Global image index of the optional snow weather texture.
+    pub snow: Option<usize>,
+}
+
+/// One uploaded effect sprite atlas and its authored frame metadata.
+#[derive(Debug, Clone)]
+pub(crate) struct EffectSpriteImagePlan {
+    /// Sprite resource file name such as `smoke1.spr`.
+    pub file_name: String,
+
+    /// Global image index of the uploaded sprite atlas.
+    pub image_index: usize,
+
+    /// Authored frame rectangles and timing metadata.
+    pub frames: Vec<EffectSpriteFrameScene>,
+}
+
+/// One uploaded material decal texture and its authored resource name.
+#[derive(Debug, Clone)]
+pub(crate) struct EffectDecalImagePlan {
+    /// Authored decal resource name such as `bullethole_concrete.tex`.
+    pub name: String,
+
+    /// Global image index of the uploaded decal texture.
+    pub image_index: usize,
 }
 
 /// Camera-relative view-model variants rendered after world geometry.
