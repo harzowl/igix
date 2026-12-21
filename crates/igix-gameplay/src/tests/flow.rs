@@ -394,7 +394,11 @@ fn command_runtime() -> MissionFlowRuntime {
     let data = igix_mission::MissionData::extract(&command_flow_calls()).expect("mission data");
     let projected = MissionGameplayData::project(&data).expect("projected");
 
-    MissionFlowRuntime::from_mission(&data, &projected).expect("runtime")
+    MissionFlowRuntime::builder()
+        .data(&data)
+        .projected(&projected)
+        .build()
+        .expect("runtime")
 }
 
 #[test]

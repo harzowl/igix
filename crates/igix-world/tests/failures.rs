@@ -6,11 +6,11 @@ use igix_core::{DiagnosticStage, MissionPath};
 use igix_mission::{MissionData, ObjectPosition};
 use igix_test_support::fixtures::FixtureFile;
 use igix_test_support::{IlffArchiveEntry, build_ilff_archive};
-use igix_world::{WorldErrorKind, WorldScene};
+use igix_world::WorldErrorKind;
 
 fn build_error_kind(files: &[FixtureFile], mission: &MissionData) -> WorldErrorKind {
     let (temp, root) = support::data::write_case(files);
-    let kind = WorldScene::build(&root, mission)
+    let kind = support::scene(&root, mission)
         .expect_err("world assembly should fail")
         .kind();
 
@@ -21,7 +21,7 @@ fn build_error_kind(files: &[FixtureFile], mission: &MissionData) -> WorldErrorK
 
 fn build_error(files: &[FixtureFile], mission: &MissionData) -> igix_world::WorldError {
     let (temp, root) = support::data::write_case(files);
-    let error = WorldScene::build(&root, mission).expect_err("world assembly should fail");
+    let error = support::scene(&root, mission).expect_err("world assembly should fail");
 
     drop(temp);
 
@@ -115,7 +115,7 @@ fn unreferenced_tile_maps_do_not_reject_out_of_range_texture_indices() {
     mission.terrain.tile_maps.push(unused);
 
     let (temp, root) = support::data::write_case(&files);
-    let scene = WorldScene::build(&root, &mission).expect("unused tile map is ignored");
+    let scene = support::scene(&root, &mission).expect("unused tile map is ignored");
 
     assert_eq!(scene.terrain.tile_maps.len(), 2);
     drop(temp);
@@ -227,7 +227,7 @@ fn malformed_model_terrain_and_skinned_model_fail_with_format_or_scene_kind() {
 fn load_world_reports_missing_mission_script_as_mission_failure() {
     let (temp, root) = support::data::write_case(&support::data::default_files());
     let mission_path = MissionPath::parse("location0/level1").expect("mission path");
-    let error = WorldScene::load(&root, &mission_path).expect_err("missing mission.qvm");
+    let error = support::scene_from_path(&root, &mission_path).expect_err("missing mission.qvm");
 
     assert_eq!(error.kind(), WorldErrorKind::Mission);
     assert_eq!(error.input(), "missions/location0/level1/mission.qvm");

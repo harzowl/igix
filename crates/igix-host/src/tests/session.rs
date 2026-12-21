@@ -31,7 +31,12 @@ fn prepare_wires_settings_into_window_camera_hud_and_hints() {
     settings.display.height = 900;
     settings.display.vsync = false;
 
-    let session = ViewerSession::prepare(settings, &world, render).expect("valid session");
+    let session = ViewerSession::builder()
+        .settings(settings)
+        .world(&world)
+        .render_scene(render)
+        .build()
+        .expect("valid session");
     let window = session.window_config();
     let text = session.initial_hud_text();
 
@@ -56,7 +61,11 @@ fn prepare_wires_settings_into_window_camera_hud_and_hints() {
 #[test]
 fn default_window_config_is_resizable_1280x720_vsync_with_mission_title() {
     let (world, render) = fixture::world_and_render();
-    let session = ViewerSession::prepare(settings_with_mission("location0/level1"), &world, render)
+    let session = ViewerSession::builder()
+        .settings(settings_with_mission("location0/level1"))
+        .world(&world)
+        .render_scene(render)
+        .build()
         .expect("valid session");
     let config = session.window_config();
     let window = config.to_bevy_window();
@@ -75,8 +84,12 @@ fn default_window_config_is_resizable_1280x720_vsync_with_mission_title() {
     disabled.display.vsync = false;
 
     let (second_world, second_render) = fixture::world_and_render();
-    let no_vsync =
-        ViewerSession::prepare(disabled, &second_world, second_render).expect("valid session");
+    let no_vsync = ViewerSession::builder()
+        .settings(disabled)
+        .world(&second_world)
+        .render_scene(second_render)
+        .build()
+        .expect("valid session");
 
     assert_eq!(
         no_vsync.window_config().to_bevy_window().present_mode,
@@ -88,7 +101,11 @@ fn default_window_config_is_resizable_1280x720_vsync_with_mission_title() {
 fn prepare_rejects_invalid_settings_before_window_or_state() {
     let (world, render) = fixture::world_and_render();
     let mut invalid_mission = settings_with_mission("../level1");
-    let error = ViewerSession::prepare(invalid_mission.clone(), &world, render.clone())
+    let error = ViewerSession::builder()
+        .settings(invalid_mission.clone())
+        .world(&world)
+        .render_scene(render.clone())
+        .build()
         .expect_err("invalid mission");
 
     assert_eq!(error.stage(), igix_core::DiagnosticStage::Settings);
@@ -98,7 +115,12 @@ fn prepare_rejects_invalid_settings_before_window_or_state() {
     invalid_mission.viewer.mission = "location0/level1".to_owned();
     invalid_mission.controls.move_speed = 0.0;
 
-    let error = ViewerSession::prepare(invalid_mission, &world, render).expect_err("invalid speed");
+    let error = ViewerSession::builder()
+        .settings(invalid_mission)
+        .world(&world)
+        .render_scene(render)
+        .build()
+        .expect_err("invalid speed");
 
     assert_eq!(error.stage(), igix_core::DiagnosticStage::Settings);
     assert_eq!(error.input(), "controls.move_speed");

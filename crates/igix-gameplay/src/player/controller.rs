@@ -52,7 +52,7 @@ const FALL_GRAVITY_METRES_PER_SECOND_SQUARED: f64 =
 const ENGINE_FOOTSTEP_DISTANCE_METRES: f64 = 1.6;
 
 /// Deterministic first-person player controller.
-#[derive(Debug)]
+#[derive(Debug, bon::Builder)]
 pub struct PlayerController {
     /// Feet world position in metres.
     pub(super) position: WorldVector,
@@ -61,84 +61,75 @@ pub struct PlayerController {
     pub(super) yaw_degrees: f64,
 
     /// Vertical look pitch in degrees.
+    #[builder(skip = 0.0)]
     pub(super) pitch_degrees: f64,
 
     /// Vertical velocity component in metres per second.
+    #[builder(skip = 0.0)]
     vertical_velocity: f64,
 
     /// Persistent horizontal velocity in metres per second while airborne.
+    #[builder(skip = WorldVector::ZERO)]
     air_velocity: WorldVector,
 
     /// Previous tick jump input for edge-triggered jumping.
+    #[builder(skip = false)]
     jump_held: bool,
 
     /// Whether feet touch ground support.
+    #[builder(skip = true)]
     on_ground: bool,
 
     /// Collision material identifier under the grounded feet, or `-1` when unknown.
+    #[builder(skip = -1)]
     ground_material: i16,
 
     /// Distance accumulated toward the next grounded footstep.
+    #[builder(skip = 0.0)]
     step_distance: f64,
 
     /// Monotonic grounded step counter selecting material footstep slots.
+    #[builder(skip = 0)]
     step_counter: u64,
 
     /// Pending footstep and landing events for the active frame.
+    #[builder(skip = Vec::new())]
     pending_motion_events: Vec<PlayerMotionEvent>,
 
     /// Body stance derived from crouch input and ground contact.
+    #[builder(skip = PlayerStance::Standing)]
     pub(super) stance: PlayerStance,
 
     /// Current health value in game units clamped to zero through max health.
+    #[builder(skip = 1.0)]
     pub(super) health: f32,
 
     /// Maximum health value used to clamp damage and healing.
+    #[builder(skip = 1.0)]
     pub(super) max_health: f32,
 
     /// Whether gameplay is paused for free-fly/debug.
+    #[builder(skip = false)]
     pub(super) paused: bool,
 
     /// Optional mounted stationary-gun view state.
+    #[builder(skip = None)]
     pub(super) gun_view: Option<StationaryGunView>,
 
     /// Active interaction target being held.
+    #[builder(skip = None)]
     pub(super) active_target: Option<InteractionTarget>,
 
     /// Accumulated interaction hold seconds.
+    #[builder(skip = 0.0)]
     pub(super) progress_seconds: f64,
 
     /// Cached frame for paused state returns.
+    #[builder(skip = None)]
     pub(super) paused_frame: Option<PlayerFrame>,
 }
 
 impl PlayerController {
-    /// Creates a player at spawn position and yaw with full health.
-    #[must_use]
-    pub fn new(position: WorldVector, yaw_degrees: f64) -> Self {
-        Self {
-            position,
-            yaw_degrees,
-            pitch_degrees: 0.0,
-            vertical_velocity: 0.0,
-            air_velocity: WorldVector::ZERO,
-            jump_held: false,
-            on_ground: true,
-            ground_material: -1,
-            step_distance: 0.0,
-            step_counter: 0,
-            pending_motion_events: Vec::new(),
-            stance: PlayerStance::Standing,
-            health: 1.0,
-            max_health: 1.0,
-            paused: false,
-            gun_view: None,
-            active_target: None,
-            progress_seconds: 0.0,
-            paused_frame: None,
-        }
-    }
-
     /// Applies look input deltas and clamps pitch to the retail limit.
     pub fn look(&mut self, yaw_delta: f64, pitch_delta: f64) {
         self.yaw_degrees = (self.yaw_degrees + yaw_delta).rem_euclid(360.0);

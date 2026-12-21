@@ -149,9 +149,11 @@ fn spawn_weather_batch(
     texture: Handle<bevy::image::Image>,
     assets: &mut WeatherDrawContext<'_, '_>,
 ) -> SpawnedWeather {
-    let material_handle = assets
-        .materials
-        .add(weather_material(texture).with_sort_bias(weather_sort_bias()));
+    let mut material = weather_material(texture);
+
+    material.set_sort_bias(weather_sort_bias());
+
+    let material_handle = assets.materials.add(material);
     let mut meshes: HashMap<usize, Handle<Mesh>> = HashMap::new();
     let mut mesh_handles = Vec::new();
     let mut entities = Vec::with_capacity(batch.cells.len());

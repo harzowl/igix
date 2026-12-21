@@ -214,7 +214,13 @@ mod tests {
         let root = DataRoot::open(corpus_root()).expect("open corpus root");
         let spawn = WorldVector::ZERO;
 
-        GameplaySession::load(&root, &mission_path, spawn, 0.0).expect("level session")
+        GameplaySession::builder()
+            .root(&root)
+            .mission_path(&mission_path)
+            .spawn_position(spawn)
+            .spawn_yaw(0.0)
+            .build()
+            .expect("level session")
     }
 
     /// Finds one pickup matching a kind predicate.
@@ -275,8 +281,10 @@ mod tests {
             pickup.kind == PickupKind::Weapon { weapon_id: uzi_id }
         });
 
-        session.player =
-            PlayerController::new(pickup.position.offset_by(WorldVector::vertical(2.0)), 0.0);
+        session.player = PlayerController::builder()
+            .position(pickup.position.offset_by(WorldVector::vertical(2.0)))
+            .yaw_degrees(0.0)
+            .build();
         session.collect_pickups().expect("out-of-range pickup");
         assert!(!session.player_combat.owns_weapon(uzi_id));
         assert_eq!(
@@ -286,7 +294,10 @@ mod tests {
             Some(false)
         );
 
-        session.player = PlayerController::new(pickup.position, 0.0);
+        session.player = PlayerController::builder()
+            .position(pickup.position)
+            .yaw_degrees(0.0)
+            .build();
         session.collect_pickups().expect("collect weapon");
         assert!(session.player_combat.owns_weapon(uzi_id));
         assert_eq!(
@@ -320,7 +331,10 @@ mod tests {
         };
         let before = reserve(&session, ammo_id);
 
-        session.player = PlayerController::new(pickup.position, 0.0);
+        session.player = PlayerController::builder()
+            .position(pickup.position)
+            .yaw_degrees(0.0)
+            .build();
         session.collect_pickups().expect("collect ammo");
         assert_eq!(reserve(&session, ammo_id), before + amount);
         assert_eq!(
@@ -366,7 +380,10 @@ mod tests {
             .ammo_id;
         let before = reserve(&session, ammo_id);
 
-        session.player = PlayerController::new(matching.position, 0.0);
+        session.player = PlayerController::builder()
+            .position(matching.position)
+            .yaw_degrees(0.0)
+            .build();
         session.collect_pickups().expect("collect grenade pickups");
 
         let added = weapon.rounds_per_clip.max(0) * (stacked as i32 - 1);

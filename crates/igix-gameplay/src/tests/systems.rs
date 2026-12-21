@@ -1,11 +1,12 @@
 //! Animation, combat, AI, vehicle, effect and audio runtime tests.
 
+use super::fixtures::agent_at;
 use crate::definitions::{TaskTypeRef, WeaponAnimations, WeaponDefinition};
 use crate::player::WorldVector;
 use crate::systems::evaluate_curve;
 use crate::systems::{
-    ACTION_CHANNEL_COUNT, AiAgent, AiAgentState, AiCombatConfig, AiEvent, AiPerception,
-    AnimationRuntime, AudioMixer, Combatant, Inventory, Mechanism, MechanismKind, MechanismState,
+    ACTION_CHANNEL_COUNT, AiAgentState, AiCombatConfig, AiEvent, AiPerception, AnimationRuntime,
+    AudioMixer, Combatant, Inventory, Mechanism, MechanismKind, MechanismState,
     PerceptionCandidate, StationaryGunMount, StreamRing, TrainConsist, TurretMount, VehicleBody,
     VehicleKind, VoiceRequest, WeaponRuntime,
 };
@@ -104,7 +105,11 @@ fn animation_channels_blend_and_mechanisms_interpolate() {
     assert_eq!(events, vec![42]);
     assert_eq!(animation.channels[3].clip_id, -1);
 
-    let mut door = Mechanism::new(7, MechanismKind::Door, 0.5);
+    let mut door = Mechanism::builder()
+        .task_id(7)
+        .kind(MechanismKind::Door)
+        .step_delta(0.5)
+        .build();
 
     door.trigger(true);
     assert_eq!(door.step(), 0.5);
@@ -171,7 +176,7 @@ fn weapon_runtime_keeps_negative_clip_unlimited() {
 
 #[test]
 fn ai_perception_team_filter_patrol_and_events_transition() {
-    let mut agent = AiAgent::new(1, 1, WorldVector::ZERO, 0.0, sample_perception());
+    let mut agent = agent_at(1, 1, WorldVector::ZERO, 0.0, sample_perception());
     let friendly = PerceptionCandidate {
         id: 2,
         team: 1,
@@ -203,7 +208,11 @@ fn ai_perception_team_filter_patrol_and_events_transition() {
 
 #[test]
 fn vehicles_trains_turrets_and_gun_mount_step() {
-    let mut car = VehicleBody::new(VehicleKind::Car, WorldVector::ZERO, 0.0);
+    let mut car = VehicleBody::builder()
+        .kind(VehicleKind::Car)
+        .position(WorldVector::ZERO)
+        .yaw_degrees(0.0)
+        .build();
 
     for _ in 0..30 {
         car.step(1.0, 0.0);
@@ -212,7 +221,12 @@ fn vehicles_trains_turrets_and_gun_mount_step() {
     assert!(car.position.z > 1.0);
 
     let path = vec![WorldVector::ZERO, WorldVector::horizontal(100.0, 0.0)];
-    let mut train = TrainConsist::place(&path, 20.0, 2, 5.0);
+    let mut train = TrainConsist::builder()
+        .path(&path)
+        .track_position(20.0)
+        .car_count(2)
+        .spacing(5.0)
+        .build();
 
     assert_eq!(train.car_positions[0], WorldVector::horizontal(20.0, 0.0));
     train.advance(&path, 10.0, 2);
@@ -288,7 +302,12 @@ fn audio_mixer_enforces_voice_pool_and_spatial_math() {
 
 #[test]
 fn stream_ring_prefills_ninety_percent_and_rewinds_loop() {
-    let mut ring = StreamRing::new(22_050, 1, true).expect("stream ring");
+    let mut ring = StreamRing::builder()
+        .sample_rate(22_050)
+        .channels(1)
+        .looping(true)
+        .build()
+        .expect("stream ring");
 
     assert_eq!(ring.capacity_frames, 88_200);
     assert_eq!(ring.prefill_frames, 79_380);
@@ -307,7 +326,7 @@ fn stream_ring_prefills_ninety_percent_and_rewinds_loop() {
 
 #[test]
 fn ai_firing_cadence_uses_authored_sequence_and_shot_delays() {
-    let mut agent = AiAgent::new(1, 1, WorldVector::ZERO, 0.0, sample_perception());
+    let mut agent = agent_at(1, 1, WorldVector::ZERO, 0.0, sample_perception());
 
     agent.state = AiAgentState::Engage;
     agent.ready_to_fire = true;
@@ -346,7 +365,7 @@ fn ai_firing_cadence_uses_authored_sequence_and_shot_delays() {
 
 #[test]
 fn ai_agent_damage_accumulates_health_and_enters_dead_state() {
-    let mut agent = AiAgent::new(7, 2, WorldVector::ZERO, 0.0, sample_perception());
+    let mut agent = agent_at(7, 2, WorldVector::ZERO, 0.0, sample_perception());
 
     assert_eq!(agent.health, 1.0);
     assert!(!agent.apply_damage(0.3));

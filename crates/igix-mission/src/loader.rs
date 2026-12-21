@@ -7,12 +7,14 @@ use crate::error::{MissionError, MissionErrorKind};
 use crate::extractor::{MissionData, MissionManifest, ScriptTaskCatalog};
 use crate::script::MissionRuntime;
 
+#[bon::bon]
 impl MissionData {
     /// Loads the mission bootstrap scripts and builds typed mission data.
     ///
     /// Runs `mission.qvm`, resolves the confirmed level path, then runs
     /// `objects.qvm` and `terrain/terrain.qvm` through native bootstrap bindings
     /// that update typed mission data directly.
+    #[builder(start_fn = builder, finish_fn = build)]
     pub fn load(root: &DataRoot, mission: &MissionPath) -> Result<Self, MissionError> {
         let mission_script = format!("missions/{mission}/mission.qvm");
         let mut runtime =
@@ -46,8 +48,10 @@ impl MissionData {
     }
 }
 
+#[bon::bon]
 impl MissionManifest {
     /// Parses only the `DefineMission` manifest from in-memory mission script bytes.
+    #[builder(start_fn = builder, finish_fn = build)]
     pub fn parse_script(logical_path: &str, bytes: &[u8]) -> Result<Self, MissionError> {
         let mut runtime =
             MissionRuntime::new().map_err(|error| MissionError::from_bootstrap(&error))?;
@@ -64,8 +68,10 @@ impl MissionManifest {
     }
 }
 
+#[bon::bon]
 impl ScriptTaskCatalog {
     /// Loads declaration/task metadata from one generic task QVM script.
+    #[builder(start_fn = builder, finish_fn = build)]
     pub fn load(root: &DataRoot, logical_path: &str) -> Result<Self, MissionError> {
         let mut runtime =
             MissionRuntime::new().map_err(|error| MissionError::from_bootstrap(&error))?;

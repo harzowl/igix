@@ -12,7 +12,7 @@ use support::{approx, approx_position};
 #[test]
 fn synthetic_world_carries_sky_lighting_and_terrain_inputs() {
     let (_temp, root, mission) = support::write_default_case();
-    let scene = WorldScene::build(&root, &mission).expect("synthetic world assembles");
+    let scene = support::scene(&root, &mission).expect("synthetic world assembles");
 
     assert_sky(&scene);
     assert_lighting(&scene);
@@ -32,7 +32,7 @@ fn synthetic_world_accepts_missing_optional_height_grid() {
     mission.height_maps.clear();
 
     let (temp, root) = support::data::write_case(&files);
-    let scene = WorldScene::build(&root, &mission).expect("world without height grid");
+    let scene = support::scene(&root, &mission).expect("world without height grid");
 
     assert!(scene.terrain.height_maps.is_empty());
     assert_eq!(scene.stats.terrain_height_map_count, 0);
@@ -244,7 +244,7 @@ fn synthetic_world_skips_terminal_cells_at_or_before_depth_six() {
     files[index].bytes = control;
 
     let (temp, root) = support::data::write_case(&files);
-    let scene = WorldScene::build(&root, &support::default_mission()).expect("shallow world");
+    let scene = support::scene(&root, &support::default_mission()).expect("shallow world");
 
     assert!(scene.terrain.mesh_groups.is_empty());
     assert_eq!(scene.stats.terrain_mesh_group_count, 0);
@@ -267,7 +267,7 @@ fn synthetic_world_samples_modifier_floor_cell() {
     );
 
     let (temp, data_root) = support::data::write_case(&files);
-    let scene = WorldScene::build(&data_root, &support::default_mission()).expect("floor world");
+    let scene = support::scene(&data_root, &support::default_mission()).expect("floor world");
 
     assert_eq!(scene.terrain.mesh_groups.len(), 4);
 
@@ -295,7 +295,7 @@ fn synthetic_world_skips_empty_primary_models_and_resolves_legacy_s_prefix() {
     mission.buildings[0].model = "sprop".to_owned();
     mission.rigid_objects[0].model = String::new();
 
-    let scene = WorldScene::build(&root, &mission).expect("legacy alias and empty placeholder");
+    let scene = support::scene(&root, &mission).expect("legacy alias and empty placeholder");
 
     assert!(
         !scene
@@ -333,7 +333,7 @@ fn synthetic_world_treats_legacy_44_byte_control_table_as_empty_terrain() {
     let (temp, root) = support::data::write_case(&files);
     let mission = support::default_mission();
     let scene =
-        WorldScene::build(&root, &mission).expect("legacy control table loads as empty terrain");
+        support::scene(&root, &mission).expect("legacy control table loads as empty terrain");
 
     assert!(scene.terrain.cells.is_empty());
     assert!(scene.terrain.mesh_groups.is_empty());

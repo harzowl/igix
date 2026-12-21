@@ -142,7 +142,10 @@ fn conditional_sound_requires_all_declared_fields() {
     );
     let data = mission_data();
     let projected = MissionGameplayData { tasks: vec![task] };
-    let error = MissionFlowRuntime::from_mission(&data, &projected)
+    let error = MissionFlowRuntime::builder()
+        .data(&data)
+        .projected(&projected)
+        .build()
         .expect_err("missing sound fields must fail closed");
 
     assert!(error.reason().contains("Position"), "{}", error.reason());

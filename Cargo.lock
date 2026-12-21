@@ -1672,6 +1672,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "bon"
+version = "3.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7ed3b5bb051fa6dea4d3c76a53381fc77e0db320d30da832cdd1d5c1257b2206"
+dependencies = [
+ "bon-macros",
+]
+
+[[package]]
+name = "bon-macros"
+version = "3.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7b8a07831e6b0d9038b116b052b6534bfb96d7a2363c77dcb3a141368bec7b42"
+dependencies = [
+ "darling",
+ "ident_case",
+ "prettyplease",
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
 name = "bumpalo"
 version = "3.20.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1992,6 +2015,40 @@ name = "cursor-icon"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f27ae1dd37df86211c42e150270f82743308803d90a6f6e6651cd730d5e1732f"
+
+[[package]]
+name = "darling"
+version = "0.24.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ed17f5901b6630b993ca003def43f2f8ef4014fc13b047b57aad617ff32bc2ec"
+dependencies = [
+ "darling_core",
+ "darling_macro",
+]
+
+[[package]]
+name = "darling_core"
+version = "0.24.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6837e2cf7485aaae18f86181d2f0e9a7ed297a025e220aeabf63fdebd3a2ddff"
+dependencies = [
+ "ident_case",
+ "proc-macro2",
+ "quote",
+ "strsim",
+ "syn 3.0.10",
+]
+
+[[package]]
+name = "darling_macro"
+version = "0.24.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2ac7135c3ef02b2f7833bbeb1be5ba7f966dcde8a87c6b87f65a778d71a02785"
+dependencies = [
+ "darling_core",
+ "quote",
+ "syn 3.0.10",
+]
 
 [[package]]
 name = "deranged"
@@ -2658,6 +2715,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "913a7d294ad056474749152107309fdee3ec17d2482d1ab70fdc61a81c64b9a3"
 
 [[package]]
+name = "ident_case"
+version = "1.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b9e0384b61958566e926dc50660321d12159025e767c18e043daf26b70104c39"
+
+[[package]]
 name = "igix"
 version = "0.1.0"
 dependencies = [
@@ -2702,6 +2765,9 @@ dependencies = [
 [[package]]
 name = "igix-core"
 version = "0.1.0"
+dependencies = [
+ "bon",
+]
 
 [[package]]
 name = "igix-formats-ilff"
@@ -2767,6 +2833,7 @@ dependencies = [
 name = "igix-gameplay"
 version = "0.1.0"
 dependencies = [
+ "bon",
  "igix-assets",
  "igix-core",
  "igix-formats-ilff",
@@ -2785,6 +2852,7 @@ name = "igix-host"
 version = "0.1.0"
 dependencies = [
  "bevy",
+ "bon",
  "igix-core",
  "igix-formats-ilsf",
  "igix-gameplay",
@@ -2806,6 +2874,7 @@ dependencies = [
 name = "igix-mission"
 version = "0.1.0"
 dependencies = [
+ "bon",
  "igix-assets",
  "igix-core",
  "igix-formats-qvm",
@@ -2829,6 +2898,7 @@ dependencies = [
 name = "igix-qvm"
 version = "0.1.0"
 dependencies = [
+ "bon",
  "igix-core",
  "igix-formats-qvm",
  "igix-test-support",
@@ -2839,6 +2909,7 @@ name = "igix-render"
 version = "0.1.0"
 dependencies = [
  "bevy",
+ "bon",
  "igix-assets",
  "igix-core",
  "igix-mission",
@@ -2863,6 +2934,7 @@ dependencies = [
 name = "igix-task"
 version = "0.1.0"
 dependencies = [
+ "bon",
  "igix-formats-qvm",
  "igix-qvm",
  "igix-test-support",
@@ -2871,11 +2943,15 @@ dependencies = [
 [[package]]
 name = "igix-test-support"
 version = "0.1.0"
+dependencies = [
+ "bon",
+]
 
 [[package]]
 name = "igix-world"
 version = "0.1.0"
 dependencies = [
+ "bon",
  "igix-assets",
  "igix-core",
  "igix-formats-ilff",
@@ -3938,6 +4014,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e8cf8e6a8aa66ce33f63993ffc4ea4271eb5b0530a9002db8455ea6050c77bfa"
 
 [[package]]
+name = "prettyplease"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2bfe0f4c752e450fc2faf62654f1c134747922825d5b04ca717b8874f41a40c0"
+dependencies = [
+ "proc-macro2",
+ "syn 3.0.10",
+]
+
+[[package]]
 name = "proc-macro-crate"
 version = "3.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4144,6 +4230,7 @@ dependencies = [
 name = "repo-tools"
 version = "0.1.0"
 dependencies = [
+ "bon",
  "clap",
  "etcetera",
  "repo-tools-derive",

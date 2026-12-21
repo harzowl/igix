@@ -138,10 +138,12 @@ impl SceneDynamics {
                 PlacementBehavior::Turret { behavior } => {
                     Some(placement.sample_turret(behavior, viewer))
                 }
-                PlacementBehavior::Scripted => Some(DynamicPlacementUpdate::transform_only(
-                    placement.placement_index,
-                    placement.initial,
-                )),
+                PlacementBehavior::Scripted => Some(
+                    DynamicPlacementUpdate::builder()
+                        .placement_index(placement.placement_index)
+                        .transform(placement.initial)
+                        .build(),
+                ),
                 PlacementBehavior::Train
                 | PlacementBehavior::Attachment { .. }
                 | PlacementBehavior::CharacterWeapon { .. } => None,
@@ -176,7 +178,10 @@ impl SceneDynamics {
         }
 
         if !(sample.keep)(placement.placement_index, transform) {
-            return DynamicPlacementUpdate::transform_only(placement.placement_index, transform);
+            return DynamicPlacementUpdate::builder()
+                .placement_index(placement.placement_index)
+                .transform(transform)
+                .build();
         }
 
         let set = self.animation_sets.get(character.skeleton_index);

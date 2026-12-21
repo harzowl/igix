@@ -22,6 +22,7 @@ mod object_lightmap;
 mod raw_math;
 mod scene;
 mod scene_markers;
+mod scene_mission;
 mod sky;
 mod spawn;
 mod sprites;
@@ -55,6 +56,7 @@ pub use model::{
     PresentationObjectPlacement,
 };
 pub use scene::{WorldScene, WorldStats};
+pub use scene_mission::WorldSceneMission;
 pub use sky::{SkyCloudLayer, SkyScene};
 pub use spawn::PlayerSpawn;
 pub use terrain::{

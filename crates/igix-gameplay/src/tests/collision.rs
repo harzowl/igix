@@ -1,9 +1,8 @@
 //! Triangle collision world, retail sweep and terrain-ground tests.
 
+use super::fixtures::player_at;
 use super::player::{forward_input, general, locomotion};
-use crate::player::{
-    CollisionBox, CollisionTriangle, CollisionWorld, PlayerController, WorldVector,
-};
+use crate::player::{CollisionBox, CollisionTriangle, CollisionWorld, WorldVector};
 
 fn floor_world() -> CollisionWorld {
     CollisionWorld::from_boxes(&[CollisionBox {
@@ -32,7 +31,7 @@ fn collision_world_uses_triangle_gap_instead_of_bounding_box() {
     walls.extend(vertical_wall(1.0, 0.6, 3.0));
     world.add_triangles(walls);
 
-    let mut through_gap = PlayerController::new(WorldVector::ZERO, 90.0);
+    let mut through_gap = player_at(WorldVector::ZERO, 90.0);
 
     for _ in 0..60 {
         through_gap.step(&forward_input(), &general(), &locomotion(), &[], &world);
@@ -40,7 +39,7 @@ fn collision_world_uses_triangle_gap_instead_of_bounding_box() {
 
     assert!(through_gap.position().x > 2.0);
 
-    let mut blocked = PlayerController::new(WorldVector::horizontal(0.0, 1.0), 90.0);
+    let mut blocked = player_at(WorldVector::horizontal(0.0, 1.0), 90.0);
 
     for _ in 0..60 {
         blocked.step(&forward_input(), &general(), &locomotion(), &[], &world);
@@ -56,7 +55,7 @@ fn sweep_slides_along_wall_at_retail_skin_distance() {
 
     world.add_triangles(wall);
 
-    let mut player = PlayerController::new(WorldVector::ZERO, 45.0);
+    let mut player = player_at(WorldVector::ZERO, 45.0);
 
     for _ in 0..30 {
         player.step(&forward_input(), &general(), &locomotion(), &[], &world);
@@ -77,7 +76,7 @@ fn ground_probe_follows_sloped_terrain_triangles() {
         CollisionTriangle::new(low_left, low_right, high_right),
         CollisionTriangle::new(low_left, high_right, high_left),
     ]);
-    let mut player = PlayerController::new(WorldVector::ZERO, 90.0);
+    let mut player = player_at(WorldVector::ZERO, 90.0);
 
     for _ in 0..30 {
         player.step(&forward_input(), &general(), &locomotion(), &[], &world);

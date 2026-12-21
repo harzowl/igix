@@ -168,8 +168,10 @@ pub struct GameplaySession {
     footstep_counter: u64,
 }
 
+#[bon::bon]
 impl GameplaySession {
     /// Loads definitions, mission scripts, flow, player and AI state from data.
+    #[builder(start_fn = builder, finish_fn = build)]
     pub fn load(
         root: &DataRoot,
         mission_path: &MissionPath,
@@ -177,11 +179,17 @@ impl GameplaySession {
         spawn_yaw: f64,
     ) -> Result<Self, GameplayError> {
         let definitions = GameplayDefinitions::load(root)?;
-        let mission = MissionData::load(root, mission_path)
+        let mission = MissionData::builder()
+            .root(root)
+            .mission(mission_path)
+            .build()
             .map_err(|error| GameplayError::from_mission(&error))?;
         let difficulty = active_difficulty(root)?;
         let language = active_language(root)?;
-        let messages = MessageCatalog::load(root, &language)?;
+        let messages = MessageCatalog::builder()
+            .root(root)
+            .language(&language)
+            .build()?;
         let mission_sounds =
             load_mission_sound_definitions(root, &mission.manifest.level_resource_path)?;
         let sound_bank = SoundSampleBank::load(root, &mission.manifest.level_resource_path)?;
@@ -389,7 +397,10 @@ impl GameplaySession {
         self.flow.restart();
         self.last_cutscene_deletions = 0;
 
-        self.player = PlayerController::new(self.spawn_position, self.spawn_yaw);
+        self.player = PlayerController::builder()
+            .position(self.spawn_position)
+            .yaw_degrees(self.spawn_yaw)
+            .build();
         self.reset_transient_runtime();
         self.ai = mission_ai_agents(
             &self.mission,

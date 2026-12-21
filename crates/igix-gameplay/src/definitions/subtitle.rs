@@ -112,8 +112,10 @@ impl SubtitleDefinitionBindings for DefinitionRuntime {
     }
 }
 
+#[bon::bon]
 impl MovieSubtitleCatalog {
     /// Loads one intro/outro subtitle definition script by logical path.
+    #[builder(start_fn = builder, finish_fn = build)]
     pub fn load(root: &DataRoot, logical_path: &str) -> Result<Self, GameplayError> {
         load_definition_file(root, logical_path, |state| {
             std::mem::take(&mut state.subtitles)

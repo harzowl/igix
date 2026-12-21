@@ -145,7 +145,12 @@ pub(super) fn session_with_objects(
 
     let (temp, root) = write_root(&files);
     let mission = igix_core::MissionPath::parse("location0/level1").expect("valid mission path");
-    let result = GameplaySession::load(&root, &mission, WorldVector::ZERO, 0.0);
+    let result = GameplaySession::builder()
+        .root(&root)
+        .mission_path(&mission)
+        .spawn_position(WorldVector::ZERO)
+        .spawn_yaw(0.0)
+        .build();
 
     (temp, root, result)
 }
@@ -274,7 +279,12 @@ fn loader_reports_missing_definition_scripts_as_asset_errors() {
 fn gameplay_session_loads_and_steps_synthetic_mission() {
     let (_temp, root) = write_root(&root_files());
     let mission = igix_core::MissionPath::parse("location0/level1").expect("valid mission path");
-    let mut session = GameplaySession::load(&root, &mission, WorldVector::ZERO, 0.0)
+    let mut session = GameplaySession::builder()
+        .root(&root)
+        .mission_path(&mission)
+        .spawn_position(WorldVector::ZERO)
+        .spawn_yaw(0.0)
+        .build()
         .expect("load gameplay session");
     let frame = session
         .step(

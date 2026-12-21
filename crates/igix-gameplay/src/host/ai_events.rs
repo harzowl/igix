@@ -52,22 +52,12 @@ impl GameplaySession {
 
 #[cfg(test)]
 mod tests {
-    use igix_test_support::corpus_root;
-
-    use crate::player::WorldVector;
     use crate::systems::AiAgentState;
-
-    use crate::GameplaySession;
-    use igix_assets::DataRoot;
-    use igix_core::MissionPath;
 
     #[test]
     #[ignore = "requires IGIX_CORPUS_DIR"]
     fn retail_level14_ai_scripts_apply_invulnerability_to_agents() {
-        let root = DataRoot::open(corpus_root()).expect("open corpus root");
-        let mission = MissionPath::parse("location0/level14").expect("mission path");
-        let mut session = GameplaySession::load(&root, &mission, WorldVector::ZERO, 0.0)
-            .expect("level14 session");
+        let mut session = crate::tests::fixtures::corpus_session("location0/level14");
         let index = (0..session.mission().human_ai.len())
             .find(|index| {
                 session

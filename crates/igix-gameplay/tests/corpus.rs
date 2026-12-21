@@ -16,7 +16,7 @@ use igix_gameplay::systems::{
     AiScriptEventType, verify_ai_script_file, verify_ai_scripts_with_globals,
     verify_common_ai_scripts,
 };
-use igix_mission::{MagicObjectDefinition, MissionData, ScriptTaskCatalog};
+use igix_mission::{MagicObjectDefinition, ScriptTaskCatalog};
 use igix_test_support::{CorpusFiles, corpus_root};
 
 mod support;
@@ -126,9 +126,7 @@ fn player_locomotion_uses_retail_root_motion_in_all_directions() {
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn level1_mission_gameplay_projection_preserves_all_tasks() {
-    let root = DataRoot::open(corpus_root()).expect("open corpus root");
-    let mission = MissionPath::parse("location0/level1").expect("mission path");
-    let data = MissionData::load(&root, &mission).expect("load mission");
+    let data = support::corpus_mission("location0/level1");
     let projected = MissionGameplayData::project(&data).expect("project gameplay");
 
     assert_eq!(projected.tasks.len(), data.raw_tasks.len());
@@ -143,12 +141,8 @@ fn level1_mission_gameplay_projection_preserves_all_tasks() {
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn level1_gameplay_session_builds_and_steps() {
-    let data_root = DataRoot::open(corpus_root()).expect("open corpus root");
-    let mission_path = MissionPath::parse("location0/level1").expect("mission path");
-    let spawn_point = WorldVector::horizontal(1.0, 2.0);
     let mut gameplay =
-        igix_gameplay::GameplaySession::load(&data_root, &mission_path, spawn_point, 45.0)
-            .expect("load gameplay session");
+        support::corpus_session("location0/level1", WorldVector::horizontal(1.0, 2.0), 45.0);
 
     assert_eq!(gameplay.tick(), 0);
 
@@ -200,11 +194,8 @@ fn dispatch_all_agent_events(
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn level1_ai_scripts_dispatch_every_event_type() {
-    let data_root = DataRoot::open(corpus_root()).expect("open corpus root");
-    let mission_path = MissionPath::parse("location0/level1").expect("mission path");
-    let spawn = WorldVector::horizontal(1.0, 2.0);
-    let mut gameplay = GameplaySession::load(&data_root, &mission_path, spawn, 45.0)
-        .expect("load gameplay session");
+    let mut gameplay =
+        support::corpus_session("location0/level1", WorldVector::horizontal(1.0, 2.0), 45.0);
     let total_actions = dispatch_all_agent_events(&mut gameplay, &all_ai_events());
 
     assert!(total_actions > 0, "retail AI scripts must queue actions");
@@ -248,13 +239,12 @@ fn all_location_missions_load_and_dispatch_ai_events() {
 
     for level in 1..=14 {
         let mission_path = MissionPath::parse(&format!("location0/level{level}")).expect("path");
-        let mut gameplay = GameplaySession::load(
+        let mut gameplay = support::session_at(
             &data_root,
             &mission_path,
             WorldVector::horizontal(1.0, 2.0),
             45.0,
-        )
-        .unwrap_or_else(|error| panic!("level{level}: {error}"));
+        );
 
         gameplay
             .step(&PlayerInput::default(), &[], &CollisionWorld::default())
@@ -307,10 +297,18 @@ fn verify_config_and_task_scripts(
             MagicObjectDefinition::load_script(root, path).expect("load magic object script");
             handled.insert(path.clone());
         } else if path.starts_with("menusystem/") || path == "lod.qvm" {
-            ScriptTaskCatalog::load(root, path).expect("load task script");
+            ScriptTaskCatalog::builder()
+                .root(root)
+                .logical_path(path)
+                .build()
+                .expect("load task script");
             handled.insert(path.clone());
         } else if path.starts_with("screens/") {
-            let catalog = MovieSubtitleCatalog::load(root, path).expect("load movie subtitles");
+            let catalog = MovieSubtitleCatalog::builder()
+                .root(root)
+                .logical_path(path)
+                .build()
+                .expect("load movie subtitles");
             assert!(!catalog.texts.is_empty(), "{path}");
             handled.insert(path.clone());
         }
@@ -324,7 +322,11 @@ fn verify_common_ai_files(root: &DataRoot, paths: &[String], handled: &mut BTree
         }
 
         if path == "common/ai/settings.qvm" {
-            ScriptTaskCatalog::load(root, path).expect("load AI settings task script");
+            ScriptTaskCatalog::builder()
+                .root(root)
+                .logical_path(path)
+                .build()
+                .expect("load AI settings task script");
         } else {
             verify_ai_script_file(root, path).expect("verify common AI script");
         }
@@ -337,7 +339,7 @@ fn verify_mission_scripts(root: &DataRoot, paths: &[String], handled: &mut BTree
     for level in 1..=14 {
         let mission_rel = format!("location0/level{level}");
         let mission_path = MissionPath::parse(&mission_rel).expect("mission path");
-        let mission = MissionData::load(root, &mission_path).unwrap_or_else(|error| {
+        let mission = support::load_mission(root, &mission_path).unwrap_or_else(|error| {
             panic!("{mission_rel}: {error}");
         });
         let prefix = format!("missions/{mission_rel}/");
@@ -419,12 +421,7 @@ fn every_shipped_qvm_script_resolves_native_calls() {
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn retail_missions_update_object_task_state() {
-    let root = DataRoot::open(corpus_root()).expect("open corpus root");
-    let level1 = MissionData::load(
-        &root,
-        &MissionPath::parse("location0/level1").expect("mission path"),
-    )
-    .expect("load level1");
+    let level1 = support::corpus_mission("location0/level1");
     let mut runtime = MissionFlowRuntime::load(&level1).expect("level1 flow");
 
     assert!(!script_flag(&runtime, "Switch_94.isOn"));
@@ -448,11 +445,7 @@ fn retail_missions_update_object_task_state() {
     assert!(!script_flag(&runtime, "Terminal_501.isHackedThisTick"));
     assert_eq!(script_integer(&runtime, "LevelTimer_95.nTick"), 2);
 
-    let level11 = MissionData::load(
-        &root,
-        &MissionPath::parse("location0/level11").expect("mission path"),
-    )
-    .expect("load level11");
+    let level11 = support::corpus_mission("location0/level11");
     let mut runtime = MissionFlowRuntime::load(&level11).expect("level11 flow");
 
     runtime.step().expect("level11 step");

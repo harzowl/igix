@@ -51,12 +51,19 @@ impl MissionSetup {
         difficulty: &str,
     ) -> Result<Self, GameplayError> {
         let flow = MissionFlowRuntime::load(mission)?;
-        let player = PlayerController::new(spawn_position, spawn_yaw);
+        let player = PlayerController::builder()
+            .position(spawn_position)
+            .yaw_degrees(spawn_yaw)
+            .build();
         let last_camera = player.camera_pose(&CollisionWorld::default());
         let navigation = NavigationGraph::from_mission(mission);
         let mut ai = mission_ai_agents(mission, spawn_position, spawn_yaw, definitions, difficulty);
-        let mut ai_scripts =
-            AiScriptRuntime::load_with_globals(root, mission_rel, mission, flow.globals_handle())?;
+        let mut ai_scripts = AiScriptRuntime::builder()
+            .root(root)
+            .mission_rel(mission_rel)
+            .mission(mission)
+            .globals(flow.globals_handle())
+            .build()?;
 
         let ai_task_targets = AiTaskTargets::from_mission(mission);
 
@@ -120,7 +127,10 @@ pub(super) fn find_mission_path(
                 continue;
             };
 
-            if let Ok(manifest) = MissionManifest::parse_script("mission.qvm", &bytes)
+            if let Ok(manifest) = MissionManifest::builder()
+                .logical_path("mission.qvm")
+                .bytes(&bytes)
+                .build()
                 && manifest.mission_id == target_id
             {
                 return Ok(Some(format!("{location}/{level}")));

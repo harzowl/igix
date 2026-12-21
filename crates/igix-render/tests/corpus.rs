@@ -10,7 +10,11 @@ fn level1_world() -> WorldScene {
     let data_root = DataRoot::open(corpus_root()).expect("retail data root opens");
     let mission_path = MissionPath::parse("location0/level1").expect("mission path parses");
 
-    WorldScene::load(&data_root, &mission_path).expect("level1 static world loads")
+    WorldScene::builder()
+        .root(&data_root)
+        .mission(&mission_path)
+        .build()
+        .expect("level1 static world loads")
 }
 
 #[test]

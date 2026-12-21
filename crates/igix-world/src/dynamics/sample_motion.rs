@@ -138,7 +138,10 @@ impl DynamicPlacement {
         transform.translation.x += vehicle.forward_x * distance;
         transform.translation.z += vehicle.forward_z * distance;
 
-        DynamicPlacementUpdate::transform_only(self.placement_index, transform)
+        DynamicPlacementUpdate::builder()
+            .placement_index(self.placement_index)
+            .transform(transform)
+            .build()
     }
 
     /// Computes rotating-object orientation from angular velocity and acceleration.
@@ -155,13 +158,18 @@ impl DynamicPlacement {
         });
         let rotation = self.initial.rotation.combined(delta);
 
-        DynamicPlacementUpdate::transform_only(
-            self.placement_index,
-            SceneTransform {
+        self.update_for_rotation(rotation)
+    }
+
+    /// Builds one placement update keeping the initial translation and facing.
+    fn update_for_rotation(&self, rotation: SceneRotation) -> DynamicPlacementUpdate {
+        DynamicPlacementUpdate::builder()
+            .placement_index(self.placement_index)
+            .transform(SceneTransform {
                 translation: self.initial.translation,
                 rotation,
-            },
-        )
+            })
+            .build()
     }
 }
 
@@ -209,13 +217,7 @@ impl DynamicPlacement {
             rotation = turn.combined(self.initial.rotation);
         }
 
-        DynamicPlacementUpdate::transform_only(
-            self.placement_index,
-            SceneTransform {
-                translation: self.initial.translation,
-                rotation,
-            },
-        )
+        self.update_for_rotation(rotation)
     }
 }
 
@@ -246,10 +248,12 @@ impl SceneDynamics {
             {
                 let _ = sample.raw_task_index;
 
-                updates.push(DynamicPlacementUpdate::transform_only(
-                    placement_index,
-                    sample.transform,
-                ));
+                updates.push(
+                    DynamicPlacementUpdate::builder()
+                        .placement_index(placement_index)
+                        .transform(sample.transform)
+                        .build(),
+                );
             }
         }
     }

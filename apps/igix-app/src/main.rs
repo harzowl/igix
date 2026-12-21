@@ -122,7 +122,7 @@ fn prepare_viewer(settings: Settings) -> Result<ViewerSession, BoundaryDiagnosti
     let mission = validate_settings(&settings)?;
     let root = DataRoot::open(&settings.paths.game_dir).map_err(|error| error.diagnostic())?;
     let world = tracing::info_span!("load_world")
-        .in_scope(|| WorldScene::load(&root, &mission))
+        .in_scope(|| WorldScene::builder().root(&root).mission(&mission).build())
         .map_err(|error| error.diagnostic())?;
     let render_scene =
         tracing::info_span!("build_render_scene").in_scope(|| RenderSceneData::from_world(&world));
@@ -130,12 +130,24 @@ fn prepare_viewer(settings: Settings) -> Result<ViewerSession, BoundaryDiagnosti
     let spawn = WorldVector::new(f64::from(feet.x), f64::from(feet.y), f64::from(feet.z));
     let spawn_yaw = f64::from(world.spawn.camera_yaw).to_degrees();
     let gameplay = tracing::info_span!("load_gameplay")
-        .in_scope(|| GameplaySession::load(&root, &mission, spawn, spawn_yaw))
+        .in_scope(|| {
+            GameplaySession::builder()
+                .root(&root)
+                .mission_path(&mission)
+                .spawn_position(spawn)
+                .spawn_yaw(spawn_yaw)
+                .build()
+        })
         .map_err(|error| error.diagnostic())?;
 
     tracing::info_span!("prepare_host_session")
         .in_scope(|| {
-            ViewerSession::prepare_with_gameplay(settings, &world, render_scene, Some(gameplay))
+            ViewerSession::builder()
+                .settings(settings)
+                .world(&world)
+                .render_scene(render_scene)
+                .gameplay(gameplay)
+                .build()
         })
         .map_err(|error| error.diagnostic().clone())
 }
@@ -143,15 +155,19 @@ fn prepare_viewer(settings: Settings) -> Result<ViewerSession, BoundaryDiagnosti
 /// Validates settings values and the mission path before data access.
 fn validate_settings(settings: &Settings) -> Result<MissionPath, BoundaryDiagnostic> {
     settings.validate_viewer_values().map_err(|error| {
-        BoundaryDiagnostic::new(DiagnosticStage::Settings, error.field(), error.reason())
+        BoundaryDiagnostic::builder()
+            .stage(DiagnosticStage::Settings)
+            .input(error.field())
+            .reason(error.reason())
+            .build()
     })?;
 
     MissionPath::parse(&settings.viewer.mission).map_err(|error| {
-        BoundaryDiagnostic::new(
-            DiagnosticStage::Settings,
-            "viewer.mission",
-            error.to_string(),
-        )
+        BoundaryDiagnostic::builder()
+            .stage(DiagnosticStage::Settings)
+            .input("viewer.mission")
+            .reason(error.to_string())
+            .build()
     })
 }
 

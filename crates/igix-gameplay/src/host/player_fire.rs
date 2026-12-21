@@ -148,15 +148,15 @@ impl GameplaySession {
 
         for degrees in angles_degrees {
             let direction = rotate_y(camera.direction, degrees.to_radians());
-            let outcome = HitOutcome::fire(
-                camera.position,
-                direction,
-                range,
-                weapon,
-                &targets,
-                world,
-                &materials,
-            );
+            let outcome = HitOutcome::builder()
+                .origin(camera.position)
+                .direction(direction)
+                .range(range)
+                .weapon(weapon)
+                .targets(&targets)
+                .world(world)
+                .materials(&materials)
+                .build();
 
             if outcome.target.is_none() && !outcome.world_hit {
                 continue;

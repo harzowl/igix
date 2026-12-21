@@ -17,6 +17,7 @@ pub struct MessageCatalog {
     entries: BTreeMap<String, String>,
 }
 
+#[bon::bon]
 impl MessageCatalog {
     /// Creates an empty catalog for roots without a messages resource.
     #[must_use]
@@ -25,6 +26,7 @@ impl MessageCatalog {
     }
 
     /// Loads the configured locale message table, falling back to English.
+    #[builder(start_fn = builder, finish_fn = build)]
     pub fn load(root: &DataRoot, language: &str) -> Result<Self, GameplayError> {
         let candidates = locale_candidate_paths(language);
 

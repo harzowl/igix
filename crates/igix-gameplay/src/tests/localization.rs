@@ -32,13 +32,21 @@ fn message_catalog_loads_configured_locale_and_falls_back_to_english() {
     fs::write(root.join("language/german/messages.res"), german).expect("german write");
 
     let data_root = DataRoot::open(root).expect("data root");
-    let german = MessageCatalog::load(&data_root, "GERMAN").expect("german catalog");
+    let german = MessageCatalog::builder()
+        .root(&data_root)
+        .language("GERMAN")
+        .build()
+        .expect("german catalog");
 
     assert_eq!(german.get("M1_CUT_01"), Some("Deutsche Zeile"));
     assert_eq!(german.len(), 1);
     assert!(!german.is_empty());
 
-    let fallback = MessageCatalog::load(&data_root, "FRENCH").expect("fallback catalog");
+    let fallback = MessageCatalog::builder()
+        .root(&data_root)
+        .language("FRENCH")
+        .build()
+        .expect("fallback catalog");
 
     assert_eq!(fallback.get("M1_CUT_01"), Some("English line"));
 }

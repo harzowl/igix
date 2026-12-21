@@ -19,7 +19,7 @@ pub enum VehicleKind {
 }
 
 /// Simple deterministic vehicle body state.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, bon::Builder)]
 pub struct VehicleBody {
     /// Vehicle family.
     pub kind: VehicleKind,
@@ -30,30 +30,20 @@ pub struct VehicleBody {
     /// Facing yaw in degrees.
     pub yaw_degrees: f64,
 
-    /// Forward speed in metres per second.
+    /// Forward speed in metres per second. Defaults to `0.0`.
+    #[builder(default = 0.0)]
     pub speed: f64,
 
-    /// Throttle command in 0..=1.
+    /// Throttle command in 0..=1. Defaults to `0.0`.
+    #[builder(default = 0.0)]
     pub throttle: f64,
 
-    /// Vertical velocity in metres per second.
+    /// Vertical velocity in metres per second. Defaults to `0.0`.
+    #[builder(default = 0.0)]
     pub vertical_speed: f64,
 }
 
 impl VehicleBody {
-    /// Creates a stationary vehicle body.
-    #[must_use]
-    pub fn new(kind: VehicleKind, position: WorldVector, yaw_degrees: f64) -> Self {
-        Self {
-            kind,
-            position,
-            yaw_degrees,
-            speed: 0.0,
-            throttle: 0.0,
-            vertical_speed: 0.0,
-        }
-    }
-
     /// Advances kinematic motion one 30 Hz tick from scripted controls.
     pub fn step(&mut self, throttle: f64, vertical_throttle: f64) {
         let dt = 1.0 / 30.0;
@@ -92,9 +82,11 @@ pub struct TrainConsist {
     pub car_spacing: f64,
 }
 
+#[bon::bon]
 impl TrainConsist {
     /// Places car positions along a polyline from one track position.
     #[must_use]
+    #[builder(start_fn = builder, finish_fn = build)]
     pub fn place(
         path: &[WorldVector],
         track_position: f64,

@@ -55,24 +55,19 @@ pub(super) fn put_be32(target: &mut Vec<u8>, value: u32) {
 }
 
 /// One logical fixture path paired with its synthetic file contents.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, bon::Builder)]
 pub struct FixtureFile {
     /// Logical path relative to the data root.
+    #[builder(into)]
     pub path: String,
 
     /// Synthetic file bytes written at the logical path.
     pub bytes: Vec<u8>,
 }
 
-impl FixtureFile {
-    /// Creates one fixture file from its logical path and contents.
-    #[must_use]
-    pub fn new(path: impl Into<String>, bytes: Vec<u8>) -> Self {
-        Self {
-            path: path.into(),
-            bytes,
-        }
-    }
+/// Creates one fixture file from a logical path and synthetic bytes.
+fn fixture(path: impl Into<String>, bytes: Vec<u8>) -> FixtureFile {
+    FixtureFile::builder().path(path).bytes(bytes).build()
 }
 
 /// Builds the complete synthetic data-root file map for world tests.
@@ -106,13 +101,13 @@ pub fn synthetic_world_files() -> Vec<FixtureFile> {
         },
     );
     let mut files = vec![
-        FixtureFile::new(MODEL_PATH, model_archive),
-        FixtureFile::new(TEXTURE_PATH, texture_archive),
-        FixtureFile::new(COMMON_MODEL_PATH, build_ilff_archive(&[])),
-        FixtureFile::new(COMMON_TEXTURE_PATH, build_ilff_archive(&[])),
-        FixtureFile::new("missions/location0/level1/level1.mtp", level_mtp),
-        FixtureFile::new("missions/location0/common/location0.mtp", common_mtp),
-        FixtureFile::new(SKY_TEXTURE_PATH, sky_texture),
+        fixture(MODEL_PATH, model_archive),
+        fixture(TEXTURE_PATH, texture_archive),
+        fixture(COMMON_MODEL_PATH, build_ilff_archive(&[])),
+        fixture(COMMON_TEXTURE_PATH, build_ilff_archive(&[])),
+        fixture("missions/location0/level1/level1.mtp", level_mtp),
+        fixture("missions/location0/common/location0.mtp", common_mtp),
+        fixture(SKY_TEXTURE_PATH, sky_texture),
     ];
 
     files.extend(terrain_fixture_files());
@@ -123,27 +118,27 @@ pub fn synthetic_world_files() -> Vec<FixtureFile> {
 /// Builds the synthetic terrain file fixtures referenced by the world tests.
 fn terrain_fixture_files() -> Vec<FixtureFile> {
     vec![
-        FixtureFile::new(
+        fixture(
             "missions/location0/level1/terrain/terrain.ctr",
             build_terrain_control(),
         ),
-        FixtureFile::new(
+        fixture(
             "missions/location0/level1/terrain/terrain.cmd",
             build_terrain_geometry(),
         ),
-        FixtureFile::new(
+        fixture(
             "missions/location0/level1/terrain/terrain.bit",
             build_bitmap_grid(),
         ),
-        FixtureFile::new(
+        fixture(
             "missions/location0/level1/terrain/terrain.hmp",
             build_height_grid(),
         ),
-        FixtureFile::new(
+        fixture(
             "missions/location0/level1/terrain/terrain.lmp",
             build_lightmap_file(),
         ),
-        FixtureFile::new(
+        fixture(
             "missions/location0/level1/terrain/terrain.tex",
             build_terrain_atlas(),
         ),
@@ -155,7 +150,7 @@ pub fn replace_file(files: &mut Vec<FixtureFile>, path: &str, bytes: Vec<u8>) {
     if let Some(existing) = files.iter_mut().find(|file| file.path == path) {
         existing.bytes = bytes;
     } else {
-        files.push(FixtureFile::new(path, bytes));
+        files.push(fixture(path, bytes));
     }
 }
 

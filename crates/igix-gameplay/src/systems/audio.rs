@@ -174,9 +174,11 @@ pub struct StreamRing {
     decoder: AdpcmDecodeState,
 }
 
+#[bon::bon]
 impl StreamRing {
     /// Creates an empty four-second ring buffer for one sample rate.
-    pub fn new(sample_rate: u32, channels: u16, looping: bool) -> Result<Self, IlsfError> {
+    #[builder(start_fn = builder, finish_fn = build)]
+    pub fn open(sample_rate: u32, channels: u16, looping: bool) -> Result<Self, IlsfError> {
         let capacity_frames = sample_rate.saturating_mul(4);
         let prefill_frames = (capacity_frames.saturating_mul(9) / 10).max(1);
 

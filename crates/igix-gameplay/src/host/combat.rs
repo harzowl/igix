@@ -299,7 +299,13 @@ mod tests {
         let root = DataRoot::open(corpus_root()).expect("load corpus root");
         let level = MissionPath::parse("location0/level1").expect("level path");
         let spawn = WorldVector::ZERO;
-        let mut session = GameplaySession::load(&root, &level, spawn, 0.0).expect("load session");
+        let mut session = GameplaySession::builder()
+            .root(&root)
+            .mission_path(&level)
+            .spawn_position(spawn)
+            .spawn_yaw(0.0)
+            .build()
+            .expect("load session");
         let index = (0..session.ai.len())
             .find(|index| {
                 let combat = &session.ai[*index].combat;

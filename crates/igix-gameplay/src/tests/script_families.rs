@@ -286,7 +286,11 @@ fn generic_task_and_magic_scripts_load_through_native_bindings() {
         ("magicobj/editormagicobj.qvm", magic_script),
     ]);
 
-    let tasks = ScriptTaskCatalog::load(&root, "lod.qvm").expect("task catalog");
+    let tasks = ScriptTaskCatalog::builder()
+        .root(&root)
+        .logical_path("lod.qvm")
+        .build()
+        .expect("task catalog");
 
     assert_eq!(tasks.declarations.len(), 1);
     assert_eq!(tasks.raw_tasks.len(), 1);

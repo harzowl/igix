@@ -36,7 +36,10 @@ pub(crate) fn runtime_from_data(
 ) -> Result<MissionFlowRuntime, crate::GameplayError> {
     let projected = MissionGameplayData::project(data)?;
 
-    MissionFlowRuntime::from_mission(data, &projected)
+    MissionFlowRuntime::builder()
+        .data(data)
+        .projected(&projected)
+        .build()
 }
 
 /// Builds a mission-flow runtime from synthetic recorded callbacks.

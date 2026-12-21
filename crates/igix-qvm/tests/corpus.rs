@@ -5,18 +5,18 @@ use igix_qvm::ScriptRuntime;
 use igix_test_support::corpus_read;
 
 fn recording_runtime() -> ScriptRuntime<()> {
-    ScriptRuntime::with_recording_bindings(
-        (),
-        &[
+    ScriptRuntime::builder()
+        .state(())
+        .names(&[
             "DefineMission",
             "Task_DeclareParameters",
             "Task_New",
             "CreateTerrainTileMap",
             "CreateTerrainMaterial",
             "DefineMagicObj",
-        ],
-    )
-    .expect("recording runtime")
+        ])
+        .build()
+        .expect("recording runtime")
 }
 
 fn run_into(host: &mut ScriptRuntime<()>, logical: &str) {

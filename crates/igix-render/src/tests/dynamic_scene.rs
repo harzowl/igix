@@ -93,7 +93,11 @@ fn assert_character_selection(
 fn dynamic_scene_updates_character_vertices_and_train_transforms() {
     let root = DataRoot::open(corpus_root()).expect("retail data root opens");
     let mission = MissionPath::parse("location0/level1").expect("mission path parses");
-    let world = igix_world::WorldScene::load(&root, &mission).expect("level1 world loads");
+    let world = igix_world::WorldScene::builder()
+        .root(&root)
+        .mission(&mission)
+        .build()
+        .expect("level1 world loads");
     let scene = RenderSceneData::from_world(&world);
     let mut app = headless_app(scene);
 

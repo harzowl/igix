@@ -7,6 +7,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+bon.workspace = true
 igix-assets = { version = "0.1.0", path = "../igix-assets" }
 igix-core = { version = "0.1.0", path = "../igix-core" }
 igix-formats-ilff = { version = "0.1.0", path = "../igix-formats-ilff" }

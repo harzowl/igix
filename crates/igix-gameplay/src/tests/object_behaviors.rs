@@ -125,8 +125,11 @@ fn elevator_runtime() -> MissionFlowRuntime {
             elevator_projected_fields(),
         )],
     };
-    let mut runtime =
-        MissionFlowRuntime::from_mission(&data, &projected).expect("elevator runtime");
+    let mut runtime = MissionFlowRuntime::builder()
+        .data(&data)
+        .projected(&projected)
+        .build()
+        .expect("elevator runtime");
 
     runtime.set_symbol("external.start", Scalar::Bool { value: true });
     runtime.set_symbol("external.floor0", Scalar::Bool { value: false });
@@ -233,7 +236,11 @@ fn scamera_runtime() -> MissionFlowRuntime {
             ],
         )],
     };
-    let mut runtime = MissionFlowRuntime::from_mission(&data, &projected).expect("camera runtime");
+    let mut runtime = MissionFlowRuntime::builder()
+        .data(&data)
+        .projected(&projected)
+        .build()
+        .expect("camera runtime");
 
     runtime.set_scamera_observer(Some(WorldVector::horizontal(5.0, 0.0)));
 
@@ -328,7 +335,11 @@ fn guard_runtime() -> MissionFlowRuntime {
             ],
         )],
     };
-    let mut runtime = MissionFlowRuntime::from_mission(&data, &projected).expect("guard runtime");
+    let mut runtime = MissionFlowRuntime::builder()
+        .data(&data)
+        .projected(&projected)
+        .build()
+        .expect("guard runtime");
 
     runtime.set_symbol("external.guard", Scalar::Bool { value: true });
 

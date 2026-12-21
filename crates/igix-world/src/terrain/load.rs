@@ -180,13 +180,15 @@ fn decode_terrain_atlas(
         let data = block.data();
         let pixels = data.decode_pixels();
 
-        textures.push(SceneTexture::without_alpha(
-            format!("terrain/texture_{}", block.index()),
-            u32::from(data.width()),
-            u32::from(data.height()),
-            pixels,
-            sampler,
-        ));
+        textures.push(
+            SceneTexture::builder()
+                .name(format!("terrain/texture_{}", block.index()))
+                .width(u32::from(data.width()))
+                .height(u32::from(data.height()))
+                .pixels(pixels)
+                .sampler(sampler)
+                .build(),
+        );
     }
 
     Ok(textures)

@@ -42,22 +42,16 @@ pub struct ViewerSession {
     gameplay: Option<ViewerGameplay>,
 }
 
+#[bon::bon]
 impl ViewerSession {
     /// Validates settings and builds all runtime state before window startup.
     ///
     /// Settings and mission validation run before any camera, HUD or window
     /// object is constructed. Render scene planning has already completed in
     /// the caller, so the returned session is ready for [`Self::launch`].
+    /// Omit `gameplay` for a static viewer session.
+    #[builder(start_fn = builder, finish_fn = build)]
     pub fn prepare(
-        settings: Settings,
-        world: &WorldScene,
-        render_scene: RenderSceneData,
-    ) -> Result<Self, HostError> {
-        Self::prepare_with_gameplay(settings, world, render_scene, None)
-    }
-
-    /// Prepare a session with an optional integrated gameplay session.
-    pub fn prepare_with_gameplay(
         settings: Settings,
         world: &WorldScene,
         render_scene: RenderSceneData,

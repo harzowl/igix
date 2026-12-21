@@ -52,44 +52,21 @@ impl fmt::Display for DiagnosticStage {
 /// The input field names a logical argument, mission path, script or resource
 /// rather than a local filesystem location. Offset is a byte offset or script
 /// program counter when the boundary has a position.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, bon::Builder)]
 pub struct BoundaryDiagnostic {
     /// Pipeline stage that rejected the input.
     pub stage: DiagnosticStage,
 
     /// Logical input identifier or repository-relative path.
+    #[builder(into)]
     pub input: String,
 
-    /// Byte offset or script program counter when available.
+    /// Byte offset or script program counter when available. Defaults to `None`.
     pub offset: Option<usize>,
 
     /// Human-readable reason that excludes local environment details.
+    #[builder(into)]
     pub reason: String,
-}
-
-impl BoundaryDiagnostic {
-    /// Creates a diagnostic without a byte offset.
-    #[must_use]
-    pub fn new(
-        stage: DiagnosticStage,
-        input: impl Into<String>,
-        reason: impl Into<String>,
-    ) -> Self {
-        Self {
-            stage,
-            input: input.into(),
-            offset: None,
-            reason: reason.into(),
-        }
-    }
-
-    /// Adds a byte offset or script program counter to this diagnostic.
-    #[must_use]
-    pub fn with_offset(mut self, offset: usize) -> Self {
-        self.offset = Some(offset);
-
-        self
-    }
 }
 
 impl fmt::Display for BoundaryDiagnostic {

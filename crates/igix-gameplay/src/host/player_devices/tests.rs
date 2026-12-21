@@ -3,21 +3,16 @@
 use crate::GameplaySession;
 use crate::player::{CollisionBox, CollisionWorld, PlayerInput, WorldVector};
 use crate::systems::EffectDescriptor;
-use igix_assets::DataRoot;
-use igix_core::MissionPath;
-use igix_test_support::corpus_root;
 
 use crate::definitions::WeaponDefinition;
 
 use super::super::player_fire::PlayerFireKind;
 use super::{mine_profile, missile_profile};
+use crate::tests::fixtures::corpus_session;
 
 /// Loads a level1 session and clones one named weapon definition.
 fn level1_session_with_weapon(constant: &str) -> (GameplaySession, WeaponDefinition) {
-    let root = DataRoot::open(corpus_root()).expect("open corpus root");
-    let mission_path = MissionPath::parse("location0/level1").expect("mission path");
-    let session = GameplaySession::load(&root, &mission_path, WorldVector::ZERO, 0.0)
-        .expect("level1 session");
+    let session = corpus_session("location0/level1");
     let weapon = session
         .definitions()
         .weapons

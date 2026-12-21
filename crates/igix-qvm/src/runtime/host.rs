@@ -65,6 +65,7 @@ pub struct ScriptRuntime<S> {
     next_call_id: u64,
 }
 
+#[bon::bon]
 impl<S> ScriptRuntime<S> {
     /// Creates a runtime with the supplied host state and standard constants.
     #[must_use]
@@ -72,23 +73,35 @@ impl<S> ScriptRuntime<S> {
         Self::with_registry(state, NativeRegistry::new())
     }
 
-    /// Creates a runtime and binds recording callbacks for the supplied names.
-    pub fn with_recording_bindings(state: S, names: &[&str]) -> Result<Self, BootstrapError> {
-        let mut runtime = Self::new(state);
+    /// Creates a runtime, optionally binding recording callbacks and globals.
+    ///
+    /// Omitting `names` binds no recording callbacks, omitting `globals` creates
+    /// an isolated global table, and omitting `registry` uses standard constants.
+    #[builder(start_fn = builder, finish_fn = build)]
+    pub fn configured(
+        state: S,
+
+        #[builder(default = &[])] names: &[&str],
+
+        #[builder(default = ScriptGlobals::new())] globals: ScriptGlobals,
+
+        #[builder(default = NativeRegistry::new())] registry: NativeRegistry<S>,
+    ) -> Result<Self, BootstrapError> {
+        let mut runtime = Self {
+            state,
+            symbols: ScriptSymbols::with_globals(globals),
+            registry,
+            callbacks: 0,
+            recorded_calls: Vec::new(),
+            call_stack: Vec::new(),
+            next_call_id: 0,
+        };
 
         for name in names {
             runtime.registry_mut().register_recording_function(*name)?;
         }
 
         Ok(runtime)
-    }
-
-    /// Binds this runtime to one shared mission-wide global symbol table.
-    #[must_use]
-    pub fn with_shared_globals(mut self, globals: ScriptGlobals) -> Self {
-        self.symbols = ScriptSymbols::with_globals(globals);
-
-        self
     }
 
     /// Returns the shareable handle for this runtime's global symbol table.
@@ -99,7 +112,7 @@ impl<S> ScriptRuntime<S> {
 
     /// Creates a runtime with an existing prepared native registry.
     #[must_use]
-    pub fn with_registry(state: S, registry: NativeRegistry<S>) -> Self {
+    fn with_registry(state: S, registry: NativeRegistry<S>) -> Self {
         Self {
             state,
             symbols: ScriptSymbols::new(),
