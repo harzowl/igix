@@ -13,14 +13,51 @@ pub struct MotionAxes {
     pub z: f32,
 }
 
-/// Vehicle thrust and initial velocity from a `Car`, `Heli` or `Plane` task.
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// Authored optional controls and expressions carried by vehicle tasks.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct VehicleOptions {
+    /// Whether the vehicle ignores vertical movement.
+    pub force_z: bool,
+
+    /// Whether vehicle collision detection is enabled.
+    pub collision_detection: bool,
+
+    /// Open-door expression or state text from the vehicle task.
+    pub open_door: String,
+
+    /// Can-fire expression or state text from the vehicle task.
+    pub can_fire: String,
+
+    /// Play-sound expression or state text from the vehicle task.
+    pub play_sound: String,
+
+    /// Initial plane gear deployment state.
+    pub gear: bool,
+
+    /// Initial plane canopy state.
+    pub canopy: bool,
+
+    /// Authored view-cone horizontal angle in degrees.
+    pub viewcone_alpha_degrees: f32,
+
+    /// Authored view-cone vertical angle in degrees.
+    pub viewcone_gamma_degrees: f32,
+
+    /// Authored view-cone length in metres.
+    pub viewcone_length_metres: f32,
+}
+
+/// Vehicle thrust, initial velocity and options from a `Car`, `Heli` or `Plane` task.
+#[derive(Debug, Clone, PartialEq)]
 pub struct VehicleMotion {
     /// Authored original thrust scalar.
     pub original_thrust: f32,
 
     /// Authored speed vector.
     pub speed: MotionAxes,
+
+    /// Authored optional vehicle controls and expressions.
+    pub options: VehicleOptions,
 }
 
 /// Rotating-object angular velocity and acceleration in degrees per second.

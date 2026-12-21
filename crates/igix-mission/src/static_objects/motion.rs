@@ -11,6 +11,7 @@ mod ai_gun_holder;
 
 pub use super::motion_types::{
     MotionAxes, RotatingObjectMotion, StaticModelMotion, TurretMotion, VehicleMotion,
+    VehicleOptions,
 };
 
 /// Vehicle model initial thrust fraction.
@@ -21,44 +22,62 @@ struct VehicleModelThrust {
     original_thrust: f32,
 }
 
-/// Vehicle model stem and skipped optional authored fields.
+/// Vehicle model stem and optional authored fields.
 #[derive(Debug, Clone, PartialEq, igix_mission_derive::TaskFragment)]
 struct VehicleModelOptions {
     /// Model stem for `VehicleModelTask`.
     #[task(field = "Model", ty = StringShort)]
     model: String,
 
-    /// Skipped collision-detection expression for `VehicleModelTask`.
-    #[task(field = "Collision detection", ty = BoolByte, skip)]
-    _collision_detection: (),
+    /// Collision-detection expression for `VehicleModelTask`.
+    #[task(field = "Collision detection", ty = BoolByte)]
+    collision_detection: bool,
 
-    /// Skipped force-Z flag for `VehicleModelTask`.
-    #[task(field = "Force Z", ty = BoolByte, skip)]
-    _force_z: (),
+    /// Force-Z flag for `VehicleModelTask`.
+    #[task(field = "Force Z", ty = BoolByte)]
+    force_z: bool,
 
-    /// Skipped open-door expression for `VehicleModelTask`.
-    #[task(field = "Open door", ty = VarString, skip)]
-    _open_door: (),
+    /// Open-door expression for `VehicleModelTask`.
+    #[task(field = "Open door", ty = VarString)]
+    open_door: String,
 
-    /// Skipped can-fire expression for `VehicleModelTask`.
-    #[task(field = "Can fire", ty = VarString, skip)]
-    _can_fire: (),
+    /// Can-fire expression for `VehicleModelTask`.
+    #[task(field = "Can fire", ty = VarString)]
+    can_fire: String,
 
-    /// Skipped play-sound expression for `VehicleModelTask`.
-    #[task(field = "Play sound", ty = VarString, skip)]
-    _play_sound: (),
+    /// Play-sound expression for `VehicleModelTask`.
+    #[task(field = "Play sound", ty = VarString)]
+    play_sound: String,
 
-    /// Skipped view-cone alpha for `VehicleModelTask`.
-    #[task(field = "ViewCone Alpha (degrees)", ty = Degrees, skip)]
-    _viewcone_alpha: (),
+    /// View-cone alpha for `VehicleModelTask`.
+    #[task(field = "ViewCone Alpha (degrees)", ty = Degrees)]
+    viewcone_alpha: f32,
 
-    /// Skipped view-cone gamma for `VehicleModelTask`.
-    #[task(field = "ViewCone Gamma (degrees)", ty = Degrees, skip)]
-    _viewcone_gamma: (),
+    /// View-cone gamma for `VehicleModelTask`.
+    #[task(field = "ViewCone Gamma (degrees)", ty = Degrees)]
+    viewcone_gamma: f32,
 
-    /// Skipped view-cone length for `VehicleModelTask`.
-    #[task(field = "ViewCone Length (meter)", ty = RealSingle, skip)]
-    _viewcone_length: (),
+    /// View-cone length for `VehicleModelTask`.
+    #[task(field = "ViewCone Length (meter)", ty = RealSingle)]
+    viewcone_length: f32,
+}
+
+impl VehicleModelOptions {
+    /// Builds runtime options from authored car or helicopter fields.
+    fn into_options(self) -> VehicleOptions {
+        VehicleOptions {
+            force_z: self.force_z,
+            collision_detection: self.collision_detection,
+            open_door: self.open_door,
+            can_fire: self.can_fire,
+            play_sound: self.play_sound,
+            gear: false,
+            canopy: false,
+            viewcone_alpha_degrees: self.viewcone_alpha,
+            viewcone_gamma_degrees: self.viewcone_gamma,
+            viewcone_length_metres: self.viewcone_length,
+        }
+    }
 }
 
 /// Shared car/helicopter placement and motion layout.
@@ -90,8 +109,12 @@ struct VehicleModelTask {
     options: VehicleModelOptions,
 }
 
-/// Builds vehicle motion metadata from authored thrust and speed fields.
-fn vehicle_motion(original_thrust: f32, speed: ObjectPosition) -> StaticModelMotion {
+/// Builds vehicle motion metadata from authored thrust, speed and options fields.
+fn vehicle_motion(
+    original_thrust: f32,
+    speed: ObjectPosition,
+    options: VehicleOptions,
+) -> StaticModelMotion {
     StaticModelMotion::Vehicle {
         motion: VehicleMotion {
             original_thrust,
@@ -100,29 +123,21 @@ fn vehicle_motion(original_thrust: f32, speed: ObjectPosition) -> StaticModelMot
                 y: speed.y,
                 z: speed.z,
             },
+            options,
         },
     }
 }
 
-/// Builds a vehicle-family static model record from decoded fields.
+/// Builds a vehicle-family static model record from placement and motion fields.
 fn vehicle_record(
     header: TaskHeader,
     kind: StaticModelKind,
     position: ObjectPosition,
     orientation: OrientationAngles,
     model: String,
-    original_thrust: f32,
-    speed: ObjectPosition,
+    motion: StaticModelMotion,
 ) -> StaticModelRecord {
-    StaticModelRecord::from_fields(
-        header,
-        kind,
-        position,
-        orientation,
-        model,
-        None,
-        vehicle_motion(original_thrust, speed),
-    )
+    StaticModelRecord::from_fields(header, kind, position, orientation, model, None, motion)
 }
 
 /// Converts one car/helicopter layout into its static model record.
@@ -133,14 +148,16 @@ fn convert_vehicle(task_type: TaskType, task: VehicleModelTask) -> StaticModelRe
         _ => StaticModelKind::Heli,
     };
 
+    let model = task.options.model.clone();
+    let options = task.options.into_options();
+
     vehicle_record(
         task.header,
         kind,
         task.position,
         task.orientation,
-        task.options.model,
-        task.thrust.original_thrust,
-        task.speed,
+        model,
+        vehicle_motion(task.thrust.original_thrust, task.speed, options),
     )
 }
 
@@ -172,37 +189,45 @@ struct PlaneModelTask {
     #[task(field = "Model", ty = StringShort)]
     model: String,
 
-    /// Plane task `_gear` field.
-    #[task(field = "Gear", ty = BoolByte, skip)]
-    _gear: (),
+    /// Plane task gear field.
+    #[task(field = "Gear", ty = BoolByte)]
+    gear: bool,
 
-    /// Plane task `_canopy` field.
-    #[task(field = "Canopy", ty = BoolByte, skip)]
-    _canopy: (),
+    /// Plane task canopy field.
+    #[task(field = "Canopy", ty = BoolByte)]
+    canopy: bool,
 
-    /// Plane task `_collision_detection` field.
-    #[task(field = "Collision detection", ty = BoolByte, skip)]
-    _collision_detection: (),
+    /// Plane task collision-detection field.
+    #[task(field = "Collision detection", ty = BoolByte)]
+    collision_detection: bool,
 
-    /// Plane task `_force_z` field.
-    #[task(field = "Force Z", ty = BoolByte, skip)]
-    _force_z: (),
+    /// Plane task force-Z field.
+    #[task(field = "Force Z", ty = BoolByte)]
+    force_z: bool,
 
-    /// Plane task `_play_sound` field.
-    #[task(field = "Play sound", ty = VarString, skip)]
-    _play_sound: (),
+    /// Plane task play-sound field.
+    #[task(field = "Play sound", ty = VarString)]
+    play_sound: String,
 }
 
 /// Converts one plane layout into its static model record.
 fn convert_plane(_task_type: TaskType, task: PlaneModelTask) -> StaticModelRecord {
+    let options = VehicleOptions {
+        force_z: task.force_z,
+        collision_detection: task.collision_detection,
+        play_sound: task.play_sound,
+        gear: task.gear,
+        canopy: task.canopy,
+        ..VehicleOptions::default()
+    };
+
     vehicle_record(
         task.header,
         StaticModelKind::Plane,
         task.position,
         task.orientation,
         task.model,
-        task.original_thrust,
-        task.speed,
+        vehicle_motion(task.original_thrust, task.speed, options),
     )
 }
 

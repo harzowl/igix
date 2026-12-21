@@ -18,6 +18,7 @@ pub use models::{CharacterRig, StaticModelKind, StaticModelRecord, TrainParamete
 pub use motion::{
     MotionAxes, RotatingObjectMotion, StaticModelMotion, TurretMotion, VehicleMotion,
 };
+pub use motion_types::VehicleOptions;
 
 /// Typed `Switch` static task projection.
 #[derive(Debug, Clone, PartialEq, TaskExtractor)]
