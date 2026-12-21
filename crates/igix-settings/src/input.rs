@@ -61,6 +61,9 @@ pub struct Inputs {
     pub prev_weapon: BindingList,
 
     /// Weapon category input bindings.
+    ///
+    /// One key or mouse token can bind only one action; conflicts with other
+    /// input bindings fail before window launch.
     #[config(section)]
     pub weapon_categories: WeaponCategories,
 }
