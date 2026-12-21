@@ -51,5 +51,5 @@ pub use object_override::{DynamicObjectOverrides, ObjectPlacementOverride};
 pub use plugin::StaticRenderPlugin;
 pub use scene::{HudIconImage, HudSpriteImages, RenderSceneData, RenderStats};
 pub use systems::{PresentationVariant, ViewModelWeapon};
-pub use task_override::{AnimTaskOverrideInput, DynamicTaskOverrides};
-pub use task_pose::{DynamicTaskPose, DynamicTaskPoses};
+pub use task_override::DynamicTaskOverrides;
+pub use task_pose::{DynamicAnimationEvent, DynamicTaskPose, DynamicTaskPoses};

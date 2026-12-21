@@ -25,7 +25,7 @@ use crate::scene::{DynamicPlacementPlan, RenderSceneData, ScenePlan};
 use crate::spawn::SpawnContext;
 use crate::sprite_runtime::SpriteBatchInit;
 use crate::systems::{CameraTracking, ObjectCullBound};
-use crate::task_override::{AnimTaskDriverSet, DynamicTaskOverrides};
+use crate::task_override::DynamicTaskOverrides;
 use crate::task_pose::{DynamicTaskPoses, publish_task_poses};
 
 /// Marker linking one spawned batch entity to its dynamic placement.
@@ -71,9 +71,6 @@ pub(crate) struct DynamicRenderState {
 
     /// Raw mission task index keyed by dynamic placement index.
     pub placement_tasks: HashMap<usize, usize>,
-
-    /// Integrated scripted pose state keyed by raw target task index.
-    anim_drivers: AnimTaskDriverSet,
 }
 
 /// ECS query data covering every spawned dynamic placement batch entity.
@@ -127,10 +124,12 @@ pub(crate) fn update_dynamic_scene(
     mut meshes: ResMut<Assets<Mesh>>,
 ) {
     let _span = tracing::trace_span!("dynamic_scene_update").entered();
+    let previous_time_seconds = state.time_seconds;
     advance_dynamic_clock(&mut state, inputs.time.delta_secs());
     collect_character_overrides(&sections, &mut overrides);
 
-    let updates = prepare_dynamic_updates(&mut state, &mut inputs, &overrides);
+    let updates =
+        prepare_dynamic_updates(&mut state, &mut inputs, &overrides, previous_time_seconds);
     let hidden_indices = inputs
         .object_overrides
         .hidden_placement_indices(&state.dynamics);
@@ -154,6 +153,7 @@ fn prepare_dynamic_updates(
     state: &mut DynamicRenderState,
     inputs: &mut DynamicFrameInputs<'_>,
     overrides: &HashMap<usize, CharacterOverride>,
+    previous_time_seconds: f32,
 ) -> Vec<DynamicPlacementUpdate> {
     let mut updates = {
         let _span = tracing::trace_span!("dynamic_sample").entered();
@@ -161,24 +161,15 @@ fn prepare_dynamic_updates(
         sample_dynamic_updates(
             &state.dynamics,
             &state.bounds,
+            previous_time_seconds,
             state.time_seconds,
             &inputs.tracking.snapshot,
             overrides,
         )
     };
-    let delta_seconds = inputs.time.delta_secs();
-    let DynamicRenderState {
-        dynamics,
-        anim_drivers,
-        ..
-    } = &mut *state;
+    let DynamicRenderState { dynamics, .. } = &mut *state;
 
-    anim_drivers.apply(
-        &mut updates,
-        dynamics,
-        inputs.task_overrides.inputs(),
-        delta_seconds,
-    );
+    inputs.task_overrides.apply(&mut updates, dynamics);
     inputs.object_overrides.apply_poses(&mut updates, dynamics);
 
     updates
@@ -208,6 +199,7 @@ fn collect_character_overrides(
 fn sample_dynamic_updates(
     dynamics: &SceneDynamics,
     bounds: &HashMap<usize, ObjectCullBound>,
+    previous_time_seconds: f32,
     time_seconds: f32,
     camera: &CameraSnapshot,
     overrides: &HashMap<usize, CharacterOverride>,
@@ -219,7 +211,7 @@ fn sample_dynamic_updates(
     };
 
     dynamics.sample_for_render(
-        time_seconds,
+        previous_time_seconds,
         time_seconds,
         viewer,
         overrides,
@@ -287,7 +279,6 @@ impl SpawnContext<'_, '_> {
             time_seconds: 0.0,
             bounds,
             placement_tasks,
-            anim_drivers: AnimTaskDriverSet::default(),
         });
         self.commands.insert_resource(DynamicTaskPoses::default());
 
