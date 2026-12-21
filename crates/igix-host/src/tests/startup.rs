@@ -1,8 +1,22 @@
 //! Startup HUD style tests.
 
 use crate::runtime::startup::{
-    HUD_ALEXANDRIA_FONT_ASSET, HUD_ARIMO_FONT_ASSET, HUD_KELLY_SLAB_FONT_ASSET, hud_text_shadow,
+    HUD_ALEXANDRIA_FONT_ASSET, HUD_ARIMO_FONT_ASSET, HUD_KELLY_SLAB_FONT_ASSET, gamma_grading,
+    hud_text_shadow,
 };
+
+#[test]
+fn display_gamma_grades_only_non_neutral_values() {
+    assert!(gamma_grading(0.0).is_none());
+    assert!(gamma_grading(f32::NAN).is_none());
+    assert!(gamma_grading(1.0).is_none());
+
+    let grading = gamma_grading(1.5).expect("non-neutral gamma grading");
+
+    assert_eq!(grading.shadows.gamma, 1.5);
+    assert_eq!(grading.midtones.gamma, 1.5);
+    assert_eq!(grading.highlights.gamma, 1.5);
+}
 
 #[test]
 fn hud_text_shadow_stays_close_to_text() {

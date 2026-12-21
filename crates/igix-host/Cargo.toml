@@ -47,8 +47,10 @@ winit = { version = "0.30.13", default-features = false, features = [
 ] }
 
 [dev-dependencies]
+igix-assets = { version = "0.1.0", path = "../igix-assets" }
 igix-mission = { version = "0.1.0", path = "../igix-mission" }
 igix-qvm = { version = "0.1.0", path = "../igix-qvm" }
+igix-test-support = { version = "0.1.0", path = "../igix-test-support" }
 serial_test.workspace = true
 temp-env.workspace = true
 tempfile.workspace = true
