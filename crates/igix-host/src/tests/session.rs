@@ -137,7 +137,7 @@ fn prepare_applies_configured_input_and_rejects_invalid_tokens() {
     let (world, render) = fixture::world_and_render();
     let mut settings = settings_with_mission("location0/level1");
 
-    settings.inputs.move_up = "Up".to_owned();
+    settings.inputs.move_up = "Up".into();
 
     let session = ViewerSession::builder()
         .settings(settings)
@@ -160,7 +160,7 @@ fn prepare_applies_configured_input_and_rejects_invalid_tokens() {
     let (invalid_world, invalid_render) = fixture::world_and_render();
     let mut invalid = settings_with_mission("location0/level1");
 
-    invalid.inputs.fire = "MouseUnknown".to_owned();
+    invalid.inputs.fire = "MouseUnknown".into();
 
     let error = ViewerSession::builder()
         .settings(invalid)
