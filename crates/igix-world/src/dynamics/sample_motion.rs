@@ -1,4 +1,4 @@
-//! Motion helpers for runtime sampling: patrol, look-aim, vehicles, turrets and trains.
+//! Motion helpers for runtime sampling: patrol, look-aim, rotating objects and turrets.
 
 use igix_core::RenderPosition;
 use igix_mission::OrientationAngles;
@@ -7,7 +7,7 @@ use crate::geometry::{SceneRotation, SceneTransform};
 
 use super::{
     CharacterBehavior, DynamicPlacement, DynamicPlacementUpdate, PatrolBehavior, RotatingBehavior,
-    SceneDynamics, TurretBehavior, VehicleBehavior,
+    TurretBehavior,
 };
 
 /// Maximum distance in metres at which stationary characters aim toward the viewer.
@@ -143,21 +143,6 @@ fn look_aim_rotation(position: RenderPosition, viewer: RenderPosition) -> Option
 }
 
 impl DynamicPlacement {
-    /// Computes linear vehicle motion along the initial forward axis.
-    pub(super) fn sample_vehicle(
-        &self,
-        vehicle: &VehicleBehavior,
-        time: f32,
-    ) -> DynamicPlacementUpdate {
-        let mut transform = self.initial;
-        let distance = vehicle.speed * time;
-
-        transform.translation.x += vehicle.forward_x * distance;
-        transform.translation.z += vehicle.forward_z * distance;
-
-        DynamicPlacementUpdate::new(self.placement_index, transform).build()
-    }
-
     /// Computes rotating-object orientation from angular velocity and acceleration.
     pub(super) fn sample_rotating(
         &self,
@@ -244,28 +229,5 @@ fn wrap_angle(angle: f32) -> f32 {
         wrapped - std::f32::consts::TAU
     } else {
         wrapped
-    }
-}
-
-impl SceneDynamics {
-    /// Appends sampled train car transforms to one frame update list.
-    pub(super) fn append_train_updates(
-        &self,
-        time: f32,
-        updates: &mut Vec<DynamicPlacementUpdate>,
-    ) {
-        for binding in &self.trains {
-            for (sample, &placement_index) in binding
-                .plan
-                .sample(time)
-                .into_iter()
-                .zip(&binding.placement_indices)
-            {
-                let _ = sample.raw_task_index;
-
-                updates
-                    .push(DynamicPlacementUpdate::new(placement_index, sample.transform).build());
-            }
-        }
     }
 }

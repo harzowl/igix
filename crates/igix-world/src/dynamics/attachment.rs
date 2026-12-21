@@ -31,6 +31,12 @@ impl SceneDynamics {
                     let parent = transforms
                         .get(&parent_index)
                         .copied()
+                        .or_else(|| {
+                            self.placements
+                                .iter()
+                                .find(|candidate| candidate.placement_index == parent_index)
+                                .map(|candidate| candidate.initial)
+                        })
                         .unwrap_or(placement.initial);
 
                     Some(parent.compose(local_translation, local_rotation))

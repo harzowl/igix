@@ -386,11 +386,7 @@ fn lighting_scene() -> LightingScene {
         global_keyframe_time: 0.0,
         terrain_palette: vec![ramp; 256],
         dirlight: DirectionalLightState {
-            direction: SceneDirection {
-                x: 0.0,
-                y: 1.0,
-                z: 0.0,
-            },
+            direction: SceneDirection::up(),
             front_colour: SceneColor::new(1.0, 0.5, 0.25),
             back_colour: SceneColor::new(0.1, 0.2, 0.3),
             affects_terrain: true,

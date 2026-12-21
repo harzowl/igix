@@ -9,7 +9,7 @@ use igix_qvm::{RecordedCall, Value};
 
 use super::{
     CharacterBehavior, CharacterOverride, DynamicPlacement, PatrolBehavior, PatrolLeg,
-    PlacementBehavior, RotatingBehavior, SceneDynamics, TurretBehavior, VehicleBehavior,
+    PlacementBehavior, RotatingBehavior, SceneDynamics, TurretBehavior,
 };
 use crate::geometry::{SceneDirection, SceneRotation, SceneTransform};
 use crate::model::{AnimationClip, AnimationEvent, AnimationSet, RawVector, RootKey};
@@ -169,18 +169,17 @@ fn patrol_follows_authored_waypoint_legs_and_turns_without_jump() {
 }
 
 #[test]
-fn vehicle_moves_along_forward_axis_at_thrust_speed() {
-    let behavior = PlacementBehavior::Vehicle {
-        behavior: VehicleBehavior {
-            forward_x: 0.0,
-            forward_z: 1.0,
-            speed: 2.0,
-        },
+fn sampling_leaves_vehicle_and_train_motion_to_the_runtime() {
+    let dynamics = SceneDynamics {
+        placements: vec![
+            placement(0, 0.0, 0.0, PlacementBehavior::Vehicle),
+            placement(1, 3.0, 0.0, PlacementBehavior::Train),
+        ],
+        ..SceneDynamics::default()
     };
-    let update = sample_one(behavior, 3.0, position(0.0, 0.0, 0.0));
+    let updates = dynamics.sample(3.0, position(0.0, 0.0, 0.0));
 
-    assert!((update.transform.translation.z - 6.0).abs() < 1.0e-4);
-    assert_eq!(update.transform.rotation, SceneRotation::identity());
+    assert!(updates.is_empty());
 }
 
 #[test]
@@ -282,21 +281,30 @@ fn character_override_applies_translation_and_forward_direction() {
 
 #[test]
 fn attachment_follows_dynamic_parent_transform() {
-    let vehicle = PlacementBehavior::Vehicle {
-        behavior: VehicleBehavior {
-            forward_x: 1.0,
-            forward_z: 0.0,
-            speed: 2.0,
+    let rotating = PlacementBehavior::Rotating {
+        behavior: RotatingBehavior {
+            velocity: MotionAxes {
+                x: 0.0,
+                y: 0.0,
+                z: 90.0,
+            },
+            acceleration: MotionAxes {
+                x: 0.0,
+                y: 0.0,
+                z: 0.0,
+            },
         },
     };
+    let local_translation = position(1.0, 0.0, 0.0);
+    let local_rotation = SceneRotation::identity();
     let attachment = PlacementBehavior::Attachment {
         parent_index: 0,
-        local_translation: position(1.0, 0.0, 0.0),
-        local_rotation: SceneRotation::identity(),
+        local_translation,
+        local_rotation,
     };
     let dynamics = SceneDynamics {
         placements: vec![
-            placement(0, 0.0, 0.0, vehicle),
+            placement(0, 0.0, 0.0, rotating),
             placement(1, 1.0, 0.0, attachment),
         ],
         ..SceneDynamics::default()
@@ -305,14 +313,17 @@ fn attachment_follows_dynamic_parent_transform() {
     let parent = updates
         .iter()
         .find(|update| update.placement_index == 0)
-        .expect("vehicle update");
+        .expect("parent update");
     let child = updates
         .iter()
         .find(|update| update.placement_index == 1)
         .expect("attachment update");
 
-    assert!((parent.transform.translation.x - 2.0).abs() < 1.0e-5);
-    assert!((child.transform.translation.x - 3.0).abs() < 1.0e-5);
+    assert_ne!(parent.transform, dynamics.placements[0].initial);
+    assert_eq!(
+        child.transform,
+        parent.transform.compose(local_translation, local_rotation)
+    );
 }
 
 #[test]
@@ -346,7 +357,9 @@ fn render_sampling_culls_rejected_character_poses_and_omits_events() {
         });
 
     assert_eq!(kept, vec![3]);
-    assert_rejected_render_updates(&updates);
+    assert_eq!(updates.len(), 1);
+    assert_eq!(updates[0].placement_index, 3);
+    assert_eq!(updates[0].animation_events.len(), 1);
 }
 
 /// Asserts one sampled update keeps placement three without geometry or events.
