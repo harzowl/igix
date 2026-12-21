@@ -9,8 +9,11 @@ use igix_core::MissionPath;
 use igix_test_support::corpus_root;
 
 use super::spawn::headless_app;
-use crate::dynamic::{CharacterAnimationSelection, DynamicSectionLink, update_dynamic_scene};
+use crate::dynamic::{
+    CharacterAnimationSelection, DynamicSectionLink, bevy_transform, update_dynamic_scene,
+};
 use crate::scene::RenderSceneData;
+use crate::task_override::DynamicTaskOverrides;
 
 fn mesh_for(app: &App, entity: Entity) -> Option<&bevy::mesh::Mesh> {
     let mesh_handle = app.world().get::<Mesh3d>(entity)?;
@@ -92,21 +95,8 @@ fn assert_character_selection(
 
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
-fn dynamic_scene_updates_character_vertices_and_train_transforms() {
-    let root = DataRoot::open(corpus_root()).expect("retail data root opens");
-    let mission = MissionPath::parse("location0/level1").expect("mission path parses");
-    let world = igix_world::WorldScene::builder()
-        .root(&root)
-        .mission(&mission)
-        .build()
-        .expect("level1 world loads");
-    let scene = RenderSceneData::from_world(&world);
-    let mut app = headless_app(scene);
-
-    app.init_resource::<Time>();
-    app.add_systems(Update, update_dynamic_scene);
-    app.update();
-
+fn dynamic_scene_updates_character_vertices_and_applies_published_train_pose() {
+    let (world, mut app) = level1_dynamic_app();
     let links = dynamic_links(&mut app);
     let (character, placement_index) = links
         .iter()
@@ -139,9 +129,66 @@ fn dynamic_scene_updates_character_vertices_and_train_transforms() {
         &trains,
         links.len(),
     );
+    assert_published_train_pose_applied(&mut app, &world, &links);
 }
 
-/// Asserts skinned vertices and train transforms advanced after the dynamic update.
+/// Loads the level 1 render scene with the dynamic update system installed.
+fn level1_dynamic_app() -> (igix_world::WorldScene, App) {
+    let root = DataRoot::open(corpus_root()).expect("retail data root opens");
+    let mission = MissionPath::parse("location0/level1").expect("mission path parses");
+    let world = igix_world::WorldScene::builder()
+        .root(&root)
+        .mission(&mission)
+        .build()
+        .expect("level1 world loads");
+    let scene = RenderSceneData::from_world(&world);
+    let mut app = headless_app(scene);
+
+    app.init_resource::<Time>();
+    app.add_systems(Update, update_dynamic_scene);
+    app.update();
+
+    (world, app)
+}
+
+/// Publishes one runtime train pose and asserts the renderer applies it unchanged.
+fn assert_published_train_pose_applied(
+    app: &mut App,
+    world: &igix_world::WorldScene,
+    links: &[(Entity, usize)],
+) {
+    let (entity, placement_index) = links
+        .iter()
+        .find(|(_, index)| {
+            world.geometry.placements[*index].kind == igix_world::PlacementKind::Train
+        })
+        .map(|(entity, index)| (*entity, *index))
+        .expect("train placement");
+    let mut transform = world.geometry.placements[placement_index].transform;
+    transform.translation.x += 17.0;
+
+    let published = igix_world::DynamicPlacementUpdate::builder()
+        .placement_index(placement_index)
+        .transform(transform)
+        .build();
+
+    app.world_mut()
+        .resource_mut::<DynamicTaskOverrides>()
+        .replace(vec![published]);
+    app.world_mut()
+        .resource_mut::<Time>()
+        .advance_by(Duration::from_secs_f32(1.0 / 30.0));
+    app.update();
+
+    let actual = app
+        .world()
+        .get::<Transform>(entity)
+        .expect("train entity transform");
+
+    assert_eq!(*actual, bevy_transform(transform));
+}
+
+/// Asserts skinned vertices advanced while train transforms await runtime poses.
 fn assert_dynamic_scene_advanced(
     app: &App,
     character: Entity,
@@ -167,7 +214,10 @@ fn assert_dynamic_scene_advanced(
     assert_ne!(before_positions, after_positions);
     assert_ne!(before_normals, after_normals);
     assert_eq!(before_normals.len(), after_normals.len());
-    assert!(moved_trains > 0);
+    assert_eq!(
+        moved_trains, 0,
+        "renderer must not integrate train motion without published runtime poses"
+    );
 }
 
 /// Places the test camera at one dynamic placement so culling keeps it posed.
