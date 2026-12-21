@@ -108,6 +108,9 @@ pub(crate) struct HostAudio {
     /// Current manifest level resource path used to detect mission changes.
     level_path: String,
 
+    /// Whether the previous update was inside an active cutscene.
+    was_cutscene_active: bool,
+
     /// Shared PCM queue feeding the Bevy streaming audio source.
     buffer: PcmBuffer,
 
@@ -134,6 +137,7 @@ impl HostAudio {
             music: None,
             music_probed: false,
             level_path: String::new(),
+            was_cutscene_active: false,
             buffer: PcmBuffer::new(),
             enabled,
         }
@@ -169,6 +173,12 @@ impl HostAudio {
 
         if self.level_path != level_path {
             self.reset_level(level_path);
+        }
+
+        if self.cutscene_exited(session.cutscene_active()) {
+            let _ = session.drain_transient_sound_requests();
+
+            return;
         }
 
         let transient = session.drain_transient_sound_requests();
@@ -210,6 +220,8 @@ impl HostAudio {
             || (self.music.is_some() && music_gain.is_some());
 
         if !audible {
+            self.buffer.clear();
+
             return;
         }
 
@@ -234,6 +246,21 @@ impl HostAudio {
         self.write_output(&chunk);
     }
 
+    /// Clears all cutscene playback on the active-to-inactive cutscene edge.
+    fn cutscene_exited(&mut self, cutscene_active: bool) -> bool {
+        let exited = self.was_cutscene_active && !cutscene_active;
+
+        self.was_cutscene_active = cutscene_active;
+
+        if exited {
+            self.voices.clear();
+            self.one_shots.clear();
+            self.buffer.clear();
+        }
+
+        exited
+    }
+
     /// Resets caches and voices when a new mission level path is loaded.
     fn reset_level(&mut self, level_path: String) {
         self.level_path = level_path;
@@ -245,6 +272,7 @@ impl HostAudio {
         self.vehicle_trigger_generation = 0;
         self.music = None;
         self.music_probed = false;
+        self.was_cutscene_active = false;
     }
 
     /// Queues one-shot sounds for status messages that entered display.
@@ -528,4 +556,60 @@ fn normalize_listener_right(vector: WorldVector) -> WorldVector {
     }
 
     WorldVector::new(vector.x / length, vector.y / length, vector.z / length)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use igix_gameplay::player::WorldVector;
+    use igix_gameplay::{SoundChannel, SoundPlaybackRequest};
+
+    use super::*;
+
+    fn request() -> SoundPlaybackRequest {
+        SoundPlaybackRequest {
+            source_task_id: 42,
+            leaf_index: 0,
+            generation: 1,
+            sample_key: "test".to_owned(),
+            mix: igix_gameplay::SoundPlaybackMix {
+                channel: SoundChannel::Effects,
+                volume: 1.0,
+                pitch: 1.0,
+            },
+            spatial: igix_gameplay::SoundPlaybackSpatial {
+                min_distance: 1.0,
+                max_distance: 10.0,
+                looping: true,
+                duration_seconds: None,
+                simple: false,
+                relative_to_microphone: true,
+                position: WorldVector::new(0.0, 0.0, 0.0),
+            },
+        }
+    }
+
+    #[test]
+    fn cutscene_exit_mutes_host_voices_and_queued_pcm() {
+        let sample = Arc::new(DecodedSample::from_stereo_pcm(vec![16_384, 16_384]));
+        let mut audio = HostAudio::new(true);
+
+        assert!(!audio.cutscene_exited(true));
+        audio
+            .voices
+            .push(HostVoice::new(&request(), Some(sample.clone())));
+        audio
+            .one_shots
+            .push(HostVoice::new(&request(), Some(sample)));
+        audio.buffer.push_i16(&[16_384, -16_384, 16_384]);
+        assert!(!audio.cutscene_exited(true));
+        assert!(!audio.voices.is_empty());
+        assert_eq!(audio.buffer.queued_samples(), 3);
+
+        assert!(audio.cutscene_exited(false));
+        assert!(audio.voices.is_empty());
+        assert!(audio.one_shots.is_empty());
+        assert_eq!(audio.buffer.queued_samples(), 0);
+    }
 }

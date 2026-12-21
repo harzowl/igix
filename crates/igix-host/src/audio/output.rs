@@ -69,6 +69,16 @@ impl PcmBuffer {
             .unwrap_or(0.0)
     }
 
+    /// Drops all queued PCM so output becomes silent on the next audio frame.
+    pub(crate) fn clear(&self) {
+        let mut queue = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+
+        queue.samples.clear();
+    }
+
     /// Returns the queued sample count for diagnostics and tests.
     #[cfg(test)]
     pub(crate) fn queued_samples(&self) -> usize {

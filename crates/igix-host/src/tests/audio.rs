@@ -210,6 +210,17 @@ fn pcm_buffer_clamps_and_underruns_without_blocking() {
 }
 
 #[test]
+fn pcm_buffer_clear_discards_queued_samples() {
+    let buffer = crate::audio::PcmBuffer::new();
+
+    buffer.push_i16(&[16_384, -16_384, 16_384]);
+    buffer.clear();
+
+    assert_eq!(buffer.queued_samples(), 0);
+    assert_eq!(buffer.pop_sample(), 0.0);
+}
+
+#[test]
 fn speech_voice_uses_speech_profile_gain_independently_of_sfx() {
     let sample = Arc::new(DecodedSample::from_stereo_pcm(vec![16_384, 16_384]));
     let mut speech = request(120, 1);

@@ -141,6 +141,17 @@ fn record_moved(
     }
 }
 
+/// Builds one level gameplay session at the canonical synthetic spawn.
+fn gameplay_session(root: &DataRoot, path: &MissionPath) -> GameplaySession {
+    GameplaySession::builder()
+        .root(root)
+        .mission_path(path)
+        .spawn_position(WorldVector::new(1.0, 0.0, 2.0))
+        .spawn_yaw(45.0)
+        .build()
+        .expect("gameplay session")
+}
+
 /// Runs a fixed-step cutscene trace and returns movement and audio evidence.
 fn trace_level1_cutscene(
     root: &DataRoot,
@@ -152,13 +163,7 @@ fn trace_level1_cutscene(
         .build()
         .expect("world scene");
     let mut runtime = world.presentation.dynamics.vehicle_runtime();
-    let mut session = GameplaySession::builder()
-        .root(root)
-        .mission_path(path)
-        .spawn_position(WorldVector::new(1.0, 0.0, 2.0))
-        .spawn_yaw(45.0)
-        .build()
-        .expect("gameplay session");
+    let mut session = gameplay_session(root, path);
     let collision = CollisionWorld::default();
     let initial: HashMap<usize, RenderPosition> = runtime
         .sample_updates()
@@ -185,6 +190,50 @@ fn trace_level1_cutscene(
     }
 
     (moved, active_sounds, audible_samples)
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn level1_cutscene_skip_stops_conditional_sound_requests() {
+    let root = DataRoot::open(corpus_root()).expect("open corpus root");
+    let path = MissionPath::parse("location0/level1").expect("mission path");
+    let mut session = gameplay_session(&root, &path);
+    let collision = CollisionWorld::default();
+
+    for _ in 0..120 {
+        session
+            .advance(1.0 / 60.0, &PlayerInput::default(), &[], &collision)
+            .expect("pre-skip gameplay step");
+    }
+
+    assert!(session.cutscene_active(), "intro cutscene should be active");
+    assert!(
+        !session.sound_playback_requests().is_empty(),
+        "cutscene should have active conditional sounds"
+    );
+
+    for _ in 0..12 {
+        session.set_break_cutscene_key(true);
+        session
+            .advance(1.0 / 60.0, &PlayerInput::default(), &[], &collision)
+            .expect("skip key gameplay step");
+    }
+
+    session.set_break_cutscene_key(false);
+    session
+        .advance(1.0 / 60.0, &PlayerInput::default(), &[], &collision)
+        .expect("post-skip gameplay step");
+
+    assert!(!session.cutscene_active(), "cutscene should stop on skip");
+    assert!(
+        session.sound_playback_requests().is_empty(),
+        "skip must stop every conditional cutscene sound request"
+    );
+
+    for drive in session.conditional_sound_drives() {
+        assert!(!drive.running, "{}", drive.playback.sound_name);
+        assert!(!drive.playback.playing, "{}", drive.playback.sound_name);
+    }
 }
 
 #[test]
