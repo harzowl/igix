@@ -5,7 +5,7 @@ use igix_task::Scalar;
 
 use crate::flow::MissionFlowRuntime;
 use crate::mission::MissionGameplayData;
-use crate::tests::fixtures::{float, manifest_args, recorded, symbol, text};
+use crate::tests::fixtures::{float, manifest_args, nested, recorded, symbol, task_new_args, text};
 use crate::tests::flow_support::{flow_declaration, flow_task_record, runtime_from_calls};
 use crate::tests::gameplay_fields::{
     gameplay_bool as bool_field, gameplay_expression as expression, gameplay_record as record,
@@ -149,6 +149,62 @@ fn conditional_sound_one_shot_latches_after_first_start() {
     assert!(drive.playback.started);
     assert!(drive.playback.playing);
     assert_eq!(drive.playback.generation, 1);
+}
+
+/// Builds one ConditionalSound child inside a gating ConditionalContainer.
+fn container_sound_runtime(one_shot: bool) -> MissionFlowRuntime {
+    let mut calls = sound_calls("external.trigger", one_shot, None);
+
+    calls.push(flow_declaration(
+        "ConditionalContainer",
+        &[
+            ("Condition", "VarString"),
+            ("Run at start", "VarString"),
+            ("Run at stop", "VarString"),
+        ],
+    ));
+    calls.push(recorded(
+        "Task_New",
+        &task_new_args(
+            200,
+            "ConditionalContainer",
+            &[
+                text("external.cutscene"),
+                text(""),
+                text(""),
+                nested(Vec::new()),
+            ],
+        ),
+    ));
+
+    let mut runtime = runtime_from_calls(&calls);
+
+    runtime.set_symbol("external.trigger", Scalar::Bool { value: false });
+    runtime.set_symbol("external.cutscene", Scalar::Bool { value: true });
+
+    runtime
+}
+
+#[test]
+fn conditional_sound_stops_when_parent_container_stops() {
+    for one_shot in [false, true] {
+        let mut runtime = container_sound_runtime(one_shot);
+
+        runtime.set_symbol("external.trigger", Scalar::Bool { value: true });
+        runtime.step().expect("container tick");
+        runtime.step().expect("sound start tick");
+        assert!(runtime.conditional_sound_drives()[0].playback.playing);
+
+        runtime.set_symbol("external.cutscene", Scalar::Bool { value: false });
+        runtime.step().expect("container stop tick");
+        runtime.step().expect("sound stop tick");
+
+        let stopped = runtime.conditional_sound_drives().remove(0);
+
+        assert!(!stopped.running, "one_shot={one_shot}");
+        assert!(!stopped.playback.playing, "one_shot={one_shot}");
+        assert!(stopped.playback.started, "one_shot={one_shot}");
+    }
 }
 
 #[test]
