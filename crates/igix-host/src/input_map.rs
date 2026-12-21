@@ -1,4 +1,4 @@
-//! Retail `GOInRemap` bindings mapped onto Bevy keyboard and mouse inputs.
+//! Profile and configured input bindings mapped onto Bevy keyboard and mouse inputs.
 
 use std::collections::BTreeMap;
 
@@ -6,9 +6,10 @@ use bevy::input::ButtonInput;
 use bevy::prelude::{KeyCode, MouseButton};
 use igix_gameplay::ActivePlayerProfile;
 use igix_gameplay::player::PlayerInput;
+use igix_settings::{Input, WeaponCategories};
 
 use crate::error::HostError;
-use crate::input_tokens::{digit_key, parse_key_token, parse_mouse_token};
+use crate::input_tokens::{parse_key_token, parse_mouse_token};
 
 /// Number of weapon category actions authored by configuration scripts.
 const WEAPON_CATEGORY_COUNT: u8 = 9;
@@ -92,7 +93,7 @@ pub(crate) enum InputAction {
 
 impl InputAction {
     /// Parses one authored `GOInRemap` action token.
-    fn from_script_token(token: &str) -> Option<Self> {
+    pub(crate) fn from_script_token(token: &str) -> Option<Self> {
         let action = match token {
             "MoveUp" => Self::MoveUp,
             "MoveDown" => Self::MoveDown,
@@ -137,16 +138,33 @@ pub(crate) enum InputBinding {
 
 impl InputBinding {
     /// Parses one authored device and key token pair.
-    fn from_script(device: &str, key: &str, input_path: &str) -> Result<Self, HostError> {
+    pub(crate) fn from_script(
+        device: &str,
+        key: &str,
+        input_path: &str,
+    ) -> Result<Self, HostError> {
         match device {
             "INPUTPORT_DEVICE_KEYBOARD" => parse_key_token(key)
                 .map(|code| Self::Key { code })
-                .ok_or_else(|| unsupported_input(input_path, "key", key)),
+                .ok_or_else(|| HostError::unsupported_input(input_path, "key", key)),
             "INPUTPORT_DEVICE_MOUSE" => parse_mouse_token(key)
                 .map(|button| Self::Mouse { button })
-                .ok_or_else(|| unsupported_input(input_path, "mouse button", key)),
-            _ => Err(unsupported_input(input_path, "input device", device)),
+                .ok_or_else(|| HostError::unsupported_input(input_path, "mouse button", key)),
+            _ => Err(HostError::unsupported_input(
+                input_path,
+                "input device",
+                device,
+            )),
         }
+    }
+
+    /// Parses one viewer setting binding token.
+    pub(crate) fn from_config(token: &str) -> Option<Self> {
+        if let Some(button) = parse_mouse_token(token) {
+            return Some(Self::Mouse { button });
+        }
+
+        parse_key_token(token).map(|code| Self::Key { code })
     }
 
     /// Reports whether this binding is active for a held or edge-triggered query.
@@ -183,115 +201,18 @@ pub(crate) struct PlayerInputBindings {
 }
 
 impl PlayerInputBindings {
-    /// Builds bindings from the active profile or documented no-profile defaults.
-    pub(crate) fn from_profile(profile: Option<&ActivePlayerProfile>) -> Result<Self, HostError> {
-        let Some(profile) = profile.filter(|profile| profile.source_path.is_some()) else {
-            return Ok(Self::defaults());
-        };
-        let input_path = profile.source_path.as_deref().unwrap_or("config.qvm");
-        let mut actions: BTreeMap<InputAction, Vec<InputBinding>> = BTreeMap::new();
-
-        for remap in &profile.profile.player_core.remaps {
-            let action = InputAction::from_script_token(&remap.action)
-                .ok_or_else(|| unsupported_input(input_path, "input action", &remap.action))?;
-            let binding = InputBinding::from_script(&remap.device, &remap.key, input_path)?;
-
-            actions.entry(action).or_default().push(binding);
-        }
-
-        Ok(Self { actions })
+    /// Builds bindings from resolved action mappings.
+    pub(crate) fn from_actions(actions: BTreeMap<InputAction, Vec<InputBinding>>) -> Self {
+        Self { actions }
     }
 
-    /// Builds the documented fallback bindings used when no profile script exists.
-    fn defaults() -> Self {
-        let mut bindings = Self::default();
-
-        bindings.bind(
-            InputAction::MoveUp,
-            InputBinding::Key {
-                code: KeyCode::KeyW,
-            },
-        );
-        bindings.bind(
-            InputAction::MoveDown,
-            InputBinding::Key {
-                code: KeyCode::KeyS,
-            },
-        );
-        bindings.bind(
-            InputAction::MoveLeft,
-            InputBinding::Key {
-                code: KeyCode::KeyA,
-            },
-        );
-        bindings.bind(
-            InputAction::MoveRight,
-            InputBinding::Key {
-                code: KeyCode::KeyD,
-            },
-        );
-        bindings.bind(
-            InputAction::Jump,
-            InputBinding::Key {
-                code: KeyCode::Space,
-            },
-        );
-        bindings.bind(
-            InputAction::Crouch,
-            InputBinding::Key {
-                code: KeyCode::ControlLeft,
-            },
-        );
-        bindings.bind(
-            InputAction::Crouch,
-            InputBinding::Key {
-                code: KeyCode::KeyC,
-            },
-        );
-        bindings.bind(
-            InputAction::Activate,
-            InputBinding::Key {
-                code: KeyCode::KeyE,
-            },
-        );
-        bindings.bind(
-            InputAction::Fire,
-            InputBinding::Mouse {
-                button: MouseButton::Left,
-            },
-        );
-        bindings.bind(
-            InputAction::Reload,
-            InputBinding::Key {
-                code: KeyCode::KeyR,
-            },
-        );
-        bindings.bind(
-            InputAction::NextWeapon,
-            InputBinding::Key { code: KeyCode::Tab },
-        );
-        bindings.bind(
-            InputAction::PrevWeapon,
-            InputBinding::Key {
-                code: KeyCode::KeyO,
-            },
-        );
-
-        for slot in 0..WEAPON_CATEGORY_COUNT {
-            if let Some(key) = digit_key(slot + 1) {
-                bindings.bind(
-                    InputAction::WeaponCategory { slot },
-                    InputBinding::Key { code: key },
-                );
-            }
-        }
-
-        bindings
-    }
-
-    /// Adds one binding to an action.
-    fn bind(&mut self, action: InputAction, binding: InputBinding) {
-        self.actions.entry(action).or_default().push(binding);
+    /// Builds bindings from viewer settings with optional profile inheritance.
+    pub(crate) fn from_config_and_profile(
+        input: &Input,
+        weapon_categories: &WeaponCategories,
+        profile: Option<&ActivePlayerProfile>,
+    ) -> Result<Self, HostError> {
+        Self::resolve_bindings(input, weapon_categories, profile)
     }
 
     /// Reports whether any binding for an action matches one input query.
@@ -378,11 +299,6 @@ fn pressed_axis(positive: bool, negative: bool) -> f32 {
     let value = i8::from(positive) - i8::from(negative);
 
     f32::from(value)
-}
-
-/// Builds one unsupported script input diagnostic.
-fn unsupported_input(input_path: &str, label: &str, token: &str) -> HostError {
-    HostError::settings(input_path, format!("unsupported {label} token `{token}`"))
 }
 
 /// Parses a trailing `WeaponCategoryN` token into a zero-based category slot.
