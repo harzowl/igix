@@ -1,0 +1,332 @@
+//! Data-driven smoke, weather, mine-field and shared explosion flow tests.
+
+use igix_task::Scalar;
+
+use crate::flow::{ExplosionSpec, MissionEffectEvent};
+use crate::mission::GameplayTaskRecord;
+use crate::player::WorldVector;
+use crate::systems::{EffectSprite, SmokeFadeMode};
+use crate::tests::gameplay_fields as fields;
+use crate::tests::object_support::{runtime_from, try_runtime_from};
+
+fn smoke_record() -> GameplayTaskRecord {
+    fields::gameplay_record(
+        1,
+        "Smoke",
+        vec![
+            fields::gameplay_position("Position", 0.0, 0.0, 0.0),
+            fields::gameplay_float("Alpha", 0.25),
+            fields::gameplay_float("Gamma", -0.5),
+            fields::gameplay_int("Number of Particles", 5),
+            fields::gameplay_float("Radius", 2.0),
+            fields::gameplay_float("Maximum Random Angle", 0.75),
+            fields::gameplay_float("Minimum Velocity", 4.5),
+            fields::gameplay_float("Maximum Velocity", 6.0),
+            fields::gameplay_color("Colour", 2.0, 1.5, 1.0),
+            fields::gameplay_float("Life Time", 1.5),
+            fields::gameplay_float("Fade Time", 2.0),
+            fields::gameplay_int("Fade Mode", 2),
+            fields::gameplay_int("Sprite index", 2),
+            fields::gameplay_float("Particle Size", 0.7),
+            fields::gameplay_float("Particle Size Delta", 2.5),
+            fields::gameplay_float("Minimum Rotation Speed", 0.25),
+            fields::gameplay_float("Maximum Rotation Speed", 0.5),
+            fields::gameplay_float("Intensity", 0.4),
+            fields::gameplay_float("Initial generate factor value", 30.0),
+            fields::gameplay_expression("Generate factor", "external.gen"),
+            fields::gameplay_bool("Move Particles", true),
+        ],
+    )
+}
+
+fn rain_record() -> GameplayTaskRecord {
+    fields::gameplay_record(
+        2,
+        "RainEffect",
+        vec![
+            fields::gameplay_bool("Is Rain", true),
+            fields::gameplay_float("Traceline start", 50.0),
+            fields::gameplay_float("Traceline end", 20.0),
+            fields::gameplay_expression("Is Active", "external.rain"),
+            fields::gameplay_float("Rain Alpha", 0.135),
+        ],
+    )
+}
+
+fn mine_record(interval: f32, delay: f32) -> GameplayTaskRecord {
+    fields::gameplay_record(
+        3,
+        "MineField",
+        vec![
+            fields::gameplay_position("Position", 4096.0, 0.0, 0.0),
+            fields::gameplay_expression("Explode", "external.boom"),
+            fields::gameplay_float("Explosion radius (meter)", 3.0),
+            fields::gameplay_float("Explosion falloff radius (meter)", 1.5),
+            fields::gameplay_float("Explosion damage scale", 4.5),
+            fields::gameplay_float("Explosion delay (seconds)", delay),
+            fields::gameplay_int("Explosion fragments", 3),
+            fields::gameplay_int("Explosion fireballs", 2),
+            fields::gameplay_text("Explosion sound", "explo_02_m"),
+            fields::gameplay_int("Explode close to task ID", -1),
+            fields::gameplay_float(
+                "Explosion delay between explosions (seconds) -1: explode once",
+                interval,
+            ),
+            fields::gameplay_bool("Snap explosion to ground", true),
+        ],
+    )
+}
+
+fn explode_object_record() -> GameplayTaskRecord {
+    let mut values = vec![fields::gameplay_expression(
+        "Explosion expression",
+        "external.boom",
+    )];
+
+    values.extend(fields::gameplay_explosion_fields(0.0));
+    values.extend([
+        fields::gameplay_text("Model", "tank"),
+        fields::gameplay_text("Destroyed model", "wreck"),
+    ]);
+
+    fields::gameplay_record(30, "ExplodeObject", values)
+}
+
+/// Asserts the first smoke emission published all authored emitter fields.
+fn assert_initial_smoke_config(config: &crate::systems::SmokeConfig) {
+    assert_eq!(config.particle_count, 5);
+    assert_eq!(config.radius, 2.0);
+    assert_eq!(config.sprite, EffectSprite::Smoke2);
+    assert_eq!(config.fade_mode, SmokeFadeMode::Darkening);
+    assert_eq!(
+        config.colour,
+        igix_mission::ColorRgb {
+            red: 2.0,
+            green: 1.5,
+            blue: 1.0,
+        }
+    );
+    assert_eq!(config.life_time, 1.5);
+    assert_eq!(config.fade_time, 2.0);
+    assert_eq!(config.particle_size, 0.7);
+    assert_eq!(config.particle_size_delta, 2.5);
+    assert_eq!(config.min_velocity, 4.5);
+    assert_eq!(config.max_velocity, 6.0);
+    assert_eq!(config.min_rotation_speed, 0.25);
+    assert_eq!(config.max_rotation_speed, 0.5);
+    assert_eq!(config.intensity, 0.4);
+    assert!(config.move_particles);
+}
+
+#[test]
+fn smoke_emitter_consumes_authored_fields_and_generate_expression() {
+    let mut runtime = runtime_from(vec![smoke_record()]);
+
+    runtime.set_symbol("external.gen", Scalar::Float { value: 90.0 });
+    runtime.step().expect("smoke step");
+
+    let events = runtime.drain_effect_events();
+
+    assert_eq!(events.len(), 1);
+
+    let MissionEffectEvent::SmokeEmission {
+        task_id,
+        config,
+        particles,
+        tick,
+        ..
+    } = &events[0]
+    else {
+        panic!("expected smoke emission");
+    };
+
+    assert_eq!(*task_id, 1);
+    assert_eq!(*tick, 1);
+    assert_eq!(*particles, 3);
+    assert_initial_smoke_config(config);
+    assert!(matches!(
+        runtime.symbol("Smoke_1.vGenerateFactor"),
+        Some(Scalar::Float { value }) if (value - 90.0).abs() < 1e-6
+    ));
+
+    runtime.set_symbol("external.gen", Scalar::Int { value: 30 });
+    runtime.set_task_position(1, WorldVector::new(1.5, 0.0, 0.0));
+    runtime.step().expect("moving smoke step");
+
+    let events = runtime.drain_effect_events();
+    let MissionEffectEvent::SmokeEmission {
+        movement,
+        particles,
+        ..
+    } = &events[0]
+    else {
+        panic!("expected moving smoke emission");
+    };
+
+    assert_eq!(*particles, 1);
+    assert!((movement.x - 1.5).abs() < 1e-4);
+}
+
+#[test]
+fn rain_effect_consumes_authored_fields_and_fades_with_expression() {
+    let mut runtime = runtime_from(vec![rain_record()]);
+
+    runtime.set_symbol("external.rain", Scalar::Bool { value: true });
+    runtime.advance(1.0).expect("rain active");
+
+    let states = runtime.weather_states();
+
+    assert_eq!(states.len(), 1);
+
+    let state = &states[0];
+
+    assert_eq!(state.task_id, 2);
+    assert!(state.is_rain);
+    assert_eq!(state.traceline_start, 50.0);
+    assert_eq!(state.traceline_end, 20.0);
+    assert_eq!(state.rain_alpha, 0.135);
+    assert_eq!(state.fade, 0.5);
+    assert!(state.active);
+    assert!(matches!(
+        runtime.symbol("RainEffect_2.vFade"),
+        Some(Scalar::Float { value }) if (value - 0.5).abs() < 1e-6
+    ));
+
+    runtime.advance(1.0).expect("rain fully active");
+    assert_eq!(runtime.weather_states()[0].fade, 1.0);
+
+    runtime.set_symbol("external.rain", Scalar::Bool { value: false });
+    runtime.advance(1.0).expect("rain fading out");
+    assert_eq!(runtime.weather_states()[0].fade, 0.5);
+    runtime.advance(1.0).expect("rain inactive");
+
+    let state = &runtime.weather_states()[0];
+
+    assert_eq!(state.fade, 0.0);
+    assert!(!state.active);
+    assert_eq!(
+        runtime.symbol("RainEffect_2.isRun"),
+        Some(Scalar::Bool { value: false })
+    );
+}
+
+#[test]
+fn mine_field_consumes_authored_schedule_and_snaps_flag() {
+    let mut runtime = runtime_from(vec![mine_record(0.2, 0.1)]);
+
+    runtime.set_symbol("external.boom", Scalar::Bool { value: true });
+
+    let mut explosions = Vec::new();
+
+    for _ in 0..30 {
+        runtime.step().expect("mine field step");
+
+        for event in runtime.drain_effect_events() {
+            if let MissionEffectEvent::ObjectExplosion {
+                spec,
+                snap_to_ground,
+                explode_close_to_task_id,
+                ..
+            } = event
+            {
+                explosions.push((spec, snap_to_ground, explode_close_to_task_id));
+            }
+        }
+    }
+
+    assert!(explosions.len() >= 2);
+
+    let (spec, snap, close) = &explosions[0];
+
+    assert_eq!(spec.radius, 3.0);
+    assert_eq!(spec.falloff_radius, 1.5);
+    assert_eq!(spec.explosion_damage_scale, 4.5);
+    assert_eq!(spec.fragments, 3);
+    assert_eq!(spec.fireballs, 2);
+    assert_eq!(spec.sound_name, "explo_02_m");
+    assert!(*snap);
+    assert_eq!(*close, Some(-1));
+}
+
+#[test]
+fn shared_explodable_fields_feed_explosion_spec_and_event() {
+    let mut runtime = runtime_from(vec![explode_object_record()]);
+
+    let spec = runtime.explosion_spec(30).expect("explosion spec loaded");
+    let expected = ExplosionSpec {
+        damage_scale: 1.0,
+        radius: 2.0,
+        falloff_radius: 1.5,
+        explosion_damage_scale: 1.0,
+        delay_seconds: 0.0,
+        fragments: 3,
+        fireballs: 2,
+        sound_name: "explo_02_m".to_owned(),
+    };
+
+    assert_eq!(spec, &expected);
+
+    runtime.set_symbol("external.boom", Scalar::Bool { value: true });
+    runtime.step().expect("explode object step");
+
+    let events = runtime.drain_effect_events();
+
+    assert!(events.iter().any(|event| {
+        matches!(
+            event,
+            MissionEffectEvent::ObjectExplosion { task_id, spec, .. }
+                if *task_id == 30 && *spec == expected
+        )
+    }));
+}
+
+#[test]
+fn effect_tasks_fail_closed_when_required_fields_are_missing_or_invalid() {
+    let mut missing_smoke = smoke_record();
+    missing_smoke
+        .fields
+        .retain(|field| field.name != "Fade Time");
+
+    let error = try_runtime_from(vec![missing_smoke]).expect_err("missing smoke field");
+
+    assert_eq!(error.kind(), crate::GameplayErrorKind::InvalidValue);
+    assert!(error.reason().contains("Fade Time"), "{}", error.reason());
+
+    let mut invalid_smoke = smoke_record();
+
+    for field in &mut invalid_smoke.fields {
+        if field.name == "Fade Mode" {
+            field.value = crate::mission::GameplayFieldValue::Int { value: 9 };
+        }
+    }
+
+    let error = try_runtime_from(vec![invalid_smoke]).expect_err("invalid fade mode");
+    assert!(error.reason().contains("Fade Mode"), "{}", error.reason());
+
+    let mut missing_rain = rain_record();
+    missing_rain
+        .fields
+        .retain(|field| field.name != "Rain Alpha");
+
+    let error = try_runtime_from(vec![missing_rain]).expect_err("missing rain field");
+    assert!(error.reason().contains("Rain Alpha"), "{}", error.reason());
+
+    let mut missing_mine = mine_record(-1.0, 0.0);
+
+    missing_mine.fields.retain(|field| field.name != "Explode");
+
+    let error = try_runtime_from(vec![missing_mine]).expect_err("missing mine field");
+    assert!(error.reason().contains("Explode"), "{}", error.reason());
+
+    let mut missing_explodable = explode_object_record();
+    missing_explodable
+        .fields
+        .retain(|field| field.name != "Explosion sound");
+
+    let error = try_runtime_from(vec![missing_explodable]).expect_err("missing explosion field");
+    assert!(
+        error.reason().contains("Explosion sound"),
+        "{}",
+        error.reason()
+    );
+}

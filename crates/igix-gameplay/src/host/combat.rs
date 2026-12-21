@@ -5,9 +5,25 @@ use crate::definitions::{
     GameplayDefinitions, PhysicsObjectDefinition, WeaponDefinition, WeaponExtra,
 };
 use crate::error::{GameplayError, GameplayErrorKind};
-use crate::systems::{GrenadePhysics, blast_damage_at, deterministic_unit};
+use crate::systems::{ExplosionConfig, GrenadePhysics, blast_damage_at, deterministic_unit};
 
 use super::GameplaySession;
+
+/// Engine fallback fireball budget for procedural weapon explosions with no authored fireball count.
+pub(super) const ENGINE_WEAPON_EXPLOSION_FIREBALLS: u32 = 1;
+
+/// Engine fallback fragment budget for a proximity mine without an authored fragment count.
+pub(super) const ENGINE_MINE_FRAGMENTS_FALLBACK: u32 = 2;
+
+/// Engine fallback explosion radius in metres for a direct missile weapon.
+///
+/// Shipped missile weapon extras and physics payloads carry no blast-radius
+/// field, so this explicitly labelled engine fallback remains until an
+/// evidence-backed mapping or playtest confirmation exists.
+pub(super) const ENGINE_MISSILE_EXPLOSION_RADIUS_FALLBACK: f64 = 5.0;
+
+/// Engine fallback fragment budget for a direct missile explosion.
+pub(super) const ENGINE_MISSILE_FRAGMENTS_FALLBACK: u32 = 4;
 
 /// Authored grenade explosion profile read from loaded weapon extras.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -23,6 +39,18 @@ pub(super) struct GrenadeBlast {
 
     /// Authored explosion fragment count from the physics definition.
     pub(super) fragments: u32,
+}
+
+/// Builds one effect-runtime explosion configuration from a weapon blast profile.
+pub(super) fn engine_explosion_config(blast: &GrenadeBlast) -> ExplosionConfig {
+    ExplosionConfig {
+        radius: blast.radius as f32,
+        falloff_radius: blast.falloff as f32,
+        damage_scale: blast.damage_factor,
+        sound_name: String::new(),
+        fragments: blast.fragments,
+        fireballs: ENGINE_WEAPON_EXPLOSION_FIREBALLS,
+    }
 }
 
 /// Resolves the loaded grenade blast profile.

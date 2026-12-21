@@ -25,6 +25,7 @@ mod value;
 
 pub use error::{GameplayError, GameplayErrorKind};
 pub use host::{GameplayFrame, GameplaySession};
+pub use igix_mission::ColorRgb;
 pub use localization::MessageCatalog;
 pub use sound::SoundPlaybackRequest;
 pub use value::DataValue;

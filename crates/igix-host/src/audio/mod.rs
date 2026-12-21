@@ -56,7 +56,7 @@ impl HostAudio {
     /// Synchronizes active sound requests, mixes one frame chunk and writes it.
     fn sync(
         &mut self,
-        session: &GameplaySession,
+        session: &mut GameplaySession,
         listener: WorldVector,
         listener_right: WorldVector,
         delta_seconds: f64,
@@ -65,6 +65,12 @@ impl HostAudio {
 
         if self.level_path != level_path {
             self.reset_level(level_path);
+        }
+
+        let transient = session.drain_transient_sound_requests();
+
+        for request in transient {
+            self.push_one_shot(session, request);
         }
 
         self.queue_status_sounds(session);
@@ -135,13 +141,22 @@ impl HostAudio {
             let requests = session.status_sound_playback_requests(task_id, &sound);
 
             for request in requests {
-                self.ensure_sample(session, &request.sample_key);
-
-                let sample = self.samples.get(&request.sample_key).cloned().flatten();
-
-                self.one_shots.push(HostVoice::new(&request, sample));
+                self.push_one_shot(session, request);
             }
         }
+    }
+
+    /// Queues one decoded one-shot request into the voice pool.
+    fn push_one_shot(
+        &mut self,
+        session: &GameplaySession,
+        request: igix_gameplay::SoundPlaybackRequest,
+    ) {
+        self.ensure_sample(session, &request.sample_key);
+
+        let sample = self.samples.get(&request.sample_key).cloned().flatten();
+
+        self.one_shots.push(HostVoice::new(&request, sample));
     }
 
     /// Loads and caches one sample key, recording misses to avoid re-reading.
@@ -259,11 +274,11 @@ fn mix_frames(delta_seconds: f64) -> Option<usize> {
 
 /// Synchronizes host audio with gameplay sound requests and music state.
 pub(crate) fn update_gameplay_audio(
-    gameplay: Option<Res<ViewerGameplay>>,
+    gameplay: Option<ResMut<ViewerGameplay>>,
     mut audio: ResMut<HostAudio>,
     time: Res<Time>,
 ) {
-    let Some(gameplay) = gameplay else {
+    let Some(mut gameplay) = gameplay else {
         audio.clear();
 
         return;
@@ -282,7 +297,7 @@ pub(crate) fn update_gameplay_audio(
     ));
 
     audio.sync(
-        &gameplay.session,
+        &mut gameplay.session,
         listener,
         listener_right,
         time.delta_secs_f64(),

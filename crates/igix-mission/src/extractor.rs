@@ -167,6 +167,15 @@ pub struct MissionData {
     /// Typed ExplodeObject tasks.
     pub explode_objects: Vec<ExplodeObjectRecord>,
 
+    /// Typed Smoke particle-emitter tasks.
+    pub smoke_effects: Vec<crate::SmokeRecord>,
+
+    /// Typed RainEffect weather tasks.
+    pub rain_effects: Vec<crate::RainEffectRecord>,
+
+    /// Typed MineField tasks.
+    pub mine_fields: Vec<crate::MineFieldRecord>,
+
     /// Typed SCamera tasks.
     pub security_cameras: Vec<SecurityCameraRecord>,
 

@@ -7,6 +7,7 @@ mod terrain_tables;
 use igix_qvm::RecordedCall;
 use seen_ids::SeenIds;
 
+use crate::effects::{MineFieldRecord, RainEffectRecord, SmokeRecord};
 use crate::environment::{
     FlatSky, FlatSkyLayer, HeightMapTask, TerrainDiscardTask, TerrainLightMapTask, TextureModifier,
 };
@@ -108,6 +109,15 @@ pub(crate) struct Builder {
     /// Typed ExplodeObject projections in task order.
     pub(crate) explode_objects: Vec<ExplodeObjectRecord>,
 
+    /// Typed Smoke emitter projections in task order.
+    pub(crate) smoke_effects: Vec<SmokeRecord>,
+
+    /// Typed RainEffect weather projections in task order.
+    pub(crate) rain_effects: Vec<RainEffectRecord>,
+
+    /// Typed MineField projections in task order.
+    pub(crate) mine_fields: Vec<MineFieldRecord>,
+
     /// Typed SCamera projections in task order.
     pub(crate) security_cameras: Vec<SecurityCameraRecord>,
 
@@ -181,6 +191,9 @@ impl Builder {
             switches: Vec::new(),
             terminals: Vec::new(),
             explode_objects: Vec::new(),
+            smoke_effects: Vec::new(),
+            rain_effects: Vec::new(),
+            mine_fields: Vec::new(),
             security_cameras: Vec::new(),
             spline_objects: Vec::new(),
             spline_waypoints: Vec::new(),
@@ -297,6 +310,9 @@ impl Builder {
             switches: self.switches,
             terminals: self.terminals,
             explode_objects: self.explode_objects,
+            smoke_effects: self.smoke_effects,
+            rain_effects: self.rain_effects,
+            mine_fields: self.mine_fields,
             security_cameras: self.security_cameras,
             spline_objects: self.spline_objects,
             spline_waypoints: self.spline_waypoints,

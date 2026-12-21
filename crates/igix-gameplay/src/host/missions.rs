@@ -20,6 +20,9 @@ impl GameplaySession {
         self.player_grenades.clear();
         self.player_mines.clear();
         self.player_missiles.clear();
+        self.pending_sound_requests.clear();
+        self.next_transient_sound_id = 1;
+        self.footstep_counter = 0;
 
         for pickup in &mut self.pickups {
             pickup.collected = false;

@@ -74,6 +74,9 @@ pub struct MissionFlowRuntime {
     /// Native object events emitted during the latest advance calls.
     pub(super) object_events: Vec<MissionObjectEvent>,
 
+    /// Effect simulation events emitted during the latest advance calls.
+    pub(super) effect_events: Vec<crate::flow::types::MissionEffectEvent>,
+
     /// Living human candidates supplied for `AreaActivate` counting.
     pub(super) area_humans: Vec<AreaHuman>,
 
@@ -188,6 +191,7 @@ impl MissionFlowRuntime {
             origin_engine,
             scamera_observer: None,
             object_events: Vec::new(),
+            effect_events: Vec::new(),
             area_humans: Vec::new(),
             area_vehicles: Vec::new(),
             task_positions: HashMap::new(),
@@ -425,14 +429,28 @@ impl MissionFlowRuntime {
                 expressions,
                 flags,
                 integers,
+                reals,
                 ..
             } = &mut self.tasks[index];
             let field_name = &expressions[expression_index].name;
 
-            if let Scalar::Bool { value: flag } = value {
-                set_bool_map(flags, field_name, flag);
-            } else if let Scalar::Int { value: number } = value {
-                set_int_map(integers, field_name, number);
+            match value {
+                Scalar::Bool { value: flag } => {
+                    set_bool_map(flags, field_name, flag);
+                    integers.remove(field_name);
+                    reals.remove(field_name);
+                }
+                Scalar::Int { value: number } => {
+                    set_int_map(integers, field_name, number);
+                    flags.remove(field_name);
+                    reals.remove(field_name);
+                }
+                Scalar::Float { value: number } => {
+                    reals.insert(field_name.clone(), number);
+                    flags.remove(field_name);
+                    integers.remove(field_name);
+                }
+                _ => {}
             }
         }
 
@@ -450,17 +468,6 @@ impl MissionFlowRuntime {
             TaskKind::EditVariable => self.step_variable(index, delta_seconds),
             TaskKind::AreaActivate => self.step_area(index),
             TaskKind::Object => self.step_object_task(index, delta_seconds),
-        }
-    }
-
-    /// Applies status-message clearing requested by native flow commands.
-    fn consume_command_effects(&mut self) {
-        let serial = self.script.state().clear_messages_serial;
-
-        if serial != self.last_clear_serial {
-            self.last_clear_serial = serial;
-            self.message_clear_tick = Some(self.tick);
-            self.messages.clear();
         }
     }
 }

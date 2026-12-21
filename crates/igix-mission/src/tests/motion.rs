@@ -2,6 +2,7 @@
 
 use igix_qvm::{RecordedCall, Value};
 
+use super::static_model_motion::vehicle_control_fields;
 use super::{extract_with, float, ident, int, string, task_call};
 use crate::{
     MotionAxes, RotatingObjectMotion, StaticModelKind, StaticModelMotion, TurretMotion,
@@ -117,7 +118,14 @@ fn extracts_rotating_and_turret_motion_fields() {
 fn extracts_vehicle_motion_from_shared_vehicle_fields() {
     let mut fields = oriented_fields();
 
-    fields.extend([float(1.5), int(0), int(0), int(0), string("622_01_1")]);
+    fields.extend([
+        float(1.5),
+        float(0.0),
+        float(0.0),
+        float(0.0),
+        string("622_01_1"),
+    ]);
+    fields.extend(vehicle_control_fields());
 
     let data = extract_with(vec![task_call("Car", -1, fields)]).expect("vehicle extraction");
 

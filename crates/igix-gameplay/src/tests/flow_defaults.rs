@@ -130,6 +130,8 @@ fn remaining_scalar_and_expression_fields_fail_closed_when_missing() {
         ],
     ));
 
+    // Missing explosion fields are rejected before any runtime mutation.
+
     assert_eq!(error.kind(), crate::GameplayErrorKind::InvalidValue);
     assert!(
         error.reason().contains("Explosion delay"),

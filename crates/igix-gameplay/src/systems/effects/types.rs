@@ -1,0 +1,333 @@
+//! Renderer-facing and runtime effect state records.
+
+use igix_mission::ColorRgb;
+
+use super::config::{EffectSprite, SmokeFadeMode};
+use crate::player::WorldVector;
+
+/// One billboard sprite particle record.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SpriteParticle {
+    /// Owning emitter task id, or `-1` for engine trail smoke.
+    pub emitter_id: i32,
+
+    /// World position in metres.
+    pub position: WorldVector,
+
+    /// Velocity in metres per second.
+    pub velocity: WorldVector,
+
+    /// Elapsed lifetime ticks.
+    pub age_ticks: u32,
+
+    /// Fractional elapsed tick awaiting integer lifetime publication.
+    pub age_fraction: f32,
+
+    /// Hold ticks before fade begins.
+    pub hold_ticks: u32,
+
+    /// Fade duration ticks after hold.
+    pub fade_ticks: u32,
+
+    /// Total lifetime ticks.
+    pub life_ticks: u32,
+
+    /// Authored sprite resource selection.
+    pub sprite: EffectSprite,
+
+    /// Sprite frame index.
+    pub frame: usize,
+
+    /// Current world size in metres.
+    pub size: f32,
+
+    /// Authored base size in metres.
+    pub base_size: f32,
+
+    /// Per-second size growth factor.
+    pub size_delta: f32,
+
+    /// Screen rotation angle in radians.
+    pub rotation: f32,
+
+    /// Screen rotation speed in radians per second.
+    pub rotation_speed: f32,
+
+    /// Authored RGB tint.
+    pub colour: ColorRgb,
+
+    /// Authored fade mode.
+    pub fade_mode: SmokeFadeMode,
+
+    /// Initial authored particle alpha.
+    pub base_alpha: f32,
+
+    /// Blended alpha in 0..=1 derived from hold/fade lifetime.
+    pub alpha: f32,
+}
+
+/// One explosion fireball/fragment burst state.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExplosionBurst {
+    /// Burst origin in metres.
+    pub position: WorldVector,
+
+    /// Burst radius in metres.
+    pub radius: f32,
+
+    /// Falloff radius in metres.
+    pub falloff_radius: f32,
+
+    /// Explosion damage scale.
+    pub damage_scale: f32,
+
+    /// Elapsed ticks since detonation.
+    pub age_ticks: u32,
+
+    /// Fractional elapsed tick awaiting integer lifetime publication.
+    pub age_fraction: f32,
+
+    /// Total burst duration ticks.
+    pub duration_ticks: u32,
+
+    /// Remaining fragment spawn budget.
+    pub fragments_left: u32,
+
+    /// Authored fireball count.
+    pub fireballs: u32,
+
+    /// Remaining fireball spawn budget.
+    pub fireballs_left: u32,
+
+    /// Authored explosion sound name.
+    pub sound_name: String,
+}
+
+/// One short-lived fired-shot tracer segment.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShotTracer {
+    /// World-space ray start.
+    pub start: WorldVector,
+
+    /// World-space ray end or impact point.
+    pub end: WorldVector,
+
+    /// Authored tracer start RGB colour in 0..=1.
+    pub start_colour: ColorRgb,
+
+    /// Authored tracer end RGB colour in 0..=1.
+    pub end_colour: ColorRgb,
+
+    /// Elapsed lifetime ticks.
+    pub age_ticks: u32,
+
+    /// Fractional elapsed tick awaiting integer lifetime publication.
+    pub age_fraction: f32,
+
+    /// Total tracer lifetime ticks.
+    pub life_ticks: u32,
+
+    /// Blended alpha in 0..=1 derived from remaining lifetime fraction.
+    pub alpha: f32,
+}
+
+/// One short-lived impact flash at a hit point.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ImpactBurst {
+    /// Impact world position.
+    pub position: WorldVector,
+
+    /// Impact surface normal.
+    pub normal: WorldVector,
+
+    /// Whether the hit killed its target.
+    pub lethal: bool,
+
+    /// Resolved material index when the hit struck a material surface.
+    pub material_index: Option<usize>,
+
+    /// Resolved material display name when available.
+    pub material_name: Option<String>,
+
+    /// Material QMaterial display-space RGB tint.
+    pub colour: ColorRgb,
+
+    /// Authored decal texture resource name.
+    pub decal_texture: String,
+
+    /// Authored secondary texture resource name.
+    pub secondary_texture: String,
+
+    /// Authored decal scale in metres.
+    pub decal_scale: f32,
+
+    /// Authored material effect resource name.
+    pub effect_resource: String,
+
+    /// Selected material impact sound name.
+    pub sound_name: Option<String>,
+
+    /// Elapsed lifetime ticks.
+    pub age_ticks: u32,
+
+    /// Fractional elapsed tick awaiting integer lifetime publication.
+    pub age_fraction: f32,
+
+    /// Total impact lifetime ticks.
+    pub duration_ticks: u32,
+
+    /// Maximum impact flash radius in metres.
+    pub radius: f32,
+}
+
+/// One material-driven bullet-hole or dent decal lifetime record.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ImpactDecal {
+    /// Decal world position.
+    pub position: WorldVector,
+
+    /// Hit surface normal.
+    pub normal: WorldVector,
+
+    /// Authored decal texture resource name.
+    pub texture: String,
+
+    /// Authored decal scale in metres.
+    pub scale: f32,
+
+    /// Elapsed lifetime ticks.
+    pub age_ticks: u32,
+
+    /// Fractional elapsed tick awaiting integer lifetime publication.
+    pub age_fraction: f32,
+
+    /// Total decal lifetime ticks.
+    pub life_ticks: u32,
+}
+
+/// Renderer-facing effect draw descriptor.
+#[derive(Debug, Clone, PartialEq)]
+pub enum EffectDescriptor {
+    /// Billboard sprite particle descriptor.
+    Sprite {
+        /// Particle world position.
+        position: WorldVector,
+
+        /// Authored sprite resource selection.
+        sprite: EffectSprite,
+
+        /// Sprite frame index.
+        frame: usize,
+
+        /// World size in metres.
+        size: f32,
+
+        /// Screen rotation angle in radians.
+        rotation: f32,
+
+        /// Authored RGB tint.
+        colour: ColorRgb,
+
+        /// Authored fade mode.
+        fade_mode: SmokeFadeMode,
+
+        /// Blended alpha in 0..=1.
+        alpha: f32,
+    },
+
+    /// Expanding textured fireball descriptor.
+    Explosion {
+        /// Burst world position.
+        position: WorldVector,
+
+        /// Current normalized expansion in 0..=1.
+        expansion: f32,
+
+        /// Source radius in metres.
+        radius: f32,
+
+        /// Falloff radius in metres.
+        falloff_radius: f32,
+
+        /// Authored damage scale.
+        damage_scale: f32,
+
+        /// Authored fireball count.
+        fireballs: u32,
+
+        /// Remaining fireball budget.
+        fireballs_left: u32,
+    },
+
+    /// Fired-shot tracer line descriptor.
+    Tracer {
+        /// Ray start position.
+        start: WorldVector,
+
+        /// Ray end or impact position.
+        end: WorldVector,
+
+        /// Authored start colour in 0..=1.
+        start_colour: ColorRgb,
+
+        /// Authored end colour in 0..=1.
+        end_colour: ColorRgb,
+
+        /// Remaining alpha in 0..=1.
+        alpha: f32,
+    },
+
+    /// Hit-point flash descriptor.
+    Impact {
+        /// Impact world position.
+        position: WorldVector,
+
+        /// Surface normal.
+        normal: WorldVector,
+
+        /// Whether the hit was lethal.
+        lethal: bool,
+
+        /// Resolved material table index.
+        material_index: Option<usize>,
+
+        /// Resolved material display name.
+        material_name: Option<String>,
+
+        /// Authored QMaterial display-space tint.
+        colour: ColorRgb,
+
+        /// Authored decal texture name.
+        decal_texture: String,
+
+        /// Authored decal scale in metres.
+        decal_scale: f32,
+
+        /// Authored effect resource name.
+        effect_resource: String,
+
+        /// Current normalized expansion in 0..=1.
+        expansion: f32,
+
+        /// Maximum flash radius in metres.
+        radius: f32,
+    },
+
+    /// Material-driven bullet-hole/dent decal descriptor.
+    Decal {
+        /// Decal world position.
+        position: WorldVector,
+
+        /// Surface normal.
+        normal: WorldVector,
+
+        /// Authored decal texture name.
+        texture: String,
+
+        /// Authored decal scale in metres.
+        scale: f32,
+
+        /// Remaining alpha in 0..=1.
+        alpha: f32,
+    },
+}

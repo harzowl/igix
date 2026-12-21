@@ -94,6 +94,10 @@ fn flow_state_fields(task_type: Option<TaskType>) -> Option<&'static [&'static s
         TaskType::EditVariable => &["nValue"],
         TaskType::LevelFlow => &["isFailed", "nTick"],
         TaskType::LevelTimer => &["isRun", "nTick"],
+        TaskType::Smoke => &["vGenerateFactor"],
+        TaskType::RainEffect => &["isRun", "vFade"],
+        TaskType::MineField => &["isExploded"],
+        TaskType::Siren => &["isExploded", "isOn"],
         TaskType::StatusMessage => &[
             "isFinishedDisplay",
             "isSendt",
@@ -167,5 +171,10 @@ fn ui_state_fields(task_type: Option<TaskType>) -> Option<&'static [&'static str
 
 /// Returns state fields stored as floating-point script symbols.
 pub(crate) fn task_state_float_field(task_type: Option<TaskType>, field: &str) -> bool {
-    task_type == Some(TaskType::Elevator) && matches!(field, "vFloor" | "vLastFloor")
+    matches!(
+        (task_type, field),
+        (Some(TaskType::Elevator), "vFloor" | "vLastFloor")
+            | (Some(TaskType::Smoke), "vGenerateFactor")
+            | (Some(TaskType::RainEffect), "vFade")
+    )
 }

@@ -11,7 +11,124 @@ use crate::sound::SoundPlaybackRequest;
 
 use super::GameplaySession;
 
+/// Engine fallback maximum audible distance for unbounded simple material/trail samples.
+const ENGINE_SIMPLE_SOUND_MAX_DISTANCE: f32 = 60.0;
+
+/// Builds one playback request from an authored sound playback spec.
+fn request_from_spec(
+    task_id: i32,
+    leaf_index: usize,
+    spec: &SoundPlaybackSpec,
+    position: WorldVector,
+    simple: bool,
+    relative_to_microphone: bool,
+) -> SoundPlaybackRequest {
+    SoundPlaybackRequest {
+        source_task_id: task_id,
+        leaf_index,
+        generation: 0,
+        sample_key: spec.base.sample_key.clone(),
+        position,
+        volume: spec.base.volume,
+        min_distance: spec.base.min_distance,
+        max_distance: spec.base.max_distance,
+        looping: false,
+        duration_seconds: spec.duration_seconds,
+        simple,
+        relative_to_microphone,
+    }
+}
+
+/// Returns the authored sound offset in render-local world space.
+fn spec_offset(spec: &SoundPlaybackSpec) -> WorldVector {
+    WorldVector::new(
+        f64::from(spec.base.offset.x),
+        f64::from(spec.base.offset.y),
+        f64::from(spec.base.offset.z),
+    )
+}
+
 impl GameplaySession {
+    /// Allocates one positive transient sound source task id.
+    fn next_transient_sound_id(&mut self) -> i32 {
+        let source_task_id = self.next_transient_sound_id;
+
+        self.next_transient_sound_id = self.next_transient_sound_id.wrapping_add(1);
+
+        if self.next_transient_sound_id == 0 {
+            self.next_transient_sound_id = 1;
+        }
+
+        source_task_id
+    }
+
+    /// Queues one named one-shot sound at a render-local position.
+    pub(super) fn queue_effect_sound(
+        &mut self,
+        sound_name: &str,
+        position: WorldVector,
+        relative_to_microphone: bool,
+    ) {
+        let trimmed = sound_name.trim();
+
+        if trimmed.is_empty() {
+            return;
+        }
+
+        let specs = self.named_sound_specs(trimmed);
+
+        if specs.is_empty() {
+            let source_task_id = self.next_transient_sound_id();
+
+            self.pending_sound_requests.push(SoundPlaybackRequest {
+                source_task_id,
+                leaf_index: 0,
+                generation: 0,
+                sample_key: trimmed.to_owned(),
+                position,
+                volume: 1.0,
+                min_distance: 0.0,
+                max_distance: ENGINE_SIMPLE_SOUND_MAX_DISTANCE,
+                looping: false,
+                duration_seconds: None,
+                simple: true,
+                relative_to_microphone,
+            });
+
+            return;
+        }
+
+        for (leaf_index, spec) in specs.iter().enumerate() {
+            let source_task_id = self.next_transient_sound_id();
+
+            self.pending_sound_requests.push(request_from_spec(
+                source_task_id,
+                leaf_index,
+                spec,
+                position.offset_by(spec_offset(spec)),
+                true,
+                relative_to_microphone,
+            ));
+        }
+    }
+
+    /// Drains queued one-shot effect sounds for host playback.
+    pub fn drain_transient_sound_requests(&mut self) -> Vec<SoundPlaybackRequest> {
+        std::mem::take(&mut self.pending_sound_requests)
+    }
+
+    /// Returns current weather overlay fade states in mission order.
+    #[must_use]
+    pub fn weather_states(&self) -> Vec<crate::flow::WeatherState> {
+        self.flow.weather_states()
+    }
+
+    /// Returns the authored explosion specification for a task id when present.
+    #[must_use]
+    pub fn explosion_spec(&self, task_id: i32) -> Option<&crate::flow::ExplosionSpec> {
+        self.flow.explosion_spec(task_id)
+    }
+
     /// Returns current `AnimTask` parameter-stream snapshots.
     #[must_use]
     pub fn anim_task_drives(&self) -> Vec<AnimTaskDrive> {
@@ -126,24 +243,14 @@ impl GameplaySession {
         let mut requests = Vec::with_capacity(specs.len());
 
         for (leaf_index, spec) in specs.iter().enumerate() {
-            requests.push(SoundPlaybackRequest {
-                source_task_id: task_id,
+            requests.push(request_from_spec(
+                task_id,
                 leaf_index,
-                generation: 0,
-                sample_key: spec.base.sample_key.clone(),
-                position: WorldVector::new(
-                    f64::from(spec.base.offset.x),
-                    f64::from(spec.base.offset.y),
-                    f64::from(spec.base.offset.z),
-                ),
-                volume: spec.base.volume,
-                min_distance: spec.base.min_distance,
-                max_distance: spec.base.max_distance,
-                looping: false,
-                duration_seconds: spec.duration_seconds,
-                simple: true,
-                relative_to_microphone: true,
-            });
+                spec,
+                spec_offset(spec),
+                true,
+                true,
+            ));
         }
 
         requests
@@ -288,25 +395,16 @@ fn append_sound_requests(
     requests: &mut Vec<SoundPlaybackRequest>,
 ) {
     for (leaf_index, spec) in specs.iter().enumerate() {
-        let position = WorldVector::new(
-            drive.position.x + f64::from(spec.base.offset.x),
-            drive.position.y + f64::from(spec.base.offset.y),
-            drive.position.z + f64::from(spec.base.offset.z),
-        );
-
-        requests.push(SoundPlaybackRequest {
-            source_task_id: drive.sound_task_id,
+        let mut request = request_from_spec(
+            drive.sound_task_id,
             leaf_index,
-            generation: drive.generation,
-            sample_key: spec.base.sample_key.clone(),
-            position,
-            volume: spec.base.volume,
-            min_distance: spec.base.min_distance,
-            max_distance: spec.base.max_distance,
-            looping: spec.looping,
-            duration_seconds: spec.duration_seconds,
-            simple: drive.simple,
-            relative_to_microphone: drive.relative_to_microphone,
-        });
+            spec,
+            drive.position.offset_by(spec_offset(spec)),
+            drive.simple,
+            drive.relative_to_microphone,
+        );
+        request.generation = drive.generation;
+        request.looping = spec.looping;
+        requests.push(request);
     }
 }

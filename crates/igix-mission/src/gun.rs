@@ -9,18 +9,18 @@ use crate::value::TaskHeader;
 
 /// Typed `Gun`/specialized gun child task projection.
 #[derive(Debug, Clone, PartialEq, Eq, TaskExtractor)]
-#[task(types = [Gun, GunMp5sd], store = guns)]
+#[task(types = [Gun, GunMp5sd, GunDragunov, GunM16a2, GunSpas12], store = guns)]
 pub struct GunRecord {
     /// Raw task metadata for `GunRecord`.
     #[task(header)]
     pub header: TaskHeader,
 
     /// Authored weapon script id such as `WEAPON_ID_AK47` for `GunRecord`.
-    #[task(field = "ID", ty = String16)]
+    #[task(field = "ID", ty = EnumString32)]
     pub weapon_id: String,
 
     /// Authored weapon slot index for `GunRecord`.
-    #[task(field = "Slot")]
+    #[task(field = "Slot", ty = Int16)]
     pub slot: i32,
 }
 
@@ -33,11 +33,11 @@ pub struct AddAmmoRecord {
     pub header: TaskHeader,
 
     /// Authored ammunition script id such as `AMMO_ID_919` for `AddAmmoRecord`.
-    #[task(field = "ID", ty = String16)]
+    #[task(field = "ID", ty = EnumString32)]
     pub ammo_id: String,
 
     /// Signed reserve amount added to the owner inventory for `AddAmmoRecord`.
-    #[task(field = "Ammo")]
+    #[task(field = "Ammo", ty = Int16)]
     pub amount: i32,
 }
 

@@ -33,17 +33,18 @@ fn switch_task(
 
 /// Builds one full terminal or explode-object record.
 fn paired_task(task_id: i32, type_name: &str, intact: &str, broken: &str) -> GameplayTaskRecord {
-    fields::gameplay_record(
-        task_id,
-        type_name,
-        vec![
-            fields::gameplay_expression("On Expression", "external.terminal_on"),
-            fields::gameplay_expression("Explosion expression", "external.boom"),
-            fields::gameplay_float("Explosion delay", 0.0),
-            fields::gameplay_text("Model", intact),
-            fields::gameplay_text("Destroyed model", broken),
-        ],
-    )
+    let mut fields = vec![
+        fields::gameplay_expression("On Expression", "external.terminal_on"),
+        fields::gameplay_expression("Explosion expression", "external.boom"),
+    ];
+
+    fields.extend(fields::gameplay_explosion_fields(0.0));
+    fields.extend([
+        fields::gameplay_text("Model", intact),
+        fields::gameplay_text("Destroyed model", broken),
+    ]);
+
+    fields::gameplay_record(task_id, type_name, fields)
 }
 
 fn selection_tasks() -> Vec<GameplayTaskRecord> {

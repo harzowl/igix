@@ -834,7 +834,11 @@ summary = "Extract fence, wire, switch, terminal, explode-object, security-camer
 source_refs = ["research:4", "research:5", "decision:11"]
 implementation = [
   "crates/igix-mission/src/static_objects.rs",
+  "crates/igix-mission/src/static_objects/models.rs",
+  "crates/igix-mission/src/static_objects/models_tasks.rs",
+  "crates/igix-mission/src/static_objects/explodable.rs",
   "crates/igix-mission/src/static_objects/motion.rs",
+  "crates/igix-mission/src/static_objects/motion_types.rs",
   "crates/igix-mission/src/patrol.rs",
   "crates/igix-mission/src/ai_graph/mod.rs",
   "crates/igix-mission/src/ai_graph/task.rs",
@@ -882,9 +886,9 @@ tests = [
   { tier = "unit", reference = "crates/igix-world/src/model/weapons.rs::tests::weapon_hand_bone_uses_positive_x_terminal_arm_bone" },
   { tier = "unit", reference = "crates/igix-mission/src/tests/static_objects.rs::extracts_static_object_task_families" },
   { tier = "unit", reference = "crates/igix-mission/src/tests/static_objects.rs::extracts_additional_static_model_task_families" },
-  { tier = "unit", reference = "crates/igix-mission/src/tests/static_objects.rs::extracts_character_vehicle_holder_and_train_families" },
+  { tier = "unit", reference = "crates/igix-mission/src/tests/static_model_motion.rs::extracts_character_vehicle_holder_and_train_families" },
   { tier = "unit", reference = "crates/igix-mission/src/tests/static_objects.rs::switch_initial_model_falls_back_when_preferred_is_empty" },
-  { tier = "unit", reference = "crates/igix-mission/src/tests/static_objects.rs::extracts_spline_objects_and_waypoints_in_task_order" },
+  { tier = "unit", reference = "crates/igix-mission/src/tests/static_model_motion.rs::extracts_spline_objects_and_waypoints_in_task_order" },
   { tier = "unit", reference = "crates/igix-mission/src/tests/weapons.rs::extracts_gun_child_tasks_with_weapon_ids_and_slots" },
   { tier = "unit", reference = "crates/igix-mission/src/tests/weapons.rs::extracts_add_ammo_child_tasks_with_script_ids_and_amounts" },
   { tier = "unit", reference = "crates/igix-mission/src/tests/weapons.rs::extracts_gun_and_ammo_pickup_tasks" },
@@ -2162,7 +2166,7 @@ id = "gameplay.definitions.weapons"
 title = "Retail weapon, ammo, player and material definitions"
 area = "gameplay"
 status = "provisional"
-summary = "Load weapons/*/weapon.qvm seeds, ammo/*/ammo.qvm, humanplayer.qvm, material/material.qvm, weaponconfig.qvm and physicsobj definitions through the generic QVM script runtime with native definition callbacks, apply 50-field overrides and preserve named TagItem extras and raw fields."
+summary = "Load weapons/*/weapon.qvm seeds, ammo/*/ammo.qvm, humanplayer.qvm, material/material.qvm, weaponconfig.qvm and physicsobj definitions through the generic QVM script runtime with native definition callbacks, apply 50-field overrides and preserve named TagItem extras, material response/impact/audio helpers and physics effect payload names."
 source_refs = ["research:166", "research:168"]
 implementation = [
   "crates/igix-gameplay/src/definitions/mod.rs",
@@ -2175,12 +2179,14 @@ implementation = [
   "crates/igix-gameplay/src/definitions/ammo.rs",
   "crates/igix-gameplay/src/definitions/player.rs",
   "crates/igix-gameplay/src/definitions/player_motion.rs",
-  "crates/igix-gameplay/src/definitions/material.rs",
+  "crates/igix-gameplay/src/definitions/material/mod.rs",
+  "crates/igix-gameplay/src/definitions/material/parse.rs",
   "crates/igix-gameplay/src/definitions/physics.rs",
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/definitions.rs::weapon_seed_config_override_and_tag_extras_apply" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/definitions.rs::material_callbacks_project_q_and_game_values" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/definitions.rs::physics_effect_payload_reads_authored_missile_symbols_sprite_and_sound" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/definitions.rs::player_definition_resolves_symbols_and_limits" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/loader.rs::loader_builds_canonical_definitions_and_applies_weapon_override" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/loader.rs::loader_reads_player_root_motion_animation_tracks" },
@@ -2188,7 +2194,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus.rs::player_locomotion_uses_retail_root_motion_in_all_directions" },
 ]
 provisional_notes = [
-  "Player locomotion velocities come from skeleton-0 animation root translation cycle endpoints and animation slot clip ids; the alternate walk/run gait toggle and arcade/steep-slope feel remain provisional. Weapon seed task-type tokens beyond the shared core are preserved raw and final behavior uses WeaponConfig fields; unused metadata fields, material tuning semantics and paletted material paths remain provisional. Physics-object definitions load into GameplayDefinitions; grenade dimensions, bounce count, rest threshold and fragment count consume the authored GRENADE record while gravity, restitution and tangential friction remain provisional engine constants.",
+  "Player locomotion velocities come from skeleton-0 animation root translation cycle endpoints and animation slot clip ids; the alternate walk/run gait toggle and arcade/steep-slope feel remain provisional. Weapon seed task-type tokens beyond the shared core are preserved raw and final behavior uses WeaponConfig fields; unused metadata fields and paletted material paths remain provisional. Physics-object definitions load into GameplayDefinitions; grenade dimensions, bounce count, rest threshold and fragment count consume the authored GRENADE record while gravity, restitution and tangential friction remain provisional engine constants.",
 ]
 
 [[capability]]
@@ -2502,6 +2508,8 @@ tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/systems.rs::weapons_inventory_and_damage_use_data_driven_values" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/systems.rs::ai_agent_damage_accumulates_health_and_enters_dead_state" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/systems.rs::weapon_runtime_keeps_negative_clip_unlimited" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/effects_runtime.rs::hitscan_uses_loaded_material_index_response_and_damage_scale" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/player_sounds.rs::player_motion_emits_authored_material_footstep_landing_and_rain_sounds" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/loader.rs::gameplay_session_fails_closed_on_unknown_player_add_ammo" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/loader.rs::gameplay_session_fails_closed_on_unknown_pickup_constants" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/player.rs::heal_fraction_restores_clamped_health" },
@@ -2516,16 +2524,16 @@ tests = [
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_player_specials.rs::retail_player_knife_stab_uses_unlimited_clip" },
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_player_specials.rs::retail_player_grenades_use_loaded_ballistics_and_blast_extras" },
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_player_specials.rs::retail_player_medipack_reads_authored_heal_factor" },
-  { tier = "corpus", reference = "crates/igix-gameplay/src/host/player_devices.rs::tests::retail_player_mine_profile_and_detonation_follow_loaded_extras" },
-  { tier = "corpus", reference = "crates/igix-gameplay/src/host/player_devices.rs::tests::retail_mine_profile_fails_closed_without_required_extra" },
-  { tier = "corpus", reference = "crates/igix-gameplay/src/host/player_devices.rs::tests::retail_player_missile_profile_and_impact_follow_loaded_metadata" },
+  { tier = "corpus", reference = "crates/igix-gameplay/src/host/player_devices/tests.rs::retail_player_mine_profile_and_detonation_follow_loaded_extras" },
+  { tier = "corpus", reference = "crates/igix-gameplay/src/host/player_devices/tests.rs::retail_mine_profile_fails_closed_without_required_extra" },
+  { tier = "corpus", reference = "crates/igix-gameplay/src/host/player_devices/tests.rs::retail_player_missile_profile_and_impact_follow_loaded_metadata" },
   { tier = "corpus", reference = "crates/igix-gameplay/src/host/pickups.rs::tests::retail_pickup_tasks_project_seven_gun_and_five_ammo_records" },
   { tier = "corpus", reference = "crates/igix-gameplay/src/host/pickups.rs::tests::retail_gun_pickup_enforces_range_updates_state_and_resets_on_retry" },
   { tier = "corpus", reference = "crates/igix-gameplay/src/host/pickups.rs::tests::retail_ammo_pickup_adds_authored_reserve_and_marks_task" },
   { tier = "corpus", reference = "crates/igix-gameplay/src/host/pickups.rs::tests::retail_duplicate_gun_pickups_add_authored_magazine_reserve" },
 ]
 provisional_notes = [
-  "The host builds per-weapon runtimes for mission HumanPlayer Gun child tasks resolved against loaded definitions (falling back to the first usable cycle entry), applies reserve limits from DefineHumanPlayerAmmoLimit and mission AddAmmo reserves resolved through loaded ammo constants with fail-closed unknown bindings, reloads on loaded reload_time using calibre-matched reserve inventory, and selects owned weapons through loaded next/previous weapon_cycle entries and nine category groups with per-category cursors while skipping unowned and empty non-selectable weapons; each weapon persists magazine, cooldown and reload state across switches, switching cancels reload, and an empty trigger auto-cycles. Firing dispatches by the weapon's authored projectile task type: gunshot hitscan applies damage to living spherical AI actor targets with world collision blocking and emits tracer plus impact descriptors with lethal marking; knife stab traces use unlimited negative clip and three angled traces without tracer; grenade-family throws use loaded muzzle_velocity, matching physics definitions, required authored explosion extras and fragment count with ballistic collision, smoke, blast damage and AI event dispatch, and missing grenade extras or physics metadata fail closed; proximity mines require all loaded arming/countdown/activate/explosion extras plus the weapon damage factor, fail closed when an extra is absent, arm then trigger on nearby player/AI and detonate after countdown; direct-flight missiles resolve Missile - Model against TASKTYPE_MISSILE physics metadata, require MISSILE_TYPE_MISSILE_DIRECT guidance, fly with loaded muzzle_velocity/effective range, smoke and collision/range detonation; medipack requires its authored per-round health factor and fails closed when absent; AI close combat requires the loaded WEAPON_ID_KNIFE definition and fails closed when absent; non-direct missile modes and binocular metadata do not fall through to hitscan. World GunPickup/AmmoPickup tasks resolve against loaded definitions, check the recovered 2867.2 raw-unit minimum radius and 1 m vertical delta each update, grant owned weapons or add one loaded magazine of calibre-matched reserve ammo for already-owned weapons, add authored ammo amounts within inventory limits, and update flow isPickedUp state while resetting on retry/restart. Grenade, mine, medipack, knife and grenade-physics script fields fail closed when missing; remaining items are engine-native/presentation gaps, not script-delivered provisional data: player grenade fuse/launch offset, mine placement overlap/ownership policy, missile speed scaling/explosion radius/fragment payload mapping, grenade gravity/restitution/friction, duplicate-pickup amount confirmation, pickup sounds/notifications/pickup lock, switch timing/animation, deeper view-model effects and full combat presentation.",
+  "The host builds per-weapon runtimes for mission HumanPlayer Gun child tasks resolved against loaded definitions (falling back to the first usable cycle entry), applies reserve limits from DefineHumanPlayerAmmoLimit and mission AddAmmo reserves resolved through loaded ammo constants with fail-closed unknown bindings, reloads on loaded reload_time using calibre-matched reserve inventory, and selects owned weapons through loaded next/previous weapon_cycle entries and nine category groups with per-category cursors while skipping unowned and empty non-selectable weapons; each weapon persists magazine, cooldown and reload state across switches, switching cancels reload, and an empty trigger auto-cycles. Firing dispatches by the weapon's authored projectile task type: gunshot hitscan looks up the struck surface material by index without modulo wrapping, compares weapon penetration power against the authored material response threshold, scales hit damage by the authored response/tuning curve, emits ammo-coloured tracer and material-driven impact/decal/sound descriptors, and applies damage to living spherical AI actor targets with world collision blocking and lethal marking; knife stab traces use unlimited negative clip and three angled traces without tracer; grenade-family throws use loaded muzzle_velocity, matching physics definitions, required authored explosion extras and fragment count with ballistic collision, smoke, blast damage and AI event dispatch, and missing grenade extras or physics metadata fail closed; proximity mines require all loaded arming/countdown/activate/explosion extras plus the weapon damage factor, fail closed when an extra is absent, arm then trigger on nearby player/AI and detonate after countdown; direct-flight missiles resolve Missile - Model against TASKTYPE_MISSILE physics metadata, require MISSILE_TYPE_MISSILE_DIRECT guidance, consume authored physics-payload smoke sprite/sound names, fly with loaded muzzle_velocity/effective range, smoke and collision/range detonation; medipack requires its authored per-round health factor and fails closed when absent; AI close combat requires the loaded WEAPON_ID_KNIFE definition and fails closed when absent; non-direct missile modes and binocular metadata do not fall through to hitscan. Material footstep, landing and active-rain sounds follow the surface under the player's feet. World GunPickup/AmmoPickup tasks resolve against loaded definitions, check the recovered 2867.2 raw-unit minimum radius and 1 m vertical delta each update, grant owned weapons or add one loaded magazine of calibre-matched reserve ammo for already-owned weapons, add authored ammo amounts within inventory limits, and update flow isPickedUp state while resetting on retry/restart. Grenade, mine, medipack, knife and grenade-physics script fields fail closed when missing; remaining items are engine-native/presentation gaps, not script-delivered provisional data: player grenade fuse/launch offset, mine placement overlap/ownership policy, explicit engine fallback missile/mine blast radius and fragment values with no authored mapping, grenade gravity/restitution/friction, duplicate-pickup amount confirmation, pickup sounds/notifications/pickup lock, switch timing/animation, deeper view-model effects and full combat presentation.",
 ]
 
 [[capability]]
@@ -2624,19 +2632,49 @@ status = "provisional"
 summary = "Data-driven smoke sprite particles with real-delta motion/lifetimes/fade, explosion bursts with fragment budgets, tracer segments, hit impact flashes and renderer-facing effect descriptors."
 source_refs = ["research:168"]
 implementation = [
-  "crates/igix-gameplay/src/systems/effects.rs",
-  "crates/igix-gameplay/src/flow/objects/steps.rs",
+  "crates/igix-mission/src/effects.rs",
+  "crates/igix-gameplay/src/systems/effects/mod.rs",
+  "crates/igix-gameplay/src/systems/effects/config.rs",
+  "crates/igix-gameplay/src/systems/effects/types.rs",
+  "crates/igix-gameplay/src/systems/effects/runtime.rs",
+  "crates/igix-gameplay/src/systems/effects/runtime_helpers.rs",
+  "crates/igix-gameplay/src/flow/objects/effects.rs",
+  "crates/igix-gameplay/src/flow/objects/effects_step.rs",
+  "crates/igix-gameplay/src/flow/types_effects.rs",
+  "crates/igix-gameplay/src/definitions/material/mod.rs",
+  "crates/igix-gameplay/src/definitions/material/parse.rs",
+  "crates/igix-gameplay/src/definitions/physics.rs",
+  "crates/igix-gameplay/src/systems/combat.rs",
   "crates/igix-gameplay/src/host/objects.rs",
+  "crates/igix-gameplay/src/host/player_fire.rs",
+  "crates/igix-gameplay/src/host/player_projectiles.rs",
+  "crates/igix-gameplay/src/host/player_devices.rs",
+  "crates/igix-gameplay/src/player/controller.rs",
+  "crates/igix-gameplay/src/player/controller/ground.rs",
   "crates/igix-host/src/combat_effects.rs",
+  "crates/igix-host/src/audio/mod.rs",
 ]
 tests = [
-  { tier = "unit", reference = "crates/igix-gameplay/src/tests/systems.rs::effects_spawn_step_describe_and_expire" },
-  { tier = "unit", reference = "crates/igix-gameplay/src/tests/systems.rs::effects_advance_uses_real_elapsed_time" },
-  { tier = "unit", reference = "crates/igix-gameplay/src/tests/systems.rs::effects_spawn_advance_and_describe_tracers_and_impacts" },
+  { tier = "unit", reference = "crates/igix-mission/src/tests/effects.rs::extracts_smoke_rain_and_mine_field_records" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/effects_qvm.rs::smoke_emitter_consumes_authored_fields_and_generate_expression" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/effects_qvm.rs::rain_effect_consumes_authored_fields_and_fades_with_expression" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/effects_qvm.rs::mine_field_consumes_authored_schedule_and_snaps_flag" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/effects_qvm.rs::shared_explodable_fields_feed_explosion_spec_and_event" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/effects_qvm.rs::effect_tasks_fail_closed_when_required_fields_are_missing_or_invalid" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/effects_runtime.rs::hitscan_uses_loaded_material_index_response_and_damage_scale" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/effects_runtime.rs::effects_smoke_respects_capacity_and_movement" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/effects_runtime.rs::effects_material_impact_publishes_decal_and_impact_descriptors" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/effects_runtime.rs::effects_spawn_step_describe_and_expire" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/effects_runtime.rs::effects_advance_uses_real_elapsed_time" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/effects_runtime.rs::effects_spawn_advance_and_describe_tracers_and_impacts" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/definitions.rs::material_callbacks_project_q_and_game_values" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/definitions.rs::physics_effect_payload_reads_authored_missile_symbols_sprite_and_sound" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/player_sounds.rs::player_motion_emits_authored_material_footstep_landing_and_rain_sounds" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/cutscene_objects.rs::explode_object_emits_detonation_event_once" },
+  { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_effects.rs::all_location_missions_load_authored_effect_tasks_and_material_data" },
 ]
 provisional_notes = [
-  "Smoke, explosion, tracer and impact descriptors carry real-delta lifetimes and feed host primitive fallback rendering; scripted ExplodeObject detonations spawn a provisional host burst at the task position and Game_CutsceneDelete clears transient cutscene effects. Full LOOP sprite atlas binding, exact retail explosion parameters and textured retail effect draw integration remain provisional.",
+  "Smoke, weather, mine-field and shared explodable task fields load from mission QVM data and fail closed when required fields are missing or invalid; material.qvm drives material lookup, hitscan penetration/damage response, QMaterial tints, impact sound/decal/effect selection and footstep/landing/rain sound selection; physics-object effect payloads expose missile smoke sprite/sound tokens. Effect descriptors and host audio requests consume authored values, while host combat visuals retain explicitly labelled primitive fallback geometry and engine fallback constants cover values with no authored QVM mapping (missile/mine blast radius/fragments, tracer life/thickness, weather rendering, decal/sprite art). Full LOOP sprite atlas binding, textured retail effect draw integration and maintainer playtest remain provisional.",
 ]
 
 [[capability]]
@@ -2736,7 +2774,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_audio.rs::all_location_missions_cutscene_audio_definitions_resolve_samples" },
 ]
 provisional_notes = [
-  "The Bevy host integration supplies the session resource, per-frame real-delta input/camera/player/flow/effect updates with immediate render camera pose, captured left-mouse primary fire plus R reload, Tab/O cycle and 1-9 weapon-category selection from loaded mission/player definitions, live free-fly camera pose synchronization for HUD/F2, transformed model and terrain triangle collision geometry while skipping enemy weapon placements, live object model variant selection sync, raw-soldier-task-indexed enemy position/facing/weapon-animation selection sync, transient combat effect entity presentation using unlit primitive geometry for smoke, explosions, tracers and impact flashes, QVM filter mode/colour/noise-driven cutscene filter shader/render passes: multiplicative band blocks (5% display-height alternating gradient/solid regions with 2-pixel rows and CAMERA N label), alpha-blended line filters with 1-pixel 4-pixel-step scanlines plus exact reference PRNG streak table (three-word generator, 1-pixel random grey segments up to 50 px, spacing/thickness/alpha from authored Noise), alpha-blended handicam scanlines with corner brackets/timecode using the embedded Arimo font sized from its metrics to fit the reference 117x20 handicam font box and anchored at the reference 90%/80% fractions, letterbox/binocular overlay and localized subtitle presentation, AnimTask-driven dynamic vehicle/train renderer overrides, scripted door/elevator poses and object visibility overrides, scripted menu-enable pause gating, host spatial audio/music PCM output with silent fallback, retry, manifest next-mission chaining and mission AI QVM script execution; release build, ignored corpus suite and headless Sway launch smoke were verified; textured retail effect art, muzzle flash/decals, view-model recoil, direct platform audio-device output, production menu/music screen runtime, exact band-filter texel darkening PRNG sequence, handicam battery sprite/glyph font, and maintainer playtest remain provisional.",
+  "The Bevy host integration supplies the session resource, per-frame real-delta input/camera/player/flow/effect updates with immediate render camera pose, captured left-mouse primary fire plus R reload, Tab/O cycle and 1-9 weapon-category selection from loaded mission/player definitions, live free-fly camera pose synchronization for HUD/F2, transformed model and terrain triangle collision geometry while skipping enemy weapon placements, live object model variant selection sync, raw-soldier-task-indexed enemy position/facing/weapon-animation selection sync, transient combat effect entity presentation using descriptor-driven tints/scales over explicitly labelled primitive fallbacks and host spatial audio requests for material impacts, explosions, footsteps, landings and active rain, QVM filter mode/colour/noise-driven cutscene filter shader/render passes: multiplicative band blocks (5% display-height alternating gradient/solid regions with 2-pixel rows and CAMERA N label), alpha-blended line filters with 1-pixel 4-pixel-step scanlines plus exact reference PRNG streak table (three-word generator, 1-pixel random grey segments up to 50 px, spacing/thickness/alpha from authored Noise), alpha-blended handicam scanlines with corner brackets/timecode using the embedded Arimo font sized from its metrics to fit the reference 117x20 handicam font box and anchored at the reference 90%/80% fractions, letterbox/binocular overlay and localized subtitle presentation, AnimTask-driven dynamic vehicle/train renderer overrides, scripted door/elevator poses and object visibility overrides, scripted menu-enable pause gating, host spatial audio/music PCM output with silent fallback, retry, manifest next-mission chaining and mission AI QVM script execution; release build, ignored corpus suite and headless Sway launch smoke were verified; textured retail effect art, weather-line rendering, muzzle flash, view-model recoil, direct platform audio-device output, production menu/music screen runtime, exact band-filter texel darkening PRNG sequence, handicam battery sprite/glyph font, and maintainer playtest remain provisional.",
 ]
 
 [[capability]]

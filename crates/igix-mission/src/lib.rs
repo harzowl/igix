@@ -15,6 +15,7 @@
 
 mod ai_graph;
 mod builder;
+mod effects;
 mod environment;
 mod error;
 mod extractor;
@@ -41,6 +42,7 @@ pub use ai_graph::{
     AiGraphRouteParams, AiGraphTaskRecord, AiNodeCriteria, AiRouteCell, load_ai_graphs,
     parse_ai_graph_file,
 };
+pub use effects::{MineFieldRecord, RainEffectRecord, SmokeRecord};
 pub use environment::{
     FlatSky, FlatSkyLayer, HeightMapTask, TerrainDiscardTask, TerrainLightMapTask, TextureModifier,
 };

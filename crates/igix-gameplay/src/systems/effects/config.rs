@@ -1,0 +1,264 @@
+//! Authored effect configurations and explicitly labelled engine fallbacks.
+
+use igix_mission::ColorRgb;
+
+/// Engine fallback lifetime for one fired-shot tracer in 30 Hz ticks.
+///
+/// Shipped ammo records carry tracer colours and a render flag but no lifetime;
+/// this constant is an explicitly labelled engine fallback.
+pub const ENGINE_TRACER_LIFE_TICKS: u32 = 2;
+
+/// Engine fallback duration for one non-lethal/lethal hit impact flash.
+pub const ENGINE_IMPACT_FLASH_TICK_COUNT: u32 = 8;
+
+/// Engine fallback base radius for one hit impact flash in metres.
+pub const ENGINE_IMPACT_FLASH_RADIUS: f32 = 0.35;
+
+/// Engine fallback lifetime for one bullet-hole decal in 30 Hz ticks.
+pub const ENGINE_DECAL_LIFETIME_TICK_COUNT: u32 = 900;
+
+/// Engine fallback explosion burst lifetime in 30 Hz ticks.
+pub const ENGINE_EXPLOSION_DURATION_TICK_COUNT: u32 = 24;
+
+/// Engine fallback tick interval between explosion fragment spawn steps.
+pub const ENGINE_EXPLOSION_FRAGMENT_INTERVAL_TICK_COUNT: u32 = 3;
+
+/// Engine fallback particle capacity used by physics-payload trail smoke.
+pub const ENGINE_TRAIL_SMOKE_CAPACITY: usize = 32;
+
+/// Engine fallback trail smoke lifetime in seconds.
+pub const ENGINE_TRAIL_SMOKE_LIFE_SECONDS: f32 = 0.3;
+
+/// Engine fallback trail smoke fade time in seconds.
+pub const ENGINE_TRAIL_SMOKE_FADE_SECONDS: f32 = 0.1;
+
+/// Engine fallback trail billboard size in metres.
+pub const ENGINE_TRAIL_SMOKE_SIZE: f32 = 0.35;
+
+/// Engine fallback trail particle velocity in metres per second.
+pub const ENGINE_TRAIL_SMOKE_MIN_VELOCITY: f32 = 0.1;
+
+/// Engine fallback maximum trail particle velocity in metres per second.
+pub const ENGINE_TRAIL_SMOKE_MAX_VELOCITY: f32 = 0.4;
+
+/// Engine fallback trail colour tint.
+pub const ENGINE_TRAIL_SMOKE_COLOUR: ColorRgb = ColorRgb {
+    red: 0.8,
+    green: 0.8,
+    blue: 0.8,
+};
+
+/// Engine fallback initial particle intensity.
+pub const ENGINE_TRAIL_SMOKE_INTENSITY: f32 = 0.6;
+
+/// Engine fallback emission factor in particles per 30 Hz tick.
+pub const ENGINE_TRAIL_SMOKE_GENERATE_FACTOR: f32 = 30.0;
+
+/// Sprite resource selected by authored `Smoke.Sprite index` values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EffectSprite {
+    /// `fireball.spr`, selected by sprite index 0.
+    Fireball,
+
+    /// `blood1.spr`, selected by sprite index 1.
+    Blood,
+
+    /// `smoke2.spr`, selected by sprite index 2.
+    Smoke2,
+
+    /// `smoke1.spr`, selected by sprite index 3.
+    Smoke1,
+}
+
+/// Every sprite resource selected by authored smoke and effect payloads.
+pub const EFFECT_SPRITES: [EffectSprite; 4] = [
+    EffectSprite::Fireball,
+    EffectSprite::Blood,
+    EffectSprite::Smoke2,
+    EffectSprite::Smoke1,
+];
+
+impl EffectSprite {
+    /// Resolves one authored `Smoke` sprite index.
+    #[must_use]
+    pub fn from_smoke_index(index: i32) -> Option<Self> {
+        match index {
+            0 => Some(Self::Fireball),
+            1 => Some(Self::Blood),
+            2 => Some(Self::Smoke2),
+            3 => Some(Self::Smoke1),
+            _ => None,
+        }
+    }
+
+    /// Resolves one authored sprite resource file name.
+    #[must_use]
+    pub fn from_file_name(name: &str) -> Option<Self> {
+        match name.trim().to_ascii_lowercase().as_str() {
+            "fireball.spr" => Some(Self::Fireball),
+            "blood1.spr" => Some(Self::Blood),
+            "smoke2.spr" => Some(Self::Smoke2),
+            "smoke1.spr" => Some(Self::Smoke1),
+            _ => None,
+        }
+    }
+
+    /// Returns the archive resource file name for this sprite.
+    #[must_use]
+    pub const fn file_name(self) -> &'static str {
+        match self {
+            Self::Fireball => "fireball.spr",
+            Self::Blood => "blood1.spr",
+            Self::Smoke2 => "smoke2.spr",
+            Self::Smoke1 => "smoke1.spr",
+        }
+    }
+}
+
+/// Authored `Smoke.Fade Mode` values selecting particle fade blending.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SmokeFadeMode {
+    /// Fade alpha with normal source-alpha blending (authored code 0).
+    Alpha,
+
+    /// Fade RGB scale with additive blending (authored code 1).
+    Additive,
+
+    /// Fade RGB scale with multiplicative/darkening blending (authored code 2).
+    Darkening,
+}
+
+impl SmokeFadeMode {
+    /// Resolves one authored integer fade mode, rejecting unknown values.
+    #[must_use]
+    pub fn from_code(code: i32) -> Option<Self> {
+        match code {
+            0 => Some(Self::Alpha),
+            1 => Some(Self::Additive),
+            2 => Some(Self::Darkening),
+            _ => None,
+        }
+    }
+
+    /// Returns the authored integer code.
+    #[must_use]
+    pub const fn code(self) -> i32 {
+        match self {
+            Self::Alpha => 0,
+            Self::Additive => 1,
+            Self::Darkening => 2,
+        }
+    }
+}
+
+/// Fully authored smoke emitter configuration from one `Smoke` task.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SmokeConfig {
+    /// Cone alpha orientation angle in radians.
+    pub alpha: f32,
+
+    /// Cone gamma orientation angle in radians.
+    pub gamma: f32,
+
+    /// Maximum simultaneously active particles.
+    pub particle_count: usize,
+
+    /// Disc spawn radius in metres.
+    pub radius: f32,
+
+    /// Maximum random cone spread in radians.
+    pub max_random_angle: f32,
+
+    /// Minimum particle velocity.
+    pub min_velocity: f32,
+
+    /// Maximum particle velocity.
+    pub max_velocity: f32,
+
+    /// Authored RGB tint.
+    pub colour: ColorRgb,
+
+    /// Hold delay in seconds.
+    pub life_time: f32,
+
+    /// Linear fade duration in seconds.
+    pub fade_time: f32,
+
+    /// Fade/blending mode.
+    pub fade_mode: SmokeFadeMode,
+
+    /// Authored effect sprite selection.
+    pub sprite: EffectSprite,
+
+    /// Initial billboard size in metres.
+    pub particle_size: f32,
+
+    /// Per-second billboard growth factor.
+    pub particle_size_delta: f32,
+
+    /// Minimum screen rotation speed.
+    pub min_rotation_speed: f32,
+
+    /// Maximum screen rotation speed.
+    pub max_rotation_speed: f32,
+
+    /// Initial particle intensity/alpha.
+    pub intensity: f32,
+
+    /// Initial emission factor in particles per 30 Hz tick.
+    pub initial_generate_factor: f32,
+
+    /// Whether particles follow emitter movement.
+    pub move_particles: bool,
+}
+
+impl SmokeConfig {
+    /// Builds an explicitly labelled engine fallback trail smoke configuration
+    /// using an authored physics-payload sprite when one is present.
+    #[must_use]
+    pub fn engine_trail(sprite: Option<EffectSprite>) -> Self {
+        Self {
+            alpha: 0.0,
+            gamma: 0.0,
+            particle_count: ENGINE_TRAIL_SMOKE_CAPACITY,
+            radius: 0.0,
+            max_random_angle: 0.2,
+            min_velocity: ENGINE_TRAIL_SMOKE_MIN_VELOCITY,
+            max_velocity: ENGINE_TRAIL_SMOKE_MAX_VELOCITY,
+            colour: ENGINE_TRAIL_SMOKE_COLOUR,
+            life_time: ENGINE_TRAIL_SMOKE_LIFE_SECONDS,
+            fade_time: ENGINE_TRAIL_SMOKE_FADE_SECONDS,
+            fade_mode: SmokeFadeMode::Alpha,
+            sprite: sprite.unwrap_or(EffectSprite::Smoke2),
+            particle_size: ENGINE_TRAIL_SMOKE_SIZE,
+            particle_size_delta: 1.0,
+            min_rotation_speed: 0.0,
+            max_rotation_speed: 0.0,
+            intensity: ENGINE_TRAIL_SMOKE_INTENSITY,
+            initial_generate_factor: ENGINE_TRAIL_SMOKE_GENERATE_FACTOR,
+            move_particles: false,
+        }
+    }
+}
+
+/// Authored explosion budget and presentation configuration.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExplosionConfig {
+    /// Explosion radius in metres.
+    pub radius: f32,
+
+    /// Falloff distance beyond radius in metres.
+    pub falloff_radius: f32,
+
+    /// Explosion damage scale.
+    pub damage_scale: f32,
+
+    /// Empty or authored explosion sound definition/sample name.
+    pub sound_name: String,
+
+    /// Authored fragment budget.
+    pub fragments: u32,
+
+    /// Authored fireball count.
+    pub fireballs: u32,
+}

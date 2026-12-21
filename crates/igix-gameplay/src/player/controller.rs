@@ -1,12 +1,14 @@
 //! Deterministic player movement, camera, interaction and HUD state.
 
+mod ground;
+
 use crate::definitions::{HumanPlayerGeneral, PlayerLocomotion};
 
-use super::collision::{CollisionWorld, ground_snap_distance, probe_ground, resolve_human_motion};
+use super::collision::{CollisionWorld, probe_ground, resolve_human_motion};
 use super::motion::{MotionAxes, flight_delta, ground_velocity, jump_seed_velocity, motion_axes};
 use super::types::{
-    InteractionEvent, InteractionTarget, PlayerFrame, PlayerInput, PlayerStance, StationaryGunView,
-    WorldVector,
+    InteractionEvent, InteractionTarget, PlayerFrame, PlayerInput, PlayerMotionEvent,
+    PlayerMotionEventKind, PlayerStance, StationaryGunView, WorldVector,
 };
 use super::view::nearest_target;
 
@@ -47,6 +49,9 @@ const RAW_TICK_SQUARED_TO_METRES_PER_SECOND_SQUARED: f64 = 30.0 * 30.0 / 4096.0;
 const FALL_GRAVITY_METRES_PER_SECOND_SQUARED: f64 =
     FALL_ACCELERATION_RAW_PER_TICK_SQUARED * RAW_TICK_SQUARED_TO_METRES_PER_SECOND_SQUARED;
 
+/// Engine fallback stride distance in metres; material footstep names still come from `material.qvm`.
+const ENGINE_FOOTSTEP_DISTANCE_METRES: f64 = 1.6;
+
 /// Deterministic first-person player controller.
 #[derive(Debug)]
 pub struct PlayerController {
@@ -70,6 +75,18 @@ pub struct PlayerController {
 
     /// Whether feet touch ground support.
     on_ground: bool,
+
+    /// Collision material identifier under the grounded feet, or `-1` when unknown.
+    ground_material: i16,
+
+    /// Distance accumulated toward the next grounded footstep.
+    step_distance: f64,
+
+    /// Monotonic grounded step counter selecting material footstep slots.
+    step_counter: u64,
+
+    /// Pending footstep and landing events for the active frame.
+    pending_motion_events: Vec<PlayerMotionEvent>,
 
     /// Body stance derived from crouch input and ground contact.
     pub(super) stance: PlayerStance,
@@ -108,6 +125,10 @@ impl PlayerController {
             air_velocity: WorldVector::ZERO,
             jump_held: false,
             on_ground: true,
+            ground_material: -1,
+            step_distance: 0.0,
+            step_counter: 0,
+            pending_motion_events: Vec::new(),
             stance: PlayerStance::Standing,
             health: 1.0,
             max_health: 1.0,
@@ -130,6 +151,18 @@ impl PlayerController {
     #[must_use]
     pub fn position(&self) -> WorldVector {
         self.position
+    }
+
+    /// Returns the monotonic grounded footstep slot counter.
+    #[must_use]
+    pub fn step_counter(&self) -> u64 {
+        self.step_counter
+    }
+
+    /// Returns the collision material identifier under the grounded feet.
+    #[must_use]
+    pub fn ground_material(&self) -> i16 {
+        self.ground_material
     }
 
     /// Returns the stance derived for the latest tick.
@@ -185,10 +218,7 @@ impl PlayerController {
         let probe = probe_ground(self.position, self.stance == PlayerStance::Crouched, world);
 
         if let Some(ground_y) = probe.ground_y {
-            self.position = WorldVector::new(self.position.x, ground_y, self.position.z);
-            self.vertical_velocity = 0.0;
-            self.air_velocity = WorldVector::ZERO;
-            self.on_ground = true;
+            self.apply_ground_contact(self.position.x, self.position.z, ground_y, probe.material);
         }
     }
 
@@ -218,7 +248,7 @@ impl PlayerController {
             return self
                 .paused_frame
                 .clone()
-                .unwrap_or_else(|| self.frame(Vec::new(), world));
+                .unwrap_or_else(|| self.frame(Vec::new(), Vec::new(), world));
         }
 
         if let Some(gun) = self.gun_view {
@@ -235,13 +265,16 @@ impl PlayerController {
             0.0
         };
 
+        self.pending_motion_events.clear();
+
         if delta_seconds > 0.0 {
             self.move_body(input, general, locomotion, world, delta_seconds);
             self.update_stance(input);
         }
 
         let events = self.update_interaction(input, targets, world, delta_seconds);
-        let frame = self.frame(events, world);
+        let motion_events = std::mem::take(&mut self.pending_motion_events);
+        let frame = self.frame(events, motion_events, world);
 
         self.paused_frame = Some(frame.clone());
 
@@ -322,6 +355,8 @@ impl PlayerController {
 
     /// Applies one swept motion delta and resolves ground contact.
     fn integrate_motion(&mut self, delta: WorldVector, world: &CollisionWorld) {
+        let was_grounded = self.on_ground;
+        let previous = self.position;
         let desired = self.position.offset_by(delta);
         let motion = resolve_human_motion(
             self.position,
@@ -332,47 +367,24 @@ impl PlayerController {
         );
 
         self.apply_ground_probe(motion, world);
-    }
 
-    /// Resolves ground contact and landing damage after the swept motion.
-    fn apply_ground_probe(
-        &mut self,
-        motion: super::collision::MotionResult,
-        world: &CollisionWorld,
-    ) {
-        let snapped_from_ground = self.on_ground;
-        let probe_base = WorldVector::new(
-            motion.position.x,
-            self.position.y.max(motion.position.y),
-            motion.position.z,
-        );
-        let probe = probe_ground(probe_base, self.stance == PlayerStance::Crouched, world);
-        let snap_limit = if snapped_from_ground {
-            ground_snap_distance()
-        } else {
-            0.0
-        };
-        let landed = probe
-            .ground_y
-            .filter(|ground_y| motion.position.y - *ground_y <= snap_limit);
+        let moved = self.position.minus(previous).horizontal_length();
 
-        if let Some(ground_y) = landed {
-            if !self.on_ground && self.vertical_velocity < -14.0 {
-                let damage = ((-self.vertical_velocity - 14.0) / 40.0) as f32;
+        if was_grounded && self.on_ground && moved.is_finite() {
+            self.step_distance += moved;
 
-                self.set_health(self.health - damage);
+            while self.step_distance >= ENGINE_FOOTSTEP_DISTANCE_METRES {
+                self.step_distance -= ENGINE_FOOTSTEP_DISTANCE_METRES;
+                self.step_counter = self.step_counter.wrapping_add(1);
+                self.pending_motion_events.push(PlayerMotionEvent {
+                    position: self.position,
+                    material: self.ground_material,
+                    kind: PlayerMotionEventKind::Footstep {
+                        crouched: self.stance == PlayerStance::Crouched,
+                    },
+                });
             }
-
-            self.position = WorldVector::new(motion.position.x, ground_y, motion.position.z);
-            self.vertical_velocity = 0.0;
-            self.air_velocity = WorldVector::ZERO;
-            self.on_ground = true;
-
-            return;
         }
-
-        self.position = motion.position;
-        self.on_ground = false;
     }
 
     /// Updates stance from crouch input and grounded state.

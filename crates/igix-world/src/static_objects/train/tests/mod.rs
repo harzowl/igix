@@ -45,6 +45,16 @@ fn spline() -> SplineObjRecord {
             z: 0.0,
         },
         gamma: 0.0,
+        dirlight_angular_effect: igix_mission::ColorRgb {
+            red: 0.0,
+            green: 0.0,
+            blue: 0.0,
+        },
+        dirlight_ambient_effect: igix_mission::ColorRgb {
+            red: 0.0,
+            green: 0.0,
+            blue: 0.0,
+        },
     }
 }
 

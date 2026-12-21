@@ -1,0 +1,267 @@
+//! Surface material definitions and resolved material-response helpers.
+
+use igix_mission::ColorRgb;
+
+mod parse;
+
+pub(crate) use parse::{MaterialAccumulator, register};
+
+use super::types::TaskTypeRef;
+
+/// One QMaterial component with direct real, scaled and raw integer forms.
+#[derive(Debug, Clone, PartialEq)]
+pub struct QMaterialComponent {
+    /// Direct real script value in declaration order.
+    pub real: f32,
+
+    /// Fixed-point value converted by shifting twenty bits.
+    pub scaled: f32,
+
+    /// Raw integer script value before scaling.
+    pub raw: i32,
+}
+
+/// Three numeric render/audio components from `DefineQMaterial`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct QMaterialValues {
+    /// First declared component pair.
+    pub primary: QMaterialComponent,
+
+    /// Second declared component pair.
+    pub secondary: QMaterialComponent,
+
+    /// Third declared component pair.
+    pub tertiary: QMaterialComponent,
+}
+
+/// One primary or secondary bullet-impact parameter block.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MaterialImpactBlock {
+    /// First boolean feature flag.
+    pub flag_a: bool,
+
+    /// Second boolean feature flag.
+    pub flag_b: bool,
+
+    /// Primary bullet-hole texture resource name.
+    pub primary_texture: String,
+
+    /// Secondary dent texture resource name.
+    pub secondary_texture: String,
+
+    /// Decal scale in metres.
+    pub decal_scale: f32,
+
+    /// Particle or effect resource name attached to the impact.
+    pub effect_resource: String,
+}
+
+/// Gameplay material definition from `DefineGameMaterial`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GameMaterialDefinition {
+    /// Material name such as `Concrete` or `Flesh`.
+    pub name: String,
+
+    /// First response/footstep scalar in declaration order.
+    pub response_primary: f32,
+
+    /// Second response/footstep scalar in declaration order.
+    pub response_secondary: f32,
+
+    /// Third response/footstep scalar in declaration order.
+    pub response_tertiary: f32,
+
+    /// First boolean material flag.
+    pub flag: bool,
+
+    /// Penetration or ricochet tuning value.
+    pub tuning_value: f32,
+
+    /// Six footstep surface-sound names in declaration order.
+    pub footstep_sounds: Vec<String>,
+
+    /// Landing surface-sound name.
+    pub landing_sound: String,
+
+    /// Rain or wet-footstep surface-sound name.
+    pub rain_sound: String,
+
+    /// Six bullet-impact sound names in declaration order.
+    pub impact_sounds: Vec<String>,
+
+    /// First general hit sound name.
+    pub hit_sound_a: String,
+
+    /// Second general hit sound name.
+    pub hit_sound_b: String,
+
+    /// Task type referenced by the primary impact block.
+    pub primary_task_type: TaskTypeRef,
+
+    /// Primary impact-effect parameters.
+    pub primary_impact: MaterialImpactBlock,
+
+    /// Task type referenced by the secondary impact block.
+    pub secondary_task_type: TaskTypeRef,
+
+    /// Secondary impact-effect parameters.
+    pub secondary_impact: MaterialImpactBlock,
+}
+
+/// One active material at its script-selected table index.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MaterialDefinition {
+    /// Active material table index selected by `SetActiveMaterial`.
+    pub index: usize,
+
+    /// Numeric QMaterial render/audio values.
+    pub q_material: QMaterialValues,
+
+    /// Gameplay surface and impact-effect definition.
+    pub game_material: GameMaterialDefinition,
+
+    /// Source script logical path.
+    pub source_script: String,
+}
+
+/// Engine-carried footstep slot cycle used to select a material footstep sound.
+///
+/// The 12-step slot sequence is recovered engine behaviour rather than a QVM
+/// field; per-material names still come from `DefineGameMaterial`.
+const FOOTSTEP_SLOT_CYCLE: [usize; 12] = [0, 1, 2, 3, 4, 5, 3, 1, 4, 2, 3, 5];
+
+/// One resolved material-driven impact effect ready for runtime consumption.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MaterialImpactEffect {
+    /// Resolved material table index.
+    pub material_index: usize,
+
+    /// Material display name such as `Concrete`.
+    pub material_name: String,
+
+    /// QMaterial display-space RGB tint normalized from the raw byte-like values.
+    pub colour: ColorRgb,
+
+    /// Selected decal texture resource name.
+    pub decal_texture: String,
+
+    /// Selected secondary dent/spall texture resource name.
+    pub secondary_texture: String,
+
+    /// Selected decal scale in metres.
+    pub decal_scale: f32,
+
+    /// Selected material effect/particle resource name.
+    pub effect_resource: String,
+
+    /// Selected impact sound sample/definition name when the slot is non-empty.
+    pub impact_sound: Option<String>,
+
+    /// Whether penetration continued through the surface and selected the secondary block.
+    pub passed_through: bool,
+
+    /// Damage response multiplier derived from the material response/tuning fields.
+    pub damage_scale: f32,
+}
+
+impl QMaterialValues {
+    /// Returns the QMaterial display-space colour normalized from the raw values.
+    #[must_use]
+    pub fn display_colour(&self) -> ColorRgb {
+        ColorRgb {
+            red: (self.primary.raw as f32 / 255.0).clamp(0.0, 1.0),
+            green: (self.secondary.raw as f32 / 255.0).clamp(0.0, 1.0),
+            blue: (self.tertiary.raw as f32 / 255.0).clamp(0.0, 1.0),
+        }
+    }
+}
+
+impl MaterialDefinition {
+    /// Returns the authored penetration threshold for this surface.
+    ///
+    /// The first response scalar is the QVM-delivered surface response value
+    /// compared against a weapon's penetration power; the exact retail
+    /// pairing of the two response scalars remains provisional.
+    #[must_use]
+    pub fn penetration_threshold(&self) -> f32 {
+        self.game_material.response_primary.max(0.0)
+    }
+
+    /// Returns whether one weapon penetration power passes through this surface.
+    #[must_use]
+    pub fn penetrated_by(&self, penetration_power: f32) -> bool {
+        penetration_power >= self.penetration_threshold()
+    }
+
+    /// Returns the damage response scale for one surface from authored fields.
+    #[must_use]
+    pub fn damage_response_scale(&self) -> f32 {
+        let secondary = self.game_material.response_secondary.max(0.0);
+        let tuning = self.game_material.tuning_value.max(0.0);
+
+        (1.0 / (1.0 + secondary * tuning)).clamp(0.0, 1.0)
+    }
+
+    /// Selects one of the authored bullet-impact sound slots.
+    #[must_use]
+    pub fn impact_sound(&self, selector: u64) -> Option<String> {
+        let sounds = &self.game_material.impact_sounds;
+
+        if sounds.is_empty() {
+            return None;
+        }
+
+        let index = (selector as usize) % sounds.len();
+        let sound = sounds[index].trim();
+
+        (!sound.is_empty()).then(|| sound.to_owned())
+    }
+
+    /// Selects one authored footstep sound for a deterministic step counter.
+    #[must_use]
+    pub fn footstep_sound(&self, step_index: u64) -> Option<String> {
+        let slot = FOOTSTEP_SLOT_CYCLE[(step_index as usize) % FOOTSTEP_SLOT_CYCLE.len()];
+        let sound = self.game_material.footstep_sounds.get(slot)?.trim();
+
+        (!sound.is_empty()).then(|| sound.to_owned())
+    }
+
+    /// Returns the authored landing sound when non-empty.
+    #[must_use]
+    pub fn landing_sound(&self) -> Option<String> {
+        let sound = self.game_material.landing_sound.trim();
+
+        (!sound.is_empty()).then(|| sound.to_owned())
+    }
+
+    /// Returns the authored wet/rain footstep sound when non-empty.
+    #[must_use]
+    pub fn rain_sound(&self) -> Option<String> {
+        let sound = self.game_material.rain_sound.trim();
+
+        (!sound.is_empty()).then(|| sound.to_owned())
+    }
+
+    /// Resolves the primary or secondary impact block for one shot result.
+    #[must_use]
+    pub fn impact_effect(&self, passed_through: bool, selector: u64) -> MaterialImpactEffect {
+        let block = if passed_through {
+            &self.game_material.secondary_impact
+        } else {
+            &self.game_material.primary_impact
+        };
+
+        MaterialImpactEffect {
+            material_index: self.index,
+            material_name: self.game_material.name.clone(),
+            colour: self.q_material.display_colour(),
+            decal_texture: block.primary_texture.trim().to_owned(),
+            secondary_texture: block.secondary_texture.trim().to_owned(),
+            decal_scale: block.decal_scale.max(0.0),
+            effect_resource: block.effect_resource.trim().to_owned(),
+            impact_sound: self.impact_sound(selector),
+            passed_through,
+            damage_scale: self.damage_response_scale(),
+        }
+    }
+}

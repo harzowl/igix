@@ -9,7 +9,10 @@ use crate::{FieldType, MissionData, MissionErrorKind, StaticModelKind, TaskType,
 use super::{float, ident, int, manifest_call, string, task_call};
 
 /// Builds one `Task_DeclareParameters` call from owner metadata.
-fn declaration_for(task_type: TaskType, fields: &[crate::TaskFieldSpec]) -> RecordedCall {
+pub(super) fn declaration_for(
+    task_type: TaskType,
+    fields: &[crate::TaskFieldSpec],
+) -> RecordedCall {
     let mut arguments = vec![string(task_type.as_str())];
 
     for field in fields {
@@ -37,8 +40,8 @@ fn field_value(field_type: FieldType) -> Vec<Value> {
         }
         FieldType::VarString => vec![string("TRUE")],
         FieldType::Bool8 => vec![ident("FALSE")],
-        FieldType::PushButton => vec![ident("TRUE")],
-        FieldType::Int32 => vec![int(0)],
+        FieldType::PushButton | FieldType::DropDownCombo => vec![ident("TRUE")],
+        FieldType::Int16 | FieldType::Int32 => vec![int(0)],
         FieldType::Real32
         | FieldType::Real64
         | FieldType::Angle
@@ -207,6 +210,7 @@ fn short_or_malformed_static_tasks_report_field_diagnostics() {
             float(0.0),
             float(0.0),
             ident("not-a-string"),
+            string(""),
         ],
     );
     let error = MissionData::extract(&[manifest, bad]).expect_err("bad fence model");

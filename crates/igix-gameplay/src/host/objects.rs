@@ -3,26 +3,25 @@
 use std::time::Instant;
 
 use crate::error::GameplayError;
-use crate::flow::MissionObjectEvent;
+use crate::flow::{MissionEffectEvent, MissionObjectEvent};
 use crate::player::{CollisionWorld, WorldVector};
-use crate::systems::{AiAgentState, AiEvent, AiScriptEventType, advance_grenade, grenade_position};
+use crate::systems::{
+    AiAgentState, AiEvent, AiScriptEventType, EffectSprite, ExplosionConfig, advance_grenade,
+    grenade_position,
+};
 
 use super::GameplaySession;
 use super::ai::{advance_ai_order, seed_agent_script};
 use super::ai_tasks::AiTaskKind;
-use super::combat::{ai_shot_damage, grenade_blast, grenade_blast_damage, grenade_physics};
+use super::combat::{
+    ai_shot_damage, engine_explosion_config, grenade_blast, grenade_blast_damage, grenade_physics,
+};
 
 /// Horizontal arrival tolerance in metres for scripted task activation.
 const AI_TASK_ACTIVATE_DISTANCE: f64 = 0.75;
 
-/// Provisional scripted explosion presentation radius in metres.
-const SCRIPTED_EXPLOSION_RADIUS: f32 = 2.0;
-
-/// Provisional scripted explosion presentation duration in 30 Hz ticks.
-const SCRIPTED_EXPLOSION_DURATION_TICKS: u32 = 4;
-
-/// Provisional scripted explosion fragment presentation budget.
-const SCRIPTED_EXPLOSION_FRAGMENTS: u32 = 12;
+/// Vertical ground-snap probe length in metres for `Snap explosion to ground`.
+const GROUND_SNAP_PROBE_METRES: f64 = 1000.0;
 
 impl GameplaySession {
     /// Sets the current observer and line-of-sight results for security cameras.
@@ -57,16 +56,7 @@ impl GameplaySession {
                     ..
                 } => self.spawn_guard(generator_task_id, template_ai_task_id, instance_id)?,
                 MissionObjectEvent::ElevatorArrived { .. } => {}
-                MissionObjectEvent::ExplodeObjectExploded { task_id } => {
-                    if let Some(position) = self.flow.task_position_local(task_id) {
-                        self.effects.spawn_explosion(
-                            position,
-                            SCRIPTED_EXPLOSION_RADIUS,
-                            SCRIPTED_EXPLOSION_DURATION_TICKS,
-                            SCRIPTED_EXPLOSION_FRAGMENTS,
-                        );
-                    }
-                }
+                MissionObjectEvent::ExplodeObjectExploded { .. } => {}
                 MissionObjectEvent::AlarmChanged { task_id, active } => {
                     self.apply_alarm_change(task_id, active)?;
                 }
@@ -74,6 +64,58 @@ impl GameplaySession {
         }
 
         Ok(())
+    }
+
+    /// Applies authored smoke and explosion effect events from mission flow.
+    pub(super) fn handle_effect_events(&mut self, world: &CollisionWorld) {
+        let events = self.flow.drain_effect_events();
+
+        for event in events {
+            match event {
+                MissionEffectEvent::SmokeEmission {
+                    task_id,
+                    position,
+                    movement,
+                    config,
+                    particles,
+                    tick,
+                } => {
+                    self.effects
+                        .emit_smoke(task_id, position, movement, &config, particles, tick);
+                }
+                MissionEffectEvent::ObjectExplosion {
+                    position,
+                    spec,
+                    snap_to_ground,
+                    ..
+                } => {
+                    let position = if snap_to_ground {
+                        let start =
+                            position.offset_by(WorldVector::vertical(GROUND_SNAP_PROBE_METRES));
+                        let end =
+                            position.offset_by(WorldVector::vertical(-GROUND_SNAP_PROBE_METRES));
+
+                        world
+                            .segment_hit(start, end)
+                            .map_or(position, |hit| hit.point)
+                    } else {
+                        position
+                    };
+                    let config = ExplosionConfig {
+                        radius: spec.radius,
+                        falloff_radius: spec.falloff_radius,
+                        damage_scale: spec.explosion_damage_scale.max(0.0)
+                            * spec.damage_scale.max(0.0),
+                        sound_name: spec.sound_name.clone(),
+                        fragments: spec.fragments,
+                        fireballs: spec.fireballs,
+                    };
+
+                    self.effects.spawn_explosion(position, &config);
+                    self.queue_effect_sound(&spec.sound_name, position, false);
+                }
+            }
+        }
     }
 
     /// Publishes one alarm state change to configured AI scripts and agents.
@@ -330,12 +372,12 @@ impl GameplaySession {
                 let blast = grenade_blast(&self.definitions)?;
                 let position = explosion.0.position;
                 let distance = player_feet.minus(position).length();
+                let config = engine_explosion_config(&blast);
 
-                self.effects
-                    .spawn_explosion(position, blast.radius as f32, 4, blast.fragments);
+                self.effects.spawn_explosion(position, &config);
                 pending_damage += grenade_blast_damage(blast, explosion.1, distance);
             } else if let Some(flight) = flight {
-                self.effects.spawn_smoke(flight, 1, 12);
+                self.effects.spawn_trail_puff(flight, EffectSprite::Smoke2);
             }
 
             if fired && has_los && self.ai[index].target_id == Some(0) {

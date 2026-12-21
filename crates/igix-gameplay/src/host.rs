@@ -149,6 +149,15 @@ pub struct GameplaySession {
 
     /// Retail sample lookup across common and mission sound archives.
     sound_bank: SoundSampleBank,
+
+    /// One-shot gameplay sound requests emitted by material, explosion and object effects.
+    pending_sound_requests: Vec<crate::sound::SoundPlaybackRequest>,
+
+    /// Monotonic synthetic source id for transient one-shot sound requests.
+    next_transient_sound_id: i32,
+
+    /// Monotonic grounded footstep counter selecting material footstep slots.
+    footstep_counter: u64,
 }
 
 impl GameplaySession {
@@ -212,6 +221,9 @@ impl GameplaySession {
             last_cutscene_deletions: 0,
             mission_sounds,
             sound_bank,
+            pending_sound_requests: Vec::new(),
+            next_transient_sound_id: 1,
+            footstep_counter: 0,
         })
     }
 

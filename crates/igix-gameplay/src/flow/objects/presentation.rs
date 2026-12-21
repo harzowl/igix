@@ -7,7 +7,7 @@ use igix_mission::TaskType;
 use crate::error::GameplayError;
 use crate::mission::GameplayTaskRecord;
 
-use super::init::{field_text, missing_field};
+use super::init::required_text;
 
 /// Authored model variants for one state-bearing mission object.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -115,15 +115,6 @@ impl ObjectPresentation {
             ),
         }
     }
-}
-
-/// Reads one required model field, failing closed when the declaration is absent.
-fn required_text(
-    record: &GameplayTaskRecord,
-    type_name: &str,
-    field: &str,
-) -> Result<String, GameplayError> {
-    field_text(record, field).ok_or_else(|| missing_field(record, type_name, field))
 }
 
 /// Selects the switch model for destroyed, on/off and pressed combinations.

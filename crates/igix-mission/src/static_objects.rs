@@ -1,7 +1,10 @@
 //! Typed static model-object and spline task projections.
 
+mod explodable;
 mod models;
+mod models_tasks;
 mod motion;
+mod motion_types;
 mod placement;
 
 use igix_mission_derive::TaskExtractor;
@@ -26,12 +29,16 @@ pub struct FenceRecord {
     pub position: ObjectPosition,
 
     /// Raw rotation angle around the vertical axis for `FenceRecord`.
-    #[task(field = "Gamma")]
+    #[task(field = "Gamma", ty = Angle)]
     pub gamma: f32,
 
     /// Fence model stem for `FenceRecord`.
     #[task(field = "Model", ty = String16)]
     pub model: String,
+
+    /// Electric fence expression for `FenceRecord`.
+    #[task(field = "Electric Expression", ty = VarString)]
+    pub electric_expression: String,
 }
 
 /// Typed linear `Wire` task projection.
@@ -149,6 +156,50 @@ pub struct TerminalRecord {
     /// Destroyed terminal model stem for `TerminalRecord`.
     #[task(field = "Destroyed model", ty = String16)]
     pub destroyed_model: String,
+
+    /// Damage scale field for `TerminalRecord`.
+    #[task(field = "Damage scale", ty = Real32, skip)]
+    _damage_scale: (),
+
+    /// Explosion radius field for `TerminalRecord`.
+    #[task(field = "Explosion radius", ty = Real32, skip)]
+    _explosion_radius: (),
+
+    /// Explosion falloff radius field for `TerminalRecord`.
+    #[task(field = "Explosion falloff radius", ty = Real32, skip)]
+    _explosion_falloff_radius: (),
+
+    /// Explosion damage scale field for `TerminalRecord`.
+    #[task(field = "Explosion damage scale", ty = Real32, skip)]
+    _explosion_damage_scale: (),
+
+    /// Explosion delay field for `TerminalRecord`.
+    #[task(field = "Explosion delay", ty = Real32, skip)]
+    _explosion_delay: (),
+
+    /// Explosion fragments field for `TerminalRecord`.
+    #[task(field = "Explosion fragments", ty = Int32, skip)]
+    _explosion_fragments: (),
+
+    /// Explosion fireballs field for `TerminalRecord`.
+    #[task(field = "Explosion fireballs", ty = Int32, skip)]
+    _explosion_fireballs: (),
+
+    /// Explosion expression field for `TerminalRecord`.
+    #[task(field = "Explosion expression", ty = VarString, skip)]
+    _explosion_expression: (),
+
+    /// Explosion sound field for `TerminalRecord`.
+    #[task(field = "Explosion sound", ty = String16, skip)]
+    _explosion_sound: (),
+
+    /// On-expression field for `TerminalRecord`.
+    #[task(field = "On Expression", ty = VarString, skip)]
+    _on_expression: (),
+
+    /// Hack-time field for `TerminalRecord`.
+    #[task(field = "Hack Time (s)", ty = Real32, skip)]
+    _hack_time: (),
 }
 
 /// Typed `ExplodeObject` static task projection.
@@ -174,6 +225,42 @@ pub struct ExplodeObjectRecord {
     /// Destroyed object model stem for `ExplodeObjectRecord`.
     #[task(field = "Destroyed model", ty = String16)]
     pub destroyed_model: String,
+
+    /// Damage scale authored for the explodable object.
+    #[task(field = "Damage scale")]
+    pub damage_scale: f32,
+
+    /// Explosion radius in metres.
+    #[task(field = "Explosion radius")]
+    pub explosion_radius: f32,
+
+    /// Explosion falloff radius in metres.
+    #[task(field = "Explosion falloff radius")]
+    pub explosion_falloff_radius: f32,
+
+    /// Explosion damage multiplier applied to blast damage.
+    #[task(field = "Explosion damage scale")]
+    pub explosion_damage_scale: f32,
+
+    /// Explosion delay in seconds.
+    #[task(field = "Explosion delay")]
+    pub explosion_delay: f32,
+
+    /// Explosion fragment count.
+    #[task(field = "Explosion fragments")]
+    pub explosion_fragments: i32,
+
+    /// Explosion fireball count.
+    #[task(field = "Explosion fireballs")]
+    pub explosion_fireballs: i32,
+
+    /// Script expression triggering the explosion.
+    #[task(field = "Explosion expression", ty = VarString)]
+    pub explosion_expression: String,
+
+    /// Explosion sound definition/sample name.
+    #[task(field = "Explosion sound", ty = String16)]
+    pub explosion_sound: String,
 }
 
 /// Typed `SCamera` static task projection.
@@ -189,7 +276,7 @@ pub struct SecurityCameraRecord {
     pub holder_position: ObjectPosition,
 
     /// Raw holder gamma angle for `SecurityCameraRecord`.
-    #[task(field = "Holder Gamma")]
+    #[task(field = "Holder Gamma", ty = Angle)]
     pub holder_gamma: f32,
 
     /// Holder model stem for `SecurityCameraRecord`.
@@ -197,16 +284,52 @@ pub struct SecurityCameraRecord {
     pub holder_model: String,
 
     /// Raw camera alpha angle for `SecurityCameraRecord`.
-    #[task(field = "Camera Alpha")]
+    #[task(field = "Camera Alpha", ty = Angle)]
     pub camera_alpha: f32,
 
     /// Raw camera gamma angle for `SecurityCameraRecord`.
-    #[task(field = "Camera Gamma")]
+    #[task(field = "Camera Gamma", ty = Angle)]
     pub camera_gamma: f32,
 
     /// Camera model stem for `SecurityCameraRecord`.
     #[task(field = "Camera Model", ty = String16)]
     pub camera_model: String,
+
+    /// Camera destroyed model stem for `SecurityCameraRecord`.
+    #[task(field = "Camera Destroyed Model", ty = String16, skip)]
+    _camera_destroyed_model: (),
+
+    /// Right rotation limit for `SecurityCameraRecord`.
+    #[task(field = "Rotate Gamma Right (d)", ty = Int16, skip)]
+    _rotate_right: (),
+
+    /// Left rotation limit for `SecurityCameraRecord`.
+    #[task(field = "Rotate Gamma Left (d)", ty = Int16, skip)]
+    _rotate_left: (),
+
+    /// Rotation speed for `SecurityCameraRecord`.
+    #[task(field = "Rotate Gamma Speed (d/s)", ty = Int16, skip)]
+    _rotate_speed: (),
+
+    /// Gamma delay in seconds for `SecurityCameraRecord`.
+    #[task(field = "Gamma Delay (s)", ty = Real32, skip)]
+    _gamma_delay: (),
+
+    /// View-cone alpha for `SecurityCameraRecord`.
+    #[task(field = "Viewcone Alpha (d)", ty = Int16, skip)]
+    _viewcone_alpha: (),
+
+    /// View-cone gamma for `SecurityCameraRecord`.
+    #[task(field = "Viewcone Gamma (d)", ty = Int16, skip)]
+    _viewcone_gamma: (),
+
+    /// View-cone length in metres for `SecurityCameraRecord`.
+    #[task(field = "Viewcone length (m)", ty = Real32, skip)]
+    _viewcone_length: (),
+
+    /// On-expression field for `SecurityCameraRecord`.
+    #[task(field = "On Expression", ty = VarString, skip)]
+    _on_expression: (),
 }
 
 /// Typed `SplineObj` task projection.
@@ -242,12 +365,20 @@ pub struct SplineObjRecord {
     pub collision_lod: i32,
 
     /// Owner position anchor for `SplineObjRecord`.
-    #[task(field = "Position")]
+    #[task(field = "Position", ty = Real32x3)]
     pub position: ObjectPosition,
 
     /// Owner gamma angle for `SplineObjRecord`.
-    #[task(field = "Gamma Orientation")]
+    #[task(field = "Gamma Orientation", ty = Angle)]
     pub gamma: f32,
+
+    /// Dirlight angular effect colour for `SplineObjRecord`.
+    #[task(field = "Dirlight Angular Effect")]
+    pub dirlight_angular_effect: crate::ColorRgb,
+
+    /// Dirlight ambient effect colour for `SplineObjRecord`.
+    #[task(field = "Dirlight Ambient Effect")]
+    pub dirlight_ambient_effect: crate::ColorRgb,
 }
 
 /// Typed `SplineObjWaypoint` task projection.

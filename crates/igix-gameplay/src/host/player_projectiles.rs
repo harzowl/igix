@@ -11,7 +11,8 @@ use crate::definitions::WeaponDefinition;
 
 use super::GameplaySession;
 use super::combat::{
-    GrenadeBlast, grenade_blast_for_weapon, grenade_is_flashbang, grenade_physics_for_weapon,
+    GrenadeBlast, engine_explosion_config, grenade_blast_for_weapon, grenade_is_flashbang,
+    grenade_physics_for_weapon,
 };
 use super::player_loadout::weapon_by_id;
 
@@ -110,7 +111,8 @@ impl GameplaySession {
                 );
 
                 if !smoke_spawned {
-                    self.effects.spawn_smoke(grenade.position, 1, 12);
+                    self.effects
+                        .spawn_trail_puff(grenade.position, crate::systems::EffectSprite::Smoke2);
                     smoke_spawned = true;
                 }
 
@@ -152,8 +154,9 @@ impl GameplaySession {
         blast: GrenadeBlast,
         event_type: AiScriptEventType,
     ) -> Result<(), GameplayError> {
-        self.effects
-            .spawn_explosion(position, blast.radius as f32, 4, blast.fragments);
+        let config = engine_explosion_config(&blast);
+
+        self.effects.spawn_explosion(position, &config);
 
         let hits: Vec<(usize, f32)> = self
             .ai

@@ -41,10 +41,13 @@ fn trigger_declarations() -> Vec<RecordedCall> {
             &[
                 ("Position", "ObjectPos"),
                 ("Orientation", "Real32x9"),
-                ("ID", "String16"),
+                ("ID", "EnumString32"),
             ],
         ),
-        declare("Smoke", &[("Position", "ObjectPos"), ("Count", "Int32")]),
+        declare(
+            "Explosion",
+            &[("Position", "ObjectPos"), ("Count", "Int32")],
+        ),
         declare(
             "PatrolPathCommand",
             &[("Command", "Int32"), ("Command Parameter", "Int32")],
@@ -62,10 +65,10 @@ fn object_declarations() -> Vec<RecordedCall> {
                 ("Position", "ObjectPos"),
                 ("Orientation", "Real32x9"),
                 ("Holder model", "String16"),
-                ("Weapon ID", "String16"),
-                ("Max up angle", "Real32"),
-                ("Max down angle", "Real32"),
-                ("Max sideways angle", "Real32"),
+                ("Weapon ID", "String32"),
+                ("Max up angle", "Degrees"),
+                ("Max down angle", "Degrees"),
+                ("Max sideways angle", "Degrees"),
                 ("Ammo", "Int32"),
             ],
         ),
@@ -119,7 +122,11 @@ fn trigger_task_calls() -> Vec<RecordedCall> {
         ),
         call(
             "Task_New",
-            &task_new_args(3, "Smoke", &[float(1.0), float(2.0), float(3.0), int(8)]),
+            &task_new_args(
+                3,
+                "Explosion",
+                &[float(1.0), float(2.0), float(3.0), int(8)],
+            ),
         ),
         call("Task_New", &task_new_args(4, "PatrolPath", &[])),
         call(
@@ -256,10 +263,13 @@ fn mission_projection_preserves_typed_fields_and_classifies_families() {
 fn malformed_declared_tasks_fail_closed() {
     let mut calls = vec![
         call("DefineMission", &manifest_args()),
-        declare("Smoke", &[("Position", "ObjectPos"), ("Count", "Int32")]),
+        declare(
+            "Explosion",
+            &[("Position", "ObjectPos"), ("Count", "Int32")],
+        ),
         call(
             "Task_New",
-            &task_new_args(1, "Smoke", &[float(1.0), float(2.0), float(3.0)]),
+            &task_new_args(1, "Explosion", &[float(1.0), float(2.0), float(3.0)]),
         ),
     ];
     let data = mission_with(&calls);
@@ -272,7 +282,7 @@ fn malformed_declared_tasks_fail_closed() {
         "Task_New",
         &task_new_args(
             1,
-            "Smoke",
+            "Explosion",
             &[float(1.0), float(2.0), float(3.0), text("bad-count")],
         ),
     ));

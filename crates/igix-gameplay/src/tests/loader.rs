@@ -122,6 +122,19 @@ fn root_files() -> Vec<(&'static str, Vec<u8>)> {
 
 /// Loads a session over synthetic objects and returns its fail-closed error.
 fn load_error_with_objects(calls: Vec<ScriptCall>) -> crate::GameplayError {
+    let (_temp, _root, result) = session_with_objects(calls);
+
+    result.expect_err("unknown binding should fail closed")
+}
+
+/// Builds one synthetic session with custom `objects.qvm` callbacks.
+pub(super) fn session_with_objects(
+    calls: Vec<ScriptCall>,
+) -> (
+    tempfile::TempDir,
+    igix_assets::DataRoot,
+    Result<GameplaySession, crate::GameplayError>,
+) {
     let mut files = root_files();
 
     for (path, bytes) in &mut files {
@@ -130,11 +143,11 @@ fn load_error_with_objects(calls: Vec<ScriptCall>) -> crate::GameplayError {
         }
     }
 
-    let (_temp, root) = write_root(&files);
+    let (temp, root) = write_root(&files);
     let mission = igix_core::MissionPath::parse("location0/level1").expect("valid mission path");
+    let result = GameplaySession::load(&root, &mission, WorldVector::ZERO, 0.0);
 
-    GameplaySession::load(&root, &mission, WorldVector::ZERO, 0.0)
-        .expect_err("unknown binding should fail closed")
+    (temp, root, result)
 }
 
 #[test]

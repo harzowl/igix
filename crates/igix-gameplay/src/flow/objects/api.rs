@@ -198,4 +198,9 @@ impl MissionFlowRuntime {
     pub fn drain_object_events(&mut self) -> Vec<MissionObjectEvent> {
         std::mem::take(&mut self.object_events)
     }
+
+    /// Drains effect simulation events emitted since the previous call.
+    pub fn drain_effect_events(&mut self) -> Vec<crate::flow::types::MissionEffectEvent> {
+        std::mem::take(&mut self.effect_events)
+    }
 }

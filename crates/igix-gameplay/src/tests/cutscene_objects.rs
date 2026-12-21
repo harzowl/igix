@@ -8,8 +8,8 @@ use crate::tests::{
     fixtures::{float, manifest_args, recorded, symbol, text},
     flow_support::{flow_declaration, flow_task_record, runtime_from_calls},
     gameplay_fields::{
-        gameplay_expression as expression, gameplay_float as float_field,
-        gameplay_record as record, gameplay_text as text_field,
+        gameplay_explosion_fields, gameplay_expression as expression, gameplay_record as record,
+        gameplay_text as text_field,
     },
     object_support::runtime_from,
 };
@@ -57,16 +57,15 @@ fn holder_and_binocular_visibility_follow_script_expressions() {
 
 #[test]
 fn explode_object_emits_detonation_event_once() {
-    let mut runtime = runtime_from(vec![record(
-        30,
-        "ExplodeObject",
-        vec![
-            expression("Explosion expression", "external.boom"),
-            float_field("Explosion delay", 0.0),
-            text_field("Model", "tank"),
-            text_field("Destroyed model", "wreck"),
-        ],
-    )]);
+    let mut fields = vec![expression("Explosion expression", "external.boom")];
+
+    fields.extend(gameplay_explosion_fields(0.0));
+    fields.extend([
+        text_field("Model", "tank"),
+        text_field("Destroyed model", "wreck"),
+    ]);
+
+    let mut runtime = runtime_from(vec![record(30, "ExplodeObject", fields)]);
 
     runtime.set_symbol("external.boom", Scalar::Bool { value: true });
     runtime.step().expect("explosion step");

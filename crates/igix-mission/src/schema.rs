@@ -74,6 +74,9 @@ pub enum FieldType {
     #[field(name = "bool8")]
     Bool8,
 
+    /// Signed 16-bit integer (`Int16`).
+    Int16,
+
     /// Signed 32-bit integer (`Int32`).
     Int32,
 
@@ -106,6 +109,9 @@ pub enum FieldType {
 
     /// UI button or boolean control (`PushButton`).
     PushButton,
+
+    /// UI dropdown-combo control (`DropDownCombo`).
+    DropDownCombo,
 
     /// Enumeration serialized as a 32-character string (`EnumString32`).
     EnumString32,

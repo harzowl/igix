@@ -1,8 +1,10 @@
 //! Native definition binding tests through synthetic QVM callbacks.
 
+use crate::DataValue;
 use crate::GameplayErrorKind;
 use crate::definitions::weapon::apply_weapon_configs;
 use crate::definitions::{DefinitionRuntime, definition_runtime, load_sound_definitions};
+use crate::definitions::{PhysicsEffectPayload, PhysicsObjectDefinition};
 use crate::tests::fixtures::{
     ScriptCall, ammo_args, build_script, float, graph_args, int, material_game_args, nested,
     player_general_args, symbol, text, weapon_config_fields, weapon_seed_args, write_root,
@@ -112,6 +114,57 @@ fn material_calls() -> Vec<ScriptCall> {
     ]
 }
 
+/// Asserts loaded material response, audio and impact-effect helpers.
+fn assert_material_resolution(material: &crate::definitions::MaterialDefinition) {
+    assert_eq!(
+        material.q_material.display_colour(),
+        igix_mission::ColorRgb {
+            red: 1.0,
+            green: 1.0,
+            blue: 1.0
+        }
+    );
+    assert_eq!(material.penetration_threshold(), 1.0);
+    assert!(material.penetrated_by(1.0));
+    assert!(!material.penetrated_by(0.5));
+    assert!((material.damage_response_scale() - 1.0 / 9.0).abs() < 1.0e-6);
+    assert_eq!(material.impact_sound(0).as_deref(), Some("impact_0"));
+    assert_eq!(material.impact_sound(1).as_deref(), Some("impact_1"));
+    assert_eq!(material.impact_sound(7).as_deref(), Some("impact_1"));
+    assert_eq!(material.footstep_sound(0).as_deref(), Some("step_0"));
+    assert_eq!(material.footstep_sound(5).as_deref(), Some("step_5"));
+    assert_eq!(material.footstep_sound(6).as_deref(), Some("step_3"));
+    assert_eq!(material.landing_sound().as_deref(), Some("land"));
+    assert_eq!(material.rain_sound().as_deref(), Some("rain"));
+
+    let primary = material.impact_effect(false, 0);
+
+    assert_eq!(primary.material_index, 0);
+    assert_eq!(primary.material_name, "Concrete");
+    assert_eq!(
+        primary.colour,
+        igix_mission::ColorRgb {
+            red: 1.0,
+            green: 1.0,
+            blue: 1.0
+        }
+    );
+    assert_eq!(primary.decal_texture, "bullethole_concrete.tex");
+    assert_eq!(primary.secondary_texture, "dent_concrete.tex");
+    assert_eq!(primary.decal_scale, 0.05);
+    assert_eq!(primary.effect_resource, "1012_01_1");
+    assert_eq!(primary.impact_sound.as_deref(), Some("impact_0"));
+    assert!(!primary.passed_through);
+
+    let secondary = material.impact_effect(true, 1);
+
+    assert_eq!(secondary.decal_texture, "bullet2.tex");
+    assert_eq!(secondary.decal_scale, 0.06);
+    assert_eq!(secondary.effect_resource, "1013_01_1");
+    assert_eq!(secondary.impact_sound.as_deref(), Some("impact_1"));
+    assert!(secondary.passed_through);
+}
+
 #[test]
 fn material_callbacks_project_q_and_game_values() {
     let mut runtime = definition_runtime().expect("runtime");
@@ -129,6 +182,54 @@ fn material_callbacks_project_q_and_game_values() {
     assert_eq!(materials[0].game_material.name, "Concrete");
     assert_eq!(materials[0].game_material.impact_sounds[0], "impact_0");
     assert_eq!(materials[0].game_material.primary_impact.decal_scale, 0.05);
+    assert_material_resolution(&materials[0]);
+}
+
+#[test]
+fn physics_effect_payload_reads_authored_missile_symbols_sprite_and_sound() {
+    let definition = PhysicsObjectDefinition {
+        task_type: DataValue::Symbol {
+            name: "TASKTYPE_MISSILE".to_owned(),
+        },
+        variant: 1,
+        primary_tuning: 10.0,
+        secondary_tuning: 0.4,
+        tertiary_tuning: 5.0,
+        quaternary_tuning: 0.4,
+        name: "SAM".to_owned(),
+        description: "Missile".to_owned(),
+        model: "110_02_1".to_owned(),
+        bones: Vec::new(),
+        penultimate_tuning: 0.0,
+        final_tuning: 0.0,
+        payload: vec![
+            DataValue::Int { value: 4 },
+            DataValue::Symbol {
+                name: "MISSILE_SMOKE_NORMAL".to_owned(),
+            },
+            DataValue::Symbol {
+                name: "MISSILE_TYPE_MISSILE_DIRECT".to_owned(),
+            },
+            DataValue::Text {
+                value: "smoke2.spr".to_owned(),
+            },
+            DataValue::Text {
+                value: "radarwind_1".to_owned(),
+            },
+        ],
+    };
+
+    assert_eq!(
+        definition.effect_payload(),
+        PhysicsEffectPayload {
+            smoke_mode: Some("MISSILE_SMOKE_NORMAL".to_owned()),
+            missile_type: Some("MISSILE_TYPE_MISSILE_DIRECT".to_owned()),
+            explosion_mode: None,
+            smoke_sprite: Some("smoke2.spr".to_owned()),
+            sound_name: Some("radarwind_1".to_owned()),
+        }
+    );
+    assert_eq!(definition.first_positive_count(), Some(4));
 }
 
 fn sound_leaf(name: &str, sample: &str, looping: bool) -> ScriptCall {

@@ -1,4 +1,4 @@
-//! Surface material and impact-effect definitions from `material.qvm`.
+//! Material callback registration, parsing and finalization.
 
 use std::collections::BTreeMap;
 
@@ -9,128 +9,15 @@ use crate::{
     value::malformed,
 };
 
-use super::reader::ArgumentReader;
-use super::script::{DefinitionRuntime, ScriptCall, bind_call};
-use super::types::TaskTypeRef;
+use super::super::reader::ArgumentReader;
+use super::super::script::{DefinitionRuntime, ScriptCall, bind_call};
+use super::{
+    GameMaterialDefinition, MaterialDefinition, MaterialImpactBlock, QMaterialComponent,
+    QMaterialValues,
+};
 
 /// Scale factor converting fixed-point QMaterial integers to floats.
 const Q_MATERIAL_FIXED_SCALE: f32 = 1.0 / 1_048_576.0;
-
-/// One QMaterial component with direct real, scaled and raw integer forms.
-#[derive(Debug, Clone, PartialEq)]
-pub struct QMaterialComponent {
-    /// Direct real script value in declaration order.
-    pub real: f32,
-
-    /// Fixed-point value converted by shifting twenty bits.
-    pub scaled: f32,
-
-    /// Raw integer script value before scaling.
-    pub raw: i32,
-}
-
-/// Three numeric render/audio components from `DefineQMaterial`.
-#[derive(Debug, Clone, PartialEq)]
-pub struct QMaterialValues {
-    /// First declared component pair.
-    pub primary: QMaterialComponent,
-
-    /// Second declared component pair.
-    pub secondary: QMaterialComponent,
-
-    /// Third declared component pair.
-    pub tertiary: QMaterialComponent,
-}
-
-/// One primary or secondary bullet-impact parameter block.
-#[derive(Debug, Clone, PartialEq)]
-pub struct MaterialImpactBlock {
-    /// First boolean feature flag.
-    pub flag_a: bool,
-
-    /// Second boolean feature flag.
-    pub flag_b: bool,
-
-    /// Primary bullet-hole texture resource name.
-    pub primary_texture: String,
-
-    /// Secondary dent texture resource name.
-    pub secondary_texture: String,
-
-    /// Decal scale in metres.
-    pub decal_scale: f32,
-
-    /// Particle or effect resource name attached to the impact.
-    pub effect_resource: String,
-}
-
-/// Gameplay material definition from `DefineGameMaterial`.
-#[derive(Debug, Clone, PartialEq)]
-pub struct GameMaterialDefinition {
-    /// Material name such as `Concrete` or `Flesh`.
-    pub name: String,
-
-    /// First response/footstep scalar in declaration order.
-    pub response_primary: f32,
-
-    /// Second response/footstep scalar in declaration order.
-    pub response_secondary: f32,
-
-    /// Third response/footstep scalar in declaration order.
-    pub response_tertiary: f32,
-
-    /// First boolean material flag.
-    pub flag: bool,
-
-    /// Penetration or ricochet tuning value.
-    pub tuning_value: f32,
-
-    /// Six footstep surface-sound names in declaration order.
-    pub footstep_sounds: Vec<String>,
-
-    /// Landing surface-sound name.
-    pub landing_sound: String,
-
-    /// Rain or wet-footstep surface-sound name.
-    pub rain_sound: String,
-
-    /// Six bullet-impact sound names in declaration order.
-    pub impact_sounds: Vec<String>,
-
-    /// First general hit sound name.
-    pub hit_sound_a: String,
-
-    /// Second general hit sound name.
-    pub hit_sound_b: String,
-
-    /// Task type referenced by the primary impact block.
-    pub primary_task_type: TaskTypeRef,
-
-    /// Primary impact-effect parameters.
-    pub primary_impact: MaterialImpactBlock,
-
-    /// Task type referenced by the secondary impact block.
-    pub secondary_task_type: TaskTypeRef,
-
-    /// Secondary impact-effect parameters.
-    pub secondary_impact: MaterialImpactBlock,
-}
-
-/// One active material at its script-selected table index.
-#[derive(Debug, Clone, PartialEq)]
-pub struct MaterialDefinition {
-    /// Active material table index selected by `SetActiveMaterial`.
-    pub index: usize,
-
-    /// Numeric QMaterial render/audio values.
-    pub q_material: QMaterialValues,
-
-    /// Gameplay surface and impact-effect definition.
-    pub game_material: GameMaterialDefinition,
-
-    /// Source script logical path.
-    pub source_script: String,
-}
 
 /// Partial material accumulated between the three script callbacks.
 #[derive(Debug)]
