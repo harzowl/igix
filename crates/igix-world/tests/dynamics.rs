@@ -2,9 +2,14 @@
 
 mod support;
 
-use igix_core::RenderPosition;
+use igix_assets::DataRoot;
+use igix_core::{MissionPath, RenderPosition};
+use igix_gameplay::GameplaySession;
+use igix_gameplay::player::{CollisionWorld, PlayerInput, WorldVector};
+use igix_test_support::corpus_root;
 use igix_world::{
-    DynamicPlacementUpdate, PlacementKind, SceneDirection, SceneDynamics, SceneRotation, WorldScene,
+    DynamicPlacementUpdate, PlacementKind, SceneDirection, SceneDynamics, SceneRotation,
+    SceneTransform, VehicleControlInput, VehicleRuntime, WorldScene,
 };
 
 fn origin() -> RenderPosition {
@@ -15,8 +20,72 @@ fn origin() -> RenderPosition {
     }
 }
 
-fn sample_at(dynamics: &SceneDynamics, time: f32) -> Vec<DynamicPlacementUpdate> {
-    dynamics.sample(time, origin())
+/// Loads one corpus level with an active gameplay session and vehicle runtime.
+fn runtime_level(level_path: &str) -> (WorldScene, GameplaySession, VehicleRuntime) {
+    let root = DataRoot::open(corpus_root()).expect("valid retail data root");
+    let mission = MissionPath::parse(level_path).expect("valid mission path");
+    let world = WorldScene::builder()
+        .root(&root)
+        .mission(&mission)
+        .build()
+        .expect("world scene");
+    let session = GameplaySession::builder()
+        .root(&root)
+        .mission_path(&mission)
+        .spawn_position(WorldVector::new(1.0, 0.0, 2.0))
+        .spawn_yaw(45.0)
+        .build()
+        .expect("gameplay session");
+    let runtime = world.presentation.dynamics.vehicle_runtime();
+
+    (world, session, runtime)
+}
+
+/// Projects session AnimTask drives into world runtime vehicle controls.
+fn runtime_controls(session: &GameplaySession) -> Vec<VehicleControlInput> {
+    session
+        .anim_task_drives()
+        .iter()
+        .filter_map(VehicleControlInput::from_anim_task_drive)
+        .collect()
+}
+
+/// Advances gameplay and the world vehicle runtime together at 30 Hz ticks.
+fn step_runtime(session: &mut GameplaySession, runtime: &mut VehicleRuntime, ticks: usize) {
+    let collision = CollisionWorld::default();
+
+    for _ in 0..ticks {
+        session
+            .step(&PlayerInput::default(), &[], &collision)
+            .expect("gameplay step");
+
+        let controls = runtime_controls(session);
+        runtime.step(1.0 / 30.0, &controls, &collision);
+    }
+}
+
+/// Merges authored placement sampling with published runtime poses like the renderer.
+fn merged_updates(
+    dynamics: &SceneDynamics,
+    runtime: &VehicleRuntime,
+    time: f32,
+) -> Vec<DynamicPlacementUpdate> {
+    let mut updates = dynamics.sample(time, origin());
+
+    for update in runtime.sample_updates_interpolated(1.0) {
+        if let Some(existing) = updates
+            .iter_mut()
+            .find(|existing| existing.placement_index == update.placement_index)
+        {
+            existing.transform = update.transform;
+        } else {
+            updates.push(update);
+        }
+    }
+
+    updates.sort_by_key(|update| update.placement_index);
+
+    updates
 }
 
 fn update_for(updates: &[DynamicPlacementUpdate], index: usize) -> &DynamicPlacementUpdate {
@@ -100,15 +169,18 @@ fn model_forward(rotation: SceneRotation) -> (f32, f32) {
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn level1_animates_characters_and_trains() {
-    let scene = support::world_scene("location0/level1");
+    let (scene, mut session, mut runtime) = runtime_level("location0/level1");
     let dynamics = &scene.presentation.dynamics;
 
     assert_eq!(dynamics.animated_character_count(), 29);
     assert_eq!(dynamics.train_car_count(), 23);
     assert_eq!(dynamics.dynamic_placement_count(), 259);
 
-    let start = sample_at(dynamics, 0.0);
-    let later = sample_at(dynamics, 3.0);
+    let start = merged_updates(dynamics, &runtime, 0.0);
+
+    step_runtime(&mut session, &mut runtime, 90);
+
+    let later = merged_updates(dynamics, &runtime, 3.0);
 
     assert_updates_finite(&start);
     assert_updates_finite(&later);
@@ -122,6 +194,7 @@ fn level1_animates_characters_and_trains() {
     assert!(changed_count(&scene, &start, &later, PlacementKind::Train) > 0);
     assert!(changed_count(&scene, &start, &later, PlacementKind::Heli) > 0);
     assert_enemy_weapons_follow(&scene, &start, &later);
+    assert_dynamic_attachments_follow(&scene, &start, &later);
 }
 
 /// Asserts hand-carried enemy weapons stay attached and move with their owners.
@@ -166,11 +239,45 @@ fn assert_enemy_weapons_follow(
 
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
+fn level6_car_ai_routes_resolve_graph_drive_commands() {
+    let scene = support::world_scene("location0/level6");
+    let runtime = scene.presentation.dynamics.vehicle_runtime();
+    let car_tasks: Vec<usize> = scene
+        .geometry
+        .placements
+        .iter()
+        .filter(|placement| {
+            placement.kind == PlacementKind::Car && placement.attachment_path.is_empty()
+        })
+        .map(|placement| placement.raw_task_index)
+        .collect();
+    let commands = car_tasks
+        .iter()
+        .find_map(|raw_task_index| {
+            runtime
+                .car_ai_route_commands(*raw_task_index)
+                .filter(|commands| !commands.is_empty())
+        })
+        .expect("CarAI commands");
+
+    assert!(
+        commands
+            .iter()
+            .any(|command| matches!(command.command, 2 | 3) && command.node.is_some())
+    );
+    assert!(commands.iter().any(|command| command.command == 8));
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
 fn level3_rotates_objects_moves_vehicles_and_varies_character_poses() {
-    let scene = support::world_scene("location0/level3");
+    let (scene, mut session, mut runtime) = runtime_level("location0/level3");
     let dynamics = &scene.presentation.dynamics;
-    let start = sample_at(dynamics, 0.0);
-    let later = sample_at(dynamics, 2.0);
+    let start = merged_updates(dynamics, &runtime, 0.0);
+
+    step_runtime(&mut session, &mut runtime, 60);
+
+    let later = merged_updates(dynamics, &runtime, 2.0);
 
     assert_updates_finite(&start);
     assert_updates_finite(&later);
@@ -181,21 +288,17 @@ fn level3_rotates_objects_moves_vehicles_and_varies_character_poses() {
         .iter()
         .position(|placement| placement.kind == PlacementKind::RotatingObject)
         .expect("level3 rotating object");
-    let vehicle = scene
-        .geometry
-        .placements
-        .iter()
-        .position(|placement| placement.kind == PlacementKind::Car)
-        .expect("level3 car");
+
     let characters = character_indices(&scene);
 
     assert_ne!(
         update_for(&start, rotating).transform.rotation,
         update_for(&later, rotating).transform.rotation
     );
-    assert_ne!(
-        update_for(&start, vehicle).transform.translation,
-        update_for(&later, vehicle).transform.translation
+
+    assert!(
+        any_vehicle_moved(&scene, &start, &later),
+        "runtime vehicle should move"
     );
     assert_dynamic_attachments_follow(&scene, &start, &later);
     assert!(characters.iter().any(|&index| {
@@ -203,6 +306,29 @@ fn level3_rotates_objects_moves_vehicles_and_varies_character_poses() {
             != update_for(&later, index).transform.translation
     }));
     assert!(same_model_poses_vary(&scene, &characters, &start));
+}
+
+/// Reports whether any vehicle transform differs between two runtime samples.
+fn any_vehicle_moved(
+    scene: &WorldScene,
+    start: &[DynamicPlacementUpdate],
+    later: &[DynamicPlacementUpdate],
+) -> bool {
+    scene
+        .geometry
+        .placements
+        .iter()
+        .enumerate()
+        .filter(|(_, placement)| {
+            matches!(
+                placement.kind,
+                PlacementKind::Car | PlacementKind::Heli | PlacementKind::Plane
+            )
+        })
+        .any(|(index, _)| {
+            update_for(start, index).transform.translation
+                != update_for(later, index).transform.translation
+        })
 }
 
 fn same_model_poses_vary(
@@ -299,7 +425,7 @@ fn assert_dynamic_attachments_follow(
     for (root_index, root) in scene.geometry.placements.iter().enumerate() {
         if !matches!(
             root.kind,
-            PlacementKind::Car | PlacementKind::Heli | PlacementKind::Plane
+            PlacementKind::Car | PlacementKind::Heli | PlacementKind::Plane | PlacementKind::Train
         ) {
             continue;
         }
@@ -312,23 +438,46 @@ fn assert_dynamic_attachments_follow(
                 continue;
             }
 
-            let start_parent = update_for(start, root_index).transform;
-            let start_child = update_for(start, attachment_index).transform;
-            let later_parent = update_for(later, root_index).transform;
-            let later_child = update_for(later, attachment_index).transform;
-            let parent_dx = later_parent.translation.x - start_parent.translation.x;
-            let parent_dy = later_parent.translation.y - start_parent.translation.y;
-            let parent_dz = later_parent.translation.z - start_parent.translation.z;
-            let child_dx = later_child.translation.x - start_child.translation.x;
-            let child_dy = later_child.translation.y - start_child.translation.y;
-            let child_dz = later_child.translation.z - start_child.translation.z;
+            let expected = attachment_expected_translation(
+                update_for(start, root_index).transform,
+                update_for(start, attachment_index).transform,
+                update_for(later, root_index).transform,
+            );
+            let actual = update_for(later, attachment_index).transform.translation;
 
-            assert!((parent_dx - child_dx).abs() < 1.0e-4);
-            assert!((parent_dy - child_dy).abs() < 1.0e-4);
-            assert!((parent_dz - child_dz).abs() < 1.0e-4);
+            assert!((actual.x - expected.x).abs() < 1.0e-3);
+            assert!((actual.y - expected.y).abs() < 1.0e-3);
+            assert!((actual.z - expected.z).abs() < 1.0e-3);
             checked += 1;
         }
     }
 
     assert!(checked > 0, "vehicle attachments should be checked");
+}
+
+/// Composes one attachment's initial local offset onto its later parent transform.
+fn attachment_expected_translation(
+    start_parent: SceneTransform,
+    start_child: SceneTransform,
+    later_parent: SceneTransform,
+) -> RenderPosition {
+    let inverse = SceneRotation {
+        x: -start_parent.rotation.x,
+        y: -start_parent.rotation.y,
+        z: -start_parent.rotation.z,
+        w: start_parent.rotation.w,
+    };
+    let delta = RenderPosition {
+        x: start_child.translation.x - start_parent.translation.x,
+        y: start_child.translation.y - start_parent.translation.y,
+        z: start_child.translation.z - start_parent.translation.z,
+    };
+    let local_translation = inverse.rotate_position(delta);
+    let expected_offset = later_parent.rotation.rotate_position(local_translation);
+
+    RenderPosition {
+        x: later_parent.translation.x + expected_offset.x,
+        y: later_parent.translation.y + expected_offset.y,
+        z: later_parent.translation.z + expected_offset.z,
+    }
 }
