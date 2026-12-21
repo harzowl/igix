@@ -9,10 +9,12 @@ use igix_core::MissionPath;
 use igix_test_support::corpus_root;
 
 use super::spawn::headless_app;
+use crate::camera::CameraSnapshot;
 use crate::dynamic::{
     CharacterAnimationSelection, DynamicSectionLink, bevy_transform, update_dynamic_scene,
 };
 use crate::scene::RenderSceneData;
+use crate::systems::ObjectCullBound;
 use crate::task_override::DynamicTaskOverrides;
 
 fn mesh_for(app: &App, entity: Entity) -> Option<&bevy::mesh::Mesh> {
@@ -90,6 +92,54 @@ fn assert_character_selection(
     assert_eq!(
         selection.raw_task_index,
         world.geometry.placements[placement_index].raw_task_index
+    );
+}
+
+fn scene_transform(x: f32, y: f32, z: f32) -> igix_world::SceneTransform {
+    igix_world::SceneTransform {
+        translation: igix_core::RenderPosition { x, y, z },
+        rotation: igix_world::SceneRotation::identity(),
+    }
+}
+
+fn culling_camera() -> CameraSnapshot {
+    CameraSnapshot {
+        position: bevy::prelude::Vec3::ZERO,
+        forward: bevy::prelude::Vec3::NEG_Z,
+        right: bevy::prelude::Vec3::X,
+        up: bevy::prelude::Vec3::Y,
+        aspect: 16.0 / 9.0,
+        tan_half_fov_y: 0.75,
+    }
+}
+
+#[test]
+fn runtime_task_override_transform_drives_culling_bound() {
+    let bound = ObjectCullBound {
+        center: bevy::prelude::Vec3::new(0.0, 0.0, -10.0),
+        radius: 1.0,
+    };
+    let camera = culling_camera();
+    let authored = scene_transform(0.0, 0.0, 0.0);
+    let mut overrides = DynamicTaskOverrides::default();
+
+    assert!(
+        bound
+            .using_runtime_transform(7, authored, &overrides)
+            .is_visible(&camera)
+    );
+
+    overrides.replace(vec![
+        igix_world::DynamicPlacementUpdate::builder()
+            .placement_index(7)
+            .transform(scene_transform(100.0, 0.0, 0.0))
+            .build(),
+    ]);
+
+    assert!(
+        !bound
+            .using_runtime_transform(7, authored, &overrides)
+            .is_visible(&camera)
     );
 }
 
