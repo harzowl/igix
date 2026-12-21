@@ -144,7 +144,10 @@ fn anim_task_rejects_truncated_anim_data() {
     let projected = MissionGameplayData {
         tasks: vec![target_record(0, 10, "Car"), task],
     };
-    let error = MissionFlowRuntime::from_mission(&data, &projected)
+    let error = MissionFlowRuntime::builder()
+        .data(&data)
+        .projected(&projected)
+        .build()
         .expect_err("truncated stream must fail closed");
 
     assert!(error.reason().contains("AnimData"), "{}", error.reason());

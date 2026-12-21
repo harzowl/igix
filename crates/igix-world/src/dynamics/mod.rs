@@ -36,7 +36,7 @@ pub struct AnimationEventDescriptor {
 }
 
 /// One dynamic placement transform and optional posed character sections.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, bon::Builder)]
 pub struct DynamicPlacementUpdate {
     /// Index into `WorldScene::placements`.
     pub placement_index: usize,
@@ -45,27 +45,19 @@ pub struct DynamicPlacementUpdate {
     pub transform: SceneTransform,
 
     /// Posed section vertex positions when the placement is a skinned character.
+    /// Defaults to empty.
+    #[builder(default = Vec::new())]
     pub sections: Vec<Vec<RenderPosition>>,
 
     /// Posed section vertex normals matching `sections` for lit skinned meshes.
+    /// Defaults to empty.
+    #[builder(default = Vec::new())]
     pub section_normals: Vec<Vec<SceneNormal>>,
 
     /// Clip events emitted during the sampled interval for this placement.
+    /// Defaults to empty.
+    #[builder(default = Vec::new())]
     pub animation_events: Vec<AnimationEventDescriptor>,
-}
-
-impl DynamicPlacementUpdate {
-    /// Creates a transform-only update carrying no posed sections or events.
-    #[must_use]
-    pub fn transform_only(placement_index: usize, transform: SceneTransform) -> Self {
-        Self {
-            placement_index,
-            transform,
-            sections: Vec::new(),
-            section_normals: Vec::new(),
-            animation_events: Vec::new(),
-        }
-    }
 }
 
 /// Runtime character override supplied by gameplay for one placement.

@@ -53,13 +53,13 @@ pub(crate) fn texture_to_image_with_max_mip_levels(
 /// Builds the 1x1 opaque white fallback image for untextured sections.
 #[must_use]
 pub(crate) fn white_image() -> Image {
-    let texture = SceneTexture::without_alpha(
-        "white".to_owned(),
-        1,
-        1,
-        vec![Rgba8::opaque(255, 255, 255)],
-        TextureSampler::model(),
-    );
+    let texture = SceneTexture::builder()
+        .name("white".to_owned())
+        .width(1)
+        .height(1)
+        .pixels(vec![Rgba8::opaque(255, 255, 255)])
+        .sampler(TextureSampler::model())
+        .build();
 
     texture_to_image(&texture)
 }

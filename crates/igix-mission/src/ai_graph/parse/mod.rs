@@ -138,8 +138,10 @@ impl FieldType {
     }
 }
 
+#[bon::bon]
 impl AiGraphFileRecord {
     /// Parses one graph file in new-style tagged or legacy fixed layout.
+    #[builder(start_fn = builder, finish_fn = build)]
     pub fn parse(input: &str, bytes: &[u8]) -> Result<Self, MissionError> {
         let mut cursor = Cursor::new(input, bytes);
 

@@ -214,7 +214,11 @@ fn script_runtime_shares_global_symbols_between_cooperating_runtimes() {
 
     flow.set_global_symbol("CutScene_1203.nTick", Value::int(12));
 
-    let mut ai = ScriptRuntime::new(()).with_shared_globals(flow.globals_handle());
+    let mut ai = ScriptRuntime::builder()
+        .state(())
+        .globals(flow.globals_handle())
+        .build()
+        .expect("runtime with shared globals");
 
     assert_eq!(ai.symbol_value("CutScene_1203.nTick"), Some(Value::int(12)));
 

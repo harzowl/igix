@@ -12,7 +12,7 @@ use support::{approx, approx_position};
 
 fn load_synthetic() -> (tempfile::TempDir, WorldScene) {
     let (temp, root, mission) = support::write_default_case();
-    let scene = WorldScene::build(&root, &mission).expect("synthetic world assembles");
+    let scene = support::scene(&root, &mission).expect("synthetic world assembles");
 
     (temp, scene)
 }
@@ -31,7 +31,7 @@ fn synthetic_world_assembles_transforms_meshes_textures_and_stats() {
 fn synthetic_world_is_deterministic_and_exposes_provisional_markers() {
     let (_temp, first) = load_synthetic();
     let (_second_temp, root, mission) = support::write_default_case();
-    let second = WorldScene::build(&root, &mission).expect("second synthetic build");
+    let second = support::scene(&root, &mission).expect("second synthetic build");
 
     assert_eq!(first, second);
     assert!(!first.provisional_markers().is_empty());

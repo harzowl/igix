@@ -180,7 +180,7 @@ fn spawn_effect_descriptors(
         };
         let sort_bias = effect_sort_bias(camera_transform, parts.sort_center, order_index);
 
-        parts.material = parts.material.with_sort_bias(sort_bias);
+        parts.material.set_sort_bias(sort_bias);
 
         let Some(spawned) = spawn_effect(assets, quad_mesh, parts) else {
             continue;

@@ -246,8 +246,10 @@ fn nearest_actor_hit(
     nearest
 }
 
+#[bon::bon]
 impl HitOutcome {
     /// Fires one hitscan ray against actor spheres and world triangles.
+    #[builder(start_fn = builder, finish_fn = build)]
     pub fn fire(
         origin: WorldVector,
         direction: WorldVector,

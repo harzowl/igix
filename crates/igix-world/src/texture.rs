@@ -27,9 +27,10 @@ impl TextureCoordinate {
 }
 
 /// Decoded display-space RGBA texture with its baseline sampler state.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, bon::Builder)]
 pub struct SceneTexture {
     /// Logical resource or terrain texture identifier.
+    #[builder(into)]
     pub name: String,
 
     /// Texture width in texels.
@@ -44,30 +45,12 @@ pub struct SceneTexture {
     /// Sampler state applied by the baseline material for this texture.
     pub sampler: TextureSampler,
 
-    /// Whether the source encoding carried an explicit alpha channel.
+    /// Whether the source encoding carried an explicit alpha channel. Defaults to `false`.
+    #[builder(default = false)]
     pub has_alpha: bool,
 }
 
 impl SceneTexture {
-    /// Creates a texture without an explicit source alpha channel.
-    #[must_use]
-    pub fn without_alpha(
-        name: String,
-        width: u32,
-        height: u32,
-        pixels: Vec<Rgba8>,
-        sampler: TextureSampler,
-    ) -> Self {
-        Self {
-            name,
-            width,
-            height,
-            pixels,
-            sampler,
-            has_alpha: false,
-        }
-    }
-
     /// Reads one pixel by row-major coordinates, or `None` outside bounds.
     #[must_use]
     pub fn pixel(&self, x: u32, y: u32) -> Option<Rgba8> {
@@ -169,13 +152,13 @@ impl SceneTexture {
             pixels.push(mapped);
         }
 
-        Ok(Self::without_alpha(
-            format!("terrain/lightmap_{index}"),
-            chunk.dimension(),
-            chunk.dimension(),
-            pixels,
-            sampler,
-        ))
+        Ok(Self::builder()
+            .name(format!("terrain/lightmap_{index}"))
+            .width(chunk.dimension())
+            .height(chunk.dimension())
+            .pixels(pixels)
+            .sampler(sampler)
+            .build())
     }
 }
 

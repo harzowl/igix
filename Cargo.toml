@@ -34,6 +34,7 @@ license = "GPL-3.0-or-later"
 repository = "https://github.com/harzowl/igix"
 
 [workspace.dependencies]
+bon = "3.11.0"
 inventory = "0.3"
 proc-macro2 = "1.0.107"
 quote = "1.0.47"

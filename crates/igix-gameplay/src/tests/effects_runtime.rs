@@ -12,6 +12,22 @@ use crate::systems::{
 
 use super::systems::sample_weapon;
 
+fn hitscan_outcome(
+    world: &CollisionWorld,
+    weapon: &crate::definitions::WeaponDefinition,
+    materials: &[MaterialDefinition],
+) -> HitOutcome {
+    HitOutcome::builder()
+        .origin(WorldVector::new(0.0, 1.0, 0.0))
+        .direction(WorldVector::new(0.0, 0.0, -1.0))
+        .range(10.0)
+        .weapon(weapon)
+        .targets(&[])
+        .world(world)
+        .materials(materials)
+        .build()
+}
+
 fn sample_smoke_config(count: usize) -> SmokeConfig {
     SmokeConfig {
         alpha: 0.25,
@@ -116,15 +132,7 @@ fn hitscan_uses_loaded_material_index_response_and_damage_scale() {
     }]);
     let materials = vec![sample_material(11, "Concrete", 1.0, 2.0, 0.5)];
     let weapon = sample_weapon();
-    let outcome = HitOutcome::fire(
-        WorldVector::new(0.0, 1.0, 0.0),
-        WorldVector::new(0.0, 0.0, -1.0),
-        10.0,
-        &weapon,
-        &[],
-        &world,
-        &materials,
-    );
+    let outcome = hitscan_outcome(&world, &weapon, &materials);
 
     assert!(outcome.world_hit);
     assert_eq!(outcome.material_index, Some(11));
@@ -134,13 +142,9 @@ fn hitscan_uses_loaded_material_index_response_and_damage_scale() {
     assert!((outcome.distance - 2.0).abs() < 1e-5);
     assert!(outcome.normal.z > 0.9);
 
-    let missing = HitOutcome::fire(
-        WorldVector::new(0.0, 1.0, 0.0),
-        WorldVector::new(0.0, 0.0, -1.0),
-        10.0,
-        &weapon,
-        &[],
+    let missing = hitscan_outcome(
         &world,
+        &weapon,
         &[sample_material(24, "Wrapped", 0.0, 0.0, 0.0)],
     );
 

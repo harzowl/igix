@@ -303,7 +303,13 @@ fn white_page_texture() -> SceneTexture {
 
 /// Builds a 1x1 opaque white texture for an empty atlas fallback.
 fn white_atlas_texture(name: &str, sampler: TextureSampler) -> SceneTexture {
-    SceneTexture::without_alpha(name.to_owned(), 1, 1, vec![WHITE_PIXEL], sampler)
+    SceneTexture::builder()
+        .name(name.to_owned())
+        .width(1)
+        .height(1)
+        .pixels(vec![WHITE_PIXEL])
+        .sampler(sampler)
+        .build()
 }
 
 /// Packs pages into one atlas with replicated edge padding.
@@ -346,7 +352,13 @@ fn pack_atlas(
         uvs.push(page_uv(block, texture, width, layout.height, padding));
     }
 
-    let atlas = SceneTexture::without_alpha(name.to_owned(), width, layout.height, pixels, sampler);
+    let atlas = SceneTexture::builder()
+        .name(name.to_owned())
+        .width(width)
+        .height(layout.height)
+        .pixels(pixels)
+        .sampler(sampler)
+        .build();
 
     PackedAtlas {
         texture: atlas,

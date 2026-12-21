@@ -63,7 +63,11 @@ fn flow_areas_use_loaded_geometry_rotation_and_criteria() {
     let calls = area_flow_calls("CRITERIA_HUMAN0");
     let data = igix_mission::MissionData::extract(&calls).expect("mission data");
     let projected = MissionGameplayData::project(&data).expect("projected");
-    let mut runtime = MissionFlowRuntime::from_mission(&data, &projected).expect("runtime");
+    let mut runtime = MissionFlowRuntime::builder()
+        .data(&data)
+        .projected(&projected)
+        .build()
+        .expect("runtime");
     let humans = [
         AreaHuman {
             position: WorldVector::horizontal(1.0, 0.0),
@@ -110,5 +114,11 @@ fn flow_areas_fail_closed_on_unknown_criteria() {
     let data = igix_mission::MissionData::extract(&calls).expect("mission data");
     let projected = MissionGameplayData::project(&data).expect("projected");
 
-    assert!(MissionFlowRuntime::from_mission(&data, &projected).is_err());
+    assert!(
+        MissionFlowRuntime::builder()
+            .data(&data)
+            .projected(&projected)
+            .build()
+            .is_err()
+    );
 }

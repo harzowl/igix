@@ -85,12 +85,12 @@ fn byte_reads_are_bounds_checked() {
 
 #[test]
 fn boundary_diagnostic_formats_stage_input_reason_and_offset() {
-    let diagnostic = BoundaryDiagnostic::new(
-        DiagnosticStage::Bootstrap,
-        "mission.qvm",
-        "unknown callback",
-    )
-    .with_offset(42);
+    let diagnostic = BoundaryDiagnostic::builder()
+        .stage(DiagnosticStage::Bootstrap)
+        .input("mission.qvm")
+        .reason("unknown callback")
+        .offset(42)
+        .build();
 
     assert_eq!(
         diagnostic.to_string(),

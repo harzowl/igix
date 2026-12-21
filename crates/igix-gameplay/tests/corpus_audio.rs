@@ -83,9 +83,13 @@ fn all_location_missions_cutscene_audio_definitions_resolve_samples() {
 
     for level in 1..=14 {
         let mission_path = MissionPath::parse(&format!("location0/level{level}")).expect("path");
-        let session =
-            GameplaySession::load(&root, &mission_path, WorldVector::new(1.0, 0.0, 2.0), 45.0)
-                .unwrap_or_else(|error| panic!("level{level}: {error}"));
+        let session = GameplaySession::builder()
+            .root(&root)
+            .mission_path(&mission_path)
+            .spawn_position(WorldVector::new(1.0, 0.0, 2.0))
+            .spawn_yaw(45.0)
+            .build()
+            .unwrap_or_else(|error| panic!("level{level}: {error}"));
 
         for drive in session.conditional_sound_drives() {
             sound_tasks += 1;

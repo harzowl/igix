@@ -332,7 +332,11 @@ fn fail_call(
 
     runtime.state_mut().record_failure(error);
 
-    Err(BootstrapError::host_failure(&script, pc, reason))
+    Err(BootstrapError::builder()
+        .script(&script)
+        .pc(pc)
+        .reason(reason)
+        .build())
 }
 
 impl GameplayError {

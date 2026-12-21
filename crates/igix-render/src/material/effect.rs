@@ -163,16 +163,31 @@ pub struct EffectMaterial {
     sort_bias: f32,
 }
 
+/// Default transparent sort bias for effect materials.
+const DEFAULT_SORT_BIAS: f32 = 0.0;
+
+#[bon::bon]
 impl EffectMaterial {
-    /// Builds an unlit effect material with full-texture UVs.
+    /// Builds an unlit effect material.
+    ///
+    /// UVs default to the full texture and transparent phase sort bias defaults to zero.
     #[must_use]
-    pub fn new(texture: Handle<Image>, tint: EffectTint, blend_mode: EffectBlendMode) -> Self {
+    #[builder(start_fn = builder, finish_fn = build)]
+    pub fn unlit(
+        texture: Handle<Image>,
+        tint: EffectTint,
+        blend_mode: EffectBlendMode,
+
+        #[builder(default = EffectUvRect::FULL)] uv_rect: EffectUvRect,
+
+        #[builder(default = DEFAULT_SORT_BIAS)] sort_bias: f32,
+    ) -> Self {
         let base_color = Vec4::new(tint.red, tint.green, tint.blue, tint.alpha);
-        let uv_rect = Vec4::new(
-            EffectUvRect::FULL.min_u,
-            EffectUvRect::FULL.min_v,
-            EffectUvRect::FULL.max_u - EffectUvRect::FULL.min_u,
-            EffectUvRect::FULL.max_v - EffectUvRect::FULL.min_v,
+        let uv_extent = Vec4::new(
+            uv_rect.min_u,
+            uv_rect.min_v,
+            uv_rect.max_u - uv_rect.min_u,
+            uv_rect.max_v - uv_rect.min_v,
         );
         let premultiply = if blend_mode.premultiplies_rgb() {
             1.0
@@ -183,34 +198,18 @@ impl EffectMaterial {
         Self {
             uniform: EffectUniform {
                 base_color,
-                uv_rect,
+                uv_rect: uv_extent,
                 params: Vec4::new(premultiply, RESERVED_ZERO, RESERVED_ZERO, RESERVED_ZERO),
             },
             texture,
             blend_mode,
-            sort_bias: 0.0,
+            sort_bias,
         }
     }
 
-    /// Replaces the sampled UV rectangle for sprite-atlas frames.
-    #[must_use]
-    pub fn with_uv_rect(mut self, rect: EffectUvRect) -> Self {
-        self.uniform.uv_rect = Vec4::new(
-            rect.min_u,
-            rect.min_v,
-            rect.max_u - rect.min_u,
-            rect.max_v - rect.min_v,
-        );
-
-        self
-    }
-
     /// Sets the transparent phase sort bias without changing depth comparison.
-    #[must_use]
-    pub fn with_sort_bias(mut self, sort_bias: f32) -> Self {
+    pub fn set_sort_bias(&mut self, sort_bias: f32) {
         self.sort_bias = sort_bias;
-
-        self
     }
 
     /// Returns the sampled effect texture handle.

@@ -252,7 +252,7 @@ impl EffectRuntime {
 
     /// Spawns a short engine-fallback trail puff using an authored sprite.
     pub fn spawn_trail_puff(&mut self, position: WorldVector, sprite: EffectSprite) {
-        let config = SmokeConfig::engine_trail(Some(sprite));
+        let config = SmokeConfig::engine_trail(sprite);
 
         self.emit_smoke(-1, position, WorldVector::ZERO, &config, 1, self.serial);
     }

@@ -59,7 +59,11 @@ fn all_location_missions_load_authored_effect_tasks_and_material_data() {
 
     for level in 1..=14 {
         let mission_path = MissionPath::parse(&format!("location0/level{level}")).expect("path");
-        let mission = MissionData::load(&root, &mission_path).expect("load mission");
+        let mission = MissionData::builder()
+            .root(&root)
+            .mission(&mission_path)
+            .build()
+            .expect("load mission");
         let mut flow = MissionFlowRuntime::load(&mission).expect("load flow");
 
         smoke += mission.smoke_effects.len();

@@ -1,5 +1,6 @@
 //! Authored AI movement speed and evasive behavior tests.
 
+use super::fixtures::agent_at;
 use crate::player::{CollisionBox, CollisionWorld, WorldVector};
 use crate::systems::{
     AiAgent, AiAgentState, AiCombatConfig, AiEvasiveAction, AiMovementConfig, AiPerception,
@@ -18,7 +19,7 @@ fn sample_perception() -> AiPerception {
 
 /// Builds an engaged agent with one target position and config.
 fn engaged_agent(id: i32, target_x: f64, config: AiCombatConfig) -> AiAgent {
-    let mut agent = AiAgent::new(id, 1, WorldVector::ZERO, 0.0, sample_perception());
+    let mut agent = agent_at(id, 1, WorldVector::ZERO, 0.0, sample_perception());
 
     agent.state = AiAgentState::Engage;
     agent.target_position = Some(WorldVector::horizontal(target_x, 0.0));
@@ -29,7 +30,7 @@ fn engaged_agent(id: i32, target_x: f64, config: AiCombatConfig) -> AiAgent {
 
 #[test]
 fn ai_movement_uses_loaded_walk_and_run_speeds() {
-    let mut agent = AiAgent::new(1, 1, WorldVector::ZERO, 0.0, sample_perception());
+    let mut agent = agent_at(1, 1, WorldVector::ZERO, 0.0, sample_perception());
     let world = crate::player::CollisionWorld::default();
 
     agent.combat.movement = AiMovementConfig {
@@ -278,7 +279,7 @@ fn ai_grenade_blast_damage_applies_authored_falloff() {
 
 #[test]
 fn ai_engaged_agent_turns_to_face_detected_target() {
-    let mut agent = AiAgent::new(
+    let mut agent = agent_at(
         1,
         1,
         WorldVector::ZERO,

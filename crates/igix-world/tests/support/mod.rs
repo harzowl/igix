@@ -9,13 +9,43 @@ pub mod mission;
 
 pub use mission::default_mission;
 
+/// Assembles one static world scene from a root and mission source.
+pub fn scene(
+    root: &igix_assets::DataRoot,
+    mission: &igix_mission::MissionData,
+) -> Result<igix_world::WorldScene, igix_world::WorldError> {
+    igix_world::WorldScene::builder()
+        .mission(mission)
+        .root(root)
+        .build()
+}
+
+/// Assembles one static world scene by loading a mission path first.
+pub fn scene_from_path(
+    root: &igix_assets::DataRoot,
+    mission: &igix_core::MissionPath,
+) -> Result<igix_world::WorldScene, igix_world::WorldError> {
+    igix_world::WorldScene::builder()
+        .root(root)
+        .mission(mission)
+        .build()
+}
+
 /// Loads one retail corpus level into a static world scene.
 pub fn world_scene(level_path: &str) -> igix_world::WorldScene {
     let root = igix_assets::DataRoot::open(igix_test_support::corpus_root())
         .expect("valid retail data root");
     let mission = igix_core::MissionPath::parse(level_path).expect("valid mission path");
 
-    igix_world::WorldScene::load(&root, &mission).expect("static world assembly")
+    scene(
+        &root,
+        &igix_mission::MissionData::builder()
+            .mission(&mission)
+            .root(&root)
+            .build()
+            .expect("load mission"),
+    )
+    .expect("static world assembly")
 }
 
 /// Counts placements of one kind in a scene.

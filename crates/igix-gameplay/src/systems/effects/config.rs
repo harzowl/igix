@@ -214,9 +214,9 @@ pub struct SmokeConfig {
 
 impl SmokeConfig {
     /// Builds an explicitly labelled engine fallback trail smoke configuration
-    /// using an authored physics-payload sprite when one is present.
+    /// using an authored physics-payload sprite.
     #[must_use]
-    pub fn engine_trail(sprite: Option<EffectSprite>) -> Self {
+    pub fn engine_trail(sprite: EffectSprite) -> Self {
         Self {
             alpha: 0.0,
             gamma: 0.0,
@@ -229,7 +229,7 @@ impl SmokeConfig {
             life_time: ENGINE_TRAIL_SMOKE_LIFE_SECONDS,
             fade_time: ENGINE_TRAIL_SMOKE_FADE_SECONDS,
             fade_mode: SmokeFadeMode::Alpha,
-            sprite: sprite.unwrap_or(EffectSprite::Smoke2),
+            sprite,
             particle_size: ENGINE_TRAIL_SMOKE_SIZE,
             particle_size_delta: 1.0,
             min_rotation_speed: 0.0,

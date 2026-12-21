@@ -36,7 +36,11 @@ fn missing_magic_object_config_is_optional() {
 fn loader_rejects_missing_malformed_and_manifestless_mission_scripts() {
     let (_temp, root, mission) = mission_root();
 
-    let missing = MissionData::load(&root, &mission).expect_err("missing mission script");
+    let missing = MissionData::builder()
+        .root(&root)
+        .mission(&mission)
+        .build()
+        .expect_err("missing mission script");
 
     assert_eq!(missing.kind(), MissionErrorKind::Asset);
     assert_eq!(missing.input(), "missions/location0/level1/mission.qvm");
@@ -47,7 +51,11 @@ fn loader_rejects_missing_malformed_and_manifestless_mission_scripts() {
     )
     .expect("write invalid script");
 
-    let malformed = MissionData::load(&root, &mission).expect_err("malformed QVM");
+    let malformed = MissionData::builder()
+        .root(&root)
+        .mission(&mission)
+        .build()
+        .expect_err("malformed QVM");
 
     assert_eq!(malformed.kind(), MissionErrorKind::QvmFormat);
 
@@ -57,7 +65,11 @@ fn loader_rejects_missing_malformed_and_manifestless_mission_scripts() {
     )
     .expect("write empty script");
 
-    let manifestless = MissionData::load(&root, &mission).expect_err("missing manifest");
+    let manifestless = MissionData::builder()
+        .root(&root)
+        .mission(&mission)
+        .build()
+        .expect_err("missing manifest");
 
     assert_eq!(
         manifestless.kind(),

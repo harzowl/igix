@@ -100,8 +100,10 @@ pub struct MissionFlowRuntime {
     pub(super) camera_filter_mode: i32,
 }
 
+#[bon::bon]
 impl MissionFlowRuntime {
     /// Constructs a mission-flow runtime from extracted mission and projected data.
+    #[builder(start_fn = builder, finish_fn = build)]
     pub fn from_mission(
         data: &MissionData,
         projected: &MissionGameplayData,

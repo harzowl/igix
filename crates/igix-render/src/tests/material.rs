@@ -207,6 +207,15 @@ fn model_material_keeps_static_fog_constants() {
     assert_eq!(material.uniform().fog_colour.x, lighting.fog_colour.x);
 }
 
+fn effect_tint() -> EffectTint {
+    EffectTint {
+        red: 0.25,
+        green: 0.5,
+        blue: 0.75,
+        alpha: 0.4,
+    }
+}
+
 fn cloud_uniform() -> CloudUniform {
     CloudUniform {
         camera_forward: Vec3::Z.extend(0.0),
@@ -222,25 +231,24 @@ fn cloud_uniform() -> CloudUniform {
 #[test]
 fn effect_material_maps_exact_retail_blend_depth_and_uv_policy() {
     let texture = Handle::<Image>::default();
-    let tint = EffectTint {
-        red: 0.25,
-        green: 0.5,
-        blue: 0.75,
-        alpha: 0.4,
-    };
-    let alpha = EffectMaterial::new(texture.clone(), tint, EffectBlendMode::Alpha).with_uv_rect(
-        EffectUvRect {
+    let tint = effect_tint();
+    let alpha = EffectMaterial::builder()
+        .texture(texture.clone())
+        .tint(tint)
+        .blend_mode(EffectBlendMode::Alpha)
+        .uv_rect(EffectUvRect {
             min_u: 0.25,
             min_v: 0.0,
             max_u: 0.5,
             max_v: 0.5,
-        },
-    );
-    let sorted =
-        EffectMaterial::new(texture.clone(), tint, EffectBlendMode::Alpha).with_sort_bias(-12.5);
-    let additive = EffectMaterial::new(texture.clone(), tint, EffectBlendMode::Additive);
-    let darkening = EffectMaterial::new(texture.clone(), tint, EffectBlendMode::Darkening);
-
+        })
+        .build();
+    let sorted = EffectMaterial::builder()
+        .texture(texture.clone())
+        .tint(tint)
+        .blend_mode(EffectBlendMode::Alpha)
+        .sort_bias(-12.5)
+        .build();
     assert_eq!(alpha.texture(), &texture);
     assert_eq!(alpha.tint(), tint);
     assert_eq!(alpha.blend_mode(), EffectBlendMode::Alpha);
@@ -257,7 +265,22 @@ fn effect_material_maps_exact_retail_blend_depth_and_uv_policy() {
         }
     );
     assert_eq!(alpha.uniform().params.x, 0.0);
+}
 
+#[test]
+fn effect_material_maps_blend_mode_states_and_capabilities() {
+    let texture = Handle::<Image>::default();
+    let tint = effect_tint();
+    let additive = EffectMaterial::builder()
+        .texture(texture.clone())
+        .tint(tint)
+        .blend_mode(EffectBlendMode::Additive)
+        .build();
+    let darkening = EffectMaterial::builder()
+        .texture(texture)
+        .tint(tint)
+        .blend_mode(EffectBlendMode::Darkening)
+        .build();
     let additive_blend = EffectBlendMode::Additive.blend_state();
 
     assert_eq!(additive_blend.color.src_factor, BlendFactor::SrcAlpha);

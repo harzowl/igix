@@ -1,12 +1,8 @@
 //! Opt-in retail corpus checks for native elevator, camera and guard behavior.
 
-use igix_assets::DataRoot;
-use igix_core::MissionPath;
 use igix_gameplay::GameplaySession;
 use igix_gameplay::flow::{MissionFlowRuntime, MissionObjectEvent};
 use igix_gameplay::player::{CollisionWorld, PlayerInput, WorldVector};
-use igix_mission::MissionData;
-use igix_test_support::corpus_root;
 
 mod support;
 
@@ -15,12 +11,7 @@ use support::{script_flag, script_integer};
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn retail_elevator_moves_along_authored_spline() {
-    let root = DataRoot::open(corpus_root()).expect("open corpus root");
-    let mission = MissionData::load(
-        &root,
-        &MissionPath::parse("location0/level12").expect("mission path"),
-    )
-    .expect("load level12");
+    let mission = support::corpus_mission("location0/level12");
     let mut elevator = MissionFlowRuntime::load(&mission).expect("level12 flow");
     let initial = elevator.elevator_pose(1667).expect("elevator 1667");
 
@@ -36,12 +27,7 @@ fn retail_elevator_moves_along_authored_spline() {
 
 /// Loads one fresh level1 mission flow runtime.
 fn level1_flow() -> MissionFlowRuntime {
-    let root = DataRoot::open(corpus_root()).expect("open corpus root");
-    let mission = MissionData::load(
-        &root,
-        &MissionPath::parse("location0/level1").expect("mission path"),
-    )
-    .expect("load level1");
+    let mission = support::corpus_mission("location0/level1");
 
     MissionFlowRuntime::load(&mission).expect("level1 flow")
 }
@@ -116,11 +102,8 @@ fn assert_patrol_agents_move(session: &mut GameplaySession, mission: &igix_missi
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn retail_navigation_graphs_and_object_models_are_wired_in_session() {
-    let root = DataRoot::open(corpus_root()).expect("open corpus root");
-    let mission_path = MissionPath::parse("location0/level1").expect("mission path");
-    let mission = MissionData::load(&root, &mission_path).expect("load level1");
-    let mut session = GameplaySession::load(&root, &mission_path, WorldVector::ZERO, 0.0)
-        .expect("level1 session");
+    let mission = support::corpus_mission("location0/level1");
+    let mut session = support::corpus_session("location0/level1", WorldVector::ZERO, 0.0);
     let navigation = session.navigation();
 
     assert_eq!(navigation.graph_count(), mission.ai_graph_tasks.len());
@@ -146,9 +129,7 @@ fn retail_navigation_graphs_and_object_models_are_wired_in_session() {
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn retail_guard_generators_spawn_and_reset_agents() {
-    let root = DataRoot::open(corpus_root()).expect("open corpus root");
-    let mission_path = MissionPath::parse("location0/level4").expect("mission path");
-    let mission = MissionData::load(&root, &mission_path).expect("load level4");
+    let mission = support::corpus_mission("location0/level4");
     let mut generators = MissionFlowRuntime::load(&mission).expect("level4 flow");
 
     generators.step().expect("generator step");
@@ -162,13 +143,8 @@ fn retail_guard_generators_spawn_and_reset_agents() {
     assert_eq!(spawned, 4);
     assert_eq!(script_integer(&generators, "GuardGenerator_600.nSpawns"), 1);
 
-    let mut session = GameplaySession::load(
-        &root,
-        &mission_path,
-        WorldVector::horizontal(1.0, 2.0),
-        45.0,
-    )
-    .expect("level4 session");
+    let mut session =
+        support::corpus_session("location0/level4", WorldVector::horizontal(1.0, 2.0), 45.0);
     let initially_living = session.living_ai();
 
     session
@@ -181,10 +157,7 @@ fn retail_guard_generators_spawn_and_reset_agents() {
 
 /// Loads one fresh retail level1 gameplay session at the mission spawn.
 fn level1_session() -> GameplaySession {
-    let root = DataRoot::open(corpus_root()).expect("open corpus root");
-    let mission_path = MissionPath::parse("location0/level1").expect("mission path");
-
-    GameplaySession::load(&root, &mission_path, WorldVector::ZERO, 0.0).expect("level1 session")
+    support::corpus_session("location0/level1", WorldVector::ZERO, 0.0)
 }
 
 #[test]
@@ -266,12 +239,7 @@ fn retail_level1_objectives_use_declared_resource_labels() {
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn retail_level9_conditional_containers_gate_alternate_cutscene_poses() {
-    let root = DataRoot::open(corpus_root()).expect("open corpus root");
-    let mission = MissionData::load(
-        &root,
-        &MissionPath::parse("location0/level9").expect("mission path"),
-    )
-    .expect("load level9");
+    let mission = support::corpus_mission("location0/level9");
     let alternate_raw: Vec<usize> = mission
         .static_models
         .iter()

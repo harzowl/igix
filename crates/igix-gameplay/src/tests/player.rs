@@ -1,5 +1,6 @@
 //! Player movement, collision, interaction, camera and HUD tests.
 
+use super::fixtures::player_at;
 use crate::definitions::{
     DirectionalMotion, DirectionalVelocity, HumanPlayerGeneral, PlayerLocomotion,
 };
@@ -72,7 +73,7 @@ fn step_player(player: &mut PlayerController, input: &PlayerInput) -> crate::pla
 
 #[test]
 fn player_moves_forward_crouches_and_clamps_pitch() {
-    let mut player = PlayerController::new(WorldVector::ZERO, 0.0);
+    let mut player = player_at(WorldVector::ZERO, 0.0);
 
     for _ in 0..30 {
         player.step(
@@ -122,7 +123,7 @@ fn player_moves_forward_crouches_and_clamps_pitch() {
 #[test]
 fn first_person_camera_uses_grounded_eye_height() {
     let feet = WorldVector::new(1.0, -0.5, 2.0);
-    let player = PlayerController::new(feet, 0.0);
+    let player = player_at(feet, 0.0);
     let camera = player.camera_pose(&CollisionWorld::default());
 
     assert!((camera.position.y - (feet.y + igix_core::STANDING_EYE_HEIGHT)).abs() < 1.0e-6);
@@ -145,7 +146,7 @@ fn collision_blocks_walls_and_steps_over_low_obstacles() {
         max: WorldVector::horizontal(10.0, 10.0),
     };
     let wall_world = CollisionWorld::from_boxes(&[floor, wall]);
-    let mut player = PlayerController::new(WorldVector::ZERO, 90.0);
+    let mut player = player_at(WorldVector::ZERO, 90.0);
 
     for _ in 0..40 {
         player.step(
@@ -165,7 +166,7 @@ fn collision_blocks_walls_and_steps_over_low_obstacles() {
         max: WorldVector::new(1.4, 0.3, 2.0),
     };
     let low_world = CollisionWorld::from_boxes(&[floor, low]);
-    let mut climbing = PlayerController::new(WorldVector::horizontal(0.5, 0.0), 90.0);
+    let mut climbing = player_at(WorldVector::horizontal(0.5, 0.0), 90.0);
 
     for _ in 0..5 {
         climbing.step(&forward_input(), &general(), &locomotion(), &[], &low_world);
@@ -176,7 +177,7 @@ fn collision_blocks_walls_and_steps_over_low_obstacles() {
 
 #[test]
 fn interaction_cone_progress_orbit_camera_and_hud() {
-    let mut player = PlayerController::new(WorldVector::ZERO, 0.0);
+    let mut player = player_at(WorldVector::ZERO, 0.0);
     let target = InteractionTarget {
         task_id: 42,
         prompt_key: "DOOR_OPEN".to_owned(),
@@ -217,7 +218,7 @@ fn interaction_cone_progress_orbit_camera_and_hud() {
 
 #[test]
 fn stationary_gun_override_pause_and_restart_preserve_state() {
-    let mut player = PlayerController::new(WorldVector::ZERO, 90.0);
+    let mut player = player_at(WorldVector::ZERO, 90.0);
 
     step_player(&mut player, &forward_input());
 
@@ -258,7 +259,7 @@ fn stationary_gun_override_pause_and_restart_preserve_state() {
 
 #[test]
 fn camera_look_is_immediate_and_strafe_matches_renderer_right_axis() {
-    let mut player = PlayerController::new(WorldVector::ZERO, 0.0);
+    let mut player = player_at(WorldVector::ZERO, 0.0);
     let before = player.camera_pose(&CollisionWorld::default());
 
     player.look(-10.0, 0.0);
@@ -275,7 +276,7 @@ fn camera_look_is_immediate_and_strafe_matches_renderer_right_axis() {
         right: true,
         ..PlayerInput::default()
     };
-    let mut moving = PlayerController::new(WorldVector::ZERO, 0.0);
+    let mut moving = player_at(WorldVector::ZERO, 0.0);
 
     moving.step(
         &strafe,
@@ -290,7 +291,7 @@ fn camera_look_is_immediate_and_strafe_matches_renderer_right_axis() {
 
 #[test]
 fn gameplay_camera_does_not_require_a_logic_tick_after_look() {
-    let mut player = PlayerController::new(WorldVector::ZERO, 0.0);
+    let mut player = player_at(WorldVector::ZERO, 0.0);
     let first = player.camera_pose(&CollisionWorld::default());
 
     player.look(-5.0, -5.0);
@@ -303,8 +304,8 @@ fn gameplay_camera_does_not_require_a_logic_tick_after_look() {
 
 #[test]
 fn player_step_delta_moves_at_real_elapsed_time_without_fixed_tick_cap() {
-    let mut real = PlayerController::new(WorldVector::ZERO, 0.0);
-    let mut ticked = PlayerController::new(WorldVector::ZERO, 0.0);
+    let mut real = player_at(WorldVector::ZERO, 0.0);
+    let mut ticked = player_at(WorldVector::ZERO, 0.0);
 
     real.step_delta(
         &forward_input(),
@@ -330,7 +331,7 @@ fn player_step_delta_moves_at_real_elapsed_time_without_fixed_tick_cap() {
 
 #[test]
 fn holding_jump_does_not_fly() {
-    let mut player = PlayerController::new(WorldVector::ZERO, 0.0);
+    let mut player = player_at(WorldVector::ZERO, 0.0);
     let jump = PlayerInput {
         jump: true,
         ..PlayerInput::default()
@@ -354,7 +355,7 @@ fn holding_jump_does_not_fly() {
 
 #[test]
 fn forward_speed_uses_loaded_retail_player_scales() {
-    let mut player = PlayerController::new(WorldVector::ZERO, 0.0);
+    let mut player = player_at(WorldVector::ZERO, 0.0);
     let motion = DirectionalMotion {
         forward: DirectionalVelocity {
             forward: 3.0,
@@ -391,7 +392,7 @@ fn forward_speed_uses_loaded_retail_player_scales() {
 
     assert!((player.position().z - 5.25).abs() < 1.0e-4);
 
-    let mut diagonal = PlayerController::new(WorldVector::ZERO, 0.0);
+    let mut diagonal = player_at(WorldVector::ZERO, 0.0);
     let diagonal_input = PlayerInput {
         forward: true,
         right: true,
@@ -413,7 +414,7 @@ fn forward_speed_uses_loaded_retail_player_scales() {
 
 #[test]
 fn heal_fraction_restores_clamped_health() {
-    let mut player = PlayerController::new(WorldVector::ZERO, 0.0);
+    let mut player = player_at(WorldVector::ZERO, 0.0);
 
     player.apply_damage(0.5);
     player.heal_fraction(0.01);

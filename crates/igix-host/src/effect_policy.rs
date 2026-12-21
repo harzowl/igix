@@ -70,7 +70,12 @@ impl EffectRenderPolicy {
         debug_assert!(!self.depth_write);
         debug_assert!(!self.cull_back);
 
-        EffectMaterial::new(texture, tint, self.blend_mode).with_uv_rect(uv_rect)
+        EffectMaterial::builder()
+            .texture(texture)
+            .tint(tint)
+            .blend_mode(self.blend_mode)
+            .uv_rect(uv_rect)
+            .build()
     }
 
     /// Maps one authored smoke fade mode onto the explicit effect blend policy.

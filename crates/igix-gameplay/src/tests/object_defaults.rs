@@ -25,6 +25,17 @@ pub(crate) fn scamera_task_fields() -> Vec<GameplayField> {
     ]
 }
 
+/// Builds a mission-flow runtime from projected gameplay records.
+fn flow_for(
+    data: &igix_mission::MissionData,
+    projected: MissionGameplayData,
+) -> Result<MissionFlowRuntime, crate::GameplayError> {
+    MissionFlowRuntime::builder()
+        .data(data)
+        .projected(&projected)
+        .build()
+}
+
 #[test]
 fn object_tasks_fail_closed_on_missing_required_fields() {
     let data = igix_mission::MissionData::extract(&[recorded("DefineMission", &manifest_args())])
@@ -33,8 +44,7 @@ fn object_tasks_fail_closed_on_missing_required_fields() {
     let door = MissionGameplayData {
         tasks: vec![record(2, "Door", Vec::new())],
     };
-    let mut door_runtime =
-        MissionFlowRuntime::from_mission(&data, &door).expect("door runtime creation");
+    let mut door_runtime = flow_for(&data, door).expect("door runtime creation");
     let error = door_runtime.step().expect_err("missing door open time");
     assert_eq!(error.kind(), crate::GameplayErrorKind::InvalidValue);
     assert!(error.reason().contains("Open time"), "{}", error.reason());
@@ -46,8 +56,7 @@ fn object_tasks_fail_closed_on_missing_required_fields() {
             vec![int_field("SplineObj taskid", -1)],
         )],
     };
-    let error =
-        MissionFlowRuntime::from_mission(&data, &elevator).expect_err("missing elevator max speed");
+    let error = flow_for(&data, elevator).expect_err("missing elevator max speed");
     assert!(error.reason().contains("Max speed"), "{}", error.reason());
 
     let mut camera_fields = scamera_task_fields();
@@ -56,8 +65,7 @@ fn object_tasks_fail_closed_on_missing_required_fields() {
     let camera = MissionGameplayData {
         tasks: vec![record(30, "SCamera", camera_fields)],
     };
-    let error = MissionFlowRuntime::from_mission(&data, &camera)
-        .expect_err("missing camera viewcone length");
+    let error = flow_for(&data, camera).expect_err("missing camera viewcone length");
     assert!(
         error.reason().contains("Viewcone length (m)"),
         "{}",
@@ -67,8 +75,7 @@ fn object_tasks_fail_closed_on_missing_required_fields() {
     let guard = MissionGameplayData {
         tasks: vec![record(50, "GuardGenerator", Vec::new())],
     };
-    let error =
-        MissionFlowRuntime::from_mission(&data, &guard).expect_err("missing guard max spawns");
+    let error = flow_for(&data, guard).expect_err("missing guard max spawns");
     assert!(error.reason().contains("Max spawns"), "{}", error.reason());
 
     let switch = MissionGameplayData {
@@ -78,7 +85,6 @@ fn object_tasks_fail_closed_on_missing_required_fields() {
             vec![expression("On", "TRUE"), bool_field("Initial on", false)],
         )],
     };
-    let error =
-        MissionFlowRuntime::from_mission(&data, &switch).expect_err("missing switch model fields");
+    let error = flow_for(&data, switch).expect_err("missing switch model fields");
     assert!(error.reason().contains("On model"), "{}", error.reason());
 }

@@ -1,19 +1,12 @@
 //! Shared player-weapon corpus test helpers.
 
-use igix_assets::DataRoot;
-use igix_core::MissionPath;
 use igix_gameplay::GameplaySession;
 use igix_gameplay::player::{CollisionWorld, PlayerInput, WorldVector};
 use igix_gameplay::systems::EffectDescriptor;
-use igix_test_support::corpus_root;
 
 /// Loads one fresh retail gameplay session at the mission spawn.
 pub(crate) fn level_session(level: &str) -> GameplaySession {
-    let root = DataRoot::open(corpus_root()).expect("open corpus root");
-    let mission_path = MissionPath::parse(level).expect("mission path");
-
-    let mut session =
-        GameplaySession::load(&root, &mission_path, WorldVector::ZERO, 0.0).expect("level session");
+    let mut session = super::corpus_session(level, WorldVector::ZERO, 0.0);
 
     skip_intro(&mut session);
 

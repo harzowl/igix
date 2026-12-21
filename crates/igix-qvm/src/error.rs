@@ -93,6 +93,7 @@ pub struct BootstrapError {
     reason: String,
 }
 
+#[bon::bon]
 impl BootstrapError {
     /// Creates a bootstrap error at an optional code-relative PC.
     pub(crate) fn new(
@@ -139,7 +140,14 @@ impl BootstrapError {
 
     /// Creates a host-failure error for a native handler returning a domain error.
     #[must_use]
-    pub fn host_failure(script: &str, pc: Option<usize>, reason: impl Into<String>) -> Self {
+    #[builder(start_fn = builder, finish_fn = build)]
+    pub fn host_failure(
+        script: &str,
+
+        #[builder(required)] pc: Option<usize>,
+
+        #[builder(into)] reason: String,
+    ) -> Self {
         Self::new(BootstrapErrorKind::HostFailure, script, pc, reason)
     }
 
@@ -170,17 +178,12 @@ impl BootstrapError {
     /// Converts the failure into the shared boundary diagnostic.
     #[must_use]
     pub fn diagnostic(&self) -> BoundaryDiagnostic {
-        let mut diagnostic = BoundaryDiagnostic::new(
-            DiagnosticStage::Bootstrap,
-            self.script.clone(),
-            format!("{}: {}", self.kind, self.reason),
-        );
-
-        if let Some(pc) = self.pc {
-            diagnostic = diagnostic.with_offset(pc);
-        }
-
-        diagnostic
+        BoundaryDiagnostic::builder()
+            .stage(DiagnosticStage::Bootstrap)
+            .input(self.script.clone())
+            .reason(format!("{}: {}", self.kind, self.reason))
+            .maybe_offset(self.pc)
+            .build()
     }
 }
 

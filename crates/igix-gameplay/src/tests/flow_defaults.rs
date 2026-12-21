@@ -92,7 +92,11 @@ fn task_error(task: GameplayTaskRecord) -> crate::GameplayError {
         .expect("mission data");
     let projected = MissionGameplayData { tasks: vec![task] };
 
-    MissionFlowRuntime::from_mission(&data, &projected).expect_err("runtime should fail closed")
+    MissionFlowRuntime::builder()
+        .data(&data)
+        .projected(&projected)
+        .build()
+        .expect_err("runtime should fail closed")
 }
 
 #[test]

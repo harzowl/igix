@@ -40,7 +40,11 @@ fn validate_loop_archive(relative_path: &str, expected_entries: usize) {
 fn level1_host_summary_and_texture_archives_match_invariants() {
     let root = DataRoot::open(corpus_root()).expect("valid retail data root");
     let mission = MissionPath::parse("location0/level1").expect("valid mission path");
-    let world = WorldScene::load(&root, &mission).expect("level1 static world");
+    let world = WorldScene::builder()
+        .root(&root)
+        .mission(&mission)
+        .build()
+        .expect("level1 static world");
     let render_scene = RenderSceneData::from_world(&world);
     let render_stats = render_scene.stats();
     let hud_sprites = render_scene
@@ -75,8 +79,12 @@ fn level1_host_summary_and_texture_archives_match_invariants() {
 
     settings.paths.game_dir = PathBuf::from(root.path());
 
-    let session =
-        ViewerSession::prepare(settings, &world, render_scene).expect("prepared viewer session");
+    let session = ViewerSession::builder()
+        .settings(settings)
+        .world(&world)
+        .render_scene(render_scene)
+        .build()
+        .expect("prepared viewer session");
 
     assert_level1_hud(&world, &session.initial_hud_text());
     validate_loop_archive("missions/location0/level1/textures/level1.res", 393);

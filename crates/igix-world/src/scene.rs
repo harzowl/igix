@@ -3,7 +3,7 @@
 mod scene_bundle;
 
 use igix_assets::{DataRoot, ResourceStore};
-use igix_core::{EnginePosition, MissionPath, RawPosition};
+use igix_core::{EnginePosition, RawPosition};
 use igix_mission::{MissionData, MissionManifest};
 
 use crate::error::WorldError;
@@ -11,6 +11,7 @@ use crate::geometry::{ProvisionalMarker, SceneTransform};
 use crate::lighting::LightingScene;
 use crate::model::{ModelMesh, ModelPlacement, MtpCatalog};
 use crate::scene_markers::PROVISIONAL_MARKERS;
+use crate::scene_mission::WorldSceneMission;
 use crate::sky::SkyScene;
 use crate::spawn::{PlayerSpawn, SpawnAnchor};
 use crate::terrain::{TerrainLoad, TerrainScene, TerrainSource};
@@ -184,6 +185,7 @@ pub struct WorldScene {
     pub effect_art: crate::EffectArtScene,
 }
 
+#[bon::bon]
 impl WorldScene {
     /// Returns stable provisional assumptions attached to this scene build.
     #[must_use]
@@ -197,16 +199,26 @@ impl WorldScene {
         SceneTransform::from_translation(self.spawn.render_position)
     }
 
-    /// Loads a mission through bootstrap extraction and assembles its static world.
-    pub fn load(root: &DataRoot, mission: &MissionPath) -> Result<Self, WorldError> {
-        let data =
-            MissionData::load(root, mission).map_err(|error| WorldError::from_mission(&error))?;
+    /// Assembles a static world scene from a mission path or extracted records.
+    #[builder(start_fn = builder, finish_fn = build)]
+    pub fn assemble<'a>(
+        root: &DataRoot,
 
-        Self::build(root, &data)
-    }
+        #[builder(into)] mission: WorldSceneMission<'a>,
+    ) -> Result<Self, WorldError> {
+        let loaded;
+        let mission = match mission {
+            WorldSceneMission::Path { path } => {
+                loaded = MissionData::builder()
+                    .root(root)
+                    .mission(path)
+                    .build()
+                    .map_err(|error| WorldError::from_mission(&error))?;
 
-    /// Assembles a static world scene from already-extracted mission records.
-    pub fn build(root: &DataRoot, mission: &MissionData) -> Result<Self, WorldError> {
+                &loaded
+            }
+            WorldSceneMission::Data { data } => data,
+        };
         let resources = open_world_resources(root, mission)?;
         let level_path = &mission.manifest.level_resource_path;
         let mut anchor = SpawnAnchor::build(mission)?;

@@ -154,7 +154,11 @@ pub(crate) fn fail_callback<S: FailureState>(
     runtime: &mut ScriptRuntime<S>,
     error: MissionError,
 ) -> Result<Value, BootstrapError> {
-    let failure = BootstrapError::host_failure(error.input(), error.offset(), error.to_string());
+    let failure = BootstrapError::builder()
+        .script(error.input())
+        .pc(error.offset())
+        .reason(error.to_string())
+        .build();
 
     runtime.state_mut().record_failure(error);
 

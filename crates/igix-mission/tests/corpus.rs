@@ -10,21 +10,33 @@ fn level1_data() -> MissionData {
     let root = DataRoot::open(corpus_root()).expect("valid retail data root");
     let mission = MissionPath::parse("location0/level1").expect("valid mission path");
 
-    MissionData::load(&root, &mission).expect("level1 bootstrap extraction")
+    MissionData::builder()
+        .root(&root)
+        .mission(&mission)
+        .build()
+        .expect("level1 bootstrap extraction")
 }
 
 fn level8_data() -> MissionData {
     let root = DataRoot::open(corpus_root()).expect("valid retail data root");
     let mission = MissionPath::parse("location0/level8").expect("valid mission path");
 
-    MissionData::load(&root, &mission).expect("level8 bootstrap extraction")
+    MissionData::builder()
+        .root(&root)
+        .mission(&mission)
+        .build()
+        .expect("level8 bootstrap extraction")
 }
 
 fn level3_data() -> MissionData {
     let root = DataRoot::open(corpus_root()).expect("valid retail data root");
     let mission = MissionPath::parse("location0/level3").expect("valid mission path");
 
-    MissionData::load(&root, &mission).expect("level3 bootstrap extraction")
+    MissionData::builder()
+        .root(&root)
+        .mission(&mission)
+        .build()
+        .expect("level3 bootstrap extraction")
 }
 
 #[test]
@@ -130,7 +142,10 @@ fn every_retail_level_loads_its_ai_graph_files() {
                 .unwrap_or_default();
             let relative = format!("{location_name}/{name}");
             let path = MissionPath::parse(&relative).expect("mission path");
-            let data = MissionData::load(&root, &path)
+            let data = MissionData::builder()
+                .root(&root)
+                .mission(&path)
+                .build()
                 .unwrap_or_else(|error| panic!("{relative} failed to load AI graphs: {error}"));
 
             assert_eq!(data.ai_graphs.len(), data.ai_graph_tasks.len());

@@ -189,12 +189,12 @@ impl SceneTexture {
             pixels.push(Rgba8::opaque(pixel[2], pixel[1], pixel[0]));
         }
 
-        Self::without_alpha(
-            format!("{logical_name}_{ref_index:05}/page{page_index}"),
-            page.width,
-            page.height,
-            pixels,
-            TextureSampler::terrain(),
-        )
+        Self::builder()
+            .name(format!("{logical_name}_{ref_index:05}/page{page_index}"))
+            .width(page.width)
+            .height(page.height)
+            .pixels(pixels)
+            .sampler(TextureSampler::terrain())
+            .build()
     }
 }

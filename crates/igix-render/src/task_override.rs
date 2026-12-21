@@ -199,10 +199,12 @@ fn set_update_transform(
         return;
     }
 
-    updates.push(DynamicPlacementUpdate::transform_only(
-        placement_index,
-        transform,
-    ));
+    updates.push(
+        DynamicPlacementUpdate::builder()
+            .placement_index(placement_index)
+            .transform(transform)
+            .build(),
+    );
 }
 
 /// Integrates one animated target transform delta from its current parameters.

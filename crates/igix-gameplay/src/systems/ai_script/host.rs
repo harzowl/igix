@@ -291,8 +291,11 @@ impl AiRuntimeHost for AiRuntime {
         ai_type: String,
         globals: ScriptGlobals,
     ) -> AiRuntime {
-        let mut runtime = ScriptRuntime::new(AiScriptHost::new(bank, script_id, ai_type))
-            .with_shared_globals(globals);
+        let mut runtime = ScriptRuntime::builder()
+            .state(AiScriptHost::new(bank, script_id, ai_type))
+            .globals(globals)
+            .build()
+            .expect("AI script runtime");
 
         for (name, value) in AI_SCRIPT_CONSTANTS {
             runtime

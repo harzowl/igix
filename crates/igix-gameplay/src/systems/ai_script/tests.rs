@@ -58,8 +58,17 @@ fn runtime_fixture(
 ) -> (tempfile::TempDir, AiScriptRuntime) {
     let (temp, root) = mission_root(mission_script, common_script);
     let path = MissionPath::parse("location0/level1").expect("mission path");
-    let data = MissionData::load(&root, &path).expect("load mission");
-    let runtime = AiScriptRuntime::load(&root, "location0/level1", &data).expect("load AI scripts");
+    let data = MissionData::builder()
+        .root(&root)
+        .mission(&path)
+        .build()
+        .expect("load mission");
+    let runtime = AiScriptRuntime::builder()
+        .root(&root)
+        .mission_rel("location0/level1")
+        .mission(&data)
+        .build()
+        .expect("load AI scripts");
 
     (temp, runtime)
 }

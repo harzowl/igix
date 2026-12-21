@@ -66,10 +66,12 @@ impl DynamicObjectOverrides {
                 {
                     update.transform = transform;
                 } else {
-                    updates.push(DynamicPlacementUpdate::transform_only(
-                        placement_index,
-                        transform,
-                    ));
+                    updates.push(
+                        DynamicPlacementUpdate::builder()
+                            .placement_index(placement_index)
+                            .transform(transform)
+                            .build(),
+                    );
                 }
             }
         }

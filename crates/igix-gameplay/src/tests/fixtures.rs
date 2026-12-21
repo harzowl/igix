@@ -8,6 +8,9 @@ use igix_qvm::{RecordedCall, Value};
 use igix_test_support::build_qvm_file;
 use tempfile::TempDir;
 
+mod owners;
+pub(crate) use owners::{agent_at, corpus_session, player_at};
+
 /// One synthetic QVM call argument literal.
 #[derive(Debug, Clone)]
 pub(crate) enum FixtureArg {

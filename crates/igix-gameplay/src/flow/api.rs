@@ -15,7 +15,7 @@ impl MissionFlowRuntime {
     pub fn load(data: &MissionData) -> Result<Self, GameplayError> {
         let projected = MissionGameplayData::project(data)?;
 
-        Self::from_mission(data, &projected)
+        Self::builder().data(data).projected(&projected).build()
     }
 
     /// Returns the current mission outcome.

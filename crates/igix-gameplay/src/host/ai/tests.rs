@@ -13,6 +13,11 @@ use super::{apply_ai_actions, apply_fire_order, apply_script_settings, apply_tas
 
 /// Creates one baseline test AI agent.
 fn test_agent() -> AiAgent {
+    test_agent_with_graph(-1)
+}
+
+/// Creates one test AI agent bound to the supplied navigation graph.
+fn test_agent_with_graph(graph_id: i32) -> AiAgent {
     let perception = AiPerception {
         cone_half_angle_degrees: 45.0,
         sight_range: 30.0,
@@ -20,7 +25,14 @@ fn test_agent() -> AiAgent {
         aim_tolerance_degrees: 15.0,
     };
 
-    AiAgent::new(1, 1, WorldVector::ZERO, 0.0, perception)
+    AiAgent::builder()
+        .id(1)
+        .team(1)
+        .position(WorldVector::ZERO)
+        .yaw_degrees(0.0)
+        .perception(perception)
+        .graph_id(graph_id)
+        .build()
 }
 
 /// Builds the empty navigation graph for tests without map data.
@@ -175,19 +187,19 @@ fn scripted_fall_flat_requires_distance_and_non_stair_node() {
         event_position: WorldVector::horizontal(f64::from(x), 0.0),
     };
 
-    let mut far = test_agent().with_graph_id(7);
+    let mut far = test_agent_with_graph(7);
     far.position = WorldVector::horizontal(1.0, 0.0);
     far.combat.config = Some(config);
     apply_ai_actions(&mut far, &[action(11.0)], &navigation, &targets);
     assert_eq!(far.combat.prone_ticks_remaining, 15);
 
-    let mut close = test_agent().with_graph_id(7);
+    let mut close = test_agent_with_graph(7);
     close.position = WorldVector::horizontal(1.0, 0.0);
     close.combat.config = Some(config);
     apply_ai_actions(&mut close, &[action(2.0)], &navigation, &targets);
     assert_eq!(close.combat.prone_ticks_remaining, 0);
 
-    let mut stair = test_agent().with_graph_id(7);
+    let mut stair = test_agent_with_graph(7);
     stair.position = WorldVector::horizontal(21.0, 0.0);
     stair.combat.config = Some(config);
     apply_ai_actions(&mut stair, &[action(31.0)], &navigation, &targets);
@@ -204,7 +216,7 @@ fn scripted_run_panicking_routes_beyond_threshold() {
         event_position: WorldVector::horizontal(event_x, 0.0),
     };
 
-    let mut agent = test_agent().with_graph_id(7);
+    let mut agent = test_agent_with_graph(7);
     agent.position = WorldVector::horizontal(1.0, 0.0);
     apply_ai_actions(&mut agent, &[panic(5.0, 2.0)], &navigation, &targets);
     assert!(agent.combat.panic_active);
@@ -212,13 +224,13 @@ fn scripted_run_panicking_routes_beyond_threshold() {
     assert_eq!(agent.path_nodes, vec![2]);
     assert_eq!(agent.destination, Some(WorldVector::horizontal(11.0, 0.0)));
 
-    let mut far = test_agent().with_graph_id(7);
+    let mut far = test_agent_with_graph(7);
     far.position = WorldVector::horizontal(1.0, 0.0);
     apply_ai_actions(&mut far, &[panic(5.0, 11.0)], &navigation, &targets);
     assert!(!far.combat.panic_active);
     assert_eq!(far.destination, None);
 
-    let mut unreachable = test_agent().with_graph_id(7);
+    let mut unreachable = test_agent_with_graph(7);
     unreachable.position = WorldVector::horizontal(1.0, 0.0);
     apply_ai_actions(&mut unreachable, &[panic(10.0, 2.0)], &navigation, &targets);
     assert!(!unreachable.combat.panic_active);

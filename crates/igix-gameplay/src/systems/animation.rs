@@ -146,10 +146,12 @@ pub struct Mechanism {
     pub step_delta: f32,
 }
 
+#[bon::bon]
 impl Mechanism {
     /// Creates a closed mechanism with one-tick-safe interpolation delta.
     #[must_use]
-    pub fn new(task_id: i32, kind: MechanismKind, step_delta: f32) -> Self {
+    #[builder(start_fn = builder, finish_fn = build)]
+    pub fn closed(task_id: i32, kind: MechanismKind, step_delta: f32) -> Self {
         Self {
             task_id,
             kind,

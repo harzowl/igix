@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use igix_core::EnginePosition;
-use igix_mission::{GunRecord, MissionData, StaticModelRecord, TaskTree};
+use igix_mission::{GunRecord, HumanAiRecord, MissionData, StaticModelRecord, TaskTree};
 
 use crate::coords::{MissionOriginExt, ObjectPositionExt};
 use crate::definitions::GameplayDefinitions;
@@ -36,11 +36,16 @@ pub(super) fn mission_ai_agents(
             let soldier =
                 soldier_for_ai(mission, &tree, &static_models, record.header.raw_task_index);
             let mut agent = if let Some(soldier) = soldier {
-                agent_from_soldier(index, record.header.task_id, soldier, origin)
+                agent_from_soldier(
+                    index,
+                    record.header.task_id,
+                    soldier,
+                    origin,
+                    record.graph_id,
+                )
             } else {
-                default_agent(index, spawn, spawn_yaw)
-            }
-            .with_graph_id(record.graph_id);
+                default_agent(index, spawn, spawn_yaw, record.graph_id)
+            };
 
             if let Some(soldier) = soldier {
                 let gun = primary_gun_for_soldier(&tree, soldier, &guns);
@@ -49,22 +54,33 @@ pub(super) fn mission_ai_agents(
             }
 
             agent.combat.movement = movement;
-
-            if let Some(profile) = definitions.ai_configs.profile(&record.ai_type, difficulty) {
-                agent.combat.config = Some(AiCombatConfig::from_profile(profile));
-            }
-
-            if tree.has_ancestor_type(
-                &mission.raw_tasks,
-                record.header.raw_task_index,
-                "GuardGenerator",
-            ) {
-                agent.state = crate::systems::AiAgentState::Dead;
-            }
+            configure_agent(&mut agent, record, &tree, mission, definitions, difficulty);
 
             agent
         })
         .collect()
+}
+
+/// Applies authored AI config and generator state to one agent.
+fn configure_agent(
+    agent: &mut AiAgent,
+    record: &HumanAiRecord,
+    tree: &TaskTree,
+    mission: &MissionData,
+    definitions: &GameplayDefinitions,
+    difficulty: &str,
+) {
+    if let Some(profile) = definitions.ai_configs.profile(&record.ai_type, difficulty) {
+        agent.combat.config = Some(AiCombatConfig::from_profile(profile));
+    }
+
+    if tree.has_ancestor_type(
+        &mission.raw_tasks,
+        record.header.raw_task_index,
+        "GuardGenerator",
+    ) {
+        agent.state = crate::systems::AiAgentState::Dead;
+    }
 }
 
 /// Derives walk and run speeds from loaded locomotion root motion.
@@ -92,27 +108,37 @@ fn agent_from_soldier(
     ai_task_id: i32,
     soldier: &StaticModelRecord,
     origin: EnginePosition,
+    graph_id: i32,
 ) -> AiAgent {
     let local = soldier.position.object_to_local(origin);
     let team = soldier.rig.map_or(1, |rig| rig.team);
     let yaw = authored_yaw_degrees(soldier.orientation.third);
 
-    AiAgent::new(index as i32 + 1, team, local, yaw, default_perception())
-        .with_source_task_ids(soldier.header.task_id, ai_task_id)
-        .with_source_raw_task_index(soldier.header.raw_task_index)
+    AiAgent::builder()
+        .id(index as i32 + 1)
+        .team(team)
+        .position(local)
+        .yaw_degrees(yaw)
+        .perception(default_perception())
+        .soldier_task_id(soldier.header.task_id)
+        .ai_task_id(ai_task_id)
+        .soldier_raw_task_index(soldier.header.raw_task_index)
+        .graph_id(graph_id)
+        .build()
 }
 
 /// Builds a fallback agent when no authored soldier placement is paired.
-fn default_agent(index: usize, spawn: WorldVector, spawn_yaw: f64) -> AiAgent {
+fn default_agent(index: usize, spawn: WorldVector, spawn_yaw: f64, graph_id: i32) -> AiAgent {
     let offset = index as f64 * 1.5;
 
-    AiAgent::new(
-        index as i32 + 1,
-        1,
-        WorldVector::new(spawn.x + offset, spawn.y, spawn.z + 4.0),
-        spawn_yaw,
-        default_perception(),
-    )
+    AiAgent::builder()
+        .id(index as i32 + 1)
+        .team(1)
+        .position(WorldVector::new(spawn.x + offset, spawn.y, spawn.z + 4.0))
+        .yaw_degrees(spawn_yaw)
+        .perception(default_perception())
+        .graph_id(graph_id)
+        .build()
 }
 
 /// Returns the default perception limits before script overrides apply.

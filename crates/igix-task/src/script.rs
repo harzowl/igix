@@ -11,73 +11,39 @@ use crate::expression::{ExpressionError, Scalar};
 use crate::runtime::{EventPayload, EventSlot, TaskContext, TaskError, TaskState};
 
 /// Task behavior that runs an attached QVM script on lifecycle callbacks.
+///
+/// By default the script runs once during `on_create`; per-tick updates and
+/// subscribed events are opt-in through the builder.
+#[derive(bon::Builder)]
 pub struct ScriptTask<S> {
     /// Shared generic script runtime hosting symbols and native bindings.
     runtime: Rc<RefCell<ScriptRuntime<S>>>,
 
     /// Task-local symbol scope preserved across script invocations.
+    #[builder(skip = runtime.borrow_mut().create_scope())]
     scope: ScopeId,
 
     /// Logical script path used in diagnostics.
+    #[builder(into)]
     logical_path: String,
 
     /// Original QVM bytes parsed for each invocation.
     bytes: Vec<u8>,
 
-    /// Whether the script runs during `on_create`.
+    /// Whether the script runs once during `on_create`. Defaults to `true`.
+    #[builder(default = true)]
     on_create: bool,
 
-    /// Whether the script runs during `on_update`.
+    /// Whether the script runs on every `on_update` tick. Defaults to `false`.
+    #[builder(default = false)]
     on_update: bool,
 
-    /// Whether the script runs on every subscribed event.
+    /// Whether the script runs on every subscribed event. Defaults to `false`.
+    #[builder(default = false)]
     on_event: bool,
 }
 
 impl<S> ScriptTask<S> {
-    /// Creates a script task whose script initially runs on every lifecycle callback.
-    pub fn new(
-        runtime: Rc<RefCell<ScriptRuntime<S>>>,
-        logical_path: impl Into<String>,
-        bytes: Vec<u8>,
-    ) -> Self {
-        let scope = runtime.borrow_mut().create_scope();
-
-        Self {
-            runtime,
-            scope,
-            logical_path: logical_path.into(),
-            bytes,
-            on_create: true,
-            on_update: true,
-            on_event: true,
-        }
-    }
-
-    /// Configures whether the attached script runs during task creation.
-    #[must_use]
-    pub fn with_create(mut self, enabled: bool) -> Self {
-        self.on_create = enabled;
-
-        self
-    }
-
-    /// Configures whether the attached script runs during task updates.
-    #[must_use]
-    pub fn with_update(mut self, enabled: bool) -> Self {
-        self.on_update = enabled;
-
-        self
-    }
-
-    /// Configures whether the attached script runs on task events.
-    #[must_use]
-    pub fn with_event(mut self, enabled: bool) -> Self {
-        self.on_event = enabled;
-
-        self
-    }
-
     /// Returns the task-local script scope identifier.
     #[must_use]
     pub fn scope(&self) -> ScopeId {

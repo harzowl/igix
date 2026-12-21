@@ -31,5 +31,8 @@ pub(crate) fn try_runtime_from(
     let data = mission_data();
     let projected = MissionGameplayData { tasks };
 
-    MissionFlowRuntime::from_mission(&data, &projected)
+    MissionFlowRuntime::builder()
+        .data(&data)
+        .projected(&projected)
+        .build()
 }

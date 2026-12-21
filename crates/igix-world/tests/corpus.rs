@@ -16,7 +16,11 @@ use support::corpus_checks::{
 fn level1_data() -> (DataRoot, MissionData) {
     let root = DataRoot::open(corpus_root()).expect("valid retail data root");
     let mission = MissionPath::parse("location0/level1").expect("valid mission path");
-    let data = MissionData::load(&root, &mission).expect("level1 mission extraction");
+    let data = MissionData::builder()
+        .root(&root)
+        .mission(&mission)
+        .build()
+        .expect("level1 mission extraction");
 
     (root, data)
 }
@@ -412,8 +416,8 @@ fn level9_rockets_align_lengthwise_along_their_racks() {
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn level1_scene_matches_typed_mission_records_and_is_deterministic() {
     let (root, data) = level1_data();
-    let scene = WorldScene::build(&root, &data).expect("level1 scene from typed mission");
-    let repeated = WorldScene::build(&root, &data).expect("repeated level1 scene");
+    let scene = support::scene(&root, &data).expect("level1 scene from typed mission");
+    let repeated = support::scene(&root, &data).expect("repeated level1 scene");
 
     assert_eq!(scene, repeated);
     verify_spawn_and_sky(&scene, &data);
@@ -430,7 +434,7 @@ fn location0_all_levels_load_static_worlds() {
     for level in 1..=14 {
         let path = format!("location0/level{level}");
         let mission = MissionPath::parse(&path).expect("valid mission path");
-        let scene = WorldScene::load(&root, &mission)
+        let scene = support::scene_from_path(&root, &mission)
             .unwrap_or_else(|error| panic!("{path} should load: {error}"));
 
         if level == 14 {

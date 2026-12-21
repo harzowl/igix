@@ -194,7 +194,10 @@ impl AiConfigCatalog {
             return Ok(Self::default());
         }
 
-        let catalog = igix_mission::ScriptTaskCatalog::load(root, AI_CONFIG_SCRIPT)
+        let catalog = igix_mission::ScriptTaskCatalog::builder()
+            .root(root)
+            .logical_path(AI_CONFIG_SCRIPT)
+            .build()
             .map_err(|error| GameplayError::from_mission(&error))?;
 
         Self::from_task_catalog(&catalog)

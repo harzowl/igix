@@ -76,22 +76,16 @@ pub struct AiScriptRuntime {
     globals: ScriptGlobals,
 }
 
+#[bon::bon]
 impl AiScriptRuntime {
     /// Loads mission AI scripts and common profiles for one mission.
+    #[builder(start_fn = builder, finish_fn = build)]
     pub fn load(
         root: &DataRoot,
         mission_rel: &str,
         mission: &MissionData,
-    ) -> Result<Self, GameplayError> {
-        Self::load_with_globals(root, mission_rel, mission, ScriptGlobals::new())
-    }
 
-    /// Loads AI scripts sharing one mission-wide global symbol table.
-    pub fn load_with_globals(
-        root: &DataRoot,
-        mission_rel: &str,
-        mission: &MissionData,
-        globals: ScriptGlobals,
+        #[builder(default = ScriptGlobals::new())] globals: ScriptGlobals,
     ) -> Result<Self, GameplayError> {
         let bank = Arc::new(AiScriptBank::load(root, mission_rel)?);
         let mut runtime = Self {

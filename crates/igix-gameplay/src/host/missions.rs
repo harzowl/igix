@@ -53,7 +53,10 @@ impl GameplaySession {
                 error.to_string(),
             )
         })?;
-        let mission = MissionData::load(&self.root, &next_path)
+        let mission = MissionData::builder()
+            .root(&self.root)
+            .mission(&next_path)
+            .build()
             .map_err(|error| GameplayError::from_mission(&error))?;
         let player_combat = PlayerCombat::from_definitions(&self.definitions, &mission)?;
         let pickups = pickups::PickupState::build_all(&mission, &self.definitions)?;

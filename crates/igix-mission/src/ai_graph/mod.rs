@@ -331,7 +331,10 @@ pub fn load_ai_graphs(root: &DataRoot, mission: &mut MissionData) -> Result<(), 
         let bytes = root
             .read_relative(&path)
             .map_err(|error| MissionError::from_asset(&error))?;
-        let file = AiGraphFileRecord::parse(&path, &bytes)?;
+        let file = AiGraphFileRecord::builder()
+            .input(&path)
+            .bytes(&bytes)
+            .build()?;
 
         loaded.push(AiGraphRecord {
             task: task.clone(),

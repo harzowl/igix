@@ -7,6 +7,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+bon.workspace = true
 bevy = { workspace = true, features = [
   "std",
   "bevy_asset",
