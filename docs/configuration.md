@@ -3,7 +3,7 @@
 # IGIX configuration
 
 IGIX reads its settings from `igix.toml` in the platform config directory.
-The default is `<config-dir>/igix/igix.toml`; a missing default file is created from the current settings, and missing settings are added to an existing default file without replacing existing values.
+The default is `<config-dir>/igix/igix.toml`; a missing default file is created from the compiled defaults, and missing settings are added to an existing default file without replacing existing values. Runtime overrides are never written.
 The schema rejects unknown keys by dotted path.
 
 ## Precedence
