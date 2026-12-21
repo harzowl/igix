@@ -126,6 +126,16 @@ Mouse-look sensitivity in radians per relative pointer pixel.
 
 Must be finite and greater than zero.
 
+### `controls.mouse_invert`
+
+- TOML: `controls.mouse_invert`
+- Override: `--set controls.mouse_invert=<VALUE>`
+- Default: false
+
+Whether vertical mouse motion is inverted after profile seeding.
+
+Defaults to false when no profile script exists.
+
 ## Hud
 
 Debug HUD defaults owned by the viewer.
@@ -174,6 +184,69 @@ Whether frame presentation waits for vertical synchronization.
 
 Defaults to true. Turning it off uses Bevy's unsynchronized present
 mode so tearing is possible.
+
+### `display.gamma`
+
+- TOML: `display.gamma`
+- Override: `--set display.gamma=<VALUE>`
+- Default: 1
+
+Display gamma exponent applied to the rendered scene.
+
+Values above one brighten midtones and values below one darken them.
+Must be finite and greater than zero.
+
+## Audio
+
+Audio channel defaults owned by the viewer.
+
+### `audio.speech_enabled`
+
+- TOML: `audio.speech_enabled`
+- Override: `--set audio.speech_enabled=<VALUE>`
+- Default: true
+
+Whether speech playback is enabled.
+
+### `audio.speech_volume`
+
+- TOML: `audio.speech_volume`
+- Override: `--set audio.speech_volume=<VALUE>`
+- Default: 1
+
+Speech volume multiplier in zero through one.
+
+### `audio.music_enabled`
+
+- TOML: `audio.music_enabled`
+- Override: `--set audio.music_enabled=<VALUE>`
+- Default: true
+
+Whether music playback is enabled before mission scripts override it.
+
+### `audio.music_volume`
+
+- TOML: `audio.music_volume`
+- Override: `--set audio.music_volume=<VALUE>`
+- Default: 1
+
+Music volume multiplier in zero through one.
+
+### `audio.fx_enabled`
+
+- TOML: `audio.fx_enabled`
+- Override: `--set audio.fx_enabled=<VALUE>`
+- Default: true
+
+Whether sound effects are enabled before mission scripts override them.
+
+### `audio.fx_volume`
+
+- TOML: `audio.fx_volume`
+- Override: `--set audio.fx_volume=<VALUE>`
+- Default: 1
+
+Sound-effect volume multiplier in zero through one.
 
 ## Diagnostics
 
