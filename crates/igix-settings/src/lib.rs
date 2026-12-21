@@ -229,6 +229,13 @@ pub struct Audio {
     /// Sound-effect volume multiplier in zero through one.
     #[config(default = 1.0)]
     pub fx_volume: f32,
+
+    /// Whether host audio output and Bevy audio initialization are disabled.
+    ///
+    /// Defaults to false. Passing `--mute-audio` keeps headless and automated
+    /// runs silent by never constructing or starting `AudioPlugin`.
+    #[config(cli, default = false)]
+    pub mute_audio: bool,
 }
 
 /// Diagnostic output and tracing.

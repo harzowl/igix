@@ -456,6 +456,18 @@ fn help_mentions_generated_options() {
 
 #[test]
 #[serial]
+fn mute_audio_cli_flag_is_parsed_by_generated_settings() {
+    let defaults = load(&["igix", "--game-dir", "/game"]).expect("default settings");
+
+    assert!(!defaults.audio.mute_audio);
+
+    let muted = load(&["igix", "--game-dir", "/game", "--mute-audio"]).expect("muted settings");
+
+    assert!(muted.audio.mute_audio);
+}
+
+#[test]
+#[serial]
 fn trace_options_parse_bare_flag_and_output_path() {
     let defaults = load(&["igix", "--game-dir", "/game"]).expect("default settings");
 

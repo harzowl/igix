@@ -422,6 +422,17 @@ Whether sound effects are enabled before mission scripts override them.
 
 Sound-effect volume multiplier in zero through one.
 
+### `--mute-audio`
+
+- TOML: `audio.mute_audio`
+- Override: `--set audio.mute_audio=<VALUE>`
+- Default: false
+
+Whether host audio output and Bevy audio initialization are disabled.
+
+Defaults to false. Passing `--mute-audio` keeps headless and automated
+runs silent by never constructing or starting `AudioPlugin`.
+
 ## Diagnostics
 
 Diagnostic output and tracing.
