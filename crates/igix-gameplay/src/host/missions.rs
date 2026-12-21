@@ -7,6 +7,7 @@ use super::GameplaySession;
 use super::pickups;
 use super::player_combat::PlayerCombat;
 use super::setup::{find_mission_path, initialize_mission, mission_spawn};
+use crate::definitions::load_mission_sound_definitions;
 use crate::error::GameplayError;
 use crate::flow::MissionFlowOutcome;
 
@@ -53,6 +54,8 @@ impl GameplaySession {
             .map_err(|error| GameplayError::from_mission(&error))?;
         let player_combat = PlayerCombat::from_definitions(&self.definitions, &mission)?;
         let pickups = pickups::build_mission_pickups(&mission, &self.definitions)?;
+        let mission_sounds =
+            load_mission_sound_definitions(&self.root, &mission.manifest.level_resource_path)?;
         let (spawn_position, spawn_yaw) = mission_spawn(&mission);
         let setup = initialize_mission(
             &self.root,
@@ -80,6 +83,9 @@ impl GameplaySession {
         self.spawn_yaw = spawn_yaw;
         self.last_camera = setup.last_camera;
         self.mission_rel = next_rel;
+        self.mission_sounds = mission_sounds;
+        self.sound_bank
+            .rebind(&self.mission.manifest.level_resource_path)?;
 
         Ok(Some(self.flow.outcome()))
     }

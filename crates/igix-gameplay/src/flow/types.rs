@@ -146,6 +146,40 @@ pub struct FlowHudState {
     pub timers: Vec<FlowTimer>,
 }
 
+/// Current `ConditionalSound` condition latch and sound playback state.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ConditionalSoundDrive {
+    /// Script task id of the owning `ConditionalSound`.
+    pub sound_task_id: i32,
+
+    /// Loaded `SoundDef` definition or simple sample name.
+    pub sound_name: String,
+
+    /// Render-local authored emitter position.
+    pub position: WorldVector,
+
+    /// Whether the sound uses the simple streaming path.
+    pub simple: bool,
+
+    /// Whether the condition latches playback only once.
+    pub one_shot: bool,
+
+    /// Whether the position is relative to the microphone.
+    pub relative_to_microphone: bool,
+
+    /// Current evaluated condition state (`isRun`).
+    pub running: bool,
+
+    /// Whether playback has started since mission load or retry.
+    pub started: bool,
+
+    /// Whether the sound is currently marked playing.
+    pub playing: bool,
+
+    /// Monotonic start generation used to distinguish replay edges.
+    pub generation: u64,
+}
+
 /// Selected model stem for one state-bearing mission object.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ObjectModelSelection {

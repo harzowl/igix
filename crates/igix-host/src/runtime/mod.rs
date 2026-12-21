@@ -32,6 +32,7 @@ impl Plugin for ViewerPlugin {
             (startup::initialize_capture, startup::spawn_viewer_scene).chain(),
         );
         app.init_resource::<crate::combat_effects::CombatEffectVisuals>();
+        app.init_resource::<crate::audio::HostAudio>();
         app.init_resource::<crate::cutscene_filter::CutsceneFilterAnimation>();
         app.add_systems(
             Update,
@@ -39,6 +40,7 @@ impl Plugin for ViewerPlugin {
                 input::handle_input_events,
                 crate::pause::handle_pause_input,
                 crate::gameplay::update_gameplay,
+                crate::audio::update_gameplay_audio,
                 crate::cutscene_filter::update_cutscene_filter_material,
                 crate::cutscene_overlay::update_cutscene_overlay,
                 crate::cutscene_overlay::update_cutscene_band_label,

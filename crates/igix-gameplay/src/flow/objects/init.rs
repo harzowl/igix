@@ -8,6 +8,7 @@ use crate::flow::state::FlowTask;
 use crate::mission::{GameplayFieldValue, GameplayTaskRecord};
 
 use super::area::AreaState;
+use super::audio::ConditionalSoundState;
 use super::elevator::ElevatorState;
 use super::guard::GuardGeneratorState;
 use super::presentation::ObjectPresentation;
@@ -25,6 +26,9 @@ pub(in crate::flow) fn initialize_behavior(
     let task_type = TaskType::from_name(&task.type_name);
     task.object.presentation = ObjectPresentation::from_record(task_type, record)?;
     task.object.behavior = match task_type {
+        Some(TaskType::ConditionalSound) => ObjectBehavior::ConditionalSound {
+            state: ConditionalSoundState::from_record(record, origin_engine)?,
+        },
         Some(TaskType::AreaActivate) => ObjectBehavior::Area {
             state: AreaState::from_record(record, origin_engine)?,
         },
@@ -76,6 +80,7 @@ fn validate_required_fields(
         Some(TaskType::LevelTimer) => &["On", "Reset"],
         Some(TaskType::LevelFlow) => &["Complete", "Failed"],
         Some(TaskType::ConditionalContainer) => &["Condition", "Run at start", "Run at stop"],
+        Some(TaskType::ConditionalSound) => &["Condition"],
         _ => &[],
     };
 

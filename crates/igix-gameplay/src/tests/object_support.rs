@@ -6,10 +6,15 @@ use crate::flow::MissionFlowRuntime;
 use crate::mission::{GameplayTaskRecord, MissionGameplayData};
 use crate::tests::fixtures::{manifest_args, recorded};
 
+/// Builds the synthetic empty mission data shared by runtime tests.
+pub(crate) fn mission_data() -> igix_mission::MissionData {
+    igix_mission::MissionData::extract(&[recorded("DefineMission", &manifest_args())])
+        .expect("mission data")
+}
+
 /// Builds a projected object runtime and baseline external symbols.
 pub(crate) fn runtime_from(tasks: Vec<GameplayTaskRecord>) -> MissionFlowRuntime {
-    let data = igix_mission::MissionData::extract(&[recorded("DefineMission", &manifest_args())])
-        .expect("mission data");
+    let data = mission_data();
     let projected = MissionGameplayData { tasks };
     let mut runtime = MissionFlowRuntime::from_mission(&data, &projected).expect("runtime");
 

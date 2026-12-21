@@ -15,6 +15,7 @@ mod player_devices;
 mod player_fire;
 mod player_loadout;
 mod player_projectiles;
+mod presentation;
 mod setup;
 
 use std::collections::BTreeMap;
@@ -23,16 +24,17 @@ use igix_assets::DataRoot;
 use igix_core::MissionPath;
 use igix_mission::{MissionData, load_mission};
 
-use crate::definitions::{GameplayDefinitions, load_gameplay_definitions};
+use crate::definitions::{
+    GameplayDefinitions, SoundCatalog, load_gameplay_definitions, load_mission_sound_definitions,
+};
 use crate::error::{GameplayError, GameplayErrorKind};
 use crate::flow::{
-    CutsceneCameraPose, FlowHudState, MissionFlowOutcome, MissionFlowRuntime,
-    MissionFlowTransition, ObjectModelSelection,
+    FlowHudState, MissionFlowOutcome, MissionFlowRuntime, MissionFlowTransition,
+    ObjectModelSelection,
 };
 use crate::localization::MessageCatalog;
-use crate::player::{
-    CameraPose, CollisionWorld, PlayerController, PlayerFrame, PlayerHud, WorldVector,
-};
+use crate::player::{CameraPose, CollisionWorld, PlayerController, PlayerFrame, WorldVector};
+use crate::sound::SoundSampleBank;
 use crate::systems::{
     AiAction, AiAgent, AiAgentState, AiScriptEventType, AiScriptRuntime, AiScriptSettings,
     EffectDescriptor, EffectRuntime, NavigationGraph, StationaryGunMount,
@@ -138,6 +140,12 @@ pub struct GameplaySession {
 
     /// Loaded mission switch and stationary-gun targets for AI task actions.
     ai_task_targets: ai_tasks::AiTaskTargets,
+
+    /// Loaded optional mission sound definition catalog.
+    mission_sounds: Option<SoundCatalog>,
+
+    /// Retail sample lookup across common and mission sound archives.
+    sound_bank: SoundSampleBank,
 }
 
 impl GameplaySession {
@@ -154,6 +162,9 @@ impl GameplaySession {
         let difficulty = active_difficulty(root)?;
         let language = active_language(root)?;
         let messages = MessageCatalog::load(root, &language)?;
+        let mission_sounds =
+            load_mission_sound_definitions(root, &mission.manifest.level_resource_path)?;
+        let sound_bank = SoundSampleBank::load(root, &mission.manifest.level_resource_path)?;
         let player_combat = PlayerCombat::from_definitions(&definitions, &mission)?;
         let player_combat_template = player_combat.clone();
         let pickups = pickups::build_mission_pickups(&mission, &definitions)?;
@@ -195,6 +206,8 @@ impl GameplaySession {
             player_missiles: Vec::new(),
             pickups,
             ai_task_targets: setup.ai_task_targets,
+            mission_sounds,
+            sound_bank,
         })
     }
 
@@ -239,6 +252,24 @@ impl GameplaySession {
     #[must_use]
     pub fn effect_descriptors(&self) -> Vec<EffectDescriptor> {
         self.effects.descriptors()
+    }
+
+    /// Returns the current mission-flow HUD snapshot.
+    #[must_use]
+    pub fn flow_hud(&self) -> FlowHudState {
+        self.flow.hud()
+    }
+
+    /// Returns the loaded localized message catalog.
+    #[must_use]
+    pub fn message_catalog(&self) -> &MessageCatalog {
+        &self.messages
+    }
+
+    /// Resolves one status-message text key through the localized catalog.
+    #[must_use]
+    pub fn localized_message_text(&self, key: &str) -> Option<&str> {
+        self.messages.get(key)
     }
 
     /// Returns current player health ratio.
@@ -354,79 +385,6 @@ impl GameplaySession {
         );
     }
 
-    /// Returns the player HUD snapshot.
-    #[must_use]
-    pub fn hud(&self) -> PlayerHud {
-        self.player.hud()
-    }
-
-    /// Returns the last camera pose resolved by a controller step.
-    #[must_use]
-    pub fn camera_pose(&self) -> CameraPose {
-        self.last_camera
-    }
-
-    /// Returns a fresh camera pose from current player state for frame rendering.
-    #[must_use]
-    pub fn camera_pose_with_world(&self, world: &CollisionWorld) -> CameraPose {
-        self.player.camera_pose(world)
-    }
-
-    /// Pauses or resumes player simulation while preserving state.
-    pub fn set_paused(&mut self, paused: bool) {
-        self.player.set_paused(paused);
-    }
-
-    /// Applies mouse look deltas to the player camera.
-    pub fn look(&mut self, yaw_delta: f64, pitch_delta: f64) {
-        if self.flow.cutscene_active() {
-            return;
-        }
-
-        self.player.look(yaw_delta, pitch_delta);
-    }
-
-    /// Reports whether a scripted cutscene is actively playing.
-    #[must_use]
-    pub fn cutscene_active(&self) -> bool {
-        self.flow.cutscene_active()
-    }
-
-    /// Returns the current interpolated cutscene camera pose when active.
-    #[must_use]
-    pub fn cutscene_camera_pose(&self) -> Option<CutsceneCameraPose> {
-        self.flow.cutscene_camera_pose()
-    }
-
-    /// Returns the current mission-flow HUD snapshot.
-    #[must_use]
-    pub fn flow_hud(&self) -> FlowHudState {
-        self.flow.hud()
-    }
-
-    /// Returns the loaded localized message catalog.
-    #[must_use]
-    pub fn message_catalog(&self) -> &MessageCatalog {
-        &self.messages
-    }
-
-    /// Resolves one status-message text key through the localized catalog.
-    #[must_use]
-    pub fn localized_message_text(&self, key: &str) -> Option<&str> {
-        self.messages.get(key)
-    }
-
-    /// Returns whether the mission script currently allows menu input.
-    #[must_use]
-    pub fn menu_enabled(&self) -> bool {
-        self.flow.menu_enabled()
-    }
-
-    /// Updates the script-visible cutscene break key state.
-    pub fn set_break_cutscene_key(&mut self, pressed: bool) {
-        self.flow.set_break_cutscene_key(pressed);
-    }
-
     /// Updates a task position by its raw mission task index.
     pub fn set_task_position_by_raw_index(&mut self, raw_task_index: usize, position: WorldVector) {
         let Some(task) = self.mission.raw_tasks.get(raw_task_index) else {
@@ -436,23 +394,5 @@ impl GameplaySession {
         if task.task_id >= 0 {
             self.flow.set_task_position(task.task_id, position);
         }
-    }
-
-    /// Returns current flow outcome.
-    #[must_use]
-    pub fn outcome(&self) -> MissionFlowOutcome {
-        self.flow.outcome()
-    }
-
-    /// Returns current mission tick.
-    #[must_use]
-    pub fn tick(&self) -> u64 {
-        self.flow.tick()
-    }
-
-    /// Returns the current relative mission path.
-    #[must_use]
-    pub fn mission_path(&self) -> &str {
-        &self.mission_rel
     }
 }

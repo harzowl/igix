@@ -2,6 +2,7 @@
 
 pub(in crate::flow) mod api;
 mod area;
+mod audio;
 mod elevator;
 mod events;
 mod guard;

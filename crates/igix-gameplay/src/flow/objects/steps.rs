@@ -16,6 +16,7 @@ impl MissionFlowRuntime {
     ) -> Result<(), GameplayError> {
         match self.tasks[index].task_type {
             Some(TaskType::AnimTask) => self.step_anim_task(index, delta_seconds),
+            Some(TaskType::ConditionalSound) => self.step_conditional_sound(index),
             Some(TaskType::Door) => self.step_door(index, delta_seconds)?,
             Some(TaskType::Switch) => self.step_switch(index),
             Some(TaskType::Terminal) => self.step_terminal(index, delta_seconds)?,

@@ -8,6 +8,7 @@
 //! debug HUD overlay and clean quit handling. Fatal load failures stay
 //! outside the host window boundary.
 
+mod audio;
 mod camera;
 mod character_animation;
 mod combat_effects;
