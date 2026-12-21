@@ -40,6 +40,14 @@ impl SceneDynamics {
         );
 
         let trains = append_trains(&mut dynamic, models, placements);
+        let vehicles = super::super::vehicle_runtime::VehicleDescriptors::build(
+            mission,
+            placements,
+            &models.models,
+            definitions,
+            origin_engine,
+        )
+        .into_vec();
 
         append_scripted_objects(
             &mut dynamic,
@@ -58,6 +66,7 @@ impl SceneDynamics {
             skins,
             placements: dynamic,
             trains,
+            vehicles,
         }
     }
 }

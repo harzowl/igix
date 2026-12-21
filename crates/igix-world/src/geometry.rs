@@ -50,6 +50,16 @@ impl SceneDirection {
         Self { x, y: 0.0, z }
     }
 
+    /// Creates the engine-space upward unit direction.
+    #[must_use]
+    pub const fn up() -> Self {
+        Self {
+            x: 0.0,
+            y: 1.0,
+            z: 0.0,
+        }
+    }
+
     /// Normalizes the vector while preserving an upward fallback for zero input.
     #[must_use]
     pub fn normalized(self) -> Self {
@@ -98,6 +108,18 @@ impl SceneRotation {
     #[must_use]
     pub fn combined(self, local: Self) -> Self {
         multiply(self, local).normalized()
+    }
+
+    /// Builds a rotation around the local right (+X) axis in radians.
+    #[must_use]
+    pub(crate) fn around_local_x(radians: f32) -> Self {
+        axis_angle_x(radians)
+    }
+
+    /// Builds a rotation around the local forward (-Z) axis in radians.
+    #[must_use]
+    pub(crate) fn around_local_z(radians: f32) -> Self {
+        axis_angle_z(radians)
     }
 
     /// Builds a quaternion from a row-major orthonormal rotation matrix.
