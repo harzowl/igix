@@ -145,7 +145,19 @@ fn extracts_vehicle_motion_from_shared_vehicle_fields() {
                     x: 0.0,
                     y: 0.0,
                     z: 0.0,
-                }
+                },
+                options: crate::VehicleOptions {
+                    force_z: false,
+                    collision_detection: true,
+                    open_door: String::new(),
+                    can_fire: String::new(),
+                    play_sound: String::new(),
+                    gear: false,
+                    canopy: false,
+                    viewcone_alpha_degrees: 45.0,
+                    viewcone_gamma_degrees: 60.0,
+                    viewcone_length_metres: 15.0,
+                },
             }
         }
     );
