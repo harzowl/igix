@@ -1,6 +1,7 @@
 //! Explicit settings source and profile-seeded value validation tests.
 
 use std::ffi::OsString;
+use std::path::PathBuf;
 
 use igix_settings::{ExplicitSettings, Settings};
 use repo_tools::config::Loaded;
@@ -65,9 +66,8 @@ fn command_line_and_edited_file_values_are_explicit() {
     assert!(!explicit.contains("display.width"));
 }
 
-#[test]
-#[serial]
-fn untouched_generated_default_file_is_not_explicit() {
+/// Runs one test with isolated platform config directories.
+fn with_isolated_home(body: impl FnOnce()) {
     let home = tempfile::tempdir().expect("home");
     let home_text = home.path().to_str().expect("home path").to_owned();
 
@@ -77,38 +77,85 @@ fn untouched_generated_default_file_is_not_explicit() {
             ("APPDATA", Some(home_text.as_str())),
             ("HOME", Some(home_text.as_str())),
         ],
-        || {
-            let first = Settings::builder()
-                .args(["igix", "--game-dir", "/game"])
-                .load()
-                .expect("create default file");
-            let generated = std::fs::read_to_string(repo_tools::config::default_config_path(
-                "igix",
-                "igix.toml",
-            ))
-            .expect("generated config");
-
-            assert!(generated.contains("width = 1280"));
-            assert!(generated.contains("move_up = \"W\""));
-            assert!(generated.contains("crouch = [\"LeftCtrl\", \"C\"]"));
-            assert!(generated.contains("[inputs.weapon_categories]"));
-            assert!(ExplicitSettings::from_audit(&first.audit).contains("paths.game_dir"));
-
-            let second = Settings::builder()
-                .args(["igix", "--game-dir", "/game"])
-                .load()
-                .expect("read default file");
-            let explicit = ExplicitSettings::from_audit(&second.audit);
-
-            assert!(!explicit.contains("display.width"));
-            assert!(!explicit.contains("controls.mouse_invert"));
-            assert!(explicit.contains("paths.game_dir"));
-
-            let path = repo_tools::config::default_config_path("igix", "igix.toml");
-
-            assert_edited_generated_config_explicitness(&generated, &path);
-        },
+        body,
     );
+}
+
+#[test]
+#[serial]
+fn untouched_generated_default_file_is_not_explicit() {
+    with_isolated_home(|| {
+        let first = Settings::builder()
+            .args(["igix", "--game-dir", "/game"])
+            .load()
+            .expect("create default file");
+        let generated =
+            std::fs::read_to_string(repo_tools::config::default_config_path("igix", "igix.toml"))
+                .expect("generated config");
+
+        assert!(generated.contains("width = 1280"));
+        assert!(generated.contains("move_up = \"W\""));
+        assert!(generated.contains("crouch = [\"LeftCtrl\", \"C\"]"));
+        assert!(generated.contains("[inputs.weapon_categories]"));
+        assert!(ExplicitSettings::from_audit(&first.audit).contains("paths.game_dir"));
+
+        let second = Settings::builder()
+            .args(["igix", "--game-dir", "/game"])
+            .load()
+            .expect("read default file");
+        let explicit = ExplicitSettings::from_audit(&second.audit);
+
+        assert!(!explicit.contains("display.width"));
+        assert!(!explicit.contains("controls.mouse_invert"));
+        assert!(explicit.contains("paths.game_dir"));
+
+        let path = repo_tools::config::default_config_path("igix", "igix.toml");
+
+        assert_edited_generated_config_explicitness(&generated, &path);
+    });
+}
+
+#[test]
+#[serial]
+fn existing_default_config_keeps_values_and_fills_missing_settings() {
+    let existing =
+        "# Keep this comment.\n[paths]\ngame_dir = \"/existing\"\n\n[display]\nwidth = 800\n";
+
+    with_isolated_home(|| {
+        let path = repo_tools::config::default_config_path("igix", "igix.toml");
+
+        std::fs::create_dir_all(path.parent().expect("config parent")).expect("config directory");
+        std::fs::write(&path, existing).expect("existing config");
+
+        let loaded = Settings::builder()
+            .args(["igix", "--game-dir", "/cli", "--set", "display.height=900"])
+            .load()
+            .expect("load partial default config");
+
+        assert_eq!(loaded.values.settings.paths.game_dir, PathBuf::from("/cli"));
+
+        let text = std::fs::read_to_string(&path).expect("filled config");
+
+        assert!(text.starts_with(existing), "{text}");
+        assert!(text.contains("game_dir = \"/existing\""), "{text}");
+        assert!(!text.contains("/cli"), "{text}");
+        assert!(text.contains("width = 800"), "{text}");
+        assert!(text.contains("height = 900"), "{text}");
+        assert!(text.contains("[inputs]"), "{text}");
+        assert!(text.contains("crouch = [\"LeftCtrl\", \"C\"]"), "{text}");
+
+        let reloaded = Settings::builder()
+            .args(["igix"])
+            .load()
+            .expect("reload filled default config");
+
+        assert_eq!(
+            reloaded.values.settings.paths.game_dir,
+            PathBuf::from("/existing")
+        );
+        assert_eq!(reloaded.values.settings.display.width, 800);
+        assert_eq!(reloaded.values.settings.display.height, 900);
+    });
 }
 
 /// Asserts editing one generated config value makes only that key explicit.
