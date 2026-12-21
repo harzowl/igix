@@ -1,16 +1,12 @@
-//! Profile remap, input mapping and viewer-setting precedence tests.
+//! Profile remap options and viewer-setting precedence tests.
 
 use std::fs;
 
-use bevy::input::ButtonInput;
-use bevy::prelude::{KeyCode, MouseButton};
 use igix_assets::DataRoot;
 use igix_gameplay::ActivePlayerProfile;
-use igix_gameplay::definitions::ProfileInputRemap;
 use igix_settings::{ExplicitSettings, Settings};
 use igix_test_support::build_qvm_file;
 
-use crate::input_map::PlayerInputBindings;
 use crate::profile_settings::ProfileStartupSettings;
 use crate::tests::approx;
 
@@ -193,7 +189,7 @@ fn action_remap_calls() -> Vec<Call> {
                 Arg::Symbol("MOUSE_BUTTON_2"),
             ],
         ),
-        keyboard_remap("WeaponCategory1", "KEY_1"),
+        keyboard_remap("WeaponCategory1", "KEY_Q"),
         keyboard_remap("WeaponCategory9", "KEY_9"),
     ]
 }
@@ -223,7 +219,7 @@ fn root_with_profile(script: Vec<u8>) -> (tempfile::TempDir, DataRoot) {
 }
 
 /// Loads the synthetic profile from a temporary data root.
-fn loaded_profile() -> ActivePlayerProfile {
+pub(super) fn loaded_profile() -> ActivePlayerProfile {
     let (temp, root) = root_with_profile(profile_script());
     let active = ActivePlayerProfile::load(&root).expect("profile");
 
@@ -233,7 +229,10 @@ fn loaded_profile() -> ActivePlayerProfile {
 }
 
 /// Resolves viewer settings from one active profile and explicit keys.
-fn resolved_settings(active: &ActivePlayerProfile, explicit: &ExplicitSettings) -> Settings {
+pub(super) fn resolved_settings(
+    active: &ActivePlayerProfile,
+    explicit: &ExplicitSettings,
+) -> Settings {
     let mut settings = Settings::default();
 
     ProfileStartupSettings::from(active)
@@ -243,20 +242,8 @@ fn resolved_settings(active: &ActivePlayerProfile, explicit: &ExplicitSettings) 
     settings
 }
 
-/// Builds a direct profile with authored remaps for parser tests.
-fn profile_with_remap(remap: ProfileInputRemap) -> ActivePlayerProfile {
-    let mut active = ActivePlayerProfile {
-        source_path: Some("config.qvm".to_owned()),
-        ..ActivePlayerProfile::default()
-    };
-
-    active.profile.player_core.remaps.push(remap);
-
-    active
-}
-
 /// Asserts profile values seeded the viewer settings.
-fn assert_profile_settings_seeded(settings: &Settings) {
+pub(super) fn assert_profile_settings_seeded(settings: &Settings) {
     assert_eq!(settings.display.width, 1024);
     assert_eq!(settings.display.height, 768);
     assert!(approx(settings.display.gamma, 1.25));
@@ -270,54 +257,6 @@ fn assert_profile_settings_seeded(settings: &Settings) {
     assert!(approx(settings.audio.fx_volume, 0.75));
 }
 
-/// Asserts profile remaps drive the sampled gameplay and camera inputs.
-fn assert_profile_remap_behavior(active: &ActivePlayerProfile) {
-    let bindings = PlayerInputBindings::from_profile(Some(active)).expect("bindings");
-    let mut keys = ButtonInput::<KeyCode>::default();
-
-    keys.press(KeyCode::ArrowUp);
-    keys.press(KeyCode::Numpad0);
-    keys.press(KeyCode::Enter);
-    keys.press(KeyCode::Digit1);
-
-    let mut mouse = ButtonInput::<MouseButton>::default();
-
-    mouse.press(MouseButton::Left);
-    mouse.press(MouseButton::Right);
-
-    let input = bindings.player_input(&keys, Some(&mouse), true);
-
-    assert!(input.forward);
-    assert!(input.jump);
-    assert!(input.fire);
-    assert!(input.reload);
-    assert!(input.next_weapon);
-    assert_eq!(input.weapon_category, Some(0));
-    assert!(!bindings.player_input(&keys, Some(&mouse), false).fire);
-    assert_eq!(bindings.camera_axes(&keys).forward, 1.0);
-    assert_eq!(bindings.camera_axes(&keys).up, 1.0);
-
-    let mut default_keys = ButtonInput::<KeyCode>::default();
-
-    default_keys.press(KeyCode::ArrowUp);
-
-    let defaults = PlayerInputBindings::from_profile(None).expect("default bindings");
-
-    assert!(!defaults.player_input(&default_keys, None, true).forward);
-    assert_eq!(defaults.camera_axes(&default_keys).forward, 0.0);
-    default_keys.press(KeyCode::KeyW);
-    assert!(defaults.player_input(&default_keys, None, true).forward);
-}
-
-#[test]
-fn qvm_profile_remap_and_options_change_host_input_and_settings() {
-    let active = loaded_profile();
-    let settings = resolved_settings(&active, &ExplicitSettings::default());
-
-    assert_profile_settings_seeded(&settings);
-    assert_profile_remap_behavior(&active);
-}
-
 #[test]
 fn explicit_viewer_settings_override_profile_seeds() {
     let active = loaded_profile();
@@ -329,28 +268,4 @@ fn explicit_viewer_settings_override_profile_seeds() {
     assert!(settings.audio.music_enabled);
     assert!(approx(settings.audio.music_volume, 0.5));
     assert!(approx(settings.display.gamma, 1.25));
-}
-
-#[test]
-fn unsupported_profile_action_or_key_fails_closed() {
-    let unknown_action = profile_with_remap(ProfileInputRemap {
-        action: "Fly".to_owned(),
-        device: "INPUTPORT_DEVICE_KEYBOARD".to_owned(),
-        key: "KEY_W".to_owned(),
-    });
-    let action_error =
-        PlayerInputBindings::from_profile(Some(&unknown_action)).expect_err("unknown action");
-
-    assert_eq!(action_error.input(), "config.qvm");
-    assert!(action_error.reason().contains("input action"));
-
-    let unknown_key = profile_with_remap(ProfileInputRemap {
-        action: "MoveUp".to_owned(),
-        device: "INPUTPORT_DEVICE_KEYBOARD".to_owned(),
-        key: "KEY_UNKNOWN".to_owned(),
-    });
-    let key_error = PlayerInputBindings::from_profile(Some(&unknown_key)).expect_err("unknown key");
-
-    assert_eq!(key_error.input(), "config.qvm");
-    assert!(key_error.reason().contains("key"));
 }

@@ -2,6 +2,8 @@
 
 use std::path::PathBuf;
 
+use bevy::input::ButtonInput;
+use bevy::prelude::KeyCode;
 use bevy::window::{CursorGrabMode, CursorOptions, PresentMode};
 use igix_settings::Settings;
 
@@ -128,6 +130,48 @@ fn prepare_rejects_invalid_settings_before_window_or_state() {
     assert_eq!(error.stage(), igix_core::DiagnosticStage::Settings);
     assert_eq!(error.input(), "controls.move_speed");
     assert!(error.to_string().contains("greater than 0"));
+}
+
+#[test]
+fn prepare_applies_configured_input_and_rejects_invalid_tokens() {
+    let (world, render) = fixture::world_and_render();
+    let mut settings = settings_with_mission("location0/level1");
+
+    settings.input.move_up = "Up".to_owned();
+
+    let session = ViewerSession::builder()
+        .settings(settings)
+        .world(&world)
+        .render_scene(render)
+        .build()
+        .expect("configured input session");
+    let mut keys = ButtonInput::<KeyCode>::default();
+
+    keys.press(KeyCode::ArrowUp);
+
+    assert!(
+        session
+            .state()
+            .input_bindings
+            .player_input(&keys, None, true)
+            .forward
+    );
+
+    let (invalid_world, invalid_render) = fixture::world_and_render();
+    let mut invalid = settings_with_mission("location0/level1");
+
+    invalid.input.fire = "MouseUnknown".to_owned();
+
+    let error = ViewerSession::builder()
+        .settings(invalid)
+        .world(&invalid_world)
+        .render_scene(invalid_render)
+        .build()
+        .expect_err("invalid configured input");
+
+    assert_eq!(error.stage(), igix_core::DiagnosticStage::Settings);
+    assert_eq!(error.input(), "input.fire");
+    assert!(error.reason().contains("MouseUnknown"));
 }
 
 #[test]
