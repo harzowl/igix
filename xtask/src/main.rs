@@ -32,9 +32,6 @@ fn main() -> std::process::ExitCode {
 fn check() -> std::process::ExitCode {
     let config = Config {
         roots: roots(),
-        // TODO(#239): remove the data-defined/schema check baseline after cleanup.
-        check_matches_guards: false,
-        check_layout_tables: false,
         ..Config::default()
     };
     let failures = repo_kit_checks::check(&config);

@@ -151,6 +151,7 @@ mod tests {
     }
 
     #[test]
+    #[serial_test::serial]
     fn options_use_shared_program_log_dir_filters_and_groups() {
         let mut settings = Settings::default();
         settings.diagnostics.trace = TraceTargets::Cpu;
