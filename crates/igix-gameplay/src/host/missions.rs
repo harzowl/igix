@@ -6,7 +6,7 @@ use igix_mission::MissionData;
 use super::GameplaySession;
 use super::pickups;
 use super::player_combat::PlayerCombat;
-use super::setup::{MissionSetup, MissionSpawn, find_mission_path};
+use super::setup::{MissionSetup, MissionSpawn};
 use crate::definitions::load_mission_sound_definitions;
 use crate::error::GameplayError;
 use crate::flow::MissionFlowOutcome;
@@ -40,7 +40,12 @@ impl GameplaySession {
             return Ok(None);
         }
 
-        let Some(next_rel) = find_mission_path(&self.session_runtime.root, next_mission_id)? else {
+        let Some(next_rel) = self
+            .session_runtime
+            .profile
+            .active_profile
+            .mission_path_for_id(&self.session_runtime.root, next_mission_id)?
+        else {
             return Err(GameplayError::without_offset(
                 crate::GameplayErrorKind::UnknownDefinition,
                 &self.state.dynamic_state.mission_rel,
@@ -85,6 +90,7 @@ impl GameplaySession {
         self.state.dynamic_state.pickups = pickups;
         self.session_runtime.ai_task_targets = setup.ai_task_targets;
         self.session_flow.flow = setup.flow;
+        self.apply_profile_options();
         self.session_player.player = setup.player;
         self.session_navigation.navigation = setup.navigation;
         self.state.dynamic_state.ai_templates = setup.ai.clone();

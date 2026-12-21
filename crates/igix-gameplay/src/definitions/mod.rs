@@ -37,7 +37,10 @@ pub use material::{
 pub use physics::{PhysicsBone, PhysicsEffectPayload, PhysicsObjectDefinition};
 pub use player::{HumanPlayerGeneral, PlayerAmmoLimit, PlayerDefinition, PlayerWeaponCategory};
 pub use player_motion::{DirectionalMotion, DirectionalVelocity, PlayerLocomotion};
-pub use profile::{PlayerProfile, PlayerProfileCatalog, ProfileInputRemap};
+pub use profile::{
+    PlayerCore, PlayerDisplay, PlayerFx, PlayerMouse, PlayerMusic, PlayerProfile,
+    PlayerProfileCatalog, PlayerSpeech, ProfileInputRemap,
+};
 pub use sound::SoundCatalog;
 pub use sound_playback::SoundPlaybackSpec;
 pub use sound_types::{SoundBase, SoundDefinition, SoundDefinitionKind, SoundOffset};

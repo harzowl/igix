@@ -1,11 +1,9 @@
 //! Mission setup, spawn derivation and manifest next-mission lookup.
 
-use std::fs;
+use igix_assets::DataRoot;
+use igix_mission::MissionData;
 
-use igix_assets::{AssetErrorKind, DataRoot};
-use igix_mission::{MissionData, MissionManifest};
-
-use crate::definitions::{GameplayDefinitions, PlayerProfile, load_player_profiles};
+use crate::definitions::GameplayDefinitions;
 use crate::error::GameplayError;
 use crate::flow::MissionFlowRuntime;
 use crate::player::{CameraPose, CollisionWorld, PlayerController, WorldVector};
@@ -85,66 +83,6 @@ impl MissionSetup {
     }
 }
 
-/// Resolves the active player profile language, defaulting when config is absent.
-pub(super) fn active_language(root: &DataRoot) -> Result<String, GameplayError> {
-    Ok(active_profile(root)?.player_core.language)
-}
-
-/// Resolves the active player profile difficulty, defaulting when config is absent.
-pub(super) fn active_difficulty(root: &DataRoot) -> Result<String, GameplayError> {
-    Ok(active_profile(root)?.player_core.difficulty)
-}
-
-/// Reads the active config profile, or the default profile when config is absent.
-fn active_profile(root: &DataRoot) -> Result<PlayerProfile, GameplayError> {
-    let missing = root
-        .read_relative("config.qvm")
-        .err()
-        .is_some_and(|error| error.kind() == AssetErrorKind::MissingFile);
-
-    if missing {
-        return Ok(PlayerProfile::default());
-    }
-
-    let catalog = load_player_profiles(root, "config.qvm")?;
-    let index = usize::try_from(catalog.active_index).ok();
-
-    Ok(index
-        .and_then(|index| catalog.profiles.get(index).cloned())
-        .or_else(|| catalog.profiles.first().cloned())
-        .unwrap_or_default())
-}
-
-/// Finds the mission directory whose `mission.qvm` declares one mission id.
-pub(super) fn find_mission_path(
-    root: &DataRoot,
-    target_id: i32,
-) -> Result<Option<String>, GameplayError> {
-    let missions = root.path().join("missions");
-
-    for location in sorted_dirs(&missions) {
-        let location_path = missions.join(&location);
-
-        for level in sorted_dirs(&location_path) {
-            let script_path = location_path.join(&level).join("mission.qvm");
-            let Ok(bytes) = fs::read(&script_path) else {
-                continue;
-            };
-
-            if let Ok(manifest) = MissionManifest::builder()
-                .logical_path("mission.qvm")
-                .bytes(&bytes)
-                .build()
-                && manifest.mission_id == target_id
-            {
-                return Ok(Some(format!("{location}/{level}")));
-            }
-        }
-    }
-
-    Ok(None)
-}
-
 /// Render-local mission spawn position and facing yaw for a new player controller.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct MissionSpawn {
@@ -172,20 +110,4 @@ impl MissionSpawn {
             yaw,
         }
     }
-}
-
-/// Lists directory names beneath one path in deterministic sorted order.
-fn sorted_dirs(path: &std::path::Path) -> Vec<String> {
-    let Ok(entries) = fs::read_dir(path) else {
-        return Vec::new();
-    };
-    let mut names: Vec<String> = entries
-        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-        .filter(|path| path.is_dir())
-        .filter_map(|path| path.file_name()?.to_str().map(str::to_owned))
-        .collect();
-
-    names.sort();
-
-    names
 }

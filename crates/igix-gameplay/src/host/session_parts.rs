@@ -9,6 +9,7 @@ use crate::definitions::{GameplayDefinitions, SoundCatalog};
 use crate::flow::MissionFlowRuntime;
 use crate::localization::MessageCatalog;
 use crate::player::{CameraPose, PlayerController, WorldVector};
+use crate::player_profile::{ActivePlayerProfile, GameplayAudioSettings};
 use crate::sound::SoundSampleBank;
 use crate::systems::{
     AiAgent, AiScriptRuntime, EffectRuntime, NavigationGraph, StationaryGunMount,
@@ -88,6 +89,9 @@ pub struct GameplaySessionRuntimeFields {
     /// Localized status and cutscene message table.
     pub(super) messages: MessageCatalog,
 
+    /// Active profile, content-control and initial audio options.
+    pub(super) profile: GameplaySessionProfileFields,
+
     /// Player primary weapon runtime and reserve inventory.
     pub(super) player_combat: PlayerCombat,
 
@@ -148,6 +152,19 @@ pub struct GameplaySessionAiScriptFields {
 pub struct GameplaySessionPlayerFields {
     /// First-person player controller.
     pub(super) player: PlayerController,
+}
+
+/// Active profile and content-control state for a gameplay session.
+#[derive(Debug)]
+pub struct GameplaySessionProfileFields {
+    /// Effective profile loaded from the selected configuration script.
+    pub(super) active_profile: ActivePlayerProfile,
+
+    /// Initial audio channel options reapplied on retry and mission advance.
+    pub(super) audio: GameplayAudioSettings,
+
+    /// Whether a non-empty content-control password has been unlocked.
+    pub(super) content_control_unlocked: bool,
 }
 
 /// Mission flow runtime state for a gameplay session.

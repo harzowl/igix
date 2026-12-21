@@ -4,12 +4,12 @@ use std::collections::BTreeSet;
 
 use igix_assets::DataRoot;
 use igix_core::MissionPath;
-use igix_gameplay::GameplaySession;
 use igix_gameplay::definitions::GameplayDefinitions;
 use igix_gameplay::flow::MissionFlowRuntime;
 use igix_gameplay::mission::{GameplayTaskFamily, MissionGameplayData};
 use igix_gameplay::player::{CollisionWorld, PlayerInput, WorldVector};
 use igix_gameplay::systems::AiScriptEventType;
+use igix_gameplay::{ActivePlayerProfile, GameplaySession};
 use igix_test_support::{CorpusFiles, corpus_root};
 
 mod support;
@@ -19,6 +19,23 @@ use support::scripts::{
     verify_mission_scripts,
 };
 use support::{script_flag, script_integer};
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn retail_active_profile_loads_selected_locale_and_remaps() {
+    let root = DataRoot::open(corpus_root()).expect("open corpus root");
+    let active = ActivePlayerProfile::load(&root).expect("active profile");
+
+    assert_eq!(active.name(), "Joe");
+    assert_eq!(active.profile.player_core.language, "ENGLISH");
+    assert_eq!(
+        active.source_path.as_deref(),
+        Some("language/english/config.qvm")
+    );
+    assert_eq!(active.profile.player_core.remaps.len(), 27);
+    assert!(active.country_usa());
+    assert!(!active.content_control_locked());
+}
 
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
