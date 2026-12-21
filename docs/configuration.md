@@ -134,11 +134,11 @@ Debug HUD defaults owned by the viewer.
 
 - TOML: `hud.visible`
 - Override: `--set hud.visible=<VALUE>`
-- Default: true
+- Default: false
 
 Whether the debug HUD is visible when the viewer starts.
 
-Defaults to true. F1 toggles visibility at runtime.
+Defaults to false. F3 toggles visibility at runtime.
 
 ## Display
 

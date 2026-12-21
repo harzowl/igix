@@ -91,17 +91,17 @@ fn metadata_accessors_update_read_and_reset_fields() {
 
     assert_eq!(
         settings.in_ui_value("hud", "visible"),
-        Some(UiValue::Bool { value: true })
+        Some(UiValue::Bool { value: false })
     );
-    assert!(settings.set_in_ui_value("hud", "visible", UiValue::Bool { value: false }));
+    assert!(settings.set_in_ui_value("hud", "visible", UiValue::Bool { value: true }));
     assert_eq!(
         settings.in_ui_value("hud", "visible"),
-        Some(UiValue::Bool { value: false })
+        Some(UiValue::Bool { value: true })
     );
     assert!(settings.reset_in_ui_value("hud", "visible"));
     assert_eq!(
         settings.in_ui_value("hud", "visible"),
-        Some(UiValue::Bool { value: true })
+        Some(UiValue::Bool { value: false })
     );
 
     assert!(settings.set_in_ui_value("controls", "move_speed", UiValue::Number { value: 42.0 }));

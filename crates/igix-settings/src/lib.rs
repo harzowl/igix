@@ -140,8 +140,8 @@ pub struct Controls {
 pub struct Hud {
     /// Whether the debug HUD is visible when the viewer starts.
     ///
-    /// Defaults to true. F1 toggles visibility at runtime.
-    #[config(default = true)]
+    /// Defaults to false. F3 toggles visibility at runtime.
+    #[config(default = false)]
     pub visible: bool,
 }
 

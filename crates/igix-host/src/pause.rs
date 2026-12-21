@@ -25,7 +25,7 @@ pub(crate) const SOUND_MENU_LINES: &str =
     "Sound\n\nAudio output uses the system mixer.\nAdditional sound controls are provisional.";
 
 /// Static controls submenu text listing the active viewer bindings.
-pub(crate) const CONTROLS_MENU_LINES: &str = "Controls\n\nW A S D  Move\nMouse  Look\nSpace  Jump\nCtrl / C  Crouch\nE  Interact\nF1  Toggle HUD\nF2  Free-fly pause\nF3  Debug details\nEsc  Pause / back";
+pub(crate) const CONTROLS_MENU_LINES: &str = "Controls\n\nW A S D  Move\nMouse  Look\nSpace  Jump\nCtrl / C  Crouch\nE  Interact\nF2  Free-fly pause\nF3  Debug HUD\nEsc  Pause / back";
 
 /// Pause-panel expansion duration in seconds (four 30 Hz menu updates).
 pub(crate) const PAUSE_EXPAND_SECONDS: f32 = 4.0 / 30.0;
