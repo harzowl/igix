@@ -18,6 +18,8 @@ mod cutscene_filter_line;
 mod cutscene_filter_state;
 mod cutscene_overlay;
 mod cutscene_overlay_metrics;
+mod effect_hash;
+mod effect_mesh;
 mod error;
 mod gameplay;
 mod gameplay_hud;
@@ -35,6 +37,7 @@ mod timing;
 pub mod trace;
 mod ui;
 mod view_model;
+mod weather_effects;
 mod window;
 
 #[cfg(test)]

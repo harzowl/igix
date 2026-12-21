@@ -40,6 +40,7 @@ pub(crate) fn build_scene(world: &WorldScene) -> RenderSceneData {
         .sprite
         .as_ref()
         .map(|texture| texture_to_image_with_max_mip_levels(texture, 1));
+    let effect_art = textures.effect_art();
     let plan = ScenePlan {
         model_batches: models.batches,
         model_atlas_index: textures.model_atlas_index(),
@@ -52,6 +53,7 @@ pub(crate) fn build_scene(world: &WorldScene) -> RenderSceneData {
         presentation_objects: models.presentation_objects,
         dynamics: world.dynamics.clone(),
         view_model: models.view_model,
+        effect_art,
     };
     let assets = SceneAssets {
         images: textures.into_images(),

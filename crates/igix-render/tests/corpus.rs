@@ -32,9 +32,18 @@ fn level1_render_scene_plan_matches_world_invariants() {
     assert_eq!(stats.terrain_texture_count, 18);
     assert_eq!(stats.lightmap_texture_count, 268);
 
-    let expected_images =
-        3 + world.terrain_textures.len() + world.lightmap_textures.len() + world.sky.textures.len();
+    let effect_images = world.effect_art.sprites.len()
+        + world.effect_art.decals.len()
+        + usize::from(world.effect_art.snow.is_some());
+    let expected_images = 3
+        + world.terrain_textures.len()
+        + world.lightmap_textures.len()
+        + world.sky.textures.len()
+        + effect_images;
 
+    assert_eq!(world.effect_art.sprites.len(), 4);
+    assert_eq!(world.effect_art.decals.len(), 7);
+    assert!(world.effect_art.snow.is_some());
     assert_eq!(stats.texture_image_count, expected_images);
     verify_terrain_draws(&world, &scene);
     assert!(stats.material_asset_count > 0);

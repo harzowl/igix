@@ -291,6 +291,7 @@ fn scene_provisional_markers_cover_renderer_subsystems_and_are_deterministic() {
         "render.sky_dome",
         "render.sky_clouds",
         "render.pass_order",
+        "render.effect_presentation",
         "render.camera_projection",
     ] {
         assert!(capabilities.contains(&capability));

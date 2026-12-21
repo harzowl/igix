@@ -1,0 +1,237 @@
+//! Host presentation of transient gameplay combat effects.
+//!
+//! Smoke, explosions, impacts, decals and tracers consume gameplay descriptors
+//! and decoded LOOP effect art. Untextured white-quad fallbacks remain for
+//! missing-art fixtures, synthetic roots and engine-only presentation values.
+
+pub(crate) mod geometry;
+mod parts;
+
+use bevy::camera::Camera3d;
+use bevy::ecs::system::SystemParam;
+use bevy::math::Quat;
+use bevy::mesh::Mesh;
+use bevy::prelude::{
+    Assets, Commands, Entity, Handle, Mesh3d, MeshMaterial3d, Query, Res, ResMut, Resource,
+    StandardMaterial, Transform, Visibility, With,
+};
+use igix_gameplay::ColorRgb;
+use igix_render::EffectArtHandles;
+
+use geometry::unit_quad_mesh;
+use parts::{EffectParts, build_effect_parts};
+
+use crate::gameplay::ViewerGameplay;
+
+/// Engine fallback explosion tint when no authored fireball texture resolves.
+pub(crate) const ENGINE_EXPLOSION_FALLBACK_COLOUR: ColorRgb = ColorRgb {
+    red: 1.0,
+    green: 0.35,
+    blue: 0.05,
+};
+
+/// Engine fallback explosion alpha without authored descriptor opacity.
+pub(crate) const ENGINE_EXPLOSION_FALLBACK_ALPHA: f32 = 0.55;
+
+/// Engine fallback minimum explosion card size in metres.
+pub(crate) const ENGINE_EXPLOSION_MIN_SCALE: f32 = 0.05;
+
+/// Engine fallback minimum impact card size in metres.
+pub(crate) const ENGINE_IMPACT_MIN_SCALE: f32 = 0.03;
+
+/// Engine fallback lethal impact flash alpha.
+pub(crate) const ENGINE_IMPACT_LETHAL_ALPHA: f32 = 0.9;
+
+/// Engine fallback non-lethal impact flash alpha.
+pub(crate) const ENGINE_IMPACT_FLASH_ALPHA: f32 = 0.75;
+
+/// Engine fallback decal tint when no authored decal texture resolves.
+pub(crate) const ENGINE_DECAL_FALLBACK_COLOUR: ColorRgb = ColorRgb {
+    red: 0.12,
+    green: 0.12,
+    blue: 0.12,
+};
+
+/// Engine fallback decal alpha multiplier for translucent bullet holes.
+pub(crate) const ENGINE_DECAL_FALLBACK_ALPHA: f32 = 0.85;
+
+/// Engine fallback surface offset preventing decal z-fighting in metres.
+pub(crate) const ENGINE_DECAL_SURFACE_OFFSET: f32 = 0.01;
+
+/// Engine fallback tracer cross-section thickness in metres.
+pub(crate) const ENGINE_TRACER_THICKNESS: f32 = 0.025;
+
+/// Converts a unit billboard half-extent into its full card side length.
+const ENGINE_BILLBOARD_DIAMETER_SCALE: f32 = 2.0;
+
+/// Mutable ECS command and asset bundle used while spawning effect visuals.
+#[derive(SystemParam)]
+pub(crate) struct EffectDrawContext<'w, 's> {
+    /// Entity command queue for spawned effect visuals.
+    commands: Commands<'w, 's>,
+
+    /// Mesh asset collection receiving tracer ribbon meshes.
+    meshes: ResMut<'w, Assets<Mesh>>,
+
+    /// Material asset collection receiving descriptor materials.
+    materials: ResMut<'w, Assets<StandardMaterial>>,
+}
+
+/// Reusable meshes, materials and spawned entities for transient effects.
+#[derive(Resource, Default)]
+pub(crate) struct CombatEffectVisuals {
+    /// Shared unit quad mesh used by billboard cards and decal quads.
+    quad_mesh: Option<Handle<Mesh>>,
+
+    /// Entities spawned for the previous frame's descriptors.
+    entities: Vec<Entity>,
+
+    /// Per-descriptor materials created for the previous frame.
+    owned_materials: Vec<Handle<StandardMaterial>>,
+
+    /// Per-descriptor dynamic meshes created for the previous frame.
+    owned_meshes: Vec<Handle<Mesh>>,
+}
+
+/// One spawned effect entity and its per-frame owned assets.
+struct SpawnedEffect {
+    /// Spawned ECS entity.
+    entity: Entity,
+
+    /// Material created for this descriptor.
+    material: Handle<StandardMaterial>,
+
+    /// Dynamic mesh created for a tracer ribbon when required.
+    mesh: Option<Handle<Mesh>>,
+}
+
+/// Rebuilds visible combat effect entities from gameplay descriptors.
+pub(crate) fn update_combat_effects(
+    gameplay: Option<Res<ViewerGameplay>>,
+    art: Option<Res<EffectArtHandles>>,
+    mut visuals: ResMut<CombatEffectVisuals>,
+    cameras: Query<&Transform, With<Camera3d>>,
+    mut assets: EffectDrawContext<'_, '_>,
+) {
+    let _span = tracing::trace_span!("host_combat_effects").entered();
+    let camera_rotation = active_camera_rotation(gameplay.as_deref(), &cameras);
+    let descriptors = gameplay
+        .as_deref()
+        .map_or_else(Vec::new, |gameplay| gameplay.session.effect_descriptors());
+    let entities = std::mem::take(&mut visuals.entities);
+    let materials = std::mem::take(&mut visuals.owned_materials);
+    let meshes = std::mem::take(&mut visuals.owned_meshes);
+
+    despawn_visuals(&mut assets, entities, materials, meshes);
+    ensure_visual_assets(&mut visuals, &mut assets);
+
+    let Some(quad_mesh) = visuals.quad_mesh.clone() else {
+        return;
+    };
+    let Some(fallback_image) = art.as_deref().and_then(|art| art.fallback_image.clone()) else {
+        return;
+    };
+    let mut entities = Vec::with_capacity(descriptors.len());
+    let mut owned_materials = Vec::with_capacity(descriptors.len());
+    let mut owned_meshes = Vec::new();
+
+    for descriptor in descriptors {
+        let Some(parts) = build_effect_parts(
+            descriptor,
+            art.as_deref(),
+            camera_rotation,
+            fallback_image.clone(),
+        ) else {
+            continue;
+        };
+        let Some(spawned) = spawn_effect(&mut assets, &quad_mesh, parts) else {
+            continue;
+        };
+
+        entities.push(spawned.entity);
+        owned_materials.push(spawned.material);
+
+        if let Some(mesh) = spawned.mesh {
+            owned_meshes.push(mesh);
+        }
+    }
+
+    visuals.entities = entities;
+    visuals.owned_materials = owned_materials;
+    visuals.owned_meshes = owned_meshes;
+}
+
+/// Returns the active camera rotation from gameplay or the viewer camera query.
+fn active_camera_rotation(
+    gameplay: Option<&ViewerGameplay>,
+    cameras: &Query<&Transform, With<Camera3d>>,
+) -> Quat {
+    if let Some(gameplay) = gameplay
+        && !gameplay.free_fly
+    {
+        return gameplay.render_camera().transform.rotation;
+    }
+
+    cameras
+        .iter()
+        .next()
+        .map_or(Quat::IDENTITY, |transform| transform.rotation)
+}
+
+/// Removes entities and owned assets from the previous frame.
+fn despawn_visuals(
+    assets: &mut EffectDrawContext<'_, '_>,
+    entities: Vec<Entity>,
+    materials: Vec<Handle<StandardMaterial>>,
+    meshes: Vec<Handle<Mesh>>,
+) {
+    for entity in entities {
+        assets.commands.entity(entity).despawn();
+    }
+
+    for material in materials {
+        assets.materials.remove(&material);
+    }
+
+    for mesh in meshes {
+        assets.meshes.remove(&mesh);
+    }
+}
+
+/// Ensures shared quad and fallback image assets exist.
+fn ensure_visual_assets(visuals: &mut CombatEffectVisuals, assets: &mut EffectDrawContext<'_, '_>) {
+    if visuals.quad_mesh.is_none() {
+        visuals.quad_mesh = Some(assets.meshes.add(unit_quad_mesh()));
+    }
+}
+
+/// Creates one effect entity from built descriptor parts.
+fn spawn_effect(
+    assets: &mut EffectDrawContext<'_, '_>,
+    quad_mesh: &Handle<Mesh>,
+    parts: EffectParts,
+) -> Option<SpawnedEffect> {
+    let (mesh, owned_mesh) = if let Some(mesh) = parts.mesh {
+        let handle = assets.meshes.add(mesh);
+
+        (handle.clone(), Some(handle))
+    } else {
+        (quad_mesh.clone(), None)
+    };
+    let material = assets.materials.add(parts.material);
+    let entity = assets
+        .commands
+        .spawn((
+            Mesh3d(mesh),
+            MeshMaterial3d(material.clone()),
+            parts.transform,
+            Visibility::default(),
+        ))
+        .id();
+
+    Some(SpawnedEffect {
+        entity,
+        material,
+        mesh: owned_mesh,
+    })
+}

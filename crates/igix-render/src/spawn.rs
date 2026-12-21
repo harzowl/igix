@@ -15,12 +15,14 @@ use igix_world::TerrainPass;
 
 use crate::camera::CameraSnapshot;
 use crate::dynamic::spawn_dynamic_scene;
+use crate::effect_art::{EffectArtHandles, EffectDecalHandle, EffectSpriteHandles};
 use crate::material::{
     CloudMaterial, ModelMaterial, SkyDomeMaterial, TerrainAdditiveMaterial, TerrainBaseMaterial,
     TerrainFog, TerrainLightmapMaterial, TerrainUniform,
 };
 use crate::model_spawn::{spawn_model_batches, spawn_view_model};
 use crate::presentation::spawn_presentation_models;
+use crate::scene::EffectArtImagePlan;
 use crate::scene::{
     CloudLayerPlan, RenderSceneData, SkyPlan, TerrainDrawPlan, initial_cloud_uniform,
 };
@@ -94,6 +96,10 @@ pub(crate) fn spawn_scene(mut scene: ResMut<RenderSceneData>, mut context: Spawn
     context.cloud_handles.handles.clear();
 
     let image_handles = add_images(&mut context.images, assets.images);
+
+    let effect_art_handles = build_effect_art_handles(&scene.plan.effect_art, &image_handles);
+    context.commands.insert_resource(effect_art_handles);
+
     let model_meshes = add_meshes(&mut context.meshes, assets.model_meshes);
     let terrain_meshes = add_meshes(&mut context.meshes, assets.terrain_meshes);
     let dome_mesh = context.meshes.add(assets.sky_dome_mesh);
@@ -143,6 +149,45 @@ pub(crate) fn spawn_scene(mut scene: ResMut<RenderSceneData>, mut context: Spawn
 /// Adds all display-space image assets and returns handles in table order.
 fn add_images(images: &mut Assets<Image>, assets: Vec<Image>) -> Vec<Handle<Image>> {
     assets.into_iter().map(|image| images.add(image)).collect()
+}
+
+/// Builds uploaded effect art handles from the scene plan and image table.
+fn build_effect_art_handles(
+    plan: &EffectArtImagePlan,
+    images: &[Handle<Image>],
+) -> EffectArtHandles {
+    let sprites = plan
+        .sprites
+        .iter()
+        .filter_map(|sprite| {
+            let image = images.get(sprite.image_index)?.clone();
+
+            Some(EffectSpriteHandles {
+                file_name: sprite.file_name.clone(),
+                image,
+                frames: sprite.frames.clone(),
+            })
+        })
+        .collect();
+    let decals = plan
+        .decals
+        .iter()
+        .filter_map(|decal| {
+            Some(EffectDecalHandle {
+                name: decal.name.clone(),
+                image: images.get(decal.image_index)?.clone(),
+            })
+        })
+        .collect();
+    let snow = plan.snow.and_then(|index| images.get(index).cloned());
+    let fallback_image = images.first().cloned();
+
+    EffectArtHandles {
+        sprites,
+        decals,
+        snow,
+        fallback_image,
+    }
 }
 
 /// Adds all CPU meshes to the mesh asset collection in source order.
