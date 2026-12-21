@@ -245,8 +245,7 @@ pub(crate) fn headless_app(scene: RenderSceneData) -> App {
     app.init_resource::<Assets<TerrainLightmapMaterial>>();
     app.init_resource::<Assets<SkyDomeMaterial>>();
     app.init_resource::<Assets<CloudMaterial>>();
-    app.init_resource::<CameraTracking>();
-    app.init_resource::<CloudMaterialHandles>();
+    crate::plugin::init_runtime_resources(&mut app);
     app.add_systems(Startup, spawn_scene);
 
     app

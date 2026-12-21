@@ -6,7 +6,7 @@ use crate::flow::{MissionFlowRuntime, MissionObjectEvent};
 use crate::mission::GameplayTaskRecord;
 use crate::tests::gameplay_fields::{
     gameplay_bool as bool_field, gameplay_expression as expression, gameplay_float as float_field,
-    gameplay_record as record, gameplay_text as text_field,
+    gameplay_int as int_field, gameplay_record as record, gameplay_text as text_field,
 };
 use crate::tests::object_defaults::scamera_task_fields;
 use crate::tests::object_support::runtime_from;
@@ -19,6 +19,7 @@ fn object_tasks_a() -> Vec<GameplayTaskRecord> {
             vec![
                 expression("Run", "external.run"),
                 bool_field("Initial run", false),
+                int_field("TargetID", -1),
             ],
         ),
         record(

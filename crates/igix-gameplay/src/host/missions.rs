@@ -78,6 +78,7 @@ impl GameplaySession {
         self.ai = setup.ai;
         self.ai_scripts = setup.ai_scripts;
         self.guard_spawns.clear();
+        self.last_cutscene_deletions = 0;
         self.reset_transient_runtime();
         self.spawn_position = spawn_position;
         self.spawn_yaw = spawn_yaw;

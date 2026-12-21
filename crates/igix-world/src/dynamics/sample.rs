@@ -142,6 +142,10 @@ impl SceneDynamics {
                 PlacementBehavior::Turret { behavior } => {
                     Some(sample_turret(placement, behavior, viewer))
                 }
+                PlacementBehavior::Scripted => Some(placement_update(
+                    placement.placement_index,
+                    placement.initial,
+                )),
                 PlacementBehavior::Train
                 | PlacementBehavior::Attachment { .. }
                 | PlacementBehavior::CharacterWeapon { .. } => None,

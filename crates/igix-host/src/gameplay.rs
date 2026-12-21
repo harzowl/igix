@@ -8,7 +8,11 @@ use igix_core::RenderPosition;
 use igix_gameplay::GameplaySession;
 use igix_gameplay::flow::{CutsceneCameraPose, MissionFlowOutcome};
 use igix_gameplay::player::{CameraPose, CollisionWorld, PlayerInput, WorldVector};
-use igix_render::{DynamicTaskPoses, camera_transform, camera_transform_from_basis};
+use igix_render::{
+    AnimTaskOverrideInput, DynamicObjectOverrides, DynamicTaskOverrides, DynamicTaskPoses,
+    ObjectPlacementOverride, camera_transform, camera_transform_from_basis,
+};
+use igix_world::SceneRotation;
 
 use crate::pause::PauseMenuState;
 use crate::runtime::ViewerState;
@@ -265,6 +269,75 @@ pub(crate) fn update_gameplay(
             .advance(time.delta_secs_f64(), &input, &[], &gameplay.collision);
         gameplay.refresh_status();
     });
+}
+
+/// Publishes animated task parameter streams to the renderer each frame.
+pub(crate) fn sync_anim_task_overrides(
+    gameplay: Option<Res<ViewerGameplay>>,
+    mut overrides: ResMut<DynamicTaskOverrides>,
+) {
+    let Some(gameplay) = gameplay else {
+        overrides.replace(Vec::new());
+
+        return;
+    };
+
+    let inputs = gameplay
+        .session
+        .anim_task_drives()
+        .into_iter()
+        .filter_map(|drive| {
+            let raw_task_index = drive.target_raw_task_index?;
+
+            Some(AnimTaskOverrideInput {
+                raw_task_index,
+                running: drive.running,
+                parameters: drive.parameters,
+            })
+        })
+        .collect();
+
+    overrides.replace(inputs);
+}
+
+/// Publishes scripted door, elevator and visibility overrides to the renderer.
+pub(crate) fn sync_object_overrides(
+    gameplay: Option<Res<ViewerGameplay>>,
+    mut overrides: ResMut<DynamicObjectOverrides>,
+) {
+    let Some(gameplay) = gameplay else {
+        overrides.replace(Vec::new(), Vec::new());
+
+        return;
+    };
+
+    let poses = gameplay
+        .session
+        .scripted_object_poses()
+        .into_iter()
+        .map(|pose| ObjectPlacementOverride {
+            raw_task_index: pose.raw_task_index,
+            position: RenderPosition {
+                x: pose.position.x as f32,
+                y: pose.position.y as f32,
+                z: pose.position.z as f32,
+            },
+            rotation: SceneRotation::from_raw_euler_degrees(
+                pose.orientation.first.to_degrees(),
+                pose.orientation.second.to_degrees(),
+                pose.orientation.third.to_degrees(),
+            ),
+        })
+        .collect();
+    let hidden = gameplay
+        .session
+        .object_visibilities()
+        .into_iter()
+        .filter(|visibility| !visibility.visible)
+        .map(|visibility| visibility.raw_task_index)
+        .collect();
+
+    overrides.replace(poses, hidden);
 }
 
 /// Copies renderer-published dynamic task positions into the gameplay flow runtime.

@@ -152,6 +152,8 @@ impl MissionFlowRuntime {
             )?;
         }
 
+        runtime.bind_anim_task_targets(&projected.tasks);
+
         Ok(runtime)
     }
 

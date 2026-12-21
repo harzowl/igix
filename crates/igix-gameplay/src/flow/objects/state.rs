@@ -8,8 +8,8 @@ use crate::mission::{GameplayTaskRecord, task_state};
 use super::super::state::FlowTask;
 use super::init::missing_field;
 use super::{
-    area::AreaState, audio::ConditionalSoundState, elevator::ElevatorState,
-    guard::GuardGeneratorState,
+    anim::AnimTaskState, area::AreaState, audio::ConditionalSoundState, door::DoorState,
+    elevator::ElevatorState, guard::GuardGeneratorState,
 };
 use super::{presentation::ObjectPresentation, scamera::ScameraState, status::StatusMessageState};
 
@@ -57,10 +57,22 @@ pub(in crate::flow) enum ObjectBehavior {
     #[default]
     None,
 
+    /// Scripted keyframe parameter stream targeting a linked task.
+    AnimTask {
+        /// Decoded stream and linked target state.
+        state: AnimTaskState,
+    },
+
     /// Script-driven conditional sound playback state.
     ConditionalSound {
         /// Loaded sound fields and playback latch state.
         state: ConditionalSoundState,
+    },
+
+    /// Loaded door placement and authored motion fields.
+    Door {
+        /// Door geometry and open-pose calculation state.
+        state: DoorState,
     },
 
     /// Loaded oriented volume and criteria state.

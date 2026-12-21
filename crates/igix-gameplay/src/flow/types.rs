@@ -146,6 +146,28 @@ pub struct FlowHudState {
     pub timers: Vec<FlowTimer>,
 }
 
+/// Current `AnimTask` parameter stream snapshot for a linked target task.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AnimTaskDrive {
+    /// Script task id of the owning `AnimTask`.
+    pub anim_task_id: i32,
+
+    /// Linked target task id from the `TargetID` field.
+    pub target_task_id: i32,
+
+    /// Raw mission task index of the linked target, when resolved.
+    pub target_raw_task_index: Option<usize>,
+
+    /// Whether the task `Run` condition currently latches true.
+    pub running: bool,
+
+    /// Processed 30 Hz task tick count.
+    pub tick: i64,
+
+    /// Current 32-slot parameter block indexed by `AnimData` parameter code.
+    pub parameters: Vec<f32>,
+}
+
 /// Current `ConditionalSound` condition latch and sound playback state.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ConditionalSoundDrive {
@@ -283,6 +305,43 @@ pub struct CutsceneCameraPose {
     pub camera_keyframe_index: usize,
 }
 
+/// Script-driven absolute render-local pose for one mission object placement.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ScriptedObjectPose {
+    /// Raw mission task index owning the placement.
+    pub raw_task_index: usize,
+
+    /// Script task id of the object.
+    pub task_id: i32,
+
+    /// Render-local object placement position.
+    pub position: WorldVector,
+
+    /// Raw-axis Euler orientation angles in radians.
+    pub orientation: OrientationAngles,
+}
+
+/// Script-driven visibility state for one manifest-style object task.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ObjectVisibility {
+    /// Raw mission task index owning the object.
+    pub raw_task_index: usize,
+
+    /// Canonical task type owning the visibility state.
+    pub task_type: igix_mission::TaskType,
+
+    /// Whether the object or overlay is currently visible or enabled.
+    pub visible: bool,
+}
+
+impl ObjectVisibility {
+    /// Reports whether this visibility state belongs to the binocular overlay holder.
+    #[must_use]
+    pub fn is_binocular_overlay(&self) -> bool {
+        self.task_type == igix_mission::TaskType::BinocularOverlayHolder
+    }
+}
+
 /// Render-local elevator transform and floor state at one mission tick.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ElevatorPose {
@@ -349,6 +408,12 @@ pub enum MissionObjectEvent {
 
         /// Settled floor index.
         floor: i32,
+    },
+
+    /// An explodable object reached its detonated state.
+    ExplodeObjectExploded {
+        /// Script task id of the explodable object.
+        task_id: i32,
     },
 
     /// An alarm-control task changed its active alarm state.

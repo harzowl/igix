@@ -13,11 +13,13 @@
 
 mod camera;
 mod dynamic;
+mod dynamic_apply;
 mod fog;
 mod image;
 mod material;
 mod mesh;
 mod model_spawn;
+mod object_override;
 mod plugin;
 mod presentation;
 mod scene;
@@ -25,6 +27,7 @@ mod shader;
 mod spawn;
 mod sprite_runtime;
 mod systems;
+mod task_override;
 mod task_pose;
 mod terrain_draw;
 mod terrain_fingerprint;
@@ -40,7 +43,9 @@ pub use camera::{
     spawn_camera_transform,
 };
 pub use dynamic::CharacterAnimationSelection;
+pub use object_override::{DynamicObjectOverrides, ObjectPlacementOverride};
 pub use plugin::StaticRenderPlugin;
 pub use scene::{HudIconImage, HudSpriteImages, RenderSceneData, RenderStats};
 pub use systems::{PresentationVariant, ViewModelWeapon};
+pub use task_override::{AnimTaskOverrideInput, DynamicTaskOverrides};
 pub use task_pose::{DynamicTaskPose, DynamicTaskPoses};

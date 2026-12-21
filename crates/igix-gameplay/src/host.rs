@@ -141,6 +141,9 @@ pub struct GameplaySession {
     /// Loaded mission switch and stationary-gun targets for AI task actions.
     ai_task_targets: ai_tasks::AiTaskTargets,
 
+    /// Last observed `Game_CutsceneDelete` request serial.
+    last_cutscene_deletions: u64,
+
     /// Loaded optional mission sound definition catalog.
     mission_sounds: Option<SoundCatalog>,
 
@@ -206,6 +209,7 @@ impl GameplaySession {
             player_missiles: Vec::new(),
             pickups,
             ai_task_targets: setup.ai_task_targets,
+            last_cutscene_deletions: 0,
             mission_sounds,
             sound_bank,
         })
@@ -363,6 +367,7 @@ impl GameplaySession {
     /// Restarts flow, player, effects and AI scripts from mission start.
     pub fn retry(&mut self) {
         self.flow.restart();
+        self.last_cutscene_deletions = 0;
 
         self.player = PlayerController::new(self.spawn_position, self.spawn_yaw);
         self.reset_transient_runtime();

@@ -2,13 +2,22 @@
 
 use crate::definitions::{SoundBase, SoundOffset, SoundPlaybackSpec};
 use crate::error::GameplayError;
-use crate::flow::{ConditionalSoundDrive, CutsceneCameraPose, MissionFlowOutcome};
+use crate::flow::{
+    AnimTaskDrive, ConditionalSoundDrive, CutsceneCameraPose, MissionFlowOutcome, ObjectVisibility,
+    ScriptedObjectPose,
+};
 use crate::player::{CameraPose, CollisionWorld, PlayerHud, WorldVector};
 use crate::sound::SoundPlaybackRequest;
 
 use super::GameplaySession;
 
 impl GameplaySession {
+    /// Returns current `AnimTask` parameter-stream snapshots.
+    #[must_use]
+    pub fn anim_task_drives(&self) -> Vec<AnimTaskDrive> {
+        self.flow.anim_task_drives()
+    }
+
     /// Returns active resolved conditional sound playback requests.
     /// Returns current conditional sound condition latches and configurations.
     #[must_use]
@@ -181,6 +190,27 @@ impl GameplaySession {
     #[must_use]
     pub fn sfx_volume(&self) -> f64 {
         self.flow.sfx_volume()
+    }
+
+    /// Returns current scripted door and elevator poses.
+    #[must_use]
+    pub fn scripted_object_poses(&self) -> Vec<ScriptedObjectPose> {
+        self.flow.scripted_object_poses()
+    }
+
+    /// Returns current script-driven object and overlay visibility states.
+    #[must_use]
+    pub fn object_visibilities(&self) -> Vec<ObjectVisibility> {
+        self.flow.object_visibilities()
+    }
+
+    /// Reports whether the scripted binocular overlay holder is visible.
+    #[must_use]
+    pub fn binocular_overlay_visible(&self) -> bool {
+        self.flow
+            .object_visibilities()
+            .into_iter()
+            .any(|visibility| visibility.is_binocular_overlay() && visibility.visible)
     }
 
     /// Returns the player HUD snapshot.

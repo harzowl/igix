@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use bevy::asset::Assets;
+use bevy::ecs::system::SystemParam;
 use bevy::image::Image;
 use bevy::mesh::Mesh;
 use bevy::prelude::{
@@ -17,10 +18,12 @@ use igix_world::{
 
 use crate::camera::CameraSnapshot;
 use crate::material::ModelMaterial;
+use crate::object_override::DynamicObjectOverrides;
 use crate::scene::{DynamicPlacementPlan, RenderSceneData, ScenePlan};
 use crate::spawn::SpawnContext;
 use crate::sprite_runtime::SpriteBatchInit;
 use crate::systems::{CameraTracking, ObjectCullBound, object_is_visible};
+use crate::task_override::{AnimTaskDriverSet, DynamicTaskOverrides};
 use crate::task_pose::{DynamicTaskPoses, publish_task_poses};
 
 /// Marker linking one spawned batch entity to its dynamic placement.
@@ -72,30 +75,109 @@ pub(crate) struct DynamicRenderState {
 
     /// Raw mission task index keyed by dynamic placement index.
     pub placement_tasks: HashMap<usize, usize>,
+
+    /// Integrated scripted pose state keyed by raw target task index.
+    anim_drivers: AnimTaskDriverSet,
+}
+
+/// ECS query covering every spawned dynamic placement batch entity.
+pub(crate) type DynamicSectionQuery<'w, 's> = Query<
+    'w,
+    's,
+    (
+        &'static DynamicSectionLink,
+        &'static Mesh3d,
+        &'static mut Transform,
+        &'static mut ObjectCullBound,
+        Option<&'static CharacterAnimationSelection>,
+        &'static mut Visibility,
+    ),
+>;
+
+/// Frame inputs bundled for the dynamic scene update system.
+#[derive(SystemParam)]
+pub(crate) struct DynamicFrameInputs<'w> {
+    /// Real frame clock.
+    time: Res<'w, Time>,
+
+    /// Renderer-published dynamic task poses.
+    task_poses: ResMut<'w, DynamicTaskPoses>,
+
+    /// Scripted AnimTask parameter overrides.
+    task_overrides: Res<'w, DynamicTaskOverrides>,
+
+    /// Scripted object pose and visibility overrides.
+    object_overrides: Res<'w, DynamicObjectOverrides>,
+
+    /// Camera tracking snapshot for visibility sampling.
+    tracking: Res<'w, CameraTracking>,
 }
 
 /// Advances dynamic time, samples transforms/poses and updates spawned entities.
 pub(crate) fn update_dynamic_scene(
-    time: Res<Time>,
+    mut inputs: DynamicFrameInputs<'_>,
     mut state: ResMut<DynamicRenderState>,
-    mut task_poses: ResMut<DynamicTaskPoses>,
-    tracking: Res<CameraTracking>,
     mut overrides: Local<HashMap<usize, CharacterOverride>>,
-    mut sections: Query<(
-        &DynamicSectionLink,
-        &Mesh3d,
-        &mut Transform,
-        &mut ObjectCullBound,
-        Option<&CharacterAnimationSelection>,
-    )>,
+    mut sections: DynamicSectionQuery,
     mut meshes: ResMut<Assets<Mesh>>,
 ) {
     let _span = tracing::trace_span!("dynamic_scene_update").entered();
-    advance_dynamic_clock(&mut state, time.delta_secs());
+    advance_dynamic_clock(&mut state, inputs.time.delta_secs());
+    collect_character_overrides(&sections, &mut overrides);
 
+    let mut updates = {
+        let _span = tracing::trace_span!("dynamic_sample").entered();
+
+        sample_dynamic_updates(
+            &state.dynamics,
+            &state.bounds,
+            state.time_seconds,
+            &inputs.tracking.snapshot,
+            &overrides,
+        )
+    };
+    let delta_seconds = inputs.time.delta_secs();
+    let hidden_indices;
+
+    {
+        let DynamicRenderState {
+            dynamics,
+            anim_drivers,
+            ..
+        } = &mut *state;
+
+        anim_drivers.apply(
+            &mut updates,
+            dynamics,
+            inputs.task_overrides.inputs(),
+            delta_seconds,
+        );
+        inputs.object_overrides.apply_poses(&mut updates, dynamics);
+        hidden_indices = inputs.object_overrides.hidden_placement_indices(dynamics);
+    }
+
+    publish_task_poses(&updates, &state.placement_tasks, &mut inputs.task_poses);
+
+    {
+        let _span = tracing::trace_span!("dynamic_apply").entered();
+
+        crate::dynamic_apply::apply_dynamic_updates(
+            &updates,
+            &hidden_indices,
+            &mut sections,
+            &mut meshes,
+        );
+    }
+}
+
+/// Collects character animation selection overrides from spawned batch entities.
+fn collect_character_overrides(
+    sections: &DynamicSectionQuery<'_, '_>,
+    overrides: &mut HashMap<usize, CharacterOverride>,
+) {
     overrides.clear();
 
-    for (link, _, _, _, selection) in sections.iter() {
+    for (link, _, _, _, selection, _) in sections.iter() {
         if let Some(selection) = selection {
             let override_state = overrides.entry(link.placement_index).or_default();
 
@@ -103,26 +185,6 @@ pub(crate) fn update_dynamic_scene(
             override_state.translation = selection.translation;
             override_state.facing = selection.facing;
         }
-    }
-
-    let updates = {
-        let _span = tracing::trace_span!("dynamic_sample").entered();
-
-        sample_dynamic_updates(
-            &state.dynamics,
-            &state.bounds,
-            state.time_seconds,
-            &tracking.snapshot,
-            &overrides,
-        )
-    };
-
-    publish_task_poses(&updates, &state.placement_tasks, &mut task_poses);
-
-    {
-        let _span = tracing::trace_span!("dynamic_apply").entered();
-
-        apply_dynamic_updates(&updates, &mut sections, &mut meshes);
     }
 }
 
@@ -171,105 +233,6 @@ fn advance_dynamic_clock(state: &mut DynamicRenderState, delta: f32) {
     }
 }
 
-/// Applies sampled transforms and posed vertices to matching spawned entities.
-fn apply_dynamic_updates(
-    updates: &[DynamicPlacementUpdate],
-    sections: &mut Query<(
-        &DynamicSectionLink,
-        &Mesh3d,
-        &mut Transform,
-        &mut ObjectCullBound,
-        Option<&CharacterAnimationSelection>,
-    )>,
-    meshes: &mut Assets<Mesh>,
-) {
-    for (link, mesh, mut transform, mut bound, _) in sections.iter_mut() {
-        let Ok(index) =
-            updates.binary_search_by_key(&link.placement_index, |update| update.placement_index)
-        else {
-            continue;
-        };
-
-        apply_link_update(
-            link,
-            mesh,
-            &mut transform,
-            &mut bound,
-            &updates[index],
-            meshes,
-        );
-    }
-}
-
-/// Applies one placement update to one spawned batch entity.
-fn apply_link_update(
-    link: &DynamicSectionLink,
-    mesh: &Mesh3d,
-    transform: &mut Transform,
-    bound: &mut ObjectCullBound,
-    update: &DynamicPlacementUpdate,
-    meshes: &mut Assets<Mesh>,
-) {
-    let next_transform = bevy_transform(update.transform);
-
-    if *transform != next_transform {
-        *transform = next_transform;
-    }
-
-    let center = transform.transform_point(link.local_center);
-
-    if bound.center != center || bound.radius != link.local_radius {
-        bound.center = center;
-        bound.radius = link.local_radius;
-    }
-
-    update_mesh_geometry(link, mesh, update, meshes);
-}
-
-/// Replaces one animated batch mesh's posed position and normal attributes.
-fn update_mesh_geometry(
-    link: &DynamicSectionLink,
-    mesh: &Mesh3d,
-    update: &DynamicPlacementUpdate,
-    meshes: &mut Assets<Mesh>,
-) {
-    if update.sections.is_empty() && update.section_normals.is_empty() {
-        return;
-    }
-
-    let Some(mut mesh) = meshes.get_mut(&mesh.0) else {
-        return;
-    };
-    let mut positions = Vec::new();
-    let mut tangents = Vec::new();
-
-    for &section_index in &link.section_indices {
-        if let Some(section) = update.sections.get(section_index) {
-            positions.extend(
-                section
-                    .iter()
-                    .map(|position| [position.x, position.y, position.z]),
-            );
-        }
-
-        if let Some(section) = update.section_normals.get(section_index) {
-            tangents.extend(
-                section
-                    .iter()
-                    .map(|normal| [normal.x, normal.y, normal.z, 0.0]),
-            );
-        }
-    }
-
-    if !positions.is_empty() {
-        mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, positions);
-    }
-
-    if !tangents.is_empty() {
-        mesh.insert_attribute(Mesh::ATTRIBUTE_TANGENT, tangents);
-    }
-}
-
 /// Spawns dynamic placement batches and inserts their runtime update state.
 pub(crate) fn spawn_dynamic_scene(
     context: &mut SpawnContext<'_, '_>,
@@ -299,6 +262,7 @@ pub(crate) fn spawn_dynamic_scene(
         time_seconds: 0.0,
         bounds,
         placement_tasks,
+        anim_drivers: AnimTaskDriverSet::default(),
     });
     context
         .commands

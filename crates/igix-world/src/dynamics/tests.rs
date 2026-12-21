@@ -22,6 +22,8 @@ fn position(x: f32, y: f32, z: f32) -> RenderPosition {
 fn placement(index: usize, x: f32, z: f32, behavior: PlacementBehavior) -> DynamicPlacement {
     DynamicPlacement {
         placement_index: index,
+        raw_task_index: index,
+        kind: crate::model::PlacementKind::RigidObject,
         initial: SceneTransform {
             translation: position(x, 0.0, z),
             rotation: SceneRotation::identity(),

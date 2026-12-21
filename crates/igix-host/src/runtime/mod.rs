@@ -41,6 +41,8 @@ impl Plugin for ViewerPlugin {
                 crate::pause::handle_pause_input,
                 crate::gameplay::update_gameplay,
                 crate::audio::update_gameplay_audio,
+                crate::gameplay::sync_anim_task_overrides,
+                crate::gameplay::sync_object_overrides,
                 crate::cutscene_filter::update_cutscene_filter_material,
                 crate::cutscene_overlay::update_cutscene_overlay,
                 crate::cutscene_overlay::update_cutscene_band_label,

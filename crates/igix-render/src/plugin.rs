@@ -43,9 +43,7 @@ impl Plugin for StaticRenderPlugin {
         embedded_asset!(app, "shaders/sky_dome.wgsl");
         embedded_asset!(app, "shaders/cloud.wgsl");
 
-        app.init_resource::<CameraTracking>();
-        app.init_resource::<CloudMaterialHandles>();
-        app.init_resource::<DynamicRenderState>();
+        init_runtime_resources(app);
         app.add_plugins((
             MaterialPlugin::<ModelMaterial>::default(),
             MaterialPlugin::<TerrainBaseMaterial>::default(),
@@ -120,4 +118,13 @@ fn force_display_space_compositing(mut views: Query<&mut ResolvedCompositingSpac
     for mut view in &mut views {
         view.0 = Some(bevy::camera::CompositingSpace::Srgb);
     }
+}
+
+/// Initializes dynamic-scene resources shared by the plugin and headless tests.
+pub(crate) fn init_runtime_resources(app: &mut bevy::prelude::App) {
+    app.init_resource::<CameraTracking>();
+    app.init_resource::<crate::task_override::DynamicTaskOverrides>();
+    app.init_resource::<crate::object_override::DynamicObjectOverrides>();
+    app.init_resource::<CloudMaterialHandles>();
+    app.init_resource::<DynamicRenderState>();
 }
