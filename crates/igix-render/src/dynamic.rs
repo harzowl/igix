@@ -32,6 +32,9 @@ pub(crate) struct DynamicSectionLink {
     /// Index into `WorldScene::placements`.
     pub placement_index: usize,
 
+    /// Raw mission task index owning this placement.
+    pub raw_task_index: usize,
+
     /// Runtime model section indices concatenated into this batch.
     pub section_indices: Vec<usize>,
 
@@ -340,6 +343,7 @@ fn spawn_placement_batches(
                 },
                 DynamicSectionLink {
                     placement_index: placement.placement_index,
+                    raw_task_index: placement.raw_task_index,
                     section_indices: batch.section_indices.clone(),
                     local_center: placement.local_center,
                     local_radius: placement.local_radius,

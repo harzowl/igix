@@ -326,13 +326,7 @@ pub(crate) fn sync_object_overrides(
             ),
         })
         .collect();
-    let hidden = gameplay
-        .session
-        .object_visibilities()
-        .into_iter()
-        .filter(|visibility| !visibility.visible)
-        .map(|visibility| visibility.raw_task_index)
-        .collect();
+    let hidden = gameplay.session.hidden_raw_tasks();
 
     overrides.replace(poses, hidden);
 }

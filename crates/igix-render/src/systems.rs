@@ -6,7 +6,9 @@ use bevy::prelude::{
 };
 
 use crate::camera::CameraSnapshot;
+use crate::dynamic::DynamicSectionLink;
 use crate::material::CloudMaterial;
+use crate::object_override::DynamicObjectOverrides;
 
 /// Tracks the active perspective camera snapshot for material and sky updates.
 #[derive(Resource, Debug, Clone)]
@@ -88,17 +90,22 @@ const MIN_OBJECT_SCREEN_RADIUS_FRACTION: f32 = 0.025;
 /// Culls model placement roots outside the frustum or below the minimum screen size.
 pub(crate) fn cull_model_objects(
     tracking: Res<CameraTracking>,
+    hidden: Res<DynamicObjectOverrides>,
     mut objects: Query<(
         &ObjectCullBound,
         Option<&PresentationVariant>,
+        Option<&DynamicSectionLink>,
         &mut Visibility,
     )>,
 ) {
     let _span = tracing::trace_span!("render_cull_objects").entered();
     let camera = &tracking.snapshot;
 
-    for (bound, variant, mut visibility) in &mut objects {
-        let selected = variant.is_none_or(|variant| variant.active);
+    for (bound, variant, section, mut visibility) in &mut objects {
+        let selected = variant.is_none_or(|variant| {
+            variant.active && !hidden.hidden_tasks().contains(&variant.raw_task_index)
+        }) && section
+            .is_none_or(|section| !hidden.hidden_tasks().contains(&section.raw_task_index));
         let target = if selected && object_is_visible(bound, camera) {
             Visibility::Visible
         } else {

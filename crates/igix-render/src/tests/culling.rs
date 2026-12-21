@@ -3,6 +3,8 @@ use bevy::math::Vec3;
 use bevy::prelude::{App, Update, Visibility};
 
 use crate::camera::CameraSnapshot;
+use crate::dynamic::DynamicSectionLink;
+use crate::object_override::DynamicObjectOverrides;
 use crate::systems::{
     CameraTracking, ObjectCullBound, PresentationVariant, cull_model_objects, object_is_visible,
 };
@@ -43,37 +45,43 @@ fn object_culling_rejects_behind_outside_and_tiny_distant_bounds() {
     assert!(object_is_visible(&bound((0.0, 0.0, 0.0), 1.0), &camera));
 }
 
-#[test]
-fn inactive_presentation_variant_stays_hidden_even_when_visible_to_camera() {
+/// Builds one culling test app with the required resources.
+fn culling_app() -> App {
     let mut app = App::new();
 
     app.init_resource::<CameraTracking>();
+    app.init_resource::<DynamicObjectOverrides>();
     app.add_systems(Update, cull_model_objects);
 
-    let visible = app
-        .world_mut()
+    app
+}
+
+/// Spawns one culled presentation variant entity for the supplied raw task.
+fn spawn_variant(
+    app: &mut App,
+    raw_task_index: usize,
+    model_name: &str,
+    active: bool,
+    visibility: Visibility,
+) -> bevy::prelude::Entity {
+    app.world_mut()
         .spawn((
             bound((0.0, 0.0, -10.0), 1.0),
-            Visibility::Hidden,
+            visibility,
             PresentationVariant {
-                raw_task_index: 1,
-                model_name: "on".to_owned(),
-                active: true,
+                raw_task_index,
+                model_name: model_name.to_owned(),
+                active,
             },
         ))
-        .id();
-    let hidden = app
-        .world_mut()
-        .spawn((
-            bound((0.0, 0.0, -10.0), 1.0),
-            Visibility::Visible,
-            PresentationVariant {
-                raw_task_index: 1,
-                model_name: "off".to_owned(),
-                active: false,
-            },
-        ))
-        .id();
+        .id()
+}
+
+#[test]
+fn inactive_presentation_variant_stays_hidden_even_when_visible_to_camera() {
+    let mut app = culling_app();
+    let visible = spawn_variant(&mut app, 1, "on", true, Visibility::Hidden);
+    let hidden = spawn_variant(&mut app, 1, "off", false, Visibility::Visible);
 
     app.update();
 
@@ -83,6 +91,55 @@ fn inactive_presentation_variant_stays_hidden_even_when_visible_to_camera() {
     );
     assert_eq!(
         *app.world().get::<Visibility>(hidden).expect("hidden"),
+        Visibility::Hidden
+    );
+}
+
+#[test]
+fn disabled_container_task_hides_active_presentation_variant() {
+    let mut app = culling_app();
+    let hidden = spawn_variant(&mut app, 2, "on", true, Visibility::Visible);
+
+    app.world_mut()
+        .resource_mut::<DynamicObjectOverrides>()
+        .replace(Vec::new(), vec![2]);
+    app.update();
+
+    assert_eq!(
+        *app.world()
+            .get::<Visibility>(hidden)
+            .expect("container hidden"),
+        Visibility::Hidden
+    );
+}
+
+#[test]
+fn disabled_container_task_hides_dynamic_section_entity() {
+    let mut app = culling_app();
+    let hidden = app
+        .world_mut()
+        .spawn((
+            bound((0.0, 0.0, -10.0), 1.0),
+            Visibility::Visible,
+            DynamicSectionLink {
+                placement_index: 0,
+                raw_task_index: 3,
+                section_indices: vec![0],
+                local_center: Vec3::ZERO,
+                local_radius: 1.0,
+            },
+        ))
+        .id();
+
+    app.world_mut()
+        .resource_mut::<DynamicObjectOverrides>()
+        .replace(Vec::new(), vec![3]);
+    app.update();
+
+    assert_eq!(
+        *app.world()
+            .get::<Visibility>(hidden)
+            .expect("dynamic hidden"),
         Visibility::Hidden
     );
 }

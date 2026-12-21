@@ -103,7 +103,7 @@ fn level1_animates_characters_and_trains() {
 
     assert_eq!(dynamics.animated_character_count(), 29);
     assert_eq!(dynamics.train_car_count(), 23);
-    assert_eq!(dynamics.dynamic_placement_count(), 155);
+    assert_eq!(dynamics.dynamic_placement_count(), 259);
 
     let start = sample_at(dynamics, 0.0);
     let later = sample_at(dynamics, 3.0);

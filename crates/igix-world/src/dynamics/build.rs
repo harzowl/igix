@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use igix_core::EnginePosition;
-use igix_mission::{MissionData, StaticModelRecord};
+use igix_mission::{MissionData, StaticModelRecord, TaskTree, TaskType};
 
 use crate::geometry::{SceneRotation, SceneTransform};
 use crate::model::{ModelLoad, ModelPlacement, PlacementKind, weapon_hand_bone};
@@ -35,6 +35,12 @@ pub(crate) fn build_dynamics(
         .map(|skin| skin.as_ref().map(|skin| Arc::new(skin.clone())))
         .collect();
     let mut dynamic = Vec::new();
+    let container_controlled = conditional_container_descendants(mission);
+    let presentation_tasks: HashSet<usize> = models
+        .presentation_objects
+        .iter()
+        .map(|object| object.raw_task_index)
+        .collect();
 
     append_static_models(
         &mut dynamic,
@@ -45,9 +51,14 @@ pub(crate) fn build_dynamics(
         &skeleton_indices,
     );
 
-    append_scripted_objects(&mut dynamic, placements);
-
     let trains = append_trains(&mut dynamic, models, placements);
+
+    append_scripted_objects(
+        &mut dynamic,
+        placements,
+        &container_controlled,
+        &presentation_tasks,
+    );
 
     append_dynamic_attachments(&mut dynamic, placements);
     append_character_weapons(&mut dynamic, models, placements);
@@ -62,18 +73,43 @@ pub(crate) fn build_dynamics(
     }
 }
 
-/// Appends door, elevator and stationary-gun-holder placements for scripted poses.
-fn append_scripted_objects(dynamic: &mut Vec<DynamicPlacement>, placements: &[ModelPlacement]) {
+/// Returns raw task indices nested under any `ConditionalContainer`.
+pub(super) fn conditional_container_descendants(mission: &MissionData) -> HashSet<usize> {
+    let tree = TaskTree::build(&mission.raw_tasks);
+
+    (0..mission.raw_tasks.len())
+        .filter(|&raw_task_index| {
+            tree.ancestors(raw_task_index).into_iter().any(|parent| {
+                mission.raw_tasks.get(parent).is_some_and(|task| {
+                    TaskType::from_name(&task.type_name) == Some(TaskType::ConditionalContainer)
+                })
+            })
+        })
+        .collect()
+}
+
+/// Appends scripted and conditional-container-controlled placements as separate entities.
+fn append_scripted_objects(
+    dynamic: &mut Vec<DynamicPlacement>,
+    placements: &[ModelPlacement],
+    container_controlled: &HashSet<usize>,
+    presentation_tasks: &HashSet<usize>,
+) {
     let mut existing: HashSet<usize> = dynamic
         .iter()
         .map(|placement| placement.placement_index)
         .collect();
 
     for (placement_index, placement) in placements.iter().enumerate() {
-        let scripted = matches!(
-            placement.kind,
-            PlacementKind::Door | PlacementKind::Elevator | PlacementKind::AiStationaryGunHolder
-        );
+        let container_visible = container_controlled.contains(&placement.raw_task_index)
+            && !presentation_tasks.contains(&placement.raw_task_index);
+        let scripted = placement.attachment_path.is_empty()
+            && (matches!(
+                placement.kind,
+                PlacementKind::Door
+                    | PlacementKind::Elevator
+                    | PlacementKind::AiStationaryGunHolder
+            ) || container_visible);
 
         if !scripted || existing.contains(&placement_index) {
             continue;
