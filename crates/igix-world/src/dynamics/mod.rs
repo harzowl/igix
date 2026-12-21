@@ -6,6 +6,7 @@ mod motion;
 mod patrol;
 mod sample;
 mod sample_motion;
+mod vehicle_runtime;
 
 #[cfg(test)]
 mod tests;
@@ -18,6 +19,10 @@ use igix_mission::MotionAxes;
 use crate::geometry::{SceneDirection, SceneNormal, SceneRotation, SceneTransform};
 use crate::model::{AnimationSet, ModelSkin};
 use crate::static_objects::TrainConsistPlan;
+pub use vehicle_runtime::{
+    CarAiRouteCommand, VehicleCarAiStatus, VehicleControlInput, VehicleDescriptor, VehicleKind,
+    VehiclePhysics, VehicleRuntime, VehicleSoundState,
+};
 
 /// One timestamped animation event transformed into render-local space.
 #[derive(Debug, Clone, PartialEq)]
@@ -111,11 +116,8 @@ pub(super) enum PlacementBehavior {
         behavior: CharacterBehavior,
     },
 
-    /// Vehicle driven along its authored forward axis by original thrust.
-    Vehicle {
-        /// Vehicle forward axis and speed.
-        behavior: VehicleBehavior,
-    },
+    /// Vehicle simulated by the fixed 30 Hz vehicle runtime.
+    Vehicle,
 
     /// Rotating object with angular velocity and acceleration.
     Rotating {
@@ -212,19 +214,6 @@ pub(super) struct PatrolWaypoint {
     pub(super) speed: f32,
 }
 
-/// Vehicle forward motion state.
-#[derive(Debug, Clone, PartialEq)]
-pub(super) struct VehicleBehavior {
-    /// Unit forward X component from the initial placement orientation.
-    pub(super) forward_x: f32,
-
-    /// Unit forward Z component from the initial placement orientation.
-    pub(super) forward_z: f32,
-
-    /// Signed forward speed in metres per second.
-    pub(super) speed: f32,
-}
-
 /// Rotating-object angular state.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct RotatingBehavior {
@@ -269,6 +258,9 @@ pub struct SceneDynamics {
 
     /// Runtime train consist bindings.
     pub(super) trains: Vec<TrainBinding>,
+
+    /// Non-train vehicle descriptors built from loaded mission and physics data.
+    pub(super) vehicles: Vec<VehicleDescriptor>,
 }
 
 impl SceneDynamics {
@@ -332,12 +324,6 @@ impl SceneDynamics {
         }
 
         coupled
-    }
-
-    /// Returns the shared forward-travel metres per second per thrust unit.
-    #[must_use]
-    pub fn thrust_speed_per_unit() -> f32 {
-        motion::VEHICLE_SPEED_PER_THRUST
     }
 
     /// Returns the number of placements driven by runtime motion or animation.
