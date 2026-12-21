@@ -89,6 +89,7 @@ fn flow_state_fields(task_type: Option<TaskType>) -> Option<&'static [&'static s
         TaskType::AnimTask => &["isRun", "nTick"],
         TaskType::AreaActivate => &["nActive"],
         TaskType::ConditionalContainer => &["isRun"],
+        TaskType::ConditionalSound => &["isLastRun", "isPlaying", "isRun", "nPlayTick"],
         TaskType::CutScene => &["isFinished", "isRun", "nTick"],
         TaskType::EditVariable => &["nValue"],
         TaskType::LevelFlow => &["isFailed", "nTick"],

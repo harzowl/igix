@@ -3,6 +3,7 @@
 mod ai_config;
 mod ai_evasive;
 mod collision;
+mod conditional_sound;
 mod definitions;
 pub(crate) mod fixtures;
 mod flow;

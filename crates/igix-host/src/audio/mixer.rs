@@ -1,0 +1,376 @@
+//! Pure PCM sample conversion, spatial voice mixing and music gating.
+
+use std::sync::Arc;
+
+use igix_formats_ilsf::IlsfSample;
+use igix_gameplay::SoundPlaybackRequest;
+use igix_gameplay::player::WorldVector;
+use igix_gameplay::systems::{distance_attenuation, lateral_pan};
+
+use super::output::OUTPUT_SAMPLE_RATE;
+
+/// Maximum mixed frames generated for one game update.
+pub(crate) const MAX_MIX_FRAMES: usize = 4_410;
+
+/// Decoded stereo sample resampled to the host output format.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct DecodedSample {
+    /// Interleaved stereo signed 16-bit PCM at `OUTPUT_SAMPLE_RATE`.
+    pcm: Vec<i16>,
+
+    /// Frame count in `pcm`.
+    frames: usize,
+}
+
+impl DecodedSample {
+    /// Parses ILSF bytes and resamples them into host stereo output PCM.
+    pub(crate) fn decode(bytes: &[u8]) -> Option<Self> {
+        let sample = IlsfSample::parse(bytes).ok()?;
+        let pcm = sample.decode_pcm().ok()?;
+
+        Self::resample(&pcm, sample.sample_rate(), usize::from(sample.channels()))
+    }
+
+    /// Resamples interleaved source PCM into stereo `OUTPUT_SAMPLE_RATE`.
+    pub(crate) fn resample(pcm: &[i16], sample_rate: u32, channels: usize) -> Option<Self> {
+        if pcm.is_empty() || sample_rate == 0 || !(1..=2).contains(&channels) {
+            return None;
+        }
+
+        let source_frames = pcm.len() / channels;
+
+        if source_frames == 0 {
+            return None;
+        }
+
+        let output_frames = ((source_frames as u64 * u64::from(OUTPUT_SAMPLE_RATE))
+            / u64::from(sample_rate))
+        .max(1) as usize;
+        let mut stereo = Vec::with_capacity(output_frames * 2);
+
+        for frame in 0..output_frames {
+            let position = frame as f64 * f64::from(sample_rate) / f64::from(OUTPUT_SAMPLE_RATE);
+            let first = (position.floor() as usize).min(source_frames - 1);
+            let next = (first + 1).min(source_frames - 1);
+            let fraction = position - first as f64;
+
+            if channels == 1 {
+                let value = to_i16(sample_at(pcm, first, next, 1, 0, fraction));
+
+                stereo.push(value);
+                stereo.push(value);
+            } else {
+                let left = to_i16(sample_at(pcm, first, next, 2, 0, fraction));
+                let right = to_i16(sample_at(pcm, first, next, 2, 1, fraction));
+
+                stereo.push(left);
+                stereo.push(right);
+            }
+        }
+
+        let frames = stereo.len() / 2;
+
+        Some(Self {
+            pcm: stereo,
+            frames,
+        })
+    }
+
+    /// Builds a decoded sample from stereo host-rate PCM for tests.
+    #[cfg(test)]
+    pub(crate) fn from_stereo_pcm(pcm: Vec<i16>) -> Self {
+        let frames = pcm.len() / 2;
+
+        Self { pcm, frames }
+    }
+
+    /// Returns the number of stereo frames.
+    pub(crate) fn frames(&self) -> usize {
+        self.frames
+    }
+
+    /// Returns one stereo frame sample or zeros past the end.
+    fn sample(&self, frame: usize) -> (i16, i16) {
+        if frame * 2 + 1 >= self.pcm.len() {
+            return (0, 0);
+        }
+
+        (self.pcm[frame * 2], self.pcm[frame * 2 + 1])
+    }
+}
+
+/// One mixed conditional sound voice.
+#[derive(Debug, Clone)]
+pub(crate) struct HostVoice {
+    /// Owning script task id.
+    pub(crate) source_task_id: i32,
+
+    /// Leaf index within a sound group.
+    pub(crate) leaf_index: usize,
+
+    /// Task playback start generation.
+    pub(crate) generation: u64,
+
+    /// Resolved stereo sample when loading succeeded.
+    pub(crate) sample: Option<Arc<DecodedSample>>,
+
+    /// Current sample frame cursor.
+    pub(crate) cursor: usize,
+
+    /// Maximum played frame count derived from authored duration.
+    pub(crate) limit_frames: Option<usize>,
+
+    /// Whether this voice has finished normally.
+    pub(crate) finished: bool,
+
+    /// Current playback controls updated from each request.
+    gain: VoiceGain,
+}
+
+/// Spatial and looping request controls for one active voice.
+#[derive(Debug, Clone, Copy)]
+struct VoiceGain {
+    /// Render-local emitter position.
+    position: WorldVector,
+
+    /// Base linear gain in 0..=1.
+    volume: f32,
+
+    /// Minimum audible distance in metres.
+    min_distance: f32,
+
+    /// Maximum audible distance in metres.
+    max_distance: f32,
+
+    /// Whether playback loops.
+    looping: bool,
+
+    /// Whether listener-relative non-spatial playback is used.
+    relative: bool,
+}
+
+impl HostVoice {
+    /// Creates a voice snapshot for one resolved gameplay request and sample.
+    pub(crate) fn new(request: &SoundPlaybackRequest, sample: Option<Arc<DecodedSample>>) -> Self {
+        let finished = sample.is_none();
+
+        Self {
+            source_task_id: request.source_task_id,
+            leaf_index: request.leaf_index,
+            generation: request.generation,
+            sample,
+            cursor: 0,
+            limit_frames: duration_limit_frames(request),
+            finished,
+            gain: VoiceGain::from_request(request),
+        }
+    }
+
+    /// Updates mutable request fields without restarting playback.
+    pub(crate) fn update_from(&mut self, request: &SoundPlaybackRequest) {
+        self.gain = VoiceGain::from_request(request);
+    }
+
+    /// Advances and mixes one stereo frame, returning zero after completion.
+    fn next_frame(
+        &mut self,
+        listener: WorldVector,
+        listener_right: WorldVector,
+        sfx_volume: f32,
+    ) -> (f32, f32) {
+        if self.finished {
+            return (0.0, 0.0);
+        }
+
+        let Some(sample) = self.sample.as_ref() else {
+            self.finished = true;
+
+            return (0.0, 0.0);
+        };
+        let total_frames = sample.frames();
+
+        if total_frames == 0 {
+            self.finished = true;
+
+            return (0.0, 0.0);
+        }
+
+        if self.cursor >= total_frames {
+            if self.gain.looping && self.within_limit(self.cursor) {
+                self.cursor = 0;
+            } else {
+                self.finished = true;
+
+                return (0.0, 0.0);
+            }
+        }
+
+        if !self.within_limit(self.cursor) {
+            self.finished = true;
+
+            return (0.0, 0.0);
+        }
+
+        let (left, right) = sample.sample(self.cursor);
+        let (left_gain, right_gain) = self
+            .gain
+            .channel_gains(listener, listener_right, sfx_volume);
+
+        self.cursor += 1;
+
+        (
+            f32::from(left) / 32768.0 * left_gain,
+            f32::from(right) / 32768.0 * right_gain,
+        )
+    }
+
+    /// Reports whether the frame cursor remains within the authored duration.
+    fn within_limit(&self, cursor: usize) -> bool {
+        self.limit_frames.is_none_or(|limit| cursor < limit)
+    }
+}
+
+impl VoiceGain {
+    /// Captures spatial, gain and looping controls from one request snapshot.
+    fn from_request(request: &SoundPlaybackRequest) -> Self {
+        Self {
+            position: request.position,
+            volume: request.volume,
+            min_distance: request.min_distance,
+            max_distance: request.max_distance,
+            looping: request.looping,
+            relative: request.relative_to_microphone || request.simple,
+        }
+    }
+
+    /// Computes left and right gain including distance rolloff and panning.
+    fn channel_gains(
+        &self,
+        listener: WorldVector,
+        listener_right: WorldVector,
+        sfx_volume: f32,
+    ) -> (f32, f32) {
+        let base = self.volume.clamp(0.0, 1.0) * sfx_volume;
+
+        if self.relative {
+            return (base, base);
+        }
+
+        let delta = self.position.minus(listener);
+        let distance = delta.length() as f32;
+        let attenuation = distance_attenuation(distance, self.min_distance, self.max_distance);
+        let pan = lateral_pan(delta, listener_right, self.max_distance);
+        let gain = (base * attenuation).clamp(0.0, 1.0);
+        let left = if pan > 0.0 { 1.0 - pan } else { 1.0 };
+        let right = if pan < 0.0 { 1.0 + pan } else { 1.0 };
+
+        (gain * left, gain * right)
+    }
+}
+
+/// Looping mission music voice gated by scripted enable and volume state.
+#[derive(Debug, Clone)]
+pub(crate) struct MusicVoice {
+    /// Decoded looping mission music sample.
+    pub(crate) sample: Arc<DecodedSample>,
+
+    /// Current sample frame cursor.
+    pub(crate) cursor: usize,
+}
+
+impl MusicVoice {
+    /// Advances one stereo music frame when enabled, looping at sample end.
+    pub(crate) fn next_frame(&mut self, gain: Option<f32>) -> (f32, f32) {
+        let Some(gain) = gain else {
+            return (0.0, 0.0);
+        };
+
+        let total_frames = self.sample.frames();
+
+        if total_frames == 0 {
+            return (0.0, 0.0);
+        }
+
+        if self.cursor >= total_frames {
+            self.cursor = 0;
+        }
+
+        let (left, right) = self.sample.sample(self.cursor);
+
+        self.cursor += 1;
+
+        (
+            f32::from(left) / 32768.0 * gain,
+            f32::from(right) / 32768.0 * gain,
+        )
+    }
+}
+
+/// Mixes all active voices and music into one stereo i16 output chunk.
+pub(crate) fn mix_chunk(
+    voices: &mut [HostVoice],
+    music: Option<&mut MusicVoice>,
+    listener: WorldVector,
+    listener_right: WorldVector,
+    sfx_volume: f32,
+    music_gain: Option<f32>,
+    frames: usize,
+) -> Vec<i16> {
+    let mut output = vec![0_i16; frames * 2];
+    let mut music = music;
+
+    for frame in 0..frames {
+        let mut left = 0.0_f32;
+        let mut right = 0.0_f32;
+
+        for voice in &mut *voices {
+            let (voice_left, voice_right) = voice.next_frame(listener, listener_right, sfx_volume);
+
+            left += voice_left;
+            right += voice_right;
+        }
+
+        if let Some(music) = music.as_deref_mut() {
+            let (music_left, music_right) = music.next_frame(music_gain);
+
+            left += music_left;
+            right += music_right;
+        }
+
+        output[frame * 2] = to_i16(f64::from(left));
+        output[frame * 2 + 1] = to_i16(f64::from(right));
+    }
+
+    output
+}
+
+/// Reads one interpolated source sample for a channel.
+fn sample_at(
+    pcm: &[i16],
+    first: usize,
+    next: usize,
+    channels: usize,
+    channel: usize,
+    fraction: f64,
+) -> f64 {
+    let left = f64::from(pcm[first * channels + channel]);
+    let right = f64::from(pcm[next * channels + channel]);
+
+    left + (right - left) * fraction
+}
+
+/// Converts one floating-point sample to clamped signed 16-bit PCM.
+fn to_i16(value: f64) -> i16 {
+    (value.clamp(-1.0, 1.0) * 32767.0).round() as i16
+}
+
+/// Converts one authored duration into host sample frames when present.
+fn duration_limit_frames(request: &SoundPlaybackRequest) -> Option<usize> {
+    let seconds = request.duration_seconds?;
+
+    if !seconds.is_finite() || seconds < 0.0 {
+        return None;
+    }
+
+    Some((seconds * OUTPUT_SAMPLE_RATE as f32).round() as usize)
+}

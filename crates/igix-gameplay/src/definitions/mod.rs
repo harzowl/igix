@@ -11,6 +11,8 @@ pub(crate) mod profile;
 mod reader;
 mod script;
 pub(crate) mod sound;
+mod sound_playback;
+mod sound_types;
 mod state;
 mod subtitle;
 mod types;
@@ -34,7 +36,9 @@ pub use physics::{PhysicsBone, PhysicsObjectDefinition, load_physics_definitions
 pub use player::{HumanPlayerGeneral, PlayerAmmoLimit, PlayerDefinition, PlayerWeaponCategory};
 pub use player_motion::{DirectionalMotion, DirectionalVelocity, PlayerLocomotion};
 pub use profile::{PlayerProfile, PlayerProfileCatalog, ProfileInputRemap};
-pub use sound::{SoundCatalog, SoundDefinition, SoundDefinitionKind};
+pub use sound::SoundCatalog;
+pub use sound_playback::SoundPlaybackSpec;
+pub use sound_types::{SoundBase, SoundDefinition, SoundDefinitionKind, SoundOffset};
 pub use subtitle::{
     MovieSubtitleCatalog, MovieSubtitleFont, MovieSubtitleText, load_movie_subtitles,
 };

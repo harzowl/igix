@@ -7,7 +7,10 @@ use crate::mission::{GameplayTaskRecord, task_state};
 
 use super::super::state::FlowTask;
 use super::init::missing_field;
-use super::{area::AreaState, elevator::ElevatorState, guard::GuardGeneratorState};
+use super::{
+    area::AreaState, audio::ConditionalSoundState, elevator::ElevatorState,
+    guard::GuardGeneratorState,
+};
 use super::{presentation::ObjectPresentation, scamera::ScameraState, status::StatusMessageState};
 
 /// Internal timers and interpolation state for one object task instance.
@@ -53,6 +56,12 @@ pub(in crate::flow) enum ObjectBehavior {
     /// No native behavior state attached.
     #[default]
     None,
+
+    /// Script-driven conditional sound playback state.
+    ConditionalSound {
+        /// Loaded sound fields and playback latch state.
+        state: ConditionalSoundState,
+    },
 
     /// Loaded oriented volume and criteria state.
     Area {

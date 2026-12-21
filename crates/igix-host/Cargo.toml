@@ -34,6 +34,7 @@ bevy = { workspace = true, features = [
 ] }
 igix-core = { version = "0.1.0", path = "../igix-core" }
 igix-gameplay = { version = "0.1.0", path = "../igix-gameplay" }
+igix-formats-ilsf = { version = "0.1.0", path = "../igix-formats-ilsf" }
 igix-render = { version = "0.1.0", path = "../igix-render" }
 igix-settings = { version = "0.1.0", path = "../igix-settings" }
 igix-world = { version = "0.1.0", path = "../igix-world" }

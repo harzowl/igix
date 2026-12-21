@@ -16,7 +16,7 @@ mod types;
 
 pub use runtime::MissionFlowRuntime;
 pub use types::{
-    AreaHuman, CutsceneCameraPose, CutsceneFilterColor, CutsceneFilterMode, ElevatorPose,
-    FlowHudState, FlowObjective, FlowStatusMessage, FlowTimer, MissionFlowOutcome,
+    AreaHuman, ConditionalSoundDrive, CutsceneCameraPose, CutsceneFilterColor, CutsceneFilterMode,
+    ElevatorPose, FlowHudState, FlowObjective, FlowStatusMessage, FlowTimer, MissionFlowOutcome,
     MissionFlowTransition, MissionObjectEvent, ObjectModelSelection, ScameraPose,
 };
