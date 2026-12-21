@@ -84,6 +84,7 @@ impl GameplaySession {
 
         let (_outcome, transitions) =
             tracing::trace_span!("flow_advance").in_scope(|| self.flow.advance(delta))?;
+        self.apply_cutscene_deletion_cleanup();
         tracing::trace_span!("object_events").in_scope(|| self.handle_object_events())?;
         tracing::trace_span!("ai_advance")
             .in_scope(|| self.advance_ai(player.camera.position, delta, world))?;
@@ -99,6 +100,16 @@ impl GameplaySession {
             effects: self.effects.descriptors(),
             living_ai: self.living_ai(),
         })
+    }
+
+    /// Clears transient cutscene effects when scripts request `Game_CutsceneDelete`.
+    fn apply_cutscene_deletion_cleanup(&mut self) {
+        let deletions = self.flow.cutscene_deletions();
+
+        if deletions != self.last_cutscene_deletions {
+            self.last_cutscene_deletions = deletions;
+            self.effects = crate::systems::EffectRuntime::new();
+        }
     }
 
     /// Publishes current actor task positions for cutscene target and link references.

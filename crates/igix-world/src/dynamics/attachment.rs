@@ -42,13 +42,10 @@ pub(super) fn append_attachment_updates(
         };
 
         if let Some(transform) = transform {
-            updates.push(DynamicPlacementUpdate {
-                placement_index: placement.placement_index,
+            updates.push(DynamicPlacementUpdate::transform_only(
+                placement.placement_index,
                 transform,
-                sections: Vec::new(),
-                section_normals: Vec::new(),
-                animation_events: Vec::new(),
-            });
+            ));
         }
     }
 }

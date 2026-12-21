@@ -92,6 +92,16 @@ fn all_location_missions_cutscene_audio_definitions_resolve_samples() {
             samples += verify_drive(&root, &session, &drive, &common_sounds, level);
         }
 
+        for drive in session.anim_task_drives() {
+            if drive.target_task_id >= 0 {
+                assert!(
+                    drive.target_raw_task_index.is_some(),
+                    "level{level} AnimTask target {} unresolved",
+                    drive.target_task_id
+                );
+            }
+        }
+
         verify_music(&session, level);
     }
 

@@ -143,13 +143,7 @@ pub(super) fn placement_update(
     placement_index: usize,
     transform: SceneTransform,
 ) -> DynamicPlacementUpdate {
-    DynamicPlacementUpdate {
-        placement_index,
-        transform,
-        sections: Vec::new(),
-        section_normals: Vec::new(),
-        animation_events: Vec::new(),
-    }
+    DynamicPlacementUpdate::transform_only(placement_index, transform)
 }
 
 /// Computes rotating-object orientation from angular velocity and acceleration.

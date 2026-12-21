@@ -3,9 +3,9 @@
 use igix_mission::TaskType;
 
 use crate::error::{GameplayError, GameplayErrorKind};
-use crate::flow::runtime::MissionFlowRuntime;
-use crate::flow::state::ticks_from_seconds;
-use crate::flow::types::MissionObjectEvent;
+use crate::flow::{
+    runtime::MissionFlowRuntime, state::ticks_from_seconds, types::MissionObjectEvent,
+};
 
 impl MissionFlowRuntime {
     /// Evaluates and publishes one object task's expression-driven state.
@@ -17,6 +17,12 @@ impl MissionFlowRuntime {
         match self.tasks[index].task_type {
             Some(TaskType::AnimTask) => self.step_anim_task(index, delta_seconds),
             Some(TaskType::ConditionalSound) => self.step_conditional_sound(index),
+            Some(TaskType::AiStationaryGunHolder) => {
+                self.step_visibility(index, "On expression", "isOn");
+            }
+            Some(TaskType::BinocularOverlayHolder) => {
+                self.step_visibility(index, "Visible expression", "isVisible");
+            }
             Some(TaskType::Door) => self.step_door(index, delta_seconds)?,
             Some(TaskType::Switch) => self.step_switch(index),
             Some(TaskType::Terminal) => self.step_terminal(index, delta_seconds)?,
@@ -42,35 +48,6 @@ impl MissionFlowRuntime {
         }
 
         Ok(())
-    }
-
-    /// Advances one `AnimTask` play flag and processed tick count.
-    fn step_anim_task(&mut self, index: usize, delta_seconds: f64) {
-        let has_run = self.tasks[index]
-            .expressions
-            .iter()
-            .any(|expression| expression.name == "Run");
-        let running = if has_run {
-            self.expression_truthy(index, "Run").unwrap_or(false)
-        } else {
-            self.task_flag(index, "isRun")
-        };
-
-        if running {
-            let ticks = ticks_from_seconds(delta_seconds) as i64;
-
-            if ticks > 0 {
-                let value = self.tasks[index]
-                    .integers
-                    .entry("nTick".to_owned())
-                    .or_insert(0);
-
-                *value += ticks;
-            }
-        }
-
-        self.tasks[index].set_flag("isRun", running);
-        self.sync_task_symbols(index);
     }
 
     /// Advances one `Door` lock, open/close request and interpolation state.
@@ -337,8 +314,7 @@ impl MissionFlowRuntime {
         let delay_ticks = (delay * 30.0).round() as i64;
 
         if delay_ticks <= 0 {
-            self.tasks[index].set_flag("isExploded", true);
-            self.tasks[index].object.explosion_countdown = None;
+            self.mark_exploded(index);
 
             return Ok(());
         }
@@ -350,13 +326,30 @@ impl MissionFlowRuntime {
         let remaining = remaining - ticks_from_seconds(delta_seconds) as i64;
 
         if remaining <= 0 {
-            self.tasks[index].set_flag("isExploded", true);
-            self.tasks[index].object.explosion_countdown = None;
+            self.mark_exploded(index);
         } else {
             self.tasks[index].object.explosion_countdown = Some(remaining);
         }
 
         Ok(())
+    }
+
+    /// Marks one explodable task detonated and emits its object event once.
+    fn mark_exploded(&mut self, index: usize) {
+        let task_id = self.tasks[index].task_id;
+
+        self.tasks[index].set_flag("isExploded", true);
+        self.tasks[index].object.explosion_countdown = None;
+        self.object_events
+            .push(MissionObjectEvent::ExplodeObjectExploded { task_id });
+    }
+
+    /// Evaluates one loaded visibility expression into a task boolean flag.
+    fn step_visibility(&mut self, index: usize, expression: &str, flag: &str) {
+        let visible = self.expression_truthy(index, expression).unwrap_or(false);
+
+        self.tasks[index].set_flag(flag, visible);
+        self.sync_task_symbols(index);
     }
 
     /// Returns a previously evaluated boolean expression value for one task.

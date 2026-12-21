@@ -318,7 +318,9 @@ pub(crate) fn update_cutscene_overlay(
         .as_deref()
         .and_then(|gameplay| gameplay.session.cutscene_camera_pose());
     let bar_height = letterbox_bar_height(pose);
-    let binocular = false;
+    let binocular = gameplay
+        .as_deref()
+        .is_some_and(|gameplay| gameplay.session.binocular_overlay_visible());
 
     let context = OverlayContext {
         pose,

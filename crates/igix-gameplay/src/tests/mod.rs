@@ -2,8 +2,10 @@
 
 mod ai_config;
 mod ai_evasive;
+mod anim_task;
 mod collision;
 mod conditional_sound;
+mod cutscene_objects;
 mod definitions;
 pub(crate) mod fixtures;
 mod flow;

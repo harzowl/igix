@@ -11,25 +11,48 @@ use super::{
 };
 
 /// Metres per second of forward travel per unit of authored vehicle thrust.
-const VEHICLE_SPEED_PER_THRUST: f32 = 2.0;
+pub(super) const VEHICLE_SPEED_PER_THRUST: f32 = 2.0;
 
 /// Appends motion for one non-character static model record.
 pub(super) fn append_static_motion(
     dynamic: &mut Vec<DynamicPlacement>,
     placement_index: usize,
+    raw_task_index: usize,
+    placement_kind: crate::model::PlacementKind,
     initial: SceneTransform,
     kind: StaticModelKind,
     motion: &StaticModelMotion,
 ) {
     match motion {
         StaticModelMotion::Vehicle { motion } => {
-            append_vehicle(dynamic, placement_index, initial, *motion);
+            append_vehicle(
+                dynamic,
+                placement_index,
+                raw_task_index,
+                placement_kind,
+                initial,
+                *motion,
+            );
         }
         StaticModelMotion::Rotating { motion } => {
-            append_rotating(dynamic, placement_index, initial, motion);
+            append_rotating(
+                dynamic,
+                placement_index,
+                raw_task_index,
+                placement_kind,
+                initial,
+                motion,
+            );
         }
         StaticModelMotion::Turret { motion } if is_turret(kind) => {
-            append_turret(dynamic, placement_index, initial, motion);
+            append_turret(
+                dynamic,
+                placement_index,
+                raw_task_index,
+                placement_kind,
+                initial,
+                motion,
+            );
         }
         _ => {}
     }
@@ -47,6 +70,8 @@ fn is_turret(kind: StaticModelKind) -> bool {
 fn append_rotating(
     dynamic: &mut Vec<DynamicPlacement>,
     placement_index: usize,
+    raw_task_index: usize,
+    placement_kind: crate::model::PlacementKind,
     initial: SceneTransform,
     motion: &igix_mission::RotatingObjectMotion,
 ) {
@@ -61,6 +86,8 @@ fn append_rotating(
 
     dynamic.push(DynamicPlacement {
         placement_index,
+        raw_task_index,
+        kind: placement_kind,
         initial,
         behavior: PlacementBehavior::Rotating { behavior },
     });
@@ -70,21 +97,20 @@ fn append_rotating(
 fn append_vehicle(
     dynamic: &mut Vec<DynamicPlacement>,
     placement_index: usize,
+    raw_task_index: usize,
+    placement_kind: crate::model::PlacementKind,
     initial: SceneTransform,
     vehicle: VehicleMotion,
 ) {
     let speed = vehicle.original_thrust * VEHICLE_SPEED_PER_THRUST;
-
-    if speed.abs() <= f32::EPSILON {
-        return;
-    }
-
     let Some((forward_x, forward_z)) = super::forward_axes(initial) else {
         return;
     };
 
     dynamic.push(DynamicPlacement {
         placement_index,
+        raw_task_index,
+        kind: placement_kind,
         initial,
         behavior: PlacementBehavior::Vehicle {
             behavior: VehicleBehavior {
@@ -100,6 +126,8 @@ fn append_vehicle(
 fn append_turret(
     dynamic: &mut Vec<DynamicPlacement>,
     placement_index: usize,
+    raw_task_index: usize,
+    placement_kind: crate::model::PlacementKind,
     initial: SceneTransform,
     turret: &TurretMotion,
 ) {
@@ -115,6 +143,8 @@ fn append_turret(
 
     dynamic.push(DynamicPlacement {
         placement_index,
+        raw_task_index,
+        kind: placement_kind,
         initial,
         behavior: PlacementBehavior::Turret {
             behavior: TurretBehavior {
@@ -141,6 +171,8 @@ pub(super) fn append_trains(
         for &placement_index in &indices {
             dynamic.push(DynamicPlacement {
                 placement_index,
+                raw_task_index: placements[placement_index].raw_task_index,
+                kind: PlacementKind::Train,
                 initial: placements[placement_index].transform,
                 behavior: PlacementBehavior::Train,
             });

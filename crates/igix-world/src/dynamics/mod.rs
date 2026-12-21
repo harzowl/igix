@@ -56,6 +56,20 @@ pub struct DynamicPlacementUpdate {
     pub animation_events: Vec<AnimationEventDescriptor>,
 }
 
+impl DynamicPlacementUpdate {
+    /// Creates a transform-only update carrying no posed sections or events.
+    #[must_use]
+    pub fn transform_only(placement_index: usize, transform: SceneTransform) -> Self {
+        Self {
+            placement_index,
+            transform,
+            sections: Vec::new(),
+            section_normals: Vec::new(),
+            animation_events: Vec::new(),
+        }
+    }
+}
+
 /// Runtime character override supplied by gameplay for one placement.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct CharacterOverride {
@@ -74,6 +88,12 @@ pub struct CharacterOverride {
 pub(super) struct DynamicPlacement {
     /// Index into `WorldScene::placements`.
     pub(super) placement_index: usize,
+
+    /// Raw mission task index owning this dynamic placement.
+    pub(super) raw_task_index: usize,
+
+    /// Static placement category naming the task family.
+    pub(super) kind: crate::model::PlacementKind,
 
     /// Static placement transform used as the motion origin.
     pub(super) initial: SceneTransform,
@@ -111,6 +131,9 @@ pub(super) enum PlacementBehavior {
 
     /// Train car driven by a consist plan.
     Train,
+
+    /// Script-driven object placement whose pose is overridden by gameplay.
+    Scripted,
 
     /// Static attachment following one dynamic root placement.
     Attachment {
@@ -264,6 +287,57 @@ impl SceneDynamics {
             .binary_search_by_key(&placement_index, |placement| placement.placement_index)
             .ok()
             .map(|index| self.placements[index].initial)
+    }
+
+    /// Returns the placement category for one dynamic placement.
+    #[must_use]
+    pub fn placement_kind(&self, placement_index: usize) -> Option<crate::model::PlacementKind> {
+        self.placements
+            .binary_search_by_key(&placement_index, |placement| placement.placement_index)
+            .ok()
+            .map(|index| self.placements[index].kind)
+    }
+
+    /// Returns every dynamic placement index owned by one raw mission task.
+    #[must_use]
+    pub fn placement_indices_for_raw_task(&self, raw_task_index: usize) -> Vec<usize> {
+        self.placements
+            .iter()
+            .filter(|placement| placement.raw_task_index == raw_task_index)
+            .map(|placement| placement.placement_index)
+            .collect()
+    }
+
+    /// Returns all coupled placement indices for one animated target task.
+    ///
+    /// Train targets expand to every carriage in the same consist; other
+    /// families return only the directly addressed placement indices.
+    #[must_use]
+    pub fn coupled_placement_indices(&self, raw_task_index: usize) -> Vec<usize> {
+        let direct = self.placement_indices_for_raw_task(raw_task_index);
+        let mut coupled = direct.clone();
+
+        for binding in &self.trains {
+            if binding
+                .placement_indices
+                .iter()
+                .any(|index| direct.contains(index))
+            {
+                for &index in &binding.placement_indices {
+                    if !coupled.contains(&index) {
+                        coupled.push(index);
+                    }
+                }
+            }
+        }
+
+        coupled
+    }
+
+    /// Returns the shared forward-travel metres per second per thrust unit.
+    #[must_use]
+    pub fn thrust_speed_per_unit() -> f32 {
+        motion::VEHICLE_SPEED_PER_THRUST
     }
 
     /// Returns the number of placements driven by runtime motion or animation.

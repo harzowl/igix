@@ -1,0 +1,282 @@
+//! Script-driven `AnimTask` keyframe streams and linked target parameters.
+
+use super::init::{field_expression, field_int, missing_field};
+use super::state::ObjectBehavior;
+use crate::error::{GameplayError, GameplayErrorKind};
+use crate::flow::runtime::MissionFlowRuntime;
+use crate::flow::state::ticks_from_seconds;
+use crate::flow::types::AnimTaskDrive;
+use crate::mission::GameplayTaskRecord;
+use crate::value::DataValue;
+
+/// Number of float parameter slots owned by one `AnimTask` block.
+const ANIM_PARAMETER_SLOTS: usize = 32;
+
+/// Keyframe parameter code that stores the inter-keyframe delay.
+const ANIM_DELAY_CODE: u8 = 0x20;
+
+/// One decoded `(parameter code, float value)` `AnimData` keyframe entry.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(in crate::flow) struct AnimTaskKeyframe {
+    /// Target parameter slot or delay code.
+    code: u8,
+
+    /// Authored numeric value.
+    value: f32,
+}
+
+/// Runtime stream state for one loaded `AnimTask`.
+#[derive(Debug, Clone, PartialEq)]
+pub(in crate::flow) struct AnimTaskState {
+    /// Linked target task id, or `-1` when unlinked.
+    target_task_id: i32,
+
+    /// Raw task index of the linked target task, when present.
+    target_raw_task_index: Option<usize>,
+
+    /// Decoded keyframe stream in authored order.
+    keyframes: Vec<AnimTaskKeyframe>,
+
+    /// Current 32-slot parameter block published by the stream.
+    parameters: Vec<f32>,
+
+    /// Current keyframe cursor in keyframes.
+    keyframe_time: f32,
+
+    /// Remaining tick delay before advancing to the next keyframe.
+    keyframe_delay: f32,
+}
+
+impl AnimTaskState {
+    /// Parses one projected `AnimTask` record and its `AnimData` stream.
+    pub(in crate::flow) fn from_record(record: &GameplayTaskRecord) -> Result<Self, GameplayError> {
+        if field_expression(record, "Run").is_none() {
+            return Err(missing_field(record, "AnimTask", "Run"));
+        }
+
+        let target_task_id = field_int(record, "TargetID")
+            .ok_or_else(|| missing_field(record, "AnimTask", "TargetID"))?;
+        let keyframes = parse_anim_data(record)?;
+
+        Ok(Self {
+            target_task_id,
+            target_raw_task_index: None,
+            keyframes,
+            parameters: vec![0.0; ANIM_PARAMETER_SLOTS],
+            keyframe_time: 0.0,
+            keyframe_delay: 0.0,
+        })
+    }
+
+    /// Binds the linked target task id to its raw mission task index.
+    pub(in crate::flow) fn bind_target(&mut self, raw_task_index: usize) {
+        self.target_raw_task_index = Some(raw_task_index);
+    }
+
+    /// Advances the stream by one 30 Hz task update.
+    fn advance_keyframe(&mut self) {
+        let index = self.keyframe_time.round() as usize;
+
+        if index >= self.keyframes.len() {
+            return;
+        }
+
+        if self.keyframe_delay != 0.0 {
+            self.keyframe_delay -= 1.0;
+
+            if self.keyframe_delay == 0.0 {
+                self.keyframe_time += 1.0;
+            }
+        }
+
+        if self.keyframe_delay != 0.0 {
+            return;
+        }
+
+        loop {
+            let next = self.keyframe_time.round() as usize;
+            let Some(entry) = self.keyframes.get(next).copied() else {
+                break;
+            };
+            let value = if entry.code == ANIM_DELAY_CODE {
+                entry.value.round()
+            } else {
+                entry.value
+            };
+
+            if entry.code == ANIM_DELAY_CODE {
+                self.keyframe_delay = value;
+            } else if let Some(slot) = self.parameters.get_mut(usize::from(entry.code)) {
+                *slot = value;
+            }
+
+            if self.keyframe_delay != 0.0 {
+                break;
+            }
+
+            self.keyframe_time += 1.0;
+        }
+    }
+
+    /// Advances the stream by one real-delta update while the task runs.
+    fn advance(&mut self, delta_seconds: f64) {
+        let ticks = ticks_from_seconds(delta_seconds);
+
+        for _ in 0..ticks {
+            self.advance_keyframe();
+        }
+    }
+
+    /// Returns a copied snapshot of the current parameter block.
+    fn parameter_snapshot(&self) -> Vec<f32> {
+        self.parameters.clone()
+    }
+
+    /// Returns the linked target task id.
+    fn target_task_id(&self) -> i32 {
+        self.target_task_id
+    }
+
+    /// Returns the linked target raw mission index.
+    fn target_raw_task_index(&self) -> Option<usize> {
+        self.target_raw_task_index
+    }
+}
+
+/// Parses the variable-width `AnimData` count and keyframe pairs from a task record.
+fn parse_anim_data(record: &GameplayTaskRecord) -> Result<Vec<AnimTaskKeyframe>, GameplayError> {
+    let Some(field) = record.field("AnimData") else {
+        return Ok(Vec::new());
+    };
+    let projected_count = field.raw_values.first().cloned();
+    let implicit_count = match &field.value {
+        crate::mission::GameplayFieldValue::Raw { value } => Some(value.clone()),
+        _ => None,
+    };
+    let count_value = projected_count.or(implicit_count);
+    let skip = usize::from(!field.raw_values.is_empty());
+    let mut values = field
+        .raw_values
+        .iter()
+        .skip(skip)
+        .chain(record.trailing.iter())
+        .filter(|value| !matches!(value, DataValue::Unit));
+    let count = count_value
+        .and_then(|value| value.as_i32())
+        .filter(|count| *count >= 0)
+        .ok_or_else(|| {
+            GameplayError::without_offset(
+                GameplayErrorKind::InvalidValue,
+                &record.header.script_name,
+                "AnimTask AnimData has a missing or negative keyframe count",
+            )
+        })? as usize;
+    let mut keyframes = Vec::with_capacity(count);
+
+    for _ in 0..count {
+        let code = values
+            .next()
+            .and_then(DataValue::as_i32)
+            .and_then(|value| u8::try_from(value).ok())
+            .ok_or_else(|| {
+                GameplayError::without_offset(
+                    GameplayErrorKind::InvalidValue,
+                    &record.header.script_name,
+                    "AnimTask AnimData has an invalid parameter code",
+                )
+            })?;
+        let value = values
+            .next()
+            .and_then(DataValue::as_f32)
+            .filter(|value| value.is_finite())
+            .ok_or_else(|| {
+                GameplayError::without_offset(
+                    GameplayErrorKind::InvalidValue,
+                    &record.header.script_name,
+                    "AnimTask AnimData has an invalid keyframe value",
+                )
+            })?;
+
+        keyframes.push(AnimTaskKeyframe { code, value });
+    }
+
+    Ok(keyframes)
+}
+
+impl MissionFlowRuntime {
+    /// Advances one `AnimTask` run state and its `AnimData` parameter stream.
+    pub(in crate::flow) fn step_anim_task(&mut self, index: usize, delta_seconds: f64) {
+        let has_run = self.tasks[index]
+            .expressions
+            .iter()
+            .any(|expression| expression.name == "Run");
+        let running = if has_run {
+            self.expression_truthy(index, "Run").unwrap_or(false)
+        } else {
+            self.task_flag(index, "isRun")
+        };
+
+        if running {
+            let ticks = ticks_from_seconds(delta_seconds) as i64;
+
+            if ticks > 0 {
+                let value = self.tasks[index]
+                    .integers
+                    .entry("nTick".to_owned())
+                    .or_insert(0);
+
+                *value += ticks;
+            }
+
+            if let ObjectBehavior::AnimTask { state } = &mut self.tasks[index].object.behavior {
+                state.advance(delta_seconds);
+            }
+        }
+
+        self.tasks[index].set_flag("isRun", running);
+        self.sync_task_symbols(index);
+    }
+
+    /// Binds every `AnimTask` target id to its projected raw task index.
+    pub(in crate::flow) fn bind_anim_task_targets(&mut self, records: &[GameplayTaskRecord]) {
+        for task in &mut self.tasks {
+            let ObjectBehavior::AnimTask { state } = &mut task.object.behavior else {
+                continue;
+            };
+            let target_id = state.target_task_id();
+
+            if target_id < 0 {
+                continue;
+            }
+
+            if let Some(target) = records
+                .iter()
+                .find(|record| record.header.task_id == target_id)
+            {
+                state.bind_target(target.header.raw_task_index);
+            }
+        }
+    }
+
+    /// Returns current `AnimTask` stream snapshots for downstream consumers.
+    #[must_use]
+    pub fn anim_task_drives(&self) -> Vec<AnimTaskDrive> {
+        self.tasks
+            .iter()
+            .filter_map(|task| {
+                let ObjectBehavior::AnimTask { state } = &task.object.behavior else {
+                    return None;
+                };
+
+                Some(AnimTaskDrive {
+                    anim_task_id: task.task_id,
+                    target_task_id: state.target_task_id(),
+                    target_raw_task_index: state.target_raw_task_index(),
+                    running: task.flags.get("isRun").copied().unwrap_or(false),
+                    tick: task.integers.get("nTick").copied().unwrap_or(0),
+                    parameters: state.parameter_snapshot(),
+                })
+            })
+            .collect()
+    }
+}

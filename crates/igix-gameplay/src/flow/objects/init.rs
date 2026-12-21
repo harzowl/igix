@@ -7,8 +7,10 @@ use crate::error::{GameplayError, GameplayErrorKind};
 use crate::flow::state::FlowTask;
 use crate::mission::{GameplayFieldValue, GameplayTaskRecord};
 
+use super::anim::AnimTaskState;
 use super::area::AreaState;
 use super::audio::ConditionalSoundState;
+use super::door::DoorState;
 use super::elevator::ElevatorState;
 use super::guard::GuardGeneratorState;
 use super::presentation::ObjectPresentation;
@@ -26,8 +28,15 @@ pub(in crate::flow) fn initialize_behavior(
     let task_type = TaskType::from_name(&task.type_name);
     task.object.presentation = ObjectPresentation::from_record(task_type, record)?;
     task.object.behavior = match task_type {
+        Some(TaskType::AnimTask) => ObjectBehavior::AnimTask {
+            state: AnimTaskState::from_record(record)?,
+        },
         Some(TaskType::ConditionalSound) => ObjectBehavior::ConditionalSound {
             state: ConditionalSoundState::from_record(record, origin_engine)?,
+        },
+        Some(TaskType::Door) => match DoorState::from_mission(mission, record, origin_engine) {
+            Some(state) => ObjectBehavior::Door { state },
+            None => ObjectBehavior::None,
         },
         Some(TaskType::AreaActivate) => ObjectBehavior::Area {
             state: AreaState::from_record(record, origin_engine)?,
@@ -58,7 +67,25 @@ fn validate_required_fields(
     task_type: Option<TaskType>,
 ) -> Result<(), GameplayError> {
     let type_name = record.type_name.as_str();
-    let expressions: &[&str] = match task_type {
+
+    for field in required_expressions(task_type) {
+        if field_expression(record, field).is_none() {
+            return Err(missing_field(record, type_name, field));
+        }
+    }
+
+    for field in required_floats(task_type) {
+        if field_float(record, field).is_none() {
+            return Err(missing_field(record, type_name, field));
+        }
+    }
+
+    Ok(())
+}
+
+/// Returns expression fields every task of one type must declare.
+fn required_expressions(task_type: Option<TaskType>) -> &'static [&'static str] {
+    match task_type {
         Some(TaskType::AnimTask) => &["Run"],
         Some(TaskType::Switch) => &["On"],
         Some(TaskType::GuardGenerator) => &["Generate guards"],
@@ -81,16 +108,15 @@ fn validate_required_fields(
         Some(TaskType::LevelFlow) => &["Complete", "Failed"],
         Some(TaskType::ConditionalContainer) => &["Condition", "Run at start", "Run at stop"],
         Some(TaskType::ConditionalSound) => &["Condition"],
+        Some(TaskType::AiStationaryGunHolder) => &["On expression"],
+        Some(TaskType::BinocularOverlayHolder) => &["Visible expression"],
         _ => &[],
-    };
-
-    for field in expressions {
-        if field_expression(record, field).is_none() {
-            return Err(missing_field(record, type_name, field));
-        }
     }
+}
 
-    let floats: &[&str] = match task_type {
+/// Returns floating-point fields every task of one type must declare.
+fn required_floats(task_type: Option<TaskType>) -> &'static [&'static str] {
+    match task_type {
         Some(
             TaskType::AlarmControl
             | TaskType::ExplodeObject
@@ -102,15 +128,7 @@ fn validate_required_fields(
             | TaskType::Radio,
         ) => &["Explosion delay"],
         _ => &[],
-    };
-
-    for field in floats {
-        if field_float(record, field).is_none() {
-            return Err(missing_field(record, type_name, field));
-        }
     }
-
-    Ok(())
 }
 
 /// Builds one fail-closed missing-object-field error.

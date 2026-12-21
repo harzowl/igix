@@ -126,6 +126,8 @@ fn object_state_fields(task_type: Option<TaskType>) -> Option<&'static [&'static
         TaskType::Elevator => ELEVATOR_FIELDS,
         TaskType::GenericTba | TaskType::PlaceExplosiveTba => GENERIC_TBA_FIELDS,
         TaskType::GuardGenerator => &["isOn", "isSpawned", "nSpawns"],
+        TaskType::AiStationaryGunHolder => &["isOn"],
+        TaskType::BinocularOverlayHolder => &["isVisible"],
         TaskType::SecurityCamera => &[
             "isDetection",
             "isExploded",

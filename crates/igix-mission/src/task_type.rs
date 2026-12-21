@@ -224,6 +224,10 @@ pub enum TaskType {
     #[task(name = "AIStationaryGunHolder", family = StationaryGun, placement = AiStationaryGunHolder)]
     AiStationaryGunHolder,
 
+    /// Binocular overlay visibility holder task.
+    #[task(family = Other)]
+    BinocularOverlayHolder,
+
     /// Animation playback task.
     #[task(family = Animation)]
     AnimTask,

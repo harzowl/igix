@@ -15,6 +15,15 @@ use super::combat::{ai_shot_damage, grenade_blast, grenade_blast_damage, grenade
 /// Horizontal arrival tolerance in metres for scripted task activation.
 const AI_TASK_ACTIVATE_DISTANCE: f64 = 0.75;
 
+/// Provisional scripted explosion presentation radius in metres.
+const SCRIPTED_EXPLOSION_RADIUS: f32 = 2.0;
+
+/// Provisional scripted explosion presentation duration in 30 Hz ticks.
+const SCRIPTED_EXPLOSION_DURATION_TICKS: u32 = 4;
+
+/// Provisional scripted explosion fragment presentation budget.
+const SCRIPTED_EXPLOSION_FRAGMENTS: u32 = 12;
+
 impl GameplaySession {
     /// Sets the current observer and line-of-sight results for security cameras.
     pub(super) fn update_scamera_detection(
@@ -48,6 +57,16 @@ impl GameplaySession {
                     ..
                 } => self.spawn_guard(generator_task_id, template_ai_task_id, instance_id)?,
                 MissionObjectEvent::ElevatorArrived { .. } => {}
+                MissionObjectEvent::ExplodeObjectExploded { task_id } => {
+                    if let Some(position) = self.flow.task_position_local(task_id) {
+                        self.effects.spawn_explosion(
+                            position,
+                            SCRIPTED_EXPLOSION_RADIUS,
+                            SCRIPTED_EXPLOSION_DURATION_TICKS,
+                            SCRIPTED_EXPLOSION_FRAGMENTS,
+                        );
+                    }
+                }
                 MissionObjectEvent::AlarmChanged { task_id, active } => {
                     self.apply_alarm_change(task_id, active)?;
                 }

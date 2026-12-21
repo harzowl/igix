@@ -45,6 +45,8 @@ pub(crate) fn build_dynamics(
         &skeleton_indices,
     );
 
+    append_scripted_objects(&mut dynamic, placements);
+
     let trains = append_trains(&mut dynamic, models, placements);
 
     append_dynamic_attachments(&mut dynamic, placements);
@@ -57,6 +59,34 @@ pub(crate) fn build_dynamics(
         skins,
         placements: dynamic,
         trains,
+    }
+}
+
+/// Appends door, elevator and stationary-gun-holder placements for scripted poses.
+fn append_scripted_objects(dynamic: &mut Vec<DynamicPlacement>, placements: &[ModelPlacement]) {
+    let mut existing: HashSet<usize> = dynamic
+        .iter()
+        .map(|placement| placement.placement_index)
+        .collect();
+
+    for (placement_index, placement) in placements.iter().enumerate() {
+        let scripted = matches!(
+            placement.kind,
+            PlacementKind::Door | PlacementKind::Elevator | PlacementKind::AiStationaryGunHolder
+        );
+
+        if !scripted || existing.contains(&placement_index) {
+            continue;
+        }
+
+        existing.insert(placement_index);
+        dynamic.push(DynamicPlacement {
+            placement_index,
+            raw_task_index: placement.raw_task_index,
+            kind: placement.kind,
+            initial: placement.transform,
+            behavior: PlacementBehavior::Scripted,
+        });
     }
 }
 
@@ -102,6 +132,8 @@ fn append_root_attachments(
         claimed.insert(attachment_index);
         dynamic.push(DynamicPlacement {
             placement_index: attachment_index,
+            raw_task_index: attachment.raw_task_index,
+            kind: attachment.kind,
             initial: attachment.transform,
             behavior: PlacementBehavior::Attachment {
                 parent_index: root_index,
@@ -144,6 +176,8 @@ fn append_character_weapons(
 
         dynamic.push(DynamicPlacement {
             placement_index: weapon_index,
+            raw_task_index: weapon.raw_task_index,
+            kind: weapon.kind,
             initial: weapon.transform,
             behavior: PlacementBehavior::CharacterWeapon {
                 parent_index,
@@ -221,6 +255,8 @@ fn append_static_models(
         append_static_motion(
             dynamic,
             placement_index,
+            record.header.raw_task_index,
+            placements[placement_index].kind,
             initial,
             record.kind,
             &record.motion,
@@ -262,6 +298,8 @@ fn append_character(
 
     dynamic.push(DynamicPlacement {
         placement_index,
+        raw_task_index: record.header.raw_task_index,
+        kind: placement.kind,
         initial: placement.transform,
         behavior: PlacementBehavior::Character {
             behavior: CharacterBehavior {

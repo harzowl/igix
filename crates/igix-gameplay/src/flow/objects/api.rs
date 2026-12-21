@@ -8,7 +8,8 @@ use crate::player::WorldVector;
 
 use super::super::runtime::MissionFlowRuntime;
 use super::super::types::{
-    AreaHuman, ElevatorPose, MissionObjectEvent, ObjectModelSelection, ScameraPose,
+    AreaHuman, ElevatorPose, MissionObjectEvent, ObjectModelSelection, ObjectVisibility,
+    ScameraPose, ScriptedObjectPose,
 };
 use super::state::ObjectBehavior;
 
@@ -39,6 +40,60 @@ impl MissionFlowRuntime {
                 _ => None,
             })
             .collect()
+    }
+
+    /// Returns scripted render-local poses for doors and elevators.
+    #[must_use]
+    pub fn scripted_object_poses(&self) -> Vec<ScriptedObjectPose> {
+        self.tasks
+            .iter()
+            .filter_map(|task| match &task.object.behavior {
+                ObjectBehavior::Door { state } => {
+                    Some(state.pose(task.raw_task_index, task.task_id, task.object.door_progress))
+                }
+                ObjectBehavior::Elevator { state } => {
+                    let pose =
+                        state.pose(task.task_id, |raw| raw_to_local(raw, self.origin_engine));
+
+                    Some(ScriptedObjectPose {
+                        raw_task_index: task.raw_task_index,
+                        task_id: task.task_id,
+                        position: pose.position,
+                        orientation: pose.orientation,
+                    })
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Returns scripted visibility states for overlay and holder tasks.
+    #[must_use]
+    pub fn object_visibilities(&self) -> Vec<ObjectVisibility> {
+        self.tasks
+            .iter()
+            .filter_map(|task| match task.task_type? {
+                TaskType::AiStationaryGunHolder => Some(ObjectVisibility {
+                    raw_task_index: task.raw_task_index,
+                    task_type: TaskType::AiStationaryGunHolder,
+                    visible: task.flags.get("isOn").copied().unwrap_or(false),
+                }),
+                TaskType::BinocularOverlayHolder => Some(ObjectVisibility {
+                    raw_task_index: task.raw_task_index,
+                    task_type: TaskType::BinocularOverlayHolder,
+                    visible: task.flags.get("isVisible").copied().unwrap_or(false),
+                }),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Resolves one script task's current render-local position when known.
+    #[must_use]
+    pub fn task_position_local(&self, task_id: i32) -> Option<WorldVector> {
+        let raw = self.task_positions.get(&task_id)?;
+
+        Some(raw_to_local([raw.x, raw.y, raw.z], self.origin_engine))
     }
 
     /// Returns every loaded security camera pose in mission task order.
