@@ -91,6 +91,9 @@ pub struct MissionFlowRuntime {
 
     /// Active interpolated cutscene camera pose for host rendering.
     pub(super) cutscene_pose: Option<super::types::CutsceneCameraPose>,
+
+    /// Engine camera-filter mode number cycled by `BAND_UPDATE` keyframes.
+    pub(super) camera_filter_mode: i32,
 }
 
 impl MissionFlowRuntime {
@@ -189,6 +192,7 @@ impl MissionFlowRuntime {
             task_initial_positions: HashMap::new(),
             cutscene_active: false,
             cutscene_pose: None,
+            camera_filter_mode: 1,
         })
     }
 
@@ -236,6 +240,7 @@ impl MissionFlowRuntime {
             last_run: false,
             cutscene_timeline,
             cutscene_start_seconds,
+            cutscene_camera_entry: None,
             seconds: 0.0,
             fraction: 0.0,
         };

@@ -20,10 +20,15 @@ pub(crate) fn update_player_view_model(
     let Some(gameplay) = gameplay else {
         return;
     };
-    let active_weapon_id = gameplay
-        .session
-        .player_weapon()
-        .map(|runtime| runtime.weapon_id);
+    let cutscene_active = gameplay.session.cutscene_active();
+    let active_weapon_id = if cutscene_active {
+        None
+    } else {
+        gameplay
+            .session
+            .player_weapon()
+            .map(|runtime| runtime.weapon_id)
+    };
 
     for (mut model, mut visibility) in &mut models {
         let selected = view_model_weapon_active(active_weapon_id, model.weapon_id);

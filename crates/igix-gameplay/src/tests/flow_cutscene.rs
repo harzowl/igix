@@ -4,82 +4,30 @@ use igix_qvm::RecordedCall;
 use igix_task::Scalar;
 
 use crate::flow::{MissionFlowRuntime, MissionFlowTransition};
-use crate::tests::fixtures::{
-    FixtureArg, float, int, manifest_args, recorded, symbol, task_new_args, text,
+use crate::tests::fixtures::{FixtureArg, int, manifest_args, recorded, task_new_args, text};
+use crate::tests::flow_support::{
+    EditCameraEffects, cutscene_call, cutscene_declaration, edit_camera_call,
+    edit_camera_declaration, flow_declaration, runtime_from_calls, runtime_from_data,
 };
-use crate::tests::flow_support::{flow_declaration, runtime_from_calls};
 
-/// Builds one complete `EditCamera` task call with all declared fields.
+/// Builds one complete `EditCamera` task call with default presentation fields.
 fn edit_camera_task(
     task_id: i32,
     position: [f32; 3],
     duration: f32,
     smooth_to_next: bool,
 ) -> RecordedCall {
-    let mut args = task_new_args(task_id, "EditCamera", &[]);
-
-    args.extend([
-        float(position[0]),
-        float(position[1]),
-        float(position[2]),
-        float(-std::f32::consts::FRAC_PI_2),
-        float(0.0),
-        float(0.0),
-        float(1.0),
-        float(duration),
-        int(-1),
-        symbol("TRUE"),
-        int(-1),
-        symbol("TRUE"),
-        symbol(if smooth_to_next { "TRUE" } else { "FALSE" }),
-        float(-1.0),
-        text("CAMERAFILTER_TYPE_NONE"),
-        float(0.5),
-        float(0.0),
-        float(0.0),
-        float(0.0),
-        float(0.0),
-    ]);
-
-    recorded("Task_New", &args)
-}
-
-/// Declares the complete `EditCamera` product field schema.
-fn edit_camera_declaration() -> RecordedCall {
-    flow_declaration(
-        "EditCamera",
-        &[
-            ("Position", "ObjectPos"),
-            ("Alpha", "Angle"),
-            ("Beta", "Angle"),
-            ("Gamma", "Angle"),
-            ("FOV", "Real32"),
-            ("Duration", "Real32"),
-            ("Link task ID", "Int32"),
-            ("Update link continously", "bool8"),
-            ("Target task ID", "Int32"),
-            ("Update target continously", "bool8"),
-            ("Smooth to next", "bool8"),
-            ("Time of day (-1 means use default)", "Real32"),
-            ("FILTER", "EnumString32"),
-            ("Noise", "Real32"),
-            ("Filter color", "RGB"),
-            ("Camera shake", "Real32"),
-        ],
-    )
-}
-
-/// Declares the cutscene fields used by synthetic fixtures.
-fn cutscene_declaration() -> RecordedCall {
-    flow_declaration(
-        "CutScene",
-        &[
-            ("Run", "VarString"),
-            ("Reset", "VarString"),
-            ("Start time (seconds)", "Real32"),
-            ("Initial run", "bool8"),
-            ("Time scale", "Real32"),
-        ],
+    edit_camera_call(
+        task_id,
+        position,
+        duration,
+        smooth_to_next,
+        EditCameraEffects {
+            filter: "CAMERAFILTER_TYPE_NONE",
+            color: [0.0; 3],
+            noise: 0.5,
+            shake: 0.0,
+        },
     )
 }
 
@@ -114,20 +62,7 @@ fn container_task(condition: &str, start: &str, stop: &str) -> RecordedCall {
 
 /// Builds a CutScene task call with configured run, reset and timing fields.
 fn cutscene_task(task_id: i32, run: &str, start: f32, time_scale: f32) -> RecordedCall {
-    let args = task_new_args(
-        task_id,
-        "CutScene",
-        &[
-            text(run),
-            text(""),
-            float(start),
-            symbol("FALSE"),
-            float(time_scale),
-            FixtureArg::Nested { calls: Vec::new() },
-        ],
-    );
-
-    recorded("Task_New", &args)
+    cutscene_call(task_id, run, [start, time_scale, 0.7, 0.0, 0.0], 1)
 }
 
 /// Builds a nested ConditionalContainer -> CutScene -> EditCamera fixture.
@@ -278,4 +213,110 @@ fn cutscene_camera_pose_plays_and_break_key_runs_scripted_stop() {
     runtime.step().expect("post-skip tick");
     assert!(!runtime.cutscene_active());
     assert!(!bool_value(&runtime, "CutScene_2.isFinished"));
+}
+
+/// Builds one `EditCamera` fixture with configurable filter and camera effects.
+fn edit_camera_presentation_task(
+    task_id: i32,
+    filter: &str,
+    color: [f32; 3],
+    noise: f32,
+    shake: f32,
+) -> RecordedCall {
+    edit_camera_call(
+        task_id,
+        [0.0; 3],
+        4.0,
+        true,
+        EditCameraEffects {
+            filter,
+            color,
+            noise,
+            shake,
+        },
+    )
+}
+
+/// Builds one `CutScene` fixture with explicit viewport fade durations.
+fn cutscene_task_with_viewport(
+    task_id: i32,
+    run: &str,
+    viewport_height: f32,
+    fade_in: f32,
+    fade_out: f32,
+) -> RecordedCall {
+    cutscene_call(
+        task_id,
+        run,
+        [0.0, 1.0, viewport_height, fade_in, fade_out],
+        1,
+    )
+}
+
+#[test]
+fn cutscene_exposes_viewport_fade_filter_strength_color_and_shake() {
+    let calls = vec![
+        recorded("DefineMission", &manifest_args()),
+        edit_camera_declaration(),
+        cutscene_declaration(),
+        edit_camera_presentation_task(
+            1,
+            "CAMERAFILTER_TYPE_BAND_UPDATE",
+            [0.25, 0.5, 0.75],
+            0.65,
+            0.02,
+        ),
+        cutscene_task_with_viewport(2, "!CutScene_2.isFinished", 0.7, 1.0, 1.0),
+    ];
+    let mut runtime = runtime_from_calls(&calls);
+
+    runtime.advance(0.5).expect("half-second cutscene tick");
+
+    let pose = runtime
+        .cutscene_camera_pose()
+        .expect("active cutscene camera pose");
+    assert!((pose.viewport_height_factor - 0.85).abs() < 1.0e-6);
+    assert_eq!(
+        pose.filter_mode,
+        crate::flow::CutsceneFilterMode::BandUpdate
+    );
+    assert!((pose.filter_color.red - 0.25).abs() < 1.0e-6);
+    assert!((pose.filter_color.green - 0.5).abs() < 1.0e-6);
+    assert!((pose.filter_color.blue - 0.75).abs() < 1.0e-6);
+    assert!((pose.noise - 0.65).abs() < 1.0e-6);
+    assert!((pose.camera_shake - 0.02).abs() < 1.0e-6);
+    assert!((pose.playback_seconds - 0.5).abs() < 1.0e-6);
+
+    runtime.advance(1.5).expect("mid cutscene tick");
+
+    let pose = runtime
+        .cutscene_camera_pose()
+        .expect("mid cutscene camera pose");
+    assert!((pose.viewport_height_factor - 0.7).abs() < 1.0e-6);
+
+    runtime.advance(1.5).expect("fade-out cutscene tick");
+
+    let pose = runtime
+        .cutscene_camera_pose()
+        .expect("fade-out cutscene camera pose");
+    assert!((pose.viewport_height_factor - 0.85).abs() < 1.0e-6);
+}
+
+#[test]
+fn cutscene_rejects_unknown_camera_filter_token() {
+    let calls = vec![
+        recorded("DefineMission", &manifest_args()),
+        edit_camera_declaration(),
+        cutscene_declaration(),
+        edit_camera_presentation_task(1, "CAMERAFILTER_TYPE_UNKNOWN", [0.0; 3], 0.0, 0.0),
+        cutscene_task_with_viewport(2, "!CutScene_2.isFinished", 0.7, 0.0, 0.0),
+    ];
+    let data = igix_mission::MissionData::extract(&calls).expect("mission data");
+    let error = runtime_from_data(&data).expect_err("unknown filter must fail closed");
+
+    assert!(
+        error.reason().contains("CAMERAFILTER_TYPE_UNKNOWN"),
+        "{}",
+        error.reason()
+    );
 }

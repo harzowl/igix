@@ -15,6 +15,7 @@ use bevy::window::{CursorOptions, PrimaryWindow, Window};
 use igix_render::{RenderSceneData, baseline_projection, camera_transform};
 use igix_world::SceneColor;
 
+use crate::cutscene_filter::CutsceneFilterMaterial;
 use crate::runtime::{HudRoot, HudText, ViewerCamera, ViewerState};
 use crate::window::sync_cursor;
 
@@ -48,9 +49,12 @@ pub(crate) fn spawn_viewer_scene(
     state: Res<ViewerState>,
     scene: Res<RenderSceneData>,
     asset_server: Res<AssetServer>,
-    window: Single<Entity, With<PrimaryWindow>>,
+    window: Single<(Entity, &Window), With<PrimaryWindow>>,
     mut images: ResMut<Assets<Image>>,
+    mut filter_materials: ResMut<Assets<CutsceneFilterMaterial>>,
 ) {
+    let (window_entity, window_info) = *window;
+    let display_height = window_info.physical_height();
     let camera = spawn_camera(&mut commands, &state, &scene);
     let english_primary = asset_server.load::<Font>(HUD_ALEXANDRIA_FONT_ASSET);
     let other_language_primary = asset_server.load::<Font>(HUD_KELLY_SLAB_FONT_ASSET);
@@ -61,6 +65,7 @@ pub(crate) fn spawn_viewer_scene(
         FontSource::Handle(other_language_primary.clone()),
         FontSource::Handle(secondary.clone()),
     ]);
+    let overlay_font = FontSource::Handle(secondary.clone());
 
     crate::gameplay_hud::spawn_gameplay_hud(
         &mut commands,
@@ -68,6 +73,14 @@ pub(crate) fn spawn_viewer_scene(
         &scene,
         &mut images,
         gameplay_font,
+    );
+    crate::cutscene_overlay::spawn_cutscene_overlay(
+        &mut commands,
+        camera,
+        &mut filter_materials,
+        &mut images,
+        display_height,
+        overlay_font,
     );
     crate::pause_ui::spawn_pause_menu(
         &mut commands,
@@ -83,7 +96,7 @@ pub(crate) fn spawn_viewer_scene(
         other_language_primary,
         secondary,
     );
-    crate::cursor::install_system_cursor(&mut commands, *window, &scene, &mut images);
+    crate::cursor::install_system_cursor(&mut commands, window_entity, &scene, &mut images);
 }
 
 /// Spawns the host-owned perspective camera with the legacy render setup.

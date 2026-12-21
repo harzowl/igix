@@ -26,6 +26,7 @@ impl MissionFlowRuntime {
         self.task_positions = self.task_initial_positions.clone();
         self.cutscene_active = false;
         self.cutscene_pose = None;
+        self.camera_filter_mode = 1;
 
         for task in &mut self.tasks {
             task.flags = task.initial_flags.clone();
@@ -36,6 +37,7 @@ impl MissionFlowRuntime {
             task.last_finished = false;
             task.evaluated = false;
             task.last_run = false;
+            task.cutscene_camera_entry = None;
             task.seconds = task.cutscene_start_seconds;
             task.fraction = 0.0;
         }

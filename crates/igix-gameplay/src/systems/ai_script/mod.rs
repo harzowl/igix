@@ -5,7 +5,6 @@ mod args;
 mod bank;
 mod functions;
 mod host;
-mod random;
 mod settings;
 mod types;
 

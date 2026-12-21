@@ -8,6 +8,7 @@ pub(crate) mod fixtures;
 mod flow;
 mod flow_areas;
 mod flow_cutscene;
+mod flow_cutscene_filter;
 mod flow_defaults;
 mod flow_status;
 mod flow_support;

@@ -3,6 +3,7 @@
 mod camera;
 mod character_animation;
 mod cursor;
+mod cutscene_filter;
 mod fixture;
 mod gameplay_hud;
 mod hud;

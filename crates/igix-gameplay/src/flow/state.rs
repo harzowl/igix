@@ -159,6 +159,9 @@ pub(super) struct FlowTask {
     /// Authored `CutScene` start offset restored at load and retry.
     pub(super) cutscene_start_seconds: f64,
 
+    /// Active cutscene camera keyframe index used for filter-mode edges.
+    pub(super) cutscene_camera_entry: Option<usize>,
+
     /// Continuous elapsed seconds for timer, cutscene and level-flow counters.
     pub(super) seconds: f64,
 

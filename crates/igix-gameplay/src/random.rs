@@ -1,4 +1,4 @@
-//! Deterministic three-word pseudo-random generator recovered for AI scripts.
+//! Three-word pseudo-random generator shared by engine-ported systems.
 
 /// Three recovered seed words for the game pseudo-random generator.
 const SEED_FIRST: u32 = 0xc8fb_1a07;
@@ -15,16 +15,16 @@ const UNIT_MASK: u32 = 0xffff;
 /// Reciprocal of the masked unit range.
 const UNIT_SCALE: f64 = 1.0 / 65_536.0;
 
-/// Recovered AI pseudo-random state seeded per scripted agent.
+/// Recovered three-word pseudo-random state.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct AiRandom {
+pub struct PseudoRandomState {
     /// Three generator state words advanced together.
     state: [u32; 3],
 }
 
-impl AiRandom {
-    /// Creates a generator seeded with the recovered fixed words and task id.
-    pub(super) fn seeded(seed: u32) -> Self {
+impl PseudoRandomState {
+    /// Creates a generator seeded with the recovered fixed words and one seed.
+    pub fn seeded(seed: u32) -> Self {
         let mut random = Self {
             state: [SEED_FIRST, SEED_SECOND, SEED_THIRD],
         };
@@ -50,12 +50,12 @@ impl AiRandom {
     }
 
     /// Returns a uniform double in `[0, 1)` using the recovered 16-bit mask.
-    pub(super) fn next_unit(&mut self) -> f64 {
+    pub fn next_unit(&mut self) -> f64 {
         f64::from(self.next_u32() & UNIT_MASK) * UNIT_SCALE
     }
 
     /// Returns a uniform bounded integer or zero for a zero bound.
-    pub(super) fn bounded(&mut self, modulus: u32) -> u32 {
+    pub fn bounded(&mut self, modulus: u32) -> u32 {
         if modulus == 0 {
             return 0;
         }

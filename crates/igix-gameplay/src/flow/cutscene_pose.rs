@@ -8,7 +8,7 @@ use crate::coords::raw_to_local;
 use crate::player::WorldVector;
 
 use super::cutscene::{CutsceneTimeline, EditCameraKeyframe};
-use super::types::CutsceneCameraPose;
+use super::types::{CutsceneCameraPose, CutsceneFilterColor};
 
 /// Interpolated raw timeline values at one cutscene playback time.
 struct CameraSample {
@@ -26,6 +26,15 @@ struct CameraSample {
 
     /// Interpolated field-of-view multiplier.
     fov: f64,
+
+    /// Interpolated line/band filter strength.
+    noise: f64,
+
+    /// Interpolated camera-shake strength.
+    camera_shake: f64,
+
+    /// Interpolated RGB filter tint.
+    filter_color: CutsceneFilterColor,
 
     /// Selected keyframe used for link and target references.
     current: EditCameraKeyframe,
@@ -161,7 +170,10 @@ fn position_triple(position: RawPosition) -> [f64; 3] {
 }
 
 /// Selects the four surrounding keyframes with disabled smooth neighbors substituted.
-fn select_samples(cameras: &[EditCameraKeyframe], sample_time: f64) -> [&EditCameraKeyframe; 4] {
+fn select_samples(
+    cameras: &[EditCameraKeyframe],
+    sample_time: f64,
+) -> (usize, [&EditCameraKeyframe; 4]) {
     let last = cameras.len().saturating_sub(1);
     let mut selected = 0;
 
@@ -193,12 +205,15 @@ fn select_samples(cameras: &[EditCameraKeyframe], sample_time: f64) -> [&EditCam
         indices[3] = indices[2];
     }
 
-    [
-        &cameras[indices[0]],
-        &cameras[indices[1]],
-        &cameras[indices[2]],
-        &cameras[indices[3]],
-    ]
+    (
+        selected,
+        [
+            &cameras[indices[0]],
+            &cameras[indices[1]],
+            &cameras[indices[2]],
+            &cameras[indices[3]],
+        ],
+    )
 }
 
 /// Reads one keyframe field across four selected samples.
@@ -262,8 +277,80 @@ fn interpolate_sample(samples: [&EditCameraKeyframe; 4], sample_time: f64) -> Ca
             times,
             sample_time,
         ),
+        noise: interpolate_spline(
+            field_values(samples, |camera| camera.noise),
+            times,
+            sample_time,
+        )
+        .max(0.0),
+        camera_shake: interpolate_spline(
+            field_values(samples, |camera| camera.camera_shake),
+            times,
+            sample_time,
+        )
+        .max(0.0),
+        filter_color: interpolate_filter_color(samples, times, sample_time),
         current: samples[1].clone(),
     }
+}
+
+/// Interpolates the authored RGB filter tint across four camera samples.
+fn interpolate_filter_color(
+    samples: [&EditCameraKeyframe; 4],
+    times: [f64; 4],
+    sample_time: f64,
+) -> CutsceneFilterColor {
+    let component = |field: fn(&EditCameraKeyframe) -> f64| {
+        interpolate_spline(field_values(samples, field), times, sample_time).clamp(0.0, 1.0)
+    };
+
+    CutsceneFilterColor {
+        red: component(|camera| camera.filter_color.red),
+        green: component(|camera| camera.filter_color.green),
+        blue: component(|camera| camera.filter_color.blue),
+    }
+}
+
+/// Resolves linked-task offsets and look-at or Euler basis vectors for one sample.
+fn resolve_sample_pose(
+    sample: &mut CameraSample,
+    task_positions: &HashMap<i32, RawPosition>,
+    initial_positions: &HashMap<i32, RawPosition>,
+) -> (WorldVector, WorldVector) {
+    if sample.current.link_task_id >= 0
+        && let (Some(initial), Some(updated)) = (
+            initial_positions.get(&sample.current.link_task_id),
+            task_positions.get(&sample.current.link_task_id),
+        )
+    {
+        let linked = if sample.current.update_link_continuously {
+            updated
+        } else {
+            initial
+        };
+
+        sample.position[0] += linked.x - initial.x;
+        sample.position[1] += linked.y - initial.y;
+        sample.position[2] += linked.z - initial.z;
+    }
+
+    let target = if sample.current.update_target_continuously {
+        task_positions.get(&sample.current.target_task_id)
+    } else {
+        initial_positions.get(&sample.current.target_task_id)
+    };
+    let (forward_raw, up_raw) = if sample.current.target_task_id >= 0
+        && let Some(target) = target
+    {
+        look_at_forward_up(sample.position, position_triple(*target))
+    } else {
+        euler_forward_up(sample.alpha, sample.beta, sample.gamma)
+    };
+
+    (
+        raw_direction_to_engine(forward_raw),
+        raw_direction_to_engine(up_raw),
+    )
 }
 
 /// Samples one active cutscene camera pose at its current playback time.
@@ -273,38 +360,51 @@ pub(super) fn sample_camera_pose(
     task_positions: &HashMap<i32, RawPosition>,
     initial_positions: &HashMap<i32, RawPosition>,
     origin_engine: EnginePosition,
+    filter_mode_number: i32,
 ) -> Option<CutsceneCameraPose> {
     if timeline.cameras.is_empty() {
         return None;
     }
 
     let sample_time = playback_seconds.max(0.0);
-    let samples = select_samples(&timeline.cameras, sample_time);
+    let (camera_keyframe_index, samples) = select_samples(&timeline.cameras, sample_time);
     let mut sample = interpolate_sample(samples, sample_time);
-
-    if sample.current.link_task_id >= 0
-        && let (Some(initial), Some(updated)) = (
-            initial_positions.get(&sample.current.link_task_id),
-            task_positions.get(&sample.current.link_task_id),
-        )
-    {
-        sample.position[0] += updated.x - initial.x;
-        sample.position[1] += updated.y - initial.y;
-        sample.position[2] += updated.z - initial.z;
-    }
-
-    let (forward_raw, up_raw) = if sample.current.target_task_id >= 0
-        && let Some(target) = task_positions.get(&sample.current.target_task_id)
-    {
-        look_at_forward_up(sample.position, position_triple(*target))
-    } else {
-        euler_forward_up(sample.alpha, sample.beta, sample.gamma)
-    };
+    let (forward, up) = resolve_sample_pose(&mut sample, task_positions, initial_positions);
 
     Some(CutsceneCameraPose {
         position: raw_to_local(sample.position, origin_engine),
-        forward: raw_direction_to_engine(forward_raw),
-        up: raw_direction_to_engine(up_raw),
+        forward,
+        up,
         fov_scale: sample.fov.max(0.01),
+        viewport_height_factor: viewport_height_factor(timeline, sample_time),
+        filter_mode: sample.current.filter_mode,
+        filter_color: sample.filter_color,
+        noise: sample.noise,
+        filter_mode_number,
+        camera_shake: sample.camera_shake,
+        playback_seconds: sample_time,
+        camera_keyframe_index,
     })
+}
+
+/// Computes the effective viewport height factor after authored fade timing.
+pub(super) fn viewport_height_factor(timeline: &CutsceneTimeline, sample_time: f64) -> f64 {
+    let fade_in = if timeline.viewport_fade_in_seconds > 0.0
+        && sample_time < timeline.viewport_fade_in_seconds
+    {
+        sample_time / timeline.viewport_fade_in_seconds
+    } else {
+        1.0
+    };
+    let remaining = timeline.duration - sample_time;
+    let fade_out = if timeline.viewport_fade_out_seconds == 0.0
+        || remaining >= timeline.viewport_fade_out_seconds
+    {
+        1.0
+    } else {
+        remaining / timeline.viewport_fade_out_seconds
+    };
+    let fade = fade_in.min(fade_out).clamp(0.0, 1.0);
+
+    (1.0 - fade) + fade * timeline.viewport_height_factor
 }

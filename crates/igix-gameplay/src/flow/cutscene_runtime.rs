@@ -7,7 +7,7 @@ use crate::player::WorldVector;
 use super::cutscene_pose::sample_camera_pose;
 use super::runtime::MissionFlowRuntime;
 use super::state::TaskKind;
-use super::types::{CutsceneCameraPose, MissionFlowTransition};
+use super::types::{CutsceneCameraPose, CutsceneFilterMode, MissionFlowTransition};
 
 impl MissionFlowRuntime {
     /// Advances one `CutScene` run, reset, timeline and completion state.
@@ -21,6 +21,7 @@ impl MissionFlowRuntime {
 
         if reset {
             self.tasks[index].seconds = 0.0;
+            self.tasks[index].cutscene_camera_entry = None;
             self.tasks[index].set_integer("nTick", 0);
             self.tasks[index].set_flag("isFinished", false);
             self.tasks[index].set_flag("isRun", false);
@@ -139,32 +140,65 @@ impl MissionFlowRuntime {
         let mut pose = None;
 
         for index in 0..self.tasks.len() {
-            let task = &self.tasks[index];
+            if self.tasks[index].kind != TaskKind::CutScene {
+                continue;
+            }
 
-            if task.kind != TaskKind::CutScene
-                || !task.flags.get("isRun").copied().unwrap_or(false)
-                || task.flags.get("isFinished").copied().unwrap_or(false)
-                || !task.container_parent.is_none_or(|parent| {
+            let running = self.tasks[index]
+                .flags
+                .get("isRun")
+                .copied()
+                .unwrap_or(false)
+                && !self.tasks[index]
+                    .flags
+                    .get("isFinished")
+                    .copied()
+                    .unwrap_or(false)
+                && self.tasks[index].container_parent.is_none_or(|parent| {
                     self.tasks
                         .get(parent)
                         .and_then(|task| task.flags.get("isRun"))
                         .copied()
                         .unwrap_or(false)
-                })
-            {
+                });
+
+            if !running {
+                self.tasks[index].cutscene_camera_entry = None;
+
                 continue;
             }
 
             active = true;
 
-            if let Some(timeline) = &task.cutscene_timeline {
-                pose = sample_camera_pose(
-                    timeline,
-                    task.seconds,
-                    &self.task_positions,
-                    &self.task_initial_positions,
-                    self.origin_engine,
-                );
+            let sampled = self.tasks[index]
+                .cutscene_timeline
+                .as_ref()
+                .and_then(|timeline| {
+                    sample_camera_pose(
+                        timeline,
+                        self.tasks[index].seconds,
+                        &self.task_positions,
+                        &self.task_initial_positions,
+                        self.origin_engine,
+                        self.camera_filter_mode,
+                    )
+                });
+
+            if let Some(mut sampled_pose) = sampled {
+                let entry_changed = self.tasks[index].cutscene_camera_entry
+                    != Some(sampled_pose.camera_keyframe_index);
+
+                if entry_changed {
+                    if sampled_pose.filter_mode == CutsceneFilterMode::BandUpdate {
+                        self.camera_filter_mode = next_camera_filter_mode(self.camera_filter_mode);
+                    }
+
+                    self.tasks[index].cutscene_camera_entry =
+                        Some(sampled_pose.camera_keyframe_index);
+                }
+
+                sampled_pose.filter_mode_number = self.camera_filter_mode;
+                pose = Some(sampled_pose);
             }
         }
 
@@ -197,4 +231,9 @@ impl MissionFlowRuntime {
     pub fn cutscene_camera_pose(&self) -> Option<CutsceneCameraPose> {
         self.cutscene_pose
     }
+}
+
+/// Cycles the engine camera-filter mode counter through 1..=9.
+fn next_camera_filter_mode(current: i32) -> i32 {
+    if current < 9 { current + 1 } else { 1 }
 }

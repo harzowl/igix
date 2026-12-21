@@ -11,6 +11,7 @@ use crate::timing::FrameTiming;
 use bevy::app::{App, Plugin, Startup, Update};
 use bevy::asset::embedded_asset;
 use bevy::prelude::{Component, IntoScheduleConfigs, Resource};
+use bevy::ui_render::prelude::UiMaterialPlugin;
 
 /// Bevy plugin wiring startup, input, camera motion and HUD systems.
 pub(crate) struct ViewerPlugin;
@@ -21,18 +22,26 @@ impl Plugin for ViewerPlugin {
         embedded_asset!(app, "fonts/alexandria.ttf");
         embedded_asset!(app, "fonts/arimo.ttf");
         embedded_asset!(app, "fonts/kelly_slab.ttf");
+        embedded_asset!(app, "shaders/cutscene_filter.wgsl");
+        app.add_plugins(UiMaterialPlugin::<
+            crate::cutscene_filter::CutsceneFilterMaterial,
+        >::default());
 
         app.add_systems(
             Startup,
             (startup::initialize_capture, startup::spawn_viewer_scene).chain(),
         );
         app.init_resource::<crate::combat_effects::CombatEffectVisuals>();
+        app.init_resource::<crate::cutscene_filter::CutsceneFilterAnimation>();
         app.add_systems(
             Update,
             (
                 input::handle_input_events,
                 crate::pause::handle_pause_input,
                 crate::gameplay::update_gameplay,
+                crate::cutscene_filter::update_cutscene_filter_material,
+                crate::cutscene_overlay::update_cutscene_overlay,
+                crate::cutscene_overlay::update_cutscene_band_label,
                 crate::combat_effects::update_combat_effects,
                 crate::character_animation::update_character_animations,
                 crate::object_presentation::update_object_model_variants,

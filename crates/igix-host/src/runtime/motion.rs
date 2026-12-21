@@ -54,7 +54,10 @@ pub(crate) fn update_viewer_motion(
 
         state.camera.set_pose(view.position, view.yaw, view.pitch);
         **camera_transform_query = view.transform;
-        set_vertical_fov(&mut projection_query, baseline_fov * view.fov_scale);
+
+        let viewport_fov = baseline_fov * view.fov_scale / view.viewport_scale.max(0.05);
+
+        set_vertical_fov(&mut projection_query, viewport_fov);
 
         return;
     }
