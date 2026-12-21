@@ -5,6 +5,8 @@ mod api;
 mod area;
 mod audio;
 mod door;
+mod effects;
+mod effects_step;
 mod elevator;
 mod events;
 mod guard;

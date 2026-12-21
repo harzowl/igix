@@ -7,7 +7,7 @@ use super::controller::{
 };
 use super::types::{
     CameraMode, CameraPose, InteractionEvent, InteractionTarget, PlayerFrame, PlayerHud,
-    PlayerStance, StationaryGunView, WorldVector,
+    PlayerMotionEvent, PlayerStance, StationaryGunView, WorldVector,
 };
 
 impl PlayerController {
@@ -30,6 +30,7 @@ impl PlayerController {
     pub(super) fn frame(
         &self,
         events: Vec<InteractionEvent>,
+        motion_events: Vec<PlayerMotionEvent>,
         world: &CollisionWorld,
     ) -> PlayerFrame {
         let eye = self.eye_position();
@@ -54,6 +55,7 @@ impl PlayerController {
             },
             hud: self.hud_snapshot(self.active_target.is_some()),
             events,
+            motion_events,
         }
     }
 
@@ -68,7 +70,7 @@ impl PlayerController {
             return self.gun_frame(gun, world).camera;
         }
 
-        self.frame(Vec::new(), world).camera
+        self.frame(Vec::new(), Vec::new(), world).camera
     }
 
     /// Builds the current contextual camera mode.
@@ -133,6 +135,7 @@ impl PlayerController {
             },
             hud: self.hud_snapshot(false),
             events: Vec::new(),
+            motion_events: Vec::new(),
         }
     }
 

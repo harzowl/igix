@@ -5,12 +5,14 @@ use igix_qvm::{RecordedCall, Value};
 use crate::{MissionData, MissionError};
 
 mod ai_graph;
+mod effects;
 mod environment;
 mod extraction;
 mod failures;
 mod loader;
 mod motion;
 mod schema;
+mod static_model_motion;
 mod static_objects;
 mod weapons;
 
@@ -117,6 +119,10 @@ fn material_call(material: i32) -> RecordedCall {
     }
 
     call("CreateTerrainMaterial", fields)
+}
+
+pub(crate) fn tests_explode_call() -> RecordedCall {
+    static_objects::explode_call()
 }
 
 fn extract_with(extra: Vec<RecordedCall>) -> Result<MissionData, MissionError> {

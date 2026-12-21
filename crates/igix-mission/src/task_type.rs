@@ -84,6 +84,10 @@ pub enum TaskType {
     #[task(family = Effect)]
     RainEffect,
 
+    /// Proximity-triggered mine-field explosion task.
+    #[task(family = Effect)]
+    MineField,
+
     /// Fragment effect task.
     #[task(family = Effect)]
     Fragment,
@@ -443,6 +447,18 @@ pub enum TaskType {
     /// MP5SD weapon attachment child task.
     #[task(name = "GunMP5SD", family = Other)]
     GunMp5sd,
+
+    /// Dragunov weapon attachment child task.
+    #[task(name = "GunDRAGUNOV", family = Other)]
+    GunDragunov,
+
+    /// M16A2 weapon attachment child task.
+    #[task(name = "GunM16A2", family = Other)]
+    GunM16a2,
+
+    /// SPAS-12 weapon attachment child task.
+    #[task(name = "GunSPAS12", family = Other)]
+    GunSpas12,
 }
 
 /// Returns every recognized task type in declaration order.

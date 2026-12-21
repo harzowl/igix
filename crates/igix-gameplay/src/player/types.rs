@@ -278,6 +278,32 @@ pub struct WeaponHud {
     pub reserve: Option<i32>,
 }
 
+/// One grounded footstep or landing movement event.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlayerMotionEventKind {
+    /// One normal grounded footstep.
+    Footstep {
+        /// Whether the step occurred in a crouched stance.
+        crouched: bool,
+    },
+
+    /// Ground contact after falling or jumping.
+    Landing,
+}
+
+/// One material-aware player movement sound event.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PlayerMotionEvent {
+    /// Render-local feet position of the event.
+    pub position: WorldVector,
+
+    /// Collision material identifier under the feet, or `-1` when unknown.
+    pub material: i16,
+
+    /// Kind of movement event.
+    pub kind: PlayerMotionEventKind,
+}
+
 /// Output produced by one player controller step.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlayerFrame {
@@ -289,4 +315,7 @@ pub struct PlayerFrame {
 
     /// Completed interactions on this tick.
     pub events: Vec<InteractionEvent>,
+
+    /// Material-aware footstep and landing events emitted this tick.
+    pub motion_events: Vec<PlayerMotionEvent>,
 }

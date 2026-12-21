@@ -30,11 +30,9 @@ fn spline_arguments(units: usize) -> Vec<FixtureArg> {
         symbol("FALSE"),
         int(1),
         int(0),
-        float(0.0),
-        float(0.0),
-        float(0.0),
-        float(0.0),
     ];
+
+    fields.extend(vec![float(0.0); 10]);
 
     for _ in 0..units {
         fields.push(FixtureArg::Nested { calls: Vec::new() });
@@ -61,7 +59,7 @@ fn waypoint_arguments(z: f32) -> Vec<FixtureArg> {
 }
 
 fn elevator_raw_arguments() -> Vec<FixtureArg> {
-    vec![
+    let mut fields = vec![
         float(0.0),
         float(0.0),
         float(0.0),
@@ -80,7 +78,11 @@ fn elevator_raw_arguments() -> Vec<FixtureArg> {
         text("external.start"),
         text("external.floor0"),
         text("external.floor1"),
-    ]
+    ];
+
+    fields.extend(vec![text(""); 12]);
+
+    fields
 }
 
 fn elevator_projected_fields() -> Vec<crate::mission::GameplayField> {
@@ -197,6 +199,15 @@ fn scamera_runtime() -> MissionFlowRuntime {
                 float(0.0),
                 float(0.0),
                 text("313_02_1"),
+                text("313_03_1"),
+                int(0),
+                int(0),
+                int(0),
+                float(0.0),
+                int(90),
+                int(90),
+                float(10.0),
+                text("1"),
             ],
         ),
     ];

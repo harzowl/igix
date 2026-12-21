@@ -30,9 +30,12 @@ pub use ai_config::{AiConfigCatalog, AiConfigProfile, load_ai_configs};
 pub use ammo::AmmoDefinition;
 pub use anim_trigger::{AnimTriggerDefinition, load_anim_triggers};
 pub use material::{
-    GameMaterialDefinition, MaterialDefinition, MaterialImpactBlock, QMaterialValues,
+    GameMaterialDefinition, MaterialDefinition, MaterialImpactBlock, MaterialImpactEffect,
+    QMaterialComponent, QMaterialValues,
 };
-pub use physics::{PhysicsBone, PhysicsObjectDefinition, load_physics_definitions};
+pub use physics::{
+    PhysicsBone, PhysicsEffectPayload, PhysicsObjectDefinition, load_physics_definitions,
+};
 pub use player::{HumanPlayerGeneral, PlayerAmmoLimit, PlayerDefinition, PlayerWeaponCategory};
 pub use player_motion::{DirectionalMotion, DirectionalVelocity, PlayerLocomotion};
 pub use profile::{PlayerProfile, PlayerProfileCatalog, ProfileInputRemap};
@@ -131,6 +134,30 @@ impl GameplayDefinitions {
         self.ammo
             .iter()
             .find(|ammo| ammo.script_constant.trim().eq_ignore_ascii_case(constant))
+    }
+
+    /// Finds one loaded surface material by its `SetActiveMaterial` table index.
+    #[must_use]
+    pub fn material_by_index(&self, index: i32) -> Option<&MaterialDefinition> {
+        let index = usize::try_from(index).ok()?;
+
+        self.materials
+            .iter()
+            .find(|material| material.index == index)
+    }
+
+    /// Finds one loaded surface material by its authored material name.
+    #[must_use]
+    pub fn material_by_name(&self, name: &str) -> Option<&MaterialDefinition> {
+        let name = name.trim();
+
+        if name.is_empty() {
+            return None;
+        }
+
+        self.materials
+            .iter()
+            .find(|material| material.game_material.name.eq_ignore_ascii_case(name))
     }
 }
 

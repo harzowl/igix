@@ -154,6 +154,9 @@ pub(crate) struct MotionResult {
 pub(crate) struct GroundProbe {
     /// Ground surface height in metres when a surface was found.
     pub(crate) ground_y: Option<f64>,
+
+    /// Ground surface collision material identifier when a surface was hit.
+    pub(crate) material: Option<i16>,
 }
 
 impl CollisionWorld {
@@ -344,12 +347,19 @@ pub(crate) fn probe_ground(
     };
     let start = WorldVector::new(position.x, position.y + bias, position.z);
     let end = WorldVector::new(position.x, position.y - GROUND_PROBE_LENGTH, position.z);
-    let ground_y = world
-        .segment_hit(start, end)
-        .map(|hit| hit.point.y)
-        .or_else(|| world.is_empty().then_some(0.0));
+    let hit = world.segment_hit(start, end);
 
-    GroundProbe { ground_y }
+    if let Some(hit) = hit {
+        GroundProbe {
+            ground_y: Some(hit.point.y),
+            material: Some(hit.material),
+        }
+    } else {
+        GroundProbe {
+            ground_y: world.is_empty().then_some(0.0),
+            material: None,
+        }
+    }
 }
 
 /// Returns the maximum grounded downward snap distance in metres.

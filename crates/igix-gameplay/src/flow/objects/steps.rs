@@ -40,9 +40,12 @@ impl MissionFlowRuntime {
                 self.step_scamera_control(index);
             }
             Some(TaskType::ExplodeObject) => self.update_explosion(index, delta_seconds)?,
-            Some(TaskType::Generator | TaskType::Radio) => {
+            Some(TaskType::Generator | TaskType::Radio | TaskType::Siren) => {
                 self.step_on_off_object(index, delta_seconds)?;
             }
+            Some(TaskType::Smoke) => self.step_smoke(index, self.tick)?,
+            Some(TaskType::RainEffect) => self.step_rain(index, delta_seconds),
+            Some(TaskType::MineField) => self.step_mine_field(index, delta_seconds)?,
             Some(TaskType::GuardGenerator) => self.step_guard_generator(index)?,
             _ => {}
         }
@@ -274,13 +277,19 @@ impl MissionFlowRuntime {
         self.sync_task_symbols(index);
     }
 
-    /// Advances generator or radio power expressions and explosion state.
+    /// Advances generator, radio or siren power expressions and explosion state.
     fn step_on_off_object(
         &mut self,
         index: usize,
         delta_seconds: f64,
     ) -> Result<(), GameplayError> {
-        self.update_powered_object(index, delta_seconds, "On expression")?;
+        let expression = if self.tasks[index].task_type == Some(TaskType::Siren) {
+            "On Expression"
+        } else {
+            "On expression"
+        };
+
+        self.update_powered_object(index, delta_seconds, expression)?;
         self.sync_task_symbols(index);
 
         Ok(())
@@ -334,14 +343,30 @@ impl MissionFlowRuntime {
         Ok(())
     }
 
-    /// Marks one explodable task detonated and emits its object event once.
+    /// Marks one explodable task detonated and emits its object/effect events once.
     fn mark_exploded(&mut self, index: usize) {
         let task_id = self.tasks[index].task_id;
+        let position = self
+            .task_position_local(task_id)
+            .or(self.tasks[index].object.authored_position)
+            .unwrap_or(crate::player::WorldVector::ZERO);
+        let spec = self.tasks[index].object.explosion_spec.clone();
 
         self.tasks[index].set_flag("isExploded", true);
         self.tasks[index].object.explosion_countdown = None;
         self.object_events
             .push(MissionObjectEvent::ExplodeObjectExploded { task_id });
+
+        if let Some(spec) = spec {
+            self.effect_events
+                .push(crate::flow::types::MissionEffectEvent::ObjectExplosion {
+                    task_id,
+                    position,
+                    spec,
+                    snap_to_ground: false,
+                    explode_close_to_task_id: None,
+                });
+        }
     }
 
     /// Evaluates one loaded visibility expression into a task boolean flag.

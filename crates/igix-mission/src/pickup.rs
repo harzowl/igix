@@ -21,7 +21,7 @@ pub struct GunPickupRecord {
     pub orientation: OrientationAngles,
 
     /// Authored weapon script constant such as `WEAPON_ID_UZI` for `GunPickupRecord`.
-    #[task(field = "ID", ty = String16)]
+    #[task(field = "ID", ty = EnumString32)]
     pub weapon_id: String,
 }
 
@@ -42,10 +42,10 @@ pub struct AmmoPickupRecord {
     pub orientation: OrientationAngles,
 
     /// Authored ammunition script constant such as `AMMO_ID_919` for `AmmoPickupRecord`.
-    #[task(field = "ID", ty = String16)]
+    #[task(field = "ID", ty = EnumString32)]
     pub ammo_id: String,
 
     /// Authored amount added to the collector's reserve for `AmmoPickupRecord`.
-    #[task(field = "Ammo")]
+    #[task(field = "Ammo", ty = Int16)]
     pub amount: i32,
 }

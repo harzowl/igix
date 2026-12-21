@@ -63,6 +63,36 @@ pub(crate) fn gameplay_text(name: &str, value: &str) -> crate::mission::Gameplay
     )
 }
 
+/// Builds the shared explodable-object field group with one authored delay.
+pub(crate) fn gameplay_explosion_fields(delay: f32) -> Vec<crate::mission::GameplayField> {
+    vec![
+        gameplay_float("Damage scale", 1.0),
+        gameplay_float("Explosion radius", 2.0),
+        gameplay_float("Explosion falloff radius", 1.5),
+        gameplay_float("Explosion damage scale", 1.0),
+        gameplay_float("Explosion delay", delay),
+        gameplay_int("Explosion fragments", 3),
+        gameplay_int("Explosion fireballs", 2),
+        gameplay_text("Explosion sound", "explo_02_m"),
+    ]
+}
+
+/// Builds one projected three-channel colour field.
+pub(crate) fn gameplay_color(
+    name: &str,
+    red: f32,
+    green: f32,
+    blue: f32,
+) -> crate::mission::GameplayField {
+    gameplay_field(
+        name,
+        "RGB",
+        crate::mission::GameplayFieldValue::Color {
+            value: igix_mission::ColorRgb { red, green, blue },
+        },
+    )
+}
+
 /// Builds one projected world-position field.
 pub(crate) fn gameplay_position(
     name: &str,

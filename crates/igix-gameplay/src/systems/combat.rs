@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::definitions::WeaponDefinition;
+use crate::definitions::{MaterialDefinition, WeaponDefinition};
 use crate::player::{CollisionWorld, WorldVector};
 
 /// Logical 30 Hz firing cadence example.
@@ -98,20 +98,29 @@ pub struct HitOutcome {
     /// Target actor id when hit.
     pub target: Option<i32>,
 
-    /// Hit material index.
-    pub material_index: usize,
+    /// Resolved surface material table index when the hit matched a loaded material.
+    pub material_index: Option<usize>,
+
+    /// Resolved surface material name when the hit matched a loaded material.
+    pub material_name: Option<String>,
 
     /// Distance to hit in metres.
     pub distance: f64,
 
-    /// Whether the ray penetrated and continued.
+    /// Whether the ray penetrated the struck surface according to authored material response.
     pub penetrated: bool,
+
+    /// Material damage response scale applied to the hit.
+    pub damage_scale: f32,
 
     /// Damage applied after weapon and material rules.
     pub damage: f32,
 
     /// World-space endpoint of the fired ray or actor impact.
     pub point: WorldVector,
+
+    /// World-space surface normal of the hit, when available.
+    pub normal: WorldVector,
 
     /// Whether the ray struck world geometry before any target.
     pub world_hit: bool,
@@ -174,6 +183,36 @@ pub fn apply_damage(target: &mut Combatant, damage: f32) -> bool {
     target.dead
 }
 
+/// Finds the nearest actor sphere intersected within one ray range.
+fn nearest_actor_hit(
+    origin: WorldVector,
+    direction: WorldVector,
+    range: f64,
+    weapon: &WeaponDefinition,
+    targets: &[(Combatant, WorldVector, f64)],
+) -> Option<(f64, i32, f32)> {
+    let mut nearest: Option<(f64, i32, f32)> = None;
+
+    for (target, center, radius) in targets {
+        let offset = center.minus(origin);
+        let projection = offset.x * direction.x + offset.y * direction.y + offset.z * direction.z;
+
+        if projection < 0.0 || projection > range {
+            continue;
+        }
+
+        let closest = origin.offset_by(direction.scale(projection));
+
+        if center.minus(closest).length() <= *radius {
+            let amount = weapon.damage_factor * weapon.bullets_per_round as f32;
+
+            nearest = Some((projection, target.id, amount));
+        }
+    }
+
+    nearest
+}
+
 /// Fires one hitscan ray against actor spheres and world triangles.
 pub fn hitscan_fire(
     origin: WorldVector,
@@ -182,30 +221,19 @@ pub fn hitscan_fire(
     weapon: &WeaponDefinition,
     targets: &[(Combatant, WorldVector, f64)],
     world: &CollisionWorld,
+    materials: &[MaterialDefinition],
 ) -> HitOutcome {
     let direction = direction.normalized();
     let mut best_distance = range;
     let mut best_target: Option<(i32, f32)> = None;
-    let mut best_material = 0_usize;
+    let mut best_material: Option<&MaterialDefinition> = None;
+    let mut normal = direction.scale(-1.0);
 
-    for (target, center, radius) in targets {
-        let offset = center.minus(origin);
-        let projection = offset.x * direction.x + offset.y * direction.y + offset.z * direction.z;
-
-        if projection < 0.0 || projection > best_distance {
-            continue;
-        }
-
-        let closest = origin.offset_by(direction.scale(projection));
-        let miss = center.minus(closest).length();
-
-        if miss <= *radius {
-            best_distance = projection;
-            best_target = Some((
-                target.id,
-                weapon.damage_factor * weapon.bullets_per_round as f32,
-            ));
-        }
+    if let Some((distance, target_id, amount)) =
+        nearest_actor_hit(origin, direction, best_distance, weapon, targets)
+    {
+        best_distance = distance;
+        best_target = Some((target_id, amount));
     }
 
     let ray_end = origin.offset_by(direction.scale(best_distance.min(range)));
@@ -216,20 +244,30 @@ pub fn hitscan_fire(
     {
         best_distance = hit.distance;
         best_target = None;
-        best_material = usize::try_from(hit.material).unwrap_or(0) % 24;
+        normal = hit.normal;
+        best_material = usize::try_from(hit.material)
+            .ok()
+            .and_then(|index| materials.iter().find(|material| material.index == index));
         world_hit = true;
     }
 
-    let damage = best_target.as_ref().map_or(0.0, |(_, amount)| *amount);
+    let damage_scale = best_material.map_or(1.0, MaterialDefinition::damage_response_scale);
+    let base_damage = best_target.as_ref().map_or(0.0, |(_, amount)| *amount);
+    let damage = base_damage * damage_scale;
+    let penetrated = best_material
+        .is_some_and(|material| weapon.penetration_power >= material.penetration_threshold());
     let point = origin.offset_by(direction.scale(best_distance.min(range)));
 
     HitOutcome {
         target: best_target.map(|(id, _)| id),
-        material_index: best_material,
+        material_index: best_material.map(|material| material.index),
+        material_name: best_material.map(|material| material.game_material.name.clone()),
         distance: best_distance,
-        penetrated: weapon.penetration_power > 2.5,
+        penetrated,
+        damage_scale,
         damage,
         point,
+        normal,
         world_hit,
     }
 }

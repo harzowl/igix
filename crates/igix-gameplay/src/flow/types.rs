@@ -4,6 +4,8 @@ use igix_mission::OrientationAngles;
 
 use crate::player::WorldVector;
 
+pub use super::types_effects::{ExplosionSpec, MissionEffectEvent, WeatherState};
+
 /// Mission-level win/lose state produced by `LevelFlow`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MissionFlowOutcome {

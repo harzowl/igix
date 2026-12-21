@@ -41,6 +41,10 @@ pub use combat::{
     Combatant, HitOutcome, Inventory, WeaponRuntime, apply_damage, hitscan_fire, tick_weapon,
     weapon_runtime,
 };
-pub use effects::{EffectDescriptor, EffectRuntime, ExplosionBurst, SpriteParticle};
+pub use effects::ENGINE_TRACER_LIFE_TICKS;
+pub use effects::{
+    EFFECT_SPRITES, EffectDescriptor, EffectRuntime, EffectSprite, ExplosionBurst, ExplosionConfig,
+    ImpactBurst, ImpactDecal, ShotTracer, SmokeConfig, SmokeFadeMode, SpriteParticle,
+};
 pub use navigation::{NavigationGraph, NavigationPatrolStep, NavigationWaypoint};
 pub use vehicles::{StationaryGunMount, TrainConsist, TurretMount, VehicleBody, VehicleKind};

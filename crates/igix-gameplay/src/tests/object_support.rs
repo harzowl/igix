@@ -14,9 +14,7 @@ pub(crate) fn mission_data() -> igix_mission::MissionData {
 
 /// Builds a projected object runtime and baseline external symbols.
 pub(crate) fn runtime_from(tasks: Vec<GameplayTaskRecord>) -> MissionFlowRuntime {
-    let data = mission_data();
-    let projected = MissionGameplayData { tasks };
-    let mut runtime = MissionFlowRuntime::from_mission(&data, &projected).expect("runtime");
+    let mut runtime = try_runtime_from(tasks).expect("runtime");
 
     runtime.set_symbol("external.switch_on", Scalar::Bool { value: false });
     runtime.set_symbol("external.terminal_on", Scalar::Bool { value: true });
@@ -24,4 +22,14 @@ pub(crate) fn runtime_from(tasks: Vec<GameplayTaskRecord>) -> MissionFlowRuntime
     runtime.set_symbol("external.boom2", Scalar::Bool { value: false });
 
     runtime
+}
+
+/// Builds a projected object runtime without panicking on setup failures.
+pub(crate) fn try_runtime_from(
+    tasks: Vec<GameplayTaskRecord>,
+) -> Result<MissionFlowRuntime, crate::GameplayError> {
+    let data = mission_data();
+    let projected = MissionGameplayData { tasks };
+
+    MissionFlowRuntime::from_mission(&data, &projected)
 }

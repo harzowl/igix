@@ -3,6 +3,7 @@
 use igix_core::EnginePosition;
 use igix_mission::{MissionData, ObjectPosition, OrientationAngles, TaskType};
 
+use crate::coords::object_to_local;
 use crate::error::{GameplayError, GameplayErrorKind};
 use crate::flow::state::FlowTask;
 use crate::mission::{GameplayFieldValue, GameplayTaskRecord};
@@ -11,6 +12,7 @@ use super::anim::AnimTaskState;
 use super::area::AreaState;
 use super::audio::ConditionalSoundState;
 use super::door::DoorState;
+use super::effects::{MineFieldState, RainState, SmokeState, explosion_spec_from_record};
 use super::elevator::ElevatorState;
 use super::guard::GuardGeneratorState;
 use super::presentation::ObjectPresentation;
@@ -27,7 +29,30 @@ pub(in crate::flow) fn initialize_behavior(
 ) -> Result<(), GameplayError> {
     let task_type = TaskType::from_name(&task.type_name);
     task.object.presentation = ObjectPresentation::from_record(task_type, record)?;
-    task.object.behavior = match task_type {
+    task.object.authored_position =
+        field_position(record, "Position").map(|position| object_to_local(position, origin_engine));
+
+    let behavior = build_behavior(task, task_type, record, mission, origin_engine)?;
+    task.object.behavior = behavior;
+
+    if task.object.explosion_spec.is_none() && has_explodable_fields(task_type) {
+        task.object.explosion_spec = Some(explosion_spec_from_record(record)?);
+    }
+
+    validate_required_fields(record, task_type)?;
+
+    Ok(())
+}
+
+/// Builds one typed object behavior for a loaded task family.
+fn build_behavior(
+    task: &mut FlowTask,
+    task_type: Option<TaskType>,
+    record: &GameplayTaskRecord,
+    mission: &MissionData,
+    origin_engine: EnginePosition,
+) -> Result<ObjectBehavior, GameplayError> {
+    let behavior = match task_type {
         Some(TaskType::AnimTask) => ObjectBehavior::AnimTask {
             state: AnimTaskState::from_record(record)?,
         },
@@ -53,12 +78,48 @@ pub(in crate::flow) fn initialize_behavior(
         Some(TaskType::GuardGenerator) => ObjectBehavior::GuardGenerator {
             state: GuardGeneratorState::from_record(mission, record)?,
         },
+        Some(TaskType::Smoke) => {
+            let state = SmokeState::from_record(record, origin_engine)?;
+
+            task.set_real(
+                "vGenerateFactor",
+                f64::from(state.config.initial_generate_factor),
+            );
+
+            ObjectBehavior::Smoke { state }
+        }
+        Some(TaskType::RainEffect) => ObjectBehavior::Rain {
+            state: RainState::from_record(record)?,
+        },
+        Some(TaskType::MineField) => {
+            let state = MineFieldState::from_record(record, origin_engine)?;
+
+            task.object.explosion_spec = Some(state.spec.clone());
+
+            ObjectBehavior::MineField { state }
+        }
         _ => ObjectBehavior::None,
     };
 
-    validate_required_fields(record, task_type)?;
+    Ok(behavior)
+}
 
-    Ok(())
+/// Reports whether one task type declares the shared explodable field group.
+fn has_explodable_fields(task_type: Option<TaskType>) -> bool {
+    matches!(
+        task_type,
+        Some(
+            TaskType::ExplodeObject
+                | TaskType::AlarmControl
+                | TaskType::Terminal
+                | TaskType::Generator
+                | TaskType::Radio
+                | TaskType::SecurityCameraControl
+                | TaskType::Siren
+                | TaskType::GenericTba
+                | TaskType::PlaceExplosiveTba
+        )
+    )
 }
 
 /// Validates required script field presence after type-specific parsing.
@@ -104,6 +165,7 @@ fn required_expressions(task_type: Option<TaskType>) -> &'static [&'static str] 
             | TaskType::SecurityCameraControl,
         ) => &["On Expression", "Explosion expression"],
         Some(TaskType::Generator | TaskType::Radio) => &["On expression", "Explosion expression"],
+        Some(TaskType::Siren) => &["On Expression", "Explosion expression"],
         Some(TaskType::LevelTimer) => &["On", "Reset"],
         Some(TaskType::LevelFlow) => &["Complete", "Failed"],
         Some(TaskType::ConditionalContainer) => &["Condition", "Run at start", "Run at stop"],
@@ -125,10 +187,20 @@ fn required_floats(task_type: Option<TaskType>) -> &'static [&'static str] {
             | TaskType::PlaceExplosiveTba
             | TaskType::SecurityCameraControl
             | TaskType::Generator
-            | TaskType::Radio,
+            | TaskType::Radio
+            | TaskType::Siren,
         ) => &["Explosion delay"],
         _ => &[],
     }
+}
+
+/// Reads one required text field or fails closed with the object task name.
+pub(in crate::flow) fn required_text(
+    record: &GameplayTaskRecord,
+    type_name: &str,
+    field: &str,
+) -> Result<String, GameplayError> {
+    field_text(record, field).ok_or_else(|| missing_field(record, type_name, field))
 }
 
 /// Builds one fail-closed missing-object-field error.
@@ -183,6 +255,17 @@ pub(in crate::flow) fn field_float(record: &GameplayTaskRecord, name: &str) -> O
         GameplayFieldValue::Float { value } => Some(*value),
         GameplayFieldValue::Int { value } => Some(*value as f32),
         GameplayFieldValue::Raw { value } => value.as_f32(),
+        _ => None,
+    }
+}
+
+/// Reads one projected three-channel colour field.
+pub(in crate::flow) fn field_color(
+    record: &GameplayTaskRecord,
+    name: &str,
+) -> Option<igix_mission::ColorRgb> {
+    match &record.field(name)?.value {
+        GameplayFieldValue::Color { value } => Some(*value),
         _ => None,
     }
 }

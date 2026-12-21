@@ -1,9 +1,11 @@
 //! Player weapon projectile-family dispatch and hit application.
 
-use crate::definitions::WeaponDefinition;
+use igix_mission::ColorRgb;
+
+use crate::definitions::{AmmoDefinition, WeaponDefinition};
 use crate::error::GameplayError;
 use crate::player::{CollisionWorld, WorldVector};
-use crate::systems::{Combatant, HitOutcome, hitscan_fire};
+use crate::systems::{Combatant, ENGINE_TRACER_LIFE_TICKS, HitOutcome, hitscan_fire};
 
 use super::GameplaySession;
 use super::combat::required_weapon_real_extra;
@@ -15,8 +17,12 @@ const ACTOR_HIT_RADIUS: f64 = 0.6;
 /// Vertical centre offset in metres from an agent's feet.
 const ACTOR_CENTRE_HEIGHT: f64 = 1.0;
 
-/// Lifetime of one rendered player-shot tracer in 30 Hz ticks.
-const SHOT_TRACER_LIFE_TICKS: u32 = 2;
+/// Engine fallback tracer colour used only when no loaded ammo colour exists.
+const ENGINE_TRACER_FALLBACK_COLOUR: ColorRgb = ColorRgb {
+    red: 1.0,
+    green: 1.0,
+    blue: 1.0,
+};
 
 /// Engine weapon type code for medipack use actions.
 const WEAPON_TYPE_MEDIPACK: i32 = 6;
@@ -115,11 +121,7 @@ impl GameplaySession {
 
                 Ok(())
             }
-            PlayerFireKind::Missile => {
-                self.launch_player_missile(&weapon);
-
-                Ok(())
-            }
+            PlayerFireKind::Missile => self.launch_player_missile(&weapon),
         }
     }
 
@@ -134,11 +136,20 @@ impl GameplaySession {
         let targets = self.player_hitscan_targets();
         let camera = self.last_camera;
         let range = f64::from(weapon.effective_range);
+        let materials = self.definitions.materials.clone();
         let mut best: Option<HitOutcome> = None;
 
         for degrees in angles_degrees {
             let direction = rotate_y(camera.direction, degrees.to_radians());
-            let outcome = hitscan_fire(camera.position, direction, range, weapon, &targets, world);
+            let outcome = hitscan_fire(
+                camera.position,
+                direction,
+                range,
+                weapon,
+                &targets,
+                world,
+                &materials,
+            );
 
             if outcome.target.is_none() && !outcome.world_hit {
                 continue;
@@ -152,21 +163,28 @@ impl GameplaySession {
             }
         }
 
+        let tracer_colours = tracer_colours(&self.definitions, weapon);
+
         let Some(outcome) = best else {
             if tracer {
                 let degrees = angles_degrees.first().copied().unwrap_or(0.0);
                 let direction = rotate_y(camera.direction, degrees.to_radians());
                 let end = camera.position.offset_by(direction.scale(range));
 
-                self.effects
-                    .spawn_tracer(camera.position, end, SHOT_TRACER_LIFE_TICKS);
+                self.effects.spawn_tracer(
+                    camera.position,
+                    end,
+                    ENGINE_TRACER_LIFE_TICKS,
+                    tracer_colours.0,
+                    tracer_colours.1,
+                );
             }
 
             return Ok(());
         };
         let tracer_origin = tracer.then_some(camera.position);
 
-        self.apply_player_hit(outcome, tracer_origin)
+        self.apply_player_hit(outcome, tracer_origin, tracer_colours)
     }
 
     /// Restores player health from the medipack's authored per-round factor.
@@ -206,15 +224,43 @@ impl GameplaySession {
         &mut self,
         outcome: HitOutcome,
         tracer_origin: Option<WorldVector>,
+        tracer_colours: (ColorRgb, ColorRgb),
     ) -> Result<(), GameplayError> {
         if let Some(origin) = tracer_origin {
-            self.effects
-                .spawn_tracer(origin, outcome.point, SHOT_TRACER_LIFE_TICKS);
+            self.effects.spawn_tracer(
+                origin,
+                outcome.point,
+                ENGINE_TRACER_LIFE_TICKS,
+                tracer_colours.0,
+                tracer_colours.1,
+            );
         }
+
+        let shot_selector = self.flow.tick() ^ outcome.distance.to_bits();
 
         let Some(target_id) = outcome.target else {
             if outcome.world_hit {
-                self.effects.spawn_impact(outcome.point, false);
+                let material_effect = outcome.material_index.and_then(|index| {
+                    self.definitions
+                        .material_by_index(index as i32)
+                        .map(|material| material.impact_effect(outcome.penetrated, shot_selector))
+                });
+
+                if let Some(effect) = &material_effect {
+                    self.effects.spawn_material_impact(
+                        outcome.point,
+                        outcome.normal,
+                        effect,
+                        false,
+                    );
+                    self.queue_effect_sound(
+                        effect.impact_sound.as_deref().unwrap_or(""),
+                        outcome.point,
+                        false,
+                    );
+                } else {
+                    self.effects.spawn_actor_impact(outcome.point, false, None);
+                }
             }
 
             return Ok(());
@@ -223,10 +269,94 @@ impl GameplaySession {
             return Ok(());
         };
         let killed = super::ai_events::damage_ai_agent(self, index, outcome.damage, outcome.point)?;
+        let material_effect = self
+            .definitions
+            .material_by_name("Flesh")
+            .map(|material| material.impact_effect(false, shot_selector));
 
-        self.effects.spawn_impact(outcome.point, killed);
+        self.effects
+            .spawn_actor_impact(outcome.point, killed, material_effect.as_ref());
+
+        if let Some(effect) = &material_effect {
+            self.queue_effect_sound(
+                effect.impact_sound.as_deref().unwrap_or(""),
+                outcome.point,
+                false,
+            );
+        }
 
         Ok(())
+    }
+
+    /// Queues material-driven footstep, landing and wet-weather sound events.
+    pub(super) fn handle_player_motion_events(
+        &mut self,
+        events: &[crate::player::PlayerMotionEvent],
+    ) {
+        let raining = self
+            .flow
+            .weather_states()
+            .iter()
+            .any(|state| state.is_rain && state.active && state.fade > 0.0);
+
+        for event in events {
+            let material = self
+                .definitions
+                .material_by_index(i32::from(event.material));
+            let (primary, rain) = match event.kind {
+                crate::player::PlayerMotionEventKind::Landing => {
+                    (material.and_then(|material| material.landing_sound()), None)
+                }
+                crate::player::PlayerMotionEventKind::Footstep { crouched: _ } => {
+                    let index = self.footstep_counter;
+
+                    self.footstep_counter = self.footstep_counter.wrapping_add(1);
+
+                    (
+                        material.and_then(|material| material.footstep_sound(index)),
+                        raining
+                            .then(|| material.and_then(|material| material.rain_sound()))
+                            .flatten(),
+                    )
+                }
+            };
+
+            if let Some(sound) = primary {
+                self.queue_effect_sound(&sound, event.position, false);
+            }
+
+            if let Some(sound) = rain {
+                self.queue_effect_sound(&sound, event.position, false);
+            }
+        }
+    }
+}
+
+/// Resolves authored ammo tracer start/end colours for one weapon.
+fn tracer_colours(
+    definitions: &crate::definitions::GameplayDefinitions,
+    weapon: &WeaponDefinition,
+) -> (ColorRgb, ColorRgb) {
+    let ammo: Option<&AmmoDefinition> = definitions
+        .ammo
+        .iter()
+        .find(|ammo| ammo.calibre_id == weapon.calibre_id);
+
+    match ammo {
+        Some(ammo) => (
+            color_bytes_to_unit(ammo.start_color),
+            color_bytes_to_unit(ammo.end_color),
+        ),
+        None => (ENGINE_TRACER_FALLBACK_COLOUR, ENGINE_TRACER_FALLBACK_COLOUR),
+    }
+}
+
+/// Converts one authored byte colour into normalized float channels.
+fn color_bytes_to_unit(color: crate::definitions::ColorBytes) -> ColorRgb {
+    ColorRgb {
+        red: f32::from(color.red) / 255.0,
+        green: f32::from(color.green) / 255.0,
+        blue: f32::from(color.blue) / 255.0,
     }
 }
 

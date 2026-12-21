@@ -5,7 +5,10 @@ use igix_mission::TaskType;
 use crate::error::GameplayError;
 use crate::mission::{GameplayTaskRecord, task_state};
 
+use crate::flow::types::ExplosionSpec;
+
 use super::super::state::FlowTask;
+use super::effects::{MineFieldState, RainState, SmokeState};
 use super::init::missing_field;
 use super::{
     anim::AnimTaskState, area::AreaState, audio::ConditionalSoundState, door::DoorState,
@@ -48,6 +51,12 @@ pub(in crate::flow) struct ObjectState {
 
     /// Authored selectable model variants for this object task.
     pub(in crate::flow) presentation: ObjectPresentation,
+
+    /// Render-local authored task position when the declaration carries `Position`.
+    pub(in crate::flow) authored_position: Option<crate::player::WorldVector>,
+
+    /// Shared explosion fields for explodable tasks.
+    pub(in crate::flow) explosion_spec: Option<ExplosionSpec>,
 }
 
 /// Authored native behavior state attached to one object task.
@@ -103,6 +112,24 @@ pub(in crate::flow) enum ObjectBehavior {
     GuardGenerator {
         /// Generator counters and resolved template references.
         state: GuardGeneratorState,
+    },
+
+    /// Authored smoke emitter state.
+    Smoke {
+        /// Emitter configuration and particle accumulator.
+        state: SmokeState,
+    },
+
+    /// Viewport weather fade state.
+    Rain {
+        /// Authored weather configuration and current fade.
+        state: RainState,
+    },
+
+    /// Authored mine-field detonation schedule.
+    MineField {
+        /// Embedded explosion fields and countdown state.
+        state: MineFieldState,
     },
 }
 

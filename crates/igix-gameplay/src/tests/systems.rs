@@ -5,10 +5,9 @@ use crate::player::WorldVector;
 use crate::systems::evaluate_curve;
 use crate::systems::{
     ACTION_CHANNEL_COUNT, AiAgent, AiAgentState, AiCombatConfig, AiEvent, AiPerception,
-    AnimationRuntime, AudioMixer, Combatant, EffectDescriptor, EffectRuntime, ExplosionBurst,
-    Inventory, Mechanism, MechanismKind, MechanismState, StationaryGunMount, StreamRing,
-    TrainConsist, TurretMount, VehicleBody, VehicleKind, VoiceRequest, WeaponRuntime,
-    apply_agent_damage, apply_damage,
+    AnimationRuntime, AudioMixer, Combatant, Inventory, Mechanism, MechanismKind, MechanismState,
+    StationaryGunMount, StreamRing, TrainConsist, TurretMount, VehicleBody, VehicleKind,
+    VoiceRequest, WeaponRuntime, apply_agent_damage, apply_damage,
 };
 
 fn sample_perception() -> AiPerception {
@@ -38,7 +37,7 @@ fn sample_animations() -> WeaponAnimations {
     }
 }
 
-fn sample_weapon() -> WeaponDefinition {
+pub(super) fn sample_weapon() -> WeaponDefinition {
     WeaponDefinition {
         weapon_id: 1,
         script_constant: "WEAPON_ID_TEST".to_owned(),
@@ -237,73 +236,6 @@ fn vehicles_trains_turrets_and_gun_mount_step() {
 }
 
 #[test]
-fn effects_spawn_step_describe_and_expire() {
-    let mut effects = EffectRuntime::new();
-
-    effects.spawn_smoke(WorldVector::ZERO, 4, 2);
-    effects.spawn_explosion(WorldVector::horizontal(1.0, 0.0), 5.0, 4, 2);
-    assert_eq!(effects.particles.len(), 4);
-    assert_eq!(effects.descriptors().len(), 5);
-    effects.step();
-    effects.step();
-    assert!(effects.particles.is_empty());
-    effects.step();
-    effects.step();
-    assert!(effects.explosions.is_empty());
-
-    let burst = ExplosionBurst {
-        position: WorldVector::ZERO,
-        radius: 1.0,
-        age_ticks: 0,
-        age_fraction: 0.0,
-        duration_ticks: 1,
-        fragments_left: 0,
-    };
-    assert_eq!(burst.radius, 1.0);
-}
-
-#[test]
-fn effects_spawn_advance_and_describe_tracers_and_impacts() {
-    let mut effects = EffectRuntime::new();
-    let start = WorldVector::vertical(1.0);
-    let end = WorldVector::new(0.0, 1.0, -5.0);
-
-    effects.spawn_tracer(start, end, 2);
-    effects.spawn_impact(end, true);
-    assert_eq!(effects.tracers.len(), 1);
-    assert_eq!(effects.impacts.len(), 1);
-
-    let descriptors = effects.descriptors();
-
-    assert!(descriptors.iter().any(|descriptor| {
-        matches!(
-            descriptor,
-            EffectDescriptor::Tracer { start: a, end: b, .. } if *a == start && *b == end
-        )
-    }));
-    assert!(descriptors.iter().any(|descriptor| {
-        matches!(
-            descriptor,
-            EffectDescriptor::Impact {
-                lethal: true,
-                expansion,
-                ..
-            } if *expansion == 0.0
-        )
-    }));
-
-    effects.advance(1.0 / 30.0);
-
-    let tracer = &effects.tracers[0];
-
-    assert_eq!(tracer.age_ticks, 1);
-    assert!(tracer.alpha < 1.0);
-    effects.advance(1.0);
-    assert!(effects.tracers.is_empty());
-    assert!(effects.impacts.is_empty());
-}
-
-#[test]
 fn audio_mixer_enforces_voice_pool_and_spatial_math() {
     let mut mixer = AudioMixer::new();
 
@@ -361,19 +293,6 @@ fn stream_ring_prefills_ninety_percent_and_rewinds_loop() {
     ring.reset_loop();
     assert_eq!(ring.buffered_frames, 0);
     assert_eq!(ring.prefill(&payload, 100).expect("refill"), 100);
-}
-
-#[test]
-fn effects_advance_uses_real_elapsed_time() {
-    let mut effects = EffectRuntime::new();
-
-    effects.spawn_smoke(WorldVector::ZERO, 1, 30);
-    effects.advance(0.5);
-
-    assert_eq!(effects.particles[0].age_ticks, 15);
-    assert!(effects.particles[0].alpha < 1.0);
-    effects.advance(0.6);
-    assert!(effects.particles.is_empty());
 }
 
 #[test]

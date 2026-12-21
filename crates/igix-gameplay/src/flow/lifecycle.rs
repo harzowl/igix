@@ -21,6 +21,7 @@ impl MissionFlowRuntime {
         self.timers.clear();
         self.scamera_observer = None;
         self.object_events.clear();
+        self.effect_events.clear();
         self.area_humans.clear();
         self.area_vehicles.clear();
         self.task_positions = self.task_initial_positions.clone();

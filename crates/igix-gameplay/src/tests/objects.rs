@@ -5,8 +5,9 @@ use igix_task::Scalar;
 use crate::flow::{MissionFlowRuntime, MissionObjectEvent};
 use crate::mission::GameplayTaskRecord;
 use crate::tests::gameplay_fields::{
-    gameplay_bool as bool_field, gameplay_expression as expression, gameplay_float as float_field,
-    gameplay_int as int_field, gameplay_record as record, gameplay_text as text_field,
+    gameplay_bool as bool_field, gameplay_explosion_fields, gameplay_expression as expression,
+    gameplay_float as float_field, gameplay_int as int_field, gameplay_record as record,
+    gameplay_text as text_field,
 };
 use crate::tests::object_defaults::scamera_task_fields;
 use crate::tests::object_support::runtime_from;
@@ -46,41 +47,39 @@ fn object_tasks_a() -> Vec<GameplayTaskRecord> {
                 text_field("Destroyed model", ""),
             ],
         ),
-        record(
-            4,
-            "Terminal",
-            vec![
+        record(4, "Terminal", {
+            let mut fields = vec![
                 expression("On Expression", "external.terminal_on"),
                 expression("Explosion expression", "external.boom"),
-                float_field("Explosion delay", 0.0),
-                text_field("Model", ""),
-                text_field("Destroyed model", ""),
-            ],
-        ),
-        record(
-            5,
-            "Generator",
-            vec![
+            ];
+
+            fields.extend(gameplay_explosion_fields(0.0));
+            fields.extend([text_field("Model", ""), text_field("Destroyed model", "")]);
+            fields
+        }),
+        record(5, "Generator", {
+            let mut fields = vec![
                 expression("On expression", "external.power"),
                 expression("Explosion expression", "external.boom"),
-                float_field("Explosion delay", 0.0),
-            ],
-        ),
+            ];
+
+            fields.extend(gameplay_explosion_fields(0.0));
+            fields
+        }),
     ]
 }
 
 fn object_tasks_a_alarm() -> GameplayTaskRecord {
-    record(
-        6,
-        "AlarmControl",
-        vec![
-            expression("On Expression", "external.alarm_on"),
-            expression("Trigger Expression", "external.trigger"),
-            expression("Alarm Expression", "external.alarm"),
-            expression("Explosion expression", "external.boom"),
-            float_field("Explosion delay", 0.0),
-        ],
-    )
+    let mut fields = vec![
+        expression("On Expression", "external.alarm_on"),
+        expression("Trigger Expression", "external.trigger"),
+        expression("Alarm Expression", "external.alarm"),
+        expression("Explosion expression", "external.boom"),
+    ];
+
+    fields.extend(gameplay_explosion_fields(0.0));
+
+    record(6, "AlarmControl", fields)
 }
 
 fn object_tasks_b() -> Vec<GameplayTaskRecord> {
@@ -90,25 +89,25 @@ fn object_tasks_b() -> Vec<GameplayTaskRecord> {
             fields.push(expression("On Expression", "external.camera_on"));
             fields
         }),
-        record(
-            8,
-            "SCameraControl",
-            vec![
+        record(8, "SCameraControl", {
+            let mut fields = vec![
                 expression("On Expression", "external.camera_control_on"),
                 expression("Detection Expression", "SCamera_7.isDetection"),
                 expression("Explosion expression", "external.boom"),
-                float_field("Explosion delay", 0.0),
-            ],
-        ),
-        record(
-            9,
-            "GenericTBA",
-            vec![
+            ];
+
+            fields.extend(gameplay_explosion_fields(0.0));
+            fields
+        }),
+        record(9, "GenericTBA", {
+            let mut fields = vec![
                 expression("On Expression", "external.tba_on"),
                 expression("Explosion expression", "external.boom"),
-                float_field("Explosion delay", 0.0),
-            ],
-        ),
+            ];
+
+            fields.extend(gameplay_explosion_fields(0.0));
+            fields
+        }),
         record(10, "GenericPickup", Vec::new()),
         record(11, "HumanAI", Vec::new()),
         record(12, "HumanPlayer", Vec::new()),

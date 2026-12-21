@@ -37,6 +37,25 @@ pub struct PhysicsBone {
     pub z: f32,
 }
 
+/// Named effect and steering payload entries carried by a physics definition.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct PhysicsEffectPayload {
+    /// Authored missile smoke-mode symbol such as `MISSILE_SMOKE_NORMAL`.
+    pub smoke_mode: Option<String>,
+
+    /// Authored missile steering/type symbol such as `MISSILE_TYPE_MISSILE_DIRECT`.
+    pub missile_type: Option<String>,
+
+    /// Authored grenade explosion-mode symbol such as `GRENADE_EXPLOSIONTYPE_NORMAL`.
+    pub explosion_mode: Option<String>,
+
+    /// Authored trailing smoke sprite file name.
+    pub smoke_sprite: Option<String>,
+
+    /// Authored trailing effect sound sample/definition name.
+    pub sound_name: Option<String>,
+}
+
 /// One `DefinePhysicsObjType` definition loaded from `physicsobj/*.qvm`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PhysicsObjectDefinition {
@@ -78,6 +97,63 @@ pub struct PhysicsObjectDefinition {
 
     /// Type-specific trailing arguments preserved losslessly.
     pub payload: Vec<DataValue>,
+}
+
+impl PhysicsObjectDefinition {
+    /// Extracts named effect and steering payload entries from the trailing values.
+    #[must_use]
+    pub fn effect_payload(&self) -> PhysicsEffectPayload {
+        let mut payload = PhysicsEffectPayload::default();
+
+        for value in &self.payload {
+            let Some(symbol) = value.as_symbol() else {
+                continue;
+            };
+
+            if symbol.starts_with("MISSILE_SMOKE_") && payload.smoke_mode.is_none() {
+                payload.smoke_mode = Some(symbol.to_owned());
+            } else if symbol.starts_with("MISSILE_TYPE_") && payload.missile_type.is_none() {
+                payload.missile_type = Some(symbol.to_owned());
+            } else if symbol.starts_with("GRENADE_EXPLOSIONTYPE_")
+                && payload.explosion_mode.is_none()
+            {
+                payload.explosion_mode = Some(symbol.to_owned());
+            }
+        }
+
+        let texts: Vec<&str> = self
+            .payload
+            .iter()
+            .filter_map(|value| value.as_text())
+            .map(str::trim)
+            .filter(|text| !text.is_empty())
+            .collect();
+
+        if let Some(sound) = texts.last() {
+            payload.sound_name = Some((*sound).to_owned());
+        }
+
+        if let Some(sprite) = texts
+            .iter()
+            .rev()
+            .nth(1)
+            .filter(|text| text.to_ascii_lowercase().ends_with(".spr"))
+        {
+            payload.smoke_sprite = Some((*sprite).to_owned());
+        }
+
+        payload
+    }
+
+    /// Returns the authored first positive integer payload entry as a count.
+    #[must_use]
+    pub fn first_positive_count(&self) -> Option<u32> {
+        self.payload
+            .iter()
+            .find_map(DataValue::as_i32)
+            .and_then(|value| u32::try_from(value).ok())
+            .filter(|count| *count > 0)
+    }
 }
 
 /// Registers the native `DefinePhysicsObjType` callback.

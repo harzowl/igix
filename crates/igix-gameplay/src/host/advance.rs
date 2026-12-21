@@ -48,6 +48,8 @@ impl GameplaySession {
             )
         });
 
+        let motion_events = player.motion_events.clone();
+
         self.last_camera = player.camera;
         tracing::trace_span!("player_pickups").in_scope(|| self.collect_pickups())?;
 
@@ -85,6 +87,8 @@ impl GameplaySession {
         let (_outcome, transitions) =
             tracing::trace_span!("flow_advance").in_scope(|| self.flow.advance(delta))?;
         self.apply_cutscene_deletion_cleanup();
+        self.handle_player_motion_events(&motion_events);
+        self.handle_effect_events(world);
         tracing::trace_span!("object_events").in_scope(|| self.handle_object_events())?;
         tracing::trace_span!("ai_advance")
             .in_scope(|| self.advance_ai(player.camera.position, delta, world))?;

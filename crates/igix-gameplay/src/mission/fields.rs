@@ -50,7 +50,9 @@ fn convert_field(
         }
         Some(FieldType::VarString) => convert_expression(values.first(), &context, script, pc),
         Some(FieldType::Bool8) => convert_bool(values.first(), &context, script, pc),
-        Some(FieldType::Int32) => convert_int(values.first(), &context, script, pc),
+        Some(FieldType::Int16 | FieldType::Int32) => {
+            convert_int(values.first(), &context, script, pc)
+        }
         Some(
             FieldType::Real32
             | FieldType::Real64
@@ -65,9 +67,11 @@ fn convert_field(
             | FieldType::String256
             | FieldType::EnumString32,
         ) => convert_text(values.first(), &context, script, pc),
-        Some(FieldType::PushButton) | None => Ok(GameplayFieldValue::Raw {
-            value: clone_raw(values, &context, script, pc)?,
-        }),
+        Some(FieldType::PushButton | FieldType::DropDownCombo) | None => {
+            Ok(GameplayFieldValue::Raw {
+                value: clone_raw(values, &context, script, pc)?,
+            })
+        }
     }
 }
 
