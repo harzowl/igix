@@ -1,12 +1,12 @@
 //! Incremental mission extraction state and typed task dispatch.
 
 mod catalog;
+mod seen_ids;
 mod static_tasks;
 mod terrain_tables;
 
-use std::collections::HashSet;
-
 use igix_qvm::RecordedCall;
+use seen_ids::SeenIds;
 
 use crate::environment::{
     FlatSky, FlatSkyLayer, HeightMapTask, TerrainDiscardTask, TerrainLightMapTask, TextureModifier,
@@ -48,14 +48,8 @@ pub(crate) struct Builder {
     /// Every lossless Task_New record in recording order.
     raw_tasks: Vec<RawTask>,
 
-    /// Non-negative task ids already registered for duplicate checks.
-    task_ids: HashSet<i32>,
-
-    /// Tile-set indices already registered for duplicate checks.
-    tile_map_ids: HashSet<i32>,
-
-    /// Material indices already registered for duplicate checks.
-    material_ids: HashSet<i32>,
+    /// Duplicate identifier and table-index reservations.
+    seen: SeenIds,
 
     /// Typed Building projections in task order.
     buildings: Vec<Building>,
@@ -165,9 +159,7 @@ impl Builder {
             declarations: Vec::new(),
             failure: None,
             raw_tasks: Vec::new(),
-            task_ids: HashSet::new(),
-            tile_map_ids: HashSet::new(),
-            material_ids: HashSet::new(),
+            seen: SeenIds::default(),
             buildings: Vec::new(),
             rigid_objects: Vec::new(),
             doors: Vec::new(),
@@ -320,14 +312,7 @@ impl Builder {
     pub(crate) fn add_task(&mut self, call: &RecordedCall) -> Result<(), MissionError> {
         let (task_id, type_name, script_name) = task_header(call)?;
 
-        if task_id >= 0 && !self.task_ids.insert(task_id) {
-            return Err(MissionError::at(
-                MissionErrorKind::DuplicateTaskId,
-                &call.script,
-                call.pc,
-                format!("task id {task_id} was already registered"),
-            ));
-        }
+        self.seen.reserve_task_id(task_id, call)?;
 
         let kind = task_kind(&type_name);
 

@@ -17,7 +17,45 @@ use super::{
     lightmaps, materials,
 };
 
-/// Terrain outputs and measured structural counters for world statistics.
+/// Decoded terrain textures owned by one terrain load.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct TerrainTextures {
+    /// Decoded 128x128 terrain atlas textures.
+    pub atlas: Vec<SceneTexture>,
+
+    /// Decoded indexed lightmap textures in `.lmp` chunk order.
+    pub lightmaps: Vec<SceneTexture>,
+}
+
+/// Measured terrain structure counters consumed by world statistics.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct TerrainLoadStats {
+    /// Number of control cells including the null slot.
+    pub control_cells: usize,
+
+    /// Number of traversal leaf cells carrying geometry groups.
+    pub leaves: usize,
+
+    /// Number of distinct parsed `.cmd` geometry blocks.
+    pub geometry_blocks: usize,
+
+    /// Sum of triangle words across all distinct geometry blocks.
+    pub triangles: usize,
+
+    /// Sum of vertices across all distinct geometry blocks.
+    pub vertices: usize,
+
+    /// Sum of group-B reference vertices across all distinct geometry blocks.
+    pub group_b_vertices: usize,
+
+    /// Number of generated leaf/material mesh groups.
+    pub mesh_groups: usize,
+
+    /// Sum of triangle counts across generated mesh groups.
+    pub mesh_triangles: usize,
+}
+
+/// Terrain outputs: assembled scene, owned source, textures and measured counters.
 pub(crate) struct TerrainLoad {
     /// Assembled terrain scene with the spawn-camera LOD cut.
     pub scene: TerrainScene,
@@ -25,35 +63,11 @@ pub(crate) struct TerrainLoad {
     /// Owned terrain source retained for camera-relative LOD rebuilds.
     pub source: TerrainSource,
 
-    /// Decoded 128x128 terrain atlas textures.
-    pub textures: Vec<SceneTexture>,
+    /// Decoded terrain atlas and lightmap textures.
+    pub textures: TerrainTextures,
 
-    /// Decoded indexed lightmap textures in `.lmp` chunk order.
-    pub lightmap_textures: Vec<SceneTexture>,
-
-    /// Number of control cells including the null slot.
-    pub control_cell_count: usize,
-
-    /// Number of traversal leaf cells carrying geometry groups.
-    pub leaf_count: usize,
-
-    /// Number of distinct parsed `.cmd` geometry blocks.
-    pub geometry_block_count: usize,
-
-    /// Sum of triangle words across all distinct geometry blocks.
-    pub triangle_count: usize,
-
-    /// Sum of vertices across all distinct geometry blocks.
-    pub vertex_count: usize,
-
-    /// Sum of group-B reference vertices across all distinct geometry blocks.
-    pub group_b_vertex_count: usize,
-
-    /// Number of generated leaf/material mesh groups.
-    pub mesh_group_count: usize,
-
-    /// Sum of triangle counts across generated mesh groups.
-    pub mesh_triangle_count: usize,
+    /// Structural counters for world statistics.
+    pub stats: TerrainLoadStats,
 }
 
 /// Owned loose terrain bytes for one mission level.
@@ -146,16 +160,8 @@ fn empty_terrain() -> TerrainLoad {
     TerrainLoad {
         scene: TerrainScene::empty(),
         source: TerrainSource::default(),
-        textures: Vec::new(),
-        lightmap_textures: Vec::new(),
-        control_cell_count: 0,
-        leaf_count: 0,
-        geometry_block_count: 0,
-        triangle_count: 0,
-        vertex_count: 0,
-        group_b_vertex_count: 0,
-        mesh_group_count: 0,
-        mesh_triangle_count: 0,
+        textures: TerrainTextures::default(),
+        stats: TerrainLoadStats::default(),
     }
 }
 
@@ -336,7 +342,21 @@ impl AssembleOutput {
         let mesh_groups = source.build_cut(spawn_position, TERRAIN_LOD_GRID_SIZE)?;
         let (mesh_group_count, mesh_triangle_count) = count_mesh_groups(&mesh_groups);
         let totals = BlockTotals::measure(&parsed.geometry);
-        let textures = parsed.textures.clone();
+        let modifiers = material_setup.scene_modifiers().collect();
+        let textures = TerrainTextures {
+            atlas: parsed.textures.clone(),
+            lightmaps: lightmap_setup.textures,
+        };
+        let stats = TerrainLoadStats {
+            control_cells: control.control_cell_count,
+            leaves: control.leaf_count,
+            geometry_blocks: totals.blocks,
+            triangles: totals.triangles,
+            vertices: totals.vertices,
+            group_b_vertices: totals.group_b_vertices,
+            mesh_groups: mesh_group_count,
+            mesh_triangles: mesh_triangle_count,
+        };
 
         Ok(Self {
             load: TerrainLoad {
@@ -345,7 +365,7 @@ impl AssembleOutput {
                     mesh_groups,
                     tile_maps: material_setup.tile_maps,
                     materials: material_setup.materials,
-                    modifiers: material_setup.modifiers,
+                    modifiers,
                     height_maps: material_setup.height_maps,
                     discards: discard_placements,
                     lightmaps: lightmap_setup.placements,
@@ -353,15 +373,7 @@ impl AssembleOutput {
                 },
                 source,
                 textures,
-                lightmap_textures: lightmap_setup.textures,
-                control_cell_count: control.control_cell_count,
-                leaf_count: control.leaf_count,
-                geometry_block_count: totals.blocks,
-                triangle_count: totals.triangles,
-                vertex_count: totals.vertices,
-                group_b_vertex_count: totals.group_b_vertices,
-                mesh_group_count,
-                mesh_triangle_count,
+                stats,
             },
         })
     }

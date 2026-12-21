@@ -249,7 +249,14 @@ fn assemble_scene(root: &DataRoot, mission: &MissionData, parts: WorldSceneAssem
     } = parts;
     let (hud, cursor) = crate::hud::load_scene_overlays(root);
     let presentation_objects = models.presentation_objects.clone();
-    let stats = crate::stats::assemble_stats(mission, &terrain, &models, &sky, lightmaps.len());
+    let stats = crate::stats::assemble_stats(
+        mission,
+        &terrain.stats,
+        &terrain.textures,
+        &models,
+        &sky,
+        lightmaps.len(),
+    );
 
     WorldScene {
         manifest: mission.manifest.clone(),
@@ -261,8 +268,8 @@ fn assemble_scene(root: &DataRoot, mission: &MissionData, parts: WorldSceneAssem
         model_textures: models.textures,
         terrain: terrain.scene,
         terrain_source: terrain.source,
-        terrain_textures: terrain.textures,
-        lightmap_textures: terrain.lightmap_textures,
+        terrain_textures: terrain.textures.atlas,
+        lightmap_textures: terrain.textures.lightmaps,
         object_lightmap_textures: lightmaps,
         sky,
         lighting,

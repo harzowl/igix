@@ -134,7 +134,6 @@ impl Default for TerrainSource {
                 materials: Vec::new(),
                 modifiers: Vec::new(),
                 height_maps: Vec::new(),
-                samplers: Vec::new(),
                 terrain_texture_count: 0,
             },
             lightmaps: Vec::new(),
