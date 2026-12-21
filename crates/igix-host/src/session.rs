@@ -1,6 +1,7 @@
 //! Prepared viewer session that owns loading outputs until host launch.
 
 use bevy::app::{App, AppExit, PluginGroup};
+use bevy::audio::AddAudioSource;
 use bevy::prelude::DefaultPlugins;
 use bevy::render::pipelined_rendering::PipelinedRenderingPlugin;
 use bevy::window::WindowPlugin;
@@ -87,6 +88,7 @@ impl ViewerSession {
         );
 
         let collision = world_collision(world)?;
+        let vehicles = world.presentation.dynamics.vehicle_runtime();
         let look_sensitivity_degrees = f64::from(settings.controls.mouse_sensitivity).to_degrees();
         let audio = GameplayAudioSettings {
             speech_enabled: settings.audio.speech_enabled,
@@ -104,6 +106,7 @@ impl ViewerSession {
                 Ok(ViewerGameplay::new(
                     session,
                     collision,
+                    vehicles,
                     look_sensitivity_degrees,
                     settings.controls.mouse_invert,
                 ))
@@ -129,18 +132,31 @@ impl ViewerSession {
 
     /// Launches the Bevy window and runs the viewer until clean exit.
     pub fn launch(self) -> Result<(), HostError> {
+        self.launch_with_audio(true)
+    }
+
+    /// Launches the Bevy window with audio output explicitly enabled or muted.
+    pub fn launch_with_audio(self, audio_enabled: bool) -> Result<(), HostError> {
         let window = self.window_config.to_bevy_window();
         let mut app = App::new();
+        let mut plugins = DefaultPlugins
+            .set(WindowPlugin {
+                primary_window: Some(window),
+                primary_cursor_options: Some(captured_cursor_options()),
+                ..WindowPlugin::default()
+            })
+            .disable::<bevy::log::LogPlugin>();
 
-        app.add_plugins(
-            DefaultPlugins
-                .set(WindowPlugin {
-                    primary_window: Some(window),
-                    primary_cursor_options: Some(captured_cursor_options()),
-                    ..WindowPlugin::default()
-                })
-                .disable::<bevy::log::LogPlugin>(),
-        );
+        if !audio_enabled {
+            plugins = plugins.disable::<bevy::audio::AudioPlugin>();
+        }
+
+        app.add_plugins(plugins);
+        app.insert_resource(crate::audio::HostAudio::new(audio_enabled));
+
+        if audio_enabled {
+            app.add_audio_source::<crate::audio::IgixPcmStream>();
+        }
 
         // Run rendering on its own thread even without Bevy's `multi_threaded`
         // feature, overlapping the render schedule with the next main update
@@ -211,7 +227,12 @@ fn add_placement_collision(collision: &mut CollisionWorld, world: &WorldScene) {
             igix_world::PlacementKind::EnemyWeapon
                 | igix_world::PlacementKind::GunPickup
                 | igix_world::PlacementKind::AmmoPickup
-        ) {
+                | igix_world::PlacementKind::Car
+                | igix_world::PlacementKind::Heli
+                | igix_world::PlacementKind::Plane
+                | igix_world::PlacementKind::Train
+        ) || !placement.attachment_path.is_empty()
+        {
             continue;
         }
 
