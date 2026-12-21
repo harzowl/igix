@@ -262,3 +262,45 @@ fn retail_level1_objectives_use_declared_resource_labels() {
     assert_eq!(objectives.len(), 1);
     assert_eq!(objectives[0].label, "M1_OBJ1");
 }
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn retail_level9_conditional_containers_gate_alternate_cutscene_poses() {
+    let root = DataRoot::open(corpus_root()).expect("open corpus root");
+    let mission = load_mission(
+        &root,
+        &MissionPath::parse("location0/level9").expect("mission path"),
+    )
+    .expect("load level9");
+    let alternate_raw: Vec<usize> = mission
+        .static_models
+        .iter()
+        .filter(|record| record.rig.is_some() && record.model.eq_ignore_ascii_case("015_01_1"))
+        .map(|record| record.header.raw_task_index)
+        .collect();
+    assert_eq!(alternate_raw.len(), 2);
+
+    let mut flow = MissionFlowRuntime::load(&mission).expect("level9 flow");
+
+    flow.step().expect("intro start");
+
+    let before = flow.container_hidden_raw_tasks();
+    let hidden_before: Vec<usize> = before
+        .iter()
+        .copied()
+        .filter(|raw| alternate_raw.contains(raw))
+        .collect();
+    assert_eq!(hidden_before.len(), 1);
+
+    flow.advance(46.0).expect("advance intro");
+    flow.step().expect("container flip");
+
+    let after = flow.container_hidden_raw_tasks();
+    let hidden_after: Vec<usize> = after
+        .iter()
+        .copied()
+        .filter(|raw| alternate_raw.contains(raw))
+        .collect();
+    assert_eq!(hidden_after.len(), 1);
+    assert_ne!(hidden_before, hidden_after);
+}

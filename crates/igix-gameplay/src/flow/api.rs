@@ -1,12 +1,23 @@
 //! Public mission-flow state and script-symbol accessors.
 
+use igix_mission::MissionData;
 use igix_qvm::ScriptGlobals;
 use igix_task::Scalar;
+
+use crate::error::GameplayError;
+use crate::mission::project_mission_gameplay;
 
 use super::runtime::MissionFlowRuntime;
 use super::types::MissionFlowOutcome;
 
 impl MissionFlowRuntime {
+    /// Builds a runtime directly from mission data by projecting gameplay tasks.
+    pub fn load(data: &MissionData) -> Result<Self, GameplayError> {
+        let projected = project_mission_gameplay(data)?;
+
+        Self::from_mission(data, &projected)
+    }
+
     /// Returns the current mission outcome.
     #[must_use]
     pub fn outcome(&self) -> MissionFlowOutcome {
@@ -43,5 +54,36 @@ impl MissionFlowRuntime {
     #[must_use]
     pub fn globals_handle(&self) -> ScriptGlobals {
         self.script.globals_handle()
+    }
+
+    /// Returns raw task indices whose ancestor `ConditionalContainer` is disabled.
+    #[must_use]
+    pub fn container_hidden_raw_tasks(&self) -> Vec<usize> {
+        self.container_members
+            .iter()
+            .filter(|member| {
+                member
+                    .container_tasks
+                    .iter()
+                    .any(|task| !self.task_flag(*task, "isRun"))
+            })
+            .map(|member| member.raw_task_index)
+            .collect()
+    }
+
+    /// Reports whether every ancestor `ConditionalContainer` of one raw task is enabled.
+    #[must_use]
+    pub fn raw_task_container_enabled(&self, raw_task_index: usize) -> bool {
+        let Ok(index) = self
+            .container_members
+            .binary_search_by_key(&raw_task_index, |member| member.raw_task_index)
+        else {
+            return true;
+        };
+
+        self.container_members[index]
+            .container_tasks
+            .iter()
+            .all(|task| self.task_flag(*task, "isRun"))
     }
 }

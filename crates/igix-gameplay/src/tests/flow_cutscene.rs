@@ -5,6 +5,7 @@ use igix_task::Scalar;
 
 use crate::flow::{MissionFlowRuntime, MissionFlowTransition};
 use crate::tests::fixtures::{FixtureArg, int, manifest_args, recorded, task_new_args, text};
+use crate::tests::flow_support::flow_task_record;
 use crate::tests::flow_support::{
     EditCameraEffects, cutscene_call, cutscene_declaration, edit_camera_call,
     edit_camera_declaration, flow_declaration, runtime_from_calls, runtime_from_data,
@@ -319,4 +320,81 @@ fn cutscene_rejects_unknown_camera_filter_token() {
         "{}",
         error.reason()
     );
+}
+
+/// Builds a mission fixture with the shared manifest and container declaration.
+fn container_calls(mut tasks: Vec<RecordedCall>) -> Vec<RecordedCall> {
+    let mut calls = vec![
+        recorded("DefineMission", &manifest_args()),
+        container_declaration(),
+    ];
+
+    calls.append(&mut tasks);
+
+    calls
+}
+
+/// Builds one conditional container with one nested placeholder child.
+fn container_with_child(task_id: i32, condition: &str) -> RecordedCall {
+    flow_task_record(
+        task_id,
+        "ConditionalContainer",
+        "",
+        &[
+            text(condition),
+            text(""),
+            text(""),
+            FixtureArg::Nested { calls: Vec::new() },
+        ],
+    )
+}
+
+#[test]
+fn conditional_container_gates_all_descendant_raw_tasks() {
+    let calls = container_calls(vec![
+        flow_task_record(30, "MysteryTask", "", &[]),
+        container_with_child(11, "external.open && !external.hidden"),
+        container_with_child(10, "external.open"),
+    ]);
+    let mut runtime = runtime_from_calls(&calls);
+
+    runtime.set_symbol("external.open", Scalar::Bool { value: false });
+    runtime.set_symbol("external.hidden", Scalar::Bool { value: false });
+    runtime.step().expect("closed outer container tick");
+    assert_eq!(runtime.container_hidden_raw_tasks(), vec![0, 1]);
+    assert!(!runtime.raw_task_container_enabled(0));
+
+    runtime.set_symbol("external.open", Scalar::Bool { value: true });
+    runtime.step().expect("open container tick");
+    assert!(runtime.container_hidden_raw_tasks().is_empty());
+    assert!(runtime.raw_task_container_enabled(0));
+
+    runtime.set_symbol("external.hidden", Scalar::Bool { value: true });
+    runtime.step().expect("closed inner container tick");
+    assert_eq!(runtime.container_hidden_raw_tasks(), vec![0]);
+    assert!(!runtime.raw_task_container_enabled(0));
+    assert!(runtime.raw_task_container_enabled(1));
+}
+
+#[test]
+fn complementary_conditional_containers_select_one_alternate_child() {
+    let calls = container_calls(vec![
+        flow_task_record(30, "MysteryTask", "", &[]),
+        container_with_child(11, "external.before_split"),
+        flow_task_record(31, "MysteryTask", "", &[]),
+        container_with_child(10, "!ConditionalContainer_11.isRun"),
+    ]);
+    let mut runtime = runtime_from_calls(&calls);
+
+    runtime.set_symbol("external.before_split", Scalar::Bool { value: true });
+    runtime.step().expect("first alternate tick");
+    assert_eq!(runtime.container_hidden_raw_tasks(), vec![2]);
+    assert!(runtime.raw_task_container_enabled(0));
+    assert!(!runtime.raw_task_container_enabled(2));
+
+    runtime.set_symbol("external.before_split", Scalar::Bool { value: false });
+    runtime.step().expect("second alternate tick");
+    assert_eq!(runtime.container_hidden_raw_tasks(), vec![0]);
+    assert!(!runtime.raw_task_container_enabled(0));
+    assert!(runtime.raw_task_container_enabled(2));
 }

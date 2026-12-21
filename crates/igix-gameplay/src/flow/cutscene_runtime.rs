@@ -29,13 +29,15 @@ impl MissionFlowRuntime {
         }
 
         let parent_enabled = self.tasks[index]
-            .container_parent
-            .is_none_or(|parent| self.task_flag(parent, "isRun"));
+            .container_ancestors
+            .iter()
+            .all(|parent| self.task_flag(*parent, "isRun"));
 
         if !parent_enabled {
             let parent_ready = self.tasks[index]
-                .container_parent
-                .is_none_or(|parent| self.tasks.get(parent).is_none_or(|task| task.evaluated));
+                .container_ancestors
+                .iter()
+                .all(|parent| self.tasks.get(*parent).is_none_or(|task| task.evaluated));
 
             if parent_ready {
                 self.tasks[index].set_flag("isRun", false);
@@ -154,9 +156,9 @@ impl MissionFlowRuntime {
                     .get("isFinished")
                     .copied()
                     .unwrap_or(false)
-                && self.tasks[index].container_parent.is_none_or(|parent| {
+                && self.tasks[index].container_ancestors.iter().all(|parent| {
                     self.tasks
-                        .get(parent)
+                        .get(*parent)
                         .and_then(|task| task.flags.get("isRun"))
                         .copied()
                         .unwrap_or(false)

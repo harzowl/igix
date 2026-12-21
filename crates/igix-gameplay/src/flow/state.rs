@@ -81,6 +81,16 @@ impl TaskKind {
     }
 }
 
+/// One mission raw task gated by its ancestor `ConditionalContainer` tasks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct ContainerMember {
+    /// Raw mission task index owned by this member.
+    pub(super) raw_task_index: usize,
+
+    /// Compiled flow-task indices of every ancestor container, nearest first.
+    pub(super) container_tasks: Vec<usize>,
+}
+
 /// Runtime state for one supported mission-flow task.
 #[derive(Debug)]
 pub(super) struct FlowTask {
@@ -144,8 +154,8 @@ pub(super) struct FlowTask {
     /// Last finished state for cutscene transition detection.
     pub(super) last_finished: bool,
 
-    /// Compiled flow-task index of the nearest ancestor `ConditionalContainer`.
-    pub(super) container_parent: Option<usize>,
+    /// Compiled flow-task indices of every ancestor `ConditionalContainer`, nearest first.
+    pub(super) container_ancestors: Vec<usize>,
 
     /// Whether a container has evaluated its condition at least once.
     pub(super) evaluated: bool,

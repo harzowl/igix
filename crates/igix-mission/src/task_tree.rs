@@ -54,24 +54,28 @@ impl TaskTree {
         self.parent.get(index).copied().flatten()
     }
 
-    /// Returns whether one task has an ancestor with the requested type name.
+    /// Returns every ancestor raw task index from nearest parent to root.
     #[must_use]
-    pub fn has_ancestor_type(&self, tasks: &[RawTask], index: usize, type_name: &str) -> bool {
+    pub fn ancestors(&self, index: usize) -> Vec<usize> {
+        let mut ancestors = Vec::new();
         let mut cursor = self.parent(index);
 
         while let Some(parent) = cursor {
-            let Some(task) = tasks.get(parent) else {
-                return false;
-            };
-
-            if task.type_name == type_name {
-                return true;
-            }
-
+            ancestors.push(parent);
             cursor = self.parent(parent);
         }
 
-        false
+        ancestors
+    }
+
+    /// Returns whether one task has an ancestor with the requested type name.
+    #[must_use]
+    pub fn has_ancestor_type(&self, tasks: &[RawTask], index: usize, type_name: &str) -> bool {
+        self.ancestors(index).into_iter().any(|parent| {
+            tasks
+                .get(parent)
+                .is_some_and(|task| task.type_name == type_name)
+        })
     }
 
     /// Finds the first descendant of one raw task with the requested type name.
