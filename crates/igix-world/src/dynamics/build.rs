@@ -6,9 +6,10 @@ use std::sync::Arc;
 use igix_core::EnginePosition;
 use igix_mission::{MissionData, StaticModelRecord, TaskTree, TaskType};
 
-use crate::geometry::{SceneRotation, SceneTransform};
+use crate::geometry::SceneTransform;
 use crate::model::{ModelLoad, ModelPlacement, PlacementKind, weapon_hand_bone};
 
+use super::attachment::RelativeChildTransform;
 use super::motion::append_static_motion;
 use super::patrol::{PatrolLookup, PatrolSpeeds};
 use super::{CharacterBehavior, DynamicPlacement, PlacementBehavior, SceneDynamics, TrainBinding};
@@ -108,7 +109,7 @@ fn append_root_attachments(
             continue;
         }
 
-        let local = relative_child_transform(root_initial, attachment.transform);
+        let local = RelativeChildTransform::from_parent_child(root_initial, attachment.transform);
 
         claimed.insert(attachment_index);
         dynamic.push(attachment_placement(
@@ -194,37 +195,65 @@ fn find_weapon_parent(placements: &[ModelPlacement], weapon: &ModelPlacement) ->
     })
 }
 
-/// Child translation and rotation expressed in one parent's local space.
-struct RelativeChildTransform {
-    /// Child translation relative to the parent in parent-local axes.
-    translation: igix_core::RenderPosition,
+/// Resolves the runtime vehicle or train carrying each character placement.
+fn character_runtime_parents(
+    mission: &MissionData,
+    placements: &[ModelPlacement],
+) -> HashMap<usize, usize> {
+    let tree = TaskTree::build(&mission.world_state.raw_tasks);
+    let human_ai: HashMap<usize, &igix_mission::HumanAiRecord> = mission
+        .model_state
+        .human_ai
+        .iter()
+        .map(|record| (record.header.raw_task_index, record))
+        .collect();
+    let mut parents = HashMap::new();
 
-    /// Child rotation relative to the parent orientation.
-    rotation: SceneRotation,
+    for record in &mission.model_state.static_models {
+        if record.rig.is_none() {
+            continue;
+        }
+
+        let raw = record.header.raw_task_index;
+        let carrier = tree
+            .ancestors(raw)
+            .into_iter()
+            .find_map(|ancestor| vehicle_placement_index(placements, ancestor))
+            .or_else(|| {
+                let ai_raw =
+                    tree.find_descendant_type(&mission.world_state.raw_tasks, raw, "HumanAI")?;
+                let graph_id = human_ai.get(&ai_raw)?.graph_id;
+                let graph_raw = mission.world_state.raw_tasks.iter().position(|task| {
+                    TaskType::from_name(&task.type_name) == Some(TaskType::AiGraph)
+                        && task.task_id == graph_id
+                })?;
+
+                tree.ancestors(graph_raw)
+                    .into_iter()
+                    .find_map(|ancestor| vehicle_placement_index(placements, ancestor))
+            });
+
+        if let Some(carrier) = carrier {
+            parents.insert(raw, carrier);
+        }
+    }
+
+    parents
 }
 
-/// Expresses one world child transform in one parent's local space.
-fn relative_child_transform(
-    parent: SceneTransform,
-    child: SceneTransform,
-) -> RelativeChildTransform {
-    let rotation = parent.rotation;
-    let inverse = SceneRotation {
-        x: -rotation.x,
-        y: -rotation.y,
-        z: -rotation.z,
-        w: rotation.w,
-    };
-    let delta = igix_core::RenderPosition {
-        x: child.translation.x - parent.translation.x,
-        y: child.translation.y - parent.translation.y,
-        z: child.translation.z - parent.translation.z,
-    };
-
-    RelativeChildTransform {
-        translation: inverse.rotate_position(delta),
-        rotation: inverse.combined(child.rotation),
-    }
+/// Returns the placement index of one vehicle or train task raw index.
+fn vehicle_placement_index(placements: &[ModelPlacement], raw_task_index: usize) -> Option<usize> {
+    placements.iter().position(|placement| {
+        placement.raw_task_index == raw_task_index
+            && placement.attachment_path.is_empty()
+            && matches!(
+                placement.kind,
+                PlacementKind::Car
+                    | PlacementKind::Heli
+                    | PlacementKind::Plane
+                    | PlacementKind::Train
+            )
+    })
 }
 
 /// Appends character, vehicle, rotating-object and turret placements.
@@ -236,6 +265,8 @@ fn append_static_models(
     patrols: &PatrolLookup<'_>,
     skeleton_indices: &HashMap<i32, usize>,
 ) {
+    let runtime_parents = character_runtime_parents(mission, placements);
+
     for record in &mission.model_state.static_models {
         let Some(placement_index) = find_placement(placements, record) else {
             continue;
@@ -248,11 +279,14 @@ fn append_static_models(
             append_character(
                 dynamic,
                 record,
-                placement_index,
-                placement,
                 models,
                 skeleton_indices,
-                patrols.patrol_for(record.header.raw_task_index),
+                CharacterPlacement {
+                    placement_index,
+                    placement,
+                    patrol: patrols.patrol_for(record.header.raw_task_index),
+                    runtime_parent: runtime_parents.get(&record.header.raw_task_index).copied(),
+                },
             );
             continue;
         }
@@ -269,16 +303,35 @@ fn append_static_models(
     }
 }
 
+/// Placement and authored runtime context for one character build.
+struct CharacterPlacement<'a> {
+    /// Final dynamic placement index.
+    placement_index: usize,
+
+    /// Static model placement supplying transform and mesh.
+    placement: &'a ModelPlacement,
+
+    /// Optional authored patrol behavior.
+    patrol: Option<super::PatrolBehavior>,
+
+    /// Optional runtime vehicle or train placement carrying the character.
+    runtime_parent: Option<usize>,
+}
+
 /// Appends one skinned character placement when its skeleton set resolves.
 fn append_character(
     dynamic: &mut Vec<DynamicPlacement>,
     record: &StaticModelRecord,
-    placement_index: usize,
-    placement: &ModelPlacement,
     models: &ModelLoad,
     skeleton_indices: &HashMap<i32, usize>,
-    patrol: Option<super::PatrolBehavior>,
+    context: CharacterPlacement<'_>,
 ) {
+    let CharacterPlacement {
+        placement_index,
+        placement,
+        patrol,
+        runtime_parent,
+    } = context;
     let Some(rig) = record.rig else {
         return;
     };
@@ -288,17 +341,7 @@ fn append_character(
     let Some(set) = models.animation_sets.get(skeleton_index) else {
         return;
     };
-    let requested_clip = models
-        .character_stand_clips
-        .get(&record.header.raw_task_index)
-        .copied()
-        .filter(|clip_id| *clip_id >= 0 && set.clip(*clip_id).is_some())
-        .or_else(|| {
-            (rig.stand_animation >= 0 && set.clip(rig.stand_animation).is_some())
-                .then_some(rig.stand_animation)
-        })
-        .unwrap_or(-1);
-    let clip_id = set.resolved_clip_id(requested_clip).unwrap_or(0);
+    let clip_id = resolved_character_clip(record, models, set, rig.stand_animation);
     let look_aim = patrol.is_none();
 
     dynamic.push(DynamicPlacement {
@@ -314,9 +357,30 @@ fn append_character(
                 phase: (record.header.raw_task_index as f32 * 0.173) % 12.0,
                 patrol,
                 look_aim,
+                runtime_parent,
             },
         },
     });
+}
+
+/// Resolves one character stand clip from authored overrides and rig fallback.
+fn resolved_character_clip(
+    record: &StaticModelRecord,
+    models: &ModelLoad,
+    set: &crate::model::AnimationSet,
+    stand_animation: i32,
+) -> i32 {
+    let requested_clip = models
+        .character_stand_clips
+        .get(&record.header.raw_task_index)
+        .copied()
+        .filter(|clip_id| *clip_id >= 0 && set.clip(*clip_id).is_some())
+        .or_else(|| {
+            (stand_animation >= 0 && set.clip(stand_animation).is_some()).then_some(stand_animation)
+        })
+        .unwrap_or(-1);
+
+    set.resolved_clip_id(requested_clip).unwrap_or(0)
 }
 
 /// Maps skeleton identifiers to their sorted animation-set indices.

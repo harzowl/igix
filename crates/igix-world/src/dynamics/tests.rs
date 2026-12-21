@@ -45,6 +45,7 @@ fn character(patrol: Option<PatrolBehavior>, look_aim: bool) -> PlacementBehavio
             phase: 0.0,
             patrol,
             look_aim,
+            runtime_parent: None,
         },
     }
 }
@@ -99,6 +100,7 @@ fn event_dynamics(clips: HashMap<i32, AnimationClip>, x: f32) -> SceneDynamics {
             phase: 0.0,
             patrol: None,
             look_aim: false,
+            runtime_parent: None,
         },
     };
 
