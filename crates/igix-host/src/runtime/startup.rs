@@ -11,6 +11,7 @@ use bevy::prelude::{
     Camera, Camera3d, Commands, Entity, Handle, Node, Res, ResMut, Single, Text, TextColor,
     TextFont, TextShadow, UiRect, UiTargetCamera, Visibility, With, px,
 };
+use bevy::render::view::{ColorGrading, ColorGradingGlobal, ColorGradingSection};
 use bevy::text::{Font, FontSize, FontSource};
 use bevy::window::{CursorOptions, PrimaryWindow, Window};
 use igix_render::{RenderPositionExt, RenderSceneData, baseline_projection};
@@ -33,6 +34,12 @@ pub(crate) const HUD_ARIMO_FONT_ASSET: &str = "embedded://igix_host/runtime/font
 
 /// HUD text size in logical pixels.
 const HUD_FONT_SIZE_PX: f32 = 24.0;
+
+/// Neutral display gamma that leaves the scene ungraded.
+const NEUTRAL_DISPLAY_GAMMA: f32 = 1.0;
+
+/// Smallest positive display gamma accepted by camera grading.
+const MIN_DISPLAY_GAMMA: f32 = 0.0;
 
 /// Captures the pointer on ready if the window already has focus.
 pub(crate) fn initialize_capture(
@@ -201,19 +208,50 @@ fn spawn_camera(commands: &mut Commands, state: &ViewerState, scene: &RenderScen
         clear_color: ClearColorConfig::Custom(clear),
         ..Camera::default()
     };
+    let grading = gamma_grading(state.display_gamma);
+    let tonemapping = if grading.is_some() {
+        Tonemapping::Linear
+    } else {
+        Tonemapping::None
+    };
+    let mut entity = commands.spawn((
+        Camera3d::default(),
+        camera,
+        CompositingSpace::Srgb,
+        baseline_projection(),
+        tonemapping,
+        DebandDither::Disabled,
+        transform,
+        ViewerCamera,
+    ));
 
-    commands
-        .spawn((
-            Camera3d::default(),
-            camera,
-            CompositingSpace::Srgb,
-            baseline_projection(),
-            Tonemapping::None,
-            DebandDither::Disabled,
-            transform,
-            ViewerCamera,
-        ))
-        .id()
+    if let Some(grading) = grading {
+        entity.insert(grading);
+    }
+
+    entity.id()
+}
+
+/// Builds camera color grading for a non-neutral display gamma.
+pub(crate) fn gamma_grading(gamma: f32) -> Option<ColorGrading> {
+    if !gamma.is_finite()
+        || gamma <= MIN_DISPLAY_GAMMA
+        || (gamma - NEUTRAL_DISPLAY_GAMMA).abs() <= f32::EPSILON
+    {
+        return None;
+    }
+
+    let section = ColorGradingSection {
+        gamma,
+        ..ColorGradingSection::default()
+    };
+
+    Some(ColorGrading {
+        global: ColorGradingGlobal::default(),
+        shadows: section,
+        midtones: section,
+        highlights: section,
+    })
 }
 
 /// Converts a display-space sky clear colour into a Bevy colour.

@@ -7,10 +7,10 @@ use bevy::window::WindowPlugin;
 use std::sync::Arc;
 
 use igix_core::{DiagnosticStage, MissionPath, RenderPosition};
-use igix_gameplay::GameplaySession;
 use igix_gameplay::player::{
     CollisionTriangle, CollisionWorld, SurfaceHit, TerrainCollisionSource, WorldVector,
 };
+use igix_gameplay::{GameplayAudioSettings, GameplaySession};
 use igix_render::{RenderSceneData, StaticRenderPlugin};
 use igix_settings::Settings;
 use igix_world::{SceneDirection, TerrainCollider, WorldScene};
@@ -19,6 +19,7 @@ use crate::camera::FreeFlyCamera;
 use crate::error::HostError;
 use crate::gameplay::ViewerGameplay;
 use crate::hud::HudModel;
+use crate::input_map::PlayerInputBindings;
 use crate::runtime::{ViewerPlugin, ViewerState};
 use crate::window::{WindowConfig, captured_cursor_options};
 
@@ -59,13 +60,8 @@ impl ViewerSession {
     ) -> Result<Self, HostError> {
         validate_settings(&settings)?;
 
-        let mission = MissionPath::parse(&settings.viewer.mission).map_err(|error| {
-            HostError::new(
-                DiagnosticStage::Settings,
-                "viewer.mission",
-                error.to_string(),
-            )
-        })?;
+        let mission = MissionPath::parse(&settings.viewer.mission)
+            .map_err(|error| HostError::settings("viewer.mission", error.to_string()))?;
         let window_config = WindowConfig::from_settings(&settings, mission.as_str());
         let camera = FreeFlyCamera::new(
             world.geometry.spawn.render_position,
@@ -78,15 +74,43 @@ impl ViewerSession {
             &world.presentation.stats,
             &render_scene.stats(),
         );
-        let state = ViewerState::new(camera, settings.hud.visible, hud);
+        let input_bindings = PlayerInputBindings::from_profile(
+            gameplay.as_ref().map(GameplaySession::active_profile),
+        )?;
+        let state = ViewerState::new(
+            camera,
+            settings.hud.visible,
+            hud,
+            input_bindings,
+            settings.display.gamma,
+        );
 
         let collision = world_collision(world)?;
         let look_sensitivity_degrees = f64::from(settings.controls.mouse_sensitivity).to_degrees();
-        let gameplay = gameplay.map(|mut session| {
-            session.settle_spawn(&collision);
+        let audio = GameplayAudioSettings {
+            speech_enabled: settings.audio.speech_enabled,
+            speech_volume: settings.audio.speech_volume,
+            music_enabled: settings.audio.music_enabled,
+            music_volume: settings.audio.music_volume,
+            fx_enabled: settings.audio.fx_enabled,
+            fx_volume: settings.audio.fx_volume,
+        };
+        let gameplay = gameplay
+            .map(|mut session| {
+                session.set_audio_settings(audio)?;
+                session.settle_spawn(&collision);
 
-            ViewerGameplay::new(session, collision, look_sensitivity_degrees)
-        });
+                Ok(ViewerGameplay::new(
+                    session,
+                    collision,
+                    look_sensitivity_degrees,
+                    settings.controls.mouse_invert,
+                ))
+            })
+            .transpose()
+            .map_err(|error: igix_gameplay::GameplayError| {
+                HostError::settings("audio", error.reason().to_owned())
+            })?;
 
         Ok(Self {
             state,
@@ -316,9 +340,9 @@ fn direction_vector(direction: SceneDirection) -> WorldVector {
 
 /// Validates viewer-owned numeric setting bounds before building state.
 fn validate_settings(settings: &Settings) -> Result<(), HostError> {
-    settings.validate_viewer_values().map_err(|error| {
-        HostError::new(DiagnosticStage::Settings, error.field(), error.reason())
-    })?;
+    settings
+        .validate_viewer_values()
+        .map_err(|error| HostError::settings(error.field(), error.reason()))?;
 
     Ok(())
 }

@@ -12,6 +12,7 @@ use igix_render::{RenderPositionExt, baseline_fov_y_radians};
 
 use crate::camera::CameraInput;
 use crate::gameplay::ViewerGameplay;
+use crate::input_map::PlayerInputBindings;
 use crate::runtime::{HudRoot, HudText, ViewerCamera, ViewerState};
 
 /// Read-only frame input resources sampled for camera motion.
@@ -63,7 +64,7 @@ pub(crate) fn update_viewer_motion(
     }
 
     let camera_input = if state.input.is_active() {
-        sample_camera_input(&inputs)
+        sample_camera_input(&inputs, &state.input_bindings)
     } else {
         CameraInput::default()
     };
@@ -92,33 +93,23 @@ fn set_vertical_fov(projection: &mut Projection, fov_radians: f32) {
 }
 
 /// Samples keys, relative mouse motion and wheel notches into one camera input.
-fn sample_camera_input(inputs: &MotionResources<'_>) -> CameraInput {
-    let keys = &inputs.keys;
-    let forward = pressed_axis(keys.pressed(KeyCode::KeyW), keys.pressed(KeyCode::KeyS));
-    let right = pressed_axis(keys.pressed(KeyCode::KeyD), keys.pressed(KeyCode::KeyA));
-    let up = pressed_axis(
-        keys.pressed(KeyCode::Space),
-        keys.pressed(KeyCode::ControlLeft),
-    );
-    let boost = keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight);
+fn sample_camera_input(
+    inputs: &MotionResources<'_>,
+    bindings: &PlayerInputBindings,
+) -> CameraInput {
+    let axes = bindings.camera_axes(&inputs.keys);
+    let boost = inputs.keys.pressed(KeyCode::ShiftLeft) || inputs.keys.pressed(KeyCode::ShiftRight);
     let scroll = inputs.scroll.to_lines(&inputs.scroll_ratio);
 
     CameraInput {
-        forward,
-        right,
-        up,
+        forward: axes.forward,
+        right: axes.right,
+        up: axes.up,
         boost,
         look_x: inputs.motion.delta.x,
         look_y: inputs.motion.delta.y,
         wheel_notches: scroll.delta.y,
     }
-}
-
-/// Converts a positive and negative key pair into a signed movement axis.
-fn pressed_axis(positive: bool, negative: bool) -> f32 {
-    let value = i8::from(positive) - i8::from(negative);
-
-    f32::from(value)
 }
 
 /// Minimum seconds between debug HUD text rebuilds.

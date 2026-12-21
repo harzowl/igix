@@ -71,6 +71,9 @@ pub(crate) struct ViewerGameplay {
     /// Mouse look sensitivity in degrees per relative pointer pixel.
     look_sensitivity_degrees: f64,
 
+    /// Whether vertical mouse look is inverted.
+    mouse_invert: bool,
+
     /// Retail in-mission pause menu state.
     pub(crate) pause: PauseMenuState,
 
@@ -84,12 +87,14 @@ impl ViewerGameplay {
         session: GameplaySession,
         collision: CollisionWorld,
         look_sensitivity_degrees: f64,
+        mouse_invert: bool,
     ) -> Self {
         let mut gameplay = Self {
             session,
             free_fly: false,
             status: String::new(),
             look_sensitivity_degrees,
+            mouse_invert,
             pause: PauseMenuState::new(),
             collision,
         };
@@ -104,7 +109,8 @@ impl ViewerGameplay {
         let hud = self.session.hud();
 
         self.status = format!(
-            "Gameplay: health {:.2} stance {:?} | tick {} | outcome {:?} | AI {}",
+            "Gameplay: profile {} | health {:.2} stance {:?} | tick {} | outcome {:?} | AI {}",
+            self.session.profile_name(),
             hud.health,
             hud.stance,
             self.session.tick(),
@@ -248,11 +254,9 @@ pub(crate) fn update_gameplay(
     apply_gameplay_look(&mut gameplay, &state, &motion, cutscene_active);
 
     let captured = state.input.captured();
-    let fire = captured
-        && mouse
-            .as_deref()
-            .is_some_and(|buttons| buttons.pressed(MouseButton::Left));
-    let input = sample_input(&keys, fire, captured);
+    let input = state
+        .input_bindings
+        .player_input(&keys, mouse.as_deref(), captured);
     advance_gameplay_frame(
         &mut gameplay,
         dynamic_poses.as_deref(),
@@ -270,10 +274,11 @@ fn apply_gameplay_look(
 ) {
     if state.input.input_active() && state.input.captured() && !cutscene_active {
         let sensitivity = gameplay.look_sensitivity_degrees;
+        let vertical_sign = if gameplay.mouse_invert { 1.0 } else { -1.0 };
 
         gameplay.session.look(
             -f64::from(motion.delta.x) * sensitivity,
-            -f64::from(motion.delta.y) * sensitivity,
+            vertical_sign * f64::from(motion.delta.y) * sensitivity,
         );
     }
 }
@@ -399,42 +404,4 @@ fn handle_hotkeys(gameplay: &mut ViewerGameplay, keys: &ButtonInput<KeyCode>) {
             gameplay.session.set_paused(false);
         }
     }
-}
-
-/// Samples keyboard and mouse input into one player input snapshot.
-fn sample_input(keys: &ButtonInput<KeyCode>, fire: bool, captured: bool) -> PlayerInput {
-    PlayerInput {
-        forward: keys.pressed(KeyCode::KeyW),
-        backward: keys.pressed(KeyCode::KeyS),
-        left: keys.pressed(KeyCode::KeyA),
-        right: keys.pressed(KeyCode::KeyD),
-        jump: keys.just_pressed(KeyCode::Space),
-        crouch: keys.pressed(KeyCode::ControlLeft) || keys.pressed(KeyCode::KeyC),
-        interact: keys.pressed(KeyCode::KeyE),
-        fire,
-        reload: captured && keys.just_pressed(KeyCode::KeyR),
-        next_weapon: captured && keys.just_pressed(KeyCode::Tab),
-        previous_weapon: captured && keys.just_pressed(KeyCode::KeyO),
-        weapon_category: captured.then(|| category_slot(keys)).flatten(),
-    }
-}
-
-/// Returns the just-pressed number-key weapon category slot from zero through eight.
-fn category_slot(keys: &ButtonInput<KeyCode>) -> Option<u8> {
-    const SLOTS: [KeyCode; 9] = [
-        KeyCode::Digit1,
-        KeyCode::Digit2,
-        KeyCode::Digit3,
-        KeyCode::Digit4,
-        KeyCode::Digit5,
-        KeyCode::Digit6,
-        KeyCode::Digit7,
-        KeyCode::Digit8,
-        KeyCode::Digit9,
-    ];
-
-    SLOTS
-        .iter()
-        .position(|slot| keys.just_pressed(*slot))
-        .map(|index| index as u8)
 }
