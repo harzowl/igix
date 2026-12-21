@@ -12,4 +12,4 @@ permissions:
 jobs:
   outdated:
     name: Outdated
-    uses: harzowl/repo-kit/.github/workflows/outdated.yml@576a1da41c9aa83baed656693c1826401313755b
+    uses: harzowl/repo-kit/.github/workflows/outdated.yml@1f03caf25b5b1a2b28f232fa209d8ac4039cbde8
