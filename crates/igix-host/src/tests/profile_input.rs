@@ -211,6 +211,60 @@ fn assert_configured_error(settings: &Settings, key: &str, reason: &str) {
 }
 
 #[test]
+fn conflicting_configured_bindings_fail_closed() {
+    let mut settings = Settings::default();
+
+    settings.inputs.jump = "C".into();
+    settings.inputs.crouch = "LeftCtrl,C".into();
+
+    let error = PlayerInputBindings::from_config_and_profile(&settings.inputs, None)
+        .expect_err("conflicting bindings");
+
+    assert_eq!(error.input(), "inputs.crouch");
+    assert!(
+        error
+            .reason()
+            .contains("binding `C` is already assigned to `inputs.jump`"),
+        "{}",
+        error.reason()
+    );
+
+    settings.inputs.jump = "KeyC".into();
+    settings.inputs.crouch = "LeftCtrl".into();
+    settings.inputs.interact = "c".into();
+
+    let synonym_error = PlayerInputBindings::from_config_and_profile(&settings.inputs, None)
+        .expect_err("conflicting token spellings");
+
+    assert_eq!(synonym_error.input(), "inputs.interact");
+    assert!(synonym_error.reason().contains("`inputs.jump`"));
+}
+
+#[test]
+fn conflicting_inherited_profile_bindings_fail_closed() {
+    let active = loaded_profile();
+    let mut settings = Settings::default();
+
+    settings.inputs.jump = "RightCtrl".into();
+    settings.inputs.crouch = "profile".into();
+
+    let error = PlayerInputBindings::from_config_and_profile(&settings.inputs, Some(&active))
+        .expect_err("conflicting profile inheritance");
+
+    assert_eq!(error.input(), "inputs.crouch");
+    assert!(
+        error.reason().contains("`KEY_RIGHT_CTRL`"),
+        "{}",
+        error.reason()
+    );
+    assert!(
+        error.reason().contains("`inputs.jump`"),
+        "{}",
+        error.reason()
+    );
+}
+
+#[test]
 fn unsupported_profile_action_or_key_fails_closed() {
     let settings = Settings::default();
     let unknown_action = profile_with_remap(ProfileInputRemap {

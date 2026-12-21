@@ -9,7 +9,8 @@ use crate::BindingList;
 /// Each action accepts either one string or a list of key or mouse tokens, so
 /// `crouch = "LeftCtrl,C"` and `crouch = ["LeftCtrl", "C"]` are equivalent.
 /// `"profile"` inherits the loaded `GOInRemap` binding for that action, and
-/// `"none"` or an empty list unbinds it.
+/// `"none"` or an empty list unbinds it. One key or mouse token can bind only
+/// one action; conflicts fail before window launch.
 #[derive(Debug, Clone, PartialEq, SettingsSchema)]
 pub struct Inputs {
     /// Forward gameplay and free-fly movement.
@@ -68,7 +69,8 @@ pub struct Inputs {
 ///
 /// Each field accepts either one string or a list of key or mouse tokens.
 /// `"profile"` inherits the loaded `GOInRemap` binding for that category, and
-/// `"none"` or an empty list unbinds it.
+/// `"none"` or an empty list unbinds it. One key or mouse token can bind only
+/// one action; conflicts with other input bindings fail before window launch.
 #[derive(Debug, Clone, PartialEq, SettingsSchema)]
 pub struct WeaponCategories {
     /// Selects weapon category one.
