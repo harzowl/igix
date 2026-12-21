@@ -13,9 +13,11 @@ use std::path::PathBuf;
 
 use repo_tools::config::{SettingsSchema, SettingsValueEnum};
 
+mod bindings;
 mod explicit;
 mod input;
 
+pub use bindings::BindingList;
 pub use explicit::ExplicitSettings;
 use input::__SettingsSchemaInputsFile;
 pub use input::{Inputs, WeaponCategories};
