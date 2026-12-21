@@ -115,3 +115,35 @@ pub(super) fn finite_time(time_seconds: f32) -> f32 {
         0.0
     }
 }
+
+/// Child translation and rotation expressed in one parent's local space.
+pub(super) struct RelativeChildTransform {
+    /// Child translation relative to the parent in parent-local axes.
+    pub(super) translation: igix_core::RenderPosition,
+
+    /// Child rotation relative to the parent orientation.
+    pub(super) rotation: SceneRotation,
+}
+
+impl RelativeChildTransform {
+    /// Expresses one world child transform in one parent's local space.
+    pub(super) fn from_parent_child(parent: SceneTransform, child: SceneTransform) -> Self {
+        let rotation = parent.rotation;
+        let inverse = SceneRotation {
+            x: -rotation.x,
+            y: -rotation.y,
+            z: -rotation.z,
+            w: rotation.w,
+        };
+        let delta = igix_core::RenderPosition {
+            x: child.translation.x - parent.translation.x,
+            y: child.translation.y - parent.translation.y,
+            z: child.translation.z - parent.translation.z,
+        };
+
+        Self {
+            translation: inverse.rotate_position(delta),
+            rotation: inverse.combined(child.rotation),
+        }
+    }
+}

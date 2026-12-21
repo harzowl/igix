@@ -182,6 +182,9 @@ pub(super) struct CharacterBehavior {
 
     /// Whether to turn toward the viewer when stationary.
     pub(super) look_aim: bool,
+
+    /// Optional runtime vehicle/train placement carrying this character.
+    pub(super) runtime_parent: Option<usize>,
 }
 
 /// Patrol motion along an authored cyclic list of graph-node legs.
