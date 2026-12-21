@@ -14,8 +14,11 @@ use std::path::PathBuf;
 use repo_tools::config::{AgentConfig, AgentValueEnum};
 
 mod explicit;
+mod input;
 
 pub use explicit::ExplicitSettings;
+use input::{__AgentConfigInputFile, __AgentConfigWeaponCategoriesFile};
+pub use input::{Input, WeaponCategories};
 pub use repo_tools::config::{ConfigError, UiValue, clap};
 
 /// Smallest positive speed or sensitivity value accepted for viewer controls.
@@ -47,6 +50,14 @@ pub struct Settings {
     /// Free-fly camera and input defaults owned by the viewer.
     #[config(section)]
     pub controls: Controls,
+
+    /// Remappable viewer input bindings owned by IGIX.
+    #[config(section)]
+    pub input: Input,
+
+    /// Weapon category input bindings owned by IGIX.
+    #[config(section)]
+    pub weapon_categories: WeaponCategories,
 
     /// Debug HUD defaults owned by the viewer.
     #[config(section)]

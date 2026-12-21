@@ -53,6 +53,7 @@ fn schema_contains_required_launch_fields_and_defaults() {
     assert!(markdown.contains("IGIX_MISSION"), "{markdown}");
     assert!(markdown.contains("location0/level1"), "{markdown}");
     assert!(markdown.contains("controls.move_speed"), "{markdown}");
+    assert!(markdown.contains("input.move_up"), "{markdown}");
     assert!(markdown.contains("display.width"), "{markdown}");
     assert!(!markdown.contains('|'), "{markdown}");
 
@@ -82,6 +83,33 @@ fn schema_contains_required_launch_fields_and_defaults() {
         .expect("move_speed field");
 
     assert_eq!(move_speed.documentation.default, Some("10"));
+}
+
+#[test]
+#[serial]
+fn schema_exposes_input_defaults() {
+    let input = Settings::SECTIONS
+        .iter()
+        .find(|section| section.key == "input")
+        .expect("input section");
+    let move_up = input
+        .fields
+        .iter()
+        .find(|field| field.binding.key == "move_up")
+        .expect("move_up field");
+    assert_eq!(move_up.documentation.default, Some("W"));
+
+    let categories = Settings::SECTIONS
+        .iter()
+        .find(|section| section.key == "weapon_categories")
+        .expect("weapon_categories section");
+    let slot_1 = categories
+        .fields
+        .iter()
+        .find(|field| field.binding.key == "slot_1")
+        .expect("slot_1 field");
+
+    assert_eq!(slot_1.documentation.default, Some("1"));
 }
 
 #[test]
@@ -128,6 +156,10 @@ fn assert_default_settings() {
     assert_eq!(defaults.paths.game_dir, PathBuf::from("/default-game"));
     assert_eq!(defaults.viewer.mission, "location0/level1");
     assert_eq!(defaults.controls.move_speed, 10.0);
+    assert_eq!(defaults.input.move_up, "W");
+    assert_eq!(defaults.input.crouch, "LeftCtrl,C");
+    assert_eq!(defaults.weapon_categories.slot_1, "1");
+    assert_eq!(defaults.weapon_categories.slot_9, "9");
 }
 
 /// Asserts config-file values override built-in defaults.
@@ -181,6 +213,50 @@ fn precedence_follows_flag_set_env_file_default() {
                 assert_env_and_flag_settings(&path);
             },
         );
+    });
+}
+
+#[test]
+#[serial]
+fn input_bindings_read_file_and_set_values() {
+    without_env(|| {
+        let (_dir, path) = config(
+            r#"
+[paths]
+game_dir = "/game"
+
+[input]
+move_up = "Up"
+fire = "MouseRight"
+
+[weapon_categories]
+slot_1 = "q"
+slot_5 = "none"
+"#,
+        );
+        let file = load(&["igix", "--config", &path]).expect("input file settings");
+
+        assert_eq!(file.input.move_up, "Up");
+        assert_eq!(file.input.move_down, "S");
+        assert_eq!(file.input.fire, "MouseRight");
+        assert_eq!(file.weapon_categories.slot_1, "q");
+        assert_eq!(file.weapon_categories.slot_2, "2");
+        assert_eq!(file.weapon_categories.slot_5, "none");
+
+        let set = load(&[
+            "igix",
+            "--config",
+            &path,
+            "--set",
+            "input.jump=Enter",
+            "--set",
+            "weapon_categories.slot_3=Q",
+        ])
+        .expect("input set setting");
+
+        assert_eq!(set.input.jump, "Enter");
+        assert_eq!(set.input.move_up, "Up");
+        assert_eq!(set.weapon_categories.slot_3, "Q");
     });
 }
 
