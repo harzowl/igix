@@ -7,9 +7,11 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+inventory.workspace = true
 igix-assets = { version = "0.1.0", path = "../igix-assets" }
 igix-core = { version = "0.1.0", path = "../igix-core" }
 igix-formats-qvm = { version = "0.1.0", path = "../igix-formats-qvm" }
+igix-mission-derive = { version = "0.1.0", path = "../igix-mission-derive" }
 igix-qvm = { version = "0.1.0", path = "../igix-qvm" }
 
 [dev-dependencies]

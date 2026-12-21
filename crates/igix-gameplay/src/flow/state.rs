@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use igix_mission::TaskType;
 use igix_qvm::ScopeId;
 use igix_task::{Expr, Scalar};
 
@@ -64,17 +65,17 @@ pub(super) enum TaskKind {
 }
 
 impl TaskKind {
-    /// Classifies one loaded task type name.
-    pub(super) fn from_type_name(type_name: &str) -> Self {
-        match type_name {
-            "LevelFlow" => Self::LevelFlow,
-            "LevelTimer" => Self::LevelTimer,
-            "StatusMessage" => Self::StatusMessage,
-            "CutScene" => Self::CutScene,
-            "ConditionalContainer" => Self::ConditionalContainer,
-            "DefineComputerObjective" => Self::DefineComputerObjective,
-            "EditVariable" => Self::EditVariable,
-            "AreaActivate" => Self::AreaActivate,
+    /// Classifies one resolved task type for per-frame dispatch.
+    pub(super) fn from_task_type(task_type: Option<TaskType>) -> Self {
+        match task_type {
+            Some(TaskType::LevelFlow) => Self::LevelFlow,
+            Some(TaskType::LevelTimer) => Self::LevelTimer,
+            Some(TaskType::StatusMessage) => Self::StatusMessage,
+            Some(TaskType::CutScene) => Self::CutScene,
+            Some(TaskType::ConditionalContainer) => Self::ConditionalContainer,
+            Some(TaskType::DefineComputerObjective) => Self::DefineComputerObjective,
+            Some(TaskType::EditVariable) => Self::EditVariable,
+            Some(TaskType::AreaActivate) => Self::AreaActivate,
             _ => Self::Object,
         }
     }
@@ -94,6 +95,9 @@ pub(super) struct FlowTask {
 
     /// Task type name.
     pub(super) type_name: String,
+
+    /// Canonical task type when the name is recognized.
+    pub(super) task_type: Option<TaskType>,
 
     /// Classified task category used by per-frame dispatch.
     pub(super) kind: TaskKind,
@@ -223,9 +227,9 @@ pub(super) fn ticks_from_seconds(seconds: f64) -> u64 {
     ((seconds * 30.0) + 1.0e-6).floor().max(0.0) as u64
 }
 
-/// Returns whether a task type belongs to the mission-flow runtime.
-pub(super) fn is_flow_type(type_name: &str) -> bool {
-    TaskKind::from_type_name(type_name) != TaskKind::Object
+/// Returns whether a resolved task type belongs to the mission-flow runtime.
+pub(super) fn is_flow_type(task_type: Option<TaskType>) -> bool {
+    TaskKind::from_task_type(task_type) != TaskKind::Object
 }
 
 /// Formats the engine script-visible task name `<type>_<task id>`.

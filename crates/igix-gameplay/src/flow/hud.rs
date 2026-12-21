@@ -1,5 +1,7 @@
 //! Mission-flow HUD snapshot assembly from live task state.
 
+use igix_mission::TaskType;
+
 use super::objects::ObjectBehavior;
 use super::runtime::MissionFlowRuntime;
 use super::tasks::objective_entries;
@@ -18,7 +20,7 @@ impl MissionFlowRuntime {
         let mut entries = Vec::new();
 
         for task in &self.tasks {
-            if task.type_name != "DefineComputerObjective" {
+            if task.task_type != Some(TaskType::DefineComputerObjective) {
                 continue;
             }
 
@@ -33,7 +35,7 @@ impl MissionFlowRuntime {
         let messages = self
             .tasks
             .iter()
-            .filter(|task| task.type_name == "StatusMessage")
+            .filter(|task| task.task_type == Some(TaskType::StatusMessage))
             .map(|task| {
                 let (text, sprite, sound, cutscene) = match &task.object.behavior {
                     ObjectBehavior::StatusMessage { state } => (
@@ -78,7 +80,7 @@ impl MissionFlowRuntime {
         let timers = self
             .tasks
             .iter()
-            .filter(|task| task.type_name == "LevelTimer")
+            .filter(|task| task.task_type == Some(TaskType::LevelTimer))
             .map(|task| FlowTimer {
                 label: task.script_name.clone(),
                 running: task.flags.get("isRun").copied().unwrap_or(false),

@@ -6,8 +6,8 @@
 //! weapon-config, sound, configuration-profile, physics-object, animation-trigger
 //! and subtitle QVM scripts through the generic runtime with native bindings,
 //! builds canonical gameplay data models with override and raw-value preservation,
-//! and projects mission task records into typed declared fields classified by
-//! gameplay family.
+//! and projects mission task records into typed declared fields whose gameplay
+//! families come from the `igix-mission` task taxonomy owner.
 
 pub(crate) mod coords;
 pub mod definitions;

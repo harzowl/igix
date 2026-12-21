@@ -13,6 +13,7 @@ use super::script::{
 };
 use super::weapon_core::{parse_weapon_seed, read_weapon_core};
 use super::weapon_model::{WeaponDefinition, WeaponExtra};
+use igix_mission::TaskType;
 
 /// Fixed field count of a final `WeaponConfig` task.
 const WEAPON_CONFIG_FIELDS: usize = 50;
@@ -64,11 +65,11 @@ fn handle_task_new(
     parent_id: Option<u64>,
     call: &ScriptCall,
 ) -> Result<(), GameplayError> {
-    let Some(kind) = task_type_name(call.values()) else {
+    let Some(kind) = task_type(call.values()) else {
         return Ok(());
     };
 
-    if kind == "WeaponConfig" {
+    if kind == TaskType::WeaponConfig {
         let mut weapon = parse_weapon_config_parent(call)?;
         let extras = frame_id
             .and_then(|id| runtime.state_mut().pending_weapon_extras.remove(&id))
@@ -95,9 +96,9 @@ fn handle_task_new(
 }
 
 /// Extracts the task type name from one `Task_New` call argument list.
-fn task_type_name(values: &[DataValue]) -> Option<&str> {
+fn task_type(values: &[DataValue]) -> Option<TaskType> {
     match values.get(1) {
-        Some(DataValue::Text { value }) => Some(value.as_str()),
+        Some(DataValue::Text { value }) => TaskType::from_name(value),
         _ => None,
     }
 }
@@ -155,10 +156,13 @@ fn validate_trailing_units(
 }
 
 /// Parses one supported TagItem child task or ignores unrelated child types.
-fn parse_tag_item(kind: &str, call: &ScriptCall) -> Result<Option<WeaponExtra>, GameplayError> {
+fn parse_tag_item(kind: TaskType, call: &ScriptCall) -> Result<Option<WeaponExtra>, GameplayError> {
     if !matches!(
         kind,
-        "TagItemReal32" | "TagItemString16" | "TagItemString256" | "TagItemInt32"
+        TaskType::TagItemReal32
+            | TaskType::TagItemString16
+            | TaskType::TagItemString256
+            | TaskType::TagItemInt32
     ) {
         return Ok(None);
     }
@@ -171,14 +175,14 @@ fn parse_tag_item(kind: &str, call: &ScriptCall) -> Result<Option<WeaponExtra>, 
         ));
     }
 
-    let mut reader = call.reader(kind, 3);
+    let mut reader = call.reader(kind.as_str(), 3);
     let name = reader.text("Name")?;
     let extra = match kind {
-        "TagItemReal32" => WeaponExtra::Real {
+        TaskType::TagItemReal32 => WeaponExtra::Real {
             name,
             value: reader.float("Value")?,
         },
-        "TagItemString16" | "TagItemString256" => WeaponExtra::Text {
+        TaskType::TagItemString16 | TaskType::TagItemString256 => WeaponExtra::Text {
             name,
             value: reader.text("Value")?,
         },

@@ -1,16 +1,23 @@
 //! Native task-state symbol fields published for mission task instances.
 
+use igix_mission::TaskType;
+
 /// Returns the script-visible state fields owned by one native task type.
 ///
 /// These fields are engine task-handler state rather than declaration
 /// parameters; the flow runtime initializes them and updates them from task
 /// expressions and subsystem events.
-pub(crate) fn task_state_fields(type_name: &str) -> Option<&'static [&'static str]> {
-    flow_state_fields(type_name)
-        .or_else(|| simple_state_fields(type_name))
-        .or_else(|| object_state_fields(type_name))
-        .or_else(|| actor_state_fields(type_name))
-        .or_else(|| ui_state_fields(type_name))
+pub(crate) fn task_state_fields(task_type: Option<TaskType>) -> Option<&'static [&'static str]> {
+    flow_state_fields(task_type)
+        .or_else(|| simple_state_fields(task_type))
+        .or_else(|| object_state_fields(task_type))
+        .or_else(|| actor_state_fields(task_type))
+        .or_else(|| ui_state_fields(task_type))
+}
+
+/// Resolves a task type name and returns its script-visible state fields.
+pub(crate) fn task_state_fields_by_name(type_name: &str) -> Option<&'static [&'static str]> {
+    task_state_fields(TaskType::from_name(type_name))
 }
 
 /// State fields owned by doors.
@@ -76,17 +83,17 @@ const TERMINAL_FIELDS: &[&str] = &[
 ];
 
 /// Returns state fields for mission-flow and container task types.
-fn flow_state_fields(type_name: &str) -> Option<&'static [&'static str]> {
-    let fields: &'static [&'static str] = match type_name {
-        "AlarmControl" => &["isAlarm", "isTrigger", "nTriggerLastTick"],
-        "AnimTask" => &["isRun", "nTick"],
-        "AreaActivate" => &["nActive"],
-        "ConditionalContainer" => &["isRun"],
-        "CutScene" => &["isFinished", "isRun", "nTick"],
-        "EditVariable" => &["nValue"],
-        "LevelFlow" => &["isFailed", "nTick"],
-        "LevelTimer" => &["isRun", "nTick"],
-        "StatusMessage" => &[
+fn flow_state_fields(task_type: Option<TaskType>) -> Option<&'static [&'static str]> {
+    Some(match task_type? {
+        TaskType::AlarmControl => &["isAlarm", "isTrigger", "nTriggerLastTick"],
+        TaskType::AnimTask => &["isRun", "nTick"],
+        TaskType::AreaActivate => &["nActive"],
+        TaskType::ConditionalContainer => &["isRun"],
+        TaskType::CutScene => &["isFinished", "isRun", "nTick"],
+        TaskType::EditVariable => &["nValue"],
+        TaskType::LevelFlow => &["isFailed", "nTick"],
+        TaskType::LevelTimer => &["isRun", "nTick"],
+        TaskType::StatusMessage => &[
             "isFinishedDisplay",
             "isSendt",
             "nFinishedDisplay",
@@ -94,77 +101,68 @@ fn flow_state_fields(type_name: &str) -> Option<&'static [&'static str]> {
             "nTicksSinceFinishedDisplay",
         ],
         _ => return None,
-    };
-
-    Some(fields)
+    })
 }
 
 /// Returns state fields for simple power, pickup and destruction objects.
-fn simple_state_fields(type_name: &str) -> Option<&'static [&'static str]> {
-    let fields: &'static [&'static str] = match type_name {
-        "Cabinet" => &["isSearched"],
-        "Car" => &["isExploded"],
-        "ControlsMenu" => &["isReset", "nOffset"],
-        "ExplodeObject" => &["isExploded"],
-        "Generator" => &["isExploded", "isOn"],
-        "GenericPickup" | "GunPickup" | "AmmoPickup" => &["isPickedUp"],
-        "Radio" => &["isExploded", "isOn"],
+fn simple_state_fields(task_type: Option<TaskType>) -> Option<&'static [&'static str]> {
+    Some(match task_type? {
+        TaskType::Cabinet => &["isSearched"],
+        TaskType::Car => &["isExploded"],
+        TaskType::ControlsMenu => &["isReset", "nOffset"],
+        TaskType::ExplodeObject => &["isExploded"],
+        TaskType::Generator => &["isExploded", "isOn"],
+        TaskType::GenericPickup | TaskType::GunPickup | TaskType::AmmoPickup => &["isPickedUp"],
+        TaskType::Radio => &["isExploded", "isOn"],
         _ => return None,
-    };
-
-    Some(fields)
+    })
 }
 
 /// Returns state fields for world-object, vehicle and mechanism task types.
-fn object_state_fields(type_name: &str) -> Option<&'static [&'static str]> {
-    let fields: &'static [&'static str] = match type_name {
-        "Door" => DOOR_FIELDS,
-        "Elevator" => ELEVATOR_FIELDS,
-        "GenericTBA" | "PlaceExplosiveTBA" => GENERIC_TBA_FIELDS,
-        "GuardGenerator" => &["isOn", "isSpawned", "nSpawns"],
-        "SCamera" => &[
+fn object_state_fields(task_type: Option<TaskType>) -> Option<&'static [&'static str]> {
+    Some(match task_type? {
+        TaskType::Door => DOOR_FIELDS,
+        TaskType::Elevator => ELEVATOR_FIELDS,
+        TaskType::GenericTba | TaskType::PlaceExplosiveTba => GENERIC_TBA_FIELDS,
+        TaskType::GuardGenerator => &["isOn", "isSpawned", "nSpawns"],
+        TaskType::SecurityCamera => &[
             "isDetection",
             "isExploded",
             "isLastDetection",
             "nDetectionTime",
         ],
-        "SCameraControl" => &["isDetection", "isExploded", "isOn"],
-        "Switch" => SWITCH_FIELDS,
-        "Terminal" => TERMINAL_FIELDS,
+        TaskType::SecurityCameraControl => &["isDetection", "isExploded", "isOn"],
+        TaskType::Switch => SWITCH_FIELDS,
+        TaskType::Terminal => TERMINAL_FIELDS,
         _ => return None,
-    };
-
-    Some(fields)
+    })
 }
 
 /// Returns state fields for human and camera actor task types.
-fn actor_state_fields(type_name: &str) -> Option<&'static [&'static str]> {
-    let fields: &'static [&'static str] = match type_name {
-        "HumanAI" => &["isDetection"],
-        "HumanPlayer" => &["isDead"],
-        "HumanSoldier" | "HumanSoldierFemale" | "HumanSoldierPistol" | "HumanSoldierRPG" => {
-            &["isDead"]
-        }
+fn actor_state_fields(task_type: Option<TaskType>) -> Option<&'static [&'static str]> {
+    Some(match task_type? {
+        TaskType::HumanAI => &["isDetection"],
+        TaskType::HumanPlayer => &["isDead"],
+        TaskType::HumanSoldier
+        | TaskType::HumanSoldierFemale
+        | TaskType::HumanSoldierPistol
+        | TaskType::HumanSoldierRpg => &["isDead"],
         _ => return None,
-    };
-
-    Some(fields)
+    })
 }
 
 /// Returns state fields for UI and status-message task types.
-fn ui_state_fields(type_name: &str) -> Option<&'static [&'static str]> {
-    let fields: &'static [&'static str] = match type_name {
-        "InputBox" => &["zData"],
-        "ListBox" | "ScrollListBox" => &["nActiveID"],
-        "MenuScreen" => &["nUserData"],
-        "ToggleBox" => &["isOn"],
+fn ui_state_fields(task_type: Option<TaskType>) -> Option<&'static [&'static str]> {
+    Some(match task_type? {
+        TaskType::InputBox => &["zData"],
+        TaskType::ListBox | TaskType::ScrollListBox => &["nActiveID"],
+        TaskType::MenuScreen => &["nUserData"],
+        TaskType::ToggleBox => &["isOn"],
         _ => return None,
-    };
-
-    Some(fields)
+    })
 }
 
 /// Returns state fields stored as floating-point script symbols.
-pub(crate) fn task_state_float_field(type_name: &str, field: &str) -> bool {
-    type_name == "Elevator" && matches!(field, "vFloor" | "vLastFloor")
+pub(crate) fn task_state_float_field(task_type: Option<TaskType>, field: &str) -> bool {
+    task_type == Some(TaskType::Elevator) && matches!(field, "vFloor" | "vLastFloor")
 }

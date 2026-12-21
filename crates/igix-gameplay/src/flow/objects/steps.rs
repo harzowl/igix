@@ -1,5 +1,7 @@
 //! Expression-driven object task-state updates.
 
+use igix_mission::TaskType;
+
 use crate::error::{GameplayError, GameplayErrorKind};
 use crate::flow::runtime::MissionFlowRuntime;
 use crate::flow::state::ticks_from_seconds;
@@ -12,27 +14,29 @@ impl MissionFlowRuntime {
         index: usize,
         delta_seconds: f64,
     ) -> Result<(), GameplayError> {
-        let type_name = self.tasks[index].type_name.clone();
-
-        match type_name.as_str() {
-            "AnimTask" => self.step_anim_task(index, delta_seconds),
-            "Door" => self.step_door(index, delta_seconds)?,
-            "Switch" => self.step_switch(index),
-            "Terminal" => self.step_terminal(index, delta_seconds)?,
-            "GenericTBA" | "PlaceExplosiveTBA" => self.step_generic_tba(index, delta_seconds)?,
-            "AlarmControl" => {
+        match self.tasks[index].task_type {
+            Some(TaskType::AnimTask) => self.step_anim_task(index, delta_seconds),
+            Some(TaskType::Door) => self.step_door(index, delta_seconds)?,
+            Some(TaskType::Switch) => self.step_switch(index),
+            Some(TaskType::Terminal) => self.step_terminal(index, delta_seconds)?,
+            Some(TaskType::GenericTba | TaskType::PlaceExplosiveTba) => {
+                self.step_generic_tba(index, delta_seconds)?;
+            }
+            Some(TaskType::AlarmControl) => {
                 self.update_explosion(index, delta_seconds)?;
                 self.step_alarm_control(index);
             }
-            "SCamera" => self.step_scamera(index, delta_seconds)?,
-            "Elevator" => self.step_elevator(index),
-            "SCameraControl" => {
+            Some(TaskType::SecurityCamera) => self.step_scamera(index, delta_seconds)?,
+            Some(TaskType::Elevator) => self.step_elevator(index),
+            Some(TaskType::SecurityCameraControl) => {
                 self.update_explosion(index, delta_seconds)?;
                 self.step_scamera_control(index);
             }
-            "ExplodeObject" => self.update_explosion(index, delta_seconds)?,
-            "Generator" | "Radio" => self.step_on_off_object(index, delta_seconds)?,
-            "GuardGenerator" => self.step_guard_generator(index)?,
+            Some(TaskType::ExplodeObject) => self.update_explosion(index, delta_seconds)?,
+            Some(TaskType::Generator | TaskType::Radio) => {
+                self.step_on_off_object(index, delta_seconds)?;
+            }
+            Some(TaskType::GuardGenerator) => self.step_guard_generator(index)?,
             _ => {}
         }
 

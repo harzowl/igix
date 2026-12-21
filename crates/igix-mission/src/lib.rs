@@ -8,6 +8,10 @@
 //! confirmed manifest, placement, terrain-table, sky and lighting fields into
 //! typed records. Pending manifest fields stay raw and unused; unsupported
 //! task types and trailing arguments stay lossless and non-fatal.
+//!
+//! [`TaskType`] owns recognized task names, gameplay families and shared
+//! placement metadata; [`FieldType`] and the derived task record declarations
+//! own field types, schemas and extractor routes.
 
 mod ai_graph;
 mod builder;
@@ -25,7 +29,10 @@ mod schema;
 mod script;
 mod spline;
 mod static_objects;
+mod task_family;
+mod task_placement;
 mod task_tree;
+mod task_type;
 mod terrain;
 mod value;
 
@@ -51,7 +58,10 @@ pub use magic_objects::{
 pub use patrol::{HumanAiRecord, PatrolPathCommandRecord, PatrolPathRecord};
 pub use pickup::{AmmoPickupRecord, GunPickupRecord};
 pub use placements::{Building, Door, EditRigidObj, HumanPlayerSpawn};
-pub use schema::{DeclaredField, TaskDeclaration, declared_type_width};
+pub use schema::{
+    DeclaredField, FieldType, TaskDeclaration, TaskFieldSpec, declared_type_width,
+    task_field_names, task_fields,
+};
 pub use spline::{
     clamped_segment_samples, object_position_point, ordered_spline_waypoints, spline_segment_chord,
 };
@@ -61,7 +71,10 @@ pub use static_objects::{
     StaticModelMotion, StaticModelRecord, SwitchRecord, TerminalRecord, TrainRecord, TurretMotion,
     VehicleMotion, WireRecord,
 };
+pub use task_family::TaskFamily;
+pub use task_placement::TaskPlacement;
 pub use task_tree::TaskTree;
+pub use task_type::{TaskType, all_task_types};
 pub use terrain::{TerrainMaterial, TerrainMaterialLevel, TerrainTables, TerrainTileMap};
 pub use value::{ColorRgb, ObjectPosition, OrientationAngles, TaskHeader};
 

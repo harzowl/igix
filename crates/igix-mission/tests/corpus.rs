@@ -315,3 +315,27 @@ fn level1_raw_tasks_preserve_unknown_types_and_trailing_units() {
     );
     assert_eq!(player.arguments[3], Value::Float { value: 24578514.0 });
 }
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn corpus_task_types_resolve_or_are_reported() {
+    let data = level1_data();
+    let mut observed = std::collections::BTreeSet::new();
+    let mut unresolved = Vec::new();
+
+    for task in &data.raw_tasks {
+        observed.insert(task.type_name.clone());
+
+        if igix_mission::TaskType::from_name(&task.type_name).is_none() {
+            unresolved.push(format!("{} at {}:{}", task.type_name, task.script, task.pc));
+        }
+    }
+
+    assert!(
+        unresolved.is_empty(),
+        "unresolved Task_New types: {}",
+        unresolved.join(", ")
+    );
+    assert!(data.unknown_task_types.is_empty());
+    assert!(!observed.is_empty());
+}

@@ -288,7 +288,7 @@ fn skeleton_indices(models: &ModelLoad) -> HashMap<i32, usize> {
 
 /// Resolves one motion-bearing static model placement by task and model stem.
 fn find_placement(placements: &[ModelPlacement], record: &StaticModelRecord) -> Option<usize> {
-    let expected_kind = crate::static_objects::static_model_kind(record.kind);
+    let expected_kind = crate::static_objects::placement_kind(record.kind.placement());
 
     placements.iter().position(|placement| {
         placement.raw_task_index == record.header.raw_task_index

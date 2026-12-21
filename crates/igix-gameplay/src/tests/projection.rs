@@ -49,7 +49,7 @@ fn trigger_declarations() -> Vec<RecordedCall> {
             "PatrolPathCommand",
             &[("Command", "Int32"), ("Command Parameter", "Int32")],
         ),
-        declare("HumanAI", &[("AI Type", "String16"), ("Graph ID", "Int32")]),
+        declare("HumanAI", &[("AI Type", "String32"), ("Graph ID", "Int32")]),
     ]
 }
 
@@ -283,4 +283,35 @@ fn malformed_declared_tasks_fail_closed() {
     assert_eq!(error.kind(), GameplayErrorKind::InvalidValue);
 
     let _ = extract_manifest(&calls);
+}
+
+#[test]
+fn projection_uses_owner_family_metadata_and_keeps_unknown_explicit() {
+    let calls = vec![
+        call("DefineMission", &manifest_args()),
+        call("Task_New", &task_new_args(1, "MysteryTask", &[])),
+        call("Task_New", &task_new_args(2, "LevelFlow", &[])),
+        call(
+            "Task_New",
+            &task_new_args(
+                3,
+                "HumanPlayer",
+                &[
+                    float(0.0),
+                    float(0.0),
+                    float(0.0),
+                    float(0.0),
+                    text("000_01_1"),
+                    int(0),
+                ],
+            ),
+        ),
+    ];
+    let data = mission_with(&calls);
+    let projected = project_mission_gameplay(&data).expect("project gameplay");
+
+    assert_eq!(projected.tasks[0].family, GameplayTaskFamily::Unknown);
+    assert_eq!(projected.tasks[1].family, GameplayTaskFamily::MissionFlow);
+    assert_eq!(projected.tasks[2].family, GameplayTaskFamily::Player);
+    assert_eq!(data.unknown_task_types, ["MysteryTask"]);
 }

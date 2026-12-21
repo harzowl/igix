@@ -2,15 +2,14 @@
 
 use std::collections::HashMap;
 
-use igix_mission::{MissionData, RawTask, TaskDeclaration, TaskHeader};
+use igix_mission::{MissionData, RawTask, TaskDeclaration, TaskHeader, TaskType};
 use igix_qvm::Value;
 
 use crate::error::{GameplayError, GameplayErrorKind};
 use crate::value::DataValue;
 
-use super::family::classify_task_family;
 use super::fields::{field_width, project_field};
-use super::types::{GameplayTaskRecord, MissionGameplayData};
+use super::types::{GameplayTaskFamily, GameplayTaskRecord, MissionGameplayData};
 
 /// Projects all mission task records into typed gameplay fields.
 pub fn project_mission_gameplay(data: &MissionData) -> Result<MissionGameplayData, GameplayError> {
@@ -61,7 +60,8 @@ fn project_task(
         task_id: task.task_id,
         script_name: task.script_name.clone(),
     };
-    let family = classify_task_family(&type_name);
+    let family =
+        TaskType::from_name(&type_name).map_or(GameplayTaskFamily::Unknown, TaskType::family);
 
     if let Some(declaration) = declarations.get(type_name.as_str()) {
         let (fields, trailing) = project_declared_fields(task, declaration)?;

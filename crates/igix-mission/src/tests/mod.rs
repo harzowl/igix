@@ -10,6 +10,7 @@ mod extraction;
 mod failures;
 mod loader;
 mod motion;
+mod schema;
 mod static_objects;
 mod weapons;
 

@@ -30,8 +30,20 @@ fn main() -> std::process::ExitCode {
 
 /// Runs the shared repository checks, project checks and reference freshness.
 fn check() -> std::process::ExitCode {
+    let mut generated_spellings: Vec<String> = igix_mission::TaskType::NAMES
+        .iter()
+        .chain(igix_mission::FieldType::NAMES.iter())
+        .map(|name| (*name).to_string())
+        .collect();
+    generated_spellings.extend(
+        igix_mission::task_field_names()
+            .into_iter()
+            .map(str::to_owned),
+    );
+
     let config = Config {
         roots: roots(),
+        generated_spellings,
         ..Config::default()
     };
     let failures = repo_kit_checks::check(&config);

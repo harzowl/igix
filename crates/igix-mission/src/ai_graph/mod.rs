@@ -5,6 +5,7 @@ mod task;
 
 use igix_assets::DataRoot;
 
+use crate::TaskType;
 use crate::error::MissionError;
 use crate::extractor::MissionData;
 use crate::value::{ObjectPosition, TaskHeader};
@@ -302,7 +303,7 @@ pub fn load_ai_graphs(root: &DataRoot, mission: &mut MissionData) -> Result<(), 
     let mut tasks = Vec::new();
 
     for (index, raw) in mission.raw_tasks.iter().enumerate() {
-        if raw.type_name == "AIGraph" {
+        if TaskType::from_name(&raw.type_name) == Some(TaskType::AiGraph) {
             tasks.push(task::extract_ai_graph_task(index, raw)?);
         }
     }

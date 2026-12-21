@@ -843,7 +843,7 @@ implementation = [
   "crates/igix-mission/src/ai_graph/parse/new.rs",
   "crates/igix-mission/src/ai_graph/parse/legacy.rs",
   "crates/igix-mission/src/builder/mod.rs",
-  "crates/igix-mission/src/builder/static_tasks.rs",
+  "crates/igix-mission/src/task_type.rs",
   "crates/igix-mission/src/extractor.rs",
   "crates/igix-mission/src/gun.rs",
   "crates/igix-mission/src/pickup.rs",
@@ -2214,7 +2214,6 @@ implementation = [
   "crates/igix-gameplay/src/systems/navigation.rs",
   "crates/igix-gameplay/src/player/controller.rs",
   "crates/igix-mission/src/gun.rs",
-  "crates/igix-mission/src/builder/static_tasks.rs",
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/ai_config.rs::ai_config_loader_reads_typed_profiles_from_settings_script" },
@@ -2328,7 +2327,8 @@ source_refs = ["research:164", "research:165", "research:168", "research:169"]
 implementation = [
   "crates/igix-gameplay/src/mission/types.rs",
   "crates/igix-gameplay/src/mission/fields.rs",
-  "crates/igix-gameplay/src/mission/family.rs",
+  "crates/igix-mission/src/task_type.rs",
+  "crates/igix-mission/src/task_family.rs",
   "crates/igix-gameplay/src/mission/project.rs",
 ]
 tests = [

@@ -1,6 +1,6 @@
 //! Guard generator template spawning and spawn counter state.
 
-use igix_mission::{MissionData, TaskTree};
+use igix_mission::{MissionData, TaskTree, TaskType};
 
 use crate::error::{GameplayError, GameplayErrorKind};
 use crate::flow::objects::init::field_int;
@@ -70,16 +70,24 @@ impl GuardGeneratorState {
         let tree = TaskTree::build(&mission.raw_tasks);
         let raw_index = record.header.raw_task_index;
         let ai_raw = tree
-            .find_descendant_type(&mission.raw_tasks, raw_index, "HumanAI")
+            .find_descendant_type(&mission.raw_tasks, raw_index, TaskType::HumanAI.as_str())
             .unwrap_or(raw_index);
         let ai_task_id = mission
             .raw_tasks
             .get(ai_raw)
             .map_or(-1, |task| task.task_id);
         let soldier_raw = tree
-            .find_descendant_type(&mission.raw_tasks, raw_index, "HumanSoldier")
+            .find_descendant_type(
+                &mission.raw_tasks,
+                raw_index,
+                TaskType::HumanSoldier.as_str(),
+            )
             .or_else(|| {
-                tree.find_descendant_type(&mission.raw_tasks, raw_index, "HumanSoldierFemale")
+                tree.find_descendant_type(
+                    &mission.raw_tasks,
+                    raw_index,
+                    TaskType::HumanSoldierFemale.as_str(),
+                )
             })
             .unwrap_or(raw_index);
 

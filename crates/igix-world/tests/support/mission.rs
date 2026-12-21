@@ -252,5 +252,7 @@ pub fn default_mission() -> MissionData {
         ammo_pickups: Vec::default(),
         ai_graph_tasks: Vec::default(),
         ai_graphs: Vec::default(),
+        unknown_task_types: Vec::new(),
+        unknown_declaration_types: Vec::new(),
     }
 }

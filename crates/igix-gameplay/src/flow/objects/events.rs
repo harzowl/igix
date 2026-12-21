@@ -21,7 +21,7 @@ impl MissionFlowRuntime {
                 return None;
             }
 
-            InteractableKind::from_type_name(&task.type_name).map(|kind| (index, kind))
+            InteractableKind::from_task_type(task.task_type).map(|kind| (index, kind))
         }) else {
             return Ok(());
         };
@@ -194,8 +194,8 @@ impl MissionFlowRuntime {
 
 /// Validates that one field belongs to the task type's native state schema.
 fn validate_state_field(type_name: &str, field: &str) -> Result<(), GameplayError> {
-    let valid =
-        task_state::task_state_fields(type_name).is_some_and(|fields| fields.contains(&field));
+    let valid = task_state::task_state_fields_by_name(type_name)
+        .is_some_and(|fields| fields.contains(&field));
 
     if valid {
         return Ok(());

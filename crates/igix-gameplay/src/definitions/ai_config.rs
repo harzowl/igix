@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use igix_assets::{AssetErrorKind, DataRoot};
-use igix_mission::{RawTask, ScriptTaskCatalog};
+use igix_mission::{RawTask, ScriptTaskCatalog, TaskType};
 use igix_qvm::Value;
 
 use crate::error::{GameplayError, GameplayErrorKind};
@@ -139,7 +139,9 @@ impl AiConfigCatalog {
         let declaration = catalog
             .declarations
             .iter()
-            .find(|declaration| declaration.type_name == "HumanAIConfigItem")
+            .find(|declaration| {
+                TaskType::from_name(&declaration.type_name) == Some(TaskType::HumanAIConfigItem)
+            })
             .ok_or_else(|| declaration_error("missing HumanAIConfigItem declaration"))?;
         let fields: HashMap<&str, usize> = declaration
             .fields
@@ -150,11 +152,11 @@ impl AiConfigCatalog {
         let mut profiles = Vec::new();
 
         for task in &catalog.raw_tasks {
-            if task.type_name == "HumanAIConfig" {
+            if TaskType::from_name(&task.type_name) == Some(TaskType::HumanAIConfig) {
                 continue;
             }
 
-            if task.type_name != "HumanAIConfigItem" {
+            if TaskType::from_name(&task.type_name) != Some(TaskType::HumanAIConfigItem) {
                 return Err(GameplayError::at(
                     GameplayErrorKind::MalformedCallback,
                     &task.script,
