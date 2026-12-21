@@ -22,6 +22,15 @@ impl DynamicTaskOverrides {
         &self.updates
     }
 
+    /// Returns the published runtime transform for one placement when present.
+    #[must_use]
+    pub fn transform_for(&self, placement_index: usize) -> Option<igix_world::SceneTransform> {
+        self.updates
+            .iter()
+            .find(|update| update.placement_index == placement_index)
+            .map(|update| update.transform)
+    }
+
     /// Applies all published vehicle/train transforms over sampled authored updates.
     pub(crate) fn apply(
         &self,

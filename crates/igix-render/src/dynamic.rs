@@ -165,6 +165,7 @@ fn prepare_dynamic_updates(
             state.time_seconds,
             &inputs.tracking.snapshot,
             overrides,
+            &inputs.task_overrides,
         )
     };
     let DynamicRenderState { dynamics, .. } = &mut *state;
@@ -203,6 +204,7 @@ fn sample_dynamic_updates(
     time_seconds: f32,
     camera: &CameraSnapshot,
     overrides: &HashMap<usize, CharacterOverride>,
+    task_overrides: &DynamicTaskOverrides,
 ) -> Vec<DynamicPlacementUpdate> {
     let viewer = RenderPosition {
         x: camera.position.x,
@@ -219,19 +221,36 @@ fn sample_dynamic_updates(
             let Some(local_bound) = bounds.get(&placement_index) else {
                 return true;
             };
-            let center = transform.transform_point(RenderPosition {
-                x: local_bound.center.x,
-                y: local_bound.center.y,
-                z: local_bound.center.z,
-            });
-            let bound = ObjectCullBound {
-                center: Vec3::new(center.x, center.y, center.z),
-                radius: local_bound.radius,
-            };
 
-            bound.is_visible(camera)
+            local_bound
+                .using_runtime_transform(placement_index, transform, task_overrides)
+                .is_visible(camera)
         },
     )
+}
+
+impl ObjectCullBound {
+    /// Resolves this local culling bound through a published runtime task pose.
+    pub(crate) fn using_runtime_transform(
+        &self,
+        placement_index: usize,
+        authored: SceneTransform,
+        task_overrides: &DynamicTaskOverrides,
+    ) -> Self {
+        let transform = task_overrides
+            .transform_for(placement_index)
+            .unwrap_or(authored);
+        let center = transform.transform_point(RenderPosition {
+            x: self.center.x,
+            y: self.center.y,
+            z: self.center.z,
+        });
+
+        Self {
+            center: Vec3::new(center.x, center.y, center.z),
+            radius: self.radius,
+        }
+    }
 }
 
 /// Adds a finite positive frame delta to the runtime clock.
