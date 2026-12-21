@@ -4,7 +4,7 @@
 
 use std::fs::File;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use repo_kit_checks::Config;
 
@@ -30,6 +30,14 @@ fn main() -> std::process::ExitCode {
 
 /// Runs the shared repository checks, project checks and reference freshness.
 fn check() -> std::process::ExitCode {
+    let mut config = match Config::load(Path::new("xtask.toml")) {
+        Ok(config) => config,
+        Err(error) => {
+            eprintln!("{error}");
+
+            return std::process::ExitCode::FAILURE;
+        }
+    };
     let mut generated_spellings: Vec<String> = igix_mission::TaskType::NAMES
         .iter()
         .chain(igix_mission::FieldType::NAMES.iter())
@@ -40,12 +48,8 @@ fn check() -> std::process::ExitCode {
             .into_iter()
             .map(str::to_owned),
     );
+    config.generated_spellings = generated_spellings;
 
-    let config = Config {
-        roots: roots(),
-        generated_spellings,
-        ..Config::default()
-    };
     let failures = repo_kit_checks::check(&config);
     let mut passed = true;
 
@@ -118,13 +122,4 @@ fn write_config_doc() -> Result<(), String> {
     println!("wrote {CONFIG_DOC_PATH}");
 
     Ok(())
-}
-
-/// Returns the source roots that exist in this workspace.
-fn roots() -> Vec<PathBuf> {
-    ["src", "apps", "crates", "xtask"]
-        .into_iter()
-        .filter(|root| Path::new(root).is_dir())
-        .map(PathBuf::from)
-        .collect()
 }
