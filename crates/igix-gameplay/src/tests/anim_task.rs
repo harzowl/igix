@@ -112,6 +112,32 @@ fn anim_task_stream_waits_for_delay_and_publishes_target_parameters() {
 }
 
 #[test]
+fn anim_task_accumulates_sub_tick_frame_deltas() {
+    let mut at_30hz = runtime();
+    at_30hz.set_symbol("external.run", Scalar::Bool { value: true });
+
+    for _ in 0..10 {
+        at_30hz.step().expect("30 Hz step");
+    }
+
+    let expected = drive(&at_30hz);
+
+    for (frames, delta) in [(20_usize, 1.0_f64 / 60.0), (48, 1.0 / 144.0)] {
+        let mut at_frame_rate = runtime();
+        at_frame_rate.set_symbol("external.run", Scalar::Bool { value: true });
+
+        for _ in 0..frames {
+            at_frame_rate.advance(delta).expect("frame step");
+        }
+
+        let actual = drive(&at_frame_rate);
+
+        assert_eq!(actual.tick, expected.tick);
+        assert_eq!(actual.parameters, expected.parameters);
+    }
+}
+
+#[test]
 fn anim_task_holds_parameters_when_run_condition_stops() {
     let mut runtime = running_after_delay();
 
