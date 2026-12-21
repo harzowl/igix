@@ -1,109 +1,137 @@
-//! Raw PCM output through a host media process when one is available.
+//! Bevy audio streaming bridge for the Bevy-free host mixer.
 
-use std::io::Write;
-use std::process::{ChildStdin, Command, Stdio};
-use std::sync::mpsc::{SyncSender, TrySendError, sync_channel};
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex};
 
-/// Queue capacity in mixed PCM chunks between the game loop and writer thread.
-const CHUNK_QUEUE_CAPACITY: usize = 4;
+use bevy::asset::Asset;
+use bevy::audio::{ChannelCount, Decodable, Sample, SampleRate, Source};
+use bevy::reflect::TypePath;
 
-/// Logical PCM sample rate written to external players.
+/// Logical PCM sample rate written to Bevy audio.
 pub(crate) const OUTPUT_SAMPLE_RATE: u32 = 44_100;
 
-/// External player command candidates in preference order.
-const PLAYER_CANDIDATES: [(&str, &[&str]); 3] = [
-    (
-        "ffplay",
-        &[
-            "-nodisp",
-            "-autoexit",
-            "-loglevel",
-            "quiet",
-            "-f",
-            "s16le",
-            "-ar",
-            "44100",
-            "-ac",
-            "2",
-            "-",
-        ],
-    ),
-    (
-        "pw-play",
-        &["--format=s16", "--rate=44100", "--channels=2", "-"],
-    ),
-    (
-        "paplay",
-        &["--raw", "--format=s16le", "--rate=44100", "--channels=2"],
-    ),
-];
+/// Maximum stereo frames buffered ahead of Bevy's audio thread.
+const RING_CAPACITY_FRAMES: usize = OUTPUT_SAMPLE_RATE as usize;
 
-/// Writer handle feeding raw interleaved stereo PCM to one child process.
-pub(crate) struct AudioOutput {
-    /// Bounded chunk queue to the writer thread.
-    sender: SyncSender<Vec<i16>>,
+/// Shared bounded stereo PCM queue between the game loop and Bevy audio.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct PcmBuffer {
+    /// Shared ring storage.
+    inner: Arc<Mutex<PcmQueue>>,
 }
 
-impl AudioOutput {
-    /// Starts the first available external player process.
-    pub(crate) fn start() -> Option<Self> {
-        for (program, args) in PLAYER_CANDIDATES {
-            let Ok(mut child) = Command::new(program)
-                .args(args)
-                .stdin(Stdio::piped())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .spawn()
-            else {
-                continue;
-            };
-            let Some(stdin) = child.stdin.take() else {
-                let _ = child.kill();
-                let _ = child.wait();
+/// Interior queue state protected by the shared mutex.
+#[derive(Debug)]
+struct PcmQueue {
+    /// Interleaved stereo samples in `-1..=1`.
+    samples: VecDeque<f32>,
+}
 
-                continue;
-            };
-            let (sender, receiver) = sync_channel::<Vec<i16>>(CHUNK_QUEUE_CAPACITY);
-            let writer = std::thread::Builder::new()
-                .name("igix-audio-writer".to_owned())
-                .spawn(move || writer_loop(stdin, receiver));
-            let waiter = std::thread::Builder::new()
-                .name("igix-audio-wait".to_owned())
-                .spawn(move || {
-                    let _ = child.wait();
-                });
+impl Default for PcmQueue {
+    fn default() -> Self {
+        Self {
+            samples: VecDeque::with_capacity(RING_CAPACITY_FRAMES * 2),
+        }
+    }
+}
 
-            if writer.is_err() || waiter.is_err() {
-                continue;
+impl PcmBuffer {
+    /// Creates an empty bounded stereo buffer.
+    pub(crate) fn new() -> Self {
+        Self::default()
+    }
+
+    /// Pushes one mixed interleaved stereo i16 chunk, clamping samples and dropping old audio on overflow.
+    pub(crate) fn push_i16(&self, chunk: &[i16]) {
+        let mut queue = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+
+        for &sample in chunk {
+            if queue.samples.len() >= RING_CAPACITY_FRAMES * 2 {
+                queue.samples.pop_front();
             }
 
-            return Some(Self { sender });
-        }
+            let normalized = (f64::from(sample) / 32768.0).clamp(-1.0, 1.0) as f32;
 
+            queue.samples.push_back(normalized);
+        }
+    }
+
+    /// Pops one sample, returning silence when the game loop has not produced a frame yet.
+    pub(crate) fn pop_sample(&self) -> f32 {
+        self.inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .samples
+            .pop_front()
+            .unwrap_or(0.0)
+    }
+
+    /// Returns the queued sample count for diagnostics and tests.
+    #[cfg(test)]
+    pub(crate) fn queued_samples(&self) -> usize {
+        self.inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .samples
+            .len()
+    }
+}
+
+/// Bevy asset carrying one shared PCM queue for an infinite streaming decoder.
+#[derive(Asset, TypePath, Clone)]
+pub(crate) struct IgixPcmStream {
+    /// Shared queue populated by the host mixer.
+    buffer: PcmBuffer,
+}
+
+impl IgixPcmStream {
+    /// Creates an asset backed by one shared PCM queue.
+    pub(crate) fn new(buffer: PcmBuffer) -> Self {
+        Self { buffer }
+    }
+}
+
+/// Infinite Bevy audio source reading the host mixer's shared PCM queue.
+pub(crate) struct IgixPcmDecoder {
+    /// Shared queue populated by the host mixer.
+    buffer: PcmBuffer,
+}
+
+impl Iterator for IgixPcmDecoder {
+    type Item = Sample;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        Some(self.buffer.pop_sample())
+    }
+}
+
+impl Source for IgixPcmDecoder {
+    fn current_span_len(&self) -> Option<usize> {
         None
     }
 
-    /// Queues one mixed PCM chunk, dropping it if the output is busy or gone.
-    pub(crate) fn write(&mut self, samples: &[i16]) -> bool {
-        match self.sender.try_send(samples.to_vec()) {
-            Ok(()) => true,
-            Err(TrySendError::Full(_)) => true,
-            Err(TrySendError::Disconnected(_)) => false,
-        }
+    fn channels(&self) -> ChannelCount {
+        ChannelCount::new(2).expect("stereo channel count is nonzero")
+    }
+
+    fn sample_rate(&self) -> SampleRate {
+        SampleRate::new(OUTPUT_SAMPLE_RATE).expect("output sample rate is nonzero")
+    }
+
+    fn total_duration(&self) -> Option<std::time::Duration> {
+        None
     }
 }
 
-/// Writes queued stereo chunks as little-endian bytes until the queue closes.
-fn writer_loop(mut stdin: ChildStdin, receiver: std::sync::mpsc::Receiver<Vec<i16>>) {
-    while let Ok(chunk) = receiver.recv() {
-        let mut bytes = Vec::with_capacity(chunk.len() * 2);
+impl Decodable for IgixPcmStream {
+    type Decoder = IgixPcmDecoder;
 
-        for sample in chunk {
-            bytes.extend_from_slice(&sample.to_le_bytes());
-        }
-
-        if stdin.write_all(&bytes).is_err() {
-            break;
+    fn decoder(&self) -> Self::Decoder {
+        IgixPcmDecoder {
+            buffer: self.buffer.clone(),
         }
     }
 }

@@ -3,16 +3,23 @@
 pub(crate) mod mixer;
 mod output;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use bevy::prelude::{Res, ResMut, Resource, Time, Vec3};
-use igix_gameplay::GameplaySession;
+use bevy::audio::{AudioPlayer, PlaybackSettings};
+use bevy::prelude::{Commands, Res, ResMut, Resource, Time, Vec3};
 use igix_gameplay::player::WorldVector;
+use igix_gameplay::{GameplaySession, SoundChannel, SoundPlaybackFlags, SoundPlaybackParameters};
+
+use igix_world::VehicleSoundState;
 
 use crate::gameplay::ViewerGameplay;
-use mixer::{DecodedSample, HostVoice, MAX_MIX_FRAMES, MusicVoice, mix_chunk};
-use output::{AudioOutput, OUTPUT_SAMPLE_RATE};
+use mixer::{DecodedSample, HostVoice, MAX_MIX_FRAMES, MixGains, MusicVoice, mix_chunk};
+use output::OUTPUT_SAMPLE_RATE;
+pub(crate) use output::{IgixPcmStream, PcmBuffer};
+
+/// Retail software mixer voice ceiling shared by persistent and one-shot voices.
+const MAX_HOST_VOICES: usize = 32;
 
 /// Last observed send state for one status message task.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,8 +68,18 @@ impl PendingStatusSound {
     }
 }
 
-/// Host-side audio mixer state and optional external playback process.
-#[derive(Resource, Default)]
+/// Identity of one vehicle trigger-once leaf for edge tracking.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+struct VehicleTriggerKey {
+    /// Synthetic negative source task identifier.
+    source_task_id: i32,
+
+    /// Leaf index inside the sound group.
+    leaf_index: usize,
+}
+
+/// Host-side audio mixer state and Bevy streaming output queue.
+#[derive(Resource)]
 pub(crate) struct HostAudio {
     /// Active conditional sound voices keyed by order of appearance.
     voices: Vec<HostVoice>,
@@ -76,6 +93,12 @@ pub(crate) struct HostAudio {
     /// Decoded sample cache keyed by authored sample key.
     samples: HashMap<String, Option<Arc<DecodedSample>>>,
 
+    /// Previous trigger-once firing state keyed by synthetic source id and leaf index.
+    vehicle_trigger_states: HashMap<VehicleTriggerKey, bool>,
+
+    /// Monotonic generation assigned to triggered vehicle one-shot sounds.
+    vehicle_trigger_generation: u64,
+
     /// Looping mission music voice when `game_music.wav` resolves.
     music: Option<MusicVoice>,
 
@@ -85,29 +108,63 @@ pub(crate) struct HostAudio {
     /// Current manifest level resource path used to detect mission changes.
     level_path: String,
 
-    /// External raw PCM playback process when available.
-    output: Option<AudioOutput>,
+    /// Shared PCM queue feeding the Bevy streaming audio source.
+    buffer: PcmBuffer,
 
-    /// Whether external output startup has been attempted.
-    output_attempted: bool,
+    /// Whether audio output and device initialization are enabled.
+    enabled: bool,
+}
+
+impl Default for HostAudio {
+    fn default() -> Self {
+        Self::new(true)
+    }
 }
 
 impl HostAudio {
+    /// Creates host audio with output enabled or explicitly muted.
+    pub(crate) fn new(enabled: bool) -> Self {
+        Self {
+            voices: Vec::new(),
+            one_shots: Vec::new(),
+            status_message_sends: HashMap::new(),
+            samples: HashMap::new(),
+            vehicle_trigger_states: HashMap::new(),
+            vehicle_trigger_generation: 0,
+            music: None,
+            music_probed: false,
+            level_path: String::new(),
+            buffer: PcmBuffer::new(),
+            enabled,
+        }
+    }
+
+    /// Returns whether audio playback is enabled.
+    pub(crate) fn is_enabled(&self) -> bool {
+        self.enabled
+    }
+
     /// Clears transient playback when gameplay is absent.
     fn clear(&mut self) {
         self.voices.clear();
         self.one_shots.clear();
         self.status_message_sends.clear();
+        self.vehicle_trigger_states.clear();
     }
 
     /// Synchronizes active sound requests, mixes one frame chunk and writes it.
     fn sync(
         &mut self,
         session: &mut GameplaySession,
+        vehicles: &[VehicleSoundState],
         listener: WorldVector,
         listener_right: WorldVector,
         delta_seconds: f64,
     ) {
+        if !self.enabled {
+            return;
+        }
+
         let level_path = session.level_resource_path().to_owned();
 
         if self.level_path != level_path {
@@ -122,7 +179,9 @@ impl HostAudio {
 
         self.queue_status_sounds(session);
 
-        let requests = session.sound_playback_requests();
+        let mut requests = session.sound_playback_requests();
+        let vehicle_requests = self.collect_vehicle_requests(session, vehicles);
+        requests.extend(vehicle_requests);
 
         for request in &requests {
             self.ensure_sample(session, &request.sample_key);
@@ -136,11 +195,15 @@ impl HostAudio {
         };
 
         let sfx_volume = session.sfx_volume().clamp(0.0, 1.0) as f32;
+        let speech_gain = session
+            .speech_enabled()
+            .then_some(session.speech_volume().clamp(0.0, 1.0));
         let music_gain = session
             .music_enabled()
             .then_some(session.music_volume().clamp(0.0, 1.0) as f32);
 
         self.one_shots.retain(|voice| !voice.finished);
+        cap_voice_pool(&mut self.voices, &mut self.one_shots);
 
         let audible = self.voices.iter().any(|voice| !voice.finished)
             || !self.one_shots.is_empty()
@@ -159,8 +222,11 @@ impl HostAudio {
             self.music.as_mut(),
             listener,
             listener_right,
-            sfx_volume,
-            music_gain,
+            MixGains {
+                sfx: sfx_volume,
+                speech: speech_gain,
+                music: music_gain,
+            },
             frames,
         );
 
@@ -175,6 +241,8 @@ impl HostAudio {
         self.one_shots.clear();
         self.status_message_sends.clear();
         self.samples.clear();
+        self.vehicle_trigger_states.clear();
+        self.vehicle_trigger_generation = 0;
         self.music = None;
         self.music_probed = false;
     }
@@ -253,6 +321,89 @@ impl HostAudio {
         self.voices = next;
     }
 
+    /// Collects persistent vehicle graph voices and edge-triggered one-shot requests.
+    fn collect_vehicle_requests(
+        &mut self,
+        session: &GameplaySession,
+        vehicles: &[VehicleSoundState],
+    ) -> Vec<igix_gameplay::SoundPlaybackRequest> {
+        let mut requests = Vec::new();
+        let mut observed_triggers = HashSet::new();
+
+        for state in vehicles {
+            let source_id = -(1 + state.raw_task_index as i32);
+            let position = WorldVector::new(
+                f64::from(state.position.x),
+                f64::from(state.position.y),
+                f64::from(state.position.z),
+            );
+            let parameters = SoundPlaybackParameters::from_floats(&state.parameters);
+            let specs = session.named_sound_specs(&state.sound_name);
+
+            for (leaf_index, spec) in specs.iter().enumerate() {
+                if spec.trigger.is_some() {
+                    let fired = spec.triggered_by(&parameters);
+                    let key = VehicleTriggerKey {
+                        source_task_id: source_id,
+                        leaf_index,
+                    };
+                    let previous = self
+                        .vehicle_trigger_states
+                        .insert(key, fired)
+                        .unwrap_or(fired);
+                    observed_triggers.insert(key);
+
+                    if fired && !previous {
+                        self.vehicle_trigger_generation =
+                            self.vehicle_trigger_generation.wrapping_add(1);
+
+                        if let Some(mut request) = session.sound_playback_request_for_spec(
+                            source_id,
+                            leaf_index,
+                            spec,
+                            position,
+                            SoundPlaybackFlags {
+                                simple: false,
+                                relative_to_microphone: false,
+                                channel: SoundChannel::Effects,
+                            },
+                            &parameters,
+                        ) {
+                            request.generation = self.vehicle_trigger_generation;
+                            self.push_one_shot(session, request);
+                        }
+                    }
+
+                    continue;
+                }
+
+                if !state.active || !spec.triggered_by(&parameters) {
+                    continue;
+                }
+
+                if let Some(request) = session.sound_playback_request_for_spec(
+                    source_id,
+                    leaf_index,
+                    spec,
+                    position,
+                    SoundPlaybackFlags {
+                        simple: false,
+                        relative_to_microphone: false,
+                        channel: SoundChannel::Effects,
+                    },
+                    &parameters,
+                ) {
+                    requests.push(request);
+                }
+            }
+        }
+
+        self.vehicle_trigger_states
+            .retain(|key, _| observed_triggers.contains(key));
+
+        requests
+    }
+
     /// Loads the current mission music sample once per loaded level.
     fn ensure_music(&mut self, session: &GameplaySession) {
         if self.music_probed {
@@ -271,24 +422,41 @@ impl HostAudio {
             });
     }
 
-    /// Starts output lazily and writes one mixed chunk.
+    /// Queues one mixed chunk for Bevy audio output.
     fn write_output(&mut self, chunk: &[i16]) {
-        if !self.output_attempted {
-            self.output_attempted = true;
-            self.output = AudioOutput::start();
-
-            if self.output.is_none() {
-                tracing::debug!("external audio player unavailable; audio muted");
-            }
-        }
-
-        if let Some(output) = &mut self.output
-            && !output.write(chunk)
-        {
-            self.output = None;
-            tracing::debug!("external audio player exited; audio muted");
-        }
+        self.buffer.push_i16(chunk);
     }
+}
+
+/// Enforces the fixed 32-voice mixer ceiling across persistent and one-shot voices.
+pub(crate) fn cap_voice_pool(voices: &mut Vec<HostVoice>, one_shots: &mut Vec<HostVoice>) {
+    if voices.len() > MAX_HOST_VOICES {
+        voices.truncate(MAX_HOST_VOICES);
+    }
+
+    let remaining = MAX_HOST_VOICES.saturating_sub(voices.len());
+
+    if one_shots.len() > remaining {
+        one_shots.truncate(remaining);
+    }
+}
+
+/// Starts the persistent Bevy streaming source when audio output is enabled.
+pub(crate) fn start_audio_output(
+    audio: Res<HostAudio>,
+    streams: Option<ResMut<bevy::asset::Assets<IgixPcmStream>>>,
+    mut commands: Commands,
+) {
+    if !audio.is_enabled() {
+        return;
+    }
+
+    let Some(mut streams) = streams else {
+        return;
+    };
+    let stream = streams.add(IgixPcmStream::new(audio.buffer.clone()));
+
+    commands.spawn((AudioPlayer(stream), PlaybackSettings::ONCE));
 }
 
 /// Converts a real frame delta into stereo output frames bounded per update.
@@ -305,6 +473,7 @@ fn mix_frames(delta_seconds: f64) -> Option<usize> {
 /// Synchronizes host audio with gameplay sound requests and music state.
 pub(crate) fn update_gameplay_audio(
     gameplay: Option<ResMut<ViewerGameplay>>,
+    poses: Option<Res<igix_render::DynamicTaskPoses>>,
     mut audio: ResMut<HostAudio>,
     time: Res<Time>,
 ) {
@@ -319,6 +488,20 @@ pub(crate) fn update_gameplay_audio(
         f64::from(camera.position.y),
         f64::from(camera.position.z),
     );
+
+    if let Some(poses) = poses {
+        for event in poses.events() {
+            gameplay.session.queue_animation_trigger_sound(
+                event.trigger_id,
+                WorldVector::new(
+                    f64::from(event.position.x),
+                    f64::from(event.position.y),
+                    f64::from(event.position.z),
+                ),
+            );
+        }
+    }
+
     let right = camera.transform.rotation * Vec3::X;
     let listener_right = normalize_listener_right(WorldVector::new(
         f64::from(right.x),
@@ -326,8 +509,10 @@ pub(crate) fn update_gameplay_audio(
         f64::from(right.z),
     ));
 
+    let vehicle_sounds = gameplay.vehicles.sound_states();
     audio.sync(
         &mut gameplay.session,
+        &vehicle_sounds,
         listener,
         listener_right,
         time.delta_secs_f64(),
