@@ -5,7 +5,7 @@ use igix_mission::ColorRgb;
 use crate::definitions::{AmmoDefinition, WeaponDefinition};
 use crate::error::GameplayError;
 use crate::player::{CollisionWorld, WorldVector};
-use crate::systems::{Combatant, ENGINE_TRACER_LIFE_TICKS, HitOutcome, hitscan_fire};
+use crate::systems::{ActorTarget, Combatant, ENGINE_TRACER_LIFE_TICKS, HitOutcome, hitscan_fire};
 
 use super::GameplaySession;
 use super::combat::required_weapon_real_extra;
@@ -25,6 +25,16 @@ const WEAPON_TYPE_MEDIPACK: i32 = 6;
 
 /// Authored knife stab trace yaw offsets in degrees.
 const KNIFE_STAB_ANGLES_DEGREES: [f64; 3] = [-15.0, -5.0, 5.0];
+
+/// Start and end tracer colours resolved from one loaded ammunition record.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct TracerColours {
+    /// Normalized RGB colour at the tracer start position.
+    start: ColorRgb,
+
+    /// Normalized RGB colour at the tracer end position.
+    end: ColorRgb,
+}
 
 /// Action family selected by one weapon's authored projectile task type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -171,8 +181,8 @@ impl GameplaySession {
                     camera.position,
                     end,
                     ENGINE_TRACER_LIFE_TICKS,
-                    tracer_colours.0,
-                    tracer_colours.1,
+                    tracer_colours.start,
+                    tracer_colours.end,
                 );
             }
 
@@ -194,7 +204,7 @@ impl GameplaySession {
     }
 
     /// Builds living AI actor hit spheres for player ray queries.
-    fn player_hitscan_targets(&self) -> Vec<(Combatant, WorldVector, f64)> {
+    fn player_hitscan_targets(&self) -> Vec<ActorTarget> {
         self.ai
             .iter()
             .filter(|agent| agent.state != crate::systems::AiAgentState::Dead)
@@ -210,7 +220,11 @@ impl GameplaySession {
                     .position
                     .offset_by(WorldVector::vertical(ACTOR_CENTRE_HEIGHT));
 
-                (combatant, centre, ACTOR_HIT_RADIUS)
+                ActorTarget {
+                    combatant,
+                    center: centre,
+                    radius: ACTOR_HIT_RADIUS,
+                }
             })
             .collect()
     }
@@ -220,15 +234,15 @@ impl GameplaySession {
         &mut self,
         outcome: HitOutcome,
         tracer_origin: Option<WorldVector>,
-        tracer_colours: (ColorRgb, ColorRgb),
+        tracer_colours: TracerColours,
     ) -> Result<(), GameplayError> {
         if let Some(origin) = tracer_origin {
             self.effects.spawn_tracer(
                 origin,
                 outcome.point,
                 ENGINE_TRACER_LIFE_TICKS,
-                tracer_colours.0,
-                tracer_colours.1,
+                tracer_colours.start,
+                tracer_colours.end,
             );
         }
 
@@ -332,18 +346,21 @@ impl GameplaySession {
 fn tracer_colours(
     definitions: &crate::definitions::GameplayDefinitions,
     weapon: &WeaponDefinition,
-) -> (ColorRgb, ColorRgb) {
+) -> TracerColours {
     let ammo: Option<&AmmoDefinition> = definitions
         .ammo
         .iter()
         .find(|ammo| ammo.calibre_id == weapon.calibre_id);
 
     match ammo {
-        Some(ammo) => (
-            color_bytes_to_unit(ammo.start_color),
-            color_bytes_to_unit(ammo.end_color),
-        ),
-        None => (ENGINE_TRACER_FALLBACK_COLOUR, ENGINE_TRACER_FALLBACK_COLOUR),
+        Some(ammo) => TracerColours {
+            start: color_bytes_to_unit(ammo.start_color),
+            end: color_bytes_to_unit(ammo.end_color),
+        },
+        None => TracerColours {
+            start: ENGINE_TRACER_FALLBACK_COLOUR,
+            end: ENGINE_TRACER_FALLBACK_COLOUR,
+        },
     }
 }
 

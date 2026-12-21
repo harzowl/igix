@@ -112,23 +112,33 @@ struct TerrainCell {
     center_z: f32,
 }
 
+/// Authored traceline probe endpoints scaled to raw engine units.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct WeatherTracelineProbeRaw {
+    /// Probe start height above the camera in raw engine units.
+    pub(crate) start: f32,
+
+    /// Probe end depth below the camera in raw engine units.
+    pub(crate) end: f32,
+}
+
 /// Returns the authored raw-unit probe endpoints from traceline state.
 #[must_use]
-pub(crate) fn weather_traceline_probe_raw(state: &WeatherState) -> (f32, f32) {
-    (
-        state.traceline_start.max(0.0) * RAW_UNITS_PER_METRE,
-        state.traceline_end.max(0.0) * RAW_UNITS_PER_METRE,
-    )
+pub(crate) fn weather_traceline_probe_raw(state: &WeatherState) -> WeatherTracelineProbeRaw {
+    WeatherTracelineProbeRaw {
+        start: state.traceline_start.max(0.0) * RAW_UNITS_PER_METRE,
+        end: state.traceline_end.max(0.0) * RAW_UNITS_PER_METRE,
+    }
 }
 
 /// Returns the authored traceline terrain-probe band in render-local metres.
 #[must_use]
 pub(crate) fn weather_traceline_probe(state: &WeatherState) -> WeatherProbeBand {
-    let (start_raw, end_raw) = weather_traceline_probe_raw(state);
+    let raw = weather_traceline_probe_raw(state);
 
     WeatherProbeBand {
-        above_camera: start_raw / RAW_UNITS_PER_METRE,
-        below_camera: end_raw / RAW_UNITS_PER_METRE,
+        above_camera: raw.start / RAW_UNITS_PER_METRE,
+        below_camera: raw.end / RAW_UNITS_PER_METRE,
     }
 }
 

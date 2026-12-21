@@ -300,17 +300,31 @@ pub(in crate::flow) fn field_expression(record: &GameplayTaskRecord, name: &str)
     }
 }
 
+/// Three authored numeric components read from a triple-valued task field.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(in crate::flow) struct TaskTriple {
+    /// First stored component in row-major field order.
+    pub(in crate::flow) first: f32,
+
+    /// Second stored component in row-major field order.
+    pub(in crate::flow) second: f32,
+
+    /// Third stored component in row-major field order.
+    pub(in crate::flow) third: f32,
+}
+
 /// Reads one projected three-number tuple field.
-pub(in crate::flow) fn field_triple(
-    record: &GameplayTaskRecord,
-    name: &str,
-) -> Option<(f32, f32, f32)> {
+pub(in crate::flow) fn field_triple(record: &GameplayTaskRecord, name: &str) -> Option<TaskTriple> {
     match &record.field(name)?.value {
         GameplayFieldValue::Triple {
             first,
             second,
             third,
-        } => Some((*first, *second, *third)),
+        } => Some(TaskTriple {
+            first: *first,
+            second: *second,
+            third: *third,
+        }),
         _ => None,
     }
 }

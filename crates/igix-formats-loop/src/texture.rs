@@ -45,22 +45,30 @@ impl<'a> Texture11<'a> {
             return Err(LoopError::invalid_payload_size(30));
         }
 
-        let (pixels, remainder) = split_pixels(bytes, HEADER_SIZE, width, height, format)?;
+        let split = split_pixels(bytes, HEADER_SIZE, width, height, format)?;
         let (mip_chain, trailing) = if format.has_mip_chain() {
             let required = mip_chain_bytes(width, height)
                 .ok_or_else(|| LoopError::new(LoopErrorKind::InvalidMipChain, HEADER_SIZE))?;
 
-            if remainder.len() < required {
+            if split.remainder.len() < required {
                 return Err(LoopError::new(LoopErrorKind::InvalidMipChain, HEADER_SIZE));
             }
 
-            remainder.split_at(required)
+            split.remainder.split_at(required)
         } else {
-            (&[][..], remainder)
+            (&[][..], split.remainder)
         };
 
         Ok(Self {
-            data: TextureData::new(bytes, width, height, format, pixels, mip_chain, trailing),
+            data: TextureData::new(
+                bytes,
+                width,
+                height,
+                format,
+                split.pixels,
+                mip_chain,
+                trailing,
+            ),
             flags,
             bytes_per_texel,
         })

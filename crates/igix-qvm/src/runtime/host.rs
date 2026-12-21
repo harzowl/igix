@@ -12,6 +12,19 @@ use crate::runtime::symbols::{ScopeId, ScriptGlobals, ScriptSymbols};
 use crate::value::Value;
 use crate::vm::VmArguments;
 
+/// Script path, program counter and callback name of one active native call.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CurrentCall {
+    /// Logical script path containing the active callback.
+    pub script: String,
+
+    /// Code-relative program counter of the callback call instruction.
+    pub pc: usize,
+
+    /// Script-visible native callback name.
+    pub name: String,
+}
+
 /// One active native callback frame on the runtime call stack.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct CallFrame {
@@ -194,10 +207,12 @@ impl<S> ScriptRuntime<S> {
 
     /// Returns the script path, PC and name of the active native call.
     #[must_use]
-    pub fn current_call(&self) -> Option<(String, usize, String)> {
-        self.call_stack
-            .last()
-            .map(|frame| (frame.script.clone(), frame.pc, frame.name.clone()))
+    pub fn current_call(&self) -> Option<CurrentCall> {
+        self.call_stack.last().map(|frame| CurrentCall {
+            script: frame.script.clone(),
+            pc: frame.pc,
+            name: frame.name.clone(),
+        })
     }
 
     /// Returns the unique identifier of the innermost active native call.

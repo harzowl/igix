@@ -103,7 +103,7 @@ fn append_vehicle(
     vehicle: VehicleMotion,
 ) {
     let speed = vehicle.original_thrust * VEHICLE_SPEED_PER_THRUST;
-    let Some((forward_x, forward_z)) = super::forward_axes(initial) else {
+    let Some(axes) = super::forward_axes(initial) else {
         return;
     };
 
@@ -114,8 +114,8 @@ fn append_vehicle(
         initial,
         behavior: PlacementBehavior::Vehicle {
             behavior: VehicleBehavior {
-                forward_x,
-                forward_z,
+                forward_x: axes.x,
+                forward_z: axes.z,
                 speed,
             },
         },
@@ -131,10 +131,10 @@ fn append_turret(
     initial: SceneTransform,
     turret: &TurretMotion,
 ) {
-    let Some((forward_x, forward_z)) = super::forward_axes(initial) else {
+    let Some(axes) = super::forward_axes(initial) else {
         return;
     };
-    let initial_yaw = (-forward_z).atan2(forward_x);
+    let initial_yaw = (-axes.z).atan2(axes.x);
     let yaw_limit = turret
         .max_sideways_degrees
         .abs()

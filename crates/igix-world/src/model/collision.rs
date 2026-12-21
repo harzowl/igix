@@ -17,11 +17,7 @@ pub(crate) fn convert_collision_part(
                     y: vertex.y,
                     z: vertex.z,
                 },
-                RawVector {
-                    x: 0.0,
-                    y: 1.0,
-                    z: 0.0,
-                },
+                RawVector::Y_AXIS,
             )
             .position
         })

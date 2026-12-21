@@ -1,7 +1,8 @@
 //! Unlit vertex-coloured sky dome mesh and six-stop gradient evaluation.
 
 use bevy::mesh::{Indices, Mesh};
-use igix_world::{SceneColor, SkyScene};
+use igix_core::RenderPosition;
+use igix_world::{SceneColor, SceneDirection, SkyScene};
 
 use super::empty_triangle_mesh;
 
@@ -32,10 +33,18 @@ pub(crate) fn sky_dome_mesh(sky: &SkyScene) -> Mesh {
     push_sky_pole(&mut positions, &mut colours, sky, -1.0);
 
     let indices = build_sky_indices(&positions);
+    let position_values: Vec<[f32; 3]> = positions
+        .iter()
+        .map(|position| [position.x, position.y, position.z])
+        .collect();
+    let colour_values: Vec<[f32; 4]> = colours
+        .iter()
+        .map(|colour| [colour.red, colour.green, colour.blue, 1.0])
+        .collect();
     let mut mesh = empty_triangle_mesh();
 
-    mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, positions);
-    mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, colours);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, position_values);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, colour_values);
     mesh.insert_indices(Indices::U32(indices));
 
     mesh
@@ -43,18 +52,27 @@ pub(crate) fn sky_dome_mesh(sky: &SkyScene) -> Mesh {
 
 /// Appends one pole vertex and its gradient colour.
 fn push_sky_pole(
-    positions: &mut Vec<[f32; 3]>,
-    colours: &mut Vec<[f32; 4]>,
+    positions: &mut Vec<RenderPosition>,
+    colours: &mut Vec<SceneColor>,
     sky: &SkyScene,
     pole: f32,
 ) {
-    push_gradient_vertex(positions, colours, sky, [0.0, pole, 0.0]);
+    push_gradient_vertex(
+        positions,
+        colours,
+        sky,
+        SceneDirection {
+            x: 0.0,
+            y: pole,
+            z: 0.0,
+        },
+    );
 }
 
 /// Appends one latitude ring of longitudes with their gradient colours.
 fn push_sky_ring(
-    positions: &mut Vec<[f32; 3]>,
-    colours: &mut Vec<[f32; 4]>,
+    positions: &mut Vec<RenderPosition>,
+    colours: &mut Vec<SceneColor>,
     sky: &SkyScene,
     ring: u32,
 ) {
@@ -65,7 +83,11 @@ fn push_sky_ring(
     for column in 0..SKY_LONGITUDE_SEGMENTS {
         let longitude = std::f32::consts::TAU * (column as f32) / (SKY_LONGITUDE_SEGMENTS as f32);
         let (sin_lon, cos_lon) = longitude.sin_cos();
-        let direction = [cos_lon * cos_lat, sin_lat, -sin_lon * cos_lat];
+        let direction = SceneDirection {
+            x: cos_lon * cos_lat,
+            y: sin_lat,
+            z: -sin_lon * cos_lat,
+        };
 
         push_gradient_vertex(positions, colours, sky, direction);
     }
@@ -73,21 +95,21 @@ fn push_sky_ring(
 
 /// Appends one scaled dome direction vertex and its gradient colour.
 fn push_gradient_vertex(
-    positions: &mut Vec<[f32; 3]>,
-    colours: &mut Vec<[f32; 4]>,
+    positions: &mut Vec<RenderPosition>,
+    colours: &mut Vec<SceneColor>,
     sky: &SkyScene,
-    direction: [f32; 3],
+    direction: SceneDirection,
 ) {
-    positions.push([
-        direction[0] * SKY_DOME_RADIUS,
-        direction[1] * SKY_DOME_RADIUS,
-        direction[2] * SKY_DOME_RADIUS,
-    ]);
+    positions.push(RenderPosition {
+        x: direction.x * SKY_DOME_RADIUS,
+        y: direction.y * SKY_DOME_RADIUS,
+        z: direction.z * SKY_DOME_RADIUS,
+    });
     colours.push(sky_gradient(sky, direction));
 }
 
 /// Builds inward-facing cap and band triangle indices over the dome vertices.
-fn build_sky_indices(positions: &[[f32; 3]]) -> Vec<u32> {
+fn build_sky_indices(positions: &[RenderPosition]) -> Vec<u32> {
     let mut indices = Vec::new();
     let ring_count = SKY_LATITUDE_SEGMENTS - 1;
     let bottom_pole = positions.len() - 1;
@@ -140,7 +162,7 @@ fn build_sky_indices(positions: &[[f32; 3]]) -> Vec<u32> {
 /// Emits one triangle wound so its face normal points toward the dome centre.
 fn push_inward_triangle(
     indices: &mut Vec<u32>,
-    positions: &[[f32; 3]],
+    positions: &[RenderPosition],
     first: u32,
     second: u32,
     third: u32,
@@ -151,12 +173,12 @@ fn push_inward_triangle(
     let edge_ab = subtract(point_b, point_a);
     let edge_ac = subtract(point_c, point_a);
     let normal = cross(edge_ab, edge_ac);
-    let centroid = [
-        (point_a[0] + point_b[0] + point_c[0]) / 3.0,
-        (point_a[1] + point_b[1] + point_c[1]) / 3.0,
-        (point_a[2] + point_b[2] + point_c[2]) / 3.0,
-    ];
-    let facing = normal[0] * centroid[0] + normal[1] * centroid[1] + normal[2] * centroid[2];
+    let centroid = RenderPosition {
+        x: (point_a.x + point_b.x + point_c.x) / 3.0,
+        y: (point_a.y + point_b.y + point_c.y) / 3.0,
+        z: (point_a.z + point_b.z + point_c.z) / 3.0,
+    };
+    let facing = normal.x * centroid.x + normal.y * centroid.y + normal.z * centroid.z;
 
     if facing > 0.0 {
         indices.extend_from_slice(&[first, third, second]);
@@ -165,40 +187,64 @@ fn push_inward_triangle(
     }
 }
 
-/// Subtracts two three-component positions.
-fn subtract(right: [f32; 3], left: [f32; 3]) -> [f32; 3] {
-    [right[0] - left[0], right[1] - left[1], right[2] - left[2]]
+/// Subtracts two render-local positions to produce an edge direction.
+fn subtract(right: RenderPosition, left: RenderPosition) -> SceneDirection {
+    SceneDirection {
+        x: right.x - left.x,
+        y: right.y - left.y,
+        z: right.z - left.z,
+    }
 }
 
-/// Computes the cross product of two three-component vectors.
-fn cross(first: [f32; 3], second: [f32; 3]) -> [f32; 3] {
-    [
-        first[1] * second[2] - first[2] * second[1],
-        first[2] * second[0] - first[0] * second[2],
-        first[0] * second[1] - first[1] * second[0],
-    ]
+/// Computes the cross product of two direction vectors.
+fn cross(first: SceneDirection, second: SceneDirection) -> SceneDirection {
+    SceneDirection {
+        x: first.y * second.z - first.z * second.y,
+        y: first.z * second.x - first.x * second.z,
+        z: first.x * second.y - first.y * second.x,
+    }
+}
+
+/// Starting stop index and blend ratio for one latitude band.
+struct GradientSpan {
+    /// Index into `SkyScene::dome_stops` of the band's first low stop.
+    base: usize,
+
+    /// Blend weight applied between the band's low and high stop pairs.
+    ratio: f32,
 }
 
 /// Evaluates the six-stop latitude/longitude dome gradient for one direction.
-pub(crate) fn sky_gradient(sky: &SkyScene, direction: [f32; 3]) -> [f32; 4] {
+pub(crate) fn sky_gradient(sky: &SkyScene, direction: SceneDirection) -> SceneColor {
     if sky.dome_stops.len() < REQUIRED_STOP_COUNT {
-        return [0.0, 0.0, 0.0, 1.0];
+        return SceneColor {
+            red: 0.0,
+            green: 0.0,
+            blue: 0.0,
+        };
     }
 
-    let latitude = direction[1].clamp(-1.0, 1.0).asin();
-    let phase = measured_phase(direction[0], -direction[2]);
+    let latitude = direction.y.clamp(-1.0, 1.0).asin();
+    let phase = measured_phase(direction.x, -direction.z);
     let blend = (phase - 1.0).abs().min(1.0);
-    let (base, ratio) = gradient_span(sky.dome_angle_radians, latitude);
-    let low = mix_colour(sky.dome_stops[base], sky.dome_stops[base + 1], blend);
-    let high = mix_colour(sky.dome_stops[base + 2], sky.dome_stops[base + 3], blend);
-    let mixed = mix_colour(low, high, 1.0 - ratio);
+    let span = gradient_span(sky.dome_angle_radians, latitude);
+    let low = mix_colour(
+        sky.dome_stops[span.base],
+        sky.dome_stops[span.base + 1],
+        blend,
+    );
+    let high = mix_colour(
+        sky.dome_stops[span.base + 2],
+        sky.dome_stops[span.base + 3],
+        blend,
+    );
+    let mixed = mix_colour(low, high, 1.0 - span.ratio);
 
-    [
+    SceneColor::new(
         mixed.red.clamp(0.0, 1.0),
         mixed.green.clamp(0.0, 1.0),
         mixed.blue.clamp(0.0, 1.0),
-        1.0,
-    ]
+    )
 }
 
 /// Returns longitude phase in `0..2` from raw dome-plane direction components.
@@ -213,12 +259,12 @@ fn measured_phase(raw_x: f32, raw_y: f32) -> f32 {
 }
 
 /// Selects the gradient stop pair and blend ratio for one latitude.
-fn gradient_span(angle: f32, latitude: f32) -> (usize, f32) {
+fn gradient_span(angle: f32, latitude: f32) -> GradientSpan {
     if latitude >= angle {
         let denominator = (std::f32::consts::FRAC_PI_2 - angle).max(1.0e-5);
         let ratio = ((latitude - angle) / denominator).clamp(0.0, 1.0);
 
-        return (0, ratio);
+        return GradientSpan { base: 0, ratio };
     }
 
     let half_angle = (angle * 0.5).max(1.0e-5);
@@ -228,7 +274,7 @@ fn gradient_span(angle: f32, latitude: f32) -> (usize, f32) {
         (latitude / half_angle - 1.0).clamp(0.0, 1.0)
     };
 
-    (2, ratio)
+    GradientSpan { base: 2, ratio }
 }
 
 /// Linearly interpolates two scene colours.

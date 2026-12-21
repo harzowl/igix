@@ -4,6 +4,55 @@ use igix_core::RenderPosition;
 
 use super::{SceneRotation, SceneTransform};
 
+/// Raw three-component vector used by raw rotation-basis conversion.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub(crate) struct RawVector {
+    /// Component along raw X.
+    pub(crate) x: f32,
+
+    /// Component along raw Y.
+    pub(crate) y: f32,
+
+    /// Component along raw Z.
+    pub(crate) z: f32,
+}
+
+impl RawVector {
+    /// Unit raw vector pointing along positive X.
+    pub(crate) const X_AXIS: Self = Self {
+        x: 1.0,
+        y: 0.0,
+        z: 0.0,
+    };
+
+    /// Unit raw vector pointing along positive Y.
+    pub(crate) const Y_AXIS: Self = Self {
+        x: 0.0,
+        y: 1.0,
+        z: 0.0,
+    };
+
+    /// Unit raw vector pointing along positive Z.
+    pub(crate) const Z_AXIS: Self = Self {
+        x: 0.0,
+        y: 0.0,
+        z: 1.0,
+    };
+}
+
+/// Row-major rotation matrix with named row vectors.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct RotationMatrix {
+    /// First matrix row mapping columns into the X component.
+    pub(crate) first_row: RawVector,
+
+    /// Second matrix row mapping columns into the Y component.
+    pub(crate) second_row: RawVector,
+
+    /// Third matrix row mapping columns into the Z component.
+    pub(crate) third_row: RawVector,
+}
+
 impl SceneTransform {
     /// Creates a placement transform with identity rotation.
     #[must_use]
@@ -22,7 +71,7 @@ impl SceneRotation {
     /// orthonormalized in the same order as the model-part hierarchy, then
     /// conjugated through the raw z-up to engine Y-up axis mapping.
     #[must_use]
-    pub(crate) fn from_raw_basis(matrix: [f32; 9]) -> Self {
+    pub(crate) fn from_raw_basis(matrix: RotationMatrix) -> Self {
         let basis = orthonormal_attachment_basis(matrix);
         let engine = raw_basis_to_engine(&basis);
 
@@ -31,68 +80,98 @@ impl SceneRotation {
 }
 
 /// Orthonormalizes a stored attachment matrix as three raw basis columns.
-fn orthonormal_attachment_basis(matrix: [f32; 9]) -> [f32; 9] {
-    let axis0 = [matrix[0], matrix[3], matrix[6]];
-    let axis1 = [matrix[1], matrix[4], matrix[7]];
+fn orthonormal_attachment_basis(matrix: RotationMatrix) -> RotationMatrix {
+    let axis0 = RawVector {
+        x: matrix.first_row.x,
+        y: matrix.second_row.x,
+        z: matrix.third_row.x,
+    };
+    let axis1 = RawVector {
+        x: matrix.first_row.y,
+        y: matrix.second_row.y,
+        z: matrix.third_row.y,
+    };
     let cross01 = cross3(axis0, axis1);
     let row1_raw = cross3(cross01, axis0);
-    let row0 = normalize3(axis0, [1.0, 0.0, 0.0]);
-    let row1 = normalize3(row1_raw, [0.0, 1.0, 0.0]);
+    let row0 = normalize3(axis0, RawVector::X_AXIS);
+    let row1 = normalize3(row1_raw, RawVector::Y_AXIS);
     let row2 = cross3(row0, row1);
 
-    [
-        row0[0], row0[1], row0[2], row1[0], row1[1], row1[2], row2[0], row2[1], row2[2],
-    ]
+    RotationMatrix {
+        first_row: row0,
+        second_row: row1,
+        third_row: row2,
+    }
 }
 
 /// Conjugates a raw z-up rotation basis into engine Y-up coordinates.
-fn raw_basis_to_engine(basis: &[f32; 9]) -> [f32; 9] {
-    let mut columns = [[0.0_f32; 3]; 3];
+fn raw_basis_to_engine(basis: &RotationMatrix) -> RotationMatrix {
+    let mut columns = [RawVector::default(); 3];
 
-    for (column, input) in [[1.0_f32, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+    for (column, input) in [RawVector::X_AXIS, RawVector::Y_AXIS, RawVector::Z_AXIS]
         .iter()
         .enumerate()
     {
-        let raw_input = [input[0], -input[2], input[1]];
+        let raw_input = RawVector {
+            x: input.x,
+            y: -input.z,
+            z: input.y,
+        };
         let raw_output = apply3(basis, raw_input);
 
-        columns[column] = [raw_output[0], raw_output[2], -raw_output[1]];
+        columns[column] = RawVector {
+            x: raw_output.x,
+            y: raw_output.z,
+            z: -raw_output.y,
+        };
     }
 
-    [
-        columns[0][0],
-        columns[1][0],
-        columns[2][0],
-        columns[0][1],
-        columns[1][1],
-        columns[2][1],
-        columns[0][2],
-        columns[1][2],
-        columns[2][2],
-    ]
+    RotationMatrix {
+        first_row: RawVector {
+            x: columns[0].x,
+            y: columns[1].x,
+            z: columns[2].x,
+        },
+        second_row: RawVector {
+            x: columns[0].y,
+            y: columns[1].y,
+            z: columns[2].y,
+        },
+        third_row: RawVector {
+            x: columns[0].z,
+            y: columns[1].z,
+            z: columns[2].z,
+        },
+    }
 }
 
 /// Multiplies one row-major 3x3 basis by a column vector.
-fn apply3(matrix: &[f32; 9], vector: [f32; 3]) -> [f32; 3] {
-    [
-        matrix[0] * vector[0] + matrix[1] * vector[1] + matrix[2] * vector[2],
-        matrix[3] * vector[0] + matrix[4] * vector[1] + matrix[5] * vector[2],
-        matrix[6] * vector[0] + matrix[7] * vector[1] + matrix[8] * vector[2],
-    ]
+fn apply3(matrix: &RotationMatrix, vector: RawVector) -> RawVector {
+    RawVector {
+        x: matrix.first_row.x * vector.x
+            + matrix.first_row.y * vector.y
+            + matrix.first_row.z * vector.z,
+        y: matrix.second_row.x * vector.x
+            + matrix.second_row.y * vector.y
+            + matrix.second_row.z * vector.z,
+        z: matrix.third_row.x * vector.x
+            + matrix.third_row.y * vector.y
+            + matrix.third_row.z * vector.z,
+    }
 }
 
 /// Computes a three-component cross product.
-fn cross3(left: [f32; 3], right: [f32; 3]) -> [f32; 3] {
-    let x = left[1] * right[2] - left[2] * right[1];
-    let y = left[2] * right[0] - left[0] * right[2];
-    let z = left[0] * right[1] - left[1] * right[0];
+fn cross3(left: RawVector, right: RawVector) -> RawVector {
+    let x = left.y * right.z - left.z * right.y;
+    let y = left.z * right.x - left.x * right.z;
+    let z = left.x * right.y - left.y * right.x;
 
-    [x, y, z]
+    RawVector { x, y, z }
 }
 
 /// Normalizes a three-vector while keeping the supplied fallback on zero length.
-fn normalize3(vector: [f32; 3], fallback: [f32; 3]) -> [f32; 3] {
-    let length_squared = vector[0] * vector[0] + vector[1] * vector[1] + vector[2] * vector[2];
+fn normalize3(vector: RawVector, fallback: RawVector) -> RawVector {
+    let length_squared = vector.x * vector.x + vector.y * vector.y + vector.z * vector.z;
 
     if length_squared <= f32::EPSILON {
         return fallback;
@@ -100,9 +179,9 @@ fn normalize3(vector: [f32; 3], fallback: [f32; 3]) -> [f32; 3] {
 
     let inverse = length_squared.sqrt().recip();
 
-    [
-        vector[0] * inverse,
-        vector[1] * inverse,
-        vector[2] * inverse,
-    ]
+    RawVector {
+        x: vector.x * inverse,
+        y: vector.y * inverse,
+        z: vector.z * inverse,
+    }
 }

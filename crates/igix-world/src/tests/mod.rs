@@ -5,7 +5,22 @@ mod effect_art;
 use igix_core::RenderPosition;
 use igix_mission::OrientationAngles;
 
-use crate::geometry::{SceneDirection, SceneRotation, SceneTransform};
+use crate::geometry::{RawVector, RotationMatrix, SceneDirection, SceneRotation, SceneTransform};
+
+/// Builds one row-major rotation matrix from nine stored float components.
+fn raw_basis(values: &[f32]) -> RotationMatrix {
+    let vector = |offset: usize| RawVector {
+        x: values[offset],
+        y: values[offset + 1],
+        z: values[offset + 2],
+    };
+
+    RotationMatrix {
+        first_row: vector(0),
+        second_row: vector(3),
+        third_row: vector(6),
+    }
+}
 
 /// Builds a rotation from raw Euler triple components.
 fn raw_rotation(first: f32, second: f32, third: f32) -> SceneRotation {
@@ -60,7 +75,8 @@ fn raw_euler_angles_apply_x_then_y_then_z_order() {
 
 #[test]
 fn raw_attachment_basis_and_composed_transform_map_engine_axes() {
-    let identity = SceneRotation::from_raw_basis([1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]);
+    let identity =
+        SceneRotation::from_raw_basis(raw_basis(&[1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]));
     let point = identity.rotate_position(RenderPosition {
         x: 1.0,
         y: 2.0,
@@ -71,7 +87,8 @@ fn raw_attachment_basis_and_composed_transform_map_engine_axes() {
     assert!((point.y - 2.0).abs() < 1.0e-5);
     assert!((point.z - 3.0).abs() < 1.0e-5);
 
-    let quarter = SceneRotation::from_raw_basis([0.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]);
+    let quarter =
+        SceneRotation::from_raw_basis(raw_basis(&[0.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]));
     let rotated = quarter.rotate_position(RenderPosition {
         x: 1.0,
         y: 0.0,
@@ -85,7 +102,8 @@ fn raw_attachment_basis_and_composed_transform_map_engine_axes() {
 
 #[test]
 fn attachment_composition_maps_local_translation_and_rotation() {
-    let quarter = SceneRotation::from_raw_basis([0.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]);
+    let quarter =
+        SceneRotation::from_raw_basis(raw_basis(&[0.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]));
     let parent = SceneTransform {
         translation: RenderPosition {
             x: 10.0,

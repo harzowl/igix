@@ -11,6 +11,29 @@ use crate::text::decode_latin1;
 /// Maximum CALL argument table size accepted during defensive decoding.
 const MAX_CALL_ARGUMENTS: u32 = 0x1_0000;
 
+/// Wraps one decoded operand and encoded length as a successful decode result.
+fn decoded(operand: Operand, length: usize) -> Result<DecodedOperand, QvmError> {
+    Ok(DecodedOperand { operand, length })
+}
+
+/// One decoded operand paired with the instruction's encoded byte length.
+struct DecodedOperand {
+    /// Decoded operand payload for the instruction.
+    operand: Operand,
+
+    /// Total instruction length in bytes from opcode through operands.
+    length: usize,
+}
+
+/// Validated indexed table operand and its encoded byte length.
+struct IndexedOperand {
+    /// Table index zero-extended from the encoded operand width.
+    index: u32,
+
+    /// Total instruction length in bytes from opcode through the index.
+    length: usize,
+}
+
 /// Shared code and table context used while decoding one script.
 struct DecodeContext<'a, 'b> {
     /// Borrowed code section bytes.
@@ -91,17 +114,20 @@ fn decode_instruction<'a>(
     let byte = context.read_byte(pc, pc)?;
     let opcode = Opcode::from_byte(byte)
         .ok_or_else(|| context.error(QvmErrorKind::UnsupportedOpcode, pc))?;
-    let (operand, length) = if is_no_operand(opcode) {
-        (Operand::None, 1)
+    let decoded = if is_no_operand(opcode) {
+        DecodedOperand {
+            operand: Operand::None,
+            length: 1,
+        }
     } else {
         decode_operand(opcode, context, pc)?
     };
     let raw = context
         .code
-        .get(pc..pc + length)
+        .get(pc..pc + decoded.length)
         .ok_or_else(|| context.error(QvmErrorKind::TruncatedInstruction, pc))?;
 
-    Ok(Instruction::from_parts(pc, opcode, operand, raw))
+    Ok(Instruction::from_parts(pc, opcode, decoded.operand, raw))
 }
 
 /// Reports whether an opcode has no trailing operand bytes.
@@ -145,7 +171,7 @@ fn decode_operand(
     opcode: Opcode,
     context: &DecodeContext<'_, '_>,
     pc: usize,
-) -> Result<(Operand, usize), QvmError> {
+) -> Result<DecodedOperand, QvmError> {
     match opcode {
         Opcode::Push | Opcode::PushB | Opcode::PushW | Opcode::PushF | Opcode::PushA => {
             decode_scalar_push(context, opcode, pc)
@@ -169,43 +195,43 @@ fn decode_scalar_push(
     context: &DecodeContext<'_, '_>,
     opcode: Opcode,
     pc: usize,
-) -> Result<(Operand, usize), QvmError> {
+) -> Result<DecodedOperand, QvmError> {
     match opcode {
-        Opcode::Push => Ok((
+        Opcode::Push => decoded(
             Operand::Push {
                 value: context.read_u32(pc + 1, pc, QvmErrorKind::TruncatedInstruction)?,
             },
             5,
-        )),
-        Opcode::PushB => Ok((
+        ),
+        Opcode::PushB => decoded(
             Operand::PushByte {
                 value: context.read_byte(pc + 1, pc)? as i8,
             },
             2,
-        )),
-        Opcode::PushW => Ok((
+        ),
+        Opcode::PushW => decoded(
             Operand::PushWord {
                 value: context.read_u16(pc + 1, pc)? as i16,
             },
             3,
-        )),
+        ),
         Opcode::PushF => {
             let bits = context.read_u32(pc + 1, pc, QvmErrorKind::TruncatedInstruction)?;
 
-            Ok((
+            decoded(
                 Operand::PushFloat {
                     bits,
                     value: f32::from_bits(bits),
                 },
                 5,
-            ))
+            )
         }
-        Opcode::PushA => Ok((
+        Opcode::PushA => decoded(
             Operand::PushAddress {
                 value: context.read_u32(pc + 1, pc, QvmErrorKind::TruncatedInstruction)?,
             },
             5,
-        )),
+        ),
         _ => Err(context.error(QvmErrorKind::UnsupportedOpcode, pc)),
     }
 }
@@ -215,7 +241,7 @@ fn decode_inline_text(
     context: &DecodeContext<'_, '_>,
     opcode: Opcode,
     pc: usize,
-) -> Result<(Operand, usize), QvmError> {
+) -> Result<DecodedOperand, QvmError> {
     let start = pc + 1;
     let terminator = context
         .code
@@ -226,9 +252,15 @@ fn decode_inline_text(
     let length = terminator + 2;
 
     if opcode == Opcode::PushS {
-        Ok((Operand::InlineString { text }, length))
+        Ok(DecodedOperand {
+            operand: Operand::InlineString { text },
+            length,
+        })
     } else {
-        Ok((Operand::InlineIdentifier { text }, length))
+        Ok(DecodedOperand {
+            operand: Operand::InlineIdentifier { text },
+            length,
+        })
     }
 }
 
@@ -237,16 +269,24 @@ fn decode_indexed_text(
     context: &DecodeContext<'_, '_>,
     opcode: Opcode,
     pc: usize,
-) -> Result<(Operand, usize), QvmError> {
-    let (index, length) = match opcode {
-        Opcode::PushSi | Opcode::PushIi => (
-            context.read_u32(pc + 1, pc, QvmErrorKind::TruncatedInstruction)?,
-            5,
-        ),
-        Opcode::PushSiB | Opcode::PushIiB => (u32::from(context.read_byte(pc + 1, pc)?), 2),
-        Opcode::PushSiW | Opcode::PushIiW => (u32::from(context.read_u16(pc + 1, pc)?), 3),
+) -> Result<DecodedOperand, QvmError> {
+    let decoded = match opcode {
+        Opcode::PushSi | Opcode::PushIi => IndexedOperand {
+            index: context.read_u32(pc + 1, pc, QvmErrorKind::TruncatedInstruction)?,
+            length: 5,
+        },
+        Opcode::PushSiB | Opcode::PushIiB => IndexedOperand {
+            index: u32::from(context.read_byte(pc + 1, pc)?),
+            length: 2,
+        },
+        Opcode::PushSiW | Opcode::PushIiW => IndexedOperand {
+            index: u32::from(context.read_u16(pc + 1, pc)?),
+            length: 3,
+        },
         _ => return Err(context.error(QvmErrorKind::UnsupportedOpcode, pc)),
     };
+    let index = decoded.index;
+    let length = decoded.length;
     let is_identifier = matches!(opcode, Opcode::PushIi | Opcode::PushIiB | Opcode::PushIiW);
     let table = if is_identifier {
         context.identifiers
@@ -259,14 +299,20 @@ fn decode_indexed_text(
         .to_owned();
 
     if is_identifier {
-        Ok((Operand::IdentifierIndex { index, text }, length))
+        Ok(DecodedOperand {
+            operand: Operand::IdentifierIndex { index, text },
+            length,
+        })
     } else {
-        Ok((Operand::StringIndex { index, text }, length))
+        Ok(DecodedOperand {
+            operand: Operand::StringIndex { index, text },
+            length,
+        })
     }
 }
 
 /// Decodes a relative branch displacement and validates its target.
-fn decode_branch(context: &DecodeContext<'_, '_>, pc: usize) -> Result<(Operand, usize), QvmError> {
+fn decode_branch(context: &DecodeContext<'_, '_>, pc: usize) -> Result<DecodedOperand, QvmError> {
     let displacement = context.read_u32(pc + 1, pc, QvmErrorKind::TruncatedInstruction)? as i32;
     let next_pc =
         i64::try_from(pc + 5).map_err(|_| context.error(QvmErrorKind::InvalidBranchTarget, pc))?;
@@ -277,17 +323,17 @@ fn decode_branch(context: &DecodeContext<'_, '_>, pc: usize) -> Result<(Operand,
     let target = usize::try_from(target)
         .map_err(|_| context.error(QvmErrorKind::InvalidBranchTarget, pc))?;
 
-    Ok((
-        Operand::Branch {
+    Ok(DecodedOperand {
+        operand: Operand::Branch {
             displacement,
             target,
         },
-        5,
-    ))
+        length: 5,
+    })
 }
 
 /// Decodes the CALL argument count and validates every argument address.
-fn decode_call(context: &DecodeContext<'_, '_>, pc: usize) -> Result<(Operand, usize), QvmError> {
+fn decode_call(context: &DecodeContext<'_, '_>, pc: usize) -> Result<DecodedOperand, QvmError> {
     let arg_count = context.read_u32(pc + 1, pc, QvmErrorKind::TruncatedCallTable)?;
 
     if arg_count > MAX_CALL_ARGUMENTS {
@@ -320,17 +366,17 @@ fn decode_call(context: &DecodeContext<'_, '_>, pc: usize) -> Result<(Operand, u
         arg_addresses.push(address);
     }
 
-    Ok((
-        Operand::Call {
+    Ok(DecodedOperand {
+        operand: Operand::Call {
             arg_count,
             arg_addresses,
         },
-        extra,
-    ))
+        length: extra,
+    })
 }
 
 /// Decodes a BLK length-prefixed raw payload and validates code bounds.
-fn decode_block(context: &DecodeContext<'_, '_>, pc: usize) -> Result<(Operand, usize), QvmError> {
+fn decode_block(context: &DecodeContext<'_, '_>, pc: usize) -> Result<DecodedOperand, QvmError> {
     let payload_length = context.read_u32(pc + 1, pc, QvmErrorKind::TruncatedInstruction)?;
     let length = usize::try_from(payload_length)
         .ok()
@@ -341,5 +387,8 @@ fn decode_block(context: &DecodeContext<'_, '_>, pc: usize) -> Result<(Operand, 
         })
         .ok_or_else(|| context.error(QvmErrorKind::InvalidBlockLength, pc))?;
 
-    Ok((Operand::Block { payload_length }, length))
+    Ok(DecodedOperand {
+        operand: Operand::Block { payload_length },
+        length,
+    })
 }

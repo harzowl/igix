@@ -1,5 +1,7 @@
 //! MEF geometry formats, reversed chunk tags and vertex records.
 
+use igix_formats_ilff::ChunkTag;
+
 /// Geometry layouts observed in MEF MESH format words.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MefFormat {
@@ -110,27 +112,43 @@ pub enum MefChunkKind {
 }
 
 impl MefChunkKind {
-    /// Classifies logical ASCII tag bytes after reversal from storage order.
+    /// Classifies a logical chunk tag after reversal from storage order.
     #[must_use]
-    pub(crate) fn from_logical(bytes: &[u8; 4]) -> Self {
-        match bytes {
-            b"MESH" => Self::Mesh,
-            b"ATTA" => Self::Atta,
-            b"MVTX" => Self::Mvtx,
-            b"PORT" => Self::Port,
-            b"PTVX" => Self::Ptvx,
-            b"PTFC" => Self::Ptfc,
-            b"RD3D" => Self::Rd3d,
-            b"REND" => Self::Rend,
-            b"VRTX" => Self::Vrtx,
-            b"CVTX" => Self::Cvtx,
-            b"CFCE" => Self::Cfce,
-            b"CMAT" => Self::Cmat,
-            b"CSPH" => Self::Csph,
-            b"LTMP" => Self::Ltmp,
-            b"CMSH" => Self::Cmsh,
-            b"NAXT" => Self::Naxt,
-            _ => Self::Other,
+    pub(crate) fn from_logical(tag: ChunkTag) -> Self {
+        if tag.matches(b"MESH") {
+            Self::Mesh
+        } else if tag.matches(b"ATTA") {
+            Self::Atta
+        } else if tag.matches(b"MVTX") {
+            Self::Mvtx
+        } else if tag.matches(b"PORT") {
+            Self::Port
+        } else if tag.matches(b"PTVX") {
+            Self::Ptvx
+        } else if tag.matches(b"PTFC") {
+            Self::Ptfc
+        } else if tag.matches(b"RD3D") {
+            Self::Rd3d
+        } else if tag.matches(b"REND") {
+            Self::Rend
+        } else if tag.matches(b"VRTX") {
+            Self::Vrtx
+        } else if tag.matches(b"CVTX") {
+            Self::Cvtx
+        } else if tag.matches(b"CFCE") {
+            Self::Cfce
+        } else if tag.matches(b"CMAT") {
+            Self::Cmat
+        } else if tag.matches(b"CSPH") {
+            Self::Csph
+        } else if tag.matches(b"LTMP") {
+            Self::Ltmp
+        } else if tag.matches(b"CMSH") {
+            Self::Cmsh
+        } else if tag.matches(b"NAXT") {
+            Self::Naxt
+        } else {
+            Self::Other
         }
     }
 }
@@ -142,10 +160,10 @@ pub struct MefChunk<'a> {
     kind: MefChunkKind,
 
     /// Four tag bytes exactly as stored in the inner ILFF header.
-    stored_tag: [u8; 4],
+    stored_tag: ChunkTag,
 
     /// Four logical tag bytes obtained by reversing storage order.
-    logical_tag: [u8; 4],
+    logical_tag: ChunkTag,
 
     /// Offset of the inner ILFF chunk header.
     header_offset: usize,
@@ -161,8 +179,8 @@ impl<'a> MefChunk<'a> {
     /// Builds one classified borrowed chunk view.
     pub(crate) fn new(
         kind: MefChunkKind,
-        stored_tag: [u8; 4],
-        logical_tag: [u8; 4],
+        stored_tag: ChunkTag,
+        logical_tag: ChunkTag,
         header_offset: usize,
         payload_offset: usize,
         payload: &'a [u8],
@@ -185,14 +203,14 @@ impl<'a> MefChunk<'a> {
 
     /// Returns the four bytes exactly as stored in the inner ILFF header.
     #[must_use]
-    pub fn stored_tag(&self) -> &[u8; 4] {
-        &self.stored_tag
+    pub fn stored_tag(&self) -> ChunkTag {
+        self.stored_tag
     }
 
     /// Returns the logical tag bytes after reversing the stored order.
     #[must_use]
-    pub fn logical_tag(&self) -> &[u8; 4] {
-        &self.logical_tag
+    pub fn logical_tag(&self) -> ChunkTag {
+        self.logical_tag
     }
 
     /// Returns the input offset of the inner ILFF chunk header.

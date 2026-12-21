@@ -7,7 +7,7 @@ use igix_qvm::Value;
 
 use crate::model::MtpCatalog;
 
-use super::metadata::MetadataLoader;
+use super::metadata::{IndexedAttachment, MetadataLoader};
 use igix_mission::TaskType;
 
 /// Maximum attachment recursion depth accepted while laying out refs.
@@ -27,9 +27,6 @@ pub(super) struct RefSlot {
     /// Original `ATTA` record-index chain from the owning task model.
     pub(super) attachment_path: Vec<usize>,
 }
-
-/// Attachment child model paired with its original `ATTA` record index.
-type IndexedAttachment = (usize, String);
 
 /// Finds the first model stem argument of a raw task from the MTP name set.
 pub(super) fn task_model(task: &RawTask, catalog: &MtpCatalog) -> Option<String> {
@@ -212,41 +209,62 @@ impl RefEmitter<'_, '_> {
         let Some(metadata) = self.loader.get(model) else {
             return;
         };
-        let (non_portal, portal) = partition_attachments(metadata.attachments, self.loader);
+        let partitioned = partition_attachments(metadata.attachments, self.loader);
 
-        for (record_index, attachment) in non_portal {
-            path.push(record_index);
-            self.emit_model(&attachment, task, model_instance, depth + 1, path);
+        for attachment in partitioned.non_portal {
+            path.push(attachment.record_index);
+            self.emit_model(
+                &attachment.model_name,
+                task,
+                model_instance,
+                depth + 1,
+                path,
+            );
             path.pop();
         }
 
-        for (record_index, attachment) in portal {
-            path.push(record_index);
-            self.emit_model(&attachment, task, model_instance, depth + 1, path);
+        for attachment in partitioned.portal {
+            path.push(attachment.record_index);
+            self.emit_model(
+                &attachment.model_name,
+                task,
+                model_instance,
+                depth + 1,
+                path,
+            );
             path.pop();
         }
     }
+}
+
+/// Attachment lists separated by whether each child model has portals.
+struct PartitionedAttachments {
+    /// Child models without a non-empty portal chunk.
+    non_portal: Vec<IndexedAttachment>,
+
+    /// Child models carrying a non-empty portal chunk.
+    portal: Vec<IndexedAttachment>,
 }
 
 /// Splits attachments into non-portal and portal child model lists.
 fn partition_attachments(
     attachments: Vec<IndexedAttachment>,
     loader: &mut MetadataLoader<'_>,
-) -> (Vec<IndexedAttachment>, Vec<IndexedAttachment>) {
+) -> PartitionedAttachments {
     let mut non_portal = Vec::new();
     let mut portal = Vec::new();
 
-    for (record_index, attachment) in attachments {
+    for attachment in attachments {
         let is_portal = loader
-            .get(&attachment)
+            .get(&attachment.model_name)
             .is_some_and(|child| child.has_portals);
 
         if is_portal {
-            portal.push((record_index, attachment));
+            portal.push(attachment);
         } else {
-            non_portal.push((record_index, attachment));
+            non_portal.push(attachment);
         }
     }
 
-    (non_portal, portal)
+    PartitionedAttachments { non_portal, portal }
 }

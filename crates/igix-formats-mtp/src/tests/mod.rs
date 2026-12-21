@@ -123,9 +123,9 @@ fn package_resolves_models_textures_and_preserves_unknown_chunks() {
     let bytes = build_package(&standard_chunks());
     let package = MtpPackage::parse(&bytes).expect("valid package");
 
-    assert_eq!(package.form().form_type(), b"MTP ");
+    assert!(package.form().form_type().matches(b"MTP "));
     assert_eq!(package.form().chunks().len(), 7);
-    assert_eq!(package.form().chunks()[6].tag(), b"ZZZZ");
+    assert!(package.form().chunks()[6].tag().matches(b"ZZZZ"));
     assert_eq!(package.form().chunks()[6].payload(), &[1, 2, 3]);
     assert_eq!(package.model_names(), &["alpha", "beta"]);
     assert_eq!(package.instance_names(), &["alpha", "beta"]);

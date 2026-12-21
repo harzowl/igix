@@ -24,7 +24,9 @@ mod vm;
 pub use error::{BootstrapError, BootstrapErrorKind};
 pub use host::{RecordedCall, VmHost};
 pub use interpreter::{ExecutionLimits, ExecutionSummary, Interpreter};
-pub use runtime::{NativeRegistry, ScopeId, ScriptGlobals, ScriptRuntime, ScriptSymbols};
+pub use runtime::{
+    CurrentCall, NativeRegistry, ScopeId, ScriptGlobals, ScriptRuntime, ScriptSymbols,
+};
 pub use value::Value;
 pub use vm::VmArguments;
 

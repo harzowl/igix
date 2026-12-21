@@ -51,6 +51,18 @@ pub(super) struct PickupState {
     pub(super) collected: bool,
 }
 
+/// One resolved pickup record before render-local projection.
+struct ResolvedPickup {
+    /// Raw mission task index owning this pickup.
+    raw_task_index: usize,
+
+    /// Raw authored pickup position in mission coordinates.
+    position: igix_mission::ObjectPosition,
+
+    /// Resolved pickup payload.
+    kind: PickupKind,
+}
+
 /// Resolves mission pickups against loaded weapon and ammo definitions.
 pub(super) fn build_mission_pickups(
     mission: &igix_mission::MissionData,
@@ -68,13 +80,13 @@ pub(super) fn build_mission_pickups(
             return Err(unknown_pickup_definition("GunPickup", constant));
         };
 
-        Ok(Some((
-            record.header.raw_task_index,
-            record.position,
-            PickupKind::Weapon {
+        Ok(Some(ResolvedPickup {
+            raw_task_index: record.header.raw_task_index,
+            position: record.position,
+            kind: PickupKind::Weapon {
                 weapon_id: weapon.weapon_id,
             },
-        )))
+        }))
     })?;
 
     pickups.extend(project_pickups(&mission.ammo_pickups, origin, |record| {
@@ -88,14 +100,14 @@ pub(super) fn build_mission_pickups(
             return Err(unknown_pickup_definition("AmmoPickup", constant));
         };
 
-        Ok(Some((
-            record.header.raw_task_index,
-            record.position,
-            PickupKind::Ammo {
+        Ok(Some(ResolvedPickup {
+            raw_task_index: record.header.raw_task_index,
+            position: record.position,
+            kind: PickupKind::Ammo {
                 ammo_id: ammo.ammo_id,
                 amount: record.amount,
             },
-        )))
+        }))
     })?);
 
     Ok(pickups)
@@ -105,24 +117,19 @@ pub(super) fn build_mission_pickups(
 fn project_pickups<'a, T: 'a>(
     records: impl IntoIterator<Item = &'a T>,
     origin: igix_core::EnginePosition,
-    mut resolve: impl FnMut(
-        &'a T,
-    ) -> Result<
-        Option<(usize, igix_mission::ObjectPosition, PickupKind)>,
-        GameplayError,
-    >,
+    mut resolve: impl FnMut(&'a T) -> Result<Option<ResolvedPickup>, GameplayError>,
 ) -> Result<Vec<PickupState>, GameplayError> {
     let mut pickups = Vec::new();
 
     for record in records {
-        let Some((raw_task_index, position, kind)) = resolve(record)? else {
+        let Some(resolved) = resolve(record)? else {
             continue;
         };
 
         pickups.push(PickupState {
-            raw_task_index,
-            position: object_to_local(position, origin),
-            kind,
+            raw_task_index: resolved.raw_task_index,
+            position: object_to_local(resolved.position, origin),
+            kind: resolved.kind,
             collected: false,
         });
     }

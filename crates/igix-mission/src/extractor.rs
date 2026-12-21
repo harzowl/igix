@@ -307,7 +307,7 @@ pub(crate) fn parse_define_mission(call: &RecordedCall) -> Result<MissionManifes
         }
         value => value_int(value, &call.script, call.pc, "DefineMission.nextId")?,
     };
-    let (level_resource_path, common_resource_path) = parse_manifest_paths(call, arguments)?;
+    let paths = parse_manifest_paths(call, arguments)?;
     let picture_resource = value_string(
         &arguments[10],
         &call.script,
@@ -320,8 +320,8 @@ pub(crate) fn parse_define_mission(call: &RecordedCall) -> Result<MissionManifes
         name_key,
         description_key,
         next_mission_id,
-        level_resource_path,
-        common_resource_path,
+        level_resource_path: paths.level_resource_path,
+        common_resource_path: paths.common_resource_path,
         picture_resource,
         pending_field_empty_string: arguments[3].clone(),
         pending_field_duplicate_level_path: arguments[7].clone(),
@@ -330,11 +330,20 @@ pub(crate) fn parse_define_mission(call: &RecordedCall) -> Result<MissionManifes
     })
 }
 
+/// Validated level and common resource paths from DefineMission.
+struct ManifestPaths {
+    /// Confirmed level resource archive path.
+    level_resource_path: String,
+
+    /// Confirmed common resource archive path.
+    common_resource_path: String,
+}
+
 /// Parses and validates the confirmed level and common resource paths.
 fn parse_manifest_paths(
     call: &RecordedCall,
     arguments: &[Value],
-) -> Result<(String, String), MissionError> {
+) -> Result<ManifestPaths, MissionError> {
     let level_resource_path = value_string(
         &arguments[5],
         &call.script,
@@ -357,5 +366,8 @@ fn parse_manifest_paths(
         ));
     }
 
-    Ok((level_resource_path, common_resource_path))
+    Ok(ManifestPaths {
+        level_resource_path,
+        common_resource_path,
+    })
 }

@@ -7,7 +7,10 @@ use igix_assets::ResourceStore;
 
 use crate::error::{WorldError, WorldErrorKind};
 
-use super::iff::{IffChunk, parse_iff, read_i32_le};
+use super::iff::{
+    IFF_BALH, IFF_BOAH, IFF_BOAL, IFF_BOAN, IFF_BOBH, IFF_BOBJ, IFF_BORD, IFF_BORH, IFF_BOSH,
+    IFF_PLST, IFF_TLST, IffChunk, parse_iff, read_i32_le,
+};
 use super::tracks::{
     parse_clip_header, parse_events, parse_root_track, parse_rotation_track, read_raw_vector,
 };
@@ -20,13 +23,13 @@ pub(crate) fn parse_animation_set(bytes: &[u8], input: &str) -> Result<Animation
     let chunks = parse_iff(bytes).map_err(|error| format_parse(input, error))?;
     let root = chunks
         .iter()
-        .find(|chunk| chunk.has_form(b"BOBJ"))
+        .find(|chunk| chunk.has_form(IFF_BOBJ))
         .ok_or_else(|| format_error(input, 0, "animation set has no BOBJ root group"))?;
     let hierarchy = root
-        .group(*b"BOBH")
+        .group(IFF_BOBH)
         .ok_or_else(|| format_error(input, 0, "animation set has no BOBH skeleton group"))?;
     let skeleton = parse_skeleton(hierarchy, input)?;
-    let clips = match root.group(*b"BOAL") {
+    let clips = match root.group(IFF_BOAL) {
         Some(list) => parse_clips(list, skeleton.parents.len(), input)?,
         None => HashMap::new(),
     };
@@ -89,7 +92,7 @@ pub(crate) fn load_animation_set(
 /// Parses the skeleton header, parent list and rest translations.
 fn parse_skeleton(hierarchy: &IffChunk<'_>, input: &str) -> Result<SkeletonParts, WorldError> {
     let header = hierarchy
-        .child(*b"BOSH")
+        .child(IFF_BOSH)
         .ok_or_else(|| format_error(input, 0, "BOBH has no BOSH header"))?;
 
     if header.payload().len() < 8 {
@@ -113,10 +116,10 @@ fn parse_skeleton(hierarchy: &IffChunk<'_>, input: &str) -> Result<SkeletonParts
 
     let bone_count = bone_count as usize;
     let parent_chunk = hierarchy
-        .child(*b"PLST")
+        .child(IFF_PLST)
         .ok_or_else(|| format_error(input, 0, "BOBH has no PLST parent list"))?;
     let translation_chunk = hierarchy
-        .child(*b"TLST")
+        .child(IFF_TLST)
         .ok_or_else(|| format_error(input, 0, "BOBH has no TLST rest list"))?;
 
     if parent_chunk.payload().len() < bone_count * 4 {
@@ -179,7 +182,7 @@ fn parse_clips(
     bone_count: usize,
     input: &str,
 ) -> Result<HashMap<i32, AnimationClip>, WorldError> {
-    if let Some(header) = list.child(*b"BALH")
+    if let Some(header) = list.child(IFF_BALH)
         && header.payload().len() < 8
     {
         return Err(format_error(
@@ -191,7 +194,7 @@ fn parse_clips(
 
     let mut clips = HashMap::new();
 
-    for animation in list.groups(*b"BOAN") {
+    for animation in list.groups(IFF_BOAN) {
         let clip = parse_clip(animation, bone_count, input)?;
 
         clips.insert(clip.id, clip.clip);
@@ -207,11 +210,11 @@ fn parse_clip(
     input: &str,
 ) -> Result<ParsedClip, WorldError> {
     let header = animation
-        .child(*b"BOAH")
+        .child(IFF_BOAH)
         .ok_or_else(|| format_error(input, 0, "BOAN has no BOAH header"))?;
     let header = parse_clip_header(header, input)?;
-    let headers: Vec<&IffChunk<'_>> = animation.children_with_id(*b"BORH");
-    let datas: Vec<&IffChunk<'_>> = animation.children_with_id(*b"BORD");
+    let headers: Vec<&IffChunk<'_>> = animation.children_with_id(IFF_BORH);
+    let datas: Vec<&IffChunk<'_>> = animation.children_with_id(IFF_BORD);
 
     if headers.len() != bone_count || datas.len() != bone_count {
         return Err(format_error(

@@ -129,15 +129,31 @@ pub(super) fn find_mission_path(
     Ok(None)
 }
 
+/// Render-local mission spawn position and facing yaw for a new player controller.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct MissionSpawn {
+    /// Render-local starting player position in metres.
+    pub(super) position: WorldVector,
+
+    /// Initial player yaw in degrees derived from the HumanPlayer gamma angle.
+    pub(super) yaw: f64,
+}
+
 /// Derives render-local spawn position and yaw from the mission HumanPlayer.
-pub(super) fn mission_spawn(mission: &MissionData) -> (WorldVector, f64) {
+pub(super) fn mission_spawn(mission: &MissionData) -> MissionSpawn {
     let Some(human) = mission.human_players.first() else {
-        return (WorldVector::ZERO, 0.0);
+        return MissionSpawn {
+            position: WorldVector::ZERO,
+            yaw: 0.0,
+        };
     };
 
     let yaw = f64::from(human.gamma + std::f32::consts::PI).to_degrees();
 
-    (WorldVector::ZERO, yaw)
+    MissionSpawn {
+        position: WorldVector::ZERO,
+        yaw,
+    }
 }
 
 /// Lists directory names beneath one path in deterministic sorted order.

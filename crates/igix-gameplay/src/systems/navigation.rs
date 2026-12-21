@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use igix_core::EnginePosition;
+use igix_core::RawPosition;
 use igix_mission::{
     AiGraphNodeRecord, AiGraphPoint, AiGraphRecord, MissionData, PatrolPathCommandRecord, TaskTree,
 };
@@ -80,7 +81,14 @@ impl NavigationGraph {
 
     /// Converts one graph raw world point into gameplay render-local coordinates.
     fn local_position(&self, point: AiGraphPoint) -> WorldVector {
-        raw_to_local([point.x, point.y, point.z], self.origin)
+        raw_to_local(
+            RawPosition {
+                x: point.x,
+                y: point.y,
+                z: point.z,
+            },
+            self.origin,
+        )
     }
 
     /// Returns one node's render-local position when the graph and node exist.

@@ -3,7 +3,7 @@
 use crate::player::WorldVector;
 
 use super::ai_combat::{AiCombatState, advance_fire_order};
-use super::ai_types::{AiAgentState, AiEvent, AiPerception};
+use super::ai_types::{AiAgentState, AiEvent, AiPerception, PerceptionCandidate};
 
 /// One deterministic scripted AI agent.
 #[derive(Debug, Clone, PartialEq)]
@@ -324,10 +324,10 @@ impl AiAgent {
         false
     }
 
-    /// Updates perception from candidate hostile actors `(id, team, pos, los)`.
+    /// Updates perception from potential hostile actors with line-of-sight results.
     pub fn perceive<'a, I>(&mut self, candidates: I, tick: u64) -> Option<i32>
     where
-        I: IntoIterator<Item = &'a (i32, i32, WorldVector, bool)>,
+        I: IntoIterator<Item = &'a PerceptionCandidate>,
     {
         if self.state == AiAgentState::Dead {
             return None;
@@ -339,14 +339,14 @@ impl AiAgent {
         let mut selected = None;
         let mut selected_position = None;
         let mut best = f64::INFINITY;
-        let candidates: Vec<&(i32, i32, WorldVector, bool)> = candidates.into_iter().collect();
+        let candidates: Vec<&PerceptionCandidate> = candidates.into_iter().collect();
 
-        for (id, team, position, has_los) in candidates.iter().copied() {
-            if *team == self.team || !*has_los {
+        for candidate in candidates.iter().copied() {
+            if candidate.team == self.team || !candidate.has_line_of_sight {
                 continue;
             }
 
-            let offset = position.minus(self.position);
+            let offset = candidate.position.minus(self.position);
             let distance = offset.length();
 
             if distance > self.perception.sight_range {
@@ -363,8 +363,8 @@ impl AiAgent {
 
             if alignment >= cone && distance < best {
                 best = distance;
-                selected = Some(*id);
-                selected_position = Some(*position);
+                selected = Some(candidate.id);
+                selected_position = Some(candidate.position);
             }
         }
 
@@ -414,21 +414,16 @@ impl AiAgent {
     }
 
     /// Reports whether a candidate lies within the firing aim cone.
-    fn aligned(
-        &self,
-        target: i32,
-        candidates: &[&(i32, i32, WorldVector, bool)],
-        yaw: f64,
-    ) -> bool {
+    fn aligned(&self, target: i32, candidates: &[&PerceptionCandidate], yaw: f64) -> bool {
         let forward = WorldVector::horizontal(yaw.sin(), yaw.cos());
         let cos_aim = self.perception.aim_tolerance_degrees.to_radians().cos();
 
-        for (id, _, position, _) in candidates {
-            if *id != target {
+        for candidate in candidates {
+            if candidate.id != target {
                 continue;
             }
 
-            let offset = position.minus(self.position).normalized();
+            let offset = candidate.position.minus(self.position).normalized();
             let alignment = offset.x * forward.x + offset.z * forward.z;
 
             return alignment >= cos_aim;

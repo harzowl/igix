@@ -28,17 +28,17 @@ pub(super) fn spawn_smoke_particle(
     let spread = (random.next_unit() as f32 * config.max_random_angle.max(0.0)) as f64;
     let (sin_spread, cos_spread) = spread.sin_cos();
     let velocity = rotate_cone(
-        [
+        WorldVector::new(
             sin_spread * azimuth.cos(),
             cos_spread,
             sin_spread * azimuth.sin(),
-        ],
+        ),
         f64::from(config.alpha),
         f64::from(config.gamma),
     )
     .scale(speed);
 
-    let (hold_ticks, fade_ticks, life_ticks) = smoke_lifetime(config);
+    let lifetime = smoke_lifetime(config);
     let rotation_speed = smoke_rotation_speed(config, random);
 
     SpriteParticle {
@@ -47,9 +47,9 @@ pub(super) fn spawn_smoke_particle(
         velocity,
         age_ticks: 0,
         age_fraction: 0.0,
-        hold_ticks,
-        fade_ticks,
-        life_ticks,
+        hold_ticks: lifetime.hold_ticks,
+        fade_ticks: lifetime.fade_ticks,
+        life_ticks: lifetime.life_ticks,
         sprite: config.sprite,
         frame: 0,
         size: config.particle_size.max(0.0),
@@ -64,12 +64,28 @@ pub(super) fn spawn_smoke_particle(
     }
 }
 
+/// Smoke lifetime phase durations converted from authored seconds into ticks.
+struct SmokeLifetime {
+    /// Ticks the particle remains at full size before fading begins.
+    hold_ticks: u32,
+
+    /// Ticks over which the particle fades after its hold phase.
+    fade_ticks: u32,
+
+    /// Total particle lifetime ticks clamped to at least one tick.
+    life_ticks: u32,
+}
+
 /// Computes hold, fade and total lifetime ticks from authored smoke timing.
-fn smoke_lifetime(config: &SmokeConfig) -> (u32, u32, u32) {
+fn smoke_lifetime(config: &SmokeConfig) -> SmokeLifetime {
     let hold_ticks = (config.life_time.max(0.0) * 30.0).ceil().max(0.0) as u32;
     let fade_ticks = (config.fade_time.max(0.0) * 30.0).ceil().max(0.0) as u32;
 
-    (hold_ticks, fade_ticks, (hold_ticks + fade_ticks).max(1))
+    SmokeLifetime {
+        hold_ticks,
+        fade_ticks,
+        life_ticks: (hold_ticks + fade_ticks).max(1),
+    }
 }
 
 /// Samples one particle rotation speed from the authored range.
@@ -81,13 +97,13 @@ fn smoke_rotation_speed(config: &SmokeConfig, random: &mut PseudoRandomState) ->
 }
 
 /// Rotates one cone direction by authored alpha/gamma orientation angles.
-fn rotate_cone(direction: [f64; 3], alpha: f64, gamma: f64) -> WorldVector {
+fn rotate_cone(direction: WorldVector, alpha: f64, gamma: f64) -> WorldVector {
     let (sa, ca) = alpha.sin_cos();
     let (sg, cg) = gamma.sin_cos();
-    let x = direction[0] * cg + direction[2] * sg;
-    let z = -direction[0] * sg + direction[2] * cg;
-    let y = direction[1] * ca + x * sa;
-    let x = x * ca - direction[1] * sa;
+    let x = direction.x * cg + direction.z * sg;
+    let z = -direction.x * sg + direction.z * cg;
+    let y = direction.y * ca + x * sa;
+    let x = x * ca - direction.y * sa;
 
     WorldVector::new(x, y, z).normalized()
 }

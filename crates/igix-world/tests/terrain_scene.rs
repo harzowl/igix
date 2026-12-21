@@ -237,12 +237,12 @@ fn synthetic_world_skips_terminal_cells_at_or_before_depth_six() {
     let mut files = support::data::default_files();
     let index = files
         .iter()
-        .position(|(path, _)| path == "missions/location0/level1/terrain/terrain.ctr")
+        .position(|file| file.path == "missions/location0/level1/terrain/terrain.ctr")
         .expect("control fixture");
-    let mut control = files[index].1[..8 * 32].to_vec();
+    let mut control = files[index].bytes[..8 * 32].to_vec();
 
     control[7 * 32 + 24] = 0;
-    files[index].1 = control;
+    files[index].bytes = control;
 
     let (temp, root) = support::data::write_case(&files);
     let scene = build_world(&root, &support::default_mission()).expect("shallow world");

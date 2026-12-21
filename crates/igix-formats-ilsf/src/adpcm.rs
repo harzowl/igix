@@ -14,6 +14,26 @@ const STEP_TABLE: [i32; 89] = [
     10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767,
 ];
 
+/// Mutable predictor and step-table position for one IMA ADPCM channel.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct AdpcmChannelState {
+    /// Signed predictor value reconstructed from decoded nibbles.
+    predictor: i32,
+
+    /// Step-table index in the inclusive range zero through 88.
+    step_index: u8,
+}
+
+impl AdpcmChannelState {
+    /// Creates a zeroed channel state at the start of an ADPCM stream.
+    const fn zeroed() -> Self {
+        Self {
+            predictor: 0,
+            step_index: 0,
+        }
+    }
+}
+
 /// Mutable per-channel IMA ADPCM decoder state.
 ///
 /// A fresh state or a call to [`Self::reset`] starts predictors, step indices
@@ -24,11 +44,11 @@ pub struct AdpcmDecodeState {
     /// Interleaved channel count, one or two.
     channels: u8,
 
-    /// Signed predictor value per channel.
-    predictors: [i32; 2],
+    /// Predictor and step state for the first interleaved channel.
+    first_channel: AdpcmChannelState,
 
-    /// Step-table index per channel in the inclusive range zero through 88.
-    step_indices: [u8; 2],
+    /// Predictor and step state for the second interleaved channel when stereo.
+    second_channel: AdpcmChannelState,
 
     /// Low nibble saved from the previous packed byte, if any.
     pending_nibble: Option<u8>,
@@ -43,8 +63,8 @@ impl AdpcmDecodeState {
 
         Ok(Self {
             channels: channels as u8,
-            predictors: [0; 2],
-            step_indices: [0; 2],
+            first_channel: AdpcmChannelState::zeroed(),
+            second_channel: AdpcmChannelState::zeroed(),
             pending_nibble: None,
         })
     }
@@ -57,8 +77,8 @@ impl AdpcmDecodeState {
 
     /// Resets predictors, step indices and nibble state for loop or restart.
     pub fn reset(&mut self) {
-        self.predictors = [0; 2];
-        self.step_indices = [0; 2];
+        self.first_channel = AdpcmChannelState::zeroed();
+        self.second_channel = AdpcmChannelState::zeroed();
         self.pending_nibble = None;
     }
 
@@ -114,7 +134,12 @@ impl AdpcmDecodeState {
 
     /// Applies one ADPCM nibble to a channel predictor and step index.
     fn decode_nibble(&mut self, channel: usize, nibble: u8) -> i16 {
-        let step = STEP_TABLE[usize::from(self.step_indices[channel])];
+        let channel_state = if channel == 0 {
+            &mut self.first_channel
+        } else {
+            &mut self.second_channel
+        };
+        let step = STEP_TABLE[usize::from(channel_state.step_index)];
         let mut diff = step >> 3;
 
         if nibble & 4 != 0 {
@@ -133,10 +158,10 @@ impl AdpcmDecodeState {
             diff = -diff;
         }
 
-        let predictor = (self.predictors[channel] + diff).clamp(-32768, 32767);
+        let predictor = (channel_state.predictor + diff).clamp(-32768, 32767);
 
-        self.predictors[channel] = predictor;
-        self.step_indices[channel] = next_index(self.step_indices[channel], nibble);
+        channel_state.predictor = predictor;
+        channel_state.step_index = next_index(channel_state.step_index, nibble);
 
         predictor as i16
     }

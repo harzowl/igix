@@ -217,13 +217,13 @@ fn parses_new_style_graph_nodes_links_and_routes() {
     assert_eq!(
         graph
             .nearest_node(AiGraphPoint::new(0.0, 0.0, 0.0), false)
-            .map(|pair| pair.0),
+            .map(|nearest| nearest.node_id),
         Some(1)
     );
     assert_eq!(
         graph
             .nearest_node(AiGraphPoint::new(0.0, 0.0, 0.0), true)
-            .map(|pair| pair.0),
+            .map(|nearest| nearest.node_id),
         Some(3)
     );
     assert_eq!(graph.route_hops(1, 3), Some(vec![2, 3]));

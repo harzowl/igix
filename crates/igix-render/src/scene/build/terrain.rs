@@ -1,5 +1,6 @@
 //! Terrain base, additive and lightmap draw mesh planning.
 
+use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::mesh::Mesh;
@@ -36,6 +37,36 @@ pub(crate) struct TerrainBuildResult {
     pub material_count: usize,
 }
 
+/// Ordering key combining a terrain surface pass with its global texture index.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct SurfaceBatchKey {
+    /// Pass selecting the draw state and mesh vertex attribute layout.
+    pass: TerrainPass,
+
+    /// Global image index of the terrain texture sampled by this batch.
+    texture_index: usize,
+}
+
+impl Ord for SurfaceBatchKey {
+    fn cmp(&self, other: &Self) -> Ordering {
+        let rank = |pass: TerrainPass| match pass {
+            TerrainPass::Base => 0_u8,
+            TerrainPass::Additive => 1_u8,
+            TerrainPass::Lightmap => 2_u8,
+        };
+
+        rank(self.pass)
+            .cmp(&rank(other.pass))
+            .then_with(|| self.texture_index.cmp(&other.texture_index))
+    }
+}
+
+impl PartialOrd for SurfaceBatchKey {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
 /// Builds every terrain draw mesh group and pass descriptor for one cut.
 pub(crate) fn build_terrain(world: &WorldScene, textures: &TextureTable) -> TerrainBuildResult {
     build_terrain_groups(
@@ -63,7 +94,7 @@ pub(crate) fn build_terrain_groups(
         triangle_count: 0,
         material_count: 0,
     };
-    let mut surface_batches: BTreeMap<(u8, usize), Vec<&TerrainMeshGroup>> = BTreeMap::new();
+    let mut surface_batches: BTreeMap<SurfaceBatchKey, Vec<&TerrainMeshGroup>> = BTreeMap::new();
     let mut lightmap_batches: BTreeMap<usize, Vec<&TerrainMeshGroup>> = BTreeMap::new();
     let mut base_materials = BTreeSet::new();
     let mut additive_materials = BTreeSet::new();
@@ -89,21 +120,24 @@ pub(crate) fn build_terrain_groups(
 fn collect_surface_batches<'a>(
     groups: &'a [TerrainMeshGroup],
     terrain_base: usize,
-    batches: &mut BTreeMap<(u8, usize), Vec<&'a TerrainMeshGroup>>,
+    batches: &mut BTreeMap<SurfaceBatchKey, Vec<&'a TerrainMeshGroup>>,
     base_materials: &mut BTreeSet<usize>,
     additive_materials: &mut BTreeSet<usize>,
 ) {
     for group in groups {
         let texture_index = terrain_base + group.base_texture_index;
-        let (order, materials) = match group.pass {
-            TerrainPass::Base => (0, &mut *base_materials),
-            TerrainPass::Additive => (1, &mut *additive_materials),
+        let materials = match group.pass {
+            TerrainPass::Base => &mut *base_materials,
+            TerrainPass::Additive => &mut *additive_materials,
             TerrainPass::Lightmap => continue,
         };
 
         materials.insert(texture_index);
         batches
-            .entry((order, texture_index))
+            .entry(SurfaceBatchKey {
+                pass: group.pass,
+                texture_index,
+            })
             .or_default()
             .push(group);
     }
@@ -128,15 +162,11 @@ fn collect_lightmap_batches<'a>(
 /// Emits one batched mesh and descriptor per pass and terrain texture.
 fn emit_surface_batches(
     pass_states: &TerrainPassStates,
-    batches: &BTreeMap<(u8, usize), Vec<&TerrainMeshGroup>>,
+    batches: &BTreeMap<SurfaceBatchKey, Vec<&TerrainMeshGroup>>,
     result: &mut TerrainBuildResult,
 ) {
-    for ((order, texture_index), groups) in batches {
-        let pass = if *order == 0 {
-            TerrainPass::Base
-        } else {
-            TerrainPass::Additive
-        };
+    for (key, groups) in batches {
+        let pass = key.pass;
         let state = pass_states.state(pass);
         let mesh = terrain_batch_mesh(groups, pass);
 
@@ -144,7 +174,7 @@ fn emit_surface_batches(
             .iter()
             .map(|group| group.indices.len() / 3)
             .sum::<usize>();
-        push_draw(result, mesh, *texture_index, pass, state);
+        push_draw(result, mesh, key.texture_index, pass, state);
 
         if pass == TerrainPass::Base {
             result.base_count += 1;

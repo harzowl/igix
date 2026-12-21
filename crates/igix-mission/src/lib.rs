@@ -38,9 +38,9 @@ mod terrain;
 mod value;
 
 pub use ai_graph::{
-    AiGraphFileRecord, AiGraphLinkRecord, AiGraphNodeRecord, AiGraphPoint, AiGraphRecord,
-    AiGraphRouteParams, AiGraphTaskRecord, AiNodeCriteria, AiRouteCell, load_ai_graphs,
-    parse_ai_graph_file,
+    AiGraphFileRecord, AiGraphLinkRecord, AiGraphNearestNode, AiGraphNodeRecord, AiGraphPoint,
+    AiGraphRecord, AiGraphRouteParams, AiGraphTaskRecord, AiNodeCriteria, AiRouteCell,
+    load_ai_graphs, parse_ai_graph_file,
 };
 pub use effects::{MineFieldRecord, RainEffectRecord, SmokeRecord};
 pub use environment::{
@@ -65,7 +65,8 @@ pub use schema::{
     task_field_names, task_fields,
 };
 pub use spline::{
-    clamped_segment_samples, object_position_point, ordered_spline_waypoints, spline_segment_chord,
+    SplineChord, SplinePoint, SplineSegmentChord, clamped_segment_samples, object_position_point,
+    ordered_spline_waypoints, spline_segment_chord,
 };
 pub use static_objects::{
     CharacterRig, ExplodeObjectRecord, FenceRecord, MotionAxes, RotatingObjectMotion,

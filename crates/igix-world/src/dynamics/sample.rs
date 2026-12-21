@@ -189,7 +189,7 @@ impl SceneDynamics {
             .and_then(|override_state| override_state.clip_id)
             .filter(|clip_id| set.is_some_and(|set| set.clip(*clip_id).is_some()))
             .unwrap_or(character.clip_id);
-        let (sections, section_normals) = self
+        let posed = self
             .skins
             .get(character.mesh_index)
             .and_then(Option::as_ref)
@@ -222,8 +222,8 @@ impl SceneDynamics {
         DynamicPlacementUpdate {
             placement_index: placement.placement_index,
             transform,
-            sections,
-            section_normals,
+            sections: posed.positions,
+            section_normals: posed.normals,
             animation_events,
         }
     }

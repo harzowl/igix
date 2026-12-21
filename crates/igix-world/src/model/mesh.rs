@@ -9,7 +9,9 @@ use igix_formats_mef::{MefChunkKind, MefFormat, MefModel, RenderSection, Vertex,
 use igix_mission::CharacterRig;
 
 use crate::error::{WorldError, WorldErrorKind};
-use crate::geometry::{AxisAlignedBounds, SceneRotation};
+use crate::geometry::{
+    AxisAlignedBounds, RawVector as GeometryVector, RotationMatrix, SceneRotation,
+};
 use crate::material::TextureSampler;
 use crate::model::collision::convert_collision_part;
 use crate::model::section::section_draw_state;
@@ -182,15 +184,34 @@ fn convert_posed_vertex(posed: &PosedSkinnedVertex, source: &Vertex) -> ModelVer
 /// Converts one decoded MEF attachment into model-local engine coordinates.
 fn convert_attachment(attachment: &igix_formats_mef::MefAttachment) -> ModelAttachment {
     let position = attachment.position;
+    let translation = RenderPosition {
+        x: position.x / RAW_UNITS_PER_METRE,
+        y: position.z / RAW_UNITS_PER_METRE,
+        z: -position.y / RAW_UNITS_PER_METRE,
+    };
+    let rotation = attachment.rotation;
+    let basis = RotationMatrix {
+        first_row: GeometryVector {
+            x: rotation.first.x,
+            y: rotation.first.y,
+            z: rotation.first.z,
+        },
+        second_row: GeometryVector {
+            x: rotation.second.x,
+            y: rotation.second.y,
+            z: rotation.second.z,
+        },
+        third_row: GeometryVector {
+            x: rotation.third.x,
+            y: rotation.third.y,
+            z: rotation.third.z,
+        },
+    };
 
     ModelAttachment {
         name: attachment.name.clone(),
-        translation: RenderPosition {
-            x: position.x / RAW_UNITS_PER_METRE,
-            y: position.z / RAW_UNITS_PER_METRE,
-            z: -position.y / RAW_UNITS_PER_METRE,
-        },
-        rotation: SceneRotation::from_raw_basis(attachment.rotation.as_array()),
+        translation,
+        rotation: SceneRotation::from_raw_basis(basis),
     }
 }
 
@@ -204,7 +225,7 @@ fn parse_section(
     textures: &mut Vec<SceneTexture>,
     texture_indices: &mut HashMap<String, usize>,
 ) -> Result<ModelMeshSection, WorldError> {
-    let (span, indices) = section_span(model_name, all_vertices, section)?;
+    let section_data = section_span(model_name, all_vertices, section)?;
     let texture_name = resolve_texture_name(model_name, section.texture_slot(), texture_names)?;
     let texture_index = match &texture_name {
         Some(name) => Some(load_model_texture(name, store, textures, texture_indices)?),
@@ -219,9 +240,9 @@ fn parse_section(
         texture_slot: section.texture_slot(),
         texture_name,
         texture_index,
-        vertices: span.to_vec(),
-        indices,
-        bounds: bounds_for_vertices(span),
+        vertices: section_data.span.to_vec(),
+        indices: section_data.indices,
+        bounds: bounds_for_vertices(section_data.span),
         lightmap_page: section.lightmap_page(),
         raw_header: section.raw_header().to_vec(),
         draw_state,
@@ -237,12 +258,21 @@ pub(super) fn uses_alpha_blending(texture: &SceneTexture) -> bool {
     texture.pixels.iter().any(|pixel| pixel.alpha < 255)
 }
 
+/// One section's contiguous vertex slice and section-local index buffer.
+struct SectionSpanData<'a> {
+    /// Slice of model vertices referenced by the section.
+    span: &'a [ModelVertex],
+
+    /// Section-local indices relative to the section's first vertex.
+    indices: Vec<u32>,
+}
+
 /// Extracts one section's contiguous vertex span and section-local indices.
 fn section_span<'a>(
     model_name: &str,
     all_vertices: &'a [ModelVertex],
     section: &RenderSection<'_>,
-) -> Result<(&'a [ModelVertex], Vec<u32>), WorldError> {
+) -> Result<SectionSpanData<'a>, WorldError> {
     let start = usize::from(section.vertex_base());
     let count = usize::from(section.vertex_count());
     let end = start.checked_add(count).ok_or_else(|| {
@@ -276,7 +306,7 @@ fn section_span<'a>(
         indices.push(local);
     }
 
-    Ok((span, indices))
+    Ok(SectionSpanData { span, indices })
 }
 
 /// Resolves one section material slot against the model's MTP texture list.

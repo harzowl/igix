@@ -50,7 +50,7 @@ use crate::material::TerrainPass;
 use crate::terrain::heights;
 use crate::terrain::lightmaps::find_covering_placement;
 use crate::terrain::materials::{MaterialSetup, project_material};
-use crate::terrain::source::GeometryBlockData;
+use crate::terrain::source::{GeometryBlockData, GeometryTriangle};
 use crate::terrain::{
     TerrainCell, TerrainHeightMapPlacement, TerrainLightmapBinding, TerrainLightmapPlacement,
     TerrainMeshGroup,
@@ -58,6 +58,29 @@ use crate::terrain::{
 
 use decode::{DecodedVertex, decode_vertices};
 use groups::{GroupRequest, TerrainLayer, build_group, validate_projection};
+
+/// One cell triangle with named vertex corner indices.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct CellTriangle {
+    /// Index of the first triangle corner in the decoded cell vertex list.
+    pub(super) first: usize,
+
+    /// Index of the second triangle corner in the decoded cell vertex list.
+    pub(super) second: usize,
+
+    /// Index of the third triangle corner in the decoded cell vertex list.
+    pub(super) third: usize,
+}
+
+impl From<&GeometryTriangle> for CellTriangle {
+    fn from(triangle: &GeometryTriangle) -> Self {
+        Self {
+            first: usize::from(triangle.first),
+            second: usize::from(triangle.second),
+            third: usize::from(triangle.third),
+        }
+    }
+}
 
 /// Shared immutable inputs for cell mesh group construction.
 pub(crate) struct MeshInputs<'a> {
@@ -88,8 +111,8 @@ struct CellEmitter<'a, 'ctx> {
     /// Decoded vertices for this cell.
     decoded: &'a [DecodedVertex],
 
-    /// Flattened cell triangle triples.
-    triangles: &'a [[usize; 3]],
+    /// Cell triangles with oriented corner indices.
+    triangles: &'a [CellTriangle],
 
     /// Lightmap placement covering the cell centre.
     covariance: Option<&'a TerrainLightmapPlacement>,
@@ -246,39 +269,30 @@ fn cell_block<'a>(
     })
 }
 
-/// Collects source-wound vertex-index triples for every triangle in the block.
-fn cell_triangles(block: &GeometryBlockData, orientation: u8) -> Vec<[usize; 3]> {
+/// Collects source-wound vertex-index triangles for every block triangle.
+fn cell_triangles(block: &GeometryBlockData, orientation: u8) -> Vec<CellTriangle> {
     block
         .triangles
         .iter()
-        .map(|triangle| {
-            orient_triangle(
-                orientation,
-                [
-                    usize::from(triangle.first),
-                    usize::from(triangle.second),
-                    usize::from(triangle.third),
-                ],
-            )
-        })
+        .map(|triangle| orient_triangle(orientation, CellTriangle::from(triangle)))
         .collect()
 }
 
 /// Reverses source triangle winding when the cell orientation is reflective.
-fn orient_triangle(orientation: u8, mut triangle: [usize; 3]) -> [usize; 3] {
+fn orient_triangle(orientation: u8, mut triangle: CellTriangle) -> CellTriangle {
     if orientation & 4 != 0 {
-        triangle.swap(1, 2);
+        std::mem::swap(&mut triangle.second, &mut triangle.third);
     }
 
     triangle
 }
 
 /// Collects sorted unique material indices referenced by decoded vertices.
-fn collect_materials(vertices: &[DecodedVertex], triangles: &[[usize; 3]]) -> Vec<i32> {
+fn collect_materials(vertices: &[DecodedVertex], triangles: &[CellTriangle]) -> Vec<i32> {
     let mut materials = BTreeSet::new();
 
     for triangle in triangles {
-        for index in *triangle {
+        for index in [triangle.first, triangle.second, triangle.third] {
             if let Some(vertex) = vertices.get(index) {
                 materials.insert(vertex.material);
             }

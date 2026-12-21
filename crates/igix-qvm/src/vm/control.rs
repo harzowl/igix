@@ -340,16 +340,31 @@ fn execute_call<H: VmHost + ?Sized>(
 ) -> Result<usize, BootstrapError> {
     let target = machine.pop(program.script, call_pc)?;
     let name = callable_name(target, program.script, call_pc)?;
-    let (addresses, next_pc) = call_operands(instruction, program.script, call_pc)?;
+    let operands = call_operands(instruction, program.script, call_pc)?;
     let base = machine.stack.len();
     let result = invoke_host(
-        program, host, machine, &name, addresses, call_pc, call_depth,
+        program,
+        host,
+        machine,
+        &name,
+        operands.addresses,
+        call_pc,
+        call_depth,
     )?;
 
     machine.stack.truncate(base);
     machine.push(result, program.script, call_pc)?;
 
-    Ok(next_pc)
+    Ok(operands.next_pc)
+}
+
+/// Extracted CALL argument addresses and following program counter.
+struct CallOperands<'a> {
+    /// Code-relative argument block addresses in table order.
+    addresses: &'a [u32],
+
+    /// Code-relative position immediately after the CALL instruction.
+    next_pc: usize,
 }
 
 /// Extracts CALL argument addresses and next PC.
@@ -357,7 +372,7 @@ fn call_operands<'a>(
     instruction: &'a Instruction<'_>,
     script: &str,
     pc: usize,
-) -> Result<(&'a [u32], usize), BootstrapError> {
+) -> Result<CallOperands<'a>, BootstrapError> {
     let igix_formats_qvm::Operand::Call { arg_addresses, .. } = instruction.operand() else {
         return Err(BootstrapError::type_mismatch(
             script,
@@ -366,7 +381,10 @@ fn call_operands<'a>(
         ));
     };
 
-    Ok((arg_addresses.as_slice(), instruction.next_pc()))
+    Ok(CallOperands {
+        addresses: arg_addresses.as_slice(),
+        next_pc: instruction.next_pc(),
+    })
 }
 
 /// Calls the native host with a fresh lazy argument cursor.

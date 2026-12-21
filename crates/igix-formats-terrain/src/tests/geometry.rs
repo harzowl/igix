@@ -69,7 +69,12 @@ fn geometry_decodes_blocks_triangles_packed_vertices_and_references() {
     assert_eq!(block.group_b_count(), 1);
     assert_eq!(block.raw().len(), bytes.len() - 8);
     assert_eq!(block.triangles().len(), 1);
-    assert_eq!(block.triangles()[0].indices(), [0, 1, 2]);
+
+    let indices = block.triangles()[0].indices();
+
+    assert_eq!(indices.first, 0);
+    assert_eq!(indices.second, 1);
+    assert_eq!(indices.third, 2);
     assert_eq!(block.triangles()[0].high_byte(), 0xe0);
     assert_eq!(block.triangles()[0].raw_word(), triangle);
     assert_eq!(block.vertices().len(), 3);

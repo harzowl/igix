@@ -72,6 +72,15 @@ impl TokenTag {
 /// Number of bytes consumed by one 64-bit float field.
 const F64_BYTES: usize = 8;
 
+/// One raw token tag byte paired with its decoded closed-set tag.
+pub(super) struct DecodedTokenTag {
+    /// Raw tag byte read from the stream.
+    pub(super) raw: u8,
+
+    /// Decoded token tag matching the raw byte.
+    pub(super) tag: TokenTag,
+}
+
 /// Decoded value token from one new-style stream field.
 pub(super) enum NewValue {
     /// Unsigned 32-bit integer or float bit pattern.
@@ -196,10 +205,10 @@ impl<'a> Cursor<'a> {
         allowed: &[TokenTag],
         label: &str,
     ) -> Result<u32, MissionError> {
-        let (raw, tag) = self.decode_tag(label)?;
+        let decoded = self.decode_tag(label)?;
 
-        if !allowed.contains(&tag) {
-            return Err(self.error(format!("{label}: unexpected token tag {raw}")));
+        if !allowed.contains(&decoded.tag) {
+            return Err(self.error(format!("{label}: unexpected token tag {}", decoded.raw)));
         }
 
         self.u32_le()
@@ -280,22 +289,22 @@ impl<'a> Cursor<'a> {
     }
 
     /// Decodes one raw tag byte and validates it exists in the closed set.
-    fn decode_tag(&mut self, label: &str) -> Result<(u8, TokenTag), MissionError> {
+    fn decode_tag(&mut self, label: &str) -> Result<DecodedTokenTag, MissionError> {
         let raw = self.u8()?;
         let tag = TokenTag::from_raw(raw)
             .ok_or_else(|| self.error(format!("{label}: unknown token tag {raw}")))?;
 
-        Ok((raw, tag))
+        Ok(DecodedTokenTag { raw, tag })
     }
 
     /// Reads one specific token tag or reports a mismatch.
     fn read_tag(&mut self, expected: TokenTag, label: &str) -> Result<TokenTag, MissionError> {
-        let (raw, tag) = self.decode_tag(label)?;
+        let decoded = self.decode_tag(label)?;
 
-        if tag != expected {
-            return Err(self.error(format!("{label}: unexpected token tag {raw}")));
+        if decoded.tag != expected {
+            return Err(self.error(format!("{label}: unexpected token tag {}", decoded.raw)));
         }
 
-        Ok(tag)
+        Ok(decoded.tag)
     }
 }

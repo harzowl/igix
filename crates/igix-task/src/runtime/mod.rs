@@ -98,12 +98,14 @@ impl TaskRuntime {
         }
 
         if let Some(base_id) = base
-            && self.types.get(base_id.0).is_none()
+            && self.types.get(base_id.raw).is_none()
         {
             return Err(TaskError::UnknownBaseType { id: base_id });
         }
 
-        let id = TaskTypeId(self.types.len());
+        let id = TaskTypeId {
+            raw: self.types.len(),
+        };
 
         self.types.push(TaskTypeDef {
             name: name.clone(),
@@ -119,7 +121,7 @@ impl TaskRuntime {
     pub fn subscribe(&mut self, type_id: TaskTypeId, slot: EventSlot) -> Result<(), TaskError> {
         let definition = self
             .types
-            .get_mut(type_id.0)
+            .get_mut(type_id.raw)
             .ok_or(TaskError::UnknownTaskType { id: type_id })?;
 
         definition.event_slots.insert(slot);
@@ -133,7 +135,7 @@ impl TaskRuntime {
         let mut current = Some(type_id);
 
         while let Some(id) = current {
-            let Some(definition) = self.types.get(id.0) else {
+            let Some(definition) = self.types.get(id.raw) else {
                 return false;
             };
 
@@ -157,7 +159,10 @@ impl TaskRuntime {
                 return true;
             }
 
-            current = self.types.get(id.0).and_then(|definition| definition.base);
+            current = self
+                .types
+                .get(id.raw)
+                .and_then(|definition| definition.base);
         }
 
         false
@@ -167,7 +172,7 @@ impl TaskRuntime {
     #[must_use]
     pub fn type_name(&self, type_id: TaskTypeId) -> Option<&str> {
         self.types
-            .get(type_id.0)
+            .get(type_id.raw)
             .map(|definition| definition.name.as_str())
     }
 
@@ -242,14 +247,14 @@ impl TaskRuntime {
 
     /// Returns a live task record by stable identifier.
     pub(crate) fn task(&self, id: TaskId) -> Option<&TaskRecord> {
-        let index = id.0.checked_sub(1)? as usize;
+        let index = id.raw.checked_sub(1)? as usize;
 
         self.tasks.get(index).and_then(Option::as_ref)
     }
 
     /// Returns a mutable live task record by stable identifier.
     pub(crate) fn task_mut(&mut self, id: TaskId) -> Option<&mut TaskRecord> {
-        let index = id.0.checked_sub(1)? as usize;
+        let index = id.raw.checked_sub(1)? as usize;
 
         self.tasks.get_mut(index).and_then(Option::as_mut)
     }

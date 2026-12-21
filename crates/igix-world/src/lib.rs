@@ -19,6 +19,7 @@ mod lighting;
 mod material;
 mod model;
 mod object_lightmap;
+mod raw_math;
 mod scene;
 mod scene_markers;
 mod sky;

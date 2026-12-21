@@ -59,11 +59,42 @@ fn hermite_position(start: &RootKey, end: &RootKey, time: f32) -> RawVector {
     let h10 = t - 2.0 * t2 + t3;
     let h11 = t3 - t2;
 
-    combine_hermite(start, end, span, [h00, h01, h10, h11])
+    combine_hermite(
+        start,
+        end,
+        span,
+        HermiteBasisWeights {
+            start: h00,
+            end: h01,
+            start_tangent: h10,
+            end_tangent: h11,
+        },
+    )
+}
+
+/// Cubic Hermite basis weights for endpoint values and tangents.
+#[derive(Debug, Clone, Copy)]
+struct HermiteBasisWeights {
+    /// Coefficient applied to the start value.
+    start: f32,
+
+    /// Coefficient applied to the end value.
+    end: f32,
+
+    /// Coefficient applied to the outgoing start tangent scaled by the span.
+    start_tangent: f32,
+
+    /// Coefficient applied to the incoming end tangent scaled by the span.
+    end_tangent: f32,
 }
 
 /// Combines cubic Hermite basis weights with endpoint positions and tangents.
-fn combine_hermite(start: &RootKey, end: &RootKey, span: f32, weights: [f32; 4]) -> RawVector {
+fn combine_hermite(
+    start: &RootKey,
+    end: &RootKey,
+    span: f32,
+    weights: HermiteBasisWeights,
+) -> RawVector {
     RawVector {
         x: basis_component(
             start.position.x,
@@ -99,12 +130,12 @@ fn basis_component(
     outgoing_tangent: f32,
     incoming_tangent: f32,
     span: f32,
-    weights: [f32; 4],
+    weights: HermiteBasisWeights,
 ) -> f32 {
-    outgoing_tangent * span * weights[2]
-        + start_value * weights[0]
-        + incoming_tangent * span * weights[3]
-        + end_value * weights[1]
+    outgoing_tangent * span * weights.start_tangent
+        + start_value * weights.start
+        + incoming_tangent * span * weights.end_tangent
+        + end_value * weights.end
 }
 
 /// Collects events whose timestamps fall in one forward or reverse interval.

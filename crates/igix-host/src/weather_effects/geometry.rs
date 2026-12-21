@@ -76,18 +76,18 @@ impl WeatherCamera {
     #[must_use]
     pub(crate) fn from_view(transform: &Transform, projection: Option<&Projection>) -> Self {
         let rotation = transform.rotation;
-        let (aspect, tan_half_fov_y) = projection_shape(projection).unwrap_or((
-            ENGINE_WEATHER_FALLBACK_ASPECT,
-            ENGINE_WEATHER_FALLBACK_TAN_HALF_FOV,
-        ));
+        let shape = projection_shape(projection).unwrap_or(ProjectionShape {
+            aspect: ENGINE_WEATHER_FALLBACK_ASPECT,
+            tan_half_fov_y: ENGINE_WEATHER_FALLBACK_TAN_HALF_FOV,
+        });
 
         Self {
             position: transform.translation,
             forward: rotation * Vec3::NEG_Z,
             right: rotation * Vec3::X,
             up: rotation * Vec3::Y,
-            aspect,
-            tan_half_fov_y,
+            aspect: shape.aspect,
+            tan_half_fov_y: shape.tan_half_fov_y,
         }
     }
 
@@ -150,8 +150,17 @@ impl WeatherCamera {
     }
 }
 
+/// Viewport aspect ratio and half vertical field tangent used for weather culling.
+struct ProjectionShape {
+    /// Horizontal viewport aspect ratio clamped to at least 0.01.
+    aspect: f32,
+
+    /// Tangent of half the vertical perspective field of view, clamped positive.
+    tan_half_fov_y: f32,
+}
+
 /// Resolves viewport aspect and half vertical field tangent from one projection.
-fn projection_shape(projection: Option<&Projection>) -> Option<(f32, f32)> {
+fn projection_shape(projection: Option<&Projection>) -> Option<ProjectionShape> {
     let Some(Projection::Perspective(perspective)) = projection else {
         return None;
     };
@@ -159,7 +168,10 @@ fn projection_shape(projection: Option<&Projection>) -> Option<(f32, f32)> {
     let aspect = perspective.aspect_ratio.max(0.01);
     let tan_half_fov_y = (perspective.fov * 0.5).tan().max(0.01);
 
-    Some((aspect, tan_half_fov_y))
+    Some(ProjectionShape {
+        aspect,
+        tan_half_fov_y,
+    })
 }
 
 /// One local weather particle mesh and its terrain-cell instances.
@@ -350,6 +362,32 @@ fn wrap_cell(value: f32, half_cell: f32) -> f32 {
     (value + half_cell).rem_euclid(span) - half_cell
 }
 
+/// One weather particle quad vertex with its local position and colour.
+#[derive(Debug, Clone, Copy)]
+struct WeatherQuadVertex {
+    /// Local cell-space vertex position in metres.
+    position: Vec3,
+
+    /// White RGB vertex colour whose alpha carries authored weather opacity.
+    colour: Vec4,
+}
+
+/// Four weather particle vertices in the order shared by mesh UV and index expansion.
+#[derive(Debug, Clone, Copy)]
+struct WeatherQuad {
+    /// Vertex assigned UV corner (0, 0), starting the first quad triangle.
+    min_u_min_v: WeatherQuadVertex,
+
+    /// Vertex assigned UV corner (1, 0), sharing the first triangle's horizontal edge.
+    max_u_min_v: WeatherQuadVertex,
+
+    /// Vertex assigned UV corner (1, 1), bridging the first and second triangles.
+    max_u_max_v: WeatherQuadVertex,
+
+    /// Vertex assigned UV corner (0, 1), closing the second quad triangle.
+    min_u_max_v: WeatherQuadVertex,
+}
+
 /// Shared local particle inputs used by rain and snow quad builders.
 struct WeatherLocalParticle<'a> {
     /// Owning weather state.
@@ -373,15 +411,14 @@ fn push_rain_particle(batch: &mut WeatherBatch, particle: &WeatherLocalParticle<
     let right = particle.camera.right * half_width;
     let top = particle.center + Vec3::Y * line_length;
     let bottom = particle.center;
-    let positions = [top - right, top + right, bottom + right, bottom - right];
-    let colours = [
-        weather_colour(0.0),
-        weather_colour(0.0),
-        weather_colour(particle.opacity),
-        weather_colour(particle.opacity),
-    ];
+    let quad = WeatherQuad {
+        min_u_min_v: weather_quad_vertex(top - right, weather_colour(0.0)),
+        max_u_min_v: weather_quad_vertex(top + right, weather_colour(0.0)),
+        max_u_max_v: weather_quad_vertex(bottom + right, weather_colour(particle.opacity)),
+        min_u_max_v: weather_quad_vertex(bottom - right, weather_colour(particle.opacity)),
+    };
 
-    append_quad(batch, positions, -particle.camera.forward, colours);
+    append_quad(batch, -particle.camera.forward, quad);
 }
 
 /// Appends one fade-scaled camera-facing snow card quad.
@@ -391,15 +428,15 @@ fn push_snow_particle(batch: &mut WeatherBatch, particle: &WeatherLocalParticle<
     let right = particle.camera.right * half_size;
     let up = particle.camera.up * half_size;
     let center = particle.center;
-    let positions = [
-        center - right - up,
-        center + right - up,
-        center + right + up,
-        center - right + up,
-    ];
     let colour = weather_colour(particle.opacity);
+    let quad = WeatherQuad {
+        min_u_min_v: weather_quad_vertex(center - right - up, colour),
+        max_u_min_v: weather_quad_vertex(center + right - up, colour),
+        max_u_max_v: weather_quad_vertex(center + right + up, colour),
+        min_u_max_v: weather_quad_vertex(center - right + up, colour),
+    };
 
-    append_quad(batch, positions, -particle.camera.forward, [colour; 4]);
+    append_quad(batch, -particle.camera.forward, quad);
 }
 
 /// Builds one white weather vertex colour with the supplied alpha.
@@ -411,14 +448,35 @@ fn weather_colour(alpha: f32) -> Vec4 {
     colour
 }
 
-/// Appends one quad with shared UVs, normals and triangle indices.
-fn append_quad(batch: &mut WeatherBatch, positions: [Vec3; 4], normal: Vec3, colours: [Vec4; 4]) {
-    let base = batch.positions.len() as u32;
+/// Pairs one local quad vertex position with its authored vertex colour.
+fn weather_quad_vertex(position: Vec3, colour: Vec4) -> WeatherQuadVertex {
+    WeatherQuadVertex { position, colour }
+}
 
-    batch.positions.extend(positions);
+/// Appends one quad with shared UVs, normals and triangle indices.
+fn append_quad(batch: &mut WeatherBatch, normal: Vec3, quad: WeatherQuad) {
+    let base = batch.positions.len() as u32;
+    let uv = quad_uvs();
+
+    batch.positions.extend([
+        quad.min_u_min_v.position,
+        quad.max_u_min_v.position,
+        quad.max_u_max_v.position,
+        quad.min_u_max_v.position,
+    ]);
     batch.normals.extend([normal; 4]);
-    batch.uvs.extend(quad_uvs());
-    batch.colours.extend(colours);
+    batch.uvs.extend([
+        uv.min_u_min_v,
+        uv.max_u_min_v,
+        uv.max_u_max_v,
+        uv.min_u_max_v,
+    ]);
+    batch.colours.extend([
+        quad.min_u_min_v.colour,
+        quad.max_u_min_v.colour,
+        quad.max_u_max_v.colour,
+        quad.min_u_max_v.colour,
+    ]);
     batch
         .indices
         .extend([base, base + 1, base + 2, base, base + 2, base + 3]);

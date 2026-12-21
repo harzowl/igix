@@ -10,7 +10,7 @@ use crate::geometry::{SceneRotation, SceneTransform};
 use crate::model::{ModelLoad, ModelPlacement, PlacementKind, weapon_hand_bone};
 
 use super::motion::{append_static_motion, append_trains};
-use super::patrol::PatrolLookup;
+use super::patrol::{PatrolLookup, PatrolSpeeds};
 use super::{CharacterBehavior, DynamicPlacement, PlacementBehavior, SceneDynamics};
 
 /// Builds all runtime dynamics for one assembled world.
@@ -21,11 +21,9 @@ pub(crate) fn build_dynamics(
     origin_engine: EnginePosition,
     definitions: Option<&igix_gameplay::definitions::GameplayDefinitions>,
 ) -> SceneDynamics {
-    let patrol_speeds = definitions.map(|definitions| {
-        (
-            definitions.locomotion.walk.forward.forward as f32,
-            definitions.locomotion.run.forward.forward as f32,
-        )
+    let patrol_speeds = definitions.map(|definitions| PatrolSpeeds {
+        walk: definitions.locomotion.walk.forward.forward as f32,
+        run: definitions.locomotion.run.forward.forward as f32,
     });
     let patrols = PatrolLookup::new(mission, origin_engine, patrol_speeds);
     let skeleton_indices = skeleton_indices(models);
@@ -162,8 +160,7 @@ fn append_root_attachments(
             continue;
         }
 
-        let (local_translation, local_rotation) =
-            relative_child_transform(root_initial, attachment.transform);
+        let local = relative_child_transform(root_initial, attachment.transform);
 
         claimed.insert(attachment_index);
         dynamic.push(DynamicPlacement {
@@ -173,8 +170,8 @@ fn append_root_attachments(
             initial: attachment.transform,
             behavior: PlacementBehavior::Attachment {
                 parent_index: root_index,
-                local_translation,
-                local_rotation,
+                local_translation: local.translation,
+                local_rotation: local.rotation,
             },
         });
     }
@@ -234,11 +231,20 @@ fn find_weapon_parent(placements: &[ModelPlacement], weapon: &ModelPlacement) ->
     })
 }
 
+/// Child translation and rotation expressed in one parent's local space.
+struct RelativeChildTransform {
+    /// Child translation relative to the parent in parent-local axes.
+    translation: igix_core::RenderPosition,
+
+    /// Child rotation relative to the parent orientation.
+    rotation: SceneRotation,
+}
+
 /// Expresses one world child transform in one parent's local space.
 fn relative_child_transform(
     parent: SceneTransform,
     child: SceneTransform,
-) -> (igix_core::RenderPosition, SceneRotation) {
+) -> RelativeChildTransform {
     let rotation = parent.rotation;
     let inverse = SceneRotation {
         x: -rotation.x,
@@ -252,10 +258,10 @@ fn relative_child_transform(
         z: child.translation.z - parent.translation.z,
     };
 
-    (
-        inverse.rotate_position(delta),
-        inverse.combined(child.rotation),
-    )
+    RelativeChildTransform {
+        translation: inverse.rotate_position(delta),
+        rotation: inverse.combined(child.rotation),
+    }
 }
 
 /// Appends character, vehicle, rotating-object and turret placements.

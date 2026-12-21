@@ -185,23 +185,39 @@ fn unknown_loadout_ammo(ammo_id: &str) -> GameplayError {
     )
 }
 
+/// Resolved magazine capacity, reserve ammo state and reload duration for one weapon.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct ReloadContext {
+    /// Magazine capacity clamped to a non-negative round count.
+    pub(super) capacity: i32,
+
+    /// Ammo definition id whose reserve count refills the magazine.
+    pub(super) ammo_id: i32,
+
+    /// Reserve rounds currently available for reloading.
+    pub(super) reserve: i32,
+
+    /// Authored reload duration converted to 30 Hz ticks.
+    pub(super) duration_ticks: i32,
+}
+
 /// Resolves capacity, ammo id, reserve count and reload ticks for one weapon.
 pub(super) fn reload_context(
     definitions: &GameplayDefinitions,
     weapon_id: i32,
     inventory: &Inventory,
-) -> Option<(i32, i32, i32, i32)> {
+) -> Option<ReloadContext> {
     let weapon = weapon_by_id(definitions, weapon_id)?;
     let ammo = ammo_for_weapon(definitions, weapon)?;
     let capacity = weapon.rounds_per_clip.max(0);
     let reserve = inventory.ammo.get(&ammo.ammo_id).copied().unwrap_or(0);
 
-    Some((
+    Some(ReloadContext {
         capacity,
-        ammo.ammo_id,
+        ammo_id: ammo.ammo_id,
         reserve,
-        reload_ticks(weapon.reload_time),
-    ))
+        duration_ticks: reload_ticks(weapon.reload_time),
+    })
 }
 
 /// Converts one authored reload duration into 30 Hz ticks.

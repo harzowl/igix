@@ -27,6 +27,54 @@ pub fn write_u32_le(bytes: &mut [u8], offset: usize, value: u32) {
     bytes[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
 }
 
+/// One synthetic ILFF chunk with its stored tag and payload bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct IlffChunkFixture<'a> {
+    /// Four stored tag bytes copied unchanged into the chunk header.
+    pub tag: &'a [u8],
+
+    /// Chunk payload bytes placed after the header.
+    pub payload: &'a [u8],
+}
+
+impl<'a> IlffChunkFixture<'a> {
+    /// Creates one synthetic chunk fixture from tag bytes and a payload slice.
+    #[must_use]
+    pub const fn new(tag: &'a [u8], payload: &'a [u8]) -> Self {
+        Self { tag, payload }
+    }
+}
+
+/// One synthetic ILFF resource entry pairing a logical name with a value chunk.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct IlffArchiveEntry<'a> {
+    /// Logical resource name written as NUL-terminated UTF-8.
+    pub name: &'a str,
+
+    /// Four-byte value-chunk tag copied unchanged into the value header.
+    pub tag: &'a [u8],
+
+    /// Value payload bytes placed after the value chunk header.
+    pub payload: &'a [u8],
+}
+
+impl<'a> IlffArchiveEntry<'a> {
+    /// Creates one archive entry from its logical name, value tag and payload.
+    #[must_use]
+    pub const fn new(name: &'a str, tag: &'a [u8], payload: &'a [u8]) -> Self {
+        Self { name, tag, payload }
+    }
+}
+
+/// One offset table and matching NUL-terminated data block for a QVM fixture.
+struct QvmTableFixture {
+    /// Little-endian u32 offsets measured from the data block start.
+    table: Vec<u8>,
+
+    /// NUL-terminated entry bytes referenced by the offset table.
+    data: Vec<u8>,
+}
+
 /// Builds a synthetic ILFF container with four-byte chunk alignment.
 ///
 /// Tags are copied exactly as supplied, so callers constructing inner MEF
@@ -35,18 +83,18 @@ pub fn write_u32_le(bytes: &mut [u8], offset: usize, value: u32) {
 #[must_use]
 pub fn build_ilff_container(
     alignment: u32,
-    form: &[u8; 4],
-    chunks: &[(&[u8; 4], &[u8])],
+    form: &[u8],
+    chunks: &[IlffChunkFixture<'_>],
 ) -> Vec<u8> {
     let alignment = alignment as usize;
     let start = (20 + alignment - 1) & !(alignment - 1);
     let mut positions = Vec::with_capacity(chunks.len());
     let mut position = start;
 
-    for (_, payload) in chunks {
+    for chunk in chunks {
         position = (position + 3) & !3;
         positions.push(position);
-        position = (position + 16 + payload.len() + 3) & !3;
+        position = (position + 16 + chunk.payload.len() + 3) & !3;
     }
 
     let root_size = position.max(start);
@@ -57,44 +105,44 @@ pub fn build_ilff_container(
     write_u32_le(&mut bytes, 8, alignment as u32);
     bytes[16..20].copy_from_slice(form);
 
-    for (index, (tag, payload)) in chunks.iter().enumerate() {
+    for (index, chunk) in chunks.iter().enumerate() {
         let chunk_start = positions[index];
         let payload_offset = chunk_start + 16;
         let next_offset = positions
             .get(index + 1)
             .map_or(0, |next| (next - chunk_start) as u32);
 
-        bytes[chunk_start..chunk_start + 4].copy_from_slice(*tag);
-        write_u32_le(&mut bytes, chunk_start + 4, payload.len() as u32);
+        bytes[chunk_start..chunk_start + 4].copy_from_slice(chunk.tag);
+        write_u32_le(&mut bytes, chunk_start + 4, chunk.payload.len() as u32);
         write_u32_le(&mut bytes, chunk_start + 8, 4);
         write_u32_le(&mut bytes, chunk_start + 12, next_offset);
-        bytes[payload_offset..payload_offset + payload.len()].copy_from_slice(payload);
+        bytes[payload_offset..payload_offset + chunk.payload.len()].copy_from_slice(chunk.payload);
     }
 
     bytes
 }
 
-/// Builds a synthetic ILFF resource archive from `(name, value tag, payload)` entries.
+/// Builds a synthetic ILFF resource archive from logical entries.
 ///
 /// Each name is written as NUL-terminated UTF-8 followed by its value chunk.
 /// The helper is shared by format and asset tests so fixtures stay consistent.
 #[must_use]
-pub fn build_ilff_archive(entries: &[(&str, &[u8; 4], &[u8])]) -> Vec<u8> {
+pub fn build_ilff_archive(entries: &[IlffArchiveEntry<'_>]) -> Vec<u8> {
     let names: Vec<Vec<u8>> = entries
         .iter()
-        .map(|(name, _, _)| {
-            let mut bytes = name.as_bytes().to_vec();
+        .map(|entry| {
+            let mut bytes = entry.name.as_bytes().to_vec();
 
             bytes.push(0);
 
             bytes
         })
         .collect();
-    let mut chunks: Vec<(&[u8; 4], &[u8])> = Vec::new();
+    let mut chunks: Vec<IlffChunkFixture<'_>> = Vec::new();
 
-    for (index, (_, tag, payload)) in entries.iter().enumerate() {
-        chunks.push((b"NAME", names[index].as_slice()));
-        chunks.push((tag, payload));
+    for (index, entry) in entries.iter().enumerate() {
+        chunks.push(IlffChunkFixture::new(b"NAME", names[index].as_slice()));
+        chunks.push(IlffChunkFixture::new(entry.tag, entry.payload));
     }
 
     build_ilff_container(4, b"IRES", &chunks)
@@ -106,8 +154,12 @@ pub fn build_ilff_archive(entries: &[(&str, &[u8; 4], &[u8])]) -> Vec<u8> {
 /// header, followed by the code slice. Header layout field 2 is set to five.
 #[must_use]
 pub fn build_qvm_raw(code: &[u8], identifiers: &[&[u8]], strings: &[&[u8]]) -> Vec<u8> {
-    let (identifier_table, identifier_data) = qvm_table(identifiers);
-    let (string_table, string_data) = qvm_table(strings);
+    let identifier_fixture = qvm_table(identifiers);
+    let identifier_table = identifier_fixture.table;
+    let identifier_data = identifier_fixture.data;
+    let string_fixture = qvm_table(strings);
+    let string_table = string_fixture.table;
+    let string_data = string_fixture.data;
     let identifier_table_offset = 60_usize;
     let identifier_data_offset = identifier_table_offset + identifier_table.len();
     let string_table_offset = identifier_data_offset + identifier_data.len();
@@ -147,7 +199,7 @@ pub fn build_qvm_file(code: &[u8], identifiers: &[&str], strings: &[&str]) -> Ve
 }
 
 /// Builds one QVM offset table and its NUL-terminated data block.
-fn qvm_table(entries: &[&[u8]]) -> (Vec<u8>, Vec<u8>) {
+fn qvm_table(entries: &[&[u8]]) -> QvmTableFixture {
     let mut table = Vec::with_capacity(entries.len() * 4);
     let mut data = Vec::new();
 
@@ -157,7 +209,7 @@ fn qvm_table(entries: &[&[u8]]) -> (Vec<u8>, Vec<u8>) {
         data.push(0);
     }
 
-    (table, data)
+    QvmTableFixture { table, data }
 }
 
 /// Returns the retail corpus root, requiring `IGIX_CORPUS_DIR`.

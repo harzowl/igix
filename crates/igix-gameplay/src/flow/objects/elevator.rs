@@ -1,5 +1,6 @@
 //! Authored elevator spline travel state and integration.
 
+use igix_core::RawPosition;
 use igix_mission::{MissionData, OrientationAngles, TaskTree, ordered_spline_waypoints};
 
 use crate::flow::objects::spline::SplinePath;
@@ -60,6 +61,49 @@ pub(in crate::flow) struct ElevatorState {
 
     /// Whether the elevator is moving toward its target.
     moving: bool,
+}
+
+/// Authored floor request flags read from an elevator's ten `Wanted floor` fields.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(in crate::flow) struct ElevatorWantedFloors {
+    /// Whether the first authored floor is requested on this tick.
+    pub(in crate::flow) first: bool,
+
+    /// Whether the second authored floor is requested on this tick.
+    pub(in crate::flow) second: bool,
+
+    /// Whether the third authored floor is requested on this tick.
+    pub(in crate::flow) third: bool,
+
+    /// Whether the fourth authored floor is requested on this tick.
+    pub(in crate::flow) fourth: bool,
+
+    /// Whether the fifth authored floor is requested on this tick.
+    pub(in crate::flow) fifth: bool,
+
+    /// Whether the sixth authored floor is requested on this tick.
+    pub(in crate::flow) sixth: bool,
+
+    /// Whether the seventh authored floor is requested on this tick.
+    pub(in crate::flow) seventh: bool,
+
+    /// Whether the eighth authored floor is requested on this tick.
+    pub(in crate::flow) eighth: bool,
+
+    /// Whether the ninth authored floor is requested on this tick.
+    pub(in crate::flow) ninth: bool,
+
+    /// Whether the tenth authored floor is requested on this tick.
+    pub(in crate::flow) tenth: bool,
+}
+
+/// Raw pose position and authored orientation for one elevator path distance.
+struct ElevatorPoseParts {
+    /// Raw z-up position at the current path distance.
+    position: RawPosition,
+
+    /// Raw Euler orientation reported with the pose.
+    orientation: OrientationAngles,
 }
 
 /// Output of advancing one elevator tick.
@@ -135,7 +179,7 @@ impl ElevatorState {
     pub(in crate::flow) fn step(
         &mut self,
         can_start: bool,
-        wanted_floors: &[bool; 10],
+        wanted_floors: &ElevatorWantedFloors,
         floor_up: bool,
         floor_down: bool,
     ) -> ElevatorStep {
@@ -171,7 +215,7 @@ impl ElevatorState {
     /// Resolves a requested floor from script expressions or up/down pulses.
     fn requested_floor(
         &self,
-        wanted_floors: &[bool; 10],
+        wanted_floors: &ElevatorWantedFloors,
         floor_up: bool,
         floor_down: bool,
     ) -> Option<i32> {
@@ -181,7 +225,20 @@ impl ElevatorState {
             return None;
         }
 
-        for (index, wanted) in wanted_floors.iter().copied().enumerate() {
+        let flags = [
+            wanted_floors.first,
+            wanted_floors.second,
+            wanted_floors.third,
+            wanted_floors.fourth,
+            wanted_floors.fifth,
+            wanted_floors.sixth,
+            wanted_floors.seventh,
+            wanted_floors.eighth,
+            wanted_floors.ninth,
+            wanted_floors.tenth,
+        ];
+
+        for (index, wanted) in flags.into_iter().enumerate() {
             if wanted && (index as i32) < count {
                 return Some(index as i32);
             }
@@ -263,14 +320,14 @@ impl ElevatorState {
     pub(in crate::flow) fn pose(
         &self,
         task_id: i32,
-        rebase: impl Fn([f64; 3]) -> crate::player::WorldVector,
+        rebase: impl Fn(RawPosition) -> crate::player::WorldVector,
     ) -> ElevatorPose {
-        let (raw_position, orientation) = self.pose_parts();
+        let parts = self.pose_parts();
 
         ElevatorPose {
             task_id,
-            position: rebase(raw_position),
-            orientation,
+            position: rebase(parts.position),
+            orientation: parts.orientation,
             track_position: self.position,
             target_floor: self.target_floor,
             current_floor: self.current_floor,
@@ -279,9 +336,12 @@ impl ElevatorState {
     }
 
     /// Computes raw position and orientation at the current path distance.
-    fn pose_parts(&self) -> ([f64; 3], OrientationAngles) {
+    fn pose_parts(&self) -> ElevatorPoseParts {
         let Some(track) = &self.track else {
-            return ([0.0; 3], self.initial_orientation);
+            return ElevatorPoseParts {
+                position: RawPosition::ZERO,
+                orientation: self.initial_orientation,
+            };
         };
 
         if self.linear {
@@ -290,7 +350,7 @@ impl ElevatorState {
 
         let position = track
             .sample_position(f64::from(self.position))
-            .unwrap_or([0.0; 3]);
+            .unwrap_or(RawPosition::ZERO);
         let orientation = if self.force_orientation {
             track
                 .sample_orientation(f64::from(self.position))
@@ -299,13 +359,19 @@ impl ElevatorState {
             self.initial_orientation
         };
 
-        (position, orientation)
+        ElevatorPoseParts {
+            position,
+            orientation,
+        }
     }
 
     /// Computes straight endpoint interpolation for authored linear elevators.
-    fn linear_pose(&self, track: &SplinePath) -> ([f64; 3], OrientationAngles) {
-        let Some((start, end)) = track.endpoints() else {
-            return ([0.0; 3], self.initial_orientation);
+    fn linear_pose(&self, track: &SplinePath) -> ElevatorPoseParts {
+        let Some(endpoints) = track.endpoints() else {
+            return ElevatorPoseParts {
+                position: RawPosition::ZERO,
+                orientation: self.initial_orientation,
+            };
         };
         let total = track.total_length();
         let fraction = if total > 0.0 {
@@ -313,13 +379,16 @@ impl ElevatorState {
         } else {
             0.0
         };
-        let position = [
-            start[0] + (end[0] - start[0]) * fraction,
-            start[1] + (end[1] - start[1]) * fraction,
-            start[2] + (end[2] - start[2]) * fraction,
-        ];
+        let position = RawPosition {
+            x: endpoints.start.x + (endpoints.end.x - endpoints.start.x) * fraction,
+            y: endpoints.start.y + (endpoints.end.y - endpoints.start.y) * fraction,
+            z: endpoints.start.z + (endpoints.end.z - endpoints.start.z) * fraction,
+        };
 
-        (position, self.initial_orientation)
+        ElevatorPoseParts {
+            position,
+            orientation: self.initial_orientation,
+        }
     }
 }
 

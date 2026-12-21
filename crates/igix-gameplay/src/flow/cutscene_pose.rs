@@ -5,15 +5,15 @@ use std::collections::HashMap;
 use igix_core::{EnginePosition, RawPosition};
 
 use crate::coords::raw_to_local;
-use crate::player::WorldVector;
 
 use super::cutscene::{CutsceneTimeline, EditCameraKeyframe};
+use super::cutscene_basis::{CutsceneBasis, euler_basis, look_at_basis};
 use super::types::{CutsceneCameraPose, CutsceneFilterColor};
 
 /// Interpolated raw timeline values at one cutscene playback time.
 struct CameraSample {
     /// Interpolated raw z-up camera position.
-    position: [f64; 3],
+    position: RawPosition,
 
     /// Interpolated Alpha Euler angle in radians.
     alpha: f64,
@@ -40,31 +40,89 @@ struct CameraSample {
     current: EditCameraKeyframe,
 }
 
+/// Four consecutive keyframe values for one interpolated camera property.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct SplineValues {
+    /// Value at the first surrounding keyframe.
+    first: f64,
+
+    /// Value at the second surrounding keyframe.
+    second: f64,
+
+    /// Value at the third surrounding keyframe.
+    third: f64,
+
+    /// Value at the fourth surrounding keyframe.
+    fourth: f64,
+}
+
+/// Four consecutive keyframe start times in seconds for spline tangent scaling.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct SplineTimes {
+    /// Start time of the first surrounding keyframe in seconds.
+    first: f64,
+
+    /// Start time of the second surrounding keyframe in seconds.
+    second: f64,
+
+    /// Start time of the third surrounding keyframe in seconds.
+    third: f64,
+
+    /// Start time of the fourth surrounding keyframe in seconds.
+    fourth: f64,
+}
+
+/// Ordered four-keyframe window used by camera cubic interpolation.
+struct CameraWindow<'a> {
+    /// First surrounding keyframe used for the leading tangent.
+    first: &'a EditCameraKeyframe,
+
+    /// Current keyframe containing link and target references.
+    second: &'a EditCameraKeyframe,
+
+    /// Next surrounding keyframe used for the trailing tangent.
+    third: &'a EditCameraKeyframe,
+
+    /// Final surrounding keyframe used for the trailing tangent.
+    fourth: &'a EditCameraKeyframe,
+}
+
+/// Selected keyframe index and surrounding interpolation window.
+struct SelectedKeyframes<'a> {
+    /// Index of the keyframe at or before the requested playback time.
+    index: usize,
+
+    /// Four surrounding keyframes with smooth neighbors substituted.
+    samples: CameraWindow<'a>,
+}
+
 /// Applies the reference cubic Hermite interpolation to four timeline samples.
-pub(super) fn interpolate_spline(values: [f64; 4], times: [f64; 4], sample_time: f64) -> f64 {
-    let tangent1 = if times[2] - times[0] == 0.0 {
+fn interpolate_spline(values: SplineValues, times: SplineTimes, sample_time: f64) -> f64 {
+    let tangent1 = if times.third - times.first == 0.0 {
         0.0
     } else {
-        (values[2] - values[0])
+        (values.third - values.first)
             * 0.5
-            * (((times[1] - times[0]) + (times[1] - times[0])) / (times[2] - times[0]))
+            * (((times.second - times.first) + (times.second - times.first))
+                / (times.third - times.first))
     };
-    let tangent2 = if times[3] - times[1] == 0.0 {
+    let tangent2 = if times.fourth - times.second == 0.0 {
         0.0
     } else {
-        (((times[2] - times[1]) + (times[2] - times[1])) / (times[3] - times[1]))
-            * (values[3] - values[1])
+        (((times.third - times.second) + (times.third - times.second))
+            / (times.fourth - times.second))
+            * (values.fourth - values.second)
             * 0.5
     };
-    let parameter = if times[2] - times[1] == 0.0 {
+    let parameter = if times.third - times.second == 0.0 {
         0.0
     } else {
-        (sample_time - times[1]) / (times[2] - times[1])
+        (sample_time - times.second) / (times.third - times.second)
     };
-    let constant = values[1];
+    let constant = values.second;
     let linear = tangent1;
-    let quadratic = 2.0 * values[1] - 2.0 * values[2] + tangent1 + tangent2;
-    let cubic = 3.0 * values[2] - 3.0 * values[1] - 2.0 * tangent1 - tangent2;
+    let quadratic = 2.0 * values.second - 2.0 * values.third + tangent1 + tangent2;
+    let cubic = 3.0 * values.third - 3.0 * values.second - 2.0 * tangent1 - tangent2;
 
     parameter * linear
         + parameter * parameter * cubic
@@ -72,108 +130,8 @@ pub(super) fn interpolate_spline(values: [f64; 4], times: [f64; 4], sample_time:
         + constant
 }
 
-/// Multiplies two reference nine-float rotation storage blocks.
-fn multiply_transform(left: &[f64; 9], right: &[f64; 9]) -> [f64; 9] {
-    [
-        left[0] * right[0] + left[3] * right[1] + left[6] * right[2],
-        left[1] * right[0] + left[4] * right[1] + left[7] * right[2],
-        left[2] * right[0] + left[5] * right[1] + left[8] * right[2],
-        left[0] * right[3] + left[3] * right[4] + left[6] * right[5],
-        left[1] * right[3] + left[4] * right[4] + left[7] * right[5],
-        left[2] * right[3] + left[5] * right[4] + left[8] * right[5],
-        left[0] * right[6] + left[3] * right[7] + left[6] * right[8],
-        left[1] * right[6] + left[4] * right[7] + left[7] * right[8],
-        left[2] * right[6] + left[5] * right[7] + left[8] * right[8],
-    ]
-}
-
-/// Builds the reference X-axis rotation storage block.
-fn rotation_x(angle: f64) -> [f64; 9] {
-    let (sine, cosine) = angle.sin_cos();
-
-    [1.0, 0.0, 0.0, 0.0, cosine, -sine, 0.0, sine, cosine]
-}
-
-/// Builds the reference Y-axis rotation storage block.
-fn rotation_y(angle: f64) -> [f64; 9] {
-    let (sine, cosine) = angle.sin_cos();
-
-    [cosine, 0.0, sine, 0.0, 1.0, 0.0, -sine, 0.0, cosine]
-}
-
-/// Builds the reference Z-axis rotation storage block.
-fn rotation_z(angle: f64) -> [f64; 9] {
-    let (sine, cosine) = angle.sin_cos();
-
-    [cosine, -sine, 0.0, sine, cosine, 0.0, 0.0, 0.0, 1.0]
-}
-
-/// Normalizes one raw vector, replacing zero length with a fallback direction.
-fn normalize_raw(vector: [f64; 3], fallback: [f64; 3]) -> [f64; 3] {
-    let length = (vector[0] * vector[0] + vector[1] * vector[1] + vector[2] * vector[2]).sqrt();
-
-    if length <= f64::EPSILON {
-        return fallback;
-    }
-
-    [vector[0] / length, vector[1] / length, vector[2] / length]
-}
-
-/// Derives raw forward and up vectors from authored Alpha/Beta/Gamma angles.
-fn euler_forward_up(alpha: f64, beta: f64, gamma: f64) -> ([f64; 3], [f64; 3]) {
-    let z = rotation_z(gamma);
-    let y = rotation_y(beta);
-    let x = rotation_x(alpha);
-    let yz = multiply_transform(&y, &z);
-    let storage = multiply_transform(&x, &yz);
-
-    (
-        [storage[2], storage[5], storage[8]],
-        [-storage[1], -storage[4], -storage[7]],
-    )
-}
-
-/// Derives raw forward and up vectors aimed at one target position.
-fn look_at_forward_up(position: [f64; 3], target: [f64; 3]) -> ([f64; 3], [f64; 3]) {
-    let forward = normalize_raw(
-        [
-            target[0] - position[0],
-            target[1] - position[1],
-            target[2] - position[2],
-        ],
-        [1.0, 0.0, 0.0],
-    );
-    let side = normalize_raw([forward[1], -forward[0], 0.0], [1.0, 0.0, 0.0]);
-    let up = normalize_raw(
-        [
-            side[1] * forward[2] - side[2] * forward[1],
-            -(side[0] * forward[2] - side[2] * forward[0]),
-            side[0] * forward[1] - side[1] * forward[0],
-        ],
-        [0.0, 0.0, 1.0],
-    );
-
-    (forward, up)
-}
-
-/// Converts one raw z-up direction into engine Y-up coordinates and normalizes it.
-fn raw_direction_to_engine(vector: [f64; 3]) -> WorldVector {
-    let engine = [vector[0], vector[2], -vector[1]];
-    let normalized = normalize_raw(engine, [0.0, 0.0, 1.0]);
-
-    WorldVector::new(normalized[0], normalized[1], normalized[2])
-}
-
-/// Converts one raw position into a flat f64 triple.
-fn position_triple(position: RawPosition) -> [f64; 3] {
-    [position.x, position.y, position.z]
-}
-
 /// Selects the four surrounding keyframes with disabled smooth neighbors substituted.
-fn select_samples(
-    cameras: &[EditCameraKeyframe],
-    sample_time: f64,
-) -> (usize, [&EditCameraKeyframe; 4]) {
+fn select_samples(cameras: &[EditCameraKeyframe], sample_time: f64) -> SelectedKeyframes<'_> {
     let last = cameras.len().saturating_sub(1);
     let mut selected = 0;
 
@@ -205,55 +163,52 @@ fn select_samples(
         indices[3] = indices[2];
     }
 
-    (
-        selected,
-        [
-            &cameras[indices[0]],
-            &cameras[indices[1]],
-            &cameras[indices[2]],
-            &cameras[indices[3]],
-        ],
-    )
+    SelectedKeyframes {
+        index: selected,
+        samples: CameraWindow {
+            first: &cameras[indices[0]],
+            second: &cameras[indices[1]],
+            third: &cameras[indices[2]],
+            fourth: &cameras[indices[3]],
+        },
+    }
 }
 
 /// Reads one keyframe field across four selected samples.
-fn field_values(
-    samples: [&EditCameraKeyframe; 4],
-    field: fn(&EditCameraKeyframe) -> f64,
-) -> [f64; 4] {
-    [
-        field(samples[0]),
-        field(samples[1]),
-        field(samples[2]),
-        field(samples[3]),
-    ]
+fn field_values(samples: &CameraWindow<'_>, field: fn(&EditCameraKeyframe) -> f64) -> SplineValues {
+    SplineValues {
+        first: field(samples.first),
+        second: field(samples.second),
+        third: field(samples.third),
+        fourth: field(samples.fourth),
+    }
 }
 
 /// Interpolates the raw camera position from four selected keyframes.
 fn interpolate_position(
-    samples: [&EditCameraKeyframe; 4],
-    times: [f64; 4],
+    samples: &CameraWindow<'_>,
+    times: SplineTimes,
     sample_time: f64,
-) -> [f64; 3] {
+) -> RawPosition {
     let x = field_values(samples, |camera| camera.position.x);
     let y = field_values(samples, |camera| camera.position.y);
     let z = field_values(samples, |camera| camera.position.z);
 
-    [
-        interpolate_spline(x, times, sample_time),
-        interpolate_spline(y, times, sample_time),
-        interpolate_spline(z, times, sample_time),
-    ]
+    RawPosition {
+        x: interpolate_spline(x, times, sample_time),
+        y: interpolate_spline(y, times, sample_time),
+        z: interpolate_spline(z, times, sample_time),
+    }
 }
 
 /// Interpolates position and camera values from four selected keyframes.
-fn interpolate_sample(samples: [&EditCameraKeyframe; 4], sample_time: f64) -> CameraSample {
-    let times = [
-        samples[0].start_time,
-        samples[1].start_time,
-        samples[2].start_time,
-        samples[3].start_time,
-    ];
+fn interpolate_sample(samples: &CameraWindow<'_>, sample_time: f64) -> CameraSample {
+    let times = SplineTimes {
+        first: samples.first.start_time,
+        second: samples.second.start_time,
+        third: samples.third.start_time,
+        fourth: samples.fourth.start_time,
+    };
 
     CameraSample {
         position: interpolate_position(samples, times, sample_time),
@@ -290,14 +245,14 @@ fn interpolate_sample(samples: [&EditCameraKeyframe; 4], sample_time: f64) -> Ca
         )
         .max(0.0),
         filter_color: interpolate_filter_color(samples, times, sample_time),
-        current: samples[1].clone(),
+        current: samples.second.clone(),
     }
 }
 
 /// Interpolates the authored RGB filter tint across four camera samples.
 fn interpolate_filter_color(
-    samples: [&EditCameraKeyframe; 4],
-    times: [f64; 4],
+    samples: &CameraWindow<'_>,
+    times: SplineTimes,
     sample_time: f64,
 ) -> CutsceneFilterColor {
     let component = |field: fn(&EditCameraKeyframe) -> f64| {
@@ -316,7 +271,7 @@ fn resolve_sample_pose(
     sample: &mut CameraSample,
     task_positions: &HashMap<i32, RawPosition>,
     initial_positions: &HashMap<i32, RawPosition>,
-) -> (WorldVector, WorldVector) {
+) -> CutsceneBasis {
     if sample.current.link_task_id >= 0
         && let (Some(initial), Some(updated)) = (
             initial_positions.get(&sample.current.link_task_id),
@@ -329,9 +284,9 @@ fn resolve_sample_pose(
             initial
         };
 
-        sample.position[0] += linked.x - initial.x;
-        sample.position[1] += linked.y - initial.y;
-        sample.position[2] += linked.z - initial.z;
+        sample.position.x += linked.x - initial.x;
+        sample.position.y += linked.y - initial.y;
+        sample.position.z += linked.z - initial.z;
     }
 
     let target = if sample.current.update_target_continuously {
@@ -339,18 +294,14 @@ fn resolve_sample_pose(
     } else {
         initial_positions.get(&sample.current.target_task_id)
     };
-    let (forward_raw, up_raw) = if sample.current.target_task_id >= 0
+
+    if sample.current.target_task_id >= 0
         && let Some(target) = target
     {
-        look_at_forward_up(sample.position, position_triple(*target))
+        look_at_basis(sample.position, *target)
     } else {
-        euler_forward_up(sample.alpha, sample.beta, sample.gamma)
-    };
-
-    (
-        raw_direction_to_engine(forward_raw),
-        raw_direction_to_engine(up_raw),
-    )
+        euler_basis(sample.alpha, sample.beta, sample.gamma)
+    }
 }
 
 /// Samples one active cutscene camera pose at its current playback time.
@@ -367,14 +318,14 @@ pub(super) fn sample_camera_pose(
     }
 
     let sample_time = playback_seconds.max(0.0);
-    let (camera_keyframe_index, samples) = select_samples(&timeline.cameras, sample_time);
-    let mut sample = interpolate_sample(samples, sample_time);
-    let (forward, up) = resolve_sample_pose(&mut sample, task_positions, initial_positions);
+    let selected = select_samples(&timeline.cameras, sample_time);
+    let mut sample = interpolate_sample(&selected.samples, sample_time);
+    let basis = resolve_sample_pose(&mut sample, task_positions, initial_positions);
 
     Some(CutsceneCameraPose {
         position: raw_to_local(sample.position, origin_engine),
-        forward,
-        up,
+        forward: basis.forward,
+        up: basis.up,
         fov_scale: sample.fov.max(0.01),
         viewport_height_factor: viewport_height_factor(timeline, sample_time),
         filter_mode: sample.current.filter_mode,
@@ -383,7 +334,7 @@ pub(super) fn sample_camera_pose(
         filter_mode_number,
         camera_shake: sample.camera_shake,
         playback_seconds: sample_time,
-        camera_keyframe_index,
+        camera_keyframe_index: selected.index,
     })
 }
 

@@ -12,6 +12,36 @@ use super::output::OUTPUT_SAMPLE_RATE;
 /// Maximum mixed frames generated for one game update.
 pub(crate) const MAX_MIX_FRAMES: usize = 4_410;
 
+/// One decoded stereo PCM frame read from a host output sample.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct StereoSample {
+    /// Left-channel signed 16-bit PCM value at the host output sample rate.
+    left: i16,
+
+    /// Right-channel signed 16-bit PCM value at the host output sample rate.
+    right: i16,
+}
+
+/// One mixed stereo output frame before conversion to signed 16-bit PCM.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct StereoFrame {
+    /// Left-channel mixed sample before conversion to signed 16-bit PCM.
+    left: f32,
+
+    /// Right-channel mixed sample before conversion to signed 16-bit PCM.
+    right: f32,
+}
+
+/// Left and right linear channel gains applied to one spatial voice frame.
+#[derive(Debug, Clone, Copy)]
+struct StereoGain {
+    /// Linear multiplier applied to the left-channel sample.
+    left: f32,
+
+    /// Linear multiplier applied to the right-channel sample.
+    right: f32,
+}
+
 /// Decoded stereo sample resampled to the host output format.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct DecodedSample {
@@ -90,12 +120,15 @@ impl DecodedSample {
     }
 
     /// Returns one stereo frame sample or zeros past the end.
-    fn sample(&self, frame: usize) -> (i16, i16) {
+    fn sample(&self, frame: usize) -> StereoSample {
         if frame * 2 + 1 >= self.pcm.len() {
-            return (0, 0);
+            return StereoSample { left: 0, right: 0 };
         }
 
-        (self.pcm[frame * 2], self.pcm[frame * 2 + 1])
+        StereoSample {
+            left: self.pcm[frame * 2],
+            right: self.pcm[frame * 2 + 1],
+        }
     }
 }
 
@@ -177,22 +210,31 @@ impl HostVoice {
         listener: WorldVector,
         listener_right: WorldVector,
         sfx_volume: f32,
-    ) -> (f32, f32) {
+    ) -> StereoFrame {
         if self.finished {
-            return (0.0, 0.0);
+            return StereoFrame {
+                left: 0.0,
+                right: 0.0,
+            };
         }
 
         let Some(sample) = self.sample.as_ref() else {
             self.finished = true;
 
-            return (0.0, 0.0);
+            return StereoFrame {
+                left: 0.0,
+                right: 0.0,
+            };
         };
         let total_frames = sample.frames();
 
         if total_frames == 0 {
             self.finished = true;
 
-            return (0.0, 0.0);
+            return StereoFrame {
+                left: 0.0,
+                right: 0.0,
+            };
         }
 
         if self.cursor >= total_frames {
@@ -201,27 +243,33 @@ impl HostVoice {
             } else {
                 self.finished = true;
 
-                return (0.0, 0.0);
+                return StereoFrame {
+                    left: 0.0,
+                    right: 0.0,
+                };
             }
         }
 
         if !self.within_limit(self.cursor) {
             self.finished = true;
 
-            return (0.0, 0.0);
+            return StereoFrame {
+                left: 0.0,
+                right: 0.0,
+            };
         }
 
-        let (left, right) = sample.sample(self.cursor);
-        let (left_gain, right_gain) = self
+        let sample = sample.sample(self.cursor);
+        let gain = self
             .gain
             .channel_gains(listener, listener_right, sfx_volume);
 
         self.cursor += 1;
 
-        (
-            f32::from(left) / 32768.0 * left_gain,
-            f32::from(right) / 32768.0 * right_gain,
-        )
+        StereoFrame {
+            left: f32::from(sample.left) / 32768.0 * gain.left,
+            right: f32::from(sample.right) / 32768.0 * gain.right,
+        }
     }
 
     /// Reports whether the frame cursor remains within the authored duration.
@@ -249,11 +297,14 @@ impl VoiceGain {
         listener: WorldVector,
         listener_right: WorldVector,
         sfx_volume: f32,
-    ) -> (f32, f32) {
+    ) -> StereoGain {
         let base = self.volume.clamp(0.0, 1.0) * sfx_volume;
 
         if self.relative {
-            return (base, base);
+            return StereoGain {
+                left: base,
+                right: base,
+            };
         }
 
         let delta = self.position.minus(listener);
@@ -264,7 +315,10 @@ impl VoiceGain {
         let left = if pan > 0.0 { 1.0 - pan } else { 1.0 };
         let right = if pan < 0.0 { 1.0 + pan } else { 1.0 };
 
-        (gain * left, gain * right)
+        StereoGain {
+            left: gain * left,
+            right: gain * right,
+        }
     }
 }
 
@@ -280,29 +334,35 @@ pub(crate) struct MusicVoice {
 
 impl MusicVoice {
     /// Advances one stereo music frame when enabled, looping at sample end.
-    pub(crate) fn next_frame(&mut self, gain: Option<f32>) -> (f32, f32) {
+    pub(crate) fn next_frame(&mut self, gain: Option<f32>) -> StereoFrame {
         let Some(gain) = gain else {
-            return (0.0, 0.0);
+            return StereoFrame {
+                left: 0.0,
+                right: 0.0,
+            };
         };
 
         let total_frames = self.sample.frames();
 
         if total_frames == 0 {
-            return (0.0, 0.0);
+            return StereoFrame {
+                left: 0.0,
+                right: 0.0,
+            };
         }
 
         if self.cursor >= total_frames {
             self.cursor = 0;
         }
 
-        let (left, right) = self.sample.sample(self.cursor);
+        let sample = self.sample.sample(self.cursor);
 
         self.cursor += 1;
 
-        (
-            f32::from(left) / 32768.0 * gain,
-            f32::from(right) / 32768.0 * gain,
-        )
+        StereoFrame {
+            left: f32::from(sample.left) / 32768.0 * gain,
+            right: f32::from(sample.right) / 32768.0 * gain,
+        }
     }
 }
 
@@ -324,17 +384,17 @@ pub(crate) fn mix_chunk(
         let mut right = 0.0_f32;
 
         for voice in &mut *voices {
-            let (voice_left, voice_right) = voice.next_frame(listener, listener_right, sfx_volume);
+            let frame = voice.next_frame(listener, listener_right, sfx_volume);
 
-            left += voice_left;
-            right += voice_right;
+            left += frame.left;
+            right += frame.right;
         }
 
         if let Some(music) = music.as_deref_mut() {
-            let (music_left, music_right) = music.next_frame(music_gain);
+            let frame = music.next_frame(music_gain);
 
-            left += music_left;
-            right += music_right;
+            left += frame.left;
+            right += frame.right;
         }
 
         output[frame * 2] = to_i16(f64::from(left));

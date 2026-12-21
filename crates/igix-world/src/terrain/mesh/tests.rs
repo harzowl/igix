@@ -3,8 +3,8 @@ use igix_formats_terrain::TerrainVertex;
 
 use super::decode::morph_weight;
 use super::groups::{TerrainLayer, mask_mode_for, uv_axis_mode};
-use super::orient_triangle;
 use super::references::resolve_references;
+use super::{CellTriangle, orient_triangle};
 use crate::terrain::source::{GeometryBlockData, GeometryTriangle};
 
 /// Retail default scene grid size used to evaluate morph weights.
@@ -163,15 +163,9 @@ fn coarse_group_b_collapse_keeps_two_consistent_cell_triangles() {
     let mut areas = Vec::new();
 
     for triangle in &block.triangles {
-        let oriented = orient_triangle(
-            4,
-            [
-                usize::from(triangle.first),
-                usize::from(triangle.second),
-                usize::from(triangle.third),
-            ],
-        );
-        let mapped = oriented.map(|index| references[index].unwrap_or(index));
+        let oriented = orient_triangle(4, CellTriangle::from(triangle));
+        let mapped = [oriented.first, oriented.second, oriented.third]
+            .map(|index| references[index].unwrap_or(index));
         let first = corners[mapped[0]];
         let second = corners[mapped[1]];
         let third = corners[mapped[2]];
@@ -236,8 +230,19 @@ fn reference_block() -> GeometryBlockData {
 
 #[test]
 fn reflected_cell_orientations_reverse_source_winding() {
-    assert_eq!(orient_triangle(0, [0, 1, 2]), [0, 1, 2]);
-    assert_eq!(orient_triangle(3, [0, 1, 2]), [0, 1, 2]);
-    assert_eq!(orient_triangle(4, [0, 1, 2]), [0, 2, 1]);
-    assert_eq!(orient_triangle(7, [0, 1, 2]), [0, 2, 1]);
+    let triangle = CellTriangle {
+        first: 0,
+        second: 1,
+        third: 2,
+    };
+    let reversed = CellTriangle {
+        first: 0,
+        second: 2,
+        third: 1,
+    };
+
+    assert_eq!(orient_triangle(0, triangle), triangle);
+    assert_eq!(orient_triangle(3, triangle), triangle);
+    assert_eq!(orient_triangle(4, triangle), reversed);
+    assert_eq!(orient_triangle(7, triangle), reversed);
 }

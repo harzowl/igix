@@ -176,7 +176,7 @@ impl TaskState for Recorder {
             let child = Recorder::new(&child_name, &self.log);
             let id = context.create_child(type_id, None, Box::new(child))?;
 
-            self.log.borrow_mut().push(format!("child={}", id.0));
+            self.log.borrow_mut().push(format!("child={}", id.raw));
         }
 
         if let Some((delay, priority, target, slot)) = self.schedule_child_event {
@@ -212,7 +212,7 @@ impl TaskState for Recorder {
     ) -> Result<(), TaskError> {
         self.log
             .borrow_mut()
-            .push(format!("event:{}:{}:{:?}", self.name, slot.0, payload));
+            .push(format!("event:{}:{}:{:?}", self.name, slot.raw, payload));
 
         Ok(())
     }
@@ -236,7 +236,9 @@ fn register_hierarchy(runtime: &mut TaskRuntime) -> (TaskTypeId, TaskTypeId) {
     let derived = runtime
         .register_type("Derived", Some(base))
         .expect("derived type");
-    runtime.subscribe(base, EventSlot(1)).expect("subscribe");
+    runtime
+        .subscribe(base, EventSlot { raw: 1 })
+        .expect("subscribe");
 
     (base, derived)
 }
@@ -266,8 +268,8 @@ fn task_registry_inheritance_and_hierarchy_work() {
     let (mut runtime, root, child, log, base, derived) = child_runtime();
 
     assert!(runtime.is_derived_from(derived, base));
-    assert!(runtime.type_accepts_event(derived, EventSlot(1)));
-    assert!(!runtime.type_accepts_event(derived, EventSlot(2)));
+    assert!(runtime.type_accepts_event(derived, EventSlot { raw: 1 }));
+    assert!(!runtime.type_accepts_event(derived, EventSlot { raw: 2 }));
     assert_eq!(runtime.type_name(derived), Some("Derived"));
     assert_eq!(runtime.task_by_script_id(42), Some(root));
     assert_eq!(runtime.owner(child), Some(root));
@@ -306,7 +308,7 @@ fn task_events_updates_and_destruction_follow_order() {
     runtime.send_event(
         0,
         EventTarget::Task { id: child },
-        EventSlot(1),
+        EventSlot { raw: 1 },
         EventPayload::Int { value: 5 },
     );
     runtime.step().expect("step");
@@ -336,41 +338,20 @@ fn task_events_updates_and_destruction_follow_order() {
 fn timer_events_are_ordered_by_due_tick_priority_and_sequence() {
     let mut runtime = TaskRuntime::new();
     let type_id = runtime.register_type("Test", None).expect("type");
-    runtime.subscribe(type_id, EventSlot(1)).expect("subscribe");
+    let slot = EventSlot { raw: 1 };
+
+    runtime.subscribe(type_id, slot).expect("subscribe");
 
     let log = Rc::new(RefCell::new(Vec::new()));
     let target = runtime
         .create_task(type_id, None, None, Box::new(Recorder::new("task", &log)))
         .expect("task");
+    let event_target = EventTarget::Task { id: target };
 
-    runtime.schedule_event(
-        2,
-        0,
-        EventTarget::Task { id: target },
-        EventSlot(1),
-        EventPayload::Int { value: 1 },
-    );
-    runtime.schedule_event(
-        1,
-        5,
-        EventTarget::Task { id: target },
-        EventSlot(1),
-        EventPayload::Int { value: 2 },
-    );
-    runtime.schedule_event(
-        1,
-        1,
-        EventTarget::Task { id: target },
-        EventSlot(1),
-        EventPayload::Int { value: 3 },
-    );
-    runtime.schedule_event(
-        1,
-        5,
-        EventTarget::Task { id: target },
-        EventSlot(1),
-        EventPayload::Int { value: 4 },
-    );
+    runtime.schedule_event(2, 0, event_target, slot, EventPayload::Int { value: 1 });
+    runtime.schedule_event(1, 5, event_target, slot, EventPayload::Int { value: 2 });
+    runtime.schedule_event(1, 1, event_target, slot, EventPayload::Int { value: 3 });
+    runtime.schedule_event(1, 5, event_target, slot, EventPayload::Int { value: 4 });
 
     runtime.step().expect("tick 1");
     runtime.step().expect("tick 2");

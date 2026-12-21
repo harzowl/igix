@@ -15,9 +15,9 @@ pub use terrain::{
     build_bitmap_grid, build_height_grid, build_lightmap_file, build_terrain_control,
     build_terrain_geometry,
 };
-pub use texture::{build_loop_v11_argb, build_loop_v11_rgb555, build_terrain_atlas};
+pub use texture::{FixtureBgra8, build_loop_v11_argb, build_loop_v11_rgb555, build_terrain_atlas};
 
-use crate::build_ilff_archive;
+use crate::{IlffArchiveEntry, build_ilff_archive};
 
 /// Logical path of the synthetic level model archive.
 pub const MODEL_PATH: &str = "missions/location0/level1/models/level1.res";
@@ -54,70 +54,112 @@ pub(super) fn put_be32(target: &mut Vec<u8>, value: u32) {
     target.extend_from_slice(&value.to_be_bytes());
 }
 
+/// One logical fixture path paired with its synthetic file contents.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FixtureFile {
+    /// Logical path relative to the data root.
+    pub path: String,
+
+    /// Synthetic file bytes written at the logical path.
+    pub bytes: Vec<u8>,
+}
+
+impl FixtureFile {
+    /// Creates one fixture file from its logical path and contents.
+    #[must_use]
+    pub fn new(path: impl Into<String>, bytes: Vec<u8>) -> Self {
+        Self {
+            path: path.into(),
+            bytes,
+        }
+    }
+}
+
 /// Builds the complete synthetic data-root file map for world tests.
 ///
 /// The archive, mapping, texture and terrain fixtures together form a valid
 /// static level1-shaped data root with one shared model and one terrain cell.
 #[must_use]
-pub fn synthetic_world_files() -> Vec<(String, Vec<u8>)> {
+pub fn synthetic_world_files() -> Vec<FixtureFile> {
     let model = build_rigid_model();
     let texture = build_loop_v11_rgb555(2, 2);
-    let model_archive = build_ilff_archive(&[("LOCAL:models/prop.mef", b"BODY", &model)]);
-    let texture_archive = build_ilff_archive(&[("LOCAL:textures/tex_a.tex", b"BODY", &texture)]);
+    let model_archive = build_ilff_archive(&[IlffArchiveEntry::new(
+        "LOCAL:models/prop.mef",
+        b"BODY",
+        &model,
+    )]);
+    let texture_archive = build_ilff_archive(&[IlffArchiveEntry::new(
+        "LOCAL:textures/tex_a.tex",
+        b"BODY",
+        &texture,
+    )]);
     let level_mtp = build_mtp_package("prop", &["tex_a"]);
     let common_mtp = build_mtp_package("prop", &["tex_missing"]);
-    let sky_texture = build_loop_v11_argb(1, 1, [10, 20, 30, 128]);
-    let mut files = Vec::new();
+    let sky_texture = build_loop_v11_argb(
+        1,
+        1,
+        FixtureBgra8 {
+            blue: 10,
+            green: 20,
+            red: 30,
+            alpha: 128,
+        },
+    );
+    let mut files = vec![
+        FixtureFile::new(MODEL_PATH, model_archive),
+        FixtureFile::new(TEXTURE_PATH, texture_archive),
+        FixtureFile::new(COMMON_MODEL_PATH, build_ilff_archive(&[])),
+        FixtureFile::new(COMMON_TEXTURE_PATH, build_ilff_archive(&[])),
+        FixtureFile::new("missions/location0/level1/level1.mtp", level_mtp),
+        FixtureFile::new("missions/location0/common/location0.mtp", common_mtp),
+        FixtureFile::new(SKY_TEXTURE_PATH, sky_texture),
+    ];
 
-    for (path, bytes) in [
-        (MODEL_PATH, model_archive),
-        (TEXTURE_PATH, texture_archive),
-        (COMMON_MODEL_PATH, build_ilff_archive(&[])),
-        (COMMON_TEXTURE_PATH, build_ilff_archive(&[])),
-        ("missions/location0/level1/level1.mtp", level_mtp),
-        ("missions/location0/common/location0.mtp", common_mtp),
-        (SKY_TEXTURE_PATH, sky_texture),
-        (
-            "missions/location0/level1/terrain/terrain.ctr",
-            build_terrain_control(),
-        ),
-        (
-            "missions/location0/level1/terrain/terrain.cmd",
-            build_terrain_geometry(),
-        ),
-        (
-            "missions/location0/level1/terrain/terrain.bit",
-            build_bitmap_grid(),
-        ),
-        (
-            "missions/location0/level1/terrain/terrain.hmp",
-            build_height_grid(),
-        ),
-        (
-            "missions/location0/level1/terrain/terrain.lmp",
-            build_lightmap_file(),
-        ),
-        (
-            "missions/location0/level1/terrain/terrain.tex",
-            build_terrain_atlas(),
-        ),
-    ] {
-        files.push((path.to_owned(), bytes));
-    }
+    files.extend(terrain_fixture_files());
 
     files
 }
 
+/// Builds the synthetic terrain file fixtures referenced by the world tests.
+fn terrain_fixture_files() -> Vec<FixtureFile> {
+    vec![
+        FixtureFile::new(
+            "missions/location0/level1/terrain/terrain.ctr",
+            build_terrain_control(),
+        ),
+        FixtureFile::new(
+            "missions/location0/level1/terrain/terrain.cmd",
+            build_terrain_geometry(),
+        ),
+        FixtureFile::new(
+            "missions/location0/level1/terrain/terrain.bit",
+            build_bitmap_grid(),
+        ),
+        FixtureFile::new(
+            "missions/location0/level1/terrain/terrain.hmp",
+            build_height_grid(),
+        ),
+        FixtureFile::new(
+            "missions/location0/level1/terrain/terrain.lmp",
+            build_lightmap_file(),
+        ),
+        FixtureFile::new(
+            "missions/location0/level1/terrain/terrain.tex",
+            build_terrain_atlas(),
+        ),
+    ]
+}
+
 /// Replaces one fixture file by logical path or appends it when absent.
-pub fn replace_file(files: &mut Vec<(String, Vec<u8>)>, path: &str, bytes: Vec<u8>) {
-    if let Some((_, existing)) = files.iter_mut().find(|(name, _)| name == path) {
-        *existing = bytes;
+pub fn replace_file(files: &mut Vec<FixtureFile>, path: &str, bytes: Vec<u8>) {
+    if let Some(existing) = files.iter_mut().find(|file| file.path == path) {
+        existing.bytes = bytes;
     } else {
-        files.push((path.to_owned(), bytes));
+        files.push(FixtureFile::new(path, bytes));
     }
 }
 
 /// Removes one fixture file by logical path when present.
-pub fn remove_file(files: &mut Vec<(String, Vec<u8>)>, path: &str) {
-    files.retain(|(name, _)| name != path);
+pub fn remove_file(files: &mut Vec<FixtureFile>, path: &str) {
+    files.retain(|file| file.path != path);
 }

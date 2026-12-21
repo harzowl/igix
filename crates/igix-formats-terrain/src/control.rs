@@ -18,17 +18,70 @@ const ACTIVE_MASK_OFFSET: usize = 24;
 /// Offset of the geometry byte offset word inside a cell record.
 const GEOMETRY_OFFSET_OFFSET: usize = 28;
 
+/// Child cell index and rotation byte stored for one spatial terrain slot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct TerrainSlot {
+    /// Child cell index stored at the slot's two-byte field from cell offset zero.
+    pub child: u16,
+
+    /// Raw rotation byte stored at the slot's byte from cell offset sixteen.
+    pub rotation: u8,
+}
+
+/// Eight spatial child and rotation records decoded from one control cell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TerrainSlots {
+    /// Child and rotation stored for spatial slot zero.
+    first: TerrainSlot,
+
+    /// Child and rotation stored for spatial slot one.
+    second: TerrainSlot,
+
+    /// Child and rotation stored for spatial slot two.
+    third: TerrainSlot,
+
+    /// Child and rotation stored for spatial slot three.
+    fourth: TerrainSlot,
+
+    /// Child and rotation stored for spatial slot four.
+    fifth: TerrainSlot,
+
+    /// Child and rotation stored for spatial slot five.
+    sixth: TerrainSlot,
+
+    /// Child and rotation stored for spatial slot six.
+    seventh: TerrainSlot,
+
+    /// Child and rotation stored for spatial slot seven.
+    eighth: TerrainSlot,
+}
+
+impl TerrainSlots {
+    /// Returns the child and rotation record for a spatial slot when in range.
+    #[must_use]
+    pub fn get(&self, slot: usize) -> Option<TerrainSlot> {
+        match slot {
+            0 => Some(self.first),
+            1 => Some(self.second),
+            2 => Some(self.third),
+            3 => Some(self.fourth),
+            4 => Some(self.fifth),
+            5 => Some(self.sixth),
+            6 => Some(self.seventh),
+            7 => Some(self.eighth),
+            _ => None,
+        }
+    }
+}
+
 /// One 32-byte terrain control cell preserving its original bytes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TerrainCell<'a> {
     /// Original 32 record bytes including undocumented padding and inactive fields.
     raw: &'a [u8],
 
-    /// Eight stored child cell indices for spatial slots.
-    children: [u16; 8],
-
-    /// Eight raw rotation bytes; inactive slots may store sentinel values.
-    rotations: [u8; 8],
+    /// Eight stored child and rotation records for spatial slots.
+    slots: TerrainSlots,
 
     /// Bit mask selecting which child slots are active.
     active_mask: u8,
@@ -44,16 +97,10 @@ impl<'a> TerrainCell<'a> {
         self.raw
     }
 
-    /// Returns the eight stored child indices indexed by slot.
+    /// Returns the child and rotation record for one spatial slot when in range.
     #[must_use]
-    pub fn children(&self) -> &[u16; 8] {
-        &self.children
-    }
-
-    /// Returns the eight raw rotation bytes indexed by slot.
-    #[must_use]
-    pub fn rotations(&self) -> &[u8; 8] {
-        &self.rotations
+    pub fn slot(&self, slot: usize) -> Option<TerrainSlot> {
+        self.slots.get(slot)
     }
 
     /// Returns the active-child bit mask byte.
@@ -156,17 +203,7 @@ fn parse_cell<'a>(
 ) -> Result<TerrainCell<'a>, TerrainError> {
     let base = index * CELL_SIZE;
     let raw = &bytes[base..base + CELL_SIZE];
-    let mut children = [0_u16; 8];
-    let mut rotations = [0_u8; 8];
-
-    for slot in 0..8 {
-        let child_offset = base + CHILDREN_OFFSET + slot * 2;
-        let rotation_offset = base + ROTATIONS_OFFSET + slot;
-
-        children[slot] = u16::from_le_bytes([bytes[child_offset], bytes[child_offset + 1]]);
-        rotations[slot] = bytes[rotation_offset];
-    }
-
+    let slots = decode_slots(bytes, base);
     let active_mask = bytes[base + ACTIVE_MASK_OFFSET];
     let geometry_offset = u32::from_le_bytes([
         bytes[base + GEOMETRY_OFFSET_OFFSET],
@@ -176,23 +213,49 @@ fn parse_cell<'a>(
     ]);
 
     for slot in 0..8 {
+        let entry = slots.get(slot).unwrap_or_default();
+
         validate_active_slot(
             base,
             cell_count,
             active_mask,
             slot,
-            children[slot],
-            rotations[slot],
+            entry.child,
+            entry.rotation,
         )?;
     }
 
     Ok(TerrainCell {
         raw,
-        children,
-        rotations,
+        slots,
         active_mask,
         geometry_offset,
     })
+}
+
+/// Decodes all eight child and rotation records from one cell record.
+fn decode_slots(bytes: &[u8], base: usize) -> TerrainSlots {
+    TerrainSlots {
+        first: decode_slot(bytes, base, 0),
+        second: decode_slot(bytes, base, 1),
+        third: decode_slot(bytes, base, 2),
+        fourth: decode_slot(bytes, base, 3),
+        fifth: decode_slot(bytes, base, 4),
+        sixth: decode_slot(bytes, base, 5),
+        seventh: decode_slot(bytes, base, 6),
+        eighth: decode_slot(bytes, base, 7),
+    }
+}
+
+/// Decodes the child index and rotation byte for one spatial slot.
+fn decode_slot(bytes: &[u8], base: usize, slot: usize) -> TerrainSlot {
+    let child_offset = base + CHILDREN_OFFSET + slot * 2;
+    let rotation_offset = base + ROTATIONS_OFFSET + slot;
+
+    TerrainSlot {
+        child: u16::from_le_bytes([bytes[child_offset], bytes[child_offset + 1]]),
+        rotation: bytes[rotation_offset],
+    }
 }
 
 /// Validates child bounds and rotation range for one active slot bit.

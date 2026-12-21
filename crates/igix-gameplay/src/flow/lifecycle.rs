@@ -71,12 +71,21 @@ pub(super) fn ancestor_container_indices(
         .collect()
 }
 
+/// Per-raw-task container flow indices and gated member records.
+pub(super) struct ContainerAncestry {
+    /// Flow task indices of ancestor containers keyed by raw task index.
+    pub(super) by_raw: Vec<Vec<usize>>,
+
+    /// Tasks gated by at least one ancestor `ConditionalContainer`.
+    pub(super) members: Vec<ContainerMember>,
+}
+
 /// Builds per-raw-task ancestor container flow indices and gated member records.
 pub(super) fn container_ancestry(
     tree: &TaskTree,
     mission: &MissionData,
     raw_to_task: &HashMap<usize, usize>,
-) -> (Vec<Vec<usize>>, Vec<ContainerMember>) {
+) -> ContainerAncestry {
     let mut by_raw = vec![Vec::new(); mission.raw_tasks.len()];
     let mut members = Vec::new();
 
@@ -96,5 +105,5 @@ pub(super) fn container_ancestry(
         *slot = containers;
     }
 
-    (by_raw, members)
+    ContainerAncestry { by_raw, members }
 }

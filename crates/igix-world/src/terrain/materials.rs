@@ -70,13 +70,18 @@ pub(crate) fn build_materials(
     heights: Option<&HeightGrid<'_>>,
     terrain_texture_count: usize,
 ) -> Result<MaterialSetup, WorldError> {
-    let (tile_maps, materials) = validate_tables(mission, terrain_texture_count)?;
+    let tables = validate_tables(mission, terrain_texture_count)?;
+    let materials = tables.materials;
+    let tile_maps = tables.tile_maps;
     let mut modifiers = Vec::with_capacity(mission.texture_modifiers.len());
 
     for (task_index, task) in mission.texture_modifiers.iter().enumerate() {
-        let (placement, sampler) = build_modifier(task_index, task, bitmaps, &materials)?;
+        let built = build_modifier(task_index, task, bitmaps, &materials)?;
 
-        modifiers.push(ModifierEntry { placement, sampler });
+        modifiers.push(ModifierEntry {
+            placement: built.placement,
+            sampler: built.sampler,
+        });
     }
 
     let height_maps = build_heightmaps(&mission.height_maps, heights)?;
@@ -114,21 +119,41 @@ fn build_heightmaps(
     Ok(placements)
 }
 
+/// Public modifier placement paired with its internal sampler.
+struct BuiltModifier {
+    /// Snapped modifier placement projected into the terrain scene.
+    placement: TerrainModifierPlacement,
+
+    /// Internal sampler evaluated for vertex material selection.
+    sampler: ModifierSampler,
+}
+
+/// Validated grid table slot paired with its borrowed entry record.
+struct GridSlot<'a> {
+    /// Index of the entry within the bitmap or height table.
+    index: usize,
+
+    /// Borrowed grid entry describing the selected slot.
+    entry: GridEntry<'a>,
+}
+
 /// Validates and snaps one texture modifier task into public and internal forms.
 fn build_modifier(
     task_index: usize,
     task: &igix_mission::TextureModifier,
     bitmaps: &BitmapGrid<'_>,
     materials: &[TerrainMaterial],
-) -> Result<(TerrainModifierPlacement, ModifierSampler), WorldError> {
+) -> Result<BuiltModifier, WorldError> {
     let level = validate_level(task.level)?;
-    let (bitmap_index, entry) = validate_grid_entry(
+    let slot = validate_grid_entry(
         bitmaps.entries(),
         task.bitmap_id,
         task.size,
         "terrain/terrain.bit",
         "bitmap slot",
     )?;
+    let bitmap_index = slot.index;
+    let entry = slot.entry;
     let material_index = task.material_index;
 
     if !materials
@@ -141,7 +166,7 @@ fn build_modifier(
         ));
     }
 
-    let (origin, grid_scale) = snapped_grid(
+    let grid = snapped_grid(
         task.position.x,
         task.position.y,
         task.position.z,
@@ -150,6 +175,8 @@ fn build_modifier(
         "TextureModifier",
         true,
     )?;
+    let origin = grid.origin_raw;
+    let grid_scale = grid.grid_scale;
     let placement = TerrainModifierPlacement {
         task_index,
         material_index,
@@ -168,7 +195,7 @@ fn build_modifier(
         scale: grid_scale,
     };
 
-    Ok((placement, sampler))
+    Ok(BuiltModifier { placement, sampler })
 }
 
 /// Validates and snaps one heightmap task into a public placement record.
@@ -178,14 +205,15 @@ fn build_heightmap(
     heights: &HeightGrid<'_>,
 ) -> Result<TerrainHeightMapPlacement, WorldError> {
     let level = validate_level(task.level)?;
-    let (_, entry) = validate_grid_entry(
+    let entry = validate_grid_entry(
         heights.entries(),
         task.bitmap_id,
         task.size,
         "terrain/terrain.hmp",
         "height slot",
-    )?;
-    let (origin, grid_scale) = snapped_grid(
+    )?
+    .entry;
+    let grid = snapped_grid(
         task.position.x,
         task.position.y,
         task.position.z,
@@ -200,8 +228,8 @@ fn build_heightmap(
         level,
         bitmap_id: task.bitmap_id,
         grid_count: entry.count(),
-        origin_raw: origin,
-        grid_scale,
+        origin_raw: grid.origin_raw,
+        grid_scale: grid.grid_scale,
         normal_smooth: task.normal_smooth,
         blur_smooth: task.blur_smooth,
     })
@@ -214,7 +242,7 @@ fn validate_grid_entry<'a>(
     size: i32,
     source: &str,
     label: &str,
-) -> Result<(usize, GridEntry<'a>), WorldError> {
+) -> Result<GridSlot<'a>, WorldError> {
     let index = validate_bitmap_id(bitmap_id)?;
     let entry = entries
         .get(index)
@@ -232,7 +260,7 @@ fn validate_grid_entry<'a>(
         ));
     }
 
-    Ok((index, entry))
+    Ok(GridSlot { index, entry })
 }
 
 /// Samples terrain modifiers in reverse registration order with single-cell masks.
@@ -300,6 +328,15 @@ fn validate_bitmap_id(bitmap_id: i32) -> Result<usize, WorldError> {
         })
 }
 
+/// Snapped raw grid origin paired with its index scale.
+struct SnappedGrid {
+    /// Snapped raw grid origin used as the modifier or heightmap anchor.
+    origin_raw: RawPosition,
+
+    /// Raw-space scale mapping offsets to grid indices.
+    grid_scale: f64,
+}
+
 /// Computes snapped origin and index scale for a modifier or heightmap grid.
 fn snapped_grid(
     x: f32,
@@ -309,7 +346,7 @@ fn snapped_grid(
     count: u32,
     context: &str,
     apply_count_factor: bool,
-) -> Result<(RawPosition, f64), WorldError> {
+) -> Result<SnappedGrid, WorldError> {
     if !x.is_finite() || !y.is_finite() || !z.is_finite() {
         return Err(WorldError::terrain(context, "grid position must be finite"));
     }
@@ -330,9 +367,9 @@ fn snapped_grid(
     let double_tile = cell_size * 2;
     let snapped = snap_axis(x, y, z, double_tile);
     let origin = RawPosition {
-        x: snapped.0 as f64,
-        y: snapped.1 as f64,
-        z: snapped.2 as f64,
+        x: snapped.x as f64,
+        y: snapped.y as f64,
+        z: snapped.z as f64,
     };
     let base_scale = 1.0 / (1_u64 << shift) as f64;
     let scale = if apply_count_factor {
@@ -341,7 +378,10 @@ fn snapped_grid(
         base_scale
     };
 
-    Ok((origin, scale))
+    Ok(SnappedGrid {
+        origin_raw: origin,
+        grid_scale: scale,
+    })
 }
 
 /// Computes the recovered variant exponent from a power-of-two grid count.
@@ -362,10 +402,26 @@ fn grid_variant(count: u32) -> Result<u8, WorldError> {
     Ok((log2 - 1).max(2))
 }
 
+/// Three raw coordinates rounded and masked onto a centered tile grid.
+struct SnappedCoordinates {
+    /// Snapped raw X coordinate.
+    x: i64,
+
+    /// Snapped raw Y coordinate.
+    y: i64,
+
+    /// Snapped raw Z coordinate.
+    z: i64,
+}
+
 /// Rounds and masks three raw coordinates onto a centered 2x2 tile grid.
-fn snap_axis(x: f32, y: f32, z: f32, double_tile: i64) -> (i64, i64, i64) {
+fn snap_axis(x: f32, y: f32, z: f32, double_tile: i64) -> SnappedCoordinates {
     let mask = -double_tile;
     let snap = |value: f32| -> i64 { round_half_away(f64::from(value)) & mask };
 
-    (snap(x), snap(y), snap(z))
+    SnappedCoordinates {
+        x: snap(x),
+        y: snap(y),
+        z: snap(z),
+    }
 }

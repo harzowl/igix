@@ -15,17 +15,16 @@ pub(crate) fn assemble_stats(
     sky: &SkyScene,
     object_lightmap_texture_count: usize,
 ) -> WorldStats {
-    let (static_object_count, spline_segment_count, wire_count) =
-        crate::static_objects::placement_kind_counts(models);
+    let placement_counts = crate::static_objects::placement_kind_counts(models);
 
     WorldStats {
         raw_task_count: mission.raw_tasks.len(),
         building_count: mission.buildings.len(),
         rigid_object_count: mission.rigid_objects.len(),
         door_count: mission.doors.len(),
-        static_object_count,
-        spline_segment_count,
-        wire_count,
+        static_object_count: placement_counts.static_objects,
+        spline_segment_count: placement_counts.spline_segments,
+        wire_count: placement_counts.wires,
         static_placement_count: mission.buildings.len()
             + mission.rigid_objects.len()
             + mission.doors.len(),

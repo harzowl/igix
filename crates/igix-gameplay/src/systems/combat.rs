@@ -92,6 +92,31 @@ pub struct Combatant {
     pub dead: bool,
 }
 
+/// One actor hit sphere tested by ray-based hitscan queries.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ActorTarget {
+    /// Combatant state applied when this actor is hit.
+    pub combatant: Combatant,
+
+    /// Actor sphere centre in gameplay world coordinates.
+    pub center: WorldVector,
+
+    /// Actor hit sphere radius in metres.
+    pub radius: f64,
+}
+
+/// Nearest actor-sourced hit resolved along one hitscan ray.
+struct NearestActorHit {
+    /// Ray projection distance to the actor sphere in metres.
+    distance: f64,
+
+    /// Stable actor id of the intersected target.
+    target_id: i32,
+
+    /// Weapon damage before material response scaling.
+    damage: f32,
+}
+
 /// Result of one hitscan query.
 #[derive(Debug, Clone, PartialEq)]
 pub struct HitOutcome {
@@ -189,12 +214,12 @@ fn nearest_actor_hit(
     direction: WorldVector,
     range: f64,
     weapon: &WeaponDefinition,
-    targets: &[(Combatant, WorldVector, f64)],
-) -> Option<(f64, i32, f32)> {
-    let mut nearest: Option<(f64, i32, f32)> = None;
+    targets: &[ActorTarget],
+) -> Option<NearestActorHit> {
+    let mut nearest: Option<NearestActorHit> = None;
 
-    for (target, center, radius) in targets {
-        let offset = center.minus(origin);
+    for target in targets {
+        let offset = target.center.minus(origin);
         let projection = offset.x * direction.x + offset.y * direction.y + offset.z * direction.z;
 
         if projection < 0.0 || projection > range {
@@ -203,10 +228,14 @@ fn nearest_actor_hit(
 
         let closest = origin.offset_by(direction.scale(projection));
 
-        if center.minus(closest).length() <= *radius {
+        if target.center.minus(closest).length() <= target.radius {
             let amount = weapon.damage_factor * weapon.bullets_per_round as f32;
 
-            nearest = Some((projection, target.id, amount));
+            nearest = Some(NearestActorHit {
+                distance: projection,
+                target_id: target.combatant.id,
+                damage: amount,
+            });
         }
     }
 
@@ -219,7 +248,7 @@ pub fn hitscan_fire(
     direction: WorldVector,
     range: f64,
     weapon: &WeaponDefinition,
-    targets: &[(Combatant, WorldVector, f64)],
+    targets: &[ActorTarget],
     world: &CollisionWorld,
     materials: &[MaterialDefinition],
 ) -> HitOutcome {
@@ -229,11 +258,9 @@ pub fn hitscan_fire(
     let mut best_material: Option<&MaterialDefinition> = None;
     let mut normal = direction.scale(-1.0);
 
-    if let Some((distance, target_id, amount)) =
-        nearest_actor_hit(origin, direction, best_distance, weapon, targets)
-    {
-        best_distance = distance;
-        best_target = Some((target_id, amount));
+    if let Some(hit) = nearest_actor_hit(origin, direction, best_distance, weapon, targets) {
+        best_distance = hit.distance;
+        best_target = Some((hit.target_id, hit.damage));
     }
 
     let ray_end = origin.offset_by(direction.scale(best_distance.min(range)));

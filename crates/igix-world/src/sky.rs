@@ -107,7 +107,7 @@ pub(crate) fn build_sky(
         sky.top_colour.green,
         sky.top_colour.blue,
     );
-    let (cloud_layers, textures) = build_cloud_layers(mission, store)?;
+    let clouds = build_cloud_layers(mission, store)?;
 
     Ok(SkyScene {
         clear_colour: SceneColor::new(sky.fog_color.red, sky.fog_color.green, sky.fog_color.blue),
@@ -129,8 +129,8 @@ pub(crate) fn build_sky(
             bottom_first,
             bottom_second,
         ],
-        cloud_layers,
-        textures,
+        cloud_layers: clouds.layers,
+        textures: clouds.textures,
         dome_state: MaterialDrawState::sky_dome(),
         cloud_state: MaterialDrawState::sky_cloud(),
     })
@@ -154,11 +154,20 @@ fn snap_stop(snap: bool, original: igix_mission::ColorRgb, partner: SceneColor) 
     SceneColor::new(original.red, original.green, original.blue)
 }
 
+/// Cloud layer descriptors paired with deduplicated cloud textures.
+struct CloudLayerSet {
+    /// Cloud layers in `FlatSkyLayer` task order.
+    layers: Vec<SkyCloudLayer>,
+
+    /// Decoded cloud textures referenced by layer indices.
+    textures: Vec<SceneTexture>,
+}
+
 /// Loads and deduplicates every cloud texture referenced by sky layers.
 fn build_cloud_layers(
     mission: &MissionData,
     store: &ResourceStore,
-) -> Result<(Vec<SkyCloudLayer>, Vec<SceneTexture>), WorldError> {
+) -> Result<CloudLayerSet, WorldError> {
     let mut textures = Vec::new();
     let mut indices: HashMap<String, usize> = HashMap::new();
     let mut layers = Vec::with_capacity(mission.flat_sky_layers.len());
@@ -197,5 +206,5 @@ fn build_cloud_layers(
         });
     }
 
-    Ok((layers, textures))
+    Ok(CloudLayerSet { layers, textures })
 }

@@ -40,6 +40,16 @@ struct SpriteBatch {
     indices: Vec<u32>,
 }
 
+/// Camera position and sort forward used to order static sprite batches.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct SpriteSortView {
+    /// Camera position in render-local metres when the batches were sorted.
+    camera: Vec3,
+
+    /// Camera forward vector projected for sprite depth ordering.
+    forward: Vec3,
+}
+
 /// Runtime state for alpha-blended sprite batches sorted back to front.
 #[derive(Resource, Default)]
 pub(crate) struct SpriteRuntime {
@@ -47,7 +57,7 @@ pub(crate) struct SpriteRuntime {
     batches: Vec<SpriteBatch>,
 
     /// Last camera position and forward vector used to sort static batches.
-    last_view: Option<(Vec3, Vec3)>,
+    last_view: Option<SpriteSortView>,
 
     /// Whether any batch moves independently of the camera.
     dynamic: bool,
@@ -161,7 +171,7 @@ pub(crate) fn update_sprite_runtime(
 
     let camera = tracking.snapshot.position;
     let forward = sprite_sort_forward(tracking.snapshot.forward);
-    let view = (camera, forward);
+    let view = SpriteSortView { camera, forward };
     let view_changed = runtime.last_view != Some(view);
 
     if !runtime.dynamic && !view_changed {

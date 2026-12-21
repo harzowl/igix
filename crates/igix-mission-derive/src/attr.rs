@@ -67,11 +67,52 @@ pub(crate) fn ident_list(meta: &syn::meta::ParseNestedMeta<'_>) -> syn::Result<V
     Ok(values)
 }
 
+/// Validated non-generic unit enum name and variants.
+pub(crate) struct UnitEnum {
+    /// Enum type identifier receiving generated metadata.
+    pub(crate) name: Ident,
+
+    /// Unit variants in declaration order.
+    pub(crate) variants: Vec<Variant>,
+}
+
+/// Borrowed variant identifiers and serialized names for metadata emission.
+pub(crate) struct MetadataInputs<'a> {
+    /// Variant identifiers in declaration order.
+    pub(crate) idents: Vec<&'a Ident>,
+
+    /// Serialized names matching the variant identifiers by index.
+    pub(crate) names: Vec<&'a str>,
+}
+
+/// Parsed enum name and entries returned by `enum_entries`.
+pub(crate) struct EnumEntries<T> {
+    /// Enum type identifier receiving generated metadata.
+    pub(crate) name: Ident,
+
+    /// Parsed entries in declaration order.
+    pub(crate) entries: Vec<T>,
+}
+
+/// One variant identifier paired with its serialized wire name.
+pub(crate) struct VariantIdentity {
+    /// Variant identifier used in generated match arms.
+    pub(crate) ident: Ident,
+
+    /// Serialized name checked for duplicates.
+    pub(crate) name: String,
+}
+
+/// Builds one variant identity from its identifier and serialized wire name.
+pub(crate) fn variant_identity(ident: &Ident, name: &str) -> VariantIdentity {
+    VariantIdentity {
+        ident: ident.clone(),
+        name: name.to_owned(),
+    }
+}
+
 /// Validates a non-generic unit enum and returns its name and variants.
-pub(crate) fn unit_enum(
-    input: DeriveInput,
-    derive_name: &str,
-) -> syn::Result<(Ident, Vec<Variant>)> {
+pub(crate) fn unit_enum(input: DeriveInput, derive_name: &str) -> syn::Result<UnitEnum> {
     let name = input.ident;
     let Data::Enum(data) = input.data else {
         return Err(syn::Error::new(
@@ -103,7 +144,10 @@ pub(crate) fn unit_enum(
         }
     }
 
-    Ok((name, data.variants.into_iter().collect()))
+    Ok(UnitEnum {
+        name,
+        variants: data.variants.into_iter().collect(),
+    })
 }
 
 /// Collects borrowed variant identifiers and serialized names for emission.
@@ -111,11 +155,11 @@ pub(crate) fn metadata_inputs<'a, T>(
     variants: &'a [T],
     ident: fn(&'a T) -> &'a Ident,
     name: fn(&'a T) -> &'a str,
-) -> (Vec<&'a Ident>, Vec<&'a str>) {
-    (
-        variants.iter().map(ident).collect(),
-        variants.iter().map(name).collect(),
-    )
+) -> MetadataInputs<'a> {
+    MetadataInputs {
+        idents: variants.iter().map(ident).collect(),
+        names: variants.iter().map(name).collect(),
+    }
 }
 
 /// Parses enum variants, resolves names and rejects duplicate spellings.
@@ -124,29 +168,33 @@ pub(crate) fn enum_entries<T>(
     derive_name: &str,
     label: &str,
     parse: fn(Variant) -> syn::Result<T>,
-    identity: fn(&T) -> (Ident, String),
-) -> syn::Result<(Ident, Vec<T>)> {
-    let (name, variants) = unit_enum(input, derive_name)?;
-    let entries = variants
+    identity: fn(&T) -> VariantIdentity,
+) -> syn::Result<EnumEntries<T>> {
+    let unit = unit_enum(input, derive_name)?;
+    let entries = unit
+        .variants
         .into_iter()
         .map(parse)
         .collect::<syn::Result<Vec<_>>>()?;
-    let names: Vec<(Ident, String)> = entries.iter().map(identity).collect();
+    let names: Vec<VariantIdentity> = entries.iter().map(identity).collect();
 
     check_unique(&names, label)?;
 
-    Ok((name, entries))
+    Ok(EnumEntries {
+        name: unit.name,
+        entries,
+    })
 }
 
 /// Rejects two variants claiming the same serialized name.
-fn check_unique(entries: &[(Ident, String)], label: &str) -> syn::Result<()> {
+fn check_unique(entries: &[VariantIdentity], label: &str) -> syn::Result<()> {
     let mut seen = BTreeSet::new();
 
-    for (ident, name) in entries {
-        if !seen.insert(name.as_str()) {
+    for entry in entries {
+        if !seen.insert(entry.name.as_str()) {
             return Err(syn::Error::new_spanned(
-                ident,
-                format!("duplicate {label} name {name:?}"),
+                &entry.ident,
+                format!("duplicate {label} name {:?}", entry.name),
             ));
         }
     }

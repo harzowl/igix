@@ -20,17 +20,22 @@ struct FieldVariant {
 
 /// Validates the enum and generates metadata methods.
 pub(crate) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
-    let (name, variants) = attr::enum_entries(
+    let parsed = attr::enum_entries(
         input,
         "TaskFieldType",
         "field type",
         parse_variant,
-        |variant| (variant.ident.clone(), variant.name.clone()),
+        |variant| attr::variant_identity(&variant.ident, &variant.name),
     )?;
-    let (idents, names) = attr::metadata_inputs(&variants, field_ident, field_name);
-    let width = width_tokens(&idents, &variants);
+    let metadata = attr::metadata_inputs(&parsed.entries, field_ident, field_name);
+    let width = width_tokens(&metadata.idents, &parsed.entries);
 
-    Ok(attr::enum_metadata(&name, &idents, &names, width))
+    Ok(attr::enum_metadata(
+        &parsed.name,
+        &metadata.idents,
+        &metadata.names,
+        width,
+    ))
 }
 
 /// Borrows one variant identifier for metadata emission.

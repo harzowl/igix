@@ -84,8 +84,8 @@ impl GameplaySession {
 
         self.flow.sync_status_message_text_lengths(&self.messages);
 
-        let (_outcome, transitions) =
-            tracing::trace_span!("flow_advance").in_scope(|| self.flow.advance(delta))?;
+        let step = tracing::trace_span!("flow_advance").in_scope(|| self.flow.advance(delta))?;
+        let transitions = step.transitions;
         self.apply_cutscene_deletion_cleanup();
         self.handle_player_motion_events(&motion_events);
         self.handle_effect_events(world);

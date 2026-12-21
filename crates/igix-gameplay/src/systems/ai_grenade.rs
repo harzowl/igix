@@ -132,9 +132,9 @@ fn try_schedule_grenade(
         return None;
     }
 
-    let (flight, fuse) = grenade_timings(&config, agent.id as u32, counter);
+    let timings = grenade_timings(&config, agent.id as u32, counter);
     let origin = agent.position;
-    let velocity = launch_velocity(origin, target, flight, physics.gravity);
+    let velocity = launch_velocity(origin, target, timings.flight_ticks, physics.gravity);
 
     agent.combat.grenades_thrown = agent.combat.grenades_thrown.wrapping_add(1);
     agent.combat.grenade_origin = Some(origin);
@@ -142,10 +142,10 @@ fn try_schedule_grenade(
     agent.combat.grenade_position = Some(origin);
     agent.combat.grenade_velocity = Some(velocity);
     agent.combat.grenade_bounces = 0;
-    agent.combat.grenade_fuse_total_ticks = fuse;
-    agent.combat.grenade_flight_ticks = flight;
-    agent.combat.grenade_fuse_ticks = fuse;
-    agent.combat.grenade_cooldown_ticks = fuse;
+    agent.combat.grenade_fuse_total_ticks = timings.fuse_ticks;
+    agent.combat.grenade_flight_ticks = timings.flight_ticks;
+    agent.combat.grenade_fuse_ticks = timings.fuse_ticks;
+    agent.combat.grenade_cooldown_ticks = timings.fuse_ticks;
 
     None
 }
@@ -311,8 +311,17 @@ fn throw_probability(config: &AiCombatConfig, reloading: bool) -> f32 {
     }
 }
 
+/// Authored grenade flight and total fuse durations converted to 30 Hz ticks.
+struct GrenadeTimings {
+    /// Ticks from release until the projectile reaches its target position.
+    flight_ticks: i32,
+
+    /// Ticks from release until the grenade fuse detonates.
+    fuse_ticks: i32,
+}
+
 /// Computes authored flight and total fuse durations in 30 Hz ticks.
-fn grenade_timings(config: &AiCombatConfig, agent_id: u32, counter: u32) -> (i32, i32) {
+fn grenade_timings(config: &AiCombatConfig, agent_id: u32, counter: u32) -> GrenadeTimings {
     let fly_roll = deterministic_unit(agent_id, counter, 0xF1E5);
     let explode_roll = deterministic_unit(agent_id, counter, 0xE1E5);
     let fly = f64::from(config.grenade_min_fly_time_seconds)
@@ -322,5 +331,8 @@ fn grenade_timings(config: &AiCombatConfig, agent_id: u32, counter: u32) -> (i32
     let flight = delay_ticks(fly.max(0.0)).max(1);
     let fuse = delay_ticks(fly.max(0.0) + explode.max(0.0)).max(1);
 
-    (flight, fuse)
+    GrenadeTimings {
+        flight_ticks: flight,
+        fuse_ticks: fuse,
+    }
 }

@@ -17,6 +17,7 @@ mod cutscene_filter;
 mod cutscene_filter_line;
 mod cutscene_filter_state;
 mod cutscene_overlay;
+mod cutscene_overlay_elements;
 mod cutscene_overlay_metrics;
 mod effect_hash;
 mod effect_mesh;

@@ -289,11 +289,11 @@ fn tracer_ribbon_mesh_uses_authored_endpoint_colours_and_alpha() {
 #[test]
 fn weather_probe_uses_traceline_raw_scaling_and_not_particle_depth() {
     let rain = sample_weather(true);
-    let (start_raw, end_raw) = weather_traceline_probe_raw(&rain);
+    let raw = weather_traceline_probe_raw(&rain);
     let probe = weather_traceline_probe(&rain);
 
-    assert!(approx(start_raw, 50.0 * 4096.0));
-    assert!(approx(end_raw, 20.0 * 4096.0));
+    assert!(approx(raw.start, 50.0 * 4096.0));
+    assert!(approx(raw.end, 20.0 * 4096.0));
     assert!(approx(probe.above_camera, 50.0));
     assert!(approx(probe.below_camera, 20.0));
 

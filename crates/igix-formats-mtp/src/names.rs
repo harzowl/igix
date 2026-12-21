@@ -14,8 +14,26 @@ pub(crate) fn parse_name_list<'a>(chunk: &FormChunk<'a>) -> Result<Vec<&'a str>,
     parse_names(payload, base, count, 4)
 }
 
+/// Parsed VNAM instance names and parallel cumulative record offsets.
+pub(crate) struct VnamTable<'a> {
+    /// Counted NUL-terminated instance names in table order.
+    pub(crate) names: Vec<&'a str>,
+
+    /// Stored cumulative u32 offsets measured from the INST payload start.
+    pub(crate) offsets: Vec<u32>,
+}
+
+/// One parsed NUL-terminated name and the byte position following its terminator.
+pub(crate) struct TerminatedName<'a> {
+    /// Decoded UTF-8 name without its terminator.
+    pub(crate) name: &'a str,
+
+    /// Payload-relative position immediately after the NUL terminator.
+    pub(crate) next_position: usize,
+}
+
 /// Parses VNAM's count, u32 offset table, and counted instance names.
-pub(crate) fn parse_vnam<'a>(chunk: &FormChunk<'a>) -> Result<(Vec<&'a str>, Vec<u32>), MtpError> {
+pub(crate) fn parse_vnam<'a>(chunk: &FormChunk<'a>) -> Result<VnamTable<'a>, MtpError> {
     let payload = chunk.payload();
     let base = chunk.payload_offset();
     let count = read_count(payload, base)? as usize;
@@ -35,7 +53,7 @@ pub(crate) fn parse_vnam<'a>(chunk: &FormChunk<'a>) -> Result<(Vec<&'a str>, Vec
 
     let names = parse_names(payload, base, count, table_bytes)?;
 
-    Ok((names, offsets))
+    Ok(VnamTable { names, offsets })
 }
 
 /// Reads a leading little-endian count word from a payload.
@@ -53,10 +71,10 @@ fn parse_names(
     let mut names = Vec::with_capacity(count);
 
     for _ in 0..count {
-        let (name, next) = read_terminated_name(payload, base, position)?;
+        let parsed = read_terminated_name(payload, base, position)?;
 
-        names.push(name);
-        position = next;
+        names.push(parsed.name);
+        position = parsed.next_position;
     }
 
     require_zero_tail(payload, base, position)?;
@@ -69,7 +87,7 @@ fn read_terminated_name(
     payload: &[u8],
     base: usize,
     position: usize,
-) -> Result<(&str, usize), MtpError> {
+) -> Result<TerminatedName<'_>, MtpError> {
     let remainder = payload
         .get(position..)
         .ok_or_else(|| MtpError::new(MtpErrorKind::MissingTerminator, base + position))?;
@@ -86,7 +104,10 @@ fn read_terminated_name(
     let name = std::str::from_utf8(raw)
         .map_err(|_| MtpError::new(MtpErrorKind::InvalidUtf8, base + position))?;
 
-    Ok((name, position + terminator + 1))
+    Ok(TerminatedName {
+        name,
+        next_position: position + terminator + 1,
+    })
 }
 
 /// Ensures every byte after the counted names is a zero padding byte.

@@ -166,9 +166,9 @@ fn cutscene_timeline_finishes_from_child_camera_durations_under_parent_container
     let mut transitions = Vec::new();
 
     for _ in 0..10 {
-        let (_, events) = runtime.step().expect("cutscene tick");
+        let step = runtime.step().expect("cutscene tick");
 
-        transitions.extend(events);
+        transitions.extend(step.transitions);
 
         if bool_value(&runtime, "CutScene_2.isFinished") {
             break;

@@ -64,7 +64,9 @@ impl<'a> MtpPackage<'a> {
         let gtt_chunk = required_chunk(&form, TAG_GTT)?;
         let palette_count = read_palette_count(&form)?;
         let model_names = parse_name_list(mods_chunk)?;
-        let (instance_names, vnam_offsets) = parse_vnam(vnam_chunk)?;
+        let vnam = parse_vnam(vnam_chunk)?;
+        let instance_names = vnam.names;
+        let vnam_offsets = vnam.offsets;
         let texture_names = parse_name_list(texf_chunk)?;
 
         if instance_names.len() != model_names.len() {
@@ -163,12 +165,12 @@ impl<'a> MtpPackage<'a> {
 /// Returns the unique chunk for a required tag or a structured error.
 fn required_chunk<'a, 'b>(
     form: &'b MtpForm<'a>,
-    tag: &[u8; 4],
+    tag: &[u8],
 ) -> Result<&'b FormChunk<'a>, MtpError> {
     let mut found = None;
 
     for chunk in form.chunks() {
-        if chunk.tag() == tag {
+        if chunk.tag().matches(tag) {
             if found.is_some() {
                 return Err(MtpError::new(MtpErrorKind::DuplicateChunk, chunk.offset()));
             }

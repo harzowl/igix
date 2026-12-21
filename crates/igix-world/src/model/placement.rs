@@ -99,7 +99,7 @@ pub(crate) fn build_placement(
     };
     let local_bounds = placement_local_bounds(mesh);
     let render_bounds = transform.transform_bounds(&local_bounds);
-    let (lightmap, baked_vertex_colours) = crate::model::unbaked_placement_lighting();
+    let lighting = crate::model::unbaked_placement_lighting();
 
     ModelPlacement {
         kind: entry.kind,
@@ -111,8 +111,8 @@ pub(crate) fn build_placement(
         source_position,
         render_bounds,
         local_radius: mesh.bounding_radius,
-        lightmap,
-        baked_vertex_colours,
+        lightmap: lighting.lightmap,
+        baked_vertex_colours: lighting.baked_vertex_colours,
         attachment_path: Vec::new(),
     }
 }
@@ -132,7 +132,7 @@ pub(crate) fn build_generated_placement(
         z: 0.0,
     };
     let render_bounds = placement_local_bounds(mesh);
-    let (lightmap, baked_vertex_colours) = crate::model::unbaked_placement_lighting();
+    let lighting = crate::model::unbaked_placement_lighting();
 
     ModelPlacement {
         kind,
@@ -144,8 +144,8 @@ pub(crate) fn build_generated_placement(
         source_position,
         render_bounds,
         local_radius: mesh.bounding_radius,
-        lightmap,
-        baked_vertex_colours,
+        lightmap: lighting.lightmap,
+        baked_vertex_colours: lighting.baked_vertex_colours,
         attachment_path: Vec::new(),
     }
 }

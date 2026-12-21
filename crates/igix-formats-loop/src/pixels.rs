@@ -201,7 +201,7 @@ fn decode_pixels(format: TextureFormat, bytes: &[u8]) -> Vec<Rgba8> {
             .as_chunks::<4>()
             .0
             .iter()
-            .map(|pixel| decode_bgra8(*pixel))
+            .map(|pixel| decode_bgra8(pixel))
             .collect(),
     }
 }
@@ -235,7 +235,7 @@ fn decode_rgb565(pixel: u16) -> Rgba8 {
 }
 
 /// Converts one BGRA texel into RGBA channel order.
-fn decode_bgra8(bytes: [u8; 4]) -> Rgba8 {
+fn decode_bgra8(bytes: &[u8]) -> Rgba8 {
     Rgba8 {
         red: bytes[2],
         green: bytes[1],

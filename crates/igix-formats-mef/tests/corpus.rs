@@ -61,9 +61,12 @@ fn scan_archive(relative_path: &str) -> ArchiveGeometry {
             }
         }
 
-        assert_eq!(
-            model.chunk(MefChunkKind::Mesh).expect("mesh").logical_tag(),
-            b"MESH"
+        assert!(
+            model
+                .chunk(MefChunkKind::Mesh)
+                .expect("mesh")
+                .logical_tag()
+                .matches(b"MESH")
         );
     }
 

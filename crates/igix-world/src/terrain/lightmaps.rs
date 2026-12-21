@@ -81,8 +81,7 @@ fn build_placement(
 
     super::validate_finite_position(task.position, "terrain/lightmap")?;
 
-    let (origin, center) =
-        snap_and_center(task.position.x, task.position.y, task.position.z, level);
+    let snapped = snap_and_center(task.position.x, task.position.y, task.position.z, level);
     let shift = (23 - i32::from(level)) as u32;
     let world_uv_scale = (1.0_f32 / (1_u64 << shift) as f32) / 256.0;
     let texel_offset = 0.5 / density as f32;
@@ -93,8 +92,8 @@ fn build_placement(
         chunk_index,
         level,
         density,
-        origin_raw: origin,
-        center_raw: center,
+        origin_raw: snapped.origin_raw,
+        center_raw: snapped.center_raw,
         world_uv_scale,
         texel_offset,
     })
@@ -112,8 +111,18 @@ fn validate_level(level: i32) -> Result<u8, WorldError> {
     Ok(level as u8)
 }
 
+/// Snapped cell origin and centered position in raw coordinates.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct SnappedCell {
+    /// Snapped raw origin used as the cell's lower corner.
+    pub(super) origin_raw: RawPosition,
+
+    /// Snapped raw centre of the centered cell.
+    pub(super) center_raw: RawPosition,
+}
+
 /// Computes snapped origin and centered cell bounds for one terrain cell task.
-pub(super) fn snap_and_center(x: f32, y: f32, z: f32, level: u8) -> (RawPosition, RawPosition) {
+pub(super) fn snap_and_center(x: f32, y: f32, z: f32, level: u8) -> SnappedCell {
     let cell_size = 1_i64 << (30 - u32::from(level));
     let mask = -(cell_size * 2);
     let snap = |value: f32| -> i64 {
@@ -129,18 +138,18 @@ pub(super) fn snap_and_center(x: f32, y: f32, z: f32, level: u8) -> (RawPosition
     let snapped_y = snap(y);
     let snapped_z = snap(z);
 
-    (
-        RawPosition {
+    SnappedCell {
+        origin_raw: RawPosition {
             x: snapped_x as f64,
             y: snapped_y as f64,
             z: snapped_z as f64,
         },
-        RawPosition {
+        center_raw: RawPosition {
             x: (snapped_x + cell_size) as f64,
             y: (snapped_y + cell_size) as f64,
             z: (snapped_z + cell_size) as f64,
         },
-    )
+    }
 }
 
 /// Finds the highest-level lightmap placement whose snapped cell covers a point.

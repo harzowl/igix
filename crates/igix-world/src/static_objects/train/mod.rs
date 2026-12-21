@@ -13,6 +13,7 @@ use std::collections::HashMap;
 use igix_core::EnginePosition;
 use igix_mission::{MissionData, SplineObjRecord, SplineObjWaypointRecord, TaskTree, TrainRecord};
 
+use super::spline_math::RawVector;
 use super::{StaticObjectInstance, usable_model};
 use crate::model::{ModelMesh, PlacementKind};
 
@@ -126,12 +127,21 @@ impl<'a> TrainLookup<'a> {
     }
 }
 
+/// Static train placements paired with runtime consist plans.
+pub(crate) struct TrainInstances {
+    /// Static placement records for every car in consist order.
+    pub(crate) instances: Vec<StaticObjectInstance>,
+
+    /// Runtime plans for each lead train consist.
+    pub(crate) plans: Vec<TrainConsistPlan>,
+}
+
 /// Collects static train placements and runtime consist plans.
 pub(crate) fn collect_train_instances(
     mission: &MissionData,
     geometry: &HashMap<String, TrainGeometry>,
     origin_engine: EnginePosition,
-) -> (Vec<StaticObjectInstance>, Vec<TrainConsistPlan>) {
+) -> TrainInstances {
     let tree = TaskTree::build(&mission.raw_tasks);
     let lookup = TrainLookup::new(mission);
     let mut paths: HashMap<i32, Option<RailPath>> = HashMap::new();
@@ -162,7 +172,7 @@ pub(crate) fn collect_train_instances(
         }
     }
 
-    (instances, plans)
+    TrainInstances { instances, plans }
 }
 
 /// Shared lookup references used while appending one train consist.
@@ -225,13 +235,13 @@ fn append_consist(
 /// Appends one static model instance for each car in a placed consist.
 fn push_car_instances(
     consist: &[TrainRecord],
-    couplers: &[[f64; 3]],
+    couplers: &[RawVector],
     geometry: &HashMap<String, TrainGeometry>,
     instances: &mut Vec<StaticObjectInstance>,
 ) {
     for (index, car) in consist.iter().enumerate() {
         let car_geometry = measured_geometry(car, geometry);
-        let (position, orientation) = place_car(
+        let placed = place_car(
             couplers[index],
             couplers[index + 1],
             car_geometry.pivot_fraction,
@@ -244,11 +254,11 @@ fn push_car_instances(
             raw_task_index: car.header.raw_task_index,
             model_name: car.model.clone(),
             position: igix_mission::ObjectPosition {
-                x: position[0] as f32,
-                y: position[1] as f32,
-                z: position[2] as f32,
+                x: placed.position.x as f32,
+                y: placed.position.y as f32,
+                z: placed.position.z as f32,
             },
-            orientation,
+            orientation: placed.orientation,
         });
     }
 }

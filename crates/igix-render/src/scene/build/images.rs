@@ -96,7 +96,10 @@ impl TextureTable {
         append_textures(&mut images, &world.sky.textures);
 
         let object_pages: Vec<&SceneTexture> = world.object_lightmap_textures.iter().collect();
-        let (object_atlas, object_lightmap_uvs) = pack_atlas(
+        let PackedAtlas {
+            texture: object_atlas,
+            uvs: object_lightmap_uvs,
+        } = pack_atlas(
             &object_pages,
             OBJECT_LIGHTMAP_ATLAS_WIDTH,
             "object_lightmap_atlas",
@@ -116,7 +119,10 @@ impl TextureTable {
         model_pages.push(&white_page);
         model_pages.extend(world.model_textures.iter());
 
-        let (model_atlas, model_atlas_uvs) = pack_atlas(
+        let PackedAtlas {
+            texture: model_atlas,
+            uvs: model_atlas_uvs,
+        } = pack_atlas(
             &model_pages,
             MODEL_ATLAS_WIDTH,
             "model_atlas",
@@ -262,13 +268,32 @@ const WHITE_PIXEL: Rgba8 = Rgba8::opaque(255, 255, 255);
 /// Opaque black atlas background pixel.
 const BLACK_PIXEL: Rgba8 = Rgba8::opaque(0, 0, 0);
 
+/// Padded top-left pixel coordinate of one source page inside an atlas.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct AtlasPlacement {
+    /// Horizontal offset of the padded block in atlas pixels.
+    x: u32,
+
+    /// Vertical offset of the padded block in atlas pixels.
+    y: u32,
+}
+
 /// Shelf-packed atlas dimensions and page placements.
 struct AtlasLayout {
     /// Padded block top-left corner per source page.
-    placements: Vec<(u32, u32)>,
+    placements: Vec<AtlasPlacement>,
 
     /// Final power-of-two atlas height.
     height: u32,
+}
+
+/// Packed atlas texture paired with each source page's UV transform.
+struct PackedAtlas {
+    /// Combined atlas texture containing every non-empty page.
+    texture: SceneTexture,
+
+    /// UV transforms aligned with the input page order.
+    uvs: Vec<TextureAtlasUv>,
 }
 
 /// Builds one opaque white scene texture used as an atlas page.
@@ -288,9 +313,12 @@ fn pack_atlas(
     name: &str,
     sampler: TextureSampler,
     wrap_edges: bool,
-) -> (SceneTexture, Vec<TextureAtlasUv>) {
+) -> PackedAtlas {
     if pages.is_empty() {
-        return (white_atlas_texture(name, sampler), Vec::new());
+        return PackedAtlas {
+            texture: white_atlas_texture(name, sampler),
+            uvs: Vec::new(),
+        };
     }
 
     let padding = ATLAS_PADDING;
@@ -320,7 +348,10 @@ fn pack_atlas(
 
     let atlas = SceneTexture::without_alpha(name.to_owned(), width, layout.height, pixels, sampler);
 
-    (atlas, uvs)
+    PackedAtlas {
+        texture: atlas,
+        uvs,
+    }
 }
 
 /// Returns the widest aligned padded page width.
@@ -352,7 +383,7 @@ fn build_atlas_layout(pages: &[&SceneTexture], width: u32, padding: u32) -> Atla
             .then(left.cmp(&right))
     });
 
-    let mut placements = vec![(0_u32, 0_u32); pages.len()];
+    let mut placements = vec![AtlasPlacement { x: 0, y: 0 }; pages.len()];
     let mut cursor_x = 0_u32;
     let mut cursor_y = 0_u32;
     let mut row_height = 0_u32;
@@ -368,7 +399,10 @@ fn build_atlas_layout(pages: &[&SceneTexture], width: u32, padding: u32) -> Atla
             row_height = 0;
         }
 
-        placements[index] = (cursor_x, cursor_y);
+        placements[index] = AtlasPlacement {
+            x: cursor_x,
+            y: cursor_y,
+        };
         cursor_x += page_width;
         row_height = row_height.max(page_height);
     }
@@ -383,13 +417,14 @@ fn write_atlas_page(
     pixels: &mut [Rgba8],
     atlas_width: u32,
     texture: &SceneTexture,
-    block: (u32, u32),
+    block: AtlasPlacement,
     padding: u32,
     wrap_edges: bool,
 ) {
     let block_width = align_up(texture.width + padding * 2, ATLAS_ALIGNMENT);
     let block_height = align_up(texture.height + padding * 2, ATLAS_ALIGNMENT);
-    let (block_x, block_y) = block;
+    let block_x = block.x;
+    let block_y = block.y;
 
     for dy in 0..block_height {
         let source_y = source_coordinate(dy, padding, texture.height, wrap_edges);
@@ -419,15 +454,14 @@ fn source_coordinate(coordinate: u32, padding: u32, extent: u32, wrap: bool) -> 
 
 /// Builds one page's normalized UV transform inside the atlas.
 fn page_uv(
-    block: (u32, u32),
+    block: AtlasPlacement,
     texture: &SceneTexture,
     atlas_width: u32,
     atlas_height: u32,
     padding: u32,
 ) -> TextureAtlasUv {
-    let (block_x, block_y) = block;
-    let page_x = block_x + padding;
-    let page_y = block_y + padding;
+    let page_x = block.x + padding;
+    let page_y = block.y + padding;
 
     TextureAtlasUv {
         offset_u: page_x as f32 / atlas_width as f32,

@@ -19,6 +19,23 @@ pub(super) const OLM_PAGE_WIDTH_OFFSET: usize = 40;
 /// Page height field offset inside one `.olm` page record.
 pub(super) const OLM_PAGE_HEIGHT_OFFSET: usize = 42;
 
+/// Decoded width and height of one object-lightmap page in texels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct PageDimensions {
+    /// Page extent along the horizontal texel axis.
+    pub(super) width: u32,
+
+    /// Page extent along the vertical texel axis.
+    pub(super) height: u32,
+}
+
+impl PageDimensions {
+    /// Builds one page size record from its texel width and height.
+    pub(super) fn new(width: u32, height: u32) -> Self {
+        Self { width, height }
+    }
+}
+
 /// One parsed `.olm` page borrowed from archive bytes.
 pub(super) struct OlmPage<'a> {
     /// Page width in texels.
@@ -32,10 +49,16 @@ pub(super) struct OlmPage<'a> {
 }
 
 /// Parses `.olm` header and page records into page dimensions only.
-pub(super) fn parse_olm_page_sizes(raw: &[u8], input: &str) -> Result<Vec<(u32, u32)>, WorldError> {
+pub(super) fn parse_olm_page_sizes(
+    raw: &[u8],
+    input: &str,
+) -> Result<Vec<PageDimensions>, WorldError> {
     let pages = parse_olm_pages(raw, input)?;
 
-    Ok(pages.iter().map(|page| (page.width, page.height)).collect())
+    Ok(pages
+        .iter()
+        .map(|page| PageDimensions::new(page.width, page.height))
+        .collect())
 }
 
 /// Parses one `.olm` file including all page pixel slices.
@@ -56,7 +79,9 @@ pub(super) fn parse_olm_pages<'a>(
     let mut offset = records_end;
 
     for index in 0..count {
-        let (width, height) = page_dimensions(raw, index, input)?;
+        let dimensions = page_dimensions(raw, index, input)?;
+        let width = dimensions.width;
+        let height = dimensions.height;
         let pixel_end = page_pixel_end(raw, offset, width, height, input)?;
         let pixels = &raw[offset..pixel_end];
 
@@ -115,7 +140,7 @@ fn page_table_end(raw: &[u8], count: usize, input: &str) -> Result<usize, WorldE
 }
 
 /// Reads and validates one page record's width and height.
-fn page_dimensions(raw: &[u8], index: usize, input: &str) -> Result<(u32, u32), WorldError> {
+fn page_dimensions(raw: &[u8], index: usize, input: &str) -> Result<PageDimensions, WorldError> {
     let record = OLM_HEADER_SIZE + index * OLM_PAGE_RECORD_SIZE;
     let width = u32::from(u16::from_le_bytes([
         raw[record + OLM_PAGE_WIDTH_OFFSET],
@@ -134,7 +159,7 @@ fn page_dimensions(raw: &[u8], index: usize, input: &str) -> Result<(u32, u32), 
         ));
     }
 
-    Ok((width, height))
+    Ok(PageDimensions::new(width, height))
 }
 
 /// Computes the end offset of one page's pixel payload.

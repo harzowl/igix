@@ -93,6 +93,18 @@ pub(crate) struct CombatEffectVisuals {
     owned_meshes: Vec<Handle<Mesh>>,
 }
 
+/// Per-frame spawned effect entities and their owned GPU assets.
+struct SpawnedEffectFrame {
+    /// Entities created for the current descriptor set, in emission order.
+    entities: Vec<Entity>,
+
+    /// Materials created for descriptors that produced a visible effect.
+    owned_materials: Vec<Handle<EffectMaterial>>,
+
+    /// Dynamic tracer mesh handles created for the current frame.
+    owned_meshes: Vec<Handle<Mesh>>,
+}
+
 /// One spawned effect entity and its per-frame owned assets.
 struct SpawnedEffect {
     /// Spawned ECS entity.
@@ -132,7 +144,7 @@ pub(crate) fn update_combat_effects(
     let Some(fallback_image) = art.as_deref().and_then(|art| art.fallback_image.clone()) else {
         return;
     };
-    let (entities, owned_materials, owned_meshes) = spawn_effect_descriptors(
+    let frame = spawn_effect_descriptors(
         descriptors,
         art.as_deref(),
         &camera_transform,
@@ -141,9 +153,9 @@ pub(crate) fn update_combat_effects(
         &mut assets,
     );
 
-    visuals.entities = entities;
-    visuals.owned_materials = owned_materials;
-    visuals.owned_meshes = owned_meshes;
+    visuals.entities = frame.entities;
+    visuals.owned_materials = frame.owned_materials;
+    visuals.owned_meshes = frame.owned_meshes;
 }
 
 /// Builds and spawns one frame of effect entities in descriptor emission order.
@@ -154,7 +166,7 @@ fn spawn_effect_descriptors(
     quad_mesh: &Handle<Mesh>,
     fallback_image: Handle<Image>,
     assets: &mut EffectDrawContext<'_, '_>,
-) -> (Vec<Entity>, Vec<Handle<EffectMaterial>>, Vec<Handle<Mesh>>) {
+) -> SpawnedEffectFrame {
     let camera_rotation = camera_transform.rotation;
     let mut entities = Vec::with_capacity(descriptors.len());
     let mut owned_materials = Vec::with_capacity(descriptors.len());
@@ -182,7 +194,11 @@ fn spawn_effect_descriptors(
         }
     }
 
-    (entities, owned_materials, owned_meshes)
+    SpawnedEffectFrame {
+        entities,
+        owned_materials,
+        owned_meshes,
+    }
 }
 
 /// Removes entities and owned assets from the previous frame.

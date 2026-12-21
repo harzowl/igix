@@ -68,6 +68,15 @@ pub(crate) struct RawVector {
     pub(crate) z: f32,
 }
 
+impl RawVector {
+    /// Unit raw model vector pointing along positive Y.
+    pub(crate) const Y_AXIS: Self = Self {
+        x: 0.0,
+        y: 1.0,
+        z: 0.0,
+    };
+}
+
 /// Raw four-component vector preserved from auxiliary key blocks.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub(crate) struct RawQuaternion {

@@ -1,5 +1,6 @@
 //! On-demand control-tree terrain collision queries in render-local metres.
 
+mod cell;
 mod math;
 
 use igix_core::{RawPosition, RenderPosition};
@@ -8,6 +9,7 @@ use igix_formats_terrain::TerrainControlTree;
 use crate::error::WorldError;
 use crate::geometry::{SceneDirection, raw_to_local};
 
+use self::cell::OwnedCell;
 use self::math::{convert_normal, intersect_raw_triangle, lerp_raw};
 use crate::terrain::source::GeometryBlockData;
 use crate::terrain::{TerrainDiscardPlacement, TerrainHeightMapPlacement, control, mesh};
@@ -29,39 +31,6 @@ pub struct TerrainCollisionHit {
 
     /// Segment distance to the hit point in metres.
     pub distance: f32,
-}
-
-/// Owned control cell record used by spatial terrain collision traversal.
-#[derive(Debug, Clone)]
-struct OwnedCell {
-    /// Eight stored child cell indices.
-    children: [u16; 8],
-
-    /// Eight stored rotation bytes.
-    rotations: [u8; 8],
-
-    /// Active-child bit mask.
-    active_mask: u8,
-
-    /// Paired geometry block byte offset.
-    geometry_offset: u32,
-}
-
-impl OwnedCell {
-    /// Copies one parsed control cell into owned traversal storage.
-    fn from_control(cell: &igix_formats_terrain::TerrainCell<'_>) -> Self {
-        Self {
-            children: *cell.children(),
-            rotations: *cell.rotations(),
-            active_mask: cell.active_mask(),
-            geometry_offset: cell.geometry_offset(),
-        }
-    }
-
-    /// Reports whether one child slot is active.
-    fn is_active(&self, slot: usize) -> bool {
-        slot < 8 && self.active_mask & (1_u8 << slot) != 0
-    }
 }
 
 /// One spatial traversal frame during a terrain segment query.
@@ -308,7 +277,7 @@ impl TerrainCollider {
                 continue;
             };
 
-            let Some((parameter, raw_normal)) = intersect_raw_triangle(
+            let Some(hit) = intersect_raw_triangle(
                 probe.segment.start,
                 probe.segment.end,
                 first,
@@ -317,11 +286,11 @@ impl TerrainCollider {
             ) else {
                 continue;
             };
-            let Some(normal) = convert_normal(raw_normal, probe.wall_only) else {
+            let Some(normal) = convert_normal(hit.normal, probe.wall_only) else {
                 continue;
             };
 
-            let raw_point = lerp_raw(probe.segment.start, probe.segment.end, parameter);
+            let raw_point = lerp_raw(probe.segment.start, probe.segment.end, hit.parameter);
             let point = raw_to_local(raw_point, self.origin_raw);
             let distance = (point.x - probe.local_start.x)
                 .hypot(point.y - probe.local_start.y)
@@ -347,13 +316,13 @@ impl TerrainCollider {
     /// Builds one spatial child frame when its control slot is active.
     fn child_frame(&self, frame: Frame, cell: &OwnedCell, slot: usize) -> Option<Frame> {
         let bits = control::spatial_bits_for_slot(frame.orientation, slot)?;
-        let rotation = cell.rotations[slot] & 7;
+        let rotation = cell.rotation(slot)? & 7;
         let orientation = control::rotate_orientation(frame.orientation, rotation);
         let half_raw = (1_u64 << (30 - u32::from(frame.level))) as f64;
         let center_raw = control::child_center(frame.center_raw, bits, half_raw * 0.5);
 
         Some(Frame {
-            index: usize::from(cell.children[slot]),
+            index: usize::from(cell.child_index(slot)?),
             level: frame.level + 1,
             orientation,
             center_raw,
@@ -441,12 +410,11 @@ fn discard_contains(frame: Frame, discards: &[TerrainDiscardPlacement]) -> bool 
     let max_y = frame.center_raw.y + half;
 
     discards.iter().any(|discard| {
-        let (discard_min_x, discard_max_x, discard_min_y, discard_max_y) =
-            discard.horizontal_bounds();
+        let bounds = discard.horizontal_bounds();
 
-        min_x >= discard_min_x
-            && max_x <= discard_max_x
-            && min_y >= discard_min_y
-            && max_y <= discard_max_y
+        min_x >= bounds.min_x
+            && max_x <= bounds.max_x
+            && min_y >= bounds.min_y
+            && max_y <= bounds.max_y
     })
 }

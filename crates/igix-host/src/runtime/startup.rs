@@ -3,6 +3,7 @@
 use bevy::asset::AssetServer;
 use bevy::camera::{ClearColorConfig, CompositingSpace};
 use bevy::core_pipeline::tonemapping::{DebandDither, Tonemapping};
+use bevy::ecs::query::QueryData;
 use bevy::image::Image;
 use bevy::math::Vec2;
 use bevy::prelude::Assets;
@@ -43,18 +44,28 @@ pub(crate) fn initialize_capture(
     sync_cursor(&mut cursor, state.input.captured());
 }
 
+/// Primary window entity and component read during viewer startup.
+#[derive(QueryData)]
+pub(crate) struct PrimaryWindowQuery {
+    /// Window entity receiving the installed system cursor.
+    pub(crate) entity: Entity,
+
+    /// Primary window supplying focus state and physical overlay dimensions.
+    pub(crate) window: &'static Window,
+}
+
 /// Spawns the camera and debug HUD after capture state is initialized.
 pub(crate) fn spawn_viewer_scene(
     mut commands: Commands,
     state: Res<ViewerState>,
     scene: Res<RenderSceneData>,
     asset_server: Res<AssetServer>,
-    window: Single<(Entity, &Window), With<PrimaryWindow>>,
+    window: Single<PrimaryWindowQuery, With<PrimaryWindow>>,
     mut images: ResMut<Assets<Image>>,
     mut filter_materials: ResMut<Assets<CutsceneFilterMaterial>>,
 ) {
-    let (window_entity, window_info) = *window;
-    let display_height = window_info.physical_height();
+    let window_entity = window.entity;
+    let display_height = window.window.physical_height();
     let camera = spawn_camera(&mut commands, &state, &scene);
     let english_primary = asset_server.load::<Font>(HUD_ALEXANDRIA_FONT_ASSET);
     let other_language_primary = asset_server.load::<Font>(HUD_KELLY_SLAB_FONT_ASSET);

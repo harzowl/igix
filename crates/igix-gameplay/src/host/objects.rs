@@ -6,16 +6,16 @@ use crate::error::GameplayError;
 use crate::flow::{MissionEffectEvent, MissionObjectEvent};
 use crate::player::{CollisionWorld, WorldVector};
 use crate::systems::{
-    AiAgentState, AiEvent, AiScriptEventType, EffectSprite, ExplosionConfig, advance_grenade,
-    grenade_position,
+    AiAgentState, AiEvent, AiScriptEventType, EffectSprite, ExplosionConfig, PerceptionCandidate,
+    advance_grenade, grenade_position,
 };
 
-use super::GameplaySession;
 use super::ai::{advance_ai_order, seed_agent_script};
 use super::ai_tasks::AiTaskKind;
 use super::combat::{
     ai_shot_damage, engine_explosion_config, grenade_blast, grenade_blast_damage, grenade_physics,
 };
+use super::{GameplaySession, GuardSpawn};
 
 /// Horizontal arrival tolerance in metres for scripted task activation.
 const AI_TASK_ACTIVATE_DISTANCE: f64 = 0.75;
@@ -185,8 +185,13 @@ impl GameplaySession {
             *slot = agent;
         }
 
-        self.guard_spawns
-            .insert(generator_task_id, (index, instance_id));
+        self.guard_spawns.insert(
+            generator_task_id,
+            GuardSpawn {
+                agent_index: index,
+                instance_id,
+            },
+        );
 
         Ok(())
     }
@@ -228,18 +233,18 @@ impl GameplaySession {
 
     /// Reports dead spawned guards back to their owning generators.
     pub(super) fn reconcile_guard_deaths(&mut self) -> Result<(), GameplayError> {
-        let dead: Vec<(i32, usize, u64)> = self
+        let dead: Vec<(i32, u64)> = self
             .guard_spawns
             .iter()
-            .filter_map(|(&generator, &(index, instance))| {
+            .filter_map(|(&generator, spawn)| {
                 self.ai
-                    .get(index)
+                    .get(spawn.agent_index)
                     .is_some_and(|agent| agent.state == AiAgentState::Dead)
-                    .then_some((generator, index, instance))
+                    .then_some((generator, spawn.instance_id))
             })
             .collect();
 
-        for (generator, _, instance) in dead {
+        for (generator, instance) in dead {
             self.guard_spawns.remove(&generator);
             self.flow.report_guard_dead(generator, Some(instance))?;
         }
@@ -309,7 +314,12 @@ impl GameplaySession {
                 los_ns += started.elapsed().as_nanos() as u64;
             }
 
-            let candidate = (0, player_team, player_feet, has_los);
+            let candidate = PerceptionCandidate {
+                id: 0,
+                team: player_team,
+                position: player_feet,
+                has_line_of_sight: has_los,
+            };
             let (fired, flight, explosion) = {
                 let agent = &mut self.ai[index];
                 let started = trace.then(Instant::now);

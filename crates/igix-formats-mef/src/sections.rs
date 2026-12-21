@@ -31,6 +31,15 @@ struct SectionHeader<'a> {
     vertex_count: u16,
 }
 
+/// One parsed REND section paired with the next chain step.
+struct ParsedSection<'a> {
+    /// Decoded section record with rebased indices.
+    section: RenderSection<'a>,
+
+    /// Where the linked section chain proceeds after this section.
+    next: SectionNext,
+}
+
 /// Where the linked section chain proceeds after one parsed section.
 enum SectionNext {
     /// A `0xffff` next word ended the chain after consuming the payload.
@@ -68,7 +77,7 @@ pub(crate) fn parse_sections<'a>(
             ));
         }
 
-        let (section, next) = parse_section_at(
+        let parsed = parse_section_at(
             payload,
             base,
             position,
@@ -77,11 +86,12 @@ pub(crate) fn parse_sections<'a>(
             counts,
             expected_vertex_base,
         )?;
+        let section = parsed.section;
 
         expected_vertex_base = u32::from(section.vertex_base()) + u32::from(section.vertex_count());
         sections.push(section);
 
-        match next {
+        match parsed.next {
             SectionNext::Done => break,
             SectionNext::At {
                 position: next_position,
@@ -120,7 +130,7 @@ fn parse_section_at<'a>(
     format: MefFormat,
     counts: &GeometryCounts<'a>,
     expected_vertex_base: u32,
-) -> Result<(RenderSection<'a>, SectionNext), MefError> {
+) -> Result<ParsedSection<'a>, MefError> {
     let header = parse_section_header(payload, base, position, header_size, format)?;
     let data_start = position + header_size;
     let data_end = data_start
@@ -158,7 +168,7 @@ fn parse_section_at<'a>(
     );
     let next = section_next(&header, data_end, payload.len(), base + position + 0x0e)?;
 
-    Ok((section, next))
+    Ok(ParsedSection { section, next })
 }
 
 /// Validates the next-section word and returns the chain step.

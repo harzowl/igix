@@ -152,11 +152,11 @@ pub(super) fn sample_rotating(
     rotating: &RotatingBehavior,
     time: f32,
 ) -> DynamicPlacementUpdate {
-    let (ax, ay, az) = angular_displacement(rotating, time);
+    let angular = angular_displacement(rotating, time);
     let delta = SceneRotation::from_raw_angles(OrientationAngles {
-        first: ax.to_radians(),
-        second: ay.to_radians(),
-        third: az.to_radians(),
+        first: angular.x.to_radians(),
+        second: angular.y.to_radians(),
+        third: angular.z.to_radians(),
     });
     let rotation = placement.initial.rotation.combined(delta);
 
@@ -169,15 +169,28 @@ pub(super) fn sample_rotating(
     )
 }
 
+/// Three raw-axis angular displacement components in degrees.
+#[derive(Debug, Clone, Copy)]
+struct AngularDisplacement {
+    /// Displacement about raw X in degrees.
+    x: f32,
+
+    /// Displacement about raw Y in degrees.
+    y: f32,
+
+    /// Displacement about raw Z in degrees.
+    z: f32,
+}
+
 /// Integrates one rotating object's three angular displacement components.
-fn angular_displacement(rotating: &RotatingBehavior, time: f32) -> (f32, f32, f32) {
+fn angular_displacement(rotating: &RotatingBehavior, time: f32) -> AngularDisplacement {
     let half = 0.5 * time * time;
 
-    (
-        rotating.velocity.x * time + rotating.acceleration.x * half,
-        rotating.velocity.y * time + rotating.acceleration.y * half,
-        rotating.velocity.z * time + rotating.acceleration.z * half,
-    )
+    AngularDisplacement {
+        x: rotating.velocity.x * time + rotating.acceleration.x * half,
+        y: rotating.velocity.y * time + rotating.acceleration.y * half,
+        z: rotating.velocity.z * time + rotating.acceleration.z * half,
+    }
 }
 
 /// Computes clamped turret yaw toward the viewer.

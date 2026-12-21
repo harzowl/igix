@@ -1,33 +1,49 @@
 //! Unit tests for ILFF container and resource-archive parsing.
 
-use igix_test_support::{build_ilff_archive, build_ilff_container as build_ilff, write_u32_le};
+use igix_test_support::{
+    IlffArchiveEntry, IlffChunkFixture, build_ilff_archive, build_ilff_container as build_ilff,
+    write_u32_le,
+};
 
 use super::{
     ArchiveValue, IlffContainer, IlffErrorKind, IlffFile, IlffForm, ResourceArchive,
     ResourceArchiveErrorKind,
 };
 
+/// Builds one synthetic ILFF chunk fixture from a tag and payload slice.
+fn chunk<'a>(tag: &'a [u8], payload: &'a [u8]) -> IlffChunkFixture<'a> {
+    IlffChunkFixture::new(tag, payload)
+}
+
+/// Builds one synthetic resource-archive entry from a name, tag and payload.
+fn entry<'a>(name: &'a str, tag: &'a [u8], payload: &'a [u8]) -> IlffArchiveEntry<'a> {
+    IlffArchiveEntry::new(name, tag, payload)
+}
+
 #[test]
 fn container_parses_alignment_four_and_preserves_unknown_chunks() {
     let bytes = build_ilff(
         4,
         b"IRES",
-        &[(b"NAME", b"LOCAL:test\0"), (b"ZZZZ", &[1, 2, 3, 4, 5])],
+        &[
+            chunk(b"NAME", b"LOCAL:test\0"),
+            chunk(b"ZZZZ", &[1, 2, 3, 4, 5]),
+        ],
     );
     let file = IlffFile::parse(&bytes).expect("valid ILFF");
 
     assert_eq!(file.root_alignment(), 4);
     assert_eq!(file.form(), IlffForm::Resources);
     assert_eq!(file.chunks().len(), 2);
-    assert_eq!(file.chunks()[0].tag().as_bytes(), b"NAME");
-    assert_eq!(file.chunks()[1].tag().as_bytes(), b"ZZZZ");
+    assert!(file.chunks()[0].tag().matches(b"NAME"));
+    assert!(file.chunks()[1].tag().matches(b"ZZZZ"));
     assert_eq!(file.chunks()[1].payload(), &[1, 2, 3, 4, 5]);
     assert_eq!(file.bytes(), bytes.as_slice());
 }
 
 #[test]
 fn container_handles_alignment_thirty_two_and_extension_padding() {
-    let bytes = build_ilff(32, b"FONT", &[(b"FNTH", &[9; 7])]);
+    let bytes = build_ilff(32, b"FONT", &[chunk(b"FNTH", &[9; 7])]);
     let file = IlffFile::parse(&bytes).expect("valid aligned ILFF");
 
     assert_eq!(file.root_alignment(), 32);
@@ -39,11 +55,11 @@ fn container_handles_alignment_thirty_two_and_extension_padding() {
 
 #[test]
 fn generic_container_preserves_unrecognised_form_bytes() {
-    let bytes = build_ilff(4, b"OCEM", &[(b"HSEM", &[1, 2, 3])]);
+    let bytes = build_ilff(4, b"OCEM", &[chunk(b"HSEM", &[1, 2, 3])]);
     let container = IlffContainer::parse(&bytes).expect("generic container");
 
-    assert_eq!(container.form_bytes(), b"OCEM");
-    assert_eq!(container.chunks()[0].tag().as_bytes(), b"HSEM");
+    assert!(container.form_bytes().matches(b"OCEM"));
+    assert!(container.chunks()[0].tag().matches(b"HSEM"));
     assert_eq!(container.chunks()[0].payload(), &[1, 2, 3]);
 }
 
@@ -63,7 +79,7 @@ fn container_rejects_bad_magic_short_input_and_bad_root_fields() {
         IlffErrorKind::BadMagic
     );
 
-    let mut bad_size = build_ilff(4, b"IRES", &[(b"BODY", b"x")]);
+    let mut bad_size = build_ilff(4, b"IRES", &[chunk(b"BODY", b"x")]);
 
     write_u32_le(&mut bad_size, 4, 1);
 
@@ -72,7 +88,7 @@ fn container_rejects_bad_magic_short_input_and_bad_root_fields() {
         IlffErrorKind::InvalidRootSize
     );
 
-    let mut bad_alignment = build_ilff(4, b"IRES", &[(b"BODY", b"x")]);
+    let mut bad_alignment = build_ilff(4, b"IRES", &[chunk(b"BODY", b"x")]);
 
     write_u32_le(&mut bad_alignment, 8, 3);
 
@@ -83,7 +99,7 @@ fn container_rejects_bad_magic_short_input_and_bad_root_fields() {
         IlffErrorKind::InvalidAlignment
     );
 
-    let bad_form = build_ilff(4, b"NOPE", &[(b"BODY", b"x")]);
+    let bad_form = build_ilff(4, b"NOPE", &[chunk(b"BODY", b"x")]);
 
     assert_eq!(
         IlffFile::parse(&bad_form).expect_err("form").kind(),
@@ -93,7 +109,7 @@ fn container_rejects_bad_magic_short_input_and_bad_root_fields() {
 
 #[test]
 fn container_rejects_invalid_chunk_bounds() {
-    let valid = build_ilff(4, b"IRES", &[(b"BODY", b"x"), (b"CSTR", b"y")]);
+    let valid = build_ilff(4, b"IRES", &[chunk(b"BODY", b"x"), chunk(b"CSTR", b"y")]);
     let mut payload_out = valid.clone();
 
     write_u32_le(&mut payload_out, 20 + 4, 1000);
@@ -127,10 +143,10 @@ fn container_rejects_invalid_chunk_bounds() {
 #[test]
 fn resource_archive_pairs_names_with_all_value_kinds() {
     let bytes = build_ilff_archive(&[
-        ("LOCAL:models/a.mef", b"BODY", &[1, 2, 3]),
-        ("LOCAL:name", b"CSTR", b"hello"),
-        ("LOCAL:paths", b"PATH", b"a;b"),
-        ("LOCAL:other", b"ZZZZ", &[7]),
+        entry("LOCAL:models/a.mef", b"BODY", &[1, 2, 3]),
+        entry("LOCAL:name", b"CSTR", b"hello"),
+        entry("LOCAL:paths", b"PATH", b"a;b"),
+        entry("LOCAL:other", b"ZZZZ", &[7]),
     ]);
     let archive = ResourceArchive::parse(&bytes).expect("valid archive");
 
@@ -155,14 +171,18 @@ fn resource_archive_pairs_names_with_all_value_kinds() {
 
 #[test]
 fn resource_archive_rejects_malformed_entries() {
-    let orphan = build_ilff(4, b"IRES", &[(b"BODY", b"x")]);
+    let orphan = build_ilff(4, b"IRES", &[chunk(b"BODY", b"x")]);
 
     assert_eq!(
         ResourceArchive::parse(&orphan).expect_err("orphan").kind(),
         ResourceArchiveErrorKind::MissingName
     );
 
-    let no_nul = build_ilff(4, b"IRES", &[(b"NAME", b"LOCAL:x"), (b"BODY", b"x")]);
+    let no_nul = build_ilff(
+        4,
+        b"IRES",
+        &[chunk(b"NAME", b"LOCAL:x"), chunk(b"BODY", b"x")],
+    );
 
     assert_eq!(
         ResourceArchive::parse(&no_nul)
@@ -171,7 +191,7 @@ fn resource_archive_rejects_malformed_entries() {
         ResourceArchiveErrorKind::MissingTerminator
     );
 
-    let empty = build_ilff(4, b"IRES", &[(b"NAME", b"\0"), (b"BODY", b"x")]);
+    let empty = build_ilff(4, b"IRES", &[chunk(b"NAME", b"\0"), chunk(b"BODY", b"x")]);
 
     assert_eq!(
         ResourceArchive::parse(&empty).expect_err("empty").kind(),
@@ -181,7 +201,11 @@ fn resource_archive_rejects_malformed_entries() {
     let two_names = build_ilff(
         4,
         b"IRES",
-        &[(b"NAME", b"a\0"), (b"NAME", b"b\0"), (b"BODY", b"x")],
+        &[
+            chunk(b"NAME", b"a\0"),
+            chunk(b"NAME", b"b\0"),
+            chunk(b"BODY", b"x"),
+        ],
     );
 
     assert_eq!(
@@ -191,7 +215,7 @@ fn resource_archive_rejects_malformed_entries() {
         ResourceArchiveErrorKind::NameWithoutValue
     );
 
-    let dangling = build_ilff(4, b"IRES", &[(b"NAME", b"a\0")]);
+    let dangling = build_ilff(4, b"IRES", &[chunk(b"NAME", b"a\0")]);
 
     assert_eq!(
         ResourceArchive::parse(&dangling)
@@ -203,7 +227,7 @@ fn resource_archive_rejects_malformed_entries() {
 
 #[test]
 fn font_container_is_not_a_resource_archive() {
-    let font = build_ilff(4, b"FONT", &[(b"FNTH", &[0; 24])]);
+    let font = build_ilff(4, b"FONT", &[chunk(b"FNTH", &[0; 24])]);
 
     assert_eq!(
         ResourceArchive::parse(&font).expect_err("font").kind(),

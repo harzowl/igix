@@ -44,10 +44,20 @@ impl PlayerSpawn {
     }
 }
 
+/// Spawn anchor coordinates and initial camera orientation for one mission.
+pub(crate) struct SpawnAnchor {
+    /// Raw spawn position anchoring render-local rebasing.
+    pub(crate) origin_raw: RawPosition,
+
+    /// Engine-space spawn position before render-local rebasing.
+    pub(crate) origin_engine: EnginePosition,
+
+    /// Grounded player spawn and initial camera pose.
+    pub(crate) spawn: PlayerSpawn,
+}
+
 /// Extracts the unique human spawn anchor and initial camera orientation.
-pub(crate) fn build_spawn(
-    mission: &MissionData,
-) -> Result<(RawPosition, EnginePosition, PlayerSpawn), WorldError> {
+pub(crate) fn build_spawn(mission: &MissionData) -> Result<SpawnAnchor, WorldError> {
     if mission.human_players.len() != 1 {
         return Err(WorldError::context(
             WorldErrorKind::MissingContext,
@@ -89,7 +99,11 @@ pub(crate) fn build_spawn(
         camera_pitch: 0.0,
     };
 
-    Ok((origin_raw, origin_engine, spawn))
+    Ok(SpawnAnchor {
+        origin_raw,
+        origin_engine,
+        spawn,
+    })
 }
 
 /// Grounds the player spawn on the highest nearby model or terrain support.

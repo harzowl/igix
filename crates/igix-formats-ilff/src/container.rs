@@ -1,6 +1,6 @@
 //! ILFF root-header and chunk-chain parsing.
 
-use igix_core::read_u32_le;
+use igix_core::{four_byte_code_matches, pack_four_byte_code, read_u32_le, reverse_four_byte_code};
 
 use crate::error::{IlffError, IlffErrorKind};
 
@@ -19,15 +19,46 @@ const MAX_CHUNKS: usize = 1_048_576;
 /// Four-byte chunk tag preserved exactly as stored.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ChunkTag {
-    /// Raw stored tag bytes.
-    bytes: [u8; 4],
+    /// Four stored tag bytes packed most-significant byte first.
+    pub(crate) bits: u32,
 }
 
 impl ChunkTag {
-    /// Returns the four bytes copied from the chunk header so callers can compare tags without allocating.
+    /// Reports whether this tag equals a four-byte code supplied as a slice.
     #[must_use]
-    pub fn as_bytes(&self) -> &[u8] {
-        &self.bytes
+    pub fn matches(&self, bytes: &[u8]) -> bool {
+        four_byte_code_matches(self.bits, bytes)
+    }
+
+    /// Returns the same four stored bytes in reverse order for inner-container conventions.
+    #[must_use]
+    pub const fn reversed(self) -> Self {
+        Self {
+            bits: reverse_four_byte_code(self.bits),
+        }
+    }
+}
+
+/// Four-byte root form code preserved in its stored byte order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct FormTag {
+    /// Four stored form bytes packed most-significant byte first.
+    bits: u32,
+}
+
+impl FormTag {
+    /// Reports whether this form code equals a four-byte code supplied as a slice.
+    #[must_use]
+    pub fn matches(&self, bytes: &[u8]) -> bool {
+        four_byte_code_matches(self.bits, bytes)
+    }
+
+    /// Returns the same four stored bytes in reverse order.
+    #[must_use]
+    pub const fn reversed(self) -> Self {
+        Self {
+            bits: reverse_four_byte_code(self.bits),
+        }
     }
 }
 
@@ -44,10 +75,10 @@ pub enum IlffForm {
 impl IlffForm {
     /// Returns the ASCII form identifier that callers compare with root-header tag literals.
     #[must_use]
-    pub const fn as_bytes(self) -> &'static [u8; 4] {
+    pub fn as_bytes(self) -> &'static [u8] {
         match self {
-            Self::Resources => b"IRES",
-            Self::Font => b"FONT",
+            Self::Resources => &b"IRES"[..],
+            Self::Font => &b"FONT"[..],
         }
     }
 }
@@ -132,7 +163,7 @@ pub struct IlffContainer<'a> {
     reserved: u32,
 
     /// Raw four-byte form from root header offset 16.
-    form_bytes: [u8; 4],
+    form_bytes: FormTag,
 
     /// Chunks in chain order.
     chunks: Vec<Chunk<'a>>,
@@ -165,7 +196,9 @@ impl<'a> IlffContainer<'a> {
         }
 
         let reserved = read_header_u32(bytes, 12)?;
-        let form_bytes = [bytes[16], bytes[17], bytes[18], bytes[19]];
+        let form_bytes = FormTag {
+            bits: pack_four_byte_code(bytes[16], bytes[17], bytes[18], bytes[19]),
+        };
         let start = align_up(ROOT_HEADER_SIZE, root_alignment)
             .ok_or_else(|| IlffError::new(IlffErrorKind::InvalidAlignment, 8))?;
 
@@ -190,12 +223,12 @@ impl<'a> IlffContainer<'a> {
             }
 
             let tag = ChunkTag {
-                bytes: [
+                bits: pack_four_byte_code(
                     bytes[position],
                     bytes[position + 1],
                     bytes[position + 2],
                     bytes[position + 3],
-                ],
+                ),
             };
             let payload_size = read_header_u32(bytes, position + 4)? as usize;
             let alignment = read_header_u32(bytes, position + 8)?;
@@ -276,8 +309,8 @@ impl<'a> IlffContainer<'a> {
 
     /// Returns the raw four bytes stored at root header offset 16.
     #[must_use]
-    pub fn form_bytes(&self) -> &[u8; 4] {
-        &self.form_bytes
+    pub fn form_bytes(&self) -> FormTag {
+        self.form_bytes
     }
 
     /// Returns all parsed chunks in chain order.
@@ -313,10 +346,13 @@ impl<'a> IlffFile<'a> {
     /// Parses an ILFF root header and its chunk chain.
     pub fn parse(bytes: &'a [u8]) -> Result<Self, IlffError> {
         let container = IlffContainer::parse(bytes)?;
-        let form = match container.form_bytes() {
-            b"IRES" => IlffForm::Resources,
-            b"FONT" => IlffForm::Font,
-            _ => return Err(IlffError::new(IlffErrorKind::UnsupportedForm, 16)),
+        let form_bytes = container.form_bytes();
+        let form = if form_bytes.matches(b"IRES") {
+            IlffForm::Resources
+        } else if form_bytes.matches(b"FONT") {
+            IlffForm::Font
+        } else {
+            return Err(IlffError::new(IlffErrorKind::UnsupportedForm, 16));
         };
 
         Ok(Self { container, form })

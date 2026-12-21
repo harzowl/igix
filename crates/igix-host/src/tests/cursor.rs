@@ -9,7 +9,8 @@ use crate::cursor::cursor_hotspot;
 fn cursor_sprite_applies_retail_pointer_offset() {
     let hotspot = cursor_hotspot();
 
-    assert_eq!(hotspot, (2, 0));
+    assert_eq!(hotspot.x, 2);
+    assert_eq!(hotspot.y, 0);
 }
 
 #[test]

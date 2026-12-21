@@ -15,7 +15,7 @@ pub(crate) fn evaluate_call<S>(
     runtime: &mut ScriptRuntime<S>,
     arguments: &mut VmArguments<'_>,
 ) -> Result<igix_qvm::RecordedCall, MissionError> {
-    let Some((script, pc, name)) = runtime.current_call() else {
+    let Some(current_call) = runtime.current_call() else {
         return Err(MissionError::without_offset(
             MissionErrorKind::Bootstrap,
             "<bootstrap>",
@@ -34,9 +34,9 @@ pub(crate) fn evaluate_call<S>(
     }
 
     Ok(igix_qvm::RecordedCall {
-        script,
-        pc,
-        name,
+        script: current_call.script,
+        pc: current_call.pc,
+        name: current_call.name,
         arguments: values,
     })
 }

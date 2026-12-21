@@ -362,11 +362,20 @@ fn missile_physics<'a>(
         })
 }
 
+/// Authored smoke sprite and sound payload resolved for one direct missile.
+struct MissileEffectPayload {
+    /// Sprite selection parsed from the physics effect smoke file name.
+    smoke_sprite: EffectSprite,
+
+    /// Sound definition name carried by the physics effect payload.
+    sound_name: String,
+}
+
 /// Resolves the authored smoke sprite and sound payload for a direct missile.
 fn missile_effect_payload(
     effect_payload: &PhysicsEffectPayload,
     weapon: &WeaponDefinition,
-) -> Result<(EffectSprite, String), GameplayError> {
+) -> Result<MissileEffectPayload, GameplayError> {
     let smoke_sprite = effect_payload
         .smoke_sprite
         .as_deref()
@@ -388,7 +397,10 @@ fn missile_effect_payload(
         )
     })?;
 
-    Ok((smoke_sprite, sound_name))
+    Ok(MissileEffectPayload {
+        smoke_sprite,
+        sound_name,
+    })
 }
 
 /// Resolves missile physics metadata and weapon flight fields for one launcher.
@@ -408,15 +420,15 @@ fn missile_profile(
         return Ok(None);
     }
 
-    let (smoke_sprite, sound_name) = missile_effect_payload(&effect_payload, weapon)?;
+    let payload = missile_effect_payload(&effect_payload, weapon)?;
 
     Ok(Some(MissileProfile {
         speed: f64::from(weapon.muzzle_velocity.max(0.0)) * MISSILE_MUZZLE_UNITS_PER_SECOND,
         max_range: f64::from(weapon.effective_range.max(0.0)),
         explosion_radius: ENGINE_MISSILE_EXPLOSION_RADIUS_FALLBACK,
         damage_factor: weapon.damage_factor.max(0.0),
-        smoke_sprite,
-        sound_name,
+        smoke_sprite: payload.smoke_sprite,
+        sound_name: payload.sound_name,
         effect_payload,
     }))
 }

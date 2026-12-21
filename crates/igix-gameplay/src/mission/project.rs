@@ -64,15 +64,15 @@ fn project_task(
         TaskType::from_name(&type_name).map_or(GameplayTaskFamily::Unknown, TaskType::family);
 
     if let Some(declaration) = declarations.get(type_name.as_str()) {
-        let (fields, trailing) = project_declared_fields(task, declaration)?;
+        let projected = project_declared_fields(task, declaration)?;
 
         return Ok(GameplayTaskRecord {
             header,
             type_name,
             script_name: task.script_name.clone(),
             family,
-            fields,
-            trailing,
+            fields: projected.fields,
+            trailing: projected.trailing,
         });
     }
 
@@ -111,11 +111,20 @@ fn type_name(task: &RawTask) -> Result<String, GameplayError> {
     }
 }
 
+/// Projected declared fields and remaining unconsumed callback arguments.
+struct ProjectedFields {
+    /// Typed fields projected in declaration order.
+    fields: Vec<super::types::GameplayField>,
+
+    /// Trailing callback arguments left after all declared fields were read.
+    trailing: Vec<DataValue>,
+}
+
 /// Projects declared fields from flattened trailing Task_New arguments.
 fn project_declared_fields(
     task: &RawTask,
     declaration: &TaskDeclaration,
-) -> Result<(Vec<super::types::GameplayField>, Vec<DataValue>), GameplayError> {
+) -> Result<ProjectedFields, GameplayError> {
     let values = &task.arguments[3..];
     let mut cursor = 0_usize;
     let mut fields = Vec::with_capacity(declaration.fields.len());
@@ -148,5 +157,5 @@ fn project_declared_fields(
 
     let trailing = values[cursor..].iter().map(DataValue::from_qvm).collect();
 
-    Ok((fields, trailing))
+    Ok(ProjectedFields { fields, trailing })
 }

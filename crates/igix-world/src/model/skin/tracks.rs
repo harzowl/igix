@@ -3,7 +3,7 @@
 use crate::error::WorldError;
 use crate::geometry::SceneRotation;
 
-use super::iff::{IffChunk, read_f32_le, read_i32_le};
+use super::iff::{IFF_BOED, IFF_BOEH, IFF_BOTD, IFF_BOTH, IffChunk, read_f32_le, read_i32_le};
 use super::{
     AnimationEvent, EVENT_STRIDE, MAX_CLIP_EVENTS, MAX_CLIP_ROOT_KEYS, MAX_CLIP_ROTATIONS,
     ROOT_KEY_STRIDE, ROTATION_KEY_STRIDE, RawQuaternion, RawVector, RootKey, RotationKey,
@@ -90,7 +90,7 @@ pub(super) fn parse_root_track(
     clip_id: i32,
     input: &str,
 ) -> Result<Vec<RootKey>, WorldError> {
-    let Some(header) = animation.child(*b"BOTH") else {
+    let Some(header) = animation.child(IFF_BOTH) else {
         return Ok(Vec::new());
     };
     let key_count = read_count(header.payload(), MAX_CLIP_ROOT_KEYS, input, "BOTH")?;
@@ -99,7 +99,7 @@ pub(super) fn parse_root_track(
         return Ok(Vec::new());
     }
 
-    let data = animation.child(*b"BOTD").ok_or_else(|| {
+    let data = animation.child(IFF_BOTD).ok_or_else(|| {
         format_error(
             input,
             0,
@@ -124,7 +124,7 @@ pub(super) fn parse_events(
     clip_id: i32,
     input: &str,
 ) -> Result<Vec<AnimationEvent>, WorldError> {
-    let Some(header) = animation.child(*b"BOEH") else {
+    let Some(header) = animation.child(IFF_BOEH) else {
         return Ok(Vec::new());
     };
     let event_count = read_count(header.payload(), MAX_CLIP_EVENTS, input, "BOEH")?;
@@ -133,7 +133,7 @@ pub(super) fn parse_events(
         return Ok(Vec::new());
     }
 
-    let data = animation.child(*b"BOED").ok_or_else(|| {
+    let data = animation.child(IFF_BOED).ok_or_else(|| {
         format_error(
             input,
             0,

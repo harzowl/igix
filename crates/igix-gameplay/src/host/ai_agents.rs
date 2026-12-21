@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use igix_core::EnginePosition;
 use igix_mission::{GunRecord, MissionData, StaticModelRecord, TaskTree};
 
-use crate::coords::{mission_origin_engine, raw_to_local};
+use crate::coords::{mission_origin_engine, object_position_raw, raw_to_local};
 use crate::definitions::GameplayDefinitions;
 use crate::player::WorldVector;
 use crate::systems::{AiAgent, AiCombatConfig, AiMovementConfig, AiPerception};
@@ -93,14 +93,7 @@ fn agent_from_soldier(
     soldier: &StaticModelRecord,
     origin: EnginePosition,
 ) -> AiAgent {
-    let local = raw_to_local(
-        [
-            f64::from(soldier.position.x),
-            f64::from(soldier.position.y),
-            f64::from(soldier.position.z),
-        ],
-        origin,
-    );
+    let local = raw_to_local(object_position_raw(soldier.position), origin);
     let team = soldier.rig.map_or(1, |rig| rig.team);
     let yaw = authored_yaw_degrees(soldier.orientation.third);
 

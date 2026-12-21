@@ -38,7 +38,9 @@ fn script_task_runs_on_create_update_event_and_releases_scope() {
     let mut tasks = TaskRuntime::new();
     let type_id = tasks.register_type("Scripted", None).expect("task type");
 
-    tasks.subscribe(type_id, EventSlot(1)).expect("subscribe");
+    tasks
+        .subscribe(type_id, EventSlot { raw: 1 })
+        .expect("subscribe");
 
     let task = ScriptTask::new(Rc::clone(&runtime), "test/task.qvm", tick_script());
     let scope = task.scope();
@@ -57,7 +59,7 @@ fn script_task_runs_on_create_update_event_and_releases_scope() {
     tasks.send_event(
         0,
         EventTarget::Task { id },
-        EventSlot(1),
+        EventSlot { raw: 1 },
         EventPayload::None,
     );
     tasks.dispatch_due_events().expect("dispatch event");

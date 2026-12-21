@@ -38,11 +38,11 @@ pub(super) fn nearest_hit(
     end: WorldVector,
     wall_only: bool,
 ) -> Option<SurfaceHit> {
-    let (segment_min, segment_max) = segment_bounds(start, end);
+    let bounds = segment_bounds(start, end);
     let mut best: Option<SurfaceHit> = None;
 
     for volume in volumes {
-        if !bounds_overlap(volume.min, volume.max, segment_min, segment_max) {
+        if !bounds_overlap(volume.min, volume.max, bounds.min, bounds.max) {
             continue;
         }
 
@@ -67,10 +67,10 @@ pub(super) fn blocks(
     end: WorldVector,
     wall_only: bool,
 ) -> bool {
-    let (segment_min, segment_max) = segment_bounds(start, end);
+    let bounds = segment_bounds(start, end);
 
     for volume in volumes {
-        if !bounds_overlap(volume.min, volume.max, segment_min, segment_max) {
+        if !bounds_overlap(volume.min, volume.max, bounds.min, bounds.max) {
             continue;
         }
 
@@ -84,12 +84,21 @@ pub(super) fn blocks(
     false
 }
 
+/// Axis-aligned world-space bounds enclosing one query segment.
+struct SegmentBounds {
+    /// Minimum corner coordinate along each world axis.
+    min: WorldVector,
+
+    /// Maximum corner coordinate along each world axis.
+    max: WorldVector,
+}
+
 /// Builds the axis-aligned bounds of one segment.
-fn segment_bounds(start: WorldVector, end: WorldVector) -> (WorldVector, WorldVector) {
+fn segment_bounds(start: WorldVector, end: WorldVector) -> SegmentBounds {
     let min = WorldVector::new(start.x.min(end.x), start.y.min(end.y), start.z.min(end.z));
     let max = WorldVector::new(start.x.max(end.x), start.y.max(end.y), start.z.max(end.z));
 
-    (min, max)
+    SegmentBounds { min, max }
 }
 
 /// Checks two inclusive axis-aligned bounds for overlap.

@@ -53,22 +53,21 @@ pub(crate) fn load_view_model(
             continue;
         };
 
-        let Some((mut hand, mut weapon_mesh, textures)) = view_model_meshes(store, catalog, weapon)
-        else {
+        let Some(mut meshes) = view_model_meshes(store, catalog, weapon) else {
             continue;
         };
 
         remap_view_model_textures(
-            &mut hand,
-            &mut weapon_mesh,
-            &textures,
+            &mut meshes.hand,
+            &mut meshes.weapon,
+            &meshes.textures,
             world_textures,
             &mut textures_by_name,
         );
         variants.push(ViewModelVariant {
             weapon_id: *weapon_id,
-            hand,
-            weapon: weapon_mesh,
+            hand: meshes.hand,
+            weapon: meshes.weapon,
         });
     }
 
@@ -88,12 +87,24 @@ fn world_texture_indices(textures: &[SceneTexture]) -> HashMap<String, usize> {
     indices
 }
 
+/// Posed first-person hand, bone-attached weapon and their decoded textures.
+struct ViewModelMeshes {
+    /// Posed arm and hand mesh in model-local engine space.
+    hand: ModelMesh,
+
+    /// Weapon mesh attached to the hand bone.
+    weapon: ModelMesh,
+
+    /// Textures referenced by either mesh before global remapping.
+    textures: Vec<SceneTexture>,
+}
+
 /// Resolves posed hand and bone-attached weapon meshes plus their textures.
 fn view_model_meshes(
     store: &ResourceStore,
     catalog: &MtpCatalog,
     weapon: &WeaponDefinition,
-) -> Option<(ModelMesh, ModelMesh, Vec<SceneTexture>)> {
+) -> Option<ViewModelMeshes> {
     let weapon_name = weapon.gun_model.as_str();
     let clip_id = weapon.animations.stand;
 
@@ -134,7 +145,11 @@ fn view_model_meshes(
 
     crate::viewmodel::attach_to_bone(&mut weapon_mesh, bone);
 
-    Some((hand, weapon_mesh, tables.load.textures))
+    Some(ViewModelMeshes {
+        hand,
+        weapon: weapon_mesh,
+        textures: tables.load.textures,
+    })
 }
 
 /// Deduplicates variant textures into the shared world texture table and remaps sections.
