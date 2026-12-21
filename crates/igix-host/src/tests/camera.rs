@@ -171,6 +171,29 @@ fn camera_look_turns_right_and_clamps_pitch() {
 }
 
 #[test]
+fn inverted_mouse_look_reverses_pitch_direction() {
+    let controls = Controls {
+        mouse_invert: true,
+        ..Controls::default()
+    };
+
+    let mut camera = FreeFlyCamera::new(
+        RenderPosition {
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+        },
+        0.0,
+        0.0,
+        &controls,
+    );
+
+    camera.apply_look(0.0, -100.0);
+
+    assert!(camera.pitch() < 0.0);
+}
+
+#[test]
 fn wheel_speed_adjusts_multiplicatively_within_limits() {
     let mut camera = camera_at_origin();
 

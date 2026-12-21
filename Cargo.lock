@@ -2853,6 +2853,7 @@ version = "0.1.0"
 dependencies = [
  "bevy",
  "bon",
+ "igix-assets",
  "igix-core",
  "igix-formats-ilsf",
  "igix-gameplay",
@@ -2860,6 +2861,7 @@ dependencies = [
  "igix-qvm",
  "igix-render",
  "igix-settings",
+ "igix-test-support",
  "igix-world",
  "repo-tools",
  "serial_test",

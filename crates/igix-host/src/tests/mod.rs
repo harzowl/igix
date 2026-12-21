@@ -13,6 +13,7 @@ mod hud;
 mod input;
 mod object_presentation;
 mod pause;
+mod profile;
 mod session;
 mod startup;
 mod status_screen;

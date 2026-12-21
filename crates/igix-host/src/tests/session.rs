@@ -30,6 +30,8 @@ fn prepare_wires_settings_into_window_camera_hud_and_hints() {
     settings.display.width = 1600;
     settings.display.height = 900;
     settings.display.vsync = false;
+    settings.display.gamma = 1.5;
+    settings.controls.mouse_invert = true;
 
     let session = ViewerSession::builder()
         .settings(settings)
@@ -47,6 +49,7 @@ fn prepare_wires_settings_into_window_camera_hud_and_hints() {
     assert!(approx(session.state().camera.yaw(), 0.5));
     assert!(approx(session.state().camera.pitch(), 0.1));
     assert!(approx(session.state().camera.current_speed(), 33.0));
+    assert!(approx(session.state().display_gamma, 1.5));
     assert!(!session.state().input.hud_visible());
     assert!(text.contains("Mission: location0/level2"), "{text}");
     assert!(text.contains("tasks 12"), "{text}");
