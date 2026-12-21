@@ -3,7 +3,7 @@
 use igix_core::EnginePosition;
 use igix_mission::{MissionData, ObjectPosition, OrientationAngles, TaskType};
 
-use crate::coords::object_to_local;
+use crate::coords::ObjectPositionExt;
 use crate::error::{GameplayError, GameplayErrorKind};
 use crate::flow::state::FlowTask;
 use crate::mission::{GameplayFieldValue, GameplayTaskRecord};
@@ -20,28 +20,30 @@ use super::scamera::ScameraState;
 use super::state::ObjectBehavior;
 use super::status::StatusMessageState;
 
-/// Attaches the native behavior matching one object task type.
-pub(in crate::flow) fn initialize_behavior(
-    task: &mut FlowTask,
-    record: &GameplayTaskRecord,
-    mission: &MissionData,
-    origin_engine: EnginePosition,
-) -> Result<(), GameplayError> {
-    let task_type = TaskType::from_name(&task.type_name);
-    task.object.presentation = ObjectPresentation::from_record(task_type, record)?;
-    task.object.authored_position =
-        field_position(record, "Position").map(|position| object_to_local(position, origin_engine));
+impl FlowTask {
+    /// Attaches the native behavior matching one object task type.
+    pub(in crate::flow) fn initialize_behavior(
+        &mut self,
+        record: &GameplayTaskRecord,
+        mission: &MissionData,
+        origin_engine: EnginePosition,
+    ) -> Result<(), GameplayError> {
+        let task_type = TaskType::from_name(&self.type_name);
+        self.object.presentation = ObjectPresentation::from_record(task_type, record)?;
+        self.object.authored_position = field_position(record, "Position")
+            .map(|position| position.object_to_local(origin_engine));
 
-    let behavior = build_behavior(task, task_type, record, mission, origin_engine)?;
-    task.object.behavior = behavior;
+        let behavior = build_behavior(self, task_type, record, mission, origin_engine)?;
+        self.object.behavior = behavior;
 
-    if task.object.explosion_spec.is_none() && has_explodable_fields(task_type) {
-        task.object.explosion_spec = Some(explosion_spec_from_record(record)?);
+        if self.object.explosion_spec.is_none() && has_explodable_fields(task_type) {
+            self.object.explosion_spec = Some(explosion_spec_from_record(record)?);
+        }
+
+        validate_required_fields(record, task_type)?;
+
+        Ok(())
     }
-
-    validate_required_fields(record, task_type)?;
-
-    Ok(())
 }
 
 /// Builds one typed object behavior for a loaded task family.
@@ -131,13 +133,13 @@ fn validate_required_fields(
 
     for field in required_expressions(task_type) {
         if field_expression(record, field).is_none() {
-            return Err(missing_field(record, type_name, field));
+            return Err(GameplayError::missing_field(record, type_name, field));
         }
     }
 
     for field in required_floats(task_type) {
         if field_float(record, field).is_none() {
-            return Err(missing_field(record, type_name, field));
+            return Err(GameplayError::missing_field(record, type_name, field));
         }
     }
 
@@ -200,20 +202,22 @@ pub(in crate::flow) fn required_text(
     type_name: &str,
     field: &str,
 ) -> Result<String, GameplayError> {
-    field_text(record, field).ok_or_else(|| missing_field(record, type_name, field))
+    field_text(record, field).ok_or_else(|| GameplayError::missing_field(record, type_name, field))
 }
 
-/// Builds one fail-closed missing-object-field error.
-pub(in crate::flow) fn missing_field(
-    record: &GameplayTaskRecord,
-    type_name: &str,
-    field: &str,
-) -> GameplayError {
-    GameplayError::without_offset(
-        GameplayErrorKind::InvalidValue,
-        &record.header.script_name,
-        format!("{type_name} task is missing its {field} field"),
-    )
+impl GameplayError {
+    /// Builds one fail-closed missing-object-field error.
+    pub(in crate::flow) fn missing_field(
+        record: &GameplayTaskRecord,
+        type_name: &str,
+        field: &str,
+    ) -> Self {
+        Self::without_offset(
+            GameplayErrorKind::InvalidValue,
+            &record.header.script_name,
+            format!("{type_name} task is missing its {field} field"),
+        )
+    }
 }
 
 /// Reads one projected string field, including raw text values.
@@ -313,18 +317,20 @@ pub(in crate::flow) struct TaskTriple {
     pub(in crate::flow) third: f32,
 }
 
-/// Reads one projected three-number tuple field.
-pub(in crate::flow) fn field_triple(record: &GameplayTaskRecord, name: &str) -> Option<TaskTriple> {
-    match &record.field(name)?.value {
-        GameplayFieldValue::Triple {
-            first,
-            second,
-            third,
-        } => Some(TaskTriple {
-            first: *first,
-            second: *second,
-            third: *third,
-        }),
-        _ => None,
+impl TaskTriple {
+    /// Reads one projected three-number tuple field.
+    pub(in crate::flow) fn read(record: &GameplayTaskRecord, name: &str) -> Option<Self> {
+        match &record.field(name)?.value {
+            GameplayFieldValue::Triple {
+                first,
+                second,
+                third,
+            } => Some(Self {
+                first: *first,
+                second: *second,
+                third: *third,
+            }),
+            _ => None,
+        }
     }
 }

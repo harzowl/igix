@@ -2,44 +2,66 @@
 
 use super::{AnimationClip, AnimationEvent, RawVector, RootKey};
 
-/// Wraps cyclic clip time and clamps one-shot clip time into its duration.
-pub(crate) fn clip_local_time(clip: &AnimationClip, time_seconds: f32) -> f32 {
-    if !time_seconds.is_finite() {
-        return 0.0;
-    }
-
-    if clip.cyclic && clip.duration > 0.0 {
-        return time_seconds.rem_euclid(clip.duration);
-    }
-
-    time_seconds.clamp(0.0, clip.duration.max(0.0))
-}
-
-/// Samples one clip's root translation in raw model units at a clip-local time.
-pub(super) fn sample_root_translation(clip: &AnimationClip, time_seconds: f32) -> RawVector {
-    let keys = &clip.root_keys;
-
-    if keys.is_empty() {
-        return RawVector::default();
-    }
-
-    if keys.len() == 1 {
-        return keys[0].position;
-    }
-
-    let local_time = clip_local_time(clip, time_seconds);
-
-    if local_time <= keys[0].time {
-        return keys[0].position;
-    }
-
-    for pair in keys.windows(2) {
-        if local_time <= pair[1].time {
-            return hermite_position(&pair[0], &pair[1], local_time);
+impl AnimationClip {
+    /// Wraps cyclic clip time and clamps one-shot clip time into its duration.
+    pub(crate) fn local_time(&self, time_seconds: f32) -> f32 {
+        if !time_seconds.is_finite() {
+            return 0.0;
         }
+
+        if self.cyclic && self.duration > 0.0 {
+            return time_seconds.rem_euclid(self.duration);
+        }
+
+        time_seconds.clamp(0.0, self.duration.max(0.0))
     }
 
-    keys[keys.len() - 1].position
+    /// Samples this clip's root translation in raw model units at a clip-local time.
+    pub(super) fn sample_root_translation(&self, time_seconds: f32) -> RawVector {
+        let keys = &self.root_keys;
+
+        if keys.is_empty() {
+            return RawVector::default();
+        }
+
+        if keys.len() == 1 {
+            return keys[0].position;
+        }
+
+        let local_time = self.local_time(time_seconds);
+
+        if local_time <= keys[0].time {
+            return keys[0].position;
+        }
+
+        for pair in keys.windows(2) {
+            if local_time <= pair[1].time {
+                return hermite_position(&pair[0], &pair[1], local_time);
+            }
+        }
+
+        keys[keys.len() - 1].position
+    }
+
+    /// Collects events whose timestamps fall in one forward or reverse interval.
+    pub(crate) fn events_between(
+        &self,
+        start_seconds: f32,
+        end_seconds: f32,
+    ) -> Vec<&AnimationEvent> {
+        if !start_seconds.is_finite() || !end_seconds.is_finite() {
+            return Vec::new();
+        }
+
+        let reverse = end_seconds < start_seconds;
+        let lower = start_seconds.min(end_seconds);
+        let upper = start_seconds.max(end_seconds);
+
+        self.events
+            .iter()
+            .filter(|event| event_in_interval(event.time, lower, upper, reverse))
+            .collect()
+    }
 }
 
 /// Evaluates cubic Hermite root translation between two adjacent keys.
@@ -136,26 +158,6 @@ fn basis_component(
         + start_value * weights.start
         + incoming_tangent * span * weights.end_tangent
         + end_value * weights.end
-}
-
-/// Collects events whose timestamps fall in one forward or reverse interval.
-pub(crate) fn collect_clip_events(
-    clip: &AnimationClip,
-    start_seconds: f32,
-    end_seconds: f32,
-) -> Vec<&AnimationEvent> {
-    if !start_seconds.is_finite() || !end_seconds.is_finite() {
-        return Vec::new();
-    }
-
-    let reverse = end_seconds < start_seconds;
-    let lower = start_seconds.min(end_seconds);
-    let upper = start_seconds.max(end_seconds);
-
-    clip.events
-        .iter()
-        .filter(|event| event_in_interval(event.time, lower, upper, reverse))
-        .collect()
 }
 
 /// Applies the recovered endpoint-inclusive or endpoint-exclusive interval rules.

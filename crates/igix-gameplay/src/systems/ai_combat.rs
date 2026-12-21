@@ -304,59 +304,61 @@ impl AiCombatState {
     }
 }
 
-/// Advances evasive action timing and returns a newly chosen action.
-pub fn advance_evasive(agent: &mut AiAgent) -> Option<AiEvasiveAction> {
-    if agent.state == AiAgentState::Dead {
-        return None;
-    }
-
-    if agent.combat.evasive_ticks_remaining > 0 {
-        agent.combat.evasive_ticks_remaining -= 1;
-
-        if agent.combat.evasive_ticks_remaining == 0 {
-            agent.combat.evasive_action = AiEvasiveAction::None;
+impl AiAgent {
+    /// Advances evasive action timing and returns a newly chosen action.
+    pub fn advance_evasive(&mut self) -> Option<AiEvasiveAction> {
+        if self.state == AiAgentState::Dead {
+            return None;
         }
+
+        if self.combat.evasive_ticks_remaining > 0 {
+            self.combat.evasive_ticks_remaining -= 1;
+
+            if self.combat.evasive_ticks_remaining == 0 {
+                self.combat.evasive_action = AiEvasiveAction::None;
+            }
+        }
+
+        if self.combat.evasive_cooldown_ticks > 0 {
+            self.combat.evasive_cooldown_ticks -= 1;
+
+            return None;
+        }
+
+        let config = self.combat.config?;
+
+        if self.state != AiAgentState::Engage
+            || config.evasive_action_probability <= 0.0
+            || self.combat.evasive_ticks_remaining > 0
+        {
+            return None;
+        }
+
+        let target = self.target_position?;
+        let counter = self.combat.evasive_counter;
+
+        self.combat.evasive_counter = counter.wrapping_add(1);
+        self.combat.evasive_cooldown_ticks =
+            delay_ticks(f64::from(config.combat_movement_delay_seconds)).max(1);
+
+        let trigger_roll = deterministic_unit(self.id as u32, counter, 0xE7A5);
+
+        if trigger_roll > f64::from(config.evasive_action_probability.max(0.0)) {
+            return None;
+        }
+
+        let distance = target.minus(self.position).length();
+        let variant_roll = deterministic_unit(self.id as u32, counter, 0x51DE);
+        let action = choose_evasive_action(&config, distance, variant_roll);
+        let direction_roll = deterministic_unit(self.id as u32, counter, 0xD1A);
+
+        self.combat.evasive_action = action;
+        self.combat.evasive_direction = if direction_roll < 0.5 { -1 } else { 1 };
+        self.combat.evasive_ticks_remaining =
+            delay_ticks(f64::from(config.combat_movement_delay_seconds)).max(1);
+
+        (action != AiEvasiveAction::None).then_some(action)
     }
-
-    if agent.combat.evasive_cooldown_ticks > 0 {
-        agent.combat.evasive_cooldown_ticks -= 1;
-
-        return None;
-    }
-
-    let config = agent.combat.config?;
-
-    if agent.state != AiAgentState::Engage
-        || config.evasive_action_probability <= 0.0
-        || agent.combat.evasive_ticks_remaining > 0
-    {
-        return None;
-    }
-
-    let target = agent.target_position?;
-    let counter = agent.combat.evasive_counter;
-
-    agent.combat.evasive_counter = counter.wrapping_add(1);
-    agent.combat.evasive_cooldown_ticks =
-        delay_ticks(f64::from(config.combat_movement_delay_seconds)).max(1);
-
-    let trigger_roll = deterministic_unit(agent.id as u32, counter, 0xE7A5);
-
-    if trigger_roll > f64::from(config.evasive_action_probability.max(0.0)) {
-        return None;
-    }
-
-    let distance = target.minus(agent.position).length();
-    let variant_roll = deterministic_unit(agent.id as u32, counter, 0x51DE);
-    let action = choose_evasive_action(&config, distance, variant_roll);
-    let direction_roll = deterministic_unit(agent.id as u32, counter, 0xD1A);
-
-    agent.combat.evasive_action = action;
-    agent.combat.evasive_direction = if direction_roll < 0.5 { -1 } else { 1 };
-    agent.combat.evasive_ticks_remaining =
-        delay_ticks(f64::from(config.combat_movement_delay_seconds)).max(1);
-
-    (action != AiEvasiveAction::None).then_some(action)
 }
 
 /// Chooses one evasive action from authored weights and target distance.
@@ -400,54 +402,56 @@ fn evasive_variant(index: usize, can_lie_down: bool) -> AiEvasiveAction {
     }
 }
 
-/// Advances aim timing and authored firing cadence for one agent tick.
-pub(super) fn advance_fire_order(agent: &mut AiAgent) -> bool {
-    if agent.fire_aim_ticks > 0 {
-        agent.fire_aim_ticks -= 1;
+impl AiAgent {
+    /// Advances aim timing and authored firing cadence for one agent tick.
+    pub(super) fn advance_fire_order(&mut self) -> bool {
+        if self.fire_aim_ticks > 0 {
+            self.fire_aim_ticks -= 1;
 
-        return false;
+            return false;
+        }
+
+        let Some(config) = self.combat.config else {
+            return true;
+        };
+
+        if self.combat.sequence_cooldown_ticks > 0 {
+            self.combat.sequence_cooldown_ticks -= 1;
+
+            return false;
+        }
+
+        if self.combat.shot_cooldown_ticks > 0 {
+            self.combat.shot_cooldown_ticks -= 1;
+
+            return false;
+        }
+
+        let max_rounds = config.firing_max_rounds_per_sequence;
+
+        if max_rounds > 0 && self.combat.sequence_rounds >= max_rounds {
+            begin_sequence_delay(self, &config);
+
+            return false;
+        }
+
+        self.combat.shot_sequence = self.combat.shot_sequence.wrapping_add(1);
+        self.combat.sequence_rounds += 1;
+
+        let shot_roll = deterministic_unit(self.id as u32, self.combat.shot_sequence, 0x51A7);
+        let shot_delay = f64::from(config.firing_minimum_shot_delay_seconds)
+            + shot_roll * f64::from(config.firing_random_shot_delay_seconds);
+
+        self.combat.shot_cooldown_ticks = delay_ticks(shot_delay);
+
+        if max_rounds > 0 && self.combat.sequence_rounds >= max_rounds {
+            begin_sequence_delay(self, &config);
+        }
+
+        apply_recoil_recovery(self, &config);
+
+        true
     }
-
-    let Some(config) = agent.combat.config else {
-        return true;
-    };
-
-    if agent.combat.sequence_cooldown_ticks > 0 {
-        agent.combat.sequence_cooldown_ticks -= 1;
-
-        return false;
-    }
-
-    if agent.combat.shot_cooldown_ticks > 0 {
-        agent.combat.shot_cooldown_ticks -= 1;
-
-        return false;
-    }
-
-    let max_rounds = config.firing_max_rounds_per_sequence;
-
-    if max_rounds > 0 && agent.combat.sequence_rounds >= max_rounds {
-        begin_sequence_delay(agent, &config);
-
-        return false;
-    }
-
-    agent.combat.shot_sequence = agent.combat.shot_sequence.wrapping_add(1);
-    agent.combat.sequence_rounds += 1;
-
-    let shot_roll = deterministic_unit(agent.id as u32, agent.combat.shot_sequence, 0x51A7);
-    let shot_delay = f64::from(config.firing_minimum_shot_delay_seconds)
-        + shot_roll * f64::from(config.firing_random_shot_delay_seconds);
-
-    agent.combat.shot_cooldown_ticks = delay_ticks(shot_delay);
-
-    if max_rounds > 0 && agent.combat.sequence_rounds >= max_rounds {
-        begin_sequence_delay(agent, &config);
-    }
-
-    apply_recoil_recovery(agent, &config);
-
-    true
 }
 
 /// Applies one deterministic recoil recovery pause after a shot.

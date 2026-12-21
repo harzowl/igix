@@ -4,7 +4,7 @@ use std::f32::consts::FRAC_PI_2;
 
 use bevy::math::Vec3;
 use igix_core::RenderPosition;
-use igix_render::camera_transform;
+use igix_render::RenderPositionExt;
 use igix_settings::Controls;
 
 use crate::camera::{CameraInput, FreeFlyCamera};
@@ -153,8 +153,11 @@ fn camera_look_turns_right_and_clamps_pitch() {
 
     assert!(camera.yaw() < 0.0);
 
-    let forward =
-        camera_transform(camera.position(), camera.yaw(), camera.pitch()).rotation * Vec3::NEG_Z;
+    let forward = camera
+        .position()
+        .to_bevy_transform(camera.yaw(), camera.pitch())
+        .rotation
+        * Vec3::NEG_Z;
 
     assert!(forward.x < 0.0);
 

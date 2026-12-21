@@ -7,7 +7,7 @@ use igix_test_support::fixtures::{FixtureBgra8, build_loop_v11_argb};
 use igix_test_support::{IlffArchiveEntry, build_ilff_archive, write_u16_le, write_u32_le};
 use tempfile::TempDir;
 
-use crate::effect_art::load_effect_art;
+use crate::effect_art::EffectArtScene;
 
 /// Writes a minimal data root containing sprite and texture effect archives.
 fn effect_root() -> (TempDir, DataRoot) {
@@ -122,7 +122,7 @@ fn build_animated_sprite() -> Vec<u8> {
 #[test]
 fn loads_effect_sprite_frames_and_snow_texture_from_archives() {
     let (_temp, root) = effect_root();
-    let scene = load_effect_art(&root, None);
+    let scene = EffectArtScene::load(&root, None);
 
     assert_eq!(scene.sprites.len(), 2);
     assert!(scene.has_sprites());
@@ -169,7 +169,7 @@ fn missing_effect_archives_return_empty_art_without_failing_world_assembly() {
     write_file(&base, "missions/.keep", &[]);
 
     let root = DataRoot::open(&base).expect("data root");
-    let scene = load_effect_art(&root, None);
+    let scene = EffectArtScene::load(&root, None);
 
     assert!(!scene.has_sprites());
     assert!(scene.sprites.is_empty());

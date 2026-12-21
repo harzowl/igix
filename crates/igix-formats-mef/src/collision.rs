@@ -75,25 +75,25 @@ pub struct MefCollisionPart {
     pub materials: Vec<MefCollisionMaterial>,
 }
 
-/// Parses every non-empty collision part from one MEF chunk chain.
-pub(crate) fn parse_collision_parts(
-    chunks: &[MefChunk<'_>],
-) -> Result<Vec<MefCollisionPart>, MefError> {
-    let vertex_chunks = chunks_of(chunks, MefChunkKind::Cvtx);
-    let triangle_chunks = chunks_of(chunks, MefChunkKind::Cfce);
-    let material_chunks = chunks_of(chunks, MefChunkKind::Cmat);
-    let count = part_count(&vertex_chunks, &triangle_chunks, &material_chunks)?;
-    let mut parts = Vec::with_capacity(count);
+impl MefCollisionPart {
+    /// Parses every non-empty collision part from one MEF chunk chain.
+    pub(crate) fn parse_all(chunks: &[MefChunk<'_>]) -> Result<Vec<Self>, MefError> {
+        let vertex_chunks = chunks_of(chunks, MefChunkKind::Cvtx);
+        let triangle_chunks = chunks_of(chunks, MefChunkKind::Cfce);
+        let material_chunks = chunks_of(chunks, MefChunkKind::Cmat);
+        let count = part_count(&vertex_chunks, &triangle_chunks, &material_chunks)?;
+        let mut parts = Vec::with_capacity(count);
 
-    for index in 0..count {
-        let part = part_at(&vertex_chunks, &triangle_chunks, &material_chunks, index)?;
+        for index in 0..count {
+            let part = part_at(&vertex_chunks, &triangle_chunks, &material_chunks, index)?;
 
-        if !part.vertices.is_empty() || !part.triangles.is_empty() {
-            parts.push(part);
+            if !part.vertices.is_empty() || !part.triangles.is_empty() {
+                parts.push(part);
+            }
         }
-    }
 
-    Ok(parts)
+        Ok(parts)
+    }
 }
 
 /// Collects chunks of one logical kind in chain order.

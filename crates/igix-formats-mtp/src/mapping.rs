@@ -96,37 +96,39 @@ struct ParsedRecord<'a> {
     record_end: usize,
 }
 
-/// Parses GTT pairs and validates every texture and palette index.
-pub(crate) fn parse_gtt(
-    chunk: &FormChunk<'_>,
-    texture_count: usize,
-    palette_count: u32,
-) -> Result<Vec<MaterialTableEntry>, MtpError> {
-    let payload = chunk.payload();
-    let base = chunk.payload_offset();
-    let count = read_count(payload, base)? as usize;
-    let required = count
-        .checked_mul(8)
-        .and_then(|value| value.checked_add(4))
-        .ok_or_else(|| MtpError::invalid_list_header(base))?;
+impl FormChunk<'_> {
+    /// Parses GTT pairs and validates every texture and palette index.
+    pub(crate) fn parse_gtt(
+        &self,
+        texture_count: usize,
+        palette_count: u32,
+    ) -> Result<Vec<MaterialTableEntry>, MtpError> {
+        let payload = self.payload();
+        let base = self.payload_offset();
+        let count = read_count(payload, base)? as usize;
+        let required = count
+            .checked_mul(8)
+            .and_then(|value| value.checked_add(4))
+            .ok_or_else(|| MtpError::invalid_list_header(base))?;
 
-    if payload.len() != required {
-        return Err(MtpError::invalid_list_header(base + 4));
+        if payload.len() != required {
+            return Err(MtpError::invalid_list_header(base + 4));
+        }
+
+        let mut entries = Vec::with_capacity(count);
+
+        for index in 0..count {
+            entries.push(parse_gtt_entry(
+                payload,
+                base,
+                4 + index * 8,
+                texture_count,
+                palette_count,
+            )?);
+        }
+
+        Ok(entries)
     }
-
-    let mut entries = Vec::with_capacity(count);
-
-    for index in 0..count {
-        entries.push(parse_gtt_entry(
-            payload,
-            base,
-            4 + index * 8,
-            texture_count,
-            palette_count,
-        )?);
-    }
-
-    Ok(entries)
 }
 
 /// Validates and decodes one texture/palette pair from the GTT payload.
@@ -164,61 +166,63 @@ fn parse_gtt_entry(
     })
 }
 
-/// Parses INST records, validates the VNAM offset table, and resolves textures.
-pub(crate) fn parse_instances<'a>(
-    inst_chunk: &FormChunk<'a>,
-    vnam_chunk: &FormChunk<'a>,
-    model_names: &[&'a str],
-    instance_names: &[&'a str],
-    vnam_offsets: &[u32],
-    texture_names: &[&'a str],
-    material_table: &[MaterialTableEntry],
-) -> Result<Vec<ModelMapping<'a>>, MtpError> {
-    let payload = inst_chunk.payload();
-    let base = inst_chunk.payload_offset();
-    let mut models = Vec::with_capacity(instance_names.len());
-    let mut position = 0_usize;
-    let mut expected_offset = 0_u32;
+impl<'a> FormChunk<'a> {
+    /// Parses INST records, validates the VNAM offset table, and resolves textures.
+    pub(crate) fn parse_instances(
+        &self,
+        vnam_chunk: &FormChunk<'a>,
+        model_names: &[&'a str],
+        instance_names: &[&'a str],
+        vnam_offsets: &[u32],
+        texture_names: &[&'a str],
+        material_table: &[MaterialTableEntry],
+    ) -> Result<Vec<ModelMapping<'a>>, MtpError> {
+        let payload = self.payload();
+        let base = self.payload_offset();
+        let mut models = Vec::with_capacity(instance_names.len());
+        let mut position = 0_usize;
+        let mut expected_offset = 0_u32;
 
-    for (record_index, instance_name) in instance_names.iter().enumerate() {
-        let table_entry_offset = vnam_chunk.payload_offset() + 4 + record_index * 4;
+        for (record_index, instance_name) in instance_names.iter().enumerate() {
+            let table_entry_offset = vnam_chunk.payload_offset() + 4 + record_index * 4;
 
-        validate_vnam_offset(
-            vnam_offsets,
-            record_index,
-            expected_offset,
-            table_entry_offset,
-        )?;
+            validate_vnam_offset(
+                vnam_offsets,
+                record_index,
+                expected_offset,
+                table_entry_offset,
+            )?;
 
-        let record = parse_inst_record(
-            payload,
-            base,
-            position,
-            model_names,
-            texture_names,
-            material_table,
-        )?;
+            let record = parse_inst_record(
+                payload,
+                base,
+                position,
+                model_names,
+                texture_names,
+                material_table,
+            )?;
 
-        expected_offset = advance_vnam_offset(
-            expected_offset,
-            record.material_indices.len(),
-            table_entry_offset,
-        )?;
+            expected_offset = advance_vnam_offset(
+                expected_offset,
+                record.material_indices.len(),
+                table_entry_offset,
+            )?;
 
-        let record_end = record.record_end;
+            let record_end = record.record_end;
 
-        models.push(build_mapping(record, instance_name, model_names));
-        position = record_end;
+            models.push(build_mapping(record, instance_name, model_names));
+            position = record_end;
+        }
+
+        if position != payload.len() {
+            return Err(MtpError::new(
+                MtpErrorKind::InvalidInstance,
+                base + position,
+            ));
+        }
+
+        Ok(models)
     }
-
-    if position != payload.len() {
-        return Err(MtpError::new(
-            MtpErrorKind::InvalidInstance,
-            base + position,
-        ));
-    }
-
-    Ok(models)
 }
 
 /// Parses one INST record and resolves its material slots to TEXF names.

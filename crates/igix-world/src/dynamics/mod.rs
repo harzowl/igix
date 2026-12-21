@@ -19,8 +19,6 @@ use crate::geometry::{SceneDirection, SceneNormal, SceneRotation, SceneTransform
 use crate::model::{AnimationSet, ModelSkin};
 use crate::static_objects::TrainConsistPlan;
 
-pub(crate) use build::build_dynamics;
-
 /// One timestamped animation event transformed into render-local space.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AnimationEventDescriptor {
@@ -363,11 +361,6 @@ impl SceneDynamics {
             .filter(|placement| matches!(placement.behavior, PlacementBehavior::Character { .. }))
             .count()
     }
-
-    /// Returns a unit rotation aligning model-local forward `-Z` with a direction.
-    pub(super) fn yaw_for_direction(x: f32, z: f32) -> SceneRotation {
-        SceneRotation::from_raw_angles(igix_mission::OrientationAngles::yaw((-x).atan2(-z)))
-    }
 }
 
 /// Normalized horizontal forward axes extracted from an initial transform.
@@ -380,19 +373,21 @@ pub(super) struct ForwardAxes {
     pub(super) z: f32,
 }
 
-/// Rotates local +X by an initial transform into normalized XZ forward axes.
-pub(super) fn forward_axes(initial: SceneTransform) -> Option<ForwardAxes> {
-    let forward = initial
-        .rotation
-        .rotate_direction(SceneDirection::horizontal(1.0, 0.0));
-    let length = forward.x.hypot(forward.z);
+impl ForwardAxes {
+    /// Rotates local +X by an initial transform into normalized XZ forward axes.
+    pub(super) fn from_transform(initial: SceneTransform) -> Option<Self> {
+        let forward = initial
+            .rotation
+            .rotate_direction(SceneDirection::horizontal(1.0, 0.0));
+        let length = forward.x.hypot(forward.z);
 
-    if length <= 1.0e-5 {
-        return None;
+        if length <= 1.0e-5 {
+            return None;
+        }
+
+        Some(Self {
+            x: forward.x / length,
+            z: forward.z / length,
+        })
     }
-
-    Some(ForwardAxes {
-        x: forward.x / length,
-        z: forward.z / length,
-    })
 }

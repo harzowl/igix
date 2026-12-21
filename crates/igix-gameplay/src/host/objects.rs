@@ -7,14 +7,11 @@ use crate::flow::{MissionEffectEvent, MissionObjectEvent};
 use crate::player::{CollisionWorld, WorldVector};
 use crate::systems::{
     AiAgentState, AiEvent, AiScriptEventType, EffectSprite, ExplosionConfig, PerceptionCandidate,
-    advance_grenade, grenade_position,
 };
 
 use super::ai::{advance_ai_order, seed_agent_script};
 use super::ai_tasks::AiTaskKind;
-use super::combat::{
-    ai_shot_damage, engine_explosion_config, grenade_blast, grenade_blast_damage, grenade_physics,
-};
+
 use super::{GameplaySession, GuardSpawn};
 
 /// Horizontal arrival tolerance in metres for scripted task activation.
@@ -289,7 +286,7 @@ impl GameplaySession {
             .ai
             .iter()
             .any(|agent| agent.state != AiAgentState::Dead && agent.combat.config.is_some())
-            .then(|| grenade_physics(&self.definitions))
+            .then(|| self.definitions.grenade_physics())
             .transpose()?;
 
         for index in 0..self.ai.len() {
@@ -340,13 +337,13 @@ impl GameplaySession {
                 let started = trace.then(Instant::now);
                 let explosion = grenade_physics
                     .as_ref()
-                    .and_then(|physics| advance_grenade(agent, reloading, world, physics));
+                    .and_then(|physics| agent.advance_grenade(reloading, world, physics));
 
                 if let Some(started) = started {
                     grenade_ns += started.elapsed().as_nanos() as u64;
                 }
 
-                let flight = grenade_position(agent);
+                let flight = agent.grenade_position();
                 let damage_scale = agent
                     .combat
                     .config
@@ -379,13 +376,13 @@ impl GameplaySession {
             }
 
             if let Some(explosion) = explosion {
-                let blast = grenade_blast(&self.definitions)?;
+                let blast = self.definitions.grenade_blast()?;
                 let position = explosion.0.position;
                 let distance = player_feet.minus(position).length();
-                let config = engine_explosion_config(&blast);
+                let config = blast.engine_explosion_config();
 
                 self.effects.spawn_explosion(position, &config);
-                pending_damage += grenade_blast_damage(blast, explosion.1, distance);
+                pending_damage += blast.damage(explosion.1, distance);
             } else if let Some(flight) = flight {
                 self.effects.spawn_trail_puff(flight, EffectSprite::Smoke2);
             }
@@ -393,7 +390,7 @@ impl GameplaySession {
             if fired && has_los && self.ai[index].target_id == Some(0) {
                 let distance = self.ai[index].position.minus(player_feet).length();
 
-                pending_damage += ai_shot_damage(self, index, distance, tick)?;
+                pending_damage += self.ai_shot_damage(index, distance, tick)?;
             }
         }
 

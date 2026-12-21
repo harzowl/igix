@@ -8,7 +8,7 @@ use bevy::{
 };
 use igix_world::BlendMode;
 
-use crate::dynamic::{add_model_material, bevy_transform};
+use crate::dynamic::bevy_transform;
 use crate::material::ModelMaterial;
 use crate::scene::{PresentationVariantPlan, ScenePlan};
 use crate::spawn::SpawnContext;
@@ -46,33 +46,35 @@ struct VariantPlacement {
     center: Vec3,
 }
 
-/// Spawns all batch entities for every selectable presentation model variant.
-pub(crate) fn spawn_presentation_models(
-    context: &mut SpawnContext<'_, '_>,
-    plan: &ScenePlan,
-    images: &[Handle<Image>],
-    meshes: &[Handle<Mesh>],
-) -> Vec<SpriteBatchInit> {
-    let Some(atlas) = images.get(plan.model_atlas_index) else {
-        return Vec::new();
-    };
-    let mut sprites = Vec::new();
-
-    for object in &plan.presentation_objects {
-        let frame = VariantFrame {
-            plan,
-            raw_task_index: object.raw_task_index,
-            meshes,
-            images,
-            atlas,
+impl SpawnContext<'_, '_> {
+    /// Spawns all batch entities for every selectable presentation model variant.
+    pub(crate) fn spawn_presentation_models(
+        &mut self,
+        plan: &ScenePlan,
+        images: &[Handle<Image>],
+        meshes: &[Handle<Mesh>],
+    ) -> Vec<SpriteBatchInit> {
+        let Some(atlas) = images.get(plan.model_atlas_index) else {
+            return Vec::new();
         };
+        let mut sprites = Vec::new();
 
-        for variant in &object.variants {
-            spawn_variant(context, &frame, variant, &mut sprites);
+        for object in &plan.presentation_objects {
+            let frame = VariantFrame {
+                plan,
+                raw_task_index: object.raw_task_index,
+                meshes,
+                images,
+                atlas,
+            };
+
+            for variant in &object.variants {
+                spawn_variant(self, &frame, variant, &mut sprites);
+            }
         }
-    }
 
-    sprites
+        sprites
+    }
 }
 
 /// Spawns every local-space batch belonging to one selectable model variant.
@@ -93,8 +95,7 @@ fn spawn_variant(
         let Some(mesh) = frame.meshes.get(batch.mesh_index) else {
             continue;
         };
-        let material = add_model_material(
-            context,
+        let material = context.add_model_material(
             frame.plan,
             batch.state,
             batch.lightmapped,

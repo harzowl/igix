@@ -97,6 +97,11 @@ impl WorldError {
         }
     }
 
+    /// Creates one format-stage error with a required byte offset.
+    pub(crate) fn format_at(input: &str, offset: usize, reason: impl Into<String>) -> Self {
+        Self::format(input, Some(offset), reason)
+    }
+
     /// Creates one terrain-stage error for inconsistent static terrain inputs.
     pub(crate) fn terrain(input: &str, reason: impl Into<String>) -> Self {
         Self {

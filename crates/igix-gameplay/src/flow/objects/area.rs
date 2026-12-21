@@ -4,14 +4,14 @@ use igix_core::EnginePosition;
 use igix_mission::OrientationAngles;
 use igix_qvm::{BootstrapError, ScriptRuntime};
 
-use crate::coords::object_to_local;
+use crate::coords::ObjectPositionExt;
 use crate::error::{GameplayError, GameplayErrorKind};
 use crate::flow::commands::FlowScriptState;
 use crate::flow::types::AreaHuman;
 use crate::mission::GameplayTaskRecord;
 use crate::player::WorldVector;
 
-use super::init::{field_expression, field_orientation, field_position, field_triple};
+use super::init::{TaskTriple, field_expression, field_orientation, field_position};
 
 /// Raw engine units per metre used by loaded area dimensions.
 const RAW_UNITS_PER_METRE: f64 = 4096.0;
@@ -180,7 +180,7 @@ impl AreaState {
         let orientation = field_orientation(record, "Orientation").ok_or_else(|| {
             area_error(record, "AreaActivate task is missing its Orientation field")
         })?;
-        let dimensions = field_triple(record, "Dimensions").ok_or_else(|| {
+        let dimensions = TaskTriple::read(record, "Dimensions").ok_or_else(|| {
             area_error(record, "AreaActivate task is missing its Dimensions field")
         })?;
         let criteria_source = field_expression(record, "Criteria")
@@ -194,7 +194,7 @@ impl AreaState {
         };
 
         Ok(Self {
-            center: object_to_local(position, origin_engine),
+            center: position.object_to_local(origin_engine),
             half_extents,
             rotation: raw_euler_matrix(orientation),
             criteria,

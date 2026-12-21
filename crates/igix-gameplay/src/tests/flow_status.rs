@@ -284,7 +284,7 @@ fn retail_level1_status_messages_expose_loaded_text_key() {
     use igix_test_support::corpus_root;
 
     let root = DataRoot::open(corpus_root()).expect("corpus root");
-    let mission = igix_mission::load_mission(
+    let mission = igix_mission::MissionData::load(
         &root,
         &MissionPath::parse("location0/level1").expect("mission path"),
     )

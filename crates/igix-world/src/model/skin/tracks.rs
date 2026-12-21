@@ -8,7 +8,6 @@ use super::{
     AnimationEvent, EVENT_STRIDE, MAX_CLIP_EVENTS, MAX_CLIP_ROOT_KEYS, MAX_CLIP_ROTATIONS,
     ROOT_KEY_STRIDE, ROTATION_KEY_STRIDE, RawQuaternion, RawVector, RootKey, RotationKey,
     RotationTrack, SINGLE_ROOT_KEY_STRIDE, SINGLE_ROTATION_KEY_STRIDE, TIME_UNITS_PER_SECOND,
-    format_error,
 };
 
 /// High bit of the `BOAH` flags word marking a cyclic clip.
@@ -26,133 +25,153 @@ pub(super) struct ClipHeader {
     pub(super) id: i32,
 }
 
-/// Reads and validates one `BOAH` clip header.
-pub(super) fn parse_clip_header(
-    header: &IffChunk<'_>,
-    input: &str,
-) -> Result<ClipHeader, WorldError> {
-    if header.payload().len() < 12 {
-        return Err(format_error(
-            input,
-            0,
-            "BOAH header is shorter than twelve bytes",
-        ));
+impl ClipHeader {
+    /// Reads and validates one `BOAH` clip header.
+    pub(super) fn parse(header: &IffChunk<'_>, input: &str) -> Result<Self, WorldError> {
+        if header.payload().len() < 12 {
+            return Err(WorldError::format_at(
+                input,
+                0,
+                "BOAH header is shorter than twelve bytes",
+            ));
+        }
+
+        let duration_units = read_f32_le(header.payload(), 0).unwrap_or_default();
+        let flags = read_i32_le(header.payload(), 4).unwrap_or_default() as u32;
+        let id = read_i32_le(header.payload(), 8).unwrap_or_default();
+
+        if id < 0 {
+            return Err(WorldError::format_at(
+                input,
+                8,
+                format!("animation clip id {id} is negative"),
+            ));
+        }
+
+        Ok(Self {
+            duration: (duration_units / TIME_UNITS_PER_SECOND).max(0.0),
+            cyclic: flags & CYCLIC_CLIP_FLAG != 0,
+            id,
+        })
     }
-
-    let duration_units = read_f32_le(header.payload(), 0).unwrap_or_default();
-    let flags = read_i32_le(header.payload(), 4).unwrap_or_default() as u32;
-    let id = read_i32_le(header.payload(), 8).unwrap_or_default();
-
-    if id < 0 {
-        return Err(format_error(
-            input,
-            8,
-            format!("animation clip id {id} is negative"),
-        ));
-    }
-
-    Ok(ClipHeader {
-        duration: (duration_units / TIME_UNITS_PER_SECOND).max(0.0),
-        cyclic: flags & CYCLIC_CLIP_FLAG != 0,
-        id,
-    })
 }
 
-/// Decodes all rotation keys of one bone track.
-pub(super) fn parse_rotation_track(
-    header: &IffChunk<'_>,
-    data: &IffChunk<'_>,
-    clip_id: i32,
-    bone: usize,
-    input: &str,
-) -> Result<RotationTrack, WorldError> {
-    let key_count = read_track_count(header, "BORH", clip_id, bone, MAX_CLIP_ROTATIONS, input)?;
+impl RotationTrack {
+    /// Decodes all rotation keys of one bone track.
+    pub(super) fn parse(
+        header: &IffChunk<'_>,
+        data: &IffChunk<'_>,
+        clip_id: i32,
+        bone: usize,
+        input: &str,
+    ) -> Result<Self, WorldError> {
+        let key_count = read_track_count(header, "BORH", clip_id, bone, MAX_CLIP_ROTATIONS, input)?;
 
-    if key_count == 0 {
-        return Ok(RotationTrack { keys: Vec::new() });
+        if key_count == 0 {
+            return Ok(Self { keys: Vec::new() });
+        }
+
+        let stride = rotation_key_stride(key_count, data.payload().len());
+        let reason =
+            format!("animation {clip_id} bone {bone} rotation data is shorter than its keys");
+
+        ensure_payload_length(data.payload().len(), key_count, stride, input, reason)?;
+
+        let keys = (0..key_count)
+            .map(|key| parse_rotation_key(data.payload(), key * stride))
+            .collect();
+
+        Ok(Self { keys })
     }
-
-    let stride = rotation_key_stride(key_count, data.payload().len());
-    let reason = format!("animation {clip_id} bone {bone} rotation data is shorter than its keys");
-
-    ensure_payload_length(data.payload().len(), key_count, stride, input, reason)?;
-
-    let keys = (0..key_count)
-        .map(|key| parse_rotation_key(data.payload(), key * stride))
-        .collect();
-
-    Ok(RotationTrack { keys })
 }
 
-/// Parses the optional clip root translation track from `BOTH` and `BOTD`.
-pub(super) fn parse_root_track(
+/// Reads an optional child track header and validates its nonzero entry count.
+fn optional_track_count(
     animation: &IffChunk<'_>,
-    clip_id: i32,
+    header_id: super::iff::FourCc,
+    limit: usize,
+    tag: &str,
     input: &str,
-) -> Result<Vec<RootKey>, WorldError> {
-    let Some(header) = animation.child(IFF_BOTH) else {
-        return Ok(Vec::new());
+) -> Result<Option<usize>, WorldError> {
+    let Some(header) = animation.child(header_id) else {
+        return Ok(None);
     };
-    let key_count = read_count(header.payload(), MAX_CLIP_ROOT_KEYS, input, "BOTH")?;
+    let count = read_count(header.payload(), limit, input, tag)?;
 
-    if key_count == 0 {
-        return Ok(Vec::new());
+    if count == 0 {
+        return Ok(None);
     }
 
-    let data = animation.child(IFF_BOTD).ok_or_else(|| {
-        format_error(
-            input,
-            0,
-            format!("animation {clip_id} has BOTH without BOTD"),
-        )
-    })?;
-    let stride = root_key_stride(key_count, data.payload().len());
-    let reason = format!("animation {clip_id} root translation data is shorter than its keys");
-
-    ensure_payload_length(data.payload().len(), key_count, stride, input, reason)?;
-
-    let keys = (0..key_count)
-        .map(|key| parse_root_key(data.payload(), key * stride, stride))
-        .collect();
-
-    Ok(keys)
+    Ok(Some(count))
 }
 
-/// Parses the optional clip event table from `BOEH` and `BOED`.
-pub(super) fn parse_events(
-    animation: &IffChunk<'_>,
-    clip_id: i32,
-    input: &str,
-) -> Result<Vec<AnimationEvent>, WorldError> {
-    let Some(header) = animation.child(IFF_BOEH) else {
-        return Ok(Vec::new());
-    };
-    let event_count = read_count(header.payload(), MAX_CLIP_EVENTS, input, "BOEH")?;
+impl RootKey {
+    /// Parses the optional clip root translation track from `BOTH` and `BOTD`.
+    pub(super) fn parse_track(
+        animation: &IffChunk<'_>,
+        clip_id: i32,
+        input: &str,
+    ) -> Result<Vec<Self>, WorldError> {
+        let Some(key_count) =
+            optional_track_count(animation, IFF_BOTH, MAX_CLIP_ROOT_KEYS, "BOTH", input)?
+        else {
+            return Ok(Vec::new());
+        };
 
-    if event_count == 0 {
-        return Ok(Vec::new());
+        let data = animation.child(IFF_BOTD).ok_or_else(|| {
+            WorldError::format_at(
+                input,
+                0,
+                format!("animation {clip_id} has BOTH without BOTD"),
+            )
+        })?;
+        let stride = root_key_stride(key_count, data.payload().len());
+        let reason = format!("animation {clip_id} root translation data is shorter than its keys");
+
+        ensure_payload_length(data.payload().len(), key_count, stride, input, reason)?;
+
+        let keys = (0..key_count)
+            .map(|key| parse_root_key(data.payload(), key * stride, stride))
+            .collect();
+
+        Ok(keys)
     }
+}
 
-    let data = animation.child(IFF_BOED).ok_or_else(|| {
-        format_error(
+impl AnimationEvent {
+    /// Parses the optional clip event table from `BOEH` and `BOED`.
+    pub(super) fn parse_events(
+        animation: &IffChunk<'_>,
+        clip_id: i32,
+        input: &str,
+    ) -> Result<Vec<Self>, WorldError> {
+        let Some(event_count) =
+            optional_track_count(animation, IFF_BOEH, MAX_CLIP_EVENTS, "BOEH", input)?
+        else {
+            return Ok(Vec::new());
+        };
+
+        let data = animation.child(IFF_BOED).ok_or_else(|| {
+            WorldError::format_at(
+                input,
+                0,
+                format!("animation {clip_id} has BOEH without BOED"),
+            )
+        })?;
+        let reason = format!("animation {clip_id} event data is shorter than its entries");
+
+        ensure_payload_length(
+            data.payload().len(),
+            event_count,
+            EVENT_STRIDE,
             input,
-            0,
-            format!("animation {clip_id} has BOEH without BOED"),
-        )
-    })?;
-    let reason = format!("animation {clip_id} event data is shorter than its entries");
+            reason,
+        )?;
 
-    ensure_payload_length(
-        data.payload().len(),
-        event_count,
-        EVENT_STRIDE,
-        input,
-        reason,
-    )?;
-
-    Ok((0..event_count)
-        .map(|event| parse_event(data.payload(), event * EVENT_STRIDE))
-        .collect())
+        Ok((0..event_count)
+            .map(|event| parse_event(data.payload(), event * EVENT_STRIDE))
+            .collect())
+    }
 }
 
 /// Validates and reads one BORH count header.
@@ -165,7 +184,7 @@ fn read_track_count(
     input: &str,
 ) -> Result<usize, WorldError> {
     if header.payload().len() < 4 {
-        return Err(format_error(
+        return Err(WorldError::format_at(
             input,
             0,
             format!("{tag} track header is shorter than four bytes"),
@@ -175,7 +194,7 @@ fn read_track_count(
     let count = read_i32_le(header.payload(), 0).unwrap_or_default();
 
     if count < 0 || count as usize > limit {
-        return Err(format_error(
+        return Err(WorldError::format_at(
             input,
             0,
             format!("animation {clip_id} bone {bone} declares {count} rotation keys"),
@@ -188,7 +207,7 @@ fn read_track_count(
 /// Validates a count-prefixed root or event header payload.
 fn read_count(payload: &[u8], limit: usize, input: &str, tag: &str) -> Result<usize, WorldError> {
     if payload.len() < 4 {
-        return Err(format_error(
+        return Err(WorldError::format_at(
             input,
             0,
             format!("{tag} header is shorter than four bytes"),
@@ -198,7 +217,7 @@ fn read_count(payload: &[u8], limit: usize, input: &str, tag: &str) -> Result<us
     let count = read_i32_le(payload, 0).unwrap_or_default();
 
     if count < 0 || count as usize > limit {
-        return Err(format_error(
+        return Err(WorldError::format_at(
             input,
             0,
             format!("{tag} declares {count} entries"),
@@ -217,7 +236,7 @@ fn ensure_payload_length(
     reason: String,
 ) -> Result<(), WorldError> {
     if payload_len < count.saturating_mul(stride) {
-        return Err(format_error(input, 0, reason));
+        return Err(WorldError::format_at(input, 0, reason));
     }
 
     Ok(())
@@ -243,7 +262,7 @@ fn root_key_stride(key_count: usize, payload_len: usize) -> usize {
 
 /// Decodes one rotation key at a byte offset in its selected stride.
 fn parse_rotation_key(payload: &[u8], offset: usize) -> RotationKey {
-    let vector = read_raw_vector(payload, offset);
+    let vector = RawVector::read_le(payload, offset);
     let has_auxiliary = offset + ROTATION_KEY_STRIDE <= payload.len();
 
     RotationKey {
@@ -265,7 +284,7 @@ fn read_optional_quaternion(payload: &[u8], offset: usize, present: bool) -> Raw
         return RawQuaternion::default();
     }
 
-    let vector = read_raw_vector(payload, offset);
+    let vector = RawVector::read_le(payload, offset);
 
     RawQuaternion {
         x: vector.x,
@@ -277,7 +296,7 @@ fn read_optional_quaternion(payload: &[u8], offset: usize, present: bool) -> Raw
 
 /// Decodes one root translation key with optional Hermite tangent triples.
 fn parse_root_key(payload: &[u8], offset: usize, stride: usize) -> RootKey {
-    let position = read_raw_vector(payload, offset);
+    let position = RawVector::read_le(payload, offset);
     let time = read_f32_le(payload, offset + 12).unwrap_or_default() / TIME_UNITS_PER_SECOND;
 
     if stride == SINGLE_ROOT_KEY_STRIDE {
@@ -292,8 +311,8 @@ fn parse_root_key(payload: &[u8], offset: usize, stride: usize) -> RootKey {
     RootKey {
         position,
         time,
-        outgoing_tangent: read_raw_vector(payload, offset + 16),
-        incoming_tangent: read_raw_vector(payload, offset + 28),
+        outgoing_tangent: RawVector::read_le(payload, offset + 16),
+        incoming_tangent: RawVector::read_le(payload, offset + 28),
     }
 }
 
@@ -303,15 +322,6 @@ fn parse_event(payload: &[u8], offset: usize) -> AnimationEvent {
         trigger_id: read_i32_le(payload, offset).unwrap_or_default(),
         reserved: read_i32_le(payload, offset + 4).unwrap_or_default() as u32,
         time: read_f32_le(payload, offset + 8).unwrap_or_default() / TIME_UNITS_PER_SECOND,
-        offset: read_raw_vector(payload, offset + 12),
-    }
-}
-
-/// Decodes one raw-unit float triple starting at a byte offset.
-pub(super) fn read_raw_vector(payload: &[u8], offset: usize) -> RawVector {
-    RawVector {
-        x: read_f32_le(payload, offset).unwrap_or_default(),
-        y: read_f32_le(payload, offset + 4).unwrap_or_default(),
-        z: read_f32_le(payload, offset + 8).unwrap_or_default(),
+        offset: RawVector::read_le(payload, offset + 12),
     }
 }

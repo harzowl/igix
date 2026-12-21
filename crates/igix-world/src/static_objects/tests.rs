@@ -4,9 +4,7 @@ use igix_mission::OrientationAngles;
 use crate::geometry::{AxisAlignedBounds, SceneNormal};
 use crate::material::MaterialDrawState;
 use crate::model::{ModelMesh, ModelMeshSection, ModelVertex};
-use crate::static_objects::spline::{
-    SplineSegmentSpec, WireSpec, deform_spline_mesh, deform_wire_mesh,
-};
+use crate::static_objects::spline::{DeformedMesh, SplineSegmentSpec, WireSpec};
 
 /// Builds one white test vertex with an upward normal at a render-local position.
 fn vertex(position: RenderPosition) -> ModelVertex {
@@ -86,7 +84,7 @@ fn spline_segment_maps_model_length_axis_and_cross_section() {
         start_orientation: OrientationAngles::zero(),
         end_orientation: OrientationAngles::zero(),
     };
-    let spline = deform_spline_mesh(&source, &spec, identity_origin());
+    let spline = DeformedMesh::from_spline_mesh(&source, &spec, identity_origin());
     let spline_start = spline.mesh.sections[0].vertices[0].position;
     let spline_end = spline.mesh.sections[0].vertices[1].position;
 
@@ -118,7 +116,7 @@ fn wire_segment_stretches_model_y_axis_between_endpoints() {
             z: 0.0,
         },
     };
-    let wire = deform_wire_mesh(&source, &spec, identity_origin());
+    let wire = DeformedMesh::from_wire_mesh(&source, &spec, identity_origin());
     let wire_start = wire.mesh.sections[0].vertices[0].position;
     let wire_end = wire.mesh.sections[0].vertices[1].position;
 

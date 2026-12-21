@@ -2,7 +2,7 @@
 
 use igix_assets::DataRoot;
 use igix_core::MissionPath;
-use igix_mission::load_mission;
+use igix_mission::MissionData;
 
 use crate::player::WorldVector;
 use crate::systems::ai_script::{AiAction, AiScriptEventType, AiScriptRuntime, AiScriptSettings};
@@ -58,7 +58,7 @@ fn runtime_fixture(
 ) -> (tempfile::TempDir, AiScriptRuntime) {
     let (temp, root) = mission_root(mission_script, common_script);
     let path = MissionPath::parse("location0/level1").expect("mission path");
-    let data = load_mission(&root, &path).expect("load mission");
+    let data = MissionData::load(&root, &path).expect("load mission");
     let runtime = AiScriptRuntime::load(&root, "location0/level1", &data).expect("load AI scripts");
 
     (temp, runtime)

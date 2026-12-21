@@ -14,10 +14,10 @@ use igix_world::{
 use crate::material::{
     TerrainAdditiveMaterial, TerrainBaseMaterial, TerrainLightmapMaterial, TerrainUniform,
 };
-use crate::scene::{TerrainDrawPlan, build_terrain_groups};
+use crate::scene::{TerrainBuildResult, TerrainDrawPlan};
 use crate::systems::CameraTracking;
 use crate::terrain_draw::CreatedTerrainMaterial;
-use crate::terrain_fingerprint::compute_fingerprints;
+use crate::terrain_fingerprint::TerrainFingerprints;
 use crate::terrain_material_cache::{
     TerrainMaterialAssets, additive_material_handle, base_material_handle, lightmap_material_handle,
 };
@@ -173,7 +173,7 @@ impl TerrainRuntime {
             .build_cut_groups(&initial_cells)
             .unwrap_or_default();
         let fingerprints =
-            compute_fingerprints(&initial_groups, init.terrain_base, init.lightmap_base);
+            TerrainFingerprints::compute(&initial_groups, init.terrain_base, init.lightmap_base);
         let mut spawned = init.spawned;
 
         for (key, slot) in &mut spawned.draws {
@@ -265,8 +265,9 @@ fn apply_cut_groups(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
 ) {
-    let fingerprints = compute_fingerprints(groups, runtime.terrain_base, runtime.lightmap_base);
-    let built = build_terrain_groups(
+    let fingerprints =
+        TerrainFingerprints::compute(groups, runtime.terrain_base, runtime.lightmap_base);
+    let built = TerrainBuildResult::from_groups(
         groups,
         &runtime.pass_states,
         runtime.terrain_base,
@@ -283,7 +284,7 @@ fn apply_cut_groups(
 fn pending_batches(
     meshes: Vec<Mesh>,
     draws: Vec<TerrainDrawPlan>,
-    fingerprints: &BTreeMap<TerrainDrawKey, u64>,
+    fingerprints: &TerrainFingerprints,
 ) -> BTreeMap<TerrainDrawKey, PendingTerrainBatch> {
     let mut built_meshes: Vec<Option<Mesh>> = meshes.into_iter().map(Some).collect();
     let mut pending = BTreeMap::new();

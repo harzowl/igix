@@ -133,7 +133,7 @@ impl<'a> ArgumentReader<'a> {
             DataValue::Text { value } => Ok(TaskTypeRef::Named {
                 name: value.clone(),
             }),
-            other => Err(crate::value::invalid_value(
+            other => Err(crate::error::GameplayError::invalid_value(
                 self.input,
                 self.offset,
                 &self.label(field),

@@ -54,6 +54,19 @@ pub(crate) struct WeatherProbeBand {
     pub(crate) below_camera: f32,
 }
 
+impl WeatherProbeBand {
+    /// Returns the authored traceline terrain-probe band in render-local metres.
+    #[must_use]
+    pub(crate) fn from_state(state: &WeatherState) -> Self {
+        let raw = WeatherTracelineProbeRaw::from_state(state);
+
+        Self {
+            above_camera: raw.start / RAW_UNITS_PER_METRE,
+            below_camera: raw.end / RAW_UNITS_PER_METRE,
+        }
+    }
+}
+
 /// Placement counts assigned to the three camera-band depth slabs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) struct WeatherSlabCounts {
@@ -122,71 +135,64 @@ pub(crate) struct WeatherTracelineProbeRaw {
     pub(crate) end: f32,
 }
 
-/// Returns the authored raw-unit probe endpoints from traceline state.
-#[must_use]
-pub(crate) fn weather_traceline_probe_raw(state: &WeatherState) -> WeatherTracelineProbeRaw {
-    WeatherTracelineProbeRaw {
-        start: state.traceline_start.max(0.0) * RAW_UNITS_PER_METRE,
-        end: state.traceline_end.max(0.0) * RAW_UNITS_PER_METRE,
-    }
-}
-
-/// Returns the authored traceline terrain-probe band in render-local metres.
-#[must_use]
-pub(crate) fn weather_traceline_probe(state: &WeatherState) -> WeatherProbeBand {
-    let raw = weather_traceline_probe_raw(state);
-
-    WeatherProbeBand {
-        above_camera: raw.start / RAW_UNITS_PER_METRE,
-        below_camera: raw.end / RAW_UNITS_PER_METRE,
-    }
-}
-
-/// Builds the 12×12 cell grid and terrain-clipped slab placements per cell.
-#[must_use]
-pub(crate) fn weather_cell_placements<F>(
-    camera: &WeatherCamera,
-    probe: WeatherProbeBand,
-    particle_heights: &[f32],
-    terrain_height: &F,
-) -> Vec<WeatherCellPlacement>
-where
-    F: Fn(f32, f32, WeatherProbeBand) -> Option<f32>,
-{
-    let anchor_y = weather_vertical_anchor(camera.position.y);
-    let bounds = WeatherColumnBounds::from_anchor(anchor_y);
-    let corners = probed_corner_heights(camera, probe, terrain_height);
-    let mut placements = Vec::new();
-
-    for row in 0..GRID_DIMENSION_USIZE {
-        for column in 0..GRID_DIMENSION_USIZE {
-            let grid_x = camera_grid_x(camera) + GRID_START_OFFSET + row as i32;
-            let grid_z = camera_grid_z(camera) + GRID_START_OFFSET + column as i32;
-            let center_x = (grid_x as f32 + 0.5) * CELL_PITCH_METRES;
-            let center_z = (grid_z as f32 + 0.5) * CELL_PITCH_METRES;
-
-            if !camera_visible_column(center_x, center_z, &bounds, camera) {
-                continue;
-            }
-
-            let cell = TerrainCell {
-                grid_x,
-                grid_z,
-                center_x,
-                center_z,
-            };
-            let max_z = max_corner_height(&corners, row, column);
-            append_cell_placements(
-                &mut placements,
-                &cell,
-                max_z - anchor_y,
-                anchor_y,
-                particle_heights,
-            );
+impl WeatherTracelineProbeRaw {
+    /// Returns the authored raw-unit probe endpoints from traceline state.
+    #[must_use]
+    pub(crate) fn from_state(state: &WeatherState) -> Self {
+        Self {
+            start: state.traceline_start.max(0.0) * RAW_UNITS_PER_METRE,
+            end: state.traceline_end.max(0.0) * RAW_UNITS_PER_METRE,
         }
     }
+}
 
-    placements
+impl WeatherCamera {
+    /// Builds the 12×12 cell grid and terrain-clipped slab placements per cell.
+    #[must_use]
+    pub(crate) fn cell_placements<F>(
+        &self,
+        probe: WeatherProbeBand,
+        particle_heights: &[f32],
+        terrain_height: &F,
+    ) -> Vec<WeatherCellPlacement>
+    where
+        F: Fn(f32, f32, WeatherProbeBand) -> Option<f32>,
+    {
+        let anchor_y = weather_vertical_anchor(self.position.y);
+        let bounds = WeatherColumnBounds::from_anchor(anchor_y);
+        let corners = probed_corner_heights(self, probe, terrain_height);
+        let mut placements = Vec::new();
+
+        for row in 0..GRID_DIMENSION_USIZE {
+            for column in 0..GRID_DIMENSION_USIZE {
+                let grid_x = camera_grid_x(self) + GRID_START_OFFSET + row as i32;
+                let grid_z = camera_grid_z(self) + GRID_START_OFFSET + column as i32;
+                let center_x = (grid_x as f32 + 0.5) * CELL_PITCH_METRES;
+                let center_z = (grid_z as f32 + 0.5) * CELL_PITCH_METRES;
+
+                if !camera_visible_column(center_x, center_z, &bounds, self) {
+                    continue;
+                }
+
+                let cell = TerrainCell {
+                    grid_x,
+                    grid_z,
+                    center_x,
+                    center_z,
+                };
+                let max_z = max_corner_height(&corners, row, column);
+                append_cell_placements(
+                    &mut placements,
+                    &cell,
+                    max_z - anchor_y,
+                    anchor_y,
+                    particle_heights,
+                );
+            }
+        }
+
+        placements
+    }
 }
 
 /// Appends non-empty particle-prefix placements for one probed terrain cell.

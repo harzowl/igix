@@ -10,11 +10,11 @@ use igix_world::{ProvisionalMarker, SceneColor, WorldScene};
 
 use crate::camera::CameraSnapshot;
 
-pub(crate) use build::build_terrain_groups;
+pub(crate) use build::TerrainBuildResult;
 pub(crate) use data::{
     CloudLayerPlan, DynamicPlacementPlan, EffectArtImagePlan, ModelBatchPlan,
     PresentationVariantPlan, SceneAssets, ScenePlan, SkyPlan, TerrainDrawPlan, TerrainRuntimePlan,
-    initial_cloud_uniform, scene_colour_rgb,
+    scene_colour_rgb,
 };
 pub use data::{HudIconImage, HudSpriteImages};
 pub use stats::RenderStats;
@@ -65,7 +65,7 @@ impl RenderSceneData {
     /// `igix-world`.
     #[must_use]
     pub fn from_world(world: &WorldScene) -> Self {
-        build::build_scene(world)
+        Self::assemble_scene(world)
     }
 
     /// Returns structural counts describing the planned static scene.

@@ -1,6 +1,6 @@
 //! Grounded contact and landing resolution for the player controller.
 
-use super::super::collision::{CollisionWorld, MotionResult, ground_snap_distance, probe_ground};
+use super::super::collision::{CollisionWorld, GroundProbe, MotionResult, ground_snap_distance};
 use super::super::types::{PlayerMotionEvent, PlayerMotionEventKind, PlayerStance, WorldVector};
 use super::PlayerController;
 
@@ -28,7 +28,7 @@ impl PlayerController {
             self.position.y.max(motion.position.y),
             motion.position.z,
         );
-        let probe = probe_ground(probe_base, self.stance == PlayerStance::Crouched, world);
+        let probe = GroundProbe::probe(probe_base, self.stance == PlayerStance::Crouched, world);
         let snap_limit = if snapped_from_ground {
             ground_snap_distance()
         } else {

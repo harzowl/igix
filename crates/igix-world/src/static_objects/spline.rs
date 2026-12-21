@@ -6,10 +6,7 @@ use igix_mission::OrientationAngles;
 use crate::geometry::{AxisAlignedBounds, SceneNormal, rebase_engine};
 use crate::model::{ModelMesh, ModelMeshSection, ModelVertex, PlacementKind};
 
-use super::spline_math::{
-    RawVector, SplineFrame, add, hermite_sample, length, normalize, point, raw_vector, scale,
-    subtract,
-};
+use super::spline_math::{HermiteSample, RawVector, SplineFrame};
 
 /// Raw project units per metre used to restore model coordinates.
 const RAW_UNITS_PER_METRE: f64 = 4096.0;
@@ -75,67 +72,73 @@ enum SplineNormal {
     LocalY,
 }
 
-/// Deforms one spline model along the segment between two waypoints.
-pub(crate) fn deform_spline_mesh(
-    source: &ModelMesh,
-    spec: &SplineSegmentSpec,
-    origin_engine: EnginePosition,
-) -> DeformedMesh {
-    let start_frame = SplineFrame::from_angles(spec.start_orientation);
-    let end_frame = SplineFrame::from_angles(spec.end_orientation);
-    let chord = subtract(point(spec.end), point(spec.start));
-    let chord_length = length(chord);
-    let tangent_start = scale(start_frame.forward(), chord_length);
-    let tangent_end = scale(end_frame.forward(), chord_length);
-    let extents = raw_extents(source, 0);
-    let span = (extents.max - extents.min).max(1.0e-9);
-    let mesh = deform_sections(source, origin_engine, SplineNormal::LocalX, |raw| {
-        let t = ((raw.x - extents.min) / span).clamp(0.0, 1.0);
-        let sample = hermite_sample(spec.start, spec.end, tangent_start, tangent_end, t);
-        let frame = SplineFrame::blend(start_frame, end_frame, sample.derivative, t);
-        let offset = add(scale(frame.side(), raw.y), scale(frame.up(), raw.z));
+impl DeformedMesh {
+    /// Deforms one spline model along the segment between two waypoints.
+    pub(crate) fn from_spline_mesh(
+        source: &ModelMesh,
+        spec: &SplineSegmentSpec,
+        origin_engine: EnginePosition,
+    ) -> Self {
+        let start_frame = SplineFrame::from_angles(spec.start_orientation);
+        let end_frame = SplineFrame::from_angles(spec.end_orientation);
+        let chord =
+            RawVector::from_position(spec.end).subtract(RawVector::from_position(spec.start));
+        let chord_length = chord.length();
+        let tangent_start = start_frame.forward().scale(chord_length);
+        let tangent_end = end_frame.forward().scale(chord_length);
+        let extents = raw_extents(source, 0);
+        let span = (extents.max - extents.min).max(1.0e-9);
+        let mesh = deform_sections(source, origin_engine, SplineNormal::LocalX, |raw| {
+            let t = ((raw.x - extents.min) / span).clamp(0.0, 1.0);
+            let sample =
+                HermiteSample::evaluate(spec.start, spec.end, tangent_start, tangent_end, t);
+            let frame = SplineFrame::blend(start_frame, end_frame, sample.derivative, t);
+            let offset = frame.side().scale(raw.y).add(frame.up().scale(raw.z));
 
-        RawSplineSample {
-            position: add(sample.position, offset),
-            frame,
+            RawSplineSample {
+                position: sample.position.add(offset),
+                frame,
+            }
+        });
+
+        Self {
+            mesh,
+            kind: PlacementKind::SplineSegment,
+            raw_task_index: spec.raw_task_index,
+            source_position: spec.start,
         }
-    });
-
-    DeformedMesh {
-        mesh,
-        kind: PlacementKind::SplineSegment,
-        raw_task_index: spec.raw_task_index,
-        source_position: spec.start,
     }
-}
 
-/// Deforms one wire model along its straight endpoint segment.
-pub(crate) fn deform_wire_mesh(
-    source: &ModelMesh,
-    spec: &WireSpec,
-    origin_engine: EnginePosition,
-) -> DeformedMesh {
-    let delta = subtract(point(spec.stop), point(spec.start));
-    let wire_length = length(delta);
-    let frame = SplineFrame::from_forward(delta, RawVector::Z_AXIS);
-    let extents = raw_extents(source, 1);
-    let span = (extents.max - extents.min).max(1.0e-9);
-    let mesh = deform_sections(source, origin_engine, SplineNormal::LocalY, |raw| {
-        let t = ((raw.y - extents.min) / span).clamp(0.0, 1.0);
-        let base = add(point(spec.start), scale(frame.forward(), t * wire_length));
-        let offset = add(scale(frame.side(), raw.x), scale(frame.up(), raw.z));
+    /// Deforms one wire model along its straight endpoint segment.
+    pub(crate) fn from_wire_mesh(
+        source: &ModelMesh,
+        spec: &WireSpec,
+        origin_engine: EnginePosition,
+    ) -> Self {
+        let delta =
+            RawVector::from_position(spec.stop).subtract(RawVector::from_position(spec.start));
+        let wire_length = delta.length();
+        let frame = SplineFrame::from_forward(delta, RawVector::Z_AXIS);
+        let extents = raw_extents(source, 1);
+        let span = (extents.max - extents.min).max(1.0e-9);
+        let mesh = deform_sections(source, origin_engine, SplineNormal::LocalY, |raw| {
+            let t = ((raw.y - extents.min) / span).clamp(0.0, 1.0);
+            let base =
+                RawVector::from_position(spec.start).add(frame.forward().scale(t * wire_length));
+            let offset = frame.side().scale(raw.x).add(frame.up().scale(raw.z));
 
-        RawSplineSample {
-            position: add(base, offset),
-            frame,
+            RawSplineSample {
+                position: base.add(offset),
+                frame,
+            }
+        });
+
+        Self {
+            mesh,
+            kind: PlacementKind::Wire,
+            raw_task_index: spec.raw_task_index,
+            source_position: spec.start,
         }
-    });
-
-    DeformedMesh {
-        mesh,
-        kind: PlacementKind::Wire,
-        raw_task_index: spec.raw_task_index,
-        source_position: spec.start,
     }
 }
 
@@ -247,26 +250,22 @@ fn finish_mesh(source: &ModelMesh, sections: Vec<ModelMeshSection>) -> ModelMesh
 /// Transforms a raw model normal using the local frame.
 fn transform_normal(normal: RawVector, frame: SplineFrame, mode: SplineNormal) -> RawVector {
     match mode {
-        SplineNormal::LocalX => add(
-            add(
-                scale(frame.forward(), normal.x),
-                scale(frame.side(), normal.y),
-            ),
-            scale(frame.up(), normal.z),
-        ),
-        SplineNormal::LocalY => add(
-            add(
-                scale(frame.side(), normal.x),
-                scale(frame.forward(), normal.y),
-            ),
-            scale(frame.up(), normal.z),
-        ),
+        SplineNormal::LocalX => frame
+            .forward()
+            .scale(normal.x)
+            .add(frame.side().scale(normal.y))
+            .add(frame.up().scale(normal.z)),
+        SplineNormal::LocalY => frame
+            .side()
+            .scale(normal.x)
+            .add(frame.forward().scale(normal.y))
+            .add(frame.up().scale(normal.z)),
     }
 }
 
 /// Converts an engine-space model position into raw z-up coordinates.
 fn raw_point_from_render(position: RenderPosition) -> RawVector {
-    raw_vector(
+    RawVector::new(
         f64::from(position.x) * RAW_UNITS_PER_METRE,
         -f64::from(position.z) * RAW_UNITS_PER_METRE,
         f64::from(position.y) * RAW_UNITS_PER_METRE,
@@ -275,7 +274,7 @@ fn raw_point_from_render(position: RenderPosition) -> RawVector {
 
 /// Converts an engine-space model normal into raw z-up components.
 fn raw_normal_from_scene(normal: SceneNormal) -> RawVector {
-    raw_vector(
+    RawVector::new(
         f64::from(normal.x),
         -f64::from(normal.z),
         f64::from(normal.y),
@@ -294,7 +293,7 @@ fn raw_to_engine(point: RawVector) -> EnginePosition {
 
 /// Converts raw z-up normal into engine-space normal.
 fn raw_normal_to_engine(normal: RawVector) -> SceneNormal {
-    let normalized = normalize(normal, RawVector::Z_AXIS);
+    let normalized = normal.normalize(RawVector::Z_AXIS);
 
     SceneNormal {
         x: normalized.x as f32,

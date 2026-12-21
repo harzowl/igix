@@ -123,7 +123,7 @@ impl ModelTables {
             .read_archive(&format!("LOCAL:models/{resolved_name}.mef"))
             .map_err(|error| WorldError::from_asset(&error))?;
         let character_rig = self.character_rigs.get(&key).copied();
-        let parsed = mesh::parse_model_mesh(
+        let parsed = mesh::ParsedModel::parse(
             resolved_name,
             &bytes,
             texture_names,
@@ -153,7 +153,7 @@ fn load_base_placements(
     store: &ResourceStore,
     origin_engine: EnginePosition,
 ) -> Result<ModelTables, WorldError> {
-    let mut pending = placement::collect_pending_placements(mission);
+    let mut pending = placement::PendingPlacement::collect(mission);
 
     pending.sort_by_key(|entry| entry.raw_task_index);
 
@@ -176,7 +176,7 @@ fn push_placement(
     origin_engine: EnginePosition,
 ) -> Result<(), WorldError> {
     let mesh_index = tables.resolve_model_index(&entry.model_name, catalog, store)?;
-    let placement = placement::build_placement(
+    let placement = ModelPlacement::from_pending(
         entry,
         mesh_index,
         &tables.load.models[mesh_index],
@@ -188,52 +188,54 @@ fn push_placement(
     Ok(())
 }
 
-/// Loads all unique model meshes and placements for the mission.
-pub(crate) fn load_models(
-    mission: &MissionData,
-    store: &ResourceStore,
-    catalog: &MtpCatalog,
-    origin_engine: EnginePosition,
-    magic_objects: &[MagicObjectDefinition],
-    definitions: Option<&igix_gameplay::definitions::GameplayDefinitions>,
-) -> Result<ModelLoad, WorldError> {
-    let mut tables = load_base_placements(mission, catalog, store, origin_engine)?;
+impl ModelLoad {
+    /// Loads all unique model meshes and placements for the mission.
+    pub(crate) fn load(
+        mission: &MissionData,
+        store: &ResourceStore,
+        catalog: &MtpCatalog,
+        origin_engine: EnginePosition,
+        magic_objects: &[MagicObjectDefinition],
+        definitions: Option<&igix_gameplay::definitions::GameplayDefinitions>,
+    ) -> Result<Self, WorldError> {
+        let mut tables = load_base_placements(mission, catalog, store, origin_engine)?;
 
-    add_static_instances(
-        &mut tables,
-        mission,
-        catalog,
-        store,
-        origin_engine,
-        definitions,
-    )?;
-    super::presentation::add_presentation_variants(
-        &mut tables,
-        mission,
-        catalog,
-        store,
-        origin_engine,
-    )?;
-    add_generated_placements(&mut tables, mission, catalog, store, origin_engine)?;
-    super::attachments::expand_attachments(&mut tables, catalog, store, magic_objects)?;
-    tables
-        .load
-        .placements
-        .sort_by_key(|placement| placement.raw_task_index);
+        add_static_instances(
+            &mut tables,
+            mission,
+            catalog,
+            store,
+            origin_engine,
+            definitions,
+        )?;
+        tables.add_presentation_variants(mission, catalog, store, origin_engine)?;
+        add_generated_placements(&mut tables, mission, catalog, store, origin_engine)?;
+        super::attachments::expand_attachments(&mut tables, catalog, store, magic_objects)?;
+        tables
+            .load
+            .placements
+            .sort_by_key(|placement| placement.raw_task_index);
 
-    load_character_animation_sets(&mut tables, mission, store)?;
-    super::weapons::add_enemy_weapon_placements(&mut tables, mission, catalog, store, definitions)?;
-    tables
-        .load
-        .placements
-        .sort_by_key(|placement| placement.raw_task_index);
+        load_character_animation_sets(&mut tables, mission, store)?;
+        super::weapons::add_enemy_weapon_placements(
+            &mut tables,
+            mission,
+            catalog,
+            store,
+            definitions,
+        )?;
+        tables
+            .load
+            .placements
+            .sort_by_key(|placement| placement.raw_task_index);
 
-    let mut sets: Vec<Arc<AnimationSet>> = tables.animation_sets.into_values().collect();
+        let mut sets: Vec<Arc<AnimationSet>> = tables.animation_sets.into_values().collect();
 
-    sets.sort_by_key(|set| set.skeleton_id);
-    tables.load.animation_sets = sets;
+        sets.sort_by_key(|set| set.skeleton_id);
+        tables.load.animation_sets = sets;
 
-    Ok(tables.load)
+        Ok(tables.load)
+    }
 }
 
 /// Loads character animation sets referenced by mission soldier rigs.
@@ -289,15 +291,13 @@ fn add_static_instances(
 ) -> Result<(), WorldError> {
     let train_geometry = resolve_train_geometry(tables, mission, catalog, store)?;
     let mut instances_per_task = HashMap::new();
-    let mut instances = crate::static_objects::collect_instances(mission);
+    let mut instances = crate::static_objects::StaticObjectInstance::collect(mission);
 
-    instances.extend(crate::static_objects::collect_pickup_instances(
-        mission,
-        definitions,
-    ));
+    instances
+        .extend(crate::static_objects::StaticObjectInstance::collect_pickups(mission, definitions));
 
     let train =
-        crate::static_objects::collect_train_instances(mission, &train_geometry, origin_engine);
+        crate::static_objects::TrainInstances::collect(mission, &train_geometry, origin_engine);
 
     instances.extend(train.instances);
     tables.load.train_plans.extend(train.plans);
@@ -372,13 +372,13 @@ fn add_generated_placements(
 ) -> Result<(), WorldError> {
     for spec in crate::static_objects::collect_wires(mission) {
         append_deformed(tables, catalog, store, &spec.model_name, |source| {
-            crate::static_objects::deform_wire_mesh(source, &spec, origin_engine)
+            crate::static_objects::DeformedMesh::from_wire_mesh(source, &spec, origin_engine)
         })?;
     }
 
     for spec in crate::static_objects::collect_spline_segments(mission) {
         append_deformed(tables, catalog, store, &spec.model_name, |source| {
-            crate::static_objects::deform_spline_mesh(source, &spec, origin_engine)
+            crate::static_objects::DeformedMesh::from_spline_mesh(source, &spec, origin_engine)
         })?;
     }
 
@@ -413,7 +413,7 @@ fn append_generated(
 ) {
     let mesh_index = tables.load.models.len();
     let section_count = deformed.mesh.sections.len();
-    let placement = placement::build_generated_placement(
+    let placement = ModelPlacement::from_generated(
         deformed.kind,
         deformed.raw_task_index,
         model_name,

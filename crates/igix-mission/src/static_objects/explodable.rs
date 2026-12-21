@@ -2,7 +2,7 @@
 
 use igix_mission_derive::TaskExtractor;
 
-use super::models::{StaticModelKind, StaticModelRecord, model_pair_record};
+use super::models::{StaticModelKind, StaticModelRecord};
 use crate::TaskType;
 use crate::value::{ObjectPosition, OrientationAngles, TaskHeader};
 
@@ -75,7 +75,7 @@ macro_rules! explodable_task {
 
         impl ExplodableTask for $name {
             fn into_record(self, _task_type: TaskType) -> StaticModelRecord {
-                model_pair_record(
+                StaticModelRecord::model_pair(
                     self.header,
                     StaticModelKind::$kind,
                     self.position,

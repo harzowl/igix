@@ -1,6 +1,6 @@
 //! Mission gun and ammo pickup state, range checks and collection.
 
-use crate::coords::{mission_origin_engine, object_to_local};
+use crate::coords::{MissionOriginExt, ObjectPositionExt};
 use crate::definitions::GameplayDefinitions;
 use crate::error::{GameplayError, GameplayErrorKind};
 use crate::player::WorldVector;
@@ -63,54 +63,56 @@ struct ResolvedPickup {
     kind: PickupKind,
 }
 
-/// Resolves mission pickups against loaded weapon and ammo definitions.
-pub(super) fn build_mission_pickups(
-    mission: &igix_mission::MissionData,
-    definitions: &GameplayDefinitions,
-) -> Result<Vec<PickupState>, GameplayError> {
-    let origin = mission_origin_engine(mission);
-    let mut pickups = project_pickups(&mission.gun_pickups, origin, |record| {
-        let constant = record.weapon_id.trim();
+impl PickupState {
+    /// Resolves mission pickups against loaded weapon and ammo definitions.
+    pub(super) fn build_all(
+        mission: &igix_mission::MissionData,
+        definitions: &GameplayDefinitions,
+    ) -> Result<Vec<Self>, GameplayError> {
+        let origin = mission.mission_origin_engine();
+        let mut pickups = project_pickups(&mission.gun_pickups, origin, |record| {
+            let constant = record.weapon_id.trim();
 
-        if constant.is_empty() {
-            return Ok(None);
-        }
+            if constant.is_empty() {
+                return Ok(None);
+            }
 
-        let Some(weapon) = definitions.weapon_by_script_constant(constant) else {
-            return Err(unknown_pickup_definition("GunPickup", constant));
-        };
+            let Some(weapon) = definitions.weapon_by_script_constant(constant) else {
+                return Err(unknown_pickup_definition("GunPickup", constant));
+            };
 
-        Ok(Some(ResolvedPickup {
-            raw_task_index: record.header.raw_task_index,
-            position: record.position,
-            kind: PickupKind::Weapon {
-                weapon_id: weapon.weapon_id,
-            },
-        }))
-    })?;
+            Ok(Some(ResolvedPickup {
+                raw_task_index: record.header.raw_task_index,
+                position: record.position,
+                kind: PickupKind::Weapon {
+                    weapon_id: weapon.weapon_id,
+                },
+            }))
+        })?;
 
-    pickups.extend(project_pickups(&mission.ammo_pickups, origin, |record| {
-        let constant = record.ammo_id.trim();
+        pickups.extend(project_pickups(&mission.ammo_pickups, origin, |record| {
+            let constant = record.ammo_id.trim();
 
-        if constant.is_empty() {
-            return Ok(None);
-        }
+            if constant.is_empty() {
+                return Ok(None);
+            }
 
-        let Some(ammo) = definitions.ammo_by_script_constant(constant) else {
-            return Err(unknown_pickup_definition("AmmoPickup", constant));
-        };
+            let Some(ammo) = definitions.ammo_by_script_constant(constant) else {
+                return Err(unknown_pickup_definition("AmmoPickup", constant));
+            };
 
-        Ok(Some(ResolvedPickup {
-            raw_task_index: record.header.raw_task_index,
-            position: record.position,
-            kind: PickupKind::Ammo {
-                ammo_id: ammo.ammo_id,
-                amount: record.amount,
-            },
-        }))
-    })?);
+            Ok(Some(ResolvedPickup {
+                raw_task_index: record.header.raw_task_index,
+                position: record.position,
+                kind: PickupKind::Ammo {
+                    ammo_id: ammo.ammo_id,
+                    amount: record.amount,
+                },
+            }))
+        })?);
 
-    Ok(pickups)
+        Ok(pickups)
+    }
 }
 
 /// Projects one pickup record list with a resolver closure.
@@ -128,7 +130,7 @@ fn project_pickups<'a, T: 'a>(
 
         pickups.push(PickupState {
             raw_task_index: resolved.raw_task_index,
-            position: object_to_local(resolved.position, origin),
+            position: resolved.position.object_to_local(origin),
             kind: resolved.kind,
             collected: false,
         });

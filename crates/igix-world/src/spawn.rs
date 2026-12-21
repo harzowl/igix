@@ -56,67 +56,72 @@ pub(crate) struct SpawnAnchor {
     pub(crate) spawn: PlayerSpawn,
 }
 
-/// Extracts the unique human spawn anchor and initial camera orientation.
-pub(crate) fn build_spawn(mission: &MissionData) -> Result<SpawnAnchor, WorldError> {
-    if mission.human_players.len() != 1 {
-        return Err(WorldError::context(
-            WorldErrorKind::MissingContext,
-            "HumanPlayer",
-            format!(
-                "expected exactly one HumanPlayer spawn, found {}",
-                mission.human_players.len()
-            ),
-        ));
+impl SpawnAnchor {
+    /// Extracts the unique human spawn anchor and initial camera orientation.
+    pub(crate) fn build(mission: &MissionData) -> Result<Self, WorldError> {
+        if mission.human_players.len() != 1 {
+            return Err(WorldError::context(
+                WorldErrorKind::MissingContext,
+                "HumanPlayer",
+                format!(
+                    "expected exactly one HumanPlayer spawn, found {}",
+                    mission.human_players.len()
+                ),
+            ));
+        }
+
+        let human = &mission.human_players[0];
+
+        if !human.position.x.is_finite()
+            || !human.position.y.is_finite()
+            || !human.position.z.is_finite()
+            || !human.gamma.is_finite()
+        {
+            return Err(WorldError::context(
+                WorldErrorKind::InvalidScene,
+                "HumanPlayer",
+                "spawn position and gamma must be finite",
+            ));
+        }
+
+        let origin_raw = raw_position(human.position.x, human.position.y, human.position.z);
+        let origin_engine = origin_raw.to_engine();
+        let eye_engine = EnginePosition {
+            y: origin_engine.y + HUMAN_STANDING_TARGET_HEIGHT,
+            ..origin_engine
+        };
+        let render_position = rebase_engine(eye_engine, origin_engine);
+        let spawn = PlayerSpawn {
+            model: human.model.clone(),
+            team: human.team,
+            source_raw: origin_raw,
+            render_position,
+            camera_yaw: human.gamma + std::f32::consts::PI,
+            camera_pitch: 0.0,
+        };
+
+        Ok(Self {
+            origin_raw,
+            origin_engine,
+            spawn,
+        })
     }
-
-    let human = &mission.human_players[0];
-
-    if !human.position.x.is_finite()
-        || !human.position.y.is_finite()
-        || !human.position.z.is_finite()
-        || !human.gamma.is_finite()
-    {
-        return Err(WorldError::context(
-            WorldErrorKind::InvalidScene,
-            "HumanPlayer",
-            "spawn position and gamma must be finite",
-        ));
-    }
-
-    let origin_raw = raw_position(human.position.x, human.position.y, human.position.z);
-    let origin_engine = origin_raw.to_engine();
-    let eye_engine = EnginePosition {
-        y: origin_engine.y + HUMAN_STANDING_TARGET_HEIGHT,
-        ..origin_engine
-    };
-    let render_position = rebase_engine(eye_engine, origin_engine);
-    let spawn = PlayerSpawn {
-        model: human.model.clone(),
-        team: human.team,
-        source_raw: origin_raw,
-        render_position,
-        camera_yaw: human.gamma + std::f32::consts::PI,
-        camera_pitch: 0.0,
-    };
-
-    Ok(SpawnAnchor {
-        origin_raw,
-        origin_engine,
-        spawn,
-    })
 }
 
-/// Grounds the player spawn on the highest nearby model or terrain support.
-pub(crate) fn ground_spawn(
-    spawn: &mut PlayerSpawn,
-    placements: &[ModelPlacement],
-    models: &[ModelMesh],
-    terrain: &TerrainScene,
-) {
-    let Some(support) = crate::model::spawn_support_height(placements, models, terrain, 0.0, 0.0)
-    else {
-        return;
-    };
+impl PlayerSpawn {
+    /// Grounds the player spawn on the highest nearby model or terrain support.
+    pub(crate) fn ground(
+        &mut self,
+        placements: &[ModelPlacement],
+        models: &[ModelMesh],
+        terrain: &TerrainScene,
+    ) {
+        let Some(support) =
+            crate::model::spawn_support_height(placements, models, terrain, 0.0, 0.0)
+        else {
+            return;
+        };
 
-    spawn.render_position.y = support + STANDING_EYE_HEIGHT as f32;
+        self.render_position.y = support + STANDING_EYE_HEIGHT as f32;
+    }
 }

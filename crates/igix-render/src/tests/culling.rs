@@ -5,9 +5,7 @@ use bevy::prelude::{App, Update, Visibility};
 use crate::camera::CameraSnapshot;
 use crate::dynamic::DynamicSectionLink;
 use crate::object_override::DynamicObjectOverrides;
-use crate::systems::{
-    CameraTracking, ObjectCullBound, PresentationVariant, cull_model_objects, object_is_visible,
-};
+use crate::systems::{CameraTracking, ObjectCullBound, PresentationVariant, cull_model_objects};
 
 fn camera(position: Vec3, forward: Vec3) -> CameraSnapshot {
     CameraSnapshot {
@@ -31,18 +29,12 @@ fn bound(center: (f32, f32, f32), radius: f32) -> ObjectCullBound {
 fn object_culling_rejects_behind_outside_and_tiny_distant_bounds() {
     let camera = camera(Vec3::ZERO, Vec3::NEG_Z);
 
-    assert!(object_is_visible(&bound((0.0, 0.0, -10.0), 1.0), &camera));
-    assert!(!object_is_visible(&bound((0.0, 0.0, 10.0), 1.0), &camera));
-    assert!(!object_is_visible(
-        &bound((100.0, 0.0, -10.0), 1.0),
-        &camera
-    ));
-    assert!(!object_is_visible(
-        &bound((0.0, 0.0, -1000.0), 0.2),
-        &camera
-    ));
-    assert!(object_is_visible(&bound((0.0, 0.0, -100.0), 5.0), &camera));
-    assert!(object_is_visible(&bound((0.0, 0.0, 0.0), 1.0), &camera));
+    assert!(bound((0.0, 0.0, -10.0), 1.0).is_visible(&camera));
+    assert!(!bound((0.0, 0.0, 10.0), 1.0).is_visible(&camera));
+    assert!(!bound((100.0, 0.0, -10.0), 1.0).is_visible(&camera));
+    assert!(!bound((0.0, 0.0, -1000.0), 0.2).is_visible(&camera));
+    assert!(bound((0.0, 0.0, -100.0), 5.0).is_visible(&camera));
+    assert!(bound((0.0, 0.0, 0.0), 1.0).is_visible(&camera));
 }
 
 /// Builds one culling test app with the required resources.

@@ -120,7 +120,7 @@ pub(crate) fn cull_model_objects(
         }) && object
             .section
             .is_none_or(|section| !hidden.hidden_tasks().contains(&section.raw_task_index));
-        let target = if selected && object_is_visible(object.bound, camera) {
+        let target = if selected && object.bound.is_visible(camera) {
             Visibility::Visible
         } else {
             Visibility::Hidden
@@ -132,34 +132,36 @@ pub(crate) fn cull_model_objects(
     }
 }
 
-/// Reports whether one placement bounding sphere survives object culling.
-pub(crate) fn object_is_visible(bound: &ObjectCullBound, camera: &CameraSnapshot) -> bool {
-    let offset = bound.center - camera.position;
-    let depth = offset.dot(camera.forward);
+impl ObjectCullBound {
+    /// Reports whether this placement bounding sphere survives object culling.
+    pub(crate) fn is_visible(&self, camera: &CameraSnapshot) -> bool {
+        let offset = self.center - camera.position;
+        let depth = offset.dot(camera.forward);
 
-    if depth + bound.radius <= 0.0 {
-        return false;
+        if depth + self.radius <= 0.0 {
+            return false;
+        }
+
+        let tan_half_fov_y = camera.tan_half_fov_y.max(0.001);
+        let tan_half_fov_x = tan_half_fov_y * camera.aspect.max(0.01);
+        let depth = depth.max(0.0);
+
+        if offset.dot(camera.right).abs() - self.radius > depth * tan_half_fov_x {
+            return false;
+        }
+
+        if offset.dot(camera.up).abs() - self.radius > depth * tan_half_fov_y {
+            return false;
+        }
+
+        let distance = offset.length();
+
+        if distance <= self.radius {
+            return true;
+        }
+
+        self.radius / (distance * tan_half_fov_y) >= MIN_OBJECT_SCREEN_RADIUS_FRACTION
     }
-
-    let tan_half_fov_y = camera.tan_half_fov_y.max(0.001);
-    let tan_half_fov_x = tan_half_fov_y * camera.aspect.max(0.01);
-    let depth = depth.max(0.0);
-
-    if offset.dot(camera.right).abs() - bound.radius > depth * tan_half_fov_x {
-        return false;
-    }
-
-    if offset.dot(camera.up).abs() - bound.radius > depth * tan_half_fov_y {
-        return false;
-    }
-
-    let distance = offset.length();
-
-    if distance <= bound.radius {
-        return true;
-    }
-
-    bound.radius / (distance * tan_half_fov_y) >= MIN_OBJECT_SCREEN_RADIUS_FRACTION
 }
 
 /// ECS query data for the active camera transform and projection pair.

@@ -22,11 +22,9 @@ use std::collections::BTreeMap;
 
 use igix_assets::DataRoot;
 use igix_core::MissionPath;
-use igix_mission::{MissionData, load_mission};
+use igix_mission::MissionData;
 
-use crate::definitions::{
-    GameplayDefinitions, SoundCatalog, load_gameplay_definitions, load_mission_sound_definitions,
-};
+use crate::definitions::{GameplayDefinitions, SoundCatalog, load_mission_sound_definitions};
 use crate::error::{GameplayError, GameplayErrorKind};
 use crate::flow::{
     FlowHudState, MissionFlowOutcome, MissionFlowRuntime, MissionFlowTransition,
@@ -42,7 +40,7 @@ use crate::systems::{
 use ai::{dispatch_agent_event, seed_ai_scripts};
 use ai_agents::mission_ai_agents;
 use player_combat::PlayerCombat;
-use setup::{active_difficulty, active_language, initialize_mission};
+use setup::{MissionSetup, active_difficulty, active_language};
 
 /// Output of one integrated gameplay update.
 #[derive(Debug, Clone, PartialEq)]
@@ -178,8 +176,8 @@ impl GameplaySession {
         spawn_position: WorldVector,
         spawn_yaw: f64,
     ) -> Result<Self, GameplayError> {
-        let definitions = load_gameplay_definitions(root)?;
-        let mission = load_mission(root, mission_path)
+        let definitions = GameplayDefinitions::load(root)?;
+        let mission = MissionData::load(root, mission_path)
             .map_err(|error| GameplayError::from_mission(&error))?;
         let difficulty = active_difficulty(root)?;
         let language = active_language(root)?;
@@ -189,8 +187,8 @@ impl GameplaySession {
         let sound_bank = SoundSampleBank::load(root, &mission.manifest.level_resource_path)?;
         let player_combat = PlayerCombat::from_definitions(&definitions, &mission)?;
         let player_combat_template = player_combat.clone();
-        let pickups = pickups::build_mission_pickups(&mission, &definitions)?;
-        let setup = initialize_mission(
+        let pickups = pickups::PickupState::build_all(&mission, &definitions)?;
+        let setup = MissionSetup::initialize(
             root,
             mission_path.as_str(),
             &mission,

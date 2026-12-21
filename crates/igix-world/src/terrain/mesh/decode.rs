@@ -4,11 +4,9 @@ use igix_core::RawPosition;
 
 use crate::error::WorldError;
 use crate::geometry::SceneNormal;
-use crate::terrain::materials::sample_material;
 use crate::terrain::source::{GeometryBlockData, GeometryTriangle};
-use crate::terrain::{TerrainCell, heights};
+use crate::terrain::{TerrainCell, TerrainHeightMapPlacement, heights};
 
-use super::references::resolve_references;
 use super::{CellTriangle, MeshInputs};
 
 /// Lowest scene grid size clamped by the recovered terrain morph formula.
@@ -58,45 +56,47 @@ struct RawNormal {
     z: f64,
 }
 
-/// Decodes packed vertices, heightmap displacement and morph endpoints.
-pub(super) fn decode_vertices(
-    cell: &TerrainCell,
-    block: &GeometryBlockData,
-    context: &MeshInputs<'_>,
-) -> Result<Vec<DecodedVertex>, WorldError> {
-    let vertex_count = block.vertices.len();
-    let decoded_positions = decode_positions(cell, block, context);
-    let base_positions = decoded_positions.positions;
-    let materials = decoded_positions.materials;
-    let group_a_count = block.group_a_count.min(vertex_count);
-    let displacements = sample_height_displacements(cell, context, &base_positions);
-    let references = resolve_references(block, group_a_count);
-    let endpoints = build_endpoints(
-        cell.level,
-        group_a_count,
-        &base_positions,
-        &displacements,
-        &references,
-    );
-    let parent_materials = parent_materials(&references, group_a_count, &materials);
-    let normals = accumulate_normals(&endpoints.detail, &block.triangles);
+impl DecodedVertex {
+    /// Decodes packed vertices, heightmap displacement and morph endpoints.
+    pub(super) fn decode_cell(
+        cell: &TerrainCell,
+        block: &GeometryBlockData,
+        context: &MeshInputs<'_>,
+    ) -> Result<Vec<Self>, WorldError> {
+        let vertex_count = block.vertices.len();
+        let decoded_positions = decode_positions(cell, block, context);
+        let base_positions = decoded_positions.positions;
+        let materials = decoded_positions.materials;
+        let group_a_count = block.group_a_count.min(vertex_count);
+        let displacements = sample_height_displacements(cell, context, &base_positions);
+        let references = block.resolve_references(group_a_count);
+        let endpoints = build_endpoints(
+            cell.level,
+            group_a_count,
+            &base_positions,
+            &displacements,
+            &references,
+        );
+        let parent_materials = parent_materials(&references, group_a_count, &materials);
+        let normals = accumulate_normals(&endpoints.detail, &block.triangles);
 
-    Ok(block
-        .vertices
-        .iter()
-        .enumerate()
-        .map(|(index, vertex)| DecodedVertex {
-            detail_raw: endpoints.detail[index],
-            coarse_raw: endpoints.coarse[index],
-            weight_origin_raw: endpoints.origins[index],
-            morph_displacement_raw: endpoints.morph_displacements[index],
-            selector_a: vertex.uv_selector_a,
-            selector_b: vertex.uv_selector_b,
-            material: materials[index],
-            parent_material: parent_materials[index],
-            normal: raw_normal_to_engine(normals[index]),
-        })
-        .collect())
+        Ok(block
+            .vertices
+            .iter()
+            .enumerate()
+            .map(|(index, vertex)| Self {
+                detail_raw: endpoints.detail[index],
+                coarse_raw: endpoints.coarse[index],
+                weight_origin_raw: endpoints.origins[index],
+                morph_displacement_raw: endpoints.morph_displacements[index],
+                selector_a: vertex.uv_selector_a,
+                selector_b: vertex.uv_selector_b,
+                material: materials[index],
+                parent_material: parent_materials[index],
+                normal: raw_normal_to_engine(normals[index]),
+            })
+            .collect())
+    }
 }
 
 /// Raw base positions paired with sampled per-vertex material assignments.
@@ -114,10 +114,10 @@ fn decode_positions(
     block: &GeometryBlockData,
     context: &MeshInputs<'_>,
 ) -> DecodedPositions {
-    let positions = decode_raw_positions(cell, block);
+    let positions = cell.decode_raw_positions(block);
     let materials = positions
         .iter()
-        .map(|raw| sample_material(context.setup, context.bitmaps, raw.x, raw.y))
+        .map(|raw| context.setup.sample_material(context.bitmaps, raw.x, raw.y))
         .collect();
 
     DecodedPositions {
@@ -126,12 +126,11 @@ fn decode_positions(
     }
 }
 
-/// Decodes raw base vertex positions for one terrain cell geometry block.
-pub(super) fn decode_raw_positions(
-    cell: &TerrainCell,
-    block: &GeometryBlockData,
-) -> Vec<RawPosition> {
-    decode_raw_positions_at(cell.level, cell.center_raw, cell.orientation, block)
+impl TerrainCell {
+    /// Decodes raw base vertex positions for one terrain cell geometry block.
+    pub(super) fn decode_raw_positions(&self, block: &GeometryBlockData) -> Vec<RawPosition> {
+        decode_raw_positions_at(self.level, self.center_raw, self.orientation, block)
+    }
 }
 
 /// Decodes raw base positions for one spatial cell frame and geometry block.
@@ -174,7 +173,7 @@ fn sample_height_displacements(
         return displacements;
     };
     let Some(placement) =
-        heights::find_covering_placement(&context.setup.height_maps, cell.center_raw)
+        TerrainHeightMapPlacement::find_covering(&context.setup.height_maps, cell.center_raw)
     else {
         return displacements;
     };

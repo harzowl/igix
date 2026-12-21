@@ -18,7 +18,7 @@ use super::{
     ENGINE_IMPACT_FLASH_ALPHA, ENGINE_IMPACT_LETHAL_ALPHA, ENGINE_IMPACT_MIN_SCALE,
     ENGINE_TRACER_THICKNESS,
 };
-use crate::effect_policy::{card_policy, decal_policy};
+use crate::effect_policy::EffectRenderPolicy;
 
 /// Effect shape and material built from one gameplay descriptor.
 pub(super) struct EffectParts {
@@ -35,32 +35,34 @@ pub(super) struct EffectParts {
     pub(super) mesh: Option<Mesh>,
 }
 
-/// Builds descriptor geometry and material, or returns `None` to skip it.
-pub(super) fn build_effect_parts(
-    descriptor: EffectDescriptor,
-    art: Option<&EffectArtHandles>,
-    camera_rotation: Quat,
-    fallback_image: Handle<Image>,
-) -> Option<EffectParts> {
-    match descriptor {
-        EffectDescriptor::Tracer {
-            start,
-            end,
-            start_colour,
-            end_colour,
-            alpha,
-        } => tracer_parts(
-            camera_rotation,
-            fallback_image,
-            TracerPartInput {
+impl EffectParts {
+    /// Builds descriptor geometry and material, or returns `None` to skip it.
+    pub(super) fn build(
+        descriptor: EffectDescriptor,
+        art: Option<&EffectArtHandles>,
+        camera_rotation: Quat,
+        fallback_image: Handle<Image>,
+    ) -> Option<Self> {
+        match descriptor {
+            EffectDescriptor::Tracer {
                 start,
                 end,
                 start_colour,
                 end_colour,
                 alpha,
-            },
-        ),
-        other => build_card_parts(art, fallback_image, camera_rotation, other),
+            } => tracer_parts(
+                camera_rotation,
+                fallback_image,
+                TracerPartInput {
+                    start,
+                    end,
+                    start_colour,
+                    end_colour,
+                    alpha,
+                },
+            ),
+            other => build_card_parts(art, fallback_image, camera_rotation, other),
+        }
     }
 }
 
@@ -248,7 +250,7 @@ fn sprite_parts(
     camera_rotation: Quat,
     input: SpritePartInput,
 ) -> EffectParts {
-    let policy = card_policy(input.fade);
+    let policy = EffectRenderPolicy::card(input.fade);
     let transform = billboard_transform(
         input.billboard_position,
         camera_rotation,
@@ -326,7 +328,7 @@ fn explosion_parts(
                 fallback_image,
                 ENGINE_EXPLOSION_FALLBACK_COLOUR,
                 alpha.max(ENGINE_EXPLOSION_FALLBACK_ALPHA),
-                card_policy(SmokeFadeMode::Alpha),
+                EffectRenderPolicy::card(SmokeFadeMode::Alpha),
             )
         });
 
@@ -379,6 +381,7 @@ fn impact_parts(
     let size = (source_extent * (0.25 + 0.75 * input.expansion)).max(ENGINE_IMPACT_MIN_SCALE)
         * ENGINE_BILLBOARD_DIAMETER_SCALE;
     let transform = decal_transform(input.position, input.normal, size);
+    let decal_policy = EffectRenderPolicy::decal();
     let material = art
         .and_then(|art| art.decal(&input.decal_texture))
         .map(|texture| {
@@ -390,7 +393,7 @@ fn impact_parts(
                 SmokeFadeMode::Alpha,
             )
         })
-        .unwrap_or_else(|| fallback_material(fallback_image, input.colour, alpha, decal_policy()));
+        .unwrap_or_else(|| fallback_material(fallback_image, input.colour, alpha, decal_policy));
 
     EffectParts {
         transform,
@@ -428,7 +431,7 @@ fn decal_parts(
                 fallback_image,
                 ENGINE_DECAL_FALLBACK_COLOUR,
                 alpha * ENGINE_DECAL_FALLBACK_ALPHA,
-                decal_policy(),
+                EffectRenderPolicy::decal(),
             )
         });
 

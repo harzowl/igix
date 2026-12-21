@@ -2,8 +2,9 @@
 
 use crate::DataValue;
 use crate::GameplayErrorKind;
-use crate::definitions::weapon::apply_weapon_configs;
-use crate::definitions::{DefinitionRuntime, definition_runtime, load_sound_definitions};
+use crate::definitions::{
+    DefinitionRuntime, WeaponDefinition, definition_runtime, load_sound_definitions,
+};
 use crate::definitions::{PhysicsEffectPayload, PhysicsObjectDefinition};
 use crate::tests::fixtures::{
     ScriptCall, ammo_args, build_script, float, graph_args, int, material_game_args, nested,
@@ -76,7 +77,7 @@ fn weapon_seed_config_override_and_tag_extras_apply() {
     .expect("config");
 
     let configs = std::mem::take(&mut runtime.state_mut().weapon_config).records;
-    let final_weapons = apply_weapon_configs(
+    let final_weapons = WeaponDefinition::apply_configs(
         std::slice::from_ref(&seed),
         configs,
         "test/weaponconfig.qvm",

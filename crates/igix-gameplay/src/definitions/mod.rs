@@ -27,35 +27,35 @@ use igix_qvm::{ScriptRuntime, Value};
 use crate::error::{GameplayError, GameplayErrorKind};
 use crate::script::list_subdirectories;
 
-pub use ai_config::{AiConfigCatalog, AiConfigProfile, load_ai_configs};
+pub use ai_config::{AiConfigCatalog, AiConfigProfile};
 pub use ammo::AmmoDefinition;
-pub use anim_trigger::{AnimTriggerDefinition, load_anim_triggers};
+pub use anim_trigger::AnimTriggerDefinition;
 pub use material::{
     GameMaterialDefinition, MaterialDefinition, MaterialImpactBlock, MaterialImpactEffect,
     QMaterialComponent, QMaterialValues,
 };
-pub use physics::{
-    PhysicsBone, PhysicsEffectPayload, PhysicsObjectDefinition, load_physics_definitions,
-};
+pub use physics::{PhysicsBone, PhysicsEffectPayload, PhysicsObjectDefinition};
 pub use player::{HumanPlayerGeneral, PlayerAmmoLimit, PlayerDefinition, PlayerWeaponCategory};
 pub use player_motion::{DirectionalMotion, DirectionalVelocity, PlayerLocomotion};
 pub use profile::{PlayerProfile, PlayerProfileCatalog, ProfileInputRemap};
 pub use sound::SoundCatalog;
 pub use sound_playback::SoundPlaybackSpec;
 pub use sound_types::{SoundBase, SoundDefinition, SoundDefinitionKind, SoundOffset};
-pub use subtitle::{
-    MovieSubtitleCatalog, MovieSubtitleFont, MovieSubtitleText, load_movie_subtitles,
-};
+pub use subtitle::{MovieSubtitleCatalog, MovieSubtitleFont, MovieSubtitleText};
 pub use types::{ColorBytes, TaskTypeRef};
 pub use weapon_model::{WeaponAnimations, WeaponDefinition, WeaponExtra};
 
-pub(crate) use script::DefinitionRuntime;
-use script::run_definition_script;
-
-#[cfg(test)]
-pub(crate) use script::run_script_bytes;
+use ammo::AmmoDefinitionBindings;
+use anim_trigger::AnimTriggerDefinitionBindings;
+use material::MaterialDefinitionBindings;
+use physics::PhysicsDefinitionBindings;
+use player::PlayerDefinitionBindings;
+use profile::ProfileDefinitionBindings;
+pub(crate) use script::{DefinitionRuntime, DefinitionRuntimeBindings};
+use sound::SoundDefinitionBindings;
 use state::DefinitionState;
-use weapon::apply_weapon_configs;
+use subtitle::SubtitleDefinitionBindings;
+use weapon::WeaponDefinitionBindings;
 
 /// Engine enum constants visible to definition scripts.
 const ENGINE_CONSTANTS: [(&str, i32); 16] = [
@@ -167,18 +167,33 @@ pub(crate) fn definition_runtime() -> Result<DefinitionRuntime, GameplayError> {
     let mut runtime = ScriptRuntime::new(DefinitionState::default());
 
     register_engine_constants(&mut runtime)?;
-    weapon::register(&mut runtime).map_err(|error| GameplayError::from_bootstrap(&error))?;
-    ammo::register(&mut runtime).map_err(|error| GameplayError::from_bootstrap(&error))?;
-    player::register(&mut runtime).map_err(|error| GameplayError::from_bootstrap(&error))?;
-    material::register(&mut runtime).map_err(|error| GameplayError::from_bootstrap(&error))?;
-    profile::register_lifecycle(&mut runtime)
-        .and_then(|()| profile::register_input(&mut runtime))
-        .and_then(|()| profile::register_graphics(&mut runtime))
-        .and_then(|()| profile::register_sound(&mut runtime))
+    runtime
+        .register_weapon_definitions()
         .map_err(|error| GameplayError::from_bootstrap(&error))?;
-    physics::register(&mut runtime).map_err(|error| GameplayError::from_bootstrap(&error))?;
-    anim_trigger::register(&mut runtime).map_err(|error| GameplayError::from_bootstrap(&error))?;
-    subtitle::register(&mut runtime).map_err(|error| GameplayError::from_bootstrap(&error))?;
+    runtime
+        .register_ammo_definition()
+        .map_err(|error| GameplayError::from_bootstrap(&error))?;
+    runtime
+        .register_player_definitions()
+        .map_err(|error| GameplayError::from_bootstrap(&error))?;
+    runtime
+        .register_material_definitions()
+        .map_err(|error| GameplayError::from_bootstrap(&error))?;
+    runtime
+        .register_profile_lifecycle()
+        .and_then(|()| runtime.register_profile_input())
+        .and_then(|()| runtime.register_profile_graphics())
+        .and_then(|()| runtime.register_profile_sound())
+        .map_err(|error| GameplayError::from_bootstrap(&error))?;
+    runtime
+        .register_physics_definitions()
+        .map_err(|error| GameplayError::from_bootstrap(&error))?;
+    runtime
+        .register_anim_trigger_definition()
+        .map_err(|error| GameplayError::from_bootstrap(&error))?;
+    runtime
+        .register_subtitle_definitions()
+        .map_err(|error| GameplayError::from_bootstrap(&error))?;
 
     Ok(runtime)
 }
@@ -188,7 +203,9 @@ fn sound_runtime() -> Result<DefinitionRuntime, GameplayError> {
     let mut runtime = ScriptRuntime::new(DefinitionState::default());
 
     register_engine_constants(&mut runtime)?;
-    sound::register(&mut runtime).map_err(|error| GameplayError::from_bootstrap(&error))?;
+    runtime
+        .register_sound_definitions()
+        .map_err(|error| GameplayError::from_bootstrap(&error))?;
 
     Ok(runtime)
 }
@@ -205,31 +222,37 @@ fn register_engine_constants(runtime: &mut DefinitionRuntime) -> Result<(), Game
     Ok(())
 }
 
-/// Loads all common retail gameplay definition scripts in startup order.
-pub fn load_gameplay_definitions(root: &DataRoot) -> Result<GameplayDefinitions, GameplayError> {
-    let mut runtime = definition_runtime()?;
-    let weapon_seeds = load_weapon_seeds(root, &mut runtime)?;
-    let ammo = load_ammo(root, &mut runtime)?;
-    let player = load_player(root, &mut runtime)?;
-    let locomotion = PlayerLocomotion::load(root)?;
-    let materials = load_materials(root, &mut runtime)?;
-    let weapon_config = load_weapon_config(root, &mut runtime)?;
-    let weapons = apply_weapon_configs(&weapon_seeds, weapon_config, "weapons/weaponconfig.qvm")?;
-    let sounds = load_sound_definitions(root, "common/sounds/sounds.qvm")?;
-    let ai_configs = load_ai_configs(root)?;
-    let physics_objects = physics::load_physics_objects(&mut runtime, root)?;
+impl GameplayDefinitions {
+    /// Loads all common retail gameplay definition scripts in startup order.
+    pub fn load(root: &DataRoot) -> Result<Self, GameplayError> {
+        let mut runtime = definition_runtime()?;
+        let weapon_seeds = load_weapon_seeds(root, &mut runtime)?;
+        let ammo = load_ammo(root, &mut runtime)?;
+        let player = load_player(root, &mut runtime)?;
+        let locomotion = PlayerLocomotion::load(root)?;
+        let materials = load_materials(root, &mut runtime)?;
+        let weapon_config = load_weapon_config(root, &mut runtime)?;
+        let weapons = WeaponDefinition::apply_configs(
+            &weapon_seeds,
+            weapon_config,
+            "weapons/weaponconfig.qvm",
+        )?;
+        let sounds = load_sound_definitions(root, "common/sounds/sounds.qvm")?;
+        let ai_configs = AiConfigCatalog::load(root)?;
+        let physics_objects = runtime.load_physics_objects(root)?;
 
-    Ok(GameplayDefinitions {
-        weapon_seeds,
-        weapons,
-        ammo,
-        player,
-        locomotion,
-        materials,
-        sounds,
-        ai_configs,
-        physics_objects,
-    })
+        Ok(Self {
+            weapon_seeds,
+            weapons,
+            ammo,
+            player,
+            locomotion,
+            materials,
+            sounds,
+            ai_configs,
+            physics_objects,
+        })
+    }
 }
 
 /// Loads one sound definition script by logical path.
@@ -239,7 +262,7 @@ pub fn load_sound_definitions(
 ) -> Result<SoundCatalog, GameplayError> {
     let mut runtime = sound_runtime()?;
 
-    run_definition_script(&mut runtime, root, logical_path)?;
+    runtime.run_definition_script(root, logical_path)?;
 
     std::mem::take(&mut runtime.state_mut().sounds).finish()
 }
@@ -276,7 +299,7 @@ fn load_weapon_seeds(
     for directory in directories {
         let logical = format!("weapons/{directory}/weapon.qvm");
 
-        run_definition_script(runtime, root, &logical)?;
+        runtime.run_definition_script(root, &logical)?;
     }
 
     let seeds = std::mem::take(&mut runtime.state_mut().weapon_seeds);
@@ -302,7 +325,7 @@ fn load_ammo(
     for directory in directories {
         let logical = format!("ammo/{directory}/ammo.qvm");
 
-        run_definition_script(runtime, root, &logical)?;
+        runtime.run_definition_script(root, &logical)?;
     }
 
     let ammo = std::mem::take(&mut runtime.state_mut().ammo);
@@ -323,7 +346,7 @@ fn load_player(
     root: &DataRoot,
     runtime: &mut DefinitionRuntime,
 ) -> Result<PlayerDefinition, GameplayError> {
-    run_definition_script(runtime, root, "humanplayer/humanplayer.qvm")?;
+    runtime.run_definition_script(root, "humanplayer/humanplayer.qvm")?;
 
     std::mem::take(&mut runtime.state_mut().player).finish()
 }
@@ -333,7 +356,7 @@ fn load_materials(
     root: &DataRoot,
     runtime: &mut DefinitionRuntime,
 ) -> Result<Vec<MaterialDefinition>, GameplayError> {
-    run_definition_script(runtime, root, "material/material.qvm")?;
+    runtime.run_definition_script(root, "material/material.qvm")?;
 
     std::mem::take(&mut runtime.state_mut().materials).finish()
 }
@@ -343,7 +366,7 @@ fn load_weapon_config(
     root: &DataRoot,
     runtime: &mut DefinitionRuntime,
 ) -> Result<Vec<weapon::WeaponConfigRecord>, GameplayError> {
-    run_definition_script(runtime, root, "weapons/weaponconfig.qvm")?;
+    runtime.run_definition_script(root, "weapons/weaponconfig.qvm")?;
 
     Ok(std::mem::take(&mut runtime.state_mut().weapon_config).records)
 }

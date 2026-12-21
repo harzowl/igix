@@ -114,36 +114,35 @@ pub(crate) struct NormalMessageAnimation {
     pub(crate) icon_visible: bool,
 }
 
-/// Computes reference opening, panel and typewriter state for elapsed ticks.
-pub(crate) fn normal_message_animation(
-    elapsed_ticks: u64,
-    char_count: usize,
-) -> NormalMessageAnimation {
-    let reveal_fraction = match elapsed_ticks {
-        0 => 0.0,
-        1 => 0.5,
-        _ => 1.0,
-    };
-    let scroll_offset = (elapsed_ticks.saturating_sub(2) as f32 / SCROLL_TICKS).clamp(0.0, 1.0);
-    let state = elapsed_ticks.min(OPENING_TICKS) as f32;
-    let panel_alpha = ((OPENING_TICKS as f32 - state) / OPENING_TICKS as f32).clamp(0.0, 1.0)
-        * PANEL_ALPHA_SCALE
-        + PANEL_ALPHA_BASE;
-    let reveal_start = OPENING_TICKS + 1;
-    let revealed_chars = if elapsed_ticks < reveal_start {
-        0
-    } else {
-        (((elapsed_ticks - reveal_start) / REVEAL_TICK_INTERVAL) + 1) as usize
-    }
-    .min(char_count);
-    let icon_visible = elapsed_ticks >= reveal_start;
+impl NormalMessageAnimation {
+    /// Computes reference opening, panel and typewriter state for elapsed ticks.
+    pub(crate) fn new(elapsed_ticks: u64, char_count: usize) -> Self {
+        let reveal_fraction = match elapsed_ticks {
+            0 => 0.0,
+            1 => 0.5,
+            _ => 1.0,
+        };
+        let scroll_offset = (elapsed_ticks.saturating_sub(2) as f32 / SCROLL_TICKS).clamp(0.0, 1.0);
+        let state = elapsed_ticks.min(OPENING_TICKS) as f32;
+        let panel_alpha = ((OPENING_TICKS as f32 - state) / OPENING_TICKS as f32).clamp(0.0, 1.0)
+            * PANEL_ALPHA_SCALE
+            + PANEL_ALPHA_BASE;
+        let reveal_start = OPENING_TICKS + 1;
+        let revealed_chars = if elapsed_ticks < reveal_start {
+            0
+        } else {
+            (((elapsed_ticks - reveal_start) / REVEAL_TICK_INTERVAL) + 1) as usize
+        }
+        .min(char_count);
+        let icon_visible = elapsed_ticks >= reveal_start;
 
-    NormalMessageAnimation {
-        reveal_fraction,
-        scroll_offset,
-        panel_alpha,
-        revealed_chars,
-        icon_visible,
+        Self {
+            reveal_fraction,
+            scroll_offset,
+            panel_alpha,
+            revealed_chars,
+            icon_visible,
+        }
     }
 }
 

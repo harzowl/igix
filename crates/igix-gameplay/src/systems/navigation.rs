@@ -8,7 +8,7 @@ use igix_mission::{
     AiGraphNodeRecord, AiGraphPoint, AiGraphRecord, MissionData, PatrolPathCommandRecord, TaskTree,
 };
 
-use crate::coords::{mission_origin_engine, raw_to_local};
+use crate::coords::{MissionOriginExt, RawPositionExt};
 use crate::player::WorldVector;
 
 /// One authored patrol path step mapping to a graph node and movement mode.
@@ -50,7 +50,7 @@ impl NavigationGraph {
     pub fn from_mission(mission: &MissionData) -> Self {
         Self {
             graphs: mission.ai_graphs.clone(),
-            origin: mission_origin_engine(mission),
+            origin: mission.mission_origin_engine(),
             patrol_paths: build_patrol_paths(mission),
         }
     }
@@ -81,14 +81,12 @@ impl NavigationGraph {
 
     /// Converts one graph raw world point into gameplay render-local coordinates.
     fn local_position(&self, point: AiGraphPoint) -> WorldVector {
-        raw_to_local(
-            RawPosition {
-                x: point.x,
-                y: point.y,
-                z: point.z,
-            },
-            self.origin,
-        )
+        RawPosition {
+            x: point.x,
+            y: point.y,
+            z: point.z,
+        }
+        .raw_to_local(self.origin)
     }
 
     /// Returns one node's render-local position when the graph and node exist.

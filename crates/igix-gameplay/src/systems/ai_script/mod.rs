@@ -24,7 +24,7 @@ use crate::error::GameplayError;
 use crate::player::WorldVector;
 
 use bank::AiScriptBank;
-use host::AiRuntime;
+use host::{AiRuntime, AiRuntimeHost};
 
 pub use settings::AiScriptSettings;
 pub use types::{AiAction, AiActionTarget, AiScriptEventType};
@@ -40,7 +40,7 @@ impl AiScriptInstance {
     /// Creates one instance for a mission AI task id and AI type string.
     fn new(bank: Arc<AiScriptBank>, task_id: i32, ai_type: String, globals: ScriptGlobals) -> Self {
         Self {
-            runtime: host::new_runtime(bank, task_id, ai_type, globals),
+            runtime: AiRuntime::new_runtime(bank, task_id, ai_type, globals),
         }
     }
 
@@ -59,7 +59,7 @@ impl AiScriptInstance {
             agent_yaw_degrees,
         );
 
-        host::run_mission_script(&mut self.runtime)
+        self.runtime.run_mission_script()
     }
 }
 
@@ -209,7 +209,7 @@ impl AiScriptRuntime {
 /// resolve; an execution failure is returned as the structured gameplay error.
 pub fn verify_common_ai_scripts(root: &DataRoot) -> Result<(), GameplayError> {
     let bank = Arc::new(AiScriptBank::load_common(root)?);
-    let validator = host::new_runtime(
+    let validator = AiRuntime::new_runtime(
         Arc::clone(&bank),
         0,
         "AITYPE_PATROL_AK".to_owned(),
@@ -238,14 +238,14 @@ pub fn verify_common_ai_scripts(root: &DataRoot) -> Result<(), GameplayError> {
             continue;
         }
 
-        let mut runtime = host::new_runtime(
+        let mut runtime = AiRuntime::new_runtime(
             Arc::clone(&bank),
             0,
             ai_type.to_owned(),
             ScriptGlobals::new(),
         );
 
-        let _ = host::run_default_handler(&mut runtime);
+        let _ = runtime.run_default_handler();
 
         if let Some(error) = runtime.state_mut().failure.take() {
             return Err(error);
@@ -262,7 +262,7 @@ pub fn verify_ai_script_file(root: &DataRoot, logical_path: &str) -> Result<(), 
     let file =
         QvmFile::parse(&bytes).map_err(|error| GameplayError::from_qvm(logical_path, &error))?;
     let mut runtime =
-        host::new_runtime(bank, 0, "AITYPE_PATROL_AK".to_owned(), ScriptGlobals::new());
+        AiRuntime::new_runtime(bank, 0, "AITYPE_PATROL_AK".to_owned(), ScriptGlobals::new());
 
     runtime
         .validate_calls(logical_path, &file)
@@ -295,7 +295,7 @@ pub fn verify_ai_scripts_with_globals(
     globals: ScriptGlobals,
 ) -> Result<(), GameplayError> {
     let bank = Arc::new(AiScriptBank::load(root, mission_rel)?);
-    let validator = host::new_runtime(
+    let validator = AiRuntime::new_runtime(
         Arc::clone(&bank),
         0,
         "AITYPE_PATROL_AK".to_owned(),
@@ -321,7 +321,7 @@ pub fn verify_ai_scripts_with_globals(
             continue;
         }
 
-        let mut runtime = host::new_runtime(
+        let mut runtime = AiRuntime::new_runtime(
             Arc::clone(&bank),
             script_id,
             record.ai_type.clone(),
@@ -333,7 +333,7 @@ pub fn verify_ai_scripts_with_globals(
                 .state_mut()
                 .begin_event(event_code, WorldVector::ZERO, WorldVector::ZERO, 0.0);
 
-            let _ = host::run_mission_script(&mut runtime)?;
+            let _ = runtime.run_mission_script()?;
 
             if let Some(error) = runtime.state_mut().failure.take() {
                 return Err(error);
@@ -349,5 +349,5 @@ fn validate_source_calls(
     runtime: &AiRuntime,
     source: &bank::ScriptSource,
 ) -> Result<(), GameplayError> {
-    host::validate_source_calls(source, runtime)
+    source.validate_calls(runtime)
 }

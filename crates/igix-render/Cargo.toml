@@ -21,6 +21,7 @@ bevy = { workspace = true, features = [
   "bevy_shader",
 ] }
 igix-core = { version = "0.1.0", path = "../igix-core" }
+igix-mission = { version = "0.1.0", path = "../igix-mission" }
 igix-world = { version = "0.1.0", path = "../igix-world" }
 
 tracing.workspace = true

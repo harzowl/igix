@@ -2,7 +2,7 @@
 
 use crate::player::WorldVector;
 
-use super::ai_combat::{AiCombatState, advance_fire_order};
+use super::ai_combat::AiCombatState;
 use super::ai_types::{AiAgentState, AiEvent, AiPerception, PerceptionCandidate};
 
 /// One deterministic scripted AI agent.
@@ -318,7 +318,7 @@ impl AiAgent {
         }
 
         if self.state == AiAgentState::Engage && self.ready_to_fire {
-            return advance_fire_order(self);
+            return self.advance_fire_order();
         }
 
         false

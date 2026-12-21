@@ -4,7 +4,7 @@ use igix_qvm::RecordedCall;
 use igix_task::Scalar;
 
 use crate::flow::{FlowObjective, MissionFlowOutcome, MissionFlowRuntime, MissionFlowTransition};
-use crate::mission::project_mission_gameplay;
+use crate::mission::MissionGameplayData;
 use crate::tests::fixtures::symbol as bool_symbol;
 use crate::tests::fixtures::{float, int, manifest_args, recorded, text};
 use crate::tests::flow_support::{flow_declaration, flow_task_record, runtime_from_calls};
@@ -392,7 +392,7 @@ fn command_flow_calls() -> Vec<RecordedCall> {
 
 fn command_runtime() -> MissionFlowRuntime {
     let data = igix_mission::MissionData::extract(&command_flow_calls()).expect("mission data");
-    let projected = project_mission_gameplay(&data).expect("projected");
+    let projected = MissionGameplayData::project(&data).expect("projected");
 
     MissionFlowRuntime::from_mission(&data, &projected).expect("runtime")
 }

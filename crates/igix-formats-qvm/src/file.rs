@@ -1,6 +1,5 @@
 //! Parsed QVM v8 file exposing header, tables, code and instructions.
 
-use crate::decode::decode_instructions;
 use crate::error::QvmError;
 use crate::header::{HEADER_SIZE, QvmHeader, QvmTable};
 use crate::instruction::Instruction;
@@ -51,7 +50,7 @@ impl<'a> QvmFile<'a> {
         let code_start = header.code_offset();
         let code_end = code_start + header.code_size();
         let code = &bytes[code_start..code_end];
-        let instructions = decode_instructions(code, code_start, &identifiers, &strings)?;
+        let instructions = Instruction::decode_all(code, code_start, &identifiers, &strings)?;
 
         Ok(Self {
             bytes,

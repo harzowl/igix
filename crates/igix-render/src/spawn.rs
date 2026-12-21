@@ -14,19 +14,14 @@ use igix_core::RenderPosition;
 use igix_world::TerrainPass;
 
 use crate::camera::CameraSnapshot;
-use crate::dynamic::spawn_dynamic_scene;
 use crate::effect_art::{EffectArtHandles, EffectDecalHandle, EffectSpriteHandles};
 use crate::material::{
     CloudMaterial, ModelMaterial, SkyDomeMaterial, TerrainAdditiveMaterial, TerrainBaseMaterial,
     TerrainFog, TerrainLightmapMaterial, TerrainUniform,
 };
-use crate::model_spawn::{spawn_model_batches, spawn_view_model};
-use crate::presentation::spawn_presentation_models;
 use crate::scene::EffectArtImagePlan;
-use crate::scene::{
-    CloudLayerPlan, RenderSceneData, SkyPlan, TerrainDrawPlan, initial_cloud_uniform,
-};
-use crate::sprite_runtime::{SpriteBatchInit, SpriteRuntime, sprite_batch_init};
+use crate::scene::{CloudLayerPlan, RenderSceneData, SkyPlan, TerrainDrawPlan};
+use crate::sprite_runtime::{SpriteBatchInit, SpriteRuntime};
 use crate::systems::{CameraTracking, CloudMaterialHandles, SkyDomeTarget};
 use crate::terrain_runtime::{
     SpawnedTerrain, TerrainDrawKey, TerrainDrawSlot, TerrainRuntime, TerrainRuntimeInit,
@@ -79,7 +74,7 @@ impl SpawnContext<'_, '_> {
     ) -> Option<SpriteBatchInit> {
         self.meshes
             .get(&mesh)
-            .and_then(|asset| sprite_batch_init(mesh, entity, dynamic, asset))
+            .and_then(|asset| SpriteBatchInit::from_mesh(mesh, entity, dynamic, asset))
     }
 }
 
@@ -339,17 +334,12 @@ fn spawn_models(
     model_meshes: &[Handle<Mesh>],
     image_handles: &[Handle<Image>],
 ) -> Vec<SpriteBatchInit> {
-    let mut sprites = spawn_model_batches(context, &scene.plan, model_meshes, image_handles);
-    sprites.extend(spawn_presentation_models(
-        context,
-        &scene.plan,
-        image_handles,
-        model_meshes,
-    ));
+    let mut sprites = context.spawn_model_batches(&scene.plan, model_meshes, image_handles);
+    sprites.extend(context.spawn_presentation_models(&scene.plan, image_handles, model_meshes));
 
-    let dynamic = spawn_dynamic_scene(context, scene, model_meshes, image_handles);
+    let dynamic = context.spawn_dynamic_scene(scene, model_meshes, image_handles);
     sprites.extend(dynamic);
-    spawn_view_model(context, &scene.plan, model_meshes, image_handles);
+    context.spawn_view_model(&scene.plan, model_meshes, image_handles);
 
     sprites
 }
@@ -391,7 +381,7 @@ fn spawn_cloud_layer(
     spawn_camera: &CameraSnapshot,
     cloud_mesh: &Handle<Mesh>,
 ) -> Handle<CloudMaterial> {
-    let uniform = initial_cloud_uniform(plan, layer, spawn_camera);
+    let uniform = plan.initial_cloud_uniform(layer, spawn_camera);
     let texture = images[layer.texture_index].clone();
     let material = CloudMaterial::new(
         texture,

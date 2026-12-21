@@ -2,9 +2,9 @@
 
 use igix_assets::DataRoot;
 use igix_core::MissionPath;
-use igix_gameplay::definitions::{GameplayDefinitions, load_gameplay_definitions};
+use igix_gameplay::definitions::GameplayDefinitions;
 use igix_gameplay::flow::MissionFlowRuntime;
-use igix_mission::load_mission;
+use igix_mission::MissionData;
 use igix_test_support::corpus_root;
 
 /// Asserts authored Concrete material and missile physics payload fields.
@@ -48,7 +48,7 @@ fn assert_material_and_missile_payload(definitions: &GameplayDefinitions) {
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn all_location_missions_load_authored_effect_tasks_and_material_data() {
     let root = DataRoot::open(corpus_root()).expect("open corpus root");
-    let definitions = load_gameplay_definitions(&root).expect("load definitions");
+    let definitions = GameplayDefinitions::load(&root).expect("load definitions");
 
     assert_material_and_missile_payload(&definitions);
 
@@ -59,7 +59,7 @@ fn all_location_missions_load_authored_effect_tasks_and_material_data() {
 
     for level in 1..=14 {
         let mission_path = MissionPath::parse(&format!("location0/level{level}")).expect("path");
-        let mission = load_mission(&root, &mission_path).expect("load mission");
+        let mission = MissionData::load(&root, &mission_path).expect("load mission");
         let mut flow = MissionFlowRuntime::load(&mission).expect("load flow");
 
         smoke += mission.smoke_effects.len();

@@ -1,7 +1,7 @@
 //! Synthetic data-root loader tests for all gameplay definitions.
 
 use crate::GameplaySession;
-use crate::definitions::load_gameplay_definitions;
+use crate::definitions::GameplayDefinitions;
 use crate::player::{CollisionWorld, PlayerInput, WorldVector};
 use crate::tests::fixtures::{
     FixtureArg, ScriptCall, ammo_args, build_script, float, graph_args, int, manifest_args,
@@ -153,7 +153,7 @@ pub(super) fn session_with_objects(
 #[test]
 fn loader_builds_canonical_definitions_and_applies_weapon_override() {
     let (_temp, root) = write_root(&root_files());
-    let definitions = load_gameplay_definitions(&root).expect("load definitions");
+    let definitions = GameplayDefinitions::load(&root).expect("load definitions");
 
     assert_eq!(definitions.weapon_seeds.len(), 1);
     assert_eq!(definitions.weapon_seeds[0].damage_factor, 0.25);
@@ -265,7 +265,7 @@ fn loader_reads_player_root_motion_animation_tracks() {
 #[test]
 fn loader_reports_missing_definition_scripts_as_asset_errors() {
     let (_temp, root) = write_root(&[]);
-    let error = load_gameplay_definitions(&root).expect_err("missing definitions");
+    let error = GameplayDefinitions::load(&root).expect_err("missing definitions");
 
     assert_eq!(error.kind(), crate::GameplayErrorKind::Asset);
 }

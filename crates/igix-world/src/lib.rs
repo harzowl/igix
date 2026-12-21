@@ -54,7 +54,7 @@ pub use model::{
     ModelLightmapBinding, ModelMesh, ModelMeshSection, ModelPlacement, ModelVertex, PlacementKind,
     PresentationObjectPlacement,
 };
-pub use scene::{WorldScene, WorldStats, build_world, load_world};
+pub use scene::{WorldScene, WorldStats};
 pub use sky::{SkyCloudLayer, SkyScene};
 pub use spawn::PlayerSpawn;
 pub use terrain::{

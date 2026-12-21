@@ -2,16 +2,11 @@
 
 use igix_formats_ilff::{FormTag, IlffContainer};
 
-use crate::attachments::{MefAttachment, parse_attachments};
-use crate::collision::{MefCollisionPart, parse_collision_parts};
+use crate::attachments::MefAttachment;
+use crate::collision::MefCollisionPart;
 use crate::error::{MefError, MefErrorKind};
-use crate::geometry::{
-    parse_geometry_counts, parse_mesh_header, validate_counts, validate_geometry_size,
-};
 use crate::mesh::{GeometryCounts, MeshHeader, RenderSection};
-use crate::sections::parse_sections;
 use crate::types::{MefChunk, MefChunkKind, Vertex};
-use crate::vertices::parse_vertices;
 
 /// Offset of the combined geometry byte-size word inside MESH.
 const MESH_GEOMETRY_SIZE_OFFSET: usize = 0x68;
@@ -62,23 +57,22 @@ impl<'a> MefModel<'a> {
         let rd3d_chunk = required_chunk(&chunks, MefChunkKind::Rd3d)?;
         let vrtx_chunk = required_chunk(&chunks, MefChunkKind::Vrtx)?;
         let rend_chunk = required_chunk(&chunks, MefChunkKind::Rend)?;
-        let mesh = parse_mesh_header(&mesh_chunk)?;
+        let mesh = MeshHeader::parse(&mesh_chunk)?;
         let format = mesh.format();
-        let geometry_counts = parse_geometry_counts(&rd3d_chunk, format)?;
+        let geometry_counts = GeometryCounts::parse(&rd3d_chunk, format)?;
 
-        validate_counts(&mesh, &geometry_counts, rd3d_chunk.payload_offset())?;
-        validate_geometry_size(
-            &mesh,
+        mesh.validate_counts(&geometry_counts, rd3d_chunk.payload_offset())?;
+        mesh.validate_geometry_size(
             &vrtx_chunk,
             &rend_chunk,
             &rd3d_chunk,
             mesh_chunk.payload_offset() + MESH_GEOMETRY_SIZE_OFFSET,
         )?;
 
-        let vertices = parse_vertices(&vrtx_chunk, format, &geometry_counts)?;
-        let sections = parse_sections(&rend_chunk, format, &geometry_counts)?;
-        let attachments = parse_attachments(find_chunk(&chunks, MefChunkKind::Atta))?;
-        let collision_parts = parse_collision_parts(&chunks)?;
+        let vertices = Vertex::parse_all(&vrtx_chunk, format, &geometry_counts)?;
+        let sections = RenderSection::parse_all(&rend_chunk, format, &geometry_counts)?;
+        let attachments = MefAttachment::parse_all(find_chunk(&chunks, MefChunkKind::Atta))?;
+        let collision_parts = MefCollisionPart::parse_all(&chunks)?;
 
         Ok(Self {
             bytes,

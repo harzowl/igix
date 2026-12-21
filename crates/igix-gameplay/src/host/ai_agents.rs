@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use igix_core::EnginePosition;
 use igix_mission::{GunRecord, MissionData, StaticModelRecord, TaskTree};
 
-use crate::coords::{mission_origin_engine, object_position_raw, raw_to_local};
+use crate::coords::{MissionOriginExt, ObjectPositionExt};
 use crate::definitions::GameplayDefinitions;
 use crate::player::WorldVector;
 use crate::systems::{AiAgent, AiCombatConfig, AiMovementConfig, AiPerception};
@@ -19,7 +19,7 @@ pub(super) fn mission_ai_agents(
     difficulty: &str,
 ) -> Vec<AiAgent> {
     let tree = TaskTree::build(&mission.raw_tasks);
-    let origin = mission_origin_engine(mission);
+    let origin = mission.mission_origin_engine();
     let static_models: HashMap<usize, &StaticModelRecord> = mission
         .static_models
         .iter()
@@ -93,7 +93,7 @@ fn agent_from_soldier(
     soldier: &StaticModelRecord,
     origin: EnginePosition,
 ) -> AiAgent {
-    let local = raw_to_local(object_position_raw(soldier.position), origin);
+    let local = soldier.position.object_to_local(origin);
     let team = soldier.rig.map_or(1, |rig| rig.team);
     let yaw = authored_yaw_degrees(soldier.orientation.third);
 
@@ -165,7 +165,7 @@ fn primary_gun_for_soldier<'a>(
     soldier: &StaticModelRecord,
     guns: &'a HashMap<usize, &'a GunRecord>,
 ) -> Option<&'a GunRecord> {
-    igix_mission::find_primary_gun(tree, soldier.header.raw_task_index, guns)
+    tree.find_primary_gun(soldier.header.raw_task_index, guns)
 }
 
 /// Resolves one authored gun weapon script id into a loaded weapon id.

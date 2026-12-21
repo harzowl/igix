@@ -3,7 +3,6 @@
 use crate::expression::Scalar;
 
 use super::TaskRuntime;
-use super::context::run_state_callback;
 use super::state::TaskRecord;
 use super::types::{TaskError, TaskId, TaskState, TaskTypeId};
 
@@ -92,7 +91,7 @@ impl TaskRuntime {
 
     /// Runs on_create on a newly inserted task state.
     fn run_create_callback(&mut self, id: TaskId) -> Result<(), TaskError> {
-        run_state_callback(self, id, |state, context| state.on_create(context))
+        self.run_state_callback(id, |state, context| state.on_create(context))
     }
 
     /// Destroys a task and its descendants in reverse creation order.
@@ -126,7 +125,7 @@ impl TaskRuntime {
 
     /// Runs pre-destroy and release callbacks on one task state.
     fn run_destroy_callbacks(&mut self, id: TaskId) -> Result<(), TaskError> {
-        run_state_callback(self, id, |state, context| {
+        self.run_state_callback(id, |state, context| {
             state.on_pre_destroy(context)?;
 
             state.on_release(context)

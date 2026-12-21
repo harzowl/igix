@@ -12,10 +12,7 @@ mod section;
 mod skin;
 mod viewmodel;
 mod weapons;
-pub(crate) use skin::{
-    AnimationClip, AnimationSet, BonePoseTransform, ModelSkin, RawVector, clip_local_time,
-    collect_clip_events, pose_bone_transform, pose_bone_transform_anchored,
-};
+pub(crate) use skin::{AnimationClip, AnimationSet, BonePoseTransform, ModelSkin, RawVector};
 
 #[cfg(test)]
 pub(crate) use skin::{AnimationEvent, RootKey};
@@ -26,9 +23,9 @@ use crate::geometry::{AxisAlignedBounds, SceneNormal, SceneRotation, SceneTransf
 use crate::material::MaterialDrawState;
 use crate::texture::{Rgba8, TextureCoordinate};
 
-pub(crate) use catalog::{MtpCatalog, load_mtp_catalog};
+pub(crate) use catalog::MtpCatalog;
 pub(crate) use grounding::{ground_character_placements, spawn_support_height};
-pub(crate) use load::{ModelLoad, ModelTables, load_models};
+pub(crate) use load::{ModelLoad, ModelTables};
 pub(crate) use viewmodel::load_view_model;
 pub(crate) use weapons::weapon_hand_bone;
 
@@ -416,10 +413,12 @@ pub(crate) struct UnbakedPlacementLighting {
     pub(crate) baked_vertex_colours: Option<Vec<Rgba8>>,
 }
 
-/// Returns empty baked-lighting fields for newly generated model placements.
-pub(crate) fn unbaked_placement_lighting() -> UnbakedPlacementLighting {
-    UnbakedPlacementLighting {
-        lightmap: None,
-        baked_vertex_colours: None,
+impl UnbakedPlacementLighting {
+    /// Returns empty baked-lighting fields for newly generated model placements.
+    pub(crate) fn empty() -> Self {
+        Self {
+            lightmap: None,
+            baked_vertex_colours: None,
+        }
     }
 }

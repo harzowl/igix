@@ -80,30 +80,32 @@ impl DecodeContext<'_, '_> {
     }
 }
 
-/// Decodes every instruction in the code slice without executing it.
-pub(crate) fn decode_instructions<'a>(
-    code: &'a [u8],
-    code_offset: usize,
-    identifiers: &QvmTable,
-    strings: &QvmTable,
-) -> Result<Vec<Instruction<'a>>, QvmError> {
-    let context = DecodeContext {
-        code,
-        code_offset,
-        identifiers,
-        strings,
-    };
-    let mut instructions = Vec::new();
-    let mut pc = 0_usize;
+impl<'a> Instruction<'a> {
+    /// Decodes every instruction in the code slice without executing it.
+    pub(crate) fn decode_all(
+        code: &'a [u8],
+        code_offset: usize,
+        identifiers: &QvmTable,
+        strings: &QvmTable,
+    ) -> Result<Vec<Self>, QvmError> {
+        let context = DecodeContext {
+            code,
+            code_offset,
+            identifiers,
+            strings,
+        };
+        let mut instructions = Vec::new();
+        let mut pc = 0_usize;
 
-    while pc < code.len() {
-        let instruction = decode_instruction(&context, pc)?;
+        while pc < code.len() {
+            let instruction = decode_instruction(&context, pc)?;
 
-        pc = instruction.next_pc();
-        instructions.push(instruction);
+            pc = instruction.next_pc();
+            instructions.push(instruction);
+        }
+
+        Ok(instructions)
     }
-
-    Ok(instructions)
 }
 
 /// Decodes one instruction at a code-relative offset.

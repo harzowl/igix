@@ -1,12 +1,10 @@
 //! Typed mission gameplay projection tests.
 
-use igix_mission::{MissionData, extract_manifest};
+use igix_mission::{MissionData, MissionManifest};
 use igix_qvm::RecordedCall;
 
 use crate::GameplayErrorKind;
-use crate::mission::{
-    GameplayFieldValue, GameplayTaskFamily, MissionGameplayData, project_mission_gameplay,
-};
+use crate::mission::{GameplayFieldValue, GameplayTaskFamily, MissionGameplayData};
 use crate::tests::fixtures::{
     FixtureArg, declaration_args, float, int, manifest_args, recorded, symbol, task_new_args, text,
 };
@@ -231,7 +229,7 @@ fn assert_family_counts(projected: &MissionGameplayData) {
 #[test]
 fn mission_projection_preserves_typed_fields_and_classifies_families() {
     let data = mission_with(&sample_calls());
-    let projected = project_mission_gameplay(&data).expect("project gameplay");
+    let projected = MissionGameplayData::project(&data).expect("project gameplay");
 
     assert_eq!(projected.tasks.len(), data.raw_tasks.len());
     assert_family_counts(&projected);
@@ -273,7 +271,7 @@ fn malformed_declared_tasks_fail_closed() {
         ),
     ];
     let data = mission_with(&calls);
-    let error = project_mission_gameplay(&data).expect_err("missing count");
+    let error = MissionGameplayData::project(&data).expect_err("missing count");
 
     assert_eq!(error.kind(), GameplayErrorKind::MalformedCallback);
 
@@ -288,11 +286,11 @@ fn malformed_declared_tasks_fail_closed() {
     ));
 
     let data = mission_with(&calls);
-    let error = project_mission_gameplay(&data).expect_err("bad count type");
+    let error = MissionGameplayData::project(&data).expect_err("bad count type");
 
     assert_eq!(error.kind(), GameplayErrorKind::InvalidValue);
 
-    let _ = extract_manifest(&calls);
+    let _ = MissionManifest::extract(&calls);
 }
 
 #[test]
@@ -318,7 +316,7 @@ fn projection_uses_owner_family_metadata_and_keeps_unknown_explicit() {
         ),
     ];
     let data = mission_with(&calls);
-    let projected = project_mission_gameplay(&data).expect("project gameplay");
+    let projected = MissionGameplayData::project(&data).expect("project gameplay");
 
     assert_eq!(projected.tasks[0].family, GameplayTaskFamily::Unknown);
     assert_eq!(projected.tasks[1].family, GameplayTaskFamily::MissionFlow);

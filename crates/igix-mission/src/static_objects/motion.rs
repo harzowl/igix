@@ -3,7 +3,7 @@
 use igix_mission_derive::TaskExtractor;
 
 use super::models::StaticModelKind;
-use super::{models::StaticModelRecord, models::static_model_record};
+use super::models::StaticModelRecord;
 use crate::TaskType;
 use crate::value::{ObjectPosition, OrientationAngles, TaskHeader};
 
@@ -96,7 +96,7 @@ fn vehicle_record(
     original_thrust: f32,
     speed: ObjectPosition,
 ) -> StaticModelRecord {
-    static_model_record(
+    StaticModelRecord::from_fields(
         header,
         kind,
         position,
@@ -251,7 +251,7 @@ struct RotatingObjectTask {
 
 /// Converts one rotating-object layout into its static model record.
 fn convert_rotating(_task_type: TaskType, task: RotatingObjectTask) -> StaticModelRecord {
-    static_model_record(
+    StaticModelRecord::from_fields(
         task.header,
         StaticModelKind::RotatingObject,
         task.position,
@@ -326,7 +326,7 @@ struct StationaryGunTask {
 
 /// Converts one stationary gun layout into its static model record.
 fn convert_stationary_gun(_task_type: TaskType, task: StationaryGunTask) -> StaticModelRecord {
-    static_model_record(
+    StaticModelRecord::from_fields(
         task.header,
         StaticModelKind::StationaryGun,
         task.position,
@@ -406,7 +406,7 @@ fn convert_ai_gun_holder(
 
     task: AiStationaryGunHolderTask,
 ) -> StaticModelRecord {
-    static_model_record(
+    StaticModelRecord::from_fields(
         task.header,
         StaticModelKind::AiStationaryGunHolder,
         task.position,

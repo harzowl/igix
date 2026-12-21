@@ -39,7 +39,7 @@ impl PlayerController {
         let camera_position = match mode {
             CameraMode::FirstPerson { .. } => eye,
             CameraMode::ContextOrbit { distance } => {
-                let hit_distance = orbit_distance(eye, direction, world, distance);
+                let hit_distance = eye.orbit_distance(direction, world, distance);
 
                 eye.minus(direction.scale(hit_distance))
             }
@@ -185,60 +185,64 @@ impl PlayerController {
     }
 }
 
-/// Finds the nearest target inside radius and view cone from eye position.
-pub(super) fn nearest_target(
-    eye: WorldVector,
-    direction: WorldVector,
-    targets: &[InteractionTarget],
-) -> Option<InteractionTarget> {
-    let mut best: Option<(f64, InteractionTarget)> = None;
+impl InteractionTarget {
+    /// Finds the nearest target inside radius and view cone from eye position.
+    pub(super) fn nearest(
+        eye: WorldVector,
+        direction: WorldVector,
+        targets: &[InteractionTarget],
+    ) -> Option<Self> {
+        let mut best: Option<(f64, InteractionTarget)> = None;
 
-    for target in targets {
-        let offset = target.position.minus(eye);
-        let distance = offset.length();
+        for target in targets {
+            let offset = target.position.minus(eye);
+            let distance = offset.length();
 
-        if distance > target.radius {
-            continue;
+            if distance > target.radius {
+                continue;
+            }
+
+            let alignment = if distance <= f64::EPSILON {
+                1.0
+            } else {
+                let unit = offset.normalized();
+                let dot = unit.x * direction.x + unit.y * direction.y + unit.z * direction.z;
+
+                dot.clamp(-1.0, 1.0)
+            };
+            let cone = target.view_angle_degrees.to_radians().cos();
+
+            if alignment < cone {
+                continue;
+            }
+
+            if best
+                .as_ref()
+                .is_none_or(|(best_distance, _)| distance < *best_distance)
+            {
+                best = Some((distance, target.clone()));
+            }
         }
 
-        let alignment = if distance <= f64::EPSILON {
-            1.0
-        } else {
-            let unit = offset.normalized();
-            let dot = unit.x * direction.x + unit.y * direction.y + unit.z * direction.z;
-
-            dot.clamp(-1.0, 1.0)
-        };
-        let cone = target.view_angle_degrees.to_radians().cos();
-
-        if alignment < cone {
-            continue;
-        }
-
-        if best
-            .as_ref()
-            .is_none_or(|(best_distance, _)| distance < *best_distance)
-        {
-            best = Some((distance, target.clone()));
-        }
+        best.map(|(_, target)| target)
     }
-
-    best.map(|(_, target)| target)
 }
 
-/// Clamps orbit distance and pulls the camera back before occluding geometry.
-pub(super) fn orbit_distance(
-    eye: WorldVector,
-    direction: WorldVector,
-    world: &CollisionWorld,
-    requested: f64,
-) -> f64 {
-    let desired = requested.clamp(ORBIT_MIN_DISTANCE, ORBIT_MAX_DISTANCE);
-    let target = eye.minus(direction.scale(desired));
+impl WorldVector {
+    /// Clamps orbit distance and pulls the camera back before occluding geometry.
+    pub(super) fn orbit_distance(
+        self,
+        direction: WorldVector,
+        world: &CollisionWorld,
+        requested: f64,
+    ) -> f64 {
+        let desired = requested.clamp(ORBIT_MIN_DISTANCE, ORBIT_MAX_DISTANCE);
+        let target = self.minus(direction.scale(desired));
 
-    if let Some(hit) = world.segment_hit(eye, target) {
-        return (hit.distance - OCCLUSION_STANDOFF).clamp(ORBIT_MIN_DISTANCE, desired);
+        if let Some(hit) = world.segment_hit(self, target) {
+            return (hit.distance - OCCLUSION_STANDOFF).clamp(ORBIT_MIN_DISTANCE, desired);
+        }
+
+        desired
     }
-
-    desired
 }

@@ -5,7 +5,6 @@ use igix_core::{RawPosition, RenderPosition};
 use crate::error::WorldError;
 use crate::geometry::{AxisAlignedBounds, raw_to_local};
 use crate::material::TerrainPass;
-use crate::terrain::lightmaps::lightmap_uv;
 use crate::terrain::materials::{MaterialProjection, MaterialSetup};
 use crate::terrain::{
     TerrainCell, TerrainLightmapBinding, TerrainLightmapPlacement, TerrainMeshGroup,
@@ -71,76 +70,80 @@ struct VertexBuild<'a> {
     morph_unit: f32,
 }
 
-/// Checks one projection texture index against the decoded atlas length.
-pub(super) fn validate_projection(
-    setup: &MaterialSetup,
-    projection: MaterialProjection,
-) -> Result<(), WorldError> {
-    if projection.texture_index >= setup.terrain_texture_count {
-        return Err(WorldError::terrain(
-            "terrain/terrain.qvm",
-            format!(
-                "projection texture {} exceeds {} atlas blocks",
-                projection.texture_index, setup.terrain_texture_count
-            ),
-        ));
-    }
+impl MaterialSetup {
+    /// Checks one projection texture index against the decoded atlas length.
+    pub(super) fn validate_projection(
+        &self,
+        projection: MaterialProjection,
+    ) -> Result<(), WorldError> {
+        if projection.texture_index >= self.terrain_texture_count {
+            return Err(WorldError::terrain(
+                "terrain/terrain.qvm",
+                format!(
+                    "projection texture {} exceeds {} atlas blocks",
+                    projection.texture_index, self.terrain_texture_count
+                ),
+            ));
+        }
 
-    Ok(())
+        Ok(())
+    }
 }
 
-/// Builds one material layer group containing all cell vertices and triangles.
-pub(super) fn build_group(
-    cell: &TerrainCell,
-    context: &MeshInputs<'_>,
-    decoded: &[DecodedVertex],
-    triangles: &[CellTriangle],
-    request: GroupRequest<'_>,
-) -> TerrainMeshGroup {
-    let covariance = request.lightmap.and_then(|binding| {
-        context
-            .lightmaps
+impl TerrainMeshGroup {
+    /// Builds one material layer group containing all cell vertices and triangles.
+    pub(super) fn build(
+        cell: &TerrainCell,
+        context: &MeshInputs<'_>,
+        decoded: &[DecodedVertex],
+        triangles: &[CellTriangle],
+        request: GroupRequest<'_>,
+    ) -> Self {
+        let covariance = request.lightmap.and_then(|binding| {
+            context
+                .lightmaps
+                .iter()
+                .find(|placement| placement.task_index == binding.task_index)
+        });
+        let exponent = (25_i32 - i32::from(cell.level)) & 31;
+        let morph_unit = 4096.0_f32 * 0.375_f32 / (1_u64 << exponent) as f32;
+        let vertices = build_vertices(
+            cell,
+            decoded,
+            &VertexBuild {
+                material_index: request.material_index,
+                layer_projection: request.layer_projection,
+                layer: request.layer,
+                covariance,
+                origin_raw: context.origin_raw,
+                morph_unit,
+            },
+        );
+        let positions: Vec<RenderPosition> = vertices
             .iter()
-            .find(|placement| placement.task_index == binding.task_index)
-    });
-    let exponent = (25_i32 - i32::from(cell.level)) & 31;
-    let morph_unit = 4096.0_f32 * 0.375_f32 / (1_u64 << exponent) as f32;
-    let vertices = build_vertices(
-        cell,
-        decoded,
-        &VertexBuild {
-            material_index: request.material_index,
-            layer_projection: request.layer_projection,
-            layer: request.layer,
-            covariance,
-            origin_raw: context.origin_raw,
-            morph_unit,
-        },
-    );
-    let positions: Vec<RenderPosition> = vertices
-        .iter()
-        .flat_map(|vertex| [vertex.position, vertex.coarse_position])
-        .collect();
-    let bounds = AxisAlignedBounds::from_positions(&positions).unwrap_or(cell.bounds);
-    let indices = triangles
-        .iter()
-        .flat_map(|triangle| {
-            [triangle.first, triangle.second, triangle.third].map(|index| index as u32)
-        })
-        .collect();
+            .flat_map(|vertex| [vertex.position, vertex.coarse_position])
+            .collect();
+        let bounds = AxisAlignedBounds::from_positions(&positions).unwrap_or(cell.bounds);
+        let indices = triangles
+            .iter()
+            .flat_map(|triangle| {
+                [triangle.first, triangle.second, triangle.third].map(|index| index as u32)
+            })
+            .collect();
 
-    TerrainMeshGroup {
-        cell_index: cell.index,
-        material_index: request.material_index,
-        level: cell.level,
-        pass: request.pass,
-        base_texture_index: request.layer_projection.texture_index,
-        secondary_texture_index: request.other_projection.texture_index,
-        lightmap: request.lightmap,
-        cell_primary: request.primary,
-        vertices,
-        indices,
-        bounds,
+        Self {
+            cell_index: cell.index,
+            material_index: request.material_index,
+            level: cell.level,
+            pass: request.pass,
+            base_texture_index: request.layer_projection.texture_index,
+            secondary_texture_index: request.other_projection.texture_index,
+            lightmap: request.lightmap,
+            cell_primary: request.primary,
+            vertices,
+            indices,
+            bounds,
+        }
     }
 }
 
@@ -178,7 +181,7 @@ fn build_vertices(
                 lightmap_uv: request
                     .covariance
                     .map_or_else(TextureCoordinate::zero, |placement| {
-                        lightmap_uv(placement, vertex.detail_raw.x, vertex.detail_raw.y)
+                        placement.lightmap_uv(vertex.detail_raw.x, vertex.detail_raw.y)
                     }),
                 morph_origin: raw_to_local(vertex.weight_origin_raw, request.origin_raw),
                 morph_unit: request.morph_unit,
@@ -215,8 +218,7 @@ fn vertex_projection(
         ),
         scale: request.layer_projection.weight * 4096.0,
         axis_mode: uv_axis_mode(selector, cell.orientation),
-        mask_mode: mask_mode_for(
-            request.layer,
+        mask_mode: request.layer.mask_mode(
             request.material_index,
             vertex.material,
             vertex.parent_material,
@@ -237,34 +239,36 @@ pub(super) fn uv_axis_mode(selector: u8, orientation: u8) -> u8 {
     2
 }
 
-/// Encodes the crossfade mask formula for one layer and material relation.
-pub(super) fn mask_mode_for(
-    layer: TerrainLayer,
-    group_material: i32,
-    vertex_material: i32,
-    parent_material: Option<i32>,
-) -> u8 {
-    if parent_material.is_some_and(|parent| group_material == parent) {
-        return match layer {
-            TerrainLayer::Base => 5,
-            TerrainLayer::Secondary => 4,
-        };
-    }
+impl TerrainLayer {
+    /// Encodes the crossfade mask formula for one layer and material relation.
+    pub(super) fn mask_mode(
+        self,
+        group_material: i32,
+        vertex_material: i32,
+        parent_material: Option<i32>,
+    ) -> u8 {
+        if parent_material.is_some_and(|parent| group_material == parent) {
+            return match self {
+                Self::Base => 5,
+                Self::Secondary => 4,
+            };
+        }
 
-    if group_material != vertex_material {
-        return 0;
-    }
+        if group_material != vertex_material {
+            return 0;
+        }
 
-    if parent_material.is_some() {
-        return match layer {
-            TerrainLayer::Base => 2,
-            TerrainLayer::Secondary => 5,
-        };
-    }
+        if parent_material.is_some() {
+            return match self {
+                Self::Base => 2,
+                Self::Secondary => 5,
+            };
+        }
 
-    match layer {
-        TerrainLayer::Base => 1,
-        TerrainLayer::Secondary => 3,
+        match self {
+            Self::Base => 1,
+            Self::Secondary => 3,
+        }
     }
 }
 

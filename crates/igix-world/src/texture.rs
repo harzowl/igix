@@ -6,7 +6,7 @@ use igix_formats_terrain::LightmapChunk;
 pub use igix_formats_loop::Rgba8;
 
 use crate::error::{WorldError, WorldErrorKind};
-use crate::material::{MaterialDrawState, TextureSampler};
+use crate::material::TextureSampler;
 
 /// One texture coordinate pair stored on scene and model vertices.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -81,127 +81,102 @@ impl SceneTexture {
 
         self.pixels.get(index).copied()
     }
-}
 
-/// Decodes one LOOP v11 model or sky texture into display-space RGBA pixels.
-pub(crate) fn decode_loop_texture(
-    bytes: &[u8],
-    name: &str,
-    logical_input: &str,
-    sampler: TextureSampler,
-) -> Result<SceneTexture, WorldError> {
-    let parsed =
-        LoopTexture::parse(bytes).map_err(|error| WorldError::from_loop(logical_input, &error))?;
-
-    let LoopTexture::Texture { texture } = parsed else {
-        return Err(WorldError::format(
-            logical_input,
-            Some(0),
-            "texture is not LOOP version 11",
-        ));
-    };
-
-    scene_texture_from_data(texture.data(), name, logical_input, sampler)
-}
-
-/// Decodes one borrowed LOOP pixel view into a validated display-space texture.
-pub(crate) fn scene_texture_from_data(
-    data: &TextureData<'_>,
-    name: &str,
-    logical_input: &str,
-    sampler: TextureSampler,
-) -> Result<SceneTexture, WorldError> {
-    let pixels = data.decode_pixels();
-    let expected = usize::from(data.width()) * usize::from(data.height());
-
-    if pixels.len() != expected {
-        return Err(WorldError::format(
-            logical_input,
-            None,
-            "decoded pixel count disagrees with texture dimensions",
-        ));
+    /// Reports whether this texture contains transparent or translucent texels.
+    ///
+    /// Any texture with alpha below full opacity uses soft alpha blending instead of
+    /// the opaque cutout mask, covering tree canopies, fences, wires and other
+    /// cutout or graded-alpha sprite sections alike.
+    pub(crate) fn uses_alpha_blending(&self) -> bool {
+        self.pixels.iter().any(|pixel| pixel.alpha < 255)
     }
 
-    Ok(SceneTexture {
-        name: name.to_owned(),
-        width: u32::from(data.width()),
-        height: u32::from(data.height()),
-        pixels,
-        sampler,
-        has_alpha: has_explicit_alpha(data.format()),
-    })
-}
+    /// Decodes one LOOP v11 model or sky texture into display-space RGBA pixels.
+    pub(crate) fn from_loop(
+        bytes: &[u8],
+        name: &str,
+        logical_input: &str,
+        sampler: TextureSampler,
+    ) -> Result<Self, WorldError> {
+        let parsed = LoopTexture::parse(bytes)
+            .map_err(|error| WorldError::from_loop(logical_input, &error))?;
 
-/// Decodes every block of a LOOP v9 terrain atlas into clamped RGB textures.
-pub(crate) fn decode_terrain_atlas(
-    bytes: &[u8],
-    logical_input: &str,
-) -> Result<Vec<SceneTexture>, WorldError> {
-    let parsed =
-        LoopTexture::parse(bytes).map_err(|error| WorldError::from_loop(logical_input, &error))?;
+        let LoopTexture::Texture { texture } = parsed else {
+            return Err(WorldError::format(
+                logical_input,
+                Some(0),
+                "texture is not LOOP version 11",
+            ));
+        };
 
-    let LoopTexture::Terrain { atlas } = parsed else {
-        return Err(WorldError::format(
-            logical_input,
-            Some(0),
-            "terrain texture collection is not LOOP version 9",
-        ));
-    };
-    let sampler = MaterialDrawState::terrain_base().sampler;
-    let mut textures = Vec::with_capacity(atlas.blocks().len());
+        Self::from_data(texture.data(), name, logical_input, sampler)
+    }
 
-    for block in atlas.blocks() {
-        let data = block.data();
+    /// Decodes one borrowed LOOP pixel view into a validated display-space texture.
+    pub(crate) fn from_data(
+        data: &TextureData<'_>,
+        name: &str,
+        logical_input: &str,
+        sampler: TextureSampler,
+    ) -> Result<Self, WorldError> {
         let pixels = data.decode_pixels();
+        let expected = usize::from(data.width()) * usize::from(data.height());
 
-        textures.push(SceneTexture::without_alpha(
-            format!("terrain/texture_{}", block.index()),
-            u32::from(data.width()),
-            u32::from(data.height()),
+        if pixels.len() != expected {
+            return Err(WorldError::format(
+                logical_input,
+                None,
+                "decoded pixel count disagrees with texture dimensions",
+            ));
+        }
+
+        Ok(Self {
+            name: name.to_owned(),
+            width: u32::from(data.width()),
+            height: u32::from(data.height()),
             pixels,
             sampler,
-        ));
+            has_alpha: has_explicit_alpha(data.format()),
+        })
     }
 
-    Ok(textures)
-}
-
-/// Builds one indexed lightmap texture by mapping texel bytes through a ramp.
-pub(crate) fn build_lightmap_texture(
-    index: usize,
-    chunk: &LightmapChunk<'_>,
-    palette: &[Rgba8],
-    sampler: TextureSampler,
-) -> Result<SceneTexture, WorldError> {
-    if palette.len() != 256 {
-        return Err(WorldError::context(
-            WorldErrorKind::InvalidScene,
-            "terrain/lightmap",
-            format!("palette has {} entries instead of 256", palette.len()),
-        ));
-    }
-
-    let mut pixels = Vec::with_capacity(chunk.texels().len());
-
-    for texel in chunk.texels() {
-        let mapped = palette.get(usize::from(*texel)).copied().ok_or_else(|| {
-            WorldError::context(
+    /// Builds one indexed lightmap texture by mapping texel bytes through a ramp.
+    pub(crate) fn from_lightmap(
+        index: usize,
+        chunk: &LightmapChunk<'_>,
+        palette: &[Rgba8],
+        sampler: TextureSampler,
+    ) -> Result<Self, WorldError> {
+        if palette.len() != 256 {
+            return Err(WorldError::context(
                 WorldErrorKind::InvalidScene,
                 "terrain/lightmap",
-                "palette index outside 0..=255",
-            )
-        })?;
+                format!("palette has {} entries instead of 256", palette.len()),
+            ));
+        }
 
-        pixels.push(mapped);
+        let mut pixels = Vec::with_capacity(chunk.texels().len());
+
+        for texel in chunk.texels() {
+            let mapped = palette.get(usize::from(*texel)).copied().ok_or_else(|| {
+                WorldError::context(
+                    WorldErrorKind::InvalidScene,
+                    "terrain/lightmap",
+                    "palette index outside 0..=255",
+                )
+            })?;
+
+            pixels.push(mapped);
+        }
+
+        Ok(Self::without_alpha(
+            format!("terrain/lightmap_{index}"),
+            chunk.dimension(),
+            chunk.dimension(),
+            pixels,
+            sampler,
+        ))
     }
-
-    Ok(SceneTexture::without_alpha(
-        format!("terrain/lightmap_{index}"),
-        chunk.dimension(),
-        chunk.dimension(),
-        pixels,
-        sampler,
-    ))
 }
 
 /// Reports whether the LOOP format stores a meaningful alpha channel.

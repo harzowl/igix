@@ -4,7 +4,7 @@ use proc_macro2::TokenStream;
 use quote::quote;
 use syn::{DeriveInput, Ident};
 
-use crate::attr;
+use crate::attr::{self, EnumEntries, MetadataInputs, VariantIdentity};
 
 /// One field-type variant and its script spelling and flattened width.
 struct FieldVariant {
@@ -20,14 +20,14 @@ struct FieldVariant {
 
 /// Validates the enum and generates metadata methods.
 pub(crate) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
-    let parsed = attr::enum_entries(
+    let parsed = EnumEntries::parse(
         input,
         "TaskFieldType",
         "field type",
         parse_variant,
-        |variant| attr::variant_identity(&variant.ident, &variant.name),
+        |variant| VariantIdentity::new(&variant.ident, &variant.name),
     )?;
-    let metadata = attr::metadata_inputs(&parsed.entries, field_ident, field_name);
+    let metadata = MetadataInputs::collect(&parsed.entries, field_ident, field_name);
     let width = width_tokens(&metadata.idents, &parsed.entries);
 
     Ok(attr::enum_metadata(

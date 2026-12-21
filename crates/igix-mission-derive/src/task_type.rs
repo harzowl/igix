@@ -23,10 +23,14 @@ struct TypeVariant {
 
 /// Validates the enum and generates taxonomy metadata methods.
 pub(crate) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
-    let parsed = attr::enum_entries(input, "TaskType", "task type", parse_variant, |variant| {
-        attr::variant_identity(&variant.ident, &variant.name)
-    })?;
-    let metadata = attr::metadata_inputs(
+    let parsed = crate::attr::EnumEntries::parse(
+        input,
+        "TaskType",
+        "task type",
+        parse_variant,
+        |variant| attr::VariantIdentity::new(&variant.ident, &variant.name),
+    )?;
+    let metadata = attr::MetadataInputs::collect(
         &parsed.entries,
         |variant| &variant.ident,
         |variant| variant.name.as_str(),

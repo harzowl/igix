@@ -5,7 +5,6 @@ use igix_assets::DataRoot;
 use crate::cursor::CursorScene;
 use igix_formats_ilff::ResourceArchive;
 
-use crate::sprites::decode_named_sprite;
 use crate::texture::SceneTexture;
 
 /// Logical archive path for the recovered status-screen sprite set.
@@ -60,31 +59,31 @@ impl HudScene {
     pub fn has_status_sprites(&self) -> bool {
         !self.status_sprites.is_empty()
     }
-}
 
-/// Loads the status-screen health sprites when the data root provides them.
-///
-/// Synthetic data roots without the retail screens archive receive an empty
-/// HUD scene so non-corpus fixtures continue to assemble unchanged.
-#[must_use]
-pub(crate) fn load_hud_scene(root: &DataRoot) -> HudScene {
-    let Ok(bytes) = root.read_relative(STATUS_RESOURCE_PATH) else {
-        return HudScene::default();
-    };
+    /// Loads the status-screen health sprites when the data root provides them.
+    ///
+    /// Synthetic data roots without the retail screens archive receive an empty
+    /// HUD scene so non-corpus fixtures continue to assemble unchanged.
+    #[must_use]
+    pub(crate) fn load(root: &DataRoot) -> Self {
+        let Ok(bytes) = root.read_relative(STATUS_RESOURCE_PATH) else {
+            return Self::default();
+        };
 
-    let Ok(archive) = ResourceArchive::parse(&bytes) else {
-        return HudScene::default();
-    };
+        let Ok(archive) = ResourceArchive::parse(&bytes) else {
+            return Self::default();
+        };
 
-    let status_sprites = STATUS_ICON_SPRITES
-        .iter()
-        .filter_map(|name| decode_named_sprite(&archive, name))
-        .collect();
+        let status_sprites = STATUS_ICON_SPRITES
+            .iter()
+            .filter_map(|name| SceneTexture::from_sprite(&archive, name))
+            .collect();
 
-    HudScene {
-        powerbar_background: decode_named_sprite(&archive, POWERBAR_BACKGROUND_SPRITE),
-        powerbar: decode_named_sprite(&archive, POWERBAR_SPRITE),
-        status_sprites,
+        Self {
+            powerbar_background: SceneTexture::from_sprite(&archive, POWERBAR_BACKGROUND_SPRITE),
+            powerbar: SceneTexture::from_sprite(&archive, POWERBAR_SPRITE),
+            status_sprites,
+        }
     }
 }
 
@@ -97,10 +96,12 @@ pub(crate) struct SceneOverlays {
     pub(crate) cursor: CursorScene,
 }
 
-/// Loads decode-only status HUD sprites and the retail pointer cursor.
-pub(crate) fn load_scene_overlays(root: &DataRoot) -> SceneOverlays {
-    SceneOverlays {
-        hud: load_hud_scene(root),
-        cursor: crate::cursor::load_cursor_scene(root),
+impl SceneOverlays {
+    /// Loads decode-only status HUD sprites and the retail pointer cursor.
+    pub(crate) fn load(root: &DataRoot) -> Self {
+        Self {
+            hud: HudScene::load(root),
+            cursor: CursorScene::load(root),
+        }
     }
 }

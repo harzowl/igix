@@ -22,19 +22,21 @@ pub(crate) struct CursorHotspot {
     pub(crate) y: u16,
 }
 
-/// Image-space hotspot matching the retail pointer draw offset.
-#[must_use]
-pub(crate) fn cursor_hotspot() -> CursorHotspot {
-    CursorHotspot {
-        x: (-CURSOR_HOTSPOT_OFFSET_X).max(0.0) as u16,
-        y: (-CURSOR_HOTSPOT_OFFSET_Y).max(0.0) as u16,
+impl CursorHotspot {
+    /// Image-space hotspot matching the retail pointer draw offset.
+    #[must_use]
+    pub(crate) fn retail() -> Self {
+        Self {
+            x: (-CURSOR_HOTSPOT_OFFSET_X).max(0.0) as u16,
+            y: (-CURSOR_HOTSPOT_OFFSET_Y).max(0.0) as u16,
+        }
     }
 }
 
 /// Builds one native OS custom cursor icon from a decoded pointer image.
 #[must_use]
 pub(crate) fn custom_cursor_icon(handle: Handle<Image>) -> CursorIcon {
-    let hotspot = cursor_hotspot();
+    let hotspot = CursorHotspot::retail();
 
     CursorIcon::Custom(CustomCursor::Image(CustomCursorImage {
         handle,

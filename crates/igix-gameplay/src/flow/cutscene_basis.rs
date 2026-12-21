@@ -268,12 +268,14 @@ fn to_engine_basis(basis: RawCameraBasis) -> CutsceneBasis {
     }
 }
 
-/// Derives engine-space camera basis vectors from authored Euler angles.
-pub(super) fn euler_basis(alpha: f64, beta: f64, gamma: f64) -> CutsceneBasis {
-    to_engine_basis(euler_forward_up(alpha, beta, gamma))
-}
+impl CutsceneBasis {
+    /// Derives engine-space camera basis vectors from authored Euler angles.
+    pub(super) fn from_euler(alpha: f64, beta: f64, gamma: f64) -> Self {
+        to_engine_basis(euler_forward_up(alpha, beta, gamma))
+    }
 
-/// Derives engine-space camera basis vectors aimed at a raw target position.
-pub(super) fn look_at_basis(position: RawPosition, target: RawPosition) -> CutsceneBasis {
-    to_engine_basis(look_at_forward_up(position, target))
+    /// Derives engine-space camera basis vectors aimed at a raw target position.
+    pub(super) fn look_at(position: RawPosition, target: RawPosition) -> Self {
+        to_engine_basis(look_at_forward_up(position, target))
+    }
 }

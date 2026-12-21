@@ -1,8 +1,8 @@
 //! AI graph stream decoder and navigation query tests.
 
 use crate::{
-    AiGraphPoint, AiGraphRecord, AiGraphRouteParams, AiGraphTaskRecord, MissionErrorKind,
-    ObjectPosition, TaskHeader, parse_ai_graph_file,
+    AiGraphFileRecord, AiGraphPoint, AiGraphRecord, AiGraphRouteParams, AiGraphTaskRecord,
+    MissionErrorKind, ObjectPosition, TaskHeader,
 };
 
 #[derive(Clone, Copy)]
@@ -182,7 +182,7 @@ fn legacy_bytes() -> Vec<u8> {
 #[test]
 fn parses_new_style_graph_nodes_links_and_routes() {
     let bytes = new_style_bytes("NODECRITERIA_VIEW");
-    let parsed = parse_ai_graph_file("graph.dat", &bytes).expect("parse graph");
+    let parsed = AiGraphFileRecord::parse("graph.dat", &bytes).expect("parse graph");
     let graph = AiGraphRecord {
         task: AiGraphTaskRecord {
             header: TaskHeader {
@@ -233,7 +233,7 @@ fn parses_new_style_graph_nodes_links_and_routes() {
 
 #[test]
 fn parses_legacy_graph_and_rejects_malformed_files() {
-    let legacy = parse_ai_graph_file("legacy.dat", &legacy_bytes()).expect("legacy parse");
+    let legacy = AiGraphFileRecord::parse("legacy.dat", &legacy_bytes()).expect("legacy parse");
 
     assert_eq!(legacy.capacity, CAPACITY as i32);
     assert_eq!(legacy.nodes.len(), 2);
@@ -248,10 +248,10 @@ fn parses_legacy_graph_and_rejects_malformed_files() {
 
     truncated.truncate(truncated.len() - 3);
 
-    let error = parse_ai_graph_file("bad.dat", &truncated).expect_err("truncated");
+    let error = AiGraphFileRecord::parse("bad.dat", &truncated).expect_err("truncated");
     assert_eq!(error.kind(), MissionErrorKind::MalformedGraphFile);
 
     let unknown = new_style_bytes("NODECRITERIA_UNKNOWN");
-    let error = parse_ai_graph_file("criteria.dat", &unknown).expect_err("unknown criteria");
+    let error = AiGraphFileRecord::parse("criteria.dat", &unknown).expect_err("unknown criteria");
     assert_eq!(error.kind(), MissionErrorKind::MalformedGraphFile);
 }

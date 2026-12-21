@@ -86,32 +86,47 @@ fn hash_group(group: &TerrainMeshGroup) -> u64 {
     hash
 }
 
-/// Computes per-batch content fingerprints for one group list.
-pub(crate) fn compute_fingerprints(
-    groups: &[TerrainMeshGroup],
-    terrain_base: usize,
-    lightmap_base: usize,
-) -> BTreeMap<TerrainDrawKey, u64> {
-    let mut batches: BTreeMap<TerrainDrawKey, u64> = BTreeMap::new();
+/// Per-batch terrain content fingerprints for one group list.
+pub(crate) struct TerrainFingerprints {
+    /// Fingerprint keyed by terrain draw pass and texture index.
+    batches: BTreeMap<TerrainDrawKey, u64>,
+}
 
-    for group in groups {
-        let signature = hash_group(group);
+impl TerrainFingerprints {
+    /// Computes per-batch content fingerprints for one group list.
+    pub(crate) fn compute(
+        groups: &[TerrainMeshGroup],
+        terrain_base: usize,
+        lightmap_base: usize,
+    ) -> Self {
+        let mut batches: BTreeMap<TerrainDrawKey, u64> = BTreeMap::new();
 
-        if matches!(group.pass, TerrainPass::Base | TerrainPass::Additive) {
-            let key = TerrainDrawKey::new(group.pass, terrain_base + group.base_texture_index);
-            let entry = batches.entry(key).or_insert(FINGERPRINT_OFFSET);
+        for group in groups {
+            let signature = hash_group(group);
 
-            *entry = hash_u64(*entry, signature);
+            if matches!(group.pass, TerrainPass::Base | TerrainPass::Additive) {
+                let key = TerrainDrawKey::new(group.pass, terrain_base + group.base_texture_index);
+                let entry = batches.entry(key).or_insert(FINGERPRINT_OFFSET);
+
+                *entry = hash_u64(*entry, signature);
+            }
+
+            if let Some(binding) = group.lightmap {
+                let key = TerrainDrawKey::new(
+                    TerrainPass::Lightmap,
+                    lightmap_base + binding.texture_index,
+                );
+                let entry = batches.entry(key).or_insert(FINGERPRINT_OFFSET);
+
+                *entry = hash_u64(*entry, signature);
+            }
         }
 
-        if let Some(binding) = group.lightmap {
-            let key =
-                TerrainDrawKey::new(TerrainPass::Lightmap, lightmap_base + binding.texture_index);
-            let entry = batches.entry(key).or_insert(FINGERPRINT_OFFSET);
-
-            *entry = hash_u64(*entry, signature);
-        }
+        Self { batches }
     }
 
-    batches
+    /// Returns the fingerprint recorded for one terrain draw key.
+    pub(crate) fn get(&self, key: &TerrainDrawKey) -> Option<&u64> {
+        self.batches.get(key)
+    }
 }

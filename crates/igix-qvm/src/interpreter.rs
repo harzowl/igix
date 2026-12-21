@@ -86,7 +86,7 @@ impl Interpreter {
         host: &mut H,
     ) -> Result<ExecutionSummary, BootstrapError> {
         let callbacks_before = host.callback_count();
-        let outcome = vm::execute_script(script_path, file, host, self.limits)?;
+        let outcome = vm::ScriptOutcome::execute(script_path, file, host, self.limits)?;
 
         Ok(ExecutionSummary {
             instructions_executed: outcome.instructions_executed,

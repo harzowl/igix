@@ -1,11 +1,11 @@
 //! Normal status-list animation and sprite token tests.
 
-use crate::status_screen::{normal_message_animation, normalize_status_sprite};
+use crate::status_screen::{NormalMessageAnimation, normalize_status_sprite};
 use crate::status_screen_update::panel_color;
 
 #[test]
 fn normal_message_animation_matches_reference_opening_and_typewriter() {
-    let start = normal_message_animation(0, 10);
+    let start = NormalMessageAnimation::new(0, 10);
 
     assert_eq!(start.reveal_fraction, 0.0);
     assert_eq!(start.scroll_offset, 0.0);
@@ -13,43 +13,43 @@ fn normal_message_animation_matches_reference_opening_and_typewriter() {
     assert_eq!(start.revealed_chars, 0);
     assert!(!start.icon_visible);
 
-    let half_open = normal_message_animation(1, 10);
+    let half_open = NormalMessageAnimation::new(1, 10);
 
     assert_eq!(half_open.reveal_fraction, 0.5);
     assert_eq!(half_open.scroll_offset, 0.0);
     assert_eq!(half_open.revealed_chars, 0);
 
-    let opened = normal_message_animation(2, 10);
+    let opened = NormalMessageAnimation::new(2, 10);
 
     assert_eq!(opened.reveal_fraction, 1.0);
     assert_eq!(opened.scroll_offset, 0.0);
     assert_eq!(opened.revealed_chars, 0);
 
-    let scrolling = normal_message_animation(3, 10);
+    let scrolling = NormalMessageAnimation::new(3, 10);
 
     assert!((scrolling.scroll_offset - 1.0 / 7.0).abs() < 1.0e-5);
 
-    let scroll_complete = normal_message_animation(9, 10);
+    let scroll_complete = NormalMessageAnimation::new(9, 10);
 
     assert_eq!(scroll_complete.scroll_offset, 1.0);
     assert_eq!(scroll_complete.revealed_chars, 0);
     assert!(!scroll_complete.icon_visible);
     assert!((scroll_complete.panel_alpha - 0.15).abs() < 1.0e-5);
 
-    let first_char = normal_message_animation(10, 10);
+    let first_char = NormalMessageAnimation::new(10, 10);
 
     assert_eq!(first_char.revealed_chars, 1);
     assert!(first_char.icon_visible);
 
-    let reveal_pause = normal_message_animation(11, 10);
+    let reveal_pause = NormalMessageAnimation::new(11, 10);
 
     assert_eq!(reveal_pause.revealed_chars, 1);
 
-    let second_char = normal_message_animation(12, 10);
+    let second_char = NormalMessageAnimation::new(12, 10);
 
     assert_eq!(second_char.revealed_chars, 2);
 
-    let complete = normal_message_animation(100, 10);
+    let complete = NormalMessageAnimation::new(100, 10);
 
     assert_eq!(complete.revealed_chars, 10);
 }

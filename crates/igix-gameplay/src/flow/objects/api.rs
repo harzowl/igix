@@ -2,7 +2,7 @@
 
 use igix_mission::TaskType;
 
-use crate::coords::raw_to_local;
+use crate::coords::RawPositionExt;
 use crate::error::{GameplayError, GameplayErrorKind};
 use crate::player::WorldVector;
 
@@ -22,7 +22,7 @@ impl MissionFlowRuntime {
             .find(|task| task.task_type == Some(TaskType::Elevator) && task.task_id == task_id)
             .and_then(|task| match &task.object.behavior {
                 ObjectBehavior::Elevator { state } => {
-                    Some(state.pose(task_id, |raw| raw_to_local(raw, self.origin_engine)))
+                    Some(state.pose(task_id, |raw| raw.raw_to_local(self.origin_engine)))
                 }
                 _ => None,
             })
@@ -35,7 +35,7 @@ impl MissionFlowRuntime {
             .iter()
             .filter_map(|task| match &task.object.behavior {
                 ObjectBehavior::Elevator { state } => {
-                    Some(state.pose(task.task_id, |raw| raw_to_local(raw, self.origin_engine)))
+                    Some(state.pose(task.task_id, |raw| raw.raw_to_local(self.origin_engine)))
                 }
                 _ => None,
             })
@@ -52,8 +52,7 @@ impl MissionFlowRuntime {
                     Some(state.pose(task.raw_task_index, task.task_id, task.object.door_progress))
                 }
                 ObjectBehavior::Elevator { state } => {
-                    let pose =
-                        state.pose(task.task_id, |raw| raw_to_local(raw, self.origin_engine));
+                    let pose = state.pose(task.task_id, |raw| raw.raw_to_local(self.origin_engine));
 
                     Some(ScriptedObjectPose {
                         raw_task_index: task.raw_task_index,
@@ -93,7 +92,7 @@ impl MissionFlowRuntime {
     pub fn task_position_local(&self, task_id: i32) -> Option<WorldVector> {
         let raw = self.task_positions.get(&task_id)?;
 
-        Some(raw_to_local(*raw, self.origin_engine))
+        Some(raw.raw_to_local(self.origin_engine))
     }
 
     /// Returns every loaded security camera pose in mission task order.

@@ -6,8 +6,7 @@ use igix_world::{
     BlendMode, ModelMesh, ModelMeshSection, SceneNormal, TextureCoordinate, WorldScene,
 };
 
-use crate::mesh::model_batch_mesh;
-use crate::scene::build::batch::make_batch_vertex;
+use crate::mesh::{ModelBatchVertex, model_batch_mesh};
 use crate::scene::build::images::TextureTable;
 use crate::scene::data::{ViewModelBatchPlan, ViewModelPlan, ViewModelVariantPlan};
 
@@ -23,37 +22,39 @@ const HUMAN_VIEW_PROJECTION_WIDTH: f32 = 0.577_350_26;
 /// narrower retail HumanView projection width.
 const VIEW_MODEL_PROJECTION_SCALE: f32 = WORLD_PROJECTION_WIDTH / HUMAN_VIEW_PROJECTION_WIDTH;
 
-/// Builds first-person hand and weapon batches in camera-local space.
-///
-/// World assembly already poses the hand mesh and places the weapon at the
-/// recovered HumanView weapon bone, so both meshes stay in camera-local
-/// coordinates and inherit the active camera transform each frame.
-pub(crate) fn build_view_model(
-    world: &WorldScene,
-    textures: &TextureTable,
-    meshes: &mut Vec<Mesh>,
-) -> ViewModelPlan {
-    let mut plan = ViewModelPlan::default();
+impl ViewModelPlan {
+    /// Builds first-person hand and weapon batches in camera-local space.
+    ///
+    /// World assembly already poses the hand mesh and places the weapon at the
+    /// recovered HumanView weapon bone, so both meshes stay in camera-local
+    /// coordinates and inherit the active camera transform each frame.
+    pub(crate) fn build(
+        world: &WorldScene,
+        textures: &TextureTable,
+        meshes: &mut Vec<Mesh>,
+    ) -> Self {
+        let mut plan = Self::default();
 
-    for variant in &world.view_model.variants {
-        let mut batches = Vec::new();
-        let active_initially = plan.variants.is_empty();
+        for variant in &world.view_model.variants {
+            let mut batches = Vec::new();
+            let active_initially = plan.variants.is_empty();
 
-        append_part(&variant.hand, textures, meshes, &mut batches);
-        append_part(&variant.weapon, textures, meshes, &mut batches);
+            append_part(&variant.hand, textures, meshes, &mut batches);
+            append_part(&variant.weapon, textures, meshes, &mut batches);
 
-        if batches.is_empty() {
-            continue;
+            if batches.is_empty() {
+                continue;
+            }
+
+            plan.variants.push(ViewModelVariantPlan {
+                weapon_id: variant.weapon_id,
+                active_initially,
+                batches,
+            });
         }
 
-        plan.variants.push(ViewModelVariantPlan {
-            weapon_id: variant.weapon_id,
-            active_initially,
-            batches,
-        });
+        plan
     }
-
-    plan
 }
 
 /// Appends all visible sections of one view-model part into camera-local meshes.
@@ -100,7 +101,7 @@ fn build_section_mesh(section: &ModelMeshSection, textures: &TextureTable) -> Op
         };
         let position = projected_position(vertex.position);
 
-        vertices.push(make_batch_vertex(
+        vertices.push(ModelBatchVertex::new(
             position,
             normal,
             atlas,

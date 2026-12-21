@@ -94,21 +94,6 @@ pub fn baseline_projection() -> Projection {
     })
 }
 
-/// Converts a render-local position and yaw/pitch pose into a Bevy transform.
-///
-/// Yaw zero looks along engine +Z, matching the recovered camera basis with
-/// `forward = (sin yaw * cos pitch, sin pitch, cos yaw * cos pitch)`.
-#[must_use]
-pub fn camera_transform(position: RenderPosition, yaw: f32, pitch: f32) -> Transform {
-    let (sin_yaw, cos_yaw) = yaw.sin_cos();
-    let (sin_pitch, cos_pitch) = pitch.sin_cos();
-    let forward = Vec3::new(sin_yaw * cos_pitch, sin_pitch, cos_yaw * cos_pitch);
-    let right = crate::vectors::vec3_horizontal(-cos_yaw, sin_yaw);
-    let up = Vec3::new(-sin_pitch * sin_yaw, cos_pitch, -sin_pitch * cos_yaw);
-
-    transform_from_camera_axes(position, right, up, forward)
-}
-
 /// Approximate forward and up camera axes used to construct a Bevy transform.
 ///
 /// The axes need not be unit length or exactly orthogonal; the transform builder
@@ -128,33 +113,74 @@ pub struct CameraBasis {
     pub up: SceneDirection,
 }
 
-/// Converts a render-local position and approximate forward/up pair into a Bevy transform.
-#[must_use]
-pub fn camera_transform_from_basis(position: RenderPosition, basis: CameraBasis) -> Transform {
-    let mut forward =
-        Vec3::new(basis.forward.x, basis.forward.y, basis.forward.z).normalize_or_zero();
+/// Render-local position adapter for constructing Bevy camera transforms.
+pub trait RenderPositionExt {
+    /// Converts this render-local position and yaw/pitch pose into a Bevy transform.
+    ///
+    /// Yaw zero looks along engine +Z, matching the recovered camera basis with
+    /// `forward = (sin yaw * cos pitch, sin pitch, cos yaw * cos pitch)`.
+    #[must_use]
+    fn to_bevy_transform(self, yaw: f32, pitch: f32) -> Transform;
 
-    if forward.length_squared() <= f32::EPSILON {
-        forward = Vec3::Z;
+    /// Converts this render-local position and approximate forward/up pair into a Bevy transform.
+    ///
+    /// Degenerate forward and up references fall back to the same axes used by
+    /// yaw/pitch camera construction.
+    #[must_use]
+    fn to_bevy_transform_with_basis(self, basis: CameraBasis) -> Transform;
+}
+
+impl RenderPositionExt for RenderPosition {
+    fn to_bevy_transform(self, yaw: f32, pitch: f32) -> Transform {
+        let (sin_yaw, cos_yaw) = yaw.sin_cos();
+        let (sin_pitch, cos_pitch) = pitch.sin_cos();
+        let forward = Vec3::new(sin_yaw * cos_pitch, sin_pitch, cos_yaw * cos_pitch);
+        let right = crate::vectors::vec3_horizontal(-cos_yaw, sin_yaw);
+        let up = Vec3::new(-sin_pitch * sin_yaw, cos_pitch, -sin_pitch * cos_yaw);
+
+        transform_from_camera_axes(self, right, up, forward)
     }
 
-    let mut up = Vec3::new(basis.up.x, basis.up.y, basis.up.z);
+    fn to_bevy_transform_with_basis(self, basis: CameraBasis) -> Transform {
+        let mut forward =
+            Vec3::new(basis.forward.x, basis.forward.y, basis.forward.z).normalize_or_zero();
 
-    up = (up - forward * up.dot(forward)).normalize_or_zero();
+        if forward.length_squared() <= f32::EPSILON {
+            forward = Vec3::Z;
+        }
 
-    if up.length_squared() <= f32::EPSILON {
-        let reference = if forward.y.abs() > 0.99 {
-            Vec3::X
-        } else {
-            Vec3::Y
-        };
+        let mut up = Vec3::new(basis.up.x, basis.up.y, basis.up.z);
 
-        up = (reference - forward * reference.dot(forward)).normalize_or_zero();
+        up = (up - forward * up.dot(forward)).normalize_or_zero();
+
+        if up.length_squared() <= f32::EPSILON {
+            let reference = if forward.y.abs() > 0.99 {
+                Vec3::X
+            } else {
+                Vec3::Y
+            };
+
+            up = (reference - forward * reference.dot(forward)).normalize_or_zero();
+        }
+
+        let right = forward.cross(up);
+
+        transform_from_camera_axes(self, right, up, forward)
     }
+}
 
-    let right = forward.cross(up);
+/// Player-spawn adapter for constructing the anchored camera transform.
+pub trait PlayerSpawnCameraExt {
+    /// Returns the camera transform for the mission spawn pose.
+    #[must_use]
+    fn camera_transform(&self) -> Transform;
+}
 
-    transform_from_camera_axes(position, right, up, forward)
+impl PlayerSpawnCameraExt for PlayerSpawn {
+    fn camera_transform(&self) -> Transform {
+        self.render_position
+            .to_bevy_transform(self.camera_yaw, self.camera_pitch)
+    }
 }
 
 /// Builds one Bevy camera transform from position and orthonormal world axes.
@@ -168,10 +194,4 @@ fn transform_from_camera_axes(
 
     Transform::from_translation(Vec3::new(position.x, position.y, position.z))
         .with_rotation(rotation)
-}
-
-/// Returns the camera transform for the anchored mission spawn pose.
-#[must_use]
-pub fn spawn_camera_transform(spawn: &PlayerSpawn) -> Transform {
-    camera_transform(spawn.render_position, spawn.camera_yaw, spawn.camera_pitch)
 }

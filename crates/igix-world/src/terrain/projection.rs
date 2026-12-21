@@ -38,34 +38,37 @@ struct ProjectionSource<'a> {
     shift: i32,
 }
 
-/// Evaluates one material projection at a cell centre for layer 0 or 1.
-pub(crate) fn project_material(
-    setup: &MaterialSetup,
-    material_index: i32,
-    level: u8,
-    center_raw: RawPosition,
-    layer: u8,
-) -> Result<MaterialProjection, WorldError> {
-    let source = projection_source(setup, material_index, level, layer)?;
-    let rounded_x = round_half_away(f64::from(source.scale) * center_raw.x);
-    let rounded_y = round_half_away(f64::from(source.scale) * center_raw.y);
-    let rounded_z = round_half_away(f64::from(source.scale) * center_raw.z);
-    let coord_x = rounded_x >> source.shift;
-    let coord_y = rounded_y >> source.shift;
-    let coord_z = rounded_z >> source.shift;
-    let tile_column = ((coord_x & 0x7ff) >> 8) as usize;
-    let tile_row = ((coord_y & 0x7ff) >> 8) as usize;
-    let texture_index = usize::from(source.tile_map.tiles[(tile_row & 7) * 8 + (tile_column & 7)]);
-    let half_size = ((1_u64 << (30 - u32::from(level))) as f32).max(1.0);
-    let scale_factor = if layer == 0 { 0.5 } else { 1.0 };
+impl MaterialSetup {
+    /// Evaluates one material projection at a cell centre for layer 0 or 1.
+    pub(crate) fn project_material(
+        &self,
+        material_index: i32,
+        level: u8,
+        center_raw: RawPosition,
+        layer: u8,
+    ) -> Result<MaterialProjection, WorldError> {
+        let source = projection_source(self, material_index, level, layer)?;
+        let rounded_x = round_half_away(f64::from(source.scale) * center_raw.x);
+        let rounded_y = round_half_away(f64::from(source.scale) * center_raw.y);
+        let rounded_z = round_half_away(f64::from(source.scale) * center_raw.z);
+        let coord_x = rounded_x >> source.shift;
+        let coord_y = rounded_y >> source.shift;
+        let coord_z = rounded_z >> source.shift;
+        let tile_column = ((coord_x & 0x7ff) >> 8) as usize;
+        let tile_row = ((coord_y & 0x7ff) >> 8) as usize;
+        let texture_index =
+            usize::from(source.tile_map.tiles[(tile_row & 7) * 8 + (tile_column & 7)]);
+        let half_size = ((1_u64 << (30 - u32::from(level))) as f32).max(1.0);
+        let scale_factor = if layer == 0 { 0.5 } else { 1.0 };
 
-    Ok(MaterialProjection {
-        base_x: ((coord_x & 0xff) as f32 + 1.0) / 256.0,
-        base_y: ((coord_y & 0xff) as f32 + 1.0) / 256.0,
-        base_z: ((coord_z & 0xff) as f32 + 1.0) / 256.0,
-        weight: source.scale / half_size * scale_factor,
-        texture_index,
-    })
+        Ok(MaterialProjection {
+            base_x: ((coord_x & 0xff) as f32 + 1.0) / 256.0,
+            base_y: ((coord_y & 0xff) as f32 + 1.0) / 256.0,
+            base_z: ((coord_z & 0xff) as f32 + 1.0) / 256.0,
+            weight: source.scale / half_size * scale_factor,
+            texture_index,
+        })
+    }
 }
 
 /// Resolves the material level record, scale fallback, tile map and shift.

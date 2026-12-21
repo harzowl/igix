@@ -7,7 +7,7 @@ use crate::error::WorldError;
 use crate::terrain::materials::MaterialSetup;
 use crate::terrain::mesh::MeshInputs;
 use crate::terrain::{
-    TerrainCell, TerrainDiscardPlacement, TerrainLightmapPlacement, TerrainMeshGroup, control, mesh,
+    TerrainCell, TerrainDiscardPlacement, TerrainLightmapPlacement, TerrainMeshGroup, control,
 };
 
 /// Raw units in one render-local metre.
@@ -199,14 +199,16 @@ impl TerrainSource {
             .map_err(|error| WorldError::from_terrain("terrain/terrain.ctr", &error))?;
         let camera_raw = self.camera_raw(camera_local);
 
-        control::render::build_render_cells(
+        let mut cut = control::render::RenderCut::new(
             &tree,
             &self.blocks,
             &self.discards,
             self.origin_raw,
             camera_raw,
             grid_size,
-        )
+        );
+
+        cut.cut_cells()
     }
 
     /// Builds camera-independent morph mesh groups for one selected cell cut.
@@ -229,7 +231,7 @@ impl TerrainSource {
             origin_raw: self.origin_raw,
         };
 
-        mesh::build_mesh_groups(cells, &self.blocks, &inputs)
+        crate::terrain::TerrainMeshGroup::build_groups(cells, &self.blocks, &inputs)
     }
 
     /// Builds the camera-distance terrain LOD cut and its mesh groups.

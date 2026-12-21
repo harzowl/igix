@@ -7,7 +7,7 @@ use igix_mission::{FlatSky, MissionData};
 
 use crate::error::{WorldError, WorldErrorKind};
 use crate::material::{MaterialDrawState, SceneColor};
-use crate::texture::{SceneTexture, decode_loop_texture};
+use crate::texture::SceneTexture;
 
 /// One projected scrolling cloud layer referencing a decoded sky texture.
 #[derive(Debug, Clone, PartialEq)]
@@ -86,54 +86,57 @@ pub struct SkyScene {
     pub cloud_state: MaterialDrawState,
 }
 
-/// Builds sky parameters and decodes referenced cloud textures from the store.
-pub(crate) fn build_sky(
-    mission: &MissionData,
-    store: &ResourceStore,
-) -> Result<SkyScene, WorldError> {
-    let sky = mission.flat_skies.first().ok_or_else(|| {
-        WorldError::context(WorldErrorKind::MissingContext, "FlatSky", "no FlatSky task")
-    })?;
-    let middle_first = map_color(sky);
-    let middle_second = snap_stop(sky.snap_colours, sky.middle_colour_second, middle_first);
-    let bottom_first = SceneColor::new(
-        sky.bottom_colour_first.red,
-        sky.bottom_colour_first.green,
-        sky.bottom_colour_first.blue,
-    );
-    let bottom_second = snap_stop(sky.snap_colours, sky.bottom_colour_second, bottom_first);
-    let top = SceneColor::new(
-        sky.top_colour.red,
-        sky.top_colour.green,
-        sky.top_colour.blue,
-    );
-    let clouds = build_cloud_layers(mission, store)?;
+impl SkyScene {
+    /// Builds sky parameters and decodes referenced cloud textures from the store.
+    pub(crate) fn build(mission: &MissionData, store: &ResourceStore) -> Result<Self, WorldError> {
+        let sky = mission.flat_skies.first().ok_or_else(|| {
+            WorldError::context(WorldErrorKind::MissingContext, "FlatSky", "no FlatSky task")
+        })?;
+        let middle_first = map_color(sky);
+        let middle_second = snap_stop(sky.snap_colours, sky.middle_colour_second, middle_first);
+        let bottom_first = SceneColor::new(
+            sky.bottom_colour_first.red,
+            sky.bottom_colour_first.green,
+            sky.bottom_colour_first.blue,
+        );
+        let bottom_second = snap_stop(sky.snap_colours, sky.bottom_colour_second, bottom_first);
+        let top = SceneColor::new(
+            sky.top_colour.red,
+            sky.top_colour.green,
+            sky.top_colour.blue,
+        );
+        let clouds = build_cloud_layers(mission, store)?;
 
-    Ok(SkyScene {
-        clear_colour: SceneColor::new(sky.fog_color.red, sky.fog_color.green, sky.fog_color.blue),
-        fog_amount: sky.fog_amount,
-        z_position: sky.z_position,
-        distance: sky.distance,
-        dome_angle_radians: sky.dome_angle_degrees.to_radians(),
-        snap_colours: sky.snap_colours,
-        top_colour: top,
-        middle_colour_first: middle_first,
-        middle_colour_second: middle_second,
-        bottom_colour_first: bottom_first,
-        bottom_colour_second: bottom_second,
-        dome_stops: vec![
-            top,
-            top,
-            middle_first,
-            middle_second,
-            bottom_first,
-            bottom_second,
-        ],
-        cloud_layers: clouds.layers,
-        textures: clouds.textures,
-        dome_state: MaterialDrawState::sky_dome(),
-        cloud_state: MaterialDrawState::sky_cloud(),
-    })
+        Ok(Self {
+            clear_colour: SceneColor::new(
+                sky.fog_color.red,
+                sky.fog_color.green,
+                sky.fog_color.blue,
+            ),
+            fog_amount: sky.fog_amount,
+            z_position: sky.z_position,
+            distance: sky.distance,
+            dome_angle_radians: sky.dome_angle_degrees.to_radians(),
+            snap_colours: sky.snap_colours,
+            top_colour: top,
+            middle_colour_first: middle_first,
+            middle_colour_second: middle_second,
+            bottom_colour_first: bottom_first,
+            bottom_colour_second: bottom_second,
+            dome_stops: vec![
+                top,
+                top,
+                middle_first,
+                middle_second,
+                bottom_first,
+                bottom_second,
+            ],
+            cloud_layers: clouds.layers,
+            textures: clouds.textures,
+            dome_state: MaterialDrawState::sky_dome(),
+            cloud_state: MaterialDrawState::sky_cloud(),
+        })
+    }
 }
 
 /// Maps the first middle stop from the flat-sky task.
@@ -181,7 +184,7 @@ fn build_cloud_layers(
             let bytes = store
                 .read(&layer.texture_file_name)
                 .map_err(|error| WorldError::from_asset(&error))?;
-            let texture = decode_loop_texture(
+            let texture = SceneTexture::from_loop(
                 &bytes,
                 &layer.texture_file_name,
                 &layer.texture_file_name,

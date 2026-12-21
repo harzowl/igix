@@ -14,19 +14,18 @@ use crate::mission::{
 use crate::player::WorldVector;
 
 use super::commands::{FlowScriptState, register as register_commands};
-use super::cutscene::{build_cutscene_timeline, collect_task_positions, cutscene_start_seconds};
-use super::lifecycle::{ContainerAncestry, container_ancestry};
-use super::objects::{ObjectState, initialize_behavior, initialize_task_state};
+use super::cutscene::{CutsceneTimeline, collect_task_positions, cutscene_start_seconds};
+use super::lifecycle::ContainerAncestry;
+use super::objects::ObjectState;
 use super::state::{
     ContainerMember, FlowExpression, FlowTask, TaskKind, is_flow_type, scalar_from_field,
     set_bool_map, set_int_map, task_label, ticks_from_seconds,
 };
-use super::tasks::initialize_task_defaults;
 use super::types::{
     AreaHuman, FlowObjective, FlowStatusMessage, FlowTimer, MissionFlowOutcome, MissionFlowStep,
     MissionFlowTransition, MissionObjectEvent,
 };
-use crate::coords::mission_origin_engine;
+use crate::coords::MissionOriginExt;
 
 /// Deterministic mission-flow runtime driven by task expressions.
 #[derive(Debug)]
@@ -108,7 +107,7 @@ impl MissionFlowRuntime {
         projected: &MissionGameplayData,
     ) -> Result<Self, GameplayError> {
         let manifest = data.manifest.clone();
-        let origin_engine = mission_origin_engine(data);
+        let origin_engine = data.mission_origin_engine();
         let mut runtime = Self::empty(manifest, origin_engine)?;
         let tree = TaskTree::build(&data.raw_tasks);
         let by_raw: HashMap<usize, &GameplayTaskRecord> = projected
@@ -135,7 +134,7 @@ impl MissionFlowRuntime {
         let ContainerAncestry {
             by_raw: container_ancestors_by_raw,
             members: container_members,
-        } = container_ancestry(&tree, data, &raw_to_task);
+        } = ContainerAncestry::build(&tree, data, &raw_to_task);
 
         for record in &projected.tasks {
             let raw = record.header.raw_task_index;
@@ -145,7 +144,7 @@ impl MissionFlowRuntime {
                 .unwrap_or_default();
             let is_cutscene = TaskType::from_name(&record.type_name) == Some(TaskType::CutScene);
             let cutscene_timeline = if is_cutscene {
-                build_cutscene_timeline(&by_raw, &tree, record)?
+                CutsceneTimeline::build(&by_raw, &tree, record)?
             } else {
                 None
             };
@@ -259,9 +258,9 @@ impl MissionFlowRuntime {
             self.add_field(record, &mut task, field)?;
         }
 
-        initialize_task_defaults(&mut task, record)?;
-        initialize_task_state(&mut task, record)?;
-        initialize_behavior(&mut task, record, data, self.origin_engine)?;
+        task.initialize_task_defaults(record)?;
+        task.initialize_task_state(record)?;
+        task.initialize_behavior(record, data, self.origin_engine)?;
 
         if task.task_type == Some(TaskType::CutScene) {
             task.seconds = cutscene_start_seconds;

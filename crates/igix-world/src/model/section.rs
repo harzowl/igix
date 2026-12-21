@@ -3,8 +3,6 @@
 use crate::material::MaterialDrawState;
 use crate::texture::SceneTexture;
 
-use super::mesh::uses_alpha_blending;
-
 /// Builds a one-row test texture from alpha bytes for section classification.
 #[cfg(test)]
 pub(crate) fn alpha_texture(alphas: &[u8]) -> SceneTexture {
@@ -30,23 +28,22 @@ pub(crate) fn alpha_texture(alphas: &[u8]) -> SceneTexture {
     }
 }
 
-/// Builds one model section's draw state from texture alpha and retail flags.
-///
-/// Translucent textures use soft alpha blending while opaque textures keep the
-/// cutout mask. Deferred sections flagged additive in their REND header are
-/// unlit additive overlays instead of lit model sections.
-pub(super) fn section_draw_state(
-    texture: Option<&SceneTexture>,
-    raw_header: &[u8],
-) -> MaterialDrawState {
-    if section_is_unlit_additive(raw_header) {
-        return MaterialDrawState::model_unlit_additive();
-    }
+impl MaterialDrawState {
+    /// Builds one model section's draw state from texture alpha and retail flags.
+    ///
+    /// Translucent textures use soft alpha blending while opaque textures keep the
+    /// cutout mask. Deferred sections flagged additive in their REND header are
+    /// unlit additive overlays instead of lit model sections.
+    pub(super) fn from_section(texture: Option<&SceneTexture>, raw_header: &[u8]) -> Self {
+        if section_is_unlit_additive(raw_header) {
+            return Self::model_unlit_additive();
+        }
 
-    if texture.is_some_and(uses_alpha_blending) {
-        MaterialDrawState::model_sprite()
-    } else {
-        MaterialDrawState::model_section()
+        if texture.is_some_and(SceneTexture::uses_alpha_blending) {
+            Self::model_sprite()
+        } else {
+            Self::model_section()
+        }
     }
 }
 
@@ -69,7 +66,7 @@ fn section_is_unlit_additive(raw_header: &[u8]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{alpha_texture, section_draw_state};
+    use super::alpha_texture;
     use crate::material::{BlendMode, MaterialDrawState};
 
     #[test]
@@ -78,11 +75,11 @@ mod tests {
         let translucent = alpha_texture(&[0, 255]);
 
         assert_eq!(
-            section_draw_state(Some(&opaque), &[0; 0x1c]),
+            MaterialDrawState::from_section(Some(&opaque), &[0; 0x1c]),
             MaterialDrawState::model_section()
         );
         assert_eq!(
-            section_draw_state(Some(&translucent), &[0; 0x20]),
+            MaterialDrawState::from_section(Some(&translucent), &[0; 0x20]),
             MaterialDrawState::model_sprite()
         );
         assert!(!MaterialDrawState::model_unlit_additive().lighting_enabled);
@@ -100,7 +97,7 @@ mod tests {
         format3[0x1c] = 1;
 
         for header in [&format0[..], &format3[..]] {
-            let state = section_draw_state(Some(&opaque), header);
+            let state = MaterialDrawState::from_section(Some(&opaque), header);
 
             assert_eq!(state, MaterialDrawState::model_unlit_additive());
             assert_eq!(state.blend, BlendMode::Additive);

@@ -7,7 +7,7 @@ use igix_core::MissionPath;
 use igix_test_support::build_qvm_file;
 use tempfile::tempdir;
 
-use crate::{MissionErrorKind, load_magic_object_config, load_mission};
+use crate::{MagicObjectDefinition, MissionData, MissionErrorKind};
 
 fn mission_root() -> (tempfile::TempDir, DataRoot, MissionPath) {
     let temp = tempdir().expect("temp dir");
@@ -26,7 +26,7 @@ fn missing_magic_object_config_is_optional() {
     let (_temp, root, _mission) = mission_root();
 
     assert!(
-        load_magic_object_config(&root)
+        MagicObjectDefinition::load_config(&root)
             .expect("missing config is empty")
             .is_empty()
     );
@@ -36,7 +36,7 @@ fn missing_magic_object_config_is_optional() {
 fn loader_rejects_missing_malformed_and_manifestless_mission_scripts() {
     let (_temp, root, mission) = mission_root();
 
-    let missing = load_mission(&root, &mission).expect_err("missing mission script");
+    let missing = MissionData::load(&root, &mission).expect_err("missing mission script");
 
     assert_eq!(missing.kind(), MissionErrorKind::Asset);
     assert_eq!(missing.input(), "missions/location0/level1/mission.qvm");
@@ -47,7 +47,7 @@ fn loader_rejects_missing_malformed_and_manifestless_mission_scripts() {
     )
     .expect("write invalid script");
 
-    let malformed = load_mission(&root, &mission).expect_err("malformed QVM");
+    let malformed = MissionData::load(&root, &mission).expect_err("malformed QVM");
 
     assert_eq!(malformed.kind(), MissionErrorKind::QvmFormat);
 
@@ -57,7 +57,7 @@ fn loader_rejects_missing_malformed_and_manifestless_mission_scripts() {
     )
     .expect("write empty script");
 
-    let manifestless = load_mission(&root, &mission).expect_err("missing manifest");
+    let manifestless = MissionData::load(&root, &mission).expect_err("missing manifest");
 
     assert_eq!(
         manifestless.kind(),

@@ -1,56 +1,56 @@
 //! Shared weapon core field reader for seed and final config callbacks.
 
 use crate::error::GameplayError;
-use crate::value::{DataValue, malformed};
+use crate::value::DataValue;
 
 use super::reader::ArgumentReader;
 use super::script::ScriptCall;
 use super::types::TaskTypeRef;
 use super::weapon_model::{WeaponAnimations, WeaponDefinition};
 
-/// Parses one `DefineWeaponType` baseline seed callback.
-pub(crate) fn parse_weapon_seed(call: &ScriptCall) -> Result<WeaponDefinition, GameplayError> {
-    let values = call.values();
+impl WeaponDefinition {
+    /// Parses one `DefineWeaponType` baseline seed callback.
+    pub(crate) fn from_seed_call(call: &ScriptCall) -> Result<Self, GameplayError> {
+        let values = call.values();
 
-    if values.len() < 48 {
-        return Err(malformed(
-            &call.script,
-            call.pc,
-            format!(
-                "DefineWeaponType expects at least 48 arguments, found {}",
-                values.len()
-            ),
-        ));
+        if values.len() < 48 {
+            return Err(GameplayError::malformed(
+                &call.script,
+                call.pc,
+                format!(
+                    "DefineWeaponType expects at least 48 arguments, found {}",
+                    values.len()
+                ),
+            ));
+        }
+
+        let mut reader = call.reader("DefineWeaponType", 0);
+        let mut seed = Self::read_core(&mut reader)?;
+
+        seed.projectile_task_type = reader.task_type("Projectile Task Type")?;
+
+        if values.len() > 48 {
+            seed.weapon_task_type = optional_task_type(&values[48]);
+        }
+
+        seed.selectable_when_empty = true;
+        seed.seed_script = call.script.clone();
+        seed.raw_fields = values[..48].to_vec();
+        seed.trailing = values[48..].to_vec();
+
+        Ok(seed)
     }
 
-    let mut reader = call.reader("DefineWeaponType", 0);
-    let mut seed = read_weapon_core(&mut reader)?;
+    /// Reads the shared core weapon fields from token zero through detection range.
+    pub(crate) fn read_core(reader: &mut ArgumentReader<'_>) -> Result<Self, GameplayError> {
+        let mut weapon = blank_weapon();
 
-    seed.projectile_task_type = reader.task_type("Projectile Task Type")?;
+        read_identity(reader, &mut weapon)?;
+        read_ballistics(reader, &mut weapon)?;
+        read_presentation(reader, &mut weapon)?;
 
-    if values.len() > 48 {
-        seed.weapon_task_type = optional_task_type(&values[48]);
+        Ok(weapon)
     }
-
-    seed.selectable_when_empty = true;
-    seed.seed_script = call.script.clone();
-    seed.raw_fields = values[..48].to_vec();
-    seed.trailing = values[48..].to_vec();
-
-    Ok(seed)
-}
-
-/// Reads the shared core weapon fields from token zero through detection range.
-pub(crate) fn read_weapon_core(
-    reader: &mut ArgumentReader<'_>,
-) -> Result<WeaponDefinition, GameplayError> {
-    let mut weapon = blank_weapon();
-
-    read_identity(reader, &mut weapon)?;
-    read_ballistics(reader, &mut weapon)?;
-    read_presentation(reader, &mut weapon)?;
-
-    Ok(weapon)
 }
 
 /// Creates a placeholder weapon record filled by ordered core readers.

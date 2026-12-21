@@ -17,11 +17,9 @@ use igix_mission::{
 
 use crate::model::PlacementKind;
 
-pub(crate) use presentation::{PresentationVariantGroup, collect_presentation_variants};
-pub(crate) use spline::{
-    DeformedMesh, SplineSegmentSpec, WireSpec, deform_spline_mesh, deform_wire_mesh,
-};
-pub(crate) use train::{TrainConsistPlan, TrainGeometry, collect_train_instances};
+pub(crate) use presentation::PresentationVariantGroup;
+pub(crate) use spline::{DeformedMesh, SplineSegmentSpec, WireSpec};
+pub(crate) use train::{TrainConsistPlan, TrainGeometry, TrainInstances};
 
 /// One regular static model instance extracted from a non-primary task family.
 pub(crate) struct StaticObjectInstance {
@@ -41,19 +39,21 @@ pub(crate) struct StaticObjectInstance {
     pub orientation: OrientationAngles,
 }
 
-/// Collects regular static model instances from typed mission records.
-pub(crate) fn collect_instances(mission: &MissionData) -> Vec<StaticObjectInstance> {
-    let tree = TaskTree::build(&mission.raw_tasks);
-    let mut instances = Vec::new();
+impl StaticObjectInstance {
+    /// Collects regular static model instances from typed mission records.
+    pub(crate) fn collect(mission: &MissionData) -> Vec<Self> {
+        let tree = TaskTree::build(&mission.raw_tasks);
+        let mut instances = Vec::new();
 
-    collect_fences(mission, &mut instances);
-    collect_switches(mission, &mut instances);
-    collect_terminals(mission, &mut instances);
-    collect_explode_objects(mission, &mut instances);
-    collect_security_cameras(mission, &mut instances);
-    collect_static_models(mission, &tree, &mut instances);
+        collect_fences(mission, &mut instances);
+        collect_switches(mission, &mut instances);
+        collect_terminals(mission, &mut instances);
+        collect_explode_objects(mission, &mut instances);
+        collect_security_cameras(mission, &mut instances);
+        collect_static_models(mission, &tree, &mut instances);
 
-    instances
+        instances
+    }
 }
 
 /// Collects additional static model-family placements with usable model stems.
@@ -74,7 +74,7 @@ fn collect_static_models(
         }
 
         instances.push(StaticObjectInstance {
-            kind: placement_kind(record.kind.placement()),
+            kind: PlacementKind::from_task_placement(record.kind.placement()),
             raw_task_index: record.header.raw_task_index,
             model_name: record.model.clone(),
             position: record.position,
@@ -83,42 +83,44 @@ fn collect_static_models(
     }
 }
 
-/// Converts shared mission placement metadata into a world placement kind.
-pub(crate) fn placement_kind(placement: TaskPlacement) -> PlacementKind {
-    match placement {
-        TaskPlacement::Building => PlacementKind::Building,
-        TaskPlacement::RigidObject => PlacementKind::RigidObject,
-        TaskPlacement::Door => PlacementKind::Door,
-        TaskPlacement::Fence => PlacementKind::Fence,
-        TaskPlacement::Wire => PlacementKind::Wire,
-        TaskPlacement::Switch => PlacementKind::Switch,
-        TaskPlacement::Terminal => PlacementKind::Terminal,
-        TaskPlacement::ExplodeObject => PlacementKind::ExplodeObject,
-        TaskPlacement::SecurityCamera => PlacementKind::SecurityCamera,
-        TaskPlacement::SplineSegment => PlacementKind::SplineSegment,
-        TaskPlacement::Generator => PlacementKind::Generator,
-        TaskPlacement::AlarmControl => PlacementKind::AlarmControl,
-        TaskPlacement::AlarmLight => PlacementKind::AlarmLight,
-        TaskPlacement::Cabinet => PlacementKind::Cabinet,
-        TaskPlacement::Elevator => PlacementKind::Elevator,
-        TaskPlacement::GenericPickup => PlacementKind::GenericPickup,
-        TaskPlacement::GunPickup => PlacementKind::GunPickup,
-        TaskPlacement::AmmoPickup => PlacementKind::AmmoPickup,
-        TaskPlacement::GenericTba => PlacementKind::GenericTba,
-        TaskPlacement::PlaceExplosiveTba => PlacementKind::PlaceExplosiveTba,
-        TaskPlacement::Radio => PlacementKind::Radio,
-        TaskPlacement::RotatingObject => PlacementKind::RotatingObject,
-        TaskPlacement::CameraControl => PlacementKind::CameraControl,
-        TaskPlacement::Siren => PlacementKind::Siren,
-        TaskPlacement::StationaryGun => PlacementKind::StationaryGun,
-        TaskPlacement::AiStationaryGunHolder => PlacementKind::AiStationaryGunHolder,
-        TaskPlacement::HumanSoldier => PlacementKind::HumanSoldier,
-        TaskPlacement::HumanSoldierFemale => PlacementKind::HumanSoldierFemale,
-        TaskPlacement::HumanSoldierRpg => PlacementKind::HumanSoldierRpg,
-        TaskPlacement::Car => PlacementKind::Car,
-        TaskPlacement::Heli => PlacementKind::Heli,
-        TaskPlacement::Plane => PlacementKind::Plane,
-        TaskPlacement::Train => PlacementKind::Train,
+impl PlacementKind {
+    /// Converts shared mission placement metadata into a world placement kind.
+    pub(crate) fn from_task_placement(placement: TaskPlacement) -> Self {
+        match placement {
+            TaskPlacement::Building => PlacementKind::Building,
+            TaskPlacement::RigidObject => PlacementKind::RigidObject,
+            TaskPlacement::Door => PlacementKind::Door,
+            TaskPlacement::Fence => PlacementKind::Fence,
+            TaskPlacement::Wire => PlacementKind::Wire,
+            TaskPlacement::Switch => PlacementKind::Switch,
+            TaskPlacement::Terminal => PlacementKind::Terminal,
+            TaskPlacement::ExplodeObject => PlacementKind::ExplodeObject,
+            TaskPlacement::SecurityCamera => PlacementKind::SecurityCamera,
+            TaskPlacement::SplineSegment => PlacementKind::SplineSegment,
+            TaskPlacement::Generator => PlacementKind::Generator,
+            TaskPlacement::AlarmControl => PlacementKind::AlarmControl,
+            TaskPlacement::AlarmLight => PlacementKind::AlarmLight,
+            TaskPlacement::Cabinet => PlacementKind::Cabinet,
+            TaskPlacement::Elevator => PlacementKind::Elevator,
+            TaskPlacement::GenericPickup => PlacementKind::GenericPickup,
+            TaskPlacement::GunPickup => PlacementKind::GunPickup,
+            TaskPlacement::AmmoPickup => PlacementKind::AmmoPickup,
+            TaskPlacement::GenericTba => PlacementKind::GenericTba,
+            TaskPlacement::PlaceExplosiveTba => PlacementKind::PlaceExplosiveTba,
+            TaskPlacement::Radio => PlacementKind::Radio,
+            TaskPlacement::RotatingObject => PlacementKind::RotatingObject,
+            TaskPlacement::CameraControl => PlacementKind::CameraControl,
+            TaskPlacement::Siren => PlacementKind::Siren,
+            TaskPlacement::StationaryGun => PlacementKind::StationaryGun,
+            TaskPlacement::AiStationaryGunHolder => PlacementKind::AiStationaryGunHolder,
+            TaskPlacement::HumanSoldier => PlacementKind::HumanSoldier,
+            TaskPlacement::HumanSoldierFemale => PlacementKind::HumanSoldierFemale,
+            TaskPlacement::HumanSoldierRpg => PlacementKind::HumanSoldierRpg,
+            TaskPlacement::Car => PlacementKind::Car,
+            TaskPlacement::Heli => PlacementKind::Heli,
+            TaskPlacement::Plane => PlacementKind::Plane,
+            TaskPlacement::Train => PlacementKind::Train,
+        }
     }
 }
 
@@ -242,47 +244,49 @@ fn push_model(
     }
 }
 
-/// Collects gun and ammo pickup placements resolved from loaded definitions.
-pub(crate) fn collect_pickup_instances(
-    mission: &MissionData,
-    definitions: Option<&GameplayDefinitions>,
-) -> Vec<StaticObjectInstance> {
-    let Some(definitions) = definitions else {
-        return Vec::new();
-    };
-    let mut instances = Vec::new();
-
-    for pickup in &mission.gun_pickups {
-        let Some(weapon) = definitions.weapon_by_script_constant(&pickup.weapon_id) else {
-            continue;
+impl StaticObjectInstance {
+    /// Collects gun and ammo pickup placements resolved from loaded definitions.
+    pub(crate) fn collect_pickups(
+        mission: &MissionData,
+        definitions: Option<&GameplayDefinitions>,
+    ) -> Vec<Self> {
+        let Some(definitions) = definitions else {
+            return Vec::new();
         };
+        let mut instances = Vec::new();
 
-        push_model(
-            &mut instances,
-            PlacementKind::GunPickup,
-            pickup.header.raw_task_index,
-            weapon.gun_model.trim(),
-            pickup.position,
-            pickup.orientation,
-        );
+        for pickup in &mission.gun_pickups {
+            let Some(weapon) = definitions.weapon_by_script_constant(&pickup.weapon_id) else {
+                continue;
+            };
+
+            push_model(
+                &mut instances,
+                PlacementKind::GunPickup,
+                pickup.header.raw_task_index,
+                weapon.gun_model.trim(),
+                pickup.position,
+                pickup.orientation,
+            );
+        }
+
+        for pickup in &mission.ammo_pickups {
+            let Some(ammo) = definitions.ammo_by_script_constant(&pickup.ammo_id) else {
+                continue;
+            };
+
+            push_model(
+                &mut instances,
+                PlacementKind::AmmoPickup,
+                pickup.header.raw_task_index,
+                ammo.pickup_model.trim(),
+                pickup.position,
+                pickup.orientation,
+            );
+        }
+
+        instances
     }
-
-    for pickup in &mission.ammo_pickups {
-        let Some(ammo) = definitions.ammo_by_script_constant(&pickup.ammo_id) else {
-            continue;
-        };
-
-        push_model(
-            &mut instances,
-            PlacementKind::AmmoPickup,
-            pickup.header.raw_task_index,
-            ammo.pickup_model.trim(),
-            pickup.position,
-            pickup.orientation,
-        );
-    }
-
-    instances
 }
 
 /// Counts of additional static object, spline segment and wire placements.
@@ -297,56 +301,58 @@ pub(crate) struct PlacementKindCounts {
     pub(crate) wires: usize,
 }
 
-/// Counts additional static object, spline segment and wire placements.
-pub(crate) fn placement_kind_counts(model_load: &crate::model::ModelLoad) -> PlacementKindCounts {
-    let mut static_objects = 0;
-    let mut spline_segments = 0;
-    let mut wires = 0;
+impl PlacementKindCounts {
+    /// Counts additional static object, spline segment and wire placements.
+    pub(crate) fn from_model_load(model_load: &crate::model::ModelLoad) -> Self {
+        let mut static_objects = 0;
+        let mut spline_segments = 0;
+        let mut wires = 0;
 
-    for placement in &model_load.placements {
-        match placement.kind {
-            PlacementKind::Fence
-            | PlacementKind::Switch
-            | PlacementKind::Terminal
-            | PlacementKind::ExplodeObject
-            | PlacementKind::SecurityCamera
-            | PlacementKind::Attachment
-            | PlacementKind::Generator
-            | PlacementKind::AlarmControl
-            | PlacementKind::AlarmLight
-            | PlacementKind::Cabinet
-            | PlacementKind::Elevator
-            | PlacementKind::GenericPickup
-            | PlacementKind::GunPickup
-            | PlacementKind::AmmoPickup
-            | PlacementKind::GenericTba
-            | PlacementKind::PlaceExplosiveTba
-            | PlacementKind::Radio
-            | PlacementKind::RotatingObject
-            | PlacementKind::CameraControl
-            | PlacementKind::Siren
-            | PlacementKind::StationaryGun
-            | PlacementKind::AiStationaryGunHolder
-            | PlacementKind::HumanSoldier
-            | PlacementKind::HumanSoldierFemale
-            | PlacementKind::HumanSoldierRpg
-            | PlacementKind::Car
-            | PlacementKind::Heli
-            | PlacementKind::Plane
-            | PlacementKind::Train => static_objects += 1,
-            PlacementKind::SplineSegment => spline_segments += 1,
-            PlacementKind::Wire => wires += 1,
-            PlacementKind::Building
-            | PlacementKind::RigidObject
-            | PlacementKind::Door
-            | PlacementKind::EnemyWeapon => {}
+        for placement in &model_load.placements {
+            match placement.kind {
+                PlacementKind::Fence
+                | PlacementKind::Switch
+                | PlacementKind::Terminal
+                | PlacementKind::ExplodeObject
+                | PlacementKind::SecurityCamera
+                | PlacementKind::Attachment
+                | PlacementKind::Generator
+                | PlacementKind::AlarmControl
+                | PlacementKind::AlarmLight
+                | PlacementKind::Cabinet
+                | PlacementKind::Elevator
+                | PlacementKind::GenericPickup
+                | PlacementKind::GunPickup
+                | PlacementKind::AmmoPickup
+                | PlacementKind::GenericTba
+                | PlacementKind::PlaceExplosiveTba
+                | PlacementKind::Radio
+                | PlacementKind::RotatingObject
+                | PlacementKind::CameraControl
+                | PlacementKind::Siren
+                | PlacementKind::StationaryGun
+                | PlacementKind::AiStationaryGunHolder
+                | PlacementKind::HumanSoldier
+                | PlacementKind::HumanSoldierFemale
+                | PlacementKind::HumanSoldierRpg
+                | PlacementKind::Car
+                | PlacementKind::Heli
+                | PlacementKind::Plane
+                | PlacementKind::Train => static_objects += 1,
+                PlacementKind::SplineSegment => spline_segments += 1,
+                PlacementKind::Wire => wires += 1,
+                PlacementKind::Building
+                | PlacementKind::RigidObject
+                | PlacementKind::Door
+                | PlacementKind::EnemyWeapon => {}
+            }
         }
-    }
 
-    PlacementKindCounts {
-        static_objects,
-        spline_segments,
-        wires,
+        Self {
+            static_objects,
+            spline_segments,
+            wires,
+        }
     }
 }
 

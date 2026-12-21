@@ -5,11 +5,11 @@ use igix_mission::MissionData;
 use crate::definitions::GameplayDefinitions;
 use crate::error::GameplayError;
 use crate::player::{PlayerInput, WeaponHud};
-use crate::systems::{Inventory, WeaponRuntime, tick_weapon, weapon_runtime};
+use crate::systems::{Inventory, WeaponRuntime};
 
 use super::GameplaySession;
 use super::player_fire::weapon_fire_supported;
-use super::player_loadout::{ammo_for_weapon, load_player_loadout, reload_context, weapon_by_id};
+use super::player_loadout::{PlayerLoadout, ReloadContext};
 
 /// Per-category weapon selection cursors for the nine authored category slots.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -104,7 +104,7 @@ impl PlayerCombat {
         definitions: &GameplayDefinitions,
         mission: &MissionData,
     ) -> Result<Self, GameplayError> {
-        let loadout = load_player_loadout(definitions, mission)?;
+        let loadout = PlayerLoadout::load(definitions, mission)?;
 
         Ok(Self {
             weapons: loadout.weapons,
@@ -132,7 +132,7 @@ impl PlayerCombat {
             .iter()
             .any(|runtime| runtime.weapon_id == weapon.weapon_id)
         {
-            if let Some(ammo) = ammo_for_weapon(definitions, weapon) {
+            if let Some(ammo) = definitions.ammo_for_weapon(weapon) {
                 self.inventory
                     .add_ammo(ammo.ammo_id, weapon.rounds_per_clip.max(0));
             }
@@ -140,7 +140,7 @@ impl PlayerCombat {
             return;
         }
 
-        self.weapons.push(weapon_runtime(weapon));
+        self.weapons.push(WeaponRuntime::for_weapon(weapon));
 
         if self.active_index.is_none() {
             self.active_index = Some(self.weapons.len() - 1);
@@ -204,7 +204,7 @@ impl PlayerCombat {
             if let Some(index) = self.active_index
                 && let Some(runtime) = self.weapons.get_mut(index)
             {
-                tick_weapon(runtime, false, false);
+                runtime.tick(false, false);
             }
 
             return None;
@@ -221,7 +221,7 @@ impl PlayerCombat {
 
         let supported = self
             .weapon()
-            .and_then(|runtime| weapon_by_id(definitions, runtime.weapon_id))
+            .and_then(|runtime| definitions.weapon_by_id(runtime.weapon_id))
             .is_some_and(weapon_fire_supported);
 
         if !supported {
@@ -231,11 +231,20 @@ impl PlayerCombat {
         let index = self.active_index?;
         let runtime = self.weapons.get_mut(index)?;
 
-        if tick_weapon(runtime, input.fire, false) {
+        if runtime.tick(input.fire, false) {
             Some(runtime.weapon_id)
         } else {
             None
         }
+    }
+
+    /// Resolves the active weapon reload context when one exists.
+    fn active_reload(
+        &self,
+        definitions: &GameplayDefinitions,
+        weapon_id: i32,
+    ) -> Option<ReloadContext> {
+        ReloadContext::resolve(definitions, weapon_id, &self.inventory)
     }
 
     /// Starts an authored-duration reload when reserve ammunition exists.
@@ -249,11 +258,10 @@ impl PlayerCombat {
             return;
         }
 
-        let weapon_id = runtime.weapon_id;
-        let clip = runtime.clip;
-        let Some(reload) = reload_context(definitions, weapon_id, &self.inventory) else {
+        let Some(reload) = self.active_reload(definitions, runtime.weapon_id) else {
             return;
         };
+        let clip = runtime.clip;
 
         if reload.capacity <= 0 || clip >= reload.capacity || reload.reserve <= 0 {
             return;
@@ -271,16 +279,16 @@ impl PlayerCombat {
         let Some(index) = self.active_index else {
             return;
         };
-        let runtime = &mut self.weapons[index];
+        self.weapons[index].reloading = false;
 
-        runtime.reloading = false;
-
-        let weapon_id = runtime.weapon_id;
-        let clip = runtime.clip;
-        let Some(reload) = reload_context(definitions, weapon_id, &self.inventory) else {
+        let weapon_id = self.weapons[index].weapon_id;
+        let Some(reload) = self.active_reload(definitions, weapon_id) else {
             return;
         };
-        let loaded = (reload.capacity - clip).max(0).min(reload.reserve.max(0));
+        let runtime = &mut self.weapons[index];
+        let loaded = (reload.capacity - runtime.clip)
+            .max(0)
+            .min(reload.reserve.max(0));
 
         if loaded > 0 {
             self.inventory
@@ -382,7 +390,7 @@ impl PlayerCombat {
 
     /// Reports whether one weapon can be selected given its ammo state.
     fn weapon_selectable(&self, definitions: &GameplayDefinitions, weapon_id: i32) -> bool {
-        let Some(weapon) = weapon_by_id(definitions, weapon_id) else {
+        let Some(weapon) = definitions.weapon_by_id(weapon_id) else {
             return false;
         };
 
@@ -397,7 +405,8 @@ impl PlayerCombat {
         else {
             return false;
         };
-        let reserve = ammo_for_weapon(definitions, weapon)
+        let reserve = definitions
+            .ammo_for_weapon(weapon)
             .and_then(|ammo| self.inventory.ammo.get(&ammo.ammo_id).copied())
             .unwrap_or(0);
 
@@ -442,13 +451,13 @@ impl GameplaySession {
     #[must_use]
     pub fn player_weapon_hud(&self) -> Option<WeaponHud> {
         let runtime = self.player_combat.weapon()?;
-        let weapon = weapon_by_id(&self.definitions, runtime.weapon_id)?;
+        let weapon = self.definitions.weapon_by_id(runtime.weapon_id)?;
         let name = if weapon.name.trim().is_empty() {
             weapon.script_constant.clone()
         } else {
             weapon.name.clone()
         };
-        let reserve = ammo_for_weapon(&self.definitions, weapon).map(|ammo| {
+        let reserve = self.definitions.ammo_for_weapon(weapon).map(|ammo| {
             self.player_combat
                 .inventory
                 .ammo

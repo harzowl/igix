@@ -10,11 +10,7 @@ use crate::systems::{
 use crate::definitions::WeaponDefinition;
 
 use super::GameplaySession;
-use super::combat::{
-    GrenadeBlast, engine_explosion_config, grenade_blast_for_weapon, grenade_is_flashbang,
-    grenade_physics_for_weapon,
-};
-use super::player_loadout::weapon_by_id;
+use super::combat::GrenadeBlast;
 
 /// Provisional player grenade fuse until a shipped player fuse consumer is confirmed.
 const PLAYER_GRENADE_FUSE_SECONDS: f64 = 2.0;
@@ -62,8 +58,8 @@ impl GameplaySession {
             .position
             .offset_by(direction.scale(PLAYER_GRENADE_LAUNCH_OFFSET));
         let velocity = direction.scale(f64::from(weapon.muzzle_velocity.max(0.0)));
-        let physics = grenade_physics_for_weapon(&self.definitions, weapon)?;
-        let flashbang = grenade_is_flashbang(&self.definitions, weapon);
+        let physics = self.definitions.grenade_physics_for_weapon(weapon)?;
+        let flashbang = self.definitions.grenade_is_flashbang(weapon);
 
         self.player_grenades.push(PlayerGrenade {
             weapon_id: weapon.weapon_id,
@@ -134,10 +130,10 @@ impl GameplaySession {
 
     /// Detonates one player grenade with authored blast radius, falloff and damage.
     fn detonate_player_grenade(&mut self, grenade: &PlayerGrenade) -> Result<(), GameplayError> {
-        let Some(weapon) = weapon_by_id(&self.definitions, grenade.weapon_id) else {
+        let Some(weapon) = self.definitions.weapon_by_id(grenade.weapon_id) else {
             return Ok(());
         };
-        let blast = grenade_blast_for_weapon(&self.definitions, weapon)?;
+        let blast = self.definitions.grenade_blast_for_weapon(weapon)?;
         let event_type = if grenade.flashbang {
             AiScriptEventType::Flashbang
         } else {
@@ -154,7 +150,7 @@ impl GameplaySession {
         blast: GrenadeBlast,
         event_type: AiScriptEventType,
     ) -> Result<(), GameplayError> {
-        let config = engine_explosion_config(&blast);
+        let config = blast.engine_explosion_config();
 
         self.effects.spawn_explosion(position, &config);
 
@@ -176,7 +172,7 @@ impl GameplaySession {
             .collect();
 
         for (index, damage) in hits {
-            super::ai_events::damage_ai_agent(self, index, damage, position)?;
+            self.damage_ai_agent(index, damage, position)?;
         }
 
         let distance = self.player.position().minus(position).length();

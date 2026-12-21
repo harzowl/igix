@@ -8,19 +8,21 @@ use igix_qvm::Value;
 use crate::error::{GameplayError, GameplayErrorKind};
 use crate::value::DataValue;
 
-use super::fields::{field_width, project_field};
-use super::types::{GameplayTaskFamily, GameplayTaskRecord, MissionGameplayData};
+use super::fields::field_width;
+use super::types::{GameplayField, GameplayTaskFamily, GameplayTaskRecord, MissionGameplayData};
 
-/// Projects all mission task records into typed gameplay fields.
-pub fn project_mission_gameplay(data: &MissionData) -> Result<MissionGameplayData, GameplayError> {
-    let declarations = declaration_index(&data.declarations)?;
-    let mut tasks = Vec::with_capacity(data.raw_tasks.len());
+impl MissionGameplayData {
+    /// Projects all mission task records into typed gameplay fields.
+    pub fn project(data: &MissionData) -> Result<Self, GameplayError> {
+        let declarations = declaration_index(&data.declarations)?;
+        let mut tasks = Vec::with_capacity(data.raw_tasks.len());
 
-    for (index, task) in data.raw_tasks.iter().enumerate() {
-        tasks.push(project_task(index, task, &declarations)?);
+        for (index, task) in data.raw_tasks.iter().enumerate() {
+            tasks.push(project_task(index, task, &declarations)?);
+        }
+
+        Ok(Self { tasks })
     }
-
-    Ok(MissionGameplayData { tasks })
 }
 
 /// Indexes declarations by type and rejects conflicting duplicates.
@@ -145,7 +147,7 @@ fn project_declared_fields(
             ));
         }
 
-        fields.push(project_field(
+        fields.push(GameplayField::project(
             &field.name,
             &field.type_name,
             &values[cursor..end],

@@ -6,31 +6,33 @@ use crate::types::{
     MefChunk, MefFormat, TextureUv, Vertex, VertexExtra, VertexNormal, VertexPosition,
 };
 
-/// Decodes every fixed-stride VRTX record for the model format.
-pub(crate) fn parse_vertices(
-    chunk: &MefChunk<'_>,
-    format: MefFormat,
-    counts: &GeometryCounts<'_>,
-) -> Result<Vec<Vertex>, MefError> {
-    let payload = chunk.payload();
-    let base = chunk.payload_offset();
-    let stride = format.vertex_stride();
-    let count = counts.total_vertex_count() as usize;
-    let expected = count
-        .checked_mul(stride)
-        .ok_or_else(|| MefError::new(MefErrorKind::InvalidVertexBuffer, base))?;
+impl Vertex {
+    /// Decodes every fixed-stride VRTX record for the model format.
+    pub(crate) fn parse_all(
+        chunk: &MefChunk<'_>,
+        format: MefFormat,
+        counts: &GeometryCounts<'_>,
+    ) -> Result<Vec<Self>, MefError> {
+        let payload = chunk.payload();
+        let base = chunk.payload_offset();
+        let stride = format.vertex_stride();
+        let count = counts.total_vertex_count() as usize;
+        let expected = count
+            .checked_mul(stride)
+            .ok_or_else(|| MefError::new(MefErrorKind::InvalidVertexBuffer, base))?;
 
-    if payload.len() != expected {
-        return Err(MefError::new(MefErrorKind::InvalidVertexBuffer, base));
+        if payload.len() != expected {
+            return Err(MefError::new(MefErrorKind::InvalidVertexBuffer, base));
+        }
+
+        let mut vertices = Vec::with_capacity(count);
+
+        for record in payload.chunks_exact(stride) {
+            vertices.push(parse_vertex(record, format));
+        }
+
+        Ok(vertices)
     }
-
-    let mut vertices = Vec::with_capacity(count);
-
-    for record in payload.chunks_exact(stride) {
-        vertices.push(parse_vertex(record, format));
-    }
-
-    Ok(vertices)
 }
 
 /// Decodes one validated record using its format-specific trailing fields.

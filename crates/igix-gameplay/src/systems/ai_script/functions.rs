@@ -2,8 +2,8 @@
 
 use igix_qvm::{BootstrapError, Value, VmArguments};
 
-use super::args::{arg_float, arg_int, float_value, int_value};
-use super::host::{AiRuntime, AnimationEntry, RAW_UNITS_PER_METRE, run_default_handler};
+use super::args::{AiRuntimeArgs, float_value, int_value};
+use super::host::{AiRuntime, AiRuntimeHost, AnimationEntry, RAW_UNITS_PER_METRE};
 
 /// Maximum weighted animation entries retained per agent.
 const MAX_ANIMATION_ENTRIES: usize = 5;
@@ -81,13 +81,20 @@ enum ScriptSlotKind {
     Real,
 }
 
-/// Registers all native `AIFunction_*` callbacks on the AI runtime registry.
-pub(super) fn register(runtime: &mut AiRuntime) -> Result<(), BootstrapError> {
-    register_view_setters(runtime)?;
-    register_setters(runtime)?;
-    register_queries(runtime)?;
+/// Binds native `AIFunction_*` callbacks onto an AI runtime.
+pub(super) trait AiFunctionBindings {
+    /// Registers all native `AIFunction_*` callbacks on the AI runtime registry.
+    fn register_ai_functions(&mut self) -> Result<(), BootstrapError>;
+}
 
-    Ok(())
+impl AiFunctionBindings for AiRuntime {
+    fn register_ai_functions(&mut self) -> Result<(), BootstrapError> {
+        register_view_setters(self)?;
+        register_setters(self)?;
+        register_queries(self)?;
+
+        Ok(())
+    }
 }
 
 /// Registers primary and secondary vision range setters.
@@ -168,7 +175,7 @@ fn register_queries(runtime: &mut AiRuntime) -> Result<(), BootstrapError> {
     let registry = runtime.registry_mut();
 
     registry.register_function("AIFunction_DefaultHandler", |runtime, _args| {
-        Ok(int_value(run_default_handler(runtime)))
+        Ok(int_value(runtime.run_default_handler()))
     })?;
     registry.register_function("AIFunction_GetAlarmTriggerID", |runtime, _args| {
         Ok(int_value(runtime.state().alarm_trigger_id))
@@ -225,7 +232,7 @@ fn set_int(
     arguments: &mut VmArguments<'_>,
     setting: IntSetting,
 ) -> Result<Value, BootstrapError> {
-    let value = arg_int(runtime, arguments, 0)?;
+    let value = runtime.arg_int(arguments, 0)?;
 
     match setting {
         IntSetting::AlarmTriggerId => runtime.state_mut().alarm_trigger_id = value,
@@ -254,7 +261,7 @@ fn set_length(
     arguments: &mut VmArguments<'_>,
     setting: LengthSetting,
 ) -> Result<Value, BootstrapError> {
-    let raw = f64::from(arg_float(runtime, arguments, 0)?) * f64::from(RAW_UNITS_PER_METRE);
+    let raw = f64::from(runtime.arg_float(arguments, 0)?) * f64::from(RAW_UNITS_PER_METRE);
 
     match setting {
         LengthSetting::Primary => {
@@ -280,7 +287,7 @@ fn set_angle(
     arguments: &mut VmArguments<'_>,
     setting: AngleSetting,
 ) -> Result<Value, BootstrapError> {
-    let radians = f64::from(arg_float(runtime, arguments, 0)?.to_radians());
+    let radians = f64::from(runtime.arg_float(arguments, 0)?.to_radians());
 
     match setting {
         AngleSetting::PrimaryAlpha => runtime.state_mut().view_alpha_radians = radians,
@@ -298,16 +305,16 @@ fn set_slot(
     arguments: &mut VmArguments<'_>,
     kind: ScriptSlotKind,
 ) -> Result<Value, BootstrapError> {
-    let index = arg_int(runtime, arguments, 0)?;
+    let index = runtime.arg_int(arguments, 0)?;
 
     match kind {
         ScriptSlotKind::Integer => {
-            let value = arg_int(runtime, arguments, 1)?;
+            let value = runtime.arg_int(arguments, 1)?;
 
             runtime.state_mut().script_integers.insert(index, value);
         }
         ScriptSlotKind::Real => {
-            let value = f64::from(arg_float(runtime, arguments, 1)?);
+            let value = f64::from(runtime.arg_float(arguments, 1)?);
 
             runtime.state_mut().script_reals.insert(index, value);
         }
@@ -322,7 +329,7 @@ fn get_slot(
     runtime: &mut AiRuntime,
     arguments: &mut VmArguments<'_>,
 ) -> Result<Value, BootstrapError> {
-    let index = arg_int(runtime, arguments, 0)?;
+    let index = runtime.arg_int(arguments, 0)?;
 
     match kind {
         ScriptSlotKind::Integer => {
@@ -353,7 +360,7 @@ fn get_random_value(
     runtime: &mut AiRuntime,
     arguments: &mut VmArguments<'_>,
 ) -> Result<Value, BootstrapError> {
-    let maximum = f64::from(arg_float(runtime, arguments, 0)?);
+    let maximum = f64::from(runtime.arg_float(arguments, 0)?);
     let value = runtime.state_mut().random.next_unit() * maximum;
 
     Ok(float_value(value))
@@ -373,8 +380,8 @@ fn set_animation_interval(
     runtime: &mut AiRuntime,
     arguments: &mut VmArguments<'_>,
 ) -> Result<Value, BootstrapError> {
-    let _minimum = arg_float(runtime, arguments, 0)?;
-    let _maximum = arg_float(runtime, arguments, 1)?;
+    let _minimum = runtime.arg_float(arguments, 0)?;
+    let _maximum = runtime.arg_float(arguments, 1)?;
 
     Ok(int_value(2))
 }
@@ -384,8 +391,8 @@ fn add_animation_entry(
     runtime: &mut AiRuntime,
     arguments: &mut VmArguments<'_>,
 ) -> Result<Value, BootstrapError> {
-    let clip_id = arg_int(runtime, arguments, 0)?;
-    let duration = f64::from(arg_float(runtime, arguments, 1)?);
+    let clip_id = runtime.arg_int(arguments, 0)?;
+    let duration = f64::from(runtime.arg_float(arguments, 1)?);
 
     if runtime.state().animation_entries.len() < MAX_ANIMATION_ENTRIES {
         runtime

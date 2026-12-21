@@ -142,44 +142,46 @@ pub struct StaticModelRecord {
     pub motion: StaticModelMotion,
 }
 
-/// Builds one static model record from already decoded task fields.
-pub(super) fn static_model_record(
-    header: TaskHeader,
-    kind: StaticModelKind,
-    position: ObjectPosition,
-    orientation: OrientationAngles,
-    model: String,
-    rig: Option<CharacterRig>,
-    motion: StaticModelMotion,
-) -> StaticModelRecord {
-    StaticModelRecord {
-        header,
-        kind,
-        position,
-        orientation,
-        model,
-        rig,
-        motion,
+impl StaticModelRecord {
+    /// Builds one static model record from already decoded task fields.
+    pub(super) fn from_fields(
+        header: TaskHeader,
+        kind: StaticModelKind,
+        position: ObjectPosition,
+        orientation: OrientationAngles,
+        model: String,
+        rig: Option<CharacterRig>,
+        motion: StaticModelMotion,
+    ) -> Self {
+        Self {
+            header,
+            kind,
+            position,
+            orientation,
+            model,
+            rig,
+            motion,
+        }
     }
-}
 
-/// Builds one default static-model record for a model-pair task.
-pub(super) fn model_pair_record(
-    header: TaskHeader,
-    kind: StaticModelKind,
-    position: ObjectPosition,
-    orientation: OrientationAngles,
-    model: String,
-) -> StaticModelRecord {
-    static_model_record(
-        header,
-        kind,
-        position,
-        orientation,
-        model,
-        None,
-        StaticModelMotion::None,
-    )
+    /// Builds one default static-model record for a model-pair task.
+    pub(super) fn model_pair(
+        header: TaskHeader,
+        kind: StaticModelKind,
+        position: ObjectPosition,
+        orientation: OrientationAngles,
+        model: String,
+    ) -> Self {
+        Self::from_fields(
+            header,
+            kind,
+            position,
+            orientation,
+            model,
+            None,
+            StaticModelMotion::None,
+        )
+    }
 }
 
 /// Elevator layout storing only its static model identity.
@@ -293,7 +295,7 @@ struct ElevatorTask {
 
 /// Converts one elevator layout into its static model record.
 fn convert_elevator(_task_type: TaskType, task: ElevatorTask) -> StaticModelRecord {
-    model_pair_record(
+    StaticModelRecord::model_pair(
         task.header,
         StaticModelKind::Elevator,
         task.position,
@@ -325,7 +327,7 @@ struct GenericPickupTask {
 
 /// Converts one generic pickup layout into its static model record.
 fn convert_generic_pickup(_task_type: TaskType, task: GenericPickupTask) -> StaticModelRecord {
-    model_pair_record(
+    StaticModelRecord::model_pair(
         task.header,
         StaticModelKind::GenericPickup,
         task.position,

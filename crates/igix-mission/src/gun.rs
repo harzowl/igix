@@ -41,25 +41,27 @@ pub struct AddAmmoRecord {
     pub amount: i32,
 }
 
-/// Finds the first non-empty slot-zero gun descendant of one task.
-#[must_use]
-pub fn find_primary_gun<'a>(
-    tree: &TaskTree,
-    raw_index: usize,
-    guns: &'a HashMap<usize, &'a GunRecord>,
-) -> Option<&'a GunRecord> {
-    for &child in tree.children(raw_index) {
-        if let Some(gun) = guns.get(&child)
-            && gun.slot == 0
-            && !gun.weapon_id.trim().is_empty()
-        {
-            return Some(gun);
+impl TaskTree {
+    /// Finds the first non-empty slot-zero gun descendant of one task.
+    #[must_use]
+    pub fn find_primary_gun<'a>(
+        &self,
+        raw_index: usize,
+        guns: &'a HashMap<usize, &'a GunRecord>,
+    ) -> Option<&'a GunRecord> {
+        for &child in self.children(raw_index) {
+            if let Some(gun) = guns.get(&child)
+                && gun.slot == 0
+                && !gun.weapon_id.trim().is_empty()
+            {
+                return Some(gun);
+            }
+
+            if let Some(found) = self.find_primary_gun(child, guns) {
+                return Some(found);
+            }
         }
 
-        if let Some(found) = find_primary_gun(tree, child, guns) {
-            return Some(found);
-        }
+        None
     }
-
-    None
 }

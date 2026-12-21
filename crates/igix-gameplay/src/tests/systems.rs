@@ -7,7 +7,7 @@ use crate::systems::{
     ACTION_CHANNEL_COUNT, AiAgent, AiAgentState, AiCombatConfig, AiEvent, AiPerception,
     AnimationRuntime, AudioMixer, Combatant, Inventory, Mechanism, MechanismKind, MechanismState,
     PerceptionCandidate, StationaryGunMount, StreamRing, TrainConsist, TurretMount, VehicleBody,
-    VehicleKind, VoiceRequest, WeaponRuntime, apply_agent_damage, apply_damage,
+    VehicleKind, VoiceRequest, WeaponRuntime,
 };
 
 fn sample_perception() -> AiPerception {
@@ -130,12 +130,12 @@ fn weapons_inventory_and_damage_use_data_driven_values() {
         reloading: false,
     };
 
-    assert!(crate::systems::tick_weapon(&mut runtime, true, false));
-    assert!(!crate::systems::tick_weapon(&mut runtime, true, false));
+    assert!(runtime.tick(true, false));
+    assert!(!runtime.tick(true, false));
     assert_eq!(runtime.cooldown_ticks, 2);
-    crate::systems::tick_weapon(&mut runtime, false, false);
-    crate::systems::tick_weapon(&mut runtime, false, false);
-    assert!(crate::systems::tick_weapon(&mut runtime, true, false));
+    runtime.tick(false, false);
+    runtime.tick(false, false);
+    assert!(runtime.tick(true, false));
     assert_eq!(runtime.clip, 8);
 
     let mut inventory = Inventory::default();
@@ -151,7 +151,7 @@ fn weapons_inventory_and_damage_use_data_driven_values() {
         max_health: 0.3,
         dead: false,
     };
-    assert!(apply_damage(&mut target, weapon.damage_factor * 2.0));
+    assert!(target.apply_damage(weapon.damage_factor * 2.0));
     assert!(target.dead);
 }
 
@@ -161,10 +161,10 @@ fn weapon_runtime_keeps_negative_clip_unlimited() {
 
     weapon.rounds_per_clip = -1;
 
-    let mut runtime = crate::systems::weapon_runtime(&weapon);
+    let mut runtime = WeaponRuntime::for_weapon(&weapon);
 
     assert_eq!(runtime.clip, -1);
-    assert!(crate::systems::tick_weapon(&mut runtime, true, false));
+    assert!(runtime.tick(true, false));
     assert_eq!(runtime.clip, -1);
     assert_eq!(runtime.shots_fired, 1);
 }
@@ -349,11 +349,11 @@ fn ai_agent_damage_accumulates_health_and_enters_dead_state() {
     let mut agent = AiAgent::new(7, 2, WorldVector::ZERO, 0.0, sample_perception());
 
     assert_eq!(agent.health, 1.0);
-    assert!(!apply_agent_damage(&mut agent, 0.3));
+    assert!(!agent.apply_damage(0.3));
     assert_eq!(agent.state, AiAgentState::Engage);
     assert!((agent.health - 0.7).abs() < 1.0e-6);
-    assert!(apply_agent_damage(&mut agent, 0.8));
+    assert!(agent.apply_damage(0.8));
     assert_eq!(agent.state, AiAgentState::Dead);
     assert_eq!(agent.health, 0.0);
-    assert!(apply_agent_damage(&mut agent, 0.5));
+    assert!(agent.apply_damage(0.5));
 }

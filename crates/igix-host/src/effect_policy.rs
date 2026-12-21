@@ -72,45 +72,45 @@ impl EffectRenderPolicy {
 
         EffectMaterial::new(texture, tint, self.blend_mode).with_uv_rect(uv_rect)
     }
-}
 
-/// Maps one authored smoke fade mode onto the explicit effect blend policy.
-#[must_use]
-pub(crate) fn card_policy(mode: SmokeFadeMode) -> EffectRenderPolicy {
-    let blend_mode = match mode {
-        SmokeFadeMode::Alpha => EffectBlendMode::Alpha,
-        SmokeFadeMode::Additive => EffectBlendMode::Additive,
-        SmokeFadeMode::Darkening => EffectBlendMode::Darkening,
-    };
+    /// Maps one authored smoke fade mode onto the explicit effect blend policy.
+    #[must_use]
+    pub(crate) fn card(mode: SmokeFadeMode) -> Self {
+        let blend_mode = match mode {
+            SmokeFadeMode::Alpha => EffectBlendMode::Alpha,
+            SmokeFadeMode::Additive => EffectBlendMode::Additive,
+            SmokeFadeMode::Darkening => EffectBlendMode::Darkening,
+        };
 
-    EffectRenderPolicy::transparent(blend_mode, EffectTransparentOrder::EmissionOrder)
-}
+        Self::transparent(blend_mode, EffectTransparentOrder::EmissionOrder)
+    }
 
-/// Returns the policy for oriented material impact and bullet-hole decals.
-#[must_use]
-pub(crate) fn decal_policy() -> EffectRenderPolicy {
-    EffectRenderPolicy::transparent(
-        EffectBlendMode::Alpha,
-        EffectTransparentOrder::EmissionOrder,
-    )
-}
+    /// Returns the policy for oriented material impact and bullet-hole decals.
+    #[must_use]
+    pub(crate) fn decal() -> Self {
+        Self::transparent(
+            EffectBlendMode::Alpha,
+            EffectTransparentOrder::EmissionOrder,
+        )
+    }
 
-/// Returns the policy for vertex-coloured tracer ribbons.
-#[must_use]
-pub(crate) fn tracer_policy() -> EffectRenderPolicy {
-    EffectRenderPolicy::transparent(
-        EffectBlendMode::Alpha,
-        EffectTransparentOrder::EmissionOrder,
-    )
-}
+    /// Returns the policy for vertex-coloured tracer ribbons.
+    #[must_use]
+    pub(crate) fn tracer() -> Self {
+        Self::transparent(
+            EffectBlendMode::Alpha,
+            EffectTransparentOrder::EmissionOrder,
+        )
+    }
 
-/// Returns the policy for weather line and snow-card batches.
-#[must_use]
-pub(crate) fn weather_policy() -> EffectRenderPolicy {
-    EffectRenderPolicy::transparent(
-        EffectBlendMode::Alpha,
-        EffectTransparentOrder::WeatherSlabOrder,
-    )
+    /// Returns the policy for weather line and snow-card batches.
+    #[must_use]
+    pub(crate) fn weather() -> Self {
+        Self::transparent(
+            EffectBlendMode::Alpha,
+            EffectTransparentOrder::WeatherSlabOrder,
+        )
+    }
 }
 
 /// Preserves descriptor emission order for the transparent phase.

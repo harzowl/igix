@@ -182,21 +182,23 @@ impl AiConfigCatalog {
     }
 }
 
-/// Loads optional AI configuration; missing synthetic settings stay empty.
-pub fn load_ai_configs(root: &DataRoot) -> Result<AiConfigCatalog, GameplayError> {
-    let missing = root
-        .read_relative(AI_CONFIG_SCRIPT)
-        .err()
-        .is_some_and(|error| error.kind() == AssetErrorKind::MissingFile);
+impl AiConfigCatalog {
+    /// Loads optional AI configuration; missing synthetic settings stay empty.
+    pub fn load(root: &DataRoot) -> Result<Self, GameplayError> {
+        let missing = root
+            .read_relative(AI_CONFIG_SCRIPT)
+            .err()
+            .is_some_and(|error| error.kind() == AssetErrorKind::MissingFile);
 
-    if missing {
-        return Ok(AiConfigCatalog::default());
+        if missing {
+            return Ok(Self::default());
+        }
+
+        let catalog = igix_mission::ScriptTaskCatalog::load(root, AI_CONFIG_SCRIPT)
+            .map_err(|error| GameplayError::from_mission(&error))?;
+
+        Self::from_task_catalog(&catalog)
     }
-
-    let catalog = igix_mission::load_task_script(root, AI_CONFIG_SCRIPT)
-        .map_err(|error| GameplayError::from_mission(&error))?;
-
-    AiConfigCatalog::from_task_catalog(&catalog)
 }
 
 /// Reads one profile entry from a typed raw task and its declaration map.

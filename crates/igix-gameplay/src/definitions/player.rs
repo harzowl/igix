@@ -3,10 +3,9 @@
 use igix_qvm::BootstrapError;
 
 use crate::error::{GameplayError, GameplayErrorKind};
-use crate::value::malformed;
 
 use super::reader::ArgumentReader;
-use super::script::{DefinitionRuntime, ScriptCall, bind_call};
+use super::script::{DefinitionRuntime, DefinitionRuntimeBindings, ScriptCall};
 
 /// Converts recovered script speed scales to metres per second.
 ///
@@ -199,21 +198,28 @@ impl PlayerAccumulator {
     }
 }
 
-/// Registers native human-player definition bindings.
-pub(crate) fn register(runtime: &mut DefinitionRuntime) -> Result<(), BootstrapError> {
-    bind_call(runtime, "DefineHumanPlayerGeneral", |state, call| {
-        state.player.set_general(parse_general(call)?, call)
-    })?;
-    bind_call(runtime, "DefineHumanPlayerWeaponCycle", |state, call| {
-        state.player.set_cycle(parse_cycle(call)?, call)
-    })?;
-    bind_call(runtime, "DefineHumanPlayerWeaponCategory", |state, call| {
-        state.player.set_categories(parse_categories(call)?, call)
-    })?;
+/// Binds human-player definition callbacks onto a definition runtime.
+pub(crate) trait PlayerDefinitionBindings {
+    /// Registers native human-player definition bindings.
+    fn register_player_definitions(&mut self) -> Result<(), BootstrapError>;
+}
 
-    bind_call(runtime, "DefineHumanPlayerAmmoLimit", |state, call| {
-        state.player.set_limits(parse_limits(call)?, call)
-    })
+impl PlayerDefinitionBindings for DefinitionRuntime {
+    fn register_player_definitions(&mut self) -> Result<(), BootstrapError> {
+        self.bind_call("DefineHumanPlayerGeneral", |state, call| {
+            state.player.set_general(parse_general(call)?, call)
+        })?;
+        self.bind_call("DefineHumanPlayerWeaponCycle", |state, call| {
+            state.player.set_cycle(parse_cycle(call)?, call)
+        })?;
+        self.bind_call("DefineHumanPlayerWeaponCategory", |state, call| {
+            state.player.set_categories(parse_categories(call)?, call)
+        })?;
+
+        self.bind_call("DefineHumanPlayerAmmoLimit", |state, call| {
+            state.player.set_limits(parse_limits(call)?, call)
+        })
+    }
 }
 
 /// Stores one parsed callback value and rejects duplicate callbacks.
@@ -248,7 +254,7 @@ fn parse_general(call: &ScriptCall) -> Result<HumanPlayerGeneral, GameplayError>
     let values = call.values();
 
     if values.len() != 43 {
-        return Err(malformed(
+        return Err(GameplayError::malformed(
             &call.script,
             call.pc,
             format!(
@@ -295,7 +301,7 @@ fn parse_cycle(call: &ScriptCall) -> Result<Vec<i32>, GameplayError> {
     let values = call.values();
 
     if values.is_empty() {
-        return Err(malformed(
+        return Err(GameplayError::malformed(
             &call.script,
             call.pc,
             "DefineHumanPlayerWeaponCycle requires at least one weapon id",
@@ -321,7 +327,7 @@ fn parse_categories(call: &ScriptCall) -> Result<Vec<PlayerWeaponCategory>, Game
         let count = reader.int(&format!("group[{group}].count"))?;
 
         if !(0..=128).contains(&count) {
-            return Err(malformed(
+            return Err(GameplayError::malformed(
                 &call.script,
                 call.pc,
                 format!("weapon category {group} has invalid count {count}"),
@@ -339,7 +345,7 @@ fn parse_categories(call: &ScriptCall) -> Result<Vec<PlayerWeaponCategory>, Game
     }
 
     if !reader.remaining().is_empty() {
-        return Err(malformed(
+        return Err(GameplayError::malformed(
             &call.script,
             call.pc,
             "DefineHumanPlayerWeaponCategory has trailing arguments after nine groups",
@@ -354,7 +360,7 @@ fn parse_limits(call: &ScriptCall) -> Result<Vec<PlayerAmmoLimit>, GameplayError
     let values = call.values();
 
     if !values.len().is_multiple_of(2) {
-        return Err(malformed(
+        return Err(GameplayError::malformed(
             &call.script,
             call.pc,
             "DefineHumanPlayerAmmoLimit expects key/limit pairs",

@@ -40,23 +40,21 @@ mod value;
 pub use ai_graph::{
     AiGraphFileRecord, AiGraphLinkRecord, AiGraphNearestNode, AiGraphNodeRecord, AiGraphPoint,
     AiGraphRecord, AiGraphRouteParams, AiGraphTaskRecord, AiNodeCriteria, AiRouteCell,
-    load_ai_graphs, parse_ai_graph_file,
+    load_ai_graphs,
 };
 pub use effects::{MineFieldRecord, RainEffectRecord, SmokeRecord};
 pub use environment::{
     FlatSky, FlatSkyLayer, HeightMapTask, TerrainDiscardTask, TerrainLightMapTask, TextureModifier,
 };
 pub use error::{MissionError, MissionErrorKind};
-pub use extractor::{MissionData, MissionManifest, RawTask, ScriptTaskCatalog, extract_manifest};
-pub use gun::{AddAmmoRecord, GunRecord, find_primary_gun};
+pub use extractor::{MissionData, MissionManifest, RawTask, ScriptTaskCatalog};
+pub use gun::{AddAmmoRecord, GunRecord};
 pub use lighting::{
     DirlightKeyframeRecord, DirlightRecord, GlobalLightKeyframeRecord, GlobalLightRecord,
     LightCategoryState, LightmapInfoRecord,
 };
-pub use loader::{load_mission, load_task_script, parse_mission_manifest};
-pub use magic_objects::{
-    MagicObjectDefinition, load_magic_object_config, load_magic_object_script,
-};
+
+pub use magic_objects::MagicObjectDefinition;
 pub use patrol::{HumanAiRecord, PatrolPathCommandRecord, PatrolPathRecord};
 pub use pickup::{AmmoPickupRecord, GunPickupRecord};
 pub use placements::{Building, Door, EditRigidObj, HumanPlayerSpawn};
@@ -65,8 +63,7 @@ pub use schema::{
     task_field_names, task_fields,
 };
 pub use spline::{
-    SplineChord, SplinePoint, SplineSegmentChord, clamped_segment_samples, object_position_point,
-    ordered_spline_waypoints, spline_segment_chord,
+    SplineChord, SplinePoint, SplineSegmentChord, clamped_segment_samples, ordered_spline_waypoints,
 };
 pub use static_objects::{
     CharacterRig, ExplodeObjectRecord, FenceRecord, MotionAxes, RotatingObjectMotion,

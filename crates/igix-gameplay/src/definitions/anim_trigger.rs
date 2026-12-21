@@ -7,7 +7,9 @@ use crate::error::{GameplayError, GameplayErrorKind};
 use crate::value::DataValue;
 use crate::value::arg_int;
 
-use super::script::{DefinitionRuntime, ScriptCall, bind_runtime_value, load_definition_file};
+use super::script::{
+    DefinitionRuntime, DefinitionRuntimeBindings, ScriptCall, load_definition_file,
+};
 
 /// One animation-trigger entry defined by `animtrigger/animtrigger.qvm`.
 #[derive(Debug, Clone, PartialEq)]
@@ -22,9 +24,16 @@ pub struct AnimTriggerDefinition {
     pub payload: Vec<DataValue>,
 }
 
-/// Registers the native `DefineAnimTrigger` callback.
-pub(crate) fn register(runtime: &mut DefinitionRuntime) -> Result<(), BootstrapError> {
-    bind_runtime_value(runtime, "DefineAnimTrigger", handle_definition)
+/// Binds animation-trigger definition callbacks onto a definition runtime.
+pub(crate) trait AnimTriggerDefinitionBindings {
+    /// Registers the native `DefineAnimTrigger` callback.
+    fn register_anim_trigger_definition(&mut self) -> Result<(), BootstrapError>;
+}
+
+impl AnimTriggerDefinitionBindings for DefinitionRuntime {
+    fn register_anim_trigger_definition(&mut self) -> Result<(), BootstrapError> {
+        self.bind_runtime_value("DefineAnimTrigger", handle_definition)
+    }
 }
 
 /// Handles one animation-trigger entry directly into definition state.
@@ -59,9 +68,11 @@ fn handle_definition(
     Ok(Value::int(1))
 }
 
-/// Loads every animation-trigger definition from `animtrigger/animtrigger.qvm`.
-pub fn load_anim_triggers(root: &DataRoot) -> Result<Vec<AnimTriggerDefinition>, GameplayError> {
-    load_definition_file(root, "animtrigger/animtrigger.qvm", |state| {
-        std::mem::take(&mut state.anim_triggers)
-    })
+impl AnimTriggerDefinition {
+    /// Loads every animation-trigger definition from `animtrigger/animtrigger.qvm`.
+    pub fn load_all(root: &DataRoot) -> Result<Vec<Self>, GameplayError> {
+        load_definition_file(root, "animtrigger/animtrigger.qvm", |state| {
+            std::mem::take(&mut state.anim_triggers)
+        })
+    }
 }

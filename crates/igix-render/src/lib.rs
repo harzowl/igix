@@ -40,8 +40,8 @@ mod vectors;
 mod tests;
 
 pub use camera::{
-    CameraBasis, baseline_fov_y_radians, baseline_projection, camera_transform,
-    camera_transform_from_basis, spawn_camera_transform,
+    CameraBasis, PlayerSpawnCameraExt, RenderPositionExt, baseline_fov_y_radians,
+    baseline_projection,
 };
 pub use dynamic::CharacterAnimationSelection;
 pub use effect_art::{EffectArtHandles, EffectDecalHandle, EffectSpriteHandles};

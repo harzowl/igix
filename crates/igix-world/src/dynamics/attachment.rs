@@ -2,50 +2,51 @@
 
 use std::collections::HashMap;
 
-use crate::geometry::SceneTransform;
-use crate::model::pose_bone_transform_anchored;
+use crate::geometry::{SceneRotation, SceneTransform};
 
 use super::{
     CharacterOverride, DynamicPlacement, DynamicPlacementUpdate, PlacementBehavior, SceneDynamics,
 };
 
-/// Appends sampled transforms for attachments following dynamic roots and hands.
-pub(super) fn append_attachment_updates(
-    dynamics: &SceneDynamics,
-    time: f32,
-    clip_overrides: &HashMap<usize, CharacterOverride>,
-    updates: &mut Vec<DynamicPlacementUpdate>,
-) {
-    let transforms: HashMap<usize, SceneTransform> = updates
-        .iter()
-        .map(|update| (update.placement_index, update.transform))
-        .collect();
+impl SceneDynamics {
+    /// Appends sampled transforms for attachments following dynamic roots and hands.
+    pub(super) fn append_attachment_updates(
+        &self,
+        time: f32,
+        clip_overrides: &HashMap<usize, CharacterOverride>,
+        updates: &mut Vec<DynamicPlacementUpdate>,
+    ) {
+        let transforms: HashMap<usize, SceneTransform> = updates
+            .iter()
+            .map(|update| (update.placement_index, update.transform))
+            .collect();
 
-    for placement in &dynamics.placements {
-        let transform = match placement.behavior {
-            PlacementBehavior::Attachment {
-                parent_index,
-                local_translation,
-                local_rotation,
-            } => {
-                let parent = transforms
-                    .get(&parent_index)
-                    .copied()
-                    .unwrap_or(placement.initial);
+        for placement in &self.placements {
+            let transform = match placement.behavior {
+                PlacementBehavior::Attachment {
+                    parent_index,
+                    local_translation,
+                    local_rotation,
+                } => {
+                    let parent = transforms
+                        .get(&parent_index)
+                        .copied()
+                        .unwrap_or(placement.initial);
 
-                Some(parent.compose(local_translation, local_rotation))
+                    Some(parent.compose(local_translation, local_rotation))
+                }
+                PlacementBehavior::CharacterWeapon { .. } => {
+                    weapon_transform(self, placement, time, clip_overrides, &transforms)
+                }
+                _ => None,
+            };
+
+            if let Some(transform) = transform {
+                updates.push(DynamicPlacementUpdate::transform_only(
+                    placement.placement_index,
+                    transform,
+                ));
             }
-            PlacementBehavior::CharacterWeapon { .. } => {
-                weapon_transform(dynamics, placement, time, clip_overrides, &transforms)
-            }
-            _ => None,
-        };
-
-        if let Some(transform) = transform {
-            updates.push(DynamicPlacementUpdate::transform_only(
-                placement.placement_index,
-                transform,
-            ));
         }
     }
 }
@@ -80,24 +81,23 @@ fn weapon_transform(
         .and_then(|override_state| override_state.clip_id)
         .filter(|clip_id| set.clip(*clip_id).is_some())
         .unwrap_or(behavior.clip_id);
-    let bone = pose_bone_transform_anchored(set, clip_id, time + behavior.phase, *bone_index)?;
+    let bone = set.pose_bone_transform_anchored(clip_id, time + behavior.phase, *bone_index)?;
 
     Some(parent_transform.compose(bone.position, bone.rotation))
 }
 
-/// Applies gameplay-supplied translation and facing to one sampled transform.
-pub(super) fn apply_character_override(
-    transform: &mut SceneTransform,
-    override_state: &CharacterOverride,
-) {
-    if let Some(translation) = override_state.translation {
-        transform.translation = translation;
-    }
+impl SceneTransform {
+    /// Applies gameplay-supplied translation and facing to one sampled transform.
+    pub(super) fn apply_character_override(&mut self, override_state: &CharacterOverride) {
+        if let Some(translation) = override_state.translation {
+            self.translation = translation;
+        }
 
-    if let Some(facing) = override_state.facing
-        && facing.x.hypot(facing.z) > 1.0e-5
-    {
-        transform.rotation = SceneDynamics::yaw_for_direction(facing.x, facing.z);
+        if let Some(facing) = override_state.facing
+            && facing.x.hypot(facing.z) > 1.0e-5
+        {
+            self.rotation = SceneRotation::yaw_for_direction(facing.x, facing.z);
+        }
     }
 }
 

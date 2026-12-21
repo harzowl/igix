@@ -3,8 +3,7 @@
 use crate::player::{CollisionBox, CollisionWorld, WorldVector};
 use crate::systems::{
     AiAgent, AiAgentState, AiCombatConfig, AiEvasiveAction, AiMovementConfig, AiPerception,
-    GrenadePhysics, PerceptionCandidate, advance_evasive, advance_grenade, blast_damage_at,
-    grenade_position,
+    GrenadePhysics, PerceptionCandidate, blast_damage_at,
 };
 
 /// Builds one test perception snapshot.
@@ -62,17 +61,14 @@ fn ai_evasive_lie_down_and_side_roll_respect_distance() {
     };
     let mut far = engaged_agent(2, 10.0, config);
 
-    assert_eq!(
-        advance_evasive(&mut far),
-        Some(AiEvasiveAction::StandLieDown)
-    );
+    assert_eq!(far.advance_evasive(), Some(AiEvasiveAction::StandLieDown));
     assert!(far.combat.evasive_ticks_remaining > 0);
-    assert_eq!(advance_evasive(&mut far), None);
+    assert_eq!(far.advance_evasive(), None);
 
     let mut close = engaged_agent(2, 2.0, config);
 
     assert_eq!(
-        advance_evasive(&mut close),
+        close.advance_evasive(),
         Some(AiEvasiveAction::StandSideRoll)
     );
     assert_ne!(close.combat.evasive_direction, 0);
@@ -86,7 +82,7 @@ fn ai_evasive_disabled_probability_does_not_trigger() {
     };
     let mut agent = engaged_agent(2, 10.0, config);
 
-    assert_eq!(advance_evasive(&mut agent), None);
+    assert_eq!(agent.advance_evasive(), None);
     assert_eq!(agent.combat.evasive_action, AiEvasiveAction::None);
 }
 
@@ -152,30 +148,32 @@ fn ai_grenade_schedules_authored_fuse_and_emits_explosion() {
     let world = CollisionWorld::default();
     let physics = GrenadePhysics::default();
 
-    assert_eq!(advance_grenade(&mut agent, false, &world, &physics), None);
+    assert_eq!(agent.advance_grenade(false, &world, &physics), None);
     assert_eq!(agent.combat.grenades_thrown, 1);
     assert_eq!(agent.combat.grenade_fuse_ticks, 45);
     assert_eq!(agent.combat.grenade_flight_ticks, 30);
     assert!(agent.combat.grenade_target.is_some());
-    assert_eq!(grenade_position(&agent), Some(WorldVector::ZERO));
+    assert_eq!(agent.grenade_position(), Some(WorldVector::ZERO));
     assert!(agent.combat.grenade_velocity.is_some());
 
-    assert_eq!(advance_grenade(&mut agent, false, &world, &physics), None);
+    assert_eq!(agent.advance_grenade(false, &world, &physics), None);
 
-    let projectile = grenade_position(&agent).expect("flight projectile");
+    let projectile = agent.grenade_position().expect("flight projectile");
 
     assert!(projectile.x > 0.0 && projectile.x < 10.0);
     assert!(projectile.y > 0.0);
 
     for _ in 0..43 {
-        assert_eq!(advance_grenade(&mut agent, false, &world, &physics), None);
+        assert_eq!(agent.advance_grenade(false, &world, &physics), None);
     }
 
-    let explosion = advance_grenade(&mut agent, false, &world, &physics).expect("explosion");
+    let explosion = agent
+        .advance_grenade(false, &world, &physics)
+        .expect("explosion");
 
     assert!(explosion.position.x > 10.0);
     assert!(explosion.position.y < 0.0);
-    assert_eq!(grenade_position(&agent), None);
+    assert_eq!(agent.grenade_position(), None);
 }
 
 #[test]
@@ -198,12 +196,12 @@ fn ai_grenade_ballistic_flight_bounces_off_ground() {
     let world = CollisionWorld::from_boxes(&[ground]);
     let physics = GrenadePhysics::default();
 
-    assert_eq!(advance_grenade(&mut agent, false, &world, &physics), None);
+    assert_eq!(agent.advance_grenade(false, &world, &physics), None);
 
     let mut bounced = false;
 
     for _ in 0..40 {
-        let _ = advance_grenade(&mut agent, false, &world, &physics);
+        let _ = agent.advance_grenade(false, &world, &physics);
 
         if agent.combat.grenade_bounces > 0 {
             bounced = true;
@@ -214,7 +212,7 @@ fn ai_grenade_ballistic_flight_bounces_off_ground() {
 
     assert!(bounced, "grenade should bounce off the ground");
 
-    let position = grenade_position(&agent).expect("bounced position");
+    let position = agent.grenade_position().expect("bounced position");
     let velocity = agent.combat.grenade_velocity.expect("bounced velocity");
 
     assert!(
@@ -245,10 +243,10 @@ fn ai_grenade_ballistic_flight_bounces_off_wall() {
     let world = CollisionWorld::from_boxes(&[wall]);
     let physics = GrenadePhysics::default();
 
-    assert_eq!(advance_grenade(&mut agent, false, &world, &physics), None);
+    assert_eq!(agent.advance_grenade(false, &world, &physics), None);
 
     for _ in 0..40 {
-        let _ = advance_grenade(&mut agent, false, &world, &physics);
+        let _ = agent.advance_grenade(false, &world, &physics);
 
         if agent.combat.grenade_bounces > 0 {
             break;
@@ -259,7 +257,7 @@ fn ai_grenade_ballistic_flight_bounces_off_wall() {
         agent.combat.grenade_bounces > 0,
         "grenade should hit the wall"
     );
-    assert!(grenade_position(&agent).expect("wall bounce position").x <= 3.0);
+    assert!(agent.grenade_position().expect("wall bounce position").x <= 3.0);
     assert!(
         agent
             .combat

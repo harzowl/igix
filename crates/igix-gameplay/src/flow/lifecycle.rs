@@ -80,30 +80,32 @@ pub(super) struct ContainerAncestry {
     pub(super) members: Vec<ContainerMember>,
 }
 
-/// Builds per-raw-task ancestor container flow indices and gated member records.
-pub(super) fn container_ancestry(
-    tree: &TaskTree,
-    mission: &MissionData,
-    raw_to_task: &HashMap<usize, usize>,
-) -> ContainerAncestry {
-    let mut by_raw = vec![Vec::new(); mission.raw_tasks.len()];
-    let mut members = Vec::new();
+impl ContainerAncestry {
+    /// Builds per-raw-task ancestor container flow indices and gated member records.
+    pub(super) fn build(
+        tree: &TaskTree,
+        mission: &MissionData,
+        raw_to_task: &HashMap<usize, usize>,
+    ) -> Self {
+        let mut by_raw = vec![Vec::new(); mission.raw_tasks.len()];
+        let mut members = Vec::new();
 
-    for (raw, slot) in by_raw.iter_mut().enumerate() {
-        let containers: Vec<usize> = ancestor_container_indices(tree, mission, raw)
-            .into_iter()
-            .filter_map(|parent| raw_to_task.get(&parent).copied())
-            .collect();
+        for (raw, slot) in by_raw.iter_mut().enumerate() {
+            let containers: Vec<usize> = ancestor_container_indices(tree, mission, raw)
+                .into_iter()
+                .filter_map(|parent| raw_to_task.get(&parent).copied())
+                .collect();
 
-        if !containers.is_empty() {
-            members.push(ContainerMember {
-                raw_task_index: raw,
-                container_tasks: containers.clone(),
-            });
+            if !containers.is_empty() {
+                members.push(ContainerMember {
+                    raw_task_index: raw,
+                    container_tasks: containers.clone(),
+                });
+            }
+
+            *slot = containers;
         }
 
-        *slot = containers;
+        Self { by_raw, members }
     }
-
-    ContainerAncestry { by_raw, members }
 }

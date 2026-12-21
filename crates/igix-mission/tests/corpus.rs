@@ -2,9 +2,7 @@
 
 use igix_assets::DataRoot;
 use igix_core::MissionPath;
-use igix_mission::{
-    MagicObjectDefinition, MissionData, StaticModelKind, load_magic_object_config, load_mission,
-};
+use igix_mission::{MagicObjectDefinition, MissionData, StaticModelKind};
 use igix_qvm::Value;
 use igix_test_support::corpus_root;
 
@@ -12,21 +10,21 @@ fn level1_data() -> MissionData {
     let root = DataRoot::open(corpus_root()).expect("valid retail data root");
     let mission = MissionPath::parse("location0/level1").expect("valid mission path");
 
-    load_mission(&root, &mission).expect("level1 bootstrap extraction")
+    MissionData::load(&root, &mission).expect("level1 bootstrap extraction")
 }
 
 fn level8_data() -> MissionData {
     let root = DataRoot::open(corpus_root()).expect("valid retail data root");
     let mission = MissionPath::parse("location0/level8").expect("valid mission path");
 
-    load_mission(&root, &mission).expect("level8 bootstrap extraction")
+    MissionData::load(&root, &mission).expect("level8 bootstrap extraction")
 }
 
 fn level3_data() -> MissionData {
     let root = DataRoot::open(corpus_root()).expect("valid retail data root");
     let mission = MissionPath::parse("location0/level3").expect("valid mission path");
 
-    load_mission(&root, &mission).expect("level3 bootstrap extraction")
+    MissionData::load(&root, &mission).expect("level3 bootstrap extraction")
 }
 
 #[test]
@@ -132,7 +130,7 @@ fn every_retail_level_loads_its_ai_graph_files() {
                 .unwrap_or_default();
             let relative = format!("{location_name}/{name}");
             let path = MissionPath::parse(&relative).expect("mission path");
-            let data = load_mission(&root, &path)
+            let data = MissionData::load(&root, &path)
                 .unwrap_or_else(|error| panic!("{relative} failed to load AI graphs: {error}"));
 
             assert_eq!(data.ai_graphs.len(), data.ai_graph_tasks.len());
@@ -226,7 +224,7 @@ fn count_kind(records: &[igix_mission::StaticModelRecord], kind: StaticModelKind
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn global_magic_object_config_matches_attachment_catalog() {
     let root = DataRoot::open(corpus_root()).expect("valid retail data root");
-    let definitions = load_magic_object_config(&root).expect("magic object config");
+    let definitions = MagicObjectDefinition::load_config(&root).expect("magic object config");
     let count_type = |task_type: &str| {
         definitions
             .iter()

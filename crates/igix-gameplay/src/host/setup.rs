@@ -3,7 +3,7 @@
 use std::fs;
 
 use igix_assets::{AssetErrorKind, DataRoot};
-use igix_mission::{MissionData, parse_mission_manifest};
+use igix_mission::{MissionData, MissionManifest};
 
 use crate::definitions::{GameplayDefinitions, PlayerProfile, load_player_profiles};
 use crate::error::GameplayError;
@@ -13,7 +13,7 @@ use crate::systems::{AiAgent, AiScriptRuntime, NavigationGraph};
 
 use super::ai::seed_ai_scripts;
 use super::ai_agents::mission_ai_agents;
-use super::ai_tasks::{AiTaskTargets, mission_ai_task_targets};
+use super::ai_tasks::AiTaskTargets;
 
 /// Prepared runtime state shared by initial mission load and chain advance.
 pub(super) struct MissionSetup {
@@ -39,37 +39,39 @@ pub(super) struct MissionSetup {
     pub(super) ai_task_targets: AiTaskTargets,
 }
 
-/// Initializes flow, player, AI agents and scripts for one mission.
-pub(super) fn initialize_mission(
-    root: &DataRoot,
-    mission_rel: &str,
-    mission: &MissionData,
-    spawn_position: WorldVector,
-    spawn_yaw: f64,
-    definitions: &GameplayDefinitions,
-    difficulty: &str,
-) -> Result<MissionSetup, GameplayError> {
-    let flow = MissionFlowRuntime::load(mission)?;
-    let player = PlayerController::new(spawn_position, spawn_yaw);
-    let last_camera = player.camera_pose(&CollisionWorld::default());
-    let navigation = NavigationGraph::from_mission(mission);
-    let mut ai = mission_ai_agents(mission, spawn_position, spawn_yaw, definitions, difficulty);
-    let mut ai_scripts =
-        AiScriptRuntime::load_with_globals(root, mission_rel, mission, flow.globals_handle())?;
+impl MissionSetup {
+    /// Initializes flow, player, AI agents and scripts for one mission.
+    pub(super) fn initialize(
+        root: &DataRoot,
+        mission_rel: &str,
+        mission: &MissionData,
+        spawn_position: WorldVector,
+        spawn_yaw: f64,
+        definitions: &GameplayDefinitions,
+        difficulty: &str,
+    ) -> Result<Self, GameplayError> {
+        let flow = MissionFlowRuntime::load(mission)?;
+        let player = PlayerController::new(spawn_position, spawn_yaw);
+        let last_camera = player.camera_pose(&CollisionWorld::default());
+        let navigation = NavigationGraph::from_mission(mission);
+        let mut ai = mission_ai_agents(mission, spawn_position, spawn_yaw, definitions, difficulty);
+        let mut ai_scripts =
+            AiScriptRuntime::load_with_globals(root, mission_rel, mission, flow.globals_handle())?;
 
-    let ai_task_targets = mission_ai_task_targets(mission);
+        let ai_task_targets = AiTaskTargets::from_mission(mission);
 
-    seed_ai_scripts(&mut ai, &mut ai_scripts, &navigation, &ai_task_targets)?;
+        seed_ai_scripts(&mut ai, &mut ai_scripts, &navigation, &ai_task_targets)?;
 
-    Ok(MissionSetup {
-        flow,
-        player,
-        last_camera,
-        ai,
-        ai_scripts,
-        navigation,
-        ai_task_targets,
-    })
+        Ok(Self {
+            flow,
+            player,
+            last_camera,
+            ai,
+            ai_scripts,
+            navigation,
+            ai_task_targets,
+        })
+    }
 }
 
 /// Resolves the active player profile language, defaulting when config is absent.
@@ -118,7 +120,7 @@ pub(super) fn find_mission_path(
                 continue;
             };
 
-            if let Ok(manifest) = parse_mission_manifest("mission.qvm", &bytes)
+            if let Ok(manifest) = MissionManifest::parse_script("mission.qvm", &bytes)
                 && manifest.mission_id == target_id
             {
                 return Ok(Some(format!("{location}/{level}")));
@@ -139,20 +141,22 @@ pub(super) struct MissionSpawn {
     pub(super) yaw: f64,
 }
 
-/// Derives render-local spawn position and yaw from the mission HumanPlayer.
-pub(super) fn mission_spawn(mission: &MissionData) -> MissionSpawn {
-    let Some(human) = mission.human_players.first() else {
-        return MissionSpawn {
-            position: WorldVector::ZERO,
-            yaw: 0.0,
+impl MissionSpawn {
+    /// Derives render-local spawn position and yaw from the mission HumanPlayer.
+    pub(super) fn from_mission(mission: &MissionData) -> Self {
+        let Some(human) = mission.human_players.first() else {
+            return Self {
+                position: WorldVector::ZERO,
+                yaw: 0.0,
+            };
         };
-    };
 
-    let yaw = f64::from(human.gamma + std::f32::consts::PI).to_degrees();
+        let yaw = f64::from(human.gamma + std::f32::consts::PI).to_degrees();
 
-    MissionSpawn {
-        position: WorldVector::ZERO,
-        yaw,
+        Self {
+            position: WorldVector::ZERO,
+            yaw,
+        }
     }
 }
 

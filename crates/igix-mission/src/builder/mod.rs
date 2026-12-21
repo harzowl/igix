@@ -12,14 +12,14 @@ use crate::environment::{
     FlatSky, FlatSkyLayer, HeightMapTask, TerrainDiscardTask, TerrainLightMapTask, TextureModifier,
 };
 use crate::error::{MissionError, MissionErrorKind};
-use crate::extractor::{MissionData, MissionManifest, RawTask, parse_define_mission};
+use crate::extractor::{MissionData, MissionManifest, RawTask};
 use crate::lighting::{
     DirlightKeyframeRecord, DirlightRecord, GlobalLightKeyframeRecord, GlobalLightRecord,
     LightmapInfoRecord,
 };
 use crate::patrol::{HumanAiRecord, PatrolPathCommandRecord, PatrolPathRecord};
 use crate::placements::{Building, Door, EditRigidObj, HumanPlayerSpawn};
-use crate::schema::{TaskDeclaration, missing_schema_field, parse_declaration, task_registration};
+use crate::schema::{TaskDeclaration, TaskRegistration, missing_schema_field};
 use crate::static_objects::{
     ExplodeObjectRecord, FenceRecord, SecurityCameraRecord, SplineObjRecord,
     SplineObjWaypointRecord, StaticModelRecord, SwitchRecord, TerminalRecord, TrainRecord,
@@ -230,7 +230,7 @@ impl Builder {
 
     /// Handles one `DefineMission` callback into builder state.
     pub(crate) fn set_manifest(&mut self, call: &RecordedCall) -> Result<(), MissionError> {
-        let manifest = parse_define_mission(call)?;
+        let manifest = MissionManifest::parse_define(call)?;
 
         if self.manifest.is_some() {
             return Err(MissionError::at(
@@ -248,7 +248,7 @@ impl Builder {
 
     /// Handles one `Task_DeclareParameters` callback into builder state.
     pub(crate) fn add_declaration(&mut self, call: &RecordedCall) -> Result<(), MissionError> {
-        let declaration = parse_declaration(call)?;
+        let declaration = TaskDeclaration::parse(call)?;
 
         if declaration.task_type().is_none() {
             record_unknown(&mut self.unknown_declaration_types, &declaration.type_name);
@@ -375,7 +375,7 @@ impl Builder {
         });
 
         if let Some(task_type) = task_type
-            && let Some(registration) = task_registration(task_type)
+            && let Some(registration) = TaskRegistration::for_type(task_type)
         {
             registration.extract(call, header, task_type, self)?;
         }

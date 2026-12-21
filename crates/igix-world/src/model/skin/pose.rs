@@ -2,7 +2,6 @@
 
 use crate::geometry::SceneRotation;
 
-use super::root::{clip_local_time, sample_root_translation};
 use super::{AnimationClip, AnimationSet, RawVector, RotationTrack};
 
 /// Row-major 3x3 rotation matrix with named row vectors.
@@ -29,26 +28,25 @@ pub(super) struct BonePose {
 }
 
 /// Builds one raw-space vector from scalar components.
-pub(super) fn raw_vector(x: f32, y: f32, z: f32) -> RawVector {
-    RawVector { x, y, z }
-}
+impl AnimationSet {
+    /// Evaluates the skeleton hierarchy for one clip at a clip-local time.
+    pub(super) fn evaluate_bone_poses(&self, clip_id: i32, time_seconds: f32) -> Vec<BonePose> {
+        evaluate_pose_hierarchy(self, clip_id, time_seconds, false)
+    }
 
-/// Evaluates the skeleton hierarchy for one clip at a clip-local time.
-pub(super) fn evaluate_bone_poses(
-    set: &AnimationSet,
-    clip_id: i32,
-    time_seconds: f32,
-) -> Vec<BonePose> {
-    evaluate_pose_hierarchy(set, clip_id, time_seconds, false)
-}
+    /// Evaluates the skeleton hierarchy with planar root motion anchored at clip start.
+    pub(super) fn evaluate_bone_poses_anchored(
+        &self,
+        clip_id: i32,
+        time_seconds: f32,
+    ) -> Vec<BonePose> {
+        evaluate_pose_hierarchy(self, clip_id, time_seconds, true)
+    }
 
-/// Evaluates the skeleton hierarchy with planar root motion anchored at clip start.
-pub(super) fn evaluate_bone_poses_anchored(
-    set: &AnimationSet,
-    clip_id: i32,
-    time_seconds: f32,
-) -> Vec<BonePose> {
-    evaluate_pose_hierarchy(set, clip_id, time_seconds, true)
+    /// Evaluates the hierarchy at time zero for a requested clip id.
+    pub(super) fn evaluate_default_poses(&self, clip_id: i32) -> Vec<BonePose> {
+        self.evaluate_bone_poses(clip_id, 0.0)
+    }
 }
 
 /// Samples rotations and root translation into hierarchical raw bone poses.
@@ -77,7 +75,7 @@ fn clip_root_translation(
     let Some(clip) = set.clip(clip_id) else {
         return RawVector::default();
     };
-    let sampled = sample_root_translation(clip, time_seconds);
+    let sampled = clip.sample_root_translation(time_seconds);
 
     if !anchored {
         return sampled;
@@ -90,11 +88,6 @@ fn clip_root_translation(
     })
 }
 
-/// Evaluates the hierarchy at time zero for a requested clip id.
-pub(super) fn evaluate_default_poses(set: &AnimationSet, clip_id: i32) -> Vec<BonePose> {
-    evaluate_bone_poses(set, clip_id, 0.0)
-}
-
 /// Samples local rotation quaternions for every bone in one clip.
 fn sample_clip_rotations(
     set: &AnimationSet,
@@ -104,7 +97,7 @@ fn sample_clip_rotations(
     let Some(clip) = set.clip(clip_id) else {
         return vec![SceneRotation::identity(); set.parents.len()];
     };
-    let local_time = clip_local_time(clip, time_seconds);
+    let local_time = clip.local_time(time_seconds);
 
     clip.tracks
         .iter()
@@ -245,14 +238,14 @@ fn evaluate_with_rotations(
 
     for (bone, &parent) in set.parents.iter().enumerate() {
         let (parent_rotation, parent_position) = if parent < 0 {
-            (identity_rotation(), root_translation)
+            (BoneRotation::identity(), root_translation)
         } else {
             let parent_pose = poses[parent as usize];
 
             (parent_pose.rotation, parent_pose.position)
         };
-        let translated = rotate(parent_rotation, set.rest_translations[bone]);
-        let position = raw_vector(
+        let translated = parent_rotation.rotate(set.rest_translations[bone]);
+        let position = RawVector::new(
             parent_position.x + translated.x,
             parent_position.y + translated.y,
             parent_position.z + translated.z,
@@ -260,7 +253,7 @@ fn evaluate_with_rotations(
         let local = rotations
             .get(bone)
             .copied()
-            .map_or_else(identity_rotation, quaternion_to_rotation);
+            .map_or_else(BoneRotation::identity, quaternion_to_rotation);
 
         poses.push(BonePose {
             rotation: multiply_rotation(parent_rotation, local),
@@ -271,12 +264,23 @@ fn evaluate_with_rotations(
     poses
 }
 
-/// Returns the identity 3x3 rotation matrix.
-pub(super) fn identity_rotation() -> BoneRotation {
-    BoneRotation {
-        x_row: raw_vector(1.0, 0.0, 0.0),
-        y_row: raw_vector(0.0, 1.0, 0.0),
-        z_row: raw_vector(0.0, 0.0, 1.0),
+impl BoneRotation {
+    /// Returns the identity 3x3 rotation matrix.
+    pub(super) fn identity() -> Self {
+        Self {
+            x_row: RawVector::X_AXIS,
+            y_row: RawVector::Y_AXIS,
+            z_row: RawVector::Z_AXIS,
+        }
+    }
+
+    /// Rotates one raw-space vector by this row-major 3x3 matrix.
+    pub(super) fn rotate(self, vector: RawVector) -> RawVector {
+        RawVector::new(
+            dot3(self.x_row, vector),
+            dot3(self.y_row, vector),
+            dot3(self.z_row, vector),
+        )
     }
 }
 
@@ -288,44 +292,35 @@ fn quaternion_to_rotation(quaternion: SceneRotation) -> BoneRotation {
     let (yz, yw, zw) = (q.y * q.z * 2.0, q.y * q.w * 2.0, q.z * q.w * 2.0);
 
     BoneRotation {
-        x_row: raw_vector(1.0 - (yy + zz) * 2.0, xy - zw, xz + yw),
-        y_row: raw_vector(xy + zw, 1.0 - (xx + zz) * 2.0, yz - xw),
-        z_row: raw_vector(xz - yw, yz + xw, 1.0 - (xx + yy) * 2.0),
+        x_row: RawVector::new(1.0 - (yy + zz) * 2.0, xy - zw, xz + yw),
+        y_row: RawVector::new(xy + zw, 1.0 - (xx + zz) * 2.0, yz - xw),
+        z_row: RawVector::new(xz - yw, yz + xw, 1.0 - (xx + yy) * 2.0),
     }
 }
 
 /// Multiplies two row-major 3x3 rotation matrices.
 fn multiply_rotation(left: BoneRotation, right: BoneRotation) -> BoneRotation {
-    let column0 = raw_vector(right.x_row.x, right.y_row.x, right.z_row.x);
-    let column1 = raw_vector(right.x_row.y, right.y_row.y, right.z_row.y);
-    let column2 = raw_vector(right.x_row.z, right.y_row.z, right.z_row.z);
+    let column0 = RawVector::new(right.x_row.x, right.y_row.x, right.z_row.x);
+    let column1 = RawVector::new(right.x_row.y, right.y_row.y, right.z_row.y);
+    let column2 = RawVector::new(right.x_row.z, right.y_row.z, right.z_row.z);
 
     BoneRotation {
-        x_row: raw_vector(
+        x_row: RawVector::new(
             dot3(left.x_row, column0),
             dot3(left.x_row, column1),
             dot3(left.x_row, column2),
         ),
-        y_row: raw_vector(
+        y_row: RawVector::new(
             dot3(left.y_row, column0),
             dot3(left.y_row, column1),
             dot3(left.y_row, column2),
         ),
-        z_row: raw_vector(
+        z_row: RawVector::new(
             dot3(left.z_row, column0),
             dot3(left.z_row, column1),
             dot3(left.z_row, column2),
         ),
     }
-}
-
-/// Rotates one raw-space vector by a row-major 3x3 matrix.
-pub(super) fn rotate(matrix: BoneRotation, vector: RawVector) -> RawVector {
-    raw_vector(
-        dot3(matrix.x_row, vector),
-        dot3(matrix.y_row, vector),
-        dot3(matrix.z_row, vector),
-    )
 }
 
 /// Returns the dot product of two raw three-component vectors.

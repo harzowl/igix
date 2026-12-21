@@ -1,6 +1,6 @@
 //! LOOP version 11 texture parsing and mip-chain sizing.
 
-use crate::bytes::{check_header, read_u16_le, read_u32_le, split_pixels};
+use crate::bytes::{SplitPixels, check_header, read_u16_le, read_u32_le};
 use crate::error::{LoopError, LoopErrorKind};
 use crate::pixels::{TextureData, TextureFormat};
 
@@ -45,7 +45,7 @@ impl<'a> Texture11<'a> {
             return Err(LoopError::invalid_payload_size(30));
         }
 
-        let split = split_pixels(bytes, HEADER_SIZE, width, height, format)?;
+        let split = SplitPixels::split(bytes, HEADER_SIZE, width, height, format)?;
         let (mip_chain, trailing) = if format.has_mip_chain() {
             let required = mip_chain_bytes(width, height)
                 .ok_or_else(|| LoopError::new(LoopErrorKind::InvalidMipChain, HEADER_SIZE))?;

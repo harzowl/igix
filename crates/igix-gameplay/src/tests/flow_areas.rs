@@ -4,7 +4,7 @@ use igix_qvm::RecordedCall;
 use igix_task::Scalar;
 
 use crate::flow::{AreaHuman, MissionFlowRuntime};
-use crate::mission::project_mission_gameplay;
+use crate::mission::MissionGameplayData;
 use crate::player::WorldVector;
 use crate::tests::fixtures::{float, int, manifest_args, recorded, text};
 use crate::tests::flow_support::{flow_declaration, flow_task_record};
@@ -62,7 +62,7 @@ fn area_flow_calls(criteria: &str) -> Vec<RecordedCall> {
 fn flow_areas_use_loaded_geometry_rotation_and_criteria() {
     let calls = area_flow_calls("CRITERIA_HUMAN0");
     let data = igix_mission::MissionData::extract(&calls).expect("mission data");
-    let projected = project_mission_gameplay(&data).expect("projected");
+    let projected = MissionGameplayData::project(&data).expect("projected");
     let mut runtime = MissionFlowRuntime::from_mission(&data, &projected).expect("runtime");
     let humans = [
         AreaHuman {
@@ -108,7 +108,7 @@ fn flow_areas_use_loaded_geometry_rotation_and_criteria() {
 fn flow_areas_fail_closed_on_unknown_criteria() {
     let calls = area_flow_calls("CRITERIA_UNKNOWN");
     let data = igix_mission::MissionData::extract(&calls).expect("mission data");
-    let projected = project_mission_gameplay(&data).expect("projected");
+    let projected = MissionGameplayData::project(&data).expect("projected");
 
     assert!(MissionFlowRuntime::from_mission(&data, &projected).is_err());
 }

@@ -8,7 +8,7 @@ use igix_gameplay::systems::EFFECT_SPRITES;
 
 use crate::error::WorldError;
 use crate::material::TextureSampler;
-use crate::texture::{Rgba8, SceneTexture, decode_loop_texture};
+use crate::texture::{Rgba8, SceneTexture};
 
 /// Logical archive containing retail effect sprite containers.
 const SPRITE_ARCHIVE_PATH: &str = "common/sprites/sprites.res";
@@ -94,47 +94,46 @@ impl EffectArtScene {
     }
 }
 
-/// Loads authored effect sprites, material decals and snow art when present.
-///
-/// Synthetic data roots without the retail effect archives receive an empty
-/// scene so non-corpus fixtures continue to assemble unchanged.
-#[must_use]
-pub(crate) fn load_effect_art(
-    root: &DataRoot,
-    definitions: Option<&GameplayDefinitions>,
-) -> EffectArtScene {
-    let sprite_bytes = root.read_relative(SPRITE_ARCHIVE_PATH).ok();
-    let texture_bytes = root.read_relative(EFFECT_TEXTURE_ARCHIVE_PATH).ok();
-    let sprites = sprite_bytes
-        .as_deref()
-        .and_then(|bytes| ResourceArchive::parse(bytes).ok())
-        .map(|archive| load_effect_sprites(&archive))
-        .unwrap_or_default();
-    let mut decal_names = collect_decal_names(definitions);
+impl EffectArtScene {
+    /// Loads authored effect sprites, material decals and snow art when present.
+    ///
+    /// Synthetic data roots without the retail effect archives receive an empty
+    /// scene so non-corpus fixtures continue to assemble unchanged.
+    #[must_use]
+    pub(crate) fn load(root: &DataRoot, definitions: Option<&GameplayDefinitions>) -> Self {
+        let sprite_bytes = root.read_relative(SPRITE_ARCHIVE_PATH).ok();
+        let texture_bytes = root.read_relative(EFFECT_TEXTURE_ARCHIVE_PATH).ok();
+        let sprites = sprite_bytes
+            .as_deref()
+            .and_then(|bytes| ResourceArchive::parse(bytes).ok())
+            .map(|archive| load_effect_sprites(&archive))
+            .unwrap_or_default();
+        let mut decal_names = collect_decal_names(definitions);
 
-    decal_names.sort();
-    decal_names.dedup();
+        decal_names.sort();
+        decal_names.dedup();
 
-    let texture_archive = texture_bytes
-        .as_deref()
-        .and_then(|bytes| ResourceArchive::parse(bytes).ok());
-    let decals = texture_archive
-        .as_ref()
-        .map(|archive| {
-            decal_names
-                .iter()
-                .filter_map(|name| decode_effect_texture(archive, name))
-                .collect()
-        })
-        .unwrap_or_default();
-    let snow = texture_archive
-        .as_ref()
-        .and_then(|archive| decode_effect_texture(archive, SNOW_TEXTURE_NAME));
+        let texture_archive = texture_bytes
+            .as_deref()
+            .and_then(|bytes| ResourceArchive::parse(bytes).ok());
+        let decals = texture_archive
+            .as_ref()
+            .map(|archive| {
+                decal_names
+                    .iter()
+                    .filter_map(|name| decode_effect_texture(archive, name))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let snow = texture_archive
+            .as_ref()
+            .and_then(|archive| decode_effect_texture(archive, SNOW_TEXTURE_NAME));
 
-    EffectArtScene {
-        sprites,
-        decals,
-        snow,
+        Self {
+            sprites,
+            decals,
+            snow,
+        }
     }
 }
 
@@ -336,7 +335,7 @@ fn decode_effect_texture_bytes(
         LoopTexture::parse(bytes).map_err(|error| WorldError::from_loop(logical, &error))?;
 
     if let LoopTexture::Texture { .. } = parsed {
-        return decode_loop_texture(bytes, name, logical, TextureSampler::sprite());
+        return SceneTexture::from_loop(bytes, name, logical, TextureSampler::sprite());
     }
 
     let LoopTexture::Legacy { texture } = parsed else {
@@ -347,7 +346,7 @@ fn decode_effect_texture_bytes(
         ));
     };
 
-    crate::texture::scene_texture_from_data(texture.data(), name, logical, TextureSampler::sprite())
+    SceneTexture::from_data(texture.data(), name, logical, TextureSampler::sprite())
 }
 
 /// Mission magic objects, gameplay definitions and effect art for one world.
@@ -362,16 +361,18 @@ pub(crate) struct WorldExtras {
     pub(crate) effect_art: crate::EffectArtScene,
 }
 
-/// Loads magic-object, gameplay-definition and effect-art data for one world.
-pub(crate) fn load_world_extras(root: &DataRoot) -> Result<WorldExtras, WorldError> {
-    let magic = igix_mission::load_magic_object_config(root)
-        .map_err(|error| WorldError::from_mission(&error))?;
-    let gameplay_definitions = igix_gameplay::definitions::load_gameplay_definitions(root).ok();
-    let effect_art = crate::effect_art::load_effect_art(root, gameplay_definitions.as_ref());
+impl WorldExtras {
+    /// Loads magic-object, gameplay-definition and effect-art data for one world.
+    pub(crate) fn load(root: &DataRoot) -> Result<Self, WorldError> {
+        let magic = igix_mission::MagicObjectDefinition::load_config(root)
+            .map_err(|error| WorldError::from_mission(&error))?;
+        let gameplay_definitions = igix_gameplay::definitions::GameplayDefinitions::load(root).ok();
+        let effect_art = EffectArtScene::load(root, gameplay_definitions.as_ref());
 
-    Ok(WorldExtras {
-        magic,
-        gameplay_definitions,
-        effect_art,
-    })
+        Ok(Self {
+            magic,
+            gameplay_definitions,
+            effect_art,
+        })
+    }
 }

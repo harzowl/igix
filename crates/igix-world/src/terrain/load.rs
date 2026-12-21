@@ -2,14 +2,15 @@
 
 use igix_assets::{ResourceStore, SharedBytes};
 use igix_core::{RawPosition, RenderPosition};
+use igix_formats_loop::LoopTexture;
 use igix_formats_terrain::{
     BitmapGrid, HeightGrid, TerrainControlTree, TerrainGeometry, TerrainLightmaps,
 };
 use igix_mission::MissionData;
 
 use crate::error::WorldError;
-use crate::material::TerrainPassStates;
-use crate::texture::{Rgba8, SceneTexture, decode_terrain_atlas};
+use crate::material::{MaterialDrawState, TerrainPassStates};
+use crate::texture::{Rgba8, SceneTexture};
 
 use super::source::{GeometryBlockData, TerrainSourceParts};
 use super::{
@@ -121,38 +122,74 @@ struct AssembleOutput {
     load: TerrainLoad,
 }
 
-/// Loads and assembles all static terrain files for one mission level.
-pub(crate) fn load_terrain(
-    mission: &MissionData,
-    store: &ResourceStore,
-    level_path: &str,
-    origin_raw: RawPosition,
-    spawn_position: RenderPosition,
-    palette: &[Rgba8],
-) -> Result<TerrainLoad, WorldError> {
-    let files = read_terrain_files(store, level_path)?;
-    let Some(parsed) = parse_terrain(&files)? else {
-        return Ok(empty_terrain());
+impl TerrainLoad {
+    /// Loads and assembles all static terrain files for one mission level.
+    pub(crate) fn load(
+        mission: &MissionData,
+        store: &ResourceStore,
+        level_path: &str,
+        origin_raw: RawPosition,
+        spawn_position: RenderPosition,
+        palette: &[Rgba8],
+    ) -> Result<Self, WorldError> {
+        let files = read_terrain_files(store, level_path)?;
+        let Some(parsed) = parse_terrain(&files)? else {
+            return Ok(empty_terrain());
+        };
+
+        if parsed.textures.is_empty() {
+            let input = format!("{}/terrain.tex", files.directory);
+
+            return Err(WorldError::terrain(
+                &input,
+                "terrain atlas has no texture blocks",
+            ));
+        }
+
+        AssembleOutput::build(
+            mission,
+            &parsed,
+            &files,
+            palette,
+            origin_raw,
+            spawn_position,
+        )
+        .map(|output| output.load)
+    }
+}
+
+/// Decodes every block of a LOOP v9 terrain atlas into clamped RGB textures.
+fn decode_terrain_atlas(
+    bytes: &[u8],
+    logical_input: &str,
+) -> Result<Vec<SceneTexture>, WorldError> {
+    let parsed =
+        LoopTexture::parse(bytes).map_err(|error| WorldError::from_loop(logical_input, &error))?;
+
+    let LoopTexture::Terrain { atlas } = parsed else {
+        return Err(WorldError::format(
+            logical_input,
+            Some(0),
+            "terrain texture collection is not LOOP version 9",
+        ));
     };
+    let sampler = MaterialDrawState::terrain_base().sampler;
+    let mut textures = Vec::with_capacity(atlas.blocks().len());
 
-    if parsed.textures.is_empty() {
-        let input = format!("{}/terrain.tex", files.directory);
+    for block in atlas.blocks() {
+        let data = block.data();
+        let pixels = data.decode_pixels();
 
-        return Err(WorldError::terrain(
-            &input,
-            "terrain atlas has no texture blocks",
+        textures.push(SceneTexture::without_alpha(
+            format!("terrain/texture_{}", block.index()),
+            u32::from(data.width()),
+            u32::from(data.height()),
+            pixels,
+            sampler,
         ));
     }
 
-    AssembleOutput::build(
-        mission,
-        &parsed,
-        &files,
-        palette,
-        origin_raw,
-        spawn_position,
-    )
-    .map(|output| output.load)
+    Ok(textures)
 }
 
 /// Returns an empty terrain scene for levels whose control table is unusable.
@@ -314,15 +351,15 @@ impl AssembleOutput {
         origin_raw: RawPosition,
         spawn_position: RenderPosition,
     ) -> Result<Self, WorldError> {
-        let material_setup = materials::build_materials(
+        let material_setup = materials::MaterialSetup::build(
             mission,
             &parsed.bitmaps,
             parsed.heights.as_ref(),
             parsed.textures.len(),
         )?;
-        let lightmap_setup = lightmaps::build_lightmaps(mission, &parsed.lightmaps, palette)?;
-        let discard_placements = discards::build_discards(mission)?;
-        let control = control::build_cells(&parsed.tree, &parsed.geometry, origin_raw)?;
+        let lightmap_setup = lightmaps::LightmapSetup::build(mission, &parsed.lightmaps, palette)?;
+        let discard_placements = discards::TerrainDiscardPlacement::build_all(mission)?;
+        let control = control::ControlBuild::build(&parsed.tree, &parsed.geometry, origin_raw)?;
         let blocks: Vec<GeometryBlockData> = parsed
             .geometry
             .blocks()

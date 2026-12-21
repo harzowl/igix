@@ -115,43 +115,55 @@ impl DataValue {
             _ => None,
         }
     }
+
+    /// Extracts one required data value from an argument slice with diagnostics.
+    pub(crate) fn required_arg<'a>(
+        values: &'a [DataValue],
+        index: usize,
+        input: &str,
+        offset: usize,
+        context: &str,
+    ) -> Result<&'a DataValue, GameplayError> {
+        values.get(index).ok_or_else(|| {
+            GameplayError::at(
+                crate::error::GameplayErrorKind::MalformedCallback,
+                input,
+                offset,
+                format!("{context} missing argument {index}"),
+            )
+        })
+    }
 }
 
-/// Builds one invalid-value error for a gameplay callback field.
-pub(crate) fn invalid_value(
-    input: &str,
-    offset: usize,
-    context: &str,
-    expected: &str,
-    actual: &DataValue,
-) -> GameplayError {
-    GameplayError::at(
-        crate::error::GameplayErrorKind::InvalidValue,
-        input,
-        offset,
-        format!(
-            "{context}: expected {expected}, found {}",
-            actual.kind_name()
-        ),
-    )
-}
+impl GameplayError {
+    /// Builds one invalid-value error for a gameplay callback field.
+    pub(crate) fn invalid_value(
+        input: &str,
+        offset: usize,
+        context: &str,
+        expected: &str,
+        actual: &DataValue,
+    ) -> Self {
+        Self::at(
+            crate::error::GameplayErrorKind::InvalidValue,
+            input,
+            offset,
+            format!(
+                "{context}: expected {expected}, found {}",
+                actual.kind_name()
+            ),
+        )
+    }
 
-/// Extracts one required data value from an argument slice with diagnostics.
-pub(crate) fn required_arg<'a>(
-    values: &'a [DataValue],
-    index: usize,
-    input: &str,
-    offset: usize,
-    context: &str,
-) -> Result<&'a DataValue, GameplayError> {
-    values.get(index).ok_or_else(|| {
-        GameplayError::at(
+    /// Builds one malformed-callback error for an invalid argument count.
+    pub(crate) fn malformed(input: &str, offset: usize, reason: impl Into<String>) -> Self {
+        Self::at(
             crate::error::GameplayErrorKind::MalformedCallback,
             input,
             offset,
-            format!("{context} missing argument {index}"),
+            reason,
         )
-    })
+    }
 }
 
 /// Reads one required string argument at an index.
@@ -162,11 +174,13 @@ pub(crate) fn arg_text(
     offset: usize,
     context: &str,
 ) -> Result<String, GameplayError> {
-    let value = required_arg(values, index, input, offset, context)?;
+    let value = DataValue::required_arg(values, index, input, offset, context)?;
 
     match value {
         DataValue::Text { value } => Ok(value.clone()),
-        other => Err(invalid_value(input, offset, context, "string", other)),
+        other => Err(GameplayError::invalid_value(
+            input, offset, context, "string", other,
+        )),
     }
 }
 
@@ -178,11 +192,11 @@ pub(crate) fn arg_int(
     offset: usize,
     context: &str,
 ) -> Result<i32, GameplayError> {
-    let value = required_arg(values, index, input, offset, context)?;
+    let value = DataValue::required_arg(values, index, input, offset, context)?;
 
     value
         .as_i32()
-        .ok_or_else(|| invalid_value(input, offset, context, "integer", value))
+        .ok_or_else(|| GameplayError::invalid_value(input, offset, context, "integer", value))
 }
 
 /// Reads one required finite float argument at an index.
@@ -193,11 +207,11 @@ pub(crate) fn arg_float(
     offset: usize,
     context: &str,
 ) -> Result<f32, GameplayError> {
-    let value = required_arg(values, index, input, offset, context)?;
+    let value = DataValue::required_arg(values, index, input, offset, context)?;
 
     value
         .as_f32()
-        .ok_or_else(|| invalid_value(input, offset, context, "finite number", value))
+        .ok_or_else(|| GameplayError::invalid_value(input, offset, context, "finite number", value))
 }
 
 /// Reads one required boolean argument at an index.
@@ -208,12 +222,12 @@ pub(crate) fn arg_bool(
     offset: usize,
     context: &str,
 ) -> Result<bool, GameplayError> {
-    let value = required_arg(values, index, input, offset, context)?;
+    let value = DataValue::required_arg(values, index, input, offset, context)?;
 
     match value {
         DataValue::Bool { value } => Ok(*value),
         DataValue::Int { value } if *value == 0 || *value == 1 => Ok(*value == 1),
-        other => Err(invalid_value(
+        other => Err(GameplayError::invalid_value(
             input,
             offset,
             context,
@@ -241,14 +255,4 @@ pub(crate) fn arg_byte(
             format!("{context}: byte {value} is outside 0..=255"),
         )
     })
-}
-
-/// Builds one malformed-callback error for an invalid argument count.
-pub(crate) fn malformed(input: &str, offset: usize, reason: impl Into<String>) -> GameplayError {
-    GameplayError::at(
-        crate::error::GameplayErrorKind::MalformedCallback,
-        input,
-        offset,
-        reason,
-    )
 }

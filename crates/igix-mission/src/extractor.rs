@@ -244,90 +244,92 @@ impl MissionData {
     }
 }
 
-/// Extracts the unique `DefineMission` manifest from recorded calls.
-pub fn extract_manifest(calls: &[RecordedCall]) -> Result<MissionManifest, MissionError> {
-    let mut manifest = None;
+impl MissionManifest {
+    /// Extracts the unique `DefineMission` manifest from recorded calls.
+    pub fn extract(calls: &[RecordedCall]) -> Result<Self, MissionError> {
+        let mut manifest = None;
 
-    for call in calls {
-        if call.name != "DefineMission" {
-            continue;
+        for call in calls {
+            if call.name != "DefineMission" {
+                continue;
+            }
+
+            let parsed = Self::parse_define(call)?;
+
+            if manifest.is_some() {
+                return Err(MissionError::at(
+                    MissionErrorKind::DuplicateMissionDefinition,
+                    &call.script,
+                    call.pc,
+                    "second DefineMission callback recorded",
+                ));
+            }
+
+            manifest = Some(parsed);
         }
 
-        let parsed = parse_define_mission(call)?;
+        manifest.ok_or_else(|| {
+            MissionError::without_offset(
+                MissionErrorKind::MissingMissionDefinition,
+                "bootstrap",
+                "no DefineMission callback recorded",
+            )
+        })
+    }
 
-        if manifest.is_some() {
+    /// Parses one `DefineMission` callback with its confirmed and pending fields.
+    pub(crate) fn parse_define(call: &RecordedCall) -> Result<Self, MissionError> {
+        if call.arguments.len() != 11 {
             return Err(MissionError::at(
-                MissionErrorKind::DuplicateMissionDefinition,
+                MissionErrorKind::MalformedCallback,
                 &call.script,
                 call.pc,
-                "second DefineMission callback recorded",
+                format!(
+                    "DefineMission expects 11 arguments, found {}",
+                    call.arguments.len()
+                ),
             ));
         }
 
-        manifest = Some(parsed);
-    }
-
-    manifest.ok_or_else(|| {
-        MissionError::without_offset(
-            MissionErrorKind::MissingMissionDefinition,
-            "bootstrap",
-            "no DefineMission callback recorded",
-        )
-    })
-}
-
-/// Parses one `DefineMission` callback with its confirmed and pending fields.
-pub(crate) fn parse_define_mission(call: &RecordedCall) -> Result<MissionManifest, MissionError> {
-    if call.arguments.len() != 11 {
-        return Err(MissionError::at(
-            MissionErrorKind::MalformedCallback,
+        let arguments = &call.arguments;
+        let mission_id = value_int(&arguments[0], &call.script, call.pc, "DefineMission.id")?;
+        let name_key = value_string(&arguments[1], &call.script, call.pc, "DefineMission.name")?;
+        let description_key = value_string(
+            &arguments[2],
             &call.script,
             call.pc,
-            format!(
-                "DefineMission expects 11 arguments, found {}",
-                call.arguments.len()
-            ),
-        ));
+            "DefineMission.description",
+        )?;
+        let next_mission_id = match &arguments[4] {
+            Value::Identifier { name }
+                if name.eq_ignore_ascii_case("MISSION_NEXT_MISSION_UNDEFINED") =>
+            {
+                -1
+            }
+            value => value_int(value, &call.script, call.pc, "DefineMission.nextId")?,
+        };
+        let paths = parse_manifest_paths(call, arguments)?;
+        let picture_resource = value_string(
+            &arguments[10],
+            &call.script,
+            call.pc,
+            "DefineMission.picture",
+        )?;
+
+        Ok(Self {
+            mission_id,
+            name_key,
+            description_key,
+            next_mission_id,
+            level_resource_path: paths.level_resource_path,
+            common_resource_path: paths.common_resource_path,
+            picture_resource,
+            pending_field_empty_string: arguments[3].clone(),
+            pending_field_duplicate_level_path: arguments[7].clone(),
+            pending_field_location_directory: arguments[8].clone(),
+            pending_field_level_directory: arguments[9].clone(),
+        })
     }
-
-    let arguments = &call.arguments;
-    let mission_id = value_int(&arguments[0], &call.script, call.pc, "DefineMission.id")?;
-    let name_key = value_string(&arguments[1], &call.script, call.pc, "DefineMission.name")?;
-    let description_key = value_string(
-        &arguments[2],
-        &call.script,
-        call.pc,
-        "DefineMission.description",
-    )?;
-    let next_mission_id = match &arguments[4] {
-        Value::Identifier { name }
-            if name.eq_ignore_ascii_case("MISSION_NEXT_MISSION_UNDEFINED") =>
-        {
-            -1
-        }
-        value => value_int(value, &call.script, call.pc, "DefineMission.nextId")?,
-    };
-    let paths = parse_manifest_paths(call, arguments)?;
-    let picture_resource = value_string(
-        &arguments[10],
-        &call.script,
-        call.pc,
-        "DefineMission.picture",
-    )?;
-
-    Ok(MissionManifest {
-        mission_id,
-        name_key,
-        description_key,
-        next_mission_id,
-        level_resource_path: paths.level_resource_path,
-        common_resource_path: paths.common_resource_path,
-        picture_resource,
-        pending_field_empty_string: arguments[3].clone(),
-        pending_field_duplicate_level_path: arguments[7].clone(),
-        pending_field_location_directory: arguments[8].clone(),
-        pending_field_level_directory: arguments[9].clone(),
-    })
 }
 
 /// Validated level and common resource paths from DefineMission.

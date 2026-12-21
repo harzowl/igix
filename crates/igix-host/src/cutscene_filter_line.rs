@@ -40,12 +40,19 @@ pub(crate) struct LineTableState {
     pub(crate) spacing: f32,
 }
 
-/// Creates the reference camera-filter PRNG after its startup seed draw.
-pub(crate) fn camera_filter_random() -> PseudoRandomState {
-    let mut random = PseudoRandomState::seeded(CAMERA_FILTER_SEED);
-    let _seed_scale = random.next_unit();
+/// Extension constructor for the reference camera-filter PRNG.
+pub(crate) trait CameraFilterRandom {
+    /// Creates the reference camera-filter PRNG after its startup seed draw.
+    fn camera_filter() -> Self;
+}
 
-    random
+impl CameraFilterRandom for PseudoRandomState {
+    fn camera_filter() -> Self {
+        let mut random = Self::seeded(CAMERA_FILTER_SEED);
+        let _seed_scale = random.next_unit();
+
+        random
+    }
 }
 
 /// Builds the fixed-size streak lookup image for one physical display height.
@@ -130,49 +137,51 @@ fn line_parameters(noise: f32) -> Option<LineParameters> {
     })
 }
 
-/// Generates one full frame of reference line-filter streak entries.
-pub(crate) fn build_line_table(
-    noise: f32,
-    display_width: f32,
-    display_height: f32,
-    random: &mut PseudoRandomState,
-    image: &mut Image,
-) -> LineTableState {
-    let Some(parameters) = line_parameters(noise) else {
-        return LineTableState {
-            rows: 0,
-            alpha: 0.0,
-            spacing: 1.0,
+impl LineTableState {
+    /// Generates one full frame of reference line-filter streak entries.
+    pub(crate) fn build(
+        noise: f32,
+        display_width: f32,
+        display_height: f32,
+        random: &mut PseudoRandomState,
+        image: &mut Image,
+    ) -> Self {
+        let Some(parameters) = line_parameters(noise) else {
+            return Self {
+                rows: 0,
+                alpha: 0.0,
+                spacing: 1.0,
+            };
         };
-    };
-    let spacing = parameters.spacing;
-    let streak_count = parameters.streak_count;
-    let alpha_byte = parameters.alpha_byte;
+        let spacing = parameters.spacing;
+        let streak_count = parameters.streak_count;
+        let alpha_byte = parameters.alpha_byte;
 
-    if display_width <= 0.0 || display_height <= 0.0 {
-        return LineTableState::default();
-    }
+        if display_width <= 0.0 || display_height <= 0.0 {
+            return Self::default();
+        }
 
-    let Some(data) = image.data.as_mut() else {
-        return LineTableState::default();
-    };
-    let max_rows = image.texture_descriptor.size.height;
-    let mut rows = 0_u32;
-    let mut y = 0.0_f64;
-    let mut next_y = y + spacing;
+        let Some(data) = image.data.as_mut() else {
+            return Self::default();
+        };
+        let max_rows = image.texture_descriptor.size.height;
+        let mut rows = 0_u32;
+        let mut y = 0.0_f64;
+        let mut next_y = y + spacing;
 
-    while next_y <= f64::from(display_height) && rows < max_rows {
-        write_streak_row(data, rows, streak_count, display_width, random);
+        while next_y <= f64::from(display_height) && rows < max_rows {
+            write_streak_row(data, rows, streak_count, display_width, random);
 
-        rows += 1;
-        y = next_y;
-        next_y = y + spacing;
-    }
+            rows += 1;
+            y = next_y;
+            next_y = y + spacing;
+        }
 
-    LineTableState {
-        rows,
-        alpha: f32::from(alpha_byte) / 255.0,
-        spacing: spacing as f32,
+        Self {
+            rows,
+            alpha: f32::from(alpha_byte) / 255.0,
+            spacing: spacing as f32,
+        }
     }
 }
 

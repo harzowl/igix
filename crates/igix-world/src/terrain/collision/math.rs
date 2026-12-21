@@ -3,60 +3,13 @@
 use igix_core::RawPosition;
 
 use crate::geometry::SceneDirection;
-use crate::raw_math::{RawVector, cross, dot, from_position, length, subtract};
+use crate::raw_math::RawVector;
 
 /// Wall-normal vertical threshold matching retail collision filtering.
 const WALL_NORMAL_LIMIT: f32 = 0.1;
 
 /// Segment-triangle determinant tolerance in raw project units.
 const INTERSECTION_EPSILON: f64 = 1.0e-9;
-
-/// Intersects one raw segment against one raw triangle.
-pub(super) fn intersect_raw_triangle(
-    start: RawPosition,
-    end: RawPosition,
-    first: RawPosition,
-    second: RawPosition,
-    third: RawPosition,
-) -> Option<RayTriangleHit> {
-    let direction = raw_sub(end, start);
-    let edge1 = raw_sub(second, first);
-    let edge2 = raw_sub(third, first);
-    let perpendicular = cross(direction, edge2);
-    let determinant = dot(edge1, perpendicular);
-
-    if determinant.abs() < INTERSECTION_EPSILON {
-        return None;
-    }
-
-    let inverse = 1.0 / determinant;
-    let distance = raw_sub(start, first);
-    let u = dot(distance, perpendicular) * inverse;
-
-    if !(-INTERSECTION_EPSILON..=1.0 + INTERSECTION_EPSILON).contains(&u) {
-        return None;
-    }
-
-    let side = cross(distance, edge1);
-    let v = dot(direction, side) * inverse;
-
-    if v < -INTERSECTION_EPSILON || u + v > 1.0 + INTERSECTION_EPSILON {
-        return None;
-    }
-
-    let parameter = dot(edge2, side) * inverse;
-
-    if !(-INTERSECTION_EPSILON..=1.0 + INTERSECTION_EPSILON).contains(&parameter) {
-        return None;
-    }
-
-    let normal = cross(edge1, edge2);
-
-    Some(RayTriangleHit {
-        parameter: parameter.clamp(0.0, 1.0),
-        normal,
-    })
-}
 
 /// Raw-space intersection parameter and surface normal for one triangle hit.
 #[derive(Debug, Clone, Copy)]
@@ -68,9 +21,60 @@ pub(super) struct RayTriangleHit {
     pub(super) normal: RawVector,
 }
 
+impl RayTriangleHit {
+    /// Intersects one raw segment against one raw triangle.
+    pub(super) fn intersect(
+        start: RawPosition,
+        end: RawPosition,
+        first: RawPosition,
+        second: RawPosition,
+        third: RawPosition,
+    ) -> Option<Self> {
+        let ray_vector = raw_sub(end, start);
+        let first_edge = raw_sub(second, first);
+        let second_edge = raw_sub(third, first);
+        let side_normal = ray_vector.cross(second_edge);
+        let denominator = first_edge.dot(side_normal);
+
+        if denominator.abs() < INTERSECTION_EPSILON {
+            return None;
+        }
+
+        let reciprocal = 1.0 / denominator;
+        let offset = raw_sub(start, first);
+        let barycentric_u = offset.dot(side_normal) * reciprocal;
+
+        if !(-INTERSECTION_EPSILON..=1.0 + INTERSECTION_EPSILON).contains(&barycentric_u) {
+            return None;
+        }
+
+        let side = offset.cross(first_edge);
+        let barycentric_v = ray_vector.dot(side) * reciprocal;
+
+        if barycentric_v < -INTERSECTION_EPSILON
+            || barycentric_u + barycentric_v > 1.0 + INTERSECTION_EPSILON
+        {
+            return None;
+        }
+
+        let parameter = second_edge.dot(side) * reciprocal;
+
+        if !(-INTERSECTION_EPSILON..=1.0 + INTERSECTION_EPSILON).contains(&parameter) {
+            return None;
+        }
+
+        let normal = first_edge.cross(second_edge);
+
+        Some(Self {
+            parameter: parameter.clamp(0.0, 1.0),
+            normal,
+        })
+    }
+}
+
 /// Subtracts two raw positions.
 fn raw_sub(left: RawPosition, right: RawPosition) -> RawVector {
-    subtract(from_position(left), from_position(right))
+    RawVector::from_position(left).subtract(RawVector::from_position(right))
 }
 
 /// Linearly interpolates one raw position along a segment parameter.
@@ -82,43 +86,45 @@ pub(super) fn lerp_raw(start: RawPosition, end: RawPosition, parameter: f64) -> 
     }
 }
 
-/// Converts one raw z-up normal to an engine-space normal with wall filtering.
-pub(super) fn convert_normal(raw: RawVector, wall_only: bool) -> Option<SceneDirection> {
-    let magnitude = length(raw);
+impl SceneDirection {
+    /// Converts one raw z-up normal to an engine-space normal with wall filtering.
+    pub(super) fn from_raw_normal(raw: RawVector, wall_only: bool) -> Option<Self> {
+        let magnitude = raw.length();
 
-    if magnitude <= f64::EPSILON {
-        return None;
+        if magnitude <= f64::EPSILON {
+            return None;
+        }
+
+        let mut normal = Self {
+            x: (raw.x / magnitude) as f32,
+            y: (raw.z / magnitude) as f32,
+            z: (-raw.y / magnitude) as f32,
+        };
+
+        if !wall_only {
+            return Some(normal);
+        }
+
+        if normal.y < 0.0 {
+            normal.x = -normal.x;
+            normal.y = -normal.y;
+            normal.z = -normal.z;
+        }
+
+        if normal.y >= WALL_NORMAL_LIMIT {
+            return None;
+        }
+
+        let horizontal_length = normal.x.hypot(normal.z);
+
+        if horizontal_length <= f32::EPSILON {
+            return None;
+        }
+
+        normal.y = 0.0;
+        normal.x /= horizontal_length;
+        normal.z /= horizontal_length;
+
+        Some(normal)
     }
-
-    let mut normal = SceneDirection {
-        x: (raw.x / magnitude) as f32,
-        y: (raw.z / magnitude) as f32,
-        z: (-raw.y / magnitude) as f32,
-    };
-
-    if !wall_only {
-        return Some(normal);
-    }
-
-    if normal.y < 0.0 {
-        normal.x = -normal.x;
-        normal.y = -normal.y;
-        normal.z = -normal.z;
-    }
-
-    if normal.y >= WALL_NORMAL_LIMIT {
-        return None;
-    }
-
-    let horizontal_length = normal.x.hypot(normal.z);
-
-    if horizontal_length <= f32::EPSILON {
-        return None;
-    }
-
-    normal.y = 0.0;
-    normal.x /= horizontal_length;
-    normal.z /= horizontal_length;
-
-    Some(normal)
 }

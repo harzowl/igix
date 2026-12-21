@@ -102,7 +102,7 @@ impl CutsceneFilterUniform {
         height: f32,
         animation: &CutsceneFilterAnimation,
     ) -> Self {
-        let mode = filter_mode_value(pose.filter_mode);
+        let mode = pose.filter_mode.filter_mode_value();
         let (extra_alpha, extra_count, line_spacing) = match pose.filter_mode {
             CutsceneFilterMode::Band | CutsceneFilterMode::BandUpdate => (
                 animation.noise_offset(),
@@ -143,13 +143,20 @@ impl CutsceneFilterUniform {
     }
 }
 
-/// Maps one authored QVM filter mode onto the shader mode code.
-pub(crate) fn filter_mode_value(mode: CutsceneFilterMode) -> f32 {
-    match mode {
-        CutsceneFilterMode::None => MODE_HIDDEN,
-        CutsceneFilterMode::Line => MODE_LINE,
-        CutsceneFilterMode::Band | CutsceneFilterMode::BandUpdate => MODE_BAND,
-        CutsceneFilterMode::Handicam => MODE_HANDICAM,
+/// Host-local shader encoding adapter for authored cutscene filter modes.
+pub(crate) trait CutsceneFilterModeValue {
+    /// Maps the authored QVM filter mode onto the numeric shader mode code.
+    fn filter_mode_value(self) -> f32;
+}
+
+impl CutsceneFilterModeValue for CutsceneFilterMode {
+    fn filter_mode_value(self) -> f32 {
+        match self {
+            Self::None => MODE_HIDDEN,
+            Self::Line => MODE_LINE,
+            Self::Band | Self::BandUpdate => MODE_BAND,
+            Self::Handicam => MODE_HANDICAM,
+        }
     }
 }
 

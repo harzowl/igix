@@ -27,45 +27,8 @@ enum DiscardRelation {
     Contained,
 }
 
-/// Walks the shared control DAG from the camera and emits one disjoint LOD cut.
-pub(crate) fn build_render_cells(
-    tree: &TerrainControlTree<'_>,
-    blocks: &[GeometryBlockData],
-    discards: &[TerrainDiscardPlacement],
-    origin_raw: RawPosition,
-    camera_raw: RawPosition,
-    grid_size: i32,
-) -> Result<Vec<TerrainCell>, WorldError> {
-    let camera_raw = RawPosition {
-        x: round_raw(camera_raw.x),
-        y: round_raw(camera_raw.y),
-        z: round_raw(camera_raw.z),
-    };
-    let mut cut = RenderCut {
-        tree,
-        blocks,
-        discards,
-        origin_raw,
-        camera_raw,
-        grid_size: i64::from(grid_size.max(1)),
-        render_cells: Vec::new(),
-        visits: 0,
-    };
-    let root = WalkFrame {
-        index: 1,
-        parent: None,
-        level: 0,
-        orientation: 0,
-        center_raw: RawPosition::ZERO,
-    };
-
-    cut.walk(root)?;
-
-    Ok(cut.render_cells)
-}
-
 /// Mutable camera-distance walk state for one terrain LOD cut.
-struct RenderCut<'a, 'b> {
+pub(crate) struct RenderCut<'a, 'b> {
     /// Shared control tree being walked.
     tree: &'a TerrainControlTree<'b>,
 
@@ -91,7 +54,49 @@ struct RenderCut<'a, 'b> {
     visits: usize,
 }
 
-impl RenderCut<'_, '_> {
+impl<'a, 'b> RenderCut<'a, 'b> {
+    /// Prepares a camera-distance walk state for one terrain LOD cut.
+    pub(crate) fn new(
+        tree: &'a TerrainControlTree<'b>,
+        blocks: &'a [GeometryBlockData],
+        discards: &'a [TerrainDiscardPlacement],
+        origin_raw: RawPosition,
+        camera_raw: RawPosition,
+        grid_size: i32,
+    ) -> Self {
+        let camera_raw = RawPosition {
+            x: round_raw(camera_raw.x),
+            y: round_raw(camera_raw.y),
+            z: round_raw(camera_raw.z),
+        };
+
+        Self {
+            tree,
+            blocks,
+            discards,
+            origin_raw,
+            camera_raw,
+            grid_size: i64::from(grid_size.max(1)),
+            render_cells: Vec::new(),
+            visits: 0,
+        }
+    }
+
+    /// Walks the shared control DAG from the camera and emits one disjoint LOD cut.
+    pub(crate) fn cut_cells(&mut self) -> Result<Vec<TerrainCell>, WorldError> {
+        let root = WalkFrame {
+            index: 1,
+            parent: None,
+            level: 0,
+            orientation: 0,
+            center_raw: RawPosition::ZERO,
+        };
+
+        self.walk(root)?;
+
+        Ok(std::mem::take(&mut self.render_cells))
+    }
+
     /// Walks one spatial control cell and emits its terminal descendants.
     fn walk(&mut self, frame: WalkFrame) -> Result<(), WorldError> {
         let record = self.tree.cell(frame.index).ok_or_else(|| {

@@ -3,7 +3,7 @@
 use igix_mission::{ColorRgb, FieldType, ObjectPosition, OrientationAngles};
 
 use crate::error::{GameplayError, GameplayErrorKind};
-use crate::value::{DataValue, invalid_value};
+use crate::value::DataValue;
 
 use super::types::{GameplayField, GameplayFieldValue};
 
@@ -12,23 +12,25 @@ pub(crate) fn field_width(type_name: &str) -> usize {
     igix_mission::declared_type_width(type_name)
 }
 
-/// Projects one declared field and validates its flattened values.
-pub(crate) fn project_field(
-    name: &str,
-    type_name: &str,
-    raw: &[igix_qvm::Value],
-    script: &str,
-    pc: usize,
-) -> Result<GameplayField, GameplayError> {
-    let raw_values: Vec<DataValue> = raw.iter().map(DataValue::from_qvm).collect();
-    let value = convert_field(type_name, &raw_values, name, script, pc)?;
+impl GameplayField {
+    /// Projects one declared field and validates its flattened values.
+    pub(crate) fn project(
+        name: &str,
+        type_name: &str,
+        raw: &[igix_qvm::Value],
+        script: &str,
+        pc: usize,
+    ) -> Result<Self, GameplayError> {
+        let raw_values: Vec<DataValue> = raw.iter().map(DataValue::from_qvm).collect();
+        let value = convert_field(type_name, &raw_values, name, script, pc)?;
 
-    Ok(GameplayField {
-        name: name.to_owned(),
-        type_name: type_name.to_owned(),
-        raw_values,
-        value,
-    })
+        Ok(Self {
+            name: name.to_owned(),
+            type_name: type_name.to_owned(),
+            raw_values,
+            value,
+        })
+    }
 }
 
 /// Converts already validated raw values according to a declared type name.
@@ -152,7 +154,7 @@ fn convert_expression(
         Some(DataValue::Text { value }) => Ok(GameplayFieldValue::Expression {
             source: value.clone(),
         }),
-        Some(other) => Err(invalid_value(
+        Some(other) => Err(GameplayError::invalid_value(
             script,
             pc,
             context,
@@ -176,7 +178,7 @@ fn convert_bool(
         Some(DataValue::Float { value }) if value.is_finite() => Ok(GameplayFieldValue::Bool {
             value: *value != 0.0,
         }),
-        Some(other) => Err(invalid_value(
+        Some(other) => Err(GameplayError::invalid_value(
             flag_source,
             flag_pc,
             flag_label,
@@ -197,7 +199,7 @@ fn convert_int(
     match int_raw {
         Some(DataValue::Int { value }) => Ok(GameplayFieldValue::Int { value: *value }),
         Some(DataValue::Symbol { name }) => Ok(GameplayFieldValue::Symbol { name: name.clone() }),
-        Some(other) => Err(invalid_value(
+        Some(other) => Err(GameplayError::invalid_value(
             int_source,
             int_pc,
             int_label,
@@ -221,7 +223,7 @@ fn convert_float(
             .as_f32()
             .map(|value| GameplayFieldValue::Float { value })
             .ok_or_else(|| {
-                invalid_value(
+                GameplayError::invalid_value(
                     number_source,
                     number_pc,
                     number_label,
@@ -244,7 +246,7 @@ fn convert_text(
         Some(DataValue::Text { value }) => Ok(GameplayFieldValue::Text {
             value: value.clone(),
         }),
-        Some(other) => Err(invalid_value(
+        Some(other) => Err(GameplayError::invalid_value(
             text_source,
             text_pc,
             text_label,
@@ -282,7 +284,7 @@ fn number_at(
 
     value
         .as_f32()
-        .ok_or_else(|| invalid_value(script, pc, context, "finite number", value))
+        .ok_or_else(|| GameplayError::invalid_value(script, pc, context, "finite number", value))
 }
 
 /// Builds one missing-field error.

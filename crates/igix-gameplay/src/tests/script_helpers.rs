@@ -1,6 +1,6 @@
 //! Shared synthetic script callback helpers for gameplay unit tests.
 
-use crate::definitions::{DefinitionRuntime, run_script_bytes};
+use crate::definitions::{DefinitionRuntime, DefinitionRuntimeBindings};
 use crate::error::GameplayError;
 use crate::tests::fixtures::{FixtureArg, ScriptCall, build_script};
 
@@ -17,5 +17,5 @@ pub(crate) fn run_calls(
 ) -> Result<(), GameplayError> {
     let bytes = build_script(calls);
 
-    run_script_bytes(runtime, logical, &bytes)
+    runtime.run_script_bytes(logical, &bytes)
 }

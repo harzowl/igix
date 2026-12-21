@@ -120,34 +120,36 @@ pub struct LightingScene {
     pub terrain_palette: Vec<Rgba8>,
 }
 
-/// Builds static lighting state from typed mission lighting records.
-pub(crate) fn build_lighting(mission: &MissionData) -> LightingScene {
-    let global_keyframe = earliest_global_keyframe(mission);
-    let dir_keyframe = earliest_dirlight_keyframe(mission);
-    let categories = global_categories(global_keyframe);
-    let global_light = mission.global_lights.first().map(map_global_light);
-    let dirlight = build_directional_light(mission.dir_lights.first(), dir_keyframe);
-    let palette = build_palette(&categories.terrain, &dirlight);
+impl LightingScene {
+    /// Builds static lighting state from typed mission lighting records.
+    pub(crate) fn build(mission: &MissionData) -> Self {
+        let global_keyframe = earliest_global_keyframe(mission);
+        let dir_keyframe = earliest_dirlight_keyframe(mission);
+        let categories = global_categories(global_keyframe);
+        let global_light = mission.global_lights.first().map(map_global_light);
+        let dirlight = build_directional_light(mission.dir_lights.first(), dir_keyframe);
+        let palette = build_palette(&categories.terrain, &dirlight);
 
-    LightingScene {
-        terrain: categories.terrain,
-        object_category_one: categories.object_category_one,
-        object_category_two: categories.object_category_two,
-        object_category_three: categories.object_category_three,
-        object_category_four: categories.object_category_four,
-        global_light,
-        dirlight,
-        sky_colour: global_keyframe
-            .map(|record| map_color(record.sky_colour))
-            .unwrap_or(SceneColor::new(0.0, 0.0, 0.0)),
-        water_ambient: global_keyframe
-            .map(|record| map_color(record.water_ambient))
-            .unwrap_or(SceneColor::new(0.0, 0.0, 0.0)),
-        water_colour: global_keyframe
-            .map(|record| map_color(record.water_colour))
-            .unwrap_or(SceneColor::new(0.0, 0.0, 0.0)),
-        global_keyframe_time: global_keyframe.map_or(0.0, |record| record.time),
-        terrain_palette: palette,
+        Self {
+            terrain: categories.terrain,
+            object_category_one: categories.object_category_one,
+            object_category_two: categories.object_category_two,
+            object_category_three: categories.object_category_three,
+            object_category_four: categories.object_category_four,
+            global_light,
+            dirlight,
+            sky_colour: global_keyframe
+                .map(|record| map_color(record.sky_colour))
+                .unwrap_or(SceneColor::new(0.0, 0.0, 0.0)),
+            water_ambient: global_keyframe
+                .map(|record| map_color(record.water_ambient))
+                .unwrap_or(SceneColor::new(0.0, 0.0, 0.0)),
+            water_colour: global_keyframe
+                .map(|record| map_color(record.water_colour))
+                .unwrap_or(SceneColor::new(0.0, 0.0, 0.0)),
+            global_keyframe_time: global_keyframe.map_or(0.0, |record| record.time),
+            terrain_palette: palette,
+        }
     }
 }
 

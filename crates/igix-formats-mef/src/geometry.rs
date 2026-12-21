@@ -47,37 +47,40 @@ impl GeometryReader<'_> {
     }
 }
 
-/// Parses MESH version, format and count fields from its borrowed payload.
-pub(crate) fn parse_mesh_header<'a>(chunk: &MefChunk<'a>) -> Result<MeshHeader<'a>, MefError> {
-    let payload = chunk.payload();
-    let base = chunk.payload_offset();
+impl<'a> MeshHeader<'a> {
+    /// Parses MESH version, format and count fields from its borrowed payload.
+    pub(crate) fn parse(chunk: &MefChunk<'a>) -> Result<Self, MefError> {
+        let payload = chunk.payload();
+        let base = chunk.payload_offset();
 
-    if payload.len() < MESH_MIN_SIZE {
-        return Err(MefError::new(MefErrorKind::InvalidMeshHeader, base));
+        if payload.len() < MESH_MIN_SIZE {
+            return Err(MefError::new(MefErrorKind::InvalidMeshHeader, base));
+        }
+
+        let version_bits = read_u32_le(payload, 0)
+            .ok_or_else(|| MefError::new(MefErrorKind::InvalidMeshHeader, base))?;
+
+        if version_bits != MESH_VERSION_BITS {
+            return Err(MefError::new(MefErrorKind::InvalidMeshHeader, base));
+        }
+
+        let format_code = mesh_word(payload, base, MESH_FORMAT_OFFSET)?;
+        let format = MefFormat::from_code(format_code).ok_or_else(|| {
+            MefError::new(MefErrorKind::UnsupportedFormat, base + MESH_FORMAT_OFFSET)
+        })?;
+        let triangle_count = mesh_word(payload, base, MESH_TRIANGLE_COUNT_OFFSET)?;
+        let vertex_count = mesh_word(payload, base, MESH_VERTEX_COUNT_OFFSET)?;
+        let geometry_size = mesh_word(payload, base, MESH_GEOMETRY_SIZE_OFFSET)?;
+
+        Ok(Self::new(
+            payload,
+            f32::from_bits(version_bits),
+            format,
+            triangle_count,
+            vertex_count,
+            geometry_size,
+        ))
     }
-
-    let version_bits = read_u32_le(payload, 0)
-        .ok_or_else(|| MefError::new(MefErrorKind::InvalidMeshHeader, base))?;
-
-    if version_bits != MESH_VERSION_BITS {
-        return Err(MefError::new(MefErrorKind::InvalidMeshHeader, base));
-    }
-
-    let format_code = mesh_word(payload, base, MESH_FORMAT_OFFSET)?;
-    let format = MefFormat::from_code(format_code)
-        .ok_or_else(|| MefError::new(MefErrorKind::UnsupportedFormat, base + MESH_FORMAT_OFFSET))?;
-    let triangle_count = mesh_word(payload, base, MESH_TRIANGLE_COUNT_OFFSET)?;
-    let vertex_count = mesh_word(payload, base, MESH_VERTEX_COUNT_OFFSET)?;
-    let geometry_size = mesh_word(payload, base, MESH_GEOMETRY_SIZE_OFFSET)?;
-
-    Ok(MeshHeader::new(
-        payload,
-        f32::from_bits(version_bits),
-        format,
-        triangle_count,
-        vertex_count,
-        geometry_size,
-    ))
 }
 
 /// Reads one MESH count word with the header error category.
@@ -86,32 +89,31 @@ fn mesh_word(payload: &[u8], base: usize, offset: usize) -> Result<u32, MefError
         .ok_or_else(|| MefError::new(MefErrorKind::InvalidMeshHeader, base + offset))
 }
 
-/// Parses format-specific RD3D length and count words.
-pub(crate) fn parse_geometry_counts<'a>(
-    chunk: &MefChunk<'a>,
-    format: MefFormat,
-) -> Result<GeometryCounts<'a>, MefError> {
-    let payload = chunk.payload();
-    let base = chunk.payload_offset();
-    let expected_len = match format {
-        MefFormat::Format0 => RD3D_FORMAT0_SIZE,
-        MefFormat::Format1 | MefFormat::Format3 => RD3D_EXTENDED_SIZE,
-    };
+impl<'a> GeometryCounts<'a> {
+    /// Parses format-specific RD3D length and count words.
+    pub(crate) fn parse(chunk: &MefChunk<'a>, format: MefFormat) -> Result<Self, MefError> {
+        let payload = chunk.payload();
+        let base = chunk.payload_offset();
+        let expected_len = match format {
+            MefFormat::Format0 => RD3D_FORMAT0_SIZE,
+            MefFormat::Format1 | MefFormat::Format3 => RD3D_EXTENDED_SIZE,
+        };
 
-    if payload.len() != expected_len {
-        return Err(MefError::new(MefErrorKind::InvalidGeometryHeader, base));
-    }
+        if payload.len() != expected_len {
+            return Err(MefError::new(MefErrorKind::InvalidGeometryHeader, base));
+        }
 
-    let reader = GeometryReader { payload, base };
+        let reader = GeometryReader { payload, base };
 
-    if reader.word(0)? != 4 {
-        return Err(MefError::new(MefErrorKind::InvalidGeometryHeader, base));
-    }
+        if reader.word(0)? != 4 {
+            return Err(MefError::new(MefErrorKind::InvalidGeometryHeader, base));
+        }
 
-    match format {
-        MefFormat::Format0 => parse_rigid_counts(&reader, 4, 8, 12),
-        MefFormat::Format1 => parse_format_one_counts(&reader),
-        MefFormat::Format3 => parse_rigid_counts(&reader, 8, 12, 16),
+        match format {
+            MefFormat::Format0 => parse_rigid_counts(&reader, 4, 8, 12),
+            MefFormat::Format1 => parse_format_one_counts(&reader),
+            MefFormat::Format3 => parse_rigid_counts(&reader, 8, 12, 16),
+        }
     }
 }
 
@@ -163,39 +165,41 @@ fn parse_format_one_counts<'a>(
     ))
 }
 
-/// Checks MESH and RD3D triangle and vertex totals agree.
-pub(crate) fn validate_counts(
-    mesh: &MeshHeader<'_>,
-    counts: &GeometryCounts<'_>,
-    offset: usize,
-) -> Result<(), MefError> {
-    if mesh.triangle_count() != counts.triangle_count()
-        || mesh.vertex_count() != counts.total_vertex_count()
-    {
-        return Err(MefError::invalid_counts(offset));
+impl MeshHeader<'_> {
+    /// Checks MESH and RD3D triangle and vertex totals agree.
+    pub(crate) fn validate_counts(
+        &self,
+        counts: &GeometryCounts<'_>,
+        offset: usize,
+    ) -> Result<(), MefError> {
+        if self.triangle_count() != counts.triangle_count()
+            || self.vertex_count() != counts.total_vertex_count()
+        {
+            return Err(MefError::invalid_counts(offset));
+        }
+
+        Ok(())
     }
 
-    Ok(())
-}
+    /// Verifies MESH geometry size equals VRTX plus REND plus RD3D payload bytes.
+    pub(crate) fn validate_geometry_size(
+        &self,
+        vrtx: &MefChunk<'_>,
+        rend: &MefChunk<'_>,
+        rd3d: &MefChunk<'_>,
+        offset: usize,
+    ) -> Result<(), MefError> {
+        let actual = vrtx
+            .payload()
+            .len()
+            .checked_add(rend.payload().len())
+            .and_then(|sum| sum.checked_add(rd3d.payload().len()))
+            .ok_or_else(|| MefError::new(MefErrorKind::InvalidGeometrySize, offset))?;
 
-/// Verifies MESH geometry size equals VRTX plus REND plus RD3D payload bytes.
-pub(crate) fn validate_geometry_size(
-    mesh: &MeshHeader<'_>,
-    vrtx: &MefChunk<'_>,
-    rend: &MefChunk<'_>,
-    rd3d: &MefChunk<'_>,
-    offset: usize,
-) -> Result<(), MefError> {
-    let actual = vrtx
-        .payload()
-        .len()
-        .checked_add(rend.payload().len())
-        .and_then(|sum| sum.checked_add(rd3d.payload().len()))
-        .ok_or_else(|| MefError::new(MefErrorKind::InvalidGeometrySize, offset))?;
+        if actual != self.geometry_size() as usize {
+            return Err(MefError::new(MefErrorKind::InvalidGeometrySize, offset));
+        }
 
-    if actual != mesh.geometry_size() as usize {
-        return Err(MefError::new(MefErrorKind::InvalidGeometrySize, offset));
+        Ok(())
     }
-
-    Ok(())
 }

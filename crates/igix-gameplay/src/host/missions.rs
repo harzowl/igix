@@ -1,12 +1,12 @@
 //! Manifest next-mission chaining for the integrated gameplay session.
 
 use igix_core::MissionPath;
-use igix_mission::load_mission;
+use igix_mission::MissionData;
 
 use super::GameplaySession;
 use super::pickups;
 use super::player_combat::PlayerCombat;
-use super::setup::{find_mission_path, initialize_mission, mission_spawn};
+use super::setup::{MissionSetup, MissionSpawn, find_mission_path};
 use crate::definitions::load_mission_sound_definitions;
 use crate::error::GameplayError;
 use crate::flow::MissionFlowOutcome;
@@ -53,16 +53,16 @@ impl GameplaySession {
                 error.to_string(),
             )
         })?;
-        let mission = load_mission(&self.root, &next_path)
+        let mission = MissionData::load(&self.root, &next_path)
             .map_err(|error| GameplayError::from_mission(&error))?;
         let player_combat = PlayerCombat::from_definitions(&self.definitions, &mission)?;
-        let pickups = pickups::build_mission_pickups(&mission, &self.definitions)?;
+        let pickups = pickups::PickupState::build_all(&mission, &self.definitions)?;
         let mission_sounds =
             load_mission_sound_definitions(&self.root, &mission.manifest.level_resource_path)?;
-        let spawn = mission_spawn(&mission);
+        let spawn = MissionSpawn::from_mission(&mission);
         let spawn_position = spawn.position;
         let spawn_yaw = spawn.yaw;
-        let setup = initialize_mission(
+        let setup = MissionSetup::initialize(
             &self.root,
             next_path.as_str(),
             &mission,

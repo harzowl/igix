@@ -8,7 +8,6 @@ use igix_mission::MagicObjectDefinition;
 use crate::error::WorldError;
 use crate::model::{ModelAttachment, ModelMesh, ModelPlacement, PlacementKind};
 
-use super::placement::placement_local_bounds;
 use super::{ModelTables, MtpCatalog};
 use crate::static_objects::usable_model;
 
@@ -182,8 +181,8 @@ fn build_attachment_placement(
     let transform = parent
         .transform
         .compose(attachment.translation, attachment.rotation);
-    let lighting = crate::model::unbaked_placement_lighting();
-    let local_bounds = placement_local_bounds(mesh);
+    let lighting = crate::model::UnbakedPlacementLighting::empty();
+    let local_bounds = mesh.local_bounds();
     let render_bounds = transform.transform_bounds(&local_bounds);
 
     ModelPlacement {

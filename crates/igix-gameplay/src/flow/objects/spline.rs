@@ -5,7 +5,7 @@ use igix_mission::{
     OrientationAngles, SplineObjRecord, SplineObjWaypointRecord, clamped_segment_samples,
 };
 
-use crate::coords::object_position_raw;
+use crate::coords::ObjectPositionExt;
 
 /// Maximum sampled positions emitted for one authored spline segment.
 const MAX_SEGMENT_SAMPLES: usize = 20;
@@ -69,7 +69,7 @@ impl SplinePath {
         waypoints: &[&SplineObjWaypointRecord],
     ) -> Option<Self> {
         let first = waypoints.first()?;
-        let first_position = object_position_raw(first.position);
+        let first_position = first.position.object_position_raw();
         let first_orientation = first.orientation;
         let mut samples = vec![PathSample {
             position: first_position,
@@ -182,8 +182,8 @@ fn append_segment_samples(
     current: &SplineObjWaypointRecord,
     start_distance: f64,
 ) {
-    let start = object_position_raw(previous.position);
-    let end = object_position_raw(current.position);
+    let start = previous.position.object_position_raw();
+    let end = current.position.object_position_raw();
     let chord = subtract(end, start);
     let chord_length = length(chord);
     let count = clamped_segment_samples(spline, current, MAX_SEGMENT_SAMPLES);

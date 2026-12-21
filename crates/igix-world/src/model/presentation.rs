@@ -8,59 +8,60 @@ use super::load::ModelTables;
 use super::{ModelPlacement, MtpCatalog, PresentationObjectPlacement, placement};
 use crate::error::{WorldError, WorldErrorKind};
 
-/// Builds selectable model variant placements for presentation object tasks.
-pub(super) fn add_presentation_variants(
-    tables: &mut ModelTables,
-    mission: &MissionData,
-    catalog: &MtpCatalog,
-    store: &ResourceStore,
-    origin_engine: EnginePosition,
-) -> Result<(), WorldError> {
-    for group in crate::static_objects::collect_presentation_variants(mission) {
-        let Some(initial) = initial_placement(&tables.load.placements, &group).cloned() else {
-            continue;
-        };
-        let mut variants = vec![initial.clone()];
-
-        for model_name in group.models {
-            if model_name.eq_ignore_ascii_case(&initial.model_name) {
+impl ModelTables {
+    /// Builds selectable model variant placements for presentation object tasks.
+    pub(super) fn add_presentation_variants(
+        &mut self,
+        mission: &MissionData,
+        catalog: &MtpCatalog,
+        store: &ResourceStore,
+        origin_engine: EnginePosition,
+    ) -> Result<(), WorldError> {
+        for group in crate::static_objects::PresentationVariantGroup::collect(mission) {
+            let Some(initial) = initial_placement(&self.load.placements, &group).cloned() else {
                 continue;
+            };
+            let mut variants = vec![initial.clone()];
+
+            for model_name in group.models {
+                if model_name.eq_ignore_ascii_case(&initial.model_name) {
+                    continue;
+                }
+
+                let Some(mesh_index) = optional_variant_mesh(self, &model_name, catalog, store)?
+                else {
+                    continue;
+                };
+                let entry = placement::PendingPlacement {
+                    kind: group.kind,
+                    raw_task_index: group.raw_task_index,
+                    model_instance_index: initial.model_instance_index,
+                    position: group.position,
+                    orientation: group.orientation,
+                    model_name,
+                };
+                let variant = ModelPlacement::from_pending(
+                    entry,
+                    mesh_index,
+                    &self.load.models[mesh_index],
+                    origin_engine,
+                );
+
+                variants.push(variant);
             }
 
-            let Some(mesh_index) = optional_variant_mesh(tables, &model_name, catalog, store)?
-            else {
-                continue;
-            };
-            let entry = placement::PendingPlacement {
-                kind: group.kind,
-                raw_task_index: group.raw_task_index,
-                model_instance_index: initial.model_instance_index,
-                position: group.position,
-                orientation: group.orientation,
-                model_name,
-            };
-            let variant = placement::build_placement(
-                entry,
-                mesh_index,
-                &tables.load.models[mesh_index],
-                origin_engine,
-            );
-
-            variants.push(variant);
+            if variants.len() > 1 {
+                self.load
+                    .presentation_objects
+                    .push(PresentationObjectPlacement {
+                        raw_task_index: group.raw_task_index,
+                        variants,
+                    });
+            }
         }
 
-        if variants.len() > 1 {
-            tables
-                .load
-                .presentation_objects
-                .push(PresentationObjectPlacement {
-                    raw_task_index: group.raw_task_index,
-                    variants,
-                });
-        }
+        Ok(())
     }
-
-    Ok(())
 }
 
 /// Finds the matching initial placement for one presentation variant group.

@@ -1,6 +1,6 @@
 //! Synthetic tests for remaining native script families and task catalogs.
 
-use igix_mission::{load_magic_object_script, load_task_script};
+use igix_mission::{MagicObjectDefinition, ScriptTaskCatalog};
 
 use crate::definitions::definition_runtime;
 use crate::tests::fixtures::{
@@ -286,15 +286,15 @@ fn generic_task_and_magic_scripts_load_through_native_bindings() {
         ("magicobj/editormagicobj.qvm", magic_script),
     ]);
 
-    let tasks = load_task_script(&root, "lod.qvm").expect("task catalog");
+    let tasks = ScriptTaskCatalog::load(&root, "lod.qvm").expect("task catalog");
 
     assert_eq!(tasks.declarations.len(), 1);
     assert_eq!(tasks.raw_tasks.len(), 1);
     assert_eq!(tasks.raw_tasks[0].task_id, 12);
     assert_eq!(tasks.raw_tasks[0].type_name, "LevelTimer");
 
-    let magic =
-        load_magic_object_script(&root, "magicobj/editormagicobj.qvm").expect("magic script");
+    let magic = MagicObjectDefinition::load_script(&root, "magicobj/editormagicobj.qvm")
+        .expect("magic script");
 
     assert_eq!(magic.len(), 1);
     assert_eq!(magic[0].part_name, "400_17_1");

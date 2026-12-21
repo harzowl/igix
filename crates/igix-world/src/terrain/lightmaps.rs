@@ -7,7 +7,7 @@ use igix_mission::{MissionData, TerrainLightMapTask};
 use crate::error::WorldError;
 use crate::material::TextureSampler;
 use crate::terrain::TerrainLightmapPlacement;
-use crate::texture::{Rgba8, SceneTexture, build_lightmap_texture};
+use crate::texture::{Rgba8, SceneTexture};
 
 /// Lightmap placements and decoded chunk textures used by terrain meshes.
 pub(crate) struct LightmapSetup {
@@ -18,29 +18,31 @@ pub(crate) struct LightmapSetup {
     pub textures: Vec<SceneTexture>,
 }
 
-/// Builds lightmap placements and textures from one `.lmp` sequence.
-pub(crate) fn build_lightmaps(
-    mission: &MissionData,
-    lightmaps: &TerrainLightmaps<'_>,
-    palette: &[Rgba8],
-) -> Result<LightmapSetup, WorldError> {
-    let sampler = TextureSampler::terrain();
-    let mut textures = Vec::with_capacity(lightmaps.chunks().len());
+impl LightmapSetup {
+    /// Builds lightmap placements and textures from one `.lmp` sequence.
+    pub(crate) fn build(
+        mission: &MissionData,
+        lightmaps: &TerrainLightmaps<'_>,
+        palette: &[Rgba8],
+    ) -> Result<Self, WorldError> {
+        let sampler = TextureSampler::terrain();
+        let mut textures = Vec::with_capacity(lightmaps.chunks().len());
 
-    for (index, chunk) in lightmaps.chunks().iter().enumerate() {
-        textures.push(build_lightmap_texture(index, chunk, palette, sampler)?);
+        for (index, chunk) in lightmaps.chunks().iter().enumerate() {
+            textures.push(SceneTexture::from_lightmap(index, chunk, palette, sampler)?);
+        }
+
+        let mut placements = Vec::with_capacity(mission.terrain_light_maps.len());
+
+        for (task_index, task) in mission.terrain_light_maps.iter().enumerate() {
+            placements.push(build_placement(task_index, task, lightmaps)?);
+        }
+
+        Ok(Self {
+            placements,
+            textures,
+        })
     }
-
-    let mut placements = Vec::with_capacity(mission.terrain_light_maps.len());
-
-    for (task_index, task) in mission.terrain_light_maps.iter().enumerate() {
-        placements.push(build_placement(task_index, task, lightmaps)?);
-    }
-
-    Ok(LightmapSetup {
-        placements,
-        textures,
-    })
 }
 
 /// Validates and snaps one typed terrain lightmap task into placement form.
@@ -81,7 +83,8 @@ fn build_placement(
 
     super::validate_finite_position(task.position, "terrain/lightmap")?;
 
-    let snapped = snap_and_center(task.position.x, task.position.y, task.position.z, level);
+    let snapped =
+        SnappedCell::snap_and_center(task.position.x, task.position.y, task.position.z, level);
     let shift = (23 - i32::from(level)) as u32;
     let world_uv_scale = (1.0_f32 / (1_u64 << shift) as f32) / 256.0;
     let texel_offset = 0.5 / density as f32;
@@ -121,57 +124,66 @@ pub(super) struct SnappedCell {
     pub(super) center_raw: RawPosition,
 }
 
-/// Computes snapped origin and centered cell bounds for one terrain cell task.
-pub(super) fn snap_and_center(x: f32, y: f32, z: f32, level: u8) -> SnappedCell {
-    let cell_size = 1_i64 << (30 - u32::from(level));
-    let mask = -(cell_size * 2);
-    let snap = |value: f32| -> i64 {
-        let rounded = if value >= 0.0 {
-            (f64::from(value) + 0.5) as i64
-        } else {
-            (f64::from(value) - 0.5) as i64
+impl SnappedCell {
+    /// Computes snapped origin and centered cell bounds for one terrain cell task.
+    pub(super) fn snap_and_center(x: f32, y: f32, z: f32, level: u8) -> Self {
+        let cell_size = 1_i64 << (30 - u32::from(level));
+        let mask = -(cell_size * 2);
+        let snap = |value: f32| -> i64 {
+            let rounded = if value >= 0.0 {
+                (f64::from(value) + 0.5) as i64
+            } else {
+                (f64::from(value) - 0.5) as i64
+            };
+
+            rounded & mask
         };
+        let snapped_x = snap(x);
+        let snapped_y = snap(y);
+        let snapped_z = snap(z);
 
-        rounded & mask
-    };
-    let snapped_x = snap(x);
-    let snapped_y = snap(y);
-    let snapped_z = snap(z);
-
-    SnappedCell {
-        origin_raw: RawPosition {
-            x: snapped_x as f64,
-            y: snapped_y as f64,
-            z: snapped_z as f64,
-        },
-        center_raw: RawPosition {
-            x: (snapped_x + cell_size) as f64,
-            y: (snapped_y + cell_size) as f64,
-            z: (snapped_z + cell_size) as f64,
-        },
+        Self {
+            origin_raw: RawPosition {
+                x: snapped_x as f64,
+                y: snapped_y as f64,
+                z: snapped_z as f64,
+            },
+            center_raw: RawPosition {
+                x: (snapped_x + cell_size) as f64,
+                y: (snapped_y + cell_size) as f64,
+                z: (snapped_z + cell_size) as f64,
+            },
+        }
     }
 }
 
-/// Finds the highest-level lightmap placement whose snapped cell covers a point.
-pub(crate) fn find_covering_placement(
-    placements: &[TerrainLightmapPlacement],
-    center_raw: RawPosition,
-) -> Option<&TerrainLightmapPlacement> {
-    let mut selected: Option<&TerrainLightmapPlacement> = None;
+impl TerrainLightmapPlacement {
+    /// Finds the highest-level lightmap placement whose snapped cell covers a point.
+    pub(crate) fn find_covering(placements: &[Self], center_raw: RawPosition) -> Option<&Self> {
+        let mut chosen: Option<&Self> = None;
 
-    for placement in placements {
-        let half = (1_u64 << (30 - u32::from(placement.level))) as f64;
-        let inside = (center_raw.x - placement.center_raw.x).abs() <= half
-            && (center_raw.y - placement.center_raw.y).abs() <= half;
+        for candidate in placements {
+            let extent = (1_u64 << (30 - u32::from(candidate.level))) as f64;
+            let covers = (center_raw.x - candidate.center_raw.x).abs() <= extent
+                && (center_raw.y - candidate.center_raw.y).abs() <= extent;
 
-        if !inside {
-            continue;
+            if !covers {
+                continue;
+            }
+
+            chosen = choose_covering(chosen, candidate);
         }
 
-        selected = choose_covering(selected, placement);
+        chosen
     }
 
-    selected
+    /// Computes lightmap UV coordinates for one raw world position.
+    pub(crate) fn lightmap_uv(&self, raw_x: f64, raw_y: f64) -> crate::texture::TextureCoordinate {
+        crate::texture::TextureCoordinate {
+            u: ((raw_x - self.origin_raw.x) as f32) * self.world_uv_scale + self.texel_offset,
+            v: ((raw_y - self.origin_raw.y) as f32) * self.world_uv_scale + self.texel_offset,
+        }
+    }
 }
 
 /// Chooses the more detailed or lower-index covering lightmap placement.
@@ -192,18 +204,4 @@ fn choose_covering<'a>(
     }
 
     Some(current)
-}
-
-/// Computes lightmap UV coordinates for one raw world position.
-pub(crate) fn lightmap_uv(
-    placement: &TerrainLightmapPlacement,
-    raw_x: f64,
-    raw_y: f64,
-) -> crate::texture::TextureCoordinate {
-    crate::texture::TextureCoordinate {
-        u: ((raw_x - placement.origin_raw.x) as f32) * placement.world_uv_scale
-            + placement.texel_offset,
-        v: ((raw_y - placement.origin_raw.y) as f32) * placement.world_uv_scale
-            + placement.texel_offset,
-    }
 }

@@ -168,7 +168,7 @@ impl CollisionWorld {
 
     /// Adds one triangle batch and computes its spatial bounds.
     pub fn add_triangles(&mut self, triangles: Vec<CollisionTriangle>) {
-        let Some(volume) = query::bounded_volume(triangles) else {
+        let Some(volume) = CollisionVolume::bounded(triangles) else {
             return;
         };
 
@@ -191,7 +191,7 @@ impl CollisionWorld {
         let mut world = Self::new();
 
         for collision in boxes {
-            world.add_triangles(query::box_triangles(*collision));
+            world.add_triangles(collision.triangles());
         }
 
         world
@@ -211,7 +211,7 @@ impl CollisionWorld {
     /// Returns the closest surface hit along one world-space segment.
     #[must_use]
     pub fn segment_hit(&self, start: WorldVector, end: WorldVector) -> Option<SurfaceHit> {
-        let mut best = query::nearest_hit(&self.volumes, start, end, false);
+        let mut best = SurfaceHit::nearest(&self.volumes, start, end, false);
 
         if let Some(terrain) = &self.terrain
             && let Some(hit) = terrain.segment_hit(start, end, false)
@@ -241,7 +241,7 @@ impl CollisionWorld {
         start: WorldVector,
         end: WorldVector,
     ) -> Option<SurfaceHit> {
-        let mut best = query::nearest_hit(&self.volumes, start, end, true);
+        let mut best = SurfaceHit::nearest(&self.volumes, start, end, true);
 
         if let Some(terrain) = &self.terrain
             && let Some(hit) = terrain.segment_hit(start, end, true)
@@ -254,34 +254,36 @@ impl CollisionWorld {
     }
 }
 
-/// Resolves a full player motion delta using the retail three-height wall sweep.
-pub(crate) fn resolve_human_motion(
-    start: WorldVector,
-    end: WorldVector,
-    crouched: bool,
-    grounded: bool,
-    world: &CollisionWorld,
-) -> MotionResult {
-    let heights = if crouched {
-        &CROUCHED_SAMPLE_HEIGHTS[..]
-    } else {
-        &STANDING_SAMPLE_HEIGHTS[..]
-    };
-    let first_sample = usize::from(grounded);
-    let mut end = end;
-    let mut corrections = 0_usize;
+impl MotionResult {
+    /// Resolves a full player motion delta using the retail three-height wall sweep.
+    pub(crate) fn resolve(
+        start: WorldVector,
+        end: WorldVector,
+        crouched: bool,
+        grounded: bool,
+        world: &CollisionWorld,
+    ) -> Self {
+        let heights = if crouched {
+            &CROUCHED_SAMPLE_HEIGHTS[..]
+        } else {
+            &STANDING_SAMPLE_HEIGHTS[..]
+        };
+        let first_sample = usize::from(grounded);
+        let mut end = end;
+        let mut corrections = 0_usize;
 
-    while let Some(hit) = nearest_wall_hit(world, start, end, heights, first_sample) {
-        end = project_off_wall(start, end, hit);
-        corrections += 1;
+        while let Some(hit) = nearest_wall_hit(world, start, end, heights, first_sample) {
+            end = project_off_wall(start, end, hit);
+            corrections += 1;
 
-        if corrections > MAX_WALL_CORRECTIONS {
-            end = start;
-            break;
+            if corrections > MAX_WALL_CORRECTIONS {
+                end = start;
+                break;
+            }
         }
-    }
 
-    MotionResult { position: end }
+        Self { position: end }
+    }
 }
 
 /// Finds the nearest wall hit among the swept height samples.
@@ -334,30 +336,28 @@ fn project_off_wall(start: WorldVector, end: WorldVector, mut hit: SurfaceHit) -
         .offset_by(hit.normal.scale(SKIN_DISTANCE))
 }
 
-/// Probes the highest ground surface below and slightly above the feet.
-pub(crate) fn probe_ground(
-    position: WorldVector,
-    crouched: bool,
-    world: &CollisionWorld,
-) -> GroundProbe {
-    let bias = if crouched {
-        CROUCHED_GROUND_BIAS
-    } else {
-        STANDING_GROUND_BIAS
-    };
-    let start = WorldVector::new(position.x, position.y + bias, position.z);
-    let end = WorldVector::new(position.x, position.y - GROUND_PROBE_LENGTH, position.z);
-    let hit = world.segment_hit(start, end);
+impl GroundProbe {
+    /// Probes the highest ground surface below and slightly above the feet.
+    pub(crate) fn probe(position: WorldVector, crouched: bool, world: &CollisionWorld) -> Self {
+        let bias = if crouched {
+            CROUCHED_GROUND_BIAS
+        } else {
+            STANDING_GROUND_BIAS
+        };
+        let start = WorldVector::new(position.x, position.y + bias, position.z);
+        let end = WorldVector::new(position.x, position.y - GROUND_PROBE_LENGTH, position.z);
+        let hit = world.segment_hit(start, end);
 
-    if let Some(hit) = hit {
-        GroundProbe {
-            ground_y: Some(hit.point.y),
-            material: Some(hit.material),
-        }
-    } else {
-        GroundProbe {
-            ground_y: world.is_empty().then_some(0.0),
-            material: None,
+        if let Some(hit) = hit {
+            Self {
+                ground_y: Some(hit.point.y),
+                material: Some(hit.material),
+            }
+        } else {
+            Self {
+                ground_y: world.is_empty().then_some(0.0),
+                material: None,
+            }
         }
     }
 }

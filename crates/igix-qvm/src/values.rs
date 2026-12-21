@@ -28,49 +28,54 @@ pub(crate) fn is_literal_push(opcode: Opcode) -> bool {
     )
 }
 
-/// Decodes a literal push operand into its runtime value.
-pub(crate) fn pushed_value(
-    instruction: &Instruction<'_>,
-    script: &str,
-    pc: usize,
-) -> Result<Value, BootstrapError> {
-    if let Some(value) = small_push_value(instruction.opcode()) {
-        return Ok(value);
+impl Value {
+    /// Decodes a literal push operand into its runtime value.
+    pub(crate) fn pushed_value(
+        instruction: &Instruction<'_>,
+        script: &str,
+        pc: usize,
+    ) -> Result<Self, BootstrapError> {
+        if let Some(value) = small_push_value(instruction.opcode()) {
+            return Ok(value);
+        }
+
+        let value = match instruction.operand() {
+            Operand::Push { value } => Value::Int {
+                value: *value as i32,
+            },
+            Operand::PushByte { value } => Value::Int {
+                value: i32::from(*value),
+            },
+            Operand::PushWord { value } => Value::Int {
+                value: i32::from(*value),
+            },
+            Operand::PushFloat { value, .. } => Value::Float { value: *value },
+            Operand::PushAddress { value } => Value::Int {
+                value: *value as i32,
+            },
+            Operand::InlineString { text } | Operand::StringIndex { text, .. } => {
+                Value::String { text: text.clone() }
+            }
+            Operand::InlineIdentifier { text } | Operand::IdentifierIndex { text, .. } => {
+                Value::Identifier { name: text.clone() }
+            }
+            Operand::None
+            | Operand::Branch { .. }
+            | Operand::Call { .. }
+            | Operand::Block { .. } => {
+                return Err(BootstrapError::type_mismatch(
+                    script,
+                    Some(pc),
+                    format!(
+                        "opcode {} has no literal operand",
+                        instruction.opcode().name()
+                    ),
+                ));
+            }
+        };
+
+        Ok(value)
     }
-
-    let value = match instruction.operand() {
-        Operand::Push { value } => Value::Int {
-            value: *value as i32,
-        },
-        Operand::PushByte { value } => Value::Int {
-            value: i32::from(*value),
-        },
-        Operand::PushWord { value } => Value::Int {
-            value: i32::from(*value),
-        },
-        Operand::PushFloat { value, .. } => Value::Float { value: *value },
-        Operand::PushAddress { value } => Value::Int {
-            value: *value as i32,
-        },
-        Operand::InlineString { text } | Operand::StringIndex { text, .. } => {
-            Value::String { text: text.clone() }
-        }
-        Operand::InlineIdentifier { text } | Operand::IdentifierIndex { text, .. } => {
-            Value::Identifier { name: text.clone() }
-        }
-        Operand::None | Operand::Branch { .. } | Operand::Call { .. } | Operand::Block { .. } => {
-            return Err(BootstrapError::type_mismatch(
-                script,
-                Some(pc),
-                format!(
-                    "opcode {} has no literal operand",
-                    instruction.opcode().name()
-                ),
-            ));
-        }
-    };
-
-    Ok(value)
 }
 
 /// Maps operand-free small constant opcodes to their integer values.
@@ -99,26 +104,24 @@ pub(crate) fn branch_target(
     }
 }
 
-/// Extracts a callable name from a string or identifier symbol value.
-pub(crate) fn callable_name(
-    value: Value,
-    script: &str,
-    pc: usize,
-) -> Result<String, BootstrapError> {
-    match value {
-        Value::String { text } => Ok(text),
-        Value::Identifier { name } => Ok(name),
-        Value::Unit => Err(BootstrapError::new(
-            BootstrapErrorKind::UnitUsedAsValue,
-            script,
-            Some(pc),
-            "CALL target was a callback unit return",
-        )),
-        other => Err(BootstrapError::new(
-            BootstrapErrorKind::CallTargetNotCallable,
-            script,
-            Some(pc),
-            format!("CALL target has type {}", other.kind_name()),
-        )),
+impl Value {
+    /// Extracts a callable name from a string or identifier symbol value.
+    pub(crate) fn callable_name(self, script: &str, pc: usize) -> Result<String, BootstrapError> {
+        match self {
+            Value::String { text } => Ok(text),
+            Value::Identifier { name } => Ok(name),
+            Value::Unit => Err(BootstrapError::new(
+                BootstrapErrorKind::UnitUsedAsValue,
+                script,
+                Some(pc),
+                "CALL target was a callback unit return",
+            )),
+            other => Err(BootstrapError::new(
+                BootstrapErrorKind::CallTargetNotCallable,
+                script,
+                Some(pc),
+                format!("CALL target has type {}", other.kind_name()),
+            )),
+        }
     }
 }

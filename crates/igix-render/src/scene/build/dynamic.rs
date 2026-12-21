@@ -47,7 +47,7 @@ pub(super) fn collect_dynamic_placement(
     dynamic_meshes: &mut Vec<Mesh>,
     dynamic_placements: &mut Vec<DynamicPlacementPlan>,
 ) -> usize {
-    let geometry = collect_local_batches(placement, model, textures, dynamic_meshes);
+    let geometry = LocalBatchGeometry::collect(placement, model, textures, dynamic_meshes);
 
     dynamic_placements.push(DynamicPlacementPlan {
         placement_index,
@@ -61,44 +61,43 @@ pub(super) fn collect_dynamic_placement(
     geometry.triangle_count
 }
 
-/// Builds local-space material batches for one rigid placement variant.
-pub(super) fn collect_local_batches(
-    placement: &ModelPlacement,
-    model: &ModelMesh,
-    textures: &TextureTable,
-    dynamic_meshes: &mut Vec<Mesh>,
-) -> LocalBatchGeometry {
-    let local_center = model
-        .bounds
-        .map_or(Vec3::ZERO, |bounds| render_position_vec3(bounds.center()));
-    let local_radius = model.bounding_radius.max(0.01);
-    let mut batches = Vec::new();
-    let mut triangle_count = 0;
+impl LocalBatchGeometry {
+    /// Builds local-space material batches for one rigid placement variant.
+    pub(super) fn collect(
+        placement: &ModelPlacement,
+        model: &ModelMesh,
+        textures: &TextureTable,
+        dynamic_meshes: &mut Vec<Mesh>,
+    ) -> Self {
+        let local_center = model
+            .bounds
+            .map_or(Vec3::ZERO, |bounds| render_position_vec3(bounds.center()));
+        let local_radius = model.bounding_radius.max(0.01);
+        let mut batches = Vec::new();
+        let mut triangle_count = 0;
 
-    for (section_index, section) in model.sections.iter().enumerate() {
-        let Some(binding) = batch::prepare_section(placement, section, textures) else {
-            continue;
-        };
-        let batch_index = find_or_create_batch(&mut batches, binding.state, binding.lightmapped);
+        for (section_index, section) in model.sections.iter().enumerate() {
+            let Some(binding) = batch::SectionBinding::prepare(placement, section, textures) else {
+                continue;
+            };
+            let batch_index =
+                find_or_create_batch(&mut batches, binding.state, binding.lightmapped);
 
-        batch::append_section(
-            &mut batches[batch_index].builder,
-            placement,
-            section,
-            &binding,
-            false,
-        );
-        batches[batch_index].section_indices.push(section_index);
-        triangle_count += section.indices.len() / 3;
-    }
+            batches[batch_index]
+                .builder
+                .append_section(placement, section, &binding, false);
+            batches[batch_index].section_indices.push(section_index);
+            triangle_count += section.indices.len() / 3;
+        }
 
-    let plans = finish_batches(batches, dynamic_meshes);
+        let plans = finish_batches(batches, dynamic_meshes);
 
-    LocalBatchGeometry {
-        triangle_count,
-        local_center,
-        local_radius,
-        batches: plans,
+        Self {
+            triangle_count,
+            local_center,
+            local_radius,
+            batches: plans,
+        }
     }
 }
 

@@ -6,11 +6,11 @@ use igix_qvm::BootstrapError;
 
 use crate::error::{GameplayError, GameplayErrorKind};
 
-use super::reader::ArgumentReader;
-use super::script::{
-    DefinitionRuntime, ScriptCall, bind_frame_call, require_arity, require_min_arity,
+use super::{
+    reader::ArgumentReader,
+    script::{DefinitionRuntime, DefinitionRuntimeBindings, ScriptCall},
+    sound_types::{SoundBase, SoundDefinition, SoundDefinitionKind, SoundOffset},
 };
-use super::sound_types::{SoundBase, SoundDefinition, SoundDefinitionKind, SoundOffset};
 
 /// Ordered tree of sound definitions with declaration-order lookup.
 #[derive(Debug, Clone, PartialEq)]
@@ -82,25 +82,28 @@ impl SoundAccumulator {
     }
 }
 
-/// Registers native sound catalog callback bindings.
-pub(crate) fn register(runtime: &mut DefinitionRuntime) -> Result<(), BootstrapError> {
-    bind_frame_call(runtime, "DefineGroup", |runtime, frame, parent, call| {
-        attach_definition(runtime, frame, parent, parse_group(call)?)
-    })?;
-    bind_frame_call(runtime, "DefineSound", |runtime, frame, parent, call| {
-        attach_definition(runtime, frame, parent, parse_sound(call)?)
-    })?;
-    bind_frame_call(runtime, "DefineGraph", |runtime, frame, parent, call| {
-        attach_definition(runtime, frame, parent, parse_graph(call)?)
-    })?;
+/// Binds sound catalog definition callbacks onto a definition runtime.
+pub(crate) trait SoundDefinitionBindings {
+    /// Registers native sound catalog callback bindings.
+    fn register_sound_definitions(&mut self) -> Result<(), BootstrapError>;
+}
 
-    bind_frame_call(
-        runtime,
-        "DefineTriggerOnce",
-        |runtime, frame, parent, call| {
+impl SoundDefinitionBindings for DefinitionRuntime {
+    fn register_sound_definitions(&mut self) -> Result<(), BootstrapError> {
+        self.bind_frame_call("DefineGroup", |runtime, frame, parent, call| {
+            attach_definition(runtime, frame, parent, parse_group(call)?)
+        })?;
+        self.bind_frame_call("DefineSound", |runtime, frame, parent, call| {
+            attach_definition(runtime, frame, parent, parse_sound(call)?)
+        })?;
+        self.bind_frame_call("DefineGraph", |runtime, frame, parent, call| {
+            attach_definition(runtime, frame, parent, parse_graph(call)?)
+        })?;
+
+        self.bind_frame_call("DefineTriggerOnce", |runtime, frame, parent, call| {
             attach_definition(runtime, frame, parent, parse_trigger(call)?)
-        },
-    )
+        })
+    }
 }
 
 /// Attaches one parsed definition to its parent frame and declaration roots.
@@ -154,7 +157,7 @@ fn parse_group(call: &ScriptCall) -> Result<SoundDefinition, GameplayError> {
         .first()
         .and_then(crate::DataValue::as_text)
         .ok_or_else(|| {
-            crate::value::malformed(
+            GameplayError::malformed(
                 &call.script,
                 call.pc,
                 "DefineGroup expects a string name as its first argument",
@@ -208,7 +211,7 @@ fn read_sound_base(reader: &mut ArgumentReader<'_>) -> Result<SoundBase, Gamepla
 
 /// Parses one `DefineSound` callback with its 13 positional fields.
 fn parse_sound(call: &ScriptCall) -> Result<SoundDefinition, GameplayError> {
-    require_min_arity(call, 13, "DefineSound")?;
+    call.require_min_arity(13, "DefineSound")?;
 
     let mut reader = call.reader("DefineSound", 0);
     let head = read_sound_head(&mut reader)?;
@@ -234,7 +237,7 @@ fn parse_sound(call: &ScriptCall) -> Result<SoundDefinition, GameplayError> {
 
 /// Parses one `DefineGraph` callback with two 11-point curves.
 fn parse_graph(call: &ScriptCall) -> Result<SoundDefinition, GameplayError> {
-    require_arity(call, 34, "DefineGraph")?;
+    call.require_arity(34, "DefineGraph")?;
 
     let mut reader = call.reader("DefineGraph", 0);
     let head = read_sound_head(&mut reader)?;
@@ -262,7 +265,7 @@ fn parse_graph(call: &ScriptCall) -> Result<SoundDefinition, GameplayError> {
 
 /// Parses one `DefineTriggerOnce` callback with 15 positional fields.
 fn parse_trigger(call: &ScriptCall) -> Result<SoundDefinition, GameplayError> {
-    require_arity(call, 15, "DefineTriggerOnce")?;
+    call.require_arity(15, "DefineTriggerOnce")?;
 
     let mut reader = call.reader("DefineTriggerOnce", 0);
     let head = read_sound_head(&mut reader)?;

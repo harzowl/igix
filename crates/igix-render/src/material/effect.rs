@@ -2,6 +2,7 @@
 
 use bevy::math::Vec4;
 use bevy::render::render_resource::{BlendComponent, BlendFactor, BlendOperation, BlendState};
+use igix_mission::ColorRgb;
 
 use super::prelude::*;
 use crate::material::pipeline::set_pipeline_blend;
@@ -70,6 +71,22 @@ pub struct EffectTint {
 
     /// Opacity multiplier in 0..=1.
     pub alpha: f32,
+}
+
+impl EffectTint {
+    /// Builds one display-space tint from authored RGB colour and alpha.
+    ///
+    /// Every channel and the opacity multiplier are clamped to `0..=1` so
+    /// mixed authored values stay inside the shader's expected display range.
+    #[must_use]
+    pub fn from_colour(colour: ColorRgb, alpha: f32) -> Self {
+        Self {
+            red: colour.red.clamp(0.0, 1.0),
+            green: colour.green.clamp(0.0, 1.0),
+            blue: colour.blue.clamp(0.0, 1.0),
+            alpha: alpha.clamp(0.0, 1.0),
+        }
+    }
 }
 
 /// Normalized frame rectangle sampled by an effect material.

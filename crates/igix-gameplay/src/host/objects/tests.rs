@@ -177,7 +177,7 @@ fn retail_level6_ai_targets_include_fire_task_positions() {
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn retail_level1_area_activations_count_loaded_occupants() {
-    use crate::coords::{mission_origin_engine, raw_to_local};
+    use crate::coords::{MissionOriginExt, RawPositionExt};
     use igix_qvm::Value;
 
     let root = DataRoot::open(corpus_root()).expect("corpus root");
@@ -211,8 +211,8 @@ fn retail_level1_area_activations_count_loaded_occupants() {
         Value::Float { value } => f64::from(*value),
         _ => 0.0,
     };
-    let origin = mission_origin_engine(&session.mission);
-    let center = raw_to_local(raw_position(value(3), value(4), value(5)), origin);
+    let origin = session.mission.mission_origin_engine();
+    let center = raw_position(value(3), value(4), value(5)).raw_to_local(origin);
     let agent = session
         .ai
         .iter_mut()
