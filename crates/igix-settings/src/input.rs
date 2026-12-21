@@ -1,14 +1,14 @@
 //! Remappable viewer input bindings owned by the settings schema.
 
-use repo_tools::config::AgentConfig;
+use repo_tools::config::SettingsSchema;
 
 /// Remappable viewer input bindings owned by IGIX.
 ///
 /// Each action accepts a comma-separated list of key or mouse tokens.
 /// `"profile"` inherits the loaded `GOInRemap` binding for that action, and
 /// `"none"` or an empty value unbinds it.
-#[derive(Debug, Clone, PartialEq, AgentConfig)]
-pub struct Input {
+#[derive(Debug, Clone, PartialEq, SettingsSchema)]
+pub struct Inputs {
     /// Forward gameplay and free-fly movement.
     #[config(default = "W".to_string(), default_text = "W")]
     pub move_up: String,
@@ -52,6 +52,10 @@ pub struct Input {
     /// Selects the previous owned weapon.
     #[config(default = "O".to_string(), default_text = "O")]
     pub prev_weapon: String,
+
+    /// Weapon category input bindings.
+    #[config(section)]
+    pub weapon_categories: WeaponCategories,
 }
 
 /// Weapon category input bindings owned by IGIX.
@@ -59,7 +63,7 @@ pub struct Input {
 /// Each field accepts a comma-separated list of key or mouse tokens. `"profile"`
 /// inherits the loaded `GOInRemap` binding for that category, and `"none"` or an
 /// empty value unbinds it.
-#[derive(Debug, Clone, PartialEq, AgentConfig)]
+#[derive(Debug, Clone, PartialEq, SettingsSchema)]
 pub struct WeaponCategories {
     /// Selects weapon category one.
     #[config(default = "1".to_string(), default_text = "1")]
