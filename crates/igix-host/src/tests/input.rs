@@ -3,6 +3,21 @@
 use crate::input::InputState;
 
 #[test]
+fn debug_hud_starts_hidden_by_default_and_toggles_when_focused() {
+    let mut state = InputState::new(false);
+
+    assert!(!state.hud_visible());
+    state.initialize(true);
+    state.on_toggle_hud();
+
+    assert!(state.hud_visible());
+
+    state.on_toggle_hud();
+
+    assert!(!state.hud_visible());
+}
+
+#[test]
 fn ready_focused_viewer_captures_pointer_and_toggles_hud() {
     let mut state = InputState::new(true);
 

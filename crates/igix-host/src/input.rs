@@ -30,7 +30,7 @@ pub(crate) struct InputState {
     /// Whether the viewer has not yet performed its initial ready capture.
     startup_capture_pending: bool,
 
-    /// Whether the F1 debug HUD is currently visible.
+    /// Whether the F3 debug HUD is currently visible.
     hud_visible: bool,
 }
 
@@ -128,7 +128,7 @@ impl InputState {
         actions
     }
 
-    /// Toggles the debug HUD for F1 while the window is focused.
+    /// Toggles the debug HUD for F3 while the window is focused.
     pub(crate) fn on_toggle_hud(&mut self) {
         if self.focused {
             self.hud_visible = !self.hud_visible;

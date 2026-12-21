@@ -61,9 +61,6 @@ pub(crate) struct ViewerGameplay {
     /// Whether F2 free-fly mode pauses gameplay and restores free camera.
     pub(crate) free_fly: bool,
 
-    /// Whether F3 debug details are appended to the HUD status.
-    pub(crate) debug_overlay: bool,
-
     /// Retail in-mission pause menu state.
     pub(crate) pause: PauseMenuState,
 
@@ -87,7 +84,6 @@ impl ViewerGameplay {
         let mut gameplay = Self {
             session,
             free_fly: false,
-            debug_overlay: false,
             pause: PauseMenuState::new(),
             status: String::new(),
             collision,
@@ -111,10 +107,6 @@ impl ViewerGameplay {
             self.session.outcome(),
             self.session.living_ai()
         );
-
-        if self.debug_overlay {
-            self.status.push_str(" | DEBUG F2 free-fly F3 debug");
-        }
     }
 }
 
@@ -293,7 +285,7 @@ fn apply_dynamic_task_poses(gameplay: &mut ViewerGameplay, poses: Option<&Dynami
     }
 }
 
-/// Applies F2/F3/Enter hotkeys to one gameplay resource.
+/// Applies F2/Enter hotkeys to one gameplay resource.
 fn handle_hotkeys(gameplay: &mut ViewerGameplay, keys: &ButtonInput<KeyCode>) {
     if keys.just_pressed(KeyCode::F2) {
         let paused = !gameplay.free_fly;

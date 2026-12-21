@@ -74,7 +74,7 @@ fn apply_focus_events(
     }
 }
 
-/// Applies primary-click capture and F1 HUD toggles.
+/// Applies primary-click capture and F3 debug HUD toggles.
 fn apply_pointer_events(
     state: &mut ViewerState,
     gameplay: Option<&ViewerGameplay>,
@@ -86,7 +86,7 @@ fn apply_pointer_events(
         state.input.on_click();
     }
 
-    if inputs.keys.just_pressed(KeyCode::F1) {
+    if inputs.keys.just_pressed(KeyCode::F3) {
         state.input.on_toggle_hud();
     }
 }
