@@ -8,6 +8,7 @@ use igix_qvm::Value;
 use crate::model::MtpCatalog;
 
 use super::metadata::MetadataLoader;
+use igix_mission::TaskType;
 
 /// Maximum attachment recursion depth accepted while laying out refs.
 const MAX_ATTACHMENT_DEPTH: usize = 16;
@@ -117,7 +118,7 @@ fn add_descendant_slots(
 ) {
     let task = &mission.raw_tasks[raw_task];
 
-    if task.type_name == "LightmapInfo" {
+    if TaskType::from_name(&task.type_name) == Some(TaskType::LightmapInfo) {
         return;
     }
 

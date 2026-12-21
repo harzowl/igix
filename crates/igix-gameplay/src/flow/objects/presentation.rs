@@ -2,6 +2,8 @@
 
 use std::collections::BTreeMap;
 
+use igix_mission::TaskType;
+
 use crate::error::GameplayError;
 use crate::mission::GameplayTaskRecord;
 
@@ -54,22 +56,23 @@ pub(in crate::flow) enum ObjectPresentation {
 impl ObjectPresentation {
     /// Builds presentation variants from one projected object task record.
     pub(in crate::flow) fn from_record(
-        type_name: &str,
+        task_type: Option<TaskType>,
         record: &GameplayTaskRecord,
     ) -> Result<Self, GameplayError> {
-        let presentation = match type_name {
-            "Switch" => Self::Switch {
+        let type_name = record.type_name.as_str();
+        let presentation = match task_type {
+            Some(TaskType::Switch) => Self::Switch {
                 on: required_text(record, type_name, "On model")?,
                 on_pressed: required_text(record, type_name, "On pressed model")?,
                 off: required_text(record, type_name, "Off model")?,
                 off_pressed: required_text(record, type_name, "Off pressed model")?,
                 destroyed: required_text(record, type_name, "Destroyed model")?,
             },
-            "Terminal" => Self::Terminal {
+            Some(TaskType::Terminal) => Self::Terminal {
                 intact: required_text(record, type_name, "Model")?,
                 destroyed: required_text(record, type_name, "Destroyed model")?,
             },
-            "ExplodeObject" => Self::ExplodeObject {
+            Some(TaskType::ExplodeObject) => Self::ExplodeObject {
                 intact: required_text(record, type_name, "Model")?,
                 destroyed: required_text(record, type_name, "Destroyed model")?,
             },

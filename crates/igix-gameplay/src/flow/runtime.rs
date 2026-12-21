@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use igix_core::{EnginePosition, RawPosition};
-use igix_mission::{MissionData, MissionManifest, TaskTree};
+use igix_mission::{MissionData, MissionManifest, TaskTree, TaskType};
 use igix_qvm::ScriptRuntime;
 use igix_task::{Expr, Scalar};
 
@@ -116,8 +116,9 @@ impl MissionFlowRuntime {
             .tasks
             .iter()
             .filter(|record| {
-                is_flow_type(&record.type_name)
-                    || task_state::task_state_fields(&record.type_name).is_some()
+                let task_type = TaskType::from_name(&record.type_name);
+
+                is_flow_type(task_type) || task_state::task_state_fields(task_type).is_some()
             })
             .enumerate()
             .map(|(index, record)| (record.header.raw_task_index, index))
@@ -127,13 +128,13 @@ impl MissionFlowRuntime {
             let raw = record.header.raw_task_index;
             let container_parent = nearest_ancestor_container(&tree, data, raw)
                 .and_then(|parent| raw_to_task.get(&parent).copied());
-            let cutscene_timeline = if record.type_name == "CutScene" {
+            let is_cutscene = TaskType::from_name(&record.type_name) == Some(TaskType::CutScene);
+            let cutscene_timeline = if is_cutscene {
                 build_cutscene_timeline(&by_raw, &tree, record)?
             } else {
                 None
             };
-
-            let cutscene_start_seconds = if record.type_name == "CutScene" {
+            let cutscene_start_seconds = if is_cutscene {
                 cutscene_start_seconds(record)?
             } else {
                 0.0
@@ -200,9 +201,10 @@ impl MissionFlowRuntime {
         cutscene_timeline: Option<super::cutscene::CutsceneTimeline>,
         cutscene_start_seconds: f64,
     ) -> Result<(), GameplayError> {
-        let state_bearing = task_state::task_state_fields(&record.type_name).is_some();
+        let task_type = TaskType::from_name(&record.type_name);
+        let state_bearing = task_state::task_state_fields(task_type).is_some();
 
-        if !is_flow_type(&record.type_name) && !state_bearing {
+        if !is_flow_type(task_type) && !state_bearing {
             return Ok(());
         }
 
@@ -212,7 +214,8 @@ impl MissionFlowRuntime {
             task_id: record.header.task_id,
             raw_task_index: record.header.raw_task_index,
             script_name: script_name.clone(),
-            kind: TaskKind::from_type_name(&record.type_name),
+            kind: TaskKind::from_task_type(task_type),
+            task_type,
             type_name: record.type_name.clone(),
             symbol_keys: BTreeMap::new(),
             scope,
@@ -245,7 +248,7 @@ impl MissionFlowRuntime {
         initialize_task_state(&mut task, record)?;
         initialize_behavior(&mut task, record, data, self.origin_engine)?;
 
-        if task.type_name == "CutScene" {
+        if task.task_type == Some(TaskType::CutScene) {
             task.seconds = cutscene_start_seconds;
             task.set_integer("nTick", ticks_from_seconds(cutscene_start_seconds) as i64);
         }
@@ -286,7 +289,9 @@ impl MissionFlowRuntime {
                 return Ok(());
             }
 
-            if record.type_name == "StatusMessage" && field.name == "Text" {
+            let is_status = TaskType::from_name(&record.type_name) == Some(TaskType::StatusMessage);
+
+            if is_status && field.name == "Text" {
                 super::objects::apply_status_message_text(
                     &mut self.script,
                     task,
@@ -299,7 +304,9 @@ impl MissionFlowRuntime {
 
             let expression = match Expr::parse(source) {
                 Ok(expression) => expression,
-                Err(_) if !is_flow_type(&record.type_name) => return Ok(()),
+                Err(_) if !is_flow_type(TaskType::from_name(&record.type_name)) => {
+                    return Ok(());
+                }
                 Err(error) => {
                     return Err(GameplayError::at(
                         GameplayErrorKind::InvalidValue,

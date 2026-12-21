@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use igix_core::RawPosition;
-use igix_mission::{MissionData, TaskTree, ordered_spline_waypoints};
+use igix_mission::{MissionData, TaskTree, TaskType, ordered_spline_waypoints};
 
 use crate::error::{GameplayError, GameplayErrorKind};
 use crate::mission::{GameplayFieldValue, GameplayTaskRecord};
@@ -159,7 +159,7 @@ fn collect_camera_keyframes(
             continue;
         };
 
-        if record.type_name != "EditCamera" {
+        if TaskType::from_name(&record.type_name) != Some(TaskType::EditCamera) {
             continue;
         }
 

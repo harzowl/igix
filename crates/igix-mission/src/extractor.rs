@@ -2,23 +2,26 @@
 
 use igix_qvm::{RecordedCall, Value};
 
-use crate::builder::Builder;
-use crate::environment::{
-    FlatSky, FlatSkyLayer, HeightMapTask, TerrainDiscardTask, TerrainLightMapTask, TextureModifier,
+use crate::{
+    builder::Builder,
+    environment::{
+        FlatSky, FlatSkyLayer, HeightMapTask, TerrainDiscardTask, TerrainLightMapTask,
+        TextureModifier,
+    },
+    error::{MissionError, MissionErrorKind},
+    lighting::{
+        DirlightKeyframeRecord, DirlightRecord, GlobalLightKeyframeRecord, GlobalLightRecord,
+        LightmapInfoRecord,
+    },
+    placements::{Building, Door, EditRigidObj, HumanPlayerSpawn},
+    schema::TaskDeclaration,
+    static_objects::{
+        ExplodeObjectRecord, FenceRecord, SecurityCameraRecord, SplineObjRecord,
+        SplineObjWaypointRecord, StaticModelRecord, SwitchRecord, TerminalRecord, WireRecord,
+    },
+    terrain::TerrainTables,
+    value::{value_int, value_string},
 };
-use crate::error::{MissionError, MissionErrorKind};
-use crate::lighting::{
-    DirlightKeyframeRecord, DirlightRecord, GlobalLightKeyframeRecord, GlobalLightRecord,
-    LightmapInfoRecord,
-};
-use crate::placements::{Building, Door, EditRigidObj, HumanPlayerSpawn};
-use crate::schema::TaskDeclaration;
-use crate::static_objects::{
-    ExplodeObjectRecord, FenceRecord, SecurityCameraRecord, SplineObjRecord,
-    SplineObjWaypointRecord, StaticModelRecord, SwitchRecord, TerminalRecord, WireRecord,
-};
-use crate::terrain::TerrainTables;
-use crate::value::{value_int, value_string};
 
 /// Confirmed mission-manifest fields with pending fields kept raw and unused.
 #[derive(Debug, Clone, PartialEq)]
@@ -205,6 +208,12 @@ pub struct MissionData {
 
     /// Loaded AI navigation graphs paired with their task metadata.
     pub ai_graphs: Vec<crate::AiGraphRecord>,
+
+    /// Distinct observed Task_New type names outside the canonical taxonomy.
+    pub unknown_task_types: Vec<String>,
+
+    /// Distinct declared task type names outside the canonical taxonomy.
+    pub unknown_declaration_types: Vec<String>,
 }
 
 impl MissionData {

@@ -1,6 +1,6 @@
 //! Typed conversion helpers and shared mission field value structs.
 
-use igix_qvm::{RecordedCall, Value};
+use igix_qvm::Value;
 
 use crate::error::{MissionError, MissionErrorKind};
 
@@ -149,11 +149,6 @@ fn value_error(
     )
 }
 
-/// Creates a cursor reader over a validated Task_New payload after its header.
-pub(crate) fn task_reader<'a>(call: &'a RecordedCall, type_name: &'a str) -> FieldReader<'a> {
-    FieldReader::new(&call.script, call.pc, type_name, &call.arguments[3..])
-}
-
 /// Cursor-based field decoder over flattened Task_New field values.
 pub(crate) struct FieldReader<'a> {
     /// Script path copied from the owning call.
@@ -205,9 +200,11 @@ impl<'a> FieldReader<'a> {
         format!("{}.{field}", self.type_name)
     }
 
-    /// Advances past one field without decoding its value.
-    pub(crate) fn skip(&mut self, field: &str) -> Result<(), MissionError> {
-        self.next(field)?;
+    /// Advances past one declared field using its flattened width.
+    pub(crate) fn skip_typed(&mut self, field: &str, width: usize) -> Result<(), MissionError> {
+        for _ in 0..width {
+            self.next(field)?;
+        }
 
         Ok(())
     }

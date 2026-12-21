@@ -1,268 +1,207 @@
 //! Typed sky, terrain modifier, heightmap and lightmap task projections.
 
-use igix_qvm::RecordedCall;
+use igix_mission_derive::TaskExtractor;
 
-use crate::error::MissionError;
-use crate::value::{ColorRgb, ObjectPosition, TaskHeader, task_reader};
+use crate::value::{ColorRgb, ObjectPosition, TaskHeader};
 
 /// Typed `FlatSky` dome and fog configuration.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, TaskExtractor)]
+#[task(types = [FlatSky], store = flat_skies)]
 pub struct FlatSky {
-    /// Raw task index, id and script name.
+    /// Raw task index, id and script name for `FlatSky`.
+    #[task(header)]
     pub header: TaskHeader,
 
-    /// Fog amount read from the first Real32 FlatSky field.
+    /// Fog amount read from the first Real32 FlatSky field for `FlatSky`.
+    #[task(field = "Fog Amount")]
     pub fog_amount: f32,
 
-    /// Sky plane Z position.
+    /// Sky plane Z position for `FlatSky`.
+    #[task(field = "Z Pos")]
     pub z_position: f32,
 
-    /// Sky grid distance value.
+    /// Sky grid distance value for `FlatSky`.
+    #[task(field = "Distance")]
     pub distance: f32,
 
-    /// Fog colour channels.
+    /// Fog colour channels for `FlatSky`.
+    #[task(field = "Fog Color")]
     pub fog_color: ColorRgb,
 
-    /// Whether opposite dome stops snap together.
+    /// Whether opposite dome stops snap together for `FlatSky`.
+    #[task(field = "SkyDome Snap Colours")]
     pub snap_colours: bool,
 
-    /// Dome gradient boundary angle read from the Degrees field.
+    /// Dome gradient boundary angle read from the Degrees field for `FlatSky`.
+    #[task(field = "SkyDome Angle", ty = Degrees)]
     pub dome_angle_degrees: f32,
 
-    /// Top dome stop colour.
+    /// Top dome stop colour for `FlatSky`.
+    #[task(field = "SkyDome Top Colour")]
     pub top_colour: ColorRgb,
 
-    /// First middle dome stop colour.
+    /// First middle dome stop colour for `FlatSky`.
+    #[task(field = "SkyDome Middle Colour 1")]
     pub middle_colour_first: ColorRgb,
 
-    /// Second middle dome stop colour.
+    /// Second middle dome stop colour for `FlatSky`.
+    #[task(field = "SkyDome Middle Colour 2")]
     pub middle_colour_second: ColorRgb,
 
-    /// First bottom dome stop colour.
+    /// First bottom dome stop colour for `FlatSky`.
+    #[task(field = "SkyDome Bottom Colour 1")]
     pub bottom_colour_first: ColorRgb,
 
-    /// Second bottom dome stop colour.
+    /// Second bottom dome stop colour for `FlatSky`.
+    #[task(field = "SkyDome Bottom Colour 2")]
     pub bottom_colour_second: ColorRgb,
 }
 
 /// Typed `FlatSkyLayer` cloud layer configuration.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, TaskExtractor)]
+#[task(types = [FlatSkyLayer], store = flat_sky_layers)]
 pub struct FlatSkyLayer {
-    /// Raw task index, id and script name.
+    /// Raw task index, id and script name for `FlatSkyLayer`.
+    #[task(header)]
     pub header: TaskHeader,
 
-    /// Logical texture path string.
+    /// Logical texture path string for `FlatSkyLayer`.
+    #[task(field = "Texture File Name", ty = String256)]
     pub texture_file_name: String,
 
-    /// UV scale value.
+    /// UV scale value for `FlatSkyLayer`.
+    #[task(field = "Scale")]
     pub scale: f32,
 
-    /// Horizontal scroll speed value.
+    /// Horizontal scroll speed value for `FlatSkyLayer`.
+    #[task(field = "X Speed")]
     pub x_speed: f32,
 
-    /// Vertical scroll speed value.
+    /// Vertical scroll speed value for `FlatSkyLayer`.
+    #[task(field = "Y Speed")]
     pub y_speed: f32,
 
-    /// Opacity/alpha value.
+    /// Opacity/alpha value for `FlatSkyLayer`.
+    #[task(field = "Alpha")]
     pub alpha: f32,
 
-    /// Layer tint colour.
+    /// Layer tint colour for `FlatSkyLayer`.
+    #[task(field = "Color")]
     pub color: ColorRgb,
 }
 
 /// Typed `TextureModifier` terrain material mask task.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, TaskExtractor)]
+#[task(types = [TextureModifier], store = texture_modifiers)]
 pub struct TextureModifier {
-    /// Raw task index, id and script name.
+    /// Raw task index, id and script name for `TextureModifier`.
+    #[task(header)]
     pub header: TaskHeader,
 
-    /// Raw world position.
+    /// Raw world position for `TextureModifier`.
+    #[task(field = "Position")]
     pub position: ObjectPosition,
 
-    /// Terrain level value.
+    /// Terrain level value for `TextureModifier`.
+    #[task(field = "Level")]
     pub level: i32,
 
-    /// Terrain material table index.
+    /// Terrain material table index for `TextureModifier`.
+    #[task(field = "Material Index")]
     pub material_index: i32,
 
-    /// Bitmap grid id.
+    /// Bitmap grid id for `TextureModifier`.
+    #[task(field = "Bitmap ID")]
     pub bitmap_id: i32,
 
-    /// Bitmap grid size value.
+    /// Bitmap grid size value for `TextureModifier`.
+    #[task(field = "Size")]
     pub size: i32,
 
-    /// Whether the modifier is editor-created/edited.
+    /// Whether the modifier is editor-created/edited for `TextureModifier`.
+    #[task(field = "isEdit")]
     pub is_edit: bool,
 }
 
 /// Typed `HeightMap` terrain displacement task.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, TaskExtractor)]
+#[task(types = [HeightMap], store = height_maps)]
 pub struct HeightMapTask {
-    /// Raw task index, id and script name.
+    /// Raw task index, id and script name for `HeightMapTask`.
+    #[task(header)]
     pub header: TaskHeader,
 
-    /// Raw world position.
+    /// Raw world position for `HeightMapTask`.
+    #[task(field = "Position")]
     pub position: ObjectPosition,
 
-    /// Terrain level value.
+    /// Terrain level value for `HeightMapTask`.
+    #[task(field = "Level")]
     pub level: i32,
 
-    /// Height grid size value.
+    /// Height grid size value for `HeightMapTask`.
+    #[task(field = "Size")]
     pub size: i32,
 
-    /// Whether the heightmap is editor-created/edited.
+    /// Whether the heightmap is editor-created/edited for `HeightMapTask`.
+    #[task(field = "isEdit")]
     pub is_edit: bool,
 
-    /// Height grid bitmap id.
+    /// Height grid bitmap id for `HeightMapTask`.
+    #[task(field = "Bitmap ID")]
     pub bitmap_id: i32,
 
-    /// Normal smoothing count.
+    /// Normal smoothing count for `HeightMapTask`.
+    #[task(field = "NORMALSMOOTH")]
     pub normal_smooth: i32,
 
-    /// Blur smoothing count.
+    /// Blur smoothing count for `HeightMapTask`.
+    #[task(field = "BLURSMOOTH")]
     pub blur_smooth: i32,
 }
 
 /// Typed `TerrainLightMap` tile task.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, TaskExtractor)]
+#[task(types = [TerrainLightMap], store = terrain_light_maps)]
 pub struct TerrainLightMapTask {
-    /// Raw task index, id and script name.
+    /// Raw task index, id and script name for `TerrainLightMapTask`.
+    #[task(header)]
     pub header: TaskHeader,
 
-    /// Raw world position.
+    /// Raw world position for `TerrainLightMapTask`.
+    #[task(field = "Position")]
     pub position: ObjectPosition,
 
-    /// Terrain level value.
+    /// Terrain level value for `TerrainLightMapTask`.
+    #[task(field = "Level")]
     pub level: i32,
 
-    /// Lightmap chunk dimension/size value.
+    /// Lightmap chunk dimension/size value for `TerrainLightMapTask`.
+    #[task(field = "Size")]
     pub size: i32,
 
-    /// Index into the `.lmp` lightmap chunk sequence.
+    /// Index into the `.lmp` lightmap chunk sequence for `TerrainLightMapTask`.
+    #[task(field = "TextureIndex")]
     pub texture_index: i32,
 
-    /// Whether the lightmap is generated when created.
+    /// Whether the lightmap is generated when created for `TerrainLightMapTask`.
+    #[task(field = "GeneratedWhenCreated")]
     pub generated_when_created: bool,
 }
 
 /// Typed `DiscardTerrain` underground-access terrain hole task.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, TaskExtractor)]
+#[task(types = [DiscardTerrain], store = terrain_discards)]
 pub struct TerrainDiscardTask {
-    /// Raw task index, id and script name.
+    /// Raw task index, id and script name for `TerrainDiscardTask`.
+    #[task(header)]
     pub header: TaskHeader,
 
-    /// Raw world position defining the discarded terrain cell.
+    /// Raw world position defining the discarded terrain cell for `TerrainDiscardTask`.
+    #[task(field = "Position")]
     pub position: ObjectPosition,
 
-    /// Terrain level controlling the discarded square size and alignment.
+    /// Terrain level controlling the discarded square size and alignment for `TerrainDiscardTask`.
+    #[task(field = "Level")]
     pub level: i32,
-}
-
-/// Extracts one `FlatSky` projection using its explicit schema order.
-pub(crate) fn extract_flat_sky(
-    call: &RecordedCall,
-    header: TaskHeader,
-) -> Result<FlatSky, MissionError> {
-    let mut reader = task_reader(call, "FlatSky");
-
-    Ok(FlatSky {
-        header,
-        fog_amount: reader.float("Fog Amount")?,
-        z_position: reader.float("Z Pos")?,
-        distance: reader.float("Distance")?,
-        fog_color: reader.color("Fog Color")?,
-        snap_colours: reader.bool("SkyDome Snap Colours")?,
-        dome_angle_degrees: reader.float("SkyDome Angle")?,
-        top_colour: reader.color("SkyDome Top Colour")?,
-        middle_colour_first: reader.color("SkyDome Middle Colour 1")?,
-        middle_colour_second: reader.color("SkyDome Middle Colour 2")?,
-        bottom_colour_first: reader.color("SkyDome Bottom Colour 1")?,
-        bottom_colour_second: reader.color("SkyDome Bottom Colour 2")?,
-    })
-}
-
-/// Extracts one `FlatSkyLayer` projection using its explicit schema order.
-pub(crate) fn extract_flat_sky_layer(
-    call: &RecordedCall,
-    header: TaskHeader,
-) -> Result<FlatSkyLayer, MissionError> {
-    let mut reader = task_reader(call, "FlatSkyLayer");
-
-    Ok(FlatSkyLayer {
-        header,
-        texture_file_name: reader.string("Texture File Name")?,
-        scale: reader.float("Scale")?,
-        x_speed: reader.float("X Speed")?,
-        y_speed: reader.float("Y Speed")?,
-        alpha: reader.float("Alpha")?,
-        color: reader.color("Color")?,
-    })
-}
-
-/// Extracts one `TextureModifier` projection using its explicit schema order.
-pub(crate) fn extract_texture_modifier(
-    call: &RecordedCall,
-    header: TaskHeader,
-) -> Result<TextureModifier, MissionError> {
-    let mut reader = task_reader(call, "TextureModifier");
-
-    Ok(TextureModifier {
-        header,
-        position: reader.position("Position")?,
-        level: reader.int("Level")?,
-        material_index: reader.int("Material Index")?,
-        bitmap_id: reader.int("Bitmap ID")?,
-        size: reader.int("Size")?,
-        is_edit: reader.bool("isEdit")?,
-    })
-}
-
-/// Extracts one `HeightMap` projection using its explicit schema order.
-pub(crate) fn extract_height_map(
-    call: &RecordedCall,
-    header: TaskHeader,
-) -> Result<HeightMapTask, MissionError> {
-    let mut reader = task_reader(call, "HeightMap");
-
-    Ok(HeightMapTask {
-        header,
-        position: reader.position("Position")?,
-        level: reader.int("Level")?,
-        size: reader.int("Size")?,
-        is_edit: reader.bool("isEdit")?,
-        bitmap_id: reader.int("Bitmap ID")?,
-        normal_smooth: reader.int("NORMALSMOOTH")?,
-        blur_smooth: reader.int("BLURSMOOTH")?,
-    })
-}
-
-/// Extracts one `DiscardTerrain` projection using its explicit schema order.
-pub(crate) fn extract_discard_terrain(
-    call: &RecordedCall,
-    header: TaskHeader,
-) -> Result<TerrainDiscardTask, MissionError> {
-    let mut reader = task_reader(call, "DiscardTerrain");
-
-    Ok(TerrainDiscardTask {
-        header,
-        position: reader.position("Position")?,
-        level: reader.int("Level")?,
-    })
-}
-
-/// Extracts one `TerrainLightMap` projection using its explicit schema order.
-pub(crate) fn extract_terrain_lightmap(
-    call: &RecordedCall,
-    header: TaskHeader,
-) -> Result<TerrainLightMapTask, MissionError> {
-    let mut reader = task_reader(call, "TerrainLightMap");
-
-    Ok(TerrainLightMapTask {
-        header,
-        position: reader.position("Position")?,
-        level: reader.int("Level")?,
-        size: reader.int("Size")?,
-        texture_index: reader.int("TextureIndex")?,
-        generated_when_created: reader.bool("GeneratedWhenCreated")?,
-    })
 }

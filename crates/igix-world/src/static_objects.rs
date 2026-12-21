@@ -11,7 +11,7 @@ mod tests;
 use igix_core::RawPosition;
 use igix_gameplay::definitions::GameplayDefinitions;
 use igix_mission::{
-    MissionData, ObjectPosition, OrientationAngles, StaticModelKind, TaskTree,
+    MissionData, ObjectPosition, OrientationAngles, TaskPlacement, TaskTree,
     ordered_spline_waypoints,
 };
 
@@ -67,14 +67,14 @@ fn collect_static_models(
             || tree.has_ancestor_type(
                 &mission.raw_tasks,
                 record.header.raw_task_index,
-                "GuardGenerator",
+                igix_mission::TaskType::GuardGenerator.as_str(),
             )
         {
             continue;
         }
 
         instances.push(StaticObjectInstance {
-            kind: static_model_kind(record.kind),
+            kind: placement_kind(record.kind.placement()),
             raw_task_index: record.header.raw_task_index,
             model_name: record.model.clone(),
             position: record.position,
@@ -83,29 +83,42 @@ fn collect_static_models(
     }
 }
 
-/// Maps one additional static model task family to its placement category.
-pub(crate) fn static_model_kind(kind: StaticModelKind) -> PlacementKind {
-    match kind {
-        StaticModelKind::Generator => PlacementKind::Generator,
-        StaticModelKind::AlarmControl => PlacementKind::AlarmControl,
-        StaticModelKind::AlarmLight => PlacementKind::AlarmLight,
-        StaticModelKind::Cabinet => PlacementKind::Cabinet,
-        StaticModelKind::Elevator => PlacementKind::Elevator,
-        StaticModelKind::GenericPickup => PlacementKind::GenericPickup,
-        StaticModelKind::GenericTba => PlacementKind::GenericTba,
-        StaticModelKind::PlaceExplosiveTba => PlacementKind::PlaceExplosiveTba,
-        StaticModelKind::Radio => PlacementKind::Radio,
-        StaticModelKind::RotatingObject => PlacementKind::RotatingObject,
-        StaticModelKind::CameraControl => PlacementKind::CameraControl,
-        StaticModelKind::Siren => PlacementKind::Siren,
-        StaticModelKind::StationaryGun => PlacementKind::StationaryGun,
-        StaticModelKind::AiStationaryGunHolder => PlacementKind::AiStationaryGunHolder,
-        StaticModelKind::HumanSoldier => PlacementKind::HumanSoldier,
-        StaticModelKind::HumanSoldierFemale => PlacementKind::HumanSoldierFemale,
-        StaticModelKind::HumanSoldierRpg => PlacementKind::HumanSoldierRpg,
-        StaticModelKind::Car => PlacementKind::Car,
-        StaticModelKind::Heli => PlacementKind::Heli,
-        StaticModelKind::Plane => PlacementKind::Plane,
+/// Converts shared mission placement metadata into a world placement kind.
+pub(crate) fn placement_kind(placement: TaskPlacement) -> PlacementKind {
+    match placement {
+        TaskPlacement::Building => PlacementKind::Building,
+        TaskPlacement::RigidObject => PlacementKind::RigidObject,
+        TaskPlacement::Door => PlacementKind::Door,
+        TaskPlacement::Fence => PlacementKind::Fence,
+        TaskPlacement::Wire => PlacementKind::Wire,
+        TaskPlacement::Switch => PlacementKind::Switch,
+        TaskPlacement::Terminal => PlacementKind::Terminal,
+        TaskPlacement::ExplodeObject => PlacementKind::ExplodeObject,
+        TaskPlacement::SecurityCamera => PlacementKind::SecurityCamera,
+        TaskPlacement::SplineSegment => PlacementKind::SplineSegment,
+        TaskPlacement::Generator => PlacementKind::Generator,
+        TaskPlacement::AlarmControl => PlacementKind::AlarmControl,
+        TaskPlacement::AlarmLight => PlacementKind::AlarmLight,
+        TaskPlacement::Cabinet => PlacementKind::Cabinet,
+        TaskPlacement::Elevator => PlacementKind::Elevator,
+        TaskPlacement::GenericPickup => PlacementKind::GenericPickup,
+        TaskPlacement::GunPickup => PlacementKind::GunPickup,
+        TaskPlacement::AmmoPickup => PlacementKind::AmmoPickup,
+        TaskPlacement::GenericTba => PlacementKind::GenericTba,
+        TaskPlacement::PlaceExplosiveTba => PlacementKind::PlaceExplosiveTba,
+        TaskPlacement::Radio => PlacementKind::Radio,
+        TaskPlacement::RotatingObject => PlacementKind::RotatingObject,
+        TaskPlacement::CameraControl => PlacementKind::CameraControl,
+        TaskPlacement::Siren => PlacementKind::Siren,
+        TaskPlacement::StationaryGun => PlacementKind::StationaryGun,
+        TaskPlacement::AiStationaryGunHolder => PlacementKind::AiStationaryGunHolder,
+        TaskPlacement::HumanSoldier => PlacementKind::HumanSoldier,
+        TaskPlacement::HumanSoldierFemale => PlacementKind::HumanSoldierFemale,
+        TaskPlacement::HumanSoldierRpg => PlacementKind::HumanSoldierRpg,
+        TaskPlacement::Car => PlacementKind::Car,
+        TaskPlacement::Heli => PlacementKind::Heli,
+        TaskPlacement::Plane => PlacementKind::Plane,
+        TaskPlacement::Train => PlacementKind::Train,
     }
 }
 

@@ -19,7 +19,7 @@ pub(crate) fn extract_ai_graph_task(
     let mut reader = FieldReader::new(&raw.script, raw.pc, "AIGraph", &raw.arguments[3..]);
     let position = reader.position("Graph position")?;
 
-    reader.skip("Update")?;
+    reader.skip_typed("Update", crate::FieldType::Bool8.width())?;
 
     let _ = reader.int("Graph data flag")?;
     let declared_max_nodes = reader.int("Graph data max nodes")?;

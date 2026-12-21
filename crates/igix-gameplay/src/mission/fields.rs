@@ -1,6 +1,6 @@
 //! Declared mission field width and typed value conversion.
 
-use igix_mission::{ColorRgb, ObjectPosition, OrientationAngles};
+use igix_mission::{ColorRgb, FieldType, ObjectPosition, OrientationAngles};
 
 use crate::error::{GameplayError, GameplayErrorKind};
 use crate::value::{DataValue, invalid_value};
@@ -41,23 +41,31 @@ fn convert_field(
 ) -> Result<GameplayFieldValue, GameplayError> {
     let context = format!("{field} ({type_name})");
 
-    match type_name {
-        "ObjectPos" => convert_position(values, &context, script, pc),
-        "RGB" => convert_color(values, &context, script, pc),
-        "Real32x9" => convert_orientation(values, &context, script, pc),
-        "Real32x3" | "Real64x3" => convert_triple(values, &context, script, pc),
-        "VarString" => convert_expression(values.first(), &context, script, pc),
-        "bool8" => convert_bool(values.first(), &context, script, pc),
-        "Int32" => convert_int(values.first(), &context, script, pc),
-        "Real32" | "Real64" | "Angle" | "Degrees" | "Real" | "Float" => {
-            convert_float(values.first(), &context, script, pc)
+    match FieldType::from_name(type_name) {
+        Some(FieldType::ObjectPos) => convert_position(values, &context, script, pc),
+        Some(FieldType::Rgb) => convert_color(values, &context, script, pc),
+        Some(FieldType::Real32x9) => convert_orientation(values, &context, script, pc),
+        Some(FieldType::Real32x3 | FieldType::Real64x3) => {
+            convert_triple(values, &context, script, pc)
         }
-        "String16" | "String32" | "String256" => convert_text(values.first(), &context, script, pc),
-        _ if type_name.starts_with("String") => convert_text(values.first(), &context, script, pc),
-        "PushButton" => Ok(GameplayFieldValue::Raw {
-            value: clone_raw(values, &context, script, pc)?,
-        }),
-        _ => Ok(GameplayFieldValue::Raw {
+        Some(FieldType::VarString) => convert_expression(values.first(), &context, script, pc),
+        Some(FieldType::Bool8) => convert_bool(values.first(), &context, script, pc),
+        Some(FieldType::Int32) => convert_int(values.first(), &context, script, pc),
+        Some(
+            FieldType::Real32
+            | FieldType::Real64
+            | FieldType::Angle
+            | FieldType::Degrees
+            | FieldType::Real
+            | FieldType::Float,
+        ) => convert_float(values.first(), &context, script, pc),
+        Some(
+            FieldType::String16
+            | FieldType::String32
+            | FieldType::String256
+            | FieldType::EnumString32,
+        ) => convert_text(values.first(), &context, script, pc),
+        Some(FieldType::PushButton) | None => Ok(GameplayFieldValue::Raw {
             value: clone_raw(values, &context, script, pc)?,
         }),
     }

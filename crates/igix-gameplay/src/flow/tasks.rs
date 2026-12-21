@@ -1,5 +1,7 @@
 //! Mission-flow task-specific state transitions.
 
+use igix_mission::TaskType;
+
 use crate::error::GameplayError;
 use crate::mission::GameplayTaskRecord;
 
@@ -225,32 +227,32 @@ pub(super) fn initialize_task_defaults(
     task: &mut FlowTask,
     record: &GameplayTaskRecord,
 ) -> Result<(), GameplayError> {
-    match task.type_name.as_str() {
-        "LevelFlow" => {
+    match task.task_type {
+        Some(TaskType::LevelFlow) => {
             task.set_flag("isComplete", false);
             task.set_flag("isFailed", false);
             task.set_integer("nTick", 0);
         }
-        "LevelTimer" => {
+        Some(TaskType::LevelTimer) => {
             task.set_flag("isRun", false);
             task.set_integer("nTick", 0);
         }
-        "StatusMessage" => {
+        Some(TaskType::StatusMessage) => {
             task.set_flag("isSendt", false);
             task.set_integer("nTickSendt", 0);
         }
-        "CutScene" => {
+        Some(TaskType::CutScene) => {
             task.set_flag("isRun", false);
             task.set_flag("isFinished", false);
             task.set_integer("nTick", 0);
         }
-        "ConditionalContainer" => {
+        Some(TaskType::ConditionalContainer) => {
             task.set_flag("isRun", false);
         }
-        "AreaActivate" => {
+        Some(TaskType::AreaActivate) => {
             task.set_integer("nActive", 0);
         }
-        "EditVariable" => {
+        Some(TaskType::EditVariable) => {
             let initial = task
                 .integers
                 .get("Initial value")

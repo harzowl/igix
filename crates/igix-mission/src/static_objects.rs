@@ -2,90 +2,105 @@
 
 mod models;
 mod motion;
+mod placement;
 
-use igix_qvm::RecordedCall;
+use igix_mission_derive::TaskExtractor;
 
-use crate::error::MissionError;
-use crate::value::{ObjectPosition, OrientationAngles, TaskHeader, task_reader};
+use crate::value::{ObjectPosition, OrientationAngles, TaskHeader};
 
 pub use models::{CharacterRig, StaticModelKind, StaticModelRecord, TrainRecord};
-pub(crate) use models::{
-    extract_simple_static_model, extract_static_alarm_light, extract_static_cabinet,
-    extract_static_gamma_model, extract_static_model_pair, extract_train,
-};
 pub use motion::{
     MotionAxes, RotatingObjectMotion, StaticModelMotion, TurretMotion, VehicleMotion,
 };
-pub(crate) use motion::{
-    extract_ai_gun_holder, extract_rotating_object, extract_static_vehicle, extract_stationary_gun,
-};
 
 /// Typed `Fence` static task projection.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, TaskExtractor)]
+#[task(types = [Fence], store = fences)]
 pub struct FenceRecord {
-    /// Raw task metadata.
+    /// Raw task metadata for `FenceRecord`.
+    #[task(header)]
     pub header: TaskHeader,
 
-    /// Raw placement position.
+    /// Raw placement position for `FenceRecord`.
+    #[task(field = "Position")]
     pub position: ObjectPosition,
 
-    /// Raw rotation angle around the vertical axis.
+    /// Raw rotation angle around the vertical axis for `FenceRecord`.
+    #[task(field = "Gamma")]
     pub gamma: f32,
 
-    /// Fence model stem.
+    /// Fence model stem for `FenceRecord`.
+    #[task(field = "Model", ty = String16)]
     pub model: String,
 }
 
 /// Typed linear `Wire` task projection.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, TaskExtractor)]
+#[task(types = [Wire], store = wires)]
 pub struct WireRecord {
-    /// Raw task metadata.
+    /// Raw task metadata for `WireRecord`.
+    #[task(header)]
     pub header: TaskHeader,
 
-    /// First raw endpoint.
+    /// First raw endpoint for `WireRecord`.
+    #[task(field = "Start position")]
     pub start: ObjectPosition,
 
-    /// Second raw endpoint.
+    /// Second raw endpoint for `WireRecord`.
+    #[task(field = "Stop position")]
     pub stop: ObjectPosition,
 
-    /// Wire model stem.
+    /// Wire model stem for `WireRecord`.
+    #[task(field = "Model", ty = String16)]
     pub model: String,
 }
 
 /// Typed `Switch` static task projection.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, TaskExtractor)]
+#[task(types = [Switch], store = switches)]
 pub struct SwitchRecord {
-    /// Raw task metadata.
+    /// Raw task metadata for `SwitchRecord`.
+    #[task(header)]
     pub header: TaskHeader,
 
-    /// Raw placement position.
+    /// Raw placement position for `SwitchRecord`.
+    #[task(field = "Position")]
     pub position: ObjectPosition,
 
-    /// Raw placement orientation angles.
+    /// Raw placement orientation angles for `SwitchRecord`.
+    #[task(field = "Orientation")]
     pub orientation: OrientationAngles,
 
-    /// Script expression controlling the switch state.
+    /// Script expression controlling the switch state for `SwitchRecord`.
+    #[task(field = "On", ty = VarString)]
     pub on_expression: String,
 
-    /// Whether the initial switch state is on.
+    /// Whether the initial switch state is on for `SwitchRecord`.
+    #[task(field = "Initial on")]
     pub initial_on: bool,
 
-    /// Model for the unpressed on state.
+    /// Model for the unpressed on state for `SwitchRecord`.
+    #[task(field = "On model", ty = String16)]
     pub on_model: String,
 
-    /// Model swapped in while the switch is on and pressed.
+    /// Model swapped in while the switch is on and pressed for `SwitchRecord`.
+    #[task(field = "On pressed model", ty = String16)]
     pub on_pressed_model: String,
 
-    /// Model shown while the switch is off and released.
+    /// Model shown while the switch is off and released for `SwitchRecord`.
+    #[task(field = "Off model", ty = String16)]
     pub off_model: String,
 
-    /// Model swapped in while the switch is off and pressed.
+    /// Model swapped in while the switch is off and pressed for `SwitchRecord`.
+    #[task(field = "Off pressed model", ty = String16)]
     pub off_pressed_model: String,
 
-    /// Model swapped in after the switch is destroyed.
+    /// Model swapped in after the switch is destroyed for `SwitchRecord`.
+    #[task(field = "Destroyed model", ty = String16)]
     pub destroyed_model: String,
 
-    /// Whether the switch can be destroyed.
+    /// Whether the switch can be destroyed for `SwitchRecord`.
+    #[task(field = "Destructable")]
     pub destructable: bool,
 }
 
@@ -112,301 +127,166 @@ impl SwitchRecord {
 }
 
 /// Typed `Terminal` static task projection.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, TaskExtractor)]
+#[task(types = [Terminal], store = terminals)]
 pub struct TerminalRecord {
-    /// Raw task metadata.
+    /// Raw task metadata for `TerminalRecord`.
+    #[task(header)]
     pub header: TaskHeader,
 
-    /// Raw placement position.
+    /// Raw placement position for `TerminalRecord`.
+    #[task(field = "Position")]
     pub position: ObjectPosition,
 
-    /// Raw placement orientation angles.
+    /// Raw placement orientation angles for `TerminalRecord`.
+    #[task(field = "Orientation")]
     pub orientation: OrientationAngles,
 
-    /// Initial terminal model stem.
+    /// Initial terminal model stem for `TerminalRecord`.
+    #[task(field = "Model", ty = String16)]
     pub model: String,
 
-    /// Destroyed terminal model stem.
+    /// Destroyed terminal model stem for `TerminalRecord`.
+    #[task(field = "Destroyed model", ty = String16)]
     pub destroyed_model: String,
 }
 
 /// Typed `ExplodeObject` static task projection.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, TaskExtractor)]
+#[task(types = [ExplodeObject], store = explode_objects)]
 pub struct ExplodeObjectRecord {
-    /// Raw task metadata.
+    /// Raw task metadata for `ExplodeObjectRecord`.
+    #[task(header)]
     pub header: TaskHeader,
 
-    /// Raw placement position.
+    /// Raw placement position for `ExplodeObjectRecord`.
+    #[task(field = "Position")]
     pub position: ObjectPosition,
 
-    /// Raw placement orientation angles.
+    /// Raw placement orientation angles for `ExplodeObjectRecord`.
+    #[task(field = "Orientation")]
     pub orientation: OrientationAngles,
 
-    /// Initial object model stem.
+    /// Initial object model stem for `ExplodeObjectRecord`.
+    #[task(field = "Model", ty = String16)]
     pub model: String,
 
-    /// Destroyed object model stem.
+    /// Destroyed object model stem for `ExplodeObjectRecord`.
+    #[task(field = "Destroyed model", ty = String16)]
     pub destroyed_model: String,
 }
 
 /// Typed `SCamera` static task projection.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, TaskExtractor)]
+#[task(types = [SecurityCamera], store = security_cameras)]
 pub struct SecurityCameraRecord {
-    /// Raw task metadata.
+    /// Raw task metadata for `SecurityCameraRecord`.
+    #[task(header)]
     pub header: TaskHeader,
 
-    /// Raw anchor position of the camera holder.
+    /// Raw anchor position of the camera holder for `SecurityCameraRecord`.
+    #[task(field = "Holder Position")]
     pub holder_position: ObjectPosition,
 
-    /// Raw holder gamma angle.
+    /// Raw holder gamma angle for `SecurityCameraRecord`.
+    #[task(field = "Holder Gamma")]
     pub holder_gamma: f32,
 
-    /// Holder model stem.
+    /// Holder model stem for `SecurityCameraRecord`.
+    #[task(field = "Holder Model", ty = String16)]
     pub holder_model: String,
 
-    /// Raw camera alpha angle.
+    /// Raw camera alpha angle for `SecurityCameraRecord`.
+    #[task(field = "Camera Alpha")]
     pub camera_alpha: f32,
 
-    /// Raw camera gamma angle.
+    /// Raw camera gamma angle for `SecurityCameraRecord`.
+    #[task(field = "Camera Gamma")]
     pub camera_gamma: f32,
 
-    /// Camera model stem.
+    /// Camera model stem for `SecurityCameraRecord`.
+    #[task(field = "Camera Model", ty = String16)]
     pub camera_model: String,
 }
 
 /// Typed `SplineObj` task projection.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, TaskExtractor)]
+#[task(types = [SplineObj], store = spline_objects)]
 pub struct SplineObjRecord {
-    /// Raw task metadata.
+    /// Raw task metadata for `SplineObjRecord`.
+    #[task(header)]
     pub header: TaskHeader,
 
-    /// Whether segments use linear interpolation.
+    /// Whether segments use linear interpolation for `SplineObjRecord`.
+    #[task(field = "Linear Segments")]
     pub linear_segments: bool,
 
-    /// Whether editor waypoint markers are displayed.
+    /// Whether editor waypoint markers are displayed for `SplineObjRecord`.
+    #[task(field = "Display waypoints")]
     pub display_waypoints: bool,
 
-    /// Whether waypoint transforms snap to the path.
+    /// Whether waypoint transforms snap to the path for `SplineObjRecord`.
+    #[task(field = "Snap Length")]
     pub snap_length: bool,
 
-    /// Whether waypoint orientation follows the path automatically.
+    /// Whether waypoint orientation follows the path automatically for `SplineObjRecord`.
+    #[task(field = "Automatic Orientation")]
     pub automatic_orientation: bool,
 
-    /// Requested matrices per segment.
+    /// Requested matrices per segment for `SplineObjRecord`.
+    #[task(field = "Number of Matrices / Segment")]
     pub matrices_per_segment: i32,
 
-    /// Collision LOD selector stored by the spline owner task.
+    /// Collision LOD selector stored by the spline owner task for `SplineObjRecord`.
+    #[task(field = "Collision LOD")]
     pub collision_lod: i32,
 
-    /// Owner position anchor.
+    /// Owner position anchor for `SplineObjRecord`.
+    #[task(field = "Position")]
     pub position: ObjectPosition,
 
-    /// Owner gamma angle.
+    /// Owner gamma angle for `SplineObjRecord`.
+    #[task(field = "Gamma Orientation")]
     pub gamma: f32,
 }
 
 /// Typed `SplineObjWaypoint` task projection.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, TaskExtractor)]
+#[task(types = [SplineObjWaypoint], store = spline_waypoints)]
 pub struct SplineObjWaypointRecord {
-    /// Raw task metadata.
+    /// Raw task metadata for `SplineObjWaypointRecord`.
+    #[task(header)]
     pub header: TaskHeader,
 
-    /// Raw waypoint orientation angles.
+    /// Raw waypoint orientation angles for `SplineObjWaypointRecord`.
+    #[task(field = "Orientation")]
     pub orientation: OrientationAngles,
 
-    /// Raw waypoint position.
+    /// Raw waypoint position for `SplineObjWaypointRecord`.
+    #[task(field = "Position")]
     pub position: ObjectPosition,
 
-    /// Optional waypoint marker model stem.
+    /// Optional waypoint marker model stem for `SplineObjWaypointRecord`.
+    #[task(field = "Waypoint Model", ty = String16)]
     pub waypoint_model: String,
 
-    /// Segment model stem ending at this waypoint.
+    /// Segment model stem ending at this waypoint for `SplineObjWaypointRecord`.
+    #[task(field = "Segment Model", ty = String16)]
     pub segment_model: String,
 
-    /// Requested segment sample count.
+    /// Requested segment sample count for `SplineObjWaypointRecord`.
+    #[task(field = "NumAreas")]
     pub sample_count: i32,
 
-    /// Whether segment endpoints align to the path.
+    /// Whether segment endpoints align to the path for `SplineObjWaypointRecord`.
+    #[task(field = "Align")]
     pub align: bool,
 
-    /// Whether segment direction is flipped.
+    /// Whether segment direction is flipped for `SplineObjWaypointRecord`.
+    #[task(field = "Flip")]
     pub flip: bool,
 
-    /// Whether orientation follows the path automatically.
+    /// Whether orientation follows the path automatically for `SplineObjWaypointRecord`.
+    #[task(field = "Automatic Orientation")]
     pub automatic_orientation: bool,
-}
-
-/// Extracts one `Fence` projection.
-pub(crate) fn extract_fence(
-    call: &RecordedCall,
-    header: TaskHeader,
-) -> Result<FenceRecord, MissionError> {
-    let mut reader = task_reader(call, "Fence");
-
-    Ok(FenceRecord {
-        header,
-        position: reader.position("Position")?,
-        gamma: reader.float("Gamma")?,
-        model: reader.string("Model")?,
-    })
-}
-
-/// Extracts one `Wire` projection.
-pub(crate) fn extract_wire(
-    call: &RecordedCall,
-    header: TaskHeader,
-) -> Result<WireRecord, MissionError> {
-    let mut reader = task_reader(call, "Wire");
-
-    Ok(WireRecord {
-        header,
-        start: reader.position("Start position")?,
-        stop: reader.position("Stop position")?,
-        model: reader.string("Model")?,
-    })
-}
-
-/// Extracts one `Switch` projection.
-pub(crate) fn extract_switch(
-    call: &RecordedCall,
-    header: TaskHeader,
-) -> Result<SwitchRecord, MissionError> {
-    let mut reader = task_reader(call, "Switch");
-
-    Ok(SwitchRecord {
-        header,
-        position: reader.position("Position")?,
-        orientation: reader.orientation("Orientation")?,
-        on_expression: reader.string("On")?,
-        initial_on: reader.bool("Initial on")?,
-        on_model: reader.string("On model")?,
-        on_pressed_model: reader.string("On pressed model")?,
-        off_model: reader.string("Off model")?,
-        off_pressed_model: reader.string("Off pressed model")?,
-        destroyed_model: reader.string("Destroyed model")?,
-        destructable: reader.bool("Destructable")?,
-    })
-}
-
-/// Shared prefix fields for tasks carrying a model and destroyed model.
-struct ModelPair {
-    /// Raw placement position.
-    position: ObjectPosition,
-
-    /// Raw placement orientation angles.
-    orientation: OrientationAngles,
-
-    /// Initial model stem.
-    model: String,
-
-    /// Destroyed model stem.
-    destroyed_model: String,
-}
-
-/// Reads the common position/orientation/model/destroyed prefix.
-fn read_model_pair(call: &RecordedCall, type_name: &str) -> Result<ModelPair, MissionError> {
-    let mut reader = task_reader(call, type_name);
-
-    Ok(ModelPair {
-        position: reader.position("Position")?,
-        orientation: reader.orientation("Orientation")?,
-        model: reader.string("Model")?,
-        destroyed_model: reader.string("Destroyed model")?,
-    })
-}
-
-/// Extracts one `Terminal` projection.
-pub(crate) fn extract_terminal(
-    call: &RecordedCall,
-    header: TaskHeader,
-) -> Result<TerminalRecord, MissionError> {
-    let pair = read_model_pair(call, "Terminal")?;
-
-    Ok(TerminalRecord {
-        header,
-        position: pair.position,
-        orientation: pair.orientation,
-        model: pair.model,
-        destroyed_model: pair.destroyed_model,
-    })
-}
-
-/// Extracts one `ExplodeObject` projection.
-pub(crate) fn extract_explode_object(
-    call: &RecordedCall,
-    header: TaskHeader,
-) -> Result<ExplodeObjectRecord, MissionError> {
-    let pair = read_model_pair(call, "ExplodeObject")?;
-
-    Ok(ExplodeObjectRecord {
-        header,
-        position: pair.position,
-        orientation: pair.orientation,
-        model: pair.model,
-        destroyed_model: pair.destroyed_model,
-    })
-}
-
-/// Extracts one `SCamera` projection.
-pub(crate) fn extract_security_camera(
-    call: &RecordedCall,
-    header: TaskHeader,
-) -> Result<SecurityCameraRecord, MissionError> {
-    let mut reader = task_reader(call, "SCamera");
-    let holder_position = reader.position("Holder Position")?;
-    let holder_gamma = reader.float("Holder Gamma")?;
-    let holder_model = reader.string("Holder Model")?;
-    let camera_alpha = reader.float("Camera Alpha")?;
-    let camera_gamma = reader.float("Camera Gamma")?;
-    let camera_model = reader.string("Camera Model")?;
-
-    Ok(SecurityCameraRecord {
-        header,
-        holder_position,
-        holder_gamma,
-        holder_model,
-        camera_alpha,
-        camera_gamma,
-        camera_model,
-    })
-}
-
-/// Extracts one `SplineObj` projection.
-pub(crate) fn extract_spline_obj(
-    call: &RecordedCall,
-    header: TaskHeader,
-) -> Result<SplineObjRecord, MissionError> {
-    let mut reader = task_reader(call, "SplineObj");
-
-    Ok(SplineObjRecord {
-        header,
-        linear_segments: reader.bool("Linear Segments")?,
-        display_waypoints: reader.bool("Display waypoints")?,
-        snap_length: reader.bool("Snap Length")?,
-        automatic_orientation: reader.bool("Automatic Orientation")?,
-        matrices_per_segment: reader.int("Number of Matrices / Segment")?,
-        collision_lod: reader.int("Collision LOD")?,
-        position: reader.position("Position")?,
-        gamma: reader.float("Gamma Orientation")?,
-    })
-}
-
-/// Extracts one `SplineObjWaypoint` projection.
-pub(crate) fn extract_spline_waypoint(
-    call: &RecordedCall,
-    header: TaskHeader,
-) -> Result<SplineObjWaypointRecord, MissionError> {
-    let mut reader = task_reader(call, "SplineObjWaypoint");
-
-    Ok(SplineObjWaypointRecord {
-        header,
-        orientation: reader.orientation("Orientation")?,
-        position: reader.position("Position")?,
-        waypoint_model: reader.string("Waypoint Model")?,
-        segment_model: reader.string("Segment Model")?,
-        sample_count: reader.int("NumAreas")?,
-        align: reader.bool("Align")?,
-        flip: reader.bool("Flip")?,
-        automatic_orientation: reader.bool("Automatic Orientation")?,
-    })
 }

@@ -1,5 +1,7 @@
 //! Public object pose queries and subsystem event interfaces.
 
+use igix_mission::TaskType;
+
 use crate::coords::raw_to_local;
 use crate::error::{GameplayError, GameplayErrorKind};
 use crate::player::WorldVector;
@@ -16,7 +18,7 @@ impl MissionFlowRuntime {
     pub fn elevator_pose(&self, task_id: i32) -> Option<ElevatorPose> {
         self.tasks
             .iter()
-            .find(|task| task.type_name == "Elevator" && task.task_id == task_id)
+            .find(|task| task.task_type == Some(TaskType::Elevator) && task.task_id == task_id)
             .and_then(|task| match &task.object.behavior {
                 ObjectBehavior::Elevator { state } => {
                     Some(state.pose(task_id, |raw| raw_to_local(raw, self.origin_engine)))
@@ -73,7 +75,9 @@ impl MissionFlowRuntime {
         let index = self
             .tasks
             .iter()
-            .position(|task| task.type_name == "SCamera" && task.task_id == task_id)
+            .position(|task| {
+                task.task_type == Some(TaskType::SecurityCamera) && task.task_id == task_id
+            })
             .ok_or_else(|| {
                 GameplayError::without_offset(
                     GameplayErrorKind::UnknownDefinition,
@@ -99,7 +103,8 @@ impl MissionFlowRuntime {
             .tasks
             .iter()
             .position(|task| {
-                task.type_name == "GuardGenerator" && task.task_id == generator_task_id
+                task.task_type == Some(TaskType::GuardGenerator)
+                    && task.task_id == generator_task_id
             })
             .ok_or_else(|| {
                 GameplayError::without_offset(

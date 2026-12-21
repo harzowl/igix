@@ -1,5 +1,7 @@
 //! Object task-state defaults and per-object internal state storage.
 
+use igix_mission::TaskType;
+
 use crate::error::GameplayError;
 use crate::mission::{GameplayTaskRecord, task_state};
 
@@ -88,12 +90,12 @@ pub(in crate::flow) fn initialize_task_state(
     task: &mut FlowTask,
     record: &GameplayTaskRecord,
 ) -> Result<(), GameplayError> {
-    let Some(fields) = task_state::task_state_fields(&task.type_name) else {
+    let Some(fields) = task_state::task_state_fields(task.task_type) else {
         return Ok(());
     };
 
     for field in fields {
-        if task_state::task_state_float_field(&task.type_name, field) {
+        if task_state::task_state_float_field(task.task_type, field) {
             task.reals.entry((*field).to_owned()).or_insert(0.0);
         } else if field.starts_with("is") {
             task.flags.entry((*field).to_owned()).or_insert(false);
@@ -110,8 +112,8 @@ fn initialize_authored_defaults(
     task: &mut FlowTask,
     record: &GameplayTaskRecord,
 ) -> Result<(), GameplayError> {
-    match task.type_name.as_str() {
-        "AnimTask" => {
+    match task.task_type {
+        Some(TaskType::AnimTask) => {
             let running = task
                 .flags
                 .get("Initial run")
@@ -120,7 +122,7 @@ fn initialize_authored_defaults(
 
             task.flags.insert("isRun".to_owned(), running);
         }
-        "CutScene" => {
+        Some(TaskType::CutScene) => {
             let running = task
                 .flags
                 .get("Initial run")
@@ -133,11 +135,11 @@ fn initialize_authored_defaults(
 
             task.flags.insert("isRun".to_owned(), running);
         }
-        "Door" => {
+        Some(TaskType::Door) => {
             task.flags.insert("isClosed".to_owned(), true);
             task.flags.insert("isLastClosed".to_owned(), true);
         }
-        "Switch" => {
+        Some(TaskType::Switch) => {
             let initial_on = task
                 .flags
                 .get("Initial on")
@@ -147,10 +149,15 @@ fn initialize_authored_defaults(
             task.flags.insert("isOn".to_owned(), initial_on);
             task.flags.insert("isLastOn".to_owned(), initial_on);
         }
-        "Terminal" | "GenericTBA" | "PlaceExplosiveTBA" | "SCameraControl" => {
+        Some(
+            TaskType::Terminal
+            | TaskType::GenericTba
+            | TaskType::PlaceExplosiveTba
+            | TaskType::SecurityCameraControl,
+        ) => {
             task.flags.insert("isOn".to_owned(), true);
         }
-        "AlarmControl" => {
+        Some(TaskType::AlarmControl) => {
             task.integers.insert("nTriggerLastTick".to_owned(), -10_000);
         }
         _ => {}
@@ -182,15 +189,17 @@ pub(super) enum InteractableKind {
 }
 
 impl InteractableKind {
-    /// Maps one object task type name to its interaction handler.
-    pub(super) fn from_type_name(type_name: &str) -> Option<Self> {
-        match type_name {
-            "Door" => Some(Self::Door),
-            "Switch" => Some(Self::Switch),
-            "Terminal" => Some(Self::Terminal),
-            "GenericPickup" | "GunPickup" | "AmmoPickup" => Some(Self::Pickup),
-            "Cabinet" => Some(Self::Cabinet),
-            "GenericTBA" | "PlaceExplosiveTBA" => Some(Self::GenericTba),
+    /// Maps one resolved object task type to its interaction handler.
+    pub(super) fn from_task_type(task_type: Option<TaskType>) -> Option<Self> {
+        match task_type? {
+            TaskType::Door => Some(Self::Door),
+            TaskType::Switch => Some(Self::Switch),
+            TaskType::Terminal => Some(Self::Terminal),
+            TaskType::GenericPickup | TaskType::GunPickup | TaskType::AmmoPickup => {
+                Some(Self::Pickup)
+            }
+            TaskType::Cabinet => Some(Self::Cabinet),
+            TaskType::GenericTba | TaskType::PlaceExplosiveTba => Some(Self::GenericTba),
             _ => None,
         }
     }

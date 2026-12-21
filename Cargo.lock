@@ -2806,9 +2806,20 @@ dependencies = [
  "igix-assets",
  "igix-core",
  "igix-formats-qvm",
+ "igix-mission-derive",
  "igix-qvm",
  "igix-test-support",
+ "inventory",
  "tempfile",
+]
+
+[[package]]
+name = "igix-mission-derive"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -5813,6 +5824,7 @@ checksum = "b9cc00251562a284751c9973bace760d86c0276c471b4be569fe6b068ee97a56"
 name = "xtask"
 version = "0.1.0"
 dependencies = [
+ "igix-mission",
  "igix-settings",
  "repo-kit-checks",
 ]

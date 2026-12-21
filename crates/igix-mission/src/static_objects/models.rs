@@ -1,11 +1,10 @@
 //! Additional directly placed static model task families.
 
-use igix_qvm::RecordedCall;
+use igix_mission_derive::TaskExtractor;
 
 use super::motion::StaticModelMotion;
-use super::read_model_pair;
-use crate::error::MissionError;
-use crate::value::{FieldReader, ObjectPosition, OrientationAngles, TaskHeader, task_reader};
+use crate::TaskType;
+use crate::value::{ObjectPosition, OrientationAngles, TaskHeader};
 
 /// Additional static model task families placed from direct mission records.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -164,167 +163,309 @@ pub(super) fn static_model_record(
     }
 }
 
-/// Extracts one additional static model family sharing the position/model pair prefix.
-pub(crate) fn extract_static_model_pair(
-    call: &RecordedCall,
-    type_name: &str,
+/// Shared Position/Orientation/Model/Destroyed-model layout.
+#[derive(Debug, Clone, PartialEq, TaskExtractor)]
+#[task(
+    types = [
+        Generator,
+        AlarmControl,
+        GenericTba,
+        PlaceExplosiveTba,
+        Radio,
+        SecurityCameraControl,
+        Siren
+    ],
+    store = static_models,
+    convert = convert_model_pair
+)]
+struct StaticModelPairTask {
+    /// Raw task metadata for `StaticModelPairTask`.
+    #[task(header)]
     header: TaskHeader,
-    kind: StaticModelKind,
-) -> Result<StaticModelRecord, MissionError> {
-    let pair = read_model_pair(call, type_name)?;
 
-    Ok(static_model_record(
-        header,
-        kind,
-        pair.position,
-        pair.orientation,
-        pair.model,
-        None,
-        StaticModelMotion::None,
-    ))
+    /// Raw placement position for `StaticModelPairTask`.
+    #[task(field = "Position")]
+    position: ObjectPosition,
+
+    /// Raw placement orientation angles for `StaticModelPairTask`.
+    #[task(field = "Orientation")]
+    orientation: OrientationAngles,
+
+    /// Initial model stem for `StaticModelPairTask`.
+    #[task(field = "Model", ty = String16)]
+    model: String,
+
+    /// Destroyed model stem for `StaticModelPairTask`.
+    #[task(field = "Destroyed model", ty = String16)]
+    _destroyed_model: String,
 }
 
-/// Decodes the shared Position and Orientation prefix of static model tasks.
-pub(super) fn read_pose_prefix(
-    reader: &mut FieldReader<'_>,
-) -> Result<(ObjectPosition, OrientationAngles), MissionError> {
-    Ok((
-        reader.position("Position")?,
-        reader.orientation("Orientation")?,
-    ))
-}
-
-/// Extracts one additional static model family with standard position/orientation/model fields.
-pub(crate) fn extract_simple_static_model(
-    call: &RecordedCall,
-    type_name: &str,
-    header: TaskHeader,
-    kind: StaticModelKind,
-    model_field: &str,
-) -> Result<StaticModelRecord, MissionError> {
-    let mut reader = task_reader(call, type_name);
-    let (position, orientation) = read_pose_prefix(&mut reader)?;
-    let model = reader.string(model_field)?;
-
-    Ok(static_model_record(
-        header,
-        kind,
-        position,
-        orientation,
-        model,
-        None,
-        StaticModelMotion::None,
-    ))
-}
-
-/// Extracts one character placement carrying a vertical gamma angle and model.
-pub(crate) fn extract_static_gamma_model(
-    call: &RecordedCall,
-    type_name: &str,
-    header: TaskHeader,
-    kind: StaticModelKind,
-) -> Result<StaticModelRecord, MissionError> {
-    let mut fields = task_reader(call, type_name);
-    let person_position = fields.position("Position")?;
-    let heading = fields.float("Gamma")?;
-    let model = fields.string("Model")?;
-
-    let team = fields.int("Team")?;
-    let skeleton_id = fields.int("Bone Heirachy")?;
-    let stand_animation = fields.int("Stand Animation")?;
-
-    Ok(static_model_record(
-        header,
-        kind,
-        person_position,
-        OrientationAngles::yaw(heading),
-        model,
-        Some(CharacterRig {
-            skeleton_id,
-            stand_animation,
-            team,
-        }),
-        StaticModelMotion::None,
-    ))
-}
-
-/// Extracts one `Train` task linked to its railroad spline task id.
-pub(crate) fn extract_train(
-    call: &RecordedCall,
-    header: TaskHeader,
-) -> Result<TrainRecord, MissionError> {
-    let mut reader = task_reader(call, "Train");
-    let track_position = reader.float("Position")?;
-    let original_thrust = reader.float("Original thrust")?;
-    let railroad_task_id = reader.int("RailroadQTaskID")?;
-    let model = reader.string("Model")?;
-    let thrust_step = reader.float("ThrustStep")?;
-    let max_speed = reader.float("MaxSpeed")?;
-    let flip_direction = reader.bool("Flip Direction")?;
-    let displacement_x = reader.float("Displacement X")?;
-    let displacement_y = reader.float("Displacement Y")?;
-
-    reader.skip("Play Sound")?;
-
-    Ok(TrainRecord {
-        header,
-        track_position,
-        original_thrust,
-        railroad_task_id,
-        model,
-        thrust_step,
-        max_speed,
-        flip_direction,
-        displacement_x,
-        displacement_y,
-    })
-}
-
-/// Extracts one `AlarmLight` using its initial off-state model.
-pub(crate) fn extract_static_alarm_light(
-    call: &RecordedCall,
-    header: TaskHeader,
-) -> Result<StaticModelRecord, MissionError> {
-    let mut reader = task_reader(call, "AlarmLight");
-    let position = reader.position("Position")?;
-    let orientation = reader.orientation("Orientation")?;
-    let _expression = reader.string("On expression")?;
-    let on_model = reader.string("On model")?;
-    let off_model = reader.string("Off model")?;
-    let model = if off_model.trim().is_empty() {
-        on_model
-    } else {
-        off_model
+/// Converts one model-pair task into its shared placement record.
+fn convert_model_pair(task_type: TaskType, task: StaticModelPairTask) -> StaticModelRecord {
+    let kind = match task_type {
+        TaskType::Generator => StaticModelKind::Generator,
+        TaskType::AlarmControl => StaticModelKind::AlarmControl,
+        TaskType::GenericTba => StaticModelKind::GenericTba,
+        TaskType::PlaceExplosiveTba => StaticModelKind::PlaceExplosiveTba,
+        TaskType::Radio => StaticModelKind::Radio,
+        TaskType::SecurityCameraControl => StaticModelKind::CameraControl,
+        TaskType::Siren => StaticModelKind::Siren,
+        _ => StaticModelKind::GenericTba,
     };
 
-    Ok(static_model_record(
-        header,
-        StaticModelKind::AlarmLight,
-        position,
-        orientation,
-        model,
+    static_model_record(
+        task.header,
+        kind,
+        task.position,
+        task.orientation,
+        task.model,
         None,
         StaticModelMotion::None,
-    ))
+    )
 }
 
-/// Extracts one `Cabinet` using its single vertical orientation angle.
-pub(crate) fn extract_static_cabinet(
-    call: &RecordedCall,
+/// Position/Orientation/Model layout shared by simple static placements.
+#[derive(Debug, Clone, PartialEq, TaskExtractor)]
+#[task(types = [Elevator, GenericPickup], store = static_models, convert = convert_simple)]
+struct SimpleStaticModelTask {
+    /// Raw task metadata for `SimpleStaticModelTask`.
+    #[task(header)]
     header: TaskHeader,
-) -> Result<StaticModelRecord, MissionError> {
-    let mut reader = task_reader(call, "Cabinet");
-    let position = reader.position("Position")?;
-    let gamma = reader.float("Orientation")?;
-    let model = reader.string("Model")?;
 
-    Ok(static_model_record(
-        header,
-        StaticModelKind::Cabinet,
-        position,
-        OrientationAngles::yaw(gamma),
+    /// Raw placement position for `SimpleStaticModelTask`.
+    #[task(field = "Position")]
+    position: ObjectPosition,
+
+    /// Raw placement orientation angles for `SimpleStaticModelTask`.
+    #[task(field = "Orientation")]
+    orientation: OrientationAngles,
+
+    /// Model stem for `SimpleStaticModelTask`.
+    #[task(field = "Model", ty = String16)]
+    model: String,
+}
+
+/// Converts one simple static model task into its placement record.
+fn convert_simple(task_type: TaskType, task: SimpleStaticModelTask) -> StaticModelRecord {
+    let kind = match task_type {
+        TaskType::Elevator => StaticModelKind::Elevator,
+        _ => StaticModelKind::GenericPickup,
+    };
+
+    static_model_record(
+        task.header,
+        kind,
+        task.position,
+        task.orientation,
+        task.model,
+        None,
+        StaticModelMotion::None,
+    )
+}
+
+/// Character placement layout shared by soldier task families.
+#[derive(Debug, Clone, PartialEq, TaskExtractor)]
+#[task(
+    types = [HumanSoldier, HumanSoldierFemale, HumanSoldierRpg],
+    store = static_models,
+    convert = convert_character
+)]
+struct CharacterModelTask {
+    /// Raw task metadata for `CharacterModelTask`.
+    #[task(header)]
+    header: TaskHeader,
+
+    /// Raw placement position for `CharacterModelTask`.
+    #[task(field = "Position")]
+    position: ObjectPosition,
+
+    /// Vertical heading angle for `CharacterModelTask`.
+    #[task(field = "Gamma")]
+    gamma: f32,
+
+    /// Model stem for `CharacterModelTask`.
+    #[task(field = "Model", ty = String16)]
+    model: String,
+
+    /// Script team identifier for `CharacterModelTask`.
+    #[task(field = "Team")]
+    team: i32,
+
+    /// Skeleton identifier for `CharacterModelTask`.
+    #[task(field = "Bone Heirachy")]
+    skeleton_id: i32,
+
+    /// Initial stand animation identifier for `CharacterModelTask`.
+    #[task(field = "Stand Animation")]
+    stand_animation: i32,
+}
+
+/// Converts one character placement task into its shared record.
+fn convert_character(task_type: TaskType, task: CharacterModelTask) -> StaticModelRecord {
+    let kind = match task_type {
+        TaskType::HumanSoldier => StaticModelKind::HumanSoldier,
+        TaskType::HumanSoldierFemale => StaticModelKind::HumanSoldierFemale,
+        _ => StaticModelKind::HumanSoldierRpg,
+    };
+
+    static_model_record(
+        task.header,
+        kind,
+        task.position,
+        OrientationAngles::yaw(task.gamma),
+        task.model,
+        Some(CharacterRig {
+            skeleton_id: task.skeleton_id,
+            stand_animation: task.stand_animation,
+            team: task.team,
+        }),
+        StaticModelMotion::None,
+    )
+}
+
+/// `Train` task layout with its skipped sound field.
+#[derive(Debug, Clone, PartialEq, TaskExtractor)]
+#[task(types = [Train], store = trains, convert = convert_train)]
+struct TrainTask {
+    /// Raw task metadata for `TrainTask`.
+    #[task(header)]
+    header: TaskHeader,
+
+    /// Authored spline distance for `TrainTask`.
+    #[task(field = "Position")]
+    track_position: f32,
+
+    /// Initial throttle fraction for `TrainTask`.
+    #[task(field = "Original thrust")]
+    original_thrust: f32,
+
+    /// Railroad spline task id for `TrainTask`.
+    #[task(field = "RailroadQTaskID")]
+    railroad_task_id: i32,
+
+    /// Model stem for `TrainTask`.
+    #[task(field = "Model", ty = String16)]
+    model: String,
+
+    /// Throttle increment per tick for `TrainTask`.
+    #[task(field = "ThrustStep")]
+    thrust_step: f32,
+
+    /// Maximum track speed for `TrainTask`.
+    #[task(field = "MaxSpeed")]
+    max_speed: f32,
+
+    /// Whether travel is reversed for `TrainTask`.
+    #[task(field = "Flip Direction")]
+    flip_direction: bool,
+
+    /// Lateral displacement in metres for `TrainTask`.
+    #[task(field = "Displacement X")]
+    displacement_x: f32,
+
+    /// Vertical displacement in metres for `TrainTask`.
+    #[task(field = "Displacement Y")]
+    displacement_y: f32,
+
+    /// Skipped playback sound field for `TrainTask`.
+    #[task(field = "Play Sound", ty = String16, skip)]
+    _play_sound: (),
+}
+
+/// Converts one train task layout into its public record.
+fn convert_train(_task_type: TaskType, task: TrainTask) -> TrainRecord {
+    TrainRecord {
+        header: task.header,
+        track_position: task.track_position,
+        original_thrust: task.original_thrust,
+        railroad_task_id: task.railroad_task_id,
+        model: task.model,
+        thrust_step: task.thrust_step,
+        max_speed: task.max_speed,
+        flip_direction: task.flip_direction,
+        displacement_x: task.displacement_x,
+        displacement_y: task.displacement_y,
+    }
+}
+
+/// `AlarmLight` layout whose off-state model falls back to the on model.
+#[derive(Debug, Clone, PartialEq, TaskExtractor)]
+#[task(types = [AlarmLight], store = static_models, convert = convert_alarm_light)]
+struct AlarmLightTask {
+    /// Raw task metadata for `AlarmLightTask`.
+    #[task(header)]
+    header: TaskHeader,
+
+    /// Raw placement position for `AlarmLightTask`.
+    #[task(field = "Position")]
+    position: ObjectPosition,
+
+    /// Raw placement orientation angles for `AlarmLightTask`.
+    #[task(field = "Orientation")]
+    orientation: OrientationAngles,
+
+    /// State expression serialized by `AlarmLight` and consumed by flow logic for `AlarmLightTask`.
+    #[task(field = "On expression", ty = VarString)]
+    _expression: String,
+
+    /// Model shown when the alarm is on for `AlarmLightTask`.
+    #[task(field = "On model", ty = String16)]
+    on_model: String,
+
+    /// Model shown when the alarm is off for `AlarmLightTask`.
+    #[task(field = "Off model", ty = String16)]
+    off_model: String,
+}
+
+/// Converts one alarm-light layout into its static model record.
+fn convert_alarm_light(_task_type: TaskType, task: AlarmLightTask) -> StaticModelRecord {
+    let model = if task.off_model.trim().is_empty() {
+        task.on_model
+    } else {
+        task.off_model
+    };
+
+    static_model_record(
+        task.header,
+        StaticModelKind::AlarmLight,
+        task.position,
+        task.orientation,
         model,
         None,
         StaticModelMotion::None,
-    ))
+    )
+}
+
+/// `Cabinet` layout with a single vertical orientation angle.
+#[derive(Debug, Clone, PartialEq, TaskExtractor)]
+#[task(types = [Cabinet], store = static_models, convert = convert_cabinet)]
+struct CabinetTask {
+    /// Raw task metadata for `CabinetTask`.
+    #[task(header)]
+    header: TaskHeader,
+
+    /// Raw placement position for `CabinetTask`.
+    #[task(field = "Position")]
+    position: ObjectPosition,
+
+    /// Vertical orientation angle for `CabinetTask`.
+    #[task(field = "Orientation")]
+    gamma: f32,
+
+    /// Model stem for `CabinetTask`.
+    #[task(field = "Model", ty = String16)]
+    model: String,
+}
+
+/// Converts one cabinet layout into its static model record.
+fn convert_cabinet(_task_type: TaskType, task: CabinetTask) -> StaticModelRecord {
+    static_model_record(
+        task.header,
+        StaticModelKind::Cabinet,
+        task.position,
+        OrientationAngles::yaw(task.gamma),
+        task.model,
+        None,
+        StaticModelMotion::None,
+    )
 }

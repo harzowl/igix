@@ -1,6 +1,6 @@
 //! Mission restart and lifecycle state restoration.
 
-use igix_mission::{MissionData, TaskTree};
+use igix_mission::{MissionData, TaskTree, TaskType};
 
 use super::commands::FlowScriptState;
 use super::runtime::MissionFlowRuntime;
@@ -58,11 +58,9 @@ pub(super) fn nearest_ancestor_container(
     let mut cursor = tree.parent(raw_task_index);
 
     while let Some(parent) = cursor {
-        if mission
-            .raw_tasks
-            .get(parent)
-            .is_some_and(|task| task.type_name == "ConditionalContainer")
-        {
+        if mission.raw_tasks.get(parent).is_some_and(|task| {
+            TaskType::from_name(&task.type_name) == Some(TaskType::ConditionalContainer)
+        }) {
             return Some(parent);
         }
 

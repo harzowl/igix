@@ -4,45 +4,11 @@ use igix_mission::{ColorRgb, ObjectPosition, OrientationAngles, TaskHeader};
 
 use crate::DataValue;
 
-/// Gameplay family used to group mission task records.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum GameplayTaskFamily {
-    /// Level flow, objectives, timers, messages and cutscene state.
-    MissionFlow,
-
-    /// Spatial/conditional triggers, generators and alarm controls.
-    Trigger,
-
-    /// Weapon, ammunition and item pickups or ammo grants.
-    Pickup,
-
-    /// Particle, weather, explosion, decal and weapon effect tasks.
-    Effect,
-
-    /// Soldier, AI control, camera and human actor tasks.
-    Ai,
-
-    /// Patrol path containers and command steps.
-    Patrol,
-
-    /// Static object, door, switch, terminal and mechanism tasks.
-    Object,
-
-    /// Cars, helicopters, planes, trains and vehicle mounts.
-    Vehicle,
-
-    /// Stationary guns and AI stationary-gun holders.
-    StationaryGun,
-
-    /// Animation task and trigger records.
-    Animation,
-
-    /// Sound definition, conditional sound and ambient audio tasks.
-    Audio,
-
-    /// Remaining task families not classified above.
-    Other,
-}
+/// Gameplay family used to group and route mission task records.
+///
+/// The family taxonomy and per-task assignment are owned by `igix-mission`;
+/// this alias preserves the gameplay-facing name.
+pub use igix_mission::TaskFamily as GameplayTaskFamily;
 
 /// Converted value of one declared mission field.
 #[derive(Debug, Clone, PartialEq)]

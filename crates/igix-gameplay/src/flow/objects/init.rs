@@ -1,7 +1,7 @@
 //! Authored field readers and native object behavior initialization.
 
 use igix_core::EnginePosition;
-use igix_mission::{MissionData, ObjectPosition, OrientationAngles};
+use igix_mission::{MissionData, ObjectPosition, OrientationAngles, TaskType};
 
 use crate::error::{GameplayError, GameplayErrorKind};
 use crate::flow::state::FlowTask;
@@ -22,53 +22,60 @@ pub(in crate::flow) fn initialize_behavior(
     mission: &MissionData,
     origin_engine: EnginePosition,
 ) -> Result<(), GameplayError> {
-    task.object.presentation = ObjectPresentation::from_record(task.type_name.as_str(), record)?;
-    task.object.behavior = match task.type_name.as_str() {
-        "AreaActivate" => ObjectBehavior::Area {
+    let task_type = TaskType::from_name(&task.type_name);
+    task.object.presentation = ObjectPresentation::from_record(task_type, record)?;
+    task.object.behavior = match task_type {
+        Some(TaskType::AreaActivate) => ObjectBehavior::Area {
             state: AreaState::from_record(record, origin_engine)?,
         },
-        "Elevator" => ObjectBehavior::Elevator {
+        Some(TaskType::Elevator) => ObjectBehavior::Elevator {
             state: ElevatorState::from_record(mission, record)?,
         },
-        "SCamera" => ObjectBehavior::Scamera {
+        Some(TaskType::SecurityCamera) => ObjectBehavior::Scamera {
             state: ScameraState::from_record(record, origin_engine)?,
         },
-        "StatusMessage" => ObjectBehavior::StatusMessage {
+        Some(TaskType::StatusMessage) => ObjectBehavior::StatusMessage {
             state: StatusMessageState::from_record(record)?,
         },
-        "GuardGenerator" => ObjectBehavior::GuardGenerator {
+        Some(TaskType::GuardGenerator) => ObjectBehavior::GuardGenerator {
             state: GuardGeneratorState::from_record(mission, record)?,
         },
         _ => ObjectBehavior::None,
     };
 
-    validate_required_fields(record)?;
+    validate_required_fields(record, task_type)?;
 
     Ok(())
 }
 
 /// Validates required script field presence after type-specific parsing.
-fn validate_required_fields(record: &GameplayTaskRecord) -> Result<(), GameplayError> {
+fn validate_required_fields(
+    record: &GameplayTaskRecord,
+    task_type: Option<TaskType>,
+) -> Result<(), GameplayError> {
     let type_name = record.type_name.as_str();
-    let expressions: &[&str] = match type_name {
-        "AnimTask" => &["Run"],
-        "Switch" => &["On"],
-        "GuardGenerator" => &["Generate guards"],
-        "SCamera" => &["On Expression"],
-        "AlarmControl" => &[
+    let expressions: &[&str] = match task_type {
+        Some(TaskType::AnimTask) => &["Run"],
+        Some(TaskType::Switch) => &["On"],
+        Some(TaskType::GuardGenerator) => &["Generate guards"],
+        Some(TaskType::SecurityCamera) => &["On Expression"],
+        Some(TaskType::AlarmControl) => &[
             "On Expression",
             "Trigger Expression",
             "Alarm Expression",
             "Explosion expression",
         ],
-        "ExplodeObject" => &["Explosion expression"],
-        "Terminal" | "GenericTBA" | "PlaceExplosiveTBA" | "SCameraControl" => {
-            &["On Expression", "Explosion expression"]
-        }
-        "Generator" | "Radio" => &["On expression", "Explosion expression"],
-        "LevelTimer" => &["On", "Reset"],
-        "LevelFlow" => &["Complete", "Failed"],
-        "ConditionalContainer" => &["Condition", "Run at start", "Run at stop"],
+        Some(TaskType::ExplodeObject) => &["Explosion expression"],
+        Some(
+            TaskType::Terminal
+            | TaskType::GenericTba
+            | TaskType::PlaceExplosiveTba
+            | TaskType::SecurityCameraControl,
+        ) => &["On Expression", "Explosion expression"],
+        Some(TaskType::Generator | TaskType::Radio) => &["On expression", "Explosion expression"],
+        Some(TaskType::LevelTimer) => &["On", "Reset"],
+        Some(TaskType::LevelFlow) => &["Complete", "Failed"],
+        Some(TaskType::ConditionalContainer) => &["Condition", "Run at start", "Run at stop"],
         _ => &[],
     };
 
@@ -78,9 +85,17 @@ fn validate_required_fields(record: &GameplayTaskRecord) -> Result<(), GameplayE
         }
     }
 
-    let floats: &[&str] = match type_name {
-        "AlarmControl" | "ExplodeObject" | "Terminal" | "GenericTBA" | "PlaceExplosiveTBA"
-        | "SCameraControl" | "Generator" | "Radio" => &["Explosion delay"],
+    let floats: &[&str] = match task_type {
+        Some(
+            TaskType::AlarmControl
+            | TaskType::ExplodeObject
+            | TaskType::Terminal
+            | TaskType::GenericTba
+            | TaskType::PlaceExplosiveTba
+            | TaskType::SecurityCameraControl
+            | TaskType::Generator
+            | TaskType::Radio,
+        ) => &["Explosion delay"],
         _ => &[],
     };
 

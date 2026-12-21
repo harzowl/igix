@@ -9,6 +9,7 @@ publish = false
 
 [dependencies]
 repo-kit-checks = { version = "0.1.0", path = "../docs/repo-kit/helpers/rust/xtask-checks" }
+igix-mission = { version = "0.1.0", path = "../crates/igix-mission" }
 igix-settings = { version = "0.1.0", path = "../crates/igix-settings" }
 
 [lints]
