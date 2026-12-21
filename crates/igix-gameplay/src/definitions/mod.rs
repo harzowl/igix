@@ -42,7 +42,7 @@ pub use profile::{
     PlayerProfileCatalog, PlayerSpeech, ProfileInputRemap,
 };
 pub use sound::SoundCatalog;
-pub use sound_playback::SoundPlaybackSpec;
+pub use sound_playback::{SoundGraphSpec, SoundPlaybackSpec, SoundTriggerSpec};
 pub use sound_types::{SoundBase, SoundDefinition, SoundDefinitionKind, SoundOffset};
 pub use subtitle::{MovieSubtitleCatalog, MovieSubtitleFont, MovieSubtitleText};
 pub use types::{ColorBytes, TaskTypeRef};
@@ -109,6 +109,9 @@ pub struct GameplayDefinitions {
 
     /// Physics-object definitions loaded from `physicsobj/**/*.qvm`.
     pub physics_objects: Vec<PhysicsObjectDefinition>,
+
+    /// Animation-trigger definitions loaded from `animtrigger/animtrigger.qvm`.
+    pub anim_triggers: Vec<AnimTriggerDefinition>,
 }
 
 impl GameplayDefinitions {
@@ -247,6 +250,7 @@ impl GameplayDefinitions {
         let sounds = load_sound_definitions(root, "common/sounds/sounds.qvm")?;
         let ai_configs = AiConfigCatalog::load(root)?;
         let physics_objects = runtime.load_physics_objects(root)?;
+        let anim_triggers = AnimTriggerDefinition::load_all(root)?;
 
         Ok(Self {
             weapon_seeds,
@@ -258,6 +262,7 @@ impl GameplayDefinitions {
             sounds,
             ai_configs,
             physics_objects,
+            anim_triggers,
         })
     }
 }

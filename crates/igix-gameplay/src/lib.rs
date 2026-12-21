@@ -29,7 +29,10 @@ pub use host::{GameplayFrame, GameplaySession};
 pub use igix_mission::ColorRgb;
 pub use localization::MessageCatalog;
 pub use player_profile::{ActivePlayerProfile, GameplayAudioSettings};
-pub use sound::SoundPlaybackRequest;
+pub use sound::{
+    SoundChannel, SoundPlaybackFlags, SoundPlaybackMix, SoundPlaybackParameters,
+    SoundPlaybackRequest, SoundPlaybackSpatial,
+};
 pub use value::DataValue;
 
 #[cfg(test)]

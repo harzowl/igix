@@ -1,6 +1,6 @@
 //! Animation-trigger definition script and native `DefineAnimTrigger` binding.
 
-use igix_assets::DataRoot;
+use igix_assets::{AssetErrorKind, DataRoot};
 use igix_qvm::{BootstrapError, Value};
 
 use crate::error::{GameplayError, GameplayErrorKind};
@@ -73,9 +73,40 @@ fn handle_definition(
 }
 
 impl AnimTriggerDefinition {
+    /// Returns the authored sound definition name for a sound trigger.
+    #[must_use]
+    pub fn sound_name(&self) -> Option<&str> {
+        if self.event_type.as_symbol() != Some("TASKTYPE_ANIMSOUND") {
+            return None;
+        }
+
+        self.payload.first().and_then(crate::DataValue::as_text)
+    }
+
+    /// Returns the authored trigger owner/global selector boolean.
+    #[must_use]
+    pub fn trigger_flag(&self) -> bool {
+        matches!(
+            self.payload.get(1),
+            Some(crate::DataValue::Bool { value: true })
+        )
+    }
+
     /// Loads every animation-trigger definition from `animtrigger/animtrigger.qvm`.
+    ///
+    /// A missing definition script yields an empty catalog so minimal synthetic
+    /// data roots without trigger scripts still load; present scripts fail closed.
     pub fn load_all(root: &DataRoot) -> Result<Vec<Self>, GameplayError> {
-        load_definition_file(root, "animtrigger/animtrigger.qvm", |state| {
+        const LOGICAL_PATH: &str = "animtrigger/animtrigger.qvm";
+
+        if root
+            .read_relative(LOGICAL_PATH)
+            .is_err_and(|error| error.kind() == AssetErrorKind::MissingFile)
+        {
+            return Ok(Vec::new());
+        }
+
+        load_definition_file(root, LOGICAL_PATH, |state| {
             std::mem::take(&mut state.presentation_state.anim_triggers)
         })
     }
