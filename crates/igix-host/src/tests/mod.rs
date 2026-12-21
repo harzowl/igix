@@ -12,6 +12,7 @@ mod object_presentation;
 mod pause;
 mod session;
 mod startup;
+mod status_screen;
 mod view_model;
 
 /// Returns whether two floating-point values agree within a small tolerance.

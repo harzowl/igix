@@ -85,6 +85,24 @@ pub(in crate::flow) enum ObjectBehavior {
     },
 }
 
+impl ObjectState {
+    /// Returns the loaded text key when this task is a status message.
+    pub(in crate::flow) fn status_message_text_key(&self) -> Option<String> {
+        if let ObjectBehavior::StatusMessage { state } = &self.behavior {
+            return Some(state.text_key.clone());
+        }
+
+        None
+    }
+
+    /// Stores the resolved localized character count for a status message.
+    pub(in crate::flow) fn set_status_message_resolved_chars(&mut self, count: usize) {
+        if let ObjectBehavior::StatusMessage { state } = &mut self.behavior {
+            state.resolved_chars = count;
+        }
+    }
+}
+
 /// Initializes default and authored task-state fields for one task instance.
 pub(in crate::flow) fn initialize_task_state(
     task: &mut FlowTask,

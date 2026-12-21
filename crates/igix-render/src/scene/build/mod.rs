@@ -78,10 +78,20 @@ pub(crate) fn build_scene(world: &WorldScene) -> RenderSceneData {
 fn build_hud_sprites(world: &WorldScene) -> Option<HudSpriteImages> {
     let background = world.hud.powerbar_background.as_ref()?;
     let fill = world.hud.powerbar.as_ref()?;
+    let icons = world
+        .hud
+        .status_sprites
+        .iter()
+        .map(|texture| crate::scene::data::HudIconImage {
+            name: texture.name.clone(),
+            image: texture_to_image_with_max_mip_levels(texture, 1),
+        })
+        .collect();
 
     Some(HudSpriteImages {
         background: texture_to_image(background),
         fill: texture_to_image(fill),
+        icons,
     })
 }
 

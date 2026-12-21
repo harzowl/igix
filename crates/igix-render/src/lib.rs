@@ -41,6 +41,6 @@ pub use camera::{
 };
 pub use dynamic::CharacterAnimationSelection;
 pub use plugin::StaticRenderPlugin;
-pub use scene::{HudSpriteImages, RenderSceneData, RenderStats};
+pub use scene::{HudIconImage, HudSpriteImages, RenderSceneData, RenderStats};
 pub use systems::{PresentationVariant, ViewModelWeapon};
 pub use task_pose::{DynamicTaskPose, DynamicTaskPoses};

@@ -80,6 +80,8 @@ impl GameplaySession {
         self.publish_area_occupants();
         self.sync_flow_task_positions(player.camera.position);
 
+        self.flow.sync_status_message_text_lengths(&self.messages);
+
         let (_outcome, transitions) =
             tracing::trace_span!("flow_advance").in_scope(|| self.flow.advance(delta))?;
         tracing::trace_span!("object_events").in_scope(|| self.handle_object_events())?;

@@ -339,6 +339,10 @@ pub(crate) fn handle_pause_input(
             return;
         }
 
+        if !gameplay.pause.is_open() && !gameplay.session.menu_enabled() {
+            return;
+        }
+
         apply_escape(gameplay, &mut state, &mut cursor);
 
         return;

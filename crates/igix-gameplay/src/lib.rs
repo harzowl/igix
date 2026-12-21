@@ -14,6 +14,7 @@ pub mod definitions;
 mod error;
 pub mod flow;
 mod host;
+mod localization;
 pub mod mission;
 pub mod player;
 pub mod random;
@@ -23,6 +24,7 @@ mod value;
 
 pub use error::{GameplayError, GameplayErrorKind};
 pub use host::{GameplayFrame, GameplaySession};
+pub use localization::MessageCatalog;
 pub use value::DataValue;
 
 #[cfg(test)]

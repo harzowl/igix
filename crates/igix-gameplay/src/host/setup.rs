@@ -72,27 +72,34 @@ pub(super) fn initialize_mission(
     })
 }
 
+/// Resolves the active player profile language, defaulting when config is absent.
+pub(super) fn active_language(root: &DataRoot) -> Result<String, GameplayError> {
+    Ok(active_profile(root)?.language)
+}
+
 /// Resolves the active player profile difficulty, defaulting when config is absent.
 pub(super) fn active_difficulty(root: &DataRoot) -> Result<String, GameplayError> {
+    Ok(active_profile(root)?.difficulty)
+}
+
+/// Reads the active config profile, or the default profile when config is absent.
+fn active_profile(root: &DataRoot) -> Result<PlayerProfile, GameplayError> {
     let missing = root
         .read_relative("config.qvm")
         .err()
         .is_some_and(|error| error.kind() == AssetErrorKind::MissingFile);
 
     if missing {
-        return Ok(PlayerProfile::default().difficulty);
+        return Ok(PlayerProfile::default());
     }
 
     let catalog = load_player_profiles(root, "config.qvm")?;
     let index = usize::try_from(catalog.active_index).ok();
-    let profile = index
-        .and_then(|index| catalog.profiles.get(index))
-        .or_else(|| catalog.profiles.first());
 
-    Ok(profile.map_or_else(
-        || PlayerProfile::default().difficulty,
-        |profile| profile.difficulty.clone(),
-    ))
+    Ok(index
+        .and_then(|index| catalog.profiles.get(index).cloned())
+        .or_else(|| catalog.profiles.first().cloned())
+        .unwrap_or_default())
 }
 
 /// Finds the mission directory whose `mission.qvm` declares one mission id.

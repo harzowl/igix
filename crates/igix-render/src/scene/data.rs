@@ -10,7 +10,17 @@ use igix_world::{
 
 use crate::material::{CloudUniform, ModelLighting, TerrainFog};
 
-/// Upload-ready CPU textures for the bottom-left retail health HUD.
+/// Upload-ready CPU texture for one decoded status-message icon sprite.
+#[derive(Debug, Clone)]
+pub struct HudIconImage {
+    /// Sprite file name such as `anya.spr`.
+    pub name: String,
+
+    /// Decoded sprite image in display-space RGBA.
+    pub image: Image,
+}
+
+/// Upload-ready CPU textures for the retail health and status-message HUD.
 #[derive(Debug, Clone)]
 pub struct HudSpriteImages {
     /// Green silhouette outline, circular ring and ticked bracket background.
@@ -18,6 +28,9 @@ pub struct HudSpriteImages {
 
     /// Orange striped human figure fill cropped vertically by health fraction.
     pub fill: Image,
+
+    /// Decoded status-message icon sprites.
+    pub icons: Vec<HudIconImage>,
 }
 
 /// CPU Bevy assets built from a static world before plugin startup.

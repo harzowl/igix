@@ -86,6 +86,9 @@ pub struct AreaHuman {
 /// One active or completed status message for HUD display.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FlowStatusMessage {
+    /// Mission task id owning the message, used for send/sound tracking.
+    pub task_id: i32,
+
     /// Loaded message text key, falling back to the task script name.
     pub label: String,
 
@@ -106,6 +109,9 @@ pub struct FlowStatusMessage {
 
     /// Whether the authored display duration has elapsed.
     pub finished_display: bool,
+
+    /// Authored display duration in 30 Hz ticks.
+    pub duration_ticks: u64,
 }
 
 /// One timer state for HUD display.

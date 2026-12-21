@@ -5,7 +5,7 @@ use bevy::image::Image;
 use bevy::math::{Rect, Vec2};
 use bevy::prelude::{
     Assets, Commands, Component, Entity, ImageNode, Node, NodeImageMode, Query, Res, Text,
-    TextColor, TextFont, UiTargetCamera, Val, Visibility, With, px,
+    TextColor, TextFont, UiTargetCamera, Val, Visibility, With, Without, px,
 };
 use bevy::text::{FontSize, FontSource, Justify, TextLayout};
 use bevy::ui::{UiTransform, Val2};
@@ -127,7 +127,7 @@ fn spawn_weapon_text(root: &mut bevy::prelude::ChildSpawnerCommands<'_>, font: F
         ..crate::ui::absolute_node()
     })
     .with_child((
-        Text::new(""),
+        Text::default(),
         TextFont::from(font).with_font_size(FontSize::Px(WEAPON_HUD_FONT_SIZE_PX)),
         TextColor(bevy::prelude::Color::WHITE),
         TextLayout::justify(Justify::Right),
@@ -199,6 +199,7 @@ fn spawn_health_fill(
 /// Updates the cropped health silhouette from the active player health ratio.
 pub(crate) fn update_gameplay_hud(
     gameplay: Option<Res<ViewerGameplay>>,
+    mut root: Query<&mut Visibility, (With<GameplayHudRoot>, Without<HealthBarFill>)>,
     mut fill: Query<
         (&mut Node, &mut ImageNode, &mut UiTransform, &mut Visibility),
         With<HealthBarFill>,
@@ -207,6 +208,9 @@ pub(crate) fn update_gameplay_hud(
 ) {
     let _span = tracing::trace_span!("host_gameplay_hud").entered();
     let session = gameplay.as_deref().map(|gameplay| &gameplay.session);
+
+    sync_hud_root_visibility(&mut root, session);
+
     let health = session
         .map(|session| session.health().clamp(0.0, 1.0))
         .unwrap_or(1.0);
@@ -246,6 +250,24 @@ pub(crate) fn update_gameplay_hud(
     for mut text in &mut weapon_text {
         if text.0 != weapon_rendered {
             text.0.clone_from(&weapon_rendered);
+        }
+    }
+}
+
+/// Hides the gameplay HUD while a scripted cutscene owns the viewport.
+fn sync_hud_root_visibility(
+    root: &mut Query<&mut Visibility, (With<GameplayHudRoot>, Without<HealthBarFill>)>,
+    session: Option<&igix_gameplay::GameplaySession>,
+) {
+    let target = if session.is_some_and(|session| session.cutscene_active()) {
+        Visibility::Hidden
+    } else {
+        Visibility::Inherited
+    };
+
+    for mut visibility in root.iter_mut() {
+        if *visibility != target {
+            *visibility = target;
         }
     }
 }

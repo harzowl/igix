@@ -11,12 +11,12 @@ use igix_world::{ProvisionalMarker, SceneColor, WorldScene};
 use crate::camera::CameraSnapshot;
 
 pub(crate) use build::build_terrain_groups;
-pub use data::HudSpriteImages;
 pub(crate) use data::{
     CloudLayerPlan, DynamicPlacementPlan, ModelBatchPlan, PresentationVariantPlan, SceneAssets,
     ScenePlan, SkyPlan, TerrainDrawPlan, TerrainRuntimePlan, initial_cloud_uniform,
     scene_colour_rgb,
 };
+pub use data::{HudIconImage, HudSpriteImages};
 pub use stats::RenderStats;
 
 /// CPU asset and entity plan built from a [`WorldScene`] before window startup.
