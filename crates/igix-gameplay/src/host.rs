@@ -24,18 +24,15 @@ use igix_assets::DataRoot;
 use igix_core::MissionPath;
 use igix_mission::MissionData;
 
-use crate::definitions::{GameplayDefinitions, SoundCatalog, load_mission_sound_definitions};
+use crate::definitions::{GameplayDefinitions, load_mission_sound_definitions};
 use crate::error::{GameplayError, GameplayErrorKind};
-use crate::flow::{
-    FlowHudState, MissionFlowOutcome, MissionFlowRuntime, MissionFlowTransition,
-    ObjectModelSelection,
-};
+use crate::flow::{FlowHudState, MissionFlowOutcome, MissionFlowTransition, ObjectModelSelection};
 use crate::localization::MessageCatalog;
-use crate::player::{CameraPose, CollisionWorld, PlayerController, PlayerFrame, WorldVector};
+use crate::player::{CollisionWorld, PlayerController, PlayerFrame, WorldVector};
 use crate::sound::SoundSampleBank;
 use crate::systems::{
-    AiAction, AiAgent, AiAgentState, AiScriptEventType, AiScriptRuntime, AiScriptSettings,
-    EffectDescriptor, EffectRuntime, NavigationGraph, StationaryGunMount,
+    AiAction, AiAgent, AiAgentState, AiScriptEventType, AiScriptSettings, EffectDescriptor,
+    EffectRuntime, NavigationGraph, StationaryGunMount,
 };
 use ai::{dispatch_agent_event, seed_ai_scripts};
 use ai_agents::mission_ai_agents;
@@ -61,111 +58,55 @@ pub struct GameplayFrame {
     pub living_ai: usize,
 }
 
-/// One active guard generator spawn mapped to its AI template slot.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct GuardSpawn {
-    /// Index of the spawned guard in the session AI agent list.
-    pub(super) agent_index: usize,
+mod session_parts;
 
-    /// Guard generator instance id reported back on guard death.
-    pub(super) instance_id: u64,
-}
+use session_parts::GuardSpawn;
+pub use session_parts::{
+    GameplaySessionAiScriptFields, GameplaySessionCameraFields, GameplaySessionDefinitionFields,
+    GameplaySessionDynamicState, GameplaySessionEffectFields, GameplaySessionFlowFields,
+    GameplaySessionMissionFields, GameplaySessionMountFields, GameplaySessionNavigationFields,
+    GameplaySessionPlayerFields, GameplaySessionRuntimeFields, GameplaySessionSoundState,
+    GameplaySessionSpawnFields, GameplaySessionState,
+};
 
 /// Integrated mission gameplay session driven by recovered data scripts.
 #[derive(Debug)]
 pub struct GameplaySession {
-    /// Canonical loaded definitions.
-    definitions: GameplayDefinitions,
+    /// Canonical loaded definitions retained by a gameplay session.
+    session_definitions: GameplaySessionDefinitionFields,
 
-    /// Extracted mission data.
-    mission: MissionData,
+    /// Extracted mission data retained by a gameplay session.
+    session_mission: GameplaySessionMissionFields,
 
-    /// Mission flow runtime.
-    flow: MissionFlowRuntime,
+    /// Mission flow runtime state for a gameplay session.
+    session_flow: GameplaySessionFlowFields,
 
-    /// First-person player controller.
-    player: PlayerController,
+    /// First-person player controller state for a gameplay session.
+    session_player: GameplaySessionPlayerFields,
 
-    /// AI agents seeded from mission placements.
-    ai: Vec<AiAgent>,
+    /// Mission AI script runtime state for a gameplay session.
+    session_ai_scripts: GameplaySessionAiScriptFields,
 
-    /// Mission AI script runtime aligned with the AI agent list.
-    ai_scripts: AiScriptRuntime,
+    /// Loaded navigation graph state for a gameplay session.
+    session_navigation: GameplaySessionNavigationFields,
 
-    /// Loaded native AI navigation graphs.
-    navigation: NavigationGraph,
+    /// Transient effect runtime state for a gameplay session.
+    session_effects: GameplaySessionEffectFields,
 
-    /// Pristine agent template snapshots for generator respawns and retries.
-    ai_templates: Vec<AiAgent>,
+    /// Player stationary-gun mount state for a gameplay session.
+    session_mount: GameplaySessionMountFields,
 
-    /// Active guard generator spawns mapped to agent index and instance id.
-    guard_spawns: BTreeMap<i32, GuardSpawn>,
+    /// Spawn position retained for gameplay-session retry resets.
+    session_spawn: GameplaySessionSpawnFields,
 
-    /// Transient effect runtime.
-    effects: EffectRuntime,
+    /// Last resolved camera pose for a gameplay session.
+    session_camera: GameplaySessionCameraFields,
 
-    /// Player stationary-gun mount state.
-    mount: StationaryGunMount,
+    /// Data root, combat, AI target and sound-bank runtime state for a gameplay session.
+    session_runtime: GameplaySessionRuntimeFields,
 
-    /// Spawn position for full retry reset.
-    spawn_position: WorldVector,
-
-    /// Spawn yaw for full retry reset.
-    spawn_yaw: f64,
-
-    /// Last resolved camera pose for host rendering.
-    last_camera: CameraPose,
-
-    /// Validated data root retained for manifest next-mission chaining.
-    root: DataRoot,
-
-    /// Localized status and cutscene message table.
-    messages: MessageCatalog,
-
-    /// Relative mission path such as `location0/level1`.
-    mission_rel: String,
-
-    /// Active player profile difficulty token used for AI config lookup.
-    difficulty: String,
-
-    /// Player primary weapon runtime and reserve inventory.
-    player_combat: PlayerCombat,
-
-    /// Initial mission player loadout state cloned on retry and restart.
-    player_combat_template: PlayerCombat,
-
-    /// In-flight player-thrown grenade-family projectiles.
-    player_grenades: Vec<player_projectiles::PlayerGrenade>,
-
-    /// Deployed player proximity mines.
-    player_mines: Vec<player_devices::PlayerMine>,
-
-    /// In-flight player direct-flight missiles.
-    player_missiles: Vec<player_devices::PlayerMissile>,
-
-    /// Resolved world gun and ammo pickups for this mission.
-    pickups: Vec<pickups::PickupState>,
-
-    /// Loaded mission switch and stationary-gun targets for AI task actions.
-    ai_task_targets: ai_tasks::AiTaskTargets,
-
-    /// Last observed `Game_CutsceneDelete` request serial.
-    last_cutscene_deletions: u64,
-
-    /// Loaded optional mission sound definition catalog.
-    mission_sounds: Option<SoundCatalog>,
-
-    /// Retail sample lookup across common and mission sound archives.
-    sound_bank: SoundSampleBank,
-
-    /// One-shot gameplay sound requests emitted by material, explosion and object effects.
-    pending_sound_requests: Vec<crate::sound::SoundPlaybackRequest>,
-
-    /// Monotonic synthetic source id for transient one-shot sound requests.
-    next_transient_sound_id: i32,
-
-    /// Monotonic grounded footstep counter selecting material footstep slots.
-    footstep_counter: u64,
+    /// Nested dynamic and sound state maintained by a gameplay session.
+    state: GameplaySessionState,
 }
 
 #[bon::bon]
@@ -190,9 +131,12 @@ impl GameplaySession {
             .root(root)
             .language(&language)
             .build()?;
-        let mission_sounds =
-            load_mission_sound_definitions(root, &mission.manifest.level_resource_path)?;
-        let sound_bank = SoundSampleBank::load(root, &mission.manifest.level_resource_path)?;
+        let mission_sounds = load_mission_sound_definitions(
+            root,
+            &mission.world_state.manifest.level_resource_path,
+        )?;
+        let sound_bank =
+            SoundSampleBank::load(root, &mission.world_state.manifest.level_resource_path)?;
         let player_combat = PlayerCombat::from_definitions(&definitions, &mission)?;
         let player_combat_template = player_combat.clone();
         let pickups = pickups::PickupState::build_all(&mission, &definitions)?;
@@ -209,111 +153,133 @@ impl GameplaySession {
         let ai_templates = setup.ai.clone();
 
         Ok(Self {
-            definitions,
-            mission,
-            flow: setup.flow,
-            player: setup.player,
-            ai: setup.ai,
-            ai_scripts: setup.ai_scripts,
-            navigation: setup.navigation,
-            ai_templates,
-            guard_spawns: BTreeMap::new(),
-            effects: EffectRuntime::new(),
-            mount: StationaryGunMount::detached(),
-            spawn_position,
-            spawn_yaw,
-            last_camera: setup.last_camera,
-            root: root.clone(),
-            messages,
-            mission_rel: mission_path.as_str().to_owned(),
-            difficulty,
-            player_combat,
-            player_combat_template,
-            player_grenades: Vec::new(),
-            player_mines: Vec::new(),
-            player_missiles: Vec::new(),
-            pickups,
-            ai_task_targets: setup.ai_task_targets,
-            last_cutscene_deletions: 0,
-            mission_sounds,
-            sound_bank,
-            pending_sound_requests: Vec::new(),
-            next_transient_sound_id: 1,
-            footstep_counter: 0,
+            session_definitions: GameplaySessionDefinitionFields { definitions },
+            session_mission: GameplaySessionMissionFields { mission },
+            session_flow: GameplaySessionFlowFields { flow: setup.flow },
+            session_player: GameplaySessionPlayerFields {
+                player: setup.player,
+            },
+            session_ai_scripts: GameplaySessionAiScriptFields {
+                ai_scripts: setup.ai_scripts,
+            },
+            session_navigation: GameplaySessionNavigationFields {
+                navigation: setup.navigation,
+            },
+            session_effects: GameplaySessionEffectFields {
+                effects: EffectRuntime::new(),
+            },
+            session_mount: GameplaySessionMountFields {
+                mount: StationaryGunMount::detached(),
+            },
+            session_spawn: GameplaySessionSpawnFields { spawn_position },
+            session_camera: GameplaySessionCameraFields {
+                last_camera: setup.last_camera,
+            },
+            session_runtime: GameplaySessionRuntimeFields {
+                root: root.clone(),
+                messages,
+                player_combat,
+                player_combat_template,
+                ai_task_targets: setup.ai_task_targets,
+                sound_bank,
+            },
+            state: GameplaySessionState {
+                dynamic_state: GameplaySessionDynamicState {
+                    ai: setup.ai,
+                    ai_templates,
+                    guard_spawns: BTreeMap::new(),
+                    spawn_yaw,
+                    mission_rel: mission_path.as_str().to_owned(),
+                    difficulty,
+                    player_grenades: Vec::new(),
+                    player_mines: Vec::new(),
+                    player_missiles: Vec::new(),
+                    pickups,
+                    last_cutscene_deletions: 0,
+                    mission_sounds,
+                },
+                sound_state: GameplaySessionSoundState {
+                    pending_sound_requests: Vec::new(),
+                    next_transient_sound_id: 1,
+                    footstep_counter: 0,
+                },
+            },
         })
     }
 
     /// Grounds the current spawn and player feet on loaded world collision.
     pub fn settle_spawn(&mut self, world: &CollisionWorld) {
-        self.player.settle_on_ground(world);
-        self.spawn_position = self.player.position();
-        self.last_camera = self.player.camera_pose(world);
+        self.session_player.player.settle_on_ground(world);
+        self.session_spawn.spawn_position = self.session_player.player.position();
+        self.session_camera.last_camera = self.session_player.player.camera_pose(world);
     }
 
     /// Returns loaded gameplay definitions.
     #[must_use]
     pub fn definitions(&self) -> &GameplayDefinitions {
-        &self.definitions
+        &self.session_definitions.definitions
     }
 
     /// Returns extracted mission data.
     #[must_use]
     pub fn mission(&self) -> &MissionData {
-        &self.mission
+        &self.session_mission.mission
     }
 
     /// Returns loaded native AI navigation graphs.
     #[must_use]
     pub fn navigation(&self) -> &NavigationGraph {
-        &self.navigation
+        &self.session_navigation.navigation
     }
 
     /// Returns one AI agent by mission slot index.
     #[must_use]
     pub fn ai_agent(&self, index: usize) -> Option<&AiAgent> {
-        self.ai.get(index)
+        self.state.dynamic_state.ai.get(index)
     }
 
     /// Returns selected model stems for state-bearing mission objects.
     #[must_use]
     pub fn object_models(&self) -> Vec<ObjectModelSelection> {
-        self.flow.object_models()
+        self.session_flow.flow.object_models()
     }
 
     /// Returns renderer-facing descriptors for active transient effects.
     #[must_use]
     pub fn effect_descriptors(&self) -> Vec<EffectDescriptor> {
-        self.effects.descriptors()
+        self.session_effects.effects.descriptors()
     }
 
     /// Returns the current mission-flow HUD snapshot.
     #[must_use]
     pub fn flow_hud(&self) -> FlowHudState {
-        self.flow.hud()
+        self.session_flow.flow.hud()
     }
 
     /// Returns the loaded localized message catalog.
     #[must_use]
     pub fn message_catalog(&self) -> &MessageCatalog {
-        &self.messages
+        &self.session_runtime.messages
     }
 
     /// Resolves one status-message text key through the localized catalog.
     #[must_use]
     pub fn localized_message_text(&self, key: &str) -> Option<&str> {
-        self.messages.get(key)
+        self.session_runtime.messages.get(key)
     }
 
     /// Returns current player health ratio.
     #[must_use]
     pub fn health(&self) -> f32 {
-        self.player.health()
+        self.session_player.player.health()
     }
 
     /// Returns living AI agent count.
     #[must_use]
     pub fn living_ai(&self) -> usize {
-        self.ai
+        self.state
+            .dynamic_state
+            .ai
             .iter()
             .filter(|agent| agent.state != AiAgentState::Dead)
             .count()
@@ -322,25 +288,25 @@ impl GameplaySession {
     /// Returns the number of AI agents bound to loaded mission scripts.
     #[must_use]
     pub fn ai_script_count(&self) -> usize {
-        self.ai_scripts.loaded_count()
+        self.session_ai_scripts.ai_scripts.loaded_count()
     }
 
     /// Returns the number of mission AI script files loaded.
     #[must_use]
     pub fn ai_mission_script_count(&self) -> usize {
-        self.ai_scripts.mission_script_count()
+        self.session_ai_scripts.ai_scripts.mission_script_count()
     }
 
     /// Returns the number of common AI profile script files loaded.
     #[must_use]
     pub fn ai_common_script_count(&self) -> usize {
-        self.ai_scripts.common_script_count()
+        self.session_ai_scripts.ai_scripts.common_script_count()
     }
 
     /// Returns one agent's AI script configuration snapshot.
     #[must_use]
     pub fn ai_script_settings(&self, agent_index: usize) -> Option<AiScriptSettings> {
-        self.ai_scripts.settings(agent_index)
+        self.session_ai_scripts.ai_scripts.settings(agent_index)
     }
 
     /// Dispatches one scripted AI event to one agent and applies its actions.
@@ -350,23 +316,23 @@ impl GameplaySession {
         event_type: AiScriptEventType,
         event_position: WorldVector,
     ) -> Result<Vec<AiAction>, GameplayError> {
-        if agent_index >= self.ai.len() {
+        if agent_index >= self.state.dynamic_state.ai.len() {
             return Err(GameplayError::without_offset(
                 GameplayErrorKind::InvalidValue,
-                &self.mission_rel,
+                &self.state.dynamic_state.mission_rel,
                 format!("AI agent index {agent_index} is out of range"),
             ));
         }
 
         let actions = {
-            let agent = &mut self.ai[agent_index];
+            let agent = &mut self.state.dynamic_state.ai[agent_index];
 
             dispatch_agent_event(
                 agent,
                 agent_index,
-                &mut self.ai_scripts,
-                &self.navigation,
-                &self.ai_task_targets,
+                &mut self.session_ai_scripts.ai_scripts,
+                &self.session_navigation.navigation,
+                &self.session_runtime.ai_task_targets,
                 event_type,
                 event_position,
             )?
@@ -380,7 +346,7 @@ impl GameplaySession {
 
     /// Handles Enter for failure retry or completed mission outcome.
     pub fn handle_enter(&mut self) -> MissionFlowOutcome {
-        let outcome = self.flow.outcome();
+        let outcome = self.session_flow.flow.outcome();
 
         match outcome {
             MissionFlowOutcome::Failed => {
@@ -394,41 +360,55 @@ impl GameplaySession {
 
     /// Restarts flow, player, effects and AI scripts from mission start.
     pub fn retry(&mut self) {
-        self.flow.restart();
-        self.last_cutscene_deletions = 0;
+        self.session_flow.flow.restart();
+        self.state.dynamic_state.last_cutscene_deletions = 0;
 
-        self.player = PlayerController::builder()
-            .position(self.spawn_position)
-            .yaw_degrees(self.spawn_yaw)
+        self.session_player.player = PlayerController::builder()
+            .position(self.session_spawn.spawn_position)
+            .motion_state(
+                crate::player::controller::PlayerControllerMotionState::builder()
+                    .yaw_degrees(self.state.dynamic_state.spawn_yaw)
+                    .build(),
+            )
             .build();
         self.reset_transient_runtime();
-        self.ai = mission_ai_agents(
-            &self.mission,
-            self.spawn_position,
-            self.spawn_yaw,
-            &self.definitions,
-            &self.difficulty,
+        self.state.dynamic_state.ai = mission_ai_agents(
+            &self.session_mission.mission,
+            self.session_spawn.spawn_position,
+            self.state.dynamic_state.spawn_yaw,
+            &self.session_definitions.definitions,
+            &self.state.dynamic_state.difficulty,
         );
-        self.ai_templates = self.ai.clone();
-        self.guard_spawns.clear();
-        self.ai_scripts.reset_for_mission(&self.mission);
+        self.state.dynamic_state.ai_templates = self.state.dynamic_state.ai.clone();
+        self.state.dynamic_state.guard_spawns.clear();
+        self.session_ai_scripts
+            .ai_scripts
+            .reset_for_mission(&self.session_mission.mission);
 
         let _seeded = seed_ai_scripts(
-            &mut self.ai,
-            &mut self.ai_scripts,
-            &self.navigation,
-            &self.ai_task_targets,
+            &mut self.state.dynamic_state.ai,
+            &mut self.session_ai_scripts.ai_scripts,
+            &self.session_navigation.navigation,
+            &self.session_runtime.ai_task_targets,
         );
     }
 
     /// Updates a task position by its raw mission task index.
     pub fn set_task_position_by_raw_index(&mut self, raw_task_index: usize, position: WorldVector) {
-        let Some(task) = self.mission.raw_tasks.get(raw_task_index) else {
+        let Some(task) = self
+            .session_mission
+            .mission
+            .world_state
+            .raw_tasks
+            .get(raw_task_index)
+        else {
             return;
         };
 
         if task.task_id >= 0 {
-            self.flow.set_task_position(task.task_id, position);
+            self.session_flow
+                .flow
+                .set_task_position(task.task_id, position);
         }
     }
 }

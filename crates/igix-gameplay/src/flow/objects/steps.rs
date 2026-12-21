@@ -7,6 +7,8 @@ use crate::flow::{
     runtime::MissionFlowRuntime, state::ticks_from_seconds, types::MissionObjectEvent,
 };
 
+mod explosion;
+
 impl MissionFlowRuntime {
     /// Evaluates and publishes one object task's expression-driven state.
     pub(in crate::flow) fn step_object_task(
@@ -14,7 +16,7 @@ impl MissionFlowRuntime {
         index: usize,
         delta_seconds: f64,
     ) -> Result<(), GameplayError> {
-        match self.tasks[index].task_type {
+        match self.execution.tasks[index].task_state.task_type {
             Some(TaskType::AnimTask) => self.step_anim_task(index, delta_seconds),
             Some(TaskType::ConditionalSound) => self.step_conditional_sound(index),
             Some(TaskType::AiStationaryGunHolder) => {
@@ -43,7 +45,7 @@ impl MissionFlowRuntime {
             Some(TaskType::Generator | TaskType::Radio | TaskType::Siren) => {
                 self.step_on_off_object(index, delta_seconds)?;
             }
-            Some(TaskType::Smoke) => self.step_smoke(index, self.tick)?,
+            Some(TaskType::Smoke) => self.step_smoke(index, self.execution.tick)?,
             Some(TaskType::RainEffect) => self.step_rain(index, delta_seconds),
             Some(TaskType::MineField) => self.step_mine_field(index, delta_seconds)?,
             Some(TaskType::GuardGenerator) => self.step_guard_generator(index)?,
@@ -58,16 +60,19 @@ impl MissionFlowRuntime {
         let picked = self.task_flag(index, "isPicked");
 
         if let Some(locked) = self.expression_truthy(index, "Locked expression") {
-            self.tasks[index].set_flag("isLocked", locked && !picked);
+            self.execution.tasks[index].set_flag("isLocked", locked && !picked);
         }
 
         if picked {
-            self.tasks[index].set_flag("isLocked", false);
+            self.execution.tasks[index].set_flag("isLocked", false);
         }
 
         let was_open = self.task_flag(index, "isOpen");
         let was_closed = self.task_flag(index, "isClosed");
-        let mut requested = self.tasks[index].object.door_open_requested;
+        let mut requested = self.execution.tasks[index]
+            .object
+            .object_door
+            .door_open_requested;
 
         if was_closed && self.expression_truthy(index, "Open door expression") == Some(true) {
             requested = true;
@@ -77,21 +82,22 @@ impl MissionFlowRuntime {
             requested = false;
         }
 
-        let duration = self.tasks[index]
+        let duration = self.execution.tasks[index]
+            .task_state
             .reals
             .get("Open time")
             .copied()
             .ok_or_else(|| {
                 GameplayError::without_offset(
                     GameplayErrorKind::InvalidValue,
-                    &self.tasks[index].script_name,
+                    &self.execution.tasks[index].task_state.script_name,
                     "Door task is missing its Open time field",
                 )
             })?;
         let duration_ticks = (duration * 30.0).max(1.0);
         let delta_ticks = (delta_seconds * 30.0).max(0.0);
         let step = (delta_ticks / duration_ticks) as f32;
-        let progress = self.tasks[index].object.door_progress;
+        let progress = self.execution.tasks[index].object.object_door.door_progress;
         let progress = if requested {
             (progress + step).min(1.0)
         } else {
@@ -100,13 +106,14 @@ impl MissionFlowRuntime {
         let is_open = requested && progress >= 1.0 - 1.0e-4;
         let is_closed = !requested && progress <= 1.0e-4;
 
-        self.tasks[index].set_flag("isLastOpen", was_open);
-        self.tasks[index].set_flag("isLastClosed", was_closed);
-        self.tasks[index].set_flag("isOpen", is_open);
-        self.tasks[index].set_flag("isClosed", is_closed);
+        self.execution.tasks[index].set_flag("isLastOpen", was_open);
+        self.execution.tasks[index].set_flag("isLastClosed", was_closed);
+        self.execution.tasks[index].set_flag("isOpen", is_open);
+        self.execution.tasks[index].set_flag("isClosed", is_closed);
 
         let open_ticks = if is_open {
-            self.tasks[index]
+            self.execution.tasks[index]
+                .task_state
                 .integers
                 .get("nDoorOpenTicks")
                 .copied()
@@ -116,9 +123,12 @@ impl MissionFlowRuntime {
             0
         };
 
-        self.tasks[index].set_integer("nDoorOpenTicks", open_ticks);
-        self.tasks[index].object.door_open_requested = requested;
-        self.tasks[index].object.door_progress = progress;
+        self.execution.tasks[index].set_integer("nDoorOpenTicks", open_ticks);
+        self.execution.tasks[index]
+            .object
+            .object_door
+            .door_open_requested = requested;
+        self.execution.tasks[index].object.object_door.door_progress = progress;
         self.sync_task_symbols(index);
 
         Ok(())
@@ -129,17 +139,20 @@ impl MissionFlowRuntime {
         let was_on = self.task_flag(index, "isOn");
 
         if let Some(on) = self.expression_truthy(index, "On") {
-            self.tasks[index].set_flag("isLastOn", was_on);
-            self.tasks[index].set_flag("isOn", on);
+            self.execution.tasks[index].set_flag("isLastOn", was_on);
+            self.execution.tasks[index].set_flag("isOn", on);
         }
 
-        if let Some(pressed_at) = self.tasks[index].object.switch_pressed_at
-            && self.tick > pressed_at + 2
+        if let Some(pressed_at) = self.execution.tasks[index]
+            .object
+            .object_core
+            .switch_pressed_at
+            && self.execution.tick > pressed_at + 2
         {
             let pressed = self.task_flag(index, "isPressed");
 
-            self.tasks[index].set_flag("isLastPressed", pressed);
-            self.tasks[index].set_flag("isPressed", false);
+            self.execution.tasks[index].set_flag("isLastPressed", pressed);
+            self.execution.tasks[index].set_flag("isPressed", false);
         }
 
         self.sync_task_symbols(index);
@@ -147,14 +160,20 @@ impl MissionFlowRuntime {
 
     /// Advances one `Terminal` power, explosion and hack pulse state.
     fn step_terminal(&mut self, index: usize, delta_seconds: f64) -> Result<(), GameplayError> {
-        let started = self.tasks[index].object.terminal_hacked_at;
+        let started = self.execution.tasks[index]
+            .object
+            .object_core
+            .terminal_hacked_at;
 
         self.step_powered_tba(index, delta_seconds, "isHackedThisTick", started)
     }
 
     /// Advances one generic TBA activation and completion pulse state.
     fn step_generic_tba(&mut self, index: usize, delta_seconds: f64) -> Result<(), GameplayError> {
-        let started = self.tasks[index].object.tba_finished_at;
+        let started = self.execution.tasks[index]
+            .object
+            .object_tba
+            .tba_finished_at;
 
         self.step_powered_tba(index, delta_seconds, "isFinishedThisTick", started)
     }
@@ -185,9 +204,9 @@ impl MissionFlowRuntime {
         self.update_explosion(index, delta_seconds)?;
 
         if self.task_flag(index, "isExploded") {
-            self.tasks[index].set_flag("isOn", false);
+            self.execution.tasks[index].set_flag("isOn", false);
         } else if let Some(on) = self.expression_truthy(index, expression) {
-            self.tasks[index].set_flag("isOn", on);
+            self.execution.tasks[index].set_flag("isOn", on);
         }
 
         Ok(())
@@ -195,23 +214,23 @@ impl MissionFlowRuntime {
 
     /// Advances the shared two-tick TBA in-use and last-in-use flags.
     fn update_tba_in_use_pulse(&mut self, index: usize) {
-        if let Some(used_at) = self.tasks[index].object.tba_in_use_at
-            && self.tick > used_at + 2
+        if let Some(used_at) = self.execution.tasks[index].object.object_tba.tba_in_use_at
+            && self.execution.tick > used_at + 2
         {
-            self.tasks[index].set_flag("isInUse", false);
+            self.execution.tasks[index].set_flag("isInUse", false);
         }
 
         let in_use = self.task_flag(index, "isInUse");
 
-        self.tasks[index].set_flag("isLastInUse", in_use);
+        self.execution.tasks[index].set_flag("isLastInUse", in_use);
     }
 
     /// Clears one pulse flag after its originating tick ages past two ticks.
     fn clear_timed_flag(&mut self, index: usize, field: &str, started_at: Option<u64>) {
         if let Some(tick) = started_at
-            && self.tick > tick + 2
+            && self.execution.tick > tick + 2
         {
-            self.tasks[index].set_flag(field, false);
+            self.execution.tasks[index].set_flag(field, false);
         }
     }
 
@@ -223,8 +242,8 @@ impl MissionFlowRuntime {
                 .unwrap_or(true);
 
         if !enabled {
-            self.tasks[index].set_flag("isTrigger", false);
-            self.tasks[index].set_flag("isAlarm", false);
+            self.execution.tasks[index].set_flag("isTrigger", false);
+            self.execution.tasks[index].set_flag("isAlarm", false);
         } else {
             let trigger = self
                 .expression_truthy(index, "Trigger Expression")
@@ -233,25 +252,28 @@ impl MissionFlowRuntime {
                 .expression_truthy(index, "Alarm Expression")
                 .unwrap_or(false);
 
-            self.tasks[index].set_flag("isTrigger", trigger);
-            self.tasks[index].set_flag("isAlarm", alarm);
+            self.execution.tasks[index].set_flag("isTrigger", trigger);
+            self.execution.tasks[index].set_flag("isAlarm", alarm);
 
             if trigger {
-                self.tasks[index].set_integer("nTriggerLastTick", self.tick as i64);
+                self.execution.tasks[index]
+                    .set_integer("nTriggerLastTick", self.execution.tick as i64);
             }
         }
 
         let alarm = self.task_flag(index, "isAlarm");
-        let previous = self.tasks[index].object.alarm_active;
+        let previous = self.execution.tasks[index].object.object_core.alarm_active;
 
         if alarm != previous {
-            let task_id = self.tasks[index].task_id;
+            let task_id = self.execution.tasks[index].task_state.task_id;
 
-            self.tasks[index].object.alarm_active = alarm;
-            self.object_events.push(MissionObjectEvent::AlarmChanged {
-                task_id,
-                active: alarm,
-            });
+            self.execution.tasks[index].object.object_core.alarm_active = alarm;
+            self.execution
+                .object_events
+                .push(MissionObjectEvent::AlarmChanged {
+                    task_id,
+                    active: alarm,
+                });
         }
 
         self.sync_task_symbols(index);
@@ -260,18 +282,18 @@ impl MissionFlowRuntime {
     /// Advances camera-control enable, detection expression and explosion state.
     fn step_scamera_control(&mut self, index: usize) {
         if self.task_flag(index, "isExploded") {
-            self.tasks[index].set_flag("isOn", false);
-            self.tasks[index].set_flag("isDetection", false);
+            self.execution.tasks[index].set_flag("isOn", false);
+            self.execution.tasks[index].set_flag("isDetection", false);
         } else {
             if let Some(on) = self.expression_truthy(index, "On Expression") {
-                self.tasks[index].set_flag("isOn", on);
+                self.execution.tasks[index].set_flag("isOn", on);
             }
 
             let detection = self
                 .expression_truthy(index, "Detection Expression")
                 .unwrap_or(false);
 
-            self.tasks[index].set_flag("isDetection", detection);
+            self.execution.tasks[index].set_flag("isDetection", detection);
         }
 
         self.sync_task_symbols(index);
@@ -283,11 +305,12 @@ impl MissionFlowRuntime {
         index: usize,
         delta_seconds: f64,
     ) -> Result<(), GameplayError> {
-        let expression = if self.tasks[index].task_type == Some(TaskType::Siren) {
-            "On Expression"
-        } else {
-            "On expression"
-        };
+        let expression =
+            if self.execution.tasks[index].task_state.task_type == Some(TaskType::Siren) {
+                "On Expression"
+            } else {
+                "On expression"
+            };
 
         self.update_powered_object(index, delta_seconds, expression)?;
         self.sync_task_symbols(index);
@@ -295,95 +318,22 @@ impl MissionFlowRuntime {
         Ok(())
     }
 
-    /// Applies scripted explosion expression and delay to one object task.
-    fn update_explosion(&mut self, index: usize, delta_seconds: f64) -> Result<(), GameplayError> {
-        if self.task_flag(index, "isExploded") {
-            return Ok(());
-        }
-
-        let triggered = self
-            .expression_truthy(index, "Explosion expression")
-            .unwrap_or(false);
-
-        if !triggered {
-            return Ok(());
-        }
-
-        let delay = self.tasks[index]
-            .reals
-            .get("Explosion delay")
-            .copied()
-            .ok_or_else(|| {
-                GameplayError::without_offset(
-                    GameplayErrorKind::InvalidValue,
-                    &self.tasks[index].script_name,
-                    "Explodable task is missing its Explosion delay field",
-                )
-            })?;
-        let delay_ticks = (delay * 30.0).round() as i64;
-
-        if delay_ticks <= 0 {
-            self.mark_exploded(index);
-
-            return Ok(());
-        }
-
-        let remaining = self.tasks[index]
-            .object
-            .explosion_countdown
-            .unwrap_or(delay_ticks);
-        let remaining = remaining - ticks_from_seconds(delta_seconds) as i64;
-
-        if remaining <= 0 {
-            self.mark_exploded(index);
-        } else {
-            self.tasks[index].object.explosion_countdown = Some(remaining);
-        }
-
-        Ok(())
-    }
-
-    /// Marks one explodable task detonated and emits its object/effect events once.
-    fn mark_exploded(&mut self, index: usize) {
-        let task_id = self.tasks[index].task_id;
-        let position = self
-            .task_position_local(task_id)
-            .or(self.tasks[index].object.authored_position)
-            .unwrap_or(crate::player::WorldVector::ZERO);
-        let spec = self.tasks[index].object.explosion_spec.clone();
-
-        self.tasks[index].set_flag("isExploded", true);
-        self.tasks[index].object.explosion_countdown = None;
-        self.object_events
-            .push(MissionObjectEvent::ExplodeObjectExploded { task_id });
-
-        if let Some(spec) = spec {
-            self.effect_events
-                .push(crate::flow::types::MissionEffectEvent::ObjectExplosion {
-                    task_id,
-                    position,
-                    spec,
-                    snap_to_ground: false,
-                    explode_close_to_task_id: None,
-                });
-        }
-    }
-
     /// Evaluates one loaded visibility expression into a task boolean flag.
     fn step_visibility(&mut self, index: usize, expression: &str, flag: &str) {
         let visible = self.expression_truthy(index, expression).unwrap_or(false);
 
-        self.tasks[index].set_flag(flag, visible);
+        self.execution.tasks[index].set_flag(flag, visible);
         self.sync_task_symbols(index);
     }
 
     /// Returns a previously evaluated boolean expression value for one task.
     pub(in crate::flow) fn expression_truthy(&self, index: usize, name: &str) -> Option<bool> {
-        if let Some(value) = self.tasks[index].flags.get(name) {
+        if let Some(value) = self.execution.tasks[index].task_state.flags.get(name) {
             return Some(*value);
         }
 
-        self.tasks[index]
+        self.execution.tasks[index]
+            .task_state
             .integers
             .get(name)
             .map(|value| *value != 0)

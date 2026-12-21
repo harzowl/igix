@@ -22,10 +22,27 @@ fn engaged_agent(id: i32, target_x: f64, config: AiCombatConfig) -> AiAgent {
     let mut agent = agent_at(id, 1, WorldVector::ZERO, 0.0, sample_perception());
 
     agent.state = AiAgentState::Engage;
-    agent.target_position = Some(WorldVector::horizontal(target_x, 0.0));
-    agent.combat.config = Some(config);
+    agent.target.target_position = Some(WorldVector::horizontal(target_x, 0.0));
+    agent.combat.weapon_state.config = Some(config);
 
     agent
+}
+
+/// Builds a grenade-capable combat config with deterministic fuse and flight times.
+fn grenade_config(fly_time_seconds: f32, explode_time_seconds: f32) -> AiCombatConfig {
+    AiCombatConfig {
+        ai_combat_grenade: crate::systems::ai_combat::config::AiCombatGrenade {
+            grenade_throw_probability: 1.0,
+            grenade_min_distance_metres: 5.0,
+            grenade_max_distance_metres: 20.0,
+            grenade_min_fly_time_seconds: fly_time_seconds,
+            grenade_random_fly_time_seconds: 0.0,
+            grenade_min_explode_time_seconds: explode_time_seconds,
+            grenade_random_explode_time_seconds: 0.0,
+            ..Default::default()
+        },
+        ..AiCombatConfig::default()
+    }
 }
 
 #[test]
@@ -43,7 +60,7 @@ fn ai_movement_uses_loaded_walk_and_run_speeds() {
 
     agent.position = WorldVector::ZERO;
     agent.set_destination(WorldVector::horizontal(20.0, 0.0));
-    agent.move_run = true;
+    agent.core.move_run = true;
     agent.advance_order(1.0, &world);
     assert!((agent.position.x - 5.0).abs() < 1.0e-6);
 }
@@ -51,19 +68,24 @@ fn ai_movement_uses_loaded_walk_and_run_speeds() {
 #[test]
 fn ai_evasive_lie_down_and_side_roll_respect_distance() {
     let config = AiCombatConfig {
-        combat_movement_delay_seconds: 0.5,
-        combat_lie_down_min_distance_metres: 5.0,
-        evasive_action_probability: 1.0,
-        evasive_stand_roll_lie_down_probability: 1.0,
-        evasive_kneel_roll_lie_down_probability: 0.0,
-        evasive_stand_roll_side_probability: 0.0,
-        evasive_kneel_roll_side_probability: 0.0,
+        ai_combat_combat: crate::systems::ai_combat::config::AiCombatCombat {
+            combat_movement_delay_seconds: 0.5,
+            combat_lie_down_min_distance_metres: 5.0,
+            ..Default::default()
+        },
+        ai_combat_evasive: crate::systems::ai_combat::config::AiCombatEvasive {
+            evasive_action_probability: 1.0,
+            evasive_stand_roll_lie_down_probability: 1.0,
+            evasive_kneel_roll_lie_down_probability: 0.0,
+            evasive_stand_roll_side_probability: 0.0,
+            evasive_kneel_roll_side_probability: 0.0,
+        },
         ..AiCombatConfig::default()
     };
     let mut far = engaged_agent(2, 10.0, config);
 
     assert_eq!(far.advance_evasive(), Some(AiEvasiveAction::StandLieDown));
-    assert!(far.combat.evasive_ticks_remaining > 0);
+    assert!(far.combat.evasive_state.evasive_ticks_remaining > 0);
     assert_eq!(far.advance_evasive(), None);
 
     let mut close = engaged_agent(2, 2.0, config);
@@ -72,13 +94,16 @@ fn ai_evasive_lie_down_and_side_roll_respect_distance() {
         close.advance_evasive(),
         Some(AiEvasiveAction::StandSideRoll)
     );
-    assert_ne!(close.combat.evasive_direction, 0);
+    assert_ne!(close.combat.evasive_state.evasive_direction, 0);
 }
 
 #[test]
 fn ai_evasive_disabled_probability_does_not_trigger() {
     let config = AiCombatConfig {
-        evasive_action_probability: 0.0,
+        ai_combat_evasive: crate::systems::ai_combat::config::AiCombatEvasive {
+            evasive_action_probability: 0.0,
+            ..Default::default()
+        },
         ..AiCombatConfig::default()
     };
     let mut agent = engaged_agent(2, 10.0, config);
@@ -90,39 +115,56 @@ fn ai_evasive_disabled_probability_does_not_trigger() {
 #[test]
 fn ai_recoil_recovery_uses_authored_threshold_probability() {
     let mut config = AiCombatConfig {
-        recoil_threshold: 1.0,
-        combat_movement_delay_seconds: 0.5,
-        firing_max_rounds_per_sequence: 10,
+        ai_combat_core: crate::systems::ai_combat::config::AiCombatCore {
+            recoil_threshold: 1.0,
+            ..Default::default()
+        },
+        ai_combat_combat: crate::systems::ai_combat::config::AiCombatCombat {
+            combat_movement_delay_seconds: 0.5,
+            ..Default::default()
+        },
+        ai_combat_firing: crate::systems::ai_combat::config::AiCombatFiring {
+            firing_max_rounds_per_sequence: 10,
+            ..Default::default()
+        },
         ..AiCombatConfig::default()
     };
     let mut agent = engaged_agent(4, 10.0, config);
 
-    agent.ready_to_fire = true;
+    agent.core.ready_to_fire = true;
     assert!(agent.advance_order(1.0 / 30.0, &crate::player::CollisionWorld::default()));
-    assert_eq!(agent.combat.recoil_recoveries, 1);
-    assert!(agent.combat.sequence_cooldown_ticks >= 15);
+    assert_eq!(agent.combat.weapon_state.recoil_recoveries, 1);
+    assert!(agent.combat.ai_combat_sequence.sequence_cooldown_ticks >= 15);
 
-    config.recoil_threshold = 0.0;
+    config.ai_combat_core.recoil_threshold = 0.0;
 
     let mut quiet = engaged_agent(4, 10.0, config);
 
-    quiet.ready_to_fire = true;
+    quiet.core.ready_to_fire = true;
     assert!(quiet.advance_order(1.0 / 30.0, &crate::player::CollisionWorld::default()));
-    assert_eq!(quiet.combat.recoil_recoveries, 0);
+    assert_eq!(quiet.combat.weapon_state.recoil_recoveries, 0);
 }
 
 #[test]
 fn ai_aim_precision_and_close_combat_scale_authored_fields() {
     let precise = AiCombatConfig {
-        firing_hit_probability_min_range: 1.0,
-        firing_hit_probability_max_range: 1.0,
-        firing_aim_precision: 1.0,
-        close_combat_hit_probability: 0.5,
-        close_combat_damage: 0.4,
+        ai_combat_firing: crate::systems::ai_combat::config::AiCombatFiring {
+            firing_hit_probability_min_range: 1.0,
+            firing_hit_probability_max_range: 1.0,
+            firing_aim_precision: 1.0,
+            ..Default::default()
+        },
+        ai_combat_close: crate::systems::ai_combat::config::AiCombatClose {
+            close_combat_hit_probability: 0.5,
+            close_combat_damage: 0.4,
+        },
         ..AiCombatConfig::default()
     };
     let imprecise = AiCombatConfig {
-        firing_aim_precision: 0.0,
+        ai_combat_firing: crate::systems::ai_combat::config::AiCombatFiring {
+            firing_aim_precision: 0.0,
+            ..precise.ai_combat_firing
+        },
         ..precise
     };
 
@@ -135,27 +177,18 @@ fn ai_aim_precision_and_close_combat_scale_authored_fields() {
 
 #[test]
 fn ai_grenade_schedules_authored_fuse_and_emits_explosion() {
-    let config = AiCombatConfig {
-        grenade_throw_probability: 1.0,
-        grenade_min_distance_metres: 5.0,
-        grenade_max_distance_metres: 20.0,
-        grenade_min_fly_time_seconds: 1.0,
-        grenade_random_fly_time_seconds: 0.0,
-        grenade_min_explode_time_seconds: 0.5,
-        grenade_random_explode_time_seconds: 0.0,
-        ..AiCombatConfig::default()
-    };
+    let config = grenade_config(1.0, 0.5);
     let mut agent = engaged_agent(5, 10.0, config);
     let world = CollisionWorld::default();
     let physics = GrenadePhysics::default();
 
     assert_eq!(agent.advance_grenade(false, &world, &physics), None);
-    assert_eq!(agent.combat.grenades_thrown, 1);
-    assert_eq!(agent.combat.grenade_fuse_ticks, 45);
-    assert_eq!(agent.combat.grenade_flight_ticks, 30);
-    assert!(agent.combat.grenade_target.is_some());
+    assert_eq!(agent.combat.weapon_state.grenades_thrown, 1);
+    assert_eq!(agent.combat.grenade_state.grenade_fuse_ticks, 45);
+    assert_eq!(agent.combat.grenade_state.grenade_flight_ticks, 30);
+    assert!(agent.combat.grenade_state.grenade_target.is_some());
     assert_eq!(agent.grenade_position(), Some(WorldVector::ZERO));
-    assert!(agent.combat.grenade_velocity.is_some());
+    assert!(agent.combat.grenade_state.grenade_velocity.is_some());
 
     assert_eq!(agent.advance_grenade(false, &world, &physics), None);
 
@@ -179,16 +212,7 @@ fn ai_grenade_schedules_authored_fuse_and_emits_explosion() {
 
 #[test]
 fn ai_grenade_ballistic_flight_bounces_off_ground() {
-    let config = AiCombatConfig {
-        grenade_throw_probability: 1.0,
-        grenade_min_distance_metres: 5.0,
-        grenade_max_distance_metres: 20.0,
-        grenade_min_fly_time_seconds: 0.5,
-        grenade_random_fly_time_seconds: 0.0,
-        grenade_min_explode_time_seconds: 2.0,
-        grenade_random_explode_time_seconds: 0.0,
-        ..AiCombatConfig::default()
-    };
+    let config = grenade_config(0.5, 2.0);
     let mut agent = engaged_agent(5, 10.0, config);
     let ground = CollisionBox {
         min: WorldVector::new(-100.0, -1.0, -100.0),
@@ -204,7 +228,7 @@ fn ai_grenade_ballistic_flight_bounces_off_ground() {
     for _ in 0..40 {
         let _ = agent.advance_grenade(false, &world, &physics);
 
-        if agent.combat.grenade_bounces > 0 {
+        if agent.combat.grenade_state.grenade_bounces > 0 {
             bounced = true;
 
             break;
@@ -214,28 +238,23 @@ fn ai_grenade_ballistic_flight_bounces_off_ground() {
     assert!(bounced, "grenade should bounce off the ground");
 
     let position = agent.grenade_position().expect("bounced position");
-    let velocity = agent.combat.grenade_velocity.expect("bounced velocity");
+    let velocity = agent
+        .combat
+        .grenade_state
+        .grenade_velocity
+        .expect("bounced velocity");
 
     assert!(
         position.y >= 0.0,
         "pos={position:?} vel={velocity:?} bounces={}",
-        agent.combat.grenade_bounces
+        agent.combat.grenade_state.grenade_bounces
     );
     assert!(velocity.y > 0.0, "pos={position:?} vel={velocity:?}");
 }
 
 #[test]
 fn ai_grenade_ballistic_flight_bounces_off_wall() {
-    let config = AiCombatConfig {
-        grenade_throw_probability: 1.0,
-        grenade_min_distance_metres: 5.0,
-        grenade_max_distance_metres: 20.0,
-        grenade_min_fly_time_seconds: 1.0,
-        grenade_random_fly_time_seconds: 0.0,
-        grenade_min_explode_time_seconds: 2.0,
-        grenade_random_explode_time_seconds: 0.0,
-        ..AiCombatConfig::default()
-    };
+    let config = grenade_config(1.0, 2.0);
     let mut agent = engaged_agent(5, 10.0, config);
     let wall = CollisionBox {
         min: WorldVector::horizontal(2.0, -5.0),
@@ -249,19 +268,20 @@ fn ai_grenade_ballistic_flight_bounces_off_wall() {
     for _ in 0..40 {
         let _ = agent.advance_grenade(false, &world, &physics);
 
-        if agent.combat.grenade_bounces > 0 {
+        if agent.combat.grenade_state.grenade_bounces > 0 {
             break;
         }
     }
 
     assert!(
-        agent.combat.grenade_bounces > 0,
+        agent.combat.grenade_state.grenade_bounces > 0,
         "grenade should hit the wall"
     );
     assert!(agent.grenade_position().expect("wall bounce position").x <= 3.0);
     assert!(
         agent
             .combat
+            .grenade_state
             .grenade_velocity
             .expect("wall bounce velocity")
             .x
@@ -294,11 +314,11 @@ fn ai_engaged_agent_turns_to_face_detected_target() {
     let target = PerceptionCandidate {
         id: 2,
         team: 2,
-        position: WorldVector::horizontal(10.0, 0.0),
         has_line_of_sight: true,
+        position: WorldVector::horizontal(10.0, 0.0),
     };
 
     assert_eq!(agent.perceive(&[target], 1), Some(2));
-    assert!((agent.yaw_degrees - 90.0).abs() < 1.0e-6);
-    assert!(agent.ready_to_fire);
+    assert!((agent.core.yaw_degrees - 90.0).abs() < 1.0e-6);
+    assert!(agent.core.ready_to_fire);
 }

@@ -32,9 +32,14 @@ impl LightmapSetup {
             textures.push(SceneTexture::from_lightmap(index, chunk, palette, sampler)?);
         }
 
-        let mut placements = Vec::with_capacity(mission.terrain_light_maps.len());
+        let mut placements = Vec::with_capacity(mission.environment_state.terrain_light_maps.len());
 
-        for (task_index, task) in mission.terrain_light_maps.iter().enumerate() {
+        for (task_index, task) in mission
+            .environment_state
+            .terrain_light_maps
+            .iter()
+            .enumerate()
+        {
             placements.push(build_placement(task_index, task, lightmaps)?);
         }
 
@@ -58,28 +63,7 @@ fn build_placement(
             format!("negative lightmap texture index {}", task.texture_index),
         )
     })?;
-    let chunk = lightmaps.chunk(chunk_index).ok_or_else(|| {
-        WorldError::terrain(
-            "terrain/lightmap",
-            format!("lightmap chunk {chunk_index} is outside the .lmp file"),
-        )
-    })?;
-    let density = u32::try_from(task.size).map_err(|_| {
-        WorldError::terrain(
-            "terrain/lightmap",
-            format!("invalid lightmap size {}", task.size),
-        )
-    })?;
-
-    if density == 0 || chunk.dimension() != density {
-        return Err(WorldError::terrain(
-            "terrain/lightmap",
-            format!(
-                "task density {density} disagrees with chunk dimension {}",
-                chunk.dimension()
-            ),
-        ));
-    }
+    let density = validate_chunk(lightmaps, chunk_index, task.size)?;
 
     super::validate_finite_position(task.position, "terrain/lightmap")?;
 
@@ -95,11 +79,40 @@ fn build_placement(
         chunk_index,
         level,
         density,
-        origin_raw: snapped.origin_raw,
-        center_raw: snapped.center_raw,
         world_uv_scale,
         texel_offset,
+        origin_raw: snapped.origin_raw,
+        center_raw: snapped.center_raw,
     })
+}
+
+/// Resolves one lightmap chunk and validates authored density against it.
+fn validate_chunk(
+    lightmaps: &TerrainLightmaps<'_>,
+    chunk_index: usize,
+    size: i32,
+) -> Result<u32, WorldError> {
+    let chunk = lightmaps.chunk(chunk_index).ok_or_else(|| {
+        WorldError::terrain(
+            "terrain/lightmap",
+            format!("lightmap chunk {chunk_index} is outside the .lmp file"),
+        )
+    })?;
+    let density = u32::try_from(size).map_err(|_| {
+        WorldError::terrain("terrain/lightmap", format!("invalid lightmap size {size}"))
+    })?;
+
+    if density == 0 || chunk.dimension() != density {
+        return Err(WorldError::terrain(
+            "terrain/lightmap",
+            format!(
+                "task density {density} disagrees with chunk dimension {}",
+                chunk.dimension()
+            ),
+        ));
+    }
+
+    Ok(density)
 }
 
 /// Validates a lightmap level in the 0..=23 range required by the UV shift.

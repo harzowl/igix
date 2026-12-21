@@ -74,6 +74,32 @@ pub struct EffectTint {
 }
 
 impl EffectTint {
+    /// Packs normalized RGBA channels for one mesh vertex attribute.
+    pub(crate) const fn new(red: f32, green: f32, blue: f32, alpha: f32) -> Self {
+        Self {
+            red,
+            green,
+            blue,
+            alpha,
+        }
+    }
+
+    /// Converts 8-bit display-space RGB and explicit alpha into normalized components.
+    pub(crate) fn from_rgba8_alpha(colour: igix_core::Rgba8, alpha: f32) -> Self {
+        Self {
+            red: f32::from(colour.red) / 255.0,
+            green: f32::from(colour.green) / 255.0,
+            blue: f32::from(colour.blue) / 255.0,
+            alpha,
+        }
+    }
+
+    /// Converts 8-bit display-space channels into normalized float components.
+    #[cfg(test)]
+    pub(crate) fn from_rgba8(colour: igix_core::Rgba8) -> Self {
+        Self::from_rgba8_alpha(colour, f32::from(colour.alpha) / 255.0)
+    }
+
     /// Builds one display-space tint from authored RGB colour and alpha.
     ///
     /// Every channel and the opacity multiplier are clamped to `0..=1` so
@@ -89,31 +115,7 @@ impl EffectTint {
     }
 }
 
-/// Normalized frame rectangle sampled by an effect material.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct EffectUvRect {
-    /// Left edge in atlas coordinates.
-    pub min_u: f32,
-
-    /// Top edge in atlas coordinates.
-    pub min_v: f32,
-
-    /// Right edge in atlas coordinates.
-    pub max_u: f32,
-
-    /// Bottom edge in atlas coordinates.
-    pub max_v: f32,
-}
-
-impl EffectUvRect {
-    /// Full-texture coordinates used by decals, tracers and weather.
-    pub const FULL: Self = Self {
-        min_u: 0.0,
-        min_v: 0.0,
-        max_u: 1.0,
-        max_v: 1.0,
-    };
-}
+pub use igix_core::UvRect as EffectUvRect;
 
 /// Uniform block consumed by the unlit effect fragment shader.
 #[derive(Debug, Clone, Copy, PartialEq, ShaderType)]
@@ -156,11 +158,11 @@ pub struct EffectMaterial {
     #[sampler(2)]
     texture: Handle<Image>,
 
-    /// Explicit retail blend mode applied during pipeline specialization.
-    blend_mode: EffectBlendMode,
-
     /// Transparent phase sort bias without changing depth comparison.
     sort_bias: f32,
+
+    /// Explicit retail blend mode applied during pipeline specialization.
+    blend_mode: EffectBlendMode,
 }
 
 /// Default transparent sort bias for effect materials.
@@ -178,7 +180,7 @@ impl EffectMaterial {
         tint: EffectTint,
         blend_mode: EffectBlendMode,
 
-        #[builder(default = EffectUvRect::FULL)] uv_rect: EffectUvRect,
+        #[builder(default = EffectUvRect::FULL)] uv_rect: igix_core::UvRect,
 
         #[builder(default = DEFAULT_SORT_BIAS)] sort_bias: f32,
     ) -> Self {
@@ -202,8 +204,8 @@ impl EffectMaterial {
                 params: Vec4::new(premultiply, RESERVED_ZERO, RESERVED_ZERO, RESERVED_ZERO),
             },
             texture,
-            blend_mode,
             sort_bias,
+            blend_mode,
         }
     }
 

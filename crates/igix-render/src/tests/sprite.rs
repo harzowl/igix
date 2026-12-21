@@ -53,8 +53,8 @@ fn sprite_triangle_order_sorts_far_before_near() {
 fn sprite_batches_merge_lightmapped_and_unlightmapped_sections() {
     let mut world = fixture::synthetic_scene();
 
-    world.models[0].sections[0].draw_state = MaterialDrawState::model_sprite();
-    world.models[0].sections[1].draw_state = MaterialDrawState::model_sprite();
+    world.geometry.models[0].sections[0].draw_state = MaterialDrawState::model_sprite();
+    world.geometry.models[0].sections[1].draw_state = MaterialDrawState::model_sprite();
     fixture::add_object_lightmap_page(&mut world);
 
     let scene = RenderSceneData::from_world(&world);
@@ -109,17 +109,17 @@ fn sprite_triangle_order_stays_stable_when_camera_pitches() {
 fn sprite_test_world(vertices: Vec<ModelVertex>, indices: Vec<u32>) -> igix_world::WorldScene {
     let mut world = fixture::synthetic_scene();
 
-    world.models[0].sections.truncate(1);
-    world.models[0].sections[0].draw_state = MaterialDrawState::model_sprite();
-    world.models[0].sections[0].vertices = vertices;
-    world.models[0].sections[0].indices = indices;
-    world.placements.truncate(1);
-    world.placements[0].transform.translation = igix_core::RenderPosition {
+    world.geometry.models[0].sections.truncate(1);
+    world.geometry.models[0].sections[0].draw_state = MaterialDrawState::model_sprite();
+    world.geometry.models[0].sections[0].vertices = vertices;
+    world.geometry.models[0].sections[0].indices = indices;
+    world.geometry.placements.truncate(1);
+    world.geometry.placements[0].transform.translation = igix_core::RenderPosition {
         x: 0.0,
         y: 0.0,
         z: 0.0,
     };
-    world.placements[0].transform.rotation = SceneRotation::identity();
+    world.geometry.placements[0].transform.rotation = SceneRotation::identity();
 
     world
 }

@@ -118,6 +118,11 @@ fn expect_i32(value: NewValue, label: &str, cursor: &Cursor<'_>) -> Result<i32, 
     Ok(expect_u32(value, label, cursor)? as i32)
 }
 
+/// Extracts one float from raw dword bits or fails with a type mismatch.
+fn expect_f32_bits(value: NewValue, label: &str, cursor: &Cursor<'_>) -> Result<f32, MissionError> {
+    Ok(f32::from_bits(expect_u32(value, label, cursor)?))
+}
+
 /// Completes one staged new-style node and validates its dense id.
 fn finish_new_node(
     state: &mut NewState,
@@ -154,10 +159,10 @@ fn finish_new_node(
         id,
         AiGraphNodeRecord {
             id,
-            local_position: position,
             gamma,
             radius,
             material,
+            local_position: position,
             criteria,
         },
     );
@@ -223,10 +228,10 @@ fn apply_node_field(
             state.staging.position = Some(position);
         }
         GraphFieldHash::NodeGamma => {
-            state.staging.gamma = Some(f32::from_bits(expect_u32(value, "vNodeGamma", cursor)?));
+            state.staging.gamma = Some(expect_f32_bits(value, "vNodeGamma", cursor)?);
         }
         GraphFieldHash::NodeRadius => {
-            state.staging.radius = Some(f32::from_bits(expect_u32(value, "vNodeRadius", cursor)?));
+            state.staging.radius = Some(expect_f32_bits(value, "vNodeRadius", cursor)?);
         }
         GraphFieldHash::NodeMaterial => {
             state.staging.material = Some(expect_i32(value, "nNodeMaterial", cursor)?);
@@ -254,13 +259,13 @@ fn apply_link_field(
     let promoted = expect_i32(value, "link field", cursor)?;
 
     match hash {
-        GraphFieldHash::LinkId1 => {
+        GraphFieldHash::LinkIdentifierPrimary => {
             state.link_staging = LinkStaging {
                 first: Some(promoted),
                 second: None,
             };
         }
-        GraphFieldHash::LinkId2 => {
+        GraphFieldHash::LinkIdentifierSecondary => {
             if state.link_staging.first.is_none() || state.link_staging.second.is_some() {
                 return Err(cursor.error("nLinkID2 without matching nLinkID1"));
             }
@@ -343,7 +348,9 @@ fn apply_new_field(
             check_node_field_type(hash, field_type, cursor)?;
             apply_node_field(state, hash, value, cursor)?;
         }
-        GraphFieldHash::LinkId1 | GraphFieldHash::LinkId2 | GraphFieldHash::LinkType
+        GraphFieldHash::LinkIdentifierPrimary
+        | GraphFieldHash::LinkIdentifierSecondary
+        | GraphFieldHash::LinkType
             if field_type == FieldType::DwordB =>
         {
             apply_link_field(state, hash, value, cursor)?;

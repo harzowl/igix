@@ -297,32 +297,16 @@ pub(crate) fn update_cutscene_filter_material(
 
     let pose = gameplay.and_then(|gameplay| gameplay.session.cutscene_camera_pose());
 
-    if let Some(pose) = pose {
-        let tick = playback_tick(pose.playback_seconds);
+    update_cutscene_animation(
+        pose.as_ref(),
+        &asset,
+        &mut images,
+        &mut animation,
+        width,
+        height,
+    );
 
-        animation.advance_for_pose(&pose, tick);
-
-        if pose.filter_mode == CutsceneFilterMode::Line
-            && let Some(mut image) = images.get_mut(&asset.line_data)
-        {
-            let state = animation.build_line_frame(pose.noise as f32, width, height, &mut image);
-
-            animation.set_line_state(state);
-        }
-    } else {
-        animation.reset();
-    }
-
-    let (uniform, blend) = match pose {
-        Some(pose) => (
-            CutsceneFilterUniform::from_pose(&pose, width, height, &animation),
-            FilterBlend::for_mode(pose.filter_mode),
-        ),
-        None => (
-            CutsceneFilterUniform::hidden(width, height),
-            FilterBlend::Multiply,
-        ),
-    };
+    let FilterState { uniform, blend } = filter_state(pose.as_ref(), &animation, width, height);
     let changed = materials
         .get(&asset.material)
         .is_none_or(|material| material.uniform != uniform || material.blend != blend);
@@ -330,6 +314,65 @@ pub(crate) fn update_cutscene_filter_material(
     if changed && let Some(mut material) = materials.get_mut(&asset.material) {
         material.set_state(uniform, blend);
     }
+}
+
+/// Advances playback and refreshes line-frame weather noise for one pose.
+fn update_cutscene_animation(
+    pose: Option<&CutsceneCameraPose>,
+    asset: &CutsceneFilterAsset,
+    images: &mut Assets<Image>,
+    animation: &mut CutsceneFilterAnimation,
+    width: f32,
+    height: f32,
+) {
+    let Some(pose) = pose else {
+        animation.reset();
+
+        return;
+    };
+    let tick = playback_tick(pose.playback_seconds);
+
+    animation.advance_for_pose(pose, tick);
+
+    if pose.filter_mode != CutsceneFilterMode::Line {
+        return;
+    }
+
+    let Some(mut image) = images.get_mut(&asset.line_data) else {
+        return;
+    };
+    let state = animation.build_line_frame(pose.noise as f32, width, height, &mut image);
+
+    animation.set_line_state(state);
+}
+
+/// Resolves filter uniform and blend mode for the current or hidden pose.
+fn filter_state(
+    pose: Option<&CutsceneCameraPose>,
+    animation: &CutsceneFilterAnimation,
+    width: f32,
+    height: f32,
+) -> FilterState {
+    let Some(pose) = pose else {
+        return FilterState {
+            uniform: CutsceneFilterUniform::hidden(width, height),
+            blend: FilterBlend::Multiply,
+        };
+    };
+
+    FilterState {
+        uniform: CutsceneFilterUniform::from_pose(pose, width, height, animation),
+        blend: FilterBlend::for_mode(pose.filter_mode),
+    }
+}
+
+/// Resolved filter uniform and blend pair for one frame.
+struct FilterState {
+    /// Uniform uploaded to the cutscene filter material.
+    uniform: CutsceneFilterUniform,
+
+    /// Blend mode selected for the active filter.
+    blend: FilterBlend,
 }
 
 /// Rebuilds the fixed-width line streak table whenever physical height changes.

@@ -30,6 +30,12 @@ pub(super) struct GroupRequest<'a> {
     /// Material index owning this group.
     pub(super) material_index: i32,
 
+    /// Lightmap binding applied to this group when first in the cell.
+    pub(super) lightmap: Option<TerrainLightmapBinding>,
+
+    /// Whether this group is the first emitted geometry copy for the cell.
+    pub(super) primary: bool,
+
     /// Base or additive draw role for the group.
     pub(super) pass: TerrainPass,
 
@@ -41,12 +47,6 @@ pub(super) struct GroupRequest<'a> {
 
     /// Other projection retained as secondary UV input.
     pub(super) other_projection: &'a MaterialProjection,
-
-    /// Lightmap binding applied to this group when first in the cell.
-    pub(super) lightmap: Option<TerrainLightmapBinding>,
-
-    /// Whether this group is the first emitted geometry copy for the cell.
-    pub(super) primary: bool,
 }
 
 /// Inputs for constructing one group's render vertices.
@@ -54,20 +54,20 @@ struct VertexBuild<'a> {
     /// Material index owning this group.
     material_index: i32,
 
+    /// Resolved lightmap placement covering the cell.
+    covariance: Option<&'a TerrainLightmapPlacement>,
+
+    /// Raw morph scale per metre for this cell level.
+    morph_unit: f32,
+
     /// Primary projection for this layer.
     layer_projection: &'a MaterialProjection,
 
     /// Projection layer rendered by the group.
     layer: TerrainLayer,
 
-    /// Resolved lightmap placement covering the cell.
-    covariance: Option<&'a TerrainLightmapPlacement>,
-
     /// Player spawn raw origin used for render-local rebasing.
     origin_raw: RawPosition,
-
-    /// Raw morph scale per metre for this cell level.
-    morph_unit: f32,
 }
 
 impl MaterialSetup {
@@ -112,11 +112,11 @@ impl TerrainMeshGroup {
             decoded,
             &VertexBuild {
                 material_index: request.material_index,
+                covariance,
+                morph_unit,
                 layer_projection: request.layer_projection,
                 layer: request.layer,
-                covariance,
                 origin_raw: context.origin_raw,
-                morph_unit,
             },
         );
         let positions: Vec<RenderPosition> = vertices
@@ -135,13 +135,13 @@ impl TerrainMeshGroup {
             cell_index: cell.index,
             material_index: request.material_index,
             level: cell.level,
-            pass: request.pass,
             base_texture_index: request.layer_projection.texture_index,
             secondary_texture_index: request.other_projection.texture_index,
             lightmap: request.lightmap,
             cell_primary: request.primary,
             vertices,
             indices,
+            pass: request.pass,
             bounds,
         }
     }
@@ -170,31 +170,40 @@ fn build_vertices(
 ) -> Vec<TerrainMeshVertex> {
     decoded
         .iter()
-        .map(|vertex| {
-            let projection = vertex_projection(cell, vertex, request);
-
-            TerrainMeshVertex {
-                position: raw_to_local(vertex.detail_raw, request.origin_raw),
-                coarse_position: raw_to_local(vertex.coarse_raw, request.origin_raw),
-                normal: vertex.normal,
-                base_uv: projection.uv,
-                lightmap_uv: request
-                    .covariance
-                    .map_or_else(TextureCoordinate::zero, |placement| {
-                        placement.lightmap_uv(vertex.detail_raw.x, vertex.detail_raw.y)
-                    }),
-                morph_origin: raw_to_local(vertex.weight_origin_raw, request.origin_raw),
-                morph_unit: request.morph_unit,
-                morph_displacement: vertex.morph_displacement_raw / 4096.0,
-                mask_mode: projection.mask_mode,
-                uv_scale: projection.scale,
-                uv_axis_mode: projection.axis_mode,
-                lightmap_uv_scale: request
-                    .covariance
-                    .map_or(0.0, |placement| placement.world_uv_scale * 4096.0),
-            }
-        })
+        .map(|vertex| build_vertex(cell, vertex, request))
         .collect()
+}
+
+/// Builds one render-local terrain vertex from decoded and projected data.
+fn build_vertex(
+    cell: &TerrainCell,
+    vertex: &DecodedVertex,
+    request: &VertexBuild<'_>,
+) -> TerrainMeshVertex {
+    let projection = vertex_projection(cell, vertex, request);
+    let lightmap_uv = request
+        .covariance
+        .map_or_else(TextureCoordinate::zero, |placement| {
+            placement.lightmap_uv(vertex.detail_raw.x, vertex.detail_raw.y)
+        });
+    let lightmap_uv_scale = request
+        .covariance
+        .map_or(0.0, |placement| placement.world_uv_scale * 4096.0);
+
+    TerrainMeshVertex {
+        position: raw_to_local(vertex.detail_raw, request.origin_raw),
+        coarse_position: raw_to_local(vertex.coarse_raw, request.origin_raw),
+        normal: vertex.normal,
+        base_uv: projection.uv,
+        lightmap_uv,
+        morph_origin: raw_to_local(vertex.weight_origin_raw, request.origin_raw),
+        morph_unit: request.morph_unit,
+        morph_displacement: vertex.morph_displacement_raw / 4096.0,
+        mask_mode: projection.mask_mode,
+        uv_scale: projection.scale,
+        uv_axis_mode: projection.axis_mode,
+        lightmap_uv_scale,
+    }
 }
 
 /// Selects a vertex's projection UV, scale, axis mode and layer mask mode.

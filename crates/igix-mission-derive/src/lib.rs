@@ -49,6 +49,12 @@ pub fn derive_task_extractor(input: TokenStream) -> TokenStream {
     expand(input, extract::expand)
 }
 
+/// Derives a composable task-schema fragment for a nested task record.
+#[proc_macro_derive(TaskFragment, attributes(task))]
+pub fn derive_task_fragment(input: TokenStream) -> TokenStream {
+    expand(input, extract::expand_fragment)
+}
+
 /// Parses a derive input and runs its expansion, reporting errors as tokens.
 fn expand(
     input: TokenStream,

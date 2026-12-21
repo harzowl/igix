@@ -1,22 +1,9 @@
 //! Synthetic LOOP v11 texture and terrain-atlas builders.
 
-use super::{put16, put32};
+use super::{put_halfword, put_word};
 
 /// Stored BGRA display pixel repeated across a synthetic LOOP texture.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct FixtureBgra8 {
-    /// Blue channel value stored in texel byte 0.
-    pub blue: u8,
-
-    /// Green channel value stored in texel byte 1.
-    pub green: u8,
-
-    /// Red channel value stored in texel byte 2.
-    pub red: u8,
-
-    /// Alpha channel value stored in texel byte 3.
-    pub alpha: u8,
-}
+pub use igix_core::Rgba8 as FixtureBgra8;
 
 /// Builds a LOOP v11 header for one texture format and dimensions.
 fn texture_header(format: u32, width: u16, height: u16, texel_bytes: u16) -> Vec<u8> {
@@ -25,7 +12,7 @@ fn texture_header(format: u32, width: u16, height: u16, texel_bytes: u16) -> Vec
     raw[0..4].copy_from_slice(b"LOOP");
 
     for (offset, value) in [(4, 11), (8, format)] {
-        put32(&mut raw, offset, value);
+        put_word(&mut raw, offset, value);
     }
 
     for (offset, value) in [
@@ -36,7 +23,7 @@ fn texture_header(format: u32, width: u16, height: u16, texel_bytes: u16) -> Vec
         (28, height),
         (30, texel_bytes),
     ] {
-        put16(&mut raw, offset, value);
+        put_halfword(&mut raw, offset, value);
     }
 
     raw
@@ -86,11 +73,11 @@ pub fn build_terrain_atlas() -> Vec<u8> {
         (0x34, 0x54),
         (0x38, 2),
     ] {
-        put32(&mut raw, offset, value);
+        put_word(&mut raw, offset, value);
     }
 
     for (offset, value) in [(0x3c, 4_u16), (0x3e, 2), (0x40, 2)] {
-        put16(&mut raw, offset, value);
+        put_halfword(&mut raw, offset, value);
     }
 
     for index in 0..4 {

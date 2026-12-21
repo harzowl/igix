@@ -67,7 +67,7 @@ fn weather_terrain_depth_slabs_follow_camera_band() {
 
         assert!(approx(cell.translation.y, expected_y));
         assert_eq!(cell.particle_count, 80);
-        assert!(cell.translation.z <= camera.position.z + weather_cell_pitch());
+        assert!(cell.translation.z <= camera.snapshot.position.z + weather_cell_pitch());
     }
 
     assert_contiguous_grid_columns(&batch.cells);
@@ -95,7 +95,7 @@ fn weather_terrain_probe_clips_slabs_under_roof_geometry() {
     let state = sample_weather(true);
     let pitch = weather_cell_pitch();
     let probe = |x: f32, z: f32, band: WeatherProbeBand| {
-        collision_terrain_height(&collision, x, z, band, camera.position.y)
+        collision_terrain_height(&collision, x, z, band, camera.snapshot.position.y)
     };
     let batch =
         WeatherBatch::with_terrain(&state, &camera, 0.0, probe).expect("roofed weather batch");
@@ -186,7 +186,7 @@ fn weather_viewport_culling_rejects_behind_columns_and_keeps_tall_ones() {
     assert!(!batch.cells.is_empty());
 
     for cell in &batch.cells {
-        assert!(cell.translation.z <= camera.position.z + weather_cell_pitch());
+        assert!(cell.translation.z <= camera.snapshot.position.z + weather_cell_pitch());
     }
 
     let tall = WeatherBatch::with_terrain(&state, &camera, 0.0, |_, _, _| Some(-10.0))

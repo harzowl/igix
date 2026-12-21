@@ -53,7 +53,11 @@ impl MissionSetup {
         let flow = MissionFlowRuntime::load(mission)?;
         let player = PlayerController::builder()
             .position(spawn_position)
-            .yaw_degrees(spawn_yaw)
+            .motion_state(
+                crate::player::controller::PlayerControllerMotionState::builder()
+                    .yaw_degrees(spawn_yaw)
+                    .build(),
+            )
             .build();
         let last_camera = player.camera_pose(&CollisionWorld::default());
         let navigation = NavigationGraph::from_mission(mission);
@@ -83,12 +87,12 @@ impl MissionSetup {
 
 /// Resolves the active player profile language, defaulting when config is absent.
 pub(super) fn active_language(root: &DataRoot) -> Result<String, GameplayError> {
-    Ok(active_profile(root)?.language)
+    Ok(active_profile(root)?.player_core.language)
 }
 
 /// Resolves the active player profile difficulty, defaulting when config is absent.
 pub(super) fn active_difficulty(root: &DataRoot) -> Result<String, GameplayError> {
-    Ok(active_profile(root)?.difficulty)
+    Ok(active_profile(root)?.player_core.difficulty)
 }
 
 /// Reads the active config profile, or the default profile when config is absent.
@@ -154,14 +158,14 @@ pub(super) struct MissionSpawn {
 impl MissionSpawn {
     /// Derives render-local spawn position and yaw from the mission HumanPlayer.
     pub(super) fn from_mission(mission: &MissionData) -> Self {
-        let Some(human) = mission.human_players.first() else {
+        let Some(human) = mission.world_state.human_players.first() else {
             return Self {
                 position: WorldVector::ZERO,
                 yaw: 0.0,
             };
         };
 
-        let yaw = f64::from(human.gamma + std::f32::consts::PI).to_degrees();
+        let yaw = f64::from(human.heading_model.gamma + std::f32::consts::PI).to_degrees();
 
         Self {
             position: WorldVector::ZERO,

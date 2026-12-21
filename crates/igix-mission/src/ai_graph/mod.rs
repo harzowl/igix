@@ -1,7 +1,7 @@
 //! AIGraph task metadata, graph-file loading and navigation queries.
 
-mod parse;
-mod task;
+pub(crate) mod parse;
+pub(crate) mod task;
 
 use igix_assets::DataRoot;
 
@@ -134,9 +134,6 @@ pub struct AiGraphNodeRecord {
     /// Dense node identifier.
     pub id: i32,
 
-    /// Node position relative to the graph origin in raw units.
-    pub local_position: AiGraphPoint,
-
     /// Node gamma angle.
     pub gamma: f32,
 
@@ -145,6 +142,9 @@ pub struct AiGraphNodeRecord {
 
     /// Collision material identifier or `-1`.
     pub material: i32,
+
+    /// Node position relative to the graph origin in raw units.
+    pub local_position: AiGraphPoint,
 
     /// Decoded criteria flags.
     pub criteria: AiNodeCriteria,
@@ -317,13 +317,13 @@ impl AiGraphRecord {
 pub fn load_ai_graphs(root: &DataRoot, mission: &mut MissionData) -> Result<(), MissionError> {
     let mut tasks = Vec::new();
 
-    for (index, raw) in mission.raw_tasks.iter().enumerate() {
+    for (index, raw) in mission.world_state.raw_tasks.iter().enumerate() {
         if TaskType::from_name(&raw.type_name) == Some(TaskType::AiGraph) {
             tasks.push(AiGraphTaskRecord::extract(index, raw)?);
         }
     }
 
-    let level_path = mission.manifest.level_resource_path.clone();
+    let level_path = mission.world_state.manifest.level_resource_path.clone();
     let mut loaded = Vec::with_capacity(tasks.len());
 
     for task in &tasks {
@@ -342,8 +342,8 @@ pub fn load_ai_graphs(root: &DataRoot, mission: &mut MissionData) -> Result<(), 
         });
     }
 
-    mission.ai_graph_tasks = tasks;
-    mission.ai_graphs = loaded;
+    mission.summary_state.ai_graph_tasks = tasks;
+    mission.summary_state.ai_graphs = loaded;
 
     Ok(())
 }

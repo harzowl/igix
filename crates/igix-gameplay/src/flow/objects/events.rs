@@ -16,13 +16,20 @@ impl MissionFlowRuntime {
     ) -> Result<(), GameplayError> {
         let _ = prompt_key;
 
-        let Some((index, kind)) = self.tasks.iter().enumerate().find_map(|(index, task)| {
-            if task.task_id != task_id {
-                return None;
-            }
+        let Some((index, kind)) =
+            self.execution
+                .tasks
+                .iter()
+                .enumerate()
+                .find_map(|(index, task)| {
+                    if task.task_state.task_id != task_id {
+                        return None;
+                    }
 
-            InteractableKind::from_task_type(task.task_type).map(|kind| (index, kind))
-        }) else {
+                    InteractableKind::from_task_type(task.task_state.task_type)
+                        .map(|kind| (index, kind))
+                })
+        else {
             return Ok(());
         };
 
@@ -31,10 +38,10 @@ impl MissionFlowRuntime {
             InteractableKind::Switch => self.interact_switch(index),
             InteractableKind::Terminal => self.interact_terminal(index),
             InteractableKind::Pickup => {
-                self.tasks[index].set_flag("isPickedUp", true);
+                self.execution.tasks[index].set_flag("isPickedUp", true);
             }
             InteractableKind::Cabinet => {
-                self.tasks[index].set_flag("isSearched", true);
+                self.execution.tasks[index].set_flag("isSearched", true);
             }
             InteractableKind::GenericTba => self.interact_generic_tba(index),
         }
@@ -48,21 +55,29 @@ impl MissionFlowRuntime {
     fn interact_door(&mut self, index: usize) {
         if self.task_flag(index, "isLocked") {
             if self.task_flag(index, "Pickable") {
-                self.tasks[index].set_flag("isPicked", true);
-                self.tasks[index].set_flag("isLocked", false);
+                self.execution.tasks[index].set_flag("isPicked", true);
+                self.execution.tasks[index].set_flag("isLocked", false);
             }
 
             return;
         }
 
-        self.tasks[index].object.door_open_requested =
-            !self.tasks[index].object.door_open_requested;
+        self.execution.tasks[index]
+            .object
+            .object_door
+            .door_open_requested = !self.execution.tasks[index]
+            .object
+            .object_door
+            .door_open_requested;
     }
 
     /// Starts a switch press pulse with a two-tick settle window.
     fn interact_switch(&mut self, index: usize) {
-        self.tasks[index].set_flag("isPressed", true);
-        self.tasks[index].object.switch_pressed_at = Some(self.tick);
+        self.execution.tasks[index].set_flag("isPressed", true);
+        self.execution.tasks[index]
+            .object
+            .object_core
+            .switch_pressed_at = Some(self.execution.tick);
     }
 
     /// Activates a terminal hack when it is powered and intact.
@@ -72,19 +87,25 @@ impl MissionFlowRuntime {
             && !self.task_flag(index, "isHacked");
 
         if usable {
-            self.tasks[index].set_flag("isHacked", true);
-            self.tasks[index].set_flag("isHackedThisTick", true);
-            self.tasks[index].object.terminal_hacked_at = Some(self.tick);
+            self.execution.tasks[index].set_flag("isHacked", true);
+            self.execution.tasks[index].set_flag("isHackedThisTick", true);
+            self.execution.tasks[index]
+                .object
+                .object_core
+                .terminal_hacked_at = Some(self.execution.tick);
         }
     }
 
     /// Latches a generic TBA use and completion pulse.
     fn interact_generic_tba(&mut self, index: usize) {
-        self.tasks[index].set_flag("isInUse", true);
-        self.tasks[index].set_flag("isFinished", true);
-        self.tasks[index].set_flag("isFinishedThisTick", true);
-        self.tasks[index].object.tba_in_use_at = Some(self.tick);
-        self.tasks[index].object.tba_finished_at = Some(self.tick);
+        self.execution.tasks[index].set_flag("isInUse", true);
+        self.execution.tasks[index].set_flag("isFinished", true);
+        self.execution.tasks[index].set_flag("isFinishedThisTick", true);
+        self.execution.tasks[index].object.object_tba.tba_in_use_at = Some(self.execution.tick);
+        self.execution.tasks[index]
+            .object
+            .object_tba
+            .tba_finished_at = Some(self.execution.tick);
     }
 
     /// Updates one schema-validated boolean task-state field from a subsystem.
@@ -108,9 +129,10 @@ impl MissionFlowRuntime {
         value: bool,
     ) -> Result<(), GameplayError> {
         let Some(index) = self
+            .execution
             .tasks
             .iter()
-            .position(|task| task.raw_task_index == raw_task_index)
+            .position(|task| task.task_state.raw_task_index == raw_task_index)
         else {
             return Err(GameplayError::without_offset(
                 GameplayErrorKind::UnknownDefinition,
@@ -129,10 +151,10 @@ impl MissionFlowRuntime {
         field: &str,
         value: bool,
     ) -> Result<(), GameplayError> {
-        let type_name = self.tasks[index].type_name.clone();
+        let type_name = self.execution.tasks[index].task_state.type_name.clone();
 
         validate_state_field(&type_name, field)?;
-        self.tasks[index].set_flag(field, value);
+        self.execution.tasks[index].set_flag(field, value);
         self.sync_task_symbols(index);
 
         Ok(())
@@ -141,10 +163,11 @@ impl MissionFlowRuntime {
     /// Reads one boolean task-state field by raw task index.
     #[must_use]
     pub fn task_flag_by_raw_index(&self, raw_task_index: usize, field: &str) -> Option<bool> {
-        self.tasks
+        self.execution
+            .tasks
             .iter()
-            .find(|task| task.raw_task_index == raw_task_index)
-            .and_then(|task| task.flags.get(field).copied())
+            .find(|task| task.task_state.raw_task_index == raw_task_index)
+            .and_then(|task| task.task_state.flags.get(field).copied())
     }
 
     /// Updates one schema-validated integer task-state field from a subsystem.
@@ -157,7 +180,7 @@ impl MissionFlowRuntime {
     ) -> Result<(), GameplayError> {
         let index = self.state_task_index(type_name, task_id, field)?;
 
-        self.tasks[index].set_integer(field, value);
+        self.execution.tasks[index].set_integer(field, value);
         self.sync_task_symbols(index);
 
         Ok(())
@@ -179,9 +202,12 @@ impl MissionFlowRuntime {
 
     /// Finds one task instance by type name and raw task id.
     fn task_index(&self, type_name: &str, task_id: i32) -> Result<usize, GameplayError> {
-        self.tasks
+        self.execution
+            .tasks
             .iter()
-            .position(|task| task.type_name == type_name && task.task_id == task_id)
+            .position(|task| {
+                task.task_state.type_name == type_name && task.task_state.task_id == task_id
+            })
             .ok_or_else(|| {
                 GameplayError::without_offset(
                     GameplayErrorKind::UnknownDefinition,

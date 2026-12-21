@@ -107,7 +107,7 @@ impl LightmapSampler<'_> {
             z: 0.0,
         };
         let Some(placement) =
-            TerrainLightmapPlacement::find_covering(&self.terrain.lightmaps, query)
+            TerrainLightmapPlacement::find_covering(&self.terrain.lighting.lightmaps, query)
         else {
             return self.fallback;
         };
@@ -128,17 +128,20 @@ fn sample_bilinear(texture: &SceneTexture, u: f32, v: f32) -> Option<Rgba8> {
 
     let u = clamp_unit(u) * texture.width as f32 - 0.5;
     let v = clamp_unit(v) * texture.height as f32 - 0.5;
-    let x0 = u.floor().max(0.0) as u32;
-    let y0 = v.floor().max(0.0) as u32;
-    let x1 = (x0 + 1).min(texture.width - 1);
-    let y1 = (y0 + 1).min(texture.height - 1);
+    let corner_x_zero = u.floor().max(0.0) as u32;
+    let corner_y_zero = v.floor().max(0.0) as u32;
+    let corner_x_one = (corner_x_zero + 1).min(texture.width - 1);
+    let corner_y_one = (corner_y_zero + 1).min(texture.height - 1);
     let fx = (u - u.floor()).clamp(0.0, 1.0);
     let fy = (v - v.floor()).clamp(0.0, 1.0);
     let pixels = [
-        texture.pixel(x0.min(texture.width - 1), y0.min(texture.height - 1))?,
-        texture.pixel(x1, y0.min(texture.height - 1))?,
-        texture.pixel(x0.min(texture.width - 1), y1)?,
-        texture.pixel(x1, y1)?,
+        texture.pixel(
+            corner_x_zero.min(texture.width - 1),
+            corner_y_zero.min(texture.height - 1),
+        )?,
+        texture.pixel(corner_x_one, corner_y_zero.min(texture.height - 1))?,
+        texture.pixel(corner_x_zero.min(texture.width - 1), corner_y_one)?,
+        texture.pixel(corner_x_one, corner_y_one)?,
     ];
     let top = mix_rgba(pixels[0], pixels[1], fx);
     let bottom = mix_rgba(pixels[2], pixels[3], fx);

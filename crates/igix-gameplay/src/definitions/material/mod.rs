@@ -56,9 +56,9 @@ pub struct MaterialImpactBlock {
     pub effect_resource: String,
 }
 
-/// Gameplay material definition from `DefineGameMaterial`.
+/// Authored gameplay material responses, footstep sounds and impact sounds.
 #[derive(Debug, Clone, PartialEq)]
-pub struct GameMaterialDefinition {
+pub struct GameMaterialSpec {
     /// Material name such as `Concrete` or `Flesh`.
     pub name: String,
 
@@ -94,6 +94,13 @@ pub struct GameMaterialDefinition {
 
     /// Second general hit sound name.
     pub hit_sound_b: String,
+}
+
+/// Gameplay material definition from `DefineGameMaterial`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GameMaterialDefinition {
+    /// Authored gameplay material responses, footstep sounds and impact sounds.
+    pub spec: GameMaterialSpec,
 
     /// Task type referenced by the primary impact block.
     pub primary_task_type: TaskTypeRef,
@@ -114,14 +121,14 @@ pub struct MaterialDefinition {
     /// Active material table index selected by `SetActiveMaterial`.
     pub index: usize,
 
+    /// Source script logical path.
+    pub source_script: String,
+
     /// Numeric QMaterial render/audio values.
     pub q_material: QMaterialValues,
 
     /// Gameplay surface and impact-effect definition.
     pub game_material: GameMaterialDefinition,
-
-    /// Source script logical path.
-    pub source_script: String,
 }
 
 /// Engine-carried footstep slot cycle used to select a material footstep sound.
@@ -145,11 +152,11 @@ pub struct MaterialImpactEffect {
     /// Selected decal texture resource name.
     pub decal_texture: String,
 
-    /// Selected secondary dent/spall texture resource name.
-    pub secondary_texture: String,
-
     /// Selected decal scale in metres.
     pub decal_scale: f32,
+
+    /// Selected secondary dent/spall texture resource name.
+    pub secondary_texture: String,
 
     /// Selected material effect/particle resource name.
     pub effect_resource: String,
@@ -184,7 +191,7 @@ impl MaterialDefinition {
     /// pairing of the two response scalars remains provisional.
     #[must_use]
     pub fn penetration_threshold(&self) -> f32 {
-        self.game_material.response_primary.max(0.0)
+        self.game_material.spec.response_primary.max(0.0)
     }
 
     /// Returns whether one weapon penetration power passes through this surface.
@@ -196,8 +203,8 @@ impl MaterialDefinition {
     /// Returns the damage response scale for one surface from authored fields.
     #[must_use]
     pub fn damage_response_scale(&self) -> f32 {
-        let secondary = self.game_material.response_secondary.max(0.0);
-        let tuning = self.game_material.tuning_value.max(0.0);
+        let secondary = self.game_material.spec.response_secondary.max(0.0);
+        let tuning = self.game_material.spec.tuning_value.max(0.0);
 
         (1.0 / (1.0 + secondary * tuning)).clamp(0.0, 1.0)
     }
@@ -205,7 +212,7 @@ impl MaterialDefinition {
     /// Selects one of the authored bullet-impact sound slots.
     #[must_use]
     pub fn impact_sound(&self, selector: u64) -> Option<String> {
-        let sounds = &self.game_material.impact_sounds;
+        let sounds = &self.game_material.spec.impact_sounds;
 
         if sounds.is_empty() {
             return None;
@@ -221,7 +228,7 @@ impl MaterialDefinition {
     #[must_use]
     pub fn footstep_sound(&self, step_index: u64) -> Option<String> {
         let slot = FOOTSTEP_SLOT_CYCLE[(step_index as usize) % FOOTSTEP_SLOT_CYCLE.len()];
-        let sound = self.game_material.footstep_sounds.get(slot)?.trim();
+        let sound = self.game_material.spec.footstep_sounds.get(slot)?.trim();
 
         (!sound.is_empty()).then(|| sound.to_owned())
     }
@@ -229,7 +236,7 @@ impl MaterialDefinition {
     /// Returns the authored landing sound when non-empty.
     #[must_use]
     pub fn landing_sound(&self) -> Option<String> {
-        let sound = self.game_material.landing_sound.trim();
+        let sound = self.game_material.spec.landing_sound.trim();
 
         (!sound.is_empty()).then(|| sound.to_owned())
     }
@@ -237,7 +244,7 @@ impl MaterialDefinition {
     /// Returns the authored wet/rain footstep sound when non-empty.
     #[must_use]
     pub fn rain_sound(&self) -> Option<String> {
-        let sound = self.game_material.rain_sound.trim();
+        let sound = self.game_material.spec.rain_sound.trim();
 
         (!sound.is_empty()).then(|| sound.to_owned())
     }
@@ -253,11 +260,11 @@ impl MaterialDefinition {
 
         MaterialImpactEffect {
             material_index: self.index,
-            material_name: self.game_material.name.clone(),
+            material_name: self.game_material.spec.name.clone(),
             colour: self.q_material.display_colour(),
             decal_texture: block.primary_texture.trim().to_owned(),
-            secondary_texture: block.secondary_texture.trim().to_owned(),
             decal_scale: block.decal_scale.max(0.0),
+            secondary_texture: block.secondary_texture.trim().to_owned(),
             effect_resource: block.effect_resource.trim().to_owned(),
             impact_sound: self.impact_sound(selector),
             passed_through,

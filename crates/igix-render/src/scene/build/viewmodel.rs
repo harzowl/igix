@@ -35,7 +35,7 @@ impl ViewModelPlan {
     ) -> Self {
         let mut plan = Self::default();
 
-        for variant in &world.view_model.variants {
+        for variant in &world.presentation.view_model.variants {
             let mut batches = Vec::new();
             let active_initially = plan.variants.is_empty();
 

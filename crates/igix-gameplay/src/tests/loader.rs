@@ -161,9 +161,9 @@ fn loader_builds_canonical_definitions_and_applies_weapon_override() {
     let definitions = GameplayDefinitions::load(&root).expect("load definitions");
 
     assert_eq!(definitions.weapon_seeds.len(), 1);
-    assert_eq!(definitions.weapon_seeds[0].damage_factor, 0.25);
+    assert_eq!(definitions.weapon_seeds[0].identity.damage_factor, 0.25);
     assert_eq!(definitions.weapons.len(), 1);
-    assert_eq!(definitions.weapons[0].damage_factor, 0.2);
+    assert_eq!(definitions.weapons[0].identity.damage_factor, 0.2);
     assert_eq!(
         definitions.weapons[0].projectile_task_type.name(),
         Some("TASKTYPE_GUNSHOT")
@@ -177,7 +177,7 @@ fn loader_builds_canonical_definitions_and_applies_weapon_override() {
     assert_eq!(definitions.player.weapon_cycle, vec![1]);
     assert_eq!(definitions.player.ammo_limits[0].limit, 196);
     assert_eq!(definitions.materials.len(), 1);
-    assert_eq!(definitions.materials[0].game_material.name, "Concrete");
+    assert_eq!(definitions.materials[0].game_material.spec.name, "Concrete");
     assert_eq!(definitions.sounds.count_kind("sound"), 1);
     assert_eq!(definitions.sounds.count_kind("graph"), 1);
 }

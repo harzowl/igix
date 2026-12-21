@@ -169,59 +169,50 @@ fn resource_archive_pairs_names_with_all_value_kinds() {
     assert!(archive.get("missing").is_none());
 }
 
+/// Asserts parsing the supplied ILFF chunks as a resource archive fails with the expected kind.
+fn expect_resource_archive_error(
+    chunks: &[IlffChunkFixture<'_>],
+    message: &str,
+    expected: ResourceArchiveErrorKind,
+) {
+    let bytes = build_ilff(4, b"IRES", chunks);
+
+    assert_eq!(
+        ResourceArchive::parse(&bytes).expect_err(message).kind(),
+        expected
+    );
+}
+
 #[test]
 fn resource_archive_rejects_malformed_entries() {
-    let orphan = build_ilff(4, b"IRES", &[chunk(b"BODY", b"x")]);
-
-    assert_eq!(
-        ResourceArchive::parse(&orphan).expect_err("orphan").kind(),
-        ResourceArchiveErrorKind::MissingName
+    expect_resource_archive_error(
+        &[chunk(b"BODY", b"x")],
+        "orphan",
+        ResourceArchiveErrorKind::MissingName,
     );
-
-    let no_nul = build_ilff(
-        4,
-        b"IRES",
+    expect_resource_archive_error(
         &[chunk(b"NAME", b"LOCAL:x"), chunk(b"BODY", b"x")],
+        "terminator",
+        ResourceArchiveErrorKind::MissingTerminator,
     );
-
-    assert_eq!(
-        ResourceArchive::parse(&no_nul)
-            .expect_err("terminator")
-            .kind(),
-        ResourceArchiveErrorKind::MissingTerminator
+    expect_resource_archive_error(
+        &[chunk(b"NAME", b"\0"), chunk(b"BODY", b"x")],
+        "empty",
+        ResourceArchiveErrorKind::EmptyName,
     );
-
-    let empty = build_ilff(4, b"IRES", &[chunk(b"NAME", b"\0"), chunk(b"BODY", b"x")]);
-
-    assert_eq!(
-        ResourceArchive::parse(&empty).expect_err("empty").kind(),
-        ResourceArchiveErrorKind::EmptyName
-    );
-
-    let two_names = build_ilff(
-        4,
-        b"IRES",
+    expect_resource_archive_error(
         &[
             chunk(b"NAME", b"a\0"),
             chunk(b"NAME", b"b\0"),
             chunk(b"BODY", b"x"),
         ],
+        "names",
+        ResourceArchiveErrorKind::NameWithoutValue,
     );
-
-    assert_eq!(
-        ResourceArchive::parse(&two_names)
-            .expect_err("names")
-            .kind(),
-        ResourceArchiveErrorKind::NameWithoutValue
-    );
-
-    let dangling = build_ilff(4, b"IRES", &[chunk(b"NAME", b"a\0")]);
-
-    assert_eq!(
-        ResourceArchive::parse(&dangling)
-            .expect_err("dangling")
-            .kind(),
-        ResourceArchiveErrorKind::NameWithoutValue
+    expect_resource_archive_error(
+        &[chunk(b"NAME", b"a\0")],
+        "dangling",
+        ResourceArchiveErrorKind::NameWithoutValue,
     );
 }
 

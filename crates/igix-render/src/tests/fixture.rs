@@ -2,15 +2,18 @@
 
 use igix_core::{EnginePosition, RawPosition, RenderPosition};
 use igix_mission::MissionManifest;
-use igix_qvm::Value;
 use igix_world::{
     AxisAlignedBounds, DirectionalLightState, LightingScene, MaterialDrawState,
     ModelLightmapBinding, ModelMesh, ModelMeshSection, ModelPlacement, ModelVertex, PlacementKind,
-    PlayerSpawn, Rgba8, SceneColor, SceneDirection, SceneNormal, SceneRotation, SceneTexture,
-    SceneTransform, SkyCloudLayer, SkyScene, StaticLightCategory, TerrainLightmapBinding,
-    TerrainMeshGroup, TerrainMeshVertex, TerrainPass, TerrainScene, TextureCoordinate,
-    TextureSampler, WorldScene, WorldStats,
+    Rgba8, SceneColor, SceneDirection, SceneNormal, SceneRotation, SceneTexture, SceneTransform,
+    SkyCloudLayer, SkyScene, StaticLightCategory, TerrainLightmapBinding, TerrainMeshGroup,
+    TerrainMeshVertex, TerrainPass, TerrainScene, TextureCoordinate, TextureSampler, WorldScene,
+    WorldStats,
 };
+
+mod helpers;
+
+use helpers::{rgba, view_spawn, wall_texture};
 
 /// Builds a complete small world covering all renderer input families.
 pub(crate) fn synthetic_scene() -> WorldScene {
@@ -19,6 +22,27 @@ pub(crate) fn synthetic_scene() -> WorldScene {
     let sky_texture = texture("clouds", 1, 1, TextureSampler::model());
 
     WorldScene {
+        geometry: synthetic_geometry(terrain_texture, lightmap_texture),
+        presentation: igix_world::scene::WorldPresentation {
+            sky: sky_scene(sky_texture),
+            lighting: lighting_scene(),
+            stats: WorldStats::default(),
+            dynamics: igix_world::SceneDynamics::default(),
+            effect_art: igix_world::EffectArtScene::default(),
+            hud: igix_world::HudScene::default(),
+            presentation_objects: Vec::new(),
+            cursor: igix_world::CursorScene::default(),
+            view_model: igix_world::ViewModelScene::default(),
+        },
+    }
+}
+
+/// Builds synthetic world geometry covering models, placements, terrain and atlases.
+fn synthetic_geometry(
+    terrain_texture: SceneTexture,
+    lightmap_texture: SceneTexture,
+) -> igix_world::scene::WorldGeometry {
+    igix_world::scene::WorldGeometry {
         manifest: manifest(),
         origin_raw: RawPosition {
             x: 4096.0,
@@ -50,15 +74,6 @@ pub(crate) fn synthetic_scene() -> WorldScene {
         terrain_textures: vec![terrain_texture],
         lightmap_textures: vec![lightmap_texture],
         object_lightmap_textures: Vec::new(),
-        sky: sky_scene(sky_texture),
-        lighting: lighting_scene(),
-        stats: WorldStats::default(),
-        dynamics: igix_world::SceneDynamics::default(),
-        effect_art: igix_world::EffectArtScene::default(),
-        hud: igix_world::HudScene::default(),
-        presentation_objects: Vec::new(),
-        cursor: igix_world::CursorScene::default(),
-        view_model: igix_world::ViewModelScene::default(),
     }
 }
 
@@ -66,58 +81,18 @@ pub(crate) fn synthetic_scene() -> WorldScene {
 pub(crate) fn add_object_lightmap_page(world: &mut WorldScene) {
     let page = texture("obj00000_00000/page0", 1, 1, TextureSampler::terrain());
 
-    world.object_lightmap_textures.push(page);
-    world.models[0].sections[0].lightmap_page = Some(0);
-    world.placements[0].lightmap = Some(ModelLightmapBinding {
+    world.geometry.object_lightmap_textures.push(page);
+    world.geometry.models[0].sections[0].lightmap_page = Some(0);
+    world.geometry.placements[0].lightmap = Some(ModelLightmapBinding {
         logical_name: "obj00000".to_owned(),
         ref_index: 0,
         page_texture_indices: vec![0],
     });
 }
 
-/// Builds synthetic spawn metadata for view-model checks.
-#[rustfmt::skip]
-fn view_spawn() -> PlayerSpawn {
-    PlayerSpawn {
-        model: "prop".to_owned(),
-        team: 1,
-        source_raw: RawPosition { x: 4096.0, y: 0.0, z: 0.0 },
-        render_position: RenderPosition { x: 0.0, y: 0.0, z: 0.0 },
-        camera_yaw: 0.4,
-        camera_pitch: 0.1,
-    }
-}
-
-/// Builds a 2x2 wall texture with four distinct display pixels.
-fn wall_texture() -> SceneTexture {
-    SceneTexture {
-        name: "wall".to_owned(),
-        width: 2,
-        height: 2,
-        pixels: vec![
-            rgba(255, 0, 0, 255),
-            rgba(0, 255, 0, 255),
-            rgba(0, 0, 255, 255),
-            rgba(255, 255, 0, 128),
-        ],
-        sampler: TextureSampler::model(),
-        has_alpha: true,
-    }
-}
-
-/// Constructs one display-space RGBA pixel.
-fn rgba(red: u8, green: u8, blue: u8, alpha: u8) -> Rgba8 {
-    Rgba8 {
-        red,
-        green,
-        blue,
-        alpha,
-    }
-}
-
 /// Builds a mission manifest with placeholder pending values.
 fn manifest() -> MissionManifest {
-    let empty = || Value::String {
+    let empty = || igix_qvm::Value::String {
         text: String::new(),
     };
 
@@ -145,8 +120,8 @@ fn texture(name: &str, width: u32, height: u32, sampler: TextureSampler) -> Scen
         width,
         height,
         pixels: vec![pixel; (width * height) as usize],
-        sampler,
         has_alpha: false,
+        sampler,
     }
 }
 
@@ -252,6 +227,10 @@ fn placement(origin: (f32, f32, f32), task_index: usize) -> ModelPlacement {
         mesh_index: 0,
         raw_task_index: task_index,
         model_instance_index: 0,
+        local_radius: 1.5,
+        lightmap: None,
+        baked_vertex_colours: None,
+        attachment_path: Vec::new(),
         transform: SceneTransform {
             translation: RenderPosition {
                 x: origin.0,
@@ -266,10 +245,6 @@ fn placement(origin: (f32, f32, f32), task_index: usize) -> ModelPlacement {
             z: f64::from(origin.2),
         },
         render_bounds,
-        local_radius: 1.5,
-        lightmap: None,
-        baked_vertex_colours: None,
-        attachment_path: Vec::new(),
     }
 }
 
@@ -325,7 +300,6 @@ fn terrain_group(pass: TerrainPass, texture: usize, lightmap: bool) -> TerrainMe
         cell_index: 1,
         material_index: if pass == TerrainPass::Base { 0 } else { 1 },
         level: 0,
-        pass,
         base_texture_index: texture,
         secondary_texture_index: texture,
         lightmap: lightmap.then_some(TerrainLightmapBinding {
@@ -335,6 +309,7 @@ fn terrain_group(pass: TerrainPass, texture: usize, lightmap: bool) -> TerrainMe
         cell_primary: pass == TerrainPass::Base,
         vertices,
         indices: vec![0, 1, 2],
+        pass,
         bounds: bounds(0.0, 0.0, 0.0, 2.0, 0.0, 1.0),
     }
 }
@@ -343,7 +318,7 @@ fn terrain_group(pass: TerrainPass, texture: usize, lightmap: bool) -> TerrainMe
 fn terrain_scene() -> TerrainScene {
     let mut scene = TerrainScene::empty();
 
-    scene.mesh_groups = vec![
+    scene.geometry.mesh_groups = vec![
         terrain_group(TerrainPass::Base, 0, true),
         terrain_group(TerrainPass::Additive, 0, false),
     ];
@@ -357,28 +332,32 @@ fn sky_scene(texture: SceneTexture) -> SkyScene {
     let cloud = SkyCloudLayer {
         texture_file_name: "clouds.tex".to_owned(),
         texture_index: 0,
-        scale: 0.000_01,
-        x_speed: 0.000_31,
-        y_speed: 0.000_06,
-        alpha: 0.8,
+        motion: igix_mission::environment::CloudLayerMotionFields {
+            scale: 0.000_01,
+            x_speed: 0.000_31,
+            y_speed: 0.000_06,
+            alpha: 0.8,
+        },
         tint: SceneColor::new(0.75, 0.9, 1.0),
     };
 
     SkyScene {
         clear_colour: SceneColor::new(0.1, 0.2, 0.3),
-        fog_amount: 0.75,
-        z_position: 4.0,
-        distance: 100.0,
-        dome_angle_radians: 15.0_f32.to_radians(),
-        snap_colours: true,
+        dome_environment: igix_world::sky::SkyDomeEnvironment {
+            fog_amount: 0.75,
+            z_position: 4.0,
+            distance: 100.0,
+            dome_angle_radians: 15.0_f32.to_radians(),
+            snap_colours: true,
+            dome_stops: vec![colour; 6],
+            cloud_layers: vec![cloud.clone(), cloud],
+            textures: vec![texture],
+        },
         top_colour: colour,
         middle_colour_first: colour,
         middle_colour_second: colour,
         bottom_colour_first: colour,
         bottom_colour_second: colour,
-        dome_stops: vec![colour; 6],
-        cloud_layers: vec![cloud.clone(), cloud],
-        textures: vec![texture],
         dome_state: MaterialDrawState::sky_dome(),
         cloud_state: MaterialDrawState::sky_cloud(),
     }
@@ -404,6 +383,8 @@ fn lighting_scene() -> LightingScene {
         object_category_three: category(0.4, 0.7, 0.2),
         object_category_four: category(0.45, 0.75, 0.25),
         global_light: None,
+        global_keyframe_time: 0.0,
+        terrain_palette: vec![ramp; 256],
         dirlight: DirectionalLightState {
             direction: SceneDirection {
                 x: 0.0,
@@ -421,7 +402,5 @@ fn lighting_scene() -> LightingScene {
         sky_colour: SceneColor::new(0.5, 0.6, 0.8),
         water_ambient: SceneColor::new(0.2, 0.3, 0.4),
         water_colour: SceneColor::new(0.1, 0.2, 0.3),
-        global_keyframe_time: 0.0,
-        terrain_palette: vec![ramp; 256],
     }
 }

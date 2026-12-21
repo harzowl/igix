@@ -70,38 +70,54 @@ pub enum StaticModelKind {
     Plane,
 }
 
+/// Authored train placement and motion fields shared by records and task layouts.
+#[derive(Debug, Clone, PartialEq, igix_mission_derive::TaskFragment)]
+pub struct TrainParameters {
+    /// Authored scalar distance along the railroad spline.
+    #[task(field = "Position")]
+    pub track_position: f32,
+
+    /// Initial throttle fraction for train travel.
+    #[task(field = "Original thrust")]
+    pub original_thrust: f32,
+
+    /// Script task id of the `SplineObj` railroad.
+    #[task(field = "RailroadQTaskID")]
+    pub railroad_task_id: i32,
+
+    /// Model stem for the locomotive or carriage.
+    #[task(field = "Model", ty = StringLong)]
+    pub model: String,
+
+    /// Throttle increment applied each game tick.
+    #[task(field = "ThrustStep")]
+    pub thrust_step: f32,
+
+    /// Maximum track speed in task speed units.
+    #[task(field = "MaxSpeed")]
+    pub max_speed: f32,
+
+    /// Whether the car travels backwards along the rail.
+    #[task(field = "Flip Direction")]
+    pub flip_direction: bool,
+
+    /// Lateral displacement from the rail in metres.
+    #[task(field = "Displacement X")]
+    pub displacement_x: f32,
+
+    /// Vertical displacement from the rail in metres.
+    #[task(field = "Displacement Y")]
+    pub displacement_y: f32,
+}
+
 /// Typed `Train` task projection resolved onto a railroad spline at world assembly.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TrainRecord {
     /// Raw task metadata.
     pub header: TaskHeader,
 
-    /// Authored scalar distance along the railroad spline.
-    pub track_position: f32,
-
-    /// Initial throttle fraction for train travel.
-    pub original_thrust: f32,
-
-    /// Script task id of the `SplineObj` railroad.
-    pub railroad_task_id: i32,
-
-    /// Model stem for the locomotive or carriage.
-    pub model: String,
-
-    /// Throttle increment applied each game tick.
-    pub thrust_step: f32,
-
-    /// Maximum track speed in task speed units.
-    pub max_speed: f32,
-
-    /// Whether the car travels backwards along the rail.
-    pub flip_direction: bool,
-
-    /// Lateral displacement from the rail in metres.
-    pub displacement_x: f32,
-
-    /// Vertical displacement from the rail in metres.
-    pub displacement_y: f32,
+    /// Authored train placement and motion fields.
+    pub parameters: TrainParameters,
 }
 
 /// Skeleton and initial clip selected by one character task.
@@ -184,48 +200,35 @@ impl StaticModelRecord {
     }
 }
 
-/// Elevator layout storing only its static model identity.
-#[derive(Debug, Clone, PartialEq, TaskExtractor)]
-#[task(types = [Elevator], store = static_models, convert = convert_elevator)]
-struct ElevatorTask {
-    /// Authored `header` field.
-    #[task(header)]
-    header: TaskHeader,
-
-    /// Authored `position` field.
-    #[task(field = "Position")]
-    position: ObjectPosition,
-
-    /// Authored `orientation` field.
-    #[task(field = "Orientation")]
-    orientation: OrientationAngles,
-
+/// Elevator model, spline, floor and movement mechanism state.
+#[derive(Debug, Clone, PartialEq, igix_mission_derive::TaskFragment)]
+struct ElevatorMechanism {
     /// Authored `model` field.
-    #[task(field = "Model", ty = String16)]
+    #[task(field = "Model", ty = StringShort)]
     model: String,
 
     /// Authored `_spline_task_id` field.
-    #[task(field = "SplineObj taskid", ty = Int32, skip)]
+    #[task(field = "SplineObj taskid", ty = IntWord, skip)]
     _spline_task_id: (),
 
     /// Authored `_linear` field.
-    #[task(field = "Linear", ty = Bool8, skip)]
+    #[task(field = "Linear", ty = BoolByte, skip)]
     _linear: (),
 
     /// Authored `_force_orientation` field.
-    #[task(field = "Force orientation", ty = Bool8, skip)]
+    #[task(field = "Force orientation", ty = BoolByte, skip)]
     _force_orientation: (),
 
     /// Authored `_pos` field.
-    #[task(field = "Pos", ty = Real32, skip)]
+    #[task(field = "Pos", ty = RealSingle, skip)]
     _pos: (),
 
     /// Authored `_max_speed` field.
-    #[task(field = "Max speed", ty = Real32, skip)]
+    #[task(field = "Max speed", ty = RealSingle, skip)]
     _max_speed: (),
 
     /// Authored `_speed_inertia` field.
-    #[task(field = "Speed inertia", ty = Real32, skip)]
+    #[task(field = "Speed inertia", ty = RealSingle, skip)]
     _speed_inertia: (),
 
     /// Authored `_floor_down` field.
@@ -247,7 +250,11 @@ struct ElevatorTask {
     /// Authored `_wanted_floor_second` field.
     #[task(field = "Wanted floor 1", ty = VarString, skip)]
     _wanted_floor_second: (),
+}
 
+/// Elevator requested floors, sounds and control state.
+#[derive(Debug, Clone, PartialEq, igix_mission_derive::TaskFragment)]
+struct ElevatorControls {
     /// Authored `_wanted_floor_third` field.
     #[task(field = "Wanted floor 2", ty = VarString, skip)]
     _wanted_floor_third: (),
@@ -281,16 +288,41 @@ struct ElevatorTask {
     _wanted_floor_tenth: (),
 
     /// Authored `_start_sound` field.
-    #[task(field = "Start sound", ty = String32, skip)]
+    #[task(field = "Start sound", ty = StringMedium, skip)]
     _start_sound: (),
 
     /// Authored `_stop_sound` field.
-    #[task(field = "Stop sound", ty = String32, skip)]
+    #[task(field = "Stop sound", ty = StringMedium, skip)]
     _stop_sound: (),
 
     /// Authored `_move_sound` field.
-    #[task(field = "Move sound", ty = String32, skip)]
+    #[task(field = "Move sound", ty = StringMedium, skip)]
     _move_sound: (),
+}
+
+/// Elevator layout storing only its static model identity.
+#[derive(Debug, Clone, PartialEq, TaskExtractor)]
+#[task(types = [Elevator], store = models::static_models, convert = convert_elevator)]
+struct ElevatorTask {
+    /// Authored `header` field.
+    #[task(header)]
+    header: TaskHeader,
+
+    /// Authored `position` field.
+    #[task(field = "Position")]
+    position: ObjectPosition,
+
+    /// Authored `orientation` field.
+    #[task(field = "Orientation")]
+    orientation: OrientationAngles,
+
+    /// Elevator model, spline, floor and movement mechanism state.
+    #[task(component)]
+    mechanism: ElevatorMechanism,
+
+    /// Elevator requested floors, sounds and control state.
+    #[task(component)]
+    controls: ElevatorControls,
 }
 
 /// Converts one elevator layout into its static model record.
@@ -300,29 +332,21 @@ fn convert_elevator(_task_type: TaskType, task: ElevatorTask) -> StaticModelReco
         StaticModelKind::Elevator,
         task.position,
         task.orientation,
-        task.model,
+        task.mechanism.model,
     )
 }
 
 /// Generic pickup model layout.
 #[derive(Debug, Clone, PartialEq, TaskExtractor)]
-#[task(types = [GenericPickup], store = static_models, convert = convert_generic_pickup)]
+#[task(types = [GenericPickup], store = models::static_models, convert = convert_generic_pickup)]
 struct GenericPickupTask {
     /// Generic pickup raw task metadata.
     #[task(header)]
     header: TaskHeader,
 
-    /// Generic pickup placement position.
-    #[task(field = "Position")]
-    position: ObjectPosition,
-
-    /// Generic pickup placement orientation angles.
-    #[task(field = "Orientation")]
-    orientation: OrientationAngles,
-
-    /// Generic pickup model stem.
-    #[task(field = "Model", ty = String16)]
-    model: String,
+    /// Generic pickup placement fields.
+    #[task(component)]
+    placement: crate::placements::PlacedModelFields,
 }
 
 /// Converts one generic pickup layout into its static model record.
@@ -330,8 +354,8 @@ fn convert_generic_pickup(_task_type: TaskType, task: GenericPickupTask) -> Stat
     StaticModelRecord::model_pair(
         task.header,
         StaticModelKind::GenericPickup,
-        task.position,
-        task.orientation,
-        task.model,
+        task.placement.position,
+        task.placement.orientation,
+        task.placement.model_name.model,
     )
 }

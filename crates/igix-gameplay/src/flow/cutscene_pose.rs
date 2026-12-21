@@ -40,9 +40,9 @@ struct CameraSample {
     current: EditCameraKeyframe,
 }
 
-/// Four consecutive keyframe values for one interpolated camera property.
+/// Four consecutive keyframe values or times used for camera spline interpolation.
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct SplineValues {
+struct SplineSamples {
     /// Value at the first surrounding keyframe.
     first: f64,
 
@@ -56,21 +56,11 @@ struct SplineValues {
     fourth: f64,
 }
 
+/// Four consecutive keyframe values for one interpolated camera property.
+type SplineValues = SplineSamples;
+
 /// Four consecutive keyframe start times in seconds for spline tangent scaling.
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct SplineTimes {
-    /// Start time of the first surrounding keyframe in seconds.
-    first: f64,
-
-    /// Start time of the second surrounding keyframe in seconds.
-    second: f64,
-
-    /// Start time of the third surrounding keyframe in seconds.
-    third: f64,
-
-    /// Start time of the fourth surrounding keyframe in seconds.
-    fourth: f64,
-}
+type SplineTimes = SplineSamples;
 
 /// Ordered four-keyframe window used by camera cubic interpolation.
 struct CameraWindow<'a> {
@@ -98,7 +88,7 @@ struct SelectedKeyframes<'a> {
 
 /// Applies the reference cubic Hermite interpolation to four timeline samples.
 fn interpolate_spline(values: SplineValues, times: SplineTimes, sample_time: f64) -> f64 {
-    let tangent1 = if times.third - times.first == 0.0 {
+    let curve_outgoing_tangent = if times.third - times.first == 0.0 {
         0.0
     } else {
         (values.third - values.first)
@@ -106,7 +96,7 @@ fn interpolate_spline(values: SplineValues, times: SplineTimes, sample_time: f64
             * (((times.second - times.first) + (times.second - times.first))
                 / (times.third - times.first))
     };
-    let tangent2 = if times.fourth - times.second == 0.0 {
+    let curve_incoming_tangent = if times.fourth - times.second == 0.0 {
         0.0
     } else {
         (((times.third - times.second) + (times.third - times.second))
@@ -120,9 +110,13 @@ fn interpolate_spline(values: SplineValues, times: SplineTimes, sample_time: f64
         (sample_time - times.second) / (times.third - times.second)
     };
     let constant = values.second;
-    let linear = tangent1;
-    let quadratic = 2.0 * values.second - 2.0 * values.third + tangent1 + tangent2;
-    let cubic = 3.0 * values.third - 3.0 * values.second - 2.0 * tangent1 - tangent2;
+    let linear = curve_outgoing_tangent;
+    let quadratic =
+        2.0 * values.second - 2.0 * values.third + curve_outgoing_tangent + curve_incoming_tangent;
+    let cubic = 3.0 * values.third
+        - 3.0 * values.second
+        - 2.0 * curve_outgoing_tangent
+        - curve_incoming_tangent;
 
     parameter * linear
         + parameter * parameter * cubic
@@ -136,7 +130,7 @@ fn select_samples(cameras: &[EditCameraKeyframe], sample_time: f64) -> SelectedK
     let mut selected = 0;
 
     for (index, camera) in cameras.iter().enumerate() {
-        if sample_time < camera.start_time {
+        if sample_time < camera.motion.start_time {
             selected = index.saturating_sub(1);
             break;
         }
@@ -151,15 +145,15 @@ fn select_samples(cameras: &[EditCameraKeyframe], sample_time: f64) -> SelectedK
         (selected + 2).min(last),
     ];
 
-    if !cameras[indices[0]].smooth_to_next {
+    if !cameras[indices[0]].motion.smooth_to_next {
         indices[0] = indices[1];
     }
 
-    if !cameras[indices[1]].smooth_to_next {
+    if !cameras[indices[1]].motion.smooth_to_next {
         indices[2] = indices[1];
     }
 
-    if !cameras[indices[2]].smooth_to_next {
+    if !cameras[indices[2]].motion.smooth_to_next {
         indices[3] = indices[2];
     }
 
@@ -204,42 +198,42 @@ fn interpolate_position(
 /// Interpolates position and camera values from four selected keyframes.
 fn interpolate_sample(samples: &CameraWindow<'_>, sample_time: f64) -> CameraSample {
     let times = SplineTimes {
-        first: samples.first.start_time,
-        second: samples.second.start_time,
-        third: samples.third.start_time,
-        fourth: samples.fourth.start_time,
+        first: samples.first.motion.start_time,
+        second: samples.second.motion.start_time,
+        third: samples.third.motion.start_time,
+        fourth: samples.fourth.motion.start_time,
     };
 
     CameraSample {
         position: interpolate_position(samples, times, sample_time),
         alpha: interpolate_spline(
-            field_values(samples, |camera| camera.alpha),
+            field_values(samples, |camera| camera.motion.alpha),
             times,
             sample_time,
         ),
         beta: interpolate_spline(
-            field_values(samples, |camera| camera.beta),
+            field_values(samples, |camera| camera.motion.beta),
             times,
             sample_time,
         ),
         gamma: interpolate_spline(
-            field_values(samples, |camera| camera.gamma),
+            field_values(samples, |camera| camera.motion.gamma),
             times,
             sample_time,
         ),
         fov: interpolate_spline(
-            field_values(samples, |camera| camera.fov),
+            field_values(samples, |camera| camera.motion.fov),
             times,
             sample_time,
         ),
         noise: interpolate_spline(
-            field_values(samples, |camera| camera.noise),
+            field_values(samples, |camera| camera.motion.noise),
             times,
             sample_time,
         )
         .max(0.0),
         camera_shake: interpolate_spline(
-            field_values(samples, |camera| camera.camera_shake),
+            field_values(samples, |camera| camera.motion.camera_shake),
             times,
             sample_time,
         )
@@ -272,13 +266,13 @@ fn resolve_sample_pose(
     task_positions: &HashMap<i32, RawPosition>,
     initial_positions: &HashMap<i32, RawPosition>,
 ) -> CutsceneBasis {
-    if sample.current.link_task_id >= 0
+    if sample.current.motion.link_task_id >= 0
         && let (Some(initial), Some(updated)) = (
-            initial_positions.get(&sample.current.link_task_id),
-            task_positions.get(&sample.current.link_task_id),
+            initial_positions.get(&sample.current.motion.link_task_id),
+            task_positions.get(&sample.current.motion.link_task_id),
         )
     {
-        let linked = if sample.current.update_link_continuously {
+        let linked = if sample.current.motion.update_link_continuously {
             updated
         } else {
             initial
@@ -289,13 +283,13 @@ fn resolve_sample_pose(
         sample.position.z += linked.z - initial.z;
     }
 
-    let target = if sample.current.update_target_continuously {
-        task_positions.get(&sample.current.target_task_id)
+    let target = if sample.current.motion.update_target_continuously {
+        task_positions.get(&sample.current.motion.target_task_id)
     } else {
-        initial_positions.get(&sample.current.target_task_id)
+        initial_positions.get(&sample.current.motion.target_task_id)
     };
 
-    if sample.current.target_task_id >= 0
+    if sample.current.motion.target_task_id >= 0
         && let Some(target) = target
     {
         CutsceneBasis::look_at(sample.position, *target)
@@ -329,13 +323,13 @@ impl CutsceneTimeline {
             up: basis.up,
             fov_scale: sample.fov.max(0.01),
             viewport_height_factor: self.effective_viewport_height_factor(sample_time),
-            filter_mode: sample.current.filter_mode,
-            filter_color: sample.filter_color,
             noise: sample.noise,
             filter_mode_number,
             camera_shake: sample.camera_shake,
             playback_seconds: sample_time,
             camera_keyframe_index: selected.index,
+            filter_mode: sample.current.filter_mode,
+            filter_color: sample.filter_color,
         })
     }
 

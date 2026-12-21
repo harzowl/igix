@@ -70,14 +70,14 @@ struct TerrainProbe<'a> {
     /// Parsed optional height grid for this query.
     heights: Option<igix_formats_terrain::HeightGrid<'a>>,
 
-    /// Render-local segment start used for hit distances.
-    local_start: RenderPosition,
-
     /// Nearest accepted terrain hit so far.
     best: Option<TerrainCollisionHit>,
 
     /// Whether traversal may stop after finding the first blocking hit.
     stop_on_hit: bool,
+
+    /// Render-local segment start used for hit distances.
+    local_start: RenderPosition,
 }
 
 /// Owned terrain collision structure backed by control-tree spatial queries.
@@ -186,9 +186,9 @@ impl TerrainCollider {
             segment,
             wall_only,
             heights,
-            local_start: start,
             best: None,
             stop_on_hit,
+            local_start: start,
         };
 
         self.visit(root, &mut probe);

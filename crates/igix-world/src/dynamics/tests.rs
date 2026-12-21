@@ -15,6 +15,8 @@ use crate::geometry::{SceneDirection, SceneRotation, SceneTransform};
 use crate::model::{AnimationClip, AnimationEvent, AnimationSet, RawVector, RootKey};
 
 /// Builds one render-local position from scalar components.
+mod extra;
+
 fn position(x: f32, y: f32, z: f32) -> RenderPosition {
     RenderPosition { x, y, z }
 }
@@ -333,11 +335,7 @@ fn render_sampling_culls_rejected_character_poses_and_omits_events() {
 
     assert_eq!(rejected.len(), 1);
     assert_eq!(rejected[0].0, 3);
-    assert_eq!(updates.len(), 1);
-    assert_eq!(updates[0].placement_index, 3);
-    assert!(updates[0].sections.is_empty());
-    assert!(updates[0].section_normals.is_empty());
-    assert!(updates[0].animation_events.is_empty());
+    assert_rejected_render_updates(&updates);
 
     let mut kept = Vec::new();
     let updates =
@@ -348,86 +346,14 @@ fn render_sampling_culls_rejected_character_poses_and_omits_events() {
         });
 
     assert_eq!(kept, vec![3]);
+    assert_rejected_render_updates(&updates);
+}
+
+/// Asserts one sampled update keeps placement three without geometry or events.
+fn assert_rejected_render_updates(updates: &[crate::dynamics::DynamicPlacementUpdate]) {
+    assert_eq!(updates.len(), 1);
     assert_eq!(updates[0].placement_index, 3);
+    assert!(updates[0].sections.is_empty());
+    assert!(updates[0].section_normals.is_empty());
     assert!(updates[0].animation_events.is_empty());
-}
-
-/// Builds one synthetic recorded callback with direct argument values.
-fn recorded_call(name: &str, arguments: Vec<Value>) -> RecordedCall {
-    RecordedCall {
-        name: name.to_owned(),
-        script: "test/script.qvm".to_owned(),
-        pc: 4,
-        arguments,
-    }
-}
-
-/// Builds one `Task_New` recorded call for the conditional-container test.
-fn task_new(task_id: i32, type_name: &str, trailing_unit: bool) -> RecordedCall {
-    let mut arguments = vec![
-        Value::Int { value: task_id },
-        Value::String {
-            text: type_name.to_owned(),
-        },
-        Value::String {
-            text: String::new(),
-        },
-    ];
-
-    if trailing_unit {
-        arguments.push(Value::Unit);
-    }
-
-    recorded_call("Task_New", arguments)
-}
-
-#[test]
-fn conditional_container_descendants_include_nested_raw_tasks() {
-    let manifest = recorded_call(
-        "DefineMission",
-        vec![
-            Value::Int { value: 1 },
-            Value::String {
-                text: "Mission".to_owned(),
-            },
-            Value::String {
-                text: "Description".to_owned(),
-            },
-            Value::String {
-                text: String::new(),
-            },
-            Value::Int { value: -1 },
-            Value::String {
-                text: "missions/location0/level1".to_owned(),
-            },
-            Value::String {
-                text: "missions/location0/common".to_owned(),
-            },
-            Value::String {
-                text: "missions/location0/level1".to_owned(),
-            },
-            Value::String {
-                text: "location0".to_owned(),
-            },
-            Value::String {
-                text: "level1".to_owned(),
-            },
-            Value::String {
-                text: "mission1.spr".to_owned(),
-            },
-        ],
-    );
-    let calls = vec![
-        manifest,
-        task_new(30, "MysteryTask", false),
-        task_new(11, "ConditionalContainer", true),
-        task_new(10, "ConditionalContainer", true),
-    ];
-    let mission = igix_mission::MissionData::extract(&calls).expect("synthetic mission");
-    let descendants = super::build::conditional_container_descendants(&mission);
-
-    assert!(descendants.contains(&0));
-    assert!(descendants.contains(&1));
-    assert!(!descendants.contains(&2));
-    assert_eq!(descendants.len(), 2);
 }

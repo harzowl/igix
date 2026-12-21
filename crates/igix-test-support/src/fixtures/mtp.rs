@@ -1,6 +1,6 @@
 //! Synthetic FORM/MTP package builder shared by world and format tests.
 
-use super::put_be32;
+use super::put_big_endian_word;
 
 /// Builds a counted NUL-separated name list.
 fn counted_names(entries: &[&str]) -> Vec<u8> {
@@ -53,7 +53,7 @@ fn gtt_payload(count: u32) -> Vec<u8> {
 /// Appends one even-padded FORM chunk to a package body.
 fn form_chunk(out: &mut Vec<u8>, tag: &[u8], payload: &[u8]) {
     out.extend_from_slice(tag);
-    put_be32(out, payload.len() as u32);
+    put_big_endian_word(out, payload.len() as u32);
     out.extend_from_slice(payload);
 
     if payload.len() % 2 == 1 {
@@ -75,7 +75,7 @@ pub fn build_mtp_package(model: &str, textures: &[&str]) -> Vec<u8> {
 
     let mut raw = b"FORM".to_vec();
 
-    put_be32(&mut raw, (body.len() + 4) as u32);
+    put_big_endian_word(&mut raw, (body.len() + 4) as u32);
     raw.extend_from_slice(b"MTP ");
     raw.extend_from_slice(&body);
 

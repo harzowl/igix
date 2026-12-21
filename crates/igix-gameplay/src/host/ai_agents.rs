@@ -18,9 +18,10 @@ pub(super) fn mission_ai_agents(
     definitions: &GameplayDefinitions,
     difficulty: &str,
 ) -> Vec<AiAgent> {
-    let tree = TaskTree::build(&mission.raw_tasks);
+    let tree = TaskTree::build(&mission.world_state.raw_tasks);
     let origin = mission.mission_origin_engine();
     let static_models: HashMap<usize, &StaticModelRecord> = mission
+        .model_state
         .static_models
         .iter()
         .map(|record| (record.header.raw_task_index, record))
@@ -29,28 +30,20 @@ pub(super) fn mission_ai_agents(
     let movement = movement_config(definitions);
 
     mission
+        .model_state
         .human_ai
         .iter()
         .enumerate()
         .map(|(index, record)| {
             let soldier =
                 soldier_for_ai(mission, &tree, &static_models, record.header.raw_task_index);
-            let mut agent = if let Some(soldier) = soldier {
-                agent_from_soldier(
-                    index,
-                    record.header.task_id,
-                    soldier,
-                    origin,
-                    record.graph_id,
-                )
-            } else {
-                default_agent(index, spawn, spawn_yaw, record.graph_id)
-            };
+            let mut agent = agent_for_record(index, record, soldier, origin, spawn, spawn_yaw);
 
             if let Some(soldier) = soldier {
                 let gun = primary_gun_for_soldier(&tree, soldier, &guns);
 
-                agent.combat.weapon_id = gun.and_then(|gun| resolve_weapon_id(definitions, gun));
+                agent.combat.weapon_state.weapon_id =
+                    gun.and_then(|gun| resolve_weapon_id(definitions, gun));
             }
 
             agent.combat.movement = movement;
@@ -71,11 +64,11 @@ fn configure_agent(
     difficulty: &str,
 ) {
     if let Some(profile) = definitions.ai_configs.profile(&record.ai_type, difficulty) {
-        agent.combat.config = Some(AiCombatConfig::from_profile(profile));
+        agent.combat.weapon_state.config = Some(AiCombatConfig::from_profile(profile));
     }
 
     if tree.has_ancestor_type(
-        &mission.raw_tasks,
+        &mission.world_state.raw_tasks,
         record.header.raw_task_index,
         "GuardGenerator",
     ) {
@@ -96,10 +89,33 @@ fn movement_config(definitions: &GameplayDefinitions) -> AiMovementConfig {
 /// Indexes mission gun child tasks by raw task index.
 pub(super) fn gun_map(mission: &MissionData) -> HashMap<usize, &GunRecord> {
     mission
+        .model_state
         .guns
         .iter()
         .map(|record| (record.header.raw_task_index, record))
         .collect()
+}
+
+/// Builds either the authored soldier agent or the fallback spawn agent.
+fn agent_for_record(
+    index: usize,
+    record: &HumanAiRecord,
+    soldier: Option<&StaticModelRecord>,
+    origin: EnginePosition,
+    spawn: WorldVector,
+    spawn_yaw: f64,
+) -> AiAgent {
+    if let Some(soldier) = soldier {
+        agent_from_soldier(
+            index,
+            record.header.task_id,
+            soldier,
+            origin,
+            record.graph_id,
+        )
+    } else {
+        default_agent(index, spawn, spawn_yaw, record.graph_id)
+    }
 }
 
 /// Builds one agent from authored soldier placement fields.
@@ -114,16 +130,23 @@ fn agent_from_soldier(
     let team = soldier.rig.map_or(1, |rig| rig.team);
     let yaw = authored_yaw_degrees(soldier.orientation.third);
 
-    AiAgent::builder()
+    let core = crate::systems::ai::AiAgentCore::builder()
         .id(index as i32 + 1)
         .team(team)
-        .position(local)
         .yaw_degrees(yaw)
-        .perception(default_perception())
-        .soldier_task_id(soldier.header.task_id)
         .ai_task_id(ai_task_id)
-        .soldier_raw_task_index(soldier.header.raw_task_index)
         .graph_id(graph_id)
+        .build();
+    let target = crate::systems::ai::AiAgentTarget::builder()
+        .soldier_task_id(soldier.header.task_id)
+        .soldier_raw_task_index(soldier.header.raw_task_index)
+        .build();
+
+    AiAgent::builder()
+        .core(core)
+        .position(local)
+        .perception(default_perception())
+        .target(target)
         .build()
 }
 
@@ -131,13 +154,17 @@ fn agent_from_soldier(
 fn default_agent(index: usize, spawn: WorldVector, spawn_yaw: f64, graph_id: i32) -> AiAgent {
     let offset = index as f64 * 1.5;
 
-    AiAgent::builder()
+    let core = crate::systems::ai::AiAgentCore::builder()
         .id(index as i32 + 1)
         .team(1)
-        .position(WorldVector::new(spawn.x + offset, spawn.y, spawn.z + 4.0))
         .yaw_degrees(spawn_yaw)
-        .perception(default_perception())
         .graph_id(graph_id)
+        .build();
+
+    AiAgent::builder()
+        .core(core)
+        .position(WorldVector::new(spawn.x + offset, spawn.y, spawn.z + 4.0))
+        .perception(default_perception())
         .build()
 }
 
@@ -177,6 +204,7 @@ fn soldier_for_ai<'a>(
         }
 
         cursor = mission
+            .world_state
             .raw_tasks
             .get(parent)
             .and_then(|_| tree.parent(parent));
@@ -199,8 +227,13 @@ fn resolve_weapon_id(definitions: &GameplayDefinitions, gun: &GunRecord) -> Opti
     definitions
         .weapons
         .iter()
-        .find(|weapon| weapon.script_constant.eq_ignore_ascii_case(&gun.weapon_id))
-        .map(|weapon| weapon.weapon_id)
+        .find(|weapon| {
+            weapon
+                .identity
+                .script_constant
+                .eq_ignore_ascii_case(&gun.weapon_id)
+        })
+        .map(|weapon| weapon.identity.weapon_id)
 }
 
 #[cfg(test)]

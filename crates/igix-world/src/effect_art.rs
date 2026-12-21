@@ -2,7 +2,7 @@
 
 use igix_assets::DataRoot;
 use igix_formats_ilff::{ArchiveValue, ResourceArchive};
-use igix_formats_loop::{LoopTexture, SpriteContainer};
+use igix_formats_loop::{LoopTexture, SpriteContainer, TextureDataView};
 use igix_gameplay::definitions::GameplayDefinitions;
 use igix_gameplay::systems::EFFECT_SPRITES;
 
@@ -47,11 +47,11 @@ pub struct EffectSpriteScene {
     /// Sprite resource file name such as `smoke1.spr`.
     pub file_name: String,
 
-    /// Packed display-space sprite frames in authored order.
-    pub texture: SceneTexture,
-
     /// Normalized frame rectangles and timing metadata.
     pub frames: Vec<EffectSpriteFrameScene>,
+
+    /// Packed display-space sprite frames in authored order.
+    pub texture: SceneTexture,
 }
 
 /// Decoded effect art referenced by gameplay descriptors and weather state.
@@ -65,6 +65,14 @@ pub struct EffectArtScene {
 
     /// Decoded authored snow weather texture when available.
     pub snow: Option<SceneTexture>,
+}
+
+impl EffectArtScene {
+    /// Returns the number of uploaded effect-art images for this scene.
+    #[must_use]
+    pub fn image_count(&self) -> usize {
+        self.sprites.len() + self.decals.len() + usize::from(self.snow.is_some())
+    }
 }
 
 impl EffectArtScene {
@@ -185,8 +193,8 @@ fn decode_effect_sprite(
 
     Some(EffectSpriteScene {
         file_name: file_name.to_owned(),
-        texture: packed.texture,
         frames: packed.frames,
+        texture: packed.texture,
     })
 }
 
@@ -251,8 +259,8 @@ fn pack_effect_frames(file_name: &str, frames: &[RawEffectFrame]) -> Option<Pack
         width: atlas_width,
         height: atlas_height,
         pixels,
-        sampler: TextureSampler::sprite(),
         has_alpha: true,
+        sampler: TextureSampler::sprite(),
     };
 
     Some(PackedEffectFrames {

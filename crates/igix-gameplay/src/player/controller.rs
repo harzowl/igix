@@ -1,6 +1,9 @@
 //! Deterministic player movement, camera, interaction and HUD state.
 
+mod details;
 mod ground;
+
+pub use details::PlayerControllerAimState;
 
 use crate::definitions::{HumanPlayerGeneral, PlayerLocomotion};
 
@@ -51,12 +54,9 @@ const FALL_GRAVITY_METRES_PER_SECOND_SQUARED: f64 =
 /// Engine fallback stride distance in metres; material footstep names still come from `material.qvm`.
 const ENGINE_FOOTSTEP_DISTANCE_METRES: f64 = 1.6;
 
-/// Deterministic first-person player controller.
-#[derive(Debug, bon::Builder)]
-pub struct PlayerController {
-    /// Feet world position in metres.
-    pub(super) position: WorldVector,
-
+/// Player controller turn, movement, ground contact, health and pause state.
+#[derive(Debug, Default, bon::Builder)]
+pub struct PlayerControllerMotionState {
     /// Horizontal facing yaw in degrees.
     pub(super) yaw_degrees: f64,
 
@@ -67,10 +67,6 @@ pub struct PlayerController {
     /// Vertical velocity component in metres per second.
     #[builder(skip = 0.0)]
     vertical_velocity: f64,
-
-    /// Persistent horizontal velocity in metres per second while airborne.
-    #[builder(skip = WorldVector::ZERO)]
-    air_velocity: WorldVector,
 
     /// Previous tick jump input for edge-triggered jumping.
     #[builder(skip = false)]
@@ -96,10 +92,6 @@ pub struct PlayerController {
     #[builder(skip = Vec::new())]
     pending_motion_events: Vec<PlayerMotionEvent>,
 
-    /// Body stance derived from crouch input and ground contact.
-    #[builder(skip = PlayerStance::Standing)]
-    pub(super) stance: PlayerStance,
-
     /// Current health value in game units clamped to zero through max health.
     #[builder(skip = 1.0)]
     pub(super) health: f32,
@@ -111,30 +103,38 @@ pub struct PlayerController {
     /// Whether gameplay is paused for free-fly/debug.
     #[builder(skip = false)]
     pub(super) paused: bool,
+}
 
-    /// Optional mounted stationary-gun view state.
-    #[builder(skip = None)]
-    pub(super) gun_view: Option<StationaryGunView>,
+/// Deterministic first-person player controller.
+#[derive(Debug, bon::Builder)]
+pub struct PlayerController {
+    /// Feet world position in metres.
+    pub(super) position: WorldVector,
 
-    /// Active interaction target being held.
-    #[builder(skip = None)]
-    pub(super) active_target: Option<InteractionTarget>,
+    /// Player controller turn, movement, ground contact, health and pause state.
+    #[builder(default = PlayerControllerMotionState::default())]
+    pub(super) motion_state: PlayerControllerMotionState,
 
-    /// Accumulated interaction hold seconds.
-    #[builder(skip = 0.0)]
-    pub(super) progress_seconds: f64,
+    /// Persistent horizontal velocity in metres per second while airborne.
+    #[builder(skip = WorldVector::ZERO)]
+    air_velocity: WorldVector,
 
-    /// Cached frame for paused state returns.
-    #[builder(skip = None)]
-    pub(super) paused_frame: Option<PlayerFrame>,
+    /// Body stance derived from crouch input and ground contact.
+    #[builder(skip = PlayerStance::Standing)]
+    pub(super) stance: PlayerStance,
+
+    /// Stationary-gun view, target and aim progress state for the player controller.
+    #[builder(default = PlayerControllerAimState::default())]
+    pub(super) aim_state: PlayerControllerAimState,
 }
 
 impl PlayerController {
     /// Applies look input deltas and clamps pitch to the retail limit.
     pub fn look(&mut self, yaw_delta: f64, pitch_delta: f64) {
-        self.yaw_degrees = (self.yaw_degrees + yaw_delta).rem_euclid(360.0);
-        self.pitch_degrees =
-            (self.pitch_degrees + pitch_delta).clamp(-MAX_PITCH_DEGREES, MAX_PITCH_DEGREES);
+        self.motion_state.yaw_degrees =
+            (self.motion_state.yaw_degrees + yaw_delta).rem_euclid(360.0);
+        self.motion_state.pitch_degrees = (self.motion_state.pitch_degrees + pitch_delta)
+            .clamp(-MAX_PITCH_DEGREES, MAX_PITCH_DEGREES);
     }
 
     /// Returns the current feet position.
@@ -146,13 +146,13 @@ impl PlayerController {
     /// Returns the monotonic grounded footstep slot counter.
     #[must_use]
     pub fn step_counter(&self) -> u64 {
-        self.step_counter
+        self.motion_state.step_counter
     }
 
     /// Returns the collision material identifier under the grounded feet.
     #[must_use]
     pub fn ground_material(&self) -> i16 {
-        self.ground_material
+        self.motion_state.ground_material
     }
 
     /// Returns the stance derived for the latest tick.
@@ -164,43 +164,43 @@ impl PlayerController {
     /// Returns current/maximum health as a ratio.
     #[must_use]
     pub fn health(&self) -> f32 {
-        self.health
+        self.motion_state.health
     }
 
     /// Sets the current health value, clamped to 0..=max.
     pub fn set_health(&mut self, health: f32) {
-        self.health = health.clamp(0.0, self.max_health);
+        self.motion_state.health = health.clamp(0.0, self.motion_state.max_health);
     }
 
     /// Restores a fraction of maximum health, clamped to full health.
     pub fn heal_fraction(&mut self, fraction: f32) {
         if fraction.is_finite() && fraction > 0.0 {
-            self.set_health(self.health + self.max_health * fraction);
+            self.set_health(self.motion_state.health + self.motion_state.max_health * fraction);
         }
     }
 
     /// Applies non-negative authored damage to current health.
     pub fn apply_damage(&mut self, damage: f32) {
         if damage.is_finite() && damage > 0.0 {
-            self.set_health(self.health - damage);
+            self.set_health(self.motion_state.health - damage);
         }
     }
 
     /// Pauses or resumes gameplay, preserving the last frame while paused.
     pub fn set_paused(&mut self, paused: bool) {
-        self.paused = paused;
-        self.paused_frame = None;
+        self.motion_state.paused = paused;
+        self.aim_state.paused_frame = None;
     }
 
     /// Reports whether gameplay is paused.
     #[must_use]
     pub fn is_paused(&self) -> bool {
-        self.paused
+        self.motion_state.paused
     }
 
     /// Mounts or detaches the stationary-gun view override.
     pub fn set_stationary_gun_view(&mut self, view: Option<StationaryGunView>) {
-        self.gun_view = view;
+        self.aim_state.gun_view = view;
     }
 
     /// Places the player's feet on the highest support below the current position.
@@ -234,17 +234,18 @@ impl PlayerController {
         world: &CollisionWorld,
         delta_seconds: f64,
     ) -> PlayerFrame {
-        if self.paused {
+        if self.motion_state.paused {
             return self
+                .aim_state
                 .paused_frame
                 .clone()
                 .unwrap_or_else(|| self.frame(Vec::new(), Vec::new(), world));
         }
 
-        if let Some(gun) = self.gun_view {
+        if let Some(gun) = self.aim_state.gun_view {
             let frame = self.gun_frame(gun, world);
 
-            self.paused_frame = Some(frame.clone());
+            self.aim_state.paused_frame = Some(frame.clone());
 
             return frame;
         }
@@ -255,7 +256,7 @@ impl PlayerController {
             0.0
         };
 
-        self.pending_motion_events.clear();
+        self.motion_state.pending_motion_events.clear();
 
         if delta_seconds > 0.0 {
             self.move_body(input, general, locomotion, world, delta_seconds);
@@ -263,10 +264,10 @@ impl PlayerController {
         }
 
         let events = self.update_interaction(input, targets, world, delta_seconds);
-        let motion_events = std::mem::take(&mut self.pending_motion_events);
+        let motion_events = std::mem::take(&mut self.motion_state.pending_motion_events);
         let frame = self.frame(events, motion_events, world);
 
-        self.paused_frame = Some(frame.clone());
+        self.aim_state.paused_frame = Some(frame.clone());
 
         frame
     }
@@ -280,25 +281,26 @@ impl PlayerController {
         world: &CollisionWorld,
         delta_seconds: f64,
     ) {
-        let axes = MotionAxes::from_input(self.yaw_degrees, input);
+        let axes = MotionAxes::from_input(self.motion_state.yaw_degrees, input);
         let jumping = input.jump
-            && !self.jump_held
-            && self.on_ground
+            && !self.motion_state.jump_held
+            && self.motion_state.on_ground
             && self.stance != PlayerStance::Crouched;
-        self.jump_held = input.jump;
+        self.motion_state.jump_held = input.jump;
 
-        if self.on_ground && !jumping {
+        if self.motion_state.on_ground && !jumping {
             let crouched = input.crouch || self.stance == PlayerStance::Crouched;
             let velocity = WorldVector::ground_velocity(locomotion, general, crouched, &axes);
 
             self.air_velocity = WorldVector::ZERO;
-            self.vertical_velocity -= FALL_GRAVITY_METRES_PER_SECOND_SQUARED * delta_seconds;
+            self.motion_state.vertical_velocity -=
+                FALL_GRAVITY_METRES_PER_SECOND_SQUARED * delta_seconds;
 
-            let delta = velocity.flight_delta(self.vertical_velocity, delta_seconds);
+            let delta = velocity.flight_delta(self.motion_state.vertical_velocity, delta_seconds);
 
             self.integrate_motion(delta, world);
 
-            if !self.on_ground {
+            if !self.motion_state.on_ground {
                 self.air_velocity = velocity;
             }
 
@@ -307,12 +309,12 @@ impl PlayerController {
 
         if jumping {
             self.air_velocity = WorldVector::jump_seed_velocity(general, locomotion, &axes);
-            self.vertical_velocity = general.jump_speed_metres_per_second();
-            self.on_ground = false;
+            self.motion_state.vertical_velocity = general.jump_speed_metres_per_second();
+            self.motion_state.on_ground = false;
 
             let delta = self
                 .air_velocity
-                .flight_delta(self.vertical_velocity, delta_seconds);
+                .flight_delta(self.motion_state.vertical_velocity, delta_seconds);
 
             self.integrate_motion(delta, world);
 
@@ -330,7 +332,8 @@ impl PlayerController {
         delta_seconds: f64,
         world: &CollisionWorld,
     ) {
-        self.vertical_velocity -= FALL_GRAVITY_METRES_PER_SECOND_SQUARED * delta_seconds;
+        self.motion_state.vertical_velocity -=
+            FALL_GRAVITY_METRES_PER_SECOND_SQUARED * delta_seconds;
 
         let acceleration = general.air_acceleration_metres_per_second_squared();
         let input = axes
@@ -342,21 +345,21 @@ impl PlayerController {
 
         let delta = self
             .air_velocity
-            .flight_delta(self.vertical_velocity, delta_seconds);
+            .flight_delta(self.motion_state.vertical_velocity, delta_seconds);
 
         self.integrate_motion(delta, world);
     }
 
     /// Applies one swept motion delta and resolves ground contact.
     fn integrate_motion(&mut self, delta: WorldVector, world: &CollisionWorld) {
-        let was_grounded = self.on_ground;
+        let was_grounded = self.motion_state.on_ground;
         let previous = self.position;
         let desired = self.position.offset_by(delta);
         let motion = MotionResult::resolve(
             self.position,
             desired,
             self.stance == PlayerStance::Crouched,
-            self.on_ground,
+            self.motion_state.on_ground,
             world,
         );
 
@@ -364,26 +367,36 @@ impl PlayerController {
 
         let moved = self.position.minus(previous).horizontal_length();
 
-        if was_grounded && self.on_ground && moved.is_finite() {
-            self.step_distance += moved;
+        if was_grounded && self.motion_state.on_ground && moved.is_finite() {
+            self.motion_state.step_distance += moved;
 
-            while self.step_distance >= ENGINE_FOOTSTEP_DISTANCE_METRES {
-                self.step_distance -= ENGINE_FOOTSTEP_DISTANCE_METRES;
-                self.step_counter = self.step_counter.wrapping_add(1);
-                self.pending_motion_events.push(PlayerMotionEvent {
-                    position: self.position,
-                    material: self.ground_material,
-                    kind: PlayerMotionEventKind::Footstep {
-                        crouched: self.stance == PlayerStance::Crouched,
-                    },
+            while self.motion_state.step_distance >= ENGINE_FOOTSTEP_DISTANCE_METRES {
+                self.motion_state.step_distance -= ENGINE_FOOTSTEP_DISTANCE_METRES;
+                self.motion_state.step_counter = self.motion_state.step_counter.wrapping_add(1);
+                self.push_motion_event(PlayerMotionEventKind::Footstep {
+                    crouched: self.stance == PlayerStance::Crouched,
                 });
             }
         }
     }
 
+    /// Queues one footstep or landing motion event for the current player state.
+    fn push_motion_event(&mut self, kind: PlayerMotionEventKind) {
+        let position = self.position;
+        let material = self.motion_state.ground_material;
+
+        self.motion_state
+            .pending_motion_events
+            .push(PlayerMotionEvent {
+                position,
+                material,
+                kind,
+            });
+    }
+
     /// Updates stance from crouch input and grounded state.
     fn update_stance(&mut self, input: &PlayerInput) {
-        self.stance = if !self.on_ground {
+        self.stance = if !self.motion_state.on_ground {
             PlayerStance::Falling
         } else if input.crouch {
             PlayerStance::Crouched
@@ -406,37 +419,38 @@ impl PlayerController {
         let candidate = InteractionTarget::nearest(eye, direction, targets);
 
         if !input.interact {
-            self.active_target = candidate;
-            self.progress_seconds = 0.0;
+            self.aim_state.active_target = candidate;
+            self.aim_state.progress_seconds = 0.0;
 
             return events;
         }
 
         let Some(target) = candidate else {
-            self.active_target = None;
-            self.progress_seconds = 0.0;
+            self.aim_state.active_target = None;
+            self.aim_state.progress_seconds = 0.0;
 
             return events;
         };
 
         let same = self
+            .aim_state
             .active_target
             .as_ref()
             .is_some_and(|active| active.task_id == target.task_id);
 
         if !same {
-            self.progress_seconds = 0.0;
+            self.aim_state.progress_seconds = 0.0;
         }
 
-        self.active_target = Some(target.clone());
-        self.progress_seconds += delta_seconds;
+        self.aim_state.active_target = Some(target.clone());
+        self.aim_state.progress_seconds += delta_seconds;
 
-        if self.progress_seconds >= target.duration_seconds {
+        if self.aim_state.progress_seconds >= target.duration_seconds {
             events.push(InteractionEvent {
                 task_id: target.task_id,
                 prompt_key: target.prompt_key.clone(),
             });
-            self.progress_seconds = 0.0;
+            self.aim_state.progress_seconds = 0.0;
         }
 
         events

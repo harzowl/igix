@@ -87,7 +87,7 @@ impl PlayerFireKind {
             }
         }
 
-        (weapon.weapon_type == WEAPON_TYPE_MEDIPACK).then_some(Self::Medipack)
+        (weapon.identity.weapon_type == WEAPON_TYPE_MEDIPACK).then_some(Self::Medipack)
     }
 }
 
@@ -98,10 +98,19 @@ impl GameplaySession {
         input: &crate::player::PlayerInput,
         world: &CollisionWorld,
     ) -> Result<(), GameplayError> {
-        let Some(weapon_id) = self.player_combat.advance(&self.definitions, input) else {
+        let Some(weapon_id) = self
+            .session_runtime
+            .player_combat
+            .advance(&self.session_definitions.definitions, input)
+        else {
             return Ok(());
         };
-        let Some(weapon) = self.definitions.weapon_by_id(weapon_id).cloned() else {
+        let Some(weapon) = self
+            .session_definitions
+            .definitions
+            .weapon_by_id(weapon_id)
+            .cloned()
+        else {
             return Ok(());
         };
         let Some(kind) = PlayerFireKind::from_weapon(&weapon) else {
@@ -141,9 +150,9 @@ impl GameplaySession {
         tracer: bool,
     ) -> Result<(), GameplayError> {
         let targets = self.player_hitscan_targets();
-        let camera = self.last_camera;
-        let range = f64::from(weapon.effective_range);
-        let materials = self.definitions.materials.clone();
+        let camera = self.session_camera.last_camera;
+        let range = f64::from(weapon.presentation.effective_range);
+        let materials = self.session_definitions.definitions.materials.clone();
         let mut best: Option<HitOutcome> = None;
 
         for degrees in angles_degrees {
@@ -170,7 +179,7 @@ impl GameplaySession {
             }
         }
 
-        let tracer_colours = tracer_colours(&self.definitions, weapon);
+        let tracer_colours = tracer_colours(&self.session_definitions.definitions, weapon);
 
         let Some(outcome) = best else {
             if tracer {
@@ -178,7 +187,7 @@ impl GameplaySession {
                 let direction = rotate_y(camera.direction, degrees.to_radians());
                 let end = camera.position.offset_by(direction.scale(range));
 
-                self.effects.spawn_tracer(
+                self.session_effects.effects.spawn_tracer(
                     camera.position,
                     end,
                     ENGINE_TRACER_LIFE_TICKS,
@@ -199,22 +208,24 @@ impl GameplaySession {
         let factor =
             required_weapon_real_extra(weapon, "Factor of human max damage to add for each round")?;
 
-        self.player.heal_fraction(factor);
+        self.session_player.player.heal_fraction(factor);
 
         Ok(())
     }
 
     /// Builds living AI actor hit spheres for player ray queries.
     fn player_hitscan_targets(&self) -> Vec<ActorTarget> {
-        self.ai
+        self.state
+            .dynamic_state
+            .ai
             .iter()
             .filter(|agent| agent.state != crate::systems::AiAgentState::Dead)
             .map(|agent| {
                 let combatant = Combatant {
-                    id: agent.id,
-                    team: agent.team,
-                    health: agent.health,
-                    max_health: agent.max_health,
+                    id: agent.core.id,
+                    team: agent.core.team,
+                    health: agent.core.health,
+                    max_health: agent.vitals.max_health,
                     dead: agent.state == crate::systems::AiAgentState::Dead,
                 };
                 let centre = agent
@@ -238,7 +249,7 @@ impl GameplaySession {
         tracer_colours: TracerColours,
     ) -> Result<(), GameplayError> {
         if let Some(origin) = tracer_origin {
-            self.effects.spawn_tracer(
+            self.session_effects.effects.spawn_tracer(
                 origin,
                 outcome.point,
                 ENGINE_TRACER_LIFE_TICKS,
@@ -247,18 +258,19 @@ impl GameplaySession {
             );
         }
 
-        let shot_selector = self.flow.tick() ^ outcome.distance.to_bits();
+        let shot_selector = self.session_flow.flow.tick() ^ outcome.distance.to_bits();
 
         let Some(target_id) = outcome.target else {
             if outcome.world_hit {
                 let material_effect = outcome.material_index.and_then(|index| {
-                    self.definitions
+                    self.session_definitions
+                        .definitions
                         .material_by_index(index as i32)
                         .map(|material| material.impact_effect(outcome.penetrated, shot_selector))
                 });
 
                 if let Some(effect) = &material_effect {
-                    self.effects.spawn_material_impact(
+                    self.session_effects.effects.spawn_material_impact(
                         outcome.point,
                         outcome.normal,
                         effect,
@@ -270,23 +282,35 @@ impl GameplaySession {
                         false,
                     );
                 } else {
-                    self.effects.spawn_actor_impact(outcome.point, false, None);
+                    self.session_effects
+                        .effects
+                        .spawn_actor_impact(outcome.point, false, None);
                 }
             }
 
             return Ok(());
         };
-        let Some(index) = self.ai.iter().position(|agent| agent.id == target_id) else {
+        let Some(index) = self
+            .state
+            .dynamic_state
+            .ai
+            .iter()
+            .position(|agent| agent.core.id == target_id)
+        else {
             return Ok(());
         };
         let killed = self.damage_ai_agent(index, outcome.damage, outcome.point)?;
         let material_effect = self
+            .session_definitions
             .definitions
             .material_by_name("Flesh")
             .map(|material| material.impact_effect(false, shot_selector));
 
-        self.effects
-            .spawn_actor_impact(outcome.point, killed, material_effect.as_ref());
+        self.session_effects.effects.spawn_actor_impact(
+            outcome.point,
+            killed,
+            material_effect.as_ref(),
+        );
 
         if let Some(effect) = &material_effect {
             self.queue_effect_sound(
@@ -304,14 +328,14 @@ impl GameplaySession {
         &mut self,
         events: &[crate::player::PlayerMotionEvent],
     ) {
-        let raining = self
-            .flow
-            .weather_states()
-            .iter()
-            .any(|state| state.is_rain && state.active && state.fade > 0.0);
+        let raining =
+            self.session_flow.flow.weather_states().iter().any(|state| {
+                state.overlay.is_rain && state.overlay.active && state.overlay.fade > 0.0
+            });
 
         for event in events {
             let material = self
+                .session_definitions
                 .definitions
                 .material_by_index(i32::from(event.material));
             let (primary, rain) = match event.kind {
@@ -319,9 +343,10 @@ impl GameplaySession {
                     (material.and_then(|material| material.landing_sound()), None)
                 }
                 crate::player::PlayerMotionEventKind::Footstep { crouched: _ } => {
-                    let index = self.footstep_counter;
+                    let index = self.state.sound_state.footstep_counter;
 
-                    self.footstep_counter = self.footstep_counter.wrapping_add(1);
+                    self.state.sound_state.footstep_counter =
+                        self.state.sound_state.footstep_counter.wrapping_add(1);
 
                     (
                         material.and_then(|material| material.footstep_sound(index)),
@@ -351,7 +376,7 @@ fn tracer_colours(
     let ammo: Option<&AmmoDefinition> = definitions
         .ammo
         .iter()
-        .find(|ammo| ammo.calibre_id == weapon.calibre_id);
+        .find(|ammo| ammo.calibre_id == weapon.identity.calibre_id);
 
     match ammo {
         Some(ammo) => TracerColours {

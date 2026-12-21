@@ -4,30 +4,58 @@ use igix_mission_derive::TaskExtractor;
 
 use crate::value::{ColorRgb, ObjectPosition, OrientationAngles, TaskHeader};
 
+/// Model stem field shared by placed model tasks.
+#[derive(Debug, Clone, PartialEq, igix_mission_derive::TaskFragment)]
+pub struct PlacedModelName {
+    /// Model stem string copied from the declared Model field.
+    #[task(field = "Model", ty = StringShort)]
+    pub model: String,
+}
+
+/// Placement position, orientation and model stem shared by placed model tasks.
+#[derive(Debug, Clone, PartialEq, igix_mission_derive::TaskFragment)]
+pub struct PlacedModelFields {
+    /// ObjectPos triple copied from the declared Position field.
+    #[task(field = "Position")]
+    pub position: ObjectPosition,
+
+    /// Real32x9 triple copied from the declared Orientation field.
+    #[task(field = "Orientation")]
+    pub orientation: OrientationAngles,
+
+    /// Model stem field for this placed model.
+    #[task(component)]
+    pub model_name: PlacedModelName,
+}
+
 /// Typed `Building` static placement.
 #[derive(Debug, Clone, PartialEq, TaskExtractor)]
-#[task(types = [Building], store = buildings)]
+#[task(types = [Building], store = placements::buildings)]
 pub struct Building {
     /// Raw task index, id and script name for the defining Task_New call for `Building`.
     #[task(header)]
     pub header: TaskHeader,
 
-    /// ObjectPos triple copied from the declared Position field for `Building`.
-    #[task(field = "Position")]
-    pub position: ObjectPosition,
+    /// Placement fields for `Building`.
+    #[task(component)]
+    pub placement: PlacedModelFields,
+}
 
-    /// Real32x9 triple copied from the declared Orientation field for `Building`.
-    #[task(field = "Orientation")]
-    pub orientation: OrientationAngles,
+/// Rotation heading and model stem shared by placed yawed tasks.
+#[derive(Debug, Clone, PartialEq, igix_mission_derive::TaskFragment)]
+pub struct YawModelFields {
+    /// Vertical heading angle in script angle units.
+    #[task(field = "Gamma", ty = Angle)]
+    pub gamma: f32,
 
-    /// Model stem string copied from the declared Model field for `Building`.
-    #[task(field = "Model", ty = String16)]
+    /// Model stem string.
+    #[task(field = "Model", ty = StringShort)]
     pub model: String,
 }
 
 /// Typed `EditRigidObj` static prop placement.
 #[derive(Debug, Clone, PartialEq, TaskExtractor)]
-#[task(types = [EditRigidObj], store = rigid_objects)]
+#[task(types = [EditRigidObj], store = placements::rigid_objects)]
 pub struct EditRigidObj {
     /// Task_New position identifiers for this rigid prop instance for `EditRigidObj`.
     #[task(header)]
@@ -42,7 +70,7 @@ pub struct EditRigidObj {
     pub orientation: OrientationAngles,
 
     /// In-game model stem referenced by the MTP package for `EditRigidObj`.
-    #[task(field = "Model", ty = String16)]
+    #[task(field = "Model", ty = StringShort)]
     pub model: String,
 
     /// Dirlight angular effect RGB values for `EditRigidObj`.
@@ -54,18 +82,9 @@ pub struct EditRigidObj {
     pub dirlight_ambient_effect: ColorRgb,
 }
 
-/// Typed `Door` placement and motion parameters.
-#[derive(Debug, Clone, PartialEq, TaskExtractor)]
-#[task(types = [Door], store = doors)]
-pub struct Door {
-    /// Raw task index, id and script name for `Door`.
-    #[task(header)]
-    pub header: TaskHeader,
-
-    /// Raw start position triple for `Door`.
-    #[task(field = "Position start")]
-    pub position_start: ObjectPosition,
-
+/// Door track stop coordinates and slider flag.
+#[derive(Debug, Clone, PartialEq, igix_mission_derive::TaskFragment)]
+pub struct DoorTrack {
     /// Script stop-X value read from the Position stop X field for `Door`.
     #[task(field = "Position stop X")]
     pub stop_x: f32,
@@ -77,13 +96,13 @@ pub struct Door {
     /// Script slider value read from the Position slider field for `Door`.
     #[task(field = "Position slider")]
     pub slider: f32,
+}
 
-    /// Raw three-angle orientation for `Door`.
-    #[task(field = "Orientation")]
-    pub orientation: OrientationAngles,
-
+/// Door model, motion limits, timing, pickup lock and sounds.
+#[derive(Debug, Clone, PartialEq, igix_mission_derive::TaskFragment)]
+pub struct DoorMotionState {
     /// Model stem string for `Door`.
-    #[task(field = "Model", ty = String16)]
+    #[task(field = "Model", ty = StringShort)]
     pub model: String,
 
     /// Maximum opening angle value for `Door`.
@@ -115,21 +134,46 @@ pub struct Door {
     pub close_door_expression: String,
 
     /// Opening sound name for `Door`.
-    #[task(field = "Open sound", ty = String16)]
+    #[task(field = "Open sound", ty = StringShort)]
     pub open_sound: String,
 
     /// Closing sound name for `Door`.
-    #[task(field = "Close sound", ty = String16)]
+    #[task(field = "Close sound", ty = StringShort)]
     pub close_sound: String,
 
     /// Sliding sound name for `Door`.
-    #[task(field = "Move sound", ty = String16)]
+    #[task(field = "Move sound", ty = StringShort)]
     pub move_sound: String,
+}
+
+/// Typed `Door` placement and motion parameters.
+#[derive(Debug, Clone, PartialEq, TaskExtractor)]
+#[task(types = [Door], store = placements::doors)]
+pub struct Door {
+    /// Raw task index, id and script name for `Door`.
+    #[task(header)]
+    pub header: TaskHeader,
+
+    /// Raw start position triple for `Door`.
+    #[task(field = "Position start")]
+    pub position_start: ObjectPosition,
+
+    /// Door track stop coordinates and slider flag.
+    #[task(component)]
+    pub track: DoorTrack,
+
+    /// Raw three-angle orientation for `Door`.
+    #[task(field = "Orientation")]
+    pub orientation: OrientationAngles,
+
+    /// Door model, motion limits, timing, pickup lock and sounds.
+    #[task(component)]
+    pub state: DoorMotionState,
 }
 
 /// Typed `HumanPlayer` spawn record used for camera origin anchoring.
 #[derive(Debug, Clone, PartialEq, TaskExtractor)]
-#[task(types = [HumanPlayer], store = human_players)]
+#[task(types = [HumanPlayer], store = placements::human_players)]
 pub struct HumanPlayerSpawn {
     /// Raw task index, id and script name for `HumanPlayerSpawn`.
     #[task(header)]
@@ -139,15 +183,11 @@ pub struct HumanPlayerSpawn {
     #[task(field = "Position")]
     pub position: ObjectPosition,
 
-    /// Raw spawn angle value for `HumanPlayerSpawn`.
-    #[task(field = "Gamma", ty = Angle)]
-    pub gamma: f32,
+    /// Spawn heading and player model stem.
+    #[task(component)]
+    pub heading_model: YawModelFields,
 
-    /// Player model stem string for `HumanPlayerSpawn`.
-    #[task(field = "Model", ty = String16)]
-    pub model: String,
-
-    /// Script team identifier assigned to the player for `HumanPlayerSpawn`.
+    /// Script team identifier assigned to the player.
     #[task(field = "Team")]
     pub team: i32,
 }

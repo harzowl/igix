@@ -225,15 +225,27 @@ impl<'a> FormChunk<'a> {
     }
 }
 
-/// Parses one INST record and resolves its material slots to TEXF names.
-fn parse_inst_record<'a>(
+/// Byte bounds and model fields decoded from one INST record header.
+struct InstRecordLayout {
+    /// Model index stored at the start of the INST record.
+    model_index: u32,
+
+    /// Number of material-table indices following the header.
+    material_count: usize,
+
+    /// Offset of the first material index directly after the 8-byte header.
+    header_end: usize,
+
+    /// Offset immediately after this record's material index list.
+    record_end: usize,
+}
+
+/// Validates one INST record header and computes its material payload bounds.
+fn parse_inst_layout(
     payload: &[u8],
     base: usize,
     position: usize,
-    model_names: &[&'a str],
-    texture_names: &[&'a str],
-    material_table: &[MaterialTableEntry],
-) -> Result<ParsedRecord<'a>, MtpError> {
+) -> Result<InstRecordLayout, MtpError> {
     let header_end = position
         .checked_add(8)
         .filter(|end| *end <= payload.len())
@@ -250,6 +262,29 @@ fn parse_inst_record<'a>(
         .checked_add(material_bytes)
         .filter(|end| *end <= payload.len())
         .ok_or_else(|| MtpError::new(MtpErrorKind::InvalidInstance, base + header_end))?;
+
+    Ok(InstRecordLayout {
+        model_index,
+        material_count,
+        header_end,
+        record_end,
+    })
+}
+
+/// Parses one INST record and resolves its material slots to TEXF names.
+fn parse_inst_record<'a>(
+    payload: &[u8],
+    base: usize,
+    position: usize,
+    model_names: &[&'a str],
+    texture_names: &[&'a str],
+    material_table: &[MaterialTableEntry],
+) -> Result<ParsedRecord<'a>, MtpError> {
+    let layout = parse_inst_layout(payload, base, position)?;
+    let model_index = layout.model_index;
+    let material_count = layout.material_count;
+    let header_end = layout.header_end;
+    let record_end = layout.record_end;
 
     if model_index as usize >= model_names.len() {
         return Err(MtpError::new(

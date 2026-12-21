@@ -46,28 +46,28 @@ fn convert_field(
     match FieldType::from_name(type_name) {
         Some(FieldType::ObjectPos) => convert_position(values, &context, script, pc),
         Some(FieldType::Rgb) => convert_color(values, &context, script, pc),
-        Some(FieldType::Real32x9) => convert_orientation(values, &context, script, pc),
-        Some(FieldType::Real32x3 | FieldType::Real64x3) => {
+        Some(FieldType::RealSingleNineAxis) => convert_orientation(values, &context, script, pc),
+        Some(FieldType::RealSingleTriple | FieldType::RealDoubleTriple) => {
             convert_triple(values, &context, script, pc)
         }
         Some(FieldType::VarString) => convert_expression(values.first(), &context, script, pc),
-        Some(FieldType::Bool8) => convert_bool(values.first(), &context, script, pc),
-        Some(FieldType::Int16 | FieldType::Int32) => {
+        Some(FieldType::BoolByte) => convert_bool(values.first(), &context, script, pc),
+        Some(FieldType::IntHalfword | FieldType::IntWord) => {
             convert_int(values.first(), &context, script, pc)
         }
         Some(
-            FieldType::Real32
-            | FieldType::Real64
+            FieldType::RealSingle
+            | FieldType::RealDouble
             | FieldType::Angle
             | FieldType::Degrees
             | FieldType::Real
             | FieldType::Float,
         ) => convert_float(values.first(), &context, script, pc),
         Some(
-            FieldType::String16
-            | FieldType::String32
-            | FieldType::String256
-            | FieldType::EnumString32,
+            FieldType::StringShort
+            | FieldType::StringMedium
+            | FieldType::StringLong
+            | FieldType::MediumStringEnum,
         ) => convert_text(values.first(), &context, script, pc),
         Some(FieldType::PushButton | FieldType::DropDownCombo) | None => {
             Ok(GameplayFieldValue::Raw {

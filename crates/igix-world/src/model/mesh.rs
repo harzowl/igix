@@ -58,7 +58,7 @@ impl ParsedModel {
         let base_count = usize::try_from(model.geometry_counts().base_vertex_count())
             .unwrap_or(model.vertices().len())
             .min(model.vertices().len());
-        let raw_skin = if model.mesh().format() == MefFormat::Format1 {
+        let raw_skin = if model.mesh().format() == MefFormat::FormatDefault {
             Some(ModelSkin::from_model(&model, model_name)?)
         } else {
             None
@@ -139,7 +139,7 @@ fn parse_mesh_vertices(
     store: &ResourceStore,
     skin: ModelSkinContext<'_>,
 ) -> Result<Vec<ModelVertex>, WorldError> {
-    if model.mesh().format() != MefFormat::Format1 {
+    if model.mesh().format() != MefFormat::FormatDefault {
         return Ok(model.vertices()[..base_count]
             .iter()
             .map(convert_vertex)

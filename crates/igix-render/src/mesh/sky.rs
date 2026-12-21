@@ -216,7 +216,7 @@ struct GradientSpan {
 
 /// Evaluates the six-stop latitude/longitude dome gradient for one direction.
 pub(crate) fn sky_gradient(sky: &SkyScene, direction: SceneDirection) -> SceneColor {
-    if sky.dome_stops.len() < REQUIRED_STOP_COUNT {
+    if sky.dome_environment.dome_stops.len() < REQUIRED_STOP_COUNT {
         return SceneColor {
             red: 0.0,
             green: 0.0,
@@ -227,15 +227,15 @@ pub(crate) fn sky_gradient(sky: &SkyScene, direction: SceneDirection) -> SceneCo
     let latitude = direction.y.clamp(-1.0, 1.0).asin();
     let phase = measured_phase(direction.x, -direction.z);
     let blend = (phase - 1.0).abs().min(1.0);
-    let span = gradient_span(sky.dome_angle_radians, latitude);
+    let span = gradient_span(sky.dome_environment.dome_angle_radians, latitude);
     let low = mix_colour(
-        sky.dome_stops[span.base],
-        sky.dome_stops[span.base + 1],
+        sky.dome_environment.dome_stops[span.base],
+        sky.dome_environment.dome_stops[span.base + 1],
         blend,
     );
     let high = mix_colour(
-        sky.dome_stops[span.base + 2],
-        sky.dome_stops[span.base + 3],
+        sky.dome_environment.dome_stops[span.base + 2],
+        sky.dome_environment.dome_stops[span.base + 3],
         blend,
     );
     let mixed = mix_colour(low, high, 1.0 - span.ratio);

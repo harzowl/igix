@@ -114,11 +114,13 @@ fn disabled_container_task_hides_dynamic_section_entity() {
             bound((0.0, 0.0, -10.0), 1.0),
             Visibility::Visible,
             DynamicSectionLink {
-                placement_index: 0,
-                raw_task_index: 3,
+                position: crate::scene::data::DynamicPlacementPosition {
+                    placement_index: 0,
+                    raw_task_index: 3,
+                    local_center: Vec3::ZERO,
+                    local_radius: 1.0,
+                },
                 section_indices: vec![0],
-                local_center: Vec3::ZERO,
-                local_radius: 1.0,
             },
         ))
         .id();

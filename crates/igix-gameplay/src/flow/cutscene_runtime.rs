@@ -19,28 +19,37 @@ impl MissionFlowRuntime {
         let reset = self.expression_truthy(index, "Reset").unwrap_or(false);
 
         if reset {
-            self.tasks[index].seconds = 0.0;
-            self.tasks[index].cutscene_camera_entry = None;
-            self.tasks[index].set_integer("nTick", 0);
-            self.tasks[index].set_flag("isFinished", false);
-            self.tasks[index].set_flag("isRun", false);
-            self.tasks[index].last_run = false;
+            self.execution.tasks[index].runtime_state.seconds = 0.0;
+            self.execution.tasks[index]
+                .runtime_state
+                .cutscene_camera_entry = None;
+            self.execution.tasks[index].set_integer("nTick", 0);
+            self.execution.tasks[index].set_flag("isFinished", false);
+            self.execution.tasks[index].set_flag("isRun", false);
+            self.execution.tasks[index].runtime_state.last_run = false;
         }
 
-        let parent_enabled = self.tasks[index]
+        let parent_enabled = self.execution.tasks[index]
+            .runtime_state
             .container_ancestors
             .iter()
             .all(|parent| self.task_flag(*parent, "isRun"));
 
         if !parent_enabled {
-            let parent_ready = self.tasks[index]
+            let parent_ready = self.execution.tasks[index]
+                .runtime_state
                 .container_ancestors
                 .iter()
-                .all(|parent| self.tasks.get(*parent).is_none_or(|task| task.evaluated));
+                .all(|parent| {
+                    self.execution
+                        .tasks
+                        .get(*parent)
+                        .is_none_or(|task| task.runtime_state.evaluated)
+                });
 
             if parent_ready {
-                self.tasks[index].set_flag("isRun", false);
-                self.tasks[index].last_run = false;
+                self.execution.tasks[index].set_flag("isRun", false);
+                self.execution.tasks[index].runtime_state.last_run = false;
             }
 
             self.sync_task_symbols(index);
@@ -48,14 +57,15 @@ impl MissionFlowRuntime {
             return Ok(());
         }
 
-        let time_scale = self.tasks[index]
+        let time_scale = self.execution.tasks[index]
+            .task_state
             .reals
             .get("Time scale")
             .copied()
             .ok_or_else(|| {
                 GameplayError::without_offset(
                     GameplayErrorKind::InvalidValue,
-                    &self.tasks[index].script_name,
+                    &self.execution.tasks[index].task_state.script_name,
                     "CutScene task is missing its Time scale field",
                 )
             })?;
@@ -63,13 +73,14 @@ impl MissionFlowRuntime {
         if !time_scale.is_finite() {
             return Err(GameplayError::without_offset(
                 GameplayErrorKind::InvalidValue,
-                &self.tasks[index].script_name,
+                &self.execution.tasks[index].task_state.script_name,
                 "CutScene task has a non-finite Time scale field",
             ));
         }
 
         let time_scale = time_scale.max(0.0);
-        let has_run_expression = self.tasks[index]
+        let has_run_expression = self.execution.tasks[index]
+            .task_state
             .expressions
             .iter()
             .any(|expression| expression.name == "Run");
@@ -79,7 +90,7 @@ impl MissionFlowRuntime {
             self.task_flag(index, "isRun")
         };
 
-        if requested != self.tasks[index].last_run {
+        if requested != self.execution.tasks[index].runtime_state.last_run {
             let name = if requested {
                 "Start expression"
             } else {
@@ -92,44 +103,49 @@ impl MissionFlowRuntime {
         let was_finished = self.task_flag(index, "isFinished");
 
         if requested && !was_finished {
-            if let Some(duration) = self.tasks[index]
+            if let Some(duration) = self.execution.tasks[index]
+                .runtime_state
                 .cutscene_timeline
                 .as_ref()
                 .map(|timeline| timeline.duration)
             {
-                let seconds = self.tasks[index].seconds + delta_seconds;
+                let seconds = self.execution.tasks[index].runtime_state.seconds + delta_seconds;
 
                 self.set_task_seconds(index, seconds);
 
                 if seconds + 1.0e-9 >= duration {
                     self.set_task_seconds(index, duration);
-                    self.tasks[index].set_flag("isFinished", true);
+                    self.execution.tasks[index].set_flag("isFinished", true);
                 }
             } else {
-                let seconds = self.tasks[index].seconds + delta_seconds * time_scale;
+                let seconds =
+                    self.execution.tasks[index].runtime_state.seconds + delta_seconds * time_scale;
 
                 self.set_task_seconds(index, seconds);
             }
         } else if !requested
             && !was_finished
-            && self.tasks[index].cutscene_timeline.is_none()
-            && self.tasks[index].last_run
+            && self.execution.tasks[index]
+                .runtime_state
+                .cutscene_timeline
+                .is_none()
+            && self.execution.tasks[index].runtime_state.last_run
         {
-            self.tasks[index].set_flag("isFinished", true);
+            self.execution.tasks[index].set_flag("isFinished", true);
         }
 
-        self.tasks[index].set_flag("isRun", requested);
+        self.execution.tasks[index].set_flag("isRun", requested);
 
         let finished = self.task_flag(index, "isFinished");
 
-        if finished && !self.tasks[index].last_finished {
+        if finished && !self.execution.tasks[index].runtime_state.last_finished {
             transitions.push(MissionFlowTransition::CutSceneFinished {
-                script_name: self.tasks[index].script_name.clone(),
+                script_name: self.execution.tasks[index].task_state.script_name.clone(),
             });
         }
 
-        self.tasks[index].last_finished = finished;
-        self.tasks[index].last_run = requested;
+        self.execution.tasks[index].runtime_state.last_finished = finished;
+        self.execution.tasks[index].runtime_state.last_run = requested;
         self.sync_task_symbols(index);
 
         Ok(())
@@ -140,89 +156,103 @@ impl MissionFlowRuntime {
         let mut active = false;
         let mut pose = None;
 
-        for index in 0..self.tasks.len() {
-            if self.tasks[index].kind != TaskKind::CutScene {
+        for index in 0..self.execution.tasks.len() {
+            if self.execution.tasks[index].kind != TaskKind::CutScene {
                 continue;
             }
 
-            let running = self.tasks[index]
+            let running = self.execution.tasks[index]
+                .task_state
                 .flags
                 .get("isRun")
                 .copied()
                 .unwrap_or(false)
-                && !self.tasks[index]
+                && !self.execution.tasks[index]
+                    .task_state
                     .flags
                     .get("isFinished")
                     .copied()
                     .unwrap_or(false)
-                && self.tasks[index].container_ancestors.iter().all(|parent| {
-                    self.tasks
-                        .get(*parent)
-                        .and_then(|task| task.flags.get("isRun"))
-                        .copied()
-                        .unwrap_or(false)
-                });
+                && self.execution.tasks[index]
+                    .runtime_state
+                    .container_ancestors
+                    .iter()
+                    .all(|parent| {
+                        self.execution
+                            .tasks
+                            .get(*parent)
+                            .and_then(|task| task.task_state.flags.get("isRun"))
+                            .copied()
+                            .unwrap_or(false)
+                    });
 
             if !running {
-                self.tasks[index].cutscene_camera_entry = None;
+                self.execution.tasks[index]
+                    .runtime_state
+                    .cutscene_camera_entry = None;
 
                 continue;
             }
 
             active = true;
 
-            let sampled = self.tasks[index]
+            let sampled = self.execution.tasks[index]
+                .runtime_state
                 .cutscene_timeline
                 .as_ref()
                 .and_then(|timeline| {
                     timeline.sample_camera_pose(
-                        self.tasks[index].seconds,
-                        &self.task_positions,
-                        &self.task_initial_positions,
+                        self.execution.tasks[index].runtime_state.seconds,
+                        &self.subsystems.task_positions,
+                        &self.subsystems.task_initial_positions,
                         self.origin_engine,
-                        self.camera_filter_mode,
+                        self.subsystems.camera_filter_mode,
                     )
                 });
 
             if let Some(mut sampled_pose) = sampled {
-                let entry_changed = self.tasks[index].cutscene_camera_entry
+                let entry_changed = self.execution.tasks[index]
+                    .runtime_state
+                    .cutscene_camera_entry
                     != Some(sampled_pose.camera_keyframe_index);
 
                 if entry_changed {
                     if sampled_pose.filter_mode == CutsceneFilterMode::BandUpdate {
-                        self.camera_filter_mode = next_camera_filter_mode(self.camera_filter_mode);
+                        self.subsystems.camera_filter_mode =
+                            next_camera_filter_mode(self.subsystems.camera_filter_mode);
                     }
 
-                    self.tasks[index].cutscene_camera_entry =
-                        Some(sampled_pose.camera_keyframe_index);
+                    self.execution.tasks[index]
+                        .runtime_state
+                        .cutscene_camera_entry = Some(sampled_pose.camera_keyframe_index);
                 }
 
-                sampled_pose.filter_mode_number = self.camera_filter_mode;
+                sampled_pose.filter_mode_number = self.subsystems.camera_filter_mode;
                 pose = Some(sampled_pose);
             }
         }
 
-        self.cutscene_active = active;
-        self.cutscene_pose = pose;
+        self.subsystems.cutscene_active = active;
+        self.subsystems.cutscene_pose = pose;
     }
 
     /// Updates one level task's current position from render-local coordinates.
     pub fn set_task_position(&mut self, task_id: i32, position: WorldVector) {
         let raw = position.local_to_raw(self.origin_engine);
 
-        self.task_positions.insert(task_id, raw);
+        self.subsystems.task_positions.insert(task_id, raw);
     }
 
     /// Reports whether a scripted cutscene is actively playing.
     #[must_use]
     pub fn cutscene_active(&self) -> bool {
-        self.cutscene_active
+        self.subsystems.cutscene_active
     }
 
     /// Returns the current interpolated cutscene camera pose when active.
     #[must_use]
     pub fn cutscene_camera_pose(&self) -> Option<CutsceneCameraPose> {
-        self.cutscene_pose
+        self.subsystems.cutscene_pose
     }
 }
 

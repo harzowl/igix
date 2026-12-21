@@ -80,14 +80,14 @@ pub struct TerrainCell<'a> {
     /// Original 32 record bytes including undocumented padding and inactive fields.
     raw: &'a [u8],
 
-    /// Eight stored child and rotation records for spatial slots.
-    slots: TerrainSlots,
-
     /// Bit mask selecting which child slots are active.
     active_mask: u8,
 
     /// Byte offset into the paired `.cmd` geometry file.
     geometry_offset: u32,
+
+    /// Eight stored child and rotation records for spatial slots.
+    slots: TerrainSlots,
 }
 
 impl<'a> TerrainCell<'a> {
@@ -227,9 +227,9 @@ fn parse_cell<'a>(
 
     Ok(TerrainCell {
         raw,
-        slots,
         active_mask,
         geometry_offset,
+        slots,
     })
 }
 

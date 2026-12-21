@@ -95,6 +95,42 @@ fn version_one_sprite_exposes_single_surface_frame() {
     assert_eq!(decoded[1], Rgba8::opaque(0, 255, 0));
 }
 
+/// Asserts version 7 container metadata, frame metrics, format and BGRA pixels.
+fn assert_version_seven_frames(container: &SpriteContainer<'_>) {
+    assert_eq!(container.version(), 7);
+    assert_eq!(container.options(), 0x40);
+    assert_eq!(container.default_cell_width(), 24);
+    assert_eq!(container.default_cell_height(), 16);
+    assert_eq!(container.frames().len(), 2);
+
+    let frame = container.frame(0).expect("frame");
+
+    assert_eq!(frame.advance(), 12);
+    assert_eq!(frame.bearing_x(), -2);
+    assert_eq!(frame.bearing_y(), 3);
+    assert_eq!(frame.data().format(), TextureFormat::ArgbOpaque);
+    assert_eq!(
+        frame.data().decode_pixels()[0],
+        Rgba8 {
+            red: 30,
+            green: 20,
+            blue: 10,
+            alpha: 40,
+        }
+    );
+    expect_pixels(
+        container,
+        1,
+        Rgba8 {
+            red: 3,
+            green: 2,
+            blue: 1,
+            alpha: 4,
+        },
+    );
+    assert_eq!(container.frame(1).expect("second").texture_page(), 1);
+}
+
 #[test]
 fn version_seven_sprite_decodes_frames_metrics_and_bgra_alpha() {
     let first = vec![10, 20, 30, 40];
@@ -122,38 +158,7 @@ fn version_seven_sprite_decodes_frames_metrics_and_bgra_alpha() {
     let bytes = build_modern(7, 2, 3, 0x28, &[record0, record1], &pixels);
     let container = SpriteContainer::parse(&bytes).expect("v7 sprite");
 
-    assert_eq!(container.version(), 7);
-    assert_eq!(container.options(), 0x40);
-    assert_eq!(container.default_cell_width(), 24);
-    assert_eq!(container.default_cell_height(), 16);
-    assert_eq!(container.frames().len(), 2);
-
-    let frame = container.frame(0).expect("frame");
-
-    assert_eq!(frame.advance(), 12);
-    assert_eq!(frame.bearing_x(), -2);
-    assert_eq!(frame.bearing_y(), 3);
-    assert_eq!(frame.data().format(), TextureFormat::Argb8888);
-    assert_eq!(
-        frame.data().decode_pixels()[0],
-        Rgba8 {
-            red: 30,
-            green: 20,
-            blue: 10,
-            alpha: 40,
-        }
-    );
-    expect_pixels(
-        &container,
-        1,
-        Rgba8 {
-            red: 3,
-            green: 2,
-            blue: 1,
-            alpha: 4,
-        },
-    );
-    assert_eq!(container.frame(1).expect("second").texture_page(), 1);
+    assert_version_seven_frames(&container);
 }
 
 #[test]
@@ -205,8 +210,8 @@ fn version_nine_sprite_reads_per_frame_formats_metrics_and_flags() {
     );
 }
 
-#[test]
-fn sprite_parser_rejects_malformed_and_unsupported_containers() {
+/// Asserts version 1 container rejection cases for magic, palette, dimensions and payload size.
+fn assert_invalid_version_one_sprites() {
     expect_error(SpriteContainer::parse(b"LOOP"), LoopErrorKind::TooShort);
     expect_error(
         SpriteContainer::parse(b"NOPE\x01\x00\x00\x00"),
@@ -233,6 +238,11 @@ fn sprite_parser_rejects_malformed_and_unsupported_containers() {
         SpriteContainer::parse(&build_v1(2, 1, 2, &[0, 0, 0, 0])),
         LoopErrorKind::InvalidPayloadSize,
     );
+}
+
+#[test]
+fn sprite_parser_rejects_malformed_and_unsupported_containers() {
+    assert_invalid_version_one_sprites();
 
     let mut truncated = build_modern(9, 1, 2, 0x20, &[vec![0; 0x20]], &[]);
 

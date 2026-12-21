@@ -74,15 +74,26 @@ impl RotationTrack {
         let stride = rotation_key_stride(key_count, data.payload().len());
         let reason =
             format!("animation {clip_id} bone {bone} rotation data is shorter than its keys");
-
-        ensure_payload_length(data.payload().len(), key_count, stride, input, reason)?;
-
+        let payload = validated_track_payload(data.payload(), key_count, stride, input, reason)?;
         let keys = (0..key_count)
-            .map(|key| parse_rotation_key(data.payload(), key * stride))
+            .map(|key| parse_rotation_key(payload, key * stride))
             .collect();
 
         Ok(Self { keys })
     }
+}
+
+/// Validates one track payload length for all keys and returns the payload.
+fn validated_track_payload<'a>(
+    payload: &'a [u8],
+    key_count: usize,
+    stride: usize,
+    input: &str,
+    reason: String,
+) -> Result<&'a [u8], WorldError> {
+    ensure_payload_length(payload.len(), key_count, stride, input, reason)?;
+
+    Ok(payload)
 }
 
 /// Reads an optional child track header and validates its nonzero entry count.
@@ -127,11 +138,9 @@ impl RootKey {
         })?;
         let stride = root_key_stride(key_count, data.payload().len());
         let reason = format!("animation {clip_id} root translation data is shorter than its keys");
-
-        ensure_payload_length(data.payload().len(), key_count, stride, input, reason)?;
-
+        let payload = validated_track_payload(data.payload(), key_count, stride, input, reason)?;
         let keys = (0..key_count)
-            .map(|key| parse_root_key(data.payload(), key * stride, stride))
+            .map(|key| parse_root_key(payload, key * stride, stride))
             .collect();
 
         Ok(keys)

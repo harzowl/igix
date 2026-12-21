@@ -1,18 +1,18 @@
 //! Animation, combat, AI, vehicle, effect and audio gameplay runtimes.
 
-mod ai;
-mod ai_combat;
-mod ai_damage;
-mod ai_grenade;
-mod ai_patrol;
-mod ai_script;
-mod ai_types;
-mod animation;
-mod audio;
-mod combat;
-mod effects;
-mod navigation;
-mod vehicles;
+pub(crate) mod ai;
+pub(crate) mod ai_combat;
+pub(crate) mod ai_damage;
+pub(crate) mod ai_grenade;
+pub(crate) mod ai_patrol;
+pub(crate) mod ai_script;
+pub(crate) mod ai_types;
+pub(crate) mod animation;
+pub(crate) mod audio;
+pub(crate) mod combat;
+pub mod effects;
+pub(crate) mod navigation;
+pub(crate) mod vehicles;
 
 pub use ai::AiAgent;
 pub(crate) use ai_combat::delay_ticks;

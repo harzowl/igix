@@ -42,12 +42,10 @@ impl SceneDynamics {
             };
 
             if let Some(transform) = transform {
-                updates.push(
-                    DynamicPlacementUpdate::builder()
-                        .placement_index(placement.placement_index)
-                        .transform(transform)
-                        .build(),
-                );
+                updates.push(DynamicPlacementUpdate::for_placement(
+                    placement.placement_index,
+                    transform,
+                ));
             }
         }
     }

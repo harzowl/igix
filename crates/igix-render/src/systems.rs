@@ -117,9 +117,11 @@ pub(crate) fn cull_model_objects(
     for mut object in &mut objects {
         let selected = object.variant.is_none_or(|variant| {
             variant.active && !hidden.hidden_tasks().contains(&variant.raw_task_index)
-        }) && object
-            .section
-            .is_none_or(|section| !hidden.hidden_tasks().contains(&section.raw_task_index));
+        }) && object.section.is_none_or(|section| {
+            !hidden
+                .hidden_tasks()
+                .contains(&section.position.raw_task_index)
+        });
         let target = if selected && object.bound.is_visible(camera) {
             Visibility::Visible
         } else {

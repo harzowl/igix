@@ -67,24 +67,29 @@ impl GuardGeneratorState {
                 "GuardGenerator task is missing its Max spawns field",
             )
         })?;
-        let tree = TaskTree::build(&mission.raw_tasks);
+        let tree = TaskTree::build(&mission.world_state.raw_tasks);
         let raw_index = record.header.raw_task_index;
         let ai_raw = tree
-            .find_descendant_type(&mission.raw_tasks, raw_index, TaskType::HumanAI.as_str())
+            .find_descendant_type(
+                &mission.world_state.raw_tasks,
+                raw_index,
+                TaskType::HumanAI.as_str(),
+            )
             .unwrap_or(raw_index);
         let ai_task_id = mission
+            .world_state
             .raw_tasks
             .get(ai_raw)
             .map_or(-1, |task| task.task_id);
         let soldier_raw = tree
             .find_descendant_type(
-                &mission.raw_tasks,
+                &mission.world_state.raw_tasks,
                 raw_index,
                 TaskType::HumanSoldier.as_str(),
             )
             .or_else(|| {
                 tree.find_descendant_type(
-                    &mission.raw_tasks,
+                    &mission.world_state.raw_tasks,
                     raw_index,
                     TaskType::HumanSoldierFemale.as_str(),
                 )

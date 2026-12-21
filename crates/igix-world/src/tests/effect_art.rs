@@ -13,6 +13,19 @@ use crate::effect_art::EffectArtScene;
 fn effect_root() -> (TempDir, DataRoot) {
     let temp = TempDir::new().expect("temp root");
     let base = temp.path().join("root");
+    let (sprites, textures) = effect_archives();
+
+    write_file(&base, "missions/.keep", &[]);
+    write_file(&base, "common/sprites/sprites.res", &sprites);
+    write_file(&base, "common/textures/textures.res", &textures);
+
+    let root = DataRoot::open(&base).expect("data root");
+
+    (temp, root)
+}
+
+/// Builds fixture sprite and texture archives for effect art tests.
+fn effect_archives() -> (Vec<u8>, Vec<u8>) {
     let sprites = build_ilff_archive(&[
         IlffArchiveEntry::new(
             "LOCAL:common/sprites/blood1.spr",
@@ -56,13 +69,7 @@ fn effect_root() -> (TempDir, DataRoot) {
         ),
     ]);
 
-    write_file(&base, "missions/.keep", &[]);
-    write_file(&base, "common/sprites/sprites.res", &sprites);
-    write_file(&base, "common/textures/textures.res", &textures);
-
-    let root = DataRoot::open(&base).expect("data root");
-
-    (temp, root)
+    (sprites, textures)
 }
 
 /// Writes one relative fixture file below the temporary data root.

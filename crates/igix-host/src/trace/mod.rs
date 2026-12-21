@@ -186,11 +186,14 @@ mod tests {
 
         let options = settings.trace_options();
 
-        assert_eq!(options.program_name, "igix");
-        assert_eq!(options.log_dir, default_data_dir("igix").join("logs"));
-        assert!(options.console);
-        assert_eq!(options.default_filter, DEFAULT_FILTER);
-        assert_eq!(options.trace_filter, TRACE_FILTER);
+        assert_eq!(options.logging.program_name, "igix");
+        assert_eq!(
+            options.logging.log_dir,
+            default_data_dir("igix").join("logs")
+        );
+        assert!(options.logging.console);
+        assert_eq!(options.logging.default_filter, DEFAULT_FILTER);
+        assert_eq!(options.logging.trace_filter, TRACE_FILTER);
         assert_eq!(options.effective_filter(), TRACE_FILTER);
         assert!(options.trace_output.is_none());
         assert_eq!(options.selection.groups, ["cpu"]);

@@ -22,9 +22,6 @@ pub(crate) struct RenderCamera {
     /// Bevy camera transform from the active gameplay or cutscene pose.
     pub(crate) transform: Transform,
 
-    /// Render-local camera position for runtime state synchronization.
-    pub(crate) position: RenderPosition,
-
     /// Camera yaw in radians for free-fly and debug state.
     pub(crate) yaw: f32,
 
@@ -36,6 +33,9 @@ pub(crate) struct RenderCamera {
 
     /// Letterbox viewport height factor used to scale the projection vertically.
     pub(crate) viewport_scale: f32,
+
+    /// Render-local camera position for runtime state synchronization.
+    pub(crate) position: RenderPosition,
 }
 
 /// Raw-to-engine camera shake position scale for unit shake strength in metres.
@@ -65,17 +65,17 @@ pub(crate) struct ViewerGameplay {
     /// Whether F2 free-fly mode pauses gameplay and restores free camera.
     pub(crate) free_fly: bool,
 
-    /// Retail in-mission pause menu state.
-    pub(crate) pause: PauseMenuState,
-
     /// Last rendered gameplay HUD/status line.
     pub(crate) status: String,
 
-    /// Stage collision geometry derived from loaded model meshes and terrain.
-    pub(crate) collision: CollisionWorld,
-
     /// Mouse look sensitivity in degrees per relative pointer pixel.
     look_sensitivity_degrees: f64,
+
+    /// Retail in-mission pause menu state.
+    pub(crate) pause: PauseMenuState,
+
+    /// Stage collision geometry derived from loaded model meshes and terrain.
+    pub(crate) collision: CollisionWorld,
 }
 
 impl ViewerGameplay {
@@ -88,10 +88,10 @@ impl ViewerGameplay {
         let mut gameplay = Self {
             session,
             free_fly: false,
-            pause: PauseMenuState::new(),
             status: String::new(),
-            collision,
             look_sensitivity_degrees,
+            pause: PauseMenuState::new(),
+            collision,
         };
 
         gameplay.refresh_status();
@@ -146,11 +146,11 @@ impl ViewerGameplay {
 
             return RenderCamera {
                 transform,
-                position,
                 yaw,
                 pitch,
                 fov_scale: pose.fov_scale.clamp(0.01, 10.0) as f32,
                 viewport_scale: pose.viewport_height_factor.clamp(0.05, 1.0) as f32,
+                position,
             };
         }
 
@@ -165,11 +165,11 @@ impl ViewerGameplay {
 
         RenderCamera {
             transform: position.to_bevy_transform(yaw, pitch),
-            position,
             yaw,
             pitch,
             fov_scale: 1.0,
             viewport_scale: 1.0,
+            position,
         }
     }
 }
@@ -207,7 +207,7 @@ fn shake_random(tick: u64, channel: u64) -> f64 {
     let hash = SHAKE_HASH_OFFSET
         ^ tick.wrapping_mul(SHAKE_HASH_PRIME)
         ^ channel.wrapping_mul(SHAKE_CHANNEL_STEP);
-    let mixed = crate::effect_hash::mix64(hash);
+    let mixed = crate::effect_hash::mix_word(hash);
 
     (mixed >> 11) as f64 / ((1_u64 << 53) as f64)
 }
@@ -245,6 +245,29 @@ pub(crate) fn update_gameplay(
         .session
         .set_break_cutscene_key(cutscene_active && keys.pressed(KeyCode::Escape));
 
+    apply_gameplay_look(&mut gameplay, &state, &motion, cutscene_active);
+
+    let captured = state.input.captured();
+    let fire = captured
+        && mouse
+            .as_deref()
+            .is_some_and(|buttons| buttons.pressed(MouseButton::Left));
+    let input = sample_input(&keys, fire, captured);
+    advance_gameplay_frame(
+        &mut gameplay,
+        dynamic_poses.as_deref(),
+        &input,
+        time.delta_secs_f64(),
+    );
+}
+
+/// Applies captured mouse look relative to the active cutscene state.
+fn apply_gameplay_look(
+    gameplay: &mut ViewerGameplay,
+    state: &ViewerState,
+    motion: &AccumulatedMouseMotion,
+    cutscene_active: bool,
+) {
     if state.input.input_active() && state.input.captured() && !cutscene_active {
         let sensitivity = gameplay.look_sensitivity_degrees;
 
@@ -253,21 +276,21 @@ pub(crate) fn update_gameplay(
             -f64::from(motion.delta.y) * sensitivity,
         );
     }
+}
 
-    let captured = state.input.captured();
-    let fire = captured
-        && mouse
-            .as_deref()
-            .is_some_and(|buttons| buttons.pressed(MouseButton::Left));
-    let input = sample_input(&keys, fire, captured);
-    let gameplay = &mut *gameplay;
-
-    apply_dynamic_task_poses(gameplay, dynamic_poses.as_deref());
+/// Applies task poses and advances one gameplay frame with current input.
+fn advance_gameplay_frame(
+    gameplay: &mut ViewerGameplay,
+    dynamic_poses: Option<&DynamicTaskPoses>,
+    input: &PlayerInput,
+    delta_seconds: f64,
+) {
+    apply_dynamic_task_poses(gameplay, dynamic_poses);
 
     tracing::trace_span!("gameplay_update").in_scope(|| {
         let _ = gameplay
             .session
-            .advance(time.delta_secs_f64(), &input, &[], &gameplay.collision);
+            .advance(delta_seconds, input, &[], &gameplay.collision);
         gameplay.refresh_status();
     });
 }

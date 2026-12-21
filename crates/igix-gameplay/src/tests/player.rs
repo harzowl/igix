@@ -181,11 +181,11 @@ fn interaction_cone_progress_orbit_camera_and_hud() {
     let target = InteractionTarget {
         task_id: 42,
         prompt_key: "DOOR_OPEN".to_owned(),
-        position: WorldVector::new(0.0, igix_core::STANDING_EYE_HEIGHT, 1.0),
         radius: 2.0,
         view_angle_degrees: 30.0,
         duration_seconds: 0.1,
         contextual_orbit: true,
+        position: WorldVector::new(0.0, igix_core::STANDING_EYE_HEIGHT, 1.0),
     };
     let hold = PlayerInput {
         interact: true,
@@ -353,9 +353,8 @@ fn holding_jump_does_not_fly() {
     assert!(max_y < 3.0, "holding jump must not accumulate flight");
 }
 
-#[test]
-fn forward_speed_uses_loaded_retail_player_scales() {
-    let mut player = player_at(WorldVector::ZERO, 0.0);
+/// Builds synthetic retail directional speeds for forward-speed scale tests.
+fn retail_speed_locomotion() -> PlayerLocomotion {
     let motion = DirectionalMotion {
         forward: DirectionalVelocity {
             forward: 3.0,
@@ -375,11 +374,18 @@ fn forward_speed_uses_loaded_retail_player_scales() {
         },
         ..DirectionalMotion::default()
     };
-    let loaded = PlayerLocomotion {
+
+    PlayerLocomotion {
         run: motion.clone(),
         walk: motion.clone(),
         crouch: motion,
-    };
+    }
+}
+
+#[test]
+fn forward_speed_uses_loaded_retail_player_scales() {
+    let mut player = player_at(WorldVector::ZERO, 0.0);
+    let loaded = retail_speed_locomotion();
 
     player.step_delta(
         &forward_input(),

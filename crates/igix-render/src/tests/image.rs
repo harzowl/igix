@@ -21,8 +21,8 @@ fn textures_upload_display_space_bytes_with_box_filtered_mips_and_sampler_policy
         width: 3,
         height: 2,
         pixels,
-        sampler: TextureSampler::model(),
         has_alpha: false,
+        sampler: TextureSampler::model(),
     };
     let image = texture_to_image(&texture);
 
@@ -62,8 +62,8 @@ fn atlas_mip_chain_stops_at_the_requested_level_cap() {
         width: 8,
         height: 8,
         pixels: vec![pixel(255, 0, 0, 255); 8 * 8],
-        sampler: TextureSampler::terrain(),
         has_alpha: false,
+        sampler: TextureSampler::terrain(),
     };
     let image = texture_to_image_with_max_mip_levels(&texture, 4);
     let data = image.data.as_deref().expect("pixel bytes");

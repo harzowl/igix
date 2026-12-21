@@ -6,13 +6,13 @@ use igix_formats_ilff::ChunkTag;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MefFormat {
     /// 32-byte vertices with 28-byte REND headers.
-    Format0,
+    FormatCompact,
 
     /// 40-byte skinned vertices with 28-byte REND headers.
-    Format1,
+    FormatDefault,
 
     /// 40-byte vertices with a trailing float pair and 32-byte REND headers.
-    Format3,
+    FormatExtended,
 }
 
 impl MefFormat {
@@ -20,9 +20,9 @@ impl MefFormat {
     #[must_use]
     pub(crate) fn from_code(code: u32) -> Option<Self> {
         match code {
-            0 => Some(Self::Format0),
-            1 => Some(Self::Format1),
-            3 => Some(Self::Format3),
+            0 => Some(Self::FormatCompact),
+            1 => Some(Self::FormatDefault),
+            3 => Some(Self::FormatExtended),
             _ => None,
         }
     }
@@ -31,9 +31,9 @@ impl MefFormat {
     #[must_use]
     pub const fn code(self) -> u32 {
         match self {
-            Self::Format0 => 0,
-            Self::Format1 => 1,
-            Self::Format3 => 3,
+            Self::FormatCompact => 0,
+            Self::FormatDefault => 1,
+            Self::FormatExtended => 3,
         }
     }
 
@@ -41,8 +41,8 @@ impl MefFormat {
     #[must_use]
     pub const fn vertex_stride(self) -> usize {
         match self {
-            Self::Format0 => 32,
-            Self::Format1 | Self::Format3 => 40,
+            Self::FormatCompact => 32,
+            Self::FormatDefault | Self::FormatExtended => 40,
         }
     }
 
@@ -50,8 +50,8 @@ impl MefFormat {
     #[must_use]
     pub const fn section_header_size(self) -> usize {
         match self {
-            Self::Format0 | Self::Format1 => 0x1c,
-            Self::Format3 => 0x20,
+            Self::FormatCompact | Self::FormatDefault => 0x1c,
+            Self::FormatExtended => 0x20,
         }
     }
 }

@@ -49,8 +49,10 @@ fn human(origin: (f32, f32, f32)) -> HumanPlayerSpawn {
     HumanPlayerSpawn {
         header: header(9, 0, "player"),
         position: position(origin.0, origin.1, origin.2),
-        gamma: 0.5,
-        model: "prop".to_owned(),
+        heading_model: igix_mission::placements::YawModelFields {
+            gamma: 0.5,
+            model: "prop".to_owned(),
+        },
         team: 1,
     }
 }
@@ -58,9 +60,13 @@ fn human(origin: (f32, f32, f32)) -> HumanPlayerSpawn {
 fn building(index: usize, pos: ObjectPosition, third: f32) -> Building {
     Building {
         header: header(index, 100 + index as i32, "building"),
-        position: pos,
-        orientation: angles(third),
-        model: "prop".to_owned(),
+        placement: igix_mission::placements::PlacedModelFields {
+            position: pos,
+            orientation: angles(third),
+            model_name: igix_mission::placements::PlacedModelName {
+                model: "prop".to_owned(),
+            },
+        },
     }
 }
 
@@ -79,21 +85,25 @@ fn door(index: usize, pos: ObjectPosition) -> Door {
     Door {
         header: header(index, -1, "door"),
         position_start: pos,
-        stop_x: 0.0,
-        stop_y: 0.0,
-        slider: 0.0,
+        track: igix_mission::placements::DoorTrack {
+            stop_x: 0.0,
+            stop_y: 0.0,
+            slider: 0.0,
+        },
         orientation: angles(0.0),
-        model: "prop".to_owned(),
-        max_angle: 0.0,
-        open_time: 1.0,
-        pickable: false,
-        pick_lock_time: 4.0,
-        locked_expression: String::new(),
-        open_door_expression: String::new(),
-        close_door_expression: String::new(),
-        open_sound: String::new(),
-        close_sound: String::new(),
-        move_sound: String::new(),
+        state: igix_mission::placements::DoorMotionState {
+            model: "prop".to_owned(),
+            max_angle: 0.0,
+            open_time: 1.0,
+            pickable: false,
+            pick_lock_time: 4.0,
+            locked_expression: String::new(),
+            open_door_expression: String::new(),
+            close_door_expression: String::new(),
+            open_sound: String::new(),
+            close_sound: String::new(),
+            move_sound: String::new(),
+        },
     }
 }
 
@@ -137,10 +147,12 @@ fn clouds() -> FlatSkyLayer {
     FlatSkyLayer {
         header: header(21, -1, "Clouds"),
         texture_file_name: SKY_TEXTURE_PATH.to_owned(),
-        scale: 0.000_01,
-        x_speed: 0.000_31,
-        y_speed: 0.000_06,
-        alpha: 1.0,
+        motion: igix_mission::environment::CloudLayerMotionFields {
+            scale: 0.000_01,
+            x_speed: 0.000_31,
+            y_speed: 0.000_06,
+            alpha: 1.0,
+        },
         color: color(0.75, 0.96, 0.98),
     }
 }
@@ -173,11 +185,18 @@ fn terrain_tables() -> TerrainTables {
     }
 }
 
+/// Builds one terrain anchor record at the authored origin and level.
+fn terrain_anchor(level: i32) -> igix_mission::environment::TerrainAnchorFields {
+    igix_mission::environment::TerrainAnchorFields {
+        position: position(0.0, 0.0, 0.0),
+        level_field: igix_mission::environment::TerrainLevelField { level },
+    }
+}
+
 fn modifiers() -> Vec<TextureModifier> {
     vec![TextureModifier {
         header: header(30, -1, "grass"),
-        position: position(0.0, 0.0, 0.0),
-        level: 5,
+        terrain_anchor_fields: terrain_anchor(5),
         material_index: 1,
         bitmap_id: 2,
         size: 32,
@@ -188,8 +207,7 @@ fn modifiers() -> Vec<TextureModifier> {
 fn height_maps() -> Vec<HeightMapTask> {
     vec![HeightMapTask {
         header: header(31, -1, "height"),
-        position: position(0.0, 0.0, 0.0),
-        level: 5,
+        terrain_anchor_fields: terrain_anchor(5),
         size: 32,
         is_edit: false,
         bitmap_id: 0,
@@ -209,38 +227,9 @@ fn light_maps() -> Vec<TerrainLightMapTask> {
     }]
 }
 
-pub fn default_mission() -> MissionData {
-    let origin = (4096.0, -8192.0, 12288.0);
-    let (buildings, rigid_objects, doors) = placements(origin);
-
-    MissionData {
-        manifest: manifest(),
-        declarations: Vec::new(),
-        raw_tasks: Vec::new(),
-        buildings,
-        rigid_objects,
-        doors,
-        human_players: vec![human(origin)],
-        terrain: terrain_tables(),
-        flat_skies: vec![sky()],
-        flat_sky_layers: vec![clouds()],
-        texture_modifiers: modifiers(),
-        height_maps: height_maps(),
-        terrain_discards: Vec::new(),
-        terrain_light_maps: light_maps(),
-        global_lights: global_light_records(),
-        dir_lights: dir_light_records(),
-        global_light_keyframes: global_keyframe_records(),
-        dir_light_keyframes: dir_keyframe_records(),
-        lightmap_infos: Vec::new(),
-        spline_waypoints: Vec::new(),
-        spline_objects: Vec::new(),
-        security_cameras: Vec::new(),
-        explode_objects: Vec::new(),
-        terminals: Vec::new(),
-        switches: Vec::new(),
-        wires: Vec::new(),
-        fences: Vec::new(),
+/// Builds an empty mission model state section.
+fn empty_model_state() -> igix_mission::extractor::MissionModelData {
+    igix_mission::extractor::MissionModelData {
         static_models: Vec::new(),
         trains: Vec::new(),
         patrol_paths: Vec::default(),
@@ -248,14 +237,65 @@ pub fn default_mission() -> MissionData {
         human_ai: Vec::default(),
         guns: Vec::default(),
         add_ammo: Vec::default(),
+    }
+}
+
+/// Builds an empty mission summary state section.
+fn empty_summary_state() -> igix_mission::extractor::MissionSummaryData {
+    igix_mission::extractor::MissionSummaryData {
         gun_pickups: Vec::default(),
         ammo_pickups: Vec::default(),
-        smoke_effects: Vec::default(),
-        rain_effects: Vec::default(),
-        mine_fields: Vec::default(),
         ai_graph_tasks: Vec::default(),
         ai_graphs: Vec::default(),
         unknown_task_types: Vec::new(),
         unknown_declaration_types: Vec::new(),
+    }
+}
+
+pub fn default_mission() -> MissionData {
+    let origin = (4096.0, -8192.0, 12288.0);
+    let (buildings, rigid_objects, doors) = placements(origin);
+
+    MissionData {
+        world_state: igix_mission::extractor::MissionWorldData {
+            manifest: manifest(),
+            declarations: Vec::new(),
+            raw_tasks: Vec::new(),
+            buildings,
+            rigid_objects,
+            doors,
+            human_players: vec![human(origin)],
+            terrain: terrain_tables(),
+            flat_skies: vec![sky()],
+        },
+        environment_state: igix_mission::extractor::MissionEnvironmentData {
+            flat_sky_layers: vec![clouds()],
+            texture_modifiers: modifiers(),
+            height_maps: height_maps(),
+            terrain_discards: Vec::new(),
+            terrain_light_maps: light_maps(),
+            global_lights: global_light_records(),
+            dir_lights: dir_light_records(),
+        },
+        static_state: igix_mission::extractor::MissionStaticData {
+            global_light_keyframes: global_keyframe_records(),
+            dir_light_keyframes: dir_keyframe_records(),
+            lightmap_infos: Vec::new(),
+            terminals: Vec::new(),
+            switches: Vec::new(),
+            wires: Vec::new(),
+            fences: Vec::new(),
+        },
+        effect_state: igix_mission::extractor::MissionEffectData {
+            spline_waypoints: Vec::new(),
+            spline_objects: Vec::new(),
+            security_cameras: Vec::new(),
+            explode_objects: Vec::new(),
+            smoke_effects: Vec::default(),
+            rain_effects: Vec::default(),
+            mine_fields: Vec::default(),
+        },
+        model_state: empty_model_state(),
+        summary_state: empty_summary_state(),
     }
 }

@@ -115,6 +115,31 @@ fn parses_all_retail_mtp_packages_and_matches_dat_mirrors() {
     assert_eq!(count, 17);
 }
 
+/// Asserts one mission package's model and texture counts and archive texture resolution.
+fn assert_mission_package(
+    package: &MtpPackage<'_>,
+    archive: &ResourceArchive<'_>,
+    models: usize,
+    textures: usize,
+    mtp_rel: &str,
+) {
+    assert_eq!(package.models().len(), models, "{mtp_rel}");
+    assert_eq!(package.texture_names().len(), textures, "{mtp_rel}");
+
+    let mut referenced = 0_usize;
+
+    for name in package.texture_names() {
+        assert!(
+            archive_has_texture(archive, name),
+            "{mtp_rel}: unresolved texture {name}"
+        );
+        referenced += 1;
+    }
+
+    assert_eq!(referenced, textures, "{mtp_rel}");
+    assert_model_textures_resolve(package, archive, mtp_rel);
+}
+
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn mission_packages_resolve_expected_models_and_archive_textures() {
@@ -141,21 +166,7 @@ fn mission_packages_resolve_expected_models_and_archive_textures() {
         let package = MtpPackage::parse(&mtp_bytes).expect("valid MTP");
         let archive = ResourceArchive::parse(&res_bytes).expect("valid texture archive");
 
-        assert_eq!(package.models().len(), models, "{mtp_rel}");
-        assert_eq!(package.texture_names().len(), textures, "{mtp_rel}");
-
-        let mut referenced = 0_usize;
-
-        for name in package.texture_names() {
-            assert!(
-                archive_has_texture(&archive, name),
-                "{mtp_rel}: unresolved texture {name}"
-            );
-            referenced += 1;
-        }
-
-        assert_eq!(referenced, textures, "{mtp_rel}");
-        assert_model_textures_resolve(&package, &archive, mtp_rel);
+        assert_mission_package(&package, &archive, models, textures, mtp_rel);
     }
 
     let level1_bytes = std::fs::read(corpus.root().join("missions/location0/level1/level1.mtp"))

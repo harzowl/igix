@@ -1,5 +1,7 @@
 //! Model-section material with vertex lighting and category fog constants.
 
+use std::fmt;
+
 use bevy::math::Vec4;
 use igix_world::MaterialDrawState;
 
@@ -35,7 +37,7 @@ pub(crate) struct ModelUniform {
 }
 
 /// Material asset for one textured model section instance.
-#[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
+#[derive(Asset, TypePath, AsBindGroup, Clone)]
 #[bind_group_data(PipelineStateKey)]
 pub(crate) struct ModelMaterial {
     /// Lighting, fog and alpha-test constants uploaded to the shader.
@@ -54,6 +56,17 @@ pub(crate) struct ModelMaterial {
 
     /// World material draw-state descriptor used for pipeline specialization.
     state: MaterialDrawState,
+}
+
+impl fmt::Debug for ModelMaterial {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("ModelMaterial")
+            .field("uniform", &self.uniform)
+            .field("details", &self)
+            .field("state", &self.state)
+            .finish()
+    }
 }
 
 impl ModelMaterial {

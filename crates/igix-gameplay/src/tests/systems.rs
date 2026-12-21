@@ -22,24 +22,31 @@ fn sample_perception() -> AiPerception {
 
 fn sample_animations() -> WeaponAnimations {
     WeaponAnimations {
-        stand: 1,
-        moving: 2,
-        fire_primary: 3,
-        fire_secondary: 4,
-        fire_tertiary: 5,
-        reload: 6,
-        upper_stand: 7,
-        upper_walk: 8,
-        upper_crouch: 9,
-        upper_crouch_run: 10,
-        upper_run: 11,
-        upper_fire: 12,
-        upper_reload: 13,
+        core: crate::definitions::weapon_model::WeaponAnimationsCore {
+            stand: 1,
+            moving: 2,
+            reload: 6,
+        },
+        fire: crate::definitions::weapon_model::WeaponAnimationsFire {
+            fire_primary: 3,
+            fire_secondary: 4,
+            fire_tertiary: 5,
+        },
+        upper: crate::definitions::weapon_model::WeaponAnimationsUpper {
+            upper_stand: 7,
+            upper_walk: 8,
+            upper_crouch: 9,
+            upper_crouch_run: 10,
+            upper_run: 11,
+            upper_fire: 12,
+            upper_reload: 13,
+        },
     }
 }
 
-pub(super) fn sample_weapon() -> WeaponDefinition {
-    WeaponDefinition {
+/// Builds the synthetic weapon identity fields used by weapon runtime tests.
+fn sample_weapon_identity() -> crate::definitions::weapon_model::WeaponIdentity {
+    crate::definitions::weapon_model::WeaponIdentity {
         weapon_id: 1,
         script_constant: "WEAPON_ID_TEST".to_owned(),
         name: "Test".to_owned(),
@@ -52,6 +59,12 @@ pub(super) fn sample_weapon() -> WeaponDefinition {
         calibre_id: 1,
         damage_factor: 0.2,
         penetration_power: 1.0,
+    }
+}
+
+/// Builds the synthetic weapon ballistics fields used by weapon runtime tests.
+fn sample_weapon_ballistics() -> crate::definitions::weapon_model::WeaponBallistics {
+    crate::definitions::weapon_model::WeaponBallistics {
         reload_time: 2.0,
         muzzle_velocity: 400.0,
         bullets_per_round: 1,
@@ -64,6 +77,12 @@ pub(super) fn sample_weapon() -> WeaponDefinition {
         fixed_view_change_z: 0.0,
         random_view_change_x: 0.1,
         random_view_change_z: 0.0,
+    }
+}
+
+/// Builds the synthetic weapon presentation fields used by weapon runtime tests.
+fn sample_weapon_presentation() -> crate::definitions::weapon_model::WeaponPresentation {
+    crate::definitions::weapon_model::WeaponPresentation {
         type_of_weapon: "GUN".to_owned(),
         effective_range: 100.0,
         weapon_users: "Player".to_owned(),
@@ -71,9 +90,20 @@ pub(super) fn sample_weapon() -> WeaponDefinition {
         barrel_length: 50,
         gun_model: "gun".to_owned(),
         casing_model: "casing".to_owned(),
-        animations: sample_animations(),
         fire_sound: "shot".to_owned(),
         fire_sound_loop_end: "end".to_owned(),
+        selectable_when_empty: true,
+        extras: Vec::new(),
+        seed_script: "test".to_owned(),
+    }
+}
+
+pub(super) fn sample_weapon() -> WeaponDefinition {
+    WeaponDefinition {
+        identity: sample_weapon_identity(),
+        ballistics: sample_weapon_ballistics(),
+        presentation: sample_weapon_presentation(),
+        animations: sample_animations(),
         ai_detection_event_range: crate::DataValue::Int { value: 30 },
         projectile_task_type: TaskTypeRef::Named {
             name: "SHOT".to_owned(),
@@ -81,12 +111,7 @@ pub(super) fn sample_weapon() -> WeaponDefinition {
         weapon_task_type: TaskTypeRef::Named {
             name: "GUN".to_owned(),
         },
-        selectable_when_empty: true,
-        extras: Vec::new(),
-        seed_script: "test".to_owned(),
-        config_script: None,
-        raw_fields: Vec::new(),
-        trailing: Vec::new(),
+        scripting: crate::definitions::weapon_model::WeaponScripting::default(),
     }
 }
 
@@ -156,7 +181,7 @@ fn weapons_inventory_and_damage_use_data_driven_values() {
         max_health: 0.3,
         dead: false,
     };
-    assert!(target.apply_damage(weapon.damage_factor * 2.0));
+    assert!(target.apply_damage(weapon.identity.damage_factor * 2.0));
     assert!(target.dead);
 }
 
@@ -164,7 +189,7 @@ fn weapons_inventory_and_damage_use_data_driven_values() {
 fn weapon_runtime_keeps_negative_clip_unlimited() {
     let mut weapon = sample_weapon();
 
-    weapon.rounds_per_clip = -1;
+    weapon.ballistics.rounds_per_clip = -1;
 
     let mut runtime = WeaponRuntime::for_weapon(&weapon);
 
@@ -180,14 +205,14 @@ fn ai_perception_team_filter_patrol_and_events_transition() {
     let friendly = PerceptionCandidate {
         id: 2,
         team: 1,
-        position: WorldVector::horizontal(0.0, 5.0),
         has_line_of_sight: true,
+        position: WorldVector::horizontal(0.0, 5.0),
     };
     let enemy = PerceptionCandidate {
         id: 3,
         team: 2,
-        position: WorldVector::horizontal(0.0, 10.0),
         has_line_of_sight: true,
+        position: WorldVector::horizontal(0.0, 10.0),
     };
 
     assert_eq!(agent.perceive(&[friendly, enemy], 1), Some(3));
@@ -199,11 +224,25 @@ fn ai_perception_team_filter_patrol_and_events_transition() {
     });
     assert_eq!(agent.state, AiAgentState::Patrol);
     agent.tick(3);
-    assert_eq!(agent.patrol_index, 1);
+    assert_eq!(agent.patrol.patrol_index, 1);
 
     agent.apply_event(&AiEvent::Dead);
     assert_eq!(agent.state, AiAgentState::Dead);
     assert_eq!(agent.perceive(&[], 4), None);
+}
+
+/// Asserts a detached stationary gun only fires after attachment and aiming.
+fn assert_stationary_gun_mount_cycle() {
+    let mut mount = StationaryGunMount::detached();
+
+    assert!(!mount.fire());
+    mount.attach(44, 2, 0.0);
+    mount.aim(0.0, 100.0);
+    assert_eq!(mount.pitch_degrees, 75.0);
+    assert!(mount.fire());
+    assert!(mount.recoil > 0.0);
+    mount.detach();
+    assert!(!mount.mounted());
 }
 
 #[test]
@@ -247,16 +286,7 @@ fn vehicles_trains_turrets_and_gun_mount_step() {
     assert!(turret.fire());
     assert!(!turret.fire());
 
-    let mut mount = StationaryGunMount::detached();
-
-    assert!(!mount.fire());
-    mount.attach(44, 2, 0.0);
-    mount.aim(0.0, 100.0);
-    assert_eq!(mount.pitch_degrees, 75.0);
-    assert!(mount.fire());
-    assert!(mount.recoil > 0.0);
-    mount.detach();
-    assert!(!mount.mounted());
+    assert_stationary_gun_mount_cycle();
 }
 
 #[test]
@@ -266,21 +296,21 @@ fn audio_mixer_enforces_voice_pool_and_spatial_math() {
     for index in 0..32 {
         assert!(mixer.submit(VoiceRequest {
             sound_id: index,
-            position: WorldVector::ZERO,
             base_gain: 1.0,
             pitch: 5.0,
             sample_rate: 22_050,
             looping: index % 2 == 0,
+            position: WorldVector::ZERO
         }));
     }
 
     assert!(!mixer.submit(VoiceRequest {
         sound_id: 99,
-        position: WorldVector::ZERO,
         base_gain: 1.0,
         pitch: 1.0,
         sample_rate: 22_050,
         looping: false,
+        position: WorldVector::ZERO
     }));
 
     let mixed = mixer.mix(
@@ -329,16 +359,22 @@ fn ai_firing_cadence_uses_authored_sequence_and_shot_delays() {
     let mut agent = agent_at(1, 1, WorldVector::ZERO, 0.0, sample_perception());
 
     agent.state = AiAgentState::Engage;
-    agent.ready_to_fire = true;
-    agent.combat.config = Some(AiCombatConfig {
-        damage_scale: 0.5,
-        firing_max_rounds_per_sequence: 2,
-        firing_minimum_delay_seconds: 1.0,
-        firing_random_delay_seconds: 0.0,
-        firing_minimum_shot_delay_seconds: 0.1,
-        firing_random_shot_delay_seconds: 0.0,
-        firing_hit_probability_min_range: 1.0,
-        firing_hit_probability_max_range: 0.3,
+    agent.core.ready_to_fire = true;
+    agent.combat.weapon_state.config = Some(AiCombatConfig {
+        ai_combat_core: crate::systems::ai_combat::config::AiCombatCore {
+            damage_scale: 0.5,
+            ..Default::default()
+        },
+        ai_combat_firing: crate::systems::ai_combat::config::AiCombatFiring {
+            firing_max_rounds_per_sequence: 2,
+            firing_minimum_delay_seconds: 1.0,
+            firing_random_delay_seconds: 0.0,
+            firing_minimum_shot_delay_seconds: 0.1,
+            firing_random_shot_delay_seconds: 0.0,
+            firing_hit_probability_min_range: 1.0,
+            firing_hit_probability_max_range: 0.3,
+            ..Default::default()
+        },
         ..AiCombatConfig::default()
     });
 
@@ -347,14 +383,14 @@ fn ai_firing_cadence_uses_authored_sequence_and_shot_delays() {
     let sequence_delay_ticks = 30;
 
     assert!(agent.advance_order(1.0 / 30.0, &world));
-    assert_eq!(agent.combat.sequence_rounds, 1);
+    assert_eq!(agent.combat.ai_combat_sequence.sequence_rounds, 1);
 
     for _ in 0..shot_delay_ticks {
         assert!(!agent.advance_order(1.0 / 30.0, &world));
     }
 
     assert!(agent.advance_order(1.0 / 30.0, &world));
-    assert_eq!(agent.combat.sequence_rounds, 0);
+    assert_eq!(agent.combat.ai_combat_sequence.sequence_rounds, 0);
 
     for _ in 0..sequence_delay_ticks + shot_delay_ticks {
         assert!(!agent.advance_order(1.0 / 30.0, &world));
@@ -367,12 +403,12 @@ fn ai_firing_cadence_uses_authored_sequence_and_shot_delays() {
 fn ai_agent_damage_accumulates_health_and_enters_dead_state() {
     let mut agent = agent_at(7, 2, WorldVector::ZERO, 0.0, sample_perception());
 
-    assert_eq!(agent.health, 1.0);
+    assert_eq!(agent.core.health, 1.0);
     assert!(!agent.apply_damage(0.3));
     assert_eq!(agent.state, AiAgentState::Engage);
-    assert!((agent.health - 0.7).abs() < 1.0e-6);
+    assert!((agent.core.health - 0.7).abs() < 1.0e-6);
     assert!(agent.apply_damage(0.8));
     assert_eq!(agent.state, AiAgentState::Dead);
-    assert_eq!(agent.health, 0.0);
+    assert_eq!(agent.core.health, 0.0);
     assert!(agent.apply_damage(0.5));
 }

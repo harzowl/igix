@@ -12,25 +12,32 @@ pub(super) fn verify_object_lightmaps(scene: &WorldScene) {
 /// Checks lightmapped placement count, page pixels and atlas indices.
 fn verify_lightmap_bindings(scene: &WorldScene) {
     let lightmapped = scene
+        .geometry
         .placements
         .iter()
         .filter(|placement| placement.lightmap.is_some())
         .count();
 
     assert_eq!(lightmapped, 533);
-    assert!(scene.object_lightmap_textures.iter().all(|texture| {
-        texture.width > 0
-            && texture.height > 0
-            && texture.pixels.len() == (texture.width * texture.height) as usize
-            && texture.pixels.iter().all(|pixel| pixel.alpha == 255)
-    }));
-    assert!(scene.placements.iter().all(|placement| {
+    assert!(
+        scene
+            .geometry
+            .object_lightmap_textures
+            .iter()
+            .all(|texture| {
+                texture.width > 0
+                    && texture.height > 0
+                    && texture.pixels.len() == (texture.width * texture.height) as usize
+                    && texture.pixels.iter().all(|pixel| pixel.alpha == 255)
+            })
+    );
+    assert!(scene.geometry.placements.iter().all(|placement| {
         placement.lightmap.as_ref().is_none_or(|binding| {
             !binding.page_texture_indices.is_empty()
                 && binding
                     .page_texture_indices
                     .iter()
-                    .all(|index| *index < scene.object_lightmap_textures.len())
+                    .all(|index| *index < scene.geometry.object_lightmap_textures.len())
         })
     }));
 }
@@ -39,6 +46,7 @@ fn verify_lightmap_bindings(scene: &WorldScene) {
 fn verify_unbound_wall_segments(scene: &WorldScene) {
     for (task, model) in [(319_usize, "312_02_1"), (322, "312_03_1")] {
         let wall = scene
+            .geometry
             .placements
             .iter()
             .find(|placement| placement.raw_task_index == task)
@@ -47,7 +55,7 @@ fn verify_unbound_wall_segments(scene: &WorldScene) {
             .baked_vertex_colours
             .as_ref()
             .expect("wall baked vertex colours");
-        let vertex_count: usize = scene.models[wall.mesh_index]
+        let vertex_count: usize = scene.geometry.models[wall.mesh_index]
             .sections
             .iter()
             .map(|section| section.vertices.len())
@@ -67,6 +75,7 @@ pub(super) fn verify_level3_building_bindings(scene: &WorldScene) {
         (1311, "490_01_1", "obj00027", "400_02_1", 75),
     ] {
         let placements: Vec<_> = scene
+            .geometry
             .placements
             .iter()
             .filter(|placement| placement.raw_task_index == task)
@@ -111,6 +120,7 @@ pub(super) fn verify_level3_security_camera_bindings(scene: &WorldScene) {
         (1302, "obj00027", [455_u32, 457_u32]),
     ] {
         let cameras: Vec<_> = scene
+            .geometry
             .placements
             .iter()
             .filter(|placement| {
@@ -136,6 +146,7 @@ pub(super) fn verify_level3_security_camera_bindings(scene: &WorldScene) {
 /// Checks SecurityBuilding parent and interior attachment `.olm` pages.
 fn verify_security_building_bindings(scene: &WorldScene) {
     let security = scene
+        .geometry
         .placements
         .iter()
         .find(|placement| placement.raw_task_index == 569)
@@ -148,10 +159,11 @@ fn verify_security_building_bindings(scene: &WorldScene) {
     assert_eq!(binding.logical_name, "obj00014");
     assert_eq!(binding.ref_index, 0);
     assert_eq!(binding.page_texture_indices, vec![0]);
-    assert_eq!(scene.object_lightmap_textures[0].width, 256);
-    assert_eq!(scene.object_lightmap_textures[0].height, 64);
+    assert_eq!(scene.geometry.object_lightmap_textures[0].width, 256);
+    assert_eq!(scene.geometry.object_lightmap_textures[0].height, 64);
 
     let interior = scene
+        .geometry
         .placements
         .iter()
         .find(|placement| {

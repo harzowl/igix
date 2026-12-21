@@ -12,7 +12,10 @@ use crate::environment::{
     FlatSky, FlatSkyLayer, HeightMapTask, TerrainDiscardTask, TerrainLightMapTask, TextureModifier,
 };
 use crate::error::{MissionError, MissionErrorKind};
-use crate::extractor::{MissionData, MissionManifest, RawTask};
+use crate::extractor::{
+    MissionData, MissionEffectData, MissionEnvironmentData, MissionManifest, MissionModelData,
+    MissionStaticData, MissionSummaryData, MissionWorldData, RawTask,
+};
 use crate::lighting::{
     DirlightKeyframeRecord, DirlightRecord, GlobalLightKeyframeRecord, GlobalLightRecord,
     LightmapInfoRecord,
@@ -29,23 +32,31 @@ use crate::task_type::TaskType;
 use crate::terrain::TerrainTables;
 use crate::value::{TaskHeader, value_int, value_string};
 
-/// Incremental extractor state collecting typed projections and raw records.
-pub(crate) struct Builder {
+/// Mission builder manifest, declarations, tasks, failure and terrain tables.
+#[derive(Debug, Default)]
+pub(crate) struct BuilderCore {
     /// Confirmed manifest metadata with pending raw fields once defined.
-    manifest: Option<MissionManifest>,
+    pub(crate) manifest: Option<MissionManifest>,
 
     /// Parsed declaration metadata validated during callback handling.
-    declarations: Vec<TaskDeclaration>,
+    pub(crate) declarations: Vec<TaskDeclaration>,
 
     /// First domain error raised by a native mission callback.
-    failure: Option<MissionError>,
+    pub(crate) failure: Option<MissionError>,
 
     /// Every lossless Task_New record in recording order.
-    raw_tasks: Vec<RawTask>,
+    pub(crate) raw_tasks: Vec<RawTask>,
 
     /// Duplicate identifier and table-index reservations.
-    seen: SeenIds,
+    pub(in crate::builder) seen: SeenIds,
 
+    /// Terrain tile-map and material tables.
+    pub(crate) terrain: TerrainTables,
+}
+
+/// Mission builder building, rigid-object, door and human placement state.
+#[derive(Debug, Default)]
+pub(crate) struct BuilderPlacements {
     /// Typed Building projections in task order.
     pub(crate) buildings: Vec<Building>,
 
@@ -57,10 +68,11 @@ pub(crate) struct Builder {
 
     /// Typed HumanPlayer projections in task order.
     pub(crate) human_players: Vec<HumanPlayerSpawn>,
+}
 
-    /// Terrain tile-map and material tables.
-    terrain: TerrainTables,
-
+/// Mission builder sky, terrain modifier, height-map, discard and lightmap task state.
+#[derive(Debug, Default)]
+pub(crate) struct BuilderEnvironment {
     /// Typed FlatSky projections in task order.
     pub(crate) flat_skies: Vec<FlatSky>,
 
@@ -78,7 +90,11 @@ pub(crate) struct Builder {
 
     /// Typed TerrainLightMap projections in task order.
     pub(crate) terrain_light_maps: Vec<TerrainLightMapTask>,
+}
 
+/// Mission builder global, directional, keyframe and lightmap-info task state.
+#[derive(Debug, Default)]
+pub(crate) struct BuilderLighting {
     /// Typed GlobalLight projections in task order.
     pub(crate) global_lights: Vec<GlobalLightRecord>,
 
@@ -93,7 +109,11 @@ pub(crate) struct Builder {
 
     /// Typed LightmapInfo projections in task order.
     pub(crate) lightmap_infos: Vec<LightmapInfoRecord>,
+}
 
+/// Mission builder fence, wire, switch, terminal and explodable task state.
+#[derive(Debug, Default)]
+pub(crate) struct BuilderStaticObjects {
     /// Typed Fence projections in task order.
     pub(crate) fences: Vec<FenceRecord>,
 
@@ -108,7 +128,11 @@ pub(crate) struct Builder {
 
     /// Typed ExplodeObject projections in task order.
     pub(crate) explode_objects: Vec<ExplodeObjectRecord>,
+}
 
+/// Mission builder smoke, rain, mine-field, security-camera and spline task state.
+#[derive(Debug, Default)]
+pub(crate) struct BuilderEffects {
     /// Typed Smoke emitter projections in task order.
     pub(crate) smoke_effects: Vec<SmokeRecord>,
 
@@ -126,7 +150,11 @@ pub(crate) struct Builder {
 
     /// Typed SplineObjWaypoint projections in task order.
     pub(crate) spline_waypoints: Vec<SplineObjWaypointRecord>,
+}
 
+/// Mission builder static-model, train, patrol and human-AI task state.
+#[derive(Debug, Default)]
+pub(crate) struct BuilderModels {
     /// Typed additional static model-family placements in task order.
     pub(crate) static_models: Vec<StaticModelRecord>,
 
@@ -141,7 +169,11 @@ pub(crate) struct Builder {
 
     /// Typed human AI records in task order.
     pub(crate) human_ai: Vec<HumanAiRecord>,
+}
 
+/// Mission builder gun, ammo and pickup task state.
+#[derive(Debug, Default)]
+pub(crate) struct BuilderWeapons {
     /// Typed gun attachment records in task order.
     pub(crate) guns: Vec<crate::GunRecord>,
 
@@ -153,7 +185,11 @@ pub(crate) struct Builder {
 
     /// Typed ammo pickup records in task order.
     pub(crate) ammo_pickups: Vec<crate::AmmoPickupRecord>,
+}
 
+/// Mission builder unknown task and declaration type state.
+#[derive(Debug, Default)]
+pub(crate) struct BuilderUnknowns {
     /// Distinct observed Task_New type names outside the taxonomy.
     pub(crate) unknown_task_types: Vec<String>,
 
@@ -161,78 +197,65 @@ pub(crate) struct Builder {
     pub(crate) unknown_declaration_types: Vec<String>,
 }
 
+/// Incremental extractor state collecting typed projections and raw records.
+#[derive(Debug, Default)]
+pub(crate) struct Builder {
+    /// Mission builder manifest, declarations, tasks, failure and terrain tables.
+    pub(crate) core: BuilderCore,
+
+    /// Mission builder building, rigid-object, door and human placement state.
+    pub(crate) placements: BuilderPlacements,
+
+    /// Mission builder sky, terrain modifier, height-map, discard and lightmap task state.
+    pub(crate) environment: BuilderEnvironment,
+
+    /// Mission builder global, directional, keyframe and lightmap-info task state.
+    pub(crate) lighting: BuilderLighting,
+
+    /// Mission builder fence, wire, switch, terminal and explodable task state.
+    pub(crate) static_objects: BuilderStaticObjects,
+
+    /// Mission builder smoke, rain, mine-field, security-camera and spline task state.
+    pub(crate) effects: BuilderEffects,
+
+    /// Mission builder static-model, train, patrol and human-AI task state.
+    pub(crate) models: BuilderModels,
+
+    /// Mission builder gun, ammo and pickup task state.
+    pub(crate) weapons: BuilderWeapons,
+
+    /// Mission builder unknown task and declaration type state.
+    pub(crate) unknowns: BuilderUnknowns,
+}
+
 impl Builder {
     /// Creates empty extraction state ready for native callback updates.
     pub(crate) fn new() -> Self {
-        Self {
-            manifest: None,
-            declarations: Vec::new(),
-            failure: None,
-            raw_tasks: Vec::new(),
-            seen: SeenIds::default(),
-            buildings: Vec::new(),
-            rigid_objects: Vec::new(),
-            doors: Vec::new(),
-            human_players: Vec::new(),
-            terrain: TerrainTables::default(),
-            flat_skies: Vec::new(),
-            flat_sky_layers: Vec::new(),
-            texture_modifiers: Vec::new(),
-            height_maps: Vec::new(),
-            terrain_discards: Vec::new(),
-            terrain_light_maps: Vec::new(),
-            global_lights: Vec::new(),
-            dir_lights: Vec::new(),
-            global_light_keyframes: Vec::new(),
-            dir_light_keyframes: Vec::new(),
-            lightmap_infos: Vec::new(),
-            fences: Vec::new(),
-            wires: Vec::new(),
-            switches: Vec::new(),
-            terminals: Vec::new(),
-            explode_objects: Vec::new(),
-            smoke_effects: Vec::new(),
-            rain_effects: Vec::new(),
-            mine_fields: Vec::new(),
-            security_cameras: Vec::new(),
-            spline_objects: Vec::new(),
-            spline_waypoints: Vec::new(),
-            static_models: Vec::new(),
-            trains: Vec::new(),
-            patrol_paths: Vec::new(),
-            patrol_commands: Vec::new(),
-            human_ai: Vec::new(),
-            guns: Vec::new(),
-            add_ammo: Vec::new(),
-            gun_pickups: Vec::new(),
-            ammo_pickups: Vec::new(),
-            unknown_task_types: Vec::new(),
-            unknown_declaration_types: Vec::new(),
-        }
+        Self::default()
     }
 
     /// Records one domain failure without overwriting an earlier one.
     pub(crate) fn record_failure(&mut self, error: MissionError) {
-        if self.failure.is_none() {
-            self.failure = Some(error);
+        if self.core.failure.is_none() {
+            self.core.failure = Some(error);
         }
     }
 
     /// Takes the first recorded failure for loader reporting.
     pub(crate) fn take_pending_failure(&mut self) -> Option<MissionError> {
-        self.failure.take()
+        self.core.failure.take()
     }
 
     /// Returns the confirmed mission manifest when already defined.
     pub(crate) fn manifest(&self) -> Option<&MissionManifest> {
-        self.manifest.as_ref()
+        self.core.manifest.as_ref()
     }
 
     /// Handles one `DefineMission` callback into builder state.
     pub(crate) fn set_manifest(&mut self, call: &RecordedCall) -> Result<(), MissionError> {
         let manifest = MissionManifest::parse_define(call)?;
 
-        if self.manifest.is_some() {
+        if self.core.manifest.is_some() {
             return Err(MissionError::at(
                 MissionErrorKind::DuplicateMissionDefinition,
                 &call.script,
@@ -241,7 +264,7 @@ impl Builder {
             ));
         }
 
-        self.manifest = Some(manifest);
+        self.core.manifest = Some(manifest);
 
         Ok(())
     }
@@ -251,10 +274,13 @@ impl Builder {
         let declaration = TaskDeclaration::parse(call)?;
 
         if declaration.task_type().is_none() {
-            record_unknown(&mut self.unknown_declaration_types, &declaration.type_name);
+            record_unknown(
+                &mut self.unknowns.unknown_declaration_types,
+                &declaration.type_name,
+            );
         }
 
-        self.declarations.push(declaration);
+        self.core.declarations.push(declaration);
 
         Ok(())
     }
@@ -277,7 +303,7 @@ impl Builder {
             return Err(error);
         }
 
-        let manifest = self.manifest.take().ok_or_else(|| {
+        let manifest = self.core.manifest.take().ok_or_else(|| {
             MissionError::without_offset(
                 MissionErrorKind::MissingMissionDefinition,
                 "bootstrap",
@@ -286,49 +312,61 @@ impl Builder {
         })?;
 
         Ok(MissionData {
-            manifest,
-            declarations: self.declarations,
-            raw_tasks: self.raw_tasks,
-            buildings: self.buildings,
-            rigid_objects: self.rigid_objects,
-            doors: self.doors,
-            human_players: self.human_players,
-            terrain: self.terrain,
-            flat_skies: self.flat_skies,
-            flat_sky_layers: self.flat_sky_layers,
-            texture_modifiers: self.texture_modifiers,
-            height_maps: self.height_maps,
-            terrain_discards: self.terrain_discards,
-            terrain_light_maps: self.terrain_light_maps,
-            global_lights: self.global_lights,
-            dir_lights: self.dir_lights,
-            global_light_keyframes: self.global_light_keyframes,
-            dir_light_keyframes: self.dir_light_keyframes,
-            lightmap_infos: self.lightmap_infos,
-            fences: self.fences,
-            wires: self.wires,
-            switches: self.switches,
-            terminals: self.terminals,
-            explode_objects: self.explode_objects,
-            smoke_effects: self.smoke_effects,
-            rain_effects: self.rain_effects,
-            mine_fields: self.mine_fields,
-            security_cameras: self.security_cameras,
-            spline_objects: self.spline_objects,
-            spline_waypoints: self.spline_waypoints,
-            static_models: self.static_models,
-            trains: self.trains,
-            patrol_paths: self.patrol_paths,
-            patrol_commands: self.patrol_commands,
-            human_ai: self.human_ai,
-            guns: self.guns,
-            add_ammo: self.add_ammo,
-            gun_pickups: self.gun_pickups,
-            ammo_pickups: self.ammo_pickups,
-            ai_graph_tasks: Vec::new(),
-            ai_graphs: Vec::new(),
-            unknown_task_types: self.unknown_task_types,
-            unknown_declaration_types: self.unknown_declaration_types,
+            world_state: MissionWorldData {
+                manifest,
+                declarations: self.core.declarations,
+                raw_tasks: self.core.raw_tasks,
+                buildings: self.placements.buildings,
+                rigid_objects: self.placements.rigid_objects,
+                doors: self.placements.doors,
+                human_players: self.placements.human_players,
+                terrain: self.core.terrain,
+                flat_skies: self.environment.flat_skies,
+            },
+            environment_state: MissionEnvironmentData {
+                flat_sky_layers: self.environment.flat_sky_layers,
+                texture_modifiers: self.environment.texture_modifiers,
+                height_maps: self.environment.height_maps,
+                terrain_discards: self.environment.terrain_discards,
+                terrain_light_maps: self.environment.terrain_light_maps,
+                global_lights: self.lighting.global_lights,
+                dir_lights: self.lighting.dir_lights,
+            },
+            static_state: MissionStaticData {
+                global_light_keyframes: self.lighting.global_light_keyframes,
+                dir_light_keyframes: self.lighting.dir_light_keyframes,
+                lightmap_infos: self.lighting.lightmap_infos,
+                fences: self.static_objects.fences,
+                wires: self.static_objects.wires,
+                switches: self.static_objects.switches,
+                terminals: self.static_objects.terminals,
+            },
+            effect_state: MissionEffectData {
+                explode_objects: self.static_objects.explode_objects,
+                smoke_effects: self.effects.smoke_effects,
+                rain_effects: self.effects.rain_effects,
+                mine_fields: self.effects.mine_fields,
+                security_cameras: self.effects.security_cameras,
+                spline_objects: self.effects.spline_objects,
+                spline_waypoints: self.effects.spline_waypoints,
+            },
+            model_state: MissionModelData {
+                static_models: self.models.static_models,
+                trains: self.models.trains,
+                patrol_paths: self.models.patrol_paths,
+                patrol_commands: self.models.patrol_commands,
+                human_ai: self.models.human_ai,
+                guns: self.weapons.guns,
+                add_ammo: self.weapons.add_ammo,
+            },
+            summary_state: MissionSummaryData {
+                gun_pickups: self.weapons.gun_pickups,
+                ammo_pickups: self.weapons.ammo_pickups,
+                ai_graph_tasks: Vec::new(),
+                ai_graphs: Vec::new(),
+                unknown_task_types: self.unknowns.unknown_task_types,
+                unknown_declaration_types: self.unknowns.unknown_declaration_types,
+            },
         })
     }
 
@@ -339,7 +377,7 @@ impl Builder {
         let type_name = parsed_header.type_name;
         let script_name = parsed_header.script_name;
 
-        self.seen.reserve_task_id(task_id, call)?;
+        self.core.seen.reserve_task_id(task_id, call)?;
 
         let task_type = TaskType::from_name(&type_name);
 
@@ -355,17 +393,17 @@ impl Builder {
                 ));
             }
         } else {
-            record_unknown(&mut self.unknown_task_types, &type_name);
+            record_unknown(&mut self.unknowns.unknown_task_types, &type_name);
         }
 
-        let raw_task_index = self.raw_tasks.len();
+        let raw_task_index = self.core.raw_tasks.len();
         let header = TaskHeader {
             raw_task_index,
             task_id,
             script_name: script_name.clone(),
         };
 
-        self.raw_tasks.push(RawTask {
+        self.core.raw_tasks.push(RawTask {
             script: call.script.clone(),
             pc: call.pc,
             task_id,

@@ -20,6 +20,7 @@ use igix_world::{
 use crate::camera::CameraSnapshot;
 use crate::material::ModelMaterial;
 use crate::object_override::DynamicObjectOverrides;
+use crate::scene::data::DynamicBatchPlan;
 use crate::scene::{DynamicPlacementPlan, RenderSceneData, ScenePlan};
 use crate::spawn::SpawnContext;
 use crate::sprite_runtime::SpriteBatchInit;
@@ -30,20 +31,11 @@ use crate::task_pose::{DynamicTaskPoses, publish_task_poses};
 /// Marker linking one spawned batch entity to its dynamic placement.
 #[derive(Component, Debug, Clone)]
 pub(crate) struct DynamicSectionLink {
-    /// Index into `WorldScene::placements`.
-    pub placement_index: usize,
-
-    /// Raw mission task index owning this placement.
-    pub raw_task_index: usize,
+    /// Placement identity and local culling bounds.
+    pub position: crate::scene::data::DynamicPlacementPosition,
 
     /// Runtime model section indices concatenated into this batch.
     pub section_indices: Vec<usize>,
-
-    /// Model-local culling sphere centre.
-    pub local_center: Vec3,
-
-    /// Model-local culling sphere radius.
-    pub local_radius: f32,
 }
 
 /// Selectable animation, position, facing and clip state for one dynamic character.
@@ -91,14 +83,14 @@ pub(crate) struct DynamicSectionQuery {
     /// Marker linking one spawned batch entity to its placement.
     pub(crate) link: &'static DynamicSectionLink,
 
+    /// Render-local culling sphere refreshed from the placement bound.
+    pub(crate) bound: &'static mut ObjectCullBound,
+
     /// Mesh asset handle assigned to the batch entity.
     pub(crate) mesh: &'static Mesh3d,
 
     /// Entity transform updated from the placement's sampled pose.
     pub(crate) transform: &'static mut Transform,
-
-    /// Render-local culling sphere refreshed from the placement bound.
-    pub(crate) bound: &'static mut ObjectCullBound,
 
     /// Optional gameplay selection override for character batches.
     pub(crate) selection: Option<&'static CharacterAnimationSelection>,
@@ -138,36 +130,10 @@ pub(crate) fn update_dynamic_scene(
     advance_dynamic_clock(&mut state, inputs.time.delta_secs());
     collect_character_overrides(&sections, &mut overrides);
 
-    let mut updates = {
-        let _span = tracing::trace_span!("dynamic_sample").entered();
-
-        sample_dynamic_updates(
-            &state.dynamics,
-            &state.bounds,
-            state.time_seconds,
-            &inputs.tracking.snapshot,
-            &overrides,
-        )
-    };
-    let delta_seconds = inputs.time.delta_secs();
-    let hidden_indices;
-
-    {
-        let DynamicRenderState {
-            dynamics,
-            anim_drivers,
-            ..
-        } = &mut *state;
-
-        anim_drivers.apply(
-            &mut updates,
-            dynamics,
-            inputs.task_overrides.inputs(),
-            delta_seconds,
-        );
-        inputs.object_overrides.apply_poses(&mut updates, dynamics);
-        hidden_indices = inputs.object_overrides.hidden_placement_indices(dynamics);
-    }
+    let updates = prepare_dynamic_updates(&mut state, &mut inputs, &overrides);
+    let hidden_indices = inputs
+        .object_overrides
+        .hidden_placement_indices(&state.dynamics);
 
     publish_task_poses(&updates, &state.placement_tasks, &mut inputs.task_poses);
 
@@ -183,6 +149,41 @@ pub(crate) fn update_dynamic_scene(
     }
 }
 
+/// Samples dynamic updates and applies scripted task and object overrides.
+fn prepare_dynamic_updates(
+    state: &mut DynamicRenderState,
+    inputs: &mut DynamicFrameInputs<'_>,
+    overrides: &HashMap<usize, CharacterOverride>,
+) -> Vec<DynamicPlacementUpdate> {
+    let mut updates = {
+        let _span = tracing::trace_span!("dynamic_sample").entered();
+
+        sample_dynamic_updates(
+            &state.dynamics,
+            &state.bounds,
+            state.time_seconds,
+            &inputs.tracking.snapshot,
+            overrides,
+        )
+    };
+    let delta_seconds = inputs.time.delta_secs();
+    let DynamicRenderState {
+        dynamics,
+        anim_drivers,
+        ..
+    } = &mut *state;
+
+    anim_drivers.apply(
+        &mut updates,
+        dynamics,
+        inputs.task_overrides.inputs(),
+        delta_seconds,
+    );
+    inputs.object_overrides.apply_poses(&mut updates, dynamics);
+
+    updates
+}
+
 /// Collects character animation selection overrides from spawned batch entities.
 fn collect_character_overrides(
     sections: &Query<DynamicSectionQuery>,
@@ -192,7 +193,9 @@ fn collect_character_overrides(
 
     for section in sections.iter() {
         if let Some(selection) = section.selection {
-            let override_state = overrides.entry(section.link.placement_index).or_default();
+            let override_state = overrides
+                .entry(section.link.position.placement_index)
+                .or_default();
 
             override_state.clip_id = selection.clip_id;
             override_state.translation = selection.translation;
@@ -260,17 +263,22 @@ impl SpawnContext<'_, '_> {
             .iter()
             .map(|placement| {
                 (
-                    placement.placement_index,
+                    placement.position.placement_index,
                     ObjectCullBound {
-                        center: placement.local_center,
-                        radius: placement.local_radius,
+                        center: placement.position.local_center,
+                        radius: placement.position.local_radius,
                     },
                 )
             })
             .collect();
         let placement_tasks: HashMap<usize, usize> = placements
             .iter()
-            .map(|placement| (placement.placement_index, placement.raw_task_index))
+            .map(|placement| {
+                (
+                    placement.position.placement_index,
+                    placement.position.raw_task_index,
+                )
+            })
             .collect();
 
         let sprites = spawn_dynamic_placements(self, &scene.plan, &placements, meshes, images);
@@ -326,51 +334,106 @@ fn spawn_placement_batches(
     sprites: &mut Vec<SpriteBatchInit>,
 ) {
     let transform = bevy_transform(placement.initial_transform);
-    let cull_center = transform.transform_point(placement.local_center);
+    let cull_center = transform.transform_point(placement.position.local_center);
 
     for batch in &placement.batches {
         let Some(mesh) = meshes.get(batch.mesh_index) else {
             continue;
         };
-        let batch_state = batch.state;
-        let batch_lightmapped = batch.lightmapped;
-        let batch_texture = texture.clone();
-        let material =
-            context.add_model_material(plan, batch_state, batch_lightmapped, batch_texture, images);
-        let entity = context
-            .commands
-            .spawn((
-                Mesh3d(mesh.clone()),
-                MeshMaterial3d(material),
-                transform,
-                Visibility::default(),
-                ObjectCullBound {
-                    center: cull_center,
-                    radius: placement.local_radius,
-                },
-                DynamicSectionLink {
-                    placement_index: placement.placement_index,
-                    raw_task_index: placement.raw_task_index,
-                    section_indices: batch.section_indices.clone(),
-                    local_center: placement.local_center,
-                    local_radius: placement.local_radius,
-                },
-                character_selection(placement),
-            ))
-            .id();
 
-        if batch_state.blend == BlendMode::AlphaBlend
-            && let Some(init) = context.sprite_batch_init(mesh.clone(), entity, true)
-        {
-            sprites.push(init);
-        }
+        let spawn = DynamicBatchSpawn {
+            plan,
+            placement,
+            batch,
+            mesh,
+            transform,
+            cull_center,
+            texture,
+            images,
+        };
+
+        spawn_placement_batch(context, &spawn, sprites);
+    }
+}
+
+/// Borrowed scene and placement data needed to spawn one dynamic batch.
+struct DynamicBatchSpawn<'a> {
+    /// Render scene plan supplying shared atlas and lighting data.
+    plan: &'a ScenePlan,
+
+    /// Dynamic placement owning the batch.
+    placement: &'a DynamicPlacementPlan,
+
+    /// Batch draw state, indices and mesh slot.
+    batch: &'a DynamicBatchPlan,
+
+    /// Resolved GPU mesh for the batch.
+    mesh: &'a Handle<Mesh>,
+
+    /// Placement transform already converted to Bevy space.
+    transform: Transform,
+
+    /// World-space culling bound center for the spawned entity.
+    cull_center: Vec3,
+
+    /// Texture image bound to the model material.
+    texture: &'a Handle<Image>,
+
+    /// Loaded texture images for material atlas lookup.
+    images: &'a [Handle<Image>],
+}
+
+/// Spawns one dynamic placement batch entity and registers alpha-blended sprites.
+fn spawn_placement_batch(
+    context: &mut SpawnContext<'_, '_>,
+    spawn: &DynamicBatchSpawn<'_>,
+    sprites: &mut Vec<SpriteBatchInit>,
+) {
+    let batch_state = spawn.batch.state;
+    let batch_lightmapped = spawn.batch.lightmapped;
+    let batch_texture = spawn.texture.clone();
+    let material = context.add_model_material(
+        spawn.plan,
+        batch_state,
+        batch_lightmapped,
+        batch_texture,
+        spawn.images,
+    );
+    let entity = context
+        .commands
+        .spawn((
+            Mesh3d(spawn.mesh.clone()),
+            MeshMaterial3d(material),
+            spawn.transform,
+            Visibility::default(),
+            ObjectCullBound {
+                center: spawn.cull_center,
+                radius: spawn.placement.position.local_radius,
+            },
+            DynamicSectionLink {
+                position: crate::scene::data::DynamicPlacementPosition {
+                    placement_index: spawn.placement.position.placement_index,
+                    raw_task_index: spawn.placement.position.raw_task_index,
+                    local_center: spawn.placement.position.local_center,
+                    local_radius: spawn.placement.position.local_radius,
+                },
+                section_indices: spawn.batch.section_indices.clone(),
+            },
+            character_selection(spawn.placement),
+        ))
+        .id();
+
+    if batch_state.blend == BlendMode::AlphaBlend
+        && let Some(init) = context.sprite_batch_init(spawn.mesh.clone(), entity, true)
+    {
+        sprites.push(init);
     }
 }
 
 /// Builds one freshly spawned character selection initialized to authored state.
 fn character_selection(placement: &DynamicPlacementPlan) -> CharacterAnimationSelection {
     CharacterAnimationSelection {
-        raw_task_index: placement.raw_task_index,
+        raw_task_index: placement.position.raw_task_index,
         clip_id: None,
         translation: None,
         facing: None,

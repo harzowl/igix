@@ -1,15 +1,16 @@
 //! Mission AI QVM script loading, event dispatch and action capture.
 
-mod actions;
-mod args;
-mod bank;
-mod functions;
-mod host;
-mod settings;
-mod types;
+pub(crate) mod actions;
+pub(crate) mod args;
+pub(crate) mod bank;
+pub(crate) mod functions;
+pub(crate) mod host;
+pub(crate) mod setters;
+pub(crate) mod settings;
+pub(crate) mod types;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use std::sync::Arc;
 
@@ -102,6 +103,7 @@ impl AiScriptRuntime {
     /// Rebuilds fresh per-agent instances from the already loaded script bank.
     pub fn reset_for_mission(&mut self, mission: &MissionData) {
         self.instances = mission
+            .model_state
             .human_ai
             .iter()
             .map(|record| {
@@ -210,15 +212,15 @@ pub fn verify_common_ai_scripts(root: &DataRoot) -> Result<(), GameplayError> {
         ScriptGlobals::new(),
     );
     let profiles = [
-        ("AITYPE_RPG", "rpg"),
-        ("AITYPE_GUNNER", "gunner"),
-        ("AITYPE_SNIPER", "sniper"),
-        ("AITYPE_ANYA", "anya"),
-        ("AITYPE_EKK", "ekk"),
-        ("AITYPE_PRIBOI", "priboi"),
-        ("AITYPE_CIVILIAN", "civilian"),
-        ("AITYPE_PATROL_AK", "patrol"),
-        ("AITYPE_GUARD_AK", "guard"),
+        CommonAiProfile::new("AITYPE_RPG", "rpg"),
+        CommonAiProfile::new("AITYPE_GUNNER", "gunner"),
+        CommonAiProfile::new("AITYPE_SNIPER", "sniper"),
+        CommonAiProfile::new("AITYPE_ANYA", "anya"),
+        CommonAiProfile::new("AITYPE_EKK", "ekk"),
+        CommonAiProfile::new("AITYPE_PRIBOI", "priboi"),
+        CommonAiProfile::new("AITYPE_CIVILIAN", "civilian"),
+        CommonAiProfile::new("AITYPE_PATROL_AK", "patrol"),
+        CommonAiProfile::new("AITYPE_GUARD_AK", "guard"),
     ];
 
     for profile in bank.common_names() {
@@ -227,23 +229,44 @@ pub fn verify_common_ai_scripts(root: &DataRoot) -> Result<(), GameplayError> {
         }
     }
 
-    for (ai_type, profile) in profiles {
-        if bank.common_script(profile).is_none() {
+    verify_common_profiles(&bank, &profiles)
+}
+
+/// One script-visible AI type and its matching common profile script name.
+struct CommonAiProfile {
+    /// Script-visible `ai_type` string bound to the runtime.
+    ai_type: &'static str,
+
+    /// Common profile script basename to execute.
+    script: &'static str,
+}
+
+impl CommonAiProfile {
+    /// Pairs one script-visible AI type with its common profile name.
+    const fn new(ai_type: &'static str, script: &'static str) -> Self {
+        Self { ai_type, script }
+    }
+}
+
+/// Executes each bound common AI profile script and surfaces its first failure.
+fn verify_common_profiles(
+    bank: &Arc<AiScriptBank>,
+    profiles: &[CommonAiProfile],
+) -> Result<(), GameplayError> {
+    for profile in profiles {
+        if bank.common_script(profile.script).is_none() {
             continue;
         }
 
         let mut runtime = AiRuntime::new_runtime(
-            Arc::clone(&bank),
+            Arc::clone(bank),
             0,
-            ai_type.to_owned(),
+            profile.ai_type.to_owned(),
             ScriptGlobals::new(),
         );
 
         let _ = runtime.run_default_handler();
-
-        if let Some(error) = runtime.state_mut().failure.take() {
-            return Err(error);
-        }
+        take_runtime_failure(&mut runtime)?;
     }
 
     Ok(())
@@ -265,7 +288,7 @@ pub fn verify_ai_script_file(root: &DataRoot, logical_path: &str) -> Result<(), 
         .run(logical_path, &file)
         .map_err(|error| GameplayError::from_bootstrap(&error))?;
 
-    if let Some(error) = runtime.state_mut().failure.take() {
+    if let Some(error) = runtime.state_mut().core.failure.take() {
         return Err(error);
     }
 
@@ -308,31 +331,49 @@ pub fn verify_ai_scripts_with_globals(
         }
     }
 
-    for record in &mission.human_ai {
+    for record in &mission.model_state.human_ai {
         let script_id = record.header.task_id;
 
         if bank.mission_script(script_id).is_none() {
             continue;
         }
 
-        let mut runtime = AiRuntime::new_runtime(
-            Arc::clone(&bank),
-            script_id,
-            record.ai_type.clone(),
-            globals.clone(),
-        );
+        run_script_events(&bank, script_id, &record.ai_type, &globals)?;
+    }
 
-        for event_code in 0..24 {
-            runtime
-                .state_mut()
-                .begin_event(event_code, WorldVector::ZERO, WorldVector::ZERO, 0.0);
+    Ok(())
+}
 
-            let _ = runtime.run_mission_script()?;
+/// Executes every event code for one bound mission AI script record.
+fn run_script_events(
+    bank: &Arc<AiScriptBank>,
+    script_id: i32,
+    ai_type: &str,
+    globals: &ScriptGlobals,
+) -> Result<(), GameplayError> {
+    let mut runtime = AiRuntime::new_runtime(
+        Arc::clone(bank),
+        script_id,
+        ai_type.to_owned(),
+        globals.clone(),
+    );
 
-            if let Some(error) = runtime.state_mut().failure.take() {
-                return Err(error);
-            }
-        }
+    for event_code in 0..24 {
+        runtime
+            .state_mut()
+            .begin_event(event_code, WorldVector::ZERO, WorldVector::ZERO, 0.0);
+
+        let _ = runtime.run_mission_script()?;
+        take_runtime_failure(&mut runtime)?;
+    }
+
+    Ok(())
+}
+
+/// Converts a pending runtime failure into a gameplay error.
+fn take_runtime_failure(runtime: &mut AiRuntime) -> Result<(), GameplayError> {
+    if let Some(error) = runtime.state_mut().core.failure.take() {
+        return Err(error);
     }
 
     Ok(())

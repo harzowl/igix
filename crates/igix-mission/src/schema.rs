@@ -56,35 +56,39 @@ pub enum FieldType {
     Rgb,
 
     /// Three-float vector (`Real32x3`).
-    #[field(width = 3)]
-    Real32x3,
+    #[field(name = "Real32x3", width = 3)]
+    RealSingleTriple,
 
     /// Nine-value orientation matrix (`Real32x9`).
-    #[field(width = 3)]
-    Real32x9,
+    #[field(name = "Real32x9", width = 3)]
+    RealSingleNineAxis,
 
     /// Three-double vector (`Real64x3`).
-    #[field(width = 3)]
-    Real64x3,
+    #[field(name = "Real64x3", width = 3)]
+    RealDoubleTriple,
 
     /// Script expression source string (`VarString`).
     VarString,
 
     /// Boolean stored as an eight-bit script flag (`bool8`).
     #[field(name = "bool8")]
-    Bool8,
+    BoolByte,
 
     /// Signed 16-bit integer (`Int16`).
-    Int16,
+    #[field(name = "Int16")]
+    IntHalfword,
 
     /// Signed 32-bit integer (`Int32`).
-    Int32,
+    #[field(name = "Int32")]
+    IntWord,
 
     /// 32-bit floating-point value (`Real32`).
-    Real32,
+    #[field(name = "Real32")]
+    RealSingle,
 
     /// 64-bit floating-point value (`Real64`).
-    Real64,
+    #[field(name = "Real64")]
+    RealDouble,
 
     /// Rotation angle serialized as an `Angle` field.
     Angle,
@@ -99,13 +103,16 @@ pub enum FieldType {
     Float,
 
     /// Fixed 16-character string (`String16`).
-    String16,
+    #[field(name = "String16")]
+    StringShort,
 
     /// Fixed 32-character string (`String32`).
-    String32,
+    #[field(name = "String32")]
+    StringMedium,
 
     /// Fixed 256-character string (`String256`).
-    String256,
+    #[field(name = "String256")]
+    StringLong,
 
     /// UI button or boolean control (`PushButton`).
     PushButton,
@@ -114,7 +121,8 @@ pub enum FieldType {
     DropDownCombo,
 
     /// Enumeration serialized as a 32-character string (`EnumString32`).
-    EnumString32,
+    #[field(name = "EnumString32")]
+    MediumStringEnum,
 }
 
 /// One generated schema field descriptor.
@@ -127,10 +135,28 @@ pub struct TaskFieldSpec {
     pub field_type: FieldType,
 }
 
+impl TaskFieldSpec {
+    /// Creates one generated schema field descriptor.
+    pub(crate) const fn new(name: &'static str, field_type: FieldType) -> Self {
+        Self { name, field_type }
+    }
+
+    /// Placeholder used to size generated static schema arrays.
+    pub(crate) const EMPTY: Self = Self::new("", FieldType::ObjectPos);
+}
+
 /// Static field schema implemented by one task record declaration.
 pub(crate) trait TaskSchema {
     /// Ordered declared fields owned by the record.
     const FIELDS: &'static [TaskFieldSpec];
+}
+
+/// Composable schema fragment read within one task record declaration.
+pub(crate) trait TaskFragment: TaskSchema + Sized {
+    /// Reads this fragment from the parent record's field reader.
+    fn extract_fragment(
+        reader: &mut crate::value::FieldReader<'_>,
+    ) -> Result<Self, crate::MissionError>;
 }
 
 /// Typed extractor implemented by one task record declaration.

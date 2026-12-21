@@ -141,7 +141,7 @@ pub enum TaskType {
     GlowTask,
 
     /// 3D sprite effect task.
-    #[task(family = Effect)]
+    #[task(name = "Sprite3D", family = Effect)]
     Sprite3D,
 
     /// Human AI controller task.
@@ -210,7 +210,7 @@ pub enum TaskType {
 
     /// T80 vehicle task.
     #[task(name = "T80", family = Vehicle)]
-    Tank80,
+    TankHeavy,
 
     /// APC vehicle task.
     #[task(name = "APC", family = Vehicle)]
@@ -425,20 +425,20 @@ pub enum TaskType {
     WeaponConfig,
 
     /// Real-valued weapon configuration tag task.
-    #[task(family = Configuration)]
-    TagItemReal32,
+    #[task(name = "TagItemReal32", family = Configuration)]
+    TagItemRealSingle,
 
     /// Short-string weapon configuration tag task.
-    #[task(family = Configuration)]
-    TagItemString16,
+    #[task(name = "TagItemString16", family = Configuration)]
+    TagItemStringShort,
 
     /// Long-string weapon configuration tag task.
-    #[task(family = Configuration)]
-    TagItemString256,
+    #[task(name = "TagItemString256", family = Configuration)]
+    TagItemStringLong,
 
     /// Integer weapon configuration tag task.
-    #[task(family = Configuration)]
-    TagItemInt32,
+    #[task(name = "TagItemInt32", family = Configuration)]
+    TagItemIntWord,
 
     /// Weapon attachment child task.
     #[task(family = Other)]
@@ -454,11 +454,11 @@ pub enum TaskType {
 
     /// M16A2 weapon attachment child task.
     #[task(name = "GunM16A2", family = Other)]
-    GunM16a2,
+    GunRifleCarbine,
 
     /// SPAS-12 weapon attachment child task.
     #[task(name = "GunSPAS12", family = Other)]
-    GunSpas12,
+    GunCombatShotgun,
 }
 
 /// Returns every recognized task type in declaration order.

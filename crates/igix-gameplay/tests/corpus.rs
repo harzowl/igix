@@ -5,22 +5,19 @@ use std::collections::BTreeSet;
 use igix_assets::DataRoot;
 use igix_core::MissionPath;
 use igix_gameplay::GameplaySession;
-use igix_gameplay::definitions::{
-    AnimTriggerDefinition, GameplayDefinitions, MovieSubtitleCatalog, PhysicsObjectDefinition,
-    load_mission_sound_definitions, load_player_profiles,
-};
+use igix_gameplay::definitions::GameplayDefinitions;
 use igix_gameplay::flow::MissionFlowRuntime;
 use igix_gameplay::mission::{GameplayTaskFamily, MissionGameplayData};
 use igix_gameplay::player::{CollisionWorld, PlayerInput, WorldVector};
-use igix_gameplay::systems::{
-    AiScriptEventType, verify_ai_script_file, verify_ai_scripts_with_globals,
-    verify_common_ai_scripts,
-};
-use igix_mission::{MagicObjectDefinition, ScriptTaskCatalog};
+use igix_gameplay::systems::AiScriptEventType;
 use igix_test_support::{CorpusFiles, corpus_root};
 
 mod support;
 
+use support::scripts::{
+    verify_common_ai_files, verify_config_and_task_scripts, verify_definition_scripts,
+    verify_mission_scripts,
+};
 use support::{script_flag, script_integer};
 
 #[test]
@@ -52,22 +49,22 @@ fn common_gameplay_definitions_match_measured_counts_and_overrides() {
     let glock = definitions
         .weapons
         .iter()
-        .find(|weapon| weapon.script_constant == "WEAPON_ID_GLOCK")
+        .find(|weapon| weapon.identity.script_constant == "WEAPON_ID_GLOCK")
         .expect("glock");
     let seed = definitions
         .weapon_seeds
         .iter()
-        .find(|weapon| weapon.script_constant == "WEAPON_ID_GLOCK")
+        .find(|weapon| weapon.identity.script_constant == "WEAPON_ID_GLOCK")
         .expect("glock seed");
 
-    assert_eq!(seed.damage_factor, 0.25);
-    assert_eq!(glock.damage_factor, 0.2);
-    assert!(glock.config_script.is_some());
+    assert_eq!(seed.identity.damage_factor, 0.25);
+    assert_eq!(glock.identity.damage_factor, 0.2);
+    assert!(glock.scripting.config_script.is_some());
     assert_eq!(
         definitions
             .weapons
             .iter()
-            .map(|weapon| weapon.extras.len())
+            .map(|weapon| weapon.presentation.extras.len())
             .sum::<usize>(),
         23
     );
@@ -80,17 +77,17 @@ fn assert_grenade_physics(definitions: &igix_gameplay::definitions::GameplayDefi
     let grenade = definitions
         .physics_objects
         .iter()
-        .find(|object| object.model == "135_01_1")
+        .find(|object| object.spec.model == "135_01_1")
         .expect("grenade physics definition");
 
     assert_eq!(
         (
-            grenade.primary_tuning,
-            grenade.secondary_tuning,
-            grenade.tertiary_tuning,
-            grenade.quaternary_tuning,
-            grenade.penultimate_tuning,
-            grenade.final_tuning,
+            grenade.spec.primary_tuning,
+            grenade.spec.secondary_tuning,
+            grenade.spec.tertiary_tuning,
+            grenade.spec.quaternary_tuning,
+            grenade.spec.penultimate_tuning,
+            grenade.spec.final_tuning,
         ),
         (0.3, 0.1, 0.1, 0.15, 3.0, 0.016)
     );
@@ -129,7 +126,7 @@ fn level1_mission_gameplay_projection_preserves_all_tasks() {
     let data = support::corpus_mission("location0/level1");
     let projected = MissionGameplayData::project(&data).expect("project gameplay");
 
-    assert_eq!(projected.tasks.len(), data.raw_tasks.len());
+    assert_eq!(projected.tasks.len(), data.world_state.raw_tasks.len());
     assert!(projected.tasks_in(GameplayTaskFamily::Trigger).count() > 0);
     assert!(projected.tasks_in(GameplayTaskFamily::Pickup).count() > 0);
     assert!(projected.tasks_in(GameplayTaskFamily::Effect).count() > 0);
@@ -164,6 +161,7 @@ fn level1_gameplay_session_builds_and_steps() {
         gameplay
             .ai_script_settings(0)
             .expect("first agent settings")
+            .view
             .view_length
             > 0.0
     );
@@ -254,138 +252,6 @@ fn all_location_missions_load_and_dispatch_ai_events() {
     }
 
     assert!(total_actions > 0, "all missions must queue AI actions");
-}
-
-fn definition_script_path(path: &str) -> bool {
-    path == "humanplayer/humanplayer.qvm"
-        || path == "material/material.qvm"
-        || path == "common/sounds/sounds.qvm"
-        || path == "weapons/weaponconfig.qvm"
-        || (path.starts_with("weapons/") && path.ends_with("/weapon.qvm"))
-        || (path.starts_with("ammo/") && path.ends_with("/ammo.qvm"))
-}
-
-fn verify_definition_scripts(root: &DataRoot, paths: &[String], handled: &mut BTreeSet<String>) {
-    let definitions = GameplayDefinitions::load(root).expect("load gameplay definitions");
-
-    assert_eq!(definitions.weapons.len(), 24);
-    PhysicsObjectDefinition::load_all(root).expect("load physics object definitions");
-    AnimTriggerDefinition::load_all(root).expect("load animation triggers");
-    verify_common_ai_scripts(root).expect("verify common AI profiles");
-
-    for path in paths {
-        if definition_script_path(path)
-            || path.starts_with("physicsobj/")
-            || path == "animtrigger/animtrigger.qvm"
-        {
-            handled.insert(path.clone());
-        }
-    }
-}
-
-fn verify_config_and_task_scripts(
-    root: &DataRoot,
-    paths: &[String],
-    handled: &mut BTreeSet<String>,
-) {
-    for path in paths {
-        if path == "config.qvm" || path.starts_with("language/") {
-            let catalog = load_player_profiles(root, path).expect("load config profile");
-            assert_eq!(catalog.profiles.len(), 1, "{path}");
-            handled.insert(path.clone());
-        } else if path.starts_with("magicobj/") {
-            MagicObjectDefinition::load_script(root, path).expect("load magic object script");
-            handled.insert(path.clone());
-        } else if path.starts_with("menusystem/") || path == "lod.qvm" {
-            ScriptTaskCatalog::builder()
-                .root(root)
-                .logical_path(path)
-                .build()
-                .expect("load task script");
-            handled.insert(path.clone());
-        } else if path.starts_with("screens/") {
-            let catalog = MovieSubtitleCatalog::builder()
-                .root(root)
-                .logical_path(path)
-                .build()
-                .expect("load movie subtitles");
-            assert!(!catalog.texts.is_empty(), "{path}");
-            handled.insert(path.clone());
-        }
-    }
-}
-
-fn verify_common_ai_files(root: &DataRoot, paths: &[String], handled: &mut BTreeSet<String>) {
-    for path in paths {
-        if !path.starts_with("common/ai/") {
-            continue;
-        }
-
-        if path == "common/ai/settings.qvm" {
-            ScriptTaskCatalog::builder()
-                .root(root)
-                .logical_path(path)
-                .build()
-                .expect("load AI settings task script");
-        } else {
-            verify_ai_script_file(root, path).expect("verify common AI script");
-        }
-
-        handled.insert(path.clone());
-    }
-}
-
-fn verify_mission_scripts(root: &DataRoot, paths: &[String], handled: &mut BTreeSet<String>) {
-    for level in 1..=14 {
-        let mission_rel = format!("location0/level{level}");
-        let mission_path = MissionPath::parse(&mission_rel).expect("mission path");
-        let mission = support::load_mission(root, &mission_path).unwrap_or_else(|error| {
-            panic!("{mission_rel}: {error}");
-        });
-        let prefix = format!("missions/{mission_rel}/");
-        let sound_path = format!("{}/sounds/sounds.qvm", mission.manifest.level_resource_path);
-        let sounds = load_mission_sound_definitions(root, &mission.manifest.level_resource_path)
-            .unwrap_or_else(|error| panic!("{mission_rel} sounds: {error}"));
-
-        if paths.contains(&sound_path) {
-            assert!(sounds.is_some(), "{sound_path}");
-            handled.insert(sound_path);
-        }
-
-        for required in ["mission.qvm", "objects.qvm", "terrain/terrain.qvm"] {
-            let path = format!("{prefix}{required}");
-
-            assert!(paths.contains(&path), "missing mission script {path}");
-            handled.insert(path);
-        }
-
-        let flow = MissionFlowRuntime::load(&mission).unwrap_or_else(|error| {
-            panic!("{mission_rel} flow: {error}");
-        });
-        verify_ai_scripts_with_globals(root, &mission_rel, &mission, flow.globals_handle())
-            .unwrap_or_else(|error| {
-                panic!("{mission_rel} AI: {error}");
-            });
-
-        let ai_prefix = format!("{prefix}ai/");
-
-        for path in paths {
-            if !path.starts_with(&ai_prefix) {
-                continue;
-            }
-
-            let stem = path
-                .strip_prefix(&ai_prefix)
-                .and_then(|rest| rest.strip_suffix(".qvm"))
-                .unwrap_or(path);
-
-            assert!(
-                stem.parse::<i32>().is_ok(),
-                "unexpected mission AI script path {path}"
-            );
-            handled.insert(path.clone());
-        }
-    }
 }
 
 #[test]

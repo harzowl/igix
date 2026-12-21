@@ -38,12 +38,6 @@ pub(crate) struct RenderCut<'a, 'b> {
     /// Snapped terrain discard hole placements.
     discards: &'a [TerrainDiscardPlacement],
 
-    /// Player spawn raw origin used for render-local cell bounds.
-    origin_raw: RawPosition,
-
-    /// Rounded absolute raw camera position driving LOD selection.
-    camera_raw: RawPosition,
-
     /// Scene grid size controlling the distance descent threshold.
     grid_size: i64,
 
@@ -52,6 +46,12 @@ pub(crate) struct RenderCut<'a, 'b> {
 
     /// Number of child evaluations performed so far.
     visits: usize,
+
+    /// Player spawn raw origin used for render-local cell bounds.
+    origin_raw: RawPosition,
+
+    /// Rounded absolute raw camera position driving LOD selection.
+    camera_raw: RawPosition,
 }
 
 impl<'a, 'b> RenderCut<'a, 'b> {
@@ -74,11 +74,11 @@ impl<'a, 'b> RenderCut<'a, 'b> {
             tree,
             blocks,
             discards,
-            origin_raw,
-            camera_raw,
             grid_size: i64::from(grid_size.max(1)),
             render_cells: Vec::new(),
             visits: 0,
+            origin_raw,
+            camera_raw,
         }
     }
 
@@ -186,13 +186,13 @@ impl<'a, 'b> RenderCut<'a, 'b> {
             level: frame.level,
             orientation: frame.orientation,
             active_mask: record.active_mask(),
-            center_raw: frame.center_raw,
-            center_local: geometry.center_local,
             half_extent: geometry.half_extent,
-            bounds: geometry.bounds,
             geometry_offset: Some(record.geometry_offset()),
             geometry_block_index: Some(geometry_block_index),
             leaf: record.active_mask() == 0,
+            center_raw: frame.center_raw,
+            center_local: geometry.center_local,
+            bounds: geometry.bounds,
         });
 
         Ok(())
@@ -359,7 +359,11 @@ mod tests {
             first_expected
         );
         assert_eq!(child_lod_level(14, &second, &camera), second_expected);
+        assert_elevated_camera_lod(second, second_expected);
+    }
 
+    /// Asserts elevated camera Z does not change horizontal LOD selection.
+    fn assert_elevated_camera_lod(second: WalkFrame, second_expected: i64) {
         let elevated_camera = RawPosition {
             x: 0.0,
             y: 0.0,

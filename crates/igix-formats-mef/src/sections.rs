@@ -225,10 +225,10 @@ fn parse_section_header<'a>(
     }
 
     let (lightmap_page, vertex_base, vertex_count) = match format {
-        MefFormat::Format0 | MefFormat::Format1 => {
+        MefFormat::FormatCompact | MefFormat::FormatDefault => {
             (None, read_u16_at(raw, 0x12), read_u16_at(raw, 0x14))
         }
-        MefFormat::Format3 => {
+        MefFormat::FormatExtended => {
             let page = read_u16_at(raw, 0x12);
             let page = (page != u16::MAX).then_some(page);
 

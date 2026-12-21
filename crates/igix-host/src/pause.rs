@@ -42,6 +42,10 @@ pub(crate) enum PauseMenuView {
     Controls,
 }
 
+mod controls;
+
+use controls::{apply_action, apply_escape, back_key_pressed, is_submenu};
+
 impl PauseMenuView {
     /// Returns the header caption shown above the divider.
     #[must_use]
@@ -331,18 +335,8 @@ pub(crate) fn handle_pause_input(
         return;
     }
 
-    let escape = resources.keys.just_pressed(KeyCode::Escape);
-
-    if escape {
-        if gameplay.session.cutscene_active() {
-            return;
-        }
-
-        if !gameplay.pause.is_open() && !gameplay.session.menu_enabled() {
-            return;
-        }
-
-        apply_escape(gameplay, &mut state, &mut cursor);
+    if resources.keys.just_pressed(KeyCode::Escape) {
+        handle_pause_escape(gameplay, &mut state, &mut cursor);
 
         return;
     }
@@ -358,132 +352,26 @@ pub(crate) fn handle_pause_input(
         return;
     }
 
-    let action = navigate_and_activate(gameplay, &resources.keys, &resources.buttons, &rows);
+    let action =
+        PauseAction::navigate_and_activate(gameplay, &resources.keys, &resources.buttons, &rows);
 
     apply_action(gameplay, &mut state, action, &mut app_exit);
     sync_pause_cursor(&mut cursor, &state);
 }
 
-/// Opens or backs out of the pause menu in response to Esc.
-fn apply_escape(
+/// Applies the pause escape action unless a cutscene or locked menu blocks it.
+fn handle_pause_escape(
     gameplay: &mut ViewerGameplay,
     state: &mut ViewerState,
     cursor: &mut CursorOptions,
 ) {
-    if gameplay.pause.is_open() {
-        if gameplay.pause.back() {
-            resume_after_menu(gameplay, state);
-        }
-    } else if state.input.captured() {
-        state.input.release_capture();
-        gameplay.pause.open();
-        gameplay.session.set_paused(true);
+    if gameplay.session.cutscene_active() {
+        return;
     }
 
-    sync_pause_cursor(cursor, state);
-}
-
-/// Reports whether the active screen is a nested submenu.
-fn is_submenu(view: Option<PauseMenuView>) -> bool {
-    matches!(view, Some(PauseMenuView::Sound | PauseMenuView::Controls))
-}
-
-/// Applies navigation keys and pointer activation to the open menu.
-fn navigate_and_activate(
-    gameplay: &mut ViewerGameplay,
-    keys: &ButtonInput<KeyCode>,
-    buttons: &ButtonInput<MouseButton>,
-    rows: &Query<PauseRowCursorQuery>,
-) -> PauseAction {
-    apply_keyboard_navigation(&mut gameplay.pause, keys);
-
-    let pointer_pressed = apply_pointer_rows(&mut gameplay.pause, buttons, rows);
-    let activate = keys.just_pressed(KeyCode::Enter)
-        || keys.just_pressed(KeyCode::Space)
-        || keys.just_pressed(KeyCode::NumpadEnter)
-        || pointer_pressed;
-
-    if !activate {
-        return PauseAction::None;
+    if !gameplay.pause.is_open() && !gameplay.session.menu_enabled() {
+        return;
     }
 
-    gameplay.pause.activate()
-}
-
-/// Executes a menu command against the gameplay session and viewer state.
-fn apply_action(
-    gameplay: &mut ViewerGameplay,
-    state: &mut ViewerState,
-    action: PauseAction,
-    app_exit: &mut MessageWriter<AppExit>,
-) {
-    match action {
-        PauseAction::None => {}
-        PauseAction::Resume => resume_after_menu(gameplay, state),
-        PauseAction::Restart => restart_after_menu(gameplay, state),
-        PauseAction::Quit => {
-            gameplay.session.set_paused(false);
-            app_exit.write(AppExit::Success);
-        }
-    }
-}
-
-/// Reports whether a navigation key requests returning to the parent menu.
-fn back_key_pressed(keys: &ButtonInput<KeyCode>) -> bool {
-    keys.just_pressed(KeyCode::ArrowLeft) || keys.just_pressed(KeyCode::Backspace)
-}
-
-/// Applies vertical navigation keys to the active menu screen.
-fn apply_keyboard_navigation(pause: &mut PauseMenuState, keys: &ButtonInput<KeyCode>) {
-    let up = keys.just_pressed(KeyCode::ArrowUp)
-        || keys.just_pressed(KeyCode::KeyW)
-        || keys.just_pressed(KeyCode::Numpad8);
-    let down = keys.just_pressed(KeyCode::ArrowDown)
-        || keys.just_pressed(KeyCode::KeyS)
-        || keys.just_pressed(KeyCode::Numpad2);
-
-    if up {
-        pause.step(-1);
-    }
-
-    if down {
-        pause.step(1);
-    }
-}
-
-/// Applies hover selection and pressed activation from UI row interactions.
-fn apply_pointer_rows(
-    pause: &mut PauseMenuState,
-    buttons: &ButtonInput<MouseButton>,
-    rows: &Query<PauseRowCursorQuery>,
-) -> bool {
-    let clicked = buttons.just_pressed(MouseButton::Left);
-
-    for item in rows {
-        if !item.cursor.cursor_over() {
-            continue;
-        }
-
-        pause.select(item.row.index);
-
-        if clicked {
-            return true;
-        }
-    }
-
-    false
-}
-
-/// Resumes gameplay and recaptures the pointer after the menu closes.
-fn resume_after_menu(gameplay: &mut ViewerGameplay, state: &mut ViewerState) {
-    gameplay.free_fly = false;
-    gameplay.session.set_paused(false);
-    state.input.resume_capture();
-    gameplay.refresh_status();
-}
-
-/// Restarts the mission through the existing retry path and resumes play.
-fn restart_after_menu(gameplay: &mut ViewerGameplay, state: &mut ViewerState) {
-    gameplay.session.retry();
-    resume_after_menu(gameplay, state);
+    apply_escape(gameplay, state, cursor);
 }

@@ -8,6 +8,7 @@ mod ai_graph;
 mod effects;
 mod environment;
 mod extraction;
+mod extraction_environment;
 mod failures;
 mod loader;
 mod motion;

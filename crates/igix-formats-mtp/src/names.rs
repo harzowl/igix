@@ -106,7 +106,7 @@ fn read_terminated_name(
 
     let raw = &remainder[..terminator];
     let name = std::str::from_utf8(raw)
-        .map_err(|_| MtpError::new(MtpErrorKind::InvalidUtf8, base + position))?;
+        .map_err(|_| MtpError::new(MtpErrorKind::InvalidUtfEncoding, base + position))?;
 
     Ok(TerminatedName {
         name,

@@ -2,8 +2,8 @@
 
 use igix_formats_ilff::ResourceArchive;
 use igix_formats_loop::{
-    LegacyTexture, LoopTexture, SpriteContainer, TerrainAtlas, Texture11, TextureData,
-    TextureFormat,
+    LegacyTexture, LoopTexture, SpriteContainer, TerrainAtlas, TextureData, TextureDataView,
+    TextureFormat, TextureModern,
 };
 use igix_test_support::{CorpusFiles, corpus_read};
 
@@ -32,7 +32,7 @@ fn check_terrain(atlas: &TerrainAtlas<'_>, label: &str) {
     assert!(!atlas.trailer().is_empty(), "{label}");
 }
 
-fn check_texture(texture: &Texture11<'_>, label: &str) {
+fn check_texture(texture: &TextureModern<'_>, label: &str) {
     check_image(texture.data(), label);
 }
 
@@ -43,7 +43,7 @@ fn parse_atlas(bytes: &[u8]) -> TerrainAtlas<'_> {
     }
 }
 
-fn parse_v11(bytes: &[u8]) -> Texture11<'_> {
+fn parse_v11(bytes: &[u8]) -> TextureModern<'_> {
     match LoopTexture::parse(bytes).expect("parse v11 texture") {
         LoopTexture::Texture { texture } => texture,
         _ => panic!("expected v11 texture"),
@@ -106,7 +106,7 @@ fn level1_terrain_and_sky_layers_match_measured_shape() {
     .expect("read sky layer 1");
     let sky_one = parse_v11(&sky_one_bytes);
 
-    assert_eq!(sky_one.data().format(), TextureFormat::Argb8888);
+    assert_eq!(sky_one.data().format(), TextureFormat::ArgbOpaque);
     assert_eq!(sky_one.data().pixels().len(), 16_384);
 
     let sky_two_bytes = std::fs::read(
@@ -144,15 +144,15 @@ fn common_sprite_archive_matches_measured_frames_and_formats() {
     assert_eq!(entries.len(), 16);
 
     let expected = [
-        ("smoke1.spr", 1, 128, 128, TextureFormat::Argb8888),
+        ("smoke1.spr", 1, 128, 128, TextureFormat::ArgbOpaque),
         ("smoke2.spr", 1, 128, 128, TextureFormat::Rgb555),
         ("fireball.spr", 1, 32, 32, TextureFormat::Rgb555),
-        ("blood1.spr", 7, 32, 32, TextureFormat::Argb8888),
-        ("blood2.spr", 1, 8, 8, TextureFormat::Argb8888),
-        ("concrete1.spr", 1, 8, 8, TextureFormat::Argb8888),
-        ("concrete2.spr", 1, 8, 8, TextureFormat::Argb8888),
-        ("alarmlight.spr", 1, 16, 16, TextureFormat::Argb8888),
-        ("filter_linje.spr", 1, 1, 16, TextureFormat::Argb8888),
+        ("blood1.spr", 7, 32, 32, TextureFormat::ArgbOpaque),
+        ("blood2.spr", 1, 8, 8, TextureFormat::ArgbOpaque),
+        ("concrete1.spr", 1, 8, 8, TextureFormat::ArgbOpaque),
+        ("concrete2.spr", 1, 8, 8, TextureFormat::ArgbOpaque),
+        ("alarmlight.spr", 1, 16, 16, TextureFormat::ArgbOpaque),
+        ("filter_linje.spr", 1, 1, 16, TextureFormat::ArgbOpaque),
     ];
 
     for entry in entries {

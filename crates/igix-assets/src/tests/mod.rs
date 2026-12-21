@@ -16,9 +16,8 @@ fn archive(entries: &[(&str, &[u8])]) -> Vec<u8> {
     build_ilff_archive(&tagged)
 }
 
-#[test]
-fn data_root_requires_directory_and_missions_and_validates_lookup_paths() {
-    let temp = tempdir().expect("temp dir");
+/// Validates root directory rejection cases and creates a root with an empty missions directory.
+fn prepare_validated_root(temp: &tempfile::TempDir) -> std::path::PathBuf {
     let missing = temp.path().join("missing-root");
 
     assert_eq!(
@@ -46,6 +45,13 @@ fn data_root_requires_directory_and_missions_and_validates_lookup_paths() {
 
     fs::create_dir(root_path.join("missions")).expect("create missions");
 
+    root_path
+}
+
+#[test]
+fn data_root_requires_directory_and_missions_and_validates_lookup_paths() {
+    let temp = tempdir().expect("temp dir");
+    let root_path = prepare_validated_root(&temp);
     let root = DataRoot::open(&root_path).expect("valid root");
 
     assert_eq!(root.path(), root_path.as_path());
@@ -131,21 +137,8 @@ fn resource_store_mounts_first_wins_case_insensitive_with_basenames() {
     );
 }
 
-#[test]
-fn resource_store_reads_loose_files_and_reports_misses() {
-    let (temp, mut store) = store_with_two_archives();
-
-    assert_eq!(
-        store.read("missions/loose.bin").expect("loose").as_ref(),
-        b"loose"
-    );
-    assert_eq!(
-        store
-            .read("LOCAL:models/missing.mef")
-            .expect_err("missing archive")
-            .kind(),
-        AssetErrorKind::MissingResource
-    );
+/// Checks optional loose reads and path validation for the mounted store.
+fn assert_optional_loose_paths(store: &ResourceStore) {
     assert_eq!(
         store
             .read_loose_optional("missions/loose.bin")
@@ -167,6 +160,24 @@ fn resource_store_reads_loose_files_and_reports_misses() {
             .kind(),
         AssetErrorKind::InvalidLogicalPath
     );
+}
+
+#[test]
+fn resource_store_reads_loose_files_and_reports_misses() {
+    let (temp, mut store) = store_with_two_archives();
+
+    assert_eq!(
+        store.read("missions/loose.bin").expect("loose").as_ref(),
+        b"loose"
+    );
+    assert_eq!(
+        store
+            .read("LOCAL:models/missing.mef")
+            .expect_err("missing archive")
+            .kind(),
+        AssetErrorKind::MissingResource
+    );
+    assert_optional_loose_paths(&store);
     assert_eq!(
         store
             .read_archive("LOCAL:models/missing.mef")

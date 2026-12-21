@@ -79,33 +79,33 @@ fn config_calls() -> Vec<ScriptCall> {
 }
 
 fn assert_config_profile(profile: &crate::definitions::PlayerProfile) {
-    assert_eq!(profile.name, "Joe");
-    assert_eq!(profile.active_mission, 3);
-    assert_eq!(profile.remaps.len(), 1);
-    assert_eq!(profile.remaps[0].action, "MoveLeft");
-    assert_eq!(profile.remaps[0].device, "KEYBOARD");
-    assert_eq!(profile.remaps[0].key, "KEY_LEFT");
-    assert_eq!(profile.mouse_invert, 1);
-    assert!((profile.mouse_sensitivity - 0.5).abs() < 1.0e-6);
+    assert_eq!(profile.player_core.name, "Joe");
+    assert_eq!(profile.player_core.active_mission, 3);
+    assert_eq!(profile.player_core.remaps.len(), 1);
+    assert_eq!(profile.player_core.remaps[0].action, "MoveLeft");
+    assert_eq!(profile.player_core.remaps[0].device, "KEYBOARD");
+    assert_eq!(profile.player_core.remaps[0].key, "KEY_LEFT");
+    assert_eq!(profile.player_mouse.mouse_invert, 1);
+    assert!((profile.player_mouse.mouse_sensitivity - 0.5).abs() < 1.0e-6);
     assert_eq!(
         (
-            profile.display_width,
-            profile.display_height,
-            profile.display_bpp
+            profile.player_display.display_width,
+            profile.player_display.display_height,
+            profile.player_display.display_bpp
         ),
         (800, 600, 32)
     );
-    assert_eq!(profile.graphics_device, "Device");
-    assert_eq!(profile.performance, 4);
-    assert_eq!(profile.language, "FRENCH");
-    assert_eq!(profile.difficulty, "GD_3");
-    assert!(!profile.blood_enabled);
-    assert!(profile.speech_enabled);
-    assert!((profile.speech_volume - 0.5).abs() < 1.0e-6);
-    assert!(!profile.music_enabled);
-    assert!((profile.music_volume - 0.25).abs() < 1.0e-6);
-    assert!(profile.fx_enabled);
-    assert!((profile.fx_volume - 0.75).abs() < 1.0e-6);
+    assert_eq!(profile.player_core.graphics_device, "Device");
+    assert_eq!(profile.player_core.performance, 4);
+    assert_eq!(profile.player_core.language, "FRENCH");
+    assert_eq!(profile.player_core.difficulty, "GD_3");
+    assert!(!profile.player_core.blood_enabled);
+    assert!(profile.player_speech.speech_enabled);
+    assert!((profile.player_speech.speech_volume - 0.5).abs() < 1.0e-6);
+    assert!(!profile.player_music.music_enabled);
+    assert!((profile.player_music.music_volume - 0.25).abs() < 1.0e-6);
+    assert!(profile.player_fx.fx_enabled);
+    assert!((profile.player_fx.fx_volume - 0.75).abs() < 1.0e-6);
 }
 
 #[test]
@@ -114,7 +114,7 @@ fn config_script_builds_player_profile_and_options() {
 
     run_calls(&mut runtime, "config.qvm", &config_calls()).expect("config profile");
 
-    let catalog = std::mem::take(&mut runtime.state_mut().profiles);
+    let catalog = std::mem::take(&mut runtime.state_mut().core_state.profiles);
 
     assert_eq!(catalog.active_index, 0);
     assert_eq!(catalog.content_control_password, "secret");
@@ -129,22 +129,22 @@ fn assert_physics_object(object: &crate::definitions::PhysicsObjectDefinition) {
             name: "TASKTYPE_CAR".to_owned()
         }
     );
-    assert_eq!(object.variant, 0);
+    assert_eq!(object.spec.variant, 0);
     assert_eq!(
         (
-            object.primary_tuning,
-            object.secondary_tuning,
-            object.tertiary_tuning,
-            object.quaternary_tuning
+            object.spec.primary_tuning,
+            object.spec.secondary_tuning,
+            object.spec.tertiary_tuning,
+            object.spec.quaternary_tuning
         ),
         (1.0, 2.0, 3.0, 4.0)
     );
-    assert_eq!(object.name, "Limo");
-    assert_eq!(object.description, "Long limousine");
-    assert_eq!(object.model, "616_01_1");
-    assert_eq!(object.bones.len(), 1);
+    assert_eq!(object.spec.name, "Limo");
+    assert_eq!(object.spec.description, "Long limousine");
+    assert_eq!(object.spec.model, "616_01_1");
+    assert_eq!(object.spec.bones.len(), 1);
     assert_eq!(
-        object.bones[0],
+        object.spec.bones[0],
         crate::definitions::PhysicsBone {
             kind: 4,
             attachment: 0,
@@ -155,10 +155,10 @@ fn assert_physics_object(object: &crate::definitions::PhysicsObjectDefinition) {
         }
     );
     assert_eq!(
-        (object.penultimate_tuning, object.final_tuning),
+        (object.spec.penultimate_tuning, object.spec.final_tuning),
         (4.5, 0.25)
     );
-    assert_eq!(object.payload.len(), 2);
+    assert_eq!(object.spec.payload.len(), 2);
 }
 
 #[test]
@@ -171,7 +171,7 @@ fn physics_object_callbacks_parse_bones_and_reject_duplicates() {
 
     run_calls(&mut runtime, "physicsobj/cars/Limo/car.qvm", &[valid]).expect("physics definition");
 
-    let objects = runtime.state().physics_objects.clone();
+    let objects = runtime.state().core_state.physics_objects.clone();
 
     assert_eq!(objects.len(), 1);
     assert_physics_object(&objects[0]);
@@ -205,7 +205,7 @@ fn animation_trigger_callbacks_preserve_event_and_payload() {
     )
     .expect("animation trigger");
 
-    let triggers = std::mem::take(&mut runtime.state_mut().anim_triggers);
+    let triggers = std::mem::take(&mut runtime.state_mut().presentation_state.anim_triggers);
 
     assert_eq!(triggers.len(), 1);
     assert_eq!(triggers[0].trigger_id, 7);
@@ -235,7 +235,7 @@ fn movie_subtitle_callbacks_parse_fonts_and_text_descriptors() {
     )
     .expect("subtitle script");
 
-    let catalog = std::mem::take(&mut runtime.state_mut().subtitles);
+    let catalog = std::mem::take(&mut runtime.state_mut().presentation_state.subtitles);
 
     assert_eq!(catalog.fonts.len(), 1);
     assert_eq!(catalog.fonts[0].slot, 1);

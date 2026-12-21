@@ -22,86 +22,10 @@ use crate::weather_effects::{
     WeatherBatch, WeatherCamera, WeatherProbeBand, WeatherTracelineProbeRaw, weather_cell_pitch,
 };
 
-/// Builds one sprite frame rectangle normalized on a two-frame atlas.
-fn sample_frame() -> EffectSpriteFrameScene {
-    EffectSpriteFrameScene {
-        min_u: 0.25,
-        min_v: 0.0,
-        max_u: 0.5,
-        max_v: 0.5,
-        width: 32,
-        height: 16,
-    }
-}
+mod helpers;
 
-/// Builds one authored weather state for host geometry tests.
-pub(super) fn sample_weather(is_rain: bool) -> WeatherState {
-    WeatherState {
-        task_id: 7,
-        is_rain,
-        traceline_start: 50.0,
-        traceline_end: 20.0,
-        rain_alpha: 0.3125,
-        fade: 0.5,
-        active: true,
-    }
-}
-
-/// Builds the identity camera used by viewport weather tests.
-pub(super) fn sample_camera() -> WeatherCamera {
-    WeatherCamera {
-        position: Vec3::new(1.0, 2.0, 3.0),
-        forward: Vec3::NEG_Z,
-        right: Vec3::X,
-        up: Vec3::Y,
-        aspect: 16.0 / 9.0,
-        tan_half_fov_y: 0.75,
-    }
-}
-
-/// Builds one minimal sprite descriptor used by ordering tests.
-fn sprite_descriptor(x: f64) -> EffectDescriptor {
-    EffectDescriptor::Sprite {
-        position: WorldVector::new(x, 0.0, 0.0),
-        sprite: EffectSprite::Smoke1,
-        frame: 0,
-        size: 1.0,
-        base_size: 1.0,
-        size_delta: 0.0,
-        age_ticks: 0,
-        life_ticks: 30,
-        rotation: 0.0,
-        colour: ColorRgb::WHITE,
-        fade_mode: SmokeFadeMode::Alpha,
-        alpha: 1.0,
-    }
-}
-
-/// Computes one weather quad centre from its four vertices.
-pub(super) fn quad_centre(batch: &crate::weather_effects::WeatherBatch, particle: usize) -> Vec3 {
-    let start = particle * 4;
-
-    (batch.positions[start]
-        + batch.positions[start + 1]
-        + batch.positions[start + 2]
-        + batch.positions[start + 3])
-        / 4.0
-}
-
-/// Counts distinct horizontal grid cells across slab placements.
-pub(super) fn unique_weather_cells(
-    cells: &[crate::weather_effects::WeatherCellPlacement],
-) -> usize {
-    let mut keys: Vec<(i32, i32)> = cells
-        .iter()
-        .map(|cell| (cell.grid_x, cell.grid_z))
-        .collect();
-
-    keys.sort_unstable();
-    keys.dedup();
-
-    keys.len()
-}
+pub(crate) use helpers::{quad_centre, sample_camera, sample_weather, unique_weather_cells};
+use helpers::{sample_frame, sprite_descriptor};
 
 #[test]
 fn effect_policies_encode_depth_cull_blend_and_emission_order_rules() {
@@ -319,6 +243,16 @@ fn weather_geometry_follows_fade_camera_volume_alpha_and_snow_selection() {
     assert!(approx(rain.weather_opacity(), 0.15625));
 
     let rain_batch = WeatherBatch::flat(&rain, &camera, 0.0).expect("rain batch");
+
+    assert_rain_geometry(&rain_batch, &rain);
+
+    let snow_batch = WeatherBatch::flat(&snow, &camera, 0.0).expect("snow batch");
+
+    assert_snow_geometry(&snow_batch, &snow, rain_batch.cells.len());
+}
+
+/// Asserts rain cell counts, buffers and line geometry for the sample camera.
+fn assert_rain_geometry(rain_batch: &WeatherBatch, rain: &WeatherState) {
     let visible_cells = unique_weather_cells(&rain_batch.cells);
 
     assert!(!rain_batch.uses_snow_texture);
@@ -341,18 +275,19 @@ fn weather_geometry_follows_fade_camera_volume_alpha_and_snow_selection() {
     let line_length = (rain_batch.positions[2].y - rain_batch.positions[0].y).abs();
     let pitch = weather_cell_pitch();
 
-    assert!(approx(line_length, 0.5 * rain.fade));
+    assert!(approx(line_length, 0.5 * rain.overlay.fade));
 
     for position in &rain_batch.positions {
         assert!(position.x.abs() <= pitch * 0.5 + 0.006 + 1.0e-4);
         assert!(position.z.abs() <= pitch * 0.5 + 1.0e-4);
         assert!(position.y >= 0.0 && position.y <= 6.5);
     }
+}
 
-    let snow_batch = WeatherBatch::flat(&snow, &camera, 0.0).expect("snow batch");
-
+/// Asserts snow cell reuse, buffers and card span for the sample camera.
+fn assert_snow_geometry(snow_batch: &WeatherBatch, snow: &WeatherState, rain_cell_count: usize) {
     assert!(snow_batch.uses_snow_texture);
-    assert_eq!(snow_batch.cells.len(), rain_batch.cells.len());
+    assert_eq!(snow_batch.cells.len(), rain_cell_count);
     assert_eq!(snow_batch.positions.len(), 80 * 4);
     assert!(
         snow_batch
@@ -365,7 +300,7 @@ fn weather_geometry_follows_fade_camera_volume_alpha_and_snow_selection() {
 
     let snow_span = (snow_batch.positions[1] - snow_batch.positions[0]).length();
 
-    assert!(approx(snow_span, 0.04 * snow.fade));
+    assert!(approx(snow_span, 0.04 * snow.overlay.fade));
 }
 
 #[test]
@@ -373,8 +308,8 @@ fn weather_geometry_moves_with_time_and_stops_at_zero_fade() {
     let camera = sample_camera();
     let mut state = sample_weather(true);
 
-    state.rain_alpha = 0.5;
-    state.fade = 1.0;
+    state.overlay.rain_alpha = 0.5;
+    state.overlay.fade = 1.0;
 
     let start = WeatherBatch::flat(&state, &camera, 0.0).expect("start batch");
     let later = WeatherBatch::flat(&state, &camera, 0.5).expect("later batch");
@@ -383,7 +318,7 @@ fn weather_geometry_moves_with_time_and_stops_at_zero_fade() {
     assert_eq!(start.cells, later.cells);
     assert!(approx(start.colours[2].w, 0.5));
 
-    state.fade = 0.0;
+    state.overlay.fade = 0.0;
 
     assert!(WeatherBatch::flat(&state, &camera, 0.0).is_none());
 }
@@ -399,10 +334,10 @@ fn weather_camera_world_point_uses_camera_basis_and_metre_offsets() {
 
     let built = WeatherCamera::from_transform(&Transform::IDENTITY);
 
-    assert_eq!(built.position, Vec3::ZERO);
-    assert_eq!(built.forward, Vec3::NEG_Z);
-    assert_eq!(built.right, Vec3::X);
-    assert_eq!(built.up, Vec3::Y);
+    assert_eq!(built.snapshot.position, Vec3::ZERO);
+    assert_eq!(built.snapshot.forward, Vec3::NEG_Z);
+    assert_eq!(built.snapshot.right, Vec3::X);
+    assert_eq!(built.snapshot.up, Vec3::Y);
 }
 
 #[test]

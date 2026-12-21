@@ -140,37 +140,56 @@ fn extracts_character_vehicle_holder_and_train_families() {
     ])
     .expect("dynamic model family extraction");
 
-    assert_eq!(data.static_models.len(), 6);
-    assert_eq!(data.static_models[0].kind, StaticModelKind::HumanSoldier);
-    assert_eq!(data.static_models[0].orientation.third, 1.25);
+    assert_eq!(data.model_state.static_models.len(), 6);
+    assert_character_models(&data);
+    assert_vehicle_models(&data);
+    assert_train_parameters(&data);
+}
+
+/// Asserts extracted human-soldier kinds, orientation and rig binding.
+fn assert_character_models(data: &crate::MissionData) {
+    let models = &data.model_state.static_models;
+
+    assert_eq!(models[0].kind, StaticModelKind::HumanSoldier);
+    assert_eq!(models[0].orientation.third, 1.25);
     assert_eq!(
-        data.static_models[0].rig,
+        models[0].rig,
         Some(CharacterRig {
             skeleton_id: 1,
             stand_animation: 2,
             team: 1,
         })
     );
-    assert_eq!(
-        data.static_models[1].kind,
-        StaticModelKind::HumanSoldierFemale
-    );
-    assert_eq!(data.static_models[2].kind, StaticModelKind::HumanSoldierRpg);
-    assert_eq!(data.static_models[3].kind, StaticModelKind::Car);
-    assert_eq!(data.static_models[3].model, "622_01_1");
-    assert_eq!(data.static_models[3].orientation.third, 0.5);
-    assert_eq!(data.static_models[3].rig, None);
-    assert_eq!(data.static_models[4].kind, StaticModelKind::Heli);
-    assert_eq!(data.static_models[5].kind, StaticModelKind::Plane);
-    assert_eq!(data.trains.len(), 1);
-    assert_eq!(data.trains[0].track_position, 12.5);
-    assert_eq!(data.trains[0].original_thrust, 0.5);
-    assert_eq!(data.trains[0].railroad_task_id, 1500);
-    assert_eq!(data.trains[0].model, "609_01_1");
-    assert_eq!(data.trains[0].thrust_step, 0.05);
-    assert_eq!(data.trains[0].max_speed, 200.0);
-    assert_eq!(data.trains[0].displacement_x, 0.25);
-    assert_eq!(data.trains[0].displacement_y, 0.5);
+    assert_eq!(models[1].kind, StaticModelKind::HumanSoldierFemale);
+    assert_eq!(models[2].kind, StaticModelKind::HumanSoldierRpg);
+}
+
+/// Asserts extracted car, helicopter and plane placement fields.
+fn assert_vehicle_models(data: &crate::MissionData) {
+    let models = &data.model_state.static_models;
+
+    assert_eq!(models[3].kind, StaticModelKind::Car);
+    assert_eq!(models[3].model, "622_01_1");
+    assert_eq!(models[3].orientation.third, 0.5);
+    assert_eq!(models[3].rig, None);
+    assert_eq!(models[4].kind, StaticModelKind::Heli);
+    assert_eq!(models[5].kind, StaticModelKind::Plane);
+}
+
+/// Asserts extracted train consist parameter fields.
+fn assert_train_parameters(data: &crate::MissionData) {
+    assert_eq!(data.model_state.trains.len(), 1);
+
+    let parameters = &data.model_state.trains[0].parameters;
+
+    assert_eq!(parameters.track_position, 12.5);
+    assert_eq!(parameters.original_thrust, 0.5);
+    assert_eq!(parameters.railroad_task_id, 1500);
+    assert_eq!(parameters.model, "609_01_1");
+    assert_eq!(parameters.thrust_step, 0.05);
+    assert_eq!(parameters.max_speed, 200.0);
+    assert_eq!(parameters.displacement_x, 0.25);
+    assert_eq!(parameters.displacement_y, 0.5);
 }
 
 #[test]
@@ -178,11 +197,14 @@ fn extracts_spline_objects_and_waypoints_in_task_order() {
     let data =
         extract_with(vec![waypoint_call(), spline_object_call()]).expect("spline extraction");
 
-    assert_eq!(data.spline_objects.len(), 1);
-    assert!(data.spline_objects[0].linear_segments);
-    assert_eq!(data.spline_objects[0].matrices_per_segment, 20);
-    assert_eq!(data.spline_waypoints.len(), 1);
-    assert_eq!(data.spline_waypoints[0].position.x, 100.0);
-    assert_eq!(data.spline_waypoints[0].segment_model, "320_02_1");
-    assert_eq!(data.spline_waypoints[0].sample_count, 20);
+    assert_eq!(data.effect_state.spline_objects.len(), 1);
+    assert!(data.effect_state.spline_objects[0].linear_segments);
+    assert_eq!(data.effect_state.spline_objects[0].matrices_per_segment, 20);
+    assert_eq!(data.effect_state.spline_waypoints.len(), 1);
+    assert_eq!(data.effect_state.spline_waypoints[0].position.x, 100.0);
+    assert_eq!(
+        data.effect_state.spline_waypoints[0].segment_model,
+        "320_02_1"
+    );
+    assert_eq!(data.effect_state.spline_waypoints[0].sample_count, 20);
 }

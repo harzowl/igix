@@ -75,6 +75,7 @@ impl SubtitleDefinitionBindings for DefinitionRuntime {
 
             runtime
                 .state_mut()
+                .presentation_state
                 .subtitles
                 .fonts
                 .push(MovieSubtitleFont { slot, path });
@@ -95,17 +96,22 @@ impl SubtitleDefinitionBindings for DefinitionRuntime {
             let blue = arg_float(values, 6, &call.script, call.pc, "subtitle.blue")?;
             let centered = arg_bool(values, 7, &call.script, call.pc, "subtitle.centered")?;
 
-            runtime.state_mut().subtitles.texts.push(MovieSubtitleText {
-                font_slot,
-                text,
-                x,
-                y,
-                red,
-                green,
-                blue,
-                centered,
-                arguments: values.to_vec(),
-            });
+            runtime
+                .state_mut()
+                .presentation_state
+                .subtitles
+                .texts
+                .push(MovieSubtitleText {
+                    font_slot,
+                    text,
+                    x,
+                    y,
+                    red,
+                    green,
+                    blue,
+                    centered,
+                    arguments: values.to_vec(),
+                });
 
             Ok(Value::int(14))
         })
@@ -118,7 +124,7 @@ impl MovieSubtitleCatalog {
     #[builder(start_fn = builder, finish_fn = build)]
     pub fn load(root: &DataRoot, logical_path: &str) -> Result<Self, GameplayError> {
         load_definition_file(root, logical_path, |state| {
-            std::mem::take(&mut state.subtitles)
+            std::mem::take(&mut state.presentation_state.subtitles)
         })
     }
 }

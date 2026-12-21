@@ -42,7 +42,7 @@ pub enum MtpErrorKind {
     EmptyName,
 
     /// A counted name is not valid UTF-8.
-    InvalidUtf8,
+    InvalidUtfEncoding,
 
     /// Bytes after the counted names are nonzero garbage rather than zero padding.
     InvalidListPadding,
@@ -84,7 +84,7 @@ impl fmt::Display for MtpErrorKind {
             Self::InvalidListHeader => "invalid count-prefixed MTP payload",
             Self::MissingTerminator => "name has no NUL terminator",
             Self::EmptyName => "empty name entry",
-            Self::InvalidUtf8 => "name is not valid UTF-8",
+            Self::InvalidUtfEncoding => "name is not valid UTF-8",
             Self::InvalidListPadding => "nonzero bytes after counted names",
             Self::InvalidVnamTable => "invalid VNAM offset table",
             Self::InvalidInstance => "invalid INST record",

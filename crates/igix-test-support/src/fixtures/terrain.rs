@@ -1,6 +1,6 @@
 //! Synthetic terrain control, geometry, grid and lightmap builders.
 
-use super::put32;
+use super::put_word;
 
 /// Builds a minimal camera-centred terrain control chain ending at depth seven.
 #[must_use]
@@ -64,7 +64,7 @@ pub fn build_terrain_geometry() -> Vec<u8> {
 pub fn build_bitmap_grid() -> Vec<u8> {
     let mut raw = vec![0_u8; 0xc00];
 
-    put32(&mut raw, 2 * 12 + 8, 32);
+    put_word(&mut raw, 2 * 12 + 8, 32);
     raw.extend_from_slice(&[0xff; 128]);
 
     raw
@@ -75,7 +75,7 @@ pub fn build_bitmap_grid() -> Vec<u8> {
 pub fn build_height_grid() -> Vec<u8> {
     let mut raw = vec![0_u8; 0xc00];
 
-    put32(&mut raw, 8, 32);
+    put_word(&mut raw, 8, 32);
     raw.extend_from_slice(&[0x40; 33 * 33]);
 
     raw

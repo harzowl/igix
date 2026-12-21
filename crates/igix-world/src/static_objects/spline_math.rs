@@ -137,19 +137,19 @@ impl HermiteSample {
         tangent_end: RawVector,
         t: f64,
     ) -> Self {
-        let t2 = t * t;
-        let t3 = t2 * t;
+        let time_squared = t * t;
+        let time_cubed = time_squared * t;
         let position_weights = HermiteWeights {
-            start: 2.0 * t3 - 3.0 * t2 + 1.0,
-            start_tangent: t3 - 2.0 * t2 + t,
-            end: -2.0 * t3 + 3.0 * t2,
-            end_tangent: t3 - t2,
+            start: 2.0 * time_cubed - 3.0 * time_squared + 1.0,
+            start_tangent: time_cubed - 2.0 * time_squared + t,
+            end: -2.0 * time_cubed + 3.0 * time_squared,
+            end_tangent: time_cubed - time_squared,
         };
         let derivative_weights = HermiteWeights {
-            start: 6.0 * t2 - 6.0 * t,
-            start_tangent: 3.0 * t2 - 4.0 * t + 1.0,
-            end: -6.0 * t2 + 6.0 * t,
-            end_tangent: 3.0 * t2 - 2.0 * t,
+            start: 6.0 * time_squared - 6.0 * t,
+            start_tangent: 3.0 * time_squared - 4.0 * t + 1.0,
+            end: -6.0 * time_squared + 6.0 * t,
+            end_tangent: 3.0 * time_squared - 2.0 * t,
         };
         let controls = HermiteControls {
             start: RawVector::from_position(start),

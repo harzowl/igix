@@ -3,9 +3,8 @@
 use igix_mission::ColorRgb;
 
 use super::config::{
-    ENGINE_DECAL_LIFETIME_TICK_COUNT, ENGINE_EXPLOSION_DURATION_TICK_COUNT,
-    ENGINE_EXPLOSION_FRAGMENT_INTERVAL_TICK_COUNT, ENGINE_IMPACT_FLASH_RADIUS,
-    ENGINE_IMPACT_FLASH_TICK_COUNT, EffectSprite, ExplosionConfig, SmokeConfig,
+    ENGINE_EXPLOSION_DURATION_TICK_COUNT, ENGINE_EXPLOSION_FRAGMENT_INTERVAL_TICK_COUNT,
+    EffectSprite, ExplosionConfig, SmokeConfig,
 };
 use super::runtime_helpers::{
     advance_decals, advance_effect_clock, advance_impacts, advance_tracers,
@@ -13,9 +12,10 @@ use super::runtime_helpers::{
 use super::types::{
     EffectDescriptor, ExplosionBurst, ImpactBurst, ImpactDecal, ShotTracer, SpriteParticle,
 };
-use crate::definitions::MaterialImpactEffect;
 use crate::player::WorldVector;
 use crate::random::PseudoRandomState;
+
+mod impacts;
 
 /// Deterministic particle and transient effect runtime.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -61,9 +61,11 @@ impl EffectRuntime {
         emitted: u32,
         tick: u64,
     ) {
-        if config.move_particles && (movement.x != 0.0 || movement.y != 0.0 || movement.z != 0.0) {
+        if config.smoke_core.move_particles
+            && (movement.x != 0.0 || movement.y != 0.0 || movement.z != 0.0)
+        {
             for particle in &mut self.particles {
-                if particle.emitter_id == emitter_id {
+                if particle.timing_state.emitter_id == emitter_id {
                     particle.position = particle.position.offset_by(movement);
                 }
             }
@@ -72,9 +74,9 @@ impl EffectRuntime {
         let active = self
             .particles
             .iter()
-            .filter(|particle| particle.emitter_id == emitter_id)
+            .filter(|particle| particle.timing_state.emitter_id == emitter_id)
             .count();
-        let available = config.particle_count.saturating_sub(active);
+        let available = config.smoke_particle.particle_count.saturating_sub(active);
         let count = usize::try_from(emitted)
             .unwrap_or(usize::MAX)
             .min(available);
@@ -100,16 +102,16 @@ impl EffectRuntime {
     pub fn spawn_explosion(&mut self, position: WorldVector, config: &ExplosionConfig) {
         self.explosions.push(ExplosionBurst {
             position,
-            radius: config.radius.max(0.0),
-            falloff_radius: config.falloff_radius.max(0.0),
-            damage_scale: config.damage_scale.max(0.0),
+            radius: config.tuning.radius.max(0.0),
+            falloff_radius: config.tuning.falloff_radius.max(0.0),
+            damage_scale: config.tuning.damage_scale.max(0.0),
             age_ticks: 0,
             age_fraction: 0.0,
             duration_ticks: ENGINE_EXPLOSION_DURATION_TICK_COUNT.max(1),
-            fragments_left: config.fragments,
-            fireballs: config.fireballs,
-            fireballs_left: config.fireballs,
-            sound_name: config.sound_name.trim().to_owned(),
+            fragments_left: config.tuning.fragments,
+            fireballs: config.tuning.fireballs,
+            fireballs_left: config.tuning.fireballs,
+            sound_name: config.tuning.sound_name.trim().to_owned(),
         });
     }
 
@@ -132,122 +134,6 @@ impl EffectRuntime {
             life_ticks: life_ticks.max(1),
             alpha: 1.0,
         });
-    }
-
-    /// Spawns one material-driven impact flash, decal and optional sound event.
-    pub fn spawn_material_impact(
-        &mut self,
-        position: WorldVector,
-        normal: WorldVector,
-        effect: &MaterialImpactEffect,
-        lethal: bool,
-    ) {
-        let radius = if effect.decal_scale > 0.0 {
-            effect.decal_scale.max(ENGINE_IMPACT_FLASH_RADIUS)
-        } else {
-            ENGINE_IMPACT_FLASH_RADIUS
-        };
-
-        self.impacts.push(ImpactBurst {
-            position,
-            normal,
-            lethal,
-            material_index: Some(effect.material_index),
-            material_name: Some(effect.material_name.clone()),
-            colour: effect.colour,
-            decal_texture: effect.decal_texture.clone(),
-            secondary_texture: effect.secondary_texture.clone(),
-            decal_scale: effect.decal_scale,
-            effect_resource: effect.effect_resource.clone(),
-            sound_name: effect.impact_sound.clone(),
-            age_ticks: 0,
-            age_fraction: 0.0,
-            duration_ticks: ENGINE_IMPACT_FLASH_TICK_COUNT,
-            radius,
-        });
-
-        if !effect.decal_texture.trim().is_empty() && effect.decal_scale > 0.0 {
-            self.decals.push(ImpactDecal {
-                position,
-                normal,
-                texture: effect.decal_texture.clone(),
-                scale: effect.decal_scale,
-                age_ticks: 0,
-                age_fraction: 0.0,
-                life_ticks: ENGINE_DECAL_LIFETIME_TICK_COUNT,
-            });
-        }
-    }
-
-    /// Spawns one fallback impact flash for a non-material target such as an actor.
-    pub fn spawn_actor_impact(
-        &mut self,
-        position: WorldVector,
-        lethal: bool,
-        material: Option<&MaterialImpactEffect>,
-    ) {
-        let (
-            colour,
-            decal_texture,
-            decal_scale,
-            effect_resource,
-            sound_name,
-            material_index,
-            material_name,
-        ) = match material {
-            Some(effect) => (
-                effect.colour,
-                effect.decal_texture.clone(),
-                effect.decal_scale,
-                effect.effect_resource.clone(),
-                effect.impact_sound.clone(),
-                Some(effect.material_index),
-                Some(effect.material_name.clone()),
-            ),
-            None => (
-                ColorRgb {
-                    red: 1.0,
-                    green: 1.0,
-                    blue: 1.0,
-                },
-                String::new(),
-                0.0,
-                String::new(),
-                None,
-                None,
-                None,
-            ),
-        };
-
-        self.impacts.push(ImpactBurst {
-            position,
-            normal: WorldVector::vertical(1.0),
-            lethal,
-            material_index,
-            material_name,
-            colour,
-            decal_texture: decal_texture.clone(),
-            secondary_texture: String::new(),
-            decal_scale,
-            effect_resource,
-            sound_name,
-            age_ticks: 0,
-            age_fraction: 0.0,
-            duration_ticks: ENGINE_IMPACT_FLASH_TICK_COUNT,
-            radius: ENGINE_IMPACT_FLASH_RADIUS.max(decal_scale),
-        });
-
-        if !decal_texture.trim().is_empty() && decal_scale > 0.0 {
-            self.decals.push(ImpactDecal {
-                position,
-                normal: WorldVector::vertical(1.0),
-                texture: decal_texture,
-                scale: decal_scale,
-                age_ticks: 0,
-                age_fraction: 0.0,
-                life_ticks: ENGINE_DECAL_LIFETIME_TICK_COUNT,
-            });
-        }
     }
 
     /// Spawns a short engine-fallback trail puff using an authored sprite.
@@ -273,18 +159,22 @@ impl EffectRuntime {
 
         for particle in &mut self.particles {
             advance_effect_clock(
-                &mut particle.age_ticks,
-                &mut particle.age_fraction,
+                &mut particle.timing_state.age_ticks,
+                &mut particle.timing_state.age_fraction,
                 tick_delta,
             );
 
-            let age_seconds = (particle.age_ticks as f32 + particle.age_fraction) / 30.0;
-            let elapsed_ticks = particle.age_ticks as f32 + particle.age_fraction;
+            let age_seconds = (particle.timing_state.age_ticks as f32
+                + particle.timing_state.age_fraction)
+                / 30.0;
+            let elapsed_ticks =
+                particle.timing_state.age_ticks as f32 + particle.timing_state.age_fraction;
 
             particle.advance(age_seconds, dt);
-            particle.size = particle.base_size * (1.0 + particle.size_delta * age_seconds).max(0.0);
-            particle.rotation += particle.rotation_speed * dt;
-            particle.alpha = particle.alpha_at(elapsed_ticks);
+            particle.timing_state.size = particle.timing_state.base_size
+                * (1.0 + particle.timing_state.size_delta * age_seconds).max(0.0);
+            particle.timing_state.rotation += particle.timing_state.rotation_speed * dt;
+            particle.alpha_state.alpha = particle.alpha_at(elapsed_ticks);
         }
 
         self.retain_particles();
@@ -324,7 +214,7 @@ impl EffectRuntime {
     /// Removes particles whose integer lifetime has elapsed.
     fn retain_particles(&mut self) {
         self.particles
-            .retain(|particle| particle.age_ticks < particle.life_ticks);
+            .retain(|particle| particle.timing_state.age_ticks < particle.timing_state.life_ticks);
     }
 
     /// Builds renderer-facing descriptors for active effects.
@@ -336,16 +226,16 @@ impl EffectRuntime {
             output.push(EffectDescriptor::Sprite {
                 position: particle.position,
                 sprite: particle.sprite,
-                frame: particle.frame,
-                size: particle.size,
-                base_size: particle.base_size,
-                size_delta: particle.size_delta,
-                age_ticks: particle.age_ticks,
-                life_ticks: particle.life_ticks,
-                rotation: particle.rotation,
+                frame: particle.timing_state.frame,
+                size: particle.timing_state.size,
+                base_size: particle.timing_state.base_size,
+                size_delta: particle.timing_state.size_delta,
+                age_ticks: particle.timing_state.age_ticks,
+                life_ticks: particle.timing_state.life_ticks,
+                rotation: particle.timing_state.rotation,
+                alpha: particle.alpha_state.alpha,
                 colour: particle.colour,
                 fade_mode: particle.fade_mode,
-                alpha: particle.alpha,
             });
         }
 
@@ -375,15 +265,15 @@ impl EffectRuntime {
             output.push(EffectDescriptor::Impact {
                 position: impact.position,
                 normal: impact.normal,
-                lethal: impact.lethal,
-                material_index: impact.material_index,
-                material_name: impact.material_name.clone(),
+                lethal: impact.core.lethal,
+                effect_resource: impact.core.effect_resource.clone(),
+                expansion: impact.age.age_ticks as f32 / impact.core.duration_ticks as f32,
+                radius: impact.core.radius,
+                material_index: impact.material.material_index,
+                material_name: impact.material.material_name.clone(),
                 colour: impact.colour,
-                decal_texture: impact.decal_texture.clone(),
-                decal_scale: impact.decal_scale,
-                effect_resource: impact.effect_resource.clone(),
-                expansion: impact.age_ticks as f32 / impact.duration_ticks as f32,
-                radius: impact.radius,
+                decal_texture: impact.decal.decal_texture.clone(),
+                decal_scale: impact.decal.decal_scale,
             });
         }
 

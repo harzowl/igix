@@ -14,7 +14,7 @@ use crate::tests::fixture;
 #[test]
 fn model_section_mesh_reverses_legacy_winding_and_preserves_attributes() {
     let scene = fixture::synthetic_scene();
-    let section = &scene.models[0].sections[0];
+    let section = &scene.geometry.models[0].sections[0];
     let mesh = model_section_mesh(section);
 
     assert_eq!(mesh.primitive_topology(), PrimitiveTopology::TriangleList);
@@ -57,7 +57,7 @@ fn model_section_mesh_reverses_legacy_winding_and_preserves_attributes() {
 
 #[test]
 fn model_section_mesh_reversed_legacy_triangle_faces_stored_normal() {
-    let mut section = fixture::synthetic_scene().models[0].sections[0].clone();
+    let mut section = fixture::synthetic_scene().geometry.models[0].sections[0].clone();
 
     section.indices = vec![0, 2, 1];
 
@@ -86,8 +86,8 @@ fn model_section_mesh_reversed_legacy_triangle_faces_stored_normal() {
 #[test]
 fn model_section_group_mesh_offsets_and_reverses_merged_sections() {
     let scene = fixture::synthetic_scene();
-    let first = &scene.models[0].sections[0];
-    let second = &scene.models[0].sections[1];
+    let first = &scene.geometry.models[0].sections[0];
+    let second = &scene.geometry.models[0].sections[1];
     let mesh = model_section_group_mesh(&[first, second]);
 
     assert_eq!(mesh.count_vertices(), 6);
@@ -144,7 +144,7 @@ fn model_batch_mesh_reverses_world_space_batch_winding() {
 #[test]
 fn terrain_passes_map_uvs_masks_and_lightmap_attributes() {
     let scene = fixture::synthetic_scene();
-    let group = &scene.terrain.mesh_groups[0];
+    let group = &scene.geometry.terrain.geometry.mesh_groups[0];
     let base = terrain_group_mesh(group, TerrainPass::Base);
     let lightmap = terrain_group_mesh(group, TerrainPass::Lightmap);
 
@@ -194,7 +194,7 @@ fn terrain_passes_map_uvs_masks_and_lightmap_attributes() {
 #[test]
 fn terrain_batch_mesh_offsets_indices_across_group_concatenation() {
     let scene = fixture::synthetic_scene();
-    let group = &scene.terrain.mesh_groups[0];
+    let group = &scene.geometry.terrain.geometry.mesh_groups[0];
     let mesh = crate::mesh::terrain_batch_mesh(&[group, group], TerrainPass::Base);
 
     assert_eq!(mesh.count_vertices(), 6);
@@ -203,7 +203,7 @@ fn terrain_batch_mesh_offsets_indices_across_group_concatenation() {
 
 #[test]
 fn sky_dome_mesh_is_closed_inward_facing_and_uses_gradient_colors() {
-    let sky = fixture::synthetic_scene().sky;
+    let sky = fixture::synthetic_scene().presentation.sky;
     let mesh = sky_dome_mesh(&sky);
     let Some(VertexAttributeValues::Float32x3(positions)) =
         mesh.attribute(bevy::mesh::Mesh::ATTRIBUTE_POSITION)
@@ -234,12 +234,12 @@ fn sky_dome_mesh_is_closed_inward_facing_and_uses_gradient_colors() {
 
 #[test]
 fn sky_gradient_blends_latitude_stops_and_handles_missing_stops() {
-    let mut sky = fixture::synthetic_scene().sky;
+    let mut sky = fixture::synthetic_scene().presentation.sky;
     let top = SceneColor::new(0.1, 0.2, 0.3);
     let middle = SceneColor::new(0.4, 0.5, 0.6);
     let bottom = SceneColor::new(0.7, 0.8, 0.9);
 
-    sky.dome_stops = vec![top, top, middle, middle, bottom, bottom];
+    sky.dome_environment.dome_stops = vec![top, top, middle, middle, bottom, bottom];
 
     let zenith = sky_gradient(
         &sky,
@@ -262,7 +262,7 @@ fn sky_gradient_blends_latitude_stops_and_handles_missing_stops() {
     assert!(approx(zenith.green, 0.2));
     assert!(approx(nadir.red, 0.7));
     assert!(approx(nadir.blue, 0.9));
-    sky.dome_stops.truncate(5);
+    sky.dome_environment.dome_stops.truncate(5);
     assert_eq!(
         sky_gradient(
             &sky,

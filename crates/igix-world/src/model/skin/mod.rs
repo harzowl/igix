@@ -104,20 +104,7 @@ impl RawVector {
 }
 
 /// Raw four-component vector preserved from auxiliary key blocks.
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
-pub(crate) struct RawQuaternion {
-    /// First stored raw component.
-    pub(crate) x: f32,
-
-    /// Second stored raw component.
-    pub(crate) y: f32,
-
-    /// Third stored raw component.
-    pub(crate) z: f32,
-
-    /// Fourth stored raw component.
-    pub(crate) w: f32,
-}
+pub(crate) type RawQuaternion = crate::geometry::SceneRotation;
 
 /// One stored local rotation key sampled at a clip time in seconds.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -129,10 +116,10 @@ pub(crate) struct RotationKey {
     pub(crate) time: f32,
 
     /// First auxiliary sixteen-byte block preserved from the record.
-    pub(crate) auxiliary_first: RawQuaternion,
+    pub(crate) auxiliary_first: crate::geometry::SceneRotation,
 
     /// Second auxiliary sixteen-byte block preserved from the record.
-    pub(crate) auxiliary_second: RawQuaternion,
+    pub(crate) auxiliary_second: crate::geometry::SceneRotation,
 }
 
 /// One bone's sampled local rotation keys in file order.

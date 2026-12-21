@@ -16,41 +16,56 @@ pub(crate) fn apply_dynamic_updates(
     meshes: &mut Assets<Mesh>,
 ) {
     for mut section in sections.iter_mut() {
-        let Ok(index) = updates.binary_search_by_key(&section.link.placement_index, |update| {
-            update.placement_index
-        }) else {
+        let Ok(index) = updates
+            .binary_search_by_key(&section.link.position.placement_index, |update| {
+                update.placement_index
+            })
+        else {
             continue;
         };
-        let visible = !hidden_indices.contains(&section.link.placement_index);
+        let visible = !hidden_indices.contains(&section.link.position.placement_index);
 
-        apply_link_update(
-            section.link,
-            &updates[index],
-            visible,
-            DynamicLinkTarget {
-                mesh: section.mesh,
-                transform: &mut section.transform,
-                bound: &mut section.bound,
-                visibility: &mut section.visibility,
-            },
-            meshes,
+        let target = DynamicLinkTarget::new(
+            section.mesh,
+            &mut section.transform,
+            &mut section.visibility,
+            &mut section.bound,
         );
+
+        apply_link_update(section.link, &updates[index], visible, target, meshes);
     }
 }
 
 /// Runtime entity components updated for one dynamic placement batch.
 struct DynamicLinkTarget<'a> {
+    /// Mutable culling bounds updated from the placement.
+    bound: &'a mut ObjectCullBound,
+
     /// Spawned batch mesh reference.
     mesh: &'a Mesh3d,
 
     /// Mutable entity transform updated from the placement.
     transform: &'a mut Transform,
 
-    /// Mutable culling bounds updated from the placement.
-    bound: &'a mut ObjectCullBound,
-
     /// Mutable entity visibility updated from script overrides.
     visibility: &'a mut Visibility,
+}
+
+impl<'a> DynamicLinkTarget<'a> {
+    /// Builds one target view from a spawned section's mutable components.
+    fn new(
+        mesh: &'a Mesh3d,
+        transform: &'a mut Transform,
+        visibility: &'a mut Visibility,
+        bound: &'a mut ObjectCullBound,
+    ) -> Self {
+        Self {
+            mesh,
+            transform,
+            visibility,
+            bound,
+        }
+    }
 }
 
 /// Applies one placement update to one spawned batch entity.
@@ -58,9 +73,17 @@ fn apply_link_update(
     link: &DynamicSectionLink,
     update: &DynamicPlacementUpdate,
     visible: bool,
-    target: DynamicLinkTarget<'_>,
+    mut target: DynamicLinkTarget<'_>,
     meshes: &mut Assets<Mesh>,
 ) {
+    update_link_visibility(&mut target, visible);
+    update_link_transform(&mut target, link, update);
+
+    update_mesh_geometry(link, target.mesh, update, meshes);
+}
+
+/// Applies visibility changes for one dynamic link target.
+fn update_link_visibility(target: &mut DynamicLinkTarget<'_>, visible: bool) {
     let next_visibility = if visible {
         Visibility::Visible
     } else {
@@ -70,21 +93,27 @@ fn apply_link_update(
     if *target.visibility != next_visibility {
         *target.visibility = next_visibility;
     }
+}
 
+/// Applies transform and local culling-bound changes for one dynamic link.
+fn update_link_transform(
+    target: &mut DynamicLinkTarget<'_>,
+    link: &DynamicSectionLink,
+    update: &DynamicPlacementUpdate,
+) {
     let next_transform = bevy_transform(update.transform);
+    let transform = &mut *target.transform;
 
-    if *target.transform != next_transform {
-        *target.transform = next_transform;
+    if *transform != next_transform {
+        *transform = next_transform;
     }
 
-    let center = target.transform.transform_point(link.local_center);
+    let center = transform.transform_point(link.position.local_center);
 
-    if target.bound.center != center || target.bound.radius != link.local_radius {
+    if target.bound.center != center || target.bound.radius != link.position.local_radius {
         target.bound.center = center;
-        target.bound.radius = link.local_radius;
+        target.bound.radius = link.position.local_radius;
     }
-
-    update_mesh_geometry(link, target.mesh, update, meshes);
 }
 
 /// Replaces one animated batch mesh's posed position and normal attributes.

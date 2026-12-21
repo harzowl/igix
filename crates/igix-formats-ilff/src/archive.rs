@@ -22,7 +22,7 @@ pub enum ResourceArchiveErrorKind {
     EmptyName,
 
     /// A `NAME` payload is not valid UTF-8 text.
-    InvalidUtf8,
+    InvalidUtfEncoding,
 
     /// A value chunk appeared without a preceding `NAME` chunk.
     MissingName,
@@ -38,7 +38,7 @@ impl fmt::Display for ResourceArchiveErrorKind {
             Self::NotResourceArchive => "root form is not IRES",
             Self::MissingTerminator => "resource name has no NUL terminator",
             Self::EmptyName => "resource name is empty",
-            Self::InvalidUtf8 => "resource name is not valid UTF-8",
+            Self::InvalidUtfEncoding => "resource name is not valid UTF-8",
             Self::MissingName => "value chunk has no preceding name",
             Self::NameWithoutValue => "name chunk has no following value",
         };
@@ -342,6 +342,7 @@ fn parse_name(payload: &[u8], offset: usize) -> Result<&str, ResourceArchiveErro
         ));
     }
 
-    std::str::from_utf8(name_bytes)
-        .map_err(|_| ResourceArchiveError::new(ResourceArchiveErrorKind::InvalidUtf8, offset))
+    std::str::from_utf8(name_bytes).map_err(|_| {
+        ResourceArchiveError::new(ResourceArchiveErrorKind::InvalidUtfEncoding, offset)
+    })
 }

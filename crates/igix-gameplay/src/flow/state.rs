@@ -91,9 +91,9 @@ pub(super) struct ContainerMember {
     pub(super) container_tasks: Vec<usize>,
 }
 
-/// Runtime state for one supported mission-flow task.
+/// Per-task identity, script expressions, symbols and authored value state.
 #[derive(Debug)]
-pub(super) struct FlowTask {
+pub(super) struct FlowTaskState {
     /// Raw engine task id used by interaction and subsystem event lookups.
     pub(super) task_id: i32,
 
@@ -109,14 +109,8 @@ pub(super) struct FlowTask {
     /// Canonical task type when the name is recognized.
     pub(super) task_type: Option<TaskType>,
 
-    /// Classified task category used by per-frame dispatch.
-    pub(super) kind: TaskKind,
-
     /// Precomputed symbol keys keyed by declared field name.
     pub(super) symbol_keys: BTreeMap<String, FlowSymbolKeys>,
-
-    /// Task-local script scope holding short field aliases and `this` names.
-    pub(super) scope: ScopeId,
 
     /// Variable-expression fields in declaration order.
     pub(super) expressions: Vec<FlowExpression>,
@@ -133,20 +127,18 @@ pub(super) struct FlowTask {
     /// Authored fixed-text and symbol fields keyed by declared field name.
     pub(super) texts: BTreeMap<String, String>,
 
-    /// Object subsystem state and timers not directly exposed as symbols.
-    pub(super) object: ObjectState,
-
     /// Authored and default boolean state restored on mission retry.
     pub(super) initial_flags: BTreeMap<String, bool>,
+}
 
+/// Per-task retry snapshots, enable and finish flags, containers and cutscene timeline.
+#[derive(Debug)]
+pub(super) struct FlowRuntimeState {
     /// Authored and default integer state restored on mission retry.
     pub(super) initial_integers: BTreeMap<String, i64>,
 
     /// Authored and default real state restored on mission retry.
     pub(super) initial_reals: BTreeMap<String, f64>,
-
-    /// Initial object subsystem state restored on mission retry.
-    pub(super) initial_object: ObjectState,
 
     /// Last enabled state for edge detection.
     pub(super) last_enabled: bool,
@@ -179,32 +171,54 @@ pub(super) struct FlowTask {
     pub(super) fraction: f64,
 }
 
+/// Runtime state for one supported mission-flow task.
+#[derive(Debug)]
+pub(super) struct FlowTask {
+    /// Per-task identity, script expressions, symbols and authored value state.
+    pub(super) task_state: FlowTaskState,
+
+    /// Classified task category used by per-frame dispatch.
+    pub(super) kind: TaskKind,
+
+    /// Task-local script scope holding short field aliases and `this` names.
+    pub(super) scope: ScopeId,
+
+    /// Object subsystem state and timers not directly exposed as symbols.
+    pub(super) object: ObjectState,
+
+    /// Per-task retry snapshots, enable and finish flags, containers and cutscene timeline.
+    pub(super) runtime_state: FlowRuntimeState,
+
+    /// Initial object subsystem state restored on mission retry.
+    pub(super) initial_object: ObjectState,
+}
+
 impl FlowTask {
     /// Stores one boolean state field without reallocating an existing key.
     pub(super) fn set_flag(&mut self, name: &str, value: bool) {
-        set_bool_map(&mut self.flags, name, value);
+        set_bool_map(&mut self.task_state.flags, name, value);
     }
 
     /// Stores one integer state field without reallocating an existing key.
     pub(super) fn set_integer(&mut self, name: &str, value: i64) {
-        set_int_map(&mut self.integers, name, value);
+        set_int_map(&mut self.task_state.integers, name, value);
     }
 
     /// Stores one floating-point state field without reallocating an existing key.
     pub(super) fn set_real(&mut self, name: &str, value: f64) {
-        set_map_value(&mut self.reals, name, value);
+        set_map_value(&mut self.task_state.reals, name, value);
     }
 
     /// Ensures precomputed symbol keys exist for one declared field name.
     pub(super) fn ensure_symbol_key(&mut self, name: &str) {
-        if self.symbol_keys.contains_key(name) {
+        if self.task_state.symbol_keys.contains_key(name) {
             return;
         }
 
-        let global = format!("{}.{}", self.script_name, name);
+        let global = format!("{}.{}", self.task_state.script_name, name);
         let this_scoped = format!("this.{name}");
 
-        self.symbol_keys.insert(
+        self.task_state.symbol_keys.insert(
             name.to_owned(),
             FlowSymbolKeys {
                 global,

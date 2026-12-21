@@ -26,7 +26,7 @@ macro_rules! explodable_task {
         $($extra:tt)*
     ) => {
         #[derive(Debug, Clone, PartialEq, TaskExtractor)]
-        #[task(types = [$task], store = static_models, convert = convert_explodable)]
+        #[task(types = [$task], store = models::static_models, convert = convert_explodable)]
         struct $name {
             #[task(header)]
             header: TaskHeader,
@@ -37,37 +37,37 @@ macro_rules! explodable_task {
             #[task(field = "Orientation")]
             orientation: OrientationAngles,
 
-            #[task(field = "Model", ty = String16)]
+            #[task(field = "Model", ty = StringShort)]
             model: String,
 
-            #[task(field = "Destroyed model", ty = String16, skip)]
+            #[task(field = "Destroyed model", ty = StringShort, skip)]
             _destroyed_model: (),
 
-            #[task(field = "Damage scale", ty = Real32, skip)]
+            #[task(field = "Damage scale", ty = RealSingle, skip)]
             _damage_scale: (),
 
-            #[task(field = "Explosion radius", ty = Real32, skip)]
+            #[task(field = "Explosion radius", ty = RealSingle, skip)]
             _explosion_radius: (),
 
-            #[task(field = "Explosion falloff radius", ty = Real32, skip)]
+            #[task(field = "Explosion falloff radius", ty = RealSingle, skip)]
             _explosion_falloff_radius: (),
 
-            #[task(field = "Explosion damage scale", ty = Real32, skip)]
+            #[task(field = "Explosion damage scale", ty = RealSingle, skip)]
             _explosion_damage_scale: (),
 
-            #[task(field = "Explosion delay", ty = Real32, skip)]
+            #[task(field = "Explosion delay", ty = RealSingle, skip)]
             _explosion_delay: (),
 
-            #[task(field = "Explosion fragments", ty = Int32, skip)]
+            #[task(field = "Explosion fragments", ty = IntWord, skip)]
             _explosion_fragments: (),
 
-            #[task(field = "Explosion fireballs", ty = Int32, skip)]
+            #[task(field = "Explosion fireballs", ty = IntWord, skip)]
             _explosion_fireballs: (),
 
             #[task(field = "Explosion expression", ty = VarString, skip)]
             _explosion_expression: (),
 
-            #[task(field = "Explosion sound", ty = String16, skip)]
+            #[task(field = "Explosion sound", ty = StringShort, skip)]
             _explosion_sound: (),
 
             $($extra)*
@@ -100,16 +100,16 @@ macro_rules! explodable_tba_task {
             $task,
             $kind,
 
-            #[task(field = "Explodable", ty = Bool8, skip)]
+            #[task(field = "Explodable", ty = BoolByte, skip)]
             _explodable: (),
 
             #[task(field = "On Expression", ty = VarString, skip)]
             _on_expression: (),
 
-            #[task(field = "Activate Anim", ty = Int16, skip)]
+            #[task(field = "Activate Anim", ty = IntHalfword, skip)]
             _activate_anim: (),
 
-            #[task(field = "Activate Time (s)", ty = Real32, skip)]
+            #[task(field = "Activate Time (s)", ty = RealSingle, skip)]
             _activate_time: (),
 
             #[task(field = "Click to select sprite", ty = DropDownCombo, skip)]
@@ -125,11 +125,11 @@ explodable_task!(
     Generator,
 
     /// GeneratorTask `Run sound` script field.
-    #[task(field = "Run sound", ty = String16, skip)]
+    #[task(field = "Run sound", ty = StringShort, skip)]
     _run_sound: (),
 
     /// GeneratorTask `Shutdown sound` script field.
-    #[task(field = "Shutdown sound", ty = String16, skip)]
+    #[task(field = "Shutdown sound", ty = StringShort, skip)]
     _shutdown_sound: (),
 
     /// GeneratorTask `On expression` script field.
@@ -137,11 +137,11 @@ explodable_task!(
     _on_expression: (),
 
     /// GeneratorTask `Use backup timer` script field.
-    #[task(field = "Use backup timer", ty = Bool8, skip)]
+    #[task(field = "Use backup timer", ty = BoolByte, skip)]
     _use_backup_timer: (),
 
     /// GeneratorTask `Seconds until power backup` script field.
-    #[task(field = "Seconds until power backup", ty = Real32, skip)]
+    #[task(field = "Seconds until power backup", ty = RealSingle, skip)]
     _seconds_until_power_backup: (),
 );
 
@@ -155,7 +155,7 @@ explodable_task!(
     _on_expression: (),
 
     /// AlarmControlTask `Hack Time (s)` script field.
-    #[task(field = "Hack Time (s)", ty = Real32, skip)]
+    #[task(field = "Hack Time (s)", ty = RealSingle, skip)]
     _hack_time: (),
 
     /// AlarmControlTask `Trigger Expression` script field.
@@ -173,23 +173,23 @@ explodable_task!(
     Radio,
 
     /// RadioTask `Radio sound 0` script field.
-    #[task(field = "Radio sound 0", ty = String16, skip)]
+    #[task(field = "Radio sound 0", ty = StringShort, skip)]
     _radio_sound_first: (),
 
     /// RadioTask `Radio sound 1` script field.
-    #[task(field = "Radio sound 1", ty = String16, skip)]
+    #[task(field = "Radio sound 1", ty = StringShort, skip)]
     _radio_sound_second: (),
 
     /// RadioTask `Radio sound 2` script field.
-    #[task(field = "Radio sound 2", ty = String16, skip)]
+    #[task(field = "Radio sound 2", ty = StringShort, skip)]
     _radio_sound_third: (),
 
     /// RadioTask `Radio sound 3` script field.
-    #[task(field = "Radio sound 3", ty = String16, skip)]
+    #[task(field = "Radio sound 3", ty = StringShort, skip)]
     _radio_sound_fourth: (),
 
     /// RadioTask `Shutdown sound` script field.
-    #[task(field = "Shutdown sound", ty = String16, skip)]
+    #[task(field = "Shutdown sound", ty = StringShort, skip)]
     _shutdown_sound: (),
 
     /// RadioTask `On expression` script field.
@@ -207,7 +207,7 @@ explodable_task!(
     _on_expression: (),
 
     /// SecurityCameraControlTask `Hack Time (s)` script field.
-    #[task(field = "Hack Time (s)", ty = Real32, skip)]
+    #[task(field = "Hack Time (s)", ty = RealSingle, skip)]
     _hack_time: (),
 
     /// SecurityCameraControlTask `Detection Expression` script field.
@@ -221,11 +221,11 @@ explodable_task!(
     Siren,
 
     /// SirenTask `Working Sound` script field.
-    #[task(field = "Working Sound", ty = String32, skip)]
+    #[task(field = "Working Sound", ty = StringMedium, skip)]
     _working_sound: (),
 
     /// SirenTask `Faulty Sound` script field.
-    #[task(field = "Faulty Sound", ty = String32, skip)]
+    #[task(field = "Faulty Sound", ty = StringMedium, skip)]
     _faulty_sound: (),
 
     /// SirenTask `On Expression` script field.
@@ -241,10 +241,10 @@ explodable_tba_task!(
     PlaceExplosiveTba,
 
     /// PlaceExplosiveTbaTask `Activate radius (meters)` script field.
-    #[task(field = "Activate radius (meters)", ty = Real32, skip)]
+    #[task(field = "Activate radius (meters)", ty = RealSingle, skip)]
     _activate_radius: (),
 
     /// PlaceExplosiveTbaTask `Task ID to place` script field.
-    #[task(field = "Task ID to place", ty = Int32, skip)]
+    #[task(field = "Task ID to place", ty = IntWord, skip)]
     _task_id_to_place: (),
 );

@@ -15,21 +15,18 @@ impl MissionFlowRuntime {
     ) -> Result<(), crate::error::GameplayError> {
         let was_detection = self.task_flag(index, "isDetection");
         let exploded = self.task_flag(index, "isExploded");
-        let enabled = self
-            .expression_truthy(index, "On Expression")
-            .ok_or_else(|| {
-                crate::error::GameplayError::without_offset(
-                    crate::error::GameplayErrorKind::InvalidValue,
-                    &self.tasks[index].script_name,
-                    "SCamera task is missing its On Expression field",
-                )
-            })?;
+        let enabled = self.required_expression_truthy(
+            index,
+            "On Expression",
+            "SCamera task is missing its On Expression field",
+        )?;
         let active = !exploded && enabled;
-        let observer = self.scamera_observer;
+        let observer = self.execution.scamera_observer;
 
-        self.tasks[index].object.camera_active = active;
+        self.execution.tasks[index].object.object_core.camera_active = active;
 
-        if let ObjectBehavior::Scamera { state } = &mut self.tasks[index].object.behavior {
+        if let ObjectBehavior::Scamera { state } = &mut self.execution.tasks[index].object.behavior
+        {
             let step = state.step(delta_seconds, active, exploded, observer);
             let detection = if observer.is_none() && active {
                 was_detection
@@ -37,16 +34,17 @@ impl MissionFlowRuntime {
                 step.detection
             };
 
-            self.tasks[index].set_flag("isDetection", detection);
-            self.tasks[index].set_flag("isLastDetection", was_detection);
-            self.tasks[index].set_integer("nDetectionTime", i64::from(step.detection_timer));
+            self.execution.tasks[index].set_flag("isDetection", detection);
+            self.execution.tasks[index].set_flag("isLastDetection", was_detection);
+            self.execution.tasks[index]
+                .set_integer("nDetectionTime", i64::from(step.detection_timer));
         } else {
-            self.tasks[index].set_flag("isDetection", false);
-            self.tasks[index].set_flag("isLastDetection", false);
+            self.execution.tasks[index].set_flag("isDetection", false);
+            self.execution.tasks[index].set_flag("isLastDetection", false);
         }
 
         if !active {
-            self.tasks[index].set_flag("isDetection", false);
+            self.execution.tasks[index].set_flag("isDetection", false);
         }
 
         self.sync_task_symbols(index);
@@ -56,7 +54,7 @@ impl MissionFlowRuntime {
 
     /// Advances authored elevator travel, floor state and arrival events.
     pub(super) fn step_elevator(&mut self, index: usize) {
-        let can_start = if has_expression(&self.tasks[index], "Can start") {
+        let can_start = if has_expression(&self.execution.tasks[index], "Can start") {
             self.expression_truthy(index, "Can start").unwrap_or(false)
         } else {
             true
@@ -83,37 +81,41 @@ impl MissionFlowRuntime {
             ninth: wanted_flags[8],
             tenth: wanted_flags[9],
         };
-        let task_id = self.tasks[index].task_id;
-        let previous_floor = self.tasks[index]
+        let task_id = self.execution.tasks[index].task_state.task_id;
+        let previous_floor = self.execution.tasks[index]
+            .task_state
             .reals
             .get("vFloor")
             .copied()
             .unwrap_or(0.0);
         let mut arrived = None;
 
-        if let ObjectBehavior::Elevator { state } = &mut self.tasks[index].object.behavior {
+        if let ObjectBehavior::Elevator { state } = &mut self.execution.tasks[index].object.behavior
+        {
             let step = state.step(can_start, &wanted, floor_up, floor_down);
 
-            self.tasks[index].set_flag("isMoving", step.moving);
-            self.tasks[index].set_flag("isStart", step.start_pulse);
-            self.tasks[index].set_flag("isStop", step.stop_pulse);
-            self.tasks[index].set_integer("nWantedFloor", i64::from(step.target_floor));
+            self.execution.tasks[index].set_flag("isMoving", step.moving);
+            self.execution.tasks[index].set_flag("isStart", step.start_pulse);
+            self.execution.tasks[index].set_flag("isStop", step.stop_pulse);
+            self.execution.tasks[index].set_integer("nWantedFloor", i64::from(step.target_floor));
 
             for (floor, value) in wanted_flags.iter().copied().enumerate() {
-                self.tasks[index]
+                self.execution.tasks[index]
+                    .task_state
                     .flags
                     .insert(format!("isWantedFloor{floor}"), value);
             }
 
             if step.stop_pulse {
                 arrived = Some(step.current_floor);
-                self.tasks[index].set_real("vLastFloor", previous_floor);
-                self.tasks[index].set_real("vFloor", f64::from(step.current_floor));
+                self.execution.tasks[index].set_real("vLastFloor", previous_floor);
+                self.execution.tasks[index].set_real("vFloor", f64::from(step.current_floor));
             }
         }
 
         if let Some(floor) = arrived {
-            self.object_events
+            self.execution
+                .object_events
                 .push(MissionObjectEvent::ElevatorArrived { task_id, floor });
         }
 
@@ -125,40 +127,55 @@ impl MissionFlowRuntime {
         &mut self,
         index: usize,
     ) -> Result<(), crate::error::GameplayError> {
-        let is_on = self
-            .expression_truthy(index, "Generate guards")
-            .ok_or_else(|| {
-                crate::error::GameplayError::without_offset(
-                    crate::error::GameplayErrorKind::InvalidValue,
-                    &self.tasks[index].script_name,
-                    "GuardGenerator task is missing its Generate guards field",
-                )
-            })?;
-        let task_id = self.tasks[index].task_id;
+        let is_on = self.required_expression_truthy(
+            index,
+            "Generate guards",
+            "GuardGenerator task is missing its Generate guards field",
+        )?;
+        let task_id = self.execution.tasks[index].task_state.task_id;
         let mut threshold = None;
 
-        if let ObjectBehavior::GuardGenerator { state } = &mut self.tasks[index].object.behavior {
-            let step = state.step(is_on, task_id, &mut self.object_events);
+        if let ObjectBehavior::GuardGenerator { state } =
+            &mut self.execution.tasks[index].object.behavior
+        {
+            let step = state.step(is_on, task_id, &mut self.execution.object_events);
 
-            self.tasks[index].set_flag("isOn", step.is_on);
-            self.tasks[index].set_flag("isSpawned", step.is_spawned);
-            self.tasks[index].set_integer("nSpawns", i64::from(step.spawn_count));
+            self.execution.tasks[index].set_flag("isOn", step.is_on);
+            self.execution.tasks[index].set_flag("isSpawned", step.is_spawned);
+            self.execution.tasks[index].set_integer("nSpawns", i64::from(step.spawn_count));
             threshold = Some(step);
         }
 
         if threshold.is_none() {
-            self.tasks[index].set_flag("isOn", is_on);
+            self.execution.tasks[index].set_flag("isOn", is_on);
         }
 
         self.sync_task_symbols(index);
 
         Ok(())
     }
+
+    /// Reads a required expression field or reports an invalid value error.
+    fn required_expression_truthy(
+        &self,
+        index: usize,
+        field: &str,
+        message: &str,
+    ) -> Result<bool, crate::error::GameplayError> {
+        self.expression_truthy(index, field).ok_or_else(|| {
+            crate::error::GameplayError::without_offset(
+                crate::error::GameplayErrorKind::InvalidValue,
+                &self.execution.tasks[index].task_state.script_name,
+                message,
+            )
+        })
+    }
 }
 
 /// Reports whether one task declared an expression with the requested name.
 fn has_expression(task: &crate::flow::state::FlowTask, name: &str) -> bool {
-    task.expressions
+    task.task_state
+        .expressions
         .iter()
         .any(|expression| expression.name == name)
 }

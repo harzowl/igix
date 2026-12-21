@@ -129,8 +129,8 @@ fn model_and_terrain_fog_share_colour_rate_and_depth_curve() {
         fog_density: 0.000945,
     };
 
-    scene.lighting.terrain = shared;
-    scene.lighting.object_category_one = shared;
+    scene.presentation.lighting.terrain = shared;
+    scene.presentation.lighting.object_category_one = shared;
 
     let model_lighting = ModelLighting::from_world(&scene);
     let terrain_fog = TerrainFog::from_world(&scene);

@@ -75,8 +75,8 @@ pub struct WorldError {
 }
 
 impl WorldError {
-    /// Creates one scene-stage error for malformed typed mission context.
-    pub(crate) fn context(kind: WorldErrorKind, input: &str, reason: impl Into<String>) -> Self {
+    /// Creates one scene-stage error with shared detail construction.
+    fn scene(kind: WorldErrorKind, input: &str, reason: impl Into<String>) -> Self {
         Self {
             kind,
             stage: DiagnosticStage::Scene,
@@ -84,6 +84,11 @@ impl WorldError {
             offset: None,
             reason: reason.into(),
         }
+    }
+
+    /// Creates one scene-stage error for malformed typed mission context.
+    pub(crate) fn context(kind: WorldErrorKind, input: &str, reason: impl Into<String>) -> Self {
+        Self::scene(kind, input, reason)
     }
 
     /// Creates one format-stage error anchored at a logical input path.
@@ -104,23 +109,19 @@ impl WorldError {
 
     /// Creates one terrain-stage error for inconsistent static terrain inputs.
     pub(crate) fn terrain(input: &str, reason: impl Into<String>) -> Self {
-        Self {
-            kind: WorldErrorKind::InvalidTerrain,
-            stage: DiagnosticStage::Scene,
-            input: input.to_owned(),
-            offset: None,
-            reason: reason.into(),
-        }
+        Self::scene(WorldErrorKind::InvalidTerrain, input, reason)
     }
 
     /// Wraps an asset-root, archive or lookup failure with its owning stage.
     pub(crate) fn from_asset(error: &AssetError) -> Self {
+        let parts = error.owned_parts();
+
         Self {
             kind: WorldErrorKind::Asset,
             stage: DiagnosticStage::Assets,
-            input: error.input().to_owned(),
-            offset: error.offset(),
-            reason: error.reason().to_owned(),
+            input: parts.input,
+            offset: parts.offset,
+            reason: parts.reason,
         }
     }
 
@@ -190,9 +191,9 @@ impl WorldError {
     pub fn diagnostic(&self) -> BoundaryDiagnostic {
         BoundaryDiagnostic::builder()
             .stage(self.stage)
-            .input(self.input.clone())
-            .reason(format!("{}: {}", self.kind, self.reason))
             .maybe_offset(self.offset)
+            .reason(format!("{}: {}", self.kind, self.reason))
+            .input(self.input.clone())
             .build()
     }
 }

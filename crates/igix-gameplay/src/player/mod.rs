@@ -1,10 +1,10 @@
 //! First-person player movement, collision, interaction, camera and HUD state.
 
-mod collision;
-mod controller;
-mod motion;
-mod types;
-mod view;
+pub mod collision;
+pub(crate) mod controller;
+pub(crate) mod motion;
+pub(crate) mod types;
+pub(crate) mod view;
 
 pub use collision::{
     CollisionBox, CollisionTriangle, CollisionWorld, SurfaceHit, TerrainCollisionSource,

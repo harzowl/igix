@@ -1,9 +1,9 @@
 //! Typed mission gameplay task projections.
 
-mod fields;
-mod project;
+pub(crate) mod fields;
+pub(crate) mod project;
 pub(crate) mod task_state;
-mod types;
+pub(crate) mod types;
 
 pub use types::{
     GameplayField, GameplayFieldValue, GameplayTaskFamily, GameplayTaskRecord, MissionGameplayData,

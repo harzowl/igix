@@ -187,32 +187,51 @@ fn elevator_travels_authored_spline_floors_and_emits_arrival() {
     ));
 }
 
+/// Builds raw SCamera task fields for the synthetic security-camera fixture.
+fn scamera_arguments() -> Vec<FixtureArg> {
+    vec![
+        float(0.0),
+        float(0.0),
+        float(0.0),
+        float(0.0),
+        text("313_01_1"),
+        float(0.0),
+        float(0.0),
+        text("313_02_1"),
+        text("313_03_1"),
+        int(0),
+        int(0),
+        int(0),
+        float(0.0),
+        int(90),
+        int(90),
+        float(10.0),
+        text("1"),
+    ]
+}
+
+/// Builds projected SCamera gameplay fields for the synthetic camera fixture.
+fn scamera_projected_fields() -> Vec<crate::mission::GameplayField> {
+    vec![
+        position_field("Holder Position", 0.0, 0.0, 0.0),
+        float_field("Holder Gamma", 0.0),
+        float_field("Camera Alpha", 0.0),
+        float_field("Camera Gamma", 0.0),
+        int_field("Rotate Gamma Right (d)", 0),
+        int_field("Rotate Gamma Left (d)", 0),
+        int_field("Rotate Gamma Speed (d/s)", 0),
+        float_field("Gamma Delay (s)", 0.0),
+        int_field("Viewcone Alpha (d)", 90),
+        int_field("Viewcone Gamma (d)", 90),
+        float_field("Viewcone length (m)", 10.0),
+        expression("On Expression", "1"),
+    ]
+}
+
 fn scamera_runtime() -> MissionFlowRuntime {
     let calls = vec![
         recorded("DefineMission", &manifest_args()),
-        task_new(
-            30,
-            "SCamera",
-            vec![
-                float(0.0),
-                float(0.0),
-                float(0.0),
-                float(0.0),
-                text("313_01_1"),
-                float(0.0),
-                float(0.0),
-                text("313_02_1"),
-                text("313_03_1"),
-                int(0),
-                int(0),
-                int(0),
-                float(0.0),
-                int(90),
-                int(90),
-                float(10.0),
-                text("1"),
-            ],
-        ),
+        task_new(30, "SCamera", scamera_arguments()),
     ];
     let data = MissionData::extract(&calls).expect("camera mission data");
     let projected = MissionGameplayData {
@@ -220,20 +239,7 @@ fn scamera_runtime() -> MissionFlowRuntime {
             0,
             30,
             "SCamera",
-            vec![
-                position_field("Holder Position", 0.0, 0.0, 0.0),
-                float_field("Holder Gamma", 0.0),
-                float_field("Camera Alpha", 0.0),
-                float_field("Camera Gamma", 0.0),
-                int_field("Rotate Gamma Right (d)", 0),
-                int_field("Rotate Gamma Left (d)", 0),
-                int_field("Rotate Gamma Speed (d/s)", 0),
-                float_field("Gamma Delay (s)", 0.0),
-                int_field("Viewcone Alpha (d)", 90),
-                int_field("Viewcone Gamma (d)", 90),
-                float_field("Viewcone length (m)", 10.0),
-                expression("On Expression", "1"),
-            ],
+            scamera_projected_fields(),
         )],
     };
     let mut runtime = MissionFlowRuntime::builder()
@@ -367,6 +373,25 @@ fn assert_guard_spawn(events: &[MissionObjectEvent], instance_id: u64) {
     assert_eq!(*found, instance_id);
 }
 
+/// Disables the guard generator after its second death and asserts the spawn cap.
+fn assert_generator_disabled_after_spawn_limit(runtime: &mut MissionFlowRuntime) {
+    runtime
+        .report_guard_dead(50, Some(2))
+        .expect("second guard dead");
+    runtime.set_symbol("external.guard", Scalar::Bool { value: false });
+    runtime.step().expect("generator disabled");
+
+    assert!(runtime.drain_object_events().is_empty());
+    assert!(matches!(
+        runtime.symbol("GuardGenerator_50.isSpawned"),
+        Some(Scalar::Bool { value: false })
+    ));
+    assert!(matches!(
+        runtime.symbol("GuardGenerator_50.nSpawns"),
+        Some(Scalar::Int { value: 2 })
+    ));
+}
+
 #[test]
 fn guard_generator_spawns_respawns_and_respects_max_count() {
     let mut runtime = guard_runtime();
@@ -395,19 +420,5 @@ fn guard_generator_spawns_respawns_and_respects_max_count() {
         Some(Scalar::Int { value: 2 })
     ));
 
-    runtime
-        .report_guard_dead(50, Some(2))
-        .expect("second guard dead");
-    runtime.set_symbol("external.guard", Scalar::Bool { value: false });
-    runtime.step().expect("generator disabled");
-
-    assert!(runtime.drain_object_events().is_empty());
-    assert!(matches!(
-        runtime.symbol("GuardGenerator_50.isSpawned"),
-        Some(Scalar::Bool { value: false })
-    ));
-    assert!(matches!(
-        runtime.symbol("GuardGenerator_50.nSpawns"),
-        Some(Scalar::Int { value: 2 })
-    ));
+    assert_generator_disabled_after_spawn_limit(&mut runtime);
 }

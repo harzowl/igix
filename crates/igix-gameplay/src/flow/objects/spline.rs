@@ -69,7 +69,7 @@ impl SplinePath {
         waypoints: &[&SplineObjWaypointRecord],
     ) -> Option<Self> {
         let first = waypoints.first()?;
-        let first_position = first.position.object_position_raw();
+        let first_position = first.position.raw();
         let first_orientation = first.orientation;
         let mut samples = vec![PathSample {
             position: first_position,
@@ -182,16 +182,12 @@ fn append_segment_samples(
     current: &SplineObjWaypointRecord,
     start_distance: f64,
 ) {
-    let start = previous.position.object_position_raw();
-    let end = current.position.object_position_raw();
+    let start = previous.position.raw();
+    let end = current.position.raw();
     let chord = subtract(end, start);
     let chord_length = length(chord);
     let count = clamped_segment_samples(spline, current, MAX_SEGMENT_SAMPLES);
-    let straight = spline.linear_segments
-        || spline.snap_length
-        || previous.align
-        || current.align
-        || chord_length <= MIN_PIECE_LENGTH;
+    let straight = segment_is_straight(spline, previous, current, chord_length);
     let tangent_start = block_tangent(previous.orientation, chord_length);
     let tangent_end = block_tangent(current.orientation, chord_length);
 
@@ -227,6 +223,20 @@ fn append_segment_samples(
     }
 }
 
+/// Reports whether one spline segment uses linear rather than Hermite sampling.
+fn segment_is_straight(
+    spline: &SplineObjRecord,
+    previous: &SplineObjWaypointRecord,
+    current: &SplineObjWaypointRecord,
+    chord_length: f64,
+) -> bool {
+    spline.linear_segments
+        || spline.snap_length
+        || previous.align
+        || current.align
+        || chord_length <= MIN_PIECE_LENGTH
+}
+
 /// Computes the forward tangent offset from raw Euler angles.
 fn block_tangent(angles: OrientationAngles, length: f64) -> RawOffset {
     let (sin_c, cos_c) = f64::from(angles.third).sin_cos();
@@ -247,13 +257,13 @@ fn hermite_position(
     tangent_end: RawOffset,
     t: f64,
 ) -> RawPosition {
-    let t2 = t * t;
-    let t3 = t2 * t;
+    let time_squared = t * t;
+    let time_cubed = time_squared * t;
     let weights = [
-        2.0 * t3 - 3.0 * t2 + 1.0,
-        t3 - 2.0 * t2 + t,
-        -2.0 * t3 + 3.0 * t2,
-        t3 - t2,
+        2.0 * time_cubed - 3.0 * time_squared + 1.0,
+        time_cubed - 2.0 * time_squared + t,
+        -2.0 * time_cubed + 3.0 * time_squared,
+        time_cubed - time_squared,
     ];
 
     RawPosition {

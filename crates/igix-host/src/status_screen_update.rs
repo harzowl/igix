@@ -2,10 +2,9 @@
 
 use bevy::ecs::change_detection::Mut;
 use bevy::ecs::query::QueryData;
-use bevy::image::Image;
 use bevy::prelude::{
-    BackgroundColor, Color, Handle, ImageNode, Node, Query, Res, Single, Text, Val, Visibility,
-    Window, With, px,
+    BackgroundColor, Color, ImageNode, Node, Query, Res, Single, Text, Val, Visibility, Window,
+    With, px,
 };
 use bevy::window::PrimaryWindow;
 
@@ -40,41 +39,9 @@ const TEXT_OFFSET_X_PX: f32 = 3.0;
 /// Vertical text offset from the slot origin in logical pixels.
 const TEXT_OFFSET_Y_PX: f32 = 2.0;
 
-/// One icon placement inside a status slot.
-struct IconPlacement {
-    /// Uploaded icon texture handle.
-    handle: Handle<Image>,
+mod types;
 
-    /// Source icon width in logical pixels.
-    width: f32,
-
-    /// Source icon height in logical pixels.
-    height: f32,
-}
-
-/// Planned values for one visible normal status slot.
-struct SlotPlan {
-    /// Full localized text already truncated to the revealed prefix.
-    text: String,
-
-    /// Opening vertical reveal fraction.
-    reveal_fraction: f32,
-
-    /// Opening scroll offset.
-    scroll_offset: f32,
-
-    /// Combined panel alpha.
-    panel_alpha: f32,
-
-    /// Optional icon placement.
-    icon: Option<IconPlacement>,
-
-    /// Whether the icon should draw.
-    icon_visible: bool,
-
-    /// Panel vertical height basis in logical pixels.
-    line_height: f32,
-}
+use types::{IconPlacement, SlotPlan};
 
 /// Borrowed UI components queried for each status-screen slot part.
 #[derive(QueryData)]
@@ -171,30 +138,10 @@ fn apply_status_part(
 ) {
     match *part {
         StatusScreenPart::Panel { index } => {
-            if let Some(background) = ui.background.as_deref_mut() {
-                update_panel(
-                    index,
-                    plans,
-                    space.width,
-                    space.height,
-                    ui.node,
-                    ui.visibility,
-                    background,
-                );
-            }
+            apply_status_panel_part(index, plans, space, ui);
         }
         StatusScreenPart::Icon { index } => {
-            if let Some(image) = ui.image.as_deref_mut() {
-                update_icon(
-                    index,
-                    plans,
-                    space.width,
-                    space.height,
-                    ui.node,
-                    ui.visibility,
-                    image,
-                );
-            }
+            apply_status_icon_part(index, plans, space, ui);
         }
         StatusScreenPart::TextWindow { index } => {
             update_text_window(
@@ -211,6 +158,46 @@ fn apply_status_part(
                 update_text(index, plans, ui.node, ui.visibility, text);
             }
         }
+    }
+}
+
+/// Applies one panel part when the slot carries a background component.
+fn apply_status_panel_part(
+    index: usize,
+    plans: &[Option<SlotPlan>],
+    space: ScreenSpace,
+    ui: &mut SlotUi<'_>,
+) {
+    if let Some(background) = ui.background.as_deref_mut() {
+        update_panel(
+            index,
+            plans,
+            space.width,
+            space.height,
+            ui.node,
+            ui.visibility,
+            background,
+        );
+    }
+}
+
+/// Applies one icon part when the slot carries an image component.
+fn apply_status_icon_part(
+    index: usize,
+    plans: &[Option<SlotPlan>],
+    space: ScreenSpace,
+    ui: &mut SlotUi<'_>,
+) {
+    if let Some(image) = ui.image.as_deref_mut() {
+        update_icon(
+            index,
+            plans,
+            space.width,
+            space.height,
+            ui.node,
+            ui.visibility,
+            image,
+        );
     }
 }
 

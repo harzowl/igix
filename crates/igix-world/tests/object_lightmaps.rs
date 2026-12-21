@@ -10,7 +10,7 @@ fn placement_lightmap_ref(
     model: &str,
     path: &[usize],
 ) -> Option<(String, u32)> {
-    let placement = scene.placements.iter().find(|placement| {
+    let placement = scene.geometry.placements.iter().find(|placement| {
         placement.raw_task_index == raw
             && placement.model_name == model
             && placement.attachment_path == path

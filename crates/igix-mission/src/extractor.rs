@@ -92,9 +92,9 @@ pub struct ScriptTaskCatalog {
     pub raw_tasks: Vec<RawTask>,
 }
 
-/// Fully extracted mission bootstrap data with typed projections and raw tasks.
+/// Extracted mission manifest, raw tasks, placements and sky records.
 #[derive(Debug, Clone, PartialEq)]
-pub struct MissionData {
+pub struct MissionWorldData {
     /// Confirmed manifest metadata and pending raw fields.
     pub manifest: MissionManifest,
 
@@ -121,7 +121,11 @@ pub struct MissionData {
 
     /// Typed FlatSky definitions.
     pub flat_skies: Vec<FlatSky>,
+}
 
+/// Extracted mission sky layers, terrain modifiers, heights and lighting records.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MissionEnvironmentData {
     /// Typed FlatSkyLayer definitions.
     pub flat_sky_layers: Vec<FlatSkyLayer>,
 
@@ -142,7 +146,11 @@ pub struct MissionData {
 
     /// Typed Dirlight tasks.
     pub dir_lights: Vec<DirlightRecord>,
+}
 
+/// Extracted mission lighting keyframes, lightmap info and static object records.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MissionStaticData {
     /// Typed GlobalLightKeyframe tasks.
     pub global_light_keyframes: Vec<GlobalLightKeyframeRecord>,
 
@@ -163,7 +171,11 @@ pub struct MissionData {
 
     /// Typed Terminal tasks.
     pub terminals: Vec<TerminalRecord>,
+}
 
+/// Extracted mission explodables, effects, cameras and spline records.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MissionEffectData {
     /// Typed ExplodeObject tasks.
     pub explode_objects: Vec<ExplodeObjectRecord>,
 
@@ -184,7 +196,11 @@ pub struct MissionData {
 
     /// Typed SplineObjWaypoint tasks.
     pub spline_waypoints: Vec<SplineObjWaypointRecord>,
+}
 
+/// Extracted mission static models, trains, patrol and weapon records.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MissionModelData {
     /// Typed additional static model-family placements in task order.
     pub static_models: Vec<StaticModelRecord>,
 
@@ -205,7 +221,11 @@ pub struct MissionData {
 
     /// Typed `AddAmmo` child task records in task order.
     pub add_ammo: Vec<crate::AddAmmoRecord>,
+}
 
+/// Extracted mission pickups, AI graphs and unknown declaration records.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MissionSummaryData {
     /// Typed `GunPickup` task records in task order.
     pub gun_pickups: Vec<crate::GunPickupRecord>,
 
@@ -225,6 +245,28 @@ pub struct MissionData {
     pub unknown_declaration_types: Vec<String>,
 }
 
+/// Fully extracted mission bootstrap data with typed projections and raw tasks.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MissionData {
+    /// Extracted mission manifest, raw tasks, placements and sky records.
+    pub world_state: MissionWorldData,
+
+    /// Extracted mission sky layers, terrain modifiers, heights and lighting records.
+    pub environment_state: MissionEnvironmentData,
+
+    /// Extracted mission lighting keyframes, lightmap info and static object records.
+    pub static_state: MissionStaticData,
+
+    /// Extracted mission explodables, effects, cameras and spline records.
+    pub effect_state: MissionEffectData,
+
+    /// Extracted mission static models, trains, patrol and weapon records.
+    pub model_state: MissionModelData,
+
+    /// Extracted mission pickups, AI graphs and unknown declaration records.
+    pub summary_state: MissionSummaryData,
+}
+
 impl MissionData {
     /// Extracts typed and raw mission records from recorded bootstrap calls.
     pub fn extract(calls: &[RecordedCall]) -> Result<Self, MissionError> {
@@ -240,7 +282,7 @@ impl MissionData {
     /// Returns one raw task by its stable index.
     #[must_use]
     pub fn raw_task(&self, index: usize) -> Option<&RawTask> {
-        self.raw_tasks.get(index)
+        self.world_state.raw_tasks.get(index)
     }
 }
 

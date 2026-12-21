@@ -141,27 +141,27 @@ pub struct HitOutcome {
     /// Damage applied after weapon and material rules.
     pub damage: f32,
 
+    /// Whether the ray struck world geometry before any target.
+    pub world_hit: bool,
+
     /// World-space endpoint of the fired ray or actor impact.
     pub point: WorldVector,
 
     /// World-space surface normal of the hit, when available.
     pub normal: WorldVector,
-
-    /// Whether the ray struck world geometry before any target.
-    pub world_hit: bool,
 }
 
 impl WeaponRuntime {
     /// Builds runtime state for one canonical weapon definition.
     #[must_use]
     pub fn for_weapon(weapon: &WeaponDefinition) -> Self {
-        let rpm = weapon.rounds_per_minute.max(1);
+        let rpm = weapon.ballistics.rounds_per_minute.max(1);
         let ticks = ((60.0 / f64::from(rpm)) * 30.0).round().max(1.0) as i32;
 
         Self {
-            weapon_id: weapon.weapon_id,
-            clip: weapon.rounds_per_clip,
-            burst: weapon.max_rounds_per_burst.max(1),
+            weapon_id: weapon.identity.weapon_id,
+            clip: weapon.ballistics.rounds_per_clip,
+            burst: weapon.ballistics.max_rounds_per_burst.max(1),
             cooldown_ticks: 0,
             shots_fired: 0,
             shot_interval_ticks: ticks,
@@ -233,7 +233,7 @@ fn nearest_actor_hit(
         let closest = origin.offset_by(direction.scale(projection));
 
         if target.center.minus(closest).length() <= target.radius {
-            let amount = weapon.damage_factor * weapon.bullets_per_round as f32;
+            let amount = weapon.identity.damage_factor * weapon.ballistics.bullets_per_round as f32;
 
             nearest = Some(NearestActorHit {
                 distance: projection,
@@ -288,21 +288,22 @@ impl HitOutcome {
         let damage_scale = best_material.map_or(1.0, MaterialDefinition::damage_response_scale);
         let base_damage = best_target.as_ref().map_or(0.0, |(_, amount)| *amount);
         let damage = base_damage * damage_scale;
-        let penetrated = best_material
-            .is_some_and(|material| weapon.penetration_power >= material.penetration_threshold());
+        let penetrated = best_material.is_some_and(|material| {
+            weapon.identity.penetration_power >= material.penetration_threshold()
+        });
         let point = origin.offset_by(direction.scale(best_distance.min(range)));
 
         Self {
             target: best_target.map(|(id, _)| id),
             material_index: best_material.map(|material| material.index),
-            material_name: best_material.map(|material| material.game_material.name.clone()),
+            material_name: best_material.map(|material| material.game_material.spec.name.clone()),
             distance: best_distance,
             penetrated,
             damage_scale,
             damage,
+            world_hit,
             point,
             normal,
-            world_hit,
         }
     }
 }

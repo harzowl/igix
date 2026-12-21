@@ -7,7 +7,7 @@ use igix_world::{PlayerSpawn, SceneDirection};
 
 /// Reads camera position, basis, aspect and vertical half-angle tangent.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct CameraSnapshot {
+pub struct CameraSnapshot {
     /// Render-local camera translation in metres.
     pub position: Vec3,
 

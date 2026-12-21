@@ -9,6 +9,27 @@ use crate::tests::player::{general, locomotion};
 
 const TICK_SECONDS: f64 = 1.0 / 30.0;
 
+/// Asserts a crouched forward step uses the full run forward speed.
+fn assert_crouched_forward_speed(loaded: &PlayerLocomotion) {
+    let mut crouched = player_at(WorldVector::ZERO, 0.0);
+    let crouch_input = PlayerInput {
+        forward: true,
+        crouch: true,
+        ..PlayerInput::default()
+    };
+
+    crouched.step_delta(
+        &crouch_input,
+        &general(),
+        loaded,
+        &[],
+        &CollisionWorld::default(),
+        1.0,
+    );
+
+    assert!((crouched.position().z - 7.0).abs() < 1.0e-4);
+}
+
 #[test]
 fn movement_uses_distinct_root_motion_speeds_for_every_direction() {
     let loaded = all_direction_locomotion();
@@ -48,23 +69,7 @@ fn movement_uses_distinct_root_motion_speeds_for_every_direction() {
         assert!((position.x + expected_right).abs() < 1.0e-4);
     }
 
-    let mut crouched = player_at(WorldVector::ZERO, 0.0);
-    let crouch_input = PlayerInput {
-        forward: true,
-        crouch: true,
-        ..PlayerInput::default()
-    };
-
-    crouched.step_delta(
-        &crouch_input,
-        &general(),
-        &loaded,
-        &[],
-        &CollisionWorld::default(),
-        1.0,
-    );
-
-    assert!((crouched.position().z - 7.0).abs() < 1.0e-4);
+    assert_crouched_forward_speed(&loaded);
 }
 
 /// Builds distinct synthetic velocity values for all eight directions.

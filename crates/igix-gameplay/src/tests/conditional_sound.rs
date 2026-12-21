@@ -63,6 +63,15 @@ fn sound_runtime(one_shot: bool) -> MissionFlowRuntime {
 fn conditional_sound_tracks_condition_edges_and_generations() {
     let mut runtime = sound_runtime(false);
 
+    assert_conditional_sound_initially_stopped(&mut runtime);
+    start_conditional_sound(&mut runtime);
+    assert_active_conditional_sound(&runtime);
+    stop_conditional_sound(&mut runtime);
+    restart_conditional_sound(&mut runtime);
+}
+
+/// Asserts the new conditional sound starts with stopped flag symbols.
+fn assert_conditional_sound_initially_stopped(runtime: &mut MissionFlowRuntime) {
     runtime.step().expect("initial step");
     assert_eq!(
         runtime.symbol("ConditionalSound_96.isRun"),
@@ -72,42 +81,57 @@ fn conditional_sound_tracks_condition_edges_and_generations() {
         runtime.symbol("ConditionalSound_96.isPlaying"),
         Some(Scalar::Bool { value: false })
     );
+}
 
+/// Triggers the conditional sound and advances one step.
+fn start_conditional_sound(runtime: &mut MissionFlowRuntime) {
     runtime.set_symbol("external.trigger", Scalar::Bool { value: true });
     runtime.step().expect("start step");
+}
 
-    let active: Vec<_> = runtime
-        .conditional_sound_drives()
+/// Asserts the active drive playback fields and last-run symbol.
+fn assert_active_conditional_sound(runtime: &MissionFlowRuntime) {
+    let drives = runtime.conditional_sound_drives();
+    let active: Vec<_> = drives
         .into_iter()
-        .filter(|drive| drive.running && drive.started && drive.playing)
+        .filter(|drive| drive.running && drive.playback.started && drive.playback.playing)
         .collect();
 
     assert_eq!(active.len(), 1);
-    assert_eq!(active[0].sound_name, "alarmsystem_working");
-    assert_eq!(active[0].generation, 1);
+
+    let playback = &active[0].playback;
+
+    assert_eq!(playback.sound_name, "alarmsystem_working");
+    assert_eq!(playback.generation, 1);
     assert_eq!(active[0].position.x, 1.0);
     assert_eq!(
         runtime.symbol("ConditionalSound_96.isLastRun"),
         Some(Scalar::Bool { value: false })
     );
+}
 
+/// Clears the trigger and asserts playback stops without resetting generation.
+fn stop_conditional_sound(runtime: &mut MissionFlowRuntime) {
     runtime.set_symbol("external.trigger", Scalar::Bool { value: false });
     runtime.step().expect("stop step");
 
     let stopped = runtime.conditional_sound_drives().remove(0);
 
     assert!(!stopped.running);
-    assert!(stopped.started);
-    assert!(!stopped.playing);
-    assert_eq!(stopped.generation, 1);
+    assert!(stopped.playback.started);
+    assert!(!stopped.playback.playing);
+    assert_eq!(stopped.playback.generation, 1);
+}
 
+/// Re-triggers the sound and asserts playback starts at generation two.
+fn restart_conditional_sound(runtime: &mut MissionFlowRuntime) {
     runtime.set_symbol("external.trigger", Scalar::Bool { value: true });
     runtime.step().expect("restart step");
 
     let restarted = runtime.conditional_sound_drives().remove(0);
 
-    assert!(restarted.playing);
-    assert_eq!(restarted.generation, 2);
+    assert!(restarted.playback.playing);
+    assert_eq!(restarted.playback.generation, 2);
 }
 
 #[test]
@@ -122,9 +146,9 @@ fn conditional_sound_one_shot_latches_after_first_start() {
     let drive = runtime.conditional_sound_drives().remove(0);
 
     assert!(!drive.running);
-    assert!(drive.started);
-    assert!(drive.playing);
-    assert_eq!(drive.generation, 1);
+    assert!(drive.playback.started);
+    assert!(drive.playback.playing);
+    assert_eq!(drive.playback.generation, 1);
 }
 
 #[test]

@@ -15,8 +15,8 @@ enum FieldHash {
     NodeRadius = 0x0014_3023,
     NodeMaterial = 0x001b_b629,
     NodeCriteria = 0x001b_d3e5,
-    LinkId1 = 0x0009_104a,
-    LinkId2 = 0x0009_18f6,
+    LinkIdentifierPrimary = 0x0009_104a,
+    LinkIdentifierSecondary = 0x0009_18f6,
     LinkType = 0x000d_a923,
 }
 
@@ -118,8 +118,18 @@ fn push_node(out: &mut Vec<u8>, id: u32, x: f64, radius: f32, criteria: &str) {
 }
 
 fn push_link(out: &mut Vec<u8>, first: u32, second: u32, link_type: u32) {
-    push_field(out, FieldHash::LinkId1, 5, &dword_value(5, first));
-    push_field(out, FieldHash::LinkId2, 5, &dword_value(5, second));
+    push_field(
+        out,
+        FieldHash::LinkIdentifierPrimary,
+        5,
+        &dword_value(5, first),
+    );
+    push_field(
+        out,
+        FieldHash::LinkIdentifierSecondary,
+        5,
+        &dword_value(5, second),
+    );
     push_field(out, FieldHash::LinkType, 5, &dword_value(5, link_type));
 }
 
@@ -179,15 +189,16 @@ fn legacy_bytes() -> Vec<u8> {
     out
 }
 
-#[test]
-fn parses_new_style_graph_nodes_links_and_routes() {
-    let bytes = new_style_bytes("NODECRITERIA_VIEW");
+/// Builds one synthetic new-style AI graph record for navigation assertions.
+fn new_style_graph(criteria: &str) -> AiGraphRecord {
+    let bytes = new_style_bytes(criteria);
     let parsed = AiGraphFileRecord::builder()
         .input("graph.dat")
         .bytes(&bytes)
         .build()
         .expect("parse graph");
-    let graph = AiGraphRecord {
+
+    AiGraphRecord {
         task: AiGraphTaskRecord {
             header: TaskHeader {
                 raw_task_index: 0,
@@ -211,7 +222,12 @@ fn parses_new_style_graph_nodes_links_and_routes() {
             },
         },
         file: parsed,
-    };
+    }
+}
+
+#[test]
+fn parses_new_style_graph_nodes_links_and_routes() {
+    let graph = new_style_graph("NODECRITERIA_VIEW");
 
     assert_eq!(graph.file.capacity, CAPACITY as i32);
     assert_eq!(graph.nodes().len(), 3);

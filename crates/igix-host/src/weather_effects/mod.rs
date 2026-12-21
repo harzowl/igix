@@ -30,7 +30,8 @@ pub(crate) trait WeatherOpacity {
 
 impl WeatherOpacity for WeatherState {
     fn weather_opacity(&self) -> f32 {
-        (self.rain_alpha.clamp(0.0, 1.0) * self.fade.clamp(0.0, 1.0)).clamp(0.0, 1.0)
+        (self.overlay.rain_alpha.clamp(0.0, 1.0) * self.overlay.fade.clamp(0.0, 1.0))
+            .clamp(0.0, 1.0)
     }
 }
 
@@ -104,31 +105,69 @@ pub(crate) fn update_weather_effects(
         .and_then(|art| art.fallback_image.clone())
         .unwrap_or_default();
 
-    for state in &states {
-        let terrain_probe = |x: f32, z: f32, band: WeatherProbeBand| {
-            collision_terrain_height(
-                &gameplay.collision,
-                x,
-                z,
-                band,
-                camera_transform.translation.y,
-            )
-        };
-        let Some(batch) = WeatherBatch::with_terrain(state, &camera, time_seconds, terrain_probe)
-        else {
-            continue;
-        };
-        let texture = if batch.uses_snow_texture {
-            snow_image.clone().unwrap_or_else(|| fallback_image.clone())
-        } else {
-            fallback_image.clone()
-        };
-        let spawned = spawn_weather_batch(&batch, texture, &mut assets);
+    let frame = WeatherFrame {
+        camera: &camera,
+        time_seconds,
+        camera_y: camera_transform.translation.y,
+        collision: &gameplay.collision,
+        snow_image: snow_image.as_ref(),
+        fallback_image: &fallback_image,
+    };
 
-        visuals.entities.extend(spawned.entities);
-        visuals.materials.push(spawned.material);
-        visuals.meshes.extend(spawned.meshes);
+    for state in &states {
+        spawn_weather_state(state, &frame, &mut visuals, &mut assets);
     }
+}
+
+/// Frame-level weather sampling inputs shared across active weather states.
+struct WeatherFrame<'a> {
+    /// Active camera snapshot for viewport projection.
+    camera: &'a WeatherCamera,
+
+    /// Current frame time in seconds.
+    time_seconds: f64,
+
+    /// Camera world height used for terrain probing.
+    camera_y: f32,
+
+    /// Collision world queried for terrain height probes.
+    collision: &'a CollisionWorld,
+
+    /// Optional snow texture handle from effect art.
+    snow_image: Option<&'a Handle<bevy::image::Image>>,
+
+    /// Fallback texture handle used when snow art is unavailable.
+    fallback_image: &'a Handle<bevy::image::Image>,
+}
+
+/// Spawns one authored weather state batch and records its owned visual assets.
+fn spawn_weather_state(
+    state: &WeatherState,
+    frame: &WeatherFrame<'_>,
+    visuals: &mut WeatherVisuals,
+    assets: &mut WeatherDrawContext<'_, '_>,
+) {
+    let terrain_probe = |x: f32, z: f32, band: WeatherProbeBand| {
+        collision_terrain_height(frame.collision, x, z, band, frame.camera_y)
+    };
+    let Some(batch) =
+        WeatherBatch::with_terrain(state, frame.camera, frame.time_seconds, terrain_probe)
+    else {
+        return;
+    };
+    let texture = if batch.uses_snow_texture {
+        frame
+            .snow_image
+            .cloned()
+            .unwrap_or_else(|| frame.fallback_image.clone())
+    } else {
+        frame.fallback_image.clone()
+    };
+    let spawned = spawn_weather_batch(&batch, texture, assets);
+
+    visuals.entities.extend(spawned.entities);
+    visuals.materials.push(spawned.material);
+    visuals.meshes.extend(spawned.meshes);
 }
 
 /// Spawned weather cell entities sharing one local mesh and material.

@@ -79,22 +79,22 @@ impl AiAgent {
             return None;
         }
 
-        if self.combat.grenade_cooldown_ticks > 0 {
-            self.combat.grenade_cooldown_ticks -= 1;
+        if self.combat.grenade_state.grenade_cooldown_ticks > 0 {
+            self.combat.grenade_state.grenade_cooldown_ticks -= 1;
         }
 
-        if self.combat.grenade_fuse_ticks > 0 {
+        if self.combat.grenade_state.grenade_fuse_ticks > 0 {
             step_projectile(self, world, physics);
-            self.combat.grenade_fuse_ticks -= 1;
+            self.combat.grenade_state.grenade_fuse_ticks -= 1;
 
-            if self.combat.grenade_fuse_ticks == 0 {
+            if self.combat.grenade_state.grenade_fuse_ticks == 0 {
                 return detonate(self);
             }
 
             return None;
         }
 
-        if self.combat.grenade_cooldown_ticks > 0 {
+        if self.combat.grenade_state.grenade_cooldown_ticks > 0 {
             return None;
         }
 
@@ -108,8 +108,8 @@ fn try_schedule_grenade(
     reloading: bool,
     physics: &GrenadePhysics,
 ) -> Option<AiGrenadeExplosion> {
-    let config = agent.combat.config?;
-    let target = agent.target_position?;
+    let config = agent.combat.weapon_state.config?;
+    let target = agent.target.target_position?;
     let probability = throw_probability(&config, reloading);
 
     if probability <= 0.0 {
@@ -117,39 +117,66 @@ fn try_schedule_grenade(
     }
 
     let distance = target.minus(agent.position).length();
-    let min_distance = f64::from(config.grenade_min_distance_metres.max(0.0));
-    let max_distance = f64::from(config.grenade_max_distance_metres.max(0.0));
+    let bounds = grenade_distance_bounds(&config);
 
-    if distance < min_distance || distance > max_distance {
+    if distance < bounds.minimum || distance > bounds.maximum {
         return None;
     }
 
-    let counter = agent.combat.grenade_counter;
+    let counter = agent.combat.grenade_state.grenade_counter;
 
-    agent.combat.grenade_counter = counter.wrapping_add(1);
+    agent.combat.grenade_state.grenade_counter = counter.wrapping_add(1);
 
-    let roll = deterministic_unit(agent.id as u32, counter, 0x6EAD);
+    let roll = deterministic_unit(agent.core.id as u32, counter, 0x6EAD);
 
     if roll > f64::from(probability.clamp(0.0, 1.0)) {
         return None;
     }
 
-    let timings = grenade_timings(&config, agent.id as u32, counter);
+    let timings = grenade_timings(&config, agent.core.id as u32, counter);
     let origin = agent.position;
     let velocity = launch_velocity(origin, target, timings.flight_ticks, physics.gravity);
 
-    agent.combat.grenades_thrown = agent.combat.grenades_thrown.wrapping_add(1);
-    agent.combat.grenade_origin = Some(origin);
-    agent.combat.grenade_target = Some(target);
-    agent.combat.grenade_position = Some(origin);
-    agent.combat.grenade_velocity = Some(velocity);
-    agent.combat.grenade_bounces = 0;
-    agent.combat.grenade_fuse_total_ticks = timings.fuse_ticks;
-    agent.combat.grenade_flight_ticks = timings.flight_ticks;
-    agent.combat.grenade_fuse_ticks = timings.fuse_ticks;
-    agent.combat.grenade_cooldown_ticks = timings.fuse_ticks;
+    agent.combat.weapon_state.grenades_thrown =
+        agent.combat.weapon_state.grenades_thrown.wrapping_add(1);
+    agent.combat.grenade_state.grenade_origin = Some(origin);
+    agent.combat.grenade_state.grenade_target = Some(target);
+    agent.combat.grenade_state.grenade_position = Some(origin);
+    agent.combat.grenade_state.grenade_velocity = Some(velocity);
+    agent.combat.grenade_state.grenade_bounces = 0;
+    agent.combat.grenade_state.grenade_fuse_total_ticks = timings.fuse_ticks;
+    agent.combat.grenade_state.grenade_flight_ticks = timings.flight_ticks;
+    agent.combat.grenade_state.grenade_fuse_ticks = timings.fuse_ticks;
+    agent.combat.grenade_state.grenade_cooldown_ticks = timings.fuse_ticks;
 
     None
+}
+
+/// Authored minimum and maximum grenade throw distances in metres.
+struct GrenadeDistanceBounds {
+    /// Clamped minimum throw distance.
+    minimum: f64,
+
+    /// Clamped maximum throw distance.
+    maximum: f64,
+}
+
+/// Resolves authored grenade minimum and maximum throw distances in metres.
+fn grenade_distance_bounds(config: &AiCombatConfig) -> GrenadeDistanceBounds {
+    let minimum = f64::from(
+        config
+            .ai_combat_grenade
+            .grenade_min_distance_metres
+            .max(0.0),
+    );
+    let maximum = f64::from(
+        config
+            .ai_combat_grenade
+            .grenade_max_distance_metres
+            .max(0.0),
+    );
+
+    GrenadeDistanceBounds { minimum, maximum }
 }
 
 /// Computes initial ballistic velocity that reaches a target at the authored flight time.
@@ -168,12 +195,13 @@ fn launch_velocity(
 
 /// Advances one in-flight grenade segment against world collision surfaces.
 fn step_projectile(agent: &mut AiAgent, world: &CollisionWorld, physics: &GrenadePhysics) {
-    let (Some(mut position), Some(mut velocity)) =
-        (agent.combat.grenade_position, agent.combat.grenade_velocity)
-    else {
+    let (Some(mut position), Some(mut velocity)) = (
+        agent.combat.grenade_state.grenade_position,
+        agent.combat.grenade_state.grenade_velocity,
+    ) else {
         return;
     };
-    let mut bounces = agent.combat.grenade_bounces;
+    let mut bounces = agent.combat.grenade_state.grenade_bounces;
 
     step_grenade_projectile(
         &mut position,
@@ -184,9 +212,9 @@ fn step_projectile(agent: &mut AiAgent, world: &CollisionWorld, physics: &Grenad
         physics,
     );
 
-    agent.combat.grenade_position = Some(position);
-    agent.combat.grenade_velocity = Some(velocity);
-    agent.combat.grenade_bounces = bounces;
+    agent.combat.grenade_state.grenade_position = Some(position);
+    agent.combat.grenade_state.grenade_velocity = Some(velocity);
+    agent.combat.grenade_state.grenade_bounces = bounces;
 }
 
 /// Advances one ballistic grenade segment by a timestep and reflects surface hits.
@@ -260,16 +288,16 @@ fn bounce_off_surface(
 
 /// Builds the detonation at the current projectile position and clears flight state.
 fn detonate(agent: &mut AiAgent) -> Option<AiGrenadeExplosion> {
-    let position = agent
+    let position = agent.combat.grenade_state.grenade_position.take().or(agent
         .combat
-        .grenade_position
-        .take()
-        .or(agent.combat.grenade_target.take());
+        .grenade_state
+        .grenade_target
+        .take());
 
-    agent.combat.grenade_origin = None;
-    agent.combat.grenade_target = None;
-    agent.combat.grenade_velocity = None;
-    agent.combat.grenade_bounces = 0;
+    agent.combat.grenade_state.grenade_origin = None;
+    agent.combat.grenade_state.grenade_target = None;
+    agent.combat.grenade_state.grenade_velocity = None;
+    agent.combat.grenade_state.grenade_bounces = 0;
 
     position.map(|position| AiGrenadeExplosion { position })
 }
@@ -278,11 +306,11 @@ impl AiAgent {
     /// Returns the current render-local projectile position for an in-flight grenade.
     #[must_use]
     pub fn grenade_position(&self) -> Option<WorldVector> {
-        if self.combat.grenade_fuse_ticks <= 0 {
+        if self.combat.grenade_state.grenade_fuse_ticks <= 0 {
             return None;
         }
 
-        self.combat.grenade_position
+        self.combat.grenade_state.grenade_position
     }
 }
 
@@ -309,9 +337,11 @@ pub fn blast_damage_at(distance: f64, radius: f64, falloff: f64, base_damage: f3
 /// Selects throw or throw-while-reloading probability.
 fn throw_probability(config: &AiCombatConfig, reloading: bool) -> f32 {
     if reloading {
-        config.grenade_throw_when_reload_probability
+        config
+            .ai_combat_grenade
+            .grenade_throw_when_reload_probability
     } else {
-        config.grenade_throw_probability
+        config.ai_combat_grenade.grenade_throw_probability
     }
 }
 
@@ -328,10 +358,26 @@ struct GrenadeTimings {
 fn grenade_timings(config: &AiCombatConfig, agent_id: u32, counter: u32) -> GrenadeTimings {
     let fly_roll = deterministic_unit(agent_id, counter, 0xF1E5);
     let explode_roll = deterministic_unit(agent_id, counter, 0xE1E5);
-    let fly = f64::from(config.grenade_min_fly_time_seconds)
-        + fly_roll * f64::from(config.grenade_random_fly_time_seconds.max(0.0));
-    let explode = f64::from(config.grenade_min_explode_time_seconds.max(0.0))
-        + explode_roll * f64::from(config.grenade_random_explode_time_seconds.max(0.0));
+    let fly = f64::from(config.ai_combat_grenade.grenade_min_fly_time_seconds)
+        + fly_roll
+            * f64::from(
+                config
+                    .ai_combat_grenade
+                    .grenade_random_fly_time_seconds
+                    .max(0.0),
+            );
+    let explode = f64::from(
+        config
+            .ai_combat_grenade
+            .grenade_min_explode_time_seconds
+            .max(0.0),
+    ) + explode_roll
+        * f64::from(
+            config
+                .ai_combat_grenade
+                .grenade_random_explode_time_seconds
+                .max(0.0),
+        );
     let flight = delay_ticks(fly.max(0.0)).max(1);
     let fuse = delay_ticks(fly.max(0.0) + explode.max(0.0)).max(1);
 

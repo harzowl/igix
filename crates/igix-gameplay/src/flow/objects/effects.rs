@@ -31,23 +31,8 @@ pub(in crate::flow) struct SmokeState {
 /// Mutable weather fade state for one `RainEffect` task.
 #[derive(Debug, Clone, PartialEq)]
 pub(in crate::flow) struct RainState {
-    /// Authored rain/snow, traceline and alpha fields.
-    pub(in crate::flow) is_rain: bool,
-
-    /// Authored traceline start value.
-    pub(in crate::flow) traceline_start: f32,
-
-    /// Authored traceline end value.
-    pub(in crate::flow) traceline_end: f32,
-
-    /// Authored alpha in 0..=1.
-    pub(in crate::flow) rain_alpha: f32,
-
-    /// Current faded alpha multiplier.
-    pub(in crate::flow) fade: f32,
-
-    /// Whether the `Is Active` expression currently evaluates truthy.
-    pub(in crate::flow) active: bool,
+    /// Shared weather tuning and fade state.
+    pub(in crate::flow) overlay: crate::flow::types_effects::WeatherOverlay,
 }
 
 /// Mutable detonation schedule and position for one `MineField` task.
@@ -252,25 +237,33 @@ impl SmokeState {
 
         Ok(Self {
             config: SmokeConfig {
-                alpha,
-                gamma,
-                particle_count: particle_count as usize,
-                radius,
-                max_random_angle,
-                min_velocity,
-                max_velocity,
+                smoke_core: crate::systems::effects::config::SmokeCore {
+                    alpha,
+                    gamma,
+                    radius,
+                    life_time,
+                    fade_time,
+                    intensity,
+                    initial_generate_factor,
+                    move_particles,
+                },
+                smoke_particle: crate::systems::effects::config::SmokeParticle {
+                    particle_count: particle_count as usize,
+                    particle_size,
+                    particle_size_delta,
+                },
+                smoke_max: crate::systems::effects::config::SmokeMax {
+                    max_random_angle,
+                    max_velocity,
+                    max_rotation_speed,
+                },
+                smoke_min: crate::systems::effects::config::SmokeMin {
+                    min_velocity,
+                    min_rotation_speed,
+                },
                 colour,
-                life_time,
-                fade_time,
                 fade_mode,
                 sprite,
-                particle_size,
-                particle_size_delta,
-                min_rotation_speed,
-                max_rotation_speed,
-                intensity,
-                initial_generate_factor,
-                move_particles,
             },
             accumulator: 0.0,
             last_position: position,
@@ -289,12 +282,14 @@ impl RainState {
         let rain_alpha = require_float(record, type_name, "Rain Alpha")?;
 
         Ok(Self {
-            is_rain,
-            traceline_start,
-            traceline_end,
-            rain_alpha,
-            fade: 0.0,
-            active: false,
+            overlay: crate::flow::types_effects::WeatherOverlay {
+                is_rain,
+                traceline_start,
+                traceline_end,
+                rain_alpha,
+                fade: 0.0,
+                active: false,
+            },
         })
     }
 }
@@ -383,14 +378,16 @@ fn explosion_spec_from_fields(
     }
 
     Ok(ExplosionSpec {
-        damage_scale,
-        radius,
-        falloff_radius,
+        tuning: crate::flow::types_effects::ExplosionTuning {
+            damage_scale,
+            radius,
+            falloff_radius,
+            fragments: fragments as u32,
+            fireballs: fireballs as u32,
+            sound_name,
+        },
         explosion_damage_scale,
         delay_seconds,
-        fragments: fragments as u32,
-        fireballs: fireballs as u32,
-        sound_name,
     })
 }
 

@@ -60,8 +60,8 @@ fn assert_log_tail(log: &Rc<RefCell<Vec<String>>>, skip: usize, expected: &[&str
     assert_eq!(lines, expected);
 }
 
-#[test]
-fn expression_parses_precedence_references_and_booleans() {
+/// Asserts arithmetic precedence and parentheses override evaluation order.
+fn assert_arithmetic_precedence() {
     assert_eq!(
         eval("1 + 2 * 3", &[]),
         Scalar::Int { value: 7 },
@@ -72,6 +72,11 @@ fn expression_parses_precedence_references_and_booleans() {
         Scalar::Int { value: 9 },
         "parentheses override precedence"
     );
+}
+
+#[test]
+fn expression_parses_precedence_references_and_booleans() {
+    assert_arithmetic_precedence();
     assert_eq!(
         eval(
             "Terminal_501.isHacked && this.nTick >= 12",
@@ -334,6 +339,19 @@ fn task_events_updates_and_destruction_follow_order() {
     assert_eq!(runtime.task_by_script_id(42), None);
 }
 
+/// Schedules four events mixing due ticks, priorities and insertion order.
+fn schedule_ordered_timer_events(runtime: &mut TaskRuntime, target: EventTarget, slot: EventSlot) {
+    for (due_tick, priority, value) in [(2, 0, 1), (1, 5, 2), (1, 1, 3), (1, 5, 4)] {
+        runtime.schedule_event(
+            due_tick,
+            priority,
+            target,
+            slot,
+            EventPayload::Int { value },
+        );
+    }
+}
+
 #[test]
 fn timer_events_are_ordered_by_due_tick_priority_and_sequence() {
     let mut runtime = TaskRuntime::new();
@@ -348,10 +366,7 @@ fn timer_events_are_ordered_by_due_tick_priority_and_sequence() {
         .expect("task");
     let event_target = EventTarget::Task { id: target };
 
-    runtime.schedule_event(2, 0, event_target, slot, EventPayload::Int { value: 1 });
-    runtime.schedule_event(1, 5, event_target, slot, EventPayload::Int { value: 2 });
-    runtime.schedule_event(1, 1, event_target, slot, EventPayload::Int { value: 3 });
-    runtime.schedule_event(1, 5, event_target, slot, EventPayload::Int { value: 4 });
+    schedule_ordered_timer_events(&mut runtime, event_target, slot);
 
     runtime.step().expect("tick 1");
     runtime.step().expect("tick 2");

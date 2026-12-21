@@ -51,11 +51,11 @@ struct MissileProfile {
     /// Blast damage factor from the weapon definition.
     damage_factor: f32,
 
-    /// Authored physics-payload smoke sprite selection.
-    smoke_sprite: EffectSprite,
-
     /// Authored physics-payload sound name.
     sound_name: String,
+
+    /// Authored physics-payload smoke sprite selection.
+    smoke_sprite: EffectSprite,
 
     /// Parsed physics effect payload for diagnostics/tests.
     effect_payload: PhysicsEffectPayload,
@@ -122,8 +122,8 @@ impl GameplaySession {
             return Ok(());
         };
 
-        self.player_mines.push(PlayerMine {
-            position: self.player.position(),
+        self.state.dynamic_state.player_mines.push(PlayerMine {
+            position: self.session_player.player.position(),
             profile,
             arming_remaining: profile.arming_seconds,
             countdown_remaining: None,
@@ -137,22 +137,25 @@ impl GameplaySession {
         &mut self,
         weapon: &WeaponDefinition,
     ) -> Result<(), GameplayError> {
-        let Some(profile) = missile_profile(&self.definitions, weapon)? else {
+        let Some(profile) = missile_profile(&self.session_definitions.definitions, weapon)? else {
             return Ok(());
         };
-        let camera = self.last_camera;
+        let camera = self.session_camera.last_camera;
         let direction = camera.direction.normalized();
         let position = camera.position.offset_by(direction.scale(0.35));
 
         self.queue_effect_sound(&profile.sound_name, position, false);
-        self.player_missiles.push(PlayerMissile {
-            position,
-            direction,
-            speed: profile.speed,
-            distance: 0.0,
-            max_range: profile.max_range,
-            profile,
-        });
+        self.state
+            .dynamic_state
+            .player_missiles
+            .push(PlayerMissile {
+                position,
+                direction,
+                speed: profile.speed,
+                distance: 0.0,
+                max_range: profile.max_range,
+                profile,
+            });
 
         Ok(())
     }
@@ -175,7 +178,7 @@ impl GameplaySession {
 
     /// Advances mine arming, activation countdown and detonation.
     fn advance_player_mines(&mut self, delta_seconds: f64) -> Result<(), GameplayError> {
-        let mines = std::mem::take(&mut self.player_mines);
+        let mines = std::mem::take(&mut self.state.dynamic_state.player_mines);
         let mut remaining_mines = Vec::with_capacity(mines.len());
 
         for mut mine in mines {
@@ -206,7 +209,7 @@ impl GameplaySession {
             remaining_mines.push(mine);
         }
 
-        self.player_mines = remaining_mines;
+        self.state.dynamic_state.player_mines = remaining_mines;
 
         Ok(())
     }
@@ -214,13 +217,18 @@ impl GameplaySession {
     /// Reports whether any living AI or the player is inside a mine's activation radius.
     fn mine_triggered(&self, mine: &PlayerMine) -> bool {
         let radius = mine.profile.activate_radius.max(0.0);
-        let player_distance = self.player.position().minus(mine.position).length();
+        let player_distance = self
+            .session_player
+            .player
+            .position()
+            .minus(mine.position)
+            .length();
 
         if player_distance <= radius {
             return true;
         }
 
-        self.ai.iter().any(|agent| {
+        self.state.dynamic_state.ai.iter().any(|agent| {
             agent.state != AiAgentState::Dead
                 && agent.position.minus(mine.position).length() <= radius
         })
@@ -244,7 +252,7 @@ impl GameplaySession {
         delta_seconds: f64,
         world: &CollisionWorld,
     ) -> Result<(), GameplayError> {
-        let missiles = std::mem::take(&mut self.player_missiles);
+        let missiles = std::mem::take(&mut self.state.dynamic_state.player_missiles);
         let mut remaining_missiles = Vec::with_capacity(missiles.len());
 
         for mut missile in missiles {
@@ -273,7 +281,8 @@ impl GameplaySession {
                 }
 
                 if !smoke_spawned {
-                    self.effects
+                    self.session_effects
+                        .effects
                         .spawn_trail_puff(missile.position, missile.profile.smoke_sprite);
                     smoke_spawned = true;
                 }
@@ -288,7 +297,7 @@ impl GameplaySession {
             }
         }
 
-        self.player_missiles = remaining_missiles;
+        self.state.dynamic_state.player_missiles = remaining_missiles;
 
         Ok(())
     }
@@ -317,7 +326,7 @@ fn mine_profile(weapon: &WeaponDefinition) -> Result<Option<MineProfile>, Gamepl
         countdown_seconds: mine_extra(weapon, "Proximitymine - Countdown time (seconds)")?,
         activate_radius: mine_extra(weapon, "Proximitymine - Activate radius (meters)")?,
         explosion_radius: mine_extra(weapon, "Proximitymine - Explosion radius (meters)")?,
-        damage_factor: weapon.damage_factor.max(0.0),
+        damage_factor: weapon.identity.damage_factor.max(0.0),
     }))
 }
 
@@ -327,7 +336,7 @@ fn missile_error(
     weapon: &WeaponDefinition,
     reason: String,
 ) -> GameplayError {
-    GameplayError::without_offset(kind, weapon.script_constant.as_str(), reason)
+    GameplayError::without_offset(kind, weapon.identity.script_constant.as_str(), reason)
 }
 
 /// Resolves the direct-flight missile physics definition named by a weapon extra.
@@ -351,7 +360,7 @@ fn missile_physics<'a>(
                 .task_type
                 .as_symbol()
                 .is_some_and(|task| task.eq_ignore_ascii_case("TASKTYPE_MISSILE"))
-                && definition.model.eq_ignore_ascii_case(model)
+                && definition.spec.model.eq_ignore_ascii_case(model)
         })
         .ok_or_else(|| {
             missile_error(
@@ -360,47 +369,6 @@ fn missile_physics<'a>(
                 format!("missing TASKTYPE_MISSILE physics definition for model '{model}'"),
             )
         })
-}
-
-/// Authored smoke sprite and sound payload resolved for one direct missile.
-struct MissileEffectPayload {
-    /// Sprite selection parsed from the physics effect smoke file name.
-    smoke_sprite: EffectSprite,
-
-    /// Sound definition name carried by the physics effect payload.
-    sound_name: String,
-}
-
-/// Resolves the authored smoke sprite and sound payload for a direct missile.
-fn missile_effect_payload(
-    effect_payload: &PhysicsEffectPayload,
-    weapon: &WeaponDefinition,
-) -> Result<MissileEffectPayload, GameplayError> {
-    let smoke_sprite = effect_payload
-        .smoke_sprite
-        .as_deref()
-        .and_then(EffectSprite::from_file_name)
-        .ok_or_else(|| {
-            missile_error(
-                crate::GameplayErrorKind::InvalidValue,
-                weapon,
-                "direct missile physics definition is missing an authored smoke sprite payload"
-                    .to_owned(),
-            )
-        })?;
-    let sound_name = effect_payload.sound_name.clone().ok_or_else(|| {
-        missile_error(
-            crate::GameplayErrorKind::InvalidValue,
-            weapon,
-            "direct missile physics definition is missing an authored effect sound payload"
-                .to_owned(),
-        )
-    })?;
-
-    Ok(MissileEffectPayload {
-        smoke_sprite,
-        sound_name,
-    })
 }
 
 /// Resolves missile physics metadata and weapon flight fields for one launcher.
@@ -420,28 +388,37 @@ fn missile_profile(
         return Ok(None);
     }
 
-    let payload = missile_effect_payload(&effect_payload, weapon)?;
+    let payload = MissileEffectPayload::resolve(&effect_payload, weapon)?;
 
     Ok(Some(MissileProfile {
-        speed: f64::from(weapon.muzzle_velocity.max(0.0)) * MISSILE_MUZZLE_UNITS_PER_SECOND,
-        max_range: f64::from(weapon.effective_range.max(0.0)),
+        speed: f64::from(weapon.ballistics.muzzle_velocity.max(0.0))
+            * MISSILE_MUZZLE_UNITS_PER_SECOND,
+        max_range: f64::from(weapon.presentation.effective_range.max(0.0)),
         explosion_radius: ENGINE_MISSILE_EXPLOSION_RADIUS_FALLBACK,
-        damage_factor: weapon.damage_factor.max(0.0),
-        smoke_sprite: payload.smoke_sprite,
+        damage_factor: weapon.identity.damage_factor.max(0.0),
         sound_name: payload.sound_name,
+        smoke_sprite: payload.smoke_sprite,
         effect_payload,
     }))
 }
 
 /// Reads one named text weapon extra.
 fn extra_text<'a>(weapon: &'a WeaponDefinition, name: &str) -> Option<&'a str> {
-    weapon.extras.iter().find_map(|extra| match extra {
-        WeaponExtra::Text { name: key, value } if key.eq_ignore_ascii_case(name) => {
-            Some(value.as_str())
-        }
-        _ => None,
-    })
+    weapon
+        .presentation
+        .extras
+        .iter()
+        .find_map(|extra| match extra {
+            WeaponExtra::Text { name: key, value } if key.eq_ignore_ascii_case(name) => {
+                Some(value.as_str())
+            }
+            _ => None,
+        })
 }
+
+mod payload;
+
+use payload::MissileEffectPayload;
 
 #[cfg(test)]
 mod tests;

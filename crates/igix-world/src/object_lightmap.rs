@@ -1,6 +1,9 @@
 //! Per-placement `.olm` object lightmap loading and task-tree ref resolution.
 
 mod align;
+mod context;
+
+pub(crate) use context::PlacementKey;
 mod metadata;
 mod olm;
 mod tree;
@@ -16,23 +19,11 @@ use crate::model::{ModelLightmapBinding, ModelMesh, ModelPlacement, MtpCatalog};
 use crate::texture::SceneTexture;
 
 use align::{ArchiveRef, align_refs};
+use context::InfoContext;
 use igix_mission::TaskTree;
 use metadata::MetadataLoader;
 use olm::{OlmPage, PageDimensions};
 use tree::{RefSlot, task_model};
-
-/// Placement identity made of owning task, model instance and attachment chain.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub(crate) struct PlacementKey {
-    /// Raw mission task index owning the placement.
-    pub(crate) raw_task_index: usize,
-
-    /// Model instance index within the owning raw task.
-    pub(crate) model_instance_index: usize,
-
-    /// `ATTA` record-index chain from the task model to the placement.
-    pub(crate) attachment_path: Vec<usize>,
-}
 
 /// Loaded object lightmap pages plus bindings keyed by placement identity.
 #[derive(Debug, Default)]
@@ -42,33 +33,6 @@ pub(crate) struct ObjectLightmapLoad {
 
     /// Placement identity to resolved LOD-0 lightmap pages.
     pub bindings: HashMap<PlacementKey, ModelLightmapBinding>,
-}
-
-/// Shared inputs for binding one `LightmapInfo` task's refs.
-struct InfoContext<'a, 'b> {
-    /// Mission owning raw tasks and lightmap info records.
-    mission: &'a MissionData,
-
-    /// Logical archive path used in diagnostics.
-    archive_path: &'a str,
-
-    /// Objective `.olm` payloads keyed by stem and ref index.
-    groups: &'a HashMap<String, BTreeMap<u32, &'b [u8]>>,
-
-    /// Recovered task tree for ownership and descendants.
-    tree: &'a TaskTree,
-
-    /// Placement lookup by owning raw task, model-instance index and attachment path.
-    placement_by_raw: &'a HashMap<PlacementKey, usize>,
-
-    /// Loaded model meshes checked for format-3 lightmap sections.
-    models: &'a [ModelMesh],
-
-    /// Static placements in world scene order.
-    placements: &'a [ModelPlacement],
-
-    /// MTP catalog used for task model resolution.
-    catalog: &'a MtpCatalog,
 }
 
 /// Accumulated page textures, bindings and decoded-ref cache.
@@ -132,7 +96,7 @@ impl ObjectLightmapLoad {
         models: &[ModelMesh],
         placements: &[ModelPlacement],
     ) -> Result<Self, WorldError> {
-        let level_path = &mission.manifest.level_resource_path;
+        let level_path = &mission.world_state.manifest.level_resource_path;
         let archive_path = format!("{level_path}/lightmaps/lightmaps.res");
         let Some(bytes) = read_olm_archive(store, &archive_path)? else {
             return Ok(Self::default());
@@ -141,7 +105,7 @@ impl ObjectLightmapLoad {
             WorldError::format(&archive_path, Some(error.offset()), error.to_string())
         })?;
         let groups = collect_olm_groups(&archive);
-        let tree = TaskTree::build(&mission.raw_tasks);
+        let tree = TaskTree::build(&mission.world_state.raw_tasks);
         let placement_by_raw = placement_lookup(placements);
         let mut loader = MetadataLoader::new(store, catalog, magic_objects);
         let mut state = LightmapState::default();
@@ -149,14 +113,14 @@ impl ObjectLightmapLoad {
             mission,
             archive_path: &archive_path,
             groups: &groups,
-            tree: &tree,
             placement_by_raw: &placement_by_raw,
             models,
             placements,
+            tree: &tree,
             catalog,
         };
 
-        for info in &mission.lightmap_infos {
+        for info in &mission.static_state.lightmap_infos {
             bind_lightmap_info(info, &context, &mut loader, &mut state)?;
         }
 
@@ -208,36 +172,16 @@ fn bind_lightmap_info(
     loader: &mut MetadataLoader<'_>,
     state: &mut LightmapState,
 ) -> Result<(), WorldError> {
-    let Some(owner_raw) = context.tree.parent(info.header.raw_task_index) else {
+    let Some(slots) = lightmap_info_slots(info, context, loader) else {
         return Ok(());
     };
-    let Some(owner_model) = task_model(&context.mission.raw_tasks[owner_raw], context.catalog)
-    else {
-        return Ok(());
-    };
-    let slots = RefSlot::layout_set(
-        &owner_raw,
-        &owner_model,
-        context.mission,
-        context.tree,
-        loader,
-    );
     let key = info.filename.to_ascii_uppercase();
     let Some(group) = context.groups.get(&key) else {
         return Ok(());
     };
 
     let refs = parse_group_refs(&key, group, context.archive_path)?;
-    let slot_dims: Vec<_> = slots
-        .iter()
-        .map(|slot| {
-            loader
-                .get(&slot.model)
-                .map(|metadata| metadata.dimensions)
-                .unwrap_or_default()
-        })
-        .collect();
-    let mapping = align_refs(&slot_dims, &refs);
+    let mapping = align_lightmap_slots(&slots, loader, &refs);
 
     for (slot, mapped_ref) in slots.iter().zip(mapping) {
         let Some(ref_index) = mapped_ref else {
@@ -251,6 +195,46 @@ fn bind_lightmap_info(
     }
 
     Ok(())
+}
+
+/// Resolves the owner model slots addressed by one lightmap info task.
+fn lightmap_info_slots(
+    info: &LightmapInfoRecord,
+    context: &InfoContext<'_, '_>,
+    loader: &mut MetadataLoader<'_>,
+) -> Option<Vec<RefSlot>> {
+    let owner_raw = context.tree.parent(info.header.raw_task_index)?;
+    let owner_model = task_model(
+        &context.mission.world_state.raw_tasks[owner_raw],
+        context.catalog,
+    )?;
+
+    Some(RefSlot::layout_set(
+        &owner_raw,
+        &owner_model,
+        context.mission,
+        context.tree,
+        loader,
+    ))
+}
+
+/// Aligns archive page refs against each slot model's metadata dimensions.
+fn align_lightmap_slots(
+    slots: &[RefSlot],
+    loader: &mut MetadataLoader<'_>,
+    refs: &[ArchiveRef],
+) -> Vec<Option<u32>> {
+    let slot_dims: Vec<_> = slots
+        .iter()
+        .map(|slot| {
+            loader
+                .get(&slot.model)
+                .map(|metadata| metadata.dimensions)
+                .unwrap_or_default()
+        })
+        .collect();
+
+    align_refs(&slot_dims, refs)
 }
 
 /// Parses all archive ref page dimensions in sorted ref-index order.

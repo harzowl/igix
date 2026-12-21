@@ -116,24 +116,25 @@ fn attach_definition(
     let state = runtime.state_mut();
 
     if let Some(frame) = frame_id
-        && let Some(children) = state.sounds.pending_children.remove(&frame)
+        && let Some(children) = state.core_state.sounds.pending_children.remove(&frame)
     {
         definition.children = children;
     }
 
-    let index = state.sounds.definitions.len();
+    let index = state.core_state.sounds.definitions.len();
 
-    state.sounds.definitions.push(definition);
+    state.core_state.sounds.definitions.push(definition);
 
     if let Some(parent) = parent_id {
         state
+            .core_state
             .sounds
             .pending_children
             .entry(parent)
             .or_default()
             .push(index);
     } else {
-        state.sounds.roots.push(index);
+        state.core_state.sounds.roots.push(index);
     }
 
     Ok(())
@@ -143,10 +144,10 @@ fn attach_definition(
 fn definition_shell(call: &ScriptCall, name: String, kind: SoundDefinitionKind) -> SoundDefinition {
     SoundDefinition {
         name,
-        kind,
         children: Vec::new(),
         script: call.script.clone(),
         pc: call.pc,
+        kind,
     }
 }
 
@@ -202,10 +203,10 @@ fn read_sound_base(reader: &mut ArgumentReader<'_>) -> Result<SoundBase, Gamepla
 
     Ok(SoundBase {
         sample_key,
-        offset,
         volume,
         min_distance,
         max_distance,
+        offset,
     })
 }
 
@@ -218,7 +219,7 @@ fn parse_sound(call: &ScriptCall) -> Result<SoundDefinition, GameplayError> {
     let volume_param = reader.int("volume param")?;
     let pitch_param = reader.int("pitch param")?;
     let key_param = reader.int("key param")?;
-    let parameter_124 = reader.float("parameter 124")?;
+    let parameter_curve_peak = reader.float("parameter 124")?;
     let looping = reader.bool("loop")?;
 
     Ok(definition_shell(
@@ -229,7 +230,7 @@ fn parse_sound(call: &ScriptCall) -> Result<SoundDefinition, GameplayError> {
             volume_param,
             pitch_param,
             key_param,
-            parameter_unassigned: parameter_124,
+            parameter_unassigned: parameter_curve_peak,
             looping,
         },
     ))

@@ -14,10 +14,10 @@ use super::types::{GameplayField, GameplayTaskFamily, GameplayTaskRecord, Missio
 impl MissionGameplayData {
     /// Projects all mission task records into typed gameplay fields.
     pub fn project(data: &MissionData) -> Result<Self, GameplayError> {
-        let declarations = declaration_index(&data.declarations)?;
-        let mut tasks = Vec::with_capacity(data.raw_tasks.len());
+        let declarations = declaration_index(&data.world_state.declarations)?;
+        let mut tasks = Vec::with_capacity(data.world_state.raw_tasks.len());
 
-        for (index, task) in data.raw_tasks.iter().enumerate() {
+        for (index, task) in data.world_state.raw_tasks.iter().enumerate() {
             tasks.push(project_task(index, task, &declarations)?);
         }
 

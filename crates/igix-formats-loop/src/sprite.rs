@@ -9,42 +9,18 @@ use crate::error::{LoopError, LoopErrorKind};
 use crate::pixels::{TextureData, TextureFormat};
 
 /// Size of the LOOP version 1 sprite header before pixels.
-const V1_HEADER_SIZE: usize = 0x1c;
+const VERSION_ONE_HEADER_SIZE: usize = 0x1c;
 
 /// Size of the LOOP version 7 and version 9 shared header prefix.
 const MODERN_HEADER_SIZE: usize = 0x34;
 
 /// Size of one LOOP version 7 surface record.
-const V7_RECORD_SIZE: usize = 0x28;
+const VERSION_SEVEN_RECORD_SIZE: usize = 0x28;
 
 /// Size of one LOOP version 9 surface record.
-const V9_RECORD_SIZE: usize = 0x20;
+const VERSION_NINE_RECORD_SIZE: usize = 0x20;
 
-/// Normalized texture-coordinate rectangle for one sprite frame page.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct SpriteUvRect {
-    /// Left normalized texture coordinate.
-    pub min_u: f32,
-
-    /// Top normalized texture coordinate.
-    pub min_v: f32,
-
-    /// Right normalized texture coordinate.
-    pub max_u: f32,
-
-    /// Bottom normalized texture coordinate.
-    pub max_v: f32,
-}
-
-impl SpriteUvRect {
-    /// Full-page rectangle used by per-surface sprite frames.
-    pub const FULL: Self = Self {
-        min_u: 0.0,
-        min_v: 0.0,
-        max_u: 1.0,
-        max_v: 1.0,
-    };
-}
+pub use igix_core::UvRect as SpriteUvRect;
 
 /// One parsed sprite surface/frame inside a LOOP sprite container.
 #[derive(Debug, Clone, PartialEq)]
@@ -71,7 +47,7 @@ pub struct SpriteFrame<'a> {
     flags: u32,
 
     /// Normalized UV rectangle on this frame's texture page.
-    uv_rect: SpriteUvRect,
+    uv_rect: igix_core::UvRect,
 }
 
 impl<'a> SpriteFrame<'a> {
@@ -233,9 +209,6 @@ struct FrameSpec {
     /// Frame surface height in texels.
     height: u16,
 
-    /// Decoded pixel format.
-    format: TextureFormat,
-
     /// Raw row-pitch field from the frame record.
     pitch: u32,
 
@@ -253,11 +226,14 @@ struct FrameSpec {
 
     /// Record offset used for diagnostics.
     record_offset: usize,
+
+    /// Decoded pixel format.
+    format: TextureFormat,
 }
 
 /// Parses a LOOP version 1 single-surface sprite container.
 fn parse_v1(bytes: &[u8]) -> Result<SpriteContainer<'_>, LoopError> {
-    check_header(bytes, V1_HEADER_SIZE, 1)?;
+    check_header(bytes, VERSION_ONE_HEADER_SIZE, 1)?;
     ensure_no_palette(bytes, 0x0c)?;
 
     let pitch = u32::from(read_u16_le(bytes, 0x16)?);
@@ -266,16 +242,16 @@ fn parse_v1(bytes: &[u8]) -> Result<SpriteContainer<'_>, LoopError> {
     let format = sprite_format(2, 0x16)?;
     let spec = FrameSpec {
         index: 0,
-        data_offset: V1_HEADER_SIZE,
+        data_offset: VERSION_ONE_HEADER_SIZE,
         width,
         height,
-        format,
         pitch,
         advance: 0,
         bearing_x: 0,
         bearing_y: 0,
         flags: 0,
         record_offset: 0x16,
+        format,
     };
     let frame = build_frame(bytes, spec)?;
 
@@ -306,19 +282,11 @@ fn parse_modern(bytes: &[u8], is_v7: bool) -> Result<SpriteContainer<'_>, LoopEr
     validate_layout(bytes, layout_offset)?;
 
     let record_size = if is_v7 {
-        V7_RECORD_SIZE
+        VERSION_SEVEN_RECORD_SIZE
     } else {
-        V9_RECORD_SIZE
+        VERSION_NINE_RECORD_SIZE
     };
-    let table_end = count
-        .checked_mul(record_size)
-        .and_then(|bytes| MODERN_HEADER_SIZE.checked_add(bytes))
-        .filter(|end| *end <= bytes.len())
-        .ok_or_else(|| LoopError::new(LoopErrorKind::InvalidSpriteTable, 0x20))?;
-
-    if count == 0 || table_end > bytes.len() {
-        return Err(LoopError::new(LoopErrorKind::InvalidSpriteTable, 0x20));
-    }
+    validate_sprite_table(bytes, count, record_size)?;
 
     let header_format = if is_v7 {
         Some(sprite_format(read_u32_le(bytes, 0x30)?, 0x30)?)
@@ -349,6 +317,21 @@ fn parse_modern(bytes: &[u8], is_v7: bool) -> Result<SpriteContainer<'_>, LoopEr
     })
 }
 
+/// Validates that a modern sprite surface table has at least one entry and fits after the header.
+fn validate_sprite_table(bytes: &[u8], count: usize, record_size: usize) -> Result<(), LoopError> {
+    let table_end = count
+        .checked_mul(record_size)
+        .and_then(|bytes| MODERN_HEADER_SIZE.checked_add(bytes))
+        .filter(|end| *end <= bytes.len())
+        .ok_or_else(|| LoopError::new(LoopErrorKind::InvalidSpriteTable, 0x20))?;
+
+    if count == 0 || table_end > bytes.len() {
+        return Err(LoopError::new(LoopErrorKind::InvalidSpriteTable, 0x20));
+    }
+
+    Ok(())
+}
+
 /// Extracts one version 7 surface record into a frame specification.
 fn parse_v7_spec(
     bytes: &[u8],
@@ -367,13 +350,13 @@ fn parse_v7_spec(
         data_offset: read_u32_le(bytes, offset)? as usize,
         width,
         height,
-        format,
         pitch: read_u32_le(bytes, offset + 4)?,
         advance: read_u32_le(bytes, offset + 0x10)? as i16,
         bearing_x: read_u32_le(bytes, offset + 0x20)? as i16,
         bearing_y: read_u32_le(bytes, offset + 0x24)? as i16,
         flags: 0,
         record_offset: offset,
+        format,
     })
 }
 
@@ -386,13 +369,13 @@ fn parse_v9_spec(bytes: &[u8], offset: usize, index: usize) -> Result<FrameSpec,
         data_offset: read_u32_le(bytes, offset)? as usize,
         width: read_u16_le(bytes, offset + 0x0a)?,
         height: read_u16_le(bytes, offset + 0x0c)?,
-        format,
         pitch: u32::from(read_u16_le(bytes, offset + 8)?),
         advance: read_u16_le(bytes, offset + 0x0e)? as i16,
         bearing_x: read_u16_le(bytes, offset + 0x16)? as i16,
         bearing_y: read_u16_le(bytes, offset + 0x18)? as i16,
         flags: read_u32_le(bytes, offset + 0x1c)?,
         record_offset: offset,
+        format,
     })
 }
 

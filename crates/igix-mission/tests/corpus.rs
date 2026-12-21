@@ -43,7 +43,7 @@ fn level3_data() -> MissionData {
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn level1_extracts_manifest_and_placement_counts() {
     let data = level1_data();
-    let manifest = &data.manifest;
+    let manifest = &data.world_state.manifest;
 
     assert_eq!((manifest.mission_id, manifest.next_mission_id), (1, 2));
     assert_eq!(manifest.level_resource_path, "missions/location0/level1");
@@ -55,30 +55,35 @@ fn level1_extracts_manifest_and_placement_counts() {
             text: String::new()
         }
     );
-    assert_eq!(data.declarations.len(), 56);
-    assert_eq!(data.raw_tasks.len(), 1_360);
-    assert_eq!(data.buildings.len(), 26);
-    assert_eq!(data.rigid_objects.len(), 380);
-    assert_eq!(data.doors.len(), 23);
-    assert_eq!(data.human_players.len(), 1);
-    assert_eq!(data.human_players[0].model, "000_01_1");
-    assert_eq!(data.human_players[0].gamma, 3.095987);
+    assert_eq!(data.world_state.declarations.len(), 56);
+    assert_eq!(data.world_state.raw_tasks.len(), 1_360);
+    assert_eq!(data.world_state.buildings.len(), 26);
+    assert_eq!(data.world_state.rigid_objects.len(), 380);
+    assert_eq!(data.world_state.doors.len(), 23);
+    assert_eq!(data.world_state.human_players.len(), 1);
+    assert_eq!(
+        data.world_state.human_players[0].heading_model.model,
+        "000_01_1"
+    );
+    assert_eq!(
+        data.world_state.human_players[0].heading_model.gamma,
+        3.095987
+    );
 }
 
-#[test]
-#[ignore = "requires IGIX_CORPUS_DIR"]
-fn level1_and_level8_load_ai_graph_tasks_and_files() {
-    let level1 = level1_data();
-
-    assert_eq!(level1.ai_graph_tasks.len(), 11);
-    assert_eq!(level1.ai_graphs.len(), 11);
+/// Asserts level1 AI graph task, node, link and route invariants.
+fn assert_level1_ai_graph(level1: &MissionData) {
+    assert_eq!(level1.summary_state.ai_graph_tasks.len(), 11);
+    assert_eq!(level1.summary_state.ai_graphs.len(), 11);
 
     let graph = level1
+        .summary_state
         .ai_graphs
         .iter()
         .find(|graph| graph.task_id() == 7)
         .expect("level1 graph 7");
     let task = level1
+        .summary_state
         .ai_graph_tasks
         .iter()
         .find(|task| task.header.task_id == 7)
@@ -96,12 +101,17 @@ fn level1_and_level8_load_ai_graph_tasks_and_files() {
             .nearest_node(graph.node_world_raw(1).expect("node 1 world"), false)
             .is_some()
     );
+}
 
-    let level8 = level8_data();
-
-    assert_eq!(level8.ai_graph_tasks.len(), level8.ai_graphs.len());
+/// Asserts level8 legacy AI graph task, node, link and route invariants.
+fn assert_level8_ai_graph(level8: &MissionData) {
+    assert_eq!(
+        level8.summary_state.ai_graph_tasks.len(),
+        level8.summary_state.ai_graphs.len()
+    );
 
     let legacy = level8
+        .summary_state
         .ai_graphs
         .iter()
         .find(|graph| graph.task_id() == 7)
@@ -110,6 +120,18 @@ fn level1_and_level8_load_ai_graph_tasks_and_files() {
     assert_eq!(legacy.nodes().len(), 3);
     assert_eq!(legacy.file.links.len(), 3);
     assert!(legacy.route_hops(1, 3).is_some());
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn level1_and_level8_load_ai_graph_tasks_and_files() {
+    let level1 = level1_data();
+
+    assert_level1_ai_graph(&level1);
+
+    let level8 = level8_data();
+
+    assert_level8_ai_graph(&level8);
 }
 
 #[test]
@@ -148,8 +170,16 @@ fn every_retail_level_loads_its_ai_graph_files() {
                 .build()
                 .unwrap_or_else(|error| panic!("{relative} failed to load AI graphs: {error}"));
 
-            assert_eq!(data.ai_graphs.len(), data.ai_graph_tasks.len());
-            assert!(data.ai_graphs.iter().all(|graph| !graph.nodes().is_empty()));
+            assert_eq!(
+                data.summary_state.ai_graphs.len(),
+                data.summary_state.ai_graph_tasks.len()
+            );
+            assert!(
+                data.summary_state
+                    .ai_graphs
+                    .iter()
+                    .all(|graph| !graph.nodes().is_empty())
+            );
         }
     }
 }
@@ -159,63 +189,61 @@ fn every_retail_level_loads_its_ai_graph_files() {
 fn level3_extracts_terrain_discard_tasks() {
     let data = level3_data();
     let count_name = |name: &str| {
-        data.terrain_discards
+        data.environment_state
+            .terrain_discards
             .iter()
             .filter(|discard| discard.header.script_name == name)
             .count()
     };
 
-    assert_eq!(data.terrain_discards.len(), 14);
+    assert_eq!(data.environment_state.terrain_discards.len(), 14);
     assert_eq!(count_name("SecurityBuilding"), 1);
     assert_eq!(count_name("Barracks"), 1);
     assert_eq!(count_name("AmmoBuilding"), 10);
     assert_eq!(count_name("PowerBuilding"), 2);
-    assert_eq!(data.terrain_discards[1].level, 14);
+    assert_eq!(data.environment_state.terrain_discards[1].level, 14);
     assert!(
-        data.terrain_discards
+        data.environment_state
+            .terrain_discards
             .iter()
             .enumerate()
             .all(|(index, discard)| index == 1 || discard.level == 15)
     );
 }
 
+/// Counts static model records matching one kind and model name.
+fn count_model_kind(
+    records: &[igix_mission::StaticModelRecord],
+    kind: StaticModelKind,
+    model: &str,
+) -> usize {
+    records
+        .iter()
+        .filter(|record| record.kind == kind && record.model == model)
+        .count()
+}
+
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn level3_extracts_additional_static_model_task_families() {
     let data = level3_data();
-    let records = &data.static_models;
+    let records = &data.model_state.static_models;
 
     assert_eq!(records.len(), 70);
     assert_eq!(
-        records
-            .iter()
-            .filter(|record| record.kind == StaticModelKind::Generator
-                && record.model == "201_01_1")
-            .count(),
+        count_model_kind(records, StaticModelKind::Generator, "201_01_1"),
         2
     );
     assert_eq!(
-        records
-            .iter()
-            .filter(
-                |record| record.kind == StaticModelKind::AlarmControl && record.model == "waypoint"
-            )
-            .count(),
+        count_model_kind(records, StaticModelKind::AlarmControl, "waypoint"),
         2
     );
     assert_eq!(
-        records
-            .iter()
-            .filter(|record| record.kind == StaticModelKind::Elevator && record.model == "200_01_1")
-            .count(),
+        count_model_kind(records, StaticModelKind::Elevator, "200_01_1"),
         2
     );
     assert_eq!(
-        records
-            .iter()
-            .filter(|record| record.kind == StaticModelKind::RotatingObject
-                && record.model == "436_02_1")
-            .count(),
+        count_model_kind(records, StaticModelKind::RotatingObject, "436_02_1"),
         1
     );
     assert_eq!(count_kind(records, StaticModelKind::HumanSoldier), 56);
@@ -228,7 +256,7 @@ fn level3_extracts_additional_static_model_task_families() {
             .filter(|record| record.kind == StaticModelKind::HumanSoldier)
             .all(|record| record.rig.is_some())
     );
-    assert_eq!(data.trains.len(), 0);
+    assert_eq!(data.model_state.trains.len(), 0);
 }
 
 fn count_kind(records: &[igix_mission::StaticModelRecord], kind: StaticModelKind) -> usize {
@@ -273,33 +301,35 @@ fn global_magic_object_config_matches_attachment_catalog() {
 fn level1_extracts_terrain_sky_and_lighting_counts() {
     let data = level1_data();
 
-    assert_eq!(data.terrain.tile_maps.len(), 8);
-    assert_eq!(data.terrain.materials.len(), 6);
+    assert_eq!(data.world_state.terrain.tile_maps.len(), 8);
+    assert_eq!(data.world_state.terrain.materials.len(), 6);
     assert!(
-        data.terrain
+        data.world_state
+            .terrain
             .tile_maps
             .iter()
             .all(|tile_map| tile_map.tiles.len() == 64)
     );
     assert!(
-        data.terrain
+        data.world_state
+            .terrain
             .materials
             .iter()
             .all(|material| material.levels.len() == 32)
     );
-    assert_eq!(data.flat_skies.len(), 1);
-    assert_eq!(data.flat_sky_layers.len(), 2);
-    assert!(data.flat_sky_layers.iter().all(
+    assert_eq!(data.world_state.flat_skies.len(), 1);
+    assert_eq!(data.environment_state.flat_sky_layers.len(), 2);
+    assert!(data.environment_state.flat_sky_layers.iter().all(
         |layer| layer.texture_file_name == "missions/location0/common/textures/sky_layer1.tex"
     ));
-    assert_eq!(data.texture_modifiers.len(), 9);
-    assert_eq!(data.height_maps.len(), 3);
-    assert_eq!(data.terrain_light_maps.len(), 268);
-    assert_eq!(data.global_lights.len(), 1);
-    assert_eq!(data.dir_lights.len(), 1);
-    assert_eq!(data.global_light_keyframes.len(), 2);
-    assert_eq!(data.dir_light_keyframes.len(), 2);
-    assert_eq!(data.lightmap_infos.len(), 22);
+    assert_eq!(data.environment_state.texture_modifiers.len(), 9);
+    assert_eq!(data.environment_state.height_maps.len(), 3);
+    assert_eq!(data.environment_state.terrain_light_maps.len(), 268);
+    assert_eq!(data.environment_state.global_lights.len(), 1);
+    assert_eq!(data.environment_state.dir_lights.len(), 1);
+    assert_eq!(data.static_state.global_light_keyframes.len(), 2);
+    assert_eq!(data.static_state.dir_light_keyframes.len(), 2);
+    assert_eq!(data.static_state.lightmap_infos.len(), 22);
 }
 
 #[test]
@@ -307,6 +337,7 @@ fn level1_extracts_terrain_sky_and_lighting_counts() {
 fn level1_raw_tasks_preserve_unknown_types_and_trailing_units() {
     let data = level1_data();
     let soldiers = data
+        .world_state
         .raw_tasks
         .iter()
         .filter(|task| task.type_name == "HumanSoldier")
@@ -315,6 +346,7 @@ fn level1_raw_tasks_preserve_unknown_types_and_trailing_units() {
     assert_eq!(soldiers, 29);
 
     let player = data
+        .world_state
         .raw_tasks
         .iter()
         .find(|task| task.type_name == "HumanPlayer")
@@ -336,7 +368,7 @@ fn corpus_task_types_resolve_or_are_reported() {
     let mut observed = std::collections::BTreeSet::new();
     let mut unresolved = Vec::new();
 
-    for task in &data.raw_tasks {
+    for task in &data.world_state.raw_tasks {
         observed.insert(task.type_name.clone());
 
         if igix_mission::TaskType::from_name(&task.type_name).is_none() {
@@ -349,6 +381,6 @@ fn corpus_task_types_resolve_or_are_reported() {
         "unresolved Task_New types: {}",
         unresolved.join(", ")
     );
-    assert!(data.unknown_task_types.is_empty());
+    assert!(data.summary_state.unknown_task_types.is_empty());
     assert!(!observed.is_empty());
 }

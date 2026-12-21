@@ -36,9 +36,6 @@ pub(in crate::flow) struct ElevatorState {
     /// Whether path orientation is forced onto the elevator transform.
     force_orientation: bool,
 
-    /// Authored initial orientation angles.
-    initial_orientation: OrientationAngles,
-
     /// Current raw path distance.
     position: f32,
 
@@ -59,6 +56,9 @@ pub(in crate::flow) struct ElevatorState {
 
     /// Whether the elevator is moving toward its target.
     moving: bool,
+
+    /// Authored initial orientation angles.
+    initial_orientation: OrientationAngles,
 }
 
 /// Authored floor request flags read from an elevator's ten `Wanted floor` fields.
@@ -157,7 +157,6 @@ impl ElevatorState {
             track,
             linear,
             force_orientation,
-            initial_orientation,
             position,
             speed: 0.0,
             max_speed: max_speed.max(0.0),
@@ -165,6 +164,7 @@ impl ElevatorState {
             target_floor: 0,
             current_floor: 0,
             moving: false,
+            initial_orientation,
         })
     }
 
@@ -324,12 +324,12 @@ impl ElevatorState {
 
         ElevatorPose {
             task_id,
-            position: rebase(parts.position),
-            orientation: parts.orientation,
             track_position: self.position,
             target_floor: self.target_floor,
             current_floor: self.current_floor,
             moving: self.moving,
+            position: rebase(parts.position),
+            orientation: parts.orientation,
         }
     }
 
@@ -393,10 +393,11 @@ impl ElevatorState {
 /// Resolves one elevator SplineObj task into an ordered sampled path.
 fn build_track(mission: &MissionData, spline_task_id: i32) -> Option<SplinePath> {
     let spline = mission
+        .effect_state
         .spline_objects
         .iter()
         .find(|spline| spline.header.task_id == spline_task_id)?;
-    let tree = TaskTree::build(&mission.raw_tasks);
+    let tree = TaskTree::build(&mission.world_state.raw_tasks);
     let ordered = ordered_spline_waypoints(mission, &tree, spline.header.raw_task_index);
 
     SplinePath::build(spline, &ordered)

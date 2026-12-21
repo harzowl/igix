@@ -12,6 +12,7 @@ pub fn ordered_spline_waypoints<'a>(
     spline_raw_index: usize,
 ) -> Vec<&'a SplineObjWaypointRecord> {
     let waypoints: HashMap<usize, &SplineObjWaypointRecord> = mission
+        .effect_state
         .spline_waypoints
         .iter()
         .map(|waypoint| (waypoint.header.raw_task_index, waypoint))

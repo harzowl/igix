@@ -87,7 +87,7 @@ impl MissionFlowRuntime {
     pub(in crate::flow) fn step_status_message(&mut self, index: usize) {
         let send = self.task_flag(index, "Send");
         let (send_once, duration_ticks, cutscene, resolved_chars, last_send) =
-            match &self.tasks[index].object.behavior {
+            match &self.execution.tasks[index].object.behavior {
                 ObjectBehavior::StatusMessage { state } => (
                     state.send_once,
                     state.duration_ticks,
@@ -105,16 +105,18 @@ impl MissionFlowRuntime {
         let was_sent = self.task_flag(index, "isSendt");
 
         if send && (!was_sent || (!send_once && !last_send)) {
-            let tick = self.tick as i64;
+            let tick = self.execution.tick as i64;
 
-            self.tasks[index].set_flag("isSendt", true);
-            self.tasks[index].set_flag("isFinishedDisplay", false);
-            self.tasks[index].set_integer("nTickSendt", tick);
-            self.tasks[index].set_integer("nFinishedDisplay", 0);
-            self.tasks[index].set_integer("nTicksSinceFinishedDisplay", 0);
+            self.execution.tasks[index].set_flag("isSendt", true);
+            self.execution.tasks[index].set_flag("isFinishedDisplay", false);
+            self.execution.tasks[index].set_integer("nTickSendt", tick);
+            self.execution.tasks[index].set_integer("nFinishedDisplay", 0);
+            self.execution.tasks[index].set_integer("nTicksSinceFinishedDisplay", 0);
         }
 
-        if let ObjectBehavior::StatusMessage { state } = &mut self.tasks[index].object.behavior {
+        if let ObjectBehavior::StatusMessage { state } =
+            &mut self.execution.tasks[index].object.behavior
+        {
             state.last_send = send;
         }
 
@@ -128,31 +130,33 @@ impl MissionFlowRuntime {
             return;
         }
 
-        let tick = self.tick as i64;
+        let tick = self.execution.tick as i64;
 
         if !self.task_flag(index, "isFinishedDisplay") {
-            let start = self.tasks[index]
+            let start = self.execution.tasks[index]
+                .task_state
                 .integers
                 .get("nTickSendt")
                 .copied()
                 .unwrap_or(tick);
 
             if tick.saturating_sub(start) >= finish_ticks as i64 {
-                self.tasks[index].set_flag("isFinishedDisplay", true);
-                self.tasks[index].set_integer("nFinishedDisplay", tick);
-                self.tasks[index].set_integer("nTicksSinceFinishedDisplay", 0);
+                self.execution.tasks[index].set_flag("isFinishedDisplay", true);
+                self.execution.tasks[index].set_integer("nFinishedDisplay", tick);
+                self.execution.tasks[index].set_integer("nTicksSinceFinishedDisplay", 0);
             }
 
             return;
         }
 
-        let finished = self.tasks[index]
+        let finished = self.execution.tasks[index]
+            .task_state
             .integers
             .get("nFinishedDisplay")
             .copied()
             .unwrap_or(tick);
 
-        self.tasks[index].set_integer(
+        self.execution.tasks[index].set_integer(
             "nTicksSinceFinishedDisplay",
             tick.saturating_sub(finished).max(0),
         );
@@ -166,7 +170,7 @@ pub(in crate::flow) fn apply_status_message_text(
     field_name: &str,
     source: &str,
 ) {
-    let key = format!("{}.{}", task.script_name, field_name);
+    let key = format!("{}.{}", task.task_state.script_name, field_name);
     let text = source.trim().to_owned();
 
     script.set_global_symbol_ref(
@@ -176,5 +180,5 @@ pub(in crate::flow) fn apply_status_message_text(
         }
         .to_runtime_value(),
     );
-    task.texts.insert(field_name.to_owned(), text);
+    task.task_state.texts.insert(field_name.to_owned(), text);
 }

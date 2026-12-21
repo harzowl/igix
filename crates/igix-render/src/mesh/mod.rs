@@ -7,7 +7,7 @@ use igix_core::RenderPosition;
 use igix_world::{SceneNormal, TerrainMeshGroup, TerrainPass, TextureCoordinate};
 
 #[cfg(test)]
-use igix_world::{ModelMeshSection, ModelVertex, Rgba8};
+use igix_world::{ModelMeshSection, ModelVertex};
 
 mod sky;
 
@@ -59,20 +59,7 @@ pub(crate) struct BatchAtlasRect {
 }
 
 /// Baked batch vertex colour with packed base-atlas scale V in alpha.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct BatchColour {
-    /// Red component in display space.
-    pub(crate) red: f32,
-
-    /// Green component in display space.
-    pub(crate) green: f32,
-
-    /// Blue component in display space.
-    pub(crate) blue: f32,
-
-    /// Packed base-atlas scale V.
-    pub(crate) alpha: f32,
-}
+pub(crate) type BatchColour = crate::material::EffectTint;
 
 /// One world-space model batch vertex carrying a base-texture atlas rectangle.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -93,7 +80,7 @@ pub(crate) struct ModelBatchVertex {
     pub(crate) uv_b: TextureCoordinate,
 
     /// RGB baked colour and packed base-atlas scale V in alpha.
-    pub(crate) colour: BatchColour,
+    pub(crate) colour: crate::material::EffectTint,
 }
 
 /// Builds one merged world-space model batch mesh from prepared vertices.
@@ -189,33 +176,7 @@ pub(crate) fn terrain_batch_mesh(groups: &[&TerrainMeshGroup], pass: TerrainPass
         let base = buffers.len();
 
         for vertex in &group.vertices {
-            let coarse = vertex.coarse_position;
-
-            buffers.push_geometry(
-                vertex.position,
-                SceneNormal {
-                    x: coarse.x,
-                    y: coarse.y,
-                    z: coarse.z,
-                },
-            );
-
-            if pass == TerrainPass::Lightmap {
-                buffers.push_uv_a(vertex.lightmap_uv.u, vertex.lightmap_uv.v);
-                buffers.push_colour(VertexColour::new(1.0, vertex.morph_displacement, 0.0, 0.0));
-                buffers.push_uv_b(vertex.lightmap_uv_scale, 0.0);
-            } else {
-                buffers.push_uv_a(vertex.base_uv.u, vertex.base_uv.v);
-                buffers.push_colour(VertexColour::new(
-                    f32::from(vertex.mask_mode),
-                    vertex.morph_displacement,
-                    0.0,
-                    0.0,
-                ));
-                buffers.push_uv_b(vertex.uv_scale, f32::from(vertex.uv_axis_mode));
-            }
-
-            buffers.push_tangent(vertex.morph_origin, vertex.morph_unit);
+            push_terrain_vertex(&mut buffers, vertex, pass);
         }
 
         indices.extend(
@@ -229,50 +190,43 @@ pub(crate) fn terrain_batch_mesh(groups: &[&TerrainMeshGroup], pass: TerrainPass
     buffers.finish(indices)
 }
 
+/// Appends one terrain vertex position, colour, UVs and tangent attributes.
+fn push_terrain_vertex(
+    buffers: &mut VertexBuffers,
+    vertex: &igix_world::TerrainMeshVertex,
+    pass: TerrainPass,
+) {
+    let coarse = vertex.coarse_position;
+
+    buffers.push_geometry(
+        vertex.position,
+        SceneNormal {
+            x: coarse.x,
+            y: coarse.y,
+            z: coarse.z,
+        },
+    );
+
+    if pass == TerrainPass::Lightmap {
+        buffers.push_uv_a(vertex.lightmap_uv.u, vertex.lightmap_uv.v);
+        buffers.push_colour(VertexColour::new(1.0, vertex.morph_displacement, 0.0, 0.0));
+        buffers.push_uv_b(vertex.lightmap_uv_scale, 0.0);
+    } else {
+        buffers.push_uv_a(vertex.base_uv.u, vertex.base_uv.v);
+        buffers.push_colour(VertexColour::new(
+            f32::from(vertex.mask_mode),
+            vertex.morph_displacement,
+            0.0,
+            0.0,
+        ));
+        buffers.push_uv_b(vertex.uv_scale, f32::from(vertex.uv_axis_mode));
+    }
+
+    buffers.push_tangent(vertex.morph_origin, vertex.morph_unit);
+}
+
 /// Normalized RGBA vertex colour written into the mesh colour attribute.
-#[derive(Debug, Clone, Copy)]
-struct VertexColour {
-    /// Red channel in normalized display range.
-    red: f32,
-
-    /// Green channel in normalized display range.
-    green: f32,
-
-    /// Blue channel in normalized display range.
-    blue: f32,
-
-    /// Alpha channel in normalized display range.
-    alpha: f32,
-}
-
-impl VertexColour {
-    /// Packs normalized RGBA channels for one mesh vertex attribute.
-    const fn new(red: f32, green: f32, blue: f32, alpha: f32) -> Self {
-        Self {
-            red,
-            green,
-            blue,
-            alpha,
-        }
-    }
-
-    /// Converts 8-bit display-space channels into normalized float components.
-    #[cfg(test)]
-    fn from_rgba8(colour: Rgba8) -> Self {
-        Self {
-            red: normalize_channel(colour.red),
-            green: normalize_channel(colour.green),
-            blue: normalize_channel(colour.blue),
-            alpha: normalize_channel(colour.alpha),
-        }
-    }
-}
-
-/// Divides an 8-bit display channel by the full channel range for mesh upload.
-#[cfg(test)]
-fn normalize_channel(value: u8) -> f32 {
-    f32::from(value) / 255.0
-}
+type VertexColour = crate::material::EffectTint;
 
 /// Tangent-channel payload encoding a model normal or terrain morph origin.
 #[derive(Debug, Clone, Copy)]

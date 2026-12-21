@@ -17,8 +17,8 @@ use crate::scene::data::{
 };
 use crate::systems::ObjectCullBound;
 
-/// Outputs from building merged static batches and dynamic section meshes.
-pub(crate) struct ModelBuildResult {
+/// Built model meshes, batches, dynamic placements and build statistics.
+pub(crate) struct ModelBuildSummary {
     /// Static merged batch meshes followed by dynamic local-space batch meshes.
     pub meshes: Vec<Mesh>,
 
@@ -30,9 +30,6 @@ pub(crate) struct ModelBuildResult {
 
     /// Selectable object model variants referencing appended local-space meshes.
     pub presentation_objects: Vec<PresentationObjectPlan>,
-
-    /// Camera-relative view-model batch plan.
-    pub view_model: ViewModelPlan,
 
     /// Number of model meshes created across static batches and dynamic sections.
     pub mesh_count: usize,
@@ -57,6 +54,15 @@ pub(crate) struct ModelBuildResult {
 
     /// Number of presentation model variant entities or batches planned.
     pub presentation_variant_count: usize,
+}
+
+/// Outputs from building merged static batches and dynamic section meshes.
+pub(crate) struct ModelBuildResult {
+    /// Built model meshes, batches, dynamic placements and build statistics.
+    pub build_summary: ModelBuildSummary,
+
+    /// Camera-relative view-model batch plan.
+    pub view_model: ViewModelPlan,
 }
 
 impl ModelBuildResult {
@@ -85,26 +91,28 @@ impl ModelBuildResult {
             })
             .sum();
         let mut result = Self {
-            meshes: Vec::with_capacity(builders.len() + local_meshes.len()),
-            batches: Vec::with_capacity(builders.len()),
-            dynamic_placements,
-            presentation_objects,
+            build_summary: ModelBuildSummary {
+                meshes: Vec::with_capacity(builders.len() + local_meshes.len()),
+                batches: Vec::with_capacity(builders.len()),
+                dynamic_placements,
+                presentation_objects,
+                mesh_count: 0,
+                triangle_count: geometry.triangle_count,
+                placement_count: world.geometry.placements.len(),
+                entity_count: 0,
+                skipped_count: count_empty_sections(world),
+                material_count: 0,
+                presentation_object_count: world.presentation.presentation_objects.len(),
+                presentation_variant_count,
+            },
             view_model: ViewModelPlan::default(),
-            mesh_count: 0,
-            triangle_count: geometry.triangle_count,
-            placement_count: world.placements.len(),
-            entity_count: 0,
-            skipped_count: count_empty_sections(world),
-            material_count: 0,
-            presentation_object_count: world.presentation_objects.len(),
-            presentation_variant_count,
         };
 
         finish_batches(builders, &mut result);
         append_local_meshes(&mut result, local_meshes, geometry.local_mesh_count);
-        result.view_model = ViewModelPlan::build(world, textures, &mut result.meshes);
-        result.entity_count = result.mesh_count;
-        result.material_count = result.mesh_count;
+        result.view_model = ViewModelPlan::build(world, textures, &mut result.build_summary.meshes);
+        result.build_summary.entity_count = result.build_summary.mesh_count;
+        result.build_summary.material_count = result.build_summary.mesh_count;
 
         result
     }
@@ -128,19 +136,50 @@ fn collect_geometry(
     dynamic_placements: &mut Vec<DynamicPlacementPlan>,
     presentation_objects: &mut Vec<PresentationObjectPlan>,
 ) -> GeometryCounts {
-    let mut triangle_count = 0;
     let presentation_tasks: HashSet<usize> = world
+        .presentation
         .presentation_objects
         .iter()
         .map(|object| object.raw_task_index)
         .collect();
+    let triangle_count = collect_placements(
+        world,
+        textures,
+        &presentation_tasks,
+        builders,
+        local_meshes,
+        dynamic_placements,
+    );
+    let presentation_triangles =
+        collect_presentation_objects(world, textures, local_meshes, presentation_objects);
 
-    for (placement_index, placement) in world.placements.iter().enumerate() {
-        let Some(model) = world.models.get(placement.mesh_index) else {
+    GeometryCounts {
+        triangle_count: triangle_count + presentation_triangles,
+        local_mesh_count: local_meshes.len(),
+    }
+}
+
+/// Collects static, dynamic and skipped placements in source order.
+fn collect_placements(
+    world: &WorldScene,
+    textures: &TextureTable,
+    presentation_tasks: &HashSet<usize>,
+    builders: &mut Vec<BatchBuilder>,
+    local_meshes: &mut Vec<Mesh>,
+    dynamic_placements: &mut Vec<DynamicPlacementPlan>,
+) -> usize {
+    let mut triangle_count = 0;
+
+    for (placement_index, placement) in world.geometry.placements.iter().enumerate() {
+        let Some(model) = world.geometry.models.get(placement.mesh_index) else {
             continue;
         };
 
-        if world.dynamics.is_dynamic_placement(placement_index) {
+        if world
+            .presentation
+            .dynamics
+            .is_dynamic_placement(placement_index)
+        {
             triangle_count += collect_dynamic_placement(
                 placement_index,
                 placement,
@@ -161,13 +200,7 @@ fn collect_geometry(
         triangle_count += collect_static_placement(placement, model, textures, builders);
     }
 
-    let presentation_triangles =
-        collect_presentation_objects(world, textures, local_meshes, presentation_objects);
-
-    GeometryCounts {
-        triangle_count: triangle_count + presentation_triangles,
-        local_mesh_count: local_meshes.len(),
-    }
+    triangle_count
 }
 
 /// Builds local-space plans for every selectable presentation object variant.
@@ -179,7 +212,7 @@ fn collect_presentation_objects(
 ) -> usize {
     let mut triangle_count = 0;
 
-    for object in &world.presentation_objects {
+    for object in &world.presentation.presentation_objects {
         let collected = collect_object_variants(world, object, textures, local_meshes);
 
         triangle_count += collected.triangle_count;
@@ -214,7 +247,7 @@ fn collect_object_variants(
     local_meshes: &mut Vec<Mesh>,
 ) -> PresentationVariantCollection {
     let initial_kind = object.variants.first().map(|variant| variant.kind);
-    let initial_model = world.placements.iter().find(|placement| {
+    let initial_model = world.geometry.placements.iter().find(|placement| {
         placement.raw_task_index == object.raw_task_index
             && placement.attachment_path.is_empty()
             && Some(placement.kind) == initial_kind
@@ -223,7 +256,7 @@ fn collect_object_variants(
     let mut triangle_count = 0;
 
     for placement in &object.variants {
-        let Some(model) = world.models.get(placement.mesh_index) else {
+        let Some(model) = world.geometry.models.get(placement.mesh_index) else {
             continue;
         };
         let geometry = LocalBatchGeometry::collect(placement, model, textures, local_meshes);
@@ -236,11 +269,11 @@ fn collect_object_variants(
         triangle_count += geometry.triangle_count;
         variants.push(PresentationVariantPlan {
             model_name: placement.model_name.clone(),
-            initial_transform: placement.transform,
             local_center: geometry.local_center,
             local_radius: geometry.local_radius,
             active_initially,
             batches: geometry.batches,
+            initial_transform: placement.transform,
         });
     }
 
@@ -298,34 +331,35 @@ fn find_or_create_builder(
 /// Converts builders into meshes, batch plans and culling bounds.
 fn finish_batches(builders: Vec<BatchBuilder>, result: &mut ModelBuildResult) {
     for builder in builders {
-        let mesh_index = result.meshes.len();
+        let mesh_index = result.build_summary.meshes.len();
         let cull_bound = cull_bounds(builder.min, builder.max);
 
         result
+            .build_summary
             .meshes
             .push(model_batch_mesh(&builder.vertices, &builder.indices));
-        result.batches.push(ModelBatchPlan {
+        result.build_summary.batches.push(ModelBatchPlan {
             mesh_index,
-            state: builder.state,
             lightmapped: builder.lightmapped,
             cull_center: cull_bound.center,
             cull_radius: cull_bound.radius,
+            state: builder.state,
         });
-        result.mesh_count += 1;
+        result.build_summary.mesh_count += 1;
     }
 }
 
 /// Appends dynamic section meshes and offsets their plan mesh indices.
 fn append_local_meshes(result: &mut ModelBuildResult, local_meshes: Vec<Mesh>, local_count: usize) {
-    let offset = result.meshes.len();
+    let offset = result.build_summary.meshes.len();
 
-    for placement in &mut result.dynamic_placements {
+    for placement in &mut result.build_summary.dynamic_placements {
         for batch in &mut placement.batches {
             batch.mesh_index += offset;
         }
     }
 
-    for object in &mut result.presentation_objects {
+    for object in &mut result.build_summary.presentation_objects {
         for variant in &mut object.variants {
             for batch in &mut variant.batches {
                 batch.mesh_index += offset;
@@ -333,8 +367,8 @@ fn append_local_meshes(result: &mut ModelBuildResult, local_meshes: Vec<Mesh>, l
         }
     }
 
-    result.meshes.extend(local_meshes);
-    result.mesh_count += local_count;
+    result.build_summary.meshes.extend(local_meshes);
+    result.build_summary.mesh_count += local_count;
 }
 
 /// Computes bounding-sphere centre and radius from min and max corners.
@@ -357,6 +391,7 @@ fn cull_bounds(min: RenderPosition, max: RenderPosition) -> ObjectCullBound {
 /// Counts empty sections across unique world models.
 fn count_empty_sections(world: &WorldScene) -> usize {
     world
+        .geometry
         .models
         .iter()
         .flat_map(|model| model.sections.iter())

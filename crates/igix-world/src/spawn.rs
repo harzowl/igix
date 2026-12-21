@@ -19,17 +19,17 @@ pub struct PlayerSpawn {
     /// Script team identifier copied from the spawn task.
     pub team: i32,
 
-    /// Raw spawn position anchoring the render-local origin.
-    pub source_raw: RawPosition,
-
-    /// Grounded render-local camera translation raised to standing eye height.
-    pub render_position: RenderPosition,
-
     /// Initial engine camera yaw derived as raw gamma plus pi.
     pub camera_yaw: f32,
 
     /// Initial engine camera pitch; zero for the static spawn view.
     pub camera_pitch: f32,
+
+    /// Raw spawn position anchoring the render-local origin.
+    pub source_raw: RawPosition,
+
+    /// Grounded render-local camera translation raised to standing eye height.
+    pub render_position: RenderPosition,
 }
 
 impl PlayerSpawn {
@@ -59,23 +59,23 @@ pub(crate) struct SpawnAnchor {
 impl SpawnAnchor {
     /// Extracts the unique human spawn anchor and initial camera orientation.
     pub(crate) fn build(mission: &MissionData) -> Result<Self, WorldError> {
-        if mission.human_players.len() != 1 {
+        if mission.world_state.human_players.len() != 1 {
             return Err(WorldError::context(
                 WorldErrorKind::MissingContext,
                 "HumanPlayer",
                 format!(
                     "expected exactly one HumanPlayer spawn, found {}",
-                    mission.human_players.len()
+                    mission.world_state.human_players.len()
                 ),
             ));
         }
 
-        let human = &mission.human_players[0];
+        let human = &mission.world_state.human_players[0];
 
         if !human.position.x.is_finite()
             || !human.position.y.is_finite()
             || !human.position.z.is_finite()
-            || !human.gamma.is_finite()
+            || !human.heading_model.gamma.is_finite()
         {
             return Err(WorldError::context(
                 WorldErrorKind::InvalidScene,
@@ -92,12 +92,12 @@ impl SpawnAnchor {
         };
         let render_position = rebase_engine(eye_engine, origin_engine);
         let spawn = PlayerSpawn {
-            model: human.model.clone(),
+            model: human.heading_model.model.clone(),
             team: human.team,
+            camera_yaw: human.heading_model.gamma + std::f32::consts::PI,
+            camera_pitch: 0.0,
             source_raw: origin_raw,
             render_position,
-            camera_yaw: human.gamma + std::f32::consts::PI,
-            camera_pitch: 0.0,
         };
 
         Ok(Self {

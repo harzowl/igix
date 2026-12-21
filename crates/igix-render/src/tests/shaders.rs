@@ -58,21 +58,7 @@ fn shader_sources_declare_material_bindings_and_legacy_features() {
         effect,
     ] = shader_sources();
 
-    assert!(model.contains("@vertex") && model.contains("@fragment"));
-    assert!(model.contains("bevy_pbr::render::"));
-    assert!(model.contains("mesh_functions"));
-    assert!(model.contains("@group(3) @binding(0)"));
-    assert!(model.contains("@group(3) @binding(3) var lightmap_texture"));
-    assert!(model.contains("material.lightmap.x > 0.5"));
-    assert!(model.contains("material.light_direction.w > 0.5"));
-    assert!(model.contains("@location(4) model_normal: vec4<f32>"));
-    assert!(model.contains("mesh_normal_local_to_world(input.model_normal.xyz"));
-    assert!(model.contains("input.lightmap_uv.x >= 0.0"));
-    assert!(model.contains("textureSample(lightmap_texture, lightmap_sampler, input.lightmap_uv)"));
-    assert!(model.contains("discard"));
-    assert!(model.contains("view_from_world"));
-    assert!(model.contains("exp(-depth * material.fog.x)"));
-    assert!(model.contains("input.fog_factor"));
+    assert_model_shader_features(model);
     assert!(base.contains("textureSample") && base.contains("input.colour.r"));
     assert!(base.contains("let rgb = sampled.rgb * input.colour.r;"));
     assert!(additive.contains("let rgb = sampled.rgb * input.colour.r;"));
@@ -101,6 +87,25 @@ fn shader_sources_declare_material_bindings_and_legacy_features() {
         terrain_vertex
             .contains("out.fog_factor = clamp(exp(-depth * material.params.x), 0.0, 1.0);")
     );
+}
+
+/// Asserts the model shader declares its material bindings and legacy features.
+fn assert_model_shader_features(model: &str) {
+    assert!(model.contains("@vertex") && model.contains("@fragment"));
+    assert!(model.contains("bevy_pbr::render::"));
+    assert!(model.contains("mesh_functions"));
+    assert!(model.contains("@group(3) @binding(0)"));
+    assert!(model.contains("@group(3) @binding(3) var lightmap_texture"));
+    assert!(model.contains("material.lightmap.x > 0.5"));
+    assert!(model.contains("material.light_direction.w > 0.5"));
+    assert!(model.contains("@location(4) model_normal: vec4<f32>"));
+    assert!(model.contains("mesh_normal_local_to_world(input.model_normal.xyz"));
+    assert!(model.contains("input.lightmap_uv.x >= 0.0"));
+    assert!(model.contains("textureSample(lightmap_texture, lightmap_sampler, input.lightmap_uv)"));
+    assert!(model.contains("discard"));
+    assert!(model.contains("view_from_world"));
+    assert!(model.contains("exp(-depth * material.fog.x)"));
+    assert!(model.contains("input.fog_factor"));
 }
 
 #[test]

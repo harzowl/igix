@@ -4,9 +4,9 @@ use crate::{MissionData, ObjectPosition};
 
 use super::{extract_with, float, ident, int, task_call};
 
-#[test]
-fn extracts_modifier_heightmap_and_terrain_lightmap_tasks() {
-    let modifier = task_call(
+/// Builds one TextureModifier task call for terrain modifier extraction.
+fn modifier_call() -> igix_qvm::RecordedCall {
+    task_call(
         "TextureModifier",
         -1,
         vec![
@@ -19,8 +19,12 @@ fn extracts_modifier_heightmap_and_terrain_lightmap_tasks() {
             int(128),
             ident("FALSE"),
         ],
-    );
-    let height = task_call(
+    )
+}
+
+/// Builds one HeightMap task call for terrain heightmap extraction.
+fn height_map_call() -> igix_qvm::RecordedCall {
+    task_call(
         "HeightMap",
         -1,
         vec![
@@ -34,8 +38,12 @@ fn extracts_modifier_heightmap_and_terrain_lightmap_tasks() {
             int(8),
             int(7),
         ],
-    );
-    let lightmap = task_call(
+    )
+}
+
+/// Builds one TerrainLightMap task call for lightmap extraction.
+fn lightmap_call() -> igix_qvm::RecordedCall {
+    task_call(
         "TerrainLightMap",
         -1,
         vec![
@@ -47,17 +55,28 @@ fn extracts_modifier_heightmap_and_terrain_lightmap_tasks() {
             int(254),
             ident("TRUE"),
         ],
-    );
-    let data = extract_with(vec![modifier, height, lightmap]).expect("terrain task extraction");
+    )
+}
 
-    assert_eq!(data.texture_modifiers.len(), 1);
-    assert_eq!(data.texture_modifiers[0].material_index, 1);
-    assert!(!data.texture_modifiers[0].is_edit);
-    assert_eq!(data.height_maps.len(), 1);
-    assert_eq!(data.height_maps[0].normal_smooth, 8);
-    assert_eq!(data.terrain_light_maps.len(), 1);
-    assert_eq!(data.terrain_light_maps[0].texture_index, 254);
-    assert!(data.terrain_light_maps[0].generated_when_created);
+#[test]
+fn extracts_modifier_heightmap_and_terrain_lightmap_tasks() {
+    let data = extract_with(vec![modifier_call(), height_map_call(), lightmap_call()])
+        .expect("terrain task extraction");
+
+    assert_eq!(data.environment_state.texture_modifiers.len(), 1);
+    assert_eq!(
+        data.environment_state.texture_modifiers[0].material_index,
+        1
+    );
+    assert!(!data.environment_state.texture_modifiers[0].is_edit);
+    assert_eq!(data.environment_state.height_maps.len(), 1);
+    assert_eq!(data.environment_state.height_maps[0].normal_smooth, 8);
+    assert_eq!(data.environment_state.terrain_light_maps.len(), 1);
+    assert_eq!(
+        data.environment_state.terrain_light_maps[0].texture_index,
+        254
+    );
+    assert!(data.environment_state.terrain_light_maps[0].generated_when_created);
 }
 
 #[test]
@@ -69,15 +88,18 @@ fn extracts_terrain_discard_tasks() {
     );
     let data: MissionData = extract_with(vec![discard]).expect("discard terrain extraction");
 
-    assert_eq!(data.terrain_discards.len(), 1);
-    assert_eq!(data.terrain_discards[0].header.task_id, 12);
+    assert_eq!(data.environment_state.terrain_discards.len(), 1);
     assert_eq!(
-        data.terrain_discards[0].position,
+        data.environment_state.terrain_discards[0].header.task_id,
+        12
+    );
+    assert_eq!(
+        data.environment_state.terrain_discards[0].position,
         ObjectPosition {
             x: 4.0,
             y: 5.0,
             z: 6.0,
         }
     );
-    assert_eq!(data.terrain_discards[0].level, 15);
+    assert_eq!(data.environment_state.terrain_discards[0].level, 15);
 }

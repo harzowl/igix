@@ -184,7 +184,26 @@ pub(crate) fn update_sprite_runtime(
         runtime.last_view = Some(view);
     }
 
-    for batch in &mut runtime.batches {
+    reorder_sprite_batches(
+        &mut runtime.batches,
+        &transforms,
+        &mut meshes,
+        camera,
+        forward,
+        view_changed,
+    );
+}
+
+/// Reorders every eligible sprite batch from the current camera view.
+fn reorder_sprite_batches(
+    batches: &mut [SpriteBatch],
+    transforms: &Query<&Transform>,
+    meshes: &mut Assets<Mesh>,
+    camera: Vec3,
+    forward: Vec3,
+    view_changed: bool,
+) {
+    for batch in batches {
         if !batch.dynamic && !view_changed {
             continue;
         }

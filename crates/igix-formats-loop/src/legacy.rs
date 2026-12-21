@@ -48,15 +48,15 @@ impl<'a> LegacyTexture<'a> {
         })
     }
 
-    /// Returns the shared borrowed texture data view.
-    #[must_use]
-    pub fn data(&self) -> &TextureData<'a> {
-        &self.data
-    }
-
     /// Returns the raw header pitch field.
     #[must_use]
     pub fn pitch(&self) -> u16 {
         self.pitch
+    }
+}
+
+impl<'a> crate::pixels::TextureDataView<'a> for LegacyTexture<'a> {
+    fn texture_data(&self) -> &TextureData<'a> {
+        &self.data
     }
 }

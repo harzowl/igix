@@ -19,10 +19,6 @@ pub struct ScriptTask<S> {
     /// Shared generic script runtime hosting symbols and native bindings.
     runtime: Rc<RefCell<ScriptRuntime<S>>>,
 
-    /// Task-local symbol scope preserved across script invocations.
-    #[builder(skip = runtime.borrow_mut().create_scope())]
-    scope: ScopeId,
-
     /// Logical script path used in diagnostics.
     #[builder(into)]
     logical_path: String,
@@ -41,6 +37,10 @@ pub struct ScriptTask<S> {
     /// Whether the script runs on every subscribed event. Defaults to `false`.
     #[builder(default = false)]
     on_event: bool,
+
+    /// Task-local symbol scope preserved across script invocations.
+    #[builder(skip = runtime.borrow_mut().create_scope())]
+    scope: ScopeId,
 }
 
 impl<S> ScriptTask<S> {

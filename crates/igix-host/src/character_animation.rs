@@ -15,9 +15,9 @@ fn agent_for_placement(
     session: &GameplaySession,
     raw_task_index: usize,
 ) -> Option<&igix_gameplay::systems::AiAgent> {
-    (0..session.mission().human_ai.len())
+    (0..session.mission().model_state.human_ai.len())
         .filter_map(|index| session.ai_agent(index))
-        .find(|agent| agent.soldier_raw_task_index == Some(raw_task_index))
+        .find(|agent| agent.target.soldier_raw_task_index == Some(raw_task_index))
 }
 
 /// Resolves one renderer placement's current gameplay animation clip.
@@ -26,23 +26,23 @@ pub(crate) fn selected_ai_clip(session: &GameplaySession, raw_task_index: usize)
     let agent = agent_for_placement(session, raw_task_index)?;
 
     if agent.state == AiAgentState::Dead {
-        return clip_id_from_agent(agent.animation_clip_id);
+        return clip_id_from_agent(agent.core.animation_clip_id);
     }
 
-    let animations = agent.combat.weapon_id.and_then(|weapon_id| {
+    let animations = agent.combat.weapon_state.weapon_id.and_then(|weapon_id| {
         session
             .definitions()
             .weapons
             .iter()
-            .find(|weapon| weapon.weapon_id == weapon_id)
+            .find(|weapon| weapon.identity.weapon_id == weapon_id)
             .map(|weapon| &weapon.animations)
     });
 
     state_animation_clip(
         animations,
-        agent.destination.is_some(),
-        agent.combat.shot_cooldown_ticks > 0,
-        agent.animation_clip_id,
+        agent.core.destination.is_some(),
+        agent.combat.ai_combat_shot.shot_cooldown_ticks > 0,
+        agent.core.animation_clip_id,
     )
 }
 
@@ -55,12 +55,12 @@ pub(crate) fn state_animation_clip(
     script_clip: i32,
 ) -> Option<i32> {
     let state_clip = animations.and_then(|animations| {
-        let stand = clip_id_from_agent(animations.stand);
+        let stand = clip_id_from_agent(animations.core.stand);
 
         if moving {
-            clip_id_from_agent(animations.moving).or(stand)
+            clip_id_from_agent(animations.core.moving).or(stand)
         } else if firing {
-            clip_id_from_agent(animations.fire_primary).or(stand)
+            clip_id_from_agent(animations.fire.fire_primary).or(stand)
         } else {
             stand
         }
@@ -98,7 +98,7 @@ pub(crate) fn update_character_animations(
             continue;
         };
         let clip = selected_ai_clip(&gameplay.session, selection.raw_task_index);
-        let facing = Some(facing_for_yaw(agent.yaw_degrees));
+        let facing = Some(facing_for_yaw(agent.core.yaw_degrees));
         let translation = Some(RenderPosition {
             x: agent.position.x as f32,
             y: selection.base_y,

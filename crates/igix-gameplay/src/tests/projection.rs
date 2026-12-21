@@ -87,6 +87,15 @@ fn object_declarations() -> Vec<RecordedCall> {
 }
 
 fn trigger_task_calls() -> Vec<RecordedCall> {
+    let mut calls = trigger_action_task_calls();
+
+    calls.extend(patrol_ai_task_calls());
+
+    calls
+}
+
+/// Builds area-trigger, pickup and explosion task records for projection fixtures.
+fn trigger_action_task_calls() -> Vec<RecordedCall> {
     vec![
         call(
             "Task_New",
@@ -126,6 +135,12 @@ fn trigger_task_calls() -> Vec<RecordedCall> {
                 &[float(1.0), float(2.0), float(3.0), int(8)],
             ),
         ),
+    ]
+}
+
+/// Builds patrol-path and HumanAI task records for projection fixtures.
+fn patrol_ai_task_calls() -> Vec<RecordedCall> {
+    vec![
         call("Task_New", &task_new_args(4, "PatrolPath", &[])),
         call(
             "Task_New",
@@ -139,6 +154,15 @@ fn trigger_task_calls() -> Vec<RecordedCall> {
 }
 
 fn object_task_calls() -> Vec<RecordedCall> {
+    let mut calls = vehicle_and_gun_task_calls();
+
+    calls.extend(animated_object_task_calls());
+
+    calls
+}
+
+/// Builds vehicle and stationary-gun task records for projection fixtures.
+fn vehicle_and_gun_task_calls() -> Vec<RecordedCall> {
     vec![
         call(
             "Task_New",
@@ -165,6 +189,12 @@ fn object_task_calls() -> Vec<RecordedCall> {
                 ],
             ),
         ),
+    ]
+}
+
+/// Builds animation, conditional-sound and building task records.
+fn animated_object_task_calls() -> Vec<RecordedCall> {
+    vec![
         call(
             "Task_New",
             &task_new_args(9, "AnimTask", &[int(12), symbol("TRUE")]),
@@ -226,12 +256,19 @@ fn assert_family_counts(projected: &MissionGameplayData) {
     }
 }
 
+/// Projects one mission and asserts every raw task produced a gameplay task.
+fn project_all_tasks(data: &igix_mission::MissionData) -> MissionGameplayData {
+    let projected = MissionGameplayData::project(data).expect("project gameplay");
+
+    assert_eq!(projected.tasks.len(), data.world_state.raw_tasks.len());
+
+    projected
+}
+
 #[test]
 fn mission_projection_preserves_typed_fields_and_classifies_families() {
     let data = mission_with(&sample_calls());
-    let projected = MissionGameplayData::project(&data).expect("project gameplay");
-
-    assert_eq!(projected.tasks.len(), data.raw_tasks.len());
+    let projected = project_all_tasks(&data);
     assert_family_counts(&projected);
 
     let trigger = projected.tasks[0].field("Expression").expect("expression");
@@ -321,5 +358,5 @@ fn projection_uses_owner_family_metadata_and_keeps_unknown_explicit() {
     assert_eq!(projected.tasks[0].family, GameplayTaskFamily::Unknown);
     assert_eq!(projected.tasks[1].family, GameplayTaskFamily::MissionFlow);
     assert_eq!(projected.tasks[2].family, GameplayTaskFamily::Player);
-    assert_eq!(data.unknown_task_types, ["MysteryTask"]);
+    assert_eq!(data.summary_state.unknown_task_types, ["MysteryTask"]);
 }

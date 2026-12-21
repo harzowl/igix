@@ -95,10 +95,10 @@ fn read_legacy_node(
 
     Ok(AiGraphNodeRecord {
         id,
-        local_position: position,
         gamma,
         radius,
         material,
+        local_position: position,
         criteria,
     })
 }

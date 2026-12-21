@@ -119,11 +119,11 @@ pub(super) struct SectionBinding {
     /// Whether geometry samples the packed object lightmap atlas.
     pub(super) lightmapped: bool,
 
-    /// Base-texture atlas rectangle.
-    pub(super) base_uv: TextureAtlasUv,
-
     /// Resolved object-lightmap page UV transform when lightmapped.
     pub(super) page_uv: Option<TextureAtlasUv>,
+
+    /// Base-texture atlas rectangle.
+    pub(super) base_uv: TextureAtlasUv,
 }
 
 impl SectionBinding {
@@ -157,8 +157,8 @@ impl SectionBinding {
         Self {
             state,
             lightmapped,
-            base_uv: textures.model_atlas_uv(section.texture_index),
             page_uv,
+            base_uv: textures.model_atlas_uv(section.texture_index),
         }
     }
 }
@@ -183,12 +183,7 @@ impl ModelBatchVertex {
             },
             uv,
             uv_b: secondary_uv,
-            colour: BatchColour {
-                red: f32::from(colour.red) / 255.0,
-                green: f32::from(colour.green) / 255.0,
-                blue: f32::from(colour.blue) / 255.0,
-                alpha: base_uv.scale_v,
-            },
+            colour: BatchColour::from_rgba8_alpha(colour, base_uv.scale_v),
         }
     }
 }

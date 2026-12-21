@@ -212,7 +212,7 @@ fn required_chunks_and_list_layouts_are_validated() {
     let mut bad_utf8 = standard_chunks();
 
     bad_utf8[0] = (b"MODS", [&1_u32.to_le_bytes()[..], &[0xff, 0]].concat());
-    expect_kind(&build_package(&bad_utf8), MtpErrorKind::InvalidUtf8);
+    expect_kind(&build_package(&bad_utf8), MtpErrorKind::InvalidUtfEncoding);
 
     let mut bad_padding = standard_chunks();
 
@@ -226,34 +226,41 @@ fn required_chunks_and_list_layouts_are_validated() {
     );
 }
 
+/// Replaces one standard package chunk and asserts the parse error kind.
+fn expect_replaced_chunk_error(
+    chunk_index: usize,
+    tag: &'static [u8; 4],
+    payload: Vec<u8>,
+    expected: MtpErrorKind,
+) {
+    let mut chunks = standard_chunks();
+
+    chunks[chunk_index] = (tag, payload);
+    expect_kind(&build_package(&chunks), expected);
+}
+
 #[test]
 fn mapping_indices_and_tables_fail_when_inconsistent() {
-    let mut bad_vnam_table = standard_chunks();
-
     let mut payload = vnam_list(&["alpha", "beta"], &[2, 1]);
 
     write_u32_le(&mut payload, 8, 99);
-    bad_vnam_table[1] = (b"VNAM", payload);
-    expect_kind(
-        &build_package(&bad_vnam_table),
-        MtpErrorKind::InvalidVnamTable,
+    expect_replaced_chunk_error(1, b"VNAM", payload, MtpErrorKind::InvalidVnamTable);
+    expect_replaced_chunk_error(
+        2,
+        b"INST",
+        vec![0, 0, 0, 0, 0],
+        MtpErrorKind::InvalidInstance,
     );
-
-    let mut bad_instance = standard_chunks();
-
-    bad_instance[2] = (b"INST", vec![0, 0, 0, 0, 0]);
-    expect_kind(&build_package(&bad_instance), MtpErrorKind::InvalidInstance);
-
-    let mut model_out = standard_chunks();
-
-    model_out[2] = (b"INST", inst_records(&[(9, &[0])]));
-    expect_kind(&build_package(&model_out), MtpErrorKind::InvalidModelIndex);
-
-    let mut material_out = standard_chunks();
-
-    material_out[2] = (b"INST", inst_records(&[(0, &[9])]));
-    expect_kind(
-        &build_package(&material_out),
+    expect_replaced_chunk_error(
+        2,
+        b"INST",
+        inst_records(&[(9, &[0])]),
+        MtpErrorKind::InvalidModelIndex,
+    );
+    expect_replaced_chunk_error(
+        2,
+        b"INST",
+        inst_records(&[(0, &[9])]),
         MtpErrorKind::InvalidMaterialIndex,
     );
 
@@ -266,17 +273,11 @@ fn mapping_indices_and_tables_fail_when_inconsistent() {
         &build_package(&texture_out),
         MtpErrorKind::InvalidTextureIndex,
     );
-
-    let mut palette_out = standard_chunks();
-
-    palette_out[5] = (b"GTT ", gtt_entries(&[(0, 4)]));
-    expect_kind(
-        &build_package(&palette_out),
+    expect_replaced_chunk_error(
+        5,
+        b"GTT ",
+        gtt_entries(&[(0, 4)]),
         MtpErrorKind::InvalidPaletteIndex,
     );
-
-    let mut bad_palf = standard_chunks();
-
-    bad_palf[4] = (b"PALF", vec![0, 0]);
-    expect_kind(&build_package(&bad_palf), MtpErrorKind::InvalidPaletteTable);
+    expect_replaced_chunk_error(4, b"PALF", vec![0, 0], MtpErrorKind::InvalidPaletteTable);
 }

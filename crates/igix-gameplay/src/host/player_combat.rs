@@ -11,70 +11,9 @@ use super::GameplaySession;
 use super::player_fire::weapon_fire_supported;
 use super::player_loadout::{PlayerLoadout, ReloadContext};
 
-/// Per-category weapon selection cursors for the nine authored category slots.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-struct CategoryCursors {
-    /// Next candidate cursor for the first authored weapon category.
-    first: usize,
+mod cursors;
 
-    /// Next candidate cursor for the second authored weapon category.
-    second: usize,
-
-    /// Next candidate cursor for the third authored weapon category.
-    third: usize,
-
-    /// Next candidate cursor for the fourth authored weapon category.
-    fourth: usize,
-
-    /// Next candidate cursor for the fifth authored weapon category.
-    fifth: usize,
-
-    /// Next candidate cursor for the sixth authored weapon category.
-    sixth: usize,
-
-    /// Next candidate cursor for the seventh authored weapon category.
-    seventh: usize,
-
-    /// Next candidate cursor for the eighth authored weapon category.
-    eighth: usize,
-
-    /// Next candidate cursor for the ninth authored weapon category.
-    ninth: usize,
-}
-
-impl CategoryCursors {
-    /// Returns the next candidate cursor for one category slot, or zero beyond the ninth.
-    fn cursor(&self, slot: usize) -> usize {
-        match slot {
-            0 => self.first,
-            1 => self.second,
-            2 => self.third,
-            3 => self.fourth,
-            4 => self.fifth,
-            5 => self.sixth,
-            6 => self.seventh,
-            7 => self.eighth,
-            8 => self.ninth,
-            _ => 0,
-        }
-    }
-
-    /// Updates the next candidate cursor for one category slot, ignoring slots beyond the ninth.
-    fn set_cursor(&mut self, slot: usize, value: usize) {
-        match slot {
-            0 => self.first = value,
-            1 => self.second = value,
-            2 => self.third = value,
-            3 => self.fourth = value,
-            4 => self.fifth = value,
-            5 => self.sixth = value,
-            6 => self.seventh = value,
-            7 => self.eighth = value,
-            8 => self.ninth = value,
-            _ => {}
-        }
-    }
-}
+use cursors::CategoryCursors;
 
 /// Player weapon runtimes, owned loadout, reserve inventory and selection cursors.
 #[derive(Debug, Clone)]
@@ -85,14 +24,14 @@ pub(super) struct PlayerCombat {
     /// Index of the active weapon in `weapons`.
     active_index: Option<usize>,
 
-    /// Shared reserve ammunition inventory keyed by ammo id.
-    inventory: Inventory,
-
     /// Remaining reload ticks before the active magazine refills.
     reload_remaining_ticks: i32,
 
     /// Category slot whose cursor was last advanced.
     active_category: Option<usize>,
+
+    /// Shared reserve ammunition inventory keyed by ammo id.
+    inventory: Inventory,
 
     /// Per-category selection cursors from zero through eight.
     category_cursors: CategoryCursors,
@@ -109,9 +48,9 @@ impl PlayerCombat {
         Ok(Self {
             weapons: loadout.weapons,
             active_index: loadout.active_index,
-            inventory: loadout.inventory,
             reload_remaining_ticks: 0,
             active_category: None,
+            inventory: loadout.inventory,
             category_cursors: CategoryCursors::default(),
         })
     }
@@ -130,11 +69,11 @@ impl PlayerCombat {
         if self
             .weapons
             .iter()
-            .any(|runtime| runtime.weapon_id == weapon.weapon_id)
+            .any(|runtime| runtime.weapon_id == weapon.identity.weapon_id)
         {
             if let Some(ammo) = definitions.ammo_for_weapon(weapon) {
                 self.inventory
-                    .add_ammo(ammo.ammo_id, weapon.rounds_per_clip.max(0));
+                    .add_ammo(ammo.ammo_id, weapon.ballistics.rounds_per_clip.max(0));
             }
 
             return;
@@ -394,7 +333,7 @@ impl PlayerCombat {
             return false;
         };
 
-        if weapon.selectable_when_empty {
+        if weapon.presentation.selectable_when_empty {
             return true;
         }
 
@@ -438,33 +377,41 @@ impl GameplaySession {
     /// Returns the player's current weapon runtime state.
     #[must_use]
     pub fn player_weapon(&self) -> Option<&WeaponRuntime> {
-        self.player_combat.weapon()
+        self.session_runtime.player_combat.weapon()
     }
 
     /// Returns the player's reserve ammunition inventory.
     #[must_use]
     pub fn player_inventory(&self) -> &Inventory {
-        &self.player_combat.inventory
+        &self.session_runtime.player_combat.inventory
     }
 
     /// Returns the active weapon HUD snapshot with loaded name and ammunition.
     #[must_use]
     pub fn player_weapon_hud(&self) -> Option<WeaponHud> {
-        let runtime = self.player_combat.weapon()?;
-        let weapon = self.definitions.weapon_by_id(runtime.weapon_id)?;
-        let name = if weapon.name.trim().is_empty() {
-            weapon.script_constant.clone()
+        let runtime = self.session_runtime.player_combat.weapon()?;
+        let weapon = self
+            .session_definitions
+            .definitions
+            .weapon_by_id(runtime.weapon_id)?;
+        let name = if weapon.identity.name.trim().is_empty() {
+            weapon.identity.script_constant.clone()
         } else {
-            weapon.name.clone()
+            weapon.identity.name.clone()
         };
-        let reserve = self.definitions.ammo_for_weapon(weapon).map(|ammo| {
-            self.player_combat
-                .inventory
-                .ammo
-                .get(&ammo.ammo_id)
-                .copied()
-                .unwrap_or(0)
-        });
+        let reserve = self
+            .session_definitions
+            .definitions
+            .ammo_for_weapon(weapon)
+            .map(|ammo| {
+                self.session_runtime
+                    .player_combat
+                    .inventory
+                    .ammo
+                    .get(&ammo.ammo_id)
+                    .copied()
+                    .unwrap_or(0)
+            });
 
         Some(WeaponHud {
             name,

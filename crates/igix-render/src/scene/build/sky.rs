@@ -16,27 +16,30 @@ pub(crate) struct SkyBuildResult {
     /// Full-screen clip-space cloud layer mesh.
     pub cloud_quad_mesh: Mesh,
 
-    /// Sky and cloud material descriptors.
-    pub plan: SkyPlan,
-
     /// Number of sky and cloud material assets planned.
     pub material_count: usize,
+
+    /// Sky and cloud material descriptors.
+    pub plan: SkyPlan,
 }
 
 impl SkyBuildResult {
     /// Builds the sky dome mesh and projected cloud layer plans.
     pub(crate) fn build(world: &WorldScene, textures: &TextureTable) -> Self {
-        let sky = &world.sky;
+        let sky = &world.presentation.sky;
         let cloud_layers: Vec<CloudLayerPlan> = sky
+            .dome_environment
             .cloud_layers
             .iter()
             .map(|layer| CloudLayerPlan {
                 texture_index: textures.sky_index(layer.texture_index),
-                scale: layer.scale,
-                x_speed: layer.x_speed,
-                y_speed: layer.y_speed,
-                alpha: layer.alpha,
                 tint: colour_uniform(layer.tint, 0.0),
+                motion: igix_mission::environment::CloudLayerMotionFields {
+                    scale: layer.motion.scale,
+                    x_speed: layer.motion.x_speed,
+                    y_speed: layer.motion.y_speed,
+                    alpha: layer.motion.alpha,
+                },
             })
             .collect();
         let material_count = 1 + cloud_layers.len();
@@ -50,8 +53,8 @@ impl SkyBuildResult {
         Self {
             dome_mesh: sky_dome_mesh(sky),
             cloud_quad_mesh: cloud_quad_mesh(),
-            plan,
             material_count,
+            plan,
         }
     }
 }

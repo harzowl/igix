@@ -78,10 +78,13 @@ fn extracts_rotating_and_turret_motion_fields() {
     ])
     .expect("motion model extraction");
 
-    assert_eq!(data.static_models.len(), 3);
-    assert_eq!(data.static_models[0].kind, StaticModelKind::RotatingObject);
+    assert_eq!(data.model_state.static_models.len(), 3);
     assert_eq!(
-        data.static_models[0].motion,
+        data.model_state.static_models[0].kind,
+        StaticModelKind::RotatingObject
+    );
+    assert_eq!(
+        data.model_state.static_models[0].motion,
         StaticModelMotion::Rotating {
             motion: RotatingObjectMotion {
                 velocity: MotionAxes {
@@ -97,9 +100,12 @@ fn extracts_rotating_and_turret_motion_fields() {
             }
         }
     );
-    assert_eq!(data.static_models[1].kind, StaticModelKind::StationaryGun);
+    assert_eq!(
+        data.model_state.static_models[1].kind,
+        StaticModelKind::StationaryGun
+    );
     assert!(matches!(
-        &data.static_models[1].motion,
+        &data.model_state.static_models[1].motion,
         StaticModelMotion::Turret {
             motion: TurretMotion {
                 max_sideways_degrees: 60.0,
@@ -108,10 +114,10 @@ fn extracts_rotating_and_turret_motion_fields() {
         }
     ));
     assert_eq!(
-        data.static_models[2].kind,
+        data.model_state.static_models[2].kind,
         StaticModelKind::AiStationaryGunHolder
     );
-    assert_eq!(data.static_models[2].model, "456_11_1");
+    assert_eq!(data.model_state.static_models[2].model, "456_11_1");
 }
 
 #[test]
@@ -129,9 +135,9 @@ fn extracts_vehicle_motion_from_shared_vehicle_fields() {
 
     let data = extract_with(vec![task_call("Car", -1, fields)]).expect("vehicle extraction");
 
-    assert_eq!(data.static_models[0].kind, StaticModelKind::Car);
+    assert_eq!(data.model_state.static_models[0].kind, StaticModelKind::Car);
     assert_eq!(
-        data.static_models[0].motion,
+        data.model_state.static_models[0].motion,
         StaticModelMotion::Vehicle {
             motion: VehicleMotion {
                 original_thrust: 1.5,
@@ -139,7 +145,7 @@ fn extracts_vehicle_motion_from_shared_vehicle_fields() {
                     x: 0.0,
                     y: 0.0,
                     z: 0.0,
-                },
+                }
             }
         }
     );
@@ -154,12 +160,12 @@ fn extracts_patrol_paths_commands_and_human_ai() {
     ])
     .expect("patrol extraction");
 
-    assert_eq!(data.patrol_paths.len(), 1);
-    assert_eq!(data.patrol_paths[0].header.task_id, 3030);
-    assert_eq!(data.patrol_commands.len(), 1);
-    assert_eq!(data.patrol_commands[0].command, 2);
-    assert_eq!(data.patrol_commands[0].parameter, 63);
-    assert_eq!(data.human_ai.len(), 1);
-    assert_eq!(data.human_ai[0].ai_type, "AITYPE_PATROL_AK");
-    assert_eq!(data.human_ai[0].graph_id, 13);
+    assert_eq!(data.model_state.patrol_paths.len(), 1);
+    assert_eq!(data.model_state.patrol_paths[0].header.task_id, 3030);
+    assert_eq!(data.model_state.patrol_commands.len(), 1);
+    assert_eq!(data.model_state.patrol_commands[0].command, 2);
+    assert_eq!(data.model_state.patrol_commands[0].parameter, 63);
+    assert_eq!(data.model_state.human_ai.len(), 1);
+    assert_eq!(data.model_state.human_ai[0].ai_type, "AITYPE_PATROL_AK");
+    assert_eq!(data.model_state.human_ai[0].graph_id, 13);
 }

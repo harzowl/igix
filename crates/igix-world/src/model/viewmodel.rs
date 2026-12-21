@@ -48,30 +48,52 @@ pub(crate) fn load_view_model(
         let Some(weapon) = definitions
             .weapons
             .iter()
-            .find(|weapon| weapon.weapon_id == *weapon_id)
+            .find(|weapon| weapon.identity.weapon_id == *weapon_id)
         else {
             continue;
         };
 
-        let Some(mut meshes) = view_model_meshes(store, catalog, weapon) else {
+        let Some(variant) = build_view_model_variant(
+            *weapon_id,
+            weapon,
+            store,
+            catalog,
+            world_textures,
+            &mut textures_by_name,
+        ) else {
             continue;
         };
 
-        remap_view_model_textures(
-            &mut meshes.hand,
-            &mut meshes.weapon,
-            &meshes.textures,
-            world_textures,
-            &mut textures_by_name,
-        );
-        variants.push(ViewModelVariant {
-            weapon_id: *weapon_id,
-            hand: meshes.hand,
-            weapon: meshes.weapon,
-        });
+        variants.push(variant);
     }
 
     Ok(crate::ViewModelScene { variants })
+}
+
+/// Builds one deduplicated first-person variant for a cycle weapon definition.
+fn build_view_model_variant(
+    weapon_id: i32,
+    weapon: &WeaponDefinition,
+    store: &ResourceStore,
+    catalog: &MtpCatalog,
+    world_textures: &mut Vec<SceneTexture>,
+    textures_by_name: &mut HashMap<String, usize>,
+) -> Option<ViewModelVariant> {
+    let mut meshes = view_model_meshes(store, catalog, weapon)?;
+
+    remap_view_model_textures(
+        &mut meshes.hand,
+        &mut meshes.weapon,
+        &meshes.textures,
+        world_textures,
+        textures_by_name,
+    );
+
+    Some(ViewModelVariant {
+        weapon_id,
+        hand: meshes.hand,
+        weapon: meshes.weapon,
+    })
 }
 
 /// Maps existing world texture names to their indices for deduplication.
@@ -105,8 +127,8 @@ fn view_model_meshes(
     catalog: &MtpCatalog,
     weapon: &WeaponDefinition,
 ) -> Option<ViewModelMeshes> {
-    let weapon_name = weapon.gun_model.as_str();
-    let clip_id = weapon.animations.stand;
+    let weapon_name = weapon.presentation.gun_model.as_str();
+    let clip_id = weapon.animations.core.stand;
 
     if weapon_name.is_empty()
         || clip_id < 0

@@ -18,28 +18,16 @@ pub struct SkyCloudLayer {
     /// Index into `SkyScene::textures` for the decoded cloud texture.
     pub texture_index: usize,
 
-    /// Ray-plane UV scale factor.
-    pub scale: f32,
-
-    /// Horizontal UV scroll speed in UV units per frame tick.
-    pub x_speed: f32,
-
-    /// Vertical UV scroll speed in UV units per frame tick.
-    pub y_speed: f32,
-
-    /// Layer opacity multiplier applied after near fade.
-    pub alpha: f32,
+    /// Shared UV motion and opacity fields.
+    pub motion: igix_mission::environment::CloudLayerMotionFields,
 
     /// Display-space tint colour multiplied with the texture.
     pub tint: SceneColor,
 }
 
-/// Static sky dome, clear colour and cloud layer inputs.
+/// Sky dome fog, geometry, gradient stops, cloud layers and decoded textures.
 #[derive(Debug, Clone, PartialEq)]
-pub struct SkyScene {
-    /// Display clear colour taken from the `FlatSky` fog colour.
-    pub clear_colour: SceneColor,
-
+pub struct SkyDomeEnvironment {
     /// Fog amount carried by the `FlatSky` task for provisional fog handling.
     pub fog_amount: f32,
 
@@ -54,6 +42,25 @@ pub struct SkyScene {
 
     /// Whether opposite middle and bottom stops were snapped together.
     pub snap_colours: bool,
+
+    /// Six gradient stops derived from the five task colours.
+    pub dome_stops: Vec<SceneColor>,
+
+    /// Cloud layers in `FlatSkyLayer` task order.
+    pub cloud_layers: Vec<SkyCloudLayer>,
+
+    /// Decoded cloud textures referenced by `cloud_layers`.
+    pub textures: Vec<SceneTexture>,
+}
+
+/// Static sky dome, clear colour and cloud layer inputs.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SkyScene {
+    /// Display clear colour taken from the `FlatSky` fog colour.
+    pub clear_colour: SceneColor,
+
+    /// Sky dome fog, geometry, gradient stops, cloud layers and decoded textures.
+    pub dome_environment: SkyDomeEnvironment,
 
     /// Top dome stop colour.
     pub top_colour: SceneColor,
@@ -70,15 +77,6 @@ pub struct SkyScene {
     /// Effective second bottom dome stop colour after snapping.
     pub bottom_colour_second: SceneColor,
 
-    /// Six gradient stops derived from the five task colours.
-    pub dome_stops: Vec<SceneColor>,
-
-    /// Cloud layers in `FlatSkyLayer` task order.
-    pub cloud_layers: Vec<SkyCloudLayer>,
-
-    /// Decoded cloud textures referenced by `cloud_layers`.
-    pub textures: Vec<SceneTexture>,
-
     /// Draw state for the unlit depth-free dome mesh.
     pub dome_state: MaterialDrawState,
 
@@ -89,7 +87,7 @@ pub struct SkyScene {
 impl SkyScene {
     /// Builds sky parameters and decodes referenced cloud textures from the store.
     pub(crate) fn build(mission: &MissionData, store: &ResourceStore) -> Result<Self, WorldError> {
-        let sky = mission.flat_skies.first().ok_or_else(|| {
+        let sky = mission.world_state.flat_skies.first().ok_or_else(|| {
             WorldError::context(WorldErrorKind::MissingContext, "FlatSky", "no FlatSky task")
         })?;
         let middle_first = map_color(sky);
@@ -113,26 +111,28 @@ impl SkyScene {
                 sky.fog_color.green,
                 sky.fog_color.blue,
             ),
-            fog_amount: sky.fog_amount,
-            z_position: sky.z_position,
-            distance: sky.distance,
-            dome_angle_radians: sky.dome_angle_degrees.to_radians(),
-            snap_colours: sky.snap_colours,
+            dome_environment: SkyDomeEnvironment {
+                fog_amount: sky.fog_amount,
+                z_position: sky.z_position,
+                distance: sky.distance,
+                dome_angle_radians: sky.dome_angle_degrees.to_radians(),
+                snap_colours: sky.snap_colours,
+                dome_stops: vec![
+                    top,
+                    top,
+                    middle_first,
+                    middle_second,
+                    bottom_first,
+                    bottom_second,
+                ],
+                cloud_layers: clouds.layers,
+                textures: clouds.textures,
+            },
             top_colour: top,
             middle_colour_first: middle_first,
             middle_colour_second: middle_second,
             bottom_colour_first: bottom_first,
             bottom_colour_second: bottom_second,
-            dome_stops: vec![
-                top,
-                top,
-                middle_first,
-                middle_second,
-                bottom_first,
-                bottom_second,
-            ],
-            cloud_layers: clouds.layers,
-            textures: clouds.textures,
             dome_state: MaterialDrawState::sky_dome(),
             cloud_state: MaterialDrawState::sky_cloud(),
         })
@@ -173,10 +173,10 @@ fn build_cloud_layers(
 ) -> Result<CloudLayerSet, WorldError> {
     let mut textures = Vec::new();
     let mut indices: HashMap<String, usize> = HashMap::new();
-    let mut layers = Vec::with_capacity(mission.flat_sky_layers.len());
+    let mut layers = Vec::with_capacity(mission.environment_state.flat_sky_layers.len());
     let sampler = MaterialDrawState::sky_cloud().sampler;
 
-    for layer in &mission.flat_sky_layers {
+    for layer in &mission.environment_state.flat_sky_layers {
         let key = layer.texture_file_name.to_ascii_uppercase();
         let texture_index = if let Some(index) = indices.get(&key) {
             *index
@@ -198,16 +198,21 @@ fn build_cloud_layers(
             index
         };
 
-        layers.push(SkyCloudLayer {
-            texture_file_name: layer.texture_file_name.clone(),
-            texture_index,
-            scale: layer.scale,
-            x_speed: layer.x_speed,
-            y_speed: layer.y_speed,
-            alpha: layer.alpha,
-            tint: SceneColor::new(layer.color.red, layer.color.green, layer.color.blue),
-        });
+        layers.push(sky_cloud_layer(layer, texture_index));
     }
 
     Ok(CloudLayerSet { layers, textures })
+}
+
+/// Builds one sky cloud layer from an extracted mission layer and texture index.
+fn sky_cloud_layer(layer: &igix_mission::FlatSkyLayer, texture_index: usize) -> SkyCloudLayer {
+    let texture_file_name = layer.texture_file_name.clone();
+    let motion = layer.motion.clone();
+
+    SkyCloudLayer {
+        texture_file_name,
+        texture_index,
+        motion,
+        tint: SceneColor::new(layer.color.red, layer.color.green, layer.color.blue),
+    }
 }

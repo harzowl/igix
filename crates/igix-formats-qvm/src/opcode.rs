@@ -50,10 +50,10 @@ pub enum Opcode {
     PushIiW = 0x0E,
 
     /// `0x0f` PUSH0 pushes zero.
-    Push0 = 0x0F,
+    PushZero = 0x0F,
 
     /// `0x10` PUSH1 pushes one.
-    Push1 = 0x10,
+    PushOne = 0x10,
 
     /// `0x11` PUSHM pushes minus one.
     PushM = 0x11,
@@ -169,8 +169,8 @@ impl Opcode {
             0x0C => Some(Self::PushIi),
             0x0D => Some(Self::PushIiB),
             0x0E => Some(Self::PushIiW),
-            0x0F => Some(Self::Push0),
-            0x10 => Some(Self::Push1),
+            0x0F => Some(Self::PushZero),
+            0x10 => Some(Self::PushOne),
             0x11 => Some(Self::PushM),
             0x12 => Some(Self::Pop),
             0x13 => Some(Self::Ret),
@@ -231,8 +231,8 @@ impl Opcode {
             Self::PushIi => "PUSHII",
             Self::PushIiB => "PUSHIIB",
             Self::PushIiW => "PUSHIIW",
-            Self::Push0 => "PUSH0",
-            Self::Push1 => "PUSH1",
+            Self::PushZero => "PUSH0",
+            Self::PushOne => "PUSH1",
             Self::PushM => "PUSHM",
             Self::Pop => "POP",
             Self::Ret => "RET",

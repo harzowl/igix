@@ -276,6 +276,13 @@ pub(crate) fn weapon_base_args(
         text("113_01_1"),
     ];
 
+    push_weapon_pistol_tail(&mut args);
+
+    args
+}
+
+/// Appends the clip-range and pistol fire-effect fields to shared weapon arguments.
+fn push_weapon_pistol_tail(args: &mut Vec<FixtureArg>) {
     for clip in 10..23 {
         args.push(int(clip));
     }
@@ -285,8 +292,6 @@ pub(crate) fn weapon_base_args(
         text("glock_shot_2"),
         symbol("HUMANAI_DETECTIONEVENT_GUNSHOT_RANGE"),
     ]);
-
-    args
 }
 
 /// Builds a synthetic 48-field `DefineWeaponType` argument list.

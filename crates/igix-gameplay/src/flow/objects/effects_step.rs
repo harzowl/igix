@@ -15,29 +15,33 @@ impl MissionFlowRuntime {
         index: usize,
         tick: u64,
     ) -> Result<(), GameplayError> {
-        let task_id = self.tasks[index].task_id;
+        let task_id = self.execution.tasks[index].task_state.task_id;
         let current_position = self.task_position_local(task_id).unwrap_or_else(|| {
-            match &self.tasks[index].object.behavior {
+            match &self.execution.tasks[index].object.behavior {
                 ObjectBehavior::Smoke { state } => state.last_position,
                 _ => WorldVector::ZERO,
             }
         });
-        let generate_factor = self.tasks[index]
+        let generate_factor = self.execution.tasks[index]
+            .task_state
             .reals
             .get("Generate factor")
             .copied()
             .or_else(|| {
-                self.tasks[index]
+                self.execution.tasks[index]
+                    .task_state
                     .integers
                     .get("Generate factor")
                     .map(|value| *value as f64)
             })
-            .unwrap_or_else(|| match &self.tasks[index].object.behavior {
-                ObjectBehavior::Smoke { state } => f64::from(state.config.initial_generate_factor),
+            .unwrap_or_else(|| match &self.execution.tasks[index].object.behavior {
+                ObjectBehavior::Smoke { state } => {
+                    f64::from(state.config.smoke_core.initial_generate_factor)
+                }
                 _ => 0.0,
             });
 
-        let (config, movement, particles) = match &mut self.tasks[index].object.behavior {
+        let (config, movement, particles) = match &mut self.execution.tasks[index].object.behavior {
             ObjectBehavior::Smoke { state } => {
                 let movement = current_position.minus(state.last_position);
 
@@ -60,18 +64,20 @@ impl MissionFlowRuntime {
             _ => return Ok(()),
         };
 
-        self.tasks[index].set_real("vGenerateFactor", generate_factor);
+        self.execution.tasks[index].set_real("vGenerateFactor", generate_factor);
         self.sync_task_symbols(index);
 
         if particles > 0 {
-            self.effect_events.push(MissionEffectEvent::SmokeEmission {
-                task_id,
-                position: current_position,
-                movement,
-                config,
-                particles,
-                tick,
-            });
+            self.execution
+                .effect_events
+                .push(MissionEffectEvent::SmokeEmission {
+                    task_id,
+                    particles,
+                    tick,
+                    position: current_position,
+                    movement,
+                    config,
+                });
         }
 
         Ok(())
@@ -80,26 +86,26 @@ impl MissionFlowRuntime {
     /// Advances one `RainEffect` fade state from its active expression.
     pub(in crate::flow) fn step_rain(&mut self, index: usize, delta_seconds: f64) {
         let active = self.expression_truthy(index, "Is Active").unwrap_or(false);
-        let fade = match &mut self.tasks[index].object.behavior {
+        let fade = match &mut self.execution.tasks[index].object.behavior {
             ObjectBehavior::Rain { state } => {
                 let target = if active { 1.0 } else { 0.0 };
                 let step = (delta_seconds.max(0.0) * WEATHER_FADE_RATE_PER_SECOND) as f32;
 
-                if state.fade < target {
-                    state.fade = (state.fade + step).min(target);
-                } else if state.fade > target {
-                    state.fade = (state.fade - step).max(target);
+                if state.overlay.fade < target {
+                    state.overlay.fade = (state.overlay.fade + step).min(target);
+                } else if state.overlay.fade > target {
+                    state.overlay.fade = (state.overlay.fade - step).max(target);
                 }
 
-                state.active = active;
+                state.overlay.active = active;
 
-                state.fade
+                state.overlay.fade
             }
             _ => 0.0,
         };
 
-        self.tasks[index].set_flag("isRun", fade > 0.0);
-        self.tasks[index].set_real("vFade", f64::from(fade));
+        self.execution.tasks[index].set_flag("isRun", fade > 0.0);
+        self.execution.tasks[index].set_real("vFade", f64::from(fade));
         self.sync_task_symbols(index);
     }
 
@@ -109,9 +115,9 @@ impl MissionFlowRuntime {
         index: usize,
         delta_seconds: f64,
     ) -> Result<(), GameplayError> {
-        let task_id = self.tasks[index].task_id;
+        let task_id = self.execution.tasks[index].task_state.task_id;
         let triggered = self.expression_truthy(index, "Explode").unwrap_or(false);
-        let ready = match &self.tasks[index].object.behavior {
+        let ready = match &self.execution.tasks[index].object.behavior {
             ObjectBehavior::MineField { state } => {
                 !state.finished && (triggered || state.countdown_ticks.is_some())
             }
@@ -123,7 +129,7 @@ impl MissionFlowRuntime {
         }
 
         let (position, spec, snap_to_ground, close_task_id, should_emit, finished) =
-            match &mut self.tasks[index].object.behavior {
+            match &mut self.execution.tasks[index].object.behavior {
                 ObjectBehavior::MineField { state } => {
                     if state.countdown_ticks.is_none() && !state.triggered {
                         state.countdown_ticks =
@@ -168,19 +174,20 @@ impl MissionFlowRuntime {
                 position
             };
 
-            self.tasks[index].set_flag("isExploded", true);
-            self.effect_events
+            self.execution.tasks[index].set_flag("isExploded", true);
+            self.execution
+                .effect_events
                 .push(MissionEffectEvent::ObjectExplosion {
                     task_id,
-                    position,
-                    spec,
                     snap_to_ground,
                     explode_close_to_task_id: Some(close_task_id),
+                    position,
+                    spec,
                 });
         }
 
         if finished {
-            self.tasks[index].set_flag("isExploded", true);
+            self.execution.tasks[index].set_flag("isExploded", true);
         }
 
         self.sync_task_symbols(index);
@@ -191,17 +198,20 @@ impl MissionFlowRuntime {
     /// Returns current weather states in mission task order.
     #[must_use]
     pub fn weather_states(&self) -> Vec<WeatherState> {
-        self.tasks
+        self.execution
+            .tasks
             .iter()
             .filter_map(|task| match &task.object.behavior {
                 ObjectBehavior::Rain { state } => Some(WeatherState {
-                    task_id: task.task_id,
-                    is_rain: state.is_rain,
-                    traceline_start: state.traceline_start,
-                    traceline_end: state.traceline_end,
-                    rain_alpha: state.rain_alpha,
-                    fade: state.fade,
-                    active: state.active,
+                    task_id: task.task_state.task_id,
+                    overlay: crate::flow::types_effects::WeatherOverlay {
+                        is_rain: state.overlay.is_rain,
+                        traceline_start: state.overlay.traceline_start,
+                        traceline_end: state.overlay.traceline_end,
+                        rain_alpha: state.overlay.rain_alpha,
+                        fade: state.overlay.fade,
+                        active: state.overlay.active,
+                    },
                 }),
                 _ => None,
             })
@@ -211,9 +221,10 @@ impl MissionFlowRuntime {
     /// Returns the authored explosion spec for one explodable task id.
     #[must_use]
     pub fn explosion_spec(&self, task_id: i32) -> Option<&ExplosionSpec> {
-        self.tasks
+        self.execution
+            .tasks
             .iter()
-            .find(|task| task.task_id == task_id)
-            .and_then(|task| task.object.explosion_spec.as_ref())
+            .find(|task| task.task_state.task_id == task_id)
+            .and_then(|task| task.object.object_explosion.explosion_spec.as_ref())
     }
 }

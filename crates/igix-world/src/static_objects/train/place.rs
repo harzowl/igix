@@ -128,20 +128,20 @@ fn chord_frame(direction: RawVector) -> ChordFrame {
     let ax = direction.z * sy;
     let ay = -direction.z * sx;
     let az = sx * direction.y - sy * direction.x;
-    let row0 = zero_safe_normalize(RawVector::new(ax, ay, az));
+    let basis_row_x = zero_safe_normalize(RawVector::new(ax, ay, az));
     let bx = az * direction.y - ay * direction.z;
     let by = -(az * direction.x - ax * direction.z);
     let bz = ay * direction.x - ax * direction.y;
-    let row1 = zero_safe_normalize(RawVector::new(bx, by, bz));
-    let cx = bz * row0.y - by * row0.z;
-    let cy = -(bz * row0.x - bx * row0.z);
-    let cz = by * row0.x - bx * row0.y;
-    let row2 = zero_safe_normalize(RawVector::new(cx, cy, cz));
+    let basis_row_y = zero_safe_normalize(RawVector::new(bx, by, bz));
+    let cx = bz * basis_row_x.y - by * basis_row_x.z;
+    let cy = -(bz * basis_row_x.x - bx * basis_row_x.z);
+    let cz = by * basis_row_x.x - bx * basis_row_x.y;
+    let basis_row_z = zero_safe_normalize(RawVector::new(cx, cy, cz));
 
     ChordFrame {
-        first_row: row0,
-        second_row: row1,
-        third_row: row2,
+        first_row: basis_row_x,
+        second_row: basis_row_y,
+        third_row: basis_row_z,
     }
 }
 

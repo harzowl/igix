@@ -33,9 +33,10 @@ impl PlayerLoadout {
             inventory.limits.insert(limit.key, limit.limit);
         }
 
-        let tree = TaskTree::build(&mission.raw_tasks);
+        let tree = TaskTree::build(&mission.world_state.raw_tasks);
         let mut owned_ids = Vec::new();
         let player_raw = mission
+            .world_state
             .human_players
             .first()
             .map(|player| player.header.raw_task_index);
@@ -50,7 +51,7 @@ impl PlayerLoadout {
         if owned_ids.is_empty()
             && let Some(weapon) = primary
         {
-            owned_ids.push(weapon.weapon_id);
+            owned_ids.push(weapon.identity.weapon_id);
         }
 
         let weapons: Vec<WeaponRuntime> = owned_ids
@@ -62,7 +63,7 @@ impl PlayerLoadout {
             .and_then(|weapon| {
                 weapons
                     .iter()
-                    .position(|runtime| runtime.weapon_id == weapon.weapon_id)
+                    .position(|runtime| runtime.weapon_id == weapon.identity.weapon_id)
             })
             .or_else(|| (!weapons.is_empty()).then_some(0));
 
@@ -82,7 +83,7 @@ fn collect_owned_weapons(
     player_raw: usize,
     owned_ids: &mut Vec<i32>,
 ) -> Result<(), GameplayError> {
-    for gun in &mission.guns {
+    for gun in &mission.model_state.guns {
         if !is_descendant_of(tree, gun.header.raw_task_index, player_raw) {
             continue;
         }
@@ -91,8 +92,8 @@ fn collect_owned_weapons(
             .weapon_by_script_constant(&gun.weapon_id)
             .ok_or_else(|| unknown_loadout_weapon(&gun.weapon_id))?;
 
-        if !owned_ids.contains(&weapon.weapon_id) {
-            owned_ids.push(weapon.weapon_id);
+        if !owned_ids.contains(&weapon.identity.weapon_id) {
+            owned_ids.push(weapon.identity.weapon_id);
         }
     }
 
@@ -107,7 +108,7 @@ fn apply_mission_ammo(
     player_raw: usize,
     inventory: &mut Inventory,
 ) -> Result<(), GameplayError> {
-    for record in &mission.add_ammo {
+    for record in &mission.model_state.add_ammo {
         if !is_descendant_of(tree, record.header.raw_task_index, player_raw) {
             continue;
         }
@@ -143,6 +144,7 @@ fn initial_weapon<'a>(
 ) -> Option<&'a WeaponDefinition> {
     let guns = super::ai_agents::gun_map(mission);
     let primary_gun = mission
+        .world_state
         .human_players
         .first()
         .and_then(|player| tree.find_primary_gun(player.header.raw_task_index, &guns))
@@ -157,7 +159,7 @@ fn initial_weapon<'a>(
         .weapon_cycle
         .iter()
         .filter_map(|weapon_id| definitions.weapon_by_id(*weapon_id))
-        .find(|weapon| weapon.rounds_per_clip > 0)
+        .find(|weapon| weapon.ballistics.rounds_per_clip > 0)
         .or_else(|| {
             definitions
                 .player
@@ -210,14 +212,14 @@ impl ReloadContext {
     ) -> Option<Self> {
         let weapon = definitions.weapon_by_id(weapon_id)?;
         let ammo = definitions.ammo_for_weapon(weapon)?;
-        let capacity = weapon.rounds_per_clip.max(0);
+        let capacity = weapon.ballistics.rounds_per_clip.max(0);
         let reserve = inventory.ammo.get(&ammo.ammo_id).copied().unwrap_or(0);
 
         Some(Self {
             capacity,
             ammo_id: ammo.ammo_id,
             reserve,
-            duration_ticks: reload_ticks(weapon.reload_time),
+            duration_ticks: reload_ticks(weapon.ballistics.reload_time),
         })
     }
 }
@@ -234,7 +236,7 @@ impl GameplayDefinitions {
     pub(super) fn weapon_by_id(&self, weapon_id: i32) -> Option<&WeaponDefinition> {
         self.weapons
             .iter()
-            .find(|weapon| weapon.weapon_id == weapon_id)
+            .find(|weapon| weapon.identity.weapon_id == weapon_id)
     }
 
     /// Finds the loaded ammunition record matching a weapon calibre.
@@ -244,6 +246,6 @@ impl GameplayDefinitions {
     ) -> Option<&'a AmmoDefinition> {
         self.ammo
             .iter()
-            .find(|ammo| ammo.calibre_id == weapon.calibre_id)
+            .find(|ammo| ammo.calibre_id == weapon.identity.calibre_id)
     }
 }

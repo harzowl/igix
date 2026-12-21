@@ -1,6 +1,6 @@
 //! Static object and spline task projection tests.
 
-use igix_qvm::{RecordedCall, Value};
+use igix_qvm::Value;
 
 use super::{extract_with, float, ident, int, string, task_call};
 use crate::StaticModelKind;
@@ -37,242 +37,15 @@ fn explodable_fields(model: &str, destroyed: &str) -> Vec<Value> {
     fields
 }
 
-fn generator_call(model: &str, destroyed: &str) -> RecordedCall {
-    let mut fields = explodable_fields(model, destroyed);
+mod fixtures;
 
-    fields.extend([
-        string("gen_run"),
-        string("gen_stop"),
-        string("external.power"),
-        ident("FALSE"),
-        float(0.0),
-    ]);
+pub(super) use fixtures::explode_call;
 
-    task_call("Generator", -1, fields)
-}
-
-fn alarm_control_call(model: &str, destroyed: &str) -> RecordedCall {
-    let mut fields = explodable_fields(model, destroyed);
-
-    fields.extend([
-        string("external.alarm_on"),
-        float(1.0),
-        string("external.trigger"),
-        string("external.alarm"),
-    ]);
-
-    task_call("AlarmControl", -1, fields)
-}
-
-fn terminal_call(model: &str, destroyed: &str) -> RecordedCall {
-    let mut fields = explodable_fields(model, destroyed);
-
-    fields.extend([string("external.terminal_on"), float(1.0)]);
-
-    task_call("Terminal", -1, fields)
-}
-
-fn radio_call(model: &str, destroyed: &str) -> RecordedCall {
-    let mut fields = explodable_fields(model, destroyed);
-
-    fields.extend([
-        string("radio0"),
-        string("radio1"),
-        string("radio2"),
-        string("radio3"),
-        string("radio_stop"),
-        string("external.radio"),
-    ]);
-
-    task_call("Radio", -1, fields)
-}
-
-fn camera_control_call(model: &str, destroyed: &str) -> RecordedCall {
-    let mut fields = explodable_fields(model, destroyed);
-
-    fields.extend([
-        string("external.camera_control_on"),
-        float(1.0),
-        string("SCamera_1.isOn"),
-    ]);
-
-    task_call("SCameraControl", -1, fields)
-}
-
-fn siren_call(model: &str, destroyed: &str) -> RecordedCall {
-    let mut fields = explodable_fields(model, destroyed);
-
-    fields.extend([
-        string("siren_work"),
-        string("siren_fault"),
-        string("external.siren"),
-    ]);
-
-    task_call("Siren", -1, fields)
-}
-
-fn generic_tba_call(model: &str, destroyed: &str, placement: bool) -> RecordedCall {
-    let mut fields = explodable_fields(model, destroyed);
-
-    fields.extend([
-        ident("TRUE"),
-        string("external.tba"),
-        int(0),
-        float(1.0),
-        string("1"),
-    ]);
-
-    if placement {
-        fields.extend([float(6.8), int(1610)]);
-
-        task_call("PlaceExplosiveTBA", -1, fields)
-    } else {
-        task_call("GenericTBA", -1, fields)
-    }
-}
-
-fn fence_call() -> RecordedCall {
-    task_call(
-        "Fence",
-        -1,
-        vec![
-            float(1.0),
-            float(2.0),
-            float(3.0),
-            float(0.5),
-            string("302_01_1"),
-            string(""),
-        ],
-    )
-}
-
-fn wire_call() -> RecordedCall {
-    task_call(
-        "Wire",
-        -1,
-        vec![
-            float(1.0),
-            float(2.0),
-            float(3.0),
-            float(9.0),
-            float(8.0),
-            float(7.0),
-            string("320_01_1"),
-        ],
-    )
-}
-
-fn switch_call() -> RecordedCall {
-    let mut fields = oriented_fields();
-
-    fields.extend([
-        string("1"),
-        ident("FALSE"),
-        string("234_01_1"),
-        string("234_02_1"),
-        string("202_01_1"),
-        string("202_02_1"),
-        string("202_03_1"),
-        ident("FALSE"),
-    ]);
-
-    task_call("Switch", -1, fields)
-}
-
-pub(super) fn explode_call() -> RecordedCall {
-    task_call(
-        "ExplodeObject",
-        -1,
-        explodable_fields("203_01_1", "203_02_1"),
-    )
-}
-
-fn camera_call() -> RecordedCall {
-    let fields = vec![
-        float(1.0),
-        float(2.0),
-        float(3.0),
-        float(0.75),
-        string("313_01_1"),
-        float(-0.1),
-        float(1.25),
-        string("313_02_1"),
-        string("313_03_1"),
-        int(30),
-        int(20),
-        int(1),
-        float(0.5),
-        int(90),
-        int(90),
-        float(12.0),
-        string("TRUE"),
-    ];
-
-    task_call("SCamera", 1301, fields)
-}
-
-fn generic_pickup_call(model: &str) -> RecordedCall {
-    let mut fields = oriented_fields();
-
-    fields.push(string(model));
-
-    task_call("GenericPickup", -1, fields)
-}
-
-fn elevator_call(model: &str) -> RecordedCall {
-    let mut fields = oriented_fields();
-
-    fields.extend([
-        string(model),
-        int(10),
-        ident("TRUE"),
-        ident("FALSE"),
-        float(0.0),
-        float(5.0),
-        float(1.0),
-        string("external.floor_down"),
-        string("external.floor_up"),
-        string("external.can_start"),
-    ]);
-
-    for index in 0..10 {
-        fields.push(string(&format!("external.floor_{index}")));
-    }
-
-    fields.extend([string("start"), string("stop"), string("move")]);
-
-    task_call("Elevator", -1, fields)
-}
-
-fn alarm_light_call() -> RecordedCall {
-    let mut fields = oriented_fields();
-
-    fields.extend([
-        string("1"),
-        string("344_03_1"),
-        string("344_01_1"),
-        string("344_02_1"),
-        string("alarm_on"),
-        string("alarm_explode"),
-    ]);
-
-    task_call("AlarmLight", -1, fields)
-}
-
-fn cabinet_call() -> RecordedCall {
-    task_call(
-        "Cabinet",
-        -1,
-        vec![
-            float(1.0),
-            float(2.0),
-            float(3.0),
-            float(-1.57),
-            string("206_01_1"),
-            float(2.0),
-        ],
-    )
-}
+use fixtures::{
+    alarm_control_call, alarm_light_call, cabinet_call, camera_call, camera_control_call,
+    elevator_call, fence_call, generator_call, generic_pickup_call, generic_tba_call, radio_call,
+    siren_call, switch_call, terminal_call, wire_call,
+};
 
 #[test]
 fn extracts_static_object_task_families() {
@@ -286,35 +59,56 @@ fn extracts_static_object_task_families() {
     ])
     .expect("static object extraction");
 
-    assert_eq!(data.fences.len(), 1);
-    assert_eq!(data.fences[0].model, "302_01_1");
-    assert_eq!(data.fences[0].gamma, 0.5);
-    assert_eq!(data.wires.len(), 1);
-    assert_eq!(data.wires[0].start.x, 1.0);
-    assert_eq!(data.wires[0].stop.z, 7.0);
-    assert_eq!(data.switches.len(), 1);
-    assert!(!data.switches[0].initial_on);
-    assert_eq!(data.switches[0].initial_model(), "202_01_1");
-    assert_eq!(data.terminals.len(), 1);
-    assert_eq!(data.terminals[0].destroyed_model, "203_02_1");
-    assert_eq!(data.explode_objects.len(), 1);
-    assert_eq!(data.explode_objects[0].model, "203_01_1");
-    assert_eq!(data.explode_objects[0].damage_scale, 1.0);
-    assert_eq!(data.explode_objects[0].explosion_radius, 2.5);
-    assert_eq!(data.explode_objects[0].explosion_falloff_radius, 1.5);
-    assert_eq!(data.explode_objects[0].explosion_damage_scale, 3.0);
-    assert_eq!(data.explode_objects[0].explosion_delay, 0.5);
-    assert_eq!(data.explode_objects[0].explosion_fragments, 4);
-    assert_eq!(data.explode_objects[0].explosion_fireballs, 2);
+    assert_core_static_objects(&data);
+    assert_explode_object_record(&data);
+    assert_security_camera_record(&data);
+}
+
+/// Asserts extracted fence, wire, switch and terminal placement fields.
+fn assert_core_static_objects(data: &crate::MissionData) {
+    assert_eq!(data.static_state.fences.len(), 1);
+    assert_eq!(data.static_state.fences[0].heading_model.model, "302_01_1");
+    assert_eq!(data.static_state.fences[0].heading_model.gamma, 0.5);
+    assert_eq!(data.static_state.wires.len(), 1);
+    assert_eq!(data.static_state.wires[0].start.x, 1.0);
+    assert_eq!(data.static_state.wires[0].stop.z, 7.0);
+    assert_eq!(data.static_state.switches.len(), 1);
+    assert!(!data.static_state.switches[0].initial_on);
+    assert_eq!(data.static_state.switches[0].initial_model(), "202_01_1");
+    assert_eq!(data.static_state.terminals.len(), 1);
     assert_eq!(
-        data.explode_objects[0].explosion_expression,
-        "external.boom"
+        data.static_state.terminals[0].body.destroyed_model,
+        "203_02_1"
     );
-    assert_eq!(data.explode_objects[0].explosion_sound, "explo_02_m");
-    assert_eq!(data.security_cameras.len(), 1);
-    assert_eq!(data.security_cameras[0].holder_gamma, 0.75);
-    assert_eq!(data.security_cameras[0].camera_gamma, 1.25);
-    assert_eq!(data.security_cameras[0].camera_model, "313_02_1");
+}
+
+/// Asserts every extracted explodable-object field on the sample task.
+fn assert_explode_object_record(data: &crate::MissionData) {
+    assert_eq!(data.effect_state.explode_objects.len(), 1);
+
+    let details = &data.effect_state.explode_objects[0].destruction;
+
+    assert_eq!(details.model, "203_01_1");
+    assert_eq!(details.damage_scale, 1.0);
+    assert_eq!(details.explosion_radius, 2.5);
+    assert_eq!(details.explosion_falloff_radius, 1.5);
+    assert_eq!(details.explosion_damage_scale, 3.0);
+    assert_eq!(details.explosion_delay, 0.5);
+    assert_eq!(details.explosion_fragments, 4);
+    assert_eq!(details.explosion_fireballs, 2);
+    assert_eq!(details.explosion_expression, "external.boom");
+    assert_eq!(details.explosion_sound, "explo_02_m");
+}
+
+/// Asserts extracted security-camera holder and lens fields.
+fn assert_security_camera_record(data: &crate::MissionData) {
+    assert_eq!(data.effect_state.security_cameras.len(), 1);
+
+    let body = &data.effect_state.security_cameras[0].camera_body;
+
+    assert_eq!(body.holder_gamma, 0.75);
+    assert_eq!(body.camera_gamma, 1.25);
+    assert_eq!(body.camera_model, "313_02_1");
 }
 
 #[test]
@@ -334,25 +128,36 @@ fn extracts_additional_static_model_task_families() {
     ])
     .expect("additional static model extraction");
 
-    assert_eq!(data.static_models.len(), 11);
-    assert_eq!(data.static_models[0].kind, StaticModelKind::Generator);
-    assert_eq!(data.static_models[0].model, "201_01_1");
-    assert_eq!(data.static_models[1].kind, StaticModelKind::AlarmControl);
-    assert_eq!(data.static_models[2].kind, StaticModelKind::AlarmLight);
-    assert_eq!(data.static_models[2].model, "344_01_1");
-    assert_eq!(data.static_models[3].kind, StaticModelKind::Cabinet);
-    assert_eq!(data.static_models[3].model, "206_01_1");
-    assert_eq!(data.static_models[3].orientation.third, -1.57);
-    assert_eq!(data.static_models[4].kind, StaticModelKind::Elevator);
-    assert_eq!(data.static_models[5].model, "139_02_1");
-    assert_eq!(data.static_models[6].kind, StaticModelKind::GenericTba);
-    assert_eq!(
-        data.static_models[7].kind,
-        StaticModelKind::PlaceExplosiveTba
-    );
-    assert_eq!(data.static_models[8].model, "204_01_1");
-    assert_eq!(data.static_models[9].kind, StaticModelKind::CameraControl);
-    assert_eq!(data.static_models[10].model, "310_01_1");
+    assert_eq!(data.model_state.static_models.len(), 11);
+    assert_first_static_models(&data);
+    assert_later_static_models(&data);
+}
+
+/// Asserts generator, alarm, cabinet, elevator and pickup static models.
+fn assert_first_static_models(data: &crate::MissionData) {
+    let models = &data.model_state.static_models;
+
+    assert_eq!(models[0].kind, StaticModelKind::Generator);
+    assert_eq!(models[0].model, "201_01_1");
+    assert_eq!(models[1].kind, StaticModelKind::AlarmControl);
+    assert_eq!(models[2].kind, StaticModelKind::AlarmLight);
+    assert_eq!(models[2].model, "344_01_1");
+    assert_eq!(models[3].kind, StaticModelKind::Cabinet);
+    assert_eq!(models[3].model, "206_01_1");
+    assert_eq!(models[3].orientation.third, -1.57);
+    assert_eq!(models[4].kind, StaticModelKind::Elevator);
+    assert_eq!(models[5].model, "139_02_1");
+}
+
+/// Asserts generic TBA, radio, camera-control and siren static models.
+fn assert_later_static_models(data: &crate::MissionData) {
+    let models = &data.model_state.static_models;
+
+    assert_eq!(models[6].kind, StaticModelKind::GenericTba);
+    assert_eq!(models[7].kind, StaticModelKind::PlaceExplosiveTba);
+    assert_eq!(models[8].model, "204_01_1");
+    assert_eq!(models[9].kind, StaticModelKind::CameraControl);
+    assert_eq!(models[10].model, "310_01_1");
 }
 
 #[test]
@@ -372,5 +177,5 @@ fn switch_initial_model_falls_back_when_preferred_is_empty() {
 
     let data = extract_with(vec![task_call("Switch", -1, fields)]).expect("switch extraction");
 
-    assert_eq!(data.switches[0].initial_model(), "202_01_1");
+    assert_eq!(data.static_state.switches[0].initial_model(), "202_01_1");
 }

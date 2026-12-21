@@ -6,26 +6,30 @@ use super::navigation::NavigationPatrolStep;
 impl AiAgent {
     /// Installs one authored patrol path step sequence.
     pub fn set_patrol_path(&mut self, steps: Vec<NavigationPatrolStep>) {
-        self.patrol_path = steps;
-        self.patrol_path_index = 0;
+        self.patrol.patrol_path = steps;
+        self.patrol.patrol_path_index = 0;
     }
 
     /// Returns the current patrol path step when one is active.
     #[must_use]
     pub fn current_patrol_step(&self) -> Option<NavigationPatrolStep> {
-        self.patrol_path.get(self.patrol_path_index).copied()
+        self.patrol
+            .patrol_path
+            .get(self.patrol.patrol_path_index)
+            .copied()
     }
 
     /// Advances to the next authored patrol step, wrapping at the end.
     pub fn advance_patrol_step(&mut self) {
-        if !self.patrol_path.is_empty() {
-            self.patrol_path_index = (self.patrol_path_index + 1) % self.patrol_path.len();
+        if !self.patrol.patrol_path.is_empty() {
+            self.patrol.patrol_path_index =
+                (self.patrol.patrol_path_index + 1) % self.patrol.patrol_path.len();
         }
     }
 
     /// Clears the active authored patrol path.
     pub fn clear_patrol_path(&mut self) {
-        self.patrol_path.clear();
-        self.patrol_path_index = 0;
+        self.patrol.patrol_path.clear();
+        self.patrol.patrol_path_index = 0;
     }
 }

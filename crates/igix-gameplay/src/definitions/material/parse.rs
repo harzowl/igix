@@ -121,14 +121,14 @@ pub(crate) trait MaterialDefinitionBindings {
 impl MaterialDefinitionBindings for DefinitionRuntime {
     fn register_material_definitions(&mut self) -> Result<(), BootstrapError> {
         self.bind_call("SetActiveMaterial", |state, call| {
-            state.materials.set_active(call)
+            state.core_state.materials.set_active(call)
         })?;
         self.bind_call("DefineQMaterial", |state, call| {
-            state.materials.define_q(call)
+            state.core_state.materials.define_q(call)
         })?;
 
         self.bind_call("DefineGameMaterial", |state, call| {
-            state.materials.define_game(call)
+            state.core_state.materials.define_game(call)
         })
     }
 }
@@ -221,24 +221,39 @@ fn parse_game_material(call: &ScriptCall) -> Result<GameMaterialDefinition, Game
     }
 
     let mut reader = call.reader("DefineGameMaterial", 0);
-    let name = reader.text("name")?;
-    let response_primary = reader.float("response 0")?;
-    let response_secondary = reader.float("response 1")?;
-    let response_tertiary = reader.float("response 2")?;
-    let flag = reader.bool("flag")?;
-    let tuning_value = reader.float("tuning value")?;
-    let footstep_sounds = read_text_list(&mut reader, 6, "footstep sound")?;
-    let landing_sound = reader.text("landing sound")?;
-    let rain_sound = reader.text("rain sound")?;
-    let impact_sounds = read_text_list(&mut reader, 6, "impact sound")?;
-    let hit_sound_a = reader.text("general hit sound a")?;
-    let hit_sound_b = reader.text("general hit sound b")?;
+    let spec = read_game_material_spec(&mut reader)?;
     let primary_task_type = reader.task_type("primary impact task type")?;
     let primary_impact = read_impact_block(&mut reader, "primary impact")?;
     let secondary_task_type = reader.task_type("secondary impact task type")?;
     let secondary_impact = read_impact_block(&mut reader, "secondary impact")?;
 
     Ok(GameMaterialDefinition {
+        spec,
+        primary_task_type,
+        primary_impact,
+        secondary_task_type,
+        secondary_impact,
+    })
+}
+
+/// Reads the shared prefix fields of one `DefineGameMaterial` argument list.
+fn read_game_material_spec(
+    reader: &mut ArgumentReader<'_>,
+) -> Result<crate::definitions::material::GameMaterialSpec, GameplayError> {
+    let name = reader.text("name")?;
+    let response_primary = reader.float("response 0")?;
+    let response_secondary = reader.float("response 1")?;
+    let response_tertiary = reader.float("response 2")?;
+    let flag = reader.bool("flag")?;
+    let tuning_value = reader.float("tuning value")?;
+    let footstep_sounds = read_text_list(reader, 6, "footstep sound")?;
+    let landing_sound = reader.text("landing sound")?;
+    let rain_sound = reader.text("rain sound")?;
+    let impact_sounds = read_text_list(reader, 6, "impact sound")?;
+    let hit_sound_a = reader.text("general hit sound a")?;
+    let hit_sound_b = reader.text("general hit sound b")?;
+
+    Ok(crate::definitions::material::GameMaterialSpec {
         name,
         response_primary,
         response_secondary,
@@ -251,10 +266,6 @@ fn parse_game_material(call: &ScriptCall) -> Result<GameMaterialDefinition, Game
         impact_sounds,
         hit_sound_a,
         hit_sound_b,
-        primary_task_type,
-        primary_impact,
-        secondary_task_type,
-        secondary_impact,
     })
 }
 
@@ -313,9 +324,9 @@ fn finish_materials(
 
         materials.push(MaterialDefinition {
             index,
+            source_script: source.to_owned(),
             q_material,
             game_material,
-            source_script: source.to_owned(),
         });
     }
 

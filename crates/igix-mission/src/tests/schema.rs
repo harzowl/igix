@@ -33,25 +33,25 @@ fn field_value(field_type: FieldType) -> Vec<Value> {
     match field_type {
         FieldType::ObjectPos
         | FieldType::Rgb
-        | FieldType::Real32x3
-        | FieldType::Real32x9
-        | FieldType::Real64x3 => {
+        | FieldType::RealSingleTriple
+        | FieldType::RealSingleNineAxis
+        | FieldType::RealDoubleTriple => {
             vec![float(0.0), float(0.0), float(0.0)]
         }
         FieldType::VarString => vec![string("TRUE")],
-        FieldType::Bool8 => vec![ident("FALSE")],
+        FieldType::BoolByte => vec![ident("FALSE")],
         FieldType::PushButton | FieldType::DropDownCombo => vec![ident("TRUE")],
-        FieldType::Int16 | FieldType::Int32 => vec![int(0)],
-        FieldType::Real32
-        | FieldType::Real64
+        FieldType::IntHalfword | FieldType::IntWord => vec![int(0)],
+        FieldType::RealSingle
+        | FieldType::RealDouble
         | FieldType::Angle
         | FieldType::Degrees
         | FieldType::Real
         | FieldType::Float => vec![float(0.0)],
-        FieldType::String16
-        | FieldType::String32
-        | FieldType::String256
-        | FieldType::EnumString32 => vec![string("")],
+        FieldType::StringShort
+        | FieldType::StringMedium
+        | FieldType::StringLong
+        | FieldType::MediumStringEnum => vec![string("")],
     }
 }
 
@@ -76,9 +76,9 @@ fn field_type_metadata_round_trips_and_reports_widths() {
     assert_eq!(FieldType::ALL.len(), FieldType::NAMES.len());
     assert_eq!(FieldType::ObjectPos.width(), 3);
     assert_eq!(FieldType::Rgb.width(), 3);
-    assert_eq!(FieldType::Real32x9.width(), 3);
-    assert_eq!(FieldType::Real64x3.width(), 3);
-    assert_eq!(FieldType::String32.width(), 1);
+    assert_eq!(FieldType::RealSingleNineAxis.width(), 3);
+    assert_eq!(FieldType::RealDoubleTriple.width(), 3);
+    assert_eq!(FieldType::StringMedium.width(), 1);
     assert_eq!(FieldType::from_name("NotAFieldType"), None);
 }
 
@@ -131,10 +131,15 @@ fn every_registered_task_type_validates_and_extracts() {
         let data = MissionData::extract(&calls)
             .unwrap_or_else(|error| panic!("{} failed: {error}", task_type.as_str()));
 
-        assert_eq!(data.raw_tasks.len(), 1, "{}", task_type.as_str());
-        assert_eq!(data.raw_tasks[0].type_name, task_type.as_str());
-        assert!(data.unknown_task_types.is_empty());
-        assert!(data.unknown_declaration_types.is_empty());
+        assert_eq!(
+            data.world_state.raw_tasks.len(),
+            1,
+            "{}",
+            task_type.as_str()
+        );
+        assert_eq!(data.world_state.raw_tasks[0].type_name, task_type.as_str());
+        assert!(data.summary_state.unknown_task_types.is_empty());
+        assert!(data.summary_state.unknown_declaration_types.is_empty());
         count += 1;
     }
 
@@ -237,9 +242,12 @@ fn unknown_task_and_declaration_types_stay_observable() {
 
     let data = MissionData::extract(&[manifest_call(), declaration, unknown]).expect("extract");
 
-    assert_eq!(data.unknown_task_types, ["MysteryTask"]);
-    assert_eq!(data.unknown_declaration_types, ["MysteryTask"]);
-    assert_eq!(data.raw_tasks[0].type_name, "MysteryTask");
-    assert_eq!(data.raw_tasks[0].script, "test/script.qvm");
-    assert_eq!(data.raw_tasks[0].pc, 17);
+    assert_eq!(data.summary_state.unknown_task_types, ["MysteryTask"]);
+    assert_eq!(
+        data.summary_state.unknown_declaration_types,
+        ["MysteryTask"]
+    );
+    assert_eq!(data.world_state.raw_tasks[0].type_name, "MysteryTask");
+    assert_eq!(data.world_state.raw_tasks[0].script, "test/script.qvm");
+    assert_eq!(data.world_state.raw_tasks[0].pc, 17);
 }

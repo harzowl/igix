@@ -56,12 +56,9 @@ pub struct PhysicsEffectPayload {
     pub sound_name: Option<String>,
 }
 
-/// One `DefinePhysicsObjType` definition loaded from `physicsobj/*.qvm`.
+/// Authored physics object identity, tuning values and bone payload.
 #[derive(Debug, Clone, PartialEq)]
-pub struct PhysicsObjectDefinition {
-    /// Engine task type token from argument zero, preserved as authored.
-    pub task_type: DataValue,
-
+pub struct PhysicsObjectSpec {
     /// Authored physics variant/control code from argument one.
     pub variant: i32,
 
@@ -99,13 +96,23 @@ pub struct PhysicsObjectDefinition {
     pub payload: Vec<DataValue>,
 }
 
+/// One `DefinePhysicsObjType` definition loaded from `physicsobj/*.qvm`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PhysicsObjectDefinition {
+    /// Engine task type token from argument zero, preserved as authored.
+    pub task_type: DataValue,
+
+    /// Authored physics object identity, tuning values and bone payload.
+    pub spec: PhysicsObjectSpec,
+}
+
 impl PhysicsObjectDefinition {
     /// Extracts named effect and steering payload entries from the trailing values.
     #[must_use]
     pub fn effect_payload(&self) -> PhysicsEffectPayload {
         let mut payload = PhysicsEffectPayload::default();
 
-        for value in &self.payload {
+        for value in &self.spec.payload {
             let Some(symbol) = value.as_symbol() else {
                 continue;
             };
@@ -122,6 +129,7 @@ impl PhysicsObjectDefinition {
         }
 
         let texts: Vec<&str> = self
+            .spec
             .payload
             .iter()
             .filter_map(|value| value.as_text())
@@ -148,7 +156,8 @@ impl PhysicsObjectDefinition {
     /// Returns the authored first positive integer payload entry as a count.
     #[must_use]
     pub fn first_positive_count(&self) -> Option<u32> {
-        self.payload
+        self.spec
+            .payload
             .iter()
             .find_map(DataValue::as_i32)
             .and_then(|value| u32::try_from(value).ok())
@@ -181,7 +190,9 @@ impl PhysicsDefinitionBindings for DefinitionRuntime {
             self.run_definition_script(root, &logical)?;
         }
 
-        Ok(std::mem::take(&mut self.state_mut().physics_objects))
+        Ok(std::mem::take(
+            &mut self.state_mut().core_state.physics_objects,
+        ))
     }
 }
 
@@ -194,9 +205,10 @@ fn handle_definition(
 
     if runtime
         .state()
+        .core_state
         .physics_objects
         .iter()
-        .any(|existing| existing.model == definition.model)
+        .any(|existing| existing.spec.model == definition.spec.model)
     {
         return Err(GameplayError::at(
             GameplayErrorKind::DuplicateDefinition,
@@ -204,25 +216,23 @@ fn handle_definition(
             call.pc,
             format!(
                 "physics object model '{}' is defined twice",
-                definition.model
+                definition.spec.model
             ),
         ));
     }
 
-    runtime.state_mut().physics_objects.push(definition);
+    runtime
+        .state_mut()
+        .core_state
+        .physics_objects
+        .push(definition);
 
     Ok(Value::int(1))
 }
 
 /// Parses one `DefinePhysicsObjType` argument list.
 fn parse_definition(call: &ScriptCall) -> Result<PhysicsObjectDefinition, GameplayError> {
-    let Some(task_type) = call.values().first().cloned() else {
-        return Err(GameplayError::malformed(
-            &call.script,
-            call.pc,
-            "DefinePhysicsObjType missing task type argument",
-        ));
-    };
+    let task_type = definition_task_type(call)?;
     let mut reader = call.reader("DefinePhysicsObjType", 1);
     let variant = reader.int("variant")?;
     let primary_tuning = reader.float("primary tuning")?;
@@ -249,18 +259,31 @@ fn parse_definition(call: &ScriptCall) -> Result<PhysicsObjectDefinition, Gamepl
 
     Ok(PhysicsObjectDefinition {
         task_type,
-        variant,
-        primary_tuning,
-        secondary_tuning,
-        tertiary_tuning,
-        quaternary_tuning,
-        name,
-        description,
-        model,
-        bones,
-        penultimate_tuning,
-        final_tuning,
-        payload,
+        spec: PhysicsObjectSpec {
+            variant,
+            primary_tuning,
+            secondary_tuning,
+            tertiary_tuning,
+            quaternary_tuning,
+            name,
+            description,
+            model,
+            bones,
+            penultimate_tuning,
+            final_tuning,
+            payload,
+        },
+    })
+}
+
+/// Reads the required task type token from one physics definition call.
+fn definition_task_type(call: &ScriptCall) -> Result<DataValue, GameplayError> {
+    call.values().first().cloned().ok_or_else(|| {
+        GameplayError::malformed(
+            &call.script,
+            call.pc,
+            "DefinePhysicsObjType missing task type argument",
+        )
     })
 }
 

@@ -12,9 +12,11 @@ impl Builder {
     pub(crate) fn add_tile_map(&mut self, call: &RecordedCall) -> Result<(), MissionError> {
         let tile_map = TerrainTileMap::extract(call)?;
 
-        self.seen.reserve_tile_set(tile_map.tile_set_index, call)?;
+        self.core
+            .seen
+            .reserve_tile_set(tile_map.tile_set_index, call)?;
 
-        self.terrain.tile_maps.push(tile_map);
+        self.core.terrain.tile_maps.push(tile_map);
 
         Ok(())
     }
@@ -23,9 +25,11 @@ impl Builder {
     pub(crate) fn add_material(&mut self, call: &RecordedCall) -> Result<(), MissionError> {
         let material = TerrainMaterial::extract(call)?;
 
-        self.seen.reserve_material(material.material_index, call)?;
+        self.core
+            .seen
+            .reserve_material(material.material_index, call)?;
 
-        self.terrain.materials.push(material);
+        self.core.terrain.materials.push(material);
 
         Ok(())
     }

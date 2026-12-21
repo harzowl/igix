@@ -104,8 +104,8 @@ fn route_table() -> Vec<AiRouteCell> {
 pub(crate) fn mission_with_graph() -> MissionData {
     let mut data = MissionData::extract(&mission_calls()).expect("mission data");
 
-    data.ai_graph_tasks = vec![graph_task()];
-    data.ai_graphs = vec![AiGraphRecord {
+    data.summary_state.ai_graph_tasks = vec![graph_task()];
+    data.summary_state.ai_graphs = vec![AiGraphRecord {
         task: graph_task(),
         file: AiGraphFileRecord {
             capacity: CAPACITY,
@@ -125,10 +125,10 @@ pub(crate) fn mission_with_graph() -> MissionData {
 fn node(id: i32, x: f64, criteria: AiNodeCriteria) -> AiGraphNodeRecord {
     AiGraphNodeRecord {
         id,
-        local_position: AiGraphPoint { x, y: 0.0, z: 0.0 },
         gamma: 0.0,
         radius: 0.5,
         material: -1,
+        local_position: AiGraphPoint { x, y: 0.0, z: 0.0 },
         criteria,
     }
 }

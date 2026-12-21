@@ -23,9 +23,6 @@ pub struct SoundPlaybackRequest {
     /// Resolved sample bank key.
     pub sample_key: String,
 
-    /// Render-local emitter position including authored offset.
-    pub position: WorldVector,
-
     /// Base linear gain in 0..=1.
     pub volume: f32,
 
@@ -46,6 +43,9 @@ pub struct SoundPlaybackRequest {
 
     /// Whether playback ignores listener position and panning.
     pub relative_to_microphone: bool,
+
+    /// Render-local emitter position including authored offset.
+    pub position: WorldVector,
 }
 
 /// Retail sound sample lookup combining common and mission sound archives.

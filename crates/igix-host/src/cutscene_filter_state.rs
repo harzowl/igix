@@ -34,14 +34,14 @@ pub(crate) struct CutsceneFilterAnimation {
     /// Random delay counter until the next noise burst.
     delay_counter: u32,
 
+    /// Deterministic pseudo-random generator state.
+    rng: u32,
+
     /// Authored QVM noise maximum captured when the task was created.
     noise_max: f32,
 
     /// Current decaying noise offset used to select darkened texels.
     noise_offset: f32,
-
-    /// Deterministic pseudo-random generator state.
-    rng: u32,
 
     /// Shared camera-filter PRNG used by line streak generation.
     line_random: PseudoRandomState,
@@ -63,9 +63,9 @@ impl Default for CutsceneFilterAnimation {
             last_tick: 0,
             band_counter: 0,
             delay_counter: BAND_DELAY_LIMIT,
+            rng: 0,
             noise_max: 0.0,
             noise_offset: 0.0,
-            rng: 0,
             line_random: PseudoRandomState::camera_filter(),
             line_rows: 0,
             line_alpha: 0.0,

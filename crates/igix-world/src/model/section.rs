@@ -23,8 +23,8 @@ pub(crate) fn alpha_texture(alphas: &[u8]) -> SceneTexture {
                 alpha: *alpha,
             })
             .collect(),
-        sampler: TextureSampler::model(),
         has_alpha: true,
+        sampler: TextureSampler::model(),
     }
 }
 

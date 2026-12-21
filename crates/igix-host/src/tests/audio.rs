@@ -16,7 +16,6 @@ fn request(source_task_id: i32, generation: u64) -> SoundPlaybackRequest {
         leaf_index: 0,
         generation,
         sample_key: "test".to_owned(),
-        position: WorldVector::new(0.0, 0.0, 0.0),
         volume: 0.5,
         min_distance: 1.0,
         max_distance: 10.0,
@@ -24,6 +23,7 @@ fn request(source_task_id: i32, generation: u64) -> SoundPlaybackRequest {
         duration_seconds: None,
         simple: false,
         relative_to_microphone: true,
+        position: WorldVector::new(0.0, 0.0, 0.0),
     }
 }
 

@@ -4,18 +4,9 @@ use igix_mission_derive::TaskExtractor;
 
 use crate::value::{ColorRgb, ObjectPosition, TaskHeader};
 
-/// Typed `Smoke` particle-emitter task projection.
-#[derive(Debug, Clone, PartialEq, TaskExtractor)]
-#[task(types = [Smoke], store = smoke_effects)]
-pub struct SmokeRecord {
-    /// Raw task metadata for `SmokeRecord`.
-    #[task(header)]
-    pub header: TaskHeader,
-
-    /// Raw placement position for `SmokeRecord`.
-    #[task(field = "Position")]
-    pub position: ObjectPosition,
-
+/// Smoke emitter shape, particle budget, angle and velocity range.
+#[derive(Debug, Clone, PartialEq, igix_mission_derive::TaskFragment)]
+pub struct SmokeShape {
     /// Cone alpha angle in radians for `SmokeRecord`.
     #[task(field = "Alpha", ty = Angle)]
     pub alpha: f32,
@@ -43,11 +34,11 @@ pub struct SmokeRecord {
     /// Maximum particle velocity for `SmokeRecord`.
     #[task(field = "Maximum Velocity")]
     pub max_velocity: f32,
+}
 
-    /// Particle RGB colour/tint for `SmokeRecord`.
-    #[task(field = "Colour")]
-    pub colour: ColorRgb,
-
+/// Smoke lifetime, fade, sprite, size, rotation and emission lifecycle.
+#[derive(Debug, Clone, PartialEq, igix_mission_derive::TaskFragment)]
+pub struct SmokeLifecycle {
     /// Hold delay in seconds for `SmokeRecord`.
     #[task(field = "Life Time")]
     pub life_time: f32,
@@ -85,7 +76,7 @@ pub struct SmokeRecord {
     pub intensity: f32,
 
     /// Initial emission factor in counts per 30 Hz tick for `SmokeRecord`.
-    #[task(field = "Initial generate factor value", ty = Real64)]
+    #[task(field = "Initial generate factor value", ty = RealDouble)]
     pub initial_generate_factor: f32,
 
     /// Optional expression overriding the emission factor for `SmokeRecord`.
@@ -97,9 +88,34 @@ pub struct SmokeRecord {
     pub move_particles: bool,
 }
 
+/// Typed `Smoke` particle-emitter task projection.
+#[derive(Debug, Clone, PartialEq, TaskExtractor)]
+#[task(types = [Smoke], store = effects::smoke_effects)]
+pub struct SmokeRecord {
+    /// Raw task metadata for `SmokeRecord`.
+    #[task(header)]
+    pub header: TaskHeader,
+
+    /// Raw placement position for `SmokeRecord`.
+    #[task(field = "Position")]
+    pub position: ObjectPosition,
+
+    /// Smoke emitter shape, particle budget, angle and velocity range.
+    #[task(component)]
+    pub shape: SmokeShape,
+
+    /// Particle RGB colour/tint for `SmokeRecord`.
+    #[task(field = "Colour")]
+    pub colour: ColorRgb,
+
+    /// Smoke lifetime, fade, sprite, size, rotation and emission lifecycle.
+    #[task(component)]
+    pub lifecycle: SmokeLifecycle,
+}
+
 /// Typed `RainEffect` viewport weather task projection.
 #[derive(Debug, Clone, PartialEq, TaskExtractor)]
-#[task(types = [RainEffect], store = rain_effects)]
+#[task(types = [RainEffect], store = effects::rain_effects)]
 pub struct RainEffectRecord {
     /// Raw task metadata for `RainEffectRecord`.
     #[task(header)]
@@ -126,18 +142,9 @@ pub struct RainEffectRecord {
     pub rain_alpha: f32,
 }
 
-/// Typed `MineField` proximity/delayed detonation task projection.
-#[derive(Debug, Clone, PartialEq, TaskExtractor)]
-#[task(types = [MineField], store = mine_fields)]
-pub struct MineFieldRecord {
-    /// Raw task metadata for `MineFieldRecord`.
-    #[task(header)]
-    pub header: TaskHeader,
-
-    /// Raw placement position for `MineFieldRecord`.
-    #[task(field = "Position")]
-    pub position: ObjectPosition,
-
+/// Mine-field explosion expression, blast tuning, sound and repeat schedule.
+#[derive(Debug, Clone, PartialEq, igix_mission_derive::TaskFragment)]
+pub struct MineFieldExplosion {
     /// Trigger expression controlling detonation for `MineFieldRecord`.
     #[task(field = "Explode", ty = VarString)]
     pub explode_expression: String,
@@ -167,7 +174,7 @@ pub struct MineFieldRecord {
     pub explosion_fireballs: i32,
 
     /// Explosion sound definition/sample name for `MineFieldRecord`.
-    #[task(field = "Explosion sound", ty = String16)]
+    #[task(field = "Explosion sound", ty = StringShort)]
     pub explosion_sound: String,
 
     /// Task id used to chain nearby explosions for `MineFieldRecord`.
@@ -181,4 +188,21 @@ pub struct MineFieldRecord {
     /// Whether explosion positions snap to the terrain ground.
     #[task(field = "Snap explosion to ground")]
     pub snap_explosion_to_ground: bool,
+}
+
+/// Typed `MineField` proximity/delayed detonation task projection.
+#[derive(Debug, Clone, PartialEq, TaskExtractor)]
+#[task(types = [MineField], store = effects::mine_fields)]
+pub struct MineFieldRecord {
+    /// Raw task metadata for `MineFieldRecord`.
+    #[task(header)]
+    pub header: TaskHeader,
+
+    /// Raw placement position for `MineFieldRecord`.
+    #[task(field = "Position")]
+    pub position: ObjectPosition,
+
+    /// Mine-field explosion expression, blast tuning, sound and repeat schedule.
+    #[task(component)]
+    pub explosion: MineFieldExplosion,
 }

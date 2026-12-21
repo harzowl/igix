@@ -39,6 +39,13 @@ struct TargetBinding {
     position: ObjectPosition,
 }
 
+impl TargetBinding {
+    /// Creates one target binding from a task id and raw position.
+    const fn new(task_id: i32, position: ObjectPosition) -> Self {
+        Self { task_id, position }
+    }
+}
+
 /// Lookup of activatable mission task ids resolved from loaded mission data.
 #[derive(Debug, Default)]
 pub(super) struct AiTaskTargets {
@@ -82,53 +89,38 @@ fn add_placement_targets(
 ) {
     add_target_group(
         targets,
-        &mission.human_players,
+        &mission.world_state.human_players,
         AiTaskKind::Target,
         origin,
-        |record| TargetBinding {
-            task_id: record.header.task_id,
-            position: record.position,
-        },
+        |record| TargetBinding::new(record.header.task_id, record.position),
     );
     add_target_group(
         targets,
-        &mission.buildings,
+        &mission.world_state.buildings,
         AiTaskKind::Target,
         origin,
-        |record| TargetBinding {
-            task_id: record.header.task_id,
-            position: record.position,
-        },
+        |record| TargetBinding::new(record.header.task_id, record.placement.position),
     );
     add_target_group(
         targets,
-        &mission.rigid_objects,
+        &mission.world_state.rigid_objects,
         AiTaskKind::Target,
         origin,
-        |record| TargetBinding {
-            task_id: record.header.task_id,
-            position: record.position,
-        },
+        |record| TargetBinding::new(record.header.task_id, record.position),
     );
     add_target_group(
         targets,
-        &mission.doors,
+        &mission.world_state.doors,
         AiTaskKind::Target,
         origin,
-        |record| TargetBinding {
-            task_id: record.header.task_id,
-            position: record.position_start,
-        },
+        |record| TargetBinding::new(record.header.task_id, record.position_start),
     );
     add_target_group(
         targets,
-        &mission.fences,
+        &mission.static_state.fences,
         AiTaskKind::Target,
         origin,
-        |record| TargetBinding {
-            task_id: record.header.task_id,
-            position: record.position,
-        },
+        |record| TargetBinding::new(record.header.task_id, record.position),
     );
 }
 
@@ -140,43 +132,31 @@ fn add_object_targets(
 ) {
     add_target_group(
         targets,
-        &mission.terminals,
+        &mission.static_state.terminals,
         AiTaskKind::Target,
         origin,
-        |record| TargetBinding {
-            task_id: record.header.task_id,
-            position: record.position,
-        },
+        |record| TargetBinding::new(record.header.task_id, record.position),
     );
     add_target_group(
         targets,
-        &mission.explode_objects,
+        &mission.effect_state.explode_objects,
         AiTaskKind::Target,
         origin,
-        |record| TargetBinding {
-            task_id: record.header.task_id,
-            position: record.position,
-        },
+        |record| TargetBinding::new(record.header.task_id, record.position),
     );
     add_target_group(
         targets,
-        &mission.security_cameras,
+        &mission.effect_state.security_cameras,
         AiTaskKind::Target,
         origin,
-        |record| TargetBinding {
-            task_id: record.header.task_id,
-            position: record.holder_position,
-        },
+        |record| TargetBinding::new(record.header.task_id, record.holder_position),
     );
     add_target_group(
         targets,
-        &mission.switches,
+        &mission.static_state.switches,
         AiTaskKind::Switch,
         origin,
-        |record| TargetBinding {
-            task_id: record.header.task_id,
-            position: record.position,
-        },
+        |record| TargetBinding::new(record.header.task_id, record.position),
     );
 
     add_static_model_targets(targets, mission, origin);
@@ -188,7 +168,7 @@ fn add_static_model_targets(
     mission: &MissionData,
     origin: igix_core::EnginePosition,
 ) {
-    for record in &mission.static_models {
+    for record in &mission.model_state.static_models {
         let kind = if record.kind == StaticModelKind::StationaryGun {
             AiTaskKind::StationaryGun
         } else {

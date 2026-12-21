@@ -55,10 +55,10 @@ fn retail_player_medipack_reads_authored_heal_factor() {
         .definitions()
         .weapons
         .iter()
-        .find(|weapon| weapon.script_constant == "WEAPON_ID_MEDIPACK")
+        .find(|weapon| weapon.identity.script_constant == "WEAPON_ID_MEDIPACK")
         .expect("medipack definition");
 
-    assert!(medipack.extras.iter().any(|extra| {
+    assert!(medipack.presentation.extras.iter().any(|extra| {
         matches!(
             extra,
             igix_gameplay::definitions::WeaponExtra::Real { name, value }

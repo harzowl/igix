@@ -85,7 +85,7 @@ fn action_patrol(
     let mode = runtime.arg_int(arguments, 1)?;
     let extra = runtime.arg_int(arguments, 2)?;
 
-    runtime.state_mut().actions.push(AiAction::Patrol {
+    runtime.state_mut().core.actions.push(AiAction::Patrol {
         node_id,
         mode,
         extra,
@@ -110,7 +110,7 @@ fn action_extra(
         ExtraAction::KickGrenade => AiAction::KickGrenade { extra },
     };
 
-    runtime.state_mut().actions.push(action);
+    runtime.state_mut().core.actions.push(action);
 
     Ok(int_value(result))
 }
@@ -126,6 +126,7 @@ fn action_timed(
 
     runtime
         .state_mut()
+        .core
         .actions
         .push(build(duration_seconds, extra));
 
@@ -170,7 +171,7 @@ fn action_activate(
     let run_mode = runtime.arg_int(arguments, 1)?;
     let extra = runtime.arg_int(arguments, 2)?;
 
-    runtime.state_mut().actions.push(AiAction::Activate {
+    runtime.state_mut().core.actions.push(AiAction::Activate {
         task_id,
         run_mode,
         extra,
@@ -188,7 +189,7 @@ fn action_node(
     let node_id = runtime.arg_int(arguments, 0)?;
     let extra = runtime.arg_int(arguments, 1)?;
 
-    runtime.state_mut().actions.push(AiAction::MoveToNode {
+    runtime.state_mut().core.actions.push(AiAction::MoveToNode {
         node_id,
         run,
         extra,
@@ -218,7 +219,7 @@ fn action_fire(
         }
     };
 
-    runtime.state_mut().actions.push(AiAction::FireAt {
+    runtime.state_mut().core.actions.push(AiAction::FireAt {
         target,
         aim_ticks,
         fire_ticks,
@@ -241,6 +242,7 @@ fn action_play_animation(
 
     runtime
         .state_mut()
+        .core
         .actions
         .push(AiAction::PlayAnimation { clip_id, extra });
 
@@ -256,7 +258,7 @@ fn action_play_sound(
     let global = runtime.arg_int(arguments, 1)?;
     let extra = runtime.arg_int(arguments, 2)?;
 
-    runtime.state_mut().actions.push(AiAction::PlaySound {
+    runtime.state_mut().core.actions.push(AiAction::PlaySound {
         sound,
         global,
         extra,
@@ -323,5 +325,5 @@ fn push_event_action(
 ) {
     let event_position = runtime.state().event_position;
 
-    runtime.state_mut().actions.push(build(event_position));
+    runtime.state_mut().core.actions.push(build(event_position));
 }

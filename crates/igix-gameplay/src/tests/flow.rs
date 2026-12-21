@@ -9,9 +9,23 @@ use crate::tests::fixtures::symbol as bool_symbol;
 use crate::tests::fixtures::{float, int, manifest_args, recorded, text};
 use crate::tests::flow_support::{flow_declaration, flow_task_record, runtime_from_calls};
 
+mod extra;
+
 fn flow_declarations() -> Vec<RecordedCall> {
+    let mut declarations = vec![flow_declaration(
+        "LevelTimer",
+        &[("On", "VarString"), ("Reset", "VarString")],
+    )];
+
+    declarations.extend(flow_message_declarations());
+    declarations.extend(flow_objective_declarations());
+
+    declarations
+}
+
+/// Builds the status-message and cutscene declaration fixtures for the mission flow.
+fn flow_message_declarations() -> Vec<RecordedCall> {
     vec![
-        flow_declaration("LevelTimer", &[("On", "VarString"), ("Reset", "VarString")]),
         flow_declaration(
             "StatusMessage",
             &[
@@ -37,6 +51,12 @@ fn flow_declarations() -> Vec<RecordedCall> {
                 ("Viewport height factor fade out time", "Real32"),
             ],
         ),
+    ]
+}
+
+/// Builds the container, objective and variable declaration fixtures for the mission flow.
+fn flow_objective_declarations() -> Vec<RecordedCall> {
+    vec![
         flow_declaration(
             "ConditionalContainer",
             &[
@@ -64,6 +84,15 @@ fn flow_declarations() -> Vec<RecordedCall> {
 }
 
 fn flow_tasks() -> Vec<RecordedCall> {
+    let mut tasks = flow_timing_and_message_tasks();
+
+    tasks.extend(flow_objective_and_level_tasks());
+
+    tasks
+}
+
+/// Builds timer, status-message and cutscene task records for the mission flow.
+fn flow_timing_and_message_tasks() -> Vec<RecordedCall> {
     vec![
         flow_task_record(1, "LevelTimer", "Timer_1", &[text("TRUE"), text("FALSE")]),
         flow_task_record(
@@ -95,6 +124,12 @@ fn flow_tasks() -> Vec<RecordedCall> {
                 float(0.0),
             ],
         ),
+    ]
+}
+
+/// Builds container, objective, variable and level-flow task records.
+fn flow_objective_and_level_tasks() -> Vec<RecordedCall> {
+    vec![
         flow_task_record(
             4,
             "ConditionalContainer",
@@ -138,16 +173,26 @@ fn runtime() -> MissionFlowRuntime {
     runtime
 }
 
-#[test]
-fn mission_flow_completes_tasks_emits_transitions_and_updates_hud() {
-    let mut runtime = runtime();
+/// Steps a mission flow runtime and returns every transition emitted across those ticks.
+fn step_flow_transitions(
+    runtime: &mut MissionFlowRuntime,
+    ticks: usize,
+) -> Vec<MissionFlowTransition> {
     let mut transitions = Vec::new();
 
-    for _ in 0..5 {
+    for _ in 0..ticks {
         let step = runtime.step().expect("step");
 
         transitions.extend(step.transitions);
     }
+
+    transitions
+}
+
+#[test]
+fn mission_flow_completes_tasks_emits_transitions_and_updates_hud() {
+    let mut runtime = runtime();
+    let transitions = step_flow_transitions(&mut runtime, 5);
 
     assert_eq!(
         runtime.outcome(),
@@ -335,6 +380,15 @@ fn flow_groups_declared_computer_objectives() {
 }
 
 fn command_flow_calls() -> Vec<RecordedCall> {
+    let mut calls = command_flow_declarations();
+
+    calls.extend(command_flow_tasks());
+
+    calls
+}
+
+/// Builds the mission manifest and task declarations for command-flow tests.
+fn command_flow_declarations() -> Vec<RecordedCall> {
     vec![
         recorded("DefineMission", &manifest_args()),
         flow_declaration("LevelTimer", &[("On", "VarString"), ("Reset", "VarString")]),
@@ -358,6 +412,12 @@ fn command_flow_calls() -> Vec<RecordedCall> {
                 ("Run at stop", "VarString"),
             ],
         ),
+    ]
+}
+
+/// Builds timer, message and container task records for command-flow tests.
+fn command_flow_tasks() -> Vec<RecordedCall> {
+    vec![
         flow_task_record(1, "LevelTimer", "", &[text("TRUE"), text("FALSE")]),
         flow_task_record(
             2,
@@ -399,42 +459,4 @@ fn command_runtime() -> MissionFlowRuntime {
         .projected(&projected)
         .build()
         .expect("runtime")
-}
-
-#[test]
-fn flow_commands_fire_on_container_edges_and_use_game_frequency() {
-    let mut runtime = command_runtime();
-
-    assert_eq!(
-        runtime.symbol("GAME_FREQUENCY"),
-        Some(Scalar::Int { value: 30 })
-    );
-    runtime.step().expect("tick 1");
-
-    assert_eq!(runtime.tick(), 1);
-    assert!(runtime.player_input_enabled());
-    assert!(runtime.menu_enabled());
-    assert!(runtime.music_enabled());
-
-    runtime.step().expect("tick 2");
-    assert!(!runtime.player_input_enabled());
-    assert!(!runtime.menu_enabled());
-    assert!(!runtime.music_enabled());
-    assert_eq!(runtime.cutscene_deletions(), 1);
-
-    runtime.step().expect("tick 3");
-    assert_eq!(runtime.cutscene_deletions(), 1);
-
-    runtime.step().expect("tick 4");
-    assert!(runtime.player_input_enabled());
-    assert!(runtime.menu_enabled());
-    assert!(runtime.music_enabled());
-    assert_eq!(runtime.cutscene_deletions(), 1);
-
-    for _ in 4..60 {
-        runtime.step().expect("step to tick 60");
-    }
-
-    assert_eq!(runtime.tick(), 60);
-    assert_eq!(runtime.hud().messages[0].sent_tick, 60);
 }

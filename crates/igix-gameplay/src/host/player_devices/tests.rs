@@ -17,11 +17,39 @@ fn level1_session_with_weapon(constant: &str) -> (GameplaySession, WeaponDefinit
         .definitions()
         .weapons
         .iter()
-        .find(|weapon| weapon.script_constant == constant)
+        .find(|weapon| weapon.identity.script_constant == constant)
         .cloned()
         .unwrap_or_else(|| panic!("missing {constant}"));
 
     (session, weapon)
+}
+
+/// Returns whether any current effect descriptor is an explosion of one radius.
+fn has_explosion_with_radius(session: &GameplaySession, expected_radius: f32) -> bool {
+    session.effect_descriptors().iter().any(|descriptor| {
+        let EffectDescriptor::Explosion { radius, .. } = descriptor else {
+            return false;
+        };
+
+        (*radius - expected_radius).abs() < 0.01
+    })
+}
+
+/// Advances a session until an explosion of the expected radius appears.
+fn wait_for_explosion(
+    session: &mut GameplaySession,
+    world: &CollisionWorld,
+    steps: usize,
+    expected_radius: f32,
+    label: &str,
+) -> bool {
+    (0..steps).any(|_| {
+        session
+            .advance(1.0 / 30.0, &PlayerInput::default(), &[], world)
+            .expect(label);
+
+        has_explosion_with_radius(session, expected_radius)
+    })
 }
 
 #[test]
@@ -50,19 +78,7 @@ fn retail_player_mine_profile_and_detonation_follow_loaded_extras() {
     session.launch_player_mine(&weapon).expect("launch mine");
 
     let world = CollisionWorld::default();
-    let exploded = (0..130).any(|_| {
-        session
-            .advance(1.0 / 30.0, &PlayerInput::default(), &[], &world)
-            .expect("mine step");
-
-        session.effect_descriptors().iter().any(|descriptor| {
-            matches!(
-                descriptor,
-                EffectDescriptor::Explosion { radius, .. }
-                    if (radius - 3.5).abs() < 0.01
-            )
-        })
-    });
+    let exploded = wait_for_explosion(&mut session, &world, 130, 3.5, "mine step");
 
     assert!(exploded, "armed proximity mine should detonate");
 }
@@ -73,7 +89,7 @@ fn retail_mine_profile_fails_closed_without_required_extra() {
     let (_session, mut weapon) = level1_session_with_weapon("WEAPON_ID_PROXIMITYMINE");
     let name = "Proximitymine - Countdown time (seconds)";
 
-    weapon.extras.retain(|extra| {
+    weapon.presentation.extras.retain(|extra| {
         !matches!(extra, crate::definitions::WeaponExtra::Real { name: key, .. } if key.eq_ignore_ascii_case(name))
     });
 
@@ -114,19 +130,7 @@ fn retail_player_missile_profile_and_impact_follow_loaded_metadata() {
         .launch_player_missile(&weapon)
         .expect("launch missile");
 
-    let exploded = (0..30).any(|_| {
-        session
-            .advance(1.0 / 30.0, &PlayerInput::default(), &[], &world)
-            .expect("missile step");
-
-        session.effect_descriptors().iter().any(|descriptor| {
-            matches!(
-                descriptor,
-                EffectDescriptor::Explosion { radius, .. }
-                    if (radius - 5.0).abs() < 0.01
-            )
-        })
-    });
+    let exploded = wait_for_explosion(&mut session, &world, 30, 5.0, "missile step");
 
     assert!(exploded, "missile should detonate on wall impact");
 }

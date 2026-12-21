@@ -6,7 +6,7 @@ use crate::value::TaskHeader;
 
 /// Typed `PatrolPath` container task.
 #[derive(Debug, Clone, PartialEq, TaskExtractor)]
-#[task(types = [PatrolPath], store = patrol_paths)]
+#[task(types = [PatrolPath], store = models::patrol_paths)]
 pub struct PatrolPathRecord {
     /// Raw task metadata for `PatrolPathRecord`.
     #[task(header)]
@@ -15,7 +15,7 @@ pub struct PatrolPathRecord {
 
 /// Typed `PatrolPathCommand` step inside one patrol path.
 #[derive(Debug, Clone, PartialEq, TaskExtractor)]
-#[task(types = [PatrolPathCommand], store = patrol_commands)]
+#[task(types = [PatrolPathCommand], store = models::patrol_commands)]
 pub struct PatrolPathCommandRecord {
     /// Raw task metadata for `PatrolPathCommandRecord`.
     #[task(header)]
@@ -32,14 +32,14 @@ pub struct PatrolPathCommandRecord {
 
 /// Typed `HumanAI` task attached to a soldier.
 #[derive(Debug, Clone, PartialEq, TaskExtractor)]
-#[task(types = [HumanAI], store = human_ai)]
+#[task(types = [HumanAI], store = models::human_ai)]
 pub struct HumanAiRecord {
     /// Raw task metadata for `HumanAiRecord`.
     #[task(header)]
     pub header: TaskHeader,
 
     /// Script AI type string such as `AITYPE_PATROL_AK` for `HumanAiRecord`.
-    #[task(field = "AI Type", ty = String32)]
+    #[task(field = "AI Type", ty = StringMedium)]
     pub ai_type: String,
 
     /// Navigation graph identifier used by the AI for `HumanAiRecord`.

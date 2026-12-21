@@ -1,6 +1,6 @@
 preset = "rust-workspace"
 submodule_path = "docs/repo-kit"
-synced_ref = "6a411df0fcf2662baf180cd83b9f83568a14867e"
+synced_ref = "610f0ee79202ceb51cc643f0ce8368b7fb092470"
 languages = ["rust"]
 managed = [
   "tools/check.sh",
@@ -8,6 +8,7 @@ managed = [
   "tools/check-rust.sh",
   ".githooks/pre-commit",
   ".githooks/pre-push",
+  ".githooks/commit-msg",
   ".github/workflows/format.yml",
   ".github/workflows/labels.yml",
   ".github/workflows/lint.yml",

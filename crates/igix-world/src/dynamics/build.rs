@@ -13,76 +13,22 @@ use super::motion::append_static_motion;
 use super::patrol::{PatrolLookup, PatrolSpeeds};
 use super::{CharacterBehavior, DynamicPlacement, PlacementBehavior, SceneDynamics, TrainBinding};
 
-impl SceneDynamics {
-    /// Builds all runtime dynamics for one assembled world.
-    pub(crate) fn build(
-        mission: &MissionData,
-        models: &ModelLoad,
-        placements: &[ModelPlacement],
-        origin_engine: EnginePosition,
-        definitions: Option<&igix_gameplay::definitions::GameplayDefinitions>,
-    ) -> Self {
-        let patrol_speeds = definitions.map(|definitions| PatrolSpeeds {
-            walk: definitions.locomotion.walk.forward.forward as f32,
-            run: definitions.locomotion.run.forward.forward as f32,
-        });
-        let patrols = PatrolLookup::new(mission, origin_engine, patrol_speeds);
-        let skeleton_indices = skeleton_indices(models);
-        let skins = models
-            .skins
-            .iter()
-            .map(|skin| skin.as_ref().map(|skin| Arc::new(skin.clone())))
-            .collect();
-        let mut dynamic = Vec::new();
-        let container_controlled = conditional_container_descendants(mission);
-        let presentation_tasks: HashSet<usize> = models
-            .presentation_objects
-            .iter()
-            .map(|object| object.raw_task_index)
-            .collect();
-
-        append_static_models(
-            &mut dynamic,
-            mission,
-            models,
-            placements,
-            &patrols,
-            &skeleton_indices,
-        );
-
-        let trains = append_trains(&mut dynamic, models, placements);
-
-        append_scripted_objects(
-            &mut dynamic,
-            placements,
-            &container_controlled,
-            &presentation_tasks,
-        );
-
-        append_dynamic_attachments(&mut dynamic, placements);
-        append_character_weapons(&mut dynamic, models, placements);
-
-        dynamic.sort_by_key(|placement| placement.placement_index);
-
-        Self {
-            animation_sets: models.animation_sets.clone(),
-            skins,
-            placements: dynamic,
-            trains,
-        }
-    }
-}
+mod entry;
 
 /// Returns raw task indices nested under any `ConditionalContainer`.
 pub(super) fn conditional_container_descendants(mission: &MissionData) -> HashSet<usize> {
-    let tree = TaskTree::build(&mission.raw_tasks);
+    let tree = TaskTree::build(&mission.world_state.raw_tasks);
 
-    (0..mission.raw_tasks.len())
+    (0..mission.world_state.raw_tasks.len())
         .filter(|&raw_task_index| {
             tree.ancestors(raw_task_index).into_iter().any(|parent| {
-                mission.raw_tasks.get(parent).is_some_and(|task| {
-                    TaskType::from_name(&task.type_name) == Some(TaskType::ConditionalContainer)
-                })
+                mission
+                    .world_state
+                    .raw_tasks
+                    .get(parent)
+                    .is_some_and(|task| {
+                        TaskType::from_name(&task.type_name) == Some(TaskType::ConditionalContainer)
+                    })
             })
         })
         .collect()
@@ -165,17 +111,32 @@ fn append_root_attachments(
         let local = relative_child_transform(root_initial, attachment.transform);
 
         claimed.insert(attachment_index);
-        dynamic.push(DynamicPlacement {
-            placement_index: attachment_index,
-            raw_task_index: attachment.raw_task_index,
-            kind: attachment.kind,
-            initial: attachment.transform,
-            behavior: PlacementBehavior::Attachment {
-                parent_index: root_index,
-                local_translation: local.translation,
-                local_rotation: local.rotation,
-            },
-        });
+        dynamic.push(attachment_placement(
+            attachment_index,
+            root_index,
+            attachment,
+            local,
+        ));
+    }
+}
+
+/// Builds one dynamic attachment placement beneath its owning root.
+fn attachment_placement(
+    placement_index: usize,
+    parent_index: usize,
+    attachment: &ModelPlacement,
+    local: RelativeChildTransform,
+) -> DynamicPlacement {
+    DynamicPlacement {
+        placement_index,
+        raw_task_index: attachment.raw_task_index,
+        kind: attachment.kind,
+        initial: attachment.transform,
+        behavior: PlacementBehavior::Attachment {
+            parent_index,
+            local_translation: local.translation,
+            local_rotation: local.rotation,
+        },
     }
 }
 
@@ -275,7 +236,7 @@ fn append_static_models(
     patrols: &PatrolLookup<'_>,
     skeleton_indices: &HashMap<i32, usize>,
 ) {
-    for record in &mission.static_models {
+    for record in &mission.model_state.static_models {
         let Some(placement_index) = find_placement(placements, record) else {
             continue;
         };
@@ -394,13 +355,7 @@ fn append_trains(
         };
 
         for &placement_index in &indices {
-            dynamic.push(DynamicPlacement {
-                placement_index,
-                raw_task_index: placements[placement_index].raw_task_index,
-                kind: PlacementKind::Train,
-                initial: placements[placement_index].transform,
-                behavior: PlacementBehavior::Train,
-            });
+            dynamic.push(train_placement(placement_index, placements));
         }
 
         bindings.push(TrainBinding {
@@ -410,6 +365,19 @@ fn append_trains(
     }
 
     bindings
+}
+
+/// Builds one dynamic train car placement from its final placement index.
+fn train_placement(placement_index: usize, placements: &[ModelPlacement]) -> DynamicPlacement {
+    let placement = &placements[placement_index];
+
+    DynamicPlacement {
+        placement_index,
+        raw_task_index: placement.raw_task_index,
+        kind: PlacementKind::Train,
+        initial: placement.transform,
+        behavior: PlacementBehavior::Train,
+    }
 }
 
 /// Resolves every raw task index in one consist to a train placement index.

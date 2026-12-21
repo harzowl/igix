@@ -1,9 +1,12 @@
 //! Static mission model instances not covered by the primary placement kinds.
 
+mod counts;
 mod presentation;
 mod spline;
 mod spline_math;
 mod train;
+
+pub(crate) use counts::PlacementKindCounts;
 
 #[cfg(test)]
 mod tests;
@@ -42,7 +45,7 @@ pub(crate) struct StaticObjectInstance {
 impl StaticObjectInstance {
     /// Collects regular static model instances from typed mission records.
     pub(crate) fn collect(mission: &MissionData) -> Vec<Self> {
-        let tree = TaskTree::build(&mission.raw_tasks);
+        let tree = TaskTree::build(&mission.world_state.raw_tasks);
         let mut instances = Vec::new();
 
         collect_fences(mission, &mut instances);
@@ -62,10 +65,10 @@ fn collect_static_models(
     tree: &TaskTree,
     instances: &mut Vec<StaticObjectInstance>,
 ) {
-    for record in &mission.static_models {
+    for record in &mission.model_state.static_models {
         if !usable_model(&record.model)
             || tree.has_ancestor_type(
-                &mission.raw_tasks,
+                &mission.world_state.raw_tasks,
                 record.header.raw_task_index,
                 igix_mission::TaskType::GuardGenerator.as_str(),
             )
@@ -126,24 +129,24 @@ impl PlacementKind {
 
 /// Collects `Fence` placements with vertical gamma rotations.
 fn collect_fences(mission: &MissionData, instances: &mut Vec<StaticObjectInstance>) {
-    for fence in &mission.fences {
-        if !usable_model(&fence.model) {
+    for fence in &mission.static_state.fences {
+        if !usable_model(&fence.heading_model.model) {
             continue;
         }
 
         instances.push(StaticObjectInstance {
             kind: PlacementKind::Fence,
             raw_task_index: fence.header.raw_task_index,
-            model_name: fence.model.clone(),
+            model_name: fence.heading_model.model.clone(),
             position: fence.position,
-            orientation: OrientationAngles::yaw(fence.gamma),
+            orientation: OrientationAngles::yaw(fence.heading_model.gamma),
         });
     }
 }
 
 /// Collects `Switch` placements using the initial state model.
 fn collect_switches(mission: &MissionData, instances: &mut Vec<StaticObjectInstance>) {
-    for switch in &mission.switches {
+    for switch in &mission.static_state.switches {
         let model = switch.initial_model();
 
         if !usable_model(model) {
@@ -162,15 +165,15 @@ fn collect_switches(mission: &MissionData, instances: &mut Vec<StaticObjectInsta
 
 /// Collects `Terminal` placements that carry a real model.
 fn collect_terminals(mission: &MissionData, instances: &mut Vec<StaticObjectInstance>) {
-    for terminal in &mission.terminals {
-        if !usable_model(&terminal.model) {
+    for terminal in &mission.static_state.terminals {
+        if !usable_model(&terminal.body.model) {
             continue;
         }
 
         instances.push(StaticObjectInstance {
             kind: PlacementKind::Terminal,
             raw_task_index: terminal.header.raw_task_index,
-            model_name: terminal.model.clone(),
+            model_name: terminal.body.model.clone(),
             position: terminal.position,
             orientation: terminal.orientation,
         });
@@ -179,15 +182,15 @@ fn collect_terminals(mission: &MissionData, instances: &mut Vec<StaticObjectInst
 
 /// Collects `ExplodeObject` placements using their intact initial model.
 fn collect_explode_objects(mission: &MissionData, instances: &mut Vec<StaticObjectInstance>) {
-    for object in &mission.explode_objects {
-        if !usable_model(&object.model) {
+    for object in &mission.effect_state.explode_objects {
+        if !usable_model(&object.destruction.model) {
             continue;
         }
 
         instances.push(StaticObjectInstance {
             kind: PlacementKind::ExplodeObject,
             raw_task_index: object.header.raw_task_index,
-            model_name: object.model.clone(),
+            model_name: object.destruction.model.clone(),
             position: object.position,
             orientation: object.orientation,
         });
@@ -196,20 +199,20 @@ fn collect_explode_objects(mission: &MissionData, instances: &mut Vec<StaticObje
 
 /// Collects `SCamera` holder and camera model placements.
 fn collect_security_cameras(mission: &MissionData, instances: &mut Vec<StaticObjectInstance>) {
-    for camera in &mission.security_cameras {
+    for camera in &mission.effect_state.security_cameras {
         let raw_task_index = camera.header.raw_task_index;
-        let holder_orientation = OrientationAngles::yaw(camera.holder_gamma);
+        let holder_orientation = OrientationAngles::yaw(camera.camera_body.holder_gamma);
         let camera_orientation = OrientationAngles {
-            first: camera.camera_alpha,
+            first: camera.camera_body.camera_alpha,
             second: 0.0,
-            third: camera.holder_gamma + camera.camera_gamma,
+            third: camera.camera_body.holder_gamma + camera.camera_body.camera_gamma,
         };
 
         push_model(
             instances,
             PlacementKind::SecurityCamera,
             raw_task_index,
-            &camera.holder_model,
+            &camera.camera_body.holder_model,
             camera.holder_position,
             holder_orientation,
         );
@@ -217,7 +220,7 @@ fn collect_security_cameras(mission: &MissionData, instances: &mut Vec<StaticObj
             instances,
             PlacementKind::SecurityCamera,
             raw_task_index,
-            &camera.camera_model,
+            &camera.camera_body.camera_model,
             camera.holder_position,
             camera_orientation,
         );
@@ -255,7 +258,7 @@ impl StaticObjectInstance {
         };
         let mut instances = Vec::new();
 
-        for pickup in &mission.gun_pickups {
+        for pickup in &mission.summary_state.gun_pickups {
             let Some(weapon) = definitions.weapon_by_script_constant(&pickup.weapon_id) else {
                 continue;
             };
@@ -264,13 +267,13 @@ impl StaticObjectInstance {
                 &mut instances,
                 PlacementKind::GunPickup,
                 pickup.header.raw_task_index,
-                weapon.gun_model.trim(),
+                weapon.presentation.gun_model.trim(),
                 pickup.position,
                 pickup.orientation,
             );
         }
 
-        for pickup in &mission.ammo_pickups {
+        for pickup in &mission.summary_state.ammo_pickups {
             let Some(ammo) = definitions.ammo_by_script_constant(&pickup.ammo_id) else {
                 continue;
             };
@@ -289,73 +292,6 @@ impl StaticObjectInstance {
     }
 }
 
-/// Counts of additional static object, spline segment and wire placements.
-pub(crate) struct PlacementKindCounts {
-    /// Number of regular non-primary static object placements.
-    pub(crate) static_objects: usize,
-
-    /// Number of generated spline segment placements.
-    pub(crate) spline_segments: usize,
-
-    /// Number of generated linear wire placements.
-    pub(crate) wires: usize,
-}
-
-impl PlacementKindCounts {
-    /// Counts additional static object, spline segment and wire placements.
-    pub(crate) fn from_model_load(model_load: &crate::model::ModelLoad) -> Self {
-        let mut static_objects = 0;
-        let mut spline_segments = 0;
-        let mut wires = 0;
-
-        for placement in &model_load.placements {
-            match placement.kind {
-                PlacementKind::Fence
-                | PlacementKind::Switch
-                | PlacementKind::Terminal
-                | PlacementKind::ExplodeObject
-                | PlacementKind::SecurityCamera
-                | PlacementKind::Attachment
-                | PlacementKind::Generator
-                | PlacementKind::AlarmControl
-                | PlacementKind::AlarmLight
-                | PlacementKind::Cabinet
-                | PlacementKind::Elevator
-                | PlacementKind::GenericPickup
-                | PlacementKind::GunPickup
-                | PlacementKind::AmmoPickup
-                | PlacementKind::GenericTba
-                | PlacementKind::PlaceExplosiveTba
-                | PlacementKind::Radio
-                | PlacementKind::RotatingObject
-                | PlacementKind::CameraControl
-                | PlacementKind::Siren
-                | PlacementKind::StationaryGun
-                | PlacementKind::AiStationaryGunHolder
-                | PlacementKind::HumanSoldier
-                | PlacementKind::HumanSoldierFemale
-                | PlacementKind::HumanSoldierRpg
-                | PlacementKind::Car
-                | PlacementKind::Heli
-                | PlacementKind::Plane
-                | PlacementKind::Train => static_objects += 1,
-                PlacementKind::SplineSegment => spline_segments += 1,
-                PlacementKind::Wire => wires += 1,
-                PlacementKind::Building
-                | PlacementKind::RigidObject
-                | PlacementKind::Door
-                | PlacementKind::EnemyWeapon => {}
-            }
-        }
-
-        Self {
-            static_objects,
-            spline_segments,
-            wires,
-        }
-    }
-}
-
 /// Reports whether a model stem names renderable geometry rather than a placeholder.
 pub(crate) fn usable_model(model: &str) -> bool {
     let trimmed = model.trim();
@@ -369,7 +305,7 @@ pub(crate) fn usable_model(model: &str) -> bool {
 pub(crate) fn collect_wires(mission: &MissionData) -> Vec<WireSpec> {
     let mut wires = Vec::new();
 
-    for wire in &mission.wires {
+    for wire in &mission.static_state.wires {
         if !usable_model(&wire.model) {
             continue;
         }
@@ -394,10 +330,10 @@ pub(crate) fn collect_wires(mission: &MissionData) -> Vec<WireSpec> {
 
 /// Collects spline segment specifications from waypoint children in task order.
 pub(crate) fn collect_spline_segments(mission: &MissionData) -> Vec<SplineSegmentSpec> {
-    let tree = TaskTree::build(&mission.raw_tasks);
+    let tree = TaskTree::build(&mission.world_state.raw_tasks);
     let mut segments = Vec::new();
 
-    for spline in &mission.spline_objects {
+    for spline in &mission.effect_state.spline_objects {
         let ordered = ordered_spline_waypoints(mission, &tree, spline.header.raw_task_index);
 
         for pair in ordered.windows(2) {
@@ -408,18 +344,27 @@ pub(crate) fn collect_spline_segments(mission: &MissionData) -> Vec<SplineSegmen
                 continue;
             }
 
-            segments.push(SplineSegmentSpec {
-                raw_task_index: current.header.raw_task_index,
-                model_name: model_name.to_owned(),
-                start: raw_position(previous.position),
-                end: raw_position(current.position),
-                start_orientation: previous.orientation,
-                end_orientation: current.orientation,
-            });
+            segments.push(spline_segment(previous, current, &model_name));
         }
     }
 
     segments
+}
+
+/// Builds one spline segment specification from adjacent waypoints.
+fn spline_segment(
+    previous: &igix_mission::SplineObjWaypointRecord,
+    current: &igix_mission::SplineObjWaypointRecord,
+    model_name: &str,
+) -> SplineSegmentSpec {
+    SplineSegmentSpec {
+        raw_task_index: current.header.raw_task_index,
+        model_name: model_name.to_owned(),
+        start: raw_position(previous.position),
+        end: raw_position(current.position),
+        start_orientation: previous.orientation,
+        end_orientation: current.orientation,
+    }
 }
 
 /// Chooses the later waypoint segment model, falling back to the earlier one.

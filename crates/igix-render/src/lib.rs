@@ -20,7 +20,7 @@ mod image;
 mod material;
 mod mesh;
 mod model_spawn;
-mod object_override;
+pub mod object_override;
 mod plugin;
 mod presentation;
 mod scene;
@@ -40,7 +40,7 @@ mod vectors;
 mod tests;
 
 pub use camera::{
-    CameraBasis, PlayerSpawnCameraExt, RenderPositionExt, baseline_fov_y_radians,
+    CameraBasis, CameraSnapshot, PlayerSpawnCameraExt, RenderPositionExt, baseline_fov_y_radians,
     baseline_projection,
 };
 pub use dynamic::CharacterAnimationSelection;

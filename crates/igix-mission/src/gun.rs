@@ -9,35 +9,35 @@ use crate::value::TaskHeader;
 
 /// Typed `Gun`/specialized gun child task projection.
 #[derive(Debug, Clone, PartialEq, Eq, TaskExtractor)]
-#[task(types = [Gun, GunMp5sd, GunDragunov, GunM16a2, GunSpas12], store = guns)]
+#[task(types = [Gun, GunMp5sd, GunDragunov, GunRifleCarbine, GunCombatShotgun], store = weapons::guns)]
 pub struct GunRecord {
     /// Raw task metadata for `GunRecord`.
     #[task(header)]
     pub header: TaskHeader,
 
     /// Authored weapon script id such as `WEAPON_ID_AK47` for `GunRecord`.
-    #[task(field = "ID", ty = EnumString32)]
+    #[task(field = "ID", ty = MediumStringEnum)]
     pub weapon_id: String,
 
     /// Authored weapon slot index for `GunRecord`.
-    #[task(field = "Slot", ty = Int16)]
+    #[task(field = "Slot", ty = IntHalfword)]
     pub slot: i32,
 }
 
 /// Typed `AddAmmo` child task projection.
 #[derive(Debug, Clone, PartialEq, Eq, TaskExtractor)]
-#[task(types = [AddAmmo], store = add_ammo)]
+#[task(types = [AddAmmo], store = weapons::add_ammo)]
 pub struct AddAmmoRecord {
     /// Raw task metadata for `AddAmmoRecord`.
     #[task(header)]
     pub header: TaskHeader,
 
     /// Authored ammunition script id such as `AMMO_ID_919` for `AddAmmoRecord`.
-    #[task(field = "ID", ty = EnumString32)]
+    #[task(field = "ID", ty = MediumStringEnum)]
     pub ammo_id: String,
 
     /// Signed reserve amount added to the owner inventory for `AddAmmoRecord`.
-    #[task(field = "Ammo", ty = Int16)]
+    #[task(field = "Ammo", ty = IntHalfword)]
     pub amount: i32,
 }
 

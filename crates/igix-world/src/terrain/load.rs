@@ -400,15 +400,19 @@ impl AssembleOutput {
         Ok(Self {
             load: TerrainLoad {
                 scene: TerrainScene {
-                    cells: control.cells,
-                    mesh_groups,
-                    tile_maps: material_setup.tile_maps,
-                    materials: material_setup.materials,
-                    modifiers,
-                    height_maps: material_setup.height_maps,
-                    discards: discard_placements,
-                    lightmaps: lightmap_setup.placements,
-                    pass_states: TerrainPassStates::baseline(),
+                    geometry: crate::terrain::TerrainGeometryRecord {
+                        cells: control.cells,
+                        mesh_groups,
+                        tile_maps: material_setup.tile_maps,
+                        materials: material_setup.materials,
+                        modifiers,
+                        height_maps: material_setup.height_maps,
+                        discards: discard_placements,
+                    },
+                    lighting: crate::terrain::TerrainLighting {
+                        lightmaps: lightmap_setup.placements,
+                        pass_states: TerrainPassStates::baseline(),
+                    },
                 },
                 source,
                 textures,

@@ -12,6 +12,8 @@ use crate::systems::{
 
 use super::systems::sample_weapon;
 
+mod extra;
+
 fn hitscan_outcome(
     world: &CollisionWorld,
     weapon: &crate::definitions::WeaponDefinition,
@@ -30,29 +32,37 @@ fn hitscan_outcome(
 
 fn sample_smoke_config(count: usize) -> SmokeConfig {
     SmokeConfig {
-        alpha: 0.25,
-        gamma: -0.5,
-        particle_count: count,
-        radius: 2.0,
-        max_random_angle: 0.785,
-        min_velocity: 4.5,
-        max_velocity: 6.0,
+        smoke_core: crate::systems::effects::config::SmokeCore {
+            alpha: 0.25,
+            gamma: -0.5,
+            radius: 2.0,
+            life_time: 0.1,
+            fade_time: 0.1,
+            intensity: 0.4,
+            initial_generate_factor: 30.0,
+            move_particles: false,
+        },
+        smoke_particle: crate::systems::effects::config::SmokeParticle {
+            particle_count: count,
+            particle_size: 0.7,
+            particle_size_delta: 2.5,
+        },
+        smoke_max: crate::systems::effects::config::SmokeMax {
+            max_random_angle: 0.785,
+            max_velocity: 6.0,
+            max_rotation_speed: 0.5,
+        },
+        smoke_min: crate::systems::effects::config::SmokeMin {
+            min_velocity: 4.5,
+            min_rotation_speed: 0.25,
+        },
         colour: igix_mission::ColorRgb {
             red: 1.5,
             green: 1.25,
             blue: 1.0,
         },
-        life_time: 0.1,
-        fade_time: 0.1,
         fade_mode: SmokeFadeMode::Darkening,
-        sprite: EffectSprite::Smoke1,
-        particle_size: 0.7,
-        particle_size_delta: 2.5,
-        min_rotation_speed: 0.25,
-        max_rotation_speed: 0.5,
-        intensity: 0.4,
-        initial_generate_factor: 30.0,
-        move_particles: false,
+        sprite: EffectSprite::SmokeSpriteOne,
     }
 }
 
@@ -82,30 +92,32 @@ fn sample_material(
 
     MaterialDefinition {
         index,
+        source_script: "test/material.qvm".to_owned(),
         q_material: QMaterialValues {
             primary: q_component(192),
             secondary: q_component(96),
             tertiary: q_component(32),
         },
         game_material: GameMaterialDefinition {
-            name: name.to_owned(),
-            response_primary: threshold,
-            response_secondary: response,
-            response_tertiary: 0.0,
-            flag: false,
-            tuning_value: tuning,
-            footstep_sounds: vec!["step".to_owned()],
-            landing_sound: "land".to_owned(),
-            rain_sound: "rain".to_owned(),
-            impact_sounds: vec!["impact".to_owned()],
-            hit_sound_a: String::new(),
-            hit_sound_b: String::new(),
+            spec: crate::definitions::material::GameMaterialSpec {
+                name: name.to_owned(),
+                response_primary: threshold,
+                response_secondary: response,
+                response_tertiary: 0.0,
+                flag: false,
+                tuning_value: tuning,
+                footstep_sounds: vec!["step".to_owned()],
+                landing_sound: "land".to_owned(),
+                rain_sound: "rain".to_owned(),
+                impact_sounds: vec!["impact".to_owned()],
+                hit_sound_a: String::new(),
+                hit_sound_b: String::new(),
+            },
             primary_task_type: TaskTypeRef::Code { value: 0 },
             primary_impact: impact.clone(),
             secondary_task_type: TaskTypeRef::Code { value: 0 },
             secondary_impact: impact,
         },
-        source_script: "test/material.qvm".to_owned(),
     }
 }
 
@@ -159,12 +171,14 @@ fn effects_spawn_step_describe_and_expire() {
     let mut effects = EffectRuntime::new();
     let smoke = sample_smoke_config(4);
     let explosion = ExplosionConfig {
-        radius: 5.0,
-        falloff_radius: 1.5,
-        damage_scale: 2.0,
-        sound_name: "explo_02_m".to_owned(),
-        fragments: 3,
-        fireballs: 2,
+        tuning: crate::flow::types_effects::ExplosionTuning {
+            radius: 5.0,
+            falloff_radius: 1.5,
+            damage_scale: 2.0,
+            sound_name: "explo_02_m".to_owned(),
+            fragments: 3,
+            fireballs: 2,
+        },
     };
 
     effects.emit_smoke(7, WorldVector::ZERO, WorldVector::ZERO, &smoke, 4, 1);
@@ -172,7 +186,8 @@ fn effects_spawn_step_describe_and_expire() {
     assert_eq!(effects.particles.len(), 4);
     assert_eq!(effects.descriptors().len(), 5);
     assert!(effects.particles.iter().all(|particle| {
-        particle.sprite == EffectSprite::Smoke1 && particle.fade_mode == SmokeFadeMode::Darkening
+        particle.sprite == EffectSprite::SmokeSpriteOne
+            && particle.fade_mode == SmokeFadeMode::Darkening
     }));
 
     let burst = ExplosionBurst {
@@ -227,8 +242,8 @@ fn assert_tracer_and_impact_descriptors(
             descriptor,
             EffectDescriptor::Impact {
                 lethal: true,
-                expansion,
-                ..
+                    expansion,
+                    ..
             } if *expansion == 0.0
         )
     }));
@@ -279,7 +294,7 @@ fn effects_smoke_respects_capacity_and_movement() {
     let mut effects = EffectRuntime::new();
     let mut config = sample_smoke_config(2);
 
-    config.move_particles = true;
+    config.smoke_core.move_particles = true;
     effects.emit_smoke(7, WorldVector::ZERO, WorldVector::ZERO, &config, 5, 1);
     assert_eq!(effects.particles.len(), 2);
 
@@ -310,7 +325,7 @@ fn effects_smoke_respects_capacity_and_movement() {
 
     let impact = &effects.impacts[0];
 
-    assert_eq!(impact.material_index, Some(4));
+    assert_eq!(impact.material.material_index, Some(4));
     assert_eq!(
         impact.colour,
         igix_mission::ColorRgb {
@@ -319,7 +334,7 @@ fn effects_smoke_respects_capacity_and_movement() {
             blue: 32.0 / 255.0,
         }
     );
-    assert_eq!(impact.sound_name.as_deref(), Some("impact"));
+    assert_eq!(impact.core.sound_name.as_deref(), Some("impact"));
     assert_eq!(effects.decals[0].texture, "hole.tex");
     assert_eq!(effects.decals[0].scale, 0.05);
 }
@@ -335,8 +350,9 @@ fn effects_material_impact_publishes_decal_and_impact_descriptors() {
     assert!(descriptors.iter().any(|descriptor| {
         matches!(
             descriptor,
-            EffectDescriptor::Decal { texture, scale, .. }
-                if texture == "hole.tex" && (*scale - 0.05).abs() < 1e-6
+            EffectDescriptor::Decal {
+                texture, scale, ..
+            } if texture == "hole.tex" && (*scale - 0.05).abs() < 1e-6
         )
     }));
     assert!(descriptors.iter().any(|descriptor| {
@@ -344,8 +360,8 @@ fn effects_material_impact_publishes_decal_and_impact_descriptors() {
             descriptor,
             EffectDescriptor::Impact {
                 material_name: Some(name),
-                decal_texture,
-                ..
+                    decal_texture,
+                    ..
             } if name == "Wood" && decal_texture == "hole.tex"
         )
     }));
@@ -356,57 +372,15 @@ fn effects_advance_uses_real_elapsed_time() {
     let mut effects = EffectRuntime::new();
     let mut config = sample_smoke_config(1);
 
-    config.life_time = 0.25;
-    config.fade_time = 0.25;
+    config.smoke_core.life_time = 0.25;
+    config.smoke_core.fade_time = 0.25;
     effects.emit_smoke(1, WorldVector::ZERO, WorldVector::ZERO, &config, 1, 1);
     effects.advance(0.25);
 
-    assert_eq!(effects.particles[0].age_ticks, 7);
-    assert!(effects.particles[0].alpha >= 0.39);
+    assert_eq!(effects.particles[0].timing_state.age_ticks, 7);
+    assert!(effects.particles[0].alpha_state.alpha >= 0.39);
     effects.advance(0.15);
-    assert!(effects.particles[0].alpha < 0.25);
+    assert!(effects.particles[0].alpha_state.alpha < 0.25);
     effects.advance(0.2);
     assert!(effects.particles.is_empty());
-}
-
-#[test]
-fn descriptor_exposes_frame_growth_timing_colour_and_fade_mode() {
-    let mut effects = EffectRuntime::new();
-    let config = sample_smoke_config(1);
-
-    effects.emit_smoke(5, WorldVector::ZERO, WorldVector::ZERO, &config, 1, 2);
-    effects.step();
-
-    let descriptors = effects.descriptors();
-    let Some(EffectDescriptor::Sprite {
-        sprite,
-        frame,
-        size,
-        base_size,
-        size_delta,
-        age_ticks,
-        life_ticks,
-        rotation,
-        colour,
-        fade_mode,
-        alpha,
-        ..
-    }) = descriptors.first()
-    else {
-        panic!("sprite descriptor expected");
-    };
-
-    assert_eq!(*sprite, EffectSprite::Smoke1);
-    assert_eq!(*frame, 0);
-    assert_eq!(*base_size, 0.7);
-    assert_eq!(*size_delta, 2.5);
-    assert!(*size > *base_size);
-    assert_eq!(*age_ticks, 1);
-    assert_eq!(*life_ticks, 6);
-    assert!(rotation.is_finite());
-    assert_eq!(colour.red, 1.5);
-    assert_eq!(colour.green, 1.25);
-    assert_eq!(colour.blue, 1.0);
-    assert_eq!(*fade_mode, SmokeFadeMode::Darkening);
-    assert!(*alpha > 0.0 && *alpha <= 1.0);
 }

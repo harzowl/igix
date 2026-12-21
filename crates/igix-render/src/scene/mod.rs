@@ -1,7 +1,7 @@
 //! Static render scene planning from a Bevy-free world scene.
 
 mod build;
-mod data;
+pub(crate) mod data;
 mod stats;
 
 use bevy::image::Image;
@@ -36,23 +36,23 @@ pub struct RenderSceneData {
     /// Anchored spawn camera transform in render-local space.
     spawn_transform: Transform,
 
-    /// Initial camera basis used for cloud uniforms before camera updates.
-    pub(crate) spawn_camera: CameraSnapshot,
-
     /// Pending upload assets drained by plugin startup.
     pub(crate) assets: Option<SceneAssets>,
-
-    /// Draw plans consumed by startup and per-frame update systems.
-    pub(crate) plan: ScenePlan,
-
-    /// Terrain runtime source and texture offsets for camera-driven rebuilds.
-    pub(crate) terrain_runtime: TerrainRuntimePlan,
 
     /// Decoded status-screen HUD sprite textures when the mission data carries them.
     hud_sprites: Option<HudSpriteImages>,
 
     /// Decoded retail pointer sprite image for the software game cursor.
     cursor_image: Option<Image>,
+
+    /// Initial camera basis used for cloud uniforms before camera updates.
+    pub(crate) spawn_camera: CameraSnapshot,
+
+    /// Draw plans consumed by startup and per-frame update systems.
+    pub(crate) plan: ScenePlan,
+
+    /// Terrain runtime source and texture offsets for camera-driven rebuilds.
+    pub(crate) terrain_runtime: TerrainRuntimePlan,
 }
 
 impl RenderSceneData {

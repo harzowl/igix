@@ -13,7 +13,7 @@ use crate::tests::object_defaults::scamera_task_fields;
 use crate::tests::object_support::runtime_from;
 
 fn object_tasks_a() -> Vec<GameplayTaskRecord> {
-    vec![
+    let mut tasks = vec![
         record(
             1,
             "AnimTask",
@@ -47,6 +47,16 @@ fn object_tasks_a() -> Vec<GameplayTaskRecord> {
                 text_field("Destroyed model", ""),
             ],
         ),
+    ];
+
+    tasks.extend(object_tasks_a_explosive_records());
+
+    tasks
+}
+
+/// Builds the terminal and generator task records carrying explosion fields.
+fn object_tasks_a_explosive_records() -> Vec<GameplayTaskRecord> {
+    vec![
         record(4, "Terminal", {
             let mut fields = vec![
                 expression("On Expression", "external.terminal_on"),
@@ -123,6 +133,13 @@ fn object_runtime() -> MissionFlowRuntime {
 
     let mut runtime = runtime_from(tasks);
 
+    set_object_runtime_symbols(&mut runtime);
+
+    runtime
+}
+
+/// Applies the external expression symbols consumed by the synthetic object tasks.
+fn set_object_runtime_symbols(runtime: &mut MissionFlowRuntime) {
     runtime.set_symbol("external.run", Scalar::Bool { value: false });
     runtime.set_symbol("external.locked", Scalar::Bool { value: false });
     runtime.set_symbol("external.open", Scalar::Bool { value: false });
@@ -134,8 +151,6 @@ fn object_runtime() -> MissionFlowRuntime {
     runtime.set_symbol("external.camera_on", Scalar::Bool { value: true });
     runtime.set_symbol("external.camera_control_on", Scalar::Bool { value: true });
     runtime.set_symbol("external.tba_on", Scalar::Bool { value: true });
-
-    runtime
 }
 
 fn flag(runtime: &MissionFlowRuntime, name: &str) -> bool {
@@ -170,6 +185,32 @@ fn object_initial_state_matches_retail_defaults() {
     assert!(!flag(&runtime, "GenericPickup_10.isPickedUp"));
 }
 
+/// Drives the synthetic door through its open and close expressions and asserts state.
+fn assert_door_opens_and_closes(runtime: &mut MissionFlowRuntime) {
+    runtime.set_symbol("external.open", Scalar::Bool { value: true });
+
+    for _ in 0..3 {
+        runtime.step().expect("open door step");
+    }
+
+    assert!(flag(runtime, "Door_2.isOpen"));
+    assert!(!flag(runtime, "Door_2.isClosed"));
+    assert!(integer(runtime, "Door_2.nDoorOpenTicks") >= 1);
+    assert!(!flag(runtime, "Door_2.isLastClosed"));
+
+    runtime.set_symbol("external.open", Scalar::Bool { value: false });
+    runtime.set_symbol("external.close", Scalar::Bool { value: true });
+
+    for _ in 0..3 {
+        runtime.step().expect("close door step");
+    }
+
+    assert!(flag(runtime, "Door_2.isClosed"));
+    assert!(!flag(runtime, "Door_2.isOpen"));
+    assert_eq!(integer(runtime, "Door_2.nDoorOpenTicks"), 0);
+    assert!(!flag(runtime, "Door_2.isLastOpen"));
+}
+
 #[test]
 fn object_expressions_update_anim_door_and_generator_state() {
     let mut runtime = object_runtime();
@@ -189,28 +230,7 @@ fn object_expressions_update_anim_door_and_generator_state() {
     assert!(!flag(&runtime, "AnimTask_1.isRun"));
     assert_eq!(integer(&runtime, "AnimTask_1.nTick"), 2);
 
-    runtime.set_symbol("external.open", Scalar::Bool { value: true });
-
-    for _ in 0..3 {
-        runtime.step().expect("open door step");
-    }
-
-    assert!(flag(&runtime, "Door_2.isOpen"));
-    assert!(!flag(&runtime, "Door_2.isClosed"));
-    assert!(integer(&runtime, "Door_2.nDoorOpenTicks") >= 1);
-    assert!(!flag(&runtime, "Door_2.isLastClosed"));
-
-    runtime.set_symbol("external.open", Scalar::Bool { value: false });
-    runtime.set_symbol("external.close", Scalar::Bool { value: true });
-
-    for _ in 0..3 {
-        runtime.step().expect("close door step");
-    }
-
-    assert!(flag(&runtime, "Door_2.isClosed"));
-    assert!(!flag(&runtime, "Door_2.isOpen"));
-    assert_eq!(integer(&runtime, "Door_2.nDoorOpenTicks"), 0);
-    assert!(!flag(&runtime, "Door_2.isLastOpen"));
+    assert_door_opens_and_closes(&mut runtime);
 }
 
 #[test]
@@ -313,14 +333,19 @@ fn alarm_camera_actor_and_explosion_state_updates() {
     assert!(!flag(&runtime, "SCamera_7.isDetection"));
     assert!(!flag(&runtime, "SCameraControl_8.isDetection"));
 
+    assert_explosion_and_actor_state(&mut runtime);
+}
+
+/// Triggers explosion and actor death flags and asserts their task state.
+fn assert_explosion_and_actor_state(runtime: &mut MissionFlowRuntime) {
     runtime.set_symbol("external.boom", Scalar::Bool { value: true });
     runtime.step().expect("explosion step");
-    assert!(flag(&runtime, "Terminal_4.isExploded"));
-    assert!(!flag(&runtime, "Terminal_4.isOn"));
-    assert!(flag(&runtime, "Generator_5.isExploded"));
-    assert!(!flag(&runtime, "Generator_5.isOn"));
-    assert!(flag(&runtime, "SCameraControl_8.isExploded"));
-    assert!(flag(&runtime, "GenericTBA_9.isExploded"));
+    assert!(flag(runtime, "Terminal_4.isExploded"));
+    assert!(!flag(runtime, "Terminal_4.isOn"));
+    assert!(flag(runtime, "Generator_5.isExploded"));
+    assert!(!flag(runtime, "Generator_5.isOn"));
+    assert!(flag(runtime, "SCameraControl_8.isExploded"));
+    assert!(flag(runtime, "GenericTBA_9.isExploded"));
 
     runtime
         .set_task_flag("HumanPlayer", 12, "isDead", true)
@@ -332,9 +357,9 @@ fn alarm_camera_actor_and_explosion_state_updates() {
         .set_task_flag("HumanAI", 11, "isDetection", true)
         .expect("AI detection event");
 
-    assert!(flag(&runtime, "HumanPlayer_12.isDead"));
-    assert!(flag(&runtime, "HumanSoldier_13.isDead"));
-    assert!(flag(&runtime, "HumanAI_11.isDetection"));
+    assert!(flag(runtime, "HumanPlayer_12.isDead"));
+    assert!(flag(runtime, "HumanSoldier_13.isDead"));
+    assert!(flag(runtime, "HumanAI_11.isDetection"));
 }
 
 #[test]

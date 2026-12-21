@@ -25,10 +25,10 @@ const MESH_VERTEX_COUNT_OFFSET: usize = 0x64;
 const MESH_GEOMETRY_SIZE_OFFSET: usize = 0x68;
 
 /// Fixed RD3D payload byte length for rigid format 0.
-const RD3D_FORMAT0_SIZE: usize = 48;
+const RD_MODEL_COMPACT_SIZE: usize = 48;
 
 /// Fixed RD3D payload byte length for formats 1 and 3.
-const RD3D_EXTENDED_SIZE: usize = 56;
+const RD_MODEL_EXTENDED_SIZE: usize = 56;
 
 /// Bounds-checked reader for little-endian RD3D count words.
 struct GeometryReader<'a> {
@@ -95,8 +95,8 @@ impl<'a> GeometryCounts<'a> {
         let payload = chunk.payload();
         let base = chunk.payload_offset();
         let expected_len = match format {
-            MefFormat::Format0 => RD3D_FORMAT0_SIZE,
-            MefFormat::Format1 | MefFormat::Format3 => RD3D_EXTENDED_SIZE,
+            MefFormat::FormatCompact => RD_MODEL_COMPACT_SIZE,
+            MefFormat::FormatDefault | MefFormat::FormatExtended => RD_MODEL_EXTENDED_SIZE,
         };
 
         if payload.len() != expected_len {
@@ -110,9 +110,9 @@ impl<'a> GeometryCounts<'a> {
         }
 
         match format {
-            MefFormat::Format0 => parse_rigid_counts(&reader, 4, 8, 12),
-            MefFormat::Format1 => parse_format_one_counts(&reader),
-            MefFormat::Format3 => parse_rigid_counts(&reader, 8, 12, 16),
+            MefFormat::FormatCompact => parse_rigid_counts(&reader, 4, 8, 12),
+            MefFormat::FormatDefault => parse_format_one_counts(&reader),
+            MefFormat::FormatExtended => parse_rigid_counts(&reader, 8, 12, 16),
         }
     }
 }

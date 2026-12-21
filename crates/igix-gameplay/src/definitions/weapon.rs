@@ -42,16 +42,26 @@ impl WeaponDefinitionBindings for DefinitionRuntime {
         self.bind_runtime_call("DefineWeaponType", |runtime, call| {
             let seed = WeaponDefinition::from_seed_call(call)?;
 
-            if !runtime.state_mut().weapon_ids.insert(seed.weapon_id) {
+            if !runtime
+                .state_mut()
+                .core_state
+                .weapon_ids
+                .insert(seed.identity.weapon_id)
+            {
                 return Err(GameplayError::duplicate_binding(
                     &call.script,
                     call.pc,
-                    format!("duplicate weapon id {}", seed.weapon_id),
+                    format!("duplicate weapon id {}", seed.identity.weapon_id),
                 ));
             }
 
-            register_constant(runtime, call, &seed.script_constant, seed.weapon_id)?;
-            runtime.state_mut().weapon_seeds.push(seed);
+            register_constant(
+                runtime,
+                call,
+                &seed.identity.script_constant,
+                seed.identity.weapon_id,
+            )?;
+            runtime.state_mut().core_state.weapon_seeds.push(seed);
 
             Ok(())
         })?;
@@ -75,12 +85,19 @@ fn handle_task_new(
     if kind == TaskType::WeaponConfig {
         let mut weapon = parse_weapon_config_parent(call)?;
         let extras = frame_id
-            .and_then(|id| runtime.state_mut().pending_weapon_extras.remove(&id))
+            .and_then(|id| {
+                runtime
+                    .state_mut()
+                    .core_state
+                    .pending_weapon_extras
+                    .remove(&id)
+            })
             .unwrap_or_default();
 
-        weapon.extras = extras.clone();
+        weapon.presentation.extras = extras.clone();
         runtime
             .state_mut()
+            .core_state
             .weapon_config
             .records
             .push(WeaponConfigRecord { weapon, extras });
@@ -89,6 +106,7 @@ fn handle_task_new(
     {
         runtime
             .state_mut()
+            .core_state
             .pending_weapon_extras
             .entry(parent)
             .or_default()
@@ -129,11 +147,11 @@ fn parse_weapon_config_parent(call: &ScriptCall) -> Result<WeaponDefinition, Gam
 
     weapon.projectile_task_type = reader.task_type("Projectile Task Type")?;
     weapon.weapon_task_type = reader.task_type("Weapon Task Type")?;
-    weapon.selectable_when_empty = reader.bool("Is weapon selectable when empty")?;
-    weapon.seed_script = call.script.clone();
-    weapon.config_script = Some(call.script.clone());
-    weapon.raw_fields = values[3..minimum].to_vec();
-    weapon.trailing = values[minimum..].to_vec();
+    weapon.presentation.selectable_when_empty = reader.bool("Is weapon selectable when empty")?;
+    weapon.presentation.seed_script = call.script.clone();
+    weapon.scripting.config_script = Some(call.script.clone());
+    weapon.scripting.raw_fields = values[3..minimum].to_vec();
+    weapon.scripting.trailing = values[minimum..].to_vec();
 
     Ok(weapon)
 }
@@ -162,10 +180,10 @@ fn validate_trailing_units(
 fn parse_tag_item(kind: TaskType, call: &ScriptCall) -> Result<Option<WeaponExtra>, GameplayError> {
     if !matches!(
         kind,
-        TaskType::TagItemReal32
-            | TaskType::TagItemString16
-            | TaskType::TagItemString256
-            | TaskType::TagItemInt32
+        TaskType::TagItemRealSingle
+            | TaskType::TagItemStringShort
+            | TaskType::TagItemStringLong
+            | TaskType::TagItemIntWord
     ) {
         return Ok(None);
     }
@@ -181,11 +199,11 @@ fn parse_tag_item(kind: TaskType, call: &ScriptCall) -> Result<Option<WeaponExtr
     let mut reader = call.reader(kind.as_str(), 3);
     let name = reader.text("Name")?;
     let extra = match kind {
-        TaskType::TagItemReal32 => WeaponExtra::Real {
+        TaskType::TagItemRealSingle => WeaponExtra::Real {
             name,
             value: reader.float("Value")?,
         },
-        TaskType::TagItemString16 | TaskType::TagItemString256 => WeaponExtra::Text {
+        TaskType::TagItemStringShort | TaskType::TagItemStringLong => WeaponExtra::Text {
             name,
             value: reader.text("Value")?,
         },
@@ -208,15 +226,15 @@ impl WeaponDefinition {
         let mut by_id: HashMap<i32, WeaponDefinition> = seeds
             .iter()
             .cloned()
-            .map(|weapon| (weapon.weapon_id, weapon))
+            .map(|weapon| (weapon.identity.weapon_id, weapon))
             .collect();
         let mut applied = Vec::new();
 
         for mut record in configs {
-            record.weapon.extras = record.extras;
-            record.weapon.config_script = Some(config_script.to_owned());
+            record.weapon.presentation.extras = record.extras;
+            record.weapon.scripting.config_script = Some(config_script.to_owned());
 
-            let id = record.weapon.weapon_id;
+            let id = record.weapon.identity.weapon_id;
             let Some(seed) = by_id.remove(&id) else {
                 return Err(GameplayError::at(
                     GameplayErrorKind::UnknownDefinition,
@@ -226,12 +244,12 @@ impl WeaponDefinition {
                 ));
             };
 
-            record.weapon.seed_script = seed.seed_script;
+            record.weapon.presentation.seed_script = seed.presentation.seed_script;
 
             applied.push(record.weapon);
         }
 
-        applied.sort_by_key(|weapon| weapon.weapon_id);
+        applied.sort_by_key(|weapon| weapon.identity.weapon_id);
 
         Ok(applied)
     }

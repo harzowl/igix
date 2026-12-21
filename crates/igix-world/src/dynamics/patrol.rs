@@ -71,28 +71,32 @@ impl<'a> PatrolLookup<'a> {
         speeds: Option<PatrolSpeeds>,
     ) -> Self {
         let path_indices = mission
+            .model_state
             .patrol_paths
             .iter()
             .map(|path| path.header.raw_task_index)
             .collect();
         let commands = mission
+            .model_state
             .patrol_commands
             .iter()
             .map(|command| (command.header.raw_task_index, command))
             .collect();
         let ai_graph_ids = mission
+            .model_state
             .human_ai
             .iter()
             .map(|record| (record.header.raw_task_index, record.graph_id))
             .collect();
         let graphs = mission
+            .summary_state
             .ai_graphs
             .iter()
             .map(|graph| (graph.task_id(), graph))
             .collect();
 
         Self {
-            tree: TaskTree::build(&mission.raw_tasks),
+            tree: TaskTree::build(&mission.world_state.raw_tasks),
             path_indices,
             commands,
             ai_graph_ids,
@@ -184,7 +188,7 @@ fn build_patrol_behavior(waypoints: Vec<PatrolWaypoint>) -> Option<PatrolBehavio
         let length = distance(start, end);
 
         if length > MIN_LEG_LENGTH {
-            legs.push(PatrolLeg { start, end, speed });
+            legs.push(patrol_leg(start, end, speed));
         }
     }
 
@@ -193,6 +197,11 @@ fn build_patrol_behavior(waypoints: Vec<PatrolWaypoint>) -> Option<PatrolBehavio
     }
 
     Some(PatrolBehavior { legs })
+}
+
+/// Builds one cyclic patrol leg with its authored speed.
+fn patrol_leg(start: RenderPosition, end: RenderPosition, speed: f32) -> PatrolLeg {
+    PatrolLeg { start, end, speed }
 }
 
 /// Returns the Euclidean distance between two render-local positions.

@@ -18,23 +18,24 @@ impl MissionFlowRuntime {
     pub(super) fn refresh_objectives(&mut self) {
         let mut entries = Vec::new();
 
-        for task in &self.tasks {
-            if task.task_type != Some(TaskType::DefineComputerObjective) {
+        for task in &self.execution.tasks {
+            if task.task_state.task_type != Some(TaskType::DefineComputerObjective) {
                 continue;
             }
 
             entries.extend(task.objective_entries());
         }
 
-        self.objectives = entries;
+        self.execution.objectives = entries;
     }
 
     /// Rebuilds status message rows from current tasks.
     pub(super) fn refresh_messages(&mut self) {
         let messages = self
+            .execution
             .tasks
             .iter()
-            .filter(|task| task.task_type == Some(TaskType::StatusMessage))
+            .filter(|task| task.task_state.task_type == Some(TaskType::StatusMessage))
             .map(|task| {
                 let (text, sprite, sound, cutscene, duration_ticks) = match &task.object.behavior {
                     ObjectBehavior::StatusMessage { state } => (
@@ -47,20 +48,31 @@ impl MissionFlowRuntime {
                     _ => (String::new(), String::new(), String::new(), false, 0),
                 };
                 let label = if text.is_empty() {
-                    task.script_name.clone()
+                    task.task_state.script_name.clone()
                 } else {
                     text
                 };
 
                 FlowStatusMessage {
-                    task_id: task.task_id,
+                    task_id: task.task_state.task_id,
                     label,
                     sprite,
                     sound,
                     cutscene_message: cutscene,
-                    sent: task.flags.get("isSendt").copied().unwrap_or(false),
-                    sent_tick: task.integers.get("nTickSendt").copied().unwrap_or(0) as u64,
+                    sent: task
+                        .task_state
+                        .flags
+                        .get("isSendt")
+                        .copied()
+                        .unwrap_or(false),
+                    sent_tick: task
+                        .task_state
+                        .integers
+                        .get("nTickSendt")
+                        .copied()
+                        .unwrap_or(0) as u64,
                     finished_display: task
+                        .task_state
                         .flags
                         .get("isFinishedDisplay")
                         .copied()
@@ -69,37 +81,40 @@ impl MissionFlowRuntime {
                 }
             })
             .filter(|message| {
-                self.message_clear_tick
+                self.execution
+                    .message_clear_tick
                     .is_none_or(|cleared| message.sent_tick > cleared)
             })
             .collect();
 
-        self.messages = messages;
+        self.execution.messages = messages;
     }
 
     /// Rebuilds timer rows from current tasks.
     pub(super) fn refresh_timers(&mut self) {
         let timers = self
+            .execution
             .tasks
             .iter()
-            .filter(|task| task.task_type == Some(TaskType::LevelTimer))
+            .filter(|task| task.task_state.task_type == Some(TaskType::LevelTimer))
             .map(|task| FlowTimer {
-                label: task.script_name.clone(),
-                running: task.flags.get("isRun").copied().unwrap_or(false),
-                ticks: task.integers.get("nTick").copied().unwrap_or(0) as u64,
+                label: task.task_state.script_name.clone(),
+                running: task.task_state.flags.get("isRun").copied().unwrap_or(false),
+                ticks: task.task_state.integers.get("nTick").copied().unwrap_or(0) as u64,
             })
             .collect();
 
-        self.timers = timers;
+        self.execution.timers = timers;
     }
 
     /// Resolves localized status-message character counts for display lifetime.
     pub fn sync_status_message_text_lengths(&mut self, catalog: &crate::MessageCatalog) {
-        for index in 0..self.tasks.len() {
-            let Some(text_key) = self.tasks[index].object.status_message_text_key() else {
+        for index in 0..self.execution.tasks.len() {
+            let Some(text_key) = self.execution.tasks[index].object.status_message_text_key()
+            else {
                 continue;
             };
-            let script_name = self.tasks[index].script_name.clone();
+            let script_name = self.execution.tasks[index].task_state.script_name.clone();
             let label = if text_key.is_empty() {
                 script_name
             } else {
@@ -110,7 +125,7 @@ impl MissionFlowRuntime {
                 |text| text.chars().count(),
             );
 
-            self.tasks[index]
+            self.execution.tasks[index]
                 .object
                 .set_status_message_resolved_chars(resolved_chars);
         }
@@ -121,10 +136,10 @@ impl MissionFlowRuntime {
     pub fn hud(&self) -> FlowHudState {
         FlowHudState {
             outcome: self.outcome,
-            tick: self.tick,
-            objectives: self.objectives.clone(),
-            messages: self.messages.clone(),
-            timers: self.timers.clone(),
+            tick: self.execution.tick,
+            objectives: self.execution.objectives.clone(),
+            messages: self.execution.messages.clone(),
+            timers: self.execution.timers.clone(),
         }
     }
 }

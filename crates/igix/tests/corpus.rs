@@ -47,33 +47,27 @@ fn level1_host_summary_and_texture_archives_match_invariants() {
         .expect("level1 static world");
     let render_scene = RenderSceneData::from_world(&world);
     let render_stats = render_scene.stats();
-    let hud_sprites = render_scene
-        .hud_sprites()
-        .expect("decoded status HUD sprites");
-
-    assert_eq!(hud_sprites.background.texture_descriptor.size.width, 64);
-    assert_eq!(hud_sprites.background.texture_descriptor.size.height, 78);
-    assert_eq!(hud_sprites.fill.texture_descriptor.size.width, 23);
-    assert_eq!(hud_sprites.fill.texture_descriptor.size.height, 70);
-
-    let cursor_image = render_scene
-        .cursor_image()
-        .expect("decoded retail pointer image");
-
-    assert_eq!(cursor_image.texture_descriptor.size.width, 20);
-    assert_eq!(cursor_image.texture_descriptor.size.height, 22);
-    assert_eq!(cursor_image.texture_descriptor.mip_level_count, 1);
-    assert_eq!(cursor_image.data.as_ref().map(Vec::len), Some(20 * 22 * 4));
-    assert!(world.hud.has_health_sprites());
-    assert!(world.cursor.has_pointer_sprite());
-    assert!(world.stats.loaded_model_count > 0);
-    assert!(world.stats.loaded_texture_count > 0);
-    assert!(world.stats.loaded_mesh_section_count > 0);
-    assert_eq!(render_stats.model_placement_count, 943);
-    assert_eq!(render_stats.sky_cloud_layer_count, 2);
-    assert_eq!(render_stats.terrain_texture_count, 18);
-    assert_eq!(render_stats.lightmap_texture_count, 268);
-    assert_eq!(render_stats.warning_count + render_stats.error_count, 0);
+    assert_level1_render_assets(&world, &render_scene);
+    assert!(world.presentation.hud.has_health_sprites());
+    assert!(world.presentation.cursor.has_pointer_sprite());
+    assert!(world.presentation.stats.world_loaded.loaded_model_count > 0);
+    assert!(world.presentation.stats.world_loaded.loaded_texture_count > 0);
+    assert!(
+        world
+            .presentation
+            .stats
+            .world_loaded
+            .loaded_mesh_section_count
+            > 0
+    );
+    assert_eq!(render_stats.render_model.model_placement_count, 943);
+    assert_eq!(render_stats.render_sky.sky_cloud_layer_count, 2);
+    assert_eq!(render_stats.render_terrain.terrain_texture_count, 18);
+    assert_eq!(render_stats.render_core.lightmap_texture_count, 268);
+    assert_eq!(
+        render_stats.render_core.warning_count + render_stats.render_core.error_count,
+        0
+    );
 
     let mut settings = Settings::default();
 
@@ -91,13 +85,39 @@ fn level1_host_summary_and_texture_archives_match_invariants() {
     validate_loop_archive("missions/location0/common/textures/location0.res", 274);
 }
 
+/// Checks decoded HUD and cursor image dimensions for level1 rendering.
+fn assert_level1_render_assets(world: &WorldScene, render_scene: &RenderSceneData) {
+    let hud_sprites = render_scene
+        .hud_sprites()
+        .expect("decoded status HUD sprites");
+
+    assert_eq!(hud_sprites.background.texture_descriptor.size.width, 64);
+    assert_eq!(hud_sprites.background.texture_descriptor.size.height, 78);
+    assert_eq!(hud_sprites.fill.texture_descriptor.size.width, 23);
+    assert_eq!(hud_sprites.fill.texture_descriptor.size.height, 70);
+
+    let cursor_image = render_scene
+        .cursor_image()
+        .expect("decoded retail pointer image");
+
+    assert_eq!(cursor_image.texture_descriptor.size.width, 20);
+    assert_eq!(cursor_image.texture_descriptor.size.height, 22);
+    assert_eq!(cursor_image.texture_descriptor.mip_level_count, 1);
+    assert_eq!(cursor_image.data.as_ref().map(Vec::len), Some(20 * 22 * 4));
+    assert!(world.presentation.cursor.has_pointer_sprite());
+}
+
 /// Checks the required level1 HUD summary fields against loaded world stats.
 fn assert_level1_hud(world: &WorldScene, hud: &str) {
     let assets_line = format!(
         "Assets: models {} | textures {} | mesh sections {}",
-        world.stats.loaded_model_count,
-        world.stats.loaded_texture_count,
-        world.stats.loaded_mesh_section_count
+        world.presentation.stats.world_loaded.loaded_model_count,
+        world.presentation.stats.world_loaded.loaded_texture_count,
+        world
+            .presentation
+            .stats
+            .world_loaded
+            .loaded_mesh_section_count
     );
 
     assert!(hud.contains("Mission: location0/level1"), "{hud}");

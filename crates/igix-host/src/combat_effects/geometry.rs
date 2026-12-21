@@ -158,22 +158,44 @@ pub(crate) fn tracer_ribbon_mesh(
     let side = ribbon_side(direction, camera_forward);
     let half = thickness.max(0.0) * 0.5;
     let normal = side.cross(direction).normalize_or_zero();
-    let positions = vec![
-        (start_vec - side * half).to_array(),
-        (start_vec + side * half).to_array(),
-        (end_vec + side * half).to_array(),
-        (end_vec - side * half).to_array(),
-    ];
+    let positions = ribbon_corner_positions(start_vec, end_vec, side, half);
+    let colours = ribbon_corner_colours(start_colour, end_colour, alpha);
+
+    Some(ribbon_mesh(positions, normal, colours))
+}
+
+/// Builds the four camera-facing corner positions of one tracer ribbon quad.
+fn ribbon_corner_positions(start: Vec3, end: Vec3, side: Vec3, half: f32) -> Vec<Vec3> {
+    vec![
+        start - side * half,
+        start + side * half,
+        end + side * half,
+        end - side * half,
+    ]
+}
+
+/// Builds per-corner start and end tint colours for one tracer ribbon.
+fn ribbon_corner_colours(
+    start_colour: ColorRgb,
+    end_colour: ColorRgb,
+    alpha: f32,
+) -> Vec<EffectTint> {
     let start_tint = EffectTint::from_colour(start_colour, alpha);
     let end_tint = EffectTint::from_colour(end_colour, alpha);
-    let start_rgba = [
-        start_tint.red,
-        start_tint.green,
-        start_tint.blue,
-        start_tint.alpha,
-    ];
-    let end_rgba = [end_tint.red, end_tint.green, end_tint.blue, end_tint.alpha];
-    let colours = vec![start_rgba, start_rgba, end_rgba, end_rgba];
+
+    vec![start_tint, start_tint, end_tint, end_tint]
+}
+
+/// Assembles one quad mesh from tracer ribbon corner attributes.
+fn ribbon_mesh(positions: Vec<Vec3>, normal: Vec3, colours: Vec<EffectTint>) -> Mesh {
+    let positions: Vec<[f32; 3]> = positions
+        .iter()
+        .map(|position| position.to_array())
+        .collect();
+    let colours: Vec<[f32; 4]> = colours
+        .iter()
+        .map(|tint| [tint.red, tint.green, tint.blue, tint.alpha])
+        .collect();
     let normals = vec![normal.to_array(); 4];
     let uv = QuadUvCorners::standard();
     let uvs = vec![
@@ -190,7 +212,7 @@ pub(crate) fn tracer_ribbon_mesh(
     mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, colours);
     mesh.insert_indices(Indices::U32(vec![0, 1, 2, 0, 2, 3]));
 
-    Some(mesh)
+    mesh
 }
 
 /// Picks the perpendicular ribbon side facing the active camera.

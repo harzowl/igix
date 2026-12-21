@@ -245,8 +245,13 @@ pub(crate) fn update_gameplay_hud(
         .and_then(|session| session.player_weapon_hud())
         .map(|weapon| weapon_hud_text(&weapon))
         .unwrap_or_default();
-    let metrics = HealthFillLayout::new(health);
+    update_health_fill(&mut fill, health);
+    update_weapon_hud_text(&mut weapon_text, &weapon_rendered);
+}
 
+/// Applies one clamped health ratio to every health-fill sprite entity.
+fn update_health_fill(fill: &mut Query<HealthFillQuery, With<HealthBarFill>>, health: f32) {
+    let metrics = HealthFillLayout::new(health);
     let target_height = px(metrics.height);
     let target_rect = Rect::new(0.0, metrics.rect_top, HEALTH_FILL_WIDTH, HEALTH_FILL_HEIGHT);
     let target_translation = Val2::px(metrics.translation.x, metrics.translation.y);
@@ -256,7 +261,7 @@ pub(crate) fn update_gameplay_hud(
         Visibility::Inherited
     };
 
-    for mut item in &mut fill {
+    for mut item in &mut *fill {
         if item.node.height != target_height {
             item.node.height = target_height;
         }
@@ -273,10 +278,16 @@ pub(crate) fn update_gameplay_hud(
             *item.visibility = target_visibility;
         }
     }
+}
 
-    for mut text in &mut weapon_text {
+/// Applies formatted weapon and ammunition text to every weapon HUD label.
+fn update_weapon_hud_text(
+    weapon_text: &mut Query<&mut Text, With<WeaponHudText>>,
+    weapon_rendered: &str,
+) {
+    for mut text in &mut *weapon_text {
         if text.0 != weapon_rendered {
-            text.0.clone_from(&weapon_rendered);
+            text.0 = weapon_rendered.to_owned();
         }
     }
 }

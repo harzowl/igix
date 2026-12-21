@@ -3,7 +3,8 @@
 use std::collections::BTreeSet;
 
 use igix_formats_terrain::{
-    BitmapGrid, HeightGrid, TerrainControlTree, TerrainGeometry, TerrainLightmaps,
+    BitmapGrid, HeightGrid, TerrainControlTree, TerrainGeometry, TerrainGeometryBlock,
+    TerrainLightmaps,
 };
 use igix_test_support::{CorpusFiles, corpus_root};
 
@@ -14,6 +15,14 @@ fn level_terrain(level: &str, extension: &str) -> Vec<u8> {
         "missions/location0/{level}/terrain/terrain.{extension}"
     )))
     .expect("read terrain corpus file")
+}
+
+/// Sums one per-block geometry measure across all geometry blocks.
+fn geometry_block_total(
+    geometry: &TerrainGeometry<'_>,
+    measure: impl Fn(&TerrainGeometryBlock<'_>) -> usize,
+) -> usize {
+    geometry.blocks().iter().map(measure).sum()
 }
 
 #[test]
@@ -36,27 +45,15 @@ fn level1_control_tree_and_geometry_match_measured_invariants() {
         .expect("every cell offset points to a block");
     assert_eq!(geometry.blocks().len(), 5_005);
     assert_eq!(
-        geometry
-            .blocks()
-            .iter()
-            .map(|block| block.triangles().len())
-            .sum::<usize>(),
+        geometry_block_total(&geometry, |block| block.triangles().len()),
         55_224
     );
     assert_eq!(
-        geometry
-            .blocks()
-            .iter()
-            .map(|block| block.vertices().len())
-            .sum::<usize>(),
+        geometry_block_total(&geometry, |block| block.vertices().len()),
         61_940
     );
     assert_eq!(
-        geometry
-            .blocks()
-            .iter()
-            .map(|block| block.group_b_count())
-            .sum::<usize>(),
+        geometry_block_total(&geometry, |block| block.group_b_count()),
         38_399
     );
 
@@ -124,6 +121,53 @@ fn level1_lightmap_chunks_match_measured_dimensions() {
     assert_eq!(dimensions, [138, 79, 40, 11]);
 }
 
+/// Validates one location0 terrain family set and returns its level name.
+fn verify_level_terrain(cmd_path: &std::path::Path) -> String {
+    let parent = cmd_path.parent().expect("terrain directory");
+    let level = parent
+        .parent()
+        .expect("level directory")
+        .file_name()
+        .expect("level name")
+        .to_string_lossy()
+        .into_owned();
+
+    let cmd_bytes = std::fs::read(cmd_path).expect("read level geometry");
+    let bit_bytes = std::fs::read(parent.join("terrain.bit")).expect("read bitmap grid");
+    let lmp_bytes = std::fs::read(parent.join("terrain.lmp")).expect("read lightmaps");
+    let geometry =
+        TerrainGeometry::parse(&cmd_bytes).unwrap_or_else(|error| panic!("{level}.cmd: {error}"));
+    let bitmaps =
+        BitmapGrid::parse(&bit_bytes).unwrap_or_else(|error| panic!("{level}.bit: {error}"));
+    let lightmaps =
+        TerrainLightmaps::parse(&lmp_bytes).unwrap_or_else(|error| panic!("{level}.lmp: {error}"));
+
+    assert!(!geometry.blocks().is_empty(), "{level}.cmd");
+    assert_eq!(bitmaps.entries().len(), 256, "{level}.bit");
+    assert!(!lightmaps.chunks().is_empty(), "{level}.lmp");
+
+    let hmp_path = parent.join("terrain.hmp");
+
+    if hmp_path.exists() {
+        let hmp_bytes = std::fs::read(hmp_path).expect("read height grid");
+        let heights =
+            HeightGrid::parse(&hmp_bytes).unwrap_or_else(|error| panic!("{level}.hmp: {error}"));
+
+        assert_eq!(heights.entries().len(), 256, "{level}.hmp");
+    }
+
+    if level != "level14" {
+        let ctr_bytes = std::fs::read(parent.join("terrain.ctr")).expect("read control tree");
+        let tree = TerrainControlTree::parse(&ctr_bytes)
+            .unwrap_or_else(|error| panic!("{level}.ctr: {error}"));
+
+        tree.validate_geometry(&geometry)
+            .unwrap_or_else(|error| panic!("{level}.ctr: {error}"));
+    }
+
+    level
+}
+
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn location0_levels_parse_all_supported_terrain_families() {
@@ -135,49 +179,7 @@ fn location0_levels_parse_all_supported_terrain_families() {
             continue;
         }
 
-        let parent = path.parent().expect("terrain directory");
-        let level = parent
-            .parent()
-            .expect("level directory")
-            .file_name()
-            .expect("level name")
-            .to_string_lossy()
-            .into_owned();
-
-        let cmd_bytes = std::fs::read(path).expect("read level geometry");
-        let bit_bytes = std::fs::read(parent.join("terrain.bit")).expect("read bitmap grid");
-        let lmp_bytes = std::fs::read(parent.join("terrain.lmp")).expect("read lightmaps");
-        let geometry = TerrainGeometry::parse(&cmd_bytes)
-            .unwrap_or_else(|error| panic!("{level}.cmd: {error}"));
-        let bitmaps =
-            BitmapGrid::parse(&bit_bytes).unwrap_or_else(|error| panic!("{level}.bit: {error}"));
-        let lightmaps = TerrainLightmaps::parse(&lmp_bytes)
-            .unwrap_or_else(|error| panic!("{level}.lmp: {error}"));
-
-        assert!(!geometry.blocks().is_empty(), "{level}.cmd");
-        assert_eq!(bitmaps.entries().len(), 256, "{level}.bit");
-        assert!(!lightmaps.chunks().is_empty(), "{level}.lmp");
-
-        let hmp_path = parent.join("terrain.hmp");
-
-        if hmp_path.exists() {
-            let hmp_bytes = std::fs::read(hmp_path).expect("read height grid");
-            let heights = HeightGrid::parse(&hmp_bytes)
-                .unwrap_or_else(|error| panic!("{level}.hmp: {error}"));
-
-            assert_eq!(heights.entries().len(), 256, "{level}.hmp");
-        }
-
-        if level != "level14" {
-            let ctr_bytes = std::fs::read(parent.join("terrain.ctr")).expect("read control tree");
-            let tree = TerrainControlTree::parse(&ctr_bytes)
-                .unwrap_or_else(|error| panic!("{level}.ctr: {error}"));
-
-            tree.validate_geometry(&geometry)
-                .unwrap_or_else(|error| panic!("{level}.ctr: {error}"));
-        }
-
-        levels_seen.insert(level);
+        levels_seen.insert(verify_level_terrain(path));
     }
 
     assert_eq!(levels_seen.len(), 14);
