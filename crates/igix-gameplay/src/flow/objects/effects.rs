@@ -146,15 +146,51 @@ fn require_local_position(
     Ok(object_to_local(position, origin_engine))
 }
 
+/// Task type name and render-local emitter position shared by emitter loaders.
+struct LocalEmitter<'a> {
+    /// Projected task type name used to build missing-field diagnostics.
+    type_name: &'a str,
+
+    /// Render-local emitter position in gameplay metres.
+    position: WorldVector,
+}
+
+/// Field names selecting the seven authored explosion parameters.
+struct ExplosionFieldNames<'a> {
+    /// Task field name holding the explosion radius.
+    radius: &'a str,
+
+    /// Task field name holding the linear falloff radius.
+    falloff_radius: &'a str,
+
+    /// Task field name holding the explosion damage scale.
+    damage_scale: &'a str,
+
+    /// Task field name holding the detonation delay in seconds.
+    delay: &'a str,
+
+    /// Task field name holding the fragment count.
+    fragments: &'a str,
+
+    /// Task field name holding the fireball count.
+    fireballs: &'a str,
+
+    /// Task field name holding the sound definition token.
+    sound: &'a str,
+}
+
 /// Reads the task type name and render-local position shared by emitter tasks.
 fn local_position_and_name(
     record: &GameplayTaskRecord,
     origin_engine: EnginePosition,
-) -> Result<(&str, WorldVector), GameplayError> {
+) -> Result<LocalEmitter<'_>, GameplayError> {
     let type_name = record.type_name.as_str();
     let position = require_local_position(record, type_name, origin_engine)?;
 
-    Ok((type_name, position))
+    Ok(LocalEmitter {
+        type_name,
+        position,
+    })
 }
 
 impl SmokeState {
@@ -163,7 +199,9 @@ impl SmokeState {
         record: &GameplayTaskRecord,
         origin_engine: EnginePosition,
     ) -> Result<Self, GameplayError> {
-        let (type_name, position) = local_position_and_name(record, origin_engine)?;
+        let emitter = local_position_and_name(record, origin_engine)?;
+        let type_name = emitter.type_name;
+        let position = emitter.position;
         let alpha = require_float(record, type_name, "Alpha")?;
         let gamma = require_float(record, type_name, "Gamma")?;
         let particle_count = require_int(record, type_name, "Number of Particles")?;
@@ -266,20 +304,21 @@ impl MineFieldState {
         record: &GameplayTaskRecord,
         origin_engine: EnginePosition,
     ) -> Result<Self, GameplayError> {
-        let (type_name, local_position) = local_position_and_name(record, origin_engine)?;
-        let position = local_position;
+        let placement = local_position_and_name(record, origin_engine)?;
+        let type_name = placement.type_name;
+        let position = placement.position;
         let _explode = require_expression(record, type_name, "Explode")?;
         let spec = explosion_spec_from_fields(
             record,
-            [
-                "Explosion radius (meter)",
-                "Explosion falloff radius (meter)",
-                "Explosion damage scale",
-                "Explosion delay (seconds)",
-                "Explosion fragments",
-                "Explosion fireballs",
-                "Explosion sound",
-            ],
+            ExplosionFieldNames {
+                radius: "Explosion radius (meter)",
+                falloff_radius: "Explosion falloff radius (meter)",
+                damage_scale: "Explosion damage scale",
+                delay: "Explosion delay (seconds)",
+                fragments: "Explosion fragments",
+                fireballs: "Explosion fireballs",
+                sound: "Explosion sound",
+            },
         )?;
         let explode_close_to_task_id = require_int(record, type_name, "Explode close to task ID")?;
         let interval_field = "Explosion delay between explosions (seconds) -1: explode once";
@@ -305,48 +344,39 @@ pub(in crate::flow) fn explosion_spec_from_record(
 ) -> Result<ExplosionSpec, GameplayError> {
     explosion_spec_from_fields(
         record,
-        [
-            "Explosion radius",
-            "Explosion falloff radius",
-            "Explosion damage scale",
-            "Explosion delay",
-            "Explosion fragments",
-            "Explosion fireballs",
-            "Explosion sound",
-        ],
+        ExplosionFieldNames {
+            radius: "Explosion radius",
+            falloff_radius: "Explosion falloff radius",
+            damage_scale: "Explosion damage scale",
+            delay: "Explosion delay",
+            fragments: "Explosion fragments",
+            fireballs: "Explosion fireballs",
+            sound: "Explosion sound",
+        },
     )
 }
 
 /// Parses explosion fields using task-specific radius/falloff/delay names.
 fn explosion_spec_from_fields(
     record: &GameplayTaskRecord,
-    names: [&str; 7],
+    names: ExplosionFieldNames<'_>,
 ) -> Result<ExplosionSpec, GameplayError> {
     let type_name = record.type_name.as_str();
-    let [
-        radius_name,
-        falloff_name,
-        damage_name,
-        delay_name,
-        fragments_name,
-        fireballs_name,
-        sound_name,
-    ] = names;
     let damage_scale = field_float(record, "Damage scale").unwrap_or(1.0);
-    let delay_seconds = require_float(record, type_name, delay_name)?;
-    let radius = require_float(record, type_name, radius_name)?;
-    let falloff_radius = require_float(record, type_name, falloff_name)?;
-    let explosion_damage_scale = require_float(record, type_name, damage_name)?;
-    let fragments = require_int(record, type_name, fragments_name)?;
-    let fireballs = require_int(record, type_name, fireballs_name)?;
-    let sound_name = required_text(record, type_name, sound_name)?;
+    let delay_seconds = require_float(record, type_name, names.delay)?;
+    let radius = require_float(record, type_name, names.radius)?;
+    let falloff_radius = require_float(record, type_name, names.falloff_radius)?;
+    let explosion_damage_scale = require_float(record, type_name, names.damage_scale)?;
+    let fragments = require_int(record, type_name, names.fragments)?;
+    let fireballs = require_int(record, type_name, names.fireballs)?;
+    let sound_name = required_text(record, type_name, names.sound)?;
 
     if radius < 0.0 || falloff_radius < 0.0 || delay_seconds < 0.0 || fragments < 0 || fireballs < 0
     {
         return Err(invalid_field(
             record,
             type_name,
-            radius_name,
+            names.radius,
             "explosion fields cannot be negative",
         ));
     }

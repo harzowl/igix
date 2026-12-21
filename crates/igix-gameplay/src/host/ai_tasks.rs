@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use igix_mission::{MissionData, ObjectPosition, StaticModelKind};
 
-use crate::coords::{mission_origin_engine, raw_to_local};
+use crate::coords::{mission_origin_engine, object_position_raw, raw_to_local};
 use crate::player::WorldVector;
 
 /// Native task family an AI script can activate by task id.
@@ -28,6 +28,15 @@ pub(super) struct AiTaskTarget {
 
     /// Render-local task position in gameplay metres.
     pub(super) position: WorldVector,
+}
+
+/// One mission record's task id and raw position passed to target binding.
+struct TargetBinding {
+    /// Mission task id used as the AI target lookup key.
+    task_id: i32,
+
+    /// Raw authored object position before render-local conversion.
+    position: ObjectPosition,
 }
 
 /// Lookup of activatable mission task ids resolved from loaded mission data.
@@ -55,35 +64,50 @@ fn add_placement_targets(
         &mission.human_players,
         AiTaskKind::Target,
         origin,
-        |record| (record.header.task_id, record.position),
+        |record| TargetBinding {
+            task_id: record.header.task_id,
+            position: record.position,
+        },
     );
     add_target_group(
         targets,
         &mission.buildings,
         AiTaskKind::Target,
         origin,
-        |record| (record.header.task_id, record.position),
+        |record| TargetBinding {
+            task_id: record.header.task_id,
+            position: record.position,
+        },
     );
     add_target_group(
         targets,
         &mission.rigid_objects,
         AiTaskKind::Target,
         origin,
-        |record| (record.header.task_id, record.position),
+        |record| TargetBinding {
+            task_id: record.header.task_id,
+            position: record.position,
+        },
     );
     add_target_group(
         targets,
         &mission.doors,
         AiTaskKind::Target,
         origin,
-        |record| (record.header.task_id, record.position_start),
+        |record| TargetBinding {
+            task_id: record.header.task_id,
+            position: record.position_start,
+        },
     );
     add_target_group(
         targets,
         &mission.fences,
         AiTaskKind::Target,
         origin,
-        |record| (record.header.task_id, record.position),
+        |record| TargetBinding {
+            task_id: record.header.task_id,
+            position: record.position,
+        },
     );
 }
 
@@ -98,30 +122,51 @@ fn add_object_targets(
         &mission.terminals,
         AiTaskKind::Target,
         origin,
-        |record| (record.header.task_id, record.position),
+        |record| TargetBinding {
+            task_id: record.header.task_id,
+            position: record.position,
+        },
     );
     add_target_group(
         targets,
         &mission.explode_objects,
         AiTaskKind::Target,
         origin,
-        |record| (record.header.task_id, record.position),
+        |record| TargetBinding {
+            task_id: record.header.task_id,
+            position: record.position,
+        },
     );
     add_target_group(
         targets,
         &mission.security_cameras,
         AiTaskKind::Target,
         origin,
-        |record| (record.header.task_id, record.holder_position),
+        |record| TargetBinding {
+            task_id: record.header.task_id,
+            position: record.holder_position,
+        },
     );
     add_target_group(
         targets,
         &mission.switches,
         AiTaskKind::Switch,
         origin,
-        |record| (record.header.task_id, record.position),
+        |record| TargetBinding {
+            task_id: record.header.task_id,
+            position: record.position,
+        },
     );
 
+    add_static_model_targets(targets, mission, origin);
+}
+
+/// Adds static-model and stationary-gun task positions to the target map.
+fn add_static_model_targets(
+    targets: &mut AiTaskTargets,
+    mission: &MissionData,
+    origin: igix_core::EnginePosition,
+) {
     for record in &mission.static_models {
         let kind = if record.kind == StaticModelKind::StationaryGun {
             AiTaskKind::StationaryGun
@@ -145,12 +190,12 @@ fn add_target_group<T>(
     records: &[T],
     kind: AiTaskKind,
     origin: igix_core::EnginePosition,
-    fields: impl Fn(&T) -> (i32, ObjectPosition),
+    fields: impl Fn(&T) -> TargetBinding,
 ) {
     for record in records {
-        let (task_id, position) = fields(record);
+        let binding = fields(record);
 
-        add_target(targets, task_id, kind, position, origin);
+        add_target(targets, binding.task_id, kind, binding.position, origin);
     }
 }
 
@@ -166,14 +211,7 @@ fn add_target(
         task_id,
         AiTaskTarget {
             kind,
-            position: raw_to_local(
-                [
-                    f64::from(position.x),
-                    f64::from(position.y),
-                    f64::from(position.z),
-                ],
-                origin,
-            ),
+            position: raw_to_local(object_position_raw(position), origin),
         },
     );
 }

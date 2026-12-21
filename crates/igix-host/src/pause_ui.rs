@@ -1,5 +1,6 @@
 //! Bevy UI overlay for the retail-style in-mission pause menu.
 
+use bevy::ecs::query::{QueryData, QueryFilter};
 use bevy::math::Vec2;
 use bevy::prelude::{
     AlignItems, BackgroundColor, BorderColor, ChildSpawnerCommands, Color, Commands, Component,
@@ -19,37 +20,105 @@ use crate::window::sync_cursor;
 /// Number of selectable row entities allocated for all pause screens.
 const PAUSE_ROW_COUNT: usize = 5;
 
-/// Disjoint filter for header text entities.
-type HeaderFilter = (
-    With<PauseHeader>,
-    Without<PauseRowLabel>,
-    Without<PauseBody>,
-    Without<PauseRoot>,
-);
+/// Selects header text entities that do not belong to another pause UI role.
+#[derive(QueryFilter)]
+pub(crate) struct HeaderFilter {
+    /// Restricts the query to entities marked as the pause header.
+    pub(crate) header: With<PauseHeader>,
 
-/// Disjoint filter for row node visibility entities.
-type RowNodeFilter = (
-    Without<PauseRowLabel>,
-    Without<PauseBody>,
-    Without<PauseHeader>,
-    Without<PauseRoot>,
-);
+    /// Excludes selectable row label text from the header query.
+    pub(crate) without_row_label: Without<PauseRowLabel>,
 
-/// Disjoint filter for row label text entities.
-type RowLabelFilter = (
-    Without<PauseHeader>,
-    Without<PauseBody>,
-    Without<PauseRow>,
-    Without<PauseRoot>,
-);
+    /// Excludes submenu body text from the header query.
+    pub(crate) without_body: Without<PauseBody>,
 
-/// Disjoint filter for submenu body text entities.
-type BodyFilter = (
-    With<PauseBody>,
-    Without<PauseHeader>,
-    Without<PauseRowLabel>,
-    Without<PauseRoot>,
-);
+    /// Excludes the full-screen pause root from the header query.
+    pub(crate) without_root: Without<PauseRoot>,
+}
+
+/// Selects selectable row node entities outside other pause UI roles.
+#[derive(QueryFilter)]
+pub(crate) struct RowNodeFilter {
+    /// Excludes row label text from selectable row node updates.
+    pub(crate) without_row_label: Without<PauseRowLabel>,
+
+    /// Excludes submenu body text from selectable row node updates.
+    pub(crate) without_body: Without<PauseBody>,
+
+    /// Excludes the pause header from selectable row node updates.
+    pub(crate) without_header: Without<PauseHeader>,
+
+    /// Excludes the full-screen pause root from selectable row node updates.
+    pub(crate) without_root: Without<PauseRoot>,
+}
+
+/// Selects row label text entities outside other pause UI roles.
+#[derive(QueryFilter)]
+pub(crate) struct RowLabelFilter {
+    /// Excludes the pause header from row label updates.
+    pub(crate) without_header: Without<PauseHeader>,
+
+    /// Excludes submenu body text from row label updates.
+    pub(crate) without_body: Without<PauseBody>,
+
+    /// Excludes selectable row nodes from row label updates.
+    pub(crate) without_row: Without<PauseRow>,
+
+    /// Excludes the full-screen pause root from row label updates.
+    pub(crate) without_root: Without<PauseRoot>,
+}
+
+/// Selects submenu body text entities outside other pause UI roles.
+#[derive(QueryFilter)]
+pub(crate) struct BodyFilter {
+    /// Restricts the query to entities marked as submenu body text.
+    pub(crate) body: With<PauseBody>,
+
+    /// Excludes the pause header from submenu body updates.
+    pub(crate) without_header: Without<PauseHeader>,
+
+    /// Excludes selectable row label text from submenu body updates.
+    pub(crate) without_row_label: Without<PauseRowLabel>,
+
+    /// Excludes the full-screen pause root from submenu body updates.
+    pub(crate) without_root: Without<PauseRoot>,
+}
+
+/// Mutable selectable row node paired with its menu index.
+#[derive(QueryData)]
+#[query_data(mutable)]
+pub(crate) struct PauseRowNodeQuery {
+    /// Menu row marker carrying the row index used to resolve its caption.
+    pub(crate) row: &'static PauseRow,
+
+    /// Visibility toggled from whether the active screen defines this row.
+    pub(crate) visibility: &'static mut Visibility,
+}
+
+/// Mutable row label text, colour and menu index for one selectable row.
+#[derive(QueryData)]
+#[query_data(mutable)]
+pub(crate) struct PauseRowLabelQuery {
+    /// Row label marker carrying the index that selects its caption.
+    pub(crate) label: &'static PauseRowLabel,
+
+    /// Label text replaced with the caption of the active menu screen.
+    pub(crate) text: &'static mut Text,
+
+    /// Highlight colour toggled for the selected row.
+    pub(crate) colour: &'static mut TextColor,
+}
+
+/// Mutable submenu body text and visibility components.
+#[derive(QueryData)]
+#[query_data(mutable)]
+pub(crate) struct PauseBodyQuery {
+    /// Explanatory body text populated for Sound or Controls screens.
+    pub(crate) text: &'static mut Text,
+
+    /// Visibility shown only while the active screen has body text.
+    pub(crate) visibility: &'static mut Visibility,
+}
 
 /// Pause menu title font size in logical pixels.
 const PAUSE_TITLE_FONT_SIZE_PX: f32 = 30.0;
@@ -71,6 +140,16 @@ pub(crate) struct PauseHeader;
 /// Marker for the expanding double-bordered panel node.
 #[derive(Component, Debug, Clone, Copy)]
 pub(crate) struct PausePanel;
+
+/// Cursor-relative position and menu index for one interactive pause row.
+#[derive(QueryData)]
+pub(crate) struct PauseRowCursorQuery {
+    /// Pointer position relative to the row node used for hover checks.
+    pub(crate) cursor: &'static RelativeCursorPosition,
+
+    /// Menu row marker carrying the row's selection index.
+    pub(crate) row: &'static PauseRow,
+}
 
 /// Marker binding one selectable row node to its menu index.
 #[derive(Component, Debug, Clone, Copy)]
@@ -225,9 +304,9 @@ pub(crate) fn update_pause_ui(
     gameplay: Option<Res<ViewerGameplay>>,
     mut root: Query<&mut Visibility, With<PauseRoot>>,
     mut header: Query<&mut Text, HeaderFilter>,
-    mut row_nodes: Query<(&PauseRow, &mut Visibility), RowNodeFilter>,
-    mut row_labels: Query<(&PauseRowLabel, &mut Text, &mut TextColor), RowLabelFilter>,
-    mut body: Query<(&mut Text, &mut Visibility), BodyFilter>,
+    mut row_nodes: Query<PauseRowNodeQuery, RowNodeFilter>,
+    mut row_labels: Query<PauseRowLabelQuery, RowLabelFilter>,
+    mut body: Query<PauseBodyQuery, BodyFilter>,
     mut panel: Query<&mut UiTransform, With<PausePanel>>,
 ) {
     let _span = tracing::trace_span!("host_pause_ui").entered();
@@ -262,7 +341,7 @@ fn hide_overlay(root: &mut Query<&mut Visibility, With<PauseRoot>>) {
 fn show_overlay(
     root: &mut Query<&mut Visibility, With<PauseRoot>>,
     header: &mut Query<&mut Text, HeaderFilter>,
-    body: &mut Query<(&mut Text, &mut Visibility), BodyFilter>,
+    body: &mut Query<PauseBodyQuery, BodyFilter>,
     view: PauseMenuView,
 ) {
     // Children stay inherited so hiding the root also hides every menu text node.
@@ -280,17 +359,17 @@ fn show_overlay(
         }
     }
 
-    for (mut text, mut visibility) in body {
+    for mut item in body {
         if let Some(lines) = view.body_text() {
-            if *visibility != Visibility::Inherited {
-                *visibility = Visibility::Inherited;
+            if *item.visibility != Visibility::Inherited {
+                *item.visibility = Visibility::Inherited;
             }
 
-            if text.0 != lines {
-                text.0 = lines.to_owned();
+            if item.text.0 != lines {
+                item.text.0 = lines.to_owned();
             }
-        } else if *visibility != Visibility::Hidden {
-            *visibility = Visibility::Hidden;
+        } else if *item.visibility != Visibility::Hidden {
+            *item.visibility = Visibility::Hidden;
         }
     }
 }
@@ -316,38 +395,38 @@ fn update_panel_expansion(expansion: f32, panel: &mut Query<&mut UiTransform, Wi
 fn update_rows(
     pause: &crate::pause::PauseMenuState,
     view: PauseMenuView,
-    nodes: &mut Query<(&PauseRow, &mut Visibility), RowNodeFilter>,
-    labels: &mut Query<(&PauseRowLabel, &mut Text, &mut TextColor), RowLabelFilter>,
+    nodes: &mut Query<PauseRowNodeQuery, RowNodeFilter>,
+    labels: &mut Query<PauseRowLabelQuery, RowLabelFilter>,
 ) {
-    for (row, mut visibility) in nodes {
-        let target = if view.row_label(row.index).is_some() {
+    for mut item in nodes {
+        let target = if view.row_label(item.row.index).is_some() {
             Visibility::Inherited
         } else {
             Visibility::Hidden
         };
 
-        if *visibility != target {
-            *visibility = target;
+        if *item.visibility != target {
+            *item.visibility = target;
         }
     }
 
-    for (label, mut text, mut colour) in labels {
-        let Some(caption) = view.row_label(label.index) else {
+    for mut item in labels {
+        let Some(caption) = view.row_label(item.label.index) else {
             continue;
         };
 
-        if text.0 != caption {
-            text.0 = caption.to_owned();
+        if item.text.0 != caption {
+            item.text.0 = caption.to_owned();
         }
 
-        let target = if label.index == pause.selected() {
+        let target = if item.label.index == pause.selected() {
             Color::srgb(0.92, 1.0, 0.90)
         } else {
             menu_green()
         };
 
-        if colour.0 != target {
-            colour.0 = target;
+        if item.colour.0 != target {
+            item.colour.0 = target;
         }
     }
 }

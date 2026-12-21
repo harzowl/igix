@@ -315,12 +315,24 @@ fn cell_bounds(
     }
 }
 
+/// Render-local centre, half extent and bounds of one terrain cell.
+pub(super) struct CellGeometry {
+    /// Cell centre rebased into render-local metres.
+    pub(super) center_local: RenderPosition,
+
+    /// Cell half-extent in render-local metres.
+    pub(super) half_extent: f32,
+
+    /// Render-local axis-aligned bounds used for visibility culling.
+    pub(super) bounds: crate::geometry::AxisAlignedBounds,
+}
+
 /// Converts one raw cell centre into render-local bounds and half extent.
 fn cell_geometry(
     center_raw: RawPosition,
     level: u8,
     origin_raw: RawPosition,
-) -> Result<(RenderPosition, f32, crate::geometry::AxisAlignedBounds), WorldError> {
+) -> Result<CellGeometry, WorldError> {
     if level > 30 {
         return Err(WorldError::terrain(
             "terrain/terrain.ctr",
@@ -332,11 +344,11 @@ fn cell_geometry(
     let center_local = raw_to_local(center_raw, origin_raw);
     let half_extent = (half_raw / 4096.0) as f32;
 
-    Ok((
+    Ok(CellGeometry {
         center_local,
         half_extent,
-        cell_bounds(center_local, half_extent),
-    ))
+        bounds: cell_bounds(center_local, half_extent),
+    })
 }
 
 /// Rejects non-finite task positions before snapping or sampling.
@@ -351,18 +363,30 @@ pub(super) fn validate_finite_position(
     Err(WorldError::terrain(context, "task position must be finite"))
 }
 
+/// Validated tile maps and material levels copied from mission extraction.
+pub(super) struct ValidatedTables {
+    /// Validated 8x8 tile maps in extraction order.
+    pub(super) tile_maps: Vec<TerrainTileMap>,
+
+    /// Validated 32-level material records in extraction order.
+    pub(super) materials: Vec<TerrainMaterial>,
+}
+
 /// Validates terrain table references shared by material and mesh builders.
 fn validate_tables(
     mission: &MissionData,
     terrain_texture_count: usize,
-) -> Result<(Vec<TerrainTileMap>, Vec<TerrainMaterial>), WorldError> {
+) -> Result<ValidatedTables, WorldError> {
     let tile_maps = mission.terrain.tile_maps.clone();
     let materials = mission.terrain.materials.clone();
 
     validate_material_tables(&tile_maps, &materials)?;
     validate_reachable_tile_maps(mission, &tile_maps, &materials, terrain_texture_count)?;
 
-    Ok((tile_maps, materials))
+    Ok(ValidatedTables {
+        tile_maps,
+        materials,
+    })
 }
 
 /// Validates material level counts, tile-set references and material zero.

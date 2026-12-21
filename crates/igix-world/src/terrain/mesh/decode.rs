@@ -8,8 +8,8 @@ use crate::terrain::materials::sample_material;
 use crate::terrain::source::{GeometryBlockData, GeometryTriangle};
 use crate::terrain::{TerrainCell, heights};
 
-use super::MeshInputs;
 use super::references::resolve_references;
+use super::{CellTriangle, MeshInputs};
 
 /// Lowest scene grid size clamped by the recovered terrain morph formula.
 #[cfg(test)]
@@ -65,7 +65,9 @@ pub(super) fn decode_vertices(
     context: &MeshInputs<'_>,
 ) -> Result<Vec<DecodedVertex>, WorldError> {
     let vertex_count = block.vertices.len();
-    let (base_positions, materials) = decode_positions(cell, block, context);
+    let decoded_positions = decode_positions(cell, block, context);
+    let base_positions = decoded_positions.positions;
+    let materials = decoded_positions.materials;
     let group_a_count = block.group_a_count.min(vertex_count);
     let displacements = sample_height_displacements(cell, context, &base_positions);
     let references = resolve_references(block, group_a_count);
@@ -97,19 +99,31 @@ pub(super) fn decode_vertices(
         .collect())
 }
 
+/// Raw base positions paired with sampled per-vertex material assignments.
+struct DecodedPositions {
+    /// Decoded base vertex positions in raw world units.
+    positions: Vec<RawPosition>,
+
+    /// Material index selected at each decoded vertex.
+    materials: Vec<i32>,
+}
+
 /// Decodes raw base positions and samples per-vertex material assignments.
 fn decode_positions(
     cell: &TerrainCell,
     block: &GeometryBlockData,
     context: &MeshInputs<'_>,
-) -> (Vec<RawPosition>, Vec<i32>) {
+) -> DecodedPositions {
     let positions = decode_raw_positions(cell, block);
     let materials = positions
         .iter()
         .map(|raw| sample_material(context.setup, context.bitmaps, raw.x, raw.y))
         .collect();
 
-    (positions, materials)
+    DecodedPositions {
+        positions,
+        materials,
+    }
 }
 
 /// Decodes raw base vertex positions for one terrain cell geometry block.
@@ -132,11 +146,11 @@ pub(super) fn decode_raw_positions_at(
     let mut positions = Vec::with_capacity(packed.len());
 
     for vertex in packed {
-        let (x, y) = rotate_raw_xy(f64::from(vertex.x), f64::from(vertex.y), orientation);
+        let rotated = rotate_raw_xy(f64::from(vertex.x), f64::from(vertex.y), orientation);
 
         positions.push(RawPosition {
-            x: center_raw.x + x * scale,
-            y: center_raw.y + y * scale,
+            x: center_raw.x + rotated.x * scale,
+            y: center_raw.y + rotated.y * scale,
             z: center_raw.z + f64::from(vertex.z) * scale,
         });
     }
@@ -347,8 +361,17 @@ pub(super) fn morph_weight(
     ((max_abs * unit - offset) * factor).clamp(0.0, 1.0)
 }
 
+/// Rotated packed raw X/Y delta coordinates.
+struct RotatedCoordinates {
+    /// Rotated raw X delta.
+    x: f64,
+
+    /// Rotated raw Y delta.
+    y: f64,
+}
+
 /// Rotates packed raw X/Y deltas by the recovered three-bit orientation flags.
-fn rotate_raw_xy(mut x: f64, mut y: f64, flags: u8) -> (f64, f64) {
+fn rotate_raw_xy(mut x: f64, mut y: f64, flags: u8) -> RotatedCoordinates {
     if (flags & 4) != 0 {
         x = -x;
     }
@@ -370,7 +393,7 @@ fn rotate_raw_xy(mut x: f64, mut y: f64, flags: u8) -> (f64, f64) {
         x = temporary;
     }
 
-    (x, y)
+    RotatedCoordinates { x, y }
 }
 
 /// Accumulates raw face normals over valid triangle words.
@@ -378,13 +401,16 @@ fn accumulate_normals(positions: &[RawPosition], triangles: &[GeometryTriangle])
     let mut normals = vec![RawNormal::default(); positions.len()];
 
     for triangle in triangles {
-        let indices = [
-            usize::from(triangle.first),
-            usize::from(triangle.second),
-            usize::from(triangle.third),
-        ];
+        let indices = CellTriangle {
+            first: usize::from(triangle.first),
+            second: usize::from(triangle.second),
+            third: usize::from(triangle.third),
+        };
 
-        if indices.iter().any(|index| *index >= positions.len()) {
+        if [indices.first, indices.second, indices.third]
+            .iter()
+            .any(|index| *index >= positions.len())
+        {
             continue;
         }
 
@@ -395,10 +421,14 @@ fn accumulate_normals(positions: &[RawPosition], triangles: &[GeometryTriangle])
 }
 
 /// Adds one triangle cross product to its three vertex normals.
-fn add_triangle_normal(positions: &[RawPosition], indices: [usize; 3], normals: &mut [RawNormal]) {
-    let first = positions[indices[0]];
-    let second = positions[indices[1]];
-    let third = positions[indices[2]];
+fn add_triangle_normal(
+    positions: &[RawPosition],
+    indices: CellTriangle,
+    normals: &mut [RawNormal],
+) {
+    let first = positions[indices.first];
+    let second = positions[indices.second];
+    let third = positions[indices.third];
     let edge_one = subtract(second, first);
     let edge_two = subtract(third, first);
     let mut normal = RawNormal {
@@ -413,7 +443,7 @@ fn add_triangle_normal(positions: &[RawPosition], indices: [usize; 3], normals: 
         normal.z = -normal.z;
     }
 
-    for index in indices {
+    for index in [indices.first, indices.second, indices.third] {
         normals[index].x += normal.x;
         normals[index].y += normal.y;
         normals[index].z += normal.z;

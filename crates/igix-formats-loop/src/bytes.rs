@@ -48,6 +48,15 @@ pub(crate) fn check_header(
     Ok(())
 }
 
+/// Borrowed top-level pixels and remaining bytes of one fixed-header texture.
+pub(crate) struct SplitPixels<'a> {
+    /// Top-level pixel bytes declared by the texture dimensions and format.
+    pub(crate) pixels: &'a [u8],
+
+    /// Bytes following the top-level pixels, possibly carrying mips or trailing data.
+    pub(crate) remainder: &'a [u8],
+}
+
 /// Splits a fixed-header texture into top-level pixels and remaining bytes.
 pub(crate) fn split_pixels(
     bytes: &[u8],
@@ -55,7 +64,7 @@ pub(crate) fn split_pixels(
     width: u16,
     height: u16,
     format: TextureFormat,
-) -> Result<(&[u8], &[u8]), LoopError> {
+) -> Result<SplitPixels<'_>, LoopError> {
     let pixel_count = usize::from(width) * usize::from(height);
     let pixel_bytes = pixel_count
         .checked_mul(usize::from(format.bytes_per_texel()))
@@ -65,5 +74,8 @@ pub(crate) fn split_pixels(
         .filter(|end| *end <= bytes.len())
         .ok_or_else(|| LoopError::invalid_payload_size(header_size))?;
 
-    Ok((&bytes[header_size..pixel_end], &bytes[pixel_end..]))
+    Ok(SplitPixels {
+        pixels: &bytes[header_size..pixel_end],
+        remainder: &bytes[pixel_end..],
+    })
 }

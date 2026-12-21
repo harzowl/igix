@@ -50,6 +50,16 @@ impl AiNodeCriteria {
     }
 }
 
+/// Selected nearest graph node and its raw radius-adjusted score.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AiGraphNearestNode {
+    /// Dense node identifier chosen by the search.
+    pub node_id: i32,
+
+    /// Raw radius-adjusted distance score used for comparison.
+    pub score: f64,
+}
+
 /// Position in raw graph coordinates with f64 precision.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AiGraphPoint {
@@ -233,8 +243,12 @@ impl AiGraphRecord {
 
     /// Finds the closest non-view node using the retail radius-adjusted score.
     #[must_use]
-    pub fn nearest_node(&self, world_raw: AiGraphPoint, include_view: bool) -> Option<(i32, f64)> {
-        let mut best: Option<(i32, f64)> = None;
+    pub fn nearest_node(
+        &self,
+        world_raw: AiGraphPoint,
+        include_view: bool,
+    ) -> Option<AiGraphNearestNode> {
+        let mut best: Option<AiGraphNearestNode> = None;
 
         for node in self.nodes() {
             if !include_view && node.criteria.view {
@@ -244,8 +258,11 @@ impl AiGraphRecord {
             let position = self.node_raw(node);
             let score = position.distance(world_raw) - f64::from(node.radius) * RAW_UNITS_PER_METRE;
 
-            if best.is_none_or(|(_, previous)| score < previous) {
-                best = Some((node.id, score));
+            if best.is_none_or(|previous| score < previous.score) {
+                best = Some(AiGraphNearestNode {
+                    node_id: node.id,
+                    score,
+                });
             }
         }
 

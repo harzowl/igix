@@ -22,18 +22,34 @@ pub struct TerrainDiscardPlacement {
     pub center_raw: RawPosition,
 }
 
+/// Raw horizontal footprint bounds of one snapped discard square.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct DiscardHorizontalBounds {
+    /// Minimum raw X coordinate covered by the discard square.
+    pub(crate) min_x: f64,
+
+    /// Maximum raw X coordinate covered by the discard square.
+    pub(crate) max_x: f64,
+
+    /// Minimum raw Y coordinate covered by the discard square.
+    pub(crate) min_y: f64,
+
+    /// Maximum raw Y coordinate covered by the discard square.
+    pub(crate) max_y: f64,
+}
+
 impl TerrainDiscardPlacement {
-    /// Returns horizontal raw bounds `(min_x, max_x, min_y, max_y)`.
-    pub(crate) fn horizontal_bounds(&self) -> (f64, f64, f64, f64) {
+    /// Returns horizontal raw bounds of this discard cell.
+    pub(crate) fn horizontal_bounds(&self) -> DiscardHorizontalBounds {
         let half = (1_u64 << (30 - u32::from(self.level))) as f64;
         let size = half * 2.0;
 
-        (
-            self.origin_raw.x,
-            self.origin_raw.x + size,
-            self.origin_raw.y,
-            self.origin_raw.y + size,
-        )
+        DiscardHorizontalBounds {
+            min_x: self.origin_raw.x,
+            max_x: self.origin_raw.x + size,
+            min_y: self.origin_raw.y,
+            max_y: self.origin_raw.y + size,
+        }
     }
 }
 
@@ -47,14 +63,13 @@ pub(crate) fn build_discards(
         let level = validate_level(task)?;
         super::validate_finite_position(task.position, "terrain/discard")?;
 
-        let (origin_raw, center_raw) =
-            snap_and_center(task.position.x, task.position.y, task.position.z, level);
+        let snapped = snap_and_center(task.position.x, task.position.y, task.position.z, level);
 
         discards.push(TerrainDiscardPlacement {
             task_index,
             level,
-            origin_raw,
-            center_raw,
+            origin_raw: snapped.origin_raw,
+            center_raw: snapped.center_raw,
         });
     }
 
@@ -108,21 +123,20 @@ mod tests {
     #[test]
     fn discard_snaps_to_centered_level_cell_bounds() {
         let task = task(23_513_444.0, -54_958_376.0, 0.0, 15);
-        let (origin, center) =
-            snap_and_center(task.position.x, task.position.y, task.position.z, 15);
+        let snapped = snap_and_center(task.position.x, task.position.y, task.position.z, 15);
         let placement = TerrainDiscardPlacement {
             task_index: 0,
             level: 15,
-            origin_raw: origin,
-            center_raw: center,
+            origin_raw: snapped.origin_raw,
+            center_raw: snapped.center_raw,
         };
         let bounds = placement.horizontal_bounds();
 
-        assert_eq!(origin.x, 23_461_888.0);
-        assert_eq!(origin.y, -54_984_704.0);
-        assert_eq!(center.x, origin.x + 32_768.0);
-        assert_eq!(center.y, origin.y + 32_768.0);
-        assert_eq!(bounds.1 - bounds.0, 65_536.0);
-        assert_eq!(bounds.3 - bounds.2, 65_536.0);
+        assert_eq!(snapped.origin_raw.x, 23_461_888.0);
+        assert_eq!(snapped.origin_raw.y, -54_984_704.0);
+        assert_eq!(snapped.center_raw.x, snapped.origin_raw.x + 32_768.0);
+        assert_eq!(snapped.center_raw.y, snapped.origin_raw.y + 32_768.0);
+        assert_eq!(bounds.max_x - bounds.min_x, 65_536.0);
+        assert_eq!(bounds.max_y - bounds.min_y, 65_536.0);
     }
 }

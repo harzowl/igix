@@ -1,6 +1,7 @@
 //! Retail bottom-left health silhouette and bottom-right weapon HUD.
 
 use crate::runtime::startup::hud_text_shadow;
+use bevy::ecs::query::{QueryData, QueryFilter};
 use bevy::image::Image;
 use bevy::math::{Rect, Vec2};
 use bevy::prelude::{
@@ -51,6 +52,33 @@ const WEAPON_HUD_FONT_SIZE_PX: f32 = 22.0;
 /// Marker for the bottom-right active weapon and ammo text.
 #[derive(Component, Debug, Clone, Copy)]
 pub(crate) struct WeaponHudText;
+
+/// Selects the gameplay HUD root while excluding the cropped health fill sprite.
+#[derive(QueryFilter)]
+pub(crate) struct GameplayHudRootFilter {
+    /// Restricts updates to entities carrying the HUD root marker.
+    pub(crate) root: With<GameplayHudRoot>,
+
+    /// Keeps the health fill sprite out of root visibility updates.
+    pub(crate) without_fill: Without<HealthBarFill>,
+}
+
+/// Mutable health fill components driven by the clamped player health ratio.
+#[derive(QueryData)]
+#[query_data(mutable)]
+pub(crate) struct HealthFillQuery {
+    /// Cropped fill node sized from the clamped health fraction.
+    pub(crate) node: &'static mut Node,
+
+    /// Fill sprite image and source crop rectangle.
+    pub(crate) image: &'static mut ImageNode,
+
+    /// Fill sprite translation relative to the fixed health anchor.
+    pub(crate) transform: &'static mut UiTransform,
+
+    /// Visibility hidden when player health reaches zero.
+    pub(crate) visibility: &'static mut Visibility,
+}
 
 /// Marker for the cropped orange striped health figure image node.
 #[derive(Component, Debug, Clone, Copy)]
@@ -199,11 +227,8 @@ fn spawn_health_fill(
 /// Updates the cropped health silhouette from the active player health ratio.
 pub(crate) fn update_gameplay_hud(
     gameplay: Option<Res<ViewerGameplay>>,
-    mut root: Query<&mut Visibility, (With<GameplayHudRoot>, Without<HealthBarFill>)>,
-    mut fill: Query<
-        (&mut Node, &mut ImageNode, &mut UiTransform, &mut Visibility),
-        With<HealthBarFill>,
-    >,
+    mut root: Query<&mut Visibility, GameplayHudRootFilter>,
+    mut fill: Query<HealthFillQuery, With<HealthBarFill>>,
     mut weapon_text: Query<&mut Text, With<WeaponHudText>>,
 ) {
     let _span = tracing::trace_span!("host_gameplay_hud").entered();
@@ -229,21 +254,21 @@ pub(crate) fn update_gameplay_hud(
         Visibility::Inherited
     };
 
-    for (mut node, mut image, mut transform, mut visibility) in &mut fill {
-        if node.height != target_height {
-            node.height = target_height;
+    for mut item in &mut fill {
+        if item.node.height != target_height {
+            item.node.height = target_height;
         }
 
-        if image.rect != Some(target_rect) {
-            image.rect = Some(target_rect);
+        if item.image.rect != Some(target_rect) {
+            item.image.rect = Some(target_rect);
         }
 
-        if transform.translation != target_translation {
-            transform.translation = target_translation;
+        if item.transform.translation != target_translation {
+            item.transform.translation = target_translation;
         }
 
-        if *visibility != target_visibility {
-            *visibility = target_visibility;
+        if *item.visibility != target_visibility {
+            *item.visibility = target_visibility;
         }
     }
 
@@ -256,7 +281,7 @@ pub(crate) fn update_gameplay_hud(
 
 /// Hides the gameplay HUD while a scripted cutscene owns the viewport.
 fn sync_hud_root_visibility(
-    root: &mut Query<&mut Visibility, (With<GameplayHudRoot>, Without<HealthBarFill>)>,
+    root: &mut Query<&mut Visibility, GameplayHudRootFilter>,
     session: Option<&igix_gameplay::GameplaySession>,
 ) {
     let target = if session.is_some_and(|session| session.cutscene_active()) {

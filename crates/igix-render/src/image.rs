@@ -24,7 +24,7 @@ pub(crate) fn texture_to_image_with_max_mip_levels(
     texture: &SceneTexture,
     max_mip_levels: u32,
 ) -> Image {
-    let (data, mip_levels) = build_mip_chain(
+    let mip_chain = build_mip_chain(
         &texture.pixels,
         texture.width,
         texture.height,
@@ -43,8 +43,8 @@ pub(crate) fn texture_to_image_with_max_mip_levels(
     );
 
     image.data_order = TextureDataOrder::LayerMajor;
-    image.texture_descriptor.mip_level_count = mip_levels;
-    image.data = Some(data);
+    image.texture_descriptor.mip_level_count = mip_chain.level_count;
+    image.data = Some(mip_chain.bytes);
     image.sampler = ImageSampler::Descriptor(sampler_descriptor(texture.sampler));
 
     image
@@ -94,8 +94,17 @@ fn filter_mode(mode: TextureFilterMode) -> ImageFilterMode {
     }
 }
 
+/// Encoded RGBA8 mip levels and the number of levels produced.
+struct MipChain {
+    /// Tightly packed level bytes in upload order starting at full resolution.
+    bytes: Vec<u8>,
+
+    /// Number of levels included, capped by the requested maximum.
+    level_count: u32,
+}
+
 /// Builds up to `max_levels` mip levels and returns bytes plus level count.
-fn build_mip_chain(pixels: &[Rgba8], width: u32, height: u32, max_levels: u32) -> (Vec<u8>, u32) {
+fn build_mip_chain(pixels: &[Rgba8], width: u32, height: u32, max_levels: u32) -> MipChain {
     let mut encoded = encode_level(pixels);
     let mut levels = 1_u32;
     let mut current = pixels.to_vec();
@@ -120,7 +129,10 @@ fn build_mip_chain(pixels: &[Rgba8], width: u32, height: u32, max_levels: u32) -
         levels += 1;
     }
 
-    (encoded, levels)
+    MipChain {
+        bytes: encoded,
+        level_count: levels,
+    }
 }
 
 /// Encodes one RGBA mip level into tightly packed unorm bytes.

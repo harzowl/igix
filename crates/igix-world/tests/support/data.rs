@@ -3,6 +3,7 @@
 use std::fs;
 
 use igix_assets::DataRoot;
+use igix_test_support::fixtures::FixtureFile;
 use tempfile::TempDir;
 
 pub const MODEL_PATH: &str = igix_test_support::fixtures::MODEL_PATH;
@@ -12,17 +13,17 @@ pub const COMMON_TEXTURE_PATH: &str = igix_test_support::fixtures::COMMON_TEXTUR
 pub const SKY_TEXTURE_PATH: &str = igix_test_support::fixtures::SKY_TEXTURE_PATH;
 
 /// Replaces one synthetic fixture file by logical path.
-pub fn replace_file(files: &mut Vec<(String, Vec<u8>)>, path: &str, bytes: Vec<u8>) {
+pub fn replace_file(files: &mut Vec<FixtureFile>, path: &str, bytes: Vec<u8>) {
     igix_test_support::fixtures::replace_file(files, path, bytes);
 }
 
 /// Removes one synthetic fixture file by logical path.
-pub fn remove_file(files: &mut Vec<(String, Vec<u8>)>, path: &str) {
+pub fn remove_file(files: &mut Vec<FixtureFile>, path: &str) {
     igix_test_support::fixtures::remove_file(files, path);
 }
 
 /// Returns the shared synthetic fixture file map.
-pub fn default_files() -> Vec<(String, Vec<u8>)> {
+pub fn default_files() -> Vec<FixtureFile> {
     igix_test_support::fixtures::synthetic_world_files()
 }
 
@@ -32,18 +33,18 @@ pub fn skinned_empty_model_bytes() -> Vec<u8> {
 }
 
 /// Writes synthetic files below a temporary root and opens it as a data root.
-pub fn write_case(files: &[(String, Vec<u8>)]) -> (TempDir, DataRoot) {
+pub fn write_case(files: &[FixtureFile]) -> (TempDir, DataRoot) {
     let temp = TempDir::new().expect("create temp directory");
     let base = temp.path().join("root");
 
-    for (relative, bytes) in files {
-        let target = base.join(relative);
+    for file in files {
+        let target = base.join(&file.path);
 
         if let Some(parent) = target.parent() {
             fs::create_dir_all(parent).expect("create fixture parent");
         }
 
-        fs::write(target, bytes).expect("write fixture file");
+        fs::write(target, &file.bytes).expect("write fixture file");
     }
 
     fs::create_dir_all(base.join("missions")).expect("ensure missions directory");

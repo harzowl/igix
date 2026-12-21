@@ -101,7 +101,13 @@ impl ObjectPresentation {
                 flags.get("isDestroyed").copied().unwrap_or(false),
                 flags.get("isOn").copied().unwrap_or(false),
                 flags.get("isPressed").copied().unwrap_or(false),
-                [on, on_pressed, off, off_pressed, destroyed],
+                &SwitchModels {
+                    off,
+                    off_pressed,
+                    on,
+                    on_pressed,
+                    destroyed,
+                },
             ),
             Self::Terminal { intact, destroyed } => select_pair(
                 flags.get("isExploded").copied().unwrap_or(false),
@@ -117,24 +123,42 @@ impl ObjectPresentation {
     }
 }
 
+/// Named switch model variants passed to state-based selection.
+struct SwitchModels<'a> {
+    /// Model used while the switch is released and off.
+    off: &'a String,
+
+    /// Model used while the switch is pressed and off.
+    off_pressed: &'a String,
+
+    /// Model used while the switch is released and on.
+    on: &'a String,
+
+    /// Model used while the switch is pressed and on.
+    on_pressed: &'a String,
+
+    /// Model used after the switch has been destroyed.
+    destroyed: &'a String,
+}
+
 /// Selects the switch model for destroyed, on/off and pressed combinations.
 fn select_switch_model(
     destroyed: bool,
     on: bool,
     pressed: bool,
-    models: [&String; 5],
+    models: &SwitchModels<'_>,
 ) -> Option<String> {
     if destroyed {
-        return usable_model(models[4]);
+        return usable_model(models.destroyed);
     }
 
     let (primary, same_state) = match (on, pressed) {
-        (true, true) => (models[1], models[0]),
-        (true, false) => (models[0], models[0]),
-        (false, true) => (models[3], models[2]),
-        (false, false) => (models[2], models[2]),
+        (true, true) => (models.on_pressed, models.on),
+        (true, false) => (models.on, models.on),
+        (false, true) => (models.off_pressed, models.off),
+        (false, false) => (models.off, models.off),
     };
-    let alternate = if on { models[2] } else { models[0] };
+    let alternate = if on { models.off } else { models.on };
 
     usable_model(primary)
         .or_else(|| usable_model(same_state))

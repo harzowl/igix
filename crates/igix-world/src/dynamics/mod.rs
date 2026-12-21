@@ -370,8 +370,18 @@ impl SceneDynamics {
     }
 }
 
+/// Normalized horizontal forward axes extracted from an initial transform.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct ForwardAxes {
+    /// Unit forward component along engine X.
+    pub(super) x: f32,
+
+    /// Unit forward component along engine Z.
+    pub(super) z: f32,
+}
+
 /// Rotates local +X by an initial transform into normalized XZ forward axes.
-pub(super) fn forward_axes(initial: SceneTransform) -> Option<(f32, f32)> {
+pub(super) fn forward_axes(initial: SceneTransform) -> Option<ForwardAxes> {
     let forward = initial
         .rotation
         .rotate_direction(SceneDirection::horizontal(1.0, 0.0));
@@ -381,5 +391,8 @@ pub(super) fn forward_axes(initial: SceneTransform) -> Option<(f32, f32)> {
         return None;
     }
 
-    Some((forward.x / length, forward.z / length))
+    Some(ForwardAxes {
+        x: forward.x / length,
+        z: forward.z / length,
+    })
 }

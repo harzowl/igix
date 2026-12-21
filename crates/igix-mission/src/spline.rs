@@ -39,14 +39,56 @@ pub fn clamped_segment_samples(
     areas.min(matrices).clamp(1, budget)
 }
 
-/// Converts one authored object position into raw coordinate components.
+/// Raw z-up spline position in project coordinate units.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SplinePoint {
+    /// X coordinate in raw project units.
+    pub x: f64,
+
+    /// Y coordinate in raw project units.
+    pub y: f64,
+
+    /// Z coordinate in raw project units.
+    pub z: f64,
+}
+
+/// Raw displacement between two spline positions in project coordinate units.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SplineChord {
+    /// X displacement from segment start to end.
+    pub x: f64,
+
+    /// Y displacement from segment start to end.
+    pub y: f64,
+
+    /// Z displacement from segment start to end.
+    pub z: f64,
+}
+
+/// Resolved endpoints, displacement and length of one spline segment.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SplineSegmentChord {
+    /// Position of the previous waypoint in raw project units.
+    pub start: SplinePoint,
+
+    /// Position of the current waypoint in raw project units.
+    pub end: SplinePoint,
+
+    /// Displacement vector from start to end in raw project units.
+    pub chord: SplineChord,
+
+    /// Euclidean chord length in raw project units.
+    pub chord_length: f64,
+}
+
+/// Converts one authored object position into a raw spline point.
 #[must_use]
-pub fn object_position_point(position: ObjectPosition) -> [f64; 3] {
-    [
-        f64::from(position.x),
-        f64::from(position.y),
-        f64::from(position.z),
-    ]
+pub fn object_position_point(position: ObjectPosition) -> SplinePoint {
+    let x = f64::from(position.x);
+    let y = f64::from(position.y);
+    let z = f64::from(position.z);
+
+    SplinePoint { x, y, z }
 }
 
 /// Resolves two waypoint positions into endpoints, chord vector and chord length.
@@ -54,16 +96,20 @@ pub fn object_position_point(position: ObjectPosition) -> [f64; 3] {
 pub fn spline_segment_chord(
     previous: &SplineObjWaypointRecord,
     current: &SplineObjWaypointRecord,
-) -> ([f64; 3], [f64; 3], [f64; 3], f64) {
+) -> SplineSegmentChord {
     let start = object_position_point(previous.position);
     let end = object_position_point(current.position);
-    let mut chord = [0.0; 3];
+    let chord = SplineChord {
+        x: end.x - start.x,
+        y: end.y - start.y,
+        z: end.z - start.z,
+    };
+    let chord_length = (chord.x * chord.x + chord.y * chord.y + chord.z * chord.z).sqrt();
 
-    for axis in 0..3 {
-        chord[axis] = end[axis] - start[axis];
+    SplineSegmentChord {
+        start,
+        end,
+        chord,
+        chord_length,
     }
-
-    let chord_length = chord.iter().map(|value| value * value).sum::<f64>().sqrt();
-
-    (start, end, chord, chord_length)
 }

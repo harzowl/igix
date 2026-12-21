@@ -289,40 +289,50 @@ fn register_game_options(runtime: &mut DefinitionRuntime) -> Result<(), Bootstra
 /// Registers sound option commands.
 pub(crate) fn register_sound(runtime: &mut DefinitionRuntime) -> Result<(), BootstrapError> {
     bind_runtime_value(runtime, "GOSoundSpeech", |runtime, call| {
-        let (enabled, volume) = sound_pair(call, "GOSoundSpeech")?;
+        let setting = sound_pair(call, "GOSoundSpeech")?;
 
         update_last(runtime, call, |profile| {
-            profile.speech_enabled = enabled;
-            profile.speech_volume = volume;
+            profile.speech_enabled = setting.enabled;
+            profile.speech_volume = setting.volume;
         })?;
 
         Ok(config_result())
     })?;
     bind_runtime_value(runtime, "GOSoundMusic", |runtime, call| {
-        let (enabled, volume) = sound_pair(call, "GOSoundMusic")?;
+        let setting = sound_pair(call, "GOSoundMusic")?;
 
         update_last(runtime, call, |profile| {
-            profile.music_enabled = enabled;
-            profile.music_volume = volume;
+            profile.music_enabled = setting.enabled;
+            profile.music_volume = setting.volume;
         })?;
 
         Ok(config_result())
     })?;
 
     bind_runtime_value(runtime, "GOSoundFX", |runtime, call| {
-        let (enabled, volume) = sound_pair(call, "GOSoundFX")?;
+        let setting = sound_pair(call, "GOSoundFX")?;
 
         update_last(runtime, call, |profile| {
-            profile.fx_enabled = enabled;
-            profile.fx_volume = volume;
+            profile.fx_enabled = setting.enabled;
+            profile.fx_volume = setting.volume;
         })?;
 
         Ok(config_result())
     })
 }
 
+/// One parsed sound option enable flag and volume pair from a config callback.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct SoundSetting {
+    /// Whether the authored sound channel is enabled.
+    enabled: bool,
+
+    /// Channel volume multiplier parsed from the callback's second argument.
+    volume: f32,
+}
+
 /// Parses one sound enable flag and volume pair from a config callback.
-fn sound_pair(call: &ScriptCall, callback: &str) -> Result<(bool, f32), GameplayError> {
+fn sound_pair(call: &ScriptCall, callback: &str) -> Result<SoundSetting, GameplayError> {
     let enabled = arg_bool(
         call.values(),
         0,
@@ -338,7 +348,7 @@ fn sound_pair(call: &ScriptCall, callback: &str) -> Result<(bool, f32), Gameplay
         &format!("{callback}.volume"),
     )?;
 
-    Ok((enabled, volume))
+    Ok(SoundSetting { enabled, volume })
 }
 
 /// Builds the recovered zero result returned by configuration commands.

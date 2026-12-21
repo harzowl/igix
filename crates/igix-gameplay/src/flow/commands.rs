@@ -8,6 +8,16 @@ use crate::error::GameplayError;
 use super::objects::register_criteria_constants;
 use super::runtime::MissionFlowRuntime;
 
+/// One registered movie-subtitle font slot and resource path.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct SubtitleFont {
+    /// Font slot index authored in `MovieSubtitle_RegisterFont`.
+    pub(crate) slot: i32,
+
+    /// Font resource path supplied for that slot.
+    pub(crate) path: String,
+}
+
 /// One registered movie-subtitle text descriptor argument list.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct SubtitleText {
@@ -52,7 +62,7 @@ pub(crate) struct FlowScriptState {
     pub(crate) clear_messages_serial: u64,
 
     /// Registered subtitle font slot/path pairs.
-    pub(crate) subtitle_fonts: Vec<(i32, String)>,
+    pub(crate) subtitle_fonts: Vec<SubtitleFont>,
 
     /// Registered movie-subtitle text descriptors.
     pub(crate) subtitle_texts: Vec<SubtitleText>,
@@ -172,7 +182,10 @@ fn register_ui_commands(
         let slot = integer_arg(args, 0) as i32;
         let path = text_arg(args, 1);
 
-        runtime.state_mut().subtitle_fonts.push((slot, path));
+        runtime
+            .state_mut()
+            .subtitle_fonts
+            .push(SubtitleFont { slot, path });
 
         Ok(Scalar::Int { value: 2 })
     })?;
@@ -405,8 +418,8 @@ mod tests {
 
         assert!(!state.menu_enabled);
         assert_eq!(state.subtitle_fonts.len(), 1);
-        assert_eq!(state.subtitle_fonts[0].0, 0);
-        assert_eq!(state.subtitle_fonts[0].1, "font1.fnt");
+        assert_eq!(state.subtitle_fonts[0].slot, 0);
+        assert_eq!(state.subtitle_fonts[0].path, "font1.fnt");
         assert_eq!(state.subtitle_texts.len(), 1);
     }
 

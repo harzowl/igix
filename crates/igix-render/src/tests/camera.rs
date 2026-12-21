@@ -3,10 +3,10 @@ use bevy::prelude::{
     GlobalTransform, OrthographicProjection, PerspectiveProjection, Projection, Transform,
 };
 use igix_core::RenderPosition;
-use igix_world::PlayerSpawn;
+use igix_world::{PlayerSpawn, SceneDirection};
 
 use crate::camera::{
-    CameraSnapshot, baseline_fov_y_radians, baseline_projection, camera_transform,
+    CameraBasis, CameraSnapshot, baseline_fov_y_radians, baseline_projection, camera_transform,
     camera_transform_from_basis, spawn_camera_transform,
 };
 use crate::tests::approx;
@@ -63,8 +63,19 @@ fn basis_camera_transform_matches_yaw_pitch_camera_axes() {
     let yaw_transform = camera_transform(position, yaw, pitch);
     let forward = yaw_transform.rotation * Vec3::NEG_Z;
     let expected_up = yaw_transform.rotation * Vec3::Y;
-    let basis_transform =
-        camera_transform_from_basis(position, forward.to_array(), expected_up.to_array());
+    let basis = CameraBasis {
+        forward: SceneDirection {
+            x: forward.x,
+            y: forward.y,
+            z: forward.z,
+        },
+        up: SceneDirection {
+            x: expected_up.x,
+            y: expected_up.y,
+            z: expected_up.z,
+        },
+    };
+    let basis_transform = camera_transform_from_basis(position, basis);
     let basis_forward = basis_transform.rotation * Vec3::NEG_Z;
     let basis_right = basis_transform.rotation * Vec3::X;
     let basis_up = basis_transform.rotation * Vec3::Y;

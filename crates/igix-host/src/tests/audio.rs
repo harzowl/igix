@@ -7,7 +7,7 @@ use igix_gameplay::flow::FlowStatusMessage;
 use igix_gameplay::player::WorldVector;
 
 use crate::audio::mixer::{DecodedSample, HostVoice, MusicVoice, mix_chunk};
-use crate::audio::newly_sent_status_sounds;
+use crate::audio::{PendingStatusSound, newly_sent_status_sounds};
 
 /// Builds one relative conditional sound request for tests.
 fn request(source_task_id: i32, generation: u64) -> SoundPlaybackRequest {
@@ -178,11 +178,23 @@ fn status_message_sounds_play_once_per_send_transition() {
     ];
     let pending = newly_sent_status_sounds(&messages, &mut seen);
 
-    assert_eq!(pending, vec![(10, "message ".to_owned())]);
+    assert_eq!(
+        pending,
+        vec![PendingStatusSound {
+            task_id: 10,
+            sound: "message ".to_owned(),
+        }]
+    );
     assert!(newly_sent_status_sounds(&messages, &mut seen).is_empty());
 
     let resent = vec![status_message(10, true, 92, "message ")];
     let pending = newly_sent_status_sounds(&resent, &mut seen);
 
-    assert_eq!(pending, vec![(10, "message ".to_owned())]);
+    assert_eq!(
+        pending,
+        vec![PendingStatusSound {
+            task_id: 10,
+            sound: "message ".to_owned(),
+        }]
+    );
 }

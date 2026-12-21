@@ -182,7 +182,7 @@ fn build_attachment_placement(
     let transform = parent
         .transform
         .compose(attachment.translation, attachment.rotation);
-    let (lightmap, baked_vertex_colours) = crate::model::unbaked_placement_lighting();
+    let lighting = crate::model::unbaked_placement_lighting();
     let local_bounds = placement_local_bounds(mesh);
     let render_bounds = transform.transform_bounds(&local_bounds);
 
@@ -196,8 +196,8 @@ fn build_attachment_placement(
         source_position: parent.source_position,
         render_bounds,
         local_radius: mesh.bounding_radius,
-        lightmap,
-        baked_vertex_colours,
+        lightmap: lighting.lightmap,
+        baked_vertex_colours: lighting.baked_vertex_colours,
         attachment_path: attachment_path.to_vec(),
     }
 }

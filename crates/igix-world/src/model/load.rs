@@ -296,11 +296,11 @@ fn add_static_instances(
         definitions,
     ));
 
-    let (train_instances, train_plans) =
+    let train =
         crate::static_objects::collect_train_instances(mission, &train_geometry, origin_engine);
 
-    instances.extend(train_instances);
-    tables.load.train_plans.extend(train_plans);
+    instances.extend(train.instances);
+    tables.load.train_plans.extend(train.plans);
 
     for instance in instances {
         if instance.kind.allows_absent_mapping() && !catalog.has_model_mapping(&instance.model_name)

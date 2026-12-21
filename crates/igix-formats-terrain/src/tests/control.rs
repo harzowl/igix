@@ -32,8 +32,11 @@ fn control_tree_decodes_cells_masks_and_validates_geometry_offsets() {
     let tree = TerrainControlTree::parse(&bytes).expect("valid control tree");
 
     assert_eq!(tree.cells().len(), 2);
-    assert_eq!(tree.root().children()[0], 0);
-    assert_eq!(tree.root().rotations()[0], 7);
+
+    let root_slot = tree.root().slot(0).expect("root slot zero");
+
+    assert_eq!(root_slot.child, 0);
+    assert_eq!(root_slot.rotation, 7);
     assert!(tree.root().is_active(0));
     assert!(!tree.root().is_active(1));
     assert_eq!(tree.root().geometry_offset(), 0);

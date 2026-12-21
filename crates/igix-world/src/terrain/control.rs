@@ -195,7 +195,10 @@ fn build_child_frame(
             format!("cell {} has no spatial side for slot {slot}", frame.index),
         )
     })?;
-    let child = usize::from(cell.children()[slot]);
+    let Some(entry) = cell.slot(slot) else {
+        return Ok(None);
+    };
+    let child = usize::from(entry.child);
 
     if child == 0 || child >= cell_count {
         return Err(WorldError::terrain(
@@ -207,7 +210,7 @@ fn build_child_frame(
         ));
     }
 
-    let rotation = cell.rotations()[slot] & 7;
+    let rotation = entry.rotation & 7;
     let orientation = rotate_orientation(frame.orientation, rotation);
     let half_raw = (1_u64 << (30 - u32::from(frame.level))) as f64;
     let center_raw = child_center(frame.center_raw, bits, half_raw * 0.5);
@@ -247,8 +250,7 @@ fn assemble_cells(
                 format!("controlled cell {index} is unreachable from the root"),
             )
         })?;
-        let (center_local, half_extent, bounds) =
-            cell_geometry(state.center_raw, state.level, origin_raw)?;
+        let geometry = cell_geometry(state.center_raw, state.level, origin_raw)?;
 
         cells.push(TerrainCell {
             index,
@@ -257,9 +259,9 @@ fn assemble_cells(
             orientation: state.orientation,
             active_mask: record.active_mask(),
             center_raw: state.center_raw,
-            center_local,
-            half_extent,
-            bounds,
+            center_local: geometry.center_local,
+            half_extent: geometry.half_extent,
+            bounds: geometry.bounds,
             geometry_offset,
             geometry_block_index,
             leaf: state.leaf,
@@ -298,15 +300,32 @@ fn oriented_child(orientation: u8, x_bit: u8, y_bit: u8, z_bit: u8) -> u8 {
     slot | (z_bit << 2)
 }
 
+/// Spatial side selection flags used to offset one child cell from its parent.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct SpatialBits {
+    /// Non-zero to offset the child along positive raw X, zero for negative.
+    pub(super) x: u8,
+
+    /// Non-zero to offset the child along positive raw Y, zero for negative.
+    pub(super) y: u8,
+
+    /// Non-zero to offset the child along positive raw Z, zero for negative.
+    pub(super) z: u8,
+}
+
 /// Finds the spatial side bits producing one stored child slot.
-pub(super) fn spatial_bits_for_slot(orientation: u8, slot: usize) -> Option<[u8; 3]> {
+pub(super) fn spatial_bits_for_slot(orientation: u8, slot: usize) -> Option<SpatialBits> {
     for bits in 0..8 {
         let x_bit = bits & 1;
         let y_bit = (bits >> 1) & 1;
         let z_bit = (bits >> 2) & 1;
 
         if usize::from(oriented_child(orientation, x_bit, y_bit, z_bit)) == slot {
-            return Some([x_bit, y_bit, z_bit]);
+            return Some(SpatialBits {
+                x: x_bit,
+                y: y_bit,
+                z: z_bit,
+            });
         }
     }
 
@@ -326,10 +345,10 @@ pub(super) fn rotate_orientation(orientation: u8, rotation: u8) -> u8 {
 }
 
 /// Computes a child raw centre from the parent centre and spatial side bits.
-pub(super) fn child_center(center: RawPosition, bits: [u8; 3], offset: f64) -> RawPosition {
+pub(super) fn child_center(center: RawPosition, bits: SpatialBits, offset: f64) -> RawPosition {
     RawPosition {
-        x: center.x + if bits[0] != 0 { offset } else { -offset },
-        y: center.y + if bits[1] != 0 { offset } else { -offset },
-        z: center.z + if bits[2] != 0 { offset } else { -offset },
+        x: center.x + if bits.x != 0 { offset } else { -offset },
+        y: center.y + if bits.y != 0 { offset } else { -offset },
+        z: center.z + if bits.z != 0 { offset } else { -offset },
     }
 }

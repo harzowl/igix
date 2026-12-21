@@ -407,7 +407,19 @@ pub struct ModelPlacement {
     pub attachment_path: Vec<usize>,
 }
 
+/// Empty baked-lighting fields for newly generated model placements.
+pub(crate) struct UnbakedPlacementLighting {
+    /// Object lightmap binding when a placement resolves one.
+    pub(crate) lightmap: Option<ModelLightmapBinding>,
+
+    /// Per-vertex terrain-baked colours when no object lightmap applies.
+    pub(crate) baked_vertex_colours: Option<Vec<Rgba8>>,
+}
+
 /// Returns empty baked-lighting fields for newly generated model placements.
-pub(crate) fn unbaked_placement_lighting() -> (Option<ModelLightmapBinding>, Option<Vec<Rgba8>>) {
-    (None, None)
+pub(crate) fn unbaked_placement_lighting() -> UnbakedPlacementLighting {
+    UnbakedPlacementLighting {
+        lightmap: None,
+        baked_vertex_colours: None,
+    }
 }

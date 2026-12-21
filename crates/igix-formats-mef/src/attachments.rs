@@ -19,24 +19,6 @@ pub struct MefAttachmentRotation {
     pub third: VertexPosition,
 }
 
-impl MefAttachmentRotation {
-    /// Returns the stored rows in file-order nine-float form.
-    #[must_use]
-    pub fn as_array(self) -> [f32; 9] {
-        [
-            self.first.x,
-            self.first.y,
-            self.first.z,
-            self.second.x,
-            self.second.y,
-            self.second.z,
-            self.third.x,
-            self.third.y,
-            self.third.z,
-        ]
-    }
-}
-
 /// One named sub-model attachment stored in a parent MEF model.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MefAttachment {
@@ -73,12 +55,12 @@ pub(crate) fn parse_attachments(
         .as_chunks::<ATTACHMENT_RECORD_SIZE>()
         .0
         .iter()
-        .map(parse_attachment)
+        .map(|record| parse_attachment(record))
         .collect())
 }
 
 /// Decodes one 68-byte attachment record in file order.
-fn parse_attachment(record: &[u8; ATTACHMENT_RECORD_SIZE]) -> MefAttachment {
+fn parse_attachment(record: &[u8]) -> MefAttachment {
     let name_bytes = &record[..16];
     let end = name_bytes
         .iter()

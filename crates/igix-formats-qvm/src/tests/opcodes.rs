@@ -90,7 +90,8 @@ fn file_decodes_every_opcode_with_header_and_tables() {
     assert_eq!(file.disassembly().len(), 48);
     assert_eq!(file.header().stack_words_default(), 0);
     assert_eq!(file.header().globals_words_default(), 0);
-    assert_eq!(file.header().fields().len(), 15);
+    assert_eq!(file.header().fields().magic, u32::from_le_bytes(*b"LOOP"));
+    assert_eq!(file.header().fields().version, 8);
 }
 
 #[test]

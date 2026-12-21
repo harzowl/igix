@@ -144,9 +144,9 @@ fn mission_flow_completes_tasks_emits_transitions_and_updates_hud() {
     let mut transitions = Vec::new();
 
     for _ in 0..5 {
-        let (_, events) = runtime.step().expect("step");
+        let step = runtime.step().expect("step");
 
-        transitions.extend(events);
+        transitions.extend(step.transitions);
     }
 
     assert_eq!(
@@ -200,10 +200,10 @@ fn failure_and_restart_reload_from_mission_start() {
     let mut outcome = MissionFlowOutcome::Running;
 
     for _ in 0..3 {
-        let (next, events) = runtime.step().expect("failure tick");
+        let step = runtime.step().expect("failure tick");
 
-        outcome = next;
-        transitions.extend(events);
+        outcome = step.outcome;
+        transitions.extend(step.transitions);
     }
 
     assert_eq!(outcome, MissionFlowOutcome::Failed);

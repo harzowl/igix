@@ -2,15 +2,15 @@
 
 use std::fs;
 
-use igix_test_support::build_ilff_archive;
+use igix_test_support::{IlffArchiveEntry, build_ilff_archive};
 use tempfile::tempdir;
 
 use crate::{AssetErrorKind, DataRoot, ResourceStore};
 
 fn archive(entries: &[(&str, &[u8])]) -> Vec<u8> {
-    let tagged: Vec<(&str, &[u8; 4], &[u8])> = entries
+    let tagged: Vec<IlffArchiveEntry<'_>> = entries
         .iter()
-        .map(|(name, payload)| (*name, b"BODY", *payload))
+        .map(|(name, payload)| IlffArchiveEntry::new(name, b"BODY", payload))
         .collect();
 
     build_ilff_archive(&tagged)

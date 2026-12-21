@@ -3,6 +3,7 @@
 use crate::flow::runtime::MissionFlowRuntime;
 use crate::flow::types::MissionObjectEvent;
 
+use super::elevator::ElevatorWantedFloors;
 use super::state::ObjectBehavior;
 
 impl MissionFlowRuntime {
@@ -62,14 +63,26 @@ impl MissionFlowRuntime {
         };
         let floor_up = self.expression_truthy(index, "Floor up").unwrap_or(false);
         let floor_down = self.expression_truthy(index, "Floor down").unwrap_or(false);
-        let mut wanted = [false; 10];
+        let mut wanted_flags = [false; 10];
 
-        for (floor, value) in wanted.iter_mut().enumerate() {
+        for (floor, value) in wanted_flags.iter_mut().enumerate() {
             *value = self
                 .expression_truthy(index, &format!("Wanted floor {floor}"))
                 .unwrap_or(false);
         }
 
+        let wanted = ElevatorWantedFloors {
+            first: wanted_flags[0],
+            second: wanted_flags[1],
+            third: wanted_flags[2],
+            fourth: wanted_flags[3],
+            fifth: wanted_flags[4],
+            sixth: wanted_flags[5],
+            seventh: wanted_flags[6],
+            eighth: wanted_flags[7],
+            ninth: wanted_flags[8],
+            tenth: wanted_flags[9],
+        };
         let task_id = self.tasks[index].task_id;
         let previous_floor = self.tasks[index]
             .reals
@@ -86,7 +99,7 @@ impl MissionFlowRuntime {
             self.tasks[index].set_flag("isStop", step.stop_pulse);
             self.tasks[index].set_integer("nWantedFloor", i64::from(step.target_floor));
 
-            for (floor, value) in wanted.iter().copied().enumerate() {
+            for (floor, value) in wanted_flags.iter().copied().enumerate() {
                 self.tasks[index]
                     .flags
                     .insert(format!("isWantedFloor{floor}"), value);

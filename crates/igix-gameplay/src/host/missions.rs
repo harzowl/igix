@@ -59,7 +59,9 @@ impl GameplaySession {
         let pickups = pickups::build_mission_pickups(&mission, &self.definitions)?;
         let mission_sounds =
             load_mission_sound_definitions(&self.root, &mission.manifest.level_resource_path)?;
-        let (spawn_position, spawn_yaw) = mission_spawn(&mission);
+        let spawn = mission_spawn(&mission);
+        let spawn_position = spawn.position;
+        let spawn_yaw = spawn.yaw;
         let setup = initialize_mission(
             &self.root,
             next_path.as_str(),

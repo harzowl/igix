@@ -1,16 +1,21 @@
 //! Dimension-guided alignment of predicted ref slots to archive `.olm` refs.
 
+use super::olm::PageDimensions;
+
 /// Archive ref index paired with its decoded page dimensions.
 pub(super) struct ArchiveRef {
     /// Original ref suffix stored in the archive entry name.
     pub(super) index: u32,
 
     /// Page dimensions in page order.
-    pub(super) dimensions: Vec<(u32, u32)>,
+    pub(super) dimensions: Vec<PageDimensions>,
 }
 
 /// Aligns predicted model page dimensions with archive ref page dimensions.
-pub(super) fn align_refs(slot_dims: &[Vec<(u32, u32)>], refs: &[ArchiveRef]) -> Vec<Option<u32>> {
+pub(super) fn align_refs(
+    slot_dims: &[Vec<PageDimensions>],
+    refs: &[ArchiveRef],
+) -> Vec<Option<u32>> {
     let mut mapping = vec![None; slot_dims.len()];
     let mut used_refs = vec![false; refs.len()];
 
@@ -43,7 +48,10 @@ pub(super) fn align_refs(slot_dims: &[Vec<(u32, u32)>], refs: &[ArchiveRef]) -> 
 }
 
 /// Builds suffix longest-common-subsequence lengths over page dimensions.
-fn common_subsequence_table(slot_dims: &[Vec<(u32, u32)>], refs: &[ArchiveRef]) -> Vec<Vec<u32>> {
+fn common_subsequence_table(
+    slot_dims: &[Vec<PageDimensions>],
+    refs: &[ArchiveRef],
+) -> Vec<Vec<u32>> {
     let mut table = vec![vec![0_u32; refs.len() + 1]; slot_dims.len() + 1];
 
     for slot_index in (0..slot_dims.len()).rev() {
@@ -61,7 +69,7 @@ fn common_subsequence_table(slot_dims: &[Vec<(u32, u32)>], refs: &[ArchiveRef]) 
 
 /// Pairs displaced model chains whose exact page-dimension runs moved.
 fn pair_unmatched_runs(
-    slot_dims: &[Vec<(u32, u32)>],
+    slot_dims: &[Vec<PageDimensions>],
     refs: &[ArchiveRef],
     used_refs: &[bool],
     mapping: &mut [Option<u32>],
@@ -86,7 +94,11 @@ fn pair_unmatched_runs(
 }
 
 /// Matches one unmatched ref run to an identical unused slot slice.
-fn pair_run(slot_dims: &[Vec<(u32, u32)>], ref_run: &[ArchiveRef], mapping: &mut [Option<u32>]) {
+fn pair_run(
+    slot_dims: &[Vec<PageDimensions>],
+    ref_run: &[ArchiveRef],
+    mapping: &mut [Option<u32>],
+) {
     let length = ref_run.len();
 
     if length > slot_dims.len() {
@@ -111,9 +123,10 @@ fn pair_run(slot_dims: &[Vec<(u32, u32)>], ref_run: &[ArchiveRef], mapping: &mut
 #[cfg(test)]
 mod tests {
     use super::{ArchiveRef, align_refs};
+    use crate::object_lightmap::olm::PageDimensions;
 
-    fn dims(width: u32, height: u32) -> Vec<(u32, u32)> {
-        vec![(width, height)]
+    fn dims(width: u32, height: u32) -> Vec<PageDimensions> {
+        vec![PageDimensions::new(width, height)]
     }
 
     fn reference(index: u32, width: u32, height: u32) -> ArchiveRef {

@@ -2,6 +2,22 @@
 
 use super::{put16, put32};
 
+/// Stored BGRA display pixel repeated across a synthetic LOOP texture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FixtureBgra8 {
+    /// Blue channel value stored in texel byte 0.
+    pub blue: u8,
+
+    /// Green channel value stored in texel byte 1.
+    pub green: u8,
+
+    /// Red channel value stored in texel byte 2.
+    pub red: u8,
+
+    /// Alpha channel value stored in texel byte 3.
+    pub alpha: u8,
+}
+
 /// Builds a LOOP v11 header for one texture format and dimensions.
 fn texture_header(format: u32, width: u16, height: u16, texel_bytes: u16) -> Vec<u8> {
     let mut raw = vec![0_u8; 32];
@@ -41,12 +57,13 @@ pub fn build_loop_v11_rgb555(width: u16, height: u16) -> Vec<u8> {
 
 /// Builds a LOOP v11 ARGB texture filled with one repeated display pixel.
 #[must_use]
-pub fn build_loop_v11_argb(width: u16, height: u16, pixel: [u8; 4]) -> Vec<u8> {
+pub fn build_loop_v11_argb(width: u16, height: u16, pixel: FixtureBgra8) -> Vec<u8> {
     let mut raw = texture_header(3, width, height, 4);
     let texels = usize::from(width) * usize::from(height);
+    let stored = [pixel.blue, pixel.green, pixel.red, pixel.alpha];
 
     for _ in 0..texels {
-        raw.extend_from_slice(&pixel);
+        raw.extend_from_slice(&stored);
     }
 
     raw

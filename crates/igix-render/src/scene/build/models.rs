@@ -16,6 +16,7 @@ use crate::scene::data::{
     DynamicPlacementPlan, ModelBatchPlan, PresentationObjectPlan, PresentationVariantPlan,
     ViewModelPlan,
 };
+use crate::systems::ObjectCullBound;
 
 /// Outputs from building merged static batches and dynamic section meshes.
 pub(crate) struct ModelBuildResult {
@@ -65,7 +66,7 @@ pub(crate) fn build_models(world: &WorldScene, textures: &TextureTable) -> Model
     let mut local_meshes = Vec::new();
     let mut dynamic_placements = Vec::new();
     let mut presentation_objects = Vec::new();
-    let (triangle_count, local_mesh_count) = collect_geometry(
+    let geometry = collect_geometry(
         world,
         textures,
         &mut builders,
@@ -90,7 +91,7 @@ pub(crate) fn build_models(world: &WorldScene, textures: &TextureTable) -> Model
         presentation_objects,
         view_model: ViewModelPlan::default(),
         mesh_count: 0,
-        triangle_count,
+        triangle_count: geometry.triangle_count,
         placement_count: world.placements.len(),
         entity_count: 0,
         skipped_count: count_empty_sections(world),
@@ -100,12 +101,21 @@ pub(crate) fn build_models(world: &WorldScene, textures: &TextureTable) -> Model
     };
 
     finish_batches(builders, &mut result);
-    append_local_meshes(&mut result, local_meshes, local_mesh_count);
+    append_local_meshes(&mut result, local_meshes, geometry.local_mesh_count);
     result.view_model = build_view_model(world, textures, &mut result.meshes);
     result.entity_count = result.mesh_count;
     result.material_count = result.mesh_count;
 
     result
+}
+
+/// Triangle and local mesh totals from collecting all model geometry.
+struct GeometryCounts {
+    /// Triangles summed across static batches and dynamic or presentation sections.
+    triangle_count: usize,
+
+    /// Number of local-space meshes appended during collection.
+    local_mesh_count: usize,
 }
 
 /// Accumulates static batches and dynamic section meshes across all placements.
@@ -116,7 +126,7 @@ fn collect_geometry(
     local_meshes: &mut Vec<Mesh>,
     dynamic_placements: &mut Vec<DynamicPlacementPlan>,
     presentation_objects: &mut Vec<PresentationObjectPlan>,
-) -> (usize, usize) {
+) -> GeometryCounts {
     let mut triangle_count = 0;
     let presentation_tasks: HashSet<usize> = world
         .presentation_objects
@@ -153,7 +163,10 @@ fn collect_geometry(
     let presentation_triangles =
         collect_presentation_objects(world, textures, local_meshes, presentation_objects);
 
-    (triangle_count + presentation_triangles, local_meshes.len())
+    GeometryCounts {
+        triangle_count: triangle_count + presentation_triangles,
+        local_mesh_count: local_meshes.len(),
+    }
 }
 
 /// Builds local-space plans for every selectable presentation object variant.
@@ -166,21 +179,30 @@ fn collect_presentation_objects(
     let mut triangle_count = 0;
 
     for object in &world.presentation_objects {
-        let (variants, triangles) = collect_object_variants(world, object, textures, local_meshes);
+        let collected = collect_object_variants(world, object, textures, local_meshes);
 
-        triangle_count += triangles;
+        triangle_count += collected.triangle_count;
 
-        if variants.is_empty() {
+        if collected.variants.is_empty() {
             continue;
         }
 
         presentation_objects.push(PresentationObjectPlan {
             raw_task_index: object.raw_task_index,
-            variants,
+            variants: collected.variants,
         });
     }
 
     triangle_count
+}
+
+/// Variant plans and triangle total collected for one presentation object.
+struct PresentationVariantCollection {
+    /// Variant plans in source order, omitting placements without model data.
+    variants: Vec<PresentationVariantPlan>,
+
+    /// Triangles summed across all collected variant batches.
+    triangle_count: usize,
 }
 
 /// Collects every decoded variant of one presentation object.
@@ -189,7 +211,7 @@ fn collect_object_variants(
     object: &igix_world::PresentationObjectPlacement,
     textures: &TextureTable,
     local_meshes: &mut Vec<Mesh>,
-) -> (Vec<PresentationVariantPlan>, usize) {
+) -> PresentationVariantCollection {
     let initial_kind = object.variants.first().map(|variant| variant.kind);
     let initial_model = world.placements.iter().find(|placement| {
         placement.raw_task_index == object.raw_task_index
@@ -221,7 +243,10 @@ fn collect_object_variants(
         });
     }
 
-    (variants, triangle_count)
+    PresentationVariantCollection {
+        variants,
+        triangle_count,
+    }
 }
 
 /// Appends one static placement's sections into shared material batches.
@@ -279,7 +304,7 @@ fn find_or_create_builder(
 fn finish_batches(builders: Vec<BatchBuilder>, result: &mut ModelBuildResult) {
     for builder in builders {
         let mesh_index = result.meshes.len();
-        let (cull_center, cull_radius) = cull_bounds(builder.min, builder.max);
+        let cull_bound = cull_bounds(builder.min, builder.max);
 
         result
             .meshes
@@ -288,8 +313,8 @@ fn finish_batches(builders: Vec<BatchBuilder>, result: &mut ModelBuildResult) {
             mesh_index,
             state: builder.state,
             lightmapped: builder.lightmapped,
-            cull_center,
-            cull_radius,
+            cull_center: cull_bound.center,
+            cull_radius: cull_bound.radius,
         });
         result.mesh_count += 1;
     }
@@ -318,7 +343,7 @@ fn append_local_meshes(result: &mut ModelBuildResult, local_meshes: Vec<Mesh>, l
 }
 
 /// Computes bounding-sphere centre and radius from min and max corners.
-fn cull_bounds(min: RenderPosition, max: RenderPosition) -> (Vec3, f32) {
+fn cull_bounds(min: RenderPosition, max: RenderPosition) -> ObjectCullBound {
     let center = Vec3::new(
         (min.x + max.x) * 0.5,
         (min.y + max.y) * 0.5,
@@ -331,7 +356,7 @@ fn cull_bounds(min: RenderPosition, max: RenderPosition) -> (Vec3, f32) {
     )
     .length();
 
-    (center, radius)
+    ObjectCullBound { center, radius }
 }
 
 /// Counts empty sections across unique world models.

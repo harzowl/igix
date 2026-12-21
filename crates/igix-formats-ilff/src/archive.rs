@@ -2,6 +2,8 @@
 
 use std::fmt;
 
+use igix_core::pack_four_byte_code;
+
 use crate::container::{ChunkTag, IlffFile, IlffForm};
 
 /// Kind of resource-archive validation failure.
@@ -170,12 +172,18 @@ impl<'a> ArchiveValue<'a> {
 
     /// Returns the stored value-chunk tag for matching without allocating.
     #[must_use]
-    pub fn tag_bytes(&self) -> &[u8] {
+    pub fn tag(&self) -> ChunkTag {
         match self {
-            Self::Body { .. } => b"BODY",
-            Self::CStr { .. } => b"CSTR",
-            Self::PathList { .. } => b"PATH",
-            Self::Other { tag, .. } => tag.as_bytes(),
+            Self::Body { .. } => ChunkTag {
+                bits: pack_four_byte_code(b'B', b'O', b'D', b'Y'),
+            },
+            Self::CStr { .. } => ChunkTag {
+                bits: pack_four_byte_code(b'C', b'S', b'T', b'R'),
+            },
+            Self::PathList { .. } => ChunkTag {
+                bits: pack_four_byte_code(b'P', b'A', b'T', b'H'),
+            },
+            Self::Other { tag, .. } => *tag,
         }
     }
 }
@@ -239,7 +247,7 @@ impl<'a> ResourceArchive<'a> {
         let mut pending_name: Option<(usize, &'a str)> = None;
 
         for chunk in file.chunks() {
-            if chunk.tag().as_bytes() == b"NAME" {
+            if chunk.tag().matches(b"NAME") {
                 if let Some((offset, _)) = pending_name {
                     return Err(ResourceArchiveError::new(
                         ResourceArchiveErrorKind::NameWithoutValue,
@@ -257,20 +265,24 @@ impl<'a> ResourceArchive<'a> {
                         chunk.header_offset(),
                     ));
                 };
-                let value = match chunk.tag().as_bytes() {
-                    b"BODY" => ArchiveValue::Body {
+                let tag = chunk.tag();
+                let value = if tag.matches(b"BODY") {
+                    ArchiveValue::Body {
                         data: chunk.payload(),
-                    },
-                    b"CSTR" => ArchiveValue::CStr {
+                    }
+                } else if tag.matches(b"CSTR") {
+                    ArchiveValue::CStr {
                         data: chunk.payload(),
-                    },
-                    b"PATH" => ArchiveValue::PathList {
+                    }
+                } else if tag.matches(b"PATH") {
+                    ArchiveValue::PathList {
                         data: chunk.payload(),
-                    },
-                    _ => ArchiveValue::Other {
-                        tag: chunk.tag(),
+                    }
+                } else {
+                    ArchiveValue::Other {
+                        tag,
                         data: chunk.payload(),
-                    },
+                    }
                 };
 
                 entries.push(ArchiveEntry {

@@ -18,7 +18,9 @@ impl TaskRuntime {
     ) -> Result<TaskId, TaskError> {
         self.validate_new_task(type_id, owner, script_id)?;
 
-        let id = TaskId(self.next_task_id);
+        let id = TaskId {
+            raw: self.next_task_id,
+        };
 
         self.next_task_id += 1;
         self.tasks.push(Some(TaskRecord {
@@ -51,7 +53,7 @@ impl TaskRuntime {
         owner: Option<TaskId>,
         script_id: Option<i32>,
     ) -> Result<(), TaskError> {
-        if self.types.get(type_id.0).is_none() {
+        if self.types.get(type_id.raw).is_none() {
             return Err(TaskError::UnknownTaskType { id: type_id });
         }
 
@@ -145,7 +147,7 @@ impl TaskRuntime {
         self.remove_script_id(id, script_id);
         self.symbols.retain(|_, entry| entry.owner != Some(id));
 
-        let index = id.0.saturating_sub(1) as usize;
+        let index = id.raw.saturating_sub(1) as usize;
 
         if index < self.tasks.len() {
             self.tasks[index] = None;

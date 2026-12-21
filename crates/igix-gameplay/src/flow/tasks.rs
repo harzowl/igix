@@ -280,6 +280,24 @@ struct ObjectiveSlot {
     failed_field: Option<String>,
 }
 
+/// Accumulated objective fields keyed by their authored script prefix.
+struct ObjectiveDraft {
+    /// Prefix shared by completion, failure and text resource field names.
+    prefix: String,
+
+    /// Display state and controlling fields built for the prefix.
+    slot: ObjectiveSlot,
+}
+
+/// Parsed objective expression field name split into prefix and kind.
+struct ObjectiveField {
+    /// Objective prefix shared with the text resource field.
+    prefix: String,
+
+    /// Whether the expression completes rather than fails the objective.
+    complete: bool,
+}
+
 /// Builds objective rows from declared `DefineComputerObjective` fields.
 pub(super) fn objective_entries(task: &FlowTask) -> Vec<FlowObjective> {
     let slots = objective_slots(task);
@@ -309,16 +327,16 @@ pub(super) fn objective_entries(task: &FlowTask) -> Vec<FlowObjective> {
 
 /// Resolves objective labels, complete fields and failed fields in order.
 fn objective_slots(task: &FlowTask) -> Vec<ObjectiveSlot> {
-    let mut slots: Vec<(String, ObjectiveSlot)> = Vec::new();
+    let mut slots: Vec<ObjectiveDraft> = Vec::new();
 
     for expression in &task.expressions {
-        let Some((prefix, complete)) = objective_field(&expression.name) else {
+        let Some(field) = objective_field(&expression.name) else {
             continue;
         };
 
-        let slot = slot_for_prefix(&mut slots, &prefix, task);
+        let slot = slot_for_prefix(&mut slots, &field.prefix, task);
 
-        if complete {
+        if field.complete {
             slot.complete_field = Some(expression.name.clone());
         } else {
             slot.failed_field = Some(expression.name.clone());
@@ -341,17 +359,17 @@ fn objective_slots(task: &FlowTask) -> Vec<ObjectiveSlot> {
         }
     }
 
-    slots.into_iter().map(|(_, slot)| slot).collect()
+    slots.into_iter().map(|draft| draft.slot).collect()
 }
 
 /// Returns the mutable objective slot for one prefix, creating it when absent.
 fn slot_for_prefix<'a>(
-    slots: &'a mut Vec<(String, ObjectiveSlot)>,
+    slots: &'a mut Vec<ObjectiveDraft>,
     prefix: &str,
     task: &FlowTask,
 ) -> &'a mut ObjectiveSlot {
-    if let Some(index) = slots.iter().position(|(existing, _)| existing == prefix) {
-        return &mut slots[index].1;
+    if let Some(index) = slots.iter().position(|draft| draft.prefix == prefix) {
+        return &mut slots[index].slot;
     }
 
     let resource = format!("{prefix} Text Resource");
@@ -362,32 +380,36 @@ fn slot_for_prefix<'a>(
         .cloned()
         .unwrap_or_else(|| prefix.to_owned());
 
-    slots.push((
-        prefix.to_owned(),
-        ObjectiveSlot {
+    slots.push(ObjectiveDraft {
+        prefix: prefix.to_owned(),
+        slot: ObjectiveSlot {
             label,
             complete_field: None,
             failed_field: None,
         },
-    ));
+    });
 
-    &mut slots.last_mut().expect("objective slot was pushed").1
+    &mut slots.last_mut().expect("objective slot was pushed").slot
 }
 
 /// Splits one objective expression field name into prefix and kind flag.
-fn objective_field(name: &str) -> Option<(String, bool)> {
+fn objective_field(name: &str) -> Option<ObjectiveField> {
     for (suffix, complete) in [
         (" Complete Expression", true),
         (" Failed Expression", false),
         (" Complete", true),
         (" Failed", false),
     ] {
-        if let Some(prefix) = name.strip_suffix(suffix) {
-            let prefix = prefix.trim();
+        let Some(prefix) = name.strip_suffix(suffix) else {
+            continue;
+        };
+        let prefix = prefix.trim();
 
-            if !prefix.is_empty() {
-                return Some((prefix.to_owned(), complete));
-            }
+        if !prefix.is_empty() {
+            return Some(ObjectiveField {
+                prefix: prefix.to_owned(),
+                complete,
+            });
         }
     }
 

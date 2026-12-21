@@ -14,9 +14,11 @@ mod geometry;
 mod grid;
 mod lightmap;
 
-pub use control::{TerrainCell, TerrainControlTree};
+pub use control::{TerrainCell, TerrainControlTree, TerrainSlot, TerrainSlots};
 pub use error::{TerrainError, TerrainErrorKind};
-pub use geometry::{TerrainGeometry, TerrainGeometryBlock, TerrainTriangle, TerrainVertex};
+pub use geometry::{
+    TerrainGeometry, TerrainGeometryBlock, TerrainTriangle, TerrainTriangleIndices, TerrainVertex,
+};
 pub use grid::{BitmapGrid, GridData, GridEntry, HeightGrid};
 pub use lightmap::{LightmapChunk, TerrainLightmaps};
 

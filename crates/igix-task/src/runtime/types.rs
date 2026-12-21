@@ -6,24 +6,24 @@ use crate::expression::{ExpressionError, Scalar};
 
 /// Stable task type identifier allocated by a [`TaskRuntime`](super::TaskRuntime).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct TaskTypeId(
+pub struct TaskTypeId {
     /// Zero-based task type registry index.
-    pub usize,
-);
+    pub raw: usize,
+}
 
 /// Stable task instance identifier allocated by a [`TaskRuntime`](super::TaskRuntime).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct TaskId(
+pub struct TaskId {
     /// One-based stable task instance identifier.
-    pub u64,
-);
+    pub raw: u64,
+}
 
 /// Shared event slot identifier.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct EventSlot(
+pub struct EventSlot {
     /// Shared event channel number.
-    pub u16,
-);
+    pub raw: u16,
+}
 
 /// Task runtime failure category.
 #[derive(Debug, Clone, PartialEq, Eq)]

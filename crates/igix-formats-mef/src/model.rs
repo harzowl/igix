@@ -1,6 +1,6 @@
 //! MEF model assembly from validated inner-ILFF geometry chunks.
 
-use igix_formats_ilff::IlffContainer;
+use igix_formats_ilff::{FormTag, IlffContainer};
 
 use crate::attachments::{MefAttachment, parse_attachments};
 use crate::collision::{MefCollisionPart, parse_collision_parts};
@@ -23,10 +23,10 @@ pub struct MefModel<'a> {
     bytes: &'a [u8],
 
     /// Form bytes exactly as stored, typically `OCEM`.
-    stored_form_bytes: [u8; 4],
+    stored_form_bytes: FormTag,
 
     /// Form bytes after reversing storage order, typically `MECO`.
-    logical_form_bytes: [u8; 4],
+    logical_form_bytes: FormTag,
 
     /// All inner chunks with raw and reversed tags preserved.
     chunks: Vec<MefChunk<'a>>,
@@ -54,10 +54,8 @@ impl<'a> MefModel<'a> {
     /// Parses a MEF inner ILFF model and validates all geometry counts and ranges.
     pub fn parse(bytes: &'a [u8]) -> Result<Self, MefError> {
         let container = IlffContainer::parse(bytes).map_err(MefError::from_container)?;
-        let stored_form_bytes = *container.form_bytes();
-        let mut logical_form_bytes = stored_form_bytes;
-
-        logical_form_bytes.reverse();
+        let stored_form_bytes = container.form_bytes();
+        let logical_form_bytes = stored_form_bytes.reversed();
 
         let chunks = collect_chunks(&container);
         let mesh_chunk = required_chunk(&chunks, MefChunkKind::Mesh)?;
@@ -104,14 +102,14 @@ impl<'a> MefModel<'a> {
 
     /// Returns the four form bytes exactly as stored in the root header.
     #[must_use]
-    pub fn stored_form_bytes(&self) -> &[u8; 4] {
-        &self.stored_form_bytes
+    pub fn stored_form_bytes(&self) -> FormTag {
+        self.stored_form_bytes
     }
 
     /// Returns the form bytes after reversing storage order.
     #[must_use]
-    pub fn logical_form_bytes(&self) -> &[u8; 4] {
-        &self.logical_form_bytes
+    pub fn logical_form_bytes(&self) -> FormTag {
+        self.logical_form_bytes
     }
 
     /// Returns every inner chunk in ILFF chain order, including unknowns.
@@ -173,14 +171,9 @@ fn collect_chunks<'a>(container: &IlffContainer<'a>) -> Vec<MefChunk<'a>> {
     let mut chunks = Vec::with_capacity(container.chunks().len());
 
     for chunk in container.chunks() {
-        let tag = chunk.tag();
-        let raw = tag.as_bytes();
-        let stored = [raw[0], raw[1], raw[2], raw[3]];
-        let mut logical = stored;
-
-        logical.reverse();
-
-        let kind = MefChunkKind::from_logical(&logical);
+        let stored = chunk.tag();
+        let logical = stored.reversed();
+        let kind = MefChunkKind::from_logical(logical);
 
         chunks.push(MefChunk::new(
             kind,

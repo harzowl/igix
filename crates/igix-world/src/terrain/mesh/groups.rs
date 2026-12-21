@@ -13,8 +13,8 @@ use crate::terrain::{
 };
 use crate::texture::TextureCoordinate;
 
-use super::MeshInputs;
 use super::decode::{DecodedVertex, subtract};
+use super::{CellTriangle, MeshInputs};
 
 /// Selects which projection layer a terrain mesh group renders.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -94,7 +94,7 @@ pub(super) fn build_group(
     cell: &TerrainCell,
     context: &MeshInputs<'_>,
     decoded: &[DecodedVertex],
-    triangles: &[[usize; 3]],
+    triangles: &[CellTriangle],
     request: GroupRequest<'_>,
 ) -> TerrainMeshGroup {
     let covariance = request.lightmap.and_then(|binding| {
@@ -124,7 +124,9 @@ pub(super) fn build_group(
     let bounds = AxisAlignedBounds::from_positions(&positions).unwrap_or(cell.bounds);
     let indices = triangles
         .iter()
-        .flat_map(|triangle| triangle.iter().map(|index| *index as u32))
+        .flat_map(|triangle| {
+            [triangle.first, triangle.second, triangle.third].map(|index| index as u32)
+        })
         .collect();
 
     TerrainMeshGroup {

@@ -13,7 +13,7 @@ mod error;
 pub use archive::{
     ArchiveEntry, ArchiveValue, ResourceArchive, ResourceArchiveError, ResourceArchiveErrorKind,
 };
-pub use container::{Chunk, ChunkTag, IlffContainer, IlffFile, IlffForm};
+pub use container::{Chunk, ChunkTag, FormTag, IlffContainer, IlffFile, IlffForm};
 pub use error::{IlffError, IlffErrorKind};
 
 #[cfg(test)]

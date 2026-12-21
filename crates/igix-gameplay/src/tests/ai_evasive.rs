@@ -3,7 +3,8 @@
 use crate::player::{CollisionBox, CollisionWorld, WorldVector};
 use crate::systems::{
     AiAgent, AiAgentState, AiCombatConfig, AiEvasiveAction, AiMovementConfig, AiPerception,
-    GrenadePhysics, advance_evasive, advance_grenade, blast_damage_at, grenade_position,
+    GrenadePhysics, PerceptionCandidate, advance_evasive, advance_grenade, blast_damage_at,
+    grenade_position,
 };
 
 /// Builds one test perception snapshot.
@@ -291,7 +292,12 @@ fn ai_engaged_agent_turns_to_face_detected_target() {
             aim_tolerance_degrees: 15.0,
         },
     );
-    let target = (2, 2, WorldVector::horizontal(10.0, 0.0), true);
+    let target = PerceptionCandidate {
+        id: 2,
+        team: 2,
+        position: WorldVector::horizontal(10.0, 0.0),
+        has_line_of_sight: true,
+    };
 
     assert_eq!(agent.perceive(&[target], 1), Some(2));
     assert!((agent.yaw_degrees - 90.0).abs() < 1.0e-6);

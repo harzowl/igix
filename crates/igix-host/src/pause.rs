@@ -4,11 +4,10 @@ use bevy::app::AppExit;
 use bevy::ecs::system::SystemParam;
 use bevy::input::ButtonInput;
 use bevy::prelude::{KeyCode, MessageWriter, MouseButton, Query, Res, ResMut, Single, Time};
-use bevy::ui::RelativeCursorPosition;
 use bevy::window::CursorOptions;
 
 use crate::gameplay::ViewerGameplay;
-use crate::pause_ui::{PauseRow, sync_pause_cursor};
+use crate::pause_ui::{PauseRowCursorQuery, sync_pause_cursor};
 use crate::runtime::ViewerState;
 
 /// Primary menu entry labels in retail top-to-bottom order.
@@ -312,7 +311,7 @@ pub(crate) fn handle_pause_input(
     mut gameplay: Option<ResMut<ViewerGameplay>>,
     mut state: ResMut<ViewerState>,
     resources: PauseResources<'_>,
-    rows: Query<(&RelativeCursorPosition, &PauseRow)>,
+    rows: Query<PauseRowCursorQuery>,
     mut cursor: Single<&mut CursorOptions>,
     mut app_exit: MessageWriter<AppExit>,
 ) {
@@ -394,7 +393,7 @@ fn navigate_and_activate(
     gameplay: &mut ViewerGameplay,
     keys: &ButtonInput<KeyCode>,
     buttons: &ButtonInput<MouseButton>,
-    rows: &Query<(&RelativeCursorPosition, &PauseRow)>,
+    rows: &Query<PauseRowCursorQuery>,
 ) -> PauseAction {
     apply_keyboard_navigation(&mut gameplay.pause, keys);
 
@@ -456,16 +455,16 @@ fn apply_keyboard_navigation(pause: &mut PauseMenuState, keys: &ButtonInput<KeyC
 fn apply_pointer_rows(
     pause: &mut PauseMenuState,
     buttons: &ButtonInput<MouseButton>,
-    rows: &Query<(&RelativeCursorPosition, &PauseRow)>,
+    rows: &Query<PauseRowCursorQuery>,
 ) -> bool {
     let clicked = buttons.just_pressed(MouseButton::Left);
 
-    for (cursor, row) in rows {
-        if !cursor.cursor_over() {
+    for item in rows {
+        if !item.cursor.cursor_over() {
             continue;
         }
 
-        pause.select(row.index);
+        pause.select(item.row.index);
 
         if clicked {
             return true;

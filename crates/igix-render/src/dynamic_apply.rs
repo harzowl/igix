@@ -2,7 +2,7 @@
 
 use bevy::asset::Assets;
 use bevy::mesh::Mesh;
-use bevy::prelude::{Mesh3d, Transform, Visibility};
+use bevy::prelude::{Mesh3d, Query, Transform, Visibility};
 use igix_world::DynamicPlacementUpdate;
 
 use crate::dynamic::{DynamicSectionLink, DynamicSectionQuery, bevy_transform};
@@ -12,26 +12,26 @@ use crate::systems::ObjectCullBound;
 pub(crate) fn apply_dynamic_updates(
     updates: &[DynamicPlacementUpdate],
     hidden_indices: &[usize],
-    sections: &mut DynamicSectionQuery,
+    sections: &mut Query<DynamicSectionQuery>,
     meshes: &mut Assets<Mesh>,
 ) {
-    for (link, mesh, mut transform, mut bound, _, mut visibility) in sections.iter_mut() {
-        let Ok(index) =
-            updates.binary_search_by_key(&link.placement_index, |update| update.placement_index)
-        else {
+    for mut section in sections.iter_mut() {
+        let Ok(index) = updates.binary_search_by_key(&section.link.placement_index, |update| {
+            update.placement_index
+        }) else {
             continue;
         };
-        let visible = !hidden_indices.contains(&link.placement_index);
+        let visible = !hidden_indices.contains(&section.link.placement_index);
 
         apply_link_update(
-            link,
+            section.link,
             &updates[index],
             visible,
             DynamicLinkTarget {
-                mesh,
-                transform: &mut transform,
-                bound: &mut bound,
-                visibility: &mut visibility,
+                mesh: section.mesh,
+                transform: &mut section.transform,
+                bound: &mut section.bound,
+                visibility: &mut section.visibility,
             },
             meshes,
         );

@@ -82,7 +82,7 @@ fn parses_all_retail_mtp_packages_and_matches_dat_mirrors() {
         let package = MtpPackage::parse(&bytes).unwrap_or_else(|error| panic!("{label}: {error}"));
         let form = MtpForm::parse(&bytes).expect("FORM framing");
 
-        assert_eq!(form.form_type(), b"MTP ", "{label}");
+        assert!(form.form_type().matches(b"MTP "), "{label}");
         assert_eq!(
             package.models().len(),
             package.instance_names().len(),

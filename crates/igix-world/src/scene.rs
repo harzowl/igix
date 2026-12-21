@@ -1,5 +1,7 @@
 //! End-to-end static world assembly from mission data and retail resources.
 
+mod scene_bundle;
+
 use igix_assets::{DataRoot, ResourceStore};
 use igix_core::{EnginePosition, MissionPath, RawPosition};
 use igix_mission::{MissionData, MissionManifest};
@@ -13,6 +15,7 @@ use crate::sky::{SkyScene, build_sky};
 use crate::spawn::{PlayerSpawn, build_spawn};
 use crate::terrain::{TerrainScene, TerrainSource, load_terrain};
 use crate::texture::SceneTexture;
+use scene_bundle::{WorldModelBundle, WorldResources, WorldSceneAssembly};
 
 /// Structural counts displayed by the debug HUD and asserted by tests.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -203,42 +206,6 @@ pub fn load_world(root: &DataRoot, mission: &MissionPath) -> Result<WorldScene, 
     build_world(root, &data)
 }
 
-/// Build outputs collected before final scene assembly.
-struct WorldSceneAssembly {
-    /// Player spawn and camera pose.
-    spawn: PlayerSpawn,
-
-    /// Render-local origin raw coordinates.
-    origin_raw: RawPosition,
-
-    /// Engine-space spawn origin.
-    origin_engine: EnginePosition,
-
-    /// Loaded model meshes, placements and textures.
-    models: crate::model::ModelLoad,
-
-    /// Loaded terrain scene and collision source.
-    terrain: crate::terrain::TerrainLoad,
-
-    /// Decoded object lightmap page textures.
-    lightmaps: Vec<SceneTexture>,
-
-    /// Loaded sky scene.
-    sky: SkyScene,
-
-    /// Mission-start lighting values.
-    lighting: LightingScene,
-
-    /// Runtime dynamics sampled by the renderer.
-    dynamics: crate::dynamics::SceneDynamics,
-
-    /// First-person view-model meshes.
-    view_model: crate::ViewModelScene,
-
-    /// Decoded authored effect art.
-    effect_art: crate::EffectArtScene,
-}
-
 /// Finalizes HUD, statistics and owned scene fields from assembled parts.
 fn assemble_scene(root: &DataRoot, mission: &MissionData, parts: WorldSceneAssembly) -> WorldScene {
     let WorldSceneAssembly {
@@ -254,7 +221,7 @@ fn assemble_scene(root: &DataRoot, mission: &MissionData, parts: WorldSceneAssem
         view_model,
         effect_art,
     } = parts;
-    let (hud, cursor) = crate::hud::load_scene_overlays(root);
+    let overlays = crate::hud::load_scene_overlays(root);
     let presentation_objects = models.presentation_objects.clone();
     let stats = crate::stats::assemble_stats(
         mission,
@@ -282,20 +249,13 @@ fn assemble_scene(root: &DataRoot, mission: &MissionData, parts: WorldSceneAssem
         lighting,
         stats,
         dynamics,
-        hud,
+        hud: overlays.hud,
         presentation_objects,
-        cursor,
+        cursor: overlays.cursor,
         view_model,
         effect_art,
     }
 }
-
-/// Loaded models, first-person view model and object lightmaps for one mission.
-type WorldModelBundle = (
-    crate::model::ModelLoad,
-    crate::ViewModelScene,
-    Vec<SceneTexture>,
-);
 
 /// Loads world models, view-model geometry and placement lightmap bindings.
 fn load_world_models(
@@ -311,7 +271,11 @@ fn load_world_models(
         crate::model::load_view_model(store, catalog, &mut models.textures, definitions)?;
     let lightmaps = load_placement_lightmaps(mission, store, catalog, magic, &mut models)?;
 
-    Ok((models, view_model, lightmaps))
+    Ok(WorldModelBundle {
+        models,
+        view_model,
+        lightmaps,
+    })
 }
 
 /// Binds presentation lightmaps, bakes lighting and grounds the player spawn.
@@ -330,60 +294,61 @@ fn finalize_world_models(
 
 /// Assembles a static world scene from already-extracted mission records.
 pub fn build_world(root: &DataRoot, mission: &MissionData) -> Result<WorldScene, WorldError> {
-    let (store, catalog) = open_world_resources(root, mission)?;
+    let resources = open_world_resources(root, mission)?;
     let level_path = &mission.manifest.level_resource_path;
-    let (origin_raw, origin_engine, mut spawn) = build_spawn(mission)?;
-    let (lighting, sky) = (build_lighting(mission), build_sky(mission, &store)?);
-    let (magic, gameplay_definitions, effect_art) = crate::effect_art::load_world_extras(root)?;
-    let (mut models, view_model, lightmaps) = load_world_models(
+    let mut anchor = build_spawn(mission)?;
+    let lighting = build_lighting(mission);
+    let sky = build_sky(mission, &resources.store)?;
+    let extras = crate::effect_art::load_world_extras(root)?;
+    let mut bundle = load_world_models(
         mission,
-        &store,
-        &catalog,
-        origin_engine,
-        &magic,
-        gameplay_definitions.as_ref(),
+        &resources.store,
+        &resources.catalog,
+        anchor.origin_engine,
+        &extras.magic,
+        extras.gameplay_definitions.as_ref(),
     )?;
     let terrain = load_terrain(
         mission,
-        &store,
+        &resources.store,
         level_path,
-        origin_raw,
-        spawn.render_position,
+        anchor.origin_raw,
+        anchor.spawn.render_position,
         &lighting.terrain_palette,
     )?;
 
     finalize_world_models(
-        &mut models,
+        &mut bundle.models,
         &terrain,
         &lighting,
-        &mut spawn,
-        origin_raw,
-        origin_engine,
+        &mut anchor.spawn,
+        anchor.origin_raw,
+        anchor.origin_engine,
     );
 
     let dynamics = crate::dynamics::build_dynamics(
         mission,
-        &models,
-        &models.placements,
-        origin_engine,
-        gameplay_definitions.as_ref(),
+        &bundle.models,
+        &bundle.models.placements,
+        anchor.origin_engine,
+        extras.gameplay_definitions.as_ref(),
     );
 
     Ok(assemble_scene(
         root,
         mission,
         WorldSceneAssembly {
-            spawn,
-            origin_raw,
-            origin_engine,
-            models,
+            spawn: anchor.spawn,
+            origin_raw: anchor.origin_raw,
+            origin_engine: anchor.origin_engine,
+            models: bundle.models,
             terrain,
-            lightmaps,
+            lightmaps: bundle.lightmaps,
             sky,
             lighting,
             dynamics,
-            view_model,
-            effect_art,
+            view_model: bundle.view_model,
+            effect_art: extras.effect_art,
         },
     ))
 }
@@ -392,7 +357,7 @@ pub fn build_world(root: &DataRoot, mission: &MissionData) -> Result<WorldScene,
 fn open_world_resources(
     root: &DataRoot,
     mission: &MissionData,
-) -> Result<(ResourceStore, MtpCatalog), WorldError> {
+) -> Result<WorldResources, WorldError> {
     let level_path = &mission.manifest.level_resource_path;
     let common_path = &mission.manifest.common_resource_path;
     let level_package = package_name(level_path);
@@ -415,7 +380,7 @@ fn open_world_resources(
         &common_package,
     )?;
 
-    Ok((store, catalog))
+    Ok(WorldResources { store, catalog })
 }
 
 /// Loads object lightmaps and attaches bindings to matching placements.

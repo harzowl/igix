@@ -3,8 +3,8 @@
 use std::fs;
 
 use igix_assets::DataRoot;
-use igix_test_support::fixtures::build_loop_v11_argb;
-use igix_test_support::{build_ilff_archive, write_u16_le, write_u32_le};
+use igix_test_support::fixtures::{FixtureBgra8, build_loop_v11_argb};
+use igix_test_support::{IlffArchiveEntry, build_ilff_archive, write_u16_le, write_u32_le};
 use tempfile::TempDir;
 
 use crate::effect_art::load_effect_art;
@@ -14,27 +14,45 @@ fn effect_root() -> (TempDir, DataRoot) {
     let temp = TempDir::new().expect("temp root");
     let base = temp.path().join("root");
     let sprites = build_ilff_archive(&[
-        (
+        IlffArchiveEntry::new(
             "LOCAL:common/sprites/blood1.spr",
             b"BODY",
             &build_animated_sprite(),
         ),
-        (
+        IlffArchiveEntry::new(
             "LOCAL:common/sprites/smoke1.spr",
             b"BODY",
             &build_single_sprite(),
         ),
     ]);
     let textures = build_ilff_archive(&[
-        (
+        IlffArchiveEntry::new(
             "LOCAL:common/textures/snow.tex",
             b"BODY",
-            &build_loop_v11_argb(2, 2, [20, 40, 60, 255]),
+            &build_loop_v11_argb(
+                2,
+                2,
+                FixtureBgra8 {
+                    blue: 20,
+                    green: 40,
+                    red: 60,
+                    alpha: 255,
+                },
+            ),
         ),
-        (
+        IlffArchiveEntry::new(
             "LOCAL:common/textures/bullethole_concrete.tex",
             b"BODY",
-            &build_loop_v11_argb(1, 1, [80, 90, 100, 255]),
+            &build_loop_v11_argb(
+                1,
+                1,
+                FixtureBgra8 {
+                    blue: 80,
+                    green: 90,
+                    red: 100,
+                    alpha: 255,
+                },
+            ),
         ),
     ]);
 

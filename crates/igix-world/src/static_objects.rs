@@ -285,8 +285,20 @@ pub(crate) fn collect_pickup_instances(
     instances
 }
 
+/// Counts of additional static object, spline segment and wire placements.
+pub(crate) struct PlacementKindCounts {
+    /// Number of regular non-primary static object placements.
+    pub(crate) static_objects: usize,
+
+    /// Number of generated spline segment placements.
+    pub(crate) spline_segments: usize,
+
+    /// Number of generated linear wire placements.
+    pub(crate) wires: usize,
+}
+
 /// Counts additional static object, spline segment and wire placements.
-pub(crate) fn placement_kind_counts(model_load: &crate::model::ModelLoad) -> (usize, usize, usize) {
+pub(crate) fn placement_kind_counts(model_load: &crate::model::ModelLoad) -> PlacementKindCounts {
     let mut static_objects = 0;
     let mut spline_segments = 0;
     let mut wires = 0;
@@ -331,7 +343,11 @@ pub(crate) fn placement_kind_counts(model_load: &crate::model::ModelLoad) -> (us
         }
     }
 
-    (static_objects, spline_segments, wires)
+    PlacementKindCounts {
+        static_objects,
+        spline_segments,
+        wires,
+    }
 }
 
 /// Reports whether a model stem names renderable geometry rather than a placeholder.
@@ -417,8 +433,8 @@ fn segment_model_name(
 /// Converts an `ObjectPos` into raw f64 world coordinates.
 fn raw_position(position: ObjectPosition) -> RawPosition {
     RawPosition {
-        x: f64::from(position.x),
-        y: f64::from(position.y),
-        z: f64::from(position.z),
+        x: position.x.into(),
+        y: position.y.into(),
+        z: position.z.into(),
     }
 }

@@ -33,10 +33,17 @@ impl<'a> LegacyTexture<'a> {
             return Err(LoopError::invalid_dimensions(20));
         }
 
-        let (pixels, trailing) = split_pixels(bytes, HEADER_SIZE, width, height, format)?;
+        let split = split_pixels(bytes, HEADER_SIZE, width, height, format)?;
 
         Ok(Self {
-            data: TextureData::without_mips(bytes, width, height, format, pixels, trailing),
+            data: TextureData::without_mips(
+                bytes,
+                width,
+                height,
+                format,
+                split.pixels,
+                split.remainder,
+            ),
             pitch,
         })
     }

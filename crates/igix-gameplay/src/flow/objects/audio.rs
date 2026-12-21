@@ -40,6 +40,19 @@ pub(in crate::flow) struct ConditionalSoundState {
     generation: u64,
 }
 
+/// Non-latch configuration flags read from one `ConditionalSound` task.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct ConditionalSoundFlags {
+    /// Whether playback uses the simple streaming sound path.
+    simple: bool,
+
+    /// Whether playback starts at most once before a mission retry.
+    one_shot: bool,
+
+    /// Whether emitted audio tracks the currently active microphone position.
+    relative_to_microphone: bool,
+}
+
 impl ConditionalSoundState {
     /// Loads required fields from one projected `ConditionalSound` record.
     pub(in crate::flow) fn from_record(
@@ -79,9 +92,13 @@ impl ConditionalSoundState {
         self.position
     }
 
-    /// Returns all non-latch configuration flags in tuple form.
-    fn flags(&self) -> (bool, bool, bool) {
-        (self.simple, self.one_shot, self.relative_to_microphone)
+    /// Returns all non-latch configuration flags read from the loaded task.
+    fn flags(&self) -> ConditionalSoundFlags {
+        ConditionalSoundFlags {
+            simple: self.simple,
+            one_shot: self.one_shot,
+            relative_to_microphone: self.relative_to_microphone,
+        }
     }
 
     /// Returns whether playback has started.
@@ -118,7 +135,7 @@ impl MissionFlowRuntime {
         let condition = self.expression_truthy(index, "Condition").unwrap_or(false);
         let previous = self.task_flag(index, "isRun");
         let one_shot = match &self.tasks[index].object.behavior {
-            ObjectBehavior::ConditionalSound { state } => state.flags().1,
+            ObjectBehavior::ConditionalSound { state } => state.flags().one_shot,
             _ => true,
         };
 
@@ -167,15 +184,15 @@ impl MissionFlowRuntime {
                 let ObjectBehavior::ConditionalSound { state } = &task.object.behavior else {
                     return None;
                 };
-                let (simple, one_shot, relative_to_microphone) = state.flags();
+                let flags = state.flags();
 
                 Some(ConditionalSoundDrive {
                     sound_task_id: task.task_id,
                     sound_name: state.sound_name().to_owned(),
                     position: state.position(),
-                    simple,
-                    one_shot,
-                    relative_to_microphone,
+                    simple: flags.simple,
+                    one_shot: flags.one_shot,
+                    relative_to_microphone: flags.relative_to_microphone,
                     running: task.flags.get("isRun").copied().unwrap_or(false),
                     started: state.started(),
                     playing: state.playing(),

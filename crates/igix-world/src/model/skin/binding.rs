@@ -4,7 +4,7 @@ use igix_core::RenderPosition;
 use igix_formats_mef::{MefModel, VertexExtra};
 
 use crate::error::WorldError;
-use crate::geometry::{SceneNormal, SceneRotation};
+use crate::geometry::{RawVector as GeometryVector, RotationMatrix, SceneNormal, SceneRotation};
 
 use super::super::mesh::RAW_UNITS_PER_METRE;
 use super::pose::{
@@ -67,17 +67,23 @@ fn bone_pose_transform(pose: &BonePose) -> BonePoseTransform {
 
     // Bone matrices are row-major column-vector transforms; from_raw_basis
     // expects the transposed basis layout used by MEF attachment records.
-    let basis = [
-        rows.x_row.x,
-        rows.y_row.x,
-        rows.z_row.x,
-        rows.x_row.y,
-        rows.y_row.y,
-        rows.z_row.y,
-        rows.x_row.z,
-        rows.y_row.z,
-        rows.z_row.z,
-    ];
+    let basis = RotationMatrix {
+        first_row: GeometryVector {
+            x: rows.x_row.x,
+            y: rows.y_row.x,
+            z: rows.z_row.x,
+        },
+        second_row: GeometryVector {
+            x: rows.x_row.y,
+            y: rows.y_row.y,
+            z: rows.z_row.y,
+        },
+        third_row: GeometryVector {
+            x: rows.x_row.z,
+            y: rows.y_row.z,
+            z: rows.z_row.z,
+        },
+    };
 
     BonePoseTransform {
         position: RenderPosition {
@@ -131,7 +137,36 @@ pub(crate) struct ModelSkin {
     influences: Vec<SkinInfluence>,
 
     /// Base-vertex span for each decoded mesh section.
-    section_spans: Vec<(usize, usize)>,
+    section_spans: Vec<SectionSpan>,
+}
+
+/// Base-vertex range covered by one decoded mesh section.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct SectionSpan {
+    /// Index of the first base vertex in the section.
+    start: usize,
+
+    /// Number of consecutive base vertices in the section.
+    count: usize,
+}
+
+/// Raw-space posed base positions and normals after skinning.
+struct SkinRawPose {
+    /// Skinned base vertex positions in raw model units.
+    positions: Vec<RawVector>,
+
+    /// Rotated base vertex normals in raw model coordinates.
+    normals: Vec<RawVector>,
+}
+
+/// Per-section posed positions and normals in model-local engine space.
+#[derive(Debug, Default)]
+pub(crate) struct PosedSections {
+    /// Vertex positions for each section in section order.
+    pub(crate) positions: Vec<Vec<RenderPosition>>,
+
+    /// Vertex normals matching each section's positions.
+    pub(crate) normals: Vec<Vec<SceneNormal>>,
 }
 
 impl ModelSkin {
@@ -192,11 +227,9 @@ impl ModelSkin {
         let section_spans = model
             .sections()
             .iter()
-            .map(|section| {
-                (
-                    usize::from(section.vertex_base()),
-                    usize::from(section.vertex_count()),
-                )
+            .map(|section| SectionSpan {
+                start: usize::from(section.vertex_base()),
+                count: usize::from(section.vertex_count()),
             })
             .collect();
 
@@ -239,17 +272,17 @@ impl ModelSkin {
 
     /// Converts evaluated bone poses into model-local base vertices.
     fn pose_from_poses(&self, poses: &[BonePose]) -> Vec<PosedSkinnedVertex> {
-        let (positions, normals) = self.skin_raw(poses);
+        let raw = self.skin_raw(poses);
 
-        positions
+        raw.positions
             .into_iter()
-            .zip(normals)
+            .zip(raw.normals)
             .map(|(position, normal)| convert_raw_vertex(position, normal))
             .collect()
     }
 
     /// Returns raw posed base positions and normals after hierarchical skinning.
-    fn skin_raw(&self, poses: &[BonePose]) -> (Vec<RawVector>, Vec<RawVector>) {
+    fn skin_raw(&self, poses: &[BonePose]) -> SkinRawPose {
         let mut positions = Vec::with_capacity(self.base.len());
         let mut normals = Vec::with_capacity(self.base.len());
 
@@ -270,7 +303,7 @@ impl ModelSkin {
 
         self.apply_influences(poses, &mut positions);
 
-        (positions, normals)
+        SkinRawPose { positions, normals }
     }
 
     /// Accumulates extra weighted influences into base raw positions.
@@ -298,7 +331,7 @@ impl ModelSkin {
     ) -> Vec<Vec<RenderPosition>> {
         let posed = self.pose_base_vertices(set, clip_id, time_seconds);
 
-        self.sections_from_posed(&posed).0
+        self.sections_from_posed(&posed).positions
     }
 
     /// Poses every section with planar root motion anchored at clip start.
@@ -307,23 +340,20 @@ impl ModelSkin {
         set: &AnimationSet,
         clip_id: i32,
         time_seconds: f32,
-    ) -> (Vec<Vec<RenderPosition>>, Vec<Vec<SceneNormal>>) {
+    ) -> PosedSections {
         let posed = self.pose_base_vertices_anchored(set, clip_id, time_seconds);
 
         self.sections_from_posed(&posed)
     }
 
     /// Splits posed base vertices into per-section positions and normals.
-    fn sections_from_posed(
-        &self,
-        posed: &[PosedSkinnedVertex],
-    ) -> (Vec<Vec<RenderPosition>>, Vec<Vec<SceneNormal>>) {
+    fn sections_from_posed(&self, posed: &[PosedSkinnedVertex]) -> PosedSections {
         let mut positions = Vec::with_capacity(self.section_spans.len());
         let mut normals = Vec::with_capacity(self.section_spans.len());
 
-        for &(start, count) in &self.section_spans {
-            let end = start.saturating_add(count).min(posed.len());
-            let Some(slice) = posed.get(start..end) else {
+        for span in &self.section_spans {
+            let end = span.start.saturating_add(span.count).min(posed.len());
+            let Some(slice) = posed.get(span.start..end) else {
                 positions.push(Vec::new());
                 normals.push(Vec::new());
                 continue;
@@ -333,7 +363,7 @@ impl ModelSkin {
             normals.push(slice.iter().map(|vertex| vertex.normal).collect());
         }
 
-        (positions, normals)
+        PosedSections { positions, normals }
     }
 }
 

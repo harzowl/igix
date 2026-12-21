@@ -56,9 +56,9 @@ impl GeometryBlockData {
                     let indices = triangle.indices();
 
                     GeometryTriangle {
-                        first: indices[0],
-                        second: indices[1],
-                        third: indices[2],
+                        first: indices.first,
+                        second: indices.second,
+                        third: indices.third,
                     }
                 })
                 .collect(),

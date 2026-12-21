@@ -182,12 +182,12 @@ fn decode_effect_sprite(
         });
     }
 
-    let (texture, frame_rects) = pack_effect_frames(file_name, &frames)?;
+    let packed = pack_effect_frames(file_name, &frames)?;
 
     Some(EffectSpriteScene {
         file_name: file_name.to_owned(),
-        texture,
-        frames: frame_rects,
+        texture: packed.texture,
+        frames: packed.frames,
     })
 }
 
@@ -203,11 +203,17 @@ struct RawEffectFrame {
     pixels: Vec<Rgba8>,
 }
 
+/// Packed sprite atlas with normalized frame rectangles in authored order.
+struct PackedEffectFrames {
+    /// Atlas texture containing every sprite frame side by side.
+    texture: SceneTexture,
+
+    /// Normalized frame rectangles and timing metadata for each sprite frame.
+    frames: Vec<EffectSpriteFrameScene>,
+}
+
 /// Packs sprite surfaces left-to-right into one horizontally clamped atlas.
-fn pack_effect_frames(
-    file_name: &str,
-    frames: &[RawEffectFrame],
-) -> Option<(SceneTexture, Vec<EffectSpriteFrameScene>)> {
+fn pack_effect_frames(file_name: &str, frames: &[RawEffectFrame]) -> Option<PackedEffectFrames> {
     let atlas_width = frames
         .iter()
         .try_fold(0_u32, |total, frame| total.checked_add(frame.width))?;
@@ -250,7 +256,10 @@ fn pack_effect_frames(
         has_alpha: true,
     };
 
-    Some((texture, rects))
+    Some(PackedEffectFrames {
+        texture,
+        frames: rects,
+    })
 }
 
 /// Copies one frame's decoded pixels into its atlas column range.
@@ -341,21 +350,28 @@ fn decode_effect_texture_bytes(
     crate::texture::scene_texture_from_data(texture.data(), name, logical, TextureSampler::sprite())
 }
 
+/// Mission magic objects, gameplay definitions and effect art for one world.
+pub(crate) struct WorldExtras {
+    /// Magic-object definitions loaded from mission configuration.
+    pub(crate) magic: Vec<igix_mission::MagicObjectDefinition>,
+
+    /// Gameplay definitions when the data root supplies them.
+    pub(crate) gameplay_definitions: Option<igix_gameplay::definitions::GameplayDefinitions>,
+
+    /// Decoded authored effect sprites, decals and snow art.
+    pub(crate) effect_art: crate::EffectArtScene,
+}
+
 /// Loads magic-object, gameplay-definition and effect-art data for one world.
-pub(crate) fn load_world_extras(
-    root: &DataRoot,
-) -> Result<
-    (
-        Vec<igix_mission::MagicObjectDefinition>,
-        Option<igix_gameplay::definitions::GameplayDefinitions>,
-        crate::EffectArtScene,
-    ),
-    WorldError,
-> {
+pub(crate) fn load_world_extras(root: &DataRoot) -> Result<WorldExtras, WorldError> {
     let magic = igix_mission::load_magic_object_config(root)
         .map_err(|error| WorldError::from_mission(&error))?;
-    let definitions = igix_gameplay::definitions::load_gameplay_definitions(root).ok();
-    let art = crate::effect_art::load_effect_art(root, definitions.as_ref());
+    let gameplay_definitions = igix_gameplay::definitions::load_gameplay_definitions(root).ok();
+    let effect_art = crate::effect_art::load_effect_art(root, gameplay_definitions.as_ref());
 
-    Ok((magic, definitions, art))
+    Ok(WorldExtras {
+        magic,
+        gameplay_definitions,
+        effect_art,
+    })
 }

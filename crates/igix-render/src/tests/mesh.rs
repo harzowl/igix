@@ -2,7 +2,7 @@ use bevy::math::Vec3;
 use bevy::mesh::{Indices, VertexAttributeValues};
 use bevy::render::render_resource::PrimitiveTopology;
 use igix_core::RenderPosition;
-use igix_world::{SceneColor, TerrainPass};
+use igix_world::{SceneColor, SceneDirection, TerrainPass};
 
 use crate::mesh::{
     BatchAtlasRect, BatchColour, ModelBatchVertex, cloud_quad_mesh, model_batch_mesh,
@@ -241,15 +241,43 @@ fn sky_gradient_blends_latitude_stops_and_handles_missing_stops() {
 
     sky.dome_stops = vec![top, top, middle, middle, bottom, bottom];
 
-    let zenith = sky_gradient(&sky, [0.0, 1.0, 0.0]);
-    let nadir = sky_gradient(&sky, [0.0, -1.0, 0.0]);
+    let zenith = sky_gradient(
+        &sky,
+        SceneDirection {
+            x: 0.0,
+            y: 1.0,
+            z: 0.0,
+        },
+    );
+    let nadir = sky_gradient(
+        &sky,
+        SceneDirection {
+            x: 0.0,
+            y: -1.0,
+            z: 0.0,
+        },
+    );
 
-    assert!(approx(zenith[0], 0.1));
-    assert!(approx(zenith[1], 0.2));
-    assert!(approx(nadir[0], 0.7));
-    assert!(approx(nadir[2], 0.9));
+    assert!(approx(zenith.red, 0.1));
+    assert!(approx(zenith.green, 0.2));
+    assert!(approx(nadir.red, 0.7));
+    assert!(approx(nadir.blue, 0.9));
     sky.dome_stops.truncate(5);
-    assert_eq!(sky_gradient(&sky, [0.0, 1.0, 0.0]), [0.0, 0.0, 0.0, 1.0]);
+    assert_eq!(
+        sky_gradient(
+            &sky,
+            SceneDirection {
+                x: 0.0,
+                y: 1.0,
+                z: 0.0,
+            },
+        ),
+        SceneColor {
+            red: 0.0,
+            green: 0.0,
+            blue: 0.0,
+        }
+    );
 }
 
 #[test]

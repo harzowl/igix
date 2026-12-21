@@ -22,6 +22,16 @@ pub enum MissionFlowOutcome {
     Failed,
 }
 
+/// Mission outcome and task transitions produced by one flow advance.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MissionFlowStep {
+    /// Mission outcome after all flow tasks advanced.
+    pub outcome: MissionFlowOutcome,
+
+    /// State transitions emitted during this advance in task order.
+    pub transitions: Vec<MissionFlowTransition>,
+}
+
 /// One state transition emitted by one mission-flow tick.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MissionFlowTransition {

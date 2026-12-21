@@ -340,7 +340,7 @@ impl AssembleOutput {
             discards: discard_placements.clone(),
         });
         let mesh_groups = source.build_cut(spawn_position, TERRAIN_LOD_GRID_SIZE)?;
-        let (mesh_group_count, mesh_triangle_count) = count_mesh_groups(&mesh_groups);
+        let mesh_counts = count_mesh_groups(&mesh_groups);
         let totals = BlockTotals::measure(&parsed.geometry);
         let modifiers = material_setup.scene_modifiers().collect();
         let textures = TerrainTextures {
@@ -354,8 +354,8 @@ impl AssembleOutput {
             triangles: totals.triangles,
             vertices: totals.vertices,
             group_b_vertices: totals.group_b_vertices,
-            mesh_groups: mesh_group_count,
-            mesh_triangles: mesh_triangle_count,
+            mesh_groups: mesh_counts.groups,
+            mesh_triangles: mesh_counts.triangles,
         };
 
         Ok(Self {
@@ -379,9 +379,21 @@ impl AssembleOutput {
     }
 }
 
+/// Generated terrain group count and duplicated triangle-list total.
+struct MeshGroupCounts {
+    /// Number of generated terrain mesh groups.
+    groups: usize,
+
+    /// Sum of triangle counts across all generated groups.
+    triangles: usize,
+}
+
 /// Counts generated groups and their duplicated triangle-list totals.
-fn count_mesh_groups(groups: &[TerrainMeshGroup]) -> (usize, usize) {
+fn count_mesh_groups(groups: &[TerrainMeshGroup]) -> MeshGroupCounts {
     let triangles = groups.iter().map(|group| group.indices.len() / 3).sum();
 
-    (groups.len(), triangles)
+    MeshGroupCounts {
+        groups: groups.len(),
+        triangles,
+    }
 }

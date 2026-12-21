@@ -63,6 +63,16 @@ pub struct GameplayFrame {
     pub living_ai: usize,
 }
 
+/// One active guard generator spawn mapped to its AI template slot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct GuardSpawn {
+    /// Index of the spawned guard in the session AI agent list.
+    pub(super) agent_index: usize,
+
+    /// Guard generator instance id reported back on guard death.
+    pub(super) instance_id: u64,
+}
+
 /// Integrated mission gameplay session driven by recovered data scripts.
 #[derive(Debug)]
 pub struct GameplaySession {
@@ -91,7 +101,7 @@ pub struct GameplaySession {
     ai_templates: Vec<AiAgent>,
 
     /// Active guard generator spawns mapped to agent index and instance id.
-    guard_spawns: BTreeMap<i32, (usize, u64)>,
+    guard_spawns: BTreeMap<i32, GuardSpawn>,
 
     /// Transient effect runtime.
     effects: EffectRuntime,

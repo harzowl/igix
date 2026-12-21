@@ -82,7 +82,7 @@ impl<S> NativeRegistry<S> {
         name: impl Into<String>,
     ) -> Result<(), BootstrapError> {
         self.register_function(name, |runtime, arguments| {
-            let Some((script, pc, callback_name)) = runtime.current_call() else {
+            let Some(current_call) = runtime.current_call() else {
                 return Err(BootstrapError::without_pc(
                     BootstrapErrorKind::HostFailure,
                     "<recording>",
@@ -96,9 +96,9 @@ impl<S> NativeRegistry<S> {
             }
 
             runtime.record_call(RecordedCall {
-                script,
-                pc,
-                name: callback_name,
+                script: current_call.script,
+                pc: current_call.pc,
+                name: current_call.name,
                 arguments: values,
             });
 

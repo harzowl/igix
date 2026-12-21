@@ -14,6 +14,26 @@ use crate::gameplay::ViewerGameplay;
 use mixer::{DecodedSample, HostVoice, MAX_MIX_FRAMES, MusicVoice, mix_chunk};
 use output::{AudioOutput, OUTPUT_SAMPLE_RATE};
 
+/// Last observed send state for one status message task.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct StatusMessageSendState {
+    /// Whether the status message had been sent when the state was observed.
+    sent: bool,
+
+    /// Flow tick at which the status message was sent, distinguishing resends.
+    sent_tick: u64,
+}
+
+/// Status-message sound token queued by a new send transition.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PendingStatusSound {
+    /// Script task id whose status message entered display.
+    pub(crate) task_id: i32,
+
+    /// Authored sound token resolved against the task's sound group.
+    pub(crate) sound: String,
+}
+
 /// Host-side audio mixer state and optional external playback process.
 #[derive(Resource, Default)]
 pub(crate) struct HostAudio {
@@ -24,7 +44,7 @@ pub(crate) struct HostAudio {
     one_shots: Vec<HostVoice>,
 
     /// Last observed status-message send state keyed by task id.
-    status_message_sends: HashMap<i32, (bool, u64)>,
+    status_message_sends: HashMap<i32, StatusMessageSendState>,
 
     /// Decoded sample cache keyed by authored sample key.
     samples: HashMap<String, Option<Arc<DecodedSample>>>,
@@ -137,8 +157,9 @@ impl HostAudio {
         let messages = session.flow_hud().messages;
         let pending = newly_sent_status_sounds(&messages, &mut self.status_message_sends);
 
-        for (task_id, sound) in pending {
-            let requests = session.status_sound_playback_requests(task_id, &sound);
+        for pending_sound in pending {
+            let requests =
+                session.status_sound_playback_requests(pending_sound.task_id, &pending_sound.sound);
 
             for request in requests {
                 self.push_one_shot(session, request);
@@ -245,16 +266,22 @@ impl HostAudio {
 /// Collects status-message send transitions that should trigger one-shot sound.
 pub(crate) fn newly_sent_status_sounds(
     messages: &[igix_gameplay::flow::FlowStatusMessage],
-    seen: &mut HashMap<i32, (bool, u64)>,
-) -> Vec<(i32, String)> {
+    seen: &mut HashMap<i32, StatusMessageSendState>,
+) -> Vec<PendingStatusSound> {
     let mut pending = Vec::new();
 
     for message in messages {
-        let state = (message.sent, message.sent_tick);
+        let state = StatusMessageSendState {
+            sent: message.sent,
+            sent_tick: message.sent_tick,
+        };
         let previous = seen.insert(message.task_id, state);
 
         if message.sent && previous != Some(state) && !message.sound.trim().is_empty() {
-            pending.push((message.task_id, message.sound.clone()));
+            pending.push(PendingStatusSound {
+                task_id: message.task_id,
+                sound: message.sound.clone(),
+            });
         }
     }
 

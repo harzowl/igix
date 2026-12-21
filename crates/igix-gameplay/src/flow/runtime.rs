@@ -15,7 +15,7 @@ use crate::player::WorldVector;
 
 use super::commands::{FlowScriptState, register as register_commands};
 use super::cutscene::{build_cutscene_timeline, collect_task_positions, cutscene_start_seconds};
-use super::lifecycle::container_ancestry;
+use super::lifecycle::{ContainerAncestry, container_ancestry};
 use super::objects::{ObjectState, initialize_behavior, initialize_task_state};
 use super::state::{
     ContainerMember, FlowExpression, FlowTask, TaskKind, is_flow_type, scalar_from_field,
@@ -23,7 +23,7 @@ use super::state::{
 };
 use super::tasks::initialize_task_defaults;
 use super::types::{
-    AreaHuman, FlowObjective, FlowStatusMessage, FlowTimer, MissionFlowOutcome,
+    AreaHuman, FlowObjective, FlowStatusMessage, FlowTimer, MissionFlowOutcome, MissionFlowStep,
     MissionFlowTransition, MissionObjectEvent,
 };
 use crate::coords::mission_origin_engine;
@@ -132,8 +132,10 @@ impl MissionFlowRuntime {
             .map(|(index, record)| (record.header.raw_task_index, index))
             .collect();
 
-        let (container_ancestors_by_raw, container_members) =
-            container_ancestry(&tree, data, &raw_to_task);
+        let ContainerAncestry {
+            by_raw: container_ancestors_by_raw,
+            members: container_members,
+        } = container_ancestry(&tree, data, &raw_to_task);
 
         for record in &projected.tasks {
             let raw = record.header.raw_task_index;
@@ -366,17 +368,12 @@ impl MissionFlowRuntime {
     }
 
     /// Advances one reference 1/30 second mission-flow step.
-    pub fn step(
-        &mut self,
-    ) -> Result<(MissionFlowOutcome, Vec<MissionFlowTransition>), GameplayError> {
+    pub fn step(&mut self) -> Result<MissionFlowStep, GameplayError> {
         self.advance(1.0 / 30.0)
     }
 
     /// Advances flow tasks by one real elapsed time delta in seconds.
-    pub fn advance(
-        &mut self,
-        delta_seconds: f64,
-    ) -> Result<(MissionFlowOutcome, Vec<MissionFlowTransition>), GameplayError> {
+    pub fn advance(&mut self, delta_seconds: f64) -> Result<MissionFlowStep, GameplayError> {
         let delta = if delta_seconds.is_finite() && delta_seconds > 0.0 {
             delta_seconds
         } else {
@@ -396,7 +393,10 @@ impl MissionFlowRuntime {
         self.update_cutscene_camera();
         self.refresh_hud();
 
-        Ok((self.outcome, transitions))
+        Ok(MissionFlowStep {
+            outcome: self.outcome,
+            transitions,
+        })
     }
 
     /// Evaluates one flow task and updates its script-visible state.

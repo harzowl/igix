@@ -18,6 +18,22 @@ pub struct AiPerception {
     pub aim_tolerance_degrees: f64,
 }
 
+/// One potential hostile actor offered to an AI perception sweep.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PerceptionCandidate {
+    /// Stable actor id reported when this candidate becomes the selected target.
+    pub id: i32,
+
+    /// Script team identifier rejected when it matches the observer team.
+    pub team: i32,
+
+    /// Render-local actor position in metres.
+    pub position: WorldVector,
+
+    /// Whether the candidate currently has an unobstructed line of sight.
+    pub has_line_of_sight: bool,
+}
+
 /// AI behaviour state values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AiAgentState {

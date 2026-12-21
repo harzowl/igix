@@ -12,7 +12,10 @@ mod geometry;
 mod mission_path;
 mod player;
 
-pub use bytes::{read_u16_le, read_u32_be, read_u32_le};
+pub use bytes::{
+    four_byte_code_matches, pack_four_byte_code, read_u16_le, read_u32_be, read_u32_le,
+    reverse_four_byte_code,
+};
 pub use diagnostic::{BoundaryDiagnostic, DiagnosticStage};
 pub use geometry::{EnginePosition, RawPosition, RenderPosition};
 pub use mission_path::{MissionPath, MissionPathError};

@@ -1,9 +1,11 @@
 //! Authored spline path sampling used by elevator travel.
 
+use igix_core::RawPosition;
 use igix_mission::{
     OrientationAngles, SplineObjRecord, SplineObjWaypointRecord, clamped_segment_samples,
-    object_position_point, spline_segment_chord,
 };
+
+use crate::coords::object_position_raw;
 
 /// Maximum sampled positions emitted for one authored spline segment.
 const MAX_SEGMENT_SAMPLES: usize = 20;
@@ -11,17 +13,40 @@ const MAX_SEGMENT_SAMPLES: usize = 20;
 /// Distance below which consecutive samples are merged.
 const MIN_PIECE_LENGTH: f64 = 1.0e-9;
 
+/// Raw z-up displacement used for spline chords, tangents and piece lengths.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct RawOffset {
+    /// Offset component along the raw X axis.
+    x: f64,
+
+    /// Offset component along the raw Y axis.
+    y: f64,
+
+    /// Offset component along the raw Z axis.
+    z: f64,
+}
+
 /// One sampled position, orientation and cumulative raw path length.
 #[derive(Debug, Clone, PartialEq)]
 struct PathSample {
     /// Raw z-up position in project units.
-    position: [f64; 3],
+    position: RawPosition,
 
     /// Raw waypoint Euler angles interpolated at this sample.
     orientation: OrientationAngles,
 
     /// Cumulative raw arc length from the first waypoint.
     distance: f64,
+}
+
+/// First and last sampled raw positions used for linear elevator travel.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(in crate::flow) struct SplineEndpoints {
+    /// Raw z-up position of the first authored waypoint.
+    pub(in crate::flow) start: RawPosition,
+
+    /// Raw z-up position of the final authored waypoint.
+    pub(in crate::flow) end: RawPosition,
 }
 
 /// Sampled authored spline path with floor and endpoint queries.
@@ -44,7 +69,7 @@ impl SplinePath {
         waypoints: &[&SplineObjWaypointRecord],
     ) -> Option<Self> {
         let first = waypoints.first()?;
-        let first_position = object_position_point(first.position);
+        let first_position = object_position_raw(first.position);
         let first_orientation = first.orientation;
         let mut samples = vec![PathSample {
             position: first_position,
@@ -92,15 +117,18 @@ impl SplinePath {
     }
 
     /// Returns the first and last raw endpoints for linear elevator travel.
-    pub(in crate::flow) fn endpoints(&self) -> Option<([f64; 3], [f64; 3])> {
+    pub(in crate::flow) fn endpoints(&self) -> Option<SplineEndpoints> {
         let first = self.samples.first()?;
         let last = self.samples.last()?;
 
-        Some((first.position, last.position))
+        Some(SplineEndpoints {
+            start: first.position,
+            end: last.position,
+        })
     }
 
     /// Returns the interpolated raw position at one path distance.
-    pub(in crate::flow) fn sample_position(&self, distance: f64) -> Option<[f64; 3]> {
+    pub(in crate::flow) fn sample_position(&self, distance: f64) -> Option<RawPosition> {
         self.sample(distance).map(|sample| sample.position)
     }
 
@@ -154,7 +182,10 @@ fn append_segment_samples(
     current: &SplineObjWaypointRecord,
     start_distance: f64,
 ) {
-    let (start, end, chord, chord_length) = spline_segment_chord(previous, current);
+    let start = object_position_raw(previous.position);
+    let end = object_position_raw(current.position);
+    let chord = subtract(end, start);
+    let chord_length = length(chord);
     let count = clamped_segment_samples(spline, current, MAX_SEGMENT_SAMPLES);
     let straight = spline.linear_segments
         || spline.snap_length
@@ -196,26 +227,26 @@ fn append_segment_samples(
     }
 }
 
-/// Computes the forward tangent vector from raw Euler angles.
-fn block_tangent(angles: OrientationAngles, length: f64) -> [f64; 3] {
+/// Computes the forward tangent offset from raw Euler angles.
+fn block_tangent(angles: OrientationAngles, length: f64) -> RawOffset {
     let (sin_c, cos_c) = f64::from(angles.third).sin_cos();
     let (sin_b, cos_b) = f64::from(angles.second).sin_cos();
 
-    [
-        cos_c * cos_b * length,
-        sin_c * cos_b * length,
-        -sin_b * length,
-    ]
+    RawOffset {
+        x: cos_c * cos_b * length,
+        y: sin_c * cos_b * length,
+        z: -sin_b * length,
+    }
 }
 
 /// Evaluates one cubic Hermite position on a segment.
 fn hermite_position(
-    start: [f64; 3],
-    end: [f64; 3],
-    tangent_start: [f64; 3],
-    tangent_end: [f64; 3],
+    start: RawPosition,
+    end: RawPosition,
+    tangent_start: RawOffset,
+    tangent_end: RawOffset,
     t: f64,
-) -> [f64; 3] {
+) -> RawPosition {
     let t2 = t * t;
     let t3 = t2 * t;
     let weights = [
@@ -224,16 +255,21 @@ fn hermite_position(
         -2.0 * t3 + 3.0 * t2,
         t3 - t2,
     ];
-    let controls = [start, tangent_start, end, tangent_end];
-    let mut result = [0.0; 3];
 
-    for (control, weight) in controls.iter().zip(weights) {
-        for axis in 0..3 {
-            result[axis] += control[axis] * weight;
-        }
+    RawPosition {
+        x: start.x * weights[0]
+            + tangent_start.x * weights[1]
+            + end.x * weights[2]
+            + tangent_end.x * weights[3],
+        y: start.y * weights[0]
+            + tangent_start.y * weights[1]
+            + end.y * weights[2]
+            + tangent_end.y * weights[3],
+        z: start.z * weights[0]
+            + tangent_start.z * weights[1]
+            + end.z * weights[2]
+            + tangent_end.z * weights[3],
     }
-
-    result
 }
 
 /// Linearly interpolates two raw Euler angle triples.
@@ -265,40 +301,34 @@ fn interpolate_sample(start: &PathSample, end: &PathSample, fraction: f64) -> Pa
     }
 }
 
-/// Adds two raw vectors component-wise.
-fn add(left: [f64; 3], right: [f64; 3]) -> [f64; 3] {
-    let mut sum = [0.0; 3];
-
-    for (axis, value) in sum.iter_mut().enumerate() {
-        *value = left[axis] + right[axis];
+/// Adds one raw offset to a raw position component-wise.
+fn add(position: RawPosition, offset: RawOffset) -> RawPosition {
+    RawPosition {
+        x: position.x + offset.x,
+        y: position.y + offset.y,
+        z: position.z + offset.z,
     }
-
-    sum
 }
 
-/// Subtracts the second raw vector from the first.
-fn subtract(left: [f64; 3], right: [f64; 3]) -> [f64; 3] {
-    let mut delta = [0.0; 3];
-
-    for (axis, value) in delta.iter_mut().enumerate() {
-        *value = left[axis] - right[axis];
+/// Subtracts the second raw position from the first.
+fn subtract(left: RawPosition, right: RawPosition) -> RawOffset {
+    RawOffset {
+        x: left.x - right.x,
+        y: left.y - right.y,
+        z: left.z - right.z,
     }
-
-    delta
 }
 
-/// Scales one raw vector by a factor.
-fn scale(vector: [f64; 3], factor: f64) -> [f64; 3] {
-    let mut scaled = [0.0; 3];
-
-    for (axis, value) in scaled.iter_mut().enumerate() {
-        *value = vector[axis] * factor;
+/// Scales one raw offset by a factor.
+fn scale(offset: RawOffset, factor: f64) -> RawOffset {
+    RawOffset {
+        x: offset.x * factor,
+        y: offset.y * factor,
+        z: offset.z * factor,
     }
-
-    scaled
 }
 
-/// Returns the Euclidean raw vector length.
-fn length(vector: [f64; 3]) -> f64 {
-    (vector[0] * vector[0] + vector[1] * vector[1] + vector[2] * vector[2]).sqrt()
+/// Returns the Euclidean length of one raw offset.
+fn length(offset: RawOffset) -> f64 {
+    (offset.x * offset.x + offset.y * offset.y + offset.z * offset.z).sqrt()
 }

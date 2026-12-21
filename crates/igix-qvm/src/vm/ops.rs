@@ -132,20 +132,29 @@ pub(crate) fn truthy_scalar<H: VmHost + ?Sized>(
     Ok(truth)
 }
 
+/// Resolved left and right operands popped for one binary operation.
+struct BinaryOperands {
+    /// Left operand with identifier symbols resolved.
+    left: Value,
+
+    /// Right operand with identifier symbols resolved.
+    right: Value,
+}
+
 /// Pops two values and resolves identifier symbols.
 fn pop_two_values<H: VmHost + ?Sized>(
     host: &mut H,
     exec: &mut ExecState,
     script: &str,
     pc: usize,
-) -> Result<(Value, Value), BootstrapError> {
+) -> Result<BinaryOperands, BootstrapError> {
     let right = exec.pop(script, pc)?;
     let left = exec.pop(script, pc)?;
 
-    Ok((
-        resolve_identifier(left, script, pc, host)?,
-        resolve_identifier(right, script, pc, host)?,
-    ))
+    Ok(BinaryOperands {
+        left: resolve_identifier(left, script, pc, host)?,
+        right: resolve_identifier(right, script, pc, host)?,
+    })
 }
 
 /// Executes one binary operator.
@@ -156,10 +165,12 @@ pub(crate) fn execute_binary<H: VmHost + ?Sized>(
     host: &mut H,
     exec: &mut ExecState,
 ) -> Result<(), BootstrapError> {
-    let (left, right) = pop_two_values(host, exec, script, pc)?;
-    let result = match string_result(opcode, &left, &right, script, pc)? {
+    let operands = pop_two_values(host, exec, script, pc)?;
+    let result = match string_result(opcode, &operands.left, &operands.right, script, pc)? {
         Some(value) => value,
-        None => numeric_result_from_values(opcode, left, right, script, pc, host)?,
+        None => {
+            numeric_result_from_values(opcode, operands.left, operands.right, script, pc, host)?
+        }
     };
 
     exec.push(result, script, pc)

@@ -2,6 +2,7 @@ use crate::model::ModelMesh;
 use igix_core::RenderPosition;
 use igix_mission::{ObjectPosition, SplineObjRecord, SplineObjWaypointRecord, TaskHeader};
 
+use super::super::spline_math::RawVector;
 use super::place::place_car;
 use super::rail::RailPath;
 use super::*;
@@ -59,13 +60,25 @@ fn spline() -> SplineObjRecord {
 }
 
 /// Asserts one raw vector matches expected components.
-fn assert_raw(actual: [f64; 3], expected: [f64; 3]) {
-    for (index, (left, right)) in actual.iter().zip(expected).enumerate() {
+fn assert_raw(actual: RawVector, expected: RawVector) {
+    for (index, (left, right)) in [
+        (actual.x, expected.x),
+        (actual.y, expected.y),
+        (actual.z, expected.z),
+    ]
+    .into_iter()
+    .enumerate()
+    {
         assert!(
             (left - right).abs() < 1.0e-3,
             "component {index}: {left} != {right}"
         );
     }
+}
+
+/// Builds one raw vector from expected test components.
+fn raw_vector(x: f64, y: f64, z: f64) -> RawVector {
+    RawVector { x, y, z }
 }
 
 #[test]
@@ -78,22 +91,22 @@ fn straight_rail_walks_couplers_and_places_car_on_chord() {
         .walk_couplers(20_480.0, &[-8_192.0, -8_192.0])
         .expect("coupler walk");
 
-    assert_raw(points[0], [20_480.0, 0.0, 0.0]);
-    assert_raw(points[1], [12_288.0, 0.0, 0.0]);
-    assert_raw(points[2], [4_096.0, 0.0, 0.0]);
+    assert_raw(points[0], raw_vector(20_480.0, 0.0, 0.0));
+    assert_raw(points[1], raw_vector(12_288.0, 0.0, 0.0));
+    assert_raw(points[2], raw_vector(4_096.0, 0.0, 0.0));
 
     let wrapped = path
         .walk_couplers(-10_240.0, &[0.0])
         .expect("wrapped coupler");
 
-    assert_raw(wrapped[0], [30_720.0, 0.0, 0.0]);
+    assert_raw(wrapped[0], raw_vector(30_720.0, 0.0, 0.0));
 
-    let (position, orientation) = place_car(points[0], points[1], 0.5, 1.0, 0.5);
+    let placed = place_car(points[0], points[1], 0.5, 1.0, 0.5);
 
-    assert_raw(position, [16_384.0, 4_096.0, 2_048.0]);
-    assert!(orientation.first.abs() < 1.0e-6);
-    assert!(orientation.second.abs() < 1.0e-6);
-    assert!(orientation.third.abs() < 1.0e-6);
+    assert_raw(placed.position, raw_vector(16_384.0, 4_096.0, 2_048.0));
+    assert!(placed.orientation.first.abs() < 1.0e-6);
+    assert!(placed.orientation.second.abs() < 1.0e-6);
+    assert!(placed.orientation.third.abs() < 1.0e-6);
 }
 
 /// Builds one synthetic train record for travel tests.

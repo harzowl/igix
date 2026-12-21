@@ -2,70 +2,154 @@
 
 use igix_mission::OrientationAngles;
 
-use super::super::spline_math::{add, length, normalize, scale, subtract};
+use super::super::spline_math::{RawVector, add, length, normalize, raw_vector, scale, subtract};
 use super::rail::RAW_UNITS_PER_METRE;
 
 /// Distance below which a front/rear coupler chord is treated as degenerate.
 const MIN_CHORD: f64 = 1.0e-9;
 
+/// Placed rail car position and orientation derived from its coupler chord.
+pub(super) struct PlacedCar {
+    /// Raw-space car pivot position in project units.
+    pub(super) position: RawVector,
+
+    /// Car orientation converted from the chord frame.
+    pub(super) orientation: OrientationAngles,
+}
+
+/// Row-major orientation matrix with named row vectors.
+struct CarOrientationMatrix {
+    /// First matrix row mapping columns into raw X.
+    first_row: RawVector,
+
+    /// Second matrix row mapping columns into raw Y.
+    second_row: RawVector,
+
+    /// Third matrix row mapping columns into raw Z.
+    third_row: RawVector,
+}
+
+impl CarOrientationMatrix {
+    /// Identity orientation matrix for a degenerate zero-length chord.
+    fn identity() -> Self {
+        Self {
+            first_row: RawVector::X_AXIS,
+            second_row: RawVector::Y_AXIS,
+            third_row: RawVector::Z_AXIS,
+        }
+    }
+
+    /// Assembles the car orientation matrix from orthonormal chord rows.
+    fn from_chord_frame(frame: &ChordFrame) -> Self {
+        Self {
+            first_row: raw_vector(-frame.third_row.x, frame.second_row.x, frame.first_row.x),
+            second_row: raw_vector(-frame.third_row.y, frame.second_row.y, frame.first_row.y),
+            third_row: raw_vector(-frame.third_row.z, frame.second_row.z, frame.first_row.z),
+        }
+    }
+}
+
+/// Orthonormal row vectors used to assemble a car orientation matrix.
+struct ChordFrame {
+    /// First chord-frame row used as the car forward axis.
+    first_row: RawVector,
+
+    /// Second chord-frame row used as the car side axis.
+    second_row: RawVector,
+
+    /// Third chord-frame row used as the car up axis.
+    third_row: RawVector,
+}
+
+/// Candidate car matrix and pivot before coupler displacement.
+struct CarPlacement {
+    /// Orientation matrix derived from the coupler chord.
+    matrix: CarOrientationMatrix,
+
+    /// Pivot position along the coupler chord.
+    position: RawVector,
+}
+
 /// Lays one rail car on the chord between its couplers and applies displacement.
 pub(super) fn place_car(
-    front: [f64; 3],
-    rear: [f64; 3],
+    front: RawVector,
+    rear: RawVector,
     pivot_fraction: f64,
     displacement_x: f32,
     displacement_y: f32,
-) -> ([f64; 3], OrientationAngles) {
+) -> PlacedCar {
     let delta = subtract(rear, front);
-    let (matrix, mut position) = if length(delta) <= MIN_CHORD {
-        ([1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0], front)
+    let placement = if length(delta) <= MIN_CHORD {
+        CarPlacement {
+            matrix: CarOrientationMatrix::identity(),
+            position: front,
+        }
     } else {
-        let (row0, row1, row2) = chord_frame(delta);
-        let matrix = [
-            -row2[0], row1[0], row0[0], -row2[1], row1[1], row0[1], -row2[2], row1[2], row0[2],
-        ];
-        let position = add(front, scale(delta, pivot_fraction));
+        let frame = chord_frame(delta);
 
-        (matrix, position)
+        CarPlacement {
+            matrix: CarOrientationMatrix::from_chord_frame(&frame),
+            position: add(front, scale(delta, pivot_fraction)),
+        }
     };
     let across = f64::from(displacement_x) * RAW_UNITS_PER_METRE;
     let up = f64::from(displacement_y) * RAW_UNITS_PER_METRE;
-    let side = [matrix[1], matrix[4], matrix[7]];
-    let up_axis = [matrix[2], matrix[5], matrix[8]];
+    let side = raw_vector(
+        placement.matrix.first_row.y,
+        placement.matrix.second_row.y,
+        placement.matrix.third_row.y,
+    );
+    let up_axis = raw_vector(
+        placement.matrix.first_row.z,
+        placement.matrix.second_row.z,
+        placement.matrix.third_row.z,
+    );
+    let position = add(
+        placement.position,
+        add(scale(side, across), scale(up_axis, up)),
+    );
 
-    position = add(position, add(scale(side, across), scale(up_axis, up)));
-
-    (position, orientation_from_matrix(matrix))
+    PlacedCar {
+        position,
+        orientation: orientation_from_matrix(placement.matrix),
+    }
 }
 
 /// Builds the orthonormal rows the car orientation matrix is assembled from.
-fn chord_frame(direction: [f64; 3]) -> ([f64; 3], [f64; 3], [f64; 3]) {
-    let (sx, sy) = if direction[0] == 0.0 && direction[1] == 0.0 {
+fn chord_frame(direction: RawVector) -> ChordFrame {
+    let (sx, sy) = if direction.x == 0.0 && direction.y == 0.0 {
         (0.0, 1.0)
     } else {
-        let side = normalize([direction[1], -direction[0], 0.0], [0.0, 1.0, 0.0]);
+        let side = normalize(
+            raw_vector(direction.y, -direction.x, 0.0),
+            RawVector::Y_AXIS,
+        );
 
-        (side[0], side[1])
+        (side.x, side.y)
     };
-    let ax = direction[2] * sy;
-    let ay = -direction[2] * sx;
-    let az = sx * direction[1] - sy * direction[0];
-    let row0 = zero_safe_normalize([ax, ay, az]);
-    let bx = az * direction[1] - ay * direction[2];
-    let by = -(az * direction[0] - ax * direction[2]);
-    let bz = ay * direction[0] - ax * direction[1];
-    let row1 = zero_safe_normalize([bx, by, bz]);
-    let cx = bz * row0[1] - by * row0[2];
-    let cy = -(bz * row0[0] - bx * row0[2]);
-    let cz = by * row0[0] - bx * row0[1];
-    let row2 = zero_safe_normalize([cx, cy, cz]);
+    let ax = direction.z * sy;
+    let ay = -direction.z * sx;
+    let az = sx * direction.y - sy * direction.x;
+    let row0 = zero_safe_normalize(raw_vector(ax, ay, az));
+    let bx = az * direction.y - ay * direction.z;
+    let by = -(az * direction.x - ax * direction.z);
+    let bz = ay * direction.x - ax * direction.y;
+    let row1 = zero_safe_normalize(raw_vector(bx, by, bz));
+    let cx = bz * row0.y - by * row0.z;
+    let cy = -(bz * row0.x - bx * row0.z);
+    let cz = by * row0.x - bx * row0.y;
+    let row2 = zero_safe_normalize(raw_vector(cx, cy, cz));
 
-    (row0, row1, row2)
+    ChordFrame {
+        first_row: row0,
+        second_row: row1,
+        third_row: row2,
+    }
 }
 
 /// Normalizes a direction while leaving an exactly zero vector unchanged.
-fn zero_safe_normalize(vector: [f64; 3]) -> [f64; 3] {
-    if vector[0] == 0.0 && vector[1] == 0.0 && vector[2] == 0.0 {
+fn zero_safe_normalize(vector: RawVector) -> RawVector {
+    if vector.x == 0.0 && vector.y == 0.0 && vector.z == 0.0 {
         vector
     } else {
         normalize(vector, vector)
@@ -73,13 +157,13 @@ fn zero_safe_normalize(vector: [f64; 3]) -> [f64; 3] {
 }
 
 /// Converts a row-major orientation matrix into raw `Rz * Ry * Rx` angles.
-fn orientation_from_matrix(matrix: [f64; 9]) -> OrientationAngles {
-    let horizontal = matrix[0].hypot(matrix[3]);
-    let second = (-matrix[6]).clamp(-1.0, 1.0).asin() as f32;
+fn orientation_from_matrix(matrix: CarOrientationMatrix) -> OrientationAngles {
+    let horizontal = matrix.first_row.x.hypot(matrix.second_row.x);
+    let second = (-matrix.third_row.x).clamp(-1.0, 1.0).asin() as f32;
 
     if horizontal <= MIN_CHORD {
-        let sin_pitch = -matrix[6].signum();
-        let first = matrix[1].atan2(matrix[4] * sin_pitch) as f32;
+        let sin_pitch = -matrix.third_row.x.signum();
+        let first = matrix.first_row.y.atan2(matrix.second_row.y * sin_pitch) as f32;
 
         return OrientationAngles {
             first,
@@ -89,8 +173,8 @@ fn orientation_from_matrix(matrix: [f64; 9]) -> OrientationAngles {
     }
 
     OrientationAngles {
-        first: matrix[7].atan2(matrix[8]) as f32,
+        first: matrix.third_row.y.atan2(matrix.third_row.z) as f32,
         second,
-        third: matrix[3].atan2(matrix[0]) as f32,
+        third: matrix.second_row.x.atan2(matrix.first_row.x) as f32,
     }
 }

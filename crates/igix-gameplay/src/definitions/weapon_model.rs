@@ -47,28 +47,6 @@ pub struct WeaponAnimations {
     pub upper_reload: i32,
 }
 
-impl WeaponAnimations {
-    /// Returns the thirteen animation ids in script field order.
-    #[must_use]
-    pub fn as_array(&self) -> [i32; 13] {
-        [
-            self.stand,
-            self.moving,
-            self.fire_primary,
-            self.fire_secondary,
-            self.fire_tertiary,
-            self.reload,
-            self.upper_stand,
-            self.upper_walk,
-            self.upper_crouch,
-            self.upper_crouch_run,
-            self.upper_run,
-            self.upper_fire,
-            self.upper_reload,
-        ]
-    }
-}
-
 /// One named weapon configuration extra attached by a TagItem child task.
 #[derive(Debug, Clone, PartialEq)]
 pub enum WeaponExtra {

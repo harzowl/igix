@@ -29,7 +29,7 @@ pub use ai_script::{
     verify_ai_script_file, verify_ai_scripts, verify_ai_scripts_with_globals,
     verify_common_ai_scripts,
 };
-pub use ai_types::{AiAgentState, AiEvasiveAction, AiEvent, AiPerception};
+pub use ai_types::{AiAgentState, AiEvasiveAction, AiEvent, AiPerception, PerceptionCandidate};
 pub use animation::{
     ACTION_CHANNEL_COUNT, AnimationRuntime, Mechanism, MechanismKind, MechanismState,
 };
@@ -38,8 +38,8 @@ pub use audio::{
     distance_attenuation, evaluate_curve, lateral_pan,
 };
 pub use combat::{
-    Combatant, HitOutcome, Inventory, WeaponRuntime, apply_damage, hitscan_fire, tick_weapon,
-    weapon_runtime,
+    ActorTarget, Combatant, HitOutcome, Inventory, WeaponRuntime, apply_damage, hitscan_fire,
+    tick_weapon, weapon_runtime,
 };
 pub use effects::ENGINE_TRACER_LIFE_TICKS;
 pub use effects::{

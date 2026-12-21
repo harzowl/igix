@@ -94,14 +94,7 @@ pub(crate) fn fallback_material(
 /// Unwraps one display-space colour and alpha into a renderer tint.
 #[must_use]
 pub(crate) fn effect_tint(colour: ColorRgb, alpha: f32) -> EffectTint {
-    let [red, green, blue, alpha] = clamped_rgba(colour, alpha);
-
-    EffectTint {
-        red,
-        green,
-        blue,
-        alpha,
-    }
+    clamped_tint(colour, alpha)
 }
 
 /// Builds one unlit effect material using the supplied explicit policy.
@@ -171,11 +164,24 @@ pub(crate) fn tracer_ribbon_mesh(
         (end_vec + side * half).to_array(),
         (end_vec - side * half).to_array(),
     ];
-    let start_rgba = clamped_rgba(start_colour, alpha);
-    let end_rgba = clamped_rgba(end_colour, alpha);
+    let start_tint = clamped_tint(start_colour, alpha);
+    let end_tint = clamped_tint(end_colour, alpha);
+    let start_rgba = [
+        start_tint.red,
+        start_tint.green,
+        start_tint.blue,
+        start_tint.alpha,
+    ];
+    let end_rgba = [end_tint.red, end_tint.green, end_tint.blue, end_tint.alpha];
     let colours = vec![start_rgba, start_rgba, end_rgba, end_rgba];
     let normals = vec![normal.to_array(); 4];
-    let uvs = quad_uvs().to_vec();
+    let uv = quad_uvs();
+    let uvs = vec![
+        uv.min_u_min_v,
+        uv.max_u_min_v,
+        uv.max_u_max_v,
+        uv.min_u_max_v,
+    ];
     let mut mesh = empty_triangle_mesh();
 
     mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, positions);
@@ -204,14 +210,14 @@ fn ribbon_side(direction: Vec3, camera_forward: Vec3) -> Vec3 {
     }
 }
 
-/// Clamps one authored RGB colour plus alpha into display-space channels.
-fn clamped_rgba(colour: ColorRgb, alpha: f32) -> [f32; 4] {
-    [
-        colour.red.clamp(0.0, 1.0),
-        colour.green.clamp(0.0, 1.0),
-        colour.blue.clamp(0.0, 1.0),
-        alpha.clamp(0.0, 1.0),
-    ]
+/// Clamps one authored RGB colour plus alpha into display-space renderer channels.
+fn clamped_tint(colour: ColorRgb, alpha: f32) -> EffectTint {
+    EffectTint {
+        red: colour.red.clamp(0.0, 1.0),
+        green: colour.green.clamp(0.0, 1.0),
+        blue: colour.blue.clamp(0.0, 1.0),
+        alpha: alpha.clamp(0.0, 1.0),
+    }
 }
 
 /// Normalizes one gameplay normal, falling back upward for zero vectors.

@@ -18,33 +18,41 @@ const UNIT_SCALE: f64 = 1.0 / 65_536.0;
 /// Recovered three-word pseudo-random state.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PseudoRandomState {
-    /// Three generator state words advanced together.
-    state: [u32; 3],
+    /// First generator state word xor-seeded and updated last each step.
+    first: u32,
+
+    /// Second generator state word mixed with shifted seed bits and updated second.
+    second: u32,
+
+    /// Third generator state word mixed with shifted seed bits and updated first.
+    third: u32,
 }
 
 impl PseudoRandomState {
     /// Creates a generator seeded with the recovered fixed words and one seed.
     pub fn seeded(seed: u32) -> Self {
         let mut random = Self {
-            state: [SEED_FIRST, SEED_SECOND, SEED_THIRD],
+            first: SEED_FIRST,
+            second: SEED_SECOND,
+            third: SEED_THIRD,
         };
 
-        random.state[0] ^= seed;
-        random.state[1] = random.state[1].wrapping_add(seed.wrapping_mul(0x8000));
-        random.state[2] = random.state[2].wrapping_sub(seed.wrapping_mul(0x200));
+        random.first ^= seed;
+        random.second = random.second.wrapping_add(seed.wrapping_mul(0x8000));
+        random.third = random.third.wrapping_sub(seed.wrapping_mul(0x200));
 
         random
     }
 
     /// Advances the generator and returns the next 32-bit word.
     fn next_u32(&mut self) -> u32 {
-        let mut value = self.state[2] ^ (self.state[0] >> 7);
+        let mut value = self.third ^ (self.first >> 7);
 
-        self.state[2] = value;
-        value ^= self.state[1];
-        self.state[1] = value;
-        value = value.wrapping_add(self.state[0]);
-        self.state[0] = value;
+        self.third = value;
+        value ^= self.second;
+        self.second = value;
+        value = value.wrapping_add(self.first);
+        self.first = value;
 
         value
     }

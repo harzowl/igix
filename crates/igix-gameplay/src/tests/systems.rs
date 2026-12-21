@@ -6,8 +6,8 @@ use crate::systems::evaluate_curve;
 use crate::systems::{
     ACTION_CHANNEL_COUNT, AiAgent, AiAgentState, AiCombatConfig, AiEvent, AiPerception,
     AnimationRuntime, AudioMixer, Combatant, Inventory, Mechanism, MechanismKind, MechanismState,
-    StationaryGunMount, StreamRing, TrainConsist, TurretMount, VehicleBody, VehicleKind,
-    VoiceRequest, WeaponRuntime, apply_agent_damage, apply_damage,
+    PerceptionCandidate, StationaryGunMount, StreamRing, TrainConsist, TurretMount, VehicleBody,
+    VehicleKind, VoiceRequest, WeaponRuntime, apply_agent_damage, apply_damage,
 };
 
 fn sample_perception() -> AiPerception {
@@ -172,8 +172,18 @@ fn weapon_runtime_keeps_negative_clip_unlimited() {
 #[test]
 fn ai_perception_team_filter_patrol_and_events_transition() {
     let mut agent = AiAgent::new(1, 1, WorldVector::ZERO, 0.0, sample_perception());
-    let friendly = (2, 1, WorldVector::horizontal(0.0, 5.0), true);
-    let enemy = (3, 2, WorldVector::horizontal(0.0, 10.0), true);
+    let friendly = PerceptionCandidate {
+        id: 2,
+        team: 1,
+        position: WorldVector::horizontal(0.0, 5.0),
+        has_line_of_sight: true,
+    };
+    let enemy = PerceptionCandidate {
+        id: 3,
+        team: 2,
+        position: WorldVector::horizontal(0.0, 10.0),
+        has_line_of_sight: true,
+    };
 
     assert_eq!(agent.perceive(&[friendly, enemy], 1), Some(3));
     assert_eq!(agent.state, AiAgentState::Engage);

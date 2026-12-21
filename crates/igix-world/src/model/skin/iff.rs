@@ -4,21 +4,94 @@
 const MAX_IFF_DEPTH: usize = 32;
 
 /// Four-byte IFF group identifier for `FORM`.
-const IFF_FORM: [u8; 4] = *b"FORM";
+pub(super) const IFF_FORM: FourCc = FourCc::new(b'F', b'O', b'R', b'M');
 
 /// Four-byte IFF group identifier for `LIST`.
-const IFF_LIST: [u8; 4] = *b"LIST";
+pub(super) const IFF_LIST: FourCc = FourCc::new(b'L', b'I', b'S', b'T');
 
 /// Four-byte IFF group identifier for `CAT `.
-const IFF_CATALOG: [u8; 4] = *b"CAT ";
+pub(super) const IFF_CATALOG: FourCc = FourCc::new(b'C', b'A', b'T', b' ');
+
+/// Identifier for the outer `BOBJ` skeleton-root group.
+pub(super) const IFF_BOBJ: FourCc = FourCc::new(b'B', b'O', b'B', b'J');
+
+/// Identifier for the `BOBH` skeleton hierarchy group.
+pub(super) const IFF_BOBH: FourCc = FourCc::new(b'B', b'O', b'B', b'H');
+
+/// Identifier for the `BOAL` animation list group.
+pub(super) const IFF_BOAL: FourCc = FourCc::new(b'B', b'O', b'A', b'L');
+
+/// Identifier for the `BOSH` skeleton header chunk.
+pub(super) const IFF_BOSH: FourCc = FourCc::new(b'B', b'O', b'S', b'H');
+
+/// Identifier for the `PLST` parent-list chunk.
+pub(super) const IFF_PLST: FourCc = FourCc::new(b'P', b'L', b'S', b'T');
+
+/// Identifier for the `TLST` rest-translation list chunk.
+pub(super) const IFF_TLST: FourCc = FourCc::new(b'T', b'L', b'S', b'T');
+
+/// Identifier for the `BALH` animation-list header chunk.
+pub(super) const IFF_BALH: FourCc = FourCc::new(b'B', b'A', b'L', b'H');
+
+/// Identifier for one `BOAN` animation group.
+pub(super) const IFF_BOAN: FourCc = FourCc::new(b'B', b'O', b'A', b'N');
+
+/// Identifier for the `BOAH` clip header chunk.
+pub(super) const IFF_BOAH: FourCc = FourCc::new(b'B', b'O', b'A', b'H');
+
+/// Identifier for a `BORH` rotation-track header chunk.
+pub(super) const IFF_BORH: FourCc = FourCc::new(b'B', b'O', b'R', b'H');
+
+/// Identifier for a `BORD` rotation-track data chunk.
+pub(super) const IFF_BORD: FourCc = FourCc::new(b'B', b'O', b'R', b'D');
+
+/// Identifier for the `BOTH` root-translation header chunk.
+pub(super) const IFF_BOTH: FourCc = FourCc::new(b'B', b'O', b'T', b'H');
+
+/// Identifier for the `BOTD` root-translation data chunk.
+pub(super) const IFF_BOTD: FourCc = FourCc::new(b'B', b'O', b'T', b'D');
+
+/// Identifier for the `BOEH` event-list header chunk.
+pub(super) const IFF_BOEH: FourCc = FourCc::new(b'B', b'O', b'E', b'H');
+
+/// Identifier for the `BOED` event data chunk.
+pub(super) const IFF_BOED: FourCc = FourCc::new(b'B', b'O', b'E', b'D');
+
+/// Four-byte chunk identifier stored as individual byte fields.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct FourCc {
+    /// First byte of the identifier in file order.
+    first: u8,
+
+    /// Second byte of the identifier in file order.
+    second: u8,
+
+    /// Third byte of the identifier in file order.
+    third: u8,
+
+    /// Fourth byte of the identifier in file order.
+    fourth: u8,
+}
+
+impl FourCc {
+    /// Builds a four-byte identifier from its ordered file bytes.
+    pub(super) const fn new(first: u8, second: u8, third: u8, fourth: u8) -> Self {
+        Self {
+            first,
+            second,
+            third,
+            fourth,
+        }
+    }
+}
 
 /// One borrowed EA IFF-85 chunk parsed for static skeleton lookup.
 pub(super) struct IffChunk<'a> {
     /// Four-byte chunk identifier.
-    id: [u8; 4],
+    id: FourCc,
 
     /// Four-byte group form type when this chunk is a group.
-    form_type: Option<[u8; 4]>,
+    form_type: Option<FourCc>,
 
     /// Leaf payload bytes; empty for group nodes.
     payload: &'a [u8],
@@ -34,32 +107,30 @@ impl<'a> IffChunk<'a> {
     }
 
     /// Reports whether this group carries one form type.
-    pub(super) fn has_form(&self, tag: &[u8; 4]) -> bool {
-        self.form_type.as_ref() == Some(tag)
+    pub(super) fn has_form(&self, tag: FourCc) -> bool {
+        self.form_type.as_ref() == Some(&tag)
     }
 
     /// Finds the first direct child carrying an identifier.
-    pub(super) fn child(&self, id: [u8; 4]) -> Option<&IffChunk<'a>> {
+    pub(super) fn child(&self, id: FourCc) -> Option<&IffChunk<'a>> {
         self.children.iter().find(|child| child.id == id)
     }
 
     /// Finds the first direct group carrying a form type.
-    pub(super) fn group(&self, form_type: [u8; 4]) -> Option<&IffChunk<'a>> {
-        self.children
-            .iter()
-            .find(|child| child.has_form(&form_type))
+    pub(super) fn group(&self, form_type: FourCc) -> Option<&IffChunk<'a>> {
+        self.children.iter().find(|child| child.has_form(form_type))
     }
 
     /// Returns direct group children carrying a form type in file order.
-    pub(super) fn groups(&self, form_type: [u8; 4]) -> Vec<&IffChunk<'a>> {
+    pub(super) fn groups(&self, form_type: FourCc) -> Vec<&IffChunk<'a>> {
         self.children
             .iter()
-            .filter(|child| child.has_form(&form_type))
+            .filter(|child| child.has_form(form_type))
             .collect()
     }
 
     /// Returns direct children carrying a leaf identifier in file order.
-    pub(super) fn children_with_id(&self, id: [u8; 4]) -> Vec<&IffChunk<'a>> {
+    pub(super) fn children_with_id(&self, id: FourCc) -> Vec<&IffChunk<'a>> {
         self.children
             .iter()
             .filter(|child| child.id == id)
@@ -74,6 +145,27 @@ struct ParsedRange<'a> {
 
     /// Offset after the last chunk and its even-byte padding.
     consumed_to: usize,
+}
+
+/// One parsed chunk together with the offsets needed by its parent range.
+struct ParsedChunk<'a> {
+    /// Parsed chunk node and its nested children.
+    chunk: IffChunk<'a>,
+
+    /// Offset immediately after this chunk's padded payload.
+    next_offset: usize,
+
+    /// Parent range end extended to cover this chunk when size-patched.
+    adjusted_end: usize,
+}
+
+/// One parsed group chunk together with its corrected payload size.
+struct ParsedGroup<'a> {
+    /// Parsed group node with form type and children.
+    chunk: IffChunk<'a>,
+
+    /// Payload size after accounting for consumed child bytes.
+    corrected_size: usize,
 }
 
 /// Parsed IFF range helper with one byte offset and static reason.
@@ -111,11 +203,11 @@ fn parse_range<'a>(
     let mut chunks = Vec::new();
 
     while offset.saturating_add(8) <= end && offset.saturating_add(8) <= bytes.len() {
-        let (chunk, next_offset, adjusted_end) = parse_chunk(bytes, offset, end, depth)?;
+        let parsed = parse_chunk(bytes, offset, end, depth)?;
 
-        chunks.push(chunk);
-        offset = next_offset;
-        end = end.max(adjusted_end);
+        chunks.push(parsed.chunk);
+        offset = parsed.next_offset;
+        end = end.max(parsed.adjusted_end);
     }
 
     Ok(ParsedRange {
@@ -130,7 +222,7 @@ fn parse_chunk<'a>(
     offset: usize,
     end: usize,
     depth: usize,
-) -> Result<(IffChunk<'a>, usize, usize), SkinParseError> {
+) -> Result<ParsedChunk<'a>, SkinParseError> {
     let id = four_cc(bytes, offset)?;
     let raw_size = read_u32_be(bytes, offset + 4)?;
     let body = offset + 8;
@@ -153,9 +245,9 @@ fn parse_chunk<'a>(
     let chunk = if is_group {
         let group = parse_group(bytes, offset, body, size, depth, id)?;
 
-        size = group.1;
+        size = group.corrected_size;
 
-        group.0
+        group.chunk
     } else {
         if body + size > bytes.len() {
             return Err(SkinParseError::new(
@@ -173,7 +265,11 @@ fn parse_chunk<'a>(
     };
     let next_offset = body + size + (size & 1);
 
-    Ok((chunk, next_offset, adjusted_end.max(next_offset)))
+    Ok(ParsedChunk {
+        chunk,
+        next_offset,
+        adjusted_end: adjusted_end.max(next_offset),
+    })
 }
 
 /// Parses one group chunk and returns it with its corrected payload size.
@@ -183,8 +279,8 @@ fn parse_group<'a>(
     body: usize,
     size: usize,
     depth: usize,
-    id: [u8; 4],
-) -> Result<(IffChunk<'a>, usize), SkinParseError> {
+    id: FourCc,
+) -> Result<ParsedGroup<'a>, SkinParseError> {
     if size < 4 || body + 4 > bytes.len() {
         return Err(SkinParseError::new(
             offset,
@@ -203,43 +299,53 @@ fn parse_group<'a>(
         ));
     }
 
-    Ok((
-        IffChunk {
+    Ok(ParsedGroup {
+        chunk: IffChunk {
             id,
             form_type: Some(form_type),
             payload: &[],
             children: children.chunks,
         },
         corrected_size,
-    ))
+    })
 }
 
-/// Reads one fixed-size byte array at an offset when it fits.
-fn read_array<const SIZE: usize>(bytes: &[u8], offset: usize) -> Option<[u8; SIZE]> {
-    let end = offset.checked_add(SIZE)?;
+/// Reads four bytes at an offset as an IFF chunk identifier.
+fn four_cc(bytes: &[u8], offset: usize) -> Result<FourCc, SkinParseError> {
+    let end = offset
+        .checked_add(4)
+        .ok_or_else(|| SkinParseError::new(offset, "truncated IFF identifier"))?;
+    let Some(slice) = bytes.get(offset..end) else {
+        return Err(SkinParseError::new(offset, "truncated IFF identifier"));
+    };
 
-    bytes.get(offset..end)?.try_into().ok()
-}
-
-/// Reads four bytes at an offset as a chunk identifier.
-fn four_cc(bytes: &[u8], offset: usize) -> Result<[u8; 4], SkinParseError> {
-    read_array::<4>(bytes, offset)
-        .ok_or_else(|| SkinParseError::new(offset, "truncated IFF identifier"))
+    Ok(FourCc::new(slice[0], slice[1], slice[2], slice[3]))
 }
 
 /// Reads one little-endian signed 32-bit integer when four bytes are present.
 pub(super) fn read_i32_le(bytes: &[u8], offset: usize) -> Option<i32> {
-    read_array::<4>(bytes, offset).map(i32::from_le_bytes)
+    let end = offset.checked_add(4)?;
+    let slice = bytes.get(offset..end)?;
+
+    Some(i32::from_le_bytes([slice[0], slice[1], slice[2], slice[3]]))
 }
 
 /// Reads one big-endian unsigned 32-bit integer or reports a parse error.
 fn read_u32_be(bytes: &[u8], offset: usize) -> Result<u32, SkinParseError> {
-    read_array::<4>(bytes, offset)
-        .map(u32::from_be_bytes)
-        .ok_or_else(|| SkinParseError::new(offset, "truncated IFF size word"))
+    let end = offset
+        .checked_add(4)
+        .ok_or_else(|| SkinParseError::new(offset, "truncated IFF size word"))?;
+    let Some(slice) = bytes.get(offset..end) else {
+        return Err(SkinParseError::new(offset, "truncated IFF size word"));
+    };
+
+    Ok(u32::from_be_bytes([slice[0], slice[1], slice[2], slice[3]]))
 }
 
 /// Reads one little-endian float when four bytes are present.
 pub(super) fn read_f32_le(bytes: &[u8], offset: usize) -> Option<f32> {
-    read_array::<4>(bytes, offset).map(f32::from_le_bytes)
+    let end = offset.checked_add(4)?;
+    let slice = bytes.get(offset..end)?;
+
+    Some(f32::from_le_bytes([slice[0], slice[1], slice[2], slice[3]]))
 }

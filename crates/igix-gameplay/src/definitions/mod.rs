@@ -7,6 +7,7 @@ pub(crate) mod material;
 pub(crate) mod physics;
 pub(crate) mod player;
 mod player_motion;
+mod player_motion_clips;
 pub(crate) mod profile;
 mod reader;
 mod script;

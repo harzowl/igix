@@ -21,8 +21,18 @@ use metadata::MetadataLoader;
 use olm::{olm_page_texture, parse_olm_page_sizes, parse_olm_pages};
 use tree::{RefSlot, layout_lightmap_set, task_model};
 
-/// Placement identity: owning raw task, model-instance index and attachment path.
-pub(crate) type PlacementKey = (usize, usize, Vec<usize>);
+/// Placement identity made of owning task, model instance and attachment chain.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct PlacementKey {
+    /// Raw mission task index owning the placement.
+    pub(crate) raw_task_index: usize,
+
+    /// Model instance index within the owning raw task.
+    pub(crate) model_instance_index: usize,
+
+    /// `ATTA` record-index chain from the task model to the placement.
+    pub(crate) attachment_path: Vec<usize>,
+}
 
 /// Loaded object lightmap pages plus bindings keyed by placement identity.
 #[derive(Debug, Default)]
@@ -163,11 +173,11 @@ fn read_olm_archive(
 
 /// Builds placement identity from task, model-instance index and attachment path.
 pub(crate) fn placement_key(placement: &ModelPlacement) -> PlacementKey {
-    (
-        placement.raw_task_index,
-        placement.model_instance_index,
-        placement.attachment_path.clone(),
-    )
+    PlacementKey {
+        raw_task_index: placement.raw_task_index,
+        model_instance_index: placement.model_instance_index,
+        attachment_path: placement.attachment_path.clone(),
+    }
 }
 
 /// Builds placement identity to placement-index lookup.
@@ -264,7 +274,11 @@ fn bind_ref_slot(
     let (Some(raw_task), Some(model_instance)) = (slot.task, slot.model_instance) else {
         return Ok(());
     };
-    let placement_key = (raw_task, model_instance, slot.attachment_path.clone());
+    let placement_key = PlacementKey {
+        raw_task_index: raw_task,
+        model_instance_index: model_instance,
+        attachment_path: slot.attachment_path.clone(),
+    };
     let Some(&placement_index) = context.placement_by_raw.get(&placement_key) else {
         return Ok(());
     };

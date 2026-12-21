@@ -1,6 +1,7 @@
 //! Per-frame normal status-message slot layout and typewriter updates.
 
 use bevy::ecs::change_detection::Mut;
+use bevy::ecs::query::QueryData;
 use bevy::image::Image;
 use bevy::prelude::{
     BackgroundColor, Color, Handle, ImageNode, Node, Query, Res, Single, Text, Val, Visibility,
@@ -76,14 +77,27 @@ struct SlotPlan {
 }
 
 /// Borrowed UI components queried for each status-screen slot part.
-type StatusScreenQuery<'a> = (
-    &'a StatusScreenPart,
-    &'a mut Node,
-    &'a mut Visibility,
-    Option<&'a mut BackgroundColor>,
-    Option<&'a mut ImageNode>,
-    Option<&'a mut Text>,
-);
+#[derive(QueryData)]
+#[query_data(mutable)]
+pub(crate) struct StatusScreenQuery {
+    /// Slot part marker selecting panel, icon, window or text behavior.
+    pub(crate) part: &'static StatusScreenPart,
+
+    /// Slot node positioned and sized by the layout formulas.
+    pub(crate) node: &'static mut Node,
+
+    /// Slot part visibility toggled from the planned state.
+    pub(crate) visibility: &'static mut Visibility,
+
+    /// Panel background colour when the entity is a status panel.
+    pub(crate) background: Option<&'static mut BackgroundColor>,
+
+    /// Icon image node when the entity is a status icon.
+    pub(crate) image: Option<&'static mut ImageNode>,
+
+    /// Typewriter text when the entity is a status text node.
+    pub(crate) text: Option<&'static mut Text>,
+}
 
 /// Display dimensions used to place status-screen slot parts.
 #[derive(Debug, Clone, Copy)]
@@ -127,7 +141,15 @@ pub(crate) fn update_status_screen(
     };
     let plans = build_slot_plans(gameplay.as_deref(), sprites.as_deref());
 
-    for (part, mut node, mut visibility, background, image, text) in &mut parts {
+    for item in &mut parts {
+        let StatusScreenQueryItem {
+            part,
+            mut node,
+            mut visibility,
+            background,
+            image,
+            text,
+        } = item;
         let mut ui = SlotUi {
             node: &mut node,
             visibility: &mut visibility,

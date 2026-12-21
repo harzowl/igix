@@ -1,6 +1,6 @@
 //! Synthetic unit tests for MEF inner-ILFF geometry parsing.
 
-use igix_test_support::{build_ilff_container, write_u16_le, write_u32_le};
+use igix_test_support::{IlffChunkFixture, build_ilff_container, write_u16_le, write_u32_le};
 
 mod collision;
 
@@ -16,10 +16,10 @@ fn reverse_tag(tag: &[u8; 4]) -> [u8; 4] {
 
 fn build_mef(chunks: &[(&[u8; 4], &[u8])]) -> Vec<u8> {
     let tags: Vec<[u8; 4]> = chunks.iter().map(|(tag, _)| reverse_tag(tag)).collect();
-    let stored: Vec<(&[u8; 4], &[u8])> = tags
+    let stored: Vec<IlffChunkFixture<'_>> = tags
         .iter()
         .zip(chunks.iter())
-        .map(|(tag, (_, payload))| (tag, *payload))
+        .map(|(tag, (_, payload))| IlffChunkFixture::new(tag, payload))
         .collect();
 
     build_ilff_container(4, b"OCEM", &stored)
@@ -231,8 +231,8 @@ fn format_zero_decodes_vertices_section_indices_and_raw_fields() {
     let bytes = standard_model(0);
     let model = MefModel::parse(&bytes).expect("format 0 model");
 
-    assert_eq!(model.stored_form_bytes(), b"OCEM");
-    assert_eq!(model.logical_form_bytes(), b"MECO");
+    assert!(model.stored_form_bytes().matches(b"OCEM"));
+    assert!(model.logical_form_bytes().matches(b"MECO"));
     assert_eq!(model.mesh().version(), 0.1);
     assert_eq!(model.mesh().format(), MefFormat::Format0);
     assert_eq!(model.mesh().triangle_count(), 1);
@@ -267,8 +267,8 @@ fn format_zero_decodes_vertices_section_indices_and_raw_fields() {
 
     let mesh_chunk = model.chunk(MefChunkKind::Mesh).expect("mesh");
 
-    assert_eq!(mesh_chunk.stored_tag(), b"HSEM");
-    assert_eq!(mesh_chunk.logical_tag(), b"MESH");
+    assert!(mesh_chunk.stored_tag().matches(b"HSEM"));
+    assert!(mesh_chunk.logical_tag().matches(b"MESH"));
     assert_eq!(
         model.chunk(MefChunkKind::Other).expect("other").payload(),
         &[4, 5]
@@ -291,10 +291,15 @@ fn attachments_decode_name_position_rows_and_bone_index() {
             z: 3.0,
         }
     );
-    assert_eq!(
-        attachment.rotation.as_array(),
-        [1.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]
-    );
+    assert_eq!(attachment.rotation.first.x, 1.0);
+    assert_eq!(attachment.rotation.first.y, -1.0);
+    assert_eq!(attachment.rotation.first.z, 0.0);
+    assert_eq!(attachment.rotation.second.x, 1.0);
+    assert_eq!(attachment.rotation.second.y, 0.0);
+    assert_eq!(attachment.rotation.second.z, 0.0);
+    assert_eq!(attachment.rotation.third.x, 0.0);
+    assert_eq!(attachment.rotation.third.y, 0.0);
+    assert_eq!(attachment.rotation.third.z, 1.0);
     assert_eq!(attachment.bone_index, 2);
 }
 

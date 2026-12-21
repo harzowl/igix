@@ -151,7 +151,7 @@ fn append_weapon_placement(
     let local_radius = tables.load.models[mesh_index].bounding_radius;
     let transform = parent.transform.compose(bone.position, bone.rotation);
     let render_bounds = transform.transform_bounds(&local_bounds);
-    let (lightmap, baked_vertex_colours) = crate::model::unbaked_placement_lighting();
+    let lighting = crate::model::unbaked_placement_lighting();
 
     tables.load.placements.push(ModelPlacement {
         kind: PlacementKind::EnemyWeapon,
@@ -163,8 +163,8 @@ fn append_weapon_placement(
         source_position: parent.source_position,
         render_bounds,
         local_radius,
-        lightmap,
-        baked_vertex_colours,
+        lightmap: lighting.lightmap,
+        baked_vertex_colours: lighting.baked_vertex_colours,
         attachment_path: vec![WEAPON_ATTACHMENT_MARKER],
     });
 

@@ -114,6 +114,45 @@ const CRITERIA_VEHICLE_BIT: u32 = 2;
 /// First bit assigned to team-specific human criteria selectors.
 const CRITERIA_HUMAN_TEAM_BASE: u32 = 2;
 
+/// Half extents in metres along the raw X, Y and Z axes of an oriented area box.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct AreaHalfExtents {
+    /// Half extent along the raw X axis in metres.
+    x: f64,
+
+    /// Half extent along the raw Y axis in metres.
+    y: f64,
+
+    /// Half extent along the raw Z axis in metres.
+    z: f64,
+}
+
+/// One row of the raw local-to-world rotation matrix for an oriented area box.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct AreaRotationRow {
+    /// Row component multiplying raw X deltas.
+    x: f64,
+
+    /// Row component multiplying raw Y deltas.
+    y: f64,
+
+    /// Row component multiplying raw Z deltas.
+    z: f64,
+}
+
+/// Raw local-to-world rotation matrix stored as three named rows.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct AreaRotation {
+    /// First matrix row applied to the raw delta X component.
+    first_row: AreaRotationRow,
+
+    /// Second matrix row applied to the raw delta Y component.
+    second_row: AreaRotationRow,
+
+    /// Third matrix row applied to the raw delta Z component.
+    third_row: AreaRotationRow,
+}
+
 /// Loaded oriented-box geometry and criteria mask for one `AreaActivate` task.
 #[derive(Debug, Clone, PartialEq)]
 pub(in crate::flow) struct AreaState {
@@ -121,10 +160,10 @@ pub(in crate::flow) struct AreaState {
     center: WorldVector,
 
     /// Half extents in metres along raw X, Y and Z axes.
-    half_extents: [f64; 3],
+    half_extents: AreaHalfExtents,
 
     /// Raw local-to-world rotation matrix from authored Euler angles.
-    rotation: [[f64; 3]; 3],
+    rotation: AreaRotation,
 
     /// Bitmask of criteria selectors evaluated by [`CriteriaSelector`].
     criteria: u32,
@@ -148,11 +187,11 @@ impl AreaState {
             .ok_or_else(|| area_error(record, "AreaActivate task is missing its Criteria field"))?;
         let criteria =
             parse_criteria(&criteria_source).map_err(|message| area_error(record, &message))?;
-        let half_extents = [
-            (f64::from(dimensions.0.abs()) / RAW_UNITS_PER_METRE) * 0.5,
-            (f64::from(dimensions.1.abs()) / RAW_UNITS_PER_METRE) * 0.5,
-            (f64::from(dimensions.2.abs()) / RAW_UNITS_PER_METRE) * 0.5,
-        ];
+        let half_extents = AreaHalfExtents {
+            x: (f64::from(dimensions.first.abs()) / RAW_UNITS_PER_METRE) * 0.5,
+            y: (f64::from(dimensions.second.abs()) / RAW_UNITS_PER_METRE) * 0.5,
+            z: (f64::from(dimensions.third.abs()) / RAW_UNITS_PER_METRE) * 0.5,
+        };
 
         Ok(Self {
             center: object_to_local(position, origin_engine),
@@ -191,19 +230,30 @@ impl AreaState {
     /// Reports whether one render-local point lies inside this oriented box.
     fn contains(&self, position: WorldVector) -> bool {
         let delta = position.minus(self.center);
-        let raw_delta = [delta.x, -delta.z, delta.y];
+        let raw_x = delta.x;
+        let raw_y = -delta.z;
+        let raw_z = delta.y;
+        let local_x = self.rotation.first_row.x * raw_x
+            + self.rotation.second_row.x * raw_y
+            + self.rotation.third_row.x * raw_z;
 
-        for axis in 0..3 {
-            let local = self.rotation[0][axis] * raw_delta[0]
-                + self.rotation[1][axis] * raw_delta[1]
-                + self.rotation[2][axis] * raw_delta[2];
-
-            if local.abs() > self.half_extents[axis] {
-                return false;
-            }
+        if local_x.abs() > self.half_extents.x {
+            return false;
         }
 
-        true
+        let local_y = self.rotation.first_row.y * raw_x
+            + self.rotation.second_row.y * raw_y
+            + self.rotation.third_row.y * raw_z;
+
+        if local_y.abs() > self.half_extents.y {
+            return false;
+        }
+
+        let local_z = self.rotation.first_row.z * raw_x
+            + self.rotation.second_row.z * raw_y
+            + self.rotation.third_row.z * raw_z;
+
+        local_z.abs() <= self.half_extents.z
     }
 }
 
@@ -238,30 +288,102 @@ fn criteria_token(token: &str) -> Option<u32> {
 }
 
 /// Builds a raw z-up Euler rotation matrix `Rz(third) * Ry(second) * Rx(first)`.
-fn raw_euler_matrix(angles: OrientationAngles) -> [[f64; 3]; 3] {
+fn raw_euler_matrix(angles: OrientationAngles) -> AreaRotation {
     let (sx, cx) = f64::from(angles.first).sin_cos();
     let (sy, cy) = f64::from(angles.second).sin_cos();
     let (sz, cz) = f64::from(angles.third).sin_cos();
-    let rotate_x = [[1.0, 0.0, 0.0], [0.0, cx, -sx], [0.0, sx, cx]];
-    let rotate_y = [[cy, 0.0, sy], [0.0, 1.0, 0.0], [-sy, 0.0, cy]];
-    let rotate_z = [[cz, -sz, 0.0], [sz, cz, 0.0], [0.0, 0.0, 1.0]];
+    let rotate_x = AreaRotation {
+        first_row: AreaRotationRow {
+            x: 1.0,
+            y: 0.0,
+            z: 0.0,
+        },
+        second_row: AreaRotationRow {
+            x: 0.0,
+            y: cx,
+            z: -sx,
+        },
+        third_row: AreaRotationRow {
+            x: 0.0,
+            y: sx,
+            z: cx,
+        },
+    };
+    let rotate_y = AreaRotation {
+        first_row: AreaRotationRow {
+            x: cy,
+            y: 0.0,
+            z: sy,
+        },
+        second_row: AreaRotationRow {
+            x: 0.0,
+            y: 1.0,
+            z: 0.0,
+        },
+        third_row: AreaRotationRow {
+            x: -sy,
+            y: 0.0,
+            z: cy,
+        },
+    };
+    let rotate_z = AreaRotation {
+        first_row: AreaRotationRow {
+            x: cz,
+            y: -sz,
+            z: 0.0,
+        },
+        second_row: AreaRotationRow {
+            x: sz,
+            y: cz,
+            z: 0.0,
+        },
+        third_row: AreaRotationRow {
+            x: 0.0,
+            y: 0.0,
+            z: 1.0,
+        },
+    };
 
     multiply_matrix(multiply_matrix(rotate_z, rotate_y), rotate_x)
 }
 
-/// Multiplies two row-major 3x3 matrices.
-fn multiply_matrix(left: [[f64; 3]; 3], right: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
-    let mut output = [[0.0; 3]; 3];
-
-    for (row, output_row) in output.iter_mut().enumerate() {
-        for (column, value) in output_row.iter_mut().enumerate() {
-            *value = (0..3)
-                .map(|index| left[row][index] * right[index][column])
-                .sum();
-        }
+/// Multiplies two row-major 3x3 rotation matrices.
+fn multiply_matrix(left: AreaRotation, right: AreaRotation) -> AreaRotation {
+    AreaRotation {
+        first_row: AreaRotationRow {
+            x: left.first_row.x * right.first_row.x
+                + left.first_row.y * right.second_row.x
+                + left.first_row.z * right.third_row.x,
+            y: left.first_row.x * right.first_row.y
+                + left.first_row.y * right.second_row.y
+                + left.first_row.z * right.third_row.y,
+            z: left.first_row.x * right.first_row.z
+                + left.first_row.y * right.second_row.z
+                + left.first_row.z * right.third_row.z,
+        },
+        second_row: AreaRotationRow {
+            x: left.second_row.x * right.first_row.x
+                + left.second_row.y * right.second_row.x
+                + left.second_row.z * right.third_row.x,
+            y: left.second_row.x * right.first_row.y
+                + left.second_row.y * right.second_row.y
+                + left.second_row.z * right.third_row.y,
+            z: left.second_row.x * right.first_row.z
+                + left.second_row.y * right.second_row.z
+                + left.second_row.z * right.third_row.z,
+        },
+        third_row: AreaRotationRow {
+            x: left.third_row.x * right.first_row.x
+                + left.third_row.y * right.second_row.x
+                + left.third_row.z * right.third_row.x,
+            y: left.third_row.x * right.first_row.y
+                + left.third_row.y * right.second_row.y
+                + left.third_row.z * right.third_row.y,
+            z: left.third_row.x * right.first_row.z
+                + left.third_row.y * right.second_row.z
+                + left.third_row.z * right.third_row.z,
+        },
     }
-
-    output
 }
 
 /// Registers script criteria constants on the flow expression runtime.

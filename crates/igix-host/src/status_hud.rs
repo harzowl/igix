@@ -1,5 +1,6 @@
 //! Bottom-left localized status message and cutscene subtitle overlay.
 
+use bevy::ecs::query::QueryData;
 use bevy::image::Image;
 use bevy::prelude::{
     AlignItems, Assets, Color, Commands, Component, Entity, JustifyContent, Node, Query, Res, Text,
@@ -39,6 +40,17 @@ pub(crate) fn status_message_text(session: &GameplaySession, key: &str) -> Strin
         .unwrap_or_else(|| format!("RM: {key}"))
 }
 
+/// Mutable subtitle strip components updated from active status messages.
+#[derive(QueryData)]
+#[query_data(mutable)]
+pub(crate) struct StatusMessageRootQuery {
+    /// Visibility shown only while subtitle text is present.
+    pub(crate) visibility: &'static mut Visibility,
+
+    /// Strip node whose height follows the active letterbox bar.
+    pub(crate) node: &'static mut Node,
+}
+
 /// Spawns the cutscene subtitle strip and normal status-message list.
 pub(crate) fn spawn_status_hud(
     commands: &mut Commands,
@@ -70,7 +82,7 @@ pub(crate) fn spawn_status_hud(
 /// Updates active localized status messages from the mission flow HUD snapshot.
 pub(crate) fn update_status_hud(
     gameplay: Option<Res<ViewerGameplay>>,
-    mut root: Query<(&mut Visibility, &mut Node), bevy::prelude::With<StatusMessageRoot>>,
+    mut root: Query<StatusMessageRootQuery, bevy::prelude::With<StatusMessageRoot>>,
     mut text: Query<&mut Text, bevy::prelude::With<StatusMessageText>>,
 ) {
     let _span = tracing::trace_span!("host_status_hud").entered();
@@ -112,7 +124,7 @@ pub(crate) fn update_status_hud(
 
 /// Applies subtitle text and the active bottom strip height.
 fn set_hud_text(
-    root: &mut Query<(&mut Visibility, &mut Node), bevy::prelude::With<StatusMessageRoot>>,
+    root: &mut Query<StatusMessageRootQuery, bevy::prelude::With<StatusMessageRoot>>,
     text: &mut Query<&mut Text, bevy::prelude::With<StatusMessageText>>,
     rendered: String,
     height: Val,
@@ -123,13 +135,13 @@ fn set_hud_text(
         Visibility::Inherited
     };
 
-    for (mut visibility, mut node) in root.iter_mut() {
-        if *visibility != target {
-            *visibility = target;
+    for mut item in root.iter_mut() {
+        if *item.visibility != target {
+            *item.visibility = target;
         }
 
-        if node.height != height {
-            node.height = height;
+        if item.node.height != height {
+            item.node.height = height;
         }
     }
 

@@ -212,14 +212,7 @@ impl MissionFlowRuntime {
     pub fn set_task_position(&mut self, task_id: i32, position: WorldVector) {
         let raw = local_to_raw(position, self.origin_engine);
 
-        self.task_positions.insert(
-            task_id,
-            igix_core::RawPosition {
-                x: raw[0],
-                y: raw[1],
-                z: raw[2],
-            },
-        );
+        self.task_positions.insert(task_id, raw);
     }
 
     /// Reports whether a scripted cutscene is actively playing.

@@ -6,6 +6,7 @@ use igix_core::RawPosition;
 use igix_mission::{MissionData, TaskTree, TaskType, ordered_spline_waypoints};
 
 use super::types::{CutsceneFilterColor, CutsceneFilterMode};
+use crate::coords::object_position_raw;
 use crate::error::{GameplayError, GameplayErrorKind};
 use crate::mission::{GameplayFieldValue, GameplayTaskRecord};
 
@@ -116,10 +117,18 @@ fn required_bool(record: &GameplayTaskRecord, field: &str) -> Result<bool, Gamep
     field_bool(record, field).ok_or_else(|| missing_field(record, "EditCamera", field))
 }
 
+/// One parsed `EditCamera` filter mode and clamped RGB tint.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct CameraFilter {
+    /// Full-screen filter operation selected by the task's `FILTER` token.
+    mode: CutsceneFilterMode,
+
+    /// RGB tint clamped into the unit display range.
+    color: CutsceneFilterColor,
+}
+
 /// Reads one required authored `EditCamera` filter mode and RGB tint.
-fn parse_camera_filter(
-    record: &GameplayTaskRecord,
-) -> Result<(CutsceneFilterMode, CutsceneFilterColor), GameplayError> {
+fn parse_camera_filter(record: &GameplayTaskRecord) -> Result<CameraFilter, GameplayError> {
     let token = field_text(record, "FILTER")
         .ok_or_else(|| missing_field(record, "EditCamera", "FILTER"))?;
     let mode = CutsceneFilterMode::from_token(&token).ok_or_else(|| {
@@ -138,7 +147,7 @@ fn parse_camera_filter(
         _ => return Err(missing_field(record, "EditCamera", "Filter color")),
     };
 
-    Ok((mode, color))
+    Ok(CameraFilter { mode, color })
 }
 
 /// Reads and validates one authored `EditCamera` keyframe.
@@ -170,16 +179,14 @@ fn parse_edit_camera(
 
     let _ = required_float(record, "Time of day (-1 means use default)")?;
 
-    let (filter_mode, filter_color) = parse_camera_filter(record)?;
+    let filter = parse_camera_filter(record)?;
+    let filter_mode = filter.mode;
+    let filter_color = filter.color;
     let noise = required_float(record, "Noise")?.max(0.0);
     let camera_shake = required_float(record, "Camera shake")?.max(0.0);
 
     Ok(EditCameraKeyframe {
-        position: RawPosition {
-            x: f64::from(position.x),
-            y: f64::from(position.y),
-            z: f64::from(position.z),
-        },
+        position: object_position_raw(position),
         alpha,
         beta,
         gamma,
@@ -381,14 +388,7 @@ pub(super) fn collect_task_positions(
         }
 
         if let Some(position) = path.sample_position(distance) {
-            positions.insert(
-                train.header.task_id,
-                RawPosition {
-                    x: position[0],
-                    y: position[1],
-                    z: position[2],
-                },
-            );
+            positions.insert(train.header.task_id, position);
         }
     }
 
@@ -410,13 +410,7 @@ fn build_rail_path(mission: &MissionData, tree: &TaskTree, task_id: i32) -> Opti
 fn task_record_position(record: &GameplayTaskRecord) -> Option<RawPosition> {
     for name in ["Position", "Position start", "Holder Position"] {
         if let Some(position) = field_position(record, name) {
-            let point = igix_mission::object_position_point(position);
-
-            return Some(RawPosition {
-                x: point[0],
-                y: point[1],
-                z: point[2],
-            });
+            return Some(object_position_raw(position));
         }
     }
 

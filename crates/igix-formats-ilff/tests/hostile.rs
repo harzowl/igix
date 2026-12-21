@@ -1,12 +1,16 @@
 //! Deterministic hostile-input coverage for ILFF parsers.
 
 use igix_formats_ilff::{IlffFile, ResourceArchive};
-use igix_test_support::build_ilff_archive;
 use igix_test_support::hostile::hostile_samples;
+use igix_test_support::{IlffArchiveEntry, build_ilff_archive};
 
 #[test]
 fn hostile_ilff_inputs_never_panic() {
-    let seed = build_ilff_archive(&[("LOCAL:models/prop.mef", b"BODY", b"payload")]);
+    let seed = build_ilff_archive(&[IlffArchiveEntry::new(
+        "LOCAL:models/prop.mef",
+        b"BODY",
+        b"payload",
+    )]);
 
     for sample in hostile_samples(&seed) {
         let file = IlffFile::parse(&sample.bytes);

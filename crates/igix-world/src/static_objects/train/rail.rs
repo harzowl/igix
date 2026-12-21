@@ -3,7 +3,9 @@
 use igix_mission::{ObjectPosition, SplineObjRecord, SplineObjWaypointRecord};
 
 use super::super::raw_position;
-use super::super::spline_math::{SplineFrame, add, length, scale, subtract};
+use super::super::spline_math::{
+    RawVector, SplineFrame, add, from_position, length, scale, subtract,
+};
 use super::sampling::{append_segment, linear_fraction, sphere_crossing_fraction, waypoint_frame};
 
 /// Raw project units in one metre.
@@ -19,7 +21,7 @@ const COUPLER_TOLERANCE: f64 = 1.0e-7;
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct RailPath {
     /// Raw-space polyline vertices in waypoint order.
-    points: Vec<[f64; 3]>,
+    points: Vec<RawVector>,
 
     /// Cumulative raw arc length at each polyline vertex.
     cumulative: Vec<f64>,
@@ -28,7 +30,7 @@ pub(super) struct RailPath {
     total: f64,
 
     /// First polyline vertex used for degenerate zero-distance placement.
-    start: [f64; 3],
+    start: RawVector,
 }
 
 /// One resolved point on a railroad polyline.
@@ -41,7 +43,17 @@ struct Coupler {
     fraction: f64,
 
     /// Raw-space point on the piece.
-    point: [f64; 3],
+    point: RawVector,
+}
+
+/// Normalized piece index and fraction along a rail polyline.
+#[derive(Debug, Clone, Copy)]
+struct PieceCursor {
+    /// Index of the straight polyline piece.
+    piece: usize,
+
+    /// Fraction along the piece in `0..=1`.
+    fraction: f64,
 }
 
 impl RailPath {
@@ -118,7 +130,7 @@ impl RailPath {
     }
 
     /// Samples one point on a piece at a fractional parameter.
-    fn piece_point(&self, piece: usize, fraction: f64) -> [f64; 3] {
+    fn piece_point(&self, piece: usize, fraction: f64) -> RawVector {
         let start = self.points[piece];
         let delta = subtract(self.points[piece + 1], start);
 
@@ -149,7 +161,7 @@ impl RailPath {
         &self,
         track_position: f32,
         steps: &[f64],
-    ) -> Option<Vec<[f64; 3]>> {
+    ) -> Option<Vec<RawVector>> {
         let wrapped = self.wrap(f64::from(track_position));
 
         if self.total <= 0.0 || wrapped == 0.0 {
@@ -194,12 +206,12 @@ impl RailPath {
         loop {
             let next = self.step_cursor(piece, fraction, forward, pieces);
 
-            let Some((next_piece, next_fraction)) = next else {
+            let Some(next) = next else {
                 return self.edge_coupler(forward);
             };
 
-            piece = next_piece;
-            fraction = next_fraction;
+            piece = next.piece;
+            fraction = next.fraction;
 
             let (edge, minimum, maximum) = if forward {
                 (self.points[piece + 1], fraction, 1.0)
@@ -219,8 +231,8 @@ impl RailPath {
                 return self.edge_coupler(forward);
             };
 
-            piece = next.0;
-            fraction = next.1;
+            piece = next.piece;
+            fraction = next.fraction;
         }
     }
 
@@ -231,7 +243,7 @@ impl RailPath {
         mut fraction: f64,
         forward: bool,
         pieces: usize,
-    ) -> Option<(usize, f64)> {
+    ) -> Option<PieceCursor> {
         loop {
             if forward && fraction >= 1.0 {
                 if piece + 1 >= pieces {
@@ -250,26 +262,35 @@ impl RailPath {
             }
 
             if self.piece_length(piece) > MIN_POLYLINE_PIECE {
-                return Some((piece, fraction));
+                return Some(PieceCursor { piece, fraction });
             }
 
-            (piece, fraction) = self.after_piece(piece, forward, pieces)?;
+            let next = self.after_piece(piece, forward, pieces)?;
+
+            piece = next.piece;
+            fraction = next.fraction;
         }
     }
 
     /// Returns the adjacent piece in the walking direction.
-    fn after_piece(&self, piece: usize, forward: bool, pieces: usize) -> Option<(usize, f64)> {
+    fn after_piece(&self, piece: usize, forward: bool, pieces: usize) -> Option<PieceCursor> {
         if forward {
-            (piece + 1 < pieces).then_some((piece + 1, 0.0))
+            (piece + 1 < pieces).then_some(PieceCursor {
+                piece: piece + 1,
+                fraction: 0.0,
+            })
         } else {
-            (piece > 0).then_some((piece - 1, 1.0))
+            (piece > 0).then_some(PieceCursor {
+                piece: piece - 1,
+                fraction: 1.0,
+            })
         }
     }
 
     /// Computes the first sphere crossing on one straight piece.
     fn crossing_fraction(
         &self,
-        from: [f64; 3],
+        from: RawVector,
         piece: usize,
         distance: f64,
         minimum: f64,
@@ -330,8 +351,6 @@ impl RailPath {
 }
 
 /// Converts one mission object position into raw f64 coordinates.
-fn point(position: ObjectPosition) -> [f64; 3] {
-    let raw = raw_position(position);
-
-    [raw.x, raw.y, raw.z]
+fn point(position: ObjectPosition) -> RawVector {
+    from_position(raw_position(position))
 }

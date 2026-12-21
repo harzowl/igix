@@ -7,10 +7,10 @@ use crate::value::Value;
 
 /// Stable identifier for one task-local script symbol scope.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct ScopeId(
-    /// One-based scope identifier.
-    pub u64,
-);
+pub struct ScopeId {
+    /// One-based scope identifier allocated in creation order.
+    pub raw: u64,
+}
 
 /// Shareable handle to one mission-wide global symbol table.
 #[derive(Debug, Clone, Default)]
@@ -112,7 +112,9 @@ impl ScriptSymbols {
     pub fn create_scope(&mut self) -> ScopeId {
         self.next_scope += 1;
 
-        let id = ScopeId(self.next_scope);
+        let id = ScopeId {
+            raw: self.next_scope,
+        };
 
         self.scopes.insert(id, BTreeMap::new());
 

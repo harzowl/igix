@@ -11,6 +11,71 @@ use super::GameplaySession;
 use super::player_fire::weapon_fire_supported;
 use super::player_loadout::{ammo_for_weapon, load_player_loadout, reload_context, weapon_by_id};
 
+/// Per-category weapon selection cursors for the nine authored category slots.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+struct CategoryCursors {
+    /// Next candidate cursor for the first authored weapon category.
+    first: usize,
+
+    /// Next candidate cursor for the second authored weapon category.
+    second: usize,
+
+    /// Next candidate cursor for the third authored weapon category.
+    third: usize,
+
+    /// Next candidate cursor for the fourth authored weapon category.
+    fourth: usize,
+
+    /// Next candidate cursor for the fifth authored weapon category.
+    fifth: usize,
+
+    /// Next candidate cursor for the sixth authored weapon category.
+    sixth: usize,
+
+    /// Next candidate cursor for the seventh authored weapon category.
+    seventh: usize,
+
+    /// Next candidate cursor for the eighth authored weapon category.
+    eighth: usize,
+
+    /// Next candidate cursor for the ninth authored weapon category.
+    ninth: usize,
+}
+
+impl CategoryCursors {
+    /// Returns the next candidate cursor for one category slot, or zero beyond the ninth.
+    fn cursor(&self, slot: usize) -> usize {
+        match slot {
+            0 => self.first,
+            1 => self.second,
+            2 => self.third,
+            3 => self.fourth,
+            4 => self.fifth,
+            5 => self.sixth,
+            6 => self.seventh,
+            7 => self.eighth,
+            8 => self.ninth,
+            _ => 0,
+        }
+    }
+
+    /// Updates the next candidate cursor for one category slot, ignoring slots beyond the ninth.
+    fn set_cursor(&mut self, slot: usize, value: usize) {
+        match slot {
+            0 => self.first = value,
+            1 => self.second = value,
+            2 => self.third = value,
+            3 => self.fourth = value,
+            4 => self.fifth = value,
+            5 => self.sixth = value,
+            6 => self.seventh = value,
+            7 => self.eighth = value,
+            8 => self.ninth = value,
+            _ => {}
+        }
+    }
+}
+
 /// Player weapon runtimes, owned loadout, reserve inventory and selection cursors.
 #[derive(Debug, Clone)]
 pub(super) struct PlayerCombat {
@@ -30,7 +95,7 @@ pub(super) struct PlayerCombat {
     active_category: Option<usize>,
 
     /// Per-category selection cursors from zero through eight.
-    category_cursors: [usize; 9],
+    category_cursors: CategoryCursors,
 }
 
 impl PlayerCombat {
@@ -47,7 +112,7 @@ impl PlayerCombat {
             inventory: loadout.inventory,
             reload_remaining_ticks: 0,
             active_category: None,
-            category_cursors: [0; 9],
+            category_cursors: CategoryCursors::default(),
         })
     }
 
@@ -186,13 +251,11 @@ impl PlayerCombat {
 
         let weapon_id = runtime.weapon_id;
         let clip = runtime.clip;
-        let Some((capacity, _, reserve, duration)) =
-            reload_context(definitions, weapon_id, &self.inventory)
-        else {
+        let Some(reload) = reload_context(definitions, weapon_id, &self.inventory) else {
             return;
         };
 
-        if capacity <= 0 || clip >= capacity || reserve <= 0 {
+        if reload.capacity <= 0 || clip >= reload.capacity || reload.reserve <= 0 {
             return;
         }
 
@@ -200,7 +263,7 @@ impl PlayerCombat {
             runtime.reloading = true;
         }
 
-        self.reload_remaining_ticks = duration;
+        self.reload_remaining_ticks = reload.duration_ticks;
     }
 
     /// Refills the magazine from reserve ammunition when reload finishes.
@@ -214,15 +277,15 @@ impl PlayerCombat {
 
         let weapon_id = runtime.weapon_id;
         let clip = runtime.clip;
-        let Some((capacity, ammo_id, reserve, _)) =
-            reload_context(definitions, weapon_id, &self.inventory)
-        else {
+        let Some(reload) = reload_context(definitions, weapon_id, &self.inventory) else {
             return;
         };
-        let loaded = (capacity - clip).max(0).min(reserve.max(0));
+        let loaded = (reload.capacity - clip).max(0).min(reload.reserve.max(0));
 
         if loaded > 0 {
-            self.inventory.ammo.insert(ammo_id, reserve - loaded);
+            self.inventory
+                .ammo
+                .insert(reload.ammo_id, reload.reserve - loaded);
             runtime.clip += loaded;
         }
     }
@@ -299,13 +362,14 @@ impl PlayerCombat {
 
         if self.active_category != Some(group) {
             self.active_category = Some(group);
-            self.category_cursors[group] = 0;
+            self.category_cursors.set_cursor(group, 0);
         }
 
-        let cursor = self.category_cursors[group] % candidates.len();
+        let cursor = self.category_cursors.cursor(group) % candidates.len();
         let target = candidates[cursor];
 
-        self.category_cursors[group] = (cursor + 1) % candidates.len();
+        self.category_cursors
+            .set_cursor(group, (cursor + 1) % candidates.len());
 
         if Some(target) == self.active_weapon_id() {
             return false;

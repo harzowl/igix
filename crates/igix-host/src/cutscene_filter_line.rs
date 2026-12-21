@@ -91,8 +91,21 @@ fn round_filter_float(value: f32) -> i32 {
     }
 }
 
+/// Spacing and density values derived from one authored line-filter noise sample.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct LineParameters {
+    /// Vertical distance in reference pixels between consecutive streak rows.
+    spacing: f64,
+
+    /// Number of non-empty streak entries written per screen row.
+    streak_count: u32,
+
+    /// Normalized opacity encoded as an 8-bit reference alpha value.
+    alpha_byte: u8,
+}
+
 /// Returns spacing, streak count and alpha byte for one authored noise value.
-fn line_parameters(noise: f32) -> Option<(f64, u32, u8)> {
+fn line_parameters(noise: f32) -> Option<LineParameters> {
     if noise <= 0.0 {
         return None;
     }
@@ -110,7 +123,11 @@ fn line_parameters(noise: f32) -> Option<(f64, u32, u8)> {
         round_filter_float(spacing_value as f32).clamp(1, LINE_MAX_STREAKS as i32) as u32;
     let alpha_byte = round_filter_float((thickness * 255.0) as f32).clamp(0, 255) as u8;
 
-    Some((spacing, streak_count, alpha_byte))
+    Some(LineParameters {
+        spacing,
+        streak_count,
+        alpha_byte,
+    })
 }
 
 /// Generates one full frame of reference line-filter streak entries.
@@ -121,13 +138,16 @@ pub(crate) fn build_line_table(
     random: &mut PseudoRandomState,
     image: &mut Image,
 ) -> LineTableState {
-    let Some((spacing, streak_count, alpha_byte)) = line_parameters(noise) else {
+    let Some(parameters) = line_parameters(noise) else {
         return LineTableState {
             rows: 0,
             alpha: 0.0,
             spacing: 1.0,
         };
     };
+    let spacing = parameters.spacing;
+    let streak_count = parameters.streak_count;
+    let alpha_byte = parameters.alpha_byte;
 
     if display_width <= 0.0 || display_height <= 0.0 {
         return LineTableState::default();

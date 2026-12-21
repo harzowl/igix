@@ -7,7 +7,8 @@ use crate::geometry::{AxisAlignedBounds, SceneNormal, rebase_engine};
 use crate::model::{ModelMesh, ModelMeshSection, ModelVertex, PlacementKind};
 
 use super::spline_math::{
-    SplineFrame, add, hermite_sample, length, normalize, point, scale, subtract,
+    RawVector, SplineFrame, add, hermite_sample, length, normalize, point, raw_vector, scale,
+    subtract,
 };
 
 /// Raw project units per metre used to restore model coordinates.
@@ -86,15 +87,18 @@ pub(crate) fn deform_spline_mesh(
     let chord_length = length(chord);
     let tangent_start = scale(start_frame.forward(), chord_length);
     let tangent_end = scale(end_frame.forward(), chord_length);
-    let (min_x, max_x) = raw_extents(source, 0);
-    let span = (max_x - min_x).max(1.0e-9);
+    let extents = raw_extents(source, 0);
+    let span = (extents.max - extents.min).max(1.0e-9);
     let mesh = deform_sections(source, origin_engine, SplineNormal::LocalX, |raw| {
-        let t = ((raw[0] - min_x) / span).clamp(0.0, 1.0);
-        let (curve, tangent) = hermite_sample(spec.start, spec.end, tangent_start, tangent_end, t);
-        let frame = SplineFrame::blend(start_frame, end_frame, tangent, t);
-        let offset = add(scale(frame.side(), raw[1]), scale(frame.up(), raw[2]));
+        let t = ((raw.x - extents.min) / span).clamp(0.0, 1.0);
+        let sample = hermite_sample(spec.start, spec.end, tangent_start, tangent_end, t);
+        let frame = SplineFrame::blend(start_frame, end_frame, sample.derivative, t);
+        let offset = add(scale(frame.side(), raw.y), scale(frame.up(), raw.z));
 
-        (add(curve, offset), frame)
+        RawSplineSample {
+            position: add(sample.position, offset),
+            frame,
+        }
     });
 
     DeformedMesh {
@@ -113,15 +117,18 @@ pub(crate) fn deform_wire_mesh(
 ) -> DeformedMesh {
     let delta = subtract(point(spec.stop), point(spec.start));
     let wire_length = length(delta);
-    let frame = SplineFrame::from_forward(delta, [0.0, 0.0, 1.0]);
-    let (min_y, max_y) = raw_extents(source, 1);
-    let span = (max_y - min_y).max(1.0e-9);
+    let frame = SplineFrame::from_forward(delta, RawVector::Z_AXIS);
+    let extents = raw_extents(source, 1);
+    let span = (extents.max - extents.min).max(1.0e-9);
     let mesh = deform_sections(source, origin_engine, SplineNormal::LocalY, |raw| {
-        let t = ((raw[1] - min_y) / span).clamp(0.0, 1.0);
+        let t = ((raw.y - extents.min) / span).clamp(0.0, 1.0);
         let base = add(point(spec.start), scale(frame.forward(), t * wire_length));
-        let offset = add(scale(frame.side(), raw[0]), scale(frame.up(), raw[2]));
+        let offset = add(scale(frame.side(), raw.x), scale(frame.up(), raw.z));
 
-        (add(base, offset), frame)
+        RawSplineSample {
+            position: add(base, offset),
+            frame,
+        }
     });
 
     DeformedMesh {
@@ -132,6 +139,24 @@ pub(crate) fn deform_wire_mesh(
     }
 }
 
+/// Raw-space mapped vertex position paired with its local spline frame.
+struct RawSplineSample {
+    /// Mapped raw-space vertex position in project units.
+    position: RawVector,
+
+    /// Local spline frame applied to the vertex definition.
+    frame: SplineFrame,
+}
+
+/// Minimum and maximum raw coordinates along one model-local axis.
+struct RawExtent {
+    /// Smallest coordinate found on the axis.
+    min: f64,
+
+    /// Largest coordinate found on the axis.
+    max: f64,
+}
+
 /// Applies a raw-space vertex map to every section of one source model.
 fn deform_sections<F>(
     source: &ModelMesh,
@@ -140,7 +165,7 @@ fn deform_sections<F>(
     map: F,
 ) -> ModelMesh
 where
-    F: Fn([f64; 3]) -> ([f64; 3], SplineFrame),
+    F: Fn(RawVector) -> RawSplineSample,
 {
     let sections = source
         .sections
@@ -159,17 +184,17 @@ fn deform_section<F>(
     normal_mode: SplineNormal,
 ) -> ModelMeshSection
 where
-    F: Fn([f64; 3]) -> ([f64; 3], SplineFrame),
+    F: Fn(RawVector) -> RawSplineSample,
 {
     let vertices: Vec<ModelVertex> = section
         .vertices
         .iter()
         .map(|vertex| {
             let raw = raw_point_from_render(vertex.position);
-            let (world, frame) = map(raw);
+            let mapped = map(raw);
             let normal_raw = raw_normal_from_scene(vertex.normal);
-            let world_normal = transform_normal(normal_raw, frame, normal_mode);
-            let position = rebase_engine(raw_to_engine(world), origin_engine);
+            let world_normal = transform_normal(normal_raw, mapped.frame, normal_mode);
+            let position = rebase_engine(raw_to_engine(mapped.position), origin_engine);
             let normal = raw_normal_to_engine(world_normal);
 
             ModelVertex {
@@ -220,76 +245,87 @@ fn finish_mesh(source: &ModelMesh, sections: Vec<ModelMeshSection>) -> ModelMesh
 }
 
 /// Transforms a raw model normal using the local frame.
-fn transform_normal(normal: [f64; 3], frame: SplineFrame, mode: SplineNormal) -> [f64; 3] {
+fn transform_normal(normal: RawVector, frame: SplineFrame, mode: SplineNormal) -> RawVector {
     match mode {
         SplineNormal::LocalX => add(
             add(
-                scale(frame.forward(), normal[0]),
-                scale(frame.side(), normal[1]),
+                scale(frame.forward(), normal.x),
+                scale(frame.side(), normal.y),
             ),
-            scale(frame.up(), normal[2]),
+            scale(frame.up(), normal.z),
         ),
         SplineNormal::LocalY => add(
             add(
-                scale(frame.side(), normal[0]),
-                scale(frame.forward(), normal[1]),
+                scale(frame.side(), normal.x),
+                scale(frame.forward(), normal.y),
             ),
-            scale(frame.up(), normal[2]),
+            scale(frame.up(), normal.z),
         ),
     }
 }
 
 /// Converts an engine-space model position into raw z-up coordinates.
-fn raw_point_from_render(position: RenderPosition) -> [f64; 3] {
-    [
+fn raw_point_from_render(position: RenderPosition) -> RawVector {
+    raw_vector(
         f64::from(position.x) * RAW_UNITS_PER_METRE,
         -f64::from(position.z) * RAW_UNITS_PER_METRE,
         f64::from(position.y) * RAW_UNITS_PER_METRE,
-    ]
+    )
 }
 
 /// Converts an engine-space model normal into raw z-up components.
-fn raw_normal_from_scene(normal: SceneNormal) -> [f64; 3] {
-    [
+fn raw_normal_from_scene(normal: SceneNormal) -> RawVector {
+    raw_vector(
         f64::from(normal.x),
         -f64::from(normal.z),
         f64::from(normal.y),
-    ]
+    )
 }
 
 /// Converts raw z-up world coordinates into engine-space position.
-fn raw_to_engine(point: [f64; 3]) -> EnginePosition {
+fn raw_to_engine(point: RawVector) -> EnginePosition {
     RawPosition {
-        x: point[0],
-        y: point[1],
-        z: point[2],
+        x: point.x,
+        y: point.y,
+        z: point.z,
     }
     .to_engine()
 }
 
 /// Converts raw z-up normal into engine-space normal.
-fn raw_normal_to_engine(normal: [f64; 3]) -> SceneNormal {
-    let normalized = normalize(normal, [0.0, 0.0, 1.0]);
+fn raw_normal_to_engine(normal: RawVector) -> SceneNormal {
+    let normalized = normalize(normal, RawVector::Z_AXIS);
 
     SceneNormal {
-        x: normalized[0] as f32,
-        y: normalized[2] as f32,
-        z: -normalized[1] as f32,
+        x: normalized.x as f32,
+        y: normalized.z as f32,
+        z: -normalized.y as f32,
     }
     .normalized()
 }
 
 /// Computes raw local axis extents across all source vertices.
-fn raw_extents(source: &ModelMesh, axis: usize) -> (f64, f64) {
+fn raw_extents(source: &ModelMesh, axis: usize) -> RawExtent {
     let values: Vec<f64> = source
         .sections
         .iter()
         .flat_map(|section| section.vertices.iter())
-        .map(|vertex| raw_point_from_render(vertex.position)[axis])
+        .map(|vertex| {
+            let raw = raw_point_from_render(vertex.position);
+
+            match axis {
+                0 => raw.x,
+                1 => raw.y,
+                _ => raw.z,
+            }
+        })
         .collect();
 
     if values.is_empty() {
-        return (-0.5, 0.5);
+        return RawExtent {
+            min: -0.5,
+            max: 0.5,
+        };
     }
 
     let mut min = f64::INFINITY;
@@ -300,5 +336,5 @@ fn raw_extents(source: &ModelMesh, axis: usize) -> (f64, f64) {
         max = max.max(value);
     }
 
-    (min, max)
+    RawExtent { min, max }
 }

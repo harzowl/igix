@@ -14,13 +14,29 @@ pub(crate) fn empty_triangle_mesh() -> Mesh {
     )
 }
 
+/// Texture coordinates for the four vertices of the shared unit quad.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct QuadUvCorners {
+    /// Vertex UV at U equals zero and V equals zero in quad vertex order.
+    pub(crate) min_u_min_v: Vec2,
+
+    /// Vertex UV at U equals one and V equals zero in quad vertex order.
+    pub(crate) max_u_min_v: Vec2,
+
+    /// Vertex UV at U equals one and V equals one in quad vertex order.
+    pub(crate) max_u_max_v: Vec2,
+
+    /// Vertex UV at U equals zero and V equals one in quad vertex order.
+    pub(crate) min_u_max_v: Vec2,
+}
+
 /// Returns the standard counter-clockwise quad UV corners.
 #[must_use]
-pub(crate) const fn quad_uvs() -> [Vec2; 4] {
-    [
-        Vec2::new(0.0, 0.0),
-        Vec2::new(1.0, 0.0),
-        Vec2::new(1.0, 1.0),
-        Vec2::new(0.0, 1.0),
-    ]
+pub(crate) const fn quad_uvs() -> QuadUvCorners {
+    QuadUvCorners {
+        min_u_min_v: Vec2::new(0.0, 0.0),
+        max_u_min_v: Vec2::new(1.0, 0.0),
+        max_u_max_v: Vec2::new(1.0, 1.0),
+        min_u_max_v: Vec2::new(0.0, 1.0),
+    }
 }

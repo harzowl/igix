@@ -17,7 +17,7 @@ mod text;
 
 pub use error::{QvmError, QvmErrorKind};
 pub use file::QvmFile;
-pub use header::{HEADER_SIZE, QvmHeader, QvmTable};
+pub use header::{HEADER_SIZE, QvmHeader, QvmHeaderFields, QvmTable};
 pub use instruction::{Instruction, Operand};
 pub use opcode::Opcode;
 

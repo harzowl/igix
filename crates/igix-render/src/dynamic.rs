@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use bevy::asset::Assets;
+use bevy::ecs::query::QueryData;
 use bevy::ecs::system::SystemParam;
 use bevy::image::Image;
 use bevy::mesh::Mesh;
@@ -74,7 +75,7 @@ pub(crate) struct DynamicRenderState {
     pub time_seconds: f32,
 
     /// Model-local culling spheres keyed by dynamic placement index.
-    pub bounds: HashMap<usize, (Vec3, f32)>,
+    pub bounds: HashMap<usize, ObjectCullBound>,
 
     /// Raw mission task index keyed by dynamic placement index.
     pub placement_tasks: HashMap<usize, usize>,
@@ -83,19 +84,28 @@ pub(crate) struct DynamicRenderState {
     anim_drivers: AnimTaskDriverSet,
 }
 
-/// ECS query covering every spawned dynamic placement batch entity.
-pub(crate) type DynamicSectionQuery<'w, 's> = Query<
-    'w,
-    's,
-    (
-        &'static DynamicSectionLink,
-        &'static Mesh3d,
-        &'static mut Transform,
-        &'static mut ObjectCullBound,
-        Option<&'static CharacterAnimationSelection>,
-        &'static mut Visibility,
-    ),
->;
+/// ECS query data covering every spawned dynamic placement batch entity.
+#[derive(QueryData)]
+#[query_data(mutable)]
+pub(crate) struct DynamicSectionQuery {
+    /// Marker linking one spawned batch entity to its placement.
+    pub(crate) link: &'static DynamicSectionLink,
+
+    /// Mesh asset handle assigned to the batch entity.
+    pub(crate) mesh: &'static Mesh3d,
+
+    /// Entity transform updated from the placement's sampled pose.
+    pub(crate) transform: &'static mut Transform,
+
+    /// Render-local culling sphere refreshed from the placement bound.
+    pub(crate) bound: &'static mut ObjectCullBound,
+
+    /// Optional gameplay selection override for character batches.
+    pub(crate) selection: Option<&'static CharacterAnimationSelection>,
+
+    /// Entity visibility controlled by object and container filtering.
+    pub(crate) visibility: &'static mut Visibility,
+}
 
 /// Frame inputs bundled for the dynamic scene update system.
 #[derive(SystemParam)]
@@ -121,7 +131,7 @@ pub(crate) fn update_dynamic_scene(
     mut inputs: DynamicFrameInputs<'_>,
     mut state: ResMut<DynamicRenderState>,
     mut overrides: Local<HashMap<usize, CharacterOverride>>,
-    mut sections: DynamicSectionQuery,
+    mut sections: Query<DynamicSectionQuery>,
     mut meshes: ResMut<Assets<Mesh>>,
 ) {
     let _span = tracing::trace_span!("dynamic_scene_update").entered();
@@ -175,14 +185,14 @@ pub(crate) fn update_dynamic_scene(
 
 /// Collects character animation selection overrides from spawned batch entities.
 fn collect_character_overrides(
-    sections: &DynamicSectionQuery<'_, '_>,
+    sections: &Query<DynamicSectionQuery>,
     overrides: &mut HashMap<usize, CharacterOverride>,
 ) {
     overrides.clear();
 
-    for (link, _, _, _, selection, _) in sections.iter() {
-        if let Some(selection) = selection {
-            let override_state = overrides.entry(link.placement_index).or_default();
+    for section in sections.iter() {
+        if let Some(selection) = section.selection {
+            let override_state = overrides.entry(section.link.placement_index).or_default();
 
             override_state.clip_id = selection.clip_id;
             override_state.translation = selection.translation;
@@ -194,7 +204,7 @@ fn collect_character_overrides(
 /// Samples dynamic updates, skipping skinned poses rejected by render culling.
 fn sample_dynamic_updates(
     dynamics: &SceneDynamics,
-    bounds: &HashMap<usize, (Vec3, f32)>,
+    bounds: &HashMap<usize, ObjectCullBound>,
     time_seconds: f32,
     camera: &CameraSnapshot,
     overrides: &HashMap<usize, CharacterOverride>,
@@ -211,17 +221,17 @@ fn sample_dynamic_updates(
         viewer,
         overrides,
         |placement_index, transform| {
-            let Some(&(local_center, local_radius)) = bounds.get(&placement_index) else {
+            let Some(local_bound) = bounds.get(&placement_index) else {
                 return true;
             };
             let center = transform.transform_point(RenderPosition {
-                x: local_center.x,
-                y: local_center.y,
-                z: local_center.z,
+                x: local_bound.center.x,
+                y: local_bound.center.y,
+                z: local_bound.center.z,
             });
             let bound = ObjectCullBound {
                 center: Vec3::new(center.x, center.y, center.z),
-                radius: local_radius,
+                radius: local_bound.radius,
             };
 
             object_is_visible(&bound, camera)
@@ -245,12 +255,15 @@ pub(crate) fn spawn_dynamic_scene(
 ) -> Vec<SpriteBatchInit> {
     let placements = std::mem::take(&mut scene.plan.dynamic_placements);
     let dynamics = std::mem::take(&mut scene.plan.dynamics);
-    let bounds: HashMap<usize, (Vec3, f32)> = placements
+    let bounds: HashMap<usize, ObjectCullBound> = placements
         .iter()
         .map(|placement| {
             (
                 placement.placement_index,
-                (placement.local_center, placement.local_radius),
+                ObjectCullBound {
+                    center: placement.local_center,
+                    radius: placement.local_radius,
+                },
             )
         })
         .collect();

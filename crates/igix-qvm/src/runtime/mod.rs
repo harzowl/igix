@@ -6,7 +6,7 @@ mod host;
 mod symbols;
 
 pub use binding::NativeRegistry;
-pub use host::ScriptRuntime;
+pub use host::{CurrentCall, ScriptRuntime};
 pub use symbols::{ScopeId, ScriptGlobals, ScriptSymbols};
 
 #[cfg(test)]

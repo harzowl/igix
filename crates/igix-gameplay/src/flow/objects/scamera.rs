@@ -106,6 +106,16 @@ pub(in crate::flow) struct ScameraStep {
     pub(in crate::flow) detection_timer: i32,
 }
 
+/// Lower and upper lens yaw sweep limits in radians.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct SweepBounds {
+    /// Most negative lens yaw allowed by the right sweep degree limit.
+    lower: f32,
+
+    /// Most positive lens yaw allowed by the left sweep degree limit.
+    upper: f32,
+}
+
 impl ScameraState {
     /// Builds camera behavior from one projected SCamera record.
     pub(in crate::flow) fn from_record(
@@ -254,7 +264,7 @@ impl ScameraState {
         let turn = error.clamp(-TURN_LIMIT, TURN_LIMIT);
         let bounds = self.sweep_bounds();
 
-        self.lens_yaw = (self.lens_yaw + turn).clamp(bounds.0, bounds.1);
+        self.lens_yaw = (self.lens_yaw + turn).clamp(bounds.lower, bounds.upper);
     }
 
     /// Resumes the idle patrol sweep after the recovered move delay.
@@ -276,7 +286,7 @@ impl ScameraState {
 
         if self.sweep_direction == 0 {
             self.sweep_direction = 1;
-            self.sweep_target = bounds.1;
+            self.sweep_target = bounds.upper;
         }
 
         let speed = self.speed_degrees_per_second.max(0.0).to_radians() / 30.0;
@@ -290,10 +300,10 @@ impl ScameraState {
 
             if self.sweep_direction == -1 {
                 self.sweep_direction = 1;
-                self.sweep_target = bounds.1;
+                self.sweep_target = bounds.upper;
             } else {
                 self.sweep_direction = -1;
-                self.sweep_target = bounds.0;
+                self.sweep_target = bounds.lower;
             }
         }
     }
@@ -338,11 +348,11 @@ impl ScameraState {
     }
 
     /// Returns the authored local sweep bounds in radians.
-    fn sweep_bounds(&self) -> (f32, f32) {
-        (
-            -self.right_degrees.max(0.0).to_radians(),
-            self.left_degrees.max(0.0).to_radians(),
-        )
+    fn sweep_bounds(&self) -> SweepBounds {
+        SweepBounds {
+            lower: -self.right_degrees.max(0.0).to_radians(),
+            upper: self.left_degrees.max(0.0).to_radians(),
+        }
     }
 
     /// Reports whether the camera currently reports detection.

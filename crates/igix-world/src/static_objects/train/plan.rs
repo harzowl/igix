@@ -11,6 +11,16 @@ use super::{TrainGeometry, place::place_car};
 /// Game simulation ticks per second used to integrate train throttle.
 const GAME_TICKS_PER_SECOND: f32 = 100.0;
 
+/// Authored lateral and vertical displacement applied to one rail car.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct CarDisplacement {
+    /// Lateral offset in metres perpendicular to the car forward axis.
+    lateral: f32,
+
+    /// Vertical offset in metres along the car up axis.
+    vertical: f32,
+}
+
 /// One resolved train consist and its runtime travel state.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct TrainConsistPlan {
@@ -27,7 +37,7 @@ pub(crate) struct TrainConsistPlan {
     geometries: Vec<TrainGeometry>,
 
     /// Authored lateral and vertical displacement per car.
-    displacements: Vec<(f32, f32)>,
+    displacements: Vec<CarDisplacement>,
 
     /// Initial scalar track position.
     track_position: f32,
@@ -75,7 +85,10 @@ impl TrainConsistPlan {
             geometries,
             displacements: cars
                 .iter()
-                .map(|car| (car.displacement_x, car.displacement_y))
+                .map(|car| CarDisplacement {
+                    lateral: car.displacement_x,
+                    vertical: car.displacement_y,
+                })
                 .collect(),
             track_position: lead.track_position,
             original_thrust: lead.original_thrust,
@@ -136,25 +149,31 @@ impl TrainConsistPlan {
 
         for index in 0..self.raw_task_indices.len() {
             let geometry = self.geometries.get(index).copied().unwrap_or_default();
-            let (displacement_x, displacement_y) =
-                self.displacements.get(index).copied().unwrap_or((0.0, 0.0));
+            let displacement = self
+                .displacements
+                .get(index)
+                .copied()
+                .unwrap_or(CarDisplacement {
+                    lateral: 0.0,
+                    vertical: 0.0,
+                });
             let Some(front) = couplers.get(index).copied() else {
                 continue;
             };
             let Some(rear) = couplers.get(index + 1).copied() else {
                 continue;
             };
-            let (point, orientation) = place_car(
+            let placed = place_car(
                 front,
                 rear,
                 geometry.pivot_fraction,
-                displacement_x,
-                displacement_y,
+                displacement.lateral,
+                displacement.vertical,
             );
             let raw = RawPosition {
-                x: point[0],
-                y: point[1],
-                z: point[2],
+                x: placed.position.x,
+                y: placed.position.y,
+                z: placed.position.z,
             };
             let translation = rebase_engine(raw.to_engine(), self.origin_engine);
 
@@ -162,7 +181,7 @@ impl TrainConsistPlan {
                 raw_task_index: self.raw_task_indices[index],
                 transform: SceneTransform {
                     translation,
-                    rotation: SceneRotation::from_raw_angles(orientation),
+                    rotation: SceneRotation::from_raw_angles(placed.orientation),
                 },
             });
         }

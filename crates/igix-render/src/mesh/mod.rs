@@ -7,7 +7,7 @@ use igix_core::RenderPosition;
 use igix_world::{SceneNormal, TerrainMeshGroup, TerrainPass, TextureCoordinate};
 
 #[cfg(test)]
-use igix_world::{ModelMeshSection, ModelVertex};
+use igix_world::{ModelMeshSection, ModelVertex, Rgba8};
 
 mod sky;
 
@@ -120,12 +120,12 @@ pub(crate) fn model_batch_mesh(vertices: &[ModelBatchVertex], indices: &[u32]) -
             },
             0.0,
         );
-        buffers.push_colour([
+        buffers.push_colour(VertexColour::new(
             vertex.colour.red,
             vertex.colour.green,
             vertex.colour.blue,
             vertex.colour.alpha,
-        ]);
+        ));
     }
 
     let mut reversed = Vec::with_capacity(indices.len());
@@ -167,12 +167,7 @@ fn push_model_vertex(buffers: &mut VertexBuffers, vertex: &ModelVertex) {
 
     let colour = vertex.colour;
 
-    buffers.push_colour([
-        f32::from(colour.red) / 255.0,
-        f32::from(colour.green) / 255.0,
-        f32::from(colour.blue) / 255.0,
-        f32::from(colour.alpha) / 255.0,
-    ]);
+    buffers.push_colour(VertexColour::from_rgba8(colour));
 }
 
 /// Builds one terrain mesh group for its base, additive or lightmap pass.
@@ -207,16 +202,16 @@ pub(crate) fn terrain_batch_mesh(groups: &[&TerrainMeshGroup], pass: TerrainPass
 
             if pass == TerrainPass::Lightmap {
                 buffers.push_uv_a(vertex.lightmap_uv.u, vertex.lightmap_uv.v);
-                buffers.push_colour([1.0, vertex.morph_displacement, 0.0, 0.0]);
+                buffers.push_colour(VertexColour::new(1.0, vertex.morph_displacement, 0.0, 0.0));
                 buffers.push_uv_b(vertex.lightmap_uv_scale, 0.0);
             } else {
                 buffers.push_uv_a(vertex.base_uv.u, vertex.base_uv.v);
-                buffers.push_colour([
+                buffers.push_colour(VertexColour::new(
                     f32::from(vertex.mask_mode),
                     vertex.morph_displacement,
                     0.0,
                     0.0,
-                ]);
+                ));
                 buffers.push_uv_b(vertex.uv_scale, f32::from(vertex.uv_axis_mode));
             }
 
@@ -234,25 +229,80 @@ pub(crate) fn terrain_batch_mesh(groups: &[&TerrainMeshGroup], pass: TerrainPass
     buffers.finish(indices)
 }
 
+/// Normalized RGBA vertex colour written into the mesh colour attribute.
+#[derive(Debug, Clone, Copy)]
+struct VertexColour {
+    /// Red channel in normalized display range.
+    red: f32,
+
+    /// Green channel in normalized display range.
+    green: f32,
+
+    /// Blue channel in normalized display range.
+    blue: f32,
+
+    /// Alpha channel in normalized display range.
+    alpha: f32,
+}
+
+impl VertexColour {
+    /// Packs normalized RGBA channels for one mesh vertex attribute.
+    const fn new(red: f32, green: f32, blue: f32, alpha: f32) -> Self {
+        Self {
+            red,
+            green,
+            blue,
+            alpha,
+        }
+    }
+
+    /// Converts 8-bit display-space channels into normalized float components.
+    #[cfg(test)]
+    fn from_rgba8(colour: Rgba8) -> Self {
+        Self {
+            red: normalize_channel(colour.red),
+            green: normalize_channel(colour.green),
+            blue: normalize_channel(colour.blue),
+            alpha: normalize_channel(colour.alpha),
+        }
+    }
+}
+
+/// Divides an 8-bit display channel by the full channel range for mesh upload.
+#[cfg(test)]
+fn normalize_channel(value: u8) -> f32 {
+    f32::from(value) / 255.0
+}
+
+/// Tangent-channel payload encoding a model normal or terrain morph origin.
+#[derive(Debug, Clone, Copy)]
+struct TangentSlot {
+    /// Position payload written into the tangent X, Y and Z components.
+    origin: RenderPosition,
+
+    /// Fourth tangent component holding terrain morph scale or zero for normals.
+    morph_unit: f32,
+}
+
 /// Growable CPU vertex attribute arrays for one triangle-list mesh.
 struct VertexBuffers {
     /// Vertex positions in metres.
-    positions: Vec<[f32; 3]>,
+    positions: Vec<RenderPosition>,
 
     /// Normalized vertex normals.
-    normals: Vec<[f32; 3]>,
+    normals: Vec<SceneNormal>,
 
     /// Primary texture UV pairs.
-    uv_a: Vec<[f32; 2]>,
+    uv_a: Vec<TextureCoordinate>,
 
     /// Secondary texture UV or morph-parameter pairs.
-    uv_b: Vec<[f32; 2]>,
+    uv_b: Vec<TextureCoordinate>,
 
     /// Terrain morph origins or model surface normals stored in the tangent slot.
-    tangents: Vec<[f32; 4]>,
+    tangents: Vec<TangentSlot>,
 
     /// Normalized RGBA vertex colours or terrain mask mode codes.
-    colours: Vec<[f32; 4]>,
+    colours: Vec<VertexColour>,
 }
 
 impl VertexBuffers {
@@ -275,28 +325,27 @@ impl VertexBuffers {
 
     /// Appends one position and normal pair.
     fn push_geometry(&mut self, position: RenderPosition, normal: SceneNormal) {
-        self.positions.push([position.x, position.y, position.z]);
-        self.normals.push([normal.x, normal.y, normal.z]);
+        self.positions.push(position);
+        self.normals.push(normal);
     }
 
     /// Appends one primary texture coordinate pair.
     fn push_uv_a(&mut self, u: f32, v: f32) {
-        self.uv_a.push([u, v]);
+        self.uv_a.push(TextureCoordinate { u, v });
     }
 
     /// Appends one secondary texture coordinate pair.
     fn push_uv_b(&mut self, u: f32, v: f32) {
-        self.uv_b.push([u, v]);
+        self.uv_b.push(TextureCoordinate { u, v });
     }
 
     /// Appends one terrain morph origin and cell scale tangent-slot value.
     fn push_tangent(&mut self, origin: RenderPosition, morph_unit: f32) {
-        self.tangents
-            .push([origin.x, origin.y, origin.z, morph_unit]);
+        self.tangents.push(TangentSlot { origin, morph_unit });
     }
 
     /// Appends one normalized RGBA vertex colour.
-    fn push_colour(&mut self, colour: [f32; 4]) {
+    fn push_colour(&mut self, colour: VertexColour) {
         self.colours.push(colour);
     }
 
@@ -304,17 +353,47 @@ impl VertexBuffers {
     fn finish(self, indices: Vec<u32>) -> Mesh {
         let mut mesh = empty_triangle_mesh();
         let has_tangents = self.tangents.len() == self.positions.len();
+        let positions: Vec<[f32; 3]> = self
+            .positions
+            .iter()
+            .map(|position| [position.x, position.y, position.z])
+            .collect();
+        let normals: Vec<[f32; 3]> = self
+            .normals
+            .iter()
+            .map(|normal| [normal.x, normal.y, normal.z])
+            .collect();
+        let uv_a: Vec<[f32; 2]> = self.uv_a.iter().map(|uv| [uv.u, uv.v]).collect();
+        let uv_b: Vec<[f32; 2]> = self.uv_b.iter().map(|uv| [uv.u, uv.v]).collect();
+        let colours: Vec<[f32; 4]> = self
+            .colours
+            .iter()
+            .map(|colour| [colour.red, colour.green, colour.blue, colour.alpha])
+            .collect();
 
-        mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, self.positions);
-        mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, self.normals);
-        mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, self.uv_a);
-        mesh.insert_attribute(Mesh::ATTRIBUTE_UV_1, self.uv_b);
+        mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, positions);
+        mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, normals);
+        mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, uv_a);
+        mesh.insert_attribute(Mesh::ATTRIBUTE_UV_1, uv_b);
 
         if has_tangents {
-            mesh.insert_attribute(Mesh::ATTRIBUTE_TANGENT, self.tangents);
+            let tangents: Vec<[f32; 4]> = self
+                .tangents
+                .iter()
+                .map(|tangent| {
+                    [
+                        tangent.origin.x,
+                        tangent.origin.y,
+                        tangent.origin.z,
+                        tangent.morph_unit,
+                    ]
+                })
+                .collect();
+
+            mesh.insert_attribute(Mesh::ATTRIBUTE_TANGENT, tangents);
         }
 
-        mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, self.colours);
+        mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, colours);
         mesh.insert_indices(Indices::U32(indices));
 
         mesh

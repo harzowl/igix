@@ -3,16 +3,16 @@
 use bevy::image::Image;
 use bevy::prelude::{
     Assets, BackgroundColor, BorderColor, Color, Commands, Component, Entity, Node, PositionType,
-    Query, Res, Text, TextColor, TextFont, UiRect, UiTargetCamera, UiTransform, Val, Val2,
-    Visibility, With, px,
+    Query, Res, Text, UiRect, UiTargetCamera, UiTransform, Val, Val2, Visibility, With, px,
 };
-use bevy::text::{FontSize, FontSource};
+use bevy::text::FontSource;
 use igix_gameplay::flow::{CutsceneCameraPose, CutsceneFilterMode};
 
 use crate::cutscene_filter::{
     CutsceneFilterAsset, CutsceneFilterMaterial, band_label_text, band_label_visible,
     filter_layer_visible, handicam_timecode,
 };
+use crate::cutscene_overlay_elements::{BandLabelQuery, OverlayPartQuery, overlay_label_text};
 use crate::cutscene_overlay_metrics::{handicam_text_translation, overlay_font_size_px};
 use crate::gameplay::ViewerGameplay;
 use crate::ui::{absolute_node, full_screen_node, full_width_node};
@@ -159,15 +159,6 @@ pub(crate) fn spawn_cutscene_overlay(
         });
 }
 
-/// Builds the reference grey text components shared by cutscene overlay labels.
-fn overlay_label_text(font: FontSource, overlay_font_size: f32) -> (Text, TextFont, TextColor) {
-    (
-        Text::default(),
-        TextFont::from(font).with_font_size(FontSize::Px(overlay_font_size)),
-        TextColor(filter_label_color()),
-    )
-}
-
 /// Spawns the handheld corner brackets and timestamp text.
 fn spawn_handicam(
     root: &mut bevy::prelude::ChildSpawnerCommands<'_>,
@@ -310,7 +301,7 @@ fn spawn_letterbox_bar(root: &mut bevy::prelude::ChildSpawnerCommands<'_>, top: 
 /// Updates letterbox, filter and handheld overlays from active state.
 pub(crate) fn update_cutscene_overlay(
     gameplay: Option<Res<ViewerGameplay>>,
-    mut parts: Query<(&CutsceneOverlayPart, &mut Node, &mut Visibility)>,
+    mut parts: Query<OverlayPartQuery>,
     mut handicap_text: Query<&mut Text, With<CutsceneHandicamText>>,
 ) {
     let _span = tracing::trace_span!("host_cutscene_overlay").entered();
@@ -328,8 +319,10 @@ pub(crate) fn update_cutscene_overlay(
         binocular,
     };
 
-    for (part, mut node, mut visibility) in &mut parts {
-        update_overlay_part(*part, &context, &mut node, &mut visibility);
+    for mut part in &mut parts {
+        let overlay_part = *part.part;
+
+        update_overlay_part(overlay_part, &context, &mut part.node, &mut part.visibility);
     }
 
     update_handicam_text(&mut handicap_text, pose);
@@ -431,7 +424,7 @@ fn update_handicam_text(
 /// Updates the band-filter mode label from the active engine mode counter.
 pub(crate) fn update_cutscene_band_label(
     gameplay: Option<Res<ViewerGameplay>>,
-    mut band_label: Query<(&mut Text, &mut Visibility), With<CutsceneBandLabel>>,
+    mut band_label: Query<BandLabelQuery, With<CutsceneBandLabel>>,
 ) {
     let _span = tracing::trace_span!("host_cutscene_band_label").entered();
     let pose = gameplay
@@ -440,13 +433,13 @@ pub(crate) fn update_cutscene_band_label(
     let visible = band_label_visible(pose);
     let rendered = pose.filter(|_| visible).map(|pose| band_label_text(&pose));
 
-    for (mut text, mut visibility) in band_label.iter_mut() {
-        set_visibility(&mut visibility, visibility_for(visible));
+    for mut item in band_label.iter_mut() {
+        set_visibility(&mut item.visibility, visibility_for(visible));
 
         if let Some(rendered) = &rendered
-            && text.0 != *rendered
+            && item.text.0 != *rendered
         {
-            text.0.clone_from(rendered);
+            item.text.0.clone_from(rendered);
         }
     }
 }

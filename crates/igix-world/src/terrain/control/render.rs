@@ -160,8 +160,7 @@ impl RenderCut<'_, '_> {
             return Ok(());
         }
 
-        let (center_local, half_extent, bounds) =
-            cell_geometry(frame.center_raw, frame.level, self.origin_raw)?;
+        let geometry = cell_geometry(frame.center_raw, frame.level, self.origin_raw)?;
         let geometry_offset = record.geometry_offset() as usize;
         let geometry_block_index = self
             .blocks
@@ -183,9 +182,9 @@ impl RenderCut<'_, '_> {
             orientation: frame.orientation,
             active_mask: record.active_mask(),
             center_raw: frame.center_raw,
-            center_local,
-            half_extent,
-            bounds,
+            center_local: geometry.center_local,
+            half_extent: geometry.half_extent,
+            bounds: geometry.bounds,
             geometry_offset: Some(record.geometry_offset()),
             geometry_block_index: Some(geometry_block_index),
             leaf: record.active_mask() == 0,
@@ -233,21 +232,20 @@ fn discard_relation(
     let mut relation = DiscardRelation::None;
 
     for discard in discards {
-        let (discard_min_x, discard_max_x, discard_min_y, discard_max_y) =
-            discard.horizontal_bounds();
+        let bounds = discard.horizontal_bounds();
 
-        if max_x <= discard_min_x
-            || min_x >= discard_max_x
-            || max_y <= discard_min_y
-            || min_y >= discard_max_y
+        if max_x <= bounds.min_x
+            || min_x >= bounds.max_x
+            || max_y <= bounds.min_y
+            || min_y >= bounds.max_y
         {
             continue;
         }
 
-        if min_x >= discard_min_x
-            && max_x <= discard_max_x
-            && min_y >= discard_min_y
-            && max_y <= discard_max_y
+        if min_x >= bounds.min_x
+            && max_x <= bounds.max_x
+            && min_y >= bounds.min_y
+            && max_y <= bounds.max_y
         {
             return DiscardRelation::Contained;
         }

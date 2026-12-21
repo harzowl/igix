@@ -37,7 +37,7 @@ impl ScriptCall {
         runtime: &mut DefinitionRuntime,
         arguments: &mut VmArguments<'_>,
     ) -> Result<Self, GameplayError> {
-        let Some((script, pc, name)) = runtime.current_call() else {
+        let Some(current_call) = runtime.current_call() else {
             return Err(GameplayError::without_offset(
                 GameplayErrorKind::Bootstrap,
                 "<definitions>",
@@ -58,9 +58,9 @@ impl ScriptCall {
         }
 
         Ok(Self {
-            script,
-            pc,
-            name,
+            script: current_call.script,
+            pc: current_call.pc,
+            name: current_call.name,
             raw,
             resolved,
         })

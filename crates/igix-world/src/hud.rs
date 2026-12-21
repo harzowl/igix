@@ -88,7 +88,19 @@ pub(crate) fn load_hud_scene(root: &DataRoot) -> HudScene {
     }
 }
 
+/// Decoded status HUD sprites and retail pointer cursor for one scene.
+pub(crate) struct SceneOverlays {
+    /// Status-screen health and message-icon sprites.
+    pub(crate) hud: HudScene,
+
+    /// Software game cursor sprite.
+    pub(crate) cursor: CursorScene,
+}
+
 /// Loads decode-only status HUD sprites and the retail pointer cursor.
-pub(crate) fn load_scene_overlays(root: &DataRoot) -> (HudScene, CursorScene) {
-    (load_hud_scene(root), crate::cursor::load_cursor_scene(root))
+pub(crate) fn load_scene_overlays(root: &DataRoot) -> SceneOverlays {
+    SceneOverlays {
+        hud: load_hud_scene(root),
+        cursor: crate::cursor::load_cursor_scene(root),
+    }
 }

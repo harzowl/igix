@@ -15,7 +15,7 @@ mod names;
 mod package;
 
 pub use error::{MtpError, MtpErrorKind};
-pub use form::{FormChunk, MtpForm};
+pub use form::{FormChunk, FormChunkTag, MtpForm, MtpFormType};
 pub use mapping::{MaterialTableEntry, ModelMapping};
 pub use package::MtpPackage;
 

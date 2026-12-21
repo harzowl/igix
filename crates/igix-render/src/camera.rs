@@ -3,7 +3,7 @@
 use bevy::math::{Mat3, Quat, Vec3};
 use bevy::prelude::{GlobalTransform, PerspectiveProjection, Projection, Transform};
 use igix_core::RenderPosition;
-use igix_world::PlayerSpawn;
+use igix_world::{PlayerSpawn, SceneDirection};
 
 /// Reads camera position, basis, aspect and vertical half-angle tangent.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -109,20 +109,36 @@ pub fn camera_transform(position: RenderPosition, yaw: f32, pitch: f32) -> Trans
     transform_from_camera_axes(position, right, up, forward)
 }
 
-/// Converts a render-local position and orthonormal forward/up pair into a Bevy transform.
+/// Approximate forward and up camera axes used to construct a Bevy transform.
+///
+/// The axes need not be unit length or exactly orthogonal; the transform builder
+/// normalizes forward, projects up perpendicular to it and falls back when either
+/// axis is degenerate.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CameraBasis {
+    /// Requested camera view direction in render-local space.
+    ///
+    /// Zero length falls back to engine +Z, matching the yaw-zero convention.
+    pub forward: SceneDirection,
+
+    /// Up reference in render-local space projected perpendicular to forward.
+    ///
+    /// A reference collinear with forward falls back to an axis chosen from the
+    /// forward direction.
+    pub up: SceneDirection,
+}
+
+/// Converts a render-local position and approximate forward/up pair into a Bevy transform.
 #[must_use]
-pub fn camera_transform_from_basis(
-    position: RenderPosition,
-    forward: [f32; 3],
-    up: [f32; 3],
-) -> Transform {
-    let mut forward = Vec3::from_array(forward).normalize_or_zero();
+pub fn camera_transform_from_basis(position: RenderPosition, basis: CameraBasis) -> Transform {
+    let mut forward =
+        Vec3::new(basis.forward.x, basis.forward.y, basis.forward.z).normalize_or_zero();
 
     if forward.length_squared() <= f32::EPSILON {
         forward = Vec3::Z;
     }
 
-    let mut up = Vec3::from_array(up);
+    let mut up = Vec3::new(basis.up.x, basis.up.y, basis.up.z);
 
     up = (up - forward * up.dot(forward)).normalize_or_zero();
 

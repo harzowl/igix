@@ -51,7 +51,7 @@ fn gtt_payload(count: u32) -> Vec<u8> {
 }
 
 /// Appends one even-padded FORM chunk to a package body.
-fn form_chunk(out: &mut Vec<u8>, tag: &[u8; 4], payload: &[u8]) {
+fn form_chunk(out: &mut Vec<u8>, tag: &[u8], payload: &[u8]) {
     out.extend_from_slice(tag);
     put_be32(out, payload.len() as u32);
     out.extend_from_slice(payload);

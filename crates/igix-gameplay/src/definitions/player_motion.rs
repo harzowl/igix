@@ -6,6 +6,8 @@ use igix_assets::DataRoot;
 
 use crate::error::{GameplayError, GameplayErrorKind};
 
+use super::player_motion_clips::{CROUCH_CLIPS, DirectionalClipSlot, RUN_CLIPS, WALK_CLIPS};
+
 /// Player locomotion animation set path relative to the data root.
 const PLAYER_ANIMATION_SET: &str = "common/anims/000.iff";
 
@@ -20,42 +22,6 @@ const MAX_IFF_DEPTH: usize = 8;
 
 /// Maximum root translation keys accepted for one clip.
 const MAX_ROOT_KEYS: usize = 4096;
-
-/// Player animation slot clip ids for eight cardinal and diagonal directions.
-const RUN_CLIPS: [(i8, i8, i32); 8] = [
-    (1, 0, 4),
-    (1, 1, 37),
-    (1, -1, 35),
-    (-1, 0, 64),
-    (-1, 1, 70),
-    (-1, -1, 68),
-    (0, 1, 11),
-    (0, -1, 10),
-];
-
-/// Alternate gait animation slot clip ids for eight directions.
-const WALK_CLIPS: [(i8, i8, i32); 8] = [
-    (1, 0, 57),
-    (1, 1, 74),
-    (1, -1, 72),
-    (-1, 0, 75),
-    (-1, 1, 77),
-    (-1, -1, 76),
-    (0, 1, 81),
-    (0, -1, 80),
-];
-
-/// Crouched animation slot clip ids for eight directions.
-const CROUCH_CLIPS: [(i8, i8, i32); 8] = [
-    (1, 0, 17),
-    (1, 1, 41),
-    (1, -1, 39),
-    (-1, 0, 27),
-    (-1, 1, 49),
-    (-1, -1, 47),
-    (0, 1, 29),
-    (0, -1, 28),
-];
 
 /// Root-motion velocity in the player forward/right local basis.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -194,11 +160,11 @@ fn scan_groups(
     clips: &mut HashMap<i32, RootMotionClip>,
 ) -> Result<(), GameplayError> {
     while offset.saturating_add(8) <= end {
-        let (tag, payload, next) = read_chunk(bytes, offset, &mut end)?;
+        let chunk = read_chunk(bytes, offset, &mut end)?;
         let payload_start = offset + 8;
 
-        if tag == b"FORM" || tag == b"LIST" {
-            if payload.len() < 4 {
+        if chunk.tag == b"FORM" || chunk.tag == b"LIST" {
+            if chunk.payload.len() < 4 {
                 return Err(animation_error(
                     offset,
                     "group is shorter than its form tag",
@@ -209,25 +175,25 @@ fn scan_groups(
                 return Err(animation_error(offset, "IFF group nesting is too deep"));
             }
 
-            let form = &payload[..4];
+            let form = &chunk.payload[..4];
 
             if form == b"BOAN" {
                 let children_start = payload_start + 4;
-                let children_end = payload_start + payload.len();
+                let children_end = payload_start + chunk.payload.len();
 
                 parse_animation_clip(bytes, children_start, children_end, clips)?;
             } else {
                 scan_groups(
                     bytes,
                     payload_start + 4,
-                    payload_start + payload.len(),
+                    payload_start + chunk.payload.len(),
                     depth + 1,
                     clips,
                 )?;
             }
         }
 
-        offset = next;
+        offset = chunk.next;
     }
 
     Ok(())
@@ -245,16 +211,16 @@ fn parse_animation_clip(
     let mut root_data = None;
 
     while offset.saturating_add(8) <= end {
-        let (tag, payload, next) = read_chunk(bytes, offset, &mut end)?;
+        let chunk = read_chunk(bytes, offset, &mut end)?;
 
-        match tag {
-            b"BOAH" => header = Some((offset, payload)),
-            b"BOTH" => root_header = Some((offset, payload)),
-            b"BOTD" => root_data = Some((offset, payload)),
+        match chunk.tag {
+            b"BOAH" => header = Some((offset, chunk.payload)),
+            b"BOTH" => root_header = Some((offset, chunk.payload)),
+            b"BOTD" => root_data = Some((offset, chunk.payload)),
             _ => {}
         }
 
-        offset = next;
+        offset = chunk.next;
     }
 
     let (header_offset, header_bytes) =
@@ -314,8 +280,8 @@ fn root_cycle_velocity(
     let first = root_key_sample(data, 0, stride)
         .ok_or_else(|| animation_error(data_offset, "first root key is missing"))?;
     let sampled = sample_root_at(data, count, stride, duration);
-    let dx = sampled.0 - first.1;
-    let dy = sampled.1 - first.2;
+    let dx = sampled.raw_x - first.raw_x;
+    let dy = sampled.raw_y - first.raw_y;
     let duration_seconds = f64::from(duration) / TIME_UNITS_PER_SECOND;
 
     Ok(RootMotionClip {
@@ -329,14 +295,31 @@ fn root_key_stride(count: usize, data_len: usize) -> usize {
     if count == 1 && data_len < 40 { 16 } else { 40 }
 }
 
+/// One root translation key's clip time and horizontal raw position.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct RootKeySample {
+    /// Clip-local key time in raw animation time units.
+    time: f32,
+
+    /// Horizontal position along raw model X in project units.
+    raw_x: f64,
+
+    /// Horizontal position along raw model Y in project units.
+    raw_y: f64,
+}
+
 /// Interpolates the root horizontal position at one raw clip time.
-fn sample_root_at(data: &[u8], count: usize, stride: usize, target_time: f32) -> (f64, f64) {
+fn sample_root_at(data: &[u8], count: usize, stride: usize, target_time: f32) -> RootKeySample {
     let Some(mut previous) = root_key_sample(data, 0, stride) else {
-        return (0.0, 0.0);
+        return RootKeySample {
+            time: target_time,
+            raw_x: 0.0,
+            raw_y: 0.0,
+        };
     };
 
-    if target_time <= previous.0 {
-        return (previous.1, previous.2);
+    if target_time <= previous.time {
+        return previous;
     }
 
     for index in 1..count {
@@ -344,49 +327,54 @@ fn sample_root_at(data: &[u8], count: usize, stride: usize, target_time: f32) ->
             break;
         };
 
-        if target_time <= current.0 {
-            let span = current.0 - previous.0;
+        if target_time <= current.time {
+            let span = current.time - previous.time;
             let ratio = if span.abs() <= 1.0e-6 {
                 1.0
             } else {
-                f64::from(((target_time - previous.0) / span).clamp(0.0, 1.0))
+                f64::from(((target_time - previous.time) / span).clamp(0.0, 1.0))
             };
 
-            return (
-                previous.1 + (current.1 - previous.1) * ratio,
-                previous.2 + (current.2 - previous.2) * ratio,
-            );
+            return RootKeySample {
+                time: target_time,
+                raw_x: previous.raw_x + (current.raw_x - previous.raw_x) * ratio,
+                raw_y: previous.raw_y + (current.raw_y - previous.raw_y) * ratio,
+            };
         }
 
         previous = current;
     }
 
-    (previous.1, previous.2)
+    previous
 }
 
 /// Reads one root key time and horizontal raw position.
-fn root_key_sample(data: &[u8], index: usize, stride: usize) -> Option<(f32, f64, f64)> {
+fn root_key_sample(data: &[u8], index: usize, stride: usize) -> Option<RootKeySample> {
     let offset = index.checked_mul(stride)?;
     let time = read_f32_le(data, offset + 12).ok()?;
     let x = read_f32_le(data, offset).ok()?;
     let y = read_f32_le(data, offset + 4).ok()?;
 
-    Some((time, f64::from(x), f64::from(y)))
+    Some(RootKeySample {
+        time,
+        raw_x: f64::from(x),
+        raw_y: f64::from(y),
+    })
 }
 
 /// Builds one eight-direction grid from clip ids in the parsed animation set.
 fn motion_from_clips(
     clips: &HashMap<i32, RootMotionClip>,
-    slots: &[(i8, i8, i32)],
+    slots: &[DirectionalClipSlot],
 ) -> Result<DirectionalMotion, GameplayError> {
     let mut velocities = Vec::with_capacity(slots.len());
 
-    for &(forward, right, clip_id) in slots {
-        let clip = clips.get(&clip_id).ok_or_else(|| {
+    for slot in slots {
+        let clip = clips.get(&slot.clip_id).ok_or_else(|| {
             GameplayError::without_offset(
                 GameplayErrorKind::UnknownDefinition,
                 PLAYER_ANIMATION_SET,
-                format!("player animation clip {clip_id} is absent"),
+                format!("player animation clip {} is absent", slot.clip_id),
             )
         })?;
         let velocity = DirectionalVelocity {
@@ -394,7 +382,7 @@ fn motion_from_clips(
             right: clip.raw_right,
         };
 
-        velocities.push((forward, right, velocity));
+        velocities.push((slot.forward, slot.right, velocity));
     }
 
     let mut motion = DirectionalMotion::default();
@@ -416,12 +404,25 @@ fn motion_from_clips(
     Ok(motion)
 }
 
+/// One IFF chunk's four-byte tag, payload slice and next chunk offset.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct IffChunk<'a> {
+    /// Four-byte ASCII chunk tag identifying the payload format.
+    tag: &'a [u8],
+
+    /// Chunk payload bytes excluding the tag and size header.
+    payload: &'a [u8],
+
+    /// Offset of the next chunk including any word-alignment padding byte.
+    next: usize,
+}
+
 /// Reads one chunk header and payload, expanding a parent range for size patches.
 fn read_chunk<'a>(
     bytes: &'a [u8],
     offset: usize,
     end: &mut usize,
-) -> Result<(&'a [u8], &'a [u8], usize), GameplayError> {
+) -> Result<IffChunk<'a>, GameplayError> {
     let tag = bytes
         .get(offset..offset + 4)
         .ok_or_else(|| animation_error(offset, "truncated chunk tag"))?;
@@ -437,7 +438,11 @@ fn read_chunk<'a>(
         *end = next.min(bytes.len());
     }
 
-    Ok((tag, &bytes[payload_start..payload_end], next))
+    Ok(IffChunk {
+        tag,
+        payload: &bytes[payload_start..payload_end],
+        next,
+    })
 }
 
 /// Builds one animation format error at a byte offset.

@@ -5,6 +5,19 @@ use crate::error::{TerrainError, TerrainErrorKind};
 /// Smallest geometry block header: triangle count, vertex offset and two group counts.
 const BLOCK_HEADER_SIZE: usize = 8;
 
+/// Three vertex index bytes stored in the low bytes of one packed triangle word.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TerrainTriangleIndices {
+    /// Vertex index stored in triangle word byte 0.
+    pub first: u8,
+
+    /// Vertex index stored in triangle word byte 1.
+    pub second: u8,
+
+    /// Vertex index stored in triangle word byte 2.
+    pub third: u8,
+}
+
 /// One packed triangle word preserving its undocumented high byte.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TerrainTriangle {
@@ -20,10 +33,14 @@ impl TerrainTriangle {
 
     /// Returns the three vertex index bytes stored in word bytes 0..2.
     #[must_use]
-    pub fn indices(&self) -> [u8; 3] {
+    pub fn indices(&self) -> TerrainTriangleIndices {
         let bytes = self.raw_word.to_le_bytes();
 
-        [bytes[0], bytes[1], bytes[2]]
+        TerrainTriangleIndices {
+            first: bytes[0],
+            second: bytes[1],
+            third: bytes[2],
+        }
     }
 
     /// Returns the high byte stored in word byte 3, whose meaning is undecoded.

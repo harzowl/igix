@@ -4,10 +4,11 @@ mod support;
 
 use igix_core::{DiagnosticStage, MissionPath};
 use igix_mission::{MissionData, ObjectPosition};
-use igix_test_support::build_ilff_archive;
+use igix_test_support::fixtures::FixtureFile;
+use igix_test_support::{IlffArchiveEntry, build_ilff_archive};
 use igix_world::{WorldErrorKind, build_world, load_world};
 
-fn build_error_kind(files: &[(String, Vec<u8>)], mission: &MissionData) -> WorldErrorKind {
+fn build_error_kind(files: &[FixtureFile], mission: &MissionData) -> WorldErrorKind {
     let (temp, root) = support::data::write_case(files);
     let kind = build_world(&root, mission)
         .expect_err("world assembly should fail")
@@ -18,7 +19,7 @@ fn build_error_kind(files: &[(String, Vec<u8>)], mission: &MissionData) -> World
     kind
 }
 
-fn build_error(files: &[(String, Vec<u8>)], mission: &MissionData) -> igix_world::WorldError {
+fn build_error(files: &[FixtureFile], mission: &MissionData) -> igix_world::WorldError {
     let (temp, root) = support::data::write_case(files);
     let error = build_world(&root, mission).expect_err("world assembly should fail");
 
@@ -181,7 +182,11 @@ fn missing_archives_resources_and_textures_report_asset_failures() {
 fn malformed_model_terrain_and_skinned_model_fail_with_format_or_scene_kind() {
     let mission = support::default_mission();
     let mut files = support::data::default_files();
-    let bad_model = build_ilff_archive(&[("LOCAL:models/prop.mef", b"BODY", b"bad")]);
+    let bad_model = build_ilff_archive(&[IlffArchiveEntry::new(
+        "LOCAL:models/prop.mef",
+        b"BODY",
+        b"bad",
+    )]);
 
     support::data::replace_file(&mut files, support::data::MODEL_PATH, bad_model);
 
@@ -192,7 +197,11 @@ fn malformed_model_terrain_and_skinned_model_fail_with_format_or_scene_kind() {
 
     let mut files = support::data::default_files();
     let skinned = support::data::skinned_empty_model_bytes();
-    let skinned_archive = build_ilff_archive(&[("LOCAL:models/prop.mef", b"BODY", &skinned)]);
+    let skinned_archive = build_ilff_archive(&[IlffArchiveEntry::new(
+        "LOCAL:models/prop.mef",
+        b"BODY",
+        &skinned,
+    )]);
 
     support::data::replace_file(&mut files, support::data::MODEL_PATH, skinned_archive);
     assert_eq!(

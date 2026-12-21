@@ -1,8 +1,9 @@
 //! Per-frame camera tracking and sky, cloud and terrain uniform updates.
 
+use bevy::ecs::query::{QueryData, QueryFilter};
 use bevy::prelude::{
     Assets, Camera3d, Component, GlobalTransform, Handle, Projection, Quat, Query, Res, ResMut,
-    Resource, Time, Transform, Vec3, Visibility, With,
+    Resource, Time, Transform, Vec3, Visibility, With, Without,
 };
 
 use crate::camera::CameraSnapshot;
@@ -87,33 +88,46 @@ pub(crate) struct ObjectCullBound {
 /// Minimum projected bounding-sphere radius as a fraction of half the view height.
 const MIN_OBJECT_SCREEN_RADIUS_FRACTION: f32 = 0.025;
 
+/// ECS query data for model placement roots and their culling components.
+#[derive(QueryData)]
+#[query_data(mutable)]
+pub(crate) struct ModelCullQuery {
+    /// Render-local bounding sphere tested against the active camera.
+    bound: &'static ObjectCullBound,
+
+    /// Optional presentation variant selecting model visibility.
+    variant: Option<&'static PresentationVariant>,
+
+    /// Optional dynamic section link carrying raw task visibility state.
+    section: Option<&'static DynamicSectionLink>,
+
+    /// Entity visibility updated from culling and hidden task overrides.
+    visibility: &'static mut Visibility,
+}
+
 /// Culls model placement roots outside the frustum or below the minimum screen size.
 pub(crate) fn cull_model_objects(
     tracking: Res<CameraTracking>,
     hidden: Res<DynamicObjectOverrides>,
-    mut objects: Query<(
-        &ObjectCullBound,
-        Option<&PresentationVariant>,
-        Option<&DynamicSectionLink>,
-        &mut Visibility,
-    )>,
+    mut objects: Query<ModelCullQuery>,
 ) {
     let _span = tracing::trace_span!("render_cull_objects").entered();
     let camera = &tracking.snapshot;
 
-    for (bound, variant, section, mut visibility) in &mut objects {
-        let selected = variant.is_none_or(|variant| {
+    for mut object in &mut objects {
+        let selected = object.variant.is_none_or(|variant| {
             variant.active && !hidden.hidden_tasks().contains(&variant.raw_task_index)
-        }) && section
+        }) && object
+            .section
             .is_none_or(|section| !hidden.hidden_tasks().contains(&section.raw_task_index));
-        let target = if selected && object_is_visible(bound, camera) {
+        let target = if selected && object_is_visible(object.bound, camera) {
             Visibility::Visible
         } else {
             Visibility::Hidden
         };
 
-        if *visibility != target {
-            *visibility = target;
+        if *object.visibility != target {
+            *object.visibility = target;
         }
     }
 }
@@ -148,15 +162,25 @@ pub(crate) fn object_is_visible(bound: &ObjectCullBound, camera: &CameraSnapshot
     bound.radius / (distance * tan_half_fov_y) >= MIN_OBJECT_SCREEN_RADIUS_FRACTION
 }
 
+/// ECS query data for the active camera transform and projection pair.
+#[derive(QueryData)]
+pub(crate) struct CameraProjectionQuery {
+    /// Camera transform providing world position and rotation basis.
+    transform: &'static GlobalTransform,
+
+    /// Camera projection checked for perspective parameters.
+    projection: &'static Projection,
+}
+
 /// Refreshes camera snapshot values from the active perspective camera.
 pub(crate) fn update_camera_tracking(
     mut tracking: ResMut<CameraTracking>,
-    cameras: Query<(&GlobalTransform, &Projection), With<Camera3d>>,
+    cameras: Query<CameraProjectionQuery, With<Camera3d>>,
 ) {
     let _span = tracing::trace_span!("render_camera_tracking").entered();
     let snapshot = cameras
         .iter()
-        .find_map(|(transform, projection)| CameraSnapshot::from_camera(transform, projection));
+        .find_map(|camera| CameraSnapshot::from_camera(camera.transform, camera.projection));
 
     let Some(snapshot) = snapshot else {
         tracking.changed = false;
@@ -174,11 +198,31 @@ pub(crate) fn update_camera_tracking(
     tracking.changed = true;
 }
 
+/// Selects active render cameras while excluding view-model entities.
+#[derive(QueryFilter)]
+pub(crate) struct RenderCameraFilter {
+    /// Requires the active Bevy 3D camera marker.
+    camera: With<Camera3d>,
+
+    /// Excludes camera-relative view-model entities.
+    view_model: Without<ViewModelTarget>,
+}
+
+/// Selects view-model entities while excluding active render cameras.
+#[derive(QueryFilter)]
+pub(crate) struct ViewModelFilter {
+    /// Requires the view-model marker component.
+    view_model: With<ViewModelTarget>,
+
+    /// Excludes active Bevy 3D cameras.
+    camera: Without<Camera3d>,
+}
+
 /// Copies the active root camera transform onto camera-relative view-model batches
 /// before transform propagation so the view model moves in the same frame.
 pub(crate) fn update_view_model_transform(
-    cameras: Query<&Transform, (With<Camera3d>, bevy::prelude::Without<ViewModelTarget>)>,
-    mut models: Query<&mut Transform, (With<ViewModelTarget>, bevy::prelude::Without<Camera3d>)>,
+    cameras: Query<&Transform, RenderCameraFilter>,
+    mut models: Query<&mut Transform, ViewModelFilter>,
 ) {
     let _span = tracing::trace_span!("render_view_model_transform").entered();
     let Some(camera) = cameras.iter().next() else {

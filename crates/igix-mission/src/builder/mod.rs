@@ -334,7 +334,10 @@ impl Builder {
 
     /// Parses one Task_New, retains its raw record and runs its registered extractor.
     pub(crate) fn add_task(&mut self, call: &RecordedCall) -> Result<(), MissionError> {
-        let (task_id, type_name, script_name) = task_header(call)?;
+        let parsed_header = task_header(call)?;
+        let task_id = parsed_header.task_id;
+        let type_name = parsed_header.type_name;
+        let script_name = parsed_header.script_name;
 
         self.seen.reserve_task_id(task_id, call)?;
 
@@ -388,8 +391,20 @@ fn record_unknown(names: &mut Vec<String>, name: &str) {
     }
 }
 
+/// Validated Task_New header arguments: id, type name and script name.
+struct TaskNewHeader {
+    /// Task instance identifier supplied as the first argument.
+    task_id: i32,
+
+    /// Task type name supplied as the second argument.
+    type_name: String,
+
+    /// Script task instance name supplied as the third argument.
+    script_name: String,
+}
+
 /// Validates and returns Task_New header arguments: id, type name, script name.
-fn task_header(call: &RecordedCall) -> Result<(i32, String, String), MissionError> {
+fn task_header(call: &RecordedCall) -> Result<TaskNewHeader, MissionError> {
     if call.arguments.len() < 3 {
         return Err(MissionError::at(
             MissionErrorKind::InvalidTaskRecord,
@@ -406,5 +421,9 @@ fn task_header(call: &RecordedCall) -> Result<(i32, String, String), MissionErro
     let type_name = value_string(&call.arguments[1], &call.script, call.pc, "Task_New.type")?;
     let script_name = value_string(&call.arguments[2], &call.script, call.pc, "Task_New.name")?;
 
-    Ok((task_id, type_name, script_name))
+    Ok(TaskNewHeader {
+        task_id,
+        type_name,
+        script_name,
+    })
 }

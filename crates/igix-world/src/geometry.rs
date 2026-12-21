@@ -1,7 +1,11 @@
 //! Render-local transform math, direction types and axis-aligned bounds.
 
 mod basis;
+mod normalize;
 mod raw_rotation;
+
+pub(crate) use basis::{RawVector, RotationMatrix};
+use normalize::{DirectionVector, normalize_vector};
 
 use igix_core::{EnginePosition, RawPosition, RenderPosition};
 
@@ -22,9 +26,7 @@ impl SceneNormal {
     /// Normalizes a direction vector, returning upward for a zero vector.
     #[must_use]
     pub fn normalized(self) -> Self {
-        let (x, y, z) = normalize_vector(self.x, self.y, self.z, (0.0, 1.0, 0.0));
-
-        Self { x, y, z }
+        normalize_vector(self.x, self.y, self.z, DirectionVector::UP).into()
     }
 }
 
@@ -51,27 +53,8 @@ impl SceneDirection {
     /// Normalizes the vector while preserving an upward fallback for zero input.
     #[must_use]
     pub fn normalized(self) -> Self {
-        let components = normalize_vector(self.x, self.y, self.z, (0.0, 0.0, 1.0));
-
-        Self {
-            x: components.0,
-            y: components.1,
-            z: components.2,
-        }
+        normalize_vector(self.x, self.y, self.z, DirectionVector::FORWARD).into()
     }
-}
-
-/// Normalizes a three-component vector, substituting one fallback for zero length.
-fn normalize_vector(x: f32, y: f32, z: f32, fallback: (f32, f32, f32)) -> (f32, f32, f32) {
-    let length_squared = x * x + y * y + z * z;
-
-    if length_squared <= f32::EPSILON {
-        return fallback;
-    }
-
-    let inverse = length_squared.sqrt().recip();
-
-    (x * inverse, y * inverse, z * inverse)
 }
 
 /// Unit quaternion rotation in render-local engine space.
@@ -113,16 +96,16 @@ impl SceneRotation {
     }
 
     /// Builds a quaternion from a row-major orthonormal rotation matrix.
-    fn from_engine_matrix(matrix: [f32; 9]) -> Self {
-        let trace = matrix[0] + matrix[4] + matrix[8];
+    fn from_engine_matrix(matrix: RotationMatrix) -> Self {
+        let trace = matrix.first_row.x + matrix.second_row.y + matrix.third_row.z;
 
         if trace > 0.0 {
             let scale = (trace + 1.0).sqrt() * 2.0;
 
             return Self {
-                x: (matrix[7] - matrix[5]) / scale,
-                y: (matrix[2] - matrix[6]) / scale,
-                z: (matrix[3] - matrix[1]) / scale,
+                x: (matrix.third_row.y - matrix.second_row.z) / scale,
+                y: (matrix.first_row.z - matrix.third_row.x) / scale,
+                z: (matrix.second_row.x - matrix.first_row.y) / scale,
                 w: 0.25 * scale,
             }
             .normalized();
@@ -132,38 +115,41 @@ impl SceneRotation {
     }
 
     /// Handles rotation matrices whose trace is non-positive.
-    fn from_engine_matrix_unstable(matrix: [f32; 9]) -> Self {
-        if matrix[0] >= matrix[4] && matrix[0] >= matrix[8] {
-            let scale = (1.0 + matrix[0] - matrix[4] - matrix[8]).sqrt() * 2.0;
+    fn from_engine_matrix_unstable(matrix: RotationMatrix) -> Self {
+        if matrix.first_row.x >= matrix.second_row.y && matrix.first_row.x >= matrix.third_row.z {
+            let scale =
+                (1.0 + matrix.first_row.x - matrix.second_row.y - matrix.third_row.z).sqrt() * 2.0;
 
             return Self {
                 x: 0.25 * scale,
-                y: (matrix[1] + matrix[3]) / scale,
-                z: (matrix[2] + matrix[6]) / scale,
-                w: (matrix[7] - matrix[5]) / scale,
+                y: (matrix.first_row.y + matrix.second_row.x) / scale,
+                z: (matrix.first_row.z + matrix.third_row.x) / scale,
+                w: (matrix.third_row.y - matrix.second_row.z) / scale,
             }
             .normalized();
         }
 
-        if matrix[4] >= matrix[8] {
-            let scale = (1.0 + matrix[4] - matrix[0] - matrix[8]).sqrt() * 2.0;
+        if matrix.second_row.y >= matrix.third_row.z {
+            let scale =
+                (1.0 + matrix.second_row.y - matrix.first_row.x - matrix.third_row.z).sqrt() * 2.0;
 
             return Self {
-                x: (matrix[1] + matrix[3]) / scale,
+                x: (matrix.first_row.y + matrix.second_row.x) / scale,
                 y: 0.25 * scale,
-                z: (matrix[5] + matrix[7]) / scale,
-                w: (matrix[2] - matrix[6]) / scale,
+                z: (matrix.second_row.z + matrix.third_row.y) / scale,
+                w: (matrix.first_row.z - matrix.third_row.x) / scale,
             }
             .normalized();
         }
 
-        let scale = (1.0 + matrix[8] - matrix[0] - matrix[4]).sqrt() * 2.0;
+        let scale =
+            (1.0 + matrix.third_row.z - matrix.first_row.x - matrix.second_row.y).sqrt() * 2.0;
 
         Self {
-            x: (matrix[2] + matrix[6]) / scale,
-            y: (matrix[5] + matrix[7]) / scale,
+            x: (matrix.first_row.z + matrix.third_row.x) / scale,
+            y: (matrix.second_row.z + matrix.third_row.y) / scale,
             z: 0.25 * scale,
-            w: (matrix[3] - matrix[1]) / scale,
+            w: (matrix.second_row.x - matrix.first_row.y) / scale,
         }
         .normalized()
     }
@@ -294,38 +280,22 @@ impl AxisAlignedBounds {
             },
         };
 
-        for corner in self.corners() {
-            let point = rotation.rotate_position(corner);
-            let translated = RenderPosition {
-                x: point.x + translation.x,
-                y: point.y + translation.y,
-                z: point.z + translation.z,
-            };
+        for x in [self.min.x, self.max.x] {
+            for y in [self.min.y, self.max.y] {
+                for z in [self.min.z, self.max.z] {
+                    let point = rotation.rotate_position(RenderPosition { x, y, z });
+                    let translated = RenderPosition {
+                        x: point.x + translation.x,
+                        y: point.y + translation.y,
+                        z: point.z + translation.z,
+                    };
 
-            bounds.include(translated);
-        }
-
-        bounds
-    }
-
-    /// Enumerates the eight box corners for exact rotation bounds.
-    fn corners(&self) -> [RenderPosition; 8] {
-        let xs = [self.min.x, self.max.x];
-        let ys = [self.min.y, self.max.y];
-        let zs = [self.min.z, self.max.z];
-        let mut corners = [self.min; 8];
-        let mut index = 0;
-
-        for x in xs {
-            for y in ys {
-                for z in zs {
-                    corners[index] = RenderPosition { x, y, z };
-                    index += 1;
+                    bounds.include(translated);
                 }
             }
         }
 
-        corners
+        bounds
     }
 }
 

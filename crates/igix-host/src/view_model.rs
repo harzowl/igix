@@ -1,9 +1,21 @@
 //! Active player weapon applied to renderer first-person view-model variants.
 
+use bevy::ecs::query::QueryData;
 use bevy::prelude::{Query, Res, Visibility};
 use igix_render::ViewModelWeapon;
 
 use crate::gameplay::ViewerGameplay;
+
+/// Mutable weapon variant state and visibility for one renderer view model.
+#[derive(QueryData)]
+#[query_data(mutable)]
+pub(crate) struct ViewModelQuery {
+    /// Weapon variant whose active flag reflects the gameplay weapon id.
+    pub(crate) model: &'static mut ViewModelWeapon,
+
+    /// Visibility component toggled with the active variant selection.
+    pub(crate) visibility: &'static mut Visibility,
+}
 
 /// Reports whether one view-model variant matches the active gameplay weapon.
 #[must_use]
@@ -14,7 +26,7 @@ pub(crate) fn view_model_weapon_active(active_weapon_id: Option<i32>, weapon_id:
 /// Toggles renderer view-model variants from the active gameplay weapon.
 pub(crate) fn update_player_view_model(
     gameplay: Option<Res<ViewerGameplay>>,
-    mut models: Query<(&mut ViewModelWeapon, &mut Visibility)>,
+    mut models: Query<ViewModelQuery>,
 ) {
     let _span = tracing::trace_span!("host_view_model").entered();
     let Some(gameplay) = gameplay else {
@@ -30,11 +42,11 @@ pub(crate) fn update_player_view_model(
             .map(|runtime| runtime.weapon_id)
     };
 
-    for (mut model, mut visibility) in &mut models {
-        let selected = view_model_weapon_active(active_weapon_id, model.weapon_id);
+    for mut item in &mut models {
+        let selected = view_model_weapon_active(active_weapon_id, item.model.weapon_id);
 
-        if model.active != selected {
-            model.active = selected;
+        if item.model.active != selected {
+            item.model.active = selected;
         }
 
         let target = if selected {
@@ -43,8 +55,8 @@ pub(crate) fn update_player_view_model(
             Visibility::Hidden
         };
 
-        if *visibility != target {
-            *visibility = target;
+        if *item.visibility != target {
+            *item.visibility = target;
         }
     }
 }

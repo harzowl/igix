@@ -9,10 +9,10 @@ use igix_gameplay::GameplaySession;
 use igix_gameplay::flow::{CutsceneCameraPose, MissionFlowOutcome};
 use igix_gameplay::player::{CameraPose, CollisionWorld, PlayerInput, WorldVector};
 use igix_render::{
-    AnimTaskOverrideInput, DynamicObjectOverrides, DynamicTaskOverrides, DynamicTaskPoses,
-    ObjectPlacementOverride, camera_transform, camera_transform_from_basis,
+    AnimTaskOverrideInput, CameraBasis, DynamicObjectOverrides, DynamicTaskOverrides,
+    DynamicTaskPoses, ObjectPlacementOverride, camera_transform, camera_transform_from_basis,
 };
-use igix_world::SceneRotation;
+use igix_world::{SceneDirection, SceneRotation};
 
 use crate::pause::PauseMenuState;
 use crate::runtime::ViewerState;
@@ -128,15 +128,19 @@ impl ViewerGameplay {
                 y: pose.position.y as f32,
                 z: pose.position.z as f32,
             };
-            let forward = [
-                pose.forward.x as f32,
-                pose.forward.y as f32,
-                pose.forward.z as f32,
-            ];
-            let up = [pose.up.x as f32, pose.up.y as f32, pose.up.z as f32];
-            let yaw = forward[0].atan2(forward[2]);
-            let pitch = forward[1].clamp(-1.0, 1.0).asin();
-            let mut transform = camera_transform_from_basis(position, forward, up);
+            let forward = SceneDirection {
+                x: pose.forward.x as f32,
+                y: pose.forward.y as f32,
+                z: pose.forward.z as f32,
+            };
+            let up = SceneDirection {
+                x: pose.up.x as f32,
+                y: pose.up.y as f32,
+                z: pose.up.z as f32,
+            };
+            let yaw = forward.x.atan2(forward.z);
+            let pitch = forward.y.clamp(-1.0, 1.0).asin();
+            let mut transform = camera_transform_from_basis(position, CameraBasis { forward, up });
 
             apply_cutscene_shake(&mut transform, &pose, self.session.tick());
 

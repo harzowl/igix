@@ -225,13 +225,22 @@ fn install_node_route(
     agent.clear_route();
     agent.clear_patrol_path();
 
-    let Some((nodes, destination)) = resolve_route(agent, navigation, node_id) else {
+    let Some(route) = resolve_route(agent, navigation, node_id) else {
         return false;
     };
 
-    agent.set_route(nodes, destination, run);
+    agent.set_route(route.nodes, route.destination, run);
 
     true
+}
+
+/// Resolved navigation node route and its destination position in metres.
+struct ResolvedRoute {
+    /// Graph node ids visited in travel order.
+    nodes: Vec<i32>,
+
+    /// Render-local destination position of the final route node.
+    destination: WorldVector,
 }
 
 /// Resolves a complete node route including a direct target when already at it.
@@ -239,19 +248,22 @@ fn resolve_route(
     agent: &AiAgent,
     navigation: &NavigationGraph,
     node_id: i32,
-) -> Option<(Vec<i32>, WorldVector)> {
+) -> Option<ResolvedRoute> {
     let route = navigation.route_to_node(agent.graph_id, agent.position, node_id)?;
 
     if let Some(first) = route.first() {
         let nodes = route.iter().map(|waypoint| waypoint.node_id).collect();
 
-        return Some((nodes, first.position));
+        return Some(ResolvedRoute {
+            nodes,
+            destination: first.position,
+        });
     }
 
-    Some((
-        vec![node_id],
-        navigation.node_position(agent.graph_id, node_id)?,
-    ))
+    Some(ResolvedRoute {
+        nodes: vec![node_id],
+        destination: navigation.node_position(agent.graph_id, node_id)?,
+    })
 }
 
 /// Enters patrol state when the agent is neither dead nor engaged.
@@ -391,13 +403,13 @@ fn plan_evasive_cover(agent: &mut AiAgent, navigation: &NavigationGraph, _action
     ) else {
         return;
     };
-    let Some((nodes, destination)) = resolve_route(agent, navigation, node_id) else {
+    let Some(route) = resolve_route(agent, navigation, node_id) else {
         return;
     };
 
     agent.clear_route();
     agent.clear_patrol_path();
-    agent.set_route(nodes, destination, true);
+    agent.set_route(route.nodes, route.destination, true);
 }
 
 /// Plans the current authored patrol step into a concrete graph route.
@@ -405,14 +417,14 @@ fn plan_patrol_route(agent: &mut AiAgent, navigation: &NavigationGraph) {
     let Some(step) = agent.current_patrol_step() else {
         return;
     };
-    let Some((nodes, destination)) = resolve_route(agent, navigation, step.node_id) else {
+    let Some(route) = resolve_route(agent, navigation, step.node_id) else {
         agent.clear_route();
         agent.clear_patrol_path();
 
         return;
     };
 
-    agent.set_route(nodes, destination, step.run);
+    agent.set_route(route.nodes, route.destination, step.run);
 }
 
 /// Advances or clears a route cursor after one movement step.

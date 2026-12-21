@@ -93,7 +93,7 @@ impl MissionFlowRuntime {
     pub fn task_position_local(&self, task_id: i32) -> Option<WorldVector> {
         let raw = self.task_positions.get(&task_id)?;
 
-        Some(raw_to_local([raw.x, raw.y, raw.z], self.origin_engine))
+        Some(raw_to_local(*raw, self.origin_engine))
     }
 
     /// Returns every loaded security camera pose in mission task order.

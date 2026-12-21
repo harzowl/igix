@@ -10,6 +10,11 @@ use igix_test_support::corpus_root;
 
 use super::AiTaskKind;
 
+/// Builds one raw z-up position for area geometry tests.
+fn raw_position(x: f64, y: f64, z: f64) -> igix_core::RawPosition {
+    igix_core::RawPosition { x, y, z }
+}
+
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn retail_level1_alarm_changes_reach_configured_ai_scripts() {
@@ -207,7 +212,7 @@ fn retail_level1_area_activations_count_loaded_occupants() {
         _ => 0.0,
     };
     let origin = mission_origin_engine(&session.mission);
-    let center = raw_to_local([value(3), value(4), value(5)], origin);
+    let center = raw_to_local(raw_position(value(3), value(4), value(5)), origin);
     let agent = session
         .ai
         .iter_mut()
