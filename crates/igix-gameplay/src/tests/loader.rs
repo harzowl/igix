@@ -90,7 +90,20 @@ fn sound_fixture_script() -> Vec<u8> {
     ])
 }
 
-fn root_files() -> Vec<(&'static str, Vec<u8>)> {
+/// Loads a gameplay session over the synthetic level1 fixture root.
+pub(super) fn session_from_fixture_root(root: &igix_assets::DataRoot) -> GameplaySession {
+    let mission = igix_core::MissionPath::parse("location0/level1").expect("valid mission path");
+
+    GameplaySession::builder()
+        .root(root)
+        .mission_path(&mission)
+        .spawn_position(WorldVector::ZERO)
+        .spawn_yaw(0.0)
+        .build()
+        .expect("load gameplay session")
+}
+
+pub(super) fn root_files() -> Vec<(&'static str, Vec<u8>)> {
     let weapon = build_script(&[flat_call(
         "DefineWeaponType",
         weapon_seed_args(1, "WEAPON_ID_GLOCK", "Glock 17", 0.25, 400),
@@ -278,14 +291,7 @@ fn loader_reports_missing_definition_scripts_as_asset_errors() {
 #[test]
 fn gameplay_session_loads_and_steps_synthetic_mission() {
     let (_temp, root) = write_root(&root_files());
-    let mission = igix_core::MissionPath::parse("location0/level1").expect("valid mission path");
-    let mut session = GameplaySession::builder()
-        .root(&root)
-        .mission_path(&mission)
-        .spawn_position(WorldVector::ZERO)
-        .spawn_yaw(0.0)
-        .build()
-        .expect("load gameplay session");
+    let mut session = session_from_fixture_root(&root);
     let frame = session
         .step(
             &PlayerInput {

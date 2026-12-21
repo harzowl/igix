@@ -9,7 +9,10 @@ use super::script::{DefinitionRuntime, DefinitionRuntimeBindings, ScriptCall};
 
 mod players;
 
-pub use players::{PlayerCore, PlayerProfile, ProfileInputRemap};
+pub use players::{
+    PlayerCore, PlayerDisplay, PlayerFx, PlayerMouse, PlayerMusic, PlayerProfile, PlayerSpeech,
+    ProfileInputRemap,
+};
 
 /// Profile catalog parsed from `config.qvm` or a language configuration script.
 #[derive(Debug, Clone, PartialEq, Default)]

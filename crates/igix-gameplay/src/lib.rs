@@ -17,6 +17,7 @@ mod host;
 mod localization;
 pub mod mission;
 pub mod player;
+pub mod player_profile;
 pub mod random;
 mod script;
 pub mod sound;
@@ -27,6 +28,7 @@ pub use error::{GameplayError, GameplayErrorKind};
 pub use host::{GameplayFrame, GameplaySession};
 pub use igix_mission::ColorRgb;
 pub use localization::MessageCatalog;
+pub use player_profile::{ActivePlayerProfile, GameplayAudioSettings};
 pub use sound::SoundPlaybackRequest;
 pub use value::DataValue;
 

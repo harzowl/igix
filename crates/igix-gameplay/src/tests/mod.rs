@@ -28,6 +28,7 @@ mod object_selection;
 mod object_support;
 mod objects;
 mod player;
+mod player_profile;
 mod player_sounds;
 mod projection;
 mod script_families;

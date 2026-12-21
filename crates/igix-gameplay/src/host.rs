@@ -16,6 +16,7 @@ mod player_fire;
 mod player_loadout;
 mod player_projectiles;
 mod presentation;
+mod profile_options;
 mod setup;
 
 use std::collections::BTreeMap;
@@ -29,6 +30,7 @@ use crate::error::{GameplayError, GameplayErrorKind};
 use crate::flow::{FlowHudState, MissionFlowOutcome, MissionFlowTransition, ObjectModelSelection};
 use crate::localization::MessageCatalog;
 use crate::player::{CollisionWorld, PlayerController, PlayerFrame, WorldVector};
+use crate::player_profile::ActivePlayerProfile;
 use crate::sound::SoundSampleBank;
 use crate::systems::{
     AiAction, AiAgent, AiAgentState, AiScriptEventType, AiScriptSettings, EffectDescriptor,
@@ -37,7 +39,7 @@ use crate::systems::{
 use ai::{dispatch_agent_event, seed_ai_scripts};
 use ai_agents::mission_ai_agents;
 use player_combat::PlayerCombat;
-use setup::{MissionSetup, active_difficulty, active_language};
+use setup::MissionSetup;
 
 /// Output of one integrated gameplay update.
 #[derive(Debug, Clone, PartialEq)]
@@ -65,8 +67,8 @@ pub use session_parts::{
     GameplaySessionAiScriptFields, GameplaySessionCameraFields, GameplaySessionDefinitionFields,
     GameplaySessionDynamicState, GameplaySessionEffectFields, GameplaySessionFlowFields,
     GameplaySessionMissionFields, GameplaySessionMountFields, GameplaySessionNavigationFields,
-    GameplaySessionPlayerFields, GameplaySessionRuntimeFields, GameplaySessionSoundState,
-    GameplaySessionSpawnFields, GameplaySessionState,
+    GameplaySessionPlayerFields, GameplaySessionProfileFields, GameplaySessionRuntimeFields,
+    GameplaySessionSoundState, GameplaySessionSpawnFields, GameplaySessionState,
 };
 
 /// Integrated mission gameplay session driven by recovered data scripts.
@@ -119,14 +121,23 @@ impl GameplaySession {
         spawn_position: WorldVector,
         spawn_yaw: f64,
     ) -> Result<Self, GameplayError> {
+        let active_profile = ActivePlayerProfile::load(root)?;
+        let audio = active_profile.audio_settings();
+        let profile_path = active_profile
+            .source_path
+            .as_deref()
+            .unwrap_or("config.qvm");
+
+        audio.validate(profile_path)?;
+
         let definitions = GameplayDefinitions::load(root)?;
         let mission = MissionData::builder()
             .root(root)
             .mission(mission_path)
             .build()
             .map_err(|error| GameplayError::from_mission(&error))?;
-        let difficulty = active_difficulty(root)?;
-        let language = active_language(root)?;
+        let difficulty = active_profile.profile.player_core.difficulty.clone();
+        let language = active_profile.profile.player_core.language.clone();
         let messages = MessageCatalog::builder()
             .root(root)
             .language(&language)
@@ -151,8 +162,7 @@ impl GameplaySession {
         )?;
 
         let ai_templates = setup.ai.clone();
-
-        Ok(Self {
+        let mut session = Self {
             session_definitions: GameplaySessionDefinitionFields { definitions },
             session_mission: GameplaySessionMissionFields { mission },
             session_flow: GameplaySessionFlowFields { flow: setup.flow },
@@ -178,6 +188,11 @@ impl GameplaySession {
             session_runtime: GameplaySessionRuntimeFields {
                 root: root.clone(),
                 messages,
+                profile: GameplaySessionProfileFields {
+                    active_profile,
+                    audio,
+                    content_control_unlocked: false,
+                },
                 player_combat,
                 player_combat_template,
                 ai_task_targets: setup.ai_task_targets,
@@ -204,7 +219,11 @@ impl GameplaySession {
                     footstep_counter: 0,
                 },
             },
-        })
+        };
+
+        session.apply_profile_options();
+
+        Ok(session)
     }
 
     /// Grounds the current spawn and player feet on loaded world collision.
@@ -361,6 +380,7 @@ impl GameplaySession {
     /// Restarts flow, player, effects and AI scripts from mission start.
     pub fn retry(&mut self) {
         self.session_flow.flow.restart();
+        self.apply_profile_options();
         self.state.dynamic_state.last_cutscene_deletions = 0;
 
         self.session_player.player = PlayerController::builder()

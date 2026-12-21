@@ -230,6 +230,21 @@ impl MissionFlowRuntime {
         self.script.state().flags.country_usa
     }
 
+    /// Updates whether scripted music playback starts enabled.
+    pub fn set_music_enabled(&mut self, enabled: bool) {
+        self.script.state_mut().flags.music_enabled = enabled;
+    }
+
+    /// Updates the initial scripted music volume.
+    pub fn set_music_volume(&mut self, volume: f64) {
+        self.script.state_mut().flags.music_volume = volume;
+    }
+
+    /// Updates the initial scripted sound-effect volume.
+    pub fn set_sfx_volume(&mut self, volume: f64) {
+        self.script.state_mut().flags.sfx_volume = volume;
+    }
+
     /// Updates the cut-scene break key state read by script expressions.
     pub fn set_break_cutscene_key(&mut self, pressed: bool) {
         self.script.state_mut().flags.break_cutscene_key = pressed;
