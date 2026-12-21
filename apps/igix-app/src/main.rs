@@ -7,14 +7,14 @@ use std::process::ExitCode;
 
 use igix::assets::DataRoot;
 use igix::core::{BoundaryDiagnostic, DiagnosticStage, MissionPath};
-use igix::gameplay::GameplaySession;
 use igix::gameplay::player::WorldVector;
-use igix::host::ViewerSession;
+use igix::gameplay::{ActivePlayerProfile, GameplaySession};
 use igix::host::trace::SettingsTraceExt;
+use igix::host::{ProfileStartupSettings, ViewerSession};
 use igix::render::RenderSceneData;
-use igix::settings::{ConfigError, Settings, clap};
+use igix::settings::{ConfigError, ExplicitSettings, Settings, clap};
 use igix::world::WorldScene;
-use repo_tools::config::Loaded;
+use repo_tools::config::{ConfigAudit, Loaded};
 use repo_tools::trace::TraceGuards;
 
 /// Package version printed by `--version`.
@@ -43,10 +43,10 @@ fn main() -> ExitCode {
     let Loaded {
         values,
         guards,
-        audit: _,
+        audit,
     } = loaded;
 
-    run_viewer(values.settings, guards)
+    run_viewer(values.settings, guards, &audit)
 }
 
 /// Loads settings and initializes shared trace support through the config builder.
@@ -98,8 +98,8 @@ fn report_config_error(error: ConfigError) -> ExitCode {
 }
 
 /// Validates settings and loads everything before launching the host window.
-fn run_viewer(settings: Settings, guards: Option<TraceGuards>) -> ExitCode {
-    let session = match prepare_viewer(settings) {
+fn run_viewer(settings: Settings, guards: Option<TraceGuards>, audit: &ConfigAudit) -> ExitCode {
+    let session = match prepare_viewer(settings, audit) {
         Ok(session) => session,
         Err(error) => {
             drop(guards);
@@ -116,11 +116,40 @@ fn run_viewer(settings: Settings, guards: Option<TraceGuards>) -> ExitCode {
     }
 }
 
+/// Applies profile-seeded settings and startup mission selection after opening data.
+fn resolve_startup_settings(
+    settings: &mut Settings,
+    root: &DataRoot,
+    audit: &ConfigAudit,
+) -> Result<(), BoundaryDiagnostic> {
+    let active_profile = ActivePlayerProfile::load(root).map_err(|error| error.diagnostic())?;
+    let explicit = ExplicitSettings::from_audit(audit);
+
+    ProfileStartupSettings::from(&active_profile)
+        .apply_to(settings, &explicit)
+        .map_err(|error| error.diagnostic().clone())?;
+
+    if !explicit.contains("viewer.mission")
+        && let Some(path) = active_profile
+            .startup_mission_path(root)
+            .map_err(|error| error.diagnostic())?
+    {
+        settings.viewer.mission = path;
+    }
+
+    Ok(())
+}
+
 /// Prepares a viewer session without creating any window.
-fn prepare_viewer(settings: Settings) -> Result<ViewerSession, BoundaryDiagnostic> {
+fn prepare_viewer(
+    mut settings: Settings,
+    audit: &ConfigAudit,
+) -> Result<ViewerSession, BoundaryDiagnostic> {
     let _span = tracing::info_span!("prepare_viewer").entered();
-    let mission = validate_settings(&settings)?;
+    let _ = validate_settings(&settings)?;
     let root = DataRoot::open(&settings.paths.game_dir).map_err(|error| error.diagnostic())?;
+    resolve_startup_settings(&mut settings, &root, audit)?;
+    let mission = validate_settings(&settings)?;
     let world = tracing::info_span!("load_world")
         .in_scope(|| WorldScene::builder().root(&root).mission(&mission).build())
         .map_err(|error| error.diagnostic())?;
