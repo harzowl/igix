@@ -54,6 +54,9 @@ pub struct Settings {
     pub controls: Controls,
 
     /// Remappable viewer input bindings owned by IGIX.
+    ///
+    /// One key or mouse token can bind only one action; conflicts fail before
+    /// window launch.
     #[config(section)]
     pub inputs: Inputs,
 

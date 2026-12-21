@@ -140,6 +140,9 @@ Defaults to false when no profile script exists.
 
 Remappable viewer input bindings owned by IGIX.
 
+One key or mouse token can bind only one action; conflicts fail before
+window launch.
+
 ### `inputs.move_up`
 
 - TOML: `inputs.move_up`
@@ -231,6 +234,9 @@ Selects the previous owned weapon.
 ## Inputs Weapon Categories
 
 Weapon category input bindings.
+
+One key or mouse token can bind only one action; conflicts with other
+input bindings fail before window launch.
 
 ### `inputs.weapon_categories.slot_1`
 
