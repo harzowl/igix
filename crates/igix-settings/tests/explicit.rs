@@ -95,6 +95,7 @@ fn untouched_generated_default_file_is_not_explicit() {
 
         assert!(generated.contains("width = 1280"));
         assert!(generated.contains("move_up = \"W\""));
+        assert!(!generated.contains("game_dir = \"/game\""));
         assert!(generated.contains("crouch = [\"LeftCtrl\", \"C\"]"));
         assert!(generated.contains("[inputs.weapon_categories]"));
         assert!(ExplicitSettings::from_audit(&first.audit).contains("paths.game_dir"));
@@ -133,6 +134,7 @@ fn existing_default_config_keeps_values_and_fills_missing_settings() {
             .expect("load partial default config");
 
         assert_eq!(loaded.values.settings.paths.game_dir, PathBuf::from("/cli"));
+        assert_eq!(loaded.values.settings.display.height, 900);
 
         let text = std::fs::read_to_string(&path).expect("filled config");
 
@@ -140,7 +142,8 @@ fn existing_default_config_keeps_values_and_fills_missing_settings() {
         assert!(text.contains("game_dir = \"/existing\""), "{text}");
         assert!(!text.contains("/cli"), "{text}");
         assert!(text.contains("width = 800"), "{text}");
-        assert!(text.contains("height = 900"), "{text}");
+        assert!(text.contains("height = 720"), "{text}");
+        assert!(!text.contains("height = 900"), "{text}");
         assert!(text.contains("[inputs]"), "{text}");
         assert!(text.contains("crouch = [\"LeftCtrl\", \"C\"]"), "{text}");
 
@@ -154,7 +157,7 @@ fn existing_default_config_keeps_values_and_fills_missing_settings() {
             PathBuf::from("/existing")
         );
         assert_eq!(reloaded.values.settings.display.width, 800);
-        assert_eq!(reloaded.values.settings.display.height, 900);
+        assert_eq!(reloaded.values.settings.display.height, 720);
     });
 }
 
