@@ -8,7 +8,7 @@ pub(crate) use super::projection::{MaterialProjection, project_material, round_h
 use crate::error::WorldError;
 use crate::terrain::{TerrainHeightMapPlacement, TerrainModifierPlacement, validate_tables};
 
-/// Resolved material table, generators and sampling parameters for mesh assembly.
+/// Resolved material table, modifiers and sampling parameters for mesh assembly.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct MaterialSetup {
     /// Validated 8x8 tile maps copied from mission extraction.
@@ -17,17 +17,31 @@ pub(crate) struct MaterialSetup {
     /// Validated 32-level material records copied from mission extraction.
     pub materials: Vec<TerrainMaterial>,
 
-    /// Public snapped modifier placements in task order.
-    pub modifiers: Vec<TerrainModifierPlacement>,
+    /// Paired public modifier placement and internal sampler entries in task order.
+    pub modifiers: Vec<ModifierEntry>,
 
     /// Public snapped heightmap placements in task order.
     pub height_maps: Vec<TerrainHeightMapPlacement>,
 
-    /// Internal modifier samplers aligned with `modifiers`.
-    pub samplers: Vec<ModifierSampler>,
-
     /// Number of decoded terrain atlas textures.
     pub terrain_texture_count: usize,
+}
+
+/// One terrain modifier placement with its aligned runtime sampler.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct ModifierEntry {
+    /// Public snapped placement projected into the terrain scene.
+    pub(crate) placement: TerrainModifierPlacement,
+
+    /// Internal sampler evaluated for vertex material selection.
+    sampler: ModifierSampler,
+}
+
+impl MaterialSetup {
+    /// Projects public modifier placements in task order.
+    pub(crate) fn scene_modifiers(&self) -> impl Iterator<Item = TerrainModifierPlacement> + '_ {
+        self.modifiers.iter().map(|entry| entry.placement.clone())
+    }
 }
 
 /// Internal sampling data for one `TextureModifier` task.
@@ -58,13 +72,11 @@ pub(crate) fn build_materials(
 ) -> Result<MaterialSetup, WorldError> {
     let (tile_maps, materials) = validate_tables(mission, terrain_texture_count)?;
     let mut modifiers = Vec::with_capacity(mission.texture_modifiers.len());
-    let mut samplers = Vec::with_capacity(mission.texture_modifiers.len());
 
     for (task_index, task) in mission.texture_modifiers.iter().enumerate() {
         let (placement, sampler) = build_modifier(task_index, task, bitmaps, &materials)?;
 
-        modifiers.push(placement);
-        samplers.push(sampler);
+        modifiers.push(ModifierEntry { placement, sampler });
     }
 
     let height_maps = build_heightmaps(&mission.height_maps, heights)?;
@@ -74,7 +86,6 @@ pub(crate) fn build_materials(
         materials,
         modifiers,
         height_maps,
-        samplers,
         terrain_texture_count,
     })
 }
@@ -231,9 +242,9 @@ pub(crate) fn sample_material(
     raw_x: f64,
     raw_y: f64,
 ) -> i32 {
-    for sampler in setup.samplers.iter().rev() {
-        if modifier_matches(sampler, bitmaps, raw_x, raw_y) {
-            return sampler.material_index;
+    for entry in setup.modifiers.iter().rev() {
+        if modifier_matches(&entry.sampler, bitmaps, raw_x, raw_y) {
+            return entry.sampler.material_index;
         }
     }
 

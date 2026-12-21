@@ -24,7 +24,7 @@ mod source;
 pub use collision::{TerrainCollider, TerrainCollisionHit};
 pub use discards::TerrainDiscardPlacement;
 pub(crate) use lightmaps::{find_covering_placement, lightmap_uv};
-pub(crate) use load::{TerrainLoad, load_terrain};
+pub(crate) use load::{TerrainLoad, TerrainLoadStats, TerrainTextures, load_terrain};
 pub use source::TerrainSource;
 
 /// Recovered default scene grid size controlling terrain LOD thresholds.

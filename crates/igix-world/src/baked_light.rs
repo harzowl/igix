@@ -205,7 +205,7 @@ pub(crate) fn finish_model_lighting(
         &mut models.placements,
         &models.models,
         &terrain.scene,
-        &terrain.lightmap_textures,
+        &terrain.textures.lightmaps,
         lighting,
         origin_raw,
     );
@@ -219,7 +219,7 @@ pub(crate) fn finish_model_lighting(
                     std::slice::from_mut(variant),
                     meshes,
                     &terrain.scene,
-                    &terrain.lightmap_textures,
+                    &terrain.textures.lightmaps,
                     lighting,
                     origin_raw,
                 );

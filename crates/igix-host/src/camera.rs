@@ -34,21 +34,9 @@ pub(crate) struct CameraInput {
     pub(crate) wheel_notches: f32,
 }
 
-/// Editable viewer camera with speed range and sensitivity from settings.
+/// Immutable camera control policy copied from settings.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct FreeFlyCamera {
-    /// Render-local position in engine metres.
-    position: RenderPosition,
-
-    /// Yaw in radians around world up.
-    yaw: f32,
-
-    /// Pitch in radians above the horizon.
-    pitch: f32,
-
-    /// Current base movement speed adjusted by the mouse wheel.
-    base_speed: f32,
-
+pub(crate) struct CameraTuning {
     /// Multiplier applied while Shift is held.
     boost_multiplier: f32,
 
@@ -66,56 +54,77 @@ pub(crate) struct FreeFlyCamera {
 
     /// Mouse-look radians per relative pointer pixel.
     mouse_sensitivity: f32,
-
-    /// Whether the last active frame held the boost key.
-    boosting: bool,
 }
 
-impl FreeFlyCamera {
-    /// Builds a camera at the extracted spawn pose with configured controls.
-    pub(crate) fn new(position: RenderPosition, yaw: f32, pitch: f32, controls: &Controls) -> Self {
+impl CameraTuning {
+    /// Captures immutable camera policy from generated viewer controls.
+    pub(crate) fn from_controls(controls: &Controls) -> Self {
         Self {
-            position,
-            yaw: normalize_yaw(yaw),
-            pitch: pitch.clamp(-MAX_PITCH_RADIANS, MAX_PITCH_RADIANS),
-            base_speed: controls.move_speed,
             boost_multiplier: controls.boost_multiplier,
             vertical_speed: controls.vertical_speed,
             min_speed: controls.min_speed,
             max_speed: controls.max_speed,
             wheel_step_factor: controls.wheel_step_factor,
             mouse_sensitivity: controls.mouse_sensitivity,
+        }
+    }
+}
+
+/// Mutable camera pose, speed and boost state.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct CameraState {
+    /// Render-local position in engine metres.
+    position: RenderPosition,
+
+    /// Yaw in radians around world up.
+    yaw: f32,
+
+    /// Pitch in radians above the horizon.
+    pitch: f32,
+
+    /// Current base movement speed adjusted by the mouse wheel.
+    base_speed: f32,
+
+    /// Whether the last active frame held the boost key.
+    boosting: bool,
+}
+
+impl CameraState {
+    /// Builds one camera state at the extracted spawn pose.
+    pub(crate) fn new(position: RenderPosition, yaw: f32, pitch: f32, base_speed: f32) -> Self {
+        Self {
+            position,
+            yaw: normalize_yaw(yaw),
+            pitch: pitch.clamp(-MAX_PITCH_RADIANS, MAX_PITCH_RADIANS),
+            base_speed,
             boosting: false,
         }
     }
 
     /// Applies mouse look with rightward motion turning right and down looking down.
-    pub(crate) fn apply_look(&mut self, delta_x: f32, delta_y: f32) {
+    fn apply_look(&mut self, delta_x: f32, delta_y: f32, tuning: &CameraTuning) {
         if !delta_x.is_finite() || !delta_y.is_finite() {
             return;
         }
 
-        self.yaw = normalize_yaw(self.yaw - delta_x * self.mouse_sensitivity);
-        self.pitch = (self.pitch - delta_y * self.mouse_sensitivity)
+        self.yaw = normalize_yaw(self.yaw - delta_x * tuning.mouse_sensitivity);
+        self.pitch = (self.pitch - delta_y * tuning.mouse_sensitivity)
             .clamp(-MAX_PITCH_RADIANS, MAX_PITCH_RADIANS);
     }
 
     /// Adjusts the base movement speed by wheel notches within configured bounds.
-    pub(crate) fn adjust_speed(&mut self, notches: f32) {
+    fn adjust_speed(&mut self, notches: f32, tuning: &CameraTuning) {
         if !notches.is_finite() || notches == 0.0 {
             return;
         }
 
-        let scaled = self.base_speed * self.wheel_step_factor.powf(notches);
+        let scaled = self.base_speed * tuning.wheel_step_factor.powf(notches);
 
-        self.base_speed = scaled.clamp(self.min_speed, self.max_speed);
+        self.base_speed = scaled.clamp(tuning.min_speed, tuning.max_speed);
     }
 
-    /// Advances look, speed and translation for one real frame delta.
-    pub(crate) fn advance(&mut self, input: CameraInput, delta_seconds: f32) {
-        self.apply_look(input.look_x, input.look_y);
-        self.adjust_speed(input.wheel_notches);
-
+    /// Applies translation and boost state for one real frame delta.
+    fn translate(&mut self, input: CameraInput, delta_seconds: f32, tuning: &CameraTuning) {
         if !delta_seconds.is_finite() || delta_seconds <= 0.0 {
             self.boosting = false;
 
@@ -125,50 +134,30 @@ impl FreeFlyCamera {
         let forward = self.view_forward();
         let right = self.view_right();
         let planar = combined_planar(forward, right, input.forward, input.right);
-        let speed = if input.boost {
-            self.base_speed * self.boost_multiplier
-        } else {
-            self.base_speed
-        };
-        let vertical = sanitize_axis(input.up) * self.vertical_speed;
+        let speed = self.speed_with_boost(input.boost, tuning);
+        let vertical = sanitize_axis(input.up) * tuning.vertical_speed;
         let move_offset = planar * speed * delta_seconds + Vec3::Y * vertical * delta_seconds;
 
         self.position = offset_position(self.position, move_offset);
         self.boosting = input.boost;
     }
 
-    /// Copies another camera pose into this free-fly camera.
-    pub(crate) fn set_pose(&mut self, position: RenderPosition, yaw: f32, pitch: f32) {
+    /// Copies another camera pose into this state.
+    fn set_pose(&mut self, position: RenderPosition, yaw: f32, pitch: f32) {
         self.position = position;
         self.yaw = normalize_yaw(yaw);
         self.pitch = pitch.clamp(-MAX_PITCH_RADIANS, MAX_PITCH_RADIANS);
     }
 
-    /// Returns the current render-local position in metres.
-    pub(crate) fn position(&self) -> RenderPosition {
-        self.position
-    }
-
-    /// Returns the current yaw in radians.
-    pub(crate) fn yaw(&self) -> f32 {
-        self.yaw
-    }
-
-    /// Returns the current pitch in radians.
-    pub(crate) fn pitch(&self) -> f32 {
-        self.pitch
-    }
-
-    /// Returns the base movement speed in metres per second.
-    #[cfg(test)]
-    pub(crate) fn base_speed(&self) -> f32 {
-        self.base_speed
-    }
-
     /// Returns the effective movement speed including active boost.
-    pub(crate) fn current_speed(&self) -> f32 {
-        if self.boosting {
-            self.base_speed * self.boost_multiplier
+    fn current_speed(&self, tuning: &CameraTuning) -> f32 {
+        self.speed_with_boost(self.boosting, tuning)
+    }
+
+    /// Returns the movement speed for one requested boost state.
+    fn speed_with_boost(&self, boosting: bool, tuning: &CameraTuning) -> f32 {
+        if boosting {
+            self.base_speed * tuning.boost_multiplier
         } else {
             self.base_speed
         }
@@ -187,6 +176,74 @@ impl FreeFlyCamera {
         let (sin_yaw, cos_yaw) = self.yaw.sin_cos();
 
         horizontal_vec3(-cos_yaw, sin_yaw)
+    }
+}
+
+/// Editable viewer camera composing immutable tuning with mutable state.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct FreeFlyCamera {
+    /// Immutable control policy from settings.
+    tuning: CameraTuning,
+
+    /// Mutable pose, speed and boost state.
+    state: CameraState,
+}
+
+impl FreeFlyCamera {
+    /// Builds a camera at the extracted spawn pose with configured controls.
+    pub(crate) fn new(position: RenderPosition, yaw: f32, pitch: f32, controls: &Controls) -> Self {
+        Self {
+            tuning: CameraTuning::from_controls(controls),
+            state: CameraState::new(position, yaw, pitch, controls.move_speed),
+        }
+    }
+
+    /// Applies mouse look with rightward motion turning right and down looking down.
+    pub(crate) fn apply_look(&mut self, delta_x: f32, delta_y: f32) {
+        self.state.apply_look(delta_x, delta_y, &self.tuning);
+    }
+
+    /// Adjusts the base movement speed by wheel notches within configured bounds.
+    pub(crate) fn adjust_speed(&mut self, notches: f32) {
+        self.state.adjust_speed(notches, &self.tuning);
+    }
+
+    /// Advances look, speed and translation for one real frame delta.
+    pub(crate) fn advance(&mut self, input: CameraInput, delta_seconds: f32) {
+        self.apply_look(input.look_x, input.look_y);
+        self.adjust_speed(input.wheel_notches);
+        self.state.translate(input, delta_seconds, &self.tuning);
+    }
+
+    /// Copies another camera pose into this free-fly camera.
+    pub(crate) fn set_pose(&mut self, position: RenderPosition, yaw: f32, pitch: f32) {
+        self.state.set_pose(position, yaw, pitch);
+    }
+
+    /// Returns the current render-local position in metres.
+    pub(crate) fn position(&self) -> RenderPosition {
+        self.state.position
+    }
+
+    /// Returns the current yaw in radians.
+    pub(crate) fn yaw(&self) -> f32 {
+        self.state.yaw
+    }
+
+    /// Returns the current pitch in radians.
+    pub(crate) fn pitch(&self) -> f32 {
+        self.state.pitch
+    }
+
+    /// Returns the base movement speed in metres per second.
+    #[cfg(test)]
+    pub(crate) fn base_speed(&self) -> f32 {
+        self.state.base_speed
+    }
+
+    /// Returns the effective movement speed including active boost.
+    pub(crate) fn current_speed(&self) -> f32 {
+        self.state.current_speed(&self.tuning)
     }
 }
 
