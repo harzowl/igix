@@ -241,14 +241,7 @@ fn sky_gradient_blends_latitude_stops_and_handles_missing_stops() {
 
     sky.dome_environment.dome_stops = vec![top, top, middle, middle, bottom, bottom];
 
-    let zenith = sky_gradient(
-        &sky,
-        SceneDirection {
-            x: 0.0,
-            y: 1.0,
-            z: 0.0,
-        },
-    );
+    let zenith = sky_gradient(&sky, SceneDirection::up());
     let nadir = sky_gradient(
         &sky,
         SceneDirection {
@@ -264,14 +257,7 @@ fn sky_gradient_blends_latitude_stops_and_handles_missing_stops() {
     assert!(approx(nadir.blue, 0.9));
     sky.dome_environment.dome_stops.truncate(5);
     assert_eq!(
-        sky_gradient(
-            &sky,
-            SceneDirection {
-                x: 0.0,
-                y: 1.0,
-                z: 0.0,
-            },
-        ),
+        sky_gradient(&sky, SceneDirection::up(),),
         SceneColor {
             red: 0.0,
             green: 0.0,

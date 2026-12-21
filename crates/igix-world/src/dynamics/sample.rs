@@ -1,4 +1,4 @@
-//! Closed-form sampling of runtime poses, transforms and train travel.
+//! Sampling of authored character, rotating, turret and scripted placement poses.
 
 use std::collections::HashMap;
 
@@ -26,15 +26,15 @@ struct CharacterSample<'a, F> {
     /// Pose-visibility predicate supplied by the renderer.
     keep: &'a mut F,
 
-    /// Whether clip events are collected for this sample.
-    include_events: bool,
-
     /// Render-local viewer position used for look aiming.
     viewer: RenderPosition,
 }
 
 impl SceneDynamics {
-    /// Samples every dynamic placement transform and character pose at one time.
+    /// Samples authored character, rotating, turret and scripted poses at one time.
+    ///
+    /// Vehicle and train transforms are owned by [`super::VehicleRuntime`] and
+    /// are not integrated on this sampling path.
     #[must_use]
     pub fn sample(&self, time_seconds: f32, viewer: RenderPosition) -> Vec<DynamicPlacementUpdate> {
         self.sample_interval(time_seconds, time_seconds, viewer)
@@ -66,7 +66,6 @@ impl SceneDynamics {
             viewer,
             clip_overrides,
             |_, _| true,
-            true,
         )
     }
 
@@ -93,11 +92,10 @@ impl SceneDynamics {
             viewer,
             clip_overrides,
             keep,
-            false,
         )
     }
 
-    /// Shared placement sampling with a pose predicate and event switch.
+    /// Shared placement sampling with a render visibility predicate.
     fn sample_filtered<F>(
         &self,
         previous_time_seconds: f32,
@@ -105,7 +103,6 @@ impl SceneDynamics {
         viewer: RenderPosition,
         clip_overrides: &HashMap<usize, CharacterOverride>,
         mut keep: F,
-        include_events: bool,
     ) -> Vec<DynamicPlacementUpdate>
     where
         F: FnMut(usize, SceneTransform) -> bool,
@@ -123,14 +120,10 @@ impl SceneDynamics {
                         time,
                         character_override,
                         keep: &mut keep,
-                        include_events,
                         viewer,
                     };
 
                     Some(self.sample_character(placement, behavior, &mut sample))
-                }
-                PlacementBehavior::Vehicle { behavior } => {
-                    Some(placement.sample_vehicle(behavior, time))
                 }
                 PlacementBehavior::Rotating { behavior } => {
                     Some(placement.sample_rotating(behavior, time))
@@ -142,7 +135,8 @@ impl SceneDynamics {
                     DynamicPlacementUpdate::new(placement.placement_index, placement.initial)
                         .build(),
                 ),
-                PlacementBehavior::Train
+                PlacementBehavior::Vehicle
+                | PlacementBehavior::Train
                 | PlacementBehavior::Attachment { .. }
                 | PlacementBehavior::CharacterWeapon { .. } => None,
             };
@@ -152,7 +146,6 @@ impl SceneDynamics {
             }
         }
 
-        self.append_train_updates(time, &mut updates);
         self.append_attachment_updates(time, clip_overrides, &mut updates);
         updates.sort_by_key(|update| update.placement_index);
 
@@ -199,7 +192,7 @@ impl SceneDynamics {
                 })
             })
             .unwrap_or_default();
-        let animation_events = if sample.include_events {
+        let animation_events =
             set.and_then(|set| set.clip(clip_id))
                 .map_or_else(Vec::new, |clip| {
                     collect_character_events(
@@ -210,10 +203,7 @@ impl SceneDynamics {
                         sample.time,
                         transform,
                     )
-                })
-        } else {
-            Vec::new()
-        };
+                });
 
         DynamicPlacementUpdate::new(placement.placement_index, transform)
             .sections(posed.positions)

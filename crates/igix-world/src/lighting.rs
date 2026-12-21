@@ -262,11 +262,7 @@ fn build_directional_light(
             record.time,
         ),
         None => (
-            SceneDirection {
-                x: 0.0,
-                y: 1.0,
-                z: 0.0,
-            },
+            SceneDirection::up(),
             SceneColor::new(0.0, 0.0, 0.0),
             SceneColor::new(0.0, 0.0, 0.0),
             0.0,
@@ -301,11 +297,7 @@ fn direction_for_angles(beta: f32, gamma: f32) -> SceneDirection {
     let length = (raw_x * raw_x + raw_y * raw_y + raw_z * raw_z).sqrt();
 
     if length <= f32::EPSILON {
-        return SceneDirection {
-            x: 0.0,
-            y: 1.0,
-            z: 0.0,
-        };
+        return SceneDirection::up();
     }
 
     SceneDirection {

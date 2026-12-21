@@ -30,7 +30,7 @@ pub(crate) static PROVISIONAL_MARKERS: &[ProvisionalMarker] = &[
     },
     ProvisionalMarker {
         capability: "world.static_dynamic_families",
-        note: "Character, vehicle, gun-holder and train tasks place authored records; format-1 characters parse full common/anims rotation tracks, evaluate per-placement skeleton and stand clips with support grounding, play patrol/look-aim motion, train consists travel a sampled SplineObj polyline with MVTX coupler anchors and per-frame coupling, rotating objects integrate angular velocity and acceleration, turrets track the viewer inside side limits, thrusting vehicles advance along their forward axis, and missing model mappings for these newer families stay unrendered.",
+        note: "Character, vehicle, gun-holder and train tasks place authored records; format-1 characters parse full common/anims rotation tracks, evaluate per-placement skeleton and stand clips with support grounding, play patrol/look-aim motion, rotating objects integrate angular velocity and acceleration, turrets track the viewer inside side limits, a fixed 30 Hz world runtime owns vehicle physics and collision plus train travel along a sampled SplineObj polyline with MVTX coupler anchors, the renderer applies published runtime vehicle/train poses without integrating them, and missing model mappings for these newer families stay unrendered.",
     },
     ProvisionalMarker {
         capability: "sky",
