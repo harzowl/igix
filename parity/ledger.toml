@@ -1890,10 +1890,10 @@ provisional_notes = [
 
 [[capability]]
 id = "viewer.debug_hud"
-title = "F1 debug HUD"
+title = "F3 debug HUD"
 area = "viewer"
 status = "provisional"
-summary = "Show mission path, load summary, camera position and angles, speed, frame timing, status and capture hint in a toggleable Bevy UI overlay."
+summary = "Show mission path, load summary, camera position and angles, speed, frame timing, status and capture hint in a hidden-by-default Bevy UI debug overlay toggled with F3."
 source_refs = ["decision:9", "docs/design/viewer-host.md"]
 implementation = [
   "crates/igix-host/src/hud.rs",
@@ -2249,6 +2249,8 @@ summary = "Handle DefineGroup, DefineSound, DefineGraph and DefineTriggerOnce na
 source_refs = ["research:170"]
 implementation = [
   "crates/igix-gameplay/src/definitions/sound.rs",
+  "crates/igix-gameplay/src/definitions/sound_types.rs",
+  "crates/igix-gameplay/src/definitions/sound_playback.rs",
   "crates/igix-gameplay/src/definitions/script.rs",
   "crates/igix-gameplay/src/definitions/state.rs",
 ]
@@ -2256,9 +2258,10 @@ tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/definitions.rs::sound_callbacks_build_kinds_and_lookup_catalog" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/loader.rs::loader_builds_canonical_definitions_and_applies_weapon_override" },
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus.rs::common_gameplay_definitions_match_measured_counts_and_overrides" },
+  { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_audio.rs::all_location_missions_cutscene_audio_definitions_resolve_samples" },
 ]
 provisional_notes = [
-  "Group membership attaches nested sound callbacks to their active parent callback frame; mission-specific sound overlay loading is opt-in through load_mission_sound_definitions.",
+  "Group membership attaches nested sound callbacks to their active parent callback frame; mission-specific sound overlay loading is opt-in through load_mission_sound_definitions. Playback specs resolve group descendants to ordered leaf definitions with base key, offset, gain, distance, looping and trigger duration. The shipped level6 ConditionalSound reference detected_hear is absent from both common and mission sound definitions and remains silent like a missing retail lookup.",
 ]
 
 [[capability]]
@@ -2278,9 +2281,14 @@ implementation = [
   "crates/igix-gameplay/src/flow/objects/special_steps.rs",
   "crates/igix-gameplay/src/flow/objects/events.rs",
   "crates/igix-gameplay/src/flow/objects/elevator.rs",
+  "crates/igix-gameplay/src/flow/objects/anim.rs",
+  "crates/igix-gameplay/src/flow/objects/audio.rs",
+  "crates/igix-gameplay/src/flow/objects/door.rs",
   "crates/igix-gameplay/src/flow/objects/scamera.rs",
   "crates/igix-gameplay/src/flow/objects/guard.rs",
   "crates/igix-gameplay/src/flow/objects/spline.rs",
+  "crates/igix-gameplay/src/host/presentation.rs",
+  "crates/igix-gameplay/src/sound.rs",
   "crates/igix-gameplay/src/flow/lifecycle.rs",
   "crates/igix-gameplay/src/flow/runtime.rs",
   "crates/igix-gameplay/src/flow/state.rs",
@@ -2312,9 +2320,19 @@ tests = [
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_objects.rs::retail_elevator_moves_along_authored_spline" },
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_objects.rs::retail_scamera_detects_observer_inside_cone" },
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_objects.rs::retail_guard_generators_spawn_and_reset_agents" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/anim_task.rs::anim_task_stream_waits_for_delay_and_publishes_target_parameters" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/anim_task.rs::anim_task_holds_parameters_when_run_condition_stops" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/anim_task.rs::anim_task_rejects_truncated_anim_data" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/conditional_sound.rs::conditional_sound_tracks_condition_edges_and_generations" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/conditional_sound.rs::conditional_sound_one_shot_latches_after_first_start" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/conditional_sound.rs::conditional_sound_requires_all_declared_fields" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/cutscene_objects.rs::holder_and_binocular_visibility_follow_script_expressions" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/cutscene_objects.rs::explode_object_emits_detonation_event_once" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/cutscene_objects.rs::door_open_expression_moves_loaded_slide_pose" },
+  { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_audio.rs::all_location_missions_cutscene_audio_definitions_resolve_samples" },
 ]
 provisional_notes = [
-  "Elevator spline travel, geometric security-camera sweep/detection, guard-generator template spawning, host guard activation and native switch/terminal/explode-object model selection follow authored data and live task state, with required Door/Elevator/SCamera/GuardGenerator fields and Switch/Terminal/ExplodeObject model-variant strings failing closed when missing rather than using guessed timings, speeds, view-cone sizes, spawn limits or empty model defaults; world variant resolution and renderer presentation toggling are wired to that selection, while renderer consumption of animation swaps, full AI damage/combat presentation, cinematic/subtitle/menu/audio presentation and all behavior confirmation remain pending maintainer playtest.",
+  "Elevator spline travel, geometric security-camera sweep/detection, guard-generator template spawning, host guard activation, native switch/terminal/explode-object model selection and ExplodeObject detonation events follow authored data and live task state, with required Door/Elevator/SCamera/GuardGenerator fields and Switch/Terminal/ExplodeObject model-variant strings failing closed when missing rather than using guessed timings, speeds, view-cone sizes, spawn limits or empty model defaults. `AnimTask` decodes required `TargetID` and variable-width `AnimData` keyframe pairs, advances delay-gated 32-slot parameter blocks while Run holds, and publishes linked target raw task indexes for renderer motion overrides. `ConditionalSound` validates required fields, tracks condition edges/isRun/isLastRun/isPlaying/nPlayTick and exposes playback generations; BinocularOverlayHolder/AIStationaryGunHolder publish visibility/enable flags; loaded mission door motion and elevator poses publish render-local placement poses. World variant resolution and renderer presentation toggling are wired, while exact door slide/swing presentation, full AI damage/combat presentation and maintainer playtest remain provisional.",
 ]
 
 [[capability]]
@@ -2359,8 +2377,13 @@ implementation = [
   "crates/igix-gameplay/src/flow/symbols.rs",
   "crates/igix-gameplay/src/flow/hud.rs",
   "crates/igix-gameplay/src/flow/objects/status.rs",
+  "crates/igix-gameplay/src/flow/objects/anim.rs",
+  "crates/igix-gameplay/src/flow/objects/audio.rs",
+  "crates/igix-gameplay/src/flow/objects/door.rs",
   "crates/igix-gameplay/src/flow/commands.rs",
   "crates/igix-gameplay/src/flow/types.rs",
+  "crates/igix-gameplay/src/localization.rs",
+  "crates/igix-gameplay/src/host/presentation.rs",
   "crates/igix-gameplay/src/mission/task_state.rs",
 ]
 tests = [
@@ -2382,14 +2405,20 @@ tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/flow_status.rs::cutscene_uses_loaded_initial_run_and_time_scale" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/flow_cutscene.rs::cutscene_timeline_finishes_from_child_camera_durations_under_parent_container" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/flow_cutscene.rs::cutscene_camera_pose_plays_and_break_key_runs_scripted_stop" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/flow_cutscene_filter.rs::cutscene_cycles_camera_filter_mode_on_authored_band_update_entries" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/flow_status.rs::status_message_text_symbol_restores_on_restart" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/localization.rs::message_catalog_loads_configured_locale_and_falls_back_to_english" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/anim_task.rs::anim_task_stream_waits_for_delay_and_publishes_target_parameters" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/conditional_sound.rs::conditional_sound_tracks_condition_edges_and_generations" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/cutscene_objects.rs::door_open_expression_moves_loaded_slide_pose" },
   { tier = "corpus", reference = "crates/igix-gameplay/src/tests/flow_status.rs::retail_level1_status_messages_expose_loaded_text_key" },
+  { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_audio.rs::all_location_missions_cutscene_audio_definitions_resolve_samples" },
   { tier = "corpus", reference = "crates/igix-gameplay/src/host/objects/tests.rs::retail_level1_area_activations_count_loaded_occupants" },
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_objects.rs::retail_level1_objectives_use_declared_resource_labels" },
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus.rs::all_location_missions_load_and_dispatch_ai_events" },
 ]
 provisional_notes = [
-  "Full cinematic presentation and subtitle rendering remain deferred; remaining native gap details and the exhaustive gameplay fallback audit are in docs/design/gameplay-data.md; flow expressions evaluate through the generic script runtime and task-local symbol scopes, native task-state schemas initialize and publish task symbols for all mission instances, flow/UI commands are native expression handlers with recovered return values and flow-script state, and canonical task names/field expressions, declared EditVariable initial/Add/Sub behavior, grouped computer-objective complete/failed fields with loaded resource labels, loaded StatusMessage text/sprite/sound/flags/duration fields with display-finished tick counters, repeat-send handling and fail-closed missing-field validation, loaded CutScene initial-run/start-time/time-scale and EditCamera keyframe playback with fail-closed required-field validation, parent ConditionalContainer enable gating, recovered cubic Hermite camera sampling, authored FOV scaling, target look-at/link translation following loaded task positions and renderer-published dynamic task transforms, script-driven break-key skipping through mission container stop expressions, and host camera application with pause-menu suppression while active, fail-closed scalar setup and required expression binding validation across AnimTask, Switch, EditVariable, LevelTimer, LevelFlow, ConditionalContainer, SCamera, GuardGenerator and explodable tasks, loaded AreaActivate oriented boxes with criteria counting of host-fed player/actor/vehicle occupants, edge-triggered container actions, standard script constants, real-delta timer/variable scaling and outcome/restart behavior are implemented data-driven.",
+  "Cutscene presentation now consumes loaded viewport height/fade, EditCamera filter mode/colour/noise/shake with the engine camera-filter mode counter cycled by authored BAND_UPDATE entries, localized language archives, active StatusMessage display timing, ConditionalSound condition/playback state and AnimTask keyframe/parameter streams, while movie playback and MovieSubtitle runtime display remain separate follow-up work. Remaining native gap details and the exhaustive gameplay fallback audit are in docs/design/gameplay-data.md; flow expressions evaluate through the generic script runtime and task-local symbol scopes, native task-state schemas initialize and publish task symbols for all mission instances, flow/UI commands are native expression handlers with recovered return values and flow-script state, and canonical task names/field expressions, declared EditVariable initial/Add/Sub behavior, grouped computer-objective complete/failed fields with loaded resource labels, loaded StatusMessage text/sprite/sound/flags/duration fields with display-finished tick counters, repeat-send handling and fail-closed missing-field validation, loaded CutScene initial-run/start-time/time-scale and EditCamera keyframe playback with fail-closed required-field validation, parent ConditionalContainer enable gating, recovered cubic Hermite camera sampling, authored FOV scaling, target look-at/link translation following loaded task positions and renderer-published dynamic task transforms, script-driven break-key skipping through mission container stop expressions, and host camera application with pause-menu suppression, scripted menu/music state propagation and Game_CutsceneDelete transient cleanup are implemented data-driven.",
 ]
 
 [[capability]]
@@ -2594,14 +2623,20 @@ area = "gameplay"
 status = "provisional"
 summary = "Data-driven smoke sprite particles with real-delta motion/lifetimes/fade, explosion bursts with fragment budgets, tracer segments, hit impact flashes and renderer-facing effect descriptors."
 source_refs = ["research:168"]
-implementation = ["crates/igix-gameplay/src/systems/effects.rs"]
+implementation = [
+  "crates/igix-gameplay/src/systems/effects.rs",
+  "crates/igix-gameplay/src/flow/objects/steps.rs",
+  "crates/igix-gameplay/src/host/objects.rs",
+  "crates/igix-host/src/combat_effects.rs",
+]
 tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/systems.rs::effects_spawn_step_describe_and_expire" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/systems.rs::effects_advance_uses_real_elapsed_time" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/systems.rs::effects_spawn_advance_and_describe_tracers_and_impacts" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/cutscene_objects.rs::explode_object_emits_detonation_event_once" },
 ]
 provisional_notes = [
-  "Smoke, explosion, tracer and impact descriptors carry real-delta lifetimes and feed host primitive fallback rendering; full LOOP sprite atlas binding and textured retail effect draw integration remain provisional.",
+  "Smoke, explosion, tracer and impact descriptors carry real-delta lifetimes and feed host primitive fallback rendering; scripted ExplodeObject detonations spawn a provisional host burst at the task position and Game_CutsceneDelete clears transient cutscene effects. Full LOOP sprite atlas binding, exact retail explosion parameters and textured retail effect draw integration remain provisional.",
 ]
 
 [[capability]]
@@ -2609,15 +2644,33 @@ id = "gameplay.systems.audio"
 title = "Spatial mixer and sound envelopes"
 area = "gameplay"
 status = "provisional"
-summary = "Fixed 32-voice drop-when-full pool, distance attenuation, lateral pan, pitch clamp to 0.5..2, sample-rate frequency scaling and 11-point curve evaluation."
+summary = "Fixed 32-voice drop-when-full pool, distance attenuation, lateral pan, pitch clamp to 0.5..2, sample-rate frequency scaling and 11-point curve evaluation; resolve ConditionalSound definitions and ILSF samples, decode to stereo host-rate PCM, mix spatial voices and looping mission music, and write output through an available host media process with scripted music/SFX state and silent fallback."
 source_refs = ["research:170"]
-implementation = ["crates/igix-gameplay/src/systems/audio.rs"]
+implementation = [
+  "crates/igix-gameplay/src/systems/audio.rs",
+  "crates/igix-gameplay/src/sound.rs",
+  "crates/igix-gameplay/src/flow/objects/audio.rs",
+  "crates/igix-gameplay/src/definitions/sound_types.rs",
+  "crates/igix-gameplay/src/definitions/sound_playback.rs",
+  "crates/igix-gameplay/src/host/presentation.rs",
+  "crates/igix-host/src/audio/mod.rs",
+  "crates/igix-host/src/audio/mixer.rs",
+  "crates/igix-host/src/audio/output.rs",
+]
 tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/systems.rs::audio_mixer_enforces_voice_pool_and_spatial_math" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/systems.rs::stream_ring_prefills_ninety_percent_and_rewinds_loop" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/conditional_sound.rs::conditional_sound_tracks_condition_edges_and_generations" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/conditional_sound.rs::conditional_sound_one_shot_latches_after_first_start" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/conditional_sound.rs::conditional_sound_requires_all_declared_fields" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/audio.rs::decoded_sample_resamples_mono_into_stereo_output_rate" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/audio.rs::relative_voice_plays_exact_stereo_frames_and_finishes" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/audio.rs::looping_voice_wraps_and_spatial_voice_attenuates" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/audio.rs::music_gate_pauses_advance_without_moving_cursor" },
+  { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_audio.rs::all_location_missions_cutscene_audio_definitions_resolve_samples" },
 ]
 provisional_notes = [
-  "Streaming ADPCM ring refill and Linux output device adapter integrate with the audio host task.",
+  "Host audio decodes ILSF samples into stereo 44.1 kHz PCM, applies spatial attenuation/pan or listener-relative gain, resolves conditional sound definition groups to leaf voices, loops mission game_music.wav gated by scripted music enable/volume, applies scripted SFX volume, and writes raw PCM to ffplay/pw-play/paplay with silent disablement when no player or device is available. Direct platform audio-device output, retail mixer envelope fidelity and full ambient/radio/menu music task playback remain provisional; the shipped level6 detected_hear reference is absent from sound scripts and stays silent.",
 ]
 
 [[capability]]
@@ -2625,24 +2678,41 @@ id = "viewer.gameplay_host"
 title = "Integrated gameplay host session and playtest checklist"
 area = "viewer"
 status = "provisional"
-summary = "Load definitions and mission gameplay into the Bevy host, advance player/camera/flow/AI/effects/player-weapon fire, reload, cycle and category switching every frame from real delta with immediate mouse-look and F1/F2/F3/Enter/capture controls, sync enemy position, facing and weapon-driven animation state into renderer dynamic characters, append gameplay HUD status, derive the render camera directly from current player state, and publish the general maintainer gameplay route."
+summary = "Load definitions and mission gameplay into the Bevy host, advance player/camera/flow/AI/effects/player-weapon fire, reload, cycle and category switching every frame from real delta with immediate mouse-look and F2/F3/Enter/capture controls, sync enemy position, facing and weapon-driven animation state into renderer dynamic characters, append gameplay HUD status, derive the render camera directly from current player state, and publish the general maintainer gameplay route."
 source_refs = ["research:164", "decision:172", "decision:176", "decision:177"]
 implementation = [
   "crates/igix-gameplay/src/host.rs",
+  "crates/igix-gameplay/src/host/advance.rs",
   "crates/igix-gameplay/src/host/ai.rs",
   "crates/igix-gameplay/src/host/ai_agents.rs",
   "crates/igix-gameplay/src/host/combat.rs",
   "crates/igix-gameplay/src/host/missions.rs",
   "crates/igix-gameplay/src/host/objects.rs",
   "crates/igix-gameplay/src/host/player_combat.rs",
+  "crates/igix-gameplay/src/host/presentation.rs",
   "crates/igix-gameplay/src/host/setup.rs",
+  "crates/igix-host/src/audio/mod.rs",
+  "crates/igix-host/src/audio/mixer.rs",
+  "crates/igix-host/src/audio/output.rs",
   "crates/igix-host/src/character_animation.rs",
   "crates/igix-host/src/combat_effects.rs",
+  "crates/igix-host/src/cutscene_filter.rs",
+  "crates/igix-host/src/cutscene_overlay.rs",
+  "crates/igix-host/src/cutscene_overlay_metrics.rs",
+  "crates/igix-host/src/runtime/shaders/cutscene_filter.wgsl",
   "crates/igix-host/src/gameplay.rs",
+  "crates/igix-host/src/gameplay_hud.rs",
   "crates/igix-host/src/object_presentation.rs",
+  "crates/igix-host/src/pause.rs",
   "crates/igix-host/src/runtime/mod.rs",
   "crates/igix-host/src/runtime/motion.rs",
   "crates/igix-host/src/session.rs",
+  "crates/igix-host/src/status_hud.rs",
+  "crates/igix-render/src/dynamic.rs",
+  "crates/igix-render/src/dynamic_apply.rs",
+  "crates/igix-render/src/object_override.rs",
+  "crates/igix-render/src/task_override.rs",
+  "crates/igix-world/src/dynamics/build.rs",
   "apps/igix-app/src/main.rs",
 ]
 tests = [
@@ -2654,9 +2724,19 @@ tests = [
   { tier = "unit", reference = "crates/igix-host/src/tests/character_animation.rs::selected_ai_clip_rejects_unset_clip_ids" },
   { tier = "unit", reference = "crates/igix-host/src/tests/character_animation.rs::state_clip_prefers_weapon_movement_and_firing_clips" },
   { tier = "unit", reference = "crates/igix-host/src/tests/character_animation.rs::facing_for_yaw_matches_forward_sine_cosine_axes" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/audio.rs::decoded_sample_resamples_mono_into_stereo_output_rate" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/audio.rs::relative_voice_plays_exact_stereo_frames_and_finishes" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/audio.rs::looping_voice_wraps_and_spatial_voice_attenuates" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/audio.rs::music_gate_pauses_advance_without_moving_cursor" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/cutscene_filter.rs::band_filter_uniform_uses_authored_qvm_colour_noise_and_mode" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/cutscene_filter.rs::filter_mode_codes_and_visibility_follow_authored_mode" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/cutscene_filter.rs::band_label_uses_engine_mode_number_and_requires_noise" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/cutscene_filter.rs::overlay_font_size_fits_reference_configured_font_box" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/cutscene_filter.rs::line_filter_table_uses_reference_prng_and_spacing" },
+  { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_audio.rs::all_location_missions_cutscene_audio_definitions_resolve_samples" },
 ]
 provisional_notes = [
-  "The Bevy host integration supplies the session resource, per-frame real-delta input/camera/player/flow/effect updates with immediate render camera pose, captured left-mouse primary fire plus R reload, Tab/O cycle and 1-9 weapon-category selection from loaded mission/player definitions, live free-fly camera pose synchronization for HUD/F2, transformed model and terrain triangle collision geometry while skipping enemy weapon placements, live object model variant selection sync, raw-soldier-task-indexed enemy position/facing/weapon-animation selection sync, and transient combat effect entity presentation using unlit primitive geometry for smoke, explosions, tracers and impact flashes, retry, manifest next-mission chaining and mission AI QVM script execution; release build and ignored corpus suite were verified, while textured retail effect art, muzzle flash/decals, view-model recoil, switch timing/animation presentation, Linux audio-device output and maintainer playtest remain provisional.",
+  "The Bevy host integration supplies the session resource, per-frame real-delta input/camera/player/flow/effect updates with immediate render camera pose, captured left-mouse primary fire plus R reload, Tab/O cycle and 1-9 weapon-category selection from loaded mission/player definitions, live free-fly camera pose synchronization for HUD/F2, transformed model and terrain triangle collision geometry while skipping enemy weapon placements, live object model variant selection sync, raw-soldier-task-indexed enemy position/facing/weapon-animation selection sync, transient combat effect entity presentation using unlit primitive geometry for smoke, explosions, tracers and impact flashes, QVM filter mode/colour/noise-driven cutscene filter shader/render passes: multiplicative band blocks (5% display-height alternating gradient/solid regions with 2-pixel rows and CAMERA N label), alpha-blended line filters with 1-pixel 4-pixel-step scanlines plus exact reference PRNG streak table (three-word generator, 1-pixel random grey segments up to 50 px, spacing/thickness/alpha from authored Noise), alpha-blended handicam scanlines with corner brackets/timecode using the embedded Arimo font sized from its metrics to fit the reference 117x20 handicam font box and anchored at the reference 90%/80% fractions, letterbox/binocular overlay and localized subtitle presentation, AnimTask-driven dynamic vehicle/train renderer overrides, scripted door/elevator poses and object visibility overrides, scripted menu-enable pause gating, host spatial audio/music PCM output with silent fallback, retry, manifest next-mission chaining and mission AI QVM script execution; release build, ignored corpus suite and headless Sway launch smoke were verified; textured retail effect art, muzzle flash/decals, view-model recoil, direct platform audio-device output, production menu/music screen runtime, exact band-filter texel darkening PRNG sequence, handicam battery sprite/glyph font, and maintainer playtest remain provisional.",
 ]
 
 [[capability]]
