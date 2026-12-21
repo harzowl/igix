@@ -4,7 +4,6 @@ use super::init::{field_expression, field_int};
 use super::state::ObjectBehavior;
 use crate::error::{GameplayError, GameplayErrorKind};
 use crate::flow::runtime::MissionFlowRuntime;
-use crate::flow::state::ticks_from_seconds;
 use crate::flow::types::AnimTaskDrive;
 use crate::mission::GameplayTaskRecord;
 use crate::value::DataValue;
@@ -45,6 +44,9 @@ pub(in crate::flow) struct AnimTaskState {
 
     /// Remaining tick delay before advancing to the next keyframe.
     keyframe_delay: f32,
+
+    /// Fractional 30 Hz ticks accumulated from real frame deltas.
+    pending_ticks: f64,
 }
 
 impl AnimTaskState {
@@ -65,6 +67,7 @@ impl AnimTaskState {
             parameters: vec![0.0; ANIM_PARAMETER_SLOTS],
             keyframe_time: 0.0,
             keyframe_delay: 0.0,
+            pending_ticks: 0.0,
         })
     }
 
@@ -118,13 +121,23 @@ impl AnimTaskState {
         }
     }
 
-    /// Advances the stream by one real-delta update while the task runs.
-    fn advance(&mut self, delta_seconds: f64) {
-        let ticks = ticks_from_seconds(delta_seconds);
+    /// Advances the stream by real elapsed time while the task runs.
+    fn advance(&mut self, delta_seconds: f64) -> u64 {
+        if !delta_seconds.is_finite() || delta_seconds <= 0.0 {
+            return 0;
+        }
+
+        self.pending_ticks += delta_seconds * 30.0;
+
+        let ticks = (self.pending_ticks + 1.0e-6).floor().max(0.0) as u64;
+
+        self.pending_ticks = (self.pending_ticks - ticks as f64).max(0.0);
 
         for _ in 0..ticks {
             self.advance_keyframe();
         }
+
+        ticks
     }
 
     /// Returns a copied snapshot of the current parameter block.
@@ -226,7 +239,10 @@ impl MissionFlowRuntime {
         };
 
         if running {
-            let ticks = ticks_from_seconds(delta_seconds) as i64;
+            let ticks = match &mut self.execution.tasks[index].object.behavior {
+                ObjectBehavior::AnimTask { state } => state.advance(delta_seconds),
+                _ => 0,
+            };
 
             if ticks > 0 {
                 let value = self.execution.tasks[index]
@@ -235,13 +251,7 @@ impl MissionFlowRuntime {
                     .entry("nTick".to_owned())
                     .or_insert(0);
 
-                *value += ticks;
-            }
-
-            if let ObjectBehavior::AnimTask { state } =
-                &mut self.execution.tasks[index].object.behavior
-            {
-                state.advance(delta_seconds);
+                *value += ticks as i64;
             }
         }
 
