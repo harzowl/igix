@@ -159,18 +159,39 @@ fn initialize_authored_defaults(
     Ok(())
 }
 
-/// Returns whether a type has an interaction event that mutates task state.
-pub(super) fn is_interactable(type_name: &str) -> bool {
-    matches!(
-        type_name,
-        "Door"
-            | "Switch"
-            | "Terminal"
-            | "GenericPickup"
-            | "GunPickup"
-            | "AmmoPickup"
-            | "Cabinet"
-            | "GenericTBA"
-            | "PlaceExplosiveTBA"
-    )
+/// Interaction handler selected by one object task type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum InteractableKind {
+    /// Door lock or open request handler.
+    Door,
+
+    /// Switch press pulse handler.
+    Switch,
+
+    /// Terminal hack handler.
+    Terminal,
+
+    /// Pickup collection handler.
+    Pickup,
+
+    /// Cabinet search handler.
+    Cabinet,
+
+    /// Generic TBA use and completion handler.
+    GenericTba,
+}
+
+impl InteractableKind {
+    /// Maps one object task type name to its interaction handler.
+    pub(super) fn from_type_name(type_name: &str) -> Option<Self> {
+        match type_name {
+            "Door" => Some(Self::Door),
+            "Switch" => Some(Self::Switch),
+            "Terminal" => Some(Self::Terminal),
+            "GenericPickup" | "GunPickup" | "AmmoPickup" => Some(Self::Pickup),
+            "Cabinet" => Some(Self::Cabinet),
+            "GenericTBA" | "PlaceExplosiveTBA" => Some(Self::GenericTba),
+            _ => None,
+        }
+    }
 }

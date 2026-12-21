@@ -225,17 +225,7 @@ pub(super) fn ticks_from_seconds(seconds: f64) -> u64 {
 
 /// Returns whether a task type belongs to the mission-flow runtime.
 pub(super) fn is_flow_type(type_name: &str) -> bool {
-    matches!(
-        type_name,
-        "LevelFlow"
-            | "LevelTimer"
-            | "StatusMessage"
-            | "CutScene"
-            | "ConditionalContainer"
-            | "DefineComputerObjective"
-            | "EditVariable"
-            | "AreaActivate"
-    )
+    TaskKind::from_type_name(type_name) != TaskKind::Object
 }
 
 /// Formats the engine script-visible task name `<type>_<task id>`.

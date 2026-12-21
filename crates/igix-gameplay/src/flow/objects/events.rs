@@ -5,7 +5,7 @@ use crate::mission::task_state;
 
 use crate::flow::runtime::MissionFlowRuntime;
 
-use super::state::is_interactable;
+use super::state::InteractableKind;
 
 impl MissionFlowRuntime {
     /// Applies one completed player interaction to the matching task state.
@@ -16,27 +16,27 @@ impl MissionFlowRuntime {
     ) -> Result<(), GameplayError> {
         let _ = prompt_key;
 
-        let Some(index) = self
-            .tasks
-            .iter()
-            .position(|task| task.task_id == task_id && is_interactable(&task.type_name))
-        else {
+        let Some((index, kind)) = self.tasks.iter().enumerate().find_map(|(index, task)| {
+            if task.task_id != task_id {
+                return None;
+            }
+
+            InteractableKind::from_type_name(&task.type_name).map(|kind| (index, kind))
+        }) else {
             return Ok(());
         };
-        let type_name = self.tasks[index].type_name.clone();
 
-        match type_name.as_str() {
-            "Door" => self.interact_door(index),
-            "Switch" => self.interact_switch(index),
-            "Terminal" => self.interact_terminal(index),
-            "GenericPickup" | "GunPickup" | "AmmoPickup" => {
+        match kind {
+            InteractableKind::Door => self.interact_door(index),
+            InteractableKind::Switch => self.interact_switch(index),
+            InteractableKind::Terminal => self.interact_terminal(index),
+            InteractableKind::Pickup => {
                 self.tasks[index].set_flag("isPickedUp", true);
             }
-            "Cabinet" => {
+            InteractableKind::Cabinet => {
                 self.tasks[index].set_flag("isSearched", true);
             }
-            "GenericTBA" | "PlaceExplosiveTBA" => self.interact_generic_tba(index),
-            _ => {}
+            InteractableKind::GenericTba => self.interact_generic_tba(index),
         }
 
         self.sync_task_symbols(index);

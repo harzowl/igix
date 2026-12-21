@@ -17,18 +17,93 @@ use super::init::{field_expression, field_orientation, field_position, field_tri
 const RAW_UNITS_PER_METRE: f64 = 4096.0;
 
 /// Script-visible criteria selectors registered for mission expressions.
-pub(in crate::flow) const CRITERIA_CONSTANTS: [(&str, i32); 10] = [
-    ("CRITERIA_HUMAN", 1),
-    ("CRITERIA_VEHICLE", 2),
-    ("CRITERIA_HUMAN0", 4),
-    ("CRITERIA_HUMAN1", 8),
-    ("CRITERIA_HUMAN2", 16),
-    ("CRITERIA_HUMAN3", 32),
-    ("CRITERIA_HUMAN4", 64),
-    ("CRITERIA_HUMAN5", 128),
-    ("CRITERIA_HUMAN6", 256),
-    ("CRITERIA_HUMAN7", 512),
-];
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CriteriaSelector {
+    /// Any human target.
+    Human,
+
+    /// Any vehicle target.
+    Vehicle,
+
+    /// Human team zero.
+    Human0,
+
+    /// Human team one.
+    Human1,
+
+    /// Human team two.
+    Human2,
+
+    /// Human team three.
+    Human3,
+
+    /// Human team four.
+    Human4,
+
+    /// Human team five.
+    Human5,
+
+    /// Human team six.
+    Human6,
+
+    /// Human team seven.
+    Human7,
+}
+
+impl CriteriaSelector {
+    /// Every selector in registration and parsing order.
+    const ALL: [Self; 10] = [
+        Self::Human,
+        Self::Vehicle,
+        Self::Human0,
+        Self::Human1,
+        Self::Human2,
+        Self::Human3,
+        Self::Human4,
+        Self::Human5,
+        Self::Human6,
+        Self::Human7,
+    ];
+
+    /// Returns the script-visible selector name.
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Human => "CRITERIA_HUMAN",
+            Self::Vehicle => "CRITERIA_VEHICLE",
+            Self::Human0 => "CRITERIA_HUMAN0",
+            Self::Human1 => "CRITERIA_HUMAN1",
+            Self::Human2 => "CRITERIA_HUMAN2",
+            Self::Human3 => "CRITERIA_HUMAN3",
+            Self::Human4 => "CRITERIA_HUMAN4",
+            Self::Human5 => "CRITERIA_HUMAN5",
+            Self::Human6 => "CRITERIA_HUMAN6",
+            Self::Human7 => "CRITERIA_HUMAN7",
+        }
+    }
+
+    /// Returns the bit assigned to this selector.
+    const fn bits(self) -> u32 {
+        match self {
+            Self::Human => 1,
+            Self::Vehicle => 2,
+            Self::Human0 => 4,
+            Self::Human1 => 8,
+            Self::Human2 => 16,
+            Self::Human3 => 32,
+            Self::Human4 => 64,
+            Self::Human5 => 128,
+            Self::Human6 => 256,
+            Self::Human7 => 512,
+        }
+    }
+
+    /// Resolves one script-visible selector name.
+    fn from_name(token: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|selector| selector.name() == token)
+    }
+}
 
 /// Bit selecting any human inside an `AreaActivate` box.
 const CRITERIA_HUMAN_BIT: u32 = 1;
@@ -51,7 +126,7 @@ pub(in crate::flow) struct AreaState {
     /// Raw local-to-world rotation matrix from authored Euler angles.
     rotation: [[f64; 3]; 3],
 
-    /// Bitmask of criteria selectors evaluated by [`CRITERIA_CONSTANTS`].
+    /// Bitmask of criteria selectors evaluated by [`CriteriaSelector`].
     criteria: u32,
 }
 
@@ -159,10 +234,7 @@ fn parse_criteria(source: &str) -> Result<u32, String> {
 
 /// Resolves one script criteria selector name into its internal bit.
 fn criteria_token(token: &str) -> Option<u32> {
-    CRITERIA_CONSTANTS
-        .iter()
-        .find(|(name, _)| *name == token)
-        .and_then(|(_, value)| u32::try_from(*value).ok())
+    CriteriaSelector::from_name(token).map(CriteriaSelector::bits)
 }
 
 /// Builds a raw z-up Euler rotation matrix `Rz(third) * Ry(second) * Rx(first)`.
@@ -196,10 +268,12 @@ fn multiply_matrix(left: [[f64; 3]; 3], right: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
 pub(in crate::flow) fn register_criteria_constants(
     runtime: &mut ScriptRuntime<FlowScriptState>,
 ) -> Result<(), BootstrapError> {
-    for (name, value) in CRITERIA_CONSTANTS {
+    for selector in CriteriaSelector::ALL {
+        let value = selector.bits() as i32;
+
         runtime
             .registry_mut()
-            .register_constant(name, igix_qvm::Value::Int { value })?;
+            .register_constant(selector.name(), igix_qvm::Value::int(value))?;
     }
 
     Ok(())
