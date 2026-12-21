@@ -76,39 +76,39 @@ pub struct Inputs {
 /// one action; conflicts with other input bindings fail before window launch.
 #[derive(Debug, Clone, PartialEq, SettingsSchema)]
 pub struct WeaponCategories {
-    /// Selects weapon category one.
+    /// Selects the knife.
     #[config(default = BindingList::from_tokens(["1"]), default_text = "1")]
     pub slot_1: BindingList,
 
-    /// Selects weapon category two.
+    /// Cycles pistols.
     #[config(default = BindingList::from_tokens(["2"]), default_text = "2")]
     pub slot_2: BindingList,
 
-    /// Selects weapon category three.
+    /// Cycles submachine guns.
     #[config(default = BindingList::from_tokens(["3"]), default_text = "3")]
     pub slot_3: BindingList,
 
-    /// Selects weapon category four.
+    /// Cycles assault rifles.
     #[config(default = BindingList::from_tokens(["4"]), default_text = "4")]
     pub slot_4: BindingList,
 
-    /// Selects weapon category five.
+    /// Cycles shotguns.
     #[config(default = BindingList::from_tokens(["5"]), default_text = "5")]
     pub slot_5: BindingList,
 
-    /// Selects weapon category six.
+    /// Selects the sniper rifle.
     #[config(default = BindingList::from_tokens(["6"]), default_text = "6")]
     pub slot_6: BindingList,
 
-    /// Selects weapon category seven.
+    /// Cycles grenades.
     #[config(default = BindingList::from_tokens(["7"]), default_text = "7")]
     pub slot_7: BindingList,
 
-    /// Selects weapon category eight.
+    /// Selects the LAW.
     #[config(default = BindingList::from_tokens(["8"]), default_text = "8")]
     pub slot_8: BindingList,
 
-    /// Selects weapon category nine.
+    /// Selects the medipack.
     #[config(default = BindingList::from_tokens(["9"]), default_text = "9")]
     pub slot_9: BindingList,
 }
