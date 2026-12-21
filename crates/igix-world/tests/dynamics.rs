@@ -270,6 +270,56 @@ fn level6_car_ai_routes_resolve_graph_drive_commands() {
 
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
+fn level1_cutscene_motion_advances_at_frame_cadence() {
+    let (scene, mut session, mut runtime) = runtime_level("location0/level1");
+    let collision = CollisionWorld::default();
+    let placement_for = |raw_task_index: usize| {
+        scene
+            .geometry
+            .placements
+            .iter()
+            .position(|placement| {
+                placement.raw_task_index == raw_task_index && placement.attachment_path.is_empty()
+            })
+            .expect("cutscene placement")
+    };
+    let heli = placement_for(829);
+    let helicopter_character = placement_for(828);
+    let train_character = placement_for(879);
+    let start = runtime.sample_updates();
+
+    for _ in 0..1200 {
+        session
+            .advance(1.0 / 60.0, &PlayerInput::default(), &[], &collision)
+            .expect("gameplay frame");
+
+        let controls = runtime_controls(&session);
+        runtime.step(1.0 / 60.0, &controls, &collision);
+    }
+
+    let later = runtime.sample_updates();
+
+    for (name, index) in [
+        ("helicopter", heli),
+        ("helicopter character", helicopter_character),
+        ("train character", train_character),
+    ] {
+        let before = update_for(&start, index).transform.translation;
+        let after = update_for(&later, index).transform.translation;
+        let distance = ((after.x - before.x).powi(2)
+            + (after.y - before.y).powi(2)
+            + (after.z - before.z).powi(2))
+        .sqrt();
+
+        assert!(
+            distance > 1.0,
+            "{name} should move at frame cadence: {distance}"
+        );
+    }
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
 fn level3_rotates_objects_moves_vehicles_and_varies_character_poses() {
     let (scene, mut session, mut runtime) = runtime_level("location0/level3");
     let dynamics = &scene.presentation.dynamics;

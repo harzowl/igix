@@ -15,6 +15,7 @@ use crate::geometry::{SceneDirection, SceneRotation, SceneTransform};
 use crate::model::ModelMesh;
 use crate::static_objects::{TrainConsistPlan, TrainTravelState};
 
+use super::attachment::RelativeChildTransform;
 use super::{DynamicPlacementUpdate, PlacementBehavior, SceneDynamics};
 
 /// Fixed vehicle simulation tick rate in hertz.
@@ -570,7 +571,7 @@ pub struct VehicleSoundState {
     pub parameters: Vec<f32>,
 }
 
-/// One attachment follower composed onto a vehicle root transform.
+/// One attachment or character follower composed onto a runtime parent transform.
 #[derive(Debug, Clone, PartialEq)]
 struct AttachmentFollower {
     /// Parent root placement index.
@@ -738,7 +739,7 @@ pub struct VehicleRuntime {
     /// Mutable train consist states.
     trains: Vec<TrainState>,
 
-    /// Attachment followers parented to vehicle placements.
+    /// Attachment and character followers parented to vehicle placements.
     followers: Vec<AttachmentFollower>,
 
     /// Fixed-step time accumulator in seconds.
@@ -782,22 +783,42 @@ impl SceneDynamics {
         let followers = self
             .placements
             .iter()
-            .filter_map(|placement| {
-                let PlacementBehavior::Attachment {
+            .filter_map(|placement| match &placement.behavior {
+                PlacementBehavior::Attachment {
                     parent_index,
                     local_translation,
                     local_rotation,
-                } = placement.behavior
-                else {
-                    return None;
-                };
-
-                owned.contains(&parent_index).then_some(AttachmentFollower {
-                    parent_index,
+                } if owned.contains(parent_index) => Some(AttachmentFollower {
+                    parent_index: *parent_index,
                     placement_index: placement.placement_index,
-                    local_translation,
-                    local_rotation,
-                })
+                    local_translation: *local_translation,
+                    local_rotation: *local_rotation,
+                }),
+                PlacementBehavior::Character { behavior } => {
+                    let parent_index = behavior.runtime_parent?;
+
+                    if !owned.contains(&parent_index) {
+                        return None;
+                    }
+
+                    let parent_initial = self
+                        .placements
+                        .iter()
+                        .find(|candidate| candidate.placement_index == parent_index)?
+                        .initial;
+                    let local = RelativeChildTransform::from_parent_child(
+                        parent_initial,
+                        placement.initial,
+                    );
+
+                    Some(AttachmentFollower {
+                        parent_index,
+                        placement_index: placement.placement_index,
+                        local_translation: local.translation,
+                        local_rotation: local.rotation,
+                    })
+                }
+                _ => None,
             })
             .collect();
 
@@ -2648,6 +2669,8 @@ fn payload_text(payload: &[DataValue], index: usize) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::dynamics::{CharacterBehavior, DynamicPlacement};
+    use crate::model::PlacementKind;
     use igix_gameplay::player::{CollisionBox, CollisionWorld};
 
     fn int(value: i32) -> DataValue {
@@ -3075,6 +3098,96 @@ mod tests {
 
         runtime.detonate(1);
         assert!(!runtime.sound_states()[0].active);
+    }
+
+    fn follower_transform(x: f32, y: f32, z: f32) -> SceneTransform {
+        SceneTransform {
+            translation: RenderPosition { x, y, z },
+            rotation: SceneRotation::identity(),
+        }
+    }
+
+    fn runtime_parent_dynamics() -> (SceneDynamics, SceneTransform) {
+        let parent_initial = follower_transform(3.0, 1.0, -2.0);
+        let child_initial = follower_transform(5.0, 4.0, -6.0);
+        let mut vehicle_descriptor = heli_descriptor();
+
+        vehicle_descriptor.original_thrust = 0.5;
+        vehicle_descriptor.initial = parent_initial;
+
+        let character = PlacementBehavior::Character {
+            behavior: CharacterBehavior {
+                mesh_index: 0,
+                skeleton_index: 0,
+                clip_id: 0,
+                phase: 0.0,
+                patrol: None,
+                look_aim: false,
+                runtime_parent: Some(0),
+            },
+        };
+        let dynamics = SceneDynamics {
+            vehicles: vec![vehicle_descriptor],
+            placements: vec![
+                DynamicPlacement {
+                    placement_index: 0,
+                    raw_task_index: 1,
+                    kind: PlacementKind::Heli,
+                    initial: parent_initial,
+                    behavior: PlacementBehavior::Vehicle,
+                },
+                DynamicPlacement {
+                    placement_index: 7,
+                    raw_task_index: 2,
+                    kind: PlacementKind::HumanSoldier,
+                    initial: child_initial,
+                    behavior: character,
+                },
+            ],
+            ..SceneDynamics::default()
+        };
+
+        (dynamics, parent_initial)
+    }
+
+    fn update_at(updates: &[DynamicPlacementUpdate], index: usize) -> SceneTransform {
+        updates
+            .iter()
+            .find(|update| update.placement_index == index)
+            .expect("follower update")
+            .transform
+    }
+
+    #[test]
+    fn runtime_parent_character_follows_vehicle_pose() {
+        let (dynamics, parent_initial) = runtime_parent_dynamics();
+        let mut vehicle_runtime = dynamics.vehicle_runtime();
+        let start = vehicle_runtime.sample_updates();
+
+        assert_eq!(update_at(&start, 7), follower_transform(5.0, 4.0, -6.0));
+
+        let controls = controls(heli_parameters(0.5));
+
+        step_ticks(
+            &mut vehicle_runtime,
+            &controls,
+            &CollisionWorld::default(),
+            6,
+        );
+
+        let updates = vehicle_runtime.sample_updates();
+        let parent = update_at(&updates, 0);
+        let follower = update_at(&updates, 7);
+
+        assert_ne!(parent, parent_initial);
+
+        let expected = parent.compose(
+            follower_transform(2.0, 3.0, -4.0).translation,
+            SceneRotation::identity(),
+        );
+
+        assert_eq!(follower.translation, expected.translation);
+        assert_eq!(follower.rotation, expected.rotation);
     }
 
     #[test]
