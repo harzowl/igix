@@ -29,11 +29,11 @@ fn extracts_gun_child_tasks_with_weapon_ids_and_slots() {
     ])
     .expect("gun task extraction");
 
-    assert_eq!(data.guns.len(), 2);
-    assert_eq!(data.guns[0].weapon_id, "WEAPON_ID_AK47");
-    assert_eq!(data.guns[0].slot, 0);
-    assert_eq!(data.guns[1].weapon_id, "WEAPON_ID_MP5SD");
-    assert_eq!(data.guns[1].slot, 1);
+    assert_eq!(data.model_state.guns.len(), 2);
+    assert_eq!(data.model_state.guns[0].weapon_id, "WEAPON_ID_AK47");
+    assert_eq!(data.model_state.guns[0].slot, 0);
+    assert_eq!(data.model_state.guns[1].weapon_id, "WEAPON_ID_MP5SD");
+    assert_eq!(data.model_state.guns[1].slot, 1);
 }
 
 #[test]
@@ -45,12 +45,12 @@ fn extracts_add_ammo_child_tasks_with_script_ids_and_amounts() {
     ])
     .expect("ammo task extraction");
 
-    assert_eq!(data.add_ammo.len(), 2);
-    assert_eq!(data.add_ammo[0].ammo_id, "AMMO_ID_919");
-    assert_eq!(data.add_ammo[0].amount, 49);
-    assert_eq!(data.add_ammo[1].ammo_id, "AMMO_ID_GRENADE");
-    assert_eq!(data.add_ammo[1].amount, 2);
-    assert!(data.guns.is_empty());
+    assert_eq!(data.model_state.add_ammo.len(), 2);
+    assert_eq!(data.model_state.add_ammo[0].ammo_id, "AMMO_ID_919");
+    assert_eq!(data.model_state.add_ammo[0].amount, 49);
+    assert_eq!(data.model_state.add_ammo[1].ammo_id, "AMMO_ID_GRENADE");
+    assert_eq!(data.model_state.add_ammo[1].amount, 2);
+    assert!(data.model_state.guns.is_empty());
 }
 
 #[test]
@@ -74,13 +74,13 @@ fn extracts_gun_and_ammo_pickup_tasks() {
     ])
     .expect("pickup extraction");
 
-    assert_eq!(data.gun_pickups.len(), 1);
-    assert_eq!(data.gun_pickups[0].header.task_id, 5);
-    assert_eq!(data.gun_pickups[0].position.x, 1.0);
-    assert_eq!(data.gun_pickups[0].orientation.first, 0.5);
-    assert_eq!(data.gun_pickups[0].orientation.third, 1.25);
-    assert_eq!(data.gun_pickups[0].weapon_id, "WEAPON_ID_UZI");
-    assert_eq!(data.ammo_pickups.len(), 1);
-    assert_eq!(data.ammo_pickups[0].ammo_id, "AMMO_ID_919");
-    assert_eq!(data.ammo_pickups[0].amount, 32);
+    assert_eq!(data.summary_state.gun_pickups.len(), 1);
+    assert_eq!(data.summary_state.gun_pickups[0].header.task_id, 5);
+    assert_eq!(data.summary_state.gun_pickups[0].position.x, 1.0);
+    assert_eq!(data.summary_state.gun_pickups[0].orientation.first, 0.5);
+    assert_eq!(data.summary_state.gun_pickups[0].orientation.third, 1.25);
+    assert_eq!(data.summary_state.gun_pickups[0].weapon_id, "WEAPON_ID_UZI");
+    assert_eq!(data.summary_state.ammo_pickups.len(), 1);
+    assert_eq!(data.summary_state.ammo_pickups[0].ammo_id, "AMMO_ID_919");
+    assert_eq!(data.summary_state.ammo_pickups[0].amount, 32);
 }

@@ -34,7 +34,7 @@ pub(crate) struct ModelLighting {
 impl ModelLighting {
     /// Extracts object category one lighting from the assembled world scene.
     pub(crate) fn from_world(world: &WorldScene) -> Self {
-        let lighting = &world.lighting;
+        let lighting = &world.presentation.lighting;
         let light = &lighting.dirlight;
         let direction = light.direction;
         let enable = if light.has_task && light.affects_objects {
@@ -107,7 +107,7 @@ pub(crate) struct TerrainFog {
 impl TerrainFog {
     /// Extracts terrain fog colour and density scaling from the world scene.
     pub(crate) fn from_world(world: &WorldScene) -> Self {
-        let terrain = &world.lighting.terrain;
+        let terrain = &world.presentation.lighting.terrain;
 
         Self {
             colour: colour_uniform(terrain.fog_colour, 0.0),

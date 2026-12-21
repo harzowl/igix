@@ -13,7 +13,7 @@ impl SpriteParticle {
         config: &SmokeConfig,
         random: &mut PseudoRandomState,
     ) -> Self {
-        let radius = config.radius.max(0.0) as f64;
+        let radius = config.smoke_core.radius.max(0.0) as f64;
         let spawn_angle = random.next_unit() * std::f64::consts::TAU;
         let spawn_radius = radius * random.next_unit().sqrt();
         let spawn_position = position.offset_by(WorldVector::horizontal(
@@ -22,12 +22,13 @@ impl SpriteParticle {
         ));
 
         let speed = f64::from(
-            config.min_velocity
-                + ((config.max_velocity - config.min_velocity).max(0.0)
+            config.smoke_min.min_velocity
+                + ((config.smoke_max.max_velocity - config.smoke_min.min_velocity).max(0.0)
                     * random.next_unit() as f32),
         );
         let azimuth = random.next_unit() * std::f64::consts::TAU;
-        let spread = (random.next_unit() as f32 * config.max_random_angle.max(0.0)) as f64;
+        let spread =
+            (random.next_unit() as f32 * config.smoke_max.max_random_angle.max(0.0)) as f64;
         let (sin_spread, cos_spread) = spread.sin_cos();
         let velocity = rotate_cone(
             WorldVector::new(
@@ -35,8 +36,8 @@ impl SpriteParticle {
                 cos_spread,
                 sin_spread * azimuth.sin(),
             ),
-            f64::from(config.alpha),
-            f64::from(config.gamma),
+            f64::from(config.smoke_core.alpha),
+            f64::from(config.smoke_core.gamma),
         )
         .scale(speed);
 
@@ -44,25 +45,29 @@ impl SpriteParticle {
         let rotation_speed = smoke_rotation_speed(config, random);
 
         Self {
-            emitter_id,
+            timing_state: crate::systems::effects::types::SpriteParticleTimingState {
+                emitter_id,
+                age_ticks: 0,
+                age_fraction: 0.0,
+                hold_ticks: lifetime.hold_ticks,
+                fade_ticks: lifetime.fade_ticks,
+                life_ticks: lifetime.life_ticks,
+                frame: 0,
+                size: config.smoke_particle.particle_size.max(0.0),
+                base_size: config.smoke_particle.particle_size.max(0.0),
+                size_delta: config.smoke_particle.particle_size_delta.max(0.0),
+                rotation: 0.0,
+                rotation_speed,
+            },
             position: spawn_position,
             velocity,
-            age_ticks: 0,
-            age_fraction: 0.0,
-            hold_ticks: lifetime.hold_ticks,
-            fade_ticks: lifetime.fade_ticks,
-            life_ticks: lifetime.life_ticks,
             sprite: config.sprite,
-            frame: 0,
-            size: config.particle_size.max(0.0),
-            base_size: config.particle_size.max(0.0),
-            size_delta: config.particle_size_delta.max(0.0),
-            rotation: 0.0,
-            rotation_speed,
             colour: config.colour,
             fade_mode: config.fade_mode,
-            base_alpha: config.intensity.clamp(0.0, 1.0),
-            alpha: config.intensity.clamp(0.0, 1.0),
+            alpha_state: crate::systems::effects::types::SpriteParticleAlphaState {
+                base_alpha: config.smoke_core.intensity.clamp(0.0, 1.0),
+                alpha: config.smoke_core.intensity.clamp(0.0, 1.0),
+            },
         }
     }
 }
@@ -81,8 +86,12 @@ struct SmokeLifetime {
 
 /// Computes hold, fade and total lifetime ticks from authored smoke timing.
 fn smoke_lifetime(config: &SmokeConfig) -> SmokeLifetime {
-    let hold_ticks = (config.life_time.max(0.0) * 30.0).ceil().max(0.0) as u32;
-    let fade_ticks = (config.fade_time.max(0.0) * 30.0).ceil().max(0.0) as u32;
+    let hold_ticks = (config.smoke_core.life_time.max(0.0) * 30.0)
+        .ceil()
+        .max(0.0) as u32;
+    let fade_ticks = (config.smoke_core.fade_time.max(0.0) * 30.0)
+        .ceil()
+        .max(0.0) as u32;
 
     SmokeLifetime {
         hold_ticks,
@@ -93,8 +102,9 @@ fn smoke_lifetime(config: &SmokeConfig) -> SmokeLifetime {
 
 /// Samples one particle rotation speed from the authored range.
 fn smoke_rotation_speed(config: &SmokeConfig, random: &mut PseudoRandomState) -> f32 {
-    let minimum = config.min_rotation_speed.max(0.0);
-    let range = (config.max_rotation_speed - config.min_rotation_speed).max(0.0);
+    let minimum = config.smoke_min.min_rotation_speed.max(0.0);
+    let range =
+        (config.smoke_max.max_rotation_speed - config.smoke_min.min_rotation_speed).max(0.0);
 
     minimum + range * random.next_unit() as f32
 }
@@ -114,16 +124,16 @@ fn rotate_cone(direction: WorldVector, alpha: f64, gamma: f64) -> WorldVector {
 impl SpriteParticle {
     /// Computes one particle's alpha from authored hold/fade timing and intensity.
     pub(super) fn alpha_at(&self, elapsed_ticks: f32) -> f32 {
-        let hold = self.hold_ticks as f32;
+        let hold = self.timing_state.hold_ticks as f32;
 
         if elapsed_ticks <= hold {
-            return self.base_alpha.clamp(0.0, 1.0);
+            return self.alpha_state.base_alpha.clamp(0.0, 1.0);
         }
 
-        let fade = self.fade_ticks.max(1) as f32;
+        let fade = self.timing_state.fade_ticks.max(1) as f32;
         let ratio = ((elapsed_ticks - hold) / fade).clamp(0.0, 1.0);
 
-        (self.base_alpha * (1.0 - ratio)).clamp(0.0, 1.0)
+        (self.alpha_state.base_alpha * (1.0 - ratio)).clamp(0.0, 1.0)
     }
 }
 
@@ -143,10 +153,14 @@ pub(super) fn advance_tracers(tracers: &mut Vec<ShotTracer>, tick_delta: f32) {
 /// Advances and expires hit impact flashes for one tick delta.
 pub(super) fn advance_impacts(impacts: &mut Vec<ImpactBurst>, tick_delta: f32) {
     for impact in impacts.iter_mut() {
-        advance_effect_clock(&mut impact.age_ticks, &mut impact.age_fraction, tick_delta);
+        advance_effect_clock(
+            &mut impact.age.age_ticks,
+            &mut impact.age.age_fraction,
+            tick_delta,
+        );
     }
 
-    impacts.retain(|impact| impact.age_ticks < impact.duration_ticks);
+    impacts.retain(|impact| impact.age.age_ticks < impact.core.duration_ticks);
 }
 
 /// Advances and expires material decals for one tick delta.

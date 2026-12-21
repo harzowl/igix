@@ -34,41 +34,8 @@ pub(crate) struct CameraInput {
     pub(crate) wheel_notches: f32,
 }
 
-/// Immutable camera control policy copied from settings.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct CameraTuning {
-    /// Multiplier applied while Shift is held.
-    boost_multiplier: f32,
-
-    /// World up and down speed in metres per second.
-    vertical_speed: f32,
-
-    /// Smallest base speed reachable with the mouse wheel.
-    min_speed: f32,
-
-    /// Largest base speed reachable with the mouse wheel.
-    max_speed: f32,
-
-    /// Multiplicative step factor per wheel notch.
-    wheel_step_factor: f32,
-
-    /// Mouse-look radians per relative pointer pixel.
-    mouse_sensitivity: f32,
-}
-
-impl CameraTuning {
-    /// Captures immutable camera policy from generated viewer controls.
-    pub(crate) fn from_controls(controls: &Controls) -> Self {
-        Self {
-            boost_multiplier: controls.boost_multiplier,
-            vertical_speed: controls.vertical_speed,
-            min_speed: controls.min_speed,
-            max_speed: controls.max_speed,
-            wheel_step_factor: controls.wheel_step_factor,
-            mouse_sensitivity: controls.mouse_sensitivity,
-        }
-    }
-}
+/// Immutable camera control policy shared with viewer settings.
+pub(crate) type CameraTuning = Controls;
 
 /// Mutable camera pose, speed and boost state.
 #[derive(Debug, Clone, PartialEq)]
@@ -183,7 +150,7 @@ impl CameraState {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct FreeFlyCamera {
     /// Immutable control policy from settings.
-    tuning: CameraTuning,
+    tuning: Controls,
 
     /// Mutable pose, speed and boost state.
     state: CameraState,
@@ -193,7 +160,7 @@ impl FreeFlyCamera {
     /// Builds a camera at the extracted spawn pose with configured controls.
     pub(crate) fn new(position: RenderPosition, yaw: f32, pitch: f32, controls: &Controls) -> Self {
         Self {
-            tuning: CameraTuning::from_controls(controls),
+            tuning: controls.clone(),
             state: CameraState::new(position, yaw, pitch, controls.move_speed),
         }
     }

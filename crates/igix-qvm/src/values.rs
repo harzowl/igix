@@ -22,8 +22,8 @@ pub(crate) fn is_literal_push(opcode: Opcode) -> bool {
             | Opcode::PushIi
             | Opcode::PushIiB
             | Opcode::PushIiW
-            | Opcode::Push0
-            | Opcode::Push1
+            | Opcode::PushZero
+            | Opcode::PushOne
             | Opcode::PushM
     )
 }
@@ -81,8 +81,8 @@ impl Value {
 /// Maps operand-free small constant opcodes to their integer values.
 fn small_push_value(opcode: Opcode) -> Option<Value> {
     match opcode {
-        Opcode::Push0 => Some(Value::int(0)),
-        Opcode::Push1 => Some(Value::int(1)),
+        Opcode::PushZero => Some(Value::int(0)),
+        Opcode::PushOne => Some(Value::int(1)),
         Opcode::PushM => Some(Value::int(-1)),
         _ => None,
     }

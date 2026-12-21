@@ -39,12 +39,12 @@ fn verify_drive(
             .expect("mission sound definitions");
         let mission_has_name = mission_sounds
             .as_ref()
-            .is_some_and(|catalog| catalog.find(&drive.sound_name).is_some());
+            .is_some_and(|catalog| catalog.find(&drive.playback.sound_name).is_some());
 
         assert!(
-            !mission_has_name && common.find(&drive.sound_name).is_none(),
+            !mission_has_name && common.find(&drive.playback.sound_name).is_none(),
             "level{level} ConditionalSound '{}' failed to resolve a loaded definition",
-            drive.sound_name
+            drive.playback.sound_name
         );
 
         return 0;

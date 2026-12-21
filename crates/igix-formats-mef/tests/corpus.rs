@@ -1,6 +1,6 @@
 //! Opt-in retail-corpus tests for MEF geometry in mission model archives.
 
-use igix_formats_ilff::ResourceArchive;
+use igix_formats_ilff::{ArchiveEntry, ResourceArchive};
 use igix_formats_mef::{MefChunkKind, MefFormat, MefModel};
 use igix_test_support::corpus_root;
 
@@ -17,6 +17,53 @@ struct ArchiveGeometry {
     collision_triangles: usize,
 }
 
+/// Parses one archive entry and accumulates its model geometry statistics.
+fn accumulate_model(geometry: &mut ArchiveGeometry, entry: &ArchiveEntry<'_>) {
+    let body = entry
+        .value()
+        .as_body()
+        .unwrap_or_else(|| panic!("{} is not a BODY", entry.name()));
+    let model = MefModel::parse(body).unwrap_or_else(|error| panic!("{}: {error}", entry.name()));
+
+    geometry.models += 1;
+
+    let collision_parts = model.collision_parts();
+
+    if !collision_parts.is_empty() {
+        geometry.collision_models += 1;
+    }
+
+    geometry.collision_parts += collision_parts.len();
+    geometry.collision_triangles += collision_parts
+        .iter()
+        .map(|part| part.triangles.len())
+        .sum::<usize>();
+
+    match model.mesh().format() {
+        MefFormat::FormatCompact => geometry.rigid_models += 1,
+        MefFormat::FormatDefault => geometry.skinned_models += 1,
+        MefFormat::FormatExtended => geometry.secondary_uv_models += 1,
+    }
+
+    if model.vertices().is_empty() {
+        geometry.empty_models += 1;
+    }
+
+    for section in model.sections() {
+        if section.texture_slot().is_none() {
+            geometry.untextured_sections += 1;
+        }
+    }
+
+    assert!(
+        model
+            .chunk(MefChunkKind::Mesh)
+            .expect("mesh")
+            .logical_tag()
+            .matches(b"MESH")
+    );
+}
+
 fn scan_archive(relative_path: &str) -> ArchiveGeometry {
     let root = corpus_root();
     let bytes = std::fs::read(root.join(relative_path)).expect("read model archive");
@@ -24,50 +71,7 @@ fn scan_archive(relative_path: &str) -> ArchiveGeometry {
     let mut geometry = ArchiveGeometry::default();
 
     for entry in archive.entries() {
-        let body = entry
-            .value()
-            .as_body()
-            .unwrap_or_else(|| panic!("{} is not a BODY", entry.name()));
-        let model =
-            MefModel::parse(body).unwrap_or_else(|error| panic!("{}: {error}", entry.name()));
-
-        geometry.models += 1;
-
-        let collision_parts = model.collision_parts();
-
-        if !collision_parts.is_empty() {
-            geometry.collision_models += 1;
-        }
-
-        geometry.collision_parts += collision_parts.len();
-        geometry.collision_triangles += collision_parts
-            .iter()
-            .map(|part| part.triangles.len())
-            .sum::<usize>();
-
-        match model.mesh().format() {
-            MefFormat::Format0 => geometry.rigid_models += 1,
-            MefFormat::Format1 => geometry.skinned_models += 1,
-            MefFormat::Format3 => geometry.secondary_uv_models += 1,
-        }
-
-        if model.vertices().is_empty() {
-            geometry.empty_models += 1;
-        }
-
-        for section in model.sections() {
-            if section.texture_slot().is_none() {
-                geometry.untextured_sections += 1;
-            }
-        }
-
-        assert!(
-            model
-                .chunk(MefChunkKind::Mesh)
-                .expect("mesh")
-                .logical_tag()
-                .matches(b"MESH")
-        );
+        accumulate_model(&mut geometry, entry);
     }
 
     geometry

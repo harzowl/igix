@@ -124,11 +124,13 @@ impl MissionError {
 
     /// Wraps a data-root or resource failure.
     pub(crate) fn from_asset(error: &AssetError) -> Self {
+        let parts = error.owned_parts();
+
         Self {
             kind: MissionErrorKind::Asset,
-            input: error.input().to_owned(),
-            offset: error.offset(),
-            reason: error.reason().to_owned(),
+            input: parts.input,
+            offset: parts.offset,
+            reason: parts.reason,
         }
     }
 
@@ -193,8 +195,8 @@ impl MissionError {
         BoundaryDiagnostic {
             stage: self.stage(),
             input: self.input.clone(),
-            offset: self.offset,
             reason: format!("{}: {}", self.kind, self.reason),
+            offset: self.offset,
         }
     }
 }

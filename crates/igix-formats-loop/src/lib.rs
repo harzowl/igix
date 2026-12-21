@@ -17,10 +17,10 @@ mod texture;
 
 pub use error::{LoopError, LoopErrorKind};
 pub use legacy::LegacyTexture;
-pub use pixels::{Rgba8, TextureData, TextureFormat};
+pub use pixels::{Rgba8, TextureData, TextureDataView, TextureFormat};
 pub use sprite::{SpriteContainer, SpriteFrame, SpriteUvRect};
 pub use terrain::{TerrainAtlas, TerrainBlock};
-pub use texture::Texture11;
+pub use texture::TextureModern;
 
 /// Parsed LOOP file of any supported version.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,7 +40,7 @@ pub enum LoopTexture<'a> {
     /// Version 11 model, sky or effect pixel container.
     Texture {
         /// Parsed top-level pixels, mip chain and trailing bytes.
-        texture: Texture11<'a>,
+        texture: TextureModern<'a>,
     },
 }
 
@@ -54,7 +54,7 @@ impl<'a> LoopTexture<'a> {
         match version {
             2 => LegacyTexture::parse(bytes).map(|texture| Self::Legacy { texture }),
             9 => TerrainAtlas::parse(bytes).map(|atlas| Self::Terrain { atlas }),
-            11 => Texture11::parse(bytes).map(|texture| Self::Texture { texture }),
+            11 => TextureModern::parse(bytes).map(|texture| Self::Texture { texture }),
             _ => Err(LoopError::unsupported_version()),
         }
     }

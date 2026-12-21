@@ -1,6 +1,6 @@
 //! Decoded scene textures, texture coordinates and lightmap ramps.
 
-use igix_formats_loop::{LoopTexture, TextureData, TextureFormat};
+use igix_formats_loop::{LoopTexture, TextureData, TextureDataView, TextureFormat};
 use igix_formats_terrain::LightmapChunk;
 
 pub use igix_formats_loop::Rgba8;
@@ -42,12 +42,12 @@ pub struct SceneTexture {
     /// Display-space RGBA pixels in row-major order.
     pub pixels: Vec<Rgba8>,
 
-    /// Sampler state applied by the baseline material for this texture.
-    pub sampler: TextureSampler,
-
     /// Whether the source encoding carried an explicit alpha channel. Defaults to `false`.
     #[builder(default = false)]
     pub has_alpha: bool,
+
+    /// Sampler state applied by the baseline material for this texture.
+    pub sampler: TextureSampler,
 }
 
 impl SceneTexture {
@@ -118,8 +118,8 @@ impl SceneTexture {
             width: u32::from(data.width()),
             height: u32::from(data.height()),
             pixels,
-            sampler,
             has_alpha: has_explicit_alpha(data.format()),
+            sampler,
         })
     }
 
@@ -166,6 +166,6 @@ impl SceneTexture {
 fn has_explicit_alpha(format: TextureFormat) -> bool {
     matches!(
         format,
-        TextureFormat::Argb8888 | TextureFormat::Argb8888WithMips
+        TextureFormat::ArgbOpaque | TextureFormat::Argb8888WithMips
     )
 }

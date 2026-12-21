@@ -49,6 +49,7 @@ pub fn global_keyframe_records() -> Vec<GlobalLightKeyframeRecord> {
     let first = GlobalLightKeyframeRecord {
         header: header(40, -1, "global_keys"),
         link_all_sliders: false,
+        time: 0.5,
         terrain: category(0.25, 0.5, 100.0),
         object_category_one: category(0.3, 0.55, 200.0),
         object_category_two: category(0.35, 0.6, 300.0),
@@ -57,7 +58,6 @@ pub fn global_keyframe_records() -> Vec<GlobalLightKeyframeRecord> {
         sky_colour: color(0.5, 0.6, 0.8),
         water_ambient: color(0.2, 0.3, 0.4),
         water_colour: color(0.1, 0.2, 0.3),
-        time: 0.5,
     };
     let mut later = first.clone();
 

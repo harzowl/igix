@@ -62,7 +62,7 @@ impl SceneDirection {
 /// Quaternions are stored as `(x, y, z, w)` and composed with standard
 /// Hamilton multiplication so renderers can convert them to their own matrix
 /// representation without relying on Euler ordering at draw time.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct SceneRotation {
     /// X component of the quaternion vector part.
     pub x: f32,

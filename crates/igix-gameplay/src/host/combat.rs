@@ -45,12 +45,14 @@ impl GrenadeBlast {
     /// Builds one effect-runtime explosion configuration from a weapon blast profile.
     pub(super) fn engine_explosion_config(&self) -> ExplosionConfig {
         ExplosionConfig {
-            radius: self.radius as f32,
-            falloff_radius: self.falloff as f32,
-            damage_scale: self.damage_factor,
-            sound_name: String::new(),
-            fragments: self.fragments,
-            fireballs: ENGINE_WEAPON_EXPLOSION_FIREBALLS,
+            tuning: crate::flow::types_effects::ExplosionTuning {
+                radius: self.radius as f32,
+                falloff_radius: self.falloff as f32,
+                damage_scale: self.damage_factor,
+                sound_name: String::new(),
+                fragments: self.fragments,
+                fireballs: ENGINE_WEAPON_EXPLOSION_FIREBALLS,
+            },
         }
     }
 
@@ -83,7 +85,7 @@ impl GameplayDefinitions {
         let fragments = physics_fragments(Some(physics)).ok_or_else(|| {
             GameplayError::without_offset(
                 GameplayErrorKind::InvalidValue,
-                weapon.script_constant.as_str(),
+                weapon.identity.script_constant.as_str(),
                 "grenade physics definition is missing a positive fragment count",
             )
         })?;
@@ -118,15 +120,16 @@ impl GameplayDefinitions {
             grenade_physics_object(self, weapon).ok_or_else(|| missing_grenade_physics(weapon))?;
         let mut resolved = GrenadePhysics::default();
         let radius = physics
+            .spec
             .secondary_tuning
-            .max(physics.tertiary_tuning)
-            .max(physics.quaternary_tuning)
+            .max(physics.spec.tertiary_tuning)
+            .max(physics.spec.quaternary_tuning)
             .max(0.0)
             * 0.5;
 
         resolved.radius = f64::from(radius);
-        resolved.max_bounces = physics.penultimate_tuning.max(1.0).round() as u32;
-        resolved.sleep_speed = f64::from(physics.final_tuning.max(0.0));
+        resolved.max_bounces = physics.spec.penultimate_tuning.max(1.0).round() as u32;
+        resolved.sleep_speed = f64::from(physics.spec.final_tuning.max(0.0));
 
         Ok(resolved)
     }
@@ -134,7 +137,7 @@ impl GameplayDefinitions {
     /// Reports whether one grenade-family weapon selects the flashbang payload mode.
     pub(super) fn grenade_is_flashbang(&self, weapon: &WeaponDefinition) -> bool {
         grenade_physics_object(self, weapon).is_some_and(|physics| {
-            physics.payload.iter().any(|value| {
+            physics.spec.payload.iter().any(|value| {
                 matches!(
                     value,
                     DataValue::Symbol { name }
@@ -149,10 +152,10 @@ impl GameplayDefinitions {
 fn missing_grenade_physics(weapon: &WeaponDefinition) -> GameplayError {
     GameplayError::without_offset(
         GameplayErrorKind::UnknownDefinition,
-        weapon.script_constant.as_str(),
+        weapon.identity.script_constant.as_str(),
         format!(
             "missing TASKTYPE_GRENADE physics definition for model '{}'",
-            weapon.gun_model.trim()
+            weapon.presentation.gun_model.trim()
         ),
     )
 }
@@ -173,13 +176,13 @@ fn grenade_physics_object<'a>(
     definitions: &'a GameplayDefinitions,
     weapon: &WeaponDefinition,
 ) -> Option<&'a PhysicsObjectDefinition> {
-    let model = weapon.gun_model.trim();
+    let model = weapon.presentation.gun_model.trim();
 
     definitions.physics_objects.iter().find(|definition| {
         matches!(
             &definition.task_type,
             DataValue::Symbol { name } if name.eq_ignore_ascii_case("TASKTYPE_GRENADE")
-        ) && definition.model.eq_ignore_ascii_case(model)
+        ) && definition.spec.model.eq_ignore_ascii_case(model)
     })
 }
 
@@ -190,6 +193,7 @@ fn weapon_by_constant<'a>(
 ) -> Option<&'a WeaponDefinition> {
     definitions.weapons.iter().find(|weapon| {
         weapon
+            .identity
             .script_constant
             .trim()
             .eq_ignore_ascii_case(script_constant)
@@ -198,17 +202,23 @@ fn weapon_by_constant<'a>(
 
 /// Reads the first positive integer payload entry as the authored fragment count.
 fn physics_fragments(physics: Option<&PhysicsObjectDefinition>) -> Option<u32> {
-    let value = physics?.payload.first()?.as_i32()?;
+    let value = physics?.spec.payload.first()?.as_i32()?;
 
     u32::try_from(value).ok().filter(|count| *count > 0)
 }
 
 /// Reads one named real TagItem extra from a weapon definition.
 pub(super) fn weapon_real_extra(weapon: Option<&WeaponDefinition>, name: &str) -> Option<f32> {
-    weapon?.extras.iter().find_map(|extra| match extra {
-        WeaponExtra::Real { name: key, value } if key.eq_ignore_ascii_case(name) => Some(*value),
-        _ => None,
-    })
+    weapon?
+        .presentation
+        .extras
+        .iter()
+        .find_map(|extra| match extra {
+            WeaponExtra::Real { name: key, value } if key.eq_ignore_ascii_case(name) => {
+                Some(*value)
+            }
+            _ => None,
+        })
 }
 
 /// Reads one required named real TagItem extra or fails closed.
@@ -219,7 +229,7 @@ pub(super) fn required_weapon_real_extra(
     weapon_real_extra(Some(weapon), name).ok_or_else(|| {
         GameplayError::without_offset(
             GameplayErrorKind::InvalidValue,
-            weapon.script_constant.as_str(),
+            weapon.identity.script_constant.as_str(),
             format!("weapon definition is missing required '{name}' extra"),
         )
     })
@@ -235,7 +245,7 @@ fn knife_range(definitions: &GameplayDefinitions) -> Result<f64, GameplayError> 
         )
     })?;
 
-    Ok(f64::from(weapon.effective_range.max(0.0)))
+    Ok(f64::from(weapon.presentation.effective_range.max(0.0)))
 }
 
 impl GameplaySession {
@@ -246,40 +256,45 @@ impl GameplaySession {
         distance: f64,
         tick: u64,
     ) -> Result<f32, GameplayError> {
-        let Some(agent) = self.ai.get(agent_index) else {
+        let Some(agent) = self.state.dynamic_state.ai.get(agent_index) else {
             return Ok(0.0);
         };
-        let Some(weapon_id) = agent.combat.weapon_id else {
+        let Some(weapon_id) = agent.combat.weapon_state.weapon_id else {
             return Ok(0.0);
         };
-        let Some(config) = agent.combat.config else {
+        let Some(config) = agent.combat.weapon_state.config else {
             return Ok(0.0);
         };
         let Some(weapon) = self
+            .session_definitions
             .definitions
             .weapons
             .iter()
-            .find(|weapon| weapon.weapon_id == weapon_id)
+            .find(|weapon| weapon.identity.weapon_id == weapon_id)
         else {
             return Ok(0.0);
         };
-        let knife_range = knife_range(&self.definitions)?;
-        let close_roll = deterministic_unit(agent.id as u32, tick as u32, 0xC105);
+        let knife_range = knife_range(&self.session_definitions.definitions)?;
+        let close_roll = deterministic_unit(agent.core.id as u32, tick as u32, 0xC105);
         let close_damage = config.close_combat_damage_at(distance, knife_range, close_roll);
 
         if close_damage > 0.0 {
             return Ok(close_damage);
         }
 
-        let max_range = f64::from(weapon.effective_range).max(1.0);
+        let max_range = f64::from(weapon.presentation.effective_range).max(1.0);
         let hit_probability = config.hit_probability_at(distance, max_range);
-        let roll = deterministic_unit(agent.id as u32, tick as u32, agent.combat.shot_sequence);
+        let roll = deterministic_unit(
+            agent.core.id as u32,
+            tick as u32,
+            agent.combat.ai_combat_shot.shot_sequence,
+        );
 
         if roll > hit_probability {
             return Ok(0.0);
         }
 
-        Ok((weapon.damage_factor * config.damage_scale).max(0.0))
+        Ok((weapon.identity.damage_factor * config.ai_combat_core.damage_scale).max(0.0))
     }
 }
 
@@ -306,19 +321,24 @@ mod tests {
             .spawn_yaw(0.0)
             .build()
             .expect("load session");
-        let index = (0..session.ai.len())
+        let index = (0..session.state.dynamic_state.ai.len())
             .find(|index| {
-                let combat = &session.ai[*index].combat;
+                let combat = &session.state.dynamic_state.ai[*index].combat;
 
-                combat.config.is_some() && combat.weapon_id.is_some()
+                combat.weapon_state.config.is_some() && combat.weapon_state.weapon_id.is_some()
             })
             .expect("configured armed AI agent");
 
-        session.definitions.weapons.retain(|weapon| {
-            !weapon
-                .script_constant
-                .eq_ignore_ascii_case("WEAPON_ID_KNIFE")
-        });
+        session
+            .session_definitions
+            .definitions
+            .weapons
+            .retain(|weapon| {
+                !weapon
+                    .identity
+                    .script_constant
+                    .eq_ignore_ascii_case("WEAPON_ID_KNIFE")
+            });
 
         let error = session
             .ai_shot_damage(index, 1.0, 1)

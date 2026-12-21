@@ -28,16 +28,17 @@ impl FlowTask {
         mission: &MissionData,
         origin_engine: EnginePosition,
     ) -> Result<(), GameplayError> {
-        let task_type = TaskType::from_name(&self.type_name);
+        let task_type = TaskType::from_name(&self.task_state.type_name);
         self.object.presentation = ObjectPresentation::from_record(task_type, record)?;
-        self.object.authored_position = field_position(record, "Position")
+        self.object.object_core.authored_position = field_position(record, "Position")
             .map(|position| position.object_to_local(origin_engine));
 
         let behavior = build_behavior(self, task_type, record, mission, origin_engine)?;
         self.object.behavior = behavior;
 
-        if self.object.explosion_spec.is_none() && has_explodable_fields(task_type) {
-            self.object.explosion_spec = Some(explosion_spec_from_record(record)?);
+        if self.object.object_explosion.explosion_spec.is_none() && has_explodable_fields(task_type)
+        {
+            self.object.object_explosion.explosion_spec = Some(explosion_spec_from_record(record)?);
         }
 
         validate_required_fields(record, task_type)?;
@@ -80,30 +81,44 @@ fn build_behavior(
         Some(TaskType::GuardGenerator) => ObjectBehavior::GuardGenerator {
             state: GuardGeneratorState::from_record(mission, record)?,
         },
-        Some(TaskType::Smoke) => {
-            let state = SmokeState::from_record(record, origin_engine)?;
-
-            task.set_real(
-                "vGenerateFactor",
-                f64::from(state.config.initial_generate_factor),
-            );
-
-            ObjectBehavior::Smoke { state }
-        }
+        Some(TaskType::Smoke) => build_smoke_behavior(task, record, origin_engine)?,
         Some(TaskType::RainEffect) => ObjectBehavior::Rain {
             state: RainState::from_record(record)?,
         },
-        Some(TaskType::MineField) => {
-            let state = MineFieldState::from_record(record, origin_engine)?;
-
-            task.object.explosion_spec = Some(state.spec.clone());
-
-            ObjectBehavior::MineField { state }
-        }
+        Some(TaskType::MineField) => build_mine_field_behavior(task, record, origin_engine)?,
         _ => ObjectBehavior::None,
     };
 
     Ok(behavior)
+}
+
+/// Builds a smoke behavior and seeds its authored generate factor.
+fn build_smoke_behavior(
+    task: &mut FlowTask,
+    record: &GameplayTaskRecord,
+    origin_engine: EnginePosition,
+) -> Result<ObjectBehavior, GameplayError> {
+    let state = SmokeState::from_record(record, origin_engine)?;
+
+    task.set_real(
+        "vGenerateFactor",
+        f64::from(state.config.smoke_core.initial_generate_factor),
+    );
+
+    Ok(ObjectBehavior::Smoke { state })
+}
+
+/// Builds a mine-field behavior and binds its explosion specification.
+fn build_mine_field_behavior(
+    task: &mut FlowTask,
+    record: &GameplayTaskRecord,
+    origin_engine: EnginePosition,
+) -> Result<ObjectBehavior, GameplayError> {
+    let state = MineFieldState::from_record(record, origin_engine)?;
+
+    task.object.object_explosion.explosion_spec = Some(state.spec.clone());
+
+    Ok(ObjectBehavior::MineField { state })
 }
 
 /// Reports whether one task type declares the shared explodable field group.

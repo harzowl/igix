@@ -94,9 +94,9 @@ fn explode_object_record() -> GameplayTaskRecord {
 
 /// Asserts the first smoke emission published all authored emitter fields.
 fn assert_initial_smoke_config(config: &crate::systems::SmokeConfig) {
-    assert_eq!(config.particle_count, 5);
-    assert_eq!(config.radius, 2.0);
-    assert_eq!(config.sprite, EffectSprite::Smoke2);
+    assert_eq!(config.smoke_particle.particle_count, 5);
+    assert_eq!(config.smoke_core.radius, 2.0);
+    assert_eq!(config.sprite, EffectSprite::SmokeSpriteTwo);
     assert_eq!(config.fade_mode, SmokeFadeMode::Darkening);
     assert_eq!(
         config.colour,
@@ -106,16 +106,16 @@ fn assert_initial_smoke_config(config: &crate::systems::SmokeConfig) {
             blue: 1.0,
         }
     );
-    assert_eq!(config.life_time, 1.5);
-    assert_eq!(config.fade_time, 2.0);
-    assert_eq!(config.particle_size, 0.7);
-    assert_eq!(config.particle_size_delta, 2.5);
-    assert_eq!(config.min_velocity, 4.5);
-    assert_eq!(config.max_velocity, 6.0);
-    assert_eq!(config.min_rotation_speed, 0.25);
-    assert_eq!(config.max_rotation_speed, 0.5);
-    assert_eq!(config.intensity, 0.4);
-    assert!(config.move_particles);
+    assert_eq!(config.smoke_core.life_time, 1.5);
+    assert_eq!(config.smoke_core.fade_time, 2.0);
+    assert_eq!(config.smoke_particle.particle_size, 0.7);
+    assert_eq!(config.smoke_particle.particle_size_delta, 2.5);
+    assert_eq!(config.smoke_min.min_velocity, 4.5);
+    assert_eq!(config.smoke_max.max_velocity, 6.0);
+    assert_eq!(config.smoke_min.min_rotation_speed, 0.25);
+    assert_eq!(config.smoke_max.max_rotation_speed, 0.5);
+    assert_eq!(config.smoke_core.intensity, 0.4);
+    assert!(config.smoke_core.move_particles);
 }
 
 #[test]
@@ -131,9 +131,9 @@ fn smoke_emitter_consumes_authored_fields_and_generate_expression() {
 
     let MissionEffectEvent::SmokeEmission {
         task_id,
-        config,
         particles,
         tick,
+        config,
         ..
     } = &events[0]
     else {
@@ -181,33 +181,81 @@ fn rain_effect_consumes_authored_fields_and_fades_with_expression() {
     let state = &states[0];
 
     assert_eq!(state.task_id, 2);
-    assert!(state.is_rain);
-    assert_eq!(state.traceline_start, 50.0);
-    assert_eq!(state.traceline_end, 20.0);
-    assert_eq!(state.rain_alpha, 0.135);
-    assert_eq!(state.fade, 0.5);
-    assert!(state.active);
+    assert!(state.overlay.is_rain);
+    assert_eq!(state.overlay.traceline_start, 50.0);
+    assert_eq!(state.overlay.traceline_end, 20.0);
+    assert_eq!(state.overlay.rain_alpha, 0.135);
+    assert_eq!(state.overlay.fade, 0.5);
+    assert!(state.overlay.active);
     assert!(matches!(
         runtime.symbol("RainEffect_2.vFade"),
         Some(Scalar::Float { value }) if (value - 0.5).abs() < 1e-6
     ));
 
     runtime.advance(1.0).expect("rain fully active");
-    assert_eq!(runtime.weather_states()[0].fade, 1.0);
+    assert_eq!(runtime.weather_states()[0].overlay.fade, 1.0);
 
     runtime.set_symbol("external.rain", Scalar::Bool { value: false });
     runtime.advance(1.0).expect("rain fading out");
-    assert_eq!(runtime.weather_states()[0].fade, 0.5);
+    assert_eq!(runtime.weather_states()[0].overlay.fade, 0.5);
     runtime.advance(1.0).expect("rain inactive");
 
     let state = &runtime.weather_states()[0];
 
-    assert_eq!(state.fade, 0.0);
-    assert!(!state.active);
+    assert_eq!(state.overlay.fade, 0.0);
+    assert!(!state.overlay.active);
     assert_eq!(
         runtime.symbol("RainEffect_2.isRun"),
         Some(Scalar::Bool { value: false })
     );
+}
+
+/// One collected mine-field explosion event with its scheduling fields.
+struct MineExplosion {
+    /// Explosion specification attached to the event.
+    spec: crate::flow::types_effects::ExplosionSpec,
+
+    /// Whether the explosion snaps to ground.
+    snap_to_ground: bool,
+
+    /// Optional close-object task id.
+    close_to_task_id: Option<i32>,
+}
+
+/// Steps a mine-field runtime and collects emitted explosion events.
+fn collect_mine_explosions(runtime: &mut crate::flow::MissionFlowRuntime) -> Vec<MineExplosion> {
+    let mut explosions = Vec::new();
+
+    for _ in 0..30 {
+        runtime.step().expect("mine field step");
+        collect_explosion_events(runtime, &mut explosions);
+    }
+
+    explosions
+}
+
+/// Drains current effect events into mine explosion records.
+fn collect_explosion_events(
+    runtime: &mut crate::flow::MissionFlowRuntime,
+    explosions: &mut Vec<MineExplosion>,
+) {
+    for event in runtime.drain_effect_events() {
+        let MissionEffectEvent::ObjectExplosion {
+            snap_to_ground,
+            explode_close_to_task_id,
+            spec,
+            ..
+        } = event
+        else {
+            continue;
+        };
+
+        explosions.push(MineExplosion {
+            spec,
+            snap_to_ground,
+            close_to_task_id: explode_close_to_task_id,
+        });
+    }
 }
 
 #[test]
@@ -216,36 +264,20 @@ fn mine_field_consumes_authored_schedule_and_snaps_flag() {
 
     runtime.set_symbol("external.boom", Scalar::Bool { value: true });
 
-    let mut explosions = Vec::new();
-
-    for _ in 0..30 {
-        runtime.step().expect("mine field step");
-
-        for event in runtime.drain_effect_events() {
-            if let MissionEffectEvent::ObjectExplosion {
-                spec,
-                snap_to_ground,
-                explode_close_to_task_id,
-                ..
-            } = event
-            {
-                explosions.push((spec, snap_to_ground, explode_close_to_task_id));
-            }
-        }
-    }
+    let explosions = collect_mine_explosions(&mut runtime);
 
     assert!(explosions.len() >= 2);
 
-    let (spec, snap, close) = &explosions[0];
+    let explosion = &explosions[0];
 
-    assert_eq!(spec.radius, 3.0);
-    assert_eq!(spec.falloff_radius, 1.5);
-    assert_eq!(spec.explosion_damage_scale, 4.5);
-    assert_eq!(spec.fragments, 3);
-    assert_eq!(spec.fireballs, 2);
-    assert_eq!(spec.sound_name, "explo_02_m");
-    assert!(*snap);
-    assert_eq!(*close, Some(-1));
+    assert_eq!(explosion.spec.tuning.radius, 3.0);
+    assert_eq!(explosion.spec.tuning.falloff_radius, 1.5);
+    assert_eq!(explosion.spec.explosion_damage_scale, 4.5);
+    assert_eq!(explosion.spec.tuning.fragments, 3);
+    assert_eq!(explosion.spec.tuning.fireballs, 2);
+    assert_eq!(explosion.spec.tuning.sound_name, "explo_02_m");
+    assert!(explosion.snap_to_ground);
+    assert_eq!(explosion.close_to_task_id, Some(-1));
 }
 
 #[test]
@@ -254,14 +286,16 @@ fn shared_explodable_fields_feed_explosion_spec_and_event() {
 
     let spec = runtime.explosion_spec(30).expect("explosion spec loaded");
     let expected = ExplosionSpec {
-        damage_scale: 1.0,
-        radius: 2.0,
-        falloff_radius: 1.5,
+        tuning: crate::flow::types_effects::ExplosionTuning {
+            damage_scale: 1.0,
+            radius: 2.0,
+            falloff_radius: 1.5,
+            fragments: 3,
+            fireballs: 2,
+            sound_name: "explo_02_m".to_owned(),
+        },
         explosion_damage_scale: 1.0,
         delay_seconds: 0.0,
-        fragments: 3,
-        fireballs: 2,
-        sound_name: "explo_02_m".to_owned(),
     };
 
     assert_eq!(spec, &expected);
@@ -273,10 +307,12 @@ fn shared_explodable_fields_feed_explosion_spec_and_event() {
 
     assert!(events.iter().any(|event| {
         matches!(
-            event,
-            MissionEffectEvent::ObjectExplosion { task_id, spec, .. }
-                if *task_id == 30 && *spec == expected
-        )
+                    event,
+                    MissionEffectEvent::ObjectExplosion {
+        task_id, spec, ..
+        }
+                        if *task_id == 30 && *spec == expected
+                )
     }));
 }
 

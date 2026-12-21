@@ -49,7 +49,7 @@ impl NavigationGraph {
     #[must_use]
     pub fn from_mission(mission: &MissionData) -> Self {
         Self {
-            graphs: mission.ai_graphs.clone(),
+            graphs: mission.summary_state.ai_graphs.clone(),
             origin: mission.mission_origin_engine(),
             patrol_paths: build_patrol_paths(mission),
         }
@@ -261,15 +261,16 @@ fn patrol_step(command: &PatrolPathCommandRecord) -> Option<NavigationPatrolStep
 
 /// Builds authored patrol path node sequences keyed by PatrolPath task id.
 fn build_patrol_paths(mission: &MissionData) -> BTreeMap<i32, Vec<NavigationPatrolStep>> {
-    let tree = TaskTree::build(&mission.raw_tasks);
+    let tree = TaskTree::build(&mission.world_state.raw_tasks);
     let commands: HashMap<usize, &PatrolPathCommandRecord> = mission
+        .model_state
         .patrol_commands
         .iter()
         .map(|command| (command.header.raw_task_index, command))
         .collect();
     let mut paths = BTreeMap::new();
 
-    for path in &mission.patrol_paths {
+    for path in &mission.model_state.patrol_paths {
         let steps: Vec<NavigationPatrolStep> = tree
             .children(path.header.raw_task_index)
             .iter()

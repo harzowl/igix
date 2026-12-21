@@ -15,9 +15,9 @@ use super::subtitle::MovieSubtitleCatalog;
 use super::weapon::WeaponConfigAccumulator;
 use super::weapon_model::WeaponDefinition;
 
-/// Mutable state owned by one gameplay-definition script runtime.
+/// Native definition registries for weapons, ammo, materials, sounds, profiles and physics.
 #[derive(Debug, Default)]
-pub(crate) struct DefinitionState {
+pub(crate) struct DefinitionCoreState {
     /// First domain error raised by a native definition handler.
     pub(crate) failure: Option<GameplayError>,
 
@@ -53,7 +53,11 @@ pub(crate) struct DefinitionState {
 
     /// Physics-object definitions loaded from `physicsobj/*.qvm`.
     pub(crate) physics_objects: Vec<PhysicsObjectDefinition>,
+}
 
+/// Presentation-only animation trigger and subtitle definitions.
+#[derive(Debug, Default)]
+pub(crate) struct DefinitionPresentationState {
     /// Animation-trigger definitions loaded from `animtrigger.qvm`.
     pub(crate) anim_triggers: Vec<AnimTriggerDefinition>,
 
@@ -61,16 +65,26 @@ pub(crate) struct DefinitionState {
     pub(crate) subtitles: MovieSubtitleCatalog,
 }
 
+/// Mutable state owned by one gameplay-definition script runtime.
+#[derive(Debug, Default)]
+pub(crate) struct DefinitionState {
+    /// Native definition registries for weapons, ammo, materials, sounds, profiles and physics.
+    pub(crate) core_state: DefinitionCoreState,
+
+    /// Presentation-only animation trigger and subtitle definitions.
+    pub(crate) presentation_state: DefinitionPresentationState,
+}
+
 impl DefinitionState {
     /// Records one domain failure without overwriting an earlier one.
     pub(crate) fn record_failure(&mut self, error: GameplayError) {
-        if self.failure.is_none() {
-            self.failure = Some(error);
+        if self.core_state.failure.is_none() {
+            self.core_state.failure = Some(error);
         }
     }
 
     /// Takes the first recorded failure for loader reporting.
     pub(crate) fn take_failure(&mut self) -> Option<GameplayError> {
-        self.failure.take()
+        self.core_state.failure.take()
     }
 }

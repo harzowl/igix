@@ -44,14 +44,14 @@ pub struct AdpcmDecodeState {
     /// Interleaved channel count, one or two.
     channels: u8,
 
+    /// Low nibble saved from the previous packed byte, if any.
+    pending_nibble: Option<u8>,
+
     /// Predictor and step state for the first interleaved channel.
     first_channel: AdpcmChannelState,
 
     /// Predictor and step state for the second interleaved channel when stereo.
     second_channel: AdpcmChannelState,
-
-    /// Low nibble saved from the previous packed byte, if any.
-    pending_nibble: Option<u8>,
 }
 
 impl AdpcmDecodeState {
@@ -63,9 +63,9 @@ impl AdpcmDecodeState {
 
         Ok(Self {
             channels: channels as u8,
+            pending_nibble: None,
             first_channel: AdpcmChannelState::zeroed(),
             second_channel: AdpcmChannelState::zeroed(),
-            pending_nibble: None,
         })
     }
 

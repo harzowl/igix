@@ -41,12 +41,12 @@ fn main() -> ExitCode {
         Err(error) => return report_config_error(error),
     };
     let Loaded {
-        settings,
+        values,
         guards,
         audit: _,
     } = loaded;
 
-    run_viewer(settings, guards)
+    run_viewer(values.settings, guards)
 }
 
 /// Loads settings and initializes shared trace support through the config builder.
@@ -126,9 +126,9 @@ fn prepare_viewer(settings: Settings) -> Result<ViewerSession, BoundaryDiagnosti
         .map_err(|error| error.diagnostic())?;
     let render_scene =
         tracing::info_span!("build_render_scene").in_scope(|| RenderSceneData::from_world(&world));
-    let feet = world.spawn.feet_position();
+    let feet = world.geometry.spawn.feet_position();
     let spawn = WorldVector::new(f64::from(feet.x), f64::from(feet.y), f64::from(feet.z));
-    let spawn_yaw = f64::from(world.spawn.camera_yaw).to_degrees();
+    let spawn_yaw = f64::from(world.geometry.spawn.camera_yaw).to_degrees();
     let gameplay = tracing::info_span!("load_gameplay")
         .in_scope(|| {
             GameplaySession::builder()

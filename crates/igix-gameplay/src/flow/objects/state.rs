@@ -15,29 +15,44 @@ use super::{
 };
 use super::{presentation::ObjectPresentation, scamera::ScameraState, status::StatusMessageState};
 
-/// Internal timers and interpolation state for one object task instance.
+/// Door open request and movement progress state.
 #[derive(Debug, Clone, Default, PartialEq)]
-pub(in crate::flow) struct ObjectState {
+pub(in crate::flow) struct ObjectDoor {
     /// Whether a door interaction currently requests the open position.
     pub(in crate::flow) door_open_requested: bool,
 
     /// Door interpolation progress in `0..=1` from closed to open.
     pub(in crate::flow) door_progress: f32,
+}
 
-    /// Logic tick when a switch press pulse began.
-    pub(in crate::flow) switch_pressed_at: Option<u64>,
-
-    /// Logic tick when a terminal hack was activated.
-    pub(in crate::flow) terminal_hacked_at: Option<u64>,
-
+/// Generic touch-by-actor interaction timing state.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(in crate::flow) struct ObjectTba {
     /// Logic tick when a generic TBA interaction began.
     pub(in crate::flow) tba_in_use_at: Option<u64>,
 
     /// Logic tick when a generic TBA completion pulse began.
     pub(in crate::flow) tba_finished_at: Option<u64>,
+}
 
+/// Script-triggered object explosion countdown and spec.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(in crate::flow) struct ObjectExplosion {
     /// Remaining ticks before a script-triggered explosion fires.
     pub(in crate::flow) explosion_countdown: Option<i64>,
+
+    /// Shared explosion fields for explodable tasks.
+    pub(in crate::flow) explosion_spec: Option<ExplosionSpec>,
+}
+
+/// Switch, terminal, camera and alarm interaction state.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(in crate::flow) struct ObjectCore {
+    /// Logic tick when a switch press pulse began.
+    pub(in crate::flow) switch_pressed_at: Option<u64>,
+
+    /// Logic tick when a terminal hack was activated.
+    pub(in crate::flow) terminal_hacked_at: Option<u64>,
 
     /// Whether an enabled security camera may report detection.
     pub(in crate::flow) camera_active: bool,
@@ -45,17 +60,30 @@ pub(in crate::flow) struct ObjectState {
     /// Last published alarm active state used to emit edge events.
     pub(in crate::flow) alarm_active: bool,
 
+    /// Render-local authored task position when the declaration carries `Position`.
+    pub(in crate::flow) authored_position: Option<crate::player::WorldVector>,
+}
+
+/// Internal timers and interpolation state for one object task instance.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(in crate::flow) struct ObjectState {
+    /// Door open request and movement progress state.
+    pub(in crate::flow) object_door: ObjectDoor,
+
+    /// Switch, terminal, camera and alarm interaction state.
+    pub(in crate::flow) object_core: ObjectCore,
+
+    /// Generic touch-by-actor interaction timing state.
+    pub(in crate::flow) object_tba: ObjectTba,
+
+    /// Script-triggered object explosion countdown and spec.
+    pub(in crate::flow) object_explosion: ObjectExplosion,
+
     /// Native motion, sweep or spawner behavior attached at mission load.
     pub(in crate::flow) behavior: ObjectBehavior,
 
     /// Authored selectable model variants for this object task.
     pub(in crate::flow) presentation: ObjectPresentation,
-
-    /// Render-local authored task position when the declaration carries `Position`.
-    pub(in crate::flow) authored_position: Option<crate::player::WorldVector>,
-
-    /// Shared explosion fields for explodable tasks.
-    pub(in crate::flow) explosion_spec: Option<ExplosionSpec>,
 }
 
 /// Authored native behavior state attached to one object task.
@@ -156,17 +184,26 @@ impl FlowTask {
         &mut self,
         record: &GameplayTaskRecord,
     ) -> Result<(), GameplayError> {
-        let Some(fields) = task_state::task_state_fields(self.task_type) else {
+        let Some(fields) = task_state::task_state_fields(self.task_state.task_type) else {
             return Ok(());
         };
 
         for field in fields {
-            if task_state::task_state_float_field(self.task_type, field) {
-                self.reals.entry((*field).to_owned()).or_insert(0.0);
+            if task_state::task_state_float_field(self.task_state.task_type, field) {
+                self.task_state
+                    .reals
+                    .entry((*field).to_owned())
+                    .or_insert(0.0);
             } else if field.starts_with("is") {
-                self.flags.entry((*field).to_owned()).or_insert(false);
+                self.task_state
+                    .flags
+                    .entry((*field).to_owned())
+                    .or_insert(false);
             } else {
-                self.integers.entry((*field).to_owned()).or_insert(0);
+                self.task_state
+                    .integers
+                    .entry((*field).to_owned())
+                    .or_insert(0);
             }
         }
 
@@ -179,44 +216,27 @@ fn initialize_authored_defaults(
     task: &mut FlowTask,
     record: &GameplayTaskRecord,
 ) -> Result<(), GameplayError> {
-    match task.task_type {
-        Some(TaskType::AnimTask) => {
-            let running =
-                task.flags.get("Initial run").copied().ok_or_else(|| {
-                    GameplayError::missing_field(record, "AnimTask", "Initial run")
-                })?;
-
-            task.flags.insert("isRun".to_owned(), running);
-        }
-        Some(TaskType::CutScene) => {
-            let running =
-                task.flags.get("Initial run").copied().ok_or_else(|| {
-                    GameplayError::missing_field(record, "CutScene", "Initial run")
-                })?;
-
-            if !task.reals.contains_key("Time scale") {
-                return Err(GameplayError::missing_field(
-                    record,
-                    "CutScene",
-                    "Time scale",
-                ));
-            }
-
-            task.flags.insert("isRun".to_owned(), running);
-        }
+    match task.task_state.task_type {
+        Some(TaskType::AnimTask) => initialize_run_flag(task, record, "AnimTask", false)?,
+        Some(TaskType::CutScene) => initialize_run_flag(task, record, "CutScene", true)?,
         Some(TaskType::Door) => {
-            task.flags.insert("isClosed".to_owned(), true);
-            task.flags.insert("isLastClosed".to_owned(), true);
+            task.task_state.flags.insert("isClosed".to_owned(), true);
+            task.task_state
+                .flags
+                .insert("isLastClosed".to_owned(), true);
         }
         Some(TaskType::Switch) => {
             let initial_on = task
+                .task_state
                 .flags
                 .get("Initial on")
                 .copied()
                 .ok_or_else(|| GameplayError::missing_field(record, "Switch", "Initial on"))?;
 
-            task.flags.insert("isOn".to_owned(), initial_on);
-            task.flags.insert("isLastOn".to_owned(), initial_on);
+            task.task_state.flags.insert("isOn".to_owned(), initial_on);
+            task.task_state
+                .flags
+                .insert("isLastOn".to_owned(), initial_on);
         }
         Some(
             TaskType::Terminal
@@ -224,13 +244,42 @@ fn initialize_authored_defaults(
             | TaskType::PlaceExplosiveTba
             | TaskType::SecurityCameraControl,
         ) => {
-            task.flags.insert("isOn".to_owned(), true);
+            task.task_state.flags.insert("isOn".to_owned(), true);
         }
         Some(TaskType::AlarmControl) => {
-            task.integers.insert("nTriggerLastTick".to_owned(), -10_000);
+            task.task_state
+                .integers
+                .insert("nTriggerLastTick".to_owned(), -10_000);
         }
         _ => {}
     }
+
+    Ok(())
+}
+
+/// Copies the initial run flag and optionally requires the cutscene time scale.
+fn initialize_run_flag(
+    task: &mut FlowTask,
+    record: &GameplayTaskRecord,
+    type_name: &str,
+    require_time_scale: bool,
+) -> Result<(), GameplayError> {
+    let running = task
+        .task_state
+        .flags
+        .get("Initial run")
+        .copied()
+        .ok_or_else(|| GameplayError::missing_field(record, type_name, "Initial run"))?;
+
+    if require_time_scale && !task.task_state.reals.contains_key("Time scale") {
+        return Err(GameplayError::missing_field(
+            record,
+            type_name,
+            "Time scale",
+        ));
+    }
+
+    task.task_state.flags.insert("isRun".to_owned(), running);
 
     Ok(())
 }

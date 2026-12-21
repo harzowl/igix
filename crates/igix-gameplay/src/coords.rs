@@ -13,7 +13,7 @@ pub(crate) trait MissionOriginExt {
 
 impl MissionOriginExt for MissionData {
     fn mission_origin_engine(&self) -> EnginePosition {
-        let Some(human) = self.human_players.first() else {
+        let Some(human) = self.world_state.human_players.first() else {
             return RawPosition::ZERO.to_engine();
         };
 
@@ -43,14 +43,14 @@ impl RawPositionExt for RawPosition {
 /// Authored object position adapter for raw and render-local conversion.
 pub(crate) trait ObjectPositionExt {
     /// Converts one authored f32 object position into raw f64 project coordinates.
-    fn object_position_raw(self) -> RawPosition;
+    fn raw(self) -> RawPosition;
 
     /// Converts one authored object position into render-local coordinates.
     fn object_to_local(self, origin_engine: EnginePosition) -> WorldVector;
 }
 
 impl ObjectPositionExt for ObjectPosition {
-    fn object_position_raw(self) -> RawPosition {
+    fn raw(self) -> RawPosition {
         RawPosition {
             x: f64::from(self.x),
             y: f64::from(self.y),
@@ -59,7 +59,7 @@ impl ObjectPositionExt for ObjectPosition {
     }
 
     fn object_to_local(self, origin_engine: EnginePosition) -> WorldVector {
-        self.object_position_raw().raw_to_local(origin_engine)
+        self.raw().raw_to_local(origin_engine)
     }
 }
 

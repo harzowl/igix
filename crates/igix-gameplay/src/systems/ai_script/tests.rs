@@ -111,8 +111,8 @@ fn ai_script_runs_mission_default_handler_and_reports_settings() {
 
     let settings = runtime.settings(0).expect("settings snapshot");
 
-    assert_eq!(settings.alarm_control_id, 77);
-    assert!((settings.view_length - 51_200.0).abs() < 1.0e-6);
+    assert_eq!(settings.alarm.alarm_control_id, 77);
+    assert!((settings.view.view_length - 51_200.0).abs() < 1.0e-6);
 }
 
 #[test]
@@ -125,9 +125,9 @@ fn ai_script_event_updates_persistent_defense_and_death_settings() {
     let (_temp, mut runtime) = runtime_fixture(mission, None);
     let settings = settings_after_event(&mut runtime, AiScriptEventType::TakingDamage);
 
-    assert_eq!(settings.invulnerability, 1);
-    assert!(settings.instant_death);
-    assert_eq!(settings.death_animation, 85);
+    assert_eq!(settings.core.invulnerability, 1);
+    assert!(settings.core.instant_death);
+    assert_eq!(settings.core.death_animation, 85);
 }
 
 #[test]
@@ -145,14 +145,14 @@ fn ai_script_alarm_control_query_tracks_host_status() {
     let (_temp, mut runtime) = runtime_fixture(mission, None);
     let settings = settings_after_event(&mut runtime, AiScriptEventType::Create);
 
-    assert_eq!(settings.death_animation, 0);
+    assert_eq!(settings.core.death_animation, 0);
 
     runtime.set_alarm_control_status(77, true);
 
     let settings = settings_after_event(&mut runtime, AiScriptEventType::AlarmOn);
 
-    assert_eq!(settings.death_animation, 1);
-    assert_eq!(settings.alarm_control_status, 1);
+    assert_eq!(settings.core.death_animation, 1);
+    assert_eq!(settings.alarm.alarm_control_status, 1);
 }
 
 /// Dispatches one script event from a synthetic mission and returns queued actions.
@@ -180,7 +180,7 @@ fn ai_script_preserves_event_position_in_move_actions() {
         vec![AiAction::MoveToEvent {
             run_mode: 1,
             extra: 4,
-            event_position,
+            event_position
         }]
     );
 }
@@ -196,7 +196,7 @@ fn ai_script_preserves_event_position_in_fall_flat_actions() {
         vec![AiAction::FallFlat {
             duration_seconds: 2.5,
             extra: 0,
-            event_position,
+            event_position
         }]
     );
 }

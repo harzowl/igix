@@ -65,6 +65,19 @@ pub struct AssetError {
     reason: String,
 }
 
+/// Owned diagnostic fields copied from an [`AssetError`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AssetErrorParts {
+    /// Logical input path or resource name.
+    pub input: String,
+
+    /// Archive byte offset when known.
+    pub offset: Option<usize>,
+
+    /// Failure reason without local filesystem details.
+    pub reason: String,
+}
+
 impl AssetError {
     /// Creates an asset error without a byte offset.
     pub(crate) fn new(
@@ -105,6 +118,16 @@ impl AssetError {
         self.offset
     }
 
+    /// Copies the input path, optional offset and reason into an owned value.
+    #[must_use]
+    pub fn owned_parts(&self) -> AssetErrorParts {
+        AssetErrorParts {
+            input: self.input().to_owned(),
+            offset: self.offset(),
+            reason: self.reason().to_owned(),
+        }
+    }
+
     /// Returns the failure reason without local filesystem details.
     #[must_use]
     pub fn reason(&self) -> &str {
@@ -115,14 +138,12 @@ impl AssetError {
     #[must_use]
     pub fn diagnostic(&self) -> BoundaryDiagnostic {
         let mut diagnostic = BoundaryDiagnostic::builder()
-            .stage(DiagnosticStage::Assets)
             .input(self.input.clone())
             .reason(format!("{}: {}", self.kind, self.reason))
+            .stage(DiagnosticStage::Assets)
             .build();
 
-        if let Some(offset) = self.offset {
-            diagnostic.offset = Some(offset);
-        }
+        diagnostic.offset = self.offset;
 
         diagnostic
     }

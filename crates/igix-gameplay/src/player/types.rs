@@ -201,9 +201,6 @@ pub struct InteractionTarget {
     /// Prompt localization key supplied by task data.
     pub prompt_key: String,
 
-    /// Interaction anchor world position.
-    pub position: WorldVector,
-
     /// Maximum interaction radius in metres.
     pub radius: f64,
 
@@ -215,6 +212,9 @@ pub struct InteractionTarget {
 
     /// Whether interaction switches to contextual third-person orbit.
     pub contextual_orbit: bool,
+
+    /// Interaction anchor world position.
+    pub position: WorldVector,
 }
 
 /// Interaction completion event emitted by one tick.
@@ -249,9 +249,6 @@ pub struct PlayerHud {
     /// Maximum health value used to clamp damage and healing.
     pub max_health: f32,
 
-    /// Current stance for stance indicator.
-    pub stance: PlayerStance,
-
     /// Optional interaction prompt key.
     pub interaction_prompt: Option<String>,
 
@@ -263,6 +260,9 @@ pub struct PlayerHud {
 
     /// Whether gameplay is paused for free-fly/debug.
     pub paused: bool,
+
+    /// Current stance for stance indicator.
+    pub stance: PlayerStance,
 }
 
 /// HUD snapshot for the active player weapon and its ammunition counts.

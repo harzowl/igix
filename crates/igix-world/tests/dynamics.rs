@@ -51,6 +51,7 @@ fn assert_updates_finite(updates: &[DynamicPlacementUpdate]) {
 
 fn character_indices(scene: &WorldScene) -> Vec<usize> {
     scene
+        .geometry
         .placements
         .iter()
         .enumerate()
@@ -73,6 +74,7 @@ fn changed_count(
     kind: PlacementKind,
 ) -> usize {
     scene
+        .geometry
         .placements
         .iter()
         .enumerate()
@@ -99,7 +101,7 @@ fn model_forward(rotation: SceneRotation) -> (f32, f32) {
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn level1_animates_characters_and_trains() {
     let scene = support::world_scene("location0/level1");
-    let dynamics = &scene.dynamics;
+    let dynamics = &scene.presentation.dynamics;
 
     assert_eq!(dynamics.animated_character_count(), 29);
     assert_eq!(dynamics.train_car_count(), 23);
@@ -131,12 +133,13 @@ fn assert_enemy_weapons_follow(
     let mut checked = 0;
     let mut moved = 0;
 
-    for (index, weapon) in scene.placements.iter().enumerate() {
+    for (index, weapon) in scene.geometry.placements.iter().enumerate() {
         if weapon.kind != PlacementKind::EnemyWeapon {
             continue;
         }
 
         let parent_index = scene
+            .geometry
             .placements
             .iter()
             .position(|placement| {
@@ -165,7 +168,7 @@ fn assert_enemy_weapons_follow(
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn level3_rotates_objects_moves_vehicles_and_varies_character_poses() {
     let scene = support::world_scene("location0/level3");
-    let dynamics = &scene.dynamics;
+    let dynamics = &scene.presentation.dynamics;
     let start = sample_at(dynamics, 0.0);
     let later = sample_at(dynamics, 2.0);
 
@@ -173,11 +176,13 @@ fn level3_rotates_objects_moves_vehicles_and_varies_character_poses() {
     assert_updates_finite(&later);
 
     let rotating = scene
+        .geometry
         .placements
         .iter()
         .position(|placement| placement.kind == PlacementKind::RotatingObject)
         .expect("level3 rotating object");
     let vehicle = scene
+        .geometry
         .placements
         .iter()
         .position(|placement| placement.kind == PlacementKind::Car)
@@ -208,7 +213,7 @@ fn same_model_poses_vary(
     let mut seen: Vec<(usize, &str)> = Vec::new();
 
     for &index in characters {
-        let placement = &scene.placements[index];
+        let placement = &scene.geometry.placements[index];
         let current = update_for(start, index);
 
         if seen.iter().any(|(other_index, model)| {
@@ -228,16 +233,17 @@ fn same_model_poses_vary(
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn level14_turrets_track_viewer_and_stationary_characters_look_aim() {
     let scene = support::world_scene("location0/level14");
-    let dynamics = &scene.dynamics;
+    let dynamics = &scene.presentation.dynamics;
 
     assert_eq!(dynamics.animated_character_count(), 61);
 
     let turret_index = scene
+        .geometry
         .placements
         .iter()
         .position(|placement| placement.kind == PlacementKind::AiStationaryGunHolder)
         .expect("level14 turret");
-    let turret = &scene.placements[turret_index];
+    let turret = &scene.geometry.placements[turret_index];
     let (fx, fz) = forward_x(turret.transform.rotation);
     let behind = RenderPosition {
         x: turret.transform.translation.x - fx * 5.0,
@@ -256,11 +262,12 @@ fn level14_turrets_track_viewer_and_stationary_characters_look_aim() {
 
 fn assert_look_aim(scene: &WorldScene, dynamics: &SceneDynamics) {
     let soldier_index = scene
+        .geometry
         .placements
         .iter()
         .position(|placement| placement.kind == PlacementKind::HumanSoldier)
         .expect("level14 soldier");
-    let soldier = &scene.placements[soldier_index];
+    let soldier = &scene.geometry.placements[soldier_index];
     let (fx, fz) = model_forward(soldier.transform.rotation);
     let side_target = RenderPosition {
         x: soldier.transform.translation.x - fz * 4.0,
@@ -289,7 +296,7 @@ fn assert_dynamic_attachments_follow(
 ) {
     let mut checked = 0;
 
-    for (root_index, root) in scene.placements.iter().enumerate() {
+    for (root_index, root) in scene.geometry.placements.iter().enumerate() {
         if !matches!(
             root.kind,
             PlacementKind::Car | PlacementKind::Heli | PlacementKind::Plane
@@ -297,7 +304,7 @@ fn assert_dynamic_attachments_follow(
             continue;
         }
 
-        for (attachment_index, attachment) in scene.placements.iter().enumerate() {
+        for (attachment_index, attachment) in scene.geometry.placements.iter().enumerate() {
             if attachment.attachment_path.is_empty()
                 || attachment.raw_task_index != root.raw_task_index
                 || attachment.model_instance_index != root.model_instance_index

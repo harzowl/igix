@@ -63,13 +63,13 @@ fn schema_contains_required_launch_fields_and_defaults() {
     let game_dir = paths
         .fields
         .iter()
-        .find(|field| field.key == "game_dir")
+        .find(|field| field.binding.key == "game_dir")
         .expect("game_dir field");
 
-    assert!(game_dir.required);
-    assert_eq!(game_dir.env, Some("GAME_DIR"));
-    assert_eq!(game_dir.long, Some("game-dir"));
-    assert_eq!(game_dir.default, None);
+    assert!(game_dir.behavior.required);
+    assert_eq!(game_dir.binding.env, Some("GAME_DIR"));
+    assert_eq!(game_dir.binding.long, Some("game-dir"));
+    assert_eq!(game_dir.documentation.default, None);
 
     let controls = Settings::SECTIONS
         .iter()
@@ -78,10 +78,10 @@ fn schema_contains_required_launch_fields_and_defaults() {
     let move_speed = controls
         .fields
         .iter()
-        .find(|field| field.key == "move_speed")
+        .find(|field| field.binding.key == "move_speed")
         .expect("move_speed field");
 
-    assert_eq!(move_speed.default, Some("10"));
+    assert_eq!(move_speed.documentation.default, Some("10"));
 }
 
 #[test]
@@ -113,30 +113,64 @@ fn metadata_accessors_update_read_and_reset_fields() {
     assert_eq!(settings.controls.move_speed, 10.0);
 }
 
+/// Asserts CLI flag defaults apply over an empty config file.
+fn assert_default_settings() {
+    let (_defaults_dir, defaults_path) = config("");
+    let defaults = load(&[
+        "igix",
+        "--config",
+        &defaults_path,
+        "--game-dir",
+        "/default-game",
+    ])
+    .expect("default values");
+
+    assert_eq!(defaults.paths.game_dir, PathBuf::from("/default-game"));
+    assert_eq!(defaults.viewer.mission, "location0/level1");
+    assert_eq!(defaults.controls.move_speed, 10.0);
+}
+
+/// Asserts config-file values override built-in defaults.
+fn assert_file_settings(path: &str) {
+    let file = load(&["igix", "--config", path]).expect("file settings");
+
+    assert_eq!(file.paths.game_dir, PathBuf::from("/file-game"));
+    assert_eq!(file.viewer.mission, "file/location");
+    assert_eq!(file.controls.move_speed, 5.0);
+}
+
+/// Asserts environment variables and CLI flags override config-file values.
+fn assert_env_and_flag_settings(path: &str) {
+    let env = load(&["igix", "--config", path]).expect("environment settings");
+
+    assert_eq!(env.paths.game_dir, PathBuf::from("/env-game"));
+    assert_eq!(env.viewer.mission, "env/location");
+
+    let set = load(&[
+        "igix",
+        "--config",
+        path,
+        "--game-dir",
+        "/cli-game",
+        "--set",
+        "viewer.mission=set/location",
+    ])
+    .expect("flag and set settings");
+
+    assert_eq!(set.paths.game_dir, PathBuf::from("/cli-game"));
+    assert_eq!(set.viewer.mission, "set/location");
+    assert_eq!(set.controls.move_speed, 5.0);
+}
+
 #[test]
 #[serial]
 fn precedence_follows_flag_set_env_file_default() {
     without_env(|| {
-        let (_defaults_dir, defaults_path) = config("");
-        let defaults = load(&[
-            "igix",
-            "--config",
-            &defaults_path,
-            "--game-dir",
-            "/default-game",
-        ])
-        .expect("default values");
-
-        assert_eq!(defaults.paths.game_dir, PathBuf::from("/default-game"));
-        assert_eq!(defaults.viewer.mission, "location0/level1");
-        assert_eq!(defaults.controls.move_speed, 10.0);
+        assert_default_settings();
 
         let (_dir, path) = config(CONFIG);
-        let file = load(&["igix", "--config", &path]).expect("file settings");
 
-        assert_eq!(file.paths.game_dir, PathBuf::from("/file-game"));
-        assert_eq!(file.viewer.mission, "file/location");
-        assert_eq!(file.controls.move_speed, 5.0);
+        assert_file_settings(&path);
 
         temp_env::with_vars(
             [
@@ -144,25 +178,7 @@ fn precedence_follows_flag_set_env_file_default() {
                 ("IGIX_MISSION", Some("env/location")),
             ],
             || {
-                let env = load(&["igix", "--config", &path]).expect("environment settings");
-
-                assert_eq!(env.paths.game_dir, PathBuf::from("/env-game"));
-                assert_eq!(env.viewer.mission, "env/location");
-
-                let set = load(&[
-                    "igix",
-                    "--config",
-                    &path,
-                    "--game-dir",
-                    "/cli-game",
-                    "--set",
-                    "viewer.mission=set/location",
-                ])
-                .expect("flag and set settings");
-
-                assert_eq!(set.paths.game_dir, PathBuf::from("/cli-game"));
-                assert_eq!(set.viewer.mission, "set/location");
-                assert_eq!(set.controls.move_speed, 5.0);
+                assert_env_and_flag_settings(&path);
             },
         );
     });

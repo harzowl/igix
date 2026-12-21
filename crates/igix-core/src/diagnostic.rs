@@ -57,12 +57,12 @@ pub struct BoundaryDiagnostic {
     /// Pipeline stage that rejected the input.
     pub stage: DiagnosticStage,
 
+    /// Byte offset or script program counter when available. Defaults to `None`.
+    pub offset: Option<usize>,
+
     /// Logical input identifier or repository-relative path.
     #[builder(into)]
     pub input: String,
-
-    /// Byte offset or script program counter when available. Defaults to `None`.
-    pub offset: Option<usize>,
 
     /// Human-readable reason that excludes local environment details.
     #[builder(into)]

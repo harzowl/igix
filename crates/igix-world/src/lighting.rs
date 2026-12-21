@@ -42,14 +42,14 @@ pub struct GlobalLightBaseState {
     /// Radiosity intensity declared by the task script.
     pub radiosity_intensity: f32,
 
+    /// Texture-filter gamma base-state value.
+    pub texture_filter_gamma: f32,
+
     /// Texture-filter ambient colour base-state channels.
     pub texture_filter_ambient_colour: SceneColor,
 
     /// Texture-filter scale base-state channels.
     pub texture_filter_scale: SceneColor,
-
-    /// Texture-filter gamma base-state value.
-    pub texture_filter_gamma: f32,
 }
 
 /// Selected static mission-start directional light state.
@@ -101,6 +101,12 @@ pub struct LightingScene {
     /// Optional `GlobalLight` base-state record.
     pub global_light: Option<GlobalLightBaseState>,
 
+    /// Selected global-light keyframe time, or zero when no keyframe exists.
+    pub global_keyframe_time: f32,
+
+    /// 256-entry display-space grayscale/colour ramp for indexed terrain lightmaps.
+    pub terrain_palette: Vec<Rgba8>,
+
     /// Mission-start directional light and direction state.
     pub dirlight: DirectionalLightState,
 
@@ -112,12 +118,6 @@ pub struct LightingScene {
 
     /// Water colour carried by the selected global-light keyframe.
     pub water_colour: SceneColor,
-
-    /// Selected global-light keyframe time, or zero when no keyframe exists.
-    pub global_keyframe_time: f32,
-
-    /// 256-entry display-space grayscale/colour ramp for indexed terrain lightmaps.
-    pub terrain_palette: Vec<Rgba8>,
 }
 
 impl LightingScene {
@@ -126,8 +126,13 @@ impl LightingScene {
         let global_keyframe = earliest_global_keyframe(mission);
         let dir_keyframe = earliest_dirlight_keyframe(mission);
         let categories = global_categories(global_keyframe);
-        let global_light = mission.global_lights.first().map(map_global_light);
-        let dirlight = build_directional_light(mission.dir_lights.first(), dir_keyframe);
+        let global_light = mission
+            .environment_state
+            .global_lights
+            .first()
+            .map(map_global_light);
+        let dirlight =
+            build_directional_light(mission.environment_state.dir_lights.first(), dir_keyframe);
         let palette = build_palette(&categories.terrain, &dirlight);
 
         Self {
@@ -137,6 +142,8 @@ impl LightingScene {
             object_category_three: categories.object_category_three,
             object_category_four: categories.object_category_four,
             global_light,
+            global_keyframe_time: global_keyframe.map_or(0.0, |record| record.time),
+            terrain_palette: palette,
             dirlight,
             sky_colour: global_keyframe
                 .map(|record| map_color(record.sky_colour))
@@ -147,8 +154,6 @@ impl LightingScene {
             water_colour: global_keyframe
                 .map(|record| map_color(record.water_colour))
                 .unwrap_or(SceneColor::new(0.0, 0.0, 0.0)),
-            global_keyframe_time: global_keyframe.map_or(0.0, |record| record.time),
-            terrain_palette: palette,
         }
     }
 }
@@ -175,7 +180,7 @@ struct StaticCategories {
 fn earliest_global_keyframe(mission: &MissionData) -> Option<&GlobalLightKeyframeRecord> {
     let mut selected: Option<&GlobalLightKeyframeRecord> = None;
 
-    for keyframe in &mission.global_light_keyframes {
+    for keyframe in &mission.static_state.global_light_keyframes {
         if selected.is_none_or(|current| keyframe.time < current.time) {
             selected = Some(keyframe);
         }
@@ -188,7 +193,7 @@ fn earliest_global_keyframe(mission: &MissionData) -> Option<&GlobalLightKeyfram
 fn earliest_dirlight_keyframe(mission: &MissionData) -> Option<&DirlightKeyframeRecord> {
     let mut selected: Option<&DirlightKeyframeRecord> = None;
 
-    for keyframe in &mission.dir_light_keyframes {
+    for keyframe in &mission.static_state.dir_light_keyframes {
         if selected.is_none_or(|current| keyframe.time < current.time) {
             selected = Some(keyframe);
         }
@@ -238,9 +243,9 @@ fn map_color(colour: ColorRgb) -> SceneColor {
 fn map_global_light(record: &igix_mission::GlobalLightRecord) -> GlobalLightBaseState {
     GlobalLightBaseState {
         radiosity_intensity: record.radiosity_intensity,
+        texture_filter_gamma: record.texture_filter_gamma,
         texture_filter_ambient_colour: map_color(record.texture_filter_ambient_colour),
         texture_filter_scale: map_color(record.texture_filter_scale),
-        texture_filter_gamma: record.texture_filter_gamma,
     }
 }
 

@@ -11,7 +11,11 @@ use crate::systems::{AiAgent, AiPerception};
 pub(crate) fn player_at(position: WorldVector, yaw_degrees: f64) -> PlayerController {
     PlayerController::builder()
         .position(position)
-        .yaw_degrees(yaw_degrees)
+        .motion_state(
+            crate::player::controller::PlayerControllerMotionState::builder()
+                .yaw_degrees(yaw_degrees)
+                .build(),
+        )
         .build()
 }
 
@@ -23,11 +27,15 @@ pub(crate) fn agent_at(
     yaw_degrees: f64,
     perception: AiPerception,
 ) -> AiAgent {
-    AiAgent::builder()
+    let core = crate::systems::ai::AiAgentCore::builder()
         .id(id)
         .team(team)
-        .position(position)
         .yaw_degrees(yaw_degrees)
+        .build();
+
+    AiAgent::builder()
+        .core(core)
+        .position(position)
         .perception(perception)
         .build()
 }

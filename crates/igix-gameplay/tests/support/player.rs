@@ -32,8 +32,9 @@ pub(crate) fn weapon_id(session: &GameplaySession, constant: &str) -> i32 {
         .definitions()
         .weapons
         .iter()
-        .find(|weapon| weapon.script_constant == constant)
+        .find(|weapon| weapon.identity.script_constant == constant)
         .unwrap_or_else(|| panic!("missing {constant}"))
+        .identity
         .weapon_id
 }
 
@@ -111,6 +112,15 @@ pub(crate) fn has_tracer(session: &GameplaySession) -> bool {
         .any(|descriptor| matches!(descriptor, EffectDescriptor::Tracer { .. }))
 }
 
+/// Returns the radius of one explosion descriptor matching the expected value.
+fn explosion_radius(descriptor: &EffectDescriptor, expected_radius: f32) -> Option<f32> {
+    let EffectDescriptor::Explosion { radius, .. } = descriptor else {
+        return None;
+    };
+
+    ((radius - expected_radius).abs() < 0.01).then_some(*radius)
+}
+
 /// Steps until an explosion descriptor at the expected radius appears.
 pub(crate) fn wait_for_explosion(
     session: &mut GameplaySession,
@@ -121,15 +131,11 @@ pub(crate) fn wait_for_explosion(
             .step(&PlayerInput::default(), &[], &CollisionWorld::default())
             .expect("explosion step");
 
-        if let Some(radius) = session.effect_descriptors().iter().find_map(|descriptor| {
-            if let EffectDescriptor::Explosion { radius, .. } = descriptor
-                && (radius - expected_radius).abs() < 0.01
-            {
-                Some(*radius)
-            } else {
-                None
-            }
-        }) {
+        if let Some(radius) = session
+            .effect_descriptors()
+            .iter()
+            .find_map(|descriptor| explosion_radius(descriptor, expected_radius))
+        {
             return Some(radius);
         }
     }

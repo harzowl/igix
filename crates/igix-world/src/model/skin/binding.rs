@@ -116,14 +116,14 @@ struct SkinInfluence {
     /// Target base vertex index.
     output_index: usize,
 
-    /// Raw model-local position in raw units.
-    position: RawVector,
-
     /// Influence weight.
     weight: f32,
 
     /// Bone index driving this influence.
     bone_index: u16,
+
+    /// Raw model-local position in raw units.
+    position: RawVector,
 }
 
 /// Raw skin data retained per format-1 model for runtime animation evaluation.
@@ -216,13 +216,13 @@ impl ModelSkin {
             if (output_index as usize) < base_count {
                 influences.push(SkinInfluence {
                     output_index: output_index as usize,
+                    weight,
+                    bone_index,
                     position: RawVector::new(
                         vertex.position.x,
                         vertex.position.y,
                         vertex.position.z,
                     ),
-                    weight,
-                    bone_index,
                 });
             }
         }

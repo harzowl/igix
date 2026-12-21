@@ -19,6 +19,16 @@ fn build_error_kind(files: &[FixtureFile], mission: &MissionData) -> WorldErrorK
     kind
 }
 
+fn assert_invalid_terrain(files: &[FixtureFile], mutate: impl FnOnce(&mut MissionData)) {
+    let mut mission = support::default_mission();
+
+    mutate(&mut mission);
+    assert_eq!(
+        build_error_kind(files, &mission),
+        WorldErrorKind::InvalidTerrain
+    );
+}
+
 fn build_error(files: &[FixtureFile], mission: &MissionData) -> igix_world::WorldError {
     let (temp, root) = support::data::write_case(files);
     let error = support::scene(&root, mission).expect_err("world assembly should fail");
@@ -33,7 +43,7 @@ fn missing_spawn_and_malformed_records_fail_as_scene_errors() {
     let files = support::data::default_files();
     let mut mission = support::default_mission();
 
-    mission.human_players.clear();
+    mission.world_state.human_players.clear();
     assert_eq!(
         build_error_kind(&files, &mission),
         WorldErrorKind::MissingContext
@@ -41,7 +51,7 @@ fn missing_spawn_and_malformed_records_fail_as_scene_errors() {
 
     let mut mission = support::default_mission();
 
-    mission.buildings[0].model = "missing_model".to_owned();
+    mission.world_state.buildings[0].placement.model_name.model = "missing_model".to_owned();
     assert_eq!(
         build_error_kind(&files, &mission),
         WorldErrorKind::MissingModelMapping
@@ -49,7 +59,7 @@ fn missing_spawn_and_malformed_records_fail_as_scene_errors() {
 
     let mut mission = support::default_mission();
 
-    mission.human_players[0].position = ObjectPosition {
+    mission.world_state.human_players[0].position = ObjectPosition {
         x: f32::NAN,
         y: 0.0,
         z: 0.0,
@@ -61,7 +71,7 @@ fn missing_spawn_and_malformed_records_fail_as_scene_errors() {
 
     let mut mission = support::default_mission();
 
-    mission.flat_skies.clear();
+    mission.world_state.flat_skies.clear();
     assert_eq!(
         build_error_kind(&files, &mission),
         WorldErrorKind::MissingContext
@@ -71,53 +81,35 @@ fn missing_spawn_and_malformed_records_fail_as_scene_errors() {
 #[test]
 fn terrain_table_and_modifier_mismatches_fail_closed() {
     let files = support::data::default_files();
-    let mut mission = support::default_mission();
 
-    mission.terrain.tile_maps[0].tiles[0] = 7;
-    assert_eq!(
-        build_error_kind(&files, &mission),
-        WorldErrorKind::InvalidTerrain
-    );
-
-    let mut mission = support::default_mission();
-
-    mission.texture_modifiers[0].material_index = 9;
-    assert_eq!(
-        build_error_kind(&files, &mission),
-        WorldErrorKind::InvalidTerrain
-    );
-
-    let mut mission = support::default_mission();
-
-    mission.texture_modifiers[0].size = 64;
-    assert_eq!(
-        build_error_kind(&files, &mission),
-        WorldErrorKind::InvalidTerrain
-    );
-
-    let mut mission = support::default_mission();
-
-    mission.terrain_light_maps[0].size = 32;
-    assert_eq!(
-        build_error_kind(&files, &mission),
-        WorldErrorKind::InvalidTerrain
-    );
+    assert_invalid_terrain(&files, |mission| {
+        mission.world_state.terrain.tile_maps[0].tiles[0] = 7;
+    });
+    assert_invalid_terrain(&files, |mission| {
+        mission.environment_state.texture_modifiers[0].material_index = 9;
+    });
+    assert_invalid_terrain(&files, |mission| {
+        mission.environment_state.texture_modifiers[0].size = 64;
+    });
+    assert_invalid_terrain(&files, |mission| {
+        mission.environment_state.terrain_light_maps[0].size = 32;
+    });
 }
 
 #[test]
 fn unreferenced_tile_maps_do_not_reject_out_of_range_texture_indices() {
     let files = support::data::default_files();
     let mut mission = support::default_mission();
-    let mut unused = mission.terrain.tile_maps[0].clone();
+    let mut unused = mission.world_state.terrain.tile_maps[0].clone();
 
     unused.tile_set_index = 7;
     unused.tiles.fill(255);
-    mission.terrain.tile_maps.push(unused);
+    mission.world_state.terrain.tile_maps.push(unused);
 
     let (temp, root) = support::data::write_case(&files);
     let scene = support::scene(&root, &mission).expect("unused tile map is ignored");
 
-    assert_eq!(scene.terrain.tile_maps.len(), 2);
+    assert_eq!(scene.geometry.terrain.geometry.tile_maps.len(), 2);
     drop(temp);
 }
 

@@ -56,10 +56,10 @@ pub(super) enum GraphFieldHash {
     NodeCriteria = 0x001b_d3e5,
 
     /// `nLinkID1` first link endpoint.
-    LinkId1 = 0x0009_104a,
+    LinkIdentifierPrimary = 0x0009_104a,
 
     /// `nLinkID2` second link endpoint.
-    LinkId2 = 0x0009_18f6,
+    LinkIdentifierSecondary = 0x0009_18f6,
 
     /// `eLinkType` link type code.
     LinkType = 0x000d_a923,
@@ -77,8 +77,8 @@ impl GraphFieldHash {
             Self::NodeRadius,
             Self::NodeMaterial,
             Self::NodeCriteria,
-            Self::LinkId1,
-            Self::LinkId2,
+            Self::LinkIdentifierPrimary,
+            Self::LinkIdentifierSecondary,
             Self::LinkType,
         ]
         .into_iter()
@@ -187,6 +187,39 @@ impl MissionError {
     }
 }
 
+/// Converts graph capacity into a validated route-table cell count.
+fn route_table_cell_count(
+    input: &str,
+    route_offset: usize,
+    capacity: i32,
+) -> Result<usize, MissionError> {
+    let capacity = usize::try_from(capacity).map_err(|_| {
+        MissionError::malformed_graph(input, route_offset, "invalid graph capacity")
+    })?;
+
+    capacity.checked_mul(capacity).ok_or_else(|| {
+        MissionError::malformed_graph(input, route_offset, "route table size overflow")
+    })
+}
+
+/// Decodes one route-table cell from its byte offset in the route buffer.
+fn decode_route_cell(bytes: &[u8], offset: usize) -> AiRouteCell {
+    let next_node = i32::from_le_bytes([
+        bytes[offset],
+        bytes[offset + 1],
+        bytes[offset + 2],
+        bytes[offset + 3],
+    ]);
+    let cost = f32::from_le_bytes([
+        bytes[offset + 4],
+        bytes[offset + 5],
+        bytes[offset + 6],
+        bytes[offset + 7],
+    ]);
+
+    AiRouteCell { next_node, cost }
+}
+
 /// Decodes and validates every precomputed route-table cell.
 fn decode_route_table(
     input: &str,
@@ -195,12 +228,7 @@ fn decode_route_table(
     bytes: &[u8],
     nodes: &BTreeMap<i32, AiGraphNodeRecord>,
 ) -> Result<Vec<AiRouteCell>, MissionError> {
-    let capacity = usize::try_from(capacity).map_err(|_| {
-        MissionError::malformed_graph(input, route_offset, "invalid graph capacity")
-    })?;
-    let cell_count = capacity.checked_mul(capacity).ok_or_else(|| {
-        MissionError::malformed_graph(input, route_offset, "route table size overflow")
-    })?;
+    let cell_count = route_table_cell_count(input, route_offset, capacity)?;
     let expected = cell_count.checked_mul(ROUTE_CELL_BYTES).ok_or_else(|| {
         MissionError::malformed_graph(input, route_offset, "route table byte size overflow")
     })?;
@@ -217,24 +245,16 @@ fn decode_route_table(
 
     for index in 0..cell_count {
         let offset = index * ROUTE_CELL_BYTES;
-        let next = i32::from_le_bytes([
-            bytes[offset],
-            bytes[offset + 1],
-            bytes[offset + 2],
-            bytes[offset + 3],
-        ]);
-        let cost = f32::from_le_bytes([
-            bytes[offset + 4],
-            bytes[offset + 5],
-            bytes[offset + 6],
-            bytes[offset + 7],
-        ]);
+        let cell = decode_route_cell(bytes, offset);
 
-        validate_route_cell(input, route_offset + offset, next, cost, nodes)?;
-        cells.push(AiRouteCell {
-            next_node: next,
-            cost,
-        });
+        validate_route_cell(
+            input,
+            route_offset + offset,
+            cell.next_node,
+            cell.cost,
+            nodes,
+        )?;
+        cells.push(cell);
     }
 
     Ok(cells)

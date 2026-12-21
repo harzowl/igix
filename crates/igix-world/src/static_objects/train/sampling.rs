@@ -26,9 +26,6 @@ pub(super) fn append_segment(
     end_frame: SplineFrame,
 ) {
     let segment = SplineSegmentChord::from_waypoints(previous, current);
-    let start = RawVector::new(segment.start.x, segment.start.y, segment.start.z);
-    let end = RawVector::new(segment.end.x, segment.end.y, segment.end.z);
-    let chord = RawVector::new(segment.chord.x, segment.chord.y, segment.chord.z);
     let chord_length = segment.chord_length;
     let straight = spline.snap_length || current.align;
     let count = if straight {
@@ -36,24 +33,17 @@ pub(super) fn append_segment(
     } else {
         clamped_segment_samples(spline, current, MAX_RAIL_SAMPLES)
     };
-    let tangent_start = start_frame.forward().scale(chord_length);
-    let tangent_end = end_frame.forward().scale(chord_length);
+    let geometry = RailSegmentGeometry {
+        start: RawVector::new(segment.start.x, segment.start.y, segment.start.z),
+        end: RawVector::new(segment.end.x, segment.end.y, segment.end.z),
+        chord: RawVector::new(segment.chord.x, segment.chord.y, segment.chord.z),
+        tangent_start: start_frame.forward().scale(chord_length),
+        tangent_end: end_frame.forward().scale(chord_length),
+        straight,
+    };
 
     for step in 1..=count {
-        let sample = if straight {
-            start.add(chord.scale(step as f64 / count as f64))
-        } else if step == count {
-            end
-        } else {
-            HermiteSample::evaluate(
-                raw_position(previous.position),
-                raw_position(current.position),
-                tangent_start,
-                tangent_end,
-                step as f64 / count as f64,
-            )
-            .position
-        };
+        let sample = rail_segment_sample(previous, current, &geometry, step as f64 / count as f64);
         let previous_point = *points.last().expect("rail polyline has a start point");
         let piece_length = sample.subtract(previous_point).length();
 
@@ -65,6 +55,50 @@ pub(super) fn append_segment(
 
         points.push(sample);
         cumulative.push(total);
+    }
+}
+
+/// Precomputed geometry for sampling points along one rail segment chord.
+struct RailSegmentGeometry {
+    /// Start position of the segment chord.
+    start: RawVector,
+
+    /// End position of the segment chord.
+    end: RawVector,
+
+    /// Chord displacement vector from start to end.
+    chord: RawVector,
+
+    /// Outgoing Hermite tangent at the start position.
+    tangent_start: RawVector,
+
+    /// Incoming Hermite tangent at the end position.
+    tangent_end: RawVector,
+
+    /// Whether the segment uses linear chord sampling.
+    straight: bool,
+}
+
+/// Evaluates one rail segment sample at a normalized chord parameter.
+fn rail_segment_sample(
+    previous: &SplineObjWaypointRecord,
+    current: &SplineObjWaypointRecord,
+    geometry: &RailSegmentGeometry,
+    parameter: f64,
+) -> RawVector {
+    if geometry.straight {
+        geometry.start.add(geometry.chord.scale(parameter))
+    } else if parameter >= 1.0 {
+        geometry.end
+    } else {
+        HermiteSample::evaluate(
+            raw_position(previous.position),
+            raw_position(current.position),
+            geometry.tangent_start,
+            geometry.tangent_end,
+            parameter,
+        )
+        .position
     }
 }
 

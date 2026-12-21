@@ -19,9 +19,6 @@ pub struct SoundBase {
     /// Uppercase sample bank key.
     pub sample_key: String,
 
-    /// Emitter-local position offset in metres.
-    pub offset: SoundOffset,
-
     /// Base gain clamped to 0..=1 by consumers.
     pub volume: f32,
 
@@ -30,6 +27,9 @@ pub struct SoundBase {
 
     /// Maximum audible distance in metres.
     pub max_distance: f32,
+
+    /// Emitter-local position offset in metres.
+    pub offset: SoundOffset,
 }
 
 /// One parsed sound definition or named group in declaration order.
@@ -37,9 +37,6 @@ pub struct SoundBase {
 pub struct SoundDefinition {
     /// Case-sensitive logical sound definition name.
     pub name: String,
-
-    /// Definition payload variant.
-    pub kind: SoundDefinitionKind,
 
     /// Direct child definition indices for groups, empty for leaf definitions.
     pub children: Vec<usize>,
@@ -49,6 +46,9 @@ pub struct SoundDefinition {
 
     /// Callback call PC in the source script.
     pub pc: usize,
+
+    /// Definition payload variant.
+    pub kind: SoundDefinitionKind,
 }
 
 /// Payload for one of the four sound script callbacks.

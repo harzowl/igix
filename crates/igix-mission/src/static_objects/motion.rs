@@ -7,44 +7,33 @@ use super::models::StaticModelRecord;
 use crate::TaskType;
 use crate::value::{ObjectPosition, OrientationAngles, TaskHeader};
 
+mod ai_gun_holder;
+
 pub use super::motion_types::{
     MotionAxes, RotatingObjectMotion, StaticModelMotion, TurretMotion, VehicleMotion,
 };
 
-/// Shared car/helicopter placement and motion layout.
-#[derive(Debug, Clone, PartialEq, TaskExtractor)]
-#[task(types = [Car, Heli], store = static_models, convert = convert_vehicle)]
-struct VehicleModelTask {
-    /// Raw task metadata for `VehicleModelTask`.
-    #[task(header)]
-    header: TaskHeader,
-
-    /// Raw placement position for `VehicleModelTask`.
-    #[task(field = "Position")]
-    position: ObjectPosition,
-
-    /// Raw placement orientation angles for `VehicleModelTask`.
-    #[task(field = "Orientation")]
-    orientation: OrientationAngles,
-
+/// Vehicle model initial thrust fraction.
+#[derive(Debug, Clone, PartialEq, igix_mission_derive::TaskFragment)]
+struct VehicleModelThrust {
     /// Initial thrust fraction for `VehicleModelTask`.
     #[task(field = "Original Thrust")]
     original_thrust: f32,
+}
 
-    /// Authored speed vector for `VehicleModelTask`.
-    #[task(field = "Speed", ty = Real32x3)]
-    speed: ObjectPosition,
-
+/// Vehicle model stem and skipped optional authored fields.
+#[derive(Debug, Clone, PartialEq, igix_mission_derive::TaskFragment)]
+struct VehicleModelOptions {
     /// Model stem for `VehicleModelTask`.
-    #[task(field = "Model", ty = String16)]
+    #[task(field = "Model", ty = StringShort)]
     model: String,
 
     /// Skipped collision-detection expression for `VehicleModelTask`.
-    #[task(field = "Collision detection", ty = Bool8, skip)]
+    #[task(field = "Collision detection", ty = BoolByte, skip)]
     _collision_detection: (),
 
     /// Skipped force-Z flag for `VehicleModelTask`.
-    #[task(field = "Force Z", ty = Bool8, skip)]
+    #[task(field = "Force Z", ty = BoolByte, skip)]
     _force_z: (),
 
     /// Skipped open-door expression for `VehicleModelTask`.
@@ -68,8 +57,37 @@ struct VehicleModelTask {
     _viewcone_gamma: (),
 
     /// Skipped view-cone length for `VehicleModelTask`.
-    #[task(field = "ViewCone Length (meter)", ty = Real32, skip)]
+    #[task(field = "ViewCone Length (meter)", ty = RealSingle, skip)]
     _viewcone_length: (),
+}
+
+/// Shared car/helicopter placement and motion layout.
+#[derive(Debug, Clone, PartialEq, TaskExtractor)]
+#[task(types = [Car, Heli], store = models::static_models, convert = convert_vehicle)]
+struct VehicleModelTask {
+    /// Raw task metadata for `VehicleModelTask`.
+    #[task(header)]
+    header: TaskHeader,
+
+    /// Raw placement position for `VehicleModelTask`.
+    #[task(field = "Position")]
+    position: ObjectPosition,
+
+    /// Raw placement orientation angles for `VehicleModelTask`.
+    #[task(field = "Orientation")]
+    orientation: OrientationAngles,
+
+    /// Vehicle model initial thrust fraction.
+    #[task(component)]
+    thrust: VehicleModelThrust,
+
+    /// Authored speed vector for `VehicleModelTask`.
+    #[task(field = "Speed", ty = RealSingleTriple)]
+    speed: ObjectPosition,
+
+    /// Vehicle model stem and skipped optional authored fields.
+    #[task(component)]
+    options: VehicleModelOptions,
 }
 
 /// Builds vehicle motion metadata from authored thrust and speed fields.
@@ -120,15 +138,15 @@ fn convert_vehicle(task_type: TaskType, task: VehicleModelTask) -> StaticModelRe
         kind,
         task.position,
         task.orientation,
-        task.model,
-        task.original_thrust,
+        task.options.model,
+        task.thrust.original_thrust,
         task.speed,
     )
 }
 
 /// Plane placement and motion layout.
 #[derive(Debug, Clone, PartialEq, TaskExtractor)]
-#[task(types = [Plane], store = static_models, convert = convert_plane)]
+#[task(types = [Plane], store = models::static_models, convert = convert_plane)]
 struct PlaneModelTask {
     /// Plane task `header` field.
     #[task(header)]
@@ -147,27 +165,27 @@ struct PlaneModelTask {
     original_thrust: f32,
 
     /// Plane task `speed` field.
-    #[task(field = "Speed", ty = Real32x3)]
+    #[task(field = "Speed", ty = RealSingleTriple)]
     speed: ObjectPosition,
 
     /// Plane task `model` field.
-    #[task(field = "Model", ty = String16)]
+    #[task(field = "Model", ty = StringShort)]
     model: String,
 
     /// Plane task `_gear` field.
-    #[task(field = "Gear", ty = Bool8, skip)]
+    #[task(field = "Gear", ty = BoolByte, skip)]
     _gear: (),
 
     /// Plane task `_canopy` field.
-    #[task(field = "Canopy", ty = Bool8, skip)]
+    #[task(field = "Canopy", ty = BoolByte, skip)]
     _canopy: (),
 
     /// Plane task `_collision_detection` field.
-    #[task(field = "Collision detection", ty = Bool8, skip)]
+    #[task(field = "Collision detection", ty = BoolByte, skip)]
     _collision_detection: (),
 
     /// Plane task `_force_z` field.
-    #[task(field = "Force Z", ty = Bool8, skip)]
+    #[task(field = "Force Z", ty = BoolByte, skip)]
     _force_z: (),
 
     /// Plane task `_play_sound` field.
@@ -188,32 +206,15 @@ fn convert_plane(_task_type: TaskType, task: PlaneModelTask) -> StaticModelRecor
     )
 }
 
-/// Rotating-object layout with skipped sound, destructibility and expression fields.
-#[derive(Debug, Clone, PartialEq, TaskExtractor)]
-#[task(
-    types = [RotatingObject],
-    store = static_models,
-    convert = convert_rotating
-)]
-struct RotatingObjectTask {
-    /// Raw task metadata for `RotatingObjectTask`.
-    #[task(header)]
-    header: TaskHeader,
-
-    /// Raw placement position for `RotatingObjectTask`.
-    #[task(field = "Position")]
-    position: ObjectPosition,
-
-    /// Raw placement orientation angles for `RotatingObjectTask`.
-    #[task(field = "Orientation")]
-    orientation: OrientationAngles,
-
+/// Rotating object model, sound, velocity, acceleration and destruction fields.
+#[derive(Debug, Clone, PartialEq, igix_mission_derive::TaskFragment)]
+struct RotatingObjectSpec {
     /// Model stem for `RotatingObjectTask`.
-    #[task(field = "Model", ty = String16)]
+    #[task(field = "Model", ty = StringShort)]
     model: String,
 
     /// Skipped rotate-sound field for `RotatingObjectTask`.
-    #[task(field = "Rotate sound", ty = String16, skip)]
+    #[task(field = "Rotate sound", ty = StringShort, skip)]
     _rotate_sound: (),
 
     /// Angular velocity around X for `RotatingObjectTask`.
@@ -241,12 +242,37 @@ struct RotatingObjectTask {
     acceleration_z: f32,
 
     /// Skipped destructible field for `RotatingObjectTask`.
-    #[task(field = "Destructable", ty = Bool8, skip)]
+    #[task(field = "Destructable", ty = BoolByte, skip)]
     _destructable: (),
 
     /// Skipped state expression field for `RotatingObjectTask`.
     #[task(field = "On expression", ty = VarString, skip)]
     _on_expression: (),
+}
+
+/// Rotating-object layout with skipped sound, destructibility and expression fields.
+#[derive(Debug, Clone, PartialEq, TaskExtractor)]
+#[task(
+    types = [RotatingObject],
+    store = models::static_models,
+    convert = convert_rotating
+)]
+struct RotatingObjectTask {
+    /// Raw task metadata for `RotatingObjectTask`.
+    #[task(header)]
+    header: TaskHeader,
+
+    /// Raw placement position for `RotatingObjectTask`.
+    #[task(field = "Position")]
+    position: ObjectPosition,
+
+    /// Raw placement orientation angles for `RotatingObjectTask`.
+    #[task(field = "Orientation")]
+    orientation: OrientationAngles,
+
+    /// Rotating object model, sound, velocity, acceleration and destruction fields.
+    #[task(component)]
+    spec: RotatingObjectSpec,
 }
 
 /// Converts one rotating-object layout into its static model record.
@@ -256,23 +282,23 @@ fn convert_rotating(_task_type: TaskType, task: RotatingObjectTask) -> StaticMod
         StaticModelKind::RotatingObject,
         task.position,
         task.orientation,
-        task.model,
+        task.spec.model,
         None,
         StaticModelMotion::Rotating {
             motion: RotatingObjectMotion {
                 velocity: MotionAxes {
-                    x: task.velocity_x,
+                    x: task.spec.velocity_x,
 
-                    y: task.velocity_y,
+                    y: task.spec.velocity_y,
 
-                    z: task.velocity_z,
+                    z: task.spec.velocity_z,
                 },
                 acceleration: MotionAxes {
-                    x: task.acceleration_x,
+                    x: task.spec.acceleration_x,
 
-                    y: task.acceleration_y,
+                    y: task.spec.acceleration_y,
 
-                    z: task.acceleration_z,
+                    z: task.spec.acceleration_z,
                 },
             },
         },
@@ -283,7 +309,7 @@ fn convert_rotating(_task_type: TaskType, task: RotatingObjectTask) -> StaticMod
 #[derive(Debug, Clone, PartialEq, TaskExtractor)]
 #[task(
     types = [StationaryGun],
-    store = static_models,
+    store = models::static_models,
     convert = convert_stationary_gun
 )]
 struct StationaryGunTask {
@@ -300,11 +326,11 @@ struct StationaryGunTask {
     orientation: OrientationAngles,
 
     /// Holder model stem for `StationaryGunTask`.
-    #[task(field = "Holder model", ty = String16)]
+    #[task(field = "Holder model", ty = StringShort)]
     model: String,
 
     /// Weapon script id for `StationaryGunTask`.
-    #[task(field = "Weapon ID", ty = String32)]
+    #[task(field = "Weapon ID", ty = StringMedium)]
     weapon_model: String,
 
     /// Maximum upward pitch for `StationaryGunTask`.
@@ -350,86 +376,6 @@ fn convert_stationary_gun(_task_type: TaskType, task: StationaryGunTask) -> Stat
                 viewcone_length_metres: 0.0,
 
                 ammo: task.ammo,
-            },
-        },
-    )
-}
-
-/// AI gun-holder layout with authored view-cone limits.
-#[derive(Debug, Clone, PartialEq, TaskExtractor)]
-#[task(
-    types = [AiStationaryGunHolder],
-    store = static_models,
-    convert = convert_ai_gun_holder
-)]
-struct AiStationaryGunHolderTask {
-    /// Raw task metadata for `AiStationaryGunHolderTask`.
-    #[task(header)]
-    header: TaskHeader,
-
-    /// Raw placement position for `AiStationaryGunHolderTask`.
-    #[task(field = "Position")]
-    position: ObjectPosition,
-
-    /// Raw placement orientation angles for `AiStationaryGunHolderTask`.
-    #[task(field = "Orientation")]
-    orientation: OrientationAngles,
-
-    /// Holder model stem for `AiStationaryGunHolderTask`.
-    #[task(field = "Holder model", ty = String16)]
-    model: String,
-
-    /// View-cone alpha angle for `AiStationaryGunHolderTask`.
-    #[task(field = "Viewcone Alpha", ty = Degrees)]
-    viewcone_alpha: f32,
-
-    /// View-cone gamma angle for `AiStationaryGunHolderTask`.
-    #[task(field = "Viewcone Gamma", ty = Degrees)]
-    viewcone_gamma: f32,
-
-    /// View-cone length for `AiStationaryGunHolderTask`.
-    #[task(field = "Viewcone Length")]
-    viewcone_length: f32,
-
-    /// Skipped state expression field for `AiStationaryGunHolderTask`.
-    #[task(field = "On expression", ty = VarString, skip)]
-    _on_expression: (),
-
-    /// Skipped team expression field for `AiStationaryGunHolderTask`.
-    #[task(field = "Team expression", ty = VarString, skip)]
-    _team_expression: (),
-}
-
-/// Converts one AI gun-holder layout into its static model record.
-fn convert_ai_gun_holder(
-    _task_type: TaskType,
-
-    task: AiStationaryGunHolderTask,
-) -> StaticModelRecord {
-    StaticModelRecord::from_fields(
-        task.header,
-        StaticModelKind::AiStationaryGunHolder,
-        task.position,
-        task.orientation,
-        task.model,
-        None,
-        StaticModelMotion::Turret {
-            motion: TurretMotion {
-                weapon_model: String::new(),
-
-                max_up_degrees: 45.0,
-
-                max_down_degrees: 30.0,
-
-                max_sideways_degrees: task.viewcone_gamma.abs().min(180.0),
-
-                viewcone_alpha_degrees: task.viewcone_alpha,
-
-                viewcone_gamma_degrees: task.viewcone_gamma,
-
-                viewcone_length_metres: task.viewcone_length,
-
-                ammo: -1,
             },
         },
     )

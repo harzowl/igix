@@ -9,7 +9,7 @@ const HEADER_SIZE: usize = 32;
 
 /// Parsed LOOP version 11 texture.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Texture11<'a> {
+pub struct TextureModern<'a> {
     /// Shared borrowed pixel view and payload slices.
     data: TextureData<'a>,
 
@@ -20,7 +20,7 @@ pub struct Texture11<'a> {
     bytes_per_texel: u16,
 }
 
-impl<'a> Texture11<'a> {
+impl<'a> TextureModern<'a> {
     /// Parses a LOOP version 11 texture.
     pub fn parse(bytes: &'a [u8]) -> Result<Self, LoopError> {
         check_header(bytes, HEADER_SIZE, 11)?;
@@ -74,12 +74,6 @@ impl<'a> Texture11<'a> {
         })
     }
 
-    /// Returns the shared borrowed texture data view.
-    #[must_use]
-    pub fn data(&self) -> &TextureData<'a> {
-        &self.data
-    }
-
     /// Returns the raw flags/options field.
     #[must_use]
     pub fn flags(&self) -> u16 {
@@ -112,4 +106,10 @@ fn mip_chain_bytes(width: u16, height: u16) -> Option<usize> {
     }
 
     Some(total)
+}
+
+impl<'a> crate::pixels::TextureDataView<'a> for TextureModern<'a> {
+    fn texture_data(&self) -> &TextureData<'a> {
+        &self.data
+    }
 }

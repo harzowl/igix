@@ -1,7 +1,7 @@
 //! Grounded contact and landing resolution for the player controller.
 
 use super::super::collision::{CollisionWorld, GroundProbe, MotionResult, ground_snap_distance};
-use super::super::types::{PlayerMotionEvent, PlayerMotionEventKind, PlayerStance, WorldVector};
+use super::super::types::{PlayerMotionEventKind, PlayerStance, WorldVector};
 use super::PlayerController;
 
 impl PlayerController {
@@ -14,15 +14,15 @@ impl PlayerController {
         material: Option<i16>,
     ) {
         self.position = WorldVector::new(x, ground_y, z);
-        self.vertical_velocity = 0.0;
+        self.motion_state.vertical_velocity = 0.0;
         self.air_velocity = WorldVector::ZERO;
-        self.on_ground = true;
-        self.ground_material = material.unwrap_or(-1);
+        self.motion_state.on_ground = true;
+        self.motion_state.ground_material = material.unwrap_or(-1);
     }
 
     /// Resolves ground contact and landing damage after the swept motion.
     pub(super) fn apply_ground_probe(&mut self, motion: MotionResult, world: &CollisionWorld) {
-        let snapped_from_ground = self.on_ground;
+        let snapped_from_ground = self.motion_state.on_ground;
         let probe_base = WorldVector::new(
             motion.position.x,
             self.position.y.max(motion.position.y),
@@ -39,10 +39,10 @@ impl PlayerController {
             .filter(|ground_y| motion.position.y - *ground_y <= snap_limit);
 
         if let Some(ground_y) = landed {
-            if !self.on_ground && self.vertical_velocity < -14.0 {
-                let damage = ((-self.vertical_velocity - 14.0) / 40.0) as f32;
+            if !self.motion_state.on_ground && self.motion_state.vertical_velocity < -14.0 {
+                let damage = ((-self.motion_state.vertical_velocity - 14.0) / 40.0) as f32;
 
-                self.set_health(self.health - damage);
+                self.set_health(self.motion_state.health - damage);
             }
 
             self.apply_ground_contact(
@@ -53,17 +53,13 @@ impl PlayerController {
             );
 
             if !snapped_from_ground {
-                self.pending_motion_events.push(PlayerMotionEvent {
-                    position: self.position,
-                    material: self.ground_material,
-                    kind: PlayerMotionEventKind::Landing,
-                });
+                self.push_motion_event(PlayerMotionEventKind::Landing);
             }
 
             return;
         }
 
         self.position = motion.position;
-        self.on_ground = false;
+        self.motion_state.on_ground = false;
     }
 }

@@ -13,7 +13,7 @@ fn world_scene(level_path: &str) -> WorldScene {
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn level1_loads_authored_effect_sprites_material_decals_and_snow_texture() {
     let scene = world_scene("location0/level1");
-    let art = &scene.effect_art;
+    let art = &scene.presentation.effect_art;
 
     assert_eq!(art.sprites.len(), 4);
 

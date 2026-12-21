@@ -173,9 +173,6 @@ pub struct MaterialDrawState {
     /// Whether the pass writes the depth buffer.
     pub depth_write: bool,
 
-    /// Fragment alpha rejection rule.
-    pub alpha_test: AlphaTest,
-
     /// Whether legacy vertex fog is enabled.
     pub fog_enabled: bool,
 
@@ -184,6 +181,9 @@ pub struct MaterialDrawState {
 
     /// Whether a second texture stage uses the secondary UV set.
     pub two_stage_texture: bool,
+
+    /// Fragment alpha rejection rule.
+    pub alpha_test: AlphaTest,
 
     /// Sampler state used by the primary texture stage.
     pub sampler: TextureSampler,
@@ -198,10 +198,10 @@ impl MaterialDrawState {
             cull: CullMode::Back,
             depth_test: true,
             depth_write: true,
-            alpha_test: AlphaTest::Greater { threshold: 127 },
             fog_enabled: true,
             lighting_enabled: true,
             two_stage_texture: false,
+            alpha_test: AlphaTest::Greater { threshold: 127 },
             sampler: TextureSampler::model(),
         }
     }
@@ -246,10 +246,10 @@ impl MaterialDrawState {
             cull: CullMode::Back,
             depth_test: true,
             depth_write: true,
-            alpha_test: AlphaTest::Disabled,
             fog_enabled: true,
             lighting_enabled: false,
             two_stage_texture: false,
+            alpha_test: AlphaTest::Disabled,
             sampler: TextureSampler::terrain(),
         }
     }
@@ -262,10 +262,10 @@ impl MaterialDrawState {
             cull: CullMode::Back,
             depth_test: true,
             depth_write: false,
-            alpha_test: AlphaTest::Disabled,
             fog_enabled: true,
             lighting_enabled: false,
             two_stage_texture: false,
+            alpha_test: AlphaTest::Disabled,
             sampler: TextureSampler::terrain(),
         }
     }
@@ -278,10 +278,10 @@ impl MaterialDrawState {
             cull: CullMode::Back,
             depth_test: true,
             depth_write: false,
-            alpha_test: AlphaTest::Disabled,
             fog_enabled: false,
             lighting_enabled: false,
             two_stage_texture: false,
+            alpha_test: AlphaTest::Disabled,
             sampler: TextureSampler::terrain(),
         }
     }
@@ -294,10 +294,10 @@ impl MaterialDrawState {
             cull: CullMode::Back,
             depth_test: false,
             depth_write: false,
-            alpha_test: AlphaTest::Disabled,
             fog_enabled: false,
             lighting_enabled: false,
             two_stage_texture: false,
+            alpha_test: AlphaTest::Disabled,
             sampler: TextureSampler::terrain(),
         }
     }
@@ -310,10 +310,10 @@ impl MaterialDrawState {
             cull: CullMode::None,
             depth_test: false,
             depth_write: false,
-            alpha_test: AlphaTest::Disabled,
             fog_enabled: false,
             lighting_enabled: false,
             two_stage_texture: false,
+            alpha_test: AlphaTest::Disabled,
             sampler: TextureSampler::model(),
         }
     }

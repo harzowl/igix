@@ -1,26 +1,13 @@
 //! Positive typed extraction tests across manifest, tasks and terrain tables.
 
-use igix_qvm::{RecordedCall, Value};
+use igix_qvm::RecordedCall;
 
 use crate::{ColorRgb, ObjectPosition, OrientationAngles};
 
 use super::{
-    declaration_call, extract_with, float, ident, int, manifest_call, material_call, string,
-    task_call, tile_map_call, unit, valid_building_fields,
+    declaration_call, extract_with, float, ident, int, manifest_call, string, task_call, unit,
+    valid_building_fields,
 };
-
-fn light_category(ambient: f32, fog: f32, density: f32, link: i32) -> Vec<Value> {
-    vec![
-        float(ambient),
-        float(ambient),
-        float(ambient),
-        float(fog),
-        float(fog),
-        float(fog),
-        float(density),
-        int(link),
-    ]
-}
 
 fn building_call() -> RecordedCall {
     task_call(
@@ -108,25 +95,27 @@ fn extracts_manifest_declarations_and_lossless_raw_tasks() {
     ])
     .expect("valid extraction");
 
-    assert_eq!(data.manifest.mission_id, 1);
-    assert_eq!(data.manifest.name_key, "Mission 1 Name");
-    assert_eq!(data.manifest.description_key, "Mission 1 Desc");
-    assert_eq!(data.manifest.next_mission_id, 2);
-    assert_eq!(
-        data.manifest.level_resource_path,
-        "missions/location0/level1"
-    );
-    assert_eq!(
-        data.manifest.common_resource_path,
-        "missions/location0/common"
-    );
-    assert_eq!(data.manifest.picture_resource, "mission1.spr");
-    assert_eq!(data.manifest.pending_field_empty_string, string(""));
-    assert_eq!(data.declarations.len(), 1);
-    assert_eq!(data.raw_tasks.len(), 2);
-    assert_eq!(data.raw_tasks[1].type_name, "MysteryTask");
-    assert_eq!(data.raw_tasks[1].arguments.len(), 5);
-    assert_eq!(data.raw_tasks[1].arguments[3], string("kept"));
+    assert_manifest_fields(&data);
+    assert_eq!(data.world_state.declarations.len(), 1);
+    assert_eq!(data.world_state.raw_tasks.len(), 2);
+    assert_eq!(data.world_state.raw_tasks[1].type_name, "MysteryTask");
+    assert_eq!(data.world_state.raw_tasks[1].arguments.len(), 5);
+    assert_eq!(data.world_state.raw_tasks[1].arguments[3], string("kept"));
+}
+
+/// Asserts every confirmed manifest field extracted from the sample mission.
+fn assert_manifest_fields(data: &crate::MissionData) {
+    let manifest = &data.world_state.manifest;
+    let details = &manifest;
+
+    assert_eq!(details.mission_id, 1);
+    assert_eq!(details.name_key, "Mission 1 Name");
+    assert_eq!(details.description_key, "Mission 1 Desc");
+    assert_eq!(details.next_mission_id, 2);
+    assert_eq!(details.level_resource_path, "missions/location0/level1");
+    assert_eq!(details.common_resource_path, "missions/location0/common");
+    assert_eq!(details.picture_resource, "mission1.spr");
+    assert_eq!(manifest.pending_field_empty_string, string(""));
 }
 
 #[test]
@@ -137,7 +126,7 @@ fn manifest_accepts_undefined_next_mission_sentinel() {
 
     let data = crate::MissionData::extract(&[manifest]).expect("sentinel manifest");
 
-    assert_eq!(data.manifest.next_mission_id, -1);
+    assert_eq!(data.world_state.manifest.next_mission_id, -1);
 }
 
 #[test]
@@ -153,12 +142,18 @@ fn unknown_task_types_and_trailing_arguments_remain_non_fatal() {
 
     let data = extract_with(vec![unknown, player]).expect("non-fatal extraction");
 
-    assert_eq!(data.raw_tasks.len(), 2);
-    assert_eq!(data.raw_tasks[0].type_name, "MysteryTask");
-    assert_eq!(data.raw_tasks[0].arguments[3], string("raw"));
-    assert_eq!(data.raw_tasks[0].arguments.last(), Some(&unit()));
-    assert_eq!(data.human_players.len(), 1);
-    assert_eq!(data.raw_tasks[1].arguments.last(), Some(&unit()));
+    assert_eq!(data.world_state.raw_tasks.len(), 2);
+    assert_eq!(data.world_state.raw_tasks[0].type_name, "MysteryTask");
+    assert_eq!(data.world_state.raw_tasks[0].arguments[3], string("raw"));
+    assert_eq!(
+        data.world_state.raw_tasks[0].arguments.last(),
+        Some(&unit())
+    );
+    assert_eq!(data.world_state.human_players.len(), 1);
+    assert_eq!(
+        data.world_state.raw_tasks[1].arguments.last(),
+        Some(&unit())
+    );
 }
 
 #[test]
@@ -171,38 +166,47 @@ fn extracts_static_placements_and_player_spawn() {
     ])
     .expect("placement extraction");
 
-    assert_eq!(data.buildings.len(), 1);
+    assert_eq!(data.world_state.buildings.len(), 1);
     assert_eq!(
-        data.buildings[0].position,
+        data.world_state.buildings[0].placement.position,
         ObjectPosition {
             x: 24316832.0,
             y: -55962090.0,
             z: 174413140.0,
         }
     );
-    assert_eq!(data.buildings[0].orientation, OrientationAngles::zero());
-    assert_eq!(data.buildings[0].model, "438_01_1");
-    assert_eq!(data.rigid_objects.len(), 1);
     assert_eq!(
-        data.rigid_objects[0].dirlight_angular_effect,
+        data.world_state.buildings[0].placement.orientation,
+        OrientationAngles::zero()
+    );
+    assert_eq!(
+        data.world_state.buildings[0].placement.model_name.model,
+        "438_01_1"
+    );
+    assert_eq!(data.world_state.rigid_objects.len(), 1);
+    assert_eq!(
+        data.world_state.rigid_objects[0].dirlight_angular_effect,
         ColorRgb {
             red: 1.0,
             green: 1.0,
             blue: 1.0,
         }
     );
-    assert_eq!(data.doors.len(), 1);
-    assert!(!data.doors[0].pickable);
-    assert_eq!(data.doors[0].model, "500_01_1");
-    assert_eq!(data.human_players.len(), 1);
-    assert_eq!(data.human_players[0].gamma, 3.095987);
-    assert_eq!(data.raw_tasks[3].arguments.len(), 10);
-    assert!(data.raw_tasks[3].arguments.last() == Some(&unit()));
+    assert_eq!(data.world_state.doors.len(), 1);
+    assert!(!data.world_state.doors[0].state.pickable);
+    assert_eq!(data.world_state.doors[0].state.model, "500_01_1");
+    assert_eq!(data.world_state.human_players.len(), 1);
+    assert_eq!(
+        data.world_state.human_players[0].heading_model.gamma,
+        3.095987
+    );
+    assert_eq!(data.world_state.raw_tasks[3].arguments.len(), 10);
+    assert!(data.world_state.raw_tasks[3].arguments.last() == Some(&unit()));
 }
 
-#[test]
-fn extracts_sky_tasks_with_trailing_raw_units() {
-    let mut sky_fields = vec![
+/// Builds a FlatSky task call with trailing raw unit arguments.
+fn sky_call() -> RecordedCall {
+    let mut fields = vec![
         float(0.941667),
         float(4.0),
         float(100.0),
@@ -213,14 +217,19 @@ fn extracts_sky_tasks_with_trailing_raw_units() {
         float(15.0),
     ];
 
-    sky_fields.extend((0..15).map(|index| float(index as f32 * 0.01)));
+    fields.extend((0..15).map(|index| float(index as f32 * 0.01)));
 
-    let mut sky = task_call("FlatSky", -1, sky_fields);
+    let mut sky = task_call("FlatSky", -1, fields);
 
     sky.arguments.push(unit());
     sky.arguments.push(unit());
 
-    let layer = task_call(
+    sky
+}
+
+/// Builds a FlatSkyLayer task call with authored texture and scrolling data.
+fn sky_layer_call() -> RecordedCall {
+    task_call(
         "FlatSkyLayer",
         -1,
         vec![
@@ -233,159 +242,23 @@ fn extracts_sky_tasks_with_trailing_raw_units() {
             float(0.961538),
             float(0.980769),
         ],
-    );
+    )
+}
+
+#[test]
+fn extracts_sky_tasks_with_trailing_raw_units() {
+    let sky = sky_call();
+    let layer = sky_layer_call();
     let data = extract_with(vec![sky, layer]).expect("sky extraction");
 
-    assert_eq!(data.flat_skies.len(), 1);
-    assert_eq!(data.flat_skies[0].fog_amount, 0.941667);
-    assert!(data.flat_skies[0].snap_colours);
-    assert_eq!(data.flat_sky_layers.len(), 1);
+    assert_eq!(data.world_state.flat_skies.len(), 1);
+    assert_eq!(data.world_state.flat_skies[0].fog_amount, 0.941667);
+    assert!(data.world_state.flat_skies[0].snap_colours);
+    assert_eq!(data.environment_state.flat_sky_layers.len(), 1);
     assert_eq!(
-        data.flat_sky_layers[0].texture_file_name,
+        data.environment_state.flat_sky_layers[0].texture_file_name,
         "missions/location0/common/textures/sky_layer1.tex"
     );
-    assert_eq!(data.flat_sky_layers[0].alpha, 1.0);
-    assert_eq!(data.raw_tasks[0].arguments.len(), 28);
-}
-
-fn light_calls() -> Vec<RecordedCall> {
-    let global = task_call(
-        "GlobalLight",
-        4,
-        vec![
-            float(36.5),
-            int(0),
-            int(0),
-            int(0),
-            float(0.95),
-            float(0.95),
-            float(0.95),
-            float(0.675),
-            unit(),
-            unit(),
-        ],
-    );
-    let dir = task_call(
-        "Dirlight",
-        5,
-        vec![ident("TRUE"), ident("TRUE"), float(18.0), unit(), unit()],
-    );
-
-    vec![global, dir]
-}
-
-#[test]
-fn extracts_global_and_directional_light_records() {
-    let data = extract_with(light_calls()).expect("light extraction");
-
-    assert_eq!(data.global_lights.len(), 1);
-    assert_eq!(data.global_lights[0].radiosity_intensity, 36.5);
-    assert_eq!(data.dir_lights.len(), 1);
-    assert!(data.dir_lights[0].affects_terrain);
-    assert_eq!(data.raw_tasks[0].arguments.len(), 13);
-}
-
-fn global_light_keyframe_call() -> RecordedCall {
-    let mut fields = vec![ident("FALSE")];
-
-    fields.extend(light_category(0.2, 0.3, 1.5, -1));
-    fields.extend(light_category(0.4, 0.5, 1.6, 0));
-    fields.extend(light_category(0.6, 0.7, 1.7, 1));
-    fields.extend(light_category(0.8, 0.9, 1.8, 2));
-    fields.extend(light_category(1.0, 1.1, 1.9, 3));
-    fields.extend([
-        float(0.1),
-        float(0.2),
-        float(0.3),
-        float(0.4),
-        float(0.5),
-        float(0.6),
-        float(0.7),
-        float(0.8),
-        float(0.9),
-        float(12.0),
-    ]);
-
-    task_call("GlobalLightKeyframe", -1, fields)
-}
-
-#[test]
-fn extracts_global_light_keyframe_records() {
-    let data =
-        extract_with(vec![global_light_keyframe_call()]).expect("global keyframe extraction");
-
-    assert_eq!(data.global_light_keyframes.len(), 1);
-    assert_eq!(data.global_light_keyframes[0].terrain.fog_density, 1.5);
-    assert_eq!(
-        data.global_light_keyframes[0]
-            .object_category_four
-            .link_setting,
-        3
-    );
-    assert_eq!(data.global_light_keyframes[0].time, 12.0);
-}
-
-#[test]
-fn extracts_dirlight_keyframe_and_lightmap_info_records() {
-    let dir_keyframe = task_call(
-        "DirlightKeyframe",
-        -1,
-        vec![
-            float(2.67),
-            float(0.47),
-            int(0),
-            float(0.85),
-            float(0.36),
-            int(0),
-            float(0.26),
-            float(0.18),
-            float(100.0),
-        ],
-    );
-    let info = task_call(
-        "LightmapInfo",
-        -1,
-        vec![
-            int(1),
-            int(1),
-            int(450),
-            int(1500),
-            int(1),
-            float(170.0),
-            float(0.12),
-            float(0.12),
-            float(0.12),
-            string("obj00014"),
-        ],
-    );
-    let data = extract_with(vec![dir_keyframe, info]).expect("lightmap info extraction");
-
-    assert_eq!(data.dir_light_keyframes.len(), 1);
-    assert_eq!(data.dir_light_keyframes[0].beta, 2.67);
-    assert_eq!(data.dir_light_keyframes[0].back_colour.blue, 0.18);
-    assert_eq!(data.lightmap_infos.len(), 1);
-    assert_eq!(data.lightmap_infos[0].filename, "obj00014");
-}
-
-#[test]
-fn extracts_terrain_tile_maps_and_material_levels() {
-    let data = extract_with(vec![tile_map_call(0), material_call(0)]).expect("terrain tables");
-
-    assert_eq!(data.terrain.tile_maps.len(), 1);
-    assert_eq!(data.terrain.materials.len(), 1);
-
-    let tile_map = data.terrain.tile_map(0).expect("tile map zero");
-
-    assert_eq!(tile_map.tiles.len(), 64);
-    assert_eq!(tile_map.tiles[1], 1);
-
-    let material = data.terrain.material(0).expect("material zero");
-
-    assert_eq!(material.stored_field, 1);
-    assert_eq!(material.levels.len(), 32);
-    assert_eq!(material.levels[0].flag, 1);
-    assert_eq!(material.levels[0].first_real, 2.0);
-    assert_eq!(material.levels[0].scale_x, 1.0);
-    assert_eq!(material.levels[0].tile_set_x, 0);
-    assert_eq!(material.levels[0].scale_y, 1.0);
+    assert_eq!(data.environment_state.flat_sky_layers[0].motion.alpha, 1.0);
+    assert_eq!(data.world_state.raw_tasks[0].arguments.len(), 28);
 }

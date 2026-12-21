@@ -117,15 +117,17 @@ fn train_record(raw_task_index: usize, track_position: f32) -> TrainRecord {
             task_id: -1,
             script_name: String::new(),
         },
-        track_position,
-        original_thrust: 0.2,
-        railroad_task_id: 1500,
-        model: "train".to_owned(),
-        thrust_step: 0.01,
-        max_speed: 200.0,
-        flip_direction: false,
-        displacement_x: 0.0,
-        displacement_y: 0.0,
+        parameters: igix_mission::TrainParameters {
+            track_position,
+            original_thrust: 0.2,
+            railroad_task_id: 1500,
+            model: "train".to_owned(),
+            thrust_step: 0.01,
+            max_speed: 200.0,
+            flip_direction: false,
+            displacement_x: 0.0,
+            displacement_y: 0.0,
+        },
     }
 }
 

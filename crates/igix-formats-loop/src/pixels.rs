@@ -1,31 +1,16 @@
 //! LOOP pixel formats, RGBA decoding and shared texture pixel views.
 
-/// Linear RGBA colour decoded from a LOOP pixel.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Rgba8 {
-    /// Red channel in display-space 8-bit values.
-    pub red: u8,
+pub use igix_core::Rgba8;
 
-    /// Green channel in display-space 8-bit values.
-    pub green: u8,
+/// Shared borrowed pixel-view accessor for parsed texture versions.
+pub trait TextureDataView<'a> {
+    /// Returns the underlying borrowed texture data.
+    fn texture_data(&self) -> &TextureData<'a>;
 
-    /// Blue channel in display-space 8-bit values.
-    pub blue: u8,
-
-    /// Alpha channel in display-space 8-bit values.
-    pub alpha: u8,
-}
-
-impl Rgba8 {
-    /// Creates an opaque display-space RGBA colour.
+    /// Returns the shared borrowed texture data view.
     #[must_use]
-    pub const fn opaque(red: u8, green: u8, blue: u8) -> Self {
-        Self {
-            red,
-            green,
-            blue,
-            alpha: 255,
-        }
+    fn data(&self) -> &TextureData<'a> {
+        self.texture_data()
     }
 }
 
@@ -39,7 +24,7 @@ pub enum TextureFormat {
     Rgb565,
 
     /// Four-byte BGRA in file order with meaningful alpha.
-    Argb8888,
+    ArgbOpaque,
 
     /// Four-byte BGRA with an appended mip chain.
     Argb8888WithMips,
@@ -51,7 +36,7 @@ impl TextureFormat {
     pub(crate) fn from_code(code: u32) -> Option<Self> {
         match code {
             2 => Some(Self::Rgb555),
-            3 => Some(Self::Argb8888),
+            3 => Some(Self::ArgbOpaque),
             5 => Some(Self::Rgb565),
             67 => Some(Self::Argb8888WithMips),
             _ => None,
@@ -63,7 +48,7 @@ impl TextureFormat {
     pub const fn bytes_per_texel(self) -> u16 {
         match self {
             Self::Rgb555 | Self::Rgb565 => 2,
-            Self::Argb8888 | Self::Argb8888WithMips => 4,
+            Self::ArgbOpaque | Self::Argb8888WithMips => 4,
         }
     }
 
@@ -86,9 +71,6 @@ pub struct TextureData<'a> {
     /// Texture height in texels.
     height: u16,
 
-    /// Decoded top-level pixel format.
-    format: TextureFormat,
-
     /// Top-level pixel bytes.
     pixels: &'a [u8],
 
@@ -97,6 +79,9 @@ pub struct TextureData<'a> {
 
     /// Bytes after pixels and any required mip chain.
     trailing: &'a [u8],
+
+    /// Decoded top-level pixel format.
+    format: TextureFormat,
 }
 
 impl<'a> TextureData<'a> {
@@ -114,10 +99,10 @@ impl<'a> TextureData<'a> {
             bytes,
             width,
             height,
-            format,
             pixels,
             mip_chain,
             trailing,
+            format,
         }
     }
 
@@ -197,11 +182,11 @@ fn decode_pixels(format: TextureFormat, bytes: &[u8]) -> Vec<Rgba8> {
             .iter()
             .map(|pixel| decode_rgb565(u16::from_le_bytes(*pixel)))
             .collect(),
-        TextureFormat::Argb8888 | TextureFormat::Argb8888WithMips => bytes
+        TextureFormat::ArgbOpaque | TextureFormat::Argb8888WithMips => bytes
             .as_chunks::<4>()
             .0
             .iter()
-            .map(|pixel| decode_bgra8(pixel))
+            .map(|pixel| decode_bgra_color(pixel))
             .collect(),
     }
 }
@@ -235,7 +220,7 @@ fn decode_rgb565(pixel: u16) -> Rgba8 {
 }
 
 /// Converts one BGRA texel into RGBA channel order.
-fn decode_bgra8(bytes: &[u8]) -> Rgba8 {
+fn decode_bgra_color(bytes: &[u8]) -> Rgba8 {
     Rgba8 {
         red: bytes[2],
         green: bytes[1],

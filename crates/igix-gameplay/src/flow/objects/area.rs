@@ -25,29 +25,29 @@ enum CriteriaSelector {
     /// Any vehicle target.
     Vehicle,
 
-    /// Human team zero.
-    Human0,
+    /// Matches human targets assigned to team index 0.
+    HumanTeamZero,
 
-    /// Human team one.
-    Human1,
+    /// Matches human targets assigned to team index 1.
+    HumanTeamOne,
 
-    /// Human team two.
-    Human2,
+    /// Matches human targets assigned to team index 2.
+    HumanTeamTwo,
 
-    /// Human team three.
-    Human3,
+    /// Matches human targets assigned to team index 3.
+    HumanTeamThree,
 
-    /// Human team four.
-    Human4,
+    /// Matches human targets assigned to team index 4.
+    HumanTeamFour,
 
-    /// Human team five.
-    Human5,
+    /// Matches human targets assigned to team index 5.
+    HumanTeamFive,
 
-    /// Human team six.
-    Human6,
+    /// Matches human targets assigned to team index 6.
+    HumanTeamSix,
 
-    /// Human team seven.
-    Human7,
+    /// Matches human targets assigned to team index 7.
+    HumanTeamSeven,
 }
 
 impl CriteriaSelector {
@@ -55,14 +55,14 @@ impl CriteriaSelector {
     const ALL: [Self; 10] = [
         Self::Human,
         Self::Vehicle,
-        Self::Human0,
-        Self::Human1,
-        Self::Human2,
-        Self::Human3,
-        Self::Human4,
-        Self::Human5,
-        Self::Human6,
-        Self::Human7,
+        Self::HumanTeamZero,
+        Self::HumanTeamOne,
+        Self::HumanTeamTwo,
+        Self::HumanTeamThree,
+        Self::HumanTeamFour,
+        Self::HumanTeamFive,
+        Self::HumanTeamSix,
+        Self::HumanTeamSeven,
     ];
 
     /// Returns the script-visible selector name.
@@ -70,14 +70,14 @@ impl CriteriaSelector {
         match self {
             Self::Human => "CRITERIA_HUMAN",
             Self::Vehicle => "CRITERIA_VEHICLE",
-            Self::Human0 => "CRITERIA_HUMAN0",
-            Self::Human1 => "CRITERIA_HUMAN1",
-            Self::Human2 => "CRITERIA_HUMAN2",
-            Self::Human3 => "CRITERIA_HUMAN3",
-            Self::Human4 => "CRITERIA_HUMAN4",
-            Self::Human5 => "CRITERIA_HUMAN5",
-            Self::Human6 => "CRITERIA_HUMAN6",
-            Self::Human7 => "CRITERIA_HUMAN7",
+            Self::HumanTeamZero => "CRITERIA_HUMAN0",
+            Self::HumanTeamOne => "CRITERIA_HUMAN1",
+            Self::HumanTeamTwo => "CRITERIA_HUMAN2",
+            Self::HumanTeamThree => "CRITERIA_HUMAN3",
+            Self::HumanTeamFour => "CRITERIA_HUMAN4",
+            Self::HumanTeamFive => "CRITERIA_HUMAN5",
+            Self::HumanTeamSix => "CRITERIA_HUMAN6",
+            Self::HumanTeamSeven => "CRITERIA_HUMAN7",
         }
     }
 
@@ -86,14 +86,14 @@ impl CriteriaSelector {
         match self {
             Self::Human => 1,
             Self::Vehicle => 2,
-            Self::Human0 => 4,
-            Self::Human1 => 8,
-            Self::Human2 => 16,
-            Self::Human3 => 32,
-            Self::Human4 => 64,
-            Self::Human5 => 128,
-            Self::Human6 => 256,
-            Self::Human7 => 512,
+            Self::HumanTeamZero => 4,
+            Self::HumanTeamOne => 8,
+            Self::HumanTeamTwo => 16,
+            Self::HumanTeamThree => 32,
+            Self::HumanTeamFour => 64,
+            Self::HumanTeamFive => 128,
+            Self::HumanTeamSix => 256,
+            Self::HumanTeamSeven => 512,
         }
     }
 
@@ -292,7 +292,16 @@ fn raw_euler_matrix(angles: OrientationAngles) -> AreaRotation {
     let (sx, cx) = f64::from(angles.first).sin_cos();
     let (sy, cy) = f64::from(angles.second).sin_cos();
     let (sz, cz) = f64::from(angles.third).sin_cos();
-    let rotate_x = AreaRotation {
+    let rotate_x = rotation_x(sx, cx);
+    let rotate_y = rotation_y(sy, cy);
+    let rotate_z = rotation_z(sz, cz);
+
+    multiply_matrix(multiply_matrix(rotate_z, rotate_y), rotate_x)
+}
+
+/// Builds the raw X-axis rotation matrix from its sine and cosine.
+fn rotation_x(sin: f64, cos: f64) -> AreaRotation {
+    AreaRotation {
         first_row: AreaRotationRow {
             x: 1.0,
             y: 0.0,
@@ -300,20 +309,24 @@ fn raw_euler_matrix(angles: OrientationAngles) -> AreaRotation {
         },
         second_row: AreaRotationRow {
             x: 0.0,
-            y: cx,
-            z: -sx,
+            y: cos,
+            z: -sin,
         },
         third_row: AreaRotationRow {
             x: 0.0,
-            y: sx,
-            z: cx,
+            y: sin,
+            z: cos,
         },
-    };
-    let rotate_y = AreaRotation {
+    }
+}
+
+/// Builds the raw Y-axis rotation matrix from its sine and cosine.
+fn rotation_y(sin: f64, cos: f64) -> AreaRotation {
+    AreaRotation {
         first_row: AreaRotationRow {
-            x: cy,
+            x: cos,
             y: 0.0,
-            z: sy,
+            z: sin,
         },
         second_row: AreaRotationRow {
             x: 0.0,
@@ -321,20 +334,24 @@ fn raw_euler_matrix(angles: OrientationAngles) -> AreaRotation {
             z: 0.0,
         },
         third_row: AreaRotationRow {
-            x: -sy,
+            x: -sin,
             y: 0.0,
-            z: cy,
+            z: cos,
         },
-    };
-    let rotate_z = AreaRotation {
+    }
+}
+
+/// Builds the raw Z-axis rotation matrix from its sine and cosine.
+fn rotation_z(sin: f64, cos: f64) -> AreaRotation {
+    AreaRotation {
         first_row: AreaRotationRow {
-            x: cz,
-            y: -sz,
+            x: cos,
+            y: -sin,
             z: 0.0,
         },
         second_row: AreaRotationRow {
-            x: sz,
-            y: cz,
+            x: sin,
+            y: cos,
             z: 0.0,
         },
         third_row: AreaRotationRow {
@@ -342,9 +359,7 @@ fn raw_euler_matrix(angles: OrientationAngles) -> AreaRotation {
             y: 0.0,
             z: 1.0,
         },
-    };
-
-    multiply_matrix(multiply_matrix(rotate_z, rotate_y), rotate_x)
+    }
 }
 
 /// Multiplies two row-major 3x3 rotation matrices.

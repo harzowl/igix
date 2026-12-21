@@ -4,10 +4,15 @@ use igix_core::RawPosition;
 
 use crate::error::WorldError;
 use crate::geometry::SceneNormal;
-use crate::terrain::source::{GeometryBlockData, GeometryTriangle};
+use crate::terrain::source::GeometryBlockData;
 use crate::terrain::{TerrainCell, TerrainHeightMapPlacement, heights};
 
-use super::{CellTriangle, MeshInputs};
+use super::MeshInputs;
+
+mod normals;
+
+pub(super) use normals::subtract;
+use normals::{RawNormal, RotatedCoordinates};
 
 /// Lowest scene grid size clamped by the recovered terrain morph formula.
 #[cfg(test)]
@@ -43,19 +48,6 @@ pub(super) struct DecodedVertex {
     pub(super) normal: SceneNormal,
 }
 
-/// Raw normal accumulator in z-up coordinates.
-#[derive(Debug, Clone, Copy, Default)]
-struct RawNormal {
-    /// X component accumulated from triangle cross products.
-    x: f64,
-
-    /// Y component accumulated from triangle cross products.
-    y: f64,
-
-    /// Z component accumulated from triangle cross products.
-    z: f64,
-}
-
 impl DecodedVertex {
     /// Decodes packed vertices, heightmap displacement and morph endpoints.
     pub(super) fn decode_cell(
@@ -78,7 +70,7 @@ impl DecodedVertex {
             &references,
         );
         let parent_materials = parent_materials(&references, group_a_count, &materials);
-        let normals = accumulate_normals(&endpoints.detail, &block.triangles);
+        let normals = RawNormal::accumulate(&endpoints.detail, &block.triangles);
 
         Ok(block
             .vertices
@@ -93,7 +85,7 @@ impl DecodedVertex {
                 selector_b: vertex.uv_selector_b,
                 material: materials[index],
                 parent_material: parent_materials[index],
-                normal: raw_normal_to_engine(normals[index]),
+                normal: normals[index].to_scene_normal(),
             })
             .collect())
     }
@@ -145,7 +137,8 @@ pub(super) fn decode_raw_positions_at(
     let mut positions = Vec::with_capacity(packed.len());
 
     for vertex in packed {
-        let rotated = rotate_raw_xy(f64::from(vertex.x), f64::from(vertex.y), orientation);
+        let rotated =
+            RotatedCoordinates::rotate(f64::from(vertex.x), f64::from(vertex.y), orientation);
 
         positions.push(RawPosition {
             x: center_raw.x + rotated.x * scale,
@@ -358,112 +351,4 @@ pub(super) fn morph_weight(
     let max_abs = dx.max(dy);
 
     ((max_abs * unit - offset) * factor).clamp(0.0, 1.0)
-}
-
-/// Rotated packed raw X/Y delta coordinates.
-struct RotatedCoordinates {
-    /// Rotated raw X delta.
-    x: f64,
-
-    /// Rotated raw Y delta.
-    y: f64,
-}
-
-/// Rotates packed raw X/Y deltas by the recovered three-bit orientation flags.
-fn rotate_raw_xy(mut x: f64, mut y: f64, flags: u8) -> RotatedCoordinates {
-    if (flags & 4) != 0 {
-        x = -x;
-    }
-
-    if (flags & 1) == 0 {
-        if (flags & 2) != 0 {
-            x = -x;
-            y = -y;
-        }
-    } else if (flags & 2) == 0 {
-        let temporary = y;
-
-        y = x;
-        x = -temporary;
-    } else {
-        let temporary = y;
-
-        y = -x;
-        x = temporary;
-    }
-
-    RotatedCoordinates { x, y }
-}
-
-/// Accumulates raw face normals over valid triangle words.
-fn accumulate_normals(positions: &[RawPosition], triangles: &[GeometryTriangle]) -> Vec<RawNormal> {
-    let mut normals = vec![RawNormal::default(); positions.len()];
-
-    for triangle in triangles {
-        let indices = CellTriangle {
-            first: usize::from(triangle.first),
-            second: usize::from(triangle.second),
-            third: usize::from(triangle.third),
-        };
-
-        if [indices.first, indices.second, indices.third]
-            .iter()
-            .any(|index| *index >= positions.len())
-        {
-            continue;
-        }
-
-        add_triangle_normal(positions, indices, &mut normals);
-    }
-
-    normals
-}
-
-/// Adds one triangle cross product to its three vertex normals.
-fn add_triangle_normal(
-    positions: &[RawPosition],
-    indices: CellTriangle,
-    normals: &mut [RawNormal],
-) {
-    let first = positions[indices.first];
-    let second = positions[indices.second];
-    let third = positions[indices.third];
-    let edge_one = subtract(second, first);
-    let edge_two = subtract(third, first);
-    let mut normal = RawNormal {
-        x: edge_one.y * edge_two.z - edge_one.z * edge_two.y,
-        y: edge_one.z * edge_two.x - edge_one.x * edge_two.z,
-        z: edge_one.x * edge_two.y - edge_one.y * edge_two.x,
-    };
-
-    if normal.z < 0.0 {
-        normal.x = -normal.x;
-        normal.y = -normal.y;
-        normal.z = -normal.z;
-    }
-
-    for index in [indices.first, indices.second, indices.third] {
-        normals[index].x += normal.x;
-        normals[index].y += normal.y;
-        normals[index].z += normal.z;
-    }
-}
-
-/// Subtracts two raw positions for edge vector computation.
-pub(super) fn subtract(right: RawPosition, left: RawPosition) -> RawPosition {
-    RawPosition {
-        x: right.x - left.x,
-        y: right.y - left.y,
-        z: right.z - left.z,
-    }
-}
-
-/// Converts one raw z-up normal into a normalized engine-space normal.
-fn raw_normal_to_engine(normal: RawNormal) -> SceneNormal {
-    SceneNormal {
-        x: normal.x as f32,
-        y: normal.z as f32,
-        z: -normal.y as f32,
-    }
-    .normalized()
 }

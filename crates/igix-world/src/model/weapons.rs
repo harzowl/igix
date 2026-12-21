@@ -64,49 +64,65 @@ pub(crate) fn add_enemy_weapon_placements(
         return Ok(());
     };
 
-    if mission.guns.is_empty() {
+    if mission.model_state.guns.is_empty() {
         return Ok(());
     }
 
-    let tree = TaskTree::build(&mission.raw_tasks);
+    let tree = TaskTree::build(&mission.world_state.raw_tasks);
     let guns: HashMap<usize, &GunRecord> = mission
+        .model_state
         .guns
         .iter()
         .map(|gun| (gun.header.raw_task_index, gun))
         .collect();
 
-    for record in &mission.static_models {
-        let Some(rig) = record.rig else {
-            continue;
-        };
-        let Some(gun) = tree.find_primary_gun(record.header.raw_task_index, &guns) else {
-            continue;
-        };
-        let Some(weapon) = definitions
-            .weapons
-            .iter()
-            .find(|weapon| weapon.script_constant.eq_ignore_ascii_case(&gun.weapon_id))
-        else {
-            continue;
-        };
-
-        tables
-            .load
-            .character_stand_clips
-            .entry(record.header.raw_task_index)
-            .or_insert(weapon.animations.stand);
-        append_weapon_placement(
-            tables,
-            record.header.raw_task_index,
-            rig,
-            weapon.gun_model.trim(),
-            weapon.animations.stand,
-            catalog,
-            store,
-        )?;
+    for record in &mission.model_state.static_models {
+        add_enemy_weapon_for_record(tables, record, &tree, &guns, definitions, catalog, store)?;
     }
 
     Ok(())
+}
+
+/// Adds one soldier's primary carried weapon when its art and animation resolve.
+fn add_enemy_weapon_for_record(
+    tables: &mut ModelTables,
+    record: &igix_mission::StaticModelRecord,
+    tree: &TaskTree,
+    guns: &HashMap<usize, &GunRecord>,
+    definitions: &igix_gameplay::definitions::GameplayDefinitions,
+    catalog: &MtpCatalog,
+    store: &ResourceStore,
+) -> Result<(), WorldError> {
+    let Some(rig) = record.rig else {
+        return Ok(());
+    };
+    let Some(gun) = tree.find_primary_gun(record.header.raw_task_index, guns) else {
+        return Ok(());
+    };
+    let Some(weapon) = definitions.weapons.iter().find(|weapon| {
+        weapon
+            .identity
+            .script_constant
+            .eq_ignore_ascii_case(&gun.weapon_id)
+    }) else {
+        return Ok(());
+    };
+
+    tables
+        .load
+        .character_stand_clips
+        .entry(record.header.raw_task_index)
+        .or_insert(weapon.animations.core.stand);
+
+    append_weapon_placement(
+        tables,
+        record.header.raw_task_index,
+        rig,
+        weapon.presentation.gun_model.trim(),
+        weapon.animations.core.stand,
+        catalog,
+        store,
+    )
 }
 
 /// Resolves and appends one authored soldier's primary carried weapon placement.
@@ -143,28 +159,47 @@ fn append_weapon_placement(
     let Some(mesh_index) = resolve_optional_model(tables, model_name, catalog, store)? else {
         return Ok(());
     };
-    let local_bounds = tables.load.models[mesh_index].local_bounds();
-    let local_radius = tables.load.models[mesh_index].bounding_radius;
+    let placement = build_enemy_weapon_placement(
+        &parent,
+        &tables.load.models[mesh_index],
+        mesh_index,
+        model_name,
+        bone,
+    );
+
+    tables.load.placements.push(placement);
+
+    Ok(())
+}
+
+/// Builds one carried weapon placement from its parent pose and resolved mesh.
+fn build_enemy_weapon_placement(
+    parent: &ModelPlacement,
+    mesh: &super::ModelMesh,
+    mesh_index: usize,
+    model_name: &str,
+    bone: super::BonePoseTransform,
+) -> ModelPlacement {
+    let local_bounds = mesh.local_bounds();
+    let local_radius = mesh.bounding_radius;
     let transform = parent.transform.compose(bone.position, bone.rotation);
     let render_bounds = transform.transform_bounds(&local_bounds);
     let lighting = crate::model::UnbakedPlacementLighting::empty();
 
-    tables.load.placements.push(ModelPlacement {
+    ModelPlacement {
         kind: PlacementKind::EnemyWeapon,
         model_name: model_name.to_owned(),
         mesh_index,
         raw_task_index: parent.raw_task_index,
         model_instance_index: parent.model_instance_index,
-        transform,
-        source_position: parent.source_position,
-        render_bounds,
         local_radius,
         lightmap: lighting.lightmap,
         baked_vertex_colours: lighting.baked_vertex_colours,
         attachment_path: vec![WEAPON_ATTACHMENT_MARKER],
-    });
-
-    Ok(())
+        transform,
+        source_position: parent.source_position,
+        render_bounds,
+    }
 }
 
 /// Finds the matching character placement owning one soldier task.

@@ -19,7 +19,7 @@ pub mod mission;
 pub mod player;
 pub mod random;
 mod script;
-mod sound;
+pub mod sound;
 pub mod systems;
 mod value;
 

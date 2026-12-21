@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use bevy::image::Image;
 use bevy::mesh::Mesh;
-use bevy::prelude::{Assets, Commands, Entity, Handle, Res, ResMut, Resource};
+use bevy::prelude::{Assets, Commands, Handle, Res, ResMut, Resource};
 use igix_core::RenderPosition;
 use igix_world::{
     MaterialDrawState, TERRAIN_LOD_GRID_SIZE, TerrainCell, TerrainPass, TerrainPassStates,
@@ -22,44 +22,9 @@ use crate::terrain_material_cache::{
     TerrainMaterialAssets, additive_material_handle, base_material_handle, lightmap_material_handle,
 };
 
-/// Ordered terrain batch key identifying one pass and global texture image.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct TerrainDrawKey {
-    /// Pass order: zero for base, one for additive and two for lightmap.
-    order: u8,
+mod key;
 
-    /// Global texture image index bound by the batch.
-    texture_index: usize,
-}
-
-impl TerrainDrawKey {
-    /// Maps one terrain pass and global texture index onto its batch key.
-    pub(crate) fn new(pass: TerrainPass, texture_index: usize) -> Self {
-        let order = match pass {
-            TerrainPass::Base => 0,
-            TerrainPass::Additive => 1,
-            TerrainPass::Lightmap => 2,
-        };
-
-        Self {
-            order,
-            texture_index,
-        }
-    }
-}
-
-/// Spawned entity and reusable mesh handle for one terrain batch.
-#[derive(Debug, Clone)]
-pub(crate) struct TerrainDrawSlot {
-    /// Terrain draw entity displaying the mesh.
-    pub(crate) entity: Entity,
-
-    /// Reusable mesh asset handle updated in place on camera movement.
-    pub(crate) mesh: Handle<Mesh>,
-
-    /// Content fingerprint of the mesh currently stored in `mesh`.
-    pub(crate) fingerprint: u64,
-}
+pub(crate) use key::{TerrainDrawKey, TerrainDrawSlot};
 
 /// Terrain batches and material caches produced during startup spawning.
 pub(crate) struct SpawnedTerrain {
@@ -108,17 +73,17 @@ struct PendingTerrainBatch {
     /// New batch mesh.
     mesh: Mesh,
 
-    /// Terrain pass role.
-    pass: TerrainPass,
-
-    /// Legacy draw state used when creating a new material asset.
-    state: MaterialDrawState,
-
     /// Global texture image index bound by the batch.
     texture_index: usize,
 
     /// Content fingerprint of the new mesh.
     fingerprint: u64,
+
+    /// Terrain pass role.
+    pass: TerrainPass,
+
+    /// Legacy draw state used when creating a new material asset.
+    state: MaterialDrawState,
 }
 
 /// Runtime state for rebuilding terrain geometry as the camera moves.
@@ -133,8 +98,20 @@ pub(crate) struct TerrainRuntime {
     /// Global index of the first terrain atlas image.
     terrain_base: usize,
 
+    /// Active terrain draw slots keyed by pass and texture.
+    draws: BTreeMap<TerrainDrawKey, TerrainDrawSlot>,
+
+    /// Cached base material handles keyed by global texture index.
+    base_materials: BTreeMap<usize, Handle<TerrainBaseMaterial>>,
+
+    /// Cached additive material handles keyed by global texture index.
+    additive_materials: BTreeMap<usize, Handle<TerrainAdditiveMaterial>>,
+
     /// Global index of the first terrain lightmap image.
     lightmap_base: usize,
+
+    /// Cached lightmap material handles keyed by global texture index.
+    lightmap_materials: BTreeMap<usize, Handle<TerrainLightmapMaterial>>,
 
     /// Explicit pass draw states copied from the terrain scene.
     pass_states: TerrainPassStates,
@@ -147,18 +124,6 @@ pub(crate) struct TerrainRuntime {
 
     /// Selected spatial cells of the most recently rebuilt cut.
     last_cells: Vec<TerrainCell>,
-
-    /// Active terrain draw slots keyed by pass and texture.
-    draws: BTreeMap<TerrainDrawKey, TerrainDrawSlot>,
-
-    /// Cached base material handles keyed by global texture index.
-    base_materials: BTreeMap<usize, Handle<TerrainBaseMaterial>>,
-
-    /// Cached additive material handles keyed by global texture index.
-    additive_materials: BTreeMap<usize, Handle<TerrainAdditiveMaterial>>,
-
-    /// Cached lightmap material handles keyed by global texture index.
-    lightmap_materials: BTreeMap<usize, Handle<TerrainLightmapMaterial>>,
 }
 
 impl TerrainRuntime {
@@ -184,15 +149,15 @@ impl TerrainRuntime {
             source: init.source,
             images: init.images,
             terrain_base: init.terrain_base,
+            draws: spawned.draws,
+            base_materials: spawned.base_materials,
+            additive_materials: spawned.additive_materials,
             lightmap_base: init.lightmap_base,
+            lightmap_materials: spawned.lightmap_materials,
             pass_states: init.pass_states,
             uniform: init.uniform,
             last_camera: Some(init.last_camera),
             last_cells: initial_cells,
-            draws: spawned.draws,
-            base_materials: spawned.base_materials,
-            additive_materials: spawned.additive_materials,
-            lightmap_materials: spawned.lightmap_materials,
         }
     }
 }
@@ -223,7 +188,27 @@ pub(crate) fn update_terrain_runtime(
     }
 
     runtime.last_camera = Some(camera_local);
+    rebuild_terrain_cut(
+        &mut runtime,
+        camera_local,
+        &mut base_assets,
+        &mut additive_assets,
+        &mut lightmap_assets,
+        &mut commands,
+        &mut meshes,
+    );
+}
 
+/// Rebuilds the terrain cut for a moved camera while reusing unchanged meshes.
+fn rebuild_terrain_cut(
+    runtime: &mut TerrainRuntime,
+    camera_local: RenderPosition,
+    base_assets: &mut Assets<TerrainBaseMaterial>,
+    additive_assets: &mut Assets<TerrainAdditiveMaterial>,
+    lightmap_assets: &mut Assets<TerrainLightmapMaterial>,
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+) {
     if !runtime.source.has_terrain() {
         return;
     }
@@ -245,15 +230,15 @@ pub(crate) fn update_terrain_runtime(
 
     runtime.last_cells = cells;
     apply_cut_groups(
-        &mut runtime,
+        runtime,
         &groups,
         &mut TerrainMaterialAssets {
-            base: &mut base_assets,
-            additive: &mut additive_assets,
-            lightmap: &mut lightmap_assets,
+            base: base_assets,
+            additive: additive_assets,
+            lightmap: lightmap_assets,
         },
-        &mut commands,
-        &mut meshes,
+        commands,
+        meshes,
     );
 }
 
@@ -299,10 +284,10 @@ fn pending_batches(
             key,
             PendingTerrainBatch {
                 mesh,
-                pass: draw.pass,
-                state: draw.state,
                 texture_index: draw.texture_index,
                 fingerprint: fingerprints.get(&key).copied().unwrap_or(0),
+                pass: draw.pass,
+                state: draw.state,
             },
         );
     }

@@ -9,11 +9,11 @@ pub(crate) struct VmProgram<'a, 'bytes> {
     /// Logical script path for diagnostics.
     pub(crate) script: &'a str,
 
-    /// Decoded QVM script file.
-    pub(crate) file: &'a QvmFile<'bytes>,
-
     /// PC-to-instruction-index lookup.
     pub(crate) index: HashMap<usize, usize>,
+
+    /// Decoded QVM script file.
+    pub(crate) file: &'a QvmFile<'bytes>,
 }
 
 impl<'a, 'bytes> VmProgram<'a, 'bytes> {
@@ -28,8 +28,8 @@ impl<'a, 'bytes> VmProgram<'a, 'bytes> {
 
         Self {
             script,
-            file,
             index,
+            file,
         }
     }
 }

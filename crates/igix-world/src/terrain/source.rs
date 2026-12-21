@@ -70,33 +70,6 @@ impl GeometryBlockData {
 #[derive(Debug, Clone, PartialEq)]
 pub struct TerrainSource {
     /// Player spawn raw origin used for render-local rebasing and camera math.
-    origin_raw: RawPosition,
-
-    /// Original `.ctr` control table bytes.
-    control_bytes: Vec<u8>,
-
-    /// Original `.bit` bitmap grid bytes.
-    bitmap_bytes: Vec<u8>,
-
-    /// Optional original `.hmp` height grid bytes.
-    height_bytes: Option<Vec<u8>>,
-
-    /// Owned geometry blocks sorted by ascending `.cmd` byte offset.
-    blocks: Vec<GeometryBlockData>,
-
-    /// Validated material tables, modifiers and heightmap placements.
-    material_setup: MaterialSetup,
-
-    /// Snapped terrain lightmap placements.
-    lightmaps: Vec<TerrainLightmapPlacement>,
-
-    /// Snapped terrain discard hole placements.
-    discards: Vec<TerrainDiscardPlacement>,
-}
-
-/// Owned inputs for constructing one terrain source.
-pub(crate) struct TerrainSourceParts {
-    /// Player spawn raw origin used for render-local rebasing and camera math.
     pub(crate) origin_raw: RawPosition,
 
     /// Original `.ctr` control table bytes.
@@ -120,6 +93,9 @@ pub(crate) struct TerrainSourceParts {
     /// Snapped terrain discard hole placements.
     pub(crate) discards: Vec<TerrainDiscardPlacement>,
 }
+
+/// Owned inputs for constructing one terrain source.
+pub(crate) type TerrainSourceParts = TerrainSource;
 
 impl Default for TerrainSource {
     fn default() -> Self {

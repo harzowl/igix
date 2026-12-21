@@ -56,9 +56,14 @@ impl TerrainDiscardPlacement {
 impl TerrainDiscardPlacement {
     /// Validates and snaps all extracted `DiscardTerrain` tasks.
     pub(crate) fn build_all(mission: &MissionData) -> Result<Vec<Self>, WorldError> {
-        let mut discards = Vec::with_capacity(mission.terrain_discards.len());
+        let mut discards = Vec::with_capacity(mission.environment_state.terrain_discards.len());
 
-        for (task_index, task) in mission.terrain_discards.iter().enumerate() {
+        for (task_index, task) in mission
+            .environment_state
+            .terrain_discards
+            .iter()
+            .enumerate()
+        {
             let level = validate_level(task)?;
             super::validate_finite_position(task.position, "terrain/discard")?;
 

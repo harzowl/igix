@@ -68,12 +68,16 @@ impl ViewerSession {
         })?;
         let window_config = WindowConfig::from_settings(&settings, mission.as_str());
         let camera = FreeFlyCamera::new(
-            world.spawn.render_position,
-            world.spawn.camera_yaw,
-            world.spawn.camera_pitch,
+            world.geometry.spawn.render_position,
+            world.geometry.spawn.camera_yaw,
+            world.geometry.spawn.camera_pitch,
             &settings.controls,
         );
-        let hud = HudModel::new(mission.as_str(), &world.stats, &render_scene.stats());
+        let hud = HudModel::new(
+            mission.as_str(),
+            &world.presentation.stats,
+            &render_scene.stats(),
+        );
         let state = ViewerState::new(camera, settings.hud.visible, hud);
 
         let collision = world_collision(world)?;
@@ -157,13 +161,17 @@ fn world_collision(world: &WorldScene) -> Result<CollisionWorld, HostError> {
 
     add_placement_collision(&mut collision, world);
 
-    let collider = world.terrain_source.collision_collider().map_err(|error| {
-        HostError::new(
-            DiagnosticStage::Scene,
-            "terrain collision",
-            error.to_string(),
-        )
-    })?;
+    let collider = world
+        .geometry
+        .terrain_source
+        .collision_collider()
+        .map_err(|error| {
+            HostError::new(
+                DiagnosticStage::Scene,
+                "terrain collision",
+                error.to_string(),
+            )
+        })?;
 
     collision.set_terrain(Arc::new(StageTerrainCollision { collider }));
 
@@ -172,7 +180,7 @@ fn world_collision(world: &WorldScene) -> Result<CollisionWorld, HostError> {
 
 /// Appends transformed model collision triangles for every placement.
 fn add_placement_collision(collision: &mut CollisionWorld, world: &WorldScene) {
-    for placement in &world.placements {
+    for placement in &world.geometry.placements {
         if matches!(
             placement.kind,
             igix_world::PlacementKind::EnemyWeapon
@@ -182,7 +190,7 @@ fn add_placement_collision(collision: &mut CollisionWorld, world: &WorldScene) {
             continue;
         }
 
-        let Some(mesh) = world.models.get(placement.mesh_index) else {
+        let Some(mesh) = world.geometry.models.get(placement.mesh_index) else {
             continue;
         };
 

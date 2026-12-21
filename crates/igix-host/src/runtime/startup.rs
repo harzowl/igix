@@ -67,48 +67,127 @@ pub(crate) fn spawn_viewer_scene(
     let window_entity = window.entity;
     let display_height = window.window.physical_height();
     let camera = spawn_camera(&mut commands, &state, &scene);
-    let english_primary = asset_server.load::<Font>(HUD_ALEXANDRIA_FONT_ASSET);
-    let other_language_primary = asset_server.load::<Font>(HUD_KELLY_SLAB_FONT_ASSET);
-    let secondary = asset_server.load::<Font>(HUD_ARIMO_FONT_ASSET);
+    let mut overlays = ViewerOverlayContext {
+        state: &state,
+        scene: &scene,
+        asset_server: &asset_server,
+        images: &mut images,
+        filter_materials: &mut filter_materials,
+        display_height,
+    };
 
+    spawn_viewer_overlays(&mut commands, camera, &mut overlays);
+    crate::cursor::install_system_cursor(&mut commands, window_entity, &scene, &mut images);
+}
+
+/// Viewer resources and display metrics shared by overlay spawn helpers.
+struct ViewerOverlayContext<'a> {
+    /// Current viewer runtime state.
+    state: &'a ViewerState,
+
+    /// Render scene data used to populate overlay content.
+    scene: &'a RenderSceneData,
+
+    /// Asset server used to load HUD fonts.
+    asset_server: &'a AssetServer,
+
+    /// Image assets receiving generated HUD textures.
+    images: &'a mut Assets<Image>,
+
+    /// Material assets receiving cutscene filter materials.
+    filter_materials: &'a mut Assets<CutsceneFilterMaterial>,
+
+    /// Physical display height in pixels.
+    display_height: u32,
+}
+
+/// Loaded font handles shared by viewer overlay spawn functions.
+struct ViewerFonts {
+    /// English primary font handle.
+    english_primary: Handle<Font>,
+
+    /// Other-language primary font handle.
+    other_language_primary: Handle<Font>,
+
+    /// Secondary overlay font handle.
+    secondary: Handle<Font>,
+}
+
+/// Loads viewer fonts and spawns gameplay, cutscene, status and pause overlays.
+fn spawn_viewer_overlays(
+    commands: &mut Commands,
+    camera: Entity,
+    context: &mut ViewerOverlayContext<'_>,
+) {
+    let fonts = ViewerFonts {
+        english_primary: context.asset_server.load::<Font>(HUD_ALEXANDRIA_FONT_ASSET),
+        other_language_primary: context.asset_server.load::<Font>(HUD_KELLY_SLAB_FONT_ASSET),
+        secondary: context.asset_server.load::<Font>(HUD_ARIMO_FONT_ASSET),
+    };
+
+    spawn_viewer_effect_overlays(commands, camera, context, &fonts);
+    spawn_viewer_text_overlays(commands, camera, context.state, &fonts);
+}
+
+/// Spawns gameplay, cutscene and status overlays around the viewer camera.
+fn spawn_viewer_effect_overlays(
+    commands: &mut Commands,
+    camera: Entity,
+    context: &mut ViewerOverlayContext<'_>,
+    fonts: &ViewerFonts,
+) {
     let gameplay_font = FontSource::list([
-        FontSource::Handle(english_primary.clone()),
-        FontSource::Handle(other_language_primary.clone()),
-        FontSource::Handle(secondary.clone()),
+        FontSource::Handle(fonts.english_primary.clone()),
+        FontSource::Handle(fonts.other_language_primary.clone()),
+        FontSource::Handle(fonts.secondary.clone()),
     ]);
-    let overlay_font = FontSource::Handle(secondary.clone());
+    let overlay_font = FontSource::Handle(fonts.secondary.clone());
 
     crate::gameplay_hud::spawn_gameplay_hud(
-        &mut commands,
+        commands,
         camera,
-        &scene,
-        &mut images,
+        context.scene,
+        context.images,
         gameplay_font.clone(),
     );
     crate::cutscene_overlay::spawn_cutscene_overlay(
-        &mut commands,
+        commands,
         camera,
-        &mut filter_materials,
-        &mut images,
-        display_height,
+        context.filter_materials,
+        context.images,
+        context.display_height,
         overlay_font,
     );
-    crate::status_hud::spawn_status_hud(&mut commands, camera, &scene, &mut images, gameplay_font);
-    crate::pause_ui::spawn_pause_menu(
-        &mut commands,
+    crate::status_hud::spawn_status_hud(
+        commands,
         camera,
-        english_primary.clone(),
-        secondary.clone(),
+        context.scene,
+        context.images,
+        gameplay_font,
+    );
+}
+
+/// Spawns the pause menu and debug HUD using the loaded viewer font handles.
+fn spawn_viewer_text_overlays(
+    commands: &mut Commands,
+    camera: Entity,
+    state: &ViewerState,
+    fonts: &ViewerFonts,
+) {
+    crate::pause_ui::spawn_pause_menu(
+        commands,
+        camera,
+        fonts.english_primary.clone(),
+        fonts.secondary.clone(),
     );
     spawn_hud(
-        &mut commands,
+        commands,
         camera,
-        &state,
-        english_primary,
-        other_language_primary,
-        secondary,
+        state,
+        fonts.english_primary.clone(),
+        fonts.other_language_primary.clone(),
+        fonts.secondary.clone(),
     );
-    crate::cursor::install_system_cursor(&mut commands, window_entity, &scene, &mut images);
 }
 
 /// Spawns the host-owned perspective camera with the legacy render setup.

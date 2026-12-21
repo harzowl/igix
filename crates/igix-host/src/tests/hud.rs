@@ -10,7 +10,11 @@ use crate::tests::fixture;
 use crate::timing::FrameTiming;
 
 fn hud_for_fixture(world: &WorldScene, render: &RenderSceneData) -> HudModel {
-    HudModel::new("location0/level1", &world.stats, &render.stats())
+    HudModel::new(
+        "location0/level1",
+        &world.presentation.stats,
+        &render.stats(),
+    )
 }
 
 fn frame(captured: bool) -> HudFrame {
@@ -35,6 +39,30 @@ fn hud_formats_load_counts_camera_timing_status_and_hints() {
     let model = hud_for_fixture(&world, &render);
     let text = model.format(&frame(false));
 
+    assert_fixture_hud_rows(&text);
+
+    let captured = model.format(&frame(true));
+
+    assert!(
+        captured.contains("Hint: Mouse captured - Esc releases"),
+        "{captured}"
+    );
+
+    let clean_model = HudModel::new(
+        "location0/level1",
+        &igix_world::WorldStats::default(),
+        &render.stats(),
+    );
+    let clean = clean_model.format(&frame(false));
+
+    assert!(
+        clean.contains("Status: warnings 0 | errors 0 | latest: none"),
+        "{clean}"
+    );
+}
+
+/// Asserts the uncaptured fixture HUD contains each expected load, camera and status row.
+fn assert_fixture_hud_rows(text: &str) {
     assert!(text.contains("Mission: location0/level1"), "{text}");
     assert!(
         text.contains(
@@ -66,25 +94,6 @@ fn hud_formats_load_counts_camera_timing_status_and_hints() {
     assert!(
         text.contains("Hint: Click the focused window to capture the mouse"),
         "{text}"
-    );
-
-    let captured = model.format(&frame(true));
-
-    assert!(
-        captured.contains("Hint: Mouse captured - Esc releases"),
-        "{captured}"
-    );
-
-    let clean_model = HudModel::new(
-        "location0/level1",
-        &igix_world::WorldStats::default(),
-        &render.stats(),
-    );
-    let clean = clean_model.format(&frame(false));
-
-    assert!(
-        clean.contains("Status: warnings 0 | errors 0 | latest: none"),
-        "{clean}"
     );
 }
 

@@ -44,7 +44,7 @@ fn dynamic_links(app: &mut App) -> Vec<(Entity, usize)> {
 
     query
         .iter(app.world())
-        .map(|(entity, link)| (entity, link.placement_index))
+        .map(|(entity, link)| (entity, link.position.placement_index))
         .collect()
 }
 
@@ -56,7 +56,9 @@ fn train_transforms(
 ) -> Vec<(Entity, Transform)> {
     links
         .iter()
-        .filter(|(_, index)| world.placements[*index].kind == igix_world::PlacementKind::Train)
+        .filter(|(_, index)| {
+            world.geometry.placements[*index].kind == igix_world::PlacementKind::Train
+        })
         .filter_map(|(entity, _)| {
             app.world()
                 .get::<Transform>(*entity)
@@ -84,7 +86,7 @@ fn assert_character_selection(
 
     assert_eq!(
         selection.raw_task_index,
-        world.placements[placement_index].raw_task_index
+        world.geometry.placements[placement_index].raw_task_index
     );
 }
 
@@ -110,7 +112,7 @@ fn dynamic_scene_updates_character_vertices_and_train_transforms() {
         .iter()
         .find(|(_, index)| {
             matches!(
-                world.placements[*index].kind,
+                world.geometry.placements[*index].kind,
                 igix_world::PlacementKind::HumanSoldier
             )
         })
@@ -129,8 +131,27 @@ fn dynamic_scene_updates_character_vertices_and_train_transforms() {
         .advance_by(Duration::from_secs_f32(2.0));
     app.update();
 
-    let after_positions = mesh_positions(&app, character);
-    let after_normals = mesh_normals(&app, character);
+    assert_dynamic_scene_advanced(
+        &app,
+        character,
+        before_positions,
+        before_normals,
+        &trains,
+        links.len(),
+    );
+}
+
+/// Asserts skinned vertices and train transforms advanced after the dynamic update.
+fn assert_dynamic_scene_advanced(
+    app: &App,
+    character: Entity,
+    before_positions: Vec<[f32; 3]>,
+    before_normals: Vec<[f32; 4]>,
+    trains: &[(Entity, Transform)],
+    links_len: usize,
+) {
+    let after_positions = mesh_positions(app, character);
+    let after_normals = mesh_normals(app, character);
     let moved_trains = trains
         .iter()
         .filter(|(entity, before)| {
@@ -140,7 +161,7 @@ fn dynamic_scene_updates_character_vertices_and_train_transforms() {
         })
         .count();
 
-    assert!(links.len() > 50);
+    assert!(links_len > 50);
     assert!(!before_positions.is_empty());
     assert!(!before_normals.is_empty());
     assert_ne!(before_positions, after_positions);
@@ -151,7 +172,9 @@ fn dynamic_scene_updates_character_vertices_and_train_transforms() {
 
 /// Places the test camera at one dynamic placement so culling keeps it posed.
 fn pin_camera_to_placement(app: &mut App, world: &igix_world::WorldScene, placement_index: usize) {
-    let position = world.placements[placement_index].transform.translation;
+    let position = world.geometry.placements[placement_index]
+        .transform
+        .translation;
 
     app.world_mut()
         .resource_mut::<crate::systems::CameraTracking>()

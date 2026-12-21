@@ -2945,6 +2945,7 @@ name = "igix-test-support"
 version = "0.1.0"
 dependencies = [
  "bon",
+ "igix-core",
 ]
 
 [[package]]

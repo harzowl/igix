@@ -61,12 +61,12 @@ fn weapon_seed_config_override_and_tag_extras_apply() {
 
     run_calls(&mut runtime, "test/weapon.qvm", &[seed_call]).expect("seed");
 
-    let seed = runtime.state().weapon_seeds[0].clone();
+    let seed = runtime.state().core_state.weapon_seeds[0].clone();
 
-    assert_eq!(seed.weapon_id, 1);
-    assert_eq!(seed.damage_factor, 0.25);
-    assert_eq!(seed.rounds_per_minute, 400);
-    assert_eq!(seed.script_constant, "WEAPON_ID_GLOCK");
+    assert_eq!(seed.identity.weapon_id, 1);
+    assert_eq!(seed.identity.damage_factor, 0.25);
+    assert_eq!(seed.ballistics.rounds_per_minute, 400);
+    assert_eq!(seed.identity.script_constant, "WEAPON_ID_GLOCK");
     assert_eq!(seed.projectile_task_type.name(), Some("TASKTYPE_GUNSHOT"));
 
     run_calls(
@@ -76,7 +76,7 @@ fn weapon_seed_config_override_and_tag_extras_apply() {
     )
     .expect("config");
 
-    let configs = std::mem::take(&mut runtime.state_mut().weapon_config).records;
+    let configs = std::mem::take(&mut runtime.state_mut().core_state.weapon_config).records;
     let final_weapons = WeaponDefinition::apply_configs(
         std::slice::from_ref(&seed),
         configs,
@@ -85,16 +85,16 @@ fn weapon_seed_config_override_and_tag_extras_apply() {
     .expect("apply");
 
     assert_eq!(final_weapons.len(), 1);
-    assert_eq!(final_weapons[0].damage_factor, 0.2);
-    assert_eq!(final_weapons[0].extras.len(), 1);
+    assert_eq!(final_weapons[0].identity.damage_factor, 0.2);
+    assert_eq!(final_weapons[0].presentation.extras.len(), 1);
     assert_eq!(
-        final_weapons[0].extras[0],
+        final_weapons[0].presentation.extras[0],
         crate::definitions::WeaponExtra::Real {
             name: "Zoom - Min FOV (degrees)".to_owned(),
             value: 60.0,
         }
     );
-    assert_eq!(seed.damage_factor, 0.25);
+    assert_eq!(seed.identity.damage_factor, 0.25);
 }
 
 fn material_calls() -> Vec<ScriptCall> {
@@ -115,56 +115,9 @@ fn material_calls() -> Vec<ScriptCall> {
     ]
 }
 
-/// Asserts loaded material response, audio and impact-effect helpers.
-fn assert_material_resolution(material: &crate::definitions::MaterialDefinition) {
-    assert_eq!(
-        material.q_material.display_colour(),
-        igix_mission::ColorRgb {
-            red: 1.0,
-            green: 1.0,
-            blue: 1.0
-        }
-    );
-    assert_eq!(material.penetration_threshold(), 1.0);
-    assert!(material.penetrated_by(1.0));
-    assert!(!material.penetrated_by(0.5));
-    assert!((material.damage_response_scale() - 1.0 / 9.0).abs() < 1.0e-6);
-    assert_eq!(material.impact_sound(0).as_deref(), Some("impact_0"));
-    assert_eq!(material.impact_sound(1).as_deref(), Some("impact_1"));
-    assert_eq!(material.impact_sound(7).as_deref(), Some("impact_1"));
-    assert_eq!(material.footstep_sound(0).as_deref(), Some("step_0"));
-    assert_eq!(material.footstep_sound(5).as_deref(), Some("step_5"));
-    assert_eq!(material.footstep_sound(6).as_deref(), Some("step_3"));
-    assert_eq!(material.landing_sound().as_deref(), Some("land"));
-    assert_eq!(material.rain_sound().as_deref(), Some("rain"));
+mod materials;
 
-    let primary = material.impact_effect(false, 0);
-
-    assert_eq!(primary.material_index, 0);
-    assert_eq!(primary.material_name, "Concrete");
-    assert_eq!(
-        primary.colour,
-        igix_mission::ColorRgb {
-            red: 1.0,
-            green: 1.0,
-            blue: 1.0
-        }
-    );
-    assert_eq!(primary.decal_texture, "bullethole_concrete.tex");
-    assert_eq!(primary.secondary_texture, "dent_concrete.tex");
-    assert_eq!(primary.decal_scale, 0.05);
-    assert_eq!(primary.effect_resource, "1012_01_1");
-    assert_eq!(primary.impact_sound.as_deref(), Some("impact_0"));
-    assert!(!primary.passed_through);
-
-    let secondary = material.impact_effect(true, 1);
-
-    assert_eq!(secondary.decal_texture, "bullet2.tex");
-    assert_eq!(secondary.decal_scale, 0.06);
-    assert_eq!(secondary.effect_resource, "1013_01_1");
-    assert_eq!(secondary.impact_sound.as_deref(), Some("impact_1"));
-    assert!(secondary.passed_through);
-}
+use materials::assert_material_resolution;
 
 #[test]
 fn material_callbacks_project_q_and_game_values() {
@@ -172,7 +125,7 @@ fn material_callbacks_project_q_and_game_values() {
 
     run_calls(&mut runtime, "test/material.qvm", &material_calls()).expect("materials");
 
-    let materials = std::mem::take(&mut runtime.state_mut().materials)
+    let materials = std::mem::take(&mut runtime.state_mut().core_state.materials)
         .finish()
         .expect("materials");
 
@@ -180,8 +133,8 @@ fn material_callbacks_project_q_and_game_values() {
     assert_eq!(materials[0].index, 0);
     assert_eq!(materials[0].q_material.primary.scaled, 1.0);
     assert_eq!(materials[0].q_material.secondary.real, 2.0);
-    assert_eq!(materials[0].game_material.name, "Concrete");
-    assert_eq!(materials[0].game_material.impact_sounds[0], "impact_0");
+    assert_eq!(materials[0].game_material.spec.name, "Concrete");
+    assert_eq!(materials[0].game_material.spec.impact_sounds[0], "impact_0");
     assert_eq!(materials[0].game_material.primary_impact.decal_scale, 0.05);
     assert_material_resolution(&materials[0]);
 }
@@ -192,32 +145,34 @@ fn physics_effect_payload_reads_authored_missile_symbols_sprite_and_sound() {
         task_type: DataValue::Symbol {
             name: "TASKTYPE_MISSILE".to_owned(),
         },
-        variant: 1,
-        primary_tuning: 10.0,
-        secondary_tuning: 0.4,
-        tertiary_tuning: 5.0,
-        quaternary_tuning: 0.4,
-        name: "SAM".to_owned(),
-        description: "Missile".to_owned(),
-        model: "110_02_1".to_owned(),
-        bones: Vec::new(),
-        penultimate_tuning: 0.0,
-        final_tuning: 0.0,
-        payload: vec![
-            DataValue::Int { value: 4 },
-            DataValue::Symbol {
-                name: "MISSILE_SMOKE_NORMAL".to_owned(),
-            },
-            DataValue::Symbol {
-                name: "MISSILE_TYPE_MISSILE_DIRECT".to_owned(),
-            },
-            DataValue::Text {
-                value: "smoke2.spr".to_owned(),
-            },
-            DataValue::Text {
-                value: "radarwind_1".to_owned(),
-            },
-        ],
+        spec: crate::definitions::physics::PhysicsObjectSpec {
+            variant: 1,
+            primary_tuning: 10.0,
+            secondary_tuning: 0.4,
+            tertiary_tuning: 5.0,
+            quaternary_tuning: 0.4,
+            name: "SAM".to_owned(),
+            description: "Missile".to_owned(),
+            model: "110_02_1".to_owned(),
+            bones: Vec::new(),
+            penultimate_tuning: 0.0,
+            final_tuning: 0.0,
+            payload: vec![
+                DataValue::Int { value: 4 },
+                DataValue::Symbol {
+                    name: "MISSILE_SMOKE_NORMAL".to_owned(),
+                },
+                DataValue::Symbol {
+                    name: "MISSILE_TYPE_MISSILE_DIRECT".to_owned(),
+                },
+                DataValue::Text {
+                    value: "smoke2.spr".to_owned(),
+                },
+                DataValue::Text {
+                    value: "radarwind_1".to_owned(),
+                },
+            ],
+        },
     };
 
     assert_eq!(
@@ -339,7 +294,7 @@ fn player_definition_resolves_symbols_and_limits() {
     run_calls(&mut runtime, "humanplayer/humanplayer.qvm", &player_calls())
         .expect("player definition");
 
-    let player = std::mem::take(&mut runtime.state_mut().player)
+    let player = std::mem::take(&mut runtime.state_mut().core_state.player)
         .finish()
         .expect("player definition");
 

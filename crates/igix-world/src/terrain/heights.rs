@@ -115,14 +115,14 @@ mod tests {
             level,
             bitmap_id: 0,
             grid_count: 32,
+            grid_scale: 1.0 / 8192.0,
+            normal_smooth: 0,
+            blur_smooth: 0,
             origin_raw: RawPosition {
                 x: origin_x,
                 y: origin_y,
                 z: 0.0,
             },
-            grid_scale: 1.0 / 8192.0,
-            normal_smooth: 0,
-            blur_smooth: 0,
         }
     }
 

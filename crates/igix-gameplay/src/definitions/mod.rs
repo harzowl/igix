@@ -2,24 +2,24 @@
 
 pub(crate) mod ai_config;
 pub(crate) mod ammo;
-mod anim_trigger;
+pub(crate) mod anim_trigger;
 pub(crate) mod material;
 pub(crate) mod physics;
 pub(crate) mod player;
-mod player_motion;
-mod player_motion_clips;
+pub(crate) mod player_motion;
+pub(crate) mod player_motion_clips;
 pub(crate) mod profile;
-mod reader;
-mod script;
+pub(crate) mod reader;
+pub(crate) mod script;
 pub(crate) mod sound;
-mod sound_playback;
-mod sound_types;
-mod state;
-mod subtitle;
-mod types;
+pub(crate) mod sound_playback;
+pub(crate) mod sound_types;
+pub(crate) mod state;
+pub(crate) mod subtitle;
+pub(crate) mod types;
 pub(crate) mod weapon;
 pub(crate) mod weapon_core;
-mod weapon_model;
+pub mod weapon_model;
 
 use igix_assets::{AssetErrorKind, DataRoot};
 use igix_qvm::{ScriptRuntime, Value};
@@ -118,9 +118,13 @@ impl GameplayDefinitions {
             return None;
         }
 
-        self.weapons
-            .iter()
-            .find(|weapon| weapon.script_constant.trim().eq_ignore_ascii_case(constant))
+        self.weapons.iter().find(|weapon| {
+            weapon
+                .identity
+                .script_constant
+                .trim()
+                .eq_ignore_ascii_case(constant)
+        })
     }
 
     /// Finds one loaded ammunition record by authored script constant.
@@ -158,7 +162,7 @@ impl GameplayDefinitions {
 
         self.materials
             .iter()
-            .find(|material| material.game_material.name.eq_ignore_ascii_case(name))
+            .find(|material| material.game_material.spec.name.eq_ignore_ascii_case(name))
     }
 }
 
@@ -264,7 +268,7 @@ pub fn load_sound_definitions(
 
     runtime.run_definition_script(root, logical_path)?;
 
-    std::mem::take(&mut runtime.state_mut().sounds).finish()
+    std::mem::take(&mut runtime.state_mut().core_state.sounds).finish()
 }
 
 /// Loads optional mission sound definitions when `sounds/sounds.qvm` exists.
@@ -302,7 +306,7 @@ fn load_weapon_seeds(
         runtime.run_definition_script(root, &logical)?;
     }
 
-    let seeds = std::mem::take(&mut runtime.state_mut().weapon_seeds);
+    let seeds = std::mem::take(&mut runtime.state_mut().core_state.weapon_seeds);
 
     if seeds.is_empty() {
         return Err(GameplayError::without_offset(
@@ -328,7 +332,7 @@ fn load_ammo(
         runtime.run_definition_script(root, &logical)?;
     }
 
-    let ammo = std::mem::take(&mut runtime.state_mut().ammo);
+    let ammo = std::mem::take(&mut runtime.state_mut().core_state.ammo);
 
     if ammo.is_empty() {
         return Err(GameplayError::without_offset(
@@ -348,7 +352,7 @@ fn load_player(
 ) -> Result<PlayerDefinition, GameplayError> {
     runtime.run_definition_script(root, "humanplayer/humanplayer.qvm")?;
 
-    std::mem::take(&mut runtime.state_mut().player).finish()
+    std::mem::take(&mut runtime.state_mut().core_state.player).finish()
 }
 
 /// Loads surface materials from `material/material.qvm`.
@@ -358,7 +362,7 @@ fn load_materials(
 ) -> Result<Vec<MaterialDefinition>, GameplayError> {
     runtime.run_definition_script(root, "material/material.qvm")?;
 
-    std::mem::take(&mut runtime.state_mut().materials).finish()
+    std::mem::take(&mut runtime.state_mut().core_state.materials).finish()
 }
 
 /// Loads final weapon configuration tasks from `weapons/weaponconfig.qvm`.
@@ -368,7 +372,7 @@ fn load_weapon_config(
 ) -> Result<Vec<weapon::WeaponConfigRecord>, GameplayError> {
     runtime.run_definition_script(root, "weapons/weaponconfig.qvm")?;
 
-    Ok(std::mem::take(&mut runtime.state_mut().weapon_config).records)
+    Ok(std::mem::take(&mut runtime.state_mut().core_state.weapon_config).records)
 }
 
 /// Loads player profiles from one configuration QVM script.
@@ -377,6 +381,6 @@ pub fn load_player_profiles(
     logical_path: &str,
 ) -> Result<PlayerProfileCatalog, GameplayError> {
     script::load_definition_file(root, logical_path, |state| {
-        std::mem::take(&mut state.profiles)
+        std::mem::take(&mut state.core_state.profiles)
     })
 }

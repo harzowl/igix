@@ -27,7 +27,7 @@ impl MissionFlowRuntime {
     /// Returns the global mission tick derived from elapsed time.
     #[must_use]
     pub fn tick(&self) -> u64 {
-        self.tick
+        self.execution.tick
     }
 
     /// Sets one external script symbol such as player health or a key flag.
@@ -59,7 +59,8 @@ impl MissionFlowRuntime {
     /// Returns raw task indices whose ancestor `ConditionalContainer` is disabled.
     #[must_use]
     pub fn container_hidden_raw_tasks(&self) -> Vec<usize> {
-        self.container_members
+        self.subsystems
+            .container_members
             .iter()
             .filter(|member| {
                 member
@@ -75,13 +76,14 @@ impl MissionFlowRuntime {
     #[must_use]
     pub fn raw_task_container_enabled(&self, raw_task_index: usize) -> bool {
         let Ok(index) = self
+            .subsystems
             .container_members
             .binary_search_by_key(&raw_task_index, |member| member.raw_task_index)
         else {
             return true;
         };
 
-        self.container_members[index]
+        self.subsystems.container_members[index]
             .container_tasks
             .iter()
             .all(|task| self.task_flag(*task, "isRun"))

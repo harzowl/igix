@@ -120,9 +120,6 @@ pub(crate) struct CloudMaterial {
     #[sampler(2)]
     texture: Handle<Image>,
 
-    /// Explicit legacy cloud alpha-blend draw state.
-    state: MaterialDrawState,
-
     /// Wrapped horizontal scroll offset in UV space.
     scroll_u: f32,
 
@@ -134,6 +131,9 @@ pub(crate) struct CloudMaterial {
 
     /// Vertical scroll speed from the `FlatSkyLayer` task.
     y_speed: f32,
+
+    /// Explicit legacy cloud alpha-blend draw state.
+    state: MaterialDrawState,
 }
 
 impl CloudMaterial {
@@ -148,11 +148,11 @@ impl CloudMaterial {
         Self {
             uniform,
             texture,
-            state,
             scroll_u: 0.0,
             scroll_v: 0.0,
             x_speed,
             y_speed,
+            state,
         }
     }
 
@@ -211,9 +211,9 @@ impl_legacy_material!(
 
 /// Computes static cloud ray-plane scales for one sky scene.
 pub(crate) fn cloud_sky_params(sky: &SkyScene) -> Vec4 {
-    let level_scale = sky.z_position * RAW_UNITS_PER_METRE;
-    let grid_scale = sky.distance * RAW_UNITS_PER_METRE;
-    let near_factor = sky.fog_amount.clamp(0.0, 1.0);
+    let level_scale = sky.dome_environment.z_position * RAW_UNITS_PER_METRE;
+    let grid_scale = sky.dome_environment.distance * RAW_UNITS_PER_METRE;
+    let near_factor = sky.dome_environment.fog_amount.clamp(0.0, 1.0);
     let near_distance = grid_scale - (grid_scale - NEAR_CLIP_RAW_UNITS) * near_factor;
 
     crate::vectors::vec4_xyz(level_scale, grid_scale, near_distance)

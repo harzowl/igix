@@ -1,70 +1,27 @@
 //! Typed static model-object and spline task projections.
 
-mod explodable;
-mod models;
-mod models_tasks;
-mod motion;
-mod motion_types;
-mod placement;
+pub(crate) mod explodable;
+pub(crate) mod models;
+pub(crate) mod models_tasks;
+pub(crate) mod motion;
+pub(crate) mod motion_types;
+pub(crate) mod placement;
 
 use igix_mission_derive::TaskExtractor;
 
 use crate::value::{ObjectPosition, OrientationAngles, TaskHeader};
 
-pub use models::{CharacterRig, StaticModelKind, StaticModelRecord, TrainRecord};
+mod fence_wire;
+
+pub use fence_wire::{FenceRecord, WireRecord};
+pub use models::{CharacterRig, StaticModelKind, StaticModelRecord, TrainParameters, TrainRecord};
 pub use motion::{
     MotionAxes, RotatingObjectMotion, StaticModelMotion, TurretMotion, VehicleMotion,
 };
 
-/// Typed `Fence` static task projection.
-#[derive(Debug, Clone, PartialEq, TaskExtractor)]
-#[task(types = [Fence], store = fences)]
-pub struct FenceRecord {
-    /// Raw task metadata for `FenceRecord`.
-    #[task(header)]
-    pub header: TaskHeader,
-
-    /// Raw placement position for `FenceRecord`.
-    #[task(field = "Position")]
-    pub position: ObjectPosition,
-
-    /// Raw rotation angle around the vertical axis for `FenceRecord`.
-    #[task(field = "Gamma", ty = Angle)]
-    pub gamma: f32,
-
-    /// Fence model stem for `FenceRecord`.
-    #[task(field = "Model", ty = String16)]
-    pub model: String,
-
-    /// Electric fence expression for `FenceRecord`.
-    #[task(field = "Electric Expression", ty = VarString)]
-    pub electric_expression: String,
-}
-
-/// Typed linear `Wire` task projection.
-#[derive(Debug, Clone, PartialEq, TaskExtractor)]
-#[task(types = [Wire], store = wires)]
-pub struct WireRecord {
-    /// Raw task metadata for `WireRecord`.
-    #[task(header)]
-    pub header: TaskHeader,
-
-    /// First raw endpoint for `WireRecord`.
-    #[task(field = "Start position")]
-    pub start: ObjectPosition,
-
-    /// Second raw endpoint for `WireRecord`.
-    #[task(field = "Stop position")]
-    pub stop: ObjectPosition,
-
-    /// Wire model stem for `WireRecord`.
-    #[task(field = "Model", ty = String16)]
-    pub model: String,
-}
-
 /// Typed `Switch` static task projection.
 #[derive(Debug, Clone, PartialEq, TaskExtractor)]
-#[task(types = [Switch], store = switches)]
+#[task(types = [Switch], store = static_objects::switches)]
 pub struct SwitchRecord {
     /// Raw task metadata for `SwitchRecord`.
     #[task(header)]
@@ -87,23 +44,23 @@ pub struct SwitchRecord {
     pub initial_on: bool,
 
     /// Model for the unpressed on state for `SwitchRecord`.
-    #[task(field = "On model", ty = String16)]
+    #[task(field = "On model", ty = StringShort)]
     pub on_model: String,
 
     /// Model swapped in while the switch is on and pressed for `SwitchRecord`.
-    #[task(field = "On pressed model", ty = String16)]
+    #[task(field = "On pressed model", ty = StringShort)]
     pub on_pressed_model: String,
 
     /// Model shown while the switch is off and released for `SwitchRecord`.
-    #[task(field = "Off model", ty = String16)]
+    #[task(field = "Off model", ty = StringShort)]
     pub off_model: String,
 
     /// Model swapped in while the switch is off and pressed for `SwitchRecord`.
-    #[task(field = "Off pressed model", ty = String16)]
+    #[task(field = "Off pressed model", ty = StringShort)]
     pub off_pressed_model: String,
 
     /// Model swapped in after the switch is destroyed for `SwitchRecord`.
-    #[task(field = "Destroyed model", ty = String16)]
+    #[task(field = "Destroyed model", ty = StringShort)]
     pub destroyed_model: String,
 
     /// Whether the switch can be destroyed for `SwitchRecord`.
@@ -133,9 +90,69 @@ impl SwitchRecord {
     }
 }
 
+/// Terminal model, destruction and explosion configuration fields.
+#[derive(Debug, Clone, PartialEq, igix_mission_derive::TaskFragment)]
+pub struct TerminalBody {
+    /// Initial terminal model stem for `TerminalRecord`.
+    #[task(field = "Model", ty = StringShort)]
+    pub model: String,
+
+    /// Destroyed terminal model stem for `TerminalRecord`.
+    #[task(field = "Destroyed model", ty = StringShort)]
+    pub destroyed_model: String,
+
+    /// Damage scale field for `TerminalRecord`.
+    #[task(field = "Damage scale", ty = RealSingle, skip)]
+    _damage_scale: (),
+
+    /// Explosion radius field for `TerminalRecord`.
+    #[task(field = "Explosion radius", ty = RealSingle, skip)]
+    _explosion_radius: (),
+
+    /// Explosion falloff radius field for `TerminalRecord`.
+    #[task(field = "Explosion falloff radius", ty = RealSingle, skip)]
+    _explosion_falloff_radius: (),
+
+    /// Explosion damage scale field for `TerminalRecord`.
+    #[task(field = "Explosion damage scale", ty = RealSingle, skip)]
+    _explosion_damage_scale: (),
+
+    /// Explosion delay field for `TerminalRecord`.
+    #[task(field = "Explosion delay", ty = RealSingle, skip)]
+    _explosion_delay: (),
+
+    /// Explosion fragments field for `TerminalRecord`.
+    #[task(field = "Explosion fragments", ty = IntWord, skip)]
+    _explosion_fragments: (),
+
+    /// Explosion fireballs field for `TerminalRecord`.
+    #[task(field = "Explosion fireballs", ty = IntWord, skip)]
+    _explosion_fireballs: (),
+
+    /// Explosion expression field for `TerminalRecord`.
+    #[task(field = "Explosion expression", ty = VarString, skip)]
+    _explosion_expression: (),
+
+    /// Explosion sound field for `TerminalRecord`.
+    #[task(field = "Explosion sound", ty = StringShort, skip)]
+    _explosion_sound: (),
+
+    /// On-expression field for `TerminalRecord`.
+    #[task(field = "On Expression", ty = VarString, skip)]
+    _on_expression: (),
+}
+
+/// Terminal hack timing field.
+#[derive(Debug, Clone, PartialEq, igix_mission_derive::TaskFragment)]
+pub struct TerminalHack {
+    /// Hack-time field for `TerminalRecord`.
+    #[task(field = "Hack Time (s)", ty = RealSingle, skip)]
+    _hack_time: (),
+}
+
 /// Typed `Terminal` static task projection.
 #[derive(Debug, Clone, PartialEq, TaskExtractor)]
-#[task(types = [Terminal], store = terminals)]
+#[task(types = [Terminal], store = static_objects::terminals)]
 pub struct TerminalRecord {
     /// Raw task metadata for `TerminalRecord`.
     #[task(header)]
@@ -149,81 +166,24 @@ pub struct TerminalRecord {
     #[task(field = "Orientation")]
     pub orientation: OrientationAngles,
 
-    /// Initial terminal model stem for `TerminalRecord`.
-    #[task(field = "Model", ty = String16)]
-    pub model: String,
+    /// Terminal model, destruction and explosion configuration fields.
+    #[task(component)]
+    pub body: TerminalBody,
 
-    /// Destroyed terminal model stem for `TerminalRecord`.
-    #[task(field = "Destroyed model", ty = String16)]
-    pub destroyed_model: String,
-
-    /// Damage scale field for `TerminalRecord`.
-    #[task(field = "Damage scale", ty = Real32, skip)]
-    _damage_scale: (),
-
-    /// Explosion radius field for `TerminalRecord`.
-    #[task(field = "Explosion radius", ty = Real32, skip)]
-    _explosion_radius: (),
-
-    /// Explosion falloff radius field for `TerminalRecord`.
-    #[task(field = "Explosion falloff radius", ty = Real32, skip)]
-    _explosion_falloff_radius: (),
-
-    /// Explosion damage scale field for `TerminalRecord`.
-    #[task(field = "Explosion damage scale", ty = Real32, skip)]
-    _explosion_damage_scale: (),
-
-    /// Explosion delay field for `TerminalRecord`.
-    #[task(field = "Explosion delay", ty = Real32, skip)]
-    _explosion_delay: (),
-
-    /// Explosion fragments field for `TerminalRecord`.
-    #[task(field = "Explosion fragments", ty = Int32, skip)]
-    _explosion_fragments: (),
-
-    /// Explosion fireballs field for `TerminalRecord`.
-    #[task(field = "Explosion fireballs", ty = Int32, skip)]
-    _explosion_fireballs: (),
-
-    /// Explosion expression field for `TerminalRecord`.
-    #[task(field = "Explosion expression", ty = VarString, skip)]
-    _explosion_expression: (),
-
-    /// Explosion sound field for `TerminalRecord`.
-    #[task(field = "Explosion sound", ty = String16, skip)]
-    _explosion_sound: (),
-
-    /// On-expression field for `TerminalRecord`.
-    #[task(field = "On Expression", ty = VarString, skip)]
-    _on_expression: (),
-
-    /// Hack-time field for `TerminalRecord`.
-    #[task(field = "Hack Time (s)", ty = Real32, skip)]
-    _hack_time: (),
+    /// Terminal hack timing field.
+    #[task(component)]
+    hack: TerminalHack,
 }
 
-/// Typed `ExplodeObject` static task projection.
-#[derive(Debug, Clone, PartialEq, TaskExtractor)]
-#[task(types = [ExplodeObject], store = explode_objects)]
-pub struct ExplodeObjectRecord {
-    /// Raw task metadata for `ExplodeObjectRecord`.
-    #[task(header)]
-    pub header: TaskHeader,
-
-    /// Raw placement position for `ExplodeObjectRecord`.
-    #[task(field = "Position")]
-    pub position: ObjectPosition,
-
-    /// Raw placement orientation angles for `ExplodeObjectRecord`.
-    #[task(field = "Orientation")]
-    pub orientation: OrientationAngles,
-
+/// Explodable object model, destruction and blast configuration fields.
+#[derive(Debug, Clone, PartialEq, igix_mission_derive::TaskFragment)]
+pub struct ExplodeObjectConfig {
     /// Initial object model stem for `ExplodeObjectRecord`.
-    #[task(field = "Model", ty = String16)]
+    #[task(field = "Model", ty = StringShort)]
     pub model: String,
 
     /// Destroyed object model stem for `ExplodeObjectRecord`.
-    #[task(field = "Destroyed model", ty = String16)]
+    #[task(field = "Destroyed model", ty = StringShort)]
     pub destroyed_model: String,
 
     /// Damage scale authored for the explodable object.
@@ -259,28 +219,40 @@ pub struct ExplodeObjectRecord {
     pub explosion_expression: String,
 
     /// Explosion sound definition/sample name.
-    #[task(field = "Explosion sound", ty = String16)]
+    #[task(field = "Explosion sound", ty = StringShort)]
     pub explosion_sound: String,
 }
 
-/// Typed `SCamera` static task projection.
+/// Typed `ExplodeObject` static task projection.
 #[derive(Debug, Clone, PartialEq, TaskExtractor)]
-#[task(types = [SecurityCamera], store = security_cameras)]
-pub struct SecurityCameraRecord {
-    /// Raw task metadata for `SecurityCameraRecord`.
+#[task(types = [ExplodeObject], store = static_objects::explode_objects)]
+pub struct ExplodeObjectRecord {
+    /// Raw task metadata for `ExplodeObjectRecord`.
     #[task(header)]
     pub header: TaskHeader,
 
-    /// Raw anchor position of the camera holder for `SecurityCameraRecord`.
-    #[task(field = "Holder Position")]
-    pub holder_position: ObjectPosition,
+    /// Raw placement position for `ExplodeObjectRecord`.
+    #[task(field = "Position")]
+    pub position: ObjectPosition,
 
+    /// Raw placement orientation angles for `ExplodeObjectRecord`.
+    #[task(field = "Orientation")]
+    pub orientation: OrientationAngles,
+
+    /// Explodable object model, destruction and blast configuration fields.
+    #[task(component)]
+    pub destruction: ExplodeObjectConfig,
+}
+
+/// Security camera holder, model, rotation and view-cone authored fields.
+#[derive(Debug, Clone, PartialEq, igix_mission_derive::TaskFragment)]
+pub struct SecurityCameraBody {
     /// Raw holder gamma angle for `SecurityCameraRecord`.
     #[task(field = "Holder Gamma", ty = Angle)]
     pub holder_gamma: f32,
 
     /// Holder model stem for `SecurityCameraRecord`.
-    #[task(field = "Holder Model", ty = String16)]
+    #[task(field = "Holder Model", ty = StringShort)]
     pub holder_model: String,
 
     /// Raw camera alpha angle for `SecurityCameraRecord`.
@@ -292,39 +264,43 @@ pub struct SecurityCameraRecord {
     pub camera_gamma: f32,
 
     /// Camera model stem for `SecurityCameraRecord`.
-    #[task(field = "Camera Model", ty = String16)]
+    #[task(field = "Camera Model", ty = StringShort)]
     pub camera_model: String,
 
     /// Camera destroyed model stem for `SecurityCameraRecord`.
-    #[task(field = "Camera Destroyed Model", ty = String16, skip)]
+    #[task(field = "Camera Destroyed Model", ty = StringShort, skip)]
     _camera_destroyed_model: (),
 
     /// Right rotation limit for `SecurityCameraRecord`.
-    #[task(field = "Rotate Gamma Right (d)", ty = Int16, skip)]
+    #[task(field = "Rotate Gamma Right (d)", ty = IntHalfword, skip)]
     _rotate_right: (),
 
     /// Left rotation limit for `SecurityCameraRecord`.
-    #[task(field = "Rotate Gamma Left (d)", ty = Int16, skip)]
+    #[task(field = "Rotate Gamma Left (d)", ty = IntHalfword, skip)]
     _rotate_left: (),
 
     /// Rotation speed for `SecurityCameraRecord`.
-    #[task(field = "Rotate Gamma Speed (d/s)", ty = Int16, skip)]
+    #[task(field = "Rotate Gamma Speed (d/s)", ty = IntHalfword, skip)]
     _rotate_speed: (),
 
     /// Gamma delay in seconds for `SecurityCameraRecord`.
-    #[task(field = "Gamma Delay (s)", ty = Real32, skip)]
+    #[task(field = "Gamma Delay (s)", ty = RealSingle, skip)]
     _gamma_delay: (),
 
     /// View-cone alpha for `SecurityCameraRecord`.
-    #[task(field = "Viewcone Alpha (d)", ty = Int16, skip)]
+    #[task(field = "Viewcone Alpha (d)", ty = IntHalfword, skip)]
     _viewcone_alpha: (),
 
     /// View-cone gamma for `SecurityCameraRecord`.
-    #[task(field = "Viewcone Gamma (d)", ty = Int16, skip)]
+    #[task(field = "Viewcone Gamma (d)", ty = IntHalfword, skip)]
     _viewcone_gamma: (),
+}
 
+/// Security camera view-cone length and expression field.
+#[derive(Debug, Clone, PartialEq, igix_mission_derive::TaskFragment)]
+pub struct SecurityCameraViewcone {
     /// View-cone length in metres for `SecurityCameraRecord`.
-    #[task(field = "Viewcone length (m)", ty = Real32, skip)]
+    #[task(field = "Viewcone length (m)", ty = RealSingle, skip)]
     _viewcone_length: (),
 
     /// On-expression field for `SecurityCameraRecord`.
@@ -332,9 +308,30 @@ pub struct SecurityCameraRecord {
     _on_expression: (),
 }
 
+/// Typed `SCamera` static task projection.
+#[derive(Debug, Clone, PartialEq, TaskExtractor)]
+#[task(types = [SecurityCamera], store = effects::security_cameras)]
+pub struct SecurityCameraRecord {
+    /// Raw task metadata for `SecurityCameraRecord`.
+    #[task(header)]
+    pub header: TaskHeader,
+
+    /// Raw anchor position of the camera holder for `SecurityCameraRecord`.
+    #[task(field = "Holder Position")]
+    pub holder_position: ObjectPosition,
+
+    /// Security camera holder, model, rotation and view-cone authored fields.
+    #[task(component)]
+    pub camera_body: SecurityCameraBody,
+
+    /// Security camera view-cone length and expression field.
+    #[task(component)]
+    viewcone: SecurityCameraViewcone,
+}
+
 /// Typed `SplineObj` task projection.
 #[derive(Debug, Clone, PartialEq, TaskExtractor)]
-#[task(types = [SplineObj], store = spline_objects)]
+#[task(types = [SplineObj], store = effects::spline_objects)]
 pub struct SplineObjRecord {
     /// Raw task metadata for `SplineObjRecord`.
     #[task(header)]
@@ -365,7 +362,7 @@ pub struct SplineObjRecord {
     pub collision_lod: i32,
 
     /// Owner position anchor for `SplineObjRecord`.
-    #[task(field = "Position", ty = Real32x3)]
+    #[task(field = "Position", ty = RealSingleTriple)]
     pub position: ObjectPosition,
 
     /// Owner gamma angle for `SplineObjRecord`.
@@ -383,7 +380,7 @@ pub struct SplineObjRecord {
 
 /// Typed `SplineObjWaypoint` task projection.
 #[derive(Debug, Clone, PartialEq, TaskExtractor)]
-#[task(types = [SplineObjWaypoint], store = spline_waypoints)]
+#[task(types = [SplineObjWaypoint], store = effects::spline_waypoints)]
 pub struct SplineObjWaypointRecord {
     /// Raw task metadata for `SplineObjWaypointRecord`.
     #[task(header)]
@@ -398,11 +395,11 @@ pub struct SplineObjWaypointRecord {
     pub position: ObjectPosition,
 
     /// Optional waypoint marker model stem for `SplineObjWaypointRecord`.
-    #[task(field = "Waypoint Model", ty = String16)]
+    #[task(field = "Waypoint Model", ty = StringShort)]
     pub waypoint_model: String,
 
     /// Segment model stem ending at this waypoint for `SplineObjWaypointRecord`.
-    #[task(field = "Segment Model", ty = String16)]
+    #[task(field = "Segment Model", ty = StringShort)]
     pub segment_model: String,
 
     /// Requested segment sample count for `SplineObjWaypointRecord`.

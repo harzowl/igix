@@ -15,7 +15,7 @@ fn assert_material_and_missile_payload(definitions: &GameplayDefinitions) {
 
     assert_eq!(concrete.index, 11);
     assert_eq!(concrete.penetration_threshold(), 5.0);
-    assert_eq!(concrete.game_material.footstep_sounds.len(), 6);
+    assert_eq!(concrete.game_material.spec.footstep_sounds.len(), 6);
     assert_eq!(concrete.landing_sound().as_deref(), Some("land_ground_3"));
     assert_eq!(concrete.rain_sound().as_deref(), Some("rain_2"));
     assert_eq!(
@@ -31,7 +31,7 @@ fn assert_material_and_missile_payload(definitions: &GameplayDefinitions) {
     let missile = definitions
         .physics_objects
         .iter()
-        .find(|physics| physics.model == "110_02_1")
+        .find(|physics| physics.spec.model == "110_02_1")
         .expect("RPG physics definition");
     let payload = missile.effect_payload();
 
@@ -66,14 +66,17 @@ fn all_location_missions_load_authored_effect_tasks_and_material_data() {
             .expect("load mission");
         let mut flow = MissionFlowRuntime::load(&mission).expect("load flow");
 
-        smoke += mission.smoke_effects.len();
-        rain += mission.rain_effects.len();
-        mines += mission.mine_fields.len();
-        explode_objects += mission.explode_objects.len();
+        smoke += mission.effect_state.smoke_effects.len();
+        rain += mission.effect_state.rain_effects.len();
+        mines += mission.effect_state.mine_fields.len();
+        explode_objects += mission.effect_state.explode_objects.len();
         flow.step().expect("step flow");
 
-        if !mission.rain_effects.is_empty() {
-            assert_eq!(flow.weather_states().len(), mission.rain_effects.len());
+        if !mission.effect_state.rain_effects.is_empty() {
+            assert_eq!(
+                flow.weather_states().len(),
+                mission.effect_state.rain_effects.len()
+            );
         }
 
         if level == 1 {

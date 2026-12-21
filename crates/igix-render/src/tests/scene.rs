@@ -5,30 +5,35 @@ use crate::scene::RenderSceneData;
 use crate::tests::approx;
 use crate::tests::fixture;
 
+/// Builds one render scene from a synthetic world fixture.
+fn build_scene(world: &igix_world::WorldScene) -> RenderSceneData {
+    RenderSceneData::from_world(world)
+}
+
 #[test]
 fn synthetic_scene_plan_matches_model_terrain_and_texture_counts() {
     let world = fixture::synthetic_scene();
-    let scene = RenderSceneData::from_world(&world);
+    let scene = build_scene(&world);
     let stats = scene.stats();
 
-    assert_eq!(stats.model_section_mesh_count, 1);
-    assert_eq!(stats.model_section_triangle_count, 4);
-    assert_eq!(stats.model_placement_count, 2);
-    assert_eq!(stats.model_section_entity_count, 1);
-    assert_eq!(stats.skipped_empty_section_count, 1);
-    assert_eq!(stats.terrain_draw_count, 3);
-    assert_eq!(stats.terrain_base_draw_count, 1);
-    assert_eq!(stats.terrain_additive_draw_count, 1);
-    assert_eq!(stats.terrain_lightmap_draw_count, 1);
-    assert_eq!(stats.terrain_draw_triangle_count, 2);
-    assert_eq!(stats.terrain_texture_count, 1);
-    assert_eq!(stats.lightmap_texture_count, 1);
-    assert_eq!(stats.sky_texture_count, 1);
-    assert_eq!(stats.sky_cloud_layer_count, 2);
-    assert_eq!(stats.texture_image_count, 6);
-    assert_eq!(stats.material_asset_count, 7);
-    assert_eq!(stats.warning_count, 0);
-    assert_eq!(stats.error_count, 0);
+    assert_eq!(stats.render_model.model_section_mesh_count, 1);
+    assert_eq!(stats.render_model.model_section_triangle_count, 4);
+    assert_eq!(stats.render_model.model_placement_count, 2);
+    assert_eq!(stats.render_model.model_section_entity_count, 1);
+    assert_eq!(stats.render_core.skipped_empty_section_count, 1);
+    assert_eq!(stats.render_terrain.terrain_draw_count, 3);
+    assert_eq!(stats.render_terrain.terrain_base_draw_count, 1);
+    assert_eq!(stats.render_terrain.terrain_additive_draw_count, 1);
+    assert_eq!(stats.render_terrain.terrain_lightmap_draw_count, 1);
+    assert_eq!(stats.render_terrain.terrain_draw_triangle_count, 2);
+    assert_eq!(stats.render_terrain.terrain_texture_count, 1);
+    assert_eq!(stats.render_core.lightmap_texture_count, 1);
+    assert_eq!(stats.render_sky.sky_texture_count, 1);
+    assert_eq!(stats.render_sky.sky_cloud_layer_count, 2);
+    assert_eq!(stats.render_core.texture_image_count, 6);
+    assert_eq!(stats.render_core.material_asset_count, 7);
+    assert_eq!(stats.render_core.warning_count, 0);
+    assert_eq!(stats.render_core.error_count, 0);
     assert_eq!(scene.clear_colour(), SceneColor::new(0.1, 0.2, 0.3));
 
     let spawn = scene.spawn_camera_transform();
@@ -74,29 +79,29 @@ fn synthetic_scene_plan_orders_model_terrain_and_cloud_images() {
 fn scene_without_cloud_layers_plans_fewer_materials_and_images() {
     let mut world = fixture::synthetic_scene();
 
-    world.sky.cloud_layers.clear();
-    world.sky.textures.clear();
+    world.presentation.sky.dome_environment.cloud_layers.clear();
+    world.presentation.sky.dome_environment.textures.clear();
 
     let scene = RenderSceneData::from_world(&world);
 
-    assert_eq!(scene.stats().sky_cloud_layer_count, 0);
-    assert_eq!(scene.stats().sky_texture_count, 0);
-    assert_eq!(scene.stats().texture_image_count, 5);
-    assert_eq!(scene.stats().material_asset_count, 5);
+    assert_eq!(scene.stats().render_sky.sky_cloud_layer_count, 0);
+    assert_eq!(scene.stats().render_sky.sky_texture_count, 0);
+    assert_eq!(scene.stats().render_core.texture_image_count, 5);
+    assert_eq!(scene.stats().render_core.material_asset_count, 5);
 }
 
 #[test]
 fn same_material_sections_merge_into_one_model_group() {
     let mut world = fixture::synthetic_scene();
-    let first = world.models[0].sections[0].clone();
+    let first = world.geometry.models[0].sections[0].clone();
 
-    world.models[0].sections[1] = first;
+    world.geometry.models[0].sections[1] = first;
 
-    let scene = RenderSceneData::from_world(&world);
+    let scene = build_scene(&world);
     let stats = scene.stats();
 
-    assert_eq!(stats.model_section_mesh_count, 1);
-    assert_eq!(stats.model_section_entity_count, 1);
+    assert_eq!(stats.render_model.model_section_mesh_count, 1);
+    assert_eq!(stats.render_model.model_section_entity_count, 1);
     assert_eq!(scene.plan.model_batches.len(), 1);
     assert_eq!(scene.assets.as_ref().expect("assets").model_meshes.len(), 1);
 
@@ -147,12 +152,12 @@ fn placement_lightmap_page_maps_to_a_distinct_shared_model_material() {
     assert_eq!(lightmapped, 1);
     assert_batch_lighting_states(&scene);
     assert_eq!(
-        scene.stats().texture_image_count,
-        baseline.stats().texture_image_count
+        scene.stats().render_core.texture_image_count,
+        baseline.stats().render_core.texture_image_count
     );
     assert_eq!(
-        scene.stats().material_asset_count,
-        baseline.stats().material_asset_count + 1
+        scene.stats().render_core.material_asset_count,
+        baseline.stats().render_core.material_asset_count + 1
     );
 
     let batch = scene
@@ -211,11 +216,11 @@ fn scene_with_neighbouring_model_textures() -> RenderSceneData {
         width: 2,
         height: 2,
         pixels: vec![Rgba8::opaque(255, 255, 255); 4],
-        sampler: TextureSampler::model(),
         has_alpha: false,
+        sampler: TextureSampler::model(),
     };
 
-    world.model_textures.push(neighbor);
+    world.geometry.model_textures.push(neighbor);
 
     RenderSceneData::from_world(&world)
 }
@@ -241,8 +246,8 @@ fn lit_model_batches_ignore_baked_terrain_fallback_colours() {
     let baseline = RenderSceneData::from_world(&world);
     let baked = vec![Rgba8::opaque(64, 96, 128); 6];
 
-    world.placements[0].baked_vertex_colours = Some(baked.clone());
-    world.placements[1].baked_vertex_colours = Some(baked);
+    world.geometry.placements[0].baked_vertex_colours = Some(baked.clone());
+    world.geometry.placements[1].baked_vertex_colours = Some(baked);
 
     let scene = RenderSceneData::from_world(&world);
     let batch = &scene.plan.model_batches[0];
@@ -255,8 +260,8 @@ fn lit_model_batches_ignore_baked_terrain_fallback_colours() {
 
     assert!(batch.state.lighting_enabled);
     assert_eq!(
-        scene.stats().material_asset_count,
-        baseline.stats().material_asset_count
+        scene.stats().render_core.material_asset_count,
+        baseline.stats().render_core.material_asset_count
     );
     assert!(colours.iter().all(|colour| {
         approx(colour[0], 1.0) && approx(colour[1], 1.0) && approx(colour[2], 1.0)
@@ -304,7 +309,7 @@ fn scene_provisional_markers_cover_renderer_subsystems_and_are_deterministic() {
             .all(|marker| !marker.note.is_empty())
     );
 
-    let dome = sky_dome_mesh(&world.sky);
+    let dome = sky_dome_mesh(&world.presentation.sky);
 
     assert_eq!(dome.count_vertices(), 282);
 }

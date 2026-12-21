@@ -2,9 +2,9 @@
 
 use crate::player::WorldVector;
 
-/// Authored explosion budget and presentation fields shared by explodable tasks.
+/// Shared explosion budget and presentation tuning fields.
 #[derive(Debug, Clone, PartialEq)]
-pub struct ExplosionSpec {
+pub struct ExplosionTuning {
     /// Owner/model damage threshold scale field.
     pub damage_scale: f32,
 
@@ -13,12 +13,6 @@ pub struct ExplosionSpec {
 
     /// Explosion falloff radius in metres.
     pub falloff_radius: f32,
-
-    /// Explosion damage multiplier applied to blast damage.
-    pub explosion_damage_scale: f32,
-
-    /// Delay before detonation in seconds.
-    pub delay_seconds: f32,
 
     /// Fragment budget.
     pub fragments: u32,
@@ -30,12 +24,22 @@ pub struct ExplosionSpec {
     pub sound_name: String,
 }
 
-/// One active weather overlay state resolved from a `RainEffect` task.
+/// Authored explosion budget and presentation fields shared by explodable tasks.
 #[derive(Debug, Clone, PartialEq)]
-pub struct WeatherState {
-    /// Owning `RainEffect` script task id.
-    pub task_id: i32,
+pub struct ExplosionSpec {
+    /// Shared explosion tuning fields.
+    pub tuning: ExplosionTuning,
 
+    /// Explosion damage multiplier applied to blast damage.
+    pub explosion_damage_scale: f32,
+
+    /// Delay before detonation in seconds.
+    pub delay_seconds: f32,
+}
+
+/// Shared weather overlay tuning and fade state for one rain/snow task.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WeatherOverlay {
     /// Whether the effect draws rain lines instead of snow quads.
     pub is_rain: bool,
 
@@ -55,6 +59,16 @@ pub struct WeatherState {
     pub active: bool,
 }
 
+/// One active weather overlay state resolved from a `RainEffect` task.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WeatherState {
+    /// Owning `RainEffect` script task id.
+    pub task_id: i32,
+
+    /// Shared weather tuning and fade state.
+    pub overlay: WeatherOverlay,
+}
+
 /// One effect event drained by the integrated gameplay session.
 #[derive(Debug, Clone, PartialEq)]
 pub enum MissionEffectEvent {
@@ -62,6 +76,12 @@ pub enum MissionEffectEvent {
     SmokeEmission {
         /// Owning `Smoke` task id.
         task_id: i32,
+
+        /// Number of particles emitted this tick.
+        particles: u32,
+
+        /// Current mission tick.
+        tick: u64,
 
         /// Render-local emitter position.
         position: WorldVector,
@@ -71,12 +91,6 @@ pub enum MissionEffectEvent {
 
         /// Complete authored emitter configuration.
         config: crate::systems::SmokeConfig,
-
-        /// Number of particles emitted this tick.
-        particles: u32,
-
-        /// Current mission tick.
-        tick: u64,
     },
 
     /// Trigger one authored explosion at a task position.
@@ -84,16 +98,16 @@ pub enum MissionEffectEvent {
         /// Owning explodable or mine-field task id.
         task_id: i32,
 
-        /// Render-local explosion position.
-        position: WorldVector,
-
-        /// Authored explosion fields.
-        spec: ExplosionSpec,
-
         /// Whether the explosion position snaps to ground.
         snap_to_ground: bool,
 
         /// Optional authored nearby task id from a `MineField` record.
         explode_close_to_task_id: Option<i32>,
+
+        /// Render-local explosion position.
+        position: WorldVector,
+
+        /// Authored explosion fields.
+        spec: ExplosionSpec,
     },
 }

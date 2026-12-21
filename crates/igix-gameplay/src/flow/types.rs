@@ -6,6 +6,10 @@ use crate::player::WorldVector;
 
 pub use super::types_effects::{ExplosionSpec, MissionEffectEvent, WeatherState};
 
+mod drives;
+
+pub use drives::{AnimTaskDrive, ConditionalSoundDrive, ConditionalSoundPlayback};
+
 /// Mission-level win/lose state produced by `LevelFlow`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MissionFlowOutcome {
@@ -158,62 +162,6 @@ pub struct FlowHudState {
     pub timers: Vec<FlowTimer>,
 }
 
-/// Current `AnimTask` parameter stream snapshot for a linked target task.
-#[derive(Debug, Clone, PartialEq)]
-pub struct AnimTaskDrive {
-    /// Script task id of the owning `AnimTask`.
-    pub anim_task_id: i32,
-
-    /// Linked target task id from the `TargetID` field.
-    pub target_task_id: i32,
-
-    /// Raw mission task index of the linked target, when resolved.
-    pub target_raw_task_index: Option<usize>,
-
-    /// Whether the task `Run` condition currently latches true.
-    pub running: bool,
-
-    /// Processed 30 Hz task tick count.
-    pub tick: i64,
-
-    /// Current 32-slot parameter block indexed by `AnimData` parameter code.
-    pub parameters: Vec<f32>,
-}
-
-/// Current `ConditionalSound` condition latch and sound playback state.
-#[derive(Debug, Clone, PartialEq)]
-pub struct ConditionalSoundDrive {
-    /// Script task id of the owning `ConditionalSound`.
-    pub sound_task_id: i32,
-
-    /// Loaded `SoundDef` definition or simple sample name.
-    pub sound_name: String,
-
-    /// Render-local authored emitter position.
-    pub position: WorldVector,
-
-    /// Whether the sound uses the simple streaming path.
-    pub simple: bool,
-
-    /// Whether the condition latches playback only once.
-    pub one_shot: bool,
-
-    /// Whether the position is relative to the microphone.
-    pub relative_to_microphone: bool,
-
-    /// Current evaluated condition state (`isRun`).
-    pub running: bool,
-
-    /// Whether playback has started since mission load or retry.
-    pub started: bool,
-
-    /// Whether the sound is currently marked playing.
-    pub playing: bool,
-
-    /// Monotonic start generation used to distinguish replay edges.
-    pub generation: u64,
-}
-
 /// Selected model stem for one state-bearing mission object.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ObjectModelSelection {
@@ -295,12 +243,6 @@ pub struct CutsceneCameraPose {
     /// Effective viewport height factor after cutscene fade timing.
     pub viewport_height_factor: f64,
 
-    /// Active full-screen camera filter mode.
-    pub filter_mode: CutsceneFilterMode,
-
-    /// Active full-screen camera filter tint.
-    pub filter_color: CutsceneFilterColor,
-
     /// Active line/band filter strength from the authored `Noise` field.
     pub noise: f64,
 
@@ -315,6 +257,12 @@ pub struct CutsceneCameraPose {
 
     /// Index of the active camera keyframe within its loaded timeline.
     pub camera_keyframe_index: usize,
+
+    /// Active full-screen camera filter mode.
+    pub filter_mode: CutsceneFilterMode,
+
+    /// Active full-screen camera filter tint.
+    pub filter_color: CutsceneFilterColor,
 }
 
 /// Script-driven absolute render-local pose for one mission object placement.
@@ -339,11 +287,11 @@ pub struct ObjectVisibility {
     /// Raw mission task index owning the object.
     pub raw_task_index: usize,
 
-    /// Canonical task type owning the visibility state.
-    pub task_type: igix_mission::TaskType,
-
     /// Whether the object or overlay is currently visible or enabled.
     pub visible: bool,
+
+    /// Canonical task type owning the visibility state.
+    pub task_type: igix_mission::TaskType,
 }
 
 impl ObjectVisibility {
@@ -360,12 +308,6 @@ pub struct ElevatorPose {
     /// Script task id of the elevator.
     pub task_id: i32,
 
-    /// Render-local raw path position.
-    pub position: WorldVector,
-
-    /// Raw path orientation angles.
-    pub orientation: OrientationAngles,
-
     /// Current raw path distance along the authored spline.
     pub track_position: f32,
 
@@ -377,6 +319,12 @@ pub struct ElevatorPose {
 
     /// Whether the elevator is moving.
     pub moving: bool,
+
+    /// Render-local raw path position.
+    pub position: WorldVector,
+
+    /// Raw path orientation angles.
+    pub orientation: OrientationAngles,
 }
 
 /// Render-local security camera pose and view-cone geometry.
@@ -384,9 +332,6 @@ pub struct ElevatorPose {
 pub struct ScameraPose {
     /// Script task id of the security camera.
     pub task_id: i32,
-
-    /// Render-local camera pivot position.
-    pub position: WorldVector,
 
     /// Current engine-convention yaw in radians.
     pub yaw_radians: f32,
@@ -408,6 +353,9 @@ pub struct ScameraPose {
 
     /// Whether the camera currently reports detection.
     pub detection: bool,
+
+    /// Render-local camera pivot position.
+    pub position: WorldVector,
 }
 
 /// One observable event emitted by native object task behavior.

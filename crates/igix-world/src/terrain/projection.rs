@@ -31,11 +31,11 @@ struct ProjectionSource<'a> {
     /// Scale after validity fallback.
     scale: f32,
 
-    /// Tile map selected by the level record.
-    tile_map: &'a TerrainTileMap,
-
     /// Coordinate right shift derived from the layer and cell level.
     shift: i32,
+
+    /// Tile map selected by the level record.
+    tile_map: &'a TerrainTileMap,
 }
 
 impl MaterialSetup {
@@ -117,8 +117,8 @@ fn projection_source<'a>(
 
     Ok(ProjectionSource {
         scale,
-        tile_map,
         shift: (shift_base - i32::from(level)) & 31,
+        tile_map,
     })
 }
 

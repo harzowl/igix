@@ -1,0 +1,182 @@
+//! Gameplay session state component records.
+
+use std::collections::BTreeMap;
+
+use igix_assets::DataRoot;
+use igix_mission::MissionData;
+
+use crate::definitions::{GameplayDefinitions, SoundCatalog};
+use crate::flow::MissionFlowRuntime;
+use crate::localization::MessageCatalog;
+use crate::player::{CameraPose, PlayerController, WorldVector};
+use crate::sound::SoundSampleBank;
+use crate::systems::{
+    AiAgent, AiScriptRuntime, EffectRuntime, NavigationGraph, StationaryGunMount,
+};
+
+use super::player_combat::PlayerCombat;
+
+/// One active guard generator spawn mapped to its AI template slot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct GuardSpawn {
+    /// Index of the spawned guard in the session AI agent list.
+    pub(super) agent_index: usize,
+
+    /// Guard generator instance id reported back on guard death.
+    pub(super) instance_id: u64,
+}
+
+/// Mutable mission agent, spawn, pickup and sound state for a gameplay session.
+#[derive(Debug)]
+pub struct GameplaySessionDynamicState {
+    /// AI agents seeded from mission placements.
+    pub(super) ai: Vec<AiAgent>,
+
+    /// Pristine agent template snapshots for generator respawns and retries.
+    pub(super) ai_templates: Vec<AiAgent>,
+
+    /// Active guard generator spawns mapped to agent index and instance id.
+    pub(super) guard_spawns: BTreeMap<i32, GuardSpawn>,
+
+    /// Spawn yaw for full retry reset.
+    pub(super) spawn_yaw: f64,
+
+    /// Relative mission path such as `location0/level1`.
+    pub(super) mission_rel: String,
+
+    /// Active player profile difficulty token used for AI config lookup.
+    pub(super) difficulty: String,
+
+    /// In-flight player-thrown grenade-family projectiles.
+    pub(super) player_grenades: Vec<super::player_projectiles::PlayerGrenade>,
+
+    /// Deployed player proximity mines.
+    pub(super) player_mines: Vec<super::player_devices::PlayerMine>,
+
+    /// In-flight player direct-flight missiles.
+    pub(super) player_missiles: Vec<super::player_devices::PlayerMissile>,
+
+    /// Resolved world gun and ammo pickups for this mission.
+    pub(super) pickups: Vec<super::pickups::PickupState>,
+
+    /// Last observed `Game_CutsceneDelete` request serial.
+    pub(super) last_cutscene_deletions: u64,
+
+    /// Loaded optional mission sound definition catalog.
+    pub(super) mission_sounds: Option<SoundCatalog>,
+}
+
+/// Pending sound requests, transient ids and footstep counter for a gameplay session.
+#[derive(Debug)]
+pub struct GameplaySessionSoundState {
+    /// One-shot gameplay sound requests emitted by material, explosion and object effects.
+    pub(super) pending_sound_requests: Vec<crate::sound::SoundPlaybackRequest>,
+
+    /// Monotonic synthetic source id for transient one-shot sound requests.
+    pub(super) next_transient_sound_id: i32,
+
+    /// Monotonic grounded footstep counter selecting material footstep slots.
+    pub(super) footstep_counter: u64,
+}
+
+/// Data root, combat, AI target and sound-bank runtime state for a gameplay session.
+#[derive(Debug)]
+pub struct GameplaySessionRuntimeFields {
+    /// Validated data root retained for manifest next-mission chaining.
+    pub(super) root: DataRoot,
+
+    /// Localized status and cutscene message table.
+    pub(super) messages: MessageCatalog,
+
+    /// Player primary weapon runtime and reserve inventory.
+    pub(super) player_combat: PlayerCombat,
+
+    /// Initial mission player loadout state cloned on retry and restart.
+    pub(super) player_combat_template: PlayerCombat,
+
+    /// Loaded mission switch and stationary-gun targets for AI task actions.
+    pub(super) ai_task_targets: super::ai_tasks::AiTaskTargets,
+
+    /// Retail sample lookup across common and mission sound archives.
+    pub(super) sound_bank: SoundSampleBank,
+}
+
+/// Last resolved camera pose for a gameplay session.
+#[derive(Debug)]
+pub struct GameplaySessionCameraFields {
+    /// Last resolved camera pose for host rendering.
+    pub(super) last_camera: CameraPose,
+}
+
+/// Spawn position retained for gameplay-session retry resets.
+#[derive(Debug)]
+pub struct GameplaySessionSpawnFields {
+    /// Spawn position for full retry reset.
+    pub(super) spawn_position: WorldVector,
+}
+
+/// Player stationary-gun mount state for a gameplay session.
+#[derive(Debug)]
+pub struct GameplaySessionMountFields {
+    /// Player stationary-gun mount state.
+    pub(super) mount: StationaryGunMount,
+}
+
+/// Transient effect runtime state for a gameplay session.
+#[derive(Debug)]
+pub struct GameplaySessionEffectFields {
+    /// Transient effect runtime.
+    pub(super) effects: EffectRuntime,
+}
+
+/// Loaded navigation graph state for a gameplay session.
+#[derive(Debug)]
+pub struct GameplaySessionNavigationFields {
+    /// Loaded native AI navigation graphs.
+    pub(super) navigation: NavigationGraph,
+}
+
+/// Mission AI script runtime state for a gameplay session.
+#[derive(Debug)]
+pub struct GameplaySessionAiScriptFields {
+    /// Mission AI script runtime aligned with the AI agent list.
+    pub(super) ai_scripts: AiScriptRuntime,
+}
+
+/// First-person player controller state for a gameplay session.
+#[derive(Debug)]
+pub struct GameplaySessionPlayerFields {
+    /// First-person player controller.
+    pub(super) player: PlayerController,
+}
+
+/// Mission flow runtime state for a gameplay session.
+#[derive(Debug)]
+pub struct GameplaySessionFlowFields {
+    /// Mission flow runtime.
+    pub(super) flow: MissionFlowRuntime,
+}
+
+/// Extracted mission data retained by a gameplay session.
+#[derive(Debug)]
+pub struct GameplaySessionMissionFields {
+    /// Extracted mission data.
+    pub(super) mission: MissionData,
+}
+
+/// Canonical loaded definitions retained by a gameplay session.
+#[derive(Debug)]
+pub struct GameplaySessionDefinitionFields {
+    /// Canonical loaded definitions.
+    pub(super) definitions: GameplayDefinitions,
+}
+
+/// Nested dynamic and sound state maintained by a gameplay session.
+#[derive(Debug)]
+pub struct GameplaySessionState {
+    /// Dynamic AI, pickup and progression state.
+    pub(super) dynamic_state: GameplaySessionDynamicState,
+
+    /// Static load and configuration state.
+    pub(super) sound_state: GameplaySessionSoundState,
+}

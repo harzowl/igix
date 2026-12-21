@@ -1,14 +1,13 @@
 //! Viewport weather mesh generation driven by authored `RainEffect` flow state.
 
 use bevy::math::{Vec2, Vec3, Vec4};
-use bevy::prelude::{Projection, Transform};
 use igix_gameplay::flow::WeatherState;
 
 use super::WeatherOpacity;
 use super::terrain::{
     CELL_PITCH_METRES, SLAB_SPAN_METRES, WeatherCellPlacement, WeatherProbeBand, WeatherSlabCounts,
 };
-use crate::effect_hash::mix64;
+use crate::effect_hash::mix_word;
 use crate::effect_mesh::QuadUvCorners;
 
 /// Raw engine units in one render-local metre.
@@ -44,130 +43,9 @@ const ENGINE_WEATHER_FALLBACK_ASPECT: f32 = 16.0 / 9.0;
 /// Fallback half vertical field tangent when no perspective projection is supplied.
 const ENGINE_WEATHER_FALLBACK_TAN_HALF_FOV: f32 = 0.75;
 
-/// Deterministic camera basis for viewport weather.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct WeatherCamera {
-    /// Camera world position in metres.
-    pub(crate) position: Vec3,
+mod camera;
 
-    /// Camera forward direction.
-    pub(crate) forward: Vec3,
-
-    /// Camera right direction.
-    pub(crate) right: Vec3,
-
-    /// Camera up direction.
-    pub(crate) up: Vec3,
-
-    /// Viewport aspect ratio used for weather cell culling.
-    pub(crate) aspect: f32,
-
-    /// Half vertical field-of-view tangent used for weather cell culling.
-    pub(crate) tan_half_fov_y: f32,
-}
-
-impl WeatherCamera {
-    /// Builds one weather camera basis from a Bevy transform and optional projection.
-    #[must_use]
-    pub(crate) fn from_view(transform: &Transform, projection: Option<&Projection>) -> Self {
-        let rotation = transform.rotation;
-        let shape = projection_shape(projection).unwrap_or(ProjectionShape {
-            aspect: ENGINE_WEATHER_FALLBACK_ASPECT,
-            tan_half_fov_y: ENGINE_WEATHER_FALLBACK_TAN_HALF_FOV,
-        });
-
-        Self {
-            position: transform.translation,
-            forward: rotation * Vec3::NEG_Z,
-            right: rotation * Vec3::X,
-            up: rotation * Vec3::Y,
-            aspect: shape.aspect,
-            tan_half_fov_y: shape.tan_half_fov_y,
-        }
-    }
-
-    /// Builds one weather camera basis using the fallback viewport projection.
-    #[cfg(test)]
-    #[must_use]
-    pub(crate) fn from_transform(transform: &Transform) -> Self {
-        Self::from_view(transform, None)
-    }
-
-    /// Reports whether one axis-aligned box intersects the vertical perspective frustum.
-    #[must_use]
-    pub(crate) fn volume_visible(&self, center: Vec3, half_extents: Vec3) -> bool {
-        let relative = center - self.position;
-        let tan_width = self.tan_half_fov_y * self.aspect;
-        let planes = [
-            -self.forward,
-            self.right - self.forward * tan_width,
-            -self.right - self.forward * tan_width,
-            self.up - self.forward * self.tan_half_fov_y,
-            -self.up - self.forward * self.tan_half_fov_y,
-        ];
-
-        for normal in planes {
-            let distance = relative.dot(normal);
-            let radius = half_extents.x * normal.x.abs()
-                + half_extents.y * normal.y.abs()
-                + half_extents.z * normal.z.abs();
-
-            if distance - radius > 0.0 {
-                return false;
-            }
-        }
-
-        true
-    }
-
-    /// Reports whether one world point lies inside the vertical perspective frustum.
-    #[cfg(test)]
-    #[must_use]
-    pub(crate) fn point_visible(&self, point: Vec3) -> bool {
-        let relative = point - self.position;
-        let forward = relative.dot(self.forward);
-
-        if forward <= f32::EPSILON {
-            return false;
-        }
-
-        let half_height = forward * self.tan_half_fov_y;
-        let half_width = half_height * self.aspect;
-
-        relative.dot(self.right).abs() <= half_width && relative.dot(self.up).abs() <= half_height
-    }
-
-    /// Maps one camera-local metre offset to world space.
-    #[cfg(test)]
-    #[must_use]
-    pub(crate) fn world_point(&self, depth: f32, lateral: f32, vertical: f32) -> Vec3 {
-        self.position + self.forward * depth + self.right * lateral + self.up * vertical
-    }
-}
-
-/// Viewport aspect ratio and half vertical field tangent used for weather culling.
-struct ProjectionShape {
-    /// Horizontal viewport aspect ratio clamped to at least 0.01.
-    aspect: f32,
-
-    /// Tangent of half the vertical perspective field of view, clamped positive.
-    tan_half_fov_y: f32,
-}
-
-/// Resolves viewport aspect and half vertical field tangent from one projection.
-fn projection_shape(projection: Option<&Projection>) -> Option<ProjectionShape> {
-    let Some(Projection::Perspective(perspective)) = projection else {
-        return None;
-    };
-
-    let aspect = perspective.aspect_ratio.max(0.01);
-    let tan_half_fov_y = (perspective.fov * 0.5).tan().max(0.01);
-
-    Some(ProjectionShape {
-        aspect,
-        tan_half_fov_y,
-    })
-}
+pub(crate) use camera::WeatherCamera;
 
 /// One local weather particle mesh and its terrain-cell instances.
 #[derive(Debug, Clone, PartialEq)]
@@ -190,11 +68,11 @@ pub(crate) struct WeatherBatch {
     /// Whether the batch selects the snow texture instead of rain lines.
     pub(crate) uses_snow_texture: bool,
 
-    /// Authored traceline probe band around the active camera.
-    pub(crate) probe: WeatherProbeBand,
-
     /// Terrain cell slab placements sharing this local particle mesh.
     pub(crate) cells: Vec<WeatherCellPlacement>,
+
+    /// Authored traceline probe band around the active camera.
+    pub(crate) probe: WeatherProbeBand,
 
     /// Cell-placement counts assigned to each terrain-relative depth slab.
     pub(crate) slab_counts: WeatherSlabCounts,
@@ -225,7 +103,7 @@ impl WeatherBatch {
     {
         let opacity = state.weather_opacity();
 
-        if opacity <= 0.0 || state.fade <= 0.0 {
+        if opacity <= 0.0 || state.overlay.fade <= 0.0 {
             return None;
         }
 
@@ -254,7 +132,7 @@ impl WeatherBatch {
                 opacity,
             };
 
-            if state.is_rain {
+            if state.overlay.is_rain {
                 push_rain_particle(&mut batch, &context);
             } else {
                 push_snow_particle(&mut batch, &context);
@@ -278,9 +156,9 @@ fn empty_weather_batch(
         uvs: Vec::with_capacity(ENGINE_WEATHER_PARTICLE_COUNT * 4),
         colours: Vec::with_capacity(ENGINE_WEATHER_PARTICLE_COUNT * 4),
         indices: Vec::with_capacity(ENGINE_WEATHER_PARTICLE_COUNT * 6),
-        uses_snow_texture: !state.is_rain,
-        probe,
+        uses_snow_texture: !state.overlay.is_rain,
         cells,
+        probe,
         slab_counts,
     }
 }
@@ -320,7 +198,7 @@ fn weather_particle_sample(
     index: usize,
 ) -> WeatherParticleSample {
     let time = time_seconds.max(0.0) as f32;
-    let speed = if state.is_rain {
+    let speed = if state.overlay.is_rain {
         ENGINE_RAIN_FALL_SPEED
     } else {
         ENGINE_SNOW_FALL_SPEED
@@ -331,7 +209,7 @@ fn weather_particle_sample(
     let mut lateral_x = (hash_unit(state.task_id, index, 1) * 2.0 - 1.0) * half_cell;
     let mut lateral_z = (hash_unit(state.task_id, index, 2) * 2.0 - 1.0) * half_cell;
 
-    if !state.is_rain {
+    if !state.overlay.is_rain {
         let drift_x = (hash_unit(state.task_id, index, 3) * 2.0 - 1.0) * ENGINE_SNOW_DRIFT_SPEED;
         let drift_z = (hash_unit(state.task_id, index, 4) * 2.0 - 1.0) * ENGINE_SNOW_DRIFT_SPEED;
 
@@ -396,10 +274,10 @@ struct WeatherLocalParticle<'a> {
 
 /// Appends one vertical rain line quad with fade-scaled length.
 fn push_rain_particle(batch: &mut WeatherBatch, particle: &WeatherLocalParticle<'_>) {
-    let fade = particle.state.fade.clamp(0.0, 1.0);
+    let fade = particle.state.overlay.fade.clamp(0.0, 1.0);
     let line_length = ENGINE_RAIN_LINE_LENGTH * fade;
     let half_width = ENGINE_RAIN_LINE_WIDTH * 0.5;
-    let right = particle.camera.right * half_width;
+    let right = particle.camera.snapshot.right * half_width;
     let top = particle.center + Vec3::Y * line_length;
     let bottom = particle.center;
     let quad = WeatherQuad {
@@ -409,15 +287,15 @@ fn push_rain_particle(batch: &mut WeatherBatch, particle: &WeatherLocalParticle<
         min_u_max_v: weather_quad_vertex(bottom - right, weather_colour(particle.opacity)),
     };
 
-    append_quad(batch, -particle.camera.forward, quad);
+    append_quad(batch, -particle.camera.snapshot.forward, quad);
 }
 
 /// Appends one fade-scaled camera-facing snow card quad.
 fn push_snow_particle(batch: &mut WeatherBatch, particle: &WeatherLocalParticle<'_>) {
-    let fade = particle.state.fade.clamp(0.0, 1.0);
+    let fade = particle.state.overlay.fade.clamp(0.0, 1.0);
     let half_size = ENGINE_SNOW_QUAD_HALF_SIZE * fade;
-    let right = particle.camera.right * half_size;
-    let up = particle.camera.up * half_size;
+    let right = particle.camera.snapshot.right * half_size;
+    let up = particle.camera.snapshot.up * half_size;
     let center = particle.center;
     let colour = weather_colour(particle.opacity);
     let quad = WeatherQuad {
@@ -427,7 +305,7 @@ fn push_snow_particle(batch: &mut WeatherBatch, particle: &WeatherLocalParticle<
         min_u_max_v: weather_quad_vertex(center - right + up, colour),
     };
 
-    append_quad(batch, -particle.camera.forward, quad);
+    append_quad(batch, -particle.camera.snapshot.forward, quad);
 }
 
 /// Builds one white weather vertex colour with the supplied alpha.
@@ -479,7 +357,7 @@ fn hash_unit(task_id: i32, index: usize, channel: u64) -> f32 {
         ^ (task_id as u32 as u64).wrapping_mul(0xbf58_476d_1ce4_e5b9)
         ^ (index as u64).wrapping_mul(0x94d0_49bb_1331_11eb)
         ^ channel.wrapping_mul(0xd6e8_feb8_6659_fd93);
-    let mixed = mix64(hash);
+    let mixed = mix_word(hash);
 
     (mixed >> 40) as f32 / ((1_u32 << 24) as f32)
 }

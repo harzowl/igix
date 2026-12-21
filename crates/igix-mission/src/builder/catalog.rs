@@ -13,8 +13,8 @@ impl Builder {
         }
 
         Ok(ScriptTaskCatalog {
-            declarations: self.declarations,
-            raw_tasks: self.raw_tasks,
+            declarations: self.core.declarations,
+            raw_tasks: self.core.raw_tasks,
         })
     }
 }

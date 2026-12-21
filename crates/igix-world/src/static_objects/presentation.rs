@@ -11,6 +11,9 @@ pub(crate) struct PresentationVariantGroup {
     /// Raw task index owning the object.
     pub raw_task_index: usize,
 
+    /// Unique usable model stems authored for all states of the task.
+    pub models: Vec<String>,
+
     /// Placement kind of the presentation object.
     pub kind: PlacementKind,
 
@@ -19,9 +22,6 @@ pub(crate) struct PresentationVariantGroup {
 
     /// Raw task orientation angles.
     pub orientation: OrientationAngles,
-
-    /// Unique usable model stems authored for all states of the task.
-    pub models: Vec<String>,
 }
 
 impl PresentationVariantGroup {
@@ -39,7 +39,7 @@ impl PresentationVariantGroup {
 
 /// Collects switch state model stems in authored order.
 fn collect_switch_variants(mission: &MissionData, groups: &mut Vec<PresentationVariantGroup>) {
-    for switch in &mission.switches {
+    for switch in &mission.static_state.switches {
         let mut models = Vec::new();
 
         for model in [
@@ -65,11 +65,11 @@ fn collect_switch_variants(mission: &MissionData, groups: &mut Vec<PresentationV
 
 /// Collects terminal intact and destroyed model stems.
 fn collect_terminal_variants(mission: &MissionData, groups: &mut Vec<PresentationVariantGroup>) {
-    for terminal in &mission.terminals {
+    for terminal in &mission.static_state.terminals {
         let mut models = Vec::new();
 
-        push_unique_model(&mut models, &terminal.model);
-        push_unique_model(&mut models, &terminal.destroyed_model);
+        push_unique_model(&mut models, &terminal.body.model);
+        push_unique_model(&mut models, &terminal.body.destroyed_model);
         push_presentation_group(
             groups,
             terminal.header.raw_task_index,
@@ -83,11 +83,11 @@ fn collect_terminal_variants(mission: &MissionData, groups: &mut Vec<Presentatio
 
 /// Collects explode-object intact and destroyed model stems.
 fn collect_explode_variants(mission: &MissionData, groups: &mut Vec<PresentationVariantGroup>) {
-    for object in &mission.explode_objects {
+    for object in &mission.effect_state.explode_objects {
         let mut models = Vec::new();
 
-        push_unique_model(&mut models, &object.model);
-        push_unique_model(&mut models, &object.destroyed_model);
+        push_unique_model(&mut models, &object.destruction.model);
+        push_unique_model(&mut models, &object.destruction.destroyed_model);
         push_presentation_group(
             groups,
             object.header.raw_task_index,
@@ -114,10 +114,10 @@ fn push_presentation_group(
 
     groups.push(PresentationVariantGroup {
         raw_task_index,
+        models,
         kind,
         position,
         orientation,
-        models,
     });
 }
 

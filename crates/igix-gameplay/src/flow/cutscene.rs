@@ -22,12 +22,9 @@ const ANGLE_WRAP_LOW: f64 = -std::f64::consts::PI;
 /// Full-turn angular step used by timeline angle normalization.
 const ANGLE_WRAP_STEP: f64 = std::f64::consts::TAU;
 
-/// Raw camera keyframe authored on one `EditCamera` task.
+/// Camera keyframe angles, field of view, timing, link targets and camera shake.
 #[derive(Debug, Clone, PartialEq)]
-pub(super) struct EditCameraKeyframe {
-    /// Raw z-up world position at the keyframe.
-    pub(super) position: RawPosition,
-
+pub(super) struct EditCameraKeyframeMotion {
     /// Interpolated Alpha Euler angle in radians.
     pub(super) alpha: f64,
 
@@ -63,6 +60,16 @@ pub(super) struct EditCameraKeyframe {
 
     /// Authored camera-shake strength.
     pub(super) camera_shake: f64,
+}
+
+/// Raw camera keyframe authored on one `EditCamera` task.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct EditCameraKeyframe {
+    /// Raw z-up world position at the keyframe.
+    pub(super) position: RawPosition,
+
+    /// Camera keyframe angles, field of view, timing, link targets and camera shake.
+    pub(super) motion: EditCameraKeyframeMotion,
 
     /// Authored full-screen camera filter mode.
     pub(super) filter_mode: CutsceneFilterMode,
@@ -179,13 +186,7 @@ fn parse_edit_camera(
     let fov = required_float(record, "FOV")?;
     let duration = required_float(record, "Duration")?;
 
-    if fov <= 0.0 || duration < 0.0 {
-        return Err(GameplayError::without_offset(
-            GameplayErrorKind::InvalidValue,
-            &record.header.script_name,
-            "EditCamera task has an invalid FOV or Duration field",
-        ));
-    }
+    validate_camera_timing(record, fov, duration)?;
 
     let link_task_id = required_int(record, "Link task ID")?;
     let target_task_id = required_int(record, "Target task ID")?;
@@ -195,28 +196,68 @@ fn parse_edit_camera(
 
     let _ = required_float(record, "Time of day (-1 means use default)")?;
 
+    let appearance = parse_camera_appearance(record)?;
+
+    Ok(EditCameraKeyframe {
+        position: position.raw(),
+        motion: EditCameraKeyframeMotion {
+            alpha,
+            beta,
+            gamma,
+            fov,
+            start_time,
+            link_task_id,
+            target_task_id,
+            smooth_to_next,
+            update_link_continuously,
+            update_target_continuously,
+            noise: appearance.noise,
+            camera_shake: appearance.camera_shake,
+        },
+        filter_mode: appearance.filter.mode,
+        filter_color: appearance.filter.color,
+    })
+}
+
+/// Rejects non-positive FOV or negative duration on an `EditCamera` task.
+fn validate_camera_timing(
+    record: &GameplayTaskRecord,
+    fov: f64,
+    duration: f64,
+) -> Result<(), GameplayError> {
+    if fov <= 0.0 || duration < 0.0 {
+        return Err(GameplayError::without_offset(
+            GameplayErrorKind::InvalidValue,
+            &record.header.script_name,
+            "EditCamera task has an invalid FOV or Duration field",
+        ));
+    }
+
+    Ok(())
+}
+
+/// Parsed filter mode, colour and clamped strength values for one camera keyframe.
+struct CameraAppearance {
+    /// Full-screen filter mode and tint colour.
+    filter: CameraFilter,
+
+    /// Clamped noise amplitude.
+    noise: f64,
+
+    /// Clamped camera-shake amplitude.
+    camera_shake: f64,
+}
+
+/// Reads an `EditCamera` filter and clamped noise and shake strengths.
+fn parse_camera_appearance(record: &GameplayTaskRecord) -> Result<CameraAppearance, GameplayError> {
     let filter = parse_camera_filter(record)?;
-    let filter_mode = filter.mode;
-    let filter_color = filter.color;
     let noise = required_float(record, "Noise")?.max(0.0);
     let camera_shake = required_float(record, "Camera shake")?.max(0.0);
 
-    Ok(EditCameraKeyframe {
-        position: position.object_position_raw(),
-        alpha,
-        beta,
-        gamma,
-        fov,
-        start_time,
-        link_task_id,
-        target_task_id,
-        smooth_to_next,
-        update_link_continuously,
-        update_target_continuously,
+    Ok(CameraAppearance {
+        filter,
         noise,
         camera_shake,
-        filter_mode,
-        filter_color,
     })
 }
 
@@ -242,7 +283,7 @@ fn collect_camera_keyframes(
         let duration = required_float(record, "Duration")?;
 
         *cursor += duration * time_scale;
-        camera.start_time = camera.start_time.max(0.0);
+        camera.motion.start_time = camera.motion.start_time.max(0.0);
         cameras.push(camera);
         collect_camera_keyframes(tree, by_raw, child, cursor, time_scale, cameras)?;
     }
@@ -256,13 +297,17 @@ fn normalize_camera_angles(cameras: &mut [EditCameraKeyframe]) {
         return;
     }
 
-    let mut previous = (cameras[0].alpha, cameras[0].beta, cameras[0].gamma);
+    let mut previous = (
+        cameras[0].motion.alpha,
+        cameras[0].motion.beta,
+        cameras[0].motion.gamma,
+    );
 
     for camera in cameras.iter_mut().skip(1) {
         for (value, previous_value) in [
-            (&mut camera.alpha, previous.0),
-            (&mut camera.beta, previous.1),
-            (&mut camera.gamma, previous.2),
+            (&mut camera.motion.alpha, previous.0),
+            (&mut camera.motion.beta, previous.1),
+            (&mut camera.motion.gamma, previous.2),
         ] {
             while *value - previous_value > ANGLE_WRAP_HIGH {
                 *value -= ANGLE_WRAP_STEP;
@@ -273,7 +318,7 @@ fn normalize_camera_angles(cameras: &mut [EditCameraKeyframe]) {
             }
         }
 
-        previous = (camera.alpha, camera.beta, camera.gamma);
+        previous = (camera.motion.alpha, camera.motion.beta, camera.motion.gamma);
     }
 }
 
@@ -371,14 +416,14 @@ pub(super) fn collect_task_positions(
 
     let mut splines: HashMap<i32, Option<SplinePath>> = HashMap::new();
 
-    for train in &mission.trains {
+    for train in &mission.model_state.trains {
         if train.header.task_id < 0 || positions.contains_key(&train.header.task_id) {
             continue;
         }
 
         let path = splines
-            .entry(train.railroad_task_id)
-            .or_insert_with(|| build_rail_path(mission, tree, train.railroad_task_id));
+            .entry(train.parameters.railroad_task_id)
+            .or_insert_with(|| build_rail_path(mission, tree, train.parameters.railroad_task_id));
         let Some(path) = path.as_ref() else {
             continue;
         };
@@ -388,7 +433,7 @@ pub(super) fn collect_task_positions(
             continue;
         }
 
-        let mut distance = f64::from(train.track_position) % total;
+        let mut distance = f64::from(train.parameters.track_position) % total;
 
         if distance < 0.0 {
             distance += total;
@@ -405,6 +450,7 @@ pub(super) fn collect_task_positions(
 /// Resolves one rail spline path by script task id.
 fn build_rail_path(mission: &MissionData, tree: &TaskTree, task_id: i32) -> Option<SplinePath> {
     let spline = mission
+        .effect_state
         .spline_objects
         .iter()
         .find(|spline| spline.header.task_id == task_id)?;
@@ -417,7 +463,7 @@ fn build_rail_path(mission: &MissionData, tree: &TaskTree, task_id: i32) -> Opti
 fn task_record_position(record: &GameplayTaskRecord) -> Option<RawPosition> {
     for name in ["Position", "Position start", "Holder Position"] {
         if let Some(position) = field_position(record, name) {
-            return Some(position.object_position_raw());
+            return Some(position.raw());
         }
     }
 

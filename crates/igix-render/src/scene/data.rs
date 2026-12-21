@@ -68,6 +68,12 @@ pub(crate) struct ScenePlan {
     /// Terrain draw descriptors in base, additive and lightmap order.
     pub terrain_draws: Vec<TerrainDrawPlan>,
 
+    /// Dynamic placements excluded from merged static batches.
+    pub dynamic_placements: Vec<DynamicPlacementPlan>,
+
+    /// Selectable object model variants rendered as toggleable local entities.
+    pub presentation_objects: Vec<PresentationObjectPlan>,
+
     /// Shared lighting uniform values for model materials.
     pub model_lighting: ModelLighting,
 
@@ -76,12 +82,6 @@ pub(crate) struct ScenePlan {
 
     /// Sky dome and cloud layer material descriptors.
     pub sky: SkyPlan,
-
-    /// Dynamic placements excluded from merged static batches.
-    pub dynamic_placements: Vec<DynamicPlacementPlan>,
-
-    /// Selectable object model variants rendered as toggleable local entities.
-    pub presentation_objects: Vec<PresentationObjectPlan>,
 
     /// Runtime dynamics sampled every frame for animated and moving placements.
     pub dynamics: SceneDynamics,
@@ -159,26 +159,33 @@ pub(crate) struct ViewModelBatchPlan {
     pub state: MaterialDrawState,
 }
 
-/// One dynamic placement rendered as separate local-space section entities.
-#[derive(Debug, Clone)]
-pub(crate) struct DynamicPlacementPlan {
+/// Placement identity and local culling bounds shared by dynamic plans and links.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct DynamicPlacementPosition {
     /// Index into `WorldScene::placements`.
     pub placement_index: usize,
 
     /// Raw mission task index owning the placement.
     pub raw_task_index: usize,
 
-    /// Initial authored placement transform.
-    pub initial_transform: SceneTransform,
-
     /// Model-local culling sphere centre.
     pub local_center: Vec3,
 
     /// Model-local culling sphere radius.
     pub local_radius: f32,
+}
+
+/// One dynamic placement rendered as separate local-space section entities.
+#[derive(Debug, Clone)]
+pub(crate) struct DynamicPlacementPlan {
+    /// Placement identity and local culling bounds.
+    pub position: DynamicPlacementPosition,
 
     /// Local-space section meshes making up this placement.
     pub batches: Vec<DynamicBatchPlan>,
+
+    /// Initial authored placement transform.
+    pub initial_transform: SceneTransform,
 }
 
 /// One selectable presentation object with all decoded model variants.
@@ -197,9 +204,6 @@ pub(crate) struct PresentationVariantPlan {
     /// Authored model stem matched against gameplay selections.
     pub model_name: String,
 
-    /// Authored placement transform.
-    pub initial_transform: SceneTransform,
-
     /// Model-local culling sphere centre.
     pub local_center: Vec3,
 
@@ -211,6 +215,9 @@ pub(crate) struct PresentationVariantPlan {
 
     /// Local-space section meshes making up this variant.
     pub batches: Vec<DynamicBatchPlan>,
+
+    /// Authored placement transform.
+    pub initial_transform: SceneTransform,
 }
 
 /// One local-space material batch bound to a dynamic placement entity.
@@ -222,11 +229,11 @@ pub(crate) struct DynamicBatchPlan {
     /// Model section indices concatenated into this batch mesh.
     pub section_indices: Vec<usize>,
 
-    /// Legacy draw state controlling blend, culling, depth and alpha test.
-    pub state: MaterialDrawState,
-
     /// Whether the section samples the packed object lightmap atlas.
     pub lightmapped: bool,
+
+    /// Legacy draw state controlling blend, culling, depth and alpha test.
+    pub state: MaterialDrawState,
 }
 
 /// Convert one render-local model centre point to a Bevy vector.
@@ -240,9 +247,6 @@ pub(crate) struct ModelBatchPlan {
     /// Index into `SceneAssets::model_meshes`.
     pub mesh_index: usize,
 
-    /// Legacy draw state controlling blend, culling, depth, alpha test and fog.
-    pub state: MaterialDrawState,
-
     /// Whether the batch samples the packed object lightmap atlas.
     pub lightmapped: bool,
 
@@ -251,6 +255,9 @@ pub(crate) struct ModelBatchPlan {
 
     /// Render-local bounding-sphere radius used for batch culling.
     pub cull_radius: f32,
+
+    /// Legacy draw state controlling blend, culling, depth, alpha test and fog.
+    pub state: MaterialDrawState,
 }
 
 /// Global image-table offsets for terrain atlas and lightmap textures.
@@ -311,20 +318,11 @@ pub(crate) struct SkyPlan {
 /// One projected scrolling cloud layer material plan.
 #[derive(Debug, Clone)]
 pub(crate) struct CloudLayerPlan {
+    /// Shared UV motion and opacity fields.
+    pub motion: igix_mission::environment::CloudLayerMotionFields,
+
     /// Index into `SceneAssets::images`.
     pub texture_index: usize,
-
-    /// Ray-plane UV scale factor.
-    pub scale: f32,
-
-    /// Horizontal UV scroll speed from the mission task.
-    pub x_speed: f32,
-
-    /// Vertical UV scroll speed from the mission task.
-    pub y_speed: f32,
-
-    /// Layer opacity multiplier after near fade.
-    pub alpha: f32,
 
     /// Display-space tint RGB.
     pub tint: Vec4,
@@ -346,7 +344,7 @@ impl SkyPlan {
                 spawn_camera.aspect,
             ),
             sky: self.sky_params,
-            layer: crate::vectors::vec4_layer(layer.scale, 0.0, 0.0, layer.alpha),
+            layer: crate::vectors::vec4_layer(layer.motion.scale, 0.0, 0.0, layer.motion.alpha),
             tint: layer.tint,
         }
     }

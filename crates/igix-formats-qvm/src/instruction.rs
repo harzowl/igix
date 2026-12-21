@@ -104,14 +104,14 @@ pub struct Instruction<'a> {
     /// Code-relative byte offset of the instruction opcode.
     pc: usize,
 
+    /// Original bytes spanning opcode, operands and any BLK payload.
+    raw: &'a [u8],
+
     /// Decoded opcode byte.
     opcode: Opcode,
 
     /// Decoded operand details for this opcode.
     operand: Operand,
-
-    /// Original bytes spanning opcode, operands and any BLK payload.
-    raw: &'a [u8],
 }
 
 impl<'a> Instruction<'a> {
@@ -119,9 +119,9 @@ impl<'a> Instruction<'a> {
     pub(crate) fn from_parts(pc: usize, opcode: Opcode, operand: Operand, raw: &'a [u8]) -> Self {
         Self {
             pc,
+            raw,
             opcode,
             operand,
-            raw,
         }
     }
 

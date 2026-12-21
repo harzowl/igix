@@ -94,12 +94,12 @@ fn static_task_models(mission: &MissionData) -> HashMap<usize, Vec<String>> {
             .push(instance.model_name);
     }
 
-    for train in &mission.trains {
-        if crate::static_objects::usable_model(&train.model) {
+    for train in &mission.model_state.trains {
+        if crate::static_objects::usable_model(&train.parameters.model) {
             models
                 .entry(train.header.raw_task_index)
                 .or_default()
-                .push(train.model.clone());
+                .push(train.parameters.model.clone());
         }
     }
 
@@ -115,7 +115,7 @@ fn add_descendant_slots(
     static_models: &HashMap<usize, Vec<String>>,
     slots: &mut Vec<RefSlot>,
 ) {
-    let task = &mission.raw_tasks[raw_task];
+    let task = &mission.world_state.raw_tasks[raw_task];
 
     if TaskType::from_name(&task.type_name) == Some(TaskType::LightmapInfo) {
         return;

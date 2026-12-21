@@ -71,8 +71,8 @@ impl TerrainBuildResult {
     /// Builds every terrain draw mesh group and pass descriptor for one cut.
     pub(crate) fn build(world: &WorldScene, textures: &TextureTable) -> Self {
         Self::from_groups(
-            &world.terrain.mesh_groups,
-            &world.terrain.pass_states,
+            &world.geometry.terrain.geometry.mesh_groups,
+            &world.geometry.terrain.lighting.pass_states,
             textures.terrain_base(),
             textures.lightmap_base(),
         )

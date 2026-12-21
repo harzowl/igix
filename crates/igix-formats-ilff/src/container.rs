@@ -162,14 +162,14 @@ pub struct IlffContainer<'a> {
     /// Reserved header word from offset 12.
     reserved: u32,
 
-    /// Raw four-byte form from root header offset 16.
-    form_bytes: FormTag,
-
     /// Chunks in chain order.
     chunks: Vec<Chunk<'a>>,
 
     /// Start offset of bytes inside the root region after the last chunk.
     root_trailing_start: usize,
+
+    /// Raw four-byte form from root header offset 16.
+    form_bytes: FormTag,
 }
 
 impl<'a> IlffContainer<'a> {
@@ -277,9 +277,9 @@ impl<'a> IlffContainer<'a> {
             root_size,
             root_alignment,
             reserved,
-            form_bytes,
             chunks,
             root_trailing_start,
+            form_bytes,
         })
     }
 

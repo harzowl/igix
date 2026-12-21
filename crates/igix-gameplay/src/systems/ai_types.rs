@@ -27,11 +27,11 @@ pub struct PerceptionCandidate {
     /// Script team identifier rejected when it matches the observer team.
     pub team: i32,
 
-    /// Render-local actor position in metres.
-    pub position: WorldVector,
-
     /// Whether the candidate currently has an unobstructed line of sight.
     pub has_line_of_sight: bool,
+
+    /// Render-local actor position in metres.
+    pub position: WorldVector,
 }
 
 /// AI behaviour state values.

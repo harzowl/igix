@@ -2,7 +2,6 @@
 
 use igix_core::{EnginePosition, RawPosition, RenderPosition};
 use igix_mission::MissionManifest;
-use igix_qvm::Value;
 use igix_render::RenderSceneData;
 use igix_world::{
     DirectionalLightState, LightingScene, MaterialDrawState, PlayerSpawn, Rgba8, SceneColor,
@@ -10,58 +9,80 @@ use igix_world::{
     WorldStats,
 };
 
+/// Builds minimal stats with non-zero host formatting counters.
+fn fixture_stats() -> WorldStats {
+    WorldStats {
+        world_core: igix_world::scene::WorldCore {
+            raw_task_count: 12,
+            building_count: 2,
+            rigid_object_count: 3,
+            door_count: 1,
+            spline_segment_count: 0,
+            wire_count: 0,
+            human_player_count: 1,
+            warning_count: 1,
+            error_count: 0,
+            ..Default::default()
+        },
+        world_static: igix_world::scene::WorldStatic {
+            static_object_count: 0,
+            static_placement_count: 6,
+        },
+        world_terrain: igix_world::scene::WorldTerrain {
+            terrain_cell_count: 9,
+            terrain_triangle_count: 15,
+            terrain_material_count: 4,
+            terrain_tile_map_count: 2,
+            terrain_texture_count: 5,
+            ..Default::default()
+        },
+        world_sky: igix_world::scene::WorldSky {
+            sky_layer_count: 2,
+            ..Default::default()
+        },
+        world_loaded: igix_world::scene::WorldLoaded {
+            loaded_model_count: 3,
+            loaded_texture_count: 7,
+            loaded_mesh_section_count: 8,
+        },
+        ..WorldStats::default()
+    }
+}
+
 /// Builds a minimal valid world with non-zero stats for host formatting tests.
 pub(crate) fn world() -> WorldScene {
-    let stats = WorldStats {
-        raw_task_count: 12,
-        building_count: 2,
-        rigid_object_count: 3,
-        door_count: 1,
-        static_object_count: 0,
-        spline_segment_count: 0,
-        wire_count: 0,
-        static_placement_count: 6,
-        human_player_count: 1,
-        terrain_cell_count: 9,
-        terrain_triangle_count: 15,
-        terrain_material_count: 4,
-        terrain_tile_map_count: 2,
-        terrain_texture_count: 5,
-        sky_layer_count: 2,
-        loaded_model_count: 3,
-        loaded_texture_count: 7,
-        loaded_mesh_section_count: 8,
-        warning_count: 1,
-        error_count: 0,
-        ..WorldStats::default()
-    };
+    let stats = fixture_stats();
 
     WorldScene {
-        manifest: manifest(),
-        origin_raw: RawPosition::ZERO,
-        origin_engine: EnginePosition {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
+        geometry: igix_world::scene::WorldGeometry {
+            manifest: manifest(),
+            origin_raw: RawPosition::ZERO,
+            origin_engine: EnginePosition {
+                x: 0.0,
+                y: 0.0,
+                z: 0.0,
+            },
+            spawn: spawn(),
+            models: Vec::new(),
+            placements: Vec::new(),
+            model_textures: Vec::new(),
+            terrain: terrain(),
+            terrain_source: igix_world::TerrainSource::default(),
+            terrain_textures: Vec::new(),
+            lightmap_textures: Vec::new(),
+            object_lightmap_textures: Vec::new(),
         },
-        spawn: spawn(),
-        hud: igix_world::HudScene::default(),
-        presentation_objects: Vec::default(),
-        cursor: igix_world::CursorScene::default(),
-        view_model: igix_world::ViewModelScene::default(),
-        models: Vec::new(),
-        placements: Vec::new(),
-        model_textures: Vec::new(),
-        terrain: terrain(),
-        terrain_source: igix_world::TerrainSource::default(),
-        terrain_textures: Vec::new(),
-        lightmap_textures: Vec::new(),
-        object_lightmap_textures: Vec::new(),
-        sky: sky(),
-        lighting: lighting(),
-        stats,
-        dynamics: igix_world::SceneDynamics::default(),
-        effect_art: igix_world::EffectArtScene::default(),
+        presentation: igix_world::scene::WorldPresentation {
+            hud: igix_world::HudScene::default(),
+            presentation_objects: Vec::default(),
+            cursor: igix_world::CursorScene::default(),
+            view_model: igix_world::ViewModelScene::default(),
+            sky: sky(),
+            lighting: lighting(),
+            stats,
+            dynamics: igix_world::SceneDynamics::default(),
+            effect_art: igix_world::EffectArtScene::default(),
+        },
     }
 }
 
@@ -75,15 +96,11 @@ pub(crate) fn world_and_render() -> (WorldScene, RenderSceneData) {
 
 /// Builds the synthetic mission manifest.
 fn manifest() -> MissionManifest {
-    let blank = || Value::String {
+    let empty = || igix_qvm::Value::String {
         text: String::new(),
     };
 
     MissionManifest {
-        pending_field_level_directory: blank(),
-        pending_field_location_directory: blank(),
-        pending_field_duplicate_level_path: blank(),
-        pending_field_empty_string: blank(),
         description_key: "Synthetic Description".to_owned(),
         name_key: "Synthetic Mission".to_owned(),
         picture_resource: "synthetic.spr".to_owned(),
@@ -91,6 +108,10 @@ fn manifest() -> MissionManifest {
         level_resource_path: "missions/location0/level1".to_owned(),
         next_mission_id: 2,
         mission_id: 1,
+        pending_field_empty_string: empty(),
+        pending_field_duplicate_level_path: empty(),
+        pending_field_location_directory: empty(),
+        pending_field_level_directory: empty(),
     }
 }
 
@@ -99,6 +120,8 @@ fn spawn() -> PlayerSpawn {
     PlayerSpawn {
         camera_pitch: 0.1,
         camera_yaw: 0.5,
+        team: 1,
+        model: "player".to_owned(),
         render_position: RenderPosition {
             z: 0.0,
             y: 0.0,
@@ -109,23 +132,25 @@ fn spawn() -> PlayerSpawn {
             y: 0.0,
             x: 0.0,
         },
-        team: 1,
-        model: "player".to_owned(),
     }
 }
 
 /// Builds an empty terrain scene with baseline pass states.
 fn terrain() -> TerrainScene {
     TerrainScene {
-        pass_states: TerrainPassStates::baseline(),
-        lightmaps: Vec::new(),
-        height_maps: Vec::new(),
-        modifiers: Vec::new(),
-        discards: Vec::new(),
-        materials: Vec::new(),
-        tile_maps: Vec::new(),
-        mesh_groups: Vec::new(),
-        cells: Vec::new(),
+        lighting: igix_world::terrain::TerrainLighting {
+            pass_states: TerrainPassStates::baseline(),
+            lightmaps: Vec::new(),
+        },
+        geometry: igix_world::terrain::TerrainGeometryRecord {
+            height_maps: Vec::new(),
+            modifiers: Vec::new(),
+            discards: Vec::new(),
+            materials: Vec::new(),
+            tile_maps: Vec::new(),
+            mesh_groups: Vec::new(),
+            cells: Vec::new(),
+        },
     }
 }
 
@@ -136,19 +161,21 @@ fn sky() -> SkyScene {
     SkyScene {
         cloud_state: MaterialDrawState::sky_cloud(),
         dome_state: MaterialDrawState::sky_dome(),
-        textures: Vec::new(),
-        cloud_layers: Vec::new(),
-        dome_stops: vec![colour; 6],
+        dome_environment: igix_world::sky::SkyDomeEnvironment {
+            textures: Vec::new(),
+            cloud_layers: Vec::new(),
+            dome_stops: vec![colour; 6],
+            snap_colours: true,
+            dome_angle_radians: 0.25,
+            distance: 100.0,
+            z_position: 4.0,
+            fog_amount: 0.5,
+        },
         bottom_colour_second: colour,
         bottom_colour_first: colour,
         middle_colour_second: colour,
         middle_colour_first: colour,
         top_colour: colour,
-        snap_colours: true,
-        dome_angle_radians: 0.25,
-        distance: 100.0,
-        z_position: 4.0,
-        fog_amount: 0.5,
         clear_colour: colour,
     }
 }
@@ -172,6 +199,7 @@ fn lighting() -> LightingScene {
             256
         ],
         global_keyframe_time: 0.0,
+        global_light: None,
         water_colour: SceneColor::new(0.1, 0.2, 0.3),
         water_ambient: SceneColor::new(0.2, 0.3, 0.4),
         sky_colour: SceneColor::new(0.5, 0.6, 0.8),
@@ -189,7 +217,6 @@ fn lighting() -> LightingScene {
                 x: 0.0,
             },
         },
-        global_light: None,
         object_category_four: category,
         object_category_three: category,
         object_category_two: category,

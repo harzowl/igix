@@ -11,9 +11,6 @@ pub struct MeshHeader<'a> {
     /// Version float stored at MESH offset `+0x00`.
     version: f32,
 
-    /// Decoded geometry layout from MESH offset `+0x20`.
-    format: MefFormat,
-
     /// Triangle count declared at MESH offset `+0x60`.
     triangle_count: u32,
 
@@ -22,6 +19,9 @@ pub struct MeshHeader<'a> {
 
     /// Sum of VRTX, REND and RD3D payload bytes declared at `+0x68`.
     geometry_size: u32,
+
+    /// Decoded geometry layout from MESH offset `+0x20`.
+    format: MefFormat,
 }
 
 impl<'a> MeshHeader<'a> {
@@ -37,10 +37,10 @@ impl<'a> MeshHeader<'a> {
         Self {
             raw,
             version,
-            format,
             triangle_count,
             vertex_count,
             geometry_size,
+            format,
         }
     }
 

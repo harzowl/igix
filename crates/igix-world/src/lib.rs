@@ -8,29 +8,29 @@
 //! multi-pass terrain groups, decoded textures, lightmap ramps, sky parameters
 //! and static mission-start lighting. It never imports Bevy or window types.
 
-mod baked_light;
-mod cursor;
-mod dynamics;
-mod effect_art;
-mod error;
-mod geometry;
-mod hud;
-mod lighting;
-mod material;
-mod model;
-mod object_lightmap;
-mod raw_math;
-mod scene;
-mod scene_markers;
-mod scene_mission;
-mod sky;
-mod spawn;
-mod sprites;
-mod static_objects;
-mod stats;
-mod terrain;
-mod texture;
-mod viewmodel;
+pub mod baked_light;
+pub mod cursor;
+pub mod dynamics;
+pub mod effect_art;
+pub mod error;
+pub mod geometry;
+pub mod hud;
+pub mod lighting;
+pub mod material;
+pub mod model;
+pub mod object_lightmap;
+pub mod raw_math;
+pub mod scene;
+pub mod scene_markers;
+pub mod scene_mission;
+pub mod sky;
+pub mod spawn;
+pub mod sprites;
+pub mod static_objects;
+pub mod stats;
+pub mod terrain;
+pub mod texture;
+pub mod viewmodel;
 
 pub use cursor::CursorScene;
 pub use dynamics::{
@@ -69,4 +69,4 @@ pub use texture::{Rgba8, SceneTexture, TextureCoordinate};
 pub use viewmodel::{ViewModelScene, ViewModelVariant};
 
 #[cfg(test)]
-mod tests;
+pub mod tests;

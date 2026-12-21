@@ -174,39 +174,48 @@ fn parse_anim_data(record: &GameplayTaskRecord) -> Result<Vec<AnimTaskKeyframe>,
     let mut keyframes = Vec::with_capacity(count);
 
     for _ in 0..count {
-        let code = values
-            .next()
-            .and_then(DataValue::as_i32)
-            .and_then(|value| u8::try_from(value).ok())
-            .ok_or_else(|| {
-                GameplayError::without_offset(
-                    GameplayErrorKind::InvalidValue,
-                    &record.header.script_name,
-                    "AnimTask AnimData has an invalid parameter code",
-                )
-            })?;
-        let value = values
-            .next()
-            .and_then(DataValue::as_f32)
-            .filter(|value| value.is_finite())
-            .ok_or_else(|| {
-                GameplayError::without_offset(
-                    GameplayErrorKind::InvalidValue,
-                    &record.header.script_name,
-                    "AnimTask AnimData has an invalid keyframe value",
-                )
-            })?;
-
-        keyframes.push(AnimTaskKeyframe { code, value });
+        keyframes.push(parse_anim_keyframe(record, &mut values)?);
     }
 
     Ok(keyframes)
 }
 
+/// Reads one parameter code and finite float value from an `AnimData` stream.
+fn parse_anim_keyframe<'a>(
+    record: &GameplayTaskRecord,
+    values: &mut impl Iterator<Item = &'a DataValue>,
+) -> Result<AnimTaskKeyframe, GameplayError> {
+    let code = values
+        .next()
+        .and_then(DataValue::as_i32)
+        .and_then(|value| u8::try_from(value).ok())
+        .ok_or_else(|| {
+            GameplayError::without_offset(
+                GameplayErrorKind::InvalidValue,
+                &record.header.script_name,
+                "AnimTask AnimData has an invalid parameter code",
+            )
+        })?;
+    let value = values
+        .next()
+        .and_then(DataValue::as_f32)
+        .filter(|value| value.is_finite())
+        .ok_or_else(|| {
+            GameplayError::without_offset(
+                GameplayErrorKind::InvalidValue,
+                &record.header.script_name,
+                "AnimTask AnimData has an invalid keyframe value",
+            )
+        })?;
+
+    Ok(AnimTaskKeyframe { code, value })
+}
+
 impl MissionFlowRuntime {
     /// Advances one `AnimTask` run state and its `AnimData` parameter stream.
     pub(in crate::flow) fn step_anim_task(&mut self, index: usize, delta_seconds: f64) {
-        let has_run = self.tasks[index]
+        let has_run = self.execution.tasks[index]
+            .task_state
             .expressions
             .iter()
             .any(|expression| expression.name == "Run");
@@ -220,7 +229,8 @@ impl MissionFlowRuntime {
             let ticks = ticks_from_seconds(delta_seconds) as i64;
 
             if ticks > 0 {
-                let value = self.tasks[index]
+                let value = self.execution.tasks[index]
+                    .task_state
                     .integers
                     .entry("nTick".to_owned())
                     .or_insert(0);
@@ -228,18 +238,20 @@ impl MissionFlowRuntime {
                 *value += ticks;
             }
 
-            if let ObjectBehavior::AnimTask { state } = &mut self.tasks[index].object.behavior {
+            if let ObjectBehavior::AnimTask { state } =
+                &mut self.execution.tasks[index].object.behavior
+            {
                 state.advance(delta_seconds);
             }
         }
 
-        self.tasks[index].set_flag("isRun", running);
+        self.execution.tasks[index].set_flag("isRun", running);
         self.sync_task_symbols(index);
     }
 
     /// Binds every `AnimTask` target id to its projected raw task index.
     pub(in crate::flow) fn bind_anim_task_targets(&mut self, records: &[GameplayTaskRecord]) {
-        for task in &mut self.tasks {
+        for task in &mut self.execution.tasks {
             let ObjectBehavior::AnimTask { state } = &mut task.object.behavior else {
                 continue;
             };
@@ -261,7 +273,8 @@ impl MissionFlowRuntime {
     /// Returns current `AnimTask` stream snapshots for downstream consumers.
     #[must_use]
     pub fn anim_task_drives(&self) -> Vec<AnimTaskDrive> {
-        self.tasks
+        self.execution
+            .tasks
             .iter()
             .filter_map(|task| {
                 let ObjectBehavior::AnimTask { state } = &task.object.behavior else {
@@ -269,11 +282,11 @@ impl MissionFlowRuntime {
                 };
 
                 Some(AnimTaskDrive {
-                    anim_task_id: task.task_id,
+                    anim_task_id: task.task_state.task_id,
                     target_task_id: state.target_task_id(),
                     target_raw_task_index: state.target_raw_task_index(),
-                    running: task.flags.get("isRun").copied().unwrap_or(false),
-                    tick: task.integers.get("nTick").copied().unwrap_or(0),
+                    running: task.task_state.flags.get("isRun").copied().unwrap_or(false),
+                    tick: task.task_state.integers.get("nTick").copied().unwrap_or(0),
                     parameters: state.parameter_snapshot(),
                 })
             })

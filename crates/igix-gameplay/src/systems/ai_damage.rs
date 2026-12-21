@@ -16,17 +16,17 @@ impl AiAgent {
             0.0
         };
 
-        if amount <= 0.0 || self.script_invulnerability > 0 {
+        if amount <= 0.0 || self.script.script_invulnerability > 0 {
             return false;
         }
 
-        if self.script_instant_death {
-            self.health = 0.0;
+        if self.script.script_instant_death {
+            self.core.health = 0.0;
         } else {
-            self.health = (self.health - amount).max(0.0);
+            self.core.health = (self.core.health - amount).max(0.0);
         }
 
-        if self.health <= 0.0 {
+        if self.core.health <= 0.0 {
             self.enter_dead();
 
             return true;
@@ -40,13 +40,13 @@ impl AiAgent {
     /// Marks the agent dead and applies any scripted death animation clip.
     pub fn enter_dead(&mut self) {
         self.state = AiAgentState::Dead;
-        self.ready_to_fire = false;
-        self.combat.prone_ticks_remaining = 0;
-        self.combat.panic_active = false;
+        self.core.ready_to_fire = false;
+        self.combat.weapon_state.prone_ticks_remaining = 0;
+        self.combat.weapon_state.panic_active = false;
         self.clear_route();
 
-        if self.death_animation_id >= 0 {
-            self.animation_clip_id = self.death_animation_id;
+        if self.vitals.death_animation_id >= 0 {
+            self.core.animation_clip_id = self.vitals.death_animation_id;
         }
     }
 }

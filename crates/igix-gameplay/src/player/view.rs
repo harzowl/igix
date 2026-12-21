@@ -51,9 +51,9 @@ impl PlayerController {
                 position: camera_position,
                 direction,
                 mode,
-                pitch_degrees: self.pitch_degrees,
+                pitch_degrees: self.motion_state.pitch_degrees,
             },
-            hud: self.hud_snapshot(self.active_target.is_some()),
+            hud: self.hud_snapshot(self.aim_state.active_target.is_some()),
             events,
             motion_events,
         }
@@ -62,11 +62,11 @@ impl PlayerController {
     /// Returns the current camera pose without advancing the 30 Hz logic tick.
     #[must_use]
     pub fn camera_pose(&self, world: &CollisionWorld) -> CameraPose {
-        if let Some(frame) = &self.paused_frame {
+        if let Some(frame) = &self.aim_state.paused_frame {
             return frame.camera;
         }
 
-        if let Some(gun) = self.gun_view {
+        if let Some(gun) = self.aim_state.gun_view {
             return self.gun_frame(gun, world).camera;
         }
 
@@ -75,17 +75,19 @@ impl PlayerController {
 
     /// Builds the current contextual camera mode.
     fn camera_mode(&self) -> CameraMode {
-        if self.gun_view.is_some() {
+        if self.aim_state.gun_view.is_some() {
             return CameraMode::StationaryGun {
                 lateral: GUN_VIEW_LATERAL,
                 forward: GUN_VIEW_FORWARD,
             };
         }
 
-        let interacting = self.active_target.is_some() && self.progress_seconds > 0.0;
+        let interacting =
+            self.aim_state.active_target.is_some() && self.aim_state.progress_seconds > 0.0;
 
         if interacting
             && self
+                .aim_state
                 .active_target
                 .as_ref()
                 .is_some_and(|target| target.contextual_orbit)
@@ -141,8 +143,8 @@ impl PlayerController {
 
     /// Returns normalized view direction from current yaw and pitch.
     pub(super) fn look_direction(&self) -> WorldVector {
-        let yaw = self.yaw_degrees.to_radians();
-        let pitch = self.pitch_degrees.to_radians();
+        let yaw = self.motion_state.yaw_degrees.to_radians();
+        let pitch = self.motion_state.pitch_degrees.to_radians();
 
         WorldVector::new(
             yaw.sin() * pitch.cos(),
@@ -154,7 +156,7 @@ impl PlayerController {
 
     /// Builds the current HUD snapshot from player state.
     fn hud_snapshot(&self, has_prompt: bool) -> PlayerHud {
-        let (prompt, duration) = if let Some(target) = &self.active_target
+        let (prompt, duration) = if let Some(target) = &self.aim_state.active_target
             && has_prompt
         {
             (Some(target.prompt_key.clone()), target.duration_seconds)
@@ -162,26 +164,26 @@ impl PlayerController {
             (None, 0.0)
         };
         let progress = if duration > 0.0 {
-            (self.progress_seconds / duration).clamp(0.0, 1.0)
+            (self.aim_state.progress_seconds / duration).clamp(0.0, 1.0)
         } else {
             0.0
         };
 
         PlayerHud {
-            health: self.health,
-            max_health: self.max_health,
-            stance: self.stance,
+            health: self.motion_state.health,
+            max_health: self.motion_state.max_health,
             interaction_prompt: prompt,
             interaction_progress: progress,
             interaction_duration: duration,
-            paused: self.paused,
+            paused: self.motion_state.paused,
+            stance: self.stance,
         }
     }
 
     /// Returns a HUD snapshot using current active interaction state.
     #[must_use]
     pub fn hud(&self) -> PlayerHud {
-        self.hud_snapshot(self.active_target.is_some())
+        self.hud_snapshot(self.aim_state.active_target.is_some())
     }
 }
 

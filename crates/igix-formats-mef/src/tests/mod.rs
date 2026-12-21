@@ -234,7 +234,7 @@ fn format_zero_decodes_vertices_section_indices_and_raw_fields() {
     assert!(model.stored_form_bytes().matches(b"OCEM"));
     assert!(model.logical_form_bytes().matches(b"MECO"));
     assert_eq!(model.mesh().version(), 0.1);
-    assert_eq!(model.mesh().format(), MefFormat::Format0);
+    assert_eq!(model.mesh().format(), MefFormat::FormatCompact);
     assert_eq!(model.mesh().triangle_count(), 1);
     assert_eq!(model.geometry_counts().base_vertex_count(), 3);
     assert_eq!(model.vertices().len(), 3);
@@ -310,7 +310,7 @@ fn format_three_keeps_secondary_uv_and_rebased_section_span() {
     let bytes = format_three_model(first, second);
     let model = MefModel::parse(&bytes).expect("format 3 model");
 
-    assert_eq!(model.mesh().format(), MefFormat::Format3);
+    assert_eq!(model.mesh().format(), MefFormat::FormatExtended);
     assert_eq!(
         model.vertices()[0].extra,
         VertexExtra::SecondaryUv { u: 0.25, v: 0.75 }

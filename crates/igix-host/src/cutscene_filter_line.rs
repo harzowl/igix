@@ -196,13 +196,19 @@ fn write_streak_row(
     let row_start = row as usize * LINE_TABLE_WIDTH as usize * LINE_ENTRY_BYTES;
 
     for streak in 0..streak_count {
-        let x1 = (random.next_unit() * f64::from(display_width)) as f32;
+        let corner_x_one = (random.next_unit() * f64::from(display_width)) as f32;
         let grey = round_filter_float((random.next_unit() * 255.0) as f32).clamp(0, 255) as u32;
         let length = (random.next_unit() * LINE_NOISE_LENGTH) as f32;
-        let x2 = (x1 + length).min(display_width);
+        let corner_x_two = (corner_x_one + length).min(display_width);
         let entry = row_start + streak as usize * LINE_ENTRY_BYTES;
 
-        write_entry(data, entry, x1.to_bits(), x2.to_bits(), grey);
+        write_entry(
+            data,
+            entry,
+            corner_x_one.to_bits(),
+            corner_x_two.to_bits(),
+            grey,
+        );
     }
 
     if streak_count < LINE_TABLE_WIDTH {
@@ -213,13 +219,13 @@ fn write_streak_row(
 }
 
 /// Writes one RGBA32Uint streak entry into little-endian image bytes.
-fn write_entry(data: &mut [u8], offset: usize, x1: u32, x2: u32, grey: u32) {
+fn write_entry(data: &mut [u8], offset: usize, corner_x_one: u32, corner_x_two: u32, grey: u32) {
     if offset + LINE_ENTRY_BYTES > data.len() {
         return;
     }
 
-    data[offset..offset + 4].copy_from_slice(&x1.to_le_bytes());
-    data[offset + 4..offset + 8].copy_from_slice(&x2.to_le_bytes());
+    data[offset..offset + 4].copy_from_slice(&corner_x_one.to_le_bytes());
+    data[offset + 4..offset + 8].copy_from_slice(&corner_x_two.to_le_bytes());
     data[offset + 8..offset + 12].copy_from_slice(&grey.to_le_bytes());
     data[offset + 12..offset + 16].copy_from_slice(&0_u32.to_le_bytes());
 }

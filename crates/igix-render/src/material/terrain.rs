@@ -1,5 +1,7 @@
 //! Terrain base, additive secondary and multiplicative lightmap materials.
 
+use std::fmt;
+
 use bevy::math::Vec4;
 use igix_world::{MaterialDrawState, SceneColor, TERRAIN_LOD_GRID_SIZE};
 
@@ -103,7 +105,7 @@ terrain_surface_material!(
 );
 
 /// Multiplicative terrain lightmap material bound to one lightmap chunk.
-#[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
+#[derive(Asset, TypePath, AsBindGroup, Clone)]
 #[bind_group_data(PipelineStateKey)]
 pub(crate) struct TerrainLightmapMaterial {
     /// Terrain morph constants consumed by the shared vertex shader.
@@ -117,6 +119,17 @@ pub(crate) struct TerrainLightmapMaterial {
 
     /// Explicit legacy lightmap-pass draw state.
     state: MaterialDrawState,
+}
+
+impl fmt::Debug for TerrainLightmapMaterial {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("TerrainLightmapMaterial")
+            .field("uniform", &self.uniform)
+            .field("details", &self)
+            .field("state", &self.state)
+            .finish()
+    }
 }
 
 terrain_material_constructor!(TerrainLightmapMaterial);

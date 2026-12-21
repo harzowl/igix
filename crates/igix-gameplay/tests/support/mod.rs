@@ -29,6 +29,7 @@ pub(crate) fn script_integer(runtime: &MissionFlowRuntime, name: &str) -> i64 {
 }
 
 pub mod player;
+pub mod scripts;
 
 /// Loads one mission from a retail data root with the builder API.
 pub(crate) fn load_mission(

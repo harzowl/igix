@@ -1,5 +1,7 @@
 //! Structured failure tests for schema, task and terrain validation.
 
+use igix_qvm::RecordedCall;
+
 use crate::{MissionData, MissionErrorKind};
 
 use super::{
@@ -75,6 +77,24 @@ fn declarations_must_match_explicit_schema_prefixes() {
     );
 }
 
+/// Builds a `TextureModifier` task call with an out-of-range texture level.
+fn texture_modifier_with_invalid_level_call() -> RecordedCall {
+    task_call(
+        "TextureModifier",
+        7,
+        vec![
+            float(0.0),
+            float(0.0),
+            float(0.0),
+            float(8.0),
+            int(1),
+            int(2),
+            int(128),
+            ident("FALSE"),
+        ],
+    )
+}
+
 #[test]
 fn task_ids_headers_and_required_fields_fail_closed() {
     let valid_fields = vec![
@@ -115,25 +135,21 @@ fn task_ids_headers_and_required_fields_fail_closed() {
         MissionErrorKind::MalformedCallback,
     );
 
-    let wrong_level = task_call(
-        "TextureModifier",
-        7,
-        vec![
-            float(0.0),
-            float(0.0),
-            float(0.0),
-            float(8.0),
-            int(1),
-            int(2),
-            int(128),
-            ident("FALSE"),
-        ],
-    );
+    let wrong_level = texture_modifier_with_invalid_level_call();
 
     expect_kind(
         &[manifest_call(), wrong_level],
         MissionErrorKind::InvalidValue,
     );
+}
+
+/// Builds a terrain material call whose tile value exceeds the valid range.
+fn material_with_invalid_tile_call() -> RecordedCall {
+    let mut bad_material_tile = material_call(0);
+
+    bad_material_tile.arguments[2 + 4] = int(64);
+
+    bad_material_tile
 }
 
 #[test]
@@ -160,9 +176,8 @@ fn terrain_callbacks_validate_counts_ranges_and_duplicates() {
     bad_tile.arguments[1] = int(256);
     expect_kind(&[manifest_call(), bad_tile], MissionErrorKind::OutOfRange);
 
-    let mut bad_material_tile = material_call(0);
+    let bad_material_tile = material_with_invalid_tile_call();
 
-    bad_material_tile.arguments[2 + 4] = int(64);
     expect_kind(
         &[manifest_call(), bad_material_tile],
         MissionErrorKind::OutOfRange,

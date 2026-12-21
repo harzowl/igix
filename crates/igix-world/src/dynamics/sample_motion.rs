@@ -44,11 +44,7 @@ fn patrol_transform(initial: SceneTransform, patrol: &PatrolBehavior, time: f32)
         return initial;
     }
 
-    let mut cycle_time = 0.0_f32;
-
-    for leg in &patrol.legs {
-        cycle_time += leg_duration(leg);
-    }
+    let cycle_time = patrol_cycle_time(&patrol.legs);
 
     if cycle_time <= f32::EPSILON {
         return SceneTransform {
@@ -63,24 +59,7 @@ fn patrol_transform(initial: SceneTransform, patrol: &PatrolBehavior, time: f32)
         let duration = leg_duration(leg);
 
         if phase <= duration || duration <= f32::EPSILON {
-            let fraction = if duration > f32::EPSILON {
-                (phase / duration).clamp(0.0, 1.0)
-            } else {
-                0.0
-            };
-            let translation = lerp_position(leg.start, leg.end, fraction);
-            let dx = leg.end.x - leg.start.x;
-            let dz = leg.end.z - leg.start.z;
-            let rotation = if dx.hypot(dz) > 1.0e-4 {
-                SceneRotation::yaw_for_direction(dx, dz)
-            } else {
-                initial.rotation
-            };
-
-            return SceneTransform {
-                translation,
-                rotation,
-            };
+            return patrol_leg_transform(initial, leg, phase);
         }
 
         phase -= duration;
@@ -89,6 +68,44 @@ fn patrol_transform(initial: SceneTransform, patrol: &PatrolBehavior, time: f32)
     SceneTransform {
         translation: patrol.legs[0].start,
         rotation: initial.rotation,
+    }
+}
+
+/// Sums the cyclic travel duration of all authored patrol legs.
+fn patrol_cycle_time(legs: &[crate::dynamics::PatrolLeg]) -> f32 {
+    let mut cycle_time = 0.0_f32;
+
+    for leg in legs {
+        cycle_time += leg_duration(leg);
+    }
+
+    cycle_time
+}
+
+/// Computes one patrol leg's interpolated translation and facing at a phase.
+fn patrol_leg_transform(
+    initial: SceneTransform,
+    leg: &crate::dynamics::PatrolLeg,
+    phase: f32,
+) -> SceneTransform {
+    let duration = leg_duration(leg);
+    let fraction = if duration > f32::EPSILON {
+        (phase / duration).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let translation = lerp_position(leg.start, leg.end, fraction);
+    let dx = leg.end.x - leg.start.x;
+    let dz = leg.end.z - leg.start.z;
+    let rotation = if dx.hypot(dz) > 1.0e-4 {
+        SceneRotation::yaw_for_direction(dx, dz)
+    } else {
+        initial.rotation
+    };
+
+    SceneTransform {
+        translation,
+        rotation,
     }
 }
 

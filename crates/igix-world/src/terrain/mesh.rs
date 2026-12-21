@@ -147,38 +147,35 @@ impl CellEmitter<'_, '_> {
 
         self.first = false;
 
-        groups.push(TerrainMeshGroup::build(
-            cell,
-            self.context,
-            self.decoded,
-            self.triangles,
-            GroupRequest {
-                material_index: material,
-                pass: b_pass,
-                layer: TerrainLayer::Base,
-                layer_projection: &layer_b,
-                other_projection: &layer_a,
-                lightmap: self.next_lightmap(),
-                primary,
-            },
-        ));
-        groups.push(TerrainMeshGroup::build(
-            cell,
-            self.context,
-            self.decoded,
-            self.triangles,
-            GroupRequest {
-                material_index: material,
-                pass: TerrainPass::Additive,
-                layer: TerrainLayer::Secondary,
-                layer_projection: &layer_a,
-                other_projection: &layer_b,
-                lightmap: None,
-                primary: false,
-            },
-        ));
+        let lightmap = self.next_lightmap();
+
+        groups.push(self.build_group(GroupRequest {
+            material_index: material,
+            lightmap,
+            primary,
+            pass: b_pass,
+            layer: TerrainLayer::Base,
+            layer_projection: &layer_b,
+            other_projection: &layer_a,
+        }));
+        groups.push(self.build_group(GroupRequest {
+            material_index: material,
+            lightmap: None,
+            primary: false,
+            pass: TerrainPass::Additive,
+            layer: TerrainLayer::Secondary,
+            layer_projection: &layer_a,
+            other_projection: &layer_b,
+        }));
 
         Ok(())
+    }
+
+    /// Builds one terrain mesh group for this emitter's cell and context.
+    fn build_group(&mut self, request: GroupRequest<'_>) -> TerrainMeshGroup {
+        let cell = self.cell;
+
+        TerrainMeshGroup::build(cell, self.context, self.decoded, self.triangles, request)
     }
 
     /// Returns the lightmap binding once for this cell's first emitted group.

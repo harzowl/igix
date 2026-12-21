@@ -7,19 +7,25 @@ use crate::character_animation::{clip_id_from_agent, facing_for_yaw, state_anima
 /// Builds weapon animation clip ids with distinct state values.
 fn weapon_animations() -> WeaponAnimations {
     WeaponAnimations {
-        stand: 10,
-        moving: 11,
-        fire_primary: 12,
-        fire_secondary: -1,
-        fire_tertiary: -1,
-        reload: 13,
-        upper_stand: 20,
-        upper_walk: 21,
-        upper_crouch: 22,
-        upper_crouch_run: 23,
-        upper_run: 24,
-        upper_fire: 25,
-        upper_reload: 26,
+        core: igix_gameplay::definitions::weapon_model::WeaponAnimationsCore {
+            stand: 10,
+            moving: 11,
+            reload: 13,
+        },
+        fire: igix_gameplay::definitions::weapon_model::WeaponAnimationsFire {
+            fire_primary: 12,
+            fire_secondary: -1,
+            fire_tertiary: -1,
+        },
+        upper: igix_gameplay::definitions::weapon_model::WeaponAnimationsUpper {
+            upper_stand: 20,
+            upper_walk: 21,
+            upper_crouch: 22,
+            upper_crouch_run: 23,
+            upper_run: 24,
+            upper_fire: 25,
+            upper_reload: 26,
+        },
     }
 }
 

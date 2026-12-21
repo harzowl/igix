@@ -133,17 +133,17 @@ pub struct Mechanism {
     /// Mission task identifier.
     pub task_id: i32,
 
-    /// Mechanism family.
-    pub kind: MechanismKind,
-
-    /// Current lifecycle state derived from triggers and interpolation.
-    pub state: MechanismState,
-
     /// Normalized progress in 0..=1.
     pub progress: f32,
 
     /// Progress delta per 30 Hz tick.
     pub step_delta: f32,
+
+    /// Mechanism family.
+    pub kind: MechanismKind,
+
+    /// Current lifecycle state derived from triggers and interpolation.
+    pub state: MechanismState,
 }
 
 #[bon::bon]
@@ -154,10 +154,10 @@ impl Mechanism {
     pub fn closed(task_id: i32, kind: MechanismKind, step_delta: f32) -> Self {
         Self {
             task_id,
-            kind,
-            state: MechanismState::Closed,
             progress: 0.0,
             step_delta: step_delta.max(0.001),
+            kind,
+            state: MechanismState::Closed,
         }
     }
 

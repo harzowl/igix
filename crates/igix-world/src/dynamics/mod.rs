@@ -41,9 +41,6 @@ pub struct DynamicPlacementUpdate {
     /// Index into `WorldScene::placements`.
     pub placement_index: usize,
 
-    /// Sampled render-local placement transform.
-    pub transform: SceneTransform,
-
     /// Posed section vertex positions when the placement is a skinned character.
     /// Defaults to empty.
     #[builder(default = Vec::new())]
@@ -58,6 +55,19 @@ pub struct DynamicPlacementUpdate {
     /// Defaults to empty.
     #[builder(default = Vec::new())]
     pub animation_events: Vec<AnimationEventDescriptor>,
+
+    /// Sampled render-local placement transform.
+    pub transform: SceneTransform,
+}
+
+impl DynamicPlacementUpdate {
+    /// Builds one update carrying only an identity and sampled transform.
+    pub(super) fn for_placement(placement_index: usize, transform: SceneTransform) -> Self {
+        Self::builder()
+            .placement_index(placement_index)
+            .transform(transform)
+            .build()
+    }
 }
 
 /// Runtime character override supplied by gameplay for one placement.

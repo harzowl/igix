@@ -73,23 +73,23 @@ fn hermite_position(start: &RootKey, end: &RootKey, time: f32) -> RawVector {
     }
 
     let t = ((time - start.time) / span).clamp(0.0, 1.0);
-    let t2 = t * t;
-    let t3 = t2 * t;
-    let base = 2.0 * t3 - 3.0 * t2;
-    let h00 = base + 1.0;
-    let h01 = -base;
-    let h10 = t - 2.0 * t2 + t3;
-    let h11 = t3 - t2;
+    let time_squared = t * t;
+    let time_cubed = time_squared * t;
+    let base = 2.0 * time_cubed - 3.0 * time_squared;
+    let hermite_base = base + 1.0;
+    let hermite_start_slope = -base;
+    let hermite_end_slope = t - 2.0 * time_squared + time_cubed;
+    let hermite_end = time_cubed - time_squared;
 
     combine_hermite(
         start,
         end,
         span,
         HermiteBasisWeights {
-            start: h00,
-            end: h01,
-            start_tangent: h10,
-            end_tangent: h11,
+            start: hermite_base,
+            end: hermite_start_slope,
+            start_tangent: hermite_end_slope,
+            end_tangent: hermite_end,
         },
     )
 }

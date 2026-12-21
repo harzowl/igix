@@ -90,8 +90,57 @@ fn file_decodes_every_opcode_with_header_and_tables() {
     assert_eq!(file.disassembly().len(), 48);
     assert_eq!(file.header().stack_words_default(), 0);
     assert_eq!(file.header().globals_words_default(), 0);
-    assert_eq!(file.header().fields().magic, u32::from_le_bytes(*b"LOOP"));
-    assert_eq!(file.header().fields().version, 8);
+    assert_eq!(
+        file.header().fields().core.magic,
+        u32::from_le_bytes(*b"LOOP")
+    );
+    assert_eq!(file.header().fields().core.version, 8);
+}
+
+/// Asserts inline and indexed text operands decode to their constructed values.
+fn assert_text_operands(file: &QvmFile<'_>) {
+    assert_eq!(
+        file.instructions()[find(file, Opcode::PushS)].operand(),
+        &Operand::InlineString {
+            text: "in".to_owned(),
+        }
+    );
+    assert_eq!(
+        file.instructions()[find(file, Opcode::PushI)].operand(),
+        &Operand::InlineIdentifier {
+            text: "i".to_owned(),
+        }
+    );
+    assert_eq!(
+        file.instructions()[find(file, Opcode::PushIiB)].operand(),
+        &Operand::IdentifierIndex {
+            index: 0,
+            text: "id0".to_owned(),
+        }
+    );
+    assert_eq!(
+        file.instructions()[find(file, Opcode::PushSi)].operand(),
+        &Operand::StringIndex {
+            index: 0,
+            text: "str0".to_owned(),
+        }
+    );
+}
+
+/// Asserts byte, word and double-word operands decode to their constructed values.
+fn assert_integer_operands(file: &QvmFile<'_>) {
+    assert_eq!(
+        file.instructions()[find(file, Opcode::PushB)].operand(),
+        &Operand::PushByte { value: -2 }
+    );
+    assert_eq!(
+        file.instructions()[find(file, Opcode::PushW)].operand(),
+        &Operand::PushWord { value: 0x1234 }
+    );
+    assert_eq!(
+        file.instructions()[find(file, Opcode::Push)].operand(),
+        &Operand::Push { value: 0x0403_0201 }
+    );
 }
 
 #[test]
@@ -108,44 +157,8 @@ fn scalar_and_text_operands_match_constructed_encodings() {
             value: 1.5,
         }
     );
-    assert_eq!(
-        file.instructions()[find(&file, Opcode::PushS)].operand(),
-        &Operand::InlineString {
-            text: "in".to_owned(),
-        }
-    );
-    assert_eq!(
-        file.instructions()[find(&file, Opcode::PushI)].operand(),
-        &Operand::InlineIdentifier {
-            text: "i".to_owned(),
-        }
-    );
-    assert_eq!(
-        file.instructions()[find(&file, Opcode::PushIiB)].operand(),
-        &Operand::IdentifierIndex {
-            index: 0,
-            text: "id0".to_owned(),
-        }
-    );
-    assert_eq!(
-        file.instructions()[find(&file, Opcode::PushSi)].operand(),
-        &Operand::StringIndex {
-            index: 0,
-            text: "str0".to_owned(),
-        }
-    );
-    assert_eq!(
-        file.instructions()[find(&file, Opcode::PushB)].operand(),
-        &Operand::PushByte { value: -2 }
-    );
-    assert_eq!(
-        file.instructions()[find(&file, Opcode::PushW)].operand(),
-        &Operand::PushWord { value: 0x1234 }
-    );
-    assert_eq!(
-        file.instructions()[find(&file, Opcode::Push)].operand(),
-        &Operand::Push { value: 0x0403_0201 }
-    );
+    assert_text_operands(&file);
+    assert_integer_operands(&file);
 }
 
 #[test]

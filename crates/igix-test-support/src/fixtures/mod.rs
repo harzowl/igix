@@ -35,22 +35,22 @@ pub const COMMON_TEXTURE_PATH: &str = "missions/location0/common/textures/locati
 pub const SKY_TEXTURE_PATH: &str = "missions/location0/common/textures/sky_layer1.tex";
 
 /// Writes a little-endian `u16` into a synthetic fixture buffer.
-pub(super) fn put16(target: &mut [u8], offset: usize, value: u16) {
+pub(super) fn put_halfword(target: &mut [u8], offset: usize, value: u16) {
     target[offset..offset + 2].copy_from_slice(&value.to_le_bytes());
 }
 
 /// Writes a little-endian `u32` into a synthetic fixture buffer.
-pub(super) fn put32(target: &mut [u8], offset: usize, value: u32) {
+pub(super) fn put_word(target: &mut [u8], offset: usize, value: u32) {
     target[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
 }
 
 /// Writes a little-endian `f32` bit pattern into a synthetic fixture buffer.
 pub(super) fn put_f32(target: &mut [u8], offset: usize, value: f32) {
-    put32(target, offset, value.to_bits());
+    put_word(target, offset, value.to_bits());
 }
 
 /// Appends a big-endian `u32` to a synthetic fixture buffer.
-pub(super) fn put_be32(target: &mut Vec<u8>, value: u32) {
+pub(super) fn put_big_endian_word(target: &mut Vec<u8>, value: u32) {
     target.extend_from_slice(&value.to_be_bytes());
 }
 

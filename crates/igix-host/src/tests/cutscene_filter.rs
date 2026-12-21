@@ -25,13 +25,13 @@ fn pose(
         up: WorldVector::new(0.0, 1.0, 0.0),
         fov_scale: 1.0,
         viewport_height_factor: 0.7,
-        filter_mode,
-        filter_color,
         noise,
         filter_mode_number,
         camera_shake: 0.0,
         playback_seconds: 0.0,
         camera_keyframe_index: 0,
+        filter_mode,
+        filter_color,
     }
 }
 
@@ -116,9 +116,9 @@ fn line_filter_table_uses_reference_prng_and_spacing() {
     assert!((state.alpha - 1.0).abs() < 1.0e-6);
 
     let data = image.data.expect("line table bytes");
-    let x1 = f32::from_bits(u32::from_le_bytes(data[0..4].try_into().expect("x1 bytes")));
+    let corner_x_one = f32::from_bits(u32::from_le_bytes(data[0..4].try_into().expect("x1 bytes")));
 
-    assert!((x1 - 411.914_06).abs() < 1.0e-3);
+    assert!((corner_x_one - 411.914_06).abs() < 1.0e-3);
     assert_eq!(
         u32::from_le_bytes(data[8..12].try_into().expect("grey bytes")),
         164

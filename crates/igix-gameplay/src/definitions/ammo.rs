@@ -29,12 +29,6 @@ pub struct AmmoDefinition {
     /// Unassigned floating-point record field preserved from the script.
     pub extra_float: f32,
 
-    /// Tracer or projectile start colour.
-    pub start_color: ColorBytes,
-
-    /// Tracer or projectile end colour.
-    pub end_color: ColorBytes,
-
     /// Whether projectile/tracer render entries are enabled.
     pub render_tracer: bool,
 
@@ -46,6 +40,12 @@ pub struct AmmoDefinition {
 
     /// Source script logical path.
     pub source_script: String,
+
+    /// Tracer or projectile start colour.
+    pub start_color: ColorBytes,
+
+    /// Tracer or projectile end colour.
+    pub end_color: ColorBytes,
 }
 
 /// Binds ammunition definition callbacks onto a definition runtime.
@@ -59,7 +59,12 @@ impl AmmoDefinitionBindings for DefinitionRuntime {
         self.bind_runtime_call("DefineAmmoType", |runtime, call| {
             let definition = parse_ammo_definition(call)?;
 
-            if !runtime.state_mut().ammo_ids.insert(definition.ammo_id) {
+            if !runtime
+                .state_mut()
+                .core_state
+                .ammo_ids
+                .insert(definition.ammo_id)
+            {
                 return Err(GameplayError::duplicate_binding(
                     &call.script,
                     call.pc,
@@ -73,7 +78,7 @@ impl AmmoDefinitionBindings for DefinitionRuntime {
                 &definition.script_constant,
                 definition.ammo_id,
             )?;
-            runtime.state_mut().ammo.push(definition);
+            runtime.state_mut().core_state.ammo.push(definition);
 
             Ok(())
         })
@@ -104,12 +109,12 @@ fn parse_ammo_definition(call: &ScriptCall) -> Result<AmmoDefinition, GameplayEr
         description,
         calibre_id,
         extra_float,
-        start_color,
-        end_color,
         render_tracer,
         pickup_model,
         final_token,
         source_script: call.script.clone(),
+        start_color,
+        end_color,
     })
 }
 

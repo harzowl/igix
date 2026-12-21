@@ -17,11 +17,11 @@ pub struct AnimTriggerDefinition {
     /// Trigger id matched against animation clip event ids.
     pub trigger_id: i32,
 
-    /// Event/task type token preserved as authored.
-    pub event_type: DataValue,
-
     /// Type-specific trailing trigger payload preserved losslessly.
     pub payload: Vec<DataValue>,
+
+    /// Event/task type token preserved as authored.
+    pub event_type: DataValue,
 }
 
 /// Binds animation-trigger definition callbacks onto a definition runtime.
@@ -59,11 +59,15 @@ fn handle_definition(
     )?;
     let definition = AnimTriggerDefinition {
         trigger_id,
-        event_type: call.values()[1].clone(),
         payload: call.values()[2..].to_vec(),
+        event_type: call.values()[1].clone(),
     };
 
-    runtime.state_mut().anim_triggers.push(definition);
+    runtime
+        .state_mut()
+        .presentation_state
+        .anim_triggers
+        .push(definition);
 
     Ok(Value::int(1))
 }
@@ -72,7 +76,7 @@ impl AnimTriggerDefinition {
     /// Loads every animation-trigger definition from `animtrigger/animtrigger.qvm`.
     pub fn load_all(root: &DataRoot) -> Result<Vec<Self>, GameplayError> {
         load_definition_file(root, "animtrigger/animtrigger.qvm", |state| {
-            std::mem::take(&mut state.anim_triggers)
+            std::mem::take(&mut state.presentation_state.anim_triggers)
         })
     }
 }

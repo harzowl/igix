@@ -11,6 +11,8 @@ use crate::error::{GameplayError, GameplayErrorKind};
 /// Logical path of the generic shipped AI configuration task script.
 const AI_CONFIG_SCRIPT: &str = "common/ai/settings.qvm";
 
+mod types;
+
 /// One `HumanAIConfigItem` profile for an AI type and difficulty pair.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct AiConfigProfile {
@@ -20,101 +22,14 @@ pub struct AiConfigProfile {
     /// Authored difficulty token such as `GD_2`.
     pub difficulty: String,
 
-    /// Authored Outgoing damage scale factor.
-    pub damage_scale: f32,
-
-    /// Authored Recoil threshold probability.
-    pub recoil_threshold: f32,
-
-    /// Authored Combat initial movement delay in seconds.
-    pub combat_initial_movement_delay_seconds: f32,
-
-    /// Authored Combat movement delay in seconds.
-    pub combat_movement_delay_seconds: f32,
-
-    /// Authored Combat targeting timeout in seconds.
-    pub combat_targeting_timeout_seconds: f32,
-
-    /// Authored Combat tracking distance in metres.
-    pub combat_tracking_distance_metres: f32,
-
-    /// Authored Combat lie-down minimum distance in metres.
-    pub combat_lie_down_min_distance_metres: f32,
-
-    /// Authored Evasive action probability.
-    pub evasive_action_probability: f32,
-
-    /// Authored Evasive stand roll/lie-down probability.
-    pub evasive_stand_roll_lie_down_probability: f32,
-
-    /// Authored Evasive kneel roll/lie-down probability.
-    pub evasive_kneel_roll_lie_down_probability: f32,
-
-    /// Authored Evasive stand roll side probability.
-    pub evasive_stand_roll_side_probability: f32,
-
-    /// Authored Evasive kneel roll side probability.
-    pub evasive_kneel_roll_side_probability: f32,
-
-    /// Authored Hit probability at minimum weapon range.
-    pub firing_hit_probability_min_range: f32,
-
-    /// Authored Hit probability at maximum weapon range.
-    pub firing_hit_probability_max_range: f32,
-
-    /// Authored Maximum rounds per firing sequence.
-    pub firing_max_rounds_per_sequence: i32,
-
-    /// Authored Firing aim precision factor.
-    pub firing_aim_precision: f32,
+    /// Shared authored combat tuning configuration.
+    pub combat: crate::systems::AiCombatConfig,
 
     /// Authored Firing minimum clip percentage.
     pub firing_min_clip_percentage: f32,
 
     /// Authored Firing random clip percentage.
     pub firing_random_clip_percentage: f32,
-
-    /// Authored Firing minimum sequence delay in seconds.
-    pub firing_minimum_delay_seconds: f32,
-
-    /// Authored Firing random sequence delay in seconds.
-    pub firing_random_delay_seconds: f32,
-
-    /// Authored Firing minimum shot delay in seconds.
-    pub firing_minimum_shot_delay_seconds: f32,
-
-    /// Authored Firing random shot delay in seconds.
-    pub firing_random_shot_delay_seconds: f32,
-
-    /// Authored Grenade throw probability.
-    pub grenade_throw_probability: f32,
-
-    /// Authored Grenade throw-when-reload probability.
-    pub grenade_throw_when_reload_probability: f32,
-
-    /// Authored Grenade minimum distance in metres.
-    pub grenade_min_distance_metres: f32,
-
-    /// Authored Grenade maximum distance in metres.
-    pub grenade_max_distance_metres: f32,
-
-    /// Authored Grenade minimum fly time in seconds.
-    pub grenade_min_fly_time_seconds: f32,
-
-    /// Authored Grenade random fly time in seconds.
-    pub grenade_random_fly_time_seconds: f32,
-
-    /// Authored Grenade minimum explode time in seconds.
-    pub grenade_min_explode_time_seconds: f32,
-
-    /// Authored Grenade random explode time in seconds.
-    pub grenade_random_explode_time_seconds: f32,
-
-    /// Authored Close-combat hit probability.
-    pub close_combat_hit_probability: f32,
-
-    /// Authored Close-combat damage amount.
-    pub close_combat_damage: f32,
 }
 
 /// All loaded AI type and difficulty profiles in script order.
@@ -229,17 +144,32 @@ fn fill_combat_base(
     task: &RawTask,
     fields: &HashMap<&str, usize>,
 ) -> Result<(), GameplayError> {
-    profile.damage_scale = read_f32(task, fields, "Damage scale")?;
-    profile.recoil_threshold = read_f32(task, fields, "Recoil threshold")?;
-    profile.combat_initial_movement_delay_seconds =
+    profile.combat.ai_combat_core.damage_scale = read_f32(task, fields, "Damage scale")?;
+    profile.combat.ai_combat_core.recoil_threshold = read_f32(task, fields, "Recoil threshold")?;
+    profile
+        .combat
+        .ai_combat_combat
+        .combat_initial_movement_delay_seconds =
         read_f32(task, fields, "Combat initial movement delay (in seconds)")?;
-    profile.combat_movement_delay_seconds =
+    profile
+        .combat
+        .ai_combat_combat
+        .combat_movement_delay_seconds =
         read_f32(task, fields, "Combat movement delay (in seconds)")?;
-    profile.combat_targeting_timeout_seconds =
+    profile
+        .combat
+        .ai_combat_combat
+        .combat_targeting_timeout_seconds =
         read_f32(task, fields, "Combat targeting timeout (in seconds)")?;
-    profile.combat_tracking_distance_metres =
+    profile
+        .combat
+        .ai_combat_combat
+        .combat_tracking_distance_metres =
         read_f32(task, fields, "Combat tracking distance (in meters)")?;
-    profile.combat_lie_down_min_distance_metres =
+    profile
+        .combat
+        .ai_combat_combat
+        .combat_lie_down_min_distance_metres =
         read_f32(task, fields, "Combat liedown mim distance (in meters)")?;
 
     Ok(())
@@ -251,21 +181,33 @@ fn fill_evasion(
     task: &RawTask,
     fields: &HashMap<&str, usize>,
 ) -> Result<(), GameplayError> {
-    profile.evasive_action_probability =
+    profile.combat.ai_combat_evasive.evasive_action_probability =
         read_f32(task, fields, "Combat evasive action probability")?;
-    profile.evasive_stand_roll_lie_down_probability = read_f32(
+    profile
+        .combat
+        .ai_combat_evasive
+        .evasive_stand_roll_lie_down_probability = read_f32(
         task,
         fields,
         "Combat evasive stand roll / liedown probability",
     )?;
-    profile.evasive_kneel_roll_lie_down_probability = read_f32(
+    profile
+        .combat
+        .ai_combat_evasive
+        .evasive_kneel_roll_lie_down_probability = read_f32(
         task,
         fields,
         "Combat evasive kneel roll / liedown probability",
     )?;
-    profile.evasive_stand_roll_side_probability =
+    profile
+        .combat
+        .ai_combat_evasive
+        .evasive_stand_roll_side_probability =
         read_f32(task, fields, "Combat evasive stand roll side probability")?;
-    profile.evasive_kneel_roll_side_probability =
+    profile
+        .combat
+        .ai_combat_evasive
+        .evasive_kneel_roll_side_probability =
         read_f32(task, fields, "Combat evasive kneel roll side probability")?;
 
     Ok(())
@@ -277,36 +219,74 @@ fn fill_firing(
     task: &RawTask,
     fields: &HashMap<&str, usize>,
 ) -> Result<(), GameplayError> {
-    profile.firing_hit_probability_min_range = read_f32(
+    fill_firing_accuracy(profile, task, fields)?;
+    fill_firing_cadence(profile, task, fields)?;
+
+    Ok(())
+}
+
+/// Fills firing hit probability, burst length and aim precision fields.
+fn fill_firing_accuracy(
+    profile: &mut AiConfigProfile,
+    task: &RawTask,
+    fields: &HashMap<&str, usize>,
+) -> Result<(), GameplayError> {
+    profile
+        .combat
+        .ai_combat_firing
+        .firing_hit_probability_min_range = read_f32(
         task,
         fields,
         "Combat firing hit probability at minimum range",
     )?;
-    profile.firing_hit_probability_max_range = read_f32(
+    profile
+        .combat
+        .ai_combat_firing
+        .firing_hit_probability_max_range = read_f32(
         task,
         fields,
         "Combat firing hit probability at maximum range",
     )?;
-    profile.firing_max_rounds_per_sequence = read_i32(
+    profile
+        .combat
+        .ai_combat_firing
+        .firing_max_rounds_per_sequence = read_i32(
         task,
         fields,
         "Combat Firing Max Number Of Rounds per sequence",
     )?;
-    profile.firing_aim_precision = read_f32(task, fields, "Combat firing Aim precision")?;
+    profile.combat.ai_combat_firing.firing_aim_precision =
+        read_f32(task, fields, "Combat firing Aim precision")?;
+
+    Ok(())
+}
+
+/// Fills firing clip thresholds and shot delay fields.
+fn fill_firing_cadence(
+    profile: &mut AiConfigProfile,
+    task: &RawTask,
+    fields: &HashMap<&str, usize>,
+) -> Result<(), GameplayError> {
     profile.firing_min_clip_percentage =
         read_f32(task, fields, "Combat firing minimum clip percentage")?;
     profile.firing_random_clip_percentage =
         read_f32(task, fields, "Combat firing random clip percentage")?;
-    profile.firing_minimum_delay_seconds =
+    profile.combat.ai_combat_firing.firing_minimum_delay_seconds =
         read_f32(task, fields, "Combat firing minimum delay (in seconds)")?;
-    profile.firing_random_delay_seconds =
+    profile.combat.ai_combat_firing.firing_random_delay_seconds =
         read_f32(task, fields, "Combat firing random delay (in seconds)")?;
-    profile.firing_minimum_shot_delay_seconds = read_f32(
+    profile
+        .combat
+        .ai_combat_firing
+        .firing_minimum_shot_delay_seconds = read_f32(
         task,
         fields,
         "Combat firing minimum shot delay (in seconds)",
     )?;
-    profile.firing_random_shot_delay_seconds =
+    profile
+        .combat
+        .ai_combat_firing
+        .firing_random_shot_delay_seconds =
         read_f32(task, fields, "Combat firing random shot delay (in seconds)")?;
 
     Ok(())
@@ -318,29 +298,47 @@ fn fill_secondary_combat(
     task: &RawTask,
     fields: &HashMap<&str, usize>,
 ) -> Result<(), GameplayError> {
-    profile.grenade_throw_probability = read_f32(task, fields, "Combat grenade throw probability")?;
-    profile.grenade_throw_when_reload_probability =
+    profile.combat.ai_combat_grenade.grenade_throw_probability =
+        read_f32(task, fields, "Combat grenade throw probability")?;
+    profile
+        .combat
+        .ai_combat_grenade
+        .grenade_throw_when_reload_probability =
         read_f32(task, fields, "Combat grenade throw when reload probability")?;
-    profile.grenade_min_distance_metres =
+    profile.combat.ai_combat_grenade.grenade_min_distance_metres =
         read_f32(task, fields, "Combat grenade minimum distance (in meters)")?;
-    profile.grenade_max_distance_metres =
+    profile.combat.ai_combat_grenade.grenade_max_distance_metres =
         read_f32(task, fields, "Combat grenade maximum distance (in meters)")?;
-    profile.grenade_min_fly_time_seconds =
+    profile
+        .combat
+        .ai_combat_grenade
+        .grenade_min_fly_time_seconds =
         read_f32(task, fields, "Combat grenade minimum fly time (in seconds)")?;
-    profile.grenade_random_fly_time_seconds =
+    profile
+        .combat
+        .ai_combat_grenade
+        .grenade_random_fly_time_seconds =
         read_f32(task, fields, "Combat grenade random fly time (in seconds)")?;
-    profile.grenade_min_explode_time_seconds = read_f32(
+    profile
+        .combat
+        .ai_combat_grenade
+        .grenade_min_explode_time_seconds = read_f32(
         task,
         fields,
         "Combat grenade minimum explode time (in seconds)",
     )?;
-    profile.grenade_random_explode_time_seconds = read_f32(
+    profile
+        .combat
+        .ai_combat_grenade
+        .grenade_random_explode_time_seconds = read_f32(
         task,
         fields,
         "Combat grenade random explode time (in seconds)",
     )?;
-    profile.close_combat_hit_probability = read_f32(task, fields, "Close Combat hit probability")?;
-    profile.close_combat_damage = read_f32(task, fields, "Close Combat damage")?;
+    profile.combat.ai_combat_close.close_combat_hit_probability =
+        read_f32(task, fields, "Close Combat hit probability")?;
+    profile.combat.ai_combat_close.close_combat_damage =
+        read_f32(task, fields, "Close Combat damage")?;
 
     Ok(())
 }

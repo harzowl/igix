@@ -7,13 +7,15 @@ mod support;
 fn level4_view_model_loads_human_view_hand_and_weapon_on_bone_three() {
     let scene = support::world_scene("location0/level4");
 
-    assert!(scene.view_model.is_loaded());
+    assert!(scene.presentation.view_model.is_loaded());
 
     let initial_id = scene
+        .presentation
         .view_model
         .initial_weapon_id()
         .expect("initial weapon");
     let variant = scene
+        .presentation
         .view_model
         .variant(initial_id)
         .expect("initial variant");
@@ -55,11 +57,12 @@ fn level4_view_model_loads_human_view_hand_and_weapon_on_bone_three() {
 fn view_model_loads_selectable_cycle_weapon_variants() {
     let scene = support::world_scene("location0/level4");
 
-    assert_eq!(scene.view_model.variants.len(), 18);
+    assert_eq!(scene.presentation.view_model.variants.len(), 18);
 
     for model_name in ["133_01_1", "103_01_1", "117_01_1", "108_01_1"] {
         assert!(
             scene
+                .presentation
                 .view_model
                 .variants
                 .iter()
@@ -69,12 +72,14 @@ fn view_model_loads_selectable_cycle_weapon_variants() {
     }
 
     let knife = scene
+        .presentation
         .view_model
         .variants
         .iter()
         .find(|variant| variant.weapon.model_name == "133_01_1")
         .expect("knife variant");
     let mp5 = scene
+        .presentation
         .view_model
         .variants
         .iter()

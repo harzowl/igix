@@ -27,9 +27,6 @@ pub(crate) struct TrainConsistPlan {
     /// Raw task index for each car in consist order.
     raw_task_indices: Vec<usize>,
 
-    /// Sampled railroad polyline.
-    path: RailPath,
-
     /// Signed coupler walk per car.
     steps: Vec<f64>,
 
@@ -53,6 +50,9 @@ pub(crate) struct TrainConsistPlan {
 
     /// Whether the consist travels toward decreasing track positions.
     flip_direction: bool,
+
+    /// Sampled railroad polyline.
+    path: RailPath,
 
     /// Render-local rebasing origin.
     origin_engine: EnginePosition,
@@ -80,21 +80,21 @@ impl TrainConsistPlan {
     ) -> Self {
         Self {
             raw_task_indices: cars.iter().map(|car| car.header.raw_task_index).collect(),
-            path,
             steps,
             geometries,
             displacements: cars
                 .iter()
                 .map(|car| CarDisplacement {
-                    lateral: car.displacement_x,
-                    vertical: car.displacement_y,
+                    lateral: car.parameters.displacement_x,
+                    vertical: car.parameters.displacement_y,
                 })
                 .collect(),
-            track_position: lead.track_position,
-            original_thrust: lead.original_thrust,
-            thrust_step: lead.thrust_step,
-            max_speed: lead.max_speed,
-            flip_direction: lead.flip_direction,
+            track_position: lead.parameters.track_position,
+            original_thrust: lead.parameters.original_thrust,
+            thrust_step: lead.parameters.thrust_step,
+            max_speed: lead.parameters.max_speed,
+            flip_direction: lead.parameters.flip_direction,
+            path,
             origin_engine,
         }
     }

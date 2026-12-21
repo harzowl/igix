@@ -32,11 +32,11 @@ struct TraversalState {
     /// Accumulated orientation flags.
     orientation: u8,
 
-    /// Computed raw cell centre.
-    center_raw: RawPosition,
-
     /// Whether the cell has no active children.
     leaf: bool,
+
+    /// Computed raw cell centre.
+    center_raw: RawPosition,
 }
 
 /// One pending traversal frame carrying the child state to visit.
@@ -149,8 +149,8 @@ fn visit_frame(
         parent: frame.parent,
         level: frame.level,
         orientation: frame.orientation & 7,
-        center_raw: frame.center_raw,
         leaf: cell.active_mask() == 0,
+        center_raw: frame.center_raw,
     });
 
     if cell.active_mask() == 0 {
@@ -260,13 +260,13 @@ fn assemble_cells(
             level: state.level,
             orientation: state.orientation,
             active_mask: record.active_mask(),
-            center_raw: state.center_raw,
-            center_local: geometry.center_local,
             half_extent: geometry.half_extent,
-            bounds: geometry.bounds,
             geometry_offset,
             geometry_block_index,
             leaf: state.leaf,
+            center_raw: state.center_raw,
+            center_local: geometry.center_local,
+            bounds: geometry.bounds,
         });
     }
 
@@ -284,13 +284,13 @@ fn null_cell(origin_raw: RawPosition, active_mask: u8) -> TerrainCell {
         level: 0,
         orientation: 0,
         active_mask,
-        center_raw,
-        center_local,
         half_extent: 0.0,
-        bounds: cell_bounds(center_local, 0.0),
         geometry_offset: None,
         geometry_block_index: None,
         leaf: false,
+        center_raw,
+        center_local,
+        bounds: cell_bounds(center_local, 0.0),
     }
 }
 

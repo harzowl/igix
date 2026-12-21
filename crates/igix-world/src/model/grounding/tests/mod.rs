@@ -100,6 +100,10 @@ fn placement(
         mesh_index,
         raw_task_index: if kind.anchors_at_feet() { 2 } else { 1 },
         model_instance_index: 0,
+        local_radius: 1.0,
+        lightmap: None,
+        baked_vertex_colours: None,
+        attachment_path: Vec::new(),
         transform,
         source_position: RawPosition {
             x: 0.0,
@@ -107,10 +111,6 @@ fn placement(
             z: f64::from(raw_z),
         },
         render_bounds: transform.transform_bounds(&local),
-        local_radius: 1.0,
-        lightmap: None,
-        baked_vertex_colours: None,
-        attachment_path: Vec::new(),
     }
 }
 

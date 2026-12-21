@@ -42,15 +42,7 @@ fn evaluate_expression(
             condition,
             when_true,
             when_false,
-        } => {
-            let selected = if evaluate_expression(condition, environment)?.truthy() {
-                when_true
-            } else {
-                when_false
-            };
-
-            evaluate_expression(selected, environment)
-        }
+        } => evaluate_conditional(environment, condition, when_true, when_false),
         Expr::Assign { name, value } => {
             let value = evaluate_expression(value, environment)?;
 
@@ -59,6 +51,22 @@ fn evaluate_expression(
             Ok(value)
         }
     }
+}
+
+/// Evaluates one conditional node and its lazily selected branch.
+fn evaluate_conditional(
+    environment: &mut dyn ExpressionEnvironment,
+    condition: &Expr,
+    when_true: &Expr,
+    when_false: &Expr,
+) -> Result<Scalar, ExpressionError> {
+    let selected = if evaluate_expression(condition, environment)?.truthy() {
+        when_true
+    } else {
+        when_false
+    };
+
+    evaluate_expression(selected, environment)
 }
 
 /// Resolves one expression reference and fails when the name is unknown.

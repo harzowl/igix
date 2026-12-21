@@ -15,18 +15,18 @@ use super::types::{MissionFlowOutcome, MissionFlowTransition};
 impl MissionFlowRuntime {
     /// Adds real elapsed seconds and publishes whole task ticks for one task.
     fn advance_task_seconds(&mut self, index: usize, delta_seconds: f64) {
-        let seconds = self.tasks[index].seconds + delta_seconds;
+        let seconds = self.execution.tasks[index].runtime_state.seconds + delta_seconds;
 
         self.set_task_seconds(index, seconds);
     }
 
     /// Stores one task's elapsed seconds and publishes its whole tick counter.
     pub(super) fn set_task_seconds(&mut self, index: usize, seconds: f64) {
-        self.tasks[index].seconds = seconds;
+        self.execution.tasks[index].runtime_state.seconds = seconds;
 
         let tick = ticks_from_seconds(seconds) as i64;
 
-        self.tasks[index].set_integer("nTick", tick);
+        self.execution.tasks[index].set_integer("nTick", tick);
     }
 
     /// Clears one task's elapsed time and published tick counter.
@@ -47,9 +47,9 @@ impl MissionFlowRuntime {
         let complete = self.task_flag(index, "isComplete") || self.task_flag(index, "Complete");
         let failed = self.task_flag(index, "isFailed") || self.task_flag(index, "Failed");
 
-        self.tasks[index].set_flag("isComplete", complete);
-        self.tasks[index].set_flag("isFailed", failed);
-        self.script.state_mut().level_failed = failed;
+        self.execution.tasks[index].set_flag("isComplete", complete);
+        self.execution.tasks[index].set_flag("isFailed", failed);
+        self.script.state_mut().flags.level_failed = failed;
 
         if failed {
             if self.outcome != MissionFlowOutcome::Failed {
@@ -80,7 +80,8 @@ impl MissionFlowRuntime {
         index: usize,
         delta_seconds: f64,
     ) -> Result<(), GameplayError> {
-        let on = self.tasks[index]
+        let on = self.execution.tasks[index]
+            .task_state
             .flags
             .get("On")
             .copied()
@@ -95,7 +96,7 @@ impl MissionFlowRuntime {
             self.advance_task_seconds(index, delta_seconds);
         }
 
-        self.tasks[index].set_flag("isRun", on);
+        self.execution.tasks[index].set_flag("isRun", on);
         self.sync_task_symbols(index);
 
         Ok(())
@@ -108,7 +109,7 @@ impl MissionFlowRuntime {
         transitions: &mut Vec<MissionFlowTransition>,
     ) -> Result<(), GameplayError> {
         let enabled = self.expression_truthy(index, "Condition").unwrap_or(false);
-        let was_enabled = self.tasks[index].last_enabled;
+        let was_enabled = self.execution.tasks[index].runtime_state.last_enabled;
 
         if enabled != was_enabled {
             if enabled {
@@ -118,14 +119,14 @@ impl MissionFlowRuntime {
             }
 
             transitions.push(MissionFlowTransition::ContainerChanged {
-                script_name: self.tasks[index].script_name.clone(),
+                script_name: self.execution.tasks[index].task_state.script_name.clone(),
                 enabled,
             });
         }
 
-        self.tasks[index].last_enabled = enabled;
-        self.tasks[index].evaluated = true;
-        self.tasks[index].set_flag("isRun", enabled);
+        self.execution.tasks[index].runtime_state.last_enabled = enabled;
+        self.execution.tasks[index].runtime_state.evaluated = true;
+        self.execution.tasks[index].set_flag("isRun", enabled);
         self.sync_task_symbols(index);
 
         Ok(())
@@ -137,7 +138,7 @@ impl MissionFlowRuntime {
         index: usize,
         transitions: &mut Vec<MissionFlowTransition>,
     ) -> Result<(), GameplayError> {
-        let entries = self.tasks[index].objective_entries();
+        let entries = self.execution.tasks[index].objective_entries();
 
         for objective in &entries {
             transitions.push(MissionFlowTransition::ObjectiveChanged {
@@ -147,7 +148,7 @@ impl MissionFlowRuntime {
             });
         }
 
-        self.objectives = entries;
+        self.execution.objectives = entries;
 
         Ok(())
     }
@@ -158,14 +159,16 @@ impl MissionFlowRuntime {
         index: usize,
         delta_seconds: f64,
     ) -> Result<(), GameplayError> {
-        let mut value = self.tasks[index]
+        let mut value = self.execution.tasks[index]
+            .task_state
             .integers
             .get("nValue")
             .copied()
             .unwrap_or(0);
-        let mut fraction = self.tasks[index].fraction;
+        let mut fraction = self.execution.tasks[index].runtime_state.fraction;
         let scale = delta_seconds * 30.0;
-        let names: Vec<String> = self.tasks[index]
+        let names: Vec<String> = self.execution.tasks[index]
+            .task_state
             .expressions
             .iter()
             .map(|expression| expression.name.clone())
@@ -188,8 +191,8 @@ impl MissionFlowRuntime {
             }
         }
 
-        self.tasks[index].set_integer("nValue", value);
-        self.tasks[index].fraction = fraction;
+        self.execution.tasks[index].set_integer("nValue", value);
+        self.execution.tasks[index].runtime_state.fraction = fraction;
         self.sync_task_symbols(index);
 
         Ok(())
@@ -197,14 +200,14 @@ impl MissionFlowRuntime {
 
     /// Counts matching humans and vehicles inside one loaded `AreaActivate` box.
     pub(super) fn step_area(&mut self, index: usize) -> Result<(), GameplayError> {
-        let amount = match &self.tasks[index].object.behavior {
+        let amount = match &self.execution.tasks[index].object.behavior {
             ObjectBehavior::Area { state } => {
-                state.count_active(&self.area_humans, &self.area_vehicles)
+                state.count_active(&self.execution.area_humans, &self.subsystems.area_vehicles)
             }
             _ => 0,
         };
 
-        self.tasks[index].set_integer("nActive", amount);
+        self.execution.tasks[index].set_integer("nActive", amount);
         self.sync_task_symbols(index);
 
         Ok(())
@@ -228,7 +231,7 @@ impl FlowTask {
         &mut self,
         record: &GameplayTaskRecord,
     ) -> Result<(), GameplayError> {
-        match self.task_type {
+        match self.task_state.task_type {
             Some(TaskType::LevelFlow) => {
                 self.set_flag("isComplete", false);
                 self.set_flag("isFailed", false);
@@ -254,9 +257,14 @@ impl FlowTask {
                 self.set_integer("nActive", 0);
             }
             Some(TaskType::EditVariable) => {
-                let initial = self.integers.get("Initial value").copied().ok_or_else(|| {
-                    GameplayError::missing_field(record, "EditVariable", "Initial value")
-                })?;
+                let initial = self
+                    .task_state
+                    .integers
+                    .get("Initial value")
+                    .copied()
+                    .ok_or_else(|| {
+                        GameplayError::missing_field(record, "EditVariable", "Initial value")
+                    })?;
 
                 self.set_integer("nValue", initial);
             }
@@ -310,12 +318,12 @@ impl FlowTask {
                 let complete = slot
                     .complete_field
                     .as_deref()
-                    .and_then(|name| self.flags.get(name).copied())
+                    .and_then(|name| self.task_state.flags.get(name).copied())
                     .unwrap_or(false);
                 let failed = slot
                     .failed_field
                     .as_deref()
-                    .and_then(|name| self.flags.get(name).copied())
+                    .and_then(|name| self.task_state.flags.get(name).copied())
                     .unwrap_or(false);
 
                 FlowObjective {
@@ -332,7 +340,7 @@ impl FlowTask {
 fn objective_slots(task: &FlowTask) -> Vec<ObjectiveSlot> {
     let mut slots: Vec<ObjectiveDraft> = Vec::new();
 
-    for expression in &task.expressions {
+    for expression in &task.task_state.expressions {
         let Some(field) = objective_field(&expression.name) else {
             continue;
         };
@@ -346,7 +354,7 @@ fn objective_slots(task: &FlowTask) -> Vec<ObjectiveSlot> {
         }
     }
 
-    for name in task.texts.keys() {
+    for name in task.task_state.texts.keys() {
         let Some(prefix) = name.strip_suffix(" Text Resource") else {
             continue;
         };
@@ -354,6 +362,7 @@ fn objective_slots(task: &FlowTask) -> Vec<ObjectiveSlot> {
         let prefix = prefix.trim();
 
         if task
+            .task_state
             .texts
             .get(name)
             .is_some_and(|text| !text.trim().is_empty())
@@ -377,6 +386,7 @@ fn slot_for_prefix<'a>(
 
     let resource = format!("{prefix} Text Resource");
     let label = task
+        .task_state
         .texts
         .get(&resource)
         .filter(|text| !text.trim().is_empty())

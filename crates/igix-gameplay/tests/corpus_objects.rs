@@ -63,7 +63,9 @@ fn retail_scamera_detects_observer_inside_cone() {
 
 fn assert_object_models(session: &GameplaySession, mission: &igix_mission::MissionData) {
     let models = session.object_models();
-    let expected = mission.switches.len() + mission.terminals.len() + mission.explode_objects.len();
+    let expected = mission.static_state.switches.len()
+        + mission.static_state.terminals.len()
+        + mission.effect_state.explode_objects.len();
 
     assert_eq!(models.len(), expected);
     assert!(
@@ -77,7 +79,7 @@ fn assert_object_models(session: &GameplaySession, mission: &igix_mission::Missi
 }
 
 fn assert_patrol_agents_move(session: &mut GameplaySession, mission: &igix_mission::MissionData) {
-    let before: Vec<_> = (0..mission.human_ai.len())
+    let before: Vec<_> = (0..mission.model_state.human_ai.len())
         .filter_map(|index| session.ai_agent(index).map(|agent| agent.position))
         .collect();
 
@@ -87,7 +89,7 @@ fn assert_patrol_agents_move(session: &mut GameplaySession, mission: &igix_missi
             .expect("level1 step");
     }
 
-    let moved = (0..mission.human_ai.len()).any(|index| {
+    let moved = (0..mission.model_state.human_ai.len()).any(|index| {
         session.ai_agent(index).is_some_and(|agent| {
             before.get(index).is_some_and(|position| {
                 (agent.position.x - position.x).abs() > 0.01
@@ -106,7 +108,10 @@ fn retail_navigation_graphs_and_object_models_are_wired_in_session() {
     let mut session = support::corpus_session("location0/level1", WorldVector::ZERO, 0.0);
     let navigation = session.navigation();
 
-    assert_eq!(navigation.graph_count(), mission.ai_graph_tasks.len());
+    assert_eq!(
+        navigation.graph_count(),
+        mission.summary_state.ai_graph_tasks.len()
+    );
     assert!(navigation.node_count() > 0);
 
     let start = navigation
@@ -118,9 +123,9 @@ fn retail_navigation_graphs_and_object_models_are_wired_in_session() {
 
     assert_eq!(route.last().map(|waypoint| waypoint.node_id), Some(8));
     assert!(
-        session
-            .ai_agent(0)
-            .is_some_and(|agent| agent.graph_id == mission.human_ai[0].graph_id)
+        session.ai_agent(0).is_some_and(|agent| {
+            agent.core.graph_id == mission.model_state.human_ai[0].graph_id
+        })
     );
     assert_object_models(&session, &mission);
     assert_patrol_agents_move(&mut session, &mission);
@@ -160,6 +165,28 @@ fn level1_session() -> GameplaySession {
     support::corpus_session("location0/level1", WorldVector::ZERO, 0.0)
 }
 
+/// Asserts every human AI agent has a combat config and the expected armed count.
+fn assert_ai_weapon_assignments(session: &GameplaySession) {
+    let agents = session.mission().model_state.human_ai.len();
+    let configured = (0..agents)
+        .filter(|index| {
+            session
+                .ai_agent(*index)
+                .is_some_and(|agent| agent.combat.weapon_state.config.is_some())
+        })
+        .count();
+    let weaponized = (0..agents)
+        .filter(|index| {
+            session
+                .ai_agent(*index)
+                .is_some_and(|agent| agent.combat.weapon_state.weapon_id.is_some())
+        })
+        .count();
+
+    assert_eq!(configured, agents);
+    assert_eq!(weaponized, 26);
+}
+
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn retail_ai_profiles_and_soldier_guns_wire_into_session() {
@@ -174,37 +201,31 @@ fn retail_ai_profiles_and_soldier_guns_wire_into_session() {
         .profile("AITYPE_PATROL_AK", "GD_2")
         .expect("patrol AK GD_2 profile");
 
-    assert!((patrol.damage_scale - 0.5).abs() < 1.0e-6);
-    assert_eq!(patrol.firing_max_rounds_per_sequence, 30);
-    assert_eq!(session.mission().guns.len(), 45);
+    assert!((patrol.combat.ai_combat_core.damage_scale - 0.5).abs() < 1.0e-6);
+    assert_eq!(
+        patrol
+            .combat
+            .ai_combat_firing
+            .firing_max_rounds_per_sequence,
+        30
+    );
+    assert_eq!(session.mission().model_state.guns.len(), 45);
 
-    let agents = session.mission().human_ai.len();
-    let configured = (0..agents)
-        .filter(|index| {
-            session
-                .ai_agent(*index)
-                .is_some_and(|agent| agent.combat.config.is_some())
-        })
-        .count();
-    let weaponized = (0..agents)
-        .filter(|index| {
-            session
-                .ai_agent(*index)
-                .is_some_and(|agent| agent.combat.weapon_id.is_some())
-        })
-        .count();
-
-    assert_eq!(configured, agents);
-    assert_eq!(weaponized, 26);
+    assert_ai_weapon_assignments(&session);
 
     let grenade = session
         .definitions()
         .weapons
         .iter()
-        .find(|weapon| weapon.script_constant == "WEAPON_ID_GRENADE")
+        .find(|weapon| weapon.identity.script_constant == "WEAPON_ID_GRENADE")
         .expect("grenade weapon definition");
 
-    let extra_names: Vec<&str> = grenade.extras.iter().map(|extra| extra.name()).collect();
+    let extra_names: Vec<&str> = grenade
+        .presentation
+        .extras
+        .iter()
+        .map(|extra| extra.name())
+        .collect();
 
     assert!(extra_names.contains(&"Grenade - Explosion radius (meters)"));
     assert!(extra_names.contains(&"Grenade - Explosion damage factor"));
@@ -241,6 +262,7 @@ fn retail_level1_objectives_use_declared_resource_labels() {
 fn retail_level9_conditional_containers_gate_alternate_cutscene_poses() {
     let mission = support::corpus_mission("location0/level9");
     let alternate_raw: Vec<usize> = mission
+        .model_state
         .static_models
         .iter()
         .filter(|record| record.rig.is_some() && record.model.eq_ignore_ascii_case("015_01_1"))

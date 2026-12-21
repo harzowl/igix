@@ -20,11 +20,11 @@ pub(in crate::flow) struct DoorState {
     /// Local raw Y slide distance in metres at full open progress.
     stop_y: f32,
 
-    /// Authored closed raw-axis Euler orientation.
-    orientation: OrientationAngles,
-
     /// Swing angle in degrees at full open progress.
     max_angle: f32,
+
+    /// Authored closed raw-axis Euler orientation.
+    orientation: OrientationAngles,
 }
 
 impl DoorState {
@@ -35,16 +35,17 @@ impl DoorState {
         origin_engine: EnginePosition,
     ) -> Option<Self> {
         let door = mission
+            .world_state
             .doors
             .iter()
             .find(|door| door.header.raw_task_index == record.header.raw_task_index)?;
 
         Some(Self {
             start: door.position_start.object_to_local(origin_engine),
-            stop_x: door.stop_x,
-            stop_y: door.stop_y,
+            stop_x: door.track.stop_x,
+            stop_y: door.track.stop_y,
+            max_angle: door.state.max_angle,
             orientation: door.orientation,
-            max_angle: door.max_angle,
         })
     }
 

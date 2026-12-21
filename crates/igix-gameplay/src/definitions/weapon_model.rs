@@ -4,15 +4,9 @@ use crate::DataValue;
 
 use super::types::TaskTypeRef;
 
-/// Thirteen standard and upper-body animation clip ids attached to a weapon.
+/// Primary, secondary and tertiary weapon fire animation clip ids.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct WeaponAnimations {
-    /// Full-body standing clip id.
-    pub stand: i32,
-
-    /// Full-body movement clip id.
-    pub moving: i32,
-
+pub struct WeaponAnimationsFire {
     /// Primary firing animation clip id.
     pub fire_primary: i32,
 
@@ -21,10 +15,11 @@ pub struct WeaponAnimations {
 
     /// Tertiary firing animation clip id.
     pub fire_tertiary: i32,
+}
 
-    /// Reload animation clip id.
-    pub reload: i32,
-
+/// Upper-body weapon animation clip ids for movement, firing and reloading.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WeaponAnimationsUpper {
     /// Upper-body standing animation id.
     pub upper_stand: i32,
 
@@ -45,6 +40,32 @@ pub struct WeaponAnimations {
 
     /// Upper-body reload animation id.
     pub upper_reload: i32,
+}
+
+/// Core weapon standing, moving and reload animation clip ids.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WeaponAnimationsCore {
+    /// Full-body standing clip id.
+    pub stand: i32,
+
+    /// Full-body movement clip id.
+    pub moving: i32,
+
+    /// Reload animation clip id.
+    pub reload: i32,
+}
+
+/// Thirteen standard and upper-body animation clip ids attached to a weapon.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WeaponAnimations {
+    /// Core weapon standing, moving and reload animation clip ids.
+    pub core: WeaponAnimationsCore,
+
+    /// Primary, secondary and tertiary weapon fire animation clip ids.
+    pub fire: WeaponAnimationsFire,
+
+    /// Upper-body weapon animation clip ids for movement, firing and reloading.
+    pub upper: WeaponAnimationsUpper,
 }
 
 /// One named weapon configuration extra attached by a TagItem child task.
@@ -88,9 +109,9 @@ impl WeaponExtra {
     }
 }
 
-/// Canonical weapon record from seed and final configuration scripts.
+/// Weapon id, script constant, naming, class and damage metadata.
 #[derive(Debug, Clone, PartialEq)]
-pub struct WeaponDefinition {
+pub struct WeaponIdentity {
     /// Numeric weapon id.
     pub weapon_id: i32,
 
@@ -126,7 +147,11 @@ pub struct WeaponDefinition {
 
     /// Penetration power compared against surface material resistance.
     pub penetration_power: f32,
+}
 
+/// Weapon reload, muzzle, cadence, spread and view-kick ballistics.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WeaponBallistics {
     /// Reload time script field in seconds.
     pub reload_time: f32,
 
@@ -162,7 +187,11 @@ pub struct WeaponDefinition {
 
     /// Random lateral view recoil in degrees.
     pub random_view_change_z: f32,
+}
 
+/// Weapon models, sounds, range, user classes and presentation metadata.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WeaponPresentation {
     /// Script flavour token for the weapon type.
     pub type_of_weapon: String,
 
@@ -184,14 +213,49 @@ pub struct WeaponDefinition {
     /// Ejected casing model stem.
     pub casing_model: String,
 
-    /// Thirteen animation clip ids.
-    pub animations: WeaponAnimations,
-
     /// Looping/single fire sound definition name.
     pub fire_sound: String,
 
     /// Fire loop-end sound definition name.
     pub fire_sound_loop_end: String,
+
+    /// Whether the weapon can be selected with an empty magazine.
+    pub selectable_when_empty: bool,
+
+    /// Named TagItem extras applied from weapon configuration.
+    pub extras: Vec<WeaponExtra>,
+
+    /// Source seed script logical path.
+    pub seed_script: String,
+}
+
+/// Final weapon script overrides and trailing fields.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct WeaponScripting {
+    /// Final override script path when the record was configured.
+    pub config_script: Option<String>,
+
+    /// Raw flattened fields from the final source in declaration order.
+    pub raw_fields: Vec<DataValue>,
+
+    /// Trailing unconsumed raw callback arguments.
+    pub trailing: Vec<DataValue>,
+}
+
+/// Canonical weapon record from seed and final configuration scripts.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WeaponDefinition {
+    /// Weapon id, script constant, naming, class and damage metadata.
+    pub identity: WeaponIdentity,
+
+    /// Weapon reload, muzzle, cadence, spread and view-kick ballistics.
+    pub ballistics: WeaponBallistics,
+
+    /// Weapon models, sounds, range, user classes and presentation metadata.
+    pub presentation: WeaponPresentation,
+
+    /// Thirteen animation clip ids.
+    pub animations: WeaponAnimations,
 
     /// Raw AI detection event range value or symbol.
     pub ai_detection_event_range: DataValue,
@@ -202,21 +266,6 @@ pub struct WeaponDefinition {
     /// Weapon behavior task reference from the final configuration.
     pub weapon_task_type: TaskTypeRef,
 
-    /// Whether the weapon can be selected with an empty magazine.
-    pub selectable_when_empty: bool,
-
-    /// Named TagItem extras applied from weapon configuration.
-    pub extras: Vec<WeaponExtra>,
-
-    /// Source seed script logical path.
-    pub seed_script: String,
-
-    /// Final override script path when the record was configured.
-    pub config_script: Option<String>,
-
-    /// Raw flattened fields from the final source in declaration order.
-    pub raw_fields: Vec<DataValue>,
-
-    /// Trailing unconsumed raw callback arguments.
-    pub trailing: Vec<DataValue>,
+    /// Final weapon script overrides and trailing fields.
+    pub scripting: WeaponScripting,
 }

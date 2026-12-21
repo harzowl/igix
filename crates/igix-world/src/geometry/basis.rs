@@ -81,26 +81,26 @@ impl SceneRotation {
 
 /// Orthonormalizes a stored attachment matrix as three raw basis columns.
 fn orthonormal_attachment_basis(matrix: RotationMatrix) -> RotationMatrix {
-    let axis0 = RawVector {
+    let basis_x_axis = RawVector {
         x: matrix.first_row.x,
         y: matrix.second_row.x,
         z: matrix.third_row.x,
     };
-    let axis1 = RawVector {
+    let basis_y_axis = RawVector {
         x: matrix.first_row.y,
         y: matrix.second_row.y,
         z: matrix.third_row.y,
     };
-    let cross01 = cross3(axis0, axis1);
-    let row1_raw = cross3(cross01, axis0);
-    let row0 = normalize3(axis0, RawVector::X_AXIS);
-    let row1 = normalize3(row1_raw, RawVector::Y_AXIS);
-    let row2 = cross3(row0, row1);
+    let cross_axes = cross_vectors(basis_x_axis, basis_y_axis);
+    let row1_raw = cross_vectors(cross_axes, basis_x_axis);
+    let basis_row_x = normalize_vector(basis_x_axis, RawVector::X_AXIS);
+    let basis_row_y = normalize_vector(row1_raw, RawVector::Y_AXIS);
+    let basis_row_z = cross_vectors(basis_row_x, basis_row_y);
 
     RotationMatrix {
-        first_row: row0,
-        second_row: row1,
-        third_row: row2,
+        first_row: basis_row_x,
+        second_row: basis_row_y,
+        third_row: basis_row_z,
     }
 }
 
@@ -117,7 +117,7 @@ fn raw_basis_to_engine(basis: &RotationMatrix) -> RotationMatrix {
             y: -input.z,
             z: input.y,
         };
-        let raw_output = apply3(basis, raw_input);
+        let raw_output = apply_rotation(basis, raw_input);
 
         columns[column] = RawVector {
             x: raw_output.x,
@@ -146,7 +146,7 @@ fn raw_basis_to_engine(basis: &RotationMatrix) -> RotationMatrix {
 }
 
 /// Multiplies one row-major 3x3 basis by a column vector.
-fn apply3(matrix: &RotationMatrix, vector: RawVector) -> RawVector {
+fn apply_rotation(matrix: &RotationMatrix, vector: RawVector) -> RawVector {
     RawVector {
         x: matrix.first_row.x * vector.x
             + matrix.first_row.y * vector.y
@@ -161,7 +161,7 @@ fn apply3(matrix: &RotationMatrix, vector: RawVector) -> RawVector {
 }
 
 /// Computes a three-component cross product.
-fn cross3(left: RawVector, right: RawVector) -> RawVector {
+fn cross_vectors(left: RawVector, right: RawVector) -> RawVector {
     let x = left.y * right.z - left.z * right.y;
     let y = left.z * right.x - left.x * right.z;
     let z = left.x * right.y - left.y * right.x;
@@ -170,7 +170,7 @@ fn cross3(left: RawVector, right: RawVector) -> RawVector {
 }
 
 /// Normalizes a three-vector while keeping the supplied fallback on zero length.
-fn normalize3(vector: RawVector, fallback: RawVector) -> RawVector {
+fn normalize_vector(vector: RawVector, fallback: RawVector) -> RawVector {
     let length_squared = vector.x * vector.x + vector.y * vector.y + vector.z * vector.z;
 
     if length_squared <= f32::EPSILON {

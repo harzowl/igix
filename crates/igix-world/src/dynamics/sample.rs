@@ -20,9 +20,6 @@ struct CharacterSample<'a, F> {
     /// Current sample time in seconds.
     time: f32,
 
-    /// Render-local viewer position used for look aiming.
-    viewer: RenderPosition,
-
     /// Optional gameplay override for the character.
     character_override: Option<&'a CharacterOverride>,
 
@@ -31,6 +28,9 @@ struct CharacterSample<'a, F> {
 
     /// Whether clip events are collected for this sample.
     include_events: bool,
+
+    /// Render-local viewer position used for look aiming.
+    viewer: RenderPosition,
 }
 
 impl SceneDynamics {
@@ -121,10 +121,10 @@ impl SceneDynamics {
                     let mut sample = CharacterSample {
                         previous,
                         time,
-                        viewer,
                         character_override,
                         keep: &mut keep,
                         include_events,
+                        viewer,
                     };
 
                     Some(self.sample_character(placement, behavior, &mut sample))
@@ -178,10 +178,7 @@ impl SceneDynamics {
         }
 
         if !(sample.keep)(placement.placement_index, transform) {
-            return DynamicPlacementUpdate::builder()
-                .placement_index(placement.placement_index)
-                .transform(transform)
-                .build();
+            return DynamicPlacementUpdate::for_placement(placement.placement_index, transform);
         }
 
         let set = self.animation_sets.get(character.skeleton_index);
@@ -222,10 +219,10 @@ impl SceneDynamics {
 
         DynamicPlacementUpdate {
             placement_index: placement.placement_index,
-            transform,
             sections: posed.positions,
             section_normals: posed.normals,
             animation_events,
+            transform,
         }
     }
 }

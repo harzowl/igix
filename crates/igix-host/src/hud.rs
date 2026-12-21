@@ -49,8 +49,8 @@ pub(crate) struct HudDiagnostics {
 impl HudDiagnostics {
     /// Builds status from world and render planning counters.
     pub(crate) fn from_stats(world: &WorldStats, render: &RenderStats) -> Self {
-        let warnings = world.warning_count + render.warning_count;
-        let errors = world.error_count + render.error_count;
+        let warnings = world.world_core.warning_count + render.render_core.warning_count;
+        let errors = world.world_core.error_count + render.render_core.error_count;
         let mut diagnostics = Self {
             warnings,
             errors,
@@ -153,30 +153,30 @@ fn write_load_lines(text: &mut String, load: &HudLoadSummary) {
     let _ = writeln!(
         text,
         "Load: tasks {} | placements {} (Building {}, EditRigidObj {}, Door {}) | HumanPlayer {}",
-        world.raw_task_count,
-        world.static_placement_count,
-        world.building_count,
-        world.rigid_object_count,
-        world.door_count,
-        world.human_player_count,
+        world.world_core.raw_task_count,
+        world.world_static.static_placement_count,
+        world.world_core.building_count,
+        world.world_core.rigid_object_count,
+        world.world_core.door_count,
+        world.world_core.human_player_count,
     );
     let _ = writeln!(
         text,
         "Assets: models {} | textures {} | mesh sections {} | material assets {}",
-        world.loaded_model_count,
-        world.loaded_texture_count,
-        world.loaded_mesh_section_count,
-        render.material_asset_count,
+        world.world_loaded.loaded_model_count,
+        world.world_loaded.loaded_texture_count,
+        world.world_loaded.loaded_mesh_section_count,
+        render.render_core.material_asset_count,
     );
     let _ = writeln!(
         text,
         "Terrain: cells {} | triangles {} | materials {} | tile maps {} | textures {} | sky layers {}",
-        world.terrain_cell_count,
-        world.terrain_triangle_count,
-        world.terrain_material_count,
-        world.terrain_tile_map_count,
-        world.terrain_texture_count,
-        world.sky_layer_count,
+        world.world_terrain.terrain_cell_count,
+        world.world_terrain.terrain_triangle_count,
+        world.world_terrain.terrain_material_count,
+        world.world_terrain.terrain_tile_map_count,
+        world.world_terrain.terrain_texture_count,
+        world.world_sky.sky_layer_count,
     );
 }
 

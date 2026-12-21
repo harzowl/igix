@@ -2,7 +2,7 @@
 
 use crate::{IlffChunkFixture, build_ilff_container};
 
-use super::{put_f32, put16, put32};
+use super::{put_f32, put_halfword, put_word};
 
 /// Wraps reversed inner chunks in an OCEM ILFF model container.
 fn mef_container(chunks: &[IlffChunkFixture<'_>]) -> Vec<u8> {
@@ -46,10 +46,10 @@ fn mesh_block(format: u32, triangles: u32, vertices: u32, payload_size: u32) -> 
     let mut raw = vec![0_u8; 0x9c];
 
     put_f32(&mut raw, 0, 0.1);
-    put32(&mut raw, 0x20, format);
-    put32(&mut raw, 0x60, triangles);
-    put32(&mut raw, 0x64, vertices);
-    put32(&mut raw, 0x68, payload_size);
+    put_word(&mut raw, 0x20, format);
+    put_word(&mut raw, 0x60, triangles);
+    put_word(&mut raw, 0x64, vertices);
+    put_word(&mut raw, 0x68, payload_size);
 
     raw
 }
@@ -59,7 +59,7 @@ fn rigid_counts(triangles: u32, sections: u32, vertices: u32) -> Vec<u8> {
     let mut raw = vec![0_u8; 48];
 
     for (offset, value) in [(0, 4), (4, triangles), (8, sections), (12, vertices)] {
-        put32(&mut raw, offset, value);
+        put_word(&mut raw, offset, value);
     }
 
     raw
@@ -96,11 +96,11 @@ fn rend_section(descriptor: RenderSectionFixture) -> Vec<u8> {
     let mut raw = vec![0_u8; 0x1c];
 
     raw[0] = 0xaa;
-    put16(&mut raw, 0x0c, 3);
-    put16(&mut raw, 0x0e, descriptor.next_word);
-    put16(&mut raw, 0x10, descriptor.texture_slot);
-    put16(&mut raw, 0x12, descriptor.vertex_base);
-    put16(&mut raw, 0x14, descriptor.vertex_count);
+    put_halfword(&mut raw, 0x0c, 3);
+    put_halfword(&mut raw, 0x0e, descriptor.next_word);
+    put_halfword(&mut raw, 0x10, descriptor.texture_slot);
+    put_halfword(&mut raw, 0x12, descriptor.vertex_base);
+    put_halfword(&mut raw, 0x14, descriptor.vertex_count);
 
     for index in [0_u16, 1, 2] {
         raw.extend_from_slice(&index.to_le_bytes());
@@ -152,7 +152,7 @@ pub fn build_rigid_model() -> Vec<u8> {
 pub fn build_skinned_empty_model() -> Vec<u8> {
     let mut rd3d = vec![0_u8; 56];
 
-    put32(&mut rd3d, 0, 4);
+    put_word(&mut rd3d, 0, 4);
 
     let mesh = mesh_block(1, 0, 0, 56);
 
@@ -204,11 +204,11 @@ pub fn build_skinned_model() -> Vec<u8> {
     let vrtx = skinned_vertex_buffer();
     let mut rend = vec![0_u8; 0x1c];
 
-    put16(&mut rend, 0x0c, 3);
-    put16(&mut rend, 0x0e, u16::MAX);
-    put16(&mut rend, 0x10, u16::MAX);
-    put16(&mut rend, 0x12, 0);
-    put16(&mut rend, 0x14, 2);
+    put_halfword(&mut rend, 0x0c, 3);
+    put_halfword(&mut rend, 0x0e, u16::MAX);
+    put_halfword(&mut rend, 0x10, u16::MAX);
+    put_halfword(&mut rend, 0x12, 0);
+    put_halfword(&mut rend, 0x14, 2);
 
     for index in [0_u16, 1, 0] {
         rend.extend_from_slice(&index.to_le_bytes());
@@ -217,7 +217,7 @@ pub fn build_skinned_model() -> Vec<u8> {
     let mut rd3d = vec![0_u8; 56];
 
     for (offset, value) in [(0, 4), (4, 1), (8, 1), (12, 1), (16, 2), (20, 3)] {
-        put32(&mut rd3d, offset, value);
+        put_word(&mut rd3d, offset, value);
     }
 
     let total = (vrtx.len() + rend.len() + rd3d.len()) as u32;
@@ -243,8 +243,8 @@ fn skinned_vertex_record(
     put_f32(&mut record, 16, normal.y);
     put_f32(&mut record, 20, normal.z);
     put_f32(&mut record, 32, weight);
-    put16(&mut record, 36, output_index);
-    put16(&mut record, 38, bone_index);
+    put_halfword(&mut record, 36, output_index);
+    put_halfword(&mut record, 38, bone_index);
 
     record
 }

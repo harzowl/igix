@@ -4,7 +4,10 @@ mod sprites;
 
 use igix_test_support::{write_u16_le, write_u32_le};
 
-use super::{LoopError, LoopErrorKind, LoopTexture, Rgba8, TerrainAtlas, Texture11, TextureFormat};
+use super::{
+    LoopError, LoopErrorKind, LoopTexture, Rgba8, TerrainAtlas, TextureDataView, TextureFormat,
+    TextureModern,
+};
 
 fn build_texture11(
     format_code: u32,
@@ -114,7 +117,7 @@ fn rgb_test_pixels() -> Vec<Rgba8> {
 fn version_eleven_decodes_rgb555_and_ignores_high_bit() {
     let pixels = [0x00, 0x7c, 0xe0, 0x03, 0x1f, 0x00, 0x00, 0xfc];
     let bytes = build_texture11(2, 4, 1, &pixels, &[]);
-    let texture = Texture11::parse(&bytes).expect("rgb555");
+    let texture = TextureModern::parse(&bytes).expect("rgb555");
 
     assert_eq!(texture.data().format(), TextureFormat::Rgb555);
     assert_eq!(texture.data().width(), 4);
@@ -129,7 +132,7 @@ fn version_eleven_decodes_rgb555_and_ignores_high_bit() {
 #[test]
 fn version_eleven_decodes_bgra_alpha_and_rgb565() {
     let argb_bytes = build_texture11(3, 1, 1, &[1, 2, 3, 4], &[]);
-    let argb = Texture11::parse(&argb_bytes).expect("argb");
+    let argb = TextureModern::parse(&argb_bytes).expect("argb");
 
     assert_eq!(
         argb.data().decode_pixels(),
@@ -142,7 +145,7 @@ fn version_eleven_decodes_bgra_alpha_and_rgb565() {
     );
 
     let rgb565_bytes = build_texture11(5, 3, 1, &[0x00, 0xf8, 0xe0, 0x07, 0x1f, 0x00], &[]);
-    let rgb565 = Texture11::parse(&rgb565_bytes).expect("rgb565");
+    let rgb565 = TextureModern::parse(&rgb565_bytes).expect("rgb565");
 
     assert_eq!(rgb565.data().format(), TextureFormat::Rgb565);
     assert_eq!(rgb565.data().decode_pixels(), rgb_test_pixels());
@@ -159,13 +162,13 @@ fn version_eleven_format_67_keeps_rectangular_mip_chain_and_trailing() {
     remainder.extend_from_slice(&trailing);
 
     let bytes = build_texture11(67, 4, 2, &pixels, &remainder);
-    let texture = Texture11::parse(&bytes).expect("format 67");
+    let texture = TextureModern::parse(&bytes).expect("format 67");
 
     assert_eq!(texture.data().format(), TextureFormat::Argb8888WithMips);
     assert_eq!(texture.data().mip_chain(), mip_chain.as_slice());
     assert_eq!(texture.data().trailing(), &trailing);
     expect_error(
-        Texture11::parse(&build_texture11(67, 4, 2, &pixels, &[0; 7])),
+        TextureModern::parse(&build_texture11(67, 4, 2, &pixels, &[0; 7])),
         LoopErrorKind::InvalidMipChain,
     );
 }
@@ -175,23 +178,23 @@ fn version_eleven_rejects_bad_headers_and_payloads() {
     let valid = build_texture11(2, 1, 1, &[0; 2], &[]);
 
     expect_error(
-        Texture11::parse(&mutate32(&valid, 8, 99)),
+        TextureModern::parse(&mutate32(&valid, 8, 99)),
         LoopErrorKind::UnsupportedFormat,
     );
     expect_error(
-        Texture11::parse(&mutate16(&valid, 22, 0)),
+        TextureModern::parse(&mutate16(&valid, 22, 0)),
         LoopErrorKind::InvalidDimensions,
     );
     expect_error(
-        Texture11::parse(&mutate16(&valid, 26, 2)),
+        TextureModern::parse(&mutate16(&valid, 26, 2)),
         LoopErrorKind::InvalidDimensions,
     );
     expect_error(
-        Texture11::parse(&mutate16(&valid, 30, 4)),
+        TextureModern::parse(&mutate16(&valid, 30, 4)),
         LoopErrorKind::InvalidPayloadSize,
     );
     expect_error(
-        Texture11::parse(&build_texture11(2, 2, 2, &[0; 7], &[])),
+        TextureModern::parse(&build_texture11(2, 2, 2, &[0; 7], &[])),
         LoopErrorKind::InvalidPayloadSize,
     );
 }

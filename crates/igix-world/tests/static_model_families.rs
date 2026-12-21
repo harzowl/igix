@@ -26,11 +26,12 @@ fn level1_renders_character_vehicle_and_train_families() {
 
 fn assert_level1_character_mesh(scene: &WorldScene) {
     let soldier = scene
+        .geometry
         .placements
         .iter()
         .find(|placement| placement.kind == PlacementKind::HumanSoldier)
         .expect("level1 soldier placement");
-    let soldier_mesh = &scene.models[soldier.mesh_index];
+    let soldier_mesh = &scene.geometry.models[soldier.mesh_index];
     let bounds = soldier_mesh.bounds.expect("skinned soldier bounds");
     let height = bounds.max.y - bounds.min.y;
 
@@ -43,14 +44,18 @@ fn assert_level1_character_mesh(scene: &WorldScene) {
 
 fn assert_level1_family_lighting_and_anchors(scene: &WorldScene) {
     assert!(
-        scene.placements.iter().any(|placement| {
+        scene.geometry.placements.iter().any(|placement| {
             placement.kind == PlacementKind::Train
-                && scene.models[placement.mesh_index].magic_vertices.len() >= 2
+                && scene.geometry.models[placement.mesh_index]
+                    .magic_vertices
+                    .len()
+                    >= 2
         }),
         "train model lacks coupler magic anchors"
     );
     assert!(
         scene
+            .geometry
             .placements
             .iter()
             .filter(|placement| matches!(
@@ -66,6 +71,7 @@ fn assert_level1_family_lighting_and_anchors(scene: &WorldScene) {
     );
 
     let mut train_tasks: Vec<usize> = scene
+        .geometry
         .placements
         .iter()
         .filter(|placement| placement.kind == PlacementKind::Train)
@@ -82,14 +88,16 @@ fn assert_level1_family_lighting_and_anchors(scene: &WorldScene) {
 fn level11_grounds_elevator_soldier_on_nearby_floor() {
     let scene = support::world_scene("location0/level11");
     let soldier = scene
+        .geometry
         .placements
         .iter()
         .find(|placement| placement.raw_task_index == 1939)
         .expect("level11 elevator soldier placement");
-    let bounds = scene.models[soldier.mesh_index]
+    let bounds = scene.geometry.models[soldier.mesh_index]
         .bounds
         .expect("skinned soldier bounds");
-    let declared_y = soldier.source_position.z as f32 / 4096.0 - scene.origin_engine.y as f32;
+    let declared_y =
+        soldier.source_position.z as f32 / 4096.0 - scene.geometry.origin_engine.y as f32;
     let feet_y = soldier.transform.translation.y + bounds.min.y;
     let drop = declared_y - feet_y;
 
@@ -104,7 +112,7 @@ fn level11_grounds_elevator_soldier_on_nearby_floor() {
 fn level14_renders_female_soldiers_gun_holders_and_car() {
     let scene = support::world_scene("location0/level14");
 
-    assert!(scene.terrain.mesh_groups.is_empty());
+    assert!(scene.geometry.terrain.geometry.mesh_groups.is_empty());
     assert_eq!(
         support::placement_count(&scene, PlacementKind::HumanSoldier),
         56
@@ -120,6 +128,7 @@ fn level14_renders_female_soldiers_gun_holders_and_car() {
     );
     assert!(
         scene
+            .geometry
             .placements
             .iter()
             .filter(|placement| matches!(

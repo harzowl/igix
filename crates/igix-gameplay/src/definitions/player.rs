@@ -207,17 +207,26 @@ pub(crate) trait PlayerDefinitionBindings {
 impl PlayerDefinitionBindings for DefinitionRuntime {
     fn register_player_definitions(&mut self) -> Result<(), BootstrapError> {
         self.bind_call("DefineHumanPlayerGeneral", |state, call| {
-            state.player.set_general(parse_general(call)?, call)
+            state
+                .core_state
+                .player
+                .set_general(parse_general(call)?, call)
         })?;
         self.bind_call("DefineHumanPlayerWeaponCycle", |state, call| {
-            state.player.set_cycle(parse_cycle(call)?, call)
+            state.core_state.player.set_cycle(parse_cycle(call)?, call)
         })?;
         self.bind_call("DefineHumanPlayerWeaponCategory", |state, call| {
-            state.player.set_categories(parse_categories(call)?, call)
+            state
+                .core_state
+                .player
+                .set_categories(parse_categories(call)?, call)
         })?;
 
         self.bind_call("DefineHumanPlayerAmmoLimit", |state, call| {
-            state.player.set_limits(parse_limits(call)?, call)
+            state
+                .core_state
+                .player
+                .set_limits(parse_limits(call)?, call)
         })
     }
 }

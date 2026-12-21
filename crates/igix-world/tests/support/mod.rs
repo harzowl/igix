@@ -51,6 +51,7 @@ pub fn world_scene(level_path: &str) -> igix_world::WorldScene {
 /// Counts placements of one kind in a scene.
 pub fn placement_count(scene: &igix_world::WorldScene, kind: igix_world::PlacementKind) -> usize {
     scene
+        .geometry
         .placements
         .iter()
         .filter(|placement| placement.kind == kind)

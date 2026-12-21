@@ -1,179 +1,16 @@
 //! Authored AI combat configuration and firing cadence state.
 
-use crate::definitions::AiConfigProfile;
 use crate::player::WorldVector;
 
 use super::ai::AiAgent;
 use super::ai_types::{AiAgentState, AiEvasiveAction};
 
+pub(crate) mod config;
+
+pub use config::AiCombatConfig;
+
 /// 30 Hz reference tick rate used to convert authored seconds.
 const TICKS_PER_SECOND: f32 = 30.0;
-
-/// Authored combat tuning copied from one AI type and difficulty profile.
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
-pub struct AiCombatConfig {
-    /// Authored damage scale factor applied to outgoing weapon damage.
-    pub damage_scale: f32,
-
-    /// Authored recoil threshold probability.
-    pub recoil_threshold: f32,
-
-    /// Authored delay before initial combat movement in seconds.
-    pub combat_initial_movement_delay_seconds: f32,
-
-    /// Authored delay between combat movement decisions in seconds.
-    pub combat_movement_delay_seconds: f32,
-
-    /// Authored target-tracking timeout in seconds.
-    pub combat_targeting_timeout_seconds: f32,
-
-    /// Authored maximum tracking radius for evasive cover selection in metres.
-    pub combat_tracking_distance_metres: f32,
-
-    /// Authored minimum target distance for lie-down evasive actions in metres.
-    pub combat_lie_down_min_distance_metres: f32,
-
-    /// Authored probability of choosing an evasive action.
-    pub evasive_action_probability: f32,
-
-    /// Authored probability of a standing roll or lie-down action.
-    pub evasive_stand_roll_lie_down_probability: f32,
-
-    /// Authored probability of a kneeling roll or lie-down action.
-    pub evasive_kneel_roll_lie_down_probability: f32,
-
-    /// Authored probability of a standing side-roll action.
-    pub evasive_stand_roll_side_probability: f32,
-
-    /// Authored probability of a kneeling side-roll action.
-    pub evasive_kneel_roll_side_probability: f32,
-
-    /// Authored Maximum rounds per firing sequence.
-    pub firing_max_rounds_per_sequence: i32,
-
-    /// Authored Minimum firing sequence delay in seconds.
-    pub firing_minimum_delay_seconds: f32,
-
-    /// Authored Random firing sequence delay in seconds.
-    pub firing_random_delay_seconds: f32,
-
-    /// Authored Minimum shot delay in seconds.
-    pub firing_minimum_shot_delay_seconds: f32,
-
-    /// Authored Random shot delay in seconds.
-    pub firing_random_shot_delay_seconds: f32,
-
-    /// Authored Hit probability at minimum weapon range.
-    pub firing_hit_probability_min_range: f32,
-
-    /// Authored Hit probability at maximum weapon range.
-    pub firing_hit_probability_max_range: f32,
-
-    /// Authored firing aim precision factor.
-    pub firing_aim_precision: f32,
-
-    /// Authored grenade throw probability.
-    pub grenade_throw_probability: f32,
-
-    /// Authored grenade throw-when-reloading probability.
-    pub grenade_throw_when_reload_probability: f32,
-
-    /// Authored grenade minimum throw distance in metres.
-    pub grenade_min_distance_metres: f32,
-
-    /// Authored grenade maximum throw distance in metres.
-    pub grenade_max_distance_metres: f32,
-
-    /// Authored grenade minimum fly time in seconds.
-    pub grenade_min_fly_time_seconds: f32,
-
-    /// Authored grenade random fly time in seconds.
-    pub grenade_random_fly_time_seconds: f32,
-
-    /// Authored grenade minimum explode delay in seconds.
-    pub grenade_min_explode_time_seconds: f32,
-
-    /// Authored grenade random explode delay in seconds.
-    pub grenade_random_explode_time_seconds: f32,
-
-    /// Authored close-combat hit probability.
-    pub close_combat_hit_probability: f32,
-
-    /// Authored close-combat damage amount.
-    pub close_combat_damage: f32,
-}
-
-impl AiCombatConfig {
-    /// Copies combat tuning from one loaded AI configuration profile.
-    #[must_use]
-    pub fn from_profile(profile: &AiConfigProfile) -> Self {
-        Self {
-            damage_scale: profile.damage_scale,
-            recoil_threshold: profile.recoil_threshold,
-            combat_initial_movement_delay_seconds: profile.combat_initial_movement_delay_seconds,
-            combat_movement_delay_seconds: profile.combat_movement_delay_seconds,
-            combat_targeting_timeout_seconds: profile.combat_targeting_timeout_seconds,
-            combat_tracking_distance_metres: profile.combat_tracking_distance_metres,
-            combat_lie_down_min_distance_metres: profile.combat_lie_down_min_distance_metres,
-            evasive_action_probability: profile.evasive_action_probability,
-            evasive_stand_roll_lie_down_probability: profile
-                .evasive_stand_roll_lie_down_probability,
-            evasive_kneel_roll_lie_down_probability: profile
-                .evasive_kneel_roll_lie_down_probability,
-            evasive_stand_roll_side_probability: profile.evasive_stand_roll_side_probability,
-            evasive_kneel_roll_side_probability: profile.evasive_kneel_roll_side_probability,
-            firing_max_rounds_per_sequence: profile.firing_max_rounds_per_sequence,
-            firing_minimum_delay_seconds: profile.firing_minimum_delay_seconds,
-            firing_random_delay_seconds: profile.firing_random_delay_seconds,
-            firing_minimum_shot_delay_seconds: profile.firing_minimum_shot_delay_seconds,
-            firing_random_shot_delay_seconds: profile.firing_random_shot_delay_seconds,
-            firing_hit_probability_min_range: profile.firing_hit_probability_min_range,
-            firing_hit_probability_max_range: profile.firing_hit_probability_max_range,
-            firing_aim_precision: profile.firing_aim_precision,
-            grenade_throw_probability: profile.grenade_throw_probability,
-            grenade_throw_when_reload_probability: profile.grenade_throw_when_reload_probability,
-            grenade_min_distance_metres: profile.grenade_min_distance_metres,
-            grenade_max_distance_metres: profile.grenade_max_distance_metres,
-            grenade_min_fly_time_seconds: profile.grenade_min_fly_time_seconds,
-            grenade_random_fly_time_seconds: profile.grenade_random_fly_time_seconds,
-            grenade_min_explode_time_seconds: profile.grenade_min_explode_time_seconds,
-            grenade_random_explode_time_seconds: profile.grenade_random_explode_time_seconds,
-            close_combat_hit_probability: profile.close_combat_hit_probability,
-            close_combat_damage: profile.close_combat_damage,
-        }
-    }
-}
-
-impl AiCombatConfig {
-    /// Returns the aim-precision factor scaling authored hit probabilities.
-    #[must_use]
-    pub fn aim_precision_factor(&self) -> f64 {
-        (0.5 + 0.5 * f64::from(self.firing_aim_precision.clamp(0.0, 1.0))).clamp(0.0, 1.0)
-    }
-
-    /// Interpolates authored hit probability across weapon range with precision.
-    #[must_use]
-    pub fn hit_probability_at(&self, distance: f64, max_range: f64) -> f64 {
-        let range = max_range.max(1.0);
-        let factor = (distance / range).clamp(0.0, 1.0);
-        let min_hit = f64::from(self.firing_hit_probability_min_range);
-        let max_hit = f64::from(self.firing_hit_probability_max_range);
-
-        ((min_hit + (max_hit - min_hit) * factor) * self.aim_precision_factor()).clamp(0.0, 1.0)
-    }
-
-    /// Resolves close-combat damage when within authored melee range.
-    #[must_use]
-    pub fn close_combat_damage_at(&self, distance: f64, knife_range: f64, roll: f64) -> f32 {
-        if distance > knife_range.max(0.0)
-            || roll > f64::from(self.close_combat_hit_probability.clamp(0.0, 1.0))
-        {
-            return 0.0;
-        }
-
-        self.close_combat_damage.max(0.0)
-    }
-}
 
 /// Loaded walk and run movement speeds for one AI actor.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -185,57 +22,45 @@ pub struct AiMovementConfig {
     pub run_speed: f64,
 }
 
-/// Authored weapon binding and mutable firing cadence state.
+/// AI combat active shot sequence and cooldown state.
 #[derive(Debug, Clone, PartialEq, Default)]
-pub struct AiCombatState {
-    /// Authored primary weapon id resolved from a child gun task.
-    pub weapon_id: Option<i32>,
-
-    /// Authored AI type and difficulty combat configuration.
-    pub config: Option<AiCombatConfig>,
-
+pub struct AiCombatShot {
     /// Deterministic shot sequence counter for authored firing rolls.
     pub shot_sequence: u32,
 
     /// Remaining ticks before the next shot is allowed.
     pub shot_cooldown_ticks: i32,
+}
 
+/// AI combat burst sequence rounds and cooldown state.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct AiCombatSequence {
     /// Rounds fired in the current firing sequence.
     pub sequence_rounds: i32,
 
     /// Remaining ticks before the next firing sequence may start.
     pub sequence_cooldown_ticks: i32,
+}
 
-    /// Loaded walk and run movement speeds for this actor.
-    pub movement: AiMovementConfig,
-
-    /// Active or most recent evasive action.
-    pub evasive_action: AiEvasiveAction,
-
+/// AI combat evasive direction, cooldown and counter state.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct AiCombatEvasiveState {
     /// Side sign for evasive roll movement, or zero when unused.
     pub evasive_direction: i8,
 
     /// Remaining ticks of the active evasive action.
     pub evasive_ticks_remaining: i32,
 
-    /// Remaining ticks of the scripted prone posture from `AIAction_FallFlat`.
-    pub prone_ticks_remaining: i32,
-
-    /// Whether the active route was installed by `AIAction_RunPanicking`.
-    pub panic_active: bool,
-
     /// Remaining ticks before the next evasive decision.
     pub evasive_cooldown_ticks: i32,
 
     /// Deterministic evasive decision counter.
     pub evasive_counter: u32,
+}
 
-    /// Count of authored recoil recovery pauses triggered.
-    pub recoil_recoveries: u32,
-
-    /// Count of scheduled grenade throws.
-    pub grenades_thrown: u32,
-
+/// AI combat thrown-grenade fuse, flight, position and bounce state.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct AiCombatGrenadeState {
     /// Deterministic grenade decision counter.
     pub grenade_counter: u32,
 
@@ -267,39 +92,89 @@ pub struct AiCombatState {
     pub grenade_bounces: u32,
 }
 
+/// AI combat bound weapon, configuration, prone and recoil state.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct AiCombatWeaponState {
+    /// Authored primary weapon id resolved from a child gun task.
+    pub weapon_id: Option<i32>,
+
+    /// Authored AI type and difficulty combat configuration.
+    pub config: Option<AiCombatConfig>,
+
+    /// Remaining ticks of the scripted prone posture from `AIAction_FallFlat`.
+    pub prone_ticks_remaining: i32,
+
+    /// Whether the active route was installed by `AIAction_RunPanicking`.
+    pub panic_active: bool,
+
+    /// Count of authored recoil recovery pauses triggered.
+    pub recoil_recoveries: u32,
+
+    /// Count of scheduled grenade throws.
+    pub grenades_thrown: u32,
+}
+
+/// Authored weapon binding and mutable firing cadence state.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct AiCombatState {
+    /// AI combat bound weapon, configuration, prone and recoil state.
+    pub weapon_state: AiCombatWeaponState,
+
+    /// AI combat active shot sequence and cooldown state.
+    pub ai_combat_shot: AiCombatShot,
+
+    /// AI combat burst sequence rounds and cooldown state.
+    pub ai_combat_sequence: AiCombatSequence,
+
+    /// Loaded walk and run movement speeds for this actor.
+    pub movement: AiMovementConfig,
+
+    /// Active or most recent evasive action.
+    pub evasive_action: AiEvasiveAction,
+
+    /// AI combat evasive direction, cooldown and counter state.
+    pub evasive_state: AiCombatEvasiveState,
+
+    /// AI combat thrown-grenade fuse, flight, position and bounce state.
+    pub grenade_state: AiCombatGrenadeState,
+}
+
 impl AiCombatState {
     /// Clears transient firing cadence state while retaining weapon config.
     pub fn reset_transient(&mut self) {
-        self.shot_sequence = 0;
-        self.shot_cooldown_ticks = 0;
-        self.sequence_rounds = 0;
-        self.sequence_cooldown_ticks = 0;
+        self.ai_combat_shot.shot_sequence = 0;
+        self.ai_combat_shot.shot_cooldown_ticks = 0;
+        self.ai_combat_sequence.sequence_rounds = 0;
+        self.ai_combat_sequence.sequence_cooldown_ticks = 0;
         self.evasive_action = AiEvasiveAction::None;
-        self.evasive_direction = 0;
-        self.evasive_ticks_remaining = 0;
-        self.prone_ticks_remaining = 0;
-        self.panic_active = false;
-        self.evasive_cooldown_ticks = 0;
-        self.evasive_counter = 0;
-        self.recoil_recoveries = 0;
-        self.grenades_thrown = 0;
-        self.grenade_counter = 0;
-        self.grenade_fuse_ticks = 0;
-        self.grenade_cooldown_ticks = 0;
-        self.grenade_target = None;
-        self.grenade_origin = None;
-        self.grenade_fuse_total_ticks = 0;
-        self.grenade_flight_ticks = 0;
-        self.grenade_position = None;
-        self.grenade_velocity = None;
-        self.grenade_bounces = 0;
+        self.evasive_state.evasive_direction = 0;
+        self.evasive_state.evasive_ticks_remaining = 0;
+        self.weapon_state.prone_ticks_remaining = 0;
+        self.weapon_state.panic_active = false;
+        self.evasive_state.evasive_cooldown_ticks = 0;
+        self.evasive_state.evasive_counter = 0;
+        self.weapon_state.recoil_recoveries = 0;
+        self.weapon_state.grenades_thrown = 0;
+        self.grenade_state.grenade_counter = 0;
+        self.grenade_state.grenade_fuse_ticks = 0;
+        self.grenade_state.grenade_cooldown_ticks = 0;
+        self.grenade_state.grenade_target = None;
+        self.grenade_state.grenade_origin = None;
+        self.grenade_state.grenade_fuse_total_ticks = 0;
+        self.grenade_state.grenade_flight_ticks = 0;
+        self.grenade_state.grenade_position = None;
+        self.grenade_state.grenade_velocity = None;
+        self.grenade_state.grenade_bounces = 0;
     }
 
     /// Applies the authored initial combat movement delay on engage entry.
     pub(super) fn begin_engage_delay(&mut self) {
-        if let Some(config) = self.config {
-            self.evasive_cooldown_ticks =
-                delay_ticks(f64::from(config.combat_initial_movement_delay_seconds));
+        if let Some(config) = self.weapon_state.config {
+            self.evasive_state.evasive_cooldown_ticks = delay_ticks(f64::from(
+                config
+                    .ai_combat_combat
+                    .combat_initial_movement_delay_seconds,
+            ));
         }
     }
 }
@@ -311,51 +186,55 @@ impl AiAgent {
             return None;
         }
 
-        if self.combat.evasive_ticks_remaining > 0 {
-            self.combat.evasive_ticks_remaining -= 1;
+        if self.combat.evasive_state.evasive_ticks_remaining > 0 {
+            self.combat.evasive_state.evasive_ticks_remaining -= 1;
 
-            if self.combat.evasive_ticks_remaining == 0 {
+            if self.combat.evasive_state.evasive_ticks_remaining == 0 {
                 self.combat.evasive_action = AiEvasiveAction::None;
             }
         }
 
-        if self.combat.evasive_cooldown_ticks > 0 {
-            self.combat.evasive_cooldown_ticks -= 1;
+        if self.combat.evasive_state.evasive_cooldown_ticks > 0 {
+            self.combat.evasive_state.evasive_cooldown_ticks -= 1;
 
             return None;
         }
 
-        let config = self.combat.config?;
+        let config = self.combat.weapon_state.config?;
 
         if self.state != AiAgentState::Engage
-            || config.evasive_action_probability <= 0.0
-            || self.combat.evasive_ticks_remaining > 0
+            || config.ai_combat_evasive.evasive_action_probability <= 0.0
+            || self.combat.evasive_state.evasive_ticks_remaining > 0
         {
             return None;
         }
 
-        let target = self.target_position?;
-        let counter = self.combat.evasive_counter;
+        let target = self.target.target_position?;
+        let counter = self.combat.evasive_state.evasive_counter;
 
-        self.combat.evasive_counter = counter.wrapping_add(1);
-        self.combat.evasive_cooldown_ticks =
-            delay_ticks(f64::from(config.combat_movement_delay_seconds)).max(1);
+        self.combat.evasive_state.evasive_counter = counter.wrapping_add(1);
+        self.combat.evasive_state.evasive_cooldown_ticks = delay_ticks(f64::from(
+            config.ai_combat_combat.combat_movement_delay_seconds,
+        ))
+        .max(1);
 
-        let trigger_roll = deterministic_unit(self.id as u32, counter, 0xE7A5);
+        let trigger_roll = deterministic_unit(self.core.id as u32, counter, 0xE7A5);
 
-        if trigger_roll > f64::from(config.evasive_action_probability.max(0.0)) {
+        if trigger_roll > f64::from(config.ai_combat_evasive.evasive_action_probability.max(0.0)) {
             return None;
         }
 
         let distance = target.minus(self.position).length();
-        let variant_roll = deterministic_unit(self.id as u32, counter, 0x51DE);
+        let variant_roll = deterministic_unit(self.core.id as u32, counter, 0x51DE);
         let action = choose_evasive_action(&config, distance, variant_roll);
-        let direction_roll = deterministic_unit(self.id as u32, counter, 0xD1A);
+        let direction_roll = deterministic_unit(self.core.id as u32, counter, 0xD1A);
 
         self.combat.evasive_action = action;
-        self.combat.evasive_direction = if direction_roll < 0.5 { -1 } else { 1 };
-        self.combat.evasive_ticks_remaining =
-            delay_ticks(f64::from(config.combat_movement_delay_seconds)).max(1);
+        self.combat.evasive_state.evasive_direction = if direction_roll < 0.5 { -1 } else { 1 };
+        self.combat.evasive_state.evasive_ticks_remaining = delay_ticks(f64::from(
+            config.ai_combat_combat.combat_movement_delay_seconds,
+        ))
+        .max(1);
 
         (action != AiEvasiveAction::None).then_some(action)
     }
@@ -364,10 +243,30 @@ impl AiAgent {
 /// Chooses one evasive action from authored weights and target distance.
 fn choose_evasive_action(config: &AiCombatConfig, distance: f64, roll: f64) -> AiEvasiveAction {
     let mut weights = [
-        f64::from(config.evasive_stand_roll_lie_down_probability.max(0.0)),
-        f64::from(config.evasive_kneel_roll_lie_down_probability.max(0.0)),
-        f64::from(config.evasive_stand_roll_side_probability.max(0.0)),
-        f64::from(config.evasive_kneel_roll_side_probability.max(0.0)),
+        f64::from(
+            config
+                .ai_combat_evasive
+                .evasive_stand_roll_lie_down_probability
+                .max(0.0),
+        ),
+        f64::from(
+            config
+                .ai_combat_evasive
+                .evasive_kneel_roll_lie_down_probability
+                .max(0.0),
+        ),
+        f64::from(
+            config
+                .ai_combat_evasive
+                .evasive_stand_roll_side_probability
+                .max(0.0),
+        ),
+        f64::from(
+            config
+                .ai_combat_evasive
+                .evasive_kneel_roll_side_probability
+                .max(0.0),
+        ),
     ];
     let total: f64 = weights.iter().sum();
 
@@ -384,7 +283,7 @@ fn choose_evasive_action(config: &AiCombatConfig, distance: f64, roll: f64) -> A
         if scaled <= cumulative {
             return evasive_variant(
                 index,
-                distance >= f64::from(config.combat_lie_down_min_distance_metres),
+                distance >= f64::from(config.ai_combat_combat.combat_lie_down_min_distance_metres),
             );
         }
     }
@@ -405,46 +304,51 @@ fn evasive_variant(index: usize, can_lie_down: bool) -> AiEvasiveAction {
 impl AiAgent {
     /// Advances aim timing and authored firing cadence for one agent tick.
     pub(super) fn advance_fire_order(&mut self) -> bool {
-        if self.fire_aim_ticks > 0 {
-            self.fire_aim_ticks -= 1;
+        if self.fire.fire_aim_ticks > 0 {
+            self.fire.fire_aim_ticks -= 1;
 
             return false;
         }
 
-        let Some(config) = self.combat.config else {
+        let Some(config) = self.combat.weapon_state.config else {
             return true;
         };
 
-        if self.combat.sequence_cooldown_ticks > 0 {
-            self.combat.sequence_cooldown_ticks -= 1;
+        if self.combat.ai_combat_sequence.sequence_cooldown_ticks > 0 {
+            self.combat.ai_combat_sequence.sequence_cooldown_ticks -= 1;
 
             return false;
         }
 
-        if self.combat.shot_cooldown_ticks > 0 {
-            self.combat.shot_cooldown_ticks -= 1;
+        if self.combat.ai_combat_shot.shot_cooldown_ticks > 0 {
+            self.combat.ai_combat_shot.shot_cooldown_ticks -= 1;
 
             return false;
         }
 
-        let max_rounds = config.firing_max_rounds_per_sequence;
+        let max_rounds = config.ai_combat_firing.firing_max_rounds_per_sequence;
 
-        if max_rounds > 0 && self.combat.sequence_rounds >= max_rounds {
+        if max_rounds > 0 && self.combat.ai_combat_sequence.sequence_rounds >= max_rounds {
             begin_sequence_delay(self, &config);
 
             return false;
         }
 
-        self.combat.shot_sequence = self.combat.shot_sequence.wrapping_add(1);
-        self.combat.sequence_rounds += 1;
+        self.combat.ai_combat_shot.shot_sequence =
+            self.combat.ai_combat_shot.shot_sequence.wrapping_add(1);
+        self.combat.ai_combat_sequence.sequence_rounds += 1;
 
-        let shot_roll = deterministic_unit(self.id as u32, self.combat.shot_sequence, 0x51A7);
-        let shot_delay = f64::from(config.firing_minimum_shot_delay_seconds)
-            + shot_roll * f64::from(config.firing_random_shot_delay_seconds);
+        let shot_roll = deterministic_unit(
+            self.core.id as u32,
+            self.combat.ai_combat_shot.shot_sequence,
+            0x51A7,
+        );
+        let shot_delay = f64::from(config.ai_combat_firing.firing_minimum_shot_delay_seconds)
+            + shot_roll * f64::from(config.ai_combat_firing.firing_random_shot_delay_seconds);
 
-        self.combat.shot_cooldown_ticks = delay_ticks(shot_delay);
+        self.combat.ai_combat_shot.shot_cooldown_ticks = delay_ticks(shot_delay);
 
-        if max_rounds > 0 && self.combat.sequence_rounds >= max_rounds {
+        if max_rounds > 0 && self.combat.ai_combat_sequence.sequence_rounds >= max_rounds {
             begin_sequence_delay(self, &config);
         }
 
@@ -456,31 +360,47 @@ impl AiAgent {
 
 /// Applies one deterministic recoil recovery pause after a shot.
 fn apply_recoil_recovery(agent: &mut AiAgent, config: &AiCombatConfig) {
-    let threshold = f64::from(config.recoil_threshold.clamp(0.0, 1.0));
+    let threshold = f64::from(config.ai_combat_core.recoil_threshold.clamp(0.0, 1.0));
 
     if threshold <= 0.0 {
         return;
     }
 
-    let roll = deterministic_unit(agent.id as u32, agent.combat.shot_sequence, 0x5EC0);
+    let roll = deterministic_unit(
+        agent.core.id as u32,
+        agent.combat.ai_combat_shot.shot_sequence,
+        0x5EC0,
+    );
 
     if roll <= threshold {
-        agent.combat.recoil_recoveries = agent.combat.recoil_recoveries.wrapping_add(1);
+        agent.combat.weapon_state.recoil_recoveries =
+            agent.combat.weapon_state.recoil_recoveries.wrapping_add(1);
 
-        let recovery = delay_ticks(f64::from(config.combat_movement_delay_seconds)).max(1);
+        let recovery = delay_ticks(f64::from(
+            config.ai_combat_combat.combat_movement_delay_seconds,
+        ))
+        .max(1);
 
-        agent.combat.sequence_cooldown_ticks = agent.combat.sequence_cooldown_ticks.max(recovery);
+        agent.combat.ai_combat_sequence.sequence_cooldown_ticks = agent
+            .combat
+            .ai_combat_sequence
+            .sequence_cooldown_ticks
+            .max(recovery);
     }
 }
 
 /// Starts the authored inter-sequence delay and resets the burst count.
 fn begin_sequence_delay(agent: &mut AiAgent, config: &AiCombatConfig) {
-    let roll = deterministic_unit(agent.id as u32, agent.combat.shot_sequence, 0x9E37);
-    let delay = f64::from(config.firing_minimum_delay_seconds)
-        + roll * f64::from(config.firing_random_delay_seconds);
+    let roll = deterministic_unit(
+        agent.core.id as u32,
+        agent.combat.ai_combat_shot.shot_sequence,
+        0x9E37,
+    );
+    let delay = f64::from(config.ai_combat_firing.firing_minimum_delay_seconds)
+        + roll * f64::from(config.ai_combat_firing.firing_random_delay_seconds);
 
-    agent.combat.sequence_rounds = 0;
-    agent.combat.sequence_cooldown_ticks = delay_ticks(delay);
+    agent.combat.ai_combat_sequence.sequence_rounds = 0;
+    agent.combat.ai_combat_sequence.sequence_cooldown_ticks = delay_ticks(delay);
 }
 
 /// Converts one authored delay in seconds into rounded 30 Hz ticks.

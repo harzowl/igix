@@ -122,6 +122,25 @@ pub(crate) fn spawn_scene(mut scene: ResMut<RenderSceneData>, mut context: Spawn
         .commands
         .insert_resource(SpriteRuntime::new(sprite_batches));
 
+    insert_terrain_runtime(
+        &mut context,
+        &scene,
+        image_handles,
+        terrain_uniform,
+        spawned_terrain,
+        spawn_camera,
+    );
+}
+
+/// Inserts terrain runtime state and records the initial camera snapshot.
+fn insert_terrain_runtime(
+    context: &mut SpawnContext<'_, '_>,
+    scene: &RenderSceneData,
+    image_handles: Vec<Handle<Image>>,
+    terrain_uniform: TerrainUniform,
+    spawned_terrain: SpawnedTerrain,
+    spawn_camera: CameraSnapshot,
+) {
     let runtime = TerrainRuntime::new(TerrainRuntimeInit {
         source: scene.terrain_runtime.source.clone(),
         images: image_handles,
@@ -136,6 +155,7 @@ pub(crate) fn spawn_scene(mut scene: ResMut<RenderSceneData>, mut context: Spawn
         },
         spawned: spawned_terrain,
     });
+
     context.commands.insert_resource(runtime);
     context.tracking.snapshot = spawn_camera;
     context.tracking.changed = false;
@@ -387,8 +407,8 @@ fn spawn_cloud_layer(
         texture,
         plan.cloud_state,
         uniform,
-        layer.x_speed,
-        layer.y_speed,
+        layer.motion.x_speed,
+        layer.motion.y_speed,
     );
     let handle = context.cloud_materials.add(material);
 

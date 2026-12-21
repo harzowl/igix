@@ -46,12 +46,6 @@ pub struct ScriptRuntime<S> {
     /// Host-owned subsystem state accessible from native callbacks.
     state: S,
 
-    /// Persistent global and active task-local script symbols.
-    symbols: ScriptSymbols,
-
-    /// Script-visible native functions and constants.
-    registry: NativeRegistry<S>,
-
     /// Native callback invocations completed by this runtime.
     callbacks: usize,
 
@@ -63,6 +57,12 @@ pub struct ScriptRuntime<S> {
 
     /// Next callback frame identifier to allocate.
     next_call_id: u64,
+
+    /// Persistent global and active task-local script symbols.
+    symbols: ScriptSymbols,
+
+    /// Script-visible native functions and constants.
+    registry: NativeRegistry<S>,
 }
 
 #[bon::bon]
@@ -89,12 +89,12 @@ impl<S> ScriptRuntime<S> {
     ) -> Result<Self, BootstrapError> {
         let mut runtime = Self {
             state,
-            symbols: ScriptSymbols::with_globals(globals),
-            registry,
             callbacks: 0,
             recorded_calls: Vec::new(),
             call_stack: Vec::new(),
             next_call_id: 0,
+            symbols: ScriptSymbols::with_globals(globals),
+            registry,
         };
 
         for name in names {
@@ -115,12 +115,12 @@ impl<S> ScriptRuntime<S> {
     fn with_registry(state: S, registry: NativeRegistry<S>) -> Self {
         Self {
             state,
-            symbols: ScriptSymbols::new(),
-            registry,
             callbacks: 0,
             recorded_calls: Vec::new(),
             call_stack: Vec::new(),
             next_call_id: 0,
+            symbols: ScriptSymbols::new(),
+            registry,
         }
     }
 

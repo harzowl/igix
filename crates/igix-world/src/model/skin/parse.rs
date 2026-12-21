@@ -94,30 +94,8 @@ pub(crate) fn load_animation_set(
 
 /// Parses the skeleton header, parent list and rest translations.
 fn parse_skeleton(hierarchy: &IffChunk<'_>, input: &str) -> Result<SkeletonParts, WorldError> {
-    let header = hierarchy
-        .child(IFF_BOSH)
-        .ok_or_else(|| WorldError::format_at(input, 0, "BOBH has no BOSH header"))?;
-
-    if header.payload().len() < 8 {
-        return Err(WorldError::format_at(
-            input,
-            0,
-            "BOSH header is shorter than eight bytes",
-        ));
-    }
-
-    let id = read_i32_le(header.payload(), 0).unwrap_or_default();
-    let bone_count = read_i32_le(header.payload(), 4).unwrap_or_default();
-
-    if bone_count <= 0 || bone_count as usize > MAX_BONES {
-        return Err(WorldError::format_at(
-            input,
-            4,
-            format!("skeleton declares {bone_count} bones"),
-        ));
-    }
-
-    let bone_count = bone_count as usize;
+    let header = parse_skeleton_header(hierarchy, input)?;
+    let bone_count = header.bone_count;
     let parent_chunk = hierarchy
         .child(IFF_PLST)
         .ok_or_else(|| WorldError::format_at(input, 0, "BOBH has no PLST parent list"))?;
@@ -145,10 +123,56 @@ fn parse_skeleton(hierarchy: &IffChunk<'_>, input: &str) -> Result<SkeletonParts
     let rest_translations = parse_rest_translations(translation_chunk.payload(), bone_count);
 
     Ok(SkeletonParts {
-        id,
+        id: header.id,
         parents,
         rest_translations,
     })
+}
+
+/// Validated skeleton identifier and bone count from the BOSH header chunk.
+struct SkeletonHeader {
+    /// Skeleton identifier declared by the animation set.
+    id: i32,
+
+    /// Validated number of bones in the skeleton.
+    bone_count: usize,
+}
+
+/// Reads the BOSH header identifier and validated bone count.
+fn parse_skeleton_header(
+    hierarchy: &IffChunk<'_>,
+    input: &str,
+) -> Result<SkeletonHeader, WorldError> {
+    let header = hierarchy
+        .child(IFF_BOSH)
+        .ok_or_else(|| WorldError::format_at(input, 0, "BOBH has no BOSH header"))?;
+
+    if header.payload().len() < 8 {
+        return Err(WorldError::format_at(
+            input,
+            0,
+            "BOSH header is shorter than eight bytes",
+        ));
+    }
+
+    let id = read_i32_le(header.payload(), 0).unwrap_or_default();
+    let declared_bones = read_i32_le(header.payload(), 4).unwrap_or_default();
+    let bone_count = validate_bone_count(declared_bones, input)?;
+
+    Ok(SkeletonHeader { id, bone_count })
+}
+
+/// Validates a declared skeleton bone count into a bounded length.
+fn validate_bone_count(declared_bones: i32, input: &str) -> Result<usize, WorldError> {
+    if declared_bones <= 0 || declared_bones as usize > MAX_BONES {
+        return Err(WorldError::format_at(
+            input,
+            4,
+            format!("skeleton declares {declared_bones} bones"),
+        ));
+    }
+
+    Ok(declared_bones as usize)
 }
 
 /// Validates topological parent ordering and decodes the parent index list.
@@ -219,18 +243,7 @@ fn parse_clip(
     let headers: Vec<&IffChunk<'_>> = animation.children_with_id(IFF_BORH);
     let datas: Vec<&IffChunk<'_>> = animation.children_with_id(IFF_BORD);
 
-    if headers.len() != bone_count || datas.len() != bone_count {
-        return Err(WorldError::format_at(
-            input,
-            0,
-            format!(
-                "animation {} has {} BORH and {} BORD for {bone_count} bones",
-                header.id,
-                headers.len(),
-                datas.len()
-            ),
-        ));
-    }
+    validate_clip_tracks(&header, &headers, &datas, bone_count, input)?;
 
     let mut tracks = Vec::with_capacity(bone_count);
 
@@ -257,6 +270,30 @@ fn parse_clip(
             events,
         },
     })
+}
+
+/// Validates that a clip has one rotation header and data chunk per bone.
+fn validate_clip_tracks(
+    header: &ClipHeader,
+    headers: &[&IffChunk<'_>],
+    datas: &[&IffChunk<'_>],
+    bone_count: usize,
+    input: &str,
+) -> Result<(), WorldError> {
+    if headers.len() != bone_count || datas.len() != bone_count {
+        return Err(WorldError::format_at(
+            input,
+            0,
+            format!(
+                "animation {} has {} BORH and {} BORD for {bone_count} bones",
+                header.id,
+                headers.len(),
+                datas.len()
+            ),
+        ));
+    }
+
+    Ok(())
 }
 
 /// Maps one internal parse error into a world format failure.

@@ -230,7 +230,7 @@ fn highest_terrain_surface(
 ) -> Option<f32> {
     let mut best = None;
 
-    for group in &terrain.mesh_groups {
+    for group in &terrain.geometry.mesh_groups {
         if !bounds_overlap(&group.bounds, x, z, top, bottom) {
             continue;
         }

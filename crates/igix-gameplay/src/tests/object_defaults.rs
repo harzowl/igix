@@ -36,6 +36,22 @@ fn flow_for(
         .build()
 }
 
+/// Asserts SCamera creation rejects a missing viewcone length field.
+fn assert_camera_requires_viewcone_length(data: &igix_mission::MissionData) {
+    let mut camera_fields = scamera_task_fields();
+    camera_fields.retain(|field| field.name != "Viewcone length (m)");
+
+    let camera = MissionGameplayData {
+        tasks: vec![record(30, "SCamera", camera_fields)],
+    };
+    let error = flow_for(data, camera).expect_err("missing camera viewcone length");
+    assert!(
+        error.reason().contains("Viewcone length (m)"),
+        "{}",
+        error.reason()
+    );
+}
+
 #[test]
 fn object_tasks_fail_closed_on_missing_required_fields() {
     let data = igix_mission::MissionData::extract(&[recorded("DefineMission", &manifest_args())])
@@ -59,18 +75,7 @@ fn object_tasks_fail_closed_on_missing_required_fields() {
     let error = flow_for(&data, elevator).expect_err("missing elevator max speed");
     assert!(error.reason().contains("Max speed"), "{}", error.reason());
 
-    let mut camera_fields = scamera_task_fields();
-    camera_fields.retain(|field| field.name != "Viewcone length (m)");
-
-    let camera = MissionGameplayData {
-        tasks: vec![record(30, "SCamera", camera_fields)],
-    };
-    let error = flow_for(&data, camera).expect_err("missing camera viewcone length");
-    assert!(
-        error.reason().contains("Viewcone length (m)"),
-        "{}",
-        error.reason()
-    );
+    assert_camera_requires_viewcone_length(&data);
 
     let guard = MissionGameplayData {
         tasks: vec![record(50, "GuardGenerator", Vec::new())],

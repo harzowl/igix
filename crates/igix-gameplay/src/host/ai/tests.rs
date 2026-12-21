@@ -25,13 +25,17 @@ fn test_agent_with_graph(graph_id: i32) -> AiAgent {
         aim_tolerance_degrees: 15.0,
     };
 
-    AiAgent::builder()
+    let core = crate::systems::ai::AiAgentCore::builder()
         .id(1)
         .team(1)
-        .position(WorldVector::ZERO)
         .yaw_degrees(0.0)
-        .perception(perception)
         .graph_id(graph_id)
+        .build();
+
+    AiAgent::builder()
+        .core(core)
+        .position(WorldVector::ZERO)
+        .perception(perception)
         .build()
 }
 
@@ -53,45 +57,50 @@ fn graph_navigation() -> NavigationGraph {
 fn script_settings_update_agent_vision_defense_and_death_animation() {
     let mut agent = test_agent();
     let settings = AiScriptSettings {
-        invulnerability: 1,
-        instant_death: true,
-        death_animation: 85,
-        view_length: 51_200.0,
-        view_gamma_radians: std::f64::consts::FRAC_PI_4,
-        view_alpha_radians: std::f64::consts::FRAC_PI_6,
+        core: crate::systems::ai_script::settings::AiScriptSettingsCore {
+            invulnerability: 1,
+            instant_death: true,
+            death_animation: 85,
+            ..Default::default()
+        },
+        view: crate::systems::ai_script::settings::AiScriptSettingsView {
+            view_length: 51_200.0,
+            view_gamma_radians: std::f64::consts::FRAC_PI_4,
+            view_alpha_radians: std::f64::consts::FRAC_PI_6,
+        },
         ..AiScriptSettings::default()
     };
 
     apply_script_settings(&mut agent, Some(settings));
 
-    assert_eq!(agent.script_invulnerability, 1);
-    assert!(agent.script_instant_death);
-    assert_eq!(agent.death_animation_id, 85);
+    assert_eq!(agent.script.script_invulnerability, 1);
+    assert!(agent.script.script_instant_death);
+    assert_eq!(agent.vitals.death_animation_id, 85);
     assert!((agent.perception.sight_range - 12.5).abs() < 1.0e-6);
     assert!((agent.perception.cone_half_angle_degrees - 45.0).abs() < 1.0e-6);
     assert!((agent.perception.aim_tolerance_degrees - 30.0).abs() < 1.0e-6);
 
     agent.enter_dead();
     assert_eq!(agent.state, AiAgentState::Dead);
-    assert_eq!(agent.animation_clip_id, 85);
+    assert_eq!(agent.core.animation_clip_id, 85);
 }
 
 #[test]
 fn script_settings_gate_damage_and_select_death_animation() {
     let mut agent = test_agent();
 
-    agent.script_invulnerability = 1;
+    agent.script.script_invulnerability = 1;
     assert!(!agent.apply_damage(2.0));
     assert_eq!(agent.state, AiAgentState::Idle);
-    assert_eq!(agent.health, 1.0);
+    assert_eq!(agent.core.health, 1.0);
 
-    agent.script_invulnerability = 0;
-    agent.script_instant_death = true;
-    agent.death_animation_id = 85;
+    agent.script.script_invulnerability = 0;
+    agent.script.script_instant_death = true;
+    agent.vitals.death_animation_id = 85;
     assert!(agent.apply_damage(0.05));
     assert_eq!(agent.state, AiAgentState::Dead);
-    assert_eq!(agent.health, 0.0);
-    assert_eq!(agent.animation_clip_id, 85);
+    assert_eq!(agent.core.health, 0.0);
+    assert_eq!(agent.core.animation_clip_id, 85);
 }
 
 #[test]
@@ -111,10 +120,10 @@ fn task_activation_moves_to_loaded_switch_target() {
 
     apply_task_activation(&mut agent, &targets, 1200, 1);
 
-    assert_eq!(agent.activation_task_id, Some(1200));
-    assert_eq!(agent.activation_position, Some(position));
-    assert_eq!(agent.destination, Some(position));
-    assert!(agent.move_run);
+    assert_eq!(agent.activation.activation_task_id, Some(1200));
+    assert_eq!(agent.activation.activation_position, Some(position));
+    assert_eq!(agent.core.destination, Some(position));
+    assert!(agent.core.move_run);
     assert_eq!(agent.state, AiAgentState::Alert);
 }
 
@@ -142,10 +151,10 @@ fn fire_at_task_faces_loaded_task_position() {
         AiActionTarget::Task { task_id: 204 },
     );
 
-    assert!(agent.ready_to_fire);
-    assert_eq!(agent.fire_aim_ticks, 15);
-    assert_eq!(agent.fire_target_position, Some(position));
-    assert!((agent.yaw_degrees - 3.0_f64.atan2(4.0).to_degrees()).abs() < 1.0e-6);
+    assert!(agent.core.ready_to_fire);
+    assert_eq!(agent.fire.fire_aim_ticks, 15);
+    assert_eq!(agent.fire.fire_target_position, Some(position));
+    assert!((agent.core.yaw_degrees - 3.0_f64.atan2(4.0).to_degrees()).abs() < 1.0e-6);
 }
 
 #[test]
@@ -170,7 +179,7 @@ fn unhandled_script_actions_do_not_infer_agent_state() {
     apply_ai_actions(&mut agent, &actions, &navigation, &targets);
 
     assert_eq!(agent.state, initial_state);
-    assert_eq!(agent.destination, None);
+    assert_eq!(agent.core.destination, None);
 }
 
 #[test]
@@ -178,7 +187,10 @@ fn scripted_fall_flat_requires_distance_and_non_stair_node() {
     let navigation = graph_navigation();
     let targets = AiTaskTargets::new();
     let config = AiCombatConfig {
-        combat_lie_down_min_distance_metres: 5.0,
+        ai_combat_combat: crate::systems::ai_combat::config::AiCombatCombat {
+            combat_lie_down_min_distance_metres: 5.0,
+            ..Default::default()
+        },
         ..AiCombatConfig::default()
     };
     let action = |x: f32| AiAction::FallFlat {
@@ -189,21 +201,21 @@ fn scripted_fall_flat_requires_distance_and_non_stair_node() {
 
     let mut far = test_agent_with_graph(7);
     far.position = WorldVector::horizontal(1.0, 0.0);
-    far.combat.config = Some(config);
+    far.combat.weapon_state.config = Some(config);
     apply_ai_actions(&mut far, &[action(11.0)], &navigation, &targets);
-    assert_eq!(far.combat.prone_ticks_remaining, 15);
+    assert_eq!(far.combat.weapon_state.prone_ticks_remaining, 15);
 
     let mut close = test_agent_with_graph(7);
     close.position = WorldVector::horizontal(1.0, 0.0);
-    close.combat.config = Some(config);
+    close.combat.weapon_state.config = Some(config);
     apply_ai_actions(&mut close, &[action(2.0)], &navigation, &targets);
-    assert_eq!(close.combat.prone_ticks_remaining, 0);
+    assert_eq!(close.combat.weapon_state.prone_ticks_remaining, 0);
 
     let mut stair = test_agent_with_graph(7);
     stair.position = WorldVector::horizontal(21.0, 0.0);
-    stair.combat.config = Some(config);
+    stair.combat.weapon_state.config = Some(config);
     apply_ai_actions(&mut stair, &[action(31.0)], &navigation, &targets);
-    assert_eq!(stair.combat.prone_ticks_remaining, 0);
+    assert_eq!(stair.combat.weapon_state.prone_ticks_remaining, 0);
 }
 
 #[test]
@@ -219,20 +231,23 @@ fn scripted_run_panicking_routes_beyond_threshold() {
     let mut agent = test_agent_with_graph(7);
     agent.position = WorldVector::horizontal(1.0, 0.0);
     apply_ai_actions(&mut agent, &[panic(5.0, 2.0)], &navigation, &targets);
-    assert!(agent.combat.panic_active);
-    assert!(agent.move_run);
-    assert_eq!(agent.path_nodes, vec![2]);
-    assert_eq!(agent.destination, Some(WorldVector::horizontal(11.0, 0.0)));
+    assert!(agent.combat.weapon_state.panic_active);
+    assert!(agent.core.move_run);
+    assert_eq!(agent.path.path_nodes, vec![2]);
+    assert_eq!(
+        agent.core.destination,
+        Some(WorldVector::horizontal(11.0, 0.0))
+    );
 
     let mut far = test_agent_with_graph(7);
     far.position = WorldVector::horizontal(1.0, 0.0);
     apply_ai_actions(&mut far, &[panic(5.0, 11.0)], &navigation, &targets);
-    assert!(!far.combat.panic_active);
-    assert_eq!(far.destination, None);
+    assert!(!far.combat.weapon_state.panic_active);
+    assert_eq!(far.core.destination, None);
 
     let mut unreachable = test_agent_with_graph(7);
     unreachable.position = WorldVector::horizontal(1.0, 0.0);
     apply_ai_actions(&mut unreachable, &[panic(10.0, 2.0)], &navigation, &targets);
-    assert!(!unreachable.combat.panic_active);
-    assert_eq!(unreachable.destination, None);
+    assert!(!unreachable.combat.weapon_state.panic_active);
+    assert_eq!(unreachable.core.destination, None);
 }

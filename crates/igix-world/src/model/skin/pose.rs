@@ -277,9 +277,9 @@ impl BoneRotation {
     /// Rotates one raw-space vector by this row-major 3x3 matrix.
     pub(super) fn rotate(self, vector: RawVector) -> RawVector {
         RawVector::new(
-            dot3(self.x_row, vector),
-            dot3(self.y_row, vector),
-            dot3(self.z_row, vector),
+            dot_vectors(self.x_row, vector),
+            dot_vectors(self.y_row, vector),
+            dot_vectors(self.z_row, vector),
         )
     }
 }
@@ -300,30 +300,30 @@ fn quaternion_to_rotation(quaternion: SceneRotation) -> BoneRotation {
 
 /// Multiplies two row-major 3x3 rotation matrices.
 fn multiply_rotation(left: BoneRotation, right: BoneRotation) -> BoneRotation {
-    let column0 = RawVector::new(right.x_row.x, right.y_row.x, right.z_row.x);
-    let column1 = RawVector::new(right.x_row.y, right.y_row.y, right.z_row.y);
-    let column2 = RawVector::new(right.x_row.z, right.y_row.z, right.z_row.z);
+    let matrix_column_x = RawVector::new(right.x_row.x, right.y_row.x, right.z_row.x);
+    let matrix_column_y = RawVector::new(right.x_row.y, right.y_row.y, right.z_row.y);
+    let matrix_column_z = RawVector::new(right.x_row.z, right.y_row.z, right.z_row.z);
 
     BoneRotation {
         x_row: RawVector::new(
-            dot3(left.x_row, column0),
-            dot3(left.x_row, column1),
-            dot3(left.x_row, column2),
+            dot_vectors(left.x_row, matrix_column_x),
+            dot_vectors(left.x_row, matrix_column_y),
+            dot_vectors(left.x_row, matrix_column_z),
         ),
         y_row: RawVector::new(
-            dot3(left.y_row, column0),
-            dot3(left.y_row, column1),
-            dot3(left.y_row, column2),
+            dot_vectors(left.y_row, matrix_column_x),
+            dot_vectors(left.y_row, matrix_column_y),
+            dot_vectors(left.y_row, matrix_column_z),
         ),
         z_row: RawVector::new(
-            dot3(left.z_row, column0),
-            dot3(left.z_row, column1),
-            dot3(left.z_row, column2),
+            dot_vectors(left.z_row, matrix_column_x),
+            dot_vectors(left.z_row, matrix_column_y),
+            dot_vectors(left.z_row, matrix_column_z),
         ),
     }
 }
 
 /// Returns the dot product of two raw three-component vectors.
-fn dot3(left: RawVector, right: RawVector) -> f32 {
+fn dot_vectors(left: RawVector, right: RawVector) -> f32 {
     left.x * right.x + left.y * right.y + left.z * right.z
 }

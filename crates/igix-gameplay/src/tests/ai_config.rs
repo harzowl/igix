@@ -106,20 +106,35 @@ fn settings_script(max_rounds: FixtureArg) -> Vec<u8> {
 fn assert_profile(profile: &AiConfigProfile) {
     assert_eq!(profile.ai_type, "AITYPE_PATROL_AK");
     assert_eq!(profile.difficulty, "GD_2");
-    assert_eq!(profile.damage_scale, 0.5);
-    assert_eq!(profile.recoil_threshold, 0.25);
-    assert_eq!(profile.combat_initial_movement_delay_seconds, 0.5);
-    assert_eq!(profile.combat_movement_delay_seconds, 0.75);
-    assert_eq!(profile.combat_targeting_timeout_seconds, 10.0);
-    assert_eq!(profile.combat_tracking_distance_metres, 15.0);
-    assert_eq!(profile.firing_hit_probability_min_range, 1.0);
-    assert_eq!(profile.firing_hit_probability_max_range, 0.3);
-    assert_eq!(profile.firing_max_rounds_per_sequence, 30);
-    assert_eq!(profile.firing_minimum_delay_seconds, 0.5);
-    assert_eq!(profile.firing_random_delay_seconds, 0.25);
-    assert_eq!(profile.firing_minimum_shot_delay_seconds, 0.1);
-    assert_eq!(profile.close_combat_hit_probability, 0.4);
-    assert_eq!(profile.close_combat_damage, 0.5);
+    assert_eq!(profile.combat.ai_combat_core.damage_scale, 0.5);
+    assert_eq!(profile.combat.ai_combat_core.recoil_threshold, 0.25);
+    assert_profile_combat_movement(profile);
+    assert_profile_firing_and_close(profile);
+}
+
+/// Asserts authored combat movement delays and tracking distance.
+fn assert_profile_combat_movement(profile: &AiConfigProfile) {
+    let combat = &profile.combat.ai_combat_combat;
+
+    assert_eq!(combat.combat_initial_movement_delay_seconds, 0.5);
+    assert_eq!(combat.combat_movement_delay_seconds, 0.75);
+    assert_eq!(combat.combat_targeting_timeout_seconds, 10.0);
+    assert_eq!(combat.combat_tracking_distance_metres, 15.0);
+}
+
+/// Asserts authored firing probabilities, delays and close-combat damage.
+fn assert_profile_firing_and_close(profile: &AiConfigProfile) {
+    let firing = &profile.combat.ai_combat_firing;
+    let close = &profile.combat.ai_combat_close;
+
+    assert_eq!(firing.firing_hit_probability_min_range, 1.0);
+    assert_eq!(firing.firing_hit_probability_max_range, 0.3);
+    assert_eq!(firing.firing_max_rounds_per_sequence, 30);
+    assert_eq!(firing.firing_minimum_delay_seconds, 0.5);
+    assert_eq!(firing.firing_random_delay_seconds, 0.25);
+    assert_eq!(firing.firing_minimum_shot_delay_seconds, 0.1);
+    assert_eq!(close.close_combat_hit_probability, 0.4);
+    assert_eq!(close.close_combat_damage, 0.5);
 }
 
 #[test]
@@ -132,7 +147,7 @@ fn ai_config_loader_reads_typed_profiles_from_settings_script() {
     assert_eq!(
         catalog
             .profile("aitype_patrol_ak", "gd_2")
-            .map(|profile| profile.damage_scale),
+            .map(|profile| profile.combat.ai_combat_core.damage_scale),
         Some(0.5)
     );
 }

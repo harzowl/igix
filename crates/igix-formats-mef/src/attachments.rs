@@ -25,14 +25,14 @@ pub struct MefAttachment {
     /// Null-terminated child model name from the leading 16 bytes.
     pub name: String,
 
+    /// Parent bone index, or `-1` when the attachment is not bone-bound.
+    pub bone_index: i32,
+
     /// Local attachment position in raw model units.
     pub position: VertexPosition,
 
     /// Stored rotation-basis rows in file order.
     pub rotation: MefAttachmentRotation,
-
-    /// Parent bone index, or `-1` when the attachment is not bone-bound.
-    pub bone_index: i32,
 }
 
 impl MefAttachment {
@@ -83,6 +83,7 @@ fn parse_attachment(record: &[u8]) -> MefAttachment {
 
     MefAttachment {
         name,
+        bone_index: i32::from_le_bytes([record[64], record[65], record[66], record[67]]),
         position: VertexPosition {
             x: float(16),
             y: float(20),
@@ -93,6 +94,5 @@ fn parse_attachment(record: &[u8]) -> MefAttachment {
             second: row(40),
             third: row(52),
         },
-        bone_index: i32::from_le_bytes([record[64], record[65], record[66], record[67]]),
     }
 }

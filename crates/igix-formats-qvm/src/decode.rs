@@ -6,7 +6,7 @@ use crate::error::{QvmError, QvmErrorKind};
 use crate::header::QvmTable;
 use crate::instruction::{Instruction, Operand};
 use crate::opcode::Opcode;
-use crate::text::decode_latin1;
+use crate::text::decode_latin_text;
 
 /// Maximum CALL argument table size accepted during defensive decoding.
 const MAX_CALL_ARGUMENTS: u32 = 0x1_0000;
@@ -138,8 +138,8 @@ fn is_no_operand(opcode: Opcode) -> bool {
         opcode,
         Opcode::Brk
             | Opcode::Nop
-            | Opcode::Push0
-            | Opcode::Push1
+            | Opcode::PushZero
+            | Opcode::PushOne
             | Opcode::PushM
             | Opcode::Pop
             | Opcode::Ret
@@ -250,7 +250,7 @@ fn decode_inline_text(
         .get(start..)
         .and_then(|rest| rest.iter().position(|byte| *byte == 0))
         .ok_or_else(|| context.error(QvmErrorKind::UnterminatedStringOperand, pc))?;
-    let text = decode_latin1(&context.code[start..start + terminator]);
+    let text = decode_latin_text(&context.code[start..start + terminator]);
     let length = terminator + 2;
 
     if opcode == Opcode::PushS {

@@ -52,12 +52,12 @@ fn parse_vertex(record: &[u8], format: MefFormat) -> Vertex {
         v: float_at(record, 28),
     };
     let extra = match format {
-        MefFormat::Format0 => VertexExtra::None,
-        MefFormat::Format3 => VertexExtra::SecondaryUv {
+        MefFormat::FormatCompact => VertexExtra::None,
+        MefFormat::FormatExtended => VertexExtra::SecondaryUv {
             u: float_at(record, 32),
             v: float_at(record, 36),
         },
-        MefFormat::Format1 => VertexExtra::Skin {
+        MefFormat::FormatDefault => VertexExtra::Skin {
             weight: float_at(record, 32),
             output_index: u16::from_le_bytes([record[36], record[37]]),
             bone_index: u16::from_le_bytes([record[38], record[39]]),

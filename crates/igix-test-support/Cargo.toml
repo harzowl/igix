@@ -8,6 +8,7 @@ repository.workspace = true
 
 [dependencies]
 bon.workspace = true
+igix-core = { version = "0.1.0", path = "../igix-core" }
 
 [lints]
 workspace = true

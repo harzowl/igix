@@ -16,13 +16,19 @@ pub(super) fn apply_fall_flat(
         return;
     }
 
-    let Some(config) = agent.combat.config else {
+    let Some(config) = agent.combat.weapon_state.config else {
         return;
     };
     let event_distance = event_position.minus(agent.position).length();
-    let minimum = f64::from(config.combat_lie_down_min_distance_metres.max(0.0));
+    let minimum = f64::from(
+        config
+            .ai_combat_combat
+            .combat_lie_down_min_distance_metres
+            .max(0.0),
+    );
 
-    if event_distance < minimum || navigation.position_is_stair(agent.graph_id, agent.position) {
+    if event_distance < minimum || navigation.position_is_stair(agent.core.graph_id, agent.position)
+    {
         return;
     }
 
@@ -32,7 +38,7 @@ pub(super) fn apply_fall_flat(
         0.0
     };
 
-    agent.combat.prone_ticks_remaining = delay_ticks(seconds).max(1);
+    agent.combat.weapon_state.prone_ticks_remaining = delay_ticks(seconds).max(1);
 }
 
 /// Applies `AIAction_RunPanicking` using script threshold and graph routes.
@@ -58,12 +64,12 @@ pub(super) fn apply_run_panicking(
     }
 
     let Some(node_id) =
-        navigation.panic_node(agent.graph_id, agent.position, event_position, limit)
+        navigation.panic_node(agent.core.graph_id, agent.position, event_position, limit)
     else {
         return;
     };
 
     if install_node_route(agent, navigation, node_id, true) {
-        agent.combat.panic_active = true;
+        agent.combat.weapon_state.panic_active = true;
     }
 }

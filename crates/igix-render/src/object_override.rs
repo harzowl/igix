@@ -60,19 +60,7 @@ impl DynamicObjectOverrides {
             };
 
             for placement_index in indices {
-                if let Some(update) = updates
-                    .iter_mut()
-                    .find(|update| update.placement_index == placement_index)
-                {
-                    update.transform = transform;
-                } else {
-                    updates.push(
-                        DynamicPlacementUpdate::builder()
-                            .placement_index(placement_index)
-                            .transform(transform)
-                            .build(),
-                    );
-                }
+                crate::task_override::set_update_transform(updates, placement_index, transform);
             }
         }
 

@@ -64,18 +64,18 @@ pub enum EffectSprite {
     Blood,
 
     /// `smoke2.spr`, selected by sprite index 2.
-    Smoke2,
+    SmokeSpriteTwo,
 
     /// `smoke1.spr`, selected by sprite index 3.
-    Smoke1,
+    SmokeSpriteOne,
 }
 
 /// Every sprite resource selected by authored smoke and effect payloads.
 pub const EFFECT_SPRITES: [EffectSprite; 4] = [
     EffectSprite::Fireball,
     EffectSprite::Blood,
-    EffectSprite::Smoke2,
-    EffectSprite::Smoke1,
+    EffectSprite::SmokeSpriteTwo,
+    EffectSprite::SmokeSpriteOne,
 ];
 
 impl EffectSprite {
@@ -85,8 +85,8 @@ impl EffectSprite {
         match index {
             0 => Some(Self::Fireball),
             1 => Some(Self::Blood),
-            2 => Some(Self::Smoke2),
-            3 => Some(Self::Smoke1),
+            2 => Some(Self::SmokeSpriteTwo),
+            3 => Some(Self::SmokeSpriteOne),
             _ => None,
         }
     }
@@ -97,8 +97,8 @@ impl EffectSprite {
         match name.trim().to_ascii_lowercase().as_str() {
             "fireball.spr" => Some(Self::Fireball),
             "blood1.spr" => Some(Self::Blood),
-            "smoke2.spr" => Some(Self::Smoke2),
-            "smoke1.spr" => Some(Self::Smoke1),
+            "smoke2.spr" => Some(Self::SmokeSpriteTwo),
+            "smoke1.spr" => Some(Self::SmokeSpriteOne),
             _ => None,
         }
     }
@@ -109,8 +109,8 @@ impl EffectSprite {
         match self {
             Self::Fireball => "fireball.spr",
             Self::Blood => "blood1.spr",
-            Self::Smoke2 => "smoke2.spr",
-            Self::Smoke1 => "smoke1.spr",
+            Self::SmokeSpriteTwo => "smoke2.spr",
+            Self::SmokeSpriteOne => "smoke1.spr",
         }
     }
 }
@@ -151,56 +151,59 @@ impl SmokeFadeMode {
     }
 }
 
-/// Fully authored smoke emitter configuration from one `Smoke` task.
+/// Smoke particle count, size and size-change tuning.
 #[derive(Debug, Clone, PartialEq)]
-pub struct SmokeConfig {
-    /// Cone alpha orientation angle in radians.
-    pub alpha: f32,
-
-    /// Cone gamma orientation angle in radians.
-    pub gamma: f32,
-
+pub struct SmokeParticle {
     /// Maximum simultaneously active particles.
     pub particle_count: usize,
-
-    /// Disc spawn radius in metres.
-    pub radius: f32,
-
-    /// Maximum random cone spread in radians.
-    pub max_random_angle: f32,
-
-    /// Minimum particle velocity.
-    pub min_velocity: f32,
-
-    /// Maximum particle velocity.
-    pub max_velocity: f32,
-
-    /// Authored RGB tint.
-    pub colour: ColorRgb,
-
-    /// Hold delay in seconds.
-    pub life_time: f32,
-
-    /// Linear fade duration in seconds.
-    pub fade_time: f32,
-
-    /// Fade/blending mode.
-    pub fade_mode: SmokeFadeMode,
-
-    /// Authored effect sprite selection.
-    pub sprite: EffectSprite,
 
     /// Initial billboard size in metres.
     pub particle_size: f32,
 
     /// Per-second billboard growth factor.
     pub particle_size_delta: f32,
+}
 
-    /// Minimum screen rotation speed.
-    pub min_rotation_speed: f32,
+/// Smoke maximum launch angle, velocity and rotation speed.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SmokeMax {
+    /// Maximum random cone spread in radians.
+    pub max_random_angle: f32,
+
+    /// Maximum particle velocity.
+    pub max_velocity: f32,
 
     /// Maximum screen rotation speed.
     pub max_rotation_speed: f32,
+}
+
+/// Smoke minimum velocity and rotation speed.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SmokeMin {
+    /// Minimum particle velocity.
+    pub min_velocity: f32,
+
+    /// Minimum screen rotation speed.
+    pub min_rotation_speed: f32,
+}
+
+/// Smoke colour, radius, lifetime, fade and emission tuning.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SmokeCore {
+    /// Cone alpha orientation angle in radians.
+    pub alpha: f32,
+
+    /// Cone gamma orientation angle in radians.
+    pub gamma: f32,
+
+    /// Disc spawn radius in metres.
+    pub radius: f32,
+
+    /// Hold delay in seconds.
+    pub life_time: f32,
+
+    /// Linear fade duration in seconds.
+    pub fade_time: f32,
 
     /// Initial particle intensity/alpha.
     pub intensity: f32,
@@ -212,31 +215,64 @@ pub struct SmokeConfig {
     pub move_particles: bool,
 }
 
+/// Fully authored smoke emitter configuration from one `Smoke` task.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SmokeConfig {
+    /// Smoke colour, radius, lifetime, fade and emission tuning.
+    pub smoke_core: SmokeCore,
+
+    /// Smoke particle count, size and size-change tuning.
+    pub smoke_particle: SmokeParticle,
+
+    /// Smoke maximum launch angle, velocity and rotation speed.
+    pub smoke_max: SmokeMax,
+
+    /// Smoke minimum velocity and rotation speed.
+    pub smoke_min: SmokeMin,
+
+    /// Authored RGB tint.
+    pub colour: ColorRgb,
+
+    /// Fade/blending mode.
+    pub fade_mode: SmokeFadeMode,
+
+    /// Authored effect sprite selection.
+    pub sprite: EffectSprite,
+}
+
 impl SmokeConfig {
     /// Builds an explicitly labelled engine fallback trail smoke configuration
     /// using an authored physics-payload sprite.
     #[must_use]
     pub fn engine_trail(sprite: EffectSprite) -> Self {
         Self {
-            alpha: 0.0,
-            gamma: 0.0,
-            particle_count: ENGINE_TRAIL_SMOKE_CAPACITY,
-            radius: 0.0,
-            max_random_angle: 0.2,
-            min_velocity: ENGINE_TRAIL_SMOKE_MIN_VELOCITY,
-            max_velocity: ENGINE_TRAIL_SMOKE_MAX_VELOCITY,
+            smoke_core: SmokeCore {
+                alpha: 0.0,
+                gamma: 0.0,
+                radius: 0.0,
+                life_time: ENGINE_TRAIL_SMOKE_LIFE_SECONDS,
+                fade_time: ENGINE_TRAIL_SMOKE_FADE_SECONDS,
+                intensity: ENGINE_TRAIL_SMOKE_INTENSITY,
+                initial_generate_factor: ENGINE_TRAIL_SMOKE_GENERATE_FACTOR,
+                move_particles: false,
+            },
+            smoke_particle: SmokeParticle {
+                particle_count: ENGINE_TRAIL_SMOKE_CAPACITY,
+                particle_size: ENGINE_TRAIL_SMOKE_SIZE,
+                particle_size_delta: 1.0,
+            },
+            smoke_max: SmokeMax {
+                max_random_angle: 0.2,
+                max_velocity: ENGINE_TRAIL_SMOKE_MAX_VELOCITY,
+                max_rotation_speed: 0.0,
+            },
+            smoke_min: SmokeMin {
+                min_velocity: ENGINE_TRAIL_SMOKE_MIN_VELOCITY,
+                min_rotation_speed: 0.0,
+            },
             colour: ENGINE_TRAIL_SMOKE_COLOUR,
-            life_time: ENGINE_TRAIL_SMOKE_LIFE_SECONDS,
-            fade_time: ENGINE_TRAIL_SMOKE_FADE_SECONDS,
             fade_mode: SmokeFadeMode::Alpha,
             sprite,
-            particle_size: ENGINE_TRAIL_SMOKE_SIZE,
-            particle_size_delta: 1.0,
-            min_rotation_speed: 0.0,
-            max_rotation_speed: 0.0,
-            intensity: ENGINE_TRAIL_SMOKE_INTENSITY,
-            initial_generate_factor: ENGINE_TRAIL_SMOKE_GENERATE_FACTOR,
-            move_particles: false,
         }
     }
 }
@@ -244,21 +280,6 @@ impl SmokeConfig {
 /// Authored explosion budget and presentation configuration.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExplosionConfig {
-    /// Explosion radius in metres.
-    pub radius: f32,
-
-    /// Falloff distance beyond radius in metres.
-    pub falloff_radius: f32,
-
-    /// Explosion damage scale.
-    pub damage_scale: f32,
-
-    /// Empty or authored explosion sound definition/sample name.
-    pub sound_name: String,
-
-    /// Authored fragment budget.
-    pub fragments: u32,
-
-    /// Authored fireball count.
-    pub fireballs: u32,
+    /// Shared explosion tuning fields.
+    pub tuning: crate::flow::types_effects::ExplosionTuning,
 }

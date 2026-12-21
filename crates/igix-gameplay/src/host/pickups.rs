@@ -41,14 +41,14 @@ pub(super) struct PickupState {
     /// Raw mission task index owning this pickup.
     raw_task_index: usize,
 
+    /// Whether the player has already collected this pickup.
+    pub(super) collected: bool,
+
     /// Render-local pickup position.
     position: WorldVector,
 
     /// Resolved pickup payload.
     kind: PickupKind,
-
-    /// Whether the player has already collected this pickup.
-    pub(super) collected: bool,
 }
 
 /// One resolved pickup record before render-local projection.
@@ -70,7 +70,7 @@ impl PickupState {
         definitions: &GameplayDefinitions,
     ) -> Result<Vec<Self>, GameplayError> {
         let origin = mission.mission_origin_engine();
-        let mut pickups = project_pickups(&mission.gun_pickups, origin, |record| {
+        let mut pickups = project_pickups(&mission.summary_state.gun_pickups, origin, |record| {
             let constant = record.weapon_id.trim();
 
             if constant.is_empty() {
@@ -85,31 +85,35 @@ impl PickupState {
                 raw_task_index: record.header.raw_task_index,
                 position: record.position,
                 kind: PickupKind::Weapon {
-                    weapon_id: weapon.weapon_id,
+                    weapon_id: weapon.identity.weapon_id,
                 },
             }))
         })?;
 
-        pickups.extend(project_pickups(&mission.ammo_pickups, origin, |record| {
-            let constant = record.ammo_id.trim();
+        pickups.extend(project_pickups(
+            &mission.summary_state.ammo_pickups,
+            origin,
+            |record| {
+                let constant = record.ammo_id.trim();
 
-            if constant.is_empty() {
-                return Ok(None);
-            }
+                if constant.is_empty() {
+                    return Ok(None);
+                }
 
-            let Some(ammo) = definitions.ammo_by_script_constant(constant) else {
-                return Err(unknown_pickup_definition("AmmoPickup", constant));
-            };
+                let Some(ammo) = definitions.ammo_by_script_constant(constant) else {
+                    return Err(unknown_pickup_definition("AmmoPickup", constant));
+                };
 
-            Ok(Some(ResolvedPickup {
-                raw_task_index: record.header.raw_task_index,
-                position: record.position,
-                kind: PickupKind::Ammo {
-                    ammo_id: ammo.ammo_id,
-                    amount: record.amount,
-                },
-            }))
-        })?);
+                Ok(Some(ResolvedPickup {
+                    raw_task_index: record.header.raw_task_index,
+                    position: record.position,
+                    kind: PickupKind::Ammo {
+                        ammo_id: ammo.ammo_id,
+                        amount: record.amount,
+                    },
+                }))
+            },
+        )?);
 
         Ok(pickups)
     }
@@ -130,9 +134,9 @@ fn project_pickups<'a, T: 'a>(
 
         pickups.push(PickupState {
             raw_task_index: resolved.raw_task_index,
+            collected: false,
             position: resolved.position.object_to_local(origin),
             kind: resolved.kind,
-            collected: false,
         });
     }
 
@@ -159,10 +163,10 @@ fn pickup_in_range(player: WorldVector, pickup: WorldVector) -> bool {
 impl GameplaySession {
     /// Collects every uncollected pickup in range of the current player position.
     pub(super) fn collect_pickups(&mut self) -> Result<(), GameplayError> {
-        let player_position = self.player.position();
+        let player_position = self.session_player.player.position();
 
-        for index in 0..self.pickups.len() {
-            let pickup = self.pickups[index];
+        for index in 0..self.state.dynamic_state.pickups.len() {
+            let pickup = self.state.dynamic_state.pickups[index];
 
             if pickup.collected || !pickup_in_range(player_position, pickup.position) {
                 continue;
@@ -171,26 +175,31 @@ impl GameplaySession {
             match pickup.kind {
                 PickupKind::Weapon { weapon_id } => {
                     let Some(weapon) = self
+                        .session_definitions
                         .definitions
                         .weapons
                         .iter()
-                        .find(|weapon| weapon.weapon_id == weapon_id)
+                        .find(|weapon| weapon.identity.weapon_id == weapon_id)
                         .cloned()
                     else {
                         continue;
                     };
 
-                    self.player_combat
-                        .collect_weapon(&self.definitions, &weapon);
+                    self.session_runtime
+                        .player_combat
+                        .collect_weapon(&self.session_definitions.definitions, &weapon);
                 }
                 PickupKind::Ammo { ammo_id, amount } => {
-                    self.player_combat.add_ammo(ammo_id, amount);
+                    self.session_runtime.player_combat.add_ammo(ammo_id, amount);
                 }
             }
 
-            self.pickups[index].collected = true;
-            self.flow
-                .set_task_flag_by_raw_index(pickup.raw_task_index, "isPickedUp", true)?;
+            self.state.dynamic_state.pickups[index].collected = true;
+            self.session_flow.flow.set_task_flag_by_raw_index(
+                pickup.raw_task_index,
+                "isPickedUp",
+                true,
+            )?;
         }
 
         Ok(())
@@ -229,11 +238,29 @@ mod tests {
         predicate: impl Fn(&PickupState) -> bool,
     ) -> PickupState {
         session
+            .state
+            .dynamic_state
             .pickups
             .iter()
             .copied()
             .find(predicate)
             .expect("resolved pickup")
+    }
+
+    /// Counts resolved world pickups that grant one weapon id.
+    fn weapon_pickup_count(session: &GameplaySession, weapon_id: i32) -> usize {
+        session
+            .state
+            .dynamic_state
+            .pickups
+            .iter()
+            .filter(|pickup| {
+                matches!(
+                    pickup.kind,
+                    PickupKind::Weapon { weapon_id: current } if current == weapon_id
+                )
+            })
+            .count()
     }
 
     /// Resolves one loaded weapon id by authored script constant.
@@ -242,6 +269,7 @@ mod tests {
             .definitions()
             .weapon_by_script_constant(constant)
             .expect("weapon definition")
+            .identity
             .weapon_id
     }
 
@@ -255,21 +283,47 @@ mod tests {
             .unwrap_or(0)
     }
 
+    /// Moves the session player onto a render-local position.
+    fn move_player(session: &mut GameplaySession, position: WorldVector) {
+        session.session_player.player = PlayerController::builder()
+            .position(position)
+            .motion_state(
+                crate::player::controller::PlayerControllerMotionState::builder()
+                    .yaw_degrees(0.0)
+                    .build(),
+            )
+            .build();
+    }
+
+    /// Returns whether the task pickup flag is set for one raw task index.
+    fn picked_flag(session: &GameplaySession, raw_task_index: usize) -> Option<bool> {
+        session
+            .session_flow
+            .flow
+            .task_flag_by_raw_index(raw_task_index, "isPickedUp")
+    }
+
+    /// Returns whether the session player currently owns one weapon id.
+    fn owns_weapon(session: &GameplaySession, weapon_id: i32) -> bool {
+        session.session_runtime.player_combat.owns_weapon(weapon_id)
+    }
+
     #[test]
     #[ignore = "requires IGIX_CORPUS_DIR"]
     fn retail_pickup_tasks_project_seven_gun_and_five_ammo_records() {
         let session = corpus_session("location0/level1");
         let mission = session.mission();
 
-        assert_eq!(mission.gun_pickups.len(), 7);
-        assert_eq!(mission.ammo_pickups.len(), 5);
+        assert_eq!(mission.summary_state.gun_pickups.len(), 7);
+        assert_eq!(mission.summary_state.ammo_pickups.len(), 5);
         assert!(
             mission
+                .summary_state
                 .gun_pickups
                 .iter()
                 .any(|pickup| pickup.weapon_id.trim().is_empty())
         );
-        assert_eq!(session.pickups.len(), 11);
+        assert_eq!(session.state.dynamic_state.pickups.len(), 11);
     }
 
     #[test]
@@ -281,41 +335,30 @@ mod tests {
             pickup.kind == PickupKind::Weapon { weapon_id: uzi_id }
         });
 
-        session.player = PlayerController::builder()
-            .position(pickup.position.offset_by(WorldVector::vertical(2.0)))
-            .yaw_degrees(0.0)
-            .build();
+        move_player(
+            &mut session,
+            pickup.position.offset_by(WorldVector::vertical(2.0)),
+        );
         session.collect_pickups().expect("out-of-range pickup");
-        assert!(!session.player_combat.owns_weapon(uzi_id));
-        assert_eq!(
-            session
-                .flow
-                .task_flag_by_raw_index(pickup.raw_task_index, "isPickedUp"),
-            Some(false)
-        );
+        assert!(!owns_weapon(&session, uzi_id));
+        assert_eq!(picked_flag(&session, pickup.raw_task_index), Some(false));
 
-        session.player = PlayerController::builder()
-            .position(pickup.position)
-            .yaw_degrees(0.0)
-            .build();
+        move_player(&mut session, pickup.position);
         session.collect_pickups().expect("collect weapon");
-        assert!(session.player_combat.owns_weapon(uzi_id));
-        assert_eq!(
-            session
-                .flow
-                .task_flag_by_raw_index(pickup.raw_task_index, "isPickedUp"),
-            Some(true)
-        );
+        assert!(owns_weapon(&session, uzi_id));
+        assert_eq!(picked_flag(&session, pickup.raw_task_index), Some(true));
 
         session.retry();
-        assert!(!session.player_combat.owns_weapon(uzi_id));
-        assert!(session.pickups.iter().all(|pickup| !pickup.collected));
-        assert_eq!(
+        assert!(!owns_weapon(&session, uzi_id));
+        assert!(
             session
-                .flow
-                .task_flag_by_raw_index(pickup.raw_task_index, "isPickedUp"),
-            Some(false)
+                .state
+                .dynamic_state
+                .pickups
+                .iter()
+                .all(|pickup| !pickup.collected)
         );
+        assert_eq!(picked_flag(&session, pickup.raw_task_index), Some(false));
     }
 
     #[test]
@@ -331,18 +374,10 @@ mod tests {
         };
         let before = reserve(&session, ammo_id);
 
-        session.player = PlayerController::builder()
-            .position(pickup.position)
-            .yaw_degrees(0.0)
-            .build();
+        move_player(&mut session, pickup.position);
         session.collect_pickups().expect("collect ammo");
         assert_eq!(reserve(&session, ammo_id), before + amount);
-        assert_eq!(
-            session
-                .flow
-                .task_flag_by_raw_index(pickup.raw_task_index, "isPickedUp"),
-            Some(true)
-        );
+        assert_eq!(picked_flag(&session, pickup.raw_task_index), Some(true));
     }
 
     #[test]
@@ -361,32 +396,20 @@ mod tests {
                 PickupKind::Weapon { weapon_id } if weapon_id == grenade_id
             )
         });
-        let stacked = session
-            .pickups
-            .iter()
-            .filter(|pickup| {
-                matches!(
-                    pickup.kind,
-                    PickupKind::Weapon { weapon_id } if weapon_id == grenade_id
-                )
-            })
-            .count();
+        let stacked = weapon_pickup_count(&session, grenade_id);
         let ammo_id = session
             .definitions()
             .ammo
             .iter()
-            .find(|ammo| ammo.calibre_id == weapon.calibre_id)
+            .find(|ammo| ammo.calibre_id == weapon.identity.calibre_id)
             .expect("grenade ammo")
             .ammo_id;
         let before = reserve(&session, ammo_id);
 
-        session.player = PlayerController::builder()
-            .position(matching.position)
-            .yaw_degrees(0.0)
-            .build();
+        move_player(&mut session, matching.position);
         session.collect_pickups().expect("collect grenade pickups");
 
-        let added = weapon.rounds_per_clip.max(0) * (stacked as i32 - 1);
+        let added = weapon.ballistics.rounds_per_clip.max(0) * (stacked as i32 - 1);
         let limit = session
             .player_inventory()
             .limits
@@ -399,7 +422,7 @@ mod tests {
             (before + added).min(limit)
         };
 
-        assert!(session.player_combat.owns_weapon(grenade_id));
+        assert!(owns_weapon(&session, grenade_id));
         assert_eq!(reserve(&session, ammo_id), expected);
     }
 }

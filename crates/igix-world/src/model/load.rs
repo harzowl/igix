@@ -256,6 +256,7 @@ fn load_character_animation_sets(
 /// Collects every distinct character skeleton identifier referenced by mission tasks.
 fn collect_all_character_rigs(mission: &MissionData) -> Vec<CharacterRig> {
     let mut rigs: Vec<CharacterRig> = mission
+        .model_state
         .static_models
         .iter()
         .filter_map(|record| record.rig)
@@ -271,7 +272,7 @@ fn collect_all_character_rigs(mission: &MissionData) -> Vec<CharacterRig> {
 fn collect_character_rigs(mission: &MissionData) -> HashMap<String, CharacterRig> {
     let mut rigs = HashMap::new();
 
-    for record in &mission.static_models {
+    for record in &mission.model_state.static_models {
         if let Some(rig) = record.rig {
             rigs.entry(record.model.to_ascii_uppercase()).or_insert(rig);
         }
@@ -319,9 +320,9 @@ fn add_static_instances(
             kind: instance.kind,
             raw_task_index: instance.raw_task_index,
             model_instance_index,
+            model_name: instance.model_name,
             position: instance.position,
             orientation: instance.orientation,
-            model_name: instance.model_name,
         };
 
         push_placement(tables, entry, catalog, store, origin_engine)?;
@@ -339,20 +340,20 @@ fn resolve_train_geometry(
 ) -> Result<HashMap<String, crate::static_objects::TrainGeometry>, WorldError> {
     let mut geometry = HashMap::new();
 
-    for train in &mission.trains {
-        if !crate::static_objects::usable_model(&train.model)
-            || !catalog.has_model_mapping(&train.model)
+    for train in &mission.model_state.trains {
+        if !crate::static_objects::usable_model(&train.parameters.model)
+            || !catalog.has_model_mapping(&train.parameters.model)
         {
             continue;
         }
 
-        let key = train.model.to_ascii_uppercase();
+        let key = train.parameters.model.to_ascii_uppercase();
 
         if geometry.contains_key(&key) {
             continue;
         }
 
-        let mesh_index = tables.resolve_model_index(&train.model, catalog, store)?;
+        let mesh_index = tables.resolve_model_index(&train.parameters.model, catalog, store)?;
         let measured =
             crate::static_objects::TrainGeometry::from_mesh(&tables.load.models[mesh_index]);
 

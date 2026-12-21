@@ -27,23 +27,23 @@ pub(super) struct PlayerGrenade {
     /// Loaded weapon definition id owning blast and model data.
     weapon_id: i32,
 
-    /// Current projectile world position.
-    position: WorldVector,
-
-    /// Current projectile world velocity.
-    velocity: WorldVector,
-
     /// Surface bounces accumulated so far.
     bounces: u32,
 
     /// Remaining seconds before fuse detonation.
     fuse_seconds: f64,
 
-    /// Resolved physics profile for this weapon model.
-    physics: GrenadePhysics,
-
     /// Whether the physics payload selects flashbang mode.
     flashbang: bool,
+
+    /// Current projectile world position.
+    position: WorldVector,
+
+    /// Current projectile world velocity.
+    velocity: WorldVector,
+
+    /// Resolved physics profile for this weapon model.
+    physics: GrenadePhysics,
 }
 
 impl GameplaySession {
@@ -52,24 +52,33 @@ impl GameplaySession {
         &mut self,
         weapon: &WeaponDefinition,
     ) -> Result<(), GameplayError> {
-        let camera = self.last_camera;
+        let camera = self.session_camera.last_camera;
         let direction = camera.direction.normalized();
         let origin = camera
             .position
             .offset_by(direction.scale(PLAYER_GRENADE_LAUNCH_OFFSET));
-        let velocity = direction.scale(f64::from(weapon.muzzle_velocity.max(0.0)));
-        let physics = self.definitions.grenade_physics_for_weapon(weapon)?;
-        let flashbang = self.definitions.grenade_is_flashbang(weapon);
+        let velocity = direction.scale(f64::from(weapon.ballistics.muzzle_velocity.max(0.0)));
+        let physics = self
+            .session_definitions
+            .definitions
+            .grenade_physics_for_weapon(weapon)?;
+        let flashbang = self
+            .session_definitions
+            .definitions
+            .grenade_is_flashbang(weapon);
 
-        self.player_grenades.push(PlayerGrenade {
-            weapon_id: weapon.weapon_id,
-            position: origin,
-            velocity,
-            bounces: 0,
-            fuse_seconds: PLAYER_GRENADE_FUSE_SECONDS,
-            physics,
-            flashbang,
-        });
+        self.state
+            .dynamic_state
+            .player_grenades
+            .push(PlayerGrenade {
+                weapon_id: weapon.identity.weapon_id,
+                bounces: 0,
+                fuse_seconds: PLAYER_GRENADE_FUSE_SECONDS,
+                flashbang,
+                position: origin,
+                velocity,
+                physics,
+            });
 
         Ok(())
     }
@@ -80,11 +89,14 @@ impl GameplaySession {
         delta_seconds: f64,
         world: &CollisionWorld,
     ) -> Result<(), GameplayError> {
-        if !delta_seconds.is_finite() || delta_seconds <= 0.0 || self.player_grenades.is_empty() {
+        if !delta_seconds.is_finite()
+            || delta_seconds <= 0.0
+            || self.state.dynamic_state.player_grenades.is_empty()
+        {
             return Ok(());
         }
 
-        let grenades = std::mem::take(&mut self.player_grenades);
+        let grenades = std::mem::take(&mut self.state.dynamic_state.player_grenades);
         let mut remaining_grenades = Vec::with_capacity(grenades.len());
 
         for mut grenade in grenades {
@@ -107,8 +119,10 @@ impl GameplaySession {
                 );
 
                 if !smoke_spawned {
-                    self.effects
-                        .spawn_trail_puff(grenade.position, crate::systems::EffectSprite::Smoke2);
+                    self.session_effects.effects.spawn_trail_puff(
+                        grenade.position,
+                        crate::systems::EffectSprite::SmokeSpriteTwo,
+                    );
                     smoke_spawned = true;
                 }
 
@@ -123,17 +137,24 @@ impl GameplaySession {
             }
         }
 
-        self.player_grenades = remaining_grenades;
+        self.state.dynamic_state.player_grenades = remaining_grenades;
 
         Ok(())
     }
 
     /// Detonates one player grenade with authored blast radius, falloff and damage.
     fn detonate_player_grenade(&mut self, grenade: &PlayerGrenade) -> Result<(), GameplayError> {
-        let Some(weapon) = self.definitions.weapon_by_id(grenade.weapon_id) else {
+        let Some(weapon) = self
+            .session_definitions
+            .definitions
+            .weapon_by_id(grenade.weapon_id)
+        else {
             return Ok(());
         };
-        let blast = self.definitions.grenade_blast_for_weapon(weapon)?;
+        let blast = self
+            .session_definitions
+            .definitions
+            .grenade_blast_for_weapon(weapon)?;
         let event_type = if grenade.flashbang {
             AiScriptEventType::Flashbang
         } else {
@@ -152,9 +173,13 @@ impl GameplaySession {
     ) -> Result<(), GameplayError> {
         let config = blast.engine_explosion_config();
 
-        self.effects.spawn_explosion(position, &config);
+        self.session_effects
+            .effects
+            .spawn_explosion(position, &config);
 
         let hits: Vec<(usize, f32)> = self
+            .state
+            .dynamic_state
             .ai
             .iter()
             .enumerate()
@@ -175,14 +200,21 @@ impl GameplaySession {
             self.damage_ai_agent(index, damage, position)?;
         }
 
-        let distance = self.player.position().minus(position).length();
+        let distance = self
+            .session_player
+            .player
+            .position()
+            .minus(position)
+            .length();
         let damage = blast_damage_at(distance, blast.radius, blast.falloff, blast.damage_factor);
 
         if damage > 0.0 {
-            self.player.apply_damage(damage);
+            self.session_player.player.apply_damage(damage);
         }
 
         let living: Vec<usize> = self
+            .state
+            .dynamic_state
             .ai
             .iter()
             .enumerate()

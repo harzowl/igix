@@ -185,7 +185,7 @@ impl AnimTaskDriverSet {
 }
 
 /// Replaces or appends one placement transform in a sorted update list.
-fn set_update_transform(
+pub(crate) fn set_update_transform(
     updates: &mut Vec<DynamicPlacementUpdate>,
     placement_index: usize,
     transform: SceneTransform,

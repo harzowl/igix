@@ -6,7 +6,7 @@ use crate::value::{ColorRgb, ObjectPosition, TaskHeader};
 
 /// Typed `FlatSky` dome and fog configuration.
 #[derive(Debug, Clone, PartialEq, TaskExtractor)]
-#[task(types = [FlatSky], store = flat_skies)]
+#[task(types = [FlatSky], store = environment::flat_skies)]
 pub struct FlatSky {
     /// Raw task index, id and script name for `FlatSky`.
     #[task(header)]
@@ -57,54 +57,78 @@ pub struct FlatSky {
     pub bottom_colour_second: ColorRgb,
 }
 
+/// UV scale, scroll speed and opacity fields shared by sky cloud layers.
+#[derive(Debug, Clone, PartialEq, igix_mission_derive::TaskFragment)]
+pub struct CloudLayerMotionFields {
+    /// UV scale value for the cloud layer.
+    #[task(field = "Scale")]
+    pub scale: f32,
+
+    /// Horizontal scroll speed value for the cloud layer.
+    #[task(field = "X Speed")]
+    pub x_speed: f32,
+
+    /// Vertical scroll speed value for the cloud layer.
+    #[task(field = "Y Speed")]
+    pub y_speed: f32,
+
+    /// Opacity/alpha value for the cloud layer.
+    #[task(field = "Alpha")]
+    pub alpha: f32,
+}
+
 /// Typed `FlatSkyLayer` cloud layer configuration.
 #[derive(Debug, Clone, PartialEq, TaskExtractor)]
-#[task(types = [FlatSkyLayer], store = flat_sky_layers)]
+#[task(types = [FlatSkyLayer], store = environment::flat_sky_layers)]
 pub struct FlatSkyLayer {
     /// Raw task index, id and script name for `FlatSkyLayer`.
     #[task(header)]
     pub header: TaskHeader,
 
     /// Logical texture path string for `FlatSkyLayer`.
-    #[task(field = "Texture File Name", ty = String256)]
+    #[task(field = "Texture File Name", ty = StringLong)]
     pub texture_file_name: String,
 
-    /// UV scale value for `FlatSkyLayer`.
-    #[task(field = "Scale")]
-    pub scale: f32,
-
-    /// Horizontal scroll speed value for `FlatSkyLayer`.
-    #[task(field = "X Speed")]
-    pub x_speed: f32,
-
-    /// Vertical scroll speed value for `FlatSkyLayer`.
-    #[task(field = "Y Speed")]
-    pub y_speed: f32,
-
-    /// Opacity/alpha value for `FlatSkyLayer`.
-    #[task(field = "Alpha")]
-    pub alpha: f32,
+    /// UV motion and opacity fields for `FlatSkyLayer`.
+    #[task(component)]
+    pub motion: CloudLayerMotionFields,
 
     /// Layer tint colour for `FlatSkyLayer`.
     #[task(field = "Color")]
     pub color: ColorRgb,
 }
 
+/// Terrain level value shared by modifier and heightmap task families.
+#[derive(Debug, Clone, PartialEq, igix_mission_derive::TaskFragment)]
+pub struct TerrainLevelField {
+    /// Terrain level value for the task.
+    #[task(field = "Level")]
+    pub level: i32,
+}
+
+/// Terrain position and level shared by modifier and heightmap task families.
+#[derive(Debug, Clone, PartialEq, igix_mission_derive::TaskFragment)]
+pub struct TerrainAnchorFields {
+    /// Raw world position for the terrain task.
+    #[task(field = "Position")]
+    pub position: ObjectPosition,
+
+    /// Terrain level field for the task.
+    #[task(component)]
+    pub level_field: TerrainLevelField,
+}
+
 /// Typed `TextureModifier` terrain material mask task.
 #[derive(Debug, Clone, PartialEq, TaskExtractor)]
-#[task(types = [TextureModifier], store = texture_modifiers)]
+#[task(types = [TextureModifier], store = environment::texture_modifiers)]
 pub struct TextureModifier {
     /// Raw task index, id and script name for `TextureModifier`.
     #[task(header)]
     pub header: TaskHeader,
 
-    /// Raw world position for `TextureModifier`.
-    #[task(field = "Position")]
-    pub position: ObjectPosition,
-
-    /// Terrain level value for `TextureModifier`.
-    #[task(field = "Level")]
-    pub level: i32,
+    /// Terrain anchor fields for `TextureModifier`.
+    #[task(component)]
+    pub terrain_anchor_fields: TerrainAnchorFields,
 
     /// Terrain material table index for `TextureModifier`.
     #[task(field = "Material Index")]
@@ -125,19 +149,15 @@ pub struct TextureModifier {
 
 /// Typed `HeightMap` terrain displacement task.
 #[derive(Debug, Clone, PartialEq, TaskExtractor)]
-#[task(types = [HeightMap], store = height_maps)]
+#[task(types = [HeightMap], store = environment::height_maps)]
 pub struct HeightMapTask {
     /// Raw task index, id and script name for `HeightMapTask`.
     #[task(header)]
     pub header: TaskHeader,
 
-    /// Raw world position for `HeightMapTask`.
-    #[task(field = "Position")]
-    pub position: ObjectPosition,
-
-    /// Terrain level value for `HeightMapTask`.
-    #[task(field = "Level")]
-    pub level: i32,
+    /// Terrain anchor fields for `HeightMapTask`.
+    #[task(component)]
+    pub terrain_anchor_fields: TerrainAnchorFields,
 
     /// Height grid size value for `HeightMapTask`.
     #[task(field = "Size")]
@@ -162,7 +182,7 @@ pub struct HeightMapTask {
 
 /// Typed `TerrainLightMap` tile task.
 #[derive(Debug, Clone, PartialEq, TaskExtractor)]
-#[task(types = [TerrainLightMap], store = terrain_light_maps)]
+#[task(types = [TerrainLightMap], store = environment::terrain_light_maps)]
 pub struct TerrainLightMapTask {
     /// Raw task index, id and script name for `TerrainLightMapTask`.
     #[task(header)]
@@ -191,7 +211,7 @@ pub struct TerrainLightMapTask {
 
 /// Typed `DiscardTerrain` underground-access terrain hole task.
 #[derive(Debug, Clone, PartialEq, TaskExtractor)]
-#[task(types = [DiscardTerrain], store = terrain_discards)]
+#[task(types = [DiscardTerrain], store = environment::terrain_discards)]
 pub struct TerrainDiscardTask {
     /// Raw task index, id and script name for `TerrainDiscardTask`.
     #[task(header)]

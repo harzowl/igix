@@ -15,11 +15,11 @@ use support::player::{
 fn owned_cycle_ids(session: &GameplaySession) -> Vec<i32> {
     let definitions = session.definitions();
     let mission = session.mission();
-    let tree = TaskTree::build(&mission.raw_tasks);
-    let player_raw = mission.human_players[0].header.raw_task_index;
+    let tree = TaskTree::build(&mission.world_state.raw_tasks);
+    let player_raw = mission.world_state.human_players[0].header.raw_task_index;
     let mut owned = Vec::new();
 
-    for gun in &mission.guns {
+    for gun in &mission.model_state.guns {
         let mut index = gun.header.raw_task_index;
         let mut descends = false;
 
@@ -60,12 +60,12 @@ fn empty_active_weapon(session: &mut GameplaySession) {
     let weapon = definitions
         .weapons
         .iter()
-        .find(|weapon| weapon.weapon_id == current)
+        .find(|weapon| weapon.identity.weapon_id == current)
         .expect("active weapon definition");
     let ammo = definitions
         .ammo
         .iter()
-        .find(|ammo| ammo.calibre_id == weapon.calibre_id)
+        .find(|ammo| ammo.calibre_id == weapon.identity.calibre_id)
         .expect("active ammo definition")
         .ammo_id;
 
@@ -98,8 +98,9 @@ fn retail_player_weapon_fires_from_loaded_definition_cycle() {
     let magazine = definitions
         .weapons
         .iter()
-        .find(|weapon| weapon.weapon_id == current)
+        .find(|weapon| weapon.identity.weapon_id == current)
         .expect("cycle weapon definition")
+        .ballistics
         .rounds_per_clip;
 
     assert!(definitions.player.weapon_cycle.contains(&current));
@@ -126,14 +127,14 @@ fn reload_metadata(session: &GameplaySession, weapon_id: i32) -> (i32, usize, i3
     let weapon = definitions
         .weapons
         .iter()
-        .find(|weapon| weapon.weapon_id == weapon_id)
+        .find(|weapon| weapon.identity.weapon_id == weapon_id)
         .expect("active weapon definition");
     let ammo = definitions
         .ammo
         .iter()
-        .find(|ammo| ammo.calibre_id == weapon.calibre_id)
+        .find(|ammo| ammo.calibre_id == weapon.identity.calibre_id)
         .expect("active weapon ammo");
-    let ticks = (f64::from(weapon.reload_time.max(0.0)) * 30.0)
+    let ticks = (f64::from(weapon.ballistics.reload_time.max(0.0)) * 30.0)
         .ceil()
         .max(1.0) as usize;
     let reserve = session
@@ -143,7 +144,12 @@ fn reload_metadata(session: &GameplaySession, weapon_id: i32) -> (i32, usize, i3
         .copied()
         .unwrap_or(0);
 
-    (weapon.rounds_per_clip.max(0), ticks, ammo.ammo_id, reserve)
+    (
+        weapon.ballistics.rounds_per_clip.max(0),
+        ticks,
+        ammo.ammo_id,
+        reserve,
+    )
 }
 
 #[test]
@@ -221,8 +227,9 @@ fn retail_player_weapon_runtime_persists_across_switches() {
         .definitions()
         .weapons
         .iter()
-        .find(|weapon| weapon.weapon_id == glock)
+        .find(|weapon| weapon.identity.weapon_id == glock)
         .expect("glock")
+        .ballistics
         .rounds_per_clip;
 
     assert_eq!(step_cycle(&mut session, true, false), knife);

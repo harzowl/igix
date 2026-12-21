@@ -4,6 +4,24 @@ use igix_formats_ilff::ResourceArchive;
 use igix_formats_ilsf::{IlsfFormat, IlsfSample, SampleCodec};
 use igix_test_support::corpus_read;
 
+/// Validates one PCM sound entry and returns its parsed sample for classification.
+fn validate_sound_sample<'a>(name: &str, body: &'a [u8]) -> IlsfSample<'a> {
+    let sample = IlsfSample::parse(body).unwrap_or_else(|error| panic!("{name}: {error}"));
+    let decoded = sample
+        .decode_pcm()
+        .unwrap_or_else(|error| panic!("{name}: {error}"));
+
+    assert_eq!(sample.codec(), SampleCodec::Pcm);
+    assert_eq!(sample.bits_per_sample(), 16);
+    assert_eq!(sample.format(), IlsfFormat::PcmResident);
+    assert_eq!(
+        decoded.len(),
+        sample.frame_count() as usize * sample.channels() as usize
+    );
+
+    sample
+}
+
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn common_sound_archive_matches_measured_format_and_rates() {
@@ -24,19 +42,7 @@ fn common_sound_archive_matches_measured_format_and_rates() {
 
     for entry in entries {
         let body = entry.value().as_body().expect("sound body");
-        let sample =
-            IlsfSample::parse(body).unwrap_or_else(|error| panic!("{}: {error}", entry.name()));
-        let decoded = sample
-            .decode_pcm()
-            .unwrap_or_else(|error| panic!("{}: {error}", entry.name()));
-
-        assert_eq!(sample.codec(), SampleCodec::Pcm);
-        assert_eq!(sample.bits_per_sample(), 16);
-        assert_eq!(sample.format(), IlsfFormat::PcmResident);
-        assert_eq!(
-            decoded.len(),
-            sample.frame_count() as usize * sample.channels() as usize
-        );
+        let sample = validate_sound_sample(entry.name(), body);
 
         match sample.sample_rate() {
             22_050 => rate_22050 += 1,

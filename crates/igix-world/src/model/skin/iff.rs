@@ -249,19 +249,7 @@ fn parse_chunk<'a>(
 
         group.chunk
     } else {
-        if body + size > bytes.len() {
-            return Err(SkinParseError::new(
-                offset + 4,
-                "IFF leaf extends past the input",
-            ));
-        }
-
-        IffChunk {
-            id,
-            form_type: None,
-            payload: &bytes[body..body + size],
-            children: Vec::new(),
-        }
+        parse_leaf_chunk(bytes, offset, body, size, id)?
     };
     let next_offset = body + size + (size & 1);
 
@@ -269,6 +257,29 @@ fn parse_chunk<'a>(
         chunk,
         next_offset,
         adjusted_end: adjusted_end.max(next_offset),
+    })
+}
+
+/// Parses one non-group leaf chunk after its bounds have been recovered.
+fn parse_leaf_chunk<'a>(
+    bytes: &'a [u8],
+    offset: usize,
+    body: usize,
+    size: usize,
+    id: FourCc,
+) -> Result<IffChunk<'a>, SkinParseError> {
+    if body + size > bytes.len() {
+        return Err(SkinParseError::new(
+            offset + 4,
+            "IFF leaf extends past the input",
+        ));
+    }
+
+    Ok(IffChunk {
+        id,
+        form_type: None,
+        payload: &bytes[body..body + size],
+        children: Vec::new(),
     })
 }
 

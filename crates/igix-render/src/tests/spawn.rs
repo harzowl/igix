@@ -44,12 +44,12 @@ fn spawn_scene_inserts_expected_assets_and_entities() {
     assert_eq!(asset_count::<CloudMaterial>(&app), 2);
     assert_eq!(
         app.world().resource::<CloudMaterialHandles>().handles.len(),
-        stats.sky_cloud_layer_count
+        stats.render_sky.sky_cloud_layer_count
     );
     assert_eq!(component_count::<TerrainDrawEntity>(&mut app), 3);
     assert_eq!(
         component_count::<ObjectCullBound>(&mut app),
-        stats.model_section_entity_count
+        stats.render_model.model_section_entity_count
     );
     assert_eq!(component_count::<SkyDomeTarget>(&mut app), 1);
     assert_eq!(component_count::<NoFrustumCulling>(&mut app), 2);
@@ -103,7 +103,7 @@ fn spawn_scene_uploads_legacy_asset_attributes_and_sampler_data() {
 fn camera_movement_updates_tracking_sky_and_cloud_uniforms() {
     let world = fixture::synthetic_scene();
     let scene = RenderSceneData::from_world(&world);
-    let spawn = world.spawn.camera_transform();
+    let spawn = world.geometry.spawn.camera_transform();
     let mut app = headless_app(scene);
 
     install_update_systems(&mut app);
@@ -261,11 +261,12 @@ fn component_count<T: bevy::ecs::component::Component>(app: &mut App) -> usize {
 #[test]
 fn spawn_scene_creates_toggleable_presentation_variants() {
     let mut world = fixture::synthetic_scene();
-    let initial = world.placements[0].clone();
+    let initial = world.geometry.placements[0].clone();
     let mut alternate = initial.clone();
 
     alternate.model_name = "alt".to_owned();
     world
+        .presentation
         .presentation_objects
         .push(igix_world::PresentationObjectPlacement {
             raw_task_index: initial.raw_task_index,
@@ -275,8 +276,8 @@ fn spawn_scene_creates_toggleable_presentation_variants() {
     let scene = RenderSceneData::from_world(&world);
     let stats = scene.stats();
 
-    assert_eq!(stats.presentation_object_count, 1);
-    assert_eq!(stats.presentation_variant_count, 2);
+    assert_eq!(stats.render_presentation.presentation_object_count, 1);
+    assert_eq!(stats.render_presentation.presentation_variant_count, 2);
 
     let mut app = headless_app(scene);
 
@@ -298,10 +299,11 @@ fn spawn_scene_creates_toggleable_presentation_variants() {
 #[test]
 fn spawn_scene_creates_toggleable_view_model_variants() {
     let mut world = fixture::synthetic_scene();
-    let part = world.models[0].clone();
+    let part = world.geometry.models[0].clone();
 
     for weapon_id in [1, 2] {
         world
+            .presentation
             .view_model
             .variants
             .push(igix_world::ViewModelVariant {

@@ -14,17 +14,17 @@ pub(crate) struct PendingPlacement {
     /// Mission task family.
     pub kind: PlacementKind,
 
-    /// Stable raw task index.
-    pub raw_task_index: usize,
-
-    /// Model instance index within the owning raw task.
-    pub model_instance_index: usize,
-
     /// Raw task position triple.
     pub position: ObjectPosition,
 
     /// Raw task orientation triple.
     pub orientation: OrientationAngles,
+
+    /// Stable raw task index.
+    pub raw_task_index: usize,
+
+    /// Model instance index within the owning raw task.
+    pub model_instance_index: usize,
 
     /// Model stem string.
     pub model_name: String,
@@ -35,41 +35,41 @@ impl PendingPlacement {
     pub(crate) fn collect(mission: &MissionData) -> Vec<Self> {
         let mut pending = Vec::new();
 
-        for building in &mission.buildings {
-            if usable_model(&building.model) {
+        for building in &mission.world_state.buildings {
+            if usable_model(&building.placement.model_name.model) {
                 pending.push(Self {
                     kind: PlacementKind::Building,
                     raw_task_index: building.header.raw_task_index,
                     model_instance_index: 0,
-                    position: building.position,
-                    orientation: building.orientation,
-                    model_name: building.model.clone(),
+                    model_name: building.placement.model_name.model.clone(),
+                    position: building.placement.position,
+                    orientation: building.placement.orientation,
                 });
             }
         }
 
-        for rigid in &mission.rigid_objects {
+        for rigid in &mission.world_state.rigid_objects {
             if usable_model(&rigid.model) {
                 pending.push(Self {
                     kind: PlacementKind::RigidObject,
                     raw_task_index: rigid.header.raw_task_index,
                     model_instance_index: 0,
+                    model_name: rigid.model.clone(),
                     position: rigid.position,
                     orientation: rigid.orientation,
-                    model_name: rigid.model.clone(),
                 });
             }
         }
 
-        for door in &mission.doors {
-            if usable_model(&door.model) {
+        for door in &mission.world_state.doors {
+            if usable_model(&door.state.model) {
                 pending.push(Self {
                     kind: PlacementKind::Door,
                     raw_task_index: door.header.raw_task_index,
                     model_instance_index: 0,
+                    model_name: door.state.model.clone(),
                     position: door.position_start,
                     orientation: door.orientation,
-                    model_name: door.model.clone(),
                 });
             }
         }
@@ -110,13 +110,13 @@ impl ModelPlacement {
             mesh_index,
             raw_task_index: entry.raw_task_index,
             model_instance_index: entry.model_instance_index,
-            transform,
-            source_position,
-            render_bounds,
             local_radius: mesh.bounding_radius,
             lightmap: lighting.lightmap,
             baked_vertex_colours: lighting.baked_vertex_colours,
             attachment_path: Vec::new(),
+            transform,
+            source_position,
+            render_bounds,
         }
     }
 
@@ -143,13 +143,13 @@ impl ModelPlacement {
             mesh_index,
             raw_task_index,
             model_instance_index: 0,
-            transform: SceneTransform::from_translation(zero),
-            source_position,
-            render_bounds,
             local_radius: mesh.bounding_radius,
             lightmap: lighting.lightmap,
             baked_vertex_colours: lighting.baked_vertex_colours,
             attachment_path: Vec::new(),
+            transform: SceneTransform::from_translation(zero),
+            source_position,
+            render_bounds,
         }
     }
 }
@@ -206,13 +206,13 @@ mod tests {
             kind,
             raw_task_index: 1,
             model_instance_index: 0,
+            model_name: "character".to_owned(),
             position: ObjectPosition {
                 x: 0.0,
                 y: 0.0,
                 z: 0.0,
             },
             orientation: OrientationAngles::zero(),
-            model_name: "character".to_owned(),
         }
     }
 

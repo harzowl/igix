@@ -128,10 +128,10 @@ fn intersect_segment(
     wall_only: bool,
 ) -> Option<SurfaceHit> {
     let direction = end.minus(start);
-    let edge1 = triangle.second.minus(triangle.first);
-    let edge2 = triangle.third.minus(triangle.first);
-    let perpendicular = direction.cross(edge2);
-    let determinant = edge1.dot(perpendicular);
+    let collision_edge_one = triangle.second.minus(triangle.first);
+    let collision_edge_two = triangle.third.minus(triangle.first);
+    let perpendicular = direction.cross(collision_edge_two);
+    let determinant = collision_edge_one.dot(perpendicular);
 
     if determinant.abs() < INTERSECTION_EPSILON {
         return None;
@@ -145,14 +145,14 @@ fn intersect_segment(
         return None;
     }
 
-    let cross = distance.cross(edge1);
+    let cross = distance.cross(collision_edge_one);
     let v = direction.dot(cross) * inverse;
 
     if v < -INTERSECTION_EPSILON || u + v > 1.0 + INTERSECTION_EPSILON {
         return None;
     }
 
-    let parameter = edge2.dot(cross) * inverse;
+    let parameter = collision_edge_two.dot(cross) * inverse;
 
     if parameter < -INTERSECTION_EPSILON || parameter > 1.0 + INTERSECTION_EPSILON {
         return None;
@@ -171,9 +171,9 @@ fn intersect_segment(
 
 /// Computes and filters one triangle normal for generic or wall-only queries.
 fn orient_normal(triangle: &CollisionTriangle, wall_only: bool) -> Option<WorldVector> {
-    let edge1 = triangle.second.minus(triangle.first);
-    let edge2 = triangle.third.minus(triangle.first);
-    let mut normal = edge1.cross(edge2).normalized();
+    let collision_edge_one = triangle.second.minus(triangle.first);
+    let collision_edge_two = triangle.third.minus(triangle.first);
+    let mut normal = collision_edge_one.cross(collision_edge_two).normalized();
 
     if !wall_only {
         return Some(normal);

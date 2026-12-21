@@ -16,11 +16,11 @@ struct LocalBatchBuilder {
     /// Whether geometry samples the packed object lightmap atlas.
     lightmapped: bool,
 
-    /// Vertex and index buffers for concatenated sections.
-    builder: BatchBuilder,
-
     /// Model section indices concatenated into this batch.
     section_indices: Vec<usize>,
+
+    /// Vertex and index buffers for concatenated sections.
+    builder: BatchBuilder,
 }
 
 /// Local-space batch output shared by dynamic and presentation placements.
@@ -50,12 +50,14 @@ pub(super) fn collect_dynamic_placement(
     let geometry = LocalBatchGeometry::collect(placement, model, textures, dynamic_meshes);
 
     dynamic_placements.push(DynamicPlacementPlan {
-        placement_index,
-        raw_task_index: placement.raw_task_index,
-        initial_transform: placement.transform,
-        local_center: geometry.local_center,
-        local_radius: geometry.local_radius,
+        position: crate::scene::data::DynamicPlacementPosition {
+            placement_index,
+            raw_task_index: placement.raw_task_index,
+            local_center: geometry.local_center,
+            local_radius: geometry.local_radius,
+        },
         batches: geometry.batches,
+        initial_transform: placement.transform,
     });
 
     geometry.triangle_count
@@ -121,8 +123,8 @@ fn find_or_create_batch(
     batches.push(LocalBatchBuilder {
         state,
         lightmapped,
-        builder: BatchBuilder::new(state, lightmapped),
         section_indices: Vec::new(),
+        builder: BatchBuilder::new(state, lightmapped),
     });
 
     batches.len() - 1
@@ -145,8 +147,8 @@ fn finish_batches(
         plans.push(DynamicBatchPlan {
             mesh_index,
             section_indices: batch.section_indices,
-            state: batch.state,
             lightmapped: batch.lightmapped,
+            state: batch.state,
         });
     }
 

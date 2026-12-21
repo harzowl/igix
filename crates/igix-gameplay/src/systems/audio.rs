@@ -19,9 +19,6 @@ pub struct VoiceRequest {
     /// Logical sound id or definition index.
     pub sound_id: i32,
 
-    /// World sample position in metres.
-    pub position: WorldVector,
-
     /// Base definition gain in 0..=1.
     pub base_gain: f32,
 
@@ -33,6 +30,9 @@ pub struct VoiceRequest {
 
     /// Whether playback loops.
     pub looping: bool,
+
+    /// World sample position in metres.
+    pub position: WorldVector,
 }
 
 /// Mixed per-voice output values for one audio update.

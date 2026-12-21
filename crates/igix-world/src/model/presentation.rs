@@ -36,9 +36,9 @@ impl ModelTables {
                     kind: group.kind,
                     raw_task_index: group.raw_task_index,
                     model_instance_index: initial.model_instance_index,
+                    model_name,
                     position: group.position,
                     orientation: group.orientation,
-                    model_name,
                 };
                 let variant = ModelPlacement::from_pending(
                     entry,

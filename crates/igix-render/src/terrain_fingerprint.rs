@@ -53,30 +53,7 @@ fn hash_group(group: &TerrainMeshGroup) -> u64 {
     );
 
     for vertex in &group.vertices {
-        for value in [
-            vertex.position.x,
-            vertex.position.y,
-            vertex.position.z,
-            vertex.coarse_position.x,
-            vertex.coarse_position.y,
-            vertex.coarse_position.z,
-            vertex.base_uv.u,
-            vertex.base_uv.v,
-            vertex.lightmap_uv.u,
-            vertex.lightmap_uv.v,
-            vertex.morph_origin.x,
-            vertex.morph_origin.y,
-            vertex.morph_origin.z,
-            vertex.morph_unit,
-            vertex.morph_displacement,
-            vertex.uv_scale,
-            vertex.lightmap_uv_scale,
-        ] {
-            hash = hash_f32(hash, value);
-        }
-
-        hash = hash_u64(hash, u64::from(vertex.mask_mode));
-        hash = hash_u64(hash, u64::from(vertex.uv_axis_mode));
+        hash = hash_vertex(hash, vertex);
     }
 
     for index in &group.indices {
@@ -84,6 +61,37 @@ fn hash_group(group: &TerrainMeshGroup) -> u64 {
     }
 
     hash
+}
+
+/// Mixes one terrain vertex position, UVs, morph and mask fields into a hash.
+fn hash_vertex(hash: u64, vertex: &igix_world::TerrainMeshVertex) -> u64 {
+    let mut hash = hash;
+
+    for value in [
+        vertex.position.x,
+        vertex.position.y,
+        vertex.position.z,
+        vertex.coarse_position.x,
+        vertex.coarse_position.y,
+        vertex.coarse_position.z,
+        vertex.base_uv.u,
+        vertex.base_uv.v,
+        vertex.lightmap_uv.u,
+        vertex.lightmap_uv.v,
+        vertex.morph_origin.x,
+        vertex.morph_origin.y,
+        vertex.morph_origin.z,
+        vertex.morph_unit,
+        vertex.morph_displacement,
+        vertex.uv_scale,
+        vertex.lightmap_uv_scale,
+    ] {
+        hash = hash_f32(hash, value);
+    }
+
+    hash = hash_u64(hash, u64::from(vertex.mask_mode));
+
+    hash_u64(hash, u64::from(vertex.uv_axis_mode))
 }
 
 /// Per-batch terrain content fingerprints for one group list.

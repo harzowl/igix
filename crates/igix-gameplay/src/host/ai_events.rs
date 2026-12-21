@@ -14,7 +14,7 @@ impl GameplaySession {
         damage: f32,
         event_position: WorldVector,
     ) -> Result<bool, GameplayError> {
-        let Some(agent) = self.ai.get_mut(index) else {
+        let Some(agent) = self.state.dynamic_state.ai.get_mut(index) else {
             return Ok(false);
         };
 
@@ -28,7 +28,7 @@ impl GameplaySession {
             0.0
         };
 
-        if amount <= 0.0 || agent.script_invulnerability > 0 {
+        if amount <= 0.0 || agent.script.script_invulnerability > 0 {
             return Ok(false);
         }
 
@@ -38,10 +38,11 @@ impl GameplaySession {
 
         if killed {
             let _ = self.dispatch_ai_event(index, AiScriptEventType::Dead, event_position)?;
-            let task_id = self.ai[index].soldier_task_id;
+            let task_id = self.state.dynamic_state.ai[index].target.soldier_task_id;
 
             if task_id >= 0 {
-                self.flow
+                self.session_flow
+                    .flow
                     .set_task_flag("HumanSoldier", task_id, "isDead", true)?;
             }
         }
@@ -58,21 +59,24 @@ mod tests {
     #[ignore = "requires IGIX_CORPUS_DIR"]
     fn retail_level14_ai_scripts_apply_invulnerability_to_agents() {
         let mut session = crate::tests::fixtures::corpus_session("location0/level14");
-        let index = (0..session.mission().human_ai.len())
+        let index = (0..session.mission().model_state.human_ai.len())
             .find(|index| {
                 session
                     .ai_agent(*index)
-                    .is_some_and(|agent| agent.script_invulnerability > 0)
+                    .is_some_and(|agent| agent.script.script_invulnerability > 0)
             })
             .expect("scripted invulnerable agent");
-        let position = session.ai[index].position;
-        let before = session.ai[index].health;
+        let position = session.state.dynamic_state.ai[index].position;
+        let before = session.state.dynamic_state.ai[index].core.health;
         let killed = session
             .damage_ai_agent(index, 2.0, position)
             .expect("damage invulnerable agent");
 
         assert!(!killed);
-        assert_eq!(session.ai[index].health, before);
-        assert_ne!(session.ai[index].state, AiAgentState::Dead);
+        assert_eq!(session.state.dynamic_state.ai[index].core.health, before);
+        assert_ne!(
+            session.state.dynamic_state.ai[index].state,
+            AiAgentState::Dead
+        );
     }
 }

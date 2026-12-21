@@ -123,37 +123,24 @@ fn truncated_adpcm_leaves_state_unchanged() {
     assert_eq!(state, AdpcmDecodeState::new(1).expect("fresh"));
 }
 
+/// Asserts a single-byte mutation of a valid sample fails with the expected error kind.
+fn expect_mutated_error(valid: &[u8], offset: usize, value: u8, expected: IlsfErrorKind) {
+    let mut mutated = valid.to_vec();
+
+    mutated[offset] = value;
+    expect_error(IlsfSample::parse(&mutated), expected);
+}
+
 #[test]
 fn parser_rejects_bad_magic_headers_and_short_payloads() {
     expect_error(IlsfSample::parse(b"ILSF"), IlsfErrorKind::TooShort);
 
     let valid = build_sample(1, 1, 22_050, &[0, 0]);
 
-    let mut bad_magic = valid.clone();
-
-    bad_magic[0] = b'X';
-    expect_error(IlsfSample::parse(&bad_magic), IlsfErrorKind::BadMagic);
-
-    let mut bad_format = valid.clone();
-
-    bad_format[4] = 9;
-    expect_error(
-        IlsfSample::parse(&bad_format),
-        IlsfErrorKind::UnsupportedFormat,
-    );
-
-    let mut bad_bits = valid.clone();
-
-    bad_bits[6] = 8;
-    expect_error(IlsfSample::parse(&bad_bits), IlsfErrorKind::UnsupportedBits);
-
-    let mut bad_channels = valid.clone();
-
-    bad_channels[8] = 3;
-    expect_error(
-        IlsfSample::parse(&bad_channels),
-        IlsfErrorKind::InvalidChannels,
-    );
+    expect_mutated_error(&valid, 0, b'X', IlsfErrorKind::BadMagic);
+    expect_mutated_error(&valid, 4, 9, IlsfErrorKind::UnsupportedFormat);
+    expect_mutated_error(&valid, 6, 8, IlsfErrorKind::UnsupportedBits);
+    expect_mutated_error(&valid, 8, 3, IlsfErrorKind::InvalidChannels);
 
     let mut no_rate = valid.clone();
 

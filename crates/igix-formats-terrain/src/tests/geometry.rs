@@ -88,11 +88,9 @@ fn geometry_decodes_blocks_triangles_packed_vertices_and_references() {
     assert_eq!(block.group_b_vertices()[0].reference, Some(1));
 }
 
-#[test]
-fn geometry_rejects_malformed_headers_bounds_and_indices() {
-    expect_kind(&[0; 3], TerrainErrorKind::InvalidGeometryHeader);
-
-    let valid = build_block(
+/// Builds one valid geometry block with three vertices and one triangle.
+fn valid_geometry_block() -> Vec<u8> {
+    build_block(
         &[u32::from_le_bytes([0, 1, 2, 0xe0])],
         3,
         0,
@@ -101,7 +99,14 @@ fn geometry_rejects_malformed_headers_bounds_and_indices() {
             pack_vertex(1, 1, 1, 0, 0, 0),
             pack_vertex(2, 2, 2, 0, 0, 0),
         ],
-    );
+    )
+}
+
+#[test]
+fn geometry_rejects_malformed_headers_bounds_and_indices() {
+    expect_kind(&[0; 3], TerrainErrorKind::InvalidGeometryHeader);
+
+    let valid = valid_geometry_block();
 
     let mut negative_count = valid.clone();
 

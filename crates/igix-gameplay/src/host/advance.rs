@@ -31,17 +31,18 @@ impl GameplaySession {
             0.0
         };
         let disabled_input = PlayerInput::default();
-        let accepting_input = self.flow.player_input_enabled() && !self.flow.cutscene_active();
+        let accepting_input = self.session_flow.flow.player_input_enabled()
+            && !self.session_flow.flow.cutscene_active();
         let active_input = if accepting_input {
             input
         } else {
             &disabled_input
         };
         let player = tracing::trace_span!("player_step").in_scope(|| {
-            self.player.step_delta(
+            self.session_player.player.step_delta(
                 active_input,
-                &self.definitions.player.general,
-                &self.definitions.locomotion,
+                &self.session_definitions.definitions.player.general,
+                &self.session_definitions.definitions.locomotion,
                 targets,
                 world,
                 delta,
@@ -50,7 +51,7 @@ impl GameplaySession {
 
         let motion_events = player.motion_events.clone();
 
-        self.last_camera = player.camera;
+        self.session_camera.last_camera = player.camera;
         tracing::trace_span!("player_pickups").in_scope(|| self.collect_pickups())?;
 
         tracing::trace_span!("player_weapons").in_scope(|| {
@@ -65,15 +66,20 @@ impl GameplaySession {
         tracing::trace_span!("player_devices")
             .in_scope(|| self.advance_player_devices(delta, world))?;
 
-        let player_dead = self.player.health() <= 0.0;
+        let player_dead = self.session_player.player.health() <= 0.0;
 
-        for record in &self.mission.human_players {
-            self.flow
-                .set_task_flag("HumanPlayer", record.header.task_id, "isDead", player_dead)?;
+        for record in &self.session_mission.mission.world_state.human_players {
+            self.session_flow.flow.set_task_flag(
+                "HumanPlayer",
+                record.header.task_id,
+                "isDead",
+                player_dead,
+            )?;
         }
 
         for event in &player.events {
-            self.flow
+            self.session_flow
+                .flow
                 .apply_interaction(event.task_id, &event.prompt_key)?;
         }
 
@@ -82,9 +88,12 @@ impl GameplaySession {
         self.publish_area_occupants();
         self.sync_flow_task_positions(player.camera.position);
 
-        self.flow.sync_status_message_text_lengths(&self.messages);
+        self.session_flow
+            .flow
+            .sync_status_message_text_lengths(&self.session_runtime.messages);
 
-        let step = tracing::trace_span!("flow_advance").in_scope(|| self.flow.advance(delta))?;
+        let step = tracing::trace_span!("flow_advance")
+            .in_scope(|| self.session_flow.flow.advance(delta))?;
         let transitions = step.transitions;
         self.apply_cutscene_deletion_cleanup();
         self.handle_player_motion_events(&motion_events);
@@ -94,49 +103,50 @@ impl GameplaySession {
             .in_scope(|| self.advance_ai(player.camera.position, delta, world))?;
         self.reconcile_guard_deaths()?;
         self.sync_ai_detection()?;
-        self.effects.advance(delta);
-        self.mount.advance(delta);
+        self.session_effects.effects.advance(delta);
+        self.session_mount.mount.advance(delta);
 
         Ok(GameplayFrame {
             player,
-            flow: self.flow.hud(),
+            flow: self.session_flow.flow.hud(),
             transitions,
-            effects: self.effects.descriptors(),
+            effects: self.session_effects.effects.descriptors(),
             living_ai: self.living_ai(),
         })
     }
 
     /// Clears transient cutscene effects when scripts request `Game_CutsceneDelete`.
     fn apply_cutscene_deletion_cleanup(&mut self) {
-        let deletions = self.flow.cutscene_deletions();
+        let deletions = self.session_flow.flow.cutscene_deletions();
 
-        if deletions != self.last_cutscene_deletions {
-            self.last_cutscene_deletions = deletions;
-            self.effects = crate::systems::EffectRuntime::new();
+        if deletions != self.state.dynamic_state.last_cutscene_deletions {
+            self.state.dynamic_state.last_cutscene_deletions = deletions;
+            self.session_effects.effects = crate::systems::EffectRuntime::new();
         }
     }
 
     /// Publishes current actor task positions for cutscene target and link references.
     fn sync_flow_task_positions(&mut self, player_position: crate::player::WorldVector) {
-        for record in &self.mission.human_players {
-            self.flow
+        for record in &self.session_mission.mission.world_state.human_players {
+            self.session_flow
+                .flow
                 .set_task_position(record.header.task_id, player_position);
         }
 
         let mut updates = Vec::new();
 
-        for agent in &self.ai {
-            if agent.soldier_task_id >= 0 {
-                updates.push((agent.soldier_task_id, agent.position));
+        for agent in &self.state.dynamic_state.ai {
+            if agent.target.soldier_task_id >= 0 {
+                updates.push((agent.target.soldier_task_id, agent.position));
             }
 
-            if agent.ai_task_id >= 0 {
-                updates.push((agent.ai_task_id, agent.position));
+            if agent.core.ai_task_id >= 0 {
+                updates.push((agent.core.ai_task_id, agent.position));
             }
         }
 
         for (task_id, position) in updates {
-            self.flow.set_task_position(task_id, position);
+            self.session_flow.flow.set_task_position(task_id, position);
         }
     }
 }

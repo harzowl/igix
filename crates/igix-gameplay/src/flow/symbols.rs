@@ -13,19 +13,20 @@ impl MissionFlowRuntime {
         index: usize,
         expression_index: usize,
     ) -> Result<Scalar, GameplayError> {
-        let scope = self.tasks[index].scope;
+        let scope = self.execution.tasks[index].scope;
 
         if let Err(error) = self.script.push_scope(scope) {
             return Err(GameplayError::at(
                 GameplayErrorKind::InvalidValue,
-                &self.tasks[index].script_name,
+                &self.execution.tasks[index].task_state.script_name,
                 expression_index,
                 format!("flow expression scope failed: {error}"),
             ));
         }
 
         let result = {
-            let expression = &self.tasks[index].expressions[expression_index].expression;
+            let expression =
+                &self.execution.tasks[index].task_state.expressions[expression_index].expression;
 
             self.script.evaluate_parsed_expression(expression)
         };
@@ -34,7 +35,7 @@ impl MissionFlowRuntime {
         let scalar = result.map_err(|error| {
             GameplayError::at(
                 GameplayErrorKind::InvalidValue,
-                &self.tasks[index].script_name,
+                &self.execution.tasks[index].task_state.script_name,
                 expression_index,
                 format!("flow expression failed: {error}"),
             )
@@ -43,7 +44,7 @@ impl MissionFlowRuntime {
         popped.map_err(|error| {
             GameplayError::at(
                 GameplayErrorKind::InvalidValue,
-                &self.tasks[index].script_name,
+                &self.execution.tasks[index].task_state.script_name,
                 expression_index,
                 format!("flow expression scope failed: {error}"),
             )
@@ -54,9 +55,10 @@ impl MissionFlowRuntime {
 
     /// Reads one bool flag from one task.
     pub(super) fn task_flag(&self, index: usize, name: &str) -> bool {
-        self.tasks
+        self.execution
+            .tasks
             .get(index)
-            .and_then(|task| task.flags.get(name))
+            .and_then(|task| task.task_state.flags.get(name))
             .copied()
             .unwrap_or(false)
     }
@@ -64,28 +66,29 @@ impl MissionFlowRuntime {
     /// Publishes task-local flags and integers to global and scoped symbols.
     pub(super) fn sync_task_symbols(&mut self, index: usize) {
         let missing: Vec<String> = {
-            let task = &self.tasks[index];
+            let task = &self.execution.tasks[index];
 
-            task.flags
+            task.task_state
+                .flags
                 .keys()
-                .chain(task.integers.keys())
-                .chain(task.reals.keys())
-                .filter(|name| !task.symbol_keys.contains_key(name.as_str()))
+                .chain(task.task_state.integers.keys())
+                .chain(task.task_state.reals.keys())
+                .filter(|name| !task.task_state.symbol_keys.contains_key(name.as_str()))
                 .cloned()
                 .collect()
         };
 
         for name in &missing {
-            self.tasks[index].ensure_symbol_key(name);
+            self.execution.tasks[index].ensure_symbol_key(name);
         }
 
-        let scope = self.tasks[index].scope;
-        let flags = std::mem::take(&mut self.tasks[index].flags);
-        let integers = std::mem::take(&mut self.tasks[index].integers);
-        let reals = std::mem::take(&mut self.tasks[index].reals);
+        let scope = self.execution.tasks[index].scope;
+        let flags = std::mem::take(&mut self.execution.tasks[index].task_state.flags);
+        let integers = std::mem::take(&mut self.execution.tasks[index].task_state.integers);
+        let reals = std::mem::take(&mut self.execution.tasks[index].task_state.reals);
 
         {
-            let keys = &self.tasks[index].symbol_keys;
+            let keys = &self.execution.tasks[index].task_state.symbol_keys;
             let script = &mut self.script;
             let values = flags
                 .iter()
@@ -113,15 +116,16 @@ impl MissionFlowRuntime {
             }
         }
 
-        self.tasks[index].flags = flags;
-        self.tasks[index].integers = integers;
-        self.tasks[index].reals = reals;
+        self.execution.tasks[index].task_state.flags = flags;
+        self.execution.tasks[index].task_state.integers = integers;
+        self.execution.tasks[index].task_state.reals = reals;
     }
 
     /// Publishes static authored task text fields to qualified global symbols.
     pub(super) fn sync_task_texts(&mut self, index: usize) {
-        let script_name = self.tasks[index].script_name.clone();
-        let texts: Vec<(String, String)> = self.tasks[index]
+        let script_name = self.execution.tasks[index].task_state.script_name.clone();
+        let texts: Vec<(String, String)> = self.execution.tasks[index]
+            .task_state
             .texts
             .iter()
             .map(|(name, value)| (name.clone(), value.clone()))

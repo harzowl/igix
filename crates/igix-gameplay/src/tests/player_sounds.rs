@@ -41,6 +41,43 @@ fn collect_walking_sounds(
     samples
 }
 
+/// Jumps once and collects transient landing sounds emitted during the fall.
+fn collect_landing_sounds(
+    session: &mut crate::GameplaySession,
+    world: &CollisionWorld,
+) -> Vec<String> {
+    let mut landing = Vec::new();
+
+    session
+        .step(
+            &PlayerInput {
+                jump: true,
+                ..PlayerInput::default()
+            },
+            &[],
+            world,
+        )
+        .expect("jump step");
+
+    for _ in 0..240 {
+        session
+            .step(&PlayerInput::default(), &[], world)
+            .expect("fall step");
+        landing.extend(
+            session
+                .drain_transient_sound_requests()
+                .into_iter()
+                .map(|request| request.sample_key),
+        );
+
+        if !landing.is_empty() {
+            break;
+        }
+    }
+
+    landing
+}
+
 fn material_floor_world() -> CollisionWorld {
     CollisionWorld::from_triangles(vec![crate::player::CollisionTriangle {
         first: WorldVector::new(-10.0, 0.0, 10.0),
@@ -94,34 +131,7 @@ fn player_motion_emits_authored_material_footstep_landing_and_rain_sounds() {
 
     let (_temp, _root, result) = session_with_objects(Vec::new());
     let mut session = result.expect("load landing session");
-    let mut landing = Vec::new();
-
-    session
-        .step(
-            &PlayerInput {
-                jump: true,
-                ..PlayerInput::default()
-            },
-            &[],
-            &world,
-        )
-        .expect("jump step");
-
-    for _ in 0..240 {
-        session
-            .step(&PlayerInput::default(), &[], &world)
-            .expect("fall step");
-        landing.extend(
-            session
-                .drain_transient_sound_requests()
-                .into_iter()
-                .map(|request| request.sample_key),
-        );
-
-        if !landing.is_empty() {
-            break;
-        }
-    }
+    let landing = collect_landing_sounds(&mut session, &world);
 
     assert_eq!(landing, vec!["land".to_owned()]);
 

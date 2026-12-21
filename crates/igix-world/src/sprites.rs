@@ -30,8 +30,8 @@ impl SceneTexture {
             width,
             height,
             pixels,
-            sampler: TextureSampler::sprite(),
             has_alpha: true,
+            sampler: TextureSampler::sprite(),
         })
     }
 }

@@ -659,7 +659,7 @@ implementation = [
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-qvm/src/tests/mod.rs::call_records_typed_arguments_and_preserves_script_pc" },
-  { tier = "unit", reference = "crates/igix-qvm/src/tests/mod.rs::callbacks_can_evaluate_arguments_lazily_in_requested_order" },
+  { tier = "unit", reference = "crates/igix-qvm/src/tests/extra.rs::callbacks_can_evaluate_arguments_lazily_in_requested_order" },
   { tier = "corpus", reference = "crates/igix-qvm/tests/corpus.rs::all_14_bootstrap_scripts_run_with_aggregate_callback_counts" },
 ]
 provisional_notes = [
@@ -916,12 +916,12 @@ tests = [
   { tier = "unit", reference = "crates/igix-world/src/dynamics/tests.rs::rotating_object_integrates_velocity_and_acceleration" },
   { tier = "unit", reference = "crates/igix-world/src/dynamics/tests.rs::turret_clamps_yaw_to_its_sideways_limit" },
   { tier = "unit", reference = "crates/igix-world/src/dynamics/tests.rs::character_override_applies_translation_and_forward_direction" },
-  { tier = "unit", reference = "crates/igix-world/src/dynamics/tests.rs::conditional_container_descendants_include_nested_raw_tasks" },
+  { tier = "unit", reference = "crates/igix-world/src/dynamics/tests/extra.rs::conditional_container_descendants_include_nested_raw_tasks" },
   { tier = "unit", reference = "crates/igix-world/src/model/skin/tests/mod.rs::resolved_clip_prefers_default_stand_two_before_moving_fallback" },
   { tier = "unit", reference = "crates/igix-world/tests/terrain_scene.rs::synthetic_world_skips_empty_primary_models_and_resolves_legacy_s_prefix" },
   { tier = "corpus", reference = "crates/igix-mission/tests/corpus.rs::level3_extracts_additional_static_model_task_families" },
-  { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level2_static_world_assembles_without_optional_height_grid" },
-  { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level3_renders_additional_static_model_families_with_baked_lighting" },
+  { tier = "corpus", reference = "crates/igix-world/tests/corpus_cases/levels.rs::level2_static_world_assembles_without_optional_height_grid" },
+  { tier = "corpus", reference = "crates/igix-world/tests/corpus_cases/levels.rs::level3_renders_additional_static_model_families_with_baked_lighting" },
   { tier = "corpus", reference = "crates/igix-world/tests/static_model_families.rs::level1_renders_character_vehicle_and_train_families" },
   { tier = "corpus", reference = "crates/igix-world/tests/static_model_families.rs::level11_grounds_elevator_soldier_on_nearby_floor" },
   { tier = "corpus", reference = "crates/igix-world/tests/static_model_families.rs::level14_renders_female_soldiers_gun_holders_and_car" },
@@ -1032,7 +1032,7 @@ summary = "Extract tile maps and seven-field terrain material level records from
 source_refs = ["decision:10", "research:5", "research:6"]
 implementation = ["crates/igix-mission/src/terrain.rs"]
 tests = [
-  { tier = "unit", reference = "crates/igix-mission/src/tests/extraction.rs::extracts_terrain_tile_maps_and_material_levels" },
+  { tier = "unit", reference = "crates/igix-mission/src/tests/extraction_environment.rs::extracts_terrain_tile_maps_and_material_levels" },
   { tier = "unit", reference = "crates/igix-mission/src/tests/failures.rs::terrain_callbacks_validate_counts_ranges_and_duplicates" },
   { tier = "corpus", reference = "crates/igix-mission/tests/corpus.rs::level1_extracts_terrain_sky_and_lighting_counts" },
 ]
@@ -1065,9 +1065,9 @@ summary = "Extract GlobalLight, Dirlight, keyframe and LightmapInfo records with
 source_refs = ["decision:10", "research:7"]
 implementation = ["crates/igix-mission/src/lighting.rs"]
 tests = [
-  { tier = "unit", reference = "crates/igix-mission/src/tests/extraction.rs::extracts_global_and_directional_light_records" },
-  { tier = "unit", reference = "crates/igix-mission/src/tests/extraction.rs::extracts_global_light_keyframe_records" },
-  { tier = "unit", reference = "crates/igix-mission/src/tests/extraction.rs::extracts_dirlight_keyframe_and_lightmap_info_records" },
+  { tier = "unit", reference = "crates/igix-mission/src/tests/extraction_environment.rs::extracts_global_and_directional_light_records" },
+  { tier = "unit", reference = "crates/igix-mission/src/tests/extraction_environment.rs::extracts_global_light_keyframe_records" },
+  { tier = "unit", reference = "crates/igix-mission/src/tests/extraction_environment.rs::extracts_dirlight_keyframe_and_lightmap_info_records" },
   { tier = "corpus", reference = "crates/igix-mission/tests/corpus.rs::level1_extracts_terrain_sky_and_lighting_counts" },
 ]
 provisional_notes = [
@@ -1140,9 +1140,9 @@ tests = [
   { tier = "unit", reference = "crates/igix-world/tests/terrain_scene.rs::synthetic_world_treats_legacy_44_byte_control_table_as_empty_terrain" },
   { tier = "unit", reference = "crates/igix-world/tests/terrain_scene.rs::synthetic_world_carries_sky_lighting_and_terrain_inputs" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::location0_all_levels_load_static_worlds" },
-  { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_terrain_lod_cut_covers_mission_region" },
-  { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_terrain_lod_cut_follows_camera_and_crossfades" },
-  { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level3_terrain_discards_cut_underground_access_holes" },
+  { tier = "corpus", reference = "crates/igix-world/tests/corpus_cases/terrain.rs::level1_terrain_lod_cut_covers_mission_region" },
+  { tier = "corpus", reference = "crates/igix-world/tests/corpus_cases/terrain.rs::level1_terrain_lod_cut_follows_camera_and_crossfades" },
+  { tier = "corpus", reference = "crates/igix-world/tests/corpus_cases/terrain.rs::level3_terrain_discards_cut_underground_access_holes" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_scene_matches_typed_mission_records_and_is_deterministic" },
 ]
 provisional_notes = [
@@ -1172,7 +1172,7 @@ tests = [
   { tier = "unit", reference = "crates/igix-world/src/terrain/mesh/tests.rs::group_b_references_preserve_packed_corner_targets" },
   { tier = "unit", reference = "crates/igix-world/src/terrain/mesh/tests.rs::coarse_group_b_collapse_keeps_two_consistent_cell_triangles" },
   { tier = "unit", reference = "crates/igix-world/tests/terrain_scene.rs::synthetic_world_carries_sky_lighting_and_terrain_inputs" },
-  { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_terrain_lod_cut_follows_camera_and_crossfades" },
+  { tier = "corpus", reference = "crates/igix-world/tests/corpus_cases/terrain.rs::level1_terrain_lod_cut_follows_camera_and_crossfades" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_static_world_assembles_expected_invariants" },
 ]
 provisional_notes = [
@@ -1224,12 +1224,12 @@ tests = [
   { tier = "unit", reference = "crates/igix-world/src/terrain/mesh/tests.rs::reflected_cell_orientations_reverse_source_winding" },
   { tier = "unit", reference = "crates/igix-world/src/terrain/mesh/tests.rs::morph_weight_ignores_camera_altitude" },
   { tier = "unit", reference = "crates/igix-world/src/terrain/control/render.rs::tests::child_lod_level_matches_retail_shift_formula" },
-  { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level11_high_camera_keeps_coarse_cells_over_discards" },
+  { tier = "corpus", reference = "crates/igix-world/tests/corpus_cases/terrain.rs::level11_high_camera_keeps_coarse_cells_over_discards" },
   { tier = "unit", reference = "crates/igix-world/tests/synthetic.rs::synthetic_world_is_deterministic_and_exposes_provisional_markers" },
   { tier = "unit", reference = "crates/igix-render/src/tests/mesh.rs::terrain_passes_map_uvs_masks_and_lightmap_attributes" },
   { tier = "unit", reference = "crates/igix-render/src/tests/mesh.rs::terrain_batch_mesh_offsets_indices_across_group_concatenation" },
   { tier = "unit", reference = "crates/igix-render/src/tests/shaders.rs::terrain_vertex_shader_morph_constants_match_world_grid" },
-  { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_terrain_lod_cut_follows_camera_and_crossfades" },
+  { tier = "corpus", reference = "crates/igix-world/tests/corpus_cases/terrain.rs::level1_terrain_lod_cut_follows_camera_and_crossfades" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_scene_matches_typed_mission_records_and_is_deterministic" },
   { tier = "corpus", reference = "crates/igix-render/tests/corpus.rs::level1_render_scene_plan_matches_world_invariants" },
 ]
@@ -1255,8 +1255,8 @@ tests = [
   { tier = "unit", reference = "crates/igix-world/tests/terrain_scene.rs::synthetic_world_carries_sky_lighting_and_terrain_inputs" },
   { tier = "unit", reference = "crates/igix-world/tests/terrain_scene.rs::synthetic_world_accepts_missing_optional_height_grid" },
   { tier = "unit", reference = "crates/igix-world/tests/failures.rs::missing_height_grid_fails_when_heightmap_tasks_exist" },
-  { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level2_static_world_assembles_without_optional_height_grid" },
-  { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level3_terrain_discards_cut_underground_access_holes" },
+  { tier = "corpus", reference = "crates/igix-world/tests/corpus_cases/levels.rs::level2_static_world_assembles_without_optional_height_grid" },
+  { tier = "corpus", reference = "crates/igix-world/tests/corpus_cases/terrain.rs::level3_terrain_discards_cut_underground_access_holes" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_static_world_assembles_expected_invariants" },
 ]
 provisional_notes = [
@@ -1287,7 +1287,7 @@ tests = [
   { tier = "unit", reference = "crates/igix-world/src/tests/mod.rs::attachment_composition_maps_local_translation_and_rotation" },
   { tier = "unit", reference = "crates/igix-render/src/tests/camera.rs::camera_transform_faces_yaw_direction_with_level_horizon" },
   { tier = "unit", reference = "crates/igix-world/tests/synthetic.rs::synthetic_world_assembles_transforms_meshes_textures_and_stats" },
-  { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level9_rockets_align_lengthwise_along_their_racks" },
+  { tier = "corpus", reference = "crates/igix-world/tests/corpus_cases/levels.rs::level9_rockets_align_lengthwise_along_their_racks" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_scene_matches_typed_mission_records_and_is_deterministic" },
 ]
 provisional_notes = [
@@ -1529,8 +1529,8 @@ tests = [
   { tier = "unit", reference = "crates/igix-render/src/tests/scene.rs::placement_lightmap_page_maps_to_a_distinct_shared_model_material" },
   { tier = "unit", reference = "crates/igix-render/src/tests/shaders.rs::shader_sources_declare_material_bindings_and_legacy_features" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_scene_matches_typed_mission_records_and_is_deterministic" },
-  { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level3_interior_buildings_bind_multi_model_lightmap_sets" },
-  { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level9_lightmap_refs_skip_models_without_ltmp_pages" },
+  { tier = "corpus", reference = "crates/igix-world/tests/corpus_cases/levels.rs::level3_interior_buildings_bind_multi_model_lightmap_sets" },
+  { tier = "corpus", reference = "crates/igix-world/tests/corpus_cases/levels.rs::level9_lightmap_refs_skip_models_without_ltmp_pages" },
   { tier = "corpus", reference = "crates/igix-world/tests/object_lightmaps.rs::level11_lightmap_sets_bind_buildings_and_magic_children" },
   { tier = "corpus", reference = "crates/igix-world/tests/object_lightmaps.rs::level14_lightmap_refs_pair_displaced_models" },
   { tier = "corpus", reference = "crates/igix-world/tests/object_lightmaps.rs::level5_and_level13_lightmap_refs_pair_displaced_blocks" },
@@ -2401,7 +2401,7 @@ tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/flow.rs::flow_advance_scales_timers_and_edit_variables_by_real_delta" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/flow.rs::flow_uses_loaded_edit_variable_fields" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/flow.rs::flow_groups_declared_computer_objectives" },
-  { tier = "unit", reference = "crates/igix-gameplay/src/tests/flow.rs::flow_commands_fire_on_container_edges_and_use_game_frequency" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/flow/extra.rs::flow_commands_fire_on_container_edges_and_use_game_frequency" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/flow_cutscene.rs::conditional_container_gates_all_descendant_raw_tasks" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/flow_cutscene.rs::complementary_conditional_containers_select_one_alternate_child" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/flow_defaults.rs::flow_status_and_cutscene_fields_fail_closed_when_missing" },
@@ -2691,7 +2691,7 @@ tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/definitions.rs::physics_effect_payload_reads_authored_missile_symbols_sprite_and_sound" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/player_sounds.rs::player_motion_emits_authored_material_footstep_landing_and_rain_sounds" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/cutscene_objects.rs::explode_object_emits_detonation_event_once" },
-  { tier = "unit", reference = "crates/igix-gameplay/src/tests/effects_runtime.rs::descriptor_exposes_frame_growth_timing_colour_and_fade_mode" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/effects_runtime/extra.rs::descriptor_exposes_frame_growth_timing_colour_and_fade_mode" },
   { tier = "unit", reference = "crates/igix-world/src/tests/effect_art.rs::loads_effect_sprite_frames_and_snow_texture_from_archives" },
   { tier = "unit", reference = "crates/igix-world/src/tests/effect_art.rs::missing_effect_archives_return_empty_art_without_failing_world_assembly" },
   { tier = "unit", reference = "crates/igix-render/src/tests/effect_art.rs::effect_art_images_append_after_scene_textures_and_keep_metadata" },

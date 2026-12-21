@@ -237,10 +237,17 @@ fn parse_animation_clip(
         .map(|(data_offset, data)| root_cycle_velocity(data_offset, data, key_count, duration))
         .transpose()?;
 
-    if clips
-        .insert(clip_id, velocity.unwrap_or_default())
-        .is_some()
-    {
+    insert_animation_clip(clips, clip_id, velocity.unwrap_or_default(), header_offset)
+}
+
+/// Records one parsed clip velocity and rejects duplicate clip ids.
+fn insert_animation_clip(
+    clips: &mut HashMap<i32, RootMotionClip>,
+    clip_id: i32,
+    velocity: RootMotionClip,
+    header_offset: usize,
+) -> Result<(), GameplayError> {
+    if clips.insert(clip_id, velocity).is_some() {
         return Err(animation_error(
             header_offset + 8,
             format!("duplicate animation clip id {clip_id}"),

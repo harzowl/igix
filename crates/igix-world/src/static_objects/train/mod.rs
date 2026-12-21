@@ -78,22 +78,26 @@ impl<'a> TrainLookup<'a> {
     /// Builds every lookup table from one mission.
     fn new(mission: &'a MissionData) -> Self {
         let trains = mission
+            .model_state
             .trains
             .iter()
             .map(|train| (train.header.raw_task_index, train))
             .collect();
         let splines_by_id = mission
+            .effect_state
             .spline_objects
             .iter()
             .filter(|spline| spline.header.task_id >= 0)
             .map(|spline| (spline.header.task_id, spline.header.raw_task_index))
             .collect();
         let splines = mission
+            .effect_state
             .spline_objects
             .iter()
             .map(|spline| (spline.header.raw_task_index, spline))
             .collect();
         let waypoints = mission
+            .effect_state
             .spline_waypoints
             .iter()
             .map(|waypoint| (waypoint.header.raw_task_index, waypoint))
@@ -143,22 +147,22 @@ impl TrainInstances {
         geometry: &HashMap<String, TrainGeometry>,
         origin_engine: EnginePosition,
     ) -> Self {
-        let tree = TaskTree::build(&mission.raw_tasks);
+        let tree = TaskTree::build(&mission.world_state.raw_tasks);
         let lookup = TrainLookup::new(mission);
         let mut paths: HashMap<i32, Option<RailPath>> = HashMap::new();
         let mut instances = Vec::new();
         let mut plans = Vec::new();
 
-        for train in &mission.trains {
-            if !usable_model(&train.model)
+        for train in &mission.model_state.trains {
+            if !usable_model(&train.parameters.model)
                 || lookup.has_train_parent(&tree, train.header.raw_task_index)
             {
                 continue;
             }
 
             let path = paths
-                .entry(train.railroad_task_id)
-                .or_insert_with(|| lookup.rail_path(&tree, train.railroad_task_id))
+                .entry(train.parameters.railroad_task_id)
+                .or_insert_with(|| lookup.rail_path(&tree, train.parameters.railroad_task_id))
                 .as_ref();
 
             if let Some(path) = path {
@@ -213,7 +217,10 @@ fn append_consist(
         .iter()
         .map(|car| signed_step(lead, car, context.geometry))
         .collect();
-    let Some(couplers) = context.path.walk_couplers(lead.track_position, &steps) else {
+    let Some(couplers) = context
+        .path
+        .walk_couplers(lead.parameters.track_position, &steps)
+    else {
         return;
     };
 
@@ -247,14 +254,14 @@ fn push_car_instances(
             couplers[index],
             couplers[index + 1],
             car_geometry.pivot_fraction,
-            car.displacement_x,
-            car.displacement_y,
+            car.parameters.displacement_x,
+            car.parameters.displacement_y,
         );
 
         instances.push(StaticObjectInstance {
             kind: PlacementKind::Train,
             raw_task_index: car.header.raw_task_index,
-            model_name: car.model.clone(),
+            model_name: car.parameters.model.clone(),
             position: igix_mission::ObjectPosition {
                 x: placed.position.x as f32,
                 y: placed.position.y as f32,
@@ -271,7 +278,7 @@ fn measured_geometry(
     geometry: &HashMap<String, TrainGeometry>,
 ) -> TrainGeometry {
     geometry
-        .get(&car.model.to_ascii_uppercase())
+        .get(&car.parameters.model.to_ascii_uppercase())
         .copied()
         .unwrap_or_default()
 }
@@ -284,7 +291,11 @@ fn signed_step(
 ) -> f64 {
     let length = measured_geometry(car, geometry).coupling_length;
 
-    if lead.flip_direction { length } else { -length }
+    if lead.parameters.flip_direction {
+        length
+    } else {
+        -length
+    }
 }
 
 /// Walks a lead train followed by its child carriages in argument order.

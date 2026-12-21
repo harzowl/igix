@@ -9,7 +9,7 @@ mod mesh;
 mod placement;
 mod presentation;
 mod section;
-mod skin;
+pub(crate) mod skin;
 mod viewmodel;
 mod weapons;
 pub(crate) use skin::{AnimationClip, AnimationSet, BonePoseTransform, ModelSkin, RawVector};
@@ -275,20 +275,7 @@ pub struct ModelMeshSection {
 }
 
 /// One decoded collision material record from a model's `CMAT` chunk.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct ModelCollisionMaterial {
-    /// Surface opacity value stored on the collision material record.
-    pub opacity: f32,
-
-    /// Portal identifier, or `0xffff` for solid collision faces.
-    pub portal: u16,
-
-    /// Diffuse value stored on the collision material record.
-    pub diffuse: i16,
-
-    /// Game material identifier used for impact lookup.
-    pub material_id: i16,
-}
+pub use igix_formats_mef::MefCollisionMaterial as ModelCollisionMaterial;
 
 /// One model-local collision triangle indexing a collision part vertex list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -379,15 +366,6 @@ pub struct ModelPlacement {
     /// Model instance index within the owning raw task.
     pub model_instance_index: usize,
 
-    /// Render-local translation and rotation applied to the shared model mesh.
-    pub transform: SceneTransform,
-
-    /// Source raw placement position before origin rebasing.
-    pub source_position: RawPosition,
-
-    /// Render-local axis-aligned bounds used for culling and fog inputs.
-    pub render_bounds: AxisAlignedBounds,
-
     /// Model-local bounding radius preserved as scene metadata.
     pub local_radius: f32,
 
@@ -402,6 +380,15 @@ pub struct ModelPlacement {
 
     /// Index chain through `ATTA` records from the owning task model.
     pub attachment_path: Vec<usize>,
+
+    /// Render-local translation and rotation applied to the shared model mesh.
+    pub transform: SceneTransform,
+
+    /// Source raw placement position before origin rebasing.
+    pub source_position: RawPosition,
+
+    /// Render-local axis-aligned bounds used for culling and fog inputs.
+    pub render_bounds: AxisAlignedBounds,
 }
 
 /// Empty baked-lighting fields for newly generated model placements.

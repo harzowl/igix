@@ -13,29 +13,29 @@
 //! placement metadata; [`FieldType`] and the derived task record declarations
 //! own field types, schemas and extractor routes.
 
-mod ai_graph;
-mod builder;
-mod effects;
-mod environment;
-mod error;
-mod extractor;
-mod gun;
-mod lighting;
-mod loader;
-mod magic_objects;
-mod patrol;
-mod pickup;
-mod placements;
-mod schema;
-mod script;
-mod spline;
-mod static_objects;
-mod task_family;
-mod task_placement;
-mod task_tree;
-mod task_type;
-mod terrain;
-mod value;
+pub mod ai_graph;
+pub(crate) mod builder;
+pub(crate) mod effects;
+pub mod environment;
+pub(crate) mod error;
+pub mod extractor;
+pub(crate) mod gun;
+pub mod lighting;
+pub(crate) mod loader;
+pub(crate) mod magic_objects;
+pub(crate) mod patrol;
+pub(crate) mod pickup;
+pub mod placements;
+pub(crate) mod schema;
+pub(crate) mod script;
+pub(crate) mod spline;
+pub mod static_objects;
+pub(crate) mod task_family;
+pub(crate) mod task_placement;
+pub(crate) mod task_tree;
+pub(crate) mod task_type;
+pub(crate) mod terrain;
+pub(crate) mod value;
 
 pub use ai_graph::{
     AiGraphFileRecord, AiGraphLinkRecord, AiGraphNearestNode, AiGraphNodeRecord, AiGraphPoint,
@@ -68,8 +68,8 @@ pub use spline::{
 pub use static_objects::{
     CharacterRig, ExplodeObjectRecord, FenceRecord, MotionAxes, RotatingObjectMotion,
     SecurityCameraRecord, SplineObjRecord, SplineObjWaypointRecord, StaticModelKind,
-    StaticModelMotion, StaticModelRecord, SwitchRecord, TerminalRecord, TrainRecord, TurretMotion,
-    VehicleMotion, WireRecord,
+    StaticModelMotion, StaticModelRecord, SwitchRecord, TerminalRecord, TrainParameters,
+    TrainRecord, TurretMotion, VehicleMotion, WireRecord,
 };
 pub use task_family::TaskFamily;
 pub use task_placement::TaskPlacement;
@@ -79,4 +79,4 @@ pub use terrain::{TerrainMaterial, TerrainMaterialLevel, TerrainTables, TerrainT
 pub use value::{ColorRgb, ObjectPosition, OrientationAngles, TaskHeader};
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

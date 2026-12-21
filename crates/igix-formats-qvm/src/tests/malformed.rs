@@ -15,6 +15,37 @@ fn expect_code_error(code: &[u8], expected: QvmErrorKind) {
     }
 }
 
+/// Asserts overwriting one header word in a valid QVM fails with the expected error kind.
+fn expect_header_word_error(
+    valid: &[u8],
+    offset: usize,
+    value: u32,
+    message: &str,
+    expected: QvmErrorKind,
+) {
+    let mut mutated = valid.to_vec();
+
+    write_u32_le(&mut mutated, offset, value);
+    assert_eq!(
+        QvmFile::parse(&mutated).expect_err(message).kind(),
+        expected
+    );
+}
+
+/// Asserts a valid QVM with overlapping data sections is rejected.
+fn expect_section_overlap_error(valid: &[u8]) {
+    let mut section_overlap = valid.to_vec();
+
+    write_u32_le(&mut section_overlap, 28, 60);
+    write_u32_le(&mut section_overlap, 36, 4);
+    assert_eq!(
+        QvmFile::parse(&section_overlap)
+            .expect_err("overlap")
+            .kind(),
+        QvmErrorKind::OverlappingSections
+    );
+}
+
 #[test]
 fn header_versions_ranges_and_sections_are_validated() {
     assert_eq!(
@@ -32,48 +63,12 @@ fn header_versions_ranges_and_sections_are_validated() {
         QvmErrorKind::BadMagic
     );
 
-    let mut bad_version = valid.clone();
+    expect_header_word_error(&valid, 4, 7, "version", QvmErrorKind::UnsupportedVersion);
+    expect_header_word_error(&valid, 8, 4, "layout", QvmErrorKind::UnsupportedLayoutField);
+    expect_header_word_error(&valid, 48, 9999, "range", QvmErrorKind::SectionOutOfBounds);
+    expect_header_word_error(&valid, 44, 0, "header", QvmErrorKind::SectionOverlapsHeader);
 
-    write_u32_le(&mut bad_version, 4, 7);
-    assert_eq!(
-        QvmFile::parse(&bad_version).expect_err("version").kind(),
-        QvmErrorKind::UnsupportedVersion
-    );
-
-    let mut bad_layout = valid.clone();
-
-    write_u32_le(&mut bad_layout, 8, 4);
-    assert_eq!(
-        QvmFile::parse(&bad_layout).expect_err("layout").kind(),
-        QvmErrorKind::UnsupportedLayoutField
-    );
-
-    let mut code_out = valid.clone();
-
-    write_u32_le(&mut code_out, 48, 9999);
-    assert_eq!(
-        QvmFile::parse(&code_out).expect_err("range").kind(),
-        QvmErrorKind::SectionOutOfBounds
-    );
-
-    let mut header_overlap = valid.clone();
-
-    write_u32_le(&mut header_overlap, 44, 0);
-    assert_eq!(
-        QvmFile::parse(&header_overlap).expect_err("header").kind(),
-        QvmErrorKind::SectionOverlapsHeader
-    );
-
-    let mut section_overlap = valid;
-
-    write_u32_le(&mut section_overlap, 28, 60);
-    write_u32_le(&mut section_overlap, 36, 4);
-    assert_eq!(
-        QvmFile::parse(&section_overlap)
-            .expect_err("overlap")
-            .kind(),
-        QvmErrorKind::OverlappingSections
-    );
+    expect_section_overlap_error(&valid);
 }
 
 #[test]

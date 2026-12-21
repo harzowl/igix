@@ -140,8 +140,8 @@ impl WeatherTracelineProbeRaw {
     #[must_use]
     pub(crate) fn from_state(state: &WeatherState) -> Self {
         Self {
-            start: state.traceline_start.max(0.0) * RAW_UNITS_PER_METRE,
-            end: state.traceline_end.max(0.0) * RAW_UNITS_PER_METRE,
+            start: state.overlay.traceline_start.max(0.0) * RAW_UNITS_PER_METRE,
+            end: state.overlay.traceline_end.max(0.0) * RAW_UNITS_PER_METRE,
         }
     }
 }
@@ -158,7 +158,7 @@ impl WeatherCamera {
     where
         F: Fn(f32, f32, WeatherProbeBand) -> Option<f32>,
     {
-        let anchor_y = weather_vertical_anchor(self.position.y);
+        let anchor_y = weather_vertical_anchor(self.snapshot.position.y);
         let bounds = WeatherColumnBounds::from_anchor(anchor_y);
         let corners = probed_corner_heights(self, probe, terrain_height);
         let mut placements = Vec::new();
@@ -263,12 +263,12 @@ impl WeatherColumnBounds {
 
 /// Returns the global horizontal cell index containing the camera.
 fn camera_grid_x(camera: &WeatherCamera) -> i32 {
-    (camera.position.x / CELL_PITCH_METRES).floor() as i32
+    (camera.snapshot.position.x / CELL_PITCH_METRES).floor() as i32
 }
 
 /// Returns the global vertical cell index containing the camera.
 fn camera_grid_z(camera: &WeatherCamera) -> i32 {
-    (camera.position.z / CELL_PITCH_METRES).floor() as i32
+    (camera.snapshot.position.z / CELL_PITCH_METRES).floor() as i32
 }
 
 /// Probes the 13×13 cell-corner lattice surrounding the 12×12 weather grid.
@@ -286,7 +286,7 @@ where
 {
     let base_x = camera_grid_x(camera) + GRID_START_OFFSET;
     let base_z = camera_grid_z(camera) + GRID_START_OFFSET;
-    let bottom_y = camera.position.y - probe.below_camera;
+    let bottom_y = camera.snapshot.position.y - probe.below_camera;
     let mut corners = Vec::with_capacity(CORNER_DIMENSION_USIZE * CORNER_DIMENSION_USIZE);
 
     for row in 0..=GRID_DIMENSION {
