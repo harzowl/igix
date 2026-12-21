@@ -14,6 +14,7 @@ mod input;
 mod object_presentation;
 mod pause;
 mod profile;
+mod profile_input;
 mod session;
 mod startup;
 mod status_screen;
