@@ -115,8 +115,6 @@ fn loads_effect_sprite_frames_and_snow_texture_from_archives() {
     assert_eq!(blood.texture.width, 2);
     assert_eq!(blood.texture.height, 1);
     assert_eq!(blood.frames[0].width, 1);
-    assert_eq!(blood.frames[0].advance_ticks, 2);
-    assert_eq!(blood.frames[1].advance_ticks, 3);
     assert!((blood.frames[0].min_u - 0.0).abs() < 1.0e-6);
     assert!((blood.frames[1].max_u - 1.0).abs() < 1.0e-6);
     assert_eq!(

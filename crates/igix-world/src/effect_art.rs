@@ -39,9 +39,6 @@ pub struct EffectSpriteFrameScene {
 
     /// Source frame extent along the vertical texel axis.
     pub height: u32,
-
-    /// Provisional frame hold duration in 30 Hz particle ticks.
-    pub advance_ticks: u32,
 }
 
 /// One authored effect sprite packed into a horizontal frame atlas.
@@ -182,7 +179,6 @@ fn decode_effect_sprite(
             width,
             height,
             pixels: decoded,
-            advance_ticks: u32::try_from(frame.advance()).unwrap_or(1).max(1),
         });
     }
 
@@ -205,9 +201,6 @@ struct RawEffectFrame {
 
     /// Decoded display-space RGBA pixels.
     pixels: Vec<Rgba8>,
-
-    /// Provisional frame delay in 30 Hz ticks.
-    advance_ticks: u32,
 }
 
 /// Packs sprite surfaces left-to-right into one horizontally clamped atlas.
@@ -244,7 +237,6 @@ fn pack_effect_frames(
             max_v: frame.height as f32 / atlas_height as f32,
             width: frame.width,
             height: frame.height,
-            advance_ticks: frame.advance_ticks,
         });
         cursor_x += frame.width;
     }

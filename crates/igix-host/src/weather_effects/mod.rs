@@ -1,20 +1,33 @@
 //! Viewport weather rendering driven by authored `RainEffect` flow state.
 
 pub(crate) mod geometry;
+mod terrain;
+
+use std::collections::HashMap;
 
 use bevy::camera::Camera3d;
 use bevy::ecs::system::SystemParam;
 use bevy::mesh::{Indices, Mesh};
 use bevy::prelude::{
-    AlphaMode, Assets, Color, Commands, Entity, Handle, Mesh3d, MeshMaterial3d, Projection, Query,
-    Res, ResMut, Resource, StandardMaterial, Time, Transform, Visibility, With,
+    Assets, Commands, Entity, Handle, Mesh3d, MeshMaterial3d, Projection, Query, Res, ResMut,
+    Resource, Time, Transform, Visibility, With,
 };
-use igix_render::EffectArtHandles;
+use igix_gameplay::player::{CollisionWorld, WorldVector};
+use igix_render::{EffectArtHandles, EffectMaterial, EffectTint, EffectUvRect};
 
 use crate::effect_mesh::empty_triangle_mesh;
+use crate::effect_policy::{active_effect_camera, weather_policy, weather_sort_bias};
 use crate::gameplay::ViewerGameplay;
 
-pub(crate) use geometry::{WeatherBatch, WeatherCamera, build_weather_batch};
+#[cfg(test)]
+pub(crate) use geometry::build_weather_batch;
+
+pub(crate) use geometry::{WeatherBatch, WeatherCamera, build_weather_batch_with_terrain};
+
+pub(crate) use terrain::WeatherProbeBand;
+
+#[cfg(test)]
+pub(crate) use terrain::{WeatherCellPlacement, weather_cell_pitch};
 
 /// Mutable ECS command and asset bundle used while spawning weather meshes.
 #[derive(SystemParam)]
@@ -26,7 +39,7 @@ pub(crate) struct WeatherDrawContext<'w, 's> {
     meshes: ResMut<'w, Assets<Mesh>>,
 
     /// Material asset collection receiving weather materials.
-    materials: ResMut<'w, Assets<StandardMaterial>>,
+    materials: ResMut<'w, Assets<EffectMaterial>>,
 }
 
 /// Per-frame spawned weather meshes and owned GPU assets.
@@ -36,7 +49,7 @@ pub(crate) struct WeatherVisuals {
     entities: Vec<Entity>,
 
     /// Weather materials created for the previous frame.
-    materials: Vec<Handle<StandardMaterial>>,
+    materials: Vec<Handle<EffectMaterial>>,
 
     /// Weather meshes created for the previous frame.
     meshes: Vec<Handle<Mesh>>,
@@ -47,7 +60,8 @@ pub(crate) fn update_weather_effects(
     gameplay: Option<Res<ViewerGameplay>>,
     art: Option<Res<EffectArtHandles>>,
     time: Res<Time>,
-    cameras: Query<(&Transform, Option<&Projection>), With<Camera3d>>,
+    cameras: Query<&Transform, With<Camera3d>>,
+    projections: Query<&Projection, With<Camera3d>>,
     mut visuals: ResMut<WeatherVisuals>,
     mut assets: WeatherDrawContext<'_, '_>,
 ) {
@@ -64,37 +78,123 @@ pub(crate) fn update_weather_effects(
         return;
     }
 
-    let camera = weather_camera(&gameplay, &cameras);
+    let camera_transform = active_effect_camera(Some(&gameplay), &cameras);
+    let projection = projections.iter().next();
+    let camera = WeatherCamera::from_view(&camera_transform, projection);
     let time_seconds = time.elapsed_secs_f64();
     let snow_image = art.as_deref().and_then(|art| art.snow.clone());
+    let fallback_image = art
+        .as_deref()
+        .and_then(|art| art.fallback_image.clone())
+        .unwrap_or_default();
 
     for state in &states {
-        let Some(batch) = build_weather_batch(state, &camera, time_seconds) else {
+        let terrain_probe = |x: f32, z: f32, band: WeatherProbeBand| {
+            collision_terrain_height(
+                &gameplay.collision,
+                x,
+                z,
+                band,
+                camera_transform.translation.y,
+            )
+        };
+        let Some(batch) =
+            build_weather_batch_with_terrain(state, &camera, time_seconds, terrain_probe)
+        else {
             continue;
         };
-        let mesh = weather_mesh(&batch);
-        let mesh_handle = assets.meshes.add(mesh);
-        let material_handle = assets
-            .materials
-            .add(weather_material(if batch.uses_snow_texture {
-                snow_image.clone()
-            } else {
-                None
-            }));
+        let texture = if batch.uses_snow_texture {
+            snow_image.clone().unwrap_or_else(|| fallback_image.clone())
+        } else {
+            fallback_image.clone()
+        };
+        let spawned = spawn_weather_batch(&batch, texture, &mut assets);
+
+        visuals.entities.extend(spawned.entities);
+        visuals.materials.push(spawned.material);
+        visuals.meshes.extend(spawned.meshes);
+    }
+}
+
+/// Spawned weather cell entities sharing one local mesh and material.
+struct SpawnedWeather {
+    /// Spawned ECS entities for all terrain cell slabs.
+    entities: Vec<Entity>,
+
+    /// Material created for this batch.
+    material: Handle<EffectMaterial>,
+
+    /// Prefix meshes created for this batch.
+    meshes: Vec<Handle<Mesh>>,
+}
+
+/// Uploads prefix meshes and spawns one translated entity per visible cell slab.
+fn spawn_weather_batch(
+    batch: &WeatherBatch,
+    texture: Handle<bevy::image::Image>,
+    assets: &mut WeatherDrawContext<'_, '_>,
+) -> SpawnedWeather {
+    let material_handle = assets
+        .materials
+        .add(weather_material(texture).with_sort_bias(weather_sort_bias()));
+    let mut meshes: HashMap<usize, Handle<Mesh>> = HashMap::new();
+    let mut mesh_handles = Vec::new();
+    let mut entities = Vec::with_capacity(batch.cells.len());
+
+    for cell in &batch.cells {
+        let mesh_handle = if let Some(handle) = meshes.get(&cell.particle_count) {
+            handle.clone()
+        } else {
+            let handle = assets.meshes.add(weather_mesh(batch, cell.particle_count));
+
+            meshes.insert(cell.particle_count, handle.clone());
+            mesh_handles.push(handle.clone());
+
+            handle
+        };
         let entity = assets
             .commands
             .spawn((
-                Mesh3d(mesh_handle.clone()),
+                Mesh3d(mesh_handle),
                 MeshMaterial3d(material_handle.clone()),
-                Transform::default(),
+                Transform::from_translation(cell.translation),
                 Visibility::default(),
             ))
             .id();
 
-        visuals.entities.push(entity);
-        visuals.materials.push(material_handle);
-        visuals.meshes.push(mesh_handle);
+        entities.push(entity);
     }
+
+    SpawnedWeather {
+        entities,
+        material: material_handle,
+        meshes: mesh_handles,
+    }
+}
+
+/// Probes terrain height in one world column inside the authored traceline band.
+#[must_use]
+pub(crate) fn collision_terrain_height(
+    collision: &CollisionWorld,
+    x: f32,
+    z: f32,
+    band: WeatherProbeBand,
+    camera_y: f32,
+) -> Option<f32> {
+    let start = WorldVector::new(
+        f64::from(x),
+        f64::from(camera_y + band.above_camera),
+        f64::from(z),
+    );
+    let end = WorldVector::new(
+        f64::from(x),
+        f64::from(camera_y - band.below_camera),
+        f64::from(z),
+    );
+
+    collision
+        .segment_hit(start, end)
+        .map(|hit| hit.point.y as f32)
 }
 
 /// Despawns previous weather entities and removes their owned assets.
@@ -112,71 +212,55 @@ fn clear_weather(visuals: &mut WeatherVisuals, assets: &mut WeatherDrawContext<'
     }
 }
 
-/// Builds the active weather camera from gameplay or the viewer camera query.
-fn weather_camera(
-    gameplay: &ViewerGameplay,
-    cameras: &Query<(&Transform, Option<&Projection>), With<Camera3d>>,
-) -> WeatherCamera {
-    if !gameplay.free_fly {
-        let transform = gameplay.render_camera().transform;
-        let projection = cameras.iter().find_map(|(_, projection)| projection);
-
-        return WeatherCamera::from_transform(&transform, projection);
-    }
-
-    cameras
-        .iter()
-        .next()
-        .map(|(transform, projection)| WeatherCamera::from_transform(transform, projection))
-        .unwrap_or_else(|| WeatherCamera::from_transform(&Transform::IDENTITY, None))
-}
-
-/// Converts one weather geometry batch into an uploadable Bevy mesh.
-fn weather_mesh(batch: &WeatherBatch) -> Mesh {
+/// Converts the leading particle prefix of one weather batch into an uploadable mesh.
+fn weather_mesh(batch: &WeatherBatch, particle_count: usize) -> Mesh {
     let mut mesh = empty_triangle_mesh();
+    let vertex_count = particle_count * 4;
+    let index_count = particle_count * 6;
 
     mesh.insert_attribute(
         Mesh::ATTRIBUTE_POSITION,
-        batch
-            .positions
+        batch.positions[..vertex_count]
             .iter()
             .map(|point| point.to_array())
             .collect::<Vec<_>>(),
     );
     mesh.insert_attribute(
         Mesh::ATTRIBUTE_NORMAL,
-        batch
-            .normals
+        batch.normals[..vertex_count]
             .iter()
             .map(|normal| normal.to_array())
             .collect::<Vec<_>>(),
     );
     mesh.insert_attribute(
         Mesh::ATTRIBUTE_UV_0,
-        batch.uvs.iter().map(|uv| uv.to_array()).collect::<Vec<_>>(),
+        batch.uvs[..vertex_count]
+            .iter()
+            .map(|uv| uv.to_array())
+            .collect::<Vec<_>>(),
     );
     mesh.insert_attribute(
         Mesh::ATTRIBUTE_COLOR,
-        batch
-            .colours
+        batch.colours[..vertex_count]
             .iter()
             .map(|colour| colour.to_array())
             .collect::<Vec<_>>(),
     );
-    mesh.insert_indices(Indices::U32(batch.indices.clone()));
+    mesh.insert_indices(Indices::U32(batch.indices[..index_count].to_vec()));
 
     mesh
 }
 
-/// Builds the unlit weather material selecting optional snow texture sampling.
-fn weather_material(snow_image: Option<Handle<bevy::image::Image>>) -> StandardMaterial {
-    StandardMaterial {
-        base_color: Color::WHITE,
-        base_color_texture: snow_image,
-        unlit: true,
-        alpha_mode: AlphaMode::Blend,
-        cull_mode: None,
-        double_sided: true,
-        ..StandardMaterial::default()
-    }
+/// Builds the unlit weather material using the explicit weather render policy.
+fn weather_material(texture: Handle<bevy::image::Image>) -> EffectMaterial {
+    weather_policy().material(
+        texture,
+        EffectTint {
+            red: 1.0,
+            green: 1.0,
+            blue: 1.0,
+            alpha: 1.0,
+        },
+        EffectUvRect::FULL,
+    )
 }

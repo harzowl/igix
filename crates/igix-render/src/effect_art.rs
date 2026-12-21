@@ -18,25 +18,18 @@ pub struct EffectSpriteHandles {
 
 impl EffectSpriteHandles {
     /// Selects the active frame index for one particle age in 30 Hz ticks.
+    ///
+    /// Authored effect emitters advance one frame per update tick and clamp
+    /// on the final frame; single-frame sprites always select frame zero.
     #[must_use]
     pub fn frame_index_at(&self, age_ticks: u32) -> Option<usize> {
         if self.frames.is_empty() {
             return None;
         }
 
-        let mut remaining = age_ticks;
-        let mut selected = 0_usize;
-
-        while selected + 1 < self.frames.len() {
-            let delay = self.frames[selected].advance_ticks.max(1);
-
-            if remaining < delay {
-                break;
-            }
-
-            remaining -= delay;
-            selected += 1;
-        }
+        let selected = usize::try_from(age_ticks)
+            .unwrap_or(usize::MAX)
+            .min(self.frames.len() - 1);
 
         Some(selected)
     }

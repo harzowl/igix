@@ -12,8 +12,8 @@ use bevy::transform::TransformSystems;
 
 use crate::dynamic::{DynamicRenderState, update_dynamic_scene};
 use crate::material::{
-    CloudMaterial, ModelMaterial, SkyDomeMaterial, TerrainAdditiveMaterial, TerrainBaseMaterial,
-    TerrainLightmapMaterial,
+    CloudMaterial, EffectMaterial, ModelMaterial, SkyDomeMaterial, TerrainAdditiveMaterial,
+    TerrainBaseMaterial, TerrainLightmapMaterial,
 };
 use crate::spawn::spawn_scene;
 use crate::sprite_runtime::update_sprite_runtime;
@@ -42,10 +42,12 @@ impl Plugin for StaticRenderPlugin {
         embedded_asset!(app, "shaders/terrain_lightmap.wgsl");
         embedded_asset!(app, "shaders/sky_dome.wgsl");
         embedded_asset!(app, "shaders/cloud.wgsl");
+        embedded_asset!(app, "shaders/effect.wesl");
 
         init_runtime_resources(app);
         app.add_plugins((
             MaterialPlugin::<ModelMaterial>::default(),
+            MaterialPlugin::<EffectMaterial>::default(),
             MaterialPlugin::<TerrainBaseMaterial>::default(),
             MaterialPlugin::<TerrainAdditiveMaterial>::default(),
             MaterialPlugin::<TerrainLightmapMaterial>::default(),
