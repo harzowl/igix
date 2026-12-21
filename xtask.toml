@@ -3,3 +3,90 @@ roots = ["crates", "xtask"]
 
 # Function ownership checks are enabled after the reviewed rollout.
 check_function_ownership = true
+
+[workspace]
+root = "."
+
+[workspace.package]
+package_name_prefixes = ["igix"]
+facade_package = "igix"
+facade_path = "crates/igix"
+crate_root = "crates"
+application_root = "apps"
+exempt_packages = ["xtask"]
+
+[[workspace.dependencies.rules]]
+# Applications depend only on the facade among workspace packages.
+source_path_prefixes = ["apps"]
+dependency_kinds = ["normal", "build"]
+target_origin = "workspace"
+target_patterns = ["igix"]
+action = "allow"
+
+[[workspace.dependencies.rules]]
+# Library crates never depend on the facade; selecting crates/ avoids the
+# igix-app name prefix and the facade never depends on itself.
+source_path_prefixes = ["crates"]
+dependency_kinds = ["normal", "build"]
+target_origin = "workspace"
+target_patterns = ["igix"]
+action = "forbid"
+
+[[workspace.dependencies.rules]]
+# Only the facade depends on the host package.
+source_package_prefixes = ["igix-"]
+dependency_kinds = ["normal", "build"]
+target_origin = "workspace"
+target_patterns = ["igix-host"]
+action = "forbid"
+
+[[workspace.dependencies.rules]]
+# Format crates depend only on igix-core, except MEF which may also use ILFF.
+source_package_prefixes = [
+  "igix-formats-ilff",
+  "igix-formats-ilsf",
+  "igix-formats-loop",
+  "igix-formats-mtp",
+  "igix-formats-qvm",
+  "igix-formats-terrain",
+]
+dependency_kinds = ["normal", "build"]
+target_origin = "workspace"
+target_patterns = ["igix-core"]
+action = "allow"
+
+[[workspace.dependencies.rules]]
+source_package_prefixes = ["igix-formats-mef"]
+dependency_kinds = ["normal", "build"]
+target_origin = "workspace"
+target_patterns = ["igix-core", "igix-formats-ilff"]
+action = "allow"
+
+[[workspace.dependencies.rules]]
+# Format crates have no external production dependencies.
+source_package_prefixes = ["igix-formats-"]
+dependency_kinds = ["normal", "build"]
+target_origin = "external"
+target_patterns = []
+action = "allow"
+
+[[workspace.dependencies.restricted_dependencies]]
+# Bevy and wgpu families belong only to the render and host edge.
+crate_patterns = ["bevy", "wgpu"]
+allowed_paths = ["crates/igix-render", "crates/igix-host"]
+
+[workspace.baseline]
+expected_license = "GPL-3.0-or-later"
+license_file = "LICENSE"
+required_inherited_fields = [
+  "version",
+  "edition",
+  "rust-version",
+  "license",
+  "repository",
+]
+
+[workspace.facade]
+packages = ["igix"]
+check_reexports = true
+require_reexports = true
