@@ -184,7 +184,7 @@ Jump or free-fly ascent.
 
 - TOML: `inputs.crouch`
 - Override: `--set inputs.crouch=<VALUE>`
-- Default: LeftCtrl,C
+- Default: ["LeftCtrl", "C"]
 
 Crouch or free-fly descent.
 

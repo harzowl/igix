@@ -162,10 +162,10 @@ fn assert_default_settings() {
     assert_eq!(defaults.paths.game_dir, PathBuf::from("/default-game"));
     assert_eq!(defaults.viewer.mission, "location0/level1");
     assert_eq!(defaults.controls.move_speed, 10.0);
-    assert_eq!(defaults.inputs.move_up, "W");
-    assert_eq!(defaults.inputs.crouch, "LeftCtrl,C");
-    assert_eq!(defaults.inputs.weapon_categories.slot_1, "1");
-    assert_eq!(defaults.inputs.weapon_categories.slot_9, "9");
+    assert_eq!(defaults.inputs.move_up.to_string(), "W");
+    assert_eq!(defaults.inputs.crouch.to_string(), "LeftCtrl, C");
+    assert_eq!(defaults.inputs.weapon_categories.slot_1.to_string(), "1");
+    assert_eq!(defaults.inputs.weapon_categories.slot_9.to_string(), "9");
 }
 
 /// Asserts config-file values override built-in defaults.
@@ -233,21 +233,23 @@ game_dir = "/game"
 
 [inputs]
 move_up = "Up"
+crouch = ["LeftCtrl", "C"]
 fire = "MouseRight"
 
 [inputs.weapon_categories]
-slot_1 = "q"
+slot_1 = ["q"]
 slot_5 = "none"
 "#,
         );
         let file = load(&["igix", "--config", &path]).expect("input file settings");
 
-        assert_eq!(file.inputs.move_up, "Up");
-        assert_eq!(file.inputs.move_down, "S");
-        assert_eq!(file.inputs.fire, "MouseRight");
-        assert_eq!(file.inputs.weapon_categories.slot_1, "q");
-        assert_eq!(file.inputs.weapon_categories.slot_2, "2");
-        assert_eq!(file.inputs.weapon_categories.slot_5, "none");
+        assert_eq!(file.inputs.move_up.to_string(), "Up");
+        assert_eq!(file.inputs.move_down.to_string(), "S");
+        assert_eq!(file.inputs.crouch.tokens(), ["LeftCtrl", "C"]);
+        assert_eq!(file.inputs.fire.to_string(), "MouseRight");
+        assert_eq!(file.inputs.weapon_categories.slot_1.to_string(), "q");
+        assert_eq!(file.inputs.weapon_categories.slot_2.to_string(), "2");
+        assert_eq!(file.inputs.weapon_categories.slot_5.to_string(), "none");
 
         let set = load(&[
             "igix",
@@ -256,13 +258,35 @@ slot_5 = "none"
             "--set",
             "inputs.jump=Enter",
             "--set",
+            "inputs.crouch=LeftCtrl,C",
+            "--set",
             "inputs.weapon_categories.slot_3=Q",
         ])
         .expect("input set setting");
 
-        assert_eq!(set.inputs.jump, "Enter");
-        assert_eq!(set.inputs.move_up, "Up");
-        assert_eq!(set.inputs.weapon_categories.slot_3, "Q");
+        assert_eq!(set.inputs.jump.to_string(), "Enter");
+        assert_eq!(set.inputs.move_up.to_string(), "Up");
+        assert_eq!(set.inputs.crouch.tokens(), ["LeftCtrl", "C"]);
+        assert_eq!(set.inputs.weapon_categories.slot_3.to_string(), "Q");
+    });
+}
+
+#[test]
+#[serial]
+fn input_binding_lists_reject_non_string_entries() {
+    without_env(|| {
+        let (_dir, path) = config(
+            r#"
+[paths]
+game_dir = "/game"
+
+[inputs]
+crouch = ["LeftCtrl", 2]
+"#,
+        );
+        let error = load(&["igix", "--config", &path]).expect_err("non-string binding");
+
+        assert!(error.to_string().contains("cannot parse"), "{error}");
     });
 }
 

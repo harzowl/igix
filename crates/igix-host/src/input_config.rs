@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use igix_gameplay::ActivePlayerProfile;
-use igix_settings::{Inputs, WeaponCategories};
+use igix_settings::{BindingList, Inputs, WeaponCategories};
 
 use crate::error::HostError;
 use crate::input_map::{InputAction, InputBinding, PlayerInputBindings};
@@ -16,8 +16,8 @@ struct ConfiguredBinding<'a> {
     /// Action controlled by the field.
     action: InputAction,
 
-    /// Authored settings value.
-    value: &'a str,
+    /// Authored settings binding tokens.
+    value: &'a BindingList,
 }
 
 impl PlayerInputBindings {
@@ -91,12 +91,20 @@ fn weapon_bindings(categories: &WeaponCategories) -> Vec<ConfiguredBinding<'_>> 
 }
 
 /// Builds one configured action descriptor.
-fn configured<'a>(key: &'static str, action: InputAction, value: &'a str) -> ConfiguredBinding<'a> {
+fn configured<'a>(
+    key: &'static str,
+    action: InputAction,
+    value: &'a BindingList,
+) -> ConfiguredBinding<'a> {
     ConfiguredBinding { key, action, value }
 }
 
 /// Builds one weapon category configured action descriptor.
-fn configured_weapon<'a>(key: &'static str, slot: u8, value: &'a str) -> ConfiguredBinding<'a> {
+fn configured_weapon<'a>(
+    key: &'static str,
+    slot: u8,
+    value: &'a BindingList,
+) -> ConfiguredBinding<'a> {
     configured(key, InputAction::WeaponCategory { slot }, value)
 }
 
@@ -142,36 +150,44 @@ fn configured_bindings_for(
     configured: &ConfiguredBinding<'_>,
     profile: Option<&BTreeMap<InputAction, Vec<InputBinding>>>,
 ) -> Result<Vec<InputBinding>, HostError> {
-    let value = configured.value.trim();
+    let tokens = configured.value.tokens();
 
-    if value.eq_ignore_ascii_case("profile") {
-        return Ok(profile
-            .and_then(|actions| actions.get(&configured.action))
-            .cloned()
-            .unwrap_or_default());
-    }
-
-    if value.is_empty() || value.eq_ignore_ascii_case("none") {
+    if tokens.is_empty() {
         return Ok(Vec::new());
     }
 
-    parse_configured_bindings(configured.key, value)
+    if tokens.len() == 1 {
+        let value = tokens[0].trim();
+
+        if value.eq_ignore_ascii_case("profile") {
+            return Ok(profile
+                .and_then(|actions| actions.get(&configured.action))
+                .cloned()
+                .unwrap_or_default());
+        }
+
+        if value.is_empty() || value.eq_ignore_ascii_case("none") {
+            return Ok(Vec::new());
+        }
+    }
+
+    parse_configured_bindings(configured.key, tokens)
 }
 
-/// Parses one comma-separated configured binding list.
+/// Parses one configured binding token list.
 fn parse_configured_bindings(
     key: &'static str,
-    value: &str,
+    tokens: &[String],
 ) -> Result<Vec<InputBinding>, HostError> {
     let mut bindings = Vec::new();
 
-    for raw in value.split(',') {
+    for raw in tokens {
         let token = raw.trim();
 
         if token.is_empty() {
             return Err(HostError::settings(
                 key,
-                format!("empty token in input binding list `{value}`"),
+                "empty token in input binding list",
             ));
         }
 

@@ -2,56 +2,62 @@
 
 use repo_tools::config::SettingsSchema;
 
+use crate::BindingList;
+
 /// Remappable viewer input bindings owned by IGIX.
 ///
-/// Each action accepts a comma-separated list of key or mouse tokens.
+/// Each action accepts either one string or a list of key or mouse tokens, so
+/// `crouch = "LeftCtrl,C"` and `crouch = ["LeftCtrl", "C"]` are equivalent.
 /// `"profile"` inherits the loaded `GOInRemap` binding for that action, and
-/// `"none"` or an empty value unbinds it.
+/// `"none"` or an empty list unbinds it.
 #[derive(Debug, Clone, PartialEq, SettingsSchema)]
 pub struct Inputs {
     /// Forward gameplay and free-fly movement.
-    #[config(default = "W".to_string(), default_text = "W")]
-    pub move_up: String,
+    #[config(default = BindingList::from_tokens(["W"]), default_text = "W")]
+    pub move_up: BindingList,
 
     /// Backward gameplay and free-fly movement.
-    #[config(default = "S".to_string(), default_text = "S")]
-    pub move_down: String,
+    #[config(default = BindingList::from_tokens(["S"]), default_text = "S")]
+    pub move_down: BindingList,
 
     /// Left gameplay and free-fly strafing.
-    #[config(default = "A".to_string(), default_text = "A")]
-    pub move_left: String,
+    #[config(default = BindingList::from_tokens(["A"]), default_text = "A")]
+    pub move_left: BindingList,
 
     /// Right gameplay and free-fly strafing.
-    #[config(default = "D".to_string(), default_text = "D")]
-    pub move_right: String,
+    #[config(default = BindingList::from_tokens(["D"]), default_text = "D")]
+    pub move_right: BindingList,
 
     /// Jump or free-fly ascent.
-    #[config(default = "Space".to_string(), default_text = "Space")]
-    pub jump: String,
+    #[config(default = BindingList::from_tokens(["Space"]), default_text = "Space")]
+    pub jump: BindingList,
 
     /// Crouch or free-fly descent.
-    #[config(default = "LeftCtrl,C".to_string(), default_text = "LeftCtrl,C")]
-    pub crouch: String,
+    #[config(
+        default = BindingList::from_tokens(["LeftCtrl", "C"]),
+        default_text = "[\"LeftCtrl\", \"C\"]"
+    )]
+    pub crouch: BindingList,
 
     /// Interaction with the world.
-    #[config(default = "E".to_string(), default_text = "E")]
-    pub interact: String,
+    #[config(default = BindingList::from_tokens(["E"]), default_text = "E")]
+    pub interact: BindingList,
 
     /// Primary weapon fire.
-    #[config(default = "MouseLeft".to_string(), default_text = "MouseLeft")]
-    pub fire: String,
+    #[config(default = BindingList::from_tokens(["MouseLeft"]), default_text = "MouseLeft")]
+    pub fire: BindingList,
 
     /// Weapon reload.
-    #[config(default = "R".to_string(), default_text = "R")]
-    pub reload: String,
+    #[config(default = BindingList::from_tokens(["R"]), default_text = "R")]
+    pub reload: BindingList,
 
     /// Selects the next owned weapon.
-    #[config(default = "Tab".to_string(), default_text = "Tab")]
-    pub next_weapon: String,
+    #[config(default = BindingList::from_tokens(["Tab"]), default_text = "Tab")]
+    pub next_weapon: BindingList,
 
     /// Selects the previous owned weapon.
-    #[config(default = "O".to_string(), default_text = "O")]
-    pub prev_weapon: String,
+    #[config(default = BindingList::from_tokens(["O"]), default_text = "O")]
+    pub prev_weapon: BindingList,
 
     /// Weapon category input bindings.
     #[config(section)]
@@ -60,44 +66,44 @@ pub struct Inputs {
 
 /// Weapon category input bindings owned by IGIX.
 ///
-/// Each field accepts a comma-separated list of key or mouse tokens. `"profile"`
-/// inherits the loaded `GOInRemap` binding for that category, and `"none"` or an
-/// empty value unbinds it.
+/// Each field accepts either one string or a list of key or mouse tokens.
+/// `"profile"` inherits the loaded `GOInRemap` binding for that category, and
+/// `"none"` or an empty list unbinds it.
 #[derive(Debug, Clone, PartialEq, SettingsSchema)]
 pub struct WeaponCategories {
     /// Selects weapon category one.
-    #[config(default = "1".to_string(), default_text = "1")]
-    pub slot_1: String,
+    #[config(default = BindingList::from_tokens(["1"]), default_text = "1")]
+    pub slot_1: BindingList,
 
     /// Selects weapon category two.
-    #[config(default = "2".to_string(), default_text = "2")]
-    pub slot_2: String,
+    #[config(default = BindingList::from_tokens(["2"]), default_text = "2")]
+    pub slot_2: BindingList,
 
     /// Selects weapon category three.
-    #[config(default = "3".to_string(), default_text = "3")]
-    pub slot_3: String,
+    #[config(default = BindingList::from_tokens(["3"]), default_text = "3")]
+    pub slot_3: BindingList,
 
     /// Selects weapon category four.
-    #[config(default = "4".to_string(), default_text = "4")]
-    pub slot_4: String,
+    #[config(default = BindingList::from_tokens(["4"]), default_text = "4")]
+    pub slot_4: BindingList,
 
     /// Selects weapon category five.
-    #[config(default = "5".to_string(), default_text = "5")]
-    pub slot_5: String,
+    #[config(default = BindingList::from_tokens(["5"]), default_text = "5")]
+    pub slot_5: BindingList,
 
     /// Selects weapon category six.
-    #[config(default = "6".to_string(), default_text = "6")]
-    pub slot_6: String,
+    #[config(default = BindingList::from_tokens(["6"]), default_text = "6")]
+    pub slot_6: BindingList,
 
     /// Selects weapon category seven.
-    #[config(default = "7".to_string(), default_text = "7")]
-    pub slot_7: String,
+    #[config(default = BindingList::from_tokens(["7"]), default_text = "7")]
+    pub slot_7: BindingList,
 
     /// Selects weapon category eight.
-    #[config(default = "8".to_string(), default_text = "8")]
-    pub slot_8: String,
+    #[config(default = BindingList::from_tokens(["8"]), default_text = "8")]
+    pub slot_8: BindingList,
 
     /// Selects weapon category nine.
-    #[config(default = "9".to_string(), default_text = "9")]
-    pub slot_9: String,
+    #[config(default = BindingList::from_tokens(["9"]), default_text = "9")]
+    pub slot_9: BindingList,
 }

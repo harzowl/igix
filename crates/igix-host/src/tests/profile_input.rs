@@ -105,13 +105,13 @@ fn assert_default_input_overrides_profile(active: &ActivePlayerProfile) {
 fn assert_profile_inheritance(active: &ActivePlayerProfile) {
     let mut settings = Settings::default();
 
-    settings.inputs.move_up = "profile".to_owned();
-    settings.inputs.jump = "profile".to_owned();
-    settings.inputs.reload = "profile".to_owned();
-    settings.inputs.next_weapon = "profile".to_owned();
-    settings.inputs.weapon_categories.slot_1 = "profile".to_owned();
-    settings.inputs.fire = "profile".to_owned();
-    settings.inputs.interact = "profile".to_owned();
+    settings.inputs.move_up = "profile".into();
+    settings.inputs.jump = "profile".into();
+    settings.inputs.reload = "profile".into();
+    settings.inputs.next_weapon = "profile".into();
+    settings.inputs.weapon_categories.slot_1 = "profile".into();
+    settings.inputs.fire = "profile".into();
+    settings.inputs.interact = "profile".into();
 
     let bindings = configured_bindings(&settings, Some(active));
     let keys = pressed_keys(vec![
@@ -155,12 +155,12 @@ fn profile_sentinel_inherits_loaded_remaps_per_action() {
 fn configured_binding_lists_replace_or_unbind_actions() {
     let mut settings = Settings::default();
 
-    settings.inputs.move_up = "Up, KeyW".to_owned();
-    settings.inputs.crouch = "left_ctrl, c".to_owned();
-    settings.inputs.interact = "none".to_owned();
-    settings.inputs.fire = String::new();
-    settings.inputs.weapon_categories.slot_1 = "q".to_owned();
-    settings.inputs.weapon_categories.slot_5 = "none".to_owned();
+    settings.inputs.move_up = "Up, KeyW".into();
+    settings.inputs.crouch = "left_ctrl, c".into();
+    settings.inputs.interact = "none".into();
+    settings.inputs.fire = String::new().into();
+    settings.inputs.weapon_categories.slot_1 = "q".into();
+    settings.inputs.weapon_categories.slot_5 = "none".into();
 
     let bindings = configured_bindings(&settings, None);
     let keys = pressed_keys(vec![
@@ -190,14 +190,14 @@ fn configured_binding_lists_replace_or_unbind_actions() {
 fn invalid_configured_tokens_fail_with_settings_key() {
     let mut settings = Settings::default();
 
-    settings.inputs.move_up = "W,Unknown".to_owned();
+    settings.inputs.move_up = "W,Unknown".into();
     assert_configured_error(&settings, "inputs.move_up", "Unknown");
 
-    settings.inputs.move_up = "W,,E".to_owned();
+    settings.inputs.move_up = "W,,E".into();
     assert_configured_error(&settings, "inputs.move_up", "empty token");
 
-    settings.inputs.move_up = "W".to_owned();
-    settings.inputs.weapon_categories.slot_1 = "Unknown".to_owned();
+    settings.inputs.move_up = "W".into();
+    settings.inputs.weapon_categories.slot_1 = "Unknown".into();
     assert_configured_error(&settings, "inputs.weapon_categories.slot_1", "Unknown");
 }
 
