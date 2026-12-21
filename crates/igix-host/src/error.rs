@@ -32,6 +32,11 @@ impl HostError {
         Self::new(DiagnosticStage::Settings, input, reason)
     }
 
+    /// Creates one settings-stage diagnostic for an unsupported input token.
+    pub(crate) fn unsupported_input(input_path: &str, label: &str, token: &str) -> Self {
+        Self::settings(input_path, format!("unsupported {label} token `{token}`"))
+    }
+
     /// Returns the shared diagnostic record.
     #[must_use]
     pub fn diagnostic(&self) -> &BoundaryDiagnostic {

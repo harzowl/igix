@@ -27,6 +27,7 @@ mod gameplay;
 mod gameplay_hud;
 mod hud;
 mod input;
+mod input_config;
 mod input_map;
 mod input_tokens;
 mod object_presentation;

@@ -1,76 +1,95 @@
-//! Retail keyboard and mouse token parsing for configuration profiles.
+//! Retail and settings keyboard and mouse token parsing.
 
 use bevy::prelude::{KeyCode, MouseButton};
 
-/// Parses one authored keyboard key token.
+/// Parses one keyboard token from a profile script or viewer setting.
 pub(crate) fn parse_key_token(token: &str) -> Option<KeyCode> {
-    if let Some(key) = named_key(token) {
-        return Some(key);
+    let normalized = normalize_token(token)?;
+    let suffix = normalized.strip_prefix("KEY").unwrap_or(&normalized);
+
+    if suffix.len() == 1 {
+        return single_key(suffix.as_bytes()[0]);
     }
 
-    let suffix = token.strip_prefix("KEY_")?;
-
-    if let Some(letter) = suffix.strip_prefix("NUMPAD") {
-        return parse_numpad(letter);
+    if let Some(numpad) = suffix.strip_prefix("NUMPAD") {
+        return parse_numpad(numpad);
     }
 
     if let Some(function) = suffix.strip_prefix('F') {
         return parse_function_key(function);
     }
 
-    if let Some(digit) = parse_digit(suffix) {
-        return Some(digit);
+    if let Some(key) = named_key(suffix) {
+        return Some(key);
     }
 
-    if suffix.len() == 1 {
-        return letter_key(suffix.as_bytes()[0]);
-    }
-
-    None
+    parse_digit(suffix)
 }
 
-/// Maps named non-letter keyboard script tokens.
+/// Normalizes separators and case shared by profile and settings tokens.
+fn normalize_token(token: &str) -> Option<String> {
+    let normalized: String = token
+        .chars()
+        .filter(|character| {
+            !character.is_ascii_whitespace() && *character != '_' && *character != '-'
+        })
+        .map(|character| character.to_ascii_uppercase())
+        .collect();
+
+    (!normalized.is_empty()).then_some(normalized)
+}
+
+/// Maps one single-character digit or letter keyboard token.
+fn single_key(character: u8) -> Option<KeyCode> {
+    if character.is_ascii_digit() {
+        return digit_key(character - b'0');
+    }
+
+    letter_key(character)
+}
+
+/// Maps named non-letter keyboard tokens.
 fn named_key(token: &str) -> Option<KeyCode> {
     let key = match token {
-        "KEY_LEFT" => KeyCode::ArrowLeft,
-        "KEY_RIGHT" => KeyCode::ArrowRight,
-        "KEY_UP" => KeyCode::ArrowUp,
-        "KEY_DOWN" => KeyCode::ArrowDown,
-        "KEY_RETURN" | "KEY_ENTER" => KeyCode::Enter,
-        "KEY_ESCAPE" => KeyCode::Escape,
-        "KEY_SPACE" => KeyCode::Space,
-        "KEY_TAB" => KeyCode::Tab,
-        "KEY_BACKSPACE" => KeyCode::Backspace,
-        "KEY_LEFT_SHIFT" => KeyCode::ShiftLeft,
-        "KEY_RIGHT_SHIFT" => KeyCode::ShiftRight,
-        "KEY_LEFT_CTRL" => KeyCode::ControlLeft,
-        "KEY_RIGHT_CTRL" => KeyCode::ControlRight,
-        "KEY_LEFT_ALT" => KeyCode::AltLeft,
-        "KEY_RIGHT_ALT" => KeyCode::AltRight,
-        "KEY_PAGEUP" => KeyCode::PageUp,
-        "KEY_PAGEDOWN" => KeyCode::PageDown,
-        "KEY_HOME" => KeyCode::Home,
-        "KEY_END" => KeyCode::End,
-        "KEY_INSERT" => KeyCode::Insert,
-        "KEY_DELETE" => KeyCode::Delete,
-        "KEY_MINUS" => KeyCode::Minus,
-        "KEY_EQUALS" => KeyCode::Equal,
-        "KEY_LEFT_BRACKET" => KeyCode::BracketLeft,
-        "KEY_RIGHT_BRACKET" => KeyCode::BracketRight,
-        "KEY_BACKSLASH" => KeyCode::Backslash,
-        "KEY_SEMICOLON" => KeyCode::Semicolon,
-        "KEY_APOSTROPHE" => KeyCode::Quote,
-        "KEY_COMMA" => KeyCode::Comma,
-        "KEY_PERIOD" => KeyCode::Period,
-        "KEY_SLASH" => KeyCode::Slash,
-        "KEY_GRAVE" => KeyCode::Backquote,
+        "LEFT" | "ARROWLEFT" => KeyCode::ArrowLeft,
+        "RIGHT" | "ARROWRIGHT" => KeyCode::ArrowRight,
+        "UP" | "ARROWUP" => KeyCode::ArrowUp,
+        "DOWN" | "ARROWDOWN" => KeyCode::ArrowDown,
+        "RETURN" | "ENTER" => KeyCode::Enter,
+        "ESCAPE" | "ESC" => KeyCode::Escape,
+        "SPACE" => KeyCode::Space,
+        "TAB" => KeyCode::Tab,
+        "BACKSPACE" => KeyCode::Backspace,
+        "LEFTSHIFT" | "SHIFT" => KeyCode::ShiftLeft,
+        "RIGHTSHIFT" => KeyCode::ShiftRight,
+        "LEFTCTRL" => KeyCode::ControlLeft,
+        "RIGHTCTRL" => KeyCode::ControlRight,
+        "LEFTALT" => KeyCode::AltLeft,
+        "RIGHTALT" => KeyCode::AltRight,
+        "PAGEUP" => KeyCode::PageUp,
+        "PAGEDOWN" => KeyCode::PageDown,
+        "HOME" => KeyCode::Home,
+        "END" => KeyCode::End,
+        "INSERT" => KeyCode::Insert,
+        "DELETE" => KeyCode::Delete,
+        "MINUS" => KeyCode::Minus,
+        "EQUALS" => KeyCode::Equal,
+        "LEFTBRACKET" | "BRACKETLEFT" => KeyCode::BracketLeft,
+        "RIGHTBRACKET" | "BRACKETRIGHT" => KeyCode::BracketRight,
+        "BACKSLASH" => KeyCode::Backslash,
+        "SEMICOLON" => KeyCode::Semicolon,
+        "APOSTROPHE" | "QUOTE" => KeyCode::Quote,
+        "COMMA" => KeyCode::Comma,
+        "PERIOD" => KeyCode::Period,
+        "SLASH" => KeyCode::Slash,
+        "GRAVE" | "BACKQUOTE" | "BACKTICK" => KeyCode::Backquote,
         _ => return None,
     };
 
     Some(key)
 }
 
-/// Maps one `KEY_A` through `KEY_Z` letter token.
+/// Maps one `A` through `Z` letter token.
 fn letter_key(letter: u8) -> Option<KeyCode> {
     let key = match letter {
         b'A' => KeyCode::KeyA,
@@ -105,9 +124,9 @@ fn letter_key(letter: u8) -> Option<KeyCode> {
     Some(key)
 }
 
-/// Maps one `KEY_0` through `KEY_9` token onto its top-row digit key.
-fn parse_digit(suffix: &str) -> Option<KeyCode> {
-    let digit = suffix.parse::<u8>().ok()?;
+/// Maps one digit token onto its top-row digit key.
+fn parse_digit(digit: &str) -> Option<KeyCode> {
+    let digit = digit.parse::<u8>().ok()?;
 
     digit_key(digit)
 }
@@ -131,7 +150,7 @@ pub(crate) fn digit_key(digit: u8) -> Option<KeyCode> {
     Some(key)
 }
 
-/// Maps one `KEY_NUMPAD0` through `KEY_NUMPAD9` suffix.
+/// Maps one `0` through `9` numpad suffix.
 fn parse_numpad(suffix: &str) -> Option<KeyCode> {
     let digit = suffix.parse::<u8>().ok()?;
     let key = match digit {
@@ -151,7 +170,7 @@ fn parse_numpad(suffix: &str) -> Option<KeyCode> {
     Some(key)
 }
 
-/// Maps one `KEY_F1` through `KEY_F12` suffix.
+/// Maps one `1` through `12` function suffix.
 fn parse_function_key(suffix: &str) -> Option<KeyCode> {
     let number = suffix.parse::<u8>().ok()?;
     let key = match number {
@@ -173,14 +192,18 @@ fn parse_function_key(suffix: &str) -> Option<KeyCode> {
     Some(key)
 }
 
-/// Parses one authored mouse button token.
+/// Parses one mouse button token from a profile script or viewer setting.
 pub(crate) fn parse_mouse_token(token: &str) -> Option<MouseButton> {
-    let button = match token {
-        "MOUSE_BUTTON_1" => MouseButton::Left,
-        "MOUSE_BUTTON_2" => MouseButton::Right,
-        "MOUSE_BUTTON_3" => MouseButton::Middle,
-        "MOUSE_BUTTON_4" => MouseButton::Back,
-        "MOUSE_BUTTON_5" => MouseButton::Forward,
+    let normalized = normalize_token(token)?;
+    let suffix = normalized
+        .strip_prefix("MOUSEBUTTON")
+        .or_else(|| normalized.strip_prefix("MOUSE"))?;
+    let button = match suffix {
+        "1" | "LEFT" => MouseButton::Left,
+        "2" | "RIGHT" => MouseButton::Right,
+        "3" | "MIDDLE" => MouseButton::Middle,
+        "4" | "BACK" => MouseButton::Back,
+        "5" | "FORWARD" => MouseButton::Forward,
         _ => return None,
     };
 
