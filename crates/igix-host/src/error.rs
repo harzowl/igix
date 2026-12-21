@@ -27,6 +27,11 @@ impl HostError {
         }
     }
 
+    /// Creates one settings-stage diagnostic for a profile or viewer option.
+    pub(crate) fn settings(input: impl Into<String>, reason: impl Into<String>) -> Self {
+        Self::new(DiagnosticStage::Settings, input, reason)
+    }
+
     /// Returns the shared diagnostic record.
     #[must_use]
     pub fn diagnostic(&self) -> &BoundaryDiagnostic {

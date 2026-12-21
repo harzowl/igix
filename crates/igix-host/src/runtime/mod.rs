@@ -7,6 +7,7 @@ pub(crate) mod startup;
 use crate::camera::FreeFlyCamera;
 use crate::hud::{HudFrame, HudModel};
 use crate::input::InputState;
+use crate::input_map::PlayerInputBindings;
 use crate::timing::FrameTiming;
 use bevy::app::{App, Plugin, Startup, Update};
 use bevy::asset::embedded_asset;
@@ -91,16 +92,30 @@ pub(crate) struct ViewerState {
 
     /// Static load summary plus diagnostic status.
     pub(crate) hud: HudModel,
+
+    /// Profile-authored gameplay and free-fly input bindings.
+    pub(crate) input_bindings: PlayerInputBindings,
+
+    /// Display gamma exponent applied to the host camera.
+    pub(crate) display_gamma: f32,
 }
 
 impl ViewerState {
-    /// Builds runtime state from prepared camera, HUD and cursor settings.
-    pub(crate) fn new(camera: FreeFlyCamera, hud_visible: bool, hud: HudModel) -> Self {
+    /// Builds runtime state from prepared camera, HUD, input and display settings.
+    pub(crate) fn new(
+        camera: FreeFlyCamera,
+        hud_visible: bool,
+        hud: HudModel,
+        input_bindings: PlayerInputBindings,
+        display_gamma: f32,
+    ) -> Self {
         Self {
             camera,
             input: InputState::new(hud_visible),
             timing: FrameTiming::new(),
             hud,
+            input_bindings,
+            display_gamma,
         }
     }
 

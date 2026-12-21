@@ -74,8 +74,14 @@ impl CameraState {
             return;
         }
 
+        let effective_delta_y = if tuning.mouse_invert {
+            -delta_y
+        } else {
+            delta_y
+        };
+
         self.yaw = normalize_yaw(self.yaw - delta_x * tuning.mouse_sensitivity);
-        self.pitch = (self.pitch - delta_y * tuning.mouse_sensitivity)
+        self.pitch = (self.pitch - effective_delta_y * tuning.mouse_sensitivity)
             .clamp(-MAX_PITCH_RADIANS, MAX_PITCH_RADIANS);
     }
 

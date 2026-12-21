@@ -27,9 +27,12 @@ mod gameplay;
 mod gameplay_hud;
 mod hud;
 mod input;
+mod input_map;
+mod input_tokens;
 mod object_presentation;
 mod pause;
 mod pause_ui;
+mod profile_settings;
 mod runtime;
 mod session;
 mod status_hud;
@@ -46,4 +49,5 @@ mod window;
 mod tests;
 
 pub use error::HostError;
+pub use profile_settings::ProfileStartupSettings;
 pub use session::ViewerSession;
