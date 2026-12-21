@@ -157,7 +157,7 @@ static RENDER_PROVISIONAL_MARKERS: &[ProvisionalMarker] = &[
     },
     ProvisionalMarker {
         capability: "render.effect_presentation",
-        note: "Authored LOOP effect sprites, material decals and snow textures decode into display-space GPU images; host billboard cards, oriented impact/decal quads, vertex-coloured tracer ribbons and camera-relative weather batches consume descriptor frame, blend, colour, alpha, traceline and fade fields. Exact retail depth-write and culling policy, cross-emitter transparent ordering, frame-advance timing and traceline depth scaling remain provisional pending maintainer playtest.",
+        note: "Authored LOOP effect sprites, material decals and snow textures decode into display-space GPU images; host billboard cards, oriented impact/decal quads, vertex-coloured tracer ribbons and camera-relative weather batches consume descriptor frame, blend, colour, alpha, traceline and fade fields through an explicit depth-test/no-depth-write/no-cull effect material with alpha/additive/darkening blending, active-list emission order preserved through camera-compensated effect-entity sort keys, 30 Hz frame advancement and camera-local weather volume with corner-probed geometry-clipped slabs. Exact ordering relative to non-effect world transparent batches and visual feel remain provisional pending maintainer playtest.",
     },
     ProvisionalMarker {
         capability: "render.camera_projection",

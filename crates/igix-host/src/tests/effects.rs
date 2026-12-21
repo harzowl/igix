@@ -1,21 +1,27 @@
-//! Host effect material, geometry, descriptor and weather rendering tests.
+//! Host effect policy, material, geometry, ordering and weather rendering tests.
 
 use bevy::mesh::VertexAttributeValues;
-use bevy::prelude::{AlphaMode, Handle, Quat, Transform, Vec2, Vec3};
+use bevy::prelude::{Handle, Quat, Transform, Vec2, Vec3};
 use igix_gameplay::ColorRgb;
 use igix_gameplay::flow::WeatherState;
 use igix_gameplay::player::WorldVector;
-use igix_gameplay::systems::SmokeFadeMode;
-use igix_render::EffectSpriteFrameScene;
+use igix_gameplay::systems::{EffectDescriptor, EffectSprite, SmokeFadeMode};
+use igix_render::{EffectBlendMode, EffectSpriteFrameScene};
 
 use crate::combat_effects::geometry::{
-    alpha_mode_for_fade, billboard_transform, decal_transform, fallback_material, sprite_material,
-    tracer_ribbon_mesh,
+    billboard_transform, decal_transform, fallback_material, sprite_material, tracer_ribbon_mesh,
 };
 use crate::combat_effects::{ENGINE_DECAL_SURFACE_OFFSET, ENGINE_TRACER_THICKNESS};
+use crate::effect_policy::{
+    EffectTransparentOrder, camera_view_distance, card_policy, decal_policy, effect_order_key,
+    effect_sort_bias, order_effect_descriptors, tracer_policy, weather_order_key, weather_policy,
+    weather_sort_bias,
+};
 use crate::tests::approx;
-use crate::weather_effects::geometry::{weather_depth_range, weather_opacity};
-use crate::weather_effects::{WeatherCamera, build_weather_batch};
+use crate::weather_effects::geometry::{
+    weather_opacity, weather_traceline_probe, weather_traceline_probe_raw,
+};
+use crate::weather_effects::{WeatherCamera, build_weather_batch, weather_cell_pitch};
 
 /// Builds one sprite frame rectangle normalized on a two-frame atlas.
 fn sample_frame() -> EffectSpriteFrameScene {
@@ -26,12 +32,11 @@ fn sample_frame() -> EffectSpriteFrameScene {
         max_v: 0.5,
         width: 32,
         height: 16,
-        advance_ticks: 1,
     }
 }
 
 /// Builds one authored weather state for host geometry tests.
-fn sample_weather(is_rain: bool) -> WeatherState {
+pub(super) fn sample_weather(is_rain: bool) -> WeatherState {
     WeatherState {
         task_id: 7,
         is_rain,
@@ -44,7 +49,7 @@ fn sample_weather(is_rain: bool) -> WeatherState {
 }
 
 /// Builds the identity camera used by viewport weather tests.
-fn sample_camera() -> WeatherCamera {
+pub(super) fn sample_camera() -> WeatherCamera {
     WeatherCamera {
         position: Vec3::new(1.0, 2.0, 3.0),
         forward: Vec3::NEG_Z,
@@ -55,14 +60,106 @@ fn sample_camera() -> WeatherCamera {
     }
 }
 
+/// Builds one minimal sprite descriptor used by ordering tests.
+fn sprite_descriptor(x: f64) -> EffectDescriptor {
+    EffectDescriptor::Sprite {
+        position: WorldVector::new(x, 0.0, 0.0),
+        sprite: EffectSprite::Smoke1,
+        frame: 0,
+        size: 1.0,
+        base_size: 1.0,
+        size_delta: 0.0,
+        age_ticks: 0,
+        life_ticks: 30,
+        rotation: 0.0,
+        colour: ColorRgb::WHITE,
+        fade_mode: SmokeFadeMode::Alpha,
+        alpha: 1.0,
+    }
+}
+
+/// Computes one weather quad centre from its four vertices.
+pub(super) fn quad_centre(batch: &crate::weather_effects::WeatherBatch, particle: usize) -> Vec3 {
+    let start = particle * 4;
+
+    (batch.positions[start]
+        + batch.positions[start + 1]
+        + batch.positions[start + 2]
+        + batch.positions[start + 3])
+        / 4.0
+}
+
+/// Counts distinct horizontal grid cells across slab placements.
+pub(super) fn unique_weather_cells(
+    cells: &[crate::weather_effects::WeatherCellPlacement],
+) -> usize {
+    let mut keys: Vec<(i32, i32)> = cells
+        .iter()
+        .map(|cell| (cell.grid_x, cell.grid_z))
+        .collect();
+
+    keys.sort_unstable();
+    keys.dedup();
+
+    keys.len()
+}
+
 #[test]
-fn authored_fade_modes_select_blend_additive_and_multiply_states() {
-    assert_eq!(alpha_mode_for_fade(SmokeFadeMode::Alpha), AlphaMode::Blend);
-    assert_eq!(alpha_mode_for_fade(SmokeFadeMode::Additive), AlphaMode::Add);
+fn effect_policies_encode_depth_cull_blend_and_emission_order_rules() {
+    let alpha = card_policy(SmokeFadeMode::Alpha);
+    let additive = card_policy(SmokeFadeMode::Additive);
+    let darkening = card_policy(SmokeFadeMode::Darkening);
+    let decal = decal_policy();
+    let tracer = tracer_policy();
+    let weather = weather_policy();
+
+    assert_eq!(alpha.blend_mode, EffectBlendMode::Alpha);
+    assert_eq!(additive.blend_mode, EffectBlendMode::Additive);
+    assert_eq!(darkening.blend_mode, EffectBlendMode::Darkening);
+    assert_eq!(decal.blend_mode, EffectBlendMode::Alpha);
+    assert_eq!(tracer.blend_mode, EffectBlendMode::Alpha);
+    assert_eq!(weather.blend_mode, EffectBlendMode::Alpha);
+
+    for policy in [alpha, additive, darkening, decal, tracer, weather] {
+        assert!(policy.depth_test);
+        assert!(!policy.depth_write);
+        assert!(!policy.cull_back);
+    }
+
     assert_eq!(
-        alpha_mode_for_fade(SmokeFadeMode::Darkening),
-        AlphaMode::Multiply
+        alpha.transparent_order,
+        EffectTransparentOrder::EmissionOrder
     );
+    assert_eq!(
+        decal.transparent_order,
+        EffectTransparentOrder::EmissionOrder
+    );
+    assert_eq!(
+        tracer.transparent_order,
+        EffectTransparentOrder::EmissionOrder
+    );
+    assert_eq!(
+        weather.transparent_order,
+        EffectTransparentOrder::WeatherSlabOrder
+    );
+}
+
+#[test]
+fn effect_descriptor_order_preserves_emission_order() {
+    let ordered = order_effect_descriptors(vec![
+        sprite_descriptor(10.0),
+        sprite_descriptor(-2.0),
+        sprite_descriptor(4.0),
+    ]);
+    let positions: Vec<f64> = ordered
+        .iter()
+        .map(|descriptor| match descriptor {
+            EffectDescriptor::Sprite { position, .. } => position.x,
+            _ => panic!("sprite descriptor expected"),
+        })
+        .collect();
+
+    assert_eq!(positions, vec![10.0, -2.0, 4.0]);
 }
 
 #[test]
@@ -78,37 +175,25 @@ fn sprite_material_uses_authored_colour_alpha_texture_and_frame_uvs() {
             blue: 0.75,
         },
         0.4,
-        AlphaMode::Add,
+        SmokeFadeMode::Additive,
     );
-    let colour = material.base_color.to_srgba();
+    let tint = material.tint();
+    let uv = material.uv_rect();
 
-    assert_eq!(material.base_color_texture, Some(texture));
-    assert_eq!(material.alpha_mode, AlphaMode::Add);
-    assert!(material.unlit);
-    assert!(material.cull_mode.is_none());
-    assert!(approx(colour.red, 0.25));
-    assert!(approx(colour.green, 0.5));
-    assert!(approx(colour.blue, 0.75));
-    assert!(approx(colour.alpha, 0.4));
-    assert!(approx(
-        material.uv_transform.transform_point2(Vec2::ZERO).x,
-        0.25
-    ));
-    assert!(approx(
-        material
-            .uv_transform
-            .transform_point2(Vec2::new(1.0, 1.0))
-            .x,
-        0.5
-    ));
-    assert!(approx(
-        material.uv_transform.transform_point2(Vec2::ONE).y,
-        0.5
-    ));
+    assert_eq!(material.texture(), &texture);
+    assert_eq!(material.blend_mode(), EffectBlendMode::Additive);
+    assert!(approx(tint.red, 0.25));
+    assert!(approx(tint.green, 0.5));
+    assert!(approx(tint.blue, 0.75));
+    assert!(approx(tint.alpha, 0.4));
+    assert!(approx(uv.min_u, 0.25));
+    assert!(approx(uv.max_u, 0.5));
+    assert!(approx(uv.min_v, 0.0));
+    assert!(approx(uv.max_v, 0.5));
 }
 
 #[test]
-fn fallback_material_keeps_authored_tint_and_missing_art_uses_white_image() {
+fn fallback_material_keeps_authored_tint_and_darkening_policy() {
     let image = Handle::default();
     let material = fallback_material(
         image.clone(),
@@ -118,16 +203,16 @@ fn fallback_material_keeps_authored_tint_and_missing_art_uses_white_image() {
             blue: 0.05,
         },
         0.55,
-        AlphaMode::Multiply,
+        card_policy(SmokeFadeMode::Darkening),
     );
-    let colour = material.base_color.to_srgba();
+    let tint = material.tint();
 
-    assert_eq!(material.base_color_texture, Some(image));
-    assert_eq!(material.alpha_mode, AlphaMode::Multiply);
-    assert!(approx(colour.red, 1.0));
-    assert!(approx(colour.green, 0.35));
-    assert!(approx(colour.blue, 0.05));
-    assert!(approx(colour.alpha, 0.55));
+    assert_eq!(material.texture(), &image);
+    assert_eq!(material.blend_mode(), EffectBlendMode::Darkening);
+    assert!(approx(tint.red, 1.0));
+    assert!(approx(tint.green, 0.35));
+    assert!(approx(tint.blue, 0.05));
+    assert!(approx(tint.alpha, 0.55));
 }
 
 #[test]
@@ -202,30 +287,73 @@ fn tracer_ribbon_mesh_uses_authored_endpoint_colours_and_alpha() {
 }
 
 #[test]
-fn weather_geometry_follows_authored_depth_alpha_fade_and_snow_selection() {
+fn weather_probe_uses_traceline_raw_scaling_and_not_particle_depth() {
+    let rain = sample_weather(true);
+    let (start_raw, end_raw) = weather_traceline_probe_raw(&rain);
+    let probe = weather_traceline_probe(&rain);
+
+    assert!(approx(start_raw, 50.0 * 4096.0));
+    assert!(approx(end_raw, 20.0 * 4096.0));
+    assert!(approx(probe.above_camera, 50.0));
+    assert!(approx(probe.below_camera, 20.0));
+
+    let batch = build_weather_batch(&rain, &sample_camera(), 0.0).expect("rain batch");
+
+    assert!(approx(batch.probe.above_camera, 50.0));
+    assert!(approx(batch.probe.below_camera, 20.0));
+
+    for cell in &batch.cells {
+        assert!(cell.translation.y >= -6.5 && cell.translation.y <= 6.5);
+    }
+
+    for position in &batch.positions {
+        assert!(position.y >= 0.0 && position.y <= 6.5);
+    }
+}
+
+#[test]
+fn weather_geometry_follows_fade_camera_volume_alpha_and_snow_selection() {
     let camera = sample_camera();
     let rain = sample_weather(true);
     let snow = sample_weather(false);
 
-    assert_eq!(weather_depth_range(&rain), (20.0, 50.0));
     assert!(approx(weather_opacity(&rain), 0.15625));
 
     let rain_batch = build_weather_batch(&rain, &camera, 0.0).expect("rain batch");
+    let visible_cells = unique_weather_cells(&rain_batch.cells);
 
     assert!(!rain_batch.uses_snow_texture);
+    assert!(visible_cells > 0 && visible_cells < 12 * 12);
+    assert_eq!(rain_batch.slab_counts.high, visible_cells);
+    assert_eq!(rain_batch.slab_counts.middle, visible_cells);
+    assert_eq!(rain_batch.slab_counts.low, 0);
+    assert_eq!(rain_batch.cells.len(), visible_cells * 2);
+    assert!(
+        rain_batch
+            .cells
+            .iter()
+            .all(|cell| cell.particle_count == 80)
+    );
     assert_eq!(rain_batch.positions.len(), 80 * 4);
     assert_eq!(rain_batch.indices.len(), 80 * 6);
-    assert!(rain_batch.positions.iter().all(|position| {
-        let depth = camera.position.z - position.z;
-
-        (20.0..=50.0).contains(&depth)
-    }));
     assert!(approx(rain_batch.colours[0].w, 0.0));
     assert!(approx(rain_batch.colours[2].w, 0.15625));
+
+    let line_length = (rain_batch.positions[2].y - rain_batch.positions[0].y).abs();
+    let pitch = weather_cell_pitch();
+
+    assert!(approx(line_length, 0.5 * rain.fade));
+
+    for position in &rain_batch.positions {
+        assert!(position.x.abs() <= pitch * 0.5 + 0.006 + 1.0e-4);
+        assert!(position.z.abs() <= pitch * 0.5 + 1.0e-4);
+        assert!(position.y >= 0.0 && position.y <= 6.5);
+    }
 
     let snow_batch = build_weather_batch(&snow, &camera, 0.0).expect("snow batch");
 
     assert!(snow_batch.uses_snow_texture);
+    assert_eq!(snow_batch.cells.len(), rain_batch.cells.len());
     assert_eq!(snow_batch.positions.len(), 80 * 4);
     assert!(
         snow_batch
@@ -235,27 +363,26 @@ fn weather_geometry_follows_authored_depth_alpha_fade_and_snow_selection() {
     );
     assert_eq!(snow_batch.uvs[0], Vec2::new(0.0, 0.0));
     assert_eq!(snow_batch.uvs[2], Vec2::new(1.0, 1.0));
+
+    let snow_span = (snow_batch.positions[1] - snow_batch.positions[0]).length();
+
+    assert!(approx(snow_span, 0.04 * snow.fade));
 }
 
 #[test]
-fn weather_geometry_tracks_traceline_depth_and_stops_at_zero_fade() {
+fn weather_geometry_moves_with_time_and_stops_at_zero_fade() {
     let camera = sample_camera();
     let mut state = sample_weather(true);
 
-    state.traceline_start = 12.0;
-    state.traceline_end = 4.0;
     state.rain_alpha = 0.5;
     state.fade = 1.0;
 
-    let batch = build_weather_batch(&state, &camera, 0.0).expect("weather batch");
+    let start = build_weather_batch(&state, &camera, 0.0).expect("start batch");
+    let later = build_weather_batch(&state, &camera, 0.5).expect("later batch");
 
-    assert_eq!(weather_depth_range(&state), (4.0, 12.0));
-    assert!(batch.positions.iter().all(|position| {
-        let depth = camera.position.z - position.z;
-
-        (4.0..=12.0).contains(&depth)
-    }));
-    assert!(approx(batch.colours[2].w, 0.5));
+    assert_ne!(start.positions, later.positions);
+    assert_eq!(start.cells, later.cells);
+    assert!(approx(start.colours[2].w, 0.5));
 
     state.fade = 0.0;
 
@@ -263,17 +390,42 @@ fn weather_geometry_tracks_traceline_depth_and_stops_at_zero_fade() {
 }
 
 #[test]
-fn weather_camera_world_point_uses_camera_basis_and_frustum_extent() {
+fn weather_camera_world_point_uses_camera_basis_and_metre_offsets() {
     let camera = sample_camera();
     let point = camera.world_point(10.0, 1.0, -1.0);
 
-    assert!(approx(point.x, 1.0 + 10.0 * 0.75 * (16.0 / 9.0)));
-    assert!(approx(point.y, 2.0 - 10.0 * 0.75));
-    assert!(approx(point.z, 3.0 - 10.0));
+    assert!(approx(point.x, 2.0));
+    assert!(approx(point.y, 1.0));
+    assert!(approx(point.z, -7.0));
 
-    let projection = bevy::prelude::Projection::Perspective(Default::default());
-    let built = WeatherCamera::from_transform(&Transform::IDENTITY, Some(&projection));
+    let built = WeatherCamera::from_transform(&Transform::IDENTITY);
 
-    assert!(built.aspect > 0.0);
-    assert!(built.tan_half_fov_y > 0.0);
+    assert_eq!(built.position, Vec3::ZERO);
+    assert_eq!(built.forward, Vec3::NEG_Z);
+    assert_eq!(built.right, Vec3::X);
+    assert_eq!(built.up, Vec3::Y);
+}
+
+#[test]
+fn effect_entities_keep_emission_order_across_camera_depths() {
+    let camera = Transform::from_xyz(0.0, 0.0, 0.0);
+    let far = Vec3::new(0.0, 0.0, -20.0);
+    let near = Vec3::new(0.0, 0.0, -2.0);
+    let first_bias = effect_sort_bias(&camera, far, 0);
+    let second_bias = effect_sort_bias(&camera, near, 1);
+    let first_key = camera_view_distance(&camera, far) + first_bias;
+    let second_key = camera_view_distance(&camera, near) + second_bias;
+
+    assert!((first_key - effect_order_key(0)).abs() < 0.05);
+    assert!((second_key - effect_order_key(1)).abs() < 0.05);
+    assert!(first_key < second_key);
+
+    let world_key = camera_view_distance(&camera, far);
+    let weather_bias = weather_sort_bias();
+    let weather_key = camera_view_distance(&camera, near) + weather_bias;
+
+    assert!(world_key < weather_order_key());
+    assert!(weather_order_key() < effect_order_key(0));
+    assert!(weather_key > world_key);
+    assert!(weather_key < first_key);
 }

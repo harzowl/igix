@@ -22,7 +22,6 @@ fn level1_loads_authored_effect_sprites_material_decals_and_snow_texture() {
     assert_eq!(blood.frames.len(), 7);
     assert_eq!(blood.texture.width, 224);
     assert_eq!(blood.texture.height, 32);
-    assert_eq!(blood.frames[0].advance_ticks, 1);
 
     let smoke = art.sprite("smoke1.spr").expect("smoke sprite");
 

@@ -36,7 +36,6 @@ fn effect_art_scene() -> EffectArtScene {
                     max_v: 1.0,
                     width: 1,
                     height: 1,
-                    advance_ticks: 2,
                 },
                 EffectSpriteFrameScene {
                     min_u: 0.5,
@@ -45,7 +44,6 @@ fn effect_art_scene() -> EffectArtScene {
                     max_v: 1.0,
                     width: 1,
                     height: 1,
-                    advance_ticks: 3,
                 },
             ],
         }],
@@ -69,7 +67,6 @@ fn effect_art_images_append_after_scene_textures_and_keep_metadata() {
     assert_eq!(plan.sprites.len(), 1);
     assert_eq!(plan.sprites[0].file_name, "blood1.spr");
     assert_eq!(plan.sprites[0].frames.len(), 2);
-    assert_eq!(plan.sprites[0].frames[1].advance_ticks, 3);
     assert_eq!(plan.decals.len(), 1);
     assert_eq!(plan.decals[0].name, "bullethole_concrete.tex");
     assert!(plan.snow.is_some());
@@ -98,10 +95,10 @@ fn effect_sprite_handles_select_advancing_frames_and_clamp_at_last() {
     };
 
     assert_eq!(handles.frame_index_at(0), Some(0));
-    assert_eq!(handles.frame_index_at(1), Some(0));
+    assert_eq!(handles.frame_index_at(1), Some(1));
     assert_eq!(handles.frame_index_at(2), Some(1));
     assert_eq!(handles.frame_index_at(100), Some(1));
-    assert_eq!(handles.frame_at(2).expect("second frame").max_u, 1.0);
+    assert_eq!(handles.frame_at(1).expect("second frame").max_u, 1.0);
 }
 
 #[test]
@@ -120,7 +117,6 @@ fn spawn_scene_inserts_uploaded_effect_art_handles() {
     assert_eq!(handles.sprites.len(), 1);
     assert_eq!(handles.sprites[0].file_name, "blood1.spr");
     assert_eq!(handles.sprites[0].frames.len(), 2);
-    assert_eq!(handles.sprites[0].frames[0].advance_ticks, 2);
     assert_eq!(handles.decals.len(), 1);
     assert_eq!(handles.decals[0].name, "bullethole_concrete.tex");
     assert!(handles.snow.is_some());

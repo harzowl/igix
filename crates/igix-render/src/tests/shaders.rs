@@ -1,11 +1,11 @@
 use crate::material::TerrainUniform;
 use crate::shader::{
-    CLOUD_SHADER, MODEL_SHADER, SKY_DOME_SHADER, TERRAIN_ADDITIVE_SHADER, TERRAIN_BASE_SHADER,
-    TERRAIN_LIGHTMAP_SHADER, TERRAIN_VERTEX_SHADER,
+    CLOUD_SHADER, EFFECT_SHADER, MODEL_SHADER, SKY_DOME_SHADER, TERRAIN_ADDITIVE_SHADER,
+    TERRAIN_BASE_SHADER, TERRAIN_LIGHTMAP_SHADER, TERRAIN_VERTEX_SHADER,
 };
 use igix_world::SceneColor;
 
-fn shader_sources() -> [&'static str; 7] {
+fn shader_sources() -> [&'static str; 8] {
     [
         include_str!("../shaders/model.wesl"),
         include_str!("../shaders/terrain.wesl"),
@@ -14,6 +14,7 @@ fn shader_sources() -> [&'static str; 7] {
         include_str!("../shaders/terrain_lightmap.wgsl"),
         include_str!("../shaders/sky_dome.wgsl"),
         include_str!("../shaders/cloud.wgsl"),
+        include_str!("../shaders/effect.wesl"),
     ]
 }
 
@@ -41,11 +42,21 @@ fn embedded_shader_paths_point_to_expected_embedded_assets() {
         "embedded://igix_render/shaders/sky_dome.wgsl"
     );
     assert_eq!(CLOUD_SHADER, "embedded://igix_render/shaders/cloud.wgsl");
+    assert_eq!(EFFECT_SHADER, "embedded://igix_render/shaders/effect.wesl");
 }
 
 #[test]
 fn shader_sources_declare_material_bindings_and_legacy_features() {
-    let [model, terrain_vertex, base, additive, lightmap, dome, cloud] = shader_sources();
+    let [
+        model,
+        terrain_vertex,
+        base,
+        additive,
+        lightmap,
+        dome,
+        cloud,
+        effect,
+    ] = shader_sources();
 
     assert!(model.contains("@vertex") && model.contains("@fragment"));
     assert!(model.contains("bevy_pbr::render::"));
@@ -71,6 +82,11 @@ fn shader_sources_declare_material_bindings_and_legacy_features() {
     assert!(cloud.contains("scaled_depth"));
     assert!(cloud.contains("sampled.a * material.layer.w * near_fade"));
     assert!(cloud.contains("sampled.rgb * material.tint.rgb"));
+    assert!(effect.contains("@vertex") && effect.contains("@fragment"));
+    assert!(effect.contains("@group(3) @binding(0) var<uniform> material"));
+    assert!(effect.contains("material.uv_rect.zw + material.uv_rect.xy"));
+    assert!(effect.contains("sampled * material.base_color * input.colour"));
+    assert!(effect.contains("material.params.x > 0.5"));
     assert!(terrain_vertex.contains("view_bindings::view.world_position"));
     assert!(terrain_vertex.contains("view_bindings::view.view_from_world"));
     assert!(terrain_vertex.contains("mix(input.detail_position, input.coarse_position, weight)"));
@@ -101,7 +117,7 @@ fn terrain_vertex_shader_morph_constants_match_world_grid() {
 
 #[test]
 fn model_and_terrain_shaders_blend_in_display_space() {
-    let [model, _, base, additive, lightmap, dome, cloud] = shader_sources();
+    let [model, _, base, additive, lightmap, dome, cloud, effect] = shader_sources();
 
     assert!(
         model.contains("let fogged = mix(material.fog_colour.rgb, display, input.fog_factor);")
@@ -113,7 +129,9 @@ fn model_and_terrain_shaders_blend_in_display_space() {
     assert!(dome.contains("input.colour.rgb * material.tint.rgb"));
     assert!(cloud.contains("sampled.rgb * material.tint.rgb"));
 
-    for source in [model, base, additive, lightmap, dome, cloud] {
+    assert!(effect.contains("colour = vec4<f32>(colour.rgb * colour.a, 1.0);"));
+
+    for source in [model, base, additive, lightmap, dome, cloud, effect] {
         assert!(!source.contains("srgb_to_linear"));
     }
 }

@@ -1,7 +1,9 @@
 //! Pipeline-state mapping from world draw descriptors to Bevy materials.
 
 use bevy::prelude::AlphaMode;
-use bevy::render::render_resource::{CompareFunction, Face, FrontFace, RenderPipelineDescriptor};
+use bevy::render::render_resource::{
+    BlendState, CompareFunction, Face, FrontFace, RenderPipelineDescriptor,
+};
 use igix_world::{BlendMode, CullMode, MaterialDrawState};
 
 /// Specialization data controlling culling and depth writes per material.
@@ -58,4 +60,16 @@ pub(crate) fn apply_pipeline_state(
         depth.depth_write_enabled = Some(key.depth_write);
         depth.depth_compare = Some(CompareFunction::GreaterEqual);
     }
+}
+
+/// Replaces the primary color-target blend state on one specialized pipeline.
+pub(crate) fn set_pipeline_blend(descriptor: &mut RenderPipelineDescriptor, blend: BlendState) {
+    let Some(fragment) = descriptor.fragment.as_mut() else {
+        return;
+    };
+    let Some(Some(target)) = fragment.targets.first_mut() else {
+        return;
+    };
+
+    target.blend = Some(blend);
 }

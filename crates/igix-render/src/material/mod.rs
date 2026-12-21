@@ -3,12 +3,14 @@
 #[macro_use]
 mod prelude;
 
+mod effect;
 mod lighting;
 mod model;
 mod pipeline;
 mod sky;
 mod terrain;
 
+pub use effect::{EffectBlendMode, EffectMaterial, EffectTint, EffectUvRect};
 pub(crate) use lighting::{ModelLighting, TerrainFog};
 pub(crate) use model::ModelMaterial;
 

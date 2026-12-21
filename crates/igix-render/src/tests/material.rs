@@ -2,12 +2,13 @@ use bevy::image::Image;
 use bevy::math::Vec3;
 use bevy::pbr::Material;
 use bevy::prelude::{AlphaMode, Handle};
+use bevy::render::render_resource::{BlendFactor, BlendState};
 use igix_world::{AlphaTest, BlendMode, CullMode, MaterialDrawState, SceneColor};
 
 use crate::material::{
-    CloudMaterial, CloudUniform, ModelLighting, ModelMaterial, ModelUniform, SkyDomeMaterial,
-    TerrainAdditiveMaterial, TerrainBaseMaterial, TerrainFog, TerrainLightmapMaterial,
-    TerrainUniform,
+    CloudMaterial, CloudUniform, EffectBlendMode, EffectMaterial, EffectTint, EffectUvRect,
+    ModelLighting, ModelMaterial, ModelUniform, SkyDomeMaterial, TerrainAdditiveMaterial,
+    TerrainBaseMaterial, TerrainFog, TerrainLightmapMaterial, TerrainUniform,
 };
 use crate::tests::approx;
 use crate::tests::fixture;
@@ -216,4 +217,65 @@ fn cloud_uniform() -> CloudUniform {
         layer: bevy::math::Vec4::new(0.01, 0.0, 0.0, 0.8),
         tint: bevy::math::Vec4::new(1.0, 0.9, 0.8, 0.0),
     }
+}
+
+#[test]
+fn effect_material_maps_exact_retail_blend_depth_and_uv_policy() {
+    let texture = Handle::<Image>::default();
+    let tint = EffectTint {
+        red: 0.25,
+        green: 0.5,
+        blue: 0.75,
+        alpha: 0.4,
+    };
+    let alpha = EffectMaterial::new(texture.clone(), tint, EffectBlendMode::Alpha).with_uv_rect(
+        EffectUvRect {
+            min_u: 0.25,
+            min_v: 0.0,
+            max_u: 0.5,
+            max_v: 0.5,
+        },
+    );
+    let sorted =
+        EffectMaterial::new(texture.clone(), tint, EffectBlendMode::Alpha).with_sort_bias(-12.5);
+    let additive = EffectMaterial::new(texture.clone(), tint, EffectBlendMode::Additive);
+    let darkening = EffectMaterial::new(texture.clone(), tint, EffectBlendMode::Darkening);
+
+    assert_eq!(alpha.texture(), &texture);
+    assert_eq!(alpha.tint(), tint);
+    assert_eq!(alpha.blend_mode(), EffectBlendMode::Alpha);
+    assert_eq!(alpha.alpha_mode(), AlphaMode::Blend);
+    assert_eq!(alpha.depth_bias(), 0.0);
+    assert_eq!(sorted.depth_bias(), -12.5);
+    assert_eq!(
+        alpha.uv_rect(),
+        EffectUvRect {
+            min_u: 0.25,
+            min_v: 0.0,
+            max_u: 0.5,
+            max_v: 0.5,
+        }
+    );
+    assert_eq!(alpha.uniform().params.x, 0.0);
+
+    let additive_blend = EffectBlendMode::Additive.blend_state();
+
+    assert_eq!(additive_blend.color.src_factor, BlendFactor::SrcAlpha);
+    assert_eq!(additive_blend.color.dst_factor, BlendFactor::One);
+    assert_eq!(additive.blend_mode(), EffectBlendMode::Additive);
+    assert_eq!(additive.uniform().params.x, 0.0);
+
+    let darkening_blend = EffectBlendMode::Darkening.blend_state();
+
+    assert_eq!(darkening_blend.color.src_factor, BlendFactor::Zero);
+    assert_eq!(darkening_blend.color.dst_factor, BlendFactor::OneMinusSrc);
+    assert_eq!(darkening.blend_mode(), EffectBlendMode::Darkening);
+    assert_eq!(darkening.uniform().params.x, 1.0);
+    assert_eq!(
+        EffectBlendMode::Alpha.blend_state(),
+        BlendState::ALPHA_BLENDING
+    );
+    assert!(!EffectMaterial::enable_prepass());
+    assert!(!EffectMaterial::enable_shadows());
+    assert!(!EffectMaterial::enable_oit());
 }

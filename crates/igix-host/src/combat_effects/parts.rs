@@ -1,15 +1,16 @@
 //! Descriptor-to-geometry and descriptor-to-material mapping for effect visuals.
 
 use bevy::mesh::Mesh;
-use bevy::prelude::{AlphaMode, Handle, Image, Quat, StandardMaterial, Transform};
+use bevy::prelude::{Handle, Image};
+use bevy::prelude::{Quat, Transform, Vec3};
 use igix_gameplay::ColorRgb;
 use igix_gameplay::player::WorldVector;
 use igix_gameplay::systems::{EffectDescriptor, EffectSprite, SmokeFadeMode};
-use igix_render::EffectArtHandles;
+use igix_render::{EffectArtHandles, EffectMaterial};
 
 use super::geometry::{
-    alpha_mode_for_fade, billboard_transform, decal_transform, fallback_material, sprite_material,
-    tracer_material, tracer_ribbon_mesh,
+    billboard_transform, decal_transform, fallback_material, sprite_material, tracer_material,
+    tracer_ribbon_mesh, world_vec,
 };
 use super::{
     ENGINE_BILLBOARD_DIAMETER_SCALE, ENGINE_DECAL_FALLBACK_ALPHA, ENGINE_DECAL_FALLBACK_COLOUR,
@@ -17,14 +18,18 @@ use super::{
     ENGINE_IMPACT_FLASH_ALPHA, ENGINE_IMPACT_LETHAL_ALPHA, ENGINE_IMPACT_MIN_SCALE,
     ENGINE_TRACER_THICKNESS,
 };
+use crate::effect_policy::{card_policy, decal_policy};
 
 /// Effect shape and material built from one gameplay descriptor.
 pub(super) struct EffectParts {
     /// World-space transform applied to the query mesh.
     pub(super) transform: Transform,
 
-    /// Descriptor-driven unlit material.
-    pub(super) material: StandardMaterial,
+    /// World-space mesh centre used for transparent phase ordering.
+    pub(super) sort_center: Vec3,
+
+    /// Descriptor-driven unlit effect material.
+    pub(super) material: EffectMaterial,
 
     /// Optional dynamic tracer mesh replacing the shared quad.
     pub(super) mesh: Option<Mesh>,
@@ -46,6 +51,7 @@ pub(super) fn build_effect_parts(
             alpha,
         } => tracer_parts(
             camera_rotation,
+            fallback_image,
             TracerPartInput {
                 start,
                 end,
@@ -242,7 +248,7 @@ fn sprite_parts(
     camera_rotation: Quat,
     input: SpritePartInput,
 ) -> EffectParts {
-    let alpha_mode = alpha_mode_for_fade(input.fade);
+    let policy = card_policy(input.fade);
     let transform = billboard_transform(
         input.billboard_position,
         camera_rotation,
@@ -259,15 +265,14 @@ fn sprite_parts(
                 frame,
                 input.tint,
                 input.opacity,
-                alpha_mode,
+                input.fade,
             )
         })
-        .unwrap_or_else(|| {
-            fallback_material(fallback_image, input.tint, input.opacity, alpha_mode)
-        });
+        .unwrap_or_else(|| fallback_material(fallback_image, input.tint, input.opacity, policy));
 
     EffectParts {
         transform,
+        sort_center: transform.translation,
         material,
         mesh: None,
     }
@@ -313,7 +318,7 @@ fn explosion_parts(
                 frame,
                 ColorRgb::WHITE,
                 alpha.max(ENGINE_EXPLOSION_FALLBACK_ALPHA),
-                AlphaMode::Blend,
+                SmokeFadeMode::Alpha,
             )
         })
         .unwrap_or_else(|| {
@@ -321,19 +326,24 @@ fn explosion_parts(
                 fallback_image,
                 ENGINE_EXPLOSION_FALLBACK_COLOUR,
                 alpha.max(ENGINE_EXPLOSION_FALLBACK_ALPHA),
-                AlphaMode::Blend,
+                card_policy(SmokeFadeMode::Alpha),
             )
         });
 
     EffectParts {
         transform,
+        sort_center: transform.translation,
         material,
         mesh: None,
     }
 }
 
 /// Builds one tracer ribbon mesh with authored start/end colours.
-fn tracer_parts(camera_rotation: Quat, input: TracerPartInput) -> Option<EffectParts> {
+fn tracer_parts(
+    camera_rotation: Quat,
+    white_image: Handle<Image>,
+    input: TracerPartInput,
+) -> Option<EffectParts> {
     let mesh = tracer_ribbon_mesh(
         input.start,
         input.end,
@@ -343,10 +353,12 @@ fn tracer_parts(camera_rotation: Quat, input: TracerPartInput) -> Option<EffectP
         camera_rotation,
         ENGINE_TRACER_THICKNESS,
     )?;
-    let material = tracer_material();
+    let material = tracer_material(white_image);
+    let sort_center = (world_vec(input.start) + world_vec(input.end)) * 0.5;
 
     Some(EffectParts {
         transform: Transform::default(),
+        sort_center,
         material,
         mesh: Some(mesh),
     })
@@ -370,14 +382,19 @@ fn impact_parts(
     let material = art
         .and_then(|art| art.decal(&input.decal_texture))
         .map(|texture| {
-            sprite_material(texture.clone(), None, input.colour, alpha, AlphaMode::Blend)
+            sprite_material(
+                texture.clone(),
+                None,
+                input.colour,
+                alpha,
+                SmokeFadeMode::Alpha,
+            )
         })
-        .unwrap_or_else(|| {
-            fallback_material(fallback_image, input.colour, alpha, AlphaMode::Blend)
-        });
+        .unwrap_or_else(|| fallback_material(fallback_image, input.colour, alpha, decal_policy()));
 
     EffectParts {
         transform,
+        sort_center: transform.translation,
         material,
         mesh: None,
     }
@@ -403,7 +420,7 @@ fn decal_parts(
                 None,
                 ColorRgb::WHITE,
                 alpha,
-                AlphaMode::Blend,
+                SmokeFadeMode::Alpha,
             )
         })
         .unwrap_or_else(|| {
@@ -411,12 +428,13 @@ fn decal_parts(
                 fallback_image,
                 ENGINE_DECAL_FALLBACK_COLOUR,
                 alpha * ENGINE_DECAL_FALLBACK_ALPHA,
-                AlphaMode::Blend,
+                decal_policy(),
             )
         });
 
     EffectParts {
         transform,
+        sort_center: transform.translation,
         material,
         mesh: None,
     }

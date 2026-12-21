@@ -9,15 +9,15 @@ mod parts;
 
 use bevy::camera::Camera3d;
 use bevy::ecs::system::SystemParam;
-use bevy::math::Quat;
 use bevy::mesh::Mesh;
 use bevy::prelude::{
-    Assets, Commands, Entity, Handle, Mesh3d, MeshMaterial3d, Query, Res, ResMut, Resource,
-    StandardMaterial, Transform, Visibility, With,
+    Assets, Commands, Entity, Handle, Image, Mesh3d, MeshMaterial3d, Query, Res, ResMut, Resource,
+    Transform, Visibility, With,
 };
 use igix_gameplay::ColorRgb;
-use igix_render::EffectArtHandles;
+use igix_render::{EffectArtHandles, EffectMaterial};
 
+use crate::effect_policy::{active_effect_camera, effect_sort_bias, order_effect_descriptors};
 use geometry::unit_quad_mesh;
 use parts::{EffectParts, build_effect_parts};
 
@@ -73,8 +73,8 @@ pub(crate) struct EffectDrawContext<'w, 's> {
     /// Mesh asset collection receiving tracer ribbon meshes.
     meshes: ResMut<'w, Assets<Mesh>>,
 
-    /// Material asset collection receiving descriptor materials.
-    materials: ResMut<'w, Assets<StandardMaterial>>,
+    /// Material asset collection receiving descriptor effect materials.
+    materials: ResMut<'w, Assets<EffectMaterial>>,
 }
 
 /// Reusable meshes, materials and spawned entities for transient effects.
@@ -87,7 +87,7 @@ pub(crate) struct CombatEffectVisuals {
     entities: Vec<Entity>,
 
     /// Per-descriptor materials created for the previous frame.
-    owned_materials: Vec<Handle<StandardMaterial>>,
+    owned_materials: Vec<Handle<EffectMaterial>>,
 
     /// Per-descriptor dynamic meshes created for the previous frame.
     owned_meshes: Vec<Handle<Mesh>>,
@@ -99,7 +99,7 @@ struct SpawnedEffect {
     entity: Entity,
 
     /// Material created for this descriptor.
-    material: Handle<StandardMaterial>,
+    material: Handle<EffectMaterial>,
 
     /// Dynamic mesh created for a tracer ribbon when required.
     mesh: Option<Handle<Mesh>>,
@@ -114,10 +114,11 @@ pub(crate) fn update_combat_effects(
     mut assets: EffectDrawContext<'_, '_>,
 ) {
     let _span = tracing::trace_span!("host_combat_effects").entered();
-    let camera_rotation = active_camera_rotation(gameplay.as_deref(), &cameras);
+    let camera_transform = active_effect_camera(gameplay.as_deref(), &cameras);
     let descriptors = gameplay
         .as_deref()
         .map_or_else(Vec::new, |gameplay| gameplay.session.effect_descriptors());
+    let descriptors = order_effect_descriptors(descriptors);
     let entities = std::mem::take(&mut visuals.entities);
     let materials = std::mem::take(&mut visuals.owned_materials);
     let meshes = std::mem::take(&mut visuals.owned_meshes);
@@ -131,20 +132,45 @@ pub(crate) fn update_combat_effects(
     let Some(fallback_image) = art.as_deref().and_then(|art| art.fallback_image.clone()) else {
         return;
     };
+    let (entities, owned_materials, owned_meshes) = spawn_effect_descriptors(
+        descriptors,
+        art.as_deref(),
+        &camera_transform,
+        &quad_mesh,
+        fallback_image,
+        &mut assets,
+    );
+
+    visuals.entities = entities;
+    visuals.owned_materials = owned_materials;
+    visuals.owned_meshes = owned_meshes;
+}
+
+/// Builds and spawns one frame of effect entities in descriptor emission order.
+fn spawn_effect_descriptors(
+    descriptors: Vec<igix_gameplay::systems::EffectDescriptor>,
+    art: Option<&EffectArtHandles>,
+    camera_transform: &Transform,
+    quad_mesh: &Handle<Mesh>,
+    fallback_image: Handle<Image>,
+    assets: &mut EffectDrawContext<'_, '_>,
+) -> (Vec<Entity>, Vec<Handle<EffectMaterial>>, Vec<Handle<Mesh>>) {
+    let camera_rotation = camera_transform.rotation;
     let mut entities = Vec::with_capacity(descriptors.len());
     let mut owned_materials = Vec::with_capacity(descriptors.len());
     let mut owned_meshes = Vec::new();
 
-    for descriptor in descriptors {
-        let Some(parts) = build_effect_parts(
-            descriptor,
-            art.as_deref(),
-            camera_rotation,
-            fallback_image.clone(),
-        ) else {
+    for (order_index, descriptor) in descriptors.into_iter().enumerate() {
+        let Some(mut parts) =
+            build_effect_parts(descriptor, art, camera_rotation, fallback_image.clone())
+        else {
             continue;
         };
-        let Some(spawned) = spawn_effect(&mut assets, &quad_mesh, parts) else {
+        let sort_bias = effect_sort_bias(camera_transform, parts.sort_center, order_index);
+
+        parts.material = parts.material.with_sort_bias(sort_bias);
+
+        let Some(spawned) = spawn_effect(assets, quad_mesh, parts) else {
             continue;
         };
 
@@ -156,33 +182,14 @@ pub(crate) fn update_combat_effects(
         }
     }
 
-    visuals.entities = entities;
-    visuals.owned_materials = owned_materials;
-    visuals.owned_meshes = owned_meshes;
-}
-
-/// Returns the active camera rotation from gameplay or the viewer camera query.
-fn active_camera_rotation(
-    gameplay: Option<&ViewerGameplay>,
-    cameras: &Query<&Transform, With<Camera3d>>,
-) -> Quat {
-    if let Some(gameplay) = gameplay
-        && !gameplay.free_fly
-    {
-        return gameplay.render_camera().transform.rotation;
-    }
-
-    cameras
-        .iter()
-        .next()
-        .map_or(Quat::IDENTITY, |transform| transform.rotation)
+    (entities, owned_materials, owned_meshes)
 }
 
 /// Removes entities and owned assets from the previous frame.
 fn despawn_visuals(
     assets: &mut EffectDrawContext<'_, '_>,
     entities: Vec<Entity>,
-    materials: Vec<Handle<StandardMaterial>>,
+    materials: Vec<Handle<EffectMaterial>>,
     meshes: Vec<Handle<Mesh>>,
 ) {
     for entity in entities {

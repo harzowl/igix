@@ -1,48 +1,55 @@
-//! Viewport weather rendering driven by authored `RainEffect` flow state.
+//! Viewport weather mesh generation driven by authored `RainEffect` flow state.
 
 use bevy::math::{Vec2, Vec3, Vec4};
 use bevy::prelude::{Projection, Transform};
 use igix_gameplay::flow::WeatherState;
 
+use super::terrain::{
+    CELL_PITCH_METRES, SLAB_SPAN_METRES, WeatherCellPlacement, WeatherProbeBand, WeatherSlabCounts,
+    weather_cell_placements,
+};
+
+pub(crate) use super::terrain::weather_traceline_probe;
+
+#[cfg(test)]
+pub(crate) use super::terrain::weather_traceline_probe_raw;
 use crate::effect_hash::mix64;
+use crate::effect_mesh::quad_uvs;
+
+/// Raw engine units in one render-local metre.
+use super::terrain::RAW_UNITS_PER_METRE;
 
 /// Engine fallback particle capacity matching the retail 80-entry weather task.
 const ENGINE_WEATHER_PARTICLE_COUNT: usize = 80;
 
-/// Engine fallback minimum viewport weather near depth in metres.
-const ENGINE_WEATHER_MIN_NEAR_DEPTH: f32 = 0.5;
-
-/// Engine fallback minimum depth span between authored traceline endpoints.
-const ENGINE_WEATHER_MIN_DEPTH_SPAN: f32 = 0.5;
-
 /// Engine fallback rain fall speed in metres per second.
-const ENGINE_RAIN_FALL_SPEED: f32 = 18.0;
+const ENGINE_RAIN_FALL_SPEED: f32 = (2048.0 / RAW_UNITS_PER_METRE) * 30.0;
 
-/// Engine fallback snow drift speed in metres per second.
-const ENGINE_SNOW_DRIFT_SPEED: f32 = 2.0;
+/// Engine fallback snow fall speed in metres per second.
+const ENGINE_SNOW_FALL_SPEED: f32 = (204.8 / RAW_UNITS_PER_METRE) * 30.0;
 
-/// Engine fallback rain line length in metres.
-const ENGINE_RAIN_LINE_LENGTH: f32 = 0.9;
+/// Engine fallback maximum snow lateral drift speed in metres per second.
+const ENGINE_SNOW_DRIFT_SPEED: f32 = ((136.533_34 / RAW_UNITS_PER_METRE) * 0.5) * 30.0;
+
+/// Engine fallback maximum rain line length in metres at full fade.
+const ENGINE_RAIN_LINE_LENGTH: f32 = 2048.0 / RAW_UNITS_PER_METRE;
 
 /// Engine fallback rain line width in metres.
 const ENGINE_RAIN_LINE_WIDTH: f32 = 0.012;
 
-/// Engine fallback snow quad side length in metres at full fade.
-const ENGINE_SNOW_QUAD_SIZE: f32 = 0.08;
-
-/// Engine fallback snow minimum scale multiplier at zero fade.
-const ENGINE_SNOW_MIN_FADE_SCALE: f32 = 0.5;
-
-/// Engine fallback aspect ratio when no projection is available.
-const ENGINE_WEATHER_FALLBACK_ASPECT: f32 = 16.0 / 9.0;
-
-/// Engine fallback half vertical field tangent when no projection is available.
-const ENGINE_WEATHER_FALLBACK_TAN_HALF_FOV: f32 = 0.75;
+/// Engine fallback snow card half-size in metres at full fade.
+const ENGINE_SNOW_QUAD_HALF_SIZE: f32 = 81.92 / RAW_UNITS_PER_METRE;
 
 /// Engine fallback hashed seed salt per weather particle channel.
 const WEATHER_HASH_SEED: u64 = 0x9e37_79b9_7f4a_7c15;
 
-/// Deterministic camera basis and frustum shape for viewport weather.
+/// Fallback viewport aspect ratio when no perspective projection is supplied.
+const ENGINE_WEATHER_FALLBACK_ASPECT: f32 = 16.0 / 9.0;
+
+/// Fallback half vertical field tangent when no perspective projection is supplied.
+const ENGINE_WEATHER_FALLBACK_TAN_HALF_FOV: f32 = 0.75;
+
+/// Deterministic camera basis for viewport weather.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct WeatherCamera {
     /// Camera world position in metres.
@@ -57,19 +64,19 @@ pub(crate) struct WeatherCamera {
     /// Camera up direction.
     pub(crate) up: Vec3,
 
-    /// Viewport aspect ratio.
+    /// Viewport aspect ratio used for weather cell culling.
     pub(crate) aspect: f32,
 
-    /// Half vertical field tangent.
+    /// Half vertical field-of-view tangent used for weather cell culling.
     pub(crate) tan_half_fov_y: f32,
 }
 
 impl WeatherCamera {
-    /// Builds one weather camera basis from a Bevy transform and projection.
+    /// Builds one weather camera basis from a Bevy transform and optional projection.
     #[must_use]
-    pub(crate) fn from_transform(transform: &Transform, projection: Option<&Projection>) -> Self {
+    pub(crate) fn from_view(transform: &Transform, projection: Option<&Projection>) -> Self {
         let rotation = transform.rotation;
-        let (aspect, tan_half_fov_y) = projection.and_then(projection_shape).unwrap_or((
+        let (aspect, tan_half_fov_y) = projection_shape(projection).unwrap_or((
             ENGINE_WEATHER_FALLBACK_ASPECT,
             ENGINE_WEATHER_FALLBACK_TAN_HALF_FOV,
         ));
@@ -84,22 +91,68 @@ impl WeatherCamera {
         }
     }
 
-    /// Maps one camera-space depth and normalized lateral coordinates to world space.
+    /// Builds one weather camera basis using the fallback viewport projection.
+    #[cfg(test)]
     #[must_use]
-    pub(crate) fn world_point(&self, depth: f32, lateral: f32, vertical: f32) -> Vec3 {
-        let half_height = depth * self.tan_half_fov_y;
+    pub(crate) fn from_transform(transform: &Transform) -> Self {
+        Self::from_view(transform, None)
+    }
+
+    /// Reports whether one axis-aligned box intersects the vertical perspective frustum.
+    #[must_use]
+    pub(crate) fn volume_visible(&self, center: Vec3, half_extents: Vec3) -> bool {
+        let relative = center - self.position;
+        let tan_width = self.tan_half_fov_y * self.aspect;
+        let planes = [
+            -self.forward,
+            self.right - self.forward * tan_width,
+            -self.right - self.forward * tan_width,
+            self.up - self.forward * self.tan_half_fov_y,
+            -self.up - self.forward * self.tan_half_fov_y,
+        ];
+
+        for normal in planes {
+            let distance = relative.dot(normal);
+            let radius = half_extents.x * normal.x.abs()
+                + half_extents.y * normal.y.abs()
+                + half_extents.z * normal.z.abs();
+
+            if distance - radius > 0.0 {
+                return false;
+            }
+        }
+
+        true
+    }
+
+    /// Reports whether one world point lies inside the vertical perspective frustum.
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn point_visible(&self, point: Vec3) -> bool {
+        let relative = point - self.position;
+        let forward = relative.dot(self.forward);
+
+        if forward <= f32::EPSILON {
+            return false;
+        }
+
+        let half_height = forward * self.tan_half_fov_y;
         let half_width = half_height * self.aspect;
 
-        self.position
-            + self.forward * depth
-            + self.right * (lateral * half_width)
-            + self.up * (vertical * half_height)
+        relative.dot(self.right).abs() <= half_width && relative.dot(self.up).abs() <= half_height
+    }
+
+    /// Maps one camera-local metre offset to world space.
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn world_point(&self, depth: f32, lateral: f32, vertical: f32) -> Vec3 {
+        self.position + self.forward * depth + self.right * lateral + self.up * vertical
     }
 }
 
-/// Returns viewport aspect and half vertical field tangent from one projection.
-fn projection_shape(projection: &Projection) -> Option<(f32, f32)> {
-    let Projection::Perspective(perspective) = projection else {
+/// Resolves viewport aspect and half vertical field tangent from one projection.
+fn projection_shape(projection: Option<&Projection>) -> Option<(f32, f32)> {
+    let Some(Projection::Perspective(perspective)) = projection else {
         return None;
     };
 
@@ -109,37 +162,35 @@ fn projection_shape(projection: &Projection) -> Option<(f32, f32)> {
     Some((aspect, tan_half_fov_y))
 }
 
-/// One generated weather mesh batch before GPU upload.
+/// One local weather particle mesh and its terrain-cell instances.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct WeatherBatch {
-    /// World-space vertex positions.
+    /// Local cell mesh vertex positions.
     pub(crate) positions: Vec<Vec3>,
 
-    /// World-space vertex normals.
+    /// Local cell mesh normals.
     pub(crate) normals: Vec<Vec3>,
 
-    /// Authored snow or fallback rain UV coordinates.
+    /// Local cell mesh UV coordinates.
     pub(crate) uvs: Vec<Vec2>,
 
     /// Per-vertex white RGB and authored alpha values.
     pub(crate) colours: Vec<Vec4>,
 
-    /// Triangle indices in upload order.
+    /// Local cell mesh triangle indices.
     pub(crate) indices: Vec<u32>,
 
     /// Whether the batch selects the snow texture instead of rain lines.
     pub(crate) uses_snow_texture: bool,
-}
 
-/// Returns the effective near and far depth range from authored traceline fields.
-#[must_use]
-pub(crate) fn weather_depth_range(state: &WeatherState) -> (f32, f32) {
-    let start = state.traceline_start.abs();
-    let end = state.traceline_end.abs();
-    let near = start.min(end).max(ENGINE_WEATHER_MIN_NEAR_DEPTH);
-    let far = start.max(end).max(near + ENGINE_WEATHER_MIN_DEPTH_SPAN);
+    /// Authored traceline probe band around the active camera.
+    pub(crate) probe: WeatherProbeBand,
 
-    (near, far)
+    /// Terrain cell slab placements sharing this local particle mesh.
+    pub(crate) cells: Vec<WeatherCellPlacement>,
+
+    /// Cell-placement counts assigned to each terrain-relative depth slab.
+    pub(crate) slab_counts: WeatherSlabCounts,
 }
 
 /// Returns the effective weather opacity from authored alpha and active fade.
@@ -148,110 +199,207 @@ pub(crate) fn weather_opacity(state: &WeatherState) -> f32 {
     (state.rain_alpha.clamp(0.0, 1.0) * state.fade.clamp(0.0, 1.0)).clamp(0.0, 1.0)
 }
 
-/// Builds one camera-relative rain-line or snow-quad mesh for one weather state.
+/// Builds one local weather mesh and terrain-clipped cell grid using flat ground.
+#[cfg(test)]
 #[must_use]
 pub(crate) fn build_weather_batch(
     state: &WeatherState,
     camera: &WeatherCamera,
     time_seconds: f64,
 ) -> Option<WeatherBatch> {
+    build_weather_batch_with_terrain(state, camera, time_seconds, |_, _, _| Some(0.0))
+}
+
+/// Builds one weather mesh using an optional per-corner collision height probe.
+#[must_use]
+pub(crate) fn build_weather_batch_with_terrain<F>(
+    state: &WeatherState,
+    camera: &WeatherCamera,
+    time_seconds: f64,
+    terrain_height: F,
+) -> Option<WeatherBatch>
+where
+    F: Fn(f32, f32, WeatherProbeBand) -> Option<f32>,
+{
     let opacity = weather_opacity(state);
 
     if opacity <= 0.0 || state.fade <= 0.0 {
         return None;
     }
 
-    let (near, far) = weather_depth_range(state);
-    let mut batch = WeatherBatch {
-        positions: Vec::with_capacity(ENGINE_WEATHER_PARTICLE_COUNT * 4),
-        normals: Vec::with_capacity(ENGINE_WEATHER_PARTICLE_COUNT * 4),
-        uvs: Vec::with_capacity(ENGINE_WEATHER_PARTICLE_COUNT * 4),
-        colours: Vec::with_capacity(ENGINE_WEATHER_PARTICLE_COUNT * 4),
-        indices: Vec::with_capacity(ENGINE_WEATHER_PARTICLE_COUNT * 6),
-        uses_snow_texture: !state.is_rain,
-    };
+    let probe = weather_traceline_probe(state);
+    let samples = weather_particle_samples(state, time_seconds);
+    let heights: Vec<f32> = samples.iter().map(|sample| sample.height).collect();
+    let cells = weather_cell_placements(camera, probe, &heights, &terrain_height);
 
-    for index in 0..ENGINE_WEATHER_PARTICLE_COUNT {
-        let input = WeatherParticleInput {
+    if cells.is_empty() {
+        return None;
+    }
+
+    let mut slab_counts = WeatherSlabCounts::default();
+
+    for cell in &cells {
+        slab_counts.record(cell.slab);
+    }
+
+    let mut batch = empty_weather_batch(state, probe, cells, slab_counts);
+
+    for sample in samples {
+        let context = WeatherLocalParticle {
             state,
             camera,
-            near,
-            far,
-            time_seconds,
+            center: Vec3::new(sample.lateral_x, sample.height, sample.lateral_z),
             opacity,
-            index,
         };
 
         if state.is_rain {
-            push_rain_particle(&mut batch, &input);
+            push_rain_particle(&mut batch, &context);
         } else {
-            push_snow_particle(&mut batch, &input);
+            push_snow_particle(&mut batch, &context);
         }
     }
 
     Some(batch)
 }
 
-/// Shared per-particle inputs for one weather geometry batch.
-struct WeatherParticleInput<'a> {
+/// Creates an empty local weather batch with preallocated cell mesh buffers.
+fn empty_weather_batch(
+    state: &WeatherState,
+    probe: WeatherProbeBand,
+    cells: Vec<WeatherCellPlacement>,
+    slab_counts: WeatherSlabCounts,
+) -> WeatherBatch {
+    WeatherBatch {
+        positions: Vec::with_capacity(ENGINE_WEATHER_PARTICLE_COUNT * 4),
+        normals: Vec::with_capacity(ENGINE_WEATHER_PARTICLE_COUNT * 4),
+        uvs: Vec::with_capacity(ENGINE_WEATHER_PARTICLE_COUNT * 4),
+        colours: Vec::with_capacity(ENGINE_WEATHER_PARTICLE_COUNT * 4),
+        indices: Vec::with_capacity(ENGINE_WEATHER_PARTICLE_COUNT * 6),
+        uses_snow_texture: !state.is_rain,
+        probe,
+        cells,
+        slab_counts,
+    }
+}
+
+/// One deterministic particle offset inside a weather grid cell.
+struct WeatherParticleSample {
+    /// Local horizontal X offset in metres.
+    lateral_x: f32,
+
+    /// Local height above the slab base in metres.
+    height: f32,
+
+    /// Local horizontal Z offset in metres.
+    lateral_z: f32,
+}
+
+/// Generates deterministic particles sorted from highest to lowest local height.
+fn weather_particle_samples(state: &WeatherState, time_seconds: f64) -> Vec<WeatherParticleSample> {
+    let mut samples: Vec<WeatherParticleSample> = (0..ENGINE_WEATHER_PARTICLE_COUNT)
+        .map(|index| weather_particle_sample(state, time_seconds, index))
+        .collect();
+
+    samples.sort_by(|left, right| {
+        right
+            .height
+            .partial_cmp(&left.height)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+
+    samples
+}
+
+/// Computes one deterministic particle location inside one weather grid cell.
+fn weather_particle_sample(
+    state: &WeatherState,
+    time_seconds: f64,
+    index: usize,
+) -> WeatherParticleSample {
+    let time = time_seconds.max(0.0) as f32;
+    let speed = if state.is_rain {
+        ENGINE_RAIN_FALL_SPEED
+    } else {
+        ENGINE_SNOW_FALL_SPEED
+    };
+    let height = (hash_unit(state.task_id, index, 0) * SLAB_SPAN_METRES - time * speed)
+        .rem_euclid(SLAB_SPAN_METRES);
+    let half_cell = CELL_PITCH_METRES * 0.5;
+    let mut lateral_x = (hash_unit(state.task_id, index, 1) * 2.0 - 1.0) * half_cell;
+    let mut lateral_z = (hash_unit(state.task_id, index, 2) * 2.0 - 1.0) * half_cell;
+
+    if !state.is_rain {
+        let drift_x = (hash_unit(state.task_id, index, 3) * 2.0 - 1.0) * ENGINE_SNOW_DRIFT_SPEED;
+        let drift_z = (hash_unit(state.task_id, index, 4) * 2.0 - 1.0) * ENGINE_SNOW_DRIFT_SPEED;
+
+        lateral_x = wrap_cell(lateral_x + time * drift_x, half_cell);
+        lateral_z = wrap_cell(lateral_z + time * drift_z, half_cell);
+    }
+
+    WeatherParticleSample {
+        lateral_x,
+        height,
+        lateral_z,
+    }
+}
+
+/// Wraps a local horizontal offset into the centered cell interval.
+fn wrap_cell(value: f32, half_cell: f32) -> f32 {
+    let span = (half_cell * 2.0).max(f32::EPSILON);
+
+    (value + half_cell).rem_euclid(span) - half_cell
+}
+
+/// Shared local particle inputs used by rain and snow quad builders.
+struct WeatherLocalParticle<'a> {
     /// Owning weather state.
     state: &'a WeatherState,
 
     /// Active camera basis.
     camera: &'a WeatherCamera,
 
-    /// Authored near depth in metres.
-    near: f32,
+    /// Particle centre in local cell metres.
+    center: Vec3,
 
-    /// Authored far depth in metres.
-    far: f32,
-
-    /// Elapsed wall time in seconds.
-    time_seconds: f64,
-
-    /// Authored alpha multiplied by active fade.
+    /// Effective authored alpha multiplied by fade.
     opacity: f32,
-
-    /// Deterministic particle index.
-    index: usize,
 }
 
-/// Appends one camera-facing rain line quad.
-fn push_rain_particle(batch: &mut WeatherBatch, input: &WeatherParticleInput<'_>) {
-    let (center, normal) = particle_center(input, ENGINE_RAIN_FALL_SPEED, 0);
-    let half_length = ENGINE_RAIN_LINE_LENGTH * 0.5;
+/// Appends one vertical rain line quad with fade-scaled length.
+fn push_rain_particle(batch: &mut WeatherBatch, particle: &WeatherLocalParticle<'_>) {
+    let fade = particle.state.fade.clamp(0.0, 1.0);
+    let line_length = ENGINE_RAIN_LINE_LENGTH * fade;
     let half_width = ENGINE_RAIN_LINE_WIDTH * 0.5;
-    let top = center + input.camera.up * half_length;
-    let bottom = center - input.camera.up * half_length;
-    let left = input.camera.right * half_width;
-    let positions = [top - left, top + left, bottom + left, bottom - left];
+    let right = particle.camera.right * half_width;
+    let top = particle.center + Vec3::Y * line_length;
+    let bottom = particle.center;
+    let positions = [top - right, top + right, bottom + right, bottom - right];
     let colours = [
         weather_colour(0.0),
         weather_colour(0.0),
-        weather_colour(input.opacity),
-        weather_colour(input.opacity),
+        weather_colour(particle.opacity),
+        weather_colour(particle.opacity),
     ];
 
-    append_quad(batch, positions, normal, colours);
+    append_quad(batch, positions, -particle.camera.forward, colours);
 }
 
-/// Appends one snow card quad sampling the authored `snow.tex` texture.
-fn push_snow_particle(batch: &mut WeatherBatch, input: &WeatherParticleInput<'_>) {
-    let (center, normal) = particle_center(input, ENGINE_SNOW_DRIFT_SPEED, 3);
-    let fade_scale = ENGINE_SNOW_MIN_FADE_SCALE
-        + (1.0 - ENGINE_SNOW_MIN_FADE_SCALE) * input.state.fade.clamp(0.0, 1.0);
-    let size = ENGINE_SNOW_QUAD_SIZE * fade_scale;
-    let right = input.camera.right * size;
-    let up = input.camera.up * size;
+/// Appends one fade-scaled camera-facing snow card quad.
+fn push_snow_particle(batch: &mut WeatherBatch, particle: &WeatherLocalParticle<'_>) {
+    let fade = particle.state.fade.clamp(0.0, 1.0);
+    let half_size = ENGINE_SNOW_QUAD_HALF_SIZE * fade;
+    let right = particle.camera.right * half_size;
+    let up = particle.camera.up * half_size;
+    let center = particle.center;
     let positions = [
         center - right - up,
         center + right - up,
         center + right + up,
         center - right + up,
     ];
-    let colour = weather_colour(input.opacity);
+    let colour = weather_colour(particle.opacity);
 
-    append_quad(batch, positions, normal, [colour; 4]);
+    append_quad(batch, positions, -particle.camera.forward, [colour; 4]);
 }
 
 /// Builds one white weather vertex colour with the supplied alpha.
@@ -263,59 +411,17 @@ fn weather_colour(alpha: f32) -> Vec4 {
     colour
 }
 
-/// Samples one deterministic camera-relative particle centre and facing normal.
-fn particle_center(input: &WeatherParticleInput<'_>, speed: f32, channel: u64) -> (Vec3, Vec3) {
-    let state = input.state;
-    let depth = particle_depth(
-        state,
-        input.near,
-        input.far,
-        input.time_seconds,
-        speed,
-        input.index,
-        channel,
-    );
-    let lateral = hash_unit(state.task_id, input.index, channel + 1) * 2.0 - 1.0;
-    let vertical = hash_unit(state.task_id, input.index, channel + 2) * 2.0 - 1.0;
-    let center = input.camera.world_point(depth, lateral, vertical);
-
-    (center, -input.camera.forward)
-}
-
 /// Appends one quad with shared UVs, normals and triangle indices.
 fn append_quad(batch: &mut WeatherBatch, positions: [Vec3; 4], normal: Vec3, colours: [Vec4; 4]) {
     let base = batch.positions.len() as u32;
 
     batch.positions.extend(positions);
     batch.normals.extend([normal; 4]);
-    batch.uvs.extend([
-        Vec2::new(0.0, 0.0),
-        Vec2::new(1.0, 0.0),
-        Vec2::new(1.0, 1.0),
-        Vec2::new(0.0, 1.0),
-    ]);
+    batch.uvs.extend(quad_uvs());
     batch.colours.extend(colours);
     batch
         .indices
         .extend([base, base + 1, base + 2, base, base + 2, base + 3]);
-}
-
-/// Computes one wrapped particle depth inside the authored traceline range.
-fn particle_depth(
-    state: &WeatherState,
-    near: f32,
-    far: f32,
-    time_seconds: f64,
-    speed: f32,
-    index: usize,
-    channel: u64,
-) -> f32 {
-    let span = (far - near).max(ENGINE_WEATHER_MIN_DEPTH_SPAN);
-    let initial = hash_unit(state.task_id, index, channel) * span;
-    let elapsed = (time_seconds.max(0.0) as f32 * speed).rem_euclid(span);
-    let depth = (initial - elapsed).rem_euclid(span);
-
-    near + depth
 }
 
 /// Returns a deterministic unit value for one weather particle hash channel.

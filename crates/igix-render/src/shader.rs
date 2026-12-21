@@ -22,3 +22,6 @@ pub(crate) const SKY_DOME_SHADER: &str = "embedded://igix_render/shaders/sky_dom
 
 /// Full-screen projected scrolling cloud layer shader.
 pub(crate) const CLOUD_SHADER: &str = "embedded://igix_render/shaders/cloud.wgsl";
+
+/// Unlit textured effect card, decal, tracer and weather shader.
+pub(crate) const EFFECT_SHADER: &str = "embedded://igix_render/shaders/effect.wesl";

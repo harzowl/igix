@@ -46,6 +46,7 @@ pub use camera::{
 pub use dynamic::CharacterAnimationSelection;
 pub use effect_art::{EffectArtHandles, EffectDecalHandle, EffectSpriteHandles};
 pub use igix_world::EffectSpriteFrameScene;
+pub use material::{EffectBlendMode, EffectMaterial, EffectTint, EffectUvRect};
 pub use object_override::{DynamicObjectOverrides, ObjectPlacementOverride};
 pub use plugin::StaticRenderPlugin;
 pub use scene::{HudIconImage, HudSpriteImages, RenderSceneData, RenderStats};
