@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use igix_mission::StaticModelKind;
 
-use crate::coords::{mission_origin_engine, object_to_local};
+use crate::coords::{MissionOriginExt, ObjectPositionExt};
 use crate::flow::AreaHuman;
 use crate::systems::AiAgentState;
 
@@ -38,7 +38,7 @@ fn area_humans(session: &GameplaySession) -> Vec<AreaHuman> {
 
     let agents_by_raw = agent_raw_indices(session);
     let mut matched = Vec::new();
-    let origin = mission_origin_engine(&session.mission);
+    let origin = session.mission.mission_origin_engine();
 
     append_static_humans(session, &agents_by_raw, origin, &mut matched, &mut humans);
     append_unmatched_agents(session, &matched, &mut humans);
@@ -74,7 +74,7 @@ fn append_static_humans(
         };
         let Some(&agent_index) = agents_by_raw.get(&record.header.raw_task_index) else {
             humans.push(AreaHuman {
-                position: object_to_local(record.position, origin),
+                position: record.position.object_to_local(origin),
                 team: rig.team,
             });
             continue;
@@ -117,7 +117,7 @@ fn append_unmatched_agents(
 
 /// Collects loaded vehicle placement positions in render-local coordinates.
 fn area_vehicles(session: &GameplaySession) -> Vec<crate::player::WorldVector> {
-    let origin = mission_origin_engine(&session.mission);
+    let origin = session.mission.mission_origin_engine();
 
     session
         .mission
@@ -129,6 +129,6 @@ fn area_vehicles(session: &GameplaySession) -> Vec<crate::player::WorldVector> {
                 StaticModelKind::Car | StaticModelKind::Heli | StaticModelKind::Plane
             )
         })
-        .map(|record| object_to_local(record.position, origin))
+        .map(|record| record.position.object_to_local(origin))
         .collect()
 }

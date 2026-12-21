@@ -137,13 +137,11 @@ fn view_model_meshes(
     let bone = tables
         .animation_sets
         .get(&HUMAN_VIEW_SKELETON_ID)
-        .and_then(|set| {
-            super::skin::pose_bone_transform(set, clip_id, 0.0, HUMAN_VIEW_WEAPON_BONE)
-        })?;
+        .and_then(|set| set.pose_bone_transform(clip_id, 0.0, HUMAN_VIEW_WEAPON_BONE))?;
     let hand = tables.load.models.get(hand_index)?.clone();
     let mut weapon_mesh = tables.load.models.get(weapon_index)?.clone();
 
-    crate::viewmodel::attach_to_bone(&mut weapon_mesh, bone);
+    weapon_mesh.attach_to_bone(bone);
 
     Some(ViewModelMeshes {
         hand,

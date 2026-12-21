@@ -6,12 +6,11 @@ use igix_core::RawPosition;
 use igix_mission::{MissionData, TaskTree, TaskType, ordered_spline_waypoints};
 
 use super::types::{CutsceneFilterColor, CutsceneFilterMode};
-use crate::coords::object_position_raw;
+use crate::coords::ObjectPositionExt;
 use crate::error::{GameplayError, GameplayErrorKind};
 use crate::mission::{GameplayFieldValue, GameplayTaskRecord};
 
 use super::objects::init::{field_bool, field_float, field_int, field_position, field_text};
-use super::objects::missing_field;
 use super::objects::spline::SplinePath;
 
 /// Upper bound for relative timeline Euler angle normalization.
@@ -91,30 +90,41 @@ pub(super) struct CutsceneTimeline {
     pub(super) viewport_fade_out_seconds: f64,
 }
 
-/// Reads one required finite real field from an `EditCamera` task.
-fn required_float(record: &GameplayTaskRecord, field: &str) -> Result<f64, GameplayError> {
-    let value =
-        field_float(record, field).ok_or_else(|| missing_field(record, "EditCamera", field))?;
+/// Reads one required finite real field for a cutscene task family.
+fn required_finite_float(
+    record: &GameplayTaskRecord,
+    field: &str,
+    task_type: &str,
+) -> Result<f64, GameplayError> {
+    let value = field_float(record, field)
+        .ok_or_else(|| GameplayError::missing_field(record, task_type, field))?;
 
     if !value.is_finite() {
         return Err(GameplayError::without_offset(
             GameplayErrorKind::InvalidValue,
             &record.header.script_name,
-            format!("EditCamera task has a non-finite {field} field"),
+            format!("{task_type} task has a non-finite {field} field"),
         ));
     }
 
     Ok(f64::from(value))
 }
 
+/// Reads one required finite real field from an `EditCamera` task.
+fn required_float(record: &GameplayTaskRecord, field: &str) -> Result<f64, GameplayError> {
+    required_finite_float(record, field, "EditCamera")
+}
+
 /// Reads one required integer field from an `EditCamera` task.
 fn required_int(record: &GameplayTaskRecord, field: &str) -> Result<i32, GameplayError> {
-    field_int(record, field).ok_or_else(|| missing_field(record, "EditCamera", field))
+    field_int(record, field)
+        .ok_or_else(|| GameplayError::missing_field(record, "EditCamera", field))
 }
 
 /// Reads one required boolean field from an `EditCamera` task.
 fn required_bool(record: &GameplayTaskRecord, field: &str) -> Result<bool, GameplayError> {
-    field_bool(record, field).ok_or_else(|| missing_field(record, "EditCamera", field))
+    field_bool(record, field)
+        .ok_or_else(|| GameplayError::missing_field(record, "EditCamera", field))
 }
 
 /// One parsed `EditCamera` filter mode and clamped RGB tint.
@@ -130,7 +140,7 @@ struct CameraFilter {
 /// Reads one required authored `EditCamera` filter mode and RGB tint.
 fn parse_camera_filter(record: &GameplayTaskRecord) -> Result<CameraFilter, GameplayError> {
     let token = field_text(record, "FILTER")
-        .ok_or_else(|| missing_field(record, "EditCamera", "FILTER"))?;
+        .ok_or_else(|| GameplayError::missing_field(record, "EditCamera", "FILTER"))?;
     let mode = CutsceneFilterMode::from_token(&token).ok_or_else(|| {
         GameplayError::without_offset(
             GameplayErrorKind::InvalidValue,
@@ -144,7 +154,13 @@ fn parse_camera_filter(record: &GameplayTaskRecord) -> Result<CameraFilter, Game
             green: f64::from(value.green.clamp(0.0, 1.0)),
             blue: f64::from(value.blue.clamp(0.0, 1.0)),
         },
-        _ => return Err(missing_field(record, "EditCamera", "Filter color")),
+        _ => {
+            return Err(GameplayError::missing_field(
+                record,
+                "EditCamera",
+                "Filter color",
+            ));
+        }
     };
 
     Ok(CameraFilter { mode, color })
@@ -156,7 +172,7 @@ fn parse_edit_camera(
     start_time: f64,
 ) -> Result<EditCameraKeyframe, GameplayError> {
     let position = field_position(record, "Position")
-        .ok_or_else(|| missing_field(record, "EditCamera", "Position"))?;
+        .ok_or_else(|| GameplayError::missing_field(record, "EditCamera", "Position"))?;
     let alpha = required_float(record, "Alpha")?;
     let beta = required_float(record, "Beta")?;
     let gamma = required_float(record, "Gamma")?;
@@ -186,7 +202,7 @@ fn parse_edit_camera(
     let camera_shake = required_float(record, "Camera shake")?.max(0.0);
 
     Ok(EditCameraKeyframe {
-        position: object_position_raw(position),
+        position: position.object_position_raw(),
         alpha,
         beta,
         gamma,
@@ -263,75 +279,66 @@ fn normalize_camera_angles(cameras: &mut [EditCameraKeyframe]) {
 
 /// Reads one required finite real field from a `CutScene` task.
 fn required_cutscene_float(record: &GameplayTaskRecord, field: &str) -> Result<f64, GameplayError> {
-    let value =
-        field_float(record, field).ok_or_else(|| missing_field(record, "CutScene", field))?;
-
-    if !value.is_finite() {
-        return Err(GameplayError::without_offset(
-            GameplayErrorKind::InvalidValue,
-            &record.header.script_name,
-            format!("CutScene task has a non-finite {field} field"),
-        ));
-    }
-
-    Ok(f64::from(value))
+    required_finite_float(record, field, "CutScene")
 }
 
-/// Builds one cutscene timeline from its authored child `EditCamera` tasks.
-pub(super) fn build_cutscene_timeline(
-    by_raw: &HashMap<usize, &GameplayTaskRecord>,
-    tree: &TaskTree,
-    record: &GameplayTaskRecord,
-) -> Result<Option<CutsceneTimeline>, GameplayError> {
-    let time_scale = field_float(record, "Time scale")
-        .ok_or_else(|| missing_field(record, "CutScene", "Time scale"))?;
+impl CutsceneTimeline {
+    /// Builds one cutscene timeline from its authored child `EditCamera` tasks.
+    pub(super) fn build(
+        by_raw: &HashMap<usize, &GameplayTaskRecord>,
+        tree: &TaskTree,
+        record: &GameplayTaskRecord,
+    ) -> Result<Option<Self>, GameplayError> {
+        let time_scale = field_float(record, "Time scale")
+            .ok_or_else(|| GameplayError::missing_field(record, "CutScene", "Time scale"))?;
 
-    if !time_scale.is_finite() {
-        return Err(GameplayError::without_offset(
-            GameplayErrorKind::InvalidValue,
-            &record.header.script_name,
-            "CutScene task has a non-finite Time scale field",
-        ));
+        if !time_scale.is_finite() {
+            return Err(GameplayError::without_offset(
+                GameplayErrorKind::InvalidValue,
+                &record.header.script_name,
+                "CutScene task has a non-finite Time scale field",
+            ));
+        }
+
+        let viewport_height_factor =
+            required_cutscene_float(record, "Viewport height factor")?.clamp(0.0, 1.0);
+        let viewport_fade_in_seconds =
+            required_cutscene_float(record, "Viewport height factor fade in time")?.max(0.0);
+        let viewport_fade_out_seconds =
+            required_cutscene_float(record, "Viewport height factor fade out time")?.max(0.0);
+
+        let mut cameras = Vec::new();
+        let mut cursor = 0.0;
+
+        collect_camera_keyframes(
+            tree,
+            by_raw,
+            record.header.raw_task_index,
+            &mut cursor,
+            f64::from(time_scale.max(0.0)),
+            &mut cameras,
+        )?;
+
+        if cameras.is_empty() {
+            return Ok(None);
+        }
+
+        normalize_camera_angles(&mut cameras);
+
+        Ok(Some(Self {
+            cameras,
+            duration: cursor,
+            viewport_height_factor,
+            viewport_fade_in_seconds,
+            viewport_fade_out_seconds,
+        }))
     }
-
-    let viewport_height_factor =
-        required_cutscene_float(record, "Viewport height factor")?.clamp(0.0, 1.0);
-    let viewport_fade_in_seconds =
-        required_cutscene_float(record, "Viewport height factor fade in time")?.max(0.0);
-    let viewport_fade_out_seconds =
-        required_cutscene_float(record, "Viewport height factor fade out time")?.max(0.0);
-
-    let mut cameras = Vec::new();
-    let mut cursor = 0.0;
-
-    collect_camera_keyframes(
-        tree,
-        by_raw,
-        record.header.raw_task_index,
-        &mut cursor,
-        f64::from(time_scale.max(0.0)),
-        &mut cameras,
-    )?;
-
-    if cameras.is_empty() {
-        return Ok(None);
-    }
-
-    normalize_camera_angles(&mut cameras);
-
-    Ok(Some(CutsceneTimeline {
-        cameras,
-        duration: cursor,
-        viewport_height_factor,
-        viewport_fade_in_seconds,
-        viewport_fade_out_seconds,
-    }))
 }
 
 /// Reads the required authored cutscene start offset in seconds.
 pub(super) fn cutscene_start_seconds(record: &GameplayTaskRecord) -> Result<f64, GameplayError> {
     let value = field_float(record, "Start time (seconds)")
-        .ok_or_else(|| missing_field(record, "CutScene", "Start time (seconds)"))?;
+        .ok_or_else(|| GameplayError::missing_field(record, "CutScene", "Start time (seconds)"))?;
 
     if !value.is_finite() {
         return Err(GameplayError::without_offset(
@@ -410,7 +417,7 @@ fn build_rail_path(mission: &MissionData, tree: &TaskTree, task_id: i32) -> Opti
 fn task_record_position(record: &GameplayTaskRecord) -> Option<RawPosition> {
     for name in ["Position", "Position start", "Holder Position"] {
         if let Some(position) = field_position(record, name) {
-            return Some(object_position_raw(position));
+            return Some(position.object_position_raw());
         }
     }
 

@@ -81,35 +81,39 @@ pub struct SplineSegmentChord {
     pub chord_length: f64,
 }
 
-/// Converts one authored object position into a raw spline point.
-#[must_use]
-pub fn object_position_point(position: ObjectPosition) -> SplinePoint {
-    let x = f64::from(position.x);
-    let y = f64::from(position.y);
-    let z = f64::from(position.z);
+impl SplinePoint {
+    /// Converts one authored object position into a raw spline point.
+    #[must_use]
+    pub fn from_position(position: ObjectPosition) -> Self {
+        let x = f64::from(position.x);
+        let y = f64::from(position.y);
+        let z = f64::from(position.z);
 
-    SplinePoint { x, y, z }
+        Self { x, y, z }
+    }
 }
 
-/// Resolves two waypoint positions into endpoints, chord vector and chord length.
-#[must_use]
-pub fn spline_segment_chord(
-    previous: &SplineObjWaypointRecord,
-    current: &SplineObjWaypointRecord,
-) -> SplineSegmentChord {
-    let start = object_position_point(previous.position);
-    let end = object_position_point(current.position);
-    let chord = SplineChord {
-        x: end.x - start.x,
-        y: end.y - start.y,
-        z: end.z - start.z,
-    };
-    let chord_length = (chord.x * chord.x + chord.y * chord.y + chord.z * chord.z).sqrt();
+impl SplineSegmentChord {
+    /// Resolves two waypoint positions into endpoints, chord vector and chord length.
+    #[must_use]
+    pub fn from_waypoints(
+        previous: &SplineObjWaypointRecord,
+        current: &SplineObjWaypointRecord,
+    ) -> Self {
+        let start = SplinePoint::from_position(previous.position);
+        let end = SplinePoint::from_position(current.position);
+        let chord = SplineChord {
+            x: end.x - start.x,
+            y: end.y - start.y,
+            z: end.z - start.z,
+        };
+        let chord_length = (chord.x * chord.x + chord.y * chord.y + chord.z * chord.z).sqrt();
 
-    SplineSegmentChord {
-        start,
-        end,
-        chord,
-        chord_length,
+        Self {
+            start,
+            end,
+            chord,
+            chord_length,
+        }
     }
 }

@@ -4,17 +4,12 @@ use bevy::math::{Vec2, Vec3, Vec4};
 use bevy::prelude::{Projection, Transform};
 use igix_gameplay::flow::WeatherState;
 
+use super::WeatherOpacity;
 use super::terrain::{
     CELL_PITCH_METRES, SLAB_SPAN_METRES, WeatherCellPlacement, WeatherProbeBand, WeatherSlabCounts,
-    weather_cell_placements,
 };
-
-pub(crate) use super::terrain::weather_traceline_probe;
-
-#[cfg(test)]
-pub(crate) use super::terrain::weather_traceline_probe_raw;
 use crate::effect_hash::mix64;
-use crate::effect_mesh::quad_uvs;
+use crate::effect_mesh::QuadUvCorners;
 
 /// Raw engine units in one render-local metre.
 use super::terrain::RAW_UNITS_PER_METRE;
@@ -205,73 +200,69 @@ pub(crate) struct WeatherBatch {
     pub(crate) slab_counts: WeatherSlabCounts,
 }
 
-/// Returns the effective weather opacity from authored alpha and active fade.
-#[must_use]
-pub(crate) fn weather_opacity(state: &WeatherState) -> f32 {
-    (state.rain_alpha.clamp(0.0, 1.0) * state.fade.clamp(0.0, 1.0)).clamp(0.0, 1.0)
-}
-
-/// Builds one local weather mesh and terrain-clipped cell grid using flat ground.
-#[cfg(test)]
-#[must_use]
-pub(crate) fn build_weather_batch(
-    state: &WeatherState,
-    camera: &WeatherCamera,
-    time_seconds: f64,
-) -> Option<WeatherBatch> {
-    build_weather_batch_with_terrain(state, camera, time_seconds, |_, _, _| Some(0.0))
-}
-
-/// Builds one weather mesh using an optional per-corner collision height probe.
-#[must_use]
-pub(crate) fn build_weather_batch_with_terrain<F>(
-    state: &WeatherState,
-    camera: &WeatherCamera,
-    time_seconds: f64,
-    terrain_height: F,
-) -> Option<WeatherBatch>
-where
-    F: Fn(f32, f32, WeatherProbeBand) -> Option<f32>,
-{
-    let opacity = weather_opacity(state);
-
-    if opacity <= 0.0 || state.fade <= 0.0 {
-        return None;
+impl WeatherBatch {
+    /// Builds one local weather mesh and terrain-clipped cell grid using flat ground.
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn flat(
+        state: &WeatherState,
+        camera: &WeatherCamera,
+        time_seconds: f64,
+    ) -> Option<Self> {
+        Self::with_terrain(state, camera, time_seconds, |_, _, _| Some(0.0))
     }
 
-    let probe = weather_traceline_probe(state);
-    let samples = weather_particle_samples(state, time_seconds);
-    let heights: Vec<f32> = samples.iter().map(|sample| sample.height).collect();
-    let cells = weather_cell_placements(camera, probe, &heights, &terrain_height);
+    /// Builds one weather mesh using an optional per-corner collision height probe.
+    #[must_use]
+    pub(crate) fn with_terrain<F>(
+        state: &WeatherState,
+        camera: &WeatherCamera,
+        time_seconds: f64,
+        terrain_height: F,
+    ) -> Option<Self>
+    where
+        F: Fn(f32, f32, WeatherProbeBand) -> Option<f32>,
+    {
+        let opacity = state.weather_opacity();
 
-    if cells.is_empty() {
-        return None;
-    }
-
-    let mut slab_counts = WeatherSlabCounts::default();
-
-    for cell in &cells {
-        slab_counts.record(cell.slab);
-    }
-
-    let mut batch = empty_weather_batch(state, probe, cells, slab_counts);
-
-    for sample in samples {
-        let context = WeatherLocalParticle {
-            state,
-            camera,
-            center: Vec3::new(sample.lateral_x, sample.height, sample.lateral_z),
-            opacity,
-        };
-
-        if state.is_rain {
-            push_rain_particle(&mut batch, &context);
-        } else {
-            push_snow_particle(&mut batch, &context);
+        if opacity <= 0.0 || state.fade <= 0.0 {
+            return None;
         }
-    }
 
-    Some(batch)
+        let probe = WeatherProbeBand::from_state(state);
+        let samples = weather_particle_samples(state, time_seconds);
+        let heights: Vec<f32> = samples.iter().map(|sample| sample.height).collect();
+        let cells = camera.cell_placements(probe, &heights, &terrain_height);
+
+        if cells.is_empty() {
+            return None;
+        }
+
+        let mut slab_counts = WeatherSlabCounts::default();
+
+        for cell in &cells {
+            slab_counts.record(cell.slab);
+        }
+
+        let mut batch = empty_weather_batch(state, probe, cells, slab_counts);
+
+        for sample in samples {
+            let context = WeatherLocalParticle {
+                state,
+                camera,
+                center: Vec3::new(sample.lateral_x, sample.height, sample.lateral_z),
+                opacity,
+            };
+
+            if state.is_rain {
+                push_rain_particle(&mut batch, &context);
+            } else {
+                push_snow_particle(&mut batch, &context);
+            }
+        }
+
+        Some(batch)
+    }
 }
 
 /// Creates an empty local weather batch with preallocated cell mesh buffers.
@@ -456,7 +447,7 @@ fn weather_quad_vertex(position: Vec3, colour: Vec4) -> WeatherQuadVertex {
 /// Appends one quad with shared UVs, normals and triangle indices.
 fn append_quad(batch: &mut WeatherBatch, normal: Vec3, quad: WeatherQuad) {
     let base = batch.positions.len() as u32;
-    let uv = quad_uvs();
+    let uv = QuadUvCorners::standard();
 
     batch.positions.extend([
         quad.min_u_min_v.position,

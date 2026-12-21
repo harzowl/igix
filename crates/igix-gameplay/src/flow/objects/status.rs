@@ -9,7 +9,7 @@ use crate::flow::state::FlowTask;
 use crate::mission::GameplayTaskRecord;
 
 use super::super::runtime::MissionFlowRuntime;
-use super::init::{field_bool, field_expression, field_float, field_text, missing_field};
+use super::init::{field_bool, field_expression, field_float, field_text};
 use super::state::ObjectBehavior;
 
 /// Reference tick rate converting authored message duration seconds to ticks.
@@ -50,23 +50,24 @@ impl StatusMessageState {
     /// Reads loaded presentation fields from one projected `StatusMessage` record.
     pub(in crate::flow) fn from_record(record: &GameplayTaskRecord) -> Result<Self, GameplayError> {
         let text_key = field_expression(record, "Text")
-            .ok_or_else(|| missing_field(record, "StatusMessage", "Text"))?
+            .ok_or_else(|| GameplayError::missing_field(record, "StatusMessage", "Text"))?
             .trim()
             .to_owned();
         let resolved_chars = format!("RM: {text_key}").chars().count();
         let duration_seconds = f64::from(
             field_float(record, "Duration")
-                .ok_or_else(|| missing_field(record, "StatusMessage", "Duration"))?
+                .ok_or_else(|| GameplayError::missing_field(record, "StatusMessage", "Duration"))?
                 .max(0.0),
         );
         let sprite = field_text(record, "Sprite")
-            .ok_or_else(|| missing_field(record, "StatusMessage", "Sprite"))?;
+            .ok_or_else(|| GameplayError::missing_field(record, "StatusMessage", "Sprite"))?;
         let sound = field_text(record, "Sound")
-            .ok_or_else(|| missing_field(record, "StatusMessage", "Sound"))?;
+            .ok_or_else(|| GameplayError::missing_field(record, "StatusMessage", "Sound"))?;
         let send_once = field_bool(record, "Is send once")
-            .ok_or_else(|| missing_field(record, "StatusMessage", "Is send once"))?;
-        let cutscene_message = field_bool(record, "Cutscene message")
-            .ok_or_else(|| missing_field(record, "StatusMessage", "Cutscene message"))?;
+            .ok_or_else(|| GameplayError::missing_field(record, "StatusMessage", "Is send once"))?;
+        let cutscene_message = field_bool(record, "Cutscene message").ok_or_else(|| {
+            GameplayError::missing_field(record, "StatusMessage", "Cutscene message")
+        })?;
 
         Ok(Self {
             text_key,

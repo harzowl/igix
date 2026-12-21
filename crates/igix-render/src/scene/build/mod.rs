@@ -8,11 +8,11 @@ mod sky;
 mod terrain;
 mod viewmodel;
 
-pub(crate) use terrain::build_terrain_groups;
+pub(crate) use terrain::TerrainBuildResult;
 
 use igix_world::WorldScene;
 
-use crate::camera::{CameraSnapshot, spawn_camera_transform};
+use crate::camera::{CameraSnapshot, PlayerSpawnCameraExt};
 use crate::image::{texture_to_image, texture_to_image_with_max_mip_levels};
 use crate::material::{ModelLighting, TerrainFog};
 use crate::scene::RenderSceneData;
@@ -22,57 +22,59 @@ use crate::scene::stats::RenderStats;
 
 use images::TextureTable;
 
-/// Builds all CPU assets, draw plans and structural stats for one world.
-pub(crate) fn build_scene(world: &WorldScene) -> RenderSceneData {
-    let textures = TextureTable::build(world);
-    let spawn_transform = spawn_camera_transform(&world.spawn);
-    let spawn_camera = CameraSnapshot::from_transform(&spawn_transform, 1.0);
-    let model_lighting = ModelLighting::from_world(world);
-    let terrain_fog = TerrainFog::from_world(world);
-    let models = models::build_models(world, &textures);
-    let terrain = terrain::build_terrain(world, &textures);
-    let sky = sky::build_sky(world, &textures);
-    let stats = build_stats(world, &textures, &models, &terrain, &sky);
-    let terrain_runtime = build_terrain_runtime(world, &textures);
-    let hud_sprites = build_hud_sprites(world);
-    let cursor_image = world
-        .cursor
-        .sprite
-        .as_ref()
-        .map(|texture| texture_to_image_with_max_mip_levels(texture, 1));
-    let effect_art = textures.effect_art();
-    let plan = ScenePlan {
-        model_batches: models.batches,
-        model_atlas_index: textures.model_atlas_index(),
-        object_lightmap_atlas_index: textures.object_lightmap_atlas_index(),
-        terrain_draws: terrain.draws,
-        model_lighting,
-        terrain_fog,
-        sky: sky.plan,
-        dynamic_placements: models.dynamic_placements,
-        presentation_objects: models.presentation_objects,
-        dynamics: world.dynamics.clone(),
-        view_model: models.view_model,
-        effect_art,
-    };
-    let assets = SceneAssets {
-        images: textures.into_images(),
-        model_meshes: models.meshes,
-        terrain_meshes: terrain.meshes,
-        sky_dome_mesh: sky.dome_mesh,
-        cloud_quad_mesh: sky.cloud_quad_mesh,
-    };
+impl RenderSceneData {
+    /// Builds all CPU assets, draw plans and structural stats for one world.
+    pub(crate) fn assemble_scene(world: &WorldScene) -> Self {
+        let textures = TextureTable::build(world);
+        let spawn_transform = world.spawn.camera_transform();
+        let spawn_camera = CameraSnapshot::from_transform(&spawn_transform, 1.0);
+        let model_lighting = ModelLighting::from_world(world);
+        let terrain_fog = TerrainFog::from_world(world);
+        let models = models::ModelBuildResult::build(world, &textures);
+        let terrain = terrain::TerrainBuildResult::build(world, &textures);
+        let sky = sky::SkyBuildResult::build(world, &textures);
+        let stats = build_stats(world, &textures, &models, &terrain, &sky);
+        let terrain_runtime = build_terrain_runtime(world, &textures);
+        let hud_sprites = build_hud_sprites(world);
+        let cursor_image = world
+            .cursor
+            .sprite
+            .as_ref()
+            .map(|texture| texture_to_image_with_max_mip_levels(texture, 1));
+        let effect_art = textures.effect_art();
+        let plan = ScenePlan {
+            model_batches: models.batches,
+            model_atlas_index: textures.model_atlas_index(),
+            object_lightmap_atlas_index: textures.object_lightmap_atlas_index(),
+            terrain_draws: terrain.draws,
+            model_lighting,
+            terrain_fog,
+            sky: sky.plan,
+            dynamic_placements: models.dynamic_placements,
+            presentation_objects: models.presentation_objects,
+            dynamics: world.dynamics.clone(),
+            view_model: models.view_model,
+            effect_art,
+        };
+        let assets = SceneAssets {
+            images: textures.into_images(),
+            model_meshes: models.meshes,
+            terrain_meshes: terrain.meshes,
+            sky_dome_mesh: sky.dome_mesh,
+            cloud_quad_mesh: sky.cloud_quad_mesh,
+        };
 
-    RenderSceneData {
-        stats,
-        clear_colour: world.sky.clear_colour,
-        spawn_transform,
-        spawn_camera,
-        assets: Some(assets),
-        plan,
-        terrain_runtime,
-        hud_sprites,
-        cursor_image,
+        Self {
+            stats,
+            clear_colour: world.sky.clear_colour,
+            spawn_transform,
+            spawn_camera,
+            assets: Some(assets),
+            plan,
+            terrain_runtime,
+            hud_sprites,
+            cursor_image,
+        }
     }
 }
 

@@ -46,6 +46,14 @@ impl Value {
         Self::Int { value }
     }
 
+    /// Converts a boolean condition into an integer zero-or-one runtime value.
+    #[must_use]
+    pub(crate) fn from_flag(value: bool) -> Self {
+        Self::Int {
+            value: i32::from(value),
+        }
+    }
+
     /// Returns the runtime kind label used in diagnostics.
     #[must_use]
     pub fn kind_name(&self) -> &'static str {

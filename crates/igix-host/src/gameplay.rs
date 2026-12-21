@@ -10,7 +10,7 @@ use igix_gameplay::flow::{CutsceneCameraPose, MissionFlowOutcome};
 use igix_gameplay::player::{CameraPose, CollisionWorld, PlayerInput, WorldVector};
 use igix_render::{
     AnimTaskOverrideInput, CameraBasis, DynamicObjectOverrides, DynamicTaskOverrides,
-    DynamicTaskPoses, ObjectPlacementOverride, camera_transform, camera_transform_from_basis,
+    DynamicTaskPoses, ObjectPlacementOverride, RenderPositionExt,
 };
 use igix_world::{SceneDirection, SceneRotation};
 
@@ -140,7 +140,7 @@ impl ViewerGameplay {
             };
             let yaw = forward.x.atan2(forward.z);
             let pitch = forward.y.clamp(-1.0, 1.0).asin();
-            let mut transform = camera_transform_from_basis(position, CameraBasis { forward, up });
+            let mut transform = position.to_bevy_transform_with_basis(CameraBasis { forward, up });
 
             apply_cutscene_shake(&mut transform, &pose, self.session.tick());
 
@@ -164,7 +164,7 @@ impl ViewerGameplay {
         let pitch = (pose.direction.y as f32).clamp(-1.0, 1.0).asin();
 
         RenderCamera {
-            transform: camera_transform(position, yaw, pitch),
+            transform: position.to_bevy_transform(yaw, pitch),
             position,
             yaw,
             pitch,

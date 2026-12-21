@@ -67,53 +67,56 @@ impl PartialOrd for SurfaceBatchKey {
     }
 }
 
-/// Builds every terrain draw mesh group and pass descriptor for one cut.
-pub(crate) fn build_terrain(world: &WorldScene, textures: &TextureTable) -> TerrainBuildResult {
-    build_terrain_groups(
-        &world.terrain.mesh_groups,
-        &world.terrain.pass_states,
-        textures.terrain_base(),
-        textures.lightmap_base(),
-    )
-}
+impl TerrainBuildResult {
+    /// Builds every terrain draw mesh group and pass descriptor for one cut.
+    pub(crate) fn build(world: &WorldScene, textures: &TextureTable) -> Self {
+        Self::from_groups(
+            &world.terrain.mesh_groups,
+            &world.terrain.pass_states,
+            textures.terrain_base(),
+            textures.lightmap_base(),
+        )
+    }
 
-/// Builds batched terrain draw meshes and descriptors from one LOD cut.
-pub(crate) fn build_terrain_groups(
-    groups: &[TerrainMeshGroup],
-    pass_states: &TerrainPassStates,
-    terrain_base: usize,
-    lightmap_base: usize,
-) -> TerrainBuildResult {
-    let mut result = TerrainBuildResult {
-        meshes: Vec::new(),
-        draws: Vec::new(),
-        draw_count: 0,
-        base_count: 0,
-        additive_count: 0,
-        lightmap_count: 0,
-        triangle_count: 0,
-        material_count: 0,
-    };
-    let mut surface_batches: BTreeMap<SurfaceBatchKey, Vec<&TerrainMeshGroup>> = BTreeMap::new();
-    let mut lightmap_batches: BTreeMap<usize, Vec<&TerrainMeshGroup>> = BTreeMap::new();
-    let mut base_materials = BTreeSet::new();
-    let mut additive_materials = BTreeSet::new();
+    /// Builds batched terrain draw meshes and descriptors from one LOD cut.
+    pub(crate) fn from_groups(
+        groups: &[TerrainMeshGroup],
+        pass_states: &TerrainPassStates,
+        terrain_base: usize,
+        lightmap_base: usize,
+    ) -> Self {
+        let mut result = Self {
+            meshes: Vec::new(),
+            draws: Vec::new(),
+            draw_count: 0,
+            base_count: 0,
+            additive_count: 0,
+            lightmap_count: 0,
+            triangle_count: 0,
+            material_count: 0,
+        };
+        let mut surface_batches: BTreeMap<SurfaceBatchKey, Vec<&TerrainMeshGroup>> =
+            BTreeMap::new();
+        let mut lightmap_batches: BTreeMap<usize, Vec<&TerrainMeshGroup>> = BTreeMap::new();
+        let mut base_materials = BTreeSet::new();
+        let mut additive_materials = BTreeSet::new();
 
-    collect_surface_batches(
-        groups,
-        terrain_base,
-        &mut surface_batches,
-        &mut base_materials,
-        &mut additive_materials,
-    );
-    collect_lightmap_batches(groups, lightmap_base, &mut lightmap_batches);
+        collect_surface_batches(
+            groups,
+            terrain_base,
+            &mut surface_batches,
+            &mut base_materials,
+            &mut additive_materials,
+        );
+        collect_lightmap_batches(groups, lightmap_base, &mut lightmap_batches);
 
-    emit_surface_batches(pass_states, &surface_batches, &mut result);
-    emit_lightmap_batches(pass_states, &lightmap_batches, &mut result);
-    result.material_count =
-        base_materials.len() + additive_materials.len() + lightmap_batches.len();
+        emit_surface_batches(pass_states, &surface_batches, &mut result);
+        emit_lightmap_batches(pass_states, &lightmap_batches, &mut result);
+        result.material_count =
+            base_materials.len() + additive_materials.len() + lightmap_batches.len();
 
-    result
+        result
+    }
 }
 
 /// Groups opaque base and additive secondary groups by pass and global texture.

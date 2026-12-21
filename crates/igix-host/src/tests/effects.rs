@@ -13,15 +13,14 @@ use crate::combat_effects::geometry::{
 };
 use crate::combat_effects::{ENGINE_DECAL_SURFACE_OFFSET, ENGINE_TRACER_THICKNESS};
 use crate::effect_policy::{
-    EffectTransparentOrder, camera_view_distance, card_policy, decal_policy, effect_order_key,
-    effect_sort_bias, order_effect_descriptors, tracer_policy, weather_order_key, weather_policy,
-    weather_sort_bias,
+    EffectRenderPolicy, EffectTransparentOrder, camera_view_distance, effect_order_key,
+    effect_sort_bias, order_effect_descriptors, weather_order_key, weather_sort_bias,
 };
 use crate::tests::approx;
-use crate::weather_effects::geometry::{
-    weather_opacity, weather_traceline_probe, weather_traceline_probe_raw,
+use crate::weather_effects::WeatherOpacity;
+use crate::weather_effects::{
+    WeatherBatch, WeatherCamera, WeatherProbeBand, WeatherTracelineProbeRaw, weather_cell_pitch,
 };
-use crate::weather_effects::{WeatherCamera, build_weather_batch, weather_cell_pitch};
 
 /// Builds one sprite frame rectangle normalized on a two-frame atlas.
 fn sample_frame() -> EffectSpriteFrameScene {
@@ -106,12 +105,12 @@ pub(super) fn unique_weather_cells(
 
 #[test]
 fn effect_policies_encode_depth_cull_blend_and_emission_order_rules() {
-    let alpha = card_policy(SmokeFadeMode::Alpha);
-    let additive = card_policy(SmokeFadeMode::Additive);
-    let darkening = card_policy(SmokeFadeMode::Darkening);
-    let decal = decal_policy();
-    let tracer = tracer_policy();
-    let weather = weather_policy();
+    let alpha = EffectRenderPolicy::card(SmokeFadeMode::Alpha);
+    let additive = EffectRenderPolicy::card(SmokeFadeMode::Additive);
+    let darkening = EffectRenderPolicy::card(SmokeFadeMode::Darkening);
+    let decal = EffectRenderPolicy::decal();
+    let tracer = EffectRenderPolicy::tracer();
+    let weather = EffectRenderPolicy::weather();
 
     assert_eq!(alpha.blend_mode, EffectBlendMode::Alpha);
     assert_eq!(additive.blend_mode, EffectBlendMode::Additive);
@@ -203,7 +202,7 @@ fn fallback_material_keeps_authored_tint_and_darkening_policy() {
             blue: 0.05,
         },
         0.55,
-        card_policy(SmokeFadeMode::Darkening),
+        EffectRenderPolicy::card(SmokeFadeMode::Darkening),
     );
     let tint = material.tint();
 
@@ -289,15 +288,15 @@ fn tracer_ribbon_mesh_uses_authored_endpoint_colours_and_alpha() {
 #[test]
 fn weather_probe_uses_traceline_raw_scaling_and_not_particle_depth() {
     let rain = sample_weather(true);
-    let raw = weather_traceline_probe_raw(&rain);
-    let probe = weather_traceline_probe(&rain);
+    let raw = WeatherTracelineProbeRaw::from_state(&rain);
+    let probe = WeatherProbeBand::from_state(&rain);
 
     assert!(approx(raw.start, 50.0 * 4096.0));
     assert!(approx(raw.end, 20.0 * 4096.0));
     assert!(approx(probe.above_camera, 50.0));
     assert!(approx(probe.below_camera, 20.0));
 
-    let batch = build_weather_batch(&rain, &sample_camera(), 0.0).expect("rain batch");
+    let batch = WeatherBatch::flat(&rain, &sample_camera(), 0.0).expect("rain batch");
 
     assert!(approx(batch.probe.above_camera, 50.0));
     assert!(approx(batch.probe.below_camera, 20.0));
@@ -317,9 +316,9 @@ fn weather_geometry_follows_fade_camera_volume_alpha_and_snow_selection() {
     let rain = sample_weather(true);
     let snow = sample_weather(false);
 
-    assert!(approx(weather_opacity(&rain), 0.15625));
+    assert!(approx(rain.weather_opacity(), 0.15625));
 
-    let rain_batch = build_weather_batch(&rain, &camera, 0.0).expect("rain batch");
+    let rain_batch = WeatherBatch::flat(&rain, &camera, 0.0).expect("rain batch");
     let visible_cells = unique_weather_cells(&rain_batch.cells);
 
     assert!(!rain_batch.uses_snow_texture);
@@ -350,7 +349,7 @@ fn weather_geometry_follows_fade_camera_volume_alpha_and_snow_selection() {
         assert!(position.y >= 0.0 && position.y <= 6.5);
     }
 
-    let snow_batch = build_weather_batch(&snow, &camera, 0.0).expect("snow batch");
+    let snow_batch = WeatherBatch::flat(&snow, &camera, 0.0).expect("snow batch");
 
     assert!(snow_batch.uses_snow_texture);
     assert_eq!(snow_batch.cells.len(), rain_batch.cells.len());
@@ -377,8 +376,8 @@ fn weather_geometry_moves_with_time_and_stops_at_zero_fade() {
     state.rain_alpha = 0.5;
     state.fade = 1.0;
 
-    let start = build_weather_batch(&state, &camera, 0.0).expect("start batch");
-    let later = build_weather_batch(&state, &camera, 0.5).expect("later batch");
+    let start = WeatherBatch::flat(&state, &camera, 0.0).expect("start batch");
+    let later = WeatherBatch::flat(&state, &camera, 0.5).expect("later batch");
 
     assert_ne!(start.positions, later.positions);
     assert_eq!(start.cells, later.cells);
@@ -386,7 +385,7 @@ fn weather_geometry_moves_with_time_and_stops_at_zero_fade() {
 
     state.fade = 0.0;
 
-    assert!(build_weather_batch(&state, &camera, 0.0).is_none());
+    assert!(WeatherBatch::flat(&state, &camera, 0.0).is_none());
 }
 
 #[test]

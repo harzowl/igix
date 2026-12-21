@@ -1,6 +1,6 @@
 //! Authored AI configuration table loading tests.
 
-use crate::definitions::{AiConfigProfile, load_ai_configs};
+use crate::definitions::{AiConfigCatalog, AiConfigProfile};
 use crate::tests::fixtures::{
     FixtureArg, ScriptCall, build_script, declaration_args, float, int, task_new_args, text,
     write_root,
@@ -125,7 +125,7 @@ fn assert_profile(profile: &AiConfigProfile) {
 #[test]
 fn ai_config_loader_reads_typed_profiles_from_settings_script() {
     let (_temp, root) = write_root(&[("common/ai/settings.qvm", settings_script(int(30)))]);
-    let catalog = load_ai_configs(&root).expect("load AI configs");
+    let catalog = AiConfigCatalog::load(&root).expect("load AI configs");
 
     assert_eq!(catalog.profiles.len(), 1);
     assert_profile(&catalog.profiles[0]);
@@ -140,12 +140,12 @@ fn ai_config_loader_reads_typed_profiles_from_settings_script() {
 #[test]
 fn ai_config_loader_rejects_invalid_field_types_and_absent_files() {
     let (_temp, root) = write_root(&[("common/ai/settings.qvm", settings_script(text("bad")))]);
-    let error = load_ai_configs(&root).expect_err("invalid max rounds");
+    let error = AiConfigCatalog::load(&root).expect_err("invalid max rounds");
 
     assert_eq!(error.kind(), crate::GameplayErrorKind::InvalidValue);
 
     let (_missing_temp, missing_root) = write_root(&[]);
-    let catalog = load_ai_configs(&missing_root).expect("missing optional settings");
+    let catalog = AiConfigCatalog::load(&missing_root).expect("missing optional settings");
 
     assert!(catalog.profiles.is_empty());
 }

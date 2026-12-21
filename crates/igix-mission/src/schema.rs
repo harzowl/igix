@@ -181,7 +181,7 @@ inventory::collect!(TaskRegistration);
 /// Known task types without a typed record declaration return `None`.
 #[must_use]
 pub fn task_fields(task_type: TaskType) -> Option<&'static [TaskFieldSpec]> {
-    task_registration(task_type).map(|registration| registration.fields())
+    TaskRegistration::for_type(task_type).map(|registration| registration.fields())
 }
 
 /// Returns every distinct field name declared by a registered task schema.
@@ -200,11 +200,13 @@ pub fn task_field_names() -> Vec<&'static str> {
     names
 }
 
-/// Finds the inventory entry registered for one task type, if any.
-pub(crate) fn task_registration(task_type: TaskType) -> Option<&'static TaskRegistration> {
-    inventory::iter::<TaskRegistration>
-        .into_iter()
-        .find(|registration| registration.task_type() == task_type)
+impl TaskRegistration {
+    /// Finds the inventory entry registered for one task type, if any.
+    pub(crate) fn for_type(task_type: TaskType) -> Option<&'static Self> {
+        inventory::iter::<TaskRegistration>
+            .into_iter()
+            .find(|registration| registration.task_type() == task_type)
+    }
 }
 
 impl TaskRegistration {
@@ -255,40 +257,43 @@ pub(crate) fn missing_schema_field(
     None
 }
 
-/// Parses one `Task_DeclareParameters` callback into declaration metadata.
-pub(crate) fn parse_declaration(call: &RecordedCall) -> Result<TaskDeclaration, MissionError> {
-    if call.arguments.is_empty() || !(call.arguments.len() - 1).is_multiple_of(2) {
-        return Err(MissionError::at(
-            MissionErrorKind::InvalidDeclaration,
+impl TaskDeclaration {
+    /// Parses one `Task_DeclareParameters` callback into declaration metadata.
+    pub(crate) fn parse(call: &RecordedCall) -> Result<Self, MissionError> {
+        if call.arguments.is_empty() || !(call.arguments.len() - 1).is_multiple_of(2) {
+            return Err(MissionError::at(
+                MissionErrorKind::InvalidDeclaration,
+                &call.script,
+                call.pc,
+                "declaration must contain a type name and name/type pairs",
+            ));
+        }
+
+        let type_name = value_string(
+            &call.arguments[0],
             &call.script,
             call.pc,
-            "declaration must contain a type name and name/type pairs",
-        ));
+            "Task_DeclareParameters.type",
+        )?;
+        let mut fields = Vec::with_capacity((call.arguments.len() - 1) / 2);
+
+        for pair in call.arguments[1..].as_chunks::<2>().0 {
+            let name = value_string(&pair[0], &call.script, call.pc, "declaration field name")?;
+            let field_type =
+                value_string(&pair[1], &call.script, call.pc, "declaration field type")?;
+
+            fields.push(DeclaredField {
+                name,
+                type_name: field_type,
+            });
+        }
+
+        let declaration = Self { type_name, fields };
+
+        validate_declaration(&declaration, &call.script, call.pc)?;
+
+        Ok(declaration)
     }
-
-    let type_name = value_string(
-        &call.arguments[0],
-        &call.script,
-        call.pc,
-        "Task_DeclareParameters.type",
-    )?;
-    let mut fields = Vec::with_capacity((call.arguments.len() - 1) / 2);
-
-    for pair in call.arguments[1..].as_chunks::<2>().0 {
-        let name = value_string(&pair[0], &call.script, call.pc, "declaration field name")?;
-        let field_type = value_string(&pair[1], &call.script, call.pc, "declaration field type")?;
-
-        fields.push(DeclaredField {
-            name,
-            type_name: field_type,
-        });
-    }
-
-    let declaration = TaskDeclaration { type_name, fields };
-
-    validate_declaration(&declaration, &call.script, call.pc)?;
-
-    Ok(declaration)
 }
 
 /// Validates a declaration against the generated schema for its task type.

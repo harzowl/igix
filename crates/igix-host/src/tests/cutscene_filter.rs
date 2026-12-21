@@ -2,12 +2,13 @@
 
 use igix_gameplay::flow::{CutsceneCameraPose, CutsceneFilterColor, CutsceneFilterMode};
 use igix_gameplay::player::WorldVector;
+use igix_gameplay::random::PseudoRandomState;
 
 use crate::cutscene_filter::{
-    FILTER_ALPHA, band_label_text, band_label_visible, filter_layer_visible, filter_mode_value,
-    uniform_for_pose,
+    CutsceneFilterModeValue, FILTER_ALPHA, band_label_text, band_label_visible,
+    filter_layer_visible, uniform_for_pose,
 };
-use crate::cutscene_filter_line::{build_line_table, camera_filter_random, line_table_image};
+use crate::cutscene_filter_line::{CameraFilterRandom, LineTableState, line_table_image};
 use crate::cutscene_overlay::filter_label_color;
 use crate::cutscene_overlay_metrics::overlay_font_size_for_bytes;
 
@@ -71,11 +72,11 @@ fn filter_mode_codes_and_visibility_follow_authored_mode() {
     let none = pose(CutsceneFilterMode::None, plain, 1.0, 1);
     let handicam = pose(CutsceneFilterMode::Handicam, plain, 0.1, 1);
 
-    assert_eq!(filter_mode_value(CutsceneFilterMode::None), 0.0);
-    assert_eq!(filter_mode_value(CutsceneFilterMode::Line), 1.0);
-    assert_eq!(filter_mode_value(CutsceneFilterMode::Band), 2.0);
-    assert_eq!(filter_mode_value(CutsceneFilterMode::BandUpdate), 2.0);
-    assert_eq!(filter_mode_value(CutsceneFilterMode::Handicam), 3.0);
+    assert_eq!(CutsceneFilterMode::None.filter_mode_value(), 0.0);
+    assert_eq!(CutsceneFilterMode::Line.filter_mode_value(), 1.0);
+    assert_eq!(CutsceneFilterMode::Band.filter_mode_value(), 2.0);
+    assert_eq!(CutsceneFilterMode::BandUpdate.filter_mode_value(), 2.0);
+    assert_eq!(CutsceneFilterMode::Handicam.filter_mode_value(), 3.0);
     assert!(filter_layer_visible(Some(band)));
     assert!(filter_layer_visible(Some(update)));
     assert!(filter_layer_visible(Some(line)));
@@ -106,9 +107,9 @@ fn band_label_uses_engine_mode_number_and_requires_noise() {
 
 #[test]
 fn line_filter_table_uses_reference_prng_and_spacing() {
-    let mut random = camera_filter_random();
+    let mut random = PseudoRandomState::camera_filter();
     let mut image = line_table_image(720);
-    let state = build_line_table(1.0, 1280.0, 720.0, &mut random, &mut image);
+    let state = LineTableState::build(1.0, 1280.0, 720.0, &mut random, &mut image);
 
     assert_eq!(state.rows, 720);
     assert_eq!(state.spacing, 1.0);

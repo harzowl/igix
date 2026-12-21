@@ -2,9 +2,7 @@
 
 use igix_mission_derive::TaskExtractor;
 
-use super::models::{
-    CharacterRig, StaticModelKind, StaticModelRecord, TrainRecord, static_model_record,
-};
+use super::models::{CharacterRig, StaticModelKind, StaticModelRecord, TrainRecord};
 use super::motion::StaticModelMotion;
 use crate::TaskType;
 use crate::value::{ObjectPosition, OrientationAngles, TaskHeader};
@@ -54,7 +52,7 @@ fn convert_character(task_type: TaskType, task: CharacterModelTask) -> StaticMod
         _ => StaticModelKind::HumanSoldierRpg,
     };
 
-    static_model_record(
+    StaticModelRecord::from_fields(
         task.header,
         kind,
         task.position,
@@ -183,7 +181,7 @@ fn convert_alarm_light(_task_type: TaskType, task: AlarmLightTask) -> StaticMode
         task.off_model
     };
 
-    static_model_record(
+    StaticModelRecord::from_fields(
         task.header,
         StaticModelKind::AlarmLight,
         task.position,
@@ -221,7 +219,7 @@ struct CabinetTask {
 
 /// Converts one cabinet layout into its static model record.
 fn convert_cabinet(_task_type: TaskType, task: CabinetTask) -> StaticModelRecord {
-    static_model_record(
+    StaticModelRecord::from_fields(
         task.header,
         StaticModelKind::Cabinet,
         task.position,

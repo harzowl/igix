@@ -2,7 +2,7 @@
 
 use igix_mission::OrientationAngles;
 
-use super::super::spline_math::{RawVector, add, length, normalize, raw_vector, scale, subtract};
+use super::super::spline_math::RawVector;
 use super::rail::RAW_UNITS_PER_METRE;
 
 /// Distance below which a front/rear coupler chord is treated as degenerate.
@@ -42,9 +42,9 @@ impl CarOrientationMatrix {
     /// Assembles the car orientation matrix from orthonormal chord rows.
     fn from_chord_frame(frame: &ChordFrame) -> Self {
         Self {
-            first_row: raw_vector(-frame.third_row.x, frame.second_row.x, frame.first_row.x),
-            second_row: raw_vector(-frame.third_row.y, frame.second_row.y, frame.first_row.y),
-            third_row: raw_vector(-frame.third_row.z, frame.second_row.z, frame.first_row.z),
+            first_row: RawVector::new(-frame.third_row.x, frame.second_row.x, frame.first_row.x),
+            second_row: RawVector::new(-frame.third_row.y, frame.second_row.y, frame.first_row.y),
+            third_row: RawVector::new(-frame.third_row.z, frame.second_row.z, frame.first_row.z),
         }
     }
 }
@@ -70,48 +70,49 @@ struct CarPlacement {
     position: RawVector,
 }
 
-/// Lays one rail car on the chord between its couplers and applies displacement.
-pub(super) fn place_car(
-    front: RawVector,
-    rear: RawVector,
-    pivot_fraction: f64,
-    displacement_x: f32,
-    displacement_y: f32,
-) -> PlacedCar {
-    let delta = subtract(rear, front);
-    let placement = if length(delta) <= MIN_CHORD {
-        CarPlacement {
-            matrix: CarOrientationMatrix::identity(),
-            position: front,
-        }
-    } else {
-        let frame = chord_frame(delta);
+impl PlacedCar {
+    /// Lays one rail car on the chord between its couplers and applies displacement.
+    pub(super) fn from_couplers(
+        front: RawVector,
+        rear: RawVector,
+        pivot_fraction: f64,
+        displacement_x: f32,
+        displacement_y: f32,
+    ) -> Self {
+        let delta = rear.subtract(front);
+        let placement = if delta.length() <= MIN_CHORD {
+            CarPlacement {
+                matrix: CarOrientationMatrix::identity(),
+                position: front,
+            }
+        } else {
+            let frame = chord_frame(delta);
 
-        CarPlacement {
-            matrix: CarOrientationMatrix::from_chord_frame(&frame),
-            position: add(front, scale(delta, pivot_fraction)),
-        }
-    };
-    let across = f64::from(displacement_x) * RAW_UNITS_PER_METRE;
-    let up = f64::from(displacement_y) * RAW_UNITS_PER_METRE;
-    let side = raw_vector(
-        placement.matrix.first_row.y,
-        placement.matrix.second_row.y,
-        placement.matrix.third_row.y,
-    );
-    let up_axis = raw_vector(
-        placement.matrix.first_row.z,
-        placement.matrix.second_row.z,
-        placement.matrix.third_row.z,
-    );
-    let position = add(
-        placement.position,
-        add(scale(side, across), scale(up_axis, up)),
-    );
+            CarPlacement {
+                matrix: CarOrientationMatrix::from_chord_frame(&frame),
+                position: front.add(delta.scale(pivot_fraction)),
+            }
+        };
+        let across = f64::from(displacement_x) * RAW_UNITS_PER_METRE;
+        let up = f64::from(displacement_y) * RAW_UNITS_PER_METRE;
+        let side = RawVector::new(
+            placement.matrix.first_row.y,
+            placement.matrix.second_row.y,
+            placement.matrix.third_row.y,
+        );
+        let up_axis = RawVector::new(
+            placement.matrix.first_row.z,
+            placement.matrix.second_row.z,
+            placement.matrix.third_row.z,
+        );
+        let position = placement
+            .position
+            .add(side.scale(across).add(up_axis.scale(up)));
 
-    PlacedCar {
-        position,
-        orientation: orientation_from_matrix(placement.matrix),
+        Self {
+            position,
+            orientation: orientation_from_matrix(placement.matrix),
+        }
     }
 }
 
@@ -120,25 +121,22 @@ fn chord_frame(direction: RawVector) -> ChordFrame {
     let (sx, sy) = if direction.x == 0.0 && direction.y == 0.0 {
         (0.0, 1.0)
     } else {
-        let side = normalize(
-            raw_vector(direction.y, -direction.x, 0.0),
-            RawVector::Y_AXIS,
-        );
+        let side = RawVector::new(direction.y, -direction.x, 0.0).normalize(RawVector::Y_AXIS);
 
         (side.x, side.y)
     };
     let ax = direction.z * sy;
     let ay = -direction.z * sx;
     let az = sx * direction.y - sy * direction.x;
-    let row0 = zero_safe_normalize(raw_vector(ax, ay, az));
+    let row0 = zero_safe_normalize(RawVector::new(ax, ay, az));
     let bx = az * direction.y - ay * direction.z;
     let by = -(az * direction.x - ax * direction.z);
     let bz = ay * direction.x - ax * direction.y;
-    let row1 = zero_safe_normalize(raw_vector(bx, by, bz));
+    let row1 = zero_safe_normalize(RawVector::new(bx, by, bz));
     let cx = bz * row0.y - by * row0.z;
     let cy = -(bz * row0.x - bx * row0.z);
     let cz = by * row0.x - bx * row0.y;
-    let row2 = zero_safe_normalize(raw_vector(cx, cy, cz));
+    let row2 = zero_safe_normalize(RawVector::new(cx, cy, cz));
 
     ChordFrame {
         first_row: row0,
@@ -152,7 +150,7 @@ fn zero_safe_normalize(vector: RawVector) -> RawVector {
     if vector.x == 0.0 && vector.y == 0.0 && vector.z == 0.0 {
         vector
     } else {
-        normalize(vector, vector)
+        vector.normalize(vector)
     }
 }
 

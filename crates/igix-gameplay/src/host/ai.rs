@@ -5,7 +5,7 @@ use crate::player::CollisionWorld;
 use crate::player::WorldVector;
 use crate::systems::{
     AiAction, AiActionTarget, AiAgent, AiAgentState, AiEvasiveAction, AiScriptEventType,
-    AiScriptRuntime, AiScriptSettings, NavigationGraph, advance_evasive,
+    AiScriptRuntime, AiScriptSettings, NavigationGraph,
 };
 
 use super::ai_tasks::AiTaskTargets;
@@ -354,7 +354,7 @@ pub(super) fn advance_ai_order(
         agent.face_point(position);
     }
 
-    if let Some(action) = advance_evasive(agent) {
+    if let Some(action) = agent.advance_evasive() {
         if action.moves() {
             plan_evasive_cover(agent, navigation, action);
         } else {

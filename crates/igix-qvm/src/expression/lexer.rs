@@ -164,36 +164,38 @@ impl Token {
     }
 }
 
-/// Tokenizes one task-expression source string.
-pub(crate) fn tokenize(source: &str) -> Result<Vec<Token>, ExpressionError> {
-    let bytes = source.as_bytes();
-    let mut tokens = Vec::new();
-    let mut index = 0;
+impl Token {
+    /// Tokenizes one task-expression source string.
+    pub(crate) fn tokenize(source: &str) -> Result<Vec<Self>, ExpressionError> {
+        let bytes = source.as_bytes();
+        let mut tokens = Vec::new();
+        let mut index = 0;
 
-    while index < bytes.len() {
-        let byte = bytes[index];
+        while index < bytes.len() {
+            let byte = bytes[index];
 
-        if byte.is_ascii_whitespace() {
-            index += 1;
+            if byte.is_ascii_whitespace() {
+                index += 1;
 
-            continue;
+                continue;
+            }
+
+            let offset = index;
+
+            let Some(kind) = next_kind(source, bytes, &mut index, offset)? else {
+                break;
+            };
+
+            tokens.push(Token { kind, offset });
         }
 
-        let offset = index;
+        tokens.push(Token {
+            kind: TokenKind::End,
+            offset: source.len(),
+        });
 
-        let Some(kind) = next_kind(source, bytes, &mut index, offset)? else {
-            break;
-        };
-
-        tokens.push(Token { kind, offset });
+        Ok(tokens)
     }
-
-    tokens.push(Token {
-        kind: TokenKind::End,
-        offset: source.len(),
-    });
-
-    Ok(tokens)
 }
 
 /// Decodes the next token at the current byte offset.

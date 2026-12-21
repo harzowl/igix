@@ -23,33 +23,35 @@ pub(crate) struct SkyBuildResult {
     pub material_count: usize,
 }
 
-/// Builds the sky dome mesh and projected cloud layer plans.
-pub(crate) fn build_sky(world: &WorldScene, textures: &TextureTable) -> SkyBuildResult {
-    let sky = &world.sky;
-    let cloud_layers: Vec<CloudLayerPlan> = sky
-        .cloud_layers
-        .iter()
-        .map(|layer| CloudLayerPlan {
-            texture_index: textures.sky_index(layer.texture_index),
-            scale: layer.scale,
-            x_speed: layer.x_speed,
-            y_speed: layer.y_speed,
-            alpha: layer.alpha,
-            tint: colour_uniform(layer.tint, 0.0),
-        })
-        .collect();
-    let material_count = 1 + cloud_layers.len();
-    let plan = SkyPlan {
-        dome_state: sky.dome_state,
-        cloud_state: sky.cloud_state,
-        sky_params: cloud_sky_params(sky),
-        cloud_layers,
-    };
+impl SkyBuildResult {
+    /// Builds the sky dome mesh and projected cloud layer plans.
+    pub(crate) fn build(world: &WorldScene, textures: &TextureTable) -> Self {
+        let sky = &world.sky;
+        let cloud_layers: Vec<CloudLayerPlan> = sky
+            .cloud_layers
+            .iter()
+            .map(|layer| CloudLayerPlan {
+                texture_index: textures.sky_index(layer.texture_index),
+                scale: layer.scale,
+                x_speed: layer.x_speed,
+                y_speed: layer.y_speed,
+                alpha: layer.alpha,
+                tint: colour_uniform(layer.tint, 0.0),
+            })
+            .collect();
+        let material_count = 1 + cloud_layers.len();
+        let plan = SkyPlan {
+            dome_state: sky.dome_state,
+            cloud_state: sky.cloud_state,
+            sky_params: cloud_sky_params(sky),
+            cloud_layers,
+        };
 
-    SkyBuildResult {
-        dome_mesh: sky_dome_mesh(sky),
-        cloud_quad_mesh: cloud_quad_mesh(),
-        plan,
-        material_count,
+        Self {
+            dome_mesh: sky_dome_mesh(sky),
+            cloud_quad_mesh: cloud_quad_mesh(),
+            plan,
+            material_count,
+        }
     }
 }

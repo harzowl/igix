@@ -5,7 +5,7 @@ mod normalize;
 mod raw_rotation;
 
 pub(crate) use basis::{RawVector, RotationMatrix};
-use normalize::{DirectionVector, normalize_vector};
+use normalize::DirectionVector;
 
 use igix_core::{EnginePosition, RawPosition, RenderPosition};
 
@@ -26,7 +26,7 @@ impl SceneNormal {
     /// Normalizes a direction vector, returning upward for a zero vector.
     #[must_use]
     pub fn normalized(self) -> Self {
-        normalize_vector(self.x, self.y, self.z, DirectionVector::UP).into()
+        DirectionVector::normalize(self.x, self.y, self.z, DirectionVector::UP).into()
     }
 }
 
@@ -53,7 +53,7 @@ impl SceneDirection {
     /// Normalizes the vector while preserving an upward fallback for zero input.
     #[must_use]
     pub fn normalized(self) -> Self {
-        normalize_vector(self.x, self.y, self.z, DirectionVector::FORWARD).into()
+        DirectionVector::normalize(self.x, self.y, self.z, DirectionVector::FORWARD).into()
     }
 }
 
@@ -87,6 +87,11 @@ impl SceneRotation {
             z: 0.0,
             w: 1.0,
         }
+    }
+
+    /// Returns a unit rotation aligning model-local forward `-Z` with a direction.
+    pub(crate) fn yaw_for_direction(x: f32, z: f32) -> Self {
+        Self::from_raw_angles(igix_mission::OrientationAngles::yaw((-x).atan2(-z)))
     }
 
     /// Combines a world rotation with a local child rotation.

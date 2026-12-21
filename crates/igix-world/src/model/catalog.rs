@@ -40,25 +40,27 @@ impl MtpCatalog {
     }
 }
 
-/// Loads both MTP packages into one first-wins model-to-texture map.
-pub(crate) fn load_mtp_catalog(
-    store: &ResourceStore,
-    level_path: &str,
-    level_package: &str,
-    common_path: &str,
-    common_package: &str,
-) -> Result<MtpCatalog, WorldError> {
-    let mut catalog = MtpCatalog {
-        textures: HashMap::new(),
-        names: HashSet::new(),
-    };
-    let level_mtp = format!("{level_path}/{level_package}.mtp");
-    let common_mtp = format!("{common_path}/{common_package}.mtp");
+impl MtpCatalog {
+    /// Loads both MTP packages into one first-wins model-to-texture map.
+    pub(crate) fn load(
+        store: &ResourceStore,
+        level_path: &str,
+        level_package: &str,
+        common_path: &str,
+        common_package: &str,
+    ) -> Result<Self, WorldError> {
+        let mut catalog = Self {
+            textures: HashMap::new(),
+            names: HashSet::new(),
+        };
+        let level_mtp = format!("{level_path}/{level_package}.mtp");
+        let common_mtp = format!("{common_path}/{common_package}.mtp");
 
-    load_one_mtp(store, &level_mtp, &mut catalog)?;
-    load_one_mtp(store, &common_mtp, &mut catalog)?;
+        load_one_mtp(store, &level_mtp, &mut catalog)?;
+        load_one_mtp(store, &common_mtp, &mut catalog)?;
 
-    Ok(catalog)
+        Ok(catalog)
+    }
 }
 
 /// Parses one MTP file and inserts entries without overriding earlier packages.

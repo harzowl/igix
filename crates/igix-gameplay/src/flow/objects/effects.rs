@@ -2,9 +2,9 @@
 
 use super::init::{
     field_bool, field_color, field_expression, field_float, field_int, field_position, field_text,
-    missing_field, required_text,
+    required_text,
 };
-use crate::coords::object_to_local;
+use crate::coords::ObjectPositionExt;
 use crate::error::{GameplayError, GameplayErrorKind};
 use crate::flow::types::ExplosionSpec;
 use crate::mission::GameplayTaskRecord;
@@ -84,7 +84,7 @@ fn require_float(
     type_name: &str,
     field: &str,
 ) -> Result<f32, GameplayError> {
-    field_float(record, field).ok_or_else(|| missing_field(record, type_name, field))
+    field_float(record, field).ok_or_else(|| GameplayError::missing_field(record, type_name, field))
 }
 
 /// Reads one required integer task field or fails closed.
@@ -93,7 +93,7 @@ fn require_int(
     type_name: &str,
     field: &str,
 ) -> Result<i32, GameplayError> {
-    field_int(record, field).ok_or_else(|| missing_field(record, type_name, field))
+    field_int(record, field).ok_or_else(|| GameplayError::missing_field(record, type_name, field))
 }
 
 /// Reads one required boolean task field or fails closed.
@@ -102,7 +102,7 @@ fn require_bool(
     type_name: &str,
     field: &str,
 ) -> Result<bool, GameplayError> {
-    field_bool(record, field).ok_or_else(|| missing_field(record, type_name, field))
+    field_bool(record, field).ok_or_else(|| GameplayError::missing_field(record, type_name, field))
 }
 
 /// Reads one required colour task field or fails closed.
@@ -111,7 +111,7 @@ fn require_color(
     type_name: &str,
     field: &str,
 ) -> Result<igix_mission::ColorRgb, GameplayError> {
-    field_color(record, field).ok_or_else(|| missing_field(record, type_name, field))
+    field_color(record, field).ok_or_else(|| GameplayError::missing_field(record, type_name, field))
 }
 
 /// Reads one required expression platform string or fails closed.
@@ -120,7 +120,8 @@ fn require_expression(
     type_name: &str,
     field: &str,
 ) -> Result<String, GameplayError> {
-    field_expression(record, field).ok_or_else(|| missing_field(record, type_name, field))
+    field_expression(record, field)
+        .ok_or_else(|| GameplayError::missing_field(record, type_name, field))
 }
 
 /// Reads one expression field allowing a plain text fallback.
@@ -131,7 +132,7 @@ fn require_textual_expression(
 ) -> Result<String, GameplayError> {
     field_expression(record, field)
         .or_else(|| field_text(record, field))
-        .ok_or_else(|| missing_field(record, type_name, field))
+        .ok_or_else(|| GameplayError::missing_field(record, type_name, field))
 }
 
 /// Reads one required position field and converts it to render-local space.
@@ -141,9 +142,9 @@ fn require_local_position(
     origin_engine: EnginePosition,
 ) -> Result<WorldVector, GameplayError> {
     let position = field_position(record, "Position")
-        .ok_or_else(|| missing_field(record, type_name, "Position"))?;
+        .ok_or_else(|| GameplayError::missing_field(record, type_name, "Position"))?;
 
-    Ok(object_to_local(position, origin_engine))
+    Ok(position.object_to_local(origin_engine))
 }
 
 /// Task type name and render-local emitter position shared by emitter loaders.

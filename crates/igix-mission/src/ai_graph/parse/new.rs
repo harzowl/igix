@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use super::super::{AiGraphFileRecord, AiGraphLinkRecord, AiGraphNodeRecord, AiNodeCriteria};
 use super::cursor::{Cursor, NewValue};
-use super::{FieldType, GraphFieldHash, MAX_CAPACITY, MAX_NODE_ID, finish_graph};
+use super::{FieldType, GraphFieldHash, MAX_CAPACITY, MAX_NODE_ID};
 use crate::error::MissionError;
 
 /// In-progress node staging for new-style node field groups.
@@ -354,35 +354,38 @@ fn apply_new_field(
     Ok(())
 }
 
-/// Parses a complete new-style tagged-field graph stream.
-pub(super) fn parse_new_style(cursor: &mut Cursor<'_>) -> Result<AiGraphFileRecord, MissionError> {
-    let mut state = NewState::new();
+impl AiGraphFileRecord {
+    /// Parses a complete new-style tagged-field graph stream.
+    pub(super) fn parse_new_style(cursor: &mut Cursor<'_>) -> Result<Self, MissionError> {
+        let mut state = NewState::new();
 
-    while cursor.remaining() > 0 {
-        let raw_hash = cursor.field_hash()?;
-        let hash = GraphFieldHash::from_raw(raw_hash)
-            .ok_or_else(|| cursor.error(format!("unknown graph field hash 0x{raw_hash:08x}")))?;
-        let raw_type = cursor.field_type()?;
-        let field_type = FieldType::from_raw(raw_type)
-            .ok_or_else(|| cursor.error(format!("unknown graph field type {raw_type}")))?;
+        while cursor.remaining() > 0 {
+            let raw_hash = cursor.field_hash()?;
+            let hash = GraphFieldHash::from_raw(raw_hash).ok_or_else(|| {
+                cursor.error(format!("unknown graph field hash 0x{raw_hash:08x}"))
+            })?;
+            let raw_type = cursor.field_type()?;
+            let field_type = FieldType::from_raw(raw_type)
+                .ok_or_else(|| cursor.error(format!("unknown graph field type {raw_type}")))?;
 
-        apply_new_field(&mut state, hash, field_type, cursor)?;
+            apply_new_field(&mut state, hash, field_type, cursor)?;
+        }
+
+        if state.staging.id.is_some() {
+            return Err(cursor.error("graph stream ended inside node record"));
+        }
+
+        if state.link_staging.first.is_some() {
+            return Err(cursor.error("graph stream ended inside link record"));
+        }
+
+        Self::finish(
+            cursor.input,
+            0,
+            state.capacity,
+            state.route_bytes,
+            state.nodes,
+            state.links,
+        )
     }
-
-    if state.staging.id.is_some() {
-        return Err(cursor.error("graph stream ended inside node record"));
-    }
-
-    if state.link_staging.first.is_some() {
-        return Err(cursor.error("graph stream ended inside link record"));
-    }
-
-    finish_graph(
-        cursor.input,
-        0,
-        state.capacity,
-        state.route_bytes,
-        state.nodes,
-        state.links,
-    )
 }

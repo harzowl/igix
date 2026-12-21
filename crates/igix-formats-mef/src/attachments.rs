@@ -35,28 +35,28 @@ pub struct MefAttachment {
     pub bone_index: i32,
 }
 
-/// Parses all fixed-size attachment records from an optional `ATTA` chunk.
-pub(crate) fn parse_attachments(
-    chunk: Option<&MefChunk<'_>>,
-) -> Result<Vec<MefAttachment>, MefError> {
-    let Some(chunk) = chunk else {
-        return Ok(Vec::new());
-    };
-    let payload = chunk.payload();
+impl MefAttachment {
+    /// Parses all fixed-size attachment records from an optional `ATTA` chunk.
+    pub(crate) fn parse_all(chunk: Option<&MefChunk<'_>>) -> Result<Vec<Self>, MefError> {
+        let Some(chunk) = chunk else {
+            return Ok(Vec::new());
+        };
+        let payload = chunk.payload();
 
-    if payload.len() % ATTACHMENT_RECORD_SIZE != 0 {
-        return Err(MefError::new(
-            MefErrorKind::InvalidAttachment,
-            chunk.payload_offset(),
-        ));
+        if payload.len() % ATTACHMENT_RECORD_SIZE != 0 {
+            return Err(MefError::new(
+                MefErrorKind::InvalidAttachment,
+                chunk.payload_offset(),
+            ));
+        }
+
+        Ok(payload
+            .as_chunks::<ATTACHMENT_RECORD_SIZE>()
+            .0
+            .iter()
+            .map(|record| parse_attachment(record))
+            .collect())
     }
-
-    Ok(payload
-        .as_chunks::<ATTACHMENT_RECORD_SIZE>()
-        .0
-        .iter()
-        .map(|record| parse_attachment(record))
-        .collect())
 }
 
 /// Decodes one 68-byte attachment record in file order.

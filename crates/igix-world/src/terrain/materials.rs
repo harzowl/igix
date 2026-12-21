@@ -4,7 +4,7 @@ use igix_core::RawPosition;
 use igix_formats_terrain::{BitmapGrid, GridEntry, HeightGrid};
 use igix_mission::{HeightMapTask, MissionData, TerrainMaterial, TerrainTileMap};
 
-pub(crate) use super::projection::{MaterialProjection, project_material, round_half_away};
+pub(crate) use super::projection::{MaterialProjection, round_half_away};
 use crate::error::WorldError;
 use crate::terrain::{TerrainHeightMapPlacement, TerrainModifierPlacement, validate_tables};
 
@@ -63,36 +63,49 @@ pub struct ModifierSampler {
     pub scale: f64,
 }
 
-/// Builds validated terrain tables plus snapped modifier and heightmap placements.
-pub(crate) fn build_materials(
-    mission: &MissionData,
-    bitmaps: &BitmapGrid<'_>,
-    heights: Option<&HeightGrid<'_>>,
-    terrain_texture_count: usize,
-) -> Result<MaterialSetup, WorldError> {
-    let tables = validate_tables(mission, terrain_texture_count)?;
-    let materials = tables.materials;
-    let tile_maps = tables.tile_maps;
-    let mut modifiers = Vec::with_capacity(mission.texture_modifiers.len());
+impl MaterialSetup {
+    /// Builds validated terrain tables plus snapped modifier and heightmap placements.
+    pub(crate) fn build(
+        mission: &MissionData,
+        bitmaps: &BitmapGrid<'_>,
+        heights: Option<&HeightGrid<'_>>,
+        terrain_texture_count: usize,
+    ) -> Result<Self, WorldError> {
+        let tables = validate_tables(mission, terrain_texture_count)?;
+        let materials = tables.materials;
+        let tile_maps = tables.tile_maps;
+        let mut modifiers = Vec::with_capacity(mission.texture_modifiers.len());
 
-    for (task_index, task) in mission.texture_modifiers.iter().enumerate() {
-        let built = build_modifier(task_index, task, bitmaps, &materials)?;
+        for (task_index, task) in mission.texture_modifiers.iter().enumerate() {
+            let built = build_modifier(task_index, task, bitmaps, &materials)?;
 
-        modifiers.push(ModifierEntry {
-            placement: built.placement,
-            sampler: built.sampler,
-        });
+            modifiers.push(ModifierEntry {
+                placement: built.placement,
+                sampler: built.sampler,
+            });
+        }
+
+        let height_maps = build_heightmaps(&mission.height_maps, heights)?;
+
+        Ok(Self {
+            tile_maps,
+            materials,
+            modifiers,
+            height_maps,
+            terrain_texture_count,
+        })
     }
 
-    let height_maps = build_heightmaps(&mission.height_maps, heights)?;
+    /// Samples terrain modifiers in reverse registration order with single-cell masks.
+    pub(crate) fn sample_material(&self, bitmaps: &BitmapGrid<'_>, raw_x: f64, raw_y: f64) -> i32 {
+        for entry in self.modifiers.iter().rev() {
+            if modifier_matches(&entry.sampler, bitmaps, raw_x, raw_y) {
+                return entry.sampler.material_index;
+            }
+        }
 
-    Ok(MaterialSetup {
-        tile_maps,
-        materials,
-        modifiers,
-        height_maps,
-        terrain_texture_count,
-    })
+        0
+    }
 }
 
 /// Builds snapped heightmap placements when a height grid is available.
@@ -261,22 +274,6 @@ fn validate_grid_entry<'a>(
     }
 
     Ok(GridSlot { index, entry })
-}
-
-/// Samples terrain modifiers in reverse registration order with single-cell masks.
-pub(crate) fn sample_material(
-    setup: &MaterialSetup,
-    bitmaps: &BitmapGrid<'_>,
-    raw_x: f64,
-    raw_y: f64,
-) -> i32 {
-    for entry in setup.modifiers.iter().rev() {
-        if modifier_matches(&entry.sampler, bitmaps, raw_x, raw_y) {
-            return entry.sampler.material_index;
-        }
-    }
-
-    0
 }
 
 /// Tests one texture-modifier coverage bitmap with the recovered cell lookup.

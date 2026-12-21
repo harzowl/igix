@@ -12,14 +12,10 @@ use crate::error::{WorldError, WorldErrorKind};
 use crate::geometry::{
     AxisAlignedBounds, RawVector as GeometryVector, RotationMatrix, SceneRotation,
 };
-use crate::material::TextureSampler;
-use crate::model::collision::convert_collision_part;
-use crate::model::section::section_draw_state;
-use crate::model::skin::{
-    AnimationSet, ModelSkin, PosedSkinnedVertex, RawVector, convert_raw_vertex,
-};
+use crate::material::{MaterialDrawState, TextureSampler};
+use crate::model::skin::{AnimationSet, ModelSkin, PosedSkinnedVertex, RawVector};
 use crate::model::{ModelAttachment, ModelMesh, ModelMeshSection, ModelVertex};
-use crate::texture::{SceneTexture, TextureCoordinate, decode_loop_texture};
+use crate::texture::{SceneTexture, TextureCoordinate};
 
 /// Raw project units in one metre used for model vertex conversion.
 pub(super) const RAW_UNITS_PER_METRE: f32 = 4096.0;
@@ -45,64 +41,66 @@ pub(crate) struct ParsedModel {
     pub(crate) skin: Option<ModelSkin>,
 }
 
-/// Parses one MEF model into shared sections and resolved textures.
-pub(crate) fn parse_model_mesh(
-    model_name: &str,
-    bytes: &[u8],
-    texture_names: &[String],
-    store: &ResourceStore,
-    textures: &mut Vec<SceneTexture>,
-    texture_indices: &mut HashMap<String, usize>,
-    skin: ModelSkinContext<'_>,
-) -> Result<ParsedModel, WorldError> {
-    let logical_model = format!("LOCAL:models/{model_name}.mef");
-    let model =
-        MefModel::parse(bytes).map_err(|error| WorldError::from_mef(&logical_model, &error))?;
-    let base_count = usize::try_from(model.geometry_counts().base_vertex_count())
-        .unwrap_or(model.vertices().len())
-        .min(model.vertices().len());
-    let raw_skin = if model.mesh().format() == MefFormat::Format1 {
-        Some(ModelSkin::from_model(&model, model_name)?)
-    } else {
-        None
-    };
-    let vertices = parse_mesh_vertices(model_name, &model, base_count, store, skin)?;
-    let bounds = bounds_for_vertices(&vertices);
-    let radius = bounding_radius_for_vertices(&vertices);
-    let mut sections = Vec::with_capacity(model.sections().len());
+impl ParsedModel {
+    /// Parses one MEF model into shared sections and resolved textures.
+    pub(crate) fn parse(
+        model_name: &str,
+        bytes: &[u8],
+        texture_names: &[String],
+        store: &ResourceStore,
+        textures: &mut Vec<SceneTexture>,
+        texture_indices: &mut HashMap<String, usize>,
+        skin: ModelSkinContext<'_>,
+    ) -> Result<Self, WorldError> {
+        let logical_model = format!("LOCAL:models/{model_name}.mef");
+        let model =
+            MefModel::parse(bytes).map_err(|error| WorldError::from_mef(&logical_model, &error))?;
+        let base_count = usize::try_from(model.geometry_counts().base_vertex_count())
+            .unwrap_or(model.vertices().len())
+            .min(model.vertices().len());
+        let raw_skin = if model.mesh().format() == MefFormat::Format1 {
+            Some(ModelSkin::from_model(&model, model_name)?)
+        } else {
+            None
+        };
+        let vertices = parse_mesh_vertices(model_name, &model, base_count, store, skin)?;
+        let bounds = bounds_for_vertices(&vertices);
+        let radius = bounding_radius_for_vertices(&vertices);
+        let mut sections = Vec::with_capacity(model.sections().len());
 
-    for section in model.sections() {
-        sections.push(parse_section(
-            model_name,
-            &vertices,
-            section,
-            texture_names,
-            store,
-            textures,
-            texture_indices,
-        )?);
+        for section in model.sections() {
+            sections.push(parse_section(
+                model_name,
+                &vertices,
+                section,
+                texture_names,
+                store,
+                textures,
+                texture_indices,
+            )?);
+        }
+
+        let attachments = model.attachments().iter().map(convert_attachment).collect();
+        let magic_vertices = parse_magic_vertices(&model);
+        let collision_parts = model
+            .collision_parts()
+            .iter()
+            .map(crate::model::ModelCollisionPart::from_mef)
+            .collect();
+
+        Ok(Self {
+            mesh: ModelMesh {
+                model_name: model_name.to_owned(),
+                sections,
+                bounds,
+                bounding_radius: radius,
+                attachments,
+                magic_vertices,
+                collision_parts,
+            },
+            skin: raw_skin,
+        })
     }
-
-    let attachments = model.attachments().iter().map(convert_attachment).collect();
-    let magic_vertices = parse_magic_vertices(&model);
-    let collision_parts = model
-        .collision_parts()
-        .iter()
-        .map(convert_collision_part)
-        .collect();
-
-    Ok(ParsedModel {
-        mesh: ModelMesh {
-            model_name: model_name.to_owned(),
-            sections,
-            bounds,
-            bounding_radius: radius,
-            attachments,
-            magic_vertices,
-            collision_parts,
-        },
-        skin: raw_skin,
-    })
 }
 
 /// Decodes `MVTX` magic anchor positions into model-local engine metres.
@@ -158,7 +156,7 @@ fn parse_mesh_vertices(
     let animation_set =
         super::skin::load_animation_set(store, skin.animation_sets, rig.skeleton_id)?;
     let posed =
-        super::skin::pose_skinned_vertices(model, &animation_set, rig.stand_animation, model_name)?;
+        PosedSkinnedVertex::pose_model(model, &animation_set, rig.stand_animation, model_name)?;
 
     Ok(posed
         .iter()
@@ -231,7 +229,7 @@ fn parse_section(
         Some(name) => Some(load_model_texture(name, store, textures, texture_indices)?),
         None => None,
     };
-    let draw_state = section_draw_state(
+    let draw_state = MaterialDrawState::from_section(
         texture_index.and_then(|index| textures.get(index)),
         section.raw_header(),
     );
@@ -247,15 +245,6 @@ fn parse_section(
         raw_header: section.raw_header().to_vec(),
         draw_state,
     })
-}
-
-/// Reports whether a section texture contains transparent or translucent texels.
-///
-/// Any texture with alpha below full opacity uses soft alpha blending instead of
-/// the opaque cutout mask, covering tree canopies, fences, wires and other
-/// cutout or graded-alpha sprite sections alike.
-pub(super) fn uses_alpha_blending(texture: &SceneTexture) -> bool {
-    texture.pixels.iter().any(|pixel| pixel.alpha < 255)
 }
 
 /// One section's contiguous vertex slice and section-local index buffer.
@@ -349,7 +338,7 @@ fn load_model_texture(
     let bytes = store
         .read_archive(&logical)
         .map_err(|error| WorldError::from_asset(&error))?;
-    let texture = decode_loop_texture(&bytes, texture_name, &logical, TextureSampler::model())?;
+    let texture = SceneTexture::from_loop(&bytes, texture_name, &logical, TextureSampler::model())?;
     let index = textures.len();
 
     textures.push(texture);
@@ -362,7 +351,7 @@ fn load_model_texture(
 fn convert_vertex(vertex: &Vertex) -> ModelVertex {
     let position = vertex.position;
     let normal = vertex.normal;
-    let converted = convert_raw_vertex(
+    let converted = PosedSkinnedVertex::from_raw(
         RawVector {
             x: position.x,
             y: position.y,
@@ -412,15 +401,14 @@ fn bounding_radius_for_vertices(vertices: &[ModelVertex]) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use super::uses_alpha_blending;
     use crate::model::section::alpha_texture;
 
     #[test]
     fn transparent_textures_use_sprite_blending() {
-        assert!(uses_alpha_blending(&alpha_texture(&[0, 127, 255, 255])));
-        assert!(uses_alpha_blending(&alpha_texture(&[0, 0, 255, 255])));
-        assert!(uses_alpha_blending(&alpha_texture(&[254, 255, 255, 255])));
-        assert!(!uses_alpha_blending(&alpha_texture(&[255, 255, 255, 255])));
-        assert!(!uses_alpha_blending(&alpha_texture(&[])));
+        assert!(alpha_texture(&[0, 127, 255, 255]).uses_alpha_blending());
+        assert!(alpha_texture(&[0, 0, 255, 255]).uses_alpha_blending());
+        assert!(alpha_texture(&[254, 255, 255, 255]).uses_alpha_blending());
+        assert!(!alpha_texture(&[255, 255, 255, 255]).uses_alpha_blending());
+        assert!(!alpha_texture(&[]).uses_alpha_blending());
     }
 }

@@ -3,9 +3,7 @@
 use igix_core::RawPosition;
 use igix_mission::OrientationAngles;
 
-pub(super) use crate::raw_math::{
-    RawVector, add, cross, dot, from_position, length, normalize, raw_vector, scale, subtract,
-};
+pub(super) use crate::raw_math::RawVector;
 
 /// Axis-aligned orthonormal frame in raw z-up world space.
 #[derive(Debug, Clone, Copy)]
@@ -38,22 +36,22 @@ impl SplineFrame {
 
     /// Builds a frame from a forward direction and an up hint.
     pub(super) fn from_forward(forward: RawVector, up_hint: RawVector) -> Self {
-        let forward = normalize(forward, RawVector::X_AXIS);
-        let mut up = subtract(up_hint, scale(forward, dot(up_hint, forward)));
+        let forward = forward.normalize(RawVector::X_AXIS);
+        let mut up = up_hint.subtract(forward.scale(up_hint.dot(forward)));
 
-        if dot(up, up) < 1.0e-12 {
+        if up.dot(up) < 1.0e-12 {
             let fallback = if forward.z.abs() < 0.9 {
                 RawVector::Z_AXIS
             } else {
                 RawVector::X_AXIS
             };
 
-            up = subtract(fallback, scale(forward, dot(fallback, forward)));
+            up = fallback.subtract(forward.scale(fallback.dot(forward)));
         }
 
-        let up = normalize(up, RawVector::Z_AXIS);
-        let side = normalize(cross(up, forward), RawVector::Y_AXIS);
-        let up = normalize(cross(forward, side), RawVector::Z_AXIS);
+        let up = up.normalize(RawVector::Z_AXIS);
+        let side = up.cross(forward).normalize(RawVector::Y_AXIS);
+        let up = forward.cross(side).normalize(RawVector::Z_AXIS);
 
         Self { forward, side, up }
     }
@@ -84,7 +82,7 @@ impl SplineFrame {
 
     /// Interpolates and orthonormalizes a sample frame along a curve.
     pub(super) fn blend(start: Self, end: Self, forward: RawVector, t: f64) -> Self {
-        let up_hint = add(scale(start.up(), 1.0 - t), scale(end.up(), t));
+        let up_hint = start.up().scale(1.0 - t).add(end.up().scale(t));
 
         Self::from_forward(forward, up_hint)
     }
@@ -130,45 +128,42 @@ struct HermiteWeights {
     end_tangent: f64,
 }
 
-/// Projects a raw world position onto its three coordinate components.
-pub(super) fn point(position: RawPosition) -> RawVector {
-    from_position(position)
-}
+impl HermiteSample {
+    /// Computes Hermite positions and derivatives for weights and control points.
+    pub(super) fn evaluate(
+        start: RawPosition,
+        end: RawPosition,
+        tangent_start: RawVector,
+        tangent_end: RawVector,
+        t: f64,
+    ) -> Self {
+        let t2 = t * t;
+        let t3 = t2 * t;
+        let position_weights = HermiteWeights {
+            start: 2.0 * t3 - 3.0 * t2 + 1.0,
+            start_tangent: t3 - 2.0 * t2 + t,
+            end: -2.0 * t3 + 3.0 * t2,
+            end_tangent: t3 - t2,
+        };
+        let derivative_weights = HermiteWeights {
+            start: 6.0 * t2 - 6.0 * t,
+            start_tangent: 3.0 * t2 - 4.0 * t + 1.0,
+            end: -6.0 * t2 + 6.0 * t,
+            end_tangent: 3.0 * t2 - 2.0 * t,
+        };
+        let controls = HermiteControls {
+            start: RawVector::from_position(start),
+            start_tangent: tangent_start,
+            end: RawVector::from_position(end),
+            end_tangent: tangent_end,
+        };
+        let position = weighted_sum(&controls, position_weights);
+        let derivative = weighted_sum(&controls, derivative_weights);
 
-/// Computes Hermite positions and derivatives for weights and control points.
-pub(super) fn hermite_sample(
-    start: RawPosition,
-    end: RawPosition,
-    tangent_start: RawVector,
-    tangent_end: RawVector,
-    t: f64,
-) -> HermiteSample {
-    let t2 = t * t;
-    let t3 = t2 * t;
-    let position_weights = HermiteWeights {
-        start: 2.0 * t3 - 3.0 * t2 + 1.0,
-        start_tangent: t3 - 2.0 * t2 + t,
-        end: -2.0 * t3 + 3.0 * t2,
-        end_tangent: t3 - t2,
-    };
-    let derivative_weights = HermiteWeights {
-        start: 6.0 * t2 - 6.0 * t,
-        start_tangent: 3.0 * t2 - 4.0 * t + 1.0,
-        end: -6.0 * t2 + 6.0 * t,
-        end_tangent: 3.0 * t2 - 2.0 * t,
-    };
-    let controls = HermiteControls {
-        start: point(start),
-        start_tangent: tangent_start,
-        end: point(end),
-        end_tangent: tangent_end,
-    };
-    let position = weighted_sum(&controls, position_weights);
-    let derivative = weighted_sum(&controls, derivative_weights);
-
-    HermiteSample {
-        position,
-        derivative,
+        Self {
+            position,
+            derivative,
+        }
     }
 }
 

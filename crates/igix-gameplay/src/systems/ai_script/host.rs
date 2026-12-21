@@ -10,7 +10,9 @@ use crate::error::{GameplayError, GameplayErrorKind};
 use crate::player::WorldVector;
 use crate::random::PseudoRandomState;
 
+use super::actions::AiActionBindings;
 use super::bank::{AiScriptBank, ScriptSource, common_profile_for_ai_type};
+use super::functions::AiFunctionBindings;
 use super::settings::AiScriptSettings;
 use super::types::AiAction;
 
@@ -265,95 +267,114 @@ impl AiScriptHost {
     }
 }
 
-/// Builds one bound runtime with constants and native AI callbacks registered.
-pub(super) fn new_runtime(
-    bank: Arc<AiScriptBank>,
-    script_id: i32,
-    ai_type: String,
-    globals: ScriptGlobals,
-) -> AiRuntime {
-    let mut runtime = ScriptRuntime::new(AiScriptHost::new(bank, script_id, ai_type))
-        .with_shared_globals(globals);
+/// Runtime construction, mission script execution and default-handler dispatch.
+pub(super) trait AiRuntimeHost {
+    /// Builds one bound runtime with constants and native AI callbacks registered.
+    fn new_runtime(
+        bank: Arc<AiScriptBank>,
+        script_id: i32,
+        ai_type: String,
+        globals: ScriptGlobals,
+    ) -> AiRuntime;
 
-    for (name, value) in AI_SCRIPT_CONSTANTS {
-        runtime
-            .registry_mut()
-            .register_constant(name, Value::Int { value })
-            .expect("AI script constants are unique");
-    }
+    /// Runs the bound mission script and returns actions queued for this event.
+    fn run_mission_script(&mut self) -> Result<Vec<AiAction>, GameplayError>;
 
-    super::actions::register(&mut runtime).expect("AI action bindings are unique");
-    super::functions::register(&mut runtime).expect("AI function bindings are unique");
-
-    runtime
+    /// Executes the common profile script for the current event.
+    fn run_default_handler(&mut self) -> i32;
 }
 
-/// Runs the bound mission script and returns actions queued for this event.
-pub(super) fn run_mission_script(runtime: &mut AiRuntime) -> Result<Vec<AiAction>, GameplayError> {
-    let Some(source) = runtime
-        .state()
-        .bank
-        .mission_script(runtime.state().script_id)
-        .cloned()
-    else {
-        return Ok(Vec::new());
-    };
-    let result = run_source(&source, runtime);
+impl AiRuntimeHost for AiRuntime {
+    fn new_runtime(
+        bank: Arc<AiScriptBank>,
+        script_id: i32,
+        ai_type: String,
+        globals: ScriptGlobals,
+    ) -> AiRuntime {
+        let mut runtime = ScriptRuntime::new(AiScriptHost::new(bank, script_id, ai_type))
+            .with_shared_globals(globals);
 
-    if let Some(error) = runtime.state_mut().failure.take() {
-        return Err(error);
-    }
+        for (name, value) in AI_SCRIPT_CONSTANTS {
+            runtime
+                .registry_mut()
+                .register_constant(name, Value::Int { value })
+                .expect("AI script constants are unique");
+        }
 
-    result?;
-
-    Ok(std::mem::take(&mut runtime.state_mut().actions))
-}
-
-/// Executes the common profile script for the current event.
-pub(super) fn run_default_handler(runtime: &mut AiRuntime) -> i32 {
-    let profile = {
-        let ai_type = runtime.state().ai_type.clone();
-
-        common_profile_for_ai_type(&ai_type)
-    };
-    let Some(profile) = profile else {
-        return 0;
-    };
-
-    if runtime.state().default_depth >= MAX_DEFAULT_DEPTH {
         runtime
-            .state_mut()
-            .record_failure(GameplayError::without_offset(
-                GameplayErrorKind::InvalidValue,
-                "common/ai",
-                "AI default-handler recursion limit exceeded",
-            ));
+            .register_ai_actions()
+            .expect("AI action bindings are unique");
+        runtime
+            .register_ai_functions()
+            .expect("AI function bindings are unique");
 
-        return 0;
+        runtime
     }
 
-    let source = {
-        let bank = Arc::clone(&runtime.state().bank);
+    fn run_mission_script(&mut self) -> Result<Vec<AiAction>, GameplayError> {
+        let Some(source) = self
+            .state()
+            .bank
+            .mission_script(self.state().script_id)
+            .cloned()
+        else {
+            return Ok(Vec::new());
+        };
+        let result = run_source(&source, self);
 
-        bank.common_script(profile).cloned()
-    };
-    let Some(source) = source else {
-        return 1;
-    };
+        if let Some(error) = self.state_mut().failure.take() {
+            return Err(error);
+        }
 
-    runtime.state_mut().default_depth += 1;
+        result?;
 
-    let result = run_source(&source, runtime);
+        Ok(std::mem::take(&mut self.state_mut().actions))
+    }
 
-    runtime.state_mut().default_depth -= 1;
+    fn run_default_handler(&mut self) -> i32 {
+        let profile = {
+            let ai_type = self.state().ai_type.clone();
 
-    match result {
-        Ok(()) if runtime.state().failure.is_none() => 1,
-        Ok(()) => 0,
-        Err(error) => {
-            runtime.state_mut().record_failure(error);
+            common_profile_for_ai_type(&ai_type)
+        };
+        let Some(profile) = profile else {
+            return 0;
+        };
 
-            0
+        if self.state().default_depth >= MAX_DEFAULT_DEPTH {
+            self.state_mut()
+                .record_failure(GameplayError::without_offset(
+                    GameplayErrorKind::InvalidValue,
+                    "common/ai",
+                    "AI default-handler recursion limit exceeded",
+                ));
+
+            return 0;
+        }
+
+        let source = {
+            let bank = Arc::clone(&self.state().bank);
+
+            bank.common_script(profile).cloned()
+        };
+        let Some(source) = source else {
+            return 1;
+        };
+
+        self.state_mut().default_depth += 1;
+
+        let result = run_source(&source, self);
+
+        self.state_mut().default_depth -= 1;
+
+        match result {
+            Ok(()) if self.state().failure.is_none() => 1,
+            Ok(()) => 0,
+            Err(error) => {
+                self.state_mut().record_failure(error);
+
+                0
+            }
         }
     }
 }
@@ -375,14 +396,13 @@ fn check_source_calls(
         .map_err(|error| GameplayError::from_bootstrap(&error))
 }
 
-/// Statically validates every call site in one AI script source.
-pub(super) fn validate_source_calls(
-    source: &ScriptSource,
-    runtime: &AiRuntime,
-) -> Result<(), GameplayError> {
-    let file = parse_source(source)?;
+impl ScriptSource {
+    /// Statically validates every call site in one AI script source.
+    pub(super) fn validate_calls(&self, runtime: &AiRuntime) -> Result<(), GameplayError> {
+        let file = parse_source(self)?;
 
-    check_source_calls(runtime, source, &file)
+        check_source_calls(runtime, self, &file)
+    }
 }
 
 /// Parses and executes one script source against the supplied runtime.

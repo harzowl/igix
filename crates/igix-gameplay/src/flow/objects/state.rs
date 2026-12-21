@@ -9,7 +9,6 @@ use crate::flow::types::ExplosionSpec;
 
 use super::super::state::FlowTask;
 use super::effects::{MineFieldState, RainState, SmokeState};
-use super::init::missing_field;
 use super::{
     anim::AnimTaskState, area::AreaState, audio::ConditionalSoundState, door::DoorState,
     elevator::ElevatorState, guard::GuardGeneratorState,
@@ -151,26 +150,28 @@ impl ObjectState {
     }
 }
 
-/// Initializes default and authored task-state fields for one task instance.
-pub(in crate::flow) fn initialize_task_state(
-    task: &mut FlowTask,
-    record: &GameplayTaskRecord,
-) -> Result<(), GameplayError> {
-    let Some(fields) = task_state::task_state_fields(task.task_type) else {
-        return Ok(());
-    };
+impl FlowTask {
+    /// Initializes default and authored task-state fields for one task instance.
+    pub(in crate::flow) fn initialize_task_state(
+        &mut self,
+        record: &GameplayTaskRecord,
+    ) -> Result<(), GameplayError> {
+        let Some(fields) = task_state::task_state_fields(self.task_type) else {
+            return Ok(());
+        };
 
-    for field in fields {
-        if task_state::task_state_float_field(task.task_type, field) {
-            task.reals.entry((*field).to_owned()).or_insert(0.0);
-        } else if field.starts_with("is") {
-            task.flags.entry((*field).to_owned()).or_insert(false);
-        } else {
-            task.integers.entry((*field).to_owned()).or_insert(0);
+        for field in fields {
+            if task_state::task_state_float_field(self.task_type, field) {
+                self.reals.entry((*field).to_owned()).or_insert(0.0);
+            } else if field.starts_with("is") {
+                self.flags.entry((*field).to_owned()).or_insert(false);
+            } else {
+                self.integers.entry((*field).to_owned()).or_insert(0);
+            }
         }
-    }
 
-    initialize_authored_defaults(task, record)
+        initialize_authored_defaults(self, record)
+    }
 }
 
 /// Applies recovered per-type initial values to one object task.
@@ -180,23 +181,25 @@ fn initialize_authored_defaults(
 ) -> Result<(), GameplayError> {
     match task.task_type {
         Some(TaskType::AnimTask) => {
-            let running = task
-                .flags
-                .get("Initial run")
-                .copied()
-                .ok_or_else(|| missing_field(record, "AnimTask", "Initial run"))?;
+            let running =
+                task.flags.get("Initial run").copied().ok_or_else(|| {
+                    GameplayError::missing_field(record, "AnimTask", "Initial run")
+                })?;
 
             task.flags.insert("isRun".to_owned(), running);
         }
         Some(TaskType::CutScene) => {
-            let running = task
-                .flags
-                .get("Initial run")
-                .copied()
-                .ok_or_else(|| missing_field(record, "CutScene", "Initial run"))?;
+            let running =
+                task.flags.get("Initial run").copied().ok_or_else(|| {
+                    GameplayError::missing_field(record, "CutScene", "Initial run")
+                })?;
 
             if !task.reals.contains_key("Time scale") {
-                return Err(missing_field(record, "CutScene", "Time scale"));
+                return Err(GameplayError::missing_field(
+                    record,
+                    "CutScene",
+                    "Time scale",
+                ));
             }
 
             task.flags.insert("isRun".to_owned(), running);
@@ -210,7 +213,7 @@ fn initialize_authored_defaults(
                 .flags
                 .get("Initial on")
                 .copied()
-                .ok_or_else(|| missing_field(record, "Switch", "Initial on"))?;
+                .ok_or_else(|| GameplayError::missing_field(record, "Switch", "Initial on"))?;
 
             task.flags.insert("isOn".to_owned(), initial_on);
             task.flags.insert("isLastOn".to_owned(), initial_on);

@@ -5,7 +5,6 @@ use crate::host::VmHost;
 use crate::interpreter::ExecutionLimits;
 use crate::value::Value;
 use crate::vm::VmProgram;
-use crate::vm::control;
 
 /// Mutable execution state shared across top-level and argument blocks.
 pub(crate) struct ExecState {
@@ -119,7 +118,9 @@ impl VmArguments<'_> {
     ) -> Result<Value, BootstrapError> {
         let address = self.argument_address(index)?;
         let base = self.exec.stack.len();
-        let value = control::execute_block(self.program, host, self.exec, address, self.depth + 1)?;
+        let value = self
+            .program
+            .execute_block(host, self.exec, address, self.depth + 1)?;
 
         self.exec.stack.truncate(base);
 

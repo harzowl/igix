@@ -15,7 +15,7 @@ pub(crate) fn assemble_stats(
     sky: &SkyScene,
     object_lightmap_texture_count: usize,
 ) -> WorldStats {
-    let placement_counts = crate::static_objects::placement_kind_counts(models);
+    let placement_counts = crate::static_objects::PlacementKindCounts::from_model_load(models);
 
     WorldStats {
         raw_task_count: mission.raw_tasks.len(),

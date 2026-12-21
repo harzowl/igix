@@ -5,11 +5,10 @@ use igix_mission::ColorRgb;
 use crate::definitions::{AmmoDefinition, WeaponDefinition};
 use crate::error::GameplayError;
 use crate::player::{CollisionWorld, WorldVector};
-use crate::systems::{ActorTarget, Combatant, ENGINE_TRACER_LIFE_TICKS, HitOutcome, hitscan_fire};
+use crate::systems::{ActorTarget, Combatant, ENGINE_TRACER_LIFE_TICKS, HitOutcome};
 
 use super::GameplaySession;
 use super::combat::required_weapon_real_extra;
-use super::player_loadout::weapon_by_id;
 
 /// Hit-test radius in metres used for one human AI actor sphere.
 const ACTOR_HIT_RADIUS: f64 = 0.6;
@@ -60,34 +59,36 @@ pub(super) enum PlayerFireKind {
 
 /// Reports whether the player weapon has a supported scripted firing path.
 pub(super) fn weapon_fire_supported(weapon: &WeaponDefinition) -> bool {
-    weapon_fire_kind(weapon).is_some()
+    PlayerFireKind::from_weapon(weapon).is_some()
 }
 
-/// Selects the player firing action from loaded projectile task metadata.
-pub(super) fn weapon_fire_kind(weapon: &WeaponDefinition) -> Option<PlayerFireKind> {
-    if let Some(task) = weapon.projectile_task_type.name() {
-        if task.eq_ignore_ascii_case("TASKTYPE_GUNSHOT") {
-            return Some(PlayerFireKind::Hitscan);
+impl PlayerFireKind {
+    /// Selects the player firing action from loaded projectile task metadata.
+    pub(super) fn from_weapon(weapon: &WeaponDefinition) -> Option<Self> {
+        if let Some(task) = weapon.projectile_task_type.name() {
+            if task.eq_ignore_ascii_case("TASKTYPE_GUNSHOT") {
+                return Some(Self::Hitscan);
+            }
+
+            if task.eq_ignore_ascii_case("TASKTYPE_KNIFESTAB") {
+                return Some(Self::Melee);
+            }
+
+            if task.eq_ignore_ascii_case("TASKTYPE_GRENADE") {
+                return Some(Self::Grenade);
+            }
+
+            if task.eq_ignore_ascii_case("TASKTYPE_MINE") {
+                return Some(Self::Mine);
+            }
+
+            if task.eq_ignore_ascii_case("TASKTYPE_MISSILE") {
+                return Some(Self::Missile);
+            }
         }
 
-        if task.eq_ignore_ascii_case("TASKTYPE_KNIFESTAB") {
-            return Some(PlayerFireKind::Melee);
-        }
-
-        if task.eq_ignore_ascii_case("TASKTYPE_GRENADE") {
-            return Some(PlayerFireKind::Grenade);
-        }
-
-        if task.eq_ignore_ascii_case("TASKTYPE_MINE") {
-            return Some(PlayerFireKind::Mine);
-        }
-
-        if task.eq_ignore_ascii_case("TASKTYPE_MISSILE") {
-            return Some(PlayerFireKind::Missile);
-        }
+        (weapon.weapon_type == WEAPON_TYPE_MEDIPACK).then_some(Self::Medipack)
     }
-
-    (weapon.weapon_type == WEAPON_TYPE_MEDIPACK).then_some(PlayerFireKind::Medipack)
 }
 
 impl GameplaySession {
@@ -100,10 +101,10 @@ impl GameplaySession {
         let Some(weapon_id) = self.player_combat.advance(&self.definitions, input) else {
             return Ok(());
         };
-        let Some(weapon) = weapon_by_id(&self.definitions, weapon_id).cloned() else {
+        let Some(weapon) = self.definitions.weapon_by_id(weapon_id).cloned() else {
             return Ok(());
         };
-        let Some(kind) = weapon_fire_kind(&weapon) else {
+        let Some(kind) = PlayerFireKind::from_weapon(&weapon) else {
             return Ok(());
         };
 
@@ -147,7 +148,7 @@ impl GameplaySession {
 
         for degrees in angles_degrees {
             let direction = rotate_y(camera.direction, degrees.to_radians());
-            let outcome = hitscan_fire(
+            let outcome = HitOutcome::fire(
                 camera.position,
                 direction,
                 range,
@@ -278,7 +279,7 @@ impl GameplaySession {
         let Some(index) = self.ai.iter().position(|agent| agent.id == target_id) else {
             return Ok(());
         };
-        let killed = super::ai_events::damage_ai_agent(self, index, outcome.damage, outcome.point)?;
+        let killed = self.damage_ai_agent(index, outcome.damage, outcome.point)?;
         let material_effect = self
             .definitions
             .material_by_name("Flesh")

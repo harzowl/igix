@@ -4,13 +4,10 @@ use std::collections::BTreeMap;
 
 use igix_qvm::BootstrapError;
 
-use crate::{
-    error::{GameplayError, GameplayErrorKind},
-    value::malformed,
-};
+use crate::error::{GameplayError, GameplayErrorKind};
 
 use super::super::reader::ArgumentReader;
-use super::super::script::{DefinitionRuntime, ScriptCall, bind_call};
+use super::super::script::{DefinitionRuntime, DefinitionRuntimeBindings, ScriptCall};
 use super::{
     GameMaterialDefinition, MaterialDefinition, MaterialImpactBlock, QMaterialComponent,
     QMaterialValues,
@@ -93,7 +90,7 @@ impl MaterialAccumulator {
     /// Requires a preceding active material selection.
     fn require_active(&self, call: &ScriptCall, context: &str) -> Result<usize, GameplayError> {
         self.active.ok_or_else(|| {
-            malformed(
+            GameplayError::malformed(
                 &call.script,
                 call.pc,
                 format!("{context} appears before SetActiveMaterial"),
@@ -115,18 +112,25 @@ impl MaterialAccumulator {
     }
 }
 
-/// Registers native surface-material definition bindings.
-pub(crate) fn register(runtime: &mut DefinitionRuntime) -> Result<(), BootstrapError> {
-    bind_call(runtime, "SetActiveMaterial", |state, call| {
-        state.materials.set_active(call)
-    })?;
-    bind_call(runtime, "DefineQMaterial", |state, call| {
-        state.materials.define_q(call)
-    })?;
+/// Binds surface-material definition callbacks onto a definition runtime.
+pub(crate) trait MaterialDefinitionBindings {
+    /// Registers native surface-material definition bindings.
+    fn register_material_definitions(&mut self) -> Result<(), BootstrapError>;
+}
 
-    bind_call(runtime, "DefineGameMaterial", |state, call| {
-        state.materials.define_game(call)
-    })
+impl MaterialDefinitionBindings for DefinitionRuntime {
+    fn register_material_definitions(&mut self) -> Result<(), BootstrapError> {
+        self.bind_call("SetActiveMaterial", |state, call| {
+            state.materials.set_active(call)
+        })?;
+        self.bind_call("DefineQMaterial", |state, call| {
+            state.materials.define_q(call)
+        })?;
+
+        self.bind_call("DefineGameMaterial", |state, call| {
+            state.materials.define_game(call)
+        })
+    }
 }
 
 /// Parses `SetActiveMaterial` and rejects negative indices.
@@ -136,7 +140,7 @@ fn parse_active_index(call: &ScriptCall) -> Result<usize, GameplayError> {
         .first()
         .and_then(crate::DataValue::as_i32)
         .ok_or_else(|| {
-            malformed(
+            GameplayError::malformed(
                 &call.script,
                 call.pc,
                 "SetActiveMaterial expects one integer material index",
@@ -144,7 +148,7 @@ fn parse_active_index(call: &ScriptCall) -> Result<usize, GameplayError> {
         })?;
 
     usize::try_from(index).map_err(|_| {
-        malformed(
+        GameplayError::malformed(
             &call.script,
             call.pc,
             format!("negative material index {index}"),
@@ -167,7 +171,7 @@ fn parse_q_material(call: &ScriptCall) -> Result<QMaterialValues, GameplayError>
     let values = call.values();
 
     if values.len() != 6 {
-        return Err(malformed(
+        return Err(GameplayError::malformed(
             &call.script,
             call.pc,
             format!(
@@ -206,7 +210,7 @@ fn parse_game_material(call: &ScriptCall) -> Result<GameMaterialDefinition, Game
     let values = call.values();
 
     if values.len() != 36 {
-        return Err(malformed(
+        return Err(GameplayError::malformed(
             &call.script,
             call.pc,
             format!(

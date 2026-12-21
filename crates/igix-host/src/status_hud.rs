@@ -32,12 +32,18 @@ pub(crate) struct StatusMessageText;
 #[derive(Component, Debug, Clone, Copy)]
 pub(crate) struct StatusMessageRoot;
 
-/// Resolves localized status text with the reference `RM:` key fallback.
-pub(crate) fn status_message_text(session: &GameplaySession, key: &str) -> String {
-    session
-        .localized_message_text(key)
-        .map(str::to_owned)
-        .unwrap_or_else(|| format!("RM: {key}"))
+/// Host-local localized status-text adapter for gameplay sessions.
+pub(crate) trait StatusMessageTextExt {
+    /// Resolves localized status text with the reference `RM:` key fallback.
+    fn status_message_text(&self, key: &str) -> String;
+}
+
+impl StatusMessageTextExt for GameplaySession {
+    fn status_message_text(&self, key: &str) -> String {
+        self.localized_message_text(key)
+            .map(str::to_owned)
+            .unwrap_or_else(|| format!("RM: {key}"))
+    }
 }
 
 /// Mutable subtitle strip components updated from active status messages.
@@ -112,7 +118,7 @@ pub(crate) fn update_status_hud(
         .iter()
         .filter(|message| message.sent && !message.finished_display && message.cutscene_message)
     {
-        let rendered = status_message_text(session, &message.label);
+        let rendered = session.status_message_text(&message.label);
 
         if !rendered.trim().is_empty() {
             lines.push(rendered);

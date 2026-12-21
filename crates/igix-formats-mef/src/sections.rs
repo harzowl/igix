@@ -52,56 +52,59 @@ enum SectionNext {
     },
 }
 
-/// Decodes linked REND sections, validating chains, spans and index ranges.
-pub(crate) fn parse_sections<'a>(
-    chunk: &MefChunk<'a>,
-    format: MefFormat,
-    counts: &GeometryCounts<'a>,
-) -> Result<Vec<RenderSection<'a>>, MefError> {
-    let payload = chunk.payload();
-    let base = chunk.payload_offset();
-    let header_size = format.section_header_size();
-    let mut sections = Vec::new();
-    let mut position = 0_usize;
-    let mut expected_vertex_base = 0_u32;
+impl<'a> RenderSection<'a> {
+    /// Decodes linked REND sections, validating chains, spans and index ranges.
+    pub(crate) fn parse_all(
+        chunk: &MefChunk<'a>,
+        format: MefFormat,
+        counts: &GeometryCounts<'a>,
+    ) -> Result<Vec<Self>, MefError> {
+        let payload = chunk.payload();
+        let base = chunk.payload_offset();
+        let header_size = format.section_header_size();
+        let mut sections = Vec::new();
+        let mut position = 0_usize;
+        let mut expected_vertex_base = 0_u32;
 
-    if payload.is_empty() {
-        return finish_sections(sections, counts, base, 0, 0);
-    }
-
-    loop {
-        if sections.len() >= MAX_SECTIONS {
-            return Err(MefError::new(
-                MefErrorKind::InvalidRenderChain,
-                base + position,
-            ));
+        if payload.is_empty() {
+            return finish_sections(sections, counts, base, 0, 0);
         }
 
-        let parsed = parse_section_at(
-            payload,
-            base,
-            position,
-            header_size,
-            format,
-            counts,
-            expected_vertex_base,
-        )?;
-        let section = parsed.section;
+        loop {
+            if sections.len() >= MAX_SECTIONS {
+                return Err(MefError::new(
+                    MefErrorKind::InvalidRenderChain,
+                    base + position,
+                ));
+            }
 
-        expected_vertex_base = u32::from(section.vertex_base()) + u32::from(section.vertex_count());
-        sections.push(section);
+            let parsed = parse_section_at(
+                payload,
+                base,
+                position,
+                header_size,
+                format,
+                counts,
+                expected_vertex_base,
+            )?;
+            let section = parsed.section;
 
-        match parsed.next {
-            SectionNext::Done => break,
-            SectionNext::At {
-                position: next_position,
-            } => position = next_position,
+            expected_vertex_base =
+                u32::from(section.vertex_base()) + u32::from(section.vertex_count());
+            sections.push(section);
+
+            match parsed.next {
+                SectionNext::Done => break,
+                SectionNext::At {
+                    position: next_position,
+                } => position = next_position,
+            }
         }
+
+        let total_indices = sum_index_counts(&sections, base)?;
+
+        finish_sections(sections, counts, base, expected_vertex_base, total_indices)
     }
-
-    let total_indices = sum_index_counts(&sections, base)?;
-
-    finish_sections(sections, counts, base, expected_vertex_base, total_indices)
 }
 
 /// Validates final span coverage and section totals before returning the list.

@@ -8,8 +8,8 @@ use igix_gameplay::systems::SmokeFadeMode;
 use igix_render::{EffectMaterial, EffectSpriteFrameScene, EffectTint, EffectUvRect};
 
 use super::ENGINE_DECAL_SURFACE_OFFSET;
-use crate::effect_mesh::{empty_triangle_mesh, quad_uvs};
-use crate::effect_policy::{EffectRenderPolicy, card_policy, tracer_policy};
+use crate::effect_mesh::{QuadUvCorners, empty_triangle_mesh};
+use crate::effect_policy::EffectRenderPolicy;
 
 /// Builds one unit-square quad in the XY plane with +Z normal, white vertex colour and full UVs.
 #[must_use]
@@ -77,7 +77,13 @@ pub(crate) fn sprite_material(
 ) -> EffectMaterial {
     let uv_rect = frame.map_or(EffectUvRect::FULL, frame_uv_rect);
 
-    material_for_policy(texture, colour, alpha, card_policy(fade_mode), uv_rect)
+    material_for_policy(
+        texture,
+        colour,
+        alpha,
+        EffectRenderPolicy::card(fade_mode),
+        uv_rect,
+    )
 }
 
 /// Builds one untextured fallback material using the shared white image handle.
@@ -91,12 +97,6 @@ pub(crate) fn fallback_material(
     material_for_policy(texture, colour, alpha, policy, EffectUvRect::FULL)
 }
 
-/// Unwraps one display-space colour and alpha into a renderer tint.
-#[must_use]
-pub(crate) fn effect_tint(colour: ColorRgb, alpha: f32) -> EffectTint {
-    clamped_tint(colour, alpha)
-}
-
 /// Builds one unlit effect material using the supplied explicit policy.
 fn material_for_policy(
     texture: Handle<Image>,
@@ -105,7 +105,7 @@ fn material_for_policy(
     policy: EffectRenderPolicy,
     uv_rect: EffectUvRect,
 ) -> EffectMaterial {
-    policy.material(texture, effect_tint(colour, alpha), uv_rect)
+    policy.material(texture, EffectTint::from_colour(colour, alpha), uv_rect)
 }
 
 /// Converts one atlas frame rectangle into normalized UV bounds.
@@ -121,7 +121,7 @@ fn frame_uv_rect(frame: &EffectSpriteFrameScene) -> EffectUvRect {
 /// Builds the unlit white-textured material used by vertex-coloured tracer ribbons.
 #[must_use]
 pub(crate) fn tracer_material(white_image: Handle<Image>) -> EffectMaterial {
-    tracer_policy().material(
+    EffectRenderPolicy::tracer().material(
         white_image,
         EffectTint {
             red: 1.0,
@@ -164,8 +164,8 @@ pub(crate) fn tracer_ribbon_mesh(
         (end_vec + side * half).to_array(),
         (end_vec - side * half).to_array(),
     ];
-    let start_tint = clamped_tint(start_colour, alpha);
-    let end_tint = clamped_tint(end_colour, alpha);
+    let start_tint = EffectTint::from_colour(start_colour, alpha);
+    let end_tint = EffectTint::from_colour(end_colour, alpha);
     let start_rgba = [
         start_tint.red,
         start_tint.green,
@@ -175,7 +175,7 @@ pub(crate) fn tracer_ribbon_mesh(
     let end_rgba = [end_tint.red, end_tint.green, end_tint.blue, end_tint.alpha];
     let colours = vec![start_rgba, start_rgba, end_rgba, end_rgba];
     let normals = vec![normal.to_array(); 4];
-    let uv = quad_uvs();
+    let uv = QuadUvCorners::standard();
     let uvs = vec![
         uv.min_u_min_v,
         uv.max_u_min_v,
@@ -207,16 +207,6 @@ fn ribbon_side(direction: Vec3, camera_forward: Vec3) -> Vec3 {
         fallback.normalize()
     } else {
         Vec3::X
-    }
-}
-
-/// Clamps one authored RGB colour plus alpha into display-space renderer channels.
-fn clamped_tint(colour: ColorRgb, alpha: f32) -> EffectTint {
-    EffectTint {
-        red: colour.red.clamp(0.0, 1.0),
-        green: colour.green.clamp(0.0, 1.0),
-        blue: colour.blue.clamp(0.0, 1.0),
-        alpha: alpha.clamp(0.0, 1.0),
     }
 }
 

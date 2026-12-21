@@ -15,7 +15,7 @@ pub fn world_scene(level_path: &str) -> igix_world::WorldScene {
         .expect("valid retail data root");
     let mission = igix_core::MissionPath::parse(level_path).expect("valid mission path");
 
-    igix_world::load_world(&root, &mission).expect("static world assembly")
+    igix_world::WorldScene::load(&root, &mission).expect("static world assembly")
 }
 
 /// Counts placements of one kind in a scene.

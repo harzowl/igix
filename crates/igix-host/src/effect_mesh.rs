@@ -30,13 +30,15 @@ pub(crate) struct QuadUvCorners {
     pub(crate) min_u_max_v: Vec2,
 }
 
-/// Returns the standard counter-clockwise quad UV corners.
-#[must_use]
-pub(crate) const fn quad_uvs() -> QuadUvCorners {
-    QuadUvCorners {
-        min_u_min_v: Vec2::new(0.0, 0.0),
-        max_u_min_v: Vec2::new(1.0, 0.0),
-        max_u_max_v: Vec2::new(1.0, 1.0),
-        min_u_max_v: Vec2::new(0.0, 1.0),
+impl QuadUvCorners {
+    /// Returns the standard counter-clockwise quad UV corners.
+    #[must_use]
+    pub(crate) const fn standard() -> Self {
+        Self {
+            min_u_min_v: Vec2::new(0.0, 0.0),
+            max_u_min_v: Vec2::new(1.0, 0.0),
+            max_u_max_v: Vec2::new(1.0, 1.0),
+            min_u_max_v: Vec2::new(0.0, 1.0),
+        }
     }
 }

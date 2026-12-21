@@ -5,13 +5,15 @@ use igix_core::read_u32_le;
 use crate::error::{MtpError, MtpErrorKind};
 use crate::form::FormChunk;
 
-/// Parses a count-prefixed NUL-terminated UTF-8 name list with zero tail padding.
-pub(crate) fn parse_name_list<'a>(chunk: &FormChunk<'a>) -> Result<Vec<&'a str>, MtpError> {
-    let payload = chunk.payload();
-    let base = chunk.payload_offset();
-    let count = read_count(payload, base)? as usize;
+impl<'a> FormChunk<'a> {
+    /// Parses a count-prefixed NUL-terminated UTF-8 name list with zero tail padding.
+    pub(crate) fn parse_name_list(&self) -> Result<Vec<&'a str>, MtpError> {
+        let payload = self.payload();
+        let base = self.payload_offset();
+        let count = read_count(payload, base)? as usize;
 
-    parse_names(payload, base, count, 4)
+        parse_names(payload, base, count, 4)
+    }
 }
 
 /// Parsed VNAM instance names and parallel cumulative record offsets.
@@ -32,28 +34,30 @@ pub(crate) struct TerminatedName<'a> {
     pub(crate) next_position: usize,
 }
 
-/// Parses VNAM's count, u32 offset table, and counted instance names.
-pub(crate) fn parse_vnam<'a>(chunk: &FormChunk<'a>) -> Result<VnamTable<'a>, MtpError> {
-    let payload = chunk.payload();
-    let base = chunk.payload_offset();
-    let count = read_count(payload, base)? as usize;
-    let table_bytes = count
-        .checked_mul(4)
-        .and_then(|value| value.checked_add(4))
-        .filter(|end| *end <= payload.len())
-        .ok_or_else(|| MtpError::invalid_list_header(base))?;
-    let mut offsets = Vec::with_capacity(count);
+impl<'a> VnamTable<'a> {
+    /// Parses VNAM's count, u32 offset table, and counted instance names.
+    pub(crate) fn parse(chunk: &FormChunk<'a>) -> Result<Self, MtpError> {
+        let payload = chunk.payload();
+        let base = chunk.payload_offset();
+        let count = read_count(payload, base)? as usize;
+        let table_bytes = count
+            .checked_mul(4)
+            .and_then(|value| value.checked_add(4))
+            .filter(|end| *end <= payload.len())
+            .ok_or_else(|| MtpError::invalid_list_header(base))?;
+        let mut offsets = Vec::with_capacity(count);
 
-    for index in 0..count {
-        let value = read_u32_le(payload, 4 + index * 4)
-            .ok_or_else(|| MtpError::invalid_vnam_table(base + 4 + index * 4))?;
+        for index in 0..count {
+            let value = read_u32_le(payload, 4 + index * 4)
+                .ok_or_else(|| MtpError::invalid_vnam_table(base + 4 + index * 4))?;
 
-        offsets.push(value);
+            offsets.push(value);
+        }
+
+        let names = parse_names(payload, base, count, table_bytes)?;
+
+        Ok(Self { names, offsets })
     }
-
-    let names = parse_names(payload, base, count, table_bytes)?;
-
-    Ok(VnamTable { names, offsets })
 }
 
 /// Reads a leading little-endian count word from a payload.

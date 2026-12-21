@@ -7,7 +7,7 @@ use bevy::prelude::{
 };
 use bevy::transform::TransformSystems;
 
-use crate::camera::{baseline_projection, camera_transform, spawn_camera_transform};
+use crate::camera::{PlayerSpawnCameraExt, RenderPositionExt, baseline_projection};
 use crate::material::{
     CloudMaterial, ModelMaterial, SkyDomeMaterial, TerrainAdditiveMaterial, TerrainBaseMaterial,
     TerrainLightmapMaterial,
@@ -103,7 +103,7 @@ fn spawn_scene_uploads_legacy_asset_attributes_and_sampler_data() {
 fn camera_movement_updates_tracking_sky_and_cloud_uniforms() {
     let world = fixture::synthetic_scene();
     let scene = RenderSceneData::from_world(&world);
-    let spawn = spawn_camera_transform(&world.spawn);
+    let spawn = world.spawn.camera_transform();
     let mut app = headless_app(scene);
 
     install_update_systems(&mut app);
@@ -112,15 +112,12 @@ fn camera_movement_updates_tracking_sky_and_cloud_uniforms() {
 
     app.update();
 
-    let moved = camera_transform(
-        igix_core::RenderPosition {
-            x: 0.0,
-            y: 0.0,
-            z: 5.0,
-        },
-        0.5,
-        0.0,
-    );
+    let moved = igix_core::RenderPosition {
+        x: 0.0,
+        y: 0.0,
+        z: 5.0,
+    }
+    .to_bevy_transform(0.5, 0.0);
 
     app.world_mut()
         .entity_mut(camera)

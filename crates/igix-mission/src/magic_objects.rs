@@ -27,33 +27,30 @@ pub struct MagicObjectDefinition {
     pub parameters: Vec<Value>,
 }
 
-/// Loads optional global magic-object definitions from the retail data root.
-///
-/// A missing magic-object script returns an empty list so synthetic roots and
-/// missions without attachments remain valid; malformed present scripts fail
-/// with the normal mission diagnostic categories.
-pub fn load_magic_object_config(
-    root: &DataRoot,
-) -> Result<Vec<MagicObjectDefinition>, MissionError> {
-    let bytes = match root.read_relative(MAGIC_OBJECT_SCRIPT) {
-        Ok(bytes) => bytes,
-        Err(error) if error.kind() == AssetErrorKind::MissingFile => return Ok(Vec::new()),
-        Err(error) => return Err(MissionError::from_asset(&error)),
-    };
+impl MagicObjectDefinition {
+    /// Loads optional global magic-object definitions from the retail data root.
+    ///
+    /// A missing magic-object script returns an empty list so synthetic roots and
+    /// missions without attachments remain valid; malformed present scripts fail
+    /// with the normal mission diagnostic categories.
+    pub fn load_config(root: &DataRoot) -> Result<Vec<Self>, MissionError> {
+        let bytes = match root.read_relative(MAGIC_OBJECT_SCRIPT) {
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == AssetErrorKind::MissingFile => return Ok(Vec::new()),
+            Err(error) => return Err(MissionError::from_asset(&error)),
+        };
 
-    load_magic_objects_bytes(MAGIC_OBJECT_SCRIPT, &bytes)
-}
+        load_magic_objects_bytes(MAGIC_OBJECT_SCRIPT, &bytes)
+    }
 
-/// Loads magic-object definitions from one explicit logical script path.
-pub fn load_magic_object_script(
-    root: &DataRoot,
-    logical_path: &str,
-) -> Result<Vec<MagicObjectDefinition>, MissionError> {
-    let bytes = root
-        .read_relative(logical_path)
-        .map_err(|error| MissionError::from_asset(&error))?;
+    /// Loads magic-object definitions from one explicit logical script path.
+    pub fn load_script(root: &DataRoot, logical_path: &str) -> Result<Vec<Self>, MissionError> {
+        let bytes = root
+            .read_relative(logical_path)
+            .map_err(|error| MissionError::from_asset(&error))?;
 
-    load_magic_objects_bytes(logical_path, &bytes)
+        load_magic_objects_bytes(logical_path, &bytes)
+    }
 }
 
 /// Decodes and runs magic-object definition script bytes.

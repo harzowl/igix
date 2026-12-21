@@ -5,12 +5,8 @@ use std::collections::HashMap;
 use igix_core::{RawPosition, RenderPosition};
 
 use crate::geometry::SceneTransform;
-use crate::model::{AnimationClip, RawVector, clip_local_time, collect_clip_events};
+use crate::model::{AnimationClip, RawVector};
 
-use super::sample_motion::{
-    append_train_updates, character_transform, placement_update, sample_rotating, sample_turret,
-    sample_vehicle,
-};
 use super::{
     AnimationEventDescriptor, CharacterBehavior, CharacterOverride, DynamicPlacement,
     DynamicPlacementUpdate, PlacementBehavior, SceneDynamics,
@@ -134,15 +130,15 @@ impl SceneDynamics {
                     Some(self.sample_character(placement, behavior, &mut sample))
                 }
                 PlacementBehavior::Vehicle { behavior } => {
-                    Some(sample_vehicle(placement, behavior, time))
+                    Some(placement.sample_vehicle(behavior, time))
                 }
                 PlacementBehavior::Rotating { behavior } => {
-                    Some(sample_rotating(placement, behavior, time))
+                    Some(placement.sample_rotating(behavior, time))
                 }
                 PlacementBehavior::Turret { behavior } => {
-                    Some(sample_turret(placement, behavior, viewer))
+                    Some(placement.sample_turret(behavior, viewer))
                 }
-                PlacementBehavior::Scripted => Some(placement_update(
+                PlacementBehavior::Scripted => Some(DynamicPlacementUpdate::transform_only(
                     placement.placement_index,
                     placement.initial,
                 )),
@@ -156,8 +152,8 @@ impl SceneDynamics {
             }
         }
 
-        append_train_updates(self, time, &mut updates);
-        super::attachment::append_attachment_updates(self, time, clip_overrides, &mut updates);
+        self.append_train_updates(time, &mut updates);
+        self.append_attachment_updates(time, clip_overrides, &mut updates);
         updates.sort_by_key(|update| update.placement_index);
 
         updates
@@ -173,14 +169,14 @@ impl SceneDynamics {
     where
         F: FnMut(usize, SceneTransform) -> bool,
     {
-        let mut transform = character_transform(placement, character, sample.time, sample.viewer);
+        let mut transform = placement.character_transform(character, sample.time, sample.viewer);
 
         if let Some(character_override) = sample.character_override {
-            super::attachment::apply_character_override(&mut transform, character_override);
+            transform.apply_character_override(character_override);
         }
 
         if !(sample.keep)(placement.placement_index, transform) {
-            return placement_update(placement.placement_index, transform);
+            return DynamicPlacementUpdate::transform_only(placement.placement_index, transform);
         }
 
         let set = self.animation_sets.get(character.skeleton_index);
@@ -242,8 +238,8 @@ fn collect_character_events(
         return Vec::new();
     }
 
-    let previous_local = clip_local_time(clip, previous + character.phase);
-    let current_local = clip_local_time(clip, time + character.phase);
+    let previous_local = clip.local_time(previous + character.phase);
+    let current_local = clip.local_time(time + character.phase);
     let mut events = Vec::new();
 
     if clip.cyclic && current_local < previous_local {
@@ -286,7 +282,7 @@ fn append_event_descriptors(
     start: f32,
     end: f32,
 ) {
-    for event in collect_clip_events(clip, start, end) {
+    for event in clip.events_between(start, end) {
         let local = event_local_position(event.offset);
         let position = transform.transform_point(local);
 

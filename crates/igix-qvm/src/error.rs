@@ -109,6 +109,16 @@ impl BootstrapError {
         }
     }
 
+    /// Creates a bootstrap error at one code-relative PC.
+    pub(crate) fn at(
+        kind: BootstrapErrorKind,
+        script: &str,
+        pc: usize,
+        reason: impl Into<String>,
+    ) -> Self {
+        Self::new(kind, script, Some(pc), reason)
+    }
+
     /// Creates a bootstrap error without a code-relative PC.
     pub(crate) fn without_pc(
         kind: BootstrapErrorKind,

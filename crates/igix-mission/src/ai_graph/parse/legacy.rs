@@ -3,8 +3,8 @@
 use std::collections::BTreeMap;
 
 use super::super::{AiGraphFileRecord, AiGraphLinkRecord, AiGraphNodeRecord, AiNodeCriteria};
+use super::MAX_CAPACITY;
 use super::cursor::{Cursor, TokenTag};
-use super::{MAX_CAPACITY, finish_graph};
 use crate::error::MissionError;
 
 /// Bytes consumed by one legacy pair-list dword pair.
@@ -156,31 +156,33 @@ fn read_legacy_links(
     Ok(links)
 }
 
-/// Parses a complete legacy fixed-layout graph stream.
-pub(super) fn parse_legacy(cursor: &mut Cursor<'_>) -> Result<AiGraphFileRecord, MissionError> {
-    let node_count = legacy_count(cursor, "node count")?;
-    let capacity = legacy_count(cursor, "node capacity")?;
-    let link_count = legacy_count(cursor, "link count")?;
+impl AiGraphFileRecord {
+    /// Parses a complete legacy fixed-layout graph stream.
+    pub(super) fn parse_legacy(cursor: &mut Cursor<'_>) -> Result<Self, MissionError> {
+        let node_count = legacy_count(cursor, "node count")?;
+        let capacity = legacy_count(cursor, "node capacity")?;
+        let link_count = legacy_count(cursor, "link count")?;
 
-    if !(1..=MAX_CAPACITY).contains(&capacity) || node_count > capacity {
-        return Err(cursor.error("legacy graph capacity or node count outside range"));
+        if !(1..=MAX_CAPACITY).contains(&capacity) || node_count > capacity {
+            return Err(cursor.error("legacy graph capacity or node count outside range"));
+        }
+
+        let nodes = read_legacy_nodes(cursor, node_count, capacity)?;
+        let links = read_legacy_links(cursor, link_count, &nodes)?;
+        let route_offset = cursor.offset;
+        let route_bytes = cursor.tagged_buffer()?;
+
+        if cursor.remaining() != 0 {
+            return Err(cursor.error("trailing bytes after legacy graph route table"));
+        }
+
+        Self::finish(
+            cursor.input,
+            route_offset,
+            Some(capacity),
+            Some(route_bytes),
+            nodes,
+            links,
+        )
     }
-
-    let nodes = read_legacy_nodes(cursor, node_count, capacity)?;
-    let links = read_legacy_links(cursor, link_count, &nodes)?;
-    let route_offset = cursor.offset;
-    let route_bytes = cursor.tagged_buffer()?;
-
-    if cursor.remaining() != 0 {
-        return Err(cursor.error("trailing bytes after legacy graph route table"));
-    }
-
-    finish_graph(
-        cursor.input,
-        route_offset,
-        Some(capacity),
-        Some(route_bytes),
-        nodes,
-        links,
-    )
 }

@@ -2,51 +2,52 @@
 
 use crate::error::GameplayError;
 use crate::player::WorldVector;
-use crate::systems::{AiAgentState, AiScriptEventType, apply_agent_damage};
+use crate::systems::{AiAgentState, AiScriptEventType};
 
 use super::GameplaySession;
 
-/// Applies damage to one AI agent and dispatches scripted damage/death events.
-pub(super) fn damage_ai_agent(
-    session: &mut GameplaySession,
-    index: usize,
-    damage: f32,
-    event_position: WorldVector,
-) -> Result<bool, GameplayError> {
-    let Some(agent) = session.ai.get_mut(index) else {
-        return Ok(false);
-    };
+impl GameplaySession {
+    /// Applies damage to one AI agent and dispatches scripted damage/death events.
+    pub(super) fn damage_ai_agent(
+        &mut self,
+        index: usize,
+        damage: f32,
+        event_position: WorldVector,
+    ) -> Result<bool, GameplayError> {
+        let Some(agent) = self.ai.get_mut(index) else {
+            return Ok(false);
+        };
 
-    if agent.state == AiAgentState::Dead {
-        return Ok(true);
-    }
-
-    let amount = if damage.is_finite() {
-        damage.max(0.0)
-    } else {
-        0.0
-    };
-
-    if amount <= 0.0 || agent.script_invulnerability > 0 {
-        return Ok(false);
-    }
-
-    let killed = apply_agent_damage(agent, amount);
-
-    let _ = session.dispatch_ai_event(index, AiScriptEventType::TakingDamage, event_position)?;
-
-    if killed {
-        let _ = session.dispatch_ai_event(index, AiScriptEventType::Dead, event_position)?;
-        let task_id = session.ai[index].soldier_task_id;
-
-        if task_id >= 0 {
-            session
-                .flow
-                .set_task_flag("HumanSoldier", task_id, "isDead", true)?;
+        if agent.state == AiAgentState::Dead {
+            return Ok(true);
         }
-    }
 
-    Ok(killed)
+        let amount = if damage.is_finite() {
+            damage.max(0.0)
+        } else {
+            0.0
+        };
+
+        if amount <= 0.0 || agent.script_invulnerability > 0 {
+            return Ok(false);
+        }
+
+        let killed = agent.apply_damage(amount);
+
+        let _ = self.dispatch_ai_event(index, AiScriptEventType::TakingDamage, event_position)?;
+
+        if killed {
+            let _ = self.dispatch_ai_event(index, AiScriptEventType::Dead, event_position)?;
+            let task_id = self.ai[index].soldier_task_id;
+
+            if task_id >= 0 {
+                self.flow
+                    .set_task_flag("HumanSoldier", task_id, "isDead", true)?;
+            }
+        }
+
+        Ok(killed)
+    }
 }
 
 #[cfg(test)]
@@ -56,7 +57,6 @@ mod tests {
     use crate::player::WorldVector;
     use crate::systems::AiAgentState;
 
-    use super::damage_ai_agent;
     use crate::GameplaySession;
     use igix_assets::DataRoot;
     use igix_core::MissionPath;
@@ -77,8 +77,9 @@ mod tests {
             .expect("scripted invulnerable agent");
         let position = session.ai[index].position;
         let before = session.ai[index].health;
-        let killed =
-            damage_ai_agent(&mut session, index, 2.0, position).expect("damage invulnerable agent");
+        let killed = session
+            .damage_ai_agent(index, 2.0, position)
+            .expect("damage invulnerable agent");
 
         assert!(!killed);
         assert_eq!(session.ai[index].health, before);

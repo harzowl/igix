@@ -5,7 +5,7 @@ use bevy::prelude::Resource;
 use igix_gameplay::flow::{CutsceneCameraPose, CutsceneFilterMode};
 use igix_gameplay::random::PseudoRandomState;
 
-use crate::cutscene_filter_line::{LineTableState, build_line_table, camera_filter_random};
+use crate::cutscene_filter_line::{CameraFilterRandom, LineTableState};
 
 /// Reference camera-filter mode update rate in hertz.
 pub(crate) const FILTER_UPDATE_HZ: f64 = 30.0;
@@ -66,7 +66,7 @@ impl Default for CutsceneFilterAnimation {
             noise_max: 0.0,
             noise_offset: 0.0,
             rng: 0,
-            line_random: camera_filter_random(),
+            line_random: PseudoRandomState::camera_filter(),
             line_rows: 0,
             line_alpha: 0.0,
             line_spacing: 0.0,
@@ -124,7 +124,7 @@ impl CutsceneFilterAnimation {
         display_height: f32,
         image: &mut Image,
     ) -> LineTableState {
-        build_line_table(
+        LineTableState::build(
             noise,
             display_width,
             display_height,

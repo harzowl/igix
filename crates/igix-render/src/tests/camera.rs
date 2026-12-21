@@ -6,8 +6,8 @@ use igix_core::RenderPosition;
 use igix_world::{PlayerSpawn, SceneDirection};
 
 use crate::camera::{
-    CameraBasis, CameraSnapshot, baseline_fov_y_radians, baseline_projection, camera_transform,
-    camera_transform_from_basis, spawn_camera_transform,
+    CameraBasis, CameraSnapshot, PlayerSpawnCameraExt, RenderPositionExt, baseline_fov_y_radians,
+    baseline_projection,
 };
 use crate::tests::approx;
 
@@ -30,15 +30,12 @@ fn baseline_projection_uses_wide_aspect_vertical_fov() {
 
 #[test]
 fn camera_transform_faces_yaw_direction_with_level_horizon() {
-    let transform = camera_transform(
-        RenderPosition {
-            x: 3.0,
-            y: 2.0,
-            z: -4.0,
-        },
-        std::f32::consts::FRAC_PI_2,
-        0.0,
-    );
+    let transform = RenderPosition {
+        x: 3.0,
+        y: 2.0,
+        z: -4.0,
+    }
+    .to_bevy_transform(std::f32::consts::FRAC_PI_2, 0.0);
     let forward = transform.rotation * Vec3::NEG_Z;
     let right = transform.rotation * Vec3::X;
     let up = transform.rotation * Vec3::Y;
@@ -60,7 +57,7 @@ fn basis_camera_transform_matches_yaw_pitch_camera_axes() {
     };
     let yaw = 0.7_f32;
     let pitch = -0.2_f32;
-    let yaw_transform = camera_transform(position, yaw, pitch);
+    let yaw_transform = position.to_bevy_transform(yaw, pitch);
     let forward = yaw_transform.rotation * Vec3::NEG_Z;
     let expected_up = yaw_transform.rotation * Vec3::Y;
     let basis = CameraBasis {
@@ -75,7 +72,7 @@ fn basis_camera_transform_matches_yaw_pitch_camera_axes() {
             z: expected_up.z,
         },
     };
-    let basis_transform = camera_transform_from_basis(position, basis);
+    let basis_transform = position.to_bevy_transform_with_basis(basis);
     let basis_forward = basis_transform.rotation * Vec3::NEG_Z;
     let basis_right = basis_transform.rotation * Vec3::X;
     let basis_up = basis_transform.rotation * Vec3::Y;
@@ -106,7 +103,7 @@ fn spawn_camera_transform_and_camera_snapshot_preserve_pose_values() {
         camera_yaw: 0.0,
         camera_pitch: 0.0,
     };
-    let transform = spawn_camera_transform(&spawn);
+    let transform = spawn.camera_transform();
     let snapshot = CameraSnapshot::from_transform(&transform, 16.0 / 9.0);
 
     assert!(approx(snapshot.position.x, 0.0));

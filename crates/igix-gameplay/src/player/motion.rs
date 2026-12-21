@@ -19,63 +19,62 @@ pub(super) struct MotionAxes {
     pub(super) side_axis: i8,
 }
 
-/// Builds player-local horizontal axes from yaw and discrete input.
-pub(super) fn motion_axes(yaw_degrees: f64, input: &PlayerInput) -> MotionAxes {
-    let yaw = yaw_degrees.to_radians();
+impl MotionAxes {
+    /// Builds player-local horizontal axes from yaw and discrete input.
+    pub(super) fn from_input(yaw_degrees: f64, input: &PlayerInput) -> Self {
+        let yaw = yaw_degrees.to_radians();
 
-    MotionAxes {
-        forward: WorldVector::horizontal(yaw.sin(), yaw.cos()),
-        right: WorldVector::horizontal(-yaw.cos(), yaw.sin()),
-        forward_axis: axis_sign(input.forward, input.backward),
-        side_axis: axis_sign(input.right, input.left),
+        Self {
+            forward: WorldVector::horizontal(yaw.sin(), yaw.cos()),
+            right: WorldVector::horizontal(-yaw.cos(), yaw.sin()),
+            forward_axis: axis_sign(input.forward, input.backward),
+            side_axis: axis_sign(input.right, input.left),
+        }
     }
 }
 
-/// Computes grounded root-motion velocity in world metres per second.
-pub(super) fn ground_velocity(
-    locomotion: &PlayerLocomotion,
-    general: &HumanPlayerGeneral,
-    crouched: bool,
-    axes: &MotionAxes,
-) -> WorldVector {
-    let root = locomotion.ground_velocity(crouched, axes.forward_axis, axes.side_axis);
-    let scale = f64::from(general.movement_scale);
+impl WorldVector {
+    /// Computes grounded root-motion velocity in world metres per second.
+    pub(super) fn ground_velocity(
+        locomotion: &PlayerLocomotion,
+        general: &HumanPlayerGeneral,
+        crouched: bool,
+        axes: &MotionAxes,
+    ) -> Self {
+        let root = locomotion.ground_velocity(crouched, axes.forward_axis, axes.side_axis);
+        let scale = f64::from(general.movement_scale);
 
-    axes.forward
-        .scale(root.forward * scale)
-        .offset_by(axes.right.scale(root.right * scale))
-}
-
-/// Seeds airborne horizontal velocity from the current root-motion direction.
-pub(super) fn jump_seed_velocity(
-    general: &HumanPlayerGeneral,
-    locomotion: &PlayerLocomotion,
-    axes: &MotionAxes,
-) -> WorldVector {
-    let root = locomotion.ground_velocity(false, axes.forward_axis, axes.side_axis);
-    let direction = axes
-        .forward
-        .scale(root.forward)
-        .offset_by(axes.right.scale(root.right));
-
-    if direction.horizontal_length() <= f64::EPSILON {
-        return WorldVector::ZERO;
+        axes.forward
+            .scale(root.forward * scale)
+            .offset_by(axes.right.scale(root.right * scale))
     }
 
-    direction
-        .normalized()
-        .scale(general.jump_horizontal_speed_metres_per_second())
-}
+    /// Seeds airborne horizontal velocity from the current root-motion direction.
+    pub(super) fn jump_seed_velocity(
+        general: &HumanPlayerGeneral,
+        locomotion: &PlayerLocomotion,
+        axes: &MotionAxes,
+    ) -> Self {
+        let root = locomotion.ground_velocity(false, axes.forward_axis, axes.side_axis);
+        let direction = axes
+            .forward
+            .scale(root.forward)
+            .offset_by(axes.right.scale(root.right));
 
-/// Converts persistent horizontal and vertical velocity into one tick delta.
-pub(super) fn flight_delta(
-    horizontal: WorldVector,
-    vertical_velocity: f64,
-    delta_seconds: f64,
-) -> WorldVector {
-    horizontal
-        .scale(delta_seconds)
-        .offset_by(WorldVector::vertical(vertical_velocity * delta_seconds))
+        if direction.horizontal_length() <= f64::EPSILON {
+            return Self::ZERO;
+        }
+
+        direction
+            .normalized()
+            .scale(general.jump_horizontal_speed_metres_per_second())
+    }
+
+    /// Converts persistent horizontal and vertical velocity into one tick delta.
+    pub(super) fn flight_delta(self, vertical_velocity: f64, delta_seconds: f64) -> Self {
+        self.scale(delta_seconds)
+            .offset_by(Self::vertical(vertical_velocity * delta_seconds))
+    }
 }
 
 /// Converts two opposing input flags into a signed discrete axis.

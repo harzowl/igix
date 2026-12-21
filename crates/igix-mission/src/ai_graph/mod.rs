@@ -10,8 +10,6 @@ use crate::error::MissionError;
 use crate::extractor::MissionData;
 use crate::value::{ObjectPosition, TaskHeader};
 
-pub use parse::parse_ai_graph_file;
-
 /// Raw units per metre used by graph node radii and route costs.
 const RAW_UNITS_PER_METRE: f64 = 4096.0;
 
@@ -321,7 +319,7 @@ pub fn load_ai_graphs(root: &DataRoot, mission: &mut MissionData) -> Result<(), 
 
     for (index, raw) in mission.raw_tasks.iter().enumerate() {
         if TaskType::from_name(&raw.type_name) == Some(TaskType::AiGraph) {
-            tasks.push(task::extract_ai_graph_task(index, raw)?);
+            tasks.push(AiGraphTaskRecord::extract(index, raw)?);
         }
     }
 
@@ -333,7 +331,7 @@ pub fn load_ai_graphs(root: &DataRoot, mission: &mut MissionData) -> Result<(), 
         let bytes = root
             .read_relative(&path)
             .map_err(|error| MissionError::from_asset(&error))?;
-        let file = parse_ai_graph_file(&path, &bytes)?;
+        let file = AiGraphFileRecord::parse(&path, &bytes)?;
 
         loaded.push(AiGraphRecord {
             task: task.clone(),

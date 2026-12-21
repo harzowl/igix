@@ -3,10 +3,8 @@
 use igix_mission::{ObjectPosition, SplineObjRecord, SplineObjWaypointRecord};
 
 use super::super::raw_position;
-use super::super::spline_math::{
-    RawVector, SplineFrame, add, from_position, length, scale, subtract,
-};
-use super::sampling::{append_segment, linear_fraction, sphere_crossing_fraction, waypoint_frame};
+use super::super::spline_math::{RawVector, SplineFrame};
+use super::sampling::{append_segment, linear_fraction, sphere_crossing_fraction};
 
 /// Raw project units in one metre.
 pub(super) const RAW_UNITS_PER_METRE: f64 = 4096.0;
@@ -69,7 +67,7 @@ impl RailPath {
         let frames: Vec<SplineFrame> = waypoints
             .iter()
             .enumerate()
-            .map(|(index, waypoint)| waypoint_frame(spline, waypoints, index, waypoint))
+            .map(|(index, waypoint)| SplineFrame::from_waypoint(spline, waypoints, index, waypoint))
             .collect();
         let mut points = vec![point(waypoints[0].position)];
         let mut cumulative = vec![0.0];
@@ -132,9 +130,9 @@ impl RailPath {
     /// Samples one point on a piece at a fractional parameter.
     fn piece_point(&self, piece: usize, fraction: f64) -> RawVector {
         let start = self.points[piece];
-        let delta = subtract(self.points[piece + 1], start);
+        let delta = self.points[piece + 1].subtract(start);
 
-        add(start, scale(delta, fraction.clamp(0.0, 1.0)))
+        start.add(delta.scale(fraction.clamp(0.0, 1.0)))
     }
 
     /// Resolves the first coupler at a wrapped arc distance along the polyline.
@@ -218,7 +216,7 @@ impl RailPath {
             } else {
                 (self.points[piece], 0.0, fraction)
             };
-            let edge_distance = length(subtract(edge, from));
+            let edge_distance = edge.subtract(from).length();
 
             if edge_distance + COUPLER_TOLERANCE >= distance {
                 let crossing =
@@ -298,7 +296,7 @@ impl RailPath {
         forward: bool,
     ) -> f64 {
         let start = self.points[piece];
-        let delta = subtract(self.points[piece + 1], start);
+        let delta = self.points[piece + 1].subtract(start);
 
         sphere_crossing_fraction(from, start, delta, distance, minimum, maximum, forward)
             .unwrap_or_else(|| {
@@ -307,7 +305,7 @@ impl RailPath {
                 } else {
                     self.points[piece]
                 };
-                let edge_distance = length(subtract(edge, from));
+                let edge_distance = edge.subtract(from).length();
 
                 linear_fraction(edge_distance, distance, minimum, maximum, forward)
             })
@@ -352,5 +350,5 @@ impl RailPath {
 
 /// Converts one mission object position into raw f64 coordinates.
 fn point(position: ObjectPosition) -> RawVector {
-    from_position(raw_position(position))
+    RawVector::from_position(raw_position(position))
 }

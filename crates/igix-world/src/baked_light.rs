@@ -5,7 +5,7 @@ use igix_core::{EnginePosition, RawPosition, RenderPosition};
 use crate::geometry::SceneTransform;
 use crate::lighting::LightingScene;
 use crate::model::{ModelMesh, ModelPlacement};
-use crate::terrain::{TerrainScene, find_covering_placement, lightmap_uv};
+use crate::terrain::{TerrainLightmapPlacement, TerrainScene};
 use crate::texture::{Rgba8, SceneTexture};
 
 /// Raw project units per metre used to reconstruct raw world coordinates.
@@ -106,13 +106,15 @@ impl LightmapSampler<'_> {
             y: raw_y,
             z: 0.0,
         };
-        let Some(placement) = find_covering_placement(&self.terrain.lightmaps, query) else {
+        let Some(placement) =
+            TerrainLightmapPlacement::find_covering(&self.terrain.lightmaps, query)
+        else {
             return self.fallback;
         };
         let Some(texture) = self.textures.get(placement.chunk_index) else {
             return self.fallback;
         };
-        let uv = lightmap_uv(placement, raw_x, raw_y);
+        let uv = placement.lightmap_uv(raw_x, raw_y);
 
         sample_bilinear(texture, uv.u, uv.v).unwrap_or(self.fallback)
     }

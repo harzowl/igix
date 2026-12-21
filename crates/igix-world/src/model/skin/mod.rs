@@ -12,18 +12,9 @@ mod tests;
 
 use std::collections::HashMap;
 
-use crate::error::WorldError;
-
 pub(crate) use parse::load_animation_set;
-pub(crate) use root::{clip_local_time, collect_clip_events};
 
-#[cfg(test)]
-pub(crate) use parse::parse_animation_set;
-
-pub(crate) use binding::{
-    BonePoseTransform, ModelSkin, PosedSkinnedVertex, convert_raw_vertex, pose_bone_transform,
-    pose_bone_transform_anchored, pose_skinned_vertices,
-};
+pub(crate) use binding::{BonePoseTransform, ModelSkin, PosedSkinnedVertex};
 
 /// Maximum bones accepted from one retail skeleton set.
 const MAX_BONES: usize = 1024;
@@ -69,12 +60,47 @@ pub(crate) struct RawVector {
 }
 
 impl RawVector {
+    /// Zero raw model vector.
+    pub(crate) const ZERO: Self = Self {
+        x: 0.0,
+        y: 0.0,
+        z: 0.0,
+    };
+
+    /// Unit raw model vector pointing along positive X.
+    pub(crate) const X_AXIS: Self = Self {
+        x: 1.0,
+        y: 0.0,
+        z: 0.0,
+    };
+
     /// Unit raw model vector pointing along positive Y.
     pub(crate) const Y_AXIS: Self = Self {
         x: 0.0,
         y: 1.0,
         z: 0.0,
     };
+
+    /// Unit raw model vector pointing along positive Z.
+    pub(crate) const Z_AXIS: Self = Self {
+        x: 0.0,
+        y: 0.0,
+        z: 1.0,
+    };
+
+    /// Builds one raw-space vector from scalar components.
+    pub(super) const fn new(x: f32, y: f32, z: f32) -> Self {
+        Self { x, y, z }
+    }
+
+    /// Decodes one raw-unit float triple starting at a byte offset.
+    pub(super) fn read_le(payload: &[u8], offset: usize) -> Self {
+        Self {
+            x: iff::read_f32_le(payload, offset).unwrap_or_default(),
+            y: iff::read_f32_le(payload, offset + 4).unwrap_or_default(),
+            z: iff::read_f32_le(payload, offset + 8).unwrap_or_default(),
+        }
+    }
 }
 
 /// Raw four-component vector preserved from auxiliary key blocks.
@@ -268,9 +294,4 @@ struct ParsedClip {
 
     /// Parsed clip payload.
     clip: AnimationClip,
-}
-
-/// Builds one format failure with an offset inside the animation set.
-pub(super) fn format_error(input: &str, offset: usize, reason: impl Into<String>) -> WorldError {
-    WorldError::format(input, Some(offset), reason)
 }

@@ -7,57 +7,61 @@ use super::{CollisionBox, CollisionTriangle, CollisionVolume, SurfaceHit, WALL_N
 /// Determinant and barycentric tolerance for segment-triangle tests.
 const INTERSECTION_EPSILON: f64 = 1.0e-9;
 
-/// Builds one bounded volume from a triangle list, or `None` when empty.
-pub(super) fn bounded_volume(triangles: Vec<CollisionTriangle>) -> Option<CollisionVolume> {
-    let first = *triangles.first()?;
-    let mut min = first.first;
-    let mut max = first.first;
+impl CollisionVolume {
+    /// Builds one bounded volume from a triangle list, or `None` when empty.
+    pub(super) fn bounded(triangles: Vec<CollisionTriangle>) -> Option<Self> {
+        let first = *triangles.first()?;
+        let mut min = first.first;
+        let mut max = first.first;
 
-    for triangle in &triangles {
-        for corner in [triangle.first, triangle.second, triangle.third] {
-            min.x = min.x.min(corner.x);
-            min.y = min.y.min(corner.y);
-            min.z = min.z.min(corner.z);
-            max.x = max.x.max(corner.x);
-            max.y = max.y.max(corner.y);
-            max.z = max.z.max(corner.z);
-        }
-    }
-
-    Some(CollisionVolume {
-        min,
-        max,
-        triangles,
-    })
-}
-
-/// Finds the nearest segment hit across all volumes overlapping the segment.
-pub(super) fn nearest_hit(
-    volumes: &[CollisionVolume],
-    start: WorldVector,
-    end: WorldVector,
-    wall_only: bool,
-) -> Option<SurfaceHit> {
-    let bounds = segment_bounds(start, end);
-    let mut best: Option<SurfaceHit> = None;
-
-    for volume in volumes {
-        if !bounds_overlap(volume.min, volume.max, bounds.min, bounds.max) {
-            continue;
-        }
-
-        for triangle in &volume.triangles {
-            let Some(hit) = intersect_segment(start, end, triangle, wall_only) else {
-                continue;
-            };
-
-            if best.is_none_or(|current| hit.distance < current.distance) {
-                best = Some(hit);
+        for triangle in &triangles {
+            for corner in [triangle.first, triangle.second, triangle.third] {
+                min.x = min.x.min(corner.x);
+                min.y = min.y.min(corner.y);
+                min.z = min.z.min(corner.z);
+                max.x = max.x.max(corner.x);
+                max.y = max.y.max(corner.y);
+                max.z = max.z.max(corner.z);
             }
         }
-    }
 
-    best
+        Some(Self {
+            min,
+            max,
+            triangles,
+        })
+    }
+}
+
+impl SurfaceHit {
+    /// Finds the nearest segment hit across all volumes overlapping the segment.
+    pub(super) fn nearest(
+        volumes: &[CollisionVolume],
+        start: WorldVector,
+        end: WorldVector,
+        wall_only: bool,
+    ) -> Option<Self> {
+        let bounds = segment_bounds(start, end);
+        let mut best: Option<Self> = None;
+
+        for volume in volumes {
+            if !bounds_overlap(volume.min, volume.max, bounds.min, bounds.max) {
+                continue;
+            }
+
+            for triangle in &volume.triangles {
+                let Some(hit) = intersect_segment(start, end, triangle, wall_only) else {
+                    continue;
+                };
+
+                if best.is_none_or(|current| hit.distance < current.distance) {
+                    best = Some(hit);
+                }
+            }
+        }
+
+        best
+    }
 }
 
 /// Reports whether any volume contains a blocking segment hit.
@@ -192,39 +196,41 @@ fn orient_normal(triangle: &CollisionTriangle, wall_only: bool) -> Option<WorldV
     Some(horizontal.normalized())
 }
 
-/// Converts one box into twelve outward-oriented triangles.
-pub(super) fn box_triangles(collision: CollisionBox) -> Vec<CollisionTriangle> {
-    let min = collision.min;
-    let max = collision.max;
-    let corners = [
-        WorldVector::new(min.x, min.y, min.z),
-        WorldVector::new(max.x, min.y, min.z),
-        WorldVector::new(max.x, max.y, min.z),
-        WorldVector::new(min.x, max.y, min.z),
-        WorldVector::new(min.x, min.y, max.z),
-        WorldVector::new(max.x, min.y, max.z),
-        WorldVector::new(max.x, max.y, max.z),
-        WorldVector::new(min.x, max.y, max.z),
-    ];
-    let faces = [
-        (0, 2, 1),
-        (0, 3, 2),
-        (4, 5, 6),
-        (4, 6, 7),
-        (0, 1, 5),
-        (0, 5, 4),
-        (2, 3, 7),
-        (2, 7, 6),
-        (0, 4, 7),
-        (0, 7, 3),
-        (1, 2, 6),
-        (1, 6, 5),
-    ];
+impl CollisionBox {
+    /// Converts one box into twelve outward-oriented triangles.
+    pub(super) fn triangles(self) -> Vec<CollisionTriangle> {
+        let min = self.min;
+        let max = self.max;
+        let corners = [
+            WorldVector::new(min.x, min.y, min.z),
+            WorldVector::new(max.x, min.y, min.z),
+            WorldVector::new(max.x, max.y, min.z),
+            WorldVector::new(min.x, max.y, min.z),
+            WorldVector::new(min.x, min.y, max.z),
+            WorldVector::new(max.x, min.y, max.z),
+            WorldVector::new(max.x, max.y, max.z),
+            WorldVector::new(min.x, max.y, max.z),
+        ];
+        let faces = [
+            (0, 2, 1),
+            (0, 3, 2),
+            (4, 5, 6),
+            (4, 6, 7),
+            (0, 1, 5),
+            (0, 5, 4),
+            (2, 3, 7),
+            (2, 7, 6),
+            (0, 4, 7),
+            (0, 7, 3),
+            (1, 2, 6),
+            (1, 6, 5),
+        ];
 
-    faces
-        .into_iter()
-        .map(|(first, second, third)| {
-            CollisionTriangle::new(corners[first], corners[second], corners[third])
-        })
-        .collect()
+        faces
+            .into_iter()
+            .map(|(first, second, third)| {
+                CollisionTriangle::new(corners[first], corners[second], corners[third])
+            })
+            .collect()
+    }
 }

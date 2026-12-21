@@ -5,62 +5,65 @@ use super::types::{ImpactBurst, ImpactDecal, ShotTracer, SpriteParticle};
 use crate::player::WorldVector;
 use crate::random::PseudoRandomState;
 
-/// Spawns one deterministic smoke particle from authored configuration.
-pub(super) fn spawn_smoke_particle(
-    emitter_id: i32,
-    position: WorldVector,
-    config: &SmokeConfig,
-    random: &mut PseudoRandomState,
-) -> SpriteParticle {
-    let radius = config.radius.max(0.0) as f64;
-    let spawn_angle = random.next_unit() * std::f64::consts::TAU;
-    let spawn_radius = radius * random.next_unit().sqrt();
-    let spawn_position = position.offset_by(WorldVector::horizontal(
-        spawn_radius * spawn_angle.cos(),
-        spawn_radius * spawn_angle.sin(),
-    ));
+impl SpriteParticle {
+    /// Spawns one deterministic smoke particle from authored configuration.
+    pub(super) fn spawn_smoke(
+        emitter_id: i32,
+        position: WorldVector,
+        config: &SmokeConfig,
+        random: &mut PseudoRandomState,
+    ) -> Self {
+        let radius = config.radius.max(0.0) as f64;
+        let spawn_angle = random.next_unit() * std::f64::consts::TAU;
+        let spawn_radius = radius * random.next_unit().sqrt();
+        let spawn_position = position.offset_by(WorldVector::horizontal(
+            spawn_radius * spawn_angle.cos(),
+            spawn_radius * spawn_angle.sin(),
+        ));
 
-    let speed = f64::from(
-        config.min_velocity
-            + ((config.max_velocity - config.min_velocity).max(0.0) * random.next_unit() as f32),
-    );
-    let azimuth = random.next_unit() * std::f64::consts::TAU;
-    let spread = (random.next_unit() as f32 * config.max_random_angle.max(0.0)) as f64;
-    let (sin_spread, cos_spread) = spread.sin_cos();
-    let velocity = rotate_cone(
-        WorldVector::new(
-            sin_spread * azimuth.cos(),
-            cos_spread,
-            sin_spread * azimuth.sin(),
-        ),
-        f64::from(config.alpha),
-        f64::from(config.gamma),
-    )
-    .scale(speed);
+        let speed = f64::from(
+            config.min_velocity
+                + ((config.max_velocity - config.min_velocity).max(0.0)
+                    * random.next_unit() as f32),
+        );
+        let azimuth = random.next_unit() * std::f64::consts::TAU;
+        let spread = (random.next_unit() as f32 * config.max_random_angle.max(0.0)) as f64;
+        let (sin_spread, cos_spread) = spread.sin_cos();
+        let velocity = rotate_cone(
+            WorldVector::new(
+                sin_spread * azimuth.cos(),
+                cos_spread,
+                sin_spread * azimuth.sin(),
+            ),
+            f64::from(config.alpha),
+            f64::from(config.gamma),
+        )
+        .scale(speed);
 
-    let lifetime = smoke_lifetime(config);
-    let rotation_speed = smoke_rotation_speed(config, random);
+        let lifetime = smoke_lifetime(config);
+        let rotation_speed = smoke_rotation_speed(config, random);
 
-    SpriteParticle {
-        emitter_id,
-        position: spawn_position,
-        velocity,
-        age_ticks: 0,
-        age_fraction: 0.0,
-        hold_ticks: lifetime.hold_ticks,
-        fade_ticks: lifetime.fade_ticks,
-        life_ticks: lifetime.life_ticks,
-        sprite: config.sprite,
-        frame: 0,
-        size: config.particle_size.max(0.0),
-        base_size: config.particle_size.max(0.0),
-        size_delta: config.particle_size_delta.max(0.0),
-        rotation: 0.0,
-        rotation_speed,
-        colour: config.colour,
-        fade_mode: config.fade_mode,
-        base_alpha: config.intensity.clamp(0.0, 1.0),
-        alpha: config.intensity.clamp(0.0, 1.0),
+        Self {
+            emitter_id,
+            position: spawn_position,
+            velocity,
+            age_ticks: 0,
+            age_fraction: 0.0,
+            hold_ticks: lifetime.hold_ticks,
+            fade_ticks: lifetime.fade_ticks,
+            life_ticks: lifetime.life_ticks,
+            sprite: config.sprite,
+            frame: 0,
+            size: config.particle_size.max(0.0),
+            base_size: config.particle_size.max(0.0),
+            size_delta: config.particle_size_delta.max(0.0),
+            rotation: 0.0,
+            rotation_speed,
+            colour: config.colour,
+            fade_mode: config.fade_mode,
+            base_alpha: config.intensity.clamp(0.0, 1.0),
+            alpha: config.intensity.clamp(0.0, 1.0),
+        }
     }
 }
 
@@ -108,18 +111,20 @@ fn rotate_cone(direction: WorldVector, alpha: f64, gamma: f64) -> WorldVector {
     WorldVector::new(x, y, z).normalized()
 }
 
-/// Computes one particle's alpha from authored hold/fade timing and intensity.
-pub(super) fn particle_alpha(particle: &SpriteParticle, elapsed_ticks: f32) -> f32 {
-    let hold = particle.hold_ticks as f32;
+impl SpriteParticle {
+    /// Computes one particle's alpha from authored hold/fade timing and intensity.
+    pub(super) fn alpha_at(&self, elapsed_ticks: f32) -> f32 {
+        let hold = self.hold_ticks as f32;
 
-    if elapsed_ticks <= hold {
-        return particle.base_alpha.clamp(0.0, 1.0);
+        if elapsed_ticks <= hold {
+            return self.base_alpha.clamp(0.0, 1.0);
+        }
+
+        let fade = self.fade_ticks.max(1) as f32;
+        let ratio = ((elapsed_ticks - hold) / fade).clamp(0.0, 1.0);
+
+        (self.base_alpha * (1.0 - ratio)).clamp(0.0, 1.0)
     }
-
-    let fade = particle.fade_ticks.max(1) as f32;
-    let ratio = ((elapsed_ticks - hold) / fade).clamp(0.0, 1.0);
-
-    (particle.base_alpha * (1.0 - ratio)).clamp(0.0, 1.0)
 }
 
 /// Advances and expires tracer segments for one tick delta.
@@ -153,9 +158,11 @@ pub(super) fn advance_decals(decals: &mut Vec<ImpactDecal>, tick_delta: f32) {
     decals.retain(|decal| decal.age_ticks < decal.life_ticks);
 }
 
-/// Computes remaining decal alpha.
-pub(super) fn decal_alpha(decal: &ImpactDecal) -> f32 {
-    (1.0 - decal.age_ticks as f32 / decal.life_ticks.max(1) as f32).clamp(0.0, 1.0)
+impl ImpactDecal {
+    /// Computes remaining decal alpha.
+    pub(super) fn alpha(&self) -> f32 {
+        (1.0 - self.age_ticks as f32 / self.life_ticks.max(1) as f32).clamp(0.0, 1.0)
+    }
 }
 
 /// Advances one fractional 30 Hz tick clock into integer age ticks.
@@ -168,9 +175,11 @@ pub(super) fn advance_effect_clock(age_ticks: &mut u32, age_fraction: &mut f32, 
     *age_ticks += whole as u32;
 }
 
-/// Moves one particle through world space for one elapsed delta.
-pub(super) fn move_particle(particle: &mut SpriteParticle, _age_seconds: f32, delta_seconds: f32) {
-    particle.position = particle
-        .position
-        .offset_by(particle.velocity.scale(f64::from(delta_seconds)));
+impl SpriteParticle {
+    /// Moves one particle through world space for one elapsed delta.
+    pub(super) fn advance(&mut self, _age_seconds: f32, delta_seconds: f32) {
+        self.position = self
+            .position
+            .offset_by(self.velocity.scale(f64::from(delta_seconds)));
+    }
 }

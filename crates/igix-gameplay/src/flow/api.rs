@@ -5,7 +5,7 @@ use igix_qvm::ScriptGlobals;
 use igix_task::Scalar;
 
 use crate::error::GameplayError;
-use crate::mission::project_mission_gameplay;
+use crate::mission::MissionGameplayData;
 
 use super::runtime::MissionFlowRuntime;
 use super::types::MissionFlowOutcome;
@@ -13,7 +13,7 @@ use super::types::MissionFlowOutcome;
 impl MissionFlowRuntime {
     /// Builds a runtime directly from mission data by projecting gameplay tasks.
     pub fn load(data: &MissionData) -> Result<Self, GameplayError> {
-        let projected = project_mission_gameplay(data)?;
+        let projected = MissionGameplayData::project(data)?;
 
         Self::from_mission(data, &projected)
     }

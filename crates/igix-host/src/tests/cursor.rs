@@ -3,11 +3,11 @@
 use bevy::prelude::Handle;
 use bevy::window::{CursorIcon, CustomCursor};
 
-use crate::cursor::cursor_hotspot;
+use crate::cursor::CursorHotspot;
 
 #[test]
 fn cursor_sprite_applies_retail_pointer_offset() {
-    let hotspot = cursor_hotspot();
+    let hotspot = CursorHotspot::retail();
 
     assert_eq!(hotspot.x, 2);
     assert_eq!(hotspot.y, 0);

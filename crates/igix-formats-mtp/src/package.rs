@@ -4,8 +4,8 @@ use igix_core::read_u32_le;
 
 use crate::error::{MtpError, MtpErrorKind};
 use crate::form::{FormChunk, MtpForm};
-use crate::mapping::{MaterialTableEntry, ModelMapping, parse_gtt, parse_instances};
-use crate::names::{parse_name_list, parse_vnam};
+use crate::mapping::{MaterialTableEntry, ModelMapping};
+use crate::names::VnamTable;
 
 /// Required chunk tag carrying model stems.
 const TAG_MODS: &[u8; 4] = b"MODS";
@@ -63,11 +63,11 @@ impl<'a> MtpPackage<'a> {
         let texf_chunk = required_chunk(&form, TAG_TEXF)?;
         let gtt_chunk = required_chunk(&form, TAG_GTT)?;
         let palette_count = read_palette_count(&form)?;
-        let model_names = parse_name_list(mods_chunk)?;
-        let vnam = parse_vnam(vnam_chunk)?;
+        let model_names = mods_chunk.parse_name_list()?;
+        let vnam = VnamTable::parse(vnam_chunk)?;
         let instance_names = vnam.names;
         let vnam_offsets = vnam.offsets;
-        let texture_names = parse_name_list(texf_chunk)?;
+        let texture_names = texf_chunk.parse_name_list()?;
 
         if instance_names.len() != model_names.len() {
             return Err(MtpError::new(
@@ -76,9 +76,8 @@ impl<'a> MtpPackage<'a> {
             ));
         }
 
-        let material_table = parse_gtt(gtt_chunk, texture_names.len(), palette_count)?;
-        let models = parse_instances(
-            inst_chunk,
+        let material_table = gtt_chunk.parse_gtt(texture_names.len(), palette_count)?;
+        let models = inst_chunk.parse_instances(
             vnam_chunk,
             &model_names,
             &instance_names,

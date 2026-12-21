@@ -136,6 +136,11 @@ impl<'a> IffChunk<'a> {
             .filter(|child| child.id == id)
             .collect()
     }
+
+    /// Parses a complete IFF file into its top-level chunks.
+    pub(super) fn parse(bytes: &'a [u8]) -> Result<Vec<Self>, SkinParseError> {
+        Ok(parse_range(bytes, 0, bytes.len(), 0)?.chunks)
+    }
 }
 
 /// Result of parsing one IFF byte range.
@@ -182,11 +187,6 @@ impl SkinParseError {
     fn new(offset: usize, reason: &'static str) -> Self {
         Self { offset, reason }
     }
-}
-
-/// Parses a complete IFF file into its top-level chunks.
-pub(super) fn parse_iff(bytes: &[u8]) -> Result<Vec<IffChunk<'_>>, SkinParseError> {
-    Ok(parse_range(bytes, 0, bytes.len(), 0)?.chunks)
 }
 
 /// Parses one IFF chunk range into a borrowed tree with size-patch recovery.

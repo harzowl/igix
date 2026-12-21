@@ -103,87 +103,95 @@ pub(crate) struct VariantIdentity {
     pub(crate) name: String,
 }
 
-/// Builds one variant identity from its identifier and serialized wire name.
-pub(crate) fn variant_identity(ident: &Ident, name: &str) -> VariantIdentity {
-    VariantIdentity {
-        ident: ident.clone(),
-        name: name.to_owned(),
-    }
-}
-
-/// Validates a non-generic unit enum and returns its name and variants.
-pub(crate) fn unit_enum(input: DeriveInput, derive_name: &str) -> syn::Result<UnitEnum> {
-    let name = input.ident;
-    let Data::Enum(data) = input.data else {
-        return Err(syn::Error::new(
-            name.span(),
-            format!("{derive_name} can only be derived for enums"),
-        ));
-    };
-
-    if !input.generics.params.is_empty() {
-        return Err(syn::Error::new(
-            input.generics.span(),
-            format!("{derive_name} does not support generic enums"),
-        ));
-    }
-
-    if data.variants.is_empty() {
-        return Err(syn::Error::new(
-            name.span(),
-            format!("{derive_name} needs at least one variant"),
-        ));
-    }
-
-    for variant in &data.variants {
-        if !matches!(variant.fields, Fields::Unit) {
-            return Err(syn::Error::new_spanned(
-                &variant.fields,
-                format!("{derive_name} variants must be unit variants"),
-            ));
+impl VariantIdentity {
+    /// Builds one variant identity from its identifier and serialized wire name.
+    pub(crate) fn new(ident: &Ident, name: &str) -> Self {
+        Self {
+            ident: ident.clone(),
+            name: name.to_owned(),
         }
     }
-
-    Ok(UnitEnum {
-        name,
-        variants: data.variants.into_iter().collect(),
-    })
 }
 
-/// Collects borrowed variant identifiers and serialized names for emission.
-pub(crate) fn metadata_inputs<'a, T>(
-    variants: &'a [T],
-    ident: fn(&'a T) -> &'a Ident,
-    name: fn(&'a T) -> &'a str,
-) -> MetadataInputs<'a> {
-    MetadataInputs {
-        idents: variants.iter().map(ident).collect(),
-        names: variants.iter().map(name).collect(),
+impl UnitEnum {
+    /// Validates a non-generic unit enum and returns its name and variants.
+    pub(crate) fn parse(input: DeriveInput, derive_name: &str) -> syn::Result<Self> {
+        let name = input.ident;
+        let Data::Enum(data) = input.data else {
+            return Err(syn::Error::new(
+                name.span(),
+                format!("{derive_name} can only be derived for enums"),
+            ));
+        };
+
+        if !input.generics.params.is_empty() {
+            return Err(syn::Error::new(
+                input.generics.span(),
+                format!("{derive_name} does not support generic enums"),
+            ));
+        }
+
+        if data.variants.is_empty() {
+            return Err(syn::Error::new(
+                name.span(),
+                format!("{derive_name} needs at least one variant"),
+            ));
+        }
+
+        for variant in &data.variants {
+            if !matches!(variant.fields, Fields::Unit) {
+                return Err(syn::Error::new_spanned(
+                    &variant.fields,
+                    format!("{derive_name} variants must be unit variants"),
+                ));
+            }
+        }
+
+        Ok(Self {
+            name,
+            variants: data.variants.into_iter().collect(),
+        })
     }
 }
 
-/// Parses enum variants, resolves names and rejects duplicate spellings.
-pub(crate) fn enum_entries<T>(
-    input: DeriveInput,
-    derive_name: &str,
-    label: &str,
-    parse: fn(Variant) -> syn::Result<T>,
-    identity: fn(&T) -> VariantIdentity,
-) -> syn::Result<EnumEntries<T>> {
-    let unit = unit_enum(input, derive_name)?;
-    let entries = unit
-        .variants
-        .into_iter()
-        .map(parse)
-        .collect::<syn::Result<Vec<_>>>()?;
-    let names: Vec<VariantIdentity> = entries.iter().map(identity).collect();
+impl<'a> MetadataInputs<'a> {
+    /// Collects borrowed variant identifiers and serialized names for emission.
+    pub(crate) fn collect<T>(
+        variants: &'a [T],
+        ident: fn(&'a T) -> &'a Ident,
+        name: fn(&'a T) -> &'a str,
+    ) -> Self {
+        Self {
+            idents: variants.iter().map(ident).collect(),
+            names: variants.iter().map(name).collect(),
+        }
+    }
+}
 
-    check_unique(&names, label)?;
+impl<T> EnumEntries<T> {
+    /// Parses enum variants, resolves names and rejects duplicate spellings.
+    pub(crate) fn parse(
+        input: DeriveInput,
+        derive_name: &str,
+        label: &str,
+        parse: fn(Variant) -> syn::Result<T>,
+        identity: fn(&T) -> VariantIdentity,
+    ) -> syn::Result<Self> {
+        let unit = UnitEnum::parse(input, derive_name)?;
+        let entries = unit
+            .variants
+            .into_iter()
+            .map(parse)
+            .collect::<syn::Result<Vec<_>>>()?;
+        let names: Vec<VariantIdentity> = entries.iter().map(identity).collect();
 
-    Ok(EnumEntries {
-        name: unit.name,
-        entries,
-    })
+        check_unique(&names, label)?;
+
+        Ok(Self {
+            name: unit.name,
+            entries,
+        })
+    }
 }
 
 /// Rejects two variants claiming the same serialized name.

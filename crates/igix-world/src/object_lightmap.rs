@@ -18,8 +18,8 @@ use crate::texture::SceneTexture;
 use align::{ArchiveRef, align_refs};
 use igix_mission::TaskTree;
 use metadata::MetadataLoader;
-use olm::{olm_page_texture, parse_olm_page_sizes, parse_olm_pages};
-use tree::{RefSlot, layout_lightmap_set, task_model};
+use olm::{OlmPage, PageDimensions};
+use tree::{RefSlot, task_model};
 
 /// Placement identity made of owning task, model instance and attachment chain.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -101,14 +101,18 @@ impl LightmapState {
         }
 
         let input = format!("{archive_path}:{key}_{ref_index:05}.olm");
-        let pages = parse_olm_pages(raw_olm, &input)?;
+        let pages = OlmPage::parse_all(raw_olm, &input)?;
         let mut indices = Vec::with_capacity(pages.len());
 
         for (page_index, page) in pages.iter().enumerate() {
             let texture_index = self.textures.len();
 
-            self.textures
-                .push(olm_page_texture(logical_name, ref_index, page_index, page));
+            self.textures.push(SceneTexture::from_olm_page(
+                logical_name,
+                ref_index,
+                page_index,
+                page,
+            ));
             indices.push(texture_index);
         }
 
@@ -118,47 +122,49 @@ impl LightmapState {
     }
 }
 
-/// Loads object lightmaps for all static placements that resolve to a baked set.
-pub(crate) fn load_object_lightmaps(
-    mission: &MissionData,
-    store: &ResourceStore,
-    catalog: &MtpCatalog,
-    magic_objects: &[MagicObjectDefinition],
-    models: &[ModelMesh],
-    placements: &[ModelPlacement],
-) -> Result<ObjectLightmapLoad, WorldError> {
-    let level_path = &mission.manifest.level_resource_path;
-    let archive_path = format!("{level_path}/lightmaps/lightmaps.res");
-    let Some(bytes) = read_olm_archive(store, &archive_path)? else {
-        return Ok(ObjectLightmapLoad::default());
-    };
-    let archive = ResourceArchive::parse(&bytes).map_err(|error| {
-        WorldError::format(&archive_path, Some(error.offset()), error.to_string())
-    })?;
-    let groups = collect_olm_groups(&archive);
-    let tree = TaskTree::build(&mission.raw_tasks);
-    let placement_by_raw = placement_lookup(placements);
-    let mut loader = MetadataLoader::new(store, catalog, magic_objects);
-    let mut state = LightmapState::default();
-    let context = InfoContext {
-        mission,
-        archive_path: &archive_path,
-        groups: &groups,
-        tree: &tree,
-        placement_by_raw: &placement_by_raw,
-        models,
-        placements,
-        catalog,
-    };
+impl ObjectLightmapLoad {
+    /// Loads object lightmaps for all static placements that resolve to a baked set.
+    pub(crate) fn load(
+        mission: &MissionData,
+        store: &ResourceStore,
+        catalog: &MtpCatalog,
+        magic_objects: &[MagicObjectDefinition],
+        models: &[ModelMesh],
+        placements: &[ModelPlacement],
+    ) -> Result<Self, WorldError> {
+        let level_path = &mission.manifest.level_resource_path;
+        let archive_path = format!("{level_path}/lightmaps/lightmaps.res");
+        let Some(bytes) = read_olm_archive(store, &archive_path)? else {
+            return Ok(Self::default());
+        };
+        let archive = ResourceArchive::parse(&bytes).map_err(|error| {
+            WorldError::format(&archive_path, Some(error.offset()), error.to_string())
+        })?;
+        let groups = collect_olm_groups(&archive);
+        let tree = TaskTree::build(&mission.raw_tasks);
+        let placement_by_raw = placement_lookup(placements);
+        let mut loader = MetadataLoader::new(store, catalog, magic_objects);
+        let mut state = LightmapState::default();
+        let context = InfoContext {
+            mission,
+            archive_path: &archive_path,
+            groups: &groups,
+            tree: &tree,
+            placement_by_raw: &placement_by_raw,
+            models,
+            placements,
+            catalog,
+        };
 
-    for info in &mission.lightmap_infos {
-        bind_lightmap_info(info, &context, &mut loader, &mut state)?;
+        for info in &mission.lightmap_infos {
+            bind_lightmap_info(info, &context, &mut loader, &mut state)?;
+        }
+
+        Ok(Self {
+            textures: state.textures,
+            bindings: state.bindings,
+        })
     }
-
-    Ok(ObjectLightmapLoad {
-        textures: state.textures,
-        bindings: state.bindings,
-    })
 }
 
 /// Reads the level object-lightmap archive, tolerating a missing file.
@@ -171,12 +177,14 @@ fn read_olm_archive(
         .map_err(|error| WorldError::from_asset(&error))
 }
 
-/// Builds placement identity from task, model-instance index and attachment path.
-pub(crate) fn placement_key(placement: &ModelPlacement) -> PlacementKey {
-    PlacementKey {
-        raw_task_index: placement.raw_task_index,
-        model_instance_index: placement.model_instance_index,
-        attachment_path: placement.attachment_path.clone(),
+impl PlacementKey {
+    /// Builds placement identity from task, model-instance index and attachment path.
+    pub(crate) fn from_placement(placement: &ModelPlacement) -> Self {
+        Self {
+            raw_task_index: placement.raw_task_index,
+            model_instance_index: placement.model_instance_index,
+            attachment_path: placement.attachment_path.clone(),
+        }
     }
 }
 
@@ -185,7 +193,9 @@ fn placement_lookup(placements: &[ModelPlacement]) -> HashMap<PlacementKey, usiz
     let mut lookup = HashMap::new();
 
     for (index, placement) in placements.iter().enumerate() {
-        lookup.entry(placement_key(placement)).or_insert(index);
+        lookup
+            .entry(PlacementKey::from_placement(placement))
+            .or_insert(index);
     }
 
     lookup
@@ -205,7 +215,7 @@ fn bind_lightmap_info(
     else {
         return Ok(());
     };
-    let slots = layout_lightmap_set(
+    let slots = RefSlot::layout_set(
         &owner_raw,
         &owner_model,
         context.mission,
@@ -253,7 +263,7 @@ fn parse_group_refs(
 
     for (&index, raw) in group {
         let input = format!("{archive_path}:{key}_{index:05}.olm");
-        let dimensions = parse_olm_page_sizes(raw, &input)?;
+        let dimensions = PageDimensions::parse_all(raw, &input)?;
 
         refs.push(ArchiveRef { index, dimensions });
     }
@@ -352,9 +362,9 @@ fn collect_olm_groups<'a>(
 
 #[cfg(test)]
 mod tests {
-    use super::olm::{OLM_HEADER_SIZE, OLM_MAGIC, OLM_PAGE_RECORD_SIZE};
     use super::olm::{
-        OLM_PAGE_HEIGHT_OFFSET, OLM_PAGE_WIDTH_OFFSET, olm_page_texture, parse_olm_pages,
+        OLM_HEADER_SIZE, OLM_MAGIC, OLM_PAGE_HEIGHT_OFFSET, OLM_PAGE_RECORD_SIZE,
+        OLM_PAGE_WIDTH_OFFSET, OlmPage,
     };
     use super::*;
     use crate::texture::Rgba8;
@@ -386,7 +396,7 @@ mod tests {
         let first = [10, 20, 30, 255, 40, 50, 60, 255];
         let second = [70, 80, 90, 255];
         let raw = olm_bytes(2, &[(2, 1, &first), (1, 1, &second)]);
-        let pages = parse_olm_pages(&raw, "test.olm").expect("pages");
+        let pages = OlmPage::parse_all(&raw, "test.olm").expect("pages");
 
         assert_eq!(pages.len(), 2);
         assert_eq!((pages[0].width, pages[0].height), (2, 1));
@@ -394,7 +404,7 @@ mod tests {
         assert_eq!(pages[0].pixels, &first);
         assert_eq!(pages[1].pixels, &second);
 
-        let texture = olm_page_texture("obj00001", 2, 0, &pages[0]);
+        let texture = SceneTexture::from_olm_page("obj00001", 2, 0, &pages[0]);
 
         assert_eq!(texture.width, 2);
         assert_eq!(texture.height, 1);
@@ -406,14 +416,14 @@ mod tests {
     fn olm_parser_rejects_bad_magic_truncation_and_trailing_bytes() {
         let mut bad_magic = olm_bytes(1, &[(1, 1, &[1, 2, 3, 4])]);
         bad_magic[0] = 0;
-        assert!(parse_olm_pages(&bad_magic, "magic.olm").is_err());
+        assert!(OlmPage::parse_all(&bad_magic, "magic.olm").is_err());
 
         let valid = olm_bytes(1, &[(1, 1, &[1, 2, 3, 4])]);
-        assert!(parse_olm_pages(&valid[..valid.len() - 1], "short.olm").is_err());
+        assert!(OlmPage::parse_all(&valid[..valid.len() - 1], "short.olm").is_err());
 
         let mut trailing = valid.clone();
         trailing.push(0);
-        assert!(parse_olm_pages(&trailing, "trailing.olm").is_err());
+        assert!(OlmPage::parse_all(&trailing, "trailing.olm").is_err());
     }
 
     #[test]

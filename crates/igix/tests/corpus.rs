@@ -9,7 +9,7 @@ use igix::formats::loop_tex::LoopTexture;
 use igix::host::ViewerSession;
 use igix::render::RenderSceneData;
 use igix::settings::Settings;
-use igix::world::{WorldScene, load_world};
+use igix::world::WorldScene;
 use igix_test_support::{corpus_read, corpus_root};
 
 fn validate_loop_archive(relative_path: &str, expected_entries: usize) {
@@ -40,7 +40,7 @@ fn validate_loop_archive(relative_path: &str, expected_entries: usize) {
 fn level1_host_summary_and_texture_archives_match_invariants() {
     let root = DataRoot::open(corpus_root()).expect("valid retail data root");
     let mission = MissionPath::parse("location0/level1").expect("valid mission path");
-    let world = load_world(&root, &mission).expect("level1 static world");
+    let world = WorldScene::load(&root, &mission).expect("level1 static world");
     let render_scene = RenderSceneData::from_world(&world);
     let render_stats = render_scene.stats();
     let hud_sprites = render_scene

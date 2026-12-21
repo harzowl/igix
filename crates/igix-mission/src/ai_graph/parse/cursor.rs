@@ -2,8 +2,6 @@
 
 use crate::error::MissionError;
 
-use super::graph_error;
-
 /// Closed set of graph-stream token tags.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
@@ -132,7 +130,7 @@ impl<'a> Cursor<'a> {
 
     /// Builds one malformed-graph diagnostic at the current offset.
     pub(super) fn error(&self, reason: impl Into<String>) -> MissionError {
-        graph_error(self.input, self.offset, reason)
+        MissionError::malformed_graph(self.input, self.offset, reason)
     }
 
     /// Returns the number of unread bytes.

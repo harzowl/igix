@@ -5,7 +5,7 @@ use igix_formats_qvm::{Instruction, Opcode};
 use crate::error::{BootstrapError, BootstrapErrorKind};
 use crate::host::VmHost;
 use crate::value::Value;
-use crate::values::{branch_target, callable_name, is_literal_push, pushed_value};
+use crate::values::{branch_target, is_literal_push};
 use crate::vm::VmProgram;
 use crate::vm::ops;
 use crate::vm::state::{ExecState, VmArguments};
@@ -26,26 +26,28 @@ pub(crate) enum Step {
     },
 }
 
-/// Executes one top-level or argument block until its terminating `BRK`.
-pub(crate) fn execute_block<H: VmHost + ?Sized>(
-    program: &VmProgram<'_, '_>,
-    host: &mut H,
-    exec: &mut ExecState,
-    start_pc: usize,
-    depth: usize,
-) -> Result<Value, BootstrapError> {
-    if depth > exec.limits.max_depth {
-        return Err(depth_error(program.script, start_pc, exec.limits.max_depth));
-    }
+impl VmProgram<'_, '_> {
+    /// Executes one top-level or argument block until its terminating `BRK`.
+    pub(crate) fn execute_block<H: VmHost + ?Sized>(
+        &self,
+        host: &mut H,
+        exec: &mut ExecState,
+        start_pc: usize,
+        depth: usize,
+    ) -> Result<Value, BootstrapError> {
+        if depth > exec.limits.max_depth {
+            return Err(depth_error(self.script, start_pc, exec.limits.max_depth));
+        }
 
-    let mut pc = start_pc;
+        let mut pc = start_pc;
 
-    loop {
-        let step = execute_step(program, host, exec, depth, pc)?;
+        loop {
+            let step = execute_step(self, host, exec, depth, pc)?;
 
-        match step {
-            Step::Advance { pc: next_pc } => pc = next_pc,
-            Step::Return { value } => return Ok(value),
+            match step {
+                Step::Advance { pc: next_pc } => pc = next_pc,
+                Step::Return { value } => return Ok(value),
+            }
         }
     }
 }
@@ -84,7 +86,7 @@ fn execute_step<H: VmHost + ?Sized>(
     let opcode = instruction.opcode();
 
     if is_literal_push(opcode) {
-        let value = pushed_value(instruction, program.script, pc)?;
+        let value = Value::pushed_value(instruction, program.script, pc)?;
 
         exec.push(value, program.script, pc)?;
 
@@ -339,7 +341,7 @@ fn execute_call<H: VmHost + ?Sized>(
     call_depth: usize,
 ) -> Result<usize, BootstrapError> {
     let target = machine.pop(program.script, call_pc)?;
-    let name = callable_name(target, program.script, call_pc)?;
+    let name = target.callable_name(program.script, call_pc)?;
     let operands = call_operands(instruction, program.script, call_pc)?;
     let base = machine.stack.len();
     let result = invoke_host(

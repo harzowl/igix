@@ -3,7 +3,7 @@ use igix_core::RenderPosition;
 use igix_mission::{ObjectPosition, SplineObjRecord, SplineObjWaypointRecord, TaskHeader};
 
 use super::super::spline_math::RawVector;
-use super::place::place_car;
+use super::place::PlacedCar;
 use super::rail::RailPath;
 use super::*;
 
@@ -101,7 +101,7 @@ fn straight_rail_walks_couplers_and_places_car_on_chord() {
 
     assert_raw(wrapped[0], raw_vector(30_720.0, 0.0, 0.0));
 
-    let placed = place_car(points[0], points[1], 0.5, 1.0, 0.5);
+    let placed = PlacedCar::from_couplers(points[0], points[1], 0.5, 1.0, 0.5);
 
     assert_raw(placed.position, raw_vector(16_384.0, 4_096.0, 2_048.0));
     assert!(placed.orientation.first.abs() < 1.0e-6);

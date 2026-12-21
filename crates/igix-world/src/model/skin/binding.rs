@@ -7,10 +7,7 @@ use crate::error::WorldError;
 use crate::geometry::{RawVector as GeometryVector, RotationMatrix, SceneNormal, SceneRotation};
 
 use super::super::mesh::RAW_UNITS_PER_METRE;
-use super::pose::{
-    BonePose, evaluate_bone_poses, evaluate_bone_poses_anchored, evaluate_default_poses,
-    raw_vector, rotate,
-};
+use super::pose::BonePose;
 use super::{AnimationSet, RawVector};
 
 /// One posed base vertex in model-local engine space.
@@ -33,32 +30,34 @@ pub(crate) struct BonePoseTransform {
     pub(crate) rotation: SceneRotation,
 }
 
-/// Evaluates one skeleton bone into model-local engine coordinates.
-///
-/// The raw row-major bone basis is conjugated into engine Y-up space and the
-/// raw translation is converted at the same 4096-units-per-metre scale as the
-/// mesh vertices.
-pub(crate) fn pose_bone_transform(
-    set: &AnimationSet,
-    clip_id: i32,
-    time_seconds: f32,
-    bone_index: usize,
-) -> Option<BonePoseTransform> {
-    let poses = evaluate_bone_poses(set, clip_id, time_seconds);
+impl AnimationSet {
+    /// Evaluates one skeleton bone into model-local engine coordinates.
+    ///
+    /// The raw row-major bone basis is conjugated into engine Y-up space and the
+    /// raw translation is converted at the same 4096-units-per-metre scale as the
+    /// mesh vertices.
+    pub(crate) fn pose_bone_transform(
+        &self,
+        clip_id: i32,
+        time_seconds: f32,
+        bone_index: usize,
+    ) -> Option<BonePoseTransform> {
+        let poses = self.evaluate_bone_poses(clip_id, time_seconds);
 
-    poses.get(bone_index).map(bone_pose_transform)
-}
+        poses.get(bone_index).map(bone_pose_transform)
+    }
 
-/// Evaluates one bone with planar root motion anchored at clip start.
-pub(crate) fn pose_bone_transform_anchored(
-    set: &AnimationSet,
-    clip_id: i32,
-    time_seconds: f32,
-    bone_index: usize,
-) -> Option<BonePoseTransform> {
-    let poses = evaluate_bone_poses_anchored(set, clip_id, time_seconds);
+    /// Evaluates one bone with planar root motion anchored at clip start.
+    pub(crate) fn pose_bone_transform_anchored(
+        &self,
+        clip_id: i32,
+        time_seconds: f32,
+        bone_index: usize,
+    ) -> Option<BonePoseTransform> {
+        let poses = self.evaluate_bone_poses_anchored(clip_id, time_seconds);
 
-    poses.get(bone_index).map(bone_pose_transform)
+        poses.get(bone_index).map(bone_pose_transform)
+    }
 }
 
 /// Converts one raw-space evaluated bone pose into engine-space coordinates.
@@ -195,8 +194,8 @@ impl ModelSkin {
             };
 
             base.push(SkinBaseVertex {
-                position: raw_vector(vertex.position.x, vertex.position.y, vertex.position.z),
-                normal: raw_vector(vertex.normal.x, vertex.normal.y, vertex.normal.z),
+                position: RawVector::new(vertex.position.x, vertex.position.y, vertex.position.z),
+                normal: RawVector::new(vertex.normal.x, vertex.normal.y, vertex.normal.z),
                 weight,
                 bone_index,
             });
@@ -217,7 +216,11 @@ impl ModelSkin {
             if (output_index as usize) < base_count {
                 influences.push(SkinInfluence {
                     output_index: output_index as usize,
-                    position: raw_vector(vertex.position.x, vertex.position.y, vertex.position.z),
+                    position: RawVector::new(
+                        vertex.position.x,
+                        vertex.position.y,
+                        vertex.position.z,
+                    ),
                     weight,
                     bone_index,
                 });
@@ -248,7 +251,7 @@ impl ModelSkin {
         clip_id: i32,
         time_seconds: f32,
     ) -> Vec<PosedSkinnedVertex> {
-        self.pose_from_poses(&evaluate_bone_poses(set, clip_id, time_seconds))
+        self.pose_from_poses(&set.evaluate_bone_poses(clip_id, time_seconds))
     }
 
     /// Poses every base vertex with planar root motion anchored at clip start.
@@ -258,7 +261,7 @@ impl ModelSkin {
         clip_id: i32,
         time_seconds: f32,
     ) -> Vec<PosedSkinnedVertex> {
-        self.pose_from_poses(&evaluate_bone_poses_anchored(set, clip_id, time_seconds))
+        self.pose_from_poses(&set.evaluate_bone_poses_anchored(clip_id, time_seconds))
     }
 
     /// Poses each decoded section at time zero for static mesh construction.
@@ -267,7 +270,7 @@ impl ModelSkin {
         set: &AnimationSet,
         clip_id: i32,
     ) -> Vec<PosedSkinnedVertex> {
-        self.pose_from_poses(&evaluate_default_poses(set, clip_id))
+        self.pose_from_poses(&set.evaluate_default_poses(clip_id))
     }
 
     /// Converts evaluated bone poses into model-local base vertices.
@@ -277,7 +280,7 @@ impl ModelSkin {
         raw.positions
             .into_iter()
             .zip(raw.normals)
-            .map(|(position, normal)| convert_raw_vertex(position, normal))
+            .map(|(position, normal)| PosedSkinnedVertex::from_raw(position, normal))
             .collect()
     }
 
@@ -288,12 +291,12 @@ impl ModelSkin {
 
         for vertex in &self.base {
             let pose = poses.get(vertex.bone_index as usize);
-            let position = pose.map_or(raw_vector(0.0, 0.0, 0.0), |bone| {
+            let position = pose.map_or(RawVector::ZERO, |bone| {
                 transform_position(bone, vertex.position)
             });
-            let normal = pose.map_or(vertex.normal, |bone| rotate(bone.rotation, vertex.normal));
+            let normal = pose.map_or(vertex.normal, |bone| bone.rotation.rotate(vertex.normal));
 
-            positions.push(raw_vector(
+            positions.push(RawVector::new(
                 position.x * vertex.weight,
                 position.y * vertex.weight,
                 position.z * vertex.weight,
@@ -378,43 +381,45 @@ fn missing_skin_fields(input: &str) -> WorldError {
 
 /// Applies one bone rotation and translation to a raw-space point.
 fn transform_position(pose: &BonePose, point: RawVector) -> RawVector {
-    let rotated = rotate(pose.rotation, point);
+    let rotated = pose.rotation.rotate(point);
 
-    raw_vector(
+    RawVector::new(
         rotated.x + pose.position.x,
         rotated.y + pose.position.y,
         rotated.z + pose.position.z,
     )
 }
 
-/// Converts one raw posed vertex into model-local engine coordinates.
-pub(crate) fn convert_raw_vertex(position: RawVector, normal: RawVector) -> PosedSkinnedVertex {
-    PosedSkinnedVertex {
-        position: RenderPosition {
-            x: position.x / RAW_UNITS_PER_METRE,
-            y: position.z / RAW_UNITS_PER_METRE,
-            z: -position.y / RAW_UNITS_PER_METRE,
-        },
-        normal: SceneNormal {
-            x: normal.x,
-            y: normal.z,
-            z: -normal.y,
+impl PosedSkinnedVertex {
+    /// Converts one raw posed vertex into model-local engine coordinates.
+    pub(crate) fn from_raw(position: RawVector, normal: RawVector) -> Self {
+        Self {
+            position: RenderPosition {
+                x: position.x / RAW_UNITS_PER_METRE,
+                y: position.z / RAW_UNITS_PER_METRE,
+                z: -position.y / RAW_UNITS_PER_METRE,
+            },
+            normal: SceneNormal {
+                x: normal.x,
+                y: normal.z,
+                z: -normal.y,
+            }
+            .normalized(),
         }
-        .normalized(),
     }
-}
 
-/// Poses every base vertex of a format-1 model at time zero for initial mesh construction.
-pub(crate) fn pose_skinned_vertices(
-    model: &MefModel<'_>,
-    set: &AnimationSet,
-    stand_animation: i32,
-    input: &str,
-) -> Result<Vec<PosedSkinnedVertex>, WorldError> {
-    let skin = ModelSkin::from_model(model, input)?;
-    let clip_id = set
-        .resolved_clip_id(stand_animation)
-        .unwrap_or(stand_animation);
+    /// Poses every base vertex of a format-1 model at time zero for initial mesh construction.
+    pub(crate) fn pose_model(
+        model: &MefModel<'_>,
+        set: &AnimationSet,
+        stand_animation: i32,
+        input: &str,
+    ) -> Result<Vec<Self>, WorldError> {
+        let skin = ModelSkin::from_model(model, input)?;
+        let clip_id = set
+            .resolved_clip_id(stand_animation)
+            .unwrap_or(stand_animation);
 
-    Ok(skin.pose_initial_sections(set, clip_id))
+        Ok(skin.pose_initial_sections(set, clip_id))
+    }
 }

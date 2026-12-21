@@ -6,7 +6,7 @@ use igix_qvm::{BootstrapError, Value};
 use crate::error::GameplayError;
 use crate::value::{DataValue, arg_bool, arg_float, arg_int, arg_text};
 
-use super::script::{DefinitionRuntime, bind_runtime_value, load_definition_file, require_arity};
+use super::script::{DefinitionRuntime, DefinitionRuntimeBindings, load_definition_file};
 
 /// One `MovieSubtitle_RegisterFont` font registration.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -59,58 +59,64 @@ pub struct MovieSubtitleCatalog {
     pub texts: Vec<MovieSubtitleText>,
 }
 
-/// Registers native `MovieSubtitle_RegisterFont`/`MovieSubtitle_RegisterText`.
-pub(crate) fn register(runtime: &mut DefinitionRuntime) -> Result<(), BootstrapError> {
-    bind_runtime_value(runtime, "MovieSubtitle_RegisterFont", |runtime, call| {
-        require_arity(call, 2, "MovieSubtitle_RegisterFont")?;
-
-        let slot = arg_int(call.values(), 0, &call.script, call.pc, "subtitle.fontSlot")?;
-        let path = arg_text(call.values(), 1, &call.script, call.pc, "subtitle.fontPath")?;
-
-        runtime
-            .state_mut()
-            .subtitles
-            .fonts
-            .push(MovieSubtitleFont { slot, path });
-
-        Ok(Value::int(2))
-    })?;
-
-    bind_runtime_value(runtime, "MovieSubtitle_RegisterText", |runtime, call| {
-        require_arity(call, 14, "MovieSubtitle_RegisterText")?;
-
-        let values = call.values();
-        let font_slot = arg_int(values, 0, &call.script, call.pc, "subtitle.fontSlot")?;
-        let text = arg_text(values, 1, &call.script, call.pc, "subtitle.text")?;
-        let x = arg_int(values, 2, &call.script, call.pc, "subtitle.x")?;
-        let y = arg_int(values, 3, &call.script, call.pc, "subtitle.y")?;
-        let red = arg_float(values, 4, &call.script, call.pc, "subtitle.red")?;
-        let green = arg_float(values, 5, &call.script, call.pc, "subtitle.green")?;
-        let blue = arg_float(values, 6, &call.script, call.pc, "subtitle.blue")?;
-        let centered = arg_bool(values, 7, &call.script, call.pc, "subtitle.centered")?;
-
-        runtime.state_mut().subtitles.texts.push(MovieSubtitleText {
-            font_slot,
-            text,
-            x,
-            y,
-            red,
-            green,
-            blue,
-            centered,
-            arguments: values.to_vec(),
-        });
-
-        Ok(Value::int(14))
-    })
+/// Binds movie-subtitle definition callbacks onto a definition runtime.
+pub(crate) trait SubtitleDefinitionBindings {
+    /// Registers native `MovieSubtitle_RegisterFont`/`MovieSubtitle_RegisterText`.
+    fn register_subtitle_definitions(&mut self) -> Result<(), BootstrapError>;
 }
 
-/// Loads one intro/outro subtitle definition script by logical path.
-pub fn load_movie_subtitles(
-    root: &DataRoot,
-    logical_path: &str,
-) -> Result<MovieSubtitleCatalog, GameplayError> {
-    load_definition_file(root, logical_path, |state| {
-        std::mem::take(&mut state.subtitles)
-    })
+impl SubtitleDefinitionBindings for DefinitionRuntime {
+    fn register_subtitle_definitions(&mut self) -> Result<(), BootstrapError> {
+        self.bind_runtime_value("MovieSubtitle_RegisterFont", |runtime, call| {
+            call.require_arity(2, "MovieSubtitle_RegisterFont")?;
+
+            let slot = arg_int(call.values(), 0, &call.script, call.pc, "subtitle.fontSlot")?;
+            let path = arg_text(call.values(), 1, &call.script, call.pc, "subtitle.fontPath")?;
+
+            runtime
+                .state_mut()
+                .subtitles
+                .fonts
+                .push(MovieSubtitleFont { slot, path });
+
+            Ok(Value::int(2))
+        })?;
+
+        self.bind_runtime_value("MovieSubtitle_RegisterText", |runtime, call| {
+            call.require_arity(14, "MovieSubtitle_RegisterText")?;
+
+            let values = call.values();
+            let font_slot = arg_int(values, 0, &call.script, call.pc, "subtitle.fontSlot")?;
+            let text = arg_text(values, 1, &call.script, call.pc, "subtitle.text")?;
+            let x = arg_int(values, 2, &call.script, call.pc, "subtitle.x")?;
+            let y = arg_int(values, 3, &call.script, call.pc, "subtitle.y")?;
+            let red = arg_float(values, 4, &call.script, call.pc, "subtitle.red")?;
+            let green = arg_float(values, 5, &call.script, call.pc, "subtitle.green")?;
+            let blue = arg_float(values, 6, &call.script, call.pc, "subtitle.blue")?;
+            let centered = arg_bool(values, 7, &call.script, call.pc, "subtitle.centered")?;
+
+            runtime.state_mut().subtitles.texts.push(MovieSubtitleText {
+                font_slot,
+                text,
+                x,
+                y,
+                red,
+                green,
+                blue,
+                centered,
+                arguments: values.to_vec(),
+            });
+
+            Ok(Value::int(14))
+        })
+    }
+}
+
+impl MovieSubtitleCatalog {
+    /// Loads one intro/outro subtitle definition script by logical path.
+    pub fn load(root: &DataRoot, logical_path: &str) -> Result<Self, GameplayError> {
+        load_definition_file(root, logical_path, |state| {
+            std::mem::take(&mut state.subtitles)
+        })
+    }
 }

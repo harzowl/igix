@@ -6,33 +6,32 @@ use igix_formats_loop::SpriteContainer;
 use crate::material::TextureSampler;
 use crate::texture::{Rgba8, SceneTexture};
 
-/// Decodes the first frame of one sprite archive entry into display pixels.
-pub(crate) fn decode_named_sprite(
-    archive: &ResourceArchive<'_>,
-    file_name: &str,
-) -> Option<SceneTexture> {
-    let entry = archive
-        .entries()
-        .iter()
-        .find(|entry| entry.name().ends_with(file_name))?;
-    let body = entry.value().as_body()?;
-    let container = SpriteContainer::parse(body).ok()?;
-    let frame = container.frame(0)?;
-    let data = frame.data();
-    let width = u32::from(data.width());
-    let height = u32::from(data.height());
-    let pixels: Vec<Rgba8> = data.decode_pixels();
+impl SceneTexture {
+    /// Decodes the first frame of one sprite archive entry into display pixels.
+    pub(crate) fn from_sprite(archive: &ResourceArchive<'_>, file_name: &str) -> Option<Self> {
+        let entry = archive
+            .entries()
+            .iter()
+            .find(|entry| entry.name().ends_with(file_name))?;
+        let body = entry.value().as_body()?;
+        let container = SpriteContainer::parse(body).ok()?;
+        let frame = container.frame(0)?;
+        let data = frame.data();
+        let width = u32::from(data.width());
+        let height = u32::from(data.height());
+        let pixels: Vec<Rgba8> = data.decode_pixels();
 
-    if pixels.len() != (width as usize).checked_mul(height as usize)? {
-        return None;
+        if pixels.len() != (width as usize).checked_mul(height as usize)? {
+            return None;
+        }
+
+        Some(Self {
+            name: file_name.to_owned(),
+            width,
+            height,
+            pixels,
+            sampler: TextureSampler::sprite(),
+            has_alpha: true,
+        })
     }
-
-    Some(SceneTexture {
-        name: file_name.to_owned(),
-        width,
-        height,
-        pixels,
-        sampler: TextureSampler::sprite(),
-        has_alpha: true,
-    })
 }

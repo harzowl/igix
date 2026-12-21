@@ -23,7 +23,7 @@ use crate::object_override::DynamicObjectOverrides;
 use crate::scene::{DynamicPlacementPlan, RenderSceneData, ScenePlan};
 use crate::spawn::SpawnContext;
 use crate::sprite_runtime::SpriteBatchInit;
-use crate::systems::{CameraTracking, ObjectCullBound, object_is_visible};
+use crate::systems::{CameraTracking, ObjectCullBound};
 use crate::task_override::{AnimTaskDriverSet, DynamicTaskOverrides};
 use crate::task_pose::{DynamicTaskPoses, publish_task_poses};
 
@@ -128,8 +128,8 @@ pub(crate) struct DynamicFrameInputs<'w> {
 
 /// Advances dynamic time, samples transforms/poses and updates spawned entities.
 pub(crate) fn update_dynamic_scene(
-    mut inputs: DynamicFrameInputs<'_>,
     mut state: ResMut<DynamicRenderState>,
+    mut inputs: DynamicFrameInputs<'_>,
     mut overrides: Local<HashMap<usize, CharacterOverride>>,
     mut sections: Query<DynamicSectionQuery>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -234,7 +234,7 @@ fn sample_dynamic_updates(
                 radius: local_bound.radius,
             };
 
-            object_is_visible(&bound, camera)
+            bound.is_visible(camera)
         },
     )
 }
@@ -246,45 +246,45 @@ fn advance_dynamic_clock(state: &mut DynamicRenderState, delta: f32) {
     }
 }
 
-/// Spawns dynamic placement batches and inserts their runtime update state.
-pub(crate) fn spawn_dynamic_scene(
-    context: &mut SpawnContext<'_, '_>,
-    scene: &mut RenderSceneData,
-    meshes: &[Handle<Mesh>],
-    images: &[Handle<Image>],
-) -> Vec<SpriteBatchInit> {
-    let placements = std::mem::take(&mut scene.plan.dynamic_placements);
-    let dynamics = std::mem::take(&mut scene.plan.dynamics);
-    let bounds: HashMap<usize, ObjectCullBound> = placements
-        .iter()
-        .map(|placement| {
-            (
-                placement.placement_index,
-                ObjectCullBound {
-                    center: placement.local_center,
-                    radius: placement.local_radius,
-                },
-            )
-        })
-        .collect();
-    let placement_tasks: HashMap<usize, usize> = placements
-        .iter()
-        .map(|placement| (placement.placement_index, placement.raw_task_index))
-        .collect();
+impl SpawnContext<'_, '_> {
+    /// Spawns dynamic placement batches and inserts their runtime update state.
+    pub(crate) fn spawn_dynamic_scene(
+        &mut self,
+        scene: &mut RenderSceneData,
+        meshes: &[Handle<Mesh>],
+        images: &[Handle<Image>],
+    ) -> Vec<SpriteBatchInit> {
+        let placements = std::mem::take(&mut scene.plan.dynamic_placements);
+        let dynamics = std::mem::take(&mut scene.plan.dynamics);
+        let bounds: HashMap<usize, ObjectCullBound> = placements
+            .iter()
+            .map(|placement| {
+                (
+                    placement.placement_index,
+                    ObjectCullBound {
+                        center: placement.local_center,
+                        radius: placement.local_radius,
+                    },
+                )
+            })
+            .collect();
+        let placement_tasks: HashMap<usize, usize> = placements
+            .iter()
+            .map(|placement| (placement.placement_index, placement.raw_task_index))
+            .collect();
 
-    let sprites = spawn_dynamic_placements(context, &scene.plan, &placements, meshes, images);
-    context.commands.insert_resource(DynamicRenderState {
-        dynamics,
-        time_seconds: 0.0,
-        bounds,
-        placement_tasks,
-        anim_drivers: AnimTaskDriverSet::default(),
-    });
-    context
-        .commands
-        .insert_resource(DynamicTaskPoses::default());
+        let sprites = spawn_dynamic_placements(self, &scene.plan, &placements, meshes, images);
+        self.commands.insert_resource(DynamicRenderState {
+            dynamics,
+            time_seconds: 0.0,
+            bounds,
+            placement_tasks,
+            anim_drivers: AnimTaskDriverSet::default(),
+        });
+        self.commands.insert_resource(DynamicTaskPoses::default());
 
-    sprites
+        sprites
+    }
 }
 
 /// Spawns local-space batch entities for every dynamic placement.
@@ -335,14 +335,8 @@ fn spawn_placement_batches(
         let batch_state = batch.state;
         let batch_lightmapped = batch.lightmapped;
         let batch_texture = texture.clone();
-        let material = add_model_material(
-            context,
-            plan,
-            batch_state,
-            batch_lightmapped,
-            batch_texture,
-            images,
-        );
+        let material =
+            context.add_model_material(plan, batch_state, batch_lightmapped, batch_texture, images);
         let entity = context
             .commands
             .spawn((
@@ -384,31 +378,32 @@ fn character_selection(placement: &DynamicPlacementPlan) -> CharacterAnimationSe
     }
 }
 
-/// Creates one model material with atlas and lightmap settings for a batch.
-pub(crate) fn add_model_material(
-    context: &mut SpawnContext<'_, '_>,
-    plan: &ScenePlan,
-    state: igix_world::MaterialDrawState,
-    lightmapped: bool,
-    texture: Handle<Image>,
-    images: &[Handle<Image>],
-) -> Handle<ModelMaterial> {
-    let mut uniform = plan.model_lighting.model_uniform(&state);
+impl SpawnContext<'_, '_> {
+    /// Creates one model material with atlas and lightmap settings for a batch.
+    pub(crate) fn add_model_material(
+        &mut self,
+        plan: &ScenePlan,
+        state: igix_world::MaterialDrawState,
+        lightmapped: bool,
+        texture: Handle<Image>,
+        images: &[Handle<Image>],
+    ) -> Handle<ModelMaterial> {
+        let mut uniform = plan.model_lighting.model_uniform(&state);
 
-    uniform.lightmap = crate::vectors::vec4_lightmap(lightmapped);
+        uniform.lightmap = crate::vectors::vec4_lightmap(lightmapped);
 
-    let lightmap = if lightmapped {
-        images
-            .get(plan.object_lightmap_atlas_index)
-            .unwrap_or(&images[0])
-            .clone()
-    } else {
-        images[0].clone()
-    };
+        let lightmap = if lightmapped {
+            images
+                .get(plan.object_lightmap_atlas_index)
+                .unwrap_or(&images[0])
+                .clone()
+        } else {
+            images[0].clone()
+        };
 
-    context
-        .model_materials
-        .add(ModelMaterial::new(texture, lightmap, state, uniform))
+        self.model_materials
+            .add(ModelMaterial::new(texture, lightmap, state, uniform))
+    }
 }
 
 /// Converts one render-local scene transform into a Bevy transform.

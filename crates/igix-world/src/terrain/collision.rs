@@ -10,7 +10,7 @@ use crate::error::WorldError;
 use crate::geometry::{SceneDirection, raw_to_local};
 
 use self::cell::OwnedCell;
-use self::math::{convert_normal, intersect_raw_triangle, lerp_raw};
+use self::math::{RayTriangleHit, lerp_raw};
 use crate::terrain::source::GeometryBlockData;
 use crate::terrain::{TerrainDiscardPlacement, TerrainHeightMapPlacement, control, mesh};
 
@@ -277,7 +277,7 @@ impl TerrainCollider {
                 continue;
             };
 
-            let Some(hit) = intersect_raw_triangle(
+            let Some(hit) = RayTriangleHit::intersect(
                 probe.segment.start,
                 probe.segment.end,
                 first,
@@ -286,7 +286,7 @@ impl TerrainCollider {
             ) else {
                 continue;
             };
-            let Some(normal) = convert_normal(hit.normal, probe.wall_only) else {
+            let Some(normal) = SceneDirection::from_raw_normal(hit.normal, probe.wall_only) else {
                 continue;
             };
 
@@ -315,7 +315,7 @@ impl TerrainCollider {
 
     /// Builds one spatial child frame when its control slot is active.
     fn child_frame(&self, frame: Frame, cell: &OwnedCell, slot: usize) -> Option<Frame> {
-        let bits = control::spatial_bits_for_slot(frame.orientation, slot)?;
+        let bits = control::SpatialBits::for_slot(frame.orientation, slot)?;
         let rotation = cell.rotation(slot)? & 7;
         let orientation = control::rotate_orientation(frame.orientation, rotation);
         let half_raw = (1_u64 << (30 - u32::from(frame.level))) as f64;

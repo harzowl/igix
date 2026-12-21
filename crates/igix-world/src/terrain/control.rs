@@ -70,39 +70,41 @@ pub(crate) struct ControlBuild {
     pub leaf_count: usize,
 }
 
-/// Traverses the control tree into oriented cells and render-local bounds.
-pub(crate) fn build_cells(
-    tree: &TerrainControlTree<'_>,
-    geometry: &TerrainGeometry<'_>,
-    origin_raw: RawPosition,
-) -> Result<ControlBuild, WorldError> {
-    let cell_count = tree.cells().len();
+impl ControlBuild {
+    /// Traverses the control tree into oriented cells and render-local bounds.
+    pub(crate) fn build(
+        tree: &TerrainControlTree<'_>,
+        geometry: &TerrainGeometry<'_>,
+        origin_raw: RawPosition,
+    ) -> Result<Self, WorldError> {
+        let cell_count = tree.cells().len();
 
-    if cell_count < 2 {
-        return Err(WorldError::terrain(
-            "terrain/terrain.ctr",
-            "control tree has no root cell at index one",
-        ));
+        if cell_count < 2 {
+            return Err(WorldError::terrain(
+                "terrain/terrain.ctr",
+                "control tree has no root cell at index one",
+            ));
+        }
+
+        let block_indices = geometry
+            .blocks()
+            .iter()
+            .enumerate()
+            .map(|(index, block)| (block.offset(), index))
+            .collect();
+        let states = traverse(tree)?;
+        let leaf_count = states
+            .iter()
+            .filter(|state| state.is_some_and(|entry| entry.leaf))
+            .count();
+        let cells = assemble_cells(tree, &states, &block_indices, origin_raw)?;
+
+        Ok(Self {
+            cells,
+            control_cell_count: cell_count,
+            leaf_count,
+        })
     }
-
-    let block_indices = geometry
-        .blocks()
-        .iter()
-        .enumerate()
-        .map(|(index, block)| (block.offset(), index))
-        .collect();
-    let states = traverse(tree)?;
-    let leaf_count = states
-        .iter()
-        .filter(|state| state.is_some_and(|entry| entry.leaf))
-        .count();
-    let cells = assemble_cells(tree, &states, &block_indices, origin_raw)?;
-
-    Ok(ControlBuild {
-        cells,
-        control_cell_count: cell_count,
-        leaf_count,
-    })
 }
 
 /// Traverses the shared control DAG breadth-first, keeping first parent state.
@@ -189,7 +191,7 @@ fn build_child_frame(
         return Ok(None);
     }
 
-    let bits = spatial_bits_for_slot(frame.orientation, slot).ok_or_else(|| {
+    let bits = SpatialBits::for_slot(frame.orientation, slot).ok_or_else(|| {
         WorldError::terrain(
             "terrain/terrain.ctr",
             format!("cell {} has no spatial side for slot {slot}", frame.index),
@@ -313,23 +315,25 @@ pub(super) struct SpatialBits {
     pub(super) z: u8,
 }
 
-/// Finds the spatial side bits producing one stored child slot.
-pub(super) fn spatial_bits_for_slot(orientation: u8, slot: usize) -> Option<SpatialBits> {
-    for bits in 0..8 {
-        let x_bit = bits & 1;
-        let y_bit = (bits >> 1) & 1;
-        let z_bit = (bits >> 2) & 1;
+impl SpatialBits {
+    /// Finds the spatial side bits producing one stored child slot.
+    pub(super) fn for_slot(orientation: u8, slot: usize) -> Option<Self> {
+        for bits in 0..8 {
+            let x_bit = bits & 1;
+            let y_bit = (bits >> 1) & 1;
+            let z_bit = (bits >> 2) & 1;
 
-        if usize::from(oriented_child(orientation, x_bit, y_bit, z_bit)) == slot {
-            return Some(SpatialBits {
-                x: x_bit,
-                y: y_bit,
-                z: z_bit,
-            });
+            if usize::from(oriented_child(orientation, x_bit, y_bit, z_bit)) == slot {
+                return Some(Self {
+                    x: x_bit,
+                    y: y_bit,
+                    z: z_bit,
+                });
+            }
         }
-    }
 
-    None
+        None
+    }
 }
 
 /// Combines a parent orientation with one stored child rotation byte.

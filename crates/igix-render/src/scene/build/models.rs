@@ -8,10 +8,9 @@ use igix_core::RenderPosition;
 use igix_world::{BlendMode, MaterialDrawState, ModelPlacement, WorldScene};
 
 use crate::mesh::model_batch_mesh;
-use crate::scene::build::batch::{BatchBuilder, append_section, prepare_section};
-use crate::scene::build::dynamic::{collect_dynamic_placement, collect_local_batches};
+use crate::scene::build::batch::{BatchBuilder, SectionBinding};
+use crate::scene::build::dynamic::{LocalBatchGeometry, collect_dynamic_placement};
 use crate::scene::build::images::TextureTable;
-use crate::scene::build::viewmodel::build_view_model;
 use crate::scene::data::{
     DynamicPlacementPlan, ModelBatchPlan, PresentationObjectPlan, PresentationVariantPlan,
     ViewModelPlan,
@@ -60,53 +59,55 @@ pub(crate) struct ModelBuildResult {
     pub presentation_variant_count: usize,
 }
 
-/// Builds merged static model meshes and dynamic local-space batch meshes.
-pub(crate) fn build_models(world: &WorldScene, textures: &TextureTable) -> ModelBuildResult {
-    let mut builders: Vec<BatchBuilder> = Vec::new();
-    let mut local_meshes = Vec::new();
-    let mut dynamic_placements = Vec::new();
-    let mut presentation_objects = Vec::new();
-    let geometry = collect_geometry(
-        world,
-        textures,
-        &mut builders,
-        &mut local_meshes,
-        &mut dynamic_placements,
-        &mut presentation_objects,
-    );
-    let presentation_variant_count = presentation_objects
-        .iter()
-        .map(|object| {
-            object
-                .variants
-                .iter()
-                .map(|variant| variant.batches.len())
-                .sum::<usize>()
-        })
-        .sum();
-    let mut result = ModelBuildResult {
-        meshes: Vec::with_capacity(builders.len() + local_meshes.len()),
-        batches: Vec::with_capacity(builders.len()),
-        dynamic_placements,
-        presentation_objects,
-        view_model: ViewModelPlan::default(),
-        mesh_count: 0,
-        triangle_count: geometry.triangle_count,
-        placement_count: world.placements.len(),
-        entity_count: 0,
-        skipped_count: count_empty_sections(world),
-        material_count: 0,
-        presentation_object_count: world.presentation_objects.len(),
-        presentation_variant_count,
-    };
+impl ModelBuildResult {
+    /// Builds merged static model meshes and dynamic local-space batch meshes.
+    pub(crate) fn build(world: &WorldScene, textures: &TextureTable) -> Self {
+        let mut builders: Vec<BatchBuilder> = Vec::new();
+        let mut local_meshes = Vec::new();
+        let mut dynamic_placements = Vec::new();
+        let mut presentation_objects = Vec::new();
+        let geometry = collect_geometry(
+            world,
+            textures,
+            &mut builders,
+            &mut local_meshes,
+            &mut dynamic_placements,
+            &mut presentation_objects,
+        );
+        let presentation_variant_count = presentation_objects
+            .iter()
+            .map(|object| {
+                object
+                    .variants
+                    .iter()
+                    .map(|variant| variant.batches.len())
+                    .sum::<usize>()
+            })
+            .sum();
+        let mut result = Self {
+            meshes: Vec::with_capacity(builders.len() + local_meshes.len()),
+            batches: Vec::with_capacity(builders.len()),
+            dynamic_placements,
+            presentation_objects,
+            view_model: ViewModelPlan::default(),
+            mesh_count: 0,
+            triangle_count: geometry.triangle_count,
+            placement_count: world.placements.len(),
+            entity_count: 0,
+            skipped_count: count_empty_sections(world),
+            material_count: 0,
+            presentation_object_count: world.presentation_objects.len(),
+            presentation_variant_count,
+        };
 
-    finish_batches(builders, &mut result);
-    append_local_meshes(&mut result, local_meshes, geometry.local_mesh_count);
-    result.view_model = build_view_model(world, textures, &mut result.meshes);
-    result.entity_count = result.mesh_count;
-    result.material_count = result.mesh_count;
+        finish_batches(builders, &mut result);
+        append_local_meshes(&mut result, local_meshes, geometry.local_mesh_count);
+        result.view_model = ViewModelPlan::build(world, textures, &mut result.meshes);
+        result.entity_count = result.mesh_count;
+        result.material_count = result.mesh_count;
 
-    result
+        result
+    }
 }
 
 /// Triangle and local mesh totals from collecting all model geometry.
@@ -225,7 +226,7 @@ fn collect_object_variants(
         let Some(model) = world.models.get(placement.mesh_index) else {
             continue;
         };
-        let geometry = collect_local_batches(placement, model, textures, local_meshes);
+        let geometry = LocalBatchGeometry::collect(placement, model, textures, local_meshes);
         let active_initially = initial_model.is_some_and(|initial| {
             initial
                 .model_name
@@ -259,18 +260,12 @@ fn collect_static_placement(
     let mut triangle_count = 0;
 
     for section in &model.sections {
-        let Some(binding) = prepare_section(placement, section, textures) else {
+        let Some(binding) = SectionBinding::prepare(placement, section, textures) else {
             continue;
         };
         let batch_index = find_or_create_builder(builders, binding.state, binding.lightmapped);
 
-        append_section(
-            &mut builders[batch_index],
-            placement,
-            section,
-            &binding,
-            true,
-        );
+        builders[batch_index].append_section(placement, section, &binding, true);
         triangle_count += section.indices.len() / 3;
     }
 

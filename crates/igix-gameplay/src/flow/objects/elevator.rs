@@ -7,9 +7,7 @@ use crate::flow::objects::spline::SplinePath;
 use crate::flow::types::ElevatorPose;
 
 use crate::error::GameplayError;
-use crate::flow::objects::init::{
-    field_bool, field_float, field_int, field_orientation, missing_field,
-};
+use crate::flow::objects::init::{field_bool, field_float, field_int, field_orientation};
 
 /// Minimum speed used while easing into a target floor.
 const MINIMUM_SPEED: f32 = 0.1;
@@ -132,14 +130,14 @@ impl ElevatorState {
         record: &crate::mission::GameplayTaskRecord,
     ) -> Result<Self, GameplayError> {
         let track_id = field_int(record, "SplineObj taskid")
-            .ok_or_else(|| missing_field(record, "Elevator", "SplineObj taskid"))?;
+            .ok_or_else(|| GameplayError::missing_field(record, "Elevator", "SplineObj taskid"))?;
         let track = build_track(mission, track_id);
         let max_speed = field_float(record, "Max speed")
-            .ok_or_else(|| missing_field(record, "Elevator", "Max speed"))?;
+            .ok_or_else(|| GameplayError::missing_field(record, "Elevator", "Max speed"))?;
         let inertia = field_float(record, "Speed inertia")
-            .ok_or_else(|| missing_field(record, "Elevator", "Speed inertia"))?;
-        let requested =
-            field_float(record, "Pos").ok_or_else(|| missing_field(record, "Elevator", "Pos"))?;
+            .ok_or_else(|| GameplayError::missing_field(record, "Elevator", "Speed inertia"))?;
+        let requested = field_float(record, "Pos")
+            .ok_or_else(|| GameplayError::missing_field(record, "Elevator", "Pos"))?;
         let total = track
             .as_ref()
             .map_or(0.0, |path| path.total_length() as f32);
@@ -149,11 +147,11 @@ impl ElevatorState {
             0.0
         };
         let linear = field_bool(record, "Linear")
-            .ok_or_else(|| missing_field(record, "Elevator", "Linear"))?;
+            .ok_or_else(|| GameplayError::missing_field(record, "Elevator", "Linear"))?;
         let force_orientation = field_bool(record, "Force orientation")
-            .ok_or_else(|| missing_field(record, "Elevator", "Force orientation"))?;
+            .ok_or_else(|| GameplayError::missing_field(record, "Elevator", "Force orientation"))?;
         let initial_orientation = field_orientation(record, "Orientation")
-            .ok_or_else(|| missing_field(record, "Elevator", "Orientation"))?;
+            .ok_or_else(|| GameplayError::missing_field(record, "Elevator", "Orientation"))?;
 
         Ok(Self {
             track,

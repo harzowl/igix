@@ -2,14 +2,14 @@
 
 use igix_core::EnginePosition;
 
-use crate::coords::object_to_local;
+use crate::coords::ObjectPositionExt;
 use crate::error::GameplayError;
 use crate::flow::runtime::MissionFlowRuntime;
 use crate::flow::types::ConditionalSoundDrive;
 use crate::mission::GameplayTaskRecord;
 use crate::player::WorldVector;
 
-use super::init::{field_bool, field_position, field_text, missing_field};
+use super::init::{field_bool, field_position, field_text};
 use super::state::ObjectBehavior;
 
 /// Loaded sound trigger configuration and playback latch state.
@@ -60,19 +60,21 @@ impl ConditionalSoundState {
         origin_engine: EnginePosition,
     ) -> Result<Self, GameplayError> {
         let sound_name = field_text(record, "SoundDef")
-            .ok_or_else(|| missing_field(record, "ConditionalSound", "SoundDef"))?;
+            .ok_or_else(|| GameplayError::missing_field(record, "ConditionalSound", "SoundDef"))?;
         let position = field_position(record, "Position")
-            .ok_or_else(|| missing_field(record, "ConditionalSound", "Position"))?;
+            .ok_or_else(|| GameplayError::missing_field(record, "ConditionalSound", "Position"))?;
         let simple = field_bool(record, "Simple")
-            .ok_or_else(|| missing_field(record, "ConditionalSound", "Simple"))?;
+            .ok_or_else(|| GameplayError::missing_field(record, "ConditionalSound", "Simple"))?;
         let one_shot = field_bool(record, "OneShot")
-            .ok_or_else(|| missing_field(record, "ConditionalSound", "OneShot"))?;
-        let relative_to_microphone = field_bool(record, "Relative to microphone")
-            .ok_or_else(|| missing_field(record, "ConditionalSound", "Relative to microphone"))?;
+            .ok_or_else(|| GameplayError::missing_field(record, "ConditionalSound", "OneShot"))?;
+        let relative_to_microphone =
+            field_bool(record, "Relative to microphone").ok_or_else(|| {
+                GameplayError::missing_field(record, "ConditionalSound", "Relative to microphone")
+            })?;
 
         Ok(Self {
             sound_name,
-            position: object_to_local(position, origin_engine),
+            position: position.object_to_local(origin_engine),
             simple,
             one_shot,
             relative_to_microphone,

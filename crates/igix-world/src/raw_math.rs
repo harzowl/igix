@@ -36,75 +36,75 @@ impl RawVector {
         y: 0.0,
         z: 1.0,
     };
-}
 
-/// Builds a raw vector from three scalar components.
-pub(crate) fn raw_vector(x: f64, y: f64, z: f64) -> RawVector {
-    RawVector { x, y, z }
-}
-
-/// Converts one raw core position into a raw vector.
-pub(crate) fn from_position(position: RawPosition) -> RawVector {
-    RawVector {
-        x: position.x,
-        y: position.y,
-        z: position.z,
+    /// Builds a raw vector from three scalar components.
+    pub(crate) const fn new(x: f64, y: f64, z: f64) -> Self {
+        Self { x, y, z }
     }
-}
 
-/// Adds two raw vectors component-wise.
-pub(crate) fn add(left: RawVector, right: RawVector) -> RawVector {
-    RawVector {
-        x: left.x + right.x,
-        y: left.y + right.y,
-        z: left.z + right.z,
+    /// Converts one raw core position into a raw vector.
+    pub(crate) fn from_position(position: RawPosition) -> Self {
+        Self {
+            x: position.x,
+            y: position.y,
+            z: position.z,
+        }
     }
-}
 
-/// Subtracts the second raw vector from the first.
-pub(crate) fn subtract(left: RawVector, right: RawVector) -> RawVector {
-    RawVector {
-        x: left.x - right.x,
-        y: left.y - right.y,
-        z: left.z - right.z,
+    /// Adds two raw vectors component-wise.
+    pub(crate) fn add(self, right: Self) -> Self {
+        Self {
+            x: self.x + right.x,
+            y: self.y + right.y,
+            z: self.z + right.z,
+        }
     }
-}
 
-/// Multiplies each raw vector component by a scalar.
-pub(crate) fn scale(vector: RawVector, factor: f64) -> RawVector {
-    RawVector {
-        x: vector.x * factor,
-        y: vector.y * factor,
-        z: vector.z * factor,
+    /// Subtracts another raw vector from this vector.
+    pub(crate) fn subtract(self, right: Self) -> Self {
+        Self {
+            x: self.x - right.x,
+            y: self.y - right.y,
+            z: self.z - right.z,
+        }
     }
-}
 
-/// Returns the inner product of two raw vectors.
-pub(crate) fn dot(left: RawVector, right: RawVector) -> f64 {
-    left.x * right.x + left.y * right.y + left.z * right.z
-}
-
-/// Returns the right-handed cross product of two raw vectors.
-pub(crate) fn cross(left: RawVector, right: RawVector) -> RawVector {
-    RawVector {
-        x: left.y * right.z - left.z * right.y,
-        y: left.z * right.x - left.x * right.z,
-        z: left.x * right.y - left.y * right.x,
+    /// Multiplies each raw vector component by a scalar.
+    pub(crate) fn scale(self, factor: f64) -> Self {
+        Self {
+            x: self.x * factor,
+            y: self.y * factor,
+            z: self.z * factor,
+        }
     }
-}
 
-/// Returns the Euclidean magnitude of a raw vector.
-pub(crate) fn length(vector: RawVector) -> f64 {
-    dot(vector, vector).sqrt()
-}
+    /// Returns the inner product with another raw vector.
+    pub(crate) fn dot(self, right: Self) -> f64 {
+        self.x * right.x + self.y * right.y + self.z * right.z
+    }
 
-/// Scales a raw vector to unit length, substituting fallback when degenerate.
-pub(crate) fn normalize(vector: RawVector, fallback: RawVector) -> RawVector {
-    let len = length(vector);
+    /// Returns the right-handed cross product with another raw vector.
+    pub(crate) fn cross(self, right: Self) -> Self {
+        Self {
+            x: self.y * right.z - self.z * right.y,
+            y: self.z * right.x - self.x * right.z,
+            z: self.x * right.y - self.y * right.x,
+        }
+    }
 
-    if len <= 1.0e-12 {
-        fallback
-    } else {
-        scale(vector, 1.0 / len)
+    /// Returns the Euclidean magnitude of this raw vector.
+    pub(crate) fn length(self) -> f64 {
+        self.dot(self).sqrt()
+    }
+
+    /// Scales this raw vector to unit length, substituting fallback when degenerate.
+    pub(crate) fn normalize(self, fallback: Self) -> Self {
+        let len = self.length();
+
+        if len <= 1.0e-12 {
+            fallback
+        } else {
+            self.scale(1.0 / len)
+        }
     }
 }

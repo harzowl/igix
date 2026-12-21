@@ -70,6 +70,45 @@ impl BatchBuilder {
         };
         self.vertices.push(vertex);
     }
+
+    /// Appends one section's transformed or model-local vertices to this builder.
+    pub(super) fn append_section(
+        &mut self,
+        placement: &ModelPlacement,
+        section: &ModelMeshSection,
+        binding: &SectionBinding,
+        transform_points: bool,
+    ) {
+        let base = u32::try_from(self.vertices.len()).unwrap_or(u32::MAX);
+
+        for vertex in &section.vertices {
+            let position = if transform_points {
+                placement.transform.transform_point(vertex.position)
+            } else {
+                vertex.position
+            };
+            let secondary_uv =
+                if binding.state.blend == BlendMode::AlphaBlend && !binding.lightmapped {
+                    NO_LIGHTMAP_UV
+                } else {
+                    secondary_uv(vertex, binding.page_uv)
+                };
+            let normal = batch_normal(vertex.normal, placement, transform_points);
+            let colour = vertex.colour;
+
+            self.push_vertex(ModelBatchVertex::new(
+                position,
+                normal,
+                binding.base_uv,
+                vertex.uv,
+                secondary_uv,
+                colour,
+            ));
+        }
+
+        self.indices
+            .extend(section.indices.iter().map(|index| base + index));
+    }
 }
 
 /// Prepared texture, state and lighting inputs for one model section.
@@ -87,105 +126,70 @@ pub(super) struct SectionBinding {
     pub(super) page_uv: Option<TextureAtlasUv>,
 }
 
-/// Resolves one section's render binding.
-pub(super) fn prepare_section(
-    placement: &ModelPlacement,
-    section: &ModelMeshSection,
-    textures: &TextureTable,
-) -> Option<SectionBinding> {
-    if section.vertices.is_empty() || section.indices.is_empty() {
-        return None;
+impl SectionBinding {
+    /// Resolves one section's render binding.
+    pub(super) fn prepare(
+        placement: &ModelPlacement,
+        section: &ModelMeshSection,
+        textures: &TextureTable,
+    ) -> Option<Self> {
+        if section.vertices.is_empty() || section.indices.is_empty() {
+            return None;
+        }
+
+        Some(Self::new(placement, section, textures))
     }
 
-    Some(section_binding(placement, section, textures))
+    /// Resolves section state, atlas rectangles and lightmap page UVs.
+    pub(super) fn new(
+        placement: &ModelPlacement,
+        section: &ModelMeshSection,
+        textures: &TextureTable,
+    ) -> Self {
+        let mut state = section.draw_state;
+        let page_uv = lightmap_page_uv(placement, section, textures);
+        let lightmapped = page_uv.is_some();
+
+        if lightmapped && state.blend != BlendMode::AlphaBlend {
+            state.lighting_enabled = false;
+        }
+
+        Self {
+            state,
+            lightmapped,
+            base_uv: textures.model_atlas_uv(section.texture_index),
+            page_uv,
+        }
+    }
 }
 
-/// Resolves section state, atlas rectangles and lightmap page UVs.
-pub(super) fn section_binding(
-    placement: &ModelPlacement,
-    section: &ModelMeshSection,
-    textures: &TextureTable,
-) -> SectionBinding {
-    let mut state = section.draw_state;
-    let page_uv = lightmap_page_uv(placement, section, textures);
-    let lightmapped = page_uv.is_some();
-
-    if lightmapped && state.blend != BlendMode::AlphaBlend {
-        state.lighting_enabled = false;
-    }
-
-    SectionBinding {
-        state,
-        lightmapped,
-        base_uv: textures.model_atlas_uv(section.texture_index),
-        page_uv,
-    }
-}
-
-/// Appends one section's transformed or model-local vertices to a builder.
-pub(super) fn append_section(
-    batch: &mut BatchBuilder,
-    placement: &ModelPlacement,
-    section: &ModelMeshSection,
-    binding: &SectionBinding,
-    transform_points: bool,
-) {
-    let base = u32::try_from(batch.vertices.len()).unwrap_or(u32::MAX);
-
-    for vertex in &section.vertices {
-        let position = if transform_points {
-            placement.transform.transform_point(vertex.position)
-        } else {
-            vertex.position
-        };
-        let secondary_uv = if binding.state.blend == BlendMode::AlphaBlend && !binding.lightmapped {
-            NO_LIGHTMAP_UV
-        } else {
-            secondary_uv(vertex, binding.page_uv)
-        };
-        let normal = batch_normal(vertex.normal, placement, transform_points);
-        let colour = vertex.colour;
-
-        batch.push_vertex(make_batch_vertex(
+impl ModelBatchVertex {
+    /// Builds one prepared batch vertex with packed atlas rectangle and colour.
+    pub(super) fn new(
+        position: RenderPosition,
+        normal: SceneNormal,
+        base_uv: TextureAtlasUv,
+        uv: TextureCoordinate,
+        secondary_uv: TextureCoordinate,
+        colour: Rgba8,
+    ) -> Self {
+        Self {
             position,
             normal,
-            binding.base_uv,
-            vertex.uv,
-            secondary_uv,
-            colour,
-        ));
-    }
-
-    batch
-        .indices
-        .extend(section.indices.iter().map(|index| base + index));
-}
-
-/// Builds one prepared batch vertex with packed atlas rectangle and colour.
-pub(super) fn make_batch_vertex(
-    position: RenderPosition,
-    normal: SceneNormal,
-    base_uv: TextureAtlasUv,
-    uv: TextureCoordinate,
-    secondary_uv: TextureCoordinate,
-    colour: Rgba8,
-) -> ModelBatchVertex {
-    ModelBatchVertex {
-        position,
-        normal,
-        rect: BatchAtlasRect {
-            offset_u: base_uv.offset_u,
-            offset_v: base_uv.offset_v,
-            scale_u: base_uv.scale_u,
-        },
-        uv,
-        uv_b: secondary_uv,
-        colour: BatchColour {
-            red: f32::from(colour.red) / 255.0,
-            green: f32::from(colour.green) / 255.0,
-            blue: f32::from(colour.blue) / 255.0,
-            alpha: base_uv.scale_v,
-        },
+            rect: BatchAtlasRect {
+                offset_u: base_uv.offset_u,
+                offset_v: base_uv.offset_v,
+                scale_u: base_uv.scale_u,
+            },
+            uv,
+            uv_b: secondary_uv,
+            colour: BatchColour {
+                red: f32::from(colour.red) / 255.0,
+                green: f32::from(colour.green) / 255.0,
+                blue: f32::from(colour.blue) / 255.0,
+                alpha: base_uv.scale_v,
+            },
+        }
     }
 }
 

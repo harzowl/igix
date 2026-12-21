@@ -34,6 +34,16 @@ impl PageDimensions {
     pub(super) fn new(width: u32, height: u32) -> Self {
         Self { width, height }
     }
+
+    /// Parses `.olm` header and page records into page dimensions only.
+    pub(super) fn parse_all(raw: &[u8], input: &str) -> Result<Vec<Self>, WorldError> {
+        let pages = OlmPage::parse_all(raw, input)?;
+
+        Ok(pages
+            .iter()
+            .map(|page| Self::new(page.width, page.height))
+            .collect())
+    }
 }
 
 /// One parsed `.olm` page borrowed from archive bytes.
@@ -48,60 +58,46 @@ pub(super) struct OlmPage<'a> {
     pub(super) pixels: &'a [u8],
 }
 
-/// Parses `.olm` header and page records into page dimensions only.
-pub(super) fn parse_olm_page_sizes(
-    raw: &[u8],
-    input: &str,
-) -> Result<Vec<PageDimensions>, WorldError> {
-    let pages = parse_olm_pages(raw, input)?;
+impl<'a> OlmPage<'a> {
+    /// Parses one `.olm` file including all page pixel slices.
+    pub(super) fn parse_all(raw: &'a [u8], input: &str) -> Result<Vec<Self>, WorldError> {
+        validate_header(raw, input)?;
 
-    Ok(pages
-        .iter()
-        .map(|page| PageDimensions::new(page.width, page.height))
-        .collect())
-}
+        let count = u32::from_le_bytes([raw[44], raw[45], raw[46], raw[47]]) as usize;
 
-/// Parses one `.olm` file including all page pixel slices.
-pub(super) fn parse_olm_pages<'a>(
-    raw: &'a [u8],
-    input: &str,
-) -> Result<Vec<OlmPage<'a>>, WorldError> {
-    validate_header(raw, input)?;
+        if count == 0 {
+            return Err(WorldError::format(input, Some(44), "empty .olm page count"));
+        }
 
-    let count = u32::from_le_bytes([raw[44], raw[45], raw[46], raw[47]]) as usize;
+        let records_end = page_table_end(raw, count, input)?;
+        let mut pages = Vec::with_capacity(count);
+        let mut offset = records_end;
 
-    if count == 0 {
-        return Err(WorldError::format(input, Some(44), "empty .olm page count"));
+        for index in 0..count {
+            let dimensions = page_dimensions(raw, index, input)?;
+            let width = dimensions.width;
+            let height = dimensions.height;
+            let pixel_end = page_pixel_end(raw, offset, width, height, input)?;
+            let pixels = &raw[offset..pixel_end];
+
+            pages.push(Self {
+                width,
+                height,
+                pixels,
+            });
+            offset = pixel_end;
+        }
+
+        if offset != raw.len() {
+            return Err(WorldError::format(
+                input,
+                Some(offset),
+                "trailing .olm bytes",
+            ));
+        }
+
+        Ok(pages)
     }
-
-    let records_end = page_table_end(raw, count, input)?;
-    let mut pages = Vec::with_capacity(count);
-    let mut offset = records_end;
-
-    for index in 0..count {
-        let dimensions = page_dimensions(raw, index, input)?;
-        let width = dimensions.width;
-        let height = dimensions.height;
-        let pixel_end = page_pixel_end(raw, offset, width, height, input)?;
-        let pixels = &raw[offset..pixel_end];
-
-        pages.push(OlmPage {
-            width,
-            height,
-            pixels,
-        });
-        offset = pixel_end;
-    }
-
-    if offset != raw.len() {
-        return Err(WorldError::format(
-            input,
-            Some(offset),
-            "trailing .olm bytes",
-        ));
-    }
-
-    Ok(pages)
 }
 
 /// Validates the fixed `.olm` header length and magic word.
@@ -179,24 +175,26 @@ fn page_pixel_end(
     Ok(byte_count)
 }
 
-/// Converts one OLM BGRA page into a clamp-sampled display-space texture.
-pub(super) fn olm_page_texture(
-    logical_name: &str,
-    ref_index: usize,
-    page_index: usize,
-    page: &OlmPage<'_>,
-) -> SceneTexture {
-    let mut pixels = Vec::with_capacity((page.width * page.height) as usize);
+impl SceneTexture {
+    /// Converts one OLM BGRA page into a clamp-sampled display-space texture.
+    pub(super) fn from_olm_page(
+        logical_name: &str,
+        ref_index: usize,
+        page_index: usize,
+        page: &OlmPage<'_>,
+    ) -> Self {
+        let mut pixels = Vec::with_capacity((page.width * page.height) as usize);
 
-    for pixel in page.pixels.as_chunks::<4>().0 {
-        pixels.push(Rgba8::opaque(pixel[2], pixel[1], pixel[0]));
+        for pixel in page.pixels.as_chunks::<4>().0 {
+            pixels.push(Rgba8::opaque(pixel[2], pixel[1], pixel[0]));
+        }
+
+        Self::without_alpha(
+            format!("{logical_name}_{ref_index:05}/page{page_index}"),
+            page.width,
+            page.height,
+            pixels,
+            TextureSampler::terrain(),
+        )
     }
-
-    SceneTexture::without_alpha(
-        format!("{logical_name}_{ref_index:05}/page{page_index}"),
-        page.width,
-        page.height,
-        pixels,
-        TextureSampler::terrain(),
-    )
 }

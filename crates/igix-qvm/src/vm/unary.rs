@@ -5,9 +5,7 @@ use igix_formats_qvm::Opcode;
 use crate::error::BootstrapError;
 use crate::host::VmHost;
 use crate::value::Value;
-use crate::vm::ops::{
-    Scalar, binary_type_error, bool_value, fail, resolve_identifier, scalar_value, unit_error,
-};
+use crate::vm::ops::Scalar;
 use crate::vm::state::ExecState;
 
 /// Executes unary plus, negation, inversion or logical negation.
@@ -18,7 +16,7 @@ pub(crate) fn execute_unary<H: VmHost + ?Sized>(
     script: &str,
     pc: usize,
 ) -> Result<(), BootstrapError> {
-    let value = scalar_value(exec.pop(script, pc)?, script, pc, host)?;
+    let value = Scalar::from_value(exec.pop(script, pc)?, script, pc, host)?;
     let result = unary_result(opcode, value, script, pc)?;
 
     exec.push(result, script, pc)
@@ -37,11 +35,11 @@ fn unary_result(
             value: value.wrapping_neg(),
         },
         (Opcode::Inv, Scalar::Int { value }) => Value::Int { value: !value },
-        (Opcode::Not, Scalar::Int { value }) => bool_value(value == 0),
+        (Opcode::Not, Scalar::Int { value }) => Value::from_flag(value == 0),
         (Opcode::Plus, Scalar::Float { value }) => Value::Float { value },
         (Opcode::Minus, Scalar::Float { value }) => Value::Float { value: -value },
-        (Opcode::Not, Scalar::Float { value }) => bool_value(value == 0.0),
-        _ => return Err(binary_type_error(opcode, script, pc)),
+        (Opcode::Not, Scalar::Float { value }) => Value::from_flag(value == 0.0),
+        _ => return Err(BootstrapError::binary_type(opcode, script, pc)),
     };
 
     Ok(result)
@@ -69,17 +67,17 @@ fn resolve_assign_value<H: VmHost + ?Sized>(
     pc: usize,
 ) -> Result<Value, BootstrapError> {
     if matches!(value, Value::Unit) {
-        return Err(unit_error(script, pc));
+        return Err(BootstrapError::unit_used(script, pc));
     }
 
-    resolve_identifier(value, script, pc, host)
+    value.resolve_identifier(script, pc, host)
 }
 
 /// Extracts the destination symbol name of an assignment.
 fn assign_target(value: Value, script: &str, pc: usize) -> Result<String, BootstrapError> {
     match value {
         Value::Identifier { name } | Value::String { text: name } => Ok(name),
-        other => Err(fail(
+        other => Err(BootstrapError::at(
             crate::error::BootstrapErrorKind::TypeMismatch,
             script,
             pc,

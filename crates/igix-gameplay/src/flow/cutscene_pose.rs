@@ -4,10 +4,10 @@ use std::collections::HashMap;
 
 use igix_core::{EnginePosition, RawPosition};
 
-use crate::coords::raw_to_local;
+use crate::coords::RawPositionExt;
 
 use super::cutscene::{CutsceneTimeline, EditCameraKeyframe};
-use super::cutscene_basis::{CutsceneBasis, euler_basis, look_at_basis};
+use super::cutscene_basis::CutsceneBasis;
 use super::types::{CutsceneCameraPose, CutsceneFilterColor};
 
 /// Interpolated raw timeline values at one cutscene playback time.
@@ -298,64 +298,65 @@ fn resolve_sample_pose(
     if sample.current.target_task_id >= 0
         && let Some(target) = target
     {
-        look_at_basis(sample.position, *target)
+        CutsceneBasis::look_at(sample.position, *target)
     } else {
-        euler_basis(sample.alpha, sample.beta, sample.gamma)
+        CutsceneBasis::from_euler(sample.alpha, sample.beta, sample.gamma)
     }
 }
 
-/// Samples one active cutscene camera pose at its current playback time.
-pub(super) fn sample_camera_pose(
-    timeline: &CutsceneTimeline,
-    playback_seconds: f64,
-    task_positions: &HashMap<i32, RawPosition>,
-    initial_positions: &HashMap<i32, RawPosition>,
-    origin_engine: EnginePosition,
-    filter_mode_number: i32,
-) -> Option<CutsceneCameraPose> {
-    if timeline.cameras.is_empty() {
-        return None;
+impl CutsceneTimeline {
+    /// Samples one active cutscene camera pose at its current playback time.
+    pub(super) fn sample_camera_pose(
+        &self,
+        playback_seconds: f64,
+        task_positions: &HashMap<i32, RawPosition>,
+        initial_positions: &HashMap<i32, RawPosition>,
+        origin_engine: EnginePosition,
+        filter_mode_number: i32,
+    ) -> Option<CutsceneCameraPose> {
+        if self.cameras.is_empty() {
+            return None;
+        }
+
+        let sample_time = playback_seconds.max(0.0);
+        let selected = select_samples(&self.cameras, sample_time);
+        let mut sample = interpolate_sample(&selected.samples, sample_time);
+        let basis = resolve_sample_pose(&mut sample, task_positions, initial_positions);
+
+        Some(CutsceneCameraPose {
+            position: sample.position.raw_to_local(origin_engine),
+            forward: basis.forward,
+            up: basis.up,
+            fov_scale: sample.fov.max(0.01),
+            viewport_height_factor: self.effective_viewport_height_factor(sample_time),
+            filter_mode: sample.current.filter_mode,
+            filter_color: sample.filter_color,
+            noise: sample.noise,
+            filter_mode_number,
+            camera_shake: sample.camera_shake,
+            playback_seconds: sample_time,
+            camera_keyframe_index: selected.index,
+        })
     }
 
-    let sample_time = playback_seconds.max(0.0);
-    let selected = select_samples(&timeline.cameras, sample_time);
-    let mut sample = interpolate_sample(&selected.samples, sample_time);
-    let basis = resolve_sample_pose(&mut sample, task_positions, initial_positions);
+    /// Computes the effective viewport height factor after authored fade timing.
+    pub(super) fn effective_viewport_height_factor(&self, sample_time: f64) -> f64 {
+        let fade_in =
+            if self.viewport_fade_in_seconds > 0.0 && sample_time < self.viewport_fade_in_seconds {
+                sample_time / self.viewport_fade_in_seconds
+            } else {
+                1.0
+            };
+        let remaining = self.duration - sample_time;
+        let fade_out = if self.viewport_fade_out_seconds == 0.0
+            || remaining >= self.viewport_fade_out_seconds
+        {
+            1.0
+        } else {
+            remaining / self.viewport_fade_out_seconds
+        };
+        let fade = fade_in.min(fade_out).clamp(0.0, 1.0);
 
-    Some(CutsceneCameraPose {
-        position: raw_to_local(sample.position, origin_engine),
-        forward: basis.forward,
-        up: basis.up,
-        fov_scale: sample.fov.max(0.01),
-        viewport_height_factor: viewport_height_factor(timeline, sample_time),
-        filter_mode: sample.current.filter_mode,
-        filter_color: sample.filter_color,
-        noise: sample.noise,
-        filter_mode_number,
-        camera_shake: sample.camera_shake,
-        playback_seconds: sample_time,
-        camera_keyframe_index: selected.index,
-    })
-}
-
-/// Computes the effective viewport height factor after authored fade timing.
-pub(super) fn viewport_height_factor(timeline: &CutsceneTimeline, sample_time: f64) -> f64 {
-    let fade_in = if timeline.viewport_fade_in_seconds > 0.0
-        && sample_time < timeline.viewport_fade_in_seconds
-    {
-        sample_time / timeline.viewport_fade_in_seconds
-    } else {
-        1.0
-    };
-    let remaining = timeline.duration - sample_time;
-    let fade_out = if timeline.viewport_fade_out_seconds == 0.0
-        || remaining >= timeline.viewport_fade_out_seconds
-    {
-        1.0
-    } else {
-        remaining / timeline.viewport_fade_out_seconds
-    };
-    let fade = fade_in.min(fade_out).clamp(0.0, 1.0);
-
-    (1.0 - fade) + fade * timeline.viewport_height_factor
+        (1.0 - fade) + fade * self.viewport_height_factor
+    }
 }

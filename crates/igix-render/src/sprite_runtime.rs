@@ -81,47 +81,49 @@ pub(crate) struct SpriteBatchInit {
     pub(crate) triangles: Vec<SpriteTriangle>,
 }
 
-/// Extracts initial sorting data from one built sprite batch mesh.
-pub(crate) fn sprite_batch_init(
-    mesh: Handle<Mesh>,
-    entity: Entity,
-    dynamic: bool,
-    asset: &Mesh,
-) -> Option<SpriteBatchInit> {
-    let Some(VertexAttributeValues::Float32x3(positions)) =
-        asset.attribute(Mesh::ATTRIBUTE_POSITION)
-    else {
-        return None;
-    };
-    let Some(Indices::U32(indices)) = asset.indices() else {
-        return None;
-    };
-    let positions = positions
-        .iter()
-        .map(|position| RenderPosition {
-            x: position[0],
-            y: position[1],
-            z: position[2],
-        })
-        .collect();
-    let triangles = indices
-        .as_chunks::<3>()
-        .0
-        .iter()
-        .map(|chunk| SpriteTriangle {
-            first: chunk[0],
-            second: chunk[1],
-            third: chunk[2],
-        })
-        .collect();
+impl SpriteBatchInit {
+    /// Extracts initial sorting data from one built sprite batch mesh.
+    pub(crate) fn from_mesh(
+        mesh: Handle<Mesh>,
+        entity: Entity,
+        dynamic: bool,
+        asset: &Mesh,
+    ) -> Option<Self> {
+        let Some(VertexAttributeValues::Float32x3(positions)) =
+            asset.attribute(Mesh::ATTRIBUTE_POSITION)
+        else {
+            return None;
+        };
+        let Some(Indices::U32(indices)) = asset.indices() else {
+            return None;
+        };
+        let positions = positions
+            .iter()
+            .map(|position| RenderPosition {
+                x: position[0],
+                y: position[1],
+                z: position[2],
+            })
+            .collect();
+        let triangles = indices
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|chunk| SpriteTriangle {
+                first: chunk[0],
+                second: chunk[1],
+                third: chunk[2],
+            })
+            .collect();
 
-    Some(SpriteBatchInit {
-        mesh,
-        entity,
-        dynamic,
-        positions,
-        triangles,
-    })
+        Some(Self {
+            mesh,
+            entity,
+            dynamic,
+            positions,
+            triangles,
+        })
+    }
 }
 
 impl SpriteRuntime {

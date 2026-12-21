@@ -12,7 +12,7 @@ use crate::cutscene_filter::{
     CutsceneFilterAsset, CutsceneFilterMaterial, band_label_text, band_label_visible,
     filter_layer_visible, handicam_timecode,
 };
-use crate::cutscene_overlay_elements::{BandLabelQuery, OverlayPartQuery, overlay_label_text};
+use crate::cutscene_overlay_elements::{BandLabelQuery, OverlayLabelText, OverlayPartQuery};
 use crate::cutscene_overlay_metrics::{handicam_text_translation, overlay_font_size_px};
 use crate::gameplay::ViewerGameplay;
 use crate::ui::{absolute_node, full_screen_node, full_width_node};
@@ -175,7 +175,7 @@ fn spawn_handicam(
     }
 
     root.spawn((
-        overlay_label_text(font, overlay_font_size),
+        OverlayLabelText::new(font, overlay_font_size),
         Node {
             left: Val::Percent(HANDICAM_TEXT_RIGHT_ANCHOR_PERCENT),
             top: Val::Percent(HANDICAM_TEXT_BOTTOM_ANCHOR_PERCENT),
@@ -243,7 +243,7 @@ fn spawn_band_label(
     overlay_font_size: f32,
 ) {
     root.spawn((
-        overlay_label_text(font, overlay_font_size),
+        OverlayLabelText::new(font, overlay_font_size),
         Node {
             left: Val::Percent(BAND_LABEL_X_PERCENT),
             top: Val::Percent(BAND_LABEL_Y_PERCENT),

@@ -4,8 +4,18 @@ use std::cmp::Ordering;
 
 use super::types::{BinaryOp, Expr, ExpressionEnvironment, ExpressionError, Scalar, UnaryOp};
 
-/// Evaluates one expression AST with an environment.
-pub(crate) fn evaluate(
+impl Expr {
+    /// Evaluates one expression AST with an environment.
+    pub fn evaluate(
+        &self,
+        environment: &mut dyn ExpressionEnvironment,
+    ) -> Result<Scalar, ExpressionError> {
+        evaluate_expression(self, environment)
+    }
+}
+
+/// Evaluates one expression node recursively.
+fn evaluate_expression(
     expression: &Expr,
     environment: &mut dyn ExpressionEnvironment,
 ) -> Result<Scalar, ExpressionError> {
@@ -19,7 +29,7 @@ pub(crate) fn evaluate(
         Expr::Reference { name } => resolve_reference(environment, name),
         Expr::Call { name, arguments } => evaluate_call(environment, name, arguments),
         Expr::Unary { operator, operand } => {
-            let value = evaluate(operand, environment)?;
+            let value = evaluate_expression(operand, environment)?;
 
             evaluate_unary(*operator, value)
         }
@@ -33,16 +43,16 @@ pub(crate) fn evaluate(
             when_true,
             when_false,
         } => {
-            let selected = if evaluate(condition, environment)?.truthy() {
+            let selected = if evaluate_expression(condition, environment)?.truthy() {
                 when_true
             } else {
                 when_false
             };
 
-            evaluate(selected, environment)
+            evaluate_expression(selected, environment)
         }
         Expr::Assign { name, value } => {
-            let value = evaluate(value, environment)?;
+            let value = evaluate_expression(value, environment)?;
 
             environment.assign(name, value.clone())?;
 
@@ -70,7 +80,7 @@ fn evaluate_call(
     let mut values = Vec::with_capacity(arguments.len());
 
     for argument in arguments {
-        values.push(evaluate(argument, environment)?);
+        values.push(evaluate_expression(argument, environment)?);
     }
 
     environment
@@ -85,7 +95,7 @@ fn evaluate_binary_node(
     left: &Expr,
     right: &Expr,
 ) -> Result<Scalar, ExpressionError> {
-    let left_value = evaluate(left, environment)?;
+    let left_value = evaluate_expression(left, environment)?;
 
     if operator == BinaryOp::And && !left_value.truthy() {
         return Ok(Scalar::Bool { value: false });
@@ -95,7 +105,7 @@ fn evaluate_binary_node(
         return Ok(Scalar::Bool { value: true });
     }
 
-    let right_value = evaluate(right, environment)?;
+    let right_value = evaluate_expression(right, environment)?;
 
     evaluate_binary(operator, left_value, right_value)
 }

@@ -4,7 +4,7 @@ use igix_mission::{MissionData, TaskTree};
 
 use crate::definitions::{AmmoDefinition, GameplayDefinitions, WeaponDefinition};
 use crate::error::{GameplayError, GameplayErrorKind};
-use crate::systems::{Inventory, WeaponRuntime, weapon_runtime};
+use crate::systems::{Inventory, WeaponRuntime};
 
 /// 30 Hz reference tick rate used to convert authored reload seconds.
 const TICKS_PER_SECOND: f64 = 30.0;
@@ -21,55 +21,57 @@ pub(super) struct PlayerLoadout {
     pub(super) inventory: Inventory,
 }
 
-/// Resolves mission-owned weapons, ammo reserves and limits into a starting loadout.
-pub(super) fn load_player_loadout(
-    definitions: &GameplayDefinitions,
-    mission: &MissionData,
-) -> Result<PlayerLoadout, GameplayError> {
-    let mut inventory = Inventory::default();
+impl PlayerLoadout {
+    /// Resolves mission-owned weapons, ammo reserves and limits into a starting loadout.
+    pub(super) fn load(
+        definitions: &GameplayDefinitions,
+        mission: &MissionData,
+    ) -> Result<Self, GameplayError> {
+        let mut inventory = Inventory::default();
 
-    for limit in &definitions.player.ammo_limits {
-        inventory.limits.insert(limit.key, limit.limit);
-    }
+        for limit in &definitions.player.ammo_limits {
+            inventory.limits.insert(limit.key, limit.limit);
+        }
 
-    let tree = TaskTree::build(&mission.raw_tasks);
-    let mut owned_ids = Vec::new();
-    let player_raw = mission
-        .human_players
-        .first()
-        .map(|player| player.header.raw_task_index);
+        let tree = TaskTree::build(&mission.raw_tasks);
+        let mut owned_ids = Vec::new();
+        let player_raw = mission
+            .human_players
+            .first()
+            .map(|player| player.header.raw_task_index);
 
-    if let Some(player_raw) = player_raw {
-        collect_owned_weapons(definitions, mission, &tree, player_raw, &mut owned_ids)?;
-        apply_mission_ammo(definitions, mission, &tree, player_raw, &mut inventory)?;
-    }
+        if let Some(player_raw) = player_raw {
+            collect_owned_weapons(definitions, mission, &tree, player_raw, &mut owned_ids)?;
+            apply_mission_ammo(definitions, mission, &tree, player_raw, &mut inventory)?;
+        }
 
-    let primary = initial_weapon(definitions, mission, &tree);
+        let primary = initial_weapon(definitions, mission, &tree);
 
-    if owned_ids.is_empty()
-        && let Some(weapon) = primary
-    {
-        owned_ids.push(weapon.weapon_id);
-    }
+        if owned_ids.is_empty()
+            && let Some(weapon) = primary
+        {
+            owned_ids.push(weapon.weapon_id);
+        }
 
-    let weapons: Vec<WeaponRuntime> = owned_ids
-        .iter()
-        .filter_map(|weapon_id| weapon_by_id(definitions, *weapon_id))
-        .map(weapon_runtime)
-        .collect();
-    let active_index = primary
-        .and_then(|weapon| {
-            weapons
-                .iter()
-                .position(|runtime| runtime.weapon_id == weapon.weapon_id)
+        let weapons: Vec<WeaponRuntime> = owned_ids
+            .iter()
+            .filter_map(|weapon_id| definitions.weapon_by_id(*weapon_id))
+            .map(WeaponRuntime::for_weapon)
+            .collect();
+        let active_index = primary
+            .and_then(|weapon| {
+                weapons
+                    .iter()
+                    .position(|runtime| runtime.weapon_id == weapon.weapon_id)
+            })
+            .or_else(|| (!weapons.is_empty()).then_some(0));
+
+        Ok(Self {
+            weapons,
+            active_index,
+            inventory,
         })
-        .or_else(|| (!weapons.is_empty()).then_some(0));
-
-    Ok(PlayerLoadout {
-        weapons,
-        active_index,
-        inventory,
-    })
+    }
 }
 
 /// Collects unique owned weapon ids from player `Gun` descendants.
@@ -143,9 +145,7 @@ fn initial_weapon<'a>(
     let primary_gun = mission
         .human_players
         .first()
-        .and_then(|player| {
-            igix_mission::find_primary_gun(tree, player.header.raw_task_index, &guns)
-        })
+        .and_then(|player| tree.find_primary_gun(player.header.raw_task_index, &guns))
         .and_then(|gun| definitions.weapon_by_script_constant(&gun.weapon_id));
 
     if primary_gun.is_some() {
@@ -156,14 +156,14 @@ fn initial_weapon<'a>(
         .player
         .weapon_cycle
         .iter()
-        .filter_map(|weapon_id| weapon_by_id(definitions, *weapon_id))
+        .filter_map(|weapon_id| definitions.weapon_by_id(*weapon_id))
         .find(|weapon| weapon.rounds_per_clip > 0)
         .or_else(|| {
             definitions
                 .player
                 .weapon_cycle
                 .iter()
-                .find_map(|weapon_id| weapon_by_id(definitions, *weapon_id))
+                .find_map(|weapon_id| definitions.weapon_by_id(*weapon_id))
         })
 }
 
@@ -201,23 +201,25 @@ pub(super) struct ReloadContext {
     pub(super) duration_ticks: i32,
 }
 
-/// Resolves capacity, ammo id, reserve count and reload ticks for one weapon.
-pub(super) fn reload_context(
-    definitions: &GameplayDefinitions,
-    weapon_id: i32,
-    inventory: &Inventory,
-) -> Option<ReloadContext> {
-    let weapon = weapon_by_id(definitions, weapon_id)?;
-    let ammo = ammo_for_weapon(definitions, weapon)?;
-    let capacity = weapon.rounds_per_clip.max(0);
-    let reserve = inventory.ammo.get(&ammo.ammo_id).copied().unwrap_or(0);
+impl ReloadContext {
+    /// Resolves capacity, ammo id, reserve count and reload ticks for one weapon.
+    pub(super) fn resolve(
+        definitions: &GameplayDefinitions,
+        weapon_id: i32,
+        inventory: &Inventory,
+    ) -> Option<Self> {
+        let weapon = definitions.weapon_by_id(weapon_id)?;
+        let ammo = definitions.ammo_for_weapon(weapon)?;
+        let capacity = weapon.rounds_per_clip.max(0);
+        let reserve = inventory.ammo.get(&ammo.ammo_id).copied().unwrap_or(0);
 
-    Some(ReloadContext {
-        capacity,
-        ammo_id: ammo.ammo_id,
-        reserve,
-        duration_ticks: reload_ticks(weapon.reload_time),
-    })
+        Some(Self {
+            capacity,
+            ammo_id: ammo.ammo_id,
+            reserve,
+            duration_ticks: reload_ticks(weapon.reload_time),
+        })
+    }
 }
 
 /// Converts one authored reload duration into 30 Hz ticks.
@@ -227,24 +229,21 @@ fn reload_ticks(seconds: f32) -> i32 {
         .max(1.0) as i32
 }
 
-/// Finds one loaded weapon by numeric id.
-pub(super) fn weapon_by_id(
-    definitions: &GameplayDefinitions,
-    weapon_id: i32,
-) -> Option<&WeaponDefinition> {
-    definitions
-        .weapons
-        .iter()
-        .find(|weapon| weapon.weapon_id == weapon_id)
-}
+impl GameplayDefinitions {
+    /// Finds one loaded weapon by numeric id.
+    pub(super) fn weapon_by_id(&self, weapon_id: i32) -> Option<&WeaponDefinition> {
+        self.weapons
+            .iter()
+            .find(|weapon| weapon.weapon_id == weapon_id)
+    }
 
-/// Finds the loaded ammunition record matching a weapon calibre.
-pub(super) fn ammo_for_weapon<'a>(
-    definitions: &'a GameplayDefinitions,
-    weapon: &WeaponDefinition,
-) -> Option<&'a AmmoDefinition> {
-    definitions
-        .ammo
-        .iter()
-        .find(|ammo| ammo.calibre_id == weapon.calibre_id)
+    /// Finds the loaded ammunition record matching a weapon calibre.
+    pub(super) fn ammo_for_weapon<'a>(
+        &'a self,
+        weapon: &WeaponDefinition,
+    ) -> Option<&'a AmmoDefinition> {
+        self.ammo
+            .iter()
+            .find(|ammo| ammo.calibre_id == weapon.calibre_id)
+    }
 }

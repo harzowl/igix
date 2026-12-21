@@ -2,9 +2,9 @@
 
 use igix_core::EnginePosition;
 
-use crate::coords::object_to_local;
+use crate::coords::ObjectPositionExt;
 use crate::error::GameplayError;
-use crate::flow::objects::init::{field_float, field_position, missing_field};
+use crate::flow::objects::init::{field_float, field_position};
 use crate::flow::types::ScameraPose;
 use crate::player::WorldVector;
 
@@ -123,28 +123,33 @@ impl ScameraState {
         origin_engine: EnginePosition,
     ) -> Result<Self, GameplayError> {
         let holder_position = field_position(record, "Holder Position")
-            .ok_or_else(|| missing_field(record, "SCamera", "Holder Position"))?;
-        let pivot = object_to_local(holder_position, origin_engine);
+            .ok_or_else(|| GameplayError::missing_field(record, "SCamera", "Holder Position"))?;
+        let pivot = holder_position.object_to_local(origin_engine);
         let holder_gamma = field_float(record, "Holder Gamma")
-            .ok_or_else(|| missing_field(record, "SCamera", "Holder Gamma"))?;
+            .ok_or_else(|| GameplayError::missing_field(record, "SCamera", "Holder Gamma"))?;
         let camera_gamma = field_float(record, "Camera Gamma")
-            .ok_or_else(|| missing_field(record, "SCamera", "Camera Gamma"))?;
+            .ok_or_else(|| GameplayError::missing_field(record, "SCamera", "Camera Gamma"))?;
         let camera_alpha = field_float(record, "Camera Alpha")
-            .ok_or_else(|| missing_field(record, "SCamera", "Camera Alpha"))?;
-        let right_degrees = field_float(record, "Rotate Gamma Right (d)")
-            .ok_or_else(|| missing_field(record, "SCamera", "Rotate Gamma Right (d)"))?;
-        let left_degrees = field_float(record, "Rotate Gamma Left (d)")
-            .ok_or_else(|| missing_field(record, "SCamera", "Rotate Gamma Left (d)"))?;
-        let speed_degrees_per_second = field_float(record, "Rotate Gamma Speed (d/s)")
-            .ok_or_else(|| missing_field(record, "SCamera", "Rotate Gamma Speed (d/s)"))?;
+            .ok_or_else(|| GameplayError::missing_field(record, "SCamera", "Camera Alpha"))?;
+        let right_degrees = field_float(record, "Rotate Gamma Right (d)").ok_or_else(|| {
+            GameplayError::missing_field(record, "SCamera", "Rotate Gamma Right (d)")
+        })?;
+        let left_degrees = field_float(record, "Rotate Gamma Left (d)").ok_or_else(|| {
+            GameplayError::missing_field(record, "SCamera", "Rotate Gamma Left (d)")
+        })?;
+        let speed_degrees_per_second =
+            field_float(record, "Rotate Gamma Speed (d/s)").ok_or_else(|| {
+                GameplayError::missing_field(record, "SCamera", "Rotate Gamma Speed (d/s)")
+            })?;
         let gamma_delay_seconds = field_float(record, "Gamma Delay (s)")
-            .ok_or_else(|| missing_field(record, "SCamera", "Gamma Delay (s)"))?;
+            .ok_or_else(|| GameplayError::missing_field(record, "SCamera", "Gamma Delay (s)"))?;
         let viewcone_alpha_degrees = field_float(record, "Viewcone Alpha (d)")
-            .ok_or_else(|| missing_field(record, "SCamera", "Viewcone Alpha (d)"))?;
+            .ok_or_else(|| GameplayError::missing_field(record, "SCamera", "Viewcone Alpha (d)"))?;
         let viewcone_gamma_degrees = field_float(record, "Viewcone Gamma (d)")
-            .ok_or_else(|| missing_field(record, "SCamera", "Viewcone Gamma (d)"))?;
-        let viewcone_length = field_float(record, "Viewcone length (m)")
-            .ok_or_else(|| missing_field(record, "SCamera", "Viewcone length (m)"))?;
+            .ok_or_else(|| GameplayError::missing_field(record, "SCamera", "Viewcone Gamma (d)"))?;
+        let viewcone_length = field_float(record, "Viewcone length (m)").ok_or_else(|| {
+            GameplayError::missing_field(record, "SCamera", "Viewcone length (m)")
+        })?;
 
         Ok(Self {
             pivot,

@@ -1,27 +1,29 @@
 //! Task-expression recursive-descent parser.
 
-use super::lexer::{Token, TokenKind, tokenize};
+use super::lexer::{Token, TokenKind};
 use super::types::{BinaryOp, Expr, ExpressionError, UnaryOp};
 
-/// Parses one task-expression source string into an AST.
-pub(crate) fn parse(source: &str) -> Result<Expr, ExpressionError> {
-    let tokens = tokenize(source)?;
-    let mut parser = Parser {
-        tokens,
-        position: 0,
-    };
-    let expression = parser.parse_comma()?;
+impl Expr {
+    /// Parses one task-expression source string into an AST.
+    pub fn parse(source: &str) -> Result<Self, ExpressionError> {
+        let tokens = Token::tokenize(source)?;
+        let mut parser = Parser {
+            tokens,
+            position: 0,
+        };
+        let expression = parser.parse_comma()?;
 
-    if let Some(token) = parser.peek()
-        && !matches!(token.kind, TokenKind::End)
-    {
-        return Err(ExpressionError::at(
-            format!("unexpected token {}", token.describe()),
-            token.offset,
-        ));
+        if let Some(token) = parser.peek()
+            && !matches!(token.kind, TokenKind::End)
+        {
+            return Err(ExpressionError::at(
+                format!("unexpected token {}", token.describe()),
+                token.offset,
+            ));
+        }
+
+        Ok(expression)
     }
-
-    Ok(expression)
 }
 
 /// Token cursor for one expression source.

@@ -4,7 +4,6 @@ use igix_mission::TaskType;
 
 use super::objects::ObjectBehavior;
 use super::runtime::MissionFlowRuntime;
-use super::tasks::objective_entries;
 use super::types::{FlowHudState, FlowStatusMessage, FlowTimer};
 
 impl MissionFlowRuntime {
@@ -24,7 +23,7 @@ impl MissionFlowRuntime {
                 continue;
             }
 
-            entries.extend(objective_entries(task));
+            entries.extend(task.objective_entries());
         }
 
         self.objectives = entries;

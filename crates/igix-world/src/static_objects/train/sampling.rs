@@ -1,14 +1,12 @@
 //! Railroad polyline sampling, waypoint frames and sphere crossings.
 
 use igix_mission::{
-    SplineObjRecord, SplineObjWaypointRecord, clamped_segment_samples, object_position_point,
-    spline_segment_chord,
+    SplineObjRecord, SplineObjWaypointRecord, SplinePoint, SplineSegmentChord,
+    clamped_segment_samples,
 };
 
 use super::super::raw_position;
-use super::super::spline_math::{
-    RawVector, SplineFrame, add, dot, hermite_sample, length, raw_vector, scale, subtract,
-};
+use super::super::spline_math::{HermiteSample, RawVector, SplineFrame};
 use super::rail::MIN_POLYLINE_PIECE;
 
 /// Maximum per-segment polynomial samples accepted from railroad waypoints.
@@ -27,10 +25,10 @@ pub(super) fn append_segment(
     start_frame: SplineFrame,
     end_frame: SplineFrame,
 ) {
-    let segment = spline_segment_chord(previous, current);
-    let start = raw_vector(segment.start.x, segment.start.y, segment.start.z);
-    let end = raw_vector(segment.end.x, segment.end.y, segment.end.z);
-    let chord = raw_vector(segment.chord.x, segment.chord.y, segment.chord.z);
+    let segment = SplineSegmentChord::from_waypoints(previous, current);
+    let start = RawVector::new(segment.start.x, segment.start.y, segment.start.z);
+    let end = RawVector::new(segment.end.x, segment.end.y, segment.end.z);
+    let chord = RawVector::new(segment.chord.x, segment.chord.y, segment.chord.z);
     let chord_length = segment.chord_length;
     let straight = spline.snap_length || current.align;
     let count = if straight {
@@ -38,16 +36,16 @@ pub(super) fn append_segment(
     } else {
         clamped_segment_samples(spline, current, MAX_RAIL_SAMPLES)
     };
-    let tangent_start = scale(start_frame.forward(), chord_length);
-    let tangent_end = scale(end_frame.forward(), chord_length);
+    let tangent_start = start_frame.forward().scale(chord_length);
+    let tangent_end = end_frame.forward().scale(chord_length);
 
     for step in 1..=count {
         let sample = if straight {
-            add(start, scale(chord, step as f64 / count as f64))
+            start.add(chord.scale(step as f64 / count as f64))
         } else if step == count {
             end
         } else {
-            hermite_sample(
+            HermiteSample::evaluate(
                 raw_position(previous.position),
                 raw_position(current.position),
                 tangent_start,
@@ -57,7 +55,7 @@ pub(super) fn append_segment(
             .position
         };
         let previous_point = *points.last().expect("rail polyline has a start point");
-        let piece_length = length(subtract(sample, previous_point));
+        let piece_length = sample.subtract(previous_point).length();
 
         if piece_length <= MIN_POLYLINE_PIECE {
             continue;
@@ -70,55 +68,57 @@ pub(super) fn append_segment(
     }
 }
 
-/// Resolves one waypoint's frame, rebuilding automatic tangent frames when enabled.
-pub(super) fn waypoint_frame(
-    spline: &SplineObjRecord,
-    waypoints: &[&SplineObjWaypointRecord],
-    index: usize,
-    waypoint: &SplineObjWaypointRecord,
-) -> SplineFrame {
-    let automatic =
-        !spline.snap_length && (spline.automatic_orientation || waypoint.automatic_orientation);
+impl SplineFrame {
+    /// Resolves one waypoint's frame, rebuilding automatic tangent frames when enabled.
+    pub(super) fn from_waypoint(
+        spline: &SplineObjRecord,
+        waypoints: &[&SplineObjWaypointRecord],
+        index: usize,
+        waypoint: &SplineObjWaypointRecord,
+    ) -> Self {
+        let automatic =
+            !spline.snap_length && (spline.automatic_orientation || waypoint.automatic_orientation);
 
-    if !automatic {
-        return SplineFrame::from_angles(waypoint.orientation);
-    }
+        if !automatic {
+            return Self::from_angles(waypoint.orientation);
+        }
 
-    let raw_position = object_position_point(waypoint.position);
-    let position = RawVector {
-        x: raw_position.x,
-        y: raw_position.y,
-        z: raw_position.z,
-    };
-    let mut direction = RawVector::default();
-
-    if index > 0 {
-        let raw_previous = object_position_point(waypoints[index - 1].position);
-        let previous = RawVector {
-            x: raw_previous.x,
-            y: raw_previous.y,
-            z: raw_previous.z,
+        let raw_position = SplinePoint::from_position(waypoint.position);
+        let position = RawVector {
+            x: raw_position.x,
+            y: raw_position.y,
+            z: raw_position.z,
         };
+        let mut direction = RawVector::default();
 
-        direction = add(direction, subtract(position, previous));
+        if index > 0 {
+            let raw_previous = SplinePoint::from_position(waypoints[index - 1].position);
+            let previous = RawVector {
+                x: raw_previous.x,
+                y: raw_previous.y,
+                z: raw_previous.z,
+            };
+
+            direction = direction.add(position.subtract(previous));
+        }
+
+        if let Some(next) = waypoints.get(index + 1) {
+            let raw_next = SplinePoint::from_position(next.position);
+            let next = RawVector {
+                x: raw_next.x,
+                y: raw_next.y,
+                z: raw_next.z,
+            };
+
+            direction = direction.add(next.subtract(position));
+        }
+
+        if direction.length() <= MIN_POLYLINE_PIECE {
+            direction = RawVector::X_AXIS;
+        }
+
+        Self::from_forward(direction, RawVector::Z_AXIS)
     }
-
-    if let Some(next) = waypoints.get(index + 1) {
-        let raw_next = object_position_point(next.position);
-        let next = RawVector {
-            x: raw_next.x,
-            y: raw_next.y,
-            z: raw_next.z,
-        };
-
-        direction = add(direction, subtract(next, position));
-    }
-
-    if length(direction) <= MIN_POLYLINE_PIECE {
-        direction = RawVector::X_AXIS;
-    }
-
-    SplineFrame::from_forward(direction, RawVector::Z_AXIS)
 }
 
 /// Solves the first uniform sphere crossing on one straight polyline piece.
@@ -131,10 +131,10 @@ pub(super) fn sphere_crossing_fraction(
     maximum: f64,
     forward: bool,
 ) -> Option<f64> {
-    let origin = subtract(start, from);
-    let quadratic = dot(delta, delta);
-    let linear = 2.0 * dot(origin, delta);
-    let constant = dot(origin, origin) - distance * distance;
+    let origin = start.subtract(from);
+    let quadratic = delta.dot(delta);
+    let linear = 2.0 * origin.dot(delta);
+    let constant = origin.dot(origin) - distance * distance;
 
     if quadratic <= 1.0e-18 {
         return None;

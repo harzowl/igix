@@ -3,14 +3,14 @@
 use igix_assets::DataRoot;
 use igix_qvm::{BootstrapError, Value};
 
-use crate::error::{GameplayError, GameplayErrorKind};
-use crate::value::{DataValue, malformed};
+use crate::{
+    error::{GameplayError, GameplayErrorKind},
+    value::DataValue,
+};
 
 use super::definition_runtime;
 use super::reader::ArgumentReader;
-use super::script::{
-    DefinitionRuntime, ScriptCall, bind_runtime_value, list_script_files, run_definition_script,
-};
+use super::script::{DefinitionRuntime, DefinitionRuntimeBindings, ScriptCall, list_script_files};
 
 /// Maximum bone descriptors accepted from one physics-object definition.
 const MAX_BONES: usize = 128;
@@ -156,9 +156,33 @@ impl PhysicsObjectDefinition {
     }
 }
 
-/// Registers the native `DefinePhysicsObjType` callback.
-pub(crate) fn register(runtime: &mut DefinitionRuntime) -> Result<(), BootstrapError> {
-    bind_runtime_value(runtime, "DefinePhysicsObjType", handle_definition)
+/// Binds physics-object definition callbacks onto a definition runtime.
+pub(crate) trait PhysicsDefinitionBindings {
+    /// Registers the native `DefinePhysicsObjType` callback.
+    fn register_physics_definitions(&mut self) -> Result<(), BootstrapError>;
+
+    /// Runs every physics-object definition script on one shared definition runtime.
+    fn load_physics_objects(
+        &mut self,
+        root: &DataRoot,
+    ) -> Result<Vec<PhysicsObjectDefinition>, GameplayError>;
+}
+
+impl PhysicsDefinitionBindings for DefinitionRuntime {
+    fn register_physics_definitions(&mut self) -> Result<(), BootstrapError> {
+        self.bind_runtime_value("DefinePhysicsObjType", handle_definition)
+    }
+
+    fn load_physics_objects(
+        &mut self,
+        root: &DataRoot,
+    ) -> Result<Vec<PhysicsObjectDefinition>, GameplayError> {
+        for logical in list_script_files(root, "physicsobj")? {
+            self.run_definition_script(root, &logical)?;
+        }
+
+        Ok(std::mem::take(&mut self.state_mut().physics_objects))
+    }
 }
 
 /// Handles one physics-object definition directly into definition state.
@@ -193,7 +217,7 @@ fn handle_definition(
 /// Parses one `DefinePhysicsObjType` argument list.
 fn parse_definition(call: &ScriptCall) -> Result<PhysicsObjectDefinition, GameplayError> {
     let Some(task_type) = call.values().first().cloned() else {
-        return Err(malformed(
+        return Err(GameplayError::malformed(
             &call.script,
             call.pc,
             "DefinePhysicsObjType missing task type argument",
@@ -211,7 +235,7 @@ fn parse_definition(call: &ScriptCall) -> Result<PhysicsObjectDefinition, Gamepl
     let bone_count = reader.int("bone count")?;
 
     if !(0..=MAX_BONES as i32).contains(&bone_count) {
-        return Err(malformed(
+        return Err(GameplayError::malformed(
             &call.script,
             call.pc,
             format!("physics object has invalid bone count {bone_count}"),
@@ -260,7 +284,7 @@ fn parse_bones(
     }
 
     if bones.len() > MAX_BONES {
-        return Err(malformed(
+        return Err(GameplayError::malformed(
             &call.script,
             call.pc,
             "physics object bone limit exceeded",
@@ -270,23 +294,11 @@ fn parse_bones(
     Ok(bones)
 }
 
-/// Runs every physics-object definition script on one shared definition runtime.
-pub(crate) fn load_physics_objects(
-    runtime: &mut DefinitionRuntime,
-    root: &DataRoot,
-) -> Result<Vec<PhysicsObjectDefinition>, GameplayError> {
-    for logical in list_script_files(root, "physicsobj")? {
-        run_definition_script(runtime, root, &logical)?;
+impl PhysicsObjectDefinition {
+    /// Loads every physics-object definition script under `physicsobj`.
+    pub fn load_all(root: &DataRoot) -> Result<Vec<Self>, GameplayError> {
+        let mut runtime = definition_runtime()?;
+
+        runtime.load_physics_objects(root)
     }
-
-    Ok(std::mem::take(&mut runtime.state_mut().physics_objects))
-}
-
-/// Loads every physics-object definition script under `physicsobj`.
-pub fn load_physics_definitions(
-    root: &DataRoot,
-) -> Result<Vec<PhysicsObjectDefinition>, GameplayError> {
-    let mut runtime = definition_runtime()?;
-
-    load_physics_objects(&mut runtime, root)
 }

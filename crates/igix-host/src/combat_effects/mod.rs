@@ -19,7 +19,7 @@ use igix_render::{EffectArtHandles, EffectMaterial};
 
 use crate::effect_policy::{active_effect_camera, effect_sort_bias, order_effect_descriptors};
 use geometry::unit_quad_mesh;
-use parts::{EffectParts, build_effect_parts};
+use parts::EffectParts;
 
 use crate::gameplay::ViewerGameplay;
 
@@ -174,7 +174,7 @@ fn spawn_effect_descriptors(
 
     for (order_index, descriptor) in descriptors.into_iter().enumerate() {
         let Some(mut parts) =
-            build_effect_parts(descriptor, art, camera_rotation, fallback_image.clone())
+            EffectParts::build(descriptor, art, camera_rotation, fallback_image.clone())
         else {
             continue;
         };

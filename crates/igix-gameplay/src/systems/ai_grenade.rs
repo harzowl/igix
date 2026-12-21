@@ -67,37 +67,39 @@ pub struct AiGrenadeExplosion {
     pub position: WorldVector,
 }
 
-/// Advances authored grenade throw, ballistic flight and fuse timers for one agent tick.
-pub fn advance_grenade(
-    agent: &mut AiAgent,
-    reloading: bool,
-    world: &CollisionWorld,
-    physics: &GrenadePhysics,
-) -> Option<AiGrenadeExplosion> {
-    if agent.state == AiAgentState::Dead {
-        return None;
-    }
-
-    if agent.combat.grenade_cooldown_ticks > 0 {
-        agent.combat.grenade_cooldown_ticks -= 1;
-    }
-
-    if agent.combat.grenade_fuse_ticks > 0 {
-        step_projectile(agent, world, physics);
-        agent.combat.grenade_fuse_ticks -= 1;
-
-        if agent.combat.grenade_fuse_ticks == 0 {
-            return detonate(agent);
+impl AiAgent {
+    /// Advances authored grenade throw, ballistic flight and fuse timers for one agent tick.
+    pub fn advance_grenade(
+        &mut self,
+        reloading: bool,
+        world: &CollisionWorld,
+        physics: &GrenadePhysics,
+    ) -> Option<AiGrenadeExplosion> {
+        if self.state == AiAgentState::Dead {
+            return None;
         }
 
-        return None;
-    }
+        if self.combat.grenade_cooldown_ticks > 0 {
+            self.combat.grenade_cooldown_ticks -= 1;
+        }
 
-    if agent.combat.grenade_cooldown_ticks > 0 {
-        return None;
-    }
+        if self.combat.grenade_fuse_ticks > 0 {
+            step_projectile(self, world, physics);
+            self.combat.grenade_fuse_ticks -= 1;
 
-    try_schedule_grenade(agent, reloading, physics)
+            if self.combat.grenade_fuse_ticks == 0 {
+                return detonate(self);
+            }
+
+            return None;
+        }
+
+        if self.combat.grenade_cooldown_ticks > 0 {
+            return None;
+        }
+
+        try_schedule_grenade(self, reloading, physics)
+    }
 }
 
 /// Rolls an authored grenade throw and starts its ballistic projectile and fuse.
@@ -272,14 +274,16 @@ fn detonate(agent: &mut AiAgent) -> Option<AiGrenadeExplosion> {
     position.map(|position| AiGrenadeExplosion { position })
 }
 
-/// Returns the current render-local projectile position for an in-flight grenade.
-#[must_use]
-pub fn grenade_position(agent: &AiAgent) -> Option<WorldVector> {
-    if agent.combat.grenade_fuse_ticks <= 0 {
-        return None;
-    }
+impl AiAgent {
+    /// Returns the current render-local projectile position for an in-flight grenade.
+    #[must_use]
+    pub fn grenade_position(&self) -> Option<WorldVector> {
+        if self.combat.grenade_fuse_ticks <= 0 {
+            return None;
+        }
 
-    agent.combat.grenade_position
+        self.combat.grenade_position
+    }
 }
 
 /// Computes authored explosion damage with linear falloff beyond the radius.

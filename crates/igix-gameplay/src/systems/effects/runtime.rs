@@ -8,8 +8,7 @@ use super::config::{
     ENGINE_IMPACT_FLASH_TICK_COUNT, EffectSprite, ExplosionConfig, SmokeConfig,
 };
 use super::runtime_helpers::{
-    advance_decals, advance_effect_clock, advance_impacts, advance_tracers, decal_alpha,
-    move_particle, particle_alpha, spawn_smoke_particle,
+    advance_decals, advance_effect_clock, advance_impacts, advance_tracers,
 };
 use super::types::{
     EffectDescriptor, ExplosionBurst, ImpactBurst, ImpactDecal, ShotTracer, SpriteParticle,
@@ -88,7 +87,7 @@ impl EffectRuntime {
             let mut random = PseudoRandomState::seeded(seed);
 
             self.serial = self.serial.wrapping_add(1);
-            self.particles.push(spawn_smoke_particle(
+            self.particles.push(SpriteParticle::spawn_smoke(
                 emitter_id,
                 position,
                 config,
@@ -282,10 +281,10 @@ impl EffectRuntime {
             let age_seconds = (particle.age_ticks as f32 + particle.age_fraction) / 30.0;
             let elapsed_ticks = particle.age_ticks as f32 + particle.age_fraction;
 
-            move_particle(particle, age_seconds, dt);
+            particle.advance(age_seconds, dt);
             particle.size = particle.base_size * (1.0 + particle.size_delta * age_seconds).max(0.0);
             particle.rotation += particle.rotation_speed * dt;
-            particle.alpha = particle_alpha(particle, elapsed_ticks);
+            particle.alpha = particle.alpha_at(elapsed_ticks);
         }
 
         self.retain_particles();
@@ -394,7 +393,7 @@ impl EffectRuntime {
                 normal: decal.normal,
                 texture: decal.texture.clone(),
                 scale: decal.scale,
-                alpha: decal_alpha(decal),
+                alpha: decal.alpha(),
             });
         }
 

@@ -3,10 +3,9 @@
 use igix_mission::{StaticModelKind, StaticModelMotion, TurretMotion, VehicleMotion};
 
 use crate::geometry::SceneTransform;
-use crate::model::{ModelLoad, ModelPlacement, PlacementKind};
 
 use super::{
-    DynamicPlacement, PlacementBehavior, RotatingBehavior, TrainBinding, TurretBehavior,
+    DynamicPlacement, ForwardAxes, PlacementBehavior, RotatingBehavior, TurretBehavior,
     VehicleBehavior,
 };
 
@@ -103,7 +102,7 @@ fn append_vehicle(
     vehicle: VehicleMotion,
 ) {
     let speed = vehicle.original_thrust * VEHICLE_SPEED_PER_THRUST;
-    let Some(axes) = super::forward_axes(initial) else {
+    let Some(axes) = ForwardAxes::from_transform(initial) else {
         return;
     };
 
@@ -131,7 +130,7 @@ fn append_turret(
     initial: SceneTransform,
     turret: &TurretMotion,
 ) {
-    let Some(axes) = super::forward_axes(initial) else {
+    let Some(axes) = ForwardAxes::from_transform(initial) else {
         return;
     };
     let initial_yaw = (-axes.z).atan2(axes.x);
@@ -153,53 +152,6 @@ fn append_turret(
             },
         },
     });
-}
-
-/// Binds train consist plans to final sorted car placement indices.
-pub(super) fn append_trains(
-    dynamic: &mut Vec<DynamicPlacement>,
-    models: &ModelLoad,
-    placements: &[ModelPlacement],
-) -> Vec<TrainBinding> {
-    let mut bindings = Vec::new();
-
-    for plan in &models.train_plans {
-        let Some(indices) = train_indices(plan.raw_task_indices(), placements) else {
-            continue;
-        };
-
-        for &placement_index in &indices {
-            dynamic.push(DynamicPlacement {
-                placement_index,
-                raw_task_index: placements[placement_index].raw_task_index,
-                kind: PlacementKind::Train,
-                initial: placements[placement_index].transform,
-                behavior: PlacementBehavior::Train,
-            });
-        }
-
-        bindings.push(TrainBinding {
-            plan: plan.clone(),
-            placement_indices: indices,
-        });
-    }
-
-    bindings
-}
-
-/// Resolves every raw task index in one consist to a train placement index.
-fn train_indices(raw_indices: &[usize], placements: &[ModelPlacement]) -> Option<Vec<usize>> {
-    let mut indices = Vec::with_capacity(raw_indices.len());
-
-    for &raw_task_index in raw_indices {
-        let index = placements.iter().position(|placement| {
-            placement.raw_task_index == raw_task_index && placement.kind == PlacementKind::Train
-        })?;
-
-        indices.push(index);
-    }
-
-    Some(indices)
 }
 
 /// Reports whether any component of one motion vector is non-zero.

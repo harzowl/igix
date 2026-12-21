@@ -41,60 +41,108 @@ pub(super) struct GrenadeBlast {
     pub(super) fragments: u32,
 }
 
-/// Builds one effect-runtime explosion configuration from a weapon blast profile.
-pub(super) fn engine_explosion_config(blast: &GrenadeBlast) -> ExplosionConfig {
-    ExplosionConfig {
-        radius: blast.radius as f32,
-        falloff_radius: blast.falloff as f32,
-        damage_scale: blast.damage_factor,
-        sound_name: String::new(),
-        fragments: blast.fragments,
-        fireballs: ENGINE_WEAPON_EXPLOSION_FIREBALLS,
+impl GrenadeBlast {
+    /// Builds one effect-runtime explosion configuration from a weapon blast profile.
+    pub(super) fn engine_explosion_config(&self) -> ExplosionConfig {
+        ExplosionConfig {
+            radius: self.radius as f32,
+            falloff_radius: self.falloff as f32,
+            damage_scale: self.damage_factor,
+            sound_name: String::new(),
+            fragments: self.fragments,
+            fireballs: ENGINE_WEAPON_EXPLOSION_FIREBALLS,
+        }
+    }
+
+    /// Computes one grenade blast's player damage with falloff and AI damage scale.
+    pub(super) fn damage(&self, damage_scale: f32, distance: f64) -> f32 {
+        blast_damage_at(
+            distance,
+            self.radius,
+            self.falloff,
+            self.damage_factor * damage_scale.max(0.0),
+        )
     }
 }
 
-/// Resolves the loaded grenade blast profile.
-pub(super) fn grenade_blast(
-    definitions: &GameplayDefinitions,
-) -> Result<GrenadeBlast, GameplayError> {
-    let weapon = weapon_by_constant(definitions, "WEAPON_ID_GRENADE").ok_or_else(|| {
-        GameplayError::without_offset(
-            GameplayErrorKind::UnknownDefinition,
-            "weapon definitions",
-            "missing WEAPON_ID_GRENADE definition",
-        )
-    })?;
+impl GameplayDefinitions {
+    /// Resolves the loaded grenade blast profile.
+    pub(super) fn grenade_blast(&self) -> Result<GrenadeBlast, GameplayError> {
+        let weapon = grenade_weapon(self)?;
 
-    grenade_blast_for_weapon(definitions, weapon)
-}
+        self.grenade_blast_for_weapon(weapon)
+    }
 
-/// Resolves one grenade-family weapon's authored explosion profile.
-pub(super) fn grenade_blast_for_weapon(
-    definitions: &GameplayDefinitions,
-    weapon: &WeaponDefinition,
-) -> Result<GrenadeBlast, GameplayError> {
-    let physics = grenade_physics_object(definitions, weapon)
-        .ok_or_else(|| missing_grenade_physics(weapon))?;
-    let fragments = physics_fragments(Some(physics)).ok_or_else(|| {
-        GameplayError::without_offset(
-            GameplayErrorKind::InvalidValue,
-            weapon.script_constant.as_str(),
-            "grenade physics definition is missing a positive fragment count",
-        )
-    })?;
+    /// Resolves one grenade-family weapon's authored explosion profile.
+    pub(super) fn grenade_blast_for_weapon(
+        &self,
+        weapon: &WeaponDefinition,
+    ) -> Result<GrenadeBlast, GameplayError> {
+        let physics =
+            grenade_physics_object(self, weapon).ok_or_else(|| missing_grenade_physics(weapon))?;
+        let fragments = physics_fragments(Some(physics)).ok_or_else(|| {
+            GameplayError::without_offset(
+                GameplayErrorKind::InvalidValue,
+                weapon.script_constant.as_str(),
+                "grenade physics definition is missing a positive fragment count",
+            )
+        })?;
 
-    Ok(GrenadeBlast {
-        radius: f64::from(required_weapon_real_extra(
-            weapon,
-            "Grenade - Explosion radius (meters)",
-        )?),
-        falloff: f64::from(required_weapon_real_extra(
-            weapon,
-            "Grenade - Explosion falloff (meters)",
-        )?),
-        damage_factor: required_weapon_real_extra(weapon, "Grenade - Explosion damage factor")?,
-        fragments,
-    })
+        Ok(GrenadeBlast {
+            radius: f64::from(required_weapon_real_extra(
+                weapon,
+                "Grenade - Explosion radius (meters)",
+            )?),
+            falloff: f64::from(required_weapon_real_extra(
+                weapon,
+                "Grenade - Explosion falloff (meters)",
+            )?),
+            damage_factor: required_weapon_real_extra(weapon, "Grenade - Explosion damage factor")?,
+            fragments,
+        })
+    }
+
+    /// Resolves loaded grenade physics dimensions, bounce count and rest threshold.
+    pub(super) fn grenade_physics(&self) -> Result<GrenadePhysics, GameplayError> {
+        let weapon = grenade_weapon(self)?;
+
+        self.grenade_physics_for_weapon(weapon)
+    }
+
+    /// Resolves loaded physics parameters for one grenade-family weapon.
+    pub(super) fn grenade_physics_for_weapon(
+        &self,
+        weapon: &WeaponDefinition,
+    ) -> Result<GrenadePhysics, GameplayError> {
+        let physics =
+            grenade_physics_object(self, weapon).ok_or_else(|| missing_grenade_physics(weapon))?;
+        let mut resolved = GrenadePhysics::default();
+        let radius = physics
+            .secondary_tuning
+            .max(physics.tertiary_tuning)
+            .max(physics.quaternary_tuning)
+            .max(0.0)
+            * 0.5;
+
+        resolved.radius = f64::from(radius);
+        resolved.max_bounces = physics.penultimate_tuning.max(1.0).round() as u32;
+        resolved.sleep_speed = f64::from(physics.final_tuning.max(0.0));
+
+        Ok(resolved)
+    }
+
+    /// Reports whether one grenade-family weapon selects the flashbang payload mode.
+    pub(super) fn grenade_is_flashbang(&self, weapon: &WeaponDefinition) -> bool {
+        grenade_physics_object(self, weapon).is_some_and(|physics| {
+            physics.payload.iter().any(|value| {
+                matches!(
+                    value,
+                    DataValue::Symbol { name }
+                        if name.eq_ignore_ascii_case("GRENADE_EXPLOSIONTYPE_FLASHBANG")
+                )
+            })
+        })
+    }
 }
 
 /// Builds one missing-physics diagnostic for a grenade-family weapon.
@@ -109,56 +157,14 @@ fn missing_grenade_physics(weapon: &WeaponDefinition) -> GameplayError {
     )
 }
 
-/// Resolves loaded grenade physics dimensions, bounce count and rest threshold.
-pub(super) fn grenade_physics(
-    definitions: &GameplayDefinitions,
-) -> Result<GrenadePhysics, GameplayError> {
-    let weapon = weapon_by_constant(definitions, "WEAPON_ID_GRENADE").ok_or_else(|| {
+/// Resolves the loaded grenade-family weapon definition.
+fn grenade_weapon(definitions: &GameplayDefinitions) -> Result<&WeaponDefinition, GameplayError> {
+    weapon_by_constant(definitions, "WEAPON_ID_GRENADE").ok_or_else(|| {
         GameplayError::without_offset(
             GameplayErrorKind::UnknownDefinition,
             "weapon definitions",
             "missing WEAPON_ID_GRENADE definition",
         )
-    })?;
-
-    grenade_physics_for_weapon(definitions, weapon)
-}
-
-/// Resolves loaded physics parameters for one grenade-family weapon.
-pub(super) fn grenade_physics_for_weapon(
-    definitions: &GameplayDefinitions,
-    weapon: &WeaponDefinition,
-) -> Result<GrenadePhysics, GameplayError> {
-    let physics = grenade_physics_object(definitions, weapon)
-        .ok_or_else(|| missing_grenade_physics(weapon))?;
-    let mut resolved = GrenadePhysics::default();
-    let radius = physics
-        .secondary_tuning
-        .max(physics.tertiary_tuning)
-        .max(physics.quaternary_tuning)
-        .max(0.0)
-        * 0.5;
-
-    resolved.radius = f64::from(radius);
-    resolved.max_bounces = physics.penultimate_tuning.max(1.0).round() as u32;
-    resolved.sleep_speed = f64::from(physics.final_tuning.max(0.0));
-
-    Ok(resolved)
-}
-
-/// Reports whether one grenade-family weapon selects the flashbang payload mode.
-pub(super) fn grenade_is_flashbang(
-    definitions: &GameplayDefinitions,
-    weapon: &WeaponDefinition,
-) -> bool {
-    grenade_physics_object(definitions, weapon).is_some_and(|physics| {
-        physics.payload.iter().any(|value| {
-            matches!(
-                value,
-                DataValue::Symbol { name }
-                    if name.eq_ignore_ascii_case("GRENADE_EXPLOSIONTYPE_FLASHBANG")
-            )
-        })
     })
 }
 
@@ -197,16 +203,6 @@ fn physics_fragments(physics: Option<&PhysicsObjectDefinition>) -> Option<u32> {
     u32::try_from(value).ok().filter(|count| *count > 0)
 }
 
-/// Computes one grenade blast's player damage with falloff and AI damage scale.
-pub(super) fn grenade_blast_damage(blast: GrenadeBlast, damage_scale: f32, distance: f64) -> f32 {
-    blast_damage_at(
-        distance,
-        blast.radius,
-        blast.falloff,
-        blast.damage_factor * damage_scale.max(0.0),
-    )
-}
-
 /// Reads one named real TagItem extra from a weapon definition.
 pub(super) fn weapon_real_extra(weapon: Option<&WeaponDefinition>, name: &str) -> Option<f32> {
     weapon?.extras.iter().find_map(|extra| match extra {
@@ -242,47 +238,49 @@ fn knife_range(definitions: &GameplayDefinitions) -> Result<f64, GameplayError> 
     Ok(f64::from(weapon.effective_range.max(0.0)))
 }
 
-/// Resolves one AI shot's player damage from the loaded weapon and profile.
-pub(super) fn ai_shot_damage(
-    session: &GameplaySession,
-    agent_index: usize,
-    distance: f64,
-    tick: u64,
-) -> Result<f32, GameplayError> {
-    let Some(agent) = session.ai.get(agent_index) else {
-        return Ok(0.0);
-    };
-    let Some(weapon_id) = agent.combat.weapon_id else {
-        return Ok(0.0);
-    };
-    let Some(config) = agent.combat.config else {
-        return Ok(0.0);
-    };
-    let Some(weapon) = session
-        .definitions
-        .weapons
-        .iter()
-        .find(|weapon| weapon.weapon_id == weapon_id)
-    else {
-        return Ok(0.0);
-    };
-    let knife_range = knife_range(&session.definitions)?;
-    let close_roll = deterministic_unit(agent.id as u32, tick as u32, 0xC105);
-    let close_damage = config.close_combat_damage_at(distance, knife_range, close_roll);
+impl GameplaySession {
+    /// Resolves one AI shot's player damage from the loaded weapon and profile.
+    pub(super) fn ai_shot_damage(
+        &self,
+        agent_index: usize,
+        distance: f64,
+        tick: u64,
+    ) -> Result<f32, GameplayError> {
+        let Some(agent) = self.ai.get(agent_index) else {
+            return Ok(0.0);
+        };
+        let Some(weapon_id) = agent.combat.weapon_id else {
+            return Ok(0.0);
+        };
+        let Some(config) = agent.combat.config else {
+            return Ok(0.0);
+        };
+        let Some(weapon) = self
+            .definitions
+            .weapons
+            .iter()
+            .find(|weapon| weapon.weapon_id == weapon_id)
+        else {
+            return Ok(0.0);
+        };
+        let knife_range = knife_range(&self.definitions)?;
+        let close_roll = deterministic_unit(agent.id as u32, tick as u32, 0xC105);
+        let close_damage = config.close_combat_damage_at(distance, knife_range, close_roll);
 
-    if close_damage > 0.0 {
-        return Ok(close_damage);
+        if close_damage > 0.0 {
+            return Ok(close_damage);
+        }
+
+        let max_range = f64::from(weapon.effective_range).max(1.0);
+        let hit_probability = config.hit_probability_at(distance, max_range);
+        let roll = deterministic_unit(agent.id as u32, tick as u32, agent.combat.shot_sequence);
+
+        if roll > hit_probability {
+            return Ok(0.0);
+        }
+
+        Ok((weapon.damage_factor * config.damage_scale).max(0.0))
     }
-
-    let max_range = f64::from(weapon.effective_range).max(1.0);
-    let hit_probability = config.hit_probability_at(distance, max_range);
-    let roll = deterministic_unit(agent.id as u32, tick as u32, agent.combat.shot_sequence);
-
-    if roll > hit_probability {
-        return Ok(0.0);
-    }
-
-    Ok((weapon.damage_factor * config.damage_scale).max(0.0))
 }
 
 #[cfg(test)]
@@ -293,7 +291,7 @@ mod tests {
 
     use crate::player::WorldVector;
 
-    use super::{GameplaySession, ai_shot_damage};
+    use super::GameplaySession;
 
     #[test]
     #[ignore = "requires IGIX_CORPUS_DIR"]
@@ -316,7 +314,9 @@ mod tests {
                 .eq_ignore_ascii_case("WEAPON_ID_KNIFE")
         });
 
-        let error = ai_shot_damage(&session, index, 1.0, 1).expect_err("missing knife must fail");
+        let error = session
+            .ai_shot_damage(index, 1.0, 1)
+            .expect_err("missing knife must fail");
 
         assert_eq!(error.kind(), crate::GameplayErrorKind::UnknownDefinition);
         assert!(

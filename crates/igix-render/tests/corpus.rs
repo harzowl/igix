@@ -4,13 +4,13 @@ use igix_assets::DataRoot;
 use igix_core::MissionPath;
 use igix_render::RenderSceneData;
 use igix_test_support::corpus_root;
-use igix_world::{TerrainPass, WorldScene, load_world};
+use igix_world::{TerrainPass, WorldScene};
 
 fn level1_world() -> WorldScene {
     let data_root = DataRoot::open(corpus_root()).expect("retail data root opens");
     let mission_path = MissionPath::parse("location0/level1").expect("mission path parses");
 
-    load_world(&data_root, &mission_path).expect("level1 static world loads")
+    WorldScene::load(&data_root, &mission_path).expect("level1 static world loads")
 }
 
 #[test]

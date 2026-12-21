@@ -3,13 +3,9 @@
 use std::collections::HashMap;
 
 use igix_assets::ResourceStore;
-use igix_mission::{GunRecord, MissionData, TaskTree, find_primary_gun};
+use igix_mission::{GunRecord, MissionData, TaskTree};
 
-use super::placement::placement_local_bounds;
-use super::{
-    ModelPlacement, ModelTables, MtpCatalog, PlacementKind, pose_bone_transform,
-    resolve_optional_model,
-};
+use super::{ModelPlacement, ModelTables, MtpCatalog, PlacementKind, resolve_optional_model};
 use crate::error::WorldError;
 
 /// Synthetic attachment path marker distinguishing carried weapons from `ATTA` parts.
@@ -83,7 +79,7 @@ pub(crate) fn add_enemy_weapon_placements(
         let Some(rig) = record.rig else {
             continue;
         };
-        let Some(gun) = find_primary_gun(&tree, record.header.raw_task_index, &guns) else {
+        let Some(gun) = tree.find_primary_gun(record.header.raw_task_index, &guns) else {
             continue;
         };
         let Some(weapon) = definitions
@@ -141,17 +137,17 @@ fn append_weapon_placement(
     let Some(bone_index) = weapon_hand_bone(set) else {
         return Ok(());
     };
-    let Some(bone) = pose_bone_transform(set, clip_id, 0.0, bone_index) else {
+    let Some(bone) = set.pose_bone_transform(clip_id, 0.0, bone_index) else {
         return Ok(());
     };
     let Some(mesh_index) = resolve_optional_model(tables, model_name, catalog, store)? else {
         return Ok(());
     };
-    let local_bounds = placement_local_bounds(&tables.load.models[mesh_index]);
+    let local_bounds = tables.load.models[mesh_index].local_bounds();
     let local_radius = tables.load.models[mesh_index].bounding_radius;
     let transform = parent.transform.compose(bone.position, bone.rotation);
     let render_bounds = transform.transform_bounds(&local_bounds);
-    let lighting = crate::model::unbaked_placement_lighting();
+    let lighting = crate::model::UnbakedPlacementLighting::empty();
 
     tables.load.placements.push(ModelPlacement {
         kind: PlacementKind::EnemyWeapon,

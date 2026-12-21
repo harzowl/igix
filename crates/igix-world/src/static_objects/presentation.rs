@@ -24,17 +24,17 @@ pub(crate) struct PresentationVariantGroup {
     pub models: Vec<String>,
 }
 
-/// Collects selectable Switch, Terminal and ExplodeObject model variants.
-pub(crate) fn collect_presentation_variants(
-    mission: &MissionData,
-) -> Vec<PresentationVariantGroup> {
-    let mut groups = Vec::new();
+impl PresentationVariantGroup {
+    /// Collects selectable Switch, Terminal and ExplodeObject model variants.
+    pub(crate) fn collect(mission: &MissionData) -> Vec<Self> {
+        let mut groups = Vec::new();
 
-    collect_switch_variants(mission, &mut groups);
-    collect_terminal_variants(mission, &mut groups);
-    collect_explode_variants(mission, &mut groups);
+        collect_switch_variants(mission, &mut groups);
+        collect_terminal_variants(mission, &mut groups);
+        collect_explode_variants(mission, &mut groups);
 
-    groups
+        groups
+    }
 }
 
 /// Collects switch state model stems in authored order.

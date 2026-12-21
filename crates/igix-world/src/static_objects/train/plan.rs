@@ -6,7 +6,7 @@ use igix_mission::TrainRecord;
 use crate::geometry::{SceneRotation, SceneTransform, rebase_engine};
 
 use super::rail::RailPath;
-use super::{TrainGeometry, place::place_car};
+use super::{TrainGeometry, place::PlacedCar};
 
 /// Game simulation ticks per second used to integrate train throttle.
 const GAME_TICKS_PER_SECOND: f32 = 100.0;
@@ -163,7 +163,7 @@ impl TrainConsistPlan {
             let Some(rear) = couplers.get(index + 1).copied() else {
                 continue;
             };
-            let placed = place_car(
+            let placed = PlacedCar::from_couplers(
                 front,
                 rear,
                 geometry.pivot_fraction,

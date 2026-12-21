@@ -7,8 +7,8 @@ use igix_gameplay::player::{CollisionBox, CollisionWorld, WorldVector};
 use super::effects::{quad_centre, sample_camera, sample_weather, unique_weather_cells};
 use crate::tests::approx;
 use crate::weather_effects::{
-    WeatherCellPlacement, WeatherProbeBand, build_weather_batch_with_terrain,
-    collision_terrain_height, weather_cell_pitch,
+    WeatherBatch, WeatherCellPlacement, WeatherProbeBand, collision_terrain_height,
+    weather_cell_pitch,
 };
 
 #[test]
@@ -38,7 +38,7 @@ fn weather_terrain_probe_honours_traceline_band_and_collision() {
 fn weather_terrain_depth_slabs_follow_camera_band() {
     let camera = sample_camera();
     let state = sample_weather(true);
-    let batch = build_weather_batch_with_terrain(&state, &camera, 0.0, |_x, _z, band| {
+    let batch = WeatherBatch::with_terrain(&state, &camera, 0.0, |_x, _z, band| {
         assert!(approx(band.above_camera, 50.0));
         assert!(approx(band.below_camera, 20.0));
 
@@ -97,8 +97,8 @@ fn weather_terrain_probe_clips_slabs_under_roof_geometry() {
     let probe = |x: f32, z: f32, band: WeatherProbeBand| {
         collision_terrain_height(&collision, x, z, band, camera.position.y)
     };
-    let batch = build_weather_batch_with_terrain(&state, &camera, 0.0, probe)
-        .expect("roofed weather batch");
+    let batch =
+        WeatherBatch::with_terrain(&state, &camera, 0.0, probe).expect("roofed weather batch");
     let mut open_counts = Vec::new();
     let mut roofed_counts = Vec::new();
 
@@ -134,7 +134,7 @@ fn weather_terrain_probe_clips_slabs_under_roof_geometry() {
 fn weather_terrain_probe_uses_band_bottom_without_hit() {
     let camera = sample_camera();
     let state = sample_weather(true);
-    let batch = build_weather_batch_with_terrain(&state, &camera, 0.0, |_x, _z, _band| None)
+    let batch = WeatherBatch::with_terrain(&state, &camera, 0.0, |_x, _z, _band| None)
         .expect("empty-collision weather batch");
     let visible_cells = unique_weather_cells(&batch.cells);
 
@@ -179,7 +179,7 @@ fn assert_contiguous_grid_columns(cells: &[WeatherCellPlacement]) {
 fn weather_viewport_culling_rejects_behind_columns_and_keeps_tall_ones() {
     let camera = sample_camera();
     let state = sample_weather(true);
-    let batch = build_weather_batch_with_terrain(&state, &camera, 0.0, |_, _, _| Some(0.0))
+    let batch = WeatherBatch::with_terrain(&state, &camera, 0.0, |_, _, _| Some(0.0))
         .expect("flat terrain batch");
     let visible_cells = unique_weather_cells(&batch.cells);
 
@@ -189,7 +189,7 @@ fn weather_viewport_culling_rejects_behind_columns_and_keeps_tall_ones() {
         assert!(cell.translation.z <= camera.position.z + weather_cell_pitch());
     }
 
-    let tall = build_weather_batch_with_terrain(&state, &camera, 0.0, |_, _, _| Some(-10.0))
+    let tall = WeatherBatch::with_terrain(&state, &camera, 0.0, |_, _, _| Some(-10.0))
         .expect("tall column batch");
 
     assert!(!tall.cells.is_empty());

@@ -12,22 +12,38 @@ use bevy::prelude::{
     Assets, Commands, Entity, Handle, Mesh3d, MeshMaterial3d, Projection, Query, Res, ResMut,
     Resource, Time, Transform, Visibility, With,
 };
+use igix_gameplay::flow::WeatherState;
 use igix_gameplay::player::{CollisionWorld, WorldVector};
 use igix_render::{EffectArtHandles, EffectMaterial, EffectTint, EffectUvRect};
 
 use crate::effect_mesh::empty_triangle_mesh;
-use crate::effect_policy::{active_effect_camera, weather_policy, weather_sort_bias};
+use crate::effect_policy::{EffectRenderPolicy, active_effect_camera, weather_sort_bias};
 use crate::gameplay::ViewerGameplay;
 
-#[cfg(test)]
-pub(crate) use geometry::build_weather_batch;
+pub(crate) use geometry::{WeatherBatch, WeatherCamera};
 
-pub(crate) use geometry::{WeatherBatch, WeatherCamera, build_weather_batch_with_terrain};
+/// Host-local viewport visibility adapter for authored weather state.
+pub(crate) trait WeatherOpacity {
+    /// Returns the effective weather opacity from authored alpha and active fade.
+    fn weather_opacity(&self) -> f32;
+}
+
+impl WeatherOpacity for WeatherState {
+    fn weather_opacity(&self) -> f32 {
+        (self.rain_alpha.clamp(0.0, 1.0) * self.fade.clamp(0.0, 1.0)).clamp(0.0, 1.0)
+    }
+}
 
 pub(crate) use terrain::WeatherProbeBand;
 
 #[cfg(test)]
-pub(crate) use terrain::{WeatherCellPlacement, weather_cell_pitch};
+pub(crate) use terrain::WeatherCellPlacement;
+
+#[cfg(test)]
+pub(crate) use terrain::WeatherTracelineProbeRaw;
+
+#[cfg(test)]
+pub(crate) use terrain::weather_cell_pitch;
 
 /// Mutable ECS command and asset bundle used while spawning weather meshes.
 #[derive(SystemParam)]
@@ -98,8 +114,7 @@ pub(crate) fn update_weather_effects(
                 camera_transform.translation.y,
             )
         };
-        let Some(batch) =
-            build_weather_batch_with_terrain(state, &camera, time_seconds, terrain_probe)
+        let Some(batch) = WeatherBatch::with_terrain(state, &camera, time_seconds, terrain_probe)
         else {
             continue;
         };
@@ -253,7 +268,7 @@ fn weather_mesh(batch: &WeatherBatch, particle_count: usize) -> Mesh {
 
 /// Builds the unlit weather material using the explicit weather render policy.
 fn weather_material(texture: Handle<bevy::image::Image>) -> EffectMaterial {
-    weather_policy().material(
+    EffectRenderPolicy::weather().material(
         texture,
         EffectTint {
             red: 1.0,

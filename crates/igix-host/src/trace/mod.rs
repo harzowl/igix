@@ -52,21 +52,28 @@ const CPU_TARGETS: &[&str] = &[
 /// Render trace target prefixes selected by the `gpu` group.
 const GPU_TARGETS: &[&str] = &["igix_render"];
 
-/// Maps IGIX settings onto shared trace options.
-#[must_use]
-pub fn options(settings: &Settings) -> TraceOptions {
-    let log_dir = default_data_dir(PROGRAM_NAME).join("logs");
-    let options = TraceOptions::new(PROGRAM_NAME, log_dir)
-        .with_console(true)
-        .with_default_filter(DEFAULT_FILTER)
-        .with_trace_filter(TRACE_FILTER)
-        .with_target_group(TraceTargetGroup::new("cpu", CPU_TARGETS.iter().copied()))
-        .with_target_group(TraceTargetGroup::new("gpu", GPU_TARGETS.iter().copied()))
-        .with_selection(selection(settings.diagnostics.trace));
+/// Extension adapter building shared trace options from IGIX settings.
+pub trait SettingsTraceExt {
+    /// Maps these settings onto shared trace options.
+    #[must_use]
+    fn trace_options(&self) -> TraceOptions;
+}
 
-    match &settings.diagnostics.trace_out {
-        Some(path) => options.with_trace_output(path.clone()),
-        None => options,
+impl SettingsTraceExt for Settings {
+    fn trace_options(&self) -> TraceOptions {
+        let log_dir = default_data_dir(PROGRAM_NAME).join("logs");
+        let options = TraceOptions::new(PROGRAM_NAME, log_dir)
+            .with_console(true)
+            .with_default_filter(DEFAULT_FILTER)
+            .with_trace_filter(TRACE_FILTER)
+            .with_target_group(TraceTargetGroup::new("cpu", CPU_TARGETS.iter().copied()))
+            .with_target_group(TraceTargetGroup::new("gpu", GPU_TARGETS.iter().copied()))
+            .with_selection(selection(self.diagnostics.trace));
+
+        match &self.diagnostics.trace_out {
+            Some(path) => options.with_trace_output(path.clone()),
+            None => options,
+        }
     }
 }
 
@@ -156,7 +163,7 @@ mod tests {
         let mut settings = Settings::default();
         settings.diagnostics.trace = TraceTargets::Cpu;
 
-        let options = options(&settings);
+        let options = settings.trace_options();
 
         assert_eq!(options.program_name, "igix");
         assert_eq!(options.log_dir, default_data_dir("igix").join("logs"));
@@ -180,7 +187,7 @@ mod tests {
         settings.diagnostics.trace = TraceTargets::Frame;
         settings.diagnostics.trace_out = Some(std::path::PathBuf::from("custom/trace.json"));
 
-        let options = options(&settings);
+        let options = settings.trace_options();
 
         assert_eq!(
             options.trace_output,
@@ -195,7 +202,7 @@ mod tests {
         let mut settings = Settings::default();
         settings.diagnostics.trace = TraceTargets::Off;
 
-        let options = options(&settings);
+        let options = settings.trace_options();
 
         assert_eq!(options.effective_filter(), DEFAULT_FILTER);
         assert_eq!(options.selection, TraceSelection::default());
@@ -218,7 +225,7 @@ mod tests {
                 let loaded = Settings::builder()
                     .args(["igix", "--game-dir", "synthetic-data"])
                     .write_default_config(false)
-                    .trace_with(options)
+                    .trace_with(|settings| settings.trace_options())
                     .load()
                     .expect("load with shared trace");
                 let guards = loaded.guards.as_ref().expect("trace guards");

@@ -16,13 +16,9 @@ mod vehicles;
 
 pub use ai::AiAgent;
 pub(crate) use ai_combat::delay_ticks;
-pub use ai_combat::{
-    AiCombatConfig, AiCombatState, AiMovementConfig, advance_evasive, deterministic_unit,
-};
-pub use ai_damage::apply_agent_damage;
+pub use ai_combat::{AiCombatConfig, AiCombatState, AiMovementConfig, deterministic_unit};
 pub use ai_grenade::{
-    AiGrenadeExplosion, GrenadePhysics, advance_grenade, blast_damage_at, grenade_position,
-    step_grenade_projectile,
+    AiGrenadeExplosion, GrenadePhysics, blast_damage_at, step_grenade_projectile,
 };
 pub use ai_script::{
     AiAction, AiActionTarget, AiScriptEventType, AiScriptRuntime, AiScriptSettings,
@@ -37,10 +33,7 @@ pub use audio::{
     AudioMixer, MAX_PITCH, MAX_VOICES, MIN_PITCH, MixedVoice, StreamRing, VoiceRequest,
     distance_attenuation, evaluate_curve, lateral_pan,
 };
-pub use combat::{
-    ActorTarget, Combatant, HitOutcome, Inventory, WeaponRuntime, apply_damage, hitscan_fire,
-    tick_weapon, weapon_runtime,
-};
+pub use combat::{ActorTarget, Combatant, HitOutcome, Inventory, WeaponRuntime};
 pub use effects::ENGINE_TRACER_LIFE_TICKS;
 pub use effects::{
     EFFECT_SPRITES, EffectDescriptor, EffectRuntime, EffectSprite, ExplosionBurst, ExplosionConfig,

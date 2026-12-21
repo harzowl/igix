@@ -1,6 +1,6 @@
 //! Script-driven `AnimTask` keyframe streams and linked target parameters.
 
-use super::init::{field_expression, field_int, missing_field};
+use super::init::{field_expression, field_int};
 use super::state::ObjectBehavior;
 use crate::error::{GameplayError, GameplayErrorKind};
 use crate::flow::runtime::MissionFlowRuntime;
@@ -51,11 +51,11 @@ impl AnimTaskState {
     /// Parses one projected `AnimTask` record and its `AnimData` stream.
     pub(in crate::flow) fn from_record(record: &GameplayTaskRecord) -> Result<Self, GameplayError> {
         if field_expression(record, "Run").is_none() {
-            return Err(missing_field(record, "AnimTask", "Run"));
+            return Err(GameplayError::missing_field(record, "AnimTask", "Run"));
         }
 
         let target_task_id = field_int(record, "TargetID")
-            .ok_or_else(|| missing_field(record, "AnimTask", "TargetID"))?;
+            .ok_or_else(|| GameplayError::missing_field(record, "AnimTask", "TargetID"))?;
         let keyframes = parse_anim_data(record)?;
 
         Ok(Self {

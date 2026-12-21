@@ -8,7 +8,7 @@ use bevy::input::mouse::{
 use bevy::prelude::{
     KeyCode, Local, Projection, Query, Res, ResMut, Single, Text, Time, Transform, Visibility, With,
 };
-use igix_render::{baseline_fov_y_radians, camera_transform};
+use igix_render::{RenderPositionExt, baseline_fov_y_radians};
 
 use crate::camera::CameraInput;
 use crate::gameplay::ViewerGameplay;
@@ -71,11 +71,10 @@ pub(crate) fn update_viewer_motion(
     state.camera.advance(camera_input, delta_seconds);
     state.timing.sample(delta_seconds);
 
-    let transform = camera_transform(
-        state.camera.position(),
-        state.camera.yaw(),
-        state.camera.pitch(),
-    );
+    let transform = state
+        .camera
+        .position()
+        .to_bevy_transform(state.camera.yaw(), state.camera.pitch());
 
     **camera_transform_query = transform;
     set_vertical_fov(&mut projection_query, baseline_fov);

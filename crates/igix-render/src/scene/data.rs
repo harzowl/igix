@@ -330,23 +330,25 @@ pub(crate) struct CloudLayerPlan {
     pub tint: Vec4,
 }
 
-/// Builds an initial cloud uniform for one layer at the spawn camera pose.
-pub(crate) fn initial_cloud_uniform(
-    plan: &SkyPlan,
-    layer: &CloudLayerPlan,
-    spawn_camera: &crate::camera::CameraSnapshot,
-) -> CloudUniform {
-    CloudUniform {
-        camera_forward: spawn_camera.forward.extend(0.0),
-        camera_right: spawn_camera.right.extend(0.0),
-        camera_up: spawn_camera.up.extend(0.0),
-        projection: crate::vectors::vec4_projection(
-            spawn_camera.tan_half_fov_y,
-            spawn_camera.aspect,
-        ),
-        sky: plan.sky_params,
-        layer: crate::vectors::vec4_layer(layer.scale, 0.0, 0.0, layer.alpha),
-        tint: layer.tint,
+impl SkyPlan {
+    /// Builds an initial cloud uniform for one layer at the spawn camera pose.
+    pub(crate) fn initial_cloud_uniform(
+        &self,
+        layer: &CloudLayerPlan,
+        spawn_camera: &crate::camera::CameraSnapshot,
+    ) -> CloudUniform {
+        CloudUniform {
+            camera_forward: spawn_camera.forward.extend(0.0),
+            camera_right: spawn_camera.right.extend(0.0),
+            camera_up: spawn_camera.up.extend(0.0),
+            projection: crate::vectors::vec4_projection(
+                spawn_camera.tan_half_fov_y,
+                spawn_camera.aspect,
+            ),
+            sky: self.sky_params,
+            layer: crate::vectors::vec4_layer(layer.scale, 0.0, 0.0, layer.alpha),
+            tint: layer.tint,
+        }
     }
 }
 

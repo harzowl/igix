@@ -119,19 +119,21 @@ impl<'a> TaskContext<'a> {
     }
 }
 
-/// Runs one behavior callback while temporarily removing and restoring task state.
-pub(crate) fn run_state_callback<R>(
-    runtime: &mut TaskRuntime,
-    id: TaskId,
-    callback: impl FnOnce(&mut dyn TaskState, &mut TaskContext<'_>) -> Result<R, TaskError>,
-) -> Result<R, TaskError> {
-    let mut state = take_task_state(runtime, id)?;
-    let mut context = TaskContext::new(runtime, id);
-    let result = callback(state.as_mut(), &mut context);
+impl TaskRuntime {
+    /// Runs one behavior callback while temporarily removing and restoring task state.
+    pub(crate) fn run_state_callback<R>(
+        &mut self,
+        id: TaskId,
+        callback: impl FnOnce(&mut dyn TaskState, &mut TaskContext<'_>) -> Result<R, TaskError>,
+    ) -> Result<R, TaskError> {
+        let mut state = take_task_state(self, id)?;
+        let mut context = TaskContext::new(self, id);
+        let result = callback(state.as_mut(), &mut context);
 
-    context.restore_state(state);
+        context.restore_state(state);
 
-    result
+        result
+    }
 }
 
 /// Removes one live task state before invoking a callback.

@@ -6,17 +6,17 @@ use igix_assets::DataRoot;
 use igix_core::MissionPath;
 use igix_gameplay::GameplaySession;
 use igix_gameplay::definitions::{
-    load_anim_triggers, load_gameplay_definitions, load_mission_sound_definitions,
-    load_movie_subtitles, load_physics_definitions, load_player_profiles,
+    AnimTriggerDefinition, GameplayDefinitions, MovieSubtitleCatalog, PhysicsObjectDefinition,
+    load_mission_sound_definitions, load_player_profiles,
 };
 use igix_gameplay::flow::MissionFlowRuntime;
-use igix_gameplay::mission::{GameplayTaskFamily, project_mission_gameplay};
+use igix_gameplay::mission::{GameplayTaskFamily, MissionGameplayData};
 use igix_gameplay::player::{CollisionWorld, PlayerInput, WorldVector};
 use igix_gameplay::systems::{
     AiScriptEventType, verify_ai_script_file, verify_ai_scripts_with_globals,
     verify_common_ai_scripts,
 };
-use igix_mission::{load_magic_object_script, load_mission, load_task_script};
+use igix_mission::{MagicObjectDefinition, MissionData, ScriptTaskCatalog};
 use igix_test_support::{CorpusFiles, corpus_root};
 
 mod support;
@@ -27,7 +27,7 @@ use support::{script_flag, script_integer};
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn common_gameplay_definitions_match_measured_counts_and_overrides() {
     let root = DataRoot::open(corpus_root()).expect("open corpus root");
-    let definitions = load_gameplay_definitions(&root).expect("load definitions");
+    let definitions = GameplayDefinitions::load(&root).expect("load definitions");
 
     assert_eq!(definitions.weapon_seeds.len(), 24);
     assert_eq!(definitions.weapons.len(), 24);
@@ -100,7 +100,7 @@ fn assert_grenade_physics(definitions: &igix_gameplay::definitions::GameplayDefi
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn player_locomotion_uses_retail_root_motion_in_all_directions() {
     let root = DataRoot::open(corpus_root()).expect("open corpus root");
-    let definitions = load_gameplay_definitions(&root).expect("load definitions");
+    let definitions = GameplayDefinitions::load(&root).expect("load definitions");
     let scale = f64::from(definitions.player.general.movement_scale);
     let run = &definitions.locomotion.run;
     let walk = &definitions.locomotion.walk;
@@ -128,8 +128,8 @@ fn player_locomotion_uses_retail_root_motion_in_all_directions() {
 fn level1_mission_gameplay_projection_preserves_all_tasks() {
     let root = DataRoot::open(corpus_root()).expect("open corpus root");
     let mission = MissionPath::parse("location0/level1").expect("mission path");
-    let data = load_mission(&root, &mission).expect("load mission");
-    let projected = project_mission_gameplay(&data).expect("project gameplay");
+    let data = MissionData::load(&root, &mission).expect("load mission");
+    let projected = MissionGameplayData::project(&data).expect("project gameplay");
 
     assert_eq!(projected.tasks.len(), data.raw_tasks.len());
     assert!(projected.tasks_in(GameplayTaskFamily::Trigger).count() > 0);
@@ -276,11 +276,11 @@ fn definition_script_path(path: &str) -> bool {
 }
 
 fn verify_definition_scripts(root: &DataRoot, paths: &[String], handled: &mut BTreeSet<String>) {
-    let definitions = load_gameplay_definitions(root).expect("load gameplay definitions");
+    let definitions = GameplayDefinitions::load(root).expect("load gameplay definitions");
 
     assert_eq!(definitions.weapons.len(), 24);
-    load_physics_definitions(root).expect("load physics object definitions");
-    load_anim_triggers(root).expect("load animation triggers");
+    PhysicsObjectDefinition::load_all(root).expect("load physics object definitions");
+    AnimTriggerDefinition::load_all(root).expect("load animation triggers");
     verify_common_ai_scripts(root).expect("verify common AI profiles");
 
     for path in paths {
@@ -304,13 +304,13 @@ fn verify_config_and_task_scripts(
             assert_eq!(catalog.profiles.len(), 1, "{path}");
             handled.insert(path.clone());
         } else if path.starts_with("magicobj/") {
-            load_magic_object_script(root, path).expect("load magic object script");
+            MagicObjectDefinition::load_script(root, path).expect("load magic object script");
             handled.insert(path.clone());
         } else if path.starts_with("menusystem/") || path == "lod.qvm" {
-            load_task_script(root, path).expect("load task script");
+            ScriptTaskCatalog::load(root, path).expect("load task script");
             handled.insert(path.clone());
         } else if path.starts_with("screens/") {
-            let catalog = load_movie_subtitles(root, path).expect("load movie subtitles");
+            let catalog = MovieSubtitleCatalog::load(root, path).expect("load movie subtitles");
             assert!(!catalog.texts.is_empty(), "{path}");
             handled.insert(path.clone());
         }
@@ -324,7 +324,7 @@ fn verify_common_ai_files(root: &DataRoot, paths: &[String], handled: &mut BTree
         }
 
         if path == "common/ai/settings.qvm" {
-            load_task_script(root, path).expect("load AI settings task script");
+            ScriptTaskCatalog::load(root, path).expect("load AI settings task script");
         } else {
             verify_ai_script_file(root, path).expect("verify common AI script");
         }
@@ -337,7 +337,7 @@ fn verify_mission_scripts(root: &DataRoot, paths: &[String], handled: &mut BTree
     for level in 1..=14 {
         let mission_rel = format!("location0/level{level}");
         let mission_path = MissionPath::parse(&mission_rel).expect("mission path");
-        let mission = load_mission(root, &mission_path).unwrap_or_else(|error| {
+        let mission = MissionData::load(root, &mission_path).unwrap_or_else(|error| {
             panic!("{mission_rel}: {error}");
         });
         let prefix = format!("missions/{mission_rel}/");
@@ -420,7 +420,7 @@ fn every_shipped_qvm_script_resolves_native_calls() {
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn retail_missions_update_object_task_state() {
     let root = DataRoot::open(corpus_root()).expect("open corpus root");
-    let level1 = load_mission(
+    let level1 = MissionData::load(
         &root,
         &MissionPath::parse("location0/level1").expect("mission path"),
     )
@@ -448,7 +448,7 @@ fn retail_missions_update_object_task_state() {
     assert!(!script_flag(&runtime, "Terminal_501.isHackedThisTick"));
     assert_eq!(script_integer(&runtime, "LevelTimer_95.nTick"), 2);
 
-    let level11 = load_mission(
+    let level11 = MissionData::load(
         &root,
         &MissionPath::parse("location0/level11").expect("mission path"),
     )

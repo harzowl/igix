@@ -29,6 +29,23 @@ impl DirectionVector {
         y: 0.0,
         z: 1.0,
     };
+
+    /// Normalizes a three-component vector, substituting one fallback for zero length.
+    pub(super) fn normalize(x: f32, y: f32, z: f32, fallback: Self) -> Self {
+        let length_squared = x * x + y * y + z * z;
+
+        if length_squared <= f32::EPSILON {
+            return fallback;
+        }
+
+        let inverse = length_squared.sqrt().recip();
+
+        Self {
+            x: x * inverse,
+            y: y * inverse,
+            z: z * inverse,
+        }
+    }
 }
 
 impl From<DirectionVector> for SceneNormal {
@@ -48,27 +65,5 @@ impl From<DirectionVector> for SceneDirection {
             y: value.y,
             z: value.z,
         }
-    }
-}
-
-/// Normalizes a three-component vector, substituting one fallback for zero length.
-pub(super) fn normalize_vector(
-    x: f32,
-    y: f32,
-    z: f32,
-    fallback: DirectionVector,
-) -> DirectionVector {
-    let length_squared = x * x + y * y + z * z;
-
-    if length_squared <= f32::EPSILON {
-        return fallback;
-    }
-
-    let inverse = length_squared.sqrt().recip();
-
-    DirectionVector {
-        x: x * inverse,
-        y: y * inverse,
-        z: z * inverse,
     }
 }

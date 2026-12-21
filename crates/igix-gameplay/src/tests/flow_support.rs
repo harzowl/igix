@@ -3,7 +3,7 @@
 use igix_qvm::RecordedCall;
 
 use crate::flow::MissionFlowRuntime;
-use crate::mission::project_mission_gameplay;
+use crate::mission::MissionGameplayData;
 use crate::tests::fixtures::{
     FixtureArg, declaration_args, float, int, recorded, symbol, task_new_args, text,
 };
@@ -34,7 +34,7 @@ pub(crate) fn flow_task_record(
 pub(crate) fn runtime_from_data(
     data: &igix_mission::MissionData,
 ) -> Result<MissionFlowRuntime, crate::GameplayError> {
-    let projected = project_mission_gameplay(data)?;
+    let projected = MissionGameplayData::project(data)?;
 
     MissionFlowRuntime::from_mission(data, &projected)
 }

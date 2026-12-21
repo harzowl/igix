@@ -92,7 +92,7 @@ fn placement(
         },
         rotation: SceneRotation::identity(),
     };
-    let local = placement_local_bounds(mesh);
+    let local = mesh.local_bounds();
 
     ModelPlacement {
         kind,

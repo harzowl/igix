@@ -151,61 +151,65 @@ pub struct HitOutcome {
     pub world_hit: bool,
 }
 
-/// Builds runtime state for one canonical weapon definition.
-#[must_use]
-pub fn weapon_runtime(weapon: &WeaponDefinition) -> WeaponRuntime {
-    let rpm = weapon.rounds_per_minute.max(1);
-    let ticks = ((60.0 / f64::from(rpm)) * 30.0).round().max(1.0) as i32;
+impl WeaponRuntime {
+    /// Builds runtime state for one canonical weapon definition.
+    #[must_use]
+    pub fn for_weapon(weapon: &WeaponDefinition) -> Self {
+        let rpm = weapon.rounds_per_minute.max(1);
+        let ticks = ((60.0 / f64::from(rpm)) * 30.0).round().max(1.0) as i32;
 
-    WeaponRuntime {
-        weapon_id: weapon.weapon_id,
-        clip: weapon.rounds_per_clip,
-        burst: weapon.max_rounds_per_burst.max(1),
-        cooldown_ticks: 0,
-        shots_fired: 0,
-        shot_interval_ticks: ticks,
-        reloading: false,
+        Self {
+            weapon_id: weapon.weapon_id,
+            clip: weapon.rounds_per_clip,
+            burst: weapon.max_rounds_per_burst.max(1),
+            cooldown_ticks: 0,
+            shots_fired: 0,
+            shot_interval_ticks: ticks,
+            reloading: false,
+        }
+    }
+
+    /// Advances one weapon tick and returns whether a round can fire now.
+    pub fn tick(&mut self, trigger: bool, reload: bool) -> bool {
+        if self.cooldown_ticks > 0 {
+            self.cooldown_ticks -= 1;
+        }
+
+        if reload {
+            self.reloading = true;
+        }
+
+        if !trigger || self.reloading || self.cooldown_ticks > 0 || self.clip == 0 {
+            return false;
+        }
+
+        if self.clip > 0 {
+            self.clip -= 1;
+        }
+
+        self.burst -= 1;
+        self.shots_fired += 1;
+        self.cooldown_ticks = self.shot_interval_ticks;
+
+        true
     }
 }
 
-/// Advances one weapon tick and returns whether a round can fire now.
-pub fn tick_weapon(runtime: &mut WeaponRuntime, trigger: bool, reload: bool) -> bool {
-    if runtime.cooldown_ticks > 0 {
-        runtime.cooldown_ticks -= 1;
+impl Combatant {
+    /// Applies damage to a combatant and returns whether it died.
+    pub fn apply_damage(&mut self, damage: f32) -> bool {
+        if self.dead {
+            return true;
+        }
+
+        self.health = (self.health - damage.max(0.0)).max(0.0);
+
+        if self.health <= 0.0 {
+            self.dead = true;
+        }
+
+        self.dead
     }
-
-    if reload {
-        runtime.reloading = true;
-    }
-
-    if !trigger || runtime.reloading || runtime.cooldown_ticks > 0 || runtime.clip == 0 {
-        return false;
-    }
-
-    if runtime.clip > 0 {
-        runtime.clip -= 1;
-    }
-
-    runtime.burst -= 1;
-    runtime.shots_fired += 1;
-    runtime.cooldown_ticks = runtime.shot_interval_ticks;
-
-    true
-}
-
-/// Applies damage to a combatant and returns whether it died.
-pub fn apply_damage(target: &mut Combatant, damage: f32) -> bool {
-    if target.dead {
-        return true;
-    }
-
-    target.health = (target.health - damage.max(0.0)).max(0.0);
-
-    if target.health <= 0.0 {
-        target.dead = true;
-    }
-
-    target.dead
 }
 
 /// Finds the nearest actor sphere intersected within one ray range.
@@ -242,59 +246,61 @@ fn nearest_actor_hit(
     nearest
 }
 
-/// Fires one hitscan ray against actor spheres and world triangles.
-pub fn hitscan_fire(
-    origin: WorldVector,
-    direction: WorldVector,
-    range: f64,
-    weapon: &WeaponDefinition,
-    targets: &[ActorTarget],
-    world: &CollisionWorld,
-    materials: &[MaterialDefinition],
-) -> HitOutcome {
-    let direction = direction.normalized();
-    let mut best_distance = range;
-    let mut best_target: Option<(i32, f32)> = None;
-    let mut best_material: Option<&MaterialDefinition> = None;
-    let mut normal = direction.scale(-1.0);
+impl HitOutcome {
+    /// Fires one hitscan ray against actor spheres and world triangles.
+    pub fn fire(
+        origin: WorldVector,
+        direction: WorldVector,
+        range: f64,
+        weapon: &WeaponDefinition,
+        targets: &[ActorTarget],
+        world: &CollisionWorld,
+        materials: &[MaterialDefinition],
+    ) -> Self {
+        let direction = direction.normalized();
+        let mut best_distance = range;
+        let mut best_target: Option<(i32, f32)> = None;
+        let mut best_material: Option<&MaterialDefinition> = None;
+        let mut normal = direction.scale(-1.0);
 
-    if let Some(hit) = nearest_actor_hit(origin, direction, best_distance, weapon, targets) {
-        best_distance = hit.distance;
-        best_target = Some((hit.target_id, hit.damage));
-    }
+        if let Some(hit) = nearest_actor_hit(origin, direction, best_distance, weapon, targets) {
+            best_distance = hit.distance;
+            best_target = Some((hit.target_id, hit.damage));
+        }
 
-    let ray_end = origin.offset_by(direction.scale(best_distance.min(range)));
-    let mut world_hit = false;
+        let ray_end = origin.offset_by(direction.scale(best_distance.min(range)));
+        let mut world_hit = false;
 
-    if let Some(hit) = world.segment_hit(origin, ray_end)
-        && hit.distance <= best_distance
-    {
-        best_distance = hit.distance;
-        best_target = None;
-        normal = hit.normal;
-        best_material = usize::try_from(hit.material)
-            .ok()
-            .and_then(|index| materials.iter().find(|material| material.index == index));
-        world_hit = true;
-    }
+        if let Some(hit) = world.segment_hit(origin, ray_end)
+            && hit.distance <= best_distance
+        {
+            best_distance = hit.distance;
+            best_target = None;
+            normal = hit.normal;
+            best_material = usize::try_from(hit.material)
+                .ok()
+                .and_then(|index| materials.iter().find(|material| material.index == index));
+            world_hit = true;
+        }
 
-    let damage_scale = best_material.map_or(1.0, MaterialDefinition::damage_response_scale);
-    let base_damage = best_target.as_ref().map_or(0.0, |(_, amount)| *amount);
-    let damage = base_damage * damage_scale;
-    let penetrated = best_material
-        .is_some_and(|material| weapon.penetration_power >= material.penetration_threshold());
-    let point = origin.offset_by(direction.scale(best_distance.min(range)));
+        let damage_scale = best_material.map_or(1.0, MaterialDefinition::damage_response_scale);
+        let base_damage = best_target.as_ref().map_or(0.0, |(_, amount)| *amount);
+        let damage = base_damage * damage_scale;
+        let penetrated = best_material
+            .is_some_and(|material| weapon.penetration_power >= material.penetration_threshold());
+        let point = origin.offset_by(direction.scale(best_distance.min(range)));
 
-    HitOutcome {
-        target: best_target.map(|(id, _)| id),
-        material_index: best_material.map(|material| material.index),
-        material_name: best_material.map(|material| material.game_material.name.clone()),
-        distance: best_distance,
-        penetrated,
-        damage_scale,
-        damage,
-        point,
-        normal,
-        world_hit,
+        Self {
+            target: best_target.map(|(id, _)| id),
+            material_index: best_material.map(|material| material.index),
+            material_name: best_material.map(|material| material.game_material.name.clone()),
+            distance: best_distance,
+            penetrated,
+            damage_scale,
+            damage,
+            point,
+            normal,
+            world_hit,
+        }
     }
 }

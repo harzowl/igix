@@ -3,7 +3,6 @@
 use crate::expression::{Expr, ExpressionEnvironment, ExpressionError, Scalar};
 
 use super::TaskRuntime;
-use super::context::run_state_callback;
 use super::state::QueuedEvent;
 use super::types::{EventPayload, EventSlot, EventTarget, TaskError, TaskId};
 
@@ -70,7 +69,7 @@ impl TaskRuntime {
 
     /// Runs on_update on one task while preserving state across reentrant calls.
     fn run_update_callback(&mut self, id: TaskId) -> Result<(), TaskError> {
-        run_state_callback(self, id, |state, context| state.on_update(context))
+        self.run_state_callback(id, |state, context| state.on_update(context))
     }
 
     /// Dispatches all events due at or before the current tick.
@@ -156,7 +155,7 @@ impl TaskRuntime {
             return Ok(());
         }
 
-        run_state_callback(self, id, |state, context| {
+        self.run_state_callback(id, |state, context| {
             state.on_event(context, slot, &mut payload)
         })
     }

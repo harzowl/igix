@@ -3,7 +3,7 @@
 use igix_core::EnginePosition;
 use igix_mission::{MissionData, OrientationAngles};
 
-use crate::coords::object_to_local;
+use crate::coords::ObjectPositionExt;
 use crate::flow::types::ScriptedObjectPose;
 use crate::mission::GameplayTaskRecord;
 use crate::player::WorldVector;
@@ -40,7 +40,7 @@ impl DoorState {
             .find(|door| door.header.raw_task_index == record.header.raw_task_index)?;
 
         Some(Self {
-            start: object_to_local(door.position_start, origin_engine),
+            start: door.position_start.object_to_local(origin_engine),
             stop_x: door.stop_x,
             stop_y: door.stop_y,
             orientation: door.orientation,

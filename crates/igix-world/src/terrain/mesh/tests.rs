@@ -2,8 +2,7 @@ use igix_core::RawPosition;
 use igix_formats_terrain::TerrainVertex;
 
 use super::decode::morph_weight;
-use super::groups::{TerrainLayer, mask_mode_for, uv_axis_mode};
-use super::references::resolve_references;
+use super::groups::{TerrainLayer, uv_axis_mode};
 use super::{CellTriangle, orient_triangle};
 use crate::terrain::source::{GeometryBlockData, GeometryTriangle};
 
@@ -42,14 +41,14 @@ fn vertex_masks_crossfade_projections_and_parent_material() {
     let base = TerrainLayer::Base;
     let secondary = TerrainLayer::Secondary;
 
-    assert_eq!(mask_mode_for(base, 3, 3, None), 1);
-    assert_eq!(mask_mode_for(secondary, 3, 3, None), 3);
-    assert_eq!(mask_mode_for(base, 2, 3, Some(2)), 5);
-    assert_eq!(mask_mode_for(secondary, 2, 3, Some(2)), 4);
-    assert_eq!(mask_mode_for(base, 3, 3, Some(2)), 2);
-    assert_eq!(mask_mode_for(secondary, 3, 3, Some(2)), 5);
-    assert_eq!(mask_mode_for(base, 4, 3, Some(2)), 0);
-    assert_eq!(mask_mode_for(secondary, 4, 3, Some(2)), 0);
+    assert_eq!(base.mask_mode(3, 3, None), 1);
+    assert_eq!(secondary.mask_mode(3, 3, None), 3);
+    assert_eq!(base.mask_mode(2, 3, Some(2)), 5);
+    assert_eq!(secondary.mask_mode(2, 3, Some(2)), 4);
+    assert_eq!(base.mask_mode(3, 3, Some(2)), 2);
+    assert_eq!(secondary.mask_mode(3, 3, Some(2)), 5);
+    assert_eq!(base.mask_mode(4, 3, Some(2)), 0);
+    assert_eq!(secondary.mask_mode(4, 3, Some(2)), 0);
 
     assert_eq!(evaluate_mode(1, 0.0), 1.0);
     assert_eq!(evaluate_mode(1, 1.0), 0.0);
@@ -137,7 +136,7 @@ fn surface_uv_axis_modes_match_projection_branches() {
 #[test]
 fn group_b_references_preserve_packed_corner_targets() {
     let block = reference_block();
-    let references = resolve_references(&block, 4);
+    let references = block.resolve_references(4);
 
     assert_eq!(&references[..4], &[None, None, None, None]);
     assert_eq!(
@@ -153,7 +152,7 @@ fn group_b_references_preserve_packed_corner_targets() {
 #[test]
 fn coarse_group_b_collapse_keeps_two_consistent_cell_triangles() {
     let block = reference_block();
-    let references = resolve_references(&block, 4);
+    let references = block.resolve_references(4);
     let corners = [
         [24.0_f32, -24.0],
         [-24.0, -24.0],

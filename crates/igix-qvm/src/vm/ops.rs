@@ -48,19 +48,9 @@ impl Scalar {
     }
 }
 
-/// Builds a VM error at one PC.
-pub(crate) fn fail(
-    kind: BootstrapErrorKind,
-    script: &str,
-    pc: usize,
-    reason: impl Into<String>,
-) -> BootstrapError {
-    BootstrapError::new(kind, script, Some(pc), reason)
-}
-
 /// Builds a type-mismatch diagnostic with the actual value kind.
 fn type_error(script: &str, pc: usize, context: &str, value: &Value) -> BootstrapError {
-    fail(
+    BootstrapError::at(
         BootstrapErrorKind::TypeMismatch,
         script,
         pc,
@@ -68,52 +58,68 @@ fn type_error(script: &str, pc: usize, context: &str, value: &Value) -> Bootstra
     )
 }
 
-/// Builds a unit-value misuse diagnostic.
-pub(crate) fn unit_error(script: &str, pc: usize) -> BootstrapError {
-    fail(
-        BootstrapErrorKind::UnitUsedAsValue,
-        script,
-        pc,
-        "callback unit value used as a scalar",
-    )
+impl Value {
+    /// Resolves an identifier operand through the host symbol table.
+    pub(crate) fn resolve_identifier<H: VmHost + ?Sized>(
+        self,
+        script: &str,
+        pc: usize,
+        host: &mut H,
+    ) -> Result<Self, BootstrapError> {
+        let Value::Identifier { name } = self else {
+            return Ok(self);
+        };
+
+        host.read_symbol(&name)?.ok_or_else(|| {
+            BootstrapError::at(
+                BootstrapErrorKind::UnknownSymbol,
+                script,
+                pc,
+                format!("unknown symbol '{name}'"),
+            )
+        })
+    }
 }
 
-/// Resolves an identifier operand through the host symbol table.
-pub(crate) fn resolve_identifier<H: VmHost + ?Sized>(
-    value: Value,
-    script: &str,
-    pc: usize,
-    host: &mut H,
-) -> Result<Value, BootstrapError> {
-    let Value::Identifier { name } = value else {
-        return Ok(value);
-    };
+impl Scalar {
+    /// Extracts a numeric scalar and resolves identifiers through the host.
+    pub(crate) fn from_value<H: VmHost + ?Sized>(
+        value: Value,
+        script: &str,
+        pc: usize,
+        host: &mut H,
+    ) -> Result<Self, BootstrapError> {
+        match value.resolve_identifier(script, pc, host)? {
+            Value::Int { value } => Ok(Scalar::Int { value }),
+            Value::Float { value } => Ok(Scalar::Float { value }),
+            Value::Bool { value } => Ok(Scalar::Int {
+                value: i32::from(value),
+            }),
+            Value::Unit => Err(BootstrapError::unit_used(script, pc)),
+            other => Err(type_error(script, pc, "expected numeric scalar", &other)),
+        }
+    }
+}
 
-    host.read_symbol(&name)?.ok_or_else(|| {
-        fail(
-            BootstrapErrorKind::UnknownSymbol,
+impl BootstrapError {
+    /// Builds a unit-value misuse diagnostic.
+    pub(crate) fn unit_used(script: &str, pc: usize) -> Self {
+        Self::at(
+            BootstrapErrorKind::UnitUsedAsValue,
             script,
             pc,
-            format!("unknown symbol '{name}'"),
+            "callback unit value used as a scalar",
         )
-    })
-}
+    }
 
-/// Extracts a numeric scalar and resolves identifiers through the host.
-pub(crate) fn scalar_value<H: VmHost + ?Sized>(
-    value: Value,
-    script: &str,
-    pc: usize,
-    host: &mut H,
-) -> Result<Scalar, BootstrapError> {
-    match resolve_identifier(value, script, pc, host)? {
-        Value::Int { value } => Ok(Scalar::Int { value }),
-        Value::Float { value } => Ok(Scalar::Float { value }),
-        Value::Bool { value } => Ok(Scalar::Int {
-            value: i32::from(value),
-        }),
-        Value::Unit => Err(unit_error(script, pc)),
-        other => Err(type_error(script, pc, "expected numeric scalar", &other)),
+    /// Builds a binary-type failure diagnostic.
+    pub(crate) fn binary_type(opcode: Opcode, script: &str, pc: usize) -> Self {
+        Self::at(
+            BootstrapErrorKind::TypeMismatch,
+            script,
+            pc,
+            format!("{} does not accept these operand types", opcode.name()),
+        )
     }
 }
 
@@ -124,7 +130,7 @@ pub(crate) fn truthy_scalar<H: VmHost + ?Sized>(
     script: &str,
     pc: usize,
 ) -> Result<bool, BootstrapError> {
-    let truth = match scalar_value(value, script, pc, host)? {
+    let truth = match Scalar::from_value(value, script, pc, host)? {
         Scalar::Int { value } => value != 0,
         Scalar::Float { value } => value != 0.0,
     };
@@ -151,10 +157,10 @@ fn pop_two_values<H: VmHost + ?Sized>(
     let right = exec.pop(script, pc)?;
     let left = exec.pop(script, pc)?;
 
-    Ok(BinaryOperands {
-        left: resolve_identifier(left, script, pc, host)?,
-        right: resolve_identifier(right, script, pc, host)?,
-    })
+    let left = left.resolve_identifier(script, pc, host)?;
+    let right = right.resolve_identifier(script, pc, host)?;
+
+    Ok(BinaryOperands { left, right })
 }
 
 /// Executes one binary operator.
@@ -204,10 +210,10 @@ fn string_result(
 /// Handles Eq/Ne for mixed string/non-string or rejects other string uses.
 fn mixed_string_operand(opcode: Opcode, script: &str, pc: usize) -> Result<Value, BootstrapError> {
     if matches!(opcode, Opcode::Eq | Opcode::Ne) {
-        return Ok(bool_value(opcode == Opcode::Ne));
+        return Ok(Value::from_flag(opcode == Opcode::Ne));
     }
 
-    Err(binary_type_error(opcode, script, pc))
+    Err(BootstrapError::binary_type(opcode, script, pc))
 }
 
 /// Compares two strings for supported comparison opcodes.
@@ -218,7 +224,8 @@ fn compare_strings(
     script: &str,
     pc: usize,
 ) -> Result<Value, BootstrapError> {
-    compare_ordering(opcode, left.cmp(right)).ok_or_else(|| binary_type_error(opcode, script, pc))
+    compare_ordering(opcode, left.cmp(right))
+        .ok_or_else(|| BootstrapError::binary_type(opcode, script, pc))
 }
 
 /// Resolves two operands as scalars and executes the numeric operation.
@@ -247,14 +254,14 @@ fn scalar_operand<H: VmHost + ?Sized>(
         return Err(type_error(script, pc, "expected numeric scalar", &value));
     }
 
-    scalar_value(value, script, pc, host)
+    Scalar::from_value(value, script, pc, host)
 }
 
 /// Computes logical results or ordering comparisons for numeric operands.
 fn compare_numeric(opcode: Opcode, left: f64, right: f64) -> Option<Value> {
     match opcode {
-        Opcode::Land => return Some(bool_value(left != 0.0 && right != 0.0)),
-        Opcode::Lor => return Some(bool_value(left != 0.0 || right != 0.0)),
+        Opcode::Land => return Some(Value::from_flag(left != 0.0 && right != 0.0)),
+        Opcode::Lor => return Some(Value::from_flag(left != 0.0 || right != 0.0)),
         _ => {}
     }
 
@@ -274,7 +281,7 @@ fn compare_ordering(opcode: Opcode, ordering: Ordering) -> Option<Value> {
         _ => return None,
     };
 
-    Some(bool_value(result))
+    Some(Value::from_flag(result))
 }
 
 /// Dispatches one numeric binary operation.
@@ -319,7 +326,7 @@ fn float_arithmetic(
             value: left * right,
         }),
         Opcode::Div => float_divide(left, right, script, pc),
-        _ => Err(binary_type_error(opcode, script, pc)),
+        _ => Err(BootstrapError::binary_type(opcode, script, pc)),
     }
 }
 
@@ -368,7 +375,7 @@ fn int_operation(
         Opcode::Xor => Ok(Value::Int {
             value: left ^ right,
         }),
-        _ => Err(binary_type_error(opcode, script, pc)),
+        _ => Err(BootstrapError::binary_type(opcode, script, pc)),
     }
 }
 
@@ -383,24 +390,7 @@ fn int_divide(left: i32, right: i32, script: &str, pc: usize) -> Result<Value, B
     })
 }
 
-/// Converts a boolean into an integer QVM result.
-pub(crate) fn bool_value(value: bool) -> Value {
-    Value::Int {
-        value: i32::from(value),
-    }
-}
-
 /// Builds a division-by-zero diagnostic.
 fn division_error(script: &str, pc: usize, reason: &str) -> BootstrapError {
-    fail(BootstrapErrorKind::DivisionByZero, script, pc, reason)
-}
-
-/// Builds a binary-type failure diagnostic.
-pub(crate) fn binary_type_error(opcode: Opcode, script: &str, pc: usize) -> BootstrapError {
-    fail(
-        BootstrapErrorKind::TypeMismatch,
-        script,
-        pc,
-        format!("{} does not accept these operand types", opcode.name()),
-    )
+    BootstrapError::at(BootstrapErrorKind::DivisionByZero, script, pc, reason)
 }

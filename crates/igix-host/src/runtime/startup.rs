@@ -13,7 +13,7 @@ use bevy::prelude::{
 };
 use bevy::text::{Font, FontSize, FontSource};
 use bevy::window::{CursorOptions, PrimaryWindow, Window};
-use igix_render::{RenderSceneData, baseline_projection, camera_transform};
+use igix_render::{RenderPositionExt, RenderSceneData, baseline_projection};
 use igix_world::SceneColor;
 
 use crate::cutscene_filter::CutsceneFilterMaterial;
@@ -113,11 +113,10 @@ pub(crate) fn spawn_viewer_scene(
 
 /// Spawns the host-owned perspective camera with the legacy render setup.
 fn spawn_camera(commands: &mut Commands, state: &ViewerState, scene: &RenderSceneData) -> Entity {
-    let transform = camera_transform(
-        state.camera.position(),
-        state.camera.yaw(),
-        state.camera.pitch(),
-    );
+    let transform = state
+        .camera
+        .position()
+        .to_bevy_transform(state.camera.yaw(), state.camera.pitch());
     let clear = clear_colour(scene.clear_colour());
     let camera = Camera {
         clear_color: ClearColorConfig::Custom(clear),

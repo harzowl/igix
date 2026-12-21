@@ -36,56 +36,58 @@ pub(super) fn task_model(task: &RawTask, catalog: &MtpCatalog) -> Option<String>
     })
 }
 
-/// Lays out all ref slots owned by one `LightmapInfo` task tree.
-pub(super) fn layout_lightmap_set(
-    owner_raw: &usize,
-    owner_model: &str,
-    mission: &MissionData,
-    tree: &TaskTree,
-    loader: &mut MetadataLoader<'_>,
-) -> Vec<RefSlot> {
-    let catalog = loader.catalog();
-    let static_models = static_task_models(mission);
-    let owner_models = static_models
-        .get(owner_raw)
-        .cloned()
-        .unwrap_or_else(|| vec![owner_model.to_owned()]);
-    let mut slots = Vec::new();
+impl RefSlot {
+    /// Lays out all ref slots owned by one `LightmapInfo` task tree.
+    pub(super) fn layout_set(
+        owner_raw: &usize,
+        owner_model: &str,
+        mission: &MissionData,
+        tree: &TaskTree,
+        loader: &mut MetadataLoader<'_>,
+    ) -> Vec<Self> {
+        let catalog = loader.catalog();
+        let static_models = static_task_models(mission);
+        let owner_models = static_models
+            .get(owner_raw)
+            .cloned()
+            .unwrap_or_else(|| vec![owner_model.to_owned()]);
+        let mut slots = Vec::new();
 
-    {
-        let mut emitter = RefEmitter {
-            loader,
-            slots: &mut slots,
-        };
+        {
+            let mut emitter = RefEmitter {
+                loader,
+                slots: &mut slots,
+            };
 
-        emit_task_models(&mut emitter, *owner_raw, &owner_models);
+            emit_task_models(&mut emitter, *owner_raw, &owner_models);
+        }
+
+        let mut descendants = Vec::new();
+
+        for &child in tree.children(*owner_raw) {
+            collect_descendants(child, tree, &mut descendants);
+        }
+
+        for raw_task in descendants {
+            add_descendant_slots(
+                raw_task,
+                mission,
+                catalog,
+                loader,
+                &static_models,
+                &mut slots,
+            );
+        }
+
+        slots
     }
-
-    let mut descendants = Vec::new();
-
-    for &child in tree.children(*owner_raw) {
-        collect_descendants(child, tree, &mut descendants);
-    }
-
-    for raw_task in descendants {
-        add_descendant_slots(
-            raw_task,
-            mission,
-            catalog,
-            loader,
-            &static_models,
-            &mut slots,
-        );
-    }
-
-    slots
 }
 
 /// Collects placed static-object model names keyed by raw task index.
 fn static_task_models(mission: &MissionData) -> HashMap<usize, Vec<String>> {
     let mut models: HashMap<usize, Vec<String>> = HashMap::new();
 
-    for instance in crate::static_objects::collect_instances(mission) {
+    for instance in crate::static_objects::StaticObjectInstance::collect(mission) {
         models
             .entry(instance.raw_task_index)
             .or_default()

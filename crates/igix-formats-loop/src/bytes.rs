@@ -57,25 +57,27 @@ pub(crate) struct SplitPixels<'a> {
     pub(crate) remainder: &'a [u8],
 }
 
-/// Splits a fixed-header texture into top-level pixels and remaining bytes.
-pub(crate) fn split_pixels(
-    bytes: &[u8],
-    header_size: usize,
-    width: u16,
-    height: u16,
-    format: TextureFormat,
-) -> Result<SplitPixels<'_>, LoopError> {
-    let pixel_count = usize::from(width) * usize::from(height);
-    let pixel_bytes = pixel_count
-        .checked_mul(usize::from(format.bytes_per_texel()))
-        .ok_or_else(|| LoopError::invalid_payload_size(header_size))?;
-    let pixel_end = header_size
-        .checked_add(pixel_bytes)
-        .filter(|end| *end <= bytes.len())
-        .ok_or_else(|| LoopError::invalid_payload_size(header_size))?;
+impl<'a> SplitPixels<'a> {
+    /// Splits a fixed-header texture into top-level pixels and remaining bytes.
+    pub(crate) fn split(
+        bytes: &'a [u8],
+        header_size: usize,
+        width: u16,
+        height: u16,
+        format: TextureFormat,
+    ) -> Result<Self, LoopError> {
+        let pixel_count = usize::from(width) * usize::from(height);
+        let pixel_bytes = pixel_count
+            .checked_mul(usize::from(format.bytes_per_texel()))
+            .ok_or_else(|| LoopError::invalid_payload_size(header_size))?;
+        let pixel_end = header_size
+            .checked_add(pixel_bytes)
+            .filter(|end| *end <= bytes.len())
+            .ok_or_else(|| LoopError::invalid_payload_size(header_size))?;
 
-    Ok(SplitPixels {
-        pixels: &bytes[header_size..pixel_end],
-        remainder: &bytes[pixel_end..],
-    })
+        Ok(Self {
+            pixels: &bytes[header_size..pixel_end],
+            remainder: &bytes[pixel_end..],
+        })
+    }
 }

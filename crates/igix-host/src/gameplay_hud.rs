@@ -97,19 +97,21 @@ pub(crate) struct HealthFillLayout {
     pub translation: Vec2,
 }
 
-/// Computes the cropped fill quad layout matching the recovered draw formula.
-#[must_use]
-pub(crate) fn health_fill_layout(health: f32) -> HealthFillLayout {
-    let health = health.clamp(0.0, 1.0);
-    let height = HEALTH_FILL_HEIGHT * health;
+impl HealthFillLayout {
+    /// Computes the cropped fill quad layout matching the recovered draw formula.
+    #[must_use]
+    pub(crate) fn new(health: f32) -> Self {
+        let health = health.clamp(0.0, 1.0);
+        let height = HEALTH_FILL_HEIGHT * health;
 
-    HealthFillLayout {
-        height,
-        rect_top: HEALTH_FILL_HEIGHT - height,
-        translation: Vec2::new(
-            -HEALTH_BAR_ANCHOR_OFFSET - HEALTH_FILL_WIDTH * 0.5,
-            HEALTH_FILL_HEIGHT * 0.5 - HEALTH_BAR_ANCHOR_OFFSET - HEALTH_FILL_HEIGHT * health,
-        ),
+        Self {
+            height,
+            rect_top: HEALTH_FILL_HEIGHT - height,
+            translation: Vec2::new(
+                -HEALTH_BAR_ANCHOR_OFFSET - HEALTH_FILL_WIDTH * 0.5,
+                HEALTH_FILL_HEIGHT * 0.5 - HEALTH_BAR_ANCHOR_OFFSET - HEALTH_FILL_HEIGHT * health,
+            ),
+        }
     }
 }
 
@@ -127,7 +129,7 @@ pub(crate) fn spawn_gameplay_hud(
             images.add(sprites.fill.clone()),
         )
     });
-    let metrics = health_fill_layout(1.0);
+    let metrics = HealthFillLayout::new(1.0);
 
     commands
         .spawn((
@@ -243,7 +245,7 @@ pub(crate) fn update_gameplay_hud(
         .and_then(|session| session.player_weapon_hud())
         .map(|weapon| weapon_hud_text(&weapon))
         .unwrap_or_default();
-    let metrics = health_fill_layout(health);
+    let metrics = HealthFillLayout::new(health);
 
     let target_height = px(metrics.height);
     let target_rect = Rect::new(0.0, metrics.rect_top, HEALTH_FILL_WIDTH, HEALTH_FILL_HEIGHT);

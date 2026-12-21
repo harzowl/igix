@@ -21,28 +21,27 @@ pub(crate) fn parse_optional_height_grid(
         .transpose()
 }
 
-/// Finds the most detailed heightmap placement covering one raw cell centre.
-pub(crate) fn find_covering_placement(
-    placements: &[TerrainHeightMapPlacement],
-    center_raw: RawPosition,
-) -> Option<&TerrainHeightMapPlacement> {
-    let mut selected: Option<&TerrainHeightMapPlacement> = None;
+impl TerrainHeightMapPlacement {
+    /// Finds the most detailed heightmap placement covering one raw cell centre.
+    pub(crate) fn find_covering(placements: &[Self], center_raw: RawPosition) -> Option<&Self> {
+        let mut selected: Option<&Self> = None;
 
-    for placement in placements {
-        let half = (1_u64 << (30 - u32::from(placement.level))) as f64;
-        let center_x = placement.origin_raw.x + half;
-        let center_y = placement.origin_raw.y + half;
-        let inside =
-            (center_raw.x - center_x).abs() <= half && (center_raw.y - center_y).abs() <= half;
+        for placement in placements {
+            let half = (1_u64 << (30 - u32::from(placement.level))) as f64;
+            let center_x = placement.origin_raw.x + half;
+            let center_y = placement.origin_raw.y + half;
+            let inside =
+                (center_raw.x - center_x).abs() <= half && (center_raw.y - center_y).abs() <= half;
 
-        if !inside {
-            continue;
+            if !inside {
+                continue;
+            }
+
+            selected = choose_placement(selected, placement);
         }
 
-        selected = choose_placement(selected, placement);
+        selected
     }
-
-    selected
 }
 
 /// Selects the more detailed covering heightmap placement.
@@ -132,7 +131,7 @@ mod tests {
         let placements = [placement(11, 0.0, 0.0)];
 
         assert!(
-            find_covering_placement(
+            TerrainHeightMapPlacement::find_covering(
                 &placements,
                 RawPosition {
                     x: 500_000.0,
@@ -143,7 +142,7 @@ mod tests {
             .is_some()
         );
         assert!(
-            find_covering_placement(
+            TerrainHeightMapPlacement::find_covering(
                 &placements,
                 RawPosition {
                     x: 2_000_000.0,

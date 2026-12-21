@@ -297,8 +297,8 @@ impl<S> ScriptRuntime<S> {
                 ));
             }
 
-            let value = crate::values::pushed_value(previous, script_path, pc)?;
-            let name = crate::values::callable_name(value, script_path, pc)?;
+            let value = Value::pushed_value(previous, script_path, pc)?;
+            let name = value.callable_name(script_path, pc)?;
 
             if !self.registry.contains_function(&name) {
                 return Err(BootstrapError::new(

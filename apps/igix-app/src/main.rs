@@ -10,9 +10,10 @@ use igix::core::{BoundaryDiagnostic, DiagnosticStage, MissionPath};
 use igix::gameplay::GameplaySession;
 use igix::gameplay::player::WorldVector;
 use igix::host::ViewerSession;
+use igix::host::trace::SettingsTraceExt;
 use igix::render::RenderSceneData;
 use igix::settings::{ConfigError, Settings, clap};
-use igix::world::load_world;
+use igix::world::WorldScene;
 use repo_tools::config::Loaded;
 use repo_tools::trace::TraceGuards;
 
@@ -52,7 +53,7 @@ fn main() -> ExitCode {
 fn load_settings(args: Vec<OsString>) -> Result<Loaded<Settings>, ConfigError> {
     Settings::builder()
         .args(args)
-        .trace_with(igix::host::trace::options)
+        .trace_with(|settings| settings.trace_options())
         .load()
 }
 
@@ -121,7 +122,7 @@ fn prepare_viewer(settings: Settings) -> Result<ViewerSession, BoundaryDiagnosti
     let mission = validate_settings(&settings)?;
     let root = DataRoot::open(&settings.paths.game_dir).map_err(|error| error.diagnostic())?;
     let world = tracing::info_span!("load_world")
-        .in_scope(|| load_world(&root, &mission))
+        .in_scope(|| WorldScene::load(&root, &mission))
         .map_err(|error| error.diagnostic())?;
     let render_scene =
         tracing::info_span!("build_render_scene").in_scope(|| RenderSceneData::from_world(&world));

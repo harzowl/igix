@@ -5,13 +5,9 @@ use std::collections::HashMap;
 use igix_qvm::BootstrapError;
 
 use crate::error::{GameplayError, GameplayErrorKind};
-use crate::value::{DataValue, malformed};
+use crate::value::DataValue;
 
-use super::script::{
-    DefinitionRuntime, ScriptCall, bind_call, bind_frame_call, bind_runtime_call,
-    duplicate_binding, register_constant,
-};
-use super::weapon_core::{parse_weapon_seed, read_weapon_core};
+use super::script::{DefinitionRuntime, DefinitionRuntimeBindings, ScriptCall, register_constant};
 use super::weapon_model::{WeaponDefinition, WeaponExtra};
 use igix_mission::TaskType;
 
@@ -35,27 +31,34 @@ pub(crate) struct WeaponConfigAccumulator {
     pub(crate) records: Vec<WeaponConfigRecord>,
 }
 
-/// Registers baseline weapon seed and config task native bindings.
-pub(crate) fn register(runtime: &mut DefinitionRuntime) -> Result<(), BootstrapError> {
-    bind_runtime_call(runtime, "DefineWeaponType", |runtime, call| {
-        let seed = parse_weapon_seed(call)?;
+/// Binds weapon seed and config callbacks onto a definition runtime.
+pub(crate) trait WeaponDefinitionBindings {
+    /// Registers baseline weapon seed and config task native bindings.
+    fn register_weapon_definitions(&mut self) -> Result<(), BootstrapError>;
+}
 
-        if !runtime.state_mut().weapon_ids.insert(seed.weapon_id) {
-            return Err(duplicate_binding(
-                &call.script,
-                call.pc,
-                format!("duplicate weapon id {}", seed.weapon_id),
-            ));
-        }
+impl WeaponDefinitionBindings for DefinitionRuntime {
+    fn register_weapon_definitions(&mut self) -> Result<(), BootstrapError> {
+        self.bind_runtime_call("DefineWeaponType", |runtime, call| {
+            let seed = WeaponDefinition::from_seed_call(call)?;
 
-        register_constant(runtime, call, &seed.script_constant, seed.weapon_id)?;
-        runtime.state_mut().weapon_seeds.push(seed);
+            if !runtime.state_mut().weapon_ids.insert(seed.weapon_id) {
+                return Err(GameplayError::duplicate_binding(
+                    &call.script,
+                    call.pc,
+                    format!("duplicate weapon id {}", seed.weapon_id),
+                ));
+            }
 
-        Ok(())
-    })?;
-    bind_call(runtime, "Task_DeclareParameters", |_state, _call| Ok(()))?;
+            register_constant(runtime, call, &seed.script_constant, seed.weapon_id)?;
+            runtime.state_mut().weapon_seeds.push(seed);
 
-    bind_frame_call(runtime, "Task_New", handle_task_new)
+            Ok(())
+        })?;
+        self.bind_call("Task_DeclareParameters", |_state, _call| Ok(()))?;
+
+        self.bind_frame_call("Task_New", handle_task_new)
+    }
 }
 
 /// Handles `WeaponConfig` parents and nested `TagItem` child tasks.
@@ -109,7 +112,7 @@ fn parse_weapon_config_parent(call: &ScriptCall) -> Result<WeaponDefinition, Gam
     let minimum = 3 + WEAPON_CONFIG_FIELDS;
 
     if values.len() < minimum {
-        return Err(malformed(
+        return Err(GameplayError::malformed(
             &call.script,
             call.pc,
             format!(
@@ -122,7 +125,7 @@ fn parse_weapon_config_parent(call: &ScriptCall) -> Result<WeaponDefinition, Gam
     validate_trailing_units(&values[minimum..], call, "WeaponConfig")?;
 
     let mut reader = call.reader("WeaponConfig", 3);
-    let mut weapon = read_weapon_core(&mut reader)?;
+    let mut weapon = WeaponDefinition::read_core(&mut reader)?;
 
     weapon.projectile_task_type = reader.task_type("Projectile Task Type")?;
     weapon.weapon_task_type = reader.task_type("Weapon Task Type")?;
@@ -148,7 +151,7 @@ fn validate_trailing_units(
         return Ok(());
     }
 
-    Err(malformed(
+    Err(GameplayError::malformed(
         &call.script,
         call.pc,
         format!("{context} has non-unit trailing field values"),
@@ -168,7 +171,7 @@ fn parse_tag_item(kind: TaskType, call: &ScriptCall) -> Result<Option<WeaponExtr
     }
 
     if call.values().len() < 5 {
-        return Err(malformed(
+        return Err(GameplayError::malformed(
             &call.script,
             call.pc,
             format!("{kind} expects name and value fields"),
@@ -195,39 +198,41 @@ fn parse_tag_item(kind: TaskType, call: &ScriptCall) -> Result<Option<WeaponExtr
     Ok(Some(extra))
 }
 
-/// Applies parsed final weapon configs over seed definitions by weapon id.
-pub(crate) fn apply_weapon_configs(
-    seeds: &[WeaponDefinition],
-    configs: Vec<WeaponConfigRecord>,
-    config_script: &str,
-) -> Result<Vec<WeaponDefinition>, GameplayError> {
-    let mut by_id: HashMap<i32, WeaponDefinition> = seeds
-        .iter()
-        .cloned()
-        .map(|weapon| (weapon.weapon_id, weapon))
-        .collect();
-    let mut applied = Vec::new();
+impl WeaponDefinition {
+    /// Applies parsed final weapon configs over seed definitions by weapon id.
+    pub(crate) fn apply_configs(
+        seeds: &[WeaponDefinition],
+        configs: Vec<WeaponConfigRecord>,
+        config_script: &str,
+    ) -> Result<Vec<WeaponDefinition>, GameplayError> {
+        let mut by_id: HashMap<i32, WeaponDefinition> = seeds
+            .iter()
+            .cloned()
+            .map(|weapon| (weapon.weapon_id, weapon))
+            .collect();
+        let mut applied = Vec::new();
 
-    for mut record in configs {
-        record.weapon.extras = record.extras;
-        record.weapon.config_script = Some(config_script.to_owned());
+        for mut record in configs {
+            record.weapon.extras = record.extras;
+            record.weapon.config_script = Some(config_script.to_owned());
 
-        let id = record.weapon.weapon_id;
-        let Some(seed) = by_id.remove(&id) else {
-            return Err(GameplayError::at(
-                GameplayErrorKind::UnknownDefinition,
-                config_script,
-                0,
-                format!("WeaponConfig references unknown weapon id {id}"),
-            ));
-        };
+            let id = record.weapon.weapon_id;
+            let Some(seed) = by_id.remove(&id) else {
+                return Err(GameplayError::at(
+                    GameplayErrorKind::UnknownDefinition,
+                    config_script,
+                    0,
+                    format!("WeaponConfig references unknown weapon id {id}"),
+                ));
+            };
 
-        record.weapon.seed_script = seed.seed_script;
+            record.weapon.seed_script = seed.seed_script;
 
-        applied.push(record.weapon);
+            applied.push(record.weapon);
+        }
+
+        applied.sort_by_key(|weapon| weapon.weapon_id);
+
+        Ok(applied)
     }
-
-    applied.sort_by_key(|weapon| weapon.weapon_id);
-
-    Ok(applied)
 }

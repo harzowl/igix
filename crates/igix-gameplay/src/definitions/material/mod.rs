@@ -4,7 +4,7 @@ use igix_mission::ColorRgb;
 
 mod parse;
 
-pub(crate) use parse::{MaterialAccumulator, register};
+pub(crate) use parse::{MaterialAccumulator, MaterialDefinitionBindings};
 
 use super::types::TaskTypeRef;
 

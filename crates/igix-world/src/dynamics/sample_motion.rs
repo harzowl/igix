@@ -13,27 +13,29 @@ use super::{
 /// Maximum distance in metres at which stationary characters aim toward the viewer.
 const LOOK_AIM_RANGE: f32 = 12.0;
 
-/// Computes a character's patrol or look-aim transform.
-pub(super) fn character_transform(
-    placement: &DynamicPlacement,
-    character: &CharacterBehavior,
-    time: f32,
-    viewer: RenderPosition,
-) -> SceneTransform {
-    if let Some(patrol) = &character.patrol {
-        return patrol_transform(placement.initial, patrol, time);
-    }
+impl DynamicPlacement {
+    /// Computes a character's patrol or look-aim transform.
+    pub(super) fn character_transform(
+        &self,
+        character: &CharacterBehavior,
+        time: f32,
+        viewer: RenderPosition,
+    ) -> SceneTransform {
+        if let Some(patrol) = &character.patrol {
+            return patrol_transform(self.initial, patrol, time);
+        }
 
-    if character.look_aim
-        && let Some(rotation) = look_aim_rotation(placement.initial.translation, viewer)
-    {
-        return SceneTransform {
-            translation: placement.initial.translation,
-            rotation,
-        };
-    }
+        if character.look_aim
+            && let Some(rotation) = look_aim_rotation(self.initial.translation, viewer)
+        {
+            return SceneTransform {
+                translation: self.initial.translation,
+                rotation,
+            };
+        }
 
-    placement.initial
+        self.initial
+    }
 }
 
 /// Computes cyclic authored-waypoint translation and facing for one patrol.
@@ -70,7 +72,7 @@ fn patrol_transform(initial: SceneTransform, patrol: &PatrolBehavior, time: f32)
             let dx = leg.end.x - leg.start.x;
             let dz = leg.end.z - leg.start.z;
             let rotation = if dx.hypot(dz) > 1.0e-4 {
-                SceneDynamics::yaw_for_direction(dx, dz)
+                SceneRotation::yaw_for_direction(dx, dz)
             } else {
                 initial.rotation
             };
@@ -120,53 +122,47 @@ fn look_aim_rotation(position: RenderPosition, viewer: RenderPosition) -> Option
         return None;
     }
 
-    Some(SceneDynamics::yaw_for_direction(delta_x, delta_z))
+    Some(SceneRotation::yaw_for_direction(delta_x, delta_z))
 }
 
-/// Computes linear vehicle motion along the initial forward axis.
-pub(super) fn sample_vehicle(
-    placement: &DynamicPlacement,
-    vehicle: &VehicleBehavior,
-    time: f32,
-) -> DynamicPlacementUpdate {
-    let mut transform = placement.initial;
-    let distance = vehicle.speed * time;
+impl DynamicPlacement {
+    /// Computes linear vehicle motion along the initial forward axis.
+    pub(super) fn sample_vehicle(
+        &self,
+        vehicle: &VehicleBehavior,
+        time: f32,
+    ) -> DynamicPlacementUpdate {
+        let mut transform = self.initial;
+        let distance = vehicle.speed * time;
 
-    transform.translation.x += vehicle.forward_x * distance;
-    transform.translation.z += vehicle.forward_z * distance;
+        transform.translation.x += vehicle.forward_x * distance;
+        transform.translation.z += vehicle.forward_z * distance;
 
-    placement_update(placement.placement_index, transform)
-}
+        DynamicPlacementUpdate::transform_only(self.placement_index, transform)
+    }
 
-/// Builds one transform-only dynamic placement update.
-pub(super) fn placement_update(
-    placement_index: usize,
-    transform: SceneTransform,
-) -> DynamicPlacementUpdate {
-    DynamicPlacementUpdate::transform_only(placement_index, transform)
-}
+    /// Computes rotating-object orientation from angular velocity and acceleration.
+    pub(super) fn sample_rotating(
+        &self,
+        rotating: &RotatingBehavior,
+        time: f32,
+    ) -> DynamicPlacementUpdate {
+        let angular = angular_displacement(rotating, time);
+        let delta = SceneRotation::from_raw_angles(OrientationAngles {
+            first: angular.x.to_radians(),
+            second: angular.y.to_radians(),
+            third: angular.z.to_radians(),
+        });
+        let rotation = self.initial.rotation.combined(delta);
 
-/// Computes rotating-object orientation from angular velocity and acceleration.
-pub(super) fn sample_rotating(
-    placement: &DynamicPlacement,
-    rotating: &RotatingBehavior,
-    time: f32,
-) -> DynamicPlacementUpdate {
-    let angular = angular_displacement(rotating, time);
-    let delta = SceneRotation::from_raw_angles(OrientationAngles {
-        first: angular.x.to_radians(),
-        second: angular.y.to_radians(),
-        third: angular.z.to_radians(),
-    });
-    let rotation = placement.initial.rotation.combined(delta);
-
-    placement_update(
-        placement.placement_index,
-        SceneTransform {
-            translation: placement.initial.translation,
-            rotation,
-        },
-    )
+        DynamicPlacementUpdate::transform_only(
+            self.placement_index,
+            SceneTransform {
+                translation: self.initial.translation,
+                rotation,
+            },
+        )
+    }
 }
 
 /// Three raw-axis angular displacement components in degrees.
@@ -193,32 +189,34 @@ fn angular_displacement(rotating: &RotatingBehavior, time: f32) -> AngularDispla
     }
 }
 
-/// Computes clamped turret yaw toward the viewer.
-pub(super) fn sample_turret(
-    placement: &DynamicPlacement,
-    turret: &TurretBehavior,
-    viewer: RenderPosition,
-) -> DynamicPlacementUpdate {
-    let mut rotation = placement.initial.rotation;
-    let delta_x = viewer.x - placement.initial.translation.x;
-    let delta_z = viewer.z - placement.initial.translation.z;
+impl DynamicPlacement {
+    /// Computes clamped turret yaw toward the viewer.
+    pub(super) fn sample_turret(
+        &self,
+        turret: &TurretBehavior,
+        viewer: RenderPosition,
+    ) -> DynamicPlacementUpdate {
+        let mut rotation = self.initial.rotation;
+        let delta_x = viewer.x - self.initial.translation.x;
+        let delta_z = viewer.z - self.initial.translation.z;
 
-    if delta_x.hypot(delta_z) > 1.0e-4 && turret.yaw_limit > 0.0 {
-        let target_yaw = (-delta_z).atan2(delta_x);
-        let delta =
-            wrap_angle(target_yaw - turret.initial_yaw).clamp(-turret.yaw_limit, turret.yaw_limit);
-        let turn = SceneRotation::from_raw_angles(OrientationAngles::yaw(delta));
+        if delta_x.hypot(delta_z) > 1.0e-4 && turret.yaw_limit > 0.0 {
+            let target_yaw = (-delta_z).atan2(delta_x);
+            let delta = wrap_angle(target_yaw - turret.initial_yaw)
+                .clamp(-turret.yaw_limit, turret.yaw_limit);
+            let turn = SceneRotation::from_raw_angles(OrientationAngles::yaw(delta));
 
-        rotation = turn.combined(placement.initial.rotation);
+            rotation = turn.combined(self.initial.rotation);
+        }
+
+        DynamicPlacementUpdate::transform_only(
+            self.placement_index,
+            SceneTransform {
+                translation: self.initial.translation,
+                rotation,
+            },
+        )
     }
-
-    placement_update(
-        placement.placement_index,
-        SceneTransform {
-            translation: placement.initial.translation,
-            rotation,
-        },
-    )
 }
 
 /// Wraps one angle into the `-pi..=pi` interval.
@@ -232,22 +230,27 @@ fn wrap_angle(angle: f32) -> f32 {
     }
 }
 
-/// Appends sampled train car transforms to one frame update list.
-pub(super) fn append_train_updates(
-    dynamics: &SceneDynamics,
-    time: f32,
-    updates: &mut Vec<DynamicPlacementUpdate>,
-) {
-    for binding in &dynamics.trains {
-        for (sample, &placement_index) in binding
-            .plan
-            .sample(time)
-            .into_iter()
-            .zip(&binding.placement_indices)
-        {
-            let _ = sample.raw_task_index;
+impl SceneDynamics {
+    /// Appends sampled train car transforms to one frame update list.
+    pub(super) fn append_train_updates(
+        &self,
+        time: f32,
+        updates: &mut Vec<DynamicPlacementUpdate>,
+    ) {
+        for binding in &self.trains {
+            for (sample, &placement_index) in binding
+                .plan
+                .sample(time)
+                .into_iter()
+                .zip(&binding.placement_indices)
+            {
+                let _ = sample.raw_task_index;
 
-            updates.push(placement_update(placement_index, sample.transform));
+                updates.push(DynamicPlacementUpdate::transform_only(
+                    placement_index,
+                    sample.transform,
+                ));
+            }
         }
     }
 }

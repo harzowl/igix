@@ -3,40 +3,40 @@
 use super::ai::AiAgent;
 use super::ai_types::AiAgentState;
 
-/// Applies one damage amount to an agent and returns whether it died.
-pub fn apply_agent_damage(agent: &mut AiAgent, damage: f32) -> bool {
-    if agent.state == AiAgentState::Dead {
-        return true;
-    }
-
-    let amount = if damage.is_finite() {
-        damage.max(0.0)
-    } else {
-        0.0
-    };
-
-    if amount <= 0.0 || agent.script_invulnerability > 0 {
-        return false;
-    }
-
-    if agent.script_instant_death {
-        agent.health = 0.0;
-    } else {
-        agent.health = (agent.health - amount).max(0.0);
-    }
-
-    if agent.health <= 0.0 {
-        agent.enter_dead();
-
-        return true;
-    }
-
-    agent.state = AiAgentState::Engage;
-
-    false
-}
-
 impl AiAgent {
+    /// Applies one damage amount to an agent and returns whether it died.
+    pub fn apply_damage(&mut self, damage: f32) -> bool {
+        if self.state == AiAgentState::Dead {
+            return true;
+        }
+
+        let amount = if damage.is_finite() {
+            damage.max(0.0)
+        } else {
+            0.0
+        };
+
+        if amount <= 0.0 || self.script_invulnerability > 0 {
+            return false;
+        }
+
+        if self.script_instant_death {
+            self.health = 0.0;
+        } else {
+            self.health = (self.health - amount).max(0.0);
+        }
+
+        if self.health <= 0.0 {
+            self.enter_dead();
+
+            return true;
+        }
+
+        self.state = AiAgentState::Engage;
+
+        false
+    }
+
     /// Marks the agent dead and applies any scripted death animation clip.
     pub fn enter_dead(&mut self) {
         self.state = AiAgentState::Dead;

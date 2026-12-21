@@ -6,8 +6,6 @@ use crate::geometry::{AxisAlignedBounds, rebase_engine};
 use crate::model::{ModelMesh, ModelPlacement};
 use crate::terrain::{TerrainMeshGroup, TerrainScene};
 
-use super::placement::placement_local_bounds;
-
 /// Probe distance above the authored character position, in metres.
 const PROBE_ABOVE: f32 = 0.5;
 
@@ -118,7 +116,7 @@ fn apply_grounded_feet(placement: &mut ModelPlacement, mesh: &ModelMesh, feet_y:
 
     placement.transform.translation.y = feet_y - bounds.min.y;
 
-    let local_bounds = placement_local_bounds(mesh);
+    let local_bounds = mesh.local_bounds();
 
     placement.render_bounds = placement.transform.transform_bounds(&local_bounds);
 }

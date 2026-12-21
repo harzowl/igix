@@ -11,7 +11,6 @@ use crate::error::{MissionError, MissionErrorKind};
 use super::{AiGraphFileRecord, AiGraphLinkRecord, AiGraphNodeRecord, AiRouteCell};
 
 use cursor::Cursor;
-use new::parse_new_style;
 
 /// Magic word selecting the tagged-field new-style graph stream.
 pub(super) const NEW_MAGIC: u32 = 0xffee_ddcc;
@@ -139,39 +138,51 @@ impl FieldType {
     }
 }
 
-/// Parses one graph file in new-style tagged or legacy fixed layout.
-pub fn parse_ai_graph_file(input: &str, bytes: &[u8]) -> Result<AiGraphFileRecord, MissionError> {
-    let mut cursor = Cursor::new(input, bytes);
+impl AiGraphFileRecord {
+    /// Parses one graph file in new-style tagged or legacy fixed layout.
+    pub fn parse(input: &str, bytes: &[u8]) -> Result<Self, MissionError> {
+        let mut cursor = Cursor::new(input, bytes);
 
-    if bytes.len() >= 4 && cursor.u32_le()? == NEW_MAGIC {
-        parse_new_style(&mut cursor)
-    } else {
-        cursor.offset = 0;
+        if bytes.len() >= 4 && cursor.u32_le()? == NEW_MAGIC {
+            Self::parse_new_style(&mut cursor)
+        } else {
+            cursor.offset = 0;
 
-        legacy::parse_legacy(&mut cursor)
+            Self::parse_legacy(&mut cursor)
+        }
+    }
+
+    /// Validates decoded route bytes and assembles one complete graph file.
+    pub(super) fn finish(
+        input: &str,
+        route_offset: usize,
+        capacity: Option<i32>,
+        route_bytes: Option<Vec<u8>>,
+        nodes: BTreeMap<i32, AiGraphNodeRecord>,
+        links: Vec<AiGraphLinkRecord>,
+    ) -> Result<Self, MissionError> {
+        let capacity = capacity.ok_or_else(|| {
+            MissionError::malformed_graph(input, 0, "graph file missing capacity")
+        })?;
+        let route_bytes = route_bytes.ok_or_else(|| {
+            MissionError::malformed_graph(input, 0, "graph file missing route table")
+        })?;
+        let route_table = decode_route_table(input, route_offset, capacity, &route_bytes, &nodes)?;
+
+        Ok(Self {
+            capacity,
+            nodes: nodes.into_values().collect(),
+            links,
+            route_table,
+        })
     }
 }
 
-/// Validates decoded route bytes and assembles one complete graph file.
-pub(super) fn finish_graph(
-    input: &str,
-    route_offset: usize,
-    capacity: Option<i32>,
-    route_bytes: Option<Vec<u8>>,
-    nodes: BTreeMap<i32, AiGraphNodeRecord>,
-    links: Vec<AiGraphLinkRecord>,
-) -> Result<AiGraphFileRecord, MissionError> {
-    let capacity = capacity.ok_or_else(|| graph_error(input, 0, "graph file missing capacity"))?;
-    let route_bytes =
-        route_bytes.ok_or_else(|| graph_error(input, 0, "graph file missing route table"))?;
-    let route_table = decode_route_table(input, route_offset, capacity, &route_bytes, &nodes)?;
-
-    Ok(AiGraphFileRecord {
-        capacity,
-        nodes: nodes.into_values().collect(),
-        links,
-        route_table,
-    })
+impl MissionError {
+    /// Builds one malformed-graph error with explicit input path and offset.
+    pub(crate) fn malformed_graph(input: &str, offset: usize, reason: impl Into<String>) -> Self {
+        Self::at(MissionErrorKind::MalformedGraphFile, input, offset, reason)
+    }
 }
 
 /// Decodes and validates every precomputed route-table cell.
@@ -182,17 +193,18 @@ fn decode_route_table(
     bytes: &[u8],
     nodes: &BTreeMap<i32, AiGraphNodeRecord>,
 ) -> Result<Vec<AiRouteCell>, MissionError> {
-    let capacity = usize::try_from(capacity)
-        .map_err(|_| graph_error(input, route_offset, "invalid graph capacity"))?;
-    let cell_count = capacity
-        .checked_mul(capacity)
-        .ok_or_else(|| graph_error(input, route_offset, "route table size overflow"))?;
-    let expected = cell_count
-        .checked_mul(ROUTE_CELL_BYTES)
-        .ok_or_else(|| graph_error(input, route_offset, "route table byte size overflow"))?;
+    let capacity = usize::try_from(capacity).map_err(|_| {
+        MissionError::malformed_graph(input, route_offset, "invalid graph capacity")
+    })?;
+    let cell_count = capacity.checked_mul(capacity).ok_or_else(|| {
+        MissionError::malformed_graph(input, route_offset, "route table size overflow")
+    })?;
+    let expected = cell_count.checked_mul(ROUTE_CELL_BYTES).ok_or_else(|| {
+        MissionError::malformed_graph(input, route_offset, "route table byte size overflow")
+    })?;
 
     if bytes.len() != expected {
-        return Err(graph_error(
+        return Err(MissionError::malformed_graph(
             input,
             route_offset,
             format!("route table has {} bytes, expected {expected}", bytes.len()),
@@ -238,7 +250,7 @@ fn validate_route_cell(
         return if cost == UNREACHABLE_COST {
             Ok(())
         } else {
-            Err(graph_error(
+            Err(MissionError::malformed_graph(
                 input,
                 offset,
                 "route sentinel has non-sentinel cost",
@@ -247,7 +259,7 @@ fn validate_route_cell(
     }
 
     if !nodes.contains_key(&next) {
-        return Err(graph_error(
+        return Err(MissionError::malformed_graph(
             input,
             offset,
             format!("route cell next node {next} does not exist"),
@@ -255,7 +267,7 @@ fn validate_route_cell(
     }
 
     if !cost.is_finite() || cost < 0.0 {
-        return Err(graph_error(
+        return Err(MissionError::malformed_graph(
             input,
             offset,
             format!("route cell has invalid cost {cost}"),
@@ -263,9 +275,4 @@ fn validate_route_cell(
     }
 
     Ok(())
-}
-
-/// Builds one malformed-graph error with explicit input path and offset.
-pub(super) fn graph_error(input: &str, offset: usize, reason: impl Into<String>) -> MissionError {
-    MissionError::at(MissionErrorKind::MalformedGraphFile, input, offset, reason)
 }

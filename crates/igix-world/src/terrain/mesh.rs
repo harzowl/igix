@@ -18,7 +18,7 @@ pub(crate) fn collision_positions(
     let Some(heights) = heights else {
         return positions;
     };
-    let Some(placement) = heights::find_covering_placement(height_maps, center_raw) else {
+    let Some(placement) = TerrainHeightMapPlacement::find_covering(height_maps, center_raw) else {
         return positions;
     };
 
@@ -48,16 +48,15 @@ use igix_formats_terrain::{BitmapGrid, HeightGrid};
 use crate::error::WorldError;
 use crate::material::TerrainPass;
 use crate::terrain::heights;
-use crate::terrain::lightmaps::find_covering_placement;
-use crate::terrain::materials::{MaterialSetup, project_material};
+use crate::terrain::materials::MaterialSetup;
 use crate::terrain::source::{GeometryBlockData, GeometryTriangle};
 use crate::terrain::{
     TerrainCell, TerrainHeightMapPlacement, TerrainLightmapBinding, TerrainLightmapPlacement,
     TerrainMeshGroup,
 };
 
-use decode::{DecodedVertex, decode_vertices};
-use groups::{GroupRequest, TerrainLayer, build_group, validate_projection};
+use decode::DecodedVertex;
+use groups::{GroupRequest, TerrainLayer};
 
 /// One cell triangle with named vertex corner indices.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -133,11 +132,11 @@ impl CellEmitter<'_, '_> {
     ) -> Result<(), WorldError> {
         let cell = self.cell;
         let setup = self.context.setup;
-        let layer_a = project_material(setup, material, cell.level, cell.center_raw, 0)?;
-        let layer_b = project_material(setup, material, cell.level, cell.center_raw, 1)?;
+        let layer_a = setup.project_material(material, cell.level, cell.center_raw, 0)?;
+        let layer_b = setup.project_material(material, cell.level, cell.center_raw, 1)?;
 
-        validate_projection(setup, layer_a)?;
-        validate_projection(setup, layer_b)?;
+        setup.validate_projection(layer_a)?;
+        setup.validate_projection(layer_b)?;
 
         let primary = self.first;
         let b_pass = if primary {
@@ -148,7 +147,7 @@ impl CellEmitter<'_, '_> {
 
         self.first = false;
 
-        groups.push(build_group(
+        groups.push(TerrainMeshGroup::build(
             cell,
             self.context,
             self.decoded,
@@ -163,7 +162,7 @@ impl CellEmitter<'_, '_> {
                 primary,
             },
         ));
-        groups.push(build_group(
+        groups.push(TerrainMeshGroup::build(
             cell,
             self.context,
             self.decoded,
@@ -197,19 +196,21 @@ impl CellEmitter<'_, '_> {
     }
 }
 
-/// Builds base/additive mesh groups for a camera-selected terrain cut.
-pub(crate) fn build_mesh_groups(
-    cells: &[TerrainCell],
-    blocks: &[GeometryBlockData],
-    context: &MeshInputs<'_>,
-) -> Result<Vec<TerrainMeshGroup>, WorldError> {
-    let mut groups = Vec::new();
+impl TerrainMeshGroup {
+    /// Builds base/additive mesh groups for a camera-selected terrain cut.
+    pub(crate) fn build_groups(
+        cells: &[TerrainCell],
+        blocks: &[GeometryBlockData],
+        context: &MeshInputs<'_>,
+    ) -> Result<Vec<Self>, WorldError> {
+        let mut groups = Vec::new();
 
-    for cell in cells {
-        build_cell_groups(cell, blocks, context, &mut groups)?;
+        for cell in cells {
+            build_cell_groups(cell, blocks, context, &mut groups)?;
+        }
+
+        Ok(groups)
     }
-
-    Ok(groups)
 }
 
 /// Decodes one selected cell and appends each unique material layer group.
@@ -220,7 +221,7 @@ fn build_cell_groups(
     groups: &mut Vec<TerrainMeshGroup>,
 ) -> Result<(), WorldError> {
     let block = cell_block(cell, blocks)?;
-    let decoded = decode_vertices(cell, block, context)?;
+    let decoded = DecodedVertex::decode_cell(cell, block, context)?;
     let triangles = cell_triangles(block, cell.orientation);
     let materials = collect_materials(&decoded, &triangles);
 
@@ -228,7 +229,7 @@ fn build_cell_groups(
         return Ok(());
     }
 
-    let covariance = find_covering_placement(context.lightmaps, cell.center_raw);
+    let covariance = TerrainLightmapPlacement::find_covering(context.lightmaps, cell.center_raw);
     let mut emitter = CellEmitter {
         cell,
         context,

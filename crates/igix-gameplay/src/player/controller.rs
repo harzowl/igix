@@ -4,13 +4,12 @@ mod ground;
 
 use crate::definitions::{HumanPlayerGeneral, PlayerLocomotion};
 
-use super::collision::{CollisionWorld, probe_ground, resolve_human_motion};
-use super::motion::{MotionAxes, flight_delta, ground_velocity, jump_seed_velocity, motion_axes};
+use super::collision::{CollisionWorld, GroundProbe, MotionResult};
+use super::motion::MotionAxes;
 use super::types::{
     InteractionEvent, InteractionTarget, PlayerFrame, PlayerInput, PlayerMotionEvent,
     PlayerMotionEventKind, PlayerStance, StationaryGunView, WorldVector,
 };
-use super::view::nearest_target;
 
 /// Reference logic tick duration used by fixed-step callers and tests.
 pub(super) const TICK_SECONDS: f64 = 1.0 / 30.0;
@@ -215,7 +214,7 @@ impl PlayerController {
 
     /// Places the player's feet on the highest support below the current position.
     pub fn settle_on_ground(&mut self, world: &CollisionWorld) {
-        let probe = probe_ground(self.position, self.stance == PlayerStance::Crouched, world);
+        let probe = GroundProbe::probe(self.position, self.stance == PlayerStance::Crouched, world);
 
         if let Some(ground_y) = probe.ground_y {
             self.apply_ground_contact(self.position.x, self.position.z, ground_y, probe.material);
@@ -290,7 +289,7 @@ impl PlayerController {
         world: &CollisionWorld,
         delta_seconds: f64,
     ) {
-        let axes = motion_axes(self.yaw_degrees, input);
+        let axes = MotionAxes::from_input(self.yaw_degrees, input);
         let jumping = input.jump
             && !self.jump_held
             && self.on_ground
@@ -299,12 +298,12 @@ impl PlayerController {
 
         if self.on_ground && !jumping {
             let crouched = input.crouch || self.stance == PlayerStance::Crouched;
-            let velocity = ground_velocity(locomotion, general, crouched, &axes);
+            let velocity = WorldVector::ground_velocity(locomotion, general, crouched, &axes);
 
             self.air_velocity = WorldVector::ZERO;
             self.vertical_velocity -= FALL_GRAVITY_METRES_PER_SECOND_SQUARED * delta_seconds;
 
-            let delta = flight_delta(velocity, self.vertical_velocity, delta_seconds);
+            let delta = velocity.flight_delta(self.vertical_velocity, delta_seconds);
 
             self.integrate_motion(delta, world);
 
@@ -316,11 +315,13 @@ impl PlayerController {
         }
 
         if jumping {
-            self.air_velocity = jump_seed_velocity(general, locomotion, &axes);
+            self.air_velocity = WorldVector::jump_seed_velocity(general, locomotion, &axes);
             self.vertical_velocity = general.jump_speed_metres_per_second();
             self.on_ground = false;
 
-            let delta = flight_delta(self.air_velocity, self.vertical_velocity, delta_seconds);
+            let delta = self
+                .air_velocity
+                .flight_delta(self.vertical_velocity, delta_seconds);
 
             self.integrate_motion(delta, world);
 
@@ -348,7 +349,9 @@ impl PlayerController {
 
         self.air_velocity = self.air_velocity.offset_by(input.scale(delta_seconds));
 
-        let delta = flight_delta(self.air_velocity, self.vertical_velocity, delta_seconds);
+        let delta = self
+            .air_velocity
+            .flight_delta(self.vertical_velocity, delta_seconds);
 
         self.integrate_motion(delta, world);
     }
@@ -358,7 +361,7 @@ impl PlayerController {
         let was_grounded = self.on_ground;
         let previous = self.position;
         let desired = self.position.offset_by(delta);
-        let motion = resolve_human_motion(
+        let motion = MotionResult::resolve(
             self.position,
             desired,
             self.stance == PlayerStance::Crouched,
@@ -409,7 +412,7 @@ impl PlayerController {
         let mut events = Vec::new();
         let eye = self.eye_position();
         let direction = self.look_direction();
-        let candidate = nearest_target(eye, direction, targets);
+        let candidate = InteractionTarget::nearest(eye, direction, targets);
 
         if !input.interact {
             self.active_target = candidate;

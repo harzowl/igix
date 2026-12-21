@@ -3,7 +3,7 @@
 use igix_core::RawPosition;
 use igix_mission::{MissionData, TerrainDiscardTask};
 
-use super::lightmaps::snap_and_center;
+use super::lightmaps::SnappedCell;
 use crate::error::WorldError;
 
 /// One `DiscardTerrain` task snapped to a centered terrain cell.
@@ -53,27 +53,32 @@ impl TerrainDiscardPlacement {
     }
 }
 
-/// Validates and snaps all extracted `DiscardTerrain` tasks.
-pub(crate) fn build_discards(
-    mission: &MissionData,
-) -> Result<Vec<TerrainDiscardPlacement>, WorldError> {
-    let mut discards = Vec::with_capacity(mission.terrain_discards.len());
+impl TerrainDiscardPlacement {
+    /// Validates and snaps all extracted `DiscardTerrain` tasks.
+    pub(crate) fn build_all(mission: &MissionData) -> Result<Vec<Self>, WorldError> {
+        let mut discards = Vec::with_capacity(mission.terrain_discards.len());
 
-    for (task_index, task) in mission.terrain_discards.iter().enumerate() {
-        let level = validate_level(task)?;
-        super::validate_finite_position(task.position, "terrain/discard")?;
+        for (task_index, task) in mission.terrain_discards.iter().enumerate() {
+            let level = validate_level(task)?;
+            super::validate_finite_position(task.position, "terrain/discard")?;
 
-        let snapped = snap_and_center(task.position.x, task.position.y, task.position.z, level);
+            let snapped = SnappedCell::snap_and_center(
+                task.position.x,
+                task.position.y,
+                task.position.z,
+                level,
+            );
 
-        discards.push(TerrainDiscardPlacement {
-            task_index,
-            level,
-            origin_raw: snapped.origin_raw,
-            center_raw: snapped.center_raw,
-        });
+            discards.push(Self {
+                task_index,
+                level,
+                origin_raw: snapped.origin_raw,
+                center_raw: snapped.center_raw,
+            });
+        }
+
+        Ok(discards)
     }
-
-    Ok(discards)
 }
 
 /// Validates one discard task level in the control-cell range.
@@ -123,7 +128,8 @@ mod tests {
     #[test]
     fn discard_snaps_to_centered_level_cell_bounds() {
         let task = task(23_513_444.0, -54_958_376.0, 0.0, 15);
-        let snapped = snap_and_center(task.position.x, task.position.y, task.position.z, 15);
+        let snapped =
+            SnappedCell::snap_and_center(task.position.x, task.position.y, task.position.z, 15);
         let placement = TerrainDiscardPlacement {
             task_index: 0,
             level: 15,

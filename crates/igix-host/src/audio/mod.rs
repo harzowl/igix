@@ -34,6 +34,33 @@ pub(crate) struct PendingStatusSound {
     pub(crate) sound: String,
 }
 
+impl PendingStatusSound {
+    /// Collects status-message send transitions that should trigger one-shot sound.
+    pub(crate) fn collect_transitions(
+        messages: &[igix_gameplay::flow::FlowStatusMessage],
+        seen: &mut HashMap<i32, StatusMessageSendState>,
+    ) -> Vec<Self> {
+        let mut pending = Vec::new();
+
+        for message in messages {
+            let state = StatusMessageSendState {
+                sent: message.sent,
+                sent_tick: message.sent_tick,
+            };
+            let previous = seen.insert(message.task_id, state);
+
+            if message.sent && previous != Some(state) && !message.sound.trim().is_empty() {
+                pending.push(Self {
+                    task_id: message.task_id,
+                    sound: message.sound.clone(),
+                });
+            }
+        }
+
+        pending
+    }
+}
+
 /// Host-side audio mixer state and optional external playback process.
 #[derive(Resource, Default)]
 pub(crate) struct HostAudio {
@@ -155,7 +182,8 @@ impl HostAudio {
     /// Queues one-shot sounds for status messages that entered display.
     fn queue_status_sounds(&mut self, session: &GameplaySession) {
         let messages = session.flow_hud().messages;
-        let pending = newly_sent_status_sounds(&messages, &mut self.status_message_sends);
+        let pending =
+            PendingStatusSound::collect_transitions(&messages, &mut self.status_message_sends);
 
         for pending_sound in pending {
             let requests =
@@ -261,31 +289,6 @@ impl HostAudio {
             tracing::debug!("external audio player exited; audio muted");
         }
     }
-}
-
-/// Collects status-message send transitions that should trigger one-shot sound.
-pub(crate) fn newly_sent_status_sounds(
-    messages: &[igix_gameplay::flow::FlowStatusMessage],
-    seen: &mut HashMap<i32, StatusMessageSendState>,
-) -> Vec<PendingStatusSound> {
-    let mut pending = Vec::new();
-
-    for message in messages {
-        let state = StatusMessageSendState {
-            sent: message.sent,
-            sent_tick: message.sent_tick,
-        };
-        let previous = seen.insert(message.task_id, state);
-
-        if message.sent && previous != Some(state) && !message.sound.trim().is_empty() {
-            pending.push(PendingStatusSound {
-                task_id: message.task_id,
-                sound: message.sound.clone(),
-            });
-        }
-    }
-
-    pending
 }
 
 /// Converts a real frame delta into stereo output frames bounded per update.

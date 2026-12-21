@@ -5,7 +5,7 @@ use igix_mission::TaskType;
 use crate::error::GameplayError;
 use crate::mission::GameplayTaskRecord;
 
-use super::objects::{ObjectBehavior, missing_field};
+use super::objects::ObjectBehavior;
 use super::runtime::MissionFlowRuntime;
 use super::state::FlowTask;
 use super::state::ticks_from_seconds;
@@ -137,7 +137,7 @@ impl MissionFlowRuntime {
         index: usize,
         transitions: &mut Vec<MissionFlowTransition>,
     ) -> Result<(), GameplayError> {
-        let entries = objective_entries(&self.tasks[index]);
+        let entries = self.tasks[index].objective_entries();
 
         for objective in &entries {
             transitions.push(MissionFlowTransition::ObjectiveChanged {
@@ -222,49 +222,49 @@ fn apply_scaled_delta(fraction: &mut f64, delta: f64) -> i64 {
     whole as i64
 }
 
-/// Seeds script-visible state defaults for one flow task type.
-pub(super) fn initialize_task_defaults(
-    task: &mut FlowTask,
-    record: &GameplayTaskRecord,
-) -> Result<(), GameplayError> {
-    match task.task_type {
-        Some(TaskType::LevelFlow) => {
-            task.set_flag("isComplete", false);
-            task.set_flag("isFailed", false);
-            task.set_integer("nTick", 0);
-        }
-        Some(TaskType::LevelTimer) => {
-            task.set_flag("isRun", false);
-            task.set_integer("nTick", 0);
-        }
-        Some(TaskType::StatusMessage) => {
-            task.set_flag("isSendt", false);
-            task.set_integer("nTickSendt", 0);
-        }
-        Some(TaskType::CutScene) => {
-            task.set_flag("isRun", false);
-            task.set_flag("isFinished", false);
-            task.set_integer("nTick", 0);
-        }
-        Some(TaskType::ConditionalContainer) => {
-            task.set_flag("isRun", false);
-        }
-        Some(TaskType::AreaActivate) => {
-            task.set_integer("nActive", 0);
-        }
-        Some(TaskType::EditVariable) => {
-            let initial = task
-                .integers
-                .get("Initial value")
-                .copied()
-                .ok_or_else(|| missing_field(record, "EditVariable", "Initial value"))?;
+impl FlowTask {
+    /// Seeds script-visible state defaults for one flow task type.
+    pub(super) fn initialize_task_defaults(
+        &mut self,
+        record: &GameplayTaskRecord,
+    ) -> Result<(), GameplayError> {
+        match self.task_type {
+            Some(TaskType::LevelFlow) => {
+                self.set_flag("isComplete", false);
+                self.set_flag("isFailed", false);
+                self.set_integer("nTick", 0);
+            }
+            Some(TaskType::LevelTimer) => {
+                self.set_flag("isRun", false);
+                self.set_integer("nTick", 0);
+            }
+            Some(TaskType::StatusMessage) => {
+                self.set_flag("isSendt", false);
+                self.set_integer("nTickSendt", 0);
+            }
+            Some(TaskType::CutScene) => {
+                self.set_flag("isRun", false);
+                self.set_flag("isFinished", false);
+                self.set_integer("nTick", 0);
+            }
+            Some(TaskType::ConditionalContainer) => {
+                self.set_flag("isRun", false);
+            }
+            Some(TaskType::AreaActivate) => {
+                self.set_integer("nActive", 0);
+            }
+            Some(TaskType::EditVariable) => {
+                let initial = self.integers.get("Initial value").copied().ok_or_else(|| {
+                    GameplayError::missing_field(record, "EditVariable", "Initial value")
+                })?;
 
-            task.set_integer("nValue", initial);
+                self.set_integer("nValue", initial);
+            }
+            _ => {}
         }
-        _ => {}
+
+        Ok(())
     }
-
-    Ok(())
 }
 
 /// One objective row resolved from loaded task field names.
@@ -299,30 +299,33 @@ struct ObjectiveField {
 }
 
 /// Builds objective rows from declared `DefineComputerObjective` fields.
-pub(super) fn objective_entries(task: &FlowTask) -> Vec<FlowObjective> {
-    let slots = objective_slots(task);
+impl FlowTask {
+    /// Builds objective rows from declared `DefineComputerObjective` fields.
+    pub(super) fn objective_entries(&self) -> Vec<FlowObjective> {
+        let slots = objective_slots(self);
 
-    slots
-        .into_iter()
-        .map(|slot| {
-            let complete = slot
-                .complete_field
-                .as_deref()
-                .and_then(|name| task.flags.get(name).copied())
-                .unwrap_or(false);
-            let failed = slot
-                .failed_field
-                .as_deref()
-                .and_then(|name| task.flags.get(name).copied())
-                .unwrap_or(false);
+        slots
+            .into_iter()
+            .map(|slot| {
+                let complete = slot
+                    .complete_field
+                    .as_deref()
+                    .and_then(|name| self.flags.get(name).copied())
+                    .unwrap_or(false);
+                let failed = slot
+                    .failed_field
+                    .as_deref()
+                    .and_then(|name| self.flags.get(name).copied())
+                    .unwrap_or(false);
 
-            FlowObjective {
-                label: slot.label,
-                complete: complete && !failed,
-                failed,
-            }
-        })
-        .collect()
+                FlowObjective {
+                    label: slot.label,
+                    complete: complete && !failed,
+                    failed,
+                }
+            })
+            .collect()
+    }
 }
 
 /// Resolves objective labels, complete fields and failed fields in order.

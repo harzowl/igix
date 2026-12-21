@@ -9,7 +9,7 @@ use igix_test_support::corpus_root;
 
 use crate::definitions::WeaponDefinition;
 
-use super::super::player_fire::{PlayerFireKind, weapon_fire_kind};
+use super::super::player_fire::PlayerFireKind;
 use super::{mine_profile, missile_profile};
 
 /// Loads a level1 session and clones one named weapon definition.
@@ -47,7 +47,10 @@ fn retail_player_mine_profile_and_detonation_follow_loaded_extras() {
         ),
         (3.0, 0.5, 2.5, 3.5, 0.25)
     );
-    assert_eq!(weapon_fire_kind(&weapon), Some(PlayerFireKind::Mine));
+    assert_eq!(
+        PlayerFireKind::from_weapon(&weapon),
+        Some(PlayerFireKind::Mine)
+    );
 
     session.launch_player_mine(&weapon).expect("launch mine");
 
@@ -97,7 +100,10 @@ fn retail_player_missile_profile_and_impact_follow_loaded_metadata() {
     assert_eq!(profile.max_range, 600.0);
     assert_eq!(profile.explosion_radius, 5.0);
     assert_eq!(profile.damage_factor, 0.25);
-    assert_eq!(weapon_fire_kind(&weapon), Some(PlayerFireKind::Missile));
+    assert_eq!(
+        PlayerFireKind::from_weapon(&weapon),
+        Some(PlayerFireKind::Missile)
+    );
 
     let camera = session.camera_pose();
     let ahead = camera

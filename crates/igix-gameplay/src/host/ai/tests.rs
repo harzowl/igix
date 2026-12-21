@@ -3,7 +3,7 @@
 use crate::player::WorldVector;
 use crate::systems::{
     AiAction, AiActionTarget, AiAgent, AiAgentState, AiCombatConfig, AiPerception,
-    AiScriptSettings, NavigationGraph, apply_agent_damage,
+    AiScriptSettings, NavigationGraph,
 };
 use crate::tests::fixtures::{manifest_args, recorded};
 use crate::tests::navigation::mission_with_graph;
@@ -69,14 +69,14 @@ fn script_settings_gate_damage_and_select_death_animation() {
     let mut agent = test_agent();
 
     agent.script_invulnerability = 1;
-    assert!(!apply_agent_damage(&mut agent, 2.0));
+    assert!(!agent.apply_damage(2.0));
     assert_eq!(agent.state, AiAgentState::Idle);
     assert_eq!(agent.health, 1.0);
 
     agent.script_invulnerability = 0;
     agent.script_instant_death = true;
     agent.death_animation_id = 85;
-    assert!(apply_agent_damage(&mut agent, 0.05));
+    assert!(agent.apply_damage(0.05));
     assert_eq!(agent.state, AiAgentState::Dead);
     assert_eq!(agent.health, 0.0);
     assert_eq!(agent.animation_clip_id, 85);

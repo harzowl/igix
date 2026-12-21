@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use igix_mission::{MissionData, ObjectPosition, StaticModelKind};
 
-use crate::coords::{mission_origin_engine, object_position_raw, raw_to_local};
+use crate::coords::{MissionOriginExt, ObjectPositionExt};
 use crate::player::WorldVector;
 
 /// Native task family an AI script can activate by task id.
@@ -40,17 +40,38 @@ struct TargetBinding {
 }
 
 /// Lookup of activatable mission task ids resolved from loaded mission data.
-pub(super) type AiTaskTargets = HashMap<i32, AiTaskTarget>;
+#[derive(Debug, Default)]
+pub(super) struct AiTaskTargets {
+    /// Resolved targets keyed by mission task id.
+    entries: HashMap<i32, AiTaskTarget>,
+}
 
-/// Builds positional AI action targets from loaded mission task records.
-pub(super) fn mission_ai_task_targets(mission: &MissionData) -> AiTaskTargets {
-    let origin = mission_origin_engine(mission);
-    let mut targets = AiTaskTargets::new();
+impl AiTaskTargets {
+    /// Creates an empty target lookup.
+    pub(super) fn new() -> Self {
+        Self::default()
+    }
 
-    add_placement_targets(&mut targets, mission, origin);
-    add_object_targets(&mut targets, mission, origin);
+    /// Builds positional AI action targets from loaded mission task records.
+    pub(super) fn from_mission(mission: &MissionData) -> Self {
+        let origin = mission.mission_origin_engine();
+        let mut targets = Self::new();
 
-    targets
+        add_placement_targets(&mut targets, mission, origin);
+        add_object_targets(&mut targets, mission, origin);
+
+        targets
+    }
+
+    /// Inserts one resolved target by mission task id.
+    pub(super) fn insert(&mut self, task_id: i32, target: AiTaskTarget) -> Option<AiTaskTarget> {
+        self.entries.insert(task_id, target)
+    }
+
+    /// Returns the resolved target for one mission task id.
+    pub(super) fn get(&self, task_id: &i32) -> Option<&AiTaskTarget> {
+        self.entries.get(task_id)
+    }
 }
 
 /// Adds primary placement and spawn task positions as generic targets.
@@ -211,7 +232,7 @@ fn add_target(
         task_id,
         AiTaskTarget {
             kind,
-            position: raw_to_local(object_position_raw(position), origin),
+            position: position.object_to_local(origin),
         },
     );
 }

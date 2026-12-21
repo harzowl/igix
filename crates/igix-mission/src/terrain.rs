@@ -99,117 +99,121 @@ impl TerrainTables {
     }
 }
 
-/// Extracts one `CreateTerrainTileMap` callback.
-pub(crate) fn extract_tile_map(call: &RecordedCall) -> Result<TerrainTileMap, MissionError> {
-    if call.arguments.len() != TILE_MAP_ARGUMENTS {
-        return Err(MissionError::at(
-            MissionErrorKind::MalformedCallback,
+impl TerrainTileMap {
+    /// Extracts one `CreateTerrainTileMap` callback.
+    pub(crate) fn extract(call: &RecordedCall) -> Result<Self, MissionError> {
+        if call.arguments.len() != TILE_MAP_ARGUMENTS {
+            return Err(MissionError::at(
+                MissionErrorKind::MalformedCallback,
+                &call.script,
+                call.pc,
+                format!(
+                    "CreateTerrainTileMap expects {TILE_MAP_ARGUMENTS} arguments, found {}",
+                    call.arguments.len()
+                ),
+            ));
+        }
+
+        let tile_set_index = value_int(
+            &call.arguments[0],
             &call.script,
             call.pc,
-            format!(
-                "CreateTerrainTileMap expects {TILE_MAP_ARGUMENTS} arguments, found {}",
-                call.arguments.len()
-            ),
-        ));
-    }
-
-    let tile_set_index = value_int(
-        &call.arguments[0],
-        &call.script,
-        call.pc,
-        "CreateTerrainTileMap.tileSet",
-    )?;
-
-    validate_index(
-        tile_set_index,
-        0,
-        MAX_TILE_SET_INDEX,
-        &call.script,
-        call.pc,
-        "tile-set index",
-    )?;
-
-    let mut tiles = Vec::with_capacity(64);
-
-    for (index, value) in call.arguments[1..].iter().enumerate() {
-        let tile = value_int(
-            value,
-            &call.script,
-            call.pc,
-            &format!("CreateTerrainTileMap.tile[{index}]"),
+            "CreateTerrainTileMap.tileSet",
         )?;
 
         validate_index(
-            tile,
+            tile_set_index,
             0,
-            255,
+            MAX_TILE_SET_INDEX,
             &call.script,
             call.pc,
-            &format!("tile index {index}"),
+            "tile-set index",
         )?;
-        tiles.push(tile as u8);
-    }
 
-    Ok(TerrainTileMap {
-        tile_set_index,
-        tiles,
-    })
+        let mut tiles = Vec::with_capacity(64);
+
+        for (index, value) in call.arguments[1..].iter().enumerate() {
+            let tile = value_int(
+                value,
+                &call.script,
+                call.pc,
+                &format!("CreateTerrainTileMap.tile[{index}]"),
+            )?;
+
+            validate_index(
+                tile,
+                0,
+                255,
+                &call.script,
+                call.pc,
+                &format!("tile index {index}"),
+            )?;
+            tiles.push(tile as u8);
+        }
+
+        Ok(Self {
+            tile_set_index,
+            tiles,
+        })
+    }
 }
 
-/// Extracts one `CreateTerrainMaterial` callback with all 32 seven-field levels.
-pub(crate) fn extract_material(call: &RecordedCall) -> Result<TerrainMaterial, MissionError> {
-    if call.arguments.len() != MATERIAL_ARGUMENTS {
-        return Err(MissionError::at(
-            MissionErrorKind::MalformedCallback,
+impl TerrainMaterial {
+    /// Extracts one `CreateTerrainMaterial` callback with all 32 seven-field levels.
+    pub(crate) fn extract(call: &RecordedCall) -> Result<Self, MissionError> {
+        if call.arguments.len() != MATERIAL_ARGUMENTS {
+            return Err(MissionError::at(
+                MissionErrorKind::MalformedCallback,
+                &call.script,
+                call.pc,
+                format!(
+                    "CreateTerrainMaterial expects {MATERIAL_ARGUMENTS} arguments, found {}",
+                    call.arguments.len()
+                ),
+            ));
+        }
+
+        let material_index = value_int(
+            &call.arguments[0],
             &call.script,
             call.pc,
-            format!(
-                "CreateTerrainMaterial expects {MATERIAL_ARGUMENTS} arguments, found {}",
-                call.arguments.len()
-            ),
-        ));
-    }
+            "CreateTerrainMaterial.material",
+        )?;
 
-    let material_index = value_int(
-        &call.arguments[0],
-        &call.script,
-        call.pc,
-        "CreateTerrainMaterial.material",
-    )?;
-
-    validate_index(
-        material_index,
-        0,
-        MAX_MATERIAL_INDEX,
-        &call.script,
-        call.pc,
-        "material index",
-    )?;
-
-    let stored_field = value_int(
-        &call.arguments[1],
-        &call.script,
-        call.pc,
-        "CreateTerrainMaterial.storedField",
-    )?;
-    let mut levels = Vec::with_capacity(MATERIAL_LEVEL_COUNT);
-
-    for level_index in 0..MATERIAL_LEVEL_COUNT {
-        let base = 2 + level_index * MATERIAL_LEVEL_FIELDS;
-
-        levels.push(extract_material_level(
-            &call.arguments[base..base + MATERIAL_LEVEL_FIELDS],
+        validate_index(
+            material_index,
+            0,
+            MAX_MATERIAL_INDEX,
             &call.script,
             call.pc,
-            level_index,
-        )?);
-    }
+            "material index",
+        )?;
 
-    Ok(TerrainMaterial {
-        material_index,
-        stored_field,
-        levels,
-    })
+        let stored_field = value_int(
+            &call.arguments[1],
+            &call.script,
+            call.pc,
+            "CreateTerrainMaterial.storedField",
+        )?;
+        let mut levels = Vec::with_capacity(MATERIAL_LEVEL_COUNT);
+
+        for level_index in 0..MATERIAL_LEVEL_COUNT {
+            let base = 2 + level_index * MATERIAL_LEVEL_FIELDS;
+
+            levels.push(extract_material_level(
+                &call.arguments[base..base + MATERIAL_LEVEL_FIELDS],
+                &call.script,
+                call.pc,
+                level_index,
+            )?);
+        }
+
+        Ok(Self {
+            material_index,
+            stored_field,
+            levels,
+        })
+    }
 }
 
 /// Decodes one seven-field terrain material level slice.

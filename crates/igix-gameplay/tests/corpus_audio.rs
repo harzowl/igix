@@ -4,7 +4,7 @@ use igix_assets::DataRoot;
 use igix_core::MissionPath;
 use igix_gameplay::GameplaySession;
 use igix_gameplay::definitions::{
-    SoundCatalog, load_gameplay_definitions, load_mission_sound_definitions,
+    GameplayDefinitions, SoundCatalog, load_mission_sound_definitions,
 };
 use igix_gameplay::flow::ConditionalSoundDrive;
 use igix_gameplay::player::WorldVector;
@@ -75,7 +75,7 @@ fn verify_music(session: &GameplaySession, level: usize) {
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn all_location_missions_cutscene_audio_definitions_resolve_samples() {
     let root = DataRoot::open(corpus_root()).expect("open corpus root");
-    let common_sounds = load_gameplay_definitions(&root)
+    let common_sounds = GameplayDefinitions::load(&root)
         .expect("load definitions")
         .sounds;
     let mut sound_tasks = 0_usize;

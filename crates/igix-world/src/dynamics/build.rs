@@ -9,65 +9,67 @@ use igix_mission::{MissionData, StaticModelRecord, TaskTree, TaskType};
 use crate::geometry::{SceneRotation, SceneTransform};
 use crate::model::{ModelLoad, ModelPlacement, PlacementKind, weapon_hand_bone};
 
-use super::motion::{append_static_motion, append_trains};
+use super::motion::append_static_motion;
 use super::patrol::{PatrolLookup, PatrolSpeeds};
-use super::{CharacterBehavior, DynamicPlacement, PlacementBehavior, SceneDynamics};
+use super::{CharacterBehavior, DynamicPlacement, PlacementBehavior, SceneDynamics, TrainBinding};
 
-/// Builds all runtime dynamics for one assembled world.
-pub(crate) fn build_dynamics(
-    mission: &MissionData,
-    models: &ModelLoad,
-    placements: &[ModelPlacement],
-    origin_engine: EnginePosition,
-    definitions: Option<&igix_gameplay::definitions::GameplayDefinitions>,
-) -> SceneDynamics {
-    let patrol_speeds = definitions.map(|definitions| PatrolSpeeds {
-        walk: definitions.locomotion.walk.forward.forward as f32,
-        run: definitions.locomotion.run.forward.forward as f32,
-    });
-    let patrols = PatrolLookup::new(mission, origin_engine, patrol_speeds);
-    let skeleton_indices = skeleton_indices(models);
-    let skins = models
-        .skins
-        .iter()
-        .map(|skin| skin.as_ref().map(|skin| Arc::new(skin.clone())))
-        .collect();
-    let mut dynamic = Vec::new();
-    let container_controlled = conditional_container_descendants(mission);
-    let presentation_tasks: HashSet<usize> = models
-        .presentation_objects
-        .iter()
-        .map(|object| object.raw_task_index)
-        .collect();
+impl SceneDynamics {
+    /// Builds all runtime dynamics for one assembled world.
+    pub(crate) fn build(
+        mission: &MissionData,
+        models: &ModelLoad,
+        placements: &[ModelPlacement],
+        origin_engine: EnginePosition,
+        definitions: Option<&igix_gameplay::definitions::GameplayDefinitions>,
+    ) -> Self {
+        let patrol_speeds = definitions.map(|definitions| PatrolSpeeds {
+            walk: definitions.locomotion.walk.forward.forward as f32,
+            run: definitions.locomotion.run.forward.forward as f32,
+        });
+        let patrols = PatrolLookup::new(mission, origin_engine, patrol_speeds);
+        let skeleton_indices = skeleton_indices(models);
+        let skins = models
+            .skins
+            .iter()
+            .map(|skin| skin.as_ref().map(|skin| Arc::new(skin.clone())))
+            .collect();
+        let mut dynamic = Vec::new();
+        let container_controlled = conditional_container_descendants(mission);
+        let presentation_tasks: HashSet<usize> = models
+            .presentation_objects
+            .iter()
+            .map(|object| object.raw_task_index)
+            .collect();
 
-    append_static_models(
-        &mut dynamic,
-        mission,
-        models,
-        placements,
-        &patrols,
-        &skeleton_indices,
-    );
+        append_static_models(
+            &mut dynamic,
+            mission,
+            models,
+            placements,
+            &patrols,
+            &skeleton_indices,
+        );
 
-    let trains = append_trains(&mut dynamic, models, placements);
+        let trains = append_trains(&mut dynamic, models, placements);
 
-    append_scripted_objects(
-        &mut dynamic,
-        placements,
-        &container_controlled,
-        &presentation_tasks,
-    );
+        append_scripted_objects(
+            &mut dynamic,
+            placements,
+            &container_controlled,
+            &presentation_tasks,
+        );
 
-    append_dynamic_attachments(&mut dynamic, placements);
-    append_character_weapons(&mut dynamic, models, placements);
+        append_dynamic_attachments(&mut dynamic, placements);
+        append_character_weapons(&mut dynamic, models, placements);
 
-    dynamic.sort_by_key(|placement| placement.placement_index);
+        dynamic.sort_by_key(|placement| placement.placement_index);
 
-    SceneDynamics {
-        animation_sets: models.animation_sets.clone(),
-        skins,
-        placements: dynamic,
-        trains,
+        Self {
+            animation_sets: models.animation_sets.clone(),
+            skins,
+            placements: dynamic,
+            trains,
+        }
     }
 }
 
@@ -368,7 +370,7 @@ fn skeleton_indices(models: &ModelLoad) -> HashMap<i32, usize> {
 
 /// Resolves one motion-bearing static model placement by task and model stem.
 fn find_placement(placements: &[ModelPlacement], record: &StaticModelRecord) -> Option<usize> {
-    let expected_kind = crate::static_objects::placement_kind(record.kind.placement());
+    let expected_kind = PlacementKind::from_task_placement(record.kind.placement());
 
     placements.iter().position(|placement| {
         placement.raw_task_index == record.header.raw_task_index
@@ -376,4 +378,51 @@ fn find_placement(placements: &[ModelPlacement], record: &StaticModelRecord) -> 
             && placement.model_name.eq_ignore_ascii_case(&record.model)
             && placement.attachment_path.is_empty()
     })
+}
+
+/// Binds train consist plans to final sorted car placement indices.
+fn append_trains(
+    dynamic: &mut Vec<DynamicPlacement>,
+    models: &ModelLoad,
+    placements: &[ModelPlacement],
+) -> Vec<TrainBinding> {
+    let mut bindings = Vec::new();
+
+    for plan in &models.train_plans {
+        let Some(indices) = train_indices(plan.raw_task_indices(), placements) else {
+            continue;
+        };
+
+        for &placement_index in &indices {
+            dynamic.push(DynamicPlacement {
+                placement_index,
+                raw_task_index: placements[placement_index].raw_task_index,
+                kind: PlacementKind::Train,
+                initial: placements[placement_index].transform,
+                behavior: PlacementBehavior::Train,
+            });
+        }
+
+        bindings.push(TrainBinding {
+            plan: plan.clone(),
+            placement_indices: indices,
+        });
+    }
+
+    bindings
+}
+
+/// Resolves every raw task index in one consist to a train placement index.
+fn train_indices(raw_indices: &[usize], placements: &[ModelPlacement]) -> Option<Vec<usize>> {
+    let mut indices = Vec::with_capacity(raw_indices.len());
+
+    for &raw_task_index in raw_indices {
+        let index = placements.iter().position(|placement| {
+            placement.raw_task_index == raw_task_index && placement.kind == PlacementKind::Train
+        })?;
+
+        indices.push(index);
+    }
+
+    Some(indices)
 }

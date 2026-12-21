@@ -19,12 +19,14 @@ pub(crate) struct OverlayLabelText {
     color: TextColor,
 }
 
-/// Builds the reference grey text components shared by cutscene overlay labels.
-pub(crate) fn overlay_label_text(font: FontSource, overlay_font_size: f32) -> OverlayLabelText {
-    OverlayLabelText {
-        text: Text::default(),
-        font: TextFont::from(font).with_font_size(FontSize::Px(overlay_font_size)),
-        color: TextColor(filter_label_color()),
+impl OverlayLabelText {
+    /// Builds the reference grey text components shared by cutscene overlay labels.
+    pub(crate) fn new(font: FontSource, overlay_font_size: f32) -> Self {
+        Self {
+            text: Text::default(),
+            font: TextFont::from(font).with_font_size(FontSize::Px(overlay_font_size)),
+            color: TextColor(filter_label_color()),
+        }
     }
 }
 

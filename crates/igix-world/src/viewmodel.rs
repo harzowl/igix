@@ -48,21 +48,24 @@ impl ViewModelScene {
     }
 }
 
-/// Transforms every vertex and normal of a rigid mesh into one bone's frame.
-///
-/// Retail attaches the weapon model at HumanView skeleton-5 bone 3, using the
-/// bone's posed translation and rotation as the rigid model transform.
-pub(crate) fn attach_to_bone(mesh: &mut ModelMesh, bone: BonePoseTransform) {
-    for section in &mut mesh.sections {
-        for vertex in &mut section.vertices {
-            transform_vertex(vertex, bone);
+impl ModelMesh {
+    /// Transforms every vertex and normal of a rigid mesh into one bone's frame.
+    ///
+    /// Retail attaches the weapon model at HumanView skeleton-5 bone 3, using the
+    /// bone's posed translation and rotation as the rigid model transform.
+    pub(crate) fn attach_to_bone(&mut self, bone: BonePoseTransform) {
+        for section in &mut self.sections {
+            for vertex in &mut section.vertices {
+                transform_vertex(vertex, bone);
+            }
+
+            section.bounds = bounds_for_vertices(section.vertices.iter());
         }
 
-        section.bounds = bounds_for_vertices(section.vertices.iter());
+        self.bounds =
+            bounds_for_vertices(self.sections.iter().flat_map(|section| &section.vertices));
+        self.bounding_radius = self.bounds.map_or(0.0, radius_for_bounds);
     }
-
-    mesh.bounds = bounds_for_vertices(mesh.sections.iter().flat_map(|section| &section.vertices));
-    mesh.bounding_radius = mesh.bounds.map_or(0.0, radius_for_bounds);
 }
 
 /// Applies one bone rotation and translation to a vertex position and normal.

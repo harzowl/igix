@@ -10,10 +10,10 @@ use bevy::prelude::{
 use bevy::window::PrimaryWindow;
 
 use crate::gameplay::ViewerGameplay;
-use crate::status_hud::status_message_text;
+use crate::status_hud::StatusMessageTextExt;
 use crate::status_screen::{
     NormalMessageAnimation, STATUS_LINE_HEIGHT_PX, STATUS_SLOT_COUNT, STATUS_VISIBLE_LINES,
-    StatusScreenImages, StatusScreenPart, normal_message_animation, normalize_status_sprite,
+    StatusScreenImages, StatusScreenPart, normalize_status_sprite,
 };
 
 /// Reference horizontal base position as display-width fraction (`1 / 64`).
@@ -234,9 +234,9 @@ fn build_slot_plans(
     messages.sort_by_key(|message| (message.sent_tick, message.task_id));
 
     for (index, message) in messages.into_iter().take(STATUS_SLOT_COUNT).enumerate() {
-        let full = status_message_text(session, &message.label);
+        let full = session.status_message_text(&message.label);
         let elapsed = hud.tick.saturating_sub(message.sent_tick);
-        let animation = normal_message_animation(elapsed, full.chars().count());
+        let animation = NormalMessageAnimation::new(elapsed, full.chars().count());
         let icon = resolve_icon(sprites, &message.sprite);
 
         plans[index] = Some(slot_plan(full, animation, icon));

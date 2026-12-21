@@ -17,7 +17,7 @@ use super::spline_math::RawVector;
 use super::{StaticObjectInstance, usable_model};
 use crate::model::{ModelMesh, PlacementKind};
 
-use place::place_car;
+use place::PlacedCar;
 pub(crate) use plan::TrainConsistPlan;
 use rail::RailPath;
 
@@ -136,43 +136,45 @@ pub(crate) struct TrainInstances {
     pub(crate) plans: Vec<TrainConsistPlan>,
 }
 
-/// Collects static train placements and runtime consist plans.
-pub(crate) fn collect_train_instances(
-    mission: &MissionData,
-    geometry: &HashMap<String, TrainGeometry>,
-    origin_engine: EnginePosition,
-) -> TrainInstances {
-    let tree = TaskTree::build(&mission.raw_tasks);
-    let lookup = TrainLookup::new(mission);
-    let mut paths: HashMap<i32, Option<RailPath>> = HashMap::new();
-    let mut instances = Vec::new();
-    let mut plans = Vec::new();
+impl TrainInstances {
+    /// Collects static train placements and runtime consist plans.
+    pub(crate) fn collect(
+        mission: &MissionData,
+        geometry: &HashMap<String, TrainGeometry>,
+        origin_engine: EnginePosition,
+    ) -> Self {
+        let tree = TaskTree::build(&mission.raw_tasks);
+        let lookup = TrainLookup::new(mission);
+        let mut paths: HashMap<i32, Option<RailPath>> = HashMap::new();
+        let mut instances = Vec::new();
+        let mut plans = Vec::new();
 
-    for train in &mission.trains {
-        if !usable_model(&train.model)
-            || lookup.has_train_parent(&tree, train.header.raw_task_index)
-        {
-            continue;
+        for train in &mission.trains {
+            if !usable_model(&train.model)
+                || lookup.has_train_parent(&tree, train.header.raw_task_index)
+            {
+                continue;
+            }
+
+            let path = paths
+                .entry(train.railroad_task_id)
+                .or_insert_with(|| lookup.rail_path(&tree, train.railroad_task_id))
+                .as_ref();
+
+            if let Some(path) = path {
+                let context = ConsistContext {
+                    lookup: &lookup,
+                    tree: &tree,
+                    path,
+                    geometry,
+                };
+
+                append_consist(train, &context, origin_engine, &mut instances, &mut plans);
+            }
         }
 
-        let path = paths
-            .entry(train.railroad_task_id)
-            .or_insert_with(|| lookup.rail_path(&tree, train.railroad_task_id))
-            .as_ref();
-
-        if let Some(path) = path {
-            let context = ConsistContext {
-                lookup: &lookup,
-                tree: &tree,
-                path,
-                geometry,
-            };
-
-            append_consist(train, &context, origin_engine, &mut instances, &mut plans);
-        }
+        Self { instances, plans }
     }
-
-    TrainInstances { instances, plans }
 }
 
 /// Shared lookup references used while appending one train consist.
@@ -241,7 +243,7 @@ fn push_car_instances(
 ) {
     for (index, car) in consist.iter().enumerate() {
         let car_geometry = measured_geometry(car, geometry);
-        let placed = place_car(
+        let placed = PlacedCar::from_couplers(
             couplers[index],
             couplers[index + 1],
             car_geometry.pivot_fraction,

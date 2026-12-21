@@ -1,10 +1,9 @@
 //! Script-driven cutscene playback transitions and active camera selection.
 
-use crate::coords::local_to_raw;
+use crate::coords::WorldVectorExt;
 use crate::error::{GameplayError, GameplayErrorKind};
 use crate::player::WorldVector;
 
-use super::cutscene_pose::sample_camera_pose;
 use super::runtime::MissionFlowRuntime;
 use super::state::TaskKind;
 use super::types::{CutsceneCameraPose, CutsceneFilterMode, MissionFlowTransition};
@@ -176,8 +175,7 @@ impl MissionFlowRuntime {
                 .cutscene_timeline
                 .as_ref()
                 .and_then(|timeline| {
-                    sample_camera_pose(
-                        timeline,
+                    timeline.sample_camera_pose(
                         self.tasks[index].seconds,
                         &self.task_positions,
                         &self.task_initial_positions,
@@ -210,7 +208,7 @@ impl MissionFlowRuntime {
 
     /// Updates one level task's current position from render-local coordinates.
     pub fn set_task_position(&mut self, task_id: i32, position: WorldVector) {
-        let raw = local_to_raw(position, self.origin_engine);
+        let raw = position.local_to_raw(self.origin_engine);
 
         self.task_positions.insert(task_id, raw);
     }

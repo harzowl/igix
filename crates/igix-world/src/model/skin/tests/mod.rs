@@ -173,10 +173,11 @@ fn animation_set_bytes() -> Vec<u8> {
 
 #[test]
 fn parses_skeleton_clip_and_skins_base_and_extra_influences() {
-    let set = parse_animation_set(&animation_set_bytes(), "test.iff").expect("parse animation set");
+    let set = AnimationSet::parse(&animation_set_bytes(), "test.iff").expect("parse animation set");
     let model_bytes = igix_test_support::fixtures::build_skinned_model();
     let model = MefModel::parse(&model_bytes).expect("parse skinned model");
-    let posed = pose_skinned_vertices(&model, &set, 2, "test.mef").expect("pose skinned vertices");
+    let posed =
+        PosedSkinnedVertex::pose_model(&model, &set, 2, "test.mef").expect("pose skinned vertices");
 
     assert_eq!(set.skeleton_id, 7);
     assert_eq!(set.parents, vec![-1, 0]);
@@ -280,7 +281,7 @@ fn multi_key_animation_set() -> Vec<u8> {
 #[test]
 fn samples_multiple_keys_over_clip_seconds_for_runtime_poses() {
     let bytes = multi_key_animation_set();
-    let set = parse_animation_set(&bytes, "multi.iff").expect("parse animation set");
+    let set = AnimationSet::parse(&bytes, "multi.iff").expect("parse animation set");
     let clip = set.clip(2).expect("clip 2");
     let skin = test_model_skin();
     let start = skin.pose_sections(&set, 2, 0.0);
@@ -313,7 +314,7 @@ fn retail_animation_sets_match_measured_clip_root_and_event_counts() {
 
         let bytes = std::fs::read(&path).expect("read animation set");
         let name = path.file_name().expect("animation name").to_string_lossy();
-        let set = parse_animation_set(&bytes, &name).expect("parse retail animation set");
+        let set = AnimationSet::parse(&bytes, &name).expect("parse retail animation set");
 
         files += 1;
 
@@ -337,7 +338,7 @@ fn retail_animation_sets_match_measured_clip_root_and_event_counts() {
 #[test]
 fn rejects_non_iff_animation_sets() {
     let error =
-        parse_animation_set(b"not an iff file", "test.iff").expect_err("malformed animation set");
+        AnimationSet::parse(b"not an iff file", "test.iff").expect_err("malformed animation set");
 
     assert_eq!(error.kind(), WorldErrorKind::Format);
 }
@@ -403,7 +404,7 @@ fn root_and_event_animation_set() -> Vec<u8> {
 #[test]
 fn parses_root_track_events_and_samples_hermite_translation() {
     let set =
-        parse_animation_set(&root_and_event_animation_set(), "keys.iff").expect("parse keyed set");
+        AnimationSet::parse(&root_and_event_animation_set(), "keys.iff").expect("parse keyed set");
     let clip = set.clip(2).expect("clip 2");
 
     assert_eq!(clip.root_keys.len(), 2);
@@ -421,9 +422,9 @@ fn parses_root_track_events_and_samples_hermite_translation() {
     assert_eq!(clip.events[1].trigger_id, 8);
     assert_eq!(clip.events[1].time, 1.0);
 
-    let start = super::root::sample_root_translation(clip, 0.0);
-    let middle = super::root::sample_root_translation(clip, 0.5);
-    let end = super::root::sample_root_translation(clip, 1.0);
+    let start = clip.sample_root_translation(0.0);
+    let middle = clip.sample_root_translation(0.5);
+    let end = clip.sample_root_translation(1.0);
 
     assert_eq!(start, RawVector::default());
     assert!((middle.x - 2048.0).abs() < 1.0e-3);
@@ -433,7 +434,7 @@ fn parses_root_track_events_and_samples_hermite_translation() {
 #[test]
 fn root_motion_offsets_skinned_root_bone() {
     let set =
-        parse_animation_set(&root_and_event_animation_set(), "keys.iff").expect("parse keyed set");
+        AnimationSet::parse(&root_and_event_animation_set(), "keys.iff").expect("parse keyed set");
     let skin = test_model_skin();
     let before = skin.pose_sections(&set, 2, 0.0)[0][0];
     let after = skin.pose_sections(&set, 2, 1.0)[0][0];
@@ -444,23 +445,23 @@ fn root_motion_offsets_skinned_root_bone() {
 #[test]
 fn event_collection_matches_forward_and_reverse_boundaries() {
     let set =
-        parse_animation_set(&root_and_event_animation_set(), "keys.iff").expect("parse keyed set");
+        AnimationSet::parse(&root_and_event_animation_set(), "keys.iff").expect("parse keyed set");
     let clip = set.clip(2).expect("clip 2");
-    let forward = super::root::collect_clip_events(clip, 0.0, 0.5);
-    let exact = super::root::collect_clip_events(clip, 0.5, 0.5);
-    let reverse = super::root::collect_clip_events(clip, 1.0, 0.5);
+    let forward = clip.events_between(0.0, 0.5);
+    let exact = clip.events_between(0.5, 0.5);
+    let reverse = clip.events_between(1.0, 0.5);
 
     assert_eq!(forward.len(), 1);
     assert_eq!(forward[0].trigger_id, 1010);
     assert_eq!(exact.len(), 1);
     assert_eq!(reverse.len(), 1);
     assert_eq!(reverse[0].trigger_id, 1010);
-    assert!(super::root::collect_clip_events(clip, 0.5, 1.0)[0].trigger_id == 8);
+    assert!(clip.events_between(0.5, 1.0)[0].trigger_id == 8);
 }
 
 #[test]
 fn resolved_clip_prefers_default_stand_two_before_moving_fallback() {
-    let set = parse_animation_set(&animation_set_bytes(), "test.iff").expect("animation set");
+    let set = AnimationSet::parse(&animation_set_bytes(), "test.iff").expect("animation set");
 
     assert_eq!(set.resolved_clip_id(-1), Some(2));
 
