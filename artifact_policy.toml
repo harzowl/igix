@@ -1,0 +1,55 @@
+# Tracked-artifact policy for IGIX.
+# Retail game assets, executables, saves, captures, decompiler dumps and external corpora stay outside the repository.
+
+[policy]
+forbidden_globs = [
+  "*.exe",
+  "*.dll",
+  "*.so",
+  "*.dylib",
+  "*.pdb",
+  "*.sav",
+  "*.save",
+  "*.prof",
+  "*.profile",
+  "*.bik",
+  "*.wav",
+  "*.mp3",
+  "*.ogg",
+  "*.zip",
+  "*.7z",
+  "*.rar",
+  "*.iso",
+  "captures/**",
+  "screenshots/**",
+  "decompiler/**",
+  "decompilation/**",
+  "ghidra/**",
+  "ida/**",
+  "reference-dumps/**",
+]
+forbidden_extensions = [
+  ".exe",
+  ".dll",
+  ".so",
+  ".dylib",
+  ".pdb",
+  ".sav",
+  ".save",
+  ".prof",
+  ".profile",
+  ".bik",
+  ".wav",
+  ".mp3",
+  ".ogg",
+  ".zip",
+  ".7z",
+  ".rar",
+  ".iso",
+]
+# Reviewed binary assets embedded in the viewer; licensing is recorded in LEGAL.md.
+allowlist = [
+  { path = "crates/igix-host/src/runtime/fonts/alexandria.ttf", reason = "Alexandria HUD font; free redistribution notice in LEGAL.md" },
+  { path = "crates/igix-host/src/runtime/fonts/arimo.ttf", reason = "Arimo HUD font; SIL Open Font License 1.1 in LEGAL.md" },
+  { path = "crates/igix-host/src/runtime/fonts/kelly_slab.ttf", reason = "Kelly Slab HUD font; SIL Open Font License 1.1 in LEGAL.md" },
+]
