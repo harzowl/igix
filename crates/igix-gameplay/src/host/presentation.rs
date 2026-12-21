@@ -1,19 +1,22 @@
 //! Audio, animation and scripted-object snapshots exposed by gameplay sessions.
 
-use crate::definitions::{SoundBase, SoundOffset, SoundPlaybackSpec};
+use crate::definitions::SoundPlaybackSpec;
 use crate::error::GameplayError;
 use crate::flow::{
     AnimTaskDrive, ConditionalSoundDrive, CutsceneCameraPose, MissionFlowOutcome, ObjectVisibility,
     ScriptedObjectPose,
 };
 use crate::player::{CameraPose, CollisionWorld, PlayerHud, WorldVector};
-use crate::sound::SoundPlaybackRequest;
+use crate::sound::{
+    SoundChannel, SoundPlaybackFlags, SoundPlaybackMix, SoundPlaybackParameters,
+    SoundPlaybackRequest, SoundPlaybackSpatial,
+};
 
 use super::GameplaySession;
 
 mod sound;
 
-use sound::{ENGINE_SIMPLE_SOUND_MAX_DISTANCE, append_sound_requests, spec_offset};
+use sound::{ENGINE_SIMPLE_SOUND_MAX_DISTANCE, append_sound_requests};
 
 impl GameplaySession {
     /// Allocates one positive transient sound source task id.
@@ -59,34 +62,65 @@ impl GameplaySession {
                     leaf_index: 0,
                     generation: 0,
                     sample_key: trimmed.to_owned(),
-                    volume: 1.0,
-                    min_distance: 0.0,
-                    max_distance: ENGINE_SIMPLE_SOUND_MAX_DISTANCE,
-                    looping: false,
-                    duration_seconds: None,
-                    simple: true,
-                    relative_to_microphone,
-                    position,
+                    mix: SoundPlaybackMix {
+                        channel: SoundChannel::Effects,
+                        volume: 1.0,
+                        pitch: 1.0,
+                    },
+                    spatial: SoundPlaybackSpatial {
+                        min_distance: 0.0,
+                        max_distance: ENGINE_SIMPLE_SOUND_MAX_DISTANCE,
+                        looping: false,
+                        duration_seconds: None,
+                        simple: true,
+                        relative_to_microphone,
+                        position,
+                    },
                 });
 
             return;
         }
 
+        let parameters = SoundPlaybackParameters::default();
+
         for (leaf_index, spec) in specs.iter().enumerate() {
             let source_task_id = self.next_transient_sound_id();
 
-            self.state
-                .sound_state
-                .pending_sound_requests
-                .push(SoundPlaybackRequest::from_spec(
-                    source_task_id,
-                    leaf_index,
-                    spec,
-                    position.offset_by(spec_offset(spec)),
-                    true,
+            if let Some(request) = SoundPlaybackRequest::build(
+                source_task_id,
+                leaf_index,
+                spec,
+                position,
+                SoundPlaybackFlags {
+                    simple: true,
                     relative_to_microphone,
-                ));
+                    channel: SoundChannel::Effects,
+                },
+                &parameters,
+            ) {
+                self.state.sound_state.pending_sound_requests.push(request);
+            }
         }
+    }
+
+    /// Resolves one authored animation-trigger sound name when present.
+    #[must_use]
+    pub fn animation_trigger_sound(&self, trigger_id: i32) -> Option<&str> {
+        self.session_definitions
+            .definitions
+            .anim_triggers
+            .iter()
+            .find(|trigger| trigger.trigger_id == trigger_id)
+            .and_then(crate::definitions::AnimTriggerDefinition::sound_name)
+    }
+
+    /// Queues one authored animation-trigger sound at a render-local position.
+    pub fn queue_animation_trigger_sound(&mut self, trigger_id: i32, position: WorldVector) {
+        let Some(sound_name) = self.animation_trigger_sound(trigger_id).map(str::to_owned) else {
+            return;
+        };
+
+        self.queue_effect_sound(&sound_name, position, false);
     }
 
     /// Drains queued one-shot effect sounds for host playback.
@@ -139,6 +173,12 @@ impl GameplaySession {
     /// Resolves leaf playback specs for one conditional sound drive.
     #[must_use]
     pub fn resolved_sound_specs(&self, drive: &ConditionalSoundDrive) -> Vec<SoundPlaybackSpec> {
+        if drive.playback.simple {
+            return vec![SoundPlaybackSpec::simple_stream(
+                drive.playback.sound_name.clone(),
+            )];
+        }
+
         let mission = self
             .state
             .dynamic_state
@@ -152,31 +192,10 @@ impl GameplaySession {
             return mission;
         }
 
-        let common = self
-            .session_definitions
+        self.session_definitions
             .definitions
             .sounds
-            .playback_specs(&drive.playback.sound_name);
-
-        if !common.is_empty() || !drive.playback.simple {
-            return common;
-        }
-
-        vec![SoundPlaybackSpec {
-            base: SoundBase {
-                sample_key: drive.playback.sound_name.clone(),
-                volume: 1.0,
-                min_distance: 0.0,
-                max_distance: 0.0,
-                offset: SoundOffset {
-                    x: 0.0,
-                    y: 0.0,
-                    z: 0.0,
-                },
-            },
-            looping: false,
-            duration_seconds: None,
-        }]
+            .playback_specs(&drive.playback.sound_name)
     }
 
     /// Resolves one named sound definition into leaf playback specs.
@@ -234,18 +253,60 @@ impl GameplaySession {
         task_id: i32,
         sound_name: &str,
     ) -> Vec<SoundPlaybackRequest> {
+        self.named_sound_requests_with_parameters(
+            task_id,
+            sound_name,
+            WorldVector::new(0.0, 0.0, 0.0),
+            true,
+            true,
+            &SoundPlaybackParameters::default(),
+        )
+    }
+
+    /// Builds one playback request for an exact leaf spec and runtime parameters.
+    #[must_use]
+    pub fn sound_playback_request_for_spec(
+        &self,
+        task_id: i32,
+        leaf_index: usize,
+        spec: &SoundPlaybackSpec,
+        position: WorldVector,
+        flags: SoundPlaybackFlags,
+        parameters: &SoundPlaybackParameters,
+    ) -> Option<SoundPlaybackRequest> {
+        SoundPlaybackRequest::build(task_id, leaf_index, spec, position, flags, parameters)
+    }
+
+    /// Resolves one named sound definition using runtime sound parameters.
+    #[must_use]
+    pub fn named_sound_requests_with_parameters(
+        &self,
+        task_id: i32,
+        sound_name: &str,
+        position: WorldVector,
+        simple: bool,
+        relative_to_microphone: bool,
+        parameters: &SoundPlaybackParameters,
+    ) -> Vec<SoundPlaybackRequest> {
         let specs = self.named_sound_specs(sound_name);
         let mut requests = Vec::with_capacity(specs.len());
 
         for (leaf_index, spec) in specs.iter().enumerate() {
-            requests.push(SoundPlaybackRequest::from_spec(
-                task_id,
-                leaf_index,
-                spec,
-                spec_offset(spec),
-                true,
-                true,
-            ));
+            let flags = SoundPlaybackFlags {
+                simple,
+                relative_to_microphone,
+                channel: if simple {
+                    SoundChannel::Speech
+                } else {
+                    SoundChannel::Effects
+                },
+            };
+
+            if let Some(request) =
+                SoundPlaybackRequest::build(task_id, leaf_index, spec, position, flags, parameters)
+            {
+                requests.push(request);
+            }
         }
 
         requests

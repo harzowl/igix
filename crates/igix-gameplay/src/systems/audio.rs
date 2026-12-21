@@ -1,5 +1,7 @@
 //! Fixed 32-voice audio mixer math and sound-definition envelope evaluation.
 
+use std::collections::VecDeque;
+
 use igix_formats_ilsf::{AdpcmDecodeState, IlsfError};
 
 use crate::player::WorldVector;
@@ -170,6 +172,12 @@ pub struct StreamRing {
     /// Whether end-of-stream rewinds to the payload start.
     pub looping: bool,
 
+    /// Decoded interleaved PCM frames buffered for playback.
+    samples: VecDeque<i16>,
+
+    /// Next undecoded source frame index in the payload.
+    next_frame: u32,
+
     /// Decoder state reset on every loop rewind.
     decoder: AdpcmDecodeState,
 }
@@ -188,6 +196,8 @@ impl StreamRing {
             prefill_frames,
             buffered_frames: 0,
             looping,
+            samples: VecDeque::new(),
+            next_frame: 0,
             decoder: AdpcmDecodeState::new(channels)?,
         })
     }
@@ -196,10 +206,7 @@ impl StreamRing {
     pub fn prefill(&mut self, payload: &[u8], frame_count: u32) -> Result<u32, IlsfError> {
         let target = self.prefill_frames.min(frame_count);
 
-        self.decoder.decode_frames(payload, target)?;
-        self.buffered_frames = target;
-
-        Ok(target)
+        self.refill_to(target, payload, frame_count)
     }
 
     /// Consumes frames and refills or rewinds at the loop boundary.
@@ -210,33 +217,96 @@ impl StreamRing {
         frame_count: u32,
     ) -> Result<u32, IlsfError> {
         let consumed = frames.min(self.buffered_frames);
+        let channels = usize::from(self.channels);
+        let samples_to_remove = (consumed as usize).saturating_mul(channels);
+
+        for _ in 0..samples_to_remove {
+            self.samples.pop_front();
+        }
 
         self.buffered_frames -= consumed;
 
         if self.buffered_frames < self.capacity_frames / 2 {
-            let remaining = frame_count.saturating_sub(self.buffered_frames);
-            let refill = self
-                .prefill_frames
-                .saturating_sub(self.buffered_frames)
-                .min(remaining);
-
-            if refill > 0 {
-                self.buffered_frames += refill;
-            }
+            let target = self.prefill_frames.min(frame_count);
+            let _ = self.refill_to(target, payload, frame_count)?;
         }
 
         if self.buffered_frames == 0 && self.looping {
-            self.decoder.reset();
+            self.reset_loop();
             self.prefill(payload, frame_count)?;
         }
 
         Ok(consumed)
     }
 
-    /// Resets decoder predictor/index state for a loop or restart.
+    /// Resets decoder predictor/index state and buffered PCM for a loop or restart.
     pub fn reset_loop(&mut self) {
         self.decoder.reset();
+        self.samples.clear();
+        self.next_frame = 0;
         self.buffered_frames = 0;
+    }
+
+    /// Decodes enough sequential frames to reach one target buffered count.
+    fn refill_to(
+        &mut self,
+        target_frames: u32,
+        payload: &[u8],
+        frame_count: u32,
+    ) -> Result<u32, IlsfError> {
+        let wanted = target_frames.saturating_sub(self.buffered_frames);
+        let decoded = self.decode_next(payload, frame_count, wanted as usize)?;
+        let frames_decoded = (decoded.len() / usize::from(self.channels).max(1)) as u32;
+
+        self.samples.extend(decoded);
+        self.buffered_frames += frames_decoded;
+
+        Ok(frames_decoded)
+    }
+
+    /// Decodes the next sequential source frames, rewinding decoder state across loops.
+    fn decode_next(
+        &mut self,
+        payload: &[u8],
+        frame_count: u32,
+        mut wanted_frames: usize,
+    ) -> Result<Vec<i16>, IlsfError> {
+        let channels = usize::from(self.channels);
+        let mut output = Vec::with_capacity(wanted_frames * channels);
+
+        while wanted_frames > 0 {
+            if self.next_frame >= frame_count {
+                if self.looping {
+                    self.reset_decoder_stream();
+                } else {
+                    break;
+                }
+            }
+
+            let remaining_source = frame_count.saturating_sub(self.next_frame) as usize;
+            let take = wanted_frames.min(remaining_source);
+
+            if take == 0 {
+                break;
+            }
+
+            let decoded_nibbles = u64::from(self.next_frame) * u64::from(self.channels);
+            let byte_offset = decoded_nibbles.div_ceil(2) as usize;
+            let slice = payload.get(byte_offset.min(payload.len())..).unwrap_or(&[]);
+            let decoded = self.decoder.decode_frames(slice, take as u32)?;
+
+            output.extend(decoded);
+            self.next_frame = self.next_frame.saturating_add(take as u32);
+            wanted_frames -= take;
+        }
+
+        Ok(output)
+    }
+
+    /// Resets only the sequential decoder state at a loop boundary.
+    fn reset_decoder_stream(&mut self) {
+        self.decoder.reset();
+        self.next_frame = 0;
     }
 }
 

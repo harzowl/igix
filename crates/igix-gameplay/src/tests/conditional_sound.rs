@@ -174,3 +174,112 @@ fn conditional_sound_requires_all_declared_fields() {
 
     assert!(error.reason().contains("Position"), "{}", error.reason());
 }
+
+/// Builds one graph-backed playback spec for envelope tests.
+fn graph_playback_spec() -> crate::definitions::SoundPlaybackSpec {
+    crate::definitions::SoundPlaybackSpec {
+        base: crate::definitions::SoundBase {
+            sample_key: "TEST".to_owned(),
+            volume: 0.5,
+            min_distance: 0.0,
+            max_distance: 10.0,
+            offset: crate::definitions::SoundOffset {
+                x: 0.0,
+                y: 0.0,
+                z: 0.0,
+            },
+        },
+        looping: true,
+        duration_seconds: None,
+        graph: Some(crate::definitions::SoundGraphSpec {
+            gain_param: 0,
+            pitch_param: 1,
+            key_param: 2,
+            pitch_add_param: 3,
+            gain_curve: vec![0.0, 0.5, 1.0],
+            pitch_curve: vec![0.5, 1.0, 1.5],
+        }),
+        trigger: None,
+        volume_param: -1,
+        pitch_param: -1,
+        key_param: -1,
+    }
+}
+
+#[test]
+fn sound_graph_and_trigger_envelopes_are_consumed() {
+    let spec = graph_playback_spec();
+    let graph = spec.graph.as_ref().expect("graph");
+
+    assert!((graph.gain_at(0.5) - 0.5).abs() < 1.0e-6);
+    assert!((graph.pitch_at(1.0) - 1.5).abs() < 1.0e-6);
+    assert!((spec.volume_at(0.5) - 0.25).abs() < 1.0e-6);
+    assert!((spec.pitch_at(0.0) - 0.5).abs() < 1.0e-6);
+
+    let trigger = crate::definitions::SoundTriggerSpec {
+        trigger_param: 0,
+        gain_param: 1,
+        pitch_param: 2,
+        key_param: 3,
+        invert: false,
+    };
+    assert!(!trigger.fires(0.0));
+    assert!(trigger.fires(1.0));
+
+    let inverted = crate::definitions::SoundTriggerSpec {
+        invert: true,
+        ..trigger
+    };
+    assert!(inverted.fires(0.0));
+    assert!(!inverted.fires(1.0));
+
+    let simple = crate::definitions::SoundPlaybackSpec::simple_stream("_CUT01_01".to_owned());
+    assert_eq!(simple.base.sample_key, "_CUT01_01");
+    assert!(!simple.looping);
+}
+
+#[test]
+fn sound_parameters_drive_graph_envelopes_keys_and_triggers() {
+    let spec = graph_playback_spec();
+    let mut parameters = crate::sound::SoundPlaybackParameters::default();
+    parameters.set_float(0, 0.5);
+    parameters.set_float(1, 1.0);
+    parameters.set_float(2, 0.0);
+    parameters.set_float(3, 0.25);
+    parameters.set_key(2, "CUSTOM_KEY".to_owned());
+
+    assert!((spec.volume_with_parameters(&parameters) - 0.25).abs() < 1.0e-6);
+    assert!((spec.pitch_with_parameters(&parameters) - 1.75).abs() < 1.0e-6);
+    assert_eq!(spec.sample_key_with_parameters(&parameters), "CUSTOM_KEY");
+    assert!(spec.triggered_by(&parameters));
+
+    let trigger = crate::definitions::SoundPlaybackSpec {
+        base: spec.base.clone(),
+        looping: false,
+        duration_seconds: Some(1.0),
+        graph: None,
+        trigger: Some(crate::definitions::SoundTriggerSpec {
+            trigger_param: 4,
+            gain_param: 5,
+            pitch_param: 6,
+            key_param: 7,
+            invert: false,
+        }),
+        volume_param: -1,
+        pitch_param: -1,
+        key_param: -1,
+    };
+    parameters.set_float(4, 0.0);
+    assert!(!trigger.triggered_by(&parameters));
+    parameters.set_float(4, 1.0);
+    parameters.set_float(5, 0.5);
+    parameters.set_float(6, 1.5);
+    parameters.set_key(7, "TRIGGER_KEY".to_owned());
+    assert!(trigger.triggered_by(&parameters));
+    assert!((trigger.volume_with_parameters(&parameters) - 0.25).abs() < 1.0e-6);
+    assert!((trigger.pitch_with_parameters(&parameters) - 1.5).abs() < 1.0e-6);
+    assert_eq!(
+        trigger.sample_key_with_parameters(&parameters),
+        "TRIGGER_KEY"
+    );
+}
