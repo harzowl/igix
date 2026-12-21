@@ -13,6 +13,9 @@ use std::path::PathBuf;
 
 use repo_tools::config::{AgentConfig, AgentValueEnum};
 
+mod explicit;
+
+pub use explicit::ExplicitSettings;
 pub use repo_tools::config::{ConfigError, UiValue, clap};
 
 /// Smallest positive speed or sensitivity value accepted for viewer controls.
@@ -20,6 +23,9 @@ const MIN_POSITIVE_VALUE: f32 = 0.0;
 
 /// Smallest boost multiplier and wheel step factor accepted for viewer controls.
 const MIN_MULTIPLIER: f32 = 1.0;
+
+/// Largest accepted audio volume multiplier.
+const MAX_AUDIO_VOLUME: f32 = 1.0;
 
 /// Complete IGIX viewer settings.
 ///
@@ -49,6 +55,10 @@ pub struct Settings {
     /// Window presentation defaults owned by the viewer.
     #[config(section)]
     pub display: Display,
+
+    /// Audio channel defaults owned by the viewer.
+    #[config(section)]
+    pub audio: Audio,
 
     /// Diagnostic output and tracing.
     #[config(section)]
@@ -133,6 +143,12 @@ pub struct Controls {
     /// Must be finite and greater than zero.
     #[config(default = 0.0022)]
     pub mouse_sensitivity: f32,
+
+    /// Whether vertical mouse motion is inverted after profile seeding.
+    ///
+    /// Defaults to false when no profile script exists.
+    #[config(default = false)]
+    pub mouse_invert: bool,
 }
 
 /// Debug HUD defaults owned by the viewer.
@@ -166,6 +182,41 @@ pub struct Display {
     /// mode so tearing is possible.
     #[config(default = true)]
     pub vsync: bool,
+
+    /// Display gamma exponent applied to the rendered scene.
+    ///
+    /// Values above one brighten midtones and values below one darken them.
+    /// Must be finite and greater than zero.
+    #[config(default = 1.0)]
+    pub gamma: f32,
+}
+
+/// Audio channel defaults owned by the viewer.
+#[derive(Debug, Clone, PartialEq, AgentConfig)]
+pub struct Audio {
+    /// Whether speech playback is enabled.
+    #[config(default = true)]
+    pub speech_enabled: bool,
+
+    /// Speech volume multiplier in zero through one.
+    #[config(default = 1.0)]
+    pub speech_volume: f32,
+
+    /// Whether music playback is enabled before mission scripts override it.
+    #[config(default = true)]
+    pub music_enabled: bool,
+
+    /// Music volume multiplier in zero through one.
+    #[config(default = 1.0)]
+    pub music_volume: f32,
+
+    /// Whether sound effects are enabled before mission scripts override them.
+    #[config(default = true)]
+    pub fx_enabled: bool,
+
+    /// Sound-effect volume multiplier in zero through one.
+    #[config(default = 1.0)]
+    pub fx_volume: f32,
 }
 
 /// Diagnostic output and tracing.
@@ -299,6 +350,14 @@ impl Settings {
     /// non-finite, zero, negative or inverted control and window values with
     /// the dotted setting path in the error.
     pub fn validate_viewer_values(&self) -> Result<(), SettingsValueError> {
+        self.validate_control_values()?;
+        self.validate_display_values()?;
+
+        self.validate_audio_values()
+    }
+
+    /// Validates control speed, boost, wheel and sensitivity bounds.
+    fn validate_control_values(&self) -> Result<(), SettingsValueError> {
         ensure_positive("controls.move_speed", self.controls.move_speed)?;
         ensure_at_least_one("controls.boost_multiplier", self.controls.boost_multiplier)?;
         ensure_positive("controls.vertical_speed", self.controls.vertical_speed)?;
@@ -324,8 +383,11 @@ impl Settings {
         ensure_positive(
             "controls.mouse_sensitivity",
             self.controls.mouse_sensitivity,
-        )?;
+        )
+    }
 
+    /// Validates display size and gamma bounds.
+    fn validate_display_values(&self) -> Result<(), SettingsValueError> {
         if self.display.width == 0 {
             return Err(SettingsValueError::new(
                 "display.width",
@@ -340,7 +402,15 @@ impl Settings {
             ));
         }
 
-        Ok(())
+        ensure_positive("display.gamma", self.display.gamma)
+    }
+
+    /// Validates audio channel volume bounds.
+    fn validate_audio_values(&self) -> Result<(), SettingsValueError> {
+        ensure_volume("audio.speech_volume", self.audio.speech_volume)?;
+        ensure_volume("audio.music_volume", self.audio.music_volume)?;
+
+        ensure_volume("audio.fx_volume", self.audio.fx_volume)
     }
 }
 
@@ -362,6 +432,18 @@ fn ensure_at_least_one(field: &'static str, value: f32) -> Result<(), SettingsVa
         return Err(SettingsValueError::new(
             field,
             "must be finite and at least 1",
+        ));
+    }
+
+    Ok(())
+}
+
+/// Rejects a non-finite or out-of-range audio volume.
+fn ensure_volume(field: &'static str, value: f32) -> Result<(), SettingsValueError> {
+    if !value.is_finite() || !(MIN_POSITIVE_VALUE..=MAX_AUDIO_VOLUME).contains(&value) {
+        return Err(SettingsValueError::new(
+            field,
+            "must be finite and between 0 and 1",
         ));
     }
 
