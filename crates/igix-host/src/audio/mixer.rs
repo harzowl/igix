@@ -3,9 +3,9 @@
 use std::sync::Arc;
 
 use igix_formats_ilsf::IlsfSample;
-use igix_gameplay::SoundPlaybackRequest;
 use igix_gameplay::player::WorldVector;
 use igix_gameplay::systems::{distance_attenuation, lateral_pan};
+use igix_gameplay::{SoundChannel, SoundPlaybackRequest};
 
 use super::output::OUTPUT_SAMPLE_RATE;
 
@@ -114,6 +114,12 @@ impl DecodedSample {
         Self { pcm, frames }
     }
 
+    /// Borrows host-rate stereo PCM for test assertions.
+    #[cfg(test)]
+    pub(crate) fn pcm_for_test(&self) -> &[i16] {
+        &self.pcm
+    }
+
     /// Returns the number of stereo frames.
     pub(crate) fn frames(&self) -> usize {
         self.frames
@@ -147,8 +153,8 @@ pub(crate) struct HostVoice {
     /// Resolved stereo sample when loading succeeded.
     pub(crate) sample: Option<Arc<DecodedSample>>,
 
-    /// Current sample frame cursor.
-    pub(crate) cursor: usize,
+    /// Current fractional sample frame cursor.
+    pub(crate) cursor: f64,
 
     /// Maximum played frame count derived from authored duration.
     pub(crate) limit_frames: Option<usize>,
@@ -166,8 +172,14 @@ struct VoiceGain {
     /// Render-local emitter position.
     position: WorldVector,
 
+    /// Logical channel selecting speech or effect profile gain.
+    channel: SoundChannel,
+
     /// Base linear gain in 0..=1.
     volume: f32,
+
+    /// Playback pitch multiplier in 0.5..=2.0.
+    pitch: f32,
 
     /// Minimum audible distance in metres.
     min_distance: f32,
@@ -192,7 +204,7 @@ impl HostVoice {
             leaf_index: request.leaf_index,
             generation: request.generation,
             sample,
-            cursor: 0,
+            cursor: 0.0,
             limit_frames: duration_limit_frames(request),
             finished,
             gain: VoiceGain::from_request(request),
@@ -210,6 +222,7 @@ impl HostVoice {
         listener: WorldVector,
         listener_right: WorldVector,
         sfx_volume: f32,
+        speech_gain: Option<f32>,
     ) -> StereoFrame {
         if self.finished {
             return StereoFrame {
@@ -237,9 +250,11 @@ impl HostVoice {
             };
         }
 
-        if self.cursor >= total_frames {
-            if self.gain.looping && self.within_limit(self.cursor) {
-                self.cursor = 0;
+        let cursor_frame = self.cursor.floor() as usize;
+
+        if cursor_frame >= total_frames {
+            if self.gain.looping && self.within_limit(cursor_frame) {
+                self.cursor = self.cursor.rem_euclid(total_frames as f64);
             } else {
                 self.finished = true;
 
@@ -250,7 +265,7 @@ impl HostVoice {
             }
         }
 
-        if !self.within_limit(self.cursor) {
+        if !self.within_limit(self.cursor.floor() as usize) {
             self.finished = true;
 
             return StereoFrame {
@@ -259,16 +274,26 @@ impl HostVoice {
             };
         }
 
-        let sample = sample.sample(self.cursor);
+        let base = self.cursor.floor() as usize;
+        let next = if self.gain.looping {
+            (base + 1) % total_frames
+        } else {
+            (base + 1).min(total_frames - 1)
+        };
+        let fraction = (self.cursor - base as f64) as f32;
+        let first = sample.sample(base);
+        let second = sample.sample(next);
+        let left = first.left as f32 + (second.left as f32 - first.left as f32) * fraction;
+        let right = first.right as f32 + (second.right as f32 - first.right as f32) * fraction;
         let gain = self
             .gain
-            .channel_gains(listener, listener_right, sfx_volume);
+            .channel_gains(listener, listener_right, sfx_volume, speech_gain);
 
-        self.cursor += 1;
+        self.cursor += f64::from(self.gain.pitch);
 
         StereoFrame {
-            left: f32::from(sample.left) / 32768.0 * gain.left,
-            right: f32::from(sample.right) / 32768.0 * gain.right,
+            left: left / 32768.0 * gain.left,
+            right: right / 32768.0 * gain.right,
         }
     }
 
@@ -282,12 +307,14 @@ impl VoiceGain {
     /// Captures spatial, gain and looping controls from one request snapshot.
     fn from_request(request: &SoundPlaybackRequest) -> Self {
         Self {
-            position: request.position,
-            volume: request.volume,
-            min_distance: request.min_distance,
-            max_distance: request.max_distance,
-            looping: request.looping,
-            relative: request.relative_to_microphone || request.simple,
+            position: request.spatial.position,
+            channel: request.mix.channel,
+            volume: request.mix.volume,
+            pitch: request.mix.pitch.clamp(0.5, 2.0),
+            min_distance: request.spatial.min_distance,
+            max_distance: request.spatial.max_distance,
+            looping: request.spatial.looping,
+            relative: request.spatial.relative_to_microphone || request.spatial.simple,
         }
     }
 
@@ -297,8 +324,13 @@ impl VoiceGain {
         listener: WorldVector,
         listener_right: WorldVector,
         sfx_volume: f32,
+        speech_gain: Option<f32>,
     ) -> StereoGain {
-        let base = self.volume.clamp(0.0, 1.0) * sfx_volume;
+        let channel_gain = match self.channel {
+            SoundChannel::Speech => speech_gain.unwrap_or(0.0),
+            SoundChannel::Effects => sfx_volume,
+        };
+        let base = self.volume.clamp(0.0, 1.0) * channel_gain;
 
         if self.relative {
             return StereoGain {
@@ -366,14 +398,26 @@ impl MusicVoice {
     }
 }
 
+/// Per-channel linear gains applied while mixing one chunk.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct MixGains {
+    /// Sound-effect channel gain.
+    pub(crate) sfx: f32,
+
+    /// Speech channel gain, or `None` when speech is disabled.
+    pub(crate) speech: Option<f32>,
+
+    /// Mission music gain, or `None` when music is disabled.
+    pub(crate) music: Option<f32>,
+}
+
 /// Mixes all active voices and music into one stereo i16 output chunk.
 pub(crate) fn mix_chunk(
     voices: &mut [HostVoice],
     music: Option<&mut MusicVoice>,
     listener: WorldVector,
     listener_right: WorldVector,
-    sfx_volume: f32,
-    music_gain: Option<f32>,
+    gains: MixGains,
     frames: usize,
 ) -> Vec<i16> {
     let mut output = vec![0_i16; frames * 2];
@@ -384,14 +428,14 @@ pub(crate) fn mix_chunk(
         let mut right = 0.0_f32;
 
         for voice in &mut *voices {
-            let frame = voice.next_frame(listener, listener_right, sfx_volume);
+            let frame = voice.next_frame(listener, listener_right, gains.sfx, gains.speech);
 
             left += frame.left;
             right += frame.right;
         }
 
         if let Some(music) = music.as_deref_mut() {
-            let frame = music.next_frame(music_gain);
+            let frame = music.next_frame(gains.music);
 
             left += frame.left;
             right += frame.right;
@@ -404,7 +448,7 @@ pub(crate) fn mix_chunk(
     output
 }
 
-/// Reads one interpolated source sample for a channel.
+/// Reads one interpolated source sample normalized to `-1..=1` for a channel.
 fn sample_at(
     pcm: &[i16],
     first: usize,
@@ -416,17 +460,17 @@ fn sample_at(
     let left = f64::from(pcm[first * channels + channel]);
     let right = f64::from(pcm[next * channels + channel]);
 
-    left + (right - left) * fraction
+    (left + (right - left) * fraction) / 32768.0
 }
 
-/// Converts one floating-point sample to clamped signed 16-bit PCM.
+/// Converts one normalized floating-point sample to clamped signed 16-bit PCM.
 fn to_i16(value: f64) -> i16 {
     (value.clamp(-1.0, 1.0) * 32767.0).round() as i16
 }
 
 /// Converts one authored duration into host sample frames when present.
 fn duration_limit_frames(request: &SoundPlaybackRequest) -> Option<usize> {
-    let seconds = request.duration_seconds?;
+    let seconds = request.spatial.duration_seconds?;
 
     if !seconds.is_finite() || seconds < 0.0 {
         return None;
