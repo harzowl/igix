@@ -22,7 +22,7 @@ use crate::model::PlacementKind;
 
 pub(crate) use presentation::PresentationVariantGroup;
 pub(crate) use spline::{DeformedMesh, SplineSegmentSpec, WireSpec};
-pub(crate) use train::{TrainConsistPlan, TrainGeometry, TrainInstances};
+pub(crate) use train::{TrainConsistPlan, TrainGeometry, TrainInstances, TrainTravelState};
 
 /// One regular static model instance extracted from a non-primary task family.
 pub(crate) struct StaticObjectInstance {

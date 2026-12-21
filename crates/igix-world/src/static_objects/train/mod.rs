@@ -18,7 +18,7 @@ use super::{StaticObjectInstance, usable_model};
 use crate::model::{ModelMesh, PlacementKind};
 
 use place::PlacedCar;
-pub(crate) use plan::TrainConsistPlan;
+pub(crate) use plan::{TrainConsistPlan, TrainTravelState};
 use rail::RailPath;
 
 /// Coupling distance and model-origin pivot fraction measured from `MVTX` anchors.

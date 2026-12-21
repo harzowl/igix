@@ -131,15 +131,13 @@ fn train_record(raw_task_index: usize, track_position: f32) -> TrainRecord {
     }
 }
 
-#[test]
-fn consist_plan_advances_with_throttle_and_updates_couplers() {
+/// Builds a straight rail path and consist plan for every supplied car record.
+fn straight_plan(cars: &[TrainRecord]) -> TrainConsistPlan {
     let spline = spline();
     let first = waypoint(0.0, 0.0, 0.0);
     let second = waypoint(409_600.0, 0.0, 0.0);
     let path = RailPath::build(&spline, &[&first, &second]).expect("rail path");
-    let lead = train_record(1, 50_000.0);
-    let cars = [lead.clone(), train_record(2, 0.0)];
-    let steps = vec![-8_192.0, -8_192.0];
+    let steps = vec![-8_192.0; cars.len()];
     let geometry = TrainGeometry {
         coupling_length: 8_192.0,
         pivot_fraction: 0.5,
@@ -149,11 +147,34 @@ fn consist_plan_advances_with_throttle_and_updates_couplers() {
         y: 0.0,
         z: 0.0,
     };
-    let plan = TrainConsistPlan::new(&lead, &cars, path, steps, vec![geometry, geometry], origin);
-    let start = plan.sample(0.0);
-    let later = plan.sample(2.0);
 
-    assert!(plan.track_position_at(2.0) > plan.track_position_at(0.0));
+    TrainConsistPlan::new(
+        &cars[0],
+        cars,
+        path,
+        steps,
+        vec![geometry; cars.len()],
+        origin,
+    )
+}
+
+#[test]
+fn consist_plan_advances_with_throttle_and_updates_couplers() {
+    let cars = [train_record(1, 50_000.0), train_record(2, 0.0)];
+    let plan = straight_plan(&cars);
+    let mut state = plan.initial_travel_state();
+    let start = plan.sample_state(&state);
+
+    plan.step_travel(&mut state, true, Some(0.5));
+
+    let position_before_ticks = state.track_position;
+
+    plan.step_travel(&mut state, true, Some(0.5));
+    plan.step_travel(&mut state, true, Some(0.5));
+
+    let later = plan.sample_state(&state);
+
+    assert!(state.track_position > position_before_ticks);
     assert_eq!((start.len(), later.len()), (2, 2));
     assert_ne!(
         start[0].transform.translation,
@@ -196,4 +217,30 @@ fn train_geometry_measures_couplers_and_pivot_from_magic_vertices() {
 
     assert!((geometry.coupling_length - 20_480.0).abs() < 1.0e-6);
     assert!((geometry.pivot_fraction - 0.4).abs() < 1.0e-6);
+}
+
+#[test]
+fn consist_runtime_waits_for_dispatch_and_interpolates_between_ticks() {
+    let lead = train_record(1, 50_000.0);
+    let expected_start = lead.parameters.track_position;
+    let cars = [lead];
+    let plan = straight_plan(&cars);
+    let mut state = plan.initial_travel_state();
+
+    plan.step_travel(&mut state, true, Some(0.5));
+    assert_eq!(state.track_position, expected_start);
+
+    plan.step_travel(&mut state, true, Some(0.5));
+
+    let previous = state.previous_track_position;
+    let current = state.track_position;
+
+    assert!(current > previous);
+
+    let midpoint = plan.sample_state_interpolated(&state, 0.5);
+    let start = plan.sample_state_interpolated(&state, 0.0);
+    let end = plan.sample_state_interpolated(&state, 1.0);
+    let expected_x = (start[0].transform.translation.x + end[0].transform.translation.x) * 0.5;
+
+    assert!((midpoint[0].transform.translation.x - expected_x).abs() < 1.0e-3);
 }

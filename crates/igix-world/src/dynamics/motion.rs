@@ -4,13 +4,7 @@ use igix_mission::{StaticModelKind, StaticModelMotion, TurretMotion, VehicleMoti
 
 use crate::geometry::SceneTransform;
 
-use super::{
-    DynamicPlacement, ForwardAxes, PlacementBehavior, RotatingBehavior, TurretBehavior,
-    VehicleBehavior,
-};
-
-/// Metres per second of forward travel per unit of authored vehicle thrust.
-pub(super) const VEHICLE_SPEED_PER_THRUST: f32 = 2.0;
+use super::{DynamicPlacement, ForwardAxes, PlacementBehavior, RotatingBehavior, TurretBehavior};
 
 /// Appends motion for one non-character static model record.
 pub(super) fn append_static_motion(
@@ -30,7 +24,7 @@ pub(super) fn append_static_motion(
                 raw_task_index,
                 placement_kind,
                 initial,
-                *motion,
+                motion.clone(),
             );
         }
         StaticModelMotion::Rotating { motion } => {
@@ -92,32 +86,21 @@ fn append_rotating(
     });
 }
 
-/// Appends forward-driven vehicle motion for nonzero thrust.
+/// Appends one vehicle placement marker simulated by the fixed 30 Hz runtime.
 fn append_vehicle(
     dynamic: &mut Vec<DynamicPlacement>,
     placement_index: usize,
     raw_task_index: usize,
     placement_kind: crate::model::PlacementKind,
     initial: SceneTransform,
-    vehicle: VehicleMotion,
+    _vehicle: VehicleMotion,
 ) {
-    let speed = vehicle.original_thrust * VEHICLE_SPEED_PER_THRUST;
-    let Some(axes) = ForwardAxes::from_transform(initial) else {
-        return;
-    };
-
     dynamic.push(DynamicPlacement {
         placement_index,
         raw_task_index,
         kind: placement_kind,
         initial,
-        behavior: PlacementBehavior::Vehicle {
-            behavior: VehicleBehavior {
-                forward_x: axes.x,
-                forward_z: axes.z,
-                speed,
-            },
-        },
+        behavior: PlacementBehavior::Vehicle,
     });
 }
 

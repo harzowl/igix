@@ -1,4 +1,4 @@
-//! Runtime train consist data and closed-form rail travel sampling.
+//! Runtime train consist data and fixed-step rail travel sampling.
 
 use igix_core::{EnginePosition, RawPosition};
 use igix_mission::TrainRecord;
@@ -7,9 +7,6 @@ use crate::geometry::{SceneRotation, SceneTransform, rebase_engine};
 
 use super::rail::RailPath;
 use super::{TrainGeometry, place::PlacedCar};
-
-/// Game simulation ticks per second used to integrate train throttle.
-const GAME_TICKS_PER_SECOND: f32 = 100.0;
 
 /// Authored lateral and vertical displacement applied to one rail car.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -58,6 +55,25 @@ pub(crate) struct TrainConsistPlan {
     origin_engine: EnginePosition,
 }
 
+/// Mutable per-consist travel state integrated on the 30 Hz simulation tick.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct TrainTravelState {
+    /// Current scalar distance along the railroad polylines.
+    pub(crate) track_position: f32,
+
+    /// Previous tick scalar distance used for render interpolation.
+    pub(crate) previous_track_position: f32,
+
+    /// Current throttle fraction.
+    pub(crate) throttle: f32,
+
+    /// Authored target throttle held across sentinel keyframes.
+    pub(crate) target_throttle: f32,
+
+    /// Last observed AnimTask running state.
+    pub(crate) was_running: bool,
+}
+
 /// One sampled train car transform at a runtime time.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct TrainCarSample {
@@ -104,44 +120,84 @@ impl TrainConsistPlan {
         &self.raw_task_indices
     }
 
-    /// Computes the lead's scalar track position at a runtime time.
-    pub(crate) fn track_position_at(&self, time_seconds: f32) -> f32 {
-        if !time_seconds.is_finite() || time_seconds <= 0.0 {
-            return self.track_position;
-        }
+    /// Creates initial train travel state from the authored lead placement.
+    pub(crate) fn initial_travel_state(&self) -> TrainTravelState {
+        let throttle = self.original_thrust.clamp(0.0, 1.0);
 
-        let distance_units =
-            self.max_speed * GAME_TICKS_PER_SECOND * self.throttle_area(time_seconds);
-        let signed = if self.flip_direction {
-            -distance_units
-        } else {
-            distance_units
-        };
-
-        self.track_position + signed
-    }
-
-    /// Integrates throttle over elapsed time with linear thrust ramping to one.
-    fn throttle_area(&self, time_seconds: f32) -> f32 {
-        let initial = self.original_thrust.clamp(0.0, 1.0);
-        let slope = self.thrust_step * GAME_TICKS_PER_SECOND;
-
-        if slope <= 0.0 || initial >= 1.0 {
-            return initial * time_seconds;
-        }
-
-        let full_time = (1.0 - initial) / slope;
-
-        if time_seconds <= full_time {
-            initial * time_seconds + 0.5 * slope * time_seconds * time_seconds
-        } else {
-            initial * full_time + 0.5 * slope * full_time * full_time + (time_seconds - full_time)
+        TrainTravelState {
+            track_position: self.track_position,
+            previous_track_position: self.track_position,
+            throttle,
+            target_throttle: throttle,
+            was_running: false,
         }
     }
 
-    /// Samples every car transform at a runtime time.
-    pub(crate) fn sample(&self, time_seconds: f32) -> Vec<TrainCarSample> {
-        let track_position = self.track_position_at(time_seconds);
+    /// Advances one fixed 30 Hz train simulation tick from one AnimTask thrust target.
+    pub(crate) fn step_travel(
+        &self,
+        state: &mut TrainTravelState,
+        running: bool,
+        target: Option<f32>,
+    ) {
+        if !running {
+            state.was_running = false;
+            state.previous_track_position = state.track_position;
+
+            return;
+        }
+
+        if !state.was_running {
+            state.track_position = self.track_position;
+            state.previous_track_position = self.track_position;
+            state.throttle = self.original_thrust.clamp(0.0, 1.0);
+            state.target_throttle = state.throttle;
+            state.was_running = true;
+
+            return;
+        }
+
+        state.previous_track_position = state.track_position;
+
+        if let Some(target) = target {
+            state.target_throttle = target.clamp(0.0, 1.0);
+        }
+
+        if state.throttle < state.target_throttle {
+            state.throttle = (state.throttle + self.thrust_step).min(state.target_throttle);
+        } else if state.throttle > state.target_throttle {
+            state.throttle = (state.throttle - self.thrust_step).max(state.target_throttle);
+        }
+
+        let speed_raw_per_tick = self.max_speed * state.throttle * 37.925_926_f32;
+
+        if self.flip_direction {
+            state.track_position -= speed_raw_per_tick;
+        } else {
+            state.track_position += speed_raw_per_tick;
+        }
+    }
+
+    /// Samples every car transform at one mutable travel state.
+    pub(crate) fn sample_state(&self, state: &TrainTravelState) -> Vec<TrainCarSample> {
+        self.sample_state_interpolated(state, 1.0)
+    }
+
+    /// Samples every car transform interpolated between the last two fixed ticks.
+    pub(crate) fn sample_state_interpolated(
+        &self,
+        state: &TrainTravelState,
+        alpha: f32,
+    ) -> Vec<TrainCarSample> {
+        let alpha = alpha.clamp(0.0, 1.0);
+        let track_position = state.previous_track_position
+            + (state.track_position - state.previous_track_position) * alpha;
+
+        self.sample_at_track_position(track_position)
+    }
+
+    /// Samples every car transform at one scalar track position.
+    fn sample_at_track_position(&self, track_position: f32) -> Vec<TrainCarSample> {
         let Some(couplers) = self.path.walk_couplers(track_position, &self.steps) else {
             return Vec::new();
         };
