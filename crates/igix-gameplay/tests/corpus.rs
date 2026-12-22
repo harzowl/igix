@@ -6,7 +6,7 @@ use igix_assets::DataRoot;
 use igix_core::MissionPath;
 use igix_gameplay::definitions::GameplayDefinitions;
 use igix_gameplay::flow::MissionFlowRuntime;
-use igix_gameplay::mission::{GameplayTaskFamily, MissionGameplayData};
+use igix_gameplay::mission::{GameplayFieldValue, GameplayTaskFamily, MissionGameplayData};
 use igix_gameplay::player::{CollisionWorld, PlayerInput, WorldVector};
 use igix_gameplay::systems::AiScriptEventType;
 use igix_gameplay::{ActivePlayerProfile, GameplaySession};
@@ -301,10 +301,28 @@ fn every_shipped_qvm_script_resolves_native_calls() {
     assert!(paths.len() > 900);
 }
 
+/// Reads the authored hack duration of `Terminal_501` as 30 Hz ticks.
+fn level1_terminal_hack_steps(level1: &igix_mission::MissionData) -> usize {
+    let projected = MissionGameplayData::project(level1).expect("level1 projection");
+    let hack_seconds = projected
+        .tasks
+        .iter()
+        .find(|task| task.type_name == "Terminal" && task.header.task_id == 501)
+        .and_then(|task| task.field("Hack Time (s)"))
+        .and_then(|field| match field.value {
+            GameplayFieldValue::Float { value } => Some(value),
+            _ => None,
+        })
+        .expect("Terminal_501 Hack Time (s)");
+
+    (hack_seconds * 30.0).round() as usize
+}
+
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn retail_missions_update_object_task_state() {
     let level1 = support::corpus_mission("location0/level1");
+    let expected_steps = level1_terminal_hack_steps(&level1);
     let mut runtime = MissionFlowRuntime::load(&level1).expect("level1 flow");
 
     assert!(!script_flag(&runtime, "Switch_94.isOn"));
@@ -312,11 +330,21 @@ fn retail_missions_update_object_task_state() {
     assert!(script_flag(&runtime, "Switch_94.isOn"));
     assert!(script_flag(&runtime, "Terminal_501.isOn"));
     assert!(script_flag(&runtime, "SCameraControl_90.isOn"));
-
     runtime
         .apply_interaction(501, "use")
         .expect("hack terminal 501");
-    assert!(script_flag(&runtime, "Terminal_501.isHacked"));
+    assert!(!script_flag(&runtime, "Terminal_501.isHacked"));
+
+    let mut steps = 0usize;
+
+    while !script_flag(&runtime, "Terminal_501.isHacked") {
+        runtime.step().expect("hack duration step");
+        steps += 1;
+        assert!(steps < 1000, "terminal hack never completed");
+    }
+
+    assert_eq!(steps, expected_steps);
+    assert!(script_flag(&runtime, "Terminal_501.isHackedThisTick"));
     runtime.step().expect("level1 timer step");
     assert!(script_flag(&runtime, "LevelTimer_95.isRun"));
 
