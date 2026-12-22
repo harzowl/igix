@@ -6,28 +6,47 @@ use crate::definitions::{
 };
 use crate::player::{CollisionTriangle, CollisionWorld, WorldVector};
 use crate::systems::{
-    EffectDescriptor, EffectRuntime, EffectSprite, ExplosionBurst, ExplosionConfig, HitOutcome,
-    SmokeConfig, SmokeFadeMode,
+    ActorTarget, Combatant, EffectDescriptor, EffectRuntime, EffectSprite, ExplosionBurst,
+    ExplosionConfig, HitOutcome, SmokeConfig, SmokeFadeMode,
 };
 
 use super::systems::sample_weapon;
 
 mod extra;
 
+/// Fires one synthetic hitscan ray through the shared builder config.
+fn ray_outcome(
+    origin: WorldVector,
+    direction: WorldVector,
+    weapon: &crate::definitions::WeaponDefinition,
+    targets: &[ActorTarget],
+    world: &CollisionWorld,
+    materials: &[MaterialDefinition],
+) -> HitOutcome {
+    HitOutcome::builder()
+        .origin(origin)
+        .direction(direction)
+        .range(10.0)
+        .weapon(weapon)
+        .targets(targets)
+        .world(world)
+        .materials(materials)
+        .build()
+}
+
 fn hitscan_outcome(
     world: &CollisionWorld,
     weapon: &crate::definitions::WeaponDefinition,
     materials: &[MaterialDefinition],
 ) -> HitOutcome {
-    HitOutcome::builder()
-        .origin(WorldVector::new(0.0, 1.0, 0.0))
-        .direction(WorldVector::new(0.0, 0.0, -1.0))
-        .range(10.0)
-        .weapon(weapon)
-        .targets(&[])
-        .world(world)
-        .materials(materials)
-        .build()
+    ray_outcome(
+        WorldVector::new(0.0, 1.0, 0.0),
+        WorldVector::new(0.0, 0.0, -1.0),
+        weapon,
+        &[],
+        world,
+        materials,
+    )
 }
 
 fn sample_smoke_config(count: usize) -> SmokeConfig {
@@ -132,6 +151,36 @@ fn spawn_wood_impact(effects: &mut EffectRuntime) {
         &impact,
         false,
     );
+}
+
+#[test]
+fn hitscan_ray_damage_does_not_multiply_bullets_per_round() {
+    let mut weapon = sample_weapon();
+
+    weapon.ballistics.bullets_per_round = 3;
+
+    let target = ActorTarget {
+        combatant: Combatant {
+            id: 7,
+            team: 2,
+            health: 1.0,
+            max_health: 1.0,
+            dead: false,
+        },
+        center: WorldVector::new(0.0, 1.0, -2.0),
+        radius: 0.6,
+    };
+    let outcome = ray_outcome(
+        WorldVector::new(0.0, 1.0, 0.0),
+        WorldVector::new(0.0, 0.0, -1.0),
+        &weapon,
+        &[target],
+        &CollisionWorld::default(),
+        &[],
+    );
+
+    assert_eq!(outcome.target, Some(7));
+    assert!((outcome.damage - weapon.identity.damage_factor).abs() < 1.0e-6);
 }
 
 #[test]
