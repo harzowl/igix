@@ -419,6 +419,84 @@ fn forward_speed_uses_loaded_retail_player_scales() {
 }
 
 #[test]
+fn view_model_aim_offsets_use_loaded_lateral_distance_and_tick_count() {
+    let mut player = player_at(WorldVector::ZERO, 0.0);
+    let strafe = PlayerInput {
+        right: true,
+        ..PlayerInput::default()
+    };
+
+    for _ in 0..7 {
+        step_player(&mut player, &strafe);
+    }
+
+    let pose = player.camera_pose(&CollisionWorld::default());
+
+    assert!((pose.view_model_offset.lateral_metres - 0.85).abs() < 1.0e-6);
+    assert!(pose.view_model_offset.vertical_metres.abs() < 1.0e-6);
+
+    for _ in 0..7 {
+        step_player(&mut player, &PlayerInput::default());
+    }
+
+    let pose = player.camera_pose(&CollisionWorld::default());
+
+    assert!(pose.view_model_offset.lateral_metres.abs() < 1.0e-6);
+}
+
+#[test]
+fn view_model_aim_offsets_use_loaded_vertical_distance_and_tick_count() {
+    let mut player = player_at(WorldVector::ZERO, 0.0);
+    let crouch_forward = PlayerInput {
+        forward: true,
+        crouch: true,
+        ..PlayerInput::default()
+    };
+
+    for _ in 0..7 {
+        step_player(&mut player, &crouch_forward);
+    }
+
+    let pose = player.camera_pose(&CollisionWorld::default());
+
+    assert!((pose.view_model_offset.vertical_metres - 0.85).abs() < 1.0e-6);
+
+    let crouch_only = PlayerInput {
+        crouch: true,
+        ..PlayerInput::default()
+    };
+
+    for _ in 0..7 {
+        step_player(&mut player, &crouch_only);
+    }
+
+    let pose = player.camera_pose(&CollisionWorld::default());
+
+    assert!(pose.view_model_offset.vertical_metres.abs() < 1.0e-6);
+}
+
+#[test]
+fn fence_shock_uses_loaded_scale_and_recovered_cooldown() {
+    let mut player = player_at(WorldVector::ZERO, 0.0);
+
+    player.set_max_health(2.0);
+    assert!(player.apply_fence_shock(0.5));
+    assert!((player.health() - 1.5).abs() < 1.0e-6);
+    assert!(!player.apply_fence_shock(0.5));
+    assert!((player.health() - 1.5).abs() < 1.0e-6);
+
+    for _ in 0..44 {
+        step_player(&mut player, &PlayerInput::default());
+    }
+
+    assert!(!player.apply_fence_shock(0.5));
+
+    step_player(&mut player, &PlayerInput::default());
+    assert!(player.apply_fence_shock(0.5));
+    assert!((player.health() - 1.0).abs() < 1.0e-6);
+}
+
+#[test]
 fn heal_fraction_restores_clamped_health() {
     let mut player = player_at(WorldVector::ZERO, 0.0);
 

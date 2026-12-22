@@ -6,7 +6,7 @@ use igix_assets::DataRoot;
 use igix_core::MissionPath;
 use igix_gameplay::GameplaySession;
 use igix_gameplay::flow::MissionFlowRuntime;
-use igix_gameplay::player::WorldVector;
+use igix_gameplay::player::{FenceHazard, WorldVector};
 use igix_mission::MissionData;
 use igix_task::Scalar;
 
@@ -57,13 +57,38 @@ pub(crate) fn session_at(
     spawn_position: WorldVector,
     spawn_yaw: f64,
 ) -> GameplaySession {
-    GameplaySession::builder()
+    let mut session = GameplaySession::builder()
         .spawn_yaw(spawn_yaw)
         .spawn_position(spawn_position)
         .mission_path(mission_path)
         .root(root)
         .build()
-        .expect("level session")
+        .expect("level session");
+
+    install_remote_fence_hazards(&mut session);
+
+    session
+}
+
+/// Installs far-away fence shock geometry for corpus sessions without world models.
+fn install_remote_fence_hazards(session: &mut GameplaySession) {
+    let hazards = session
+        .mission()
+        .static_state
+        .fences
+        .iter()
+        .map(|fence| FenceHazard {
+            origin: WorldVector::new(1_000_000.0, 0.0, 0.0),
+            up_axis: WorldVector::new(0.0, 1.0, 0.0),
+            lateral_axis: WorldVector::new(0.0, 0.0, 1.0),
+            length_axis: WorldVector::new(1.0, 0.0, 0.0),
+            length_max_metres: 1.0,
+            length_min_metres: -1.0,
+            raw_task_index: fence.header.raw_task_index,
+        })
+        .collect();
+
+    session.set_fence_hazards(hazards);
 }
 
 /// Opens one retail corpus level gameplay session at a custom spawn point.

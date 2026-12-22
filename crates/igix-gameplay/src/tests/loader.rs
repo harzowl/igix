@@ -14,7 +14,12 @@ fn flat_call(name: &'static str, args: Vec<FixtureArg>) -> ScriptCall {
 }
 
 fn player_fixture_script() -> Vec<u8> {
-    let general = flat_call("DefineHumanPlayerGeneral", player_general_args());
+    player_fixture_script_with_general(player_general_args())
+}
+
+/// Builds the synthetic player definition script with supplied general tuning.
+pub(super) fn player_fixture_script_with_general(general_args: Vec<FixtureArg>) -> Vec<u8> {
+    let general = flat_call("DefineHumanPlayerGeneral", general_args);
     let cycle = flat_call(
         "DefineHumanPlayerWeaponCycle",
         vec![symbol("WEAPON_ID_GLOCK")],
