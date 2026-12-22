@@ -196,6 +196,19 @@ impl TrainConsistPlan {
         self.sample_at_track_position(track_position)
     }
 
+    /// Samples every car transform one fixed tick behind the interpolated render clock.
+    pub(crate) fn sample_state_lagged(
+        &self,
+        state: &TrainTravelState,
+        alpha: f32,
+    ) -> Vec<TrainCarSample> {
+        let alpha = alpha.clamp(0.0, 1.0);
+        let step = state.track_position - state.previous_track_position;
+        let track_position = state.previous_track_position + step * (alpha - 1.0);
+
+        self.sample_at_track_position(track_position)
+    }
+
     /// Samples every car transform at one scalar track position.
     fn sample_at_track_position(&self, track_position: f32) -> Vec<TrainCarSample> {
         let Some(couplers) = self.path.walk_couplers(track_position, &self.steps) else {
