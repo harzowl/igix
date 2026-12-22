@@ -65,7 +65,8 @@ impl GameplaySession {
         let flashbang = self
             .session_definitions
             .definitions
-            .grenade_is_flashbang(weapon);
+            .grenade_explosion_mode(weapon)?
+            == crate::definitions::physics::GrenadeExplosionMode::Flashbang;
 
         self.state
             .dynamic_state

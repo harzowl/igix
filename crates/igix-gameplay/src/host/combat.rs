@@ -135,16 +135,27 @@ impl GameplayDefinitions {
         Ok(resolved)
     }
 
-    /// Reports whether one grenade-family weapon selects the flashbang payload mode.
-    pub(super) fn grenade_is_flashbang(&self, weapon: &WeaponDefinition) -> bool {
-        grenade_physics_object(self, weapon).is_some_and(|physics| {
-            physics.spec.payload.iter().any(|value| {
-                matches!(
-                    value,
-                    DataValue::Symbol { name }
-                        if name.eq_ignore_ascii_case("GRENADE_EXPLOSIONTYPE_FLASHBANG")
-                )
-            })
+    /// Resolves the authored grenade detonation mode for one weapon.
+    pub(super) fn grenade_explosion_mode(
+        &self,
+        weapon: &WeaponDefinition,
+    ) -> Result<crate::definitions::physics::GrenadeExplosionMode, GameplayError> {
+        let physics =
+            grenade_physics_object(self, weapon).ok_or_else(|| missing_grenade_physics(weapon))?;
+        let payload = physics.effect_payload();
+
+        payload.grenade_explosion_mode().ok_or_else(|| {
+            let reason = match payload.explosion_mode.as_deref() {
+                Some(mode) => format!("unsupported grenade explosion mode '{mode}'"),
+                None => "grenade physics definition is missing an authored explosion mode payload"
+                    .to_owned(),
+            };
+
+            GameplayError::without_offset(
+                GameplayErrorKind::InvalidValue,
+                weapon.identity.script_constant.as_str(),
+                reason,
+            )
         })
     }
 }

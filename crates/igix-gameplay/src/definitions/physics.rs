@@ -37,6 +37,50 @@ pub struct PhysicsBone {
     pub z: f32,
 }
 
+/// Authored missile smoke-trail mode from the physics effect payload.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MissileSmokeMode {
+    /// Draw no trail smoke.
+    None,
+
+    /// Draw the normal continuous trail smoke.
+    Normal,
+}
+
+impl MissileSmokeMode {
+    /// Converts one authored `MISSILE_SMOKE_*` symbol.
+    #[must_use]
+    pub fn from_symbol(symbol: &str) -> Option<Self> {
+        match symbol {
+            "MISSILE_SMOKE_NONE" => Some(Self::None),
+            "MISSILE_SMOKE_NORMAL" => Some(Self::Normal),
+            _ => None,
+        }
+    }
+}
+
+/// Authored grenade detonation mode from the physics effect payload.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GrenadeExplosionMode {
+    /// Standard blast explosion.
+    Normal,
+
+    /// Flashbang effect variant.
+    Flashbang,
+}
+
+impl GrenadeExplosionMode {
+    /// Converts one authored `GRENADE_EXPLOSIONTYPE_*` symbol.
+    #[must_use]
+    pub fn from_symbol(symbol: &str) -> Option<Self> {
+        match symbol {
+            "GRENADE_EXPLOSIONTYPE_NORMAL" => Some(Self::Normal),
+            "GRENADE_EXPLOSIONTYPE_FLASHBANG" => Some(Self::Flashbang),
+            _ => None,
+        }
+    }
+}
+
 /// Named effect and steering payload entries carried by a physics definition.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct PhysicsEffectPayload {
@@ -54,6 +98,24 @@ pub struct PhysicsEffectPayload {
 
     /// Authored trailing effect sound sample/definition name.
     pub sound_name: Option<String>,
+}
+
+impl PhysicsEffectPayload {
+    /// Returns the validated authored missile smoke-trail mode.
+    #[must_use]
+    pub fn missile_smoke_mode(&self) -> Option<MissileSmokeMode> {
+        self.smoke_mode
+            .as_deref()
+            .and_then(MissileSmokeMode::from_symbol)
+    }
+
+    /// Returns the validated authored grenade explosion mode.
+    #[must_use]
+    pub fn grenade_explosion_mode(&self) -> Option<GrenadeExplosionMode> {
+        self.explosion_mode
+            .as_deref()
+            .and_then(GrenadeExplosionMode::from_symbol)
+    }
 }
 
 /// Authored physics object identity, tuning values and bone payload.

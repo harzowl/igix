@@ -54,8 +54,8 @@ struct MissileProfile {
     /// Authored physics-payload sound name.
     sound_name: String,
 
-    /// Authored physics-payload smoke sprite selection.
-    smoke_sprite: EffectSprite,
+    /// Optional authored physics-payload smoke sprite selection.
+    smoke_sprite: Option<EffectSprite>,
 
     /// Parsed physics effect payload for diagnostics/tests.
     effect_payload: PhysicsEffectPayload,
@@ -281,9 +281,12 @@ impl GameplaySession {
                 }
 
                 if !smoke_spawned {
-                    self.session_effects
-                        .effects
-                        .spawn_trail_puff(missile.position, missile.profile.smoke_sprite);
+                    if let Some(sprite) = missile.profile.smoke_sprite {
+                        self.session_effects
+                            .effects
+                            .spawn_trail_puff(missile.position, sprite);
+                    }
+
                     smoke_spawned = true;
                 }
 
