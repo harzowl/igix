@@ -147,3 +147,30 @@ fn overlay_font_size_fits_reference_configured_font_box() {
     assert_eq!(overlay_font_size_for_bytes(arimo), Some(16.0));
     assert_eq!(overlay_font_size_for_bytes(&[]), None);
 }
+
+#[test]
+fn handicam_battery_blinks_on_retail_task_clock_and_resets_per_keyframe() {
+    let colour = CutsceneFilterColor {
+        red: 0.0,
+        green: 0.0,
+        blue: 0.0,
+    };
+    let mut animation = crate::cutscene_filter::CutsceneFilterAnimation::default();
+    let mut at = |playback_seconds: f64, keyframe: usize| {
+        let mut pose = pose(CutsceneFilterMode::Handicam, colour, 0.0, 1);
+        pose.playback_seconds = playback_seconds;
+        pose.camera_keyframe_index = keyframe;
+        animation.advance_for_pose(&pose, (playback_seconds * 30.0).floor() as u64);
+
+        animation.handicam_battery_visible()
+    };
+
+    assert!(!at(0.0, 19));
+    assert!(!at(0.7, 19));
+    assert!(at(0.8, 19));
+    assert!(at(1.5, 19));
+    assert!(!at(1.6, 19));
+    assert!(!at(2.0, 19));
+    assert!(!at(2.3, 20));
+    assert!(at(3.1, 20));
+}

@@ -1,22 +1,15 @@
 //! Font metrics and reference layout box sizing for cutscene overlay labels.
 
-use bevy::prelude::Val2;
-
 use crate::cutscene_filter::handicam_timecode;
 
 /// Embedded Arimo font bytes used to derive cutscene overlay layout metrics.
 const ARIMO_FONT_BYTES: &[u8] = include_bytes!("runtime/fonts/arimo.ttf");
 
 /// Reference handicam font width in logical pixels from engine configuration.
-const HANDICAM_FONT_WIDTH_PX: f32 = 117.0;
+pub(crate) const HANDICAM_FONT_WIDTH_PX: f32 = 117.0;
 
 /// Reference handicam font height in logical pixels from engine configuration.
-const HANDICAM_FONT_HEIGHT_PX: f32 = 20.0;
-
-/// Returns the reference top-left translation that fits the handicam text box inside its corner anchor.
-pub(crate) fn handicam_text_translation() -> Val2 {
-    Val2::px(-HANDICAM_FONT_WIDTH_PX, -HANDICAM_FONT_HEIGHT_PX)
-}
+pub(crate) const HANDICAM_FONT_HEIGHT_PX: f32 = 20.0;
 
 /// Computes the largest integer overlay font size whose embedded font metrics fit the reference font box.
 ///

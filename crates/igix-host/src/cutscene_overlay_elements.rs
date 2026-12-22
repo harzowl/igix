@@ -1,10 +1,11 @@
 //! Cutscene overlay label bundle and per-frame query shapes.
 
 use bevy::ecs::query::QueryData;
-use bevy::prelude::{Bundle, Node, Text, TextColor, TextFont, Visibility};
+use bevy::prelude::{Bundle, ImageNode, Node, Text, TextColor, TextFont, UiTransform, Visibility};
+
 use bevy::text::{FontSize, FontSource};
 
-use crate::cutscene_overlay::{CutsceneOverlayPart, filter_label_color};
+use crate::cutscene_overlay::{CutsceneBitmapLabel, CutsceneOverlayPart, filter_label_color};
 
 /// Grey text components shared by the cutscene handicam and band labels.
 #[derive(Bundle)]
@@ -44,13 +45,27 @@ pub(crate) struct OverlayPartQuery {
     pub(crate) visibility: &'static mut Visibility,
 }
 
-/// Mutable text and visibility components of the band-filter label entity.
+/// Mutable text component of the fallback band-filter label entity.
 #[derive(QueryData)]
 #[query_data(mutable)]
 pub(crate) struct BandLabelQuery {
     /// Label caption replaced with the active camera mode text.
     pub(crate) text: &'static mut Text,
+}
 
-    /// Visibility toggled from the band-filter activation rule.
-    pub(crate) visibility: &'static mut Visibility,
+/// Mutable components of one bitmap-font cutscene overlay label entity.
+#[derive(QueryData)]
+#[query_data(mutable)]
+pub(crate) struct BitmapLabelQuery {
+    /// Cached label kind, base offset and last rendered string.
+    pub(crate) label: &'static mut CutsceneBitmapLabel,
+
+    /// Image node holding the rasterized text atlas image.
+    pub(crate) image_node: &'static mut ImageNode,
+
+    /// Layout node sized to the rendered text image.
+    pub(crate) node: &'static mut Node,
+
+    /// Translation placing the rendered image relative to its anchor.
+    pub(crate) transform: &'static mut UiTransform,
 }
