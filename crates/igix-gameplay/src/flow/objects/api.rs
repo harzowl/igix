@@ -9,7 +9,7 @@ use crate::player::WorldVector;
 use super::super::runtime::MissionFlowRuntime;
 use super::super::types::{
     AreaHuman, ElevatorPose, MissionObjectEvent, ObjectModelSelection, ObjectVisibility,
-    ScameraPose, ScriptedObjectPose,
+    ScameraPose, ScriptedObjectPose, TbaActivation,
 };
 use super::state::ObjectBehavior;
 
@@ -236,6 +236,31 @@ impl MissionFlowRuntime {
             .map(|task| crate::flow::types::RotatingObjectClock {
                 raw_task_index: task.task_state.raw_task_index,
                 active_seconds: task.object.audio.rotation_seconds as f32,
+            })
+            .collect()
+    }
+
+    /// Returns loaded TBA activation animation, icon and placement fields.
+    #[must_use]
+    pub fn tba_activations(&self) -> Vec<TbaActivation> {
+        self.execution
+            .tasks
+            .iter()
+            .filter_map(|task| {
+                if !matches!(
+                    task.task_state.task_type,
+                    Some(TaskType::GenericTba | TaskType::PlaceExplosiveTba)
+                ) {
+                    return None;
+                }
+
+                Some(TbaActivation {
+                    task_id: task.task_state.task_id,
+                    activate_animation_id: task.object.object_tba.activate_animation_id,
+                    status_icon: task.object.object_tba.status_icon.clone(),
+                    activate_radius_metres: task.object.object_tba.activate_radius_metres,
+                    task_id_to_place: task.object.object_tba.task_id_to_place,
+                })
             })
             .collect()
     }

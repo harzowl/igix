@@ -25,5 +25,5 @@ pub use types::{
     CutsceneFilterMode, ElevatorPose, ExplosionSpec, FlowHudState, FlowObjective,
     FlowStatusMessage, FlowTimer, MissionEffectEvent, MissionFlowOutcome, MissionFlowStep,
     MissionFlowTransition, MissionObjectEvent, ObjectModelSelection, ObjectVisibility,
-    RotatingObjectClock, ScameraPose, ScriptedObjectPose, WeatherState,
+    RotatingObjectClock, ScameraPose, ScriptedObjectPose, TbaActivation, WeatherState,
 };

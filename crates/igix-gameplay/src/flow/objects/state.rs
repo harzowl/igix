@@ -61,6 +61,18 @@ pub(in crate::flow) struct ObjectTba {
 
     /// Remaining 30 Hz ticks of an active authored activation.
     pub(in crate::flow) activation_remaining_ticks: Option<f64>,
+
+    /// Authored player interaction animation identifier.
+    pub(in crate::flow) activate_animation_id: i32,
+
+    /// Authored status-screen icon sprite token.
+    pub(in crate::flow) status_icon: String,
+
+    /// Authored placement activation radius in metres for `PlaceExplosiveTBA`.
+    pub(in crate::flow) activate_radius_metres: Option<f32>,
+
+    /// Authored `EditRigidObj` target task id for `PlaceExplosiveTBA`.
+    pub(in crate::flow) task_id_to_place: Option<i32>,
 }
 
 /// Script-triggered object explosion countdown and spec.

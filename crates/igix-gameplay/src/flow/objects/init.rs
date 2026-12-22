@@ -56,10 +56,88 @@ impl FlowTask {
             self.object.object_explosion.explosion_spec = Some(explosion_spec_from_record(record)?);
         }
 
+        initialize_tba_activation(self, record, task_type)?;
         validate_required_fields(record, task_type)?;
 
         Ok(())
     }
+}
+
+/// Loads and validates authored TBA activation, icon and placement fields.
+fn initialize_tba_activation(
+    task: &mut FlowTask,
+    record: &GameplayTaskRecord,
+    task_type: Option<TaskType>,
+) -> Result<(), GameplayError> {
+    let Some(kind) =
+        task_type.filter(|kind| matches!(kind, TaskType::GenericTba | TaskType::PlaceExplosiveTba))
+    else {
+        return Ok(());
+    };
+    let type_name = if kind == TaskType::PlaceExplosiveTba {
+        "PlaceExplosiveTBA"
+    } else {
+        "GenericTBA"
+    };
+    let animation = field_int(record, "Activate Anim")
+        .ok_or_else(|| GameplayError::missing_field(record, type_name, "Activate Anim"))?;
+
+    if !(-32_768..=32_767).contains(&animation) {
+        return Err(GameplayError::without_offset(
+            GameplayErrorKind::InvalidValue,
+            &record.header.script_name,
+            format!("{type_name} Activate Anim must fit int16, found {animation}"),
+        ));
+    }
+
+    let status_icon = field_text(record, "Click to select sprite")
+        .ok_or_else(|| GameplayError::missing_field(record, type_name, "Click to select sprite"))?;
+
+    task.object.object_tba.activate_animation_id = animation;
+    task.object.object_tba.status_icon = status_icon;
+
+    if kind == TaskType::PlaceExplosiveTba {
+        initialize_place_explosive_fields(task, record, type_name)?;
+    }
+
+    Ok(())
+}
+
+/// Loads and validates PlaceExplosiveTBA activation radius and target task id.
+fn initialize_place_explosive_fields(
+    task: &mut FlowTask,
+    record: &GameplayTaskRecord,
+    type_name: &str,
+) -> Result<(), GameplayError> {
+    let radius = field_float(record, "Activate radius (meters)").ok_or_else(|| {
+        GameplayError::missing_field(record, type_name, "Activate radius (meters)")
+    })?;
+
+    if !radius.is_finite() || radius < 0.0 {
+        return Err(GameplayError::without_offset(
+            GameplayErrorKind::InvalidValue,
+            &record.header.script_name,
+            format!(
+                "{type_name} Activate radius (meters) must be finite and non-negative, found {radius}"
+            ),
+        ));
+    }
+
+    let target = field_int(record, "Task ID to place")
+        .ok_or_else(|| GameplayError::missing_field(record, type_name, "Task ID to place"))?;
+
+    if target < -1 {
+        return Err(GameplayError::without_offset(
+            GameplayErrorKind::InvalidValue,
+            &record.header.script_name,
+            format!("{type_name} Task ID to place must be -1 or a task id, found {target}"),
+        ));
+    }
+
+    task.object.object_tba.activate_radius_metres = Some(radius);
+    task.object.object_tba.task_id_to_place = Some(target);
+
+    Ok(())
 }
 
 /// Builds one typed object behavior for a loaded task family.

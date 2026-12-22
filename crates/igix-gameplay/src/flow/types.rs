@@ -13,6 +13,8 @@ pub use drives::{
     RotatingObjectClock,
 };
 
+pub use igix_mission::TbaActivation;
+
 /// Mission-level win/lose state produced by `LevelFlow`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MissionFlowOutcome {
