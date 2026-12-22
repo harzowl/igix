@@ -180,11 +180,16 @@ fn collect_placements(
             .dynamics
             .is_dynamic_placement(placement_index)
         {
+            let instance_count = world
+                .presentation
+                .dynamics
+                .rotor_copy_count(placement_index);
             triangle_count += collect_dynamic_placement(
                 placement_index,
                 placement,
                 model,
                 textures,
+                instance_count,
                 local_meshes,
                 dynamic_placements,
             );

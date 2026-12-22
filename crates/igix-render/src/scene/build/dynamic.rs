@@ -44,6 +44,7 @@ pub(super) fn collect_dynamic_placement(
     placement: &ModelPlacement,
     model: &ModelMesh,
     textures: &TextureTable,
+    instance_count: usize,
     dynamic_meshes: &mut Vec<Mesh>,
     dynamic_placements: &mut Vec<DynamicPlacementPlan>,
 ) -> usize {
@@ -57,6 +58,7 @@ pub(super) fn collect_dynamic_placement(
             local_radius: geometry.local_radius,
         },
         batches: geometry.batches,
+        instance_count: instance_count.max(1),
         initial_transform: placement.transform,
     });
 

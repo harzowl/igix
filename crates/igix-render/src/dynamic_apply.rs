@@ -77,9 +77,24 @@ fn apply_link_update(
     meshes: &mut Assets<Mesh>,
 ) {
     update_link_visibility(&mut target, visible);
-    update_link_transform(&mut target, link, update);
+    update_link_transform(&mut target, link, link.display_transform(update));
 
     update_mesh_geometry(link, target.mesh, update, meshes);
+}
+
+impl DynamicSectionLink {
+    /// Selects the primary or replica transform for this spawned copy.
+    fn display_transform(&self, update: &DynamicPlacementUpdate) -> igix_world::SceneTransform {
+        if self.copy_index == 0 {
+            return update.transform;
+        }
+
+        update
+            .replicas
+            .get(self.copy_index - 1)
+            .copied()
+            .unwrap_or(update.transform)
+    }
 }
 
 /// Applies visibility changes for one dynamic link target.
@@ -99,9 +114,9 @@ fn update_link_visibility(target: &mut DynamicLinkTarget<'_>, visible: bool) {
 fn update_link_transform(
     target: &mut DynamicLinkTarget<'_>,
     link: &DynamicSectionLink,
-    update: &DynamicPlacementUpdate,
+    sampled: igix_world::SceneTransform,
 ) {
-    let next_transform = bevy_transform(update.transform);
+    let next_transform = bevy_transform(sampled);
     let transform = &mut *target.transform;
 
     if *transform != next_transform {
