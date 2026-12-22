@@ -12,14 +12,13 @@ SECONDS_TO_RUN=${IGIX_HEADLESS_SECONDS:-15}
 RUN_DIR=$(mktemp -d "${TMPDIR:-/tmp}/igix-sway-run.XXXXXX")
 CONF=$(mktemp "${TMPDIR:-/tmp}/igix-sway-conf.XXXXXX")
 printf 'output * bg #000000 solid_color\n' >"$CONF"
-cleanup() {
-    if [ -n "${SWAY_PID:-}" ]; then
-        kill "$SWAY_PID" 2>/dev/null || true
-        wait "$SWAY_PID" 2>/dev/null || true
-    fi
-    rm -rf "$RUN_DIR" "$CONF"
-}
-trap cleanup EXIT
+trap '
+if [ -n "${SWAY_PID:-}" ]; then
+    kill "$SWAY_PID" 2>/dev/null || true
+    wait "$SWAY_PID" 2>/dev/null || true
+fi
+rm -rf "$RUN_DIR" "$CONF"
+' EXIT
 export XDG_RUNTIME_DIR="$RUN_DIR"
 export WLR_BACKENDS=headless
 export WLR_LIBINPUT_NO_DEVICES=1
@@ -36,7 +35,7 @@ for _ in $(seq 1 100); do
     fi
     sleep 0.1
 done
-SOCK=$(ls "$RUN_DIR"/wayland-* 2>/dev/null | head -1 | xargs -r basename)
+SOCK=$(find "$RUN_DIR" -maxdepth 1 -name 'wayland-*' -printf '%f\n' 2>/dev/null | head -n 1)
 if [ -z "$SOCK" ]; then
     echo "headless sway created no wayland socket" >&2
     cat "$RUN_DIR/sway.log" >&2; exit 1
