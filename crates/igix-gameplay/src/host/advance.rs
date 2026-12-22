@@ -119,8 +119,17 @@ impl GameplaySession {
     fn apply_cutscene_deletion_cleanup(&mut self) {
         let deletions = self.session_flow.flow.cutscene_deletions();
 
-        if deletions != self.state.dynamic_state.last_cutscene_deletions {
-            self.state.dynamic_state.last_cutscene_deletions = deletions;
+        if deletions
+            != self
+                .state
+                .dynamic_state
+                .runtime_trackers
+                .last_cutscene_deletions
+        {
+            self.state
+                .dynamic_state
+                .runtime_trackers
+                .last_cutscene_deletions = deletions;
             self.session_effects.effects = crate::systems::EffectRuntime::new();
         }
     }
@@ -131,6 +140,10 @@ impl GameplaySession {
             self.session_flow
                 .flow
                 .set_task_position(record.header.task_id, player_position);
+        }
+
+        if self.session_flow.flow.cutscene_active() {
+            return;
         }
 
         let mut updates = Vec::new();

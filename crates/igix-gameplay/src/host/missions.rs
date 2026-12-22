@@ -97,7 +97,11 @@ impl GameplaySession {
         self.state.dynamic_state.ai = setup.ai;
         self.session_ai_scripts.ai_scripts = setup.ai_scripts;
         self.state.dynamic_state.guard_spawns.clear();
-        self.state.dynamic_state.last_cutscene_deletions = 0;
+        self.state
+            .dynamic_state
+            .runtime_trackers
+            .last_cutscene_deletions = 0;
+        self.state.dynamic_state.runtime_trackers.last_ai_idle_tick = 0;
         self.reset_transient_runtime();
         self.session_spawn.spawn_position = spawn_position;
         self.state.dynamic_state.spawn_yaw = spawn_yaw;

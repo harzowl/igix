@@ -257,6 +257,14 @@ impl MissionFlowRuntime {
         self.set_task_rotation(task_id, rotation);
     }
 
+    /// Stores one level task's initial position for cutscene link composition.
+    pub fn seed_task_position(&mut self, task_id: i32, position: WorldVector) {
+        let raw = position.local_to_raw(self.origin_engine);
+
+        self.subsystems.task_initial_positions.insert(task_id, raw);
+        self.subsystems.task_positions.insert(task_id, raw);
+    }
+
     /// Stores one level task's initial rotation for cutscene link composition.
     pub fn seed_task_rotation(&mut self, task_id: i32, rotation: TaskRotation) {
         self.subsystems
