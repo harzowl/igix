@@ -51,7 +51,7 @@ impl PlayerController {
                 position: camera_position,
                 direction,
                 mode,
-                pitch_degrees: self.motion_state.pitch_degrees,
+                pitch_degrees: self.effective_pitch_degrees(),
             },
             hud: self.hud_snapshot(self.aim_state.active_target.is_some()),
             events,
@@ -141,10 +141,10 @@ impl PlayerController {
         }
     }
 
-    /// Returns normalized view direction from current yaw and pitch.
+    /// Returns normalized view direction from current yaw and pitch plus recoil.
     pub(super) fn look_direction(&self) -> WorldVector {
-        let yaw = self.motion_state.yaw_degrees.to_radians();
-        let pitch = self.motion_state.pitch_degrees.to_radians();
+        let yaw = self.effective_yaw_degrees().to_radians();
+        let pitch = self.effective_pitch_degrees().to_radians();
 
         WorldVector::new(
             yaw.sin() * pitch.cos(),
