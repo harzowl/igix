@@ -23,7 +23,7 @@ members = [
   "crates/igix-settings",
   "crates/igix-test-support",
 ]
-exclude = ["docs/repo-kit"]
+exclude = ["docs/keel"]
 
 [workspace.package]
 version = "0.1.0"
@@ -39,7 +39,7 @@ proc-macro2 = "1.0.107"
 quote = "1.0.47"
 syn = { version = "2.0.119", features = ["full"] }
 bevy = { version = "0.20.1", default-features = false }
-repo-tools = { version = "0.1.0", path = "docs/repo-kit/helpers/rust/repo-tools" }
+keel-tools = { version = "0.1.0", path = "docs/keel/helpers/rust/keel-tools" }
 serde = { version = "1", features = ["derive"] }
 serial_test = "3"
 tracing = "0.1"

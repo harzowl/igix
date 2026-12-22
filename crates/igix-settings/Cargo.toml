@@ -7,7 +7,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-repo-tools.workspace = true
+keel-tools.workspace = true
 serde.workspace = true
 
 [dev-dependencies]

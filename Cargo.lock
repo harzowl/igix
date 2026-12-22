@@ -2748,7 +2748,7 @@ name = "igix-app"
 version = "0.1.0"
 dependencies = [
  "igix",
- "repo-tools",
+ "keel-tools",
  "tracing",
 ]
 
@@ -2863,7 +2863,7 @@ dependencies = [
  "igix-settings",
  "igix-test-support",
  "igix-world",
- "repo-tools",
+ "keel-tools",
  "serial_test",
  "skrifa 0.50.0",
  "temp-env",
@@ -2925,7 +2925,7 @@ dependencies = [
 name = "igix-settings"
 version = "0.1.0"
 dependencies = [
- "repo-tools",
+ "keel-tools",
  "serde",
  "serial_test",
  "temp-env",
@@ -3102,6 +3102,34 @@ dependencies = [
  "cfg-if",
  "futures-util",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "keel-tools"
+version = "0.1.0"
+dependencies = [
+ "bon",
+ "clap",
+ "etcetera",
+ "keel-tools-derive",
+ "serde",
+ "strsim",
+ "thiserror 2.0.21",
+ "time",
+ "toml 0.8.23",
+ "toml_edit 0.22.27",
+ "tracing",
+ "tracing-appender",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "keel-tools-derive"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
 ]
 
 [[package]]
@@ -4215,34 +4243,6 @@ name = "renderdoc-sys"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
-
-[[package]]
-name = "repo-tools"
-version = "0.1.0"
-dependencies = [
- "bon",
- "clap",
- "etcetera",
- "repo-tools-derive",
- "serde",
- "strsim",
- "thiserror 2.0.21",
- "time",
- "toml 0.8.23",
- "toml_edit 0.22.27",
- "tracing",
- "tracing-appender",
- "tracing-subscriber",
-]
-
-[[package]]
-name = "repo-tools-derive"
-version = "0.1.0"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 3.0.10",
-]
 
 [[package]]
 name = "ron"

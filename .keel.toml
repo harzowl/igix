@@ -1,6 +1,6 @@
 preset = "rust-workspace"
-submodule_path = "docs/repo-kit"
-synced_ref = "bf8b4671457de60e22baa629914106e9ffd1e649"
+submodule_path = "docs/keel"
+synced_ref = "3a221097173ef558f98823506f0fe9871e7998d6"
 languages = ["rust"]
 managed = []
 repo_owned = [
@@ -17,7 +17,7 @@ repo_owned = [
   ".github/workflows/labels.yml",
   ".github/workflows/lint.yml",
   ".github/workflows/pr-title.yml",
-  ".github/workflows/repo-kit-outdated.yml",
+  ".github/workflows/keel-outdated.yml",
   ".github/workflows/tests.yml",
   ".opencode/opencode.json",
   ".prettierrc.json",
@@ -33,4 +33,4 @@ repo_owned = [
   "xtask/Cargo.toml",
   "xtask/src/main.rs",
 ]
-local_hooks = [".repo-kit/checks.d"]
+local_hooks = [".keel/checks.d"]

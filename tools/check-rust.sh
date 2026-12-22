@@ -2,4 +2,4 @@
 set -eu
 
 root=$(git rev-parse --show-toplevel)
-exec python3 "$root/docs/repo-kit/bin/keel" verify "$@"
+exec python3 "$root/docs/keel/bin/keel" verify "$@"

@@ -1666,7 +1666,7 @@ id = "viewer.diagnostics"
 title = "Console logging, trace reports and profiling spans"
 area = "viewer"
 status = "provisional"
-summary = "Write console and daily file logs through the shared repo_tools trace runtime and optional Chrome Trace Event Format reports selected by diagnostics trace settings, recording coarse IGIX spans, complete frame-duration events and a terminal report summarizer."
+summary = "Write console and daily file logs through the shared keel_tools trace runtime and optional Chrome Trace Event Format reports selected by diagnostics trace settings, recording coarse IGIX spans, complete frame-duration events and a terminal report summarizer."
 source_refs = ["docs/design/diagnostics.md"]
 implementation = [
   "apps/igix-app/src/main.rs",

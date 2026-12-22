@@ -2,4 +2,4 @@
 set -eu
 
 root=$(git rev-parse --show-toplevel)
-exec "$root/docs/repo-kit/helpers/shell/check.sh" "$@"
+exec "$root/docs/keel/helpers/shell/check.sh" "$@"

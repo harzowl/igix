@@ -4,7 +4,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 use igix_settings::{ExplicitSettings, Settings};
-use repo_tools::config::Loaded;
+use keel_tools::config::Loaded;
 use serial_test::serial;
 
 fn load(args: &[&str]) -> Loaded<Settings> {
@@ -90,7 +90,7 @@ fn untouched_generated_default_file_is_not_explicit() {
             .load()
             .expect("create default file");
         let generated =
-            std::fs::read_to_string(repo_tools::config::default_config_path("igix", "igix.toml"))
+            std::fs::read_to_string(keel_tools::config::default_config_path("igix", "igix.toml"))
                 .expect("generated config");
 
         assert!(generated.contains("width = 1280"));
@@ -110,7 +110,7 @@ fn untouched_generated_default_file_is_not_explicit() {
         assert!(!explicit.contains("controls.mouse_invert"));
         assert!(explicit.contains("paths.game_dir"));
 
-        let path = repo_tools::config::default_config_path("igix", "igix.toml");
+        let path = keel_tools::config::default_config_path("igix", "igix.toml");
 
         assert_edited_generated_config_explicitness(&generated, &path);
     });
@@ -123,7 +123,7 @@ fn existing_default_config_keeps_values_and_fills_missing_settings() {
         "# Keep this comment.\n[paths]\ngame_dir = \"/existing\"\n\n[display]\nwidth = 800\n";
 
     with_isolated_home(|| {
-        let path = repo_tools::config::default_config_path("igix", "igix.toml");
+        let path = keel_tools::config::default_config_path("igix", "igix.toml");
 
         std::fs::create_dir_all(path.parent().expect("config parent")).expect("config directory");
         std::fs::write(&path, existing).expect("existing config");

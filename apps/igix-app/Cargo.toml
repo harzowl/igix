@@ -12,7 +12,7 @@ path = "src/main.rs"
 
 [dependencies]
 igix = { version = "0.1.0", path = "../../crates/igix" }
-repo-tools.workspace = true
+keel-tools.workspace = true
 tracing.workspace = true
 
 [lints]

@@ -2,7 +2,7 @@
 
 //! Generated IGIX viewer settings schema.
 //!
-//! Every viewer option is declared once through the shared `repo-tools`
+//! Every viewer option is declared once through the shared `keel-tools`
 //! schema. The derive supplies command-line options, environment aliases, TOML
 //! loading, `--set` resolution, defaults, help text and the generated
 //! configuration reference. The default surface is `igix.toml` plus `--set`;
@@ -11,7 +11,7 @@
 use std::fmt;
 use std::path::PathBuf;
 
-use repo_tools::config::{SettingsSchema, SettingsValueEnum};
+use keel_tools::config::{SettingsSchema, SettingsValueEnum};
 
 mod bindings;
 mod explicit;
@@ -21,7 +21,7 @@ pub use bindings::BindingList;
 pub use explicit::ExplicitSettings;
 use input::__SettingsSchemaInputsFile;
 pub use input::{Inputs, WeaponCategories};
-pub use repo_tools::config::{ConfigError, UiValue, clap};
+pub use keel_tools::config::{ConfigError, UiValue, clap};
 
 /// Smallest positive speed or sensitivity value accepted for viewer controls.
 const MIN_POSITIVE_VALUE: f32 = 0.0;

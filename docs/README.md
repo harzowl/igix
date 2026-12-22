@@ -14,4 +14,4 @@
 - [Playtest template](parity/playtest-template.md) - issue, comment and confirmation recording templates.
 - [Formats](formats/README.md) - container and texture format guides.
 
-Generated references and format guides arrive with the crates that own them. Repository rules live in [AGENTS.md](../AGENTS.md) and the shared [agent rules](repo-kit/rules/README.md).
+Generated references and format guides arrive with the crates that own them. Repository rules live in [AGENTS.md](../AGENTS.md) and the shared [agent rules](keel/rules/README.md).
