@@ -281,6 +281,9 @@ struct ObjectiveSlot {
     /// Display label from the loaded text resource or field prefix.
     label: String,
 
+    /// Resolved authored `Link To Position` task id, when non-negative.
+    link_task_id: Option<i32>,
+
     /// Expression field name controlling completion, when present.
     complete_field: Option<String>,
 
@@ -309,7 +312,14 @@ struct ObjectiveField {
 /// Builds objective rows from declared `DefineComputerObjective` fields.
 impl FlowTask {
     /// Builds objective rows from declared `DefineComputerObjective` fields.
+    ///
+    /// The authored `Objectives Valid` expression gates the entire objective
+    /// update, matching the executable objective update handler.
     pub(super) fn objective_entries(&self) -> Vec<FlowObjective> {
+        if self.objectives_invalid() {
+            return Vec::new();
+        }
+
         let slots = objective_slots(self);
 
         slots
@@ -328,11 +338,27 @@ impl FlowTask {
 
                 FlowObjective {
                     label: slot.label,
+                    link_task_id: slot.link_task_id,
                     complete: complete && !failed,
                     failed,
                 }
             })
             .collect()
+    }
+
+    /// Reports whether an authored `Objectives Valid` expression is present
+    /// and currently evaluates false.
+    fn objectives_invalid(&self) -> bool {
+        self.task_state
+            .expressions
+            .iter()
+            .any(|expression| expression.name == "Objectives Valid")
+            && !self
+                .task_state
+                .flags
+                .get("Objectives Valid")
+                .copied()
+                .unwrap_or(false)
     }
 }
 
@@ -371,7 +397,26 @@ fn objective_slots(task: &FlowTask) -> Vec<ObjectiveSlot> {
         }
     }
 
-    slots.into_iter().map(|draft| draft.slot).collect()
+    slots
+        .into_iter()
+        .map(|mut draft| {
+            draft.slot.link_task_id = objective_link_task_id(task, &draft.prefix);
+
+            draft.slot
+        })
+        .collect()
+}
+
+/// Resolves one objective prefix's authored non-negative position-link task id.
+fn objective_link_task_id(task: &FlowTask, prefix: &str) -> Option<i32> {
+    let field = format!("{prefix} Link To Position");
+
+    task.task_state
+        .integers
+        .get(&field)
+        .copied()
+        .and_then(|value| i32::try_from(value).ok())
+        .filter(|value| *value >= 0)
 }
 
 /// Returns the mutable objective slot for one prefix, creating it when absent.
@@ -397,6 +442,7 @@ fn slot_for_prefix<'a>(
         prefix: prefix.to_owned(),
         slot: ObjectiveSlot {
             label,
+            link_task_id: None,
             complete_field: None,
             failed_field: None,
         },

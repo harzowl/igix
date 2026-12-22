@@ -230,6 +230,7 @@ fn mission_flow_completes_tasks_emits_transitions_and_updates_hud() {
     assert!(hud.messages[0].sent_tick == 2);
     assert!(hud.objectives.contains(&FlowObjective {
         label: "Objective 1".to_owned(),
+        link_task_id: None,
         complete: true,
         failed: false,
     }));
@@ -369,14 +370,55 @@ fn flow_groups_declared_computer_objectives() {
 
     assert_eq!(objectives.len(), 2);
     assert_eq!(objectives[0].label, "OBJ_ONE");
+    assert_eq!(objectives[0].link_task_id, Some(10));
     assert!(!objectives[0].complete);
     assert_eq!(objectives[1].label, "OBJ_TWO");
+    assert_eq!(objectives[1].link_task_id, None);
     assert!(objectives[1].complete);
 
     runtime.set_symbol("external.one_failed", Scalar::Bool { value: true });
     runtime.step().expect("step");
 
     assert!(runtime.hud().objectives[0].failed);
+}
+
+#[test]
+fn flow_validity_expression_gates_declared_objectives() {
+    let calls = vec![
+        recorded("DefineMission", &manifest_args()),
+        flow_declaration(
+            "DefineComputerObjective",
+            &[
+                ("Objectives Valid", "VarString"),
+                ("Objective 1 Text Resource", "String32"),
+                ("Objective 1 Complete Expression", "VarString"),
+            ],
+        ),
+        flow_task_record(
+            21,
+            "DefineComputerObjective",
+            "Objectives_21",
+            &[
+                text("external.objectives_valid"),
+                text("OBJ_ONE"),
+                text("TRUE"),
+            ],
+        ),
+    ];
+    let mut runtime = runtime_from_calls(&calls);
+
+    runtime.set_symbol("external.objectives_valid", Scalar::Bool { value: false });
+    runtime.step().expect("invalid objectives step");
+    assert!(runtime.hud().objectives.is_empty());
+
+    runtime.set_symbol("external.objectives_valid", Scalar::Bool { value: true });
+    runtime.step().expect("valid objectives step");
+
+    let objectives = runtime.hud().objectives;
+
+    assert_eq!(objectives.len(), 1);
+    assert_eq!(objectives[0].label, "OBJ_ONE");
+    assert!(objectives[0].complete);
 }
 
 fn command_flow_calls() -> Vec<RecordedCall> {

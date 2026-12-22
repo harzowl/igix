@@ -84,6 +84,9 @@ pub struct FlowObjective {
     /// Objective field label from the mission script.
     pub label: String,
 
+    /// Resolved mission task id from the authored `Link To Position` field.
+    pub link_task_id: Option<i32>,
+
     /// Whether the objective condition is true.
     pub complete: bool,
 
