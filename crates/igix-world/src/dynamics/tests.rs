@@ -46,6 +46,7 @@ fn character(patrol: Option<PatrolBehavior>, look_aim: bool) -> PlacementBehavio
             patrol,
             look_aim,
             runtime_parent: None,
+            runtime_parent_lag: false,
         },
     }
 }
@@ -101,6 +102,7 @@ fn event_dynamics(clips: HashMap<i32, AnimationClip>, x: f32) -> SceneDynamics {
             patrol: None,
             look_aim: false,
             runtime_parent: None,
+            runtime_parent_lag: false,
         },
     };
 
@@ -270,6 +272,9 @@ fn character_override_applies_translation_and_forward_direction() {
             translation: Some(position(5.0, 1.0, -2.0)),
             facing: Some(SceneDirection::horizontal(1.0, 0.0)),
             clip_id: None,
+            clip_time: None,
+            apply_root_motion: false,
+            lock_transform: false,
         },
     )]);
     let updates = dynamics.sample_with_overrides(0.0, 0.0, position(0.0, 0.0, 0.0), &overrides);
