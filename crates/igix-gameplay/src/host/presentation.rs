@@ -154,6 +154,12 @@ impl GameplaySession {
             .raw_task_container_enabled(raw_task_index)
     }
 
+    /// Returns one train task's evaluated `Play Sound` gate by raw task index.
+    #[must_use]
+    pub fn train_play_sound(&self, raw_task_index: usize) -> Option<bool> {
+        self.session_flow.flow.train_play_sound(raw_task_index)
+    }
+
     /// Returns active resolved conditional sound playback requests.
     /// Returns current conditional sound condition latches and configurations.
     #[must_use]

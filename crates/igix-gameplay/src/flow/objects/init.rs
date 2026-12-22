@@ -214,6 +214,7 @@ fn required_expressions(task_type: Option<TaskType>) -> &'static [&'static str] 
         Some(TaskType::Generator | TaskType::Radio) => &["On expression", "Explosion expression"],
         Some(TaskType::Siren) => &["On Expression", "Explosion expression"],
         Some(TaskType::AlarmLight) => &["On expression"],
+        Some(TaskType::Train) => &["Play Sound"],
         Some(TaskType::LevelTimer) => &["On", "Reset"],
         Some(TaskType::LevelFlow) => &["Complete", "Failed"],
         Some(TaskType::ConditionalContainer) => &["Condition", "Run at start", "Run at stop"],

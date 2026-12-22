@@ -226,6 +226,22 @@ impl MissionFlowRuntime {
             .collect()
     }
 
+    /// Returns one train task's evaluated `Play Sound` gate by raw task index.
+    #[must_use]
+    pub fn train_play_sound(&self, raw_task_index: usize) -> Option<bool> {
+        self.execution.tasks.iter().find_map(|task| {
+            (task.task_state.task_type == Some(TaskType::Train)
+                && task.task_state.raw_task_index == raw_task_index)
+                .then(|| {
+                    task.task_state
+                        .flags
+                        .get("isPlaySound")
+                        .copied()
+                        .unwrap_or(true)
+                })
+        })
+    }
+
     /// Returns every selectable object's current model stem in mission order.
     #[must_use]
     pub fn object_models(&self) -> Vec<ObjectModelSelection> {

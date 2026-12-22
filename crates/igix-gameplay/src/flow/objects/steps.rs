@@ -56,6 +56,7 @@ impl MissionFlowRuntime {
             Some(TaskType::Radio) => self.step_radio(index, delta_seconds)?,
             Some(TaskType::Siren) => self.step_siren(index, delta_seconds)?,
             Some(TaskType::AlarmLight) => self.step_alarm_light(index),
+            Some(TaskType::Train) => self.step_train(index),
             Some(TaskType::Smoke) => self.step_smoke(index, self.execution.tick)?,
             Some(TaskType::RainEffect) => self.step_rain(index, delta_seconds),
             Some(TaskType::MineField) => self.step_mine_field(index, delta_seconds)?,
@@ -710,6 +711,14 @@ impl MissionFlowRuntime {
             .collect()
     }
 
+    /// Evaluates one train's authored `Play Sound` expression gate.
+    fn step_train(&mut self, index: usize) {
+        let enabled = self.expression_truthy(index, "Play Sound").unwrap_or(true);
+
+        self.execution.tasks[index].set_flag("isPlaySound", enabled);
+        self.sync_task_symbols(index);
+    }
+
     /// Evaluates the authored fence expression with recovered round-to-even truth.
     fn step_fence(&mut self, index: usize) {
         let task = &self.execution.tasks[index];
@@ -745,11 +754,15 @@ impl MissionFlowRuntime {
             return Some(*value);
         }
 
+        if let Some(value) = self.execution.tasks[index].task_state.integers.get(name) {
+            return Some(*value != 0);
+        }
+
         self.execution.tasks[index]
             .task_state
-            .integers
+            .reals
             .get(name)
-            .map(|value| *value != 0)
+            .map(|value| value.round_ties_even() != 0.0)
     }
 }
 
