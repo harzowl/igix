@@ -313,6 +313,26 @@ impl AiGraphRecord {
     }
 }
 
+/// Validates that a graph file capacity matches the task's declared max nodes.
+pub(crate) fn validate_graph_capacity(
+    input: &str,
+    task: &AiGraphTaskRecord,
+    file: &AiGraphFileRecord,
+) -> Result<(), MissionError> {
+    if file.capacity != task.declared_max_nodes {
+        return Err(MissionError::without_offset(
+            crate::MissionErrorKind::MalformedGraphFile,
+            input,
+            format!(
+                "graph capacity {} does not match declared max nodes {}",
+                file.capacity, task.declared_max_nodes
+            ),
+        ));
+    }
+
+    Ok(())
+}
+
 /// Loads every referenced `graphs/graph<task-id>.dat` file for one mission.
 pub fn load_ai_graphs(root: &DataRoot, mission: &mut MissionData) -> Result<(), MissionError> {
     let mut tasks = Vec::new();
@@ -335,6 +355,8 @@ pub fn load_ai_graphs(root: &DataRoot, mission: &mut MissionData) -> Result<(), 
             .input(&path)
             .bytes(&bytes)
             .build()?;
+
+        validate_graph_capacity(&path, task, &file)?;
 
         loaded.push(AiGraphRecord {
             task: task.clone(),

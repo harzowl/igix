@@ -1,5 +1,6 @@
 //! AI graph stream decoder and navigation query tests.
 
+use crate::ai_graph::validate_graph_capacity;
 use crate::{
     AiGraphFileRecord, AiGraphPoint, AiGraphRecord, AiGraphRouteParams, AiGraphTaskRecord,
     MissionErrorKind, ObjectPosition, TaskHeader,
@@ -249,6 +250,21 @@ fn parses_new_style_graph_nodes_links_and_routes() {
     assert_eq!(graph.route_hops(1, 3), Some(vec![2, 3]));
     assert_eq!(graph.route_cell(1, 2).map(|cell| cell.next_node), Some(2));
     assert!(graph.route_hops(3, 2).is_none());
+}
+
+#[test]
+fn rejects_graph_capacity_that_disagrees_with_declared_max_nodes() {
+    let mut graph = new_style_graph("");
+
+    validate_graph_capacity("graph.dat", &graph.task, &graph.file)
+        .expect("matching declared capacity");
+    graph.task.declared_max_nodes += 1;
+
+    let error = validate_graph_capacity("graph.dat", &graph.task, &graph.file)
+        .expect_err("mismatched declared capacity");
+
+    assert_eq!(error.kind(), MissionErrorKind::MalformedGraphFile);
+    assert!(error.reason().contains("declared max nodes"));
 }
 
 #[test]
