@@ -241,16 +241,16 @@ fn parse_clip(
         .ok_or_else(|| WorldError::format_at(input, 0, "BOAN has no BOAH header"))?;
     let header = ClipHeader::parse(header, input)?;
     let headers: Vec<&IffChunk<'_>> = animation.children_with_id(IFF_BORH);
-    let datas: Vec<&IffChunk<'_>> = animation.children_with_id(IFF_BORD);
+    let track_chunks: Vec<&IffChunk<'_>> = animation.children_with_id(IFF_BORD);
 
-    validate_clip_tracks(&header, &headers, &datas, bone_count, input)?;
+    validate_clip_tracks(&header, &headers, &track_chunks, bone_count, input)?;
 
     let mut tracks = Vec::with_capacity(bone_count);
 
     for bone in 0..bone_count {
         tracks.push(RotationTrack::parse(
             headers[bone],
-            datas[bone],
+            track_chunks[bone],
             header.id,
             bone,
             input,
@@ -276,11 +276,11 @@ fn parse_clip(
 fn validate_clip_tracks(
     header: &ClipHeader,
     headers: &[&IffChunk<'_>],
-    datas: &[&IffChunk<'_>],
+    track_chunks: &[&IffChunk<'_>],
     bone_count: usize,
     input: &str,
 ) -> Result<(), WorldError> {
-    if headers.len() != bone_count || datas.len() != bone_count {
+    if headers.len() != bone_count || track_chunks.len() != bone_count {
         return Err(WorldError::format_at(
             input,
             0,
@@ -288,7 +288,7 @@ fn validate_clip_tracks(
                 "animation {} has {} BORH and {} BORD for {bone_count} bones",
                 header.id,
                 headers.len(),
-                datas.len()
+                track_chunks.len()
             ),
         ));
     }
