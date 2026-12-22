@@ -104,7 +104,7 @@ pub(super) fn sample_weapon() -> WeaponDefinition {
         ballistics: sample_weapon_ballistics(),
         presentation: sample_weapon_presentation(),
         animations: sample_animations(),
-        ai_detection_event_range: crate::DataValue::Int { value: 30 },
+        ai_detection_event_range: crate::DataValue::Int { value: 122_880 },
         projectile_task_type: TaskTypeRef::Named {
             name: "SHOT".to_owned(),
         },
