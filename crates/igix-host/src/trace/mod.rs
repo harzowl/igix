@@ -16,6 +16,7 @@ const PROGRAM_NAME: &str = "igix";
 
 /// Default filter: startup phases, state transitions and aggregate counts.
 const DEFAULT_FILTER: &str = "info,\
+     calloop::loop_logic=error,\
      igix=debug,\
      igix_app=debug,\
      igix_gameplay=debug,\
@@ -25,6 +26,7 @@ const DEFAULT_FILTER: &str = "info,\
 
 /// Trace filter: coarse IGIX spans without Bevy render or ECS noise.
 const TRACE_FILTER: &str = "warn,\
+     calloop::loop_logic=error,\
      igix=trace,\
      igix_app=trace,\
      igix_gameplay=trace,\
