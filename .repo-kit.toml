@@ -1,6 +1,6 @@
 preset = "rust-workspace"
 submodule_path = "docs/repo-kit"
-synced_ref = "68c126cd4ecfd8f36f90ae3024139b7539d6d89e"
+synced_ref = "110e6e21383e64419682fe80baeb04fc282ff1f3"
 languages = ["rust"]
 managed = [
   "tools/check.sh",
@@ -20,6 +20,7 @@ managed = [
   ".github/ISSUE_TEMPLATE/config.yml",
   ".github/ISSUE_TEMPLATE/enhancement.yml",
   ".github/PULL_REQUEST_TEMPLATE.md",
+  ".opencode/opencode.json",
   "hygiene.toml",
   "taplo.toml",
   "rust-toolchain.toml",
