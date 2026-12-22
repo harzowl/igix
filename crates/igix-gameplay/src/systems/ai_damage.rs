@@ -46,7 +46,7 @@ impl AiAgent {
         self.clear_route();
 
         if self.vitals.death_animation_id >= 0 {
-            self.core.animation_clip_id = self.vitals.death_animation_id;
+            self.core.animation.clip_id = self.vitals.death_animation_id;
         }
     }
 }

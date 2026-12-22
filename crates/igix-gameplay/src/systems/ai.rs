@@ -75,7 +75,7 @@ impl AiAgent {
         self.patrol.patrol_index = 0;
         self.core.last_engage_tick = 0;
         self.core.ready_to_fire = false;
-        self.core.animation_clip_id = -1;
+        self.core.animation.clip_id = -1;
         self.core.destination = None;
         self.activation.activation_task_id = None;
         self.activation.activation_position = None;
