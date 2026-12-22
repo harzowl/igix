@@ -6,7 +6,7 @@ mod stats;
 
 use bevy::image::Image;
 use bevy::prelude::{Resource, Transform};
-use igix_world::{ProvisionalMarker, SceneColor, WorldScene};
+use igix_world::{BitmapFontScene, ProvisionalMarker, SceneColor, WorldScene};
 
 use crate::camera::CameraSnapshot;
 
@@ -44,6 +44,12 @@ pub struct RenderSceneData {
 
     /// Decoded retail pointer sprite image for the software game cursor.
     cursor_image: Option<Image>,
+
+    /// Decoded crossed-out handicam battery sprite for cutscene overlays.
+    camera_battery_image: Option<Image>,
+
+    /// Decoded retail bitmap font for cutscene camera-overlay labels.
+    overlay_font: Option<BitmapFontScene>,
 
     /// Initial camera basis used for cloud uniforms before camera updates.
     pub(crate) spawn_camera: CameraSnapshot,
@@ -84,6 +90,18 @@ impl RenderSceneData {
     #[must_use]
     pub fn cursor_image(&self) -> Option<&Image> {
         self.cursor_image.as_ref()
+    }
+
+    /// Returns the decoded handicam battery image ready for Bevy image insertion.
+    #[must_use]
+    pub fn camera_battery_image(&self) -> Option<&Image> {
+        self.camera_battery_image.as_ref()
+    }
+
+    /// Returns the decoded retail bitmap font for cutscene camera-overlay labels.
+    #[must_use]
+    pub fn overlay_font(&self) -> Option<&BitmapFontScene> {
+        self.overlay_font.as_ref()
     }
 
     /// Returns the display-space clear colour from the mission sky task.

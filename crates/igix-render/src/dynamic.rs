@@ -58,6 +58,15 @@ pub struct CharacterAnimationSelection {
 
     /// Grounded placement height preserved when gameplay supplies horizontal motion.
     pub base_y: f32,
+
+    /// Explicit clip-local playback time for scripted cutscene animation.
+    pub clip_time: Option<f32>,
+
+    /// Whether the active clip root-motion delta moves the character placement.
+    pub apply_root_motion: bool,
+
+    /// Whether to keep the authored/carried transform without look-aim.
+    pub lock_transform: bool,
 }
 
 /// Runtime clock and dynamics data used by the per-frame update system.
@@ -158,18 +167,25 @@ fn prepare_dynamic_updates(
     overrides: &HashMap<usize, CharacterOverride>,
     previous_time_seconds: f32,
 ) -> Vec<DynamicPlacementUpdate> {
+    let base_transforms: HashMap<usize, SceneTransform> = inputs
+        .task_overrides
+        .updates()
+        .iter()
+        .map(|update| (update.placement_index, update.transform))
+        .collect();
     let mut updates = {
         let _span = tracing::trace_span!("dynamic_sample").entered();
 
-        sample_dynamic_updates(
-            &state.dynamics,
-            &state.bounds,
+        sample_dynamic_updates(DynamicSampleInputs {
+            dynamics: &state.dynamics,
+            bounds: &state.bounds,
             previous_time_seconds,
-            state.time_seconds,
-            &inputs.tracking.snapshot,
+            time_seconds: state.time_seconds,
+            camera: &inputs.tracking.snapshot,
             overrides,
-            &inputs.task_overrides,
-        )
+            task_overrides: &inputs.task_overrides,
+            base_transforms: &base_transforms,
+        })
     };
     let DynamicRenderState { dynamics, .. } = &mut *state;
 
@@ -195,39 +211,62 @@ fn collect_character_overrides(
             override_state.clip_id = selection.clip_id;
             override_state.translation = selection.translation;
             override_state.facing = selection.facing;
+            override_state.clip_time = selection.clip_time;
+            override_state.apply_root_motion = selection.apply_root_motion;
+            override_state.lock_transform = selection.lock_transform;
         }
     }
 }
 
-/// Samples dynamic updates, skipping skinned poses rejected by render culling.
-fn sample_dynamic_updates(
-    dynamics: &SceneDynamics,
-    bounds: &HashMap<usize, ObjectCullBound>,
+/// Inputs needed to sample one dynamic scene update with culling.
+struct DynamicSampleInputs<'a> {
+    /// Dynamic placements and animation sets to sample.
+    dynamics: &'a SceneDynamics,
+
+    /// Authored local culling bounds keyed by placement index.
+    bounds: &'a HashMap<usize, ObjectCullBound>,
+
+    /// Previous sampled time for animation event intervals.
     previous_time_seconds: f32,
+
+    /// Current sampling time in seconds.
     time_seconds: f32,
-    camera: &CameraSnapshot,
-    overrides: &HashMap<usize, CharacterOverride>,
-    task_overrides: &DynamicTaskOverrides,
-) -> Vec<DynamicPlacementUpdate> {
+
+    /// Camera snapshot for visibility culling.
+    camera: &'a CameraSnapshot,
+
+    /// Gameplay-supplied character clip and transform overrides.
+    overrides: &'a HashMap<usize, CharacterOverride>,
+
+    /// Scripted task pose overrides used by culling bounds.
+    task_overrides: &'a DynamicTaskOverrides,
+
+    /// Runtime carrier transforms applied before sampling carried placements.
+    base_transforms: &'a HashMap<usize, SceneTransform>,
+}
+
+/// Samples dynamic updates, skipping skinned poses rejected by render culling.
+fn sample_dynamic_updates(inputs: DynamicSampleInputs<'_>) -> Vec<DynamicPlacementUpdate> {
     let viewer = RenderPosition {
-        x: camera.position.x,
-        y: camera.position.y,
-        z: camera.position.z,
+        x: inputs.camera.position.x,
+        y: inputs.camera.position.y,
+        z: inputs.camera.position.z,
     };
 
-    dynamics.sample_for_render(
-        previous_time_seconds,
-        time_seconds,
+    inputs.dynamics.sample_for_render_with_base_transforms(
+        inputs.previous_time_seconds,
+        inputs.time_seconds,
         viewer,
-        overrides,
+        inputs.overrides,
+        inputs.base_transforms,
         |placement_index, transform| {
-            let Some(local_bound) = bounds.get(&placement_index) else {
+            let Some(local_bound) = inputs.bounds.get(&placement_index) else {
                 return true;
             };
 
             local_bound
-                .using_runtime_transform(placement_index, transform, task_overrides)
-                .is_visible(camera)
+                .using_runtime_transform(placement_index, transform, inputs.task_overrides)
+                .is_visible(inputs.camera)
         },
     )
 }
@@ -465,6 +504,9 @@ fn character_selection(placement: &DynamicPlacementPlan) -> CharacterAnimationSe
         translation: None,
         facing: None,
         base_y: placement.initial_transform.translation.y,
+        clip_time: None,
+        apply_root_motion: false,
+        lock_transform: false,
     }
 }
 

@@ -35,9 +35,15 @@ impl DynamicTaskOverrides {
     pub(crate) fn apply(
         &self,
         updates: &mut Vec<DynamicPlacementUpdate>,
-        _dynamics: &SceneDynamics,
+        dynamics: &SceneDynamics,
     ) {
         for update in &self.updates {
+            // Carried characters receive the runtime transform as a sampling
+            // base so their skinned attachments and root motion compose on it.
+            if dynamics.is_character_placement(update.placement_index) {
+                continue;
+            }
+
             set_update_pose(updates, update);
         }
 

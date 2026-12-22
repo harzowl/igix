@@ -42,6 +42,13 @@ impl RenderSceneData {
             .sprite
             .as_ref()
             .map(|texture| texture_to_image_with_max_mip_levels(texture, 1));
+        let camera_battery_image = world
+            .presentation
+            .hud
+            .camera_battery
+            .as_ref()
+            .map(|texture| texture_to_image_with_max_mip_levels(texture, 1));
+        let overlay_font = world.presentation.hud.camera_overlay_font.clone();
         let effect_art = textures.effect_art();
         let plan = ScenePlan {
             model_batches: models.build_summary.batches,
@@ -72,6 +79,8 @@ impl RenderSceneData {
             assets: Some(assets),
             hud_sprites,
             cursor_image,
+            camera_battery_image,
+            overlay_font,
             spawn_camera,
             plan,
             terrain_runtime,
