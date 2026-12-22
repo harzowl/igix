@@ -1,10 +1,22 @@
 //! Bottom-left health silhouette layout tests.
 
+use bevy::app::Update;
 use bevy::math::Vec2;
+use bevy::prelude::App;
 
-use crate::gameplay_hud::{HealthFillLayout, weapon_crosshair_visible, weapon_hud_text};
+use crate::gameplay_hud::{
+    HealthFillLayout, update_gameplay_hud, weapon_crosshair_visible, weapon_hud_text,
+};
 use igix_gameplay::definitions::{AmmoDisplayType, SightDisplayType};
 use igix_gameplay::player::WeaponHud;
+
+#[test]
+fn gameplay_hud_system_queries_are_disjoint() {
+    let mut app = App::new();
+
+    app.add_systems(Update, update_gameplay_hud);
+    app.update();
+}
 
 #[test]
 fn health_fill_crops_vertically_from_the_top_by_health_fraction() {
