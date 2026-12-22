@@ -272,6 +272,84 @@ fn sampled_translation(
         .translation
 }
 
+/// Returns the linked cutscene camera offset from the current helicopter task pose.
+fn camera_heli_offset(level: &CollisionLevel) -> Option<(f64, f64, f64)> {
+    let camera = level.session.cutscene_camera_pose()?;
+    let heli = level
+        .runtime
+        .sampled_task_poses(level.runtime.interpolation_alpha())
+        .into_iter()
+        .find(|pose| pose.raw_task_index == 829)?
+        .transform
+        .translation;
+
+    Some((
+        camera.position.x - f64::from(heli.x),
+        camera.position.y - f64::from(heli.y),
+        camera.position.z - f64::from(heli.z),
+    ))
+}
+
+/// Advances one gameplay frame and publishes same-frame vehicle link poses.
+fn advance_level_frame(level: &mut CollisionLevel, delta: f64) {
+    level
+        .session
+        .advance(
+            delta,
+            &igix_gameplay::player::PlayerInput::default(),
+            &[],
+            &level.collision,
+        )
+        .expect("gameplay frame");
+
+    let controls: Vec<igix_world::VehicleControlInput> = level
+        .session
+        .anim_task_drives()
+        .iter()
+        .filter_map(igix_world::VehicleControlInput::from_anim_task_drive)
+        .collect();
+
+    level.runtime.sync_car_ai_gates(&level.session);
+    level.runtime.step(delta, &controls, &level.collision);
+    crate::gameplay::sync_vehicle_task_poses(&mut level.session, &level.runtime);
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn level1_cutscene_link_matches_current_vehicle_pose() {
+    let mut level = collision_level("level1");
+    let mut previous: Option<(f64, f64, f64)> = None;
+    let mut max_offset_step = 0.0_f64;
+
+    for frame in 0..90 {
+        let delta = if frame == 45 { 1.0 / 60.0 } else { 1.0 / 240.0 };
+
+        advance_level_frame(&mut level, delta);
+
+        let Some(offset) = camera_heli_offset(&level) else {
+            continue;
+        };
+
+        if let Some(previous) = previous {
+            let step = ((offset.0 - previous.0).powi(2)
+                + (offset.1 - previous.1).powi(2)
+                + (offset.2 - previous.2).powi(2))
+            .sqrt();
+
+            if frame > 10 {
+                max_offset_step = max_offset_step.max(step);
+            }
+        }
+
+        previous = Some(offset);
+    }
+
+    assert!(
+        max_offset_step < 0.15,
+        "camera/heli offset jumped by {max_offset_step}"
+    );
+}
+
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn level6_apc_waits_for_alarm_container_gate() {
