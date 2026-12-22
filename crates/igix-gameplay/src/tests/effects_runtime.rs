@@ -184,7 +184,7 @@ fn hitscan_ray_damage_does_not_multiply_bullets_per_round() {
 }
 
 #[test]
-fn hitscan_uses_loaded_material_index_response_and_damage_scale() {
+fn hitscan_uses_loaded_material_index_and_recovered_penetration_response() {
     let world = CollisionWorld::from_triangles(vec![CollisionTriangle {
         first: WorldVector::new(-5.0, -5.0, -2.0),
         second: WorldVector::new(5.0, -5.0, -2.0),
@@ -199,7 +199,7 @@ fn hitscan_uses_loaded_material_index_response_and_damage_scale() {
     assert_eq!(outcome.material_index, Some(11));
     assert_eq!(outcome.material_name.as_deref(), Some("Concrete"));
     assert!(outcome.penetrated);
-    assert!((outcome.damage_scale - 0.5).abs() < 1e-6);
+    assert!(outcome.ricochet_chance < 0.0);
     assert!((outcome.distance - 2.0).abs() < 1e-5);
     assert!(outcome.normal.z > 0.9);
 
@@ -212,7 +212,7 @@ fn hitscan_uses_loaded_material_index_response_and_damage_scale() {
     assert_eq!(missing.material_index, None);
     assert_eq!(missing.material_name, None);
     assert!(!missing.penetrated);
-    assert_eq!(missing.damage_scale, 1.0);
+    assert_eq!(missing.ricochet_chance, 0.0);
 }
 
 #[test]

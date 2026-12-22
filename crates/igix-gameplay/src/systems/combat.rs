@@ -135,8 +135,11 @@ pub struct HitOutcome {
     /// Whether the ray penetrated the struck surface according to authored material response.
     pub penetrated: bool,
 
-    /// Material damage response scale applied to the hit.
-    pub damage_scale: f32,
+    /// Authored ricochet chance computed for this surface angle.
+    pub ricochet_chance: f32,
+
+    /// Whether the sampled ricochet roll selected a ricochet.
+    pub ricochets: bool,
 
     /// Damage applied after weapon and material rules.
     pub damage: f32,
@@ -265,6 +268,10 @@ impl HitOutcome {
         targets: &[ActorTarget],
         world: &CollisionWorld,
         materials: &[MaterialDefinition],
+
+        #[builder(default = 0.0)] penetration_roll: f64,
+
+        #[builder(default = 1.0)] ricochet_roll: f64,
     ) -> Self {
         let direction = direction.normalized();
         let mut best_distance = range;
@@ -292,12 +299,20 @@ impl HitOutcome {
             world_hit = true;
         }
 
-        let damage_scale = best_material.map_or(1.0, MaterialDefinition::damage_response_scale);
         let base_damage = best_target.as_ref().map_or(0.0, |(_, amount)| *amount);
-        let damage = base_damage * damage_scale;
-        let penetrated = best_material.is_some_and(|material| {
-            weapon.identity.penetration_power >= material.penetration_threshold()
+        let damage = base_damage;
+        let ricochet_chance = best_material.map_or(0.0, |material| {
+            let reversed = direction.scale(-1.0);
+            let alignment = reversed.dot(normal).clamp(-1.0, 1.0);
+            let angle = alignment.acos() as f32;
+
+            material.ricochet_chance(angle, false)
         });
+        let ricochets = ricochet_chance > 0.0 && ricochet_roll < f64::from(ricochet_chance);
+        let penetrated = !ricochets
+            && best_material.is_some_and(|material| {
+                material.penetrated_with_roll(weapon.identity.penetration_power, penetration_roll)
+            });
         let point = origin.offset_by(direction.scale(best_distance.min(range)));
 
         Self {
@@ -306,7 +321,8 @@ impl HitOutcome {
             material_name: best_material.map(|material| material.game_material.spec.name.clone()),
             distance: best_distance,
             penetrated,
-            damage_scale,
+            ricochet_chance,
+            ricochets,
             damage,
             world_hit,
             point,

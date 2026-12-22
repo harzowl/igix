@@ -88,7 +88,7 @@ pub struct GameMaterialSpec {
     /// gameplay read was found, so it is preserved without invention pending #296.
     pub flag: bool,
 
-    /// Penetration or ricochet tuning value.
+    /// Stored tuning scalar; no recovered runtime read found pending #296.
     pub tuning_value: f32,
 
     /// Six footstep surface-sound names in declaration order.
@@ -193,9 +193,6 @@ pub struct MaterialImpactEffect {
 
     /// Whether penetration continued through the surface and selected the secondary block.
     pub passed_through: bool,
-
-    /// Damage response multiplier derived from the material response/tuning fields.
-    pub damage_scale: f32,
 }
 
 impl QMaterialValues {
@@ -210,35 +207,91 @@ impl QMaterialValues {
     }
 }
 
+/// Recovered bullet penetration margin from the `GunShot` surface check.
+///
+/// `ProcessGunShotEntry` continues the ray when
+/// `penetration_power - response_primary >= 1.0`.
+const GUNSHOT_PENETRATION_MARGIN: f32 = 1.0;
+
+/// Recovered equal-energy penetration probability.
+///
+/// When `penetration_power - response_primary == 0`, `ProcessGunShotEntry`
+/// continues the ray with probability `0.6` against a target task.
+const GUNSHOT_EQUAL_PENETRATION_CHANCE: f64 = 0.6;
+
+/// Converts authored material response degrees to radians.
+///
+/// `ProcessGunShotEntry` multiplies `response_secondary` by
+/// `0.01745329238474369`.
+const GUNSHOT_DEGREES_TO_RADIANS: f32 = 0.017_453_292;
+
+/// Right-angle offset used by the recovered ricochet-angle formula.
+const GUNSHOT_RIGHT_ANGLE_RADIANS: f32 = std::f32::consts::FRAC_PI_2;
+
 impl MaterialDefinition {
     /// Returns the authored penetration threshold for this surface.
     ///
-    /// The first response scalar is the QVM-delivered surface response value
-    /// compared against a weapon's penetration power; the exact retail
-    /// pairing of the two response scalars remains provisional pending
-    /// maintainer playtest and issue #296.
+    /// Recovered `ProcessGunShotEntry` reads `response_primary` at material
+    /// record `+0x40` and subtracts it from the shot's weapon penetration
+    /// power. The value is used directly without an invented scaling formula.
     #[must_use]
     pub fn penetration_threshold(&self) -> f32 {
-        self.game_material.spec.response_primary.max(0.0)
+        self.game_material.spec.response_primary
     }
 
-    /// Returns whether one weapon penetration power passes through this surface.
+    /// Reports whether `penetration_power` guarantees passing through this surface.
+    ///
+    /// Recovered behavior continues the shot when the difference from the
+    /// authored threshold is at least `1.0`; equality has a separate `0.6`
+    /// probability covered by [`Self::penetrated_with_roll`].
     #[must_use]
     pub fn penetrated_by(&self, penetration_power: f32) -> bool {
-        penetration_power >= self.penetration_threshold()
+        penetration_power - self.penetration_threshold() >= GUNSHOT_PENETRATION_MARGIN
     }
 
-    /// Returns the damage response scale for one surface from authored fields.
+    /// Applies the recovered penetration threshold comparison and equal-case roll.
     ///
-    /// The pairing of `response_secondary` and `tuning_value` is the current
-    /// provisional formula pending the exact retail material response mapping
-    /// in issue #296.
+    /// `roll` is a uniform `0..1` sample used only when the penetration power
+    /// exactly equals the authored threshold.
     #[must_use]
-    pub fn damage_response_scale(&self) -> f32 {
-        let secondary = self.game_material.spec.response_secondary.max(0.0);
-        let tuning = self.game_material.spec.tuning_value.max(0.0);
+    pub fn penetrated_with_roll(&self, penetration_power: f32, roll: f64) -> bool {
+        let delta = penetration_power - self.penetration_threshold();
 
-        (1.0 / (1.0 + secondary * tuning)).clamp(0.0, 1.0)
+        if delta == 0.0 {
+            roll < GUNSHOT_EQUAL_PENETRATION_CHANCE
+        } else {
+            delta >= GUNSHOT_PENETRATION_MARGIN
+        }
+    }
+
+    /// Returns the authored ricochet angle threshold in degrees.
+    ///
+    /// Recovered `ProcessGunShotEntry` reads `response_secondary` at material
+    /// record `+0x44` and converts it from degrees to radians.
+    #[must_use]
+    pub fn ricochet_angle_degrees(&self) -> f32 {
+        self.game_material.spec.response_secondary
+    }
+
+    /// Computes the recovered ricochet probability for one surface angle.
+    ///
+    /// `angle_radians` is the angle between the reversed incoming direction
+    /// and the surface normal. The executable computes
+    /// `(threshold - (PI / 2 - angle)) / threshold`, with a zero threshold
+    /// disabling ricochets. An already bounced shot never ricochets again.
+    #[must_use]
+    pub fn ricochet_chance(&self, angle_radians: f32, already_bounced: bool) -> f32 {
+        if already_bounced || self.ricochet_angle_degrees() == 0.0 {
+            return 0.0;
+        }
+
+        let threshold = self.ricochet_angle_degrees() * GUNSHOT_DEGREES_TO_RADIANS;
+
+        if threshold == 0.0 {
+            return 0.0;
+        }
+
+        (threshold - (GUNSHOT_RIGHT_ANGLE_RADIANS - angle_radians)) / threshold
     }
 
     /// Selects one of the authored bullet-impact sound slots.
@@ -300,7 +353,6 @@ impl MaterialDefinition {
             effect_resource: block.effect_resource.trim().to_owned(),
             impact_sound: self.impact_sound(selector),
             passed_through,
-            damage_scale: self.damage_response_scale(),
         }
     }
 }

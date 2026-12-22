@@ -19,9 +19,14 @@ pub(super) fn assert_material_scalar_responses(material: &crate::definitions::Ma
         }
     );
     assert_eq!(material.penetration_threshold(), 1.0);
-    assert!(material.penetrated_by(1.0));
+    assert!(!material.penetrated_by(1.0));
+    assert!(material.penetrated_by(2.0));
+    assert!(material.penetrated_with_roll(1.0, 0.59));
+    assert!(!material.penetrated_with_roll(1.0, 0.6));
     assert!(!material.penetrated_by(0.5));
-    assert!((material.damage_response_scale() - 1.0 / 9.0).abs() < 1.0e-6);
+    assert_eq!(material.ricochet_angle_degrees(), 2.0);
+    assert!(material.ricochet_chance(std::f32::consts::FRAC_PI_2, false) > 0.0);
+    assert_eq!(material.ricochet_chance(0.0, true), 0.0);
 }
 
 /// Asserts material impact, footstep, landing and rain sound slots.
