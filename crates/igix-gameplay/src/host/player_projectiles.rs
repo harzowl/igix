@@ -12,9 +12,6 @@ use crate::definitions::WeaponDefinition;
 use super::GameplaySession;
 use super::combat::GrenadeBlast;
 
-/// Provisional player grenade fuse until a shipped player fuse consumer is confirmed.
-const PLAYER_GRENADE_FUSE_SECONDS: f64 = 2.0;
-
 /// Maximum ballistic integration substep in seconds.
 const GRENADE_SUBSTEP_SECONDS: f64 = 1.0 / 30.0;
 
@@ -67,6 +64,10 @@ impl GameplaySession {
             .definitions
             .grenade_explosion_mode(weapon)?
             == crate::definitions::physics::GrenadeExplosionMode::Flashbang;
+        let fuse_seconds = self
+            .session_definitions
+            .definitions
+            .grenade_fuse_seconds_for_weapon(weapon)?;
 
         self.state
             .dynamic_state
@@ -74,7 +75,7 @@ impl GameplaySession {
             .push(PlayerGrenade {
                 weapon_id: weapon.identity.weapon_id,
                 bounces: 0,
-                fuse_seconds: PLAYER_GRENADE_FUSE_SECONDS,
+                fuse_seconds,
                 flashbang,
                 position: origin,
                 velocity,

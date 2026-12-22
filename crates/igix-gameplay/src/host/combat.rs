@@ -9,21 +9,54 @@ use crate::systems::{ExplosionConfig, GrenadePhysics, blast_damage_at, determini
 
 use super::GameplaySession;
 
-/// Engine fallback fireball budget for procedural weapon explosions with no authored fireball count.
-pub(super) const ENGINE_WEAPON_EXPLOSION_FIREBALLS: u32 = 1;
+/// Recovered engine fragment and fireball budgets for one weapon explosion.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct ExplosionBudget {
+    /// Number of 3D explosion fragments.
+    pub fragments: u32,
 
-/// Engine fallback fragment budget for a proximity mine without an authored fragment count.
-pub(super) const ENGINE_MINE_FRAGMENTS_FALLBACK: u32 = 2;
+    /// Number of fireball cards.
+    pub fireballs: u32,
+}
 
-/// Engine fallback explosion radius in metres for a direct missile weapon.
+/// Recovered engine budget for thrown normal-grenade explosions.
 ///
-/// Shipped missile weapon extras and physics payloads carry no blast-radius
-/// field, so this explicitly labelled engine fallback remains until an
-/// evidence-backed mapping or playtest confirmation exists.
-pub(super) const ENGINE_MISSILE_EXPLOSION_RADIUS_FALLBACK: f64 = 5.0;
+/// `OnGrenadeUpdate` passes 3 fragments and 1 fireball to
+/// `CreateRandomizedExplosion0Task` when a normal grenade detonates.
+pub(super) const ENGINE_GRENADE_BLAST: ExplosionBudget = ExplosionBudget {
+    fragments: 3,
+    fireballs: 1,
+};
 
-/// Engine fallback fragment budget for a direct missile explosion.
-pub(super) const ENGINE_MISSILE_FRAGMENTS_FALLBACK: u32 = 4;
+/// Recovered engine budget for proximity-mine explosions.
+///
+/// `InitializeMineTask` and `SpawnMineTask` configure the Mine visual record
+/// with 5 fragments and 1 fireball before `TriggerExplodeObjectExplosion`.
+pub(super) const ENGINE_MINE_BLAST: ExplosionBudget = ExplosionBudget {
+    fragments: 5,
+    fireballs: 1,
+};
+
+/// Recovered engine explosion radius for a direct missile in metres.
+///
+/// `UpdateMissileTask` passes `10240.0` raw units (`2.5` m at 4096 raw
+/// units/metre) as the Explosion0 radius before detonation.
+pub(super) const ENGINE_MISSILE_EXPLOSION_RADIUS_METRES: f64 = 10240.0 / 4096.0;
+
+/// Recovered engine explosion falloff radius for a direct missile in metres.
+///
+/// `UpdateMissileTask` passes `7168.0` raw units (`1.75` m) as the
+/// Explosion0 falloff radius.
+pub(super) const ENGINE_MISSILE_EXPLOSION_FALLOFF_METRES: f64 = 7168.0 / 4096.0;
+
+/// Recovered engine budget for a direct missile explosion.
+///
+/// `UpdateMissileTask` passes `10` fragments and `5` fireballs to the
+/// Explosion0 constructor.
+pub(super) const ENGINE_MISSILE_BLAST: ExplosionBudget = ExplosionBudget {
+    fragments: 10,
+    fireballs: 5,
+};
 
 /// Authored grenade explosion profile read from loaded weapon extras.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -37,8 +70,11 @@ pub(super) struct GrenadeBlast {
     /// Explosion damage factor.
     pub(super) damage_factor: f32,
 
-    /// Authored explosion fragment count from the physics definition.
+    /// Explosion fragment count from the recovered executable or authoring data.
     pub(super) fragments: u32,
+
+    /// Explosion fireball count from the recovered executable or authoring data.
+    pub(super) fireballs: u32,
 }
 
 impl GrenadeBlast {
@@ -51,7 +87,7 @@ impl GrenadeBlast {
                 damage_scale: self.damage_factor,
                 sound_name: String::new(),
                 fragments: self.fragments,
-                fireballs: ENGINE_WEAPON_EXPLOSION_FIREBALLS,
+                fireballs: self.fireballs,
             },
         }
     }
@@ -80,15 +116,8 @@ impl GameplayDefinitions {
         &self,
         weapon: &WeaponDefinition,
     ) -> Result<GrenadeBlast, GameplayError> {
-        let physics =
+        let _physics =
             grenade_physics_object(self, weapon).ok_or_else(|| missing_grenade_physics(weapon))?;
-        let fragments = physics_fragments(Some(physics)).ok_or_else(|| {
-            GameplayError::without_offset(
-                GameplayErrorKind::InvalidValue,
-                weapon.identity.script_constant.as_str(),
-                "grenade physics definition is missing a positive fragment count",
-            )
-        })?;
 
         Ok(GrenadeBlast {
             radius: f64::from(required_weapon_real_extra(
@@ -100,7 +129,8 @@ impl GameplayDefinitions {
                 "Grenade - Explosion falloff (meters)",
             )?),
             damage_factor: required_weapon_real_extra(weapon, "Grenade - Explosion damage factor")?,
-            fragments,
+            fragments: ENGINE_GRENADE_BLAST.fragments,
+            fireballs: ENGINE_GRENADE_BLAST.fireballs,
         })
     }
 
@@ -133,6 +163,26 @@ impl GameplayDefinitions {
         resolved.sleep_speed = f64::from(physics.spec.final_tuning.max(0.0));
 
         Ok(resolved)
+    }
+
+    /// Resolves the authored player grenade fuse duration in seconds.
+    ///
+    /// The grenade physics payload leading float is the fuse duration; missing
+    /// or invalid data fails closed rather than using a fixed fuse fallback.
+    pub(super) fn grenade_fuse_seconds_for_weapon(
+        &self,
+        weapon: &WeaponDefinition,
+    ) -> Result<f64, GameplayError> {
+        let physics =
+            grenade_physics_object(self, weapon).ok_or_else(|| missing_grenade_physics(weapon))?;
+
+        physics.grenade_fuse_seconds().ok_or_else(|| {
+            GameplayError::without_offset(
+                GameplayErrorKind::InvalidValue,
+                weapon.identity.script_constant.as_str(),
+                "grenade physics definition is missing a positive finite fuse payload value",
+            )
+        })
     }
 
     /// Resolves the authored grenade detonation mode for one weapon.
@@ -210,13 +260,6 @@ fn weapon_by_constant<'a>(
             .trim()
             .eq_ignore_ascii_case(script_constant)
     })
-}
-
-/// Reads the first positive integer payload entry as the authored fragment count.
-fn physics_fragments(physics: Option<&PhysicsObjectDefinition>) -> Option<u32> {
-    let value = physics?.spec.payload.first()?.as_i32()?;
-
-    u32::try_from(value).ok().filter(|count| *count > 0)
 }
 
 /// Reads one named real TagItem extra from a weapon definition.
@@ -320,15 +363,66 @@ mod tests {
 
     use super::GameplaySession;
 
+    /// Loads retail gameplay definitions from the corpus root.
+    fn retail_definitions() -> crate::definitions::GameplayDefinitions {
+        let root = DataRoot::open(corpus_root()).expect("load corpus root");
+
+        crate::definitions::GameplayDefinitions::load(&root).expect("load definitions")
+    }
+
     #[test]
     #[ignore = "requires IGIX_CORPUS_DIR"]
     fn retail_grenade_physics_consumes_primary_tuning_mass() {
-        let root = DataRoot::open(corpus_root()).expect("load corpus root");
-        let definitions =
-            crate::definitions::GameplayDefinitions::load(&root).expect("load definitions");
+        let definitions = retail_definitions();
         let physics = definitions.grenade_physics().expect("grenade physics");
 
         assert!((physics.mass - 0.3).abs() < 1.0e-6);
+    }
+
+    #[test]
+    #[ignore = "requires IGIX_CORPUS_DIR"]
+    fn retail_grenade_fuse_and_engine_burst_counts_follow_loaded_weapon() {
+        let definitions = retail_definitions();
+        let weapon = definitions
+            .weapons
+            .iter()
+            .find(|weapon| weapon.identity.script_constant == "WEAPON_ID_GRENADE")
+            .expect("grenade weapon");
+        let fuse = definitions
+            .grenade_fuse_seconds_for_weapon(weapon)
+            .expect("loaded grenade fuse");
+        let blast = definitions
+            .grenade_blast_for_weapon(weapon)
+            .expect("loaded grenade blast");
+
+        assert!((fuse - 4.0).abs() < 1.0e-6);
+        assert_eq!(blast.fragments, 3);
+        assert_eq!(blast.fireballs, 1);
+    }
+
+    #[test]
+    #[ignore = "requires IGIX_CORPUS_DIR"]
+    fn retail_grenade_fuse_fails_closed_when_payload_is_missing() {
+        let mut definitions = retail_definitions();
+        let physics = definitions
+            .physics_objects
+            .iter_mut()
+            .find(|object| object.spec.model == "135_01_1")
+            .expect("grenade physics");
+
+        physics.spec.payload.clear();
+
+        let weapon = definitions
+            .weapons
+            .iter()
+            .find(|weapon| weapon.identity.script_constant == "WEAPON_ID_GRENADE")
+            .expect("grenade weapon")
+            .clone();
+        let error = definitions
+            .grenade_fuse_seconds_for_weapon(&weapon)
+            .expect_err("missing fuse payload must fail closed");
+
+        assert_eq!(error.kind(), crate::GameplayErrorKind::InvalidValue);
     }
 
     #[test]

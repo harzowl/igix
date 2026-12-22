@@ -215,15 +215,20 @@ impl PhysicsObjectDefinition {
         payload
     }
 
-    /// Returns the authored first positive integer payload entry as a count.
+    /// Returns the authored grenade fuse time in seconds from the first payload value.
+    ///
+    /// The recovered `Grenade` physics-type callback reads the leading payload
+    /// float into `+0x2d4[0]`, and player grenade draw state converts it to
+    /// 30 Hz fuse ticks. Missing, non-numeric, non-finite or non-positive fuse
+    /// values fail closed instead of substituting a fixed fuse duration.
     #[must_use]
-    pub fn first_positive_count(&self) -> Option<u32> {
+    pub fn grenade_fuse_seconds(&self) -> Option<f64> {
         self.spec
             .payload
-            .iter()
-            .find_map(DataValue::as_i32)
-            .and_then(|value| u32::try_from(value).ok())
-            .filter(|count| *count > 0)
+            .first()?
+            .as_f32()
+            .filter(|seconds| seconds.is_finite() && *seconds > 0.0)
+            .map(f64::from)
     }
 }
 

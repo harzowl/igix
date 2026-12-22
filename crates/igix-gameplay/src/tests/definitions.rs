@@ -236,7 +236,7 @@ fn physics_effect_payload_reads_authored_missile_symbols_sprite_and_sound() {
             sound_name: Some("radarwind_1".to_owned()),
         }
     );
-    assert_eq!(definition.first_positive_count(), Some(4));
+    assert_eq!(definition.grenade_fuse_seconds(), Some(4.0));
 }
 
 #[test]

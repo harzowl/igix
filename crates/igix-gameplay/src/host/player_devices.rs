@@ -1,14 +1,14 @@
 //! Player proximity mines and direct-flight missile projectiles.
 
-use crate::definitions::{PhysicsEffectPayload, WeaponDefinition, WeaponExtra};
+use crate::definitions::{WeaponDefinition, WeaponExtra};
 use crate::error::GameplayError;
 use crate::player::{CollisionWorld, WorldVector};
 use crate::systems::{AiAgentState, AiScriptEventType, EffectSprite};
 
 use super::GameplaySession;
 use super::combat::{
-    ENGINE_MINE_FRAGMENTS_FALLBACK, ENGINE_MISSILE_EXPLOSION_RADIUS_FALLBACK,
-    ENGINE_MISSILE_FRAGMENTS_FALLBACK, GrenadeBlast, required_weapon_real_extra,
+    ENGINE_MINE_BLAST, ENGINE_MISSILE_BLAST, ENGINE_MISSILE_EXPLOSION_FALLOFF_METRES,
+    ENGINE_MISSILE_EXPLOSION_RADIUS_METRES, GrenadeBlast, required_weapon_real_extra,
 };
 
 /// Maximum device integration substep in seconds.
@@ -48,6 +48,15 @@ struct MissileProfile {
     /// Explosion radius in metres.
     explosion_radius: f64,
 
+    /// Explosion falloff radius in metres.
+    explosion_falloff: f64,
+
+    /// Explosion fragment count.
+    fragments: u32,
+
+    /// Explosion fireball count.
+    fireballs: u32,
+
     /// Blast damage factor from the weapon definition.
     damage_factor: f32,
 
@@ -56,9 +65,6 @@ struct MissileProfile {
 
     /// Optional authored physics-payload smoke sprite selection.
     smoke_sprite: Option<EffectSprite>,
-
-    /// Parsed physics effect payload for diagnostics/tests.
-    effect_payload: PhysicsEffectPayload,
 }
 
 /// One deployed player proximity mine.
@@ -240,7 +246,8 @@ impl GameplaySession {
             radius: mine.profile.explosion_radius,
             falloff: 0.0,
             damage_factor: mine.profile.damage_factor,
-            fragments: ENGINE_MINE_FRAGMENTS_FALLBACK,
+            fragments: ENGINE_MINE_BLAST.fragments,
+            fireballs: ENGINE_MINE_BLAST.fireballs,
         };
 
         self.apply_player_explosion(mine.position, blast, AiScriptEventType::Explosion)
@@ -309,9 +316,10 @@ impl GameplaySession {
     fn detonate_missile(&mut self, missile: &PlayerMissile) -> Result<(), GameplayError> {
         let blast = GrenadeBlast {
             radius: missile.profile.explosion_radius,
-            falloff: 0.0,
+            falloff: missile.profile.explosion_falloff,
             damage_factor: missile.profile.damage_factor,
-            fragments: ENGINE_MISSILE_FRAGMENTS_FALLBACK,
+            fragments: missile.profile.fragments,
+            fireballs: missile.profile.fireballs,
         };
 
         self.apply_player_explosion(missile.position, blast, AiScriptEventType::Explosion)
@@ -397,11 +405,13 @@ fn missile_profile(
         speed: f64::from(weapon.ballistics.muzzle_velocity.max(0.0))
             * MISSILE_MUZZLE_UNITS_PER_SECOND,
         max_range: f64::from(weapon.presentation.effective_range.max(0.0)),
-        explosion_radius: ENGINE_MISSILE_EXPLOSION_RADIUS_FALLBACK,
+        explosion_radius: ENGINE_MISSILE_EXPLOSION_RADIUS_METRES,
+        explosion_falloff: ENGINE_MISSILE_EXPLOSION_FALLOFF_METRES,
+        fragments: ENGINE_MISSILE_BLAST.fragments,
+        fireballs: ENGINE_MISSILE_BLAST.fireballs,
         damage_factor: weapon.identity.damage_factor.max(0.0),
         sound_name: payload.sound_name,
         smoke_sprite: payload.smoke_sprite,
-        effect_payload,
     }))
 }
 
