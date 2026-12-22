@@ -38,6 +38,19 @@ pub struct GameplaySessionRuntimeTrackers {
     pub(super) last_ai_idle_tick: u64,
 }
 
+/// Mission path, profile difficulty and optional mission sound catalog.
+#[derive(Debug)]
+pub struct GameplaySessionMissionContext {
+    /// Relative mission path such as `location0/level1`.
+    pub(super) rel: String,
+
+    /// Active player profile difficulty token used for AI config lookup.
+    pub(super) difficulty: String,
+
+    /// Loaded optional mission sound definition catalog.
+    pub(super) sounds: Option<SoundCatalog>,
+}
+
 /// Mutable mission agent, spawn, pickup and sound state for a gameplay session.
 #[derive(Debug)]
 pub struct GameplaySessionDynamicState {
@@ -53,11 +66,8 @@ pub struct GameplaySessionDynamicState {
     /// Spawn yaw for full retry reset.
     pub(super) spawn_yaw: f64,
 
-    /// Relative mission path such as `location0/level1`.
-    pub(super) mission_rel: String,
-
-    /// Active player profile difficulty token used for AI config lookup.
-    pub(super) difficulty: String,
+    /// Loaded mission context, difficulty and optional sound catalog.
+    pub(super) mission_context: GameplaySessionMissionContext,
 
     /// In-flight player-thrown grenade-family projectiles.
     pub(super) player_grenades: Vec<super::player_projectiles::PlayerGrenade>,
@@ -74,8 +84,8 @@ pub struct GameplaySessionDynamicState {
     /// Tick markers and event cursors for gameplay updates.
     pub(super) runtime_trackers: GameplaySessionRuntimeTrackers,
 
-    /// Loaded optional mission sound definition catalog.
-    pub(super) mission_sounds: Option<SoundCatalog>,
+    /// Loaded electric-fence shock volumes in mission task order.
+    pub(super) fence_hazards: Vec<crate::player::FenceHazard>,
 }
 
 /// Active automatic-weapon looping sound state.

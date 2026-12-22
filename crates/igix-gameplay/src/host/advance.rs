@@ -96,6 +96,11 @@ impl GameplaySession {
         let step = tracing::trace_span!("flow_advance")
             .in_scope(|| self.session_flow.flow.advance(delta))?;
         let transitions = step.transitions;
+
+        if self.advance_fence_hazards()? {
+            player.hud = self.session_player.player.hud();
+        }
+
         self.apply_cutscene_deletion_cleanup();
         self.handle_player_motion_events(&motion_events);
         self.handle_effect_events(world);

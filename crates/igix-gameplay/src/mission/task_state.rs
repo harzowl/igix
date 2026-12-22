@@ -132,6 +132,7 @@ fn object_state_fields(task_type: Option<TaskType>) -> Option<&'static [&'static
         TaskType::GuardGenerator => &["isOn", "isSpawned", "nSpawns"],
         TaskType::AiStationaryGunHolder => &["isOn"],
         TaskType::BinocularOverlayHolder => &["isVisible"],
+        TaskType::Fence => &[],
         TaskType::SecurityCamera => &[
             "isDetection",
             "isExploded",

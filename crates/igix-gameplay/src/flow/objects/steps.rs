@@ -48,6 +48,7 @@ impl MissionFlowRuntime {
             Some(TaskType::Smoke) => self.step_smoke(index, self.execution.tick)?,
             Some(TaskType::RainEffect) => self.step_rain(index, delta_seconds),
             Some(TaskType::MineField) => self.step_mine_field(index, delta_seconds)?,
+            Some(TaskType::Fence) => self.step_fence(index),
             Some(TaskType::GuardGenerator) => self.step_guard_generator(index)?,
             _ => {}
         }
@@ -316,6 +317,27 @@ impl MissionFlowRuntime {
         self.sync_task_symbols(index);
 
         Ok(())
+    }
+
+    /// Evaluates the authored fence expression with recovered round-to-even truth.
+    fn step_fence(&mut self, index: usize) {
+        let task = &self.execution.tasks[index];
+        let active = if let Some(value) = task.task_state.flags.get("Electric Expression") {
+            *value
+        } else if let Some(value) = task.task_state.integers.get("Electric Expression") {
+            *value != 0
+        } else {
+            task.task_state
+                .reals
+                .get("Electric Expression")
+                .is_some_and(|value| value.round_ties_even() != 0.0)
+        };
+
+        if let super::state::ObjectBehavior::Fence { state } =
+            &mut self.execution.tasks[index].object.behavior
+        {
+            state.active = active;
+        }
     }
 
     /// Evaluates one loaded visibility expression into a task boolean flag.
