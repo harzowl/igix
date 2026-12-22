@@ -328,6 +328,7 @@ fn loaded_bullets_per_round_emits_one_ray_and_tracer_per_pellet() {
 #[test]
 fn spread_uses_minimum_for_first_four_shots_and_maximum_afterward() {
     let options = TestWeapon {
+        max_rounds_per_burst: 10,
         max_spread: 40.0,
         ..TestWeapon::default()
     };
@@ -348,6 +349,22 @@ fn spread_uses_minimum_for_first_four_shots_and_maximum_afterward() {
 
     assert!(angle > 0.0, "fifth shot must use nonzero maximum spread");
     assert!(angle <= 40.0 + 1.0e-6, "maximum spread exceeded: {angle}");
+}
+
+#[test]
+fn burst_limit_gates_consecutive_shots_until_trigger_release() {
+    let options = TestWeapon {
+        max_rounds_per_burst: 2,
+        ..TestWeapon::default()
+    };
+    let (_temp, mut session) = test_session(&options, true, &[], false);
+
+    assert_eq!(tracer_count(&fire_once(&mut session)), 1);
+    assert_eq!(tracer_count(&fire_once(&mut session)), 1);
+    assert_eq!(tracer_count(&fire_once(&mut session)), 0);
+
+    release_trigger(&mut session);
+    assert_eq!(tracer_count(&fire_once(&mut session)), 1);
 }
 
 #[test]

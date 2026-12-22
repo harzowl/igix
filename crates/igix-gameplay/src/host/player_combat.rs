@@ -126,6 +126,7 @@ impl PlayerCombat {
     ) -> Option<PlayerShot> {
         if !input.fire {
             self.trigger_shots = 0;
+            self.reset_active_burst(definitions);
         }
 
         let mut switched = false;
@@ -139,6 +140,8 @@ impl PlayerCombat {
         }
 
         if switched {
+            self.reset_active_burst(definitions);
+
             return None;
         }
 
@@ -200,6 +203,21 @@ impl PlayerCombat {
         } else {
             None
         }
+    }
+
+    /// Restores the active weapon's authored per-burst round allowance.
+    fn reset_active_burst(&mut self, definitions: &GameplayDefinitions) {
+        let Some(index) = self.active_index else {
+            return;
+        };
+        let Some(runtime) = self.weapons.get_mut(index) else {
+            return;
+        };
+        let Some(weapon) = definitions.weapon_by_id(runtime.weapon_id) else {
+            return;
+        };
+
+        runtime.burst = weapon.ballistics.max_rounds_per_burst.max(1);
     }
 
     /// Resolves the active weapon reload context when one exists.

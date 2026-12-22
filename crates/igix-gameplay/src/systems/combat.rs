@@ -179,7 +179,12 @@ impl WeaponRuntime {
             self.reloading = true;
         }
 
-        if !trigger || self.reloading || self.cooldown_ticks > 0 || self.clip == 0 {
+        if !trigger
+            || self.reloading
+            || self.cooldown_ticks > 0
+            || self.clip == 0
+            || self.burst <= 0
+        {
             return false;
         }
 
@@ -187,7 +192,7 @@ impl WeaponRuntime {
             self.clip -= 1;
         }
 
-        self.burst -= 1;
+        self.burst = (self.burst - 1).max(0);
         self.shots_fired += 1;
         self.cooldown_ticks = self.shot_interval_ticks;
 
