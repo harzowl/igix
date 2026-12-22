@@ -46,18 +46,6 @@ impl AnimationSet {
 
         poses.get(bone_index).map(bone_pose_transform)
     }
-
-    /// Evaluates one bone with planar root motion anchored at clip start.
-    pub(crate) fn pose_bone_transform_anchored(
-        &self,
-        clip_id: i32,
-        time_seconds: f32,
-        bone_index: usize,
-    ) -> Option<BonePoseTransform> {
-        let poses = self.evaluate_bone_poses_anchored(clip_id, time_seconds);
-
-        poses.get(bone_index).map(bone_pose_transform)
-    }
 }
 
 /// Converts one raw-space evaluated bone pose into engine-space coordinates.
@@ -244,7 +232,6 @@ impl ModelSkin {
     }
 
     /// Poses every base vertex for one clip and time into model-local engine space.
-    #[cfg(test)]
     pub(crate) fn pose_base_vertices(
         &self,
         set: &AnimationSet,
@@ -252,16 +239,6 @@ impl ModelSkin {
         time_seconds: f32,
     ) -> Vec<PosedSkinnedVertex> {
         self.pose_from_poses(&set.evaluate_bone_poses(clip_id, time_seconds))
-    }
-
-    /// Poses every base vertex with planar root motion anchored at clip start.
-    pub(crate) fn pose_base_vertices_anchored(
-        &self,
-        set: &AnimationSet,
-        clip_id: i32,
-        time_seconds: f32,
-    ) -> Vec<PosedSkinnedVertex> {
-        self.pose_from_poses(&set.evaluate_bone_poses_anchored(clip_id, time_seconds))
     }
 
     /// Poses each decoded section at time zero for static mesh construction.
@@ -337,14 +314,14 @@ impl ModelSkin {
         self.sections_from_posed(&posed).positions
     }
 
-    /// Poses every section with planar root motion anchored at clip start.
-    pub(crate) fn pose_sections_and_normals_anchored(
+    /// Poses every section and normal for one clip time.
+    pub(crate) fn pose_sections_and_normals(
         &self,
         set: &AnimationSet,
         clip_id: i32,
         time_seconds: f32,
     ) -> PosedSections {
-        let posed = self.pose_base_vertices_anchored(set, clip_id, time_seconds);
+        let posed = self.pose_base_vertices(set, clip_id, time_seconds);
 
         self.sections_from_posed(&posed)
     }

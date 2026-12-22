@@ -1,6 +1,9 @@
 //! Clip-local time, root-motion sampling and animation event collection.
 
-use super::{AnimationClip, AnimationEvent, RawVector, RootKey};
+use super::{AnimationClip, AnimationEvent};
+
+#[cfg(test)]
+use super::{RawVector, RootKey};
 
 impl AnimationClip {
     /// Wraps cyclic clip time and clamps one-shot clip time into its duration.
@@ -17,6 +20,7 @@ impl AnimationClip {
     }
 
     /// Samples this clip's root translation in raw model units at a clip-local time.
+    #[cfg(test)]
     pub(super) fn sample_root_translation(&self, time_seconds: f32) -> RawVector {
         let keys = &self.root_keys;
 
@@ -65,6 +69,7 @@ impl AnimationClip {
 }
 
 /// Evaluates cubic Hermite root translation between two adjacent keys.
+#[cfg(test)]
 fn hermite_position(start: &RootKey, end: &RootKey, time: f32) -> RawVector {
     let span = end.time - start.time;
 
@@ -95,6 +100,7 @@ fn hermite_position(start: &RootKey, end: &RootKey, time: f32) -> RawVector {
 }
 
 /// Cubic Hermite basis weights for endpoint values and tangents.
+#[cfg(test)]
 #[derive(Debug, Clone, Copy)]
 struct HermiteBasisWeights {
     /// Coefficient applied to the start value.
@@ -111,6 +117,7 @@ struct HermiteBasisWeights {
 }
 
 /// Combines cubic Hermite basis weights with endpoint positions and tangents.
+#[cfg(test)]
 fn combine_hermite(
     start: &RootKey,
     end: &RootKey,
@@ -146,6 +153,7 @@ fn combine_hermite(
 }
 
 /// Computes one Hermite component from endpoint positions and tangents.
+#[cfg(test)]
 fn basis_component(
     start_value: f32,
     end_value: f32,
