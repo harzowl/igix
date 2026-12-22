@@ -285,15 +285,7 @@ impl SpawnContext<'_, '_> {
                 )
             })
             .collect();
-        let placement_tasks: HashMap<usize, usize> = placements
-            .iter()
-            .map(|placement| {
-                (
-                    placement.position.placement_index,
-                    placement.position.raw_task_index,
-                )
-            })
-            .collect();
+        let placement_tasks = root_placement_tasks(&placements);
 
         let sprites = spawn_dynamic_placements(self, &scene.plan, &placements, meshes, images);
         self.commands.insert_resource(DynamicRenderState {
@@ -306,6 +298,20 @@ impl SpawnContext<'_, '_> {
 
         sprites
     }
+}
+
+/// Maps placement indices to raw task indices for root task-pose owners only.
+fn root_placement_tasks(placements: &[DynamicPlacementPlan]) -> HashMap<usize, usize> {
+    placements
+        .iter()
+        .filter(|placement| placement.position.is_root)
+        .map(|placement| {
+            (
+                placement.position.placement_index,
+                placement.position.raw_task_index,
+            )
+        })
+        .collect()
 }
 
 /// Spawns local-space batch entities for every dynamic placement.
@@ -433,6 +439,7 @@ fn spawn_placement_batch(
                 position: crate::scene::data::DynamicPlacementPosition {
                     placement_index: spawn.placement.position.placement_index,
                     raw_task_index: spawn.placement.position.raw_task_index,
+                    is_root: spawn.placement.position.is_root,
                     local_center: spawn.placement.position.local_center,
                     local_radius: spawn.placement.position.local_radius,
                 },
@@ -502,4 +509,53 @@ pub(crate) fn bevy_transform(transform: SceneTransform) -> Transform {
         transform.rotation.z,
         transform.rotation.w,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::root_placement_tasks;
+    use crate::scene::data::{DynamicPlacementPlan, DynamicPlacementPosition};
+    use bevy::math::Vec3;
+    use igix_core::RenderPosition;
+    use igix_world::{SceneRotation, SceneTransform};
+    use std::collections::HashMap;
+
+    /// Builds one minimal dynamic placement plan with root ownership state.
+    fn placement(
+        placement_index: usize,
+        raw_task_index: usize,
+        is_root: bool,
+    ) -> DynamicPlacementPlan {
+        DynamicPlacementPlan {
+            position: DynamicPlacementPosition {
+                placement_index,
+                raw_task_index,
+                is_root,
+                local_center: Vec3::ZERO,
+                local_radius: 1.0,
+            },
+            batches: Vec::new(),
+            instance_count: 1,
+            initial_transform: SceneTransform {
+                translation: RenderPosition {
+                    x: 0.0,
+                    y: 0.0,
+                    z: 0.0,
+                },
+                rotation: SceneRotation::identity(),
+            },
+        }
+    }
+
+    #[test]
+    fn root_placement_tasks_skip_attachment_pose_owners() {
+        let placements = [
+            placement(3, 829, true),
+            placement(4, 829, false),
+            placement(5, 829, false),
+        ];
+        let tasks = root_placement_tasks(&placements);
+
+        assert_eq!(tasks, HashMap::from([(3, 829)]));
+    }
 }

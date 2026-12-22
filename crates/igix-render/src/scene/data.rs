@@ -168,6 +168,9 @@ pub(crate) struct DynamicPlacementPosition {
     /// Raw mission task index owning the placement.
     pub raw_task_index: usize,
 
+    /// Whether this placement is the root task pose rather than an attachment.
+    pub is_root: bool,
+
     /// Model-local culling sphere centre.
     pub local_center: Vec3,
 
