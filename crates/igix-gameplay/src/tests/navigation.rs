@@ -25,10 +25,12 @@ fn mission_calls() -> Vec<igix_qvm::RecordedCall> {
         recorded("DefineMission", &manifest_args()),
         task_call(101, "PatrolPathCommand", &[int(2), int(1)]),
         task_call(102, "PatrolPathCommand", &[int(3), int(2)]),
+        task_call(103, "PatrolPathCommand", &[int(0), int(240)]),
         task_call(
             2417,
             "PatrolPath",
             &[
+                FixtureArg::Nested { calls: Vec::new() },
                 FixtureArg::Nested { calls: Vec::new() },
                 FixtureArg::Nested { calls: Vec::new() },
             ],
@@ -173,6 +175,8 @@ fn navigation_graph_converts_raw_nodes_to_local_metres_and_routes() {
     assert!(!patrol[0].run);
     assert_eq!(patrol[1].node_id, 2);
     assert!(patrol[1].run);
+    assert_eq!(navigation.patrol_start_clip(2417), Some(240));
+    assert_eq!(navigation.patrol_start_clip(101), None);
 }
 
 #[test]

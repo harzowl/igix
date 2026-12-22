@@ -42,6 +42,9 @@ pub struct NavigationGraph {
 
     /// Authored patrol path node steps keyed by PatrolPath task id.
     patrol_paths: BTreeMap<i32, Vec<NavigationPatrolStep>>,
+
+    /// Initial authored patrol animation clips keyed by PatrolPath task id.
+    patrol_start_clips: BTreeMap<i32, i32>,
 }
 
 impl NavigationGraph {
@@ -52,6 +55,7 @@ impl NavigationGraph {
             graphs: mission.summary_state.ai_graphs.clone(),
             origin: mission.mission_origin_engine(),
             patrol_paths: build_patrol_paths(mission),
+            patrol_start_clips: build_patrol_start_clips(mission),
         }
     }
 
@@ -59,6 +63,12 @@ impl NavigationGraph {
     #[must_use]
     pub fn patrol_path(&self, task_id: i32) -> Option<&[NavigationPatrolStep]> {
         self.patrol_paths.get(&task_id).map(Vec::as_slice)
+    }
+
+    /// Returns the authored starting animation clip for one patrol path task id.
+    #[must_use]
+    pub fn patrol_start_clip(&self, task_id: i32) -> Option<i32> {
+        self.patrol_start_clips.get(&task_id).copied()
     }
 
     /// Returns the number of loaded navigation graphs.
@@ -245,11 +255,71 @@ impl NavigationGraph {
     }
 }
 
+/// Authored patrol path command codes used by navigation routing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PatrolCommand {
+    /// Plays one predefined character animation parameter.
+    Animation,
+
+    /// Walks to the graph node parameter.
+    Walk,
+
+    /// Runs to the graph node parameter.
+    Run,
+}
+
+impl PatrolCommand {
+    /// Decodes one authored command code when recognized.
+    fn from_code(code: i32) -> Option<Self> {
+        match code {
+            0 => Some(Self::Animation),
+            2 => Some(Self::Walk),
+            3 => Some(Self::Run),
+            _ => None,
+        }
+    }
+}
+
+/// Task-tree lookup of authored commands for one mission.
+struct PatrolCommandIndex<'a> {
+    /// Snapshot of mission task parent/child relationships.
+    tree: TaskTree,
+
+    /// Command records keyed by their raw task index.
+    commands: HashMap<usize, &'a PatrolPathCommandRecord>,
+}
+
+impl<'a> PatrolCommandIndex<'a> {
+    /// Builds the command lookup for one mission.
+    fn new(mission: &'a MissionData) -> Self {
+        let tree = TaskTree::build(&mission.world_state.raw_tasks);
+        let commands = mission
+            .model_state
+            .patrol_commands
+            .iter()
+            .map(|command| (command.header.raw_task_index, command))
+            .collect();
+
+        Self { tree, commands }
+    }
+
+    /// Iterates authored commands attached directly to one patrol path.
+    fn children(
+        &self,
+        raw_task_index: usize,
+    ) -> impl Iterator<Item = &'a PatrolPathCommandRecord> + '_ {
+        self.tree
+            .children(raw_task_index)
+            .iter()
+            .filter_map(|child| self.commands.get(child).copied())
+    }
+}
+
 /// Converts one authored patrol path command into a node step when applicable.
 fn patrol_step(command: &PatrolPathCommandRecord) -> Option<NavigationPatrolStep> {
-    let run = match command.command {
-        PATROL_COMMAND_WALK => false,
-        PATROL_COMMAND_RUN => true,
+    let run = match PatrolCommand::from_code(command.command) {
+        Some(PatrolCommand::Walk) => false,
+        Some(PatrolCommand::Run) => true,
         _ => return None,
     };
 
@@ -261,21 +331,13 @@ fn patrol_step(command: &PatrolPathCommandRecord) -> Option<NavigationPatrolStep
 
 /// Builds authored patrol path node sequences keyed by PatrolPath task id.
 fn build_patrol_paths(mission: &MissionData) -> BTreeMap<i32, Vec<NavigationPatrolStep>> {
-    let tree = TaskTree::build(&mission.world_state.raw_tasks);
-    let commands: HashMap<usize, &PatrolPathCommandRecord> = mission
-        .model_state
-        .patrol_commands
-        .iter()
-        .map(|command| (command.header.raw_task_index, command))
-        .collect();
+    let index = PatrolCommandIndex::new(mission);
     let mut paths = BTreeMap::new();
 
     for path in &mission.model_state.patrol_paths {
-        let steps: Vec<NavigationPatrolStep> = tree
+        let steps: Vec<NavigationPatrolStep> = index
             .children(path.header.raw_task_index)
-            .iter()
-            .filter_map(|child| commands.get(child))
-            .filter_map(|command| patrol_step(command))
+            .filter_map(patrol_step)
             .collect();
 
         if !steps.is_empty() && path.header.task_id >= 0 {
@@ -286,11 +348,30 @@ fn build_patrol_paths(mission: &MissionData) -> BTreeMap<i32, Vec<NavigationPatr
     paths
 }
 
-/// Patrol command code selecting walk-to-node movement.
-const PATROL_COMMAND_WALK: i32 = 2;
+/// Builds starting animation clips keyed by PatrolPath task id.
+fn build_patrol_start_clips(mission: &MissionData) -> BTreeMap<i32, i32> {
+    let index = PatrolCommandIndex::new(mission);
+    let mut clips = BTreeMap::new();
 
-/// Patrol command code selecting run-to-node movement.
-const PATROL_COMMAND_RUN: i32 = 3;
+    for path in &mission.model_state.patrol_paths {
+        if path.header.task_id < 0 {
+            continue;
+        }
+
+        let clip = index
+            .children(path.header.raw_task_index)
+            .find(|command| {
+                PatrolCommand::from_code(command.command) == Some(PatrolCommand::Animation)
+            })
+            .map(|command| command.parameter);
+
+        if let Some(clip) = clip {
+            clips.insert(path.header.task_id, clip);
+        }
+    }
+
+    clips
+}
 
 /// Computes the radius-adjusted local-space score for one graph node.
 fn node_score(

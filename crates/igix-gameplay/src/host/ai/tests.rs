@@ -9,6 +9,7 @@ use crate::tests::fixtures::{manifest_args, recorded};
 use crate::tests::navigation::mission_with_graph;
 
 use super::super::ai_tasks::{AiTaskKind, AiTaskTarget, AiTaskTargets};
+use super::ordering::apply_patrol_action;
 use super::{apply_ai_actions, apply_fire_order, apply_script_settings, apply_task_activation};
 
 /// Creates one baseline test AI agent.
@@ -243,4 +244,16 @@ fn scripted_run_panicking_routes_beyond_threshold() {
     apply_ai_actions(&mut unreachable, &[panic(10.0, 2.0)], &navigation, &targets);
     assert!(!unreachable.combat.weapon_state.panic_active);
     assert_eq!(unreachable.core.destination, None);
+}
+
+#[test]
+fn patrol_action_applies_loaded_start_animation_clip() {
+    let navigation = graph_navigation();
+    let mut agent = test_agent_with_graph(7);
+
+    apply_patrol_action(&mut agent, &navigation, 2417);
+
+    assert_eq!(agent.core.animation_clip_id, 240);
+    assert_eq!(agent.state, AiAgentState::Patrol);
+    assert_eq!(agent.patrol.patrol_path.len(), 2);
 }
