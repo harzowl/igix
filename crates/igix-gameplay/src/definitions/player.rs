@@ -66,6 +66,11 @@ pub struct HumanPlayerGeneral {
     pub fall_sound_limit: f32,
 
     /// Seventeen per-direction damage response scales in slot order.
+    ///
+    /// The recovered player creation writes this table, but no recovered
+    /// gameplay consumer reads it yet; IGIX preserves the authored values and
+    /// exposes [`Self::directional_damage_scale`] without substituting a
+    /// hardcoded gameplay factor.
     pub movement_tuning: Vec<f32>,
 
     /// Seventeen action-state tuning slots in declaration order.

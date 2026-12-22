@@ -202,6 +202,32 @@ fn ai_script_preserves_event_position_in_fall_flat_actions() {
 }
 
 #[test]
+fn common_ai_bank_discovers_scripts_and_maps_engine_ai_types() {
+    let profile = build_script(&[call("AIFunction_DefaultHandler", Vec::new())]);
+    let files = [
+        ("common/ai/patrol.qvm", profile.clone()),
+        ("common/ai/guard.qvm", profile),
+        ("common/ai/custom.qvm", build_script(&[])),
+        ("common/ai/settings.qvm", build_script(&[])),
+    ];
+    let (_temp, root) = write_root(&files);
+    let bank = super::bank::AiScriptBank::load_common(&root).expect("load common scripts");
+
+    assert_eq!(bank.common_count(), 3);
+    assert!(bank.common_script("custom").is_some());
+    assert!(bank.common_script("settings").is_none());
+    assert_eq!(
+        bank.common_profile_for_ai_type("AITYPE_PATROL_AK"),
+        Some("patrol")
+    );
+    assert_eq!(
+        bank.common_profile_for_ai_type("AITYPE_GUARD_AK"),
+        Some("guard")
+    );
+    assert_eq!(bank.common_profile_for_ai_type("AITYPE_UNKNOWN"), None);
+}
+
+#[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn all_retail_common_ai_scripts_resolve_native_calls() {
     use igix_assets::DataRoot;
