@@ -17,6 +17,7 @@ pub(crate) mod tasks;
 pub mod types;
 pub mod types_effects;
 
+pub use cutscene_pose::TaskRotation;
 pub use runtime::MissionFlowRuntime;
 pub use types::{
     AnimTaskDrive, AreaHuman, ConditionalSoundDrive, CutsceneCameraPose, CutsceneFilterColor,

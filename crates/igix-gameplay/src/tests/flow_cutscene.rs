@@ -4,11 +4,14 @@ use igix_qvm::RecordedCall;
 use igix_task::Scalar;
 
 use crate::flow::{MissionFlowRuntime, MissionFlowTransition};
-use crate::tests::fixtures::{FixtureArg, int, manifest_args, recorded, task_new_args, text};
+use crate::tests::fixtures::{
+    FixtureArg, float, int, manifest_args, recorded, task_new_args, text,
+};
 use crate::tests::flow_support::flow_task_record;
 use crate::tests::flow_support::{
     EditCameraEffects, cutscene_call, cutscene_declaration, edit_camera_call,
-    edit_camera_declaration, flow_declaration, runtime_from_calls, runtime_from_data,
+    edit_camera_declaration, edit_camera_linked_call, flow_declaration, runtime_from_calls,
+    runtime_from_data,
 };
 
 /// Builds one complete `EditCamera` task call with default presentation fields.
@@ -397,4 +400,82 @@ fn complementary_conditional_containers_select_one_alternate_child() {
     assert_eq!(runtime.container_hidden_raw_tasks(), vec![0]);
     assert!(!runtime.raw_task_container_enabled(0));
     assert!(runtime.raw_task_container_enabled(2));
+}
+
+/// Builds one active linked-camera cutscene runtime with a marker task.
+fn linked_cutscene_runtime() -> MissionFlowRuntime {
+    use crate::flow::TaskRotation;
+
+    let calls = vec![
+        recorded("DefineMission", &manifest_args()),
+        flow_declaration("Marker", &[("Position", "ObjectPos")]),
+        flow_task_record(
+            7,
+            "Marker",
+            "Marker_7",
+            &[float(0.0), float(0.0), float(0.0)],
+        ),
+        edit_camera_declaration(),
+        cutscene_declaration(),
+        edit_camera_linked_call(
+            1,
+            [4096.0, 0.0, 0.0],
+            1.0,
+            false,
+            7,
+            EditCameraEffects {
+                filter: "CAMERAFILTER_TYPE_NONE",
+                color: [0.0; 3],
+                noise: 0.5,
+                shake: 0.0,
+            },
+        ),
+        cutscene_task(2, "!CutScene_2.isFinished", 0.0, 1.0),
+    ];
+    let mut runtime = runtime_from_calls(&calls);
+
+    runtime.seed_task_rotation(7, TaskRotation::from_components(0.0, 0.0, 0.0, 1.0));
+
+    runtime
+}
+
+#[test]
+fn cutscene_linked_camera_follows_task_rotation_about_initial_pose() {
+    use crate::flow::TaskRotation;
+    use crate::player::WorldVector;
+
+    let mut runtime = linked_cutscene_runtime();
+
+    runtime.advance(0.1).expect("initial camera sample");
+
+    let initial = runtime
+        .cutscene_camera_pose()
+        .expect("active linked camera pose");
+
+    assert!((initial.position.x - 1.0).abs() < 1.0e-6);
+    assert!(initial.position.y.abs() < 1.0e-6);
+    assert!(initial.position.z.abs() < 1.0e-6);
+
+    runtime.set_task_position(7, WorldVector::new(0.0, 0.0, 2.0));
+
+    let half_turn = std::f32::consts::FRAC_1_SQRT_2;
+    runtime.set_task_rotation(
+        7,
+        TaskRotation::from_components(0.0, half_turn, 0.0, half_turn),
+    );
+    runtime.advance(0.1).expect("rotated camera sample");
+
+    let rotated = runtime
+        .cutscene_camera_pose()
+        .expect("active rotated camera pose");
+
+    assert!(rotated.position.x.abs() < 1.0e-5);
+    assert!(rotated.position.y.abs() < 1.0e-5);
+    assert!((rotated.position.z - 1.0).abs() < 1.0e-5);
+
+    let expected_forward =
+        WorldVector::new(initial.forward.z, initial.forward.y, -initial.forward.x);
+    assert!((rotated.forward.x - expected_forward.x).abs() < 1.0e-5);
+    assert!((rotated.forward.y - expected_forward.y).abs() < 1.0e-5);
+    assert!((rotated.forward.z - expected_forward.z).abs() < 1.0e-5);
 }
