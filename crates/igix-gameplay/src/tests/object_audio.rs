@@ -222,3 +222,23 @@ fn object_sound_fields_fail_closed_when_missing() {
 
     assert!(error.reason().contains("On sound"), "{}", error.reason());
 }
+
+#[test]
+fn train_play_sound_expression_gates_runtime_flag() {
+    let mut runtime = runtime_from(vec![fields::gameplay_record(
+        54,
+        "Train",
+        vec![fields::gameplay_expression(
+            "Play Sound",
+            "external.train_sound",
+        )],
+    )]);
+
+    set_bool_symbol(&mut runtime, "external.train_sound", false);
+    runtime.step().expect("train sound off");
+    assert!(!flag(&runtime, "Train_54.isPlaySound"));
+
+    set_bool_symbol(&mut runtime, "external.train_sound", true);
+    runtime.step().expect("train sound on");
+    assert!(flag(&runtime, "Train_54.isPlaySound"));
+}
