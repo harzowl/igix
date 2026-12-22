@@ -9,17 +9,25 @@ use super::ai_types::AiAgentState;
 /// 30 Hz reference tick duration used by projectile integration.
 const TICK_SECONDS: f64 = 1.0 / 30.0;
 
-/// Engine gravitational acceleration in metres per second squared.
-const DEFAULT_GRAVITY: f64 = 9.8;
+/// Recovered `InitializeGrenadePhysicsBody` linear gravitational scale in raw units per tick squared.
+const ENGINE_GRENADE_GRAVITY_RAW_PER_TICK_SQUARED: f64 = 44.601;
 
-/// Fraction of normal speed retained after a grenade surface impact.
-const DEFAULT_RESTITUTION: f64 = 0.35;
+/// Conversion from engine raw units per 30 Hz tick squared to metres per second squared.
+const ENGINE_RAW_TICK_SQUARED_TO_METRES_PER_SECOND_SQUARED: f64 = 30.0 * 30.0 / 4096.0;
 
-/// Fraction of tangential speed retained after a grenade surface impact.
-const DEFAULT_FRICTION: f64 = 0.65;
+/// Recovered gravitational acceleration in metres per second squared.
+const ENGINE_GRENADE_GRAVITY_METRES_PER_SECOND_SQUARED: f64 =
+    ENGINE_GRENADE_GRAVITY_RAW_PER_TICK_SQUARED
+        * ENGINE_RAW_TICK_SQUARED_TO_METRES_PER_SECOND_SQUARED;
 
-/// Smallest speed treated as a resting grenade.
-const DEFAULT_SLEEP_SPEED: f64 = 0.05;
+/// Simplified normal-velocity retention pending the full rigid-body contact solver.
+const ENGINE_PROVISIONAL_RESTITUTION: f64 = 0.35;
+
+/// Simplified tangential-velocity retention pending the full rigid-body contact solver.
+const ENGINE_PROVISIONAL_FRICTION: f64 = 0.65;
+
+/// Smallest speed treated as a resting grenade when physics data omits final tuning.
+const ENGINE_PROVISIONAL_SLEEP_SPEED: f64 = 0.05;
 
 /// Minimum segment hit distance accepted to ignore a start point on a surface.
 const MIN_HIT_DISTANCE: f64 = 1.0e-5;
@@ -57,12 +65,12 @@ impl Default for GrenadePhysics {
     fn default() -> Self {
         Self {
             mass: 0.0,
-            gravity: DEFAULT_GRAVITY,
-            restitution: DEFAULT_RESTITUTION,
-            friction: DEFAULT_FRICTION,
+            gravity: ENGINE_GRENADE_GRAVITY_METRES_PER_SECOND_SQUARED,
+            restitution: ENGINE_PROVISIONAL_RESTITUTION,
+            friction: ENGINE_PROVISIONAL_FRICTION,
             radius: 0.05,
             max_bounces: 3,
-            sleep_speed: DEFAULT_SLEEP_SPEED,
+            sleep_speed: ENGINE_PROVISIONAL_SLEEP_SPEED,
         }
     }
 }
