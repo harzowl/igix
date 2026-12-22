@@ -22,6 +22,9 @@ pub(crate) struct PresentationVariantGroup {
 
     /// Raw task orientation angles.
     pub orientation: OrientationAngles,
+
+    /// Preferred initial placement model stem when one task places multiple models.
+    pub preferred_model: Option<String>,
 }
 
 impl PresentationVariantGroup {
@@ -32,6 +35,7 @@ impl PresentationVariantGroup {
         collect_switch_variants(mission, &mut groups);
         collect_terminal_variants(mission, &mut groups);
         collect_explode_variants(mission, &mut groups);
+        collect_security_camera_variants(mission, &mut groups);
         collect_static_model_variants(mission, &mut groups);
 
         groups
@@ -63,6 +67,7 @@ fn collect_static_model_variants(
             record.position,
             record.orientation,
             models,
+            None,
         );
     }
 }
@@ -89,6 +94,7 @@ fn collect_switch_variants(mission: &MissionData, groups: &mut Vec<PresentationV
             switch.position,
             switch.orientation,
             models,
+            None,
         );
     }
 }
@@ -107,6 +113,7 @@ fn collect_terminal_variants(mission: &MissionData, groups: &mut Vec<Presentatio
             terminal.position,
             terminal.orientation,
             models,
+            None,
         );
     }
 }
@@ -125,6 +132,37 @@ fn collect_explode_variants(mission: &MissionData, groups: &mut Vec<Presentation
             object.position,
             object.orientation,
             models,
+            None,
+        );
+    }
+}
+
+/// Collects security-camera model and destroyed-camera variants.
+fn collect_security_camera_variants(
+    mission: &MissionData,
+    groups: &mut Vec<PresentationVariantGroup>,
+) {
+    for camera in &mission.effect_state.security_cameras {
+        let mut models = Vec::new();
+        let body = &camera.camera_body;
+
+        push_unique_model(&mut models, &body.camera_model);
+        push_unique_model(&mut models, &body.camera_destroyed_model);
+
+        let orientation = OrientationAngles {
+            first: body.camera_alpha,
+            second: 0.0,
+            third: body.holder_gamma + body.camera_gamma,
+        };
+
+        push_presentation_group(
+            groups,
+            camera.header.raw_task_index,
+            PlacementKind::SecurityCamera,
+            camera.holder_position,
+            orientation,
+            models,
+            Some(body.camera_model.clone()),
         );
     }
 }
@@ -137,6 +175,7 @@ fn push_presentation_group(
     position: ObjectPosition,
     orientation: OrientationAngles,
     models: Vec<String>,
+    preferred_model: Option<String>,
 ) {
     if models.is_empty() {
         return;
@@ -148,6 +187,7 @@ fn push_presentation_group(
         kind,
         position,
         orientation,
+        preferred_model,
     });
 }
 

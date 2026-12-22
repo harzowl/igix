@@ -109,6 +109,7 @@ fn assert_security_camera_record(data: &crate::MissionData) {
     assert_eq!(body.holder_gamma, 0.75);
     assert_eq!(body.camera_gamma, 1.25);
     assert_eq!(body.camera_model, "313_02_1");
+    assert_eq!(body.camera_destroyed_model, "313_03_1");
 }
 
 #[test]

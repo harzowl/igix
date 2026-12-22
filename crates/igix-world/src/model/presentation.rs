@@ -73,6 +73,9 @@ fn initial_placement<'a>(
         placement.raw_task_index == group.raw_task_index
             && placement.kind == group.kind
             && placement.attachment_path.is_empty()
+            && group.preferred_model.as_deref().map_or(true, |preferred| {
+                placement.model_name.eq_ignore_ascii_case(preferred)
+            })
     })
 }
 

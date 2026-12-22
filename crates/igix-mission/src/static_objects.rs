@@ -269,8 +269,8 @@ pub struct SecurityCameraBody {
     pub camera_model: String,
 
     /// Camera destroyed model stem for `SecurityCameraRecord`.
-    #[task(field = "Camera Destroyed Model", ty = StringShort, skip)]
-    _camera_destroyed_model: (),
+    #[task(field = "Camera Destroyed Model", ty = StringShort)]
+    pub camera_destroyed_model: String,
 
     /// Right rotation limit for `SecurityCameraRecord`.
     #[task(field = "Rotate Gamma Right (d)", ty = IntHalfword, skip)]
