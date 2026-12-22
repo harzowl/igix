@@ -137,15 +137,13 @@ impl AssetError {
     /// Converts the error into the shared boundary diagnostic form.
     #[must_use]
     pub fn diagnostic(&self) -> BoundaryDiagnostic {
-        let mut diagnostic = BoundaryDiagnostic::builder()
-            .input(self.input.clone())
-            .reason(format!("{}: {}", self.kind, self.reason))
-            .stage(DiagnosticStage::Assets)
-            .build();
+        let offset = self.offset;
+        let input = self.input.clone();
+        let reason = format!("{}: {}", self.kind, self.reason);
 
-        diagnostic.offset = self.offset;
-
-        diagnostic
+        BoundaryDiagnostic::new(DiagnosticStage::Assets, input, reason)
+            .maybe_offset(offset)
+            .build()
     }
 }
 

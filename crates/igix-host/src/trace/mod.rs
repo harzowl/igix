@@ -63,26 +63,24 @@ impl SettingsTraceExt for Settings {
     fn trace_options(&self) -> TraceOptions {
         let log_dir = default_data_dir(PROGRAM_NAME).join("logs");
         let target_groups = vec![
-            TraceTargetGroup::builder()
-                .name("cpu")
-                .targets(
-                    CPU_TARGETS
-                        .iter()
-                        .copied()
-                        .map(str::to_owned)
-                        .collect::<Vec<_>>(),
-                )
-                .build(),
-            TraceTargetGroup::builder()
-                .name("gpu")
-                .targets(
-                    GPU_TARGETS
-                        .iter()
-                        .copied()
-                        .map(str::to_owned)
-                        .collect::<Vec<_>>(),
-                )
-                .build(),
+            TraceTargetGroup::new(
+                "cpu".to_owned(),
+                CPU_TARGETS
+                    .iter()
+                    .copied()
+                    .map(str::to_owned)
+                    .collect::<Vec<_>>(),
+            )
+            .build(),
+            TraceTargetGroup::new(
+                "gpu".to_owned(),
+                GPU_TARGETS
+                    .iter()
+                    .copied()
+                    .map(str::to_owned)
+                    .collect::<Vec<_>>(),
+            )
+            .build(),
         ];
 
         TraceOptions::builder()

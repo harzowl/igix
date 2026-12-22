@@ -19,11 +19,7 @@ impl HostError {
         reason: impl Into<String>,
     ) -> Self {
         Self {
-            diagnostic: BoundaryDiagnostic::builder()
-                .stage(stage)
-                .input(input)
-                .reason(reason)
-                .build(),
+            diagnostic: BoundaryDiagnostic::new(stage, input, reason).build(),
         }
     }
 

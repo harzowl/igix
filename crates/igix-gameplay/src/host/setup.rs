@@ -49,12 +49,9 @@ impl MissionSetup {
         difficulty: &str,
     ) -> Result<Self, GameplayError> {
         let flow = MissionFlowRuntime::load(mission)?;
-        let player = PlayerController::builder()
-            .position(spawn_position)
+        let player = PlayerController::new(spawn_position)
             .motion_state(
-                crate::player::controller::PlayerControllerMotionState::builder()
-                    .yaw_degrees(spawn_yaw)
-                    .build(),
+                crate::player::controller::PlayerControllerMotionState::new(spawn_yaw).build(),
             )
             .build();
         let last_camera = player.camera_pose(&CollisionWorld::default());

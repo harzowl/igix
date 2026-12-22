@@ -47,13 +47,7 @@ pub(super) fn white_page_texture() -> SceneTexture {
 
 /// Builds a 1x1 opaque white texture for an empty atlas fallback.
 fn white_atlas_texture(name: &str, sampler: TextureSampler) -> SceneTexture {
-    SceneTexture::builder()
-        .name(name.to_owned())
-        .width(1)
-        .height(1)
-        .pixels(vec![WHITE_PIXEL])
-        .sampler(sampler)
-        .build()
+    SceneTexture::new(name.to_owned(), 1, 1, vec![WHITE_PIXEL], sampler).build()
 }
 
 /// Returns the widest aligned padded page width.
@@ -214,13 +208,8 @@ impl PackedAtlas {
             uvs.push(page_uv(block, texture, width, layout.height, padding));
         }
 
-        let atlas = SceneTexture::builder()
-            .name(name.to_owned())
-            .width(width)
-            .height(layout.height)
-            .pixels(pixels)
-            .sampler(sampler)
-            .build();
+        let atlas =
+            SceneTexture::new(name.to_owned(), width, layout.height, pixels, sampler).build();
 
         PackedAtlas {
             texture: atlas,

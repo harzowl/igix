@@ -37,36 +37,36 @@ pub struct AnimationEventDescriptor {
 
 /// One dynamic placement transform and optional posed character sections.
 #[derive(Debug, Clone, PartialEq, bon::Builder)]
+#[builder(start_fn = new)]
 pub struct DynamicPlacementUpdate {
     /// Index into `WorldScene::placements`.
+    #[builder(start_fn)]
     pub placement_index: usize,
+
+    /// Sampled render-local placement transform.
+    #[builder(start_fn)]
+    pub transform: SceneTransform,
 
     /// Posed section vertex positions when the placement is a skinned character.
     /// Defaults to empty.
-    #[builder(default = Vec::new())]
+    #[builder(default)]
     pub sections: Vec<Vec<RenderPosition>>,
 
     /// Posed section vertex normals matching `sections` for lit skinned meshes.
     /// Defaults to empty.
-    #[builder(default = Vec::new())]
+    #[builder(default)]
     pub section_normals: Vec<Vec<SceneNormal>>,
 
     /// Clip events emitted during the sampled interval for this placement.
     /// Defaults to empty.
-    #[builder(default = Vec::new())]
+    #[builder(default)]
     pub animation_events: Vec<AnimationEventDescriptor>,
-
-    /// Sampled render-local placement transform.
-    pub transform: SceneTransform,
 }
 
 impl DynamicPlacementUpdate {
     /// Builds one update carrying only an identity and sampled transform.
     pub(super) fn for_placement(placement_index: usize, transform: SceneTransform) -> Self {
-        Self::builder()
-            .placement_index(placement_index)
-            .transform(transform)
-            .build()
+        Self::new(placement_index, transform).build()
     }
 }
 

@@ -15,15 +15,18 @@ use crate::runtime::{EventPayload, EventSlot, TaskContext, TaskError, TaskState}
 /// By default the script runs once during `on_create`; per-tick updates and
 /// subscribed events are opt-in through the builder.
 #[derive(bon::Builder)]
+#[builder(start_fn = new)]
 pub struct ScriptTask<S> {
     /// Shared generic script runtime hosting symbols and native bindings.
+    #[builder(start_fn)]
     runtime: Rc<RefCell<ScriptRuntime<S>>>,
 
     /// Logical script path used in diagnostics.
-    #[builder(into)]
+    #[builder(start_fn, into)]
     logical_path: String,
 
     /// Original QVM bytes parsed for each invocation.
+    #[builder(start_fn)]
     bytes: Vec<u8>,
 
     /// Whether the script runs once during `on_create`. Defaults to `true`.
@@ -31,11 +34,11 @@ pub struct ScriptTask<S> {
     on_create: bool,
 
     /// Whether the script runs on every `on_update` tick. Defaults to `false`.
-    #[builder(default = false)]
+    #[builder(default)]
     on_update: bool,
 
     /// Whether the script runs on every subscribed event. Defaults to `false`.
-    #[builder(default = false)]
+    #[builder(default)]
     on_event: bool,
 
     /// Task-local symbol scope preserved across script invocations.

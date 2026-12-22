@@ -25,18 +25,11 @@ fn test_agent_with_graph(graph_id: i32) -> AiAgent {
         aim_tolerance_degrees: 15.0,
     };
 
-    let core = crate::systems::ai::AiAgentCore::builder()
-        .id(1)
-        .team(1)
-        .yaw_degrees(0.0)
+    let core = crate::systems::ai::AiAgentCore::new(1, 1, 0.0)
         .graph_id(graph_id)
         .build();
 
-    AiAgent::builder()
-        .core(core)
-        .position(WorldVector::ZERO)
-        .perception(perception)
-        .build()
+    AiAgent::new(core, WorldVector::ZERO, perception).build()
 }
 
 /// Builds the empty navigation graph for tests without map data.

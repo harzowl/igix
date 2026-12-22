@@ -199,12 +199,7 @@ pub(crate) fn set_update_transform(
         return;
     }
 
-    updates.push(
-        DynamicPlacementUpdate::builder()
-            .placement_index(placement_index)
-            .transform(transform)
-            .build(),
-    );
+    updates.push(DynamicPlacementUpdate::new(placement_index, transform).build());
 }
 
 /// Integrates one animated target transform delta from its current parameters.

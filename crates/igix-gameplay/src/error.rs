@@ -176,12 +176,10 @@ impl GameplayError {
     /// Converts this failure into the shared boundary diagnostic.
     #[must_use]
     pub fn diagnostic(&self) -> BoundaryDiagnostic {
+        let stage = DiagnosticStage::Bootstrap;
         let reason = format!("{}: {}", self.kind(), self.reason());
 
-        BoundaryDiagnostic::builder()
-            .stage(DiagnosticStage::Bootstrap)
-            .reason(reason)
-            .input(self.input.clone())
+        BoundaryDiagnostic::new(stage, self.input.clone(), reason)
             .maybe_offset(self.offset)
             .build()
     }

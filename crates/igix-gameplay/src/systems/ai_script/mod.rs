@@ -86,7 +86,7 @@ impl AiScriptRuntime {
         mission_rel: &str,
         mission: &MissionData,
 
-        #[builder(default = ScriptGlobals::new())] globals: ScriptGlobals,
+        #[builder(default)] globals: ScriptGlobals,
     ) -> Result<Self, GameplayError> {
         let bank = Arc::new(AiScriptBank::load(root, mission_rel)?);
         let mut runtime = Self {

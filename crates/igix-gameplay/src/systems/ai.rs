@@ -14,38 +14,42 @@ pub use types::{
 
 /// One deterministic scripted AI agent.
 #[derive(Debug, Clone, PartialEq, bon::Builder)]
+#[builder(start_fn = new)]
 pub struct AiAgent {
     /// AI agent identity, readiness, animation, route and health state.
+    #[builder(start_fn)]
     pub core: AiAgentCore,
 
     /// World position in metres.
+    #[builder(start_fn)]
     pub position: WorldVector,
+
+    /// Perception thresholds loaded from script data.
+    #[builder(start_fn)]
+    pub perception: AiPerception,
 
     /// Current behaviour state.
     #[builder(skip = AiAgentState::Idle)]
     pub state: AiAgentState,
 
-    /// Perception thresholds loaded from script data.
-    pub perception: AiPerception,
-
     /// AI agent hostile target and owning soldier task references.
-    #[builder(default = AiAgentTarget::default())]
+    #[builder(default)]
     pub target: AiAgentTarget,
 
     /// AI agent patrol nodes, path steps and cursors.
-    #[builder(default = AiAgentPatrol::default())]
+    #[builder(default)]
     pub patrol: AiAgentPatrol,
 
     /// AI agent pending activation target and task id.
-    #[builder(default = AiAgentActivation::default())]
+    #[builder(default)]
     pub activation: AiAgentActivation,
 
     /// AI agent scripted fire aim ticks and target state.
-    #[builder(default = AiAgentFire::default())]
+    #[builder(default)]
     pub fire: AiAgentFire,
 
     /// AI agent active navigation route nodes and cursor.
-    #[builder(default = AiAgentPath::default())]
+    #[builder(default)]
     pub path: AiAgentPath,
 
     /// Authored weapon binding and firing cadence state.
@@ -53,11 +57,11 @@ pub struct AiAgent {
     pub combat: AiCombatState,
 
     /// AI agent maximum health and death animation selection.
-    #[builder(default = AiAgentVitals::default())]
+    #[builder(default)]
     pub vitals: AiAgentVitals,
 
     /// AI agent script-driven invulnerability and instant-death flags.
-    #[builder(default = AiAgentScript::default())]
+    #[builder(default)]
     pub script: AiAgentScript,
 }
 

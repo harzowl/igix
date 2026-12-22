@@ -25,13 +25,16 @@ impl SceneTexture {
             return None;
         }
 
-        Some(Self {
-            name: file_name.to_owned(),
-            width,
-            height,
-            pixels,
-            has_alpha: true,
-            sampler: TextureSampler::sprite(),
-        })
+        Some(
+            Self::new(
+                file_name.to_owned(),
+                width,
+                height,
+                pixels,
+                TextureSampler::sprite(),
+            )
+            .has_alpha(true)
+            .build(),
+        )
     }
 }

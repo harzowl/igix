@@ -3,7 +3,7 @@
 use crate::player::WorldVector;
 
 /// AI agent patrol nodes, path steps and cursors.
-#[derive(Debug, Clone, PartialEq, Default, bon::Builder)]
+#[derive(Debug, Clone, PartialEq, bon::Builder)]
 pub struct AiAgentPatrol {
     /// Patrol node sequence from task data.
     #[builder(skip = Vec::new())]
@@ -22,8 +22,14 @@ pub struct AiAgentPatrol {
     pub patrol_path_index: usize,
 }
 
+impl Default for AiAgentPatrol {
+    fn default() -> Self {
+        Self::builder().build()
+    }
+}
+
 /// AI agent pending activation target and task id.
-#[derive(Debug, Clone, PartialEq, Default, bon::Builder)]
+#[derive(Debug, Clone, PartialEq, bon::Builder)]
 pub struct AiAgentActivation {
     /// Script task id waiting for the agent to arrive and activate.
     #[builder(skip = None)]
@@ -34,8 +40,14 @@ pub struct AiAgentActivation {
     pub activation_position: Option<WorldVector>,
 }
 
+impl Default for AiAgentActivation {
+    fn default() -> Self {
+        Self::builder().build()
+    }
+}
+
 /// AI agent scripted fire aim ticks and target state.
-#[derive(Debug, Clone, PartialEq, Default, bon::Builder)]
+#[derive(Debug, Clone, PartialEq, bon::Builder)]
 pub struct AiAgentFire {
     /// Remaining scripted fire aim ticks.
     #[builder(skip = 0)]
@@ -50,8 +62,14 @@ pub struct AiAgentFire {
     pub fire_target_position: Option<WorldVector>,
 }
 
+impl Default for AiAgentFire {
+    fn default() -> Self {
+        Self::builder().build()
+    }
+}
+
 /// AI agent active navigation route nodes and cursor.
-#[derive(Debug, Clone, PartialEq, Default, bon::Builder)]
+#[derive(Debug, Clone, PartialEq, bon::Builder)]
 pub struct AiAgentPath {
     /// Remaining dense node ids along the active navigation route.
     #[builder(skip = Vec::new())]
@@ -62,8 +80,14 @@ pub struct AiAgentPath {
     pub path_index: usize,
 }
 
+impl Default for AiAgentPath {
+    fn default() -> Self {
+        Self::builder().build()
+    }
+}
+
 /// AI agent script-driven invulnerability and instant-death flags.
-#[derive(Debug, Clone, PartialEq, Default, bon::Builder)]
+#[derive(Debug, Clone, PartialEq, bon::Builder)]
 pub struct AiAgentScript {
     /// Raw script-controlled invulnerability setting; positive prevents damage.
     #[builder(skip = 0)]
@@ -74,16 +98,26 @@ pub struct AiAgentScript {
     pub script_instant_death: bool,
 }
 
+impl Default for AiAgentScript {
+    fn default() -> Self {
+        Self::builder().build()
+    }
+}
+
 /// AI agent identity, readiness, animation, route and health state.
-#[derive(Debug, Clone, PartialEq, Default, bon::Builder)]
+#[derive(Debug, Clone, PartialEq, bon::Builder)]
+#[builder(start_fn = new)]
 pub struct AiAgentCore {
     /// Stable agent id.
+    #[builder(start_fn)]
     pub id: i32,
 
     /// Team id used for friendly/enemy filtering.
+    #[builder(start_fn)]
     pub team: i32,
 
     /// Forward facing yaw in degrees.
+    #[builder(start_fn)]
     pub yaw_degrees: f64,
 
     /// Last tick when the agent fired or engaged.
@@ -124,7 +158,7 @@ pub struct AiAgentCore {
 }
 
 /// AI agent maximum health and death animation selection.
-#[derive(Debug, Clone, PartialEq, Default, bon::Builder)]
+#[derive(Debug, Clone, PartialEq, bon::Builder)]
 pub struct AiAgentVitals {
     /// Maximum normalized actor health from the human actor scale.
     #[builder(skip = 1.0)]
@@ -135,8 +169,14 @@ pub struct AiAgentVitals {
     pub death_animation_id: i32,
 }
 
+impl Default for AiAgentVitals {
+    fn default() -> Self {
+        Self::builder().build()
+    }
+}
+
 /// AI agent hostile target and owning soldier task references.
-#[derive(Debug, Clone, PartialEq, Default, bon::Builder)]
+#[derive(Debug, Clone, PartialEq, bon::Builder)]
 pub struct AiAgentTarget {
     /// Current hostile target id.
     #[builder(skip = None)]
@@ -153,4 +193,10 @@ pub struct AiAgentTarget {
     /// Raw mission task index of the authored soldier placement when paired.
     /// Defaults to `None`.
     pub soldier_raw_task_index: Option<usize>,
+}
+
+impl Default for AiAgentTarget {
+    fn default() -> Self {
+        Self::builder().build()
+    }
 }

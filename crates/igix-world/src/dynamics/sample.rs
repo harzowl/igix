@@ -139,9 +139,7 @@ impl SceneDynamics {
                     Some(placement.sample_turret(behavior, viewer))
                 }
                 PlacementBehavior::Scripted => Some(
-                    DynamicPlacementUpdate::builder()
-                        .placement_index(placement.placement_index)
-                        .transform(placement.initial)
+                    DynamicPlacementUpdate::new(placement.placement_index, placement.initial)
                         .build(),
                 ),
                 PlacementBehavior::Train
@@ -217,13 +215,11 @@ impl SceneDynamics {
             Vec::new()
         };
 
-        DynamicPlacementUpdate {
-            placement_index: placement.placement_index,
-            sections: posed.positions,
-            section_normals: posed.normals,
-            animation_events,
-            transform,
-        }
+        DynamicPlacementUpdate::new(placement.placement_index, transform)
+            .sections(posed.positions)
+            .section_normals(posed.normals)
+            .animation_events(animation_events)
+            .build()
     }
 }
 
