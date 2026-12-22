@@ -1,6 +1,6 @@
 preset = "rust-workspace"
 submodule_path = "docs/repo-kit"
-synced_ref = "1f03caf25b5b1a2b28f232fa209d8ac4039cbde8"
+synced_ref = "68c126cd4ecfd8f36f90ae3024139b7539d6d89e"
 languages = ["rust"]
 managed = [
   "tools/check.sh",
@@ -26,5 +26,11 @@ managed = [
   ".cargo/config.toml",
   ".prettierrc.json",
 ]
-repo_owned = ["flake.nix", "deny.toml", "xtask/Cargo.toml", "xtask/src/main.rs"]
+repo_owned = [
+  "flake.nix",
+  "deny.toml",
+  "xtask/Cargo.toml",
+  "xtask/src/main.rs",
+  "typos.toml",
+]
 local_hooks = [".repo-kit/checks.d"]

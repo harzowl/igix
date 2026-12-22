@@ -35,6 +35,10 @@
         default = pkgs.mkShell {
           packages = with pkgs; [
             cargo-deny
+            cargo-llvm-cov
+            cargo-machete
+            cargo-mutants
+            cargo-nextest
             libx11
             libxcb
             libxcursor
@@ -43,12 +47,15 @@
             libxkbcommon
             libxrandr
             libxxf86vm
+            mold
             nixfmt
             prettier
             (python3.withPackages (ps: [ ps.mistune ]))
             ruff
+            shellcheck
             shfmt
             taplo
+            typos
             rust-bin.stable."1.100.1".default
             vulkan-loader
             wayland
