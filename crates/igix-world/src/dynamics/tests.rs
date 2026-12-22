@@ -35,6 +35,24 @@ fn placement(index: usize, x: f32, z: f32, behavior: PlacementBehavior) -> Dynam
     }
 }
 
+/// Builds one zero-acceleration rotating behavior around the raw Z axis.
+fn rotating_behavior(velocity_z: f32, acceleration_z: f32) -> PlacementBehavior {
+    PlacementBehavior::Rotating {
+        behavior: RotatingBehavior {
+            velocity: MotionAxes {
+                x: 0.0,
+                y: 0.0,
+                z: velocity_z,
+            },
+            acceleration: MotionAxes {
+                x: 0.0,
+                y: 0.0,
+                z: acceleration_z,
+            },
+        },
+    }
+}
+
 /// Builds one character behavior with no skin attached.
 fn character(patrol: Option<PatrolBehavior>, look_aim: bool) -> PlacementBehavior {
     PlacementBehavior::Character {
@@ -188,25 +206,39 @@ fn sampling_leaves_vehicle_and_train_motion_to_the_runtime() {
 
 #[test]
 fn rotating_object_integrates_velocity_and_acceleration() {
-    let behavior = PlacementBehavior::Rotating {
-        behavior: RotatingBehavior {
-            velocity: MotionAxes {
-                x: 0.0,
-                y: 0.0,
-                z: 0.0,
-            },
-            acceleration: MotionAxes {
-                x: 0.0,
-                y: 0.0,
-                z: 90.0,
-            },
-        },
-    };
+    let behavior = rotating_behavior(0.0, 90.0);
     let update = sample_one(behavior, 2.0, position(0.0, 0.0, 0.0));
     let (x, z) = forward_x(update.transform.rotation);
 
     assert!((x + 1.0).abs() < 1.0e-3);
     assert!(z.abs() < 1.0e-3);
+}
+
+#[test]
+fn rotating_object_uses_runtime_active_clock_override() {
+    let behavior = rotating_behavior(90.0, 0.0);
+    let dynamics = SceneDynamics {
+        placements: vec![placement(7, 0.0, 0.0, behavior)],
+        ..SceneDynamics::default()
+    };
+    let times = HashMap::from([(7, 1.0)]);
+    let updates = dynamics.sample_for_render_with_runtime_times(
+        0.0,
+        5.0,
+        position(0.0, 0.0, 0.0),
+        &HashMap::new(),
+        &HashMap::new(),
+        &times,
+        |_, _| true,
+    );
+
+    assert_eq!(updates.len(), 1);
+    assert_eq!(
+        updates[0].transform.rotation,
+        dynamics.sample(1.0, position(0.0, 0.0, 0.0))[0]
+            .transform
+            .rotation
+    );
 }
 
 #[test]
@@ -288,20 +320,7 @@ fn character_override_applies_translation_and_forward_direction() {
 
 #[test]
 fn attachment_follows_dynamic_parent_transform() {
-    let rotating = PlacementBehavior::Rotating {
-        behavior: RotatingBehavior {
-            velocity: MotionAxes {
-                x: 0.0,
-                y: 0.0,
-                z: 90.0,
-            },
-            acceleration: MotionAxes {
-                x: 0.0,
-                y: 0.0,
-                z: 0.0,
-            },
-        },
-    };
+    let rotating = rotating_behavior(90.0, 0.0);
     let local_translation = position(1.0, 0.0, 0.0);
     let local_rotation = SceneRotation::identity();
     let attachment = PlacementBehavior::Attachment {

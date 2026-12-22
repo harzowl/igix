@@ -30,6 +30,27 @@ struct CharacterSample<'a, F> {
     viewer: RenderPosition,
 }
 
+/// Inputs shared by all dynamic placement sampling entry points.
+struct SampleFilteredInput<'a> {
+    /// Previous sampled time in seconds.
+    previous_time_seconds: f32,
+
+    /// Current sampled time in seconds.
+    time_seconds: f32,
+
+    /// Render-local viewer position.
+    viewer: RenderPosition,
+
+    /// Character override map keyed by placement index.
+    clip_overrides: &'a HashMap<usize, CharacterOverride>,
+
+    /// Carried placement base transforms keyed by placement index.
+    base_transforms: &'a HashMap<usize, SceneTransform>,
+
+    /// Active rotating-object clocks keyed by raw task index.
+    rotating_times: &'a HashMap<usize, f32>,
+}
+
 impl SceneDynamics {
     /// Samples authored character, rotating, turret and scripted poses at one time.
     ///
@@ -61,11 +82,14 @@ impl SceneDynamics {
         clip_overrides: &HashMap<usize, CharacterOverride>,
     ) -> Vec<DynamicPlacementUpdate> {
         self.sample_filtered(
-            previous_time_seconds,
-            time_seconds,
-            viewer,
-            clip_overrides,
-            &HashMap::new(),
+            SampleFilteredInput {
+                previous_time_seconds,
+                time_seconds,
+                viewer,
+                clip_overrides,
+                base_transforms: &HashMap::new(),
+                rotating_times: &HashMap::new(),
+            },
             |_, _| true,
         )
     }
@@ -87,35 +111,40 @@ impl SceneDynamics {
     where
         F: FnMut(usize, SceneTransform) -> bool,
     {
-        self.sample_for_render_with_base_transforms(
+        self.sample_for_render_with_runtime_times(
             previous_time_seconds,
             time_seconds,
             viewer,
             clip_overrides,
             &HashMap::new(),
+            &HashMap::new(),
             keep,
         )
     }
 
-    /// Samples render updates using runtime base transforms for carried placements.
-    pub fn sample_for_render_with_base_transforms<F>(
+    /// Samples render updates with runtime base transforms and rotating clocks.
+    pub fn sample_for_render_with_runtime_times<F>(
         &self,
         previous_time_seconds: f32,
         time_seconds: f32,
         viewer: RenderPosition,
         clip_overrides: &HashMap<usize, CharacterOverride>,
         base_transforms: &HashMap<usize, SceneTransform>,
+        rotating_times: &HashMap<usize, f32>,
         keep: F,
     ) -> Vec<DynamicPlacementUpdate>
     where
         F: FnMut(usize, SceneTransform) -> bool,
     {
         self.sample_filtered(
-            previous_time_seconds,
-            time_seconds,
-            viewer,
-            clip_overrides,
-            base_transforms,
+            SampleFilteredInput {
+                previous_time_seconds,
+                time_seconds,
+                viewer,
+                clip_overrides,
+                base_transforms,
+                rotating_times,
+            },
             keep,
         )
     }
@@ -123,16 +152,20 @@ impl SceneDynamics {
     /// Shared placement sampling with a render visibility predicate.
     fn sample_filtered<F>(
         &self,
-        previous_time_seconds: f32,
-        time_seconds: f32,
-        viewer: RenderPosition,
-        clip_overrides: &HashMap<usize, CharacterOverride>,
-        base_transforms: &HashMap<usize, SceneTransform>,
+        inputs: SampleFilteredInput<'_>,
         mut keep: F,
     ) -> Vec<DynamicPlacementUpdate>
     where
         F: FnMut(usize, SceneTransform) -> bool,
     {
+        let SampleFilteredInput {
+            previous_time_seconds,
+            time_seconds,
+            viewer,
+            clip_overrides,
+            base_transforms,
+            rotating_times,
+        } = inputs;
         let previous = super::attachment::finite_time(previous_time_seconds);
         let time = super::attachment::finite_time(time_seconds);
         let mut updates = Vec::with_capacity(self.placements.len());
@@ -152,7 +185,13 @@ impl SceneDynamics {
                     Some(self.sample_character(placement, behavior, base_transforms, &mut sample))
                 }
                 PlacementBehavior::Rotating { behavior } => {
-                    Some(placement.sample_rotating(behavior, time))
+                    let rotation_time = rotating_times
+                        .get(&placement.raw_task_index)
+                        .copied()
+                        .map(super::attachment::finite_time)
+                        .unwrap_or(time);
+
+                    Some(placement.sample_rotating(behavior, rotation_time))
                 }
                 PlacementBehavior::Turret { behavior } => {
                     Some(placement.sample_turret(behavior, viewer))
