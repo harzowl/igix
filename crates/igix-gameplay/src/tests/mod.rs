@@ -1,5 +1,16 @@
 //! Unit and opt-in corpus tests for gameplay data loading.
 
+/// Asserts that one drained event list contains a named object sound request.
+pub(crate) fn assert_object_sound_event(
+    events: &[crate::flow::MissionObjectEvent],
+    expected: &str,
+) {
+    assert!(events.iter().any(|event| matches!(
+        event,
+        crate::flow::MissionObjectEvent::ObjectSound { sound_name, .. } if sound_name == expected
+    )));
+}
+
 mod ai_config;
 mod ai_evasive;
 mod anim_task;

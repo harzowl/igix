@@ -89,11 +89,15 @@ impl MissionFlowRuntime {
             .copied()
             .unwrap_or(0.0);
         let mut arrived = None;
+        let mut start_pulse = false;
+        let mut stop_pulse = false;
 
         if let ObjectBehavior::Elevator { state } = &mut self.execution.tasks[index].object.behavior
         {
             let step = state.step(can_start, &wanted, floor_up, floor_down);
 
+            start_pulse = step.start_pulse;
+            stop_pulse = step.stop_pulse;
             self.execution.tasks[index].set_flag("isMoving", step.moving);
             self.execution.tasks[index].set_flag("isStart", step.start_pulse);
             self.execution.tasks[index].set_flag("isStop", step.stop_pulse);
@@ -111,6 +115,15 @@ impl MissionFlowRuntime {
                 self.execution.tasks[index].set_real("vLastFloor", previous_floor);
                 self.execution.tasks[index].set_real("vFloor", f64::from(step.current_floor));
             }
+        }
+
+        if start_pulse {
+            self.queue_object_sound(index, "Start sound");
+            self.queue_object_sound(index, "Move sound");
+        }
+
+        if stop_pulse {
+            self.queue_object_sound(index, "Stop sound");
         }
 
         if let Some(floor) = arrived {

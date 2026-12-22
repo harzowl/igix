@@ -145,8 +145,8 @@ fn door_open_expression_moves_loaded_slide_pose() {
 
     let events = runtime.drain_object_events();
 
-    assert_object_sound(&events, "door_open");
-    assert_object_sound(&events, "door_move");
+    crate::tests::assert_object_sound_event(&events, "door_open");
+    crate::tests::assert_object_sound_event(&events, "door_move");
 
     for _ in 0..3 {
         runtime.step().expect("opening step");
@@ -161,13 +161,5 @@ fn door_open_expression_moves_loaded_slide_pose() {
 
     let events = runtime.drain_object_events();
 
-    assert_object_sound(&events, "door_close");
-}
-
-/// Asserts that one drained event list contains a named object sound request.
-fn assert_object_sound(events: &[MissionObjectEvent], expected: &str) {
-    assert!(events.iter().any(|event| matches!(
-        event,
-        MissionObjectEvent::ObjectSound { sound_name, .. } if sound_name == expected
-    )));
+    crate::tests::assert_object_sound_event(&events, "door_close");
 }

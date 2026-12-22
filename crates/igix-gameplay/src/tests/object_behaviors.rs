@@ -105,6 +105,27 @@ fn elevator_projected_fields() -> Vec<crate::mission::GameplayField> {
         expression("Can start", "external.start"),
         expression("Wanted floor 0", "external.floor0"),
         expression("Wanted floor 1", "external.floor1"),
+        field(
+            "Start sound",
+            "String16",
+            GameplayFieldValue::Text {
+                value: "elevator_start".to_owned(),
+            },
+        ),
+        field(
+            "Move sound",
+            "String16",
+            GameplayFieldValue::Text {
+                value: "elevator_move".to_owned(),
+            },
+        ),
+        field(
+            "Stop sound",
+            "String16",
+            GameplayFieldValue::Text {
+                value: "elevator_stop".to_owned(),
+            },
+        ),
     ]
 }
 
@@ -152,28 +173,16 @@ fn elevator_travels_authored_spline_floors_and_emits_arrival() {
         Some(Scalar::Bool { value: true })
     ));
 
-    let mut arrived = false;
+    let start_events = runtime.drain_object_events();
 
-    for _ in 0..400 {
-        runtime.step().expect("elevator travel");
+    crate::tests::assert_object_sound_event(&start_events, "elevator_start");
+    crate::tests::assert_object_sound_event(&start_events, "elevator_move");
 
-        if runtime.drain_object_events().iter().any(|event| {
-            matches!(
-                event,
-                MissionObjectEvent::ElevatorArrived {
-                    task_id: 20,
-                    floor: 1
-                }
-            )
-        }) {
-            arrived = true;
-            break;
-        }
-    }
-
+    let (arrived, stopped) = travel_elevator(runtime);
     let done = runtime.elevator_pose(20).expect("arrived pose");
 
     assert!(arrived);
+    assert!(stopped);
     assert!(!done.moving);
     assert_eq!(done.current_floor, 1);
     assert!((done.position.y - 1.0).abs() < 1.0e-4);
@@ -185,6 +194,41 @@ fn elevator_travels_authored_spline_floors_and_emits_arrival() {
         runtime.symbol("Elevator_20.vLastFloor"),
         Some(Scalar::Float { value }) if value.abs() < 1.0e-6
     ));
+}
+
+/// Advances the synthetic elevator until it reaches floor one.
+fn travel_elevator(runtime: &mut MissionFlowRuntime) -> (bool, bool) {
+    let mut arrived = false;
+    let mut stopped = false;
+
+    for _ in 0..400 {
+        runtime.step().expect("elevator travel");
+
+        for event in runtime.drain_object_events() {
+            if matches!(
+                event,
+                MissionObjectEvent::ElevatorArrived {
+                    task_id: 20,
+                    floor: 1
+                }
+            ) {
+                arrived = true;
+            }
+
+            if matches!(
+                event,
+                MissionObjectEvent::ObjectSound { sound_name, .. } if sound_name == "elevator_stop"
+            ) {
+                stopped = true;
+            }
+        }
+
+        if arrived {
+            break;
+        }
+    }
+
+    (arrived, stopped)
 }
 
 /// Builds raw SCamera task fields for the synthetic security-camera fixture.
