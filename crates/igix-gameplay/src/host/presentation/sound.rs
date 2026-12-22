@@ -35,7 +35,6 @@ impl SoundPlaybackRequest {
             flags.relative_to_microphone,
             parameters,
         );
-        request.spatial.looping = spec.looping;
         request.mix.channel = flags.channel;
 
         Some(request)
@@ -64,7 +63,7 @@ impl SoundPlaybackRequest {
             spatial: SoundPlaybackSpatial {
                 min_distance: spec.base.min_distance,
                 max_distance: spec.base.max_distance,
-                looping: false,
+                looping: spec.looping,
                 duration_seconds: spec.duration_seconds,
                 simple,
                 relative_to_microphone,
@@ -112,5 +111,29 @@ pub(super) fn append_sound_requests(
         };
         request.generation = drive.playback.generation;
         requests.push(request);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn direct_spec_requests_keep_authored_looping() {
+        let mut spec = SoundPlaybackSpec::simple_stream("LOOP_SAMPLE".to_owned());
+        spec.looping = true;
+
+        let request = SoundPlaybackRequest::from_spec(
+            7,
+            0,
+            &spec,
+            WorldVector::ZERO,
+            true,
+            false,
+            &SoundPlaybackParameters::default(),
+        );
+
+        assert!(request.spatial.looping);
+        assert_eq!(request.sample_key, "LOOP_SAMPLE");
     }
 }
