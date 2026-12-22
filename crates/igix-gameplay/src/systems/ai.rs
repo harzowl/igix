@@ -329,6 +329,13 @@ impl AiAgent {
                     self.state = AiAgentState::Alert;
                 }
             }
+            AiEvent::Gunshot { position, radius } => {
+                if self.position.minus(*position).length() <= *radius
+                    && matches!(self.state, AiAgentState::Idle | AiAgentState::Patrol)
+                {
+                    self.state = AiAgentState::Alert;
+                }
+            }
             AiEvent::Damage { attacker_id, .. } => {
                 self.target.target_id = Some(*attacker_id);
                 self.state = AiAgentState::Engage;

@@ -355,6 +355,25 @@ pub(crate) fn ammo_args(ammo_id: i32, constant: &str, calibre: i32) -> Vec<Fixtu
     ]
 }
 
+/// Builds synthetic `DefineSound` arguments for one sample definition.
+pub(crate) fn sound_definition_args(name: &str, sample: &str, looping: bool) -> Vec<FixtureArg> {
+    vec![
+        text(name),
+        text(sample),
+        float(0.0),
+        float(0.0),
+        float(0.0),
+        float(1.0),
+        float(0.0),
+        float(30.0),
+        int(-1),
+        int(-1),
+        int(-1),
+        float(-1.0),
+        symbol(if looping { "TRUE" } else { "FALSE" }),
+    ]
+}
+
 /// Builds synthetic `DefineHumanPlayerGeneral` arguments.
 pub(crate) fn player_general_args() -> Vec<FixtureArg> {
     (0..43).map(|index| float(index as f32 + 0.5)).collect()

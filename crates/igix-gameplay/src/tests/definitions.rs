@@ -8,7 +8,8 @@ use crate::definitions::{
 use crate::definitions::{PhysicsEffectPayload, PhysicsObjectDefinition};
 use crate::tests::fixtures::{
     ScriptCall, ammo_args, build_script, float, graph_args, int, material_game_args, nested,
-    player_general_args, symbol, text, weapon_config_fields, weapon_seed_args, write_root,
+    player_general_args, sound_definition_args, symbol, text, weapon_config_fields,
+    weapon_seed_args, write_root,
 };
 use crate::tests::script_helpers::{call, run_calls};
 
@@ -95,6 +96,56 @@ fn weapon_seed_config_override_and_tag_extras_apply() {
         }
     );
     assert_eq!(seed.identity.damage_factor, 0.25);
+}
+
+#[test]
+fn weapon_detection_event_range_parses_loaded_symbols() {
+    let mut runtime = definition_runtime().expect("runtime");
+
+    run_calls(
+        &mut runtime,
+        "test/detection.qvm",
+        &[call(
+            "DefineWeaponType",
+            weapon_seed_args(1, "WEAPON_ID_GLOCK", "Glock 17", 0.25, 400),
+        )],
+    )
+    .expect("seed");
+
+    let seed = runtime.state().core_state.weapon_seeds[0].clone();
+
+    assert!(
+        (seed
+            .ai_detection_event_range_metres()
+            .expect("normal range")
+            - 30.0)
+            .abs()
+            < 1e-9
+    );
+
+    let mut silenced = seed.clone();
+    silenced.ai_detection_event_range = DataValue::Symbol {
+        name: "HUMANAI_DETECTIONEVENT_GUNSHOT_SILENCED_RANGE".to_owned(),
+    };
+    assert!(
+        (silenced
+            .ai_detection_event_range_metres()
+            .expect("silenced range")
+            - 1.0)
+            .abs()
+            < 1e-9
+    );
+
+    let mut unknown = seed;
+    unknown.ai_detection_event_range = DataValue::Symbol {
+        name: "HUMANAI_DETECTIONEVENT_UNKNOWN_RANGE".to_owned(),
+    };
+
+    let error = unknown
+        .ai_detection_event_range_metres()
+        .expect_err("unknown range symbol");
+
+    assert_eq!(error.kind(), GameplayErrorKind::InvalidValue);
 }
 
 fn material_calls() -> Vec<ScriptCall> {
@@ -188,25 +239,38 @@ fn physics_effect_payload_reads_authored_missile_symbols_sprite_and_sound() {
     assert_eq!(definition.first_positive_count(), Some(4));
 }
 
+#[test]
+fn physics_effect_modes_validate_and_reject_unknown_symbols() {
+    use crate::definitions::physics::{GrenadeExplosionMode, MissileSmokeMode};
+
+    let payload = PhysicsEffectPayload {
+        smoke_mode: Some("MISSILE_SMOKE_NONE".to_owned()),
+        missile_type: None,
+        explosion_mode: Some("GRENADE_EXPLOSIONTYPE_FLASHBANG".to_owned()),
+        smoke_sprite: None,
+        sound_name: None,
+    };
+
+    assert_eq!(payload.missile_smoke_mode(), Some(MissileSmokeMode::None));
+    assert_eq!(
+        payload.grenade_explosion_mode(),
+        Some(GrenadeExplosionMode::Flashbang)
+    );
+
+    let unknown = PhysicsEffectPayload {
+        smoke_mode: Some("MISSILE_SMOKE_UNKNOWN".to_owned()),
+        missile_type: None,
+        explosion_mode: Some("GRENADE_EXPLOSIONTYPE_UNKNOWN".to_owned()),
+        smoke_sprite: None,
+        sound_name: None,
+    };
+
+    assert_eq!(unknown.missile_smoke_mode(), None);
+    assert_eq!(unknown.grenade_explosion_mode(), None);
+}
+
 fn sound_leaf(name: &str, sample: &str, looping: bool) -> ScriptCall {
-    call(
-        "DefineSound",
-        vec![
-            text(name),
-            text(sample),
-            float(0.0),
-            float(1.0),
-            float(2.0),
-            float(0.7),
-            float(0.0),
-            float(30.0),
-            int(-1),
-            int(-1),
-            int(-1),
-            float(-1.0),
-            symbol(if looping { "TRUE" } else { "FALSE" }),
-        ],
-    )
+    call("DefineSound", sound_definition_args(name, sample, looping))
 }
 
 fn sound_calls() -> Vec<ScriptCall> {
