@@ -38,29 +38,97 @@ pub struct HumanPlayerGeneral {
     /// Sideways speed scale.
     pub side_speed_scale: f32,
 
-    /// Low fall-scale tuning value.
+    /// Low view-model aim-offset approach distance (engine raw units).
+    ///
+    /// Recovered action state `0x2c` divides the scaled value by
+    /// `fall_tick_count`; IGIX does not yet model that weapon view-model
+    /// offset layer, so no gameplay consumer applies it yet.
     pub fall_scale_low: f32,
 
-    /// High fall-scale tuning value.
+    /// High view-model aim-offset approach distance (engine raw units).
+    ///
+    /// Shares the recovered view-model offset state with `fall_scale_low`.
     pub fall_scale_high: f32,
 
-    /// Fall timing tuning value.
+    /// View-model aim-offset approach duration in 30 Hz ticks.
     pub fall_tick_count: f32,
 
-    /// Fall sound scale tuning value.
+    /// Maximum damage threshold and fall-damage scale.
+    ///
+    /// Recovered player creation assigns this value to the damage threshold;
+    /// landing damage and `player_fall_1..3` tiers use it directly.
     pub fall_sound_scale: f32,
 
-    /// Fall sound limit tuning value.
+    /// Fence-shock damage multiplier from the recovered game-event handler.
+    ///
+    /// Electric fence runtime behavior is not yet implemented; preserved as
+    /// the authored scale for that hazard rather than applied to falling.
     pub fall_sound_limit: f32,
 
-    /// Seventeen movement tuning values in declaration order.
+    /// Seventeen per-direction damage response scales in slot order.
     pub movement_tuning: Vec<f32>,
 
-    /// Seventeen action tuning values in declaration order.
+    /// Seventeen action-state tuning slots in declaration order.
+    ///
+    /// The shipped script writes these values; the recovered executable reads
+    /// no consumer of this array, so IGIX preserves them unchanged.
     pub action_tuning: Vec<f32>,
 }
 
 impl HumanPlayerGeneral {
+    /// Returns the authored maximum damage threshold used as player health.
+    ///
+    /// The recovered player creation assigns the fall-sound scale to the
+    /// player's damage threshold field, so landing damage, sound tiers and
+    /// healing share this loaded scale instead of a normalized constant.
+    #[must_use]
+    pub fn max_health(&self) -> f32 {
+        if self.fall_sound_scale.is_finite() && self.fall_sound_scale > 0.0 {
+            self.fall_sound_scale
+        } else {
+            1.0
+        }
+    }
+
+    /// Returns the loaded fall-damage scale used with excess impact speed.
+    #[must_use]
+    pub fn fall_damage_scale(&self) -> f64 {
+        f64::from(self.fall_sound_scale.max(0.0))
+    }
+
+    /// Selects the recovered `player_fall_1..3` tier from authored thresholds.
+    #[must_use]
+    pub fn fall_sound_tier(&self, raw_damage: f32) -> Option<u8> {
+        let scale = self.fall_sound_scale;
+
+        if !scale.is_finite() || scale <= 0.0 || raw_damage <= 0.0 {
+            return None;
+        }
+
+        if raw_damage >= scale * 0.2 {
+            Some(3)
+        } else if raw_damage >= scale * 0.1 {
+            Some(2)
+        } else {
+            Some(1)
+        }
+    }
+
+    /// Returns the recovered fence-shock damage multiplier.
+    #[must_use]
+    pub fn fence_shock_damage_scale(&self) -> f32 {
+        self.fall_sound_limit.max(0.0)
+    }
+
+    /// Returns one loaded directional damage response scale.
+    #[must_use]
+    pub fn directional_damage_scale(&self, direction_index: usize) -> f32 {
+        self.movement_tuning
+            .get(direction_index)
+            .copied()
+            .unwrap_or(1.0)
+    }
+
     /// Returns retail forward/back movement speed in metres per second.
     #[must_use]
     pub fn forward_speed_metres_per_second(&self) -> f64 {

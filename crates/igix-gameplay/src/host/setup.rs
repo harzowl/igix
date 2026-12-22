@@ -49,11 +49,14 @@ impl MissionSetup {
         difficulty: &str,
     ) -> Result<Self, GameplayError> {
         let flow = MissionFlowRuntime::load(mission)?;
-        let player = PlayerController::new(spawn_position)
+        let mut player = PlayerController::new(spawn_position)
             .motion_state(
                 crate::player::controller::PlayerControllerMotionState::new(spawn_yaw).build(),
             )
             .build();
+
+        player.set_max_health(definitions.player.general.max_health());
+
         let last_camera = player.camera_pose(&CollisionWorld::default());
         let navigation = NavigationGraph::from_mission(mission);
         let mut ai = mission_ai_agents(mission, spawn_position, spawn_yaw, definitions, difficulty);

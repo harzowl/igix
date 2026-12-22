@@ -1,8 +1,16 @@
 //! Grounded contact and landing resolution for the player controller.
 
+use crate::definitions::HumanPlayerGeneral;
+
 use super::super::collision::{CollisionWorld, GroundProbe, MotionResult, ground_snap_distance};
 use super::super::types::{PlayerMotionEventKind, PlayerStance, WorldVector};
 use super::PlayerController;
+
+/// Recovered engine fall-speed threshold in metres per second.
+const ENGINE_FALL_DAMAGE_THRESHOLD_METRES_PER_SECOND: f64 = 14.0;
+
+/// Recovered fall-damage speed divisor (`1 / 13`).
+const FALL_DAMAGE_DIVISOR: f64 = 13.0;
 
 impl PlayerController {
     /// Stores one resolved grounded contact position, velocity and surface material.
@@ -21,7 +29,12 @@ impl PlayerController {
     }
 
     /// Resolves ground contact and landing damage after the swept motion.
-    pub(super) fn apply_ground_probe(&mut self, motion: MotionResult, world: &CollisionWorld) {
+    pub(super) fn apply_ground_probe(
+        &mut self,
+        motion: MotionResult,
+        world: &CollisionWorld,
+        general: &HumanPlayerGeneral,
+    ) {
         let snapped_from_ground = self.motion_state.on_ground;
         let probe_base = WorldVector::new(
             motion.position.x,
@@ -39,8 +52,14 @@ impl PlayerController {
             .filter(|ground_y| motion.position.y - *ground_y <= snap_limit);
 
         if let Some(ground_y) = landed {
-            if !self.motion_state.on_ground && self.motion_state.vertical_velocity < -14.0 {
-                let damage = ((-self.motion_state.vertical_velocity - 14.0) / 40.0) as f32;
+            let fall_speed = -self.motion_state.vertical_velocity;
+
+            if !self.motion_state.on_ground
+                && fall_speed > ENGINE_FALL_DAMAGE_THRESHOLD_METRES_PER_SECOND
+            {
+                let damage = ((fall_speed - ENGINE_FALL_DAMAGE_THRESHOLD_METRES_PER_SECOND)
+                    / FALL_DAMAGE_DIVISOR
+                    * general.fall_damage_scale()) as f32;
 
                 self.set_health(self.motion_state.health - damage);
             }
