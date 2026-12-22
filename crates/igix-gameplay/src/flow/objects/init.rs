@@ -36,6 +36,21 @@ impl FlowTask {
         let behavior = build_behavior(self, task_type, record, mission, origin_engine)?;
         self.object.behavior = behavior;
 
+        if task_type == Some(TaskType::Door) {
+            let slider = field_float(record, "Position slider")
+                .ok_or_else(|| GameplayError::missing_field(record, "Door", "Position slider"))?;
+
+            if !slider.is_finite() || !(0.0..=1.0).contains(&slider) {
+                return Err(GameplayError::without_offset(
+                    GameplayErrorKind::InvalidValue,
+                    &record.header.script_name,
+                    format!("Door Position slider must be within 0..=1, found {slider}"),
+                ));
+            }
+
+            self.object.object_door.door_progress = slider;
+        }
+
         if self.object.object_explosion.explosion_spec.is_none() && has_explodable_fields(task_type)
         {
             self.object.object_explosion.explosion_spec = Some(explosion_spec_from_record(record)?);

@@ -82,10 +82,37 @@ const TERMINAL_FIELDS: &[&str] = &[
     "isOn",
 ];
 
+/// State fields owned by alarm controls derived from the terminal task.
+const ALARM_CONTROL_FIELDS: &[&str] = &[
+    "isAlarm",
+    "isExploded",
+    "isHacked",
+    "isHackedThisTick",
+    "isInUse",
+    "isLastInUse",
+    "isOn",
+    "isTrigger",
+    "nTriggerLastTick",
+];
+
+/// State fields owned by camera controls derived from the terminal task.
+const CAMERA_CONTROL_FIELDS: &[&str] = &[
+    "isDetection",
+    "isExploded",
+    "isHacked",
+    "isHackedThisTick",
+    "isInUse",
+    "isLastInUse",
+    "isOn",
+];
+
+/// State fields owned by cabinets.
+const CABINET_FIELDS: &[&str] = &["isInUse", "isLastInUse", "isSearched"];
+
 /// Returns state fields for mission-flow and container task types.
 fn flow_state_fields(task_type: Option<TaskType>) -> Option<&'static [&'static str]> {
     Some(match task_type? {
-        TaskType::AlarmControl => &["isAlarm", "isTrigger", "nTriggerLastTick"],
+        TaskType::AlarmControl => ALARM_CONTROL_FIELDS,
         TaskType::AnimTask => &["isRun", "nTick"],
         TaskType::AreaActivate => &["nActive"],
         TaskType::ConditionalContainer => &["isRun"],
@@ -112,7 +139,7 @@ fn flow_state_fields(task_type: Option<TaskType>) -> Option<&'static [&'static s
 /// Returns state fields for simple power, pickup and destruction objects.
 fn simple_state_fields(task_type: Option<TaskType>) -> Option<&'static [&'static str]> {
     Some(match task_type? {
-        TaskType::Cabinet => &["isSearched"],
+        TaskType::Cabinet => CABINET_FIELDS,
         TaskType::Car => &["isExploded"],
         TaskType::ControlsMenu => &["isReset", "nOffset"],
         TaskType::ExplodeObject => &["isExploded"],
@@ -139,7 +166,7 @@ fn object_state_fields(task_type: Option<TaskType>) -> Option<&'static [&'static
             "isLastDetection",
             "nDetectionTime",
         ],
-        TaskType::SecurityCameraControl => &["isDetection", "isExploded", "isOn"],
+        TaskType::SecurityCameraControl => CAMERA_CONTROL_FIELDS,
         TaskType::Switch => SWITCH_FIELDS,
         TaskType::Terminal => TERMINAL_FIELDS,
         _ => return None,

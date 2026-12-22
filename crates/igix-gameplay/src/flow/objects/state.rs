@@ -23,6 +23,9 @@ pub(in crate::flow) struct ObjectDoor {
 
     /// Door interpolation progress in `0..=1` from closed to open.
     pub(in crate::flow) door_progress: f32,
+
+    /// Remaining 30 Hz ticks of an active authored lock pick.
+    pub(in crate::flow) pick_remaining_ticks: Option<f64>,
 }
 
 /// Generic touch-by-actor interaction timing state.
@@ -33,6 +36,9 @@ pub(in crate::flow) struct ObjectTba {
 
     /// Logic tick when a generic TBA completion pulse began.
     pub(in crate::flow) tba_finished_at: Option<u64>,
+
+    /// Remaining 30 Hz ticks of an active authored activation.
+    pub(in crate::flow) activation_remaining_ticks: Option<f64>,
 }
 
 /// Script-triggered object explosion countdown and spec.
@@ -60,6 +66,12 @@ pub(in crate::flow) struct ObjectCore {
 
     /// Logic tick when a terminal hack was activated.
     pub(in crate::flow) terminal_hacked_at: Option<u64>,
+
+    /// Remaining 30 Hz ticks of an active authored terminal hack.
+    pub(in crate::flow) hack_remaining_ticks: Option<f64>,
+
+    /// Remaining 30 Hz ticks of an active authored cabinet search.
+    pub(in crate::flow) search_remaining_ticks: Option<f64>,
 
     /// Whether an enabled security camera may report detection.
     pub(in crate::flow) camera_active: bool,
@@ -325,7 +337,9 @@ impl InteractableKind {
         match task_type? {
             TaskType::Door => Some(Self::Door),
             TaskType::Switch => Some(Self::Switch),
-            TaskType::Terminal => Some(Self::Terminal),
+            TaskType::Terminal | TaskType::AlarmControl | TaskType::SecurityCameraControl => {
+                Some(Self::Terminal)
+            }
             TaskType::GenericPickup | TaskType::GunPickup | TaskType::AmmoPickup => {
                 Some(Self::Pickup)
             }

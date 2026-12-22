@@ -18,6 +18,13 @@ impl MissionFlowRuntime {
         index: usize,
         delta_seconds: f64,
     ) -> Result<(), GameplayError> {
+        if matches!(
+            self.execution.tasks[index].task_state.task_type,
+            Some(TaskType::Terminal | TaskType::AlarmControl | TaskType::SecurityCameraControl)
+        ) {
+            self.advance_terminal_hack(index, delta_seconds);
+        }
+
         match self.execution.tasks[index].task_state.task_type {
             Some(TaskType::AnimTask) => self.step_anim_task(index, delta_seconds),
             Some(TaskType::ConditionalSound) => self.step_conditional_sound(index),
@@ -29,6 +36,7 @@ impl MissionFlowRuntime {
             }
             Some(TaskType::Door) => self.step_door(index, delta_seconds)?,
             Some(TaskType::Switch) => self.step_switch(index),
+            Some(TaskType::Cabinet) => self.step_cabinet(index, delta_seconds),
             Some(TaskType::Terminal) => self.step_terminal(index, delta_seconds)?,
             Some(TaskType::GenericTba | TaskType::PlaceExplosiveTba) => {
                 self.step_generic_tba(index, delta_seconds)?;
@@ -60,6 +68,16 @@ impl MissionFlowRuntime {
 
     /// Advances one `Door` lock, open/close request and interpolation state.
     fn step_door(&mut self, index: usize, delta_seconds: f64) -> Result<(), GameplayError> {
+        if consume_remaining_ticks(
+            &mut self.execution.tasks[index]
+                .object
+                .object_door
+                .pick_remaining_ticks,
+            delta_seconds,
+        ) {
+            self.complete_door_pick(index);
+        }
+
         let picked = self.task_flag(index, "isPicked");
 
         if let Some(locked) = self.expression_truthy(index, "Locked expression") {
@@ -200,6 +218,37 @@ impl MissionFlowRuntime {
             });
     }
 
+    /// Advances one `Cabinet` authored search duration and state flags.
+    fn step_cabinet(&mut self, index: usize, delta_seconds: f64) {
+        let was_in_use = self.task_flag(index, "isInUse");
+
+        if consume_remaining_ticks(
+            &mut self.execution.tasks[index]
+                .object
+                .object_core
+                .search_remaining_ticks,
+            delta_seconds,
+        ) {
+            self.complete_cabinet_search(index);
+        }
+
+        self.execution.tasks[index].set_flag("isLastInUse", was_in_use);
+        self.sync_task_symbols(index);
+    }
+
+    /// Advances one active authored terminal hack timer.
+    fn advance_terminal_hack(&mut self, index: usize, delta_seconds: f64) {
+        if consume_remaining_ticks(
+            &mut self.execution.tasks[index]
+                .object
+                .object_core
+                .hack_remaining_ticks,
+            delta_seconds,
+        ) {
+            self.complete_terminal_hack(index);
+        }
+    }
+
     /// Advances one `Switch` expression and two-tick press pulse timing.
     fn step_switch(&mut self, index: usize) {
         let was_on = self.task_flag(index, "isOn");
@@ -236,6 +285,16 @@ impl MissionFlowRuntime {
 
     /// Advances one generic TBA activation and completion pulse state.
     fn step_generic_tba(&mut self, index: usize, delta_seconds: f64) -> Result<(), GameplayError> {
+        if consume_remaining_ticks(
+            &mut self.execution.tasks[index]
+                .object
+                .object_tba
+                .activation_remaining_ticks,
+            delta_seconds,
+        ) {
+            self.complete_generic_tba(index);
+        }
+
         let started = self.execution.tasks[index]
             .object
             .object_tba
@@ -425,4 +484,15 @@ impl MissionFlowRuntime {
             .get(name)
             .map(|value| *value != 0)
     }
+}
+
+/// Advances one optional remaining-tick timer and reports completion.
+fn consume_remaining_ticks(remaining: &mut Option<f64>, delta_seconds: f64) -> bool {
+    let Some(ticks) = remaining else {
+        return false;
+    };
+
+    *ticks -= ticks_from_seconds(delta_seconds) as f64;
+
+    *ticks <= 0.0
 }
