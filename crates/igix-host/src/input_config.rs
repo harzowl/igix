@@ -75,8 +75,16 @@ fn configured_bindings(inputs: &Inputs) -> Vec<ConfiguredBinding<'_>> {
 /// Builds the configured movement, combat and interaction bindings.
 fn action_bindings(input: &Inputs) -> Vec<ConfiguredBinding<'_>> {
     vec![
-        configured("inputs.move_up", InputAction::MoveUp, &input.move_up),
-        configured("inputs.move_down", InputAction::MoveDown, &input.move_down),
+        configured(
+            "inputs.move_forward",
+            InputAction::MoveForward,
+            &input.move_forward,
+        ),
+        configured(
+            "inputs.move_backward",
+            InputAction::MoveBackward,
+            &input.move_backward,
+        ),
         configured("inputs.move_left", InputAction::MoveLeft, &input.move_left),
         configured(
             "inputs.move_right",

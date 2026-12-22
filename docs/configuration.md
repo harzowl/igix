@@ -143,18 +143,18 @@ Remappable viewer input bindings owned by IGIX.
 One key or mouse token can bind only one action; conflicts fail before
 window launch.
 
-### `inputs.move_up`
+### `inputs.move_forward`
 
-- TOML: `inputs.move_up`
-- Override: `--set inputs.move_up=<VALUE>`
+- TOML: `inputs.move_forward`
+- Override: `--set inputs.move_forward=<VALUE>`
 - Default: W
 
 Forward gameplay and free-fly movement.
 
-### `inputs.move_down`
+### `inputs.move_backward`
 
-- TOML: `inputs.move_down`
-- Override: `--set inputs.move_down=<VALUE>`
+- TOML: `inputs.move_backward`
+- Override: `--set inputs.move_backward=<VALUE>`
 - Default: S
 
 Backward gameplay and free-fly movement.

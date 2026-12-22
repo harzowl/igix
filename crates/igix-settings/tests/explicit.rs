@@ -94,7 +94,7 @@ fn untouched_generated_default_file_is_not_explicit() {
                 .expect("generated config");
 
         assert!(generated.contains("width = 1280"));
-        assert!(generated.contains("move_up = \"W\""));
+        assert!(generated.contains("move_forward = \"W\""));
         assert!(!generated.contains("game_dir = \"/game\""));
         assert!(generated.contains("crouch = [\"LeftCtrl\", \"C\"]"));
         assert!(generated.contains("[inputs.weapon_categories]"));
