@@ -31,9 +31,6 @@ pub(crate) struct RenderCamera {
     /// Field-of-view multiplier relative to the baseline projection.
     pub(crate) fov_scale: f32,
 
-    /// Letterbox viewport height factor used to scale the projection vertically.
-    pub(crate) viewport_scale: f32,
-
     /// Render-local camera position for runtime state synchronization.
     pub(crate) position: RenderPosition,
 }
@@ -160,7 +157,6 @@ impl ViewerGameplay {
                 yaw,
                 pitch,
                 fov_scale: pose.fov_scale.clamp(0.01, 10.0) as f32,
-                viewport_scale: pose.viewport_height_factor.clamp(0.05, 1.0) as f32,
                 position,
             };
         }
@@ -179,7 +175,6 @@ impl ViewerGameplay {
             yaw,
             pitch,
             fov_scale: 1.0,
-            viewport_scale: 1.0,
             position,
         }
     }

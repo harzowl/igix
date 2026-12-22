@@ -53,6 +53,13 @@ impl Plugin for ViewerPlugin {
                 crate::cutscene_filter::update_cutscene_filter_material,
                 crate::cutscene_overlay::update_cutscene_overlay,
                 crate::cutscene_overlay::update_cutscene_band_label,
+                crate::cutscene_overlay::update_cutscene_bitmap_labels,
+            )
+                .chain(),
+        );
+        app.add_systems(
+            Update,
+            (
                 crate::status_hud::update_status_hud,
                 crate::status_screen_update::update_status_screen,
                 crate::character_animation::update_character_animations,
@@ -65,7 +72,8 @@ impl Plugin for ViewerPlugin {
                 crate::weather_effects::update_weather_effects,
                 motion::update_hud,
             )
-                .chain(),
+                .chain()
+                .after(crate::cutscene_overlay::update_cutscene_bitmap_labels),
         );
         crate::trace::add_frame_timer(app);
     }
