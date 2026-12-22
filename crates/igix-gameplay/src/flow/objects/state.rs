@@ -28,6 +28,25 @@ pub(in crate::flow) struct ObjectDoor {
     pub(in crate::flow) pick_remaining_ticks: Option<f64>,
 }
 
+/// Per-object looping sound identity and scripted timers.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(in crate::flow) struct ObjectAudio {
+    /// Authored sound definition currently playing persistently.
+    pub(in crate::flow) active_sound: Option<String>,
+
+    /// Monotonic playback generation incremented when a sound starts or changes.
+    pub(in crate::flow) generation: u64,
+
+    /// Remaining backup-power countdown ticks for a generator.
+    pub(in crate::flow) generator_backup_ticks: Option<i64>,
+
+    /// Remaining radio interval ticks before the next sound.
+    pub(in crate::flow) radio_timer_ticks: Option<i64>,
+
+    /// Deterministic random state for radio sound and interval selection.
+    pub(in crate::flow) radio_random: Option<crate::random::PseudoRandomState>,
+}
+
 /// Generic touch-by-actor interaction timing state.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(in crate::flow) struct ObjectTba {
@@ -103,6 +122,9 @@ pub(in crate::flow) struct ObjectState {
 
     /// Authored selectable model variants for this object task.
     pub(in crate::flow) presentation: ObjectPresentation,
+
+    /// Persistent authored object sound state and timers.
+    pub(in crate::flow) audio: ObjectAudio,
 }
 
 /// Authored native behavior state attached to one object task.

@@ -165,9 +165,10 @@ impl GameplaySession {
     #[must_use]
     pub fn sound_playback_requests(&self) -> Vec<SoundPlaybackRequest> {
         let drives = self.session_flow.flow.conditional_sound_drives();
+        let object_drives = self.session_flow.flow.object_sound_drives();
         let mut requests = Vec::new();
 
-        for drive in drives {
+        for drive in drives.into_iter().chain(object_drives) {
             if !drive.running || !drive.playback.started || !drive.playback.playing {
                 continue;
             }

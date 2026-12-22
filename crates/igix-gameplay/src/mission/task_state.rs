@@ -124,7 +124,7 @@ fn flow_state_fields(task_type: Option<TaskType>) -> Option<&'static [&'static s
         TaskType::Smoke => &["vGenerateFactor"],
         TaskType::RainEffect => &["isRun", "vFade"],
         TaskType::MineField => &["isExploded"],
-        TaskType::Siren => &["isExploded", "isOn"],
+        TaskType::Siren => &["isExploded", "isLastOn", "isOn"],
         TaskType::StatusMessage => &[
             "isFinishedDisplay",
             "isSendt",
@@ -139,14 +139,14 @@ fn flow_state_fields(task_type: Option<TaskType>) -> Option<&'static [&'static s
 /// Returns state fields for simple power, pickup and destruction objects.
 fn simple_state_fields(task_type: Option<TaskType>) -> Option<&'static [&'static str]> {
     Some(match task_type? {
-        TaskType::AlarmLight => &["isDestroyed", "isLastOn", "isOn"],
+        TaskType::AlarmLight => &["isDestroyed", "isLastDestroyed", "isLastOn", "isOn"],
         TaskType::Cabinet => CABINET_FIELDS,
         TaskType::Car => &["isExploded"],
         TaskType::ControlsMenu => &["isReset", "nOffset"],
         TaskType::ExplodeObject => &["isExploded"],
-        TaskType::Generator => &["isExploded", "isOn"],
+        TaskType::Generator => &["isExploded", "isLastOn", "isOn"],
         TaskType::GenericPickup | TaskType::GunPickup | TaskType::AmmoPickup => &["isPickedUp"],
-        TaskType::Radio => &["isExploded", "isOn"],
+        TaskType::Radio => &["isExploded", "isLastOn", "isOn"],
         _ => return None,
     })
 }

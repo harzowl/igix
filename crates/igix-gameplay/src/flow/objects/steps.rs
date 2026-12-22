@@ -52,9 +52,10 @@ impl MissionFlowRuntime {
                 self.step_scamera_control(index);
             }
             Some(TaskType::ExplodeObject) => self.update_explosion(index, delta_seconds)?,
-            Some(TaskType::Generator | TaskType::Radio | TaskType::Siren) => {
-                self.step_on_off_object(index, delta_seconds)?;
-            }
+            Some(TaskType::Generator) => self.step_generator(index, delta_seconds)?,
+            Some(TaskType::Radio) => self.step_radio(index, delta_seconds)?,
+            Some(TaskType::Siren) => self.step_siren(index, delta_seconds)?,
+            Some(TaskType::AlarmLight) => self.step_alarm_light(index),
             Some(TaskType::Smoke) => self.step_smoke(index, self.execution.tick)?,
             Some(TaskType::RainEffect) => self.step_rain(index, delta_seconds),
             Some(TaskType::MineField) => self.step_mine_field(index, delta_seconds)?,
@@ -424,23 +425,276 @@ impl MissionFlowRuntime {
         self.sync_task_symbols(index);
     }
 
-    /// Advances generator, radio or siren power expressions and explosion state.
-    fn step_on_off_object(
-        &mut self,
-        index: usize,
-        delta_seconds: f64,
-    ) -> Result<(), GameplayError> {
-        let expression =
-            if self.execution.tasks[index].task_state.task_type == Some(TaskType::Siren) {
-                "On Expression"
-            } else {
-                "On expression"
-            };
+    /// Advances generator power, backup timer and run/shutdown sound state.
+    fn step_generator(&mut self, index: usize, delta_seconds: f64) -> Result<(), GameplayError> {
+        let was_on = self.task_flag(index, "isOn");
+        let mut is_on = self.object_power_and_expression(index, "On expression", delta_seconds)?;
+        let use_backup = self.task_flag(index, "Use backup timer");
 
-        self.update_powered_object(index, delta_seconds, expression)?;
+        if use_backup {
+            let seconds = self.generator_backup_seconds(index)?;
+            let backup = &mut self.execution.tasks[index]
+                .object
+                .audio
+                .generator_backup_ticks;
+
+            if !is_on && backup.is_none() {
+                *backup = Some((seconds * 30.0).round() as i64);
+            }
+
+            if let Some(ticks) = backup {
+                if *ticks < 1 {
+                    is_on = true;
+                } else {
+                    *ticks -= 1;
+                }
+            }
+        }
+
+        self.set_object_power_flags(index, is_on, was_on);
+        self.set_loop_for_power(index, is_on, "Run sound");
+
+        if !is_on && was_on {
+            self.queue_object_sound(index, "Shutdown sound");
+        }
+
         self.sync_task_symbols(index);
 
         Ok(())
+    }
+
+    /// Reads and validates one generator's authored backup-power delay.
+    fn generator_backup_seconds(&self, index: usize) -> Result<f64, GameplayError> {
+        let seconds = self.execution.tasks[index]
+            .task_state
+            .reals
+            .get("Seconds until power backup")
+            .copied()
+            .ok_or_else(|| self.object_error(index, "Generator", "Seconds until power backup"))?;
+
+        if seconds.is_finite() && seconds >= 0.0 {
+            return Ok(seconds);
+        }
+
+        Err(self.object_value_error(
+            index,
+            format!("Generator Seconds until power backup is invalid: {seconds}"),
+        ))
+    }
+
+    /// Advances radio power, deterministic interval scheduling and shutdown sound.
+    fn step_radio(&mut self, index: usize, delta_seconds: f64) -> Result<(), GameplayError> {
+        let was_on = self.task_flag(index, "isOn");
+        let is_on = self.object_power_and_expression(index, "On expression", delta_seconds)?;
+
+        self.set_object_power_flags(index, is_on, was_on);
+
+        if !is_on {
+            if was_on {
+                self.queue_object_sound(index, "Shutdown sound");
+            }
+
+            self.execution.tasks[index].object.audio.radio_timer_ticks = None;
+            self.sync_task_symbols(index);
+
+            return Ok(());
+        }
+
+        let task_id = self.execution.tasks[index].task_state.task_id;
+
+        {
+            let audio = &mut self.execution.tasks[index].object.audio;
+
+            audio
+                .radio_random
+                .get_or_insert_with(|| crate::random::PseudoRandomState::seeded(task_id as u32));
+            audio.radio_timer_ticks.get_or_insert(0);
+        }
+
+        let timer = self.execution.tasks[index]
+            .object
+            .audio
+            .radio_timer_ticks
+            .unwrap_or(0);
+
+        if timer > 0 {
+            self.execution.tasks[index].object.audio.radio_timer_ticks = Some(timer - 1);
+            self.sync_task_symbols(index);
+
+            return Ok(());
+        }
+
+        let (choice, next_timer) = {
+            let audio = &mut self.execution.tasks[index].object.audio;
+            let random = audio
+                .radio_random
+                .as_mut()
+                .expect("radio random state was initialized");
+            let choice = random.bounded(4) as usize;
+            let next_timer = i64::from(random.bounded(150)) + 150;
+
+            (choice, next_timer)
+        };
+
+        self.execution.tasks[index].object.audio.radio_timer_ticks = Some(next_timer);
+        self.queue_object_sound(index, &format!("Radio sound {choice}"));
+        self.sync_task_symbols(index);
+
+        Ok(())
+    }
+
+    /// Advances siren power and working/faulty sound selection.
+    fn step_siren(&mut self, index: usize, delta_seconds: f64) -> Result<(), GameplayError> {
+        let was_on = self.task_flag(index, "isOn");
+
+        self.update_explosion(index, delta_seconds)?;
+
+        let is_exploded = self.task_flag(index, "isExploded");
+        let is_on = self
+            .expression_truthy(index, "On Expression")
+            .unwrap_or(false);
+
+        self.set_object_power_flags(index, is_on, was_on);
+
+        let sound_field = match (is_on, is_exploded) {
+            (true, true) => Some("Faulty Sound"),
+            (true, false) => Some("Working Sound"),
+            (false, _) => None,
+        };
+
+        self.set_object_looping_sound(index, sound_field);
+        self.sync_task_symbols(index);
+
+        Ok(())
+    }
+
+    /// Advances alarm-light expression, destruction and sound/model state edges.
+    fn step_alarm_light(&mut self, index: usize) {
+        let was_on = self.task_flag(index, "isOn");
+        let was_destroyed = self.task_flag(index, "isLastDestroyed");
+        let is_destroyed = self.task_flag(index, "isDestroyed");
+
+        if is_destroyed {
+            self.set_object_looping_sound(index, None);
+            self.set_object_power_flags(index, false, was_on);
+
+            if !was_destroyed {
+                self.queue_object_sound(index, "Explode sound");
+            }
+        } else {
+            let is_on = self
+                .expression_truthy(index, "On expression")
+                .unwrap_or(false);
+
+            self.set_object_power_flags(index, is_on, was_on);
+            self.set_loop_for_power(index, is_on, "On sound");
+        }
+
+        self.execution.tasks[index].set_flag("isLastDestroyed", is_destroyed);
+        self.sync_task_symbols(index);
+    }
+
+    /// Advances explosion state and evaluates a powered object's on expression.
+    fn object_power_and_expression(
+        &mut self,
+        index: usize,
+        expression: &str,
+        delta_seconds: f64,
+    ) -> Result<bool, GameplayError> {
+        self.update_explosion(index, delta_seconds)?;
+
+        let is_exploded = self.task_flag(index, "isExploded");
+
+        if is_exploded {
+            return Ok(false);
+        }
+
+        Ok(self.expression_truthy(index, expression).unwrap_or(false))
+    }
+
+    /// Publishes current and previous powered-object state flags.
+    fn set_object_power_flags(&mut self, index: usize, is_on: bool, was_on: bool) {
+        self.execution.tasks[index].set_flag("isOn", is_on);
+        self.execution.tasks[index].set_flag("isLastOn", was_on);
+    }
+
+    /// Selects or stops a persistent sound field based on powered state.
+    fn set_loop_for_power(&mut self, index: usize, on: bool, field: &str) {
+        if on {
+            self.set_object_looping_sound(index, Some(field));
+        } else {
+            self.set_object_looping_sound(index, None);
+        }
+    }
+
+    /// Returns one fail-closed error for a missing object-authored field.
+    fn object_error(&self, index: usize, type_name: &str, field: &str) -> GameplayError {
+        self.object_value_error(
+            index,
+            format!("{type_name} task is missing its {field} field"),
+        )
+    }
+
+    /// Returns one invalid-value error tied to the task script name.
+    fn object_value_error(&self, index: usize, message: String) -> GameplayError {
+        GameplayError::without_offset(
+            GameplayErrorKind::InvalidValue,
+            &self.execution.tasks[index].task_state.script_name,
+            message,
+        )
+    }
+
+    /// Updates one task's persistent authored sound when the selected field changes.
+    fn set_object_looping_sound(&mut self, index: usize, field: Option<&str>) {
+        let sound = field.and_then(|name| {
+            self.execution.tasks[index]
+                .task_state
+                .texts
+                .get(name)
+                .map(|sound| sound.trim().to_owned())
+                .filter(|sound| !sound.is_empty())
+        });
+        let audio = &mut self.execution.tasks[index].object.audio;
+
+        if audio.active_sound != sound {
+            if sound.is_some() {
+                audio.generation = audio.generation.wrapping_add(1);
+            }
+
+            audio.active_sound = sound;
+        }
+    }
+
+    /// Returns persistent authored object sound drives for host audio voices.
+    #[must_use]
+    pub fn object_sound_drives(&self) -> Vec<crate::flow::types::ConditionalSoundDrive> {
+        self.execution
+            .tasks
+            .iter()
+            .filter_map(|task| {
+                let sound_name = task.object.audio.active_sound.clone()?;
+                let task_id = task.task_state.task_id;
+                let position = self
+                    .task_position_local(task_id)
+                    .or(task.object.object_core.authored_position)
+                    .unwrap_or(WorldVector::ZERO);
+
+                Some(crate::flow::types::ConditionalSoundDrive {
+                    playback: crate::flow::types::ConditionalSoundPlayback {
+                        sound_name,
+                        simple: false,
+                        one_shot: false,
+                        relative_to_microphone: false,
+                        started: true,
+                        playing: true,
+                        generation: task.object.audio.generation,
+                    },
+                    sound_task_id: task_id,
+                    running: true,
+                    position,
+                })
+            })
+            .collect()
     }
 
     /// Evaluates the authored fence expression with recovered round-to-even truth.

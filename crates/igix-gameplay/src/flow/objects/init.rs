@@ -176,6 +176,18 @@ fn validate_required_fields(
         }
     }
 
+    for field in required_bools(task_type) {
+        if field_bool(record, field).is_none() {
+            return Err(GameplayError::missing_field(record, type_name, field));
+        }
+    }
+
+    for field in required_texts(task_type) {
+        if field_text(record, field).is_none() {
+            return Err(GameplayError::missing_field(record, type_name, field));
+        }
+    }
+
     Ok(())
 }
 
@@ -201,6 +213,7 @@ fn required_expressions(task_type: Option<TaskType>) -> &'static [&'static str] 
         ) => &["On Expression", "Explosion expression"],
         Some(TaskType::Generator | TaskType::Radio) => &["On expression", "Explosion expression"],
         Some(TaskType::Siren) => &["On Expression", "Explosion expression"],
+        Some(TaskType::AlarmLight) => &["On expression"],
         Some(TaskType::LevelTimer) => &["On", "Reset"],
         Some(TaskType::LevelFlow) => &["Complete", "Failed"],
         Some(TaskType::ConditionalContainer) => &["Condition", "Run at start", "Run at stop"],
@@ -214,6 +227,7 @@ fn required_expressions(task_type: Option<TaskType>) -> &'static [&'static str] 
 /// Returns floating-point fields every task of one type must declare.
 fn required_floats(task_type: Option<TaskType>) -> &'static [&'static str] {
     match task_type {
+        Some(TaskType::Generator) => &["Explosion delay", "Seconds until power backup"],
         Some(
             TaskType::AlarmControl
             | TaskType::ExplodeObject
@@ -221,10 +235,34 @@ fn required_floats(task_type: Option<TaskType>) -> &'static [&'static str] {
             | TaskType::GenericTba
             | TaskType::PlaceExplosiveTba
             | TaskType::SecurityCameraControl
-            | TaskType::Generator
             | TaskType::Radio
             | TaskType::Siren,
         ) => &["Explosion delay"],
+        _ => &[],
+    }
+}
+
+/// Returns boolean fields every task of one type must declare.
+fn required_bools(task_type: Option<TaskType>) -> &'static [&'static str] {
+    match task_type {
+        Some(TaskType::Generator) => &["Use backup timer"],
+        _ => &[],
+    }
+}
+
+/// Returns fixed-text sound fields every task of one type must declare.
+fn required_texts(task_type: Option<TaskType>) -> &'static [&'static str] {
+    match task_type {
+        Some(TaskType::Generator) => &["Run sound", "Shutdown sound"],
+        Some(TaskType::Radio) => &[
+            "Radio sound 0",
+            "Radio sound 1",
+            "Radio sound 2",
+            "Radio sound 3",
+            "Shutdown sound",
+        ],
+        Some(TaskType::Siren) => &["Working Sound", "Faulty Sound"],
+        Some(TaskType::AlarmLight) => &["On sound", "Explode sound"],
         _ => &[],
     }
 }
