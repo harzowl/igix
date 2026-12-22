@@ -58,6 +58,9 @@ pub(crate) struct ModelTables {
 
     /// Parsed skeleton animation sets cached by skeleton identifier.
     pub(crate) animation_sets: HashMap<i32, Arc<AnimationSet>>,
+
+    /// Whether format-1 initial poses apply the clip root translation.
+    pub(crate) preserve_root_motion: bool,
 }
 
 impl ModelTables {
@@ -82,6 +85,7 @@ impl ModelTables {
             texture_indices: HashMap::new(),
             character_rigs,
             animation_sets: HashMap::new(),
+            preserve_root_motion: false,
         }
     }
 
@@ -133,6 +137,7 @@ impl ModelTables {
             mesh::ModelSkinContext {
                 character_rig,
                 animation_sets: &mut self.animation_sets,
+                preserve_root_motion: self.preserve_root_motion,
             },
         )?;
         let index = self.load.models.len();
