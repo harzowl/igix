@@ -32,8 +32,38 @@ impl PresentationVariantGroup {
         collect_switch_variants(mission, &mut groups);
         collect_terminal_variants(mission, &mut groups);
         collect_explode_variants(mission, &mut groups);
+        collect_static_model_variants(mission, &mut groups);
 
         groups
+    }
+}
+
+/// Collects variants authored on additional static model task families.
+fn collect_static_model_variants(
+    mission: &MissionData,
+    groups: &mut Vec<PresentationVariantGroup>,
+) {
+    for record in &mission.model_state.static_models {
+        if record.variant_models.is_empty() {
+            continue;
+        }
+
+        let mut models = Vec::new();
+
+        push_unique_model(&mut models, &record.model);
+
+        for model in &record.variant_models {
+            push_unique_model(&mut models, model);
+        }
+
+        push_presentation_group(
+            groups,
+            record.header.raw_task_index,
+            PlacementKind::from_task_placement(record.kind.placement()),
+            record.position,
+            record.orientation,
+            models,
+        );
     }
 }
 

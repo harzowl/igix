@@ -40,8 +40,8 @@ macro_rules! explodable_task {
             #[task(field = "Model", ty = StringShort)]
             model: String,
 
-            #[task(field = "Destroyed model", ty = StringShort, skip)]
-            _destroyed_model: (),
+            #[task(field = "Destroyed model", ty = StringShort)]
+            destroyed_model: String,
 
             #[task(field = "Damage scale", ty = RealSingle, skip)]
             _damage_scale: (),
@@ -75,13 +75,17 @@ macro_rules! explodable_task {
 
         impl ExplodableTask for $name {
             fn into_record(self, _task_type: TaskType) -> StaticModelRecord {
-                StaticModelRecord::model_pair(
+                let mut record = StaticModelRecord::model_pair(
                     self.header,
                     StaticModelKind::$kind,
                     self.position,
                     self.orientation,
                     self.model,
-                )
+                );
+
+                record.variant_models.push(self.destroyed_model);
+
+                record
             }
         }
     };

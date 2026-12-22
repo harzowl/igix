@@ -151,6 +151,9 @@ pub struct StaticModelRecord {
     /// Initial static model stem.
     pub model: String,
 
+    /// Additional authored state model stems selectable at runtime.
+    pub variant_models: Vec<String>,
+
     /// Character skeleton and stand clip, present only for human character tasks.
     pub rig: Option<CharacterRig>,
 
@@ -175,6 +178,7 @@ impl StaticModelRecord {
             position,
             orientation,
             model,
+            variant_models: Vec::new(),
             rig,
             motion,
         }

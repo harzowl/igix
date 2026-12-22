@@ -120,9 +120,9 @@ struct AlarmLightTask {
     #[task(field = "Off model", ty = StringShort)]
     off_model: String,
 
-    /// Skipped destroyed model field for `AlarmLightTask`.
-    #[task(field = "Destroyde model", ty = StringShort, skip)]
-    _destroyed_model: (),
+    /// Destroyed alarm-light model stem for `AlarmLightTask`.
+    #[task(field = "Destroyde model", ty = StringShort)]
+    destroyed_model: String,
 
     /// Skipped on sound field for `AlarmLightTask`.
     #[task(field = "On sound", ty = StringShort, skip)]
@@ -136,12 +136,12 @@ struct AlarmLightTask {
 /// Converts one alarm-light layout into its static model record.
 fn convert_alarm_light(_task_type: TaskType, task: AlarmLightTask) -> StaticModelRecord {
     let model = if task.off_model.trim().is_empty() {
-        task.on_model
+        task.on_model.clone()
     } else {
-        task.off_model
+        task.off_model.clone()
     };
 
-    StaticModelRecord::from_fields(
+    let mut record = StaticModelRecord::from_fields(
         task.header,
         StaticModelKind::AlarmLight,
         task.position,
@@ -149,7 +149,13 @@ fn convert_alarm_light(_task_type: TaskType, task: AlarmLightTask) -> StaticMode
         model,
         None,
         StaticModelMotion::None,
-    )
+    );
+
+    record
+        .variant_models
+        .extend([task.on_model, task.off_model, task.destroyed_model]);
+
+    record
 }
 
 /// `Cabinet` layout with a single vertical orientation angle.
