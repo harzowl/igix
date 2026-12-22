@@ -3,10 +3,10 @@
 use std::collections::HashMap;
 
 use igix_core::{EnginePosition, RawPosition, RenderPosition};
-use igix_gameplay::DataValue;
 use igix_gameplay::definitions::{GameplayDefinitions, PhysicsObjectDefinition};
 use igix_gameplay::flow::AnimTaskDrive;
 use igix_gameplay::player::CollisionWorld;
+use igix_gameplay::{DataValue, GameplaySession};
 use igix_mission::{
     PatrolPathCommandRecord, StaticModelKind, StaticModelMotion, TaskTree, VehicleOptions,
 };
@@ -21,12 +21,6 @@ use super::{DynamicPlacementUpdate, PlacementBehavior, SceneDynamics};
 
 /// Fixed vehicle simulation tick rate in hertz.
 const SIMULATION_HZ: f32 = 30.0;
-
-/// Step duration in seconds for one fixed simulation tick.
-const FIXED_STEP: f32 = 1.0 / SIMULATION_HZ;
-
-/// Maximum simulation ticks processed in one real frame update.
-const MAX_TICKS_PER_UPDATE: usize = 8;
 
 /// Per-tick air/ground drag fallback when a model omits an explicit coefficient.
 const DEFAULT_DRAG: f32 = 0.95;
@@ -471,6 +465,9 @@ pub struct VehicleDescriptor {
     /// Authored CarAI command sequence in declaration order.
     pub route_commands: Vec<CarAiRouteCommand>,
 
+    /// Raw task index of the CarAI task controlling this vehicle, when present.
+    pub car_ai_raw_task_index: Option<usize>,
+
     /// Authored mission task options.
     pub options: VehicleOptions,
 }
@@ -510,6 +507,16 @@ impl VehicleDescriptors {
     }
 }
 
+/// One fixed-step target dispatch carried by a frame control snapshot.
+#[derive(Debug, Clone, PartialEq)]
+pub struct VehicleControlDispatch {
+    /// Dispatch count supplied to the target handler for one 30 Hz tick.
+    pub dispatch_count: u64,
+
+    /// Authored AnimTask parameter block copied at that tick.
+    pub parameters: Vec<f32>,
+}
+
 /// Per-target control input supplied by gameplay AnimTask/CarAI state.
 #[derive(Debug, Clone, PartialEq)]
 pub struct VehicleControlInput {
@@ -524,6 +531,9 @@ pub struct VehicleControlInput {
 
     /// Current authored AnimTask parameter block.
     pub parameters: Vec<f32>,
+
+    /// Ordered per-tick dispatches emitted during the current frame.
+    pub dispatches: Vec<VehicleControlDispatch>,
 }
 
 impl VehicleControlInput {
@@ -531,12 +541,21 @@ impl VehicleControlInput {
     #[must_use]
     pub fn from_anim_task_drive(drive: &AnimTaskDrive) -> Option<Self> {
         let raw_task_index = drive.target_raw_task_index?;
+        let dispatches = drive
+            .dispatches
+            .iter()
+            .map(|dispatch| VehicleControlDispatch {
+                dispatch_count: dispatch.dispatch_count,
+                parameters: dispatch.parameters.clone(),
+            })
+            .collect();
 
         Some(Self {
             raw_task_index,
             running: drive.running,
             dispatch_count: drive.dispatch_count,
             parameters: drive.parameters.clone(),
+            dispatches,
         })
     }
 }
@@ -749,6 +768,9 @@ struct VehicleState {
 
     /// Last AnimTask dispatch count applied by the frame-driven path.
     last_dispatch: Option<u64>,
+
+    /// Whether the controlling CarAI task's container ancestry is enabled.
+    car_ai_enabled: bool,
 }
 
 /// Mutable state for one train consist.
@@ -794,8 +816,8 @@ pub struct VehicleRuntime {
     /// Attachment and character followers parented to vehicle placements.
     followers: Vec<AttachmentFollower>,
 
-    /// Fixed-step time accumulator in seconds.
-    accumulator: f32,
+    /// Continuous simulation clock in seconds used for 30 Hz tick alignment.
+    elapsed_seconds: f64,
 }
 
 impl SceneDynamics {
@@ -897,7 +919,7 @@ impl SceneDynamics {
             vehicles,
             trains,
             followers,
-            accumulator: 0.0,
+            elapsed_seconds: 0.0,
         }
     }
 
@@ -973,6 +995,7 @@ impl VehicleState {
             },
             raw,
             last_dispatch: None,
+            car_ai_enabled: true,
         }
         .with_initial_options()
     }
@@ -1077,6 +1100,7 @@ impl VehicleState {
                         running: true,
                         dispatch_count: 1,
                         parameters,
+                        dispatches: Vec::new(),
                     });
                 }
             }
@@ -1098,6 +1122,7 @@ impl VehicleState {
             running: true,
             dispatch_count: 1,
             parameters,
+            dispatches: Vec::new(),
         }
     }
 
@@ -1304,10 +1329,41 @@ fn interpolate_rotation(start: SceneRotation, end: SceneRotation, alpha: f32) ->
 }
 
 impl VehicleRuntime {
+    /// Restores authored vehicle and train state and resets the shared simulation clock.
+    pub fn restart(&mut self) {
+        self.vehicles = self
+            .vehicles
+            .iter()
+            .map(|state| VehicleState::new(state.descriptor.clone()))
+            .collect();
+
+        for train in &mut self.trains {
+            train.travel = train.plan.initial_travel_state();
+            train.running = false;
+            train.exploded = false;
+            train.destroyed = false;
+            train.sound_active = false;
+            train.sound_factor = 1.0;
+            train.last_dispatch = None;
+        }
+
+        self.elapsed_seconds = 0.0;
+    }
+
+    /// Synchronizes loaded CarAI task container gating from the live mission flow.
+    pub fn sync_car_ai_gates(&mut self, session: &GameplaySession) {
+        for state in &mut self.vehicles {
+            state.car_ai_enabled = state
+                .descriptor
+                .car_ai_raw_task_index
+                .is_none_or(|raw_task_index| session.raw_task_container_enabled(raw_task_index));
+        }
+    }
+
     /// Advances the runtime by real elapsed seconds at fixed 30 Hz ticks.
     pub fn step(
         &mut self,
-        delta_seconds: f32,
+        delta_seconds: f64,
         controls: &[VehicleControlInput],
         collision: &CollisionWorld,
     ) {
@@ -1315,23 +1371,21 @@ impl VehicleRuntime {
             return;
         }
 
-        self.accumulator += delta_seconds;
+        let previous_tick = simulation_tick(self.elapsed_seconds);
+
+        self.elapsed_seconds += delta_seconds;
+
+        let current_tick = simulation_tick(self.elapsed_seconds);
+        let ticks = current_tick.saturating_sub(previous_tick);
+
         self.apply_direct_dispatches(controls, collision);
 
-        let mut ticks = 0;
-
-        while self.accumulator >= FIXED_STEP && ticks < MAX_TICKS_PER_UPDATE {
-            self.accumulator -= FIXED_STEP;
-            ticks += 1;
+        for _ in 0..ticks {
             self.step_fallback_tick(controls, collision);
-        }
-
-        if ticks == MAX_TICKS_PER_UPDATE {
-            self.accumulator = 0.0;
         }
     }
 
-    /// Applies newly advanced AnimTask dispatches immediately on their frame.
+    /// Applies every newly advanced AnimTask dispatch in tick order.
     fn apply_direct_dispatches(
         &mut self,
         controls: &[VehicleControlInput],
@@ -1340,17 +1394,38 @@ impl VehicleRuntime {
         let controls_by_task = controls_by_task(controls);
 
         for state in &mut self.vehicles {
-            let control = controls_by_task
+            let Some(control) = controls_by_task
                 .get(&state.descriptor.raw_task_index)
-                .copied();
+                .copied()
+                .filter(|control| control.running)
+            else {
+                continue;
+            };
 
-            dispatch_new_vehicle(state, control, collision);
+            for dispatch in &control.dispatches {
+                if state.last_dispatch == Some(dispatch.dispatch_count) {
+                    continue;
+                }
+
+                dispatch_direct_vehicle(
+                    state,
+                    &dispatch.parameters,
+                    dispatch.dispatch_count,
+                    collision,
+                );
+            }
         }
 
         for train in &mut self.trains {
-            let control = lead_train_control(train, &controls_by_task);
+            let Some(control) =
+                lead_train_control(train, &controls_by_task).filter(|control| control.running)
+            else {
+                continue;
+            };
 
-            dispatch_new_train(train, control);
+            for dispatch in &control.dispatches {
+                dispatch_new_train(train, &dispatch.parameters, dispatch.dispatch_count);
+            }
         }
     }
 
@@ -1394,7 +1469,10 @@ impl VehicleRuntime {
     /// Returns the current fixed-step interpolation fraction in `0..=1`.
     #[must_use]
     pub fn interpolation_alpha(&self) -> f32 {
-        (self.accumulator / FIXED_STEP).clamp(0.0, 1.0)
+        let tick = simulation_tick(self.elapsed_seconds);
+        let phase = self.elapsed_seconds * f64::from(SIMULATION_HZ) - tick as f64;
+
+        phase.clamp(0.0, 1.0) as f32
     }
 
     /// Advances every vehicle and train by exactly one 30 Hz tick.
@@ -1591,7 +1669,13 @@ impl VehicleRuntime {
     }
 }
 
-/// Builds one vehicle descriptor from a static model record and placement.
+/// Converts continuous seconds into whole 30 Hz ticks with the shared flow slack.
+fn simulation_tick(seconds: f64) -> u64 {
+    ((seconds * f64::from(SIMULATION_HZ)) + 1.0e-6)
+        .floor()
+        .max(0.0) as u64
+}
+
 /// Indexes one frame's controls by raw task index.
 fn controls_by_task(controls: &[VehicleControlInput]) -> HashMap<usize, &VehicleControlInput> {
     controls
@@ -1615,43 +1699,24 @@ fn lead_train_control<'a>(
     controls.get(&lead_task).copied()
 }
 
-/// Applies one newly advanced AnimTask dispatch to a vehicle.
-fn dispatch_new_vehicle(
+/// Applies one direct vehicle control dispatch.
+fn dispatch_direct_vehicle(
     state: &mut VehicleState,
-    control: Option<&VehicleControlInput>,
+    parameters: &[f32],
+    dispatch_count: u64,
     collision: &CollisionWorld,
 ) {
     if state.life.exploded {
         return;
     }
 
-    let Some(control) = control.filter(|control| control.running) else {
-        return;
-    };
-
-    if state.last_dispatch == Some(control.dispatch_count) {
-        return;
-    }
-
-    dispatch_direct_vehicle(state, control, collision);
-}
-
-/// Applies one direct vehicle control dispatch.
-fn dispatch_direct_vehicle(
-    state: &mut VehicleState,
-    control: &VehicleControlInput,
-    collision: &CollisionWorld,
-) {
     state.controls.car_ai_status.active = false;
     state.raw.begin_tick();
-    state.raw.dispatch(
-        state.descriptor.kind,
-        &control.parameters,
-        control.dispatch_count,
-        collision,
-    );
+    state
+        .raw
+        .dispatch(state.descriptor.kind, parameters, dispatch_count, collision);
     state.sync_from_raw();
-    state.last_dispatch = Some(control.dispatch_count);
+    state.last_dispatch = Some(dispatch_count);
     state.life.running = true;
     state.life.was_running = true;
 }
@@ -1669,17 +1734,30 @@ fn step_vehicle_tick(
         return;
     }
 
-    let direct_running = control.is_some_and(|control| control.running);
+    if let Some(control) = control {
+        if control.running {
+            if dispatch_direct {
+                dispatch_direct_vehicle(
+                    state,
+                    &control.parameters,
+                    control.dispatch_count,
+                    collision,
+                );
+            }
 
-    if direct_running {
-        if dispatch_direct {
-            dispatch_direct_vehicle(state, control.expect("running control"), collision);
+            return;
         }
+
+        state.controls.car_ai_status.active = false;
+        state.life.running = false;
+        state.life.was_running = false;
+        state.raw.begin_tick();
+        state.sync_from_raw();
 
         return;
     }
 
-    let route_running = state.has_active_car_ai_route();
+    let route_running = state.car_ai_enabled && state.has_active_car_ai_route();
 
     state.life.running = route_running;
 
@@ -1721,21 +1799,17 @@ fn step_route_vehicle(state: &mut VehicleState, collision: &CollisionWorld) {
 }
 
 /// Applies one newly advanced AnimTask dispatch to a train.
-fn dispatch_new_train(train: &mut TrainState, control: Option<&VehicleControlInput>) {
-    let Some(control) = control.filter(|control| control.running) else {
-        return;
-    };
-
-    if train.last_dispatch == Some(control.dispatch_count) {
+fn dispatch_new_train(train: &mut TrainState, parameters: &[f32], dispatch_count: u64) {
+    if train.last_dispatch == Some(dispatch_count) {
         return;
     }
 
-    let target = first_train_target(control);
+    let target = parameters.first().copied().filter(|value| *value != -1.0);
 
     train.running = true;
-    train.last_dispatch = Some(control.dispatch_count);
+    train.last_dispatch = Some(dispatch_count);
 
-    if control.dispatch_count == 0 {
+    if dispatch_count == 0 {
         train.travel = train.plan.initial_travel_state();
         train.travel.was_running = true;
     } else {
@@ -1835,6 +1909,7 @@ fn build_descriptor(
         physics,
         route: schedule.nodes,
         route_commands: schedule.commands,
+        car_ai_raw_task_index: schedule.raw_task_index,
         options: motion.options.clone(),
     })
 }
@@ -1993,12 +2068,20 @@ fn build_car_ai_routes(
     let commands = command_lookup(mission);
     let mut routes = HashMap::new();
 
-    for raw in &mission.world_state.raw_tasks {
+    for (raw_task_index, raw) in mission.world_state.raw_tasks.iter().enumerate() {
         if raw.type_name != "CarAI" {
             continue;
         }
 
-        if let Some(route) = car_ai_route(raw, &tree, &graphs, &paths, &commands, origin_engine) {
+        if let Some(route) = car_ai_route(
+            raw_task_index,
+            raw,
+            &tree,
+            &graphs,
+            &paths,
+            &commands,
+            origin_engine,
+        ) {
             routes.insert(route.car_id, route.schedule);
         }
     }
@@ -2044,6 +2127,9 @@ fn command_lookup(mission: &igix_mission::MissionData) -> HashMap<usize, &Patrol
 /// Resolved CarAI route node list and ordered command schedule.
 #[derive(Debug, Clone, Default)]
 struct CarAiSchedule {
+    /// Raw mission task index owning this CarAI definition.
+    raw_task_index: Option<usize>,
+
     /// Render-local route node positions in authored command order.
     nodes: Vec<RenderPosition>,
 
@@ -2062,6 +2148,7 @@ struct CarAiRoute {
 
 /// Resolves one CarAI task into its car id and render-local route schedule.
 fn car_ai_route(
+    raw_task_index: usize,
     raw: &igix_mission::RawTask,
     tree: &TaskTree,
     graphs: &HashMap<i32, &igix_mission::AiGraphRecord>,
@@ -2074,7 +2161,10 @@ fn car_ai_route(
     let route_id = raw.arguments.get(5).and_then(raw_int)?;
     let graph = graphs.get(&graph_id).copied()?;
     let path = paths.get(&route_id).copied()?;
-    let mut schedule = CarAiSchedule::default();
+    let mut schedule = CarAiSchedule {
+        raw_task_index: Some(raw_task_index),
+        ..CarAiSchedule::default()
+    };
 
     for child in tree.children(path.header.raw_task_index) {
         let Some(command) = commands.get(child).copied() else {
@@ -2545,6 +2635,7 @@ mod tests {
             },
             route: Vec::new(),
             route_commands: Vec::new(),
+            car_ai_raw_task_index: None,
             options: VehicleOptions::default(),
         }
     }
@@ -2615,6 +2706,7 @@ mod tests {
             running,
             dispatch_count: 1,
             parameters,
+            dispatches: Vec::new(),
         }
     }
 
@@ -2624,6 +2716,7 @@ mod tests {
             running: true,
             dispatch_count,
             parameters,
+            dispatches: Vec::new(),
         }
     }
 
@@ -2871,6 +2964,86 @@ mod tests {
         let mut heli_runtime = runtime(descriptor(VehicleKind::Heli, 0.0));
         heli_runtime.detonate(1);
         assert_eq!(heli_runtime.vehicles[0].life.explosion_timer, Some(30));
+    }
+
+    fn thrusting_heli() -> (VehicleRuntime, SceneTransform) {
+        let mut descriptor = heli_descriptor();
+        descriptor.original_thrust = 1.5;
+
+        let runtime = runtime(descriptor);
+        let initial = runtime.vehicles[0].transform();
+
+        (runtime, initial)
+    }
+
+    fn dispatch_controls(dispatches: Vec<VehicleControlDispatch>) -> Vec<VehicleControlInput> {
+        let parameters = dispatches
+            .last()
+            .map_or_else(Vec::new, |dispatch| dispatch.parameters.clone());
+        let dispatch_count = dispatches
+            .last()
+            .map_or(0, |dispatch| dispatch.dispatch_count);
+
+        vec![VehicleControlInput {
+            raw_task_index: 1,
+            running: true,
+            dispatch_count,
+            parameters,
+            dispatches,
+        }]
+    }
+
+    #[test]
+    fn frame_step_consumes_all_tick_dispatches_on_the_shared_clock() {
+        let (mut runtime, initial) = thrusting_heli();
+        let drive_parameters = heli_parameters(1.5);
+        let controls = dispatch_controls(vec![
+            VehicleControlDispatch {
+                dispatch_count: 0,
+                parameters: vec![-1.0; 32],
+            },
+            VehicleControlDispatch {
+                dispatch_count: 1,
+                parameters: drive_parameters,
+            },
+        ]);
+
+        runtime.step(2.0 / 30.0, &controls, &CollisionWorld::default());
+
+        assert!(runtime.interpolation_alpha() < 1.0e-4);
+
+        let current = runtime.sample_updates_interpolated(1.0)[0]
+            .transform
+            .translation;
+
+        assert_ne!(current, initial.translation);
+        assert_eq!(
+            runtime.sample_updates_interpolated(0.0)[0]
+                .transform
+                .translation,
+            initial.translation
+        );
+    }
+
+    #[test]
+    fn restart_restores_authored_pose_and_resets_the_clock() {
+        let (mut runtime, initial) = thrusting_heli();
+        let controls = dispatch_controls(vec![VehicleControlDispatch {
+            dispatch_count: 1,
+            parameters: heli_parameters(1.5),
+        }]);
+
+        runtime.step(1.0 / 30.0, &controls, &CollisionWorld::default());
+
+        assert_ne!(runtime.vehicles[0].transform(), initial);
+
+        runtime.step(1.0 / 60.0, &controls, &CollisionWorld::default());
+        assert!(runtime.interpolation_alpha() > 0.0);
+
+        runtime.restart();
+
+        assert_eq!(runtime.vehicles[0].transform(), initial);
+        assert!(runtime.interpolation_alpha() < 1.0e-6);
     }
 
     #[test]

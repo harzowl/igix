@@ -302,9 +302,10 @@ fn advance_gameplay_frame(
             .session
             .advance(delta_seconds, input, &[], &gameplay.collision);
         let controls = vehicle_controls(&gameplay.session);
+        gameplay.vehicles.sync_car_ai_gates(&gameplay.session);
         gameplay
             .vehicles
-            .step(delta_seconds as f32, &controls, &gameplay.collision);
+            .step(delta_seconds, &controls, &gameplay.collision);
         gameplay.refresh_status();
     });
 }
@@ -411,6 +412,7 @@ fn handle_hotkeys(gameplay: &mut ViewerGameplay, keys: &ButtonInput<KeyCode>) {
             && next_mission_id >= 0
         {
             let _ = gameplay.session.advance_mission();
+            gameplay.vehicles.restart();
             gameplay.free_fly = false;
             gameplay.session.set_paused(false);
         }
