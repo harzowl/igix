@@ -693,11 +693,19 @@ impl VehicleRawState {
         self.plane_controls.force_z
     }
 
-    /// Computes one rotor attachment's display orientation from loaded state.
+    /// Returns how many display copies one loaded rotor emits.
+    pub(super) fn rotor_copy_count(&self, rotor_index: usize) -> usize {
+        self.config.rotors.get(rotor_index).map_or(1, |rotor| {
+            usize::try_from(rotor.blade_count.max(1)).unwrap_or(1)
+        })
+    }
+
+    /// Computes one rotor display copy orientation from loaded retail state.
     pub(super) fn rotor_rotation(
         &self,
         rotor_index: usize,
         base_rotation: crate::geometry::SceneRotation,
+        copy_index: usize,
     ) -> crate::geometry::SceneRotation {
         let Some(rotor) = self.config.rotors.get(rotor_index) else {
             return base_rotation;
@@ -714,7 +722,8 @@ impl VehicleRawState {
         };
         let tilt = (-(complement * rotor.tilt_limit) - velocity_term)
             .clamp(-rotor.tilt_limit, rotor.tilt_limit);
-        let base_angle = spin * ROTOR_DISPLAY_ANGLE_SCALE;
+        let base_angle = spin * ROTOR_DISPLAY_ANGLE_SCALE
+            + copy_index as f32 * rotor.blade_speed * self.flight.throttle;
         let base = RawRotation::from_scene_rotation(base_rotation);
 
         base.multiply(RawRotation::rotation_x(base_angle))

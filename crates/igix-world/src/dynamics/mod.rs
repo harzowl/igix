@@ -68,6 +68,11 @@ pub struct DynamicPlacementUpdate {
     /// Defaults to empty.
     #[builder(default)]
     pub animation_events: Vec<AnimationEventDescriptor>,
+
+    /// Additional transforms for multi-copy rotor display instances.
+    /// Defaults to empty.
+    #[builder(default)]
+    pub replicas: Vec<SceneTransform>,
 }
 
 impl DynamicPlacementUpdate {

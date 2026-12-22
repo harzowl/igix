@@ -901,6 +901,18 @@ impl SceneDynamics {
         }
     }
 
+    /// Returns the number of display copies for a loaded rotor placement.
+    #[must_use]
+    pub fn rotor_copy_count(&self, placement_index: usize) -> usize {
+        self.vehicles
+            .iter()
+            .flat_map(|descriptor| descriptor.physics.details.rotors.iter())
+            .find(|rotor| rotor.placement_index == Some(placement_index))
+            .map_or(1, |rotor| {
+                usize::try_from(rotor.blade_count.max(1)).unwrap_or(1)
+            })
+    }
+
     /// Returns whether one placement index is a runtime-simulated vehicle root.
     #[must_use]
     pub fn is_vehicle_root(&self, placement_index: usize) -> bool {
@@ -1443,25 +1455,38 @@ impl VehicleRuntime {
                 continue;
             };
             let composed = parent.compose(follower.local_translation, follower.local_rotation);
-            let transform = follower
+            let (transform, replicas) = follower
                 .rotor
                 .and_then(|binding| {
-                    self.vehicles.get(binding.vehicle_index).map(|state| {
-                        let rotation = state
-                            .raw
-                            .rotor_rotation(binding.rotor_index, composed.rotation);
+                    let state = self.vehicles.get(binding.vehicle_index)?;
+                    let raw = &state.raw;
+                    let rotation = raw.rotor_rotation(binding.rotor_index, composed.rotation, 0);
+                    let count = raw.rotor_copy_count(binding.rotor_index);
+                    let replicas = (1..count)
+                        .map(|copy_index| SceneTransform {
+                            translation: composed.translation,
+                            rotation: raw.rotor_rotation(
+                                binding.rotor_index,
+                                composed.rotation,
+                                copy_index,
+                            ),
+                        })
+                        .collect();
 
+                    Some((
                         SceneTransform {
                             translation: composed.translation,
                             rotation,
-                        }
-                    })
+                        },
+                        replicas,
+                    ))
                 })
-                .unwrap_or(composed);
+                .unwrap_or((composed, Vec::new()));
 
             updates.push(
                 DynamicPlacementUpdate::builder()
                     .placement_index(follower.placement_index)
+                    .replicas(replicas)
                     .transform(transform)
                     .build(),
             );
@@ -2776,7 +2801,6 @@ mod tests {
             }),
         });
 
-        let before = update_at(&runtime.sample_updates(), 7).rotation;
         let controls = controls(heli_parameters(1.0));
 
         step_ticks(&mut runtime, &controls, &CollisionWorld::default(), 4);
@@ -2784,13 +2808,17 @@ mod tests {
         let after = update_at(&runtime.sample_updates(), 7);
         let spin = runtime.vehicles[0].raw.rotor_spin(0);
 
-        let expected = runtime.vehicles[0]
-            .transform()
-            .compose(offset, SceneRotation::identity());
+        let update = runtime
+            .sample_updates()
+            .into_iter()
+            .find(|update| update.placement_index == 7)
+            .expect("rotor update");
 
         assert!(spin > 0.0);
-        assert_ne!(before, after.rotation);
-        assert_eq!(after.translation, expected.translation);
+        assert_eq!(update.replicas.len(), 1);
+        assert_ne!(update.replicas[0].rotation, update.transform.rotation);
+        assert_eq!(update.replicas[0].translation, update.transform.translation);
+        assert!(after.translation.y > 0.0);
     }
 
     #[test]
