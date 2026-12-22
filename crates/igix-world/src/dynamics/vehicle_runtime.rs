@@ -1443,10 +1443,7 @@ impl VehicleRuntime {
         let mut updates = transforms
             .iter()
             .map(|(&placement_index, &transform)| {
-                DynamicPlacementUpdate::builder()
-                    .placement_index(placement_index)
-                    .transform(transform)
-                    .build()
+                DynamicPlacementUpdate::new(placement_index, transform).build()
             })
             .collect::<Vec<_>>();
 
@@ -1484,10 +1481,8 @@ impl VehicleRuntime {
                 .unwrap_or((composed, Vec::new()));
 
             updates.push(
-                DynamicPlacementUpdate::builder()
-                    .placement_index(follower.placement_index)
+                DynamicPlacementUpdate::new(follower.placement_index, transform)
                     .replicas(replicas)
-                    .transform(transform)
                     .build(),
             );
         }

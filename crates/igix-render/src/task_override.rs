@@ -88,13 +88,14 @@ mod tests {
     use igix_world::{DynamicPlacementUpdate, SceneRotation, SceneTransform};
 
     fn update(index: usize, x: f32) -> DynamicPlacementUpdate {
-        DynamicPlacementUpdate::builder()
-            .placement_index(index)
-            .transform(SceneTransform {
+        DynamicPlacementUpdate::new(
+            index,
+            SceneTransform {
                 translation: RenderPosition { x, y: 0.0, z: 0.0 },
                 rotation: SceneRotation::identity(),
-            })
-            .build()
+            },
+        )
+        .build()
     }
 
     #[test]
@@ -108,9 +109,7 @@ mod tests {
             },
             rotation: SceneRotation::identity(),
         };
-        let published = DynamicPlacementUpdate::builder()
-            .placement_index(3)
-            .transform(replica_transform)
+        let published = DynamicPlacementUpdate::new(3, replica_transform)
             .replicas(vec![replica_transform, replica_transform])
             .build();
 
