@@ -507,6 +507,16 @@ impl VehicleDescriptors {
     }
 }
 
+/// One root vehicle or train mission task pose sampled by the runtime.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct VehicleTaskPose {
+    /// Raw mission task index owning the root placement.
+    pub raw_task_index: usize,
+
+    /// Sampled render-local placement transform.
+    pub transform: SceneTransform,
+}
+
 /// One fixed-step target dispatch carried by a frame control snapshot.
 #[derive(Debug, Clone, PartialEq)]
 pub struct VehicleControlDispatch {
@@ -1493,31 +1503,7 @@ impl VehicleRuntime {
     #[must_use]
     pub fn sample_updates_interpolated(&self, alpha: f32) -> Vec<DynamicPlacementUpdate> {
         let alpha = alpha.clamp(0.0, 1.0);
-        let mut transforms = HashMap::new();
-
-        for state in &self.vehicles {
-            let transform = if alpha >= 1.0 {
-                state.transform()
-            } else {
-                state.sampled_transform(alpha)
-            };
-            transforms.insert(state.descriptor.placement_index, transform);
-        }
-
-        for train in &self.trains {
-            for sample in train.plan.sample_state_interpolated(&train.travel, alpha) {
-                let Some((&placement_index, _)) = train
-                    .placement_indices
-                    .iter()
-                    .zip(train.plan.raw_task_indices())
-                    .find(|(_, raw)| **raw == sample.raw_task_index)
-                else {
-                    continue;
-                };
-                transforms.insert(placement_index, sample.transform);
-            }
-        }
-
+        let transforms = self.sampled_transforms(alpha);
         let mut updates = transforms
             .iter()
             .map(|(&placement_index, &transform)| {
@@ -1568,6 +1554,72 @@ impl VehicleRuntime {
         updates.sort_by_key(|update| update.placement_index);
 
         updates
+    }
+
+    /// Samples root vehicle and train task poses at one interpolation fraction.
+    #[must_use]
+    pub fn sampled_task_poses(&self, alpha: f32) -> Vec<VehicleTaskPose> {
+        let alpha = alpha.clamp(0.0, 1.0);
+        let transforms = self.sampled_transforms(alpha);
+        let mut poses = Vec::new();
+
+        for state in &self.vehicles {
+            if let Some(&transform) = transforms.get(&state.descriptor.placement_index) {
+                poses.push(VehicleTaskPose {
+                    raw_task_index: state.descriptor.raw_task_index,
+                    transform,
+                });
+            }
+        }
+
+        for train in &self.trains {
+            for (&placement_index, &raw_task_index) in train
+                .placement_indices
+                .iter()
+                .zip(train.plan.raw_task_indices())
+            {
+                if let Some(&transform) = transforms.get(&placement_index) {
+                    poses.push(VehicleTaskPose {
+                        raw_task_index,
+                        transform,
+                    });
+                }
+            }
+        }
+
+        poses.sort_by_key(|pose| pose.raw_task_index);
+
+        poses
+    }
+
+    /// Samples render-interpolated root placement transforms in index order.
+    fn sampled_transforms(&self, alpha: f32) -> HashMap<usize, SceneTransform> {
+        let mut transforms = HashMap::new();
+
+        for state in &self.vehicles {
+            let transform = if alpha >= 1.0 {
+                state.transform()
+            } else {
+                state.sampled_transform(alpha)
+            };
+            transforms.insert(state.descriptor.placement_index, transform);
+        }
+
+        for train in &self.trains {
+            for sample in train.plan.sample_state_interpolated(&train.travel, alpha) {
+                let Some((&placement_index, _)) = train
+                    .placement_indices
+                    .iter()
+                    .zip(train.plan.raw_task_indices())
+                    .find(|(_, raw)| **raw == sample.raw_task_index)
+                else {
+                    continue;
+                };
+                transforms.insert(placement_index, sample.transform);
+            }
+        }
+
+        transforms
     }
 
     /// Returns loaded vehicle and train sound source states.
