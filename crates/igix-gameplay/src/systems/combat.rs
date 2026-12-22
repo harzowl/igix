@@ -233,7 +233,9 @@ fn nearest_actor_hit(
         let closest = origin.offset_by(direction.scale(projection));
 
         if target.center.minus(closest).length() <= target.radius {
-            let amount = weapon.identity.damage_factor * weapon.ballistics.bullets_per_round as f32;
+            // Each pellet is queried separately by the firing caller; multiply
+            // by `Bullets/Round` at the caller's pellet loop, not per ray.
+            let amount = weapon.identity.damage_factor;
 
             nearest = Some(NearestActorHit {
                 distance: projection,
