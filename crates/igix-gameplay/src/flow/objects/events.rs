@@ -300,6 +300,15 @@ impl MissionFlowRuntime {
         let type_name = self.execution.tasks[index].task_state.type_name.clone();
 
         validate_state_field(&type_name, field)?;
+
+        if type_name == "Switch"
+            && field == "isDestroyed"
+            && value
+            && !self.task_flag(index, "Destructable")
+        {
+            return Ok(());
+        }
+
         self.execution.tasks[index].set_flag(field, value);
         self.sync_task_symbols(index);
 

@@ -49,6 +49,7 @@ fn object_tasks_a() -> Vec<GameplayTaskRecord> {
                 text_field("Off model", ""),
                 text_field("Off pressed model", ""),
                 text_field("Destroyed model", ""),
+                bool_field("Destructable", false),
             ],
         ),
     ];

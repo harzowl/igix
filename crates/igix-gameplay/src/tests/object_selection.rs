@@ -27,6 +27,7 @@ fn switch_task(
             fields::gameplay_text("Off model", off),
             fields::gameplay_text("Off pressed model", pressed_off),
             fields::gameplay_text("Destroyed model", broken),
+            fields::gameplay_bool("Destructable", true),
         ],
     )
 }
@@ -102,4 +103,30 @@ fn object_model_selection_tracks_switch_terminal_and_explosion_state() {
 
     runtime.restart();
     assert_selection(&runtime, "S_OFF", "T_INTACT", "E_INTACT");
+}
+
+#[test]
+fn non_destructible_switch_ignores_destroyed_event() {
+    let task_fields = vec![
+        fields::gameplay_expression("On", "external.switch_on"),
+        fields::gameplay_bool("Initial on", false),
+        fields::gameplay_text("On model", "ON"),
+        fields::gameplay_text("On pressed model", ""),
+        fields::gameplay_text("Off model", "OFF"),
+        fields::gameplay_text("Off pressed model", ""),
+        fields::gameplay_text("Destroyed model", "BROKEN"),
+        fields::gameplay_bool("Destructable", false),
+    ];
+    let task = fields::gameplay_record(42, "Switch", task_fields);
+    let mut runtime = runtime_from(vec![task]);
+
+    runtime
+        .set_task_flag("Switch", 42, "isDestroyed", true)
+        .expect("ignored destroy event");
+
+    assert!(matches!(
+        runtime.symbol("Switch_42.isDestroyed"),
+        Some(Scalar::Bool { value: false })
+    ));
+    assert_eq!(model_for(&runtime, 42).as_deref(), Some("OFF"));
 }
