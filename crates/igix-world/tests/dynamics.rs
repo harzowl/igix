@@ -241,6 +241,42 @@ fn level1_cutscene_heli_matches_retail_flight_path() {
 
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
+fn level1_heli_rotor_copy_counts_match_qvm_definitions() {
+    let (scene, mut session, mut runtime) = runtime_level("location0/level1");
+
+    for (model, expected) in [("711_01_1", 1), ("711_02_1", 17), ("712_01_1", 10)] {
+        let index = scene
+            .geometry
+            .placements
+            .iter()
+            .position(|placement| placement.raw_task_index == 829 && placement.model_name == model)
+            .expect("rotor placement");
+
+        assert_eq!(
+            scene.presentation.dynamics.rotor_copy_count(index),
+            expected
+        );
+    }
+
+    step_runtime(&mut session, &mut runtime, 3);
+
+    let blade_index = scene
+        .geometry
+        .placements
+        .iter()
+        .position(|placement| placement.raw_task_index == 829 && placement.model_name == "711_02_1")
+        .expect("main blade placement");
+    let update = runtime
+        .sample_updates()
+        .into_iter()
+        .find(|update| update.placement_index == blade_index)
+        .expect("main blade update");
+
+    assert_eq!(update.replicas.len(), 16);
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
 fn level1_animates_characters_and_trains() {
     let (scene, mut session, mut runtime) = runtime_level("location0/level1");
     let dynamics = &scene.presentation.dynamics;
