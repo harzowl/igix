@@ -1,4 +1,5 @@
 use crate::error::WorldErrorKind;
+use crate::geometry::SceneRotation;
 use igix_formats_mef::MefModel;
 
 use super::*;
@@ -228,11 +229,14 @@ fn multi_rotation_track(keys: &[([f32; 4], f32)]) -> (Vec<u8>, Vec<u8>) {
 
     for (index, (quaternion, time)) in keys.iter().enumerate() {
         let offset = index * ROTATION_KEY_STRIDE;
+        let blocks = [(0_usize, *quaternion), (20, *quaternion), (36, *quaternion)];
 
-        for (component, value) in quaternion.iter().enumerate() {
-            let start = offset + component * 4;
+        for (base, block) in blocks {
+            for (component, value) in block.iter().enumerate() {
+                let start = offset + base + component * 4;
 
-            data[start..start + 4].copy_from_slice(&value.to_le_bytes());
+                data[start..start + 4].copy_from_slice(&value.to_le_bytes());
+            }
         }
 
         data[offset + 16..offset + 20].copy_from_slice(&time.to_le_bytes());
@@ -479,4 +483,72 @@ fn resolved_clip_prefers_default_stand_two_before_moving_fallback() {
         },
     );
     assert_eq!(moving_only.resolved_clip_id(-1), Some(4));
+}
+
+/// Builds one two-key track whose auxiliary quaternions stay at identity.
+fn stereo_rotation_track() -> RotationTrack {
+    let half_turn = std::f32::consts::FRAC_1_SQRT_2;
+    let identity = SceneRotation::identity();
+    let quarter_turn = SceneRotation {
+        x: 0.0,
+        y: 0.0,
+        z: half_turn,
+        w: half_turn,
+    };
+
+    RotationTrack {
+        keys: vec![
+            RotationKey {
+                rotation: identity,
+                time: 0.0,
+                auxiliary_first: identity,
+                auxiliary_second: identity,
+            },
+            RotationKey {
+                rotation: quarter_turn,
+                time: 1.0,
+                auxiliary_first: identity,
+                auxiliary_second: identity,
+            },
+        ],
+    }
+}
+
+/// Builds one one-second clip wrapping the supplied rotation track.
+fn stereo_clip(track: RotationTrack) -> AnimationClip {
+    AnimationClip {
+        duration: 1.0,
+        cyclic: false,
+        root_keys: Vec::new(),
+        tracks: vec![track],
+        events: Vec::new(),
+    }
+}
+
+#[test]
+fn samples_quaternion_tracks_with_retail_auxiliary_stereo_blend() {
+    let track = stereo_rotation_track();
+    let clip = stereo_clip(track.clone());
+    let sampled = track.sample(0.25, &clip);
+    let half_angle = std::f32::consts::PI / 32.0 * 1.25;
+
+    assert!((sampled.z - half_angle.sin()).abs() < 1.0e-5);
+    assert!((sampled.w - half_angle.cos()).abs() < 1.0e-5);
+    assert!(sampled.x.abs() < 1.0e-5);
+    assert!(sampled.y.abs() < 1.0e-5);
+}
+
+#[test]
+fn cyclic_closing_span_uses_auxiliary_stereo_blend() {
+    let track = stereo_rotation_track();
+    let mut clip = stereo_clip(track.clone());
+
+    clip.cyclic = true;
+    clip.duration = 1.2;
+
+    let sampled = track.sample(1.05, &clip);
+    let half_angle = std::f32::consts::PI / 32.0 * 3.75;
+
+    assert!((sampled.z - half_angle.sin()).abs() < 1.0e-4);
+    assert!((sampled.w - half_angle.cos()).abs() < 1.0e-4);
 }
