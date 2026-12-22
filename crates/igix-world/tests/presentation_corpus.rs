@@ -58,5 +58,5 @@ fn all_levels_resolve_presentation_variant_models_with_lighting() {
         total_groups += scene.presentation.presentation_objects.len();
     }
 
-    assert_eq!(total_groups, 198);
+    assert_eq!(total_groups, 214);
 }
