@@ -84,6 +84,7 @@ pub(super) fn resume_after_menu(gameplay: &mut ViewerGameplay, state: &mut Viewe
 /// Restarts the mission through the existing retry path and resumes play.
 pub(super) fn restart_after_menu(gameplay: &mut ViewerGameplay, state: &mut ViewerState) {
     gameplay.session.retry();
+    gameplay.vehicles.restart();
     resume_after_menu(gameplay, state);
 }
 
