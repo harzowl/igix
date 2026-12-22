@@ -56,18 +56,20 @@ pub(super) fn put_big_endian_word(target: &mut Vec<u8>, value: u32) {
 
 /// One logical fixture path paired with its synthetic file contents.
 #[derive(Debug, Clone, PartialEq, Eq, bon::Builder)]
+#[builder(start_fn = new)]
 pub struct FixtureFile {
     /// Logical path relative to the data root.
-    #[builder(into)]
+    #[builder(start_fn, into)]
     pub path: String,
 
     /// Synthetic file bytes written at the logical path.
+    #[builder(start_fn)]
     pub bytes: Vec<u8>,
 }
 
 /// Creates one fixture file from a logical path and synthetic bytes.
 fn fixture(path: impl Into<String>, bytes: Vec<u8>) -> FixtureFile {
-    FixtureFile::builder().path(path).bytes(bytes).build()
+    FixtureFile::new(path, bytes).build()
 }
 
 /// Builds the complete synthetic data-root file map for world tests.

@@ -184,19 +184,16 @@ fn prepare_viewer(
 /// Validates settings values and the mission path before data access.
 fn validate_settings(settings: &Settings) -> Result<MissionPath, BoundaryDiagnostic> {
     settings.validate_viewer_values().map_err(|error| {
-        BoundaryDiagnostic::builder()
-            .stage(DiagnosticStage::Settings)
-            .input(error.field())
-            .reason(error.reason())
-            .build()
+        BoundaryDiagnostic::new(DiagnosticStage::Settings, error.field(), error.reason()).build()
     })?;
 
     MissionPath::parse(&settings.viewer.mission).map_err(|error| {
-        BoundaryDiagnostic::builder()
-            .stage(DiagnosticStage::Settings)
-            .input("viewer.mission")
-            .reason(error.to_string())
-            .build()
+        BoundaryDiagnostic::new(
+            DiagnosticStage::Settings,
+            "viewer.mission",
+            error.to_string(),
+        )
+        .build()
     })
 }
 

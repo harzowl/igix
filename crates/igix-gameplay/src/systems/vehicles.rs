@@ -20,26 +20,30 @@ pub enum VehicleKind {
 
 /// Simple deterministic vehicle body state.
 #[derive(Debug, Clone, PartialEq, bon::Builder)]
+#[builder(start_fn = new)]
 pub struct VehicleBody {
     /// Vehicle family.
+    #[builder(start_fn)]
     pub kind: VehicleKind,
 
     /// World position in metres.
+    #[builder(start_fn)]
     pub position: WorldVector,
 
     /// Facing yaw in degrees.
+    #[builder(start_fn)]
     pub yaw_degrees: f64,
 
     /// Forward speed in metres per second. Defaults to `0.0`.
-    #[builder(default = 0.0)]
+    #[builder(default)]
     pub speed: f64,
 
     /// Throttle command in 0..=1. Defaults to `0.0`.
-    #[builder(default = 0.0)]
+    #[builder(default)]
     pub throttle: f64,
 
     /// Vertical velocity in metres per second. Defaults to `0.0`.
-    #[builder(default = 0.0)]
+    #[builder(default)]
     pub vertical_speed: f64,
 }
 

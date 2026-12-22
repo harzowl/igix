@@ -181,13 +181,14 @@ fn decode_terrain_atlas(
         let pixels = data.decode_pixels();
 
         textures.push(
-            SceneTexture::builder()
-                .name(format!("terrain/texture_{}", block.index()))
-                .width(u32::from(data.width()))
-                .height(u32::from(data.height()))
-                .pixels(pixels)
-                .sampler(sampler)
-                .build(),
+            SceneTexture::new(
+                format!("terrain/texture_{}", block.index()),
+                u32::from(data.width()),
+                u32::from(data.height()),
+                pixels,
+                sampler,
+            )
+            .build(),
         );
     }
 

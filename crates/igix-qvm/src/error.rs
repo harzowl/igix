@@ -178,11 +178,12 @@ impl BootstrapError {
     /// Converts the failure into the shared boundary diagnostic.
     #[must_use]
     pub fn diagnostic(&self) -> BoundaryDiagnostic {
-        BoundaryDiagnostic::builder()
-            .stage(DiagnosticStage::Bootstrap)
-            .input(self.script.clone())
-            .reason(format!("{}: {}", self.kind, self.reason))
-            .maybe_offset(self.pc)
+        let pc = self.pc;
+        let input = self.script.clone();
+        let reason = format!("{}: {}", self.kind, self.reason);
+
+        BoundaryDiagnostic::new(DiagnosticStage::Bootstrap, input, reason)
+            .maybe_offset(pc)
             .build()
     }
 }

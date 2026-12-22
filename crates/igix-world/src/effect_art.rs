@@ -254,14 +254,15 @@ fn pack_effect_frames(file_name: &str, frames: &[RawEffectFrame]) -> Option<Pack
         cursor_x += frame.width;
     }
 
-    let texture = SceneTexture {
-        name: file_name.to_owned(),
-        width: atlas_width,
-        height: atlas_height,
+    let texture = SceneTexture::new(
+        file_name.to_owned(),
+        atlas_width,
+        atlas_height,
         pixels,
-        has_alpha: true,
-        sampler: TextureSampler::sprite(),
-    };
+        TextureSampler::sprite(),
+    )
+    .has_alpha(true)
+    .build();
 
     Some(PackedEffectFrames {
         texture,

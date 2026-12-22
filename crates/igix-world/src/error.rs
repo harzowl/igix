@@ -189,11 +189,11 @@ impl WorldError {
     /// Converts this failure into the shared boundary diagnostic vocabulary.
     #[must_use]
     pub fn diagnostic(&self) -> BoundaryDiagnostic {
-        BoundaryDiagnostic::builder()
-            .stage(self.stage)
+        let stage = self.stage;
+        let detail = format!("{}: {}", self.kind, self.reason);
+
+        BoundaryDiagnostic::new(stage, self.input.clone(), detail)
             .maybe_offset(self.offset)
-            .reason(format!("{}: {}", self.kind, self.reason))
-            .input(self.input.clone())
             .build()
     }
 }

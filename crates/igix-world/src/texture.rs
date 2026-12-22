@@ -28,26 +28,31 @@ impl TextureCoordinate {
 
 /// Decoded display-space RGBA texture with its baseline sampler state.
 #[derive(Debug, Clone, PartialEq, Eq, bon::Builder)]
+#[builder(start_fn = new)]
 pub struct SceneTexture {
     /// Logical resource or terrain texture identifier.
-    #[builder(into)]
+    #[builder(start_fn, into)]
     pub name: String,
 
     /// Texture width in texels.
+    #[builder(start_fn)]
     pub width: u32,
 
     /// Texture height in texels.
+    #[builder(start_fn)]
     pub height: u32,
 
     /// Display-space RGBA pixels in row-major order.
+    #[builder(start_fn)]
     pub pixels: Vec<Rgba8>,
 
-    /// Whether the source encoding carried an explicit alpha channel. Defaults to `false`.
-    #[builder(default = false)]
-    pub has_alpha: bool,
-
     /// Sampler state applied by the baseline material for this texture.
+    #[builder(start_fn)]
     pub sampler: TextureSampler,
+
+    /// Whether the source encoding carried an explicit alpha channel. Defaults to `false`.
+    #[builder(default)]
+    pub has_alpha: bool,
 }
 
 impl SceneTexture {
@@ -113,14 +118,15 @@ impl SceneTexture {
             ));
         }
 
-        Ok(Self {
-            name: name.to_owned(),
-            width: u32::from(data.width()),
-            height: u32::from(data.height()),
+        Ok(Self::new(
+            name.to_owned(),
+            u32::from(data.width()),
+            u32::from(data.height()),
             pixels,
-            has_alpha: has_explicit_alpha(data.format()),
             sampler,
-        })
+        )
+        .has_alpha(has_explicit_alpha(data.format()))
+        .build())
     }
 
     /// Builds one indexed lightmap texture by mapping texel bytes through a ramp.
@@ -152,13 +158,14 @@ impl SceneTexture {
             pixels.push(mapped);
         }
 
-        Ok(Self::builder()
-            .name(format!("terrain/lightmap_{index}"))
-            .width(chunk.dimension())
-            .height(chunk.dimension())
-            .pixels(pixels)
-            .sampler(sampler)
-            .build())
+        Ok(Self::new(
+            format!("terrain/lightmap_{index}"),
+            chunk.dimension(),
+            chunk.dimension(),
+            pixels,
+            sampler,
+        )
+        .build())
     }
 }
 

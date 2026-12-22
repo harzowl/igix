@@ -285,13 +285,8 @@ mod tests {
 
     /// Moves the session player onto a render-local position.
     fn move_player(session: &mut GameplaySession, position: WorldVector) {
-        session.session_player.player = PlayerController::builder()
-            .position(position)
-            .motion_state(
-                crate::player::controller::PlayerControllerMotionState::builder()
-                    .yaw_degrees(0.0)
-                    .build(),
-            )
+        session.session_player.player = PlayerController::new(position)
+            .motion_state(crate::player::controller::PlayerControllerMotionState::new(0.0).build())
             .build();
     }
 

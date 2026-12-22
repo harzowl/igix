@@ -155,10 +155,7 @@ impl DynamicPlacement {
         transform.translation.x += vehicle.forward_x * distance;
         transform.translation.z += vehicle.forward_z * distance;
 
-        DynamicPlacementUpdate::builder()
-            .placement_index(self.placement_index)
-            .transform(transform)
-            .build()
+        DynamicPlacementUpdate::new(self.placement_index, transform).build()
     }
 
     /// Computes rotating-object orientation from angular velocity and acceleration.
@@ -180,13 +177,14 @@ impl DynamicPlacement {
 
     /// Builds one placement update keeping the initial translation and facing.
     fn update_for_rotation(&self, rotation: SceneRotation) -> DynamicPlacementUpdate {
-        DynamicPlacementUpdate::builder()
-            .placement_index(self.placement_index)
-            .transform(SceneTransform {
+        DynamicPlacementUpdate::new(
+            self.placement_index,
+            SceneTransform {
                 translation: self.initial.translation,
                 rotation,
-            })
-            .build()
+            },
+        )
+        .build()
     }
 }
 
@@ -265,12 +263,8 @@ impl SceneDynamics {
             {
                 let _ = sample.raw_task_index;
 
-                updates.push(
-                    DynamicPlacementUpdate::builder()
-                        .placement_index(placement_index)
-                        .transform(sample.transform)
-                        .build(),
-                );
+                updates
+                    .push(DynamicPlacementUpdate::new(placement_index, sample.transform).build());
             }
         }
     }

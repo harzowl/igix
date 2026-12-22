@@ -130,10 +130,7 @@ fn agent_from_soldier(
     let team = soldier.rig.map_or(1, |rig| rig.team);
     let yaw = authored_yaw_degrees(soldier.orientation.third);
 
-    let core = crate::systems::ai::AiAgentCore::builder()
-        .id(index as i32 + 1)
-        .team(team)
-        .yaw_degrees(yaw)
+    let core = crate::systems::ai::AiAgentCore::new(index as i32 + 1, team, yaw)
         .ai_task_id(ai_task_id)
         .graph_id(graph_id)
         .build();
@@ -142,10 +139,7 @@ fn agent_from_soldier(
         .soldier_raw_task_index(soldier.header.raw_task_index)
         .build();
 
-    AiAgent::builder()
-        .core(core)
-        .position(local)
-        .perception(default_perception())
+    AiAgent::new(core, local, default_perception())
         .target(target)
         .build()
 }
@@ -154,18 +148,16 @@ fn agent_from_soldier(
 fn default_agent(index: usize, spawn: WorldVector, spawn_yaw: f64, graph_id: i32) -> AiAgent {
     let offset = index as f64 * 1.5;
 
-    let core = crate::systems::ai::AiAgentCore::builder()
-        .id(index as i32 + 1)
-        .team(1)
-        .yaw_degrees(spawn_yaw)
+    let core = crate::systems::ai::AiAgentCore::new(index as i32 + 1, 1, spawn_yaw)
         .graph_id(graph_id)
         .build();
 
-    AiAgent::builder()
-        .core(core)
-        .position(WorldVector::new(spawn.x + offset, spawn.y, spawn.z + 4.0))
-        .perception(default_perception())
-        .build()
+    AiAgent::new(
+        core,
+        WorldVector::new(spawn.x + offset, spawn.y, spawn.z + 4.0),
+        default_perception(),
+    )
+    .build()
 }
 
 /// Returns the default perception limits before script overrides apply.

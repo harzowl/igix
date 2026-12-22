@@ -55,9 +55,11 @@ const FALL_GRAVITY_METRES_PER_SECOND_SQUARED: f64 =
 const ENGINE_FOOTSTEP_DISTANCE_METRES: f64 = 1.6;
 
 /// Player controller turn, movement, ground contact, health and pause state.
-#[derive(Debug, Default, bon::Builder)]
+#[derive(Debug, bon::Builder)]
+#[builder(start_fn = new)]
 pub struct PlayerControllerMotionState {
     /// Horizontal facing yaw in degrees.
+    #[builder(start_fn)]
     pub(super) yaw_degrees: f64,
 
     /// Vertical look pitch in degrees.
@@ -105,14 +107,22 @@ pub struct PlayerControllerMotionState {
     pub(super) paused: bool,
 }
 
+impl Default for PlayerControllerMotionState {
+    fn default() -> Self {
+        Self::new(0.0).build()
+    }
+}
+
 /// Deterministic first-person player controller.
 #[derive(Debug, bon::Builder)]
+#[builder(start_fn = new)]
 pub struct PlayerController {
     /// Feet world position in metres.
+    #[builder(start_fn)]
     pub(super) position: WorldVector,
 
     /// Player controller turn, movement, ground contact, health and pause state.
-    #[builder(default = PlayerControllerMotionState::default())]
+    #[builder(default)]
     pub(super) motion_state: PlayerControllerMotionState,
 
     /// Persistent horizontal velocity in metres per second while airborne.
@@ -124,7 +134,7 @@ pub struct PlayerController {
     pub(super) stance: PlayerStance,
 
     /// Stationary-gun view, target and aim progress state for the player controller.
-    #[builder(default = PlayerControllerAimState::default())]
+    #[builder(default)]
     pub(super) aim_state: PlayerControllerAimState,
 }
 

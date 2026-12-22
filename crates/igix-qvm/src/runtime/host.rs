@@ -81,11 +81,11 @@ impl<S> ScriptRuntime<S> {
     pub fn configured(
         state: S,
 
-        #[builder(default = &[])] names: &[&str],
+        #[builder(default)] names: &[&str],
 
-        #[builder(default = ScriptGlobals::new())] globals: ScriptGlobals,
+        #[builder(default)] globals: ScriptGlobals,
 
-        #[builder(default = NativeRegistry::new())] registry: NativeRegistry<S>,
+        #[builder(default)] registry: NativeRegistry<S>,
     ) -> Result<Self, BootstrapError> {
         let mut runtime = Self {
             state,

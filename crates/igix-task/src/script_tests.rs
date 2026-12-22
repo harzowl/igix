@@ -78,10 +78,7 @@ fn script_task_runs_on_create_update_event_and_releases_scope() {
     let runtime = registered_runtime();
     let (mut tasks, type_id) = subscribed_tasks();
 
-    let task = ScriptTask::builder()
-        .runtime(Rc::clone(&runtime))
-        .logical_path("test/task.qvm")
-        .bytes(tick_script())
+    let task = ScriptTask::new(Rc::clone(&runtime), "test/task.qvm", tick_script())
         .on_update(true)
         .on_event(true)
         .build();
@@ -108,11 +105,7 @@ fn script_task_defaults_to_one_create_run_and_opt_in_recurring_callbacks() {
     let script_runtime = registered_runtime();
     let (mut runtime_tasks, script_type) = subscribed_tasks();
 
-    let task = ScriptTask::builder()
-        .runtime(Rc::clone(&script_runtime))
-        .logical_path("test/task.qvm")
-        .bytes(tick_script())
-        .build();
+    let task = ScriptTask::new(Rc::clone(&script_runtime), "test/task.qvm", tick_script()).build();
     let task_id = create_script_task(&mut runtime_tasks, script_type, task);
 
     assert_eq!(script_runtime.borrow().state().len(), 1);

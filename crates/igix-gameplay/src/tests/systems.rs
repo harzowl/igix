@@ -247,11 +247,7 @@ fn assert_stationary_gun_mount_cycle() {
 
 #[test]
 fn vehicles_trains_turrets_and_gun_mount_step() {
-    let mut car = VehicleBody::builder()
-        .kind(VehicleKind::Car)
-        .position(WorldVector::ZERO)
-        .yaw_degrees(0.0)
-        .build();
+    let mut car = VehicleBody::new(VehicleKind::Car, WorldVector::ZERO, 0.0).build();
 
     for _ in 0..30 {
         car.step(1.0, 0.0);

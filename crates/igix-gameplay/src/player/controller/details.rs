@@ -3,7 +3,7 @@
 use super::super::types::{InteractionTarget, PlayerFrame, StationaryGunView};
 
 /// Stationary-gun view, target and aim progress state for the player controller.
-#[derive(Debug, Default, bon::Builder)]
+#[derive(Debug, bon::Builder)]
 pub struct PlayerControllerAimState {
     /// Optional mounted stationary-gun view state.
     #[builder(skip = None)]
@@ -20,4 +20,10 @@ pub struct PlayerControllerAimState {
     /// Cached frame for paused state returns.
     #[builder(skip = None)]
     pub(in crate::player) paused_frame: Option<PlayerFrame>,
+}
+
+impl Default for PlayerControllerAimState {
+    fn default() -> Self {
+        Self::builder().build()
+    }
 }

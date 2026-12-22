@@ -9,12 +9,9 @@ use crate::systems::{AiAgent, AiPerception};
 
 /// Creates a player controller at one spawn position and facing yaw.
 pub(crate) fn player_at(position: WorldVector, yaw_degrees: f64) -> PlayerController {
-    PlayerController::builder()
-        .position(position)
+    PlayerController::new(position)
         .motion_state(
-            crate::player::controller::PlayerControllerMotionState::builder()
-                .yaw_degrees(yaw_degrees)
-                .build(),
+            crate::player::controller::PlayerControllerMotionState::new(yaw_degrees).build(),
         )
         .build()
 }
@@ -27,17 +24,9 @@ pub(crate) fn agent_at(
     yaw_degrees: f64,
     perception: AiPerception,
 ) -> AiAgent {
-    let core = crate::systems::ai::AiAgentCore::builder()
-        .id(id)
-        .team(team)
-        .yaw_degrees(yaw_degrees)
-        .build();
+    let core = crate::systems::ai::AiAgentCore::new(id, team, yaw_degrees).build();
 
-    AiAgent::builder()
-        .core(core)
-        .position(position)
-        .perception(perception)
-        .build()
+    AiAgent::new(core, position, perception).build()
 }
 
 /// Loads one corpus gameplay session at the mission spawn point.

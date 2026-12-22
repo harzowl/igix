@@ -192,12 +192,12 @@ impl MissionError {
     /// Converts the error into the shared boundary diagnostic form.
     #[must_use]
     pub fn diagnostic(&self) -> BoundaryDiagnostic {
-        BoundaryDiagnostic {
-            stage: self.stage(),
-            input: self.input.clone(),
-            reason: format!("{}: {}", self.kind, self.reason),
-            offset: self.offset,
-        }
+        let stage = self.stage();
+        let reason = format!("{}: {}", self.kind, self.reason);
+
+        BoundaryDiagnostic::new(stage, self.input.clone(), reason)
+            .maybe_offset(self.offset)
+            .build()
     }
 }
 

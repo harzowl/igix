@@ -383,12 +383,12 @@ impl GameplaySession {
         self.apply_profile_options();
         self.state.dynamic_state.last_cutscene_deletions = 0;
 
-        self.session_player.player = PlayerController::builder()
-            .position(self.session_spawn.spawn_position)
+        self.session_player.player = PlayerController::new(self.session_spawn.spawn_position)
             .motion_state(
-                crate::player::controller::PlayerControllerMotionState::builder()
-                    .yaw_degrees(self.state.dynamic_state.spawn_yaw)
-                    .build(),
+                crate::player::controller::PlayerControllerMotionState::new(
+                    self.state.dynamic_state.spawn_yaw,
+                )
+                .build(),
             )
             .build();
         self.reset_transient_runtime();
