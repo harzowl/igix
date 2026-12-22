@@ -41,6 +41,9 @@ pub(super) const GUN_VIEW_FORWARD: f64 = 0.5;
 /// Maximum absolute camera pitch in degrees.
 pub(super) const MAX_PITCH_DEGREES: f64 = 75.0;
 
+/// Per-tick decay applied to accumulated weapon view-recoil offsets.
+const ENGINE_WEAPON_RECOIL_DECAY: f64 = 0.9;
+
 /// Recovered retail downward acceleration in raw units per tick squared.
 const FALL_ACCELERATION_RAW_PER_TICK_SQUARED: f64 = 84.741_691_589_355_47;
 
@@ -148,6 +151,44 @@ impl PlayerController {
             (self.motion_state.yaw_degrees + yaw_delta).rem_euclid(360.0);
         self.motion_state.pitch_degrees = (self.motion_state.pitch_degrees + pitch_delta)
             .clamp(-MAX_PITCH_DEGREES, MAX_PITCH_DEGREES);
+    }
+
+    /// Applies one tick of weapon recoil accumulation and decay.
+    ///
+    /// The recovered human weapon update adds the fired recoil offset and
+    /// multiplies both accumulated view offsets by `0.9` every tick, including
+    /// ticks with no shot. Passing zero offsets therefore performs the decay.
+    pub(crate) fn apply_weapon_recoil(&mut self, pitch_delta_degrees: f64, yaw_delta_degrees: f64) {
+        let pitch = if pitch_delta_degrees.is_finite() {
+            pitch_delta_degrees
+        } else {
+            0.0
+        };
+        let yaw = if yaw_delta_degrees.is_finite() {
+            yaw_delta_degrees
+        } else {
+            0.0
+        };
+
+        self.aim_state.recoil_pitch_degrees =
+            (self.aim_state.recoil_pitch_degrees + pitch) * ENGINE_WEAPON_RECOIL_DECAY;
+        self.aim_state.recoil_yaw_degrees =
+            (self.aim_state.recoil_yaw_degrees + yaw) * ENGINE_WEAPON_RECOIL_DECAY;
+
+        if !self.motion_state.paused {
+            self.aim_state.paused_frame = None;
+        }
+    }
+
+    /// Returns the effective camera pitch including accumulated recoil.
+    pub(super) fn effective_pitch_degrees(&self) -> f64 {
+        (self.motion_state.pitch_degrees + self.aim_state.recoil_pitch_degrees)
+            .clamp(-MAX_PITCH_DEGREES, MAX_PITCH_DEGREES)
+    }
+
+    /// Returns the effective camera yaw including accumulated recoil.
+    pub(super) fn effective_yaw_degrees(&self) -> f64 {
+        self.motion_state.yaw_degrees + self.aim_state.recoil_yaw_degrees
     }
 
     /// Returns the current feet position.

@@ -20,6 +20,14 @@ pub struct PlayerControllerAimState {
     /// Cached frame for paused state returns.
     #[builder(skip = None)]
     pub(in crate::player) paused_frame: Option<PlayerFrame>,
+
+    /// Accumulated upward weapon recoil offset in degrees.
+    #[builder(skip = 0.0)]
+    pub(in crate::player) recoil_pitch_degrees: f64,
+
+    /// Accumulated lateral weapon recoil offset in degrees.
+    #[builder(skip = 0.0)]
+    pub(in crate::player) recoil_yaw_degrees: f64,
 }
 
 impl Default for PlayerControllerAimState {
