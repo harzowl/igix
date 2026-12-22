@@ -31,10 +31,10 @@ pub(crate) struct CameraAxes {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum InputAction {
     /// Forward movement.
-    MoveUp,
+    MoveForward,
 
     /// Backward movement.
-    MoveDown,
+    MoveBackward,
 
     /// Strafe-left movement.
     MoveLeft,
@@ -95,8 +95,8 @@ impl InputAction {
     /// Parses one authored `GOInRemap` action token.
     pub(crate) fn from_script_token(token: &str) -> Option<Self> {
         let action = match token {
-            "MoveUp" => Self::MoveUp,
-            "MoveDown" => Self::MoveDown,
+            "MoveUp" => Self::MoveForward,
+            "MoveDown" => Self::MoveBackward,
             "MoveLeft" => Self::MoveLeft,
             "MoveRight" => Self::MoveRight,
             "Fire" => Self::Fire,
@@ -251,8 +251,8 @@ impl PlayerInputBindings {
         captured: bool,
     ) -> PlayerInput {
         PlayerInput {
-            forward: self.action_active(keys, mouse, InputAction::MoveUp, false),
-            backward: self.action_active(keys, mouse, InputAction::MoveDown, false),
+            forward: self.action_active(keys, mouse, InputAction::MoveForward, false),
+            backward: self.action_active(keys, mouse, InputAction::MoveBackward, false),
             left: self.action_active(keys, mouse, InputAction::MoveLeft, false),
             right: self.action_active(keys, mouse, InputAction::MoveRight, false),
             jump: self.action_active(keys, mouse, InputAction::Jump, true),
@@ -272,8 +272,8 @@ impl PlayerInputBindings {
     /// Samples free-fly forward, right and vertical movement axes.
     pub(crate) fn camera_axes(&self, keys: &ButtonInput<KeyCode>) -> CameraAxes {
         let forward = pressed_axis(
-            self.action_active(keys, None, InputAction::MoveUp, false),
-            self.action_active(keys, None, InputAction::MoveDown, false),
+            self.action_active(keys, None, InputAction::MoveForward, false),
+            self.action_active(keys, None, InputAction::MoveBackward, false),
         );
         let right = pressed_axis(
             self.action_active(keys, None, InputAction::MoveRight, false),

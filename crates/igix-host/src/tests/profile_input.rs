@@ -105,7 +105,7 @@ fn assert_default_input_overrides_profile(active: &ActivePlayerProfile) {
 fn assert_profile_inheritance(active: &ActivePlayerProfile) {
     let mut settings = Settings::default();
 
-    settings.inputs.move_up = "profile".into();
+    settings.inputs.move_forward = "profile".into();
     settings.inputs.jump = "profile".into();
     settings.inputs.reload = "profile".into();
     settings.inputs.next_weapon = "profile".into();
@@ -155,7 +155,7 @@ fn profile_sentinel_inherits_loaded_remaps_per_action() {
 fn configured_binding_lists_replace_or_unbind_actions() {
     let mut settings = Settings::default();
 
-    settings.inputs.move_up = "Up, KeyW".into();
+    settings.inputs.move_forward = "Up, KeyW".into();
     settings.inputs.crouch = "left_ctrl, c".into();
     settings.inputs.interact = "none".into();
     settings.inputs.fire = String::new().into();
@@ -190,13 +190,13 @@ fn configured_binding_lists_replace_or_unbind_actions() {
 fn invalid_configured_tokens_fail_with_settings_key() {
     let mut settings = Settings::default();
 
-    settings.inputs.move_up = "W,Unknown".into();
-    assert_configured_error(&settings, "inputs.move_up", "Unknown");
+    settings.inputs.move_forward = "W,Unknown".into();
+    assert_configured_error(&settings, "inputs.move_forward", "Unknown");
 
-    settings.inputs.move_up = "W,,E".into();
-    assert_configured_error(&settings, "inputs.move_up", "empty token");
+    settings.inputs.move_forward = "W,,E".into();
+    assert_configured_error(&settings, "inputs.move_forward", "empty token");
 
-    settings.inputs.move_up = "W".into();
+    settings.inputs.move_forward = "W".into();
     settings.inputs.weapon_categories.slot_1 = "Unknown".into();
     assert_configured_error(&settings, "inputs.weapon_categories.slot_1", "Unknown");
 }

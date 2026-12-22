@@ -15,11 +15,11 @@ use crate::BindingList;
 pub struct Inputs {
     /// Forward gameplay and free-fly movement.
     #[config(default = BindingList::from_tokens(["W"]), default_text = "W")]
-    pub move_up: BindingList,
+    pub move_forward: BindingList,
 
     /// Backward gameplay and free-fly movement.
     #[config(default = BindingList::from_tokens(["S"]), default_text = "S")]
-    pub move_down: BindingList,
+    pub move_backward: BindingList,
 
     /// Left gameplay and free-fly strafing.
     #[config(default = BindingList::from_tokens(["A"]), default_text = "A")]

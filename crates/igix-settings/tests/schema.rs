@@ -53,7 +53,7 @@ fn schema_contains_required_launch_fields_and_defaults() {
     assert!(markdown.contains("IGIX_MISSION"), "{markdown}");
     assert!(markdown.contains("location0/level1"), "{markdown}");
     assert!(markdown.contains("controls.move_speed"), "{markdown}");
-    assert!(markdown.contains("inputs.move_up"), "{markdown}");
+    assert!(markdown.contains("inputs.move_forward"), "{markdown}");
     assert!(
         markdown.contains("inputs.weapon_categories.slot_1"),
         "{markdown}"
@@ -96,13 +96,13 @@ fn schema_exposes_input_defaults() {
         .iter()
         .find(|section| section.key == "inputs")
         .expect("inputs section");
-    let move_up = inputs
+    let move_forward = inputs
         .fields
         .iter()
-        .find(|field| field.binding.key == "move_up")
-        .expect("move_up field");
+        .find(|field| field.binding.key == "move_forward")
+        .expect("move_forward field");
 
-    assert_eq!(move_up.documentation.default, Some("W"));
+    assert_eq!(move_forward.documentation.default, Some("W"));
 
     let categories = inputs
         .children
@@ -162,7 +162,7 @@ fn assert_default_settings() {
     assert_eq!(defaults.paths.game_dir, PathBuf::from("/default-game"));
     assert_eq!(defaults.viewer.mission, "location0/level1");
     assert_eq!(defaults.controls.move_speed, 10.0);
-    assert_eq!(defaults.inputs.move_up.to_string(), "W");
+    assert_eq!(defaults.inputs.move_forward.to_string(), "W");
     assert_eq!(defaults.inputs.crouch.to_string(), "LeftCtrl, C");
     assert_eq!(defaults.inputs.weapon_categories.slot_1.to_string(), "1");
     assert_eq!(defaults.inputs.weapon_categories.slot_9.to_string(), "9");
@@ -232,7 +232,7 @@ fn input_bindings_read_file_and_set_values() {
 game_dir = "/game"
 
 [inputs]
-move_up = "Up"
+move_forward = "Up"
 crouch = ["LeftCtrl", "C"]
 fire = "MouseRight"
 
@@ -243,8 +243,8 @@ slot_5 = "none"
         );
         let file = load(&["igix", "--config", &path]).expect("input file settings");
 
-        assert_eq!(file.inputs.move_up.to_string(), "Up");
-        assert_eq!(file.inputs.move_down.to_string(), "S");
+        assert_eq!(file.inputs.move_forward.to_string(), "Up");
+        assert_eq!(file.inputs.move_backward.to_string(), "S");
         assert_eq!(file.inputs.crouch.tokens(), ["LeftCtrl", "C"]);
         assert_eq!(file.inputs.fire.to_string(), "MouseRight");
         assert_eq!(file.inputs.weapon_categories.slot_1.to_string(), "q");
@@ -265,7 +265,7 @@ slot_5 = "none"
         .expect("input set setting");
 
         assert_eq!(set.inputs.jump.to_string(), "Enter");
-        assert_eq!(set.inputs.move_up.to_string(), "Up");
+        assert_eq!(set.inputs.move_forward.to_string(), "Up");
         assert_eq!(set.inputs.crouch.tokens(), ["LeftCtrl", "C"]);
         assert_eq!(set.inputs.weapon_categories.slot_3.to_string(), "Q");
     });

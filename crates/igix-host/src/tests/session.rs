@@ -137,7 +137,7 @@ fn prepare_applies_configured_input_and_rejects_invalid_tokens() {
     let (world, render) = fixture::world_and_render();
     let mut settings = settings_with_mission("location0/level1");
 
-    settings.inputs.move_up = "Up".into();
+    settings.inputs.move_forward = "Up".into();
 
     let session = ViewerSession::builder()
         .settings(settings)
