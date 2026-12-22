@@ -56,7 +56,10 @@ pub(crate) fn update_viewer_motion(
         state.camera.set_pose(view.position, view.yaw, view.pitch);
         **camera_transform_query = view.transform;
 
-        let viewport_fov = baseline_fov * view.fov_scale / view.viewport_scale.max(0.05);
+        // Letterbox bars crop the rendered frame; they do not widen the lens.
+        // Dividing by the viewport factor here widened the FOV to ~105 degrees
+        // vertical at the authored 0.7 viewport instead of the retail 73.74.
+        let viewport_fov = baseline_fov * view.fov_scale;
 
         set_vertical_fov(&mut projection_query, viewport_fov);
 

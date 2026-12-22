@@ -421,7 +421,12 @@ mod collision_tests {
     }
 }
 
-/// Seeds initial mission task rotations from loaded static placement poses.
+/// Seeds initial mission task poses from loaded placement transforms.
+///
+/// Cutscene link cameras subtract a task's initial position from its authored
+/// camera offset, so every linked task must use the same initial pose as the
+/// assembled world placement. Train consist cars without their own track
+/// position previously fell back to rail distance zero in mission flow.
 fn seed_initial_task_rotations(session: &mut GameplaySession, world: &WorldScene) {
     for placement in &world.geometry.placements {
         if !placement.attachment_path.is_empty() {
@@ -435,5 +440,23 @@ fn seed_initial_task_rotations(session: &mut GameplaySession, world: &WorldScene
                 rotation.x, rotation.y, rotation.z, rotation.w,
             ),
         );
+
+        if matches!(
+            placement.kind,
+            igix_world::PlacementKind::Car
+                | igix_world::PlacementKind::Heli
+                | igix_world::PlacementKind::Plane
+                | igix_world::PlacementKind::Train
+        ) {
+            let translation = placement.transform.translation;
+            session.seed_task_position_by_raw_index(
+                placement.raw_task_index,
+                igix_gameplay::player::WorldVector::new(
+                    f64::from(translation.x),
+                    f64::from(translation.y),
+                    f64::from(translation.z),
+                ),
+            );
+        }
     }
 }
