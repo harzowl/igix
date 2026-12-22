@@ -160,6 +160,7 @@ fn spawn_viewer_effect_overlays(
     crate::cutscene_overlay::spawn_cutscene_overlay(
         commands,
         camera,
+        context.scene,
         context.filter_materials,
         context.images,
         context.display_height,
