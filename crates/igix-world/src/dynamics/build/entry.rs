@@ -49,13 +49,14 @@ impl SceneDynamics {
         )
         .into_vec();
 
+        append_runtime_parent_props(&mut dynamic, mission, placements);
+
         append_scripted_objects(
             &mut dynamic,
             placements,
             &container_controlled,
             &presentation_tasks,
         );
-
         append_dynamic_attachments(&mut dynamic, placements);
         append_character_weapons(&mut dynamic, models, placements);
 

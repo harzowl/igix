@@ -15,9 +15,7 @@ pub(crate) fn carried_character_tasks(
     mission: &igix_mission::MissionData,
     placements: &[crate::model::ModelPlacement],
 ) -> std::collections::HashSet<usize> {
-    build::character_runtime_parents(mission, placements)
-        .into_keys()
-        .collect()
+    CharacterRuntimeParents::collect(mission, placements).into_raw_tasks()
 }
 
 #[cfg(test)]
@@ -92,6 +90,40 @@ impl DynamicPlacementUpdate {
     }
 }
 
+/// Runtime vehicle or train placement carrying one character animation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct CharacterRuntimeParent {
+    /// Placement index of the carrying vehicle or train.
+    pub(super) placement_index: usize,
+
+    /// Whether the carried character trails its carrier by one fixed tick.
+    pub(super) lags_parent_tick: bool,
+}
+
+/// Runtime vehicle and train carrier lookups keyed by character raw task index.
+#[derive(Debug, Default)]
+pub(super) struct CharacterRuntimeParents {
+    /// Carrier record per carried character raw task index.
+    by_character: std::collections::HashMap<usize, CharacterRuntimeParent>,
+}
+
+impl CharacterRuntimeParents {
+    /// Stores the carrier record for one carried character raw task index.
+    pub(super) fn insert(&mut self, raw_task_index: usize, parent: CharacterRuntimeParent) {
+        self.by_character.insert(raw_task_index, parent);
+    }
+
+    /// Returns the carrier record for one character raw task index.
+    pub(super) fn get(&self, raw_task_index: usize) -> Option<CharacterRuntimeParent> {
+        self.by_character.get(&raw_task_index).copied()
+    }
+
+    /// Consumes the lookup into carried character raw task indices.
+    pub(super) fn into_raw_tasks(self) -> std::collections::HashSet<usize> {
+        self.by_character.into_keys().collect()
+    }
+}
+
 /// Runtime character override supplied by gameplay for one placement.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct CharacterOverride {
@@ -103,6 +135,15 @@ pub struct CharacterOverride {
 
     /// Horizontal forward direction overriding authored facing or look aim.
     pub facing: Option<SceneDirection>,
+
+    /// Explicit clip-local playback time overriding the renderer clock.
+    pub clip_time: Option<f32>,
+
+    /// Whether to apply the active clip root-motion delta to the placement.
+    pub apply_root_motion: bool,
+
+    /// Whether to keep the authored/carried transform instead of look-aim or gameplay overrides.
+    pub lock_transform: bool,
 }
 
 /// One dynamic placement descriptor sorted by placement index.
@@ -202,6 +243,9 @@ pub(super) struct CharacterBehavior {
 
     /// Optional runtime vehicle/train placement carrying this character.
     pub(super) runtime_parent: Option<usize>,
+
+    /// Whether this carried character trails its runtime parent by one fixed tick.
+    pub(super) runtime_parent_lag: bool,
 }
 
 /// Patrol motion along an authored cyclic list of graph-node legs.
@@ -284,6 +328,15 @@ pub struct SceneDynamics {
 }
 
 impl SceneDynamics {
+    /// Returns whether one dynamic placement is a skinned character.
+    #[must_use]
+    pub fn is_character_placement(&self, placement_index: usize) -> bool {
+        self.placements.iter().any(|placement| {
+            placement.placement_index == placement_index
+                && matches!(placement.behavior, PlacementBehavior::Character { .. })
+        })
+    }
+
     /// Reports whether one placement requires separate runtime entity transforms.
     #[must_use]
     pub fn is_dynamic_placement(&self, placement_index: usize) -> bool {

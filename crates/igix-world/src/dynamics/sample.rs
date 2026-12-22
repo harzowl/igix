@@ -65,6 +65,7 @@ impl SceneDynamics {
             time_seconds,
             viewer,
             clip_overrides,
+            &HashMap::new(),
             |_, _| true,
         )
     }
@@ -86,11 +87,35 @@ impl SceneDynamics {
     where
         F: FnMut(usize, SceneTransform) -> bool,
     {
+        self.sample_for_render_with_base_transforms(
+            previous_time_seconds,
+            time_seconds,
+            viewer,
+            clip_overrides,
+            &HashMap::new(),
+            keep,
+        )
+    }
+
+    /// Samples render updates using runtime base transforms for carried placements.
+    pub fn sample_for_render_with_base_transforms<F>(
+        &self,
+        previous_time_seconds: f32,
+        time_seconds: f32,
+        viewer: RenderPosition,
+        clip_overrides: &HashMap<usize, CharacterOverride>,
+        base_transforms: &HashMap<usize, SceneTransform>,
+        keep: F,
+    ) -> Vec<DynamicPlacementUpdate>
+    where
+        F: FnMut(usize, SceneTransform) -> bool,
+    {
         self.sample_filtered(
             previous_time_seconds,
             time_seconds,
             viewer,
             clip_overrides,
+            base_transforms,
             keep,
         )
     }
@@ -102,6 +127,7 @@ impl SceneDynamics {
         time_seconds: f32,
         viewer: RenderPosition,
         clip_overrides: &HashMap<usize, CharacterOverride>,
+        base_transforms: &HashMap<usize, SceneTransform>,
         mut keep: F,
     ) -> Vec<DynamicPlacementUpdate>
     where
@@ -123,7 +149,7 @@ impl SceneDynamics {
                         viewer,
                     };
 
-                    Some(self.sample_character(placement, behavior, &mut sample))
+                    Some(self.sample_character(placement, behavior, base_transforms, &mut sample))
                 }
                 PlacementBehavior::Rotating { behavior } => {
                     Some(placement.sample_rotating(behavior, time))
@@ -146,7 +172,7 @@ impl SceneDynamics {
             }
         }
 
-        self.append_attachment_updates(time, clip_overrides, &mut updates);
+        self.append_attachment_updates(time, clip_overrides, base_transforms, &mut updates);
         updates.sort_by_key(|update| update.placement_index);
 
         updates
@@ -157,19 +183,28 @@ impl SceneDynamics {
         &self,
         placement: &DynamicPlacement,
         character: &CharacterBehavior,
+        base_transforms: &HashMap<usize, SceneTransform>,
         sample: &mut CharacterSample<'_, F>,
     ) -> DynamicPlacementUpdate
     where
         F: FnMut(usize, SceneTransform) -> bool,
     {
-        let mut transform = placement.character_transform(character, sample.time, sample.viewer);
+        let carried_base = base_transforms.get(&placement.placement_index).copied();
+        let base = carried_base.unwrap_or(placement.initial);
+        let lock_transform = sample
+            .character_override
+            .is_some_and(|override_state| override_state.lock_transform);
+        let mut transform = if carried_base.is_some() || lock_transform {
+            base
+        } else {
+            placement.character_transform(character, base, sample.time, sample.viewer)
+        };
 
-        if let Some(character_override) = sample.character_override {
+        if carried_base.is_none()
+            && !lock_transform
+            && let Some(character_override) = sample.character_override
+        {
             transform.apply_character_override(character_override);
-        }
-
-        if !(sample.keep)(placement.placement_index, transform) {
-            return DynamicPlacementUpdate::for_placement(placement.placement_index, transform);
         }
 
         let set = self.animation_sets.get(character.skeleton_index);
@@ -178,15 +213,32 @@ impl SceneDynamics {
             .and_then(|override_state| override_state.clip_id)
             .filter(|clip_id| set.is_some_and(|set| set.clip(*clip_id).is_some()))
             .unwrap_or(character.clip_id);
+        let clip_time = sample
+            .character_override
+            .and_then(|override_state| override_state.clip_time)
+            .unwrap_or(sample.time + character.phase);
+
+        if sample
+            .character_override
+            .is_some_and(|override_state| override_state.apply_root_motion)
+            && let Some(set) = set
+            && let Some(offset) = set.root_motion_delta(clip_id, clip_time)
+        {
+            let rotated = transform.rotation.rotate_position(offset);
+            transform.translation.x += rotated.x;
+            transform.translation.y += rotated.y;
+            transform.translation.z += rotated.z;
+        }
+
+        if !(sample.keep)(placement.placement_index, transform) {
+            return DynamicPlacementUpdate::for_placement(placement.placement_index, transform);
+        }
+
         let posed = self
             .skins
             .get(character.mesh_index)
             .and_then(Option::as_ref)
-            .and_then(|skin| {
-                set.map(|set| {
-                    skin.pose_sections_and_normals(set, clip_id, sample.time + character.phase)
-                })
-            })
+            .and_then(|skin| set.map(|set| skin.pose_sections_and_normals(set, clip_id, clip_time)))
             .unwrap_or_default();
         let animation_events =
             set.and_then(|set| set.clip(clip_id))

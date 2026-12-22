@@ -7,12 +7,15 @@ use igix_core::EnginePosition;
 use igix_mission::{MissionData, StaticModelRecord, TaskTree, TaskType};
 
 use crate::geometry::SceneTransform;
-use crate::model::{ModelLoad, ModelPlacement, PlacementKind, weapon_hand_bone};
+use crate::model::{ModelLoad, ModelPlacement, PlacementKind, weapon_bone};
 
 use super::attachment::RelativeChildTransform;
 use super::motion::append_static_motion;
 use super::patrol::{PatrolLookup, PatrolSpeeds};
-use super::{CharacterBehavior, DynamicPlacement, PlacementBehavior, SceneDynamics, TrainBinding};
+use super::{
+    CharacterBehavior, CharacterRuntimeParent, CharacterRuntimeParents, DynamicPlacement,
+    PlacementBehavior, SceneDynamics, TrainBinding,
+};
 
 mod entry;
 
@@ -35,6 +38,14 @@ pub(super) fn conditional_container_descendants(mission: &MissionData) -> HashSe
         .collect()
 }
 
+/// Collects every placement index already represented in the dynamic list.
+fn dynamic_indices(dynamic: &[DynamicPlacement]) -> HashSet<usize> {
+    dynamic
+        .iter()
+        .map(|placement| placement.placement_index)
+        .collect()
+}
+
 /// Appends scripted and conditional-container-controlled placements as separate entities.
 fn append_scripted_objects(
     dynamic: &mut Vec<DynamicPlacement>,
@@ -42,10 +53,7 @@ fn append_scripted_objects(
     container_controlled: &HashSet<usize>,
     presentation_tasks: &HashSet<usize>,
 ) {
-    let mut existing: HashSet<usize> = dynamic
-        .iter()
-        .map(|placement| placement.placement_index)
-        .collect();
+    let mut existing = dynamic_indices(dynamic);
 
     for (placement_index, placement) in placements.iter().enumerate() {
         let container_visible = container_controlled.contains(&placement.raw_task_index)
@@ -79,13 +87,50 @@ fn append_dynamic_attachments(dynamic: &mut Vec<DynamicPlacement>, placements: &
         .iter()
         .map(|placement| (placement.placement_index, placement.initial))
         .collect();
-    let mut claimed: HashSet<usize> = dynamic
-        .iter()
-        .map(|placement| placement.placement_index)
-        .collect();
+    let mut claimed = dynamic_indices(dynamic);
 
     for (root_index, root_initial) in roots {
         append_root_attachments(dynamic, placements, root_index, root_initial, &mut claimed);
+    }
+}
+
+/// Appends authored static props nested under a runtime vehicle or train parent.
+fn append_runtime_parent_props(
+    dynamic: &mut Vec<DynamicPlacement>,
+    mission: &MissionData,
+    placements: &[ModelPlacement],
+) {
+    let tree = TaskTree::build(&mission.world_state.raw_tasks);
+    let existing = dynamic_indices(dynamic);
+
+    for (placement_index, placement) in placements.iter().enumerate() {
+        if existing.contains(&placement_index) || !placement.attachment_path.is_empty() {
+            continue;
+        }
+
+        if matches!(
+            placement.kind,
+            PlacementKind::Car | PlacementKind::Heli | PlacementKind::Plane | PlacementKind::Train
+        ) {
+            continue;
+        }
+
+        let Some(parent_index) = tree
+            .ancestors(placement.raw_task_index)
+            .into_iter()
+            .find_map(|ancestor| vehicle_placement_index(placements, ancestor))
+        else {
+            continue;
+        };
+        let parent_initial = placements[parent_index].transform;
+        let local = RelativeChildTransform::from_parent_child(parent_initial, placement.transform);
+
+        dynamic.push(attachment_placement(
+            placement_index,
+            parent_index,
+            placement,
+            local,
+        ));
     }
 }
 
@@ -167,7 +212,14 @@ fn append_character_weapons(
         let Some(set) = models.animation_sets.get(behavior.skeleton_index) else {
             continue;
         };
-        let Some(bone_index) = weapon_hand_bone(set) else {
+        let Some(skin) = placements
+            .get(parent_index)
+            .and_then(|parent| models.skins.get(parent.mesh_index))
+            .and_then(Option::as_ref)
+        else {
+            continue;
+        };
+        let Some(bone_index) = weapon_bone(set, skin) else {
             continue;
         };
 
@@ -195,50 +247,71 @@ fn find_weapon_parent(placements: &[ModelPlacement], weapon: &ModelPlacement) ->
     })
 }
 
-/// Resolves the runtime vehicle or train carrying each character placement.
-pub(super) fn character_runtime_parents(
+impl CharacterRuntimeParents {
+    /// Resolves the runtime vehicle or train carrying each character placement.
+    pub(super) fn collect(mission: &MissionData, placements: &[ModelPlacement]) -> Self {
+        let tree = TaskTree::build(&mission.world_state.raw_tasks);
+        let human_ai: HashMap<usize, &igix_mission::HumanAiRecord> = mission
+            .model_state
+            .human_ai
+            .iter()
+            .map(|record| (record.header.raw_task_index, record))
+            .collect();
+        let mut parents = CharacterRuntimeParents::default();
+
+        for record in &mission.model_state.static_models {
+            if record.rig.is_none() {
+                continue;
+            }
+
+            let raw = record.header.raw_task_index;
+            let carrier = tree
+                .ancestors(raw)
+                .into_iter()
+                .find_map(|ancestor| vehicle_placement_index(placements, ancestor))
+                .map(|placement_index| {
+                    let lags_parent_tick = placements
+                        .get(placement_index)
+                        .is_some_and(|placement| placement.kind == PlacementKind::Train);
+
+                    CharacterRuntimeParent {
+                        placement_index,
+                        lags_parent_tick,
+                    }
+                })
+                .or_else(|| ai_graph_carrier(mission, placements, &tree, &human_ai, raw));
+
+            if let Some(parent) = carrier {
+                parents.insert(raw, parent);
+            }
+        }
+
+        parents
+    }
+}
+
+/// Resolves one character carrier through its paired AI graph ancestry.
+fn ai_graph_carrier(
     mission: &MissionData,
     placements: &[ModelPlacement],
-) -> HashMap<usize, usize> {
-    let tree = TaskTree::build(&mission.world_state.raw_tasks);
-    let human_ai: HashMap<usize, &igix_mission::HumanAiRecord> = mission
-        .model_state
-        .human_ai
-        .iter()
-        .map(|record| (record.header.raw_task_index, record))
-        .collect();
-    let mut parents = HashMap::new();
+    tree: &TaskTree,
+    human_ai: &HashMap<usize, &igix_mission::HumanAiRecord>,
+    raw: usize,
+) -> Option<CharacterRuntimeParent> {
+    let ai_raw = tree.find_descendant_type(&mission.world_state.raw_tasks, raw, "HumanAI")?;
+    let graph_id = human_ai.get(&ai_raw)?.graph_id;
+    let graph_raw = mission.world_state.raw_tasks.iter().position(|task| {
+        TaskType::from_name(&task.type_name) == Some(TaskType::AiGraph) && task.task_id == graph_id
+    })?;
+    let placement_index = tree
+        .ancestors(graph_raw)
+        .into_iter()
+        .find_map(|ancestor| vehicle_placement_index(placements, ancestor))?;
 
-    for record in &mission.model_state.static_models {
-        if record.rig.is_none() {
-            continue;
-        }
-
-        let raw = record.header.raw_task_index;
-        let carrier = tree
-            .ancestors(raw)
-            .into_iter()
-            .find_map(|ancestor| vehicle_placement_index(placements, ancestor))
-            .or_else(|| {
-                let ai_raw =
-                    tree.find_descendant_type(&mission.world_state.raw_tasks, raw, "HumanAI")?;
-                let graph_id = human_ai.get(&ai_raw)?.graph_id;
-                let graph_raw = mission.world_state.raw_tasks.iter().position(|task| {
-                    TaskType::from_name(&task.type_name) == Some(TaskType::AiGraph)
-                        && task.task_id == graph_id
-                })?;
-
-                tree.ancestors(graph_raw)
-                    .into_iter()
-                    .find_map(|ancestor| vehicle_placement_index(placements, ancestor))
-            });
-
-        if let Some(carrier) = carrier {
-            parents.insert(raw, carrier);
-        }
-    }
-
-    parents
+    Some(CharacterRuntimeParent {
+        placement_index,
+        lags_parent_tick: false,
+    })
 }
 
 /// Returns the placement index of one vehicle or train task raw index.
@@ -265,7 +338,7 @@ fn append_static_models(
     patrols: &PatrolLookup<'_>,
     skeleton_indices: &HashMap<i32, usize>,
 ) {
-    let runtime_parents = character_runtime_parents(mission, placements);
+    let runtime_parents = CharacterRuntimeParents::collect(mission, placements);
 
     for record in &mission.model_state.static_models {
         let Some(placement_index) = find_placement(placements, record) else {
@@ -275,6 +348,7 @@ fn append_static_models(
 
         if record.rig.is_some() {
             let placement = &placements[placement_index];
+            let runtime_parent = runtime_parents.get(record.header.raw_task_index);
 
             append_character(
                 dynamic,
@@ -285,7 +359,9 @@ fn append_static_models(
                     placement_index,
                     placement,
                     patrol: patrols.patrol_for(record.header.raw_task_index),
-                    runtime_parent: runtime_parents.get(&record.header.raw_task_index).copied(),
+                    runtime_parent: runtime_parent.map(|parent| parent.placement_index),
+                    runtime_parent_lag: runtime_parent
+                        .is_some_and(|parent| parent.lags_parent_tick),
                 },
             );
             continue;
@@ -316,6 +392,9 @@ struct CharacterPlacement<'a> {
 
     /// Optional runtime vehicle or train placement carrying the character.
     runtime_parent: Option<usize>,
+
+    /// Whether the carried character trails its runtime parent by one fixed tick.
+    runtime_parent_lag: bool,
 }
 
 /// Appends one skinned character placement when its skeleton set resolves.
@@ -331,6 +410,7 @@ fn append_character(
         placement,
         patrol,
         runtime_parent,
+        runtime_parent_lag,
     } = context;
     let Some(rig) = record.rig else {
         return;
@@ -358,6 +438,7 @@ fn append_character(
                 patrol,
                 look_aim,
                 runtime_parent,
+                runtime_parent_lag,
             },
         },
     });
