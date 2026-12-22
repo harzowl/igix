@@ -3,7 +3,7 @@
 use igix_qvm::Value;
 
 use super::{extract_with, float, ident, int, string, task_call};
-use crate::StaticModelKind;
+use crate::{StaticModelKind, StaticModelMotion, TbaActivation};
 
 pub(super) fn orientation_values() -> Vec<Value> {
     vec![int(0), int(0), float(0.5)]
@@ -155,7 +155,29 @@ fn assert_later_static_models(data: &crate::MissionData) {
     let models = &data.model_state.static_models;
 
     assert_eq!(models[6].kind, StaticModelKind::GenericTba);
+    assert_eq!(
+        models[6].motion,
+        StaticModelMotion::Tba {
+            activation: TbaActivation {
+                activate_animation_id: 0,
+                status_icon: "1".to_owned(),
+                activate_radius_metres: None,
+                task_id_to_place: None,
+            },
+        }
+    );
     assert_eq!(models[7].kind, StaticModelKind::PlaceExplosiveTba);
+    assert_eq!(
+        models[7].motion,
+        StaticModelMotion::Tba {
+            activation: TbaActivation {
+                activate_animation_id: 0,
+                status_icon: "1".to_owned(),
+                activate_radius_metres: Some(6.8),
+                task_id_to_place: Some(1610),
+            },
+        }
+    );
     assert_eq!(models[8].model, "204_01_1");
     assert_eq!(models[9].kind, StaticModelKind::CameraControl);
     assert_eq!(models[10].model, "310_01_1");

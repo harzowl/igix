@@ -107,6 +107,22 @@ pub struct TurretMotion {
     pub ammo: i32,
 }
 
+/// Authored activation, placement and status fields carried by TBA task families.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TbaActivation {
+    /// Authored player interaction animation identifier.
+    pub activate_animation_id: i32,
+
+    /// Authored status-screen icon sprite token.
+    pub status_icon: String,
+
+    /// Authored placement activation radius in metres for `PlaceExplosiveTBA`.
+    pub activate_radius_metres: Option<f32>,
+
+    /// Authored `EditRigidObj` target task id for `PlaceExplosiveTBA`.
+    pub task_id_to_place: Option<i32>,
+}
+
 /// Additional runtime-oriented fields carried by one static model record.
 #[derive(Debug, Clone, PartialEq)]
 pub enum StaticModelMotion {
@@ -129,5 +145,11 @@ pub enum StaticModelMotion {
     Turret {
         /// Turret scan limits and optional weapon metadata.
         motion: TurretMotion,
+    },
+
+    /// Generic TBA activation and placement fields.
+    Tba {
+        /// Authored activation animation, radius, target and status icon fields.
+        activation: TbaActivation,
     },
 }

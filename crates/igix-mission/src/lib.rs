@@ -68,8 +68,8 @@ pub use spline::{
 pub use static_objects::{
     CharacterRig, ExplodeObjectRecord, FenceRecord, MotionAxes, RotatingObjectMotion,
     SecurityCameraRecord, SplineObjRecord, SplineObjWaypointRecord, StaticModelKind,
-    StaticModelMotion, StaticModelRecord, SwitchRecord, TerminalRecord, TrainParameters,
-    TrainRecord, TurretMotion, VehicleMotion, VehicleOptions, WireRecord,
+    StaticModelMotion, StaticModelRecord, SwitchRecord, TbaActivation, TerminalRecord,
+    TrainParameters, TrainRecord, TurretMotion, VehicleMotion, VehicleOptions, WireRecord,
 };
 pub use task_family::TaskFamily;
 pub use task_placement::TaskPlacement;
