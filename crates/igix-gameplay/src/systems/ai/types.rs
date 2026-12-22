@@ -89,6 +89,10 @@ impl Default for AiAgentPath {
 /// AI agent script-driven invulnerability and instant-death flags.
 #[derive(Debug, Clone, PartialEq, bon::Builder)]
 pub struct AiAgentScript {
+    /// Named sound actions queued by recent AI scripts for host playback.
+    #[builder(skip = Vec::new())]
+    pub pending_sounds: Vec<AiSoundAction>,
+
     /// Raw script-controlled invulnerability setting; positive prevents damage.
     #[builder(skip = 0)]
     pub script_invulnerability: i32,
@@ -128,6 +132,19 @@ impl Default for AiAgentAnimation {
     fn default() -> Self {
         Self::builder().build()
     }
+}
+
+/// One named sound request queued by an AI script `AIAction_PlaySound`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AiSoundAction {
+    /// Authored sound definition name.
+    pub sound: String,
+
+    /// Whether the action requested the global/non-spatial playback path.
+    pub global: bool,
+
+    /// Agent position in metres when the sound action was queued.
+    pub position: WorldVector,
 }
 
 /// AI agent identity, readiness, animation, route and health state.

@@ -11,7 +11,7 @@ mod types;
 
 pub use types::{
     AiAgentActivation, AiAgentCore, AiAgentFire, AiAgentPath, AiAgentPatrol, AiAgentScript,
-    AiAgentTarget, AiAgentVitals,
+    AiAgentTarget, AiAgentVitals, AiSoundAction,
 };
 
 /// One deterministic scripted AI agent.

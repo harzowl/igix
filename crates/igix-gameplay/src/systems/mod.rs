@@ -14,7 +14,7 @@ pub mod effects;
 pub(crate) mod navigation;
 pub(crate) mod vehicles;
 
-pub use ai::AiAgent;
+pub use ai::{AiAgent, AiSoundAction};
 pub(crate) use ai_combat::delay_ticks;
 pub use ai_combat::{AiCombatConfig, AiCombatState, AiMovementConfig, deterministic_unit};
 pub use ai_grenade::{
