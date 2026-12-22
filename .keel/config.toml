@@ -18,7 +18,13 @@ exempt_packages = []
 [checks.rust.workspace.baseline]
 expected_license = "GPL-3.0-or-later"
 license_file = "LICENSE"
-required_inherited_fields = ["version", "edition", "rust-version", "license", "repository"]
+required_inherited_fields = [
+  "version",
+  "edition",
+  "rust-version",
+  "license",
+  "repository",
+]
 
 [checks.rust.workspace.facade]
 packages = ["igix"]
@@ -48,7 +54,14 @@ target_patterns = ["igix-host"]
 action = "forbid"
 
 [[checks.rust.workspace.dependencies.rules]]
-source_package_prefixes = ["igix-formats-ilff", "igix-formats-ilsf", "igix-formats-loop", "igix-formats-mtp", "igix-formats-qvm", "igix-formats-terrain"]
+source_package_prefixes = [
+  "igix-formats-ilff",
+  "igix-formats-ilsf",
+  "igix-formats-loop",
+  "igix-formats-mtp",
+  "igix-formats-qvm",
+  "igix-formats-terrain",
+]
 dependency_kinds = ["normal", "build"]
 target_origin = "workspace"
 target_patterns = ["igix-core"]
@@ -75,7 +88,15 @@ allowed_paths = ["crates/igix-render", "crates/igix-host"]
 [[checks.local_checks]]
 id = "local.configuration-reference"
 name = "Configuration reference"
-command = ["cargo", "test", "--quiet", "--package", "igix-settings", "--test", "generated_reference"]
+command = [
+  "cargo",
+  "test",
+  "--quiet",
+  "--package",
+  "igix-settings",
+  "--test",
+  "generated_reference",
+]
 severity = "critical"
 features = ["rust"]
 paths = ["docs/configuration.md", "crates/igix-settings/**"]
