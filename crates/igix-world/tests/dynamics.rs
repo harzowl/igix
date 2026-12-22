@@ -166,6 +166,79 @@ fn model_forward(rotation: SceneRotation) -> (f32, f32) {
     (direction.x, direction.z)
 }
 
+/// Returns one runtime-sampled placement transform by index.
+fn runtime_transform(runtime: &VehicleRuntime, index: usize) -> SceneTransform {
+    runtime
+        .sample_updates()
+        .into_iter()
+        .find(|update| update.placement_index == index)
+        .expect("runtime placement")
+        .transform
+}
+
+/// Advances gameplay and runtime until the heli has moved for 541 ticks.
+fn advance_heli_moved_ticks(
+    session: &mut GameplaySession,
+    runtime: &mut VehicleRuntime,
+    collision: &CollisionWorld,
+    heli_index: usize,
+    start: SceneTransform,
+) -> SceneTransform {
+    let mut moved_ticks = 0_usize;
+    let mut end = start;
+
+    for _ in 0..700 {
+        session
+            .step(&PlayerInput::default(), &[], collision)
+            .expect("gameplay step");
+
+        let controls = runtime_controls(session);
+
+        runtime.step(1.0 / 30.0, &controls, collision);
+        end = runtime_transform(runtime, heli_index);
+
+        if end.translation != start.translation {
+            moved_ticks += 1;
+        }
+
+        if moved_ticks == 541 {
+            break;
+        }
+    }
+
+    assert_eq!(moved_ticks, 541);
+
+    end
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn level1_cutscene_heli_matches_retail_flight_path() {
+    let (scene, mut session, mut runtime) = runtime_level("location0/level1");
+    let collision = CollisionWorld::default();
+    let heli_index = scene
+        .geometry
+        .placements
+        .iter()
+        .position(|placement| {
+            placement.raw_task_index == 829 && placement.attachment_path.is_empty()
+        })
+        .expect("heli placement");
+    let start = runtime_transform(&runtime, heli_index);
+    let end = advance_heli_moved_ticks(&mut session, &mut runtime, &collision, heli_index, start);
+    let delta_x = end.translation.x - start.translation.x;
+    let delta_y = end.translation.y - start.translation.y;
+    let delta_z = end.translation.z - start.translation.z;
+
+    assert!((delta_x - 18.4960).abs() < 0.05, "dx {delta_x}");
+    assert!((delta_y + 69.3768).abs() < 0.05, "dy {delta_y}");
+    assert!((delta_z + 699.0965).abs() < 0.05, "dz {delta_z}");
+    assert!((end.rotation.x + 0.087_212).abs() < 5.0e-4);
+    assert!((end.rotation.y + 0.010_779).abs() < 5.0e-4);
+    assert!((end.rotation.z + 0.047_890).abs() < 5.0e-4);
+    assert!((end.rotation.w - 0.994_987).abs() < 5.0e-4);
+}
+
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn level1_animates_characters_and_trains() {
