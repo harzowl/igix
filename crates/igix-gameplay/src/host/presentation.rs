@@ -459,6 +459,11 @@ impl GameplaySession {
         self.session_flow.flow.set_break_cutscene_key(pressed);
     }
 
+    /// Recomputes the active cutscene camera pose from current task positions.
+    pub fn refresh_cutscene_camera(&mut self) {
+        self.session_flow.flow.refresh_cutscene_camera();
+    }
+
     /// Returns current flow outcome.
     #[must_use]
     pub fn outcome(&self) -> MissionFlowOutcome {

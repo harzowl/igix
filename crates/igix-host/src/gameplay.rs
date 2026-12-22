@@ -6,7 +6,7 @@ use bevy::math::{EulerRot, Quat, Vec3};
 use bevy::prelude::{KeyCode, MouseButton, Res, ResMut, Resource, Time, Transform};
 use igix_core::RenderPosition;
 use igix_gameplay::GameplaySession;
-use igix_gameplay::flow::{CutsceneCameraPose, MissionFlowOutcome};
+use igix_gameplay::flow::{CutsceneCameraPose, MissionFlowOutcome, TaskRotation};
 use igix_gameplay::player::{CameraPose, CollisionWorld, PlayerInput, WorldVector};
 use igix_render::{
     CameraBasis, DynamicObjectOverrides, DynamicTaskOverrides, DynamicTaskPoses,
@@ -306,8 +306,31 @@ fn advance_gameplay_frame(
         gameplay
             .vehicles
             .step(delta_seconds, &controls, &gameplay.collision);
+        sync_vehicle_task_poses(&mut gameplay.session, &gameplay.vehicles);
         gameplay.refresh_status();
     });
+}
+
+/// Publishes same-frame vehicle root task poses into mission flow and cutscene links.
+pub(crate) fn sync_vehicle_task_poses(session: &mut GameplaySession, vehicles: &VehicleRuntime) {
+    let alpha = vehicles.interpolation_alpha();
+
+    for pose in vehicles.sampled_task_poses(alpha) {
+        let translation = pose.transform.translation;
+        let rotation = pose.transform.rotation;
+
+        session.set_task_pose_by_raw_index(
+            pose.raw_task_index,
+            WorldVector::new(
+                f64::from(translation.x),
+                f64::from(translation.y),
+                f64::from(translation.z),
+            ),
+            TaskRotation::from_components(rotation.x, rotation.y, rotation.z, rotation.w),
+        );
+    }
+
+    session.refresh_cutscene_camera();
 }
 
 /// Builds runtime control snapshots from linked AnimTask drives.
