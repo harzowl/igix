@@ -301,7 +301,16 @@ impl MissionFlowRuntime {
             .object_tba
             .tba_finished_at;
 
-        self.step_powered_tba(index, delta_seconds, "isFinishedThisTick", started)
+        if self.task_flag(index, "Explodable") {
+            return self.step_powered_tba(index, delta_seconds, "isFinishedThisTick", started);
+        }
+
+        self.update_on_from_expression(index, "On Expression");
+        self.update_tba_in_use_pulse(index);
+        self.clear_timed_flag(index, "isFinishedThisTick", started);
+        self.sync_task_symbols(index);
+
+        Ok(())
     }
 
     /// Advances shared TBA power, pulse and timed-flag state.
@@ -328,14 +337,18 @@ impl MissionFlowRuntime {
         expression: &str,
     ) -> Result<(), GameplayError> {
         self.update_explosion(index, delta_seconds)?;
+        self.update_on_from_expression(index, expression);
 
+        Ok(())
+    }
+
+    /// Updates one powered object's on flag from its expression unless exploded.
+    fn update_on_from_expression(&mut self, index: usize, expression: &str) {
         if self.task_flag(index, "isExploded") {
             self.execution.tasks[index].set_flag("isOn", false);
         } else if let Some(on) = self.expression_truthy(index, expression) {
             self.execution.tasks[index].set_flag("isOn", on);
         }
-
-        Ok(())
     }
 
     /// Advances the shared two-tick TBA in-use and last-in-use flags.

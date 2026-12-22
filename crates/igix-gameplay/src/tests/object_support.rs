@@ -80,6 +80,10 @@ pub(crate) fn generic_tba_fields(activate_seconds: f32) -> Vec<GameplayField> {
 
     fields.extend(gameplay_explosion_fields(0.0));
     fields.extend(object_model_fields("", ""));
+    fields.push(crate::tests::gameplay_fields::gameplay_bool(
+        "Explodable",
+        true,
+    ));
     fields.push(float_field("Activate Time (s)", activate_seconds));
 
     fields

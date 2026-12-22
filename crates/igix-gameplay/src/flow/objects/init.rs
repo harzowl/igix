@@ -246,6 +246,7 @@ fn required_floats(task_type: Option<TaskType>) -> &'static [&'static str] {
 fn required_bools(task_type: Option<TaskType>) -> &'static [&'static str] {
     match task_type {
         Some(TaskType::Generator) => &["Use backup timer"],
+        Some(TaskType::GenericTba | TaskType::PlaceExplosiveTba) => &["Explodable"],
         Some(TaskType::Switch) => &["Destructable"],
         _ => &[],
     }

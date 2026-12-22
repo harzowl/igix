@@ -1,5 +1,7 @@
 //! Authored object interaction durations and fail-closed timing tests.
 
+use igix_task::Scalar;
+
 use crate::flow::MissionFlowRuntime;
 use crate::mission::GameplayTaskRecord;
 use crate::tests::gameplay_fields::{
@@ -224,4 +226,26 @@ fn door_position_slider_seeds_initial_progress() {
     runtime.step().expect("initial door step");
     assert!(!flag(&runtime, "Door_44.isClosed"));
     assert!(flag(&runtime, "Door_44.isOpen") == false);
+}
+
+#[test]
+fn non_explodable_generic_tba_ignores_explosion_trigger() {
+    let tba_fields: Vec<_> = generic_tba_fields(0.0)
+        .into_iter()
+        .map(|mut field| {
+            if field.name == "Explodable" {
+                field.value = crate::mission::GameplayFieldValue::Bool { value: false };
+            }
+
+            field
+        })
+        .collect();
+    let mut runtime = runtime_from(vec![record(34, "GenericTBA", tba_fields)]);
+
+    runtime.set_symbol("external.boom", Scalar::Bool { value: true });
+    runtime.set_symbol("external.tba_on", Scalar::Bool { value: true });
+    runtime.step().expect("non-explodable step");
+
+    assert!(!flag(&runtime, "GenericTBA_34.isExploded"));
+    assert!(flag(&runtime, "GenericTBA_34.isOn"));
 }
