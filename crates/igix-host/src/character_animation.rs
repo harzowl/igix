@@ -25,8 +25,10 @@ fn agent_for_placement(
 pub(crate) fn selected_ai_clip(session: &GameplaySession, raw_task_index: usize) -> Option<i32> {
     let agent = agent_for_placement(session, raw_task_index)?;
 
-    if agent.state == AiAgentState::Dead {
-        return clip_id_from_agent(agent.core.animation_clip_id);
+    if agent.state == AiAgentState::Dead
+        || (session.cutscene_active() && agent.core.animation.clip_id >= 0)
+    {
+        return clip_id_from_agent(agent.core.animation.clip_id);
     }
 
     let animations = agent.combat.weapon_state.weapon_id.and_then(|weapon_id| {
@@ -42,7 +44,7 @@ pub(crate) fn selected_ai_clip(session: &GameplaySession, raw_task_index: usize)
         animations,
         agent.core.destination.is_some(),
         agent.combat.ai_combat_shot.shot_cooldown_ticks > 0,
-        agent.core.animation_clip_id,
+        agent.core.animation.clip_id,
     )
 }
 
@@ -92,29 +94,53 @@ pub(crate) fn update_character_animations(
     let Some(gameplay) = gameplay else {
         return;
     };
+    let cutscene_active = gameplay.session.cutscene_active();
 
     for mut selection in &mut selections {
-        let Some(agent) = agent_for_placement(&gameplay.session, selection.raw_task_index) else {
-            continue;
-        };
-        let clip = selected_ai_clip(&gameplay.session, selection.raw_task_index);
-        let facing = Some(facing_for_yaw(agent.core.yaw_degrees));
-        let translation = Some(RenderPosition {
-            x: agent.position.x as f32,
-            y: selection.base_y,
-            z: agent.position.z as f32,
-        });
+        sync_character_selection(&mut selection, &gameplay.session, cutscene_active);
+    }
+}
 
-        if selection.clip_id != clip {
-            selection.clip_id = clip;
-        }
+/// Synchronizes one renderer character selection from its authored AI agent.
+fn sync_character_selection(
+    selection: &mut CharacterAnimationSelection,
+    session: &GameplaySession,
+    cutscene_active: bool,
+) {
+    let Some(agent) = agent_for_placement(session, selection.raw_task_index) else {
+        return;
+    };
+    let clip = selected_ai_clip(session, selection.raw_task_index);
+    let scripted_cutscene = cutscene_active && agent.core.animation.clip_id >= 0;
+    let facing = (!cutscene_active).then(|| facing_for_yaw(agent.core.yaw_degrees));
+    let translation = (!cutscene_active).then(|| RenderPosition {
+        x: agent.position.x as f32,
+        y: selection.base_y,
+        z: agent.position.z as f32,
+    });
+    let clip_time = scripted_cutscene.then_some(agent.core.animation.elapsed_seconds);
 
-        if selection.facing != facing {
-            selection.facing = facing;
-        }
+    if selection.clip_id != clip {
+        selection.clip_id = clip;
+    }
 
-        if selection.translation != translation {
-            selection.translation = translation;
-        }
+    if selection.facing != facing {
+        selection.facing = facing;
+    }
+
+    if selection.translation != translation {
+        selection.translation = translation;
+    }
+
+    if selection.clip_time != clip_time {
+        selection.clip_time = clip_time;
+    }
+
+    if selection.apply_root_motion != scripted_cutscene {
+        selection.apply_root_motion = scripted_cutscene;
+    }
+
+    if selection.lock_transform != cutscene_active {
+        selection.lock_transform = cutscene_active;
     }
 }
