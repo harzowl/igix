@@ -33,6 +33,9 @@ pub(crate) const FILTER_ALPHA: f32 = FILTER_ALPHA_BYTE as f32 / 255.0;
 /// Reference handheld timecode frame rate.
 const HANDICAM_FRAME_RATE: f64 = 24.0;
 
+/// Retail handicam tape clock at cutscene local playback time zero (11:42:00).
+const HANDICAM_TAPE_BASE_SECONDS: f64 = 702.0;
+
 /// Numeric hidden filter mode sent to the UI shader.
 const MODE_HIDDEN: f32 = 0.0;
 
@@ -422,7 +425,8 @@ pub(crate) fn uniform_for_pose(
 
 /// Formats authored playback time as a 24 fps handheld timestamp.
 pub(crate) fn handicam_timecode(playback_seconds: f64) -> String {
-    let total_frames = (playback_seconds.max(0.0) * HANDICAM_FRAME_RATE).floor() as u64;
+    let elapsed = playback_seconds.max(0.0) + HANDICAM_TAPE_BASE_SECONDS;
+    let total_frames = (elapsed * HANDICAM_FRAME_RATE).floor() as u64;
     let frames_per_second = HANDICAM_FRAME_RATE as u64;
     let frames = total_frames % frames_per_second;
     let total_seconds = total_frames / frames_per_second;

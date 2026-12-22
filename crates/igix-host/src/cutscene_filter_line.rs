@@ -55,13 +55,18 @@ impl CameraFilterRandom for PseudoRandomState {
     }
 }
 
+/// Builds a two-dimensional texture extent for one overlay image.
+pub(crate) fn image_extent(width: u32, height: u32) -> Extent3d {
+    Extent3d {
+        width,
+        height,
+        depth_or_array_layers: 1,
+    }
+}
+
 /// Builds the fixed-size streak lookup image for one physical display height.
 pub(crate) fn line_table_image(height: u32) -> Image {
-    let extent = Extent3d {
-        width: LINE_TABLE_WIDTH,
-        height: height.max(1),
-        depth_or_array_layers: 1,
-    };
+    let extent = image_extent(LINE_TABLE_WIDTH, height.max(1));
     let data = vec![0_u8; (extent.width * extent.height) as usize * LINE_ENTRY_BYTES];
     let mut image = Image::new(
         extent,
