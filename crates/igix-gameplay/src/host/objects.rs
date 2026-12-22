@@ -46,9 +46,7 @@ impl GameplaySession {
                 continue;
             }
 
-            if active {
-                self.state.dynamic_state.ai[index].apply_event(&AiEvent::Alarm { active });
-            }
+            self.state.dynamic_state.ai[index].apply_event(&AiEvent::Alarm { active });
 
             let _ = self.dispatch_ai_event(index, event_type, event_position)?;
         }
@@ -259,7 +257,7 @@ impl GameplaySession {
             let in_sight = player_feet
                 .minus(self.state.dynamic_state.ai[index].position)
                 .length()
-                <= self.state.dynamic_state.ai[index].perception.sight_range;
+                <= self.state.dynamic_state.ai[index].max_sight_range();
             let has_los = if in_sight {
                 world.is_empty() || !world.segment_blocked(agent_eye, player_eye)
             } else {

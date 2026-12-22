@@ -80,6 +80,62 @@ fn script_settings_update_agent_vision_defense_and_death_animation() {
 }
 
 #[test]
+fn script_secondary_and_alarm_view_settings_update_perception() {
+    let mut agent = test_agent();
+    let settings = AiScriptSettings {
+        alarm: crate::systems::ai_script::settings::AiScriptSettingsAlarm {
+            alarm_view_length: 204_800.0,
+            ..Default::default()
+        },
+        secondary_view: crate::systems::ai_script::settings::AiScriptSettingsSecondary {
+            secondary_view_length: 81_920.0,
+            secondary_alarm_view_length: 163_840.0,
+            secondary_view_alpha_radians: std::f64::consts::FRAC_PI_3,
+            secondary_view_gamma_radians: std::f64::consts::FRAC_PI_2,
+        },
+        ..AiScriptSettings::default()
+    };
+
+    apply_script_settings(&mut agent, Some(settings));
+
+    let views = agent.script.perception_views.expect("perception views");
+    assert_eq!(views.primary.alarm_range, 50.0);
+    assert_eq!(views.secondary.normal_range, 20.0);
+    assert_eq!(views.secondary.alarm_range, 40.0);
+    assert!((views.secondary.pitch_half_angle_degrees - 60.0).abs() < 1.0e-6);
+    assert!((views.secondary.yaw_half_angle_degrees - 90.0).abs() < 1.0e-6);
+}
+
+#[test]
+fn perception_uses_secondary_static_cone_outside_primary_yaw() {
+    let mut agent = test_agent();
+    let views = crate::systems::ai_types::AiPerceptionViews {
+        primary: crate::systems::ai_types::AiViewCone {
+            pitch_half_angle_degrees: 45.0,
+            yaw_half_angle_degrees: 20.0,
+            normal_range: 30.0,
+            alarm_range: 30.0,
+        },
+        secondary: crate::systems::ai_types::AiViewCone {
+            pitch_half_angle_degrees: 45.0,
+            yaw_half_angle_degrees: 80.0,
+            normal_range: 10.0,
+            alarm_range: 10.0,
+        },
+    };
+    agent.script.perception_views = Some(views);
+
+    let target = crate::systems::PerceptionCandidate {
+        id: 11,
+        team: 2,
+        has_line_of_sight: true,
+        position: WorldVector::horizontal(5.0, 1.0),
+    };
+
+    assert_eq!(agent.perceive([&target], 1), Some(11));
+}
+
+#[test]
 fn script_settings_gate_damage_and_select_death_animation() {
     let mut agent = test_agent();
 
