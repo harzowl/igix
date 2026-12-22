@@ -38,6 +38,9 @@ pub struct AiCombatSequence {
     /// Rounds fired in the current firing sequence.
     pub sequence_rounds: i32,
 
+    /// Rounds selected for the current firing sequence, or zero before sizing.
+    pub sequence_round_limit: i32,
+
     /// Remaining ticks before the next firing sequence may start.
     pub sequence_cooldown_ticks: i32,
 }
@@ -98,6 +101,12 @@ pub struct AiCombatWeaponState {
     /// Authored primary weapon id resolved from a child gun task.
     pub weapon_id: Option<i32>,
 
+    /// Loaded magazine capacity for the bound weapon, or zero when unknown.
+    pub clip_capacity: i32,
+
+    /// Rounds remaining in the AI weapon magazine.
+    pub clip_remaining: i32,
+
     /// Authored AI type and difficulty combat configuration.
     pub config: Option<AiCombatConfig>,
 
@@ -145,7 +154,9 @@ impl AiCombatState {
         self.ai_combat_shot.shot_sequence = 0;
         self.ai_combat_shot.shot_cooldown_ticks = 0;
         self.ai_combat_sequence.sequence_rounds = 0;
+        self.ai_combat_sequence.sequence_round_limit = 0;
         self.ai_combat_sequence.sequence_cooldown_ticks = 0;
+        self.weapon_state.clip_remaining = self.weapon_state.clip_capacity;
         self.evasive_action = AiEvasiveAction::None;
         self.evasive_state.evasive_direction = 0;
         self.evasive_state.evasive_ticks_remaining = 0;
@@ -326,9 +337,22 @@ impl AiAgent {
             return false;
         }
 
-        let max_rounds = config.ai_combat_firing.firing_max_rounds_per_sequence;
+        if self.combat.weapon_state.clip_capacity > 0
+            && self.combat.weapon_state.clip_remaining <= 0
+        {
+            begin_sequence_delay(self, &config);
 
-        if max_rounds > 0 && self.combat.ai_combat_sequence.sequence_rounds >= max_rounds {
+            return false;
+        }
+
+        if self.combat.ai_combat_sequence.sequence_round_limit <= 0 {
+            self.combat.ai_combat_sequence.sequence_round_limit =
+                sequence_round_limit(self, &config);
+        }
+
+        let sequence_limit = self.combat.ai_combat_sequence.sequence_round_limit;
+
+        if sequence_limit > 0 && self.combat.ai_combat_sequence.sequence_rounds >= sequence_limit {
             begin_sequence_delay(self, &config);
 
             return false;
@@ -337,6 +361,10 @@ impl AiAgent {
         self.combat.ai_combat_shot.shot_sequence =
             self.combat.ai_combat_shot.shot_sequence.wrapping_add(1);
         self.combat.ai_combat_sequence.sequence_rounds += 1;
+
+        if self.combat.weapon_state.clip_capacity > 0 {
+            self.combat.weapon_state.clip_remaining -= 1;
+        }
 
         let shot_roll = deterministic_unit(
             self.core.id as u32,
@@ -348,7 +376,7 @@ impl AiAgent {
 
         self.combat.ai_combat_shot.shot_cooldown_ticks = delay_ticks(shot_delay);
 
-        if max_rounds > 0 && self.combat.ai_combat_sequence.sequence_rounds >= max_rounds {
+        if sequence_limit > 0 && self.combat.ai_combat_sequence.sequence_rounds >= sequence_limit {
             begin_sequence_delay(self, &config);
         }
 
@@ -389,6 +417,48 @@ fn apply_recoil_recovery(agent: &mut AiAgent, config: &AiCombatConfig) {
     }
 }
 
+/// Resolves the authored clip-fraction burst limit for one firing sequence.
+fn sequence_round_limit(agent: &AiAgent, config: &AiCombatConfig) -> i32 {
+    let capacity = agent.combat.weapon_state.clip_capacity;
+    let max_rounds = config.ai_combat_firing.firing_max_rounds_per_sequence;
+
+    if capacity <= 0 {
+        return max_rounds;
+    }
+
+    let remaining = agent.combat.weapon_state.clip_remaining;
+    let selected = if remaining == capacity || remaining < 2 {
+        let roll = deterministic_unit(
+            agent.core.id as u32,
+            agent.combat.ai_combat_shot.shot_sequence,
+            0x3D70,
+        );
+        let minimum = f64::from(
+            config
+                .ai_combat_firing
+                .firing_min_clip_percentage
+                .clamp(0.0, 1.0),
+        );
+        let random = f64::from(
+            config
+                .ai_combat_firing
+                .firing_random_clip_percentage
+                .clamp(0.0, 1.0),
+        );
+        let computed = (f64::from(capacity) * (roll * random + minimum) + 0.5).floor() as i32;
+
+        computed.max(1)
+    } else {
+        remaining.max(1)
+    };
+
+    if max_rounds > 0 {
+        selected.min(max_rounds)
+    } else {
+        selected
+    }
+}
+
 /// Starts the authored inter-sequence delay and resets the burst count.
 fn begin_sequence_delay(agent: &mut AiAgent, config: &AiCombatConfig) {
     let roll = deterministic_unit(
@@ -400,7 +470,13 @@ fn begin_sequence_delay(agent: &mut AiAgent, config: &AiCombatConfig) {
         + roll * f64::from(config.ai_combat_firing.firing_random_delay_seconds);
 
     agent.combat.ai_combat_sequence.sequence_rounds = 0;
+    agent.combat.ai_combat_sequence.sequence_round_limit = 0;
     agent.combat.ai_combat_sequence.sequence_cooldown_ticks = delay_ticks(delay);
+
+    if agent.combat.weapon_state.clip_capacity > 0 && agent.combat.weapon_state.clip_remaining <= 0
+    {
+        agent.combat.weapon_state.clip_remaining = agent.combat.weapon_state.clip_capacity;
+    }
 }
 
 /// Converts one authored delay in seconds into rounded 30 Hz ticks.

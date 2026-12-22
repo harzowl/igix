@@ -8,7 +8,7 @@ use crate::systems::{
     ACTION_CHANNEL_COUNT, AiAgentState, AiCombatConfig, AiEvent, AiPerception, AnimationRuntime,
     AudioMixer, Combatant, Inventory, Mechanism, MechanismKind, MechanismState,
     PerceptionCandidate, StationaryGunMount, StreamRing, TrainConsist, TurretMount, VehicleBody,
-    VehicleKind, VoiceRequest, WeaponRuntime,
+    VehicleKind, VoiceRequest, WeaponRuntime, deterministic_unit,
 };
 
 fn sample_perception() -> AiPerception {
@@ -359,30 +359,41 @@ fn stream_ring_prefills_ninety_percent_and_rewinds_loop() {
     assert_eq!(ring.prefill(&payload, 100).expect("refill"), 100);
 }
 
-#[test]
-fn ai_firing_cadence_uses_authored_sequence_and_shot_delays() {
+/// Builds an engaged firing agent with loaded clip capacity and combat config.
+fn firing_agent(clip_capacity: i32, config: AiCombatConfig) -> crate::systems::AiAgent {
     let mut agent = agent_at(1, 1, WorldVector::ZERO, 0.0, sample_perception());
 
     agent.state = AiAgentState::Engage;
     agent.core.ready_to_fire = true;
-    agent.combat.weapon_state.config = Some(AiCombatConfig {
-        ai_combat_core: crate::systems::ai_combat::config::AiCombatCore {
-            damage_scale: 0.5,
-            ..Default::default()
-        },
-        ai_combat_firing: crate::systems::ai_combat::config::AiCombatFiring {
-            firing_max_rounds_per_sequence: 2,
-            firing_minimum_delay_seconds: 1.0,
-            firing_random_delay_seconds: 0.0,
-            firing_minimum_shot_delay_seconds: 0.1,
-            firing_random_shot_delay_seconds: 0.0,
-            firing_hit_probability_min_range: 1.0,
-            firing_hit_probability_max_range: 0.3,
-            ..Default::default()
-        },
-        ..AiCombatConfig::default()
-    });
+    agent.combat.weapon_state.clip_capacity = clip_capacity;
+    agent.combat.weapon_state.clip_remaining = clip_capacity;
+    agent.combat.weapon_state.config = Some(config);
 
+    agent
+}
+
+#[test]
+fn ai_firing_cadence_uses_authored_sequence_and_shot_delays() {
+    let mut agent = firing_agent(
+        0,
+        AiCombatConfig {
+            ai_combat_core: crate::systems::ai_combat::config::AiCombatCore {
+                damage_scale: 0.5,
+                ..Default::default()
+            },
+            ai_combat_firing: crate::systems::ai_combat::config::AiCombatFiring {
+                firing_max_rounds_per_sequence: 2,
+                firing_minimum_delay_seconds: 1.0,
+                firing_random_delay_seconds: 0.0,
+                firing_minimum_shot_delay_seconds: 0.1,
+                firing_random_shot_delay_seconds: 0.0,
+                firing_hit_probability_min_range: 1.0,
+                firing_hit_probability_max_range: 0.3,
+                ..Default::default()
+            },
+            ..AiCombatConfig::default()
+        },
+    );
     let world = crate::player::CollisionWorld::default();
     let shot_delay_ticks = 3;
     let sequence_delay_ticks = 30;
@@ -402,6 +413,59 @@ fn ai_firing_cadence_uses_authored_sequence_and_shot_delays() {
     }
 
     assert!(agent.advance_order(1.0 / 30.0, &world));
+}
+
+#[test]
+fn ai_firing_sequence_uses_loaded_clip_percentages() {
+    let config = AiCombatConfig {
+        ai_combat_firing: crate::systems::ai_combat::config::AiCombatFiring {
+            firing_max_rounds_per_sequence: 10,
+            firing_min_clip_percentage: 0.5,
+            firing_random_clip_percentage: 0.0,
+            firing_minimum_delay_seconds: 1.0,
+            firing_minimum_shot_delay_seconds: 0.0,
+            ..Default::default()
+        },
+        ..AiCombatConfig::default()
+    };
+    let mut agent = firing_agent(10, config);
+    let world = crate::player::CollisionWorld::default();
+
+    assert!(agent.advance_order(1.0 / 30.0, &world));
+    assert_eq!(agent.combat.ai_combat_sequence.sequence_round_limit, 5);
+    assert_eq!(agent.combat.weapon_state.clip_remaining, 9);
+
+    for _ in 0..4 {
+        assert!(agent.advance_order(1.0 / 30.0, &world));
+    }
+
+    assert_eq!(agent.combat.weapon_state.clip_remaining, 5);
+    assert_eq!(agent.combat.ai_combat_sequence.sequence_rounds, 0);
+    assert!(agent.combat.ai_combat_sequence.sequence_cooldown_ticks > 0);
+}
+
+#[test]
+fn ai_firing_sequence_random_clip_percentage_offsets_minimum() {
+    let config = AiCombatConfig {
+        ai_combat_firing: crate::systems::ai_combat::config::AiCombatFiring {
+            firing_max_rounds_per_sequence: 100,
+            firing_min_clip_percentage: 0.1,
+            firing_random_clip_percentage: 0.8,
+            firing_minimum_shot_delay_seconds: 0.0,
+            ..Default::default()
+        },
+        ..AiCombatConfig::default()
+    };
+    let mut agent = firing_agent(100, config);
+    let world = crate::player::CollisionWorld::default();
+    let roll = deterministic_unit(1, 0, 0x3D70);
+    let expected = (100.0 * (roll * 0.8 + 0.1) + 0.5).floor() as i32;
+
+    assert!(agent.advance_order(1.0 / 30.0, &world));
+    assert_eq!(
+        agent.combat.ai_combat_sequence.sequence_round_limit,
+        expected.max(1)
+    );
 }
 
 #[test]

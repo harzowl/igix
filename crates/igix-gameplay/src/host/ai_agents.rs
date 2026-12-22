@@ -41,9 +41,15 @@ pub(super) fn mission_ai_agents(
 
             if let Some(soldier) = soldier {
                 let gun = primary_gun_for_soldier(&tree, soldier, &guns);
+                let weapon = gun.and_then(|gun| resolve_weapon(definitions, gun));
 
-                agent.combat.weapon_state.weapon_id =
-                    gun.and_then(|gun| resolve_weapon_id(definitions, gun));
+                if let Some(weapon) = weapon {
+                    let capacity = weapon.ballistics.rounds_per_clip.max(0);
+
+                    agent.combat.weapon_state.weapon_id = Some(weapon.identity.weapon_id);
+                    agent.combat.weapon_state.clip_capacity = capacity;
+                    agent.combat.weapon_state.clip_remaining = capacity;
+                }
             }
 
             agent.combat.movement = movement;
@@ -214,18 +220,17 @@ fn primary_gun_for_soldier<'a>(
     tree.find_primary_gun(soldier.header.raw_task_index, guns)
 }
 
-/// Resolves one authored gun weapon script id into a loaded weapon id.
-fn resolve_weapon_id(definitions: &GameplayDefinitions, gun: &GunRecord) -> Option<i32> {
-    definitions
-        .weapons
-        .iter()
-        .find(|weapon| {
-            weapon
-                .identity
-                .script_constant
-                .eq_ignore_ascii_case(&gun.weapon_id)
-        })
-        .map(|weapon| weapon.identity.weapon_id)
+/// Resolves one authored gun weapon script id into a loaded weapon definition.
+fn resolve_weapon<'a>(
+    definitions: &'a GameplayDefinitions,
+    gun: &GunRecord,
+) -> Option<&'a crate::definitions::WeaponDefinition> {
+    definitions.weapons.iter().find(|weapon| {
+        weapon
+            .identity
+            .script_constant
+            .eq_ignore_ascii_case(&gun.weapon_id)
+    })
 }
 
 #[cfg(test)]
