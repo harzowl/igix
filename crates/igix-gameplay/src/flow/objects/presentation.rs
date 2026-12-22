@@ -34,21 +34,24 @@ pub(in crate::flow) enum ObjectPresentation {
         destroyed: String,
     },
 
-    /// Terminal intact and destroyed models.
-    Terminal {
-        /// Intact terminal model.
-        intact: String,
-
-        /// Destroyed terminal model.
-        destroyed: String,
-    },
-
-    /// Explode-object intact and destroyed models.
-    ExplodeObject {
+    /// Explodable object intact and destroyed models.
+    Pair {
         /// Intact object model.
         intact: String,
 
         /// Destroyed object model.
+        destroyed: String,
+    },
+
+    /// Alarm-light on, off and destroyed models.
+    AlarmLight {
+        /// Model shown while the alarm is active.
+        on: String,
+
+        /// Model shown while the alarm is inactive.
+        off: String,
+
+        /// Model shown after destruction.
         destroyed: String,
     },
 }
@@ -68,11 +71,22 @@ impl ObjectPresentation {
                 off_pressed: required_text(record, type_name, "Off pressed model")?,
                 destroyed: required_text(record, type_name, "Destroyed model")?,
             },
-            Some(TaskType::Terminal) => Self::Terminal {
-                intact: required_text(record, type_name, "Model")?,
-                destroyed: required_text(record, type_name, "Destroyed model")?,
+            Some(TaskType::AlarmLight) => Self::AlarmLight {
+                on: required_text(record, type_name, "On model")?,
+                off: required_text(record, type_name, "Off model")?,
+                destroyed: required_text(record, type_name, "Destroyde model")?,
             },
-            Some(TaskType::ExplodeObject) => Self::ExplodeObject {
+            Some(
+                TaskType::Terminal
+                | TaskType::ExplodeObject
+                | TaskType::AlarmControl
+                | TaskType::Generator
+                | TaskType::Radio
+                | TaskType::SecurityCameraControl
+                | TaskType::Siren
+                | TaskType::GenericTba
+                | TaskType::PlaceExplosiveTba,
+            ) => Self::Pair {
                 intact: required_text(record, type_name, "Model")?,
                 destroyed: required_text(record, type_name, "Destroyed model")?,
             },
@@ -109,17 +123,39 @@ impl ObjectPresentation {
                     destroyed,
                 },
             ),
-            Self::Terminal { intact, destroyed } => select_pair(
-                flags.get("isExploded").copied().unwrap_or(false),
+            Self::Pair { intact, destroyed } => select_pair(
+                flags.get("isDestroyed").copied().unwrap_or(false)
+                    || flags.get("isExploded").copied().unwrap_or(false),
                 intact,
                 destroyed,
             ),
-            Self::ExplodeObject { intact, destroyed } => select_pair(
-                flags.get("isExploded").copied().unwrap_or(false),
-                intact,
+            Self::AlarmLight { on, off, destroyed } => select_alarm_light_model(
+                flags.get("isDestroyed").copied().unwrap_or(false),
+                flags.get("isOn").copied().unwrap_or(false),
+                on,
+                off,
                 destroyed,
             ),
         }
+    }
+}
+
+/// Selects one alarm-light model for destroyed, on and off states.
+fn select_alarm_light_model(
+    destroyed: bool,
+    on: bool,
+    on_model: &str,
+    off_model: &str,
+    destroyed_model: &str,
+) -> Option<String> {
+    if destroyed {
+        return usable_model(destroyed_model);
+    }
+
+    if on {
+        usable_model(on_model).or_else(|| usable_model(off_model))
+    } else {
+        usable_model(off_model).or_else(|| usable_model(on_model))
     }
 }
 

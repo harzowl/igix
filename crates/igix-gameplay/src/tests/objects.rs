@@ -11,7 +11,7 @@ use crate::tests::gameplay_fields::{
 };
 use crate::tests::object_defaults::scamera_task_fields;
 use crate::tests::object_support::{
-    bool_symbol as flag, generic_tba_fields, runtime_from, terminal_fields,
+    bool_symbol as flag, generic_tba_fields, object_model_fields, runtime_from, terminal_fields,
 };
 
 fn object_tasks_a() -> Vec<GameplayTaskRecord> {
@@ -69,6 +69,7 @@ fn object_tasks_a_explosive_records() -> Vec<GameplayTaskRecord> {
             ];
 
             fields.extend(gameplay_explosion_fields(0.0));
+            fields.extend(object_model_fields("", ""));
             fields
         }),
     ]
@@ -83,6 +84,7 @@ fn object_tasks_a_alarm() -> GameplayTaskRecord {
     ];
 
     fields.extend(gameplay_explosion_fields(0.0));
+    fields.extend(object_model_fields("", ""));
 
     record(6, "AlarmControl", fields)
 }
@@ -102,6 +104,7 @@ fn object_tasks_b() -> Vec<GameplayTaskRecord> {
             ];
 
             fields.extend(gameplay_explosion_fields(0.0));
+            fields.extend(object_model_fields("", ""));
             fields
         }),
         record(9, "GenericTBA", generic_tba_fields(0.0)),

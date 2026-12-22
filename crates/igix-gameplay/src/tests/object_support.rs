@@ -79,7 +79,16 @@ pub(crate) fn generic_tba_fields(activate_seconds: f32) -> Vec<GameplayField> {
     ];
 
     fields.extend(gameplay_explosion_fields(0.0));
+    fields.extend(object_model_fields("", ""));
     fields.push(float_field("Activate Time (s)", activate_seconds));
 
     fields
+}
+
+/// Builds the intact and destroyed model fields shared by explodable objects.
+pub(crate) fn object_model_fields(model: &str, destroyed: &str) -> Vec<GameplayField> {
+    vec![
+        text_field("Model", model),
+        text_field("Destroyed model", destroyed),
+    ]
 }

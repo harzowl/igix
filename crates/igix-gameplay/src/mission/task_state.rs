@@ -139,6 +139,7 @@ fn flow_state_fields(task_type: Option<TaskType>) -> Option<&'static [&'static s
 /// Returns state fields for simple power, pickup and destruction objects.
 fn simple_state_fields(task_type: Option<TaskType>) -> Option<&'static [&'static str]> {
     Some(match task_type? {
+        TaskType::AlarmLight => &["isDestroyed", "isLastOn", "isOn"],
         TaskType::Cabinet => CABINET_FIELDS,
         TaskType::Car => &["isExploded"],
         TaskType::ControlsMenu => &["isReset", "nOffset"],
