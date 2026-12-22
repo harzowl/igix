@@ -185,6 +185,7 @@ fn prepare_dynamic_updates(
             overrides,
             task_overrides: &inputs.task_overrides,
             base_transforms: &base_transforms,
+            rotating_times: inputs.object_overrides.rotating_times(),
         })
     };
     let DynamicRenderState { dynamics, .. } = &mut *state;
@@ -243,6 +244,9 @@ struct DynamicSampleInputs<'a> {
 
     /// Runtime carrier transforms applied before sampling carried placements.
     base_transforms: &'a HashMap<usize, SceneTransform>,
+
+    /// Active rotating-object clocks keyed by raw task index.
+    rotating_times: &'a HashMap<usize, f32>,
 }
 
 /// Samples dynamic updates, skipping skinned poses rejected by render culling.
@@ -259,7 +263,7 @@ fn sample_dynamic_updates(inputs: DynamicSampleInputs<'_>) -> Vec<DynamicPlaceme
         viewer,
         inputs.overrides,
         inputs.base_transforms,
-        inputs.object_overrides.rotating_times(),
+        inputs.rotating_times,
         |placement_index, transform| {
             let Some(local_bound) = inputs.bounds.get(&placement_index) else {
                 return true;
