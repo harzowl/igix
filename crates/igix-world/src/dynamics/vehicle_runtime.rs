@@ -657,6 +657,9 @@ struct AttachmentFollower {
 
     /// Rotor binding when this attachment is a loaded helicopter rotor part.
     rotor: Option<RotorBinding>,
+
+    /// Whether this character follower trails one fixed train tick behind its parent.
+    lag_parent_tick: bool,
 }
 
 /// Mutable motion state for one vehicle.
@@ -895,6 +898,7 @@ impl SceneDynamics {
                     local_translation: *local_translation,
                     local_rotation: *local_rotation,
                     rotor: rotor_bindings.get(&placement.placement_index).copied(),
+                    lag_parent_tick: false,
                 }),
                 PlacementBehavior::Character { behavior } => {
                     let parent_index = behavior.runtime_parent?;
@@ -919,6 +923,7 @@ impl SceneDynamics {
                         local_translation: local.translation,
                         local_rotation: local.rotation,
                         rotor: None,
+                        lag_parent_tick: behavior.runtime_parent_lag,
                     })
                 }
                 _ => None,
@@ -1504,6 +1509,11 @@ impl VehicleRuntime {
     pub fn sample_updates_interpolated(&self, alpha: f32) -> Vec<DynamicPlacementUpdate> {
         let alpha = alpha.clamp(0.0, 1.0);
         let transforms = self.sampled_transforms(alpha);
+        let lagged_transforms = self
+            .followers
+            .iter()
+            .any(|follower| follower.lag_parent_tick)
+            .then(|| self.sampled_train_transforms(alpha, true));
         let mut updates = transforms
             .iter()
             .map(|(&placement_index, &transform)| {
@@ -1512,7 +1522,12 @@ impl VehicleRuntime {
             .collect::<Vec<_>>();
 
         for follower in &self.followers {
-            let Some(&parent) = transforms.get(&follower.parent_index) else {
+            let parent_map = if follower.lag_parent_tick {
+                lagged_transforms.as_ref().unwrap_or(&transforms)
+            } else {
+                &transforms
+            };
+            let Some(&parent) = parent_map.get(&follower.parent_index) else {
                 continue;
             };
             let composed = parent.compose(follower.local_translation, follower.local_rotation);
@@ -1605,8 +1620,27 @@ impl VehicleRuntime {
             transforms.insert(state.descriptor.placement_index, transform);
         }
 
+        transforms.extend(self.sampled_train_transforms(alpha, false));
+
+        transforms
+    }
+
+    /// Samples train car transforms, optionally one fixed tick behind the render clock.
+    fn sampled_train_transforms(
+        &self,
+        alpha: f32,
+        lag_tick: bool,
+    ) -> HashMap<usize, SceneTransform> {
+        let mut transforms = HashMap::new();
+
         for train in &self.trains {
-            for sample in train.plan.sample_state_interpolated(&train.travel, alpha) {
+            let samples = if lag_tick {
+                train.plan.sample_state_lagged(&train.travel, alpha)
+            } else {
+                train.plan.sample_state_interpolated(&train.travel, alpha)
+            };
+
+            for sample in samples {
                 let Some((&placement_index, _)) = train
                     .placement_indices
                     .iter()
@@ -2939,17 +2973,17 @@ mod tests {
                 vehicle_index: 0,
                 rotor_index: 0,
             }),
+            lag_parent_tick: false,
         });
 
         let controls = controls(heli_parameters(1.0));
 
         step_ticks(&mut runtime, &controls, &CollisionWorld::default(), 4);
 
-        let after = update_at(&runtime.sample_updates(), 7);
+        let updates = runtime.sample_updates();
+        let after = update_at(&updates, 7);
         let spin = runtime.vehicles[0].raw.rotor_spin(0);
-
-        let update = runtime
-            .sample_updates()
+        let update = updates
             .into_iter()
             .find(|update| update.placement_index == 7)
             .expect("rotor update");
@@ -3338,6 +3372,7 @@ mod tests {
                 patrol: None,
                 look_aim: false,
                 runtime_parent: Some(0),
+                runtime_parent_lag: false,
             },
         };
 
@@ -3450,6 +3485,7 @@ mod tests {
             },
             local_rotation: SceneRotation::identity(),
             rotor: None,
+            lag_parent_tick: false,
         });
 
         let controls = controls(heli_parameters(0.5));

@@ -1,6 +1,9 @@
 //! Clip-local time, root-motion sampling and animation event collection.
 
-use super::{AnimationClip, AnimationEvent, RawVector, RootKey};
+use igix_core::RenderPosition;
+
+use super::{AnimationClip, AnimationEvent, AnimationSet, RawVector, RootKey};
+use crate::model::mesh::RAW_UNITS_PER_METRE;
 
 impl AnimationClip {
     /// Wraps cyclic clip time and clamps one-shot clip time into its duration.
@@ -61,6 +64,30 @@ impl AnimationClip {
             .iter()
             .filter(|event| event_in_interval(event.time, lower, upper, reverse))
             .collect()
+    }
+}
+
+impl AnimationSet {
+    /// Samples one clip's root translation displacement from its first key in engine metres.
+    pub(crate) fn root_motion_delta(
+        &self,
+        clip_id: i32,
+        time_seconds: f32,
+    ) -> Option<RenderPosition> {
+        let clip = self.clip(clip_id)?;
+        let first = clip.root_keys.first()?.position;
+        let sampled = clip.sample_root_translation(time_seconds);
+        let delta = RawVector::new(
+            sampled.x - first.x,
+            sampled.y - first.y,
+            sampled.z - first.z,
+        );
+
+        Some(RenderPosition {
+            x: delta.x / RAW_UNITS_PER_METRE,
+            y: delta.z / RAW_UNITS_PER_METRE,
+            z: -delta.y / RAW_UNITS_PER_METRE,
+        })
     }
 }
 

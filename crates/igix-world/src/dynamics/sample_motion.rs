@@ -18,23 +18,24 @@ impl DynamicPlacement {
     pub(super) fn character_transform(
         &self,
         character: &CharacterBehavior,
+        base: SceneTransform,
         time: f32,
         viewer: RenderPosition,
     ) -> SceneTransform {
         if let Some(patrol) = &character.patrol {
-            return patrol_transform(self.initial, patrol, time);
+            return patrol_transform(base, patrol, time);
         }
 
         if character.look_aim
-            && let Some(rotation) = look_aim_rotation(self.initial.translation, viewer)
+            && let Some(rotation) = look_aim_rotation(base.translation, viewer)
         {
             return SceneTransform {
-                translation: self.initial.translation,
+                translation: base.translation,
                 rotation,
             };
         }
 
-        self.initial
+        base
     }
 }
 
