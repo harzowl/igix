@@ -117,6 +117,7 @@ impl MissionFlowRuntime {
 
         runtime.subsystems.container_members = container_members;
         runtime.bind_anim_task_targets(&projected.tasks);
+        runtime.script_write_anim_tasks();
 
         Ok(runtime)
     }

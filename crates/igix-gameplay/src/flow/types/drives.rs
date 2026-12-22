@@ -20,6 +20,9 @@ pub struct AnimTaskDrive {
     /// Processed 30 Hz task tick count.
     pub tick: i64,
 
+    /// Dispatch count supplied to the target handler on the latest update.
+    pub dispatch_count: u64,
+
     /// Current 32-slot parameter block indexed by `AnimData` parameter code.
     pub parameters: Vec<f32>,
 }
