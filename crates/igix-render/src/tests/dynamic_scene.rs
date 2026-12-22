@@ -130,10 +130,7 @@ fn runtime_task_override_transform_drives_culling_bound() {
     );
 
     overrides.replace(vec![
-        igix_world::DynamicPlacementUpdate::builder()
-            .placement_index(7)
-            .transform(scene_transform(100.0, 0.0, 0.0))
-            .build(),
+        igix_world::DynamicPlacementUpdate::new(7, scene_transform(100.0, 0.0, 0.0)).build(),
     ]);
 
     assert!(
@@ -204,9 +201,7 @@ fn dynamic_scene_applies_rotor_replica_transforms() {
         translation: primary.translation,
         rotation: igix_world::SceneRotation::around_up(45.0),
     };
-    let published = igix_world::DynamicPlacementUpdate::builder()
-        .placement_index(rotor_index)
-        .transform(primary)
+    let published = igix_world::DynamicPlacementUpdate::new(rotor_index, primary)
         .replicas(vec![replica])
         .build();
 
@@ -288,10 +283,7 @@ fn assert_published_train_pose_applied(
     let mut transform = world.geometry.placements[placement_index].transform;
     transform.translation.x += 17.0;
 
-    let published = igix_world::DynamicPlacementUpdate::builder()
-        .placement_index(placement_index)
-        .transform(transform)
-        .build();
+    let published = igix_world::DynamicPlacementUpdate::new(placement_index, transform).build();
 
     publish_runtime_updates(app, vec![published]);
 

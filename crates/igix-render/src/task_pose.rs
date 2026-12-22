@@ -114,27 +114,28 @@ mod tests {
 
     #[test]
     fn sampled_animation_events_are_published_with_raw_task_indices() {
-        let update = DynamicPlacementUpdate::builder()
-            .placement_index(4)
-            .transform(SceneTransform {
+        let update = DynamicPlacementUpdate::new(
+            4,
+            SceneTransform {
                 translation: RenderPosition {
                     x: 1.0,
                     y: 2.0,
                     z: 3.0,
                 },
                 rotation: SceneRotation::identity(),
-            })
-            .animation_events(vec![AnimationEventDescriptor {
-                placement_index: 4,
-                trigger_id: 1010,
-                clip_time: 0.25,
-                position: RenderPosition {
-                    x: 4.0,
-                    y: 5.0,
-                    z: 6.0,
-                },
-            }])
-            .build();
+            },
+        )
+        .animation_events(vec![AnimationEventDescriptor {
+            placement_index: 4,
+            trigger_id: 1010,
+            clip_time: 0.25,
+            position: RenderPosition {
+                x: 4.0,
+                y: 5.0,
+                z: 6.0,
+            },
+        }])
+        .build();
         let placement_tasks = HashMap::from([(4, 809)]);
         let mut poses = DynamicTaskPoses::default();
 
