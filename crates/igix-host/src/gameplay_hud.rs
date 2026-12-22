@@ -72,6 +72,19 @@ pub(crate) struct GameplayHudRootFilter {
     pub(crate) without_fill: Without<HealthBarFill>,
 }
 
+/// Selects crosshair glyphs disjoint from root and health-fill visibility queries.
+#[derive(QueryFilter)]
+pub(crate) struct WeaponCrosshairFilter {
+    /// Restricts updates to entities carrying the crosshair marker.
+    pub(crate) crosshair: With<WeaponCrosshair>,
+
+    /// Keeps the HUD root out of crosshair visibility updates.
+    pub(crate) without_root: Without<GameplayHudRoot>,
+
+    /// Keeps the health fill sprite out of crosshair visibility updates.
+    pub(crate) without_fill: Without<HealthBarFill>,
+}
+
 /// Mutable health fill components driven by the clamped player health ratio.
 #[derive(QueryData)]
 #[query_data(mutable)]
@@ -289,7 +302,7 @@ pub(crate) fn update_gameplay_hud(
     mut root: Query<&mut Visibility, GameplayHudRootFilter>,
     mut fill: Query<HealthFillQuery, With<HealthBarFill>>,
     mut weapon_text: Query<&mut Text, With<WeaponHudText>>,
-    mut crosshair: Query<&mut Visibility, With<WeaponCrosshair>>,
+    mut crosshair: Query<&mut Visibility, WeaponCrosshairFilter>,
 ) {
     let _span = tracing::trace_span!("host_gameplay_hud").entered();
     let session = gameplay.as_deref().map(|gameplay| &gameplay.session);
@@ -309,7 +322,7 @@ pub(crate) fn update_gameplay_hud(
 
 /// Applies loaded sight visibility to every centered crosshair glyph.
 fn update_weapon_crosshair(
-    crosshair: &mut Query<&mut Visibility, With<WeaponCrosshair>>,
+    crosshair: &mut Query<&mut Visibility, WeaponCrosshairFilter>,
     visible: bool,
 ) {
     let target = if visible {
