@@ -45,6 +45,13 @@ pub(in crate::flow) struct ObjectExplosion {
     pub(in crate::flow) explosion_spec: Option<ExplosionSpec>,
 }
 
+/// Active state of one electric-fence task expression.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(in crate::flow) struct FenceState {
+    /// Whether the last evaluated `Electric Expression` rounded to non-zero.
+    pub(in crate::flow) active: bool,
+}
+
 /// Switch, terminal, camera and alarm interaction state.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(in crate::flow) struct ObjectCore {
@@ -157,6 +164,12 @@ pub(in crate::flow) enum ObjectBehavior {
     MineField {
         /// Embedded explosion fields and countdown state.
         state: MineFieldState,
+    },
+
+    /// Electric fence task expression state.
+    Fence {
+        /// Evaluated fence activity from its authored expression.
+        state: FenceState,
     },
 }
 

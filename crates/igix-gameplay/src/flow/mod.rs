@@ -18,6 +18,7 @@ pub mod types;
 pub mod types_effects;
 
 pub use cutscene_pose::TaskRotation;
+pub use objects::FenceActivityState;
 pub use runtime::MissionFlowRuntime;
 pub use types::{
     AnimTaskDrive, AreaHuman, ConditionalSoundDrive, CutsceneCameraPose, CutsceneFilterColor,

@@ -86,6 +86,9 @@ fn build_behavior(
             state: RainState::from_record(record)?,
         },
         Some(TaskType::MineField) => build_mine_field_behavior(task, record, origin_engine)?,
+        Some(TaskType::Fence) => ObjectBehavior::Fence {
+            state: super::state::FenceState::default(),
+        },
         _ => ObjectBehavior::None,
     };
 

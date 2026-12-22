@@ -19,6 +19,7 @@ mod state;
 mod status;
 mod steps;
 
+pub use api::FenceActivityState;
 pub(in crate::flow) use area::register_criteria_constants;
 pub(in crate::flow) use state::{ObjectBehavior, ObjectState};
 pub(in crate::flow) use status::apply_status_message_text;

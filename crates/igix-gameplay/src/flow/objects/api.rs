@@ -13,6 +13,16 @@ use super::super::types::{
 };
 use super::state::ObjectBehavior;
 
+/// Loaded fence task activity snapshot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FenceActivityState {
+    /// Raw mission task index of the `Fence` task.
+    pub raw_task_index: usize,
+
+    /// Whether the task's authored electric expression evaluates true.
+    pub active: bool,
+}
+
 impl MissionFlowRuntime {
     /// Returns the current pose for one elevator task id.
     #[must_use]
@@ -182,6 +192,38 @@ impl MissionFlowRuntime {
         }
 
         Ok(())
+    }
+
+    /// Returns whether one fence task's current expression is active.
+    ///
+    /// `None` means no loaded flow task owns the raw task index or it is not a
+    /// `Fence` task; an inactive expression returns `Some(false)`.
+    #[must_use]
+    pub fn fence_active(&self, raw_task_index: usize) -> Option<bool> {
+        self.execution
+            .tasks
+            .iter()
+            .find(|task| task.task_state.raw_task_index == raw_task_index)
+            .and_then(|task| match &task.object.behavior {
+                ObjectBehavior::Fence { state } => Some(state.active),
+                _ => None,
+            })
+    }
+
+    /// Returns every loaded `Fence` task's raw index and current activity.
+    #[must_use]
+    pub fn fence_states(&self) -> Vec<FenceActivityState> {
+        self.execution
+            .tasks
+            .iter()
+            .filter_map(|task| match &task.object.behavior {
+                ObjectBehavior::Fence { state } => Some(FenceActivityState {
+                    raw_task_index: task.task_state.raw_task_index,
+                    active: state.active,
+                }),
+                _ => None,
+            })
+            .collect()
     }
 
     /// Returns every selectable object's current model stem in mission order.
