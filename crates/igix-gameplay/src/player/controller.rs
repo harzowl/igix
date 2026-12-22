@@ -44,6 +44,9 @@ pub(super) const MAX_PITCH_DEGREES: f64 = 75.0;
 /// Per-tick decay applied to accumulated weapon view-recoil offsets.
 const ENGINE_WEAPON_RECOIL_DECAY: f64 = 0.9;
 
+/// Recovered electric-fence shock lockout duration in 30 Hz ticks.
+const FENCE_SHOCK_COOLDOWN_TICKS: i32 = 45;
+
 /// Recovered retail downward acceleration in raw units per tick squared.
 const FALL_ACCELERATION_RAW_PER_TICK_SQUARED: f64 = 84.741_691_589_355_47;
 
@@ -59,6 +62,16 @@ const FALL_GRAVITY_METRES_PER_SECOND_SQUARED: f64 =
 /// Material footstep names come from `material.qvm`; no QVM field carries a
 /// player stride distance, so this remains an explicitly labelled engine value.
 const ENGINE_FOOTSTEP_DISTANCE_METRES: f64 = 1.6;
+
+/// Player pause and electric-fence shock lockout control state.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) struct PlayerControlState {
+    /// Whether gameplay is paused for free-fly/debug.
+    pub(super) paused: bool,
+
+    /// Remaining fence shock lockout ticks at 30 Hz.
+    pub(super) fence_shock_cooldown_ticks: i32,
+}
 
 /// Player controller turn, movement, ground contact, health and pause state.
 #[derive(Debug, bon::Builder)]
@@ -108,9 +121,9 @@ pub struct PlayerControllerMotionState {
     #[builder(skip = 1.0)]
     pub(super) max_health: f32,
 
-    /// Whether gameplay is paused for free-fly/debug.
-    #[builder(skip = false)]
-    pub(super) paused: bool,
+    /// Pause and electric-fence shock lockout control state.
+    #[builder(skip = PlayerControlState::default())]
+    pub(super) control: PlayerControlState,
 }
 
 impl Default for PlayerControllerMotionState {
@@ -175,9 +188,71 @@ impl PlayerController {
         self.aim_state.recoil_yaw_degrees =
             (self.aim_state.recoil_yaw_degrees + yaw) * ENGINE_WEAPON_RECOIL_DECAY;
 
-        if !self.motion_state.paused {
+        if !self.motion_state.control.paused {
             self.aim_state.paused_frame = None;
         }
+    }
+
+    /// Advances recovered action-state `0x2c` view-model aim offsets by one step.
+    ///
+    /// The horizontal offset approaches the loaded low distance toward the
+    /// active strafe direction and returns to zero when no strafe input is
+    /// held. While crouched, the vertical offset approaches the loaded high
+    /// distance when forward is held and returns to zero otherwise. Each
+    /// 30 Hz tick moves by `distance / truncated_tick_count` metres.
+    fn update_view_model_aim_offsets(
+        &mut self,
+        input: &PlayerInput,
+        general: &HumanPlayerGeneral,
+        delta_seconds: f64,
+    ) {
+        let ticks = (delta_seconds / TICK_SECONDS).max(0.0);
+        let low = general.view_model_lateral_offset_metres();
+        let high = general.view_model_vertical_offset_metres();
+        let divisor = f64::from(general.view_model_offset_tick_count());
+        let lateral_target = if input.right {
+            low
+        } else if input.left {
+            -low
+        } else {
+            0.0
+        };
+        let lateral_step = low / divisor * ticks;
+        let vertical_target = if self.stance == PlayerStance::Crouched && input.forward {
+            high
+        } else {
+            0.0
+        };
+        let vertical_step = high / divisor * ticks;
+
+        self.aim_state.view_model_lateral_offset_metres = approach_aim_offset(
+            self.aim_state.view_model_lateral_offset_metres,
+            lateral_step,
+            lateral_target,
+        );
+
+        if self.stance == PlayerStance::Crouched {
+            self.aim_state.view_model_vertical_offset_metres = approach_aim_offset(
+                self.aim_state.view_model_vertical_offset_metres,
+                vertical_step,
+                vertical_target,
+            );
+        }
+    }
+
+    /// Applies one electric fence shock with the recovered 45-tick lockout.
+    ///
+    /// Returns `true` only when the shock fired and health or lockout changed;
+    /// calls during the lockout are ignored.
+    pub(crate) fn apply_fence_shock(&mut self, damage_scale: f32) -> bool {
+        if self.motion_state.control.fence_shock_cooldown_ticks > 0 {
+            return false;
+        }
+
+        self.motion_state.control.fence_shock_cooldown_ticks = FENCE_SHOCK_COOLDOWN_TICKS;
+        self.apply_damage(damage_scale);
+
+        true
     }
 
     /// Returns the effective camera pitch including accumulated recoil.
@@ -262,14 +337,14 @@ impl PlayerController {
 
     /// Pauses or resumes gameplay, preserving the last frame while paused.
     pub fn set_paused(&mut self, paused: bool) {
-        self.motion_state.paused = paused;
+        self.motion_state.control.paused = paused;
         self.aim_state.paused_frame = None;
     }
 
     /// Reports whether gameplay is paused.
     #[must_use]
     pub fn is_paused(&self) -> bool {
-        self.motion_state.paused
+        self.motion_state.control.paused
     }
 
     /// Mounts or detaches the stationary-gun view override.
@@ -308,7 +383,7 @@ impl PlayerController {
         world: &CollisionWorld,
         delta_seconds: f64,
     ) -> PlayerFrame {
-        if self.motion_state.paused {
+        if self.motion_state.control.paused {
             return self
                 .aim_state
                 .paused_frame
@@ -335,6 +410,11 @@ impl PlayerController {
         if delta_seconds > 0.0 {
             self.move_body(input, general, locomotion, world, delta_seconds);
             self.update_stance(input);
+            self.update_view_model_aim_offsets(input, general, delta_seconds);
+
+            if self.motion_state.control.fence_shock_cooldown_ticks > 0 {
+                self.motion_state.control.fence_shock_cooldown_ticks -= 1;
+            }
         }
 
         let events = self.update_interaction(input, targets, world, delta_seconds);
@@ -533,5 +613,16 @@ impl PlayerController {
         }
 
         events
+    }
+}
+
+/// Moves one view-model aim offset toward a target without overshooting.
+fn approach_aim_offset(value: f64, step: f64, target: f64) -> f64 {
+    if value > target {
+        (value - step).max(target)
+    } else if value < target {
+        (value + step).min(target)
+    } else {
+        value
     }
 }

@@ -7,7 +7,7 @@ use super::controller::{
 };
 use super::types::{
     CameraMode, CameraPose, InteractionEvent, InteractionTarget, PlayerFrame, PlayerHud,
-    PlayerMotionEvent, PlayerStance, StationaryGunView, WorldVector,
+    PlayerMotionEvent, PlayerStance, StationaryGunView, ViewModelAimOffset, WorldVector,
 };
 
 impl PlayerController {
@@ -52,6 +52,7 @@ impl PlayerController {
                 direction,
                 mode,
                 pitch_degrees: self.effective_pitch_degrees(),
+                view_model_offset: self.view_model_aim_offset(),
             },
             hud: self.hud_snapshot(self.aim_state.active_target.is_some()),
             events,
@@ -134,10 +135,19 @@ impl PlayerController {
                     forward: GUN_VIEW_FORWARD,
                 },
                 pitch_degrees: view_pitch,
+                view_model_offset: ViewModelAimOffset::default(),
             },
             hud: self.hud_snapshot(false),
             events: Vec::new(),
             motion_events: Vec::new(),
+        }
+    }
+
+    /// Returns the current recovered view-model aim offset in camera-local metres.
+    fn view_model_aim_offset(&self) -> ViewModelAimOffset {
+        ViewModelAimOffset {
+            lateral_metres: self.aim_state.view_model_lateral_offset_metres,
+            vertical_metres: self.aim_state.view_model_vertical_offset_metres,
         }
     }
 
@@ -175,7 +185,7 @@ impl PlayerController {
             interaction_prompt: prompt,
             interaction_progress: progress,
             interaction_duration: duration,
-            paused: self.motion_state.paused,
+            paused: self.motion_state.control.paused,
             stance: self.stance,
         }
     }

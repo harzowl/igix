@@ -176,6 +176,16 @@ pub enum CameraMode {
     },
 }
 
+/// Camera-local first-person view-model offset from recovered player aim state.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct ViewModelAimOffset {
+    /// Lateral right-positive view-model offset in metres.
+    pub lateral_metres: f64,
+
+    /// Vertical up-positive view-model offset in metres.
+    pub vertical_metres: f64,
+}
+
 /// Resolved camera pose for one frame.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CameraPose {
@@ -190,6 +200,9 @@ pub struct CameraPose {
 
     /// Camera pitch in degrees clamped to `-75..=75`.
     pub pitch_degrees: f64,
+
+    /// Camera-local first-person hand and weapon offset from player action state `0x2c`.
+    pub view_model_offset: ViewModelAimOffset,
 }
 
 /// Data-driven interaction target placed in the mission world.

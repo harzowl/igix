@@ -23,6 +23,18 @@ const SCRIPT_SPEED_TO_METRES_PER_SECOND: f64 = 5.0 / 18.0;
 const SCRIPT_AIR_ACCELERATION_TO_METRES_PER_SECOND_SQUARED: f64 =
     4096000.0 * 9.259259059e-06 * 30.0 * 30.0 / 4096.0;
 
+/// Converts script-authored player view-model aim-offset distances to metres.
+///
+/// `HumanPlayerDefineGeneralScript` multiplies the token by 4096 raw engine
+/// units per metre, so the token itself is the distance in metres and dividing
+/// the resulting raw-unit step by 4096 cancels the conversion.
+const SCRIPT_DISTANCE_TO_METRES: f64 = 1.0;
+
+/// Converts a script-authored seconds token to a 30 Hz tick count.
+///
+/// The recovered handler truncates `token * 30.0` to a signed integer.
+const SCRIPT_SECONDS_TO_TICKS: f64 = 30.0;
+
 /// Scalar player tuning values from `DefineHumanPlayerGeneral`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct HumanPlayerGeneral {
@@ -38,22 +50,26 @@ pub struct HumanPlayerGeneral {
     /// Sideways speed scale.
     pub side_speed_scale: f32,
 
-    /// Low view-model aim-offset approach distance (engine raw units).
+    /// Low view-model aim-offset approach distance in script metres.
     ///
-    /// Recovered action state `0x2c` divides the scaled value by
-    /// `fall_tick_count`; IGIX does not yet model that weapon view-model
-    /// offset layer, so consuming these values is tracked by #300.
+    /// `HumanPlayerDefineGeneralScript` multiplies this token by 4096 raw
+    /// engine units per metre. Recovered action state `0x2c` moves the weapon
+    /// lateral aim offset toward `-fall_scale_low` for left input and
+    /// `+fall_scale_low` for right input, one tick division at a time.
     pub fall_scale_low: f32,
 
-    /// High view-model aim-offset approach distance (engine raw units).
+    /// High view-model aim-offset approach distance in script metres.
     ///
-    /// Shares the recovered view-model offset state with `fall_scale_low`;
-    /// runtime view-model consumption is tracked by #300.
+    /// Recovered action state `0x2c` moves the weapon vertical aim offset
+    /// toward `+fall_scale_high` while crouched with forward input held, and
+    /// back to zero while crouched without forward input.
     pub fall_scale_high: f32,
 
-    /// View-model aim-offset approach duration in 30 Hz ticks.
+    /// View-model aim-offset approach duration in script seconds.
     ///
-    /// Runtime view-model consumption is tracked by #300.
+    /// Converted to a 30 Hz tick divisor by truncating `token * 30.0` during
+    /// player definition loading. Non-positive converted tick counts fail
+    /// closed so the recovered per-tick step cannot divide by zero.
     pub fall_tick_count: f32,
 
     /// Maximum damage threshold and fall-damage scale.
@@ -64,8 +80,9 @@ pub struct HumanPlayerGeneral {
 
     /// Fence-shock damage multiplier from the recovered game-event handler.
     ///
-    /// Electric fence hazard behavior is not yet implemented; preserved as
-    /// the authored scale for that hazard and tracked by #300.
+    /// Active `Fence` task volumes apply this authored scale when the player
+    /// crosses the recovered shock box, then enforce the recovered 45-tick
+    /// shock cooldown.
     pub fall_sound_limit: f32,
 
     /// Seventeen per-direction response scales in slot order.
@@ -92,17 +109,13 @@ impl HumanPlayerGeneral {
     /// healing share this loaded scale instead of a normalized constant.
     #[must_use]
     pub fn max_health(&self) -> f32 {
-        if self.fall_sound_scale.is_finite() && self.fall_sound_scale > 0.0 {
-            self.fall_sound_scale
-        } else {
-            1.0
-        }
+        self.fall_sound_scale
     }
 
     /// Returns the loaded fall-damage scale used with excess impact speed.
     #[must_use]
     pub fn fall_damage_scale(&self) -> f64 {
-        f64::from(self.fall_sound_scale.max(0.0))
+        f64::from(self.fall_sound_scale)
     }
 
     /// Selects the recovered `player_fall_1..3` tier from authored thresholds.
@@ -129,13 +142,35 @@ impl HumanPlayerGeneral {
         self.fall_sound_limit.max(0.0)
     }
 
-    /// Returns one loaded directional damage response scale.
+    /// Returns the lateral view-model aim-offset approach distance in metres.
+    ///
+    /// The authored token is scaled by the recovered 4096 raw units per metre.
     #[must_use]
-    pub fn directional_damage_scale(&self, direction_index: usize) -> f32 {
-        self.movement_tuning
-            .get(direction_index)
-            .copied()
-            .unwrap_or(1.0)
+    pub fn view_model_lateral_offset_metres(&self) -> f64 {
+        f64::from(self.fall_scale_low.max(0.0)) * SCRIPT_DISTANCE_TO_METRES
+    }
+
+    /// Returns the vertical view-model aim-offset approach distance in metres.
+    ///
+    /// The authored token is scaled by the recovered 4096 raw units per metre.
+    #[must_use]
+    pub fn view_model_vertical_offset_metres(&self) -> f64 {
+        f64::from(self.fall_scale_high.max(0.0)) * SCRIPT_DISTANCE_TO_METRES
+    }
+
+    /// Returns the truncated 30 Hz tick divisor for view-model aim offsets.
+    ///
+    /// Definition loading rejects values that do not convert to at least one
+    /// tick, so this helper always returns a positive count.
+    #[must_use]
+    pub fn view_model_offset_tick_count(&self) -> u32 {
+        let ticks = (f64::from(self.fall_tick_count) * SCRIPT_SECONDS_TO_TICKS).trunc();
+
+        if !ticks.is_finite() || ticks < 1.0 {
+            1
+        } else {
+            ticks.min(f64::from(u32::MAX)) as u32
+        }
     }
 
     /// Returns retail forward/back movement speed in metres per second.
@@ -351,8 +386,7 @@ fn parse_general(call: &ScriptCall) -> Result<HumanPlayerGeneral, GameplayError>
     }
 
     let mut reader = call.reader("HumanPlayerGeneral", 0);
-
-    Ok(HumanPlayerGeneral {
+    let general = HumanPlayerGeneral {
         movement_scale: reader.float("movement scale")?,
         forward_speed_scale: reader.float("forward speed scale")?,
         vertical_speed_scale: reader.float("vertical speed scale")?,
@@ -364,7 +398,53 @@ fn parse_general(call: &ScriptCall) -> Result<HumanPlayerGeneral, GameplayError>
         fall_sound_limit: reader.float("fall sound limit")?,
         movement_tuning: read_f32_array(&mut reader, 17, "movement tuning")?,
         action_tuning: read_f32_array(&mut reader, 17, "action tuning")?,
-    })
+    };
+
+    validate_general(call, &general)?;
+
+    Ok(general)
+}
+
+/// Rejects recovered player tuning values that would produce invalid runtime steps.
+fn validate_general(call: &ScriptCall, general: &HumanPlayerGeneral) -> Result<(), GameplayError> {
+    if general.fall_scale_low < 0.0 || general.fall_scale_high < 0.0 {
+        return Err(GameplayError::malformed(
+            &call.script,
+            call.pc,
+            "DefineHumanPlayerGeneral fall scale distances must be non-negative",
+        ));
+    }
+
+    let ticks = (f64::from(general.fall_tick_count) * SCRIPT_SECONDS_TO_TICKS).trunc();
+
+    if !ticks.is_finite() || ticks < 1.0 {
+        return Err(GameplayError::malformed(
+            &call.script,
+            call.pc,
+            format!(
+                "DefineHumanPlayerGeneral fall tick count {} converts to no 30 Hz ticks",
+                general.fall_tick_count
+            ),
+        ));
+    }
+
+    if general.fall_sound_limit < 0.0 {
+        return Err(GameplayError::malformed(
+            &call.script,
+            call.pc,
+            "DefineHumanPlayerGeneral fall sound limit must be non-negative",
+        ));
+    }
+
+    if general.fall_sound_scale <= 0.0 {
+        return Err(GameplayError::malformed(
+            &call.script,
+            call.pc,
+            "DefineHumanPlayerGeneral fall sound scale must be positive",
+        ));
+    }
+
+    Ok(())
 }
 
 /// Reads a fixed-count list of real values from one reader.

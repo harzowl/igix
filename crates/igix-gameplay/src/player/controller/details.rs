@@ -28,6 +28,14 @@ pub struct PlayerControllerAimState {
     /// Accumulated lateral weapon recoil offset in degrees.
     #[builder(skip = 0.0)]
     pub(in crate::player) recoil_yaw_degrees: f64,
+
+    /// Recovered player action-state lateral view-model aim offset in metres.
+    #[builder(skip = 0.0)]
+    pub(in crate::player) view_model_lateral_offset_metres: f64,
+
+    /// Recovered player action-state vertical view-model aim offset in metres.
+    #[builder(skip = 0.0)]
+    pub(in crate::player) view_model_vertical_offset_metres: f64,
 }
 
 impl Default for PlayerControllerAimState {
