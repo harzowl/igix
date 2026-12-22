@@ -182,6 +182,77 @@ fn dynamic_scene_updates_character_vertices_and_applies_published_train_pose() {
     assert_published_train_pose_applied(&mut app, &world, &links);
 }
 
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn dynamic_scene_applies_rotor_replica_transforms() {
+    let (world, mut app) = level1_dynamic_app();
+    let rotor_index = world
+        .geometry
+        .placements
+        .iter()
+        .position(|placement| placement.raw_task_index == 829 && placement.model_name == "711_02_1")
+        .expect("main blade placement");
+    let primary = igix_world::SceneTransform {
+        translation: igix_core::RenderPosition {
+            x: 10.0,
+            y: 2.0,
+            z: -3.0,
+        },
+        rotation: igix_world::SceneRotation::around_up(15.0),
+    };
+    let replica = igix_world::SceneTransform {
+        translation: primary.translation,
+        rotation: igix_world::SceneRotation::around_up(45.0),
+    };
+    let published = igix_world::DynamicPlacementUpdate::builder()
+        .placement_index(rotor_index)
+        .transform(primary)
+        .replicas(vec![replica])
+        .build();
+
+    publish_runtime_updates(&mut app, vec![published]);
+
+    let primary_entity = rotor_entity(&mut app, rotor_index, 0);
+    let replica_entity = rotor_entity(&mut app, rotor_index, 1);
+
+    assert_eq!(
+        *app.world()
+            .get::<Transform>(primary_entity)
+            .expect("primary transform"),
+        bevy_transform(primary)
+    );
+    assert_eq!(
+        *app.world()
+            .get::<Transform>(replica_entity)
+            .expect("replica transform"),
+        bevy_transform(replica)
+    );
+}
+
+/// Publishes runtime updates and advances one render frame.
+fn publish_runtime_updates(app: &mut App, updates: Vec<igix_world::DynamicPlacementUpdate>) {
+    app.world_mut()
+        .resource_mut::<DynamicTaskOverrides>()
+        .replace(updates);
+    app.world_mut()
+        .resource_mut::<Time>()
+        .advance_by(Duration::from_secs_f32(1.0 / 30.0));
+    app.update();
+}
+
+/// Finds one spawned dynamic entity for a placement and copy index.
+fn rotor_entity(app: &mut App, placement_index: usize, copy_index: usize) -> Entity {
+    let mut query = app.world_mut().query::<(Entity, &DynamicSectionLink)>();
+
+    query
+        .iter(app.world())
+        .find_map(|(entity, link)| {
+            (link.position.placement_index == placement_index && link.copy_index == copy_index)
+                .then_some(entity)
+        })
+        .expect("dynamic copy entity")
+}
+
 /// Loads the level 1 render scene with the dynamic update system installed.
 fn level1_dynamic_app() -> (igix_world::WorldScene, App) {
     let root = DataRoot::open(corpus_root()).expect("retail data root opens");
@@ -222,13 +293,7 @@ fn assert_published_train_pose_applied(
         .transform(transform)
         .build();
 
-    app.world_mut()
-        .resource_mut::<DynamicTaskOverrides>()
-        .replace(vec![published]);
-    app.world_mut()
-        .resource_mut::<Time>()
-        .advance_by(Duration::from_secs_f32(1.0 / 30.0));
-    app.update();
+    publish_runtime_updates(app, vec![published]);
 
     let actual = app
         .world()
