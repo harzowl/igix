@@ -7,8 +7,11 @@ use super::super::ai_tasks::AiTaskTargets;
 
 /// Starts one authored patrol path from the agent's navigation graph.
 pub(super) fn apply_patrol_action(agent: &mut AiAgent, navigation: &NavigationGraph, path_id: i32) {
-    if let Some(clip_id) = navigation.patrol_start_clip(path_id) {
-        agent.core.animation_clip_id = clip_id;
+    if let Some(clip_id) = navigation.patrol_start_clip(path_id)
+        && agent.core.animation.clip_id != clip_id
+    {
+        agent.core.animation.clip_id = clip_id;
+        agent.core.animation.elapsed_seconds = 0.0;
     }
 
     let Some(steps) = navigation.patrol_path(path_id) else {

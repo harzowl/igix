@@ -27,6 +27,16 @@ pub(super) struct GuardSpawn {
     pub(super) instance_id: u64,
 }
 
+/// Runtime tick markers and event cursors retained across gameplay updates.
+#[derive(Debug, Default)]
+pub struct GameplaySessionRuntimeTrackers {
+    /// Last observed `Game_CutsceneDelete` request serial.
+    pub(super) last_cutscene_deletions: u64,
+
+    /// Last gameplay tick that dispatched recurring AI idle script events.
+    pub(super) last_ai_idle_tick: u64,
+}
+
 /// Mutable mission agent, spawn, pickup and sound state for a gameplay session.
 #[derive(Debug)]
 pub struct GameplaySessionDynamicState {
@@ -60,8 +70,8 @@ pub struct GameplaySessionDynamicState {
     /// Resolved world gun and ammo pickups for this mission.
     pub(super) pickups: Vec<super::pickups::PickupState>,
 
-    /// Last observed `Game_CutsceneDelete` request serial.
-    pub(super) last_cutscene_deletions: u64,
+    /// Tick markers and event cursors for gameplay updates.
+    pub(super) runtime_trackers: GameplaySessionRuntimeTrackers,
 
     /// Loaded optional mission sound definition catalog.
     pub(super) mission_sounds: Option<SoundCatalog>,
