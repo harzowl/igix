@@ -5,6 +5,7 @@ use igix_task::Scalar;
 use crate::flow::MissionFlowRuntime;
 use crate::mission::GameplayTaskRecord;
 use crate::tests::gameplay_fields as fields;
+use crate::tests::object_defaults::scamera_task_fields;
 use crate::tests::object_support::{runtime_from, selected_model as model_for};
 
 /// Builds one full state-bearing switch record.
@@ -129,4 +130,28 @@ fn non_destructible_switch_ignores_destroyed_event() {
         Some(Scalar::Bool { value: false })
     ));
     assert_eq!(model_for(&runtime, 42).as_deref(), Some("OFF"));
+}
+
+#[test]
+fn scamera_selection_swaps_destroyed_camera_model() {
+    let mut camera_fields: Vec<_> = scamera_task_fields()
+        .into_iter()
+        .filter(|field| field.name != "Camera Model" && field.name != "Camera Destroyed Model")
+        .collect();
+
+    camera_fields.extend([
+        fields::gameplay_text("Camera Model", "CAM"),
+        fields::gameplay_text("Camera Destroyed Model", "CAM_BROKEN"),
+        fields::gameplay_expression("On Expression", "1"),
+    ]);
+
+    let mut runtime = runtime_from(vec![fields::gameplay_record(54, "SCamera", camera_fields)]);
+
+    assert_eq!(model_for(&runtime, 54).as_deref(), Some("CAM"));
+
+    runtime
+        .set_task_flag("SCamera", 54, "isExploded", true)
+        .expect("destroy camera");
+
+    assert_eq!(model_for(&runtime, 54).as_deref(), Some("CAM_BROKEN"));
 }

@@ -6,6 +6,7 @@ use crate::tests::fixtures::{manifest_args, recorded};
 use crate::tests::gameplay_fields::{
     gameplay_bool as bool_field, gameplay_expression as expression, gameplay_float as float_field,
     gameplay_int as int_field, gameplay_position as position_field, gameplay_record as record,
+    gameplay_text as text_field,
 };
 
 /// Builds the declared SCamera fields required by object-behavior validation.
@@ -22,6 +23,8 @@ pub(crate) fn scamera_task_fields() -> Vec<GameplayField> {
         int_field("Viewcone Alpha (d)", 90),
         int_field("Viewcone Gamma (d)", 90),
         float_field("Viewcone length (m)", 10.0),
+        text_field("Camera Model", ""),
+        text_field("Camera Destroyed Model", ""),
     ]
 }
 

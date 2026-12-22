@@ -76,6 +76,10 @@ impl ObjectPresentation {
                 off: required_text(record, type_name, "Off model")?,
                 destroyed: required_text(record, type_name, "Destroyde model")?,
             },
+            Some(TaskType::SecurityCamera) => Self::Pair {
+                intact: required_text(record, type_name, "Camera Model")?,
+                destroyed: required_text(record, type_name, "Camera Destroyed Model")?,
+            },
             Some(
                 TaskType::Terminal
                 | TaskType::ExplodeObject

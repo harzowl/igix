@@ -11,7 +11,7 @@ use crate::tests::gameplay_fields::{
     gameplay_bool as bool_field, gameplay_expression as expression, gameplay_field as field,
     gameplay_float as float_field, gameplay_int as int_field,
     gameplay_orientation as orientation_field, gameplay_position as position_field,
-    indexed_gameplay_record,
+    gameplay_text as text_field, indexed_gameplay_record,
 };
 
 fn task_new(task_id: i32, type_name: &str, fields: Vec<FixtureArg>) -> igix_qvm::RecordedCall {
@@ -268,6 +268,8 @@ fn scamera_projected_fields() -> Vec<crate::mission::GameplayField> {
         int_field("Viewcone Alpha (d)", 90),
         int_field("Viewcone Gamma (d)", 90),
         float_field("Viewcone length (m)", 10.0),
+        text_field("Camera Model", ""),
+        text_field("Camera Destroyed Model", ""),
         expression("On Expression", "1"),
     ]
 }
