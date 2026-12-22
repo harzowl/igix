@@ -364,7 +364,7 @@ pub struct ScameraPose {
 }
 
 /// One observable event emitted by native object task behavior.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum MissionObjectEvent {
     /// An elevator reached one target floor.
     ElevatorArrived {
@@ -388,6 +388,18 @@ pub enum MissionObjectEvent {
 
         /// Whether the alarm is now active.
         active: bool,
+    },
+
+    /// One object task requested playback of an authored sound sample.
+    ObjectSound {
+        /// Script task id owning the sound request.
+        task_id: i32,
+
+        /// Authored sound definition name.
+        sound_name: String,
+
+        /// Render-local playback position in metres.
+        position: WorldVector,
     },
 
     /// A guard generator instantiated one template guard.

@@ -42,6 +42,11 @@ impl GameplaySession {
                     instance_id,
                     ..
                 } => self.spawn_guard(generator_task_id, template_ai_task_id, instance_id)?,
+                MissionObjectEvent::ObjectSound {
+                    sound_name,
+                    position,
+                    ..
+                } => self.queue_effect_sound(&sound_name, position, false),
                 MissionObjectEvent::ElevatorArrived { .. } => {}
                 MissionObjectEvent::ExplodeObjectExploded { .. } => {}
                 MissionObjectEvent::AlarmChanged { task_id, active } => {

@@ -2,6 +2,8 @@
 
 use igix_mission::TaskType;
 
+use crate::player::WorldVector;
+
 use crate::error::{GameplayError, GameplayErrorKind};
 use crate::flow::{
     runtime::MissionFlowRuntime, state::ticks_from_seconds, types::MissionObjectEvent,
@@ -70,6 +72,7 @@ impl MissionFlowRuntime {
 
         let was_open = self.task_flag(index, "isOpen");
         let was_closed = self.task_flag(index, "isClosed");
+        let progress_before = self.execution.tasks[index].object.object_door.door_progress;
         let mut requested = self.execution.tasks[index]
             .object
             .object_door
@@ -98,14 +101,22 @@ impl MissionFlowRuntime {
         let duration_ticks = (duration * 30.0).max(1.0);
         let delta_ticks = (delta_seconds * 30.0).max(0.0);
         let step = (delta_ticks / duration_ticks) as f32;
-        let progress = self.execution.tasks[index].object.object_door.door_progress;
         let progress = if requested {
-            (progress + step).min(1.0)
+            (progress_before + step).min(1.0)
         } else {
-            (progress - step).max(0.0)
+            (progress_before - step).max(0.0)
         };
         let is_open = requested && progress >= 1.0 - 1.0e-4;
         let is_closed = !requested && progress <= 1.0e-4;
+
+        self.queue_door_sound_edges(
+            index,
+            was_closed,
+            was_open,
+            progress_before,
+            progress,
+            requested,
+        );
 
         self.execution.tasks[index].set_flag("isLastOpen", was_open);
         self.execution.tasks[index].set_flag("isLastClosed", was_closed);
@@ -133,6 +144,60 @@ impl MissionFlowRuntime {
         self.sync_task_symbols(index);
 
         Ok(())
+    }
+
+    /// Queues authored door open, close and movement sounds on state edges.
+    fn queue_door_sound_edges(
+        &mut self,
+        index: usize,
+        was_closed: bool,
+        was_open: bool,
+        previous_progress: f32,
+        progress: f32,
+        requested: bool,
+    ) {
+        let moving_before = previous_progress > 0.0 && previous_progress < 1.0;
+        let moving_after = progress > 0.0 && progress < 1.0;
+
+        if requested && was_closed && progress > previous_progress {
+            self.queue_object_sound(index, "Open sound");
+        }
+
+        if !requested && was_open && progress < previous_progress {
+            self.queue_object_sound(index, "Close sound");
+        }
+
+        if moving_after && !moving_before {
+            self.queue_object_sound(index, "Move sound");
+        }
+    }
+
+    /// Emits one authored object sound field at the task's resolved position.
+    pub(in crate::flow) fn queue_object_sound(&mut self, index: usize, field: &str) {
+        let Some(sound_name) = self.execution.tasks[index]
+            .task_state
+            .texts
+            .get(field)
+            .map(|sound| sound.trim().to_owned())
+            .filter(|sound| !sound.is_empty())
+        else {
+            return;
+        };
+        let task = &self.execution.tasks[index];
+        let task_id = task.task_state.task_id;
+        let authored = task.object.object_core.authored_position;
+        let position = self
+            .task_position_local(task_id)
+            .or(authored)
+            .unwrap_or(WorldVector::ZERO);
+
+        self.execution
+            .object_events
+            .push(MissionObjectEvent::ObjectSound {
+                task_id,
+                sound_name,
+                position,
+            });
     }
 
     /// Advances one `Switch` expression and two-tick press pulse timing.

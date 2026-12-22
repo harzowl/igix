@@ -115,9 +115,9 @@ fn door_calls() -> Vec<RecordedCall> {
         text(""),
         text("external.door_open"),
         text(""),
-        text(""),
-        text(""),
-        text(""),
+        text("door_open"),
+        text("door_close"),
+        text("door_move"),
     ];
 
     vec![
@@ -139,13 +139,35 @@ fn door_open_expression_moves_loaded_slide_pose() {
     assert_eq!(closed.len(), 1);
     assert!((closed[0].position.x - 1.0).abs() < 1.0e-6);
 
+    assert!(runtime.drain_object_events().is_empty());
     runtime.set_symbol("external.door_open", Scalar::Bool { value: true });
+    runtime.step().expect("opening start step");
 
-    for _ in 0..4 {
+    let events = runtime.drain_object_events();
+
+    assert_object_sound(&events, "door_open");
+    assert_object_sound(&events, "door_move");
+
+    for _ in 0..3 {
         runtime.step().expect("opening step");
     }
 
     let opened = runtime.scripted_object_poses();
 
     assert!((opened[0].position.x - 3.0).abs() < 1.0e-3);
+
+    runtime.apply_interaction(400, "use").expect("close door");
+    runtime.step().expect("closing start step");
+
+    let events = runtime.drain_object_events();
+
+    assert_object_sound(&events, "door_close");
+}
+
+/// Asserts that one drained event list contains a named object sound request.
+fn assert_object_sound(events: &[MissionObjectEvent], expected: &str) {
+    assert!(events.iter().any(|event| matches!(
+        event,
+        MissionObjectEvent::ObjectSound { sound_name, .. } if sound_name == expected
+    )));
 }
