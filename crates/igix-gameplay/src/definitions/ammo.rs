@@ -21,12 +21,17 @@ pub struct AmmoDefinition {
     pub display_name: String,
 
     /// Description token.
+    ///
+    /// Loaded presentation metadata with no recovered gameplay consumer.
     pub description: String,
 
     /// Calibre key matching weapon calibre ids.
     pub calibre_id: i32,
 
     /// Unassigned floating-point record field preserved from the script.
+    ///
+    /// Meaning and runtime consumer are unconfirmed pending #293; the loaded
+    /// value is preserved and never replaced by a constant.
     pub extra_float: f32,
 
     /// Whether projectile/tracer render entries are enabled.
@@ -36,6 +41,9 @@ pub struct AmmoDefinition {
     pub pickup_model: String,
 
     /// Final short string token such as `Sound0`.
+    ///
+    /// Meaning and runtime consumer are unconfirmed pending #293; the loaded
+    /// value is preserved and never replaced by a constant.
     pub final_token: String,
 
     /// Source script logical path.

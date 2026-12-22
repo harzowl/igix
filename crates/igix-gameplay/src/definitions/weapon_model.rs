@@ -196,9 +196,13 @@ pub struct WeaponIdentity {
     pub name: String,
 
     /// Manufacturer credit string authored in the weapon script.
+    ///
+    /// Loaded presentation metadata; no recovered gameplay consumer reads it.
     pub manufacturer: String,
 
     /// Localized description token.
+    ///
+    /// Loaded presentation metadata; localized UI use is tracked by #293.
     pub description: String,
 
     /// Weapon type enum code.
@@ -211,6 +215,8 @@ pub struct WeaponIdentity {
     pub ammo_display_type: AmmoDisplayType,
 
     /// Weapon mass in grams.
+    ///
+    /// Loaded metadata whose gameplay consumer is unconfirmed pending #293.
     pub mass_grams: i32,
 
     /// Ammunition calibre key.
@@ -267,18 +273,26 @@ pub struct WeaponBallistics {
 #[derive(Debug, Clone, PartialEq)]
 pub struct WeaponPresentation {
     /// Script flavour token for the weapon type.
+    ///
+    /// Loaded presentation metadata with no recovered gameplay consumer.
     pub type_of_weapon: String,
 
     /// Effective range in metres.
     pub effective_range: f32,
 
     /// Script flavour token for weapon users.
+    ///
+    /// Loaded presentation metadata with no recovered gameplay consumer.
     pub weapon_users: String,
 
     /// Weapon length metadata field.
+    ///
+    /// Loaded metadata whose gameplay/animation consumer is unconfirmed pending #293.
     pub weapon_length: i32,
 
     /// Barrel length metadata field.
+    ///
+    /// Loaded metadata whose gameplay/animation consumer is unconfirmed pending #293.
     pub barrel_length: i32,
 
     /// Gun view-model resource stem.

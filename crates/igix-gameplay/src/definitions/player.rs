@@ -42,15 +42,18 @@ pub struct HumanPlayerGeneral {
     ///
     /// Recovered action state `0x2c` divides the scaled value by
     /// `fall_tick_count`; IGIX does not yet model that weapon view-model
-    /// offset layer, so no gameplay consumer applies it yet.
+    /// offset layer, so consuming these values is tracked by #300.
     pub fall_scale_low: f32,
 
     /// High view-model aim-offset approach distance (engine raw units).
     ///
-    /// Shares the recovered view-model offset state with `fall_scale_low`.
+    /// Shares the recovered view-model offset state with `fall_scale_low`;
+    /// runtime view-model consumption is tracked by #300.
     pub fall_scale_high: f32,
 
     /// View-model aim-offset approach duration in 30 Hz ticks.
+    ///
+    /// Runtime view-model consumption is tracked by #300.
     pub fall_tick_count: f32,
 
     /// Maximum damage threshold and fall-damage scale.
@@ -61,22 +64,23 @@ pub struct HumanPlayerGeneral {
 
     /// Fence-shock damage multiplier from the recovered game-event handler.
     ///
-    /// Electric fence runtime behavior is not yet implemented; preserved as
-    /// the authored scale for that hazard rather than applied to falling.
+    /// Electric fence hazard behavior is not yet implemented; preserved as
+    /// the authored scale for that hazard and tracked by #300.
     pub fall_sound_limit: f32,
 
-    /// Seventeen per-direction damage response scales in slot order.
+    /// Seventeen per-direction response scales in slot order.
     ///
-    /// The recovered player creation writes this table, but no recovered
-    /// gameplay consumer reads it yet; IGIX preserves the authored values and
-    /// exposes [`Self::directional_damage_scale`] without substituting a
-    /// hardcoded gameplay factor.
+    /// The recovered `DefineHumanPlayerGeneral` handler writes this table, and
+    /// the recovered executable contains no read of `gPlayerMovementTuning`.
+    /// IGIX preserves the authored values and exposes the table without
+    /// inventing a gameplay factor; see audit issue #368 and #300.
     pub movement_tuning: Vec<f32>,
 
     /// Seventeen action-state tuning slots in declaration order.
     ///
-    /// The shipped script writes these values; the recovered executable reads
-    /// no consumer of this array, so IGIX preserves them unchanged.
+    /// The recovered `DefineHumanPlayerGeneral` handler writes this table, and
+    /// the recovered executable contains no read of `gPlayerActionTuning`.
+    /// IGIX preserves the authored values unchanged; see #300.
     pub action_tuning: Vec<f32>,
 }
 

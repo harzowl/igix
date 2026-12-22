@@ -20,7 +20,7 @@ const ACTOR_HIT_RADIUS: f64 = 0.6;
 /// Vertical centre offset in metres from an agent's feet.
 const ACTOR_CENTRE_HEIGHT: f64 = 1.0;
 
-/// Engine weapon type code for medipack use actions.
+/// Engine weapon type code for medipack use actions when task metadata is absent.
 const WEAPON_TYPE_MEDIPACK: i32 = 6;
 
 /// Authored knife stab trace yaw offsets in degrees.
@@ -97,8 +97,22 @@ pub(super) fn weapon_fire_supported(weapon: &WeaponDefinition) -> bool {
 }
 
 impl PlayerFireKind {
-    /// Selects the player firing action from loaded projectile task metadata.
+    /// Selects the player firing action from loaded weapon and projectile task metadata.
     pub(super) fn from_weapon(weapon: &WeaponDefinition) -> Option<Self> {
+        if let Some(task) = weapon.weapon_task_type.name() {
+            if task.eq_ignore_ascii_case("TASKTYPE_PROXIMITYMINE") {
+                return Some(Self::Mine);
+            }
+
+            if task.eq_ignore_ascii_case("TASKTYPE_MEDIPACK") {
+                return Some(Self::Medipack);
+            }
+
+            if task.eq_ignore_ascii_case("TASKTYPE_BINOCULAR") {
+                return None;
+            }
+        }
+
         if let Some(task) = weapon.projectile_task_type.name() {
             if task.eq_ignore_ascii_case("TASKTYPE_GUNSHOT") {
                 return Some(Self::Hitscan);

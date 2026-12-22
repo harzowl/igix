@@ -38,9 +38,17 @@ pub struct QMaterialValues {
 #[derive(Debug, Clone, PartialEq)]
 pub struct MaterialImpactBlock {
     /// First boolean feature flag.
+    ///
+    /// Recovered `GunShotEffect` parameter `impactData[0]` gates concrete dust
+    /// particles; IGIX's simplified surface-impact path does not yet model dust
+    /// sprites, tracked by #296.
     pub flag_a: bool,
 
     /// Second boolean feature flag.
+    ///
+    /// Recovered `GunShotEffect` parameter `impactData[1]` gates an
+    /// Explosion0 burst; IGIX's simplified surface-impact path does not yet
+    /// model that secondary burst, tracked by #296.
     pub flag_b: bool,
 
     /// Primary bullet-hole texture resource name.
@@ -69,9 +77,15 @@ pub struct GameMaterialSpec {
     pub response_secondary: f32,
 
     /// Third response/footstep scalar in declaration order.
+    ///
+    /// Recovered script write at material record `+0x48`; no recovered
+    /// gameplay read was found, so it is preserved without invention pending #296.
     pub response_tertiary: f32,
 
     /// First boolean material flag.
+    ///
+    /// Recovered script write at material record `+0x4c`; no recovered
+    /// gameplay read was found, so it is preserved without invention pending #296.
     pub flag: bool,
 
     /// Penetration or ricochet tuning value.
@@ -90,9 +104,15 @@ pub struct GameMaterialSpec {
     pub impact_sounds: Vec<String>,
 
     /// First general hit sound name.
+    ///
+    /// Stored at `+0x214`; no recovered runtime playback consumer was found
+    /// pending verification in #296.
     pub hit_sound_a: String,
 
     /// Second general hit sound name.
+    ///
+    /// Stored at `+0x234`; no recovered runtime playback consumer was found
+    /// pending verification in #296.
     pub hit_sound_b: String,
 }
 
@@ -103,12 +123,19 @@ pub struct GameMaterialDefinition {
     pub spec: GameMaterialSpec,
 
     /// Task type referenced by the primary impact block.
+    ///
+    /// The recovered material event dispatch routes this type to the
+    /// `GunShotEffect` callbacks; IGIX evaluates the parsed impact blocks
+    /// directly and treats this field as validated routing metadata pending #296.
     pub primary_task_type: TaskTypeRef,
 
     /// Primary impact-effect parameters.
     pub primary_impact: MaterialImpactBlock,
 
     /// Task type referenced by the secondary impact block.
+    ///
+    /// Routing metadata for the recovered `GunShotEffect` callback dispatch;
+    /// direct runtime validation is tracked by #296.
     pub secondary_task_type: TaskTypeRef,
 
     /// Secondary impact-effect parameters.
@@ -188,7 +215,8 @@ impl MaterialDefinition {
     ///
     /// The first response scalar is the QVM-delivered surface response value
     /// compared against a weapon's penetration power; the exact retail
-    /// pairing of the two response scalars remains provisional.
+    /// pairing of the two response scalars remains provisional pending
+    /// maintainer playtest and issue #296.
     #[must_use]
     pub fn penetration_threshold(&self) -> f32 {
         self.game_material.spec.response_primary.max(0.0)
@@ -201,6 +229,10 @@ impl MaterialDefinition {
     }
 
     /// Returns the damage response scale for one surface from authored fields.
+    ///
+    /// The pairing of `response_secondary` and `tuning_value` is the current
+    /// provisional formula pending the exact retail material response mapping
+    /// in issue #296.
     #[must_use]
     pub fn damage_response_scale(&self) -> f32 {
         let secondary = self.game_material.spec.response_secondary.max(0.0);
