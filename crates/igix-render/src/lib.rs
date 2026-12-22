@@ -50,6 +50,6 @@ pub use material::{EffectBlendMode, EffectMaterial, EffectTint, EffectUvRect};
 pub use object_override::{DynamicObjectOverrides, ObjectPlacementOverride};
 pub use plugin::StaticRenderPlugin;
 pub use scene::{HudIconImage, HudSpriteImages, RenderSceneData, RenderStats};
-pub use systems::{PresentationVariant, ViewModelWeapon};
+pub use systems::{PresentationVariant, ViewModelOffset, ViewModelWeapon};
 pub use task_override::DynamicTaskOverrides;
 pub use task_pose::{DynamicAnimationEvent, DynamicTaskPose, DynamicTaskPoses};

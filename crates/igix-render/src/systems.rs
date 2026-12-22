@@ -52,6 +52,16 @@ pub(crate) struct SkyDomeTarget;
 #[derive(Component, Debug, Clone, Copy)]
 pub(crate) struct ViewModelTarget;
 
+/// Camera-local first-person hand and weapon translation applied each frame.
+#[derive(Resource, Debug, Clone, Copy, Default, PartialEq)]
+pub struct ViewModelOffset {
+    /// Lateral right-positive offset in metres.
+    pub lateral: f32,
+
+    /// Vertical up-positive offset in metres.
+    pub vertical: f32,
+}
+
 /// Selectable first-person hand and weapon variant entity toggled by gameplay.
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
 pub struct ViewModelWeapon {
@@ -226,15 +236,22 @@ pub(crate) struct ViewModelFilter {
 /// before transform propagation so the view model moves in the same frame.
 pub(crate) fn update_view_model_transform(
     cameras: Query<&Transform, RenderCameraFilter>,
+    offset: Option<Res<ViewModelOffset>>,
     mut models: Query<&mut Transform, ViewModelFilter>,
 ) {
     let _span = tracing::trace_span!("render_view_model_transform").entered();
     let Some(camera) = cameras.iter().next() else {
         return;
     };
+    let local_offset = offset.map_or(Vec3::ZERO, |offset| {
+        Vec3::new(offset.lateral, offset.vertical, 0.0)
+    });
+    let translation = camera.translation + camera.rotation * local_offset;
 
     for mut model in &mut models {
-        *model = *camera;
+        model.translation = translation;
+        model.rotation = camera.rotation;
+        model.scale = camera.scale;
     }
 }
 

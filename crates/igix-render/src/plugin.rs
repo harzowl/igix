@@ -125,6 +125,7 @@ fn force_display_space_compositing(mut views: Query<&mut ResolvedCompositingSpac
 /// Initializes dynamic-scene resources shared by the plugin and headless tests.
 pub(crate) fn init_runtime_resources(app: &mut bevy::prelude::App) {
     app.init_resource::<CameraTracking>();
+    app.init_resource::<crate::systems::ViewModelOffset>();
     app.init_resource::<crate::task_override::DynamicTaskOverrides>();
     app.init_resource::<crate::object_override::DynamicObjectOverrides>();
     app.init_resource::<CloudMaterialHandles>();

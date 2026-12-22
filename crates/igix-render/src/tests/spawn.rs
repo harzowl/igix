@@ -16,7 +16,7 @@ use crate::scene::RenderSceneData;
 use crate::spawn::{TerrainDrawEntity, spawn_scene};
 use crate::systems::{
     CameraTracking, CloudMaterialHandles, ObjectCullBound, PresentationVariant, SkyDomeTarget,
-    ViewModelWeapon, update_camera_tracking, update_clouds, update_sky_dome,
+    ViewModelOffset, ViewModelWeapon, update_camera_tracking, update_clouds, update_sky_dome,
 };
 use crate::tests::approx;
 use crate::tests::fixture;
@@ -157,9 +157,54 @@ fn spawn_camera_entity(app: &mut App, spawn: Transform) -> Entity {
 
 #[test]
 fn view_model_transform_tracks_camera_in_the_same_propagated_frame() {
+    let (camera_global, model_global) = update_view_model_scene(None);
+
+    assert_eq!(model_global.translation(), camera_global.translation());
+}
+
+#[test]
+fn view_model_offset_translates_model_in_camera_local_space() {
+    let (camera_global, model_global) = update_view_model_scene(Some(ViewModelOffset {
+        lateral: 0.25,
+        vertical: -0.1,
+    }));
+
+    assert!(approx(
+        model_global.translation().x,
+        camera_global.translation().x + 0.25
+    ));
+    assert!(approx(
+        model_global.translation().y,
+        camera_global.translation().y - 0.1
+    ));
+    assert!(approx(
+        model_global.translation().z,
+        camera_global.translation().z
+    ));
+}
+
+/// Runs one propagated frame and returns the resolved camera and model transforms.
+fn update_view_model_scene(offset: Option<ViewModelOffset>) -> (GlobalTransform, GlobalTransform) {
+    let (mut app, camera, model) = spawn_view_model_scene(offset);
+
+    app.update();
+
+    let camera_global = *app.world().get::<GlobalTransform>(camera).expect("camera");
+    let model_global = *app.world().get::<GlobalTransform>(model).expect("model");
+
+    (camera_global, model_global)
+}
+
+/// Builds a minimal propagated camera and view-model entity pair.
+fn spawn_view_model_scene(offset: Option<ViewModelOffset>) -> (App, Entity, Entity) {
     let mut app = App::new();
 
     app.add_plugins(bevy::transform::TransformPlugin);
+
+    if let Some(offset) = offset {
+        app.insert_resource(offset);
+    }
+
     app.add_systems(
         bevy::prelude::PostUpdate,
         crate::systems::update_view_model_transform.before(TransformSystems::Propagate),
@@ -179,12 +224,7 @@ fn view_model_transform_tracks_camera_in_the_same_propagated_frame() {
         ))
         .id();
 
-    app.update();
-
-    let camera_global = *app.world().get::<GlobalTransform>(camera).expect("camera");
-    let model_global = *app.world().get::<GlobalTransform>(model).expect("model");
-
-    assert_eq!(model_global.translation(), camera_global.translation());
+    (app, camera, model)
 }
 
 fn assert_camera_moved(app: &App) {
