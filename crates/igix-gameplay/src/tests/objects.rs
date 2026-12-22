@@ -5,13 +5,13 @@ use igix_task::Scalar;
 use crate::flow::{MissionFlowRuntime, MissionObjectEvent};
 use crate::mission::GameplayTaskRecord;
 use crate::tests::gameplay_fields::{
-    gameplay_bool as bool_field, gameplay_explosion_fields, gameplay_expression as expression,
-    gameplay_float as float_field, gameplay_int as int_field, gameplay_record as record,
-    gameplay_text as text_field,
+    gameplay_bool as bool_field, gameplay_expression as expression, gameplay_float as float_field,
+    gameplay_int as int_field, gameplay_record as record, gameplay_text as text_field,
 };
 use crate::tests::object_defaults::scamera_task_fields;
 use crate::tests::object_support::{
-    bool_symbol as flag, generic_tba_fields, object_model_fields, runtime_from, terminal_fields,
+    bool_symbol as flag, extend_explodable_fields, generator_fields, generic_tba_fields,
+    runtime_from, terminal_fields,
 };
 
 fn object_tasks_a() -> Vec<GameplayTaskRecord> {
@@ -62,16 +62,11 @@ fn object_tasks_a() -> Vec<GameplayTaskRecord> {
 fn object_tasks_a_explosive_records() -> Vec<GameplayTaskRecord> {
     vec![
         record(4, "Terminal", terminal_fields(0.0)),
-        record(5, "Generator", {
-            let mut fields = vec![
-                expression("On expression", "external.power"),
-                expression("Explosion expression", "external.boom"),
-            ];
-
-            fields.extend(gameplay_explosion_fields(0.0));
-            fields.extend(object_model_fields("", ""));
-            fields
-        }),
+        record(
+            5,
+            "Generator",
+            generator_fields(false, 10.0, "gen_run", "gen_stop", "", ""),
+        ),
     ]
 }
 
@@ -83,8 +78,7 @@ fn object_tasks_a_alarm() -> GameplayTaskRecord {
         expression("Explosion expression", "external.boom"),
     ];
 
-    fields.extend(gameplay_explosion_fields(0.0));
-    fields.extend(object_model_fields("", ""));
+    extend_explodable_fields(&mut fields, "", "");
 
     record(6, "AlarmControl", fields)
 }
@@ -103,8 +97,8 @@ fn object_tasks_b() -> Vec<GameplayTaskRecord> {
                 expression("Explosion expression", "external.boom"),
             ];
 
-            fields.extend(gameplay_explosion_fields(0.0));
-            fields.extend(object_model_fields("", ""));
+            extend_explodable_fields(&mut fields, "", "");
+
             fields
         }),
         record(9, "GenericTBA", generic_tba_fields(0.0)),

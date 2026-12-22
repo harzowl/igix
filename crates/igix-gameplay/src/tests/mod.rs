@@ -34,6 +34,7 @@ mod loader;
 mod localization;
 mod movement;
 pub(crate) mod navigation;
+mod object_audio;
 mod object_behaviors;
 mod object_defaults;
 mod object_interactions;

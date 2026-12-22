@@ -5,7 +5,7 @@ use igix_task::Scalar;
 use crate::flow::MissionFlowRuntime;
 use crate::mission::GameplayTaskRecord;
 use crate::tests::gameplay_fields as fields;
-use crate::tests::object_support::runtime_from;
+use crate::tests::object_support::{runtime_from, selected_model as model_for};
 
 /// Builds one full state-bearing switch record.
 fn switch_task(
@@ -60,14 +60,6 @@ fn selection_tasks() -> Vec<GameplayTaskRecord> {
         paired_task(32, "Terminal", "T_INTACT", "T_BROKEN"),
         paired_task(33, "ExplodeObject", "E_INTACT", "E_BROKEN"),
     ]
-}
-
-fn model_for(runtime: &MissionFlowRuntime, task_id: i32) -> Option<String> {
-    runtime
-        .object_models()
-        .into_iter()
-        .find(|selection| selection.task_id == task_id)
-        .and_then(|selection| selection.model)
 }
 
 fn assert_selection(runtime: &MissionFlowRuntime, switch: &str, terminal: &str, explode: &str) {

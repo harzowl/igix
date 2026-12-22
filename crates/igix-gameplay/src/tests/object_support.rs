@@ -92,3 +92,47 @@ pub(crate) fn object_model_fields(model: &str, destroyed: &str) -> Vec<GameplayF
         text_field("Destroyed model", destroyed),
     ]
 }
+
+/// Appends shared explosion and model-pair fields to an explodable task.
+pub(crate) fn extend_explodable_fields(
+    fields: &mut Vec<GameplayField>,
+    model: &str,
+    destroyed: &str,
+) {
+    fields.extend(gameplay_explosion_fields(0.0));
+    fields.extend(object_model_fields(model, destroyed));
+}
+
+/// Builds complete authored generator fields for a synthetic task.
+pub(crate) fn generator_fields(
+    backup: bool,
+    seconds: f32,
+    run_sound: &str,
+    shutdown_sound: &str,
+    model: &str,
+    destroyed: &str,
+) -> Vec<GameplayField> {
+    let mut fields = vec![
+        expression("On expression", "external.power"),
+        expression("Explosion expression", "external.boom"),
+    ];
+
+    extend_explodable_fields(&mut fields, model, destroyed);
+    fields.extend([
+        text_field("Run sound", run_sound),
+        text_field("Shutdown sound", shutdown_sound),
+        crate::tests::gameplay_fields::gameplay_bool("Use backup timer", backup),
+        float_field("Seconds until power backup", seconds),
+    ]);
+
+    fields
+}
+
+/// Reads one task's selected presentation model stem.
+pub(crate) fn selected_model(runtime: &MissionFlowRuntime, task_id: i32) -> Option<String> {
+    runtime
+        .object_models()
+        .into_iter()
+        .find(|selection| selection.task_id == task_id)
+        .and_then(|selection| selection.model)
+}
