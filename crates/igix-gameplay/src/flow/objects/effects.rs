@@ -141,8 +141,11 @@ struct LocalEmitter<'a> {
     position: WorldVector,
 }
 
-/// Field names selecting the seven authored explosion parameters.
+/// Field names selecting the authored explosion parameters.
 struct ExplosionFieldNames<'a> {
+    /// Task field name holding the shared owner damage scale, when declared.
+    shared_damage_scale: Option<&'a str>,
+
     /// Task field name holding the explosion radius.
     radius: &'a str,
 
@@ -307,6 +310,7 @@ impl MineFieldState {
         let spec = explosion_spec_from_fields(
             record,
             ExplosionFieldNames {
+                shared_damage_scale: None,
                 radius: "Explosion radius (meter)",
                 falloff_radius: "Explosion falloff radius (meter)",
                 damage_scale: "Explosion damage scale",
@@ -341,6 +345,7 @@ pub(in crate::flow) fn explosion_spec_from_record(
     explosion_spec_from_fields(
         record,
         ExplosionFieldNames {
+            shared_damage_scale: Some("Damage scale"),
             radius: "Explosion radius",
             falloff_radius: "Explosion falloff radius",
             damage_scale: "Explosion damage scale",
@@ -358,7 +363,13 @@ fn explosion_spec_from_fields(
     names: ExplosionFieldNames<'_>,
 ) -> Result<ExplosionSpec, GameplayError> {
     let type_name = record.type_name.as_str();
-    let damage_scale = field_float(record, "Damage scale").unwrap_or(1.0);
+
+    // `MineField` declares only its embedded `Explosion damage scale`, so
+    // its absent shared owner damage scale is an explicit identity value.
+    let damage_scale = match names.shared_damage_scale {
+        Some(field) => require_float(record, type_name, field)?,
+        None => 1.0,
+    };
     let delay_seconds = require_float(record, type_name, names.delay)?;
     let radius = require_float(record, type_name, names.radius)?;
     let falloff_radius = require_float(record, type_name, names.falloff_radius)?;

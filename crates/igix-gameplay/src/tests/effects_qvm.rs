@@ -270,6 +270,7 @@ fn mine_field_consumes_authored_schedule_and_snaps_flag() {
 
     let explosion = &explosions[0];
 
+    assert_eq!(explosion.spec.tuning.damage_scale, 1.0);
     assert_eq!(explosion.spec.tuning.radius, 3.0);
     assert_eq!(explosion.spec.tuning.falloff_radius, 1.5);
     assert_eq!(explosion.spec.explosion_damage_scale, 4.5);
@@ -362,6 +363,23 @@ fn effect_tasks_fail_closed_when_required_fields_are_missing_or_invalid() {
     let error = try_runtime_from(vec![missing_explodable]).expect_err("missing explosion field");
     assert!(
         error.reason().contains("Explosion sound"),
+        "{}",
+        error.reason()
+    );
+}
+
+#[test]
+fn shared_explodable_owner_damage_scale_is_required() {
+    let mut missing_damage_scale = explode_object_record();
+    missing_damage_scale
+        .fields
+        .retain(|field| field.name != "Damage scale");
+
+    let error = try_runtime_from(vec![missing_damage_scale])
+        .expect_err("missing shared owner damage scale must fail closed");
+    assert_eq!(error.kind(), crate::GameplayErrorKind::InvalidValue);
+    assert!(
+        error.reason().contains("Damage scale"),
         "{}",
         error.reason()
     );
