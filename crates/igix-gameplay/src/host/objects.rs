@@ -206,6 +206,25 @@ impl GameplaySession {
         let mut grenade_ns = 0_u64;
         let mut activation_ns = 0_u64;
         let tick = self.session_flow.flow.tick();
+
+        if tick != self.state.dynamic_state.runtime_trackers.last_ai_idle_tick {
+            self.state.dynamic_state.runtime_trackers.last_ai_idle_tick = tick;
+
+            let idle_agents: Vec<usize> = self
+                .state
+                .dynamic_state
+                .ai
+                .iter()
+                .enumerate()
+                .filter(|(_, agent)| agent.state == AiAgentState::Idle)
+                .map(|(index, _)| index)
+                .collect();
+
+            for index in idle_agents {
+                self.dispatch_ai_event(index, AiScriptEventType::Idle, player_eye)?;
+            }
+        }
+
         let player_team = self
             .session_mission
             .mission

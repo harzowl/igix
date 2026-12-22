@@ -103,7 +103,7 @@ fn apply_script_settings(agent: &mut AiAgent, settings: Option<AiScriptSettings>
     agent.vitals.death_animation_id = settings.core.death_animation;
 
     if agent.state == AiAgentState::Dead && agent.vitals.death_animation_id >= 0 {
-        agent.core.animation_clip_id = agent.vitals.death_animation_id;
+        agent.core.animation.clip_id = agent.vitals.death_animation_id;
     }
 }
 
@@ -150,7 +150,12 @@ fn apply_ai_action(
         AiAction::FireAt {
             target, aim_ticks, ..
         } => apply_fire_order(agent, navigation, targets, *aim_ticks, *target),
-        AiAction::PlayAnimation { clip_id, .. } => agent.core.animation_clip_id = *clip_id,
+        AiAction::PlayAnimation { clip_id, .. } => {
+            if agent.core.animation.clip_id != *clip_id {
+                agent.core.animation.clip_id = *clip_id;
+                agent.core.animation.elapsed_seconds = 0.0;
+            }
+        }
         AiAction::FallFlat {
             duration_seconds,
             event_position,
@@ -207,10 +212,7 @@ pub(super) fn advance_ai_order(
         return false;
     }
 
-    if agent.combat.weapon_state.prone_ticks_remaining > 0 {
-        agent.combat.weapon_state.prone_ticks_remaining -= 1;
-    }
-
+    advance_order_timing(agent, delta_seconds);
     face_fire_target(agent, navigation);
 
     if let Some(action) = agent.advance_evasive() {
@@ -226,6 +228,33 @@ pub(super) fn advance_ai_order(
         plan_patrol_route(agent, navigation);
     }
 
+    advance_route_order(agent, navigation, delta_seconds, world)
+}
+
+/// Advances scripted animation timing and prone counters for one order tick.
+fn advance_order_timing(agent: &mut AiAgent, delta_seconds: f64) {
+    if agent.core.animation.clip_id >= 0 {
+        let delta = if delta_seconds.is_finite() && delta_seconds > 0.0 {
+            delta_seconds as f32
+        } else {
+            0.0
+        };
+
+        agent.core.animation.elapsed_seconds += delta;
+    }
+
+    if agent.combat.weapon_state.prone_ticks_remaining > 0 {
+        agent.combat.weapon_state.prone_ticks_remaining -= 1;
+    }
+}
+
+/// Advances the current route node or falls back to the normal order step.
+fn advance_route_order(
+    agent: &mut AiAgent,
+    navigation: &NavigationGraph,
+    delta_seconds: f64,
+    world: &CollisionWorld,
+) -> bool {
     let Some(node_id) = agent.current_route_node() else {
         return agent.advance_order(delta_seconds, world);
     };
