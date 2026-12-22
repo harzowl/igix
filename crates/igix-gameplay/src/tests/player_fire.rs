@@ -1,0 +1,473 @@
+//! Player firing spread, pellets, tracer, recoil, sound and detection tests.
+
+use tempfile::TempDir;
+
+use crate::GameplaySession;
+use crate::player::{CollisionWorld, PlayerInput, WorldVector};
+use crate::systems::{AiAgentState, EffectDescriptor};
+use crate::tests::fixtures::{
+    FixtureArg, ScriptCall, ammo_args, build_script, float, graph_args, int, sound_definition_args,
+    symbol, task_new_args, text, weapon_base_args, write_root,
+};
+use crate::tests::loader::{root_files, session_from_fixture_root};
+
+/// Builds one top-level synthetic QVM callback call.
+fn flat_call(name: &'static str, args: Vec<FixtureArg>) -> ScriptCall {
+    ScriptCall { name, args }
+}
+
+/// Configurable synthetic weapon fields used by player firing tests.
+struct TestWeapon {
+    /// Loaded `Bullets/Round` count.
+    bullets_per_round: i32,
+
+    /// Loaded `Maximum Rounds/Burst` value.
+    max_rounds_per_burst: i32,
+
+    /// Loaded `Rounds/Minute` value.
+    rounds_per_minute: i32,
+
+    /// Loaded `Minimum random spread` degrees.
+    min_spread: f32,
+
+    /// Loaded `Maximum random spread` degrees.
+    max_spread: f32,
+
+    /// Loaded fixed upward recoil degrees.
+    fixed_view_change_x: f32,
+
+    /// Loaded fixed lateral recoil degrees.
+    fixed_view_change_z: f32,
+
+    /// Loaded random upward recoil degrees.
+    random_view_change_x: f32,
+
+    /// Loaded random lateral recoil degrees.
+    random_view_change_z: f32,
+
+    /// Loaded first fire sound definition name.
+    fire_sound: &'static str,
+
+    /// Loaded second fire/loop-end sound definition name.
+    fire_sound_loop_end: &'static str,
+
+    /// Loaded AI detection range symbol.
+    detection_symbol: &'static str,
+}
+
+impl Default for TestWeapon {
+    fn default() -> Self {
+        Self {
+            bullets_per_round: 1,
+            max_rounds_per_burst: 1,
+            rounds_per_minute: 1800,
+            min_spread: 0.0,
+            max_spread: 0.0,
+            fixed_view_change_x: 0.0,
+            fixed_view_change_z: 0.0,
+            random_view_change_x: 0.0,
+            random_view_change_z: 0.0,
+            fire_sound: "",
+            fire_sound_loop_end: "",
+            detection_symbol: "HUMANAI_DETECTIONEVENT_GUNSHOT_RANGE",
+        }
+    }
+}
+
+/// Replaces one file payload in a synthetic root file list.
+fn replace_file(files: &mut [(&'static str, Vec<u8>)], path: &str, bytes: Vec<u8>) {
+    for (existing_path, payload) in files {
+        if *existing_path == path {
+            *payload = bytes;
+
+            return;
+        }
+    }
+
+    panic!("missing fixture root path {path}");
+}
+
+/// Builds the 47 shared weapon arguments with test-specific field overrides.
+fn test_weapon_fields(options: &TestWeapon) -> Vec<FixtureArg> {
+    let mut fields = weapon_base_args(
+        1,
+        "WEAPON_ID_GLOCK",
+        "Glock 17",
+        0.2,
+        options.rounds_per_minute,
+    );
+
+    fields[14] = int(options.bullets_per_round);
+    fields[17] = int(options.max_rounds_per_burst);
+    fields[18] = float(options.min_spread);
+    fields[19] = float(options.max_spread);
+    fields[20] = float(options.fixed_view_change_x);
+    fields[21] = float(options.fixed_view_change_z);
+    fields[22] = float(options.random_view_change_x);
+    fields[23] = float(options.random_view_change_z);
+    fields[44] = text(options.fire_sound);
+    fields[45] = text(options.fire_sound_loop_end);
+    fields[46] = symbol(options.detection_symbol);
+
+    fields
+}
+
+/// Builds one `DefineWeaponType` seed script for the test weapon.
+fn test_weapon_seed(options: &TestWeapon) -> Vec<u8> {
+    let mut args = test_weapon_fields(options);
+
+    args.push(symbol("TASKTYPE_GUNSHOT"));
+
+    build_script(&[flat_call("DefineWeaponType", args)])
+}
+
+/// Builds one `WeaponConfig` script for the test weapon.
+fn test_weapon_config(options: &TestWeapon) -> Vec<u8> {
+    let mut args = vec![int(10), text("WeaponConfig"), text("glock.config")];
+
+    args.extend(test_weapon_fields(options));
+    args.extend([
+        symbol("TASKTYPE_GUNSHOT"),
+        symbol("TASKTYPE_GUN"),
+        symbol("TRUE"),
+    ]);
+
+    build_script(&[flat_call("Task_New", args)])
+}
+
+/// Builds one synthetic ammo script with the requested tracer render flag.
+fn test_ammo_script(render_tracer: bool) -> Vec<u8> {
+    let mut args = ammo_args(4, "AMMO_ID_919", 919);
+
+    args[12] = int(i32::from(render_tracer));
+
+    build_script(&[flat_call("DefineAmmoType", args)])
+}
+
+/// Builds a sound catalog containing the supplied fire sample definitions.
+fn test_sound_script(sounds: &[(&str, &str, bool)]) -> Vec<u8> {
+    let mut calls = vec![flat_call("DefineGraph", graph_args())];
+
+    for (name, sample, looping) in sounds {
+        calls.push(flat_call(
+            "DefineSound",
+            sound_definition_args(name, sample, *looping),
+        ));
+    }
+
+    build_script(&calls)
+}
+
+/// Builds one synthetic mission object script with an optional HumanAI task.
+fn test_objects_script(with_agent: bool) -> Vec<u8> {
+    if !with_agent {
+        return build_script(&[]);
+    }
+
+    build_script(&[flat_call(
+        "Task_New",
+        task_new_args(11, "HumanAI", &[text("AITYPE_PATROL_AK"), int(0)]),
+    )])
+}
+
+/// Builds a synthetic data root with custom firing definitions and optional AI.
+fn firing_root(
+    weapon: &TestWeapon,
+    render_tracer: bool,
+    sounds: &[(&str, &str, bool)],
+    with_agent: bool,
+) -> (TempDir, igix_assets::DataRoot) {
+    let mut files = root_files();
+
+    replace_file(
+        &mut files,
+        "weapons/glock/weapon.qvm",
+        test_weapon_seed(weapon),
+    );
+    replace_file(
+        &mut files,
+        "weapons/weaponconfig.qvm",
+        test_weapon_config(weapon),
+    );
+    replace_file(
+        &mut files,
+        "ammo/919/ammo.qvm",
+        test_ammo_script(render_tracer),
+    );
+    replace_file(
+        &mut files,
+        "common/sounds/sounds.qvm",
+        test_sound_script(sounds),
+    );
+    replace_file(
+        &mut files,
+        "missions/location0/level1/objects.qvm",
+        test_objects_script(with_agent),
+    );
+
+    write_root(&files)
+}
+
+/// Loads one synthetic session for the supplied firing configuration.
+fn test_session(
+    weapon: &TestWeapon,
+    render_tracer: bool,
+    sounds: &[(&str, &str, bool)],
+    with_agent: bool,
+) -> (TempDir, GameplaySession) {
+    let (temp, root) = firing_root(weapon, render_tracer, sounds, with_agent);
+    let session = session_from_fixture_root(&root);
+
+    (temp, session)
+}
+
+/// Steps one fire input and returns the resulting session frame effects.
+fn fire_once(session: &mut GameplaySession) -> Vec<EffectDescriptor> {
+    session
+        .step(
+            &PlayerInput {
+                fire: true,
+                ..PlayerInput::default()
+            },
+            &[],
+            &CollisionWorld::default(),
+        )
+        .expect("fire step")
+        .effects
+}
+
+/// Steps one neutral input to release the trigger.
+fn release_trigger(session: &mut GameplaySession) {
+    session
+        .step(&PlayerInput::default(), &[], &CollisionWorld::default())
+        .expect("release trigger");
+}
+
+/// Counts tracer descriptors in one effect snapshot.
+fn tracer_count(effects: &[EffectDescriptor]) -> usize {
+    effects
+        .iter()
+        .filter(|descriptor| matches!(descriptor, EffectDescriptor::Tracer { .. }))
+        .count()
+}
+
+/// Returns the latest tracer segment from a session.
+fn latest_tracer(session: &GameplaySession) -> EffectDescriptor {
+    session
+        .effect_descriptors()
+        .into_iter()
+        .rev()
+        .find(|descriptor| matches!(descriptor, EffectDescriptor::Tracer { .. }))
+        .expect("tracer descriptor")
+}
+
+/// Computes the angle in degrees between a tracer direction and `expected`.
+fn tracer_angle_degrees(descriptor: &EffectDescriptor, expected: WorldVector) -> f64 {
+    let EffectDescriptor::Tracer { start, end, .. } = descriptor else {
+        panic!("expected tracer descriptor");
+    };
+    let direction = end.minus(*start).normalized();
+    let expected = expected.normalized();
+    let dot = direction
+        .x
+        .mul_add(
+            expected.x,
+            direction.y * expected.y + direction.z * expected.z,
+        )
+        .clamp(-1.0, 1.0);
+
+    dot.acos().to_degrees()
+}
+
+/// Builds one automatic/single weapon option with the supplied sound fields.
+fn sound_weapon(
+    max_rounds_per_burst: i32,
+    first: &'static str,
+    second: &'static str,
+) -> TestWeapon {
+    TestWeapon {
+        max_rounds_per_burst,
+        fire_sound: first,
+        fire_sound_loop_end: second,
+        ..TestWeapon::default()
+    }
+}
+
+/// Returns the first test AI agent's current state.
+fn agent_state(session: &GameplaySession) -> AiAgentState {
+    session.ai_agent(0).expect("agent").state
+}
+
+#[test]
+fn loaded_tracer_flag_controls_hitscan_tracer_emission() {
+    let options = TestWeapon::default();
+    let (_off_temp, mut session) = test_session(&options, false, &[], false);
+    let without_tracer = fire_once(&mut session);
+
+    assert_eq!(tracer_count(&without_tracer), 0);
+
+    let (_on_temp, mut session) = test_session(&options, true, &[], false);
+    let with_tracer = fire_once(&mut session);
+
+    assert_eq!(tracer_count(&with_tracer), 1);
+}
+
+#[test]
+fn loaded_bullets_per_round_emits_one_ray_and_tracer_per_pellet() {
+    let options = TestWeapon {
+        bullets_per_round: 3,
+        ..TestWeapon::default()
+    };
+    let (_temp, mut session) = test_session(&options, true, &[], false);
+    let effects = fire_once(&mut session);
+
+    assert_eq!(tracer_count(&effects), 3);
+    assert_eq!(session.player_weapon().expect("weapon").clip, 16);
+}
+
+#[test]
+fn spread_uses_minimum_for_first_four_shots_and_maximum_afterward() {
+    let options = TestWeapon {
+        max_spread: 40.0,
+        ..TestWeapon::default()
+    };
+    let (_temp, mut session) = test_session(&options, true, &[], false);
+    let forward = session.camera_pose().direction;
+
+    for _ in 0..4 {
+        fire_once(&mut session);
+
+        let angle = tracer_angle_degrees(&latest_tracer(&session), forward);
+
+        assert!(angle < 1.0e-6, "min spread shot deviated by {angle}");
+    }
+
+    fire_once(&mut session);
+
+    let angle = tracer_angle_degrees(&latest_tracer(&session), forward);
+
+    assert!(angle > 0.0, "fifth shot must use nonzero maximum spread");
+    assert!(angle <= 40.0 + 1.0e-6, "maximum spread exceeded: {angle}");
+}
+
+#[test]
+fn loaded_recoil_changes_camera_aim_after_firing() {
+    let options = TestWeapon {
+        fixed_view_change_x: 2.0,
+        fixed_view_change_z: 1.0,
+        ..TestWeapon::default()
+    };
+    let (_temp, mut session) = test_session(&options, true, &[], false);
+    let before = session.camera_pose();
+
+    fire_once(&mut session);
+
+    let after_fire = session.camera_pose();
+
+    assert!(after_fire.pitch_degrees > before.pitch_degrees);
+    assert_ne!(after_fire.direction, before.direction);
+
+    release_trigger(&mut session);
+
+    let after_decay = session.camera_pose();
+
+    assert!(after_decay.pitch_degrees < after_fire.pitch_degrees);
+    assert!(after_decay.pitch_degrees > before.pitch_degrees);
+}
+
+#[test]
+fn single_shot_weapon_uses_both_loaded_fire_samples() {
+    let sounds = [
+        ("fire_single", "FIRE_SINGLE", false),
+        ("fire_end", "FIRE_END", false),
+    ];
+    let options = sound_weapon(1, "fire_single", "fire_end");
+    let (_temp, mut session) = test_session(&options, true, &sounds, false);
+    let mut keys = std::collections::BTreeSet::new();
+
+    for _ in 0..20 {
+        let _ = fire_once(&mut session);
+
+        keys.extend(
+            session
+                .drain_transient_sound_requests()
+                .into_iter()
+                .map(|request| request.sample_key),
+        );
+        release_trigger(&mut session);
+    }
+
+    assert!(keys.contains("FIRE_SINGLE"));
+    assert!(keys.contains("FIRE_END"));
+}
+
+#[test]
+fn automatic_weapon_loops_fire_sound_and_plays_loop_end_on_release() {
+    let sounds = [
+        ("fire_loop", "FIRE_LOOP", true),
+        ("fire_end", "FIRE_END", false),
+    ];
+    let options = sound_weapon(2, "fire_loop", "fire_end");
+    let (_temp, mut session) = test_session(&options, true, &sounds, false);
+
+    let _ = fire_once(&mut session);
+
+    let looping = session.sound_playback_requests();
+
+    assert_eq!(looping.len(), 1);
+    assert_eq!(looping[0].sample_key, "FIRE_LOOP");
+    assert!(looping[0].spatial.looping);
+
+    release_trigger(&mut session);
+
+    assert!(session.sound_playback_requests().is_empty());
+
+    let transient = session.drain_transient_sound_requests();
+
+    assert_eq!(transient.len(), 1);
+    assert_eq!(transient[0].sample_key, "FIRE_END");
+    assert!(!transient[0].spatial.looping);
+}
+
+#[test]
+fn gunshot_detection_uses_loaded_range() {
+    let normal = TestWeapon::default();
+    let (_temp, mut session) = test_session(&normal, true, &[], true);
+
+    assert_eq!(agent_state(&session), AiAgentState::Idle);
+
+    fire_once(&mut session);
+
+    assert_eq!(agent_state(&session), AiAgentState::Alert);
+
+    let silenced = TestWeapon {
+        detection_symbol: "HUMANAI_DETECTIONEVENT_GUNSHOT_SILENCED_RANGE",
+        ..TestWeapon::default()
+    };
+    let (_silenced_temp, mut session) = test_session(&silenced, true, &[], true);
+
+    fire_once(&mut session);
+
+    assert_eq!(agent_state(&session), AiAgentState::Idle);
+}
+
+#[test]
+fn gunshot_detection_fails_closed_on_unknown_symbol() {
+    let options = TestWeapon {
+        detection_symbol: "HUMANAI_DETECTIONEVENT_UNKNOWN_RANGE",
+        ..TestWeapon::default()
+    };
+    let (_temp, mut session) = test_session(&options, true, &[], false);
+    let error = session
+        .step(
+            &PlayerInput {
+                fire: true,
+                ..PlayerInput::default()
+            },
+            &[],
+            &CollisionWorld::default(),
+        )
+        .expect_err("unknown detection range must fail closed");
+
+    assert_eq!(error.kind(), crate::GameplayErrorKind::InvalidValue);
+}

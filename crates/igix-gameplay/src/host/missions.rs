@@ -23,6 +23,8 @@ impl GameplaySession {
         self.state.sound_state.pending_sound_requests.clear();
         self.state.sound_state.next_transient_sound_id = 1;
         self.state.sound_state.footstep_counter = 0;
+        self.state.sound_state.player_fire_loop = None;
+        self.session_runtime.combat_random = crate::random::PseudoRandomState::seeded(0);
 
         for pickup in &mut self.state.dynamic_state.pickups {
             pickup.collected = false;
