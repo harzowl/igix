@@ -70,7 +70,8 @@ pub use session_parts::{
     GameplaySessionDynamicState, GameplaySessionEffectFields, GameplaySessionFlowFields,
     GameplaySessionMissionFields, GameplaySessionMountFields, GameplaySessionNavigationFields,
     GameplaySessionPlayerFields, GameplaySessionProfileFields, GameplaySessionRuntimeFields,
-    GameplaySessionSoundState, GameplaySessionSpawnFields, GameplaySessionState,
+    GameplaySessionRuntimeTrackers, GameplaySessionSoundState, GameplaySessionSpawnFields,
+    GameplaySessionState,
 };
 
 /// Integrated mission gameplay session driven by recovered data scripts.
@@ -212,7 +213,7 @@ impl GameplaySession {
                     player_mines: Vec::new(),
                     player_missiles: Vec::new(),
                     pickups,
-                    last_cutscene_deletions: 0,
+                    runtime_trackers: GameplaySessionRuntimeTrackers::default(),
                     mission_sounds,
                 },
                 sound_state: GameplaySessionSoundState {
@@ -383,7 +384,10 @@ impl GameplaySession {
     pub fn retry(&mut self) {
         self.session_flow.flow.restart();
         self.apply_profile_options();
-        self.state.dynamic_state.last_cutscene_deletions = 0;
+        self.state
+            .dynamic_state
+            .runtime_trackers
+            .last_cutscene_deletions = 0;
 
         self.session_player.player = PlayerController::new(self.session_spawn.spawn_position)
             .motion_state(
@@ -438,6 +442,19 @@ impl GameplaySession {
         self.session_flow
             .flow
             .set_task_pose(task_id, position, rotation);
+    }
+
+    /// Seeds a task's initial position by its raw mission task index.
+    pub fn seed_task_position_by_raw_index(
+        &mut self,
+        raw_task_index: usize,
+        position: WorldVector,
+    ) {
+        let Some(task_id) = self.task_id_for_raw_index(raw_task_index) else {
+            return;
+        };
+
+        self.session_flow.flow.seed_task_position(task_id, position);
     }
 
     /// Seeds a task's initial rotation by its raw mission task index.
