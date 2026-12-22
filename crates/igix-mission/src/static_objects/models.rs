@@ -118,6 +118,9 @@ pub struct TrainRecord {
 
     /// Authored train placement and motion fields.
     pub parameters: TrainParameters,
+
+    /// Authored `Play Sound` expression source.
+    pub play_sound: String,
 }
 
 /// Skeleton and initial clip selected by one character task.

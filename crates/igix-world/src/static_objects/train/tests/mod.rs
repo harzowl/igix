@@ -117,6 +117,7 @@ fn train_record(raw_task_index: usize, track_position: f32) -> TrainRecord {
             task_id: -1,
             script_name: String::new(),
         },
+        play_sound: String::new(),
         parameters: igix_mission::TrainParameters {
             track_position,
             original_thrust: 0.2,

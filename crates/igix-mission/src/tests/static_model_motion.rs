@@ -106,7 +106,7 @@ fn train_call(model: &str) -> RecordedCall {
             ident("FALSE"),
             float(0.25),
             float(0.5),
-            string(""),
+            string("TRIGGER"),
         ],
     )
 }
@@ -190,6 +190,7 @@ fn assert_train_parameters(data: &crate::MissionData) {
     assert_eq!(parameters.max_speed, 200.0);
     assert_eq!(parameters.displacement_x, 0.25);
     assert_eq!(parameters.displacement_y, 0.5);
+    assert_eq!(data.model_state.trains[0].play_sound, "TRIGGER");
 }
 
 #[test]

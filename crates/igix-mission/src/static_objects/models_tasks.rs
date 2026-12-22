@@ -79,9 +79,9 @@ struct TrainTask {
     #[task(component)]
     parameters: super::models::TrainParameters,
 
-    /// Skipped playback expression field for `TrainTask`.
-    #[task(field = "Play Sound", ty = VarString, skip)]
-    _play_sound: (),
+    /// Playback expression field for `TrainTask`.
+    #[task(field = "Play Sound", ty = VarString)]
+    play_sound: String,
 }
 
 /// Converts one train task layout into its public record.
@@ -89,6 +89,7 @@ fn convert_train(_task_type: TaskType, task: TrainTask) -> TrainRecord {
     TrainRecord {
         header: task.header,
         parameters: task.parameters,
+        play_sound: task.play_sound,
     }
 }
 
