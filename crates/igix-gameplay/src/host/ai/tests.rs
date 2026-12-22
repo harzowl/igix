@@ -76,7 +76,7 @@ fn script_settings_update_agent_vision_defense_and_death_animation() {
 
     agent.enter_dead();
     assert_eq!(agent.state, AiAgentState::Dead);
-    assert_eq!(agent.core.animation_clip_id, 85);
+    assert_eq!(agent.core.animation.clip_id, 85);
 }
 
 #[test]
@@ -94,7 +94,7 @@ fn script_settings_gate_damage_and_select_death_animation() {
     assert!(agent.apply_damage(0.05));
     assert_eq!(agent.state, AiAgentState::Dead);
     assert_eq!(agent.core.health, 0.0);
-    assert_eq!(agent.core.animation_clip_id, 85);
+    assert_eq!(agent.core.animation.clip_id, 85);
 }
 
 #[test]
@@ -253,7 +253,7 @@ fn patrol_action_applies_loaded_start_animation_clip() {
 
     apply_patrol_action(&mut agent, &navigation, 2417);
 
-    assert_eq!(agent.core.animation_clip_id, 240);
+    assert_eq!(agent.core.animation.clip_id, 240);
     assert_eq!(agent.state, AiAgentState::Patrol);
     assert_eq!(agent.patrol.patrol_path.len(), 2);
 }

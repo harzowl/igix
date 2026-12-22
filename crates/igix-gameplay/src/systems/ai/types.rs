@@ -104,6 +104,24 @@ impl Default for AiAgentScript {
     }
 }
 
+/// AI agent scripted animation clip state.
+#[derive(Debug, Clone, PartialEq, bon::Builder)]
+pub struct AiAgentAnimation {
+    /// Last animation clip requested by a recovered AI action, or `-1`.
+    #[builder(skip = -1)]
+    pub clip_id: i32,
+
+    /// Seconds elapsed since the current scripted animation clip started.
+    #[builder(skip = 0.0)]
+    pub elapsed_seconds: f32,
+}
+
+impl Default for AiAgentAnimation {
+    fn default() -> Self {
+        Self::builder().build()
+    }
+}
+
 /// AI agent identity, readiness, animation, route and health state.
 #[derive(Debug, Clone, PartialEq, bon::Builder)]
 #[builder(start_fn = new)]
@@ -128,9 +146,9 @@ pub struct AiAgentCore {
     #[builder(skip = false)]
     pub ready_to_fire: bool,
 
-    /// Last animation clip requested by a recovered AI action, or `-1`.
-    #[builder(skip = -1)]
-    pub animation_clip_id: i32,
+    /// Scripted animation clip id and elapsed clip-local time.
+    #[builder(skip = AiAgentAnimation::default())]
+    pub animation: AiAgentAnimation,
 
     /// Authored HumanAI script task id when paired with mission data. Defaults to `-1`.
     #[builder(default = -1)]
