@@ -5,7 +5,7 @@ use crate::player::CollisionWorld;
 use crate::player::WorldVector;
 use crate::systems::{
     AiAction, AiAgent, AiAgentState, AiEvasiveAction, AiScriptEventType, AiScriptRuntime,
-    AiScriptSettings, NavigationGraph,
+    AiScriptSettings, AiSoundAction, NavigationGraph,
 };
 
 use super::ai_tasks::AiTaskTargets;
@@ -205,12 +205,7 @@ fn apply_ai_action(
         AiAction::FireAt {
             target, aim_ticks, ..
         } => apply_fire_order(agent, navigation, targets, *aim_ticks, *target),
-        AiAction::PlayAnimation { clip_id, .. } => {
-            if agent.core.animation.clip_id != *clip_id {
-                agent.core.animation.clip_id = *clip_id;
-                agent.core.animation.elapsed_seconds = 0.0;
-            }
-        }
+        AiAction::PlayAnimation { clip_id, .. } => apply_ai_animation(agent, *clip_id),
         AiAction::FallFlat {
             duration_seconds,
             event_position,
@@ -221,8 +216,32 @@ fn apply_ai_action(
             event_position,
             ..
         } => apply_run_panicking(agent, navigation, *threshold, *event_position),
-        AiAction::PlaySound { .. } | AiAction::Stunned { .. } | AiAction::KickGrenade { .. } => {}
+        AiAction::PlaySound { sound, global, .. } => queue_ai_sound_action(agent, sound, *global),
+        AiAction::Stunned { .. } | AiAction::KickGrenade { .. } => {}
     }
+}
+
+/// Activates one scripted AI animation clip from its first requested tick.
+fn apply_ai_animation(agent: &mut AiAgent, clip_id: i32) {
+    if agent.core.animation.clip_id != clip_id {
+        agent.core.animation.clip_id = clip_id;
+        agent.core.animation.elapsed_seconds = 0.0;
+    }
+}
+
+/// Stores one named AI script sound request for later host playback.
+fn queue_ai_sound_action(agent: &mut AiAgent, sound: &str, global: i32) {
+    let trimmed = sound.trim();
+
+    if trimmed.is_empty() {
+        return;
+    }
+
+    agent.script.pending_sounds.push(AiSoundAction {
+        sound: trimmed.to_owned(),
+        global: global != 0,
+        position: agent.position,
+    });
 }
 
 /// Starts moving to and activates one loaded mission task when it is reachable.
@@ -419,3 +438,20 @@ fn advance_route_progress(
 
 #[cfg(test)]
 mod tests;
+
+impl super::GameplaySession {
+    /// Queues host sound requests emitted by AI script actions since the last call.
+    pub(super) fn queue_pending_ai_sounds(&mut self) {
+        let sounds: Vec<AiSoundAction> = self
+            .state
+            .dynamic_state
+            .ai
+            .iter_mut()
+            .flat_map(|agent| agent.script.pending_sounds.drain(..))
+            .collect();
+
+        for sound in sounds {
+            self.queue_effect_sound(&sound.sound, sound.position, sound.global);
+        }
+    }
+}

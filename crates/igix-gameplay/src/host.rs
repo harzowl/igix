@@ -232,6 +232,7 @@ impl GameplaySession {
         };
 
         session.apply_profile_options();
+        session.queue_pending_ai_sounds();
 
         Ok(session)
     }
@@ -375,6 +376,7 @@ impl GameplaySession {
             )?
         };
 
+        self.queue_pending_ai_sounds();
         self.reconcile_guard_deaths()?;
         self.sync_ai_detection()?;
 
@@ -439,6 +441,8 @@ impl GameplaySession {
             &self.session_navigation.navigation,
             &self.session_runtime.ai_task_targets,
         );
+
+        self.queue_pending_ai_sounds();
     }
 
     /// Updates a task position by its raw mission task index.

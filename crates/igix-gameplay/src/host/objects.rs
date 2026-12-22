@@ -90,6 +90,8 @@ impl GameplaySession {
             *slot = agent;
         }
 
+        self.queue_pending_ai_sounds();
+
         self.state.dynamic_state.guard_spawns.insert(
             generator_task_id,
             GuardSpawn {

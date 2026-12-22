@@ -230,6 +230,10 @@ fn unhandled_script_actions_do_not_infer_agent_state() {
 
     assert_eq!(agent.state, initial_state);
     assert_eq!(agent.core.destination, None);
+    assert_eq!(agent.script.pending_sounds.len(), 1);
+    assert_eq!(agent.script.pending_sounds[0].sound, "test");
+    assert_eq!(agent.script.pending_sounds[0].position, agent.position);
+    assert!(!agent.script.pending_sounds[0].global);
 }
 
 #[test]
