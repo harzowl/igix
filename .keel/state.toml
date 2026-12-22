@@ -5,12 +5,12 @@ features = ["base", "nix", "opencode", "python", "rust", "shell"]
 [[files]]
 path = ".githooks/pre-commit"
 feature = "base"
-sha256 = "e0d3e0fe7eb64c2b2e87f84c606b9fd6d3e83541e9727e15e77a622d1ebe1724"
+sha256 = "0ff039ca702aa303c99d52a867b53e5fa4b3e0d8ee2ebd34216c8857215af21d"
 
 [[files]]
 path = ".githooks/pre-push"
 feature = "base"
-sha256 = "b154611a8472ce17c74bce726754b2a01c751905e25bd3713f72cc3ca9c83aec"
+sha256 = "3bc68f4a8ca2911d293d5876b88ff2404e5a15fdb063e2e3b0e071008641e6d3"
 
 [[files]]
 path = ".github/workflows/keel.yml"
