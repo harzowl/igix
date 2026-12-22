@@ -271,6 +271,11 @@ fn fill_firing_cadence(
         read_f32(task, fields, "Combat firing minimum clip percentage")?;
     profile.firing_random_clip_percentage =
         read_f32(task, fields, "Combat firing random clip percentage")?;
+    profile.combat.ai_combat_firing.firing_min_clip_percentage = profile.firing_min_clip_percentage;
+    profile
+        .combat
+        .ai_combat_firing
+        .firing_random_clip_percentage = profile.firing_random_clip_percentage;
     profile.combat.ai_combat_firing.firing_minimum_delay_seconds =
         read_f32(task, fields, "Combat firing minimum delay (in seconds)")?;
     profile.combat.ai_combat_firing.firing_random_delay_seconds =

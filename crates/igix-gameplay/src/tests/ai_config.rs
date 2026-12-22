@@ -130,6 +130,8 @@ fn assert_profile_firing_and_close(profile: &AiConfigProfile) {
     assert_eq!(firing.firing_hit_probability_min_range, 1.0);
     assert_eq!(firing.firing_hit_probability_max_range, 0.3);
     assert_eq!(firing.firing_max_rounds_per_sequence, 30);
+    assert_eq!(firing.firing_min_clip_percentage, 0.1);
+    assert_eq!(firing.firing_random_clip_percentage, 0.2);
     assert_eq!(firing.firing_minimum_delay_seconds, 0.5);
     assert_eq!(firing.firing_random_delay_seconds, 0.25);
     assert_eq!(firing.firing_minimum_shot_delay_seconds, 0.1);
@@ -144,6 +146,10 @@ fn ai_config_loader_reads_typed_profiles_from_settings_script() {
 
     assert_eq!(catalog.profiles.len(), 1);
     assert_profile(&catalog.profiles[0]);
+
+    let combat = crate::systems::AiCombatConfig::from_profile(&catalog.profiles[0]);
+    assert_eq!(combat.ai_combat_firing.firing_min_clip_percentage, 0.1);
+    assert_eq!(combat.ai_combat_firing.firing_random_clip_percentage, 0.2);
     assert_eq!(
         catalog
             .profile("aitype_patrol_ak", "gd_2")

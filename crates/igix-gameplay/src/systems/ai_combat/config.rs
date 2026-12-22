@@ -46,6 +46,12 @@ pub struct AiCombatFiring {
     /// Authored Maximum rounds per firing sequence.
     pub firing_max_rounds_per_sequence: i32,
 
+    /// Authored minimum fraction of the magazine consumed by one sequence.
+    pub firing_min_clip_percentage: f32,
+
+    /// Authored random fraction added to the minimum clip percentage.
+    pub firing_random_clip_percentage: f32,
+
     /// Authored Minimum firing sequence delay in seconds.
     pub firing_minimum_delay_seconds: f32,
 
@@ -142,7 +148,13 @@ impl AiCombatConfig {
     /// Copies combat tuning from one loaded AI configuration profile.
     #[must_use]
     pub fn from_profile(profile: &AiConfigProfile) -> Self {
-        profile.combat
+        let mut combat = profile.combat;
+
+        combat.ai_combat_firing.firing_min_clip_percentage = profile.firing_min_clip_percentage;
+        combat.ai_combat_firing.firing_random_clip_percentage =
+            profile.firing_random_clip_percentage;
+
+        combat
     }
 }
 
