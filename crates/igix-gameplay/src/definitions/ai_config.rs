@@ -9,7 +9,7 @@ use igix_qvm::Value;
 use crate::error::{GameplayError, GameplayErrorKind};
 
 /// Logical path of the generic shipped AI configuration task script.
-const AI_CONFIG_SCRIPT: &str = "common/ai/settings.qvm";
+pub(crate) const AI_CONFIG_SCRIPT: &str = "common/ai/settings.qvm";
 
 mod types;
 

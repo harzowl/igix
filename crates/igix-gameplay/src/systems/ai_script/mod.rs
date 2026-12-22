@@ -24,7 +24,7 @@ use crate::error::read_script_bytes;
 use crate::error::GameplayError;
 use crate::player::WorldVector;
 
-use bank::AiScriptBank;
+use bank::{AiScriptBank, CommonAiProfileBinding};
 use host::{AiRuntime, AiRuntimeHost};
 
 pub use settings::AiScriptSettings;
@@ -211,17 +211,6 @@ pub fn verify_common_ai_scripts(root: &DataRoot) -> Result<(), GameplayError> {
         "AITYPE_PATROL_AK".to_owned(),
         ScriptGlobals::new(),
     );
-    let profiles = [
-        CommonAiProfile::new("AITYPE_RPG", "rpg"),
-        CommonAiProfile::new("AITYPE_GUNNER", "gunner"),
-        CommonAiProfile::new("AITYPE_SNIPER", "sniper"),
-        CommonAiProfile::new("AITYPE_ANYA", "anya"),
-        CommonAiProfile::new("AITYPE_EKK", "ekk"),
-        CommonAiProfile::new("AITYPE_PRIBOI", "priboi"),
-        CommonAiProfile::new("AITYPE_CIVILIAN", "civilian"),
-        CommonAiProfile::new("AITYPE_PATROL_AK", "patrol"),
-        CommonAiProfile::new("AITYPE_GUARD_AK", "guard"),
-    ];
 
     for profile in bank.common_names() {
         if let Some(source) = bank.common_script(&profile) {
@@ -229,39 +218,23 @@ pub fn verify_common_ai_scripts(root: &DataRoot) -> Result<(), GameplayError> {
         }
     }
 
-    verify_common_profiles(&bank, &profiles)
+    verify_common_profiles(&bank, &bank.profile_bindings())
 }
 
-/// One script-visible AI type and its matching common profile script name.
-struct CommonAiProfile {
-    /// Script-visible `ai_type` string bound to the runtime.
-    ai_type: &'static str,
-
-    /// Common profile script basename to execute.
-    script: &'static str,
-}
-
-impl CommonAiProfile {
-    /// Pairs one script-visible AI type with its common profile name.
-    const fn new(ai_type: &'static str, script: &'static str) -> Self {
-        Self { ai_type, script }
-    }
-}
-
-/// Executes each bound common AI profile script and surfaces its first failure.
+/// Executes each loaded AI type profile binding and surfaces its first failure.
 fn verify_common_profiles(
     bank: &Arc<AiScriptBank>,
-    profiles: &[CommonAiProfile],
+    profiles: &[CommonAiProfileBinding],
 ) -> Result<(), GameplayError> {
-    for profile in profiles {
-        if bank.common_script(profile.script).is_none() {
+    for binding in profiles {
+        if bank.common_script(&binding.profile).is_none() {
             continue;
         }
 
         let mut runtime = AiRuntime::new_runtime(
             Arc::clone(bank),
             0,
-            profile.ai_type.to_owned(),
+            binding.ai_type.clone(),
             ScriptGlobals::new(),
         );
 

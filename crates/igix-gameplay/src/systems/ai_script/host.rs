@@ -11,7 +11,7 @@ use crate::player::WorldVector;
 use crate::random::PseudoRandomState;
 
 use super::actions::AiActionBindings;
-use super::bank::{AiScriptBank, ScriptSource, common_profile_for_ai_type};
+use super::bank::{AiScriptBank, ScriptSource};
 use super::functions::AiFunctionBindings;
 use super::settings::AiScriptSettings;
 use super::types::AiAction;
@@ -370,12 +370,15 @@ impl AiRuntimeHost for AiRuntime {
     }
 
     fn run_default_handler(&mut self) -> i32 {
-        let profile = {
+        let source = {
+            let bank = Arc::clone(&self.state().core.bank);
             let ai_type = self.state().core.ai_type.clone();
 
-            common_profile_for_ai_type(&ai_type)
+            bank.common_profile_for_ai_type(&ai_type)
+                .and_then(|profile| bank.common_script(profile))
+                .cloned()
         };
-        let Some(profile) = profile else {
+        let Some(source) = source else {
             return 0;
         };
 
@@ -389,15 +392,6 @@ impl AiRuntimeHost for AiRuntime {
 
             return 0;
         }
-
-        let source = {
-            let bank = Arc::clone(&self.state().core.bank);
-
-            bank.common_script(profile).cloned()
-        };
-        let Some(source) = source else {
-            return 1;
-        };
 
         self.state_mut().core.default_depth += 1;
 
