@@ -5,11 +5,14 @@ use igix_task::Scalar;
 use crate::flow::MissionFlowRuntime;
 use crate::mission::GameplayTaskRecord;
 use crate::tests::gameplay_fields::{
-    gameplay_bool as bool_field, gameplay_expression as expression, gameplay_float as float_field,
-    gameplay_record as record,
+    gameplay_bool as bool_field, gameplay_expression as expression,
+};
+use crate::tests::gameplay_fields::{
+    gameplay_float as float_field, gameplay_int as int_field, gameplay_record as record,
 };
 use crate::tests::object_support::{
     bool_symbol as flag, generic_tba_fields, runtime_from, set_bool_symbol, terminal_fields,
+    try_runtime_from,
 };
 
 /// Builds a door task with an optional authored pick-lock duration.
@@ -248,4 +251,78 @@ fn non_explodable_generic_tba_ignores_explosion_trigger() {
 
     assert!(!flag(&runtime, "GenericTBA_34.isExploded"));
     assert!(flag(&runtime, "GenericTBA_34.isOn"));
+}
+
+/// Builds PlaceExplosiveTBA fields with the shared activation group.
+fn place_explosive_fields(radius: f32, target_task_id: i32) -> Vec<crate::mission::GameplayField> {
+    let mut fields = generic_tba_fields(0.5);
+
+    fields.push(float_field("Activate radius (meters)", radius));
+    fields.push(int_field("Task ID to place", target_task_id));
+
+    fields
+}
+
+#[test]
+fn tba_activations_expose_authored_animation_icon_radius_and_target() {
+    let runtime = runtime_from(vec![
+        record(33, "GenericTBA", generic_tba_fields(0.5)),
+        record(34, "PlaceExplosiveTBA", place_explosive_fields(6.8, 1610)),
+    ]);
+    let activations = runtime.tba_activations();
+
+    assert_eq!(activations.len(), 2);
+    assert_eq!(activations[0].task_id, 33);
+    assert_eq!(activations[0].activate_animation_id, 7);
+    assert_eq!(activations[0].status_icon, "spr_1");
+    assert_eq!(activations[0].activate_radius_metres, None);
+    assert_eq!(activations[0].task_id_to_place, None);
+    assert_eq!(activations[1].task_id, 34);
+    assert_eq!(activations[1].activate_animation_id, 7);
+    assert_eq!(activations[1].activate_radius_metres, Some(6.8));
+    assert_eq!(activations[1].task_id_to_place, Some(1610));
+}
+
+#[test]
+fn tba_activation_fields_fail_closed_when_missing_or_malformed() {
+    let missing_anim = generic_tba_fields(0.5)
+        .into_iter()
+        .filter(|field| field.name != "Activate Anim")
+        .collect();
+    let error = try_runtime_from(vec![record(33, "GenericTBA", missing_anim)])
+        .expect_err("missing activate anim");
+
+    assert!(
+        error.reason().contains("Activate Anim"),
+        "{}",
+        error.reason()
+    );
+
+    let negative_radius = try_runtime_from(vec![record(
+        34,
+        "PlaceExplosiveTBA",
+        place_explosive_fields(-1.0, 1610),
+    )])
+    .expect_err("negative activate radius");
+
+    assert!(
+        negative_radius
+            .reason()
+            .contains("Activate radius (meters)"),
+        "{}",
+        negative_radius.reason()
+    );
+
+    let bad_target = try_runtime_from(vec![record(
+        35,
+        "PlaceExplosiveTBA",
+        place_explosive_fields(0.75, -2),
+    )])
+    .expect_err("invalid placement target id");
+
+    assert!(
+        bad_target.reason().contains("Task ID to place"),
+        "{}",
+        bad_target.reason()
+    );
 }

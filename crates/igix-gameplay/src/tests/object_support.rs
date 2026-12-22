@@ -7,7 +7,7 @@ use crate::mission::{GameplayField, GameplayTaskRecord, MissionGameplayData};
 use crate::tests::fixtures::{manifest_args, recorded};
 use crate::tests::gameplay_fields::{
     gameplay_explosion_fields, gameplay_expression as expression, gameplay_float as float_field,
-    gameplay_text as text_field,
+    gameplay_int as int_field, gameplay_text as text_field,
 };
 
 /// Builds the synthetic empty mission data shared by runtime tests.
@@ -85,6 +85,8 @@ pub(crate) fn generic_tba_fields(activate_seconds: f32) -> Vec<GameplayField> {
         true,
     ));
     fields.push(float_field("Activate Time (s)", activate_seconds));
+    fields.push(int_field("Activate Anim", 7));
+    fields.push(text_field("Click to select sprite", "spr_1"));
 
     fields
 }
