@@ -1747,7 +1747,7 @@ status = "provisional"
 summary = "Generate docs/configuration.md from the settings schema and fail the gate when it is stale."
 source_refs = ["decision:9", "docs/design/viewer-host.md"]
 implementation = [
-  "xtask/src/main.rs",
+  ".keel/config.toml",
   "docs/configuration.md",
   "docs/design/viewer-host.md",
 ]
