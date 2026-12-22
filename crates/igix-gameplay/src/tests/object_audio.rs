@@ -242,3 +242,41 @@ fn train_play_sound_expression_gates_runtime_flag() {
     runtime.step().expect("train sound on");
     assert!(flag(&runtime, "Train_54.isPlaySound"));
 }
+
+#[test]
+fn rotating_object_honors_expression_sound_clock_and_destructable() {
+    let task = fields::gameplay_record(
+        55,
+        "RotatingObject",
+        vec![
+            fields::gameplay_expression("On expression", "external.rotate"),
+            fields::gameplay_text("Rotate sound", "rotate_loop"),
+            fields::gameplay_bool("Destructable", true),
+        ],
+    );
+    let mut runtime = runtime_from(vec![task]);
+
+    set_bool_symbol(&mut runtime, "external.rotate", true);
+    runtime.step().expect("rotate on");
+    assert!(flag(&runtime, "RotatingObject_55.isOn"));
+    assert_eq!(drive_sounds(&runtime), vec!["rotate_loop"]);
+
+    let active_seconds = runtime.rotating_object_clocks()[0].active_seconds;
+    assert!(active_seconds > 0.0);
+
+    set_bool_symbol(&mut runtime, "external.rotate", false);
+    runtime.step().expect("rotate off");
+    assert!(!flag(&runtime, "RotatingObject_55.isOn"));
+    assert!(drive_sounds(&runtime).is_empty());
+    assert_eq!(
+        runtime.rotating_object_clocks()[0].active_seconds,
+        active_seconds
+    );
+
+    runtime
+        .set_task_flag("RotatingObject", 55, "isDestroyed", true)
+        .expect("destroy rotating object");
+    runtime.step().expect("destroyed rotation step");
+    assert!(flag(&runtime, "RotatingObject_55.isDestroyed"));
+    assert!(!flag(&runtime, "RotatingObject_55.isOn"));
+}
