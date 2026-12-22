@@ -54,6 +54,7 @@ pub(super) fn collect_dynamic_placement(
         position: crate::scene::data::DynamicPlacementPosition {
             placement_index,
             raw_task_index: placement.raw_task_index,
+            is_root: placement.attachment_path.is_empty(),
             local_center: geometry.local_center,
             local_radius: geometry.local_radius,
         },

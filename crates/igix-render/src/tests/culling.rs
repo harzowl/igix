@@ -117,6 +117,7 @@ fn disabled_container_task_hides_dynamic_section_entity() {
                 position: crate::scene::data::DynamicPlacementPosition {
                     placement_index: 0,
                     raw_task_index: 3,
+                    is_root: true,
                     local_center: Vec3::ZERO,
                     local_radius: 1.0,
                 },
