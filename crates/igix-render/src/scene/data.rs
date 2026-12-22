@@ -184,6 +184,9 @@ pub(crate) struct DynamicPlacementPlan {
     /// Local-space section meshes making up this placement.
     pub batches: Vec<DynamicBatchPlan>,
 
+    /// Number of display instance copies emitted for this placement.
+    pub instance_count: usize,
+
     /// Initial authored placement transform.
     pub initial_transform: SceneTransform,
 }

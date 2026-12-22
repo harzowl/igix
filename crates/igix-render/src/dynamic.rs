@@ -36,6 +36,9 @@ pub(crate) struct DynamicSectionLink {
 
     /// Runtime model section indices concatenated into this batch.
     pub section_indices: Vec<usize>,
+
+    /// Zero-based display copy index for multi-instance rotor meshes.
+    pub copy_index: usize,
 }
 
 /// Selectable animation, position, facing and clip state for one dynamic character.
@@ -346,23 +349,26 @@ fn spawn_placement_batches(
     let transform = bevy_transform(placement.initial_transform);
     let cull_center = transform.transform_point(placement.position.local_center);
 
-    for batch in &placement.batches {
-        let Some(mesh) = meshes.get(batch.mesh_index) else {
-            continue;
-        };
+    for copy_index in 0..placement.instance_count.max(1) {
+        for batch in &placement.batches {
+            let Some(mesh) = meshes.get(batch.mesh_index) else {
+                continue;
+            };
 
-        let spawn = DynamicBatchSpawn {
-            plan,
-            placement,
-            batch,
-            mesh,
-            transform,
-            cull_center,
-            texture,
-            images,
-        };
+            let spawn = DynamicBatchSpawn {
+                plan,
+                placement,
+                batch,
+                mesh,
+                transform,
+                cull_center,
+                texture,
+                images,
+                copy_index,
+            };
 
-        spawn_placement_batch(context, &spawn, sprites);
+            spawn_placement_batch(context, &spawn, sprites);
+        }
     }
 }
 
@@ -391,6 +397,9 @@ struct DynamicBatchSpawn<'a> {
 
     /// Loaded texture images for material atlas lookup.
     images: &'a [Handle<Image>],
+
+    /// Zero-based display copy index for multi-instance meshes.
+    copy_index: usize,
 }
 
 /// Spawns one dynamic placement batch entity and registers alpha-blended sprites.
@@ -428,6 +437,7 @@ fn spawn_placement_batch(
                     local_radius: spawn.placement.position.local_radius,
                 },
                 section_indices: spawn.batch.section_indices.clone(),
+                copy_index: spawn.copy_index,
             },
             character_selection(spawn.placement),
         ))
