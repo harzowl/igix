@@ -89,8 +89,8 @@ fn blank_identity() -> crate::definitions::weapon_model::WeaponIdentity {
         manufacturer: String::new(),
         description: String::new(),
         weapon_type: 0,
-        sight_display_type: 0,
-        ammo_display_type: 0,
+        sight_display_type: crate::definitions::SightDisplayType::None,
+        ammo_display_type: crate::definitions::AmmoDisplayType::None,
         mass_grams: 0,
         calibre_id: 0,
         damage_factor: 0.0,
@@ -152,8 +152,28 @@ fn read_identity(
     weapon.identity.manufacturer = reader.text("Manufacturer")?;
     weapon.identity.description = reader.text("Description")?;
     weapon.identity.weapon_type = reader.resolved_int("Weapon Type")?;
-    weapon.identity.sight_display_type = reader.resolved_int("Sight Display Type")?;
-    weapon.identity.ammo_display_type = reader.resolved_int("Ammo Display Type")?;
+
+    let sight_code = reader.resolved_int("Sight Display Type")?;
+
+    weapon.identity.sight_display_type =
+        crate::definitions::SightDisplayType::from_code(sight_code).ok_or_else(|| {
+            reader.invalid_choice(
+                "Sight Display Type",
+                "SIGHTDISPLAYTYPE_NONE or SIGHTDISPLAYTYPE_CROSSHAIR",
+                sight_code,
+            )
+        })?;
+
+    let ammo_code = reader.resolved_int("Ammo Display Type")?;
+
+    weapon.identity.ammo_display_type = crate::definitions::AmmoDisplayType::from_code(ammo_code)
+        .ok_or_else(|| {
+        reader.invalid_choice(
+            "Ammo Display Type",
+            "AMMODISPLAYTYPE_NONE through AMMODISPLAYTYPE_GRENADE",
+            ammo_code,
+        )
+    })?;
 
     Ok(())
 }

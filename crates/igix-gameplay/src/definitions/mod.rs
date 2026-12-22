@@ -46,7 +46,9 @@ pub use sound_playback::{SoundGraphSpec, SoundPlaybackSpec, SoundTriggerSpec};
 pub use sound_types::{SoundBase, SoundDefinition, SoundDefinitionKind, SoundOffset};
 pub use subtitle::{MovieSubtitleCatalog, MovieSubtitleFont, MovieSubtitleText};
 pub use types::{ColorBytes, TaskTypeRef};
-pub use weapon_model::{WeaponAnimations, WeaponDefinition, WeaponExtra};
+pub use weapon_model::{
+    AmmoDisplayType, SightDisplayType, WeaponAnimations, WeaponDefinition, WeaponExtra,
+};
 
 use ammo::AmmoDefinitionBindings;
 use anim_trigger::AnimTriggerDefinitionBindings;

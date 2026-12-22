@@ -143,6 +143,21 @@ impl<'a> ArgumentReader<'a> {
         }
     }
 
+    /// Builds one invalid-choice error for an integer enum field.
+    pub(crate) fn invalid_choice(
+        &self,
+        field: &str,
+        expected: &str,
+        actual: i32,
+    ) -> crate::GameplayError {
+        crate::GameplayError::at(
+            crate::error::GameplayErrorKind::InvalidValue,
+            self.input,
+            self.offset,
+            format!("{}: expected {expected}, found {actual}", self.label(field)),
+        )
+    }
+
     /// Returns all remaining unconsumed argument values.
     pub(crate) fn remaining(&self) -> &'a [DataValue] {
         self.values.get(self.cursor..).unwrap_or(&[])

@@ -109,6 +109,70 @@ impl WeaponExtra {
     }
 }
 
+/// Loaded sight-widget mode from `Sight Display Type`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SightDisplayType {
+    /// Draw no sight overlay.
+    None,
+
+    /// Draw the centered crosshair.
+    Crosshair,
+}
+
+impl SightDisplayType {
+    /// Converts one engine enum code into a validated sight display mode.
+    #[must_use]
+    pub const fn from_code(code: i32) -> Option<Self> {
+        match code {
+            0 => Some(Self::None),
+            1 => Some(Self::Crosshair),
+            _ => None,
+        }
+    }
+}
+
+/// Loaded ammunition-widget mode from `Ammo Display Type`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AmmoDisplayType {
+    /// Draw no ammunition count.
+    None,
+
+    /// Draw a plain ammunition count.
+    Normal,
+
+    /// Draw the clip count with its progress indicator.
+    Clip,
+
+    /// Draw the barrel count with its bar indicator.
+    Barrel,
+
+    /// Draw the secondary shell count with its icon.
+    Shell,
+
+    /// Draw the alternate grenade count layout.
+    Grenade,
+}
+
+impl AmmoDisplayType {
+    /// Authored `AMMODISPLAYTYPE_*` values in numeric enum order.
+    const MODES: [Self; 6] = [
+        Self::None,
+        Self::Normal,
+        Self::Clip,
+        Self::Barrel,
+        Self::Shell,
+        Self::Grenade,
+    ];
+
+    /// Converts an authored ammunition enum code without substituting a fallback.
+    #[must_use]
+    pub fn from_code(code: i32) -> Option<Self> {
+        usize::try_from(code)
+            .ok()
+            .and_then(|index| Self::MODES.get(index).copied())
+    }
+}
+
 /// Weapon id, script constant, naming, class and damage metadata.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WeaponIdentity {
@@ -130,11 +194,11 @@ pub struct WeaponIdentity {
     /// Weapon type enum code.
     pub weapon_type: i32,
 
-    /// Sight display enum code.
-    pub sight_display_type: i32,
+    /// Loaded sight display mode.
+    pub sight_display_type: SightDisplayType,
 
-    /// Ammo display enum code.
-    pub ammo_display_type: i32,
+    /// Loaded ammunition display mode.
+    pub ammo_display_type: AmmoDisplayType,
 
     /// Weapon mass in grams.
     pub mass_grams: i32,
