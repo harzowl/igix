@@ -10,4 +10,4 @@ permissions:
 jobs:
   title:
     name: Title
-    uses: harzowl/keel/.github/workflows/pr-title.yml@418e2f3e0df07bd28a705ca18e24802d57ff28fa
+    uses: harzowl/keel/.github/workflows/pr-title.yml@625fc2ba05840918206eb5bd5eda4a060ca22409
