@@ -293,7 +293,7 @@ impl GameplaySession {
     /// Returns current player health ratio.
     #[must_use]
     pub fn health(&self) -> f32 {
-        self.session_player.player.health()
+        self.session_player.player.health_ratio()
     }
 
     /// Returns living AI agent count.
@@ -397,6 +397,13 @@ impl GameplaySession {
                 .build(),
             )
             .build();
+        self.session_player.player.set_max_health(
+            self.session_definitions
+                .definitions
+                .player
+                .general
+                .max_health(),
+        );
         self.reset_transient_runtime();
         self.state.dynamic_state.ai = mission_ai_agents(
             &self.session_mission.mission,

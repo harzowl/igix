@@ -51,7 +51,10 @@ const RAW_TICK_SQUARED_TO_METRES_PER_SECOND_SQUARED: f64 = 30.0 * 30.0 / 4096.0;
 const FALL_GRAVITY_METRES_PER_SECOND_SQUARED: f64 =
     FALL_ACCELERATION_RAW_PER_TICK_SQUARED * RAW_TICK_SQUARED_TO_METRES_PER_SECOND_SQUARED;
 
-/// Engine fallback stride distance in metres; material footstep names still come from `material.qvm`.
+/// Engine-only stride distance fallback in metres.
+///
+/// Material footstep names come from `material.qvm`; no QVM field carries a
+/// player stride distance, so this remains an explicitly labelled engine value.
 const ENGINE_FOOTSTEP_DISTANCE_METRES: f64 = 1.6;
 
 /// Player controller turn, movement, ground contact, health and pause state.
@@ -175,6 +178,26 @@ impl PlayerController {
     #[must_use]
     pub fn health(&self) -> f32 {
         self.motion_state.health
+    }
+
+    /// Sets the authored maximum health and fills it to full.
+    pub fn set_max_health(&mut self, max_health: f32) {
+        if max_health.is_finite() && max_health > 0.0 {
+            self.motion_state.max_health = max_health;
+            self.motion_state.health = max_health;
+        }
+    }
+
+    /// Returns current health as a fraction of the maximum threshold.
+    #[must_use]
+    pub fn health_ratio(&self) -> f32 {
+        let max_health = self.motion_state.max_health;
+
+        if max_health > 0.0 {
+            (self.motion_state.health / max_health).clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
     }
 
     /// Sets the current health value, clamped to 0..=max.
@@ -308,7 +331,7 @@ impl PlayerController {
 
             let delta = velocity.flight_delta(self.motion_state.vertical_velocity, delta_seconds);
 
-            self.integrate_motion(delta, world);
+            self.integrate_motion(delta, world, general);
 
             if !self.motion_state.on_ground {
                 self.air_velocity = velocity;
@@ -326,7 +349,7 @@ impl PlayerController {
                 .air_velocity
                 .flight_delta(self.motion_state.vertical_velocity, delta_seconds);
 
-            self.integrate_motion(delta, world);
+            self.integrate_motion(delta, world, general);
 
             return;
         }
@@ -357,11 +380,16 @@ impl PlayerController {
             .air_velocity
             .flight_delta(self.motion_state.vertical_velocity, delta_seconds);
 
-        self.integrate_motion(delta, world);
+        self.integrate_motion(delta, world, general);
     }
 
     /// Applies one swept motion delta and resolves ground contact.
-    fn integrate_motion(&mut self, delta: WorldVector, world: &CollisionWorld) {
+    fn integrate_motion(
+        &mut self,
+        delta: WorldVector,
+        world: &CollisionWorld,
+        general: &HumanPlayerGeneral,
+    ) {
         let was_grounded = self.motion_state.on_ground;
         let previous = self.position;
         let desired = self.position.offset_by(delta);
@@ -373,7 +401,7 @@ impl PlayerController {
             world,
         );
 
-        self.apply_ground_probe(motion, world);
+        self.apply_ground_probe(motion, world, general);
 
         let moved = self.position.minus(previous).horizontal_length();
 
