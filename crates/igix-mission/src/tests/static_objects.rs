@@ -159,6 +159,7 @@ fn assert_later_static_models(data: &crate::MissionData) {
         models[6].motion,
         StaticModelMotion::Tba {
             activation: TbaActivation {
+                task_id: -1,
                 activate_animation_id: 0,
                 status_icon: "1".to_owned(),
                 activate_radius_metres: None,
@@ -171,6 +172,7 @@ fn assert_later_static_models(data: &crate::MissionData) {
         models[7].motion,
         StaticModelMotion::Tba {
             activation: TbaActivation {
+                task_id: -1,
                 activate_animation_id: 0,
                 status_icon: "1".to_owned(),
                 activate_radius_metres: Some(6.8),

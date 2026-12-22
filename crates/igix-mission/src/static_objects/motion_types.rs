@@ -110,6 +110,9 @@ pub struct TurretMotion {
 /// Authored activation, placement and status fields carried by TBA task families.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TbaActivation {
+    /// Mission task id owning the TBA declaration.
+    pub task_id: i32,
+
     /// Authored player interaction animation identifier.
     pub activate_animation_id: i32,
 

@@ -28,6 +28,7 @@ fn convert_explodable<T: ExplodableTask>(task_type: TaskType, task: T) -> Static
 
 /// Builds the TBA activation motion payload from authored decoded fields.
 fn tba_activation_motion(
+    task_id: i32,
     activate_anim: i32,
     status_icon: String,
     activate_radius_metres: Option<f32>,
@@ -35,6 +36,7 @@ fn tba_activation_motion(
 ) -> StaticModelMotion {
     StaticModelMotion::Tba {
         activation: TbaActivation {
+            task_id,
             activate_animation_id: activate_anim,
             status_icon,
             activate_radius_metres,
@@ -273,6 +275,7 @@ explodable_tba_task!(GenericTbaTask, GenericTba, GenericTba,);
 impl ExplodableExtras for GenericTbaTask {
     fn explodable_motion(&self) -> Option<StaticModelMotion> {
         Some(tba_activation_motion(
+            self.header.task_id,
             self.activate_anim,
             self.click_to_select_sprite.clone(),
             None,
@@ -298,6 +301,7 @@ explodable_tba_task!(
 impl ExplodableExtras for PlaceExplosiveTbaTask {
     fn explodable_motion(&self) -> Option<StaticModelMotion> {
         Some(tba_activation_motion(
+            self.header.task_id,
             self.activate_anim,
             self.click_to_select_sprite.clone(),
             Some(self.activate_radius),
