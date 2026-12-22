@@ -110,20 +110,8 @@ impl SceneRotation {
         multiply(self, local).normalized()
     }
 
-    /// Builds a rotation around the local right (+X) axis in radians.
-    #[must_use]
-    pub(crate) fn around_local_x(radians: f32) -> Self {
-        axis_angle_x(radians)
-    }
-
-    /// Builds a rotation around the local forward (-Z) axis in radians.
-    #[must_use]
-    pub(crate) fn around_local_z(radians: f32) -> Self {
-        axis_angle_z(radians)
-    }
-
     /// Builds a quaternion from a row-major orthonormal rotation matrix.
-    fn from_engine_matrix(matrix: RotationMatrix) -> Self {
+    pub(crate) fn from_engine_matrix(matrix: RotationMatrix) -> Self {
         let trace = matrix.first_row.x + matrix.second_row.y + matrix.third_row.z;
 
         if trace > 0.0 {
