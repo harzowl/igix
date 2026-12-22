@@ -371,6 +371,7 @@ pub(crate) fn sync_object_overrides(
 ) {
     let Some(gameplay) = gameplay else {
         overrides.replace(Vec::new(), Vec::new());
+        overrides.replace_rotating_times(std::collections::HashMap::new());
 
         return;
     };
@@ -394,8 +395,15 @@ pub(crate) fn sync_object_overrides(
         })
         .collect();
     let hidden = gameplay.session.hidden_raw_tasks();
+    let rotating_times = gameplay
+        .session
+        .rotating_object_clocks()
+        .into_iter()
+        .map(|clock| (clock.raw_task_index, clock.active_seconds))
+        .collect();
 
     overrides.replace(poses, hidden);
+    overrides.replace_rotating_times(rotating_times);
 }
 
 /// Copies renderer-published dynamic task positions into the gameplay flow runtime.

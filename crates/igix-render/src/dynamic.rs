@@ -253,12 +253,13 @@ fn sample_dynamic_updates(inputs: DynamicSampleInputs<'_>) -> Vec<DynamicPlaceme
         z: inputs.camera.position.z,
     };
 
-    inputs.dynamics.sample_for_render_with_base_transforms(
+    inputs.dynamics.sample_for_render_with_runtime_times(
         inputs.previous_time_seconds,
         inputs.time_seconds,
         viewer,
         inputs.overrides,
         inputs.base_transforms,
+        inputs.object_overrides.rotating_times(),
         |placement_index, transform| {
             let Some(local_bound) = inputs.bounds.get(&placement_index) else {
                 return true;

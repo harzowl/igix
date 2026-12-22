@@ -1,5 +1,7 @@
 //! Script-driven object placement poses and visibility overrides.
 
+use std::collections::HashMap;
+
 use bevy::prelude::Resource;
 use igix_core::RenderPosition;
 use igix_world::{DynamicPlacementUpdate, SceneDynamics, SceneRotation, SceneTransform};
@@ -25,6 +27,9 @@ pub struct DynamicObjectOverrides {
 
     /// Raw mission task indexes whose placements are hidden this frame.
     hidden_tasks: Vec<usize>,
+
+    /// Active rotation clocks keyed by raw mission task index.
+    rotating_times: HashMap<usize, f32>,
 }
 
 impl DynamicObjectOverrides {
@@ -44,6 +49,17 @@ impl DynamicObjectOverrides {
     #[must_use]
     pub fn hidden_tasks(&self) -> &[usize] {
         &self.hidden_tasks
+    }
+
+    /// Replaces active rotating-object clocks published by gameplay.
+    pub fn replace_rotating_times(&mut self, rotating_times: HashMap<usize, f32>) {
+        self.rotating_times = rotating_times;
+    }
+
+    /// Returns active rotating-object clocks keyed by raw task index.
+    #[must_use]
+    pub fn rotating_times(&self) -> &HashMap<usize, f32> {
+        &self.rotating_times
     }
 
     /// Applies published object poses over sampled dynamic placement transforms.
