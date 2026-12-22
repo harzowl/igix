@@ -7,6 +7,7 @@ use crate::flow::runtime::MissionFlowRuntime;
 use crate::flow::types::AnimTaskDrive;
 use crate::mission::GameplayTaskRecord;
 use crate::value::DataValue;
+use igix_mission::TaskType;
 
 /// Number of float parameter slots owned by one `AnimTask` block.
 const ANIM_PARAMETER_SLOTS: usize = 32;
@@ -47,6 +48,18 @@ pub(in crate::flow) struct AnimTaskState {
 
     /// Fractional 30 Hz ticks accumulated from real frame deltas.
     pending_ticks: f64,
+
+    /// Linked target task family used by reset dispatch mutations.
+    target_task_type: Option<TaskType>,
+
+    /// Number of target-handler dispatches already processed.
+    processed_dispatches: u64,
+
+    /// Count supplied to the latest target-handler dispatch.
+    last_dispatch_count: u64,
+
+    /// Whether the task was running on the previous flow step.
+    was_running: bool,
 }
 
 impl AnimTaskState {
@@ -68,12 +81,55 @@ impl AnimTaskState {
             keyframe_time: 0.0,
             keyframe_delay: 0.0,
             pending_ticks: 0.0,
+            target_task_type: None,
+            processed_dispatches: 0,
+            last_dispatch_count: 0,
+            was_running: false,
         })
     }
 
     /// Binds the linked target task id to its raw mission task index.
-    pub(in crate::flow) fn bind_target(&mut self, raw_task_index: usize) {
+    pub(in crate::flow) fn bind_target(
+        &mut self,
+        raw_task_index: usize,
+        task_type: Option<TaskType>,
+    ) {
         self.target_raw_task_index = Some(raw_task_index);
+        self.target_task_type = task_type;
+    }
+
+    /// Performs the initial script-write `SetStep(0)` reset and dispatch.
+    pub(in crate::flow) fn script_write(&mut self) {
+        self.parameters.fill(0.0);
+        self.keyframe_time = 0.0;
+        self.keyframe_delay = 0.0;
+        self.pending_ticks = 0.0;
+        self.processed_dispatches = 0;
+        self.last_dispatch_count = 0;
+        self.was_running = false;
+        self.advance_keyframe();
+        self.apply_target_reset();
+    }
+
+    /// Applies retail reset-handler mutations to the shared parameter block.
+    fn apply_target_reset(&mut self) {
+        match self.target_task_type {
+            Some(TaskType::Heli) => {
+                set_parameter(&mut self.parameters, 0, 0.0);
+                set_parameter(&mut self.parameters, 1, 0.0);
+                set_parameter(&mut self.parameters, 2, 0.0);
+                set_parameter(&mut self.parameters, 3, -1.0);
+                set_parameter(&mut self.parameters, 4, -2.0);
+            }
+            Some(TaskType::Car) => {
+                set_parameter(&mut self.parameters, 1, -1.0);
+                set_parameter(&mut self.parameters, 2, -2.0);
+            }
+            Some(TaskType::Train) => {
+                set_parameter(&mut self.parameters, 1, -2.0);
+            }
+            _ => {}
+        }
     }
 
     /// Advances the stream by one 30 Hz task update.
@@ -121,8 +177,20 @@ impl AnimTaskState {
         }
     }
 
+    /// Marks the stream inactive so the next running phase aligns to global ticks.
+    fn stop(&mut self) {
+        self.was_running = false;
+    }
+
     /// Advances the stream by real elapsed time while the task runs.
-    fn advance(&mut self, delta_seconds: f64) -> u64 {
+    fn advance(&mut self, delta_seconds: f64, start_time_seconds: f64) -> u64 {
+        if !self.was_running {
+            let phase = (start_time_seconds * 30.0).rem_euclid(1.0);
+
+            self.pending_ticks = phase;
+            self.was_running = true;
+        }
+
         if !delta_seconds.is_finite() || delta_seconds <= 0.0 {
             return 0;
         }
@@ -135,6 +203,15 @@ impl AnimTaskState {
 
         for _ in 0..ticks {
             self.advance_keyframe();
+
+            let dispatch_count = self.processed_dispatches;
+
+            if dispatch_count == 0 {
+                self.apply_target_reset();
+            }
+
+            self.processed_dispatches = self.processed_dispatches.saturating_add(1);
+            self.last_dispatch_count = dispatch_count;
         }
 
         ticks
@@ -153,6 +230,18 @@ impl AnimTaskState {
     /// Returns the linked target raw mission index.
     fn target_raw_task_index(&self) -> Option<usize> {
         self.target_raw_task_index
+    }
+
+    /// Returns the dispatch count supplied to the latest target update.
+    fn last_dispatch_count(&self) -> u64 {
+        self.last_dispatch_count
+    }
+}
+
+/// Writes one shared parameter slot when within the published block.
+fn set_parameter(parameters: &mut [f32], slot: usize, value: f32) {
+    if let Some(parameter) = parameters.get_mut(slot) {
+        *parameter = value;
     }
 }
 
@@ -238,9 +327,11 @@ impl MissionFlowRuntime {
             self.task_flag(index, "isRun")
         };
 
+        let start_time = self.execution.time_seconds - delta_seconds;
+
         if running {
             let ticks = match &mut self.execution.tasks[index].object.behavior {
-                ObjectBehavior::AnimTask { state } => state.advance(delta_seconds),
+                ObjectBehavior::AnimTask { state } => state.advance(delta_seconds, start_time),
                 _ => 0,
             };
 
@@ -253,6 +344,10 @@ impl MissionFlowRuntime {
 
                 *value += ticks as i64;
             }
+        } else if let ObjectBehavior::AnimTask { state } =
+            &mut self.execution.tasks[index].object.behavior
+        {
+            state.stop();
         }
 
         self.execution.tasks[index].set_flag("isRun", running);
@@ -275,8 +370,20 @@ impl MissionFlowRuntime {
                 .iter()
                 .find(|record| record.header.task_id == target_id)
             {
-                state.bind_target(target.header.raw_task_index);
+                let task_type = TaskType::from_name(&target.type_name);
+                state.bind_target(target.header.raw_task_index, task_type);
             }
+        }
+    }
+
+    /// Applies every `AnimTask` initial script-write reset dispatch once.
+    pub(in crate::flow) fn script_write_anim_tasks(&mut self) {
+        for task in &mut self.execution.tasks {
+            let ObjectBehavior::AnimTask { state } = &mut task.object.behavior else {
+                continue;
+            };
+
+            state.script_write();
         }
     }
 
@@ -297,6 +404,7 @@ impl MissionFlowRuntime {
                     target_raw_task_index: state.target_raw_task_index(),
                     running: task.task_state.flags.get("isRun").copied().unwrap_or(false),
                     tick: task.task_state.integers.get("nTick").copied().unwrap_or(0),
+                    dispatch_count: state.last_dispatch_count(),
                     parameters: state.parameter_snapshot(),
                 })
             })

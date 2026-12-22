@@ -65,13 +65,12 @@ fn runtime() -> MissionFlowRuntime {
     runtime
 }
 
-/// Advances a runtime through its initial two running delay ticks.
+/// Advances a runtime through its initial running delay tick.
 fn running_after_delay() -> MissionFlowRuntime {
     let mut runtime = runtime();
 
     runtime.set_symbol("external.run", Scalar::Bool { value: true });
-    runtime.step().expect("setup delay tick");
-    runtime.step().expect("first delay tick");
+    runtime.step().expect("delay tick");
 
     runtime
 }
@@ -94,21 +93,55 @@ fn anim_task_stream_waits_for_delay_and_publishes_target_parameters() {
     assert_eq!(initial.target_raw_task_index, Some(0));
     assert!(!initial.running);
     assert_eq!(initial.parameters.len(), 32);
+    assert_eq!(initial.parameters[1], -1.0);
+    assert_eq!(initial.parameters[2], -2.0);
 
     let mut runtime = running_after_delay();
     let waiting = drive(&runtime);
 
     assert!(waiting.running);
-    assert_eq!(waiting.parameters[1], 0.0);
-    assert_eq!(waiting.parameters[2], 0.0);
+    assert_eq!(waiting.dispatch_count, 0);
+    assert_eq!(waiting.parameters[1], -1.0);
+    assert_eq!(waiting.parameters[2], -2.0);
+    assert_eq!(waiting.tick, 1);
 
     runtime.step().expect("release tick");
 
     let released = drive(&runtime);
 
+    assert_eq!(released.dispatch_count, 1);
     assert_eq!(released.parameters[1], 0.5);
     assert_eq!(released.parameters[2], 0.25);
-    assert_eq!(released.tick, 3);
+    assert_eq!(released.tick, 2);
+}
+
+#[test]
+fn anim_task_script_write_applies_heli_reset_sentinels() {
+    let mut runtime = runtime_from(vec![
+        target_record(0, 10, "Heli"),
+        anim_task_record(1, 1, 10, &[(0x20, 2.0), (3, 0.5)]),
+    ]);
+    runtime.set_symbol("external.run", Scalar::Bool { value: false });
+
+    let initial = drive(&runtime);
+
+    assert_eq!(initial.parameters[0], 0.0);
+    assert_eq!(initial.parameters[3], -1.0);
+    assert_eq!(initial.parameters[4], -2.0);
+    runtime.set_symbol("external.run", Scalar::Bool { value: true });
+    runtime.step().expect("reset dispatch tick");
+
+    let reset = drive(&runtime);
+
+    assert_eq!(reset.dispatch_count, 0);
+    assert_eq!(reset.parameters[3], -1.0);
+    assert_eq!(reset.parameters[4], -2.0);
+    runtime.step().expect("physics dispatch tick");
+
+    let physics = drive(&runtime);
+
+    assert_eq!(physics.dispatch_count, 1);
+    assert_eq!(physics.parameters[3], 0.5);
 }
 
 #[test]
@@ -149,7 +182,7 @@ fn anim_task_holds_parameters_when_run_condition_stops() {
 
     assert!(!stopped.running);
     assert_eq!(stopped.parameters[1], 0.5);
-    assert_eq!(stopped.tick, 3);
+    assert_eq!(stopped.tick, 2);
 }
 
 #[test]
