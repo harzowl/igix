@@ -138,6 +138,33 @@ fn view_model_meshes(
         return None;
     }
 
+    let mut tables = human_view_tables(clip_id);
+    let hand_index = tables
+        .resolve_model_index(HUMAN_VIEW_MODEL, catalog, store)
+        .ok()?;
+    let weapon_index = tables
+        .resolve_model_index(weapon_name, catalog, store)
+        .ok()?;
+    let bone = tables
+        .animation_sets
+        .get(&HUMAN_VIEW_SKELETON_ID)
+        .and_then(|set| {
+            set.pose_bone_transform_with_root_motion(clip_id, 0.0, HUMAN_VIEW_WEAPON_BONE)
+        })?;
+    let hand = tables.load.models.get(hand_index)?.clone();
+    let mut weapon_mesh = tables.load.models.get(weapon_index)?.clone();
+
+    weapon_mesh.attach_to_bone(bone);
+
+    Some(ViewModelMeshes {
+        hand,
+        weapon: weapon_mesh,
+        textures: tables.load.textures,
+    })
+}
+
+/// Builds standalone HumanView model tables that keep the stand clip root translation.
+fn human_view_tables(clip_id: i32) -> ModelTables {
     let mut rigs = HashMap::new();
 
     rigs.insert(
@@ -150,26 +177,10 @@ fn view_model_meshes(
     );
 
     let mut tables = ModelTables::new(0, rigs);
-    let hand_index = tables
-        .resolve_model_index(HUMAN_VIEW_MODEL, catalog, store)
-        .ok()?;
-    let weapon_index = tables
-        .resolve_model_index(weapon_name, catalog, store)
-        .ok()?;
-    let bone = tables
-        .animation_sets
-        .get(&HUMAN_VIEW_SKELETON_ID)
-        .and_then(|set| set.pose_bone_transform(clip_id, 0.0, HUMAN_VIEW_WEAPON_BONE))?;
-    let hand = tables.load.models.get(hand_index)?.clone();
-    let mut weapon_mesh = tables.load.models.get(weapon_index)?.clone();
 
-    weapon_mesh.attach_to_bone(bone);
+    tables.preserve_root_motion = true;
 
-    Some(ViewModelMeshes {
-        hand,
-        weapon: weapon_mesh,
-        textures: tables.load.textures,
-    })
+    tables
 }
 
 /// Deduplicates variant textures into the shared world texture table and remaps sections.

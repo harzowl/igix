@@ -176,8 +176,8 @@ fn parses_skeleton_clip_and_skins_base_and_extra_influences() {
     let set = AnimationSet::parse(&animation_set_bytes(), "test.iff").expect("parse animation set");
     let model_bytes = igix_test_support::fixtures::build_skinned_model();
     let model = MefModel::parse(&model_bytes).expect("parse skinned model");
-    let posed =
-        PosedSkinnedVertex::pose_model(&model, &set, 2, "test.mef").expect("pose skinned vertices");
+    let posed = PosedSkinnedVertex::pose_model(&model, &set, 2, "test.mef", false)
+        .expect("pose skinned vertices");
 
     assert_eq!(set.skeleton_id, 7);
     assert_eq!(set.parents, vec![-1, 0]);
