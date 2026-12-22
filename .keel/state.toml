@@ -5,7 +5,12 @@ features = ["base", "nix", "opencode", "python", "rust", "shell"]
 [[files]]
 path = ".githooks/pre-commit"
 feature = "base"
-sha256 = "07fd1d9aaaac91671a3bd9f0d9bfd1224b54e98b7923dca852199c812ab480f2"
+sha256 = "99c4a3e641fc293a12b850c2f1f3f9b04d0f18a99a5fdbefa115e6ac68e2988d"
+
+[[files]]
+path = ".githooks/pre-merge-commit"
+feature = "base"
+sha256 = "bf2ffc5893e0c5f06ecd4460e94628d8e62295aea108d45f03d496a7078ac4dc"
 
 [[files]]
 path = ".githooks/pre-push"
