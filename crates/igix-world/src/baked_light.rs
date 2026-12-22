@@ -194,17 +194,20 @@ fn fallback_colour(lighting: &LightingScene) -> Rgba8 {
 
 /// Grounds character placements and bakes unbound placement vertex lighting.
 pub(crate) fn finish_model_lighting(
+    mission: &igix_mission::MissionData,
     models: &mut crate::model::ModelLoad,
     terrain: &crate::terrain::TerrainLoad,
     lighting: &LightingScene,
     origin_raw: RawPosition,
     origin_engine: EnginePosition,
 ) {
+    let carried_tasks = crate::dynamics::carried_character_tasks(mission, &models.placements);
     crate::model::ground_character_placements(
         &mut models.placements,
         &models.models,
         &terrain.scene,
         origin_engine,
+        &carried_tasks,
     );
     crate::baked_light::bake_unbound_lighting(
         &mut models.placements,

@@ -93,6 +93,7 @@ impl WorldScene {
         )?;
 
         finalize_world_models(
+            mission,
             &mut bundle.models,
             &terrain,
             &lighting,
@@ -230,6 +231,7 @@ fn load_world_models(
 
 /// Binds presentation lightmaps, bakes lighting and grounds the player spawn.
 fn finalize_world_models(
+    mission: &MissionData,
     models: &mut crate::model::ModelLoad,
     terrain: &crate::terrain::TerrainLoad,
     lighting: &LightingScene,
@@ -238,7 +240,14 @@ fn finalize_world_models(
     origin_engine: EnginePosition,
 ) {
     crate::baked_light::bind_presentation_lightmaps(models);
-    crate::baked_light::finish_model_lighting(models, terrain, lighting, origin_raw, origin_engine);
+    crate::baked_light::finish_model_lighting(
+        mission,
+        models,
+        terrain,
+        lighting,
+        origin_raw,
+        origin_engine,
+    );
     spawn.ground(&models.placements, &models.models, &terrain.scene);
 }
 

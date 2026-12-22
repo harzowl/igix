@@ -196,7 +196,7 @@ fn find_weapon_parent(placements: &[ModelPlacement], weapon: &ModelPlacement) ->
 }
 
 /// Resolves the runtime vehicle or train carrying each character placement.
-fn character_runtime_parents(
+pub(super) fn character_runtime_parents(
     mission: &MissionData,
     placements: &[ModelPlacement],
 ) -> HashMap<usize, usize> {

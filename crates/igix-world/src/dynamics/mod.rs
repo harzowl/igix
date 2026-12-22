@@ -10,6 +10,16 @@ mod sample_motion;
 mod vehicle_raw;
 mod vehicle_runtime;
 
+/// Returns raw task indices of characters carried by a vehicle or train placement.
+pub(crate) fn carried_character_tasks(
+    mission: &igix_mission::MissionData,
+    placements: &[crate::model::ModelPlacement],
+) -> std::collections::HashSet<usize> {
+    build::character_runtime_parents(mission, placements)
+        .into_keys()
+        .collect()
+}
+
 #[cfg(test)]
 mod tests;
 
