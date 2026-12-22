@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use igix_core::RawPosition;
 
 use super::*;
@@ -115,7 +117,12 @@ fn placement(
 }
 
 /// Runs character grounding over one floor placement and returns the character.
-fn run_case(floor_y: f32, declared_z: f32, translation_y: f32) -> ModelPlacement {
+fn run_case(
+    floor_y: f32,
+    declared_z: f32,
+    translation_y: f32,
+    carried: &HashSet<usize>,
+) -> ModelPlacement {
     let floor = floor_mesh(floor_y);
     let character = character_mesh();
     let origin = RawPosition::ZERO.to_engine();
@@ -135,6 +142,7 @@ fn run_case(floor_y: f32, declared_z: f32, translation_y: f32) -> ModelPlacement
         &[floor, character],
         &TerrainScene::empty(),
         origin,
+        carried,
     );
 
     placements.remove(1)
@@ -142,14 +150,21 @@ fn run_case(floor_y: f32, declared_z: f32, translation_y: f32) -> ModelPlacement
 
 #[test]
 fn grounds_character_on_floor_within_probe() {
-    let character = run_case(0.0, 4096.0, 2.0);
+    let character = run_case(0.0, 4096.0, 2.0, &HashSet::new());
 
     assert!((character.transform.translation.y - 1.0).abs() < 1.0e-6);
 }
 
 #[test]
 fn keeps_authored_feet_when_no_support_is_in_range() {
-    let character = run_case(-8.0, 4096.0, 2.0);
+    let character = run_case(-8.0, 4096.0, 2.0, &HashSet::new());
 
     assert!((character.transform.translation.y - 2.0).abs() < 1.0e-6);
+}
+
+#[test]
+fn keeps_carried_character_at_authored_task_position() {
+    let character = run_case(2.0, 4096.0, 2.0, &HashSet::from([2]));
+
+    assert!((character.transform.translation.y - 1.0).abs() < 1.0e-6);
 }

@@ -432,14 +432,14 @@ fn parses_root_track_events_and_samples_hermite_translation() {
 }
 
 #[test]
-fn root_motion_offsets_skinned_root_bone() {
+fn root_translation_track_does_not_offset_skinned_bones() {
     let set =
         AnimationSet::parse(&root_and_event_animation_set(), "keys.iff").expect("parse keyed set");
     let skin = test_model_skin();
     let before = skin.pose_sections(&set, 2, 0.0)[0][0];
     let after = skin.pose_sections(&set, 2, 1.0)[0][0];
 
-    assert!((after.x - before.x - 1.5).abs() < 1.0e-5);
+    assert_eq!(after, before);
 }
 
 #[test]
