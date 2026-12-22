@@ -46,6 +46,10 @@ winit = { version = "0.30.13", default-features = false, features = [
   "wayland-dlopen",
 ] }
 
+# Direct feature activation for dynamic Wayland loading; no Rust imports.
+[package.metadata.cargo-machete]
+ignored = ["winit"]
+
 [dev-dependencies]
 igix-assets = { version = "0.1.0", path = "../igix-assets" }
 igix-mission = { version = "0.1.0", path = "../igix-mission" }
