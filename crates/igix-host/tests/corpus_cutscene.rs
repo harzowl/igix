@@ -119,6 +119,7 @@ fn vehicle_controls(session: &GameplaySession) -> Vec<VehicleControlInput> {
                 .map(|raw_task_index| VehicleControlInput {
                     raw_task_index,
                     running: drive.running,
+                    dispatch_count: drive.dispatch_count,
                     parameters: drive.parameters,
                 })
         })

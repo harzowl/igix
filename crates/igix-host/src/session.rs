@@ -197,7 +197,7 @@ impl ViewerSession {
 }
 
 /// Builds stage collision geometry from model collision meshes and terrain cells.
-fn world_collision(world: &WorldScene) -> Result<CollisionWorld, HostError> {
+pub(crate) fn world_collision(world: &WorldScene) -> Result<CollisionWorld, HostError> {
     let mut collision = CollisionWorld::new();
 
     add_placement_collision(&mut collision, world);

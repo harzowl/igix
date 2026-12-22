@@ -186,3 +186,170 @@ fn cursor_options_follow_capture_state_without_cursor_warp() {
     assert!(cursor.visible);
     assert_eq!(cursor.grab_mode, CursorGrabMode::None);
 }
+
+/// Loaded level world, gameplay session, vehicle runtime and stage collision.
+struct CollisionLevel {
+    /// Assembled static world scene.
+    world: igix_world::WorldScene,
+
+    /// Active gameplay session driving AnimTasks.
+    session: igix_gameplay::GameplaySession,
+
+    /// Mutable fixed-step vehicle runtime.
+    runtime: igix_world::VehicleRuntime,
+
+    /// Stage collision built from models and terrain.
+    collision: igix_gameplay::player::CollisionWorld,
+}
+
+/// Loads one retail corpus level with stage collision and a gameplay session.
+fn collision_level(level: &str) -> CollisionLevel {
+    let root = igix_assets::DataRoot::open(igix_test_support::corpus_root()).expect("corpus root");
+    let mission =
+        igix_core::MissionPath::parse(&format!("location0/{level}")).expect("mission path");
+    let world = igix_world::WorldScene::builder()
+        .root(&root)
+        .mission(&mission)
+        .build()
+        .expect("world scene");
+    let collision = crate::session::world_collision(&world).expect("stage collision");
+    let runtime = world.presentation.dynamics.vehicle_runtime();
+    let spawn = igix_gameplay::player::WorldVector::new(1.0, 0.0, 2.0);
+    let session = igix_gameplay::GameplaySession::builder()
+        .root(&root)
+        .mission_path(&mission)
+        .spawn_yaw(45.0)
+        .spawn_position(spawn)
+        .build()
+        .expect("gameplay session");
+
+    CollisionLevel {
+        world,
+        session,
+        runtime,
+        collision,
+    }
+}
+
+/// Advances gameplay and the world vehicle runtime against stage collision.
+fn step_collision_runtime(
+    session: &mut igix_gameplay::GameplaySession,
+    runtime: &mut igix_world::VehicleRuntime,
+    collision: &igix_gameplay::player::CollisionWorld,
+    ticks: usize,
+) {
+    for _ in 0..ticks {
+        session
+            .step(
+                &igix_gameplay::player::PlayerInput::default(),
+                &[],
+                collision,
+            )
+            .expect("gameplay step");
+
+        let controls: Vec<igix_world::VehicleControlInput> = session
+            .anim_task_drives()
+            .iter()
+            .filter_map(igix_world::VehicleControlInput::from_anim_task_drive)
+            .collect();
+
+        runtime.step(1.0 / 30.0, &controls, collision);
+    }
+}
+
+/// Returns one runtime-sampled placement translation.
+fn sampled_translation(
+    runtime: &igix_world::VehicleRuntime,
+    index: usize,
+) -> igix_core::RenderPosition {
+    runtime
+        .sample_updates()
+        .into_iter()
+        .find(|update| update.placement_index == index)
+        .expect("runtime placement")
+        .transform
+        .translation
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn level6_cars_keep_terrain_contact_with_stage_collision() {
+    use igix_world::PlacementKind;
+
+    let mut level = collision_level("level6");
+    let car_index = level
+        .world
+        .geometry
+        .placements
+        .iter()
+        .position(|placement| {
+            placement.kind == PlacementKind::Car
+                && placement.raw_task_index == 1288
+                && placement.attachment_path.is_empty()
+        })
+        .expect("car placement");
+    let start = sampled_translation(&level.runtime, car_index);
+
+    step_collision_runtime(
+        &mut level.session,
+        &mut level.runtime,
+        &level.collision,
+        120,
+    );
+
+    let end = sampled_translation(&level.runtime, car_index);
+    let horizontal = (end.x - start.x).hypot(end.z - start.z);
+
+    assert!(horizontal > 2.0, "car horizontal motion {horizontal}");
+    assert!(
+        (end.y - start.y).abs() < 1.5,
+        "car left terrain: {}",
+        end.y - start.y
+    );
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn level7_car_heli_and_planes_move_with_stage_collision() {
+    use igix_world::PlacementKind;
+
+    let mut level = collision_level("level7");
+    let indices: Vec<usize> = [1036_usize, 1701, 1704]
+        .into_iter()
+        .map(|raw| {
+            level
+                .world
+                .geometry
+                .placements
+                .iter()
+                .position(|placement| {
+                    placement.raw_task_index == raw
+                        && placement.attachment_path.is_empty()
+                        && matches!(
+                            placement.kind,
+                            PlacementKind::Car | PlacementKind::Heli | PlacementKind::Plane
+                        )
+                })
+                .expect("vehicle placement")
+        })
+        .collect();
+    let starts: Vec<igix_core::RenderPosition> = indices
+        .iter()
+        .map(|&index| sampled_translation(&level.runtime, index))
+        .collect();
+
+    step_collision_runtime(
+        &mut level.session,
+        &mut level.runtime,
+        &level.collision,
+        120,
+    );
+
+    for (slot, &index) in indices.iter().enumerate() {
+        let end = sampled_translation(&level.runtime, index);
+        let start = starts[slot];
+        let horizontal = (end.x - start.x).hypot(end.z - start.z);
+
+        assert!(horizontal > 2.0, "vehicle {index} moved {horizontal}");
+    }
+}
