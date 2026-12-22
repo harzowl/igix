@@ -22,7 +22,6 @@ members = [
   "crates/igix-gameplay",
   "crates/igix-settings",
   "crates/igix-test-support",
-  "xtask",
 ]
 exclude = ["docs/repo-kit"]
 

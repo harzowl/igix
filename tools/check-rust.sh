@@ -2,4 +2,4 @@
 set -eu
 
 root=$(git rev-parse --show-toplevel)
-exec "$root/docs/repo-kit/helpers/shell/check-rust.sh" "$@"
+exec python3 "$root/docs/repo-kit/bin/keel" verify "$@"

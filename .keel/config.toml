@@ -1,0 +1,83 @@
+schema = 1
+
+[checks.rust]
+roots = ["crates"]
+
+[checks.rust.workspace]
+root = "."
+check_test_sources = true
+
+[checks.rust.workspace.package]
+package_name_prefixes = ["igix"]
+facade_package = "igix"
+facade_path = "crates/igix"
+crate_root = "crates"
+application_root = "apps"
+exempt_packages = []
+
+[checks.rust.workspace.baseline]
+expected_license = "GPL-3.0-or-later"
+license_file = "LICENSE"
+required_inherited_fields = ["version", "edition", "rust-version", "license", "repository"]
+
+[checks.rust.workspace.facade]
+packages = ["igix"]
+check_reexports = true
+require_reexports = true
+
+
+[[checks.rust.workspace.dependencies.rules]]
+source_path_prefixes = ["apps"]
+dependency_kinds = ["normal", "build"]
+target_origin = "workspace"
+target_patterns = ["igix"]
+action = "allow"
+
+[[checks.rust.workspace.dependencies.rules]]
+source_path_prefixes = ["crates"]
+dependency_kinds = ["normal", "build"]
+target_origin = "workspace"
+target_patterns = ["igix"]
+action = "forbid"
+
+[[checks.rust.workspace.dependencies.rules]]
+source_package_prefixes = ["igix-"]
+dependency_kinds = ["normal", "build"]
+target_origin = "workspace"
+target_patterns = ["igix-host"]
+action = "forbid"
+
+[[checks.rust.workspace.dependencies.rules]]
+source_package_prefixes = ["igix-formats-ilff", "igix-formats-ilsf", "igix-formats-loop", "igix-formats-mtp", "igix-formats-qvm", "igix-formats-terrain"]
+dependency_kinds = ["normal", "build"]
+target_origin = "workspace"
+target_patterns = ["igix-core"]
+action = "allow"
+
+[[checks.rust.workspace.dependencies.rules]]
+source_package_prefixes = ["igix-formats-mef"]
+dependency_kinds = ["normal", "build"]
+target_origin = "workspace"
+target_patterns = ["igix-core", "igix-formats-ilff"]
+action = "allow"
+
+[[checks.rust.workspace.dependencies.rules]]
+source_package_prefixes = ["igix-formats-"]
+dependency_kinds = ["normal", "build"]
+target_origin = "external"
+target_patterns = []
+action = "allow"
+
+[[checks.rust.workspace.dependencies.restricted_dependencies]]
+crate_patterns = ["bevy", "wgpu"]
+allowed_paths = ["crates/igix-render", "crates/igix-host"]
+
+[[checks.local_checks]]
+id = "local.configuration-reference"
+name = "Configuration reference"
+command = ["cargo", "test", "--quiet", "--package", "igix-settings", "--test", "generated_reference"]
+severity = "critical"
+features = ["rust"]
+paths = ["docs/configuration.md", "crates/igix-settings/**"]
+problem = "The generated configuration reference is stale."
+suggestion = "Update docs/configuration.md from the settings schema output and rerun the check."
