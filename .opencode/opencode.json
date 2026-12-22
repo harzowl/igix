@@ -3,6 +3,10 @@
   "skills": ["docs/repo-kit/skills"],
   "mcp": {
     "servers": {
+      "bevy-brp": {
+        "type": "local",
+        "command": ["bevy_brp_mcp"]
+      },
       "bevy-fairy": {
         "type": "local",
         "command": ["bevy-fairy", "--stdio"]

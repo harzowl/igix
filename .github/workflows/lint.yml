@@ -38,7 +38,7 @@ jobs:
     if: ${{ always() && (github.event_name != 'pull_request' || !contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) || contains(github.event.pull_request.labels.*.name, 'ci:run')) && (github.event_name != 'pull_request' || needs.changes.outputs.docs_only != 'true') }}
     permissions:
       contents: read
-    uses: harzowl/repo-kit/.github/workflows/lint.yml@04feeac38feb7b04655ec5089aa049e92a09088e
+    uses: harzowl/repo-kit/.github/workflows/lint.yml@560809f94da87ffae58fa09683ce4616329ad6c9
     with:
       lint_command: tools/check.sh
       install_cargo_deny: true
