@@ -96,6 +96,14 @@ pub struct AiAgentScript {
     /// Whether positive damage triggers an immediate scripted kill.
     #[builder(skip = false)]
     pub script_instant_death: bool,
+
+    /// Full primary and secondary authored view cones when initialized from mission data.
+    #[builder(skip = None)]
+    pub perception_views: Option<crate::systems::ai_types::AiPerceptionViews>,
+
+    /// Whether an active mission alarm state selected the alarm cone ranges.
+    #[builder(skip = false)]
+    pub alarm_active: bool,
 }
 
 impl Default for AiAgentScript {

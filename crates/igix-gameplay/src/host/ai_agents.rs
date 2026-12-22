@@ -8,6 +8,8 @@ use igix_mission::{GunRecord, HumanAiRecord, MissionData, StaticModelRecord, Tas
 use crate::coords::{MissionOriginExt, ObjectPositionExt};
 use crate::definitions::GameplayDefinitions;
 use crate::player::WorldVector;
+use crate::systems::ai::AiAgentScript;
+use crate::systems::ai_types::AiPerceptionViews;
 use crate::systems::{AiAgent, AiCombatConfig, AiMovementConfig, AiPerception};
 
 /// Builds AI agents from authored soldier placements, guns and AI config.
@@ -147,6 +149,7 @@ fn agent_from_soldier(
 
     AiAgent::new(core, local, default_perception())
         .target(target)
+        .script(script_perception_views())
         .build()
 }
 
@@ -163,15 +166,31 @@ fn default_agent(index: usize, spawn: WorldVector, spawn_yaw: f64, graph_id: i32
         WorldVector::new(spawn.x + offset, spawn.y, spawn.z + 4.0),
         default_perception(),
     )
+    .script(script_perception_views())
     .build()
 }
 
+/// Builds script state carrying the recovered default primary/secondary view cones.
+fn script_perception_views() -> AiAgentScript {
+    let mut script = AiAgentScript::default();
+
+    script.perception_views = Some(AiPerceptionViews::default());
+
+    script
+}
+
 /// Returns the default perception limits before script overrides apply.
+///
+/// Primary yaw/pitch/range come from `InitializeHumanAiState`; hearing uses
+/// the recovered 60 m HumanAIConfigItem default. Aim tolerance remains an
+/// explicit engine alignment value pending the full retail aim solver.
 fn default_perception() -> AiPerception {
+    let views = AiPerceptionViews::default();
+
     AiPerception {
-        cone_half_angle_degrees: 45.0,
-        sight_range: 30.0,
-        hearing_range: 20.0,
+        cone_half_angle_degrees: views.primary.yaw_half_angle_degrees,
+        sight_range: views.primary.normal_range,
+        hearing_range: 60.0,
         aim_tolerance_degrees: 15.0,
     }
 }

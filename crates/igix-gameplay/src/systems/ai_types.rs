@@ -2,6 +2,74 @@
 
 use crate::player::WorldVector;
 
+/// One primary or secondary AI view cone with normal and alarm ranges.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AiViewCone {
+    /// Half-angle of the vertical view cone in degrees.
+    pub pitch_half_angle_degrees: f64,
+
+    /// Half-angle of the horizontal view cone in degrees.
+    pub yaw_half_angle_degrees: f64,
+
+    /// Normal sight range in metres.
+    pub normal_range: f64,
+
+    /// Alarm-state sight range in metres.
+    pub alarm_range: f64,
+}
+
+impl Default for AiViewCone {
+    /// Returns recovered `InitializeHumanAiState` primary-cone defaults.
+    ///
+    /// Primary cone: 45 degree pitch half-angle, 50 degree yaw half-angle and
+    /// 30 m normal/alarm range from the recovered AI initialization.
+    fn default() -> Self {
+        Self {
+            pitch_half_angle_degrees: 45.0,
+            yaw_half_angle_degrees: 50.0,
+            normal_range: 30.0,
+            alarm_range: 30.0,
+        }
+    }
+}
+
+/// Recovered primary and secondary AI view cones with normal and alarm limits.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AiPerceptionViews {
+    /// Primary view cone used for normal and alarm-state detection.
+    pub primary: AiViewCone,
+
+    /// Secondary extended view cone used alongside the primary cone.
+    pub secondary: AiViewCone,
+}
+
+impl Default for AiPerceptionViews {
+    /// Returns recovered `InitializeHumanAiState` primary and secondary defaults.
+    fn default() -> Self {
+        Self {
+            primary: AiViewCone::default(),
+            secondary: AiViewCone {
+                pitch_half_angle_degrees: 45.0,
+                yaw_half_angle_degrees: 80.0,
+                normal_range: 10.0,
+                alarm_range: 10.0,
+            },
+        }
+    }
+}
+
+impl AiPerceptionViews {
+    /// Returns the widest configured sight range across normal and alarm cones.
+    #[must_use]
+    pub fn max_sight_range(&self) -> f64 {
+        self.primary
+            .normal_range
+            .max(self.primary.alarm_range)
+            .max(self.secondary.normal_range)
+            .max(self.secondary.alarm_range)
+    }
+}
+
 /// Perception limits loaded from AI type and difficulty tables.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AiPerception {

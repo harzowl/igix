@@ -86,17 +86,11 @@ fn apply_script_settings(agent: &mut AiAgent, settings: Option<AiScriptSettings>
         return;
     };
 
-    if settings.view.view_length > 0.0 {
-        agent.perception.sight_range = settings.view.view_length / 4096.0;
-    }
+    let mut views = agent.script.perception_views.unwrap_or_default();
 
-    if settings.view.view_gamma_radians > 0.0 {
-        agent.perception.cone_half_angle_degrees = settings.view.view_gamma_radians.to_degrees();
-    }
-
-    if settings.view.view_alpha_radians > 0.0 {
-        agent.perception.aim_tolerance_degrees = settings.view.view_alpha_radians.to_degrees();
-    }
+    apply_primary_view_settings(&mut agent.perception, &mut views, &settings);
+    apply_secondary_view_settings(&mut views, &settings);
+    agent.script.perception_views = Some(views);
 
     agent.script.script_invulnerability = settings.core.invulnerability;
     agent.script.script_instant_death = settings.core.instant_death;
@@ -104,6 +98,67 @@ fn apply_script_settings(agent: &mut AiAgent, settings: Option<AiScriptSettings>
 
     if agent.state == AiAgentState::Dead && agent.vitals.death_animation_id >= 0 {
         agent.core.animation.clip_id = agent.vitals.death_animation_id;
+    }
+}
+
+/// Applies loaded primary and alarm view settings to one agent.
+fn apply_primary_view_settings(
+    perception: &mut crate::systems::ai_types::AiPerception,
+    views: &mut crate::systems::ai_types::AiPerceptionViews,
+    settings: &AiScriptSettings,
+) {
+    if settings.view.view_length > 0.0 {
+        let range = settings.view.view_length / 4096.0;
+
+        views.primary.normal_range = range;
+        perception.sight_range = range;
+    }
+
+    if settings.view.view_gamma_radians > 0.0 {
+        let yaw = settings.view.view_gamma_radians.to_degrees();
+
+        views.primary.yaw_half_angle_degrees = yaw;
+        perception.cone_half_angle_degrees = yaw;
+    }
+
+    if settings.view.view_alpha_radians > 0.0 {
+        let pitch = settings.view.view_alpha_radians.to_degrees();
+
+        views.primary.pitch_half_angle_degrees = pitch;
+
+        // Retains the legacy aim field update until the retail aim solver is
+        // recovered; the authored alpha value is the vertical view limit.
+        perception.aim_tolerance_degrees = pitch;
+    }
+
+    if settings.alarm.alarm_view_length > 0.0 {
+        views.primary.alarm_range = settings.alarm.alarm_view_length / 4096.0;
+    }
+}
+
+/// Applies loaded secondary normal, alarm and angle settings to one agent.
+fn apply_secondary_view_settings(
+    views: &mut crate::systems::ai_types::AiPerceptionViews,
+    settings: &AiScriptSettings,
+) {
+    let secondary = &settings.secondary_view;
+
+    if secondary.secondary_view_length > 0.0 {
+        views.secondary.normal_range = secondary.secondary_view_length / 4096.0;
+    }
+
+    if secondary.secondary_alarm_view_length > 0.0 {
+        views.secondary.alarm_range = secondary.secondary_alarm_view_length / 4096.0;
+    }
+
+    if secondary.secondary_view_alpha_radians > 0.0 {
+        views.secondary.pitch_half_angle_degrees =
+            secondary.secondary_view_alpha_radians.to_degrees();
+    }
+
+    if secondary.secondary_view_gamma_radians > 0.0 {
+        views.secondary.yaw_half_angle_degrees =
+            secondary.secondary_view_gamma_radians.to_degrees();
     }
 }
 

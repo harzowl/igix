@@ -3,7 +3,9 @@
 use crate::player::WorldVector;
 
 use super::ai_combat::AiCombatState;
-use super::ai_types::{AiAgentState, AiEvent, AiPerception, PerceptionCandidate};
+use super::ai_types::{
+    AiAgentState, AiEvent, AiPerception, AiPerceptionViews, AiViewCone, PerceptionCandidate,
+};
 
 mod types;
 
@@ -93,6 +95,7 @@ impl AiAgent {
         self.script.script_invulnerability = 0;
         self.script.script_instant_death = false;
         self.vitals.death_animation_id = -1;
+        self.script.alarm_active = false;
     }
 
     /// Stores one script-supplied movement destination.
@@ -213,7 +216,8 @@ impl AiAgent {
 
         let yaw = self.core.yaw_degrees.to_radians();
         let forward = WorldVector::horizontal(yaw.sin(), yaw.cos());
-        let cone = self.perception.cone_half_angle_degrees.to_radians().cos();
+        let legacy_cone = self.perception.cone_half_angle_degrees.to_radians().cos();
+        let alarm = self.script.alarm_active || self.target.target_id.is_some();
         let mut selected = None;
         let mut selected_position = None;
         let mut best = f64::INFINITY;
@@ -226,20 +230,25 @@ impl AiAgent {
 
             let offset = candidate.position.minus(self.position);
             let distance = offset.length();
-
-            if distance > self.perception.sight_range {
-                continue;
-            }
-
-            let alignment = if distance <= f64::EPSILON {
-                1.0
+            let visible = if let Some(views) = self.script.perception_views {
+                candidate_visible_in_views(views, forward, offset, distance, alarm)
             } else {
-                let unit = offset.normalized();
+                if distance > self.perception.sight_range {
+                    false
+                } else {
+                    let alignment = if distance <= f64::EPSILON {
+                        1.0
+                    } else {
+                        let unit = offset.normalized();
 
-                unit.x * forward.x + unit.y * forward.y + unit.z * forward.z
+                        unit.x * forward.x + unit.y * forward.y + unit.z * forward.z
+                    };
+
+                    alignment >= legacy_cone
+                }
             };
 
-            if alignment >= cone && distance < best {
+            if visible && distance < best {
                 best = distance;
                 selected = Some(candidate.id);
                 selected_position = Some(candidate.position);
@@ -296,6 +305,16 @@ impl AiAgent {
         selected
     }
 
+    /// Returns the widest configured sight range used for pre-filtering candidates.
+    #[must_use]
+    pub fn max_sight_range(&self) -> f64 {
+        self.script
+            .perception_views
+            .map_or(self.perception.sight_range, |views| {
+                views.max_sight_range().max(self.perception.sight_range)
+            })
+    }
+
     /// Reports whether a candidate lies within the firing aim cone.
     fn aligned(&self, target: i32, candidates: &[&PerceptionCandidate], yaw: f64) -> bool {
         let forward = WorldVector::horizontal(yaw.sin(), yaw.cos());
@@ -340,8 +359,12 @@ impl AiAgent {
                 self.target.target_id = Some(*attacker_id);
                 self.state = AiAgentState::Engage;
             }
-            AiEvent::Alarm { active } if *active => {
-                self.state = AiAgentState::Alert;
+            AiEvent::Alarm { active } => {
+                self.script.alarm_active = *active;
+
+                if *active {
+                    self.state = AiAgentState::Alert;
+                }
             }
             AiEvent::Patrol { nodes } => {
                 self.patrol.patrol_nodes = nodes.clone();
@@ -352,7 +375,6 @@ impl AiAgent {
                 }
             }
             AiEvent::Dead => self.enter_dead(),
-            _ => {}
         }
     }
 
@@ -377,4 +399,60 @@ impl AiAgent {
 
         false
     }
+}
+
+/// Returns whether a candidate offset lies inside the primary or secondary cone.
+fn candidate_visible_in_views(
+    views: AiPerceptionViews,
+    forward: WorldVector,
+    offset: WorldVector,
+    distance: f64,
+    alarm: bool,
+) -> bool {
+    view_cone_contains(views.primary, forward, offset, distance, alarm)
+        || view_cone_contains(views.secondary, forward, offset, distance, alarm)
+}
+
+/// Tests one candidate against a single authored primary or secondary view cone.
+fn view_cone_contains(
+    view: AiViewCone,
+    forward: WorldVector,
+    offset: WorldVector,
+    distance: f64,
+    alarm: bool,
+) -> bool {
+    let range = if alarm {
+        view.alarm_range
+    } else {
+        view.normal_range
+    };
+
+    if distance > range {
+        return false;
+    }
+
+    if distance <= f64::EPSILON {
+        return true;
+    }
+
+    let horizontal = offset.horizontal_length();
+    let elevation = offset.y.atan2(horizontal).abs().to_degrees();
+
+    if elevation > view.pitch_half_angle_degrees {
+        return false;
+    }
+
+    if horizontal <= f64::EPSILON {
+        return true;
+    }
+
+    let offset_yaw = offset.x.atan2(offset.z);
+    let forward_yaw = forward.x.atan2(forward.z);
+    let mut delta = (offset_yaw - forward_yaw).abs().to_degrees();
+
+    if delta > 180.0 {
+        delta = 360.0 - delta;
+    }
+
+    delta <= view.yaw_half_angle_degrees
 }
