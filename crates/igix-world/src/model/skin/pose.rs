@@ -41,13 +41,34 @@ impl AnimationSet {
     pub(super) fn evaluate_default_poses(&self, clip_id: i32) -> Vec<BonePose> {
         self.evaluate_bone_poses(clip_id, 0.0)
     }
+
+    /// Evaluates the hierarchy with the clip root translation applied to the root bone.
+    ///
+    /// The HumanView first-person rig uses this standalone presentation path.
+    pub(super) fn evaluate_bone_poses_with_root_motion(
+        &self,
+        clip_id: i32,
+        time_seconds: f32,
+    ) -> Vec<BonePose> {
+        let rotations = sample_clip_rotations(self, clip_id, time_seconds);
+        let root = self.clip(clip_id).map_or(RawVector::ZERO, |clip| {
+            clip.sample_root_translation(time_seconds)
+        });
+
+        evaluate_with_rotations(self, &rotations, root)
+    }
+
+    /// Evaluates the hierarchy at time zero with the clip root translation applied.
+    pub(super) fn evaluate_default_poses_with_root_motion(&self, clip_id: i32) -> Vec<BonePose> {
+        self.evaluate_bone_poses_with_root_motion(clip_id, 0.0)
+    }
 }
 
 /// Samples bone rotations into hierarchical raw bone poses.
 fn evaluate_pose_hierarchy(set: &AnimationSet, clip_id: i32, time_seconds: f32) -> Vec<BonePose> {
     let rotations = sample_clip_rotations(set, clip_id, time_seconds);
 
-    evaluate_with_rotations(set, &rotations)
+    evaluate_with_rotations(set, &rotations, RawVector::ZERO)
 }
 
 /// Samples local rotation quaternions for every bone in one clip.
@@ -190,13 +211,17 @@ fn normalize_quaternion(quaternion: SceneRotation) -> SceneRotation {
     }
 }
 
-/// Evaluates hierarchical bone poses from sampled local rotations.
-fn evaluate_with_rotations(set: &AnimationSet, rotations: &[SceneRotation]) -> Vec<BonePose> {
+/// Evaluates hierarchical bone poses from sampled local rotations and root offset.
+fn evaluate_with_rotations(
+    set: &AnimationSet,
+    rotations: &[SceneRotation],
+    root_translation: RawVector,
+) -> Vec<BonePose> {
     let mut poses: Vec<BonePose> = Vec::with_capacity(set.parents.len());
 
     for (bone, &parent) in set.parents.iter().enumerate() {
         let (parent_rotation, parent_position) = if parent < 0 {
-            (BoneRotation::identity(), RawVector::ZERO)
+            (BoneRotation::identity(), root_translation)
         } else {
             let parent_pose = poses[parent as usize];
 

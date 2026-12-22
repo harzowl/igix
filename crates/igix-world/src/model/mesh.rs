@@ -30,6 +30,9 @@ pub(crate) struct ModelSkinContext<'a> {
 
     /// Parsed skeleton animation sets cached by skeleton identifier.
     pub animation_sets: &'a mut HashMap<i32, Arc<AnimationSet>>,
+
+    /// Whether initial format-1 posing applies the clip root translation.
+    pub preserve_root_motion: bool,
 }
 
 /// Parsed mesh plus retained raw format-1 skin data for runtime animation.
@@ -155,8 +158,13 @@ fn parse_mesh_vertices(
     })?;
     let animation_set =
         super::skin::load_animation_set(store, skin.animation_sets, rig.skeleton_id)?;
-    let posed =
-        PosedSkinnedVertex::pose_model(model, &animation_set, rig.stand_animation, model_name)?;
+    let posed = PosedSkinnedVertex::pose_model(
+        model,
+        &animation_set,
+        rig.stand_animation,
+        model_name,
+        skin.preserve_root_motion,
+    )?;
 
     Ok(posed
         .iter()

@@ -46,6 +46,18 @@ impl AnimationSet {
 
         poses.get(bone_index).map(bone_pose_transform)
     }
+
+    /// Evaluates one skeleton bone with the clip root translation applied.
+    pub(crate) fn pose_bone_transform_with_root_motion(
+        &self,
+        clip_id: i32,
+        time_seconds: f32,
+        bone_index: usize,
+    ) -> Option<BonePoseTransform> {
+        let poses = self.evaluate_bone_poses_with_root_motion(clip_id, time_seconds);
+
+        poses.get(bone_index).map(bone_pose_transform)
+    }
 }
 
 /// Converts one raw-space evaluated bone pose into engine-space coordinates.
@@ -246,8 +258,15 @@ impl ModelSkin {
         &self,
         set: &AnimationSet,
         clip_id: i32,
+        preserve_root_motion: bool,
     ) -> Vec<PosedSkinnedVertex> {
-        self.pose_from_poses(&set.evaluate_default_poses(clip_id))
+        let poses = if preserve_root_motion {
+            set.evaluate_default_poses_with_root_motion(clip_id)
+        } else {
+            set.evaluate_default_poses(clip_id)
+        };
+
+        self.pose_from_poses(&poses)
     }
 
     /// Converts evaluated bone poses into model-local base vertices.
@@ -391,12 +410,13 @@ impl PosedSkinnedVertex {
         set: &AnimationSet,
         stand_animation: i32,
         input: &str,
+        preserve_root_motion: bool,
     ) -> Result<Vec<Self>, WorldError> {
         let skin = ModelSkin::from_model(model, input)?;
         let clip_id = set
             .resolved_clip_id(stand_animation)
             .unwrap_or(stand_animation);
 
-        Ok(skin.pose_initial_sections(set, clip_id))
+        Ok(skin.pose_initial_sections(set, clip_id, preserve_root_motion))
     }
 }
