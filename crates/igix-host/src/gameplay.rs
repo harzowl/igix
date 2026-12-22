@@ -375,12 +375,18 @@ fn apply_dynamic_task_poses(gameplay: &mut ViewerGameplay, poses: Option<&Dynami
     };
 
     for pose in poses.poses() {
-        gameplay.session.set_task_position_by_raw_index(
+        gameplay.session.set_task_pose_by_raw_index(
             pose.raw_task_index,
             WorldVector::new(
                 f64::from(pose.position.x),
                 f64::from(pose.position.y),
                 f64::from(pose.position.z),
+            ),
+            igix_gameplay::flow::TaskRotation::from_components(
+                pose.rotation.x,
+                pose.rotation.y,
+                pose.rotation.z,
+                pose.rotation.w,
             ),
         );
     }

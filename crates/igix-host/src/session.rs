@@ -101,6 +101,7 @@ impl ViewerSession {
         let gameplay = gameplay
             .map(|mut session| {
                 session.set_audio_settings(audio)?;
+                seed_initial_task_rotations(&mut session, world);
                 session.settle_spawn(&collision);
 
                 Ok(ViewerGameplay::new(
@@ -417,5 +418,22 @@ mod collision_tests {
         assert_eq!(triangles[0].first.x, 10.0);
         assert_eq!(triangles[0].second.x, 11.0);
         assert_eq!(triangles[0].material, 5);
+    }
+}
+
+/// Seeds initial mission task rotations from loaded static placement poses.
+fn seed_initial_task_rotations(session: &mut GameplaySession, world: &WorldScene) {
+    for placement in &world.geometry.placements {
+        if !placement.attachment_path.is_empty() {
+            continue;
+        }
+
+        let rotation = placement.transform.rotation;
+        session.seed_task_rotation_by_raw_index(
+            placement.raw_task_index,
+            igix_gameplay::flow::TaskRotation::from_components(
+                rotation.x, rotation.y, rotation.z, rotation.w,
+            ),
+        );
     }
 }
