@@ -127,6 +127,7 @@ impl GameplayDefinitions {
             .max(0.0)
             * 0.5;
 
+        resolved.mass = f64::from(physics.spec.primary_tuning.max(0.0));
         resolved.radius = f64::from(radius);
         resolved.max_bounces = physics.spec.penultimate_tuning.max(1.0).round() as u32;
         resolved.sleep_speed = f64::from(physics.spec.final_tuning.max(0.0));
@@ -307,6 +308,17 @@ mod tests {
     use crate::player::WorldVector;
 
     use super::GameplaySession;
+
+    #[test]
+    #[ignore = "requires IGIX_CORPUS_DIR"]
+    fn retail_grenade_physics_consumes_primary_tuning_mass() {
+        let root = DataRoot::open(corpus_root()).expect("load corpus root");
+        let definitions =
+            crate::definitions::GameplayDefinitions::load(&root).expect("load definitions");
+        let physics = definitions.grenade_physics().expect("grenade physics");
+
+        assert!((physics.mass - 0.3).abs() < 1.0e-6);
+    }
 
     #[test]
     #[ignore = "requires IGIX_CORPUS_DIR"]

@@ -27,6 +27,12 @@ const MIN_HIT_DISTANCE: f64 = 1.0e-5;
 /// Resolved grenade collision parameters from loaded physics definitions.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GrenadePhysics {
+    /// Authored rigid-body mass from the physics primary tuning value.
+    ///
+    /// The recovered engine uses this for box inertia; the point-mass
+    /// ballistic integration is translation-only and mass-independent.
+    pub mass: f64,
+
     /// Gravitational acceleration in metres per second squared.
     pub gravity: f64,
 
@@ -50,6 +56,7 @@ impl Default for GrenadePhysics {
     /// Builds provisional engine collision parameters when scripts omit a profile.
     fn default() -> Self {
         Self {
+            mass: 0.0,
             gravity: DEFAULT_GRAVITY,
             restitution: DEFAULT_RESTITUTION,
             friction: DEFAULT_FRICTION,
