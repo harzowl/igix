@@ -4,7 +4,8 @@ use super::init::{field_expression, field_int};
 use super::state::ObjectBehavior;
 use crate::error::{GameplayError, GameplayErrorKind};
 use crate::flow::runtime::MissionFlowRuntime;
-use crate::flow::types::AnimTaskDrive;
+use crate::flow::state::ticks_from_seconds;
+use crate::flow::types::{AnimTaskDispatch, AnimTaskDrive};
 use crate::mission::GameplayTaskRecord;
 use crate::value::DataValue;
 use igix_mission::TaskType;
@@ -46,8 +47,8 @@ pub(in crate::flow) struct AnimTaskState {
     /// Remaining tick delay before advancing to the next keyframe.
     keyframe_delay: f32,
 
-    /// Fractional 30 Hz ticks accumulated from real frame deltas.
-    pending_ticks: f64,
+    /// Ordered dispatches emitted during the latest frame advance.
+    frame_dispatches: Vec<AnimTaskDispatch>,
 
     /// Linked target task family used by reset dispatch mutations.
     target_task_type: Option<TaskType>,
@@ -80,7 +81,7 @@ impl AnimTaskState {
             parameters: vec![0.0; ANIM_PARAMETER_SLOTS],
             keyframe_time: 0.0,
             keyframe_delay: 0.0,
-            pending_ticks: 0.0,
+            frame_dispatches: Vec::new(),
             target_task_type: None,
             processed_dispatches: 0,
             last_dispatch_count: 0,
@@ -103,7 +104,7 @@ impl AnimTaskState {
         self.parameters.fill(0.0);
         self.keyframe_time = 0.0;
         self.keyframe_delay = 0.0;
-        self.pending_ticks = 0.0;
+        self.frame_dispatches.clear();
         self.processed_dispatches = 0;
         self.last_dispatch_count = 0;
         self.was_running = false;
@@ -178,28 +179,24 @@ impl AnimTaskState {
     }
 
     /// Marks the stream inactive so the next running phase aligns to global ticks.
-    fn stop(&mut self) {
+    pub(in crate::flow) fn stop(&mut self) {
         self.was_running = false;
     }
 
-    /// Advances the stream by real elapsed time while the task runs.
-    fn advance(&mut self, delta_seconds: f64, start_time_seconds: f64) -> u64 {
-        if !self.was_running {
-            let phase = (start_time_seconds * 30.0).rem_euclid(1.0);
+    /// Clears dispatches recorded during the previous frame advance.
+    pub(in crate::flow) fn clear_frame_dispatches(&mut self) {
+        self.frame_dispatches.clear();
+    }
 
-            self.pending_ticks = phase;
-            self.was_running = true;
-        }
+    /// Stops a stream gated by a disabled ancestor conditional container.
+    pub(in crate::flow) fn gate_disabled(&mut self) {
+        self.frame_dispatches.clear();
+        self.stop();
+    }
 
-        if !delta_seconds.is_finite() || delta_seconds <= 0.0 {
-            return 0;
-        }
-
-        self.pending_ticks += delta_seconds * 30.0;
-
-        let ticks = (self.pending_ticks + 1.0e-6).floor().max(0.0) as u64;
-
-        self.pending_ticks = (self.pending_ticks - ticks as f64).max(0.0);
+    /// Advances the stream over the global 30 Hz ticks crossed this frame.
+    fn advance(&mut self, ticks: u64) -> u64 {
+        self.was_running = true;
 
         for _ in 0..ticks {
             self.advance_keyframe();
@@ -212,6 +209,10 @@ impl AnimTaskState {
 
             self.processed_dispatches = self.processed_dispatches.saturating_add(1);
             self.last_dispatch_count = dispatch_count;
+            self.frame_dispatches.push(AnimTaskDispatch {
+                dispatch_count,
+                parameters: self.parameters.clone(),
+            });
         }
 
         ticks
@@ -321,33 +322,40 @@ impl MissionFlowRuntime {
             .expressions
             .iter()
             .any(|expression| expression.name == "Run");
-        let running = if has_run {
+        let condition = if has_run {
             self.expression_truthy(index, "Run").unwrap_or(false)
         } else {
             self.task_flag(index, "isRun")
         };
+        let running = self.task_container_enabled(index) && condition;
 
         let start_time = self.execution.time_seconds - delta_seconds;
+        let start_tick = ticks_from_seconds(start_time);
+        let current_tick = ticks_from_seconds(self.execution.time_seconds);
+        let frame_ticks = current_tick.saturating_sub(start_tick);
+        let ticks = match &mut self.execution.tasks[index].object.behavior {
+            ObjectBehavior::AnimTask { state } => {
+                state.clear_frame_dispatches();
 
-        if running {
-            let ticks = match &mut self.execution.tasks[index].object.behavior {
-                ObjectBehavior::AnimTask { state } => state.advance(delta_seconds, start_time),
-                _ => 0,
-            };
+                if running {
+                    state.advance(frame_ticks)
+                } else {
+                    state.gate_disabled();
 
-            if ticks > 0 {
-                let value = self.execution.tasks[index]
-                    .task_state
-                    .integers
-                    .entry("nTick".to_owned())
-                    .or_insert(0);
-
-                *value += ticks as i64;
+                    0
+                }
             }
-        } else if let ObjectBehavior::AnimTask { state } =
-            &mut self.execution.tasks[index].object.behavior
-        {
-            state.stop();
+            _ => 0,
+        };
+
+        if ticks > 0 {
+            let value = self.execution.tasks[index]
+                .task_state
+                .integers
+                .entry("nTick".to_owned())
+                .or_insert(0);
+
+            *value += ticks as i64;
         }
 
         self.execution.tasks[index].set_flag("isRun", running);
@@ -406,6 +414,7 @@ impl MissionFlowRuntime {
                     tick: task.task_state.integers.get("nTick").copied().unwrap_or(0),
                     dispatch_count: state.last_dispatch_count(),
                     parameters: state.parameter_snapshot(),
+                    dispatches: state.frame_dispatches.clone(),
                 })
             })
             .collect()

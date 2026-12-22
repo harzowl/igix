@@ -118,15 +118,7 @@ impl ConditionalSoundState {
 impl MissionFlowRuntime {
     /// Evaluates one `ConditionalSound` condition latch and playback transition.
     pub(in crate::flow) fn step_conditional_sound(&mut self, index: usize) {
-        let parent_enabled = self.execution.tasks[index]
-            .runtime_state
-            .container_ancestors
-            .iter()
-            .all(|parent| {
-                self.execution.tasks.get(*parent).is_some_and(|task| {
-                    task.task_state.flags.get("isRun").copied().unwrap_or(false)
-                })
-            });
+        let parent_enabled = self.task_container_enabled(index);
         let condition =
             parent_enabled && self.expression_truthy(index, "Condition").unwrap_or(false);
         let previous = self.task_flag(index, "isRun");

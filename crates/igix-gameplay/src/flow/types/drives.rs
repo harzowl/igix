@@ -2,6 +2,16 @@
 
 use crate::player::WorldVector;
 
+/// One 30 Hz target-handler dispatch emitted while an `AnimTask` advances.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AnimTaskDispatch {
+    /// Dispatch count supplied to the target handler for this tick.
+    pub dispatch_count: u64,
+
+    /// 32-slot parameter block copied at this tick.
+    pub parameters: Vec<f32>,
+}
+
 /// Current `AnimTask` parameter stream snapshot for a linked target task.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AnimTaskDrive {
@@ -25,6 +35,9 @@ pub struct AnimTaskDrive {
 
     /// Current 32-slot parameter block indexed by `AnimData` parameter code.
     pub parameters: Vec<f32>,
+
+    /// Ordered dispatches emitted during the latest frame advance.
+    pub dispatches: Vec<AnimTaskDispatch>,
 }
 
 /// Shared loaded sound identity and playback latch state for conditional sounds.
