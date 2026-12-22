@@ -1,0 +1,28 @@
+schema = 1
+keel_version = "0.1.0"
+tool_path = "docs/repo-kit"
+features = ["base", "nix", "opencode", "python", "rust", "shell"]
+[[files]]
+path = ".githooks/pre-commit"
+feature = "base"
+sha256 = "e0d3e0fe7eb64c2b2e87f84c606b9fd6d3e83541e9727e15e77a622d1ebe1724"
+
+[[files]]
+path = ".githooks/pre-push"
+feature = "base"
+sha256 = "b154611a8472ce17c74bce726754b2a01c751905e25bd3713f72cc3ca9c83aec"
+
+[[files]]
+path = ".github/workflows/keel.yml"
+feature = "base"
+sha256 = "bc9bb88923c314bba70187c9a4df0f25b5b21aab1b1d7c07885dae739261a751"
+
+[[files]]
+path = ".keel/generated/nix/features.nix"
+feature = "nix"
+sha256 = "6f88e2b9e7ebae70a46779e847468865a35e186c09abc9d5df02e6cf7d488936"
+
+[[files]]
+path = "ruff.toml"
+feature = "python"
+sha256 = "8ec03d9f52a0b74fe69be331ff9c9f5dd1021fd407a31dc8610ad1fb321be563"
