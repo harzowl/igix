@@ -226,7 +226,8 @@ impl GameplaySession {
         let mission = self
             .state
             .dynamic_state
-            .mission_sounds
+            .mission_context
+            .sounds
             .as_ref()
             .map_or_else(Vec::new, |catalog| {
                 catalog.playback_specs(&drive.playback.sound_name)
@@ -248,7 +249,8 @@ impl GameplaySession {
         let mission = self
             .state
             .dynamic_state
-            .mission_sounds
+            .mission_context
+            .sounds
             .as_ref()
             .map_or_else(Vec::new, |catalog| catalog.playback_specs(sound_name));
 
@@ -272,7 +274,8 @@ impl GameplaySession {
             let mission = self
                 .state
                 .dynamic_state
-                .mission_sounds
+                .mission_context
+                .sounds
                 .as_ref()
                 .map_or_else(Vec::new, |catalog| catalog.playback_specs(trimmed));
 
@@ -515,6 +518,6 @@ impl GameplaySession {
     /// Returns the current relative mission path.
     #[must_use]
     pub fn mission_path(&self) -> &str {
-        &self.state.dynamic_state.mission_rel
+        &self.state.dynamic_state.mission_context.rel
     }
 }

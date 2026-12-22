@@ -213,15 +213,18 @@ fn collision_level(level: &str) -> CollisionLevel {
         .build()
         .expect("world scene");
     let collision = crate::session::world_collision(&world).expect("stage collision");
+    let hazards = crate::session::fence_hazards(&world).expect("fence hazards");
     let runtime = world.presentation.dynamics.vehicle_runtime();
     let spawn = igix_gameplay::player::WorldVector::new(1.0, 0.0, 2.0);
-    let session = igix_gameplay::GameplaySession::builder()
+    let mut session = igix_gameplay::GameplaySession::builder()
         .root(&root)
         .mission_path(&mission)
         .spawn_yaw(45.0)
         .spawn_position(spawn)
         .build()
         .expect("gameplay session");
+
+    session.set_fence_hazards(hazards);
 
     CollisionLevel {
         world,

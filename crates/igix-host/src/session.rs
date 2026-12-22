@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use igix_core::{DiagnosticStage, MissionPath, RenderPosition};
 use igix_gameplay::player::{
-    CollisionTriangle, CollisionWorld, SurfaceHit, TerrainCollisionSource, WorldVector,
+    CollisionTriangle, CollisionWorld, FenceHazard, SurfaceHit, TerrainCollisionSource, WorldVector,
 };
 use igix_gameplay::{GameplayAudioSettings, GameplaySession};
 use igix_render::{RenderSceneData, StaticRenderPlugin};
@@ -88,6 +88,7 @@ impl ViewerSession {
         );
 
         let collision = world_collision(world)?;
+        let fence_hazards = fence_hazards(world)?;
         let vehicles = world.presentation.dynamics.vehicle_runtime();
         let look_sensitivity_degrees = f64::from(settings.controls.mouse_sensitivity).to_degrees();
         let audio = GameplayAudioSettings {
@@ -100,6 +101,7 @@ impl ViewerSession {
         };
         let gameplay = gameplay
             .map(|mut session| {
+                session.set_fence_hazards(fence_hazards);
                 session.set_audio_settings(audio)?;
                 seed_initial_task_rotations(&mut session, world);
                 session.settle_spawn(&collision);
@@ -218,6 +220,110 @@ pub(crate) fn world_collision(world: &WorldScene) -> Result<CollisionWorld, Host
     collision.set_terrain(Arc::new(StageTerrainCollision { collider }));
 
     Ok(collision)
+}
+
+/// Resolves placed `Fence` tasks with authored MVTX anchors into shock volumes.
+///
+/// `OnFenceLevelEventB` reads the first two model bones for the fence length
+/// endpoints and checks the player against a 0.6 m thick, 3 m tall slab
+/// aligned with the fence model axes. Fences whose model lacks both anchors
+/// yield no volume; gameplay fails closed if an active fence has no volume.
+pub(crate) fn fence_hazards(world: &WorldScene) -> Result<Vec<FenceHazard>, HostError> {
+    let mut hazards = Vec::new();
+
+    for placement in world
+        .geometry
+        .placements
+        .iter()
+        .filter(|placement| placement.kind == igix_world::PlacementKind::Fence)
+    {
+        if let Some(hazard) = fence_hazard(world, placement)? {
+            hazards.push(hazard);
+        }
+    }
+
+    Ok(hazards)
+}
+
+/// Resolves one placed fence model into its recovered shock volume.
+fn fence_hazard(
+    world: &WorldScene,
+    placement: &igix_world::ModelPlacement,
+) -> Result<Option<FenceHazard>, HostError> {
+    let Some(anchors) = fence_anchor_extents(world, placement)? else {
+        return Ok(None);
+    };
+
+    let rotation = placement.transform.rotation;
+    let length = rotation.rotate_direction(SceneDirection::horizontal(1.0, 0.0));
+    let lateral = rotation.rotate_direction(SceneDirection {
+        x: 0.0,
+        y: 0.0,
+        z: -1.0,
+    });
+    let up = rotation.rotate_direction(SceneDirection::up());
+    let origin = placement.transform.translation;
+
+    Ok(Some(FenceHazard {
+        raw_task_index: placement.raw_task_index,
+        origin: WorldVector::new(
+            f64::from(origin.x),
+            f64::from(origin.y),
+            f64::from(origin.z),
+        ),
+        length_min_metres: anchors.first_x.min(anchors.second_x),
+        length_max_metres: anchors.first_x.max(anchors.second_x),
+        length_axis: WorldVector::new(
+            f64::from(length.x),
+            f64::from(length.y),
+            f64::from(length.z),
+        ),
+        lateral_axis: WorldVector::new(
+            f64::from(lateral.x),
+            f64::from(lateral.y),
+            f64::from(lateral.z),
+        ),
+        up_axis: WorldVector::new(f64::from(up.x), f64::from(up.y), f64::from(up.z)),
+    }))
+}
+
+/// Reads the two model-local MVTX fence endpoint X positions in metres.
+fn fence_anchor_extents(
+    world: &WorldScene,
+    placement: &igix_world::ModelPlacement,
+) -> Result<Option<FenceAnchorExtents>, HostError> {
+    let mesh = world
+        .geometry
+        .models
+        .get(placement.mesh_index)
+        .ok_or_else(|| {
+            HostError::new(
+                DiagnosticStage::Scene,
+                "fence geometry",
+                format!(
+                    "fence placement {} references missing model mesh {}",
+                    placement.raw_task_index, placement.mesh_index
+                ),
+            )
+        })?;
+    let (Some(first), Some(second)) = (mesh.magic_vertices.first(), mesh.magic_vertices.get(1))
+    else {
+        return Ok(None);
+    };
+
+    Ok(Some(FenceAnchorExtents {
+        first_x: f64::from(first.x),
+        second_x: f64::from(second.x),
+    }))
+}
+
+/// Model-local X positions of the two MVTX fence endpoint anchors.
+struct FenceAnchorExtents {
+    /// First anchor X position in metres.
+    first_x: f64,
+
+    /// Second anchor X position in metres.
+    second_x: f64,
 }
 
 /// Appends transformed model collision triangles for every placement.

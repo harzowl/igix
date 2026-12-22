@@ -7,6 +7,7 @@ mod ai_events;
 mod ai_tasks;
 mod areas;
 mod combat;
+mod fences;
 mod missions;
 mod objects;
 mod pickups;
@@ -68,10 +69,10 @@ use session_parts::GuardSpawn;
 pub use session_parts::{
     GameplaySessionAiScriptFields, GameplaySessionCameraFields, GameplaySessionDefinitionFields,
     GameplaySessionDynamicState, GameplaySessionEffectFields, GameplaySessionFlowFields,
-    GameplaySessionMissionFields, GameplaySessionMountFields, GameplaySessionNavigationFields,
-    GameplaySessionPlayerFields, GameplaySessionProfileFields, GameplaySessionRuntimeFields,
-    GameplaySessionRuntimeTrackers, GameplaySessionSoundState, GameplaySessionSpawnFields,
-    GameplaySessionState,
+    GameplaySessionMissionContext, GameplaySessionMissionFields, GameplaySessionMountFields,
+    GameplaySessionNavigationFields, GameplaySessionPlayerFields, GameplaySessionProfileFields,
+    GameplaySessionRuntimeFields, GameplaySessionRuntimeTrackers, GameplaySessionSoundState,
+    GameplaySessionSpawnFields, GameplaySessionState,
 };
 
 /// Integrated mission gameplay session driven by recovered data scripts.
@@ -208,14 +209,17 @@ impl GameplaySession {
                     ai_templates,
                     guard_spawns: BTreeMap::new(),
                     spawn_yaw,
-                    mission_rel: mission_path.as_str().to_owned(),
-                    difficulty,
+                    mission_context: GameplaySessionMissionContext {
+                        rel: mission_path.as_str().to_owned(),
+                        difficulty,
+                        sounds: mission_sounds,
+                    },
                     player_grenades: Vec::new(),
                     player_mines: Vec::new(),
                     player_missiles: Vec::new(),
                     pickups,
                     runtime_trackers: GameplaySessionRuntimeTrackers::default(),
-                    mission_sounds,
+                    fence_hazards: Vec::new(),
                 },
                 sound_state: GameplaySessionSoundState {
                     pending_sound_requests: Vec::new(),
@@ -281,6 +285,14 @@ impl GameplaySession {
         self.session_flow.flow.hud()
     }
 
+    /// Installs loaded fence shock volumes resolved from mission models.
+    ///
+    /// Callers must provide one geometry per mission `Fence` record that can
+    /// become active; the host builds them from placed model `MVTX` anchors.
+    pub fn set_fence_hazards(&mut self, hazards: Vec<crate::player::FenceHazard>) {
+        self.state.dynamic_state.fence_hazards = hazards;
+    }
+
     /// Returns the loaded localized message catalog.
     #[must_use]
     pub fn message_catalog(&self) -> &MessageCatalog {
@@ -344,7 +356,7 @@ impl GameplaySession {
         if agent_index >= self.state.dynamic_state.ai.len() {
             return Err(GameplayError::without_offset(
                 GameplayErrorKind::InvalidValue,
-                &self.state.dynamic_state.mission_rel,
+                &self.state.dynamic_state.mission_context.rel,
                 format!("AI agent index {agent_index} is out of range"),
             ));
         }
@@ -413,7 +425,7 @@ impl GameplaySession {
             self.session_spawn.spawn_position,
             self.state.dynamic_state.spawn_yaw,
             &self.session_definitions.definitions,
-            &self.state.dynamic_state.difficulty,
+            &self.state.dynamic_state.mission_context.difficulty,
         );
         self.state.dynamic_state.ai_templates = self.state.dynamic_state.ai.clone();
         self.state.dynamic_state.guard_spawns.clear();

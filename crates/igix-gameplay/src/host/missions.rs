@@ -50,7 +50,7 @@ impl GameplaySession {
         else {
             return Err(GameplayError::without_offset(
                 crate::GameplayErrorKind::UnknownDefinition,
-                &self.state.dynamic_state.mission_rel,
+                &self.state.dynamic_state.mission_context.rel,
                 format!("manifest next mission id {next_mission_id} not found"),
             ));
         };
@@ -84,7 +84,7 @@ impl GameplaySession {
             spawn_position,
             spawn_yaw,
             &self.session_definitions.definitions,
-            &self.state.dynamic_state.difficulty,
+            &self.state.dynamic_state.mission_context.difficulty,
         )?;
 
         self.session_mission.mission = mission;
@@ -108,8 +108,8 @@ impl GameplaySession {
         self.session_spawn.spawn_position = spawn_position;
         self.state.dynamic_state.spawn_yaw = spawn_yaw;
         self.session_camera.last_camera = setup.last_camera;
-        self.state.dynamic_state.mission_rel = next_rel;
-        self.state.dynamic_state.mission_sounds = mission_sounds;
+        self.state.dynamic_state.mission_context.rel = next_rel;
+        self.state.dynamic_state.mission_context.sounds = mission_sounds;
         self.session_runtime.sound_bank.rebind(
             &self
                 .session_mission
