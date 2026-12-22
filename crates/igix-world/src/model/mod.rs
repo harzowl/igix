@@ -27,7 +27,7 @@ pub(crate) use catalog::MtpCatalog;
 pub(crate) use grounding::{ground_character_placements, spawn_support_height};
 pub(crate) use load::{ModelLoad, ModelTables};
 pub(crate) use viewmodel::load_view_model;
-pub(crate) use weapons::weapon_hand_bone;
+pub(crate) use weapons::weapon_bone;
 
 /// Resolves a model while tolerating absent mappings or archive entries.
 pub(crate) fn resolve_optional_model(

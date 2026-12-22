@@ -1,4 +1,4 @@
-//! Enemy hand-weapon model loading and hand-bone selection.
+//! Enemy carried-weapon model loading and attachment-bone selection.
 
 use std::collections::HashMap;
 
@@ -11,8 +11,20 @@ use crate::error::WorldError;
 /// Synthetic attachment path marker distinguishing carried weapons from `ATTA` parts.
 pub(crate) const WEAPON_ATTACHMENT_MARKER: usize = usize::MAX;
 
-/// Resolves the terminal right-side arm bone used to hold a weapon.
-pub(crate) fn weapon_hand_bone(set: &super::AnimationSet) -> Option<usize> {
+/// Resolves the terminal bone of the loaded model's unskinned auxiliary chain.
+///
+/// Humanoid skeletons carry an auxiliary prop branch that binds no skin
+/// vertices; its terminal bone is the third-person weapon pose attached by
+/// the retail render event. Require a unique match so ambiguous skeletons fail
+/// closed rather than attaching to an arbitrary limb bone.
+pub(crate) fn weapon_bone(set: &super::AnimationSet, skin: &super::ModelSkin) -> Option<usize> {
+    let skinned = skin.skinned_bone_mask(set.parents.len());
+
+    weapon_bone_from_skinned(set, &skinned)
+}
+
+/// Resolves the auxiliary weapon chain terminal from a per-bone skin mask.
+fn weapon_bone_from_skinned(set: &super::AnimationSet, skinned: &[bool]) -> Option<usize> {
     let mut has_child = vec![false; set.parents.len()];
 
     for &parent in &set.parents {
@@ -23,33 +35,18 @@ pub(crate) fn weapon_hand_bone(set: &super::AnimationSet) -> Option<usize> {
         }
     }
 
-    let mut positions = Vec::with_capacity(set.parents.len());
-    let mut best: Option<(usize, f32)> = None;
-
-    for (bone, &parent) in set.parents.iter().enumerate() {
-        let local = set.rest_translations.get(bone).copied().unwrap_or_default();
-        let base = if parent < 0 {
-            super::RawVector::default()
-        } else {
-            positions.get(parent as usize).copied().unwrap_or_default()
-        };
-        let position = super::RawVector {
-            x: base.x + local.x,
-            y: base.y + local.y,
-            z: base.z + local.z,
-        };
-
-        positions.push(position);
-
-        if !has_child[bone]
-            && position.x > 0.0
-            && best.is_none_or(|(_, best_x)| position.x > best_x)
-        {
-            best = Some((bone, position.x));
+    let mut candidates = (0..set.parents.len()).filter(|&bone| {
+        if skinned.get(bone).copied().unwrap_or(true) || has_child[bone] {
+            return false;
         }
-    }
 
-    best.map(|(bone, _)| bone)
+        let parent = set.parents[bone];
+
+        parent >= 0 && !skinned.get(parent as usize).copied().unwrap_or(true)
+    });
+    let bone = candidates.next()?;
+
+    candidates.next().is_none().then_some(bone)
 }
 
 /// Loads weapon meshes named by authored `Gun` tasks and places them at enemy hands.
@@ -145,15 +142,16 @@ fn append_weapon_placement(
     let Some(set) = tables.animation_sets.get(&rig.skeleton_id) else {
         return Ok(());
     };
-    let clip_id = if stand_animation >= 0 && set.clip(stand_animation).is_some() {
-        stand_animation
-    } else {
-        set.resolved_clip_id(rig.stand_animation).unwrap_or(0)
-    };
-    let Some(bone_index) = weapon_hand_bone(set) else {
+    let Some(skin) = tables
+        .load
+        .skins
+        .get(parent.mesh_index)
+        .and_then(Option::as_ref)
+    else {
         return Ok(());
     };
-    let Some(bone) = set.pose_bone_transform(clip_id, 0.0, bone_index) else {
+    let clip_id = resolved_weapon_clip(set, stand_animation, rig.stand_animation);
+    let Some(bone) = weapon_pose_bone(set, skin, clip_id) else {
         return Ok(());
     };
     let Some(mesh_index) = resolve_optional_model(tables, model_name, catalog, store)? else {
@@ -170,6 +168,30 @@ fn append_weapon_placement(
     tables.load.placements.push(placement);
 
     Ok(())
+}
+
+/// Selects the authored stand clip or falls back to the skeleton's idle clip.
+fn resolved_weapon_clip(
+    set: &super::AnimationSet,
+    stand_animation: i32,
+    fallback_animation: i32,
+) -> i32 {
+    if stand_animation >= 0 && set.clip(stand_animation).is_some() {
+        stand_animation
+    } else {
+        set.resolved_clip_id(fallback_animation).unwrap_or(0)
+    }
+}
+
+/// Evaluates the derived carried-weapon bone for one clip at time zero.
+fn weapon_pose_bone(
+    set: &super::AnimationSet,
+    skin: &super::ModelSkin,
+    clip_id: i32,
+) -> Option<super::BonePoseTransform> {
+    let bone_index = weapon_bone(set, skin)?;
+
+    set.pose_bone_transform(clip_id, 0.0, bone_index)
 }
 
 /// Builds one carried weapon placement from its parent pose and resolved mesh.
@@ -216,54 +238,54 @@ fn parent_placement(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashMap;
-
-    use super::weapon_hand_bone;
+    use super::weapon_bone_from_skinned;
     use crate::model::{AnimationSet, RawVector};
 
-    /// Builds a symmetric two-arm skeleton with a right arm extending along +X.
-    fn arm_skeleton() -> AnimationSet {
+    /// Builds a humanoid skeleton with one unskinned auxiliary chain 20-21-22.
+    fn humanoid_skeleton() -> AnimationSet {
+        let mut parents = vec![0; 33];
+
+        parents[0] = -1;
+        parents[1] = 0;
+        parents[20] = 1;
+        parents[21] = 20;
+        parents[22] = 21;
+
         AnimationSet {
-            skeleton_id: 1,
-            parents: vec![-1, 0, 0, 2, 1, 4],
-            rest_translations: vec![
-                RawVector {
-                    x: 0.0,
-                    y: 0.0,
-                    z: 0.0,
-                },
-                RawVector {
-                    x: -1.0,
-                    y: 0.0,
-                    z: 0.0,
-                },
-                RawVector {
-                    x: 1.0,
-                    y: 0.0,
-                    z: 0.0,
-                },
-                RawVector {
-                    x: 2.0,
-                    y: 0.0,
-                    z: 0.0,
-                },
-                RawVector {
-                    x: -2.0,
-                    y: 0.0,
-                    z: 0.0,
-                },
-                RawVector {
-                    x: 2.0,
-                    y: 0.0,
-                    z: 0.0,
-                },
-            ],
-            clips: HashMap::new(),
+            skeleton_id: 0,
+            parents,
+            rest_translations: vec![RawVector::default(); 33],
+            clips: std::collections::HashMap::new(),
         }
     }
 
+    /// Marks every bone skinned except the auxiliary chain 20-21-22.
+    fn humanoid_skin_mask() -> Vec<bool> {
+        let mut skinned = vec![true; 33];
+
+        skinned[20] = false;
+        skinned[21] = false;
+        skinned[22] = false;
+
+        skinned
+    }
+
     #[test]
-    fn weapon_hand_bone_uses_positive_x_terminal_arm_bone() {
-        assert_eq!(weapon_hand_bone(&arm_skeleton()), Some(3));
+    fn weapon_bone_uses_terminal_unskinned_auxiliary_chain() {
+        let skeleton = humanoid_skeleton();
+        let skinned = humanoid_skin_mask();
+
+        assert_eq!(weapon_bone_from_skinned(&skeleton, &skinned), Some(22));
+    }
+
+    #[test]
+    fn weapon_bone_rejects_ambiguous_unskinned_chains() {
+        let mut skeleton = humanoid_skeleton();
+        let mut skinned = humanoid_skin_mask();
+
+        skeleton.parents[23] = 20;
+        skinned[23] = false;
+
+        assert_eq!(weapon_bone_from_skinned(&skeleton, &skinned), None);
     }
 }

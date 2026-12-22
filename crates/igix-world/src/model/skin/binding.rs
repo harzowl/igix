@@ -243,6 +243,25 @@ impl ModelSkin {
         })
     }
 
+    /// Returns one flag per skeleton bone reporting whether skin vertices bind it.
+    pub(crate) fn skinned_bone_mask(&self, bone_count: usize) -> Vec<bool> {
+        let mut mask = vec![false; bone_count];
+
+        for vertex in &self.base {
+            if let Some(flag) = mask.get_mut(usize::from(vertex.bone_index)) {
+                *flag = true;
+            }
+        }
+
+        for influence in &self.influences {
+            if let Some(flag) = mask.get_mut(usize::from(influence.bone_index)) {
+                *flag = true;
+            }
+        }
+
+        mask
+    }
+
     /// Poses every base vertex for one clip and time into model-local engine space.
     pub(crate) fn pose_base_vertices(
         &self,
