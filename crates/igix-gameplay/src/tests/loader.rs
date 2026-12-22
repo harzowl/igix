@@ -5,8 +5,8 @@ use crate::definitions::GameplayDefinitions;
 use crate::player::{CollisionWorld, PlayerInput, WorldVector};
 use crate::tests::fixtures::{
     FixtureArg, ScriptCall, ammo_args, build_script, float, graph_args, int, manifest_args,
-    material_game_args, nested, player_general_args, symbol, task_new_args, text,
-    weapon_config_fields, weapon_seed_args, write_root,
+    material_game_args, nested, player_general_args, sound_definition_args, symbol, task_new_args,
+    text, weapon_config_fields, weapon_seed_args, write_root,
 };
 
 fn flat_call(name: &'static str, args: Vec<FixtureArg>) -> ScriptCall {
@@ -70,21 +70,7 @@ fn sound_fixture_script() -> Vec<u8> {
     build_script(&[
         flat_call(
             "DefineSound",
-            vec![
-                text("sound_a"),
-                text("SOUND_A"),
-                float(0.0),
-                float(0.0),
-                float(0.0),
-                float(1.0),
-                float(0.0),
-                float(30.0),
-                int(-1),
-                int(-1),
-                int(-1),
-                float(-1.0),
-                symbol("FALSE"),
-            ],
+            sound_definition_args("sound_a", "SOUND_A", false),
         ),
         flat_call("DefineGraph", graph_args()),
     ])

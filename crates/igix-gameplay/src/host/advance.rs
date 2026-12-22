@@ -38,7 +38,7 @@ impl GameplaySession {
         } else {
             &disabled_input
         };
-        let player = tracing::trace_span!("player_step").in_scope(|| {
+        let mut player = tracing::trace_span!("player_step").in_scope(|| {
             self.session_player.player.step_delta(
                 active_input,
                 &self.session_definitions.definitions.player.general,
@@ -61,6 +61,7 @@ impl GameplaySession {
                 self.advance_player_weapon(active_input, world)
             }
         })?;
+        player.camera = self.session_camera.last_camera;
         tracing::trace_span!("player_grenades")
             .in_scope(|| self.advance_player_grenades(delta, world))?;
         tracing::trace_span!("player_devices")
