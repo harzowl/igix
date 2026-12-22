@@ -63,9 +63,17 @@ fn retail_scamera_detects_observer_inside_cone() {
 
 fn assert_object_models(session: &GameplaySession, mission: &igix_mission::MissionData) {
     let models = session.object_models();
+    let static_variants = mission
+        .model_state
+        .static_models
+        .iter()
+        .filter(|record| !record.variant_models.is_empty())
+        .count();
     let expected = mission.static_state.switches.len()
         + mission.static_state.terminals.len()
-        + mission.effect_state.explode_objects.len();
+        + mission.effect_state.explode_objects.len()
+        + mission.effect_state.security_cameras.len()
+        + static_variants;
 
     assert_eq!(models.len(), expected);
     assert!(
