@@ -20,7 +20,7 @@ sha256 = "fc4ad5d4de8676ad3475cbcb0fbcd5ad7ce6e3473da35ec8497fa2952915b41b"
 [[files]]
 path = ".github/workflows/keel.yml"
 feature = "base"
-sha256 = "fc6ff75eb89ed64e3ff405bc9b273b095f8c85a20d75c23a5e8c2d2e13105821"
+sha256 = "9d289250411ac50f42002681de54be76aa15941f96660b8a875f6c081d1374b3"
 
 [[files]]
 path = ".keel/generated/nix/features.nix"
