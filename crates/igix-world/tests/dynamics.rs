@@ -60,6 +60,7 @@ fn step_runtime(session: &mut GameplaySession, runtime: &mut VehicleRuntime, tic
             .expect("gameplay step");
 
         let controls = runtime_controls(session);
+        runtime.sync_car_ai_gates(session);
         runtime.step(1.0 / 30.0, &controls, &collision);
     }
 }
@@ -166,6 +167,18 @@ fn model_forward(rotation: SceneRotation) -> (f32, f32) {
     (direction.x, direction.z)
 }
 
+/// Finds one root placement matching a raw mission task index.
+fn root_placement_index(scene: &WorldScene, raw_task_index: usize) -> usize {
+    scene
+        .geometry
+        .placements
+        .iter()
+        .position(|placement| {
+            placement.raw_task_index == raw_task_index && placement.attachment_path.is_empty()
+        })
+        .expect("root placement")
+}
+
 /// Returns one runtime-sampled placement transform by index.
 fn runtime_transform(runtime: &VehicleRuntime, index: usize) -> SceneTransform {
     runtime
@@ -194,6 +207,7 @@ fn advance_heli_moved_ticks(
 
         let controls = runtime_controls(session);
 
+        runtime.sync_car_ai_gates(session);
         runtime.step(1.0 / 30.0, &controls, collision);
         end = runtime_transform(runtime, heli_index);
 
@@ -382,19 +396,9 @@ fn level6_car_ai_routes_resolve_graph_drive_commands() {
 fn level1_cutscene_motion_advances_at_frame_cadence() {
     let (scene, mut session, mut runtime) = runtime_level("location0/level1");
     let collision = CollisionWorld::default();
-    let placement_for = |raw_task_index: usize| {
-        scene
-            .geometry
-            .placements
-            .iter()
-            .position(|placement| {
-                placement.raw_task_index == raw_task_index && placement.attachment_path.is_empty()
-            })
-            .expect("cutscene placement")
-    };
-    let heli = placement_for(829);
-    let helicopter_character = placement_for(828);
-    let train_character = placement_for(879);
+    let heli = root_placement_index(&scene, 829);
+    let helicopter_character = root_placement_index(&scene, 828);
+    let train_character = root_placement_index(&scene, 879);
     let start = runtime.sample_updates();
 
     for _ in 0..1200 {
@@ -425,6 +429,113 @@ fn level1_cutscene_motion_advances_at_frame_cadence() {
             "{name} should move at frame cadence: {distance}"
         );
     }
+}
+
+/// Samples one interpolated root placement at the runtime render phase.
+fn interpolated_position(runtime: &VehicleRuntime, placement_index: usize) -> RenderPosition {
+    let updates = runtime.sample_updates_interpolated(runtime.interpolation_alpha());
+
+    update_for(&updates, placement_index).transform.translation
+}
+
+/// Advances one frame at `delta` and checks the shared interpolation clock phase.
+fn step_cutscene_frame(
+    session: &mut GameplaySession,
+    runtime: &mut VehicleRuntime,
+    collision: &CollisionWorld,
+    delta: f64,
+    frame: usize,
+) {
+    session
+        .advance(delta, &PlayerInput::default(), &[], collision)
+        .expect("gameplay frame");
+
+    let controls = runtime_controls(session);
+
+    runtime.sync_car_ai_gates(session);
+    runtime.step(delta, &controls, collision);
+
+    let elapsed = (frame + 1) as f64 * delta;
+    let ticks = ((elapsed * 30.0) + 1.0e-6).floor();
+    let expected_alpha = (elapsed * 30.0 - ticks).clamp(0.0, 1.0) as f32;
+
+    assert!(
+        (runtime.interpolation_alpha() - expected_alpha).abs() < 1.0e-4,
+        "interpolation clock drifted at frame {frame}"
+    );
+}
+
+/// Returns the largest adjacent-frame step ratio after the helicopter gets moving.
+fn smooth_heli_jump_ratio(
+    session: &mut GameplaySession,
+    runtime: &mut VehicleRuntime,
+    heli: usize,
+    gated_train: usize,
+    gated_start: RenderPosition,
+) -> f64 {
+    let collision = CollisionWorld::default();
+    let delta = 1.0 / 144.0;
+    let mut previous: Option<RenderPosition> = None;
+    let mut previous_step = 0.0_f64;
+    let mut max_jump_ratio = 0.0_f64;
+    let mut moved = false;
+
+    for frame in 0..288 {
+        step_cutscene_frame(session, runtime, &collision, delta, frame);
+
+        let heli_position = interpolated_position(runtime, heli);
+        let train_position = interpolated_position(runtime, gated_train);
+
+        assert_eq!(
+            train_position, gated_start,
+            "container-gated train moved early"
+        );
+
+        if let Some(last) = previous {
+            let step = ((heli_position.x - last.x).powi(2)
+                + (heli_position.y - last.y).powi(2)
+                + (heli_position.z - last.z).powi(2))
+            .sqrt() as f64;
+
+            if step > 1.0e-5 {
+                moved = true;
+            }
+
+            if previous_step > 0.004 {
+                max_jump_ratio = max_jump_ratio.max(step / previous_step);
+            }
+
+            previous_step = step;
+        }
+
+        previous = Some(heli_position);
+    }
+
+    assert!(moved, "helicopter should move during the opening cutscene");
+
+    max_jump_ratio
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn level1_cutscene_gates_disabled_train_and_interpolates_heli_smoothly() {
+    let (scene, mut session, mut runtime) = runtime_level("location0/level1");
+    let heli = root_placement_index(&scene, 829);
+    let gated_train = root_placement_index(&scene, 814);
+    let gated_start = runtime
+        .sample_updates()
+        .into_iter()
+        .find(|update| update.placement_index == gated_train)
+        .expect("train update")
+        .transform
+        .translation;
+    let max_jump_ratio =
+        smooth_heli_jump_ratio(&mut session, &mut runtime, heli, gated_train, gated_start);
+
+    assert!(
+        max_jump_ratio < 2.0,
+        "helicopter interpolation jumped by {max_jump_ratio}"
+    );
 }
 
 #[test]

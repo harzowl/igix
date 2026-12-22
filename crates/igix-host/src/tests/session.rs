@@ -253,6 +253,7 @@ fn step_collision_runtime(
             .filter_map(igix_world::VehicleControlInput::from_anim_task_drive)
             .collect();
 
+        runtime.sync_car_ai_gates(session);
         runtime.step(1.0 / 30.0, &controls, collision);
     }
 }
@@ -273,7 +274,7 @@ fn sampled_translation(
 
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
-fn level6_cars_keep_terrain_contact_with_stage_collision() {
+fn level6_apc_waits_for_alarm_container_gate() {
     use igix_world::PlacementKind;
 
     let mut level = collision_level("level6");
@@ -300,38 +301,74 @@ fn level6_cars_keep_terrain_contact_with_stage_collision() {
     let end = sampled_translation(&level.runtime, car_index);
     let horizontal = (end.x - start.x).hypot(end.z - start.z);
 
-    assert!(horizontal > 2.0, "car horizontal motion {horizontal}");
     assert!(
-        (end.y - start.y).abs() < 1.5,
-        "car left terrain: {}",
-        end.y - start.y
+        horizontal < 0.01,
+        "container-gated APC moved early: {horizontal}"
     );
+    assert!(
+        (end.y - start.y).abs() < 0.01,
+        "container-gated APC drifted"
+    );
+}
+
+/// Finds one root vehicle placement matching a raw mission task index.
+fn root_vehicle_index(level: &CollisionLevel, raw_task_index: usize) -> usize {
+    use igix_world::PlacementKind;
+
+    let placements = &level.world.geometry.placements;
+
+    placements
+        .iter()
+        .enumerate()
+        .find_map(|(index, placement)| {
+            let matches_vehicle = matches!(
+                placement.kind,
+                PlacementKind::Car | PlacementKind::Heli | PlacementKind::Plane
+            );
+
+            (placement.raw_task_index == raw_task_index
+                && placement.attachment_path.is_empty()
+                && matches_vehicle)
+                .then_some(index)
+        })
+        .expect("vehicle placement")
+}
+
+/// Asserts authored movement and container gating for one level7 vehicle.
+fn assert_level7_vehicle_motion(
+    runtime: &igix_world::VehicleRuntime,
+    slot: usize,
+    index: usize,
+    start: igix_core::RenderPosition,
+) {
+    let end = sampled_translation(runtime, index);
+    let horizontal = (end.x - start.x).hypot(end.z - start.z);
+
+    if slot == 2 {
+        assert!(
+            horizontal < 0.01,
+            "container-gated plane {index} moved early {horizontal}"
+        );
+    } else {
+        assert!(horizontal > 2.0, "vehicle {index} moved {horizontal}");
+    }
+
+    if slot == 0 {
+        assert!(
+            (end.y - start.y).abs() < 1.5,
+            "car left terrain: {}",
+            end.y - start.y
+        );
+    }
 }
 
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn level7_car_heli_and_planes_move_with_stage_collision() {
-    use igix_world::PlacementKind;
-
     let mut level = collision_level("level7");
     let indices: Vec<usize> = [1036_usize, 1701, 1704]
         .into_iter()
-        .map(|raw| {
-            level
-                .world
-                .geometry
-                .placements
-                .iter()
-                .position(|placement| {
-                    placement.raw_task_index == raw
-                        && placement.attachment_path.is_empty()
-                        && matches!(
-                            placement.kind,
-                            PlacementKind::Car | PlacementKind::Heli | PlacementKind::Plane
-                        )
-                })
-                .expect("vehicle placement")
-        })
+        .map(|raw| root_vehicle_index(&level, raw))
         .collect();
     let starts: Vec<igix_core::RenderPosition> = indices
         .iter()
@@ -346,10 +383,6 @@ fn level7_car_heli_and_planes_move_with_stage_collision() {
     );
 
     for (slot, &index) in indices.iter().enumerate() {
-        let end = sampled_translation(&level.runtime, index);
-        let start = starts[slot];
-        let horizontal = (end.x - start.x).hypot(end.z - start.z);
-
-        assert!(horizontal > 2.0, "vehicle {index} moved {horizontal}");
+        assert_level7_vehicle_motion(&level.runtime, slot, index, starts[slot]);
     }
 }

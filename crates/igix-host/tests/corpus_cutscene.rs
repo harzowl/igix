@@ -110,20 +110,15 @@ fn sample_vehicle_audio(
 
 /// Returns AnimTask controls projected into vehicle runtime inputs.
 fn vehicle_controls(session: &GameplaySession) -> Vec<VehicleControlInput> {
-    session
-        .anim_task_drives()
-        .into_iter()
-        .filter_map(|drive| {
-            drive
-                .target_raw_task_index
-                .map(|raw_task_index| VehicleControlInput {
-                    raw_task_index,
-                    running: drive.running,
-                    dispatch_count: drive.dispatch_count,
-                    parameters: drive.parameters,
-                })
-        })
-        .collect()
+    let mut controls = Vec::new();
+
+    for drive in session.anim_task_drives() {
+        if let Some(input) = VehicleControlInput::from_anim_task_drive(&drive) {
+            controls.push(input);
+        }
+    }
+
+    controls
 }
 
 /// Records placement indices whose transforms moved from their initial positions.
@@ -181,6 +176,7 @@ fn trace_level1_cutscene(
             .expect("step");
 
         let controls = vehicle_controls(&session);
+        runtime.sync_car_ai_gates(&session);
         runtime.step(1.0 / 30.0, &controls, &collision);
 
         if tick % 15 == 0 || tick == 449 {
