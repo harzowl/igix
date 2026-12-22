@@ -84,6 +84,9 @@ fn empty_active_weapon(session: &mut GameplaySession) {
         }
 
         fire_once(session);
+        session
+            .step(&PlayerInput::default(), &[], &CollisionWorld::default())
+            .expect("release trigger");
     }
 
     panic!("weapon did not empty");

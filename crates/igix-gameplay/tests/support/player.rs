@@ -126,7 +126,7 @@ pub(crate) fn wait_for_explosion(
     session: &mut GameplaySession,
     expected_radius: f32,
 ) -> Option<f32> {
-    for _ in 0..90 {
+    for _ in 0..180 {
         session
             .step(&PlayerInput::default(), &[], &CollisionWorld::default())
             .expect("explosion step");

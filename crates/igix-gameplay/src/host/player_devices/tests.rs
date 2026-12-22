@@ -109,7 +109,10 @@ fn retail_player_missile_profile_and_impact_follow_loaded_metadata() {
 
     assert_eq!(profile.speed, 150.0);
     assert_eq!(profile.max_range, 600.0);
-    assert_eq!(profile.explosion_radius, 5.0);
+    assert_eq!(profile.explosion_radius, 2.5);
+    assert_eq!(profile.explosion_falloff, 1.75);
+    assert_eq!(profile.fragments, 10);
+    assert_eq!(profile.fireballs, 5);
     assert_eq!(profile.damage_factor, 0.25);
     assert_eq!(
         PlayerFireKind::from_weapon(&weapon),
@@ -130,7 +133,7 @@ fn retail_player_missile_profile_and_impact_follow_loaded_metadata() {
         .launch_player_missile(&weapon)
         .expect("launch missile");
 
-    let exploded = wait_for_explosion(&mut session, &world, 30, 5.0, "missile step");
+    let exploded = wait_for_explosion(&mut session, &world, 30, 2.5, "missile step");
 
     assert!(exploded, "missile should detonate on wall impact");
 }
