@@ -297,7 +297,10 @@ pub enum PlayerMotionEventKind {
     },
 
     /// Ground contact after falling or jumping.
-    Landing,
+    Landing {
+        /// Authored `player_fall_1..3` sound tier when impact exceeds damage threshold.
+        fall_sound_tier: Option<u8>,
+    },
 }
 
 /// One material-aware player movement sound event.
