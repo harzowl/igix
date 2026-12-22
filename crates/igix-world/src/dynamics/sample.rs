@@ -184,11 +184,7 @@ impl SceneDynamics {
             .and_then(Option::as_ref)
             .and_then(|skin| {
                 set.map(|set| {
-                    skin.pose_sections_and_normals_anchored(
-                        set,
-                        clip_id,
-                        sample.time + character.phase,
-                    )
+                    skin.pose_sections_and_normals(set, clip_id, sample.time + character.phase)
                 })
             })
             .unwrap_or_default();

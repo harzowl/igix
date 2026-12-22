@@ -87,7 +87,7 @@ fn weapon_transform(
         .and_then(|override_state| override_state.clip_id)
         .filter(|clip_id| set.clip(*clip_id).is_some())
         .unwrap_or(behavior.clip_id);
-    let bone = set.pose_bone_transform_anchored(clip_id, time + behavior.phase, *bone_index)?;
+    let bone = set.pose_bone_transform(clip_id, time + behavior.phase, *bone_index)?;
 
     Some(parent_transform.compose(bone.position, bone.rotation))
 }
