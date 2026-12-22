@@ -4,6 +4,7 @@ use crate::coords::WorldVectorExt;
 use crate::error::{GameplayError, GameplayErrorKind};
 use crate::player::WorldVector;
 
+use super::cutscene_pose::TaskRotation;
 use super::runtime::MissionFlowRuntime;
 use super::state::TaskKind;
 use super::types::{CutsceneCameraPose, CutsceneFilterMode, MissionFlowTransition};
@@ -205,6 +206,8 @@ impl MissionFlowRuntime {
                         self.execution.tasks[index].runtime_state.seconds,
                         &self.subsystems.task_positions,
                         &self.subsystems.task_initial_positions,
+                        &self.subsystems.task_rotations,
+                        &self.subsystems.task_initial_rotations,
                         self.origin_engine,
                         self.subsystems.camera_filter_mode,
                     )
@@ -241,6 +244,25 @@ impl MissionFlowRuntime {
         let raw = position.local_to_raw(self.origin_engine);
 
         self.subsystems.task_positions.insert(task_id, raw);
+    }
+
+    /// Updates one level task's current rotation from an engine quaternion.
+    pub fn set_task_rotation(&mut self, task_id: i32, rotation: TaskRotation) {
+        self.subsystems.task_rotations.insert(task_id, rotation);
+    }
+
+    /// Updates one level task's current position and rotation.
+    pub fn set_task_pose(&mut self, task_id: i32, position: WorldVector, rotation: TaskRotation) {
+        self.set_task_position(task_id, position);
+        self.set_task_rotation(task_id, rotation);
+    }
+
+    /// Stores one level task's initial rotation for cutscene link composition.
+    pub fn seed_task_rotation(&mut self, task_id: i32, rotation: TaskRotation) {
+        self.subsystems
+            .task_initial_rotations
+            .insert(task_id, rotation);
+        self.subsystems.task_rotations.insert(task_id, rotation);
     }
 
     /// Reports whether a scripted cutscene is actively playing.

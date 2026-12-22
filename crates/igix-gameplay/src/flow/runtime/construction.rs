@@ -35,6 +35,8 @@ impl MissionFlowRuntime {
                 area_vehicles: Vec::new(),
                 task_positions: HashMap::new(),
                 task_initial_positions: HashMap::new(),
+                task_rotations: HashMap::new(),
+                task_initial_rotations: HashMap::new(),
                 container_members: Vec::new(),
                 cutscene_active: false,
                 cutscene_pose: None,
