@@ -1,36 +1,36 @@
 preset = "rust-workspace"
 submodule_path = "docs/repo-kit"
-synced_ref = "68c126cd4ecfd8f36f90ae3024139b7539d6d89e"
+synced_ref = "04feeac38feb7b04655ec5089aa049e92a09088e"
 languages = ["rust"]
-managed = [
-  "tools/check.sh",
-  "tools/format.sh",
-  "tools/check-rust.sh",
+managed = []
+repo_owned = [
+  ".cargo/config.toml",
+  ".githooks/commit-msg",
   ".githooks/pre-commit",
   ".githooks/pre-push",
-  ".githooks/commit-msg",
+  ".github/ISSUE_TEMPLATE/bug.yml",
+  ".github/ISSUE_TEMPLATE/config.yml",
+  ".github/ISSUE_TEMPLATE/enhancement.yml",
+  ".github/PULL_REQUEST_TEMPLATE.md",
+  ".github/labels.toml",
   ".github/workflows/format.yml",
   ".github/workflows/labels.yml",
   ".github/workflows/lint.yml",
   ".github/workflows/pr-title.yml",
   ".github/workflows/repo-kit-outdated.yml",
   ".github/workflows/tests.yml",
-  ".github/labels.toml",
-  ".github/ISSUE_TEMPLATE/bug.yml",
-  ".github/ISSUE_TEMPLATE/config.yml",
-  ".github/ISSUE_TEMPLATE/enhancement.yml",
-  ".github/PULL_REQUEST_TEMPLATE.md",
-  "hygiene.toml",
-  "taplo.toml",
-  "rust-toolchain.toml",
-  ".cargo/config.toml",
+  ".opencode/opencode.json",
   ".prettierrc.json",
-]
-repo_owned = [
-  "flake.nix",
   "deny.toml",
+  "flake.nix",
+  "hygiene.toml",
+  "rust-toolchain.toml",
+  "taplo.toml",
+  "tools/check-rust.sh",
+  "tools/check.sh",
+  "tools/format.sh",
+  "typos.toml",
   "xtask/Cargo.toml",
   "xtask/src/main.rs",
-  "typos.toml",
 ]
 local_hooks = [".repo-kit/checks.d"]
