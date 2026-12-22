@@ -459,6 +459,42 @@ pub enum TaskType {
     /// SPAS-12 weapon attachment child task.
     #[task(name = "GunSPAS12", family = Other)]
     GunCombatShotgun,
+
+    /// Binocular equipment task.
+    #[task(family = Other)]
+    Binocular,
+
+    /// Vehicle AI route task family.
+    #[task(family = Vehicle)]
+    CarAI,
+
+    /// Mission object container task.
+    #[task(family = Object)]
+    Container,
+
+    /// Terrain cube modifier task.
+    #[task(family = Terrain)]
+    CubeModifier,
+
+    /// Dynamic object task.
+    #[task(family = Object)]
+    Dynamic,
+
+    /// Recorded player input playback task.
+    #[task(family = Player)]
+    HumanPlayerInput,
+
+    /// Model LOD settings task.
+    #[task(name = "LODSettings", family = Environment)]
+    LodSettings,
+
+    /// Renderer mipmap control task.
+    #[task(family = Environment)]
+    MipMapControl,
+
+    /// Static object task.
+    #[task(family = Object)]
+    Static,
 }
 
 /// Returns every recognized task type in declaration order.
