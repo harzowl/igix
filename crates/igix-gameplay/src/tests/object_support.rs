@@ -3,8 +3,12 @@
 use igix_task::Scalar;
 
 use crate::flow::MissionFlowRuntime;
-use crate::mission::{GameplayTaskRecord, MissionGameplayData};
+use crate::mission::{GameplayField, GameplayTaskRecord, MissionGameplayData};
 use crate::tests::fixtures::{manifest_args, recorded};
+use crate::tests::gameplay_fields::{
+    gameplay_explosion_fields, gameplay_expression as expression, gameplay_float as float_field,
+    gameplay_text as text_field,
+};
 
 /// Builds the synthetic empty mission data shared by runtime tests.
 pub(crate) fn mission_data() -> igix_mission::MissionData {
@@ -35,4 +39,47 @@ pub(crate) fn try_runtime_from(
         .data(&data)
         .projected(&projected)
         .build()
+}
+
+/// Reads one required boolean runtime symbol from an object test runtime.
+pub(crate) fn bool_symbol(runtime: &MissionFlowRuntime, name: &str) -> bool {
+    match runtime.symbol(name) {
+        Some(Scalar::Bool { value }) => value,
+        other => panic!("{name}: expected bool, found {other:?}"),
+    }
+}
+
+/// Sets one external boolean expression symbol on a test runtime.
+pub(crate) fn set_bool_symbol(runtime: &mut MissionFlowRuntime, name: &str, value: bool) {
+    runtime.set_symbol(name, Scalar::Bool { value });
+}
+
+/// Builds terminal fields with the shared explodable group and authored hack time.
+pub(crate) fn terminal_fields(hack_seconds: f32) -> Vec<GameplayField> {
+    let mut fields = vec![
+        expression("On Expression", "external.terminal_on"),
+        expression("Explosion expression", "external.boom"),
+    ];
+
+    fields.extend(gameplay_explosion_fields(0.0));
+    fields.extend([
+        text_field("Model", ""),
+        text_field("Destroyed model", ""),
+        float_field("Hack Time (s)", hack_seconds),
+    ]);
+
+    fields
+}
+
+/// Builds generic TBA fields with the shared explodable group and activate time.
+pub(crate) fn generic_tba_fields(activate_seconds: f32) -> Vec<GameplayField> {
+    let mut fields = vec![
+        expression("On Expression", "external.tba_on"),
+        expression("Explosion expression", "external.boom"),
+    ];
+
+    fields.extend(gameplay_explosion_fields(0.0));
+    fields.push(float_field("Activate Time (s)", activate_seconds));
+
+    fields
 }

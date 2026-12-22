@@ -53,18 +53,33 @@ fn assert_camera_requires_viewcone_length(data: &igix_mission::MissionData) {
 }
 
 #[test]
-fn object_tasks_fail_closed_on_missing_required_fields() {
+fn door_fields_fail_closed_when_missing() {
     let data = igix_mission::MissionData::extract(&[recorded("DefineMission", &manifest_args())])
         .expect("mission data");
+    let missing_slider = MissionGameplayData {
+        tasks: vec![record(2, "Door", Vec::new())],
+    };
+    let error = flow_for(&data, missing_slider).expect_err("missing door position slider");
+    assert_eq!(error.kind(), crate::GameplayErrorKind::InvalidValue);
+    assert!(
+        error.reason().contains("Position slider"),
+        "{}",
+        error.reason()
+    );
 
     let door = MissionGameplayData {
-        tasks: vec![record(2, "Door", Vec::new())],
+        tasks: vec![record(2, "Door", vec![float_field("Position slider", 0.0)])],
     };
     let mut door_runtime = flow_for(&data, door).expect("door runtime creation");
     let error = door_runtime.step().expect_err("missing door open time");
     assert_eq!(error.kind(), crate::GameplayErrorKind::InvalidValue);
     assert!(error.reason().contains("Open time"), "{}", error.reason());
+}
 
+#[test]
+fn object_tasks_fail_closed_on_missing_required_fields() {
+    let data = igix_mission::MissionData::extract(&[recorded("DefineMission", &manifest_args())])
+        .expect("mission data");
     let elevator = MissionGameplayData {
         tasks: vec![record(
             20,
@@ -74,7 +89,6 @@ fn object_tasks_fail_closed_on_missing_required_fields() {
     };
     let error = flow_for(&data, elevator).expect_err("missing elevator max speed");
     assert!(error.reason().contains("Max speed"), "{}", error.reason());
-
     assert_camera_requires_viewcone_length(&data);
 
     let guard = MissionGameplayData {

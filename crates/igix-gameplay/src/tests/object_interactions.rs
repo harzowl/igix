@@ -1,0 +1,227 @@
+//! Authored object interaction durations and fail-closed timing tests.
+
+use crate::flow::MissionFlowRuntime;
+use crate::mission::GameplayTaskRecord;
+use crate::tests::gameplay_fields::{
+    gameplay_bool as bool_field, gameplay_expression as expression, gameplay_float as float_field,
+    gameplay_record as record,
+};
+use crate::tests::object_support::{
+    bool_symbol as flag, generic_tba_fields, runtime_from, set_bool_symbol, terminal_fields,
+};
+
+/// Builds a door task with an optional authored pick-lock duration.
+fn door_task(pick_seconds: Option<f32>) -> GameplayTaskRecord {
+    let mut fields = vec![
+        expression("Locked expression", "external.locked"),
+        expression("Open door expression", "external.open"),
+        expression("Close door expression", "external.close"),
+        float_field("Position slider", 0.0),
+        float_field("Open time", 0.1),
+        bool_field("Pickable", true),
+    ];
+
+    if let Some(seconds) = pick_seconds {
+        fields.push(float_field("Pick lock time (s)", seconds));
+    }
+
+    record(30, "Door", fields)
+}
+
+/// Builds a cabinet task with an authored search duration.
+fn cabinet_task(search_seconds: f32) -> GameplayTaskRecord {
+    record(
+        32,
+        "Cabinet",
+        vec![float_field("Search Time (s)", search_seconds)],
+    )
+}
+
+/// Builds a runtime containing all timed interaction objects.
+fn interaction_runtime(
+    door_seconds: f32,
+    terminal_seconds: f32,
+    cabinet_seconds: f32,
+    tba_seconds: f32,
+) -> MissionFlowRuntime {
+    let mut runtime = runtime_from(vec![
+        door_task(Some(door_seconds)),
+        record(31, "Terminal", terminal_fields(terminal_seconds)),
+        cabinet_task(cabinet_seconds),
+        record(33, "GenericTBA", generic_tba_fields(tba_seconds)),
+    ]);
+
+    for (name, value) in [
+        ("external.locked", true),
+        ("external.open", false),
+        ("external.close", false),
+        ("external.tba_on", true),
+    ] {
+        set_bool_symbol(&mut runtime, name, value);
+    }
+
+    runtime
+}
+
+/// Advances one runtime by a number of 30 Hz ticks.
+fn advance_ticks(runtime: &mut MissionFlowRuntime, ticks: usize) {
+    for _ in 0..ticks {
+        runtime.step().expect("interaction step");
+    }
+}
+
+#[test]
+fn door_lock_pick_honors_authored_duration() {
+    let mut runtime = interaction_runtime(0.5, 0.0, 0.0, 0.0);
+
+    runtime.step().expect("locked door step");
+    runtime.apply_interaction(30, "use").expect("start pick");
+
+    advance_ticks(&mut runtime, 14);
+    assert!(!flag(&runtime, "Door_30.isPicked"));
+
+    advance_ticks(&mut runtime, 1);
+    assert!(flag(&runtime, "Door_30.isPicked"));
+    assert!(!flag(&runtime, "Door_30.isLocked"));
+}
+
+#[test]
+fn terminal_hack_honors_authored_duration_and_pulse() {
+    let mut runtime = interaction_runtime(0.0, 0.5, 0.0, 0.0);
+
+    runtime.apply_interaction(31, "use").expect("start hack");
+    assert!(!flag(&runtime, "Terminal_31.isHacked"));
+
+    advance_ticks(&mut runtime, 14);
+    assert!(!flag(&runtime, "Terminal_31.isHacked"));
+
+    advance_ticks(&mut runtime, 1);
+    assert!(flag(&runtime, "Terminal_31.isHacked"));
+    assert!(flag(&runtime, "Terminal_31.isHackedThisTick"));
+
+    advance_ticks(&mut runtime, 3);
+    assert!(flag(&runtime, "Terminal_31.isHacked"));
+    assert!(!flag(&runtime, "Terminal_31.isHackedThisTick"));
+}
+
+#[test]
+fn cabinet_search_honors_authored_duration() {
+    let mut runtime = interaction_runtime(0.0, 0.0, 0.5, 0.0);
+
+    runtime.apply_interaction(32, "use").expect("start search");
+    assert!(!flag(&runtime, "Cabinet_32.isSearched"));
+    assert!(flag(&runtime, "Cabinet_32.isInUse"));
+
+    advance_ticks(&mut runtime, 14);
+    assert!(!flag(&runtime, "Cabinet_32.isSearched"));
+
+    advance_ticks(&mut runtime, 1);
+    assert!(flag(&runtime, "Cabinet_32.isSearched"));
+    assert!(!flag(&runtime, "Cabinet_32.isInUse"));
+}
+
+#[test]
+fn generic_tba_activation_honors_authored_duration() {
+    let mut runtime = interaction_runtime(0.0, 0.0, 0.0, 0.5);
+
+    runtime.apply_interaction(33, "use").expect("start tba");
+    assert!(!flag(&runtime, "GenericTBA_33.isFinished"));
+    assert!(flag(&runtime, "GenericTBA_33.isInUse"));
+
+    advance_ticks(&mut runtime, 14);
+    assert!(!flag(&runtime, "GenericTBA_33.isFinished"));
+
+    advance_ticks(&mut runtime, 1);
+    assert!(flag(&runtime, "GenericTBA_33.isFinished"));
+    assert!(flag(&runtime, "GenericTBA_33.isFinishedThisTick"));
+
+    advance_ticks(&mut runtime, 3);
+    assert!(flag(&runtime, "GenericTBA_33.isFinished"));
+    assert!(!flag(&runtime, "GenericTBA_33.isFinishedThisTick"));
+}
+
+#[test]
+fn door_and_terminal_interactions_fail_closed_on_missing_duration() {
+    let missing_terminal = terminal_fields(0.0)
+        .into_iter()
+        .filter(|field| field.name != "Hack Time (s)")
+        .collect();
+    let mut runtime = runtime_from(vec![
+        door_task(None),
+        record(41, "Terminal", missing_terminal),
+    ]);
+
+    set_bool_symbol(&mut runtime, "external.locked", true);
+    runtime.step().expect("lock step");
+
+    let pick_error = runtime
+        .apply_interaction(30, "use")
+        .expect_err("missing pick time");
+    assert!(
+        pick_error.reason().contains("Pick lock time (s)"),
+        "{}",
+        pick_error.reason()
+    );
+
+    let hack_error = runtime
+        .apply_interaction(41, "use")
+        .expect_err("missing hack time");
+    assert!(
+        hack_error.reason().contains("Hack Time (s)"),
+        "{}",
+        hack_error.reason()
+    );
+}
+
+#[test]
+fn cabinet_and_tba_interactions_fail_closed_on_missing_duration() {
+    let missing_tba = generic_tba_fields(0.0)
+        .into_iter()
+        .filter(|field| field.name != "Activate Time (s)")
+        .collect();
+    let mut runtime = runtime_from(vec![
+        record(42, "Cabinet", Vec::new()),
+        record(43, "GenericTBA", missing_tba),
+    ]);
+
+    let search_error = runtime
+        .apply_interaction(42, "use")
+        .expect_err("missing search time");
+    assert!(
+        search_error.reason().contains("Search Time (s)"),
+        "{}",
+        search_error.reason()
+    );
+
+    let activate_error = runtime
+        .apply_interaction(43, "use")
+        .expect_err("missing activate time");
+    assert!(
+        activate_error.reason().contains("Activate Time (s)"),
+        "{}",
+        activate_error.reason()
+    );
+}
+
+#[test]
+fn door_position_slider_seeds_initial_progress() {
+    let mut runtime = runtime_from(vec![record(
+        44,
+        "Door",
+        vec![
+            expression("Locked expression", "external.locked"),
+            expression("Open door expression", "external.open"),
+            expression("Close door expression", "external.close"),
+            float_field("Position slider", 0.5),
+            float_field("Open time", 1.0),
+        ],
+    )]);
+
+    for name in ["external.locked", "external.open", "external.close"] {
+        set_bool_symbol(&mut runtime, name, false);
+    }
+
+    runtime.step().expect("initial door step");
+    assert!(!flag(&runtime, "Door_44.isClosed"));
+    assert!(flag(&runtime, "Door_44.isOpen") == false);
+}

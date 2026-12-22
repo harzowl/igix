@@ -10,7 +10,9 @@ use crate::tests::gameplay_fields::{
     gameplay_text as text_field,
 };
 use crate::tests::object_defaults::scamera_task_fields;
-use crate::tests::object_support::runtime_from;
+use crate::tests::object_support::{
+    bool_symbol as flag, generic_tba_fields, runtime_from, terminal_fields,
+};
 
 fn object_tasks_a() -> Vec<GameplayTaskRecord> {
     let mut tasks = vec![
@@ -30,8 +32,10 @@ fn object_tasks_a() -> Vec<GameplayTaskRecord> {
                 expression("Locked expression", "external.locked"),
                 expression("Open door expression", "external.open"),
                 expression("Close door expression", "external.close"),
+                float_field("Position slider", 0.0),
                 float_field("Open time", 0.1),
                 bool_field("Pickable", true),
+                float_field("Pick lock time (s)", 0.0),
             ],
         ),
         record(
@@ -57,16 +61,7 @@ fn object_tasks_a() -> Vec<GameplayTaskRecord> {
 /// Builds the terminal and generator task records carrying explosion fields.
 fn object_tasks_a_explosive_records() -> Vec<GameplayTaskRecord> {
     vec![
-        record(4, "Terminal", {
-            let mut fields = vec![
-                expression("On Expression", "external.terminal_on"),
-                expression("Explosion expression", "external.boom"),
-            ];
-
-            fields.extend(gameplay_explosion_fields(0.0));
-            fields.extend([text_field("Model", ""), text_field("Destroyed model", "")]);
-            fields
-        }),
+        record(4, "Terminal", terminal_fields(0.0)),
         record(5, "Generator", {
             let mut fields = vec![
                 expression("On expression", "external.power"),
@@ -109,15 +104,7 @@ fn object_tasks_b() -> Vec<GameplayTaskRecord> {
             fields.extend(gameplay_explosion_fields(0.0));
             fields
         }),
-        record(9, "GenericTBA", {
-            let mut fields = vec![
-                expression("On Expression", "external.tba_on"),
-                expression("Explosion expression", "external.boom"),
-            ];
-
-            fields.extend(gameplay_explosion_fields(0.0));
-            fields
-        }),
+        record(9, "GenericTBA", generic_tba_fields(0.0)),
         record(10, "GenericPickup", Vec::new()),
         record(11, "HumanAI", Vec::new()),
         record(12, "HumanPlayer", Vec::new()),
@@ -151,13 +138,6 @@ fn set_object_runtime_symbols(runtime: &mut MissionFlowRuntime) {
     runtime.set_symbol("external.camera_on", Scalar::Bool { value: true });
     runtime.set_symbol("external.camera_control_on", Scalar::Bool { value: true });
     runtime.set_symbol("external.tba_on", Scalar::Bool { value: true });
-}
-
-fn flag(runtime: &MissionFlowRuntime, name: &str) -> bool {
-    match runtime.symbol(name) {
-        Some(Scalar::Bool { value }) => value,
-        other => panic!("{name}: expected bool, found {other:?}"),
-    }
 }
 
 fn integer(runtime: &MissionFlowRuntime, name: &str) -> i64 {
