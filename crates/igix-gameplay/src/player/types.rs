@@ -276,6 +276,15 @@ pub struct WeaponHud {
 
     /// Reserve rounds for the weapon's ammo record, or `None` when it uses no ammo.
     pub reserve: Option<i32>,
+
+    /// Loaded ammunition display-name token, when an ammo record exists.
+    pub ammo_display_name: Option<String>,
+
+    /// Loaded sight-widget mode.
+    pub sight_display: crate::definitions::SightDisplayType,
+
+    /// Loaded ammunition-widget mode.
+    pub ammo_display: crate::definitions::AmmoDisplayType,
 }
 
 /// One grounded footstep or landing movement event.

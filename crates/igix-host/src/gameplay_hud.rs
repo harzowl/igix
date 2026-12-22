@@ -5,11 +5,13 @@ use bevy::ecs::query::{QueryData, QueryFilter};
 use bevy::image::Image;
 use bevy::math::{Rect, Vec2};
 use bevy::prelude::{
-    Assets, Commands, Component, Entity, ImageNode, Node, NodeImageMode, Query, Res, Text,
-    TextColor, TextFont, UiTargetCamera, Val, Visibility, With, Without, px,
+    AlignItems, Assets, Commands, Component, Entity, ImageNode, JustifyContent, Node,
+    NodeImageMode, Query, Res, Text, TextColor, TextFont, UiTargetCamera, Val, Visibility, With,
+    Without, px,
 };
 use bevy::text::{FontSize, FontSource, Justify, TextLayout};
 use bevy::ui::{UiTransform, Val2};
+use igix_gameplay::definitions::{AmmoDisplayType, SightDisplayType};
 use igix_gameplay::player::WeaponHud;
 use igix_render::RenderSceneData;
 
@@ -52,6 +54,13 @@ const WEAPON_HUD_FONT_SIZE_PX: f32 = 22.0;
 /// Marker for the bottom-right active weapon and ammo text.
 #[derive(Component, Debug, Clone, Copy)]
 pub(crate) struct WeaponHudText;
+
+/// Marker for the centered crosshair glyph controlled by sight display mode.
+#[derive(Component, Debug, Clone, Copy)]
+pub(crate) struct WeaponCrosshair;
+
+/// Crosshair glyph font size in logical pixels.
+const CROSSHAIR_FONT_SIZE_PX: f32 = 26.0;
 
 /// Selects the gameplay HUD root while excluding the cropped health fill sprite.
 #[derive(QueryFilter)]
@@ -145,8 +154,30 @@ pub(crate) fn spawn_gameplay_hud(
                 spawn_health_fill(root, fill, metrics);
             }
 
-            spawn_weapon_text(root, font);
+            spawn_weapon_text(root, font.clone());
+            spawn_weapon_crosshair(root, font);
         });
+}
+
+/// Spawns the centered sight crosshair toggled by loaded weapon metadata.
+fn spawn_weapon_crosshair(root: &mut bevy::prelude::ChildSpawnerCommands<'_>, font: FontSource) {
+    root.spawn((
+        Node {
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            ..crate::ui::full_screen_node()
+        },
+        Visibility::Hidden,
+    ))
+    .with_children(|center| {
+        center.spawn((
+            Text::new("+"),
+            TextFont::from(font).with_font_size(FontSize::Px(CROSSHAIR_FONT_SIZE_PX)),
+            TextColor(bevy::prelude::Color::WHITE),
+            hud_text_shadow(),
+            WeaponCrosshair,
+        ));
+    });
 }
 
 /// Spawns the bottom-right active weapon name and ammunition text.
@@ -169,10 +200,36 @@ fn spawn_weapon_text(root: &mut bevy::prelude::ChildSpawnerCommands<'_>, font: F
 /// Formats one weapon HUD snapshot into display lines.
 #[must_use]
 pub(crate) fn weapon_hud_text(weapon: &WeaponHud) -> String {
-    match weapon.reserve {
-        Some(reserve) => format!("{}\n{} / {}", weapon.name, weapon.clip, reserve),
-        None => format!("{}\n--", weapon.name),
+    let Some(ammo) = weapon_ammo_line(weapon) else {
+        return weapon.name.clone();
+    };
+
+    format!("{}\n{ammo}", weapon.name)
+}
+
+/// Formats the ammunition line selected by the loaded display mode.
+fn weapon_ammo_line(weapon: &WeaponHud) -> Option<String> {
+    let body = match weapon.ammo_display {
+        AmmoDisplayType::None => return None,
+        AmmoDisplayType::Clip => {
+            format!("{} / {}", weapon.clip.max(0), weapon.reserve.unwrap_or(0))
+        }
+        AmmoDisplayType::Normal
+        | AmmoDisplayType::Barrel
+        | AmmoDisplayType::Shell
+        | AmmoDisplayType::Grenade => weapon.reserve.unwrap_or(weapon.clip.max(0)).to_string(),
+    };
+
+    match weapon.ammo_display_name.as_deref() {
+        Some(name) if !name.is_empty() => Some(format!("{name} {body}")),
+        _ => Some(body),
     }
+}
+
+/// Reports whether loaded sight metadata requests a crosshair.
+#[must_use]
+pub(crate) fn weapon_crosshair_visible(weapon: &WeaponHud) -> bool {
+    weapon.sight_display == SightDisplayType::Crosshair
 }
 
 /// Spawns the fixed green ring, bracket and tick-guide sprite.
@@ -232,21 +289,40 @@ pub(crate) fn update_gameplay_hud(
     mut root: Query<&mut Visibility, GameplayHudRootFilter>,
     mut fill: Query<HealthFillQuery, With<HealthBarFill>>,
     mut weapon_text: Query<&mut Text, With<WeaponHudText>>,
+    mut crosshair: Query<&mut Visibility, With<WeaponCrosshair>>,
 ) {
     let _span = tracing::trace_span!("host_gameplay_hud").entered();
     let session = gameplay.as_deref().map(|gameplay| &gameplay.session);
+    let weapon = session.and_then(|session| session.player_weapon_hud());
 
     sync_hud_root_visibility(&mut root, session);
 
     let health = session
         .map(|session| session.health().clamp(0.0, 1.0))
         .unwrap_or(1.0);
-    let weapon_rendered = session
-        .and_then(|session| session.player_weapon_hud())
-        .map(|weapon| weapon_hud_text(&weapon))
-        .unwrap_or_default();
+    let weapon_rendered = weapon.as_ref().map(weapon_hud_text).unwrap_or_default();
+    let crosshair_visible = weapon.as_ref().is_some_and(weapon_crosshair_visible);
     update_health_fill(&mut fill, health);
     update_weapon_hud_text(&mut weapon_text, &weapon_rendered);
+    update_weapon_crosshair(&mut crosshair, crosshair_visible);
+}
+
+/// Applies loaded sight visibility to every centered crosshair glyph.
+fn update_weapon_crosshair(
+    crosshair: &mut Query<&mut Visibility, With<WeaponCrosshair>>,
+    visible: bool,
+) {
+    let target = if visible {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    };
+
+    for mut visibility in crosshair.iter_mut() {
+        if *visibility != target {
+            *visibility = target;
+        }
+    }
 }
 
 /// Applies one clamped health ratio to every health-fill sprite entity.

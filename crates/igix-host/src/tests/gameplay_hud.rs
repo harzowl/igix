@@ -2,7 +2,8 @@
 
 use bevy::math::Vec2;
 
-use crate::gameplay_hud::{HealthFillLayout, weapon_hud_text};
+use crate::gameplay_hud::{HealthFillLayout, weapon_crosshair_visible, weapon_hud_text};
+use igix_gameplay::definitions::{AmmoDisplayType, SightDisplayType};
 use igix_gameplay::player::WeaponHud;
 
 #[test]
@@ -35,15 +36,37 @@ fn weapon_hud_formats_loaded_name_and_ammo_counts() {
         name: "Glock 17".to_owned(),
         clip: 16,
         reserve: Some(49),
+        ammo_display_name: Some("<919>".to_owned()),
+        sight_display: SightDisplayType::Crosshair,
+        ammo_display: AmmoDisplayType::Clip,
     };
 
-    assert_eq!(weapon_hud_text(&loaded), "Glock 17\n16 / 49");
+    assert_eq!(weapon_hud_text(&loaded), "Glock 17\n<919> 16 / 49");
+    assert!(weapon_crosshair_visible(&loaded));
 
     let melee = WeaponHud {
         name: "Knife".to_owned(),
         clip: 0,
         reserve: None,
+        ammo_display_name: None,
+        sight_display: SightDisplayType::None,
+        ammo_display: AmmoDisplayType::None,
     };
 
-    assert_eq!(weapon_hud_text(&melee), "Knife\n--");
+    assert_eq!(weapon_hud_text(&melee), "Knife");
+    assert!(!weapon_crosshair_visible(&melee));
+}
+
+#[test]
+fn weapon_hud_uses_loaded_normal_ammo_display_count() {
+    let medipack = WeaponHud {
+        name: "Medipack".to_owned(),
+        clip: 3,
+        reserve: Some(50),
+        ammo_display_name: Some("<MEDAMMO>".to_owned()),
+        sight_display: SightDisplayType::None,
+        ammo_display: AmmoDisplayType::Normal,
+    };
+
+    assert_eq!(weapon_hud_text(&medipack), "Medipack\n<MEDAMMO> 50");
 }
