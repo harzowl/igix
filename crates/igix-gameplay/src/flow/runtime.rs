@@ -154,6 +154,19 @@ impl MissionFlowRuntime {
         })
     }
 
+    /// Reports whether every ancestor conditional container currently enables one task.
+    pub(in crate::flow) fn task_container_enabled(&self, index: usize) -> bool {
+        self.execution.tasks[index]
+            .runtime_state
+            .container_ancestors
+            .iter()
+            .all(|parent| {
+                self.execution.tasks.get(*parent).is_some_and(|task| {
+                    task.task_state.flags.get("isRun").copied().unwrap_or(false)
+                })
+            })
+    }
+
     /// Evaluates one flow task and updates its script-visible state.
     fn step_task(
         &mut self,

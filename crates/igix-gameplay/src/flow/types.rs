@@ -8,7 +8,9 @@ pub use super::types_effects::{ExplosionSpec, MissionEffectEvent, WeatherState};
 
 mod drives;
 
-pub use drives::{AnimTaskDrive, ConditionalSoundDrive, ConditionalSoundPlayback};
+pub use drives::{
+    AnimTaskDispatch, AnimTaskDrive, ConditionalSoundDrive, ConditionalSoundPlayback,
+};
 
 /// Mission-level win/lose state produced by `LevelFlow`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
