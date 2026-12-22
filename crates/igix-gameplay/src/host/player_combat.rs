@@ -15,6 +15,16 @@ mod cursors;
 
 use cursors::CategoryCursors;
 
+/// One resolved player trigger shot for the firing metadata layer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct PlayerShot {
+    /// Loaded weapon id that fired this round.
+    pub(super) weapon_id: i32,
+
+    /// Zero-based shot index since the current trigger sequence began.
+    pub(super) trigger_shot_index: i32,
+}
+
 /// Player weapon runtimes, owned loadout, reserve inventory and selection cursors.
 #[derive(Debug, Clone)]
 pub(super) struct PlayerCombat {
@@ -35,6 +45,9 @@ pub(super) struct PlayerCombat {
 
     /// Per-category selection cursors from zero through eight.
     category_cursors: CategoryCursors,
+
+    /// Rounds fired since the active trigger sequence began.
+    trigger_shots: i32,
 }
 
 impl PlayerCombat {
@@ -52,6 +65,7 @@ impl PlayerCombat {
             active_category: None,
             inventory: loadout.inventory,
             category_cursors: CategoryCursors::default(),
+            trigger_shots: 0,
         })
     }
 
@@ -109,7 +123,11 @@ impl PlayerCombat {
         &mut self,
         definitions: &GameplayDefinitions,
         input: &PlayerInput,
-    ) -> Option<i32> {
+    ) -> Option<PlayerShot> {
+        if !input.fire {
+            self.trigger_shots = 0;
+        }
+
         let mut switched = false;
 
         if let Some(slot) = input.weapon_category {
@@ -171,7 +189,14 @@ impl PlayerCombat {
         let runtime = self.weapons.get_mut(index)?;
 
         if runtime.tick(input.fire, false) {
-            Some(runtime.weapon_id)
+            let shot = PlayerShot {
+                weapon_id: runtime.weapon_id,
+                trigger_shot_index: self.trigger_shots,
+            };
+
+            self.trigger_shots = self.trigger_shots.saturating_add(1);
+
+            Some(shot)
         } else {
             None
         }
@@ -370,6 +395,7 @@ impl PlayerCombat {
 
         self.reload_remaining_ticks = 0;
         self.active_index = Some(index);
+        self.trigger_shots = 0;
     }
 }
 

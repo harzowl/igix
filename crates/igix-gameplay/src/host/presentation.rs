@@ -175,7 +175,43 @@ impl GameplaySession {
             append_sound_requests(&self.resolved_sound_specs(&drive), &drive, &mut requests);
         }
 
+        self.append_player_fire_loop_requests(&mut requests);
+
         requests
+    }
+
+    /// Appends the active automatic-weapon fire loop as a persistent voice request.
+    fn append_player_fire_loop_requests(&self, requests: &mut Vec<SoundPlaybackRequest>) {
+        const PLAYER_FIRE_LOOP_SOURCE_ID: i32 = i32::MIN + 1;
+
+        let Some(active) = &self.state.sound_state.player_fire_loop else {
+            return;
+        };
+        let mut specs = self.named_sound_specs(&active.sound_name);
+
+        if specs.is_empty() {
+            specs.push(SoundPlaybackSpec::simple_stream(active.sound_name.clone()));
+        }
+
+        let parameters = SoundPlaybackParameters::default();
+
+        for (leaf_index, spec) in specs.iter().enumerate() {
+            let mut request = SoundPlaybackRequest::from_spec(
+                PLAYER_FIRE_LOOP_SOURCE_ID,
+                leaf_index,
+                spec,
+                active.position,
+                true,
+                false,
+                &parameters,
+            );
+            request.generation = active.generation;
+
+            // The loaded `Fire Sound Loop/Single Sample` field is the loop
+            // sample for weapons with `Maximum Rounds/Burst >= 2`.
+            request.spatial.looping = true;
+            requests.push(request);
+        }
     }
 
     /// Resolves leaf playback specs for one conditional sound drive.
