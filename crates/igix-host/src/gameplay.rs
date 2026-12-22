@@ -308,6 +308,7 @@ fn advance_gameplay_frame(
             .advance(delta_seconds, input, &[], &gameplay.collision);
         let controls = vehicle_controls(&gameplay.session);
         gameplay.vehicles.sync_car_ai_gates(&gameplay.session);
+        gameplay.vehicles.sync_train_sound_gates(&gameplay.session);
         gameplay
             .vehicles
             .step(delta_seconds, &controls, &gameplay.collision);

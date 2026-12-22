@@ -807,6 +807,9 @@ struct TrainState {
     /// Whether the train explosion lifecycle completed.
     destroyed: bool,
 
+    /// Whether the lead train task's `Play Sound` expression allows sound.
+    play_sound_enabled: bool,
+
     /// Whether the train loop sound is active.
     sound_active: bool,
 
@@ -853,6 +856,7 @@ impl SceneDynamics {
                 running: false,
                 exploded: false,
                 destroyed: false,
+                play_sound_enabled: true,
                 sound_active: false,
                 sound_factor: 1.0,
                 last_dispatch: None,
@@ -1357,12 +1361,22 @@ impl VehicleRuntime {
             train.running = false;
             train.exploded = false;
             train.destroyed = false;
+            train.play_sound_enabled = true;
             train.sound_active = false;
             train.sound_factor = 1.0;
             train.last_dispatch = None;
         }
 
         self.elapsed_seconds = 0.0;
+    }
+
+    /// Synchronizes train `Play Sound` expression gates from the live mission flow.
+    pub fn sync_train_sound_gates(&mut self, session: &GameplaySession) {
+        for train in &mut self.trains {
+            if let Some(&raw_task_index) = train.plan.raw_task_indices().first() {
+                train.play_sound_enabled = session.train_play_sound(raw_task_index).unwrap_or(true);
+            }
+        }
     }
 
     /// Synchronizes loaded CarAI task container gating from the live mission flow.
@@ -1944,7 +1958,7 @@ fn first_train_target(control: &VehicleControlInput) -> Option<f32> {
 
 /// Updates train loop sound flags from its throttle.
 fn update_train_sound(train: &mut TrainState, running: bool) {
-    train.sound_active = running && train.travel.throttle > 0.001;
+    train.sound_active = train.play_sound_enabled && running && train.travel.throttle > 0.001;
     train.sound_factor =
         (train.travel.throttle * TRAIN_LOOP_GAIN_SCALE).clamp(TRAIN_LOOP_MIN_GAIN, 1.0);
 }
