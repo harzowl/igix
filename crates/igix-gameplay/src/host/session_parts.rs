@@ -10,6 +10,7 @@ use crate::flow::MissionFlowRuntime;
 use crate::localization::MessageCatalog;
 use crate::player::{CameraPose, PlayerController, WorldVector};
 use crate::player_profile::{ActivePlayerProfile, GameplayAudioSettings};
+use crate::random::PseudoRandomState;
 use crate::sound::SoundSampleBank;
 use crate::systems::{
     AiAgent, AiScriptRuntime, EffectRuntime, NavigationGraph, StationaryGunMount,
@@ -77,6 +78,22 @@ pub struct GameplaySessionDynamicState {
     pub(super) mission_sounds: Option<SoundCatalog>,
 }
 
+/// Active automatic-weapon looping sound state.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct PlayerFireLoopSound {
+    /// Weapon whose loaded loop sample is active.
+    pub(super) weapon_id: i32,
+
+    /// Authored looping fire sound definition name.
+    pub(super) sound_name: String,
+
+    /// Render-local emitter position.
+    pub(super) position: WorldVector,
+
+    /// Monotonic playback generation for the active loop.
+    pub(super) generation: u64,
+}
+
 /// Pending sound requests, transient ids and footstep counter for a gameplay session.
 #[derive(Debug)]
 pub struct GameplaySessionSoundState {
@@ -88,6 +105,12 @@ pub struct GameplaySessionSoundState {
 
     /// Monotonic grounded footstep counter selecting material footstep slots.
     pub(super) footstep_counter: u64,
+
+    /// Currently active automatic-weapon fire loop sound.
+    pub(super) player_fire_loop: Option<PlayerFireLoopSound>,
+
+    /// Next monotonic generation for a restarted fire loop voice.
+    pub(super) next_fire_loop_generation: u64,
 }
 
 /// Data root, combat, AI target and sound-bank runtime state for a gameplay session.
@@ -113,6 +136,9 @@ pub struct GameplaySessionRuntimeFields {
 
     /// Retail sample lookup across common and mission sound archives.
     pub(super) sound_bank: SoundSampleBank,
+
+    /// Deterministic random state for player firing spread and recoil.
+    pub(super) combat_random: PseudoRandomState,
 }
 
 /// Last resolved camera pose for a gameplay session.

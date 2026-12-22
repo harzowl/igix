@@ -200,6 +200,7 @@ impl GameplaySession {
                 player_combat_template,
                 ai_task_targets: setup.ai_task_targets,
                 sound_bank,
+                combat_random: crate::random::PseudoRandomState::seeded(0),
             },
             state: GameplaySessionState {
                 dynamic_state: GameplaySessionDynamicState {
@@ -220,6 +221,8 @@ impl GameplaySession {
                     pending_sound_requests: Vec::new(),
                     next_transient_sound_id: 1,
                     footstep_counter: 0,
+                    player_fire_loop: None,
+                    next_fire_loop_generation: 1,
                 },
             },
         };

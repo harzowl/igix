@@ -5,10 +5,14 @@ use igix_mission::ColorRgb;
 use crate::definitions::{AmmoDefinition, WeaponDefinition};
 use crate::error::GameplayError;
 use crate::player::{CollisionWorld, WorldVector};
-use crate::systems::{ActorTarget, Combatant, ENGINE_TRACER_LIFE_TICKS, HitOutcome};
+use crate::random::PseudoRandomState;
+use crate::systems::{
+    ActorTarget, AiEvent, AiScriptEventType, Combatant, ENGINE_TRACER_LIFE_TICKS, HitOutcome,
+};
 
 use super::GameplaySession;
 use super::combat::required_weapon_real_extra;
+use super::session_parts::PlayerFireLoopSound;
 
 /// Hit-test radius in metres used for one human AI actor sphere.
 const ACTOR_HIT_RADIUS: f64 = 0.6;
@@ -16,14 +20,14 @@ const ACTOR_HIT_RADIUS: f64 = 0.6;
 /// Vertical centre offset in metres from an agent's feet.
 const ACTOR_CENTRE_HEIGHT: f64 = 1.0;
 
-/// Engine fallback tracer colour used only when no loaded ammo colour exists.
-const ENGINE_TRACER_FALLBACK_COLOUR: ColorRgb = ColorRgb::WHITE;
-
 /// Engine weapon type code for medipack use actions.
 const WEAPON_TYPE_MEDIPACK: i32 = 6;
 
 /// Authored knife stab trace yaw offsets in degrees.
 const KNIFE_STAB_ANGLES_DEGREES: [f64; 3] = [-15.0, -5.0, 5.0];
+
+/// First trigger shot index that uses maximum rather than minimum spread.
+const FIRST_MAX_SPREAD_SHOT_INDEX: i32 = 4;
 
 /// Start and end tracer colours resolved from one loaded ammunition record.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -33,6 +37,36 @@ struct TracerColours {
 
     /// Normalized RGB colour at the tracer end position.
     end: ColorRgb,
+}
+
+/// One pending tracer segment anchored at the shot origin.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct PendingTracer {
+    /// Ray start position in metres.
+    origin: WorldVector,
+
+    /// Authored start/end colour gradient.
+    colours: TracerColours,
+}
+
+/// One sampled point inside the unit disk for recoil randomization.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct UnitDiskPoint {
+    /// Horizontal disk coordinate in `-1..=1`.
+    x: f64,
+
+    /// Vertical disk coordinate in `-1..=1`.
+    y: f64,
+}
+
+/// One resolved per-tick weapon view-recoil offset in degrees.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+struct ViewRecoil {
+    /// Upward pitch recoil in degrees.
+    pitch_degrees: f64,
+
+    /// Lateral yaw recoil in degrees.
+    yaw_degrees: f64,
 }
 
 /// Action family selected by one weapon's authored projectile task type.
@@ -98,56 +132,103 @@ impl GameplaySession {
         input: &crate::player::PlayerInput,
         world: &CollisionWorld,
     ) -> Result<(), GameplayError> {
-        let Some(weapon_id) = self
+        let shot = self
             .session_runtime
             .player_combat
-            .advance(&self.session_definitions.definitions, input)
-        else {
-            return Ok(());
-        };
-        let Some(weapon) = self
-            .session_definitions
-            .definitions
-            .weapon_by_id(weapon_id)
-            .cloned()
-        else {
-            return Ok(());
-        };
-        let Some(kind) = PlayerFireKind::from_weapon(&weapon) else {
-            return Ok(());
-        };
+            .advance(&self.session_definitions.definitions, input);
+        let active_weapon_id = self
+            .session_runtime
+            .player_combat
+            .weapon()
+            .map(|runtime| runtime.weapon_id);
+        let mut recoil = ViewRecoil::default();
 
-        match kind {
-            PlayerFireKind::Hitscan => self.fire_player_rays(&weapon, world, &[0.0], true),
-            PlayerFireKind::Melee => {
-                self.fire_player_rays(&weapon, world, &KNIFE_STAB_ANGLES_DEGREES, false)
+        if let Some(shot) = shot
+            && let Some(weapon) = self
+                .session_definitions
+                .definitions
+                .weapon_by_id(shot.weapon_id)
+                .cloned()
+            && let Some(kind) = PlayerFireKind::from_weapon(&weapon)
+        {
+            match kind {
+                PlayerFireKind::Hitscan => {
+                    recoil = self.fire_player_hitscan(&weapon, shot.trigger_shot_index, world)?;
+                }
+                PlayerFireKind::Melee => {
+                    self.fire_player_melee_rays(&weapon, world, &KNIFE_STAB_ANGLES_DEGREES)?;
+                }
+                PlayerFireKind::Grenade => self.launch_player_grenade(&weapon)?,
+                PlayerFireKind::Medipack => self.fire_player_medipack(&weapon)?,
+                PlayerFireKind::Mine => self.launch_player_mine(&weapon)?,
+                PlayerFireKind::Missile => self.launch_player_missile(&weapon)?,
             }
-            PlayerFireKind::Grenade => {
-                self.launch_player_grenade(&weapon)?;
-
-                Ok(())
-            }
-            PlayerFireKind::Medipack => {
-                self.fire_player_medipack(&weapon)?;
-
-                Ok(())
-            }
-            PlayerFireKind::Mine => {
-                self.launch_player_mine(&weapon)?;
-
-                Ok(())
-            }
-            PlayerFireKind::Missile => self.launch_player_missile(&weapon),
         }
+
+        self.update_player_fire_loop(input, active_weapon_id);
+        self.session_player
+            .player
+            .apply_weapon_recoil(recoil.pitch_degrees, recoil.yaw_degrees);
+        self.session_camera.last_camera = self.session_player.player.camera_pose(world);
+
+        Ok(())
     }
 
-    /// Fires authored player ray traces and applies hit feedback and damage.
-    fn fire_player_rays(
+    /// Fires one loaded hitscan trigger pull with spread, recoil, sound and detection.
+    fn fire_player_hitscan(
+        &mut self,
+        weapon: &WeaponDefinition,
+        trigger_shot_index: i32,
+        world: &CollisionWorld,
+    ) -> Result<ViewRecoil, GameplayError> {
+        let detection_range = weapon.ai_detection_event_range_metres()?;
+        let camera = self.session_camera.last_camera;
+        let origin = camera.position;
+        let range = f64::from(weapon.presentation.effective_range);
+        let materials = self.session_definitions.definitions.materials.clone();
+        let tracer = tracer_for_weapon(&self.session_definitions.definitions, weapon);
+
+        self.play_player_fire_sound(weapon, origin);
+
+        let recoil = self.sample_weapon_recoil(weapon);
+        let spread_degrees = if trigger_shot_index < FIRST_MAX_SPREAD_SHOT_INDEX {
+            weapon.ballistics.min_random_spread
+        } else {
+            weapon.ballistics.max_random_spread
+        };
+        let spread_radians = f64::from(spread_degrees).abs().to_radians();
+        let pellets = usize::try_from(weapon.ballistics.bullets_per_round.max(0)).unwrap_or(0);
+
+        for _ in 0..pellets {
+            let direction = self.sample_spread_direction(camera.direction, spread_radians);
+            let targets = self.player_hitscan_targets();
+            let outcome = HitOutcome::builder()
+                .origin(origin)
+                .direction(direction)
+                .range(range)
+                .weapon(weapon)
+                .targets(&targets)
+                .world(world)
+                .materials(&materials)
+                .build();
+
+            self.apply_player_hit(
+                outcome,
+                tracer.map(|colours| PendingTracer { origin, colours }),
+            )?;
+        }
+
+        self.emit_player_gunshot_detection(origin, detection_range)?;
+
+        Ok(recoil)
+    }
+
+    /// Fires authored knife stab traces and applies best-hit feedback.
+    fn fire_player_melee_rays(
         &mut self,
         weapon: &WeaponDefinition,
         world: &CollisionWorld,
         angles_degrees: &[f64],
-        tracer: bool,
     ) -> Result<(), GameplayError> {
         let targets = self.player_hitscan_targets();
         let camera = self.session_camera.last_camera;
@@ -179,28 +260,189 @@ impl GameplaySession {
             }
         }
 
-        let tracer_colours = tracer_colours(&self.session_definitions.definitions, weapon);
-
         let Some(outcome) = best else {
-            if tracer {
-                let degrees = angles_degrees.first().copied().unwrap_or(0.0);
-                let direction = rotate_y(camera.direction, degrees.to_radians());
-                let end = camera.position.offset_by(direction.scale(range));
-
-                self.session_effects.effects.spawn_tracer(
-                    camera.position,
-                    end,
-                    ENGINE_TRACER_LIFE_TICKS,
-                    tracer_colours.start,
-                    tracer_colours.end,
-                );
-            }
-
             return Ok(());
         };
-        let tracer_origin = tracer.then_some(camera.position);
 
-        self.apply_player_hit(outcome, tracer_origin, tracer_colours)
+        self.apply_player_hit(outcome, None)
+    }
+
+    /// Samples one circular-cone spread direction using the recovered radial law.
+    fn sample_spread_direction(
+        &mut self,
+        forward: WorldVector,
+        spread_radians: f64,
+    ) -> WorldVector {
+        if spread_radians <= 0.0 {
+            return forward.normalized();
+        }
+
+        let (radial_scale, azimuth) = {
+            let random = &mut self.session_runtime.combat_random;
+            let first = random.next_unit();
+            let second = random.next_unit();
+            let third = random.next_unit();
+            let azimuth = random.next_unit() * std::f64::consts::TAU;
+
+            (first * second * third, azimuth)
+        };
+
+        cone_direction(forward, radial_scale * spread_radians, azimuth)
+    }
+
+    /// Samples loaded fixed and random view recoil around the camera axes.
+    fn sample_weapon_recoil(&mut self, weapon: &WeaponDefinition) -> ViewRecoil {
+        let disk = {
+            let random = &mut self.session_runtime.combat_random;
+
+            sample_unit_disk(random)
+        };
+        let ballistics = &weapon.ballistics;
+        let finite = |value: f32| {
+            let value = f64::from(value);
+
+            if value.is_finite() { value } else { 0.0 }
+        };
+        let pitch_degrees = finite(ballistics.fixed_view_change_x)
+            + finite(ballistics.random_view_change_x) * disk.x;
+        let yaw_degrees = finite(ballistics.fixed_view_change_z)
+            + finite(ballistics.random_view_change_z) * disk.y;
+
+        ViewRecoil {
+            pitch_degrees,
+            yaw_degrees,
+        }
+    }
+
+    /// Queues the loaded single-shot or automatic fire sound state.
+    fn play_player_fire_sound(&mut self, weapon: &WeaponDefinition, position: WorldVector) {
+        if weapon.ballistics.max_rounds_per_burst >= 2 {
+            return;
+        }
+
+        let first = weapon.presentation.fire_sound.trim();
+        let second = weapon.presentation.fire_sound_loop_end.trim();
+        let selected = match (first.is_empty(), second.is_empty()) {
+            (true, true) => None,
+            (false, true) => Some(first),
+            (true, false) => Some(second),
+            (false, false) => {
+                let pick_first = self.session_runtime.combat_random.bounded(2) == 0;
+
+                Some(if pick_first { first } else { second })
+            }
+        };
+
+        if let Some(sound) = selected.map(str::to_owned) {
+            self.queue_effect_sound(&sound, position, false);
+        }
+    }
+
+    /// Starts, updates or ends the active automatic fire loop sound.
+    fn update_player_fire_loop(
+        &mut self,
+        input: &crate::player::PlayerInput,
+        active_weapon_id: Option<i32>,
+    ) {
+        let position = self.session_camera.last_camera.position;
+        let (runtime_clip, reloading) = self
+            .session_runtime
+            .player_combat
+            .weapon()
+            .map_or((0, false), |runtime| (runtime.clip, runtime.reloading));
+        let active_weapon = active_weapon_id
+            .and_then(|weapon_id| self.session_definitions.definitions.weapon_by_id(weapon_id))
+            .cloned();
+        let can_loop = input.fire
+            && active_weapon.as_ref().is_some_and(|weapon| {
+                weapon_fire_supported(weapon) && weapon.ballistics.max_rounds_per_burst >= 2
+            })
+            && runtime_clip != 0
+            && !reloading;
+        let active_matches = self
+            .state
+            .sound_state
+            .player_fire_loop
+            .as_ref()
+            .and_then(|active| {
+                (can_loop && Some(active.weapon_id) == active_weapon_id).then_some(())
+            });
+
+        if active_matches.is_none() {
+            if let Some(active) = self.state.sound_state.player_fire_loop.take() {
+                let end_sound = self
+                    .session_definitions
+                    .definitions
+                    .weapon_by_id(active.weapon_id)
+                    .map(|weapon| weapon.presentation.fire_sound_loop_end.trim().to_owned())
+                    .unwrap_or_default();
+
+                if !end_sound.is_empty() {
+                    self.queue_effect_sound(&end_sound, position, false);
+                }
+            }
+        }
+
+        if can_loop
+            && let Some(weapon) = active_weapon
+            && self.state.sound_state.player_fire_loop.is_none()
+        {
+            let loop_sound = weapon.presentation.fire_sound.trim();
+
+            if !loop_sound.is_empty() {
+                let generation = self.state.sound_state.next_fire_loop_generation;
+
+                self.state.sound_state.next_fire_loop_generation =
+                    generation.wrapping_add(1).max(1);
+                self.state.sound_state.player_fire_loop = Some(PlayerFireLoopSound {
+                    weapon_id: weapon.identity.weapon_id,
+                    sound_name: loop_sound.to_owned(),
+                    position,
+                    generation,
+                });
+            }
+        } else if let Some(active) = self.state.sound_state.player_fire_loop.as_mut() {
+            active.position = position;
+        }
+    }
+
+    /// Emits one AI gunshot event to opposing living agents inside the loaded range.
+    fn emit_player_gunshot_detection(
+        &mut self,
+        position: WorldVector,
+        range_metres: f64,
+    ) -> Result<(), GameplayError> {
+        let player_team = self
+            .session_mission
+            .mission
+            .world_state
+            .human_players
+            .first()
+            .map_or(0, |human| human.team);
+        let indices: Vec<usize> = self
+            .state
+            .dynamic_state
+            .ai
+            .iter()
+            .enumerate()
+            .filter_map(|(index, agent)| {
+                (agent.state != crate::systems::AiAgentState::Dead
+                    && agent.core.team != player_team
+                    && agent.position.minus(position).length() <= range_metres)
+                    .then_some(index)
+            })
+            .collect();
+
+        for index in indices {
+            self.state.dynamic_state.ai[index].apply_event(&AiEvent::Gunshot {
+                position,
+                radius: range_metres,
+            });
+
+            let _ = self.dispatch_ai_event(index, AiScriptEventType::Gunshot, position)?;
+        }
+
+        Ok(())
     }
 
     /// Restores player health from the medipack's authored per-round factor.
@@ -245,16 +487,15 @@ impl GameplaySession {
     fn apply_player_hit(
         &mut self,
         outcome: HitOutcome,
-        tracer_origin: Option<WorldVector>,
-        tracer_colours: TracerColours,
+        tracer: Option<PendingTracer>,
     ) -> Result<(), GameplayError> {
-        if let Some(origin) = tracer_origin {
+        if let Some(tracer) = tracer {
             self.session_effects.effects.spawn_tracer(
-                origin,
+                tracer.origin,
                 outcome.point,
                 ENGINE_TRACER_LIFE_TICKS,
-                tracer_colours.start,
-                tracer_colours.end,
+                tracer.colours.start,
+                tracer.colours.end,
             );
         }
 
@@ -378,26 +619,21 @@ impl GameplaySession {
     }
 }
 
-/// Resolves authored ammo tracer start/end colours for one weapon.
-fn tracer_colours(
+/// Resolves authored ammo tracer start/end colours when rendering is enabled.
+fn tracer_for_weapon(
     definitions: &crate::definitions::GameplayDefinitions,
     weapon: &WeaponDefinition,
-) -> TracerColours {
-    let ammo: Option<&AmmoDefinition> = definitions
+) -> Option<TracerColours> {
+    let ammo: &AmmoDefinition = definitions
         .ammo
         .iter()
-        .find(|ammo| ammo.calibre_id == weapon.identity.calibre_id);
+        .find(|ammo| ammo.calibre_id == weapon.identity.calibre_id)
+        .filter(|ammo| ammo.render_tracer)?;
 
-    match ammo {
-        Some(ammo) => TracerColours {
-            start: color_bytes_to_unit(ammo.start_color),
-            end: color_bytes_to_unit(ammo.end_color),
-        },
-        None => TracerColours {
-            start: ENGINE_TRACER_FALLBACK_COLOUR,
-            end: ENGINE_TRACER_FALLBACK_COLOUR,
-        },
-    }
+    Some(TracerColours {
+        start: color_bytes_to_unit(ammo.start_color),
+        end: color_bytes_to_unit(ammo.end_color),
+    })
 }
 
 /// Converts one authored byte colour into normalized float channels.
@@ -407,6 +643,45 @@ fn color_bytes_to_unit(color: crate::definitions::ColorBytes) -> ColorRgb {
         green: f32::from(color.green) / 255.0,
         blue: f32::from(color.blue) / 255.0,
     }
+}
+
+/// Samples one uniform point inside the unit disk using rejection sampling.
+fn sample_unit_disk(random: &mut PseudoRandomState) -> UnitDiskPoint {
+    loop {
+        let first = random.next_unit();
+        let second = random.next_unit();
+        let x = (first - 0.5) + (first - 0.5);
+        let y = (second - 0.5) + (second - 0.5);
+
+        if x * x + y * y <= 1.0 {
+            return UnitDiskPoint { x, y };
+        }
+    }
+}
+
+/// Rotates one forward vector by a radial angle and azimuth around a circular cone.
+fn cone_direction(forward: WorldVector, radial_angle: f64, azimuth: f64) -> WorldVector {
+    let forward = forward.normalized();
+
+    if radial_angle <= 0.0 {
+        return forward;
+    }
+
+    let reference = if forward.y.abs() > 0.9 {
+        WorldVector::horizontal(1.0, 0.0)
+    } else {
+        WorldVector::vertical(1.0)
+    };
+    let right = forward.cross(reference).normalized();
+    let up = right.cross(forward).normalized();
+    let tangent = right
+        .scale(azimuth.cos())
+        .offset_by(up.scale(azimuth.sin()));
+
+    forward
+        .scale(radial_angle.cos())
+        .offset_by(tangent.scale(radial_angle.sin()))
+        .normalized()
 }
 
 /// Rotates one direction around the vertical axis by an authored yaw angle.
