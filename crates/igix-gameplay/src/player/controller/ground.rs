@@ -53,6 +53,7 @@ impl PlayerController {
 
         if let Some(ground_y) = landed {
             let fall_speed = -self.motion_state.vertical_velocity;
+            let mut fall_sound_tier = None;
 
             if !self.motion_state.on_ground
                 && fall_speed > ENGINE_FALL_DAMAGE_THRESHOLD_METRES_PER_SECOND
@@ -61,7 +62,10 @@ impl PlayerController {
                     / FALL_DAMAGE_DIVISOR
                     * general.fall_damage_scale()) as f32;
 
-                self.set_health(self.motion_state.health - damage);
+                if damage > 0.0 {
+                    fall_sound_tier = general.fall_sound_tier(damage);
+                    self.set_health(self.motion_state.health - damage);
+                }
             }
 
             self.apply_ground_contact(
@@ -72,7 +76,7 @@ impl PlayerController {
             );
 
             if !snapped_from_ground {
-                self.push_motion_event(PlayerMotionEventKind::Landing);
+                self.push_motion_event(PlayerMotionEventKind::Landing { fall_sound_tier });
             }
 
             return;

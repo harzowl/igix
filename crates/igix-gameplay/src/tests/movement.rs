@@ -251,6 +251,51 @@ fn air_input_accelerates_and_landing_clears_air_velocity() {
 }
 
 #[test]
+fn high_fall_uses_loaded_damage_scale_and_fall_sound_tier() {
+    let world = floor_world(0.0);
+    let general = general();
+    let mut player = player_at(WorldVector::vertical(10.0), 0.0);
+
+    player.set_max_health(general.max_health());
+
+    let mut landing_event = None;
+
+    for _ in 0..180 {
+        let frame = player.step(
+            &PlayerInput::default(),
+            &general,
+            &locomotion(),
+            &[],
+            &world,
+        );
+
+        if let Some(event) = frame.motion_events.iter().find(|event| {
+            matches!(
+                event.kind,
+                crate::player::PlayerMotionEventKind::Landing { .. }
+            )
+        }) {
+            landing_event = Some(event.kind);
+            break;
+        }
+    }
+
+    let crate::player::PlayerMotionEventKind::Landing { fall_sound_tier } =
+        landing_event.expect("high fall landing")
+    else {
+        unreachable!("filtered landing event");
+    };
+
+    assert!(fall_sound_tier.is_some());
+    assert!(
+        player.health_ratio() < 1.0 && player.health_ratio() > 0.0,
+        "ratio={} hud={:?}",
+        player.health_ratio(),
+        player.hud()
+    );
+}
+
+#[test]
 fn held_jump_requires_release_before_relaunch() {
     let world = floor_world(0.0);
     let jump = jump_input();

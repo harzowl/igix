@@ -338,8 +338,14 @@ impl GameplaySession {
                 .session_definitions
                 .definitions
                 .material_by_index(i32::from(event.material));
+            let fall_sound = match event.kind {
+                crate::player::PlayerMotionEventKind::Landing { fall_sound_tier } => {
+                    fall_sound_tier.map(|tier| format!("player_fall_{tier}"))
+                }
+                _ => None,
+            };
             let (primary, rain) = match event.kind {
-                crate::player::PlayerMotionEventKind::Landing => {
+                crate::player::PlayerMotionEventKind::Landing { .. } => {
                     (material.and_then(|material| material.landing_sound()), None)
                 }
                 crate::player::PlayerMotionEventKind::Footstep { crouched: _ } => {
@@ -362,6 +368,10 @@ impl GameplaySession {
             }
 
             if let Some(sound) = rain {
+                self.queue_effect_sound(&sound, event.position, false);
+            }
+
+            if let Some(sound) = fall_sound {
                 self.queue_effect_sound(&sound, event.position, false);
             }
         }
