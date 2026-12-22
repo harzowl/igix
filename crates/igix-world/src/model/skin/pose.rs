@@ -84,38 +84,40 @@ fn sample_clip_rotations(
 
     clip.tracks
         .iter()
-        .map(|track| sample_track(track, local_time, clip))
+        .map(|track| track.sample(local_time, clip))
         .collect()
 }
 
-/// Samples one bone track with linear shortest-path quaternion interpolation.
-fn sample_track(track: &RotationTrack, time: f32, clip: &AnimationClip) -> SceneRotation {
-    let keys = &track.keys;
+impl RotationTrack {
+    /// Samples this track at clip-local time with retail stereo quaternion interpolation.
+    pub(super) fn sample(&self, time: f32, clip: &AnimationClip) -> SceneRotation {
+        let keys = &self.keys;
 
-    if keys.is_empty() {
-        return SceneRotation::identity();
-    }
-
-    let first = keys[0];
-    let last = keys[keys.len() - 1];
-
-    if keys.len() == 1 || time <= first.time {
-        return first.rotation;
-    }
-
-    if time >= last.time {
-        return last_key_sample(clip, keys, time);
-    }
-
-    for pair in keys.windows(2) {
-        let (start, end) = (pair[0], pair[1]);
-
-        if time >= start.time && time <= end.time {
-            return interpolate_key_pair(&start, &end, time);
+        if keys.is_empty() {
+            return SceneRotation::identity();
         }
-    }
 
-    last.rotation
+        let first = keys[0];
+        let last = keys[keys.len() - 1];
+
+        if keys.len() == 1 || time <= first.time {
+            return first.rotation;
+        }
+
+        if time >= last.time {
+            return last_key_sample(clip, keys, time);
+        }
+
+        for pair in keys.windows(2) {
+            let (start, end) = (pair[0], pair[1]);
+
+            if time >= start.time && time <= end.time {
+                return interpolate_key_pair(&start, &end, time);
+            }
+        }
+
+        last.rotation
+    }
 }
 
 /// Samples a cyclic clip's closing span or clamps at the final key.
@@ -123,14 +125,14 @@ fn last_key_sample(clip: &AnimationClip, keys: &[super::RotationKey], time: f32)
     let first = keys[0];
     let last = keys[keys.len() - 1];
 
-    if !clip.cyclic || clip.duration <= last.time {
+    if !clip.cyclic || clip.duration <= last.time || time <= last.time {
         return last.rotation;
     }
 
     let span = (clip.duration - last.time).max(1.0e-5);
     let alpha = ((time - last.time) / span).clamp(0.0, 1.0);
 
-    slerp(last.rotation, first.rotation, alpha)
+    interpolate_stereo_keys(&last, &first, alpha)
 }
 
 /// Interpolates between two adjacent rotation keys.
@@ -141,11 +143,32 @@ fn interpolate_key_pair(
 ) -> SceneRotation {
     let span = end.time - start.time;
 
-    if span <= 1.0e-6 {
+    if span <= 1.0e-6 || time >= end.time {
         return end.rotation;
     }
 
-    slerp(start.rotation, end.rotation, (time - start.time) / span)
+    if time <= start.time {
+        return start.rotation;
+    }
+
+    interpolate_stereo_keys(start, end, (time - start.time) / span)
+}
+
+/// Blends the primary and auxiliary quaternion streams between two keys.
+///
+/// Retail evaluates the stored primary quaternion pair and the auxiliary
+/// quaternion pair separately, then mixes them with a parabolic weight so
+/// sparse body keys and dense auxiliary-chain keys follow the same curve.
+fn interpolate_stereo_keys(
+    start: &super::RotationKey,
+    end: &super::RotationKey,
+    alpha: f32,
+) -> SceneRotation {
+    let primary = slerp(start.rotation, end.rotation, alpha);
+    let auxiliary = slerp(start.auxiliary_first, end.auxiliary_second, alpha);
+    let blend = 2.0 * alpha * (1.0 - alpha);
+
+    slerp(primary, auxiliary, blend)
 }
 
 /// Spherical interpolates two quaternions along the shortest arc.
