@@ -1,6 +1,6 @@
 //! Remappable viewer input bindings owned by the settings schema.
 
-use repo_tools::config::SettingsSchema;
+use keel_tools::config::SettingsSchema;
 
 use crate::BindingList;
 

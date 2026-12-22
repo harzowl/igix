@@ -14,8 +14,8 @@ use igix::host::{ProfileStartupSettings, ViewerSession};
 use igix::render::RenderSceneData;
 use igix::settings::{ConfigError, ExplicitSettings, Settings, clap};
 use igix::world::WorldScene;
-use repo_tools::config::{ConfigAudit, Loaded};
-use repo_tools::trace::TraceGuards;
+use keel_tools::config::{ConfigAudit, Loaded};
+use keel_tools::trace::TraceGuards;
 
 /// Package version printed by `--version`.
 const PACKAGE_VERSION: &str = env!("CARGO_PKG_VERSION");

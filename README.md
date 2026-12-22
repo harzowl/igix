@@ -55,12 +55,12 @@ The maintainer playtest route and report templates are in [docs/parity/playtest-
 - `flake.nix` provides the development shell.
 - `tools/` holds the format, parity and check entry points.
 - `docs/` holds the glossary, architecture decisions, crate graph and parity guide.
-- `docs/repo-kit/` is the pinned shared repo-kit submodule.
+- `docs/keel/` is the pinned shared keel submodule.
 - `AGENTS.md` is the agent entry point; `LEGAL.md` records the legal position.
 
 ## Contributing
 
-Read `AGENTS.md` and the shared rules under `docs/repo-kit/rules/` before changing the repository. Work happens on issue-linked branches; see `docs/repo-kit/rules/general/git.md`.
+Read `AGENTS.md` and the shared rules under `docs/keel/rules/` before changing the repository. Work happens on issue-linked branches; see `docs/keel/rules/general/git.md`.
 
 ## Legal
 

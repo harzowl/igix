@@ -1,13 +1,13 @@
-//! Thin IGIX adapter over the shared `repo_tools::trace` runtime.
+//! Thin IGIX adapter over the shared `keel_tools::trace` runtime.
 //!
 //! Daily logs and optional Chrome Trace Event Format reports are owned by
-//! `repo_tools::trace`; this module maps generated settings onto shared trace
+//! `keel_tools::trace`; this module maps generated settings onto shared trace
 //! options and exposes the host frame-timer hook.
 
 use bevy::prelude::{App, Last, ResMut, Resource};
 use igix_settings::{Settings, TraceTargets};
-use repo_tools::config::default_data_dir;
-use repo_tools::trace::{
+use keel_tools::config::default_data_dir;
+use keel_tools::trace::{
     FrameTimer as SharedFrameTimer, TraceOptions, TraceSelection, TraceTargetGroup,
 };
 
@@ -131,7 +131,7 @@ fn selection(trace: TraceTargets) -> TraceSelection {
 
 /// Adds the shared frame-duration reporter when tracing is on.
 pub(crate) fn add_frame_timer(app: &mut App) {
-    if !repo_tools::trace::enabled() {
+    if !keel_tools::trace::enabled() {
         return;
     }
 
@@ -139,10 +139,10 @@ pub(crate) fn add_frame_timer(app: &mut App) {
         .add_systems(Last, record_frame);
 }
 
-/// Thin host wrapper around the shared repo-kit frame timer.
+/// Thin host wrapper around the shared keel frame timer.
 #[derive(Resource, Default)]
 struct FrameTimer {
-    /// Shared repo-kit frame timer.
+    /// Shared keel frame timer.
     inner: SharedFrameTimer,
 }
 
@@ -262,7 +262,7 @@ mod tests {
                 assert!(expected.starts_with(root.path()), "{}", expected.display());
                 assert_eq!(
                     file_name,
-                    format!("igix-{}.log", repo_tools::trace::current_utc_date())
+                    format!("igix-{}.log", keel_tools::trace::current_utc_date())
                 );
                 assert!(guards.trace_path().is_none());
                 drop(loaded);

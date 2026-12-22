@@ -1,6 +1,6 @@
 # Diagnostics and tracing
 
-IGIX logs through the shared `repo_tools::trace` runtime: a console log on stderr and an always-on daily file log named `igix-<UTC date>.log` under `logs/` in the IGIX platform data directory. `--trace` adds a Chrome Trace Event Format report alongside the console log. The trace layer records only coarse IGIX spans and frame durations, so per-frame detail costs nothing when tracing is off.
+IGIX logs through the shared `keel_tools::trace` runtime: a console log on stderr and an always-on daily file log named `igix-<UTC date>.log` under `logs/` in the IGIX platform data directory. `--trace` adds a Chrome Trace Event Format report alongside the console log. The trace layer records only coarse IGIX spans and frame durations, so per-frame detail costs nothing when tracing is off.
 
 The trace flags and their configuration keys are generated from the settings schema; see the [diagnostics section of the configuration reference](../configuration.md#diagnostics). The generated reference is the source of truth for accepted values, defaults, environment aliases and the output path option.
 

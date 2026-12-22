@@ -1,4 +1,4 @@
-[submodule "docs/repo-kit"]
-	path = docs/repo-kit
+[submodule "docs/keel"]
+	path = docs/keel
 	url = https://github.com/harzowl/keel.git
 	branch = main

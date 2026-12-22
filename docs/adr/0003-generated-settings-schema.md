@@ -9,7 +9,7 @@ The viewer needs launch paths, mission selection, camera/control defaults, HUD/d
 
 ## Decision
 
-Declare every viewer setting once in an `igix-settings` schema using the shared `agent-config` crate from `repo-kit`; do not create local config-generator crates. The schema generates dedicated flags, environment aliases, `igix.toml` loading, `--set` resolution, defaults, help and `docs/configuration.md`, with precedence dedicated flag → `--set` → `IGIX_*` environment → `igix.toml` → compiled default.
+Declare every viewer setting once in an `igix-settings` schema using the shared `agent-config` crate from `keel`; do not create local config-generator crates. The schema generates dedicated flags, environment aliases, `igix.toml` loading, `--set` resolution, defaults, help and `docs/configuration.md`, with precedence dedicated flag → `--set` → `IGIX_*` environment → `igix.toml` → compiled default.
 
 `--game-dir` / `IGIX_GAME_DIR` point at the game data root; `--mission` / `IGIX_MISSION` default to `location0/level1`. Validate the data layout and files actually read; do not require or fingerprint `IGI.exe`. Load and validate settings/data/mission/world before opening the window; fatal errors print structured diagnostics and exit non-zero (`2` usage/settings, `1` data/load/runtime). Include free-fly controls, an F3-toggleable Bevy UI debug HUD hidden by default and a resizable 1280x720 VSync window; no in-app settings menu or automatic config writes.
 
@@ -19,7 +19,7 @@ Investigation: [issue #9](https://github.com/harzowl/igix/issues/9), resolution 
 
 ## Alternatives
 
-- Local `igix-config` / `igix-config-derive` crates: duplicated the shared config framework now owned by `repo-kit`.
+- Local `igix-config` / `igix-config-derive` crates: duplicated the shared config framework now owned by `keel`.
 - Hand-wired flags/env/TOML/docs: drifts and violates one-home-per-fact.
 - Executable fingerprint or install-root auto-detection: rejects valid variant releases and adds ambiguity.
 

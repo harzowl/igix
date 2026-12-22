@@ -13,10 +13,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: python3 docs/repo-kit/bin/keel check
+      - run: python3 docs/keel/bin/keel check
 
   verify:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: python3 docs/repo-kit/bin/keel verify
+      - run: python3 docs/keel/bin/keel verify

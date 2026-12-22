@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use repo_tools::config::{AssignmentSource, ConfigAudit, default_document, toml};
+use keel_tools::config::{AssignmentSource, ConfigAudit, default_document, toml};
 
 use super::Settings;
 

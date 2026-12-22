@@ -12,4 +12,4 @@ permissions:
 jobs:
   outdated:
     name: Outdated
-    uses: harzowl/keel/.github/workflows/outdated.yml@accdd9f4a0b77ae65858e2104e8abaebf2068079
+    uses: harzowl/keel/.github/workflows/outdated.yml@3a221097173ef558f98823506f0fe9871e7998d6
