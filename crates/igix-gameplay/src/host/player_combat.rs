@@ -399,24 +399,29 @@ impl GameplaySession {
         } else {
             weapon.identity.name.clone()
         };
-        let reserve = self
-            .session_definitions
-            .definitions
-            .ammo_for_weapon(weapon)
-            .map(|ammo| {
-                self.session_runtime
-                    .player_combat
-                    .inventory
-                    .ammo
-                    .get(&ammo.ammo_id)
-                    .copied()
-                    .unwrap_or(0)
-            });
+        let ammo = self.session_definitions.definitions.ammo_for_weapon(weapon);
+        let reserve = ammo.map(|ammo| {
+            self.session_runtime
+                .player_combat
+                .inventory
+                .ammo
+                .get(&ammo.ammo_id)
+                .copied()
+                .unwrap_or(0)
+        });
+        let ammo_display_name = ammo.and_then(|ammo| {
+            let display_name = ammo.display_name.trim();
+
+            (!display_name.is_empty()).then(|| display_name.to_owned())
+        });
 
         Some(WeaponHud {
             name,
             clip: runtime.clip.max(0),
             reserve,
+            ammo_display_name,
+            sight_display: weapon.identity.sight_display_type,
+            ammo_display: weapon.identity.ammo_display_type,
         })
     }
 }

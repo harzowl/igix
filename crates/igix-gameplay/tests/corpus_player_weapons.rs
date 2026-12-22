@@ -3,6 +3,7 @@
 mod support;
 
 use igix_gameplay::GameplaySession;
+use igix_gameplay::definitions::{AmmoDisplayType, SightDisplayType};
 use igix_gameplay::player::{CollisionWorld, PlayerInput};
 use igix_mission::TaskTree;
 
@@ -320,6 +321,9 @@ fn retail_player_weapon_hud_reports_loaded_name_and_ammo_counts() {
     assert_eq!(initial.name, "Mp5 SD3");
     assert_eq!(initial.clip, 32);
     assert_eq!(initial.reserve, Some(49));
+    assert_eq!(initial.ammo_display_name.as_deref(), Some("<919>"));
+    assert_eq!(initial.sight_display, SightDisplayType::Crosshair);
+    assert_eq!(initial.ammo_display, AmmoDisplayType::Clip);
 
     fire_once(&mut session);
 
@@ -339,4 +343,7 @@ fn retail_player_weapon_hud_reports_loaded_name_and_ammo_counts() {
     assert_eq!(melee.name, "Knife");
     assert_eq!(melee.clip, 0);
     assert_eq!(melee.reserve, None);
+    assert_eq!(melee.ammo_display_name, None);
+    assert_eq!(melee.sight_display, SightDisplayType::None);
+    assert_eq!(melee.ammo_display, AmmoDisplayType::None);
 }
