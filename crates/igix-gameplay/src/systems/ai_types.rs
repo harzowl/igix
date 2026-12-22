@@ -65,6 +65,15 @@ pub enum AiEvent {
         radius: f64,
     },
 
+    /// Gunshot stimulus at a world position with the weapon's loaded detection radius.
+    Gunshot {
+        /// Shooter world position.
+        position: WorldVector,
+
+        /// Detection-event radius in metres.
+        radius: f64,
+    },
+
     /// Damage stimulus from an attacker.
     Damage {
         /// Damage amount received.

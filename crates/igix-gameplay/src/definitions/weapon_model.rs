@@ -1,8 +1,18 @@
 //! Canonical weapon definition model and animation clip ids.
 
 use crate::DataValue;
+use crate::error::{GameplayError, GameplayErrorKind};
 
 use super::types::TaskTypeRef;
+
+/// Engine raw position units per metre used by detection-event ranges.
+const ENGINE_RAW_UNITS_PER_METRE: f64 = 4096.0;
+
+/// Engine script constant for normal gunshot detection range (30 m).
+const HUMANAI_DETECTIONEVENT_GUNSHOT_RANGE_RAW: i32 = 0x1e000;
+
+/// Engine script constant for silenced gunshot detection range (1 m).
+const HUMANAI_DETECTIONEVENT_GUNSHOT_SILENCED_RANGE_RAW: i32 = 0x1000;
 
 /// Primary, secondary and tertiary weapon fire animation clip ids.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -275,12 +285,20 @@ pub struct WeaponPresentation {
     pub gun_model: String,
 
     /// Ejected casing model stem.
+    ///
+    /// IGIX has no casing physics/render task yet, so player firing does not
+    /// spawn casings from this field; it is explicitly classified as an
+    /// unsupported presentation field rather than replaced by a fixed model.
     pub casing_model: String,
 
     /// Looping/single fire sound definition name.
     pub fire_sound: String,
 
-    /// Fire loop-end sound definition name.
+    /// Alternate single-shot or burst loop-end sound definition name.
+    ///
+    /// The recovered firing path randomly selects between `fire_sound` and
+    /// this field for weapons below two rounds per burst, and uses this field
+    /// as the loop-end sample for automatic weapons.
     pub fire_sound_loop_end: String,
 
     /// Whether the weapon can be selected with an empty magazine.
@@ -332,4 +350,55 @@ pub struct WeaponDefinition {
 
     /// Final weapon script overrides and trailing fields.
     pub scripting: WeaponScripting,
+}
+
+impl WeaponDefinition {
+    /// Resolves the authored AI detection-event range into metres.
+    ///
+    /// The weapon script stores either a `HUMANAI_DETECTIONEVENT_*_RANGE`
+    /// symbol or its numeric raw-unit value. Unknown symbols, missing values
+    /// and non-positive or non-finite ranges fail closed.
+    pub fn ai_detection_event_range_metres(&self) -> Result<f64, GameplayError> {
+        let raw = match &self.ai_detection_event_range {
+            DataValue::Symbol { name }
+                if name.eq_ignore_ascii_case("HUMANAI_DETECTIONEVENT_GUNSHOT_RANGE") =>
+            {
+                f64::from(HUMANAI_DETECTIONEVENT_GUNSHOT_RANGE_RAW)
+            }
+            DataValue::Symbol { name }
+                if name.eq_ignore_ascii_case("HUMANAI_DETECTIONEVENT_GUNSHOT_SILENCED_RANGE") =>
+            {
+                f64::from(HUMANAI_DETECTIONEVENT_GUNSHOT_SILENCED_RANGE_RAW)
+            }
+            DataValue::Int { value } => f64::from(*value),
+            DataValue::Float { value } => f64::from(*value),
+            other => {
+                let reason = match other {
+                    DataValue::Symbol { name } => {
+                        format!("unsupported AI Detection Event Range symbol '{name}'")
+                    }
+                    other => format!(
+                        "invalid AI Detection Event Range value of kind {}",
+                        other.kind_name()
+                    ),
+                };
+
+                return Err(GameplayError::without_offset(
+                    GameplayErrorKind::InvalidValue,
+                    self.identity.script_constant.as_str(),
+                    reason,
+                ));
+            }
+        };
+
+        if !raw.is_finite() || raw <= 0.0 {
+            return Err(GameplayError::without_offset(
+                GameplayErrorKind::InvalidValue,
+                self.identity.script_constant.as_str(),
+                format!("AI Detection Event Range must be positive and finite, found {raw}"),
+            ));
+        }
+
+        Ok(raw / ENGINE_RAW_UNITS_PER_METRE)
+    }
 }
