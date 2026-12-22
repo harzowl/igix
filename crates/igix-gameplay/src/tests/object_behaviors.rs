@@ -178,7 +178,7 @@ fn elevator_travels_authored_spline_floors_and_emits_arrival() {
     crate::tests::assert_object_sound_event(&start_events, "elevator_start");
     crate::tests::assert_object_sound_event(&start_events, "elevator_move");
 
-    let (arrived, stopped) = travel_elevator(runtime);
+    let (arrived, stopped) = travel_elevator(&mut runtime);
     let done = runtime.elevator_pose(20).expect("arrived pose");
 
     assert!(arrived);
