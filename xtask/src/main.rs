@@ -7,10 +7,20 @@ use std::io::Write;
 use std::path::Path;
 
 use repo_kit_checks::Config;
+use repo_kit_checks::clap::Parser;
 use repo_kit_checks::xtask::{Project, run};
 
 /// Repository-relative path of the generated configuration reference.
 const CONFIG_DOC_PATH: &str = "docs/configuration.md";
+
+/// Options for the `config-doc` command.
+#[derive(Debug, Parser)]
+#[command(name = "config-doc", about = "Generate or check docs/configuration.md")]
+struct ConfigDocOptions {
+    /// Check whether the committed reference is stale instead of rewriting it.
+    #[arg(long)]
+    check: bool,
+}
 
 /// Entry point for the repository `xtask` runner.
 fn main() -> std::process::ExitCode {
@@ -41,12 +51,24 @@ impl Project for IgixProject {
     }
 
     fn command(&mut self, name: &str, args: &[String]) -> Option<Result<(), String>> {
-        match (name, args) {
-            ("config-doc", []) => Some(write_config_doc()),
-            ("config-doc", [flag]) if flag == "--check" => Some(verify_config_doc()),
-            ("config-doc", _) => Some(Err("usage: xtask config-doc [--check]".to_string())),
+        match name {
+            "config-doc" => Some(run_config_doc(args)),
             _ => None,
         }
+    }
+}
+
+/// Parses `config-doc` options and runs the selected mode.
+fn run_config_doc(args: &[String]) -> Result<(), String> {
+    let options = ConfigDocOptions::try_parse_from(
+        std::iter::once("config-doc".to_owned()).chain(args.iter().cloned()),
+    )
+    .map_err(|error| error.to_string())?;
+
+    if options.check {
+        verify_config_doc()
+    } else {
+        write_config_doc()
     }
 }
 
