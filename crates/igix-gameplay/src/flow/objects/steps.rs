@@ -56,6 +56,7 @@ impl MissionFlowRuntime {
             Some(TaskType::Radio) => self.step_radio(index, delta_seconds)?,
             Some(TaskType::Siren) => self.step_siren(index, delta_seconds)?,
             Some(TaskType::AlarmLight) => self.step_alarm_light(index),
+            Some(TaskType::RotatingObject) => self.step_rotating_object(index, delta_seconds),
             Some(TaskType::Train) => self.step_train(index),
             Some(TaskType::Smoke) => self.step_smoke(index, self.execution.tick)?,
             Some(TaskType::RainEffect) => self.step_rain(index, delta_seconds),
@@ -709,6 +710,35 @@ impl MissionFlowRuntime {
                 })
             })
             .collect()
+    }
+
+    /// Advances rotating-object expression gating, sound and rotation clock.
+    fn step_rotating_object(&mut self, index: usize, delta_seconds: f64) {
+        let was_on = self.task_flag(index, "isOn");
+        let is_destroyed = self.task_flag(index, "isDestroyed");
+        let is_on = !is_destroyed
+            && self
+                .expression_truthy(index, "On expression")
+                .unwrap_or(false);
+
+        self.execution.tasks[index].set_flag("isOn", is_on);
+        self.execution.tasks[index].set_flag("isLastOn", was_on);
+        self.execution.tasks[index].set_flag("isLastDestroyed", is_destroyed);
+
+        if is_on {
+            let delta = if delta_seconds.is_finite() && delta_seconds > 0.0 {
+                delta_seconds
+            } else {
+                0.0
+            };
+
+            self.execution.tasks[index].object.audio.rotation_seconds += delta;
+            self.set_object_looping_sound(index, Some("Rotate sound"));
+        } else {
+            self.set_object_looping_sound(index, None);
+        }
+
+        self.sync_task_symbols(index);
     }
 
     /// Evaluates one train's authored `Play Sound` expression gate.

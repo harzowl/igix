@@ -214,6 +214,7 @@ fn required_expressions(task_type: Option<TaskType>) -> &'static [&'static str] 
         Some(TaskType::Generator | TaskType::Radio) => &["On expression", "Explosion expression"],
         Some(TaskType::Siren) => &["On Expression", "Explosion expression"],
         Some(TaskType::AlarmLight) => &["On expression"],
+        Some(TaskType::RotatingObject) => &["On expression"],
         Some(TaskType::Train) => &["Play Sound"],
         Some(TaskType::LevelTimer) => &["On", "Reset"],
         Some(TaskType::LevelFlow) => &["Complete", "Failed"],
@@ -248,7 +249,7 @@ fn required_bools(task_type: Option<TaskType>) -> &'static [&'static str] {
     match task_type {
         Some(TaskType::Generator) => &["Use backup timer"],
         Some(TaskType::GenericTba | TaskType::PlaceExplosiveTba) => &["Explodable"],
-        Some(TaskType::Switch) => &["Destructable"],
+        Some(TaskType::RotatingObject | TaskType::Switch) => &["Destructable"],
         _ => &[],
     }
 }
@@ -266,6 +267,7 @@ fn required_texts(task_type: Option<TaskType>) -> &'static [&'static str] {
         ],
         Some(TaskType::Siren) => &["Working Sound", "Faulty Sound"],
         Some(TaskType::AlarmLight) => &["On sound", "Explode sound"],
+        Some(TaskType::RotatingObject) => &["Rotate sound"],
         _ => &[],
     }
 }

@@ -45,6 +45,9 @@ pub(in crate::flow) struct ObjectAudio {
 
     /// Deterministic random state for radio sound and interval selection.
     pub(in crate::flow) radio_random: Option<crate::random::PseudoRandomState>,
+
+    /// Active rotation elapsed seconds gated by the object's On expression.
+    pub(in crate::flow) rotation_seconds: f64,
 }
 
 /// Generic touch-by-actor interaction timing state.

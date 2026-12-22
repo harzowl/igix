@@ -301,7 +301,7 @@ impl MissionFlowRuntime {
 
         validate_state_field(&type_name, field)?;
 
-        if type_name == "Switch"
+        if (type_name == "Switch" || type_name == "RotatingObject")
             && field == "isDestroyed"
             && value
             && !self.task_flag(index, "Destructable")

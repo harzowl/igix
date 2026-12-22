@@ -169,6 +169,7 @@ fn object_state_fields(task_type: Option<TaskType>) -> Option<&'static [&'static
         ],
         TaskType::SecurityCameraControl => CAMERA_CONTROL_FIELDS,
         TaskType::Switch => SWITCH_FIELDS,
+        TaskType::RotatingObject => &["isDestroyed", "isLastDestroyed", "isLastOn", "isOn"],
         TaskType::Terminal => TERMINAL_FIELDS,
         TaskType::Train => &["isPlaySound"],
         _ => return None,
