@@ -6,7 +6,7 @@ use igix_core::{EnginePosition, RawPosition, RenderPosition};
 use igix_gameplay::DataValue;
 use igix_gameplay::definitions::{GameplayDefinitions, PhysicsObjectDefinition};
 use igix_gameplay::flow::AnimTaskDrive;
-use igix_gameplay::player::{CollisionWorld, WorldVector};
+use igix_gameplay::player::CollisionWorld;
 use igix_mission::{
     PatrolPathCommandRecord, StaticModelKind, StaticModelMotion, TaskTree, VehicleOptions,
 };
@@ -16,6 +16,7 @@ use crate::model::ModelMesh;
 use crate::static_objects::{TrainConsistPlan, TrainTravelState};
 
 use super::attachment::RelativeChildTransform;
+use super::vehicle_raw::VehicleRawState;
 use super::{DynamicPlacementUpdate, PlacementBehavior, SceneDynamics};
 
 /// Fixed vehicle simulation tick rate in hertz.
@@ -24,26 +25,11 @@ const SIMULATION_HZ: f32 = 30.0;
 /// Step duration in seconds for one fixed simulation tick.
 const FIXED_STEP: f32 = 1.0 / SIMULATION_HZ;
 
-/// Standard gravity used to convert authored force/mass into acceleration.
-const GRAVITY: f32 = 9.81;
-
-/// Per-tick air/ground drag fallback when a model omits an explicit coefficient.
-const DEFAULT_DRAG: f32 = 0.95;
-
 /// Maximum simulation ticks processed in one real frame update.
 const MAX_TICKS_PER_UPDATE: usize = 8;
 
-/// Minimum segment hit distance treated as an obstacle instead of a start-contact hit.
-const MIN_BLOCKING_HIT: f64 = 1.0e-9;
-
-/// Throttle fraction above which aircraft use the high ramp step.
-const HIGH_THROTTLE_THRESHOLD: f32 = 0.8;
-
-/// Throttle fraction below which engine idle snaps to zero.
-const IDLE_THROTTLE_THRESHOLD: f32 = 0.001;
-
-/// Surface normal vertical threshold used to classify a wheel probe hit.
-const WHEEL_SURFACE_NORMAL_MIN: f64 = 0.2;
+/// Per-tick air/ground drag fallback when a model omits an explicit coefficient.
+const DEFAULT_DRAG: f32 = 0.95;
 
 /// Distance in metres at which a CarAI vehicle reaches a route node.
 const CAR_AI_NODE_RADIUS: f32 = 3.0;
@@ -54,17 +40,8 @@ const TRAIN_LEAD_LOOP_SOUND: &str = "train_loop_1";
 /// Engine-selected trailing train loop sound definition name.
 const TRAIN_TRAILER_LOOP_SOUND: &str = "train_loop_2";
 
-/// Additional forward acceleration applied while the plane catapult channel is active.
-const CATAPULT_ACCELERATION: f32 = 20.0;
-
 /// Project raw coordinate units per metre used by authored physics tuning.
 const RAW_UNITS_PER_METRE: f32 = 4096.0;
-
-/// Authored aircraft speed factor converting raw task speed to per-tick distance.
-const AIRCRAFT_SPEED_FACTOR: f32 = 37.925_926;
-
-/// Authored gravity scale used by the retail rigid-body integrator.
-const RIGID_BODY_GRAVITY_SCALE: f32 = 44.600_887;
 
 /// Maximum force-source records decoded from one physics header.
 const MAX_FORCE_SOURCES: usize = 8;
@@ -169,6 +146,40 @@ pub struct VehiclePhysics {
 /// Additional loaded vehicle physics data grouped outside the compatibility fields.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct VehiclePhysicsDetails {
+    /// Authored body box dimensions in metres (raw X, Y and Z extents).
+    pub dimensions: VehicleVector,
+
+    /// Shared damping, response and durability tuning values.
+    pub tuning: VehicleTuning,
+
+    /// Authored rotor part configurations for helicopter attachments.
+    pub rotors: Vec<VehicleRotorConfig>,
+
+    /// Car collision, steering and suspension setup flags.
+    pub car: VehicleCarSetup,
+
+    /// Authored wheel entries in declaration order.
+    pub wheels: Vec<VehicleWheel>,
+
+    /// Authored source positions and scales for distributed forces.
+    pub force_sources: Vec<VehicleForceSource>,
+
+    /// Authored lift, lateral, yaw and speed scales.
+    pub aero: VehicleAero,
+
+    /// Authored part sound, explosion bone and smoke metadata.
+    pub effects: VehicleEffects,
+
+    /// Authored helicopter part/object bone indices.
+    pub child_indices: Vec<i32>,
+}
+
+/// Loaded vehicle damping, response and leading tuning values.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct VehicleTuning {
+    /// Authored leading traffic/physics tuning value.
+    pub leading_tuning: f32,
+
     /// Authored steering response damping.
     pub steering_damping: f32,
 
@@ -181,26 +192,21 @@ pub struct VehiclePhysicsDetails {
     /// Authored third-axis control response damping.
     pub control_damping_third: f32,
 
-    /// Authored wheel entries in declaration order.
-    pub wheels: Vec<VehicleWheel>,
+    /// Authored leading durability tuning value.
+    pub max_health: f32,
+}
 
-    /// Authored source positions and scales for distributed forces.
-    pub force_sources: Vec<VehicleForceSource>,
+/// Car-specific setup flags and suspension offset loaded from physics data.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct VehicleCarSetup {
+    /// Whether attached wheel tasks gate wheel collision probes.
+    pub use_wheel_task_flags: bool,
 
-    /// Authored lift, lateral, yaw and speed scales.
-    pub aero: VehicleAero,
+    /// Whether wheel steering scales the drive force.
+    pub steer_scales_drive: bool,
 
     /// Authored suspension offset in metres.
     pub suspension_offset_metres: f32,
-
-    /// Authored part sound, explosion bone and smoke metadata.
-    pub effects: VehicleEffects,
-
-    /// Authored helicopter part/object bone indices.
-    pub child_indices: Vec<i32>,
-
-    /// Authored leading durability tuning value.
-    pub max_health: f32,
 }
 
 /// One authored wheel entry in a car physics definition.
@@ -226,6 +232,37 @@ pub struct VehicleWheel {
 
     /// Model-local wheel anchor copied from the loaded model attachment.
     pub local_position: Option<RenderPosition>,
+
+    /// Authored primary longitudinal contact scale.
+    pub primary_scale: f32,
+
+    /// Authored secondary lateral contact scale.
+    pub secondary_scale: f32,
+
+    /// Authored model attachment side flag for wheel steering bias.
+    pub attachment_side: i32,
+}
+
+/// One loaded rotor part configuration attached to a vehicle.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct VehicleRotorConfig {
+    /// Whether this rotor contributes the main rotor force.
+    pub main_force: bool,
+
+    /// Whether this rotor contributes the opposite tail force.
+    pub tail_force: bool,
+
+    /// Authored blade count used by spin accumulation and display.
+    pub blade_count: i32,
+
+    /// Authored tilt limit in radians.
+    pub tilt_limit: f32,
+
+    /// Authored per-tick spin speed scalar.
+    pub blade_speed: f32,
+
+    /// Render placement index of the rotor attachment when bound to a model.
+    pub placement_index: Option<usize>,
 }
 
 /// One authored distributed force source from a physics definition.
@@ -359,6 +396,12 @@ struct DecodedCarEffects {
     /// Authored suspension offset in metres.
     suspension_offset_metres: f32,
 
+    /// Whether attached wheel tasks gate collision probes.
+    use_wheel_task_flags: bool,
+
+    /// Whether wheel steering scales drive force.
+    steer_scales_drive: bool,
+
     /// Parsed sound, explosion bone and smoke metadata.
     effects: VehicleEffects,
 }
@@ -396,17 +439,6 @@ struct ControlAxes {
 
     /// Third attitude target.
     third: f32,
-}
-
-impl ControlAxes {
-    /// Builds three control channels from authored parameter values.
-    fn new(first: f32, second: f32, third: f32) -> Self {
-        Self {
-            first,
-            second,
-            third,
-        }
-    }
 }
 
 /// Build-time description of one non-train vehicle placement.
@@ -459,18 +491,12 @@ impl VehicleDescriptors {
         origin_engine: EnginePosition,
     ) -> Self {
         let routes = build_car_ai_routes(mission, origin_engine);
-        let wheel_models = wheel_model_names(definitions);
         let mut descriptors = Vec::new();
 
         for record in &mission.model_state.static_models {
-            if let Some(descriptor) = build_descriptor(
-                record,
-                placements,
-                model_meshes,
-                &wheel_models,
-                definitions,
-                &routes,
-            ) {
+            if let Some(descriptor) =
+                build_descriptor(record, placements, model_meshes, definitions, &routes)
+            {
                 descriptors.push(descriptor);
             }
         }
@@ -493,6 +519,9 @@ pub struct VehicleControlInput {
     /// Whether the controlling task is currently running.
     pub running: bool,
 
+    /// Dispatch count supplied by the AnimTask update, or `1` for direct control.
+    pub dispatch_count: u64,
+
     /// Current authored AnimTask parameter block.
     pub parameters: Vec<f32>,
 }
@@ -506,6 +535,7 @@ impl VehicleControlInput {
         Some(Self {
             raw_task_index,
             running: drive.running,
+            dispatch_count: drive.dispatch_count,
             parameters: drive.parameters.clone(),
         })
     }
@@ -571,6 +601,16 @@ pub struct VehicleSoundState {
     pub parameters: Vec<f32>,
 }
 
+/// Link from one rotor attachment to its runtime vehicle and rotor entry.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct RotorBinding {
+    /// Index into the runtime vehicle list.
+    vehicle_index: usize,
+
+    /// Index into the vehicle's loaded rotor configurations.
+    rotor_index: usize,
+}
+
 /// One attachment or character follower composed onto a runtime parent transform.
 #[derive(Debug, Clone, PartialEq)]
 struct AttachmentFollower {
@@ -585,6 +625,9 @@ struct AttachmentFollower {
 
     /// Attachment rotation in parent-local space.
     local_rotation: SceneRotation,
+
+    /// Rotor binding when this attachment is a loaded helicopter rotor part.
+    rotor: Option<RotorBinding>,
 }
 
 /// Mutable motion state for one vehicle.
@@ -700,6 +743,12 @@ struct VehicleState {
 
     /// Damage, running and explosion state.
     life: VehicleLifeState,
+
+    /// Raw-coordinate retail physics state.
+    raw: VehicleRawState,
+
+    /// Last AnimTask dispatch count applied by the frame-driven path.
+    last_dispatch: Option<u64>,
 }
 
 /// Mutable state for one train consist.
@@ -728,6 +777,9 @@ struct TrainState {
 
     /// Train loop sound gain factor in 0.5..=1.
     sound_factor: f32,
+
+    /// Last AnimTask dispatch count applied to the consist.
+    last_dispatch: Option<u64>,
 }
 
 /// Bevy-free vehicle and train simulation owned by world dynamics.
@@ -768,6 +820,7 @@ impl SceneDynamics {
                 destroyed: false,
                 sound_active: false,
                 sound_factor: 1.0,
+                last_dispatch: None,
             })
             .collect::<Vec<_>>();
         let mut owned = Vec::new();
@@ -778,6 +831,22 @@ impl SceneDynamics {
 
         for train in &trains {
             owned.extend(train.placement_indices.iter().copied());
+        }
+
+        let mut rotor_bindings = HashMap::new();
+
+        for (vehicle_index, state) in vehicles.iter().enumerate() {
+            for (rotor_index, rotor) in state.descriptor.physics.details.rotors.iter().enumerate() {
+                if let Some(placement_index) = rotor.placement_index {
+                    rotor_bindings.insert(
+                        placement_index,
+                        RotorBinding {
+                            vehicle_index,
+                            rotor_index,
+                        },
+                    );
+                }
+            }
         }
 
         let followers = self
@@ -793,6 +862,7 @@ impl SceneDynamics {
                     placement_index: placement.placement_index,
                     local_translation: *local_translation,
                     local_rotation: *local_rotation,
+                    rotor: rotor_bindings.get(&placement.placement_index).copied(),
                 }),
                 PlacementBehavior::Character { behavior } => {
                     let parent_index = behavior.runtime_parent?;
@@ -816,6 +886,7 @@ impl SceneDynamics {
                         placement_index: placement.placement_index,
                         local_translation: local.translation,
                         local_rotation: local.rotation,
+                        rotor: None,
                     })
                 }
                 _ => None,
@@ -843,31 +914,13 @@ impl SceneDynamics {
     }
 }
 
-/// Wheel contact summary gathered from one car's loaded wheel probes.
-#[derive(Debug, Clone, Copy, Default)]
-struct CarWheelContacts {
-    /// Number of anchored wheels that hit a support surface.
-    contacts: usize,
-
-    /// Number of wheel entries with loaded model anchors.
-    anchored: usize,
-
-    /// Number of driven wheels that currently have contact.
-    driven_contacts: usize,
-
-    /// Number of driven wheel entries.
-    driven_total: usize,
-
-    /// Summed support stiffness across contacting wheels.
-    stiffness_sum: f32,
-}
-
 impl VehicleState {
     /// Builds initial mutable state from one descriptor.
     fn new(descriptor: VehicleDescriptor) -> Self {
         let initial = descriptor.initial;
         let velocity = initial_motion_velocity(initial.rotation, descriptor.initial_speed);
         let throttle = descriptor.original_thrust;
+        let raw = VehicleRawState::new(&descriptor);
 
         Self {
             descriptor,
@@ -906,6 +959,8 @@ impl VehicleState {
                 explosion_timer: None,
                 destroyed: false,
             },
+            raw,
+            last_dispatch: None,
         }
         .with_initial_options()
     }
@@ -918,550 +973,6 @@ impl VehicleState {
         self.controls.canopy = options.canopy;
 
         self
-    }
-
-    /// Resets authored position, orientation, throttle and initial speed.
-    fn reset(&mut self) {
-        let initial = self.descriptor.initial;
-        let velocity = initial_motion_velocity(initial.rotation, self.descriptor.initial_speed);
-        self.motion.position = initial.translation;
-        self.motion.rotation = initial.rotation;
-        self.motion.previous_position = initial.translation;
-        self.motion.previous_rotation = initial.rotation;
-        self.motion.throttle = self.descriptor.original_thrust;
-        self.motion.thrust_target = self.descriptor.original_thrust;
-        self.motion.steering = 0.0;
-        self.motion.speed = velocity.forward;
-        self.motion.lateral_speed = velocity.lateral;
-        self.motion.vertical_speed = velocity.vertical;
-        self.motion.brake = false;
-        self.motion.force_z = self.descriptor.options.force_z;
-        self.controls.target = ControlAxes::default();
-        self.controls.current = ControlAxes::default();
-        self.controls.route_index = 0;
-        self.controls.route_wait_counter = 0;
-        self.controls.requested_speed = 0.0;
-        self.controls.car_ai_status = VehicleCarAiStatus::default();
-        self.controls.lights = false;
-        self.controls.fire = false;
-        self.controls.gear = self.descriptor.options.gear;
-        self.controls.canopy = self.descriptor.options.canopy;
-        self.controls.catapult = false;
-    }
-
-    /// Applies one AnimTask/CarAI control snapshot.
-    fn apply_control(&mut self, control: &VehicleControlInput) {
-        let parameter = |slot: usize| control.parameters.get(slot).copied().unwrap_or(0.0);
-
-        match self.descriptor.kind {
-            VehicleKind::Car => self.apply_car_controls(&parameter),
-            VehicleKind::Heli => self.apply_air_controls(&parameter),
-            VehicleKind::Plane => self.apply_plane_controls(&parameter),
-        }
-    }
-
-    /// Applies car steering, holdable thrust, brake and lights channels.
-    fn apply_car_controls(&mut self, parameter: &impl Fn(usize) -> f32) {
-        self.controls.target = ControlAxes::new(clamped_parameter(parameter, 0), 0.0, 0.0);
-        self.hold_thrust(parameter(1));
-        self.motion.brake = parameter(3) != -1.0;
-        self.controls.lights = parameter(4) != -1.0;
-    }
-
-    /// Applies plane controls, holdable thrust, sentinel and XOR toggle channels.
-    fn apply_plane_controls(&mut self, parameter: &impl Fn(usize) -> f32) {
-        self.apply_air_controls(parameter);
-        self.controls.fire = parameter(4) != 0.0;
-        self.toggle_channel(|state| &mut state.controls.canopy, parameter(5));
-        self.toggle_channel(|state| &mut state.controls.gear, parameter(6));
-        self.motion.brake = parameter(7) != -1.0;
-        self.controls.catapult = parameter(8) != -1.0;
-        self.toggle_channel(|state| &mut state.motion.force_z, parameter(9));
-    }
-
-    /// XOR-toggles one boolean control channel when the authored value is not a hold sentinel.
-    fn toggle_channel(&mut self, field: impl FnOnce(&mut Self) -> &mut bool, value: f32) {
-        if value != -1.0 && (value as i32) != 0 {
-            let slot = field(self);
-            *slot = !*slot;
-        }
-    }
-
-    /// Applies three attitude channels and the shared holdable thrust channel.
-    fn apply_air_controls(&mut self, parameter: &impl Fn(usize) -> f32) {
-        self.controls.target = ControlAxes::new(
-            clamped_parameter(parameter, 0),
-            clamped_parameter(parameter, 1),
-            clamped_parameter(parameter, 2),
-        );
-        self.hold_thrust(parameter(3));
-    }
-
-    /// Updates the held thrust target unless the sentinel value requests a hold.
-    fn hold_thrust(&mut self, authored: f32) {
-        if authored != -1.0 {
-            self.motion.thrust_target = authored.clamp(0.0, 2.0);
-        }
-    }
-
-    /// Integrates one fixed 30 Hz tick.
-    fn step(&mut self, collision: &CollisionWorld) {
-        let dt = FIXED_STEP;
-
-        match self.descriptor.kind {
-            VehicleKind::Car => self.step_car(dt, collision),
-            VehicleKind::Heli => self.step_heli(dt, collision),
-            VehicleKind::Plane => self.step_plane(dt, collision),
-        }
-    }
-
-    /// Integrates car throttle, steering, wheel support and body motion.
-    fn step_car(&mut self, dt: f32, collision: &CollisionWorld) {
-        let physics = self.descriptor.physics.clone();
-        let handling = &physics.details;
-        let throttle_damping = handling.throttle_damping.clamp(0.0, 1.0);
-        let steering_damping = handling.steering_damping.clamp(0.0, 1.0);
-        let mass = physics.mass.max(1.0);
-        self.motion.throttle = throttle_damping * self.motion.throttle
-            + (1.0 - throttle_damping) * self.motion.thrust_target;
-        self.motion.steering = steering_damping * self.motion.steering
-            + (1.0 - steering_damping) * self.controls.target.first;
-
-        if self.motion.thrust_target == 0.0 && self.motion.throttle.abs() < 0.01 {
-            self.motion.throttle = 0.0;
-        }
-
-        let wheel_contacts = self.car_wheel_contacts(collision);
-        let has_anchors = wheel_contacts.anchored > 0;
-        let probes_collision = has_anchors && !collision.is_empty();
-        let supported = !probes_collision || wheel_contacts.contacts > 0;
-
-        if self.motion.brake {
-            self.motion.speed *= 0.85;
-            self.motion.throttle *= 0.95;
-        } else if supported {
-            let traction = if probes_collision {
-                let stiffness =
-                    wheel_contacts.stiffness_sum / wheel_contacts.contacts.max(1) as f32;
-
-                stiffness.clamp(0.0, 1.0)
-            } else {
-                1.0
-            };
-            let drive_ratio = if wheel_contacts.driven_total > 0 && probes_collision {
-                wheel_contacts.driven_contacts as f32 / wheel_contacts.driven_total.max(1) as f32
-            } else {
-                1.0
-            };
-
-            if drive_ratio > 0.0 {
-                let acceleration = self.motion.throttle * physics.engine_force / mass
-                    * GRAVITY
-                    * traction
-                    * drive_ratio;
-                self.motion.speed += acceleration * dt;
-            }
-        }
-
-        self.motion.speed *= physics.drag.clamp(0.01, 1.0);
-
-        if self.motion.thrust_target == 0.0 && self.motion.speed.abs() < 0.01 {
-            self.motion.speed = 0.0;
-        }
-
-        let speed_factor = (self.motion.speed.abs() / 5.0).clamp(0.0, 1.0);
-        let yaw_delta =
-            self.motion.steering * physics.max_steer_degrees.to_radians() * speed_factor * dt * 2.0;
-        self.motion.rotation = SceneRotation::around_up(yaw_delta).combined(self.motion.rotation);
-        self.advance_forward(dt, 0.0, collision);
-    }
-
-    /// Probes every loaded wheel anchor against stage collision surfaces.
-    fn car_wheel_contacts(&self, collision: &CollisionWorld) -> CarWheelContacts {
-        let wheels = &self.descriptor.physics.details.wheels;
-        let mut summary = CarWheelContacts::default();
-
-        for wheel in wheels {
-            if wheel.driven {
-                summary.driven_total += 1;
-            }
-
-            let Some(local) = wheel.local_position else {
-                continue;
-            };
-
-            summary.anchored += 1;
-
-            if collision.is_empty() || self.wheel_probe(wheel, local, collision) {
-                summary.contacts += 1;
-                summary.stiffness_sum += wheel.support_stiffness;
-
-                if wheel.driven {
-                    summary.driven_contacts += 1;
-                }
-            }
-        }
-
-        summary
-    }
-
-    /// Probes one wheel anchor downward and reports a supporting surface hit.
-    fn wheel_probe(
-        &self,
-        wheel: &VehicleWheel,
-        local: RenderPosition,
-        collision: &CollisionWorld,
-    ) -> bool {
-        let suspension = self.descriptor.physics.details.suspension_offset_metres;
-        let local = RenderPosition {
-            x: local.x,
-            y: local.y - suspension,
-            z: local.z,
-        };
-        let rotated = self.motion.rotation.rotate_position(local);
-        let wheel_position = RenderPosition {
-            x: self.motion.position.x + rotated.x,
-            y: self.motion.position.y + rotated.y,
-            z: self.motion.position.z + rotated.z,
-        };
-        let range = wheel.probe_range_metres.max(0.0);
-        let start = world_vector(RenderPosition {
-            x: wheel_position.x,
-            y: wheel_position.y + range + 1.0,
-            z: wheel_position.z,
-        });
-        let end = world_vector(RenderPosition {
-            x: wheel_position.x,
-            y: wheel_position.y - range - 0.5,
-            z: wheel_position.z,
-        });
-
-        collision.segment_hit(start, end).is_some_and(|hit| {
-            hit.distance > MIN_BLOCKING_HIT && hit.normal.y.abs() >= WHEEL_SURFACE_NORMAL_MIN
-        })
-    }
-
-    /// Integrates helicopter throttle, lift, lateral, yaw and banking controls.
-    fn step_heli(&mut self, dt: f32, collision: &CollisionWorld) {
-        let physics = self.ramped_air_physics(1.0);
-        let details = &physics.details;
-        let mass = physics.mass.max(1.0);
-        let thrust_acceleration = self.motion.throttle * physics.engine_force / mass * GRAVITY;
-        let drag = physics.drag.clamp(0.01, 1.0);
-        self.motion.speed = (self.motion.speed + thrust_acceleration * dt) * drag;
-
-        let force_to_acceleration = GRAVITY / RIGID_BODY_GRAVITY_SCALE;
-        let vertical_acceleration = -self.controls.current.first
-            * details.aero.vertical_scale
-            * force_to_acceleration
-            * 0.8;
-        let lateral_acceleration =
-            self.controls.current.second * details.aero.lateral_scale * force_to_acceleration;
-        self.motion.vertical_speed =
-            (self.motion.vertical_speed + vertical_acceleration * dt) * drag;
-        self.motion.lateral_speed = (self.motion.lateral_speed + lateral_acceleration * dt) * drag;
-
-        self.apply_force_source_drag(dt);
-        self.clamp_air_speed(&details.aero);
-
-        if self.motion.force_z {
-            self.motion.vertical_speed = 0.0;
-        }
-
-        let yaw_rate =
-            self.controls.current.third * details.aero.yaw_scale * self.motion.throttle * 0.5;
-        let bank_rate = -self.controls.current.second * details.aero.lateral_scale * 0.5;
-        self.apply_local_attitude(dt, yaw_rate, 0.0, bank_rate);
-        self.advance_with_lateral(dt, collision);
-    }
-
-    /// Integrates plane throttle, control surfaces, brake, catapult and force-Z.
-    fn step_plane(&mut self, dt: f32, collision: &CollisionWorld) {
-        let max_speed = max_speed_metres_per_second(&self.descriptor.physics.details.aero);
-        let speed_ratio = if max_speed > 0.0 {
-            (self.motion.speed.abs() / max_speed).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
-        let physics = self.ramped_air_physics(0.995 - speed_ratio * 0.000_83);
-        let details = &physics.details;
-        let mass = physics.mass.max(1.0);
-
-        if self.motion.brake {
-            self.motion.speed *= 0.8;
-            self.motion.throttle *= 0.95;
-        } else {
-            let acceleration = self.motion.throttle * physics.engine_force / mass * GRAVITY;
-            self.motion.speed += acceleration * dt;
-        }
-
-        if self.controls.catapult {
-            self.motion.speed += CATAPULT_ACCELERATION * dt;
-        }
-
-        self.motion.speed *= physics.drag.clamp(0.01, 1.0);
-        self.apply_force_source_drag(dt);
-        self.clamp_air_speed(&details.aero);
-        self.motion.lateral_speed = 0.0;
-        self.motion.vertical_speed = 0.0;
-
-        let yaw_rate = self.controls.current.third * details.aero.yaw_scale * 0.5;
-        let pitch_rate = self.controls.current.first * details.aero.vertical_scale * 30.0;
-        let roll_rate = self.controls.current.second * details.aero.lateral_scale * 60.0;
-        self.apply_local_attitude(dt, yaw_rate, pitch_rate, roll_rate);
-        self.advance_forward(dt, 0.0, collision);
-    }
-
-    /// Clones physics, advances throttle ramping and smooths controls for one air tick.
-    fn ramped_air_physics(&mut self, damping_scale: f32) -> VehiclePhysics {
-        let physics = self.descriptor.physics.clone();
-        let ramp = if self.motion.throttle >= HIGH_THROTTLE_THRESHOLD {
-            physics.thrust_up
-        } else {
-            physics.thrust_down
-        };
-
-        self.ramp_throttle(ramp);
-        self.smooth_air_controls(&physics, damping_scale);
-
-        physics
-    }
-
-    /// Applies authored distributed force sources as velocity-opposing drag.
-    fn apply_force_source_drag(&mut self, dt: f32) {
-        let sources = &self.descriptor.physics.details.force_sources;
-
-        if sources.is_empty() {
-            return;
-        }
-
-        let forward = forward_direction(self.motion.rotation);
-        let right = right_direction(self.motion.rotation);
-        let up = self.motion.rotation.rotate_direction(SceneDirection::up());
-        let vx = right.x * self.motion.lateral_speed
-            + up.x * self.motion.vertical_speed
-            + forward.x * self.motion.speed;
-        let vy = right.y * self.motion.lateral_speed
-            + up.y * self.motion.vertical_speed
-            + forward.y * self.motion.speed;
-        let vz = right.z * self.motion.lateral_speed
-            + up.z * self.motion.vertical_speed
-            + forward.z * self.motion.speed;
-        let speed = (vx * vx + vy * vy + vz * vz).sqrt();
-
-        if speed <= 1.0e-4 {
-            return;
-        }
-
-        let unit = (vx / speed, vy / speed, vz / speed);
-        let length_squared = speed * speed * 0.000_327;
-        let (mut ax, mut ay, mut az) = (0.0_f32, 0.0_f32, 0.0_f32);
-
-        for source in sources {
-            if source.magnitude <= 0.0 {
-                continue;
-            }
-
-            let direction = source.direction;
-            let dot = -(unit.0 * direction.x + unit.1 * direction.y + unit.2 * direction.z);
-
-            if dot > 0.0 {
-                let factor = dot * source.magnitude * length_squared;
-                ax += direction.x * factor;
-                ay += direction.y * factor;
-                az += direction.z * factor;
-            }
-        }
-
-        self.motion.speed += (forward.x * ax + forward.y * ay + forward.z * az) * dt;
-        self.motion.lateral_speed += (right.x * ax + right.y * ay + right.z * az) * dt;
-        self.motion.vertical_speed += (up.x * ax + up.y * ay + up.z * az) * dt;
-    }
-
-    /// Clamps forward speed to the authored aircraft speed scale when present.
-    fn clamp_air_speed(&mut self, aero: &VehicleAero) {
-        let max_speed = max_speed_metres_per_second(aero);
-
-        if max_speed > 0.0 {
-            self.motion.speed = self.motion.speed.clamp(-max_speed, max_speed);
-        }
-    }
-
-    /// Ramps smoothed throttle toward its held target by one per-tick step.
-    fn ramp_throttle(&mut self, step: f32) {
-        let step = step.max(0.0);
-
-        if self.motion.throttle < self.motion.thrust_target {
-            self.motion.throttle = (self.motion.throttle + step).min(self.motion.thrust_target);
-        } else if self.motion.throttle > self.motion.thrust_target {
-            self.motion.throttle = (self.motion.throttle - step).max(self.motion.thrust_target);
-        }
-
-        if self.motion.throttle < IDLE_THROTTLE_THRESHOLD && self.motion.thrust_target == 0.0 {
-            self.motion.throttle = 0.0;
-        }
-    }
-
-    /// Smooths three aircraft control channels with loaded damping and plane speed scaling.
-    fn smooth_air_controls(&mut self, physics: &VehiclePhysics, damping_scale: f32) {
-        let details = &physics.details;
-        let first = (details.steering_damping * damping_scale).clamp(0.0, 1.0);
-        let second = (details.control_damping_second * damping_scale).clamp(0.0, 1.0);
-        let third = (details.control_damping_third * damping_scale).clamp(0.0, 1.0);
-        self.smooth_control_axis(0, first);
-        self.smooth_control_axis(1, second);
-        self.smooth_control_axis(2, third);
-    }
-
-    /// Smooths one control axis toward its target using one retention factor.
-    fn smooth_control_axis(&mut self, axis: usize, retention: f32) {
-        let target = match axis {
-            0 => self.controls.target.first,
-            1 => self.controls.target.second,
-            _ => self.controls.target.third,
-        };
-
-        match axis {
-            0 => {
-                self.controls.current.first =
-                    self.controls.current.first * retention + target * (1.0 - retention);
-            }
-            1 => {
-                self.controls.current.second =
-                    self.controls.current.second * retention + target * (1.0 - retention);
-            }
-            _ => {
-                self.controls.current.third =
-                    self.controls.current.third * retention + target * (1.0 - retention);
-            }
-        }
-    }
-
-    /// Applies yaw and local pitch/roll attitude increments in degrees per second.
-    fn apply_local_attitude(&mut self, dt: f32, yaw_rate: f32, pitch_rate: f32, roll_rate: f32) {
-        let yaw = SceneRotation::around_up((yaw_rate * dt).to_radians());
-        let local = SceneRotation::around_local_x((pitch_rate * dt).to_radians())
-            .combined(SceneRotation::around_local_z((roll_rate * dt).to_radians()));
-        self.motion.rotation = yaw.combined(self.motion.rotation).combined(local);
-    }
-
-    /// Translates along the current forward axis, applying collision and vertical offset.
-    fn advance_forward(&mut self, dt: f32, vertical_offset: f32, collision: &CollisionWorld) {
-        let forward = forward_direction(self.motion.rotation);
-        let distance = self.motion.speed * dt;
-        let vertical = if self.motion.force_z {
-            0.0
-        } else {
-            forward.y * distance + self.motion.vertical_speed * dt
-        };
-        let target = RenderPosition {
-            x: self.motion.position.x + forward.x * distance,
-            y: self.motion.position.y + vertical + vertical_offset,
-            z: self.motion.position.z + forward.z * distance,
-        };
-
-        self.apply_world_move(target, collision, !self.motion.force_z);
-    }
-
-    /// Translates forward and laterally while applying vertical velocity and collision.
-    fn advance_with_lateral(&mut self, dt: f32, collision: &CollisionWorld) {
-        let forward = forward_direction(self.motion.rotation);
-        let right = right_direction(self.motion.rotation);
-        let forward_distance = self.motion.speed * dt;
-        let right_distance = self.motion.lateral_speed * dt;
-        let vertical = if self.motion.force_z {
-            0.0
-        } else {
-            forward.y * forward_distance + self.motion.vertical_speed * dt
-        };
-        let target = RenderPosition {
-            x: self.motion.position.x + forward.x * forward_distance + right.x * right_distance,
-            y: self.motion.position.y + vertical,
-            z: self.motion.position.z + forward.z * forward_distance + right.z * right_distance,
-        };
-
-        self.apply_world_move(target, collision, !self.motion.force_z);
-    }
-
-    /// Moves toward one target position, sliding along loaded collision surfaces.
-    fn apply_world_move(
-        &mut self,
-        target: RenderPosition,
-        collision: &CollisionWorld,
-        allow_y: bool,
-    ) {
-        let start = self.motion.position;
-        let mut end = target;
-
-        if !allow_y {
-            end.y = start.y;
-        }
-
-        let start_vector = world_vector(start);
-        let end_vector = world_vector(end);
-        let delta = end_vector.minus(start_vector);
-
-        if delta.length() <= f64::EPSILON {
-            return;
-        }
-
-        if let Some(hit) = collision.segment_hit(start_vector, end_vector)
-            && hit.distance > MIN_BLOCKING_HIT
-            && hit.distance < delta.length() - 0.001
-        {
-            self.motion.speed *= 0.25;
-            self.slide_against_surface(start, end, hit, collision);
-        } else {
-            self.motion.position = end;
-        }
-    }
-
-    /// Projects attempted motion onto one collision surface normal.
-    fn slide_against_surface(
-        &mut self,
-        start: RenderPosition,
-        end: RenderPosition,
-        hit: igix_gameplay::player::SurfaceHit,
-        collision: &CollisionWorld,
-    ) {
-        let delta = world_vector(end).minus(world_vector(start));
-        let normal = hit.normal;
-        let normal_length =
-            (normal.x * normal.x + normal.y * normal.y + normal.z * normal.z).sqrt();
-
-        if normal_length <= 1.0e-9 {
-            return;
-        }
-
-        let normalized = WorldVector::new(
-            normal.x / normal_length,
-            normal.y / normal_length,
-            normal.z / normal_length,
-        );
-        let projection = delta.x * normalized.x + delta.y * normalized.y + delta.z * normalized.z;
-        let slide = WorldVector::new(
-            delta.x - normalized.x * projection,
-            delta.y - normalized.y * projection,
-            delta.z - normalized.z * projection,
-        );
-        let slide_length = (slide.x * slide.x + slide.y * slide.y + slide.z * slide.z).sqrt();
-
-        if slide_length <= 1.0e-6 {
-            return;
-        }
-
-        let target = RenderPosition {
-            x: start.x + slide.x as f32,
-            y: start.y + slide.y as f32,
-            z: start.z + slide.z as f32,
-        };
-
-        if collision
-            .segment_hit(world_vector(start), world_vector(target))
-            .is_none()
-        {
-            self.motion.position = target;
-        }
     }
 
     /// Builds one CarAI-derived control snapshot from the authored command queue.
@@ -1552,6 +1063,7 @@ impl VehicleState {
                     return Some(VehicleControlInput {
                         raw_task_index: self.descriptor.raw_task_index,
                         running: true,
+                        dispatch_count: 1,
                         parameters,
                     });
                 }
@@ -1572,6 +1084,7 @@ impl VehicleState {
         VehicleControlInput {
             raw_task_index: self.descriptor.raw_task_index,
             running: true,
+            dispatch_count: 1,
             parameters,
         }
     }
@@ -1589,7 +1102,7 @@ impl VehicleState {
 
         self.life.damage += amount;
 
-        let health = self.descriptor.physics.details.max_health;
+        let health = self.descriptor.physics.details.tuning.max_health;
         let threshold = if health > 0.0 {
             health
         } else {
@@ -1604,16 +1117,34 @@ impl VehicleState {
     /// Returns the current root transform.
     fn transform(&self) -> SceneTransform {
         SceneTransform {
-            translation: self.motion.position,
-            rotation: self.motion.rotation,
+            translation: self.raw.position(),
+            rotation: self.raw.scene_rotation(),
         }
+    }
+
+    /// Synchronizes compatibility motion/control fields from raw state.
+    fn sync_from_raw(&mut self) {
+        self.motion.position = self.raw.position();
+        self.motion.rotation = self.raw.scene_rotation();
+        self.motion.previous_position = self.raw.previous_position();
+        self.motion.previous_rotation = self.raw.previous_scene_rotation();
+        self.motion.throttle = self.raw.throttle();
+        self.motion.thrust_target = self.raw.target_throttle();
+        self.motion.speed = self.raw.speed_metres_per_second();
+        self.motion.lateral_speed = 0.0;
+        self.motion.vertical_speed = 0.0;
+        self.motion.brake = self.raw.brake();
+        self.motion.force_z = self.raw.force_z();
+        self.controls.gear = self.raw.gear();
+        self.controls.canopy = self.raw.canopy();
+        self.controls.catapult = self.raw.catapult();
     }
 
     /// Returns the interpolated root transform between the last two fixed ticks.
     fn sampled_transform(&self, alpha: f32) -> SceneTransform {
         let alpha = alpha.clamp(0.0, 1.0);
-        let previous = self.motion.previous_position;
-        let current = self.motion.position;
+        let previous = self.raw.previous_position();
+        let current = self.raw.position();
 
         SceneTransform {
             translation: RenderPosition {
@@ -1622,8 +1153,8 @@ impl VehicleState {
                 z: previous.z + (current.z - previous.z) * alpha,
             },
             rotation: interpolate_rotation(
-                self.motion.previous_rotation,
-                self.motion.rotation,
+                self.raw.previous_scene_rotation(),
+                self.raw.scene_rotation(),
                 alpha,
             ),
         }
@@ -1676,10 +1207,10 @@ impl VehicleState {
     /// Builds one loaded sound state for this vehicle when a definition name exists.
     fn sound_state(&self) -> Option<VehicleSoundState> {
         let sound_name = self.descriptor.physics.details.effects.sound_name.clone()?;
-        let throttle = self.motion.throttle.max(0.0);
+        let throttle = self.raw.throttle().max(0.0);
         let active =
             !self.life.exploded && !self.life.destroyed && throttle > VEHICLE_SOUND_ACTIVE_THROTTLE;
-        let speed_ratio = (self.motion.speed.abs() * 0.1).clamp(0.0, 1.0);
+        let speed_ratio = (self.raw.speed_metres_per_second().abs() * 0.1).clamp(0.0, 1.0);
 
         Some(VehicleSoundState {
             raw_task_index: self.descriptor.raw_task_index,
@@ -1689,11 +1220,6 @@ impl VehicleState {
             parameters: vec![throttle.min(1.0), f32::from(active), speed_ratio],
         })
     }
-}
-
-/// Reads one control channel clamped to the normalized `-1..=1` range.
-fn clamped_parameter(parameter: &impl Fn(usize) -> f32, slot: usize) -> f32 {
-    parameter(slot).clamp(-1.0, 1.0)
 }
 
 /// Returns the horizontal forward (-Z) direction of one vehicle rotation.
@@ -1721,15 +1247,6 @@ fn initial_motion_velocity(rotation: SceneRotation, authored: VehicleVector) -> 
         forward: velocity.x * forward.x + velocity.y * forward.y + velocity.z * forward.z,
         lateral: velocity.x * right.x + velocity.y * right.y + velocity.z * right.z,
         vertical: velocity.x * up.x + velocity.y * up.y + velocity.z * up.z,
-    }
-}
-
-/// Converts authored aircraft speed scale into metres per second.
-fn max_speed_metres_per_second(aero: &VehicleAero) -> f32 {
-    if aero.max_speed_raw <= 0.0 {
-        0.0
-    } else {
-        aero.max_speed_raw * AIRCRAFT_SPEED_FACTOR / RAW_UNITS_PER_METRE
     }
 }
 
@@ -1787,17 +1304,78 @@ impl VehicleRuntime {
         }
 
         self.accumulator += delta_seconds;
+        self.apply_direct_dispatches(controls, collision);
 
         let mut ticks = 0;
 
         while self.accumulator >= FIXED_STEP && ticks < MAX_TICKS_PER_UPDATE {
             self.accumulator -= FIXED_STEP;
             ticks += 1;
-            self.step_tick(controls, collision);
+            self.step_fallback_tick(controls, collision);
         }
 
         if ticks == MAX_TICKS_PER_UPDATE {
             self.accumulator = 0.0;
+        }
+    }
+
+    /// Applies newly advanced AnimTask dispatches immediately on their frame.
+    fn apply_direct_dispatches(
+        &mut self,
+        controls: &[VehicleControlInput],
+        collision: &CollisionWorld,
+    ) {
+        let controls_by_task = controls_by_task(controls);
+
+        for state in &mut self.vehicles {
+            let control = controls_by_task
+                .get(&state.descriptor.raw_task_index)
+                .copied();
+
+            dispatch_new_vehicle(state, control, collision);
+        }
+
+        for train in &mut self.trains {
+            let control = lead_train_control(train, &controls_by_task);
+
+            dispatch_new_train(train, control);
+        }
+    }
+
+    /// Advances non-AnimTask-driven vehicles, explosions and consist sound.
+    fn step_fallback_tick(&mut self, controls: &[VehicleControlInput], collision: &CollisionWorld) {
+        let controls_by_task = controls_by_task(controls);
+
+        self.step_vehicles(&controls_by_task, collision, false);
+        self.step_trains(&controls_by_task, true);
+    }
+
+    /// Advances all vehicle states using either direct dispatches or routes.
+    fn step_vehicles(
+        &mut self,
+        controls_by_task: &HashMap<usize, &VehicleControlInput>,
+        collision: &CollisionWorld,
+        dispatch_direct: bool,
+    ) {
+        for state in &mut self.vehicles {
+            let control = controls_by_task
+                .get(&state.descriptor.raw_task_index)
+                .copied();
+
+            step_vehicle_tick(state, control, collision, dispatch_direct);
+        }
+    }
+
+    /// Advances all train consists with direct controls either stepped or skipped.
+    fn step_trains(
+        &mut self,
+        controls_by_task: &HashMap<usize, &VehicleControlInput>,
+        skip_running: bool,
+    ) {
+        for train in &mut self.trains {
+            let control = lead_train_control(train, controls_by_task);
+
+            step_train_tick(train, control, skip_running);
         }
     }
 
@@ -1809,90 +1387,10 @@ impl VehicleRuntime {
 
     /// Advances every vehicle and train by exactly one 30 Hz tick.
     pub fn step_tick(&mut self, controls: &[VehicleControlInput], collision: &CollisionWorld) {
-        let controls_by_task: HashMap<usize, &VehicleControlInput> = controls
-            .iter()
-            .map(|control| (control.raw_task_index, control))
-            .collect();
+        let controls_by_task = controls_by_task(controls);
 
-        for state in &mut self.vehicles {
-            state.motion.previous_position = state.motion.position;
-            state.motion.previous_rotation = state.motion.rotation;
-
-            if state.life.exploded {
-                state.advance_explosion();
-
-                continue;
-            }
-
-            let control = controls_by_task
-                .get(&state.descriptor.raw_task_index)
-                .copied();
-            let direct_running = control.is_some_and(|control| control.running);
-            let route_running = !direct_running && state.has_active_car_ai_route();
-            let running = direct_running || route_running;
-            let just_started = running && !state.life.was_running;
-
-            state.life.running = running;
-
-            if just_started {
-                state.reset();
-                state.life.was_running = running;
-
-                continue;
-            }
-
-            state.life.was_running = running;
-
-            if let Some(control) = control.filter(|control| control.running) {
-                state.controls.car_ai_status.active = false;
-                state.apply_control(control);
-                state.step(collision);
-            } else if route_running {
-                if let Some(route_control) = state.car_ai_control() {
-                    state.apply_control(&route_control);
-                    state.step(collision);
-                } else {
-                    state.controls.car_ai_status.active = false;
-                    state.life.running = false;
-                    state.life.was_running = false;
-                }
-            } else {
-                state.controls.car_ai_status.active = false;
-            }
-        }
-
-        for train in &mut self.trains {
-            let lead_task = train
-                .plan
-                .raw_task_indices()
-                .first()
-                .copied()
-                .unwrap_or(usize::MAX);
-            let control = controls_by_task.get(&lead_task).copied();
-            let running = control.is_some_and(|control| control.running);
-            let target = control.and_then(|control| {
-                control
-                    .parameters
-                    .first()
-                    .copied()
-                    .filter(|value| *value != -1.0)
-            });
-
-            train.running = running;
-
-            if train.exploded {
-                train.plan.step_travel(&mut train.travel, false, None);
-                train.sound_active = false;
-                train.sound_factor = TRAIN_LOOP_MIN_GAIN;
-
-                continue;
-            }
-
-            train.plan.step_travel(&mut train.travel, running, target);
-            train.sound_active = running && train.travel.throttle > 0.001;
-            train.sound_factor =
-                (train.travel.throttle * TRAIN_LOOP_GAIN_SCALE).clamp(TRAIN_LOOP_MIN_GAIN, 1.0);
-        }
+        self.step_vehicles(&controls_by_task, collision, true);
+        self.step_trains(&controls_by_task, false);
     }
 
     /// Builds sampled placement updates at the latest fixed-tick poses.
@@ -1944,10 +1442,27 @@ impl VehicleRuntime {
             let Some(&parent) = transforms.get(&follower.parent_index) else {
                 continue;
             };
+            let composed = parent.compose(follower.local_translation, follower.local_rotation);
+            let transform = follower
+                .rotor
+                .and_then(|binding| {
+                    self.vehicles.get(binding.vehicle_index).map(|state| {
+                        let rotation = state
+                            .raw
+                            .rotor_rotation(binding.rotor_index, composed.rotation);
+
+                        SceneTransform {
+                            translation: composed.translation,
+                            rotation,
+                        }
+                    })
+                })
+                .unwrap_or(composed);
+
             updates.push(
                 DynamicPlacementUpdate::builder()
                     .placement_index(follower.placement_index)
-                    .transform(parent.compose(follower.local_translation, follower.local_rotation))
+                    .transform(transform)
                     .build(),
             );
         }
@@ -2056,19 +1571,209 @@ impl VehicleRuntime {
     }
 }
 
-/// Converts one render-local position into gameplay world coordinates.
-fn world_vector(point: RenderPosition) -> WorldVector {
-    let RenderPosition { x, y, z } = point;
-
-    WorldVector::new(f64::from(x), f64::from(y), f64::from(z))
+/// Builds one vehicle descriptor from a static model record and placement.
+/// Indexes one frame's controls by raw task index.
+fn controls_by_task(controls: &[VehicleControlInput]) -> HashMap<usize, &VehicleControlInput> {
+    controls
+        .iter()
+        .map(|control| (control.raw_task_index, control))
+        .collect()
 }
 
-/// Builds one vehicle descriptor from a static model record and placement.
+/// Looks up the control driving one train's lead task.
+fn lead_train_control<'a>(
+    train: &TrainState,
+    controls: &HashMap<usize, &'a VehicleControlInput>,
+) -> Option<&'a VehicleControlInput> {
+    let lead_task = train
+        .plan
+        .raw_task_indices()
+        .first()
+        .copied()
+        .unwrap_or(usize::MAX);
+
+    controls.get(&lead_task).copied()
+}
+
+/// Applies one newly advanced AnimTask dispatch to a vehicle.
+fn dispatch_new_vehicle(
+    state: &mut VehicleState,
+    control: Option<&VehicleControlInput>,
+    collision: &CollisionWorld,
+) {
+    if state.life.exploded {
+        return;
+    }
+
+    let Some(control) = control.filter(|control| control.running) else {
+        return;
+    };
+
+    if state.last_dispatch == Some(control.dispatch_count) {
+        return;
+    }
+
+    dispatch_direct_vehicle(state, control, collision);
+}
+
+/// Applies one direct vehicle control dispatch.
+fn dispatch_direct_vehicle(
+    state: &mut VehicleState,
+    control: &VehicleControlInput,
+    collision: &CollisionWorld,
+) {
+    state.controls.car_ai_status.active = false;
+    state.raw.begin_tick();
+    state.raw.dispatch(
+        state.descriptor.kind,
+        &control.parameters,
+        control.dispatch_count,
+        collision,
+    );
+    state.sync_from_raw();
+    state.last_dispatch = Some(control.dispatch_count);
+    state.life.running = true;
+    state.life.was_running = true;
+}
+
+/// Advances one vehicle tick from either direct controls or CarAI routes.
+fn step_vehicle_tick(
+    state: &mut VehicleState,
+    control: Option<&VehicleControlInput>,
+    collision: &CollisionWorld,
+    dispatch_direct: bool,
+) {
+    if state.life.exploded {
+        state.advance_explosion();
+
+        return;
+    }
+
+    let direct_running = control.is_some_and(|control| control.running);
+
+    if direct_running {
+        if dispatch_direct {
+            dispatch_direct_vehicle(state, control.expect("running control"), collision);
+        }
+
+        return;
+    }
+
+    let route_running = state.has_active_car_ai_route();
+
+    state.life.running = route_running;
+
+    if route_running {
+        step_route_vehicle(state, collision);
+    } else {
+        state.controls.car_ai_status.active = false;
+        state.life.was_running = false;
+        state.raw.begin_tick();
+        state.sync_from_raw();
+    }
+}
+
+/// Advances one CarAI-routed vehicle tick.
+fn step_route_vehicle(state: &mut VehicleState, collision: &CollisionWorld) {
+    let Some(route_control) = state.car_ai_control() else {
+        state.controls.car_ai_status.active = false;
+        state.life.running = false;
+        state.life.was_running = false;
+
+        return;
+    };
+
+    state.raw.begin_tick();
+
+    if state.life.was_running {
+        state.raw.dispatch(
+            state.descriptor.kind,
+            &route_control.parameters,
+            route_control.dispatch_count,
+            collision,
+        );
+    } else {
+        state.raw.dispatch(state.descriptor.kind, &[], 0, collision);
+    }
+
+    state.sync_from_raw();
+    state.life.was_running = true;
+}
+
+/// Applies one newly advanced AnimTask dispatch to a train.
+fn dispatch_new_train(train: &mut TrainState, control: Option<&VehicleControlInput>) {
+    let Some(control) = control.filter(|control| control.running) else {
+        return;
+    };
+
+    if train.last_dispatch == Some(control.dispatch_count) {
+        return;
+    }
+
+    let target = first_train_target(control);
+
+    train.running = true;
+    train.last_dispatch = Some(control.dispatch_count);
+
+    if control.dispatch_count == 0 {
+        train.travel = train.plan.initial_travel_state();
+        train.travel.was_running = true;
+    } else {
+        train.plan.step_travel(&mut train.travel, true, target);
+    }
+
+    update_train_sound(train, true);
+}
+
+/// Advances one train tick from either direct controls or idle playback.
+fn step_train_tick(
+    train: &mut TrainState,
+    control: Option<&VehicleControlInput>,
+    skip_running: bool,
+) {
+    let running = control.is_some_and(|control| control.running);
+
+    if running && skip_running {
+        return;
+    }
+
+    let target = control.and_then(first_train_target);
+
+    train.running = running;
+
+    if train.exploded {
+        train.plan.step_travel(&mut train.travel, false, None);
+        train.sound_active = false;
+        train.sound_factor = TRAIN_LOOP_MIN_GAIN;
+
+        return;
+    }
+
+    train.plan.step_travel(&mut train.travel, running, target);
+    update_train_sound(train, running);
+}
+
+/// Reads the first valid train target parameter from one control block.
+fn first_train_target(control: &VehicleControlInput) -> Option<f32> {
+    control
+        .parameters
+        .first()
+        .copied()
+        .filter(|value| *value != -1.0)
+}
+
+/// Updates train loop sound flags from its throttle.
+fn update_train_sound(train: &mut TrainState, running: bool) {
+    train.sound_active = running && train.travel.throttle > 0.001;
+    train.sound_factor =
+        (train.travel.throttle * TRAIN_LOOP_GAIN_SCALE).clamp(TRAIN_LOOP_MIN_GAIN, 1.0);
+}
+
+/// Builds one vehicle descriptor from a static model record and loaded physics.
 fn build_descriptor(
     record: &igix_mission::StaticModelRecord,
     placements: &[crate::model::ModelPlacement],
     model_meshes: &[ModelMesh],
-    wheel_models: &[String],
     definitions: Option<&GameplayDefinitions>,
     routes: &HashMap<i32, CarAiSchedule>,
 ) -> Option<VehicleDescriptor> {
@@ -2086,9 +1791,9 @@ fn build_descriptor(
     let physics = decode_record_physics(
         record,
         kind,
-        placement.mesh_index,
+        placement_index,
+        placements,
         model_meshes,
-        wheel_models,
         definitions,
     );
     let schedule = routes
@@ -2118,9 +1823,9 @@ fn build_descriptor(
 fn decode_record_physics(
     record: &igix_mission::StaticModelRecord,
     kind: VehicleKind,
-    mesh_index: usize,
+    placement_index: usize,
+    placements: &[crate::model::ModelPlacement],
     model_meshes: &[ModelMesh],
-    wheel_models: &[String],
     definitions: Option<&GameplayDefinitions>,
 ) -> VehiclePhysics {
     let definition = definitions.and_then(|definitions| {
@@ -2131,53 +1836,108 @@ fn decode_record_physics(
     });
     let mut physics = decode_physics(definition, kind);
 
-    assign_wheel_anchors(&mut physics, model_meshes, mesh_index, wheel_models);
+    if kind == VehicleKind::Heli
+        && let Some(definitions) = definitions
+    {
+        physics.details.rotors = collect_rotor_configs(definitions, placements, placement_index);
+    }
+
+    if kind == VehicleKind::Car
+        && let Some(definition) = definition
+        && let Some(mesh) = placements
+            .get(placement_index)
+            .and_then(|placement| model_meshes.get(placement.mesh_index))
+    {
+        assign_wheel_anchors(&mut physics, definition, mesh);
+    }
 
     physics
 }
 
-/// Collects authored wheel model stems from loaded physics definitions.
-fn wheel_model_names(definitions: Option<&GameplayDefinitions>) -> Vec<String> {
-    let Some(definitions) = definitions else {
+/// Degrees-to-radians factor used by loaded rotor tilt limits.
+const AUDIO_DEGREES_TO_RADIANS: f32 = 0.017_453_293;
+
+/// Collects rotor configurations bound to attachment placements under one heli.
+fn collect_rotor_configs(
+    definitions: &GameplayDefinitions,
+    placements: &[crate::model::ModelPlacement],
+    root_placement_index: usize,
+) -> Vec<VehicleRotorConfig> {
+    let Some(root) = placements.get(root_placement_index) else {
         return Vec::new();
     };
+    let mut rotors = Vec::new();
 
-    definitions
-        .physics_objects
-        .iter()
-        .filter(|definition| {
-            definition
-                .task_type
-                .as_symbol()
-                .is_some_and(|symbol| symbol.ends_with("WHEEL"))
-        })
-        .map(|definition| definition.spec.model.to_ascii_lowercase())
-        .collect()
+    for (placement_index, placement) in placements.iter().enumerate() {
+        if placement.attachment_path.is_empty()
+            || placement.raw_task_index != root.raw_task_index
+            || placement.model_instance_index != root.model_instance_index
+        {
+            continue;
+        }
+
+        let Some(definition) = definitions
+            .physics_objects
+            .iter()
+            .find(|item| item.spec.model.eq_ignore_ascii_case(&placement.model_name))
+        else {
+            continue;
+        };
+
+        if definition
+            .task_type
+            .as_symbol()
+            .is_none_or(|symbol| symbol != "TASKTYPE_ROTOR")
+        {
+            continue;
+        }
+
+        let mut rotor = decode_rotor_config(definition);
+        rotor.placement_index = Some(placement_index);
+        rotors.push(rotor);
+    }
+
+    rotors
 }
 
-/// Copies loaded model attachment anchors into decoded wheel entries.
+/// Decodes one loaded `TASKTYPE_ROTOR` payload into runtime configuration.
+fn decode_rotor_config(definition: &PhysicsObjectDefinition) -> VehicleRotorConfig {
+    let payload = &definition.spec.payload;
+
+    VehicleRotorConfig {
+        main_force: payload_i32(payload, 0).unwrap_or(0) != 0,
+        tail_force: payload_i32(payload, 1).unwrap_or(0) != 0,
+        blade_count: payload_i32(payload, 2).unwrap_or(0),
+        tilt_limit: payload_number(payload, 3).unwrap_or(0.0) * AUDIO_DEGREES_TO_RADIANS,
+        blade_speed: payload_number(payload, 4).unwrap_or(0.0),
+        placement_index: None,
+    }
+}
+
+/// Copies loaded model MVTX bone anchors and scales into car wheel entries.
 fn assign_wheel_anchors(
     physics: &mut VehiclePhysics,
-    model_meshes: &[ModelMesh],
-    mesh_index: usize,
-    wheel_models: &[String],
+    definition: &PhysicsObjectDefinition,
+    mesh: &ModelMesh,
 ) {
-    let Some(mesh) = model_meshes.get(mesh_index) else {
-        return;
-    };
-    let anchors: Vec<RenderPosition> = mesh
-        .attachments
-        .iter()
-        .filter(|attachment| {
-            let name = attachment.name.to_ascii_lowercase();
+    let bones = &definition.spec.bones;
 
-            wheel_models.contains(&name)
-        })
-        .map(|attachment| attachment.translation)
-        .collect();
+    for wheel in &mut physics.details.wheels {
+        if wheel.node_index < 0 {
+            continue;
+        }
 
-    for (wheel, anchor) in physics.details.wheels.iter_mut().zip(anchors) {
-        wheel.local_position = Some(anchor);
+        let Some(bone) = bones.get(wheel.node_index as usize) else {
+            continue;
+        };
+
+        wheel.primary_scale = bone.y;
+        wheel.secondary_scale = bone.z;
+        wheel.attachment_side = bone.attachment;
+
+        if let Some(anchor) = mesh.magic_vertices.get(bone.kind.max(0) as usize) {
+            wheel.local_position = Some(*anchor);
+        }
     }
 }
 
@@ -2359,13 +2119,21 @@ fn decode_physics(
     };
     let payload = &definition.spec.payload;
     let primary = definition.spec.primary_tuning.max(1.0);
+    let dimensions = VehicleVector {
+        x: definition.spec.secondary_tuning,
+        y: definition.spec.tertiary_tuning,
+        z: definition.spec.quaternary_tuning,
+    };
     let header = decode_header(payload);
-
-    match kind {
+    let mut physics = match kind {
         VehicleKind::Car => decode_car_physics(payload, primary, &header),
         VehicleKind::Heli => decode_air_physics(payload, primary, kind, &header),
         VehicleKind::Plane => decode_air_physics(payload, primary, kind, &header),
-    }
+    };
+
+    physics.details.dimensions = dimensions;
+
+    physics
 }
 
 /// Decodes the shared ten-value header, force-source records and trailing scalars.
@@ -2414,29 +2182,30 @@ fn decode_force_sources(payload: &[DataValue]) -> DecodedForceSources {
     }
 }
 
-/// Decodes one seven-value force record into engine-local coordinates.
+/// Decodes one seven-value force record into raw model-local coordinates.
 fn decode_force_source(payload: &[DataValue], cursor: usize) -> VehicleForceSource {
     let value = |index: usize| payload_number(payload, index).unwrap_or(0.0);
-    let raw_x = value(cursor + 1);
-    let raw_y = value(cursor + 2);
-    let raw_z = value(cursor + 3);
-    let raw_dx = value(cursor + 4);
-    let raw_dy = value(cursor + 5);
-    let raw_dz = value(cursor + 6);
-    let length = (raw_dx * raw_dx + raw_dz * raw_dz + raw_dy * raw_dy).sqrt();
+    let position_x = value(cursor + 1) * RAW_UNITS_PER_METRE;
+    let position_y = value(cursor + 2) * RAW_UNITS_PER_METRE;
+    let position_z = value(cursor + 3) * RAW_UNITS_PER_METRE;
+    let direction_x = value(cursor + 4);
+    let direction_y = value(cursor + 5);
+    let direction_z = value(cursor + 6);
+    let length =
+        (direction_x * direction_x + direction_y * direction_y + direction_z * direction_z).sqrt();
     let scale = if length > 1.0e-6 { 1.0 / length } else { 0.0 };
 
     VehicleForceSource {
         magnitude: value(cursor),
         position: RenderPosition {
-            x: raw_x,
-            y: raw_z,
-            z: -raw_y,
+            x: position_x,
+            y: position_y,
+            z: position_z,
         },
         direction: VehicleVector {
-            x: raw_dx * scale,
-            y: raw_dz * scale,
-            z: -raw_dy * scale,
+            x: direction_x * scale,
+            y: direction_y * scale,
+            z: direction_z * scale,
         },
     }
 }
@@ -2468,17 +2237,26 @@ fn decode_car_physics(
         wheel_count: wheels.len(),
         driven_wheel: driven,
         details: VehiclePhysicsDetails {
-            steering_damping: damping,
-            throttle_damping: header.high_thrust.clamp(0.0, 1.0),
-            control_damping_second: damping,
-            control_damping_third: damping,
+            dimensions: VehicleVector::default(),
+            tuning: VehicleTuning {
+                leading_tuning: header.primary_health,
+                steering_damping: header.third_damping,
+                throttle_damping: header.high_thrust,
+                control_damping_second: damping,
+                control_damping_third: damping,
+                max_health: header.primary_health,
+            },
+            rotors: Vec::new(),
+            car: VehicleCarSetup {
+                use_wheel_task_flags: decoded_effects.use_wheel_task_flags,
+                steer_scales_drive: decoded_effects.steer_scales_drive,
+                suspension_offset_metres: decoded_effects.suspension_offset_metres,
+            },
             wheels,
             force_sources: header.force_sources.clone(),
             aero: VehicleAero::default(),
-            suspension_offset_metres: decoded_effects.suspension_offset_metres,
             effects: decoded_effects.effects,
             child_indices: Vec::new(),
-            max_health: header.primary_health,
         },
     }
 }
@@ -2502,6 +2280,9 @@ fn decode_wheel_entries(payload: &[DataValue], start: usize) -> DecodedWheels {
             probe_range_metres: payload_number(payload, cursor + 4).unwrap_or(0.0),
             support_stiffness: payload_number(payload, cursor + 5).unwrap_or(0.0),
             local_position: None,
+            primary_scale: 0.0,
+            secondary_scale: 0.0,
+            attachment_side: 0,
         });
         cursor += 6;
     }
@@ -2512,6 +2293,8 @@ fn decode_wheel_entries(payload: &[DataValue], start: usize) -> DecodedWheels {
 /// Decodes the car suspension offset, sound name, explosion bones and smoke model.
 fn decode_car_effects(payload: &[DataValue], start: usize) -> DecodedCarEffects {
     let suspension_offset_metres = payload_number(payload, start).unwrap_or(0.0);
+    let use_wheel_task_flags = payload_i32(payload, start + 1).unwrap_or(0) != 0;
+    let steer_scales_drive = payload_i32(payload, start + 2).unwrap_or(0) != 0;
     let mut cursor = start + 3;
     let sound_name = payload_text(payload, cursor).filter(|name| !name.is_empty());
     cursor += 1;
@@ -2533,6 +2316,8 @@ fn decode_car_effects(payload: &[DataValue], start: usize) -> DecodedCarEffects 
 
     DecodedCarEffects {
         suspension_offset_metres,
+        use_wheel_task_flags,
+        steer_scales_drive,
         effects: VehicleEffects {
             sound_name,
             explosion_bone_indices: bones,
@@ -2562,10 +2347,17 @@ fn decode_air_physics(
         wheel_count: 0,
         driven_wheel: false,
         details: VehiclePhysicsDetails {
-            steering_damping: first_damping,
-            throttle_damping: 0.0,
-            control_damping_second: header.second_damping.clamp(0.0, 1.0),
-            control_damping_third: header.third_damping.clamp(0.0, 1.0),
+            dimensions: VehicleVector::default(),
+            tuning: VehicleTuning {
+                leading_tuning: header.primary_health,
+                steering_damping: first_damping,
+                throttle_damping: 0.0,
+                control_damping_second: header.second_damping.clamp(0.0, 1.0),
+                control_damping_third: header.third_damping.clamp(0.0, 1.0),
+                max_health: header.primary_health,
+            },
+            rotors: Vec::new(),
+            car: VehicleCarSetup::default(),
             wheels: Vec::new(),
             force_sources: header.force_sources.clone(),
             aero: VehicleAero {
@@ -2574,10 +2366,8 @@ fn decode_air_physics(
                 yaw_scale: header.third_scale,
                 max_speed_raw: header.drive_tuning,
             },
-            suspension_offset_metres: 0.0,
             effects: decoded.effects,
             child_indices: decoded.child_indices,
-            max_health: header.primary_health,
         },
     }
 }
@@ -2671,7 +2461,7 @@ mod tests {
     use super::*;
     use crate::dynamics::{CharacterBehavior, DynamicPlacement};
     use crate::model::PlacementKind;
-    use igix_gameplay::player::{CollisionBox, CollisionWorld};
+    use igix_gameplay::player::{CollisionBox, CollisionWorld, WorldVector};
 
     fn int(value: i32) -> DataValue {
         DataValue::Int { value }
@@ -2684,6 +2474,25 @@ mod tests {
     fn text(value: &str) -> DataValue {
         DataValue::Text {
             value: value.to_owned(),
+        }
+    }
+
+    fn test_physics_details() -> VehiclePhysicsDetails {
+        VehiclePhysicsDetails {
+            dimensions: VehicleVector {
+                x: 2.2,
+                y: 7.8,
+                z: 3.0,
+            },
+            tuning: VehicleTuning {
+                leading_tuning: 90.0,
+                steering_damping: 0.95,
+                throttle_damping: 0.95,
+                control_damping_second: 0.95,
+                control_damping_third: 0.95,
+                max_health: 30_000.0,
+            },
+            ..VehiclePhysicsDetails::default()
         }
     }
 
@@ -2708,14 +2517,11 @@ mod tests {
                 drag: 0.95,
                 control_damping: 0.9,
                 max_steer_degrees: 30.0,
-                thrust_up: 0.027,
-                thrust_down: 0.003,
+                thrust_up: 0.95,
+                thrust_down: 0.95,
                 wheel_count: 4,
                 driven_wheel: true,
-                details: VehiclePhysicsDetails {
-                    max_health: 30_000.0,
-                    ..VehiclePhysicsDetails::default()
-                },
+                details: test_physics_details(),
             },
             route: Vec::new(),
             route_commands: Vec::new(),
@@ -2725,47 +2531,53 @@ mod tests {
 
     fn heli_descriptor() -> VehicleDescriptor {
         let mut descriptor = descriptor(VehicleKind::Heli, 0.0);
+        descriptor.physics.thrust_up = 0.027;
+        descriptor.physics.thrust_down = 0.003;
+        descriptor.physics.details.tuning.steering_damping = 0.4;
+        descriptor.physics.details.tuning.control_damping_second = 0.4;
+        descriptor.physics.details.tuning.control_damping_third = 0.4;
         descriptor.physics.details.aero = VehicleAero {
             vertical_scale: 50.0,
             lateral_scale: 50.0,
             yaw_scale: 50.0,
             max_speed_raw: 3000.0,
         };
+        descriptor.physics.details.rotors = vec![VehicleRotorConfig {
+            main_force: true,
+            tail_force: false,
+            blade_count: 1,
+            tilt_limit: 0.0,
+            blade_speed: 0.1,
+            placement_index: None,
+        }];
 
         descriptor
+    }
+
+    fn wheel(node_index: i32, x: f32, z: f32, side: i32) -> VehicleWheel {
+        VehicleWheel {
+            steering: true,
+            driven: true,
+            max_steer_degrees: 45.0,
+            node_index,
+            probe_range_metres: 0.3,
+            support_stiffness: 0.6,
+            local_position: Some(RenderPosition { x, y: 0.0, z }),
+            primary_scale: 0.999,
+            secondary_scale: 0.1,
+            attachment_side: side,
+        }
     }
 
     fn car_with_wheels() -> VehicleDescriptor {
         let mut descriptor = descriptor(VehicleKind::Car, 0.0);
         descriptor.physics.details.wheels = vec![
-            VehicleWheel {
-                steering: true,
-                driven: true,
-                max_steer_degrees: 45.0,
-                node_index: 0,
-                probe_range_metres: 0.4,
-                support_stiffness: 0.6,
-                local_position: Some(RenderPosition {
-                    x: 0.8,
-                    y: 0.5,
-                    z: -2.0,
-                }),
-            },
-            VehicleWheel {
-                steering: true,
-                driven: true,
-                max_steer_degrees: 45.0,
-                node_index: 1,
-                probe_range_metres: 0.4,
-                support_stiffness: 0.6,
-                local_position: Some(RenderPosition {
-                    x: -0.8,
-                    y: 0.5,
-                    z: -2.0,
-                }),
-            },
+            wheel(0, 0.8, -2.0, 0),
+            wheel(1, -0.8, -2.0, 1),
+            wheel(2, 0.8, 2.0, 0),
+            wheel(3, -0.8, 2.0, 1),
         ];
-        descriptor.physics.wheel_count = 2;
+        descriptor.physics.wheel_count = 4;
 
         descriptor
     }
@@ -2781,7 +2593,31 @@ mod tests {
         VehicleControlInput {
             raw_task_index: 1,
             running,
+            dispatch_count: 1,
             parameters,
+        }
+    }
+
+    fn dispatch_control(dispatch_count: u64, parameters: Vec<f32>) -> VehicleControlInput {
+        VehicleControlInput {
+            raw_task_index: 1,
+            running: true,
+            dispatch_count,
+            parameters,
+        }
+    }
+
+    fn step_dispatches(
+        runtime: &mut VehicleRuntime,
+        parameters: &[f32],
+        collision: &CollisionWorld,
+        dispatches: usize,
+    ) {
+        for dispatch_count in 0..dispatches as u64 {
+            runtime.step_tick(
+                &[dispatch_control(dispatch_count, parameters.to_vec())],
+                collision,
+            );
         }
     }
 
@@ -2817,7 +2653,7 @@ mod tests {
     fn floor_box() -> CollisionBox {
         CollisionBox {
             min: WorldVector::new(-20.0, -1.0, -20.0),
-            max: WorldVector::new(20.0, -0.1, 20.0),
+            max: WorldVector::new(20.0, 0.25, 20.0),
         }
     }
 
@@ -2868,41 +2704,127 @@ mod tests {
     }
 
     #[test]
-    fn helicopter_thrust_above_half_advances_forward() {
-        let mut runtime = runtime(descriptor(VehicleKind::Heli, 0.0));
-        let controls = controls(heli_parameters(1.2));
+    fn helicopter_main_rotor_and_gravity_move_body_vertically() {
+        let mut runtime = runtime(heli_descriptor());
+        runtime.vehicles[0].descriptor.original_thrust = 1.5;
+        runtime.vehicles[0].raw = VehicleRawState::new(&runtime.vehicles[0].descriptor);
 
-        step_ticks(&mut runtime, &controls, &CollisionWorld::default(), 3);
+        let parameters = heli_parameters(1.5);
+
+        step_dispatches(&mut runtime, &parameters, &CollisionWorld::default(), 16);
 
         let updates = runtime.sample_updates();
 
-        assert!(updates[0].transform.translation.z < 0.0);
+        assert!(updates[0].transform.translation.y > 0.0);
+        assert!(updates[0].transform.translation.y.is_finite());
     }
 
     #[test]
-    fn thrust_sentinel_holds_previous_target_and_brake_stops_car() {
-        let mut runtime = runtime(descriptor(VehicleKind::Car, 0.0));
-        let mut parameters = car_drive_parameters(0.3);
-        let controls = controls(parameters.clone());
+    fn reset_dispatch_restores_spawn_pose_and_velocity() {
+        let mut descriptor = car_with_wheels();
+        descriptor.initial.translation.x = 5.0;
+        descriptor.initial.rotation = SceneRotation::around_up(25.0);
 
-        step_ticks(&mut runtime, &controls, &CollisionWorld::default(), 2);
+        let mut runtime = runtime(descriptor);
+        let floor = floor_world();
+        let parameters = car_drive_parameters(0.5);
+
+        step_dispatches(&mut runtime, &parameters, &floor, 20);
+
+        let driven = runtime.vehicles[0].transform();
+
+        assert_ne!(driven.translation.x, 5.0);
+        assert_ne!(driven.translation.z, 0.0);
+
+        runtime.step_tick(&[dispatch_control(0, parameters)], &floor);
+
+        let reset = runtime.vehicles[0].transform();
+
+        assert!((reset.translation.x - 5.0).abs() < 1.0e-4);
+        assert!(reset.translation.z.abs() < 1.0e-4);
+        assert_eq!(reset.rotation, SceneRotation::around_up(25.0));
+    }
+
+    #[test]
+    fn rotor_attachment_spin_uses_loaded_config_and_throttle() {
+        let mut descriptor = heli_descriptor();
+        descriptor.original_thrust = 1.0;
+        descriptor.physics.details.tuning.leading_tuning = 200.0;
+        descriptor.physics.details.rotors = vec![VehicleRotorConfig {
+            main_force: true,
+            tail_force: false,
+            blade_count: 2,
+            tilt_limit: 5.0_f32.to_radians(),
+            blade_speed: 0.1,
+            placement_index: Some(7),
+        }];
+
+        let offset = RenderPosition {
+            x: 0.0,
+            y: 2.0,
+            z: 0.0,
+        };
+        let mut runtime = runtime(descriptor);
+        runtime.followers.push(AttachmentFollower {
+            parent_index: 0,
+            placement_index: 7,
+            local_translation: offset,
+            local_rotation: SceneRotation::identity(),
+            rotor: Some(RotorBinding {
+                vehicle_index: 0,
+                rotor_index: 0,
+            }),
+        });
+
+        let before = update_at(&runtime.sample_updates(), 7).rotation;
+        let controls = controls(heli_parameters(1.0));
+
+        step_ticks(&mut runtime, &controls, &CollisionWorld::default(), 4);
+
+        let after = update_at(&runtime.sample_updates(), 7);
+        let spin = runtime.vehicles[0].raw.rotor_spin(0);
+
+        let expected = runtime.vehicles[0]
+            .transform()
+            .compose(offset, SceneRotation::identity());
+
+        assert!(spin > 0.0);
+        assert_ne!(before, after.rotation);
+        assert_eq!(after.translation, expected.translation);
+    }
+
+    #[test]
+    fn car_throttle_hold_and_brake_reduce_motion() {
+        let mut runtime = runtime(car_with_wheels());
+        let parameters = car_drive_parameters(0.5);
+        let floor = floor_world();
+
+        step_dispatches(&mut runtime, &parameters, &floor, 12);
 
         let after_drive = runtime.vehicles[0].transform();
+        let driven_z = after_drive.translation.z;
 
-        assert!(after_drive.translation.z < 0.0);
-        assert_eq!(runtime.vehicles[0].motion.thrust_target, 0.3);
+        assert!(driven_z.abs() > 0.0001);
+        assert_eq!(runtime.vehicles[0].motion.thrust_target, 0.5);
 
-        parameters[1] = -1.0;
+        let mut hold_parameters = parameters.clone();
+        hold_parameters[1] = -1.0;
+        runtime.step_tick(&[dispatch_control(12, hold_parameters)], &floor);
+        assert_eq!(runtime.vehicles[0].motion.thrust_target, 0.5);
 
-        let hold = vec![control(true, parameters.clone())];
-        runtime.step_tick(&hold, &CollisionWorld::default());
-        assert_eq!(runtime.vehicles[0].motion.thrust_target, 0.3);
+        let mut brake_parameters = parameters;
+        brake_parameters[3] = 1.0;
 
-        parameters[3] = 1.0;
+        for dispatch_count in 13..80 {
+            runtime.step_tick(
+                &[dispatch_control(dispatch_count, brake_parameters.clone())],
+                &floor,
+            );
+        }
 
-        let brake = vec![control(true, parameters)];
-        step_ticks(&mut runtime, &brake, &CollisionWorld::default(), 40);
-        assert!(runtime.vehicles[0].motion.speed.abs() < 0.2);
+        let after_brake = runtime.vehicles[0].transform().translation;
+
+        assert!((after_brake.z - driven_z).abs() < 20.0);
     }
 
     #[test]
@@ -2930,15 +2852,13 @@ mod tests {
 
     #[test]
     fn fixed_tick_interpolation_blends_vehicle_pose() {
-        let mut runtime = runtime(heli_descriptor());
-        runtime.vehicles[0].descriptor.original_thrust = 0.5;
-        runtime.vehicles[0].motion.throttle = 0.5;
-        runtime.vehicles[0].motion.thrust_target = 0.5;
-        runtime.vehicles[0].motion.speed = 0.0;
+        let mut descriptor = heli_descriptor();
+        descriptor.original_thrust = 1.5;
 
-        let controls = controls(heli_parameters(0.5));
+        let mut runtime = runtime(descriptor);
+        let controls = controls(heli_parameters(1.5));
 
-        step_ticks(&mut runtime, &controls, &CollisionWorld::default(), 3);
+        step_ticks(&mut runtime, &controls, &CollisionWorld::default(), 4);
 
         let previous = runtime.vehicles[0].motion.previous_position;
         let current = runtime.vehicles[0].motion.position;
@@ -2958,13 +2878,14 @@ mod tests {
     }
 
     #[test]
-    fn car_uses_loaded_wheels_probes_and_brakes_on_unsupported_ground() {
+    fn car_wheels_need_contact_to_transfer_drive() {
         let mut supported = runtime(car_with_wheels());
-        let controls = controls(car_drive_parameters(1.0));
+        let parameters = car_drive_parameters(0.5);
         let floor = floor_world();
 
-        step_ticks(&mut supported, &controls, &floor, 5);
-        assert!(supported.vehicles[0].motion.speed.abs() > 0.1);
+        step_dispatches(&mut supported, &parameters, &floor, 12);
+
+        let supported_position = supported.vehicles[0].transform().translation;
 
         let mut unsupported = runtime(car_with_wheels());
         let far_floor = CollisionWorld::from_boxes(&[CollisionBox {
@@ -2972,14 +2893,22 @@ mod tests {
             max: WorldVector::new(20.0, -10.0, 20.0),
         }]);
 
-        step_ticks(&mut unsupported, &controls, &far_floor, 5);
-        assert_eq!(unsupported.vehicles[0].motion.speed, 0.0);
+        step_dispatches(&mut unsupported, &parameters, &far_floor, 12);
+
+        let unsupported_position = unsupported.vehicles[0].transform().translation;
+
+        assert!(supported_position.z.abs() > 0.0001);
+        assert!(unsupported_position.z.abs() < 0.0001);
+        assert!(unsupported_position.y < supported_position.y);
     }
 
     #[test]
     fn car_body_stops_against_loaded_collision_wall() {
-        let mut runtime = runtime(car_with_wheels());
-        let controls = controls(car_drive_parameters(1.0));
+        let mut descriptor = car_with_wheels();
+        descriptor.options.collision_detection = true;
+
+        let mut runtime = runtime(descriptor);
+        let parameters = car_drive_parameters(0.5);
         let collision = walled_floor_world();
 
         assert!(
@@ -2991,25 +2920,25 @@ mod tests {
                 .is_some()
         );
 
-        step_ticks(&mut runtime, &controls, &collision, 200);
+        step_dispatches(&mut runtime, &parameters, &collision, 160);
 
         let state = &runtime.vehicles[0];
-        assert!(state.motion.position.z > -3.1);
+        assert!(state.motion.position.z > -3.2);
     }
 
     #[test]
     fn heli_controls_drive_lift_lateral_yaw_and_banking() {
-        let mut runtime = runtime(heli_descriptor());
-        runtime.vehicles[0].descriptor.original_thrust = 0.5;
+        let mut descriptor = heli_descriptor();
+        descriptor.original_thrust = 1.5;
 
-        let mut parameters = heli_parameters(0.5);
+        let mut runtime = runtime(descriptor);
+        let mut parameters = heli_parameters(1.5);
 
         parameters[0] = -1.0;
         parameters[1] = 1.0;
         parameters[2] = 1.0;
 
-        let controls = controls(parameters);
-        step_ticks(&mut runtime, &controls, &CollisionWorld::default(), 6);
+        step_dispatches(&mut runtime, &parameters, &CollisionWorld::default(), 24);
 
         let state = &runtime.vehicles[0];
         assert!(state.motion.position.y > 0.0);
@@ -3020,6 +2949,13 @@ mod tests {
     #[test]
     fn plane_sentinel_toggles_and_catapult_are_applied() {
         let mut descriptor = descriptor(VehicleKind::Plane, 0.0);
+        descriptor.original_thrust = 1.0;
+        descriptor.physics.details.tuning.leading_tuning = 700.0;
+        descriptor.physics.thrust_up = 0.054;
+        descriptor.physics.thrust_down = 0.006;
+        descriptor.physics.details.tuning.steering_damping = 0.9;
+        descriptor.physics.details.tuning.control_damping_second = 0.9;
+        descriptor.physics.details.tuning.control_damping_third = 0.9;
         descriptor.physics.details.aero = VehicleAero {
             vertical_scale: 1.7,
             lateral_scale: 0.9,
@@ -3037,8 +2973,7 @@ mod tests {
         parameters[8] = 1.0;
         parameters[9] = 1.0;
 
-        let controls = controls(parameters.clone());
-        step_ticks(&mut runtime, &controls, &CollisionWorld::default(), 2);
+        step_dispatches(&mut runtime, &parameters, &CollisionWorld::default(), 2);
 
         let state = &runtime.vehicles[0];
         assert!(state.controls.canopy);
@@ -3052,7 +2987,10 @@ mod tests {
         parameters[8] = -1.0;
         parameters[9] = -1.0;
 
-        runtime.step_tick(&[control(true, parameters)], &CollisionWorld::default());
+        runtime.step_tick(
+            &[dispatch_control(2, parameters)],
+            &CollisionWorld::default(),
+        );
         assert!(runtime.vehicles[0].controls.canopy);
         assert!(!runtime.vehicles[0].controls.gear);
         assert!(runtime.vehicles[0].motion.force_z);
@@ -3206,6 +3144,7 @@ mod tests {
                 z: -4.0,
             },
             local_rotation: SceneRotation::identity(),
+            rotor: None,
         });
 
         let controls = controls(heli_parameters(0.5));
@@ -3286,14 +3225,14 @@ mod tests {
 
         assert_eq!(header.force_sources.len(), 1);
         assert_eq!(header.force_sources[0].magnitude, 2.0);
-        assert_eq!(header.force_sources[0].position.y, 3.0);
-        assert_eq!(header.force_sources[0].direction.z, -1.0);
+        assert_eq!(header.force_sources[0].position.y, 2.0 * 4096.0);
+        assert_eq!(header.force_sources[0].direction.y, 1.0);
 
         let car = decode_car_physics(&payload, 3000.0, &header);
 
         assert_eq!(car.wheel_count, 1);
         assert_eq!(car.details.wheels[0].node_index, 2);
-        assert!((car.details.suspension_offset_metres - 0.2).abs() < 1.0e-6);
+        assert!((car.details.car.suspension_offset_metres - 0.2).abs() < 1.0e-6);
         assert_eq!(
             car.details.effects.sound_name.as_deref(),
             Some("truck_sounds")

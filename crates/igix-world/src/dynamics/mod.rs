@@ -4,8 +4,10 @@ mod attachment;
 mod build;
 mod motion;
 mod patrol;
+mod raw_rigid_body;
 mod sample;
 mod sample_motion;
+mod vehicle_raw;
 mod vehicle_runtime;
 
 #[cfg(test)]
