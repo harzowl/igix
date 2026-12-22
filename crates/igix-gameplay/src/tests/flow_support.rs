@@ -90,11 +90,12 @@ pub(crate) struct EditCameraEffects<'a> {
 }
 
 /// Builds one complete `EditCamera` task call with all declared fields.
-pub(crate) fn edit_camera_call(
+fn edit_camera_call_with_link(
     task_id: i32,
     position: [f32; 3],
     duration: f32,
     smooth_to_next: bool,
+    link_task_id: i32,
     effects: EditCameraEffects<'_>,
 ) -> RecordedCall {
     let mut args = task_new_args(task_id, "EditCamera", &[]);
@@ -108,7 +109,7 @@ pub(crate) fn edit_camera_call(
         float(0.0),
         float(1.0),
         float(duration),
-        int(-1),
+        int(link_task_id),
         symbol("TRUE"),
         int(-1),
         symbol("TRUE"),
@@ -123,6 +124,36 @@ pub(crate) fn edit_camera_call(
     ]);
 
     recorded("Task_New", &args)
+}
+
+/// Builds one complete `EditCamera` task call with all declared fields.
+pub(crate) fn edit_camera_call(
+    task_id: i32,
+    position: [f32; 3],
+    duration: f32,
+    smooth_to_next: bool,
+    effects: EditCameraEffects<'_>,
+) -> RecordedCall {
+    edit_camera_call_with_link(task_id, position, duration, smooth_to_next, -1, effects)
+}
+
+/// Builds one `EditCamera` task linked to a moving mission task.
+pub(crate) fn edit_camera_linked_call(
+    task_id: i32,
+    position: [f32; 3],
+    duration: f32,
+    smooth_to_next: bool,
+    link_task_id: i32,
+    effects: EditCameraEffects<'_>,
+) -> RecordedCall {
+    edit_camera_call_with_link(
+        task_id,
+        position,
+        duration,
+        smooth_to_next,
+        link_task_id,
+        effects,
+    )
 }
 
 /// Declares the cutscene fields used by synthetic fixtures.
