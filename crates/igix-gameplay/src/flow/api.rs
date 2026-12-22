@@ -56,6 +56,11 @@ impl MissionFlowRuntime {
         self.script.globals_handle()
     }
 
+    /// Recomputes the active cutscene camera pose from current task positions.
+    pub fn refresh_cutscene_camera(&mut self) {
+        self.update_cutscene_camera();
+    }
+
     /// Returns raw task indices whose ancestor `ConditionalContainer` is disabled.
     #[must_use]
     pub fn container_hidden_raw_tasks(&self) -> Vec<usize> {
