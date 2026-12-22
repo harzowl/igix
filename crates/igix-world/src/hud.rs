@@ -1,7 +1,8 @@
-//! Decoded retail status-screen sprites used by the in-game HUD overlay.
+//! Decoded retail status-screen and presentation overlays.
 
 use igix_assets::DataRoot;
 
+use crate::bitmap_font::BitmapFontScene;
 use crate::cursor::CursorScene;
 use igix_formats_ilff::ResourceArchive;
 
@@ -10,11 +11,23 @@ use crate::texture::SceneTexture;
 /// Logical archive path for the recovered status-screen sprite set.
 const STATUS_RESOURCE_PATH: &str = "screens/game/status/status.res";
 
+/// Logical archive path for the shared retail sprite resources.
+const SPRITES_RESOURCE_PATH: &str = "common/sprites/sprites.res";
+
+/// Logical archive path for the retail bitmap font resources.
+const COMPUTER_RESOURCE_PATH: &str = "computer/computer.res";
+
 /// Sprite file holding the green silhouette ring, bracket and tick guide.
 const POWERBAR_BACKGROUND_SPRITE: &str = "powerbarbackground.spr";
 
 /// Sprite file holding the orange striped health silhouette fill.
 const POWERBAR_SPRITE: &str = "powerbar.spr";
+
+/// Sprite file holding the crossed-out handicam battery indicator.
+const HANDICAM_BATTERY_SPRITE: &str = "battery.spr";
+
+/// Font file holding the retail camera-overlay label glyphs.
+const CAMERA_OVERLAY_FONT: &str = "font1.fnt";
 
 /// Status-message icon sprites recovered from the status screen resource table.
 const STATUS_ICON_SPRITES: [&str; 14] = [
@@ -34,8 +47,8 @@ const STATUS_ICON_SPRITES: [&str; 14] = [
     "a_c4.spr",
 ];
 
-/// Decoded HUD sprite textures loaded from the retail status resource archive.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+/// Decoded HUD and presentation sprite textures loaded from retail archives.
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct HudScene {
     /// Green silhouette outline, circle and vertical tick guide.
     pub powerbar_background: Option<SceneTexture>,
@@ -45,6 +58,12 @@ pub struct HudScene {
 
     /// Decoded status-message icon sprites keyed by sprite file name.
     pub status_sprites: Vec<SceneTexture>,
+
+    /// Red crossed-out handicam battery indicator sprite.
+    pub camera_battery: Option<SceneTexture>,
+
+    /// Retail bitmap font used by camera filter overlay labels.
+    pub camera_overlay_font: Option<BitmapFontScene>,
 }
 
 impl HudScene {
@@ -60,30 +79,46 @@ impl HudScene {
         !self.status_sprites.is_empty()
     }
 
-    /// Loads the status-screen health sprites when the data root provides them.
+    /// Reports whether the handicam battery and overlay font resources decoded.
+    #[must_use]
+    pub fn has_camera_overlay_assets(&self) -> bool {
+        self.camera_battery.is_some() && self.camera_overlay_font.is_some()
+    }
+
+    /// Loads HUD and presentation sprites when the data root provides them.
     ///
-    /// Synthetic data roots without the retail screens archive receive an empty
-    /// HUD scene so non-corpus fixtures continue to assemble unchanged.
+    /// Synthetic data roots without the retail archives receive an empty HUD
+    /// scene so non-corpus fixtures continue to assemble unchanged.
     #[must_use]
     pub(crate) fn load(root: &DataRoot) -> Self {
-        let Ok(bytes) = root.read_relative(STATUS_RESOURCE_PATH) else {
-            return Self::default();
-        };
+        let mut scene = Self::default();
 
-        let Ok(archive) = ResourceArchive::parse(&bytes) else {
-            return Self::default();
-        };
-
-        let status_sprites = STATUS_ICON_SPRITES
-            .iter()
-            .filter_map(|name| SceneTexture::from_sprite(&archive, name))
-            .collect();
-
-        Self {
-            powerbar_background: SceneTexture::from_sprite(&archive, POWERBAR_BACKGROUND_SPRITE),
-            powerbar: SceneTexture::from_sprite(&archive, POWERBAR_SPRITE),
-            status_sprites,
+        if let Ok(bytes) = root.read_relative(STATUS_RESOURCE_PATH)
+            && let Ok(archive) = ResourceArchive::parse(&bytes)
+        {
+            scene.status_sprites = STATUS_ICON_SPRITES
+                .iter()
+                .filter_map(|name| SceneTexture::from_sprite(&archive, name))
+                .collect();
+            scene.powerbar_background =
+                SceneTexture::from_sprite(&archive, POWERBAR_BACKGROUND_SPRITE);
+            scene.powerbar = SceneTexture::from_sprite(&archive, POWERBAR_SPRITE);
         }
+
+        if let Ok(bytes) = root.read_relative(SPRITES_RESOURCE_PATH)
+            && let Ok(archive) = ResourceArchive::parse(&bytes)
+        {
+            scene.camera_battery = SceneTexture::from_sprite(&archive, HANDICAM_BATTERY_SPRITE);
+        }
+
+        if let Ok(bytes) = root.read_relative(COMPUTER_RESOURCE_PATH)
+            && let Ok(archive) = ResourceArchive::parse(&bytes)
+        {
+            scene.camera_overlay_font =
+                BitmapFontScene::from_archive(&archive, CAMERA_OVERLAY_FONT);
+        }
+
+        scene
     }
 }
 
