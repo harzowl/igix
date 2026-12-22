@@ -121,6 +121,7 @@ fn disabled_container_task_hides_dynamic_section_entity() {
                     local_radius: 1.0,
                 },
                 section_indices: vec![0],
+                copy_index: 0,
             },
         ))
         .id();

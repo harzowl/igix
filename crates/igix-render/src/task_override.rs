@@ -38,7 +38,7 @@ impl DynamicTaskOverrides {
         _dynamics: &SceneDynamics,
     ) {
         for update in &self.updates {
-            set_update_transform(updates, update.placement_index, update.transform);
+            set_update_pose(updates, update);
         }
 
         if !self.updates.is_empty() {
@@ -58,11 +58,27 @@ pub(crate) fn set_update_transform(
         .find(|update| update.placement_index == placement_index)
     {
         update.transform = transform;
+        update.replicas.clear();
 
         return;
     }
 
     updates.push(DynamicPlacementUpdate::new(placement_index, transform).build());
+}
+
+/// Replaces or appends one published task pose including rotor replicas.
+fn set_update_pose(updates: &mut Vec<DynamicPlacementUpdate>, published: &DynamicPlacementUpdate) {
+    if let Some(update) = updates
+        .iter_mut()
+        .find(|update| update.placement_index == published.placement_index)
+    {
+        update.transform = published.transform;
+        update.replicas.clone_from(&published.replicas);
+
+        return;
+    }
+
+    updates.push(published.clone());
 }
 
 #[cfg(test)]
@@ -79,6 +95,35 @@ mod tests {
                 rotation: SceneRotation::identity(),
             })
             .build()
+    }
+
+    #[test]
+    fn published_runtime_updates_preserve_rotor_replicas() {
+        let mut overrides = DynamicTaskOverrides::default();
+        let replica_transform = SceneTransform {
+            translation: RenderPosition {
+                x: 7.0,
+                y: 1.0,
+                z: 0.0,
+            },
+            rotation: SceneRotation::identity(),
+        };
+        let published = DynamicPlacementUpdate::builder()
+            .placement_index(3)
+            .transform(replica_transform)
+            .replicas(vec![replica_transform, replica_transform])
+            .build();
+
+        overrides.replace(vec![published]);
+
+        let mut updates = vec![update(3, -9.0)];
+        let dynamics = SceneDynamics::default();
+
+        overrides.apply(&mut updates, &dynamics);
+
+        assert_eq!(updates[0].replicas.len(), 2);
+        assert_eq!(updates[0].replicas[0], replica_transform);
+        assert_eq!(updates[0].replicas[1], replica_transform);
     }
 
     #[test]
