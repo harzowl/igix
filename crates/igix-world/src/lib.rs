@@ -9,6 +9,7 @@
 //! and static mission-start lighting. It never imports Bevy or window types.
 
 pub mod baked_light;
+pub mod bitmap_font;
 pub mod cursor;
 pub mod dynamics;
 pub mod effect_art;
@@ -32,6 +33,7 @@ pub mod terrain;
 pub mod texture;
 pub mod viewmodel;
 
+pub use bitmap_font::{BitmapFontGlyph, BitmapFontScene};
 pub use cursor::CursorScene;
 pub use dynamics::{
     AnimationEventDescriptor, CarAiRouteCommand, CharacterOverride, DynamicPlacementUpdate,
