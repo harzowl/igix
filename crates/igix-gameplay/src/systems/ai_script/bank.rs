@@ -7,12 +7,61 @@ use std::path::Path;
 use igix_assets::DataRoot;
 use igix_formats_qvm::QvmFile;
 
+use crate::definitions::ai_config::AI_CONFIG_SCRIPT;
 use crate::error::{GameplayError, GameplayErrorKind, read_script_bytes};
 
-/// Common AI type profile scripts loaded by the engine.
-const COMMON_AI_PROFILES: [&str; 9] = [
+/// Engine dispatch order for the nine shared AI type scripts.
+const AI_PROFILE_SCRIPTS: [&str; 9] = [
     "rpg", "gunner", "sniper", "anya", "ekk", "priboi", "civilian", "patrol", "guard",
 ];
+
+/// Engine AI type names in their numeric script-constant order.
+const AI_TYPE_NAMES: [&str; 29] = [
+    "AITYPE_RPG",
+    "AITYPE_GUNNER",
+    "AITYPE_SNIPER",
+    "AITYPE_ANYA",
+    "AITYPE_EKK",
+    "AITYPE_PRIBOI",
+    "AITYPE_CIVILIAN",
+    "AITYPE_PATROL_UZI",
+    "AITYPE_PATROL_AK",
+    "AITYPE_PATROL_SPAS",
+    "AITYPE_PATROL_PISTOL",
+    "AITYPE_GUARD_UZI",
+    "AITYPE_GUARD_AK",
+    "AITYPE_GUARD_SPAS",
+    "AITYPE_GUARD_PISTOL",
+    "AITYPE_SECURITY_PATROL_UZI",
+    "AITYPE_SECURITY_PATROL_SPAS",
+    "AITYPE_MAFIA_PATROL_UZI",
+    "AITYPE_MAFIA_PATROL_AK",
+    "AITYPE_MAFIA_PATROL_SPAS",
+    "AITYPE_MAFIA_GUARD_UZI",
+    "AITYPE_MAFIA_GUARD_AK",
+    "AITYPE_MAFIA_GUARD_SPAS",
+    "AITYPE_SPETNAZ_PATROL_UZI",
+    "AITYPE_SPETNAZ_PATROL_AK",
+    "AITYPE_SPETNAZ_PATROL_SPAS",
+    "AITYPE_SPETNAZ_GUARD_UZI",
+    "AITYPE_SPETNAZ_GUARD_AK",
+    "AITYPE_SPETNAZ_GUARD_SPAS",
+];
+
+/// Engine dispatch table from AI type index to profile script index.
+const AI_TYPE_PROFILE_INDICES: [usize; 29] = [
+    0, 1, 2, 3, 4, 5, 6, 7, 7, 7, 7, 8, 8, 8, 8, 7, 7, 7, 7, 7, 8, 8, 8, 7, 7, 7, 8, 8, 8,
+];
+
+/// One script-visible AI type paired with its loaded common profile script.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct CommonAiProfileBinding {
+    /// Script-visible `ai_type` token bound to the runtime.
+    pub(super) ai_type: String,
+
+    /// Loaded common profile script stem to execute.
+    pub(super) profile: String,
+}
 
 /// Validated script bytes and logical path loaded from one data root.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,6 +81,9 @@ pub(super) struct AiScriptBank {
 
     /// Common AI type scripts keyed by profile name.
     common: HashMap<String, ScriptSource>,
+
+    /// Loaded profile names keyed by task AI type token.
+    ai_type_profiles: HashMap<String, String>,
 }
 
 impl AiScriptBank {
@@ -41,6 +93,7 @@ impl AiScriptBank {
 
         load_mission_scripts(root, mission_rel, &mut bank.mission)?;
         load_common_scripts(root, &mut bank.common)?;
+        bank.rebuild_ai_type_profiles();
 
         Ok(bank)
     }
@@ -50,8 +103,46 @@ impl AiScriptBank {
         let mut bank = Self::default();
 
         load_common_scripts(root, &mut bank.common)?;
+        bank.rebuild_ai_type_profiles();
 
         Ok(bank)
+    }
+
+    /// Builds the script-visible AI type to loaded profile mapping.
+    fn rebuild_ai_type_profiles(&mut self) {
+        self.ai_type_profiles.clear();
+
+        for (ai_type, profile_index) in AI_TYPE_NAMES
+            .iter()
+            .zip(AI_TYPE_PROFILE_INDICES.iter().copied())
+        {
+            let profile = AI_PROFILE_SCRIPTS[profile_index];
+
+            if self.common.contains_key(profile) {
+                self.ai_type_profiles
+                    .insert((*ai_type).to_owned(), profile.to_owned());
+            }
+        }
+    }
+
+    /// Returns the loaded profile script name for one task AI type token.
+    pub(super) fn common_profile_for_ai_type(&self, ai_type: &str) -> Option<&str> {
+        self.ai_type_profiles.get(ai_type).map(String::as_str)
+    }
+
+    /// Returns loaded profile bindings in engine AI type order.
+    pub(super) fn profile_bindings(&self) -> Vec<CommonAiProfileBinding> {
+        AI_TYPE_NAMES
+            .iter()
+            .filter_map(|ai_type| {
+                self.ai_type_profiles
+                    .get(*ai_type)
+                    .map(|profile| CommonAiProfileBinding {
+                        ai_type: (*ai_type).to_owned(),
+                        profile: profile.clone(),
+                    })
+            })
+            .collect()
     }
 
     /// Returns one mission script source by task id.
@@ -93,37 +184,6 @@ impl AiScriptBank {
     }
 }
 
-/// Maps one task AI type string to its common AI profile script name.
-pub(super) fn common_profile_for_ai_type(ai_type: &str) -> Option<&'static str> {
-    if let Some(profile) = simple_profile(ai_type) {
-        return Some(profile);
-    }
-
-    if ai_type.contains("GUARD") {
-        return Some("guard");
-    }
-
-    if ai_type.contains("PATROL") {
-        return Some("patrol");
-    }
-
-    None
-}
-
-/// Maps non-patrol and non-guard AI type families to profile names.
-fn simple_profile(ai_type: &str) -> Option<&'static str> {
-    match ai_type {
-        "AITYPE_RPG" => Some("rpg"),
-        "AITYPE_GUNNER" => Some("gunner"),
-        "AITYPE_SNIPER" => Some("sniper"),
-        "AITYPE_ANYA" => Some("anya"),
-        "AITYPE_EKK" => Some("ekk"),
-        "AITYPE_PRIBOI" => Some("priboi"),
-        "AITYPE_CIVILIAN" => Some("civilian"),
-        _ => None,
-    }
-}
-
 /// Loads every `.qvm` file from the mission AI directory when present.
 fn load_mission_scripts(
     root: &DataRoot,
@@ -145,21 +205,23 @@ fn load_mission_scripts(
     Ok(())
 }
 
-/// Loads each present common AI profile script from the common directory.
+/// Discovers and loads every common AI script except the tuning catalog.
 fn load_common_scripts(
     root: &DataRoot,
     output: &mut HashMap<String, ScriptSource>,
 ) -> Result<(), GameplayError> {
-    for profile in COMMON_AI_PROFILES {
-        let logical_path = format!("common/ai/{profile}.qvm");
+    let relative = "common/ai";
 
-        if !root.path().join(&logical_path).is_file() {
+    for stem in script_stems(root, relative)? {
+        let logical_path = format!("{relative}/{stem}.qvm");
+
+        if logical_path == AI_CONFIG_SCRIPT {
             continue;
         }
 
         let source = load_validated_script(root, &logical_path)?;
 
-        output.insert(profile.to_owned(), source);
+        output.insert(stem, source);
     }
 
     Ok(())

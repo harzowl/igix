@@ -172,7 +172,7 @@ fn level1_gameplay_session_builds_and_steps() {
     assert!(gameplay.cutscene_active());
     assert!(gameplay.cutscene_camera_pose().is_some());
     assert_eq!(gameplay.ai_mission_script_count(), 37);
-    assert_eq!(gameplay.ai_common_script_count(), 9);
+    assert_eq!(gameplay.ai_common_script_count(), 11);
     assert_eq!(gameplay.ai_script_count(), 29);
     assert!(
         gameplay
