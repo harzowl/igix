@@ -2,18 +2,28 @@
 
 use bevy::image::Image;
 use bevy::prelude::{
-    Assets, BackgroundColor, BorderColor, Color, Commands, Component, Entity, Node, PositionType,
-    Query, Res, Text, UiRect, UiTargetCamera, UiTransform, Val, Val2, Visibility, With, px,
+    Assets, BackgroundColor, BorderColor, Color, Commands, Component, Entity, ImageNode, Node,
+    NodeImageMode, PositionType, Query, Res, ResMut, Resource, Text, UiRect, UiTargetCamera,
+    UiTransform, Val, Val2, Visibility, With, px,
 };
 use bevy::text::FontSource;
 use igix_gameplay::flow::{CutsceneCameraPose, CutsceneFilterMode};
+use igix_render::RenderSceneData;
+use igix_world::BitmapFontScene;
 
 use crate::cutscene_filter::{
-    CutsceneFilterAsset, CutsceneFilterMaterial, band_label_text, band_label_visible,
-    filter_layer_visible, handicam_timecode,
+    CutsceneFilterAnimation, CutsceneFilterAsset, CutsceneFilterMaterial, band_label_text,
+    band_label_visible, filter_layer_visible, handicam_timecode,
 };
-use crate::cutscene_overlay_elements::{BandLabelQuery, OverlayLabelText, OverlayPartQuery};
-use crate::cutscene_overlay_metrics::{handicam_text_translation, overlay_font_size_px};
+use crate::cutscene_overlay_elements::{
+    BandLabelQuery, BitmapLabelQuery, OverlayLabelText, OverlayPartQuery,
+};
+use crate::cutscene_overlay_metrics::{
+    HANDICAM_FONT_HEIGHT_PX, HANDICAM_FONT_WIDTH_PX, overlay_font_size_px,
+};
+use crate::cutscene_overlay_text::{
+    BitmapTextColor, BitmapTextStyle, RenderedBitmapText, transparent_label_image,
+};
 use crate::gameplay::ViewerGameplay;
 use crate::ui::{absolute_node, full_screen_node, full_width_node};
 
@@ -37,6 +47,15 @@ const HANDICAM_CORNER_LENGTH_PX: f32 = 50.0;
 
 /// Handheld corner bracket thickness in logical pixels.
 const HANDICAM_CORNER_BORDER_PX: f32 = 2.0;
+
+/// Handheld battery quad width as viewport-width percent.
+const HANDICAM_BATTERY_WIDTH_VW: f32 = 7.0;
+
+/// Handheld battery grid-column offset in logical pixels.
+const HANDICAM_BATTERY_OFFSET_X_PX: f32 = 4.0;
+
+/// Handheld battery grid-row offset in logical pixels.
+const HANDICAM_BATTERY_OFFSET_Y_PX: f32 = 2.0;
 
 /// Band filter label left anchor in display-width percent.
 const BAND_LABEL_X_PERCENT: f32 = 90.0;
@@ -97,6 +116,12 @@ pub(crate) enum CutsceneOverlayPart {
     /// Handheld timestamp text node.
     HandicamText,
 
+    /// Handheld crossed-out battery indicator image node.
+    HandicamBattery,
+
+    /// Band-filter camera mode label node.
+    BandLabel,
+
     /// Top letterbox bar.
     LetterboxTop,
 
@@ -119,10 +144,68 @@ pub(crate) struct CutsceneBandLabel;
 #[derive(Component, Debug, Clone, Copy)]
 pub(crate) struct CutsceneOverlayRoot;
 
+/// Marker for the handheld crossed-out battery indicator image node.
+#[derive(Component, Debug, Clone, Copy)]
+pub(crate) struct CutsceneHandicamBattery;
+
+/// Which retail camera-overlay label a bitmap label entity renders.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CutsceneBitmapLabelKind {
+    /// Handheld camera timestamp.
+    Handicam,
+
+    /// Band-filter `CAMERA N` caption.
+    Band,
+}
+
+/// Base translation of one bitmap label from its anchored percentage position.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct BitmapLabelOffset {
+    /// Horizontal translation in logical pixels.
+    pub(crate) x: f32,
+
+    /// Vertical translation in logical pixels.
+    pub(crate) y: f32,
+}
+
+/// Percentage anchor and pixel offset used to spawn one bitmap label node.
+#[derive(Debug, Clone, Copy)]
+struct BitmapLabelAnchor {
+    /// Left anchor in display-width percent.
+    left_percent: f32,
+
+    /// Top anchor in display-height percent.
+    top_percent: f32,
+
+    /// Pixel offset applied through the UI transform.
+    offset: BitmapLabelOffset,
+}
+
+/// Per-entity cache for one bitmap-font overlay label image.
+#[derive(Component, Debug)]
+pub(crate) struct CutsceneBitmapLabel {
+    /// Label kind selecting its source text rule.
+    pub(crate) kind: CutsceneBitmapLabelKind,
+
+    /// Base translation from the anchored percentage position in logical pixels.
+    pub(crate) base_offset: BitmapLabelOffset,
+
+    /// Last text rasterized into this label's image.
+    pub(crate) rendered: String,
+}
+
+/// Resource holding the loaded retail bitmap font used by overlay labels.
+#[derive(Resource, Debug, Clone)]
+pub(crate) struct CutsceneOverlayFont {
+    /// Decoded atlas, glyph table and character map.
+    pub(crate) font: BitmapFontScene,
+}
+
 /// Spawns the hidden cutscene overlay subtree for the viewer camera.
 pub(crate) fn spawn_cutscene_overlay(
     commands: &mut Commands,
     camera: Entity,
+    scene: &RenderSceneData,
     materials: &mut Assets<CutsceneFilterMaterial>,
     images: &mut Assets<Image>,
     display_height: u32,
@@ -133,11 +216,43 @@ pub(crate) fn spawn_cutscene_overlay(
     ));
     let material = materials.add(CutsceneFilterMaterial::new(line_data.clone()));
     let overlay_font_size = overlay_font_size_px();
+    let bitmap_font = scene.overlay_font();
+    let handicam_label_image = bitmap_font.map(|_| images.add(transparent_label_image()));
+    let band_label_image = bitmap_font.map(|_| images.add(transparent_label_image()));
+
+    if let Some(font) = bitmap_font {
+        commands.insert_resource(CutsceneOverlayFont { font: font.clone() });
+    }
 
     commands.insert_resource(CutsceneFilterAsset {
         material: material.clone(),
         line_data,
     });
+    spawn_overlay_root(
+        commands,
+        camera,
+        scene,
+        material,
+        font,
+        overlay_font_size,
+        handicam_label_image,
+        band_label_image,
+        images,
+    );
+}
+
+/// Spawns the overlay root and all fixed overlay child groups.
+fn spawn_overlay_root(
+    commands: &mut Commands,
+    camera: Entity,
+    scene: &RenderSceneData,
+    material: bevy::prelude::Handle<CutsceneFilterMaterial>,
+    font: FontSource,
+    overlay_font_size: f32,
+    handicam_label_image: Option<bevy::prelude::Handle<Image>>,
+    band_label_image: Option<bevy::prelude::Handle<Image>>,
+    images: &mut Assets<Image>,
+) {
     commands
         .spawn((
             full_screen_node(),
@@ -151,19 +266,29 @@ pub(crate) fn spawn_cutscene_overlay(
                 Visibility::Hidden,
                 CutsceneOverlayPart::Filter,
             ));
-            spawn_handicam(root, font.clone(), overlay_font_size);
-            spawn_band_label(root, font, overlay_font_size);
+            spawn_handicam(
+                root,
+                font.clone(),
+                overlay_font_size,
+                handicam_label_image,
+                scene.camera_battery_image(),
+                images,
+            );
+            spawn_band_label(root, band_label_image, font, overlay_font_size);
             spawn_binocular_mask(root);
             spawn_letterbox_bar(root, true);
             spawn_letterbox_bar(root, false);
         });
 }
 
-/// Spawns the handheld corner brackets and timestamp text.
+/// Spawns the handheld corner brackets, battery indicator and timestamp text.
 fn spawn_handicam(
     root: &mut bevy::prelude::ChildSpawnerCommands<'_>,
     font: FontSource,
     overlay_font_size: f32,
+    bitmap_image: Option<bevy::prelude::Handle<Image>>,
+    battery_image: Option<&Image>,
+    images: &mut Assets<Image>,
 ) {
     for corner in [
         HandicamCorner::TopLeft,
@@ -174,17 +299,133 @@ fn spawn_handicam(
         spawn_handicam_corner(root, corner);
     }
 
+    let anchor = BitmapLabelAnchor {
+        left_percent: HANDICAM_TEXT_RIGHT_ANCHOR_PERCENT,
+        top_percent: HANDICAM_TEXT_BOTTOM_ANCHOR_PERCENT,
+        offset: BitmapLabelOffset {
+            x: -HANDICAM_FONT_WIDTH_PX,
+            y: -HANDICAM_FONT_HEIGHT_PX,
+        },
+    };
+
+    if let Some(image) = bitmap_image {
+        spawn_bitmap_label(
+            root,
+            image,
+            CutsceneBitmapLabelKind::Handicam,
+            CutsceneOverlayPart::HandicamText,
+            anchor,
+        );
+    } else {
+        spawn_fallback_label(
+            root,
+            font,
+            overlay_font_size,
+            anchor,
+            (CutsceneHandicamText, CutsceneOverlayPart::HandicamText),
+        );
+    }
+
+    spawn_handicam_battery_image(root, battery_image, images);
+}
+
+/// Spawns the optional retail handicam battery image node.
+fn spawn_handicam_battery_image(
+    root: &mut bevy::prelude::ChildSpawnerCommands<'_>,
+    battery_image: Option<&Image>,
+    images: &mut Assets<Image>,
+) {
+    let Some(battery) = battery_image else {
+        return;
+    };
+    let size = battery.texture_descriptor.size;
+    let aspect = if size.width > 0 {
+        size.height as f32 / size.width as f32
+    } else {
+        0.5
+    };
+    let handle = images.add(battery.clone());
+
+    spawn_handicam_battery(root, handle, aspect);
+}
+
+/// Builds one anchored absolute node for an overlay label entity.
+fn label_node(anchor: BitmapLabelAnchor) -> Node {
+    Node {
+        left: Val::Percent(anchor.left_percent),
+        top: Val::Percent(anchor.top_percent),
+        ..absolute_node()
+    }
+}
+
+/// Builds the pixel translation for one anchored overlay label entity.
+fn label_transform(anchor: BitmapLabelAnchor) -> UiTransform {
+    UiTransform::from_translation(Val2::px(anchor.offset.x, anchor.offset.y))
+}
+
+/// Spawns one retail bitmap-font label entity at its anchored position.
+fn spawn_bitmap_label(
+    root: &mut bevy::prelude::ChildSpawnerCommands<'_>,
+    image: bevy::prelude::Handle<Image>,
+    kind: CutsceneBitmapLabelKind,
+    part: CutsceneOverlayPart,
+    anchor: BitmapLabelAnchor,
+) {
+    root.spawn((
+        ImageNode::new(image).with_mode(NodeImageMode::Stretch),
+        label_node(anchor),
+        label_transform(anchor),
+        Visibility::Hidden,
+        CutsceneBitmapLabel {
+            kind,
+            base_offset: anchor.offset,
+            rendered: String::new(),
+        },
+        part,
+    ));
+}
+
+/// Spawns a fallback text label node with an extra marker/part bundle.
+fn spawn_fallback_label<B: bevy::prelude::Bundle>(
+    root: &mut bevy::prelude::ChildSpawnerCommands<'_>,
+    font: FontSource,
+    overlay_font_size: f32,
+    anchor: BitmapLabelAnchor,
+    marker: B,
+) {
     root.spawn((
         OverlayLabelText::new(font, overlay_font_size),
+        label_node(anchor),
+        label_transform(anchor),
+        Visibility::Hidden,
+        marker,
+    ));
+}
+
+/// Spawns the crossed-out handicam battery indicator image node.
+fn spawn_handicam_battery(
+    root: &mut bevy::prelude::ChildSpawnerCommands<'_>,
+    image: bevy::prelude::Handle<Image>,
+    aspect: f32,
+) {
+    root.spawn((
+        ImageNode::new(image)
+            .with_mode(NodeImageMode::Stretch)
+            .with_flip_y(),
         Node {
-            left: Val::Percent(HANDICAM_TEXT_RIGHT_ANCHOR_PERCENT),
-            top: Val::Percent(HANDICAM_TEXT_BOTTOM_ANCHOR_PERCENT),
+            left: Val::Percent(HANDICAM_X_FRACTION),
+            top: Val::Percent(HANDICAM_Y_TOP_FRACTION),
+            width: Val::Vw(HANDICAM_BATTERY_WIDTH_VW),
+            height: Val::Vw(HANDICAM_BATTERY_WIDTH_VW * aspect),
             ..absolute_node()
         },
-        UiTransform::from_translation(handicam_text_translation()),
+        UiTransform::from_translation(Val2::px(
+            HANDICAM_BATTERY_OFFSET_X_PX,
+            HANDICAM_BATTERY_OFFSET_Y_PX,
+        )),
         Visibility::Hidden,
-        CutsceneHandicamText,
-        CutsceneOverlayPart::HandicamText,
+        CutsceneHandicamBattery,
+        CutsceneOverlayPart::HandicamBattery,
     ));
 }
 
@@ -239,20 +480,36 @@ fn spawn_handicam_corner(
 /// Spawns the band-filter `CAMERA N` text label.
 fn spawn_band_label(
     root: &mut bevy::prelude::ChildSpawnerCommands<'_>,
+    bitmap_image: Option<bevy::prelude::Handle<Image>>,
     font: FontSource,
     overlay_font_size: f32,
 ) {
-    root.spawn((
-        OverlayLabelText::new(font, overlay_font_size),
-        Node {
-            left: Val::Percent(BAND_LABEL_X_PERCENT),
-            top: Val::Percent(BAND_LABEL_Y_PERCENT),
-            ..absolute_node()
+    let anchor = BitmapLabelAnchor {
+        left_percent: BAND_LABEL_X_PERCENT,
+        top_percent: BAND_LABEL_Y_PERCENT,
+        offset: BitmapLabelOffset {
+            x: BAND_LABEL_OFFSET_X_PX,
+            y: 0.0,
         },
-        UiTransform::from_translation(Val2::px(BAND_LABEL_OFFSET_X_PX, 0.0)),
-        Visibility::Hidden,
-        CutsceneBandLabel,
-    ));
+    };
+
+    if let Some(image) = bitmap_image {
+        spawn_bitmap_label(
+            root,
+            image,
+            CutsceneBitmapLabelKind::Band,
+            CutsceneOverlayPart::BandLabel,
+            anchor,
+        );
+    } else {
+        spawn_fallback_label(
+            root,
+            font,
+            overlay_font_size,
+            anchor,
+            (CutsceneBandLabel, CutsceneOverlayPart::BandLabel),
+        );
+    }
 }
 
 /// Spawns the hidden scripted binocular viewport mask frame.
@@ -301,8 +558,10 @@ fn spawn_letterbox_bar(root: &mut bevy::prelude::ChildSpawnerCommands<'_>, top: 
 /// Updates letterbox, filter and handheld overlays from active state.
 pub(crate) fn update_cutscene_overlay(
     gameplay: Option<Res<ViewerGameplay>>,
+    animation: Res<CutsceneFilterAnimation>,
     mut parts: Query<OverlayPartQuery>,
     mut handicap_text: Query<&mut Text, With<CutsceneHandicamText>>,
+    mut batteries: Query<&mut ImageNode, With<CutsceneHandicamBattery>>,
 ) {
     let _span = tracing::trace_span!("host_cutscene_overlay").entered();
     let pose = gameplay
@@ -317,6 +576,7 @@ pub(crate) fn update_cutscene_overlay(
         pose,
         bar_height,
         binocular,
+        band_label_visible: band_label_visible(pose),
     };
 
     for mut part in &mut parts {
@@ -326,6 +586,21 @@ pub(crate) fn update_cutscene_overlay(
     }
 
     update_handicam_text(&mut handicap_text, pose);
+
+    let battery_alpha = if pose.is_some_and(|pose| pose.filter_mode == CutsceneFilterMode::Handicam)
+        && animation.handicam_battery_visible()
+    {
+        1.0
+    } else {
+        0.0
+    };
+    let target = Color::linear_rgba(1.0, 1.0, 1.0, battery_alpha);
+
+    for mut image in &mut batteries {
+        if image.color != target {
+            image.color = target;
+        }
+    }
 }
 
 /// Read-only frame state shared by all overlay part updates.
@@ -338,6 +613,9 @@ struct OverlayContext {
 
     /// Whether the scripted binocular overlay is active.
     binocular: bool,
+
+    /// Whether the band filter draws its `CAMERA N` label.
+    band_label_visible: bool,
 }
 
 /// Updates one overlay part's layout and visibility from the active pose.
@@ -364,11 +642,16 @@ fn update_overlay_part(
             set_percent(&mut node.height, visible);
             set_visibility(visibility, visibility_for(filter_layer_visible(pose)));
         }
-        CutsceneOverlayPart::HandicamCorner { .. } | CutsceneOverlayPart::HandicamText => {
+        CutsceneOverlayPart::HandicamCorner { .. }
+        | CutsceneOverlayPart::HandicamText
+        | CutsceneOverlayPart::HandicamBattery => {
             let target = visibility_for(
                 pose.is_some_and(|pose| pose.filter_mode == CutsceneFilterMode::Handicam),
             );
             set_visibility(visibility, target);
+        }
+        CutsceneOverlayPart::BandLabel => {
+            set_visibility(visibility, visibility_for(context.band_label_visible));
         }
         CutsceneOverlayPart::Binocular => {
             let top = viewport_inset_percent(bar_height, BINOCULAR_INSET_PERCENT);
@@ -433,15 +716,102 @@ pub(crate) fn update_cutscene_band_label(
     let visible = band_label_visible(pose);
     let rendered = pose.filter(|_| visible).map(|pose| band_label_text(&pose));
 
-    for mut item in band_label.iter_mut() {
-        set_visibility(&mut item.visibility, visibility_for(visible));
-
-        if let Some(rendered) = &rendered
-            && item.text.0 != *rendered
-        {
-            item.text.0.clone_from(rendered);
+    if let Some(rendered) = &rendered {
+        for mut item in band_label.iter_mut() {
+            if item.text.0 != *rendered {
+                item.text.0.clone_from(rendered);
+            }
         }
     }
+}
+
+/// Rasterizes retail bitmap-font text into the active cutscene overlay label images.
+pub(crate) fn update_cutscene_bitmap_labels(
+    gameplay: Option<Res<ViewerGameplay>>,
+    font: Option<Res<CutsceneOverlayFont>>,
+    mut images: ResMut<Assets<Image>>,
+    mut labels: Query<BitmapLabelQuery>,
+) {
+    let Some(font) = font else {
+        return;
+    };
+    let pose = gameplay
+        .as_deref()
+        .and_then(|gameplay| gameplay.session.cutscene_camera_pose());
+
+    for mut item in &mut labels {
+        let Some(rendered_text) = rendered_label_text(item.label.kind, pose) else {
+            continue;
+        };
+
+        if item.label.rendered == rendered_text {
+            continue;
+        }
+
+        apply_rendered_label(
+            &mut item.label,
+            &mut item.image_node,
+            &mut item.node,
+            &mut item.transform,
+            &font.font,
+            &rendered_text,
+            &mut images,
+        );
+    }
+}
+
+/// Returns the active retail text for one bitmap label kind when visible.
+fn rendered_label_text(
+    kind: CutsceneBitmapLabelKind,
+    pose: Option<CutsceneCameraPose>,
+) -> Option<String> {
+    match kind {
+        CutsceneBitmapLabelKind::Handicam => pose
+            .filter(|pose| pose.filter_mode == CutsceneFilterMode::Handicam)
+            .map(|pose| handicam_timecode(pose.playback_seconds)),
+        CutsceneBitmapLabelKind::Band => pose
+            .filter(|pose| band_label_visible(Some(*pose)))
+            .map(|pose| band_label_text(&pose)),
+    }
+}
+
+/// Renders one label string and updates its image texture, node size and offset.
+fn apply_rendered_label(
+    label: &mut CutsceneBitmapLabel,
+    image_node: &mut ImageNode,
+    node: &mut Node,
+    transform: &mut UiTransform,
+    font: &BitmapFontScene,
+    rendered_text: &str,
+    images: &mut Assets<Image>,
+) {
+    let rendered = RenderedBitmapText::render(
+        font,
+        rendered_text,
+        BitmapTextColor::grey(FILTER_LABEL_GREY),
+        BitmapTextStyle::RETAIL,
+    );
+    let width = rendered.width;
+    let height = rendered.height;
+    let origin_x = rendered.origin_x;
+    let origin_y = rendered.origin_y;
+    let image = rendered.into_image();
+    let handle = image_node.image.clone();
+
+    if images.get(&handle).is_some() {
+        let _ = images.insert(handle.id(), image);
+    } else {
+        image_node.image = images.add(image);
+    }
+
+    node.width = px(width as f32);
+    node.height = px(height as f32);
+    transform.translation = Val2::px(
+        label.base_offset.x + origin_x as f32,
+        label.base_offset.y + origin_y as f32,
+    );
+    label.rendered.clear();
+    label.rendered.push_str(rendered_text);
 }
 
 /// Returns letterbox bar height as a screen-height percentage per side.
