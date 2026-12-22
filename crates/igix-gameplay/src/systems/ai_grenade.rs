@@ -20,14 +20,21 @@ const ENGINE_GRENADE_GRAVITY_METRES_PER_SECOND_SQUARED: f64 =
     ENGINE_GRENADE_GRAVITY_RAW_PER_TICK_SQUARED
         * ENGINE_RAW_TICK_SQUARED_TO_METRES_PER_SECOND_SQUARED;
 
-/// Simplified normal-velocity retention pending the full rigid-body contact solver.
-const ENGINE_PROVISIONAL_RESTITUTION: f64 = 0.35;
+/// Converts a raw engine speed unit per tick into metres per second.
+pub(crate) const ENGINE_RAW_SPEED_PER_TICK_TO_METRES_PER_SECOND: f64 = 30.0 / 4096.0;
 
-/// Simplified tangential-velocity retention pending the full rigid-body contact solver.
-const ENGINE_PROVISIONAL_FRICTION: f64 = 0.65;
+/// Unconfirmed normal-velocity retention for the simplified point-contact path.
+///
+/// The recovered executable resolves grenade contacts through the full
+/// rigid-body slot impulse solver (`UpdatePhysicsObjContacts`), whose
+/// multi-slot response is not yet ported. This value is not an authored field
+/// and is tracked as a pending simplification in #296.
+const SIMPLIFIED_CONTACT_RESTITUTION: f64 = 0.35;
 
-/// Smallest speed treated as a resting grenade when physics data omits final tuning.
-const ENGINE_PROVISIONAL_SLEEP_SPEED: f64 = 0.05;
+/// Unconfirmed tangential-velocity retention for the simplified point-contact path.
+///
+/// The full rigid-body contact impulse path is tracked in #296.
+const SIMPLIFIED_CONTACT_FRICTION: f64 = 0.65;
 
 /// Minimum segment hit distance accepted to ignore a start point on a surface.
 const MIN_HIT_DISTANCE: f64 = 1.0e-5;
@@ -44,33 +51,61 @@ pub struct GrenadePhysics {
     /// Gravitational acceleration in metres per second squared.
     pub gravity: f64,
 
-    /// Fraction of normal velocity retained by a bounce.
+    /// Fraction of normal velocity retained by the simplified bounce path.
+    ///
+    /// Pending full recovered contact solver in #296; not an authored field.
     pub restitution: f64,
 
-    /// Fraction of tangential velocity retained by a surface impact.
+    /// Fraction of tangential velocity retained by the simplified impact path.
+    ///
+    /// Pending full recovered contact solver in #296; not an authored field.
     pub friction: f64,
 
     /// Collision skin radius in metres.
     pub radius: f64,
 
-    /// Maximum surface impacts before the projectile comes to rest.
-    pub max_bounces: u32,
+    /// Recovered body-speed rest threshold in metres per second.
+    ///
+    /// Converted from `DefinePhysicsObjType` penultimate tuning stored in the
+    /// recovered `PhysicsObjModelData.restSpeedThreshold` field at `+0x2cc`.
+    pub rest_speed_threshold: f64,
 
-    /// Speed at or below which the projectile is treated as resting.
-    pub sleep_speed: f64,
+    /// Recovered contact-speed squared rest threshold in metres squared per second squared.
+    ///
+    /// Converted from `DefinePhysicsObjType` final tuning stored in the
+    /// recovered `PhysicsObjModelData.restEnergyThreshold` field at `+0x2d0`.
+    pub rest_energy_threshold: f64,
 }
 
 impl Default for GrenadePhysics {
-    /// Builds provisional engine collision parameters when scripts omit a profile.
+    /// Builds the recovered gravity defaults used by tests without a loaded profile.
     fn default() -> Self {
         Self {
             mass: 0.0,
             gravity: ENGINE_GRENADE_GRAVITY_METRES_PER_SECOND_SQUARED,
-            restitution: ENGINE_PROVISIONAL_RESTITUTION,
-            friction: ENGINE_PROVISIONAL_FRICTION,
-            radius: 0.05,
-            max_bounces: 3,
-            sleep_speed: ENGINE_PROVISIONAL_SLEEP_SPEED,
+            restitution: SIMPLIFIED_CONTACT_RESTITUTION,
+            friction: SIMPLIFIED_CONTACT_FRICTION,
+            radius: 0.0,
+            rest_speed_threshold: 0.0,
+            rest_energy_threshold: 0.0,
+        }
+    }
+}
+
+impl GrenadePhysics {
+    /// Reports whether the recovered physics rest thresholds consider a point resting.
+    ///
+    /// `CheckPhysicsObjSettled` requires both body speed below
+    /// `restSpeedThreshold` and contact velocity squared below
+    /// `restEnergyThreshold`. With no authored profile loaded the point path
+    /// only stops exact zero speed.
+    #[must_use]
+    pub fn is_at_rest(&self, speed_metres_per_second: f64) -> bool {
+        if self.rest_speed_threshold > 0.0 || self.rest_energy_threshold > 0.0 {
+            speed_metres_per_second < self.rest_speed_threshold
+                && speed_metres_per_second * speed_metres_per_second < self.rest_energy_threshold
+        } else {
+            speed_metres_per_second <= f64::EPSILON
         }
     }
 }
@@ -241,7 +276,7 @@ pub fn step_grenade_projectile(
     world: &CollisionWorld,
     physics: &GrenadePhysics,
 ) {
-    if velocity.length() <= physics.sleep_speed {
+    if physics.is_at_rest(velocity.length()) {
         return;
     }
 
@@ -293,7 +328,7 @@ fn bounce_off_surface(
 
     *bounces = count;
 
-    if count >= physics.max_bounces.max(1) || bounced.length() <= physics.sleep_speed {
+    if physics.is_at_rest(bounced.length()) {
         bounced = WorldVector::ZERO;
     }
 

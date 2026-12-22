@@ -224,6 +224,8 @@ impl GameplaySession {
                 .targets(&targets)
                 .world(world)
                 .materials(&materials)
+                .penetration_roll(self.session_runtime.combat_random.next_unit())
+                .ricochet_roll(self.session_runtime.combat_random.next_unit())
                 .build();
 
             self.apply_player_hit(
@@ -514,6 +516,12 @@ impl GameplaySession {
         }
 
         let shot_selector = self.session_flow.flow.tick() ^ outcome.distance.to_bits();
+
+        if outcome.ricochets {
+            let sound = format!("riccochet_{}", (shot_selector % 4) + 1);
+
+            self.queue_effect_sound(&sound, outcome.point, false);
+        }
 
         let Some(target_id) = outcome.target else {
             if outcome.world_hit {

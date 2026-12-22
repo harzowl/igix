@@ -157,10 +157,16 @@ impl GameplayDefinitions {
             .max(0.0)
             * 0.5;
 
+        let raw_speed_to_metres =
+            crate::systems::ai_grenade::ENGINE_RAW_SPEED_PER_TICK_TO_METRES_PER_SECOND;
+
         resolved.mass = f64::from(physics.spec.primary_tuning.max(0.0));
         resolved.radius = f64::from(radius);
-        resolved.max_bounces = physics.spec.penultimate_tuning.max(1.0).round() as u32;
-        resolved.sleep_speed = f64::from(physics.spec.final_tuning.max(0.0));
+        resolved.rest_speed_threshold =
+            f64::from(physics.spec.penultimate_tuning.max(0.0)) * raw_speed_to_metres;
+        resolved.rest_energy_threshold = f64::from(physics.spec.final_tuning.max(0.0))
+            * raw_speed_to_metres
+            * raw_speed_to_metres;
 
         Ok(resolved)
     }
@@ -375,8 +381,13 @@ mod tests {
     fn retail_grenade_physics_consumes_primary_tuning_mass() {
         let definitions = retail_definitions();
         let physics = definitions.grenade_physics().expect("grenade physics");
+        let raw_speed = 30.0 / 4096.0;
 
         assert!((physics.mass - 0.3).abs() < 1.0e-6);
+        assert!((physics.rest_speed_threshold - 3.0 * raw_speed).abs() < 1.0e-9);
+        assert!((physics.rest_energy_threshold - 0.016 * raw_speed * raw_speed).abs() < 1.0e-12);
+        assert!(!physics.is_at_rest(0.03));
+        assert!(physics.is_at_rest(0.0005));
     }
 
     #[test]

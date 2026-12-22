@@ -148,10 +148,17 @@ pub struct PhysicsObjectSpec {
     /// Authored bone descriptors in order.
     pub bones: Vec<PhysicsBone>,
 
-    /// First trailing real tuning parameter before type-specific payload.
+    /// Recovered parser-slot `PhysicsObjModelData.restSpeedThreshold` at `+0x2cc`.
+    ///
+    /// Stored from the token before the two trailing real fields in the
+    /// definition script. `CheckPhysicsObjSettled` compares body speed against
+    /// this threshold in raw engine speed units per tick.
     pub penultimate_tuning: f32,
 
-    /// Second trailing real tuning parameter before type-specific payload.
+    /// Recovered parser-slot `PhysicsObjModelData.restEnergyThreshold` at `+0x2d0`.
+    ///
+    /// `CheckPhysicsObjSettled` compares squared contact velocity against this
+    /// threshold before treating a physics object as resting.
     pub final_tuning: f32,
 
     /// Type-specific trailing arguments preserved losslessly.
