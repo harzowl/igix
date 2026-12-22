@@ -226,6 +226,20 @@ impl MissionFlowRuntime {
             .collect()
     }
 
+    /// Returns active rotation clocks for every loaded rotating object.
+    #[must_use]
+    pub fn rotating_object_clocks(&self) -> Vec<crate::flow::types::RotatingObjectClock> {
+        self.execution
+            .tasks
+            .iter()
+            .filter(|task| task.task_state.task_type == Some(TaskType::RotatingObject))
+            .map(|task| crate::flow::types::RotatingObjectClock {
+                raw_task_index: task.task_state.raw_task_index,
+                active_seconds: task.object.audio.rotation_seconds as f32,
+            })
+            .collect()
+    }
+
     /// Returns one train task's evaluated `Play Sound` gate by raw task index.
     #[must_use]
     pub fn train_play_sound(&self, raw_task_index: usize) -> Option<bool> {

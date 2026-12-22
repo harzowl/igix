@@ -10,6 +10,7 @@ mod drives;
 
 pub use drives::{
     AnimTaskDispatch, AnimTaskDrive, ConditionalSoundDrive, ConditionalSoundPlayback,
+    RotatingObjectClock,
 };
 
 /// Mission-level win/lose state produced by `LevelFlow`.

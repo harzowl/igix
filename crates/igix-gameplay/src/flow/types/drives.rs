@@ -80,3 +80,13 @@ pub struct ConditionalSoundDrive {
     /// Render-local authored emitter position.
     pub position: WorldVector,
 }
+
+/// Active rotation clock snapshot for one loaded rotating object.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RotatingObjectClock {
+    /// Raw mission task index owning the rotating object.
+    pub raw_task_index: usize,
+
+    /// Elapsed seconds accumulated while the object's On expression is active.
+    pub active_seconds: f32,
+}

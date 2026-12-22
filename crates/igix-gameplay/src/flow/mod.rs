@@ -24,6 +24,6 @@ pub use types::{
     AnimTaskDrive, AreaHuman, ConditionalSoundDrive, CutsceneCameraPose, CutsceneFilterColor,
     CutsceneFilterMode, ElevatorPose, ExplosionSpec, FlowHudState, FlowObjective,
     FlowStatusMessage, FlowTimer, MissionEffectEvent, MissionFlowOutcome, MissionFlowStep,
-    MissionFlowTransition, MissionObjectEvent, ObjectModelSelection, ObjectVisibility, ScameraPose,
-    ScriptedObjectPose, WeatherState,
+    MissionFlowTransition, MissionObjectEvent, ObjectModelSelection, ObjectVisibility,
+    RotatingObjectClock, ScameraPose, ScriptedObjectPose, WeatherState,
 };
