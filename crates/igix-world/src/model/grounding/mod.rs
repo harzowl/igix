@@ -1,5 +1,7 @@
 //! Vertical support probing for skinned character placements.
 
+use std::collections::HashSet;
+
 use igix_core::{EnginePosition, RenderPosition};
 
 use crate::geometry::{AxisAlignedBounds, rebase_engine};
@@ -42,6 +44,7 @@ pub(crate) fn ground_character_placements(
     models: &[ModelMesh],
     terrain: &TerrainScene,
     origin_engine: EnginePosition,
+    carried_tasks: &HashSet<usize>,
 ) {
     let updates = {
         let probe = FloorProbe {
@@ -55,15 +58,23 @@ pub(crate) fn ground_character_placements(
             .enumerate()
             .filter(|(_, placement)| placement.kind.anchors_at_feet())
             .filter_map(|(index, placement)| {
-                grounded_feet(&probe, placement, origin_engine).map(|feet| (index, feet))
+                if carried_tasks.contains(&placement.raw_task_index) {
+                    return Some((index, None));
+                }
+
+                grounded_feet(&probe, placement, origin_engine).map(|feet| (index, Some(feet)))
             })
             .collect::<Vec<_>>()
     };
 
     for (index, feet_y) in updates {
         let placement = &mut placements[index];
+        let mesh = &models[placement.mesh_index];
 
-        apply_grounded_feet(placement, &models[placement.mesh_index], feet_y);
+        match feet_y {
+            Some(feet_y) => apply_grounded_feet(placement, mesh, feet_y),
+            None => apply_authored_position(placement, mesh, origin_engine),
+        }
     }
 }
 
@@ -115,6 +126,20 @@ fn apply_grounded_feet(placement: &mut ModelPlacement, mesh: &ModelMesh, feet_y:
     };
 
     placement.transform.translation.y = feet_y - bounds.min.y;
+
+    let local_bounds = mesh.local_bounds();
+
+    placement.render_bounds = placement.transform.transform_bounds(&local_bounds);
+}
+
+/// Restores one carried character placement to its authored task position.
+fn apply_authored_position(
+    placement: &mut ModelPlacement,
+    mesh: &ModelMesh,
+    origin_engine: EnginePosition,
+) {
+    placement.transform.translation =
+        rebase_engine(placement.source_position.to_engine(), origin_engine);
 
     let local_bounds = mesh.local_bounds();
 
