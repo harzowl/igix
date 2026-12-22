@@ -1,0 +1,14 @@
+# IGIX spelling exceptions for retail format tokens and authored script text.
+[default.extend-words]
+bord = "bord"
+comput = "comput"
+continously = "continously"
+heirachy = "heirachy"
+hilight = "hilight"
+lod = "lod"
+sav = "sav"
+
+[default.extend-identifiers]
+BORD = "BORD"
+ComputerHilight = "ComputerHilight"
+NAM0 = "NAM0"
