@@ -3073,9 +3073,37 @@ mod tests {
         }
     }
 
+    fn rotated_follower_transform(x: f32, y: f32, z: f32, degrees: f32) -> SceneTransform {
+        SceneTransform {
+            translation: RenderPosition { x, y, z },
+            rotation: SceneRotation::around_up(degrees),
+        }
+    }
+
+    fn step_and_sample_followers(
+        vehicle_runtime: &mut VehicleRuntime,
+    ) -> Vec<DynamicPlacementUpdate> {
+        let controls = controls(heli_parameters(0.5));
+
+        step_ticks(vehicle_runtime, &controls, &CollisionWorld::default(), 6);
+
+        vehicle_runtime.sample_updates()
+    }
+
     fn runtime_parent_dynamics() -> (SceneDynamics, SceneTransform) {
         let parent_initial = follower_transform(3.0, 1.0, -2.0);
         let child_initial = follower_transform(5.0, 4.0, -6.0);
+
+        (
+            runtime_parent_dynamics_with(parent_initial, child_initial),
+            parent_initial,
+        )
+    }
+
+    fn runtime_parent_dynamics_with(
+        parent_initial: SceneTransform,
+        child_initial: SceneTransform,
+    ) -> SceneDynamics {
         let mut vehicle_descriptor = heli_descriptor();
 
         vehicle_descriptor.original_thrust = 0.5;
@@ -3092,7 +3120,8 @@ mod tests {
                 runtime_parent: Some(0),
             },
         };
-        let dynamics = SceneDynamics {
+
+        SceneDynamics {
             vehicles: vec![vehicle_descriptor],
             placements: vec![
                 DynamicPlacement {
@@ -3111,9 +3140,7 @@ mod tests {
                 },
             ],
             ..SceneDynamics::default()
-        };
-
-        (dynamics, parent_initial)
+        }
     }
 
     fn update_at(updates: &[DynamicPlacementUpdate], index: usize) -> SceneTransform {
@@ -3132,16 +3159,7 @@ mod tests {
 
         assert_eq!(update_at(&start, 7), follower_transform(5.0, 4.0, -6.0));
 
-        let controls = controls(heli_parameters(0.5));
-
-        step_ticks(
-            &mut vehicle_runtime,
-            &controls,
-            &CollisionWorld::default(),
-            6,
-        );
-
-        let updates = vehicle_runtime.sample_updates();
+        let updates = step_and_sample_followers(&mut vehicle_runtime);
         let parent = update_at(&updates, 0);
         let follower = update_at(&updates, 7);
 
@@ -3154,6 +3172,45 @@ mod tests {
 
         assert_eq!(follower.translation, expected.translation);
         assert_eq!(follower.rotation, expected.rotation);
+    }
+
+    #[test]
+    fn runtime_parent_character_preserves_authored_local_rotation() {
+        let parent_initial = rotated_follower_transform(3.0, 1.0, -2.0, 30.0);
+        let child_initial = rotated_follower_transform(5.0, 4.0, -6.0, -15.0);
+        let dynamics = runtime_parent_dynamics_with(parent_initial, child_initial);
+        let mut vehicle_runtime = dynamics.vehicle_runtime();
+        let start = update_at(&vehicle_runtime.sample_updates(), 7);
+        let inverse_parent = SceneRotation {
+            x: -parent_initial.rotation.x,
+            y: -parent_initial.rotation.y,
+            z: -parent_initial.rotation.z,
+            w: parent_initial.rotation.w,
+        };
+        let local_rotation = inverse_parent.combined(child_initial.rotation);
+        let local_translation = inverse_parent.rotate_position(RenderPosition {
+            x: 2.0,
+            y: 3.0,
+            z: -4.0,
+        });
+        let expected_start = parent_initial.compose(local_translation, local_rotation);
+
+        assert_eq!(start.translation, expected_start.translation);
+        assert_eq!(start.rotation, child_initial.rotation);
+
+        let updates = step_and_sample_followers(&mut vehicle_runtime);
+        let parent = update_at(&updates, 0);
+        let follower = update_at(&updates, 7);
+        let expected = parent.compose(local_translation, local_rotation);
+        let rotation_dot = follower.rotation.x * expected.rotation.x
+            + follower.rotation.y * expected.rotation.y
+            + follower.rotation.z * expected.rotation.z
+            + follower.rotation.w * expected.rotation.w;
+
+        assert!((follower.translation.x - expected.translation.x).abs() < 1.0e-5);
+        assert!((follower.translation.y - expected.translation.y).abs() < 1.0e-5);
+        assert!((follower.translation.z - expected.translation.z).abs() < 1.0e-5);
+        assert!(rotation_dot.abs() > 0.99999);
     }
 
     #[test]
