@@ -60,14 +60,23 @@ pub struct VehicleMotion {
     pub options: VehicleOptions,
 }
 
-/// Rotating-object angular velocity and acceleration in degrees per second.
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// Rotating-object angular velocity, acceleration and runtime gating fields.
+#[derive(Debug, Clone, PartialEq)]
 pub struct RotatingObjectMotion {
     /// Initial angular velocity around raw model axes.
     pub velocity: MotionAxes,
 
     /// Angular acceleration around raw model axes.
     pub acceleration: MotionAxes,
+
+    /// Authored rotation sound definition name.
+    pub sound_name: String,
+
+    /// Whether the object can enter the destroyed state.
+    pub destructable: bool,
+
+    /// Authored runtime `On expression` source.
+    pub on_expression: String,
 }
 
 /// Turret scan limits and authoring values from gun-holder tasks.

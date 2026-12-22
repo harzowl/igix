@@ -238,9 +238,9 @@ struct RotatingObjectSpec {
     #[task(field = "Model", ty = StringShort)]
     model: String,
 
-    /// Skipped rotate-sound field for `RotatingObjectTask`.
-    #[task(field = "Rotate sound", ty = StringShort, skip)]
-    _rotate_sound: (),
+    /// Rotate-sound field for `RotatingObjectTask`.
+    #[task(field = "Rotate sound", ty = StringShort)]
+    rotate_sound: String,
 
     /// Angular velocity around X for `RotatingObjectTask`.
     #[task(field = "Degrees per second X-axis", ty = Degrees)]
@@ -266,13 +266,13 @@ struct RotatingObjectSpec {
     #[task(field = "Acceleration, degrees per second Z-axis", ty = Degrees)]
     acceleration_z: f32,
 
-    /// Skipped destructible field for `RotatingObjectTask`.
-    #[task(field = "Destructable", ty = BoolByte, skip)]
-    _destructable: (),
+    /// Destructible field for `RotatingObjectTask`.
+    #[task(field = "Destructable", ty = BoolByte)]
+    destructable: bool,
 
-    /// Skipped state expression field for `RotatingObjectTask`.
-    #[task(field = "On expression", ty = VarString, skip)]
-    _on_expression: (),
+    /// State expression field for `RotatingObjectTask`.
+    #[task(field = "On expression", ty = VarString)]
+    on_expression: String,
 }
 
 /// Rotating-object layout with skipped sound, destructibility and expression fields.
@@ -325,6 +325,9 @@ fn convert_rotating(_task_type: TaskType, task: RotatingObjectTask) -> StaticMod
 
                     z: task.spec.acceleration_z,
                 },
+                sound_name: task.spec.rotate_sound,
+                destructable: task.spec.destructable,
+                on_expression: task.spec.on_expression,
             },
         },
     )

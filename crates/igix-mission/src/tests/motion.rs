@@ -97,9 +97,17 @@ fn extracts_rotating_and_turret_motion_fields() {
                     y: 0.0,
                     z: 5.0,
                 },
+                sound_name: String::new(),
+                destructable: false,
+                on_expression: "1".to_owned(),
             }
         }
     );
+    assert_turret_and_holder_motion(&data);
+}
+
+/// Asserts extracted turret and gun-holder motion fields.
+fn assert_turret_and_holder_motion(data: &crate::MissionData) {
     assert_eq!(
         data.model_state.static_models[1].kind,
         StaticModelKind::StationaryGun
