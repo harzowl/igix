@@ -28,6 +28,7 @@ impl MissionFlowRuntime {
         self.execution.area_humans.clear();
         self.subsystems.area_vehicles.clear();
         self.subsystems.task_positions = self.subsystems.task_initial_positions.clone();
+        self.subsystems.task_rotations = self.subsystems.task_initial_rotations.clone();
         self.subsystems.cutscene_active = false;
         self.subsystems.cutscene_pose = None;
         self.subsystems.camera_filter_mode = 1;

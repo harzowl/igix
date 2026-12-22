@@ -4,11 +4,132 @@ use std::collections::HashMap;
 
 use igix_core::{EnginePosition, RawPosition};
 
-use crate::coords::RawPositionExt;
+use crate::coords::{RawPositionExt, WorldVectorExt};
+use crate::player::WorldVector;
 
 use super::cutscene::{CutsceneTimeline, EditCameraKeyframe};
 use super::cutscene_basis::CutsceneBasis;
 use super::types::{CutsceneCameraPose, CutsceneFilterColor};
+
+/// Engine-space unit quaternion for one cutscene task transform.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TaskRotation {
+    /// X component of the quaternion vector part.
+    x: f32,
+
+    /// Y component of the quaternion vector part.
+    y: f32,
+
+    /// Z component of the quaternion vector part.
+    z: f32,
+
+    /// Scalar component of the quaternion.
+    w: f32,
+}
+
+impl TaskRotation {
+    /// Identity rotation used when no task orientation was published.
+    pub(super) const IDENTITY: Self = Self {
+        x: 0.0,
+        y: 0.0,
+        z: 0.0,
+        w: 1.0,
+    };
+
+    /// Builds one normalized rotation from ordered quaternion components.
+    #[must_use]
+    pub fn from_components(x: f32, y: f32, z: f32, w: f32) -> Self {
+        let length = (x * x + y * y + z * z + w * w).sqrt();
+
+        if length <= f32::EPSILON {
+            return Self::IDENTITY;
+        }
+
+        let inverse = length.recip();
+
+        Self {
+            x: x * inverse,
+            y: y * inverse,
+            z: z * inverse,
+            w: w * inverse,
+        }
+    }
+
+    /// Returns the inverse rotation for a unit quaternion.
+    fn inverse(self) -> Self {
+        Self {
+            x: -self.x,
+            y: -self.y,
+            z: -self.z,
+            w: self.w,
+        }
+    }
+
+    /// Rotates one engine-space vector by this unit quaternion.
+    fn rotate(self, point: WorldVector) -> WorldVector {
+        let qx = f64::from(self.x);
+        let qy = f64::from(self.y);
+        let qz = f64::from(self.z);
+        let qw = f64::from(self.w);
+        let xx = 2.0 * qx * qx;
+        let yy = 2.0 * qy * qy;
+        let zz = 2.0 * qz * qz;
+        let xy = 2.0 * qx * qy;
+        let xz = 2.0 * qx * qz;
+        let yz = 2.0 * qy * qz;
+        let wx = 2.0 * qw * qx;
+        let wy = 2.0 * qw * qy;
+        let wz = 2.0 * qw * qz;
+
+        WorldVector::new(
+            (1.0 - yy - zz) * point.x + (xy - wz) * point.y + (xz + wy) * point.z,
+            (xy + wz) * point.x + (1.0 - xx - zz) * point.y + (yz - wx) * point.z,
+            (xz - wy) * point.x + (yz + wx) * point.y + (1.0 - xx - yy) * point.z,
+        )
+    }
+}
+
+/// Engine-space position and basis resolved for one camera sample.
+struct ResolvedCameraPose {
+    /// Render-local camera position.
+    position: WorldVector,
+
+    /// Camera forward and up basis.
+    basis: CutsceneBasis,
+}
+
+/// Lookup tables shared while resolving one cutscene camera sample.
+struct TaskPoseLookup<'a> {
+    /// Engine-space mission origin.
+    origin_engine: EnginePosition,
+
+    /// Latest raw positions published by gameplay for moving level tasks, keyed by script id.
+    task_positions: &'a HashMap<i32, RawPosition>,
+
+    /// Raw level task positions captured during mission load, keyed by script id.
+    initial_positions: &'a HashMap<i32, RawPosition>,
+
+    /// Latest engine-space task orientations published by gameplay, keyed by script id.
+    task_rotations: &'a HashMap<i32, TaskRotation>,
+
+    /// Engine-space task orientations captured when the mission loaded, keyed by script id.
+    initial_rotations: &'a HashMap<i32, TaskRotation>,
+}
+
+/// Rigid link transform resolved for one camera sample.
+struct LinkedTaskPose {
+    /// Initial task position in render-local space.
+    initial_position: WorldVector,
+
+    /// Updated task position in render-local space.
+    updated_position: WorldVector,
+
+    /// Current task rotation.
+    rotation: TaskRotation,
+
+    /// Inverse initial task rotation.
+    inverse_initial: TaskRotation,
+}
 
 /// Interpolated raw timeline values at one cutscene playback time.
 struct CameraSample {
@@ -260,42 +381,93 @@ fn interpolate_filter_color(
     }
 }
 
-/// Resolves linked-task offsets and look-at or Euler basis vectors for one sample.
-fn resolve_sample_pose(
-    sample: &mut CameraSample,
-    task_positions: &HashMap<i32, RawPosition>,
-    initial_positions: &HashMap<i32, RawPosition>,
-) -> CutsceneBasis {
-    if sample.current.motion.link_task_id >= 0
-        && let (Some(initial), Some(updated)) = (
-            initial_positions.get(&sample.current.motion.link_task_id),
-            task_positions.get(&sample.current.motion.link_task_id),
-        )
-    {
-        let linked = if sample.current.motion.update_link_continuously {
-            updated
-        } else {
-            initial
-        };
+/// Resolves the rigid link transform for one camera sample when present.
+fn linked_task_pose(sample: &CameraSample, lookup: &TaskPoseLookup<'_>) -> Option<LinkedTaskPose> {
+    let link_id = sample.current.motion.link_task_id;
 
-        sample.position.x += linked.x - initial.x;
-        sample.position.y += linked.y - initial.y;
-        sample.position.z += linked.z - initial.z;
+    if link_id < 0 {
+        return None;
     }
 
-    let target = if sample.current.motion.update_target_continuously {
-        task_positions.get(&sample.current.motion.target_task_id)
+    let initial = lookup.initial_positions.get(&link_id).copied()?;
+    let updated = if sample.current.motion.update_link_continuously {
+        lookup.task_positions.get(&link_id).copied()?
     } else {
-        initial_positions.get(&sample.current.motion.target_task_id)
+        initial
     };
+    let initial_rotation = lookup
+        .initial_rotations
+        .get(&link_id)
+        .copied()
+        .unwrap_or(TaskRotation::IDENTITY);
+    let rotation = lookup
+        .task_rotations
+        .get(&link_id)
+        .copied()
+        .unwrap_or(initial_rotation);
 
-    if sample.current.motion.target_task_id >= 0
-        && let Some(target) = target
-    {
-        CutsceneBasis::look_at(sample.position, *target)
-    } else {
-        CutsceneBasis::from_euler(sample.alpha, sample.beta, sample.gamma)
+    Some(LinkedTaskPose {
+        initial_position: initial.raw_to_local(lookup.origin_engine),
+        updated_position: updated.raw_to_local(lookup.origin_engine),
+        rotation,
+        inverse_initial: initial_rotation.inverse(),
+    })
+}
+
+/// Applies one rigid link transform to a camera position and basis.
+fn apply_linked_task_pose(pose: &mut ResolvedCameraPose, link: LinkedTaskPose) {
+    let offset = WorldVector::new(
+        pose.position.x - link.initial_position.x,
+        pose.position.y - link.initial_position.y,
+        pose.position.z - link.initial_position.z,
+    );
+    let moved = link.rotation.rotate(link.inverse_initial.rotate(offset));
+
+    pose.position = WorldVector::new(
+        link.updated_position.x + moved.x,
+        link.updated_position.y + moved.y,
+        link.updated_position.z + moved.z,
+    );
+    pose.basis.forward = link
+        .rotation
+        .rotate(link.inverse_initial.rotate(pose.basis.forward));
+    pose.basis.up = link
+        .rotation
+        .rotate(link.inverse_initial.rotate(pose.basis.up));
+}
+
+/// Resolves the look-at target position for one camera sample when present.
+fn sample_target(sample: &CameraSample, lookup: &TaskPoseLookup<'_>) -> Option<RawPosition> {
+    let target_id = sample.current.motion.target_task_id;
+
+    if target_id < 0 {
+        return None;
     }
+
+    if sample.current.motion.update_target_continuously {
+        lookup.task_positions.get(&target_id).copied()
+    } else {
+        lookup.initial_positions.get(&target_id).copied()
+    }
+}
+
+/// Resolves linked-task transforms and look-at or Euler basis vectors for one sample.
+fn resolve_sample_pose(sample: &CameraSample, lookup: &TaskPoseLookup<'_>) -> ResolvedCameraPose {
+    let position = sample.position.raw_to_local(lookup.origin_engine);
+    let basis = CutsceneBasis::from_euler(sample.alpha, sample.beta, sample.gamma);
+    let mut pose = ResolvedCameraPose { position, basis };
+
+    if let Some(link) = linked_task_pose(sample, lookup) {
+        apply_linked_task_pose(&mut pose, link);
+    }
+
+    if let Some(target) = sample_target(sample, lookup) {
+        let camera_raw = pose.position.local_to_raw(lookup.origin_engine);
+
+        pose.basis = CutsceneBasis::look_at(camera_raw, target);
+    }
+
+    pose
 }
 
 impl CutsceneTimeline {
@@ -305,6 +477,8 @@ impl CutsceneTimeline {
         playback_seconds: f64,
         task_positions: &HashMap<i32, RawPosition>,
         initial_positions: &HashMap<i32, RawPosition>,
+        task_rotations: &HashMap<i32, TaskRotation>,
+        initial_rotations: &HashMap<i32, TaskRotation>,
         origin_engine: EnginePosition,
         filter_mode_number: i32,
     ) -> Option<CutsceneCameraPose> {
@@ -314,13 +488,20 @@ impl CutsceneTimeline {
 
         let sample_time = playback_seconds.max(0.0);
         let selected = select_samples(&self.cameras, sample_time);
-        let mut sample = interpolate_sample(&selected.samples, sample_time);
-        let basis = resolve_sample_pose(&mut sample, task_positions, initial_positions);
+        let sample = interpolate_sample(&selected.samples, sample_time);
+        let lookup = TaskPoseLookup {
+            origin_engine,
+            task_positions,
+            initial_positions,
+            task_rotations,
+            initial_rotations,
+        };
+        let pose = resolve_sample_pose(&sample, &lookup);
 
         Some(CutsceneCameraPose {
-            position: sample.position.raw_to_local(origin_engine),
-            forward: basis.forward,
-            up: basis.up,
+            position: pose.position,
+            forward: pose.basis.forward,
+            up: pose.basis.up,
             fov_scale: sample.fov.max(0.01),
             viewport_height_factor: self.effective_viewport_height_factor(sample_time),
             noise: sample.noise,

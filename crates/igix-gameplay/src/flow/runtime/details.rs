@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use igix_core::RawPosition;
 
+use crate::flow::cutscene_pose::TaskRotation;
 use crate::flow::state::ContainerMember;
 use crate::flow::state::FlowTask;
 use crate::flow::types::{
@@ -62,6 +63,12 @@ pub struct MissionFlowSubsystems {
 
     /// Initial raw task positions used to follow moving link references.
     pub(in crate::flow) task_initial_positions: HashMap<i32, RawPosition>,
+
+    /// Current engine-space task rotations used to follow linked cutscene tasks.
+    pub(in crate::flow) task_rotations: HashMap<i32, TaskRotation>,
+
+    /// Initial engine-space task rotations stored when cutscene links resolve.
+    pub(in crate::flow) task_initial_rotations: HashMap<i32, TaskRotation>,
 
     /// Raw mission tasks gated by one or more ancestor conditional containers.
     pub(in crate::flow) container_members: Vec<ContainerMember>,
