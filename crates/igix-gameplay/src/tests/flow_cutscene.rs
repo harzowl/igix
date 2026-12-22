@@ -5,7 +5,7 @@ use igix_task::Scalar;
 
 use crate::flow::{MissionFlowRuntime, MissionFlowTransition};
 use crate::tests::fixtures::{
-    FixtureArg, float, int, manifest_args, recorded, task_new_args, text,
+    FixtureArg, float, int, manifest_args, recorded, symbol, task_new_args, text,
 };
 use crate::tests::flow_support::flow_task_record;
 use crate::tests::flow_support::{
@@ -400,6 +400,92 @@ fn complementary_conditional_containers_select_one_alternate_child() {
     assert_eq!(runtime.container_hidden_raw_tasks(), vec![0]);
     assert!(!runtime.raw_task_container_enabled(0));
     assert!(runtime.raw_task_container_enabled(2));
+}
+
+/// Declares the AnimTask fields used by the container gating fixture.
+fn anim_task_declaration() -> RecordedCall {
+    flow_declaration(
+        "AnimTask",
+        &[
+            ("Position", "ObjectPos"),
+            ("Orientation", "Real32x9"),
+            ("TargetID", "Int32"),
+            ("Run", "VarString"),
+            ("Initial run", "bool8"),
+            ("AnimData", "AnimData"),
+        ],
+    )
+}
+
+/// Builds a container-gated child AnimTask carrying a constant true Run field.
+fn gated_anim_task_calls() -> Vec<RecordedCall> {
+    vec![
+        recorded("DefineMission", &manifest_args()),
+        anim_task_declaration(),
+        container_declaration(),
+        flow_task_record(10, "Mystery", "", &[]),
+        flow_task_record(
+            1,
+            "AnimTask",
+            "",
+            &[
+                float(0.0),
+                float(0.0),
+                float(0.0),
+                float(0.0),
+                float(0.0),
+                float(0.0),
+                int(10),
+                text("1"),
+                symbol("FALSE"),
+                int(2),
+                int(0),
+                float(1.0),
+                int(32),
+                float(1.0),
+            ],
+        ),
+        recorded(
+            "Task_New",
+            &task_new_args(
+                3,
+                "ConditionalContainer",
+                &[
+                    text("external.gate"),
+                    text(""),
+                    text(""),
+                    FixtureArg::Nested { calls: Vec::new() },
+                ],
+            ),
+        ),
+    ]
+}
+
+/// Asserts one gated drive emits no dispatch until its container enables.
+fn assert_gated_drive(runtime: &mut MissionFlowRuntime, enabled: bool) {
+    runtime.set_symbol("external.gate", Scalar::Bool { value: enabled });
+    runtime.step().expect("container tick");
+    runtime.step().expect("child tick");
+
+    let drive = runtime.anim_task_drives().remove(0);
+
+    if enabled {
+        assert!(drive.running);
+        assert_eq!(drive.dispatches.len(), 1);
+        assert_eq!(drive.dispatches[0].dispatch_count, 0);
+    } else {
+        assert!(!drive.running);
+        assert!(drive.dispatches.is_empty());
+    }
+}
+
+#[test]
+fn conditional_container_gates_child_anim_task_dispatches() {
+    let mut runtime = runtime_from_calls(&gated_anim_task_calls());
+
+    assert_gated_drive(&mut runtime, false);
+    assert_gated_drive(&mut runtime, true);
+    assert_gated_drive(&mut runtime, false);
 }
 
 /// Builds one active linked-camera cutscene runtime with a marker task.

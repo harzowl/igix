@@ -146,6 +146,14 @@ impl GameplaySession {
         self.session_flow.flow.anim_task_drives()
     }
 
+    /// Reports whether every ancestor conditional container enables one raw task.
+    #[must_use]
+    pub fn raw_task_container_enabled(&self, raw_task_index: usize) -> bool {
+        self.session_flow
+            .flow
+            .raw_task_container_enabled(raw_task_index)
+    }
+
     /// Returns active resolved conditional sound playback requests.
     /// Returns current conditional sound condition latches and configurations.
     #[must_use]
