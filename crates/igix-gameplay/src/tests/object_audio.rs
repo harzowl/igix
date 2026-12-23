@@ -382,3 +382,31 @@ fn ambient_area_fails_closed_on_missing_or_invalid_fields() {
         empty_sound.reason()
     );
 }
+
+#[test]
+fn vehicle_open_door_and_can_fire_expressions_gate_runtime_flags() {
+    let task = fields::gameplay_record(
+        61,
+        "Car",
+        vec![
+            fields::gameplay_expression("Play sound", "TRUE"),
+            fields::gameplay_expression("Open door", "external.vehicle_door"),
+            fields::gameplay_expression("Can fire", "external.vehicle_fire"),
+        ],
+    );
+    let mut runtime = runtime_from(vec![task]);
+
+    set_bool_symbol(&mut runtime, "external.vehicle_door", true);
+    set_bool_symbol(&mut runtime, "external.vehicle_fire", false);
+    runtime.step().expect("vehicle gates");
+
+    assert_eq!(runtime.vehicle_open_door(0), Some(true));
+    assert_eq!(runtime.vehicle_can_fire(0), Some(false));
+
+    set_bool_symbol(&mut runtime, "external.vehicle_door", false);
+    set_bool_symbol(&mut runtime, "external.vehicle_fire", true);
+    runtime.step().expect("vehicle gates toggled");
+
+    assert_eq!(runtime.vehicle_open_door(0), Some(false));
+    assert_eq!(runtime.vehicle_can_fire(0), Some(true));
+}
