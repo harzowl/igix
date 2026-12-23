@@ -171,11 +171,10 @@ fn assert_loaded_missile_trail_effect(session: &GameplaySession) {
                 descriptor,
                 EffectDescriptor::Sprite {
                     sprite: crate::systems::EffectSprite::SmokeSpriteTwo,
-                    base_size,
-                    size_delta,
+                    size,
                     ..
-                } if (*base_size - 0.25).abs() < 1.0e-6
-                    && (*size_delta - 1.0).abs() < 1.0e-6
+                } if (size.base - 0.25).abs() < 1.0e-6
+                    && (size.delta - 1.0).abs() < 1.0e-6
             )
         }),
         "missile trail should consume loaded size and growth fields"
