@@ -32,6 +32,12 @@ impl GameplaySession {
         self.state.sound_state.next_transient_sound_id = 1;
         self.state.sound_state.footstep_counter = 0;
         self.state.sound_state.player_fire_loop = None;
+        self.state.sound_state.next_fire_loop_generation = 1;
+        self.state
+            .dynamic_state
+            .runtime_trackers
+            .last_cutscene_deletions = 0;
+        self.state.dynamic_state.runtime_trackers.last_ai_idle_tick = 0;
         self.session_runtime.combat_random = crate::random::PseudoRandomState::seeded(0);
 
         for pickup in &mut self.state.dynamic_state.pickups {
@@ -113,12 +119,13 @@ impl GameplaySession {
         self.state.dynamic_state.ai = setup.ai;
         self.session_ai_scripts.ai_scripts = setup.ai_scripts;
         self.state.dynamic_state.guard_spawns.clear();
-        self.state
+        self.reset_transient_runtime();
+        self.state.dynamic_state.runtime_trackers.mission_revision = self
+            .state
             .dynamic_state
             .runtime_trackers
-            .last_cutscene_deletions = 0;
-        self.state.dynamic_state.runtime_trackers.last_ai_idle_tick = 0;
-        self.reset_transient_runtime();
+            .mission_revision
+            .wrapping_add(1);
         self.session_spawn.spawn_position = spawn_position;
         self.state.dynamic_state.spawn_yaw = spawn_yaw;
         self.session_camera.last_camera = setup.last_camera;

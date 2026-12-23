@@ -494,10 +494,12 @@ impl GameplaySession {
     pub fn retry(&mut self) {
         self.session_flow.flow.restart();
         self.apply_profile_options();
-        self.state
+        self.state.dynamic_state.runtime_trackers.mission_revision = self
+            .state
             .dynamic_state
             .runtime_trackers
-            .last_cutscene_deletions = 0;
+            .mission_revision
+            .wrapping_add(1);
 
         self.session_player.player = PlayerController::new(self.session_spawn.spawn_position)
             .motion_state(
@@ -514,6 +516,10 @@ impl GameplaySession {
                 .general
                 .max_health(),
         );
+        self.session_camera.last_camera = self
+            .session_player
+            .player
+            .camera_pose(&CollisionWorld::default());
         self.reset_transient_runtime();
         self.state.dynamic_state.ai = mission_ai_agents(
             &self.session_mission.mission,
@@ -523,7 +529,6 @@ impl GameplaySession {
             &self.state.dynamic_state.mission_context.difficulty,
         )
         .expect("validated mission AI agents");
-        self.state.dynamic_state.ai_templates = self.state.dynamic_state.ai.clone();
         self.state.dynamic_state.guard_spawns.clear();
         self.session_ai_scripts
             .ai_scripts
@@ -536,6 +541,7 @@ impl GameplaySession {
             &self.session_runtime.ai_task_targets,
         );
 
+        self.state.dynamic_state.ai_templates = self.state.dynamic_state.ai.clone();
         self.queue_pending_ai_sounds();
     }
 
