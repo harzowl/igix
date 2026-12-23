@@ -929,7 +929,11 @@ mod tests {
         assert_error_kind(
             parse(
                 "TASKTYPE_RADARDISH",
-                vec![text("radar_loop"), Value::Float { value: 0.0 }, Value::int(15)],
+                vec![
+                    text("radar_loop"),
+                    Value::Float { value: 0.0 },
+                    Value::int(15),
+                ],
             ),
             MissionErrorKind::InvalidValue,
         );
