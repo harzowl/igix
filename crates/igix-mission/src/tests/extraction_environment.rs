@@ -171,6 +171,44 @@ fn assert_lightmap_info_bake_fields(info: &crate::LightmapInfoRecord) {
 }
 
 #[test]
+fn extracts_mipmap_control_record() {
+    let record = task_call(
+        "MipMapControl",
+        4,
+        vec![ident("TRUE"), int(1), float(-0.4), float(-0.5)],
+    );
+    let data = extract_with(vec![record]).expect("mipmap control extraction");
+
+    let control = data
+        .environment_state
+        .mipmap_control
+        .as_ref()
+        .expect("mipmap control");
+
+    assert!(control.lod_blend);
+    assert_eq!(control.mipmap_mode, 1);
+    assert_eq!(control.standard_lod_bias, -0.4);
+    assert_eq!(control.trilinear_lod_bias, -0.5);
+}
+
+#[test]
+fn malformed_mipmap_control_fields_fail_closed() {
+    let record = task_call(
+        "MipMapControl",
+        4,
+        vec![
+            ident("TRUE"),
+            string("not an int"),
+            float(-0.4),
+            float(-0.5),
+        ],
+    );
+    let error = extract_with(vec![record]).expect_err("malformed control must fail closed");
+
+    assert!(error.reason().contains("MipMap mode"));
+}
+
+#[test]
 fn extracts_terrain_tile_maps_and_material_levels() {
     let data = extract_with(vec![tile_map_call(0), material_call(0)]).expect("terrain tables");
 

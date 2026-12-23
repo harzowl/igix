@@ -358,6 +358,14 @@ fn level1_extracts_terrain_sky_and_lighting_counts() {
     assert_eq!(data.static_state.global_light_keyframes.len(), 2);
     assert_eq!(data.static_state.dir_light_keyframes.len(), 2);
     assert_eq!(data.static_state.lightmap_infos.len(), 22);
+    assert_eq!(
+        data.environment_state
+            .mipmap_control
+            .as_ref()
+            .expect("mipmap control")
+            .standard_lod_bias,
+        -0.4
+    );
 }
 
 #[test]
