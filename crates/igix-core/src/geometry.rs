@@ -52,6 +52,14 @@ pub struct RenderPosition {
     pub z: f32,
 }
 
+impl RenderPosition {
+    /// Builds one render-local position from metre components.
+    #[must_use]
+    pub const fn new(x: f32, y: f32, z: f32) -> Self {
+        Self { x, y, z }
+    }
+}
+
 impl RawPosition {
     /// Origin in raw z-up units.
     pub const ZERO: Self = Self {

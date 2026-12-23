@@ -6,6 +6,7 @@ mod raw_rotation;
 
 pub(crate) use basis::{RawVector, RotationMatrix};
 use normalize::DirectionVector;
+pub(crate) use raw_rotation::RawAxis;
 
 use igix_core::{EnginePosition, RawPosition, RenderPosition};
 
