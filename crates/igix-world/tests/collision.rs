@@ -42,13 +42,31 @@ fn level1_collision_meshes_and_terrain_collider_cover_spawn() {
         )
         .expect("terrain under spawn");
 
-    assert_eq!(parts, 256);
-    assert_eq!(triangles, 29_580);
+    let spline_parts = spline_collision_parts(&scene);
+
+    assert_eq!(parts, 286);
+    assert_eq!(triangles, 33_364);
+    assert_eq!(spline_parts, 30);
     assert!(!collider.is_empty());
     assert!((hit.point.y + 2.084_635_5).abs() < 0.01);
     assert!((scene.geometry.spawn.feet_position().y - hit.point.y).abs() < 0.01);
     assert!(hit.distance > 11.0 && hit.distance < 13.0);
     assert!(loaded_material_ids(&scene).contains(&hit.material));
+}
+
+/// Counts collision parts carried by generated spline segment meshes.
+fn spline_collision_parts(scene: &igix_world::WorldScene) -> usize {
+    scene
+        .geometry
+        .placements
+        .iter()
+        .filter(|placement| placement.kind == igix_world::PlacementKind::SplineSegment)
+        .map(|placement| {
+            scene.geometry.models[placement.mesh_index]
+                .collision_parts
+                .len()
+        })
+        .sum()
 }
 
 /// Collects validated terrain material ids from loaded material rows.
