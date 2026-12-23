@@ -1,4 +1,4 @@
-//! Unit tests for look aiming, patrol, vehicle, rotating and turret motion.
+//! Unit tests for character orientation, patrol, vehicle, rotating and turret motion.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -54,7 +54,7 @@ fn rotating_behavior(velocity_z: f32, acceleration_z: f32) -> PlacementBehavior 
 }
 
 /// Builds one character behavior with no skin attached.
-fn character(patrol: Option<PatrolBehavior>, look_aim: bool) -> PlacementBehavior {
+fn character(patrol: Option<PatrolBehavior>) -> PlacementBehavior {
     PlacementBehavior::Character {
         behavior: CharacterBehavior {
             mesh_index: 0,
@@ -62,7 +62,6 @@ fn character(patrol: Option<PatrolBehavior>, look_aim: bool) -> PlacementBehavio
             clip_id: 0,
             phase: 0.0,
             patrol,
-            look_aim,
             runtime_parent: None,
             runtime_parent_lag: false,
         },
@@ -118,7 +117,6 @@ fn event_dynamics(clips: HashMap<i32, AnimationClip>, x: f32) -> SceneDynamics {
             clip_id: 2,
             phase: 0.0,
             patrol: None,
-            look_aim: false,
             runtime_parent: None,
             runtime_parent_lag: false,
         },
@@ -150,12 +148,12 @@ fn sample_one(
 }
 
 #[test]
-fn look_aim_turns_stationary_character_toward_viewer() {
-    let update = sample_one(character(None, true), 0.0, position(0.0, 0.0, 4.0));
+fn stationary_character_keeps_authored_orientation() {
+    let update = sample_one(character(None), 0.0, position(0.0, 0.0, 4.0));
     let (x, z) = model_forward(update.transform.rotation);
 
     assert!(x.abs() < 1.0e-4);
-    assert!((z - 1.0).abs() < 1.0e-4);
+    assert!((z + 1.0).abs() < 1.0e-4);
 }
 
 #[test]
@@ -174,7 +172,7 @@ fn patrol_follows_authored_waypoint_legs_and_turns_without_jump() {
             },
         ],
     };
-    let behavior = character(Some(patrol), false);
+    let behavior = character(Some(patrol));
     let dynamics = SceneDynamics {
         placements: vec![placement(0, 0.0, 0.0, behavior)],
         ..SceneDynamics::default()
@@ -304,7 +302,7 @@ fn turret_preserves_signed_pitch_bounds_below_horizon() {
 
 #[test]
 fn character_without_skin_still_samples_an_update() {
-    let update = sample_one(character(None, false), 5.0, position(0.0, 0.0, 0.0));
+    let update = sample_one(character(None), 5.0, position(0.0, 0.0, 0.0));
 
     assert!(update.sections.is_empty());
     assert_eq!(update.placement_index, 0);

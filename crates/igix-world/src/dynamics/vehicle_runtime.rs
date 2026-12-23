@@ -4579,7 +4579,6 @@ mod tests {
                 clip_id: 0,
                 phase: 0.0,
                 patrol: None,
-                look_aim: false,
                 runtime_parent: Some(0),
                 runtime_parent_lag: false,
             },

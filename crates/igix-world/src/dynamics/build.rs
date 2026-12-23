@@ -548,7 +548,6 @@ fn append_character(
         return;
     };
     let clip_id = resolved_character_clip(record, models, set, rig.stand_animation);
-    let look_aim = patrol.is_none();
 
     dynamic.push(DynamicPlacement {
         placement_index,
@@ -562,7 +561,6 @@ fn append_character(
                 clip_id,
                 phase: 0.0,
                 patrol,
-                look_aim,
                 runtime_parent,
                 runtime_parent_lag,
             },

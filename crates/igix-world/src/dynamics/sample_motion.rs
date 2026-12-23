@@ -1,4 +1,4 @@
-//! Motion helpers for runtime sampling: patrol, look-aim, rotating objects and turrets.
+//! Motion helpers for runtime sampling: patrol, rotating objects and turrets.
 
 use igix_core::RenderPosition;
 use igix_mission::OrientationAngles;
@@ -10,29 +10,16 @@ use super::{
     TurretBehavior,
 };
 
-/// Maximum distance in metres at which stationary characters aim toward the viewer.
-const LOOK_AIM_RANGE: f32 = 12.0;
-
 impl DynamicPlacement {
-    /// Computes a character's patrol or look-aim transform.
+    /// Computes a character's authored patrol or stationary transform.
     pub(super) fn character_transform(
         &self,
         character: &CharacterBehavior,
         base: SceneTransform,
         time: f32,
-        viewer: RenderPosition,
     ) -> SceneTransform {
         if let Some(patrol) = &character.patrol {
             return patrol_transform(base, patrol, time);
-        }
-
-        if character.look_aim
-            && let Some(rotation) = look_aim_rotation(base.translation, viewer)
-        {
-            return SceneTransform {
-                translation: base.translation,
-                rotation,
-            };
         }
 
         base
@@ -128,19 +115,6 @@ fn lerp_position(start: RenderPosition, end: RenderPosition, fraction: f32) -> R
         y: start.y + (end.y - start.y) * fraction,
         z: start.z + (end.z - start.z) * fraction,
     }
-}
-
-/// Computes a yaw rotation aiming at the viewer when inside the look range.
-fn look_aim_rotation(position: RenderPosition, viewer: RenderPosition) -> Option<SceneRotation> {
-    let delta_x = viewer.x - position.x;
-    let delta_z = viewer.z - position.z;
-    let distance = delta_x.hypot(delta_z);
-
-    if distance <= 1.0e-4 || distance > LOOK_AIM_RANGE {
-        return None;
-    }
-
-    Some(SceneRotation::yaw_for_direction(delta_x, delta_z))
 }
 
 impl DynamicPlacement {

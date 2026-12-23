@@ -25,9 +25,6 @@ struct CharacterSample<'a, F> {
 
     /// Pose-visibility predicate supplied by the renderer.
     keep: &'a mut F,
-
-    /// Render-local viewer position used for look aiming.
-    viewer: RenderPosition,
 }
 
 /// Inputs shared by all dynamic placement sampling entry points.
@@ -179,7 +176,6 @@ impl SceneDynamics {
                         time,
                         character_override,
                         keep: &mut keep,
-                        viewer,
                     };
 
                     Some(self.sample_character(placement, behavior, base_transforms, &mut sample))
@@ -238,7 +234,7 @@ impl SceneDynamics {
         let mut transform = if carried_base.is_some() || lock_transform {
             base
         } else {
-            placement.character_transform(character, base, sample.time, sample.viewer)
+            placement.character_transform(character, base, sample.time)
         };
 
         if carried_base.is_none()

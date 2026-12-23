@@ -1,4 +1,4 @@
-//! Runtime character animation, look aiming, locomotion and vehicle/train motion.
+//! Runtime character animation, patrol locomotion and vehicle/train motion.
 
 mod ai_gun;
 mod attachment;
@@ -157,7 +157,7 @@ pub struct CharacterOverride {
     /// Render-local world translation overriding authored patrol travel.
     pub translation: Option<RenderPosition>,
 
-    /// Horizontal forward direction overriding authored facing or look aim.
+    /// Horizontal forward direction overriding authored facing or patrol facing.
     pub facing: Option<SceneDirection>,
 
     /// Explicit clip-local playback time overriding the renderer clock.
@@ -166,7 +166,7 @@ pub struct CharacterOverride {
     /// Whether to apply the active clip root-motion delta to the placement.
     pub apply_root_motion: bool,
 
-    /// Whether to keep the authored/carried transform instead of look-aim or gameplay overrides.
+    /// Whether to keep the authored/carried transform instead of gameplay overrides.
     pub lock_transform: bool,
 }
 
@@ -288,9 +288,6 @@ pub(super) struct CharacterBehavior {
 
     /// Optional patrol movement along authored navigation-graph waypoints.
     pub(super) patrol: Option<PatrolBehavior>,
-
-    /// Whether to turn toward the viewer when stationary.
-    pub(super) look_aim: bool,
 
     /// Optional runtime vehicle/train placement carrying this character.
     pub(super) runtime_parent: Option<usize>,
