@@ -40,7 +40,8 @@ fn field_value(field_type: FieldType) -> Vec<Value> {
         }
         FieldType::VarString => vec![string("TRUE")],
         FieldType::BoolByte => vec![ident("FALSE")],
-        FieldType::PushButton | FieldType::DropDownCombo => vec![ident("TRUE")],
+        FieldType::PushButton => vec![ident("TRUE")],
+        FieldType::DropDownCombo => vec![string("TRUE")],
         FieldType::IntHalfword | FieldType::IntWord => vec![int(0)],
         FieldType::RealSingle
         | FieldType::RealDouble
