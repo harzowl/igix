@@ -649,9 +649,18 @@ fn decode_rocket_pod(
 ) -> Result<MagicObjectParameters, MissionError> {
     require_count(parameters, 1, "TASKTYPE_ROCKETPOD", call)?;
 
-    Ok(MagicObjectParameters::RocketPod {
-        cooldown_seconds: param_int(&parameters[0], call, "cooldown")?,
-    })
+    let cooldown_seconds = param_int(&parameters[0], call, "cooldown")?;
+
+    if cooldown_seconds <= 0 {
+        return Err(MissionError::at(
+            MissionErrorKind::InvalidValue,
+            &call.script,
+            call.pc,
+            format!("TASKTYPE_ROCKETPOD cooldown must be positive, found {cooldown_seconds}"),
+        ));
+    }
+
+    Ok(MagicObjectParameters::RocketPod { cooldown_seconds })
 }
 
 /// Decodes `TASKTYPE_RADARDISH` parameters.
@@ -906,6 +915,14 @@ mod tests {
         );
         assert_error_kind(
             parse("TASKTYPE_ROCKETPOD", vec![text("not an int")]),
+            MissionErrorKind::InvalidValue,
+        );
+        assert_error_kind(
+            parse("TASKTYPE_ROCKETPOD", vec![Value::int(0)]),
+            MissionErrorKind::InvalidValue,
+        );
+        assert_error_kind(
+            parse("TASKTYPE_ROCKETPOD", vec![Value::int(-5)]),
             MissionErrorKind::InvalidValue,
         );
         assert_error_kind(

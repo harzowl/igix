@@ -307,6 +307,7 @@ fn advance_gameplay_frame(
             .session
             .advance(delta_seconds, input, &[], &gameplay.collision);
         sync_world_explosions(&mut gameplay.session, &mut gameplay.vehicles);
+        sync_rocket_targets(&mut gameplay.session, &mut gameplay.vehicles);
 
         let controls = vehicle_controls(&gameplay.session);
         gameplay.vehicles.sync_car_ai_gates(&gameplay.session);
@@ -327,6 +328,21 @@ fn advance_gameplay_frame(
         sync_vehicle_task_poses(&mut gameplay.session, &gameplay.vehicles);
         gameplay.refresh_status();
     });
+}
+
+/// Publishes live player/AI target positions to loaded rocket pods.
+fn sync_rocket_targets(session: &GameplaySession, vehicles: &mut VehicleRuntime) {
+    let targets: Vec<RenderPosition> = session
+        .rocket_pod_targets()
+        .into_iter()
+        .map(|position| RenderPosition {
+            x: position.x as f32,
+            y: position.y as f32,
+            z: position.z as f32,
+        })
+        .collect();
+
+    vehicles.set_rocket_targets(&targets);
 }
 
 /// Applies gameplay explosion events to world magic objects and emits destruction effects.

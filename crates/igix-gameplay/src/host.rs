@@ -294,6 +294,29 @@ impl GameplaySession {
         self.session_flow.flow.object_models()
     }
 
+    /// Returns live hostile target positions for loaded rocket pods.
+    #[must_use]
+    pub fn rocket_pod_targets(&self) -> Vec<WorldVector> {
+        let mut targets = Vec::new();
+        let player = self.session_camera.last_camera.position;
+
+        if player.x.is_finite() && player.y.is_finite() && player.z.is_finite() {
+            targets.push(player);
+        }
+
+        for agent in &self.state.dynamic_state.ai {
+            if agent.state != crate::systems::AiAgentState::Dead
+                && agent.position.x.is_finite()
+                && agent.position.y.is_finite()
+                && agent.position.z.is_finite()
+            {
+                targets.push(agent.position);
+            }
+        }
+
+        targets
+    }
+
     /// Returns renderer-facing descriptors for active transient effects.
     #[must_use]
     pub fn effect_descriptors(&self) -> Vec<EffectDescriptor> {

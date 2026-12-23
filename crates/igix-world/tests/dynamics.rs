@@ -1473,3 +1473,69 @@ fn retail_level1_explode_magic_objects_accumulate_blast_and_destroy() {
     assert_explode_magic_variants(&scene, &target);
     assert_explode_magic_destroys_once(&mut runtime, &target);
 }
+
+/// Computes one render-local forward offset target for a rocket pod placement.
+fn rocket_target_in_front(
+    scene: &WorldScene,
+    placement_index: usize,
+    distance: f32,
+) -> RenderPosition {
+    let transform = scene
+        .geometry
+        .placements
+        .get(placement_index)
+        .expect("rocket pod placement")
+        .transform;
+    let forward = transform
+        .rotation
+        .rotate_direction(SceneDirection::horizontal(0.0, -1.0));
+
+    RenderPosition {
+        x: transform.translation.x + forward.x * distance,
+        y: transform.translation.y + forward.y * distance,
+        z: transform.translation.z + forward.z * distance,
+    }
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn retail_level7_rocket_pods_use_loaded_cooldown_and_launch_missile() {
+    let (scene, _session, mut runtime) = runtime_level("location0/level7");
+    let pod = runtime
+        .rocket_pod_states()
+        .into_iter()
+        .next()
+        .expect("loaded rocket pod");
+    let target = rocket_target_in_front(&scene, pod.placement_index, 200.0);
+    let collision = CollisionWorld::default();
+
+    assert_eq!(pod.cooldown_limit_ticks, 450);
+    assert_eq!(pod.launches, 0);
+    runtime.set_rocket_targets(&[target]);
+
+    for _ in 0..500 {
+        runtime.step_tick(&[], &collision);
+
+        if runtime
+            .rocket_pod_states()
+            .iter()
+            .any(|state| state.placement_index == pod.placement_index && state.launches > 0)
+        {
+            break;
+        }
+    }
+
+    let launched = runtime
+        .rocket_pod_states()
+        .into_iter()
+        .find(|state| state.placement_index == pod.placement_index)
+        .expect("retained pod state");
+
+    assert!(launched.launches > 0);
+    assert_eq!(launched.last_target, Some(target));
+    assert!(runtime.rocket_missile_states().iter().any(|missile| {
+        missile.placement_index == pod.placement_index
+            && missile.model_name == "700_10_1"
+            && missile.target == target
+    }));
+}
