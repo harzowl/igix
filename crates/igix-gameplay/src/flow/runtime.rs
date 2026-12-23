@@ -226,18 +226,12 @@ impl MissionFlowRuntime {
 
         // Recovered ConditionalContainer updates stop dispatching child task
         // updates while disabled. Sound/ambient/animation drivers observe the
-        // gate themselves, and weather/smoke presentation continues stepping.
+        // gate themselves so their release behavior remains explicit.
         if kind != TaskKind::ConditionalContainer
             && !self.task_update_allowed(index)
             && !matches!(
                 task_type,
-                Some(
-                    TaskType::AnimTask
-                        | TaskType::ConditionalSound
-                        | TaskType::AmbientArea
-                        | TaskType::Smoke
-                        | TaskType::RainEffect
-                )
+                Some(TaskType::AnimTask | TaskType::ConditionalSound | TaskType::AmbientArea)
             )
         {
             if kind == TaskKind::Object {
