@@ -49,7 +49,7 @@ fn fragment(input: CloudVertexOutput) -> @location(0) vec4<f32> {
     let world_x = depth_scale * direction.x;
     let world_y = depth_scale * (-direction.z);
     let uv = vec2<f32>(world_x, world_y) * material.layer.x + material.layer.yz;
-    let sampled = textureSample(cloud_texture, cloud_sampler, uv);
+    let sampled = textureSampleBias(cloud_texture, cloud_sampler, uv, material.sky.w);
     let forward_raw = vec3<f32>(
         material.camera_forward.x,
         -material.camera_forward.z,
