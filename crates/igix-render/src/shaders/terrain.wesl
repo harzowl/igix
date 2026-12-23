@@ -58,8 +58,9 @@ fn projected_uv(input: TerrainVertexInput, moved: vec3<f32>) -> vec2<f32> {
 fn vertex(input: TerrainVertexInput) -> TerrainVertexOutput {
     let camera = view_bindings::view.world_position;
     let dx = abs(input.weight_origin.x - camera.x);
+    let dy = abs(input.weight_origin.y - camera.y);
     let dz = abs(input.weight_origin.z - camera.z);
-    let max_abs = max(dx, dz);
+    let max_abs = max(dx, max(dy, dz));
     let weight = clamp(
         (max_abs * input.weight_origin.w - material.morph.x) * material.morph.y,
         0.0,
