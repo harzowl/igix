@@ -554,12 +554,34 @@ impl GameplaySession {
         input: &crate::player::PlayerInput,
         active_weapon_id: Option<i32>,
     ) {
-        let position = self.session_camera.last_camera.position;
         let (runtime_clip, reloading) = self
             .session_runtime
             .player_combat
             .weapon()
             .map_or((0, false), |runtime| (runtime.clip, runtime.reloading));
+
+        self.update_fire_loop_state(input, active_weapon_id, runtime_clip, reloading);
+    }
+
+    /// Updates the automatic fire loop for a mounted stationary-gun weapon.
+    pub(super) fn update_mounted_fire_loop(
+        &mut self,
+        input: &crate::player::PlayerInput,
+        weapon_id: i32,
+        clip: i32,
+    ) {
+        self.update_fire_loop_state(input, Some(weapon_id), clip, false);
+    }
+
+    /// Starts, updates or ends the active automatic fire loop sound from explicit ammo state.
+    fn update_fire_loop_state(
+        &mut self,
+        input: &crate::player::PlayerInput,
+        active_weapon_id: Option<i32>,
+        runtime_clip: i32,
+        reloading: bool,
+    ) {
+        let position = self.session_camera.last_camera.position;
         let active_weapon = active_weapon_id
             .and_then(|weapon_id| self.session_definitions.definitions.weapon_by_id(weapon_id))
             .cloned();
