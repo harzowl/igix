@@ -176,7 +176,20 @@ fn elevator_travels_authored_spline_floors_and_emits_arrival() {
     let start_events = runtime.drain_object_events();
 
     crate::tests::assert_object_sound_event(&start_events, "elevator_start");
-    crate::tests::assert_object_sound_event(&start_events, "elevator_move");
+    assert!(
+        !start_events.iter().any(|event| matches!(
+            event,
+            MissionObjectEvent::ObjectSound { sound_name, .. } if sound_name == "elevator_move"
+        )),
+        "elevator move sound is a persistent loop, not a one-shot event"
+    );
+    assert!(
+        runtime
+            .object_sound_drives()
+            .iter()
+            .any(|drive| drive.playback.sound_name == "elevator_move"),
+        "elevator move loop must run while traveling"
+    );
 
     let (arrived, stopped) = travel_elevator(&mut runtime);
     let done = runtime.elevator_pose(20).expect("arrived pose");
@@ -184,6 +197,7 @@ fn elevator_travels_authored_spline_floors_and_emits_arrival() {
     assert!(arrived);
     assert!(stopped);
     assert!(!done.moving);
+    assert!(runtime.object_sound_drives().is_empty());
     assert_eq!(done.current_floor, 1);
     assert!((done.position.y - 1.0).abs() < 1.0e-4);
     assert!(matches!(

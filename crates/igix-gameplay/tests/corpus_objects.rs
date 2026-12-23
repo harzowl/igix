@@ -371,6 +371,26 @@ fn retail_ambient_areas_schedule_sounds_for_listener() {
     let mut flow = MissionFlowRuntime::load(&mission).expect("level9 flow");
 
     flow.set_ambient_listener(Some(WorldVector::ZERO));
+    flow.step().expect("initial task evaluation");
+    flow.step().expect("intro start");
+    assert!(flow.cutscene_active());
+    assert!(
+        flow.ambient_area_sounds().is_empty(),
+        "cutscene-hidden ambient areas must stay silent"
+    );
+
+    for _ in 0..1000 {
+        if !flow.cutscene_active() {
+            break;
+        }
+
+        flow.advance(1.0).expect("advance intro cutscene");
+    }
+
+    assert!(
+        !flow.cutscene_active(),
+        "level9 intro cutscene should finish"
+    );
 
     for _ in 0..21 {
         flow.step().expect("ambient step");

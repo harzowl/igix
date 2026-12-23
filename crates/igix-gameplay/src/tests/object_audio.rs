@@ -1,7 +1,15 @@
 //! Authored generator, radio, siren and alarm-light sound/model tests.
 
+use igix_task::Scalar;
+
 use crate::flow::{MissionFlowRuntime, MissionObjectEvent};
 use crate::mission::GameplayTaskRecord;
+use crate::tests::fixtures::{
+    FixtureArg, ambient_area_task_values, float, manifest_args, recorded, symbol, text,
+};
+use crate::tests::flow_support::{
+    container_with_child, flow_declaration, flow_task_record, runtime_from_calls,
+};
 use crate::tests::gameplay_fields as fields;
 use crate::tests::object_support::{
     bool_symbol as flag, generator_fields, object_model_fields, runtime_from, selected_model,
@@ -304,6 +312,15 @@ fn vehicle_play_sound_expression_gates_runtime_flag() {
 
 /// Builds AmbientArea fields with one authored sound-name list.
 fn ambient_area_fields(sound_def: &str) -> Vec<crate::mission::GameplayField> {
+    ambient_area_fields_with_delay(sound_def, 0.0, 0.0)
+}
+
+/// Builds AmbientArea fields with authored minimum and random delays.
+fn ambient_area_fields_with_delay(
+    sound_def: &str,
+    min_delay: f32,
+    random_wait: f32,
+) -> Vec<crate::mission::GameplayField> {
     vec![
         fields::gameplay_position("Position", 0.0, 0.0, 0.0),
         fields::gameplay_orientation("Orientation"),
@@ -316,8 +333,8 @@ fn ambient_area_fields(sound_def: &str) -> Vec<crate::mission::GameplayField> {
                 third: 10.0,
             },
         ),
-        fields::gameplay_float("Min Delay", 0.0),
-        fields::gameplay_float("Random wait", 0.0),
+        fields::gameplay_float("Min Delay", min_delay),
+        fields::gameplay_float("Random wait", random_wait),
         fields::gameplay_text("SoundDef", sound_def),
     ]
 }
@@ -352,6 +369,234 @@ fn ambient_area_fades_and_schedules_authored_sounds() {
     }
 
     assert!(runtime.ambient_area_sounds().is_empty());
+}
+
+#[test]
+fn ambient_area_delay_counts_down_at_real_game_time() {
+    let mut runtime = runtime_from(vec![fields::gameplay_record(
+        93,
+        "AmbientArea",
+        ambient_area_fields_with_delay("wind_1", 1.0, 0.0),
+    )]);
+
+    runtime.set_ambient_listener(Some(crate::player::WorldVector::ZERO));
+
+    for _ in 0..60 {
+        runtime.advance(1.0 / 60.0).expect("ambient time step");
+    }
+
+    assert!(
+        runtime.ambient_area_sounds().is_empty(),
+        "one-second ambient delay must not elapse in half a second"
+    );
+
+    runtime
+        .advance(1.0 / 60.0)
+        .expect("ambient delay completion");
+
+    assert_eq!(runtime.ambient_area_sounds().len(), 1);
+}
+
+/// Builds the shared conditional-container declaration.
+fn container_declaration() -> igix_qvm::RecordedCall {
+    flow_declaration(
+        "ConditionalContainer",
+        &[
+            ("Condition", "VarString"),
+            ("Run at start", "VarString"),
+            ("Run at stop", "VarString"),
+        ],
+    )
+}
+
+/// Builds the complete canonical `Heli` declaration.
+fn heli_declaration() -> igix_qvm::RecordedCall {
+    flow_declaration(
+        "Heli",
+        &[
+            ("Position", "ObjectPos"),
+            ("Orientation", "Real32x9"),
+            ("Original Thrust", "Real32"),
+            ("Speed", "Real32x3"),
+            ("Model", "String16"),
+            ("Collision detection", "bool8"),
+            ("Force Z", "bool8"),
+            ("Open door", "VarString"),
+            ("Can fire", "VarString"),
+            ("Play sound", "VarString"),
+            ("ViewCone Alpha (degrees)", "Degrees"),
+            ("ViewCone Gamma (degrees)", "Degrees"),
+            ("ViewCone Length (meter)", "Real32"),
+        ],
+    )
+}
+
+/// Builds canonical `Heli` task values with one authored `Play sound` expression.
+fn heli_task_values(play_sound: &str) -> Vec<FixtureArg> {
+    let mut values: Vec<FixtureArg> = (0..10).map(|_| float(0.0)).collect();
+
+    values.push(text("709_01_1"));
+    values.push(symbol("TRUE"));
+    values.push(symbol("FALSE"));
+    values.extend([text(""), text(""), text(play_sound)]);
+    values.extend([float(180.0), float(360.0), float(60.0)]);
+
+    values
+}
+
+/// Builds one runtime whose final task is wrapped in a gated container.
+fn container_gated_runtime(mut calls: Vec<igix_qvm::RecordedCall>) -> MissionFlowRuntime {
+    calls.insert(0, recorded("DefineMission", &manifest_args()));
+    calls.push(container_with_child(3901, "external.open"));
+
+    runtime_from_calls(&calls)
+}
+
+#[test]
+fn ambient_area_waits_for_enabled_ancestor_container() {
+    let mut runtime = container_gated_runtime(vec![
+        flow_declaration(
+            "AmbientArea",
+            &[
+                ("Position", "ObjectPos"),
+                ("Orientation", "Real32x9"),
+                ("Size", "Real64x3"),
+                ("Min Delay", "Real64"),
+                ("Random wait", "Real64"),
+                ("SoundDef", "String256"),
+            ],
+        ),
+        container_declaration(),
+        flow_task_record(
+            -1,
+            "AmbientArea",
+            "helicopter bys",
+            &ambient_area_task_values("heli_by_01"),
+        ),
+    ]);
+
+    runtime.set_symbol("external.open", Scalar::Bool { value: false });
+    runtime.set_ambient_listener(Some(crate::player::WorldVector::ZERO));
+
+    for _ in 0..25 {
+        runtime.step().expect("hidden ambient step");
+    }
+
+    assert!(!runtime.raw_task_container_enabled(0));
+    assert!(runtime.ambient_area_sounds().is_empty());
+
+    runtime.set_symbol("external.open", Scalar::Bool { value: true });
+    runtime.step().expect("container enable step");
+    runtime.step().expect("ambient start step");
+    assert_eq!(runtime.ambient_area_sounds().len(), 1);
+
+    runtime.set_symbol("external.open", Scalar::Bool { value: false });
+    runtime.step().expect("container disable step");
+    assert!(runtime.ambient_area_sounds().is_empty());
+}
+
+#[test]
+fn vehicle_sound_gate_waits_for_enabled_ancestor_container() {
+    let mut runtime = container_gated_runtime(vec![
+        heli_declaration(),
+        container_declaration(),
+        flow_task_record(356, "Heli", "", &heli_task_values("external.sound")),
+    ]);
+
+    runtime.set_symbol("external.open", Scalar::Bool { value: false });
+    runtime.set_symbol("external.sound", Scalar::Bool { value: true });
+    runtime.step().expect("hidden heli step");
+    assert_eq!(runtime.vehicle_play_sound(0), Some(false));
+
+    runtime.set_symbol("external.open", Scalar::Bool { value: true });
+    runtime.step().expect("container enable step");
+    runtime.step().expect("heli sound step");
+    assert_eq!(runtime.vehicle_play_sound(0), Some(true));
+
+    runtime.set_symbol("external.open", Scalar::Bool { value: false });
+    runtime.step().expect("container disable step");
+    assert_eq!(runtime.vehicle_play_sound(0), Some(false));
+}
+
+/// Builds the complete RotatingObject declaration used by container tests.
+fn rotating_object_declaration() -> igix_qvm::RecordedCall {
+    flow_declaration(
+        "RotatingObject",
+        &[
+            ("Position", "ObjectPos"),
+            ("Orientation", "Real32x9"),
+            ("Model", "String16"),
+            ("Rotate sound", "String16"),
+            ("Degrees per second X-axis", "Degrees"),
+            ("Degrees per second Y-axis", "Degrees"),
+            ("Degrees per second Z-axis", "Degrees"),
+            ("Acceleration, degrees per second X-axis", "Degrees"),
+            ("Acceleration, degrees per second Y-axis", "Degrees"),
+            ("Acceleration, degrees per second Z-axis", "Degrees"),
+            ("Destructable", "bool8"),
+            ("On expression", "VarString"),
+        ],
+    )
+}
+
+/// Builds one stationary rotating-object task with an external rotate gate.
+fn rotating_object_values() -> Vec<FixtureArg> {
+    let mut values = Vec::new();
+
+    for _ in 0..6 {
+        values.push(float(0.0));
+    }
+
+    values.extend([
+        text(""),
+        text("rotate_loop"),
+        float(0.0),
+        float(0.0),
+        float(0.0),
+        float(0.0),
+        float(0.0),
+        float(0.0),
+        symbol("TRUE"),
+        text("external.rotate"),
+    ]);
+
+    values
+}
+
+/// Builds one rotating object inside the shared conditional container.
+fn hidden_rotating_object_runtime() -> MissionFlowRuntime {
+    container_gated_runtime(vec![
+        rotating_object_declaration(),
+        container_declaration(),
+        flow_task_record(56, "RotatingObject", "", &rotating_object_values()),
+    ])
+}
+
+#[test]
+fn hidden_object_sound_loop_and_state_gate_on_ancestor_container() {
+    let mut runtime = hidden_rotating_object_runtime();
+
+    runtime.set_symbol("external.open", Scalar::Bool { value: true });
+    runtime.set_symbol("external.rotate", Scalar::Bool { value: true });
+    runtime.step().expect("container enable step");
+    runtime.step().expect("rotating object start step");
+    assert_eq!(drive_sounds(&runtime), vec!["rotate_loop"]);
+    assert!(runtime.rotating_object_clocks()[0].active_seconds > 0.0);
+
+    runtime.set_symbol("external.open", Scalar::Bool { value: false });
+    runtime.step().expect("container disable step");
+    assert!(drive_sounds(&runtime).is_empty());
+    runtime.step().expect("hidden object step");
+
+    let frozen = runtime.rotating_object_clocks()[0].active_seconds;
+
+    runtime.step().expect("hidden object step");
+    assert_eq!(runtime.rotating_object_clocks()[0].active_seconds, frozen);
+
+    runtime.set_symbol("external.open", Scalar::Bool { value: true });
+    runtime.step().expect("container re-enable step");
+    runtime.step().expect("rotating object resume step");
+    assert_eq!(drive_sounds(&runtime), vec!["rotate_loop"]);
 }
 
 #[test]
