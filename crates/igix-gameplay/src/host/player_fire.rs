@@ -697,6 +697,7 @@ impl GameplaySession {
             };
             let Some(bounds) = self
                 .session_runtime
+                .model_geometry
                 .actor_collision_bounds
                 .get(&raw_task_index)
                 .copied()

@@ -6,8 +6,8 @@ use crate::error::{GameplayError, GameplayErrorKind};
 use crate::player::CollisionWorld;
 use crate::player::WorldVector;
 use crate::systems::{
-    AiAgentState, AiScriptEventType, GrenadePhysics, ModelEffectBasis, blast_damage_at,
-    step_grenade_projectile,
+    AiAgentState, AiScriptEventType, GrenadeBodyState, GrenadePhysics, ModelEffectBasis,
+    blast_damage_at,
 };
 
 use crate::definitions::WeaponDefinition;
@@ -19,7 +19,7 @@ use super::combat::GrenadeBlast;
 const GRENADE_SUBSTEP_SECONDS: f64 = 1.0 / 30.0;
 
 /// One player-thrown grenade-family projectile in flight.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(super) struct PlayerGrenade {
     /// Loaded weapon definition id owning blast and model data.
     weapon_id: i32,
@@ -41,6 +41,9 @@ pub(super) struct PlayerGrenade {
 
     /// Resolved physics profile for this weapon model.
     physics: GrenadePhysics,
+
+    /// Recovered oriented rigid-body state for the projectile.
+    body: GrenadeBodyState,
 }
 
 /// Resolves one player projectile origin from the loaded gun-model point 2 anchor.
@@ -79,13 +82,10 @@ impl GameplaySession {
             weapon.identity.script_constant.as_str(),
             camera.position,
             direction,
-            &self.session_runtime.weapon_launch_points,
+            &self.session_runtime.model_geometry.weapon_launch_points,
         )?;
         let velocity = direction.scale(f64::from(weapon.ballistics.muzzle_velocity.max(0.0)));
-        let physics = self
-            .session_definitions
-            .definitions
-            .grenade_physics_for_weapon(weapon)?;
+        let physics = self.grenade_physics_for_weapon(weapon)?;
         let flashbang = self
             .session_definitions
             .definitions
@@ -106,6 +106,7 @@ impl GameplaySession {
                 flashbang,
                 position: origin,
                 velocity,
+                body: GrenadeBodyState::new(origin, velocity),
                 physics,
             });
 
@@ -139,14 +140,12 @@ impl GameplaySession {
                 remaining -= dt;
                 grenade.fuse_seconds -= dt;
 
-                match step_grenade_projectile(
-                    &mut grenade.position,
-                    &mut grenade.velocity,
-                    dt,
-                    world,
-                    &grenade.physics,
-                ) {
-                    Ok(()) => {}
+                match grenade.body.advance(dt, world, &grenade.physics) {
+                    Ok(()) => {
+                        grenade.position = grenade.body.position();
+                        grenade.velocity = grenade.body.velocity();
+                        grenade.bounces = grenade.body.bounces();
+                    }
                     Err(error) if error.kind() == GameplayErrorKind::UnsupportedBehavior => {
                         tracing::error!(%error, "player grenade contact failed closed");
                         exploded = true;

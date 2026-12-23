@@ -11,6 +11,7 @@ pub(crate) mod animation;
 pub(crate) mod audio;
 pub(crate) mod combat;
 pub mod effects;
+mod grenade_body;
 pub(crate) mod navigation;
 pub(crate) mod vehicles;
 
@@ -18,7 +19,8 @@ pub use ai::{AiAgent, AiSoundAction};
 pub(crate) use ai_combat::delay_ticks;
 pub use ai_combat::{AiCombatConfig, AiCombatState, AiMovementConfig, deterministic_unit};
 pub use ai_grenade::{
-    AiGrenadeExplosion, GrenadePhysics, blast_damage_at, step_grenade_projectile,
+    AiGrenadeExplosion, GrenadeBoxDimensions, GrenadeContactPoint, GrenadePhysics, blast_damage_at,
+    step_grenade_projectile,
 };
 pub use ai_script::{
     AiAction, AiActionTarget, AiScriptEventType, AiScriptRuntime, AiScriptSettings,
@@ -42,6 +44,7 @@ pub use effects::{
     ModelEffectDescriptor, RECOVERED_FIREBALL_LIFETIME_TICKS, RECOVERED_TRACER_VISIBLE_TICKS,
     ShotTracer, SmokeConfig, SmokeFadeMode, SpriteParticle, SpriteSizeState,
 };
+pub(crate) use grenade_body::GrenadeBodyState;
 pub use navigation::{
     NavigationGraph, NavigationPatrolCommand, NavigationPatrolStep, NavigationWaypoint,
 };
