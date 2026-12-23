@@ -144,7 +144,8 @@ fn build_explosion_card_parts(
     let EffectDescriptor::Explosion {
         position,
         expansion,
-        radius,
+        horizontal_scale,
+        vertical_scale,
         ..
     } = descriptor
     else {
@@ -157,7 +158,8 @@ fn build_explosion_card_parts(
         camera_rotation,
         position,
         expansion,
-        radius,
+        horizontal_scale,
+        vertical_scale,
     ))
 }
 

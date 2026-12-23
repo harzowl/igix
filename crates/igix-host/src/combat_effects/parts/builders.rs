@@ -79,14 +79,20 @@ impl EffectParts {
 
         expansion: f32,
 
-        radius: f32,
+        horizontal_scale: f32,
+
+        vertical_scale: f32,
     ) -> EffectParts {
-        let size = (radius * (0.25 + 0.75 * expansion)).max(ENGINE_EXPLOSION_MIN_SCALE)
+        let horizontal = (horizontal_scale * (0.25 + 0.75 * expansion))
+            .max(ENGINE_EXPLOSION_MIN_SCALE)
+            * ENGINE_BILLBOARD_DIAMETER_SCALE;
+        let vertical = (vertical_scale * (0.25 + 0.75 * expansion)).max(ENGINE_EXPLOSION_MIN_SCALE)
             * ENGINE_BILLBOARD_DIAMETER_SCALE;
 
         let alpha = (1.0 - expansion).clamp(0.0, 1.0);
 
-        let transform = billboard_transform(position, camera_rotation, 0.0, size);
+        let transform = billboard_transform(position, camera_rotation, 0.0, 1.0)
+            .with_scale(Vec3::new(horizontal, vertical, 1.0));
 
         let material = art
             .and_then(|art| art.sprite(EffectSprite::Fireball.file_name()))
