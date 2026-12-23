@@ -4,13 +4,14 @@ mod cell;
 mod math;
 
 use igix_core::{RawPosition, RenderPosition};
-use igix_formats_terrain::TerrainControlTree;
+use igix_formats_terrain::{BitmapGrid, TerrainControlTree};
 
 use crate::error::WorldError;
 use crate::geometry::{SceneDirection, raw_to_local};
 
 use self::cell::OwnedCell;
 use self::math::{RayTriangleHit, lerp_raw};
+use crate::terrain::materials::MaterialSetup;
 use crate::terrain::source::GeometryBlockData;
 use crate::terrain::{TerrainDiscardPlacement, TerrainHeightMapPlacement, control, mesh};
 
@@ -31,6 +32,9 @@ pub struct TerrainCollisionHit {
 
     /// Segment distance to the hit point in metres.
     pub distance: f32,
+
+    /// Loaded terrain surface material id from the selected material row.
+    pub material: i16,
 }
 
 /// One spatial traversal frame during a terrain segment query.
@@ -70,6 +74,9 @@ struct TerrainProbe<'a> {
     /// Parsed optional height grid for this query.
     heights: Option<igix_formats_terrain::HeightGrid<'a>>,
 
+    /// Parsed bitmap grids used to sample texture modifiers.
+    bitmaps: BitmapGrid<'a>,
+
     /// Nearest accepted terrain hit so far.
     best: Option<TerrainCollisionHit>,
 
@@ -92,6 +99,12 @@ pub struct TerrainCollider {
     /// Owned geometry blocks sorted by offset.
     blocks: Vec<GeometryBlockData>,
 
+    /// Original `.bit` bitmap grid bytes used for surface material lookup.
+    bitmap_bytes: Vec<u8>,
+
+    /// Validated terrain material and modifier tables.
+    material_setup: MaterialSetup,
+
     /// Optional raw `.hmp` height grid bytes.
     height_bytes: Option<Vec<u8>>,
 
@@ -107,9 +120,10 @@ impl TerrainCollider {
     pub(super) fn new(
         origin_raw: RawPosition,
         control_bytes: &[u8],
+        bitmap_bytes: &[u8],
         height_bytes: Option<&[u8]>,
         blocks: &[GeometryBlockData],
-        height_maps: &[TerrainHeightMapPlacement],
+        material_setup: &MaterialSetup,
         discards: &[TerrainDiscardPlacement],
     ) -> Result<Self, WorldError> {
         let cells = if control_bytes.is_empty() {
@@ -121,12 +135,19 @@ impl TerrainCollider {
             tree.cells().iter().map(OwnedCell::from_control).collect()
         };
 
+        if cells.len() > 1 {
+            BitmapGrid::parse(bitmap_bytes)
+                .map_err(|error| WorldError::from_terrain("terrain/terrain.bit", &error))?;
+        }
+
         Ok(Self {
             origin_raw,
             cells,
             blocks: blocks.to_vec(),
+            bitmap_bytes: bitmap_bytes.to_vec(),
+            material_setup: material_setup.clone(),
             height_bytes: height_bytes.map(<[u8]>::to_vec),
-            height_maps: height_maps.to_vec(),
+            height_maps: material_setup.height_maps.clone(),
             discards: discards.to_vec(),
         })
     }
@@ -176,6 +197,7 @@ impl TerrainCollider {
         let segment = RawSegment::new(raw_start, raw_end);
         let heights =
             super::heights::parse_optional_height_grid(self.height_bytes.as_deref()).ok()?;
+        let bitmaps = BitmapGrid::parse(&self.bitmap_bytes).ok()?;
         let root = Frame {
             index: 1,
             level: 0,
@@ -186,6 +208,7 @@ impl TerrainCollider {
             segment,
             wall_only,
             heights,
+            bitmaps,
             best: None,
             stop_on_hit,
             local_start: start,
@@ -291,6 +314,9 @@ impl TerrainCollider {
             };
 
             let raw_point = lerp_raw(probe.segment.start, probe.segment.end, hit.parameter);
+            let material = self
+                .material_setup
+                .material_id(&probe.bitmaps, raw_point.x, raw_point.y)?;
             let point = raw_to_local(raw_point, self.origin_raw);
             let distance = (point.x - probe.local_start.x)
                 .hypot(point.y - probe.local_start.y)
@@ -299,6 +325,7 @@ impl TerrainCollider {
                 point,
                 normal,
                 distance,
+                material,
             };
 
             if probe.stop_on_hit {

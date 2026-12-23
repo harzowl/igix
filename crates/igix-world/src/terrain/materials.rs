@@ -111,6 +111,22 @@ impl MaterialSetup {
 
         0
     }
+
+    /// Resolves the authored surface material id for one raw terrain point.
+    pub(crate) fn material_id(
+        &self,
+        bitmaps: &BitmapGrid<'_>,
+        raw_x: f64,
+        raw_y: f64,
+    ) -> Option<i16> {
+        let material_index = self.sample_material(bitmaps, raw_x, raw_y);
+        let material = self
+            .materials
+            .iter()
+            .find(|material| material.material_index == material_index)?;
+
+        i16::try_from(material.stored_field).ok()
+    }
 }
 
 /// Builds snapped heightmap placements when a height grid is available.

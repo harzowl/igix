@@ -182,3 +182,33 @@ fn synthetic_world_treats_legacy_44_byte_control_table_as_empty_terrain() {
     assert!(!scene.geometry.terrain_source.has_terrain());
     drop(temp);
 }
+
+#[test]
+fn synthetic_terrain_collision_uses_loaded_material_stored_field() {
+    let (_temp, root, mut mission) = support::write_default_case();
+
+    mission.world_state.terrain.materials[0].stored_field = 23;
+    mission.world_state.terrain.materials[1].stored_field = 41;
+
+    let scene = support::scene(&root, &mission).expect("synthetic collision world");
+    let collider = scene
+        .geometry
+        .terrain_source
+        .collision_collider()
+        .expect("terrain collider");
+    let start = igix_core::RenderPosition {
+        x: 2047.0,
+        y: 4096.0,
+        z: -2050.0,
+    };
+    let end = igix_core::RenderPosition {
+        x: 2047.0,
+        y: -4096.0,
+        z: -2050.0,
+    };
+    let hit = collider
+        .segment_hit(start, end, false)
+        .expect("synthetic terrain hit");
+
+    assert_eq!(hit.material, 41);
+}

@@ -430,7 +430,7 @@ impl TerrainCollisionSource for StageTerrainCollision {
             point: world_vector(hit.point),
             normal: direction_vector(hit.normal),
             distance: f64::from(hit.distance),
-            material: -1,
+            material: hit.material,
         })
     }
 

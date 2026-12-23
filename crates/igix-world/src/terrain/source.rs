@@ -226,9 +226,10 @@ impl TerrainSource {
         super::collision::TerrainCollider::new(
             self.origin_raw,
             &self.control_bytes,
+            &self.bitmap_bytes,
             self.height_bytes.as_deref(),
             &self.blocks,
-            &self.material_setup.height_maps,
+            &self.material_setup,
             &self.discards,
         )
     }
