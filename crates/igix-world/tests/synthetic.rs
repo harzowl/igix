@@ -263,7 +263,7 @@ fn assert_model_texture(scene: &WorldScene) {
     assert_eq!(texture.name, "tex_a");
     assert_eq!((texture.width, texture.height), (2, 2));
     assert_eq!(texture.pixels.len(), 4);
-    assert!(!texture.has_alpha);
+    assert!(texture.has_alpha);
     assert_eq!(texture.sampler, TextureSampler::model());
     assert_eq!(texture.pixels[0], Rgba8::opaque(255, 0, 0));
 }

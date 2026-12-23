@@ -50,7 +50,7 @@ pub struct SceneTexture {
     #[builder(start_fn)]
     pub sampler: TextureSampler,
 
-    /// Whether the source encoding carried an explicit alpha channel. Defaults to `false`.
+    /// Whether the source encoding carried explicit alpha information. Defaults to `false`.
     #[builder(default)]
     pub has_alpha: bool,
 }
@@ -169,10 +169,10 @@ impl SceneTexture {
     }
 }
 
-/// Reports whether the LOOP format stores a meaningful alpha channel.
+/// Reports whether the LOOP format stores meaningful alpha information.
 fn has_explicit_alpha(format: TextureFormat) -> bool {
     matches!(
         format,
-        TextureFormat::ArgbOpaque | TextureFormat::Argb8888WithMips
+        TextureFormat::Rgb555 | TextureFormat::ArgbOpaque | TextureFormat::Argb8888WithMips
     )
 }

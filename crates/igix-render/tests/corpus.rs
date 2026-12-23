@@ -24,10 +24,10 @@ fn level1_render_scene_plan_matches_world_invariants() {
     let scene = RenderSceneData::from_world(&world);
     let stats = scene.stats();
 
-    assert_eq!(stats.render_model.model_section_mesh_count, 403);
-    assert_eq!(stats.render_model.model_section_entity_count, 403);
+    assert_eq!(stats.render_model.model_section_mesh_count, 414);
+    assert_eq!(stats.render_model.model_section_entity_count, 414);
     assert_eq!(stats.render_presentation.presentation_object_count, 27);
-    assert_eq!(stats.render_presentation.presentation_variant_count, 68);
+    assert_eq!(stats.render_presentation.presentation_variant_count, 78);
     assert_eq!(
         stats.render_model.model_placement_count,
         world.geometry.placements.len()

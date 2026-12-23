@@ -78,7 +78,7 @@ implementation = [
   "crates/igix-formats-loop/src/terrain.rs",
 ]
 tests = [
-  { tier = "unit", reference = "crates/igix-formats-loop/src/tests/mod.rs::version_eleven_decodes_rgb555_and_ignores_high_bit" },
+  { tier = "unit", reference = "crates/igix-formats-loop/src/tests/mod.rs::version_eleven_decodes_rgb555_top_bit_as_alpha" },
   { tier = "unit", reference = "crates/igix-formats-loop/src/tests/mod.rs::legacy_version_two_decodes_rgb555" },
   { tier = "unit", reference = "crates/igix-formats-loop/src/tests/mod.rs::version_nine_parses_atlas_blocks_and_trailer" },
   { tier = "unit", reference = "crates/igix-formats-loop/src/tests/mod.rs::dispatcher_rejects_bad_magic_version_and_short_input" },
@@ -101,13 +101,13 @@ implementation = [
   "crates/igix-formats-loop/src/texture.rs",
 ]
 tests = [
-  { tier = "unit", reference = "crates/igix-formats-loop/src/tests/mod.rs::version_eleven_decodes_rgb555_and_ignores_high_bit" },
+  { tier = "unit", reference = "crates/igix-formats-loop/src/tests/mod.rs::version_eleven_decodes_rgb555_top_bit_as_alpha" },
   { tier = "unit", reference = "crates/igix-formats-loop/src/tests/mod.rs::version_eleven_decodes_bgra_alpha_and_rgb565" },
   { tier = "unit", reference = "crates/igix-formats-loop/src/tests/mod.rs::version_eleven_format_67_keeps_rectangular_mip_chain_and_trailing" },
   { tier = "unit", reference = "crates/igix-formats-loop/src/tests/mod.rs::version_eleven_rejects_bad_headers_and_payloads" },
 ]
 provisional_notes = [
-  "RGB555 bit-15 alpha semantics, RGB565 unobserved code 5, and format 3/67 alpha behavior remain provisional until retail comparison.",
+  "RGB555 bit-15 opacity uses recovered format-2 conversion semantics; RGB565 unobserved code 5 and format 3/67 alpha behavior remain provisional until retail comparison.",
 ]
 
 [[capability]]
@@ -158,6 +158,7 @@ implementation = [
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-formats-loop/src/tests/sprites.rs::version_one_sprite_exposes_single_surface_frame" },
+  { tier = "unit", reference = "crates/igix-formats-loop/src/tests/sprites.rs::version_one_rgb555_clear_top_bit_decodes_transparent" },
   { tier = "unit", reference = "crates/igix-formats-loop/src/tests/sprites.rs::version_seven_sprite_decodes_frames_metrics_and_bgra_alpha" },
   { tier = "unit", reference = "crates/igix-formats-loop/src/tests/sprites.rs::version_nine_sprite_reads_per_frame_formats_metrics_and_flags" },
   { tier = "unit", reference = "crates/igix-formats-loop/src/tests/sprites.rs::sprite_parser_rejects_malformed_and_unsupported_containers" },
@@ -165,7 +166,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-formats-loop/tests/corpus.rs::common_sprite_archive_matches_measured_frames_and_formats" },
 ]
 provisional_notes = [
-  "Paletted sprite records and RGB555 frame transparency semantics remain provisional; per-surface pages currently expose full-page UV rectangles.",
+  "Paletted sprite records remain unsupported; RGB555 frame bit-15 opacity follows the recovered format-2 decode while per-surface pages currently expose full-page UV rectangles.",
 ]
 
 [[capability]]

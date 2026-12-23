@@ -8,7 +8,7 @@ The header is 32 bytes: `LOOP` magic, version `11`, pixel format code, two zero 
 
 | Format code | Decode                                                                               |
 | ----------- | ------------------------------------------------------------------------------------ |
-| `2`         | 16-bit little-endian RGB555; bit 15 is ignored.                                      |
+| `2`         | 16-bit little-endian RGB555; bit 15 is opacity (set opaque, clear transparent).      |
 | `3`         | Four bytes per texel in `B, G, R, A` order.                                          |
 | `5`         | 16-bit little-endian RGB565; unobserved in the retail corpus and marked provisional. |
 | `67`        | Four-byte BGRA followed by a mip chain.                                              |
@@ -17,7 +17,7 @@ Channels expand to 8-bit RGBA by bit replication for 5/6-bit formats. Format 67 
 
 ## Version 2 (legacy standalone textures)
 
-Version 2 uses a 24-byte header. Offset 16 holds pitch, offset 18 height, offset 20 width and offset 22 format (`2`, RGB555). Pixels start at byte 24. The parser currently accepts only RGB555 and exposes trailing bytes.
+Version 2 uses a 24-byte header. Offset 16 holds pitch, offset 18 height, offset 20 width and offset 22 format (`2`, RGB555). Pixels start at byte 24. The parser currently accepts only RGB555 and exposes trailing bytes. As in version 11, bit 15 is the per-texel opacity bit.
 
 ## Version 9 (terrain atlas)
 
@@ -33,4 +33,4 @@ Evidence: [resource and model format research](https://github.com/harzowl/igix/b
 - **v7:** header prefix `0x34`; options at `+0x12`; palette offset at `+0x18`; layout offset at `+0x1c`; frame count at `+0x20`; default cell dimensions at `+0x28`/`+0x2c`; format code at `+0x30`. Records are `0x28` bytes each starting at `0x34` and store pixel offset, pitch, width, height, advance, bearings and reserved fields.
 - **v9:** shared `0x34` header layout, but each `0x20`-byte record holds its own pixel offset, format code, pitch, width, height, advance, bearings and flags. The optional layout offset is bounds-checked and preserved without decoding character-map tables.
 
-`SpriteFrame::data().decode_pixels()` exposes display-space RGBA for effects, weapon sprites and UI drawing. Pixel formats 2/3 match the texture decoder; exact transparency semantics for RGB555 frames remain provisional until retail visual comparison. The record `advance` field is retained as sprite/glyph advance metadata and is not used as effect-particle frame timing; authored effect emitters advance one frame per 30 Hz update tick and clamp at the last frame.
+`SpriteFrame::data().decode_pixels()` exposes display-space RGBA for effects, weapon sprites and UI drawing. Pixel formats 2/3 match the texture decoder: format 2 frames use bit 15 as opacity, so clear high-bit texels decode transparent and set high-bit texels decode opaque, while format 3 frames carry BGRA alpha. The record `advance` field is retained as sprite/glyph advance metadata and is not used as effect-particle frame timing; authored effect emitters advance one frame per 30 Hz update tick and clamp at the last frame.
