@@ -308,6 +308,16 @@ pub struct CutsceneFilterColor {
     pub blue: f64,
 }
 
+/// Authored cutscene camera noise and shake amplitudes at one sample.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CutsceneCameraEffects {
+    /// Active line/band filter strength from the authored `Noise` field.
+    pub noise: f64,
+
+    /// Active camera-shake strength from the authored `Camera shake` field.
+    pub camera_shake: f64,
+}
+
 /// Interpolated cutscene camera pose in render-local engine space.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CutsceneCameraPose {
@@ -326,17 +336,17 @@ pub struct CutsceneCameraPose {
     /// Effective viewport height factor after cutscene fade timing.
     pub viewport_height_factor: f64,
 
-    /// Active line/band filter strength from the authored `Noise` field.
-    pub noise: f64,
+    /// Active noise and camera-shake amplitudes.
+    pub effects: CutsceneCameraEffects,
 
     /// Active engine camera-filter mode number used by band overlay labels.
     pub filter_mode_number: i32,
 
-    /// Active camera-shake strength from the authored `Camera shake` field.
-    pub camera_shake: f64,
-
     /// Cutscene playback time in seconds used by animated filters and shake.
     pub playback_seconds: f64,
+
+    /// Interpolated cutscene time of day in hours.
+    pub time_of_day: f64,
 
     /// Index of the active camera keyframe within its loaded timeline.
     pub camera_keyframe_index: usize,

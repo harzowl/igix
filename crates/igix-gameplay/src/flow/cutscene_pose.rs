@@ -9,7 +9,7 @@ use crate::player::WorldVector;
 
 use super::cutscene::{CutsceneTimeline, EditCameraKeyframe};
 use super::cutscene_basis::CutsceneBasis;
-use super::types::{CutsceneCameraPose, CutsceneFilterColor};
+use super::types::{CutsceneCameraEffects, CutsceneCameraPose, CutsceneFilterColor};
 
 /// Engine-space unit quaternion for one cutscene task transform.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -156,6 +156,9 @@ struct CameraSample {
 
     /// Interpolated RGB filter tint.
     filter_color: CutsceneFilterColor,
+
+    /// Interpolated time of day in hours after per-keyframe default fallback.
+    time_of_day: f64,
 
     /// Selected keyframe used for link and target references.
     current: EditCameraKeyframe,
@@ -316,14 +319,38 @@ fn interpolate_position(
     }
 }
 
+/// Substitutes the cutscene default for negative camera time-of-day samples.
+fn time_of_day_values(samples: &CameraWindow<'_>, default_value: f64) -> SplineValues {
+    let value = |camera: &EditCameraKeyframe| {
+        if camera.time_of_day < 0.0 {
+            default_value
+        } else {
+            camera.time_of_day
+        }
+    };
+
+    SplineValues {
+        first: value(samples.first),
+        second: value(samples.second),
+        third: value(samples.third),
+        fourth: value(samples.fourth),
+    }
+}
+
 /// Interpolates position and camera values from four selected keyframes.
-fn interpolate_sample(samples: &CameraWindow<'_>, sample_time: f64) -> CameraSample {
+fn interpolate_sample(
+    samples: &CameraWindow<'_>,
+    sample_time: f64,
+    default_time_of_day: f64,
+) -> CameraSample {
     let times = SplineTimes {
         first: samples.first.motion.start_time,
         second: samples.second.motion.start_time,
         third: samples.third.motion.start_time,
         fourth: samples.fourth.motion.start_time,
     };
+
+    let appearance = interpolate_appearance(samples, times, sample_time, default_time_of_day);
 
     CameraSample {
         position: interpolate_position(samples, times, sample_time),
@@ -347,20 +374,60 @@ fn interpolate_sample(samples: &CameraWindow<'_>, sample_time: f64) -> CameraSam
             times,
             sample_time,
         ),
-        noise: interpolate_spline(
-            field_values(samples, |camera| camera.motion.noise),
-            times,
-            sample_time,
-        )
-        .max(0.0),
-        camera_shake: interpolate_spline(
-            field_values(samples, |camera| camera.motion.camera_shake),
-            times,
-            sample_time,
-        )
-        .max(0.0),
-        filter_color: interpolate_filter_color(samples, times, sample_time),
+        noise: appearance.noise,
+        camera_shake: appearance.camera_shake,
+        filter_color: appearance.filter_color,
+        time_of_day: appearance.time_of_day,
         current: samples.second.clone(),
+    }
+}
+
+/// Interpolated camera appearance values at one timeline sample.
+struct CameraAppearanceSample {
+    /// Clamped line/band filter strength.
+    noise: f64,
+
+    /// Clamped camera-shake strength.
+    camera_shake: f64,
+
+    /// Clamped RGB filter tint.
+    filter_color: CutsceneFilterColor,
+
+    /// Interpolated time of day in hours.
+    time_of_day: f64,
+}
+
+/// Interpolates noise, shake, filter colour and time of day across four samples.
+fn interpolate_appearance(
+    samples: &CameraWindow<'_>,
+    times: SplineTimes,
+    sample_time: f64,
+    default_time_of_day: f64,
+) -> CameraAppearanceSample {
+    let noise = interpolate_spline(
+        field_values(samples, |camera| camera.motion.noise),
+        times,
+        sample_time,
+    )
+    .max(0.0);
+    let shake = interpolate_spline(
+        field_values(samples, |camera| camera.motion.camera_shake),
+        times,
+        sample_time,
+    )
+    .max(0.0);
+    let filter_color = interpolate_filter_color(samples, times, sample_time);
+    let time_of_day = interpolate_spline(
+        time_of_day_values(samples, default_time_of_day),
+        times,
+        sample_time,
+    );
+
+    CameraAppearanceSample {
+        noise,
+        camera_shake: shake,
+        filter_color,
+        time_of_day,
     }
 }
 
@@ -488,7 +555,7 @@ impl CutsceneTimeline {
 
         let sample_time = playback_seconds.max(0.0);
         let selected = select_samples(&self.cameras, sample_time);
-        let sample = interpolate_sample(&selected.samples, sample_time);
+        let sample = interpolate_sample(&selected.samples, sample_time, self.default_time_of_day);
         let lookup = TaskPoseLookup {
             origin_engine,
             task_positions,
@@ -504,13 +571,16 @@ impl CutsceneTimeline {
             up: pose.basis.up,
             fov_scale: sample.fov.max(0.01),
             viewport_height_factor: self.effective_viewport_height_factor(sample_time),
-            noise: sample.noise,
+            effects: CutsceneCameraEffects {
+                noise: sample.noise,
+                camera_shake: sample.camera_shake,
+            },
             filter_mode_number,
-            camera_shake: sample.camera_shake,
             playback_seconds: sample_time,
             camera_keyframe_index: selected.index,
             filter_mode: sample.current.filter_mode,
             filter_color: sample.filter_color,
+            time_of_day: sample.time_of_day,
         })
     }
 

@@ -10,6 +10,39 @@ use super::state::TaskKind;
 use super::types::{CutsceneCameraPose, CutsceneFilterMode, MissionFlowTransition};
 
 impl MissionFlowRuntime {
+    /// Resolves the authored time-delta expression or falls back to the real tick delta.
+    fn cutscene_time_advance(&self, index: usize, fallback: f64) -> Result<f64, GameplayError> {
+        let has_expression = self.execution.tasks[index]
+            .task_state
+            .expressions
+            .iter()
+            .any(|expression| expression.name == "Time delta (seconds)");
+
+        if !has_expression {
+            return Ok(fallback);
+        }
+
+        let value = self
+            .expression_number(index, "Time delta (seconds)")
+            .ok_or_else(|| {
+                GameplayError::without_offset(
+                    GameplayErrorKind::InvalidValue,
+                    &self.execution.tasks[index].task_state.script_name,
+                    "CutScene Time delta (seconds) expression did not evaluate to a number",
+                )
+            })?;
+
+        if !value.is_finite() {
+            return Err(GameplayError::without_offset(
+                GameplayErrorKind::InvalidValue,
+                &self.execution.tasks[index].task_state.script_name,
+                "CutScene Time delta (seconds) expression produced a non-finite value",
+            ));
+        }
+
+        Ok(value)
+    }
+
     /// Advances one `CutScene` run, reset, timeline and completion state.
     pub(super) fn step_cutscene(
         &mut self,
@@ -104,24 +137,29 @@ impl MissionFlowRuntime {
         let was_finished = self.task_flag(index, "isFinished");
 
         if requested && !was_finished {
-            if let Some(duration) = self.execution.tasks[index]
+            let fallback = if self.execution.tasks[index]
+                .runtime_state
+                .cutscene_timeline
+                .is_some()
+            {
+                delta_seconds
+            } else {
+                delta_seconds * time_scale
+            };
+            let advance = self.cutscene_time_advance(index, fallback)?;
+            let seconds = (self.execution.tasks[index].runtime_state.seconds + advance).max(0.0);
+            let duration = self.execution.tasks[index]
                 .runtime_state
                 .cutscene_timeline
                 .as_ref()
-                .map(|timeline| timeline.duration)
+                .map(|timeline| timeline.duration);
+
+            if let Some(duration) = duration
+                && seconds + 1.0e-9 >= duration
             {
-                let seconds = self.execution.tasks[index].runtime_state.seconds + delta_seconds;
-
-                self.set_task_seconds(index, seconds);
-
-                if seconds + 1.0e-9 >= duration {
-                    self.set_task_seconds(index, duration);
-                    self.execution.tasks[index].set_flag("isFinished", true);
-                }
+                self.set_task_seconds(index, duration);
+                self.execution.tasks[index].set_flag("isFinished", true);
             } else {
-                let seconds =
-                    self.execution.tasks[index].runtime_state.seconds + delta_seconds * time_scale;
-
                 self.set_task_seconds(index, seconds);
             }
         } else if !requested

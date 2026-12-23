@@ -76,6 +76,9 @@ pub(super) struct EditCameraKeyframe {
 
     /// Authored full-screen camera filter tint.
     pub(super) filter_color: CutsceneFilterColor,
+
+    /// Authored time of day in hours, or negative to use the cutscene default.
+    pub(super) time_of_day: f64,
 }
 
 /// Authored `CutScene` camera timeline built from its descendant `EditCamera` tasks.
@@ -95,6 +98,9 @@ pub(super) struct CutsceneTimeline {
 
     /// Authored fade-out duration for letterbox viewport height.
     pub(super) viewport_fade_out_seconds: f64,
+
+    /// Authored default time of day used when a camera keyframe requests it.
+    pub(super) default_time_of_day: f64,
 }
 
 /// Reads one required finite real field for a cutscene task family.
@@ -194,7 +200,7 @@ fn parse_edit_camera(
     let update_link_continuously = required_bool(record, "Update link continously")?;
     let update_target_continuously = required_bool(record, "Update target continously")?;
 
-    let _ = required_float(record, "Time of day (-1 means use default)")?;
+    let time_of_day = required_float(record, "Time of day (-1 means use default)")?;
 
     let appearance = parse_camera_appearance(record)?;
 
@@ -216,6 +222,7 @@ fn parse_edit_camera(
         },
         filter_mode: appearance.filter.mode,
         filter_color: appearance.filter.color,
+        time_of_day,
     })
 }
 
@@ -327,6 +334,26 @@ fn required_cutscene_float(record: &GameplayTaskRecord, field: &str) -> Result<f
     required_finite_float(record, field, "CutScene")
 }
 
+/// Requires the authored `Time delta (seconds)` expression field to exist.
+fn validate_cutscene_time_delta(record: &GameplayTaskRecord) -> Result<(), GameplayError> {
+    match record
+        .field("Time delta (seconds)")
+        .map(|field| &field.value)
+    {
+        Some(GameplayFieldValue::Expression { .. }) => Ok(()),
+        Some(_) => Err(GameplayError::without_offset(
+            GameplayErrorKind::InvalidValue,
+            &record.header.script_name,
+            "CutScene task Time delta (seconds) field is not an expression string",
+        )),
+        None => Err(GameplayError::missing_field(
+            record,
+            "CutScene",
+            "Time delta (seconds)",
+        )),
+    }
+}
+
 impl CutsceneTimeline {
     /// Builds one cutscene timeline from its authored child `EditCamera` tasks.
     pub(super) fn build(
@@ -351,6 +378,9 @@ impl CutsceneTimeline {
             required_cutscene_float(record, "Viewport height factor fade in time")?.max(0.0);
         let viewport_fade_out_seconds =
             required_cutscene_float(record, "Viewport height factor fade out time")?.max(0.0);
+        let default_time_of_day = required_cutscene_float(record, "Time of day")?;
+
+        validate_cutscene_time_delta(record)?;
 
         let mut cameras = Vec::new();
         let mut cursor = 0.0;
@@ -376,6 +406,7 @@ impl CutsceneTimeline {
             viewport_height_factor,
             viewport_fade_in_seconds,
             viewport_fade_out_seconds,
+            default_time_of_day,
         }))
     }
 }
