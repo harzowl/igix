@@ -78,6 +78,12 @@ pub struct PresentationVariant {
     /// Raw task index owning the presentation object.
     pub raw_task_index: usize,
 
+    /// Model instance index within the owning raw task.
+    pub model_instance_index: usize,
+
+    /// Authored attachment record path from the root model.
+    pub attachment_path: Vec<usize>,
+
     /// Authored model stem displayed by this variant.
     pub model_name: String,
 

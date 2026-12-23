@@ -62,6 +62,8 @@ fn spawn_variant(
             visibility,
             PresentationVariant {
                 raw_task_index,
+                model_instance_index: 0,
+                attachment_path: Vec::new(),
                 model_name: model_name.to_owned(),
                 active,
             },

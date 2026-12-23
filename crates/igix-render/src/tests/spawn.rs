@@ -310,6 +310,8 @@ fn spawn_scene_creates_toggleable_presentation_variants() {
         .presentation_objects
         .push(igix_world::PresentationObjectPlacement {
             raw_task_index: initial.raw_task_index,
+            model_instance_index: initial.model_instance_index,
+            attachment_path: initial.attachment_path.clone(),
             variants: vec![initial, alternate],
         });
 

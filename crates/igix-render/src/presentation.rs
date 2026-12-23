@@ -23,6 +23,12 @@ struct VariantFrame<'a> {
     /// Raw task index owning the presentation object.
     raw_task_index: usize,
 
+    /// Model instance index within the owning raw task.
+    model_instance_index: usize,
+
+    /// Authored attachment record path from the root model.
+    attachment_path: &'a [usize],
+
     /// Mesh handles indexed by plan mesh index.
     meshes: &'a [Handle<Mesh>],
 
@@ -63,6 +69,8 @@ impl SpawnContext<'_, '_> {
             let frame = VariantFrame {
                 plan,
                 raw_task_index: object.raw_task_index,
+                model_instance_index: object.model_instance_index,
+                attachment_path: &object.attachment_path,
                 meshes,
                 images,
                 atlas,
@@ -140,6 +148,8 @@ fn spawn_variant_entity(
             },
             PresentationVariant {
                 raw_task_index: frame.raw_task_index,
+                model_instance_index: frame.model_instance_index,
+                attachment_path: frame.attachment_path.to_vec(),
                 model_name: variant.model_name.clone(),
                 active: variant.active_initially,
             },
