@@ -73,12 +73,18 @@ pub(crate) fn assert_lighting(scene: &WorldScene) {
     );
     assert!(approx(lighting.object_category_one.fog_density, 0.1));
     assert!(approx(lighting.object_category_four.fog_density, 0.25));
+
+    let global_light = lighting.global_light.expect("global light");
+
+    assert!(approx(global_light.radiosity_intensity, 2.5));
+    assert!(approx(global_light.texture_filter_gamma, 1.2));
     assert_eq!(
-        lighting
-            .global_light
-            .expect("global light")
-            .radiosity_intensity,
-        2.5
+        global_light.texture_filter_ambient_colour,
+        SceneColor::new(0.1, 0.2, 0.3)
+    );
+    assert_eq!(
+        global_light.texture_filter_scale,
+        SceneColor::new(1.0, 0.5, 0.25)
     );
     assert_eq!(lighting.sky_colour, SceneColor::new(0.5, 0.6, 0.8));
     assert_eq!(lighting.water_ambient, SceneColor::new(0.2, 0.3, 0.4));
