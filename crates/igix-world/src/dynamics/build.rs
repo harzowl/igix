@@ -14,7 +14,8 @@ use super::motion::append_static_motion;
 use super::patrol::{PatrolLookup, PatrolSpeeds};
 use super::{
     CharacterBehavior, CharacterRuntimeParent, CharacterRuntimeParents, DynamicPlacement,
-    PlacementBehavior, SceneDynamics, TrainBinding, VehicleDoorConfig, VehicleRudderConfig,
+    PlacementBehavior, SceneDynamics, TrainBinding, VehicleDoorConfig, VehicleGearConfig,
+    VehicleRudderConfig,
 };
 
 mod entry;
@@ -143,6 +144,7 @@ fn append_runtime_parent_props(
             local,
             None,
             None,
+            None,
         ));
     }
 }
@@ -172,6 +174,7 @@ fn append_root_attachments(
         let behavior = attachment_behavior(models, attachment);
         let door = behavior.and_then(VehicleDoorConfig::from_magic);
         let rudder = behavior.and_then(VehicleRudderConfig::from_magic);
+        let gear = behavior.and_then(VehicleGearConfig::from_magic);
 
         claimed.insert(attachment_index);
         dynamic.push(attachment_placement(
@@ -181,6 +184,7 @@ fn append_root_attachments(
             local,
             door,
             rudder,
+            gear,
         ));
     }
 }
@@ -207,6 +211,7 @@ fn attachment_placement(
     local: RelativeChildTransform,
     door: Option<VehicleDoorConfig>,
     rudder: Option<VehicleRudderConfig>,
+    gear: Option<VehicleGearConfig>,
 ) -> DynamicPlacement {
     DynamicPlacement {
         placement_index,
@@ -219,6 +224,7 @@ fn attachment_placement(
             local_rotation: local.rotation,
             door,
             rudder,
+            gear,
         },
     }
 }

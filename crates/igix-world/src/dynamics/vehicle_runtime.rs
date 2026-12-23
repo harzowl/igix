@@ -17,6 +17,7 @@ use crate::static_objects::{TrainConsistPlan, TrainTravelState};
 
 use super::attachment::RelativeChildTransform;
 use super::door::{DoorState, VehicleDoorState};
+use super::gear::{GearState, VehicleGearState};
 use super::rudder::{VehicleRudderConfig, VehicleRudderState};
 use super::vehicle_raw::{VehicleControlCurrent, VehicleRawState};
 use super::{DynamicPlacementUpdate, PlacementBehavior, SceneDynamics};
@@ -688,6 +689,9 @@ struct AttachmentFollower {
     /// Loaded vehicle-rudder kinematics when this part is a control surface.
     rudder: Option<VehicleRudderConfig>,
 
+    /// Loaded vehicle landing-gear kinematics and live state.
+    gear: Option<GearState>,
+
     /// Whether this character follower trails one fixed train tick behind its parent.
     lag_parent_tick: bool,
 }
@@ -703,6 +707,25 @@ struct ParentControlState {
 
     /// Loaded maximum control-surface deflection in radians.
     limit_radians: f32,
+
+    /// Current plane gear deployment latch.
+    gear_deployed: bool,
+
+    /// Owner landing-gear task phase flag.
+    gear_phase: u8,
+
+    /// Owner hatch task phase flag.
+    hatch_phase: u8,
+}
+
+/// Shared vehicle part phase flags written by gear and hatch callbacks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct VehiclePartFlags {
+    /// Landing-gear settling flag (`+0x832`).
+    gear_phase: u8,
+
+    /// Hatch settling flag (`+0x833`).
+    hatch_phase: u8,
 }
 
 /// Mutable motion state for one vehicle.
@@ -836,6 +859,9 @@ struct VehicleState {
 
     /// Whether the vehicle task's `Can fire` expression enables detection.
     can_fire: bool,
+
+    /// Shared landing-gear and hatch phase flags.
+    part_flags: VehiclePartFlags,
 }
 
 /// Mutable state for one train consist.
@@ -924,6 +950,15 @@ impl SceneDynamics {
             owned.extend(train.placement_indices.iter().copied());
         }
 
+        let initial_gear_by_parent: HashMap<usize, bool> = vehicles
+            .iter()
+            .map(|state| {
+                (
+                    state.descriptor.placement_index,
+                    state.descriptor.options.gear,
+                )
+            })
+            .collect();
         let mut rotor_bindings = HashMap::new();
 
         for (vehicle_index, state) in vehicles.iter().enumerate() {
@@ -950,6 +985,7 @@ impl SceneDynamics {
                     local_rotation,
                     door,
                     rudder,
+                    gear,
                 } if owned.contains(parent_index) => Some(AttachmentFollower {
                     parent_index: *parent_index,
                     placement_index: placement.placement_index,
@@ -958,6 +994,10 @@ impl SceneDynamics {
                     rotor: rotor_bindings.get(&placement.placement_index).copied(),
                     door: door.clone().map(DoorState::new),
                     rudder: rudder.clone(),
+                    gear: gear
+                        .clone()
+                        .zip(initial_gear_by_parent.get(parent_index).copied())
+                        .map(|(config, deployed)| GearState::new(config, deployed)),
                     lag_parent_tick: false,
                 }),
                 PlacementBehavior::Character { behavior } => {
@@ -985,6 +1025,7 @@ impl SceneDynamics {
                         rotor: None,
                         door: None,
                         rudder: None,
+                        gear: None,
                         lag_parent_tick: behavior.runtime_parent_lag,
                     })
                 }
@@ -1031,6 +1072,7 @@ impl VehicleState {
         let initial = descriptor.initial;
         let velocity = initial_motion_velocity(initial.rotation, descriptor.initial_speed);
         let throttle = descriptor.original_thrust;
+        let initial_gear = descriptor.options.gear;
         let raw = VehicleRawState::new(&descriptor);
 
         Self {
@@ -1076,6 +1118,10 @@ impl VehicleState {
             play_sound_enabled: true,
             open_door: false,
             can_fire: false,
+            part_flags: VehiclePartFlags {
+                gear_phase: u8::from(initial_gear),
+                hatch_phase: u8::from(initial_gear),
+            },
         }
         .with_initial_options()
     }
@@ -1430,9 +1476,26 @@ impl VehicleRuntime {
             train.last_dispatch = None;
         }
 
+        let initial_gear: HashMap<usize, bool> = self
+            .vehicles
+            .iter()
+            .map(|state| {
+                (
+                    state.descriptor.placement_index,
+                    state.descriptor.options.gear,
+                )
+            })
+            .collect();
+
         for follower in &mut self.followers {
             if let Some(door) = &mut follower.door {
                 door.reset();
+            }
+
+            if let Some(gear) = &mut follower.gear
+                && let Some(&deployed) = initial_gear.get(&follower.parent_index)
+            {
+                gear.reset(deployed);
             }
         }
 
@@ -1524,6 +1587,29 @@ impl VehicleRuntime {
                     parent.raw_task_index,
                     parent.controls,
                     parent.limit_radians,
+                ))
+            })
+            .collect()
+    }
+
+    /// Returns live state for every loaded vehicle landing-gear attachment.
+    #[must_use]
+    pub fn gear_states(&self) -> Vec<VehicleGearState> {
+        let by_parent = self.parent_control_states();
+
+        self.followers
+            .iter()
+            .filter_map(|follower| {
+                let gear = follower.gear.as_ref()?;
+                let parent = by_parent.get(&follower.parent_index)?;
+
+                Some(gear.snapshot(
+                    follower.placement_index,
+                    follower.parent_index,
+                    parent.raw_task_index,
+                    parent.gear_phase,
+                    parent.gear_deployed,
+                    parent.controls.third,
                 ))
             })
             .collect()
@@ -1623,6 +1709,9 @@ impl VehicleRuntime {
                         raw_task_index: state.descriptor.raw_task_index,
                         controls: state.raw.control_current(),
                         limit_radians: state.descriptor.physics.details.aero.vertical_scale,
+                        gear_deployed: state.raw.gear(),
+                        gear_phase: state.part_flags.gear_phase,
+                        hatch_phase: state.part_flags.hatch_phase,
                     },
                 )
             })
@@ -1724,6 +1813,7 @@ impl VehicleRuntime {
         self.step_vehicles(&controls_by_task, collision, false);
         self.step_trains(&controls_by_task, true);
         self.step_vehicle_doors();
+        self.step_vehicle_gears();
     }
 
     /// Advances every loaded vehicle door one fixed 30 Hz callback tick.
@@ -1731,6 +1821,43 @@ impl VehicleRuntime {
         for follower in &mut self.followers {
             if let Some(door) = &mut follower.door {
                 door.advance_tick();
+            }
+        }
+    }
+
+    /// Advances every loaded vehicle gear part one fixed 30 Hz callback tick.
+    fn step_vehicle_gears(&mut self) {
+        let parents: HashMap<usize, (bool, u8)> = self
+            .vehicles
+            .iter()
+            .map(|state| {
+                (
+                    state.descriptor.placement_index,
+                    (state.raw.gear(), state.part_flags.hatch_phase),
+                )
+            })
+            .collect();
+        let mut phases = HashMap::new();
+
+        for follower in &mut self.followers {
+            let Some(gear) = &mut follower.gear else {
+                continue;
+            };
+
+            if let Some(&(deployed, hatch_phase)) = parents.get(&follower.parent_index) {
+                let phase = gear.advance_tick(deployed, hatch_phase);
+
+                phases.insert(follower.parent_index, phase);
+            }
+        }
+
+        for (parent_index, phase) in phases {
+            if let Some(vehicle) = self
+                .vehicles
+                .iter_mut()
+                .find(|state| state.descriptor.placement_index == parent_index)
+            {
+                vehicle.part_flags.gear_phase = phase;
             }
         }
     }
@@ -1780,6 +1907,7 @@ impl VehicleRuntime {
         self.step_vehicles(&controls_by_task, collision, true);
         self.step_trains(&controls_by_task, false);
         self.step_vehicle_doors();
+        self.step_vehicle_gears();
     }
 
     /// Builds sampled placement updates at the latest fixed-tick poses.
@@ -1825,6 +1953,18 @@ impl VehicleRuntime {
                     follower.local_rotation,
                     control.controls,
                     control.limit_radians,
+                )
+            } else if let Some(gear) = &follower.gear {
+                let Some(control) = parent_controls.get(&follower.parent_index) else {
+                    continue;
+                };
+
+                gear.local_pose(
+                    follower.local_translation,
+                    follower.local_rotation,
+                    alpha,
+                    control.gear_deployed,
+                    control.controls.third,
                 )
             } else if let Some(door) = &follower.door {
                 door.local_pose(follower.local_translation, follower.local_rotation, alpha)
@@ -3275,6 +3415,7 @@ mod tests {
             }),
             door: None,
             rudder: None,
+            gear: None,
             lag_parent_tick: false,
         });
 
@@ -3784,6 +3925,7 @@ mod tests {
             rotor: None,
             door: Some(DoorState::new(config)),
             rudder: None,
+            gear: None,
             lag_parent_tick: false,
         }
     }
@@ -3880,10 +4022,7 @@ mod tests {
         assert!(runtime.door_states()[0].current.abs() < 1.0e-5);
     }
 
-    fn rudder_follower(
-        placement_index: usize,
-        config: crate::dynamics::VehicleRudderConfig,
-    ) -> AttachmentFollower {
+    fn surface_follower(placement_index: usize) -> AttachmentFollower {
         AttachmentFollower {
             parent_index: 0,
             placement_index,
@@ -3891,9 +4030,21 @@ mod tests {
             local_rotation: SceneRotation::identity(),
             rotor: None,
             door: None,
-            rudder: Some(config),
+            rudder: None,
+            gear: None,
             lag_parent_tick: false,
         }
+    }
+
+    fn rudder_follower(
+        placement_index: usize,
+        config: crate::dynamics::VehicleRudderConfig,
+    ) -> AttachmentFollower {
+        let mut follower = surface_follower(placement_index);
+
+        follower.rudder = Some(config);
+
+        follower
     }
 
     fn plane_rudder_runtime() -> VehicleRuntime {
@@ -3951,9 +4102,24 @@ mod tests {
         assert!(aileron.deflection_radians < 0.0);
         assert!((aileron.deflection_radians - gamma.deflection_radians * 2.0).abs() < 1.0e-6);
 
+        assert_surface_rotated(&runtime, 7);
+    }
+
+    fn gear_follower(
+        placement_index: usize,
+        config: crate::dynamics::VehicleGearConfig,
+    ) -> AttachmentFollower {
+        let mut follower = surface_follower(placement_index);
+
+        follower.gear = Some(GearState::new(config, true));
+
+        follower
+    }
+
+    fn assert_surface_rotated(runtime: &VehicleRuntime, placement_index: usize) {
         let updates = runtime.sample_updates();
         let parent = update_at(&updates, 0);
-        let surface = update_at(&updates, 7);
+        let surface = update_at(&updates, placement_index);
         let base = parent.compose(
             RenderPosition::new(0.0, 1.0, 0.0),
             SceneRotation::identity(),
@@ -3961,6 +4127,63 @@ mod tests {
 
         assert_ne!(surface.rotation, base.rotation);
         assert_eq!(surface.translation, base.translation);
+    }
+
+    fn gear_config() -> crate::dynamics::VehicleGearConfig {
+        let magic = igix_mission::MagicObjectParameters::Gear {
+            angle_degrees: 90.0,
+            mode: 0,
+            smoothing: 0.98,
+            threshold_a: 0.1,
+            threshold_b: 0.5,
+        };
+
+        crate::dynamics::VehicleGearConfig::from_magic(&magic).expect("gear config")
+    }
+
+    #[test]
+    fn vehicle_gear_follows_loaded_angle_and_plane_gear_toggle() {
+        let config = gear_config();
+        let mut descriptor = descriptor(VehicleKind::Plane, 0.0);
+
+        descriptor.original_thrust = 1.0;
+        descriptor.options.gear = true;
+
+        let mut runtime = runtime(descriptor);
+
+        runtime.followers.push(gear_follower(7, config));
+
+        let initial = runtime.gear_states().remove(0);
+
+        assert_eq!(initial.angle_degrees, 90.0);
+        assert_eq!(initial.mode, 0);
+        assert_eq!(initial.current_radians, 0.0);
+
+        for dispatch_count in 1..=30 {
+            let mut parameters = vec![-1.0; 32];
+
+            parameters[0] = 0.0;
+            parameters[1] = 0.0;
+            parameters[2] = 0.0;
+            parameters[3] = 1.0;
+            parameters[6] = if dispatch_count == 1 { 1.0 } else { -1.0 };
+
+            let control = VehicleControlInput {
+                raw_task_index: 1,
+                running: true,
+                dispatch_count,
+                parameters,
+                dispatches: Vec::new(),
+            };
+
+            runtime.step_tick(&[control], &CollisionWorld::default());
+        }
+
+        let state = runtime.gear_states().remove(0);
+
+        assert!(state.current_radians > 0.5);
+        assert_eq!(state.gear_phase, 0xff);
+        assert_surface_rotated(&runtime, 7);
     }
 
     #[test]
@@ -3978,6 +4201,7 @@ mod tests {
             rotor: None,
             door: None,
             rudder: None,
+            gear: None,
             lag_parent_tick: false,
         });
 

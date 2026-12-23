@@ -3,6 +3,7 @@
 mod attachment;
 mod build;
 mod door;
+mod gear;
 mod motion;
 mod patrol;
 mod raw_rigid_body;
@@ -33,6 +34,8 @@ use crate::model::{AnimationSet, ModelSkin};
 use crate::static_objects::TrainConsistPlan;
 pub(crate) use door::VehicleDoorConfig;
 pub use door::{VehicleDoorKind, VehicleDoorState};
+pub(crate) use gear::VehicleGearConfig;
+pub use gear::VehicleGearState;
 pub(crate) use rudder::VehicleRudderConfig;
 pub use rudder::VehicleRudderState;
 pub use vehicle_runtime::{
@@ -217,6 +220,9 @@ pub(super) enum PlacementBehavior {
 
         /// Optional loaded vehicle-rudder kinematics for this attachment.
         rudder: Option<VehicleRudderConfig>,
+
+        /// Optional loaded vehicle landing-gear kinematics for this attachment.
+        gear: Option<VehicleGearConfig>,
     },
 
     /// Enemy weapon attached to one animated character hand bone.
