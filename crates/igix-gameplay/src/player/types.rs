@@ -98,6 +98,22 @@ impl WorldVector {
     }
 }
 
+/// Weapon selection and alternate-fire input for one player tick.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct PlayerWeaponInput {
+    /// Held alternate-fire or weapon aim intent.
+    pub alternate_fire: bool,
+
+    /// Advance to the next authored weapon cycle entry.
+    pub next_weapon: bool,
+
+    /// Move to the previous authored weapon cycle entry.
+    pub previous_weapon: bool,
+
+    /// Zero-based player weapon category slot to select, from zero through eight.
+    pub weapon_category: Option<u8>,
+}
+
 /// Action input snapshot for one 30 Hz player tick.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct PlayerInput {
@@ -128,14 +144,8 @@ pub struct PlayerInput {
     /// Reload request for the active player weapon.
     pub reload: bool,
 
-    /// Advance to the next authored weapon cycle entry.
-    pub next_weapon: bool,
-
-    /// Move to the previous authored weapon cycle entry.
-    pub previous_weapon: bool,
-
-    /// Zero-based player weapon category slot to select, from zero through eight.
-    pub weapon_category: Option<u8>,
+    /// Weapon selection and alternate-fire intent.
+    pub weapon: PlayerWeaponInput,
 }
 
 /// Player body stance.
@@ -203,6 +213,9 @@ pub struct CameraPose {
 
     /// Camera-local first-person hand and weapon offset from player action state `0x2c`.
     pub view_model_offset: ViewModelAimOffset,
+
+    /// Field-of-view multiplier from the loaded weapon optic state.
+    pub fov_scale: f64,
 }
 
 /// Data-driven interaction target placed in the mission world.

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use bevy::input::ButtonInput;
 use bevy::prelude::{KeyCode, MouseButton};
 use igix_gameplay::ActivePlayerProfile;
-use igix_gameplay::player::PlayerInput;
+use igix_gameplay::player::{PlayerInput, PlayerWeaponInput};
 use igix_settings::Inputs;
 
 use crate::error::HostError;
@@ -260,12 +260,17 @@ impl PlayerInputBindings {
             interact: self.action_active(keys, mouse, InputAction::Activate, false),
             fire: captured && self.action_active(keys, mouse, InputAction::Fire, false),
             reload: captured && self.action_active(keys, mouse, InputAction::Reload, true),
-            next_weapon: captured && self.action_active(keys, mouse, InputAction::NextWeapon, true),
-            previous_weapon: captured
-                && self.action_active(keys, mouse, InputAction::PrevWeapon, true),
-            weapon_category: captured
-                .then(|| self.weapon_category(keys, mouse))
-                .flatten(),
+            weapon: PlayerWeaponInput {
+                alternate_fire: captured
+                    && self.action_active(keys, mouse, InputAction::AlternateFire, false),
+                next_weapon: captured
+                    && self.action_active(keys, mouse, InputAction::NextWeapon, true),
+                previous_weapon: captured
+                    && self.action_active(keys, mouse, InputAction::PrevWeapon, true),
+                weapon_category: captured
+                    .then(|| self.weapon_category(keys, mouse))
+                    .flatten(),
+            },
         }
     }
 

@@ -36,10 +36,27 @@ pub struct PlayerControllerAimState {
     /// Recovered player action-state vertical view-model aim offset in metres.
     #[builder(skip = 0.0)]
     pub(in crate::player) view_model_vertical_offset_metres: f64,
+
+    /// Field-of-view multiplier from the loaded weapon optic state.
+    #[builder(skip = 1.0)]
+    pub(in crate::player) fov_scale: f64,
 }
 
 impl Default for PlayerControllerAimState {
     fn default() -> Self {
         Self::builder().build()
+    }
+}
+
+impl super::PlayerController {
+    /// Returns the current loaded weapon field-of-view multiplier.
+    #[must_use]
+    pub fn weapon_fov_scale(&self) -> f64 {
+        self.aim_state.fov_scale
+    }
+
+    /// Sets the loaded weapon field-of-view multiplier.
+    pub fn set_weapon_fov_scale(&mut self, scale: f64) {
+        self.aim_state.fov_scale = scale;
     }
 }

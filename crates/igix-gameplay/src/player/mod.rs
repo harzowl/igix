@@ -14,6 +14,6 @@ pub use controller::PlayerController;
 pub use fence::FenceHazard;
 pub use types::{
     CameraMode, CameraPose, InteractionEvent, InteractionTarget, PlayerFrame, PlayerHud,
-    PlayerInput, PlayerMotionEvent, PlayerMotionEventKind, PlayerStance, StationaryGunView,
-    ViewModelAimOffset, WeaponHud, WorldVector,
+    PlayerInput, PlayerMotionEvent, PlayerMotionEventKind, PlayerStance, PlayerWeaponInput,
+    StationaryGunView, ViewModelAimOffset, WeaponHud, WorldVector,
 };

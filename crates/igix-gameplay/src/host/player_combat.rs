@@ -131,11 +131,11 @@ impl PlayerCombat {
 
         let mut switched = false;
 
-        if let Some(slot) = input.weapon_category {
+        if let Some(slot) = input.weapon.weapon_category {
             switched = self.select_category(definitions, usize::from(slot));
-        } else if input.next_weapon {
+        } else if input.weapon.next_weapon {
             switched = self.cycle_weapon(definitions, 1);
-        } else if input.previous_weapon {
+        } else if input.weapon.previous_weapon {
             switched = self.cycle_weapon(definitions, -1);
         }
 

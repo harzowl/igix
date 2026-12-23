@@ -72,7 +72,10 @@ pub(crate) fn select_category(session: &mut GameplaySession, slot: u8) -> i32 {
     step_weapon(
         session,
         PlayerInput {
-            weapon_category: Some(slot),
+            weapon: igix_gameplay::player::PlayerWeaponInput {
+                weapon_category: Some(slot),
+                ..Default::default()
+            },
             ..PlayerInput::default()
         },
     )
@@ -83,8 +86,11 @@ pub(crate) fn step_cycle(session: &mut GameplaySession, next: bool, previous: bo
     step_weapon(
         session,
         PlayerInput {
-            next_weapon: next,
-            previous_weapon: previous,
+            weapon: igix_gameplay::player::PlayerWeaponInput {
+                next_weapon: next,
+                previous_weapon: previous,
+                ..Default::default()
+            },
             ..PlayerInput::default()
         },
     )

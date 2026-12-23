@@ -182,7 +182,7 @@ impl ViewerGameplay {
             transform: position.to_bevy_transform(yaw, pitch),
             yaw,
             pitch,
-            fov_scale: 1.0,
+            fov_scale: pose.fov_scale.clamp(0.01, 10.0) as f32,
             position,
             view_model_lateral: pose.view_model_offset.lateral_metres as f32,
             view_model_vertical: pose.view_model_offset.vertical_metres as f32,

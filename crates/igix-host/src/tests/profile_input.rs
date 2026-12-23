@@ -83,7 +83,7 @@ fn assert_default_input_overrides_profile(active: &ActivePlayerProfile) {
     let snapshot = gameplay_snapshot(&bindings, &keys, &mouse);
 
     assert_movement_fire(snapshot);
-    assert_eq!(snapshot.weapon_category, Some(0));
+    assert_eq!(snapshot.weapon.weapon_category, Some(0));
     assert_eq!(bindings.camera_axes(&keys).forward, 1.0);
     assert_eq!(bindings.camera_axes(&keys).up, 1.0);
 
@@ -98,7 +98,7 @@ fn assert_default_input_overrides_profile(active: &ActivePlayerProfile) {
     let profile_mouse = pressed_mouse(vec![MouseButton::Right]);
     let mouse_snapshot = bindings.player_input(&profile_keys, Some(&profile_mouse), true);
 
-    assert!(!mouse_snapshot.next_weapon);
+    assert!(!mouse_snapshot.weapon.next_weapon);
 }
 
 /// Asserts profile inheritance uses loaded remaps per configured action.
@@ -126,9 +126,9 @@ fn assert_profile_inheritance(active: &ActivePlayerProfile) {
     let snapshot = gameplay_snapshot(&bindings, &keys, &mouse);
 
     assert_movement_fire(snapshot);
-    assert!(snapshot.next_weapon);
+    assert!(snapshot.weapon.next_weapon);
     assert!(!snapshot.interact);
-    assert_eq!(snapshot.weapon_category, Some(0));
+    assert_eq!(snapshot.weapon.weapon_category, Some(0));
 
     let default_keys = pressed_keys(vec![KeyCode::KeyW, KeyCode::Digit1]);
 
@@ -176,14 +176,14 @@ fn configured_binding_lists_replace_or_unbind_actions() {
     assert!(snapshot.crouch);
     assert!(!snapshot.interact);
     assert!(!snapshot.fire);
-    assert_eq!(snapshot.weapon_category, Some(0));
+    assert_eq!(snapshot.weapon.weapon_category, Some(0));
 
     let alternate_keys = pressed_keys(vec![KeyCode::KeyW, KeyCode::ControlLeft, KeyCode::Digit5]);
     let alternate = bindings.player_input(&alternate_keys, None, true);
 
     assert!(alternate.forward);
     assert!(alternate.crouch);
-    assert_eq!(alternate.weapon_category, None);
+    assert_eq!(alternate.weapon.weapon_category, None);
 }
 
 #[test]
