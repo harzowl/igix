@@ -10,6 +10,7 @@ use crate::systems::{Inventory, WeaponRuntime};
 use super::GameplaySession;
 use super::player_fire::weapon_fire_supported;
 use super::player_loadout::{PlayerLoadout, ReloadContext};
+use super::player_m203::PlayerM203Projectile;
 
 mod cursors;
 
@@ -48,6 +49,12 @@ pub(super) struct PlayerCombat {
 
     /// Rounds fired since the active trigger sequence began.
     trigger_shots: i32,
+
+    /// Whether alternate fire was held on the previous tick.
+    alternate_fire_held: bool,
+
+    /// In-flight M16A2 M203 projectiles launched by secondary fire.
+    m203_projectiles: Vec<PlayerM203Projectile>,
 }
 
 impl PlayerCombat {
@@ -66,12 +73,43 @@ impl PlayerCombat {
             inventory: loadout.inventory,
             category_cursors: CategoryCursors::default(),
             trigger_shots: 0,
+            alternate_fire_held: false,
+            m203_projectiles: Vec::new(),
         })
     }
 
     /// Adds reserve ammunition to the shared inventory.
     pub(super) fn add_ammo(&mut self, ammo_id: i32, amount: i32) {
         self.inventory.add_ammo(ammo_id, amount);
+    }
+
+    /// Reports one alternate-fire press edge for secondary weapon actions.
+    pub(super) fn alternate_fire_pressed(&mut self, alternate_fire: bool) -> bool {
+        let pressed = alternate_fire && !self.alternate_fire_held;
+
+        self.alternate_fire_held = alternate_fire;
+
+        pressed
+    }
+
+    /// Consumes one reserve ammunition round when the loaded reserve has it.
+    pub(super) fn take_reserve_ammo(&mut self, ammo_id: i32) -> bool {
+        self.inventory.take_round(ammo_id)
+    }
+
+    /// Moves in-flight M203 projectiles out for device advancement.
+    pub(super) fn take_m203_projectiles(&mut self) -> Vec<PlayerM203Projectile> {
+        std::mem::take(&mut self.m203_projectiles)
+    }
+
+    /// Restores remaining M203 projectiles after device advancement.
+    pub(super) fn restore_m203_projectiles(&mut self, projectiles: Vec<PlayerM203Projectile>) {
+        self.m203_projectiles = projectiles;
+    }
+
+    /// Queues one newly launched M203 projectile.
+    pub(super) fn push_m203_projectile(&mut self, projectile: PlayerM203Projectile) {
+        self.m203_projectiles.push(projectile);
     }
 
     /// Grants one picked-up weapon, adding reserve ammo when it is already owned.

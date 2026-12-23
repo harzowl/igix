@@ -15,6 +15,7 @@ mod player_combat;
 mod player_devices;
 mod player_fire;
 mod player_loadout;
+mod player_m203;
 mod player_projectiles;
 mod presentation;
 mod profile_options;

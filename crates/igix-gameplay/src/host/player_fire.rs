@@ -247,6 +247,19 @@ impl GameplaySession {
             }
         }
 
+        let secondary_pressed = self
+            .session_runtime
+            .player_combat
+            .alternate_fire_pressed(input.weapon.alternate_fire && !input.fire);
+
+        if secondary_pressed
+            && let Some(weapon) = active_weapon_id
+                .and_then(|weapon_id| self.session_definitions.definitions.weapon_by_id(weapon_id))
+                .cloned()
+        {
+            self.fire_player_m203(&weapon)?;
+        }
+
         self.update_player_fire_loop(input, active_weapon_id);
         self.update_player_zoom(input, active_weapon_id)?;
         self.session_player

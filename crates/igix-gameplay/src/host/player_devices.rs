@@ -178,6 +178,7 @@ impl GameplaySession {
 
         self.advance_player_mines(delta_seconds)?;
         self.advance_player_missiles(delta_seconds, world)?;
+        self.advance_player_m203s(delta_seconds, world)?;
 
         Ok(())
     }
@@ -416,7 +417,7 @@ fn missile_profile(
 }
 
 /// Reads one named text weapon extra.
-fn extra_text<'a>(weapon: &'a WeaponDefinition, name: &str) -> Option<&'a str> {
+pub(super) fn extra_text<'a>(weapon: &'a WeaponDefinition, name: &str) -> Option<&'a str> {
     weapon
         .presentation
         .extras
