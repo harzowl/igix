@@ -69,6 +69,9 @@ pub struct ViewModelWeapon {
 
     /// Loaded gameplay action clip requested for this variant.
     pub clip_id: Option<i32>,
+
+    /// Whether the requested action clip repeats instead of holding at its end.
+    pub clip_loops: bool,
 }
 
 /// Marker linking one spawned view-model mesh batch to its source section.
@@ -108,6 +111,9 @@ pub(crate) struct ViewModelRequest {
 
     /// Loaded gameplay clip requested for the variant.
     pub clip_id: Option<i32>,
+
+    /// Whether the requested action clip repeats instead of holding at its end.
+    pub clip_loops: bool,
 }
 
 /// Active clip and elapsed local playback time for one view-model weapon.
@@ -118,6 +124,9 @@ pub(crate) struct ViewModelPlayback {
 
     /// Elapsed clip-local time in seconds before wrapping or clamping.
     time_seconds: f32,
+
+    /// Whether the active clip repeats instead of holding at its end.
+    loops: bool,
 }
 
 /// Selectable model variant entity toggled by gameplay object state.
@@ -336,7 +345,7 @@ pub(crate) fn update_view_model_animation(
         let source = variant.source.clone();
         let next = resolve_view_model_playback(
             &source,
-            request.clip_id,
+            &request,
             playback.get(&request.weapon_id).copied(),
             delta,
         );
@@ -366,21 +375,60 @@ fn requested_view_model_clips(batches: &Query<ViewModelBatchQuery>) -> Vec<ViewM
                 weapon_id: batch.weapon.weapon_id,
                 active: batch.weapon.active,
                 clip_id: batch.weapon.clip_id,
+                clip_loops: batch.weapon.clip_loops,
             });
     }
 
     seen.into_values().collect()
 }
 
-/// Resolves one clip transition, holding non-cyclic actions until they finish.
+/// Resolves one clip transition, holding only one-shot actions until they finish.
 fn resolve_view_model_playback(
     source: &ViewModelVariant,
-    requested: Option<i32>,
+    request: &ViewModelRequest,
     current: Option<ViewModelPlayback>,
     delta: f32,
 ) -> ViewModelPlayback {
+    let requested = resolve_requested_clip(source, request, current);
+    let Some(mut state) = current else {
+        return ViewModelPlayback {
+            clip_id: requested.clip_id,
+            time_seconds: 0.0,
+            loops: requested.loops,
+        };
+    };
+
+    if state.clip_id != requested.clip_id && transition_allowed(source, &state) {
+        state = ViewModelPlayback {
+            clip_id: requested.clip_id,
+            time_seconds: 0.0,
+            loops: requested.loops,
+        };
+    }
+
+    state.time_seconds = advance_view_model_time(source, &state, delta);
+
+    state
+}
+
+/// Desired view-model clip id and loop mode for one request.
+struct RequestedClip {
+    /// Requested or fallback clip id.
+    clip_id: i32,
+
+    /// Whether the desired clip repeats.
+    loops: bool,
+}
+
+/// Resolves the desired clip id and loop mode for one view-model request.
+fn resolve_requested_clip(
+    source: &ViewModelVariant,
+    request: &ViewModelRequest,
+    current: Option<ViewModelPlayback>,
+) -> RequestedClip {
+    let requested = request.clip_id.filter(|clip| source.has_clip(*clip));
+    let requested_loops = requested.is_some() && request.clip_loops;
     let desired = requested
-        .filter(|clip| source.has_clip(*clip))
         .or_else(|| {
             source
                 .has_clip(source.stand_clip())
@@ -388,41 +436,46 @@ fn resolve_view_model_playback(
         })
         .or(current.map(|state| state.clip_id))
         .unwrap_or(-1);
-    let Some(mut state) = current else {
-        return ViewModelPlayback {
-            clip_id: desired,
-            time_seconds: 0.0,
-        };
-    };
+    let loops = requested.map_or_else(
+        || source.clip_cyclic(desired) || desired == source.stand_clip(),
+        |_| requested_loops,
+    );
 
-    if state.clip_id != desired && transition_allowed(source, &state, desired) {
-        state = ViewModelPlayback {
-            clip_id: desired,
-            time_seconds: 0.0,
-        };
+    RequestedClip {
+        clip_id: desired,
+        loops,
     }
-
-    state.time_seconds = (state.time_seconds + delta).max(0.0);
-
-    state
 }
 
-/// Reports whether a requested base clip may interrupt the current action.
-fn transition_allowed(
+/// Advances one view-model clip clock, wrapping loops and clamping one-shots.
+fn advance_view_model_time(
     source: &ViewModelVariant,
-    current: &ViewModelPlayback,
-    desired: i32,
-) -> bool {
-    if source.has_clip(current.clip_id)
-        && !source.clip_cyclic(current.clip_id)
-        && source
-            .clip_duration(current.clip_id)
-            .is_some_and(|duration| current.time_seconds < duration)
-    {
-        return !source.clip_cyclic(desired);
+    state: &ViewModelPlayback,
+    delta: f32,
+) -> f32 {
+    let next_time = (state.time_seconds + delta).max(0.0);
+
+    match source.clip_duration(state.clip_id) {
+        Some(duration) if duration.is_finite() && duration > 0.0 => {
+            if state.loops {
+                next_time.rem_euclid(duration)
+            } else {
+                next_time.min(duration)
+            }
+        }
+        _ => next_time,
+    }
+}
+
+/// Reports whether a requested clip may interrupt the current action.
+fn transition_allowed(source: &ViewModelVariant, current: &ViewModelPlayback) -> bool {
+    if !source.has_clip(current.clip_id) || current.loops {
+        return true;
     }
 
-    true
+    source
+        .clip_duration(current.clip_id)
+        .is_none_or(|duration| current.time_seconds >= duration)
 }
 
 /// Writes one sampled view-model pose into every matching spawned batch mesh.
