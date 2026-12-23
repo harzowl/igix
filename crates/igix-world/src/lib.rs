@@ -39,10 +39,10 @@ pub use cursor::CursorScene;
 pub use dynamics::{
     AiGunState, AnimationEventDescriptor, CarAiRouteCommand, CharacterOverride,
     DynamicPlacementUpdate, ExplodeMagicObjectEffect, ExplodeMagicObjectState, RadarDishState,
-    SceneDynamics, VehicleCarAiStatus, VehicleCockpitState, VehicleControlInput, VehicleDescriptor,
-    VehicleDoorKind, VehicleDoorState, VehicleGearState, VehicleHatchState, VehicleKind,
-    VehicleOptionState, VehiclePhysics, VehicleRudderState, VehicleRuntime, VehicleTaskPose,
-    WorldSoundState,
+    RocketPodImpact, RocketPodMissileState, RocketPodState, SceneDynamics, VehicleCarAiStatus,
+    VehicleCockpitState, VehicleControlInput, VehicleDescriptor, VehicleDoorKind, VehicleDoorState,
+    VehicleGearState, VehicleHatchState, VehicleKind, VehicleOptionState, VehiclePhysics,
+    VehicleRudderState, VehicleRuntime, VehicleTaskPose, WorldSoundState,
 };
 pub use effect_art::{EffectArtScene, EffectSpriteFrameScene, EffectSpriteScene};
 pub use error::{WorldError, WorldErrorKind};

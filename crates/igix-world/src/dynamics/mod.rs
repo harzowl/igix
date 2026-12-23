@@ -11,6 +11,7 @@ mod motion;
 mod patrol;
 mod radar;
 mod raw_rigid_body;
+mod rocket_pod;
 mod rudder;
 mod sample;
 mod sample_motion;
@@ -48,6 +49,8 @@ pub(crate) use gear::VehicleGearConfig;
 pub use gear::VehicleGearState;
 pub(crate) use radar::RadarDishConfig;
 pub use radar::RadarDishState;
+pub(crate) use rocket_pod::RocketPodConfig;
+pub use rocket_pod::{RocketPodImpact, RocketPodMissileState, RocketPodState};
 pub(crate) use rudder::VehicleRudderConfig;
 pub use rudder::VehicleRudderState;
 pub use vehicle_runtime::{
@@ -382,6 +385,9 @@ pub struct SceneDynamics {
 
     /// Loaded exploding magic-object attachment descriptors.
     pub(super) explode_magic_objects: Vec<explode_magic::ExplodeMagicObjectDescriptor>,
+
+    /// Loaded rocket-pod attachment descriptors.
+    pub(super) rocket_pods: Vec<rocket_pod::RocketPodDescriptor>,
 }
 
 impl SceneDynamics {

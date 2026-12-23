@@ -22,6 +22,9 @@ use super::door::{DoorState, VehicleDoorState};
 use super::explode_magic::{ExplodeMagicObjectInstance, ExplodeMagicObjectState};
 use super::gear::{GearState, VehicleGearState};
 use super::radar::{RadarDishInstance, RadarDishState};
+use super::rocket_pod::{
+    RocketPodImpact, RocketPodMissileState, RocketPodOwnerSpeed, RocketPodRuntime, RocketPodState,
+};
 use super::rudder::{VehicleRudderConfig, VehicleRudderState};
 use super::vehicle_raw::{VehicleControlCurrent, VehicleRawState};
 use super::{DynamicPlacementUpdate, PlacementBehavior, SceneDynamics};
@@ -948,6 +951,9 @@ pub struct VehicleRuntime {
     /// Loaded exploding magic-object attachment states.
     explode_magic_objects: Vec<ExplodeMagicObjectInstance>,
 
+    /// Loaded rocket-pod launch and missile states.
+    rocket_pods: RocketPodRuntime,
+
     /// Render-local viewer position targeted by AI stationary guns.
     viewer: Option<RenderPosition>,
 
@@ -1129,6 +1135,7 @@ impl SceneDynamics {
             .cloned()
             .map(ExplodeMagicObjectInstance::new)
             .collect();
+        let rocket_pods = RocketPodRuntime::new(&self.rocket_pods);
 
         VehicleRuntime {
             vehicles,
@@ -1137,6 +1144,7 @@ impl SceneDynamics {
             radars,
             ai_guns,
             explode_magic_objects,
+            rocket_pods,
             viewer: None,
             elapsed_seconds: 0.0,
         }
@@ -1624,6 +1632,7 @@ impl VehicleRuntime {
             object.reset();
         }
 
+        self.rocket_pods.reset();
         self.viewer = None;
         self.elapsed_seconds = 0.0;
     }
@@ -1994,6 +2003,7 @@ impl VehicleRuntime {
         self.step_vehicle_parts();
         self.step_radars();
         self.step_ai_guns();
+        self.step_rocket_pods(collision);
     }
 
     /// Advances every loaded vehicle door one fixed 30 Hz callback tick.
@@ -2019,6 +2029,42 @@ impl VehicleRuntime {
         for gun in &mut self.ai_guns {
             gun.advance_tick(viewer);
         }
+    }
+
+    /// Advances every loaded rocket pod and active missile one fixed 30 Hz tick.
+    fn step_rocket_pods(&mut self, collision: &CollisionWorld) {
+        let owner_speeds: Vec<RocketPodOwnerSpeed> = self
+            .vehicles
+            .iter()
+            .map(|state| RocketPodOwnerSpeed {
+                raw_task_index: state.descriptor.raw_task_index,
+                speed_metres_per_second: state.raw.speed_metres_per_second().abs(),
+            })
+            .collect();
+
+        self.rocket_pods.step(collision, &owner_speeds);
+    }
+
+    /// Replaces the hostile target positions scanned by loaded rocket pods.
+    pub fn set_rocket_targets(&mut self, targets: &[RenderPosition]) {
+        self.rocket_pods.set_targets(targets);
+    }
+
+    /// Returns live loaded rocket-pod cooldown and launch states.
+    #[must_use]
+    pub fn rocket_pod_states(&self) -> Vec<RocketPodState> {
+        self.rocket_pods.states()
+    }
+
+    /// Returns in-flight rocket-pod missile states.
+    #[must_use]
+    pub fn rocket_missile_states(&self) -> Vec<RocketPodMissileState> {
+        self.rocket_pods.missile_states()
+    }
+
+    /// Drains rocket-pod impact events emitted since the previous call.
+    pub fn drain_rocket_pod_impacts(&mut self) -> Vec<RocketPodImpact> {
+        self.rocket_pods.drain_impacts()
     }
 
     /// Advances every loaded gear, hatch and cockpit part one fixed 30 Hz tick.
@@ -2117,6 +2163,7 @@ impl VehicleRuntime {
         self.step_vehicle_parts();
         self.step_radars();
         self.step_ai_guns();
+        self.step_rocket_pods(collision);
     }
 
     /// Builds sampled placement updates at the latest fixed-tick poses.
