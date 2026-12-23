@@ -69,7 +69,7 @@ pub use mipmap::MipmapScene;
 pub use model::{
     ModelAttachment, ModelCollisionMaterial, ModelCollisionPart, ModelCollisionTriangle,
     ModelLightmapBinding, ModelMesh, ModelMeshSection, ModelPlacement, ModelVertex, PlacementKind,
-    PresentationObjectPlacement,
+    PlacementLightingEffect, PlacementShading, PresentationObjectPlacement,
 };
 pub use scene::{ActorModelBounds, WorldScene, WorldStats};
 pub use scene_mission::WorldSceneMission;

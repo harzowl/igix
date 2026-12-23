@@ -346,6 +346,10 @@ pub(crate) fn collect_spline_segments(mission: &MissionData) -> Vec<SplineSegmen
 
             segments.push(spline_segment(
                 spline.collision_lod,
+                crate::model::PlacementLightingEffect::from_authored(
+                    spline.dirlight_ambient_effect,
+                    spline.dirlight_angular_effect,
+                ),
                 previous,
                 current,
                 &model_name,
@@ -359,6 +363,7 @@ pub(crate) fn collect_spline_segments(mission: &MissionData) -> Vec<SplineSegmen
 /// Builds one spline segment specification from adjacent waypoints.
 fn spline_segment(
     collision_lod: i32,
+    lighting_effect: crate::model::PlacementLightingEffect,
     previous: &igix_mission::SplineObjWaypointRecord,
     current: &igix_mission::SplineObjWaypointRecord,
     model_name: &str,
@@ -371,6 +376,7 @@ fn spline_segment(
         end: raw_position(current.position),
         start_orientation: previous.orientation,
         end_orientation: current.orientation,
+        lighting_effect,
     }
 }
 

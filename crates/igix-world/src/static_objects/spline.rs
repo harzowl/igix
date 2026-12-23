@@ -33,6 +33,9 @@ pub(crate) struct SplineSegmentSpec {
 
     /// Second waypoint orientation.
     pub end_orientation: OrientationAngles,
+
+    /// Authored per-segment dirlight response.
+    pub lighting_effect: crate::model::PlacementLightingEffect,
 }
 
 /// One linear wire segment to emit between two endpoints.
@@ -63,6 +66,9 @@ pub(crate) struct DeformedMesh {
 
     /// Source raw anchor position.
     pub source_position: RawPosition,
+
+    /// Authored dirlight response for this generated placement.
+    pub lighting_effect: crate::model::PlacementLightingEffect,
 }
 
 /// Raw local axis carrying model length for normal remapping.
@@ -114,6 +120,7 @@ impl DeformedMesh {
             kind: PlacementKind::SplineSegment,
             raw_task_index: spec.raw_task_index,
             source_position: spec.start,
+            lighting_effect: spec.lighting_effect,
         }
     }
 
@@ -148,6 +155,7 @@ impl DeformedMesh {
             kind: PlacementKind::Wire,
             raw_task_index: spec.raw_task_index,
             source_position: spec.start,
+            lighting_effect: crate::model::PlacementLightingEffect::default(),
         }
     }
 }

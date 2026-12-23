@@ -578,6 +578,7 @@ fn add_static_instances(
             model_name: instance.model_name,
             position: instance.position,
             orientation: instance.orientation,
+            lighting_effect: crate::model::PlacementLightingEffect::default(),
         };
 
         push_placement(tables, entry, catalog, store, origin_engine)?;
@@ -762,6 +763,7 @@ fn append_generated(
         deformed.source_position,
         mesh_index,
         &deformed.mesh,
+        deformed.lighting_effect,
     );
 
     tables.load.section_count += section_count;
