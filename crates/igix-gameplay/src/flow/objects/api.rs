@@ -136,6 +136,11 @@ impl MissionFlowRuntime {
             .collect()
     }
 
+    /// Sets the render-local listener position used by ambient sound areas.
+    pub fn set_ambient_listener(&mut self, position: Option<WorldVector>) {
+        self.subsystems.ambient_listener = position;
+    }
+
     /// Sets the render-local observer position tested by security camera cones.
     pub fn set_scamera_observer(&mut self, position: Option<WorldVector>) {
         self.execution.scamera_observer = position;

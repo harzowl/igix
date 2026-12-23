@@ -235,6 +235,12 @@ pub(in crate::flow) enum ObjectBehavior {
         /// Input metadata and current map-computer task selector.
         state: super::input::HumanPlayerInputState,
     },
+
+    /// Loaded ambient-area volume and sound scheduling state.
+    AmbientArea {
+        /// Ambient sound list, timer and fade state.
+        state: super::ambient::AmbientAreaState,
+    },
 }
 
 impl ObjectState {

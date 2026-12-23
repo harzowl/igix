@@ -179,9 +179,12 @@ fn build_behavior(
             state: RainState::from_record(record)?,
         },
         Some(TaskType::MineField) => build_mine_field_behavior(task, record, origin_engine)?,
-        Some(TaskType::Fence | TaskType::ComputerHilight | TaskType::HumanPlayerInput) => {
-            build_auxiliary_behavior(task_type, record, origin_engine)?
-        }
+        Some(
+            TaskType::Fence
+            | TaskType::ComputerHilight
+            | TaskType::HumanPlayerInput
+            | TaskType::AmbientArea,
+        ) => build_auxiliary_behavior(task_type, record, origin_engine)?,
         _ => ObjectBehavior::None,
     };
 
@@ -203,6 +206,9 @@ fn build_auxiliary_behavior(
         },
         Some(TaskType::HumanPlayerInput) => ObjectBehavior::HumanPlayerInput {
             state: super::input::HumanPlayerInputState::from_record(record)?,
+        },
+        Some(TaskType::AmbientArea) => ObjectBehavior::AmbientArea {
+            state: super::ambient::AmbientAreaState::from_record(record, origin_engine)?,
         },
         _ => ObjectBehavior::None,
     };
@@ -332,6 +338,7 @@ fn required_expressions(task_type: Option<TaskType>) -> &'static [&'static str] 
 /// Returns floating-point fields every task of one type must declare.
 fn required_floats(task_type: Option<TaskType>) -> &'static [&'static str] {
     match task_type {
+        Some(TaskType::AmbientArea) => &["Min Delay", "Random wait"],
         Some(TaskType::AiStationaryGunHolder) => {
             &["Viewcone Alpha", "Viewcone Gamma", "Viewcone Length"]
         }
@@ -364,6 +371,7 @@ fn required_bools(task_type: Option<TaskType>) -> &'static [&'static str] {
 /// Returns fixed-text sound fields every task of one type must declare.
 fn required_texts(task_type: Option<TaskType>) -> &'static [&'static str] {
     match task_type {
+        Some(TaskType::AmbientArea) => &["SoundDef"],
         Some(TaskType::Generator) => &["Run sound", "Shutdown sound"],
         Some(TaskType::Radio) => &[
             "Radio sound 0",

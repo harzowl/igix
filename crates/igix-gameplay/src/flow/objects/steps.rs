@@ -67,6 +67,7 @@ impl MissionFlowRuntime {
             Some(TaskType::Fence) => self.step_fence(index),
             Some(TaskType::ComputerHilight) => self.step_computer_hilight(index),
             Some(TaskType::HumanPlayerInput) => self.step_human_player_input(index),
+            Some(TaskType::AmbientArea) => self.step_ambient_area(index, delta_seconds),
             Some(TaskType::GuardGenerator) => self.step_guard_generator(index)?,
             _ => {}
         }

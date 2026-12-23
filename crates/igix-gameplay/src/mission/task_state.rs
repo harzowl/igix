@@ -115,7 +115,7 @@ fn flow_state_fields(task_type: Option<TaskType>) -> Option<&'static [&'static s
         TaskType::AlarmControl => ALARM_CONTROL_FIELDS,
         TaskType::AnimTask => &["isRun", "nTick"],
         TaskType::AreaActivate => &["nActive"],
-        TaskType::ComputerHilight | TaskType::HumanPlayerInput => &[],
+        TaskType::ComputerHilight | TaskType::HumanPlayerInput | TaskType::AmbientArea => &[],
         TaskType::ConditionalContainer => &["isRun"],
         TaskType::ConditionalSound => &["isLastRun", "isPlaying", "isRun", "nPlayTick"],
         TaskType::CutScene => &["isFinished", "isRun", "nTick"],
