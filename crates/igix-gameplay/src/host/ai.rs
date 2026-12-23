@@ -272,15 +272,16 @@ fn apply_task_activation(
 /// Horizontal distance under which an agent counts as having reached a node.
 const ROUTE_ARRIVAL_DISTANCE: f64 = 0.1;
 
-/// Advances script movement, route waypoints and fire-target facing for one tick.
+/// Advances script movement, route waypoints and fire-target facing for one frame.
 pub(super) fn advance_ai_order(
     agent: &mut AiAgent,
     navigation: &NavigationGraph,
     delta_seconds: f64,
+    fire_ticks: u32,
     world: &CollisionWorld,
-) -> bool {
+) -> u32 {
     if agent.state == AiAgentState::Dead {
-        return false;
+        return 0;
     }
 
     advance_order_timing(agent, delta_seconds);
@@ -299,7 +300,7 @@ pub(super) fn advance_ai_order(
         plan_patrol_route(agent, navigation);
     }
 
-    advance_route_order(agent, navigation, delta_seconds, world)
+    advance_route_order(agent, navigation, delta_seconds, fire_ticks, world)
 }
 
 /// Advances scripted animation timing and prone counters for one order tick.
@@ -324,22 +325,23 @@ fn advance_route_order(
     agent: &mut AiAgent,
     navigation: &NavigationGraph,
     delta_seconds: f64,
+    fire_ticks: u32,
     world: &CollisionWorld,
-) -> bool {
+) -> u32 {
     let Some(node_id) = agent.current_route_node() else {
-        return agent.advance_order(delta_seconds, world);
+        return agent.advance_order_with_fire_ticks(delta_seconds, fire_ticks, world);
     };
     let Some(position) = navigation.node_position(agent.core.graph_id, node_id) else {
         agent.clear_route();
         agent.combat.weapon_state.panic_active = false;
         agent.core.destination = None;
 
-        return agent.advance_order(delta_seconds, world);
+        return agent.advance_order_with_fire_ticks(delta_seconds, fire_ticks, world);
     };
 
     agent.set_destination(position);
 
-    let fired = agent.advance_order(delta_seconds, world);
+    let fired = agent.advance_order_with_fire_ticks(delta_seconds, fire_ticks, world);
 
     advance_route_progress(agent, navigation, position);
 

@@ -152,12 +152,22 @@ impl AiAgent {
         self.fire.fire_target_node = target_node;
     }
 
-    /// Advances scripted movement and fire timing for one tick.
+    /// Advances scripted movement and one fire-order tick.
     pub fn advance_order(
         &mut self,
         delta_seconds: f64,
         world: &crate::player::CollisionWorld,
     ) -> bool {
+        self.advance_order_with_fire_ticks(delta_seconds, 1, world) > 0
+    }
+
+    /// Advances scripted movement once and returns how many fire-order ticks fired.
+    pub fn advance_order_with_fire_ticks(
+        &mut self,
+        delta_seconds: f64,
+        fire_ticks: u32,
+        world: &crate::player::CollisionWorld,
+    ) -> u32 {
         let delta = if delta_seconds.is_finite() && delta_seconds > 0.0 {
             delta_seconds
         } else {
@@ -165,7 +175,7 @@ impl AiAgent {
         };
 
         if self.state == AiAgentState::Dead {
-            return false;
+            return 0;
         }
 
         if let Some(destination) = self.core.destination {
@@ -201,10 +211,18 @@ impl AiAgent {
         }
 
         if self.state == AiAgentState::Engage && self.core.ready_to_fire {
-            return self.advance_fire_order();
+            let mut fired = 0;
+
+            for _ in 0..fire_ticks {
+                if self.advance_fire_order() {
+                    fired += 1;
+                }
+            }
+
+            return fired;
         }
 
-        false
+        0
     }
 
     /// Updates perception from potential hostile actors with line-of-sight results.

@@ -38,6 +38,9 @@ pub struct GameplaySessionRuntimeTrackers {
     /// Last gameplay tick that dispatched recurring AI idle script events.
     pub(super) last_ai_idle_tick: u64,
 
+    /// Fractional 30 Hz combat update tick accumulator.
+    pub(super) combat_tick_remainder: f64,
+
     /// Monotonic revision incremented for each retry or mission advance.
     pub(super) mission_revision: u64,
 }

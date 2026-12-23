@@ -186,6 +186,7 @@ impl GameplaySession {
         &mut self,
         player_eye: WorldVector,
         delta_seconds: f64,
+        combat_ticks: u32,
         world: &CollisionWorld,
     ) -> Result<(), GameplayError> {
         let trace = tracing::enabled!(tracing::Level::TRACE);
@@ -304,6 +305,7 @@ impl GameplaySession {
                     agent,
                     &self.session_navigation.navigation,
                     delta_seconds,
+                    combat_ticks,
                     world,
                 );
 
@@ -377,13 +379,18 @@ impl GameplaySession {
                 pending_damage += blast.damage(explosion.1, distance);
             }
 
-            if fired && has_los && self.state.dynamic_state.ai[index].target.target_id == Some(0) {
+            if fired > 0
+                && has_los
+                && self.state.dynamic_state.ai[index].target.target_id == Some(0)
+            {
                 let distance = self.state.dynamic_state.ai[index]
                     .position
                     .minus(player_feet)
                     .length();
 
-                pending_damage += self.ai_shot_damage(index, distance, tick)?;
+                for _ in 0..fired {
+                    pending_damage += self.ai_shot_damage(index, distance, tick)?;
+                }
             }
         }
 
