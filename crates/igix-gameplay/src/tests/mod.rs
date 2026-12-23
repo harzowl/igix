@@ -48,4 +48,5 @@ mod player_sounds;
 mod projection;
 mod script_families;
 mod script_helpers;
+mod stationary_gun;
 mod systems;
