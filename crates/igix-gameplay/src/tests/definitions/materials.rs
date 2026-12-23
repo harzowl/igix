@@ -74,6 +74,8 @@ pub(super) fn assert_material_primary_impact(material: &crate::definitions::Mate
     assert_eq!(primary.effect_resource, "1012_01_1");
     assert_eq!(primary.impact_sound.as_deref(), Some("impact_0"));
     assert!(!primary.passed_through);
+    assert!(primary.dust_enabled);
+    assert!(!primary.secondary_explosion_enabled);
 }
 
 /// Asserts the secondary bullet impact response and decal.
@@ -85,4 +87,6 @@ pub(super) fn assert_material_secondary_impact(material: &crate::definitions::Ma
     assert_eq!(secondary.effect_resource, "1013_01_1");
     assert_eq!(secondary.impact_sound.as_deref(), Some("impact_1"));
     assert!(secondary.passed_through);
+    assert!(secondary.dust_enabled);
+    assert!(!secondary.secondary_explosion_enabled);
 }

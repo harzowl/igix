@@ -197,6 +197,12 @@ pub struct MaterialImpactEffect {
 
     /// Whether penetration continued through the surface and selected the secondary block.
     pub passed_through: bool,
+
+    /// Whether the recovered `GunShotEffect` dust-particle burst is enabled.
+    pub dust_enabled: bool,
+
+    /// Whether the recovered secondary `Explosion0` burst is enabled.
+    pub secondary_explosion_enabled: bool,
 }
 
 impl QMaterialValues {
@@ -357,6 +363,8 @@ impl MaterialDefinition {
             effect_resource: block.effect_resource.trim().to_owned(),
             impact_sound: self.impact_sound(selector),
             passed_through,
+            dust_enabled: block.flag_a,
+            secondary_explosion_enabled: block.flag_b,
         }
     }
 }

@@ -68,14 +68,18 @@ pub enum EffectSprite {
 
     /// `smoke1.spr`, selected by sprite index 3.
     SmokeSpriteOne,
+
+    /// `concrete1.spr`, selected by the recovered material impact dust burst.
+    ConcreteDust,
 }
 
 /// Every sprite resource selected by authored smoke and effect payloads.
-pub const EFFECT_SPRITES: [EffectSprite; 4] = [
+pub const EFFECT_SPRITES: [EffectSprite; 5] = [
     EffectSprite::Fireball,
     EffectSprite::Blood,
     EffectSprite::SmokeSpriteTwo,
     EffectSprite::SmokeSpriteOne,
+    EffectSprite::ConcreteDust,
 ];
 
 impl EffectSprite {
@@ -99,6 +103,7 @@ impl EffectSprite {
             "blood1.spr" => Some(Self::Blood),
             "smoke2.spr" => Some(Self::SmokeSpriteTwo),
             "smoke1.spr" => Some(Self::SmokeSpriteOne),
+            "concrete1.spr" => Some(Self::ConcreteDust),
             _ => None,
         }
     }
@@ -111,6 +116,7 @@ impl EffectSprite {
             Self::Blood => "blood1.spr",
             Self::SmokeSpriteTwo => "smoke2.spr",
             Self::SmokeSpriteOne => "smoke1.spr",
+            Self::ConcreteDust => "concrete1.spr",
         }
     }
 }

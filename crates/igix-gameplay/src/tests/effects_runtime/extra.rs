@@ -43,3 +43,51 @@ fn descriptor_exposes_frame_growth_timing_colour_and_fade_mode() {
     assert_eq!(*fade_mode, SmokeFadeMode::Darkening);
     assert!(*alpha > 0.0 && *alpha <= 1.0);
 }
+
+#[test]
+fn material_impact_flags_gate_dust_and_secondary_explosion() {
+    let mut effects = EffectRuntime::new();
+    let mut material = sample_material(4, "Wood", 1.0, 2.0, 0.5);
+
+    material.game_material.primary_impact.flag_a = false;
+    material.game_material.primary_impact.flag_b = false;
+
+    let quiet = material.impact_effect(false, 0);
+
+    assert!(!quiet.dust_enabled);
+    assert!(!quiet.secondary_explosion_enabled);
+    effects.spawn_material_impact(WorldVector::ZERO, WorldVector::vertical(1.0), &quiet, false);
+    assert!(effects.particles.is_empty());
+    assert!(effects.explosions.is_empty());
+
+    material.game_material.primary_impact.flag_a = true;
+    material.game_material.primary_impact.flag_b = true;
+
+    let active = material.impact_effect(false, 0);
+
+    assert!(active.dust_enabled);
+    assert!(active.secondary_explosion_enabled);
+
+    for _ in 0..16 {
+        effects.spawn_material_impact(
+            WorldVector::ZERO,
+            WorldVector::vertical(1.0),
+            &active,
+            false,
+        );
+    }
+
+    assert_eq!(effects.explosions.len(), 16);
+    assert!(
+        effects
+            .explosions
+            .iter()
+            .all(|burst| (2..=4).contains(&burst.fragments_left) && burst.fireballs_left == 0)
+    );
+    assert!(!effects.particles.is_empty());
+    assert!(effects.particles.iter().all(|particle| {
+        particle.sprite == EffectSprite::ConcreteDust
+            && particle.fade_mode == SmokeFadeMode::Alpha
+            && (particle.alpha_state.base_alpha - 1.0).abs() <= 0.25
+    }));
+}
