@@ -59,7 +59,7 @@ pub(crate) struct SkyDomeTarget;
 pub(crate) struct ViewModelTarget;
 
 /// Selectable first-person hand and weapon variant entity toggled by gameplay.
-#[derive(Component, Debug, Clone, PartialEq, Eq)]
+#[derive(Component, Debug, Clone, PartialEq)]
 pub struct ViewModelWeapon {
     /// Authored weapon id displayed by this variant.
     pub weapon_id: i32,
@@ -72,6 +72,12 @@ pub struct ViewModelWeapon {
 
     /// Whether the requested action clip repeats instead of holding at its end.
     pub clip_loops: bool,
+
+    /// Additional world-vertical view-model offset in metres from gameplay.
+    ///
+    /// The recovered landing reaction dips the camera and adds `0.075` share
+    /// of that dip again to the first-person rig position.
+    pub vertical_offset_metres: f32,
 }
 
 /// Marker linking one spawned view-model mesh batch to its source section.
@@ -295,11 +301,22 @@ pub(crate) struct ViewModelFilter {
     camera: Without<Camera3d>,
 }
 
+/// Mutable view-model transform plus optional gameplay weapon state.
+#[derive(QueryData)]
+#[query_data(mutable)]
+pub(crate) struct ViewModelTransformQuery {
+    /// Local transform copied from the camera and offset by the landing dip.
+    transform: &'static mut Transform,
+
+    /// Optional selected-weapon state carrying the vertical landing offset.
+    weapon: Option<&'static ViewModelWeapon>,
+}
+
 /// Copies the active root camera transform onto camera-relative view-model batches
 /// before transform propagation so the view model moves in the same frame.
 pub(crate) fn update_view_model_transform(
     cameras: Query<&Transform, RenderCameraFilter>,
-    mut models: Query<&mut Transform, ViewModelFilter>,
+    mut models: Query<ViewModelTransformQuery, ViewModelFilter>,
 ) {
     let _span = tracing::trace_span!("render_view_model_transform").entered();
     let Some(camera) = cameras.iter().next() else {
@@ -307,9 +324,13 @@ pub(crate) fn update_view_model_transform(
     };
 
     for mut model in &mut models {
-        model.translation = camera.translation;
-        model.rotation = camera.rotation;
-        model.scale = camera.scale;
+        let vertical_offset = model
+            .weapon
+            .map_or(0.0, |weapon| weapon.vertical_offset_metres);
+
+        model.transform.translation = camera.translation + Vec3::new(0.0, vertical_offset, 0.0);
+        model.transform.rotation = camera.rotation;
+        model.transform.scale = camera.scale;
     }
 }
 

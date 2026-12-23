@@ -136,7 +136,6 @@ impl ViewerSession {
                 session.set_actor_collision_bounds(actor_collision_bounds);
                 session.set_audio_settings(audio)?;
                 seed_initial_task_rotations(&mut session, world);
-                session.settle_spawn(&collision);
 
                 Ok(ViewerGameplay::new(
                     session,

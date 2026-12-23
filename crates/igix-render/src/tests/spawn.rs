@@ -157,18 +157,43 @@ fn spawn_camera_entity(app: &mut App, spawn: Transform) -> Entity {
 
 #[test]
 fn view_model_transform_tracks_camera_in_the_same_propagated_frame() {
-    let (camera_global, model_global) = update_view_model_scene();
+    let (mut app, camera, model) = spawn_view_model_scene();
+
+    app.update();
+
+    let (camera_global, model_global) = camera_and_model_transforms(&app, camera, model);
 
     assert_eq!(model_global.translation(), camera_global.translation());
     assert_eq!(model_global.rotation(), camera_global.rotation());
 }
 
-/// Runs one propagated frame and returns the resolved camera and model transforms.
-fn update_view_model_scene() -> (GlobalTransform, GlobalTransform) {
+#[test]
+fn view_model_transform_applies_world_vertical_landing_offset() {
     let (mut app, camera, model) = spawn_view_model_scene();
 
+    app.world_mut().entity_mut(model).insert(ViewModelWeapon {
+        weapon_id: 7,
+        active: true,
+        clip_id: None,
+        clip_loops: false,
+        vertical_offset_metres: -0.25,
+    });
     app.update();
 
+    let (camera_global, model_global) = camera_and_model_transforms(&app, camera, model);
+
+    assert_eq!(model_global.translation().x, camera_global.translation().x);
+    assert!((model_global.translation().y - (camera_global.translation().y - 0.25)).abs() < 1.0e-6);
+    assert_eq!(model_global.translation().z, camera_global.translation().z);
+    assert_eq!(model_global.rotation(), camera_global.rotation());
+}
+
+/// Returns one propagated camera and view-model global transform pair.
+fn camera_and_model_transforms(
+    app: &App,
+    camera: Entity,
+    model: Entity,
+) -> (GlobalTransform, GlobalTransform) {
     let camera_global = *app.world().get::<GlobalTransform>(camera).expect("camera");
     let model_global = *app.world().get::<GlobalTransform>(model).expect("model");
 

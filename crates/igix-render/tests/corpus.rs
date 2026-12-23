@@ -54,7 +54,7 @@ fn level1_render_scene_plan_matches_world_invariants() {
     let spawn = scene.spawn_camera_transform();
 
     assert!(spawn.translation.x.abs() < 1.0e-5);
-    assert!((spawn.translation.y + 0.466_635_5).abs() < 0.01);
+    assert!((spawn.translation.y - igix_core::HUMAN_STANDING_TARGET_HEIGHT as f32).abs() < 1.0e-6);
     assert!(spawn.translation.z.abs() < 1.0e-5);
     assert!(
         scene

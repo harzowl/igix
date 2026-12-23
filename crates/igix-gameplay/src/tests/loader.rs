@@ -216,11 +216,29 @@ pub(super) fn session_with_objects(
     igix_assets::DataRoot,
     Result<GameplaySession, crate::GameplayError>,
 ) {
+    session_with_objects_and_sound_script(calls, None)
+}
+
+/// Builds one synthetic session with custom objects and optional common sounds.
+pub(super) fn session_with_objects_and_sound_script(
+    calls: Vec<ScriptCall>,
+    sound_script: Option<Vec<u8>>,
+) -> (
+    tempfile::TempDir,
+    igix_assets::DataRoot,
+    Result<GameplaySession, crate::GameplayError>,
+) {
     let mut files = root_files();
 
     for (path, bytes) in &mut files {
         if *path == "missions/location0/level1/objects.qvm" {
             *bytes = build_script(&calls);
+        }
+
+        if *path == "common/sounds/sounds.qvm"
+            && let Some(sound_script) = &sound_script
+        {
+            *bytes = sound_script.clone();
         }
     }
 
@@ -377,6 +395,38 @@ fn unpaired_human_ai_task_fails_closed() {
             .reason()
             .contains("HumanAI task 11 has no authored soldier placement parent")
     );
+}
+
+#[test]
+fn mission_spawn_preserves_authored_body_origin_and_starts_falling() {
+    let player = flat_call(
+        "Task_New",
+        vec![
+            int(0),
+            text("HumanPlayer"),
+            text("player.instance"),
+            float(4096.0),
+            float(-8192.0),
+            float(12288.0),
+            float(0.5),
+            text("000_01_1"),
+            int(0),
+            nested(vec![]),
+        ],
+    );
+    let (_temp, _root, result) = session_with_objects(vec![player]);
+    let session = result.expect("synthetic session");
+    let spawn = crate::host::MissionSpawn::from_mission(session.mission());
+
+    assert_eq!(spawn.position.x, 0.0);
+    assert!(
+        (spawn.position.y + igix_core::HUMAN_BODY_ORIGIN_HEIGHT).abs() < 1.0e-9,
+        "feet {:?}",
+        spawn.position
+    );
+    assert_eq!(spawn.position.z, 0.0);
+    assert!((spawn.yaw - f64::from(0.5_f32 + std::f32::consts::PI).to_degrees()).abs() < 1.0e-9);
+    assert_eq!(session.hud().stance, crate::player::PlayerStance::Falling);
 }
 
 #[test]
