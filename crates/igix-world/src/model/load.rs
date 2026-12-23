@@ -10,6 +10,9 @@ use igix_mission::{CharacterRig, MagicObjectDefinition, MagicObjectParameters, M
 use super::skin::{AnimationSet, ModelSkin, load_animation_set};
 use super::{ModelMesh, ModelPlacement, MtpCatalog, mesh, placement};
 use crate::error::{WorldError, WorldErrorKind};
+
+/// Maximum authored SplineObj collision-LOD model index.
+const MAX_SPLINE_COLLISION_LOD: i32 = 4;
 use crate::texture::SceneTexture;
 
 /// Stable render-placement identity for one imported model attachment.
@@ -409,6 +412,8 @@ fn add_generated_placements(
     store: &ResourceStore,
     origin_engine: EnginePosition,
 ) -> Result<(), WorldError> {
+    validate_spline_collision_lods(mission)?;
+
     for spec in crate::static_objects::collect_wires(mission) {
         append_deformed(tables, catalog, store, &spec.model_name, |source| {
             crate::static_objects::DeformedMesh::from_wire_mesh(source, &spec, origin_engine)
@@ -416,12 +421,96 @@ fn add_generated_placements(
     }
 
     for spec in crate::static_objects::collect_spline_segments(mission) {
-        append_deformed(tables, catalog, store, &spec.model_name, |source| {
-            crate::static_objects::DeformedMesh::from_spline_mesh(source, &spec, origin_engine)
-        })?;
+        append_spline_segment(tables, catalog, store, &spec, origin_engine)?;
     }
 
     Ok(())
+}
+
+/// Rejects SplineObj collision-LOD selectors outside the five-model LOD array.
+fn validate_spline_collision_lods(mission: &MissionData) -> Result<(), WorldError> {
+    for spline in &mission.effect_state.spline_objects {
+        if !(0..=MAX_SPLINE_COLLISION_LOD).contains(&spline.collision_lod) {
+            let context = format!("SplineObj {}", spline.header.script_name);
+
+            return Err(WorldError::context(
+                WorldErrorKind::InvalidScene,
+                &context,
+                format!(
+                    "Collision LOD {} must be between 0 and {MAX_SPLINE_COLLISION_LOD}",
+                    spline.collision_lod
+                ),
+            ));
+        }
+    }
+
+    Ok(())
+}
+
+/// Resolves the authored collision-LOD spline segment model and appends it.
+fn append_spline_segment(
+    tables: &mut ModelTables,
+    catalog: &MtpCatalog,
+    store: &ResourceStore,
+    spec: &crate::static_objects::SplineSegmentSpec,
+    origin_engine: EnginePosition,
+) -> Result<(), WorldError> {
+    let collision_name = spline_collision_lod_model_name(&spec.model_name, spec.collision_lod)?;
+    let source_index = tables.resolve_model_index(&spec.model_name, catalog, store)?;
+    let collision_index = tables.resolve_model_index(&collision_name, catalog, store)?;
+    let source = tables.load.models[source_index].clone();
+    let collision = tables.load.models[collision_index].clone();
+    let deformed = crate::static_objects::DeformedMesh::from_spline_mesh(
+        &source,
+        &collision,
+        spec,
+        origin_engine,
+    );
+
+    append_generated(tables, deformed, &spec.model_name);
+
+    Ok(())
+}
+
+/// Resolves the segment model stem selected by an authored collision LOD index.
+fn spline_collision_lod_model_name(model_name: &str, lod: i32) -> Result<String, WorldError> {
+    if !(0..=MAX_SPLINE_COLLISION_LOD).contains(&lod) {
+        return Err(WorldError::context(
+            WorldErrorKind::InvalidScene,
+            model_name,
+            format!(
+                "SplineObj Collision LOD {lod} must be between 0 and {MAX_SPLINE_COLLISION_LOD}"
+            ),
+        ));
+    }
+
+    let mut current = model_name.to_owned();
+
+    for _ in 0..lod {
+        current = next_model_lod_name(&current).ok_or_else(|| {
+            WorldError::context(
+                WorldErrorKind::InvalidScene,
+                model_name,
+                format!("SplineObj Collision LOD {lod} exceeds model LOD chain"),
+            )
+        })?;
+    }
+
+    Ok(current)
+}
+
+/// Increments the final model-stem character to select the next LOD mesh.
+fn next_model_lod_name(model_name: &str) -> Option<String> {
+    let mut bytes = model_name.as_bytes().to_vec();
+    let last = bytes.last_mut()?;
+
+    if !last.is_ascii_digit() || *last >= b'9' {
+        return None;
+    }
+
+    *last += 1;
+
+    String::from_utf8(bytes).ok()
 }
 
 /// Resolves one source model, deforms it and appends the generated placement.
@@ -465,4 +554,35 @@ fn append_generated(
     tables.load.models.push(deformed.mesh);
     tables.load.skins.push(None);
     tables.load.placements.push(placement);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::spline_collision_lod_model_name;
+
+    #[test]
+    fn spline_collision_lod_selects_incremented_model_stem() {
+        assert_eq!(
+            spline_collision_lod_model_name("320_02_1", 0).expect("base LOD"),
+            "320_02_1"
+        );
+        assert_eq!(
+            spline_collision_lod_model_name("320_02_1", 2).expect("second LOD"),
+            "320_02_3"
+        );
+    }
+
+    #[test]
+    fn malformed_spline_collision_lod_fails_closed() {
+        let negative =
+            spline_collision_lod_model_name("320_02_1", -1).expect_err("negative LOD must fail");
+        let high =
+            spline_collision_lod_model_name("320_02_1", 5).expect_err("out-of-range LOD must fail");
+        let exhausted =
+            spline_collision_lod_model_name("model", 1).expect_err("missing LOD suffix must fail");
+
+        assert!(negative.reason().contains("Collision LOD"));
+        assert!(high.reason().contains("Collision LOD"));
+        assert!(exhausted.reason().contains("LOD chain"));
+    }
 }

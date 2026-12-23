@@ -344,7 +344,12 @@ pub(crate) fn collect_spline_segments(mission: &MissionData) -> Vec<SplineSegmen
                 continue;
             }
 
-            segments.push(spline_segment(previous, current, &model_name));
+            segments.push(spline_segment(
+                spline.collision_lod,
+                previous,
+                current,
+                &model_name,
+            ));
         }
     }
 
@@ -353,6 +358,7 @@ pub(crate) fn collect_spline_segments(mission: &MissionData) -> Vec<SplineSegmen
 
 /// Builds one spline segment specification from adjacent waypoints.
 fn spline_segment(
+    collision_lod: i32,
     previous: &igix_mission::SplineObjWaypointRecord,
     current: &igix_mission::SplineObjWaypointRecord,
     model_name: &str,
@@ -360,6 +366,7 @@ fn spline_segment(
     SplineSegmentSpec {
         raw_task_index: current.header.raw_task_index,
         model_name: model_name.to_owned(),
+        collision_lod,
         start: raw_position(previous.position),
         end: raw_position(current.position),
         start_orientation: previous.orientation,

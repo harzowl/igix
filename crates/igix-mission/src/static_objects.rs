@@ -364,10 +364,9 @@ pub struct SplineObjRecord {
 
     /// Collision LOD selector stored by the spline owner task for `SplineObjRecord`.
     ///
-    /// Pending #295: recovered `SplineObjWaypointParameterHandler` forwards
-    /// task `+0x20` as the `modelIndex` argument of
-    /// `InitializeSplineObjSegment`; IGIX segment deformation does not select
-    /// collision model LOD parts yet.
+    /// Recovered `SplineObjWaypointParameterHandler` forwards task `+0x20` as
+    /// the `modelIndex` argument of `InitializeSplineObjSegment`; world spline
+    /// deformation resolves that LOD model's collision parts onto the segment.
     #[task(field = "Collision LOD")]
     pub collision_lod: i32,
 
