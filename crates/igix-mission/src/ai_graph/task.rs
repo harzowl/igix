@@ -17,13 +17,11 @@ impl AiGraphTaskRecord {
         let mut reader = FieldReader::new(&raw.script, raw.pc, "AIGraph", &raw.arguments[3..]);
         let position = reader.position("Graph position")?;
 
-        reader.skip_typed("Update", crate::FieldType::BoolByte.width())?;
-
-        let _ = reader.int("Graph data flag")?;
+        let update = reader.bool("Update")?;
+        let graph_data_flag = reader.int("Graph data flag")?;
         let declared_max_nodes = reader.int("Graph data max nodes")?;
-        let _ = reader.int("Graph data reserved")?;
-
-        let params = AiGraphRouteParams {
+        let graph_data_reserved = reader.int("Graph data reserved")?;
+        let mut params = AiGraphRouteParams {
             cover_mid_offset: f64::from(reader.float("Node cover midoffset")?),
             cover_top_offset: f64::from(reader.float("Node cover topoffset")?),
             max_height_difference: f64::from(
@@ -35,10 +33,15 @@ impl AiGraphTaskRecord {
             precise_step: f64::from(reader.float("Precise link method step value")?),
         };
 
+        params.normalize_script_write_scale();
+
         Ok(Self {
             header,
             position,
+            update,
+            graph_data_flag,
             declared_max_nodes,
+            graph_data_reserved,
             params,
         })
     }

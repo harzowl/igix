@@ -211,7 +211,10 @@ fn new_style_graph(criteria: &str) -> AiGraphRecord {
                 y: 0.0,
                 z: 0.0,
             },
+            update: false,
+            graph_data_flag: 1,
             declared_max_nodes: CAPACITY as i32,
+            graph_data_reserved: 0,
             params: AiGraphRouteParams {
                 cover_mid_offset: 1.0,
                 cover_top_offset: 2.0,
@@ -302,4 +305,28 @@ fn parses_legacy_graph_and_rejects_malformed_files() {
         .build()
         .expect_err("unknown criteria");
     assert_eq!(error.kind(), MissionErrorKind::MalformedGraphFile);
+}
+
+#[test]
+fn normalizes_large_cover_offsets_and_rejects_bad_route_metadata() {
+    let mut params = AiGraphRouteParams {
+        cover_mid_offset: 4096.0,
+        cover_top_offset: 2048.0,
+        max_height_difference: 3.0,
+        link_width: 0.3,
+        link_ground_distance: 1.0,
+        precise_links: true,
+        precise_step: 0.05,
+    };
+    params.normalize_script_write_scale();
+    assert_eq!(params.cover_mid_offset, 1.0);
+    assert_eq!(params.cover_top_offset, 0.5);
+
+    let mut graph = new_style_graph("");
+    graph.task.params.max_height_difference = -1.0;
+
+    let error = validate_graph_capacity("graph.dat", &graph.task, &graph.file)
+        .expect_err("negative route parameter");
+    assert_eq!(error.kind(), MissionErrorKind::MalformedGraphFile);
+    assert!(error.reason().contains("route parameters"));
 }

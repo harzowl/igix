@@ -121,8 +121,17 @@ pub struct AiGraphTaskRecord {
     /// Authored raw graph position.
     pub position: ObjectPosition,
 
+    /// Authored `Update` push-button state.
+    pub update: bool,
+
+    /// Authored graph-data leading flag preserved for completeness.
+    pub graph_data_flag: i32,
+
     /// Maximum node count declared in the graph data field.
     pub declared_max_nodes: i32,
+
+    /// Authored graph-data trailing reserved integer.
+    pub graph_data_reserved: i32,
 
     /// Route-authoring parameters.
     pub params: AiGraphRouteParams,
@@ -313,7 +322,7 @@ impl AiGraphRecord {
     }
 }
 
-/// Validates that a graph file capacity matches the task's declared max nodes.
+/// Validates graph capacity, nodes, links and authored route parameters.
 pub(crate) fn validate_graph_capacity(
     input: &str,
     task: &AiGraphTaskRecord,
@@ -330,7 +339,93 @@ pub(crate) fn validate_graph_capacity(
         ));
     }
 
+    if file.capacity <= 0 || file.nodes.len() > usize::try_from(file.capacity).unwrap_or(0) {
+        return Err(MissionError::without_offset(
+            crate::MissionErrorKind::MalformedGraphFile,
+            input,
+            "graph node count exceeds declared capacity",
+        ));
+    }
+
+    validate_graph_entries(input, file)?;
+    validate_route_params(input, &task.params)?;
+
     Ok(())
+}
+
+/// Validates node ids and link endpoints against the declared graph capacity.
+fn validate_graph_entries(input: &str, file: &AiGraphFileRecord) -> Result<(), MissionError> {
+    for node in &file.nodes {
+        if node.id < 0 || node.id >= file.capacity {
+            return Err(MissionError::without_offset(
+                crate::MissionErrorKind::MalformedGraphFile,
+                input,
+                format!(
+                    "graph node id {} is outside capacity {}",
+                    node.id, file.capacity
+                ),
+            ));
+        }
+    }
+
+    for link in &file.links {
+        if link.from < 0 || link.from >= file.capacity || link.to < 0 || link.to >= file.capacity {
+            return Err(MissionError::without_offset(
+                crate::MissionErrorKind::MalformedGraphFile,
+                input,
+                format!(
+                    "graph link {}..{} is outside capacity {}",
+                    link.from, link.to, file.capacity
+                ),
+            ));
+        }
+    }
+
+    Ok(())
+}
+
+/// Validates authored route-authoring parameters for finite non-negative values.
+fn validate_route_params(input: &str, params: &AiGraphRouteParams) -> Result<(), MissionError> {
+    let values = [
+        params.cover_mid_offset,
+        params.cover_top_offset,
+        params.max_height_difference,
+        params.link_width,
+        params.link_ground_distance,
+        params.precise_step,
+    ];
+
+    if values
+        .iter()
+        .any(|value| !value.is_finite() || *value < 0.0)
+    {
+        return Err(MissionError::without_offset(
+            crate::MissionErrorKind::MalformedGraphFile,
+            input,
+            "graph route parameters must be finite and non-negative",
+        ));
+    }
+
+    if params.precise_links && params.precise_step <= 0.0 {
+        return Err(MissionError::without_offset(
+            crate::MissionErrorKind::MalformedGraphFile,
+            input,
+            "precise graph links require a positive step value",
+        ));
+    }
+
+    Ok(())
+}
+
+impl AiGraphRouteParams {
+    /// Applies the recovered script-write fixed-point scale to large cover offsets.
+    pub(crate) fn normalize_script_write_scale(&mut self) {
+        for value in [&mut self.cover_mid_offset, &mut self.cover_top_offset] {
+            if *value > 100.0 {
+                *value *= 0.000_244_140_625;
+            }
+        }
+    }
 }
 
 /// Loads every referenced `graphs/graph<task-id>.dat` file for one mission.
