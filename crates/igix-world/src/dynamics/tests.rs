@@ -339,6 +339,34 @@ fn clip_override_switches_character_events_when_clip_exists() {
     assert_eq!(updates[0].animation_events[0].trigger_id, 2020);
 }
 
+/// Builds one scripted clip-time override map for placement three.
+fn clip_time_overrides(clip_time: f32) -> HashMap<usize, CharacterOverride> {
+    HashMap::from([(
+        3,
+        CharacterOverride {
+            clip_id: Some(2),
+            clip_time: Some(clip_time),
+            apply_root_motion: true,
+            ..CharacterOverride::default()
+        },
+    )])
+}
+
+#[test]
+fn clip_time_override_samples_events_over_the_clip_interval() {
+    let dynamics = event_dynamics(HashMap::from([(2, event_clip(1010))]), 0.0);
+    let active = clip_time_overrides(0.55);
+    let updates = dynamics.sample_with_overrides(4.0, 4.1, position(0.0, 0.0, 0.0), &active);
+
+    assert_eq!(updates[0].animation_events.len(), 1);
+    assert_eq!(updates[0].animation_events[0].trigger_id, 1010);
+
+    let quiet = clip_time_overrides(0.1);
+    let updates = dynamics.sample_with_overrides(4.0, 4.1, position(0.0, 0.0, 0.0), &quiet);
+
+    assert!(updates[0].animation_events.is_empty());
+}
+
 #[test]
 fn character_override_applies_translation_and_forward_direction() {
     let dynamics = event_dynamics(HashMap::from([(2, event_clip(1010))]), 0.0);

@@ -135,7 +135,10 @@ fn assert_level1_hud(world: &WorldScene, hud: &str) {
         "{hud}"
     );
     assert!(
-        hud.contains("Camera: position (0.00, -0.47, 0.00) m | yaw "),
+        hud.contains(&format!(
+            "Camera: position (0.00, {:.2}, 0.00) m | yaw ",
+            igix::core::HUMAN_STANDING_TARGET_HEIGHT
+        )),
         "{hud}"
     );
     assert!(

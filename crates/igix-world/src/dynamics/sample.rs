@@ -280,14 +280,20 @@ impl SceneDynamics {
         let animation_events =
             set.and_then(|set| set.clip(clip_id))
                 .map_or_else(Vec::new, |clip| {
-                    collect_character_events(
-                        placement,
-                        character,
-                        clip,
-                        sample.previous,
-                        sample.time,
-                        transform,
-                    )
+                    let (previous, time) =
+                        match sample.character_override.and_then(|state| state.clip_time) {
+                            Some(clip_time) => {
+                                let frame_delta = (sample.time - sample.previous).max(0.0);
+
+                                (clip_time - frame_delta, clip_time)
+                            }
+                            None => (
+                                sample.previous + character.phase,
+                                sample.time + character.phase,
+                            ),
+                        };
+
+                    collect_character_events(placement, clip, previous, time, transform)
                 });
 
         DynamicPlacementUpdate::new(placement.placement_index, transform)
@@ -298,10 +304,9 @@ impl SceneDynamics {
     }
 }
 
-/// Collects clip events emitted between two interval endpoints for one character.
+/// Collects clip events emitted between two clip-local interval endpoints.
 fn collect_character_events(
     placement: &DynamicPlacement,
-    character: &CharacterBehavior,
     clip: &AnimationClip,
     previous: f32,
     time: f32,
@@ -311,8 +316,8 @@ fn collect_character_events(
         return Vec::new();
     }
 
-    let previous_local = clip.local_time(previous + character.phase);
-    let current_local = clip.local_time(time + character.phase);
+    let previous_local = clip.local_time(previous);
+    let current_local = clip.local_time(time);
     let mut events = Vec::new();
 
     if clip.cyclic && current_local < previous_local {

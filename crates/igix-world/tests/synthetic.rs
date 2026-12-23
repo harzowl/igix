@@ -125,9 +125,13 @@ fn assert_origin_and_spawn(scene: &WorldScene) {
         scene.geometry.spawn.render_position,
         RenderPosition {
             x: 0.0,
-            y: 1.618,
+            y: igix_core::HUMAN_STANDING_TARGET_HEIGHT as f32,
             z: 0.0,
         }
+    );
+    assert!(
+        (scene.geometry.spawn.feet_position().y + igix_core::HUMAN_BODY_ORIGIN_HEIGHT as f32).abs()
+            < 1.0e-6
     );
     assert!(approx(
         scene.geometry.spawn.camera_yaw,

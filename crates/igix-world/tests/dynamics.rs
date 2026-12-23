@@ -5,7 +5,10 @@ mod support;
 use igix_assets::DataRoot;
 use igix_core::{MissionPath, RenderPosition};
 use igix_gameplay::player::{CollisionWorld, PlayerInput, WorldVector};
-use igix_gameplay::{GameplaySession, SoundChannel, SoundPlaybackFlags, SoundPlaybackParameters};
+use igix_gameplay::{
+    GameplaySession, SoundChannel, SoundPlaybackFlags, SoundPlaybackParameters,
+    SoundPlaybackPlacement,
+};
 use igix_test_support::corpus_root;
 use igix_world::{
     DynamicPlacementUpdate, PlacementKind, SceneDirection, SceneDynamics, SceneRotation,
@@ -1379,6 +1382,7 @@ fn radar_engine_volume(
                 simple: false,
                 relative_to_microphone: false,
                 channel: SoundChannel::Effects,
+                placement: SoundPlaybackPlacement::OwnerTransformed { orientation: None },
             },
             &parameters,
         )
