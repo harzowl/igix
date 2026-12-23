@@ -105,6 +105,15 @@ impl SceneRotation {
         Self::from_raw_angles(igix_mission::OrientationAngles::yaw((-x).atan2(-z)))
     }
 
+    /// Returns a rotation about raw X from an upward pitch angle in radians.
+    pub(crate) fn pitch(pitch: f32) -> Self {
+        Self::from_raw_angles(igix_mission::OrientationAngles {
+            first: 0.0,
+            second: -pitch,
+            third: 0.0,
+        })
+    }
+
     /// Combines a world rotation with a local child rotation.
     #[must_use]
     pub fn combined(self, local: Self) -> Self {

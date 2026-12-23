@@ -223,11 +223,7 @@ impl DynamicPlacement {
         };
         let pitch_delta = target_pitch.clamp(turret.pitch_min, turret.pitch_max);
         let yaw_turn = SceneRotation::from_raw_angles(OrientationAngles::yaw(yaw_delta));
-        let pitch_turn = SceneRotation::from_raw_angles(OrientationAngles {
-            first: 0.0,
-            second: -pitch_delta,
-            third: 0.0,
-        });
+        let pitch_turn = SceneRotation::pitch(pitch_delta);
         let rotation = yaw_turn
             .combined(pitch_turn)
             .combined(self.initial.rotation);
@@ -237,7 +233,7 @@ impl DynamicPlacement {
 }
 
 /// Wraps one angle into the `-pi..=pi` interval.
-fn wrap_angle(angle: f32) -> f32 {
+pub(super) fn wrap_angle(angle: f32) -> f32 {
     let wrapped = angle.rem_euclid(std::f32::consts::TAU);
 
     if wrapped > std::f32::consts::PI {
