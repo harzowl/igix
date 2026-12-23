@@ -433,9 +433,10 @@ remain lossless in `raw_tasks` without typed fields; the effect callback
 families (`Fragment`, `FireBall`, `GunShotEffect`, `GunFlame`, `GunClip`,
 `GunMovingPart`, `GunCasing`, `BulletHole`, `Explosion`, `ExplosionSmoke`,
 `GlassShatter`, `FlashTask`, `GlowTask`) are emitted by effect code or use
-runtime configurations documented above; `AlarmSwitch` appears in classified
-mission data without a native implementation and is tracked by
-[#297](https://github.com/harzowl/igix/issues/297); UI task types
+runtime configurations documented above; corpus level6/8/9 data names ordinary
+`Switch` task instances `AlarmSwitch` rather than using a distinct task type,
+so the regular `Switch` expression, pulse, destructible and model-state
+consumers apply; UI task types
 (`ControlsMenu`, `InputBox`, `ListBox`, `ScrollListBox`, `MenuScreen`,
 `ToggleBox`) are part of menu QVM loading tracked by
 [#299](https://github.com/harzowl/igix/issues/299); auxiliary scripts
