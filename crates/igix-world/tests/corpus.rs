@@ -132,6 +132,16 @@ fn level1_world_consumes_loaded_lod_settings_and_chains() {
             .iter()
             .any(|placement| lod.has_multiple_levels(&placement.model_name))
     );
+
+    let character = lod.entry("000_01_1").expect("soldier LOD chain");
+
+    assert!(character.levels.len() > 1);
+    assert!(scene.geometry.placements.iter().any(|placement| {
+        placement.kind == PlacementKind::SplineSegment
+            && lod
+                .generated_mesh_levels(placement.raw_task_index)
+                .is_some_and(|levels| levels.len() > 1)
+    }));
 }
 
 #[test]

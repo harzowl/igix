@@ -30,7 +30,7 @@ pub(crate) static PROVISIONAL_MARKERS: &[ProvisionalMarker] = &[
     },
     ProvisionalMarker {
         capability: "world.model_lod",
-        note: "Mission LODSettings and global ModelLODSettings records load fail-closed into scaled detail categories and explicit model distances; static placements with loaded trailing-character model chains switch levels and apply cutoff distances by live camera depth, while skinned character and deformed spline higher-LOD chains remain deferred.",
+        note: "Mission LODSettings and global ModelLODSettings records load fail-closed into scaled detail categories and explicit model distances; static placements and generated deformed spline segments switch loaded trailing-character LOD chains by live camera depth with loaded cutoffs, and skinned characters spawn higher LOD meshes with per-level skeleton posing; per-level .olm lightmap page assignment remains deferred.",
     },
     ProvisionalMarker {
         capability: "world.static_dynamic_families",
