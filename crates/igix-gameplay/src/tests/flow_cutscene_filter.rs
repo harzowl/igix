@@ -26,6 +26,7 @@ fn fixture_effects(filter: &str) -> EditCameraEffects<'_> {
         color: [0.6, 1.0, 0.8],
         noise: 0.1,
         shake: 0.0,
+        time_of_day: -1.0,
     }
 }
 

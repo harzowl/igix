@@ -32,11 +32,13 @@ fn cutscene_calls(include_initial_run: bool, include_time_scale: bool) -> Vec<Re
     let mut fields = vec![
         ("Run", "VarString"),
         ("Reset", "VarString"),
+        ("Time delta (seconds)", "VarString"),
         ("Start time (seconds)", "Real32"),
     ];
     let mut values = vec![
         text("TRUE"),
         text("FALSE"),
+        text(""),
         crate::tests::fixtures::float(0.0),
     ];
 
@@ -54,9 +56,11 @@ fn cutscene_calls(include_initial_run: bool, include_time_scale: bool) -> Vec<Re
         ("Viewport height factor", "Real32"),
         ("Viewport height factor fade in time", "Real32"),
         ("Viewport height factor fade out time", "Real32"),
+        ("Time of day", "Real32"),
     ]);
     values.extend([
         crate::tests::fixtures::float(0.7),
+        crate::tests::fixtures::float(0.0),
         crate::tests::fixtures::float(0.0),
         crate::tests::fixtures::float(0.0),
     ]);

@@ -87,6 +87,9 @@ pub(crate) struct EditCameraEffects<'a> {
 
     /// Authored camera-shake strength.
     pub(crate) shake: f32,
+
+    /// Authored camera time of day in hours, or negative to use the cutscene default.
+    pub(crate) time_of_day: f32,
 }
 
 /// Builds one complete `EditCamera` task call with all declared fields.
@@ -114,7 +117,7 @@ fn edit_camera_call_with_link(
         int(-1),
         symbol("TRUE"),
         symbol(if smooth_to_next { "TRUE" } else { "FALSE" }),
-        float(-1.0),
+        float(effects.time_of_day),
         text(effects.filter),
         float(effects.noise),
         float(effects.color[0]),
@@ -163,12 +166,14 @@ pub(crate) fn cutscene_declaration() -> RecordedCall {
         &[
             ("Run", "VarString"),
             ("Reset", "VarString"),
+            ("Time delta (seconds)", "VarString"),
             ("Start time (seconds)", "Real32"),
             ("Initial run", "bool8"),
             ("Time scale", "Real32"),
             ("Viewport height factor", "Real32"),
             ("Viewport height factor fade in time", "Real32"),
             ("Viewport height factor fade out time", "Real32"),
+            ("Time of day", "Real32"),
         ],
     )
 }
@@ -183,12 +188,14 @@ pub(crate) fn cutscene_call(
     let mut fields = vec![
         text(run),
         text(""),
+        text(""),
         float(timing[0]),
         symbol("FALSE"),
         float(timing[1]),
         float(timing[2]),
         float(timing[3]),
         float(timing[4]),
+        float(0.0),
     ];
 
     for _ in 0..children {

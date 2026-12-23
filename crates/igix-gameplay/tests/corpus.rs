@@ -170,7 +170,12 @@ fn level1_gameplay_session_builds_and_steps() {
     assert_eq!(gameplay.tick(), 2);
     assert_eq!(result.flow.tick, 2);
     assert!(gameplay.cutscene_active());
-    assert!(gameplay.cutscene_camera_pose().is_some());
+
+    let pose = gameplay
+        .cutscene_camera_pose()
+        .expect("active retail cutscene pose");
+    assert!(pose.time_of_day.is_finite());
+    assert!((0.0..=24.0).contains(&pose.time_of_day));
     assert_eq!(gameplay.ai_mission_script_count(), 37);
     assert_eq!(gameplay.ai_common_script_count(), 11);
     assert_eq!(gameplay.ai_script_count(), 29);
@@ -361,4 +366,36 @@ fn retail_missions_update_object_task_state() {
 
     runtime.step().expect("level11 step");
     assert!(script_flag(&runtime, "Generator_100.isOn"));
+}
+
+/// Reads projected `Real32` field values for one task type and field name.
+fn projected_float_fields(
+    data: &igix_mission::MissionData,
+    task_type: &str,
+    field_name: &str,
+) -> Vec<f32> {
+    MissionGameplayData::project(data)
+        .expect("project gameplay")
+        .tasks
+        .into_iter()
+        .filter(|task| task.type_name == task_type)
+        .filter_map(|task| task.field(field_name).map(|field| field.value.clone()))
+        .filter_map(|value| match value {
+            GameplayFieldValue::Float { value } => Some(value),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn level1_cutscene_loads_time_of_day_defaults_and_negative_camera_overrides() {
+    let data = support::corpus_mission("location0/level1");
+    let defaults = projected_float_fields(&data, "CutScene", "Time of day");
+    let cameras = projected_float_fields(&data, "EditCamera", "Time of day (-1 means use default)");
+
+    assert!(!defaults.is_empty());
+    assert!(defaults.iter().all(|value| *value == 0.0));
+    assert!(!cameras.is_empty());
+    assert!(cameras.iter().all(|value| *value == -1.0));
 }

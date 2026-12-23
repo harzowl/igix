@@ -31,6 +31,7 @@ fn edit_camera_task(
             color: [0.0; 3],
             noise: 0.5,
             shake: 0.0,
+            time_of_day: -1.0,
         },
     )
 }
@@ -237,6 +238,7 @@ fn edit_camera_presentation_task(
             color,
             noise,
             shake,
+            time_of_day: -1.0,
         },
     )
 }
@@ -287,8 +289,8 @@ fn cutscene_exposes_viewport_fade_filter_strength_color_and_shake() {
     assert!((pose.filter_color.red - 0.25).abs() < 1.0e-6);
     assert!((pose.filter_color.green - 0.5).abs() < 1.0e-6);
     assert!((pose.filter_color.blue - 0.75).abs() < 1.0e-6);
-    assert!((pose.noise - 0.65).abs() < 1.0e-6);
-    assert!((pose.camera_shake - 0.02).abs() < 1.0e-6);
+    assert!((pose.effects.noise - 0.65).abs() < 1.0e-6);
+    assert!((pose.effects.camera_shake - 0.02).abs() < 1.0e-6);
     assert!((pose.playback_seconds - 0.5).abs() < 1.0e-6);
 
     runtime.advance(1.5).expect("mid cutscene tick");
@@ -514,6 +516,7 @@ fn linked_cutscene_runtime() -> MissionFlowRuntime {
                 color: [0.0; 3],
                 noise: 0.5,
                 shake: 0.0,
+                time_of_day: -1.0,
             },
         ),
         cutscene_task(2, "!CutScene_2.isFinished", 0.0, 1.0),
@@ -564,4 +567,150 @@ fn cutscene_linked_camera_follows_task_rotation_about_initial_pose() {
     assert!((rotated.forward.x - expected_forward.x).abs() < 1.0e-5);
     assert!((rotated.forward.y - expected_forward.y).abs() < 1.0e-5);
     assert!((rotated.forward.z - expected_forward.z).abs() < 1.0e-5);
+}
+
+/// Declares the full CutScene schema including expression blocks and time of day.
+fn full_cutscene_declaration() -> RecordedCall {
+    flow_declaration(
+        "CutScene",
+        &[
+            ("Position", "ObjectPos"),
+            ("Orientation", "Real32x9"),
+            ("Run", "VarString"),
+            ("Reset", "VarString"),
+            ("Time delta (seconds)", "VarString"),
+            ("Start time (seconds)", "Real32"),
+            ("Initial run", "bool8"),
+            ("Time scale", "Real32"),
+            ("Viewport height factor", "Real32"),
+            ("Viewport height factor fade in time", "Real32"),
+            ("Viewport height factor fade out time", "Real32"),
+            ("Time of day", "Real32"),
+            ("Start expression", "VarString"),
+            ("Stop expression", "VarString"),
+        ],
+    )
+}
+
+/// Builds one full CutScene task with explicit time-delta expression and time of day.
+fn full_cutscene_task(
+    task_id: i32,
+    time_delta: &str,
+    time_of_day: f32,
+    children: usize,
+) -> RecordedCall {
+    let mut values = vec![
+        float(0.0),
+        float(0.0),
+        float(0.0),
+        float(0.0),
+        float(0.0),
+        float(0.0),
+        text("!CutScene_2.isFinished"),
+        text("FALSE"),
+        text(time_delta),
+        float(0.0),
+        symbol("TRUE"),
+        float(1.0),
+        float(0.7),
+        float(0.0),
+        float(0.0),
+        float(time_of_day),
+        text(""),
+        text(""),
+    ];
+
+    for _ in 0..children {
+        values.push(FixtureArg::Nested { calls: Vec::new() });
+    }
+
+    flow_task_record(task_id, "CutScene", &format!("CutScene_{task_id}"), &values)
+}
+
+#[test]
+fn cutscene_time_delta_expression_drives_playback_and_fails_closed() {
+    let calls = vec![
+        recorded("DefineMission", &manifest_args()),
+        edit_camera_declaration(),
+        full_cutscene_declaration(),
+        edit_camera_task(1, [0.0, 0.0, 0.0], 4.0, true),
+        full_cutscene_task(2, "external.delta", 12.0, 1),
+    ];
+    let mut runtime = runtime_from_calls(&calls);
+
+    runtime.set_symbol("external.delta", Scalar::Float { value: 0.25 });
+    runtime
+        .advance(0.1)
+        .expect("expanded time-delta cutscene tick");
+
+    let pose = runtime
+        .cutscene_camera_pose()
+        .expect("active time-delta cutscene pose");
+
+    assert!((pose.playback_seconds - 0.25).abs() < 1.0e-6);
+
+    runtime.set_symbol(
+        "external.delta",
+        Scalar::Text {
+            value: "not numeric".to_owned(),
+        },
+    );
+
+    let error = runtime
+        .advance(0.1)
+        .expect_err("non-numeric time delta must fail closed");
+
+    assert!(error.reason().contains("Time delta"), "{}", error.reason());
+}
+
+/// Builds an EditCamera with the default filter and explicit time of day.
+fn edit_camera_time_of_day(task_id: i32, time_of_day: f32, smooth: bool) -> RecordedCall {
+    edit_camera_call(
+        task_id,
+        [0.0, 0.0, 0.0],
+        2.0,
+        smooth,
+        EditCameraEffects {
+            filter: "CAMERAFILTER_TYPE_NONE",
+            color: [0.0; 3],
+            noise: 0.0,
+            shake: 0.0,
+            time_of_day,
+        },
+    )
+}
+
+#[test]
+fn cutscene_interpolates_camera_time_of_day_with_cutscene_default() {
+    let calls = vec![
+        recorded("DefineMission", &manifest_args()),
+        edit_camera_declaration(),
+        full_cutscene_declaration(),
+        edit_camera_time_of_day(10, -1.0, true),
+        edit_camera_time_of_day(11, 18.0, false),
+        full_cutscene_task(2, "", 12.0, 2),
+    ];
+    let mut runtime = runtime_from_calls(&calls);
+
+    runtime.advance(0.0).expect("initial time-of-day sample");
+    assert!(
+        (runtime
+            .cutscene_camera_pose()
+            .expect("initial cutscene camera pose")
+            .time_of_day
+            - 12.0)
+            .abs()
+            < 1.0e-6
+    );
+
+    runtime.advance(2.0).expect("second time-of-day sample");
+    assert!(
+        (runtime
+            .cutscene_camera_pose()
+            .expect("second cutscene camera pose")
+            .time_of_day
+            - 18.0)
+            .abs()
+            < 1.0e-6
+    );
 }
