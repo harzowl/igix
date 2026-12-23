@@ -8,6 +8,8 @@ impl AiAgent {
     pub fn set_patrol_path(&mut self, steps: Vec<NavigationPatrolStep>) {
         self.patrol.patrol_path = steps;
         self.patrol.patrol_path_index = 0;
+        self.patrol.patrol_wait_ticks = 0;
+        self.patrol.patrol_crouched = false;
     }
 
     /// Returns the current patrol path step when one is active.
@@ -25,11 +27,15 @@ impl AiAgent {
             self.patrol.patrol_path_index =
                 (self.patrol.patrol_path_index + 1) % self.patrol.patrol_path.len();
         }
+
+        self.patrol.patrol_wait_ticks = 0;
     }
 
     /// Clears the active authored patrol path.
     pub fn clear_patrol_path(&mut self) {
         self.patrol.patrol_path.clear();
         self.patrol.patrol_path_index = 0;
+        self.patrol.patrol_wait_ticks = 0;
+        self.patrol.patrol_crouched = false;
     }
 }

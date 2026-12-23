@@ -385,19 +385,129 @@ fn plan_evasive_cover(agent: &mut AiAgent, navigation: &NavigationGraph, _action
     agent.set_route(route.nodes, route.destination, true);
 }
 
-/// Plans the current authored patrol step into a concrete graph route.
+/// Plans the current authored patrol command sequence into patrol state.
 fn plan_patrol_route(agent: &mut AiAgent, navigation: &NavigationGraph) {
+    let step_count = agent.patrol.patrol_path.len();
+
+    if step_count == 0 {
+        return;
+    }
+
+    for _ in 0..step_count {
+        if plan_patrol_step(agent, navigation) {
+            return;
+        }
+
+        if agent.state != AiAgentState::Patrol || agent.current_patrol_step().is_none() {
+            return;
+        }
+    }
+}
+
+/// Applies one decoded patrol command and reports whether to stop this tick.
+fn plan_patrol_step(agent: &mut AiAgent, navigation: &NavigationGraph) -> bool {
     let Some(step) = agent.current_patrol_step() else {
-        return;
-    };
-    let Some(route) = ResolvedRoute::resolve(agent, navigation, step.node_id) else {
-        agent.clear_route();
-        agent.clear_patrol_path();
-
-        return;
+        return true;
     };
 
-    agent.set_route(route.nodes, route.destination, step.run);
+    match step.command {
+        crate::systems::NavigationPatrolCommand::Move { node_id, run } => {
+            plan_patrol_move(agent, navigation, node_id, run)
+        }
+        crate::systems::NavigationPatrolCommand::Animation { clip_id } => {
+            apply_ai_animation(agent, clip_id);
+            agent.advance_patrol_step();
+
+            false
+        }
+        crate::systems::NavigationPatrolCommand::Delay { ticks } => plan_patrol_delay(agent, ticks),
+        crate::systems::NavigationPatrolCommand::Crouch => {
+            agent.patrol.patrol_crouched = true;
+            agent.advance_patrol_step();
+
+            false
+        }
+        crate::systems::NavigationPatrolCommand::LookAtNode { node_id } => {
+            if let Some(position) = navigation.node_position(agent.core.graph_id, node_id) {
+                agent.face_point(position);
+            }
+
+            agent.advance_patrol_step();
+
+            false
+        }
+        crate::systems::NavigationPatrolCommand::End => {
+            agent.advance_patrol_step();
+
+            false
+        }
+        crate::systems::NavigationPatrolCommand::Quit => {
+            terminate_patrol(agent);
+
+            true
+        }
+        crate::systems::NavigationPatrolCommand::SetSpeed { .. } => {
+            agent.advance_patrol_step();
+
+            false
+        }
+    }
+}
+
+/// Resolves and installs one authored walk/run patrol route.
+fn plan_patrol_move(
+    agent: &mut AiAgent,
+    navigation: &NavigationGraph,
+    node_id: i32,
+    run: bool,
+) -> bool {
+    agent.patrol.patrol_crouched = false;
+
+    let Some(route) = ResolvedRoute::resolve(agent, navigation, node_id) else {
+        terminate_patrol(agent);
+
+        return true;
+    };
+
+    agent.set_route(route.nodes, route.destination, run);
+
+    true
+}
+
+/// Advances one authored patrol delay command.
+fn plan_patrol_delay(agent: &mut AiAgent, ticks: i32) -> bool {
+    if agent.patrol.patrol_wait_ticks > 0 {
+        agent.patrol.patrol_wait_ticks -= 1;
+
+        if agent.patrol.patrol_wait_ticks > 0 {
+            return true;
+        }
+
+        agent.advance_patrol_step();
+
+        return false;
+    }
+
+    if ticks > 0 {
+        agent.patrol.patrol_wait_ticks = ticks;
+
+        return true;
+    }
+
+    agent.advance_patrol_step();
+
+    false
+}
+
+/// Stops the active patrol path and returns the agent to idle state.
+fn terminate_patrol(agent: &mut AiAgent) {
+    agent.clear_route();
+    agent.clear_patrol_path();
+    agent.core.destination = None;
+
+    if agent.state == AiAgentState::Patrol {
+        agent.state = AiAgentState::Idle;
+    }
 }
 
 /// Advances or clears a route cursor after one movement step.

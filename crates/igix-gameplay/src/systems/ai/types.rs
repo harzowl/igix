@@ -20,6 +20,14 @@ pub struct AiAgentPatrol {
     /// Cursor of the current patrol step in `patrol_path`.
     #[builder(skip = 0)]
     pub patrol_path_index: usize,
+
+    /// Remaining authored delay ticks on the current patrol step.
+    #[builder(skip = 0)]
+    pub patrol_wait_ticks: i32,
+
+    /// Whether an authored crouch command selected crouched patrol state.
+    #[builder(skip = false)]
+    pub patrol_crouched: bool,
 }
 
 impl Default for AiAgentPatrol {

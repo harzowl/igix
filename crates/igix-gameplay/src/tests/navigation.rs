@@ -26,15 +26,19 @@ fn mission_calls() -> Vec<igix_qvm::RecordedCall> {
         task_call(101, "PatrolPathCommand", &[int(2), int(1)]),
         task_call(102, "PatrolPathCommand", &[int(3), int(2)]),
         task_call(103, "PatrolPathCommand", &[int(0), int(240)]),
-        task_call(
-            2417,
-            "PatrolPath",
-            &[
-                FixtureArg::Nested { calls: Vec::new() },
-                FixtureArg::Nested { calls: Vec::new() },
-                FixtureArg::Nested { calls: Vec::new() },
-            ],
-        ),
+        task_call(104, "PatrolPathCommand", &[int(1), int(5)]),
+        task_call(105, "PatrolPathCommand", &[int(4), int(0)]),
+        task_call(106, "PatrolPathCommand", &[int(5), int(2)]),
+        task_call(107, "PatrolPathCommand", &[int(6), int(0)]),
+        task_call(108, "PatrolPathCommand", &[int(7), int(0)]),
+        task_call(109, "PatrolPathCommand", &[int(8), int(3)]),
+        {
+            let slots: Vec<FixtureArg> = (0..9)
+                .map(|_| FixtureArg::Nested { calls: Vec::new() })
+                .collect();
+
+            task_call(2417, "PatrolPath", &slots)
+        },
     ]
 }
 
@@ -170,14 +174,35 @@ fn navigation_graph_converts_raw_nodes_to_local_metres_and_routes() {
     assert!(navigation.route_to_node(7, WorldVector::ZERO, 3).is_none());
     assert!(navigation.nearest_node(99, first, false).is_none());
     assert!(navigation.node_position(7, 99).is_none());
+}
+
+#[test]
+fn navigation_graph_decodes_all_patrol_command_families() {
+    let mission = mission_with_graph();
+    let navigation = NavigationGraph::from_mission(&mission);
 
     let patrol = navigation.patrol_path(2417).expect("patrol path");
 
-    assert_eq!(patrol.len(), 2);
-    assert_eq!(patrol[0].node_id, 1);
-    assert!(!patrol[0].run);
-    assert_eq!(patrol[1].node_id, 2);
-    assert!(patrol[1].run);
+    assert_eq!(
+        patrol.iter().map(|step| step.command).collect::<Vec<_>>(),
+        vec![
+            crate::systems::NavigationPatrolCommand::Move {
+                node_id: 1,
+                run: false,
+            },
+            crate::systems::NavigationPatrolCommand::Move {
+                node_id: 2,
+                run: true,
+            },
+            crate::systems::NavigationPatrolCommand::Animation { clip_id: 240 },
+            crate::systems::NavigationPatrolCommand::Delay { ticks: 5 },
+            crate::systems::NavigationPatrolCommand::Crouch,
+            crate::systems::NavigationPatrolCommand::LookAtNode { node_id: 2 },
+            crate::systems::NavigationPatrolCommand::End,
+            crate::systems::NavigationPatrolCommand::Quit,
+            crate::systems::NavigationPatrolCommand::SetSpeed { parameter: 3 },
+        ]
+    );
     assert_eq!(navigation.patrol_start_clip(2417), Some(240));
     assert_eq!(navigation.patrol_start_clip(101), None);
 }

@@ -90,6 +90,8 @@ impl AiAgent {
         self.core.move_run = false;
         self.patrol.patrol_path.clear();
         self.patrol.patrol_path_index = 0;
+        self.patrol.patrol_wait_ticks = 0;
+        self.patrol.patrol_crouched = false;
         self.combat.reset_transient();
         self.core.health = self.vitals.max_health;
         self.script.script_invulnerability = 0;

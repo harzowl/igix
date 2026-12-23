@@ -3,14 +3,17 @@
 use crate::player::WorldVector;
 use crate::systems::{
     AiAction, AiActionTarget, AiAgent, AiAgentState, AiCombatConfig, AiPerception,
-    AiScriptSettings, NavigationGraph,
+    AiScriptSettings, NavigationGraph, NavigationPatrolCommand, NavigationPatrolStep,
 };
 use crate::tests::fixtures::{manifest_args, recorded};
 use crate::tests::navigation::mission_with_graph;
 
 use super::super::ai_tasks::{AiTaskKind, AiTaskTarget, AiTaskTargets};
 use super::ordering::apply_patrol_action;
-use super::{apply_ai_actions, apply_fire_order, apply_script_settings, apply_task_activation};
+use super::{
+    apply_ai_actions, apply_fire_order, apply_script_settings, apply_task_activation,
+    plan_patrol_route,
+};
 
 /// Creates one baseline test AI agent.
 fn test_agent() -> AiAgent {
@@ -315,5 +318,73 @@ fn patrol_action_applies_loaded_start_animation_clip() {
 
     assert_eq!(agent.core.animation.clip_id, 240);
     assert_eq!(agent.state, AiAgentState::Patrol);
-    assert_eq!(agent.patrol.patrol_path.len(), 2);
+    assert_eq!(agent.patrol.patrol_path.len(), 9);
+}
+
+#[test]
+fn patrol_commands_apply_animation_crouch_delay_look_and_move() {
+    let navigation = graph_navigation();
+    let mut agent = test_agent_with_graph(7);
+    let steps = vec![
+        NavigationPatrolStep {
+            command: NavigationPatrolCommand::Animation { clip_id: 12 },
+        },
+        NavigationPatrolStep {
+            command: NavigationPatrolCommand::Crouch,
+        },
+        NavigationPatrolStep {
+            command: NavigationPatrolCommand::Delay { ticks: 2 },
+        },
+        NavigationPatrolStep {
+            command: NavigationPatrolCommand::End,
+        },
+        NavigationPatrolStep {
+            command: NavigationPatrolCommand::SetSpeed { parameter: 4 },
+        },
+        NavigationPatrolStep {
+            command: NavigationPatrolCommand::LookAtNode { node_id: 2 },
+        },
+        NavigationPatrolStep {
+            command: NavigationPatrolCommand::Move {
+                node_id: 2,
+                run: true,
+            },
+        },
+    ];
+
+    agent.state = AiAgentState::Patrol;
+    agent.set_patrol_path(steps);
+    plan_patrol_route(&mut agent, &navigation);
+
+    assert_eq!(agent.core.animation.clip_id, 12);
+    assert!(agent.patrol.patrol_crouched);
+    assert_eq!(agent.patrol.patrol_wait_ticks, 2);
+    assert!(agent.core.destination.is_none());
+
+    plan_patrol_route(&mut agent, &navigation);
+    assert_eq!(agent.patrol.patrol_wait_ticks, 1);
+
+    plan_patrol_route(&mut agent, &navigation);
+    assert_eq!(agent.patrol.patrol_wait_ticks, 0);
+    assert!(!agent.patrol.patrol_crouched);
+    assert_eq!(agent.core.destination, navigation.node_position(7, 2));
+    assert_eq!(agent.core.yaw_degrees, 90.0);
+}
+
+#[test]
+fn patrol_quit_command_clears_path_and_returns_to_idle() {
+    let navigation = graph_navigation();
+    let mut agent = test_agent_with_graph(7);
+
+    agent.state = AiAgentState::Patrol;
+    agent.patrol.patrol_crouched = true;
+    agent.set_patrol_path(vec![NavigationPatrolStep {
+        command: NavigationPatrolCommand::Quit,
+    }]);
+    plan_patrol_route(&mut agent, &navigation);
+
+    assert_eq!(agent.state, AiAgentState::Idle);
+    assert!(agent.patrol.patrol_path.is_empty());
+    assert!(!agent.patrol.patrol_crouched);
+    assert!(agent.core.destination.is_none());
 }

@@ -39,5 +39,7 @@ pub use effects::{
     EFFECT_SPRITES, EffectDescriptor, EffectRuntime, EffectSprite, ExplosionBurst, ExplosionConfig,
     ImpactBurst, ImpactDecal, ShotTracer, SmokeConfig, SmokeFadeMode, SpriteParticle,
 };
-pub use navigation::{NavigationGraph, NavigationPatrolStep, NavigationWaypoint};
+pub use navigation::{
+    NavigationGraph, NavigationPatrolCommand, NavigationPatrolStep, NavigationWaypoint,
+};
 pub use vehicles::{StationaryGunMount, TrainConsist, TurretMount, VehicleBody, VehicleKind};

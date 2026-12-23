@@ -11,14 +11,64 @@ use igix_mission::{
 use crate::coords::{MissionOriginExt, RawPositionExt};
 use crate::player::WorldVector;
 
-/// One authored patrol path step mapping to a graph node and movement mode.
+/// One decoded authored patrol command and its parameter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NavigationPatrolCommand {
+    /// Play one authored animation clip.
+    Animation {
+        /// Animation clip identifier.
+        clip_id: i32,
+    },
+
+    /// Wait for the authored 30 Hz tick count.
+    Delay {
+        /// Delay duration in 30 Hz ticks.
+        ticks: i32,
+    },
+
+    /// Move to one graph node using walk or run gait.
+    Move {
+        /// Target graph node identifier.
+        node_id: i32,
+
+        /// Whether the step uses run mode instead of walk mode.
+        run: bool,
+    },
+
+    /// Enter the authored crouched patrol state.
+    Crouch,
+
+    /// Face one graph node.
+    LookAtNode {
+        /// Target graph node identifier.
+        node_id: i32,
+    },
+
+    /// Patrol block boundary marker.
+    End,
+
+    /// Stop the patrol action.
+    Quit,
+
+    /// Select requested movement speed.
+    SetSpeed {
+        /// Authored speed parameter.
+        parameter: i32,
+    },
+}
+
+/// One authored patrol path step carrying a decoded command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NavigationPatrolStep {
-    /// Target graph node identifier.
-    pub node_id: i32,
+    /// Decoded patrol command and parameter.
+    pub command: NavigationPatrolCommand,
+}
 
-    /// Whether the step uses run mode instead of walk mode.
-    pub run: bool,
+impl NavigationPatrolStep {
+    /// Builds one step carrying a decoded command.
+    const fn new(command: NavigationPatrolCommand) -> Self {
+        Self { command }
+    }
 }
 
 /// One route waypoint with its dense node identifier and render-local position.
@@ -255,29 +305,45 @@ impl NavigationGraph {
     }
 }
 
-/// Authored patrol path command codes used by navigation routing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum PatrolCommand {
-    /// Plays one predefined character animation parameter.
-    Animation,
+/// Converts one authored patrol path command into a typed command step.
+fn patrol_step(command: &PatrolPathCommandRecord) -> Option<NavigationPatrolStep> {
+    let decoded = match command.command {
+        0 => NavigationPatrolCommand::Animation {
+            clip_id: command.parameter,
+        },
+        1 => NavigationPatrolCommand::Delay {
+            ticks: command.parameter.max(0),
+        },
+        2 => NavigationPatrolCommand::Move {
+            node_id: command.parameter,
+            run: false,
+        },
+        3 => NavigationPatrolCommand::Move {
+            node_id: command.parameter,
+            run: true,
+        },
+        4 => NavigationPatrolCommand::Crouch,
+        5 => NavigationPatrolCommand::LookAtNode {
+            node_id: command.parameter,
+        },
+        6 => NavigationPatrolCommand::End,
+        7 => NavigationPatrolCommand::Quit,
+        8 => NavigationPatrolCommand::SetSpeed {
+            parameter: command.parameter,
+        },
+        _ => return None,
+    };
 
-    /// Walks to the graph node parameter.
-    Walk,
-
-    /// Runs to the graph node parameter.
-    Run,
-}
-
-impl PatrolCommand {
-    /// Decodes one authored command code when recognized.
-    fn from_code(code: i32) -> Option<Self> {
-        match code {
-            0 => Some(Self::Animation),
-            2 => Some(Self::Walk),
-            3 => Some(Self::Run),
-            _ => None,
-        }
+    if matches!(
+        decoded,
+        NavigationPatrolCommand::Move { node_id, .. }
+            | NavigationPatrolCommand::LookAtNode { node_id }
+            if node_id < 0
+    ) {
+        return None;
     }
+
+    Some(NavigationPatrolStep::new(decoded))
 }
 
 /// Task-tree lookup of authored commands for one mission.
@@ -315,20 +381,6 @@ impl<'a> PatrolCommandIndex<'a> {
     }
 }
 
-/// Converts one authored patrol path command into a node step when applicable.
-fn patrol_step(command: &PatrolPathCommandRecord) -> Option<NavigationPatrolStep> {
-    let run = match PatrolCommand::from_code(command.command) {
-        Some(PatrolCommand::Walk) => false,
-        Some(PatrolCommand::Run) => true,
-        _ => return None,
-    };
-
-    (command.parameter >= 0).then_some(NavigationPatrolStep {
-        node_id: command.parameter,
-        run,
-    })
-}
-
 /// Builds authored patrol path node sequences keyed by PatrolPath task id.
 fn build_patrol_paths(mission: &MissionData) -> BTreeMap<i32, Vec<NavigationPatrolStep>> {
     let index = PatrolCommandIndex::new(mission);
@@ -360,10 +412,11 @@ fn build_patrol_start_clips(mission: &MissionData) -> BTreeMap<i32, i32> {
 
         let clip = index
             .children(path.header.raw_task_index)
-            .find(|command| {
-                PatrolCommand::from_code(command.command) == Some(PatrolCommand::Animation)
-            })
-            .map(|command| command.parameter);
+            .filter_map(patrol_step)
+            .find_map(|step| match step.command {
+                NavigationPatrolCommand::Animation { clip_id } => Some(clip_id),
+                _ => None,
+            });
 
         if let Some(clip) = clip {
             clips.insert(path.header.task_id, clip);
