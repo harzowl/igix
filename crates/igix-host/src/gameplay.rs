@@ -306,6 +306,8 @@ fn advance_gameplay_frame(
         let _ = gameplay
             .session
             .advance(delta_seconds, input, &[], &gameplay.collision);
+        sync_world_explosions(&mut gameplay.session, &mut gameplay.vehicles);
+
         let controls = vehicle_controls(&gameplay.session);
         gameplay.vehicles.sync_car_ai_gates(&gameplay.session);
         gameplay
@@ -325,6 +327,38 @@ fn advance_gameplay_frame(
         sync_vehicle_task_poses(&mut gameplay.session, &gameplay.vehicles);
         gameplay.refresh_status();
     });
+}
+
+/// Applies gameplay explosion events to world magic objects and emits destruction effects.
+pub(crate) fn sync_world_explosions(session: &mut GameplaySession, vehicles: &mut VehicleRuntime) {
+    let events = session.drain_explosion_events();
+
+    for event in events {
+        let center = RenderPosition {
+            x: event.position.x as f32,
+            y: event.position.y as f32,
+            z: event.position.z as f32,
+        };
+        let destroyed = vehicles.apply_explosion(
+            center,
+            event.radius as f32,
+            event.falloff as f32,
+            event.damage,
+        );
+
+        for state in destroyed {
+            let position = crate::session::world_vector(state.position);
+
+            session.apply_magic_object_destruction(
+                &state.sound_name,
+                position,
+                state.effect.horizontal_scale,
+                state.effect.vertical_scale,
+                state.effect.fragment_count,
+                state.effect.fireball_count,
+            );
+        }
+    }
 }
 
 /// Publishes same-frame vehicle root task poses into mission flow and cutscene links.

@@ -455,7 +455,7 @@ fn render_position(position: WorldVector) -> RenderPosition {
 }
 
 /// Converts one render-local position into a gameplay vector.
-fn world_vector(position: RenderPosition) -> WorldVector {
+pub(crate) fn world_vector(position: RenderPosition) -> WorldVector {
     WorldVector::new(
         f64::from(position.x),
         f64::from(position.y),

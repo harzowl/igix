@@ -467,3 +467,90 @@ fn level7_car_heli_and_planes_move_with_stage_collision() {
         assert_level7_vehicle_motion(&level.runtime, slot, index, starts[slot]);
     }
 }
+
+/// Asserts loaded magic destruction emitted one scaled explosion descriptor.
+fn assert_magic_destruction_effect(
+    level: &CollisionLevel,
+    target: &igix_world::ExplodeMagicObjectState,
+) {
+    assert!(level.session.effect_descriptors().iter().any(|descriptor| {
+        matches!(
+            descriptor,
+            igix_gameplay::systems::EffectDescriptor::Explosion {
+                horizontal_scale,
+                vertical_scale,
+                fireballs,
+                fireballs_left,
+                ..
+            } if (*horizontal_scale - target.effect.horizontal_scale).abs() < 1.0e-6
+                && (*vertical_scale - target.effect.vertical_scale).abs() < 1.0e-6
+                && *fireballs == target.effect.fireball_count.max(0) as u32
+                && *fireballs_left == *fireballs
+        )
+    }));
+}
+
+/// Asserts loaded destroyed model variants exist for one magic attachment.
+fn assert_magic_destruction_variant(
+    level: &CollisionLevel,
+    target: &igix_world::ExplodeMagicObjectState,
+) {
+    assert!(
+        level
+            .world
+            .presentation
+            .presentation_objects
+            .iter()
+            .any(|object| {
+                object.raw_task_index == target.raw_task_index
+                    && object.attachment_path == target.attachment_path
+                    && object.variants.iter().any(|variant| {
+                        variant
+                            .model_name
+                            .eq_ignore_ascii_case(&target.destroyed_model)
+                    })
+            })
+    );
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn level1_magic_explosion_event_destroys_model_emits_effect_and_sound() {
+    let mut level = collision_level("level1");
+    let target = level
+        .runtime
+        .explode_magic_object_states()
+        .into_iter()
+        .find(|state| {
+            state.destroyed_model == "300_02_1"
+                && state.sound_name == "explo_02_m"
+                && !state.attachment_path.is_empty()
+        })
+        .expect("level1 magic explode object");
+    let position = igix_gameplay::player::WorldVector::new(
+        f64::from(target.position.x),
+        f64::from(target.position.y),
+        f64::from(target.position.z),
+    );
+
+    level
+        .session
+        .record_explosion_event(position, 10.0, 0.0, target.threshold);
+    crate::gameplay::sync_world_explosions(&mut level.session, &mut level.runtime);
+
+    let destroyed = level
+        .runtime
+        .explode_magic_object_states()
+        .into_iter()
+        .find(|state| state.placement_index == target.placement_index)
+        .expect("destroyed magic object");
+
+    assert!(destroyed.destroyed);
+    assert!(crate::object_presentation::magic_object_model_active(
+        &destroyed,
+        &destroyed.destroyed_model
+    ));
+    assert_magic_destruction_effect(&level, &target);
+    assert_magic_destruction_variant(&level, &target);
+    assert!(!level.session.drain_transient_sound_requests().is_empty());
+}
