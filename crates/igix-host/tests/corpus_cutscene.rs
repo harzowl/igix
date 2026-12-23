@@ -148,18 +148,27 @@ fn gameplay_session(root: &DataRoot, path: &MissionPath) -> GameplaySession {
         .expect("gameplay session")
 }
 
-/// Runs a fixed-step cutscene trace and returns movement and audio evidence.
-fn trace_level1_cutscene(
-    root: &DataRoot,
-    path: &MissionPath,
-) -> (HashSet<usize>, HashSet<String>, usize) {
+/// Builds one level session with loaded model magic vertices from its world.
+fn level_session_with_world(root: &DataRoot, path: &MissionPath) -> (WorldScene, GameplaySession) {
     let world = WorldScene::builder()
         .root(root)
         .mission(path)
         .build()
         .expect("world scene");
-    let mut runtime = world.presentation.dynamics.vehicle_runtime();
     let mut session = gameplay_session(root, path);
+
+    session.set_model_magic_vertices(igix_host::world_model_magic_vertices(&world));
+
+    (world, session)
+}
+
+/// Runs a fixed-step cutscene trace and returns movement and audio evidence.
+fn trace_level1_cutscene(
+    root: &DataRoot,
+    path: &MissionPath,
+) -> (HashSet<usize>, HashSet<String>, usize) {
+    let (world, mut session) = level_session_with_world(root, path);
+    let mut runtime = world.presentation.dynamics.vehicle_runtime();
     let collision = CollisionWorld::default();
     let initial: HashMap<usize, RenderPosition> = runtime
         .sample_updates()
@@ -194,7 +203,7 @@ fn trace_level1_cutscene(
 fn level1_cutscene_skip_stops_conditional_sound_requests() {
     let root = DataRoot::open(corpus_root()).expect("open corpus root");
     let path = MissionPath::parse("location0/level1").expect("mission path");
-    let mut session = gameplay_session(&root, &path);
+    let (_world, mut session) = level_session_with_world(&root, &path);
     let collision = CollisionWorld::default();
 
     for _ in 0..120 {

@@ -225,6 +225,7 @@ fn collision_level(level: &str) -> CollisionLevel {
         .expect("gameplay session");
 
     session.set_fence_hazards(hazards);
+    session.set_model_magic_vertices(crate::session::world_model_magic_vertices(&world));
 
     CollisionLevel {
         world,
@@ -443,9 +444,8 @@ fn assert_level7_vehicle_motion(
     }
 }
 
-#[test]
-#[ignore = "requires IGIX_CORPUS_DIR"]
-fn level7_car_heli_and_planes_move_with_stage_collision() {
+/// Loads level7, records starting poses and advances the known moving vehicles.
+fn level7_motion_fixture() -> (CollisionLevel, Vec<usize>, Vec<igix_core::RenderPosition>) {
     let mut level = collision_level("level7");
     let indices: Vec<usize> = [1036_usize, 1701, 1704]
         .into_iter()
@@ -463,9 +463,54 @@ fn level7_car_heli_and_planes_move_with_stage_collision() {
         120,
     );
 
+    (level, indices, starts)
+}
+
+/// Asserts known level7 vehicles moved as authored or rest at starting poses.
+fn assert_level7_motion(
+    level: &CollisionLevel,
+    indices: &[usize],
+    starts: &[igix_core::RenderPosition],
+    at_rest: bool,
+) {
     for (slot, &index) in indices.iter().enumerate() {
-        assert_level7_vehicle_motion(&level.runtime, slot, index, starts[slot]);
+        if at_rest {
+            let reset = sampled_translation(&level.runtime, index);
+
+            assert!((reset.x - starts[slot].x).abs() < 1.0e-4);
+            assert!((reset.y - starts[slot].y).abs() < 1.0e-4);
+            assert!((reset.z - starts[slot].z).abs() < 1.0e-4);
+        } else {
+            assert_level7_vehicle_motion(&level.runtime, slot, index, starts[slot]);
+        }
     }
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn level7_car_heli_and_planes_move_with_stage_collision() {
+    let (level, indices, starts) = level7_motion_fixture();
+
+    assert_level7_motion(&level, &indices, &starts, false);
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn level7_vehicles_move_again_after_retry() {
+    let (mut level, indices, starts) = level7_motion_fixture();
+
+    level.session.retry();
+    level.runtime.restart();
+    assert_level7_motion(&level, &indices, &starts, true);
+
+    step_collision_runtime(
+        &mut level.session,
+        &mut level.runtime,
+        &level.collision,
+        120,
+    );
+
+    assert_level7_motion(&level, &indices, &starts, false);
 }
 
 /// Asserts loaded magic destruction emitted one scaled explosion descriptor.
@@ -600,4 +645,23 @@ fn actor_collision_bounds_map_loaded_world_spheres_by_raw_task() {
     assert!((authored.center_offset.y - 7.0).abs() < 1.0e-6);
     assert!((authored.center_offset.z - 3.0).abs() < 1.0e-6);
     assert!((authored.radius - 6.0).abs() < 1.0e-6);
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn retail_level9_world_magic_vertices_supply_grenade_contact_points() {
+    let level = collision_level("level9");
+    let magic = crate::session::world_model_magic_vertices(&level.world);
+
+    for model in ["135_01_1", "137_01_1"] {
+        let vertices = magic
+            .get(model)
+            .unwrap_or_else(|| panic!("missing magic vertices for {model}"));
+
+        assert!(
+            vertices.len() >= 5,
+            "{model} contact points: {}",
+            vertices.len()
+        );
+    }
 }
