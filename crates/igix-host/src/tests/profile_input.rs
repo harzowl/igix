@@ -188,7 +188,7 @@ fn default_weapon_optics_peek_and_alternate_fire_bind() {
 
     let held = bindings.player_input(&keys, Some(&mouse), MouseWheelInput::default(), true);
 
-    assert!(!held.weapon.alternate_fire);
+    assert!(held.weapon.alternate_fire);
     assert!(held.peek);
 
     let wheel_down = bindings.player_input(
@@ -237,7 +237,7 @@ fn configured_weapon_optics_peek_and_alternate_fire_bind() {
 
     let held = gameplay_snapshot(&bindings, &keys, &pressed_mouse(vec![]));
 
-    assert!(!held.weapon.alternate_fire);
+    assert!(held.weapon.alternate_fire);
     assert!(held.peek);
     assert!(!held.weapon.binoculars);
     assert!(held.weapon.zoom_in);
