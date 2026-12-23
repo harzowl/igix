@@ -1,11 +1,24 @@
 //! Loaded `HumanPlayerInput` map-computer expression state.
 
-use crate::error::{GameplayError, GameplayErrorKind};
+use crate::error::GameplayError;
 use crate::flow::runtime::MissionFlowRuntime;
 use crate::mission::GameplayTaskRecord;
 
 use super::ObjectBehavior;
 use super::init::{field_bool, field_expression, required_text};
+
+/// Loaded `HumanPlayerInput` recording and playback configuration.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct HumanInputConfig {
+    /// Authored `Record` flag.
+    pub(crate) record: bool,
+
+    /// Authored `Playback` flag.
+    pub(crate) playback: bool,
+
+    /// Authored input recording file path.
+    pub(crate) file: String,
+}
 
 /// Loaded `HumanPlayerInput` record and live map-computer task selector.
 #[derive(Debug, Clone, PartialEq)]
@@ -41,14 +54,6 @@ impl HumanPlayerInputState {
             ));
         }
 
-        if record_flag || playback {
-            return Err(GameplayError::without_offset(
-                GameplayErrorKind::InvalidValue,
-                &record.header.script_name,
-                "HumanPlayerInput recording/playback is not supported by the gameplay host",
-            ));
-        }
-
         Ok(Self {
             record: record_flag,
             playback,
@@ -59,6 +64,21 @@ impl HumanPlayerInputState {
 }
 
 impl MissionFlowRuntime {
+    /// Returns the authored recording/playback configuration when present.
+    pub(crate) fn human_input_config(&self) -> Option<HumanInputConfig> {
+        self.execution.tasks.iter().find_map(|task| {
+            let ObjectBehavior::HumanPlayerInput { state } = &task.object.behavior else {
+                return None;
+            };
+
+            Some(HumanInputConfig {
+                record: state.record,
+                playback: state.playback,
+                file: state.file.clone(),
+            })
+        })
+    }
+
     /// Advances one `HumanPlayerInput` map-computer expression value.
     pub(in crate::flow) fn step_human_player_input(&mut self, index: usize) {
         let task = self

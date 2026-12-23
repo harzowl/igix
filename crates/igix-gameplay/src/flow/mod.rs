@@ -19,6 +19,7 @@ pub mod types_effects;
 
 pub use cutscene_pose::TaskRotation;
 pub use objects::FenceActivityState;
+pub(crate) use objects::HumanInputConfig;
 pub use runtime::MissionFlowRuntime;
 pub use types::{
     AiGunHolderState, AmbientSoundState, AnimTaskDrive, AreaHuman, ComputerHighlight,

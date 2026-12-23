@@ -421,7 +421,7 @@ fn human_player_input_rounds_mapcomputer_expression() {
 }
 
 #[test]
-fn human_player_input_defaults_and_fails_closed_on_unsupported_recording() {
+fn human_player_input_accepts_recording_flags_and_validates_required_fields() {
     let mut runtime = runtime_from(vec![record(
         74,
         "HumanPlayerInput",
@@ -430,17 +430,13 @@ fn human_player_input_defaults_and_fails_closed_on_unsupported_recording() {
     runtime.step().expect("empty expression step");
     assert_eq!(runtime.map_computer_task(), Some(1));
 
-    let record_error = try_runtime_from(vec![record(
+    let mut recording = runtime_from(vec![record(
         75,
         "HumanPlayerInput",
         human_input_fields(true, false, ""),
-    )])
-    .expect_err("recording flag");
-    assert!(
-        record_error.reason().contains("recording/playback"),
-        "{}",
-        record_error.reason()
-    );
+    )]);
+    recording.step().expect("recording flag step");
+    assert_eq!(recording.map_computer_task(), Some(1));
 
     let missing_file = human_input_fields(false, false, "1")
         .into_iter()
