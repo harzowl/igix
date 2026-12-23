@@ -751,3 +751,30 @@ fn attachment_expected_translation(
         z: later_parent.translation.z + expected_offset.z,
     }
 }
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn retail_vehicle_option_fields_reach_runtime_gates_and_viewcone() {
+    let (_world, mut session, mut runtime) = runtime_level("location0/level7");
+    let locate = |runtime: &VehicleRuntime| {
+        runtime
+            .option_states()
+            .into_iter()
+            .find(|state| state.raw_task_index == 1046)
+            .expect("level7 car option state")
+    };
+    let state = locate(&runtime);
+
+    assert_eq!(state.viewcone_alpha_degrees, 180.0);
+    assert_eq!(state.viewcone_gamma_degrees, 120.0);
+    assert_eq!(state.viewcone_length_metres, 90.0);
+    assert!(!state.open_door);
+    assert!(!state.can_fire);
+
+    session
+        .step(&PlayerInput::default(), &[], &CollisionWorld::default())
+        .expect("gameplay flow step");
+    runtime.sync_vehicle_option_gates(&session);
+
+    assert!(locate(&runtime).can_fire);
+}
