@@ -692,12 +692,18 @@ fn append_spline_segment(
             break;
         };
         let source = tables.load.models[source_index].clone();
-        deformed_meshes.push(crate::static_objects::DeformedMesh::from_spline_mesh(
+        let mut deformed = crate::static_objects::DeformedMesh::from_spline_mesh(
             &source,
             &collision,
             spec,
             origin_engine,
-        ));
+        );
+
+        if !deformed_meshes.is_empty() {
+            deformed.mesh.collision_parts.clear();
+        }
+
+        deformed_meshes.push(deformed);
 
         let Some(next) = next_model_lod_variant(&current) else {
             break;
