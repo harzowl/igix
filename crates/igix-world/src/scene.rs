@@ -135,7 +135,7 @@ impl WorldScene {
         };
         let resources = open_world_resources(root, mission)?;
         let level_path = &mission.world_state.manifest.level_resource_path;
-        let mut anchor = SpawnAnchor::build(mission)?;
+        let anchor = SpawnAnchor::build(mission)?;
         let lighting = LightingScene::build(mission);
         let mipmap = MipmapScene::build(mission)?;
         let sky = SkyScene::build(mission, &resources.store)?;
@@ -157,12 +157,12 @@ impl WorldScene {
             &lighting.terrain_palette,
         )?;
 
-        finalize_world_models(
+        crate::baked_light::bind_presentation_lightmaps(&mut bundle.models);
+        crate::baked_light::finish_model_lighting(
             mission,
             &mut bundle.models,
             &terrain,
             &lighting,
-            &mut anchor.spawn,
             anchor.origin_raw,
             anchor.origin_engine,
         );
@@ -356,28 +356,6 @@ fn load_world_models(
         view_model,
         lightmaps,
     })
-}
-
-/// Binds presentation lightmaps, bakes lighting and grounds the player spawn.
-fn finalize_world_models(
-    mission: &MissionData,
-    models: &mut crate::model::ModelLoad,
-    terrain: &crate::terrain::TerrainLoad,
-    lighting: &LightingScene,
-    spawn: &mut PlayerSpawn,
-    origin_raw: RawPosition,
-    origin_engine: EnginePosition,
-) {
-    crate::baked_light::bind_presentation_lightmaps(models);
-    crate::baked_light::finish_model_lighting(
-        mission,
-        models,
-        terrain,
-        lighting,
-        origin_raw,
-        origin_engine,
-    );
-    spawn.ground(&models.placements, &models.models, &terrain.scene);
 }
 
 /// Builds the mounted archives and model-to-texture catalog for one mission.

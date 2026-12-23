@@ -14,12 +14,6 @@ const PROBE_ABOVE: f32 = 0.5;
 /// Probe distance below the authored character position, in metres.
 const PROBE_BELOW: f32 = 4.0;
 
-/// Probe distance above an authored spawn point, in metres.
-const SPAWN_PROBE_ABOVE: f32 = 0.5;
-
-/// Probe distance below an authored spawn point, in metres.
-const SPAWN_PROBE_BELOW: f32 = 4.0;
-
 /// Horizontal determinant below which a triangle is treated as vertical.
 const MIN_TRIANGLE_DETERMINANT: f32 = 1.0e-9;
 
@@ -76,23 +70,6 @@ pub(crate) fn ground_character_placements(
             None => apply_authored_position(placement, mesh, origin_engine),
         }
     }
-}
-
-/// Returns the highest support surface under one spawn point within its probe span.
-pub(crate) fn spawn_support_height(
-    placements: &[ModelPlacement],
-    models: &[ModelMesh],
-    terrain: &TerrainScene,
-    x: f32,
-    z: f32,
-) -> Option<f32> {
-    let probe = FloorProbe {
-        placements,
-        models,
-        terrain,
-    };
-
-    probe.highest_surface(None, x, z, SPAWN_PROBE_ABOVE, -SPAWN_PROBE_BELOW)
 }
 
 /// Computes the support height for one character, falling back to its declared height.
@@ -179,25 +156,6 @@ struct ModelSupportCandidate<'a> {
 }
 
 impl FloorProbe<'_> {
-    /// Returns the highest support surface under `(x, z)` inside the probe span.
-    fn highest_surface(
-        &self,
-        skip_task: Option<usize>,
-        x: f32,
-        z: f32,
-        top: f32,
-        bottom: f32,
-    ) -> Option<f32> {
-        let mut best = self.highest_model_surface(skip_task, x, z, top, bottom);
-
-        update_best(
-            &mut best,
-            highest_terrain_surface(self.terrain, x, z, top, bottom),
-        );
-
-        best
-    }
-
     /// Returns the support height nearest `target` under `(x, z)` inside range.
     fn nearest_surface(
         &self,
@@ -273,54 +231,6 @@ impl FloorProbe<'_> {
 
         best
     }
-
-    /// Returns the highest transformed model triangle under `(x, z)` inside range.
-    fn highest_model_surface(
-        &self,
-        skip_task: Option<usize>,
-        x: f32,
-        z: f32,
-        top: f32,
-        bottom: f32,
-    ) -> Option<f32> {
-        let mut best = None;
-
-        for candidate in self.model_support_candidates(skip_task, x, z, top, bottom) {
-            update_best(
-                &mut best,
-                highest_mesh_surface(candidate.placement, candidate.mesh, x, z, top, bottom),
-            );
-        }
-
-        best
-    }
-}
-
-/// Returns the highest triangle hit across one placement's mesh sections.
-fn highest_mesh_surface(
-    placement: &ModelPlacement,
-    mesh: &ModelMesh,
-    x: f32,
-    z: f32,
-    top: f32,
-    bottom: f32,
-) -> Option<f32> {
-    mesh.sections
-        .iter()
-        .filter_map(|section| highest_section_surface(placement, section, x, z, top, bottom))
-        .reduce(f32::max)
-}
-
-/// Returns the highest transformed triangle hit in one model section.
-fn highest_section_surface(
-    placement: &ModelPlacement,
-    section: &crate::model::ModelMeshSection,
-    x: f32,
-    z: f32,
-    top: f32,
-    bottom: f32,
-) -> Option<f32> {
-    model_section_hits(placement, section, x, z, top, bottom).reduce(f32::max)
 }
 
 /// Iterates valid surface heights from one transformed model section.
@@ -364,37 +274,6 @@ fn overlapping_terrain_groups<'a>(
         .mesh_groups
         .iter()
         .filter(move |group| bounds_overlap(&group.bounds, x, z, top, bottom))
-}
-
-/// Returns the highest terrain triangle under `(x, z)` inside range.
-fn highest_terrain_surface(
-    terrain: &TerrainScene,
-    x: f32,
-    z: f32,
-    top: f32,
-    bottom: f32,
-) -> Option<f32> {
-    let mut best = None;
-
-    for group in overlapping_terrain_groups(terrain, x, z, top, bottom) {
-        update_best(
-            &mut best,
-            highest_terrain_group_surface(group, x, z, top, bottom),
-        );
-    }
-
-    best
-}
-
-/// Returns the highest triangle hit in one terrain draw group.
-fn highest_terrain_group_surface(
-    group: &TerrainMeshGroup,
-    x: f32,
-    z: f32,
-    top: f32,
-    bottom: f32,
-) -> Option<f32> {
-    terrain_group_hits(group, x, z, top, bottom).reduce(f32::max)
 }
 
 /// Iterates valid surface heights from one terrain draw group.
@@ -503,13 +382,6 @@ fn update_nearest_value(current: Option<f32>, candidate: f32, target: f32) -> Op
             value
         }
     }))
-}
-
-/// Keeps the higher of the current best support and one candidate height.
-fn update_best(best: &mut Option<f32>, candidate: Option<f32>) {
-    if let Some(y) = candidate {
-        *best = Some(best.map_or(y, |current| current.max(y)));
-    }
 }
 
 /// Computes the vertical intersection with one triangle projected onto X/Z.

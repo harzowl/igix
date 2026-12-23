@@ -1,4 +1,4 @@
-//! Player spawn anchoring, grounding and initial camera orientation.
+//! Player spawn anchoring and initial camera orientation.
 
 use igix_core::{
     EnginePosition, HUMAN_STANDING_TARGET_HEIGHT, RawPosition, RenderPosition, STANDING_EYE_HEIGHT,
@@ -7,8 +7,6 @@ use igix_mission::MissionData;
 
 use crate::error::{WorldError, WorldErrorKind};
 use crate::geometry::{raw_position, rebase_engine};
-use crate::model::{ModelMesh, ModelPlacement};
-use crate::terrain::TerrainScene;
 
 /// Spawn anchor and initial camera orientation derived from `HumanPlayer`.
 #[derive(Debug, Clone, PartialEq)]
@@ -28,7 +26,7 @@ pub struct PlayerSpawn {
     /// Raw spawn position anchoring the render-local origin.
     pub source_raw: RawPosition,
 
-    /// Grounded render-local camera translation raised to standing eye height.
+    /// Render-local initial camera translation at the recovered standing target offset.
     pub render_position: RenderPosition,
 }
 
@@ -52,7 +50,7 @@ pub(crate) struct SpawnAnchor {
     /// Engine-space spawn position before render-local rebasing.
     pub(crate) origin_engine: EnginePosition,
 
-    /// Grounded player spawn and initial camera pose.
+    /// Player spawn and initial camera pose.
     pub(crate) spawn: PlayerSpawn,
 }
 
@@ -105,23 +103,5 @@ impl SpawnAnchor {
             origin_engine,
             spawn,
         })
-    }
-}
-
-impl PlayerSpawn {
-    /// Grounds the player spawn on the highest nearby model or terrain support.
-    pub(crate) fn ground(
-        &mut self,
-        placements: &[ModelPlacement],
-        models: &[ModelMesh],
-        terrain: &TerrainScene,
-    ) {
-        let Some(support) =
-            crate::model::spawn_support_height(placements, models, terrain, 0.0, 0.0)
-        else {
-            return;
-        };
-
-        self.render_position.y = support + STANDING_EYE_HEIGHT as f32;
     }
 }

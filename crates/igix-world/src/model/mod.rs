@@ -26,7 +26,7 @@ use crate::material::MaterialDrawState;
 use crate::texture::{Rgba8, TextureCoordinate};
 
 pub(crate) use catalog::MtpCatalog;
-pub(crate) use grounding::{ground_character_placements, spawn_support_height};
+pub(crate) use grounding::ground_character_placements;
 pub(crate) use load::{AttachmentPlacementKey, ModelLoad, ModelTables};
 pub(crate) use viewmodel::load_view_model;
 pub(crate) use weapons::weapon_bone;
