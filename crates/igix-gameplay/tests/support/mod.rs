@@ -108,6 +108,7 @@ fn install_test_weapon_model_points(session: &mut GameplaySession) {
         points.insert(weapon.identity.weapon_id, WorldVector::new(0.2, -0.15, 0.5));
     }
 
+    session.set_weapon_launch_points(points.clone());
     session.set_weapon_model_points(points);
 }
 

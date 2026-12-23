@@ -123,13 +123,14 @@ pub(crate) fn install_test_actor_collision_bounds(session: &mut GameplaySession)
 
 /// Installs a synthetic loaded gun-model point 3 for every fixture weapon.
 pub(crate) fn install_test_weapon_model_points(session: &mut GameplaySession) {
-    let points = session
+    let points: std::collections::BTreeMap<i32, WorldVector> = session
         .definitions()
         .weapons
         .iter()
         .map(|weapon| (weapon.identity.weapon_id, WorldVector::new(0.2, -0.15, 0.5)))
         .collect();
 
+    session.set_weapon_launch_points(points.clone());
     session.set_weapon_model_points(points);
 }
 

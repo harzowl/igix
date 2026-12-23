@@ -52,6 +52,29 @@ fn retail_player_grenades_use_loaded_ballistics_and_blast_extras() {
 
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
+fn retail_player_grenade_fails_closed_without_loaded_launch_anchor() {
+    let (mut session, _grenade, _flashbang) = level9_throwable_session();
+
+    assert_eq!(select_category(&mut session, 6), _grenade);
+    session.set_weapon_launch_points(std::collections::BTreeMap::new());
+
+    let error = session
+        .step(
+            &PlayerInput {
+                fire: true,
+                ..PlayerInput::default()
+            },
+            &[],
+            &CollisionWorld::default(),
+        )
+        .expect_err("missing launch anchor must fail closed");
+
+    assert_eq!(error.kind(), igix_gameplay::GameplayErrorKind::InvalidValue);
+    assert!(error.reason().contains("point 2"), "{}", error.reason());
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
 fn retail_player_medipack_reads_authored_heal_factor() {
     let session = level_session("location0/level9");
     let medipack = session
