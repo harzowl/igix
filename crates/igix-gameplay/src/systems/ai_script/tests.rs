@@ -116,6 +116,63 @@ fn ai_script_runs_mission_default_handler_and_reports_settings() {
 }
 
 #[test]
+fn animation_interval_uses_loaded_seconds_and_schedules_animation_events() {
+    let mission = build_script(&[
+        call(
+            "AIFunction_SetAnimationInterval",
+            vec![float(1.0 / 30.0), float(1.0 / 30.0)],
+        ),
+        call("AIFunction_AddAnimationEntry", vec![int(77), float(1.0)]),
+        call(
+            "AIAction_PlayAnimation",
+            vec![
+                nested(vec![call("AIFunction_GetAnimationToPlay", Vec::new())]),
+                int(0),
+            ],
+        ),
+    ]);
+    let (_temp, mut runtime) = runtime_fixture(mission, None);
+    let origin = WorldVector::ZERO;
+    let actions = runtime
+        .dispatch_event(0, AiScriptEventType::Create, origin, origin, 0.0)
+        .expect("dispatch create");
+
+    assert_eq!(
+        actions,
+        vec![AiAction::PlayAnimation {
+            clip_id: 77,
+            extra: 0
+        }]
+    );
+    assert_animation_interval_state(&runtime, 1, 1, 1);
+    assert_eq!(
+        runtime
+            .settings(0)
+            .expect("settings")
+            .core
+            .animation_clip_ids,
+        vec![77]
+    );
+    assert!(!runtime.advance_animation_interval(0));
+    assert_animation_interval_state(&runtime, 1, 1, 0);
+    assert!(runtime.advance_animation_interval(0));
+    assert_animation_interval_state(&runtime, 1, 1, 1);
+}
+
+fn assert_animation_interval_state(
+    runtime: &AiScriptRuntime,
+    minimum: i32,
+    maximum: i32,
+    remaining: i32,
+) {
+    let settings = runtime.settings(0).expect("settings snapshot");
+
+    assert_eq!(settings.core.animation_interval_min_ticks, minimum);
+    assert_eq!(settings.core.animation_interval_max_ticks, maximum);
+    assert_eq!(settings.core.animation_interval_remaining_ticks, remaining);
+}
+
+#[test]
 fn ai_script_event_updates_persistent_defense_and_death_settings() {
     let mission = build_script(&[
         call("AIFunction_SetInvulnerability", vec![int(1)]),
