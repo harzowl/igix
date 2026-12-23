@@ -22,7 +22,7 @@ pub(crate) struct TerrainUniform {
     /// Terrain category fog colour in RGB.
     pub fog_colour: Vec4,
 
-    /// Exponential fog rate per metre in X with reserved values in YZW.
+    /// Exponential fog rate in X, mipmap LOD bias in Y and reserved ZW.
     pub params: Vec4,
 
     /// Morph grid offset in X, distance factor in Y and reserved values in Z and W.
@@ -30,8 +30,8 @@ pub(crate) struct TerrainUniform {
 }
 
 impl TerrainUniform {
-    /// Builds static terrain fog and morph constants shared by pass materials.
-    pub(crate) fn new(fog_colour: SceneColor, fog_rate: f32) -> Self {
+    /// Builds static terrain fog, mipmap bias and morph constants shared by pass materials.
+    pub(crate) fn new(fog_colour: SceneColor, fog_rate: f32, mip_bias: f32) -> Self {
         let colour = fog_colour.clamped();
         let grid_size = TERRAIN_LOD_GRID_SIZE;
         let offset = ((grid_size + 64) as f32 * 0.375 + 0.5).floor();
@@ -39,7 +39,7 @@ impl TerrainUniform {
 
         Self {
             fog_colour: crate::vectors::vec4_rgb(colour.red, colour.green, colour.blue),
-            params: crate::vectors::vec4_x(fog_rate),
+            params: crate::vectors::vec4_xy(fog_rate, mip_bias),
             morph: crate::vectors::vec4_xy(offset, factor),
         }
     }

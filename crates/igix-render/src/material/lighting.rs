@@ -29,6 +29,9 @@ pub(crate) struct ModelLighting {
 
     /// Exponential per-metre object fog rate from category one density.
     pub fog_rate: f32,
+
+    /// Authored standard mipmap LOD bias applied in model shaders.
+    pub mip_bias: f32,
 }
 
 impl ModelLighting {
@@ -50,6 +53,7 @@ impl ModelLighting {
             light_back: scene_colour_rgb(light.back_colour),
             fog_colour: colour_uniform(lighting.object_category_one.fog_colour, 0.0),
             fog_rate: terrain_fog_rate(lighting.object_category_one.fog_density),
+            mip_bias: world.presentation.mipmap.standard_lod_bias,
         }
     }
 
@@ -89,7 +93,7 @@ impl ModelLighting {
                 alpha_enabled,
                 if state.two_stage_texture { 1.0 } else { 0.0 },
             ),
-            lightmap: Vec4::ZERO,
+            lightmap: crate::vectors::vec4_xyz(0.0, 0.0, self.mip_bias),
         }
     }
 }
@@ -102,6 +106,9 @@ pub(crate) struct TerrainFog {
 
     /// Exponential per-metre fog rate.
     pub rate: f32,
+
+    /// Authored standard mipmap LOD bias applied in terrain shaders.
+    pub mip_bias: f32,
 }
 
 impl TerrainFog {
@@ -112,6 +119,7 @@ impl TerrainFog {
         Self {
             colour: colour_uniform(terrain.fog_colour, 0.0),
             rate: terrain_fog_rate(terrain.fog_density),
+            mip_bias: world.presentation.mipmap.standard_lod_bias,
         }
     }
 
@@ -119,6 +127,6 @@ impl TerrainFog {
     pub(crate) fn uniform(&self) -> TerrainUniform {
         let colour = igix_world::SceneColor::new(self.colour.x, self.colour.y, self.colour.z);
 
-        TerrainUniform::new(colour, self.rate)
+        TerrainUniform::new(colour, self.rate, self.mip_bias)
     }
 }

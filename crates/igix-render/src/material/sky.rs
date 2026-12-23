@@ -209,14 +209,14 @@ impl_legacy_material!(
     alpha |material: &CloudMaterial| alpha_mode_for(material.state.blend)
 );
 
-/// Computes static cloud ray-plane scales for one sky scene.
-pub(crate) fn cloud_sky_params(sky: &SkyScene) -> Vec4 {
+/// Computes static cloud ray-plane scales and mipmap bias for one sky scene.
+pub(crate) fn cloud_sky_params(sky: &SkyScene, mip_bias: f32) -> Vec4 {
     let level_scale = sky.dome_environment.z_position * RAW_UNITS_PER_METRE;
     let grid_scale = sky.dome_environment.distance * RAW_UNITS_PER_METRE;
     let near_factor = sky.dome_environment.fog_amount.clamp(0.0, 1.0);
     let near_distance = grid_scale - (grid_scale - NEAR_CLIP_RAW_UNITS) * near_factor;
 
-    crate::vectors::vec4_xyz(level_scale, grid_scale, near_distance)
+    Vec4::new(level_scale, grid_scale, near_distance, mip_bias)
 }
 
 /// Converts a display-space scene colour into a clamped RGBA uniform vector.

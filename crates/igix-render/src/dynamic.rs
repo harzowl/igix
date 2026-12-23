@@ -527,7 +527,7 @@ impl SpawnContext<'_, '_> {
     ) -> Handle<ModelMaterial> {
         let mut uniform = plan.model_lighting.model_uniform(&state);
 
-        uniform.lightmap = crate::vectors::vec4_lightmap(lightmapped);
+        uniform.lightmap = crate::vectors::vec4_lightmap(lightmapped, plan.model_lighting.mip_bias);
 
         let lightmap = if lightmapped {
             images
