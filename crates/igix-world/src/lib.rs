@@ -71,7 +71,7 @@ pub use model::{
     ModelLightmapBinding, ModelMesh, ModelMeshSection, ModelPlacement, ModelVertex, PlacementKind,
     PresentationObjectPlacement,
 };
-pub use scene::{WorldScene, WorldStats};
+pub use scene::{ActorModelBounds, WorldScene, WorldStats};
 pub use scene_mission::WorldSceneMission;
 pub use sky::{SkyCloudLayer, SkyScene};
 pub use spawn::PlayerSpawn;

@@ -3,7 +3,7 @@
 mod scene_bundle;
 
 use igix_assets::{DataRoot, ResourceStore};
-use igix_core::{EnginePosition, RawPosition};
+use igix_core::{EnginePosition, RawPosition, RenderPosition};
 use igix_mission::{MissionData, MissionManifest};
 
 use crate::error::WorldError;
@@ -22,8 +22,8 @@ use scene_bundle::{WorldModelBundle, WorldResources, WorldSceneAssembly};
 mod records;
 
 pub use records::{
-    WorldCore, WorldGeometry, WorldLoaded, WorldPresentation, WorldSky, WorldStatic, WorldStats,
-    WorldTerrain, WorldTerrainSummary,
+    ActorModelBounds, WorldCore, WorldGeometry, WorldLoaded, WorldPresentation, WorldSky,
+    WorldStatic, WorldStats, WorldTerrain, WorldTerrainSummary,
 };
 
 /// Complete Bevy-free static scene for one mission.
@@ -48,6 +48,45 @@ impl WorldScene {
     #[must_use]
     pub fn spawn_transform(&self) -> SceneTransform {
         SceneTransform::from_translation(self.geometry.spawn.render_position)
+    }
+
+    /// Resolves loaded character-model collision spheres for gameplay actors.
+    ///
+    /// Each sphere is derived from the loaded soldier model's local bounds,
+    /// projected through the grounded placement transform and expressed as an
+    /// offset from the agent's authored mission position.
+    pub fn actor_collision_bounds(&self) -> Result<Vec<ActorModelBounds>, WorldError> {
+        let mut bounds = Vec::new();
+        let mut seen = std::collections::BTreeSet::new();
+
+        for placement in &self.geometry.placements {
+            if !is_actor_placement(placement.kind)
+                || !placement.attachment_path.is_empty()
+                || !seen.insert(placement.raw_task_index)
+            {
+                continue;
+            }
+
+            let model = self
+                .geometry
+                .models
+                .get(placement.mesh_index)
+                .ok_or_else(|| {
+                    WorldError::context(
+                        crate::error::WorldErrorKind::InvalidScene,
+                        placement.model_name.as_str(),
+                        "actor placement references a missing model mesh",
+                    )
+                })?;
+
+            bounds.push(actor_model_bounds(
+                placement,
+                model,
+                self.geometry.origin_engine,
+            )?);
+        }
+
+        Ok(bounds)
     }
 
     /// Assembles a static world scene from a mission path or extracted records.
@@ -131,6 +170,59 @@ impl WorldScene {
             },
         ))
     }
+}
+
+/// Derives one actor collision sphere from a loaded placement and model mesh.
+fn actor_model_bounds(
+    placement: &ModelPlacement,
+    model: &ModelMesh,
+    origin_engine: EnginePosition,
+) -> Result<ActorModelBounds, WorldError> {
+    let local = model.bounds.ok_or_else(|| {
+        WorldError::context(
+            crate::error::WorldErrorKind::InvalidScene,
+            model.model_name.as_str(),
+            "actor model has no bounds for collision queries",
+        )
+    })?;
+    let center = placement.transform.transform_point(local.center());
+    let half = local.half_extents();
+    let radius = (half.x * half.x + half.y * half.y + half.z * half.z).sqrt();
+    let finite = center.x.is_finite()
+        && center.y.is_finite()
+        && center.z.is_finite()
+        && radius.is_finite()
+        && radius > 0.0;
+
+    if !finite {
+        return Err(WorldError::context(
+            crate::error::WorldErrorKind::InvalidScene,
+            model.model_name.as_str(),
+            "actor model bounds are not finite and positive",
+        ));
+    }
+
+    let reference = placement.source_position.to_engine().rebase(origin_engine);
+
+    Ok(ActorModelBounds {
+        raw_task_index: placement.raw_task_index,
+        center_offset: RenderPosition {
+            x: center.x - reference.x,
+            y: center.y - reference.y,
+            z: center.z - reference.z,
+        },
+        radius,
+    })
+}
+
+/// Reports whether one static placement category is a gameplay actor.
+fn is_actor_placement(kind: crate::model::PlacementKind) -> bool {
+    matches!(
+        kind,
+        crate::model::PlacementKind::HumanSoldier
+            | crate::model::PlacementKind::HumanSoldierFemale
+            | crate::model::PlacementKind::HumanSoldierRpg
+    )
 }
 
 /// Finalizes HUD, statistics and owned scene fields from assembled parts.
@@ -358,4 +450,96 @@ fn mount_world_archives(
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::error::WorldErrorKind;
+    use crate::geometry::{AxisAlignedBounds, SceneTransform};
+    use crate::model::PlacementKind;
+
+    /// Builds one synthetic soldier mesh with optional local bounds.
+    fn actor_mesh(bounds: Option<AxisAlignedBounds>) -> ModelMesh {
+        ModelMesh {
+            model_name: "soldier".to_owned(),
+            sections: Vec::new(),
+            bounds,
+            bounding_radius: 3.7,
+            attachments: Vec::new(),
+            magic_vertices: Vec::new(),
+            collision_parts: Vec::new(),
+        }
+    }
+
+    /// Builds one grounded soldier placement with authored raw source position.
+    fn actor_placement() -> ModelPlacement {
+        let bounds = AxisAlignedBounds {
+            min: RenderPosition::new(0.0, 0.0, 0.0),
+            max: RenderPosition::new(6.0, 8.0, 10.0),
+        };
+
+        ModelPlacement {
+            kind: PlacementKind::HumanSoldier,
+            model_name: "soldier".to_owned(),
+            mesh_index: 0,
+            raw_task_index: 7,
+            model_instance_index: 0,
+            local_radius: 3.7,
+            lightmap: None,
+            baked_vertex_colours: None,
+            attachment_path: Vec::new(),
+            transform: SceneTransform::from_translation(RenderPosition::new(10.0, 2.0, -3.0)),
+            source_position: RawPosition {
+                x: 10.0 * 4096.0,
+                y: 3.0 * 4096.0,
+                z: 0.0,
+            },
+            render_bounds: bounds,
+        }
+    }
+
+    #[test]
+    fn actor_bounds_use_loaded_bounds_and_grounded_reference() {
+        let placement = actor_placement();
+        let bounds = AxisAlignedBounds {
+            min: RenderPosition::new(0.0, 0.0, 0.0),
+            max: RenderPosition::new(2.0, 4.0, 6.0),
+        };
+        let mesh = actor_mesh(Some(bounds));
+        let resolved = actor_model_bounds(
+            &placement,
+            &mesh,
+            EnginePosition {
+                x: 0.0,
+                y: 0.0,
+                z: 0.0,
+            },
+        )
+        .expect("actor bounds");
+
+        assert_eq!(resolved.raw_task_index, 7);
+        assert!((resolved.center_offset.x - 1.0).abs() < 1.0e-6);
+        assert!((resolved.center_offset.y - 4.0).abs() < 1.0e-6);
+        assert!((resolved.center_offset.z - 3.0).abs() < 1.0e-6);
+        assert!((resolved.radius - 14.0_f32.sqrt()).abs() < 1.0e-6);
+    }
+
+    #[test]
+    fn actor_bounds_fail_closed_without_loaded_mesh_bounds() {
+        let error = actor_model_bounds(
+            &actor_placement(),
+            &actor_mesh(None),
+            EnginePosition {
+                x: 0.0,
+                y: 0.0,
+                z: 0.0,
+            },
+        )
+        .expect_err("missing actor bounds must fail closed");
+
+        assert_eq!(error.kind(), WorldErrorKind::InvalidScene);
+        assert_eq!(error.input(), "soldier");
+        assert!(error.reason().contains("no bounds"));
+    }
 }

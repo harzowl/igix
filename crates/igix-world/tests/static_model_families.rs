@@ -143,3 +143,54 @@ fn level14_renders_female_soldiers_gun_holders_and_car() {
             })
     );
 }
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn level11_actors_expose_loaded_collision_bounds() {
+    let scene = support::world_scene("location0/level11");
+    let resolved = scene
+        .actor_collision_bounds()
+        .expect("actor collision bounds");
+    let soldier = scene
+        .geometry
+        .placements
+        .iter()
+        .find(|placement| placement.raw_task_index == 1939)
+        .expect("level11 elevator soldier placement");
+    let bounds = resolved
+        .iter()
+        .find(|bounds| bounds.raw_task_index == 1939)
+        .expect("resolved elevator soldier bounds");
+    let local = scene.geometry.models[soldier.mesh_index]
+        .bounds
+        .expect("skinned soldier bounds");
+    let center = soldier.transform.transform_point(local.center());
+    let reference = soldier
+        .source_position
+        .to_engine()
+        .rebase(scene.geometry.origin_engine);
+    let half = local.half_extents();
+    let expected_radius = (half.x * half.x + half.y * half.y + half.z * half.z).sqrt();
+
+    assert!(
+        resolved
+            .iter()
+            .all(|bounds| bounds.radius.is_finite() && bounds.radius > 0.5),
+        "all actor placements must expose positive loaded model radii"
+    );
+    assert!((bounds.center_offset.x - (center.x - reference.x)).abs() < 1.0e-3);
+    assert!((bounds.center_offset.y - (center.y - reference.y)).abs() < 1.0e-3);
+    assert!((bounds.center_offset.z - (center.z - reference.z)).abs() < 1.0e-3);
+    assert!((bounds.radius - expected_radius).abs() < 1.0e-3);
+
+    let declared_y =
+        soldier.source_position.z as f32 / 4096.0 - scene.geometry.origin_engine.y as f32;
+    let feet_y = soldier.transform.translation.y + local.min.y;
+    let drop = declared_y - feet_y;
+
+    assert!((0.5..1.5).contains(&drop), "elevator soldier drop {drop}");
+    assert!(
+        (bounds.center_offset.y - (half.y - drop)).abs() < 1.0e-3,
+        "grounded elevator soldier bounds must reflect the loaded support drop"
+    );
+}

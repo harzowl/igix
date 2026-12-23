@@ -184,6 +184,20 @@ pub struct WorldGeometry {
     pub object_lightmap_textures: Vec<SceneTexture>,
 }
 
+/// Loaded character-model collision sphere relative to its gameplay agent.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ActorModelBounds {
+    /// Raw mission task index owning the soldier placement.
+    pub raw_task_index: usize,
+
+    /// Render-local offset from the agent's authored position to the loaded
+    /// character model bounds centre.
+    pub center_offset: igix_core::RenderPosition,
+
+    /// Radius enclosing the loaded character model bounds in metres.
+    pub radius: f32,
+}
+
 /// World sky, lighting, statistics, dynamics, HUD and presentation inputs.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WorldPresentation {
