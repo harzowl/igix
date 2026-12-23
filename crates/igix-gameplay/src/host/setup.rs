@@ -12,6 +12,7 @@ use crate::systems::{AiAgent, AiScriptRuntime, NavigationGraph};
 use super::ai::seed_ai_scripts;
 use super::ai_agents::mission_ai_agents;
 use super::ai_tasks::AiTaskTargets;
+use super::input_recording::InputJournal;
 
 /// Prepared runtime state shared by initial mission load and chain advance.
 pub(super) struct MissionSetup {
@@ -35,6 +36,9 @@ pub(super) struct MissionSetup {
 
     /// Loaded switch and stationary-gun task activation targets.
     pub(super) ai_task_targets: AiTaskTargets,
+
+    /// Active authored input recording or playback journal.
+    pub(super) input_journal: Option<InputJournal>,
 }
 
 impl MissionSetup {
@@ -49,6 +53,7 @@ impl MissionSetup {
         difficulty: &str,
     ) -> Result<Self, GameplayError> {
         let flow = MissionFlowRuntime::load(mission)?;
+        let input_journal = InputJournal::from_flow(root, &flow)?;
         let mut player = PlayerController::new(spawn_position)
             .motion_state(
                 crate::player::controller::PlayerControllerMotionState::new(spawn_yaw).build(),
@@ -80,6 +85,7 @@ impl MissionSetup {
             ai_scripts,
             navigation,
             ai_task_targets,
+            input_journal,
         })
     }
 }

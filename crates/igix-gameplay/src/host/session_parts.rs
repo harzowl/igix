@@ -16,6 +16,7 @@ use crate::systems::{
     AiAgent, AiScriptRuntime, EffectRuntime, NavigationGraph, StationaryGunMount,
 };
 
+use super::input_recording::InputJournal;
 use super::player_combat::PlayerCombat;
 
 /// One active guard generator spawn mapped to its AI template slot.
@@ -143,6 +144,9 @@ pub struct GameplaySessionRuntimeFields {
 
     /// Loaded mission switch and stationary-gun targets for AI task actions.
     pub(super) ai_task_targets: super::ai_tasks::AiTaskTargets,
+
+    /// Active `HumanPlayerInput` recording or playback journal.
+    pub(super) input_journal: Option<InputJournal>,
 
     /// Retail sample lookup across common and mission sound archives.
     pub(super) sound_bank: SoundSampleBank,

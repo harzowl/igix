@@ -8,6 +8,7 @@ mod ai_tasks;
 mod areas;
 mod combat;
 mod fences;
+mod input_recording;
 mod missions;
 mod objects;
 mod pickups;
@@ -44,6 +45,9 @@ use ai::{dispatch_agent_event, seed_ai_scripts};
 use ai_agents::mission_ai_agents;
 use player_combat::PlayerCombat;
 use setup::MissionSetup;
+
+#[cfg(test)]
+pub(crate) use input_recording::encode_player_inputs;
 
 /// Output of one integrated gameplay update.
 #[derive(Debug, Clone, PartialEq)]
@@ -201,6 +205,7 @@ impl GameplaySession {
                 player_combat,
                 player_combat_template,
                 ai_task_targets: setup.ai_task_targets,
+                input_journal: setup.input_journal,
                 sound_bank,
                 combat_random: crate::random::PseudoRandomState::seeded(0),
             },
