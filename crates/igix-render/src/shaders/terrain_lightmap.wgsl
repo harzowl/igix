@@ -18,7 +18,7 @@ struct TerrainVertexInput {
 
 @fragment
 fn fragment(input: TerrainVertexInput) -> @location(0) vec4<f32> {
-    let sampled = textureSample(lightmap_texture, lightmap_sampler, input.uv);
+    let sampled = textureSampleBias(lightmap_texture, lightmap_sampler, input.uv, material.params.y);
     let fogged = mix(vec3<f32>(1.0), sampled.rgb, input.fog_factor);
     return vec4<f32>(fogged, 1.0);
 }

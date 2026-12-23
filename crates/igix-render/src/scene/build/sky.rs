@@ -46,7 +46,7 @@ impl SkyBuildResult {
         let plan = SkyPlan {
             dome_state: sky.dome_state,
             cloud_state: sky.cloud_state,
-            sky_params: cloud_sky_params(sky),
+            sky_params: cloud_sky_params(sky, world.presentation.mipmap.standard_lod_bias),
             cloud_layers,
         };
 

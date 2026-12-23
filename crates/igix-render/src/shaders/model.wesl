@@ -88,16 +88,17 @@ fn fragment(input: ModelVertexOutput) -> @location(0) vec4<f32> {
     var sampled = vec4<f32>(1.0, 1.0, 1.0, 1.0);
     if (material.lightmap.y > 0.5) {
         base_uv = fract(input.uv) * input.base_rect.zw + input.base_rect.xy;
+        let bias_scale = exp2(material.lightmap.z);
         sampled = textureSampleGrad(
             base_texture,
             base_sampler,
             base_uv,
-            uv_dx * input.base_rect.zw,
-            uv_dy * input.base_rect.zw,
+            uv_dx * input.base_rect.zw * bias_scale,
+            uv_dy * input.base_rect.zw * bias_scale,
         );
         vertex_alpha = 1.0;
     } else {
-        sampled = textureSample(base_texture, base_sampler, base_uv);
+        sampled = textureSampleBias(base_texture, base_sampler, base_uv, material.lightmap.z);
     }
     let alpha = sampled.a * vertex_alpha;
     if (material.alpha.y > 0.5 && alpha <= material.alpha.x) {
@@ -105,7 +106,12 @@ fn fragment(input: ModelVertexOutput) -> @location(0) vec4<f32> {
     }
     var shaded = sampled.rgb * input.colour.rgb;
     if (material.lightmap.x > 0.5 && input.lightmap_uv.x >= 0.0) {
-        let baked = textureSample(lightmap_texture, lightmap_sampler, input.lightmap_uv);
+        let baked = textureSampleBias(
+            lightmap_texture,
+            lightmap_sampler,
+            input.lightmap_uv,
+            material.lightmap.z,
+        );
         shaded = shaded * baked.rgb;
     } else {
         shaded = shaded * input.lit_colour;
