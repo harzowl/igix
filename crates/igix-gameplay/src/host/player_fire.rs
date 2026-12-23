@@ -3,7 +3,7 @@
 use igix_mission::ColorRgb;
 
 use crate::definitions::{AmmoDefinition, WeaponDefinition};
-use crate::error::GameplayError;
+use crate::error::{GameplayError, GameplayErrorKind};
 use crate::player::{CollisionWorld, WorldVector};
 use crate::random::PseudoRandomState;
 use crate::systems::{
@@ -28,6 +28,58 @@ const KNIFE_STAB_ANGLES_DEGREES: [f64; 3] = [-15.0, -5.0, 5.0];
 
 /// First trigger shot index that uses maximum rather than minimum spread.
 const FIRST_MAX_SPREAD_SHOT_INDEX: i32 = 4;
+
+/// Recovered Dragunov scope FOV tangent step per update.
+const DRAGUNOV_ZOOM_STEP: f64 = 0.9;
+
+/// Recovered MP5SD aim FOV tangent step per update.
+const MP5SD_ZOOM_STEP: f64 = 0.8;
+
+/// Baseline horizontal half-FOV tangent (`tan(45 degrees)`).
+const BASELINE_FOV_TANGENT: f64 = 1.0;
+
+/// Loaded optic zoom task family.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ZoomWeaponKind {
+    /// `TASKTYPE_GUNDRAGUNOV` scope.
+    Dragunov,
+
+    /// `TASKTYPE_GUNMP5SD` aim mode.
+    Mp5sd,
+}
+
+impl ZoomWeaponKind {
+    /// Resolves the loaded task type to one supported zoom family.
+    fn from_weapon(weapon: &WeaponDefinition) -> Option<Self> {
+        let task = weapon.weapon_task_type.name()?;
+
+        if task.eq_ignore_ascii_case("TASKTYPE_GUNDRAGUNOV") {
+            Some(Self::Dragunov)
+        } else if task.eq_ignore_ascii_case("TASKTYPE_GUNMP5SD") {
+            Some(Self::Mp5sd)
+        } else {
+            None
+        }
+    }
+
+    /// Returns the recovered per-update FOV tangent step factor.
+    fn step_factor(self) -> f64 {
+        match self {
+            Self::Dragunov => DRAGUNOV_ZOOM_STEP,
+            Self::Mp5sd => MP5SD_ZOOM_STEP,
+        }
+    }
+}
+
+/// Loaded zoom optic profile resolved from one weapon definition.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct ZoomProfile {
+    /// Minimum horizontal half-FOV tangent from `Zoom - Min FOV (degrees)`.
+    min_tangent: f64,
+
+    /// Per-update tangent step factor while aiming.
+    step_factor: f64,
+}
 
 /// Start and end tracer colours resolved from one loaded ammunition record.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -180,10 +232,50 @@ impl GameplaySession {
         }
 
         self.update_player_fire_loop(input, active_weapon_id);
+        self.update_player_zoom(input, active_weapon_id)?;
         self.session_player
             .player
             .apply_weapon_recoil(recoil.pitch_degrees, recoil.yaw_degrees);
         self.session_camera.last_camera = self.session_player.player.camera_pose(world);
+
+        Ok(())
+    }
+
+    /// Applies loaded zoom optics FOV transition for the active weapon.
+    fn update_player_zoom(
+        &mut self,
+        input: &crate::player::PlayerInput,
+        active_weapon_id: Option<i32>,
+    ) -> Result<(), GameplayError> {
+        if !input.weapon.alternate_fire {
+            self.session_player
+                .player
+                .set_weapon_fov_scale(BASELINE_FOV_TANGENT);
+
+            return Ok(());
+        }
+
+        let Some(weapon) = active_weapon_id
+            .and_then(|weapon_id| self.session_definitions.definitions.weapon_by_id(weapon_id))
+            .cloned()
+        else {
+            self.session_player
+                .player
+                .set_weapon_fov_scale(BASELINE_FOV_TANGENT);
+
+            return Ok(());
+        };
+        let Some(profile) = zoom_profile(&weapon)? else {
+            self.session_player
+                .player
+                .set_weapon_fov_scale(BASELINE_FOV_TANGENT);
+
+            return Ok(());
+        };
+        let current = self.session_player.player.weapon_fov_scale();
+        let next = (current * profile.step_factor).max(profile.min_tangent);
+
+        self.session_player.player.set_weapon_fov_scale(next);
 
         Ok(())
     }
@@ -715,4 +807,38 @@ fn rotate_y(direction: WorldVector, radians: f64) -> WorldVector {
         direction.y,
         -direction.x * sin + direction.z * cos,
     )
+}
+
+/// Resolves the loaded zoom optic profile for one weapon task type.
+fn zoom_profile(weapon: &WeaponDefinition) -> Result<Option<ZoomProfile>, GameplayError> {
+    let Some(kind) = ZoomWeaponKind::from_weapon(weapon) else {
+        return Ok(None);
+    };
+    let degrees = f64::from(required_weapon_real_extra(
+        weapon,
+        "Zoom - Min FOV (degrees)",
+    )?);
+
+    if !degrees.is_finite() || degrees <= 0.0 || degrees >= 180.0 {
+        return Err(GameplayError::without_offset(
+            GameplayErrorKind::InvalidValue,
+            weapon.identity.script_constant.as_str(),
+            format!("Zoom - Min FOV (degrees) must be inside 0..180, found {degrees}"),
+        ));
+    }
+
+    let min_tangent = (degrees * 0.5).to_radians().tan();
+
+    if !min_tangent.is_finite() || min_tangent <= 0.0 {
+        return Err(GameplayError::without_offset(
+            GameplayErrorKind::InvalidValue,
+            weapon.identity.script_constant.as_str(),
+            format!("invalid Zoom - Min FOV tangent for {degrees} degrees"),
+        ));
+    }
+
+    Ok(Some(ZoomProfile {
+        min_tangent,
+        step_factor: kind.step_factor(),
+    }))
 }

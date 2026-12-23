@@ -6,8 +6,8 @@ use crate::GameplaySession;
 use crate::player::{CollisionWorld, PlayerInput, WorldVector};
 use crate::systems::{AiAgentState, EffectDescriptor};
 use crate::tests::fixtures::{
-    FixtureArg, ScriptCall, ammo_args, build_script, float, graph_args, int, sound_definition_args,
-    symbol, task_new_args, text, weapon_base_args, write_root,
+    FixtureArg, ScriptCall, ammo_args, build_script, float, graph_args, int, nested,
+    sound_definition_args, symbol, task_new_args, text, weapon_base_args, write_root,
 };
 use crate::tests::loader::{root_files, session_from_fixture_root};
 
@@ -487,4 +487,137 @@ fn gunshot_detection_fails_closed_on_unknown_symbol() {
         .expect_err("unknown detection range must fail closed");
 
     assert_eq!(error.kind(), crate::GameplayErrorKind::InvalidValue);
+}
+
+/// Builds a weapon config script with the supplied task type and optional zoom extra.
+fn zoom_weapon_config(task_type: &str, zoom_degrees: Option<f32>) -> Vec<u8> {
+    let options = TestWeapon::default();
+    let mut args = vec![int(10), text("WeaponConfig"), text("glock.config")];
+
+    args.extend(test_weapon_fields(&options));
+    args.extend([
+        symbol("TASKTYPE_GUNSHOT"),
+        symbol(task_type),
+        symbol("TRUE"),
+    ]);
+
+    if let Some(degrees) = zoom_degrees {
+        let extra = flat_call(
+            "Task_New",
+            vec![
+                int(11),
+                text("TagItemReal32"),
+                text("zoom"),
+                text("Zoom - Min FOV (degrees)"),
+                float(degrees),
+            ],
+        );
+
+        args.push(nested(vec![extra]));
+    }
+
+    build_script(&[flat_call("Task_New", args)])
+}
+
+/// Loads one synthetic session with a zoom-capable weapon configuration.
+fn zoom_session(task_type: &str, zoom_degrees: Option<f32>) -> (TempDir, GameplaySession) {
+    let mut files = root_files();
+
+    replace_file(
+        &mut files,
+        "weapons/glock/weapon.qvm",
+        test_weapon_seed(&TestWeapon::default()),
+    );
+    replace_file(
+        &mut files,
+        "weapons/weaponconfig.qvm",
+        zoom_weapon_config(task_type, zoom_degrees),
+    );
+    replace_file(&mut files, "ammo/919/ammo.qvm", test_ammo_script(false));
+    replace_file(
+        &mut files,
+        "missions/location0/level1/objects.qvm",
+        test_objects_script(false),
+    );
+
+    let (temp, root) = write_root(&files);
+    let session = session_from_fixture_root(&root);
+
+    (temp, session)
+}
+
+/// Builds one input snapshot carrying only alternate-fire state.
+fn alternate_fire_input(alternate_fire: bool) -> PlayerInput {
+    PlayerInput {
+        weapon: crate::player::PlayerWeaponInput {
+            alternate_fire,
+            ..Default::default()
+        },
+        ..PlayerInput::default()
+    }
+}
+
+/// Steps one alternate-fire hold or release tick and returns the frame camera FOV scale.
+fn step_zoom(session: &mut GameplaySession, alternate_fire: bool) -> f64 {
+    session
+        .step(
+            &alternate_fire_input(alternate_fire),
+            &[],
+            &CollisionWorld::default(),
+        )
+        .expect("zoom step")
+        .player
+        .camera
+        .fov_scale
+}
+
+/// Runs one alternate-fire tick expected to fail and returns its diagnostic reason.
+fn step_zoom_error(session: &mut GameplaySession) -> String {
+    let error = session
+        .step(&alternate_fire_input(true), &[], &CollisionWorld::default())
+        .expect_err("invalid zoom weapon must fail closed");
+
+    error.reason().to_owned()
+}
+
+#[test]
+fn loaded_dragunov_zoom_steps_toward_authored_min_fov_and_resets() {
+    let (_temp, mut session) = zoom_session("TASKTYPE_GUNDRAGUNOV", Some(15.0));
+    let first = step_zoom(&mut session, true);
+    let minimum = (7.5_f64).to_radians().tan();
+
+    assert!((first - 0.9).abs() < 1.0e-6);
+
+    let mut last = first;
+
+    for _ in 0..24 {
+        last = step_zoom(&mut session, true);
+    }
+
+    assert!((last - minimum).abs() < 1.0e-6);
+    assert!((step_zoom(&mut session, false) - 1.0).abs() < 1.0e-6);
+}
+
+#[test]
+fn loaded_mp5sd_zoom_uses_its_recovered_step_factor() {
+    let (_temp, mut session) = zoom_session("TASKTYPE_GUNMP5SD", Some(30.0));
+    let first = step_zoom(&mut session, true);
+
+    assert!((first - 0.8).abs() < 1.0e-6);
+}
+
+#[test]
+fn zoom_weapon_fails_closed_without_loaded_fov_extra() {
+    let (_temp, mut session) = zoom_session("TASKTYPE_GUNDRAGUNOV", None);
+    let reason = step_zoom_error(&mut session);
+
+    assert!(reason.contains("Zoom - Min FOV (degrees)"));
+}
+
+#[test]
+fn zoom_weapon_rejects_out_of_range_loaded_fov() {
+    let (_temp, mut session) = zoom_session("TASKTYPE_GUNDRAGUNOV", Some(180.0));
+    let reason = step_zoom_error(&mut session);
+
+    assert!(reason.contains("Zoom - Min FOV (degrees)"));
 }
