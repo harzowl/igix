@@ -9,7 +9,7 @@ use crate::tests::fixtures::{
 };
 use crate::tests::flow_support::flow_task_record;
 use crate::tests::flow_support::{
-    EditCameraEffects, cutscene_call, cutscene_declaration, edit_camera_call,
+    EditCameraEffects, container_with_child, cutscene_call, cutscene_declaration, edit_camera_call,
     edit_camera_declaration, edit_camera_linked_call, flow_declaration, runtime_from_calls,
     runtime_from_data,
 };
@@ -337,21 +337,6 @@ fn container_calls(mut tasks: Vec<RecordedCall>) -> Vec<RecordedCall> {
     calls.append(&mut tasks);
 
     calls
-}
-
-/// Builds one conditional container with one nested placeholder child.
-fn container_with_child(task_id: i32, condition: &str) -> RecordedCall {
-    flow_task_record(
-        task_id,
-        "ConditionalContainer",
-        "",
-        &[
-            text(condition),
-            text(""),
-            text(""),
-            FixtureArg::Nested { calls: Vec::new() },
-        ],
-    )
 }
 
 #[test]

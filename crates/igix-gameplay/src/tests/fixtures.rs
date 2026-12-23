@@ -496,6 +496,27 @@ pub(crate) fn declaration_args(type_name: &str, fields: &[(&str, &str)]) -> Vec<
     args
 }
 
+/// Builds synthetic `Task_New` field values for one `AmbientArea` task.
+pub(crate) fn ambient_area_task_values(sound_def: &str) -> Vec<FixtureArg> {
+    let mut values = Vec::new();
+
+    for _ in 0..6 {
+        values.push(float(0.0));
+    }
+
+    for _ in 0..3 {
+        values.push(float(10.0));
+    }
+
+    for _ in 0..2 {
+        values.push(float(0.0));
+    }
+
+    values.push(text(sound_def));
+
+    values
+}
+
 /// Builds the required `DefineMission` manifest callback arguments.
 pub(crate) fn manifest_args() -> Vec<FixtureArg> {
     vec![

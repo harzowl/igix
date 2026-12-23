@@ -245,6 +245,7 @@ fn graph_playback_spec() -> crate::definitions::SoundPlaybackSpec {
                 z: 0.0,
             },
         },
+        offset_is_group_local: false,
         looping: true,
         duration_seconds: None,
         graph: Some(crate::definitions::SoundGraphSpec {
@@ -311,6 +312,7 @@ fn sound_parameters_drive_graph_envelopes_keys_and_triggers() {
 
     let trigger = crate::definitions::SoundPlaybackSpec {
         base: spec.base.clone(),
+        offset_is_group_local: false,
         looping: false,
         duration_seconds: Some(1.0),
         graph: None,

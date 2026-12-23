@@ -144,28 +144,67 @@ fn door_open_expression_moves_loaded_slide_pose() {
 
     assert_eq!(closed.len(), 1);
     assert!((closed[0].position.x - 1.0).abs() < 1.0e-6);
-
     assert!(runtime.drain_object_events().is_empty());
+
     runtime.set_symbol("external.door_open", Scalar::Bool { value: true });
     runtime.step().expect("opening start step");
+    assert!(runtime.drain_object_events().is_empty());
+    assert!(has_door_move_drive(&runtime));
 
-    let events = runtime.drain_object_events();
-
-    crate::tests::assert_object_sound_event(&events, "door_open");
-    crate::tests::assert_object_sound_event(&events, "door_move");
-
-    for _ in 0..3 {
-        runtime.step().expect("opening step");
-    }
-
+    let open_events = drain_door_steps(&mut runtime, 3);
     let opened = runtime.scripted_object_poses();
 
     assert!((opened[0].position.x - 3.0).abs() < 1.0e-3);
+    crate::tests::assert_object_sound_event(&open_events, "door_open");
+    assert!(door_cue_at_closed_position(&open_events, "door_open"));
+    assert!(runtime.object_sound_drives().is_empty());
 
+    runtime.set_symbol("external.door_open", Scalar::Bool { value: false });
     runtime.apply_interaction(400, "use").expect("close door");
     runtime.step().expect("closing start step");
+    assert!(runtime.drain_object_events().is_empty());
+    assert!(has_door_move_drive(&runtime));
 
-    let events = runtime.drain_object_events();
+    let close_events = drain_door_steps(&mut runtime, 3);
 
-    crate::tests::assert_object_sound_event(&events, "door_close");
+    crate::tests::assert_object_sound_event(&close_events, "door_close");
+    assert!(runtime.object_sound_drives().is_empty());
+}
+
+/// Advances one door runtime and collects object events for each tick.
+fn drain_door_steps(
+    runtime: &mut crate::flow::MissionFlowRuntime,
+    ticks: usize,
+) -> Vec<MissionObjectEvent> {
+    let mut events = Vec::new();
+
+    for _ in 0..ticks {
+        runtime.step().expect("door step");
+        events.extend(runtime.drain_object_events());
+    }
+
+    events
+}
+
+/// Reports whether a door's persistent move sound is active.
+fn has_door_move_drive(runtime: &crate::flow::MissionFlowRuntime) -> bool {
+    runtime
+        .object_sound_drives()
+        .iter()
+        .any(|drive| drive.playback.sound_name == "door_move")
+}
+
+/// Reports whether an object cue was emitted at the authored door position.
+fn door_cue_at_closed_position(events: &[MissionObjectEvent], expected: &str) -> bool {
+    events
+        .iter()
+        .find_map(|event| match event {
+            MissionObjectEvent::ObjectSound {
+                sound_name,
+                position,
+                ..
+            } if sound_name == expected => Some(*position),
+            _ => None,
+        })
+        .is_some_and(|position| (position.x - 1.0).abs() < 1.0e-6)
 }

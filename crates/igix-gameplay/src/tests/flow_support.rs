@@ -30,6 +30,21 @@ pub(crate) fn flow_task_record(
     recorded("Task_New", &args)
 }
 
+/// Builds one conditional container wrapping one child unit placeholder.
+pub(crate) fn container_with_child(task_id: i32, condition: &str) -> RecordedCall {
+    flow_task_record(
+        task_id,
+        "ConditionalContainer",
+        "",
+        &[
+            text(condition),
+            text(""),
+            text(""),
+            FixtureArg::Nested { calls: Vec::new() },
+        ],
+    )
+}
+
 /// Projects mission data and builds its mission-flow runtime.
 pub(crate) fn runtime_from_data(
     data: &igix_mission::MissionData,
