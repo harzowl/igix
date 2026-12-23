@@ -40,6 +40,14 @@ pub struct PlayerControllerAimState {
     /// Field-of-view multiplier from the loaded weapon optic state.
     #[builder(skip = 1.0)]
     pub(in crate::player) fov_scale: f64,
+
+    /// Whether the loaded binocular view is active.
+    #[builder(skip = false)]
+    pub(in crate::player) binocular_active: bool,
+
+    /// Current binocular horizontal half-FOV tangent.
+    #[builder(skip = 1.0)]
+    pub(in crate::player) binocular_fov_tangent: f64,
 }
 
 impl Default for PlayerControllerAimState {
@@ -58,5 +66,23 @@ impl super::PlayerController {
     /// Sets the loaded weapon field-of-view multiplier.
     pub fn set_weapon_fov_scale(&mut self, scale: f64) {
         self.aim_state.fov_scale = scale;
+    }
+
+    /// Reports whether the loaded binocular view is active.
+    #[must_use]
+    pub fn binocular_active(&self) -> bool {
+        self.aim_state.binocular_active
+    }
+
+    /// Returns the current binocular horizontal half-FOV tangent.
+    #[must_use]
+    pub fn binocular_fov_tangent(&self) -> f64 {
+        self.aim_state.binocular_fov_tangent
+    }
+
+    /// Updates binocular active state and its current FOV tangent.
+    pub fn set_binocular_state(&mut self, active: bool, tangent: f64) {
+        self.aim_state.binocular_active = active;
+        self.aim_state.binocular_fov_tangent = tangent;
     }
 }

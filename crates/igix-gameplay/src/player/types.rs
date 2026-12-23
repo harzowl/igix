@@ -104,6 +104,15 @@ pub struct PlayerWeaponInput {
     /// Held alternate-fire or weapon aim intent.
     pub alternate_fire: bool,
 
+    /// Toggle the loaded binocular view.
+    pub binoculars: bool,
+
+    /// Step the active optic toward its minimum FOV.
+    pub zoom_in: bool,
+
+    /// Step the active optic toward its maximum FOV.
+    pub zoom_out: bool,
+
     /// Advance to the next authored weapon cycle entry.
     pub next_weapon: bool,
 

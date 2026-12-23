@@ -489,8 +489,8 @@ fn gunshot_detection_fails_closed_on_unknown_symbol() {
     assert_eq!(error.kind(), crate::GameplayErrorKind::InvalidValue);
 }
 
-/// Builds a weapon config script with the supplied task type and optional zoom extra.
-fn zoom_weapon_config(task_type: &str, zoom_degrees: Option<f32>) -> Vec<u8> {
+/// Builds a weapon config script with supplied task type and real tag extras.
+fn optic_weapon_config(task_type: &str, extras: &[(&str, f32)]) -> Vec<u8> {
     let options = TestWeapon::default();
     let mut args = vec![int(10), text("WeaponConfig"), text("glock.config")];
 
@@ -501,26 +501,32 @@ fn zoom_weapon_config(task_type: &str, zoom_degrees: Option<f32>) -> Vec<u8> {
         symbol("TRUE"),
     ]);
 
-    if let Some(degrees) = zoom_degrees {
-        let extra = flat_call(
-            "Task_New",
-            vec![
-                int(11),
-                text("TagItemReal32"),
-                text("zoom"),
-                text("Zoom - Min FOV (degrees)"),
-                float(degrees),
-            ],
-        );
+    let tag_calls: Vec<ScriptCall> = extras
+        .iter()
+        .enumerate()
+        .map(|(index, (name, value))| {
+            flat_call(
+                "Task_New",
+                vec![
+                    int(11 + index as i32),
+                    text("TagItemReal32"),
+                    text("tag"),
+                    text(name),
+                    float(*value),
+                ],
+            )
+        })
+        .collect();
 
-        args.push(nested(vec![extra]));
+    if !tag_calls.is_empty() {
+        args.push(nested(tag_calls));
     }
 
     build_script(&[flat_call("Task_New", args)])
 }
 
-/// Loads one synthetic session with a zoom-capable weapon configuration.
-fn zoom_session(task_type: &str, zoom_degrees: Option<f32>) -> (TempDir, GameplaySession) {
+/// Loads one synthetic session with a configurable optic weapon.
+fn optic_session(task_type: &str, extras: &[(&str, f32)]) -> (TempDir, GameplaySession) {
     let mut files = root_files();
 
     replace_file(
@@ -531,7 +537,7 @@ fn zoom_session(task_type: &str, zoom_degrees: Option<f32>) -> (TempDir, Gamepla
     replace_file(
         &mut files,
         "weapons/weaponconfig.qvm",
-        zoom_weapon_config(task_type, zoom_degrees),
+        optic_weapon_config(task_type, extras),
     );
     replace_file(&mut files, "ammo/919/ammo.qvm", test_ammo_script(false));
     replace_file(
@@ -546,35 +552,57 @@ fn zoom_session(task_type: &str, zoom_degrees: Option<f32>) -> (TempDir, Gamepla
     (temp, session)
 }
 
-/// Builds one input snapshot carrying only alternate-fire state.
-fn alternate_fire_input(alternate_fire: bool) -> PlayerInput {
+/// Loads one synthetic session with a zoom weapon and optional FOV extra.
+fn zoom_session(task_type: &str, zoom_degrees: Option<f32>) -> (TempDir, GameplaySession) {
+    let extras: Vec<(&str, f32)> = zoom_degrees
+        .map(|degrees| vec![("Zoom - Min FOV (degrees)", degrees)])
+        .unwrap_or_default();
+
+    optic_session(task_type, &extras)
+}
+
+/// Builds one input snapshot carrying only optic inputs.
+fn optic_input(
+    alternate_fire: bool,
+    binoculars: bool,
+    zoom_in: bool,
+    zoom_out: bool,
+) -> PlayerInput {
     PlayerInput {
         weapon: crate::player::PlayerWeaponInput {
             alternate_fire,
+            binoculars,
+            zoom_in,
+            zoom_out,
             ..Default::default()
         },
         ..PlayerInput::default()
     }
 }
 
-/// Steps one alternate-fire hold or release tick and returns the frame camera FOV scale.
-fn step_zoom(session: &mut GameplaySession, alternate_fire: bool) -> f64 {
+/// Steps one optic input tick and returns the frame camera FOV scale.
+fn step_optics(session: &mut GameplaySession, input: PlayerInput) -> f64 {
     session
-        .step(
-            &alternate_fire_input(alternate_fire),
-            &[],
-            &CollisionWorld::default(),
-        )
-        .expect("zoom step")
+        .step(&input, &[], &CollisionWorld::default())
+        .expect("optic step")
         .player
         .camera
         .fov_scale
 }
 
+/// Steps one alternate-fire hold or release tick and returns the camera FOV scale.
+fn step_zoom(session: &mut GameplaySession, alternate_fire: bool) -> f64 {
+    step_optics(session, optic_input(alternate_fire, false, false, false))
+}
+
 /// Runs one alternate-fire tick expected to fail and returns its diagnostic reason.
 fn step_zoom_error(session: &mut GameplaySession) -> String {
     let error = session
-        .step(&alternate_fire_input(true), &[], &CollisionWorld::default())
+        .step(
+            &optic_input(true, false, false, false),
+            &[],
+            &CollisionWorld::default(),
+        )
         .expect_err("invalid zoom weapon must fail closed");
 
     error.reason().to_owned()
@@ -620,4 +648,82 @@ fn zoom_weapon_rejects_out_of_range_loaded_fov() {
     let reason = step_zoom_error(&mut session);
 
     assert!(reason.contains("Zoom - Min FOV (degrees)"));
+}
+
+/// Toggles binoculars once over a configured binocular weapon and returns its error.
+fn binocular_toggle_error(extras: &[(&str, f32)]) -> String {
+    let (_temp, mut session) = optic_session("TASKTYPE_BINOCULAR", extras);
+    let error = session
+        .step(
+            &optic_input(false, true, false, false),
+            &[],
+            &CollisionWorld::default(),
+        )
+        .expect_err("invalid binocular extras must fail closed");
+
+    error.reason().to_owned()
+}
+
+#[test]
+fn loaded_binocular_fov_extras_drive_zoom_and_bounds() {
+    let extras = [
+        ("Binocular - Default FOV (degrees)", 70.0),
+        ("Binocular - Max FOV (degrees)", 90.0),
+        ("Binocular - Min FOV (degrees)", 5.0),
+    ];
+    let (_temp, mut session) = optic_session("TASKTYPE_BINOCULAR", &extras);
+    let default = step_optics(&mut session, optic_input(false, true, false, false));
+
+    assert!((default - 35.0_f64.to_radians().tan()).abs() < 1.0e-6);
+
+    let zoomed = step_optics(&mut session, optic_input(false, false, true, false));
+
+    assert!((zoomed - default * 0.95).abs() < 1.0e-6);
+
+    let restored = step_optics(&mut session, optic_input(false, false, false, true));
+
+    assert!((restored - default).abs() < 1.0e-6);
+
+    let mut minimum = zoomed;
+
+    for _ in 0..80 {
+        minimum = step_optics(&mut session, optic_input(false, false, true, false));
+    }
+
+    assert!((minimum - 2.5_f64.to_radians().tan()).abs() < 1.0e-6);
+
+    let mut maximum = minimum;
+
+    for _ in 0..80 {
+        maximum = step_optics(&mut session, optic_input(false, false, false, true));
+    }
+
+    assert!((maximum - 45.0_f64.to_radians().tan()).abs() < 1.0e-6);
+
+    let closed = step_optics(&mut session, optic_input(false, true, false, false));
+
+    assert!((closed - 1.0).abs() < 1.0e-6);
+}
+
+#[test]
+fn binocular_fov_extras_fail_closed_when_missing() {
+    let extras = [
+        ("Binocular - Default FOV (degrees)", 70.0),
+        ("Binocular - Max FOV (degrees)", 90.0),
+    ];
+    let reason = binocular_toggle_error(&extras);
+
+    assert!(reason.contains("Binocular - Min FOV (degrees)"));
+}
+
+#[test]
+fn binocular_fov_extras_reject_inverted_bounds() {
+    let extras = [
+        ("Binocular - Default FOV (degrees)", 70.0),
+        ("Binocular - Max FOV (degrees)", 50.0),
+        ("Binocular - Min FOV (degrees)", 5.0),
+    ];
+    let reason = binocular_toggle_error(&extras);
+
+    assert!(reason.contains("ordered"));
 }

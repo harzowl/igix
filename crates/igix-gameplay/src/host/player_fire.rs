@@ -38,6 +38,9 @@ const MP5SD_ZOOM_STEP: f64 = 0.8;
 /// Baseline horizontal half-FOV tangent (`tan(45 degrees)`).
 const BASELINE_FOV_TANGENT: f64 = 1.0;
 
+/// Recovered binocular zoom-in FOV tangent step.
+const BINOCULAR_ZOOM_STEP: f64 = 0.95;
+
 /// Loaded optic zoom task family.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ZoomWeaponKind {
@@ -79,6 +82,19 @@ struct ZoomProfile {
 
     /// Per-update tangent step factor while aiming.
     step_factor: f64,
+}
+
+/// Loaded binocular FOV profile resolved from one weapon definition.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct BinocularProfile {
+    /// Default horizontal half-FOV tangent on activation.
+    default_tangent: f64,
+
+    /// Minimum zoomed-in horizontal half-FOV tangent.
+    min_tangent: f64,
+
+    /// Maximum zoomed-out horizontal half-FOV tangent.
+    max_tangent: f64,
 }
 
 /// Start and end tracer colours resolved from one loaded ammunition record.
@@ -241,12 +257,16 @@ impl GameplaySession {
         Ok(())
     }
 
-    /// Applies loaded zoom optics FOV transition for the active weapon.
+    /// Applies loaded binocular and zoom optics FOV transitions.
     fn update_player_zoom(
         &mut self,
         input: &crate::player::PlayerInput,
         active_weapon_id: Option<i32>,
     ) -> Result<(), GameplayError> {
+        if self.update_binocular_view(input, active_weapon_id)? {
+            return Ok(());
+        }
+
         if !input.weapon.alternate_fire {
             self.session_player
                 .player
@@ -278,6 +298,75 @@ impl GameplaySession {
         self.session_player.player.set_weapon_fov_scale(next);
 
         Ok(())
+    }
+
+    /// Updates binocular active state and loaded FOV bounds; returns active state.
+    fn update_binocular_view(
+        &mut self,
+        input: &crate::player::PlayerInput,
+        active_weapon_id: Option<i32>,
+    ) -> Result<bool, GameplayError> {
+        let was_active = self.session_player.player.binocular_active();
+        let active = if input.weapon.binoculars {
+            !was_active
+        } else {
+            was_active
+        };
+
+        if !active {
+            self.session_player.player.set_binocular_state(false, 1.0);
+
+            return Ok(false);
+        }
+
+        let weapon = self.binocular_weapon(active_weapon_id)?;
+        let profile = binocular_profile(&weapon)?;
+        let mut tangent = if input.weapon.binoculars || !was_active {
+            profile.default_tangent
+        } else {
+            self.session_player.player.binocular_fov_tangent()
+        };
+
+        if input.weapon.zoom_in {
+            tangent = (tangent * BINOCULAR_ZOOM_STEP).max(profile.min_tangent);
+        }
+
+        if input.weapon.zoom_out {
+            tangent = (tangent / BINOCULAR_ZOOM_STEP).min(profile.max_tangent);
+        }
+
+        self.session_player
+            .player
+            .set_binocular_state(true, tangent);
+        self.session_player.player.set_weapon_fov_scale(tangent);
+
+        Ok(true)
+    }
+
+    /// Resolves the loaded binocular weapon definition for the active task.
+    fn binocular_weapon(
+        &self,
+        active_weapon_id: Option<i32>,
+    ) -> Result<WeaponDefinition, GameplayError> {
+        let definitions = &self.session_definitions.definitions;
+        let weapon = active_weapon_id
+            .and_then(|weapon_id| definitions.weapon_by_id(weapon_id))
+            .filter(|weapon| is_binocular_weapon(weapon))
+            .or_else(|| {
+                definitions
+                    .weapons
+                    .iter()
+                    .find(|weapon| is_binocular_weapon(weapon))
+            })
+            .cloned();
+
+        weapon.ok_or_else(|| {
+            GameplayError::without_offset(
+                GameplayErrorKind::UnknownDefinition,
+                "weapon definitions",
+                "missing TASKTYPE_BINOCULAR weapon definition",
+            )
+        })
     }
 
     /// Fires one loaded hitscan trigger pull with spread, recoil, sound and detection.
@@ -809,33 +898,70 @@ fn rotate_y(direction: WorldVector, radians: f64) -> WorldVector {
     )
 }
 
-/// Resolves the loaded zoom optic profile for one weapon task type.
-fn zoom_profile(weapon: &WeaponDefinition) -> Result<Option<ZoomProfile>, GameplayError> {
-    let Some(kind) = ZoomWeaponKind::from_weapon(weapon) else {
-        return Ok(None);
-    };
-    let degrees = f64::from(required_weapon_real_extra(
-        weapon,
-        "Zoom - Min FOV (degrees)",
-    )?);
+/// Reports whether one loaded weapon uses the binocular behavior task.
+fn is_binocular_weapon(weapon: &WeaponDefinition) -> bool {
+    weapon
+        .weapon_task_type
+        .name()
+        .is_some_and(|task| task.eq_ignore_ascii_case("TASKTYPE_BINOCULAR"))
+        || weapon
+            .identity
+            .script_constant
+            .eq_ignore_ascii_case("WEAPON_ID_BINOCULARS")
+}
+
+/// Reads one required FOV angle extra and converts its half-angle tangent.
+fn fov_tangent_extra(weapon: &WeaponDefinition, name: &str) -> Result<f64, GameplayError> {
+    let degrees = f64::from(required_weapon_real_extra(weapon, name)?);
 
     if !degrees.is_finite() || degrees <= 0.0 || degrees >= 180.0 {
         return Err(GameplayError::without_offset(
             GameplayErrorKind::InvalidValue,
             weapon.identity.script_constant.as_str(),
-            format!("Zoom - Min FOV (degrees) must be inside 0..180, found {degrees}"),
+            format!("{name} must be inside 0..180, found {degrees}"),
         ));
     }
 
-    let min_tangent = (degrees * 0.5).to_radians().tan();
+    let tangent = (degrees * 0.5).to_radians().tan();
 
-    if !min_tangent.is_finite() || min_tangent <= 0.0 {
+    if !tangent.is_finite() || tangent <= 0.0 {
         return Err(GameplayError::without_offset(
             GameplayErrorKind::InvalidValue,
             weapon.identity.script_constant.as_str(),
-            format!("invalid Zoom - Min FOV tangent for {degrees} degrees"),
+            format!("invalid {name} tangent for {degrees} degrees"),
         ));
     }
+
+    Ok(tangent)
+}
+
+/// Resolves the loaded binocular default, minimum and maximum FOV tangents.
+fn binocular_profile(weapon: &WeaponDefinition) -> Result<BinocularProfile, GameplayError> {
+    let default_tangent = fov_tangent_extra(weapon, "Binocular - Default FOV (degrees)")?;
+    let max_tangent = fov_tangent_extra(weapon, "Binocular - Max FOV (degrees)")?;
+    let min_tangent = fov_tangent_extra(weapon, "Binocular - Min FOV (degrees)")?;
+
+    if !(min_tangent <= default_tangent && default_tangent <= max_tangent) {
+        return Err(GameplayError::without_offset(
+            GameplayErrorKind::InvalidValue,
+            weapon.identity.script_constant.as_str(),
+            "Binocular - Min/Default/Max FOV (degrees) must be ordered".to_owned(),
+        ));
+    }
+
+    Ok(BinocularProfile {
+        default_tangent,
+        min_tangent,
+        max_tangent,
+    })
+}
+
+/// Resolves the loaded zoom optic profile for one weapon task type.
+fn zoom_profile(weapon: &WeaponDefinition) -> Result<Option<ZoomProfile>, GameplayError> {
+    let Some(kind) = ZoomWeaponKind::from_weapon(weapon) else {
+        return Ok(None);
+    };
+    let min_tangent = fov_tangent_extra(weapon, "Zoom - Min FOV (degrees)")?;
 
     Ok(Some(ZoomProfile {
         min_tangent,

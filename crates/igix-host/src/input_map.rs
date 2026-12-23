@@ -263,6 +263,10 @@ impl PlayerInputBindings {
             weapon: PlayerWeaponInput {
                 alternate_fire: captured
                     && self.action_active(keys, mouse, InputAction::AlternateFire, false),
+                binoculars: captured
+                    && self.action_active(keys, mouse, InputAction::Binoculars, true),
+                zoom_in: captured && self.action_active(keys, mouse, InputAction::ZoomIn, true),
+                zoom_out: captured && self.action_active(keys, mouse, InputAction::ZoomOut, true),
                 next_weapon: captured
                     && self.action_active(keys, mouse, InputAction::NextWeapon, true),
                 previous_weapon: captured
