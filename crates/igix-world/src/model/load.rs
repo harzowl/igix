@@ -391,8 +391,10 @@ fn build_lod_scene(
     catalog: &MtpCatalog,
     store: &ResourceStore,
 ) -> Result<LodScene, WorldError> {
+    let generated_mesh_levels = std::mem::take(&mut tables.load.lod.generated_mesh_levels);
     let mut lod = LodScene::build(mission)?;
 
+    lod.generated_mesh_levels = generated_mesh_levels;
     populate_lod_levels(tables, &mut lod, catalog, store)?;
 
     Ok(lod)
@@ -440,17 +442,25 @@ fn resolve_model_levels(
         model_name,
         base_index,
     )];
-
-    if tables.load.skins[base_index].is_some() {
-        return Ok(levels);
-    }
-
+    let base_rig = tables
+        .character_rigs
+        .get(&model_name.to_ascii_uppercase())
+        .copied();
+    let base_is_skinned = tables.load.skins[base_index].is_some();
     let mut current = model_name.to_owned();
 
     while levels.len() < MAX_MODEL_LOD_LEVELS {
         let Some(next) = next_model_lod_variant(&current) else {
             break;
         };
+
+        if base_is_skinned && let Some(rig) = base_rig {
+            tables
+                .character_rigs
+                .entry(next.to_ascii_uppercase())
+                .or_insert(rig);
+        }
+
         let Some(index) = super::resolve_optional_model(tables, &next, catalog, store)? else {
             break;
         };
@@ -671,20 +681,83 @@ fn append_spline_segment(
     origin_engine: EnginePosition,
 ) -> Result<(), WorldError> {
     let collision_name = spline_collision_lod_model_name(&spec.model_name, spec.collision_lod)?;
-    let source_index = tables.resolve_model_index(&spec.model_name, catalog, store)?;
     let collision_index = tables.resolve_model_index(&collision_name, catalog, store)?;
-    let source = tables.load.models[source_index].clone();
     let collision = tables.load.models[collision_index].clone();
-    let deformed = crate::static_objects::DeformedMesh::from_spline_mesh(
-        &source,
-        &collision,
-        spec,
-        origin_engine,
-    );
+    let mut deformed_meshes = Vec::new();
+    let mut current = spec.model_name.clone();
+    let mut current_index = Some(tables.resolve_model_index(&current, catalog, store)?);
 
-    append_generated(tables, deformed, &spec.model_name);
+    while deformed_meshes.len() < MAX_MODEL_LOD_LEVELS {
+        let Some(source_index) = current_index else {
+            break;
+        };
+        let source = tables.load.models[source_index].clone();
+        deformed_meshes.push(crate::static_objects::DeformedMesh::from_spline_mesh(
+            &source,
+            &collision,
+            spec,
+            origin_engine,
+        ));
+
+        let Some(next) = next_model_lod_variant(&current) else {
+            break;
+        };
+
+        current_index = super::resolve_optional_model(tables, &next, catalog, store)?;
+        current = next;
+    }
+
+    append_generated_lods(tables, deformed_meshes, &spec.model_name);
 
     Ok(())
+}
+
+/// Appends one generated mesh chain and builds a single placement for it.
+fn append_generated_lods(
+    tables: &mut ModelTables,
+    deformed_meshes: Vec<crate::static_objects::DeformedMesh>,
+    model_name: &str,
+) {
+    let mut mesh_indices = Vec::with_capacity(deformed_meshes.len());
+    let mut placement_header = None;
+
+    for deformed in deformed_meshes {
+        if placement_header.is_none() {
+            placement_header = Some((
+                deformed.kind,
+                deformed.raw_task_index,
+                deformed.source_position,
+                deformed.lighting_effect,
+            ));
+        }
+
+        let mesh_index = tables.load.models.len();
+
+        tables.load.section_count += deformed.mesh.sections.len();
+        tables.load.models.push(deformed.mesh);
+        tables.load.skins.push(None);
+        mesh_indices.push(mesh_index);
+    }
+
+    let Some((kind, raw_task_index, source_position, lighting_effect)) = placement_header else {
+        return;
+    };
+    let base_index = mesh_indices[0];
+    let placement = ModelPlacement::from_generated(
+        kind,
+        raw_task_index,
+        model_name,
+        source_position,
+        base_index,
+        &tables.load.models[base_index],
+        lighting_effect,
+    );
+
+    tables
+        .load
+        .lod
+        .set_generated_mesh_levels(raw_task_index, mesh_indices);
+    tables.load.placements.push(placement);
 }
 
 /// Resolves the segment model stem selected by an authored collision LOD index.

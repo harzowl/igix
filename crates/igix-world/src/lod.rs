@@ -250,6 +250,9 @@ pub struct LodScene {
 
     /// Model registry entries keyed by upper-case model stem.
     pub entries: BTreeMap<String, ModelLodEntry>,
+
+    /// Per-placement deformed mesh indices for generated spline LOD chains.
+    pub generated_mesh_levels: BTreeMap<usize, Vec<usize>>,
 }
 
 impl LodScene {
@@ -295,7 +298,11 @@ impl LodScene {
             );
         }
 
-        Ok(Self { scales, entries })
+        Ok(Self {
+            scales,
+            entries,
+            generated_mesh_levels: BTreeMap::new(),
+        })
     }
 
     /// Returns or creates the registry entry for one model stem.
@@ -313,6 +320,24 @@ impl LodScene {
     #[must_use]
     pub fn entry(&self, model_name: &str) -> Option<&ModelLodEntry> {
         self.entries.get(&model_name.to_ascii_uppercase())
+    }
+
+    /// Returns generated deformed mesh indices for one raw task placement.
+    #[must_use]
+    pub fn generated_mesh_levels(&self, raw_task_index: usize) -> Option<&[usize]> {
+        self.generated_mesh_levels
+            .get(&raw_task_index)
+            .map(Vec::as_slice)
+    }
+
+    /// Stores generated deformed mesh indices for one raw task placement.
+    pub(crate) fn set_generated_mesh_levels(
+        &mut self,
+        raw_task_index: usize,
+        mesh_indices: Vec<usize>,
+    ) {
+        self.generated_mesh_levels
+            .insert(raw_task_index, mesh_indices);
     }
 
     /// Reports whether one model has multiple loaded LOD levels.

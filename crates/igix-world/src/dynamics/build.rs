@@ -548,6 +548,7 @@ fn append_character(
         return;
     };
     let clip_id = resolved_character_clip(record, models, set, rig.stand_animation);
+    let lod_mesh_indices = character_lod_mesh_indices(models, placement);
 
     dynamic.push(DynamicPlacement {
         placement_index,
@@ -557,6 +558,7 @@ fn append_character(
         behavior: PlacementBehavior::Character {
             behavior: CharacterBehavior {
                 mesh_index: placement.mesh_index,
+                lod_mesh_indices,
                 skeleton_index,
                 clip_id,
                 phase: 0.0,
@@ -566,6 +568,22 @@ fn append_character(
             },
         },
     });
+}
+
+/// Resolves the higher skinned LOD mesh indices loaded for one character placement.
+fn character_lod_mesh_indices(models: &ModelLoad, placement: &ModelPlacement) -> Vec<usize> {
+    models
+        .lod
+        .entry(&placement.model_name)
+        .map(|entry| {
+            entry
+                .levels
+                .iter()
+                .skip(1)
+                .map(|level| level.mesh_index)
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// Resolves one character stand clip from authored overrides and rig fallback.
