@@ -62,26 +62,36 @@ impl ModelMesh {
             section.bounds = bounds_for_vertices(section.vertices.iter());
         }
 
+        for point in &mut self.magic_vertices {
+            *point = transform_point(*point, bone);
+        }
+
         self.bounds =
             bounds_for_vertices(self.sections.iter().flat_map(|section| &section.vertices));
         self.bounding_radius = self.bounds.map_or(0.0, radius_for_bounds);
     }
 }
 
+/// Applies one bone rotation and translation to a point.
+fn transform_point(point: RenderPosition, bone: BonePoseTransform) -> RenderPosition {
+    let rotated = bone.rotation.rotate_position(point);
+
+    RenderPosition {
+        x: rotated.x + bone.position.x,
+        y: rotated.y + bone.position.y,
+        z: rotated.z + bone.position.z,
+    }
+}
+
 /// Applies one bone rotation and translation to a vertex position and normal.
 fn transform_vertex(vertex: &mut ModelVertex, bone: BonePoseTransform) {
-    let rotated = bone.rotation.rotate_position(vertex.position);
     let normal = bone.rotation.rotate_direction(SceneDirection {
         x: vertex.normal.x,
         y: vertex.normal.y,
         z: vertex.normal.z,
     });
 
-    vertex.position = RenderPosition {
-        x: rotated.x + bone.position.x,
-        y: rotated.y + bone.position.y,
-        z: rotated.z + bone.position.z,
-    };
+    vertex.position = transform_point(vertex.position, bone);
     vertex.normal = SceneNormal {
         x: normal.x,
         y: normal.y,

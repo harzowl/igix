@@ -2,7 +2,7 @@
 
 use igix_core::RenderPosition;
 
-use super::{SceneRotation, SceneTransform};
+use super::{SceneDirection, SceneRotation, SceneTransform};
 
 /// Raw three-component vector used by raw rotation-basis conversion.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -65,6 +65,30 @@ impl SceneTransform {
 }
 
 impl SceneRotation {
+    /// Builds a rotation mapping model-local axes to three world columns.
+    #[must_use]
+    pub fn from_columns(right: SceneDirection, up: SceneDirection, back: SceneDirection) -> Self {
+        let matrix = RotationMatrix {
+            first_row: RawVector {
+                x: right.x,
+                y: up.x,
+                z: back.x,
+            },
+            second_row: RawVector {
+                x: right.y,
+                y: up.y,
+                z: back.y,
+            },
+            third_row: RawVector {
+                x: right.z,
+                y: up.z,
+                z: back.z,
+            },
+        };
+
+        Self::from_engine_matrix(matrix)
+    }
+
     /// Converts a stored raw model attachment rotation basis into engine space.
     ///
     /// The stored nine-float record is treated as three basis columns and

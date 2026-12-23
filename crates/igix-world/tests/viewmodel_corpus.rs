@@ -91,3 +91,41 @@ fn view_model_loads_selectable_cycle_weapon_variants() {
     assert_eq!(mp5.hand.model_name, "005_01_1");
     assert_ne!(knife.hand.bounds, mp5.hand.bounds);
 }
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn world_loads_transient_weapon_effect_models_and_gun_model_points() {
+    let scene = support::world_scene("location0/level4");
+
+    for model_name in ["113_01_1", "109_03_1", "108_05_1"] {
+        let model = scene
+            .presentation
+            .effect_models
+            .mesh(model_name)
+            .unwrap_or_else(|| panic!("missing transient effect model {model_name}"));
+
+        assert_eq!(model.model_name, model_name);
+        assert!(
+            model
+                .sections
+                .iter()
+                .any(|section| !section.vertices.is_empty() && section.texture_index.is_some()),
+            "effect model {model_name} has no textured geometry"
+        );
+    }
+
+    for model_name in ["117_01_1", "103_01_1"] {
+        let variant = scene
+            .presentation
+            .view_model
+            .variants
+            .iter()
+            .find(|variant| variant.weapon.model_name == model_name)
+            .unwrap_or_else(|| panic!("missing view-model variant {model_name}"));
+
+        assert!(
+            variant.weapon.magic_vertices.len() > 3,
+            "weapon model {model_name} lacks loaded point 3"
+        );
+    }
+}
