@@ -99,6 +99,9 @@ fn collect_explode_magic_objects(
         objects.push(super::super::explode_magic::ExplodeMagicObjectDescriptor {
             placement_index,
             raw_task_index: placement.raw_task_index,
+            model_instance_index: placement.model_instance_index,
+            attachment_path: placement.attachment_path.clone(),
+            intact_model: placement.model_name.clone(),
             position: placement.transform.translation,
             radius: placement.local_radius,
             config,

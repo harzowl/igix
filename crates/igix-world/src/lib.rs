@@ -38,8 +38,8 @@ pub use bitmap_font::{BitmapFontGlyph, BitmapFontScene};
 pub use cursor::CursorScene;
 pub use dynamics::{
     AiGunState, AnimationEventDescriptor, CarAiRouteCommand, CharacterOverride,
-    DynamicPlacementUpdate, ExplodeMagicObjectState, RadarDishState, SceneDynamics,
-    VehicleCarAiStatus, VehicleCockpitState, VehicleControlInput, VehicleDescriptor,
+    DynamicPlacementUpdate, ExplodeMagicObjectEffect, ExplodeMagicObjectState, RadarDishState,
+    SceneDynamics, VehicleCarAiStatus, VehicleCockpitState, VehicleControlInput, VehicleDescriptor,
     VehicleDoorKind, VehicleDoorState, VehicleGearState, VehicleHatchState, VehicleKind,
     VehicleOptionState, VehiclePhysics, VehicleRudderState, VehicleRuntime, VehicleTaskPose,
     WorldSoundState,

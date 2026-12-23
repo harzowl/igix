@@ -2336,21 +2336,27 @@ impl VehicleRuntime {
             .collect()
     }
 
-    /// Applies one radial explosion to all loaded exploding magic attachments.
+    /// Applies one radial explosion and returns newly destroyed magic objects.
     pub fn apply_explosion(
         &mut self,
         center: RenderPosition,
         radius: f32,
         falloff: f32,
         damage: f32,
-    ) {
+    ) -> Vec<ExplodeMagicObjectState> {
         if !radius.is_finite() || !falloff.is_finite() || !damage.is_finite() {
-            return;
+            return Vec::new();
         }
 
+        let mut destroyed = Vec::new();
+
         for object in &mut self.explode_magic_objects {
-            object.apply_explosion(center, radius, falloff, damage);
+            if object.apply_explosion(center, radius, falloff, damage) {
+                destroyed.push(object.snapshot());
+            }
         }
+
+        destroyed
     }
 
     /// Returns live loaded exploding magic-object blast and destruction states.

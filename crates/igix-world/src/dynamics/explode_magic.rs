@@ -12,6 +12,15 @@ pub(crate) struct ExplodeMagicObjectDescriptor {
     /// Raw mission task index owning the attachment.
     pub(super) raw_task_index: usize,
 
+    /// Model instance index within the owning raw task.
+    pub(super) model_instance_index: usize,
+
+    /// Authored attachment record path from the root model.
+    pub(super) attachment_path: Vec<usize>,
+
+    /// Intact attachment model stem.
+    pub(super) intact_model: String,
+
     /// Render-local attachment position in metres.
     pub(super) position: RenderPosition,
 
@@ -26,7 +35,7 @@ pub(crate) struct ExplodeMagicObjectDescriptor {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct ExplodeMagicObjectConfig {
     /// Model stem selected when the object explodes.
-    pub(super) destroyed_model: String,
+    pub(crate) destroyed_model: String,
 
     /// Authored destruction sound name.
     pub(super) sound_name: String,
@@ -40,22 +49,22 @@ pub(crate) struct ExplodeMagicObjectConfig {
     /// Vertical explosion scale field.
     pub(super) field18: f32,
 
-    /// Explosion geometry parameter field.
+    /// Authored owner-reference scalar passed to the effect task.
     pub(super) field1c: f32,
 
-    /// Explosion primary scalar field.
+    /// Authored auxiliary scalar not read by the recovered destruction handler.
     pub(super) field20: f32,
 
-    /// Explosion primary integer field widened to float.
+    /// Authored fragment burst count.
     pub(super) field24: i32,
 
-    /// Explosion secondary integer field widened to float.
+    /// Authored fireball burst count.
     pub(super) field28: i32,
 }
 
 impl ExplodeMagicObjectConfig {
     /// Converts validated magic-object parameters when they carry explode behavior.
-    pub(super) fn from_magic(behavior: &MagicObjectParameters) -> Option<Self> {
+    pub(crate) fn from_magic(behavior: &MagicObjectParameters) -> Option<Self> {
         let MagicObjectParameters::ExplodeMagicObj {
             destroyed_model,
             sound_name,
@@ -70,14 +79,18 @@ impl ExplodeMagicObjectConfig {
         else {
             return None;
         };
-        let valid = destroyed_model.trim().len() > 0
-            && sound_name.trim().len() > 0
+        let valid = !destroyed_model.trim().is_empty()
+            && !sound_name.trim().is_empty()
             && field10.is_finite()
             && *field10 >= 0.0
             && field14.is_finite()
+            && *field14 > 0.0
             && field18.is_finite()
+            && *field18 > 0.0
             && field1c.is_finite()
-            && field20.is_finite();
+            && field20.is_finite()
+            && *field24 >= 0
+            && *field28 >= 0;
 
         valid.then(|| Self {
             destroyed_model: destroyed_model.trim().to_owned(),
@@ -102,6 +115,12 @@ pub struct ExplodeMagicObjectState {
     /// Raw mission task index owning the attachment.
     pub raw_task_index: usize,
 
+    /// Model instance index within the owning raw task.
+    pub model_instance_index: usize,
+
+    /// Authored attachment record path from the root model.
+    pub attachment_path: Vec<usize>,
+
     /// Render-local attachment position in metres.
     pub position: RenderPosition,
 
@@ -113,6 +132,9 @@ pub struct ExplodeMagicObjectState {
 
     /// Whether destruction presentation has triggered.
     pub destroyed: bool,
+
+    /// Intact attachment model stem selected before destruction.
+    pub intact_model: String,
 
     /// Destroyed model stem selected at the threshold.
     pub destroyed_model: String,
@@ -133,17 +155,17 @@ pub struct ExplodeMagicObjectEffect {
     /// Authored vertical explosion scale.
     pub vertical_scale: f32,
 
-    /// Authored explosion geometry scalar.
-    pub geometry_parameter: f32,
+    /// Authored owner-reference scalar.
+    pub owner_parameter: f32,
 
-    /// Authored explosion primary scalar.
-    pub primary_parameter: f32,
+    /// Authored auxiliary scalar not read by the recovered destruction handler.
+    pub auxiliary_parameter: f32,
 
-    /// Authored primary integer parameter.
-    pub primary_count: i32,
+    /// Authored fragment burst count.
+    pub fragment_count: i32,
 
-    /// Authored secondary integer parameter.
-    pub secondary_count: i32,
+    /// Authored fireball burst count.
+    pub fireball_count: i32,
 }
 
 /// Mutable loaded exploding magic attachment instance.
@@ -175,16 +197,16 @@ impl ExplodeMagicObjectInstance {
         self.destroyed = false;
     }
 
-    /// Adds one radial explosion contribution using the shared linear falloff model.
+    /// Adds one radial explosion contribution and reports a new destruction.
     pub(super) fn apply_explosion(
         &mut self,
         center: RenderPosition,
         radius: f32,
         falloff: f32,
         damage: f32,
-    ) {
+    ) -> bool {
         if self.destroyed {
-            return;
+            return false;
         }
 
         let position = self.descriptor.position;
@@ -204,14 +226,18 @@ impl ExplodeMagicObjectInstance {
         };
 
         if !contribution.is_finite() || contribution <= 0.0 {
-            return;
+            return false;
         }
 
         self.blast += contribution;
 
         if self.blast >= self.descriptor.config.threshold {
             self.destroyed = true;
+
+            return true;
         }
+
+        false
     }
 
     /// Builds one public snapshot of accumulated blast and destruction fields.
@@ -221,19 +247,22 @@ impl ExplodeMagicObjectInstance {
         ExplodeMagicObjectState {
             placement_index: self.descriptor.placement_index,
             raw_task_index: self.descriptor.raw_task_index,
+            model_instance_index: self.descriptor.model_instance_index,
+            attachment_path: self.descriptor.attachment_path.clone(),
             position: self.descriptor.position,
             accumulated_blast: self.blast,
             threshold: config.threshold,
             destroyed: self.destroyed,
+            intact_model: self.descriptor.intact_model.clone(),
             destroyed_model: config.destroyed_model.clone(),
             sound_name: config.sound_name.clone(),
             effect: ExplodeMagicObjectEffect {
                 horizontal_scale: config.field14,
                 vertical_scale: config.field18,
-                geometry_parameter: config.field1c,
-                primary_parameter: config.field20,
-                primary_count: config.field24,
-                secondary_count: config.field28,
+                owner_parameter: config.field1c,
+                auxiliary_parameter: config.field20,
+                fragment_count: config.field24,
+                fireball_count: config.field28,
             },
         }
     }
@@ -247,6 +276,9 @@ mod tests {
         ExplodeMagicObjectDescriptor {
             placement_index: 7,
             raw_task_index: 3,
+            model_instance_index: 0,
+            attachment_path: vec![1],
+            intact_model: "300_01_1".to_owned(),
             position: RenderPosition {
                 x: 0.0,
                 y: 0.0,
@@ -272,19 +304,21 @@ mod tests {
         let mut object = ExplodeMagicObjectInstance::new(descriptor());
         let center = |x| RenderPosition { x, y: 0.0, z: 0.0 };
 
-        object.apply_explosion(center(0.0), 1.0, 1.0, 0.4);
+        assert!(!object.apply_explosion(center(0.0), 1.0, 1.0, 0.4));
         assert!(!object.destroyed);
-        object.apply_explosion(center(1.5), 1.0, 1.0, 0.6);
+        assert!(object.apply_explosion(center(1.5), 1.0, 1.0, 0.6));
         assert!(object.destroyed);
         assert_eq!(object.snapshot().accumulated_blast, 1.0);
         assert_eq!(object.snapshot().destroyed_model, "300_02_1");
         assert_eq!(object.snapshot().sound_name, "explo_01_m");
         assert_eq!(object.snapshot().effect.horizontal_scale, 2.0);
         assert_eq!(object.snapshot().effect.vertical_scale, 5.0);
-        assert_eq!(object.snapshot().effect.primary_count, 5);
-        assert_eq!(object.snapshot().effect.secondary_count, 2);
+        assert_eq!(object.snapshot().effect.fragment_count, 5);
+        assert_eq!(object.snapshot().effect.fireball_count, 2);
+        assert_eq!(object.snapshot().intact_model, "300_01_1");
+        assert_eq!(object.snapshot().attachment_path, vec![1]);
 
-        object.apply_explosion(center(0.0), 1.0, 1.0, 10.0);
+        assert!(!object.apply_explosion(center(0.0), 1.0, 1.0, 10.0));
         assert_eq!(object.snapshot().accumulated_blast, 1.0);
         object.reset();
         assert!(!object.destroyed);
@@ -304,5 +338,17 @@ mod tests {
             field14: 1.0,
         };
         assert!(ExplodeMagicObjectConfig::from_magic(&behavior).is_none());
+
+        let mut negative = behavior;
+
+        if let MagicObjectParameters::ExplodeMagicObj {
+            field14, field24, ..
+        } = &mut negative
+        {
+            *field14 = 0.0;
+            *field24 = -1;
+        }
+
+        assert!(ExplodeMagicObjectConfig::from_magic(&negative).is_none());
     }
 }
