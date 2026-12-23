@@ -221,7 +221,11 @@ impl MissionFlowRuntime {
                     flags.remove(field_name);
                     integers.remove(field_name);
                 }
-                _ => {}
+                _ => {
+                    flags.remove(field_name);
+                    integers.remove(field_name);
+                    reals.remove(field_name);
+                }
             }
         }
 
