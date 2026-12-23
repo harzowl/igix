@@ -99,6 +99,37 @@ fn weapon_seed_config_override_and_tag_extras_apply() {
 }
 
 #[test]
+fn weapon_animation_clip_fields_follow_script_token_order() {
+    let mut runtime = definition_runtime().expect("runtime");
+
+    run_calls(
+        &mut runtime,
+        "test/weapon.qvm",
+        &[call(
+            "DefineWeaponType",
+            weapon_seed_args(1, "WEAPON_ID_GLOCK", "Glock 17", 0.25, 400),
+        )],
+    )
+    .expect("seed");
+
+    let animations = &runtime.state().core_state.weapon_seeds[0].animations;
+
+    assert_eq!(animations.core.stand, 10);
+    assert_eq!(animations.core.moving, 11);
+    assert_eq!(animations.fire.fire_primary, 12);
+    assert_eq!(animations.fire.fire_secondary, 13);
+    assert_eq!(animations.fire.fire_tertiary, 14);
+    assert_eq!(animations.core.reload, 15);
+    assert_eq!(animations.upper.upper_stand, 16);
+    assert_eq!(animations.upper.upper_walk, 17);
+    assert_eq!(animations.upper.upper_crouch, 18);
+    assert_eq!(animations.upper.upper_crouch_run, 19);
+    assert_eq!(animations.upper.upper_run, 20);
+    assert_eq!(animations.upper.upper_fire, 21);
+    assert_eq!(animations.upper.upper_reload, 22);
+}
+
+#[test]
 fn weapon_detection_event_range_parses_loaded_symbols() {
     let mut runtime = definition_runtime().expect("runtime");
 

@@ -94,6 +94,37 @@ fn empty_active_weapon(session: &mut GameplaySession) {
 
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
+fn retail_weapon_animation_clips_preserve_authored_token_order() {
+    let session = level_session("location0/level1");
+    let definitions = session.definitions();
+    let glock = definitions
+        .weapon_by_script_constant("WEAPON_ID_GLOCK")
+        .expect("GLOCK weapon");
+    let m16 = definitions
+        .weapon_by_script_constant("WEAPON_ID_M16A2")
+        .expect("M16A2 weapon");
+    let uzix2 = definitions
+        .weapon_by_script_constant("WEAPON_ID_UZIX2")
+        .expect("UZIX2 weapon");
+
+    assert_eq!(glock.animations.core.stand, 14);
+    assert_eq!(glock.animations.core.moving, 15);
+    assert_eq!(glock.animations.fire.fire_primary, 16);
+    assert_eq!(glock.animations.fire.fire_secondary, -1);
+    assert_eq!(glock.animations.fire.fire_tertiary, -1);
+    assert_eq!(glock.animations.core.reload, 17);
+    assert_eq!(m16.animations.fire.fire_primary, 4);
+    assert_eq!(m16.animations.fire.fire_secondary, 39);
+    assert_eq!(m16.animations.fire.fire_tertiary, -1);
+    assert_eq!(m16.animations.core.reload, 5);
+    assert_eq!(uzix2.animations.fire.fire_primary, 72);
+    assert_eq!(uzix2.animations.fire.fire_secondary, 73);
+    assert_eq!(uzix2.animations.fire.fire_tertiary, 74);
+    assert_eq!(uzix2.animations.core.reload, 75);
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
 fn retail_player_weapon_fires_from_loaded_definition_cycle() {
     let mut session = level_session("location0/level1");
     let runtime = session.player_weapon().expect("player weapon runtime");

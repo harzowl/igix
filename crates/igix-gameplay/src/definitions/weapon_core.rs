@@ -224,17 +224,28 @@ fn read_presentation(
 }
 
 /// Reads the 13 ordered weapon animation clip ids.
+///
+/// The authored token order places `ReloadAnim` after the three `FireAnim`
+/// clips; decoding must preserve that order rather than grouping the core
+/// clips together.
 fn read_animations(reader: &mut ArgumentReader<'_>) -> Result<WeaponAnimations, GameplayError> {
+    let stand = reader.int("StandAnim")?;
+    let moving = reader.int("MoveAnim")?;
+    let fire_primary = reader.int("FireAnim1")?;
+    let fire_secondary = reader.int("FireAnim2")?;
+    let fire_tertiary = reader.int("FireAnim3")?;
+    let reload = reader.int("ReloadAnim")?;
+
     Ok(WeaponAnimations {
         core: crate::definitions::weapon_model::WeaponAnimationsCore {
-            stand: reader.int("StandAnim")?,
-            moving: reader.int("MoveAnim")?,
-            reload: reader.int("ReloadAnim")?,
+            stand,
+            moving,
+            reload,
         },
         fire: crate::definitions::weapon_model::WeaponAnimationsFire {
-            fire_primary: reader.int("FireAnim1")?,
-            fire_secondary: reader.int("FireAnim2")?,
-            fire_tertiary: reader.int("FireAnim3")?,
+            fire_primary,
+            fire_secondary,
+            fire_tertiary,
         },
         upper: crate::definitions::weapon_model::WeaponAnimationsUpper {
             upper_stand: reader.int("UpperBodyStandAnim")?,
