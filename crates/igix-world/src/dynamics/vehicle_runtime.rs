@@ -166,6 +166,9 @@ pub struct VehiclePhysicsDetails {
     /// Authored rotor part configurations for helicopter attachments.
     pub rotors: Vec<VehicleRotorConfig>,
 
+    /// Authored wheel physics configurations for car attachments.
+    pub wheel_physics: Vec<VehicleWheelPhysicsConfig>,
+
     /// Car collision, steering and suspension setup flags.
     pub car: VehicleCarSetup,
 
@@ -252,6 +255,19 @@ pub struct VehicleWheel {
 
     /// Authored model attachment side flag for wheel steering bias.
     pub attachment_side: i32,
+}
+
+/// One loaded `TASKTYPE_WHEEL` physics configuration attached to a car wheel.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct VehicleWheelPhysicsConfig {
+    /// Authored spin radius in metres (recovered wheel-physics `+0x2e8`).
+    pub spin_radius_metres: f32,
+
+    /// Authored ground-height travel extent in metres (`+0x2ec`).
+    pub ground_height_extent_metres: f32,
+
+    /// Render placement index of the wheel attachment when bound to a model.
+    pub placement_index: Option<usize>,
 }
 
 /// One loaded rotor part configuration attached to a vehicle.
@@ -683,6 +699,16 @@ struct RotorBinding {
     rotor_index: usize,
 }
 
+/// Link from one wheel attachment to its runtime vehicle and wheel entry.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct WheelBinding {
+    /// Index into the runtime vehicle list.
+    vehicle_index: usize,
+
+    /// Index into the vehicle's loaded wheel physics/entry list.
+    wheel_index: usize,
+}
+
 /// One attachment or character follower composed onto a runtime parent transform.
 #[derive(Debug, Clone, PartialEq)]
 struct AttachmentFollower {
@@ -700,6 +726,9 @@ struct AttachmentFollower {
 
     /// Rotor binding when this attachment is a loaded helicopter rotor part.
     rotor: Option<RotorBinding>,
+
+    /// Wheel binding when this attachment is a loaded car wheel part.
+    wheel: Option<WheelBinding>,
 
     /// Loaded vehicle-door kinematics and live state when this part is a door.
     door: Option<DoorState>,
@@ -1007,6 +1036,7 @@ impl SceneDynamics {
 
         let initial_options = initial_options_by_parent(&vehicles);
         let mut rotor_bindings = HashMap::new();
+        let mut wheel_bindings = HashMap::new();
 
         for (vehicle_index, state) in vehicles.iter().enumerate() {
             for (rotor_index, rotor) in state.descriptor.physics.details.rotors.iter().enumerate() {
@@ -1016,6 +1046,25 @@ impl SceneDynamics {
                         RotorBinding {
                             vehicle_index,
                             rotor_index,
+                        },
+                    );
+                }
+            }
+
+            for (wheel_index, wheel) in state
+                .descriptor
+                .physics
+                .details
+                .wheel_physics
+                .iter()
+                .enumerate()
+            {
+                if let Some(placement_index) = wheel.placement_index {
+                    wheel_bindings.insert(
+                        placement_index,
+                        WheelBinding {
+                            vehicle_index,
+                            wheel_index,
                         },
                     );
                 }
@@ -1041,6 +1090,7 @@ impl SceneDynamics {
                     local_translation: *local_translation,
                     local_rotation: *local_rotation,
                     rotor: rotor_bindings.get(&placement.placement_index).copied(),
+                    wheel: wheel_bindings.get(&placement.placement_index).copied(),
                     door: door.clone().map(DoorState::new),
                     rudder: rudder.clone(),
                     gear: gear
@@ -1092,6 +1142,7 @@ impl SceneDynamics {
                         local_translation: local.translation,
                         local_rotation: local.rotation,
                         rotor: None,
+                        wheel: None,
                         door: None,
                         rudder: None,
                         gear: None,
@@ -2248,6 +2299,24 @@ impl VehicleRuntime {
                     rotation: follower.local_rotation,
                 }
             };
+            let local_pose = follower
+                .wheel
+                .and_then(|binding| {
+                    let state = self.vehicles.get(binding.vehicle_index)?;
+                    let height = state.raw.wheel_height_offset_at(binding.wheel_index);
+                    let rotation = local_pose
+                        .rotation
+                        .combined(state.raw.wheel_local_rotation(binding.wheel_index));
+
+                    Some(SceneTransform {
+                        translation: RenderPosition {
+                            y: local_pose.translation.y + height,
+                            ..local_pose.translation
+                        },
+                        rotation,
+                    })
+                })
+                .unwrap_or(local_pose);
             let composed = parent.compose(local_pose.translation, local_pose.rotation);
             let (transform, replicas) = follower
                 .rotor
@@ -2885,19 +2954,116 @@ fn decode_record_physics(
             })?;
     }
 
-    if kind == VehicleKind::Car
-        && let Some(mesh) = placements
-            .get(placement_index)
-            .and_then(|placement| model_meshes.get(placement.mesh_index))
-    {
-        assign_wheel_anchors(&mut physics, definition, mesh);
+    if kind == VehicleKind::Car {
+        bind_car_physics_attachments(
+            &mut physics,
+            definition,
+            definitions,
+            placements,
+            model_meshes,
+            placement_index,
+            &record.model,
+        )?;
     }
 
     Ok(physics)
 }
 
+/// Binds loaded wheel payloads and model anchor data to one car physics record.
+fn bind_car_physics_attachments(
+    physics: &mut VehiclePhysics,
+    definition: &PhysicsObjectDefinition,
+    definitions: Option<&GameplayDefinitions>,
+    placements: &[crate::model::ModelPlacement],
+    model_meshes: &[ModelMesh],
+    placement_index: usize,
+    record_model: &str,
+) -> Result<(), WorldError> {
+    if let Some(definitions) = definitions {
+        let wheel_physics = collect_wheel_configs(definitions, placements, placement_index)
+            .map_err(|reason| {
+                WorldError::context(WorldErrorKind::InvalidScene, record_model, reason)
+            })?;
+
+        if wheel_physics.len() != physics.details.wheels.len() {
+            return Err(WorldError::context(
+                WorldErrorKind::InvalidScene,
+                record_model,
+                format!(
+                    "car physics defines {} wheels but {} wheel attachments were loaded",
+                    physics.details.wheels.len(),
+                    wheel_physics.len()
+                ),
+            ));
+        }
+
+        physics.details.wheel_physics = wheel_physics;
+    }
+
+    if let Some(mesh) = placements
+        .get(placement_index)
+        .and_then(|placement| model_meshes.get(placement.mesh_index))
+    {
+        assign_wheel_anchors(physics, definition, mesh);
+    }
+
+    Ok(())
+}
+
 /// Degrees-to-radians factor used by loaded rotor tilt limits.
 const AUDIO_DEGREES_TO_RADIANS: f32 = 0.017_453_293;
+
+/// One attachment placement paired with its matching physics definition.
+struct AttachedPhysicsDefinition<'a> {
+    /// Render placement index of the attachment.
+    placement_index: usize,
+
+    /// Loaded physics definition matching the attachment model.
+    definition: &'a PhysicsObjectDefinition,
+}
+
+/// Collects physics definitions of one attachment task type under a root placement.
+fn attached_physics_definitions<'a>(
+    definitions: &'a GameplayDefinitions,
+    placements: &'a [crate::model::ModelPlacement],
+    root_placement_index: usize,
+    task_type: &str,
+) -> Vec<AttachedPhysicsDefinition<'a>> {
+    let Some(root) = placements.get(root_placement_index) else {
+        return Vec::new();
+    };
+
+    placements
+        .iter()
+        .enumerate()
+        .filter_map(|(placement_index, placement)| {
+            if placement.attachment_path.is_empty()
+                || placement.raw_task_index != root.raw_task_index
+                || placement.model_instance_index != root.model_instance_index
+            {
+                return None;
+            }
+
+            let definition = definitions
+                .physics_objects
+                .iter()
+                .find(|item| item.spec.model.eq_ignore_ascii_case(&placement.model_name))?;
+
+            if definition
+                .task_type
+                .as_symbol()
+                .is_none_or(|symbol| symbol != task_type)
+            {
+                return None;
+            }
+
+            Some(AttachedPhysicsDefinition {
+                placement_index,
+                definition,
+            })
+        })
+        .collect()
+}
 
 /// Collects rotor configurations bound to attachment placements under one heli.
 fn collect_rotor_configs(
@@ -2905,37 +3071,17 @@ fn collect_rotor_configs(
     placements: &[crate::model::ModelPlacement],
     root_placement_index: usize,
 ) -> Result<Vec<VehicleRotorConfig>, String> {
-    let Some(root) = placements.get(root_placement_index) else {
-        return Ok(Vec::new());
-    };
-    let mut rotors = Vec::new();
+    let attached = attached_physics_definitions(
+        definitions,
+        placements,
+        root_placement_index,
+        "TASKTYPE_ROTOR",
+    );
+    let mut rotors = Vec::with_capacity(attached.len());
 
-    for (placement_index, placement) in placements.iter().enumerate() {
-        if placement.attachment_path.is_empty()
-            || placement.raw_task_index != root.raw_task_index
-            || placement.model_instance_index != root.model_instance_index
-        {
-            continue;
-        }
-
-        let Some(definition) = definitions
-            .physics_objects
-            .iter()
-            .find(|item| item.spec.model.eq_ignore_ascii_case(&placement.model_name))
-        else {
-            continue;
-        };
-
-        if definition
-            .task_type
-            .as_symbol()
-            .is_none_or(|symbol| symbol != "TASKTYPE_ROTOR")
-        {
-            continue;
-        }
-
-        let mut rotor = decode_rotor_config(definition)?;
-        rotor.placement_index = Some(placement_index);
+    for attached_definition in attached {
+        let mut rotor = decode_rotor_config(attached_definition.definition)?;
+        rotor.placement_index = Some(attached_definition.placement_index);
         rotors.push(rotor);
     }
 
@@ -2972,6 +3118,70 @@ fn decode_rotor_config(definition: &PhysicsObjectDefinition) -> Result<VehicleRo
         tilt_limit: require_payload_number(payload, 3, "rotor tilt limit")?
             * AUDIO_DEGREES_TO_RADIANS,
         blade_speed: require_payload_number(payload, 4, "rotor blade speed")?,
+        placement_index: None,
+    })
+}
+
+/// Collects wheel physics configurations bound to attachment placements under one car.
+fn collect_wheel_configs(
+    definitions: &GameplayDefinitions,
+    placements: &[crate::model::ModelPlacement],
+    root_placement_index: usize,
+) -> Result<Vec<VehicleWheelPhysicsConfig>, String> {
+    let attached = attached_physics_definitions(
+        definitions,
+        placements,
+        root_placement_index,
+        "TASKTYPE_WHEEL",
+    );
+    let mut wheels = Vec::with_capacity(attached.len());
+
+    for attached_definition in attached {
+        let mut wheel = decode_wheel_physics_config(attached_definition.definition)?;
+        wheel.placement_index = Some(attached_definition.placement_index);
+        wheels.push(wheel);
+    }
+
+    Ok(wheels)
+}
+
+/// Decodes one loaded `TASKTYPE_WHEEL` physics payload into runtime configuration.
+fn decode_wheel_physics_config(
+    definition: &PhysicsObjectDefinition,
+) -> Result<VehicleWheelPhysicsConfig, String> {
+    let payload = &definition.spec.payload;
+
+    if payload.len() != 3 {
+        return Err(format!(
+            "wheel physics payload for '{}' has {} values, expected 3",
+            definition.spec.model,
+            payload.len()
+        ));
+    }
+
+    let name = require_payload_text(payload, 0, "wheel name block")?;
+
+    if name.trim().is_empty() {
+        return Err(format!(
+            "wheel physics payload for '{}' has an empty name block",
+            definition.spec.model
+        ));
+    }
+
+    let spin_radius_metres = require_payload_number(payload, 1, "wheel spin radius")?;
+    let ground_height_extent_metres =
+        require_payload_number(payload, 2, "wheel ground-height extent")?;
+
+    if spin_radius_metres <= 0.0 || ground_height_extent_metres <= 0.0 {
+        return Err(format!(
+            "wheel physics payload for '{}' requires positive radius and ground-height extent",
+            definition.spec.model
+        ));
+    }
+
+    Ok(VehicleWheelPhysicsConfig {
+        spin_radius_metres,
+        ground_height_extent_metres,
         placement_index: None,
     })
 }
@@ -3381,6 +3591,7 @@ fn decode_car_physics(
                 suspension_offset_metres: decoded_effects.suspension_offset_metres,
             },
             wheels,
+            wheel_physics: Vec::new(),
             force_sources: header.force_sources.clone(),
             aero: VehicleAero::default(),
             effects: decoded_effects.effects,
@@ -3501,6 +3712,7 @@ fn decode_air_physics(
             rotors: Vec::new(),
             car: VehicleCarSetup::default(),
             wheels: Vec::new(),
+            wheel_physics: Vec::new(),
             force_sources: header.force_sources.clone(),
             aero: VehicleAero {
                 vertical_scale: header.first_scale,
@@ -4575,6 +4787,7 @@ mod tests {
             local_translation,
             local_rotation: SceneRotation::identity(),
             rotor: None,
+            wheel: None,
             door: None,
             rudder: None,
             gear: None,
@@ -4980,6 +5193,92 @@ mod tests {
                 payload,
             },
         }
+    }
+
+    /// Builds one synthetic wheel physics definition around raw payload values.
+    fn wheel_definition(payload: Vec<DataValue>) -> PhysicsObjectDefinition {
+        let mut definition = rotor_definition(payload);
+        definition.task_type = DataValue::Symbol {
+            name: "TASKTYPE_WHEEL".to_owned(),
+        };
+        definition.spec.model = "601_04_1".to_owned();
+
+        definition
+    }
+
+    #[test]
+    fn decode_wheel_physics_config_consumes_payload_and_fails_closed() {
+        let definition = wheel_definition(vec![text("601_04_1"), float(0.45), float(0.35)]);
+        let wheel = decode_wheel_physics_config(&definition).expect("valid wheel");
+
+        assert_eq!(wheel.spin_radius_metres, 0.45);
+        assert_eq!(wheel.ground_height_extent_metres, 0.35);
+        assert_eq!(wheel.placement_index, None);
+
+        let truncated = wheel_definition(vec![text("601_04_1")]);
+        let error = decode_wheel_physics_config(&truncated).expect_err("truncated wheel payload");
+
+        assert!(error.contains("expected 3"), "{error}");
+
+        let non_positive = wheel_definition(vec![text("601_04_1"), float(0.0), float(0.35)]);
+        let error = decode_wheel_physics_config(&non_positive)
+            .expect_err("non-positive wheel radius must fail");
+
+        assert!(error.contains("positive radius"), "{error}");
+
+        let empty_name = wheel_definition(vec![text(""), float(0.45), float(0.35)]);
+        let error =
+            decode_wheel_physics_config(&empty_name).expect_err("empty wheel name must fail");
+
+        assert!(error.contains("empty name block"), "{error}");
+    }
+
+    #[test]
+    fn wheel_attachment_uses_loaded_radius_and_ground_extent() {
+        let mut descriptor = car_with_wheels();
+        descriptor.physics.details.wheel_physics = vec![VehicleWheelPhysicsConfig {
+            spin_radius_metres: 0.45,
+            ground_height_extent_metres: 0.25,
+            placement_index: Some(7),
+        }];
+
+        let mut car_runtime = runtime(descriptor);
+        let mut follower = plain_follower(7, RenderPosition::new(0.0, 1.0, 0.0));
+
+        follower.wheel = Some(WheelBinding {
+            vehicle_index: 0,
+            wheel_index: 0,
+        });
+        car_runtime.followers.push(follower);
+
+        let parameters = car_drive_parameters(0.5);
+
+        step_dispatches(&mut car_runtime, &parameters, &floor_world(), 4);
+
+        let height = car_runtime.vehicles[0].raw.wheel_height_offset_at(0);
+        let rotation = car_runtime.vehicles[0].raw.wheel_local_rotation(0);
+        let updates = car_runtime.sample_updates();
+        let update = updates
+            .into_iter()
+            .find(|update| update.placement_index == 7)
+            .expect("wheel update");
+
+        assert!(height > 0.0 && height <= 0.25);
+        assert_ne!(rotation, SceneRotation::identity());
+        assert_ne!(update.transform.rotation, SceneRotation::identity());
+
+        let mut smaller_descriptor = car_with_wheels();
+        smaller_descriptor.physics.details.wheel_physics = vec![VehicleWheelPhysicsConfig {
+            spin_radius_metres: 0.9,
+            ground_height_extent_metres: 0.25,
+            placement_index: Some(7),
+        }];
+
+        let mut bigger = runtime(smaller_descriptor);
+
+        step_dispatches(&mut bigger, &parameters, &floor_world(), 4);
+
+        assert_ne!(bigger.vehicles[0].raw.wheel_local_rotation(0), rotation);
     }
 
     #[test]

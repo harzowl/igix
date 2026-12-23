@@ -3,9 +3,12 @@
 use igix_gameplay::player::{CollisionWorld, WorldVector};
 
 use super::raw_rigid_body::{
-    RAW_UNITS_PER_METRE, RawForceSource, RawPoint, RawRigidBody, RawRotation, RawVec3,
+    POSITION_SPEED_THRESHOLD, RAW_UNITS_PER_METRE, RawForceSource, RawPoint, RawRigidBody,
+    RawRotation, RawVec3,
 };
-use super::vehicle_runtime::{VehicleDescriptor, VehicleKind, VehicleRotorConfig, VehicleWheel};
+use super::vehicle_runtime::{
+    VehicleDescriptor, VehicleKind, VehicleRotorConfig, VehicleWheel, VehicleWheelPhysicsConfig,
+};
 
 /// Retail gravity used by every aircraft physics step.
 const RAW_GRAVITY: f32 = 44.600_887;
@@ -168,6 +171,9 @@ struct RawVehicleConfig {
 
     /// Loaded car wheel entries.
     wheels: Vec<RawWheelConfig>,
+
+    /// Loaded wheel physics configurations.
+    wheel_physics: Vec<VehicleWheelPhysicsConfig>,
 
     /// Car-specific drive steering flag.
     car: RawCarConfig,
@@ -337,6 +343,7 @@ impl RawVehicleConfig {
             sources: decode_force_sources(&details.force_sources),
             rotors: details.rotors.clone(),
             wheels: decode_wheels(&details.wheels, details.car.suspension_offset_metres),
+            wheel_physics: details.wheel_physics.clone(),
             car: RawCarConfig {
                 steer_scales_drive: details.car.steer_scales_drive,
             },
@@ -434,6 +441,9 @@ pub(super) struct VehicleRawState {
     /// Per-rotor accumulated spin displacement.
     rotors: RawRotorState,
 
+    /// Per-wheel accumulated display motion state.
+    wheels: RawWheelState,
+
     /// Car steering and brake latches.
     car_control: RawCarControl,
 
@@ -487,6 +497,34 @@ struct RawFlightState {
 struct RawRotorState {
     /// Accumulated spin displacement per loaded rotor entry.
     spins: Vec<f32>,
+}
+
+/// Per-wheel accumulated display rotation, speed, steering and suspension state.
+#[derive(Debug, Clone, PartialEq, Default)]
+struct RawWheelState {
+    /// Accumulated rolling angle per loaded wheel entry in radians.
+    angles: Vec<f32>,
+
+    /// Smoothed angular rolling speed per wheel entry in radians per tick.
+    speeds: Vec<f32>,
+
+    /// Current steering angle per wheel entry in radians.
+    steer_angles: Vec<f32>,
+
+    /// Vertical suspension height offset per wheel entry in metres.
+    heights: Vec<f32>,
+}
+
+impl RawWheelState {
+    /// Builds zeroed wheel state for one loaded vehicle.
+    fn for_count(count: usize) -> Self {
+        Self {
+            angles: vec![0.0; count],
+            speeds: vec![0.0; count],
+            steer_angles: vec![0.0; count],
+            heights: vec![0.0; count],
+        }
+    }
 }
 
 /// Car current steering channels and brake latch.
@@ -606,6 +644,7 @@ impl VehicleRawState {
             rotors: RawRotorState {
                 spins: vec![0.0; config.rotors.len()],
             },
+            wheels: RawWheelState::for_count(config.wheel_physics.len()),
             car_control: RawCarControl {
                 steering_current: 0.0,
                 steering_target: 0.0,
@@ -753,6 +792,31 @@ impl VehicleRawState {
             .to_scene_rotation()
     }
 
+    /// Returns one wheel's current display height offset in metres.
+    pub(super) fn wheel_height_offset_at(&self, wheel_index: usize) -> f32 {
+        self.wheels.heights.get(wheel_index).copied().unwrap_or(0.0)
+    }
+
+    /// Returns one wheel's local spin and steering rotation.
+    pub(super) fn wheel_local_rotation(
+        &self,
+        wheel_index: usize,
+    ) -> crate::geometry::SceneRotation {
+        let spin = self.wheels.angles.get(wheel_index).copied().unwrap_or(0.0);
+        let steer = self
+            .wheels
+            .steer_angles
+            .get(wheel_index)
+            .copied()
+            .unwrap_or(0.0);
+
+        crate::geometry::SceneRotation::from_raw_angles(igix_mission::OrientationAngles {
+            first: spin,
+            second: 0.0,
+            third: steer,
+        })
+    }
+
     /// Copies the current pose into the previous interpolation snapshot.
     pub(super) fn begin_tick(&mut self) {
         self.pose.previous_position = self.pose.position;
@@ -837,6 +901,7 @@ impl VehicleRawState {
         self.flight.control_current = RawVec3::ZERO;
         self.flight.control_target = RawVec3::ZERO;
         self.rotors.spins.fill(0.0);
+        self.wheels = RawWheelState::for_count(self.config.wheel_physics.len());
 
         match kind {
             VehicleKind::Heli => self.reset_heli(),
@@ -1076,7 +1141,122 @@ impl VehicleRawState {
             CAR_ANGULAR_SCALE,
             self.config.body.force_z,
         );
+        self.update_wheel_motion();
         self.resolve_car_world_collision(previous_position, collision);
+    }
+
+    /// Advances loaded wheel rolling, steering and suspension display state.
+    fn update_wheel_motion(&mut self) {
+        let count = self.config.wheel_physics.len();
+
+        if count == 0 {
+            return;
+        }
+
+        let driven_count = self
+            .config
+            .wheels
+            .iter()
+            .filter(|wheel| wheel.driven)
+            .count()
+            .max(1) as f32;
+        let previous = self.wheels.clone();
+        let mut next = RawWheelState::for_count(count);
+
+        for index in 0..count {
+            let physics = &self.config.wheel_physics[index];
+            let wheel = self.config.wheels.get(index).cloned().unwrap_or_default();
+            let travel = self.wheel_travel(index, &wheel, driven_count);
+            let radius_raw = physics.spin_radius_metres.max(0.0) * RAW_UNITS_PER_METRE as f32;
+            let target_speed = if radius_raw > 0.0 {
+                travel / radius_raw
+            } else {
+                0.0
+            };
+            let mut speed = previous.speeds[index] * 0.7 + target_speed * 0.3;
+
+            if self.car_control.brake {
+                speed = 0.0;
+            }
+
+            next.speeds[index] = speed;
+            next.angles[index] = previous.angles[index] - speed;
+            next.steer_angles[index] = if wheel.steering {
+                -(wheel.max_steer_degrees.to_radians() * self.car_control.steering_current)
+            } else {
+                0.0
+            };
+            next.heights[index] = self.wheel_height_offset(&wheel, physics);
+        }
+
+        self.wheels = next;
+    }
+
+    /// Computes one wheel's rolling travel in raw units per tick.
+    fn wheel_travel(&self, index: usize, wheel: &RawWheelConfig, driven_count: f32) -> f32 {
+        let mut travel = if self
+            .car_contacts
+            .contact
+            .get(index)
+            .copied()
+            .unwrap_or(false)
+        {
+            let anchor = wheel.local_position.unwrap_or(RawVec3::ZERO);
+            let offset = self.pose.rotation.mul_vec(anchor);
+            let magnitude = self.body.point_velocity(offset).length();
+
+            if magnitude < POSITION_SPEED_THRESHOLD {
+                0.0
+            } else {
+                magnitude
+            }
+        } else if wheel.driven && self.flight.throttle != 0.0 {
+            self.flight.throttle * RAW_GRAVITY * self.config.handling.drive_force / driven_count
+                * 0.6
+        } else {
+            0.0
+        };
+
+        if self.config.car.steer_scales_drive {
+            travel *= self.wheel_steer_scale(index as i32, wheel.attachment_side);
+        }
+
+        travel
+    }
+
+    /// Computes one wheel's vertical travel clamped by loaded ground-height extent.
+    fn wheel_height_offset(
+        &self,
+        wheel: &RawWheelConfig,
+        physics: &VehicleWheelPhysicsConfig,
+    ) -> f32 {
+        let slot = if wheel.node_index < 0 {
+            -10 - wheel.node_index
+        } else {
+            wheel.node_index
+        };
+
+        if slot < 0
+            || !self
+                .car_contacts
+                .slot_grounded
+                .get(slot as usize)
+                .copied()
+                .unwrap_or(false)
+        {
+            return 0.0;
+        }
+
+        let depth = self
+            .car_contacts
+            .slot_depth
+            .get(slot as usize)
+            .copied()
+            .unwrap_or(0.0)
+            .max(0.0);
+        let extent = physics.ground_height_extent_metres.max(0.0) * RAW_UNITS_PER_METRE as f32;
+
+        depth.min(extent) / RAW_UNITS_PER_METRE as f32
     }
 
     /// Blocks car translation through vertical wall surfaces.
