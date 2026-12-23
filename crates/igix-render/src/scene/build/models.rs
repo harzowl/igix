@@ -159,6 +159,35 @@ fn collect_geometry(
     }
 }
 
+/// Reports whether a placement is replaced by an initial presentation variant.
+fn is_presentation_placement_initial(
+    world: &WorldScene,
+    placement: &ModelPlacement,
+    presentation_tasks: &HashSet<usize>,
+) -> bool {
+    (presentation_tasks.contains(&placement.raw_task_index) && placement.attachment_path.is_empty())
+        || is_presentation_attachment_initial(world, placement)
+}
+
+/// Reports whether a placement is the initial model of an attachment variant group.
+fn is_presentation_attachment_initial(world: &WorldScene, placement: &ModelPlacement) -> bool {
+    !placement.attachment_path.is_empty()
+        && world
+            .presentation
+            .presentation_objects
+            .iter()
+            .any(|object| {
+                object.raw_task_index == placement.raw_task_index
+                    && object.model_instance_index == placement.model_instance_index
+                    && object.attachment_path == placement.attachment_path
+                    && object.variants.first().is_some_and(|initial| {
+                        initial
+                            .model_name
+                            .eq_ignore_ascii_case(&placement.model_name)
+                    })
+            })
+}
+
 /// Collects static, dynamic and skipped placements in source order.
 fn collect_placements(
     world: &WorldScene,
@@ -196,9 +225,7 @@ fn collect_placements(
             continue;
         }
 
-        if presentation_tasks.contains(&placement.raw_task_index)
-            && placement.attachment_path.is_empty()
-        {
+        if is_presentation_placement_initial(world, placement, presentation_tasks) {
             continue;
         }
 
@@ -228,6 +255,8 @@ fn collect_presentation_objects(
 
         presentation_objects.push(PresentationObjectPlan {
             raw_task_index: object.raw_task_index,
+            model_instance_index: object.model_instance_index,
+            attachment_path: object.attachment_path.clone(),
             variants: collected.variants,
         });
     }
@@ -251,12 +280,7 @@ fn collect_object_variants(
     textures: &TextureTable,
     local_meshes: &mut Vec<Mesh>,
 ) -> PresentationVariantCollection {
-    let initial_kind = object.variants.first().map(|variant| variant.kind);
-    let initial_model = world.geometry.placements.iter().find(|placement| {
-        placement.raw_task_index == object.raw_task_index
-            && placement.attachment_path.is_empty()
-            && Some(placement.kind) == initial_kind
-    });
+    let initial_model_name = object.variants.first().map(|variant| &variant.model_name);
     let mut variants = Vec::with_capacity(object.variants.len());
     let mut triangle_count = 0;
 
@@ -265,11 +289,8 @@ fn collect_object_variants(
             continue;
         };
         let geometry = LocalBatchGeometry::collect(placement, model, textures, local_meshes);
-        let active_initially = initial_model.is_some_and(|initial| {
-            initial
-                .model_name
-                .eq_ignore_ascii_case(&placement.model_name)
-        });
+        let active_initially = initial_model_name
+            .is_some_and(|initial| initial.eq_ignore_ascii_case(&placement.model_name));
 
         triangle_count += geometry.triangle_count;
         variants.push(PresentationVariantPlan {

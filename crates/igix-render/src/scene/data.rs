@@ -200,6 +200,12 @@ pub(crate) struct PresentationObjectPlan {
     /// Raw task index owning the presentation object.
     pub raw_task_index: usize,
 
+    /// Owning task model-instance ordinal for variant matching.
+    pub model_instance_index: usize,
+
+    /// Root-to-attachment record index chain for variant matching.
+    pub attachment_path: Vec<usize>,
+
     /// Model variants rendered as mutually exclusive entities.
     pub variants: Vec<PresentationVariantPlan>,
 }

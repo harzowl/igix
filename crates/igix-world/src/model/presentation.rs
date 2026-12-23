@@ -4,8 +4,9 @@ use igix_assets::ResourceStore;
 use igix_core::EnginePosition;
 use igix_mission::MissionData;
 
-use super::load::ModelTables;
+use super::load::{AttachmentPlacementKey, ModelTables};
 use super::{ModelPlacement, MtpCatalog, PresentationObjectPlacement, placement};
+use crate::dynamics::ExplodeMagicObjectConfig;
 use crate::error::{WorldError, WorldErrorKind};
 
 impl ModelTables {
@@ -55,12 +56,93 @@ impl ModelTables {
                     .presentation_objects
                     .push(PresentationObjectPlacement {
                         raw_task_index: group.raw_task_index,
+                        model_instance_index: initial.model_instance_index,
+                        attachment_path: initial.attachment_path.clone(),
                         variants,
                     });
             }
         }
 
         Ok(())
+    }
+
+    /// Builds intact and destroyed model variants for exploding magic attachments.
+    pub(super) fn add_attachment_explode_variants(
+        &mut self,
+        catalog: &MtpCatalog,
+        store: &ResourceStore,
+    ) -> Result<(), WorldError> {
+        let placements = self.load.placements.clone();
+        let mut objects = Vec::new();
+
+        for placement in &placements {
+            if placement.attachment_path.is_empty() {
+                continue;
+            }
+
+            let key = AttachmentPlacementKey::new(
+                placement.raw_task_index,
+                placement.model_instance_index,
+                placement.attachment_path.clone(),
+            );
+            let Some(behavior) = self.load.attachment_behaviors.get(&key) else {
+                continue;
+            };
+            let Some(config) = ExplodeMagicObjectConfig::from_magic(behavior) else {
+                continue;
+            };
+            let Some(variants) = self.explode_attachment_variants(
+                placement,
+                &config.destroyed_model,
+                catalog,
+                store,
+            )?
+            else {
+                continue;
+            };
+
+            objects.push(PresentationObjectPlacement {
+                raw_task_index: placement.raw_task_index,
+                model_instance_index: placement.model_instance_index,
+                attachment_path: placement.attachment_path.clone(),
+                variants,
+            });
+        }
+
+        self.load.presentation_objects.extend(objects);
+
+        Ok(())
+    }
+
+    /// Builds intact and destroyed variants for one exploding magic attachment.
+    fn explode_attachment_variants(
+        &mut self,
+        placement: &ModelPlacement,
+        destroyed_model: &str,
+        catalog: &MtpCatalog,
+        store: &ResourceStore,
+    ) -> Result<Option<Vec<ModelPlacement>>, WorldError> {
+        let mut variants = vec![placement.clone()];
+
+        if destroyed_model.eq_ignore_ascii_case(&placement.model_name) {
+            return Ok(Some(variants));
+        }
+
+        let Some(mesh_index) = optional_variant_mesh(self, destroyed_model, catalog, store)? else {
+            return Ok(None);
+        };
+        let mesh = &self.load.models[mesh_index];
+        let mut variant = placement.clone();
+
+        variant.model_name = destroyed_model.to_owned();
+        variant.mesh_index = mesh_index;
+        variant.local_radius = mesh.bounding_radius;
+        variant.lightmap = None;
+        variant.baked_vertex_colours = None;
+        variant.render_bounds = placement.transform.transform_bounds(&mesh.local_bounds());
+        variants.push(variant);
+
+        Ok(Some(variants))
     }
 }
 

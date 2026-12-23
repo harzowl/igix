@@ -248,6 +248,7 @@ impl ModelLoad {
         tables.add_presentation_variants(mission, catalog, store, origin_engine)?;
         add_generated_placements(&mut tables, mission, catalog, store, origin_engine)?;
         super::attachments::expand_attachments(&mut tables, catalog, store, magic_objects)?;
+        tables.add_attachment_explode_variants(catalog, store)?;
         tables
             .load
             .placements
