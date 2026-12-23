@@ -76,6 +76,12 @@ pub(crate) struct ViewerGameplay {
     /// Retail in-mission pause menu state.
     pub(crate) pause: PauseMenuState,
 
+    /// Whether alternate fire was down on the previous host frame.
+    alternate_fire_was_down: bool,
+
+    /// One-off alternate-fire press waiting for the next fixed combat tick.
+    alternate_fire_pending: bool,
+
     /// Stage collision geometry derived from loaded model meshes and terrain.
     pub(crate) collision: CollisionWorld,
 
@@ -99,6 +105,8 @@ impl ViewerGameplay {
             look_sensitivity_degrees,
             mouse_invert,
             pause: PauseMenuState::new(),
+            alternate_fire_was_down: false,
+            alternate_fire_pending: false,
             collision,
             vehicles,
         };
@@ -250,24 +258,79 @@ pub(crate) fn update_gameplay(
         return;
     }
 
+    advance_gameplay_input(
+        &mut gameplay,
+        dynamic_poses.as_deref(),
+        &keys,
+        mouse.as_deref(),
+        &motion,
+        &scroll,
+        &scroll_ratio,
+        &state,
+        time.delta_secs_f64(),
+    );
+}
+
+/// Samples gameplay input and advances one live gameplay frame.
+fn advance_gameplay_input(
+    gameplay: &mut ViewerGameplay,
+    dynamic_poses: Option<&DynamicTaskPoses>,
+    keys: &ButtonInput<KeyCode>,
+    mouse: Option<&ButtonInput<MouseButton>>,
+    motion: &AccumulatedMouseMotion,
+    scroll: &AccumulatedMouseScroll,
+    scroll_ratio: &MouseScrollPixelsPerLine,
+    state: &ViewerState,
+    delta_seconds: f64,
+) {
+    let cutscene_active = update_cutscene_break_key(gameplay, keys);
+
+    apply_gameplay_look(gameplay, state, motion, cutscene_active);
+
+    let input = sample_gameplay_input(gameplay, state, keys, mouse, scroll, scroll_ratio);
+    let combat_ticks = advance_gameplay_frame(gameplay, dynamic_poses, &input, delta_seconds);
+
+    gameplay.alternate_fire_pending &= combat_ticks == 0;
+}
+
+/// Updates the cutscene-break key and returns whether a cutscene is active.
+fn update_cutscene_break_key(gameplay: &mut ViewerGameplay, keys: &ButtonInput<KeyCode>) -> bool {
     let cutscene_active = gameplay.session.cutscene_active();
+
     gameplay
         .session
         .set_break_cutscene_key(cutscene_active && keys.pressed(KeyCode::Escape));
 
-    apply_gameplay_look(&mut gameplay, &state, &motion, cutscene_active);
+    cutscene_active
+}
 
+/// Samples configured gameplay input and latches one-off alternate fire.
+fn sample_gameplay_input(
+    gameplay: &mut ViewerGameplay,
+    state: &ViewerState,
+    keys: &ButtonInput<KeyCode>,
+    mouse: Option<&ButtonInput<MouseButton>>,
+    scroll: &AccumulatedMouseScroll,
+    scroll_ratio: &MouseScrollPixelsPerLine,
+) -> PlayerInput {
     let captured = state.input.captured();
-    let wheel = MouseWheelInput::from_notches(scroll.to_lines(&scroll_ratio).delta.y);
-    let input = state
+    let wheel = MouseWheelInput::from_notches(scroll.to_lines(scroll_ratio).delta.y);
+    let mut input = state
         .input_bindings
-        .player_input(&keys, mouse.as_deref(), wheel, captured);
-    advance_gameplay_frame(
-        &mut gameplay,
-        dynamic_poses.as_deref(),
-        &input,
-        time.delta_secs_f64(),
-    );
+        .player_input(keys, mouse, wheel, captured);
+    let alternate_fire_down = input.weapon.alternate_fire;
+
+    if alternate_fire_down && !gameplay.alternate_fire_was_down {
+        gameplay.alternate_fire_pending = true;
+    }
+
+    gameplay.alternate_fire_was_down = alternate_fire_down;
+
+    if gameplay.alternate_fire_pending {
+        input.weapon.alternate_fire = true;
+    }
+
+    input
 }
 
 /// Applies captured mouse look relative to the active cutscene state.
@@ -294,13 +357,14 @@ fn advance_gameplay_frame(
     dynamic_poses: Option<&DynamicTaskPoses>,
     input: &PlayerInput,
     delta_seconds: f64,
-) {
+) -> u32 {
     apply_dynamic_task_poses(gameplay, dynamic_poses);
 
     tracing::trace_span!("gameplay_update").in_scope(|| {
-        let _ = gameplay
+        let combat_ticks = gameplay
             .session
-            .advance(delta_seconds, input, &[], &gameplay.collision);
+            .advance(delta_seconds, input, &[], &gameplay.collision)
+            .map_or(0, |frame| frame.combat_ticks);
         sync_world_explosions(&mut gameplay.session, &mut gameplay.vehicles);
         sync_rocket_targets(&mut gameplay.session, &mut gameplay.vehicles);
 
@@ -322,7 +386,9 @@ fn advance_gameplay_frame(
             .step(delta_seconds, &controls, &gameplay.collision);
         sync_vehicle_task_poses(&mut gameplay.session, &gameplay.vehicles);
         gameplay.refresh_status();
-    });
+
+        combat_ticks
+    })
 }
 
 /// Publishes live player/AI target positions to loaded rocket pods.

@@ -208,6 +208,25 @@ fn default_weapon_optics_peek_and_alternate_fire_bind() {
 }
 
 #[test]
+fn quick_tap_alternate_fire_is_sampled() {
+    let settings = Settings::default();
+    let bindings = configured_bindings(&settings, None);
+    let mut mouse = ButtonInput::<MouseButton>::default();
+
+    mouse.press(MouseButton::Right);
+    mouse.release(MouseButton::Right);
+
+    let quick_tap = bindings.player_input(
+        &pressed_keys(vec![]),
+        Some(&mouse),
+        MouseWheelInput::default(),
+        true,
+    );
+
+    assert!(quick_tap.weapon.alternate_fire);
+}
+
+#[test]
 fn configured_weapon_optics_peek_and_alternate_fire_bind() {
     let mut settings = Settings::default();
 

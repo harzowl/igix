@@ -172,6 +172,7 @@ impl GameplaySession {
             transitions,
             effects: self.session_effects.effects.descriptors(),
             living_ai: self.living_ai(),
+            combat_ticks,
         })
     }
 

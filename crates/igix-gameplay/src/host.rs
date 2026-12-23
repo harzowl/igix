@@ -72,6 +72,9 @@ pub struct GameplayFrame {
 
     /// Number of living AI agents.
     pub living_ai: usize,
+
+    /// Fixed 30 Hz combat ticks processed during this advance.
+    pub combat_ticks: u32,
 }
 
 mod session_parts;
