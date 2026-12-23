@@ -3337,8 +3337,8 @@ fn decode_car_physics(
         engine_force: header.drive_tuning,
         control_damping: damping,
         max_steer_degrees: max_steer.max(0.0),
-        thrust_up: 0.1,
-        thrust_down: 0.1,
+        thrust_up: header.high_thrust,
+        thrust_down: header.low_thrust,
         wheel_count: wheels.len(),
         driven_wheel: driven,
         details: VehiclePhysicsDetails {
@@ -4817,6 +4817,8 @@ mod tests {
         let car = decode_car_physics(&payload, 3000.0, &header);
 
         assert_eq!(car.wheel_count, 1);
+        assert_eq!(car.thrust_up, 0.95);
+        assert_eq!(car.thrust_down, 0.95);
         assert_eq!(car.details.wheels[0].node_index, 2);
         assert!((car.details.car.suspension_offset_metres - 0.2).abs() < 1.0e-6);
         assert_eq!(
