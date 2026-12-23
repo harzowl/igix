@@ -8,8 +8,8 @@ use bevy::ecs::system::SystemParam;
 use bevy::image::Image;
 use bevy::mesh::Mesh;
 use bevy::prelude::{
-    Component, Handle, Local, Mesh3d, MeshMaterial3d, Quat, Query, Res, ResMut, Resource, Time,
-    Transform, Vec3, Visibility,
+    Component, Entity, Handle, Local, Mesh3d, MeshMaterial3d, Quat, Query, Res, ResMut, Resource,
+    Time, Transform, Vec3, Visibility,
 };
 use igix_core::RenderPosition;
 use igix_world::{
@@ -24,7 +24,7 @@ use crate::scene::data::DynamicBatchPlan;
 use crate::scene::{DynamicPlacementPlan, RenderSceneData, ScenePlan};
 use crate::spawn::SpawnContext;
 use crate::sprite_runtime::SpriteBatchInit;
-use crate::systems::{CameraTracking, ObjectCullBound};
+use crate::systems::{CameraTracking, LodVariant, ObjectCullBound};
 use crate::task_override::DynamicTaskOverrides;
 use crate::task_pose::{DynamicTaskPoses, publish_task_poses};
 
@@ -39,6 +39,9 @@ pub(crate) struct DynamicSectionLink {
 
     /// Zero-based display copy index for multi-instance rotor meshes.
     pub copy_index: usize,
+
+    /// Zero-based LOD level represented by this batch entity.
+    pub level_index: usize,
 }
 
 /// Selectable animation, position, facing and clip state for one dynamic character.
@@ -358,6 +361,21 @@ fn root_placement_tasks(placements: &[DynamicPlacementPlan]) -> HashMap<usize, u
         .collect()
 }
 
+/// Shared scene assets used while spawning dynamic placement batches.
+struct DynamicSpawnAssets<'a> {
+    /// Render scene plan supplying shared atlas and lighting data.
+    plan: &'a ScenePlan,
+
+    /// Mesh handles indexed by plan mesh index.
+    meshes: &'a [Handle<Mesh>],
+
+    /// Model base-texture atlas handle.
+    texture: &'a Handle<Image>,
+
+    /// Loaded texture images for material atlas lookup.
+    images: &'a [Handle<Image>],
+}
+
 /// Spawns local-space batch entities for every dynamic placement.
 fn spawn_dynamic_placements(
     context: &mut SpawnContext<'_, '_>,
@@ -369,18 +387,16 @@ fn spawn_dynamic_placements(
     let Some(texture) = images.get(plan.model_atlas_index) else {
         return Vec::new();
     };
+    let assets = DynamicSpawnAssets {
+        plan,
+        meshes,
+        texture,
+        images,
+    };
     let mut sprites = Vec::new();
 
     for placement in placements {
-        spawn_placement_batches(
-            context,
-            plan,
-            placement,
-            meshes,
-            texture,
-            images,
-            &mut sprites,
-        );
+        spawn_placement_batches(context, &assets, placement, &mut sprites);
     }
 
     sprites
@@ -389,31 +405,73 @@ fn spawn_dynamic_placements(
 /// Spawns all batch entities for one dynamic placement.
 fn spawn_placement_batches(
     context: &mut SpawnContext<'_, '_>,
-    plan: &ScenePlan,
+    assets: &DynamicSpawnAssets<'_>,
     placement: &DynamicPlacementPlan,
-    meshes: &[Handle<Mesh>],
-    texture: &Handle<Image>,
-    images: &[Handle<Image>],
+    sprites: &mut Vec<SpriteBatchInit>,
+) {
+    let base = LevelBatchRef {
+        batches: &placement.batches,
+        local_center: placement.position.local_center,
+        local_radius: placement.position.local_radius,
+        level_index: 0,
+    };
+
+    spawn_level_batches(context, assets, placement, base, sprites);
+
+    for level in &placement.lod_levels {
+        let lod = LevelBatchRef {
+            batches: &level.batches,
+            local_center: level.local_center,
+            local_radius: level.local_radius,
+            level_index: level.level_index,
+        };
+
+        spawn_level_batches(context, assets, placement, lod, sprites);
+    }
+}
+
+/// Borrowed batch set and culling bounds for one dynamic LOD level.
+struct LevelBatchRef<'a> {
+    /// Batch descriptors emitted for this level.
+    batches: &'a [DynamicBatchPlan],
+
+    /// Model-local culling sphere centre for this level.
+    local_center: Vec3,
+
+    /// Model-local culling sphere radius for this level.
+    local_radius: f32,
+
+    /// Zero-based LOD level index.
+    level_index: usize,
+}
+
+/// Spawns all batch entities for one dynamic placement level.
+fn spawn_level_batches(
+    context: &mut SpawnContext<'_, '_>,
+    assets: &DynamicSpawnAssets<'_>,
+    placement: &DynamicPlacementPlan,
+    level: LevelBatchRef<'_>,
     sprites: &mut Vec<SpriteBatchInit>,
 ) {
     let transform = bevy_transform(placement.initial_transform);
-    let cull_center = transform.transform_point(placement.position.local_center);
+    let cull_center = transform.transform_point(level.local_center);
 
     for copy_index in 0..placement.instance_count.max(1) {
-        for batch in &placement.batches {
-            let Some(mesh) = meshes.get(batch.mesh_index) else {
+        for batch in level.batches {
+            let Some(mesh) = assets.meshes.get(batch.mesh_index) else {
                 continue;
             };
 
             let spawn = DynamicBatchSpawn {
-                plan,
+                assets,
                 placement,
                 batch,
                 mesh,
                 transform,
                 cull_center,
-                texture,
-                images,
+                local_center: level.local_center,
+                local_radius: level.local_radius,
+                level_index: level.level_index,
                 copy_index,
             };
 
@@ -424,8 +482,8 @@ fn spawn_placement_batches(
 
 /// Borrowed scene and placement data needed to spawn one dynamic batch.
 struct DynamicBatchSpawn<'a> {
-    /// Render scene plan supplying shared atlas and lighting data.
-    plan: &'a ScenePlan,
+    /// Shared render assets and plan.
+    assets: &'a DynamicSpawnAssets<'a>,
 
     /// Dynamic placement owning the batch.
     placement: &'a DynamicPlacementPlan,
@@ -442,11 +500,14 @@ struct DynamicBatchSpawn<'a> {
     /// World-space culling bound center for the spawned entity.
     cull_center: Vec3,
 
-    /// Texture image bound to the model material.
-    texture: &'a Handle<Image>,
+    /// Model-local culling sphere center for the LOD level.
+    local_center: Vec3,
 
-    /// Loaded texture images for material atlas lookup.
-    images: &'a [Handle<Image>],
+    /// Model-local culling sphere radius for the LOD level.
+    local_radius: f32,
+
+    /// Zero-based LOD level represented by this batch.
+    level_index: usize,
 
     /// Zero-based display copy index for multi-instance meshes.
     copy_index: usize,
@@ -459,47 +520,63 @@ fn spawn_placement_batch(
     sprites: &mut Vec<SpriteBatchInit>,
 ) {
     let batch_state = spawn.batch.state;
-    let batch_lightmapped = spawn.batch.lightmapped;
-    let batch_texture = spawn.texture.clone();
     let material = context.add_model_material(
-        spawn.plan,
+        spawn.assets.plan,
         batch_state,
-        batch_lightmapped,
+        spawn.batch.lightmapped,
         spawn.batch.object_lighting,
-        batch_texture,
-        spawn.images,
+        spawn.assets.texture.clone(),
+        spawn.assets.images,
     );
-    let entity = context
-        .commands
-        .spawn((
-            Mesh3d(spawn.mesh.clone()),
-            MeshMaterial3d(material),
-            spawn.transform,
-            Visibility::default(),
-            ObjectCullBound {
-                center: spawn.cull_center,
-                radius: spawn.placement.position.local_radius,
-            },
-            DynamicSectionLink {
-                position: crate::scene::data::DynamicPlacementPosition {
-                    placement_index: spawn.placement.position.placement_index,
-                    raw_task_index: spawn.placement.position.raw_task_index,
-                    is_root: spawn.placement.position.is_root,
-                    local_center: spawn.placement.position.local_center,
-                    local_radius: spawn.placement.position.local_radius,
-                },
-                section_indices: spawn.batch.section_indices.clone(),
-                copy_index: spawn.copy_index,
-            },
-            character_selection(spawn.placement),
-        ))
-        .id();
+    let entity = spawn_batch_entity(context, spawn, material);
 
     if batch_state.blend == BlendMode::AlphaBlend
         && let Some(init) = context.sprite_batch_init(spawn.mesh.clone(), entity, true)
     {
         sprites.push(init);
     }
+}
+
+/// Creates one dynamic batch entity with LOD and sprite selection metadata.
+fn spawn_batch_entity(
+    context: &mut SpawnContext<'_, '_>,
+    spawn: &DynamicBatchSpawn<'_>,
+    material: Handle<ModelMaterial>,
+) -> Entity {
+    let mut commands = context.commands.spawn((
+        Mesh3d(spawn.mesh.clone()),
+        MeshMaterial3d(material),
+        spawn.transform,
+        Visibility::default(),
+        ObjectCullBound {
+            center: spawn.cull_center,
+            radius: spawn.local_radius,
+        },
+        DynamicSectionLink {
+            position: crate::scene::data::DynamicPlacementPosition {
+                placement_index: spawn.placement.position.placement_index,
+                raw_task_index: spawn.placement.position.raw_task_index,
+                is_root: spawn.placement.position.is_root,
+                local_center: spawn.local_center,
+                local_radius: spawn.local_radius,
+            },
+            section_indices: spawn.batch.section_indices.clone(),
+            copy_index: spawn.copy_index,
+            level_index: spawn.level_index,
+        },
+        character_selection(spawn.placement),
+    ));
+
+    if let Some(model_name) = &spawn.placement.lod_model_name {
+        commands.insert(LodVariant {
+            raw_task_index: spawn.placement.position.raw_task_index,
+            model_name: model_name.clone(),
+            category: spawn.placement.lod_category,
+            level_index: spawn.level_index,
+        });
+    }
+
+    commands.id()
 }
 
 /// Builds one freshly spawned character selection initialized to authored state.
@@ -585,6 +662,9 @@ mod tests {
                 local_radius: 1.0,
             },
             batches: Vec::new(),
+            lod_levels: Vec::new(),
+            lod_model_name: None,
+            lod_category: igix_world::DetailMeshCategory::Rigid,
             instance_count: 1,
             initial_transform: SceneTransform {
                 translation: RenderPosition {

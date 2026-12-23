@@ -2,11 +2,15 @@
 
 use bevy::math::Vec3;
 use bevy::mesh::Mesh;
-use igix_world::{BlendMode, MaterialDrawState, ModelMesh, ModelMeshSection, ModelPlacement};
+use igix_world::{
+    BlendMode, DetailMeshCategory, MaterialDrawState, ModelMesh, ModelMeshSection, ModelPlacement,
+};
 
 use crate::scene::build::batch::{self, BatchBuilder};
 use crate::scene::build::images::TextureTable;
-use crate::scene::data::{DynamicBatchPlan, DynamicPlacementPlan, render_position_vec3};
+use crate::scene::data::{
+    DynamicBatchPlan, DynamicLodLevelPlan, DynamicPlacementPlan, render_position_vec3,
+};
 
 /// Accumulating local-space batch for one placement material key.
 struct LocalBatchBuilder {
@@ -38,17 +42,44 @@ pub(super) struct LocalBatchGeometry {
     pub(super) batches: Vec<DynamicBatchPlan>,
 }
 
+/// One loaded higher-LOD model resolved for a dynamic character placement.
+pub(super) struct DynamicLodModel<'a> {
+    /// Zero-based LOD level index.
+    pub(super) level_index: usize,
+
+    /// Loaded model mesh supplying this level.
+    pub(super) model: &'a ModelMesh,
+}
+
 /// Creates local-space material batches for one dynamic placement.
 pub(super) fn collect_dynamic_placement(
     placement_index: usize,
     placement: &ModelPlacement,
     model: &ModelMesh,
+    lod_models: &[DynamicLodModel<'_>],
     textures: &TextureTable,
     instance_count: usize,
     dynamic_meshes: &mut Vec<Mesh>,
     dynamic_placements: &mut Vec<DynamicPlacementPlan>,
 ) -> usize {
     let geometry = LocalBatchGeometry::collect(placement, model, textures, dynamic_meshes);
+    let mut lod_levels = Vec::with_capacity(lod_models.len());
+    let mut triangle_count = geometry.triangle_count;
+
+    for lod_model in lod_models {
+        let lod_geometry =
+            LocalBatchGeometry::collect(placement, lod_model.model, textures, dynamic_meshes);
+
+        triangle_count += lod_geometry.triangle_count;
+        lod_levels.push(DynamicLodLevelPlan {
+            level_index: lod_model.level_index,
+            local_center: lod_geometry.local_center,
+            local_radius: lod_geometry.local_radius,
+            batches: lod_geometry.batches,
+        });
+    }
+
+    let has_lod = !lod_levels.is_empty();
 
     dynamic_placements.push(DynamicPlacementPlan {
         position: crate::scene::data::DynamicPlacementPosition {
@@ -59,11 +90,27 @@ pub(super) fn collect_dynamic_placement(
             local_radius: geometry.local_radius,
         },
         batches: geometry.batches,
+        lod_levels,
+        lod_model_name: has_lod.then(|| placement.model_name.clone()),
+        lod_category: lod_category(placement.kind),
         instance_count: instance_count.max(1),
         initial_transform: placement.transform,
     });
 
-    geometry.triangle_count
+    triangle_count
+}
+
+/// Maps one placement family to its recovered LOD scale category.
+fn lod_category(kind: igix_world::PlacementKind) -> DetailMeshCategory {
+    match kind {
+        igix_world::PlacementKind::SplineSegment | igix_world::PlacementKind::Wire => {
+            DetailMeshCategory::Spline
+        }
+        igix_world::PlacementKind::HumanSoldier
+        | igix_world::PlacementKind::HumanSoldierFemale
+        | igix_world::PlacementKind::HumanSoldierRpg => DetailMeshCategory::Bone,
+        _ => DetailMeshCategory::Rigid,
+    }
 }
 
 impl LocalBatchGeometry {

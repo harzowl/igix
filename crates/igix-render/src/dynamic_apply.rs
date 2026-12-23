@@ -79,7 +79,43 @@ fn apply_link_update(
     update_link_visibility(&mut target, visible);
     update_link_transform(&mut target, link, link.display_transform(update));
 
-    update_mesh_geometry(link, target.mesh, update, meshes);
+    let pose = pose_for_level(link.level_index, update);
+
+    update_mesh_geometry(link, target.mesh, pose.sections, pose.normals, meshes);
+}
+
+/// Borrowed posed section buffers for one selected LOD level.
+struct PosedBuffers<'a> {
+    /// Posed vertex positions per model section.
+    sections: &'a [Vec<igix_core::RenderPosition>],
+
+    /// Posed vertex normals per model section.
+    normals: &'a [Vec<igix_world::SceneNormal>],
+}
+
+/// Selects the posed section buffers matching one spawned LOD level.
+fn pose_for_level(level_index: usize, update: &DynamicPlacementUpdate) -> PosedBuffers<'_> {
+    if level_index == 0 {
+        return PosedBuffers {
+            sections: &update.sections,
+            normals: &update.section_normals,
+        };
+    }
+
+    update
+        .lod_poses
+        .iter()
+        .find(|pose| pose.level_index == level_index)
+        .map_or(
+            PosedBuffers {
+                sections: &[],
+                normals: &[],
+            },
+            |pose| PosedBuffers {
+                sections: &pose.sections,
+                normals: &pose.section_normals,
+            },
+        )
 }
 
 impl DynamicSectionLink {
@@ -135,10 +171,11 @@ fn update_link_transform(
 fn update_mesh_geometry(
     link: &DynamicSectionLink,
     mesh: &Mesh3d,
-    update: &DynamicPlacementUpdate,
+    sections: &[Vec<igix_core::RenderPosition>],
+    section_normals: &[Vec<igix_world::SceneNormal>],
     meshes: &mut Assets<Mesh>,
 ) {
-    if update.sections.is_empty() && update.section_normals.is_empty() {
+    if sections.is_empty() && section_normals.is_empty() {
         return;
     }
 
@@ -149,7 +186,7 @@ fn update_mesh_geometry(
     let mut tangents = Vec::new();
 
     for &section_index in &link.section_indices {
-        if let Some(section) = update.sections.get(section_index) {
+        if let Some(section) = sections.get(section_index) {
             positions.extend(
                 section
                     .iter()
@@ -157,7 +194,7 @@ fn update_mesh_geometry(
             );
         }
 
-        if let Some(section) = update.section_normals.get(section_index) {
+        if let Some(section) = section_normals.get(section_index) {
             tangents.extend(
                 section
                     .iter()

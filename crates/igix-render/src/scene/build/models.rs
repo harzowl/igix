@@ -11,7 +11,9 @@ use igix_world::{
 
 use crate::mesh::model_batch_mesh;
 use crate::scene::build::batch::{BatchBuilder, SectionBinding};
-use crate::scene::build::dynamic::{LocalBatchGeometry, collect_dynamic_placement};
+use crate::scene::build::dynamic::{
+    DynamicLodModel, LocalBatchGeometry, collect_dynamic_placement,
+};
 use crate::scene::build::images::TextureTable;
 use crate::scene::data::{
     EffectModelPlan, LodLevelPlan, LodPlacementPlan, ModelBatchPlan, ModelPlacementPlans,
@@ -250,11 +252,13 @@ fn collect_placement_entry(
             .presentation
             .dynamics
             .rotor_copy_count(placement_index);
+        let lod_models = dynamic_lod_models(world, placement);
 
         return collect_dynamic_placement(
             placement_index,
             placement,
             model,
+            &lod_models,
             textures,
             instance_count,
             state.local_meshes,
@@ -281,17 +285,114 @@ fn collect_placement_entry(
 
 /// Reports whether one static placement has a multi-level runtime LOD entry.
 fn should_collect_lod(world: &WorldScene, placement: &ModelPlacement) -> bool {
-    if matches!(
-        placement.kind,
-        PlacementKind::SplineSegment | PlacementKind::Wire
-    ) {
+    if placement.kind == PlacementKind::Wire {
         return false;
+    }
+
+    if placement.kind == PlacementKind::SplineSegment {
+        return world
+            .presentation
+            .lod
+            .generated_mesh_levels(placement.raw_task_index)
+            .is_some_and(|levels| levels.len() > 1);
     }
 
     world
         .presentation
         .lod
         .has_multiple_levels(&placement.model_name)
+}
+
+/// One loaded mesh source selected for an LOD level plan.
+struct LevelMeshSource {
+    /// Zero-based LOD level index.
+    level_index: usize,
+
+    /// Index into `WorldGeometry::models`.
+    mesh_index: usize,
+
+    /// Model stem associated with this level.
+    model_name: String,
+}
+
+/// Resolves every loaded mesh source for one placement's LOD chain.
+fn resolve_level_meshes(
+    world: &WorldScene,
+    placement: &ModelPlacement,
+) -> Option<Vec<LevelMeshSource>> {
+    if placement.kind == PlacementKind::SplineSegment
+        && let Some(levels) = world
+            .presentation
+            .lod
+            .generated_mesh_levels(placement.raw_task_index)
+    {
+        return Some(
+            levels
+                .iter()
+                .enumerate()
+                .map(|(level_index, mesh_index)| LevelMeshSource {
+                    level_index,
+                    mesh_index: *mesh_index,
+                    model_name: placement.model_name.clone(),
+                })
+                .collect(),
+        );
+    }
+
+    let entry = world.presentation.lod.entry(&placement.model_name)?;
+
+    Some(
+        entry
+            .levels
+            .iter()
+            .enumerate()
+            .map(|(level_index, level)| LevelMeshSource {
+                level_index,
+                mesh_index: level.mesh_index,
+                model_name: level.model_name.clone(),
+            })
+            .collect(),
+    )
+}
+
+/// One built LOD level and its source triangle count.
+struct BuiltLodLevel {
+    /// Local-space level plan.
+    plan: LodLevelPlan,
+
+    /// Source triangles represented by this level.
+    triangles: usize,
+}
+
+/// Builds one LOD level plan from a resolved model mesh source.
+fn build_lod_level(
+    world: &WorldScene,
+    placement: &ModelPlacement,
+    source: LevelMeshSource,
+    textures: &TextureTable,
+    local_meshes: &mut Vec<Mesh>,
+) -> Option<BuiltLodLevel> {
+    let model = world.geometry.models.get(source.mesh_index)?;
+    let triangles = model
+        .sections
+        .iter()
+        .map(|section| section.indices.len() / 3)
+        .sum();
+    let mut level_placement = placement.clone();
+
+    level_placement.mesh_index = source.mesh_index;
+    level_placement.model_name = source.model_name;
+
+    let geometry = LocalBatchGeometry::collect(&level_placement, model, textures, local_meshes);
+
+    Some(BuiltLodLevel {
+        plan: LodLevelPlan {
+            level_index: source.level_index,
+            local_center: geometry.local_center,
+            batches: geometry.batches,
+        },
+        triangles,
+    })
 }
 
 /// Builds local-space LOD level plans for one static placement.
@@ -302,29 +403,19 @@ fn collect_lod_placement(
     local_meshes: &mut Vec<Mesh>,
     lod_placements: &mut Vec<LodPlacementPlan>,
 ) -> usize {
-    let Some(entry) = world.presentation.lod.entry(&placement.model_name) else {
+    let Some(level_meshes) = resolve_level_meshes(world, placement) else {
         return 0;
     };
-    let mut levels = Vec::with_capacity(entry.levels.len());
+    let mut levels = Vec::with_capacity(level_meshes.len());
     let mut triangle_count = 0;
 
-    for (level_index, level) in entry.levels.iter().enumerate() {
-        let Some(model) = world.geometry.models.get(level.mesh_index) else {
+    for source in level_meshes {
+        let Some(built) = build_lod_level(world, placement, source, textures, local_meshes) else {
             continue;
         };
-        let mut level_placement = placement.clone();
 
-        level_placement.mesh_index = level.mesh_index;
-        level_placement.model_name = level.model_name.clone();
-
-        let geometry = LocalBatchGeometry::collect(&level_placement, model, textures, local_meshes);
-
-        triangle_count += geometry.triangle_count;
-        levels.push(LodLevelPlan {
-            level_index,
-            local_center: geometry.local_center,
-            batches: geometry.batches,
-        });
+        triangle_count += built.triangles;
+        levels.push(built.plan);
     }
 
     if !levels.is_empty() {
@@ -357,6 +448,39 @@ fn collect_effect_models(
             batches: geometry.batches,
         });
     }
+}
+
+/// Resolves higher skinned character LOD models loaded for one dynamic placement.
+fn dynamic_lod_models<'a>(
+    world: &'a WorldScene,
+    placement: &ModelPlacement,
+) -> Vec<DynamicLodModel<'a>> {
+    if !matches!(
+        placement.kind,
+        PlacementKind::HumanSoldier
+            | PlacementKind::HumanSoldierFemale
+            | PlacementKind::HumanSoldierRpg
+    ) {
+        return Vec::new();
+    }
+
+    let Some(entry) = world.presentation.lod.entry(&placement.model_name) else {
+        return Vec::new();
+    };
+
+    entry
+        .levels
+        .iter()
+        .enumerate()
+        .skip(1)
+        .filter_map(|(level_index, level)| {
+            world
+                .geometry
+                .models
+                .get(level.mesh_index)
+                .map(|model| DynamicLodModel { level_index, model })
+        })
+        .collect()
 }
 
 /// Maps one placement family to its recovered LOD scale category.
@@ -529,6 +653,12 @@ fn append_local_meshes(result: &mut ModelBuildResult, local_meshes: Vec<Mesh>, l
     for placement in &mut result.build_summary.model_placements.dynamic_placements {
         for batch in &mut placement.batches {
             batch.mesh_index += offset;
+        }
+
+        for level in &mut placement.lod_levels {
+            for batch in &mut level.batches {
+                batch.mesh_index += offset;
+            }
         }
     }
 

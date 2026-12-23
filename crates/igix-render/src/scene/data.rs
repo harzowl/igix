@@ -227,11 +227,36 @@ pub(crate) struct DynamicPlacementPlan {
     /// Local-space section meshes making up this placement.
     pub batches: Vec<DynamicBatchPlan>,
 
+    /// Higher-LOD local-space section meshes for skinned character selection.
+    pub lod_levels: Vec<DynamicLodLevelPlan>,
+
+    /// Model stem selecting the loaded LOD entry when `lod_levels` is nonempty.
+    pub lod_model_name: Option<String>,
+
+    /// Mesh family selecting the global LOD scale category.
+    pub lod_category: DetailMeshCategory,
+
     /// Number of display instance copies emitted for this placement.
     pub instance_count: usize,
 
     /// Initial authored placement transform.
     pub initial_transform: SceneTransform,
+}
+
+/// One higher-LOD local-space batch set of a dynamic placement.
+#[derive(Debug, Clone)]
+pub(crate) struct DynamicLodLevelPlan {
+    /// Zero-based LOD level represented by this batch set.
+    pub level_index: usize,
+
+    /// Model-local culling sphere centre.
+    pub local_center: Vec3,
+
+    /// Model-local culling sphere radius.
+    pub local_radius: f32,
+
+    /// Local-space section meshes making up this LOD level.
+    pub batches: Vec<DynamicBatchPlan>,
 }
 
 /// One selectable presentation object with all decoded model variants.
