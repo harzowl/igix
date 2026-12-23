@@ -179,11 +179,30 @@ fn build_behavior(
             state: RainState::from_record(record)?,
         },
         Some(TaskType::MineField) => build_mine_field_behavior(task, record, origin_engine)?,
+        Some(TaskType::Fence | TaskType::ComputerHilight | TaskType::HumanPlayerInput) => {
+            build_auxiliary_behavior(task_type, record, origin_engine)?
+        }
+        _ => ObjectBehavior::None,
+    };
+
+    Ok(behavior)
+}
+
+/// Builds fence, computer-highlight and player-input metadata behaviors.
+fn build_auxiliary_behavior(
+    task_type: Option<TaskType>,
+    record: &GameplayTaskRecord,
+    origin_engine: EnginePosition,
+) -> Result<ObjectBehavior, GameplayError> {
+    let behavior = match task_type {
         Some(TaskType::Fence) => ObjectBehavior::Fence {
             state: super::state::FenceState::default(),
         },
         Some(TaskType::ComputerHilight) => ObjectBehavior::ComputerHilight {
             state: super::computer::ComputerHilightState::from_record(record, origin_engine)?,
+        },
+        Some(TaskType::HumanPlayerInput) => ObjectBehavior::HumanPlayerInput {
+            state: super::input::HumanPlayerInputState::from_record(record)?,
         },
         _ => ObjectBehavior::None,
     };
@@ -297,6 +316,7 @@ fn required_expressions(task_type: Option<TaskType>) -> &'static [&'static str] 
         Some(TaskType::AlarmLight) => &["On expression"],
         Some(TaskType::RotatingObject) => &["On expression"],
         Some(TaskType::ComputerHilight) => &["Hilight"],
+        Some(TaskType::HumanPlayerInput) => &["Mapcomputer on expression"],
         Some(TaskType::Train) => &["Play Sound"],
         Some(TaskType::Car | TaskType::Heli | TaskType::Plane) => &["Play sound"],
         Some(TaskType::LevelTimer) => &["On", "Reset"],
@@ -333,6 +353,7 @@ fn required_bools(task_type: Option<TaskType>) -> &'static [&'static str] {
         Some(TaskType::Generator) => &["Use backup timer"],
         Some(TaskType::GenericTba | TaskType::PlaceExplosiveTba) => &["Explodable"],
         Some(TaskType::RotatingObject | TaskType::Switch) => &["Destructable"],
+        Some(TaskType::HumanPlayerInput) => &["Record", "Playback"],
         _ => &[],
     }
 }
@@ -359,6 +380,7 @@ fn required_texts(task_type: Option<TaskType>) -> &'static [&'static str] {
             "Title text resource",
             "Info text resource",
         ],
+        Some(TaskType::HumanPlayerInput) => &["File"],
         _ => &[],
     }
 }

@@ -226,6 +226,12 @@ pub(in crate::flow) enum ObjectBehavior {
         /// Marker fields and live expression state.
         state: super::computer::ComputerHilightState,
     },
+
+    /// Loaded player input recording and map-computer expression state.
+    HumanPlayerInput {
+        /// Input metadata and current map-computer task selector.
+        state: super::input::HumanPlayerInputState,
+    },
 }
 
 impl ObjectState {

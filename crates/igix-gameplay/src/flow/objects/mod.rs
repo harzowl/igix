@@ -12,6 +12,7 @@ mod elevator;
 mod events;
 mod guard;
 pub(in crate::flow) mod init;
+mod input;
 mod presentation;
 mod scamera;
 mod special_steps;
