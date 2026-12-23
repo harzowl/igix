@@ -1387,3 +1387,39 @@ fn radar_engine_volume(
 
     request.mix.volume
 }
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn retail_level1_explode_magic_objects_accumulate_blast_and_destroy() {
+    let (_scene, _session, mut runtime) = runtime_level("location0/level1");
+    let states = runtime.explode_magic_object_states();
+    let target = states
+        .iter()
+        .find(|state| !state.destroyed_model.is_empty() && state.threshold > 0.0)
+        .expect("loaded explode magic object")
+        .clone();
+
+    assert!(states.len() >= 14);
+    assert!(!target.destroyed);
+    assert_eq!(target.destroyed_model, "300_02_1");
+    assert_eq!(target.sound_name, "explo_02_m");
+
+    runtime.apply_explosion(target.position, 10.0, 0.0, target.threshold);
+
+    let destroyed: Vec<_> = runtime
+        .explode_magic_object_states()
+        .into_iter()
+        .filter(|state| state.destroyed)
+        .collect();
+
+    assert!(
+        destroyed
+            .iter()
+            .any(|state| state.destroyed_model == "300_02_1")
+    );
+    assert!(
+        destroyed
+            .iter()
+            .all(|state| state.accumulated_blast >= state.threshold)
+    );
+}
