@@ -1,26 +1,16 @@
 //! Camera-relative first-person hand and weapon mesh planning.
 
 use bevy::mesh::Mesh;
-use igix_core::RenderPosition;
 use igix_world::{
     BlendMode, ModelMesh, ModelMeshSection, SceneNormal, TextureCoordinate, WorldScene,
 };
 
 use crate::mesh::{ModelBatchVertex, model_batch_mesh};
 use crate::scene::build::images::TextureTable;
-use crate::scene::data::{ViewModelBatchPlan, ViewModelPlan, ViewModelVariantPlan};
-
-/// Recovered HumanCamera projection width (`tan(45 degrees)`) for the world.
-const WORLD_PROJECTION_WIDTH: f32 = 1.0;
-
-/// Recovered HumanView projection width (`tan(30 degrees)`), stored in the
-/// HumanView weapon block at `+0x1e8`, copied onto the camera task at `+0xdc`
-/// and applied by the retail rigid view-model projection override.
-const HUMAN_VIEW_PROJECTION_WIDTH: f32 = 0.577_350_26;
-
-/// Camera-local lateral scale that turns the world projection width into the
-/// narrower retail HumanView projection width.
-const VIEW_MODEL_PROJECTION_SCALE: f32 = WORLD_PROJECTION_WIDTH / HUMAN_VIEW_PROJECTION_WIDTH;
+use crate::scene::data::{
+    ViewModelBatchPart, ViewModelBatchPlan, ViewModelPlan, ViewModelVariantPlan,
+    projected_view_model_position,
+};
 
 impl ViewModelPlan {
     /// Builds first-person hand and weapon batches in camera-local space.
@@ -39,8 +29,20 @@ impl ViewModelPlan {
             let mut batches = Vec::new();
             let active_initially = plan.variants.is_empty();
 
-            append_part(&variant.hand, textures, meshes, &mut batches);
-            append_part(&variant.weapon, textures, meshes, &mut batches);
+            append_part(
+                &variant.hand,
+                ViewModelBatchPart::Hand,
+                textures,
+                meshes,
+                &mut batches,
+            );
+            append_part(
+                &variant.weapon,
+                ViewModelBatchPart::Weapon,
+                textures,
+                meshes,
+                &mut batches,
+            );
 
             if batches.is_empty() {
                 continue;
@@ -50,6 +52,7 @@ impl ViewModelPlan {
                 weapon_id: variant.weapon_id,
                 active_initially,
                 batches,
+                source: std::sync::Arc::new(variant.clone()),
             });
         }
 
@@ -60,11 +63,12 @@ impl ViewModelPlan {
 /// Appends all visible sections of one view-model part into camera-local meshes.
 fn append_part(
     mesh: &ModelMesh,
+    part: ViewModelBatchPart,
     textures: &TextureTable,
     meshes: &mut Vec<Mesh>,
     batches: &mut Vec<ViewModelBatchPlan>,
 ) {
-    for section in &mesh.sections {
+    for (section_index, section) in mesh.sections.iter().enumerate() {
         let Some(batch_mesh) = build_section_mesh(section, textures) else {
             continue;
         };
@@ -74,7 +78,12 @@ fn append_part(
         state.fog_enabled = false;
 
         meshes.push(batch_mesh);
-        batches.push(ViewModelBatchPlan { mesh_index, state });
+        batches.push(ViewModelBatchPlan {
+            mesh_index,
+            state,
+            part,
+            section_index,
+        });
     }
 }
 
@@ -99,7 +108,7 @@ fn build_section_mesh(section: &ModelMeshSection, textures: &TextureTable) -> Op
             y: vertex.normal.y,
             z: vertex.normal.z,
         };
-        let position = projected_position(vertex.position);
+        let position = projected_view_model_position(vertex.position);
 
         vertices.push(ModelBatchVertex::new(
             position,
@@ -114,32 +123,18 @@ fn build_section_mesh(section: &ModelMeshSection, textures: &TextureTable) -> Op
     Some(model_batch_mesh(&vertices, &section.indices))
 }
 
-/// Applies the recovered HumanView projection width to one camera-local point.
-///
-/// Widening camera-local X/Y coordinates about the view axis by the projection
-/// width ratio is equivalent to the retail projection-context override that
-/// narrows `width` from `tan(45 deg)` to `tan(30 deg)` while leaving Z intact.
-fn projected_position(position: RenderPosition) -> RenderPosition {
-    RenderPosition {
-        x: position.x * VIEW_MODEL_PROJECTION_SCALE,
-        y: position.y * VIEW_MODEL_PROJECTION_SCALE,
-        z: position.z,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use igix_core::RenderPosition;
 
+    use crate::scene::data::projected_view_model_position;
     use crate::tests::approx;
 
-    use super::{VIEW_MODEL_PROJECTION_SCALE, projected_position};
+    const VIEW_MODEL_PROJECTION_SCALE: f32 = 1.0 / 0.577_350_26;
 
     #[test]
     fn view_model_projection_matches_retail_thirty_degree_half_field() {
-        assert!(approx(VIEW_MODEL_PROJECTION_SCALE, 1.0 / 0.577_350_26));
-
-        let projected = projected_position(RenderPosition {
+        let projected = projected_view_model_position(RenderPosition {
             x: 0.1,
             y: -0.2,
             z: -0.4,

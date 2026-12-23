@@ -49,6 +49,12 @@ impl SpawnContext<'_, '_> {
                     crate::systems::ViewModelWeapon {
                         weapon_id: variant.weapon_id,
                         active: variant.active_initially,
+                        clip_id: None,
+                    },
+                    crate::systems::ViewModelBatchLink {
+                        weapon_id: variant.weapon_id,
+                        part: batch.part,
+                        section_index: batch.section_index,
                     },
                     visibility,
                 ));

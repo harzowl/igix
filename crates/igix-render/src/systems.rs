@@ -1,17 +1,22 @@
 //! Per-frame camera tracking and sky, cloud and terrain uniform updates.
 
+use std::collections::HashMap;
+
 use bevy::ecs::query::{QueryData, QueryFilter};
+use bevy::mesh::Mesh;
 use bevy::prelude::{
-    Assets, Camera3d, Component, GlobalTransform, Handle, Projection, Quat, Query, Res, ResMut,
-    Resource, Time, Transform, Vec3, Visibility, With, Without,
+    Assets, Camera3d, Component, GlobalTransform, Handle, Local, Mesh3d, Projection, Quat, Query,
+    Res, ResMut, Resource, Time, Transform, Vec3, Visibility, With, Without,
 };
 
-use igix_world::{DetailMeshCategory, LodScene};
+use igix_world::{DetailMeshCategory, LodScene, ViewModelVariant};
 
 use crate::camera::CameraSnapshot;
 use crate::dynamic::DynamicSectionLink;
 use crate::material::CloudMaterial;
 use crate::object_override::DynamicObjectOverrides;
+use crate::scene::RenderSceneData;
+use crate::scene::data::{ViewModelBatchPart, projected_view_model_position};
 
 /// Tracks the active perspective camera snapshot for material and sky updates.
 #[derive(Resource, Debug, Clone)]
@@ -72,6 +77,58 @@ pub struct ViewModelWeapon {
 
     /// Whether gameplay currently selects this weapon variant.
     pub active: bool,
+
+    /// Loaded gameplay action clip requested for this variant.
+    pub clip_id: Option<i32>,
+}
+
+/// Marker linking one spawned view-model mesh batch to its source section.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ViewModelBatchLink {
+    /// Authored weapon id owning this batch.
+    pub(crate) weapon_id: i32,
+
+    /// Hand or weapon mesh part owning this section.
+    pub(crate) part: ViewModelBatchPart,
+
+    /// Source section index within the part.
+    pub(crate) section_index: usize,
+}
+
+/// Query data for one spawned view-model batch entity.
+#[derive(QueryData)]
+pub(crate) struct ViewModelBatchQuery {
+    /// Batch link identifying the weapon part and source section.
+    pub link: &'static ViewModelBatchLink,
+
+    /// Weapon variant state carrying active and requested clip values.
+    pub weapon: &'static ViewModelWeapon,
+
+    /// Spawned mesh handle updated with sampled geometry.
+    pub mesh: &'static Mesh3d,
+}
+
+/// Requested animation state for one spawned view-model weapon.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ViewModelRequest {
+    /// Authored weapon id owning the variant.
+    pub weapon_id: i32,
+
+    /// Whether the variant is currently visible.
+    pub active: bool,
+
+    /// Loaded gameplay clip requested for the variant.
+    pub clip_id: Option<i32>,
+}
+
+/// Active clip and elapsed local playback time for one view-model weapon.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct ViewModelPlayback {
+    /// Currently sampled authored clip id.
+    clip_id: i32,
+
+    /// Elapsed clip-local time in seconds before wrapping or clamping.
+    time_seconds: f32,
 }
 
 /// Selectable model variant entity toggled by gameplay object state.
@@ -326,6 +383,189 @@ pub(crate) fn update_view_model_transform(
         model.rotation = camera.rotation;
         model.scale = camera.scale;
     }
+}
+
+/// Samples loaded view-model action clips and updates posed hand/weapon meshes.
+pub(crate) fn update_view_model_animation(
+    scene: Option<Res<RenderSceneData>>,
+    time: Res<Time>,
+    mut playback: Local<HashMap<i32, ViewModelPlayback>>,
+    batches: Query<ViewModelBatchQuery>,
+    mut meshes: ResMut<Assets<Mesh>>,
+) {
+    let _span = tracing::trace_span!("render_view_model_animation").entered();
+    let Some(scene) = scene else {
+        return;
+    };
+
+    let delta = finite_delta(time.delta_secs());
+    let requested = requested_view_model_clips(&batches);
+    let plan = &scene.plan.view_model;
+
+    for request in requested {
+        if !request.active {
+            continue;
+        }
+
+        let Some(variant) = plan
+            .variants
+            .iter()
+            .find(|variant| variant.weapon_id == request.weapon_id)
+        else {
+            continue;
+        };
+        let source = variant.source.clone();
+        let next = resolve_view_model_playback(
+            &source,
+            request.clip_id,
+            playback.get(&request.weapon_id).copied(),
+            delta,
+        );
+
+        playback.insert(request.weapon_id, next);
+
+        apply_view_model_pose(&source, next, &batches, &mut meshes);
+    }
+}
+
+/// Clamps a frame delta into a finite non-negative duration.
+fn finite_delta(delta: f32) -> f32 {
+    if delta.is_finite() && delta > 0.0 {
+        delta
+    } else {
+        0.0
+    }
+}
+
+/// Collects one active flag and requested clip per spawned view-model weapon.
+fn requested_view_model_clips(batches: &Query<ViewModelBatchQuery>) -> Vec<ViewModelRequest> {
+    let mut seen: HashMap<i32, ViewModelRequest> = HashMap::new();
+
+    for batch in batches {
+        seen.entry(batch.weapon.weapon_id)
+            .or_insert(ViewModelRequest {
+                weapon_id: batch.weapon.weapon_id,
+                active: batch.weapon.active,
+                clip_id: batch.weapon.clip_id,
+            });
+    }
+
+    seen.into_values().collect()
+}
+
+/// Resolves one clip transition, holding non-cyclic actions until they finish.
+fn resolve_view_model_playback(
+    source: &ViewModelVariant,
+    requested: Option<i32>,
+    current: Option<ViewModelPlayback>,
+    delta: f32,
+) -> ViewModelPlayback {
+    let desired = requested
+        .filter(|clip| source.has_clip(*clip))
+        .or_else(|| {
+            source
+                .has_clip(source.stand_clip())
+                .then_some(source.stand_clip())
+        })
+        .or(current.map(|state| state.clip_id))
+        .unwrap_or(-1);
+    let Some(mut state) = current else {
+        return ViewModelPlayback {
+            clip_id: desired,
+            time_seconds: 0.0,
+        };
+    };
+
+    if state.clip_id != desired && transition_allowed(source, &state, desired) {
+        state = ViewModelPlayback {
+            clip_id: desired,
+            time_seconds: 0.0,
+        };
+    }
+
+    state.time_seconds = (state.time_seconds + delta).max(0.0);
+
+    state
+}
+
+/// Reports whether a requested base clip may interrupt the current action.
+fn transition_allowed(
+    source: &ViewModelVariant,
+    current: &ViewModelPlayback,
+    desired: i32,
+) -> bool {
+    if source.has_clip(current.clip_id)
+        && !source.clip_cyclic(current.clip_id)
+        && source
+            .clip_duration(current.clip_id)
+            .is_some_and(|duration| current.time_seconds < duration)
+    {
+        return !source.clip_cyclic(desired);
+    }
+
+    true
+}
+
+/// Writes one sampled view-model pose into every matching spawned batch mesh.
+fn apply_view_model_pose(
+    source: &ViewModelVariant,
+    state: ViewModelPlayback,
+    batches: &Query<ViewModelBatchQuery>,
+    meshes: &mut Assets<Mesh>,
+) {
+    let Some(pose) = source.pose(state.clip_id, state.time_seconds) else {
+        return;
+    };
+
+    for batch in batches {
+        if batch.link.weapon_id != source.weapon_id || !batch.weapon.active {
+            continue;
+        }
+
+        let sections = match batch.link.part {
+            ViewModelBatchPart::Hand => &pose.hand,
+            ViewModelBatchPart::Weapon => &pose.weapon,
+        };
+
+        let Some(section) = sections.get(batch.link.section_index) else {
+            continue;
+        };
+        let Some(mut mesh) = meshes.get_mut(&batch.mesh.0) else {
+            continue;
+        };
+
+        write_view_model_section(&mut mesh, section);
+    }
+}
+
+/// Replaces one batch mesh's posed positions and surface normals.
+fn write_view_model_section(
+    mesh: &mut Mesh,
+    section: &igix_world::viewmodel::ViewModelSectionPose,
+) {
+    if mesh.count_vertices() != section.positions.len()
+        || section.normals.len() != section.positions.len()
+    {
+        return;
+    }
+
+    let positions: Vec<[f32; 3]> = section
+        .positions
+        .iter()
+        .map(|position| {
+            let projected = projected_view_model_position(*position);
+
+            [projected.x, projected.y, projected.z]
+        })
+        .collect();
+    let tangents: Vec<[f32; 4]> = section
+        .normals
+        .iter()
+        .map(|normal| [normal.x, normal.y, normal.z, 0.0])
+        .collect();
+
+    mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, positions);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_TANGENT, tangents);
 }
 
 /// Moves the sky dome to the camera translation each time the camera moves.

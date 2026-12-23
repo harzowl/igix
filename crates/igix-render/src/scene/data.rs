@@ -1,12 +1,14 @@
 //! Internal asset and draw plans ready for Bevy entity spawning.
 
+use std::sync::Arc;
+
 use bevy::image::Image;
 use bevy::math::{Vec3, Vec4};
 use bevy::mesh::Mesh;
 use igix_core::RenderPosition;
 use igix_world::{
     DetailMeshCategory, EffectSpriteFrameScene, MaterialDrawState, SceneColor, SceneDynamics,
-    SceneTransform, TerrainPassStates, TerrainSource,
+    SceneTransform, TerrainPassStates, TerrainSource, ViewModelVariant,
 };
 
 use crate::material::{CloudUniform, ModelLighting, TerrainFog};
@@ -136,6 +138,25 @@ pub(crate) struct ViewModelPlan {
     pub variants: Vec<ViewModelVariantPlan>,
 }
 
+/// Recovered HumanCamera projection width (`tan(45 degrees)`) for the world.
+const WORLD_PROJECTION_WIDTH: f32 = 1.0;
+
+/// Recovered HumanView projection width (`tan(30 degrees)`), stored in the
+/// HumanView weapon block at `+0x1e8`, copied onto the camera task at `+0xdc`.
+const HUMAN_VIEW_PROJECTION_WIDTH: f32 = 0.577_350_26;
+
+/// Camera-local lateral scale converting world projection width to HumanView.
+const VIEW_MODEL_PROJECTION_SCALE: f32 = WORLD_PROJECTION_WIDTH / HUMAN_VIEW_PROJECTION_WIDTH;
+
+/// Applies the recovered HumanView projection scale to one posed section point.
+pub(crate) fn projected_view_model_position(position: RenderPosition) -> RenderPosition {
+    RenderPosition {
+        x: position.x * VIEW_MODEL_PROJECTION_SCALE,
+        y: position.y * VIEW_MODEL_PROJECTION_SCALE,
+        z: position.z,
+    }
+}
+
 /// One selectable camera-relative hand and weapon variant.
 #[derive(Debug, Clone)]
 pub(crate) struct ViewModelVariantPlan {
@@ -147,6 +168,19 @@ pub(crate) struct ViewModelVariantPlan {
 
     /// Material batches making up this variant's hand and weapon.
     pub batches: Vec<ViewModelBatchPlan>,
+
+    /// World view-model source retained for runtime clip sampling.
+    pub source: Arc<ViewModelVariant>,
+}
+
+/// Camera-relative view-model mesh part owning one spawned batch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ViewModelBatchPart {
+    /// HumanView arm and hand mesh.
+    Hand,
+
+    /// Rigid weapon attached to the HumanView weapon bone.
+    Weapon,
 }
 
 /// One camera-relative view-model material batch.
@@ -157,6 +191,12 @@ pub(crate) struct ViewModelBatchPlan {
 
     /// Legacy draw state controlling blend, culling, depth and alpha test.
     pub state: MaterialDrawState,
+
+    /// Part and source section updated by runtime animation.
+    pub part: ViewModelBatchPart,
+
+    /// Source section index within the owning part.
+    pub section_index: usize,
 }
 
 /// Placement identity and local culling bounds shared by dynamic plans and links.
