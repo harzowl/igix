@@ -1,10 +1,13 @@
 //! Player-thrown grenade-family ballistic projectiles and explosions.
 
+use std::collections::BTreeMap;
+
 use crate::error::{GameplayError, GameplayErrorKind};
 use crate::player::CollisionWorld;
 use crate::player::WorldVector;
 use crate::systems::{
-    AiAgentState, AiScriptEventType, GrenadePhysics, blast_damage_at, step_grenade_projectile,
+    AiAgentState, AiScriptEventType, GrenadePhysics, ModelEffectBasis, blast_damage_at,
+    step_grenade_projectile,
 };
 
 use crate::definitions::WeaponDefinition;
@@ -14,9 +17,6 @@ use super::combat::GrenadeBlast;
 
 /// Maximum ballistic integration substep in seconds.
 const GRENADE_SUBSTEP_SECONDS: f64 = 1.0 / 30.0;
-
-/// Forward camera offset for the thrown projectile origin in metres.
-const PLAYER_GRENADE_LAUNCH_OFFSET: f64 = 0.35;
 
 /// One player-thrown grenade-family projectile in flight.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -43,17 +43,44 @@ pub(super) struct PlayerGrenade {
     physics: GrenadePhysics,
 }
 
+/// Resolves one player projectile origin from the loaded gun-model point 2 anchor.
+///
+/// `GunScriptHandlerEventC` computes weapon firing position from model point 2.
+/// Missing anchors fail closed instead of using a synthetic camera offset.
+pub(super) fn resolve_weapon_launch_origin(
+    weapon_id: i32,
+    script_constant: &str,
+    camera_position: WorldVector,
+    direction: WorldVector,
+    launch_points: &BTreeMap<i32, WorldVector>,
+) -> Result<WorldVector, GameplayError> {
+    let Some(anchor) = launch_points.get(&weapon_id).copied() else {
+        return Err(GameplayError::without_offset(
+            GameplayErrorKind::InvalidValue,
+            script_constant,
+            format!("weapon '{script_constant}' has no loaded gun model point 2 firing anchor"),
+        ));
+    };
+    let basis = ModelEffectBasis::from_direction(direction.normalized());
+
+    Ok(camera_position.offset_by(basis.rotate(anchor)))
+}
+
 impl GameplaySession {
-    /// Launches one authored grenade-family projectile from the player's camera.
+    /// Launches one authored grenade-family projectile from the loaded firing anchor.
     pub(super) fn launch_player_grenade(
         &mut self,
         weapon: &WeaponDefinition,
     ) -> Result<(), GameplayError> {
         let camera = self.session_camera.last_camera;
         let direction = camera.direction.normalized();
-        let origin = camera
-            .position
-            .offset_by(direction.scale(PLAYER_GRENADE_LAUNCH_OFFSET));
+        let origin = resolve_weapon_launch_origin(
+            weapon.identity.weapon_id,
+            weapon.identity.script_constant.as_str(),
+            camera.position,
+            direction,
+            &self.session_runtime.weapon_launch_points,
+        )?;
         let velocity = direction.scale(f64::from(weapon.ballistics.muzzle_velocity.max(0.0)));
         let physics = self
             .session_definitions
@@ -232,5 +259,45 @@ impl GameplaySession {
         }
 
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use crate::error::GameplayErrorKind;
+    use crate::player::WorldVector;
+
+    use super::resolve_weapon_launch_origin;
+
+    #[test]
+    fn launch_origin_consumes_loaded_point_two_and_fails_closed_when_missing() {
+        let anchor = WorldVector::new(0.4, -0.25, 0.6);
+        let points = BTreeMap::from([(7, anchor)]);
+        let origin = resolve_weapon_launch_origin(
+            7,
+            "WEAPON_ID_GRENADE",
+            WorldVector::new(1.0, 2.0, 3.0),
+            WorldVector::Z_AXIS.scale(-1.0),
+            &points,
+        )
+        .expect("loaded launch anchor");
+
+        assert!((origin.x - 1.4).abs() < 1.0e-9);
+        assert!((origin.y - 1.75).abs() < 1.0e-9);
+        assert!((origin.z - 3.6).abs() < 1.0e-9);
+
+        let error = resolve_weapon_launch_origin(
+            7,
+            "WEAPON_ID_GRENADE",
+            WorldVector::ZERO,
+            WorldVector::Z_AXIS.scale(-1.0),
+            &BTreeMap::new(),
+        )
+        .expect_err("missing launch anchor must fail closed");
+
+        assert_eq!(error.kind(), GameplayErrorKind::InvalidValue);
+        assert!(error.reason().contains("point 2"), "{}", error.reason());
     }
 }

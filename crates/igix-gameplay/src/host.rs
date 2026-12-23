@@ -219,6 +219,7 @@ impl GameplaySession {
                 sound_bank,
                 combat_random: crate::random::PseudoRandomState::seeded(0),
                 weapon_model_points: BTreeMap::new(),
+                weapon_launch_points: BTreeMap::new(),
                 actor_collision_bounds: BTreeMap::new(),
             },
             state: GameplaySessionState {
@@ -345,6 +346,15 @@ impl GameplaySession {
     /// `Casing Model` fails closed when its anchor is absent.
     pub fn set_weapon_model_points(&mut self, points: BTreeMap<i32, WorldVector>) {
         self.session_runtime.weapon_model_points = points;
+    }
+
+    /// Installs loaded gun-model point 2 firing anchors keyed by weapon id.
+    ///
+    /// Callers provide the camera-local anchor transformed from each weapon's
+    /// loaded `Gun Model` `MVTX` record 2. Player grenade and missile launch
+    /// fail closed when the active weapon has no loaded firing anchor.
+    pub fn set_weapon_launch_points(&mut self, points: BTreeMap<i32, WorldVector>) {
+        self.session_runtime.weapon_launch_points = points;
     }
 
     /// Installs loaded character-model collision spheres keyed by soldier raw

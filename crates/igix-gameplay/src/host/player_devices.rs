@@ -10,6 +10,7 @@ use super::combat::{
     ENGINE_MINE_BLAST, ENGINE_MISSILE_BLAST, ENGINE_MISSILE_EXPLOSION_FALLOFF_METRES,
     ENGINE_MISSILE_EXPLOSION_RADIUS_METRES, GrenadeBlast, required_weapon_real_extra,
 };
+use super::player_projectiles::resolve_weapon_launch_origin;
 
 /// Maximum device integration substep in seconds.
 const DEVICE_SUBSTEP_SECONDS: f64 = 1.0 / 30.0;
@@ -154,7 +155,13 @@ impl GameplaySession {
         };
         let camera = self.session_camera.last_camera;
         let direction = camera.direction.normalized();
-        let position = camera.position.offset_by(direction.scale(0.35));
+        let position = resolve_weapon_launch_origin(
+            weapon.identity.weapon_id,
+            weapon.identity.script_constant.as_str(),
+            camera.position,
+            direction,
+            &self.session_runtime.weapon_launch_points,
+        )?;
 
         self.queue_effect_sound(&profile.sound_name, position, false);
 

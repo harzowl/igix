@@ -104,24 +104,23 @@ impl ViewerSession {
             fx_enabled: settings.audio.fx_enabled,
             fx_volume: settings.audio.fx_volume,
         };
-        let weapon_model_points: std::collections::BTreeMap<i32, WorldVector> = world
-            .presentation
-            .view_model
-            .variants
-            .iter()
-            .filter_map(|variant| {
-                variant.weapon.magic_vertices.get(3).map(|point| {
-                    (
-                        variant.weapon_id,
-                        WorldVector::new(
-                            f64::from(point.x),
-                            f64::from(point.y),
-                            f64::from(point.z),
-                        ),
-                    )
-                })
-            })
-            .collect();
+        let mut weapon_model_points = std::collections::BTreeMap::new();
+        let mut weapon_launch_points = std::collections::BTreeMap::new();
+
+        for variant in &world.presentation.view_model.variants {
+            let world_point = |point: &RenderPosition| {
+                WorldVector::new(f64::from(point.x), f64::from(point.y), f64::from(point.z))
+            };
+
+            if let Some(point) = variant.weapon.magic_vertices.get(3) {
+                weapon_model_points.insert(variant.weapon_id, world_point(point));
+            }
+
+            if let Some(point) = variant.weapon.magic_vertices.get(2) {
+                weapon_launch_points.insert(variant.weapon_id, world_point(point));
+            }
+        }
+
         let actor_collision_bounds = if gameplay.is_some() {
             actor_collision_bounds(world)?
         } else {
@@ -131,6 +130,7 @@ impl ViewerSession {
             .map(|mut session| {
                 session.set_fence_hazards(fence_hazards);
                 session.set_weapon_model_points(weapon_model_points);
+                session.set_weapon_launch_points(weapon_launch_points);
                 session.set_actor_collision_bounds(actor_collision_bounds);
                 session.set_audio_settings(audio)?;
                 seed_initial_task_rotations(&mut session, world);
