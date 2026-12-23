@@ -66,16 +66,22 @@ impl GameplaySession {
         for event in events {
             match event {
                 MissionEffectEvent::SmokeEmission {
-                    task_id,
+                    raw_task_index,
                     particles,
                     tick,
                     position,
                     movement,
                     config,
+                    ..
                 } => {
-                    self.session_effects
-                        .effects
-                        .emit_smoke(task_id, position, movement, &config, particles, tick);
+                    self.session_effects.effects.emit_smoke(
+                        raw_task_index as i32,
+                        position,
+                        movement,
+                        &config,
+                        particles,
+                        tick,
+                    );
                 }
                 MissionEffectEvent::ObjectExplosion {
                     position,

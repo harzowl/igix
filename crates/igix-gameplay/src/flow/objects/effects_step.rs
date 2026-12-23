@@ -16,12 +16,19 @@ impl MissionFlowRuntime {
         tick: u64,
     ) -> Result<(), GameplayError> {
         let task_id = self.execution.tasks[index].task_state.task_id;
-        let current_position = self.task_position_local(task_id).unwrap_or_else(|| {
-            match &self.execution.tasks[index].object.behavior {
+        let raw_task_index = self.execution.tasks[index].task_state.raw_task_index;
+        let fallback_position = self.execution.tasks[index]
+            .object
+            .object_core
+            .authored_position
+            .unwrap_or_else(|| match &self.execution.tasks[index].object.behavior {
                 ObjectBehavior::Smoke { state } => state.last_position,
                 _ => WorldVector::ZERO,
-            }
-        });
+            });
+        let current_position = self
+            .attached_task_world_position(raw_task_index, fallback_position)
+            .or_else(|| self.task_position_local(task_id))
+            .unwrap_or(fallback_position);
         let generate_factor = self.execution.tasks[index]
             .task_state
             .reals
@@ -67,11 +74,14 @@ impl MissionFlowRuntime {
         self.execution.tasks[index].set_real("vGenerateFactor", generate_factor);
         self.sync_task_symbols(index);
 
-        if particles > 0 {
+        let moving = config.smoke_core.move_particles && movement != WorldVector::ZERO;
+
+        if particles > 0 || moving {
             self.execution
                 .effect_events
                 .push(MissionEffectEvent::SmokeEmission {
                     task_id,
+                    raw_task_index,
                     particles,
                     tick,
                     position: current_position,

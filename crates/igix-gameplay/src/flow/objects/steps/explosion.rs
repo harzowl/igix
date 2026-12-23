@@ -66,12 +66,15 @@ impl MissionFlowRuntime {
     /// Marks one explodable task detonated and emits its object/effect events once.
     pub(super) fn mark_exploded(&mut self, index: usize) {
         let task_id = self.execution.tasks[index].task_state.task_id;
-        let position = self
-            .task_position_local(task_id)
-            .or(self.execution.tasks[index]
-                .object
-                .object_core
-                .authored_position)
+        let raw_task_index = self.execution.tasks[index].task_state.raw_task_index;
+        let authored_position = self.execution.tasks[index]
+            .object
+            .object_core
+            .authored_position;
+        let position = authored_position
+            .and_then(|position| self.attached_task_world_position(raw_task_index, position))
+            .or_else(|| self.task_position_local(task_id))
+            .or(authored_position)
             .unwrap_or(crate::player::WorldVector::ZERO);
         let spec = self.execution.tasks[index]
             .object

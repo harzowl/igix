@@ -77,6 +77,9 @@ pub enum MissionEffectEvent {
         /// Owning `Smoke` task id.
         task_id: i32,
 
+        /// Raw mission task index identifying this smoke emitter.
+        raw_task_index: usize,
+
         /// Number of particles emitted this tick.
         particles: u32,
 
