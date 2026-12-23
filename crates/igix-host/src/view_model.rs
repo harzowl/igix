@@ -35,6 +35,44 @@ pub(crate) fn view_model_clip_request(
         .flatten()
 }
 
+/// Resolved active weapon, requested clip and loop mode for one host frame.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct ViewModelSync {
+    /// Active gameplay weapon id, or `None` during cutscenes.
+    active_weapon_id: Option<i32>,
+
+    /// Requested weapon animation clip id.
+    clip_id: Option<i32>,
+
+    /// Whether the requested clip repeats.
+    clip_loops: bool,
+}
+
+impl ViewModelSync {
+    /// Resolves one frame's view-model selection from gameplay state.
+    fn from_gameplay(gameplay: &ViewerGameplay) -> Self {
+        if gameplay.session.cutscene_active() {
+            return Self {
+                active_weapon_id: None,
+                clip_id: None,
+                clip_loops: false,
+            };
+        }
+
+        let active_weapon_id = gameplay
+            .session
+            .player_weapon()
+            .map(|runtime| runtime.weapon_id);
+        let clips = gameplay.session.player_animation_clips();
+
+        Self {
+            active_weapon_id,
+            clip_id: clips.weapon_clip,
+            clip_loops: clips.weapon_clip_loops,
+        }
+    }
+}
+
 /// Toggles renderer view-model variants from the active gameplay weapon.
 pub(crate) fn update_player_view_model(
     gameplay: Option<Res<ViewerGameplay>>,
@@ -44,42 +82,42 @@ pub(crate) fn update_player_view_model(
     let Some(gameplay) = gameplay else {
         return;
     };
-    let cutscene_active = gameplay.session.cutscene_active();
-    let active_weapon_id = if cutscene_active {
-        None
-    } else {
-        gameplay
-            .session
-            .player_weapon()
-            .map(|runtime| runtime.weapon_id)
-    };
-    let requested_clip = if cutscene_active {
-        None
-    } else {
-        gameplay.session.player_animation_clips().weapon_clip
-    };
+    let sync = ViewModelSync::from_gameplay(&gameplay);
 
     for mut item in &mut models {
-        let selected = view_model_weapon_active(active_weapon_id, item.model.weapon_id);
+        apply_view_model_sync(&mut item.model, &mut item.visibility, sync);
+    }
+}
 
-        if item.model.active != selected {
-            item.model.active = selected;
-        }
+/// Applies one frame's active weapon, clip and visibility selection to a variant.
+fn apply_view_model_sync(
+    model: &mut ViewModelWeapon,
+    visibility: &mut Visibility,
+    sync: ViewModelSync,
+) {
+    let selected = view_model_weapon_active(sync.active_weapon_id, model.weapon_id);
 
-        let clip = view_model_clip_request(active_weapon_id, item.model.weapon_id, requested_clip);
+    if model.active != selected {
+        model.active = selected;
+    }
 
-        if item.model.clip_id != clip {
-            item.model.clip_id = clip;
-        }
+    let clip = view_model_clip_request(sync.active_weapon_id, model.weapon_id, sync.clip_id);
 
-        let target = if selected {
-            Visibility::Visible
-        } else {
-            Visibility::Hidden
-        };
+    if model.clip_id != clip {
+        model.clip_id = clip;
+    }
 
-        if *item.visibility != target {
-            *item.visibility = target;
-        }
+    if model.clip_loops != sync.clip_loops {
+        model.clip_loops = sync.clip_loops;
+    }
+
+    let target = if selected {
+        Visibility::Visible
+    } else {
+        Visibility::Hidden
+    };
+
+    if *visibility != target {
+        *visibility = target;
     }
 }

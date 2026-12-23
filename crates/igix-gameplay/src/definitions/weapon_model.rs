@@ -115,6 +115,9 @@ pub struct PlayerAnimationClips {
     /// Weapon or first-person model track clip id when authored.
     pub weapon_clip: Option<i32>,
 
+    /// Whether the weapon track repeats instead of holding at its end.
+    pub weapon_clip_loops: bool,
+
     /// Upper-body or player-body secondary track clip id when authored.
     pub upper_body_clip: Option<i32>,
 }
@@ -122,6 +125,21 @@ pub struct PlayerAnimationClips {
 /// Converts one authored animation clip id into an optional valid clip.
 fn valid_clip_id(clip_id: i32) -> Option<i32> {
     (clip_id >= 0).then_some(clip_id)
+}
+
+impl PlayerActionAnimation {
+    /// Reports whether this action's full-body weapon clip loops in place.
+    ///
+    /// Recovered `SetPlayerActionState` uses looping playback for standing,
+    /// moving and crouched locomotion states, and one-shot playback for fire,
+    /// reload and repeating action variants.
+    #[must_use]
+    pub const fn loops_weapon_clip(self) -> bool {
+        matches!(
+            self,
+            Self::Stand | Self::Walk | Self::Run | Self::Crouch | Self::CrouchRun
+        )
+    }
 }
 
 impl WeaponAnimations {
@@ -154,6 +172,7 @@ impl WeaponAnimations {
 
         PlayerAnimationClips {
             weapon_clip: valid_clip_id(weapon_clip),
+            weapon_clip_loops: state.loops_weapon_clip(),
             upper_body_clip: valid_clip_id(upper_body_clip),
         }
     }
