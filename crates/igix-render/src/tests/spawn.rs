@@ -16,7 +16,7 @@ use crate::scene::RenderSceneData;
 use crate::spawn::{TerrainDrawEntity, spawn_scene};
 use crate::systems::{
     CameraTracking, CloudMaterialHandles, ObjectCullBound, PresentationVariant, SkyDomeTarget,
-    ViewModelOffset, ViewModelWeapon, update_camera_tracking, update_clouds, update_sky_dome,
+    ViewModelWeapon, update_camera_tracking, update_clouds, update_sky_dome,
 };
 use crate::tests::approx;
 use crate::tests::fixture;
@@ -157,35 +157,15 @@ fn spawn_camera_entity(app: &mut App, spawn: Transform) -> Entity {
 
 #[test]
 fn view_model_transform_tracks_camera_in_the_same_propagated_frame() {
-    let (camera_global, model_global) = update_view_model_scene(None);
+    let (camera_global, model_global) = update_view_model_scene();
 
     assert_eq!(model_global.translation(), camera_global.translation());
-}
-
-#[test]
-fn view_model_offset_translates_model_in_camera_local_space() {
-    let (camera_global, model_global) = update_view_model_scene(Some(ViewModelOffset {
-        lateral: 0.25,
-        vertical: -0.1,
-    }));
-
-    assert!(approx(
-        model_global.translation().x,
-        camera_global.translation().x + 0.25
-    ));
-    assert!(approx(
-        model_global.translation().y,
-        camera_global.translation().y - 0.1
-    ));
-    assert!(approx(
-        model_global.translation().z,
-        camera_global.translation().z
-    ));
+    assert_eq!(model_global.rotation(), camera_global.rotation());
 }
 
 /// Runs one propagated frame and returns the resolved camera and model transforms.
-fn update_view_model_scene(offset: Option<ViewModelOffset>) -> (GlobalTransform, GlobalTransform) {
-    let (mut app, camera, model) = spawn_view_model_scene(offset);
+fn update_view_model_scene() -> (GlobalTransform, GlobalTransform) {
+    let (mut app, camera, model) = spawn_view_model_scene();
 
     app.update();
 
@@ -196,14 +176,10 @@ fn update_view_model_scene(offset: Option<ViewModelOffset>) -> (GlobalTransform,
 }
 
 /// Builds a minimal propagated camera and view-model entity pair.
-fn spawn_view_model_scene(offset: Option<ViewModelOffset>) -> (App, Entity, Entity) {
+fn spawn_view_model_scene() -> (App, Entity, Entity) {
     let mut app = App::new();
 
     app.add_plugins(bevy::transform::TransformPlugin);
-
-    if let Some(offset) = offset {
-        app.insert_resource(offset);
-    }
 
     app.add_systems(
         bevy::prelude::PostUpdate,
