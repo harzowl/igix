@@ -382,6 +382,47 @@ fn retail_player_weapon_hud_reports_loaded_name_and_ammo_counts() {
     assert_eq!(melee.ammo_display, AmmoDisplayType::None);
 }
 
+/// Returns one MP5SD zoom tick camera FOV scale.
+fn mp5_zoom_fov(session: &mut GameplaySession, alternate_fire: bool) -> f64 {
+    session
+        .step(
+            &PlayerInput {
+                weapon: igix_gameplay::player::PlayerWeaponInput {
+                    alternate_fire,
+                    ..Default::default()
+                },
+                ..PlayerInput::default()
+            },
+            &[],
+            &CollisionWorld::default(),
+        )
+        .expect("MP5SD zoom tick")
+        .player
+        .camera
+        .fov_scale
+}
+
+/// Returns the loaded MP5SD minimum horizontal FOV tangent.
+fn mp5_zoom_minimum(session: &GameplaySession, mp5: i32) -> f64 {
+    session
+        .definitions()
+        .weapons
+        .iter()
+        .find(|weapon| weapon.identity.weapon_id == mp5)
+        .and_then(|weapon| {
+            weapon.presentation.extras.iter().find_map(|extra| {
+                if let igix_gameplay::definitions::WeaponExtra::Real { name, value } = extra
+                    && name == "Zoom - Min FOV (degrees)"
+                {
+                    Some((f64::from(*value) * 0.5).to_radians().tan())
+                } else {
+                    None
+                }
+            })
+        })
+        .expect("MP5SD Zoom - Min FOV extra")
+}
+
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn retail_zoom_weapon_uses_loaded_min_fov_extra() {
@@ -398,31 +439,25 @@ fn retail_zoom_weapon_uses_loaded_min_fov_extra() {
     assert_eq!(task_type.as_deref(), Some("TASKTYPE_GUNMP5SD"));
     assert_eq!(session.player_weapon().expect("weapon").weapon_id, mp5);
 
-    let zoomed = session
-        .step(
-            &PlayerInput {
-                weapon: igix_gameplay::player::PlayerWeaponInput {
-                    alternate_fire: true,
-                    ..Default::default()
-                },
-                ..PlayerInput::default()
-            },
-            &[],
-            &CollisionWorld::default(),
-        )
-        .expect("zoom tick")
-        .player
-        .camera
-        .fov_scale;
+    let minimum = mp5_zoom_minimum(&session, mp5);
+    let pressed = mp5_zoom_fov(&mut session, true);
 
-    assert!(zoomed < 1.0);
+    assert!((pressed - 1.0).abs() < 1.0e-6);
 
-    let released = session
-        .step(&PlayerInput::default(), &[], &CollisionWorld::default())
-        .expect("release zoom")
-        .player
-        .camera
-        .fov_scale;
+    let mut zoomed = pressed;
+
+    for _ in 0..16 {
+        zoomed = mp5_zoom_fov(&mut session, false);
+    }
+
+    assert!((zoomed - minimum).abs() < 1.0e-6);
+
+    let _closed = mp5_zoom_fov(&mut session, true);
+    let mut released = zoomed;
+
+    for _ in 0..16 {
+        released = mp5_zoom_fov(&mut session, false);
+    }
 
     assert!((released - 1.0).abs() < 1.0e-6);
 }

@@ -75,6 +75,9 @@ impl ZoomWeaponKind {
 /// Loaded zoom optic profile resolved from one weapon definition.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct ZoomProfile {
+    /// Loaded zoom task family controlling toggle behaviour.
+    kind: ZoomWeaponKind,
+
     /// Minimum horizontal half-FOV tangent from `Zoom - Min FOV (degrees)`.
     min_tangent: f64,
 
@@ -248,9 +251,10 @@ impl GameplaySession {
         let secondary_pressed = self
             .session_runtime
             .player_combat
-            .alternate_fire_pressed(input.weapon.alternate_fire && !input.fire);
+            .alternate_fire_pressed(input.weapon.alternate_fire);
 
         if secondary_pressed
+            && !input.fire
             && let Some(weapon) = active_weapon_id
                 .and_then(|weapon_id| self.session_definitions.definitions.weapon_by_id(weapon_id))
                 .cloned()
@@ -262,7 +266,7 @@ impl GameplaySession {
         }
 
         self.update_player_fire_loop(input, active_weapon_id);
-        self.update_player_zoom(input, active_weapon_id)?;
+        self.update_player_zoom(input, active_weapon_id, secondary_pressed)?;
         self.session_player
             .player
             .apply_weapon_recoil(recoil.pitch_degrees, recoil.yaw_degrees);
@@ -271,20 +275,27 @@ impl GameplaySession {
         Ok(())
     }
 
-    /// Applies loaded binocular and zoom optics FOV transitions.
+    /// Applies loaded binocular and toggleable zoom optics FOV transitions.
     fn update_player_zoom(
         &mut self,
         input: &crate::player::PlayerInput,
         active_weapon_id: Option<i32>,
+        alternate_fire_pressed: bool,
     ) -> Result<(), GameplayError> {
-        if self.update_binocular_view(input, active_weapon_id)? {
-            return Ok(());
-        }
+        let switched = self
+            .session_runtime
+            .player_combat
+            .sync_aim_weapon(active_weapon_id);
 
-        if !input.weapon.alternate_fire {
+        if switched {
+            self.session_runtime.player_combat.set_aim_active(false);
             self.session_player
                 .player
                 .set_weapon_fov_scale(BASELINE_FOV_TANGENT);
+        }
+
+        if self.update_binocular_view(input, active_weapon_id)? {
+            self.session_runtime.player_combat.set_aim_active(false);
 
             return Ok(());
         }
@@ -293,6 +304,7 @@ impl GameplaySession {
             .and_then(|weapon_id| self.session_definitions.definitions.weapon_by_id(weapon_id))
             .cloned()
         else {
+            self.session_runtime.player_combat.set_aim_active(false);
             self.session_player
                 .player
                 .set_weapon_fov_scale(BASELINE_FOV_TANGENT);
@@ -300,6 +312,7 @@ impl GameplaySession {
             return Ok(());
         };
         let Some(profile) = zoom_profile(&weapon)? else {
+            self.session_runtime.player_combat.set_aim_active(false);
             self.session_player
                 .player
                 .set_weapon_fov_scale(BASELINE_FOV_TANGENT);
@@ -307,9 +320,52 @@ impl GameplaySession {
             return Ok(());
         };
         let current = self.session_player.player.weapon_fov_scale();
-        let next = (current * profile.step_factor).max(profile.min_tangent);
 
-        self.session_player.player.set_weapon_fov_scale(next);
+        match profile.kind {
+            ZoomWeaponKind::Mp5sd => {
+                if self.session_runtime.player_combat.aim_active() {
+                    if alternate_fire_pressed {
+                        self.session_runtime.player_combat.set_aim_active(false);
+                    }
+
+                    if profile.min_tangent < current {
+                        let next = (current * profile.step_factor).max(profile.min_tangent);
+                        self.session_player.player.set_weapon_fov_scale(next);
+                    }
+                } else {
+                    if alternate_fire_pressed {
+                        self.session_runtime.player_combat.set_aim_active(true);
+                    }
+
+                    let mut next = current;
+
+                    if next < BASELINE_FOV_TANGENT {
+                        next *= 1.25;
+                    }
+
+                    if BASELINE_FOV_TANGENT < next {
+                        next = BASELINE_FOV_TANGENT;
+                    }
+
+                    self.session_player.player.set_weapon_fov_scale(next);
+                }
+            }
+            ZoomWeaponKind::Dragunov => {
+                if self.session_runtime.player_combat.aim_active() {
+                    if alternate_fire_pressed {
+                        self.session_runtime.player_combat.set_aim_active(false);
+                        self.session_player
+                            .player
+                            .set_weapon_fov_scale(BASELINE_FOV_TANGENT);
+                    } else if input.weapon.alternate_fire && profile.min_tangent < current {
+                        let next = (current * profile.step_factor).max(profile.min_tangent);
+                        self.session_player.player.set_weapon_fov_scale(next);
+                    }
+                } else if alternate_fire_pressed {
+                    self.session_runtime.player_combat.set_aim_active(true);
+                }
+            }
+        }
 
         Ok(())
     }
@@ -1036,6 +1092,7 @@ fn zoom_profile(weapon: &WeaponDefinition) -> Result<Option<ZoomProfile>, Gamepl
     let min_tangent = fov_tangent_extra(weapon, "Zoom - Min FOV (degrees)")?;
 
     Ok(Some(ZoomProfile {
+        kind,
         min_tangent,
         step_factor: kind.step_factor(),
     }))

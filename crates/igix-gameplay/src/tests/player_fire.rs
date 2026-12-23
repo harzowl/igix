@@ -782,9 +782,31 @@ fn step_optics(session: &mut GameplaySession, input: PlayerInput) -> f64 {
         .fov_scale
 }
 
-/// Steps one alternate-fire hold or release tick and returns the camera FOV scale.
+/// Steps one alternate-fire press or release tick and returns the camera FOV scale.
 fn step_zoom(session: &mut GameplaySession, alternate_fire: bool) -> f64 {
     step_optics(session, optic_input(alternate_fire, false, false, false))
+}
+
+/// Steps several release ticks and returns the final camera FOV scale.
+fn step_zoom_release_ticks(session: &mut GameplaySession, ticks: usize) -> f64 {
+    let mut last = 0.0;
+
+    for _ in 0..ticks {
+        last = step_zoom(session, false);
+    }
+
+    last
+}
+
+/// Steps several held alternate-fire ticks and returns the final camera FOV scale.
+fn step_zoom_hold_ticks(session: &mut GameplaySession, ticks: usize) -> f64 {
+    let mut last = 0.0;
+
+    for _ in 0..ticks {
+        last = step_zoom(session, true);
+    }
+
+    last
 }
 
 /// Runs one alternate-fire tick expected to fail and returns its diagnostic reason.
@@ -801,29 +823,70 @@ fn step_zoom_error(session: &mut GameplaySession) -> String {
 }
 
 #[test]
-fn loaded_dragunov_zoom_steps_toward_authored_min_fov_and_resets() {
+fn loaded_dragunov_zoom_stops_on_release_and_second_press_exits() {
     let (_temp, mut session) = zoom_session("TASKTYPE_GUNDRAGUNOV", Some(15.0));
+    let pressed = step_zoom(&mut session, true);
+
+    assert!((pressed - 1.0).abs() < 1.0e-6);
+
     let first = step_zoom(&mut session, true);
-    let minimum = (7.5_f64).to_radians().tan();
 
     assert!((first - 0.9).abs() < 1.0e-6);
 
-    let mut last = first;
+    let second = step_zoom(&mut session, true);
 
-    for _ in 0..24 {
-        last = step_zoom(&mut session, true);
-    }
+    assert!((second - 0.81).abs() < 1.0e-6);
 
-    assert!((last - minimum).abs() < 1.0e-6);
-    assert!((step_zoom(&mut session, false) - 1.0).abs() < 1.0e-6);
+    let stopped = step_zoom(&mut session, false);
+
+    assert!((stopped - second).abs() < 1.0e-6);
+
+    let still_stopped = step_zoom(&mut session, false);
+
+    assert!((still_stopped - stopped).abs() < 1.0e-6);
+
+    let closed = step_zoom(&mut session, true);
+
+    assert!((closed - 1.0).abs() < 1.0e-6);
 }
 
 #[test]
-fn loaded_mp5sd_zoom_uses_its_recovered_step_factor() {
-    let (_temp, mut session) = zoom_session("TASKTYPE_GUNMP5SD", Some(30.0));
-    let first = step_zoom(&mut session, true);
+fn loaded_dragunov_zoom_clamps_to_authored_min_fov_while_held() {
+    let (_temp, mut session) = zoom_session("TASKTYPE_GUNDRAGUNOV", Some(15.0));
+    let minimum = (7.5_f64).to_radians().tan();
+    let pressed = step_zoom(&mut session, true);
 
-    assert!((first - 0.8).abs() < 1.0e-6);
+    assert!((pressed - 1.0).abs() < 1.0e-6);
+
+    let held = step_zoom_hold_ticks(&mut session, 40);
+    let released = step_zoom(&mut session, false);
+    let closed = step_zoom(&mut session, true);
+
+    assert!((held - minimum).abs() < 1.0e-6);
+    assert!((released - held).abs() < 1.0e-6);
+    assert!((closed - 1.0).abs() < 1.0e-6);
+}
+
+#[test]
+fn loaded_mp5sd_zoom_toggles_and_uses_its_recovered_step_factor() {
+    let (_temp, mut session) = zoom_session("TASKTYPE_GUNMP5SD", Some(30.0));
+    let minimum = (15.0_f64).to_radians().tan();
+    let startup = step_zoom(&mut session, true);
+
+    assert!((startup - 1.0).abs() < 1.0e-6);
+
+    let first_zoom = step_zoom(&mut session, false);
+
+    assert!((first_zoom - 0.8).abs() < 1.0e-6);
+
+    let last_zoom = step_zoom_release_ticks(&mut session, 40);
+
+    assert!((last_zoom - minimum).abs() < 1.0e-6);
+
+    let _close = step_zoom(&mut session, true);
+    let restored = step_zoom_release_ticks(&mut session, 40);
+
+    assert!((restored - 1.0).abs() < 1.0e-6);
 }
 
 #[test]

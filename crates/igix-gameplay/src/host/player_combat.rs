@@ -61,6 +61,12 @@ pub(super) struct PlayerCombat {
     /// Whether alternate fire was held on the previous tick.
     alternate_fire_held: bool,
 
+    /// Whether toggleable weapon aim/scope mode is active.
+    aim_active: bool,
+
+    /// Active weapon whose aim toggle state is tracked.
+    aim_weapon_id: Option<i32>,
+
     /// In-flight M16A2 M203 projectiles launched by secondary fire.
     m203_projectiles: Vec<PlayerM203Projectile>,
 
@@ -85,6 +91,8 @@ impl PlayerCombat {
             category_cursors: CategoryCursors::default(),
             trigger_shots: 0,
             alternate_fire_held: false,
+            aim_active: false,
+            aim_weapon_id: None,
             m203_projectiles: Vec::new(),
             animation_state: PlayerActionAnimation::Stand,
         })
@@ -102,6 +110,28 @@ impl PlayerCombat {
         self.alternate_fire_held = alternate_fire;
 
         pressed
+    }
+
+    /// Resets toggleable aim state when the active weapon changes.
+    pub(super) fn sync_aim_weapon(&mut self, active_weapon_id: Option<i32>) -> bool {
+        if self.aim_weapon_id == active_weapon_id {
+            return false;
+        }
+
+        self.aim_weapon_id = active_weapon_id;
+        self.aim_active = false;
+
+        true
+    }
+
+    /// Reports whether toggleable weapon aim/scope mode is active.
+    pub(super) fn aim_active(&self) -> bool {
+        self.aim_active
+    }
+
+    /// Sets toggleable weapon aim/scope mode.
+    pub(super) fn set_aim_active(&mut self, active: bool) {
+        self.aim_active = active;
     }
 
     /// Consumes one reserve ammunition round when the loaded reserve has it.
