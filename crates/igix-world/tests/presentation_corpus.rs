@@ -27,7 +27,7 @@ fn assert_variants_lit(scene: &igix_world::WorldScene, context: &str) {
 fn level1_presentation_variants_resolve_terminal_and_explode_models() {
     let scene = support::world_scene("location0/level1");
 
-    assert_eq!(scene.presentation.presentation_objects.len(), 13);
+    assert_eq!(scene.presentation.presentation_objects.len(), 27);
     assert_variants_lit(&scene, "level1");
 
     let terminal = scene
@@ -58,5 +58,5 @@ fn all_levels_resolve_presentation_variant_models_with_lighting() {
         total_groups += scene.presentation.presentation_objects.len();
     }
 
-    assert_eq!(total_groups, 258);
+    assert_eq!(total_groups, 464);
 }

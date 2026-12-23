@@ -42,8 +42,8 @@ fn level1_collision_meshes_and_terrain_collider_cover_spawn() {
         )
         .expect("terrain under spawn");
 
-    assert_eq!(parts, 254);
-    assert_eq!(triangles, 29_512);
+    assert_eq!(parts, 256);
+    assert_eq!(triangles, 29_580);
     assert!(!collider.is_empty());
     assert!((hit.point.y + 2.084_635_5).abs() < 0.01);
     assert!((scene.geometry.spawn.feet_position().y - hit.point.y).abs() < 0.01);

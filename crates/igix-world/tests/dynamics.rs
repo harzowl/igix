@@ -1388,38 +1388,88 @@ fn radar_engine_volume(
     request.mix.volume
 }
 
+/// Asserts loaded intact and destroyed variants exist for one magic attachment.
+fn assert_explode_magic_variants(scene: &WorldScene, target: &igix_world::ExplodeMagicObjectState) {
+    let variants = scene
+        .presentation
+        .presentation_objects
+        .iter()
+        .find(|object| {
+            object.raw_task_index == target.raw_task_index
+                && object.attachment_path == target.attachment_path
+        })
+        .expect("loaded attachment variant group");
+
+    assert!(variants.variants.iter().any(|variant| {
+        variant
+            .model_name
+            .eq_ignore_ascii_case(&target.intact_model)
+    }));
+    assert!(variants.variants.iter().any(|variant| {
+        variant
+            .model_name
+            .eq_ignore_ascii_case(&target.destroyed_model)
+    }));
+}
+
+/// Asserts one loaded magic object destroys once at its authored threshold.
+fn assert_explode_magic_destroys_once(
+    runtime: &mut VehicleRuntime,
+    target: &igix_world::ExplodeMagicObjectState,
+) {
+    let destroyed = runtime.apply_explosion(target.position, 10.0, 0.0, target.threshold);
+
+    assert!(
+        destroyed
+            .iter()
+            .any(|state| state.placement_index == target.placement_index)
+    );
+
+    let stored = runtime
+        .explode_magic_object_states()
+        .into_iter()
+        .find(|state| state.placement_index == target.placement_index)
+        .expect("retained magic object state");
+
+    assert!(stored.destroyed);
+    assert!(stored.accumulated_blast >= stored.threshold);
+    assert!(
+        runtime
+            .apply_explosion(target.position, 10.0, 0.0, target.threshold)
+            .iter()
+            .all(|state| state.placement_index != target.placement_index)
+    );
+}
+
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn retail_level1_explode_magic_objects_accumulate_blast_and_destroy() {
-    let (_scene, _session, mut runtime) = runtime_level("location0/level1");
+    let (scene, _session, mut runtime) = runtime_level("location0/level1");
     let states = runtime.explode_magic_object_states();
     let target = states
         .iter()
-        .find(|state| !state.destroyed_model.is_empty() && state.threshold > 0.0)
+        .find(|state| {
+            !state.destroyed_model.is_empty()
+                && !state.attachment_path.is_empty()
+                && state.threshold > 0.0
+        })
         .expect("loaded explode magic object")
         .clone();
 
     assert!(states.len() >= 14);
     assert!(!target.destroyed);
+    assert!(!target.intact_model.is_empty());
+    assert!(
+        !target
+            .intact_model
+            .eq_ignore_ascii_case(&target.destroyed_model)
+    );
     assert_eq!(target.destroyed_model, "300_02_1");
     assert_eq!(target.sound_name, "explo_02_m");
-
-    runtime.apply_explosion(target.position, 10.0, 0.0, target.threshold);
-
-    let destroyed: Vec<_> = runtime
-        .explode_magic_object_states()
-        .into_iter()
-        .filter(|state| state.destroyed)
-        .collect();
-
-    assert!(
-        destroyed
-            .iter()
-            .any(|state| state.destroyed_model == "300_02_1")
-    );
-    assert!(
-        destroyed
-            .iter()
-            .all(|state| state.accumulated_blast >= state.threshold)
-    );
+    assert!(target.effect.horizontal_scale > 0.0);
+    assert!(target.effect.vertical_scale > 0.0);
+    assert!(target.effect.fragment_count >= 0);
+    assert!(target.effect.fireball_count >= 0);
+    assert_explode_magic_variants(&scene, &target);
+    assert_explode_magic_destroys_once(&mut runtime, &target);
 }
