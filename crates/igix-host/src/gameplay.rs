@@ -33,12 +33,6 @@ pub(crate) struct RenderCamera {
 
     /// Render-local camera position for runtime state synchronization.
     pub(crate) position: RenderPosition,
-
-    /// Camera-local lateral first-person view-model offset in metres.
-    pub(crate) view_model_lateral: f32,
-
-    /// Camera-local vertical first-person view-model offset in metres.
-    pub(crate) view_model_vertical: f32,
 }
 
 /// Raw-to-engine camera shake position scale for unit shake strength in metres.
@@ -164,8 +158,6 @@ impl ViewerGameplay {
                 pitch,
                 fov_scale: pose.fov_scale.clamp(0.01, 10.0) as f32,
                 position,
-                view_model_lateral: 0.0,
-                view_model_vertical: 0.0,
             };
         }
 
@@ -184,8 +176,6 @@ impl ViewerGameplay {
             pitch,
             fov_scale: pose.fov_scale.clamp(0.01, 10.0) as f32,
             position,
-            view_model_lateral: pose.view_model_offset.lateral_metres as f32,
-            view_model_vertical: pose.view_model_offset.vertical_metres as f32,
         }
     }
 }

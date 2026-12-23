@@ -13,6 +13,17 @@ pub struct WorldVector {
     pub z: f64,
 }
 
+impl From<igix_core::RenderPosition> for WorldVector {
+    /// Converts one render-local position into a gameplay vector.
+    fn from(position: igix_core::RenderPosition) -> Self {
+        Self {
+            x: f64::from(position.x),
+            y: f64::from(position.y),
+            z: f64::from(position.z),
+        }
+    }
+}
+
 impl WorldVector {
     /// Zero vector identity.
     pub const ZERO: Self = Self {
@@ -168,6 +179,9 @@ pub struct PlayerInput {
     /// Held interaction intent.
     pub interact: bool,
 
+    /// Held peek/lean intent.
+    pub peek: bool,
+
     /// Held primary weapon fire intent.
     pub fire: bool,
 
@@ -216,14 +230,14 @@ pub enum CameraMode {
     },
 }
 
-/// Camera-local first-person view-model offset from recovered player aim state.
+/// Recovered HumanView lean offsets in metres while Peek is held.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
-pub struct ViewModelAimOffset {
-    /// Lateral right-positive view-model offset in metres.
-    pub lateral_metres: f64,
+pub struct CameraLeanOffset {
+    /// Sideways right-positive lean offset in metres.
+    pub sideways_metres: f64,
 
-    /// Vertical up-positive view-model offset in metres.
-    pub vertical_metres: f64,
+    /// Vertical up-positive lean offset in metres.
+    pub up_metres: f64,
 }
 
 /// Resolved camera pose for one frame.
@@ -241,8 +255,8 @@ pub struct CameraPose {
     /// Camera pitch in degrees clamped to `-75..=75`.
     pub pitch_degrees: f64,
 
-    /// Camera-local first-person hand and weapon offset from player action state `0x2c`.
-    pub view_model_offset: ViewModelAimOffset,
+    /// Recovered Peek/lean offsets applied to the camera eye.
+    pub lean_offset: CameraLeanOffset,
 
     /// Field-of-view multiplier from the loaded weapon optic state.
     pub fov_scale: f64,

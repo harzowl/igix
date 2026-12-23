@@ -411,12 +411,50 @@ fn add_placement_collision(collision: &mut CollisionWorld, world: &WorldScene) {
         let Some(mesh) = world.geometry.models.get(placement.mesh_index) else {
             continue;
         };
+        let character = matches!(
+            placement.kind,
+            igix_world::PlacementKind::HumanSoldier
+                | igix_world::PlacementKind::HumanSoldierFemale
+                | igix_world::PlacementKind::HumanSoldierRpg
+        );
 
         for part in &mesh.collision_parts {
-            let triangles = placement_part_triangles(part, placement.transform);
+            add_part_collision(collision, part, placement.transform, character);
+        }
+    }
+}
 
+/// Adds one transformed collision part to the layer selected by its CMSH level.
+fn add_part_collision(
+    collision: &mut CollisionWorld,
+    part: &igix_world::ModelCollisionPart,
+    transform: igix_world::SceneTransform,
+    character: bool,
+) {
+    let triangles = placement_part_triangles(part, transform);
+
+    match part.layer {
+        igix_world::ModelCollisionLayer::DefaultWorld if !character => {
             collision.add_triangles(triangles);
         }
+        igix_world::ModelCollisionLayer::DefaultWorld => {}
+        igix_world::ModelCollisionLayer::Player => {
+            collision.add_player_triangles(triangles);
+        }
+    }
+}
+
+/// Recovered default game-material row used when a collision material row
+/// names no global material (`0xFFFF` in the MEF `TMAT` record), which the
+/// recovered face trace resolves to `Ground`.
+const DEFAULT_COLLISION_GAME_MATERIAL: i16 = 1;
+
+/// Resolves one model collision material row to its game-material index.
+fn collision_game_material(material_id: i16) -> i16 {
+    if material_id == -1 {
+        DEFAULT_COLLISION_GAME_MATERIAL
+    } else {
+        material_id
     }
 }
 
@@ -459,7 +497,7 @@ fn placement_part_triangles(
             first: *first,
             second: *second,
             third: *third,
-            material: material.material_id,
+            material: collision_game_material(material.material_id),
         });
     }
 
@@ -567,10 +605,31 @@ mod collision_tests {
         };
 
         ModelCollisionPart {
+            layer: igix_world::ModelCollisionLayer::DefaultWorld,
             vertices: vec![vertex(0.0, 0.0), vertex(1.0, 0.0), vertex(0.0, 1.0)],
             triangles: vec![triangle(0), triangle(1)],
             materials: vec![material(0xffff, 5), material(1, 9)],
         }
+    }
+
+    #[test]
+    fn placement_collision_resolves_default_global_material_to_ground() {
+        let transform = SceneTransform {
+            translation: RenderPosition {
+                x: 0.0,
+                y: 0.0,
+                z: 0.0,
+            },
+            rotation: SceneRotation::identity(),
+        };
+        let mut part = solid_portal_part();
+        part.triangles.truncate(1);
+        part.materials[0].material_id = -1;
+
+        let triangles = placement_part_triangles(&part, transform);
+
+        assert_eq!(triangles.len(), 1);
+        assert_eq!(triangles[0].material, 1);
     }
 
     #[test]

@@ -258,6 +258,7 @@ impl PlayerInputBindings {
             jump: self.action_active(keys, mouse, InputAction::Jump, true),
             crouch: self.action_active(keys, mouse, InputAction::Crouch, false),
             interact: self.action_active(keys, mouse, InputAction::Activate, false),
+            peek: self.action_active(keys, mouse, InputAction::Peek, false),
             fire: captured && self.action_active(keys, mouse, InputAction::Fire, false),
             reload: captured && self.action_active(keys, mouse, InputAction::Reload, true),
             weapon: PlayerWeaponInput {

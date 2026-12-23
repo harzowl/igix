@@ -13,7 +13,7 @@ pub use collision::{
 pub use controller::PlayerController;
 pub use fence::FenceHazard;
 pub use types::{
-    CameraMode, CameraPose, InteractionEvent, InteractionTarget, PlayerFrame, PlayerHud,
-    PlayerInput, PlayerMotionEvent, PlayerMotionEventKind, PlayerStance, PlayerWeaponInput,
-    StationaryGunView, ViewModelAimOffset, WeaponHud, WorldVector,
+    CameraLeanOffset, CameraMode, CameraPose, InteractionEvent, InteractionTarget, PlayerFrame,
+    PlayerHud, PlayerInput, PlayerMotionEvent, PlayerMotionEventKind, PlayerStance,
+    PlayerWeaponInput, StationaryGunView, WeaponHud, WorldVector,
 };

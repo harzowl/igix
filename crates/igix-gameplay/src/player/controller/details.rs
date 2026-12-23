@@ -29,13 +29,13 @@ pub struct PlayerControllerAimState {
     #[builder(skip = 0.0)]
     pub(in crate::player) recoil_yaw_degrees: f64,
 
-    /// Recovered player action-state lateral view-model aim offset in metres.
+    /// Recovered Peek sideways lean offset in metres.
     #[builder(skip = 0.0)]
-    pub(in crate::player) view_model_lateral_offset_metres: f64,
+    pub(in crate::player) lean_sideways_metres: f64,
 
-    /// Recovered player action-state vertical view-model aim offset in metres.
+    /// Recovered Peek vertical lean offset in metres.
     #[builder(skip = 0.0)]
-    pub(in crate::player) view_model_vertical_offset_metres: f64,
+    pub(in crate::player) lean_up_metres: f64,
 
     /// Field-of-view multiplier from the loaded weapon optic state.
     #[builder(skip = 1.0)]

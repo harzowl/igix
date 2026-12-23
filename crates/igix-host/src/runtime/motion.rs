@@ -8,7 +8,7 @@ use bevy::input::mouse::{
 use bevy::prelude::{
     KeyCode, Local, Projection, Query, Res, ResMut, Single, Text, Time, Transform, Visibility, With,
 };
-use igix_render::{RenderPositionExt, ViewModelOffset, baseline_fov_y_radians};
+use igix_render::{RenderPositionExt, baseline_fov_y_radians};
 
 use crate::camera::CameraInput;
 use crate::gameplay::{RenderCamera, ViewerGameplay};
@@ -41,7 +41,6 @@ pub(crate) fn update_viewer_motion(
     gameplay: Option<Res<ViewerGameplay>>,
     mut camera_transform_query: Single<&mut Transform, With<ViewerCamera>>,
     mut projection_query: Single<&mut Projection, With<ViewerCamera>>,
-    mut view_model_offset: ResMut<ViewModelOffset>,
 ) {
     let _span = tracing::trace_span!("host_viewer_motion").entered();
     let delta_seconds = inputs.time.delta_secs();
@@ -58,7 +57,6 @@ pub(crate) fn update_viewer_motion(
             delta_seconds,
             &mut camera_transform_query,
             &mut projection_query,
-            &mut view_model_offset,
             baseline_fov,
         );
 
@@ -73,8 +71,6 @@ pub(crate) fn update_viewer_motion(
 
     state.camera.advance(camera_input, delta_seconds);
     state.timing.sample(delta_seconds);
-    view_model_offset.lateral = 0.0;
-    view_model_offset.vertical = 0.0;
 
     let transform = state
         .camera
@@ -92,14 +88,11 @@ fn apply_gameplay_view(
     delta_seconds: f32,
     camera_transform: &mut Single<&mut Transform, With<ViewerCamera>>,
     projection: &mut Single<&mut Projection, With<ViewerCamera>>,
-    view_model_offset: &mut ViewModelOffset,
     baseline_fov: f32,
 ) {
     state.timing.sample(delta_seconds);
     state.camera.set_pose(view.position, view.yaw, view.pitch);
     ***camera_transform = view.transform;
-    view_model_offset.lateral = view.view_model_lateral;
-    view_model_offset.vertical = view.view_model_vertical;
 
     // Letterbox bars crop the rendered frame; they do not widen the lens.
     // Dividing by the viewport factor here widened the FOV to ~105 degrees

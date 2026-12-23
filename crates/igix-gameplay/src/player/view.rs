@@ -2,17 +2,18 @@
 
 use super::collision::CollisionWorld;
 use super::controller::{
-    CROUCHED_EYE_HEIGHT, GUN_VIEW_FORWARD, GUN_VIEW_LATERAL, MAX_PITCH_DEGREES, OCCLUSION_STANDOFF,
-    ORBIT_MAX_DISTANCE, ORBIT_MIN_DISTANCE, PlayerController, STANDING_EYE_HEIGHT,
+    CROUCHED_EYE_HEIGHT, GUN_VIEW_FORWARD, GUN_VIEW_LATERAL, LEAN_WALL_GAP, MAX_PITCH_DEGREES,
+    OCCLUSION_STANDOFF, ORBIT_MAX_DISTANCE, ORBIT_MIN_DISTANCE, PlayerController,
+    STANDING_EYE_HEIGHT,
 };
 use super::types::{
-    CameraMode, CameraPose, InteractionEvent, InteractionTarget, PlayerFrame, PlayerHud,
-    PlayerMotionEvent, PlayerStance, StationaryGunView, ViewModelAimOffset, WorldVector,
+    CameraLeanOffset, CameraMode, CameraPose, InteractionEvent, InteractionTarget, PlayerFrame,
+    PlayerHud, PlayerMotionEvent, PlayerStance, StationaryGunView, WorldVector,
 };
 
 impl PlayerController {
-    /// Returns the stance-dependent eye position in metres.
-    pub(super) fn eye_position(&self) -> WorldVector {
+    /// Returns the un-leaned stance-dependent eye position in metres.
+    pub(super) fn base_eye_position(&self) -> WorldVector {
         let eye_height = if self.stance == PlayerStance::Crouched {
             CROUCHED_EYE_HEIGHT
         } else {
@@ -26,6 +27,44 @@ impl PlayerController {
         )
     }
 
+    /// Returns the current recovered HumanView lean offsets in metres.
+    pub(super) fn lean_offset(&self) -> CameraLeanOffset {
+        CameraLeanOffset {
+            sideways_metres: self.aim_state.lean_sideways_metres,
+            up_metres: self.aim_state.lean_up_metres,
+        }
+    }
+
+    /// Returns the camera eye after applying Peek lean and sweeping against world geometry.
+    pub(super) fn eye_position(&self, world: &CollisionWorld) -> WorldVector {
+        let eye = self.base_eye_position();
+        let lean = self.lean_offset();
+
+        if lean.sideways_metres == 0.0 && lean.up_metres == 0.0 {
+            return eye;
+        }
+
+        let yaw = self.effective_yaw_degrees().to_radians();
+        let right = WorldVector::horizontal(-yaw.cos(), yaw.sin());
+        let end = eye
+            .offset_by(right.scale(lean.sideways_metres))
+            .offset_by(WorldVector::vertical(lean.up_metres));
+        let Some(hit) = world.segment_camera_hit(eye, end) else {
+            return end;
+        };
+        let line = end.minus(eye);
+        let length = line.length();
+
+        if length <= f64::EPSILON {
+            return eye;
+        }
+
+        let reach = (hit.distance - LEAN_WALL_GAP).max(0.0);
+        let share = reach / length;
+
+        eye.offset_by(line.scale(share))
+    }
+
     /// Advances interaction detection and returns the resolved gameplay frame.
     pub(super) fn frame(
         &self,
@@ -33,7 +72,7 @@ impl PlayerController {
         motion_events: Vec<PlayerMotionEvent>,
         world: &CollisionWorld,
     ) -> PlayerFrame {
-        let eye = self.eye_position();
+        let eye = self.eye_position(world);
         let direction = self.look_direction();
         let mode = self.camera_mode();
         let camera_position = match mode {
@@ -52,7 +91,7 @@ impl PlayerController {
                 direction,
                 mode,
                 pitch_degrees: self.effective_pitch_degrees(),
-                view_model_offset: self.view_model_aim_offset(),
+                lean_offset: self.lean_offset(),
                 fov_scale: self.aim_state.fov_scale,
             },
             hud: self.hud_snapshot(self.aim_state.active_target.is_some()),
@@ -136,20 +175,12 @@ impl PlayerController {
                     forward: GUN_VIEW_FORWARD,
                 },
                 pitch_degrees: view_pitch,
-                view_model_offset: ViewModelAimOffset::default(),
+                lean_offset: CameraLeanOffset::default(),
                 fov_scale: self.aim_state.fov_scale,
             },
             hud: self.hud_snapshot(false),
             events: Vec::new(),
             motion_events: Vec::new(),
-        }
-    }
-
-    /// Returns the current recovered view-model aim offset in camera-local metres.
-    fn view_model_aim_offset(&self) -> ViewModelAimOffset {
-        ViewModelAimOffset {
-            lateral_metres: self.aim_state.view_model_lateral_offset_metres,
-            vertical_metres: self.aim_state.view_model_vertical_offset_metres,
         }
     }
 
