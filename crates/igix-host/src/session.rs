@@ -106,6 +106,7 @@ impl ViewerSession {
         };
         let mut weapon_model_points = std::collections::BTreeMap::new();
         let mut weapon_launch_points = std::collections::BTreeMap::new();
+        let model_magic_vertices = world_model_magic_vertices(world);
 
         for variant in &world.presentation.view_model.variants {
             let world_point = |point: &RenderPosition| {
@@ -131,6 +132,7 @@ impl ViewerSession {
                 session.set_fence_hazards(fence_hazards);
                 session.set_weapon_model_points(weapon_model_points);
                 session.set_weapon_launch_points(weapon_launch_points);
+                session.set_model_magic_vertices(model_magic_vertices);
                 session.set_actor_collision_bounds(actor_collision_bounds);
                 session.set_audio_settings(audio)?;
                 seed_initial_task_rotations(&mut session, world);
@@ -264,10 +266,26 @@ pub(crate) fn actor_collision_bounds(
         .collect())
 }
 
+/// Collects loaded model magic vertices keyed by model stem.
+///
+/// Geometry models provide base model `MVTX` points when present. First-person
+/// view-model variants supply the unattached base weapon magic vertices for
+/// weapon models that are only loaded by the HumanView cycle.
+pub fn world_model_magic_vertices(
+    world: &WorldScene,
+) -> std::collections::BTreeMap<String, Vec<WorldVector>> {
+    world
+        .model_magic_vertices()
+        .into_iter()
+        .map(|(model, points)| (model, points.into_iter().map(WorldVector::from).collect()))
+        .collect()
+}
+
 /// Builds stage collision geometry from model collision meshes and terrain cells.
 pub(crate) fn world_collision(world: &WorldScene) -> Result<CollisionWorld, HostError> {
     let mut collision = CollisionWorld::new();
 
+    collision.enable_player_layer();
     add_placement_collision(&mut collision, world);
 
     let collider = world
