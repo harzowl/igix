@@ -4,6 +4,7 @@ use igix_assets::ResourceStore;
 use igix_core::{EnginePosition, RawPosition};
 
 use crate::lighting::LightingScene;
+use crate::mipmap::MipmapScene;
 use crate::model::MtpCatalog;
 use crate::sky::SkyScene;
 use crate::spawn::PlayerSpawn;
@@ -34,6 +35,9 @@ pub(super) struct WorldSceneAssembly {
 
     /// Mission-start lighting values.
     pub(super) lighting: LightingScene,
+
+    /// Mission mipmap sampling control.
+    pub(super) mipmap: MipmapScene,
 
     /// Runtime dynamics sampled by the renderer.
     pub(super) dynamics: crate::dynamics::SceneDynamics,

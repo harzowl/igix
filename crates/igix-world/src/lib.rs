@@ -18,6 +18,7 @@ pub mod geometry;
 pub mod hud;
 pub mod lighting;
 pub mod material;
+pub mod mipmap;
 pub mod model;
 pub mod object_lightmap;
 pub mod raw_math;
@@ -54,6 +55,7 @@ pub use material::{
     AlphaTest, BlendMode, CullMode, MaterialDrawState, SceneColor, TerrainPass, TerrainPassStates,
     TextureAddressMode, TextureFilterMode, TextureSampler,
 };
+pub use mipmap::MipmapScene;
 pub use model::{
     ModelAttachment, ModelCollisionMaterial, ModelCollisionPart, ModelCollisionTriangle,
     ModelLightmapBinding, ModelMesh, ModelMeshSection, ModelPlacement, ModelVertex, PlacementKind,

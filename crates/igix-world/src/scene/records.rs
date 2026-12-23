@@ -193,6 +193,9 @@ pub struct WorldPresentation {
     /// Static mission-start lighting, fog categories and terrain palette.
     pub lighting: LightingScene,
 
+    /// Mission mipmap sampling control and preserved authored metadata.
+    pub mipmap: crate::MipmapScene,
+
     /// Structural counts for diagnostics, tests and the debug HUD.
     pub stats: WorldStats,
 

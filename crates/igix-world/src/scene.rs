@@ -9,6 +9,7 @@ use igix_mission::{MissionData, MissionManifest};
 use crate::error::WorldError;
 use crate::geometry::{ProvisionalMarker, SceneTransform};
 use crate::lighting::LightingScene;
+use crate::mipmap::MipmapScene;
 use crate::model::{ModelMesh, ModelPlacement, MtpCatalog};
 use crate::scene_markers::PROVISIONAL_MARKERS;
 use crate::scene_mission::WorldSceneMission;
@@ -73,6 +74,7 @@ impl WorldScene {
         let level_path = &mission.world_state.manifest.level_resource_path;
         let mut anchor = SpawnAnchor::build(mission)?;
         let lighting = LightingScene::build(mission);
+        let mipmap = MipmapScene::build(mission)?;
         let sky = SkyScene::build(mission, &resources.store)?;
         let extras = crate::effect_art::WorldExtras::load(root)?;
         let mut bundle = load_world_models(
@@ -122,6 +124,7 @@ impl WorldScene {
                 lightmaps: bundle.lightmaps,
                 sky,
                 lighting,
+                mipmap,
                 dynamics,
                 view_model: bundle.view_model,
                 effect_art: extras.effect_art,
@@ -132,6 +135,9 @@ impl WorldScene {
 
 /// Finalizes HUD, statistics and owned scene fields from assembled parts.
 fn assemble_scene(root: &DataRoot, mission: &MissionData, parts: WorldSceneAssembly) -> WorldScene {
+    let stats = assembly_stats(mission, &parts);
+    let overlays = crate::hud::SceneOverlays::load(root);
+    let presentation_objects = parts.models.presentation_objects.clone();
     let WorldSceneAssembly {
         spawn,
         origin_raw,
@@ -141,20 +147,11 @@ fn assemble_scene(root: &DataRoot, mission: &MissionData, parts: WorldSceneAssem
         lightmaps,
         sky,
         lighting,
+        mipmap,
         dynamics,
         view_model,
         effect_art,
     } = parts;
-    let overlays = crate::hud::SceneOverlays::load(root);
-    let presentation_objects = models.presentation_objects.clone();
-    let stats = crate::stats::assemble_stats(
-        mission,
-        &terrain.stats,
-        &terrain.textures,
-        &models,
-        &sky,
-        lightmaps.len(),
-    );
     let geometry = assemble_scene_geometry(
         mission,
         origin_raw,
@@ -165,20 +162,35 @@ fn assemble_scene(root: &DataRoot, mission: &MissionData, parts: WorldSceneAssem
         lightmaps,
     );
 
+    let presentation = WorldPresentation {
+        sky,
+        lighting,
+        mipmap,
+        stats,
+        dynamics,
+        hud: overlays.hud,
+        presentation_objects,
+        cursor: overlays.cursor,
+        view_model,
+        effect_art,
+    };
+
     WorldScene {
         geometry,
-        presentation: WorldPresentation {
-            sky,
-            lighting,
-            stats,
-            dynamics,
-            hud: overlays.hud,
-            presentation_objects,
-            cursor: overlays.cursor,
-            view_model,
-            effect_art,
-        },
+        presentation,
     }
+}
+
+/// Aggregates structural world statistics from assembled parts.
+fn assembly_stats(mission: &MissionData, parts: &WorldSceneAssembly) -> crate::WorldStats {
+    crate::stats::assemble_stats(
+        mission,
+        &parts.terrain.stats,
+        &parts.terrain.textures,
+        &parts.models,
+        &parts.sky,
+        parts.lightmaps.len(),
+    )
 }
 
 /// Builds scene geometry fields from assembled model, terrain and lightmap loads.
