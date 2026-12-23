@@ -372,6 +372,10 @@ fn spawn_models(
     sprites.extend(dynamic);
     context.spawn_view_model(&scene.plan, model_meshes, image_handles);
 
+    let transient_library =
+        context.build_transient_model_library(&scene.plan, model_meshes, image_handles);
+    context.commands.insert_resource(transient_library);
+
     sprites
 }
 

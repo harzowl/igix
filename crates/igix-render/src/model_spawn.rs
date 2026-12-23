@@ -11,6 +11,9 @@ use crate::scene::{LodPlacementPlan, ModelBatchPlan, ScenePlan};
 use crate::spawn::SpawnContext;
 use crate::sprite_runtime::SpriteBatchInit;
 use crate::systems::{LodVariant, ObjectCullBound};
+use crate::transient_models::{
+    TransientModelBatchHandles, TransientModelHandles, TransientModelLibrary,
+};
 
 impl SpawnContext<'_, '_> {
     /// Spawns camera-relative first-person hand and weapon batches.
@@ -51,6 +54,50 @@ impl SpawnContext<'_, '_> {
                 ));
             }
         }
+    }
+
+    /// Builds runtime mesh and material handles for loaded effect models.
+    pub(crate) fn build_transient_model_library(
+        &mut self,
+        plan: &ScenePlan,
+        meshes: &[Handle<Mesh>],
+        images: &[Handle<Image>],
+    ) -> TransientModelLibrary {
+        let Some(atlas) = images.get(plan.model_atlas_index) else {
+            return TransientModelLibrary::default();
+        };
+        let mut library = TransientModelLibrary::default();
+
+        for model in &plan.model_placements.effect_models {
+            let mut batches = Vec::with_capacity(model.batches.len());
+
+            for batch in &model.batches {
+                let Some(mesh) = meshes.get(batch.mesh_index) else {
+                    continue;
+                };
+                let material = self.add_model_material(
+                    plan,
+                    batch.state,
+                    batch.lightmapped,
+                    atlas.clone(),
+                    images,
+                );
+
+                batches.push(TransientModelBatchHandles {
+                    mesh: mesh.clone(),
+                    material,
+                });
+            }
+
+            if !batches.is_empty() {
+                library.models.push(TransientModelHandles {
+                    model_name: model.model_name.clone(),
+                    batches,
+                });
+            }
+        }
+
+        library
     }
 
     /// Spawns one shared model mesh entity with baseline transform and visibility.

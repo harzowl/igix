@@ -34,6 +34,7 @@ mod terrain_draw;
 mod terrain_fingerprint;
 mod terrain_material_cache;
 mod terrain_runtime;
+mod transient_models;
 mod vectors;
 
 #[cfg(test)]
@@ -53,3 +54,4 @@ pub use scene::{HudIconImage, HudSpriteImages, RenderSceneData, RenderStats};
 pub use systems::{PresentationVariant, ViewModelOffset, ViewModelWeapon};
 pub use task_override::DynamicTaskOverrides;
 pub use task_pose::{DynamicAnimationEvent, DynamicTaskPose, DynamicTaskPoses};
+pub use transient_models::{TransientModelInstance, TransientModelInstances};

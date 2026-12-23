@@ -22,6 +22,7 @@ use crate::systems::{
     update_clouds, update_sky_dome, update_view_model_transform,
 };
 use crate::terrain_runtime::update_terrain_runtime;
+use crate::transient_models::update_transient_models;
 
 /// Registers the static legacy renderer assets, shaders and update systems.
 ///
@@ -57,7 +58,10 @@ impl Plugin for StaticRenderPlugin {
         app.add_systems(Startup, spawn_scene);
         app.add_systems(
             PostUpdate,
-            update_dynamic_scene.before(TransformSystems::Propagate),
+            (
+                update_dynamic_scene.before(TransformSystems::Propagate),
+                update_transient_models.before(TransformSystems::Propagate),
+            ),
         );
         app.add_systems(
             PostUpdate,
@@ -130,4 +134,5 @@ pub(crate) fn init_runtime_resources(app: &mut bevy::prelude::App) {
     app.init_resource::<crate::object_override::DynamicObjectOverrides>();
     app.init_resource::<CloudMaterialHandles>();
     app.init_resource::<DynamicRenderState>();
+    app.init_resource::<crate::transient_models::TransientModelInstances>();
 }
