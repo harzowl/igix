@@ -105,6 +105,37 @@ fn level1_static_world_assembles_expected_invariants() {
 
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
+fn level1_world_consumes_loaded_lod_settings_and_chains() {
+    let scene = level1_world_scene();
+    let lod = &scene.presentation.lod;
+
+    assert!((lod.scales.spline.first_switch - 1.0).abs() < 1.0e-6);
+    assert!((lod.scales.rigid.first_switch - 1.3).abs() < 1.0e-6);
+    assert!((lod.scales.bone.first_switch - 1.3).abs() < 1.0e-6);
+    assert!((lod.scales.spline.cutoff - 49.0).abs() < 1.0e-6);
+    assert!((lod.scales.rigid.cutoff - 49.0).abs() < 1.0e-6);
+    assert!((lod.scales.bone.cutoff - 32.0).abs() < 1.0e-6);
+    assert!((lod.scales.radius_influence - 0.25).abs() < 1.0e-6);
+    assert!((lod.scales.ideal_radius - 15.0).abs() < 1.0e-6);
+
+    let multi_level = lod
+        .entries
+        .values()
+        .filter(|entry| entry.levels.len() > 1)
+        .count();
+
+    assert!(multi_level > 0);
+    assert!(
+        scene
+            .geometry
+            .placements
+            .iter()
+            .any(|placement| lod.has_multiple_levels(&placement.model_name))
+    );
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
 fn level1_scene_matches_typed_mission_records_and_is_deterministic() {
     let (root, data) = level1_data();
     let scene = support::scene(&root, &data).expect("level1 scene from typed mission");

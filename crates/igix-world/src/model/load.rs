@@ -342,6 +342,11 @@ fn resolve_model_levels(
         model_name,
         base_index,
     )];
+
+    if tables.load.skins[base_index].is_some() {
+        return Ok(levels);
+    }
+
     let mut current = model_name.to_owned();
 
     while levels.len() < MAX_MODEL_LOD_LEVELS {
