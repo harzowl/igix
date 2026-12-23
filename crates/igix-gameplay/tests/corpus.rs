@@ -37,6 +37,18 @@ fn retail_active_profile_loads_selected_locale_and_remaps() {
     assert!(!active.content_control_locked());
 }
 
+/// Asserts the engine-named jump cue resolves the authored QVM sound leaf.
+fn assert_jump_sound_definition(definitions: &GameplayDefinitions) {
+    assert!(definitions.sounds.find("jump_1").is_some());
+
+    let specs = definitions.sounds.playback_specs("jump_1");
+
+    assert_eq!(specs.len(), 1);
+    assert_eq!(specs[0].base.sample_key, "JUMP_1");
+    assert_eq!(specs[0].base.volume, 1.0);
+    assert!(!specs[0].looping);
+}
+
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn common_gameplay_definitions_match_measured_counts_and_overrides() {
@@ -61,6 +73,7 @@ fn common_gameplay_definitions_match_measured_counts_and_overrides() {
     assert_eq!(definitions.sounds.count_kind("sound"), 361);
     assert_eq!(definitions.sounds.count_kind("graph"), 10);
     assert_eq!(definitions.sounds.count_kind("trigger_once"), 7);
+    assert_jump_sound_definition(&definitions);
     assert_grenade_physics(&definitions);
 
     let glock = definitions

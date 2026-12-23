@@ -318,7 +318,187 @@ fn held_jump_requires_release_before_relaunch() {
 }
 
 #[test]
-fn settle_on_ground_places_spawn_feet_on_support() {
+fn airborne_spawn_falls_from_authored_height_and_lands() {
+    let floor_y = -2.0;
+    let world = floor_world(floor_y);
+    let spawn_y = -igix_core::HUMAN_BODY_ORIGIN_HEIGHT;
+    let mut player = player_at(WorldVector::vertical(spawn_y), 0.0);
+
+    player.start_airborne();
+
+    assert_eq!(player.stance(), PlayerStance::Falling);
+
+    step_world(&mut player, &PlayerInput::default(), &world);
+
+    assert_eq!(player.stance(), PlayerStance::Falling);
+    assert!(player.position().y < spawn_y);
+    assert!(player.position().y > floor_y + 0.5);
+
+    for _ in 0..180 {
+        if player.stance() != PlayerStance::Falling {
+            break;
+        }
+
+        step_world(&mut player, &PlayerInput::default(), &world);
+    }
+
+    assert_eq!(player.stance(), PlayerStance::Standing);
+    assert!((player.position().y - floor_y).abs() < 1.0e-4);
+}
+
+/// Drops a fresh airborne player at `height` until its landing tick.
+fn fall_until_landing(
+    world: &CollisionWorld,
+    height: f64,
+) -> (PlayerController, crate::player::PlayerFrame) {
+    let mut player = player_at(WorldVector::vertical(height), 0.0);
+
+    player.start_airborne();
+
+    loop {
+        let frame = step_world_frame(&mut player, &PlayerInput::default(), world);
+
+        if frame.motion_events.iter().any(|event| {
+            matches!(
+                event.kind,
+                crate::player::PlayerMotionEventKind::Landing { .. }
+            )
+        }) {
+            return (player, frame);
+        }
+    }
+}
+
+#[test]
+fn landing_plays_recovered_single_half_sine_camera_and_view_model_dip() {
+    let world = floor_world(0.0);
+    let (mut player, frame) = fall_until_landing(&world, 3.0);
+    let resting_y = player.position().y + igix_core::STANDING_EYE_HEIGHT;
+
+    assert!((frame.camera.position.y - resting_y).abs() < 1.0e-6);
+    assert!(frame.camera.view_model_offset_metres.abs() < 1.0e-9);
+
+    assert_single_half_sine_dip(&mut player, &world);
+}
+
+/// Verifies the recovered 15-tick half-sine dip shape and view-model share.
+fn assert_single_half_sine_dip(player: &mut PlayerController, world: &CollisionWorld) {
+    let eye_height = igix_core::STANDING_EYE_HEIGHT;
+    let mut nonzero_ticks = 0_usize;
+    let mut deepest = 0.0_f64;
+    let mut first_dip_tick = None;
+
+    for tick in 0..20 {
+        let frame = step_world_frame(player, &PlayerInput::default(), world);
+        let offset = frame.camera.position.y - (player.position().y + eye_height);
+
+        // Sampling sin(0) before stepping leaves the first armed tick level.
+        assert!(offset <= 1.0e-9, "tick {tick} offset {offset}");
+        assert!(
+            (frame.camera.view_model_offset_metres - offset * 0.075).abs() < 1.0e-9,
+            "tick {tick} view-model offset {} camera offset {offset}",
+            frame.camera.view_model_offset_metres
+        );
+
+        if offset < -1.0e-9 {
+            nonzero_ticks += 1;
+            first_dip_tick.get_or_insert(tick);
+            deepest = deepest.min(offset);
+        }
+    }
+
+    assert_eq!(first_dip_tick, Some(1));
+    assert_eq!(nonzero_ticks, 14);
+    assert!(deepest < -0.24, "deepest {deepest}");
+    assert!(deepest >= -0.25 - 1.0e-9, "deepest {deepest}");
+}
+
+#[test]
+fn landing_dip_lasts_half_a_real_second_at_higher_frame_rates() {
+    let world = floor_world(0.0);
+    let eye_height = igix_core::STANDING_EYE_HEIGHT;
+
+    for frame_rate in [30.0_f64, 60.0, 144.0] {
+        let (mut player, _) = fall_until_landing(&world, 3.0);
+        let frame_seconds = 1.0 / frame_rate;
+        let mut elapsed = 0.0_f64;
+        let mut last_dip_time = 0.0_f64;
+
+        for _ in 0..frame_rate as usize {
+            elapsed += frame_seconds;
+
+            let frame = player.step_delta(
+                &PlayerInput::default(),
+                &general(),
+                &locomotion(),
+                &[],
+                &world,
+                frame_seconds,
+            );
+            let offset = frame.camera.position.y - (player.position().y + eye_height);
+
+            assert!(
+                offset <= 1.0e-9,
+                "offset {offset} at {elapsed}s ({frame_rate} Hz)"
+            );
+
+            if offset < -1.0e-9 {
+                last_dip_time = elapsed;
+            }
+        }
+
+        assert!(
+            (last_dip_time - 0.5).abs() <= frame_seconds + 1.0e-9,
+            "dip last non-zero at {last_dip_time}s at {frame_rate} Hz, expected half a second"
+        );
+    }
+}
+
+#[test]
+fn harmless_jump_landing_also_arms_camera_and_view_model_dip() {
+    let world = floor_world(0.0);
+    let mut player = player_at(WorldVector::ZERO, 0.0);
+
+    let takeoff = step_world_frame(&mut player, &jump_input(), &world);
+
+    assert!(
+        takeoff
+            .motion_events
+            .iter()
+            .any(|event| { matches!(event.kind, crate::player::PlayerMotionEventKind::Jump) })
+    );
+
+    while player.stance() == PlayerStance::Falling {
+        step_world(&mut player, &PlayerInput::default(), &world);
+    }
+
+    let mut deepest = 0.0_f64;
+
+    for _ in 0..15 {
+        let frame = step_world_frame(&mut player, &PlayerInput::default(), &world);
+        let offset =
+            frame.camera.position.y - (player.position().y + igix_core::STANDING_EYE_HEIGHT);
+
+        deepest = deepest.min(offset);
+    }
+
+    assert!(
+        deepest < -0.15 && deepest >= -0.25 - 1.0e-9,
+        "jump landing dip {deepest}"
+    );
+}
+
+/// Steps one controller and returns its frame for landing reaction checks.
+fn step_world_frame(
+    player: &mut PlayerController,
+    input: &PlayerInput,
+    world: &CollisionWorld,
+) -> crate::player::PlayerFrame {
+    player.step(input, &general(), &locomotion(), &[], world)
+}
+
+#[test]
+fn settle_on_ground_places_feet_on_support() {
     let world = floor_world(-2.084_635_5);
     let mut player = player_at(WorldVector::ZERO, 0.0);
 

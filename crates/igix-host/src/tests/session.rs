@@ -202,8 +202,23 @@ struct CollisionLevel {
     collision: igix_gameplay::player::CollisionWorld,
 }
 
-/// Loads one retail corpus level with stage collision and a gameplay session.
-fn collision_level(level: &str) -> CollisionLevel {
+/// Loaded retail level assets, mission path, world scene and stage collision.
+struct LoadedLevel {
+    /// Retail data root.
+    root: igix_assets::DataRoot,
+
+    /// Parsed mission path.
+    mission: igix_core::MissionPath,
+
+    /// Assembled static world scene.
+    world: igix_world::WorldScene,
+
+    /// Stage collision built from models and terrain.
+    collision: igix_gameplay::player::CollisionWorld,
+}
+
+/// Loads one retail corpus level, its world scene and stage collision.
+fn load_level(level: &str) -> LoadedLevel {
     let root = igix_assets::DataRoot::open(igix_test_support::corpus_root()).expect("corpus root");
     let mission =
         igix_core::MissionPath::parse(&format!("location0/{level}")).expect("mission path");
@@ -213,25 +228,49 @@ fn collision_level(level: &str) -> CollisionLevel {
         .build()
         .expect("world scene");
     let collision = crate::session::world_collision(&world).expect("stage collision");
-    let hazards = crate::session::fence_hazards(&world).expect("fence hazards");
-    let runtime = world.presentation.dynamics.vehicle_runtime();
-    let spawn = igix_gameplay::player::WorldVector::new(1.0, 0.0, 2.0);
+
+    LoadedLevel {
+        root,
+        mission,
+        world,
+        collision,
+    }
+}
+
+/// Builds one retail gameplay session at a supplied render-local spawn.
+fn level_session(
+    level: &LoadedLevel,
+    spawn: igix_gameplay::player::WorldVector,
+    yaw: f64,
+) -> igix_gameplay::GameplaySession {
     let mut session = igix_gameplay::GameplaySession::builder()
-        .root(&root)
-        .mission_path(&mission)
-        .spawn_yaw(45.0)
+        .root(&level.root)
+        .mission_path(&level.mission)
+        .spawn_yaw(yaw)
         .spawn_position(spawn)
         .build()
         .expect("gameplay session");
 
+    session.set_model_magic_vertices(crate::session::world_model_magic_vertices(&level.world));
+
+    session
+}
+
+/// Loads one retail corpus level with stage collision and a gameplay session.
+fn collision_level(level: &str) -> CollisionLevel {
+    let loaded = load_level(level);
+    let hazards = crate::session::fence_hazards(&loaded.world).expect("fence hazards");
+    let runtime = loaded.world.presentation.dynamics.vehicle_runtime();
+    let spawn = igix_gameplay::player::WorldVector::new(1.0, 0.0, 2.0);
+    let mut session = level_session(&loaded, spawn, 45.0);
+
     session.set_fence_hazards(hazards);
-    session.set_model_magic_vertices(crate::session::world_model_magic_vertices(&world));
 
     CollisionLevel {
-        world,
+        world: loaded.world,
         session,
         runtime,
-        collision,
+        collision: loaded.collision,
     }
 }
 
@@ -553,6 +592,154 @@ fn assert_magic_destruction_variant(
                             .eq_ignore_ascii_case(&target.destroyed_model)
                     })
             })
+    );
+}
+
+/// Steps one default-input gameplay tick against a collision world.
+fn step_default(
+    session: &mut igix_gameplay::GameplaySession,
+    collision: &igix_gameplay::player::CollisionWorld,
+) -> igix_gameplay::GameplayFrame {
+    session
+        .step(
+            &igix_gameplay::player::PlayerInput::default(),
+            &[],
+            collision,
+        )
+        .expect("gameplay step")
+}
+
+/// Reports whether one frame emitted a landing movement event.
+fn frame_has_landing(frame: &igix_gameplay::GameplayFrame) -> bool {
+    frame.player.motion_events.iter().any(|event| {
+        matches!(
+            event.kind,
+            igix_gameplay::player::PlayerMotionEventKind::Landing { .. }
+        )
+    })
+}
+
+/// Steps one session until a landing motion event occurs.
+fn step_until_landing(
+    session: &mut igix_gameplay::GameplaySession,
+    collision: &igix_gameplay::player::CollisionWorld,
+) -> bool {
+    for _ in 0..180 {
+        let frame = step_default(session, collision);
+
+        if frame_has_landing(&frame) {
+            return true;
+        }
+    }
+
+    false
+}
+
+/// Loads level1 at its authored spawn body origin and returns starting camera y.
+fn level1_intro_session() -> (LoadedLevel, igix_gameplay::GameplaySession, f64) {
+    let level = load_level("level1");
+    let feet = level.world.geometry.spawn.feet_position();
+    let spawn = igix_gameplay::player::WorldVector::new(
+        f64::from(feet.x),
+        f64::from(feet.y),
+        f64::from(feet.z),
+    );
+    let session = level_session(&level, spawn, 0.0);
+    let start_y = session
+        .camera_pose_with_world(&igix_gameplay::player::CollisionWorld::default())
+        .position
+        .y;
+
+    (level, session, start_y)
+}
+
+/// Skips the level1 intro cutscene for one step and releases the break key.
+fn skip_intro_cutscene(level: &LoadedLevel, session: &mut igix_gameplay::GameplaySession) {
+    session.set_break_cutscene_key(true);
+    step_default(session, &level.collision);
+    session.set_break_cutscene_key(false);
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn level1_intro_cutscene_holds_spawn_then_skip_falls_to_terrain() {
+    use igix_gameplay::player::{CollisionWorld, PlayerStance};
+
+    let (level, mut session, start_y) = level1_intro_session();
+
+    assert_eq!(session.hud().stance, PlayerStance::Falling);
+
+    let empty_world = CollisionWorld::default();
+
+    for _ in 0..30 {
+        let frame = step_default(&mut session, &level.collision);
+
+        assert!(
+            !frame_has_landing(&frame),
+            "player must not land while the intro cutscene owns the camera"
+        );
+    }
+
+    assert!(session.cutscene_active(), "intro cutscene should still run");
+    assert_eq!(session.hud().stance, PlayerStance::Falling);
+
+    let frozen_y = session.camera_pose_with_world(&empty_world).position.y;
+
+    assert!(
+        (frozen_y - start_y).abs() < 0.1,
+        "player should hold the authored spawn height during cutscene: start {start_y} frozen {frozen_y}"
+    );
+
+    skip_intro_cutscene(&level, &mut session);
+
+    assert!(!session.cutscene_active(), "skip should end intro cutscene");
+    assert_eq!(session.hud().stance, PlayerStance::Falling);
+    assert!(
+        step_until_landing(&mut session, &level.collision),
+        "level1 player should land after the intro cutscene releases the spawn fall"
+    );
+    assert_eq!(session.hud().stance, PlayerStance::Standing);
+
+    let end_y = session.camera_pose_with_world(&empty_world).position.y;
+
+    assert!(end_y < start_y - 1.0, "start {start_y} end {end_y}");
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn level1_landing_dips_camera_and_view_model() {
+    use igix_gameplay::player::CollisionWorld;
+
+    let (level, mut session, _) = level1_intro_session();
+
+    skip_intro_cutscene(&level, &mut session);
+    assert!(
+        step_until_landing(&mut session, &level.collision),
+        "level1 player should land after the intro cutscene releases the spawn fall"
+    );
+
+    let empty_world = CollisionWorld::default();
+    let resting_y = session.camera_pose_with_world(&empty_world).position.y;
+    let mut deepest_dip = 0.0_f64;
+
+    for _ in 0..16 {
+        step_default(&mut session, &level.collision);
+
+        let pose = session.camera_pose_with_world(&empty_world);
+        let dip = pose.position.y - resting_y;
+
+        assert!(dip <= 1.0e-6, "landing dip rose above rest: {dip}");
+        assert!(
+            (pose.view_model_offset_metres - dip * 0.075).abs() < 1.0e-6,
+            "view-model dip {} camera dip {dip}",
+            pose.view_model_offset_metres
+        );
+        deepest_dip = deepest_dip.min(dip);
+    }
+
+    assert!(
+        deepest_dip < -0.1,
+        "level1 landing should noticeably dip the view: {deepest_dip}"
     );
 }
 

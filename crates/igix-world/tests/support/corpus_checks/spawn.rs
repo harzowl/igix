@@ -26,9 +26,16 @@ fn verify_player_spawn(scene: &WorldScene, data: &MissionData) {
         f64::from(player.position.z)
     );
     assert_eq!(scene.geometry.spawn.render_position.x, 0.0);
-    assert!((scene.geometry.spawn.render_position.y + 0.466_635_5).abs() < 0.01);
+    assert!(
+        (scene.geometry.spawn.render_position.y - igix_core::HUMAN_STANDING_TARGET_HEIGHT as f32)
+            .abs()
+            < 1.0e-6
+    );
     assert_eq!(scene.geometry.spawn.render_position.z, 0.0);
-    assert!((scene.geometry.spawn.feet_position().y + 2.084_635_5).abs() < 0.01);
+    assert!(
+        (scene.geometry.spawn.feet_position().y + igix_core::HUMAN_BODY_ORIGIN_HEIGHT as f32).abs()
+            < 1.0e-6
+    );
     assert!(
         (scene.geometry.spawn.camera_yaw - (player.heading_model.gamma + std::f32::consts::PI))
             .abs()

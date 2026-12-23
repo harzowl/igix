@@ -46,7 +46,7 @@ fn level1_collision_meshes_and_terrain_collider_cover_spawn() {
     assert_eq!(triangles, 29_580);
     assert!(!collider.is_empty());
     assert!((hit.point.y + 2.084_635_5).abs() < 0.01);
-    assert!((scene.geometry.spawn.feet_position().y - hit.point.y).abs() < 0.01);
+    assert!(scene.geometry.spawn.feet_position().y - hit.point.y > 1.0);
     assert!(hit.distance > 11.0 && hit.distance < 13.0);
     assert!(loaded_material_ids(&scene).contains(&hit.material));
 }
