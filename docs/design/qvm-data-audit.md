@@ -264,7 +264,7 @@ runtime: `host/presentation.rs`, `host/audio`, world animation event sampling.
 | `trigger_id`                                        | Consumed     | Matched against sampled animation clip event ids and used to queue authored trigger sounds. |
 | `event_type`                                        | Consumed     | `TASKTYPE_ANIMSOUND` selects the sound-name payload path.                                   |
 | `payload[0]` sound name                             | Consumed     | Resolved authored sound definition name queued at the event position.                       |
-| `payload[1]` trigger flag                           | Pending #294 | Owner/global trigger selector is parsed but not consumed by a runtime consumer.             |
+| `payload[1]` trigger flag                           | Consumed     | Selects listener-relative playback for queued animation-trigger sound requests.             |
 | Remaining `payload` and non-`ANIMSOUND` event types | Pending #294 | Preserved losslessly; remaining trigger families are not mapped to gameplay effects yet.    |
 
 ### Magic-object definitions (`magicobj/magicobj.qvm`)

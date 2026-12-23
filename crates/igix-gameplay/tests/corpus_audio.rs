@@ -180,6 +180,7 @@ fn animation_trigger_sounds_resolve_from_qvm() {
     assert_eq!(transient.len(), 1);
     assert_eq!(transient[0].sample_key, "GLOCK_RELOAD_1");
     assert!(transient[0].mix.volume > 0.0);
+    assert!(transient[0].spatial.relative_to_microphone);
     verify_sample(&session, &transient[0].sample_key, 1);
 }
 

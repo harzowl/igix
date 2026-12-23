@@ -137,11 +137,21 @@ impl GameplaySession {
 
     /// Queues one authored animation-trigger sound at a render-local position.
     pub fn queue_animation_trigger_sound(&mut self, trigger_id: i32, position: WorldVector) {
-        let Some(sound_name) = self.animation_trigger_sound(trigger_id).map(str::to_owned) else {
+        let Some(trigger) = self
+            .session_definitions
+            .definitions
+            .anim_triggers
+            .iter()
+            .find(|trigger| trigger.trigger_id == trigger_id)
+        else {
             return;
         };
+        let Some(sound_name) = trigger.sound_name().map(str::to_owned) else {
+            return;
+        };
+        let relative = trigger.trigger_flag();
 
-        self.queue_effect_sound(&sound_name, position, false);
+        self.queue_effect_sound(&sound_name, position, relative);
     }
 
     /// Drains queued one-shot effect sounds for host playback.

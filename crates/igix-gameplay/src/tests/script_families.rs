@@ -198,8 +198,8 @@ fn animation_trigger_callbacks_preserve_event_and_payload() {
             vec![
                 int(7),
                 symbol("ANIMTRIGGER_SOUND"),
-                int(2),
                 text("trigger.wav"),
+                symbol("TRUE"),
             ],
         )],
     )
@@ -216,6 +216,7 @@ fn animation_trigger_callbacks_preserve_event_and_payload() {
         }
     );
     assert_eq!(triggers[0].payload.len(), 2);
+    assert!(triggers[0].trigger_flag());
 }
 
 #[test]
