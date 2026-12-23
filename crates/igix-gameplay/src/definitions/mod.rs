@@ -34,7 +34,10 @@ pub use material::{
     GameMaterialDefinition, MaterialDefinition, MaterialImpactBlock, MaterialImpactEffect,
     QMaterialComponent, QMaterialValues,
 };
-pub use physics::{PhysicsBone, PhysicsEffectPayload, PhysicsObjectDefinition};
+pub use physics::{
+    MissilePhysicsPayload, MissileSmokeMode, MissileType, PhysicsBone, PhysicsEffectPayload,
+    PhysicsObjectDefinition,
+};
 pub use player::{HumanPlayerGeneral, PlayerAmmoLimit, PlayerDefinition, PlayerWeaponCategory};
 pub use player_motion::{DirectionalMotion, DirectionalVelocity, PlayerLocomotion};
 pub use profile::{

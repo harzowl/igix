@@ -52,6 +52,26 @@ fn assert_material_payload(definitions: &GameplayDefinitions) {
     assert!(!secondary.secondary_explosion_enabled);
 }
 
+/// Asserts positional loaded direct-missile trail payload fields.
+fn assert_direct_missile_payload(loaded: &igix_gameplay::definitions::MissilePhysicsPayload) {
+    assert_eq!(
+        loaded.smoke_mode,
+        igix_gameplay::definitions::MissileSmokeMode::Normal
+    );
+    assert_eq!(
+        loaded.missile_type,
+        igix_gameplay::definitions::MissileType::Direct
+    );
+    assert_eq!(loaded.emission_ticks, 4.0);
+    assert_eq!(loaded.unused_flight_scalar, 50.0);
+    assert_eq!(loaded.smoke_size_metres, 0.25);
+    assert_eq!(loaded.max_smoke_size_metres, 0.5);
+    assert_eq!(loaded.emit_threshold, 1.0);
+    assert_eq!(loaded.trail_duration_seconds, 1.0);
+    assert_eq!(loaded.smoke_sprite, "smoke2.spr");
+    assert_eq!(loaded.sound_name, "radarwind_1");
+}
+
 /// Asserts missile physics payload fields.
 fn assert_missile_payload(definitions: &GameplayDefinitions) {
     let missile = definitions
@@ -68,6 +88,29 @@ fn assert_missile_payload(definitions: &GameplayDefinitions) {
     );
     assert_eq!(payload.smoke_sprite.as_deref(), Some("smoke2.spr"));
     assert_eq!(payload.sound_name.as_deref(), Some("radarwind_1"));
+
+    let loaded = missile
+        .missile_payload()
+        .expect("positional missile payload");
+
+    assert_direct_missile_payload(&loaded);
+
+    let hind = definitions
+        .physics_objects
+        .iter()
+        .find(|physics| physics.spec.model == "700_10_1")
+        .expect("Hind rocket physics definition")
+        .missile_payload()
+        .expect("Hind missile payload");
+
+    assert_eq!(
+        hind.missile_type,
+        igix_gameplay::definitions::MissileType::HindHelicopter
+    );
+    assert_eq!(hind.emission_ticks, 30.0);
+    assert_eq!(hind.smoke_size_metres, 0.1);
+    assert_eq!(hind.max_smoke_size_metres, 0.9);
+    assert_eq!(hind.trail_duration_seconds, 4.0);
 }
 
 #[test]

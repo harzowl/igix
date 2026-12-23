@@ -223,7 +223,83 @@ fn material_callbacks_project_q_and_game_values() {
 
 #[test]
 fn physics_effect_payload_reads_authored_missile_symbols_sprite_and_sound() {
-    let definition = PhysicsObjectDefinition {
+    let definition = missile_definition(vec![
+        DataValue::Int { value: 4 },
+        DataValue::Symbol {
+            name: "MISSILE_SMOKE_NORMAL".to_owned(),
+        },
+        DataValue::Symbol {
+            name: "MISSILE_TYPE_MISSILE_DIRECT".to_owned(),
+        },
+        DataValue::Text {
+            value: "smoke2.spr".to_owned(),
+        },
+        DataValue::Text {
+            value: "radarwind_1".to_owned(),
+        },
+    ]);
+    assert_eq!(
+        definition.effect_payload(),
+        PhysicsEffectPayload {
+            smoke_mode: Some("MISSILE_SMOKE_NORMAL".to_owned()),
+            missile_type: Some("MISSILE_TYPE_MISSILE_DIRECT".to_owned()),
+            explosion_mode: None,
+            smoke_sprite: Some("smoke2.spr".to_owned()),
+            sound_name: Some("radarwind_1".to_owned()),
+        }
+    );
+    assert_eq!(definition.grenade_fuse_seconds(), Some(4.0));
+}
+
+/// Builds one recovered missile vehicle-physics prefix with four force records.
+fn missile_payload_prefix() -> Vec<DataValue> {
+    let mut payload = vec![DataValue::Int { value: 200 }];
+
+    for _ in 0..3 {
+        payload.push(DataValue::Float { value: 5.0 });
+        payload.push(DataValue::Float { value: 0.8 });
+    }
+
+    payload.extend([
+        DataValue::Int { value: 200 },
+        DataValue::Float { value: 0.027 },
+        DataValue::Float { value: 0.003 },
+        DataValue::Int { value: 4 },
+    ]);
+
+    payload.resize(payload.len() + (4 * 7) + 3, DataValue::Int { value: 0 });
+
+    payload
+}
+
+/// Appends the recovered direct-missile trailing fields to one prefix.
+fn append_missile_fields(payload: &mut Vec<DataValue>) {
+    payload.extend([
+        DataValue::Symbol {
+            name: "MISSILE_SMOKE_NORMAL".to_owned(),
+        },
+        DataValue::Symbol {
+            name: "MISSILE_TYPE_MISSILE_DIRECT".to_owned(),
+        },
+        DataValue::Int { value: 4 },
+        DataValue::Int { value: 1 },
+        DataValue::Int { value: 50 },
+        DataValue::Float { value: 0.25 },
+        DataValue::Float { value: 0.5 },
+        DataValue::Int { value: 1 },
+        DataValue::Int { value: 1 },
+        DataValue::Text {
+            value: "smoke2.spr".to_owned(),
+        },
+        DataValue::Text {
+            value: "radarwind_1".to_owned(),
+        },
+    ]);
+}
+
+/// Wraps one raw physics payload in a missile definition.
+fn missile_definition(payload: Vec<DataValue>) -> PhysicsObjectDefinition {
+    PhysicsObjectDefinition {
         task_type: DataValue::Symbol {
             name: "TASKTYPE_MISSILE".to_owned(),
         },
@@ -239,35 +315,79 @@ fn physics_effect_payload_reads_authored_missile_symbols_sprite_and_sound() {
             bones: Vec::new(),
             penultimate_tuning: 0.0,
             final_tuning: 0.0,
-            payload: vec![
-                DataValue::Int { value: 4 },
-                DataValue::Symbol {
-                    name: "MISSILE_SMOKE_NORMAL".to_owned(),
-                },
-                DataValue::Symbol {
-                    name: "MISSILE_TYPE_MISSILE_DIRECT".to_owned(),
-                },
-                DataValue::Text {
-                    value: "smoke2.spr".to_owned(),
-                },
-                DataValue::Text {
-                    value: "radarwind_1".to_owned(),
-                },
-            ],
+            payload,
         },
-    };
+    }
+}
+
+#[test]
+fn physics_missile_payload_parses_positional_trail_fields() {
+    let mut payload = missile_payload_prefix();
+
+    append_missile_fields(&mut payload);
+
+    let parsed = missile_definition(payload)
+        .missile_payload()
+        .expect("valid missile payload");
 
     assert_eq!(
-        definition.effect_payload(),
-        PhysicsEffectPayload {
-            smoke_mode: Some("MISSILE_SMOKE_NORMAL".to_owned()),
-            missile_type: Some("MISSILE_TYPE_MISSILE_DIRECT".to_owned()),
-            explosion_mode: None,
-            smoke_sprite: Some("smoke2.spr".to_owned()),
-            sound_name: Some("radarwind_1".to_owned()),
-        }
+        parsed.smoke_mode,
+        crate::definitions::MissileSmokeMode::Normal
     );
-    assert_eq!(definition.grenade_fuse_seconds(), Some(4.0));
+    assert_eq!(parsed.missile_type, crate::definitions::MissileType::Direct);
+    assert_eq!(parsed.emission_ticks, 4.0);
+    assert!((parsed.angular_scale - 0.008_726_646).abs() < 1.0e-9);
+    assert_eq!(parsed.unused_flight_scalar, 50.0);
+    assert_eq!(parsed.smoke_size_metres, 0.25);
+    assert_eq!(parsed.max_smoke_size_metres, 0.5);
+    assert_eq!(parsed.emit_threshold, 1.0);
+    assert_eq!(parsed.trail_duration_seconds, 1.0);
+    assert_eq!(parsed.smoke_sprite, "smoke2.spr");
+    assert_eq!(parsed.sound_name, "radarwind_1");
+}
+
+#[test]
+fn physics_missile_payload_fails_closed_on_malformed_fields() {
+    let mut truncated = missile_payload_prefix();
+
+    append_missile_fields(&mut truncated);
+    truncated.pop();
+
+    let error = missile_definition(truncated)
+        .missile_payload()
+        .expect_err("missing sound payload");
+
+    assert!(
+        error.contains("truncated before missile sound name"),
+        "{error}"
+    );
+
+    let mut negative_size = missile_payload_prefix();
+
+    append_missile_fields(&mut negative_size);
+    negative_size[47] = DataValue::Float { value: -0.25 };
+
+    let error = missile_definition(negative_size)
+        .missile_payload()
+        .expect_err("negative smoke size");
+
+    assert!(
+        error.contains("missile smoke base size is not positive"),
+        "{error}"
+    );
+
+    let mut unknown_mode = missile_payload_prefix();
+
+    append_missile_fields(&mut unknown_mode);
+    unknown_mode[42] = DataValue::Symbol {
+        name: "MISSILE_SMOKE_UNKNOWN".to_owned(),
+    };
+
+    let error = missile_definition(unknown_mode)
+        .missile_payload()
+        .expect_err("unknown smoke mode");
+
+    assert!(error.contains("unknown smoke mode"), "{error}");
 }
 
 #[test]
