@@ -56,6 +56,7 @@ fn assert_action_clip_pair(
         animations.action_clips(state),
         PlayerAnimationClips {
             weapon_clip: Some(weapon_clip),
+            weapon_clip_loops: state.loops_weapon_clip(),
             upper_body_clip: Some(upper_body_clip),
         }
     );

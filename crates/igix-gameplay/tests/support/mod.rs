@@ -110,6 +110,19 @@ fn install_test_weapon_model_points(session: &mut GameplaySession) {
 
     session.set_weapon_launch_points(points.clone());
     session.set_weapon_model_points(points);
+
+    let mut magic = std::collections::BTreeMap::new();
+    let contact_points = vec![
+        WorldVector::new(-0.05, 0.0, 0.0),
+        WorldVector::new(0.05, 0.0, 0.0),
+        WorldVector::new(0.0, 0.0, -0.05),
+        WorldVector::new(0.0, 0.0, 0.05),
+        WorldVector::new(0.0, -0.08, 0.0),
+        WorldVector::new(0.0, 0.08, 0.0),
+    ];
+    magic.insert("135_01_1".to_owned(), contact_points.clone());
+    magic.insert("137_01_1".to_owned(), contact_points);
+    session.set_model_magic_vertices(magic);
 }
 
 /// Installs far-away fence shock geometry for corpus sessions without world models.

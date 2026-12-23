@@ -4,7 +4,8 @@ use super::fixtures::agent_at;
 use crate::player::{CollisionBox, CollisionWorld, WorldVector};
 use crate::systems::{
     AiAgent, AiAgentState, AiCombatConfig, AiEvasiveAction, AiMovementConfig, AiPerception,
-    GrenadePhysics, PerceptionCandidate, blast_damage_at,
+    GrenadeBoxDimensions, GrenadeContactPoint, GrenadePhysics, PerceptionCandidate,
+    blast_damage_at,
 };
 
 /// Builds one test perception snapshot.
@@ -55,10 +56,55 @@ fn flat_ground_world() -> CollisionWorld {
     CollisionWorld::from_boxes(&[ground])
 }
 
-/// Asserts that one grenade contact reports the fail-closed diagnostic.
-fn assert_contact_failure(error: &crate::GameplayError) {
-    assert_eq!(error.kind(), crate::GameplayErrorKind::UnsupportedBehavior);
-    assert!(error.reason().contains("PhysicsObj contact solver"));
+/// Builds the loaded grenade rigid-body geometry used by contact tests.
+fn loaded_grenade_physics() -> GrenadePhysics {
+    let raw_speed = crate::systems::ai_grenade::ENGINE_RAW_SPEED_PER_TICK_TO_METRES_PER_SECOND;
+    let contact_points = vec![
+        GrenadeContactPoint {
+            local_position: WorldVector::new(-0.05, 0.0, 0.0),
+            restitution: 0.3,
+            friction: 1.0,
+        },
+        GrenadeContactPoint {
+            local_position: WorldVector::new(0.05, 0.0, 0.0),
+            restitution: 0.3,
+            friction: 1.0,
+        },
+        GrenadeContactPoint {
+            local_position: WorldVector::new(0.0, 0.0, -0.05),
+            restitution: 0.3,
+            friction: 1.0,
+        },
+        GrenadeContactPoint {
+            local_position: WorldVector::new(0.0, 0.0, 0.05),
+            restitution: 0.3,
+            friction: 1.0,
+        },
+        GrenadeContactPoint {
+            local_position: WorldVector::new(0.0, -0.08, 0.0),
+            restitution: 0.3,
+            friction: 1.0,
+        },
+        GrenadeContactPoint {
+            local_position: WorldVector::new(0.0, 0.08, 0.0),
+            restitution: 0.3,
+            friction: 1.0,
+        },
+    ];
+
+    GrenadePhysics {
+        mass: 0.3,
+        gravity: 9.8,
+        radius: 0.075,
+        rest_speed_threshold: 3.0 * raw_speed,
+        rest_energy_threshold: 0.016 * raw_speed * raw_speed,
+        dimensions: GrenadeBoxDimensions {
+            x: 0.1,
+            y: 0.15,
+            z: 0.1,
+        },
+        contact_points,
+    }
 }
 
 #[test]
@@ -243,11 +289,13 @@ fn ai_grenade_schedules_authored_fuse_and_emits_explosion() {
 }
 
 #[test]
-fn ai_grenade_surface_contact_fails_closed_without_recovered_solver() {
+fn ai_grenade_surface_contact_bounces_and_detonates_with_loaded_geometry() {
     let config = grenade_config(0.5, 2.0);
     let mut agent = engaged_agent(5, 10.0, config);
+    agent.position = WorldVector::vertical(1.0);
+
     let world = flat_ground_world();
-    let physics = GrenadePhysics::default();
+    let physics = loaded_grenade_physics();
 
     assert_eq!(
         agent
@@ -256,48 +304,92 @@ fn ai_grenade_surface_contact_fails_closed_without_recovered_solver() {
         None
     );
 
+    let mut explosion = None;
+    let mut max_bounces = 0;
+
+    for _ in 0..120 {
+        match agent.advance_grenade(false, &world, &physics) {
+            Ok(None) => {
+                max_bounces = max_bounces.max(agent.combat.grenade_state.grenade_bounces);
+            }
+            Ok(Some(detonation)) => {
+                explosion = Some(detonation);
+
+                break;
+            }
+            Err(error) => panic!("grenade contact must not fail closed: {error}"),
+        }
+    }
+
+    let explosion = explosion.expect("fuse must detonate");
+    assert!(explosion.position.x.is_finite());
+    assert!(explosion.position.y.is_finite());
+    assert!(explosion.position.z.is_finite());
+    assert!(max_bounces > 0);
+}
+
+#[test]
+fn step_grenade_projectile_contact_applies_recovered_response() {
+    let physics = loaded_grenade_physics();
+    let world = flat_ground_world();
+    let mut position = WorldVector::new(0.0, 0.2, 0.0);
+    let mut velocity = WorldVector::vertical(-5.0);
+
+    for _ in 0..3 {
+        crate::systems::step_grenade_projectile(
+            &mut position,
+            &mut velocity,
+            1.0 / 30.0,
+            &world,
+            &physics,
+        )
+        .expect("loaded contact solver");
+    }
+
+    assert!(
+        velocity.y > 0.0,
+        "contact must bounce the downward velocity, got {velocity:?}"
+    );
+    assert!(
+        position.y >= 0.0,
+        "contact must keep the body above the floor"
+    );
+}
+
+#[test]
+fn step_grenade_projectile_contact_fails_closed_without_loaded_geometry() {
+    let physics = GrenadePhysics::default();
+    let world = flat_ground_world();
+    let mut position = WorldVector::new(0.0, 0.5, 0.0);
+    let mut velocity = WorldVector::vertical(-5.0);
     let mut failure = None;
 
-    for _ in 0..40 {
-        match agent.advance_grenade(false, &world, &physics) {
-            Ok(None) => {}
-            Ok(Some(_)) => panic!("unexpected detonation before surface contact"),
+    for _ in 0..60 {
+        let before_position = position;
+        let before_velocity = velocity;
+
+        match crate::systems::step_grenade_projectile(
+            &mut position,
+            &mut velocity,
+            1.0 / 30.0,
+            &world,
+            &physics,
+        ) {
+            Ok(()) => {}
             Err(error) => {
-                failure = Some(error);
+                failure = Some((error, before_position, before_velocity));
 
                 break;
             }
         }
     }
 
-    let error = failure.expect("surface contact must fail closed");
+    let (error, before_position, before_velocity) =
+        failure.expect("contact without loaded rigid-body geometry must fail closed");
 
-    assert_contact_failure(&error);
-    assert!(agent.grenade_position().is_some());
-    assert_eq!(agent.combat.grenade_state.grenade_bounces, 0);
-}
-
-#[test]
-fn step_grenade_projectile_contact_fails_closed_without_mutating_state() {
-    let physics = GrenadePhysics::default();
-    let world = flat_ground_world();
-    let mut position = WorldVector::new(0.0, 0.5, 0.0);
-    let mut velocity = WorldVector::vertical(-5.0);
-    let original_position = position;
-    let original_velocity = velocity;
-
-    let error = crate::systems::step_grenade_projectile(
-        &mut position,
-        &mut velocity,
-        0.5,
-        &world,
-        &physics,
-    )
-    .expect_err("contact must fail closed");
-
-    assert_contact_failure(&error);
-    assert_eq!(position, original_position);
-    assert_eq!(velocity, original_velocity);
+    assert_eq!(error.kind(), crate::GameplayErrorKind::UnsupportedBehavior);
+    assert_eq!(position, before_position);
+    assert_eq!(velocity, before_velocity);
 }
 
 #[test]

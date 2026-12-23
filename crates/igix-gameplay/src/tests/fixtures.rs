@@ -381,8 +381,29 @@ pub(crate) fn player_general_args() -> Vec<FixtureArg> {
 
 /// Builds synthetic material call arguments for one active index.
 pub(crate) fn material_game_args() -> Vec<FixtureArg> {
+    material_game_args_named(
+        "Concrete",
+        "step_",
+        "land",
+        "rain",
+        "impact_",
+        "bullethole_concrete.tex",
+        "dent_concrete.tex",
+    )
+}
+
+/// Builds synthetic material call arguments with authored names and prefixes.
+pub(crate) fn material_game_args_named(
+    name: &str,
+    step_prefix: &str,
+    landing: &str,
+    rain: &str,
+    impact_prefix: &str,
+    primary_texture: &str,
+    secondary_texture: &str,
+) -> Vec<FixtureArg> {
     let mut args = vec![
-        text("Concrete"),
+        text(name),
         float(1.0),
         float(2.0),
         float(3.0),
@@ -391,13 +412,13 @@ pub(crate) fn material_game_args() -> Vec<FixtureArg> {
     ];
 
     for index in 0..6 {
-        args.push(text(&format!("step_{index}")));
+        args.push(text(&format!("{step_prefix}{index}")));
     }
 
-    args.extend([text("land"), text("rain")]);
+    args.extend([text(landing), text(rain)]);
 
     for index in 0..6 {
-        args.push(text(&format!("impact_{index}")));
+        args.push(text(&format!("{impact_prefix}{index}")));
     }
 
     args.extend([
@@ -406,8 +427,8 @@ pub(crate) fn material_game_args() -> Vec<FixtureArg> {
         symbol("TASKTYPE_GUNSHOTEFFECT"),
         symbol("TRUE"),
         symbol("FALSE"),
-        text("bullethole_concrete.tex"),
-        text("dent_concrete.tex"),
+        text(primary_texture),
+        text(secondary_texture),
         float(0.05),
         text("1012_01_1"),
         symbol("TASKTYPE_GUNSHOTEFFECT"),
