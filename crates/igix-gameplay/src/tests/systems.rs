@@ -481,3 +481,35 @@ fn ai_agent_damage_accumulates_health_and_enters_dead_state() {
     assert_eq!(agent.core.health, 0.0);
     assert!(agent.apply_damage(0.5));
 }
+
+#[test]
+fn ai_reload_timer_uses_authored_duration() {
+    let config = AiCombatConfig {
+        ai_combat_firing: crate::systems::ai_combat::config::AiCombatFiring {
+            firing_max_rounds_per_sequence: 1,
+            firing_minimum_delay_seconds: 0.0,
+            firing_random_delay_seconds: 0.0,
+            firing_minimum_shot_delay_seconds: 0.0,
+            firing_random_shot_delay_seconds: 0.0,
+            ..Default::default()
+        },
+        ..AiCombatConfig::default()
+    };
+    let world = crate::player::CollisionWorld::default();
+    let mut agent = firing_agent(1, config);
+
+    agent.combat.weapon_state.reload_duration_ticks = 5;
+
+    assert!(agent.advance_order(1.0 / 30.0, &world));
+    assert_eq!(agent.combat.weapon_state.clip_remaining, 0);
+
+    assert!(!agent.advance_order(1.0 / 30.0, &world));
+    assert_eq!(agent.combat.weapon_state.reload_ticks_remaining, 5);
+
+    for _ in 0..5 {
+        assert!(!agent.advance_order(1.0 / 30.0, &world));
+    }
+
+    assert_eq!(agent.combat.weapon_state.reload_ticks_remaining, 0);
+    assert_eq!(agent.combat.weapon_state.clip_remaining, 1);
+}
