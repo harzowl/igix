@@ -16,11 +16,11 @@ use igix_gameplay::flow::WeatherState;
 use igix_gameplay::player::{CollisionWorld, WorldVector};
 use igix_render::{EffectArtHandles, EffectMaterial, EffectTint, EffectUvRect};
 
-use crate::effect_mesh::empty_triangle_mesh;
+use crate::effect_mesh::{empty_line_list_mesh, empty_triangle_mesh};
 use crate::effect_policy::{EffectRenderPolicy, active_effect_camera, weather_sort_bias};
 use crate::gameplay::ViewerGameplay;
 
-pub(crate) use geometry::{WeatherBatch, WeatherCamera};
+pub(crate) use geometry::{WeatherBatch, WeatherCamera, WeatherParticleSimulation};
 
 /// Host-local viewport visibility adapter for authored weather state.
 pub(crate) trait WeatherOpacity {
@@ -59,7 +59,17 @@ pub(crate) struct WeatherDrawContext<'w, 's> {
     materials: ResMut<'w, Assets<EffectMaterial>>,
 }
 
-/// Per-frame spawned weather meshes and owned GPU assets.
+/// One task's persistent weather particle simulation and tick accumulator.
+#[derive(Default)]
+struct WeatherSimulationState {
+    /// Recovered stateful weather particle simulation.
+    particles: WeatherParticleSimulation,
+
+    /// Fractional 30 Hz task ticks pending the next simulation step.
+    tick_accumulator: f64,
+}
+
+/// Per-frame spawned weather meshes, persistent simulations and owned GPU assets.
 #[derive(Resource, Default)]
 pub(crate) struct WeatherVisuals {
     /// Spawned weather entities.
@@ -70,6 +80,9 @@ pub(crate) struct WeatherVisuals {
 
     /// Weather meshes created for the previous frame.
     meshes: Vec<Handle<Mesh>>,
+
+    /// Persistent particle simulations keyed by authored `RainEffect` task id.
+    simulations: HashMap<i32, WeatherSimulationState>,
 }
 
 /// Rebuilds viewport weather geometry from active `RainEffect` states.
@@ -100,7 +113,7 @@ pub(crate) fn update_weather_effects(
     let Some(camera) = WeatherCamera::from_view(&camera_transform, projection) else {
         return;
     };
-    let time_seconds = time.elapsed_secs_f64();
+    let delta_seconds = time.delta_secs_f64();
     let snow_image = art.as_deref().and_then(|art| art.snow.clone());
     let fallback_image = art
         .as_deref()
@@ -109,16 +122,26 @@ pub(crate) fn update_weather_effects(
 
     let frame = WeatherFrame {
         camera: &camera,
-        time_seconds,
+        delta_seconds,
         camera_y: camera_transform.translation.y,
         collision: &gameplay.collision,
         snow_image: snow_image.as_ref(),
         fallback_image: &fallback_image,
     };
 
+    prune_inactive_simulations(&mut visuals.simulations, &states);
+
     for state in &states {
         spawn_weather_state(state, &frame, &mut visuals, &mut assets);
     }
+}
+
+/// Drops simulations for weather tasks that no longer exist.
+fn prune_inactive_simulations(
+    simulations: &mut HashMap<i32, WeatherSimulationState>,
+    states: &[WeatherState],
+) {
+    simulations.retain(|task_id, _| states.iter().any(|state| state.task_id == *task_id));
 }
 
 /// Frame-level weather sampling inputs shared across active weather states.
@@ -126,8 +149,8 @@ struct WeatherFrame<'a> {
     /// Active camera snapshot for viewport projection.
     camera: &'a WeatherCamera,
 
-    /// Current frame time in seconds.
-    time_seconds: f64,
+    /// Real elapsed frame time in seconds.
+    delta_seconds: f64,
 
     /// Camera world height used for terrain probing.
     camera_y: f32,
@@ -142,6 +165,29 @@ struct WeatherFrame<'a> {
     fallback_image: &'a Handle<bevy::image::Image>,
 }
 
+/// Advances one task simulation by real frame time in recovered 30 Hz ticks.
+fn advance_simulation(
+    state: &WeatherState,
+    delta_seconds: f64,
+    simulations: &mut HashMap<i32, WeatherSimulationState>,
+) -> WeatherParticleSimulation {
+    let entry = simulations.entry(state.task_id).or_default();
+
+    if state.weather_opacity() > 0.0 && state.overlay.fade > 0.0 {
+        entry.tick_accumulator += delta_seconds.max(0.0) * 30.0;
+
+        let ticks = entry.tick_accumulator.floor() as u32;
+
+        entry.tick_accumulator -= f64::from(ticks);
+
+        for _ in 0..ticks {
+            entry.particles.step(state.overlay.is_rain);
+        }
+    }
+
+    entry.particles.clone()
+}
+
 /// Spawns one authored weather state batch and records its owned visual assets.
 fn spawn_weather_state(
     state: &WeatherState,
@@ -152,8 +198,9 @@ fn spawn_weather_state(
     let terrain_probe = |x: f32, z: f32, band: WeatherProbeBand| {
         collision_terrain_height(frame.collision, x, z, band, frame.camera_y)
     };
+    let simulation = advance_simulation(state, frame.delta_seconds, &mut visuals.simulations);
     let Some(batch) =
-        WeatherBatch::with_terrain(state, frame.camera, frame.time_seconds, terrain_probe)
+        WeatherBatch::with_simulation(state, frame.camera, &simulation, terrain_probe)
     else {
         return;
     };
@@ -195,17 +242,20 @@ fn spawn_weather_batch(
     material.set_sort_bias(weather_sort_bias());
 
     let material_handle = assets.materials.add(material);
-    let mut meshes: HashMap<usize, Handle<Mesh>> = HashMap::new();
+    let mut meshes: HashMap<(usize, usize), Handle<Mesh>> = HashMap::new();
     let mut mesh_handles = Vec::new();
     let mut entities = Vec::with_capacity(batch.cells.len());
 
     for cell in &batch.cells {
-        let mesh_handle = if let Some(handle) = meshes.get(&cell.particle_count) {
+        let key = (cell.bucket, cell.particle_count);
+        let mesh_handle = if let Some(handle) = meshes.get(&key) {
             handle.clone()
         } else {
-            let handle = assets.meshes.add(weather_mesh(batch, cell.particle_count));
+            let handle = assets
+                .meshes
+                .add(weather_mesh(batch, cell.bucket, cell.particle_count));
 
-            meshes.insert(cell.particle_count, handle.clone());
+            meshes.insert(key, handle.clone());
             mesh_handles.push(handle.clone());
 
             handle
@@ -270,43 +320,61 @@ fn clear_weather(visuals: &mut WeatherVisuals, assets: &mut WeatherDrawContext<'
     }
 }
 
-/// Converts the leading particle prefix of one weather batch into an uploadable mesh.
-fn weather_mesh(batch: &WeatherBatch, particle_count: usize) -> Mesh {
-    let mut mesh = empty_triangle_mesh();
-    let vertex_count = particle_count * 4;
-    let index_count = particle_count * 6;
+/// Converts one bucket's leading particle prefix into an uploadable mesh.
+pub(crate) fn weather_mesh(batch: &WeatherBatch, bucket: usize, particle_count: usize) -> Mesh {
+    let range = batch.buckets.get(bucket).copied().unwrap_or_default();
+    let vertices_per_particle = if batch.uses_snow_texture { 4 } else { 2 };
+    let vertex_count = particle_count * vertices_per_particle;
+    let vertex_end = (range.vertex_start + vertex_count).min(batch.positions.len());
+    let mut mesh = if batch.uses_snow_texture {
+        empty_triangle_mesh()
+    } else {
+        empty_line_list_mesh()
+    };
 
+    insert_weather_attributes(&mut mesh, batch, range.vertex_start, vertex_end);
+
+    if batch.uses_snow_texture {
+        let index_count = particle_count * 6;
+        let index_end = (range.index_start + index_count).min(batch.indices.len());
+        let index_slice = range.index_start..index_end;
+
+        mesh.insert_indices(Indices::U32(batch.indices[index_slice].to_vec()));
+    }
+
+    mesh
+}
+
+/// Inserts weather vertex position, normal, UV and colour attributes.
+fn insert_weather_attributes(mesh: &mut Mesh, batch: &WeatherBatch, start: usize, end: usize) {
     mesh.insert_attribute(
         Mesh::ATTRIBUTE_POSITION,
-        batch.positions[..vertex_count]
+        batch.positions[start..end]
             .iter()
             .map(|point| point.to_array())
             .collect::<Vec<_>>(),
     );
     mesh.insert_attribute(
         Mesh::ATTRIBUTE_NORMAL,
-        batch.normals[..vertex_count]
+        batch.normals[start..end]
             .iter()
             .map(|normal| normal.to_array())
             .collect::<Vec<_>>(),
     );
     mesh.insert_attribute(
         Mesh::ATTRIBUTE_UV_0,
-        batch.uvs[..vertex_count]
+        batch.uvs[start..end]
             .iter()
             .map(|uv| uv.to_array())
             .collect::<Vec<_>>(),
     );
     mesh.insert_attribute(
         Mesh::ATTRIBUTE_COLOR,
-        batch.colours[..vertex_count]
+        batch.colours[start..end]
             .iter()
             .map(|colour| colour.to_array())
             .collect::<Vec<_>>(),
     );
-    mesh.insert_indices(Indices::U32(batch.indices[..index_count].to_vec()));
-
-    mesh
 }
 
 /// Builds the unlit weather material using the explicit weather render policy.

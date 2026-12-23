@@ -106,6 +106,9 @@ pub(crate) struct WeatherCellPlacement {
     /// Global vertical grid cell index.
     pub(crate) grid_z: i32,
 
+    /// Recovered particle render bucket selected by grid parity.
+    pub(crate) bucket: usize,
+
     /// Number of leading height-sorted particles drawn for this cell slab.
     pub(crate) particle_count: usize,
 }
@@ -152,7 +155,7 @@ impl WeatherCamera {
     pub(crate) fn cell_placements<F>(
         &self,
         probe: WeatherProbeBand,
-        particle_heights: &[f32],
+        bucket_heights: &[Vec<f32>],
         terrain_height: &F,
     ) -> Vec<WeatherCellPlacement>
     where
@@ -181,12 +184,17 @@ impl WeatherCamera {
                     center_z,
                 };
                 let max_z = max_corner_height(&corners, row, column);
+                let bucket = ((grid_z.rem_euclid(2) as usize) << 1) | grid_x.rem_euclid(2) as usize;
+
+                let heights = bucket_heights.get(bucket).map(Vec::as_slice).unwrap_or(&[]);
+
                 append_cell_placements(
                     &mut placements,
                     &cell,
+                    bucket,
                     max_z - anchor_y,
                     anchor_y,
-                    particle_heights,
+                    heights,
                 );
             }
         }
@@ -204,6 +212,7 @@ impl WeatherCamera {
 fn append_cell_placements(
     placements: &mut Vec<WeatherCellPlacement>,
     cell: &TerrainCell,
+    bucket: usize,
     max_height_above_anchor: f32,
     anchor_y: f32,
     particle_heights: &[f32],
@@ -227,6 +236,7 @@ fn append_cell_placements(
             slab,
             grid_x: cell.grid_x,
             grid_z: cell.grid_z,
+            bucket,
             particle_count,
         });
     }
