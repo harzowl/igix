@@ -158,13 +158,7 @@ impl EffectParts {
         }
 
         let transform = decal_transform(position, normal, size);
-        let material = sprite_material(
-            image.clone(),
-            None,
-            ColorRgb::WHITE,
-            alpha,
-            SmokeFadeMode::Alpha,
-        );
+        let material = decal_material(image.clone(), alpha);
 
         Some(EffectParts {
             transform,

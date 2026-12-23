@@ -5,13 +5,21 @@ use bevy::math::Vec2;
 use bevy::mesh::Mesh;
 use bevy::render::render_resource::PrimitiveTopology;
 
+/// Creates an empty mesh with the requested primitive topology.
+fn empty_mesh(topology: PrimitiveTopology) -> Mesh {
+    Mesh::new(topology, RenderAssetUsages::default())
+}
+
 /// Creates an empty triangle-list mesh with default render asset usage.
 #[must_use]
 pub(crate) fn empty_triangle_mesh() -> Mesh {
-    Mesh::new(
-        PrimitiveTopology::TriangleList,
-        RenderAssetUsages::default(),
-    )
+    empty_mesh(PrimitiveTopology::TriangleList)
+}
+
+/// Creates an empty line-list mesh with default render asset usage.
+#[must_use]
+pub(crate) fn empty_line_list_mesh() -> Mesh {
+    empty_mesh(PrimitiveTopology::LineList)
 }
 
 /// Texture coordinates for the four vertices of the shared unit quad.

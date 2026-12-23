@@ -9,8 +9,8 @@ use igix_gameplay::systems::{EffectDescriptor, EffectSprite, SmokeFadeMode};
 use igix_render::{EffectArtHandles, EffectMaterial};
 
 use super::geometry::{
-    EffectCameraView, billboard_transform, decal_transform, min_screen_billboard_size,
-    sprite_material, tracer_material, tracer_ribbon_mesh, world_vec,
+    EffectCameraView, billboard_transform, decal_material, decal_transform,
+    min_screen_billboard_size, sprite_material, tracer_material, tracer_ribbon_mesh, world_vec,
 };
 use super::{ENGINE_BILLBOARD_DIAMETER_SCALE, RECOVERED_TRACER_THICKNESS_METRES};
 

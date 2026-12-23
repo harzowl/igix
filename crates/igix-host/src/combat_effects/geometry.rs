@@ -144,6 +144,18 @@ pub(crate) fn sprite_material(
     )
 }
 
+/// Builds one unlit white-textured material for an authored surface decal.
+#[must_use]
+pub(crate) fn decal_material(texture: Handle<Image>, alpha: f32) -> EffectMaterial {
+    material_for_policy(
+        texture,
+        ColorRgb::WHITE,
+        alpha,
+        EffectRenderPolicy::decal(),
+        EffectUvRect::FULL,
+    )
+}
+
 /// Builds one unlit effect material using the supplied explicit policy.
 fn material_for_policy(
     texture: Handle<Image>,
