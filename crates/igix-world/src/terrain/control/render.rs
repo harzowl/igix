@@ -201,14 +201,14 @@ impl<'a, 'b> RenderCut<'a, 'b> {
 
 /// Computes the recovered integer LOD metric for one child cell.
 ///
-/// Uses the horizontal raw XY separation so LOD selection stays synchronized
-/// with the horizontal-distance morph weights and does not open mixed-level
-/// seams from elevated camera positions.
+/// Uses the full raw-space Chebyshev separation (X, Y and Z), matching the
+/// recovered visibility traversal and terrain morph-weight metric.
 fn child_lod_level(parent_level: u8, child: &WalkFrame, camera_raw: &RawPosition) -> i64 {
     let child_half = (1_u64 << (30 - u32::from(child.level))) as f64;
     let dx = (child.center_raw.x - camera_raw.x).abs();
     let dy = (child.center_raw.y - camera_raw.y).abs();
-    let max_abs = dx.max(dy);
+    let dz = (child.center_raw.z - camera_raw.z).abs();
+    let max_abs = dx.max(dy).max(dz);
     let shift = (24_i32 - i32::from(parent_level)) & 31;
 
     ((max_abs - child_half) as i64) >> shift
@@ -359,28 +359,22 @@ mod tests {
             first_expected
         );
         assert_eq!(child_lod_level(14, &second, &camera), second_expected);
-        assert_elevated_camera_lod(second, second_expected);
+        assert_altitude_contributes_to_lod(second, second_expected);
     }
 
-    /// Asserts elevated camera Z does not change horizontal LOD selection.
-    fn assert_elevated_camera_lod(second: WalkFrame, second_expected: i64) {
+    /// Asserts camera altitude increases the Chebyshev LOD metric.
+    fn assert_altitude_contributes_to_lod(second: WalkFrame, second_expected: i64) {
         let elevated_camera = RawPosition {
             x: 0.0,
             y: 0.0,
             z: 10_000_000.0,
         };
-        let elevated_child = WalkFrame {
-            center_raw: RawPosition {
-                x: 2_000_000.0,
-                y: 0.0,
-                z: 10_000_000.0,
-            },
-            ..second
-        };
+        let elevated_expected = ((10_000_000.0_f64 - (1_u64 << (30 - 15)) as f64) as i64) >> 10;
 
         assert_eq!(
-            child_lod_level(14, &elevated_child, &elevated_camera),
-            second_expected
+            child_lod_level(14, &second, &elevated_camera),
+            elevated_expected
         );
+        assert!(child_lod_level(14, &second, &elevated_camera) > second_expected);
     }
 }
