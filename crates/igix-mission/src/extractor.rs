@@ -13,7 +13,6 @@ use crate::{
         DirlightKeyframeRecord, DirlightRecord, GlobalLightKeyframeRecord, GlobalLightRecord,
         LightmapInfoRecord, MipMapControlRecord,
     },
-    lod::{LodSettingsRecord, ModelLodSettingsRecord},
     placements::{Building, Door, EditRigidObj, HumanPlayerSpawn},
     schema::TaskDeclaration,
     static_objects::{
@@ -177,16 +176,6 @@ pub struct MissionStaticData {
     pub terminals: Vec<TerminalRecord>,
 }
 
-/// Extracted mission LOD scale and per-model explicit distance records.
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct MissionLodData {
-    /// Last authored `LODSettings` task in the mission objects script.
-    pub lod_settings: Option<LodSettingsRecord>,
-
-    /// Explicit per-model LOD distance settings in script order.
-    pub model_lod_settings: Vec<ModelLodSettingsRecord>,
-}
-
 /// Extracted mission explodables, effects, cameras and spline records.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MissionEffectData {
@@ -270,9 +259,6 @@ pub struct MissionData {
 
     /// Extracted mission lighting keyframes, lightmap info and static object records.
     pub static_state: MissionStaticData,
-
-    /// Extracted mission LOD settings and per-model distance records.
-    pub lod_state: MissionLodData,
 
     /// Extracted mission explodables, effects, cameras and spline records.
     pub effect_state: MissionEffectData,

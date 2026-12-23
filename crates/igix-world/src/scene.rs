@@ -230,7 +230,7 @@ fn assemble_scene(root: &DataRoot, mission: &MissionData, parts: WorldSceneAssem
     let stats = assembly_stats(mission, &parts);
     let overlays = crate::hud::SceneOverlays::load(root);
     let presentation_objects = parts.models.presentation_objects.clone();
-    let (lod, effect_models) = (parts.models.lod.clone(), parts.models.effect_models.clone());
+    let effect_models = parts.models.effect_models.clone();
     let WorldSceneAssembly {
         spawn,
         origin_raw,
@@ -258,7 +258,6 @@ fn assemble_scene(root: &DataRoot, mission: &MissionData, parts: WorldSceneAssem
         sky,
         lighting,
         mipmap,
-        lod,
         effect_models,
         stats,
         dynamics,
@@ -487,7 +486,7 @@ mod tests {
             model_instance_index: 0,
             local_radius: 3.7,
             lightmap: None,
-            shading: crate::model::PlacementShading::default(),
+            baked_vertex_colours: None,
             attachment_path: Vec::new(),
             transform: SceneTransform::from_translation(RenderPosition::new(10.0, 2.0, -3.0)),
             source_position: RawPosition {

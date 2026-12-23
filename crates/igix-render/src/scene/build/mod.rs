@@ -17,7 +17,9 @@ use crate::image::{texture_to_image, texture_to_image_with_max_mip_levels};
 use crate::material::{ModelLighting, TerrainFog};
 use crate::scene::RenderSceneData;
 use crate::scene::data::HudSpriteImages;
-use crate::scene::data::{SceneAssets, ScenePlan, TerrainRuntimePlan, TerrainTextureOffsets};
+use crate::scene::data::{
+    ModelPlacementPlans, SceneAssets, ScenePlan, TerrainRuntimePlan, TerrainTextureOffsets,
+};
 use crate::scene::stats::RenderStats;
 
 use images::TextureTable;
@@ -55,8 +57,11 @@ impl RenderSceneData {
             model_atlas_index: textures.model_atlas_index(),
             object_lightmap_atlas_index: textures.object_lightmap_atlas_index(),
             terrain_draws: terrain.draws,
-            model_placements: models.build_summary.model_placements,
-            lod: world.presentation.lod.clone(),
+            model_placements: ModelPlacementPlans {
+                dynamic_placements: models.build_summary.model_placements.dynamic_placements,
+                presentation_objects: models.build_summary.model_placements.presentation_objects,
+                effect_models: models.build_summary.model_placements.effect_models,
+            },
             model_lighting,
             terrain_fog,
             sky: sky.plan,

@@ -58,7 +58,6 @@ fn character(patrol: Option<PatrolBehavior>) -> PlacementBehavior {
     PlacementBehavior::Character {
         behavior: CharacterBehavior {
             mesh_index: 0,
-            lod_mesh_indices: Vec::new(),
             skeleton_index: 0,
             clip_id: 0,
             phase: 0.0,
@@ -114,7 +113,6 @@ fn event_dynamics(clips: HashMap<i32, AnimationClip>, x: f32) -> SceneDynamics {
     let behavior = PlacementBehavior::Character {
         behavior: CharacterBehavior {
             mesh_index: 0,
-            lod_mesh_indices: Vec::new(),
             skeleton_index: 0,
             clip_id: 2,
             phase: 0.0,

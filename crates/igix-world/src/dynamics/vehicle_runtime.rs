@@ -4575,7 +4575,6 @@ mod tests {
         let character = PlacementBehavior::Character {
             behavior: CharacterBehavior {
                 mesh_index: 0,
-                lod_mesh_indices: Vec::new(),
                 skeleton_index: 0,
                 clip_id: 0,
                 phase: 0.0,

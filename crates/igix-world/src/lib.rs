@@ -18,7 +18,6 @@ pub mod error;
 pub mod geometry;
 pub mod hud;
 pub mod lighting;
-pub mod lod;
 pub mod material;
 pub mod mipmap;
 pub mod model;
@@ -57,10 +56,6 @@ pub use hud::HudScene;
 pub use lighting::{
     DirectionalLightState, GlobalLightBaseState, LightingScene, StaticLightCategory,
 };
-pub use lod::{
-    DetailMeshCategory, DetailScaleCategory, DetailScales, LodScene, ModelLodEntry, ModelLodLevel,
-    ModelLodThresholds,
-};
 pub use material::{
     AlphaTest, BlendMode, CullMode, MaterialDrawState, SceneColor, TerrainPass, TerrainPassStates,
     TextureAddressMode, TextureFilterMode, TextureSampler,
@@ -69,7 +64,7 @@ pub use mipmap::MipmapScene;
 pub use model::{
     ModelAttachment, ModelCollisionMaterial, ModelCollisionPart, ModelCollisionTriangle,
     ModelLightmapBinding, ModelMesh, ModelMeshSection, ModelPlacement, ModelVertex, PlacementKind,
-    PlacementLightingEffect, PlacementShading, PresentationObjectPlacement,
+    PresentationObjectPlacement,
 };
 pub use scene::{ActorModelBounds, WorldScene, WorldStats};
 pub use scene_mission::WorldSceneMission;

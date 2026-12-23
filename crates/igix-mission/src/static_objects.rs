@@ -364,46 +364,42 @@ pub struct SplineObjRecord {
 
     /// Collision LOD selector stored by the spline owner task for `SplineObjRecord`.
     ///
-    /// Recovered `SplineObjWaypointParameterHandler` forwards task `+0x20` as
-    /// the `modelIndex` argument of `InitializeSplineObjSegment`; world spline
-    /// deformation resolves that LOD model's collision parts onto the segment.
+    /// Pending #295: recovered `SplineObjWaypointParameterHandler` forwards
+    /// task `+0x20` as the `modelIndex` argument of
+    /// `InitializeSplineObjSegment`; IGIX segment deformation does not select
+    /// collision model LOD parts yet.
     #[task(field = "Collision LOD")]
     pub collision_lod: i32,
 
     /// Owner position anchor for `SplineObjRecord`.
     ///
-    /// Unused metadata in the IGIX runtime: recovered
-    /// `SplineObjScriptWriteHandler` consumes task `+0x2c..+0x34` only when a
-    /// QVM script-write event targets the spline owner and translates waypoint
-    /// children by the target delta. IGIX mission flow has no spline-owner
-    /// script-write path and uses the authored world-space waypoint positions;
-    /// the value is preserved losslessly for follow-up #295.
+    /// Pending #295: recovered `SplineObjScriptWriteHandler` consumes task
+    /// `+0x2c..+0x34` as the scripting target position and translates waypoint
+    /// children by its delta; IGIX uses static authored waypoint positions.
     #[task(field = "Position", ty = RealSingleTriple)]
     pub position: ObjectPosition,
 
     /// Owner gamma angle for `SplineObjRecord`.
     ///
-    /// Unused metadata in the IGIX runtime: recovered
-    /// `SplineObjScriptWriteHandler` consumes task `+0x44` as `targetAngle` and
-    /// rotates waypoint children by its delta only on a QVM script write;
-    /// IGIX has no script-driven spline-owner update path, so the value is
-    /// preserved losslessly for follow-up #295.
+    /// Pending #295: recovered `SplineObjScriptWriteHandler` consumes task
+    /// `+0x44` as `targetAngle` and rotates waypoint children by its delta;
+    /// IGIX does not yet animate script-driven spline owners.
     #[task(field = "Gamma Orientation", ty = Angle)]
     pub gamma: f32,
 
     /// Dirlight angular effect colour for `SplineObjRecord`.
     ///
-    /// Recovered waypoint handling copies task `+0x50` into segment task
-    /// `+0xa8`; world assembly forwards this authored response into every
-    /// generated segment placement and the renderer scales directional light.
+    /// Pending #295: recovered waypoint handling copies task `+0x50` into
+    /// segment task `+0xa8` for per-segment angular lighting; IGIX renderer
+    /// batches use shared model lighting without per-segment effect colours.
     #[task(field = "Dirlight Angular Effect")]
     pub dirlight_angular_effect: crate::ColorRgb,
 
     /// Dirlight ambient effect colour for `SplineObjRecord`.
     ///
-    /// Recovered waypoint handling copies task `+0x5c` into segment task
-    /// `+0xb4`; world assembly forwards this authored response into every
-    /// generated segment placement and the renderer scales ambient light.
+    /// Pending #295: recovered waypoint handling copies task `+0x5c` into
+    /// segment task `+0xb4` for per-segment ambient lighting; IGIX renderer
+    /// batches use shared model lighting without per-segment effect colours.
     #[task(field = "Dirlight Ambient Effect")]
     pub dirlight_ambient_effect: crate::ColorRgb,
 }

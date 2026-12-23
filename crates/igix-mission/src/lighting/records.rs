@@ -57,25 +57,14 @@ pub struct GlobalLightRecord {
     pub radiosity_intensity: f32,
 
     /// Texture filter ambient colour channels for `GlobalLightRecord`.
-    ///
-    /// Unused metadata: recovered task initialization and
-    /// `SaveGlobalRenderState` copy the seven-float record, but the executable
-    /// contains no reader of that global render-state block; preserved on
-    /// `LightingScene` without a substitute.
     #[task(field = "Texture filter ambient colour")]
     pub texture_filter_ambient_colour: ColorRgb,
 
     /// Texture filter scale channels for `GlobalLightRecord`.
-    ///
-    /// Unused metadata: preserved with the write-only global render-state
-    /// record described by `texture_filter_ambient_colour`.
     #[task(field = "Texture filter scale")]
     pub texture_filter_scale: ColorRgb,
 
     /// Gamma input consumed by the texture-filter base-state fields for `GlobalLightRecord`.
-    ///
-    /// Unused metadata: preserved with the write-only global render-state
-    /// record described by `texture_filter_ambient_colour`.
     #[task(field = "Texture filter gamma")]
     pub texture_filter_gamma: f32,
 }
@@ -162,11 +151,10 @@ pub struct GlobalLightKeyframeRecord {
 
     /// Sky colour channels carried as the first base-state vector.
     ///
-    /// Unused metadata: recovered `SetGlobalLightBaseStateA` writes the
-    /// write-only sky debug direction and `SetGlobalLightBaseStateB` copies
-    /// the vector into the water task's `+0x4b58` state; no recovered sky or
-    /// water shading reader consumes it, so the value is preserved on
-    /// `LightingScene` without a substitute.
+    /// Pending #295: recovered `SetGlobalLightBaseStateA/B` forward this
+    /// three-float base-state prefix to the sky and water light-direction
+    /// globals; IGIX publishes it on `LightingScene` without a water/sky
+    /// lighting consumer.
     pub sky_colour: ColorRgb,
 
     /// Water ambient colour channels carried later in the base-state block.

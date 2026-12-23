@@ -3,9 +3,7 @@ use igix_mission::OrientationAngles;
 
 use crate::geometry::{AxisAlignedBounds, SceneNormal};
 use crate::material::MaterialDrawState;
-use crate::model::{
-    ModelCollisionPart, ModelCollisionTriangle, ModelMesh, ModelMeshSection, ModelVertex,
-};
+use crate::model::{ModelMesh, ModelMeshSection, ModelVertex};
 use crate::static_objects::spline::{DeformedMesh, SplineSegmentSpec, WireSpec};
 
 /// Builds one white test vertex with an upward normal at a render-local position.
@@ -60,9 +58,9 @@ fn assert_near(actual: RenderPosition, expected: [f32; 3]) {
     assert!((actual.z - expected[2]).abs() < 1.0e-4);
 }
 
-/// Builds the two-vertex model used by spline deformation tests.
-fn spline_source_mesh() -> ModelMesh {
-    source_mesh(vec![
+#[test]
+fn spline_segment_maps_model_length_axis_and_cross_section() {
+    let source = source_mesh(vec![
         vertex(RenderPosition {
             x: -0.5,
             y: 0.5,
@@ -73,15 +71,10 @@ fn spline_source_mesh() -> ModelMesh {
             y: 0.5,
             z: -0.25,
         }),
-    ])
-}
-
-/// Builds one unit-length segment specification with an authored collision LOD.
-fn spline_spec(raw_task_index: usize, collision_lod: i32) -> SplineSegmentSpec {
-    SplineSegmentSpec {
-        raw_task_index,
+    ]);
+    let spec = SplineSegmentSpec {
+        raw_task_index: 1,
         model_name: "test_model".to_owned(),
-        collision_lod,
         start: RawPosition::ZERO,
         end: RawPosition {
             x: 4096.0,
@@ -90,60 +83,13 @@ fn spline_spec(raw_task_index: usize, collision_lod: i32) -> SplineSegmentSpec {
         },
         start_orientation: OrientationAngles::zero(),
         end_orientation: OrientationAngles::zero(),
-        lighting_effect: crate::model::PlacementLightingEffect::default(),
-    }
-}
-
-#[test]
-fn spline_segment_maps_model_length_axis_and_cross_section() {
-    let source = spline_source_mesh();
-    let spec = spline_spec(1, 0);
-    let spline = DeformedMesh::from_spline_mesh(&source, &source, &spec, identity_origin());
+    };
+    let spline = DeformedMesh::from_spline_mesh(&source, &spec, identity_origin());
     let spline_start = spline.mesh.sections[0].vertices[0].position;
     let spline_end = spline.mesh.sections[0].vertices[1].position;
 
     assert_near(spline_start, [0.0, 0.5, -0.25]);
     assert_near(spline_end, [1.0, 0.5, -0.25]);
-}
-
-/// Builds one two-vertex collision part in the segment model's length axis.
-fn spline_collision_part() -> ModelCollisionPart {
-    ModelCollisionPart {
-        vertices: vec![
-            RenderPosition {
-                x: 0.0,
-                y: 0.0,
-                z: 0.0,
-            },
-            RenderPosition {
-                x: 1.0,
-                y: 0.0,
-                z: 0.0,
-            },
-        ],
-        triangles: vec![ModelCollisionTriangle {
-            first: 0,
-            second: 1,
-            third: 0,
-            material: 0,
-        }],
-        materials: Vec::new(),
-    }
-}
-
-#[test]
-fn spline_collision_lod_deforms_selected_collision_parts() {
-    let source = spline_source_mesh();
-    let mut collision_source = source.clone();
-    collision_source.collision_parts = vec![spline_collision_part()];
-
-    let spec = spline_spec(3, 1);
-    let spline =
-        DeformedMesh::from_spline_mesh(&source, &collision_source, &spec, identity_origin());
-
-    assert_eq!(spline.mesh.collision_parts.len(), 1);
-    assert_near(spline.mesh.collision_parts[0].vertices[0], [0.5, 0.0, 0.0]);
-    assert_near(spline.mesh.collision_parts[0].vertices[1], [1.0, 0.0, 0.0]);
 }
 
 #[test]

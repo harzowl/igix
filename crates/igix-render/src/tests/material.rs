@@ -184,32 +184,6 @@ fn terrain_fog_uniform_and_cloud_scroll_wraps() {
 }
 
 #[test]
-fn object_lighting_effect_scales_ambient_and_directional_uniforms() {
-    let scene = fixture::synthetic_scene();
-    let lighting = ModelLighting::from_world(&scene);
-    let effect = igix_world::PlacementLightingEffect {
-        ambient: SceneColor::new(0.5, 0.25, 0.75),
-        angular: SceneColor::new(0.8, 0.4, 0.2),
-    };
-    let uniform = lighting
-        .with_object_effect(effect)
-        .model_uniform(&MaterialDrawState::model_section());
-
-    assert!(approx(uniform.ambient.x, lighting.ambient.x * 0.5));
-    assert!(approx(uniform.ambient.y, lighting.ambient.y * 0.25));
-    assert!(approx(uniform.ambient.z, lighting.ambient.z * 0.75));
-    assert!(approx(uniform.light_front.x, lighting.light_front.x * 0.8));
-    assert!(approx(uniform.light_front.y, lighting.light_front.y * 0.4));
-    assert!(approx(uniform.light_back.z, lighting.light_back.z * 0.2));
-    assert_eq!(
-        uniform.light_direction,
-        lighting
-            .model_uniform(&MaterialDrawState::model_section())
-            .light_direction
-    );
-}
-
-#[test]
 fn model_material_keeps_static_fog_constants() {
     let scene = fixture::synthetic_scene();
     let lighting = ModelLighting::from_world(&scene);

@@ -39,8 +39,7 @@ pub(crate) fn bake_unbound_lighting(
             continue;
         };
 
-        placement.shading.baked_vertex_colours =
-            Some(bake_placement(mesh, &placement.transform, &sampler));
+        placement.baked_vertex_colours = Some(bake_placement(mesh, &placement.transform, &sampler));
     }
 }
 

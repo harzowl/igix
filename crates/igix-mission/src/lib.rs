@@ -22,7 +22,6 @@ pub mod extractor;
 pub(crate) mod gun;
 pub mod lighting;
 pub(crate) mod loader;
-pub mod lod;
 pub(crate) mod magic_objects;
 pub(crate) mod patrol;
 pub(crate) mod pickup;
@@ -54,7 +53,6 @@ pub use lighting::{
     DirlightKeyframeRecord, DirlightRecord, GlobalLightKeyframeRecord, GlobalLightRecord,
     LightCategoryState, LightmapInfoRecord, MipMapControlRecord,
 };
-pub use lod::{LodSettingsRecord, ModelLodSettingsRecord};
 
 pub use magic_objects::{MagicObjectDefinition, MagicObjectParameters, RudderChannel};
 pub use patrol::{HumanAiRecord, PatrolPathCommandRecord, PatrolPathRecord};

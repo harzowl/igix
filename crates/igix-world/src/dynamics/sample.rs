@@ -277,13 +277,6 @@ impl SceneDynamics {
             .and_then(Option::as_ref)
             .and_then(|skin| set.map(|set| skin.pose_sections_and_normals(set, clip_id, clip_time)))
             .unwrap_or_default();
-        let lod_poses = collect_character_lod_poses(
-            self.skins.as_slice(),
-            &character.lod_mesh_indices,
-            set.map(|value| value.as_ref()),
-            clip_id,
-            clip_time,
-        );
         let animation_events =
             set.and_then(|set| set.clip(clip_id))
                 .map_or_else(Vec::new, |clip| {
@@ -300,42 +293,9 @@ impl SceneDynamics {
         DynamicPlacementUpdate::new(placement.placement_index, transform)
             .sections(posed.positions)
             .section_normals(posed.normals)
-            .lod_poses(lod_poses)
             .animation_events(animation_events)
             .build()
     }
-}
-
-/// Poses every higher character LOD mesh with the active skeleton clip.
-fn collect_character_lod_poses(
-    skins: &[Option<std::sync::Arc<crate::model::ModelSkin>>],
-    lod_mesh_indices: &[usize],
-    set: Option<&crate::model::AnimationSet>,
-    clip_id: i32,
-    clip_time: f32,
-) -> Vec<super::CharacterLodPose> {
-    let Some(set) = set else {
-        return Vec::new();
-    };
-    let mut poses = Vec::with_capacity(lod_mesh_indices.len());
-
-    for (offset, mesh_index) in lod_mesh_indices.iter().enumerate() {
-        let Some(pose) = skins
-            .get(*mesh_index)
-            .and_then(Option::as_ref)
-            .map(|skin| skin.pose_sections_and_normals(set, clip_id, clip_time))
-        else {
-            continue;
-        };
-
-        poses.push(super::CharacterLodPose {
-            level_index: offset + 1,
-            sections: pose.positions,
-            section_normals: pose.normals,
-        });
-    }
-
-    poses
 }
 
 /// Collects clip events emitted between two interval endpoints for one character.
