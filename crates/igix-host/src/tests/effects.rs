@@ -10,11 +10,11 @@ use igix_gameplay::player::WorldVector;
 use igix_gameplay::systems::{EffectDescriptor, EffectSprite, SmokeFadeMode};
 use igix_render::{EffectBlendMode, EffectSpriteFrameScene};
 
+use crate::combat_effects::RECOVERED_TRACER_THICKNESS_METRES;
 use crate::combat_effects::geometry::{
-    EffectCameraView, billboard_transform, decal_transform, fallback_material,
+    DECAL_SURFACE_OFFSET_METRES, EffectCameraView, billboard_transform, decal_transform,
     min_screen_billboard_size, sprite_material, tracer_ribbon_mesh,
 };
-use crate::combat_effects::{ENGINE_DECAL_SURFACE_OFFSET, ENGINE_TRACER_THICKNESS};
 use crate::effect_policy::{
     EffectRenderPolicy, EffectTransparentOrder, camera_view_distance, effect_order_key,
     effect_sort_bias, order_effect_descriptors, weather_order_key, weather_sort_bias,
@@ -119,17 +119,18 @@ fn sprite_material_uses_authored_colour_alpha_texture_and_frame_uvs() {
 }
 
 #[test]
-fn fallback_material_keeps_authored_tint_and_darkening_policy() {
+fn authored_sprite_material_keeps_tint_alpha_and_darkening_policy() {
     let image = Handle::default();
-    let material = fallback_material(
+    let material = sprite_material(
         image.clone(),
+        None,
         ColorRgb {
             red: 1.0,
             green: 0.35,
             blue: 0.05,
         },
         0.55,
-        EffectRenderPolicy::card(SmokeFadeMode::Darkening),
+        SmokeFadeMode::Darkening,
     );
     let tint = material.tint();
 
@@ -197,7 +198,7 @@ fn decal_transform_aligns_quad_normal_and_offsets_from_surface() {
     assert!((facing - Vec3::X).length() < 1.0e-5);
     assert!(approx(
         transformed.translation.x,
-        4.0 + ENGINE_DECAL_SURFACE_OFFSET
+        4.0 + DECAL_SURFACE_OFFSET_METRES
     ));
     assert!(approx(transformed.translation.y, 5.0));
     assert!(approx(transformed.scale.x, 0.2));
@@ -225,7 +226,7 @@ fn tracer_ribbon_mesh_uses_authored_endpoint_colours_and_alpha() {
         end_colour,
         0.6,
         Quat::IDENTITY,
-        ENGINE_TRACER_THICKNESS,
+        RECOVERED_TRACER_THICKNESS_METRES,
     )
     .expect("tracer mesh");
     let Some(VertexAttributeValues::Float32x4(colours)) =
