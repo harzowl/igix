@@ -55,8 +55,7 @@ impl RenderSceneData {
             model_atlas_index: textures.model_atlas_index(),
             object_lightmap_atlas_index: textures.object_lightmap_atlas_index(),
             terrain_draws: terrain.draws,
-            dynamic_placements: models.build_summary.dynamic_placements,
-            presentation_objects: models.build_summary.presentation_objects,
+            model_placements: models.build_summary.model_placements,
             model_lighting,
             terrain_fog,
             sky: sky.plan,
@@ -126,7 +125,11 @@ fn build_stats(
             model_section_entity_count: models.build_summary.entity_count,
         },
         render_core: crate::scene::stats::RenderCore {
-            dynamic_placement_count: models.build_summary.dynamic_placements.len(),
+            dynamic_placement_count: models
+                .build_summary
+                .model_placements
+                .dynamic_placements
+                .len(),
             skipped_empty_section_count: models.build_summary.skipped_count,
             lightmap_texture_count: world.geometry.lightmap_textures.len(),
             texture_image_count: textures.len(),

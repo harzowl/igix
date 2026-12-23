@@ -12,9 +12,9 @@ use crate::camera::CameraSnapshot;
 
 pub(crate) use build::TerrainBuildResult;
 pub(crate) use data::{
-    CloudLayerPlan, DynamicPlacementPlan, EffectArtImagePlan, ModelBatchPlan,
-    PresentationVariantPlan, SceneAssets, ScenePlan, SkyPlan, TerrainDrawPlan, TerrainRuntimePlan,
-    scene_colour_rgb,
+    CloudLayerPlan, DynamicPlacementPlan, EffectArtImagePlan, LodLevelPlan, LodPlacementPlan,
+    ModelBatchPlan, ModelPlacementPlans, PresentationVariantPlan, SceneAssets, ScenePlan, SkyPlan,
+    TerrainDrawPlan, TerrainRuntimePlan, scene_colour_rgb,
 };
 pub use data::{HudIconImage, HudSpriteImages};
 pub use stats::RenderStats;

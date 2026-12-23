@@ -5,8 +5,8 @@ use bevy::math::{Vec3, Vec4};
 use bevy::mesh::Mesh;
 use igix_core::RenderPosition;
 use igix_world::{
-    EffectSpriteFrameScene, MaterialDrawState, SceneColor, SceneDynamics, SceneTransform,
-    TerrainPassStates, TerrainSource,
+    DetailMeshCategory, EffectSpriteFrameScene, MaterialDrawState, SceneColor, SceneDynamics,
+    SceneTransform, TerrainPassStates, TerrainSource,
 };
 
 use crate::material::{CloudUniform, ModelLighting, TerrainFog};
@@ -68,11 +68,8 @@ pub(crate) struct ScenePlan {
     /// Terrain draw descriptors in base, additive and lightmap order.
     pub terrain_draws: Vec<TerrainDrawPlan>,
 
-    /// Dynamic placements excluded from merged static batches.
-    pub dynamic_placements: Vec<DynamicPlacementPlan>,
-
-    /// Selectable object model variants rendered as toggleable local entities.
-    pub presentation_objects: Vec<PresentationObjectPlan>,
+    /// Dynamic, presentation and LOD placement plans rendered separately.
+    pub model_placements: ModelPlacementPlans,
 
     /// Shared lighting uniform values for model materials.
     pub model_lighting: ModelLighting,
@@ -230,6 +227,60 @@ pub(crate) struct PresentationVariantPlan {
 
     /// Authored placement transform.
     pub initial_transform: SceneTransform,
+}
+
+/// Placement plans rendered through separate switchable entities.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct ModelPlacementPlans {
+    /// Dynamic placements excluded from merged static batches.
+    pub dynamic_placements: Vec<DynamicPlacementPlan>,
+
+    /// Selectable object model variants rendered as toggleable local entities.
+    pub presentation_objects: Vec<PresentationObjectPlan>,
+
+    /// Model LOD selections rendered as switchable local entities.
+    pub lod_placements: Vec<LodPlacementPlan>,
+}
+
+/// One static placement with authored model LOD levels selected at runtime.
+#[derive(Debug, Clone)]
+pub(crate) struct LodPlacementPlan {
+    /// Index into `WorldScene::placements`.
+    pub placement_index: usize,
+
+    /// Raw task index owning the placement.
+    pub raw_task_index: usize,
+
+    /// Registered model stem selecting the LOD entry.
+    pub model_name: String,
+
+    /// Recovered mesh category selecting the global LOD scale fields.
+    pub category: DetailMeshCategory,
+
+    /// Authored placement transform applied to every level.
+    pub initial_transform: SceneTransform,
+
+    /// Object bounding radius in metres passed as the LOD extent.
+    pub object_radius: f32,
+
+    /// Loaded LOD levels starting with LOD 0.
+    pub levels: Vec<LodLevelPlan>,
+}
+
+/// One selectable LOD level of a static placement.
+#[derive(Debug, Clone)]
+pub(crate) struct LodLevelPlan {
+    /// Zero-based LOD level index.
+    pub level_index: usize,
+
+    /// Model stem naming this LOD mesh.
+    pub model_name: String,
+
+    /// Model-local culling sphere centre.
+    pub local_center: Vec3,
+
+    /// Local-space material batches making up this LOD level.
+    pub batches: Vec<DynamicBatchPlan>,
 }
 
 /// One local-space material batch bound to a dynamic placement entity.
