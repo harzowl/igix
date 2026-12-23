@@ -216,7 +216,10 @@ fn build_enemy_weapon_placement(
         model_instance_index: parent.model_instance_index,
         local_radius,
         lightmap: lighting.lightmap,
-        baked_vertex_colours: lighting.baked_vertex_colours,
+        shading: crate::model::PlacementShading {
+            baked_vertex_colours: lighting.baked_vertex_colours,
+            lighting_effect: parent.shading.lighting_effect,
+        },
         attachment_path: vec![WEAPON_ATTACHMENT_MARKER],
         transform,
         source_position: parent.source_position,
