@@ -46,6 +46,22 @@ pub struct AiGunState {
 
     /// Whether the movement loop sound is active for the current error.
     pub sound_active: bool,
+
+    /// Live loaded-ammo and firing state for this AI stationary gun.
+    pub firing: AiGunFiringState,
+}
+
+/// Live loaded-ammo and firing state for one AI stationary gun.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AiGunFiringState {
+    /// Remaining loaded rounds for this AI stationary gun.
+    pub ammo_remaining: i32,
+
+    /// Whether the gun fired during the latest 30 Hz tick.
+    pub fired_this_tick: bool,
+
+    /// Accumulated per-fire return rotation in degrees.
+    pub recoil_degrees: f32,
 }
 
 /// Immutable authored aiming configuration for one AI stationary gun.
@@ -68,6 +84,15 @@ pub(crate) struct AiGunConfig {
 
     /// Authored turret movement loop sound definition name.
     sound_name: String,
+
+    /// Authored weapon pickup round count.
+    ammo_capacity: i32,
+
+    /// Per-fire extra rotation step in radians.
+    return_step: f32,
+
+    /// Minimum target distance required before firing, in metres.
+    return_scale: f32,
 }
 
 impl AiGunConfig {
@@ -80,6 +105,9 @@ impl AiGunConfig {
             pitch_speed_degrees_per_second,
             yaw_speed_degrees_per_second,
             sound_name,
+            range,
+            return_speed,
+            return_scale,
             ..
         } = behavior
         else {
@@ -94,7 +122,12 @@ impl AiGunConfig {
             && pitch_speed_degrees_per_second.is_finite()
             && *pitch_speed_degrees_per_second >= 0.0
             && yaw_speed_degrees_per_second.is_finite()
-            && *yaw_speed_degrees_per_second >= 0.0;
+            && *yaw_speed_degrees_per_second >= 0.0
+            && *range >= 0
+            && return_speed.is_finite()
+            && *return_speed >= 0.0
+            && return_scale.is_finite()
+            && *return_scale >= 0.0;
 
         if !valid {
             return None;
@@ -113,6 +146,9 @@ impl AiGunConfig {
             yaw_speed: yaw_speed_degrees_per_second.to_radians(),
             pitch_speed: pitch_speed_degrees_per_second.to_radians(),
             sound_name: sound_name.clone(),
+            ammo_capacity: *range,
+            return_step: return_speed.to_radians() / SIMULATION_HZ,
+            return_scale: *return_scale,
         })
     }
 }
@@ -149,6 +185,15 @@ struct AiGunMotion {
 
     /// Whether the movement loop sound is active.
     sound_active: bool,
+
+    /// Remaining loaded rounds.
+    ammo_remaining: i32,
+
+    /// Whether the latest tick fired.
+    fired_this_tick: bool,
+
+    /// Accumulated return rotation in radians.
+    recoil: f32,
 }
 
 impl AiGunMotion {
@@ -156,6 +201,7 @@ impl AiGunMotion {
     fn new(config: AiGunConfig, initial: SceneTransform) -> Self {
         let initial_yaw =
             super::ForwardAxes::from_transform(initial).map_or(0.0, |axes| (-axes.z).atan2(axes.x));
+        let ammo_remaining = config.ammo_capacity;
 
         Self {
             config,
@@ -165,6 +211,9 @@ impl AiGunMotion {
             pitch: 0.0,
             previous_pitch: 0.0,
             sound_active: false,
+            ammo_remaining,
+            fired_this_tick: false,
+            recoil: 0.0,
         }
     }
 
@@ -175,6 +224,9 @@ impl AiGunMotion {
         self.pitch = 0.0;
         self.previous_pitch = 0.0;
         self.sound_active = false;
+        self.ammo_remaining = self.config.ammo_capacity;
+        self.fired_this_tick = false;
+        self.recoil = 0.0;
     }
 
     /// Advances one fixed 30 Hz aiming tick toward an optional viewer target.
@@ -201,6 +253,22 @@ impl AiGunMotion {
             .clamp(self.config.pitch_min, self.config.pitch_max);
         self.sound_active = (self.yaw - targets.yaw).abs() > AIM_SOUND_THRESHOLD_RADIANS
             || (self.pitch - targets.pitch).abs() > AIM_SOUND_THRESHOLD_RADIANS;
+
+        let aligned = viewer.is_some_and(|target| {
+            let distance =
+                (target.x - initial.translation.x).hypot(target.z - initial.translation.z);
+
+            (self.yaw - targets.yaw).abs() < 0.087_266_47
+                && (self.pitch - targets.pitch).abs() < 0.087_266_47
+                && distance > self.config.return_scale
+        });
+
+        self.fired_this_tick = aligned && self.ammo_remaining > 0;
+
+        if self.fired_this_tick {
+            self.ammo_remaining -= 1;
+            self.recoil += self.config.return_step;
+        }
     }
 
     /// Computes clamped yaw and pitch targets toward the viewer.
@@ -236,10 +304,14 @@ impl AiGunMotion {
         let pitch = self.previous_pitch + (self.pitch - self.previous_pitch) * alpha;
         let yaw_turn = SceneRotation::from_raw_angles(OrientationAngles::yaw(yaw));
         let pitch_turn = SceneRotation::pitch(pitch);
+        let recoil_turn = SceneRotation::from_raw_angles(OrientationAngles::yaw(self.recoil));
 
         SceneTransform {
             translation: initial.translation,
-            rotation: yaw_turn.combined(pitch_turn).combined(initial.rotation),
+            rotation: yaw_turn
+                .combined(pitch_turn)
+                .combined(recoil_turn)
+                .combined(initial.rotation),
         }
     }
 
@@ -257,6 +329,11 @@ impl AiGunMotion {
             pitch_speed_degrees_per_second: self.config.pitch_speed.to_degrees(),
             sound_name: self.config.sound_name.clone(),
             sound_active: self.sound_active,
+            firing: AiGunFiringState {
+                ammo_remaining: self.ammo_remaining,
+                fired_this_tick: self.fired_this_tick,
+                recoil_degrees: self.recoil.to_degrees(),
+            },
         }
     }
 }
@@ -446,5 +523,46 @@ mod tests {
         assert_eq!(state.pitch_degrees, -10.0);
         assert_ne!(instance.local_pose(1.0).rotation, identity().rotation);
         assert_eq!(instance.local_pose(1.0).translation, identity().translation);
+    }
+
+    #[test]
+    fn ai_gun_fires_consumes_authored_ammo_and_applies_return_speed() {
+        let config = AiGunConfig::from_magic(&MagicObjectParameters::AiStationaryGun {
+            child_model: "700_12_1".to_owned(),
+            yaw_limit_degrees: 90.0,
+            max_up_degrees: 30.0,
+            max_down_degrees: -30.0,
+            range: 2,
+            pitch_speed_degrees_per_second: 30.0,
+            yaw_speed_degrees_per_second: 30.0,
+            sound_name: "tank_turret".to_owned(),
+            return_speed: 60.0,
+            return_scale: 1.0,
+        })
+        .expect("valid firing config");
+        let initial = identity();
+        let mut motion = AiGunMotion::new(config, initial);
+        let near = RenderPosition {
+            x: 0.5,
+            y: 0.0,
+            z: 0.0,
+        };
+        let far = RenderPosition {
+            x: 5.0,
+            y: 0.0,
+            z: 0.0,
+        };
+
+        motion.advance_tick(initial, Some(near));
+        assert!(!motion.fired_this_tick);
+        assert_eq!(motion.ammo_remaining, 2);
+        motion.advance_tick(initial, Some(far));
+        assert!(motion.fired_this_tick);
+        assert_eq!(motion.ammo_remaining, 1);
+        assert!(motion.recoil > 0.0);
+        motion.advance_tick(initial, Some(far));
+        motion.advance_tick(initial, Some(far));
+        assert_eq!(motion.ammo_remaining, 0);
+        assert!(!motion.fired_this_tick);
     }
 }

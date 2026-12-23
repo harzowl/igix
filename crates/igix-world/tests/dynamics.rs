@@ -1132,6 +1132,7 @@ fn assert_ai_gun_initial(state: &igix_world::AiGunState, gun: &igix_world::Model
     assert!(support::approx(state.pitch_speed_degrees_per_second, 60.0));
     assert_eq!(state.sound_name, "tank_turret");
     assert!(!state.sound_active);
+    assert_eq!(state.firing.ammo_remaining, 10000);
 }
 
 fn assert_ai_gun_turning(runtime: &VehicleRuntime, raw_task_index: usize, gun_index: usize) {
@@ -1157,6 +1158,8 @@ fn assert_ai_gun_aligned(runtime: &VehicleRuntime, raw_task_index: usize, gun_in
     assert!((aligned.yaw_degrees.abs() - 180.0).abs() < 1.0e-2);
     assert!((aligned.pitch_degrees + 10.0).abs() < 1.0e-2);
     assert!(!aligned.sound_active);
+    assert!(aligned.firing.ammo_remaining < 10000);
+    assert!(aligned.firing.recoil_degrees > 0.0);
     assert!(
         runtime
             .sound_states()
