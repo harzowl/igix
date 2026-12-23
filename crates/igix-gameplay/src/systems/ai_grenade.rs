@@ -1,11 +1,12 @@
 //! Authored AI grenade throw scheduling, ballistic flight and fuse timing.
 
-use crate::error::{GameplayError, GameplayErrorKind};
+use crate::error::GameplayError;
 use crate::player::{CollisionWorld, WorldVector};
 
 use super::ai::AiAgent;
 use super::ai_combat::{AiCombatConfig, delay_ticks, deterministic_unit};
 use super::ai_types::AiAgentState;
+use super::grenade_body::GrenadeBodyState;
 
 /// 30 Hz reference tick duration used by projectile integration.
 const TICK_SECONDS: f64 = 1.0 / 30.0;
@@ -24,16 +25,49 @@ const ENGINE_GRENADE_GRAVITY_METRES_PER_SECOND_SQUARED: f64 =
 /// Converts a raw engine speed unit per tick into metres per second.
 pub(crate) const ENGINE_RAW_SPEED_PER_TICK_TO_METRES_PER_SECOND: f64 = 30.0 / 4096.0;
 
-/// Minimum segment hit distance accepted to ignore a start point on a surface.
-const MIN_HIT_DISTANCE: f64 = 1.0e-5;
+/// One loaded grenade contact point in model-local render-space metres.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GrenadeContactPoint {
+    /// Model-local magic-vertex position in metres.
+    pub local_position: WorldVector,
+
+    /// Authored point restitution from `DefinePhysicsObjType` contact point `vBounceFactor`.
+    pub restitution: f32,
+
+    /// Authored generic contact friction from `DefinePhysicsObjType` contact point `vFrictionY`.
+    pub friction: f32,
+}
+
+/// Loaded grenade rigid-body box dimensions in render-space metres.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct GrenadeBoxDimensions {
+    /// Box extent along render-space X.
+    pub x: f64,
+
+    /// Box extent along render-space Y.
+    pub y: f64,
+
+    /// Box extent along render-space Z.
+    pub z: f64,
+}
+
+/// Inverse box inertia diagonal in recovered raw-unit axes.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub(crate) struct InverseInertia {
+    /// Inverse inertia around the model-local X axis.
+    pub(crate) x: f32,
+
+    /// Inverse inertia around the model-local Y axis.
+    pub(crate) y: f32,
+
+    /// Inverse inertia around the model-local Z axis.
+    pub(crate) z: f32,
+}
 
 /// Resolved grenade collision parameters from loaded physics definitions.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct GrenadePhysics {
     /// Authored rigid-body mass from the physics primary tuning value.
-    ///
-    /// The recovered engine uses this for box inertia; the point-mass
-    /// ballistic integration is translation-only and mass-independent.
     pub mass: f64,
 
     /// Gravitational acceleration in metres per second squared.
@@ -53,6 +87,15 @@ pub struct GrenadePhysics {
     /// Converted from `DefinePhysicsObjType` final tuning stored in the
     /// recovered `PhysicsObjModelData.restEnergyThreshold` field at `+0x2d0`.
     pub rest_energy_threshold: f64,
+
+    /// Body box dimensions in render-space metres.
+    ///
+    /// Loaded from the authored physics size and converted from the recovered
+    /// Z-up model axes into render-space Y-up axes.
+    pub dimensions: GrenadeBoxDimensions,
+
+    /// Loaded model magic-vertex contact points used by the rigid-body solver.
+    pub contact_points: Vec<GrenadeContactPoint>,
 }
 
 impl Default for GrenadePhysics {
@@ -64,6 +107,8 @@ impl Default for GrenadePhysics {
             radius: 0.0,
             rest_speed_threshold: 0.0,
             rest_energy_threshold: 0.0,
+            dimensions: GrenadeBoxDimensions::default(),
+            contact_points: Vec::new(),
         }
     }
 }
@@ -77,12 +122,71 @@ impl GrenadePhysics {
     /// only stops exact zero speed.
     #[must_use]
     pub fn is_at_rest(&self, speed_metres_per_second: f64) -> bool {
-        if self.rest_speed_threshold > 0.0 || self.rest_energy_threshold > 0.0 {
+        if self.has_rest_thresholds() {
             speed_metres_per_second < self.rest_speed_threshold
                 && speed_metres_per_second * speed_metres_per_second < self.rest_energy_threshold
         } else {
             speed_metres_per_second <= f64::EPSILON
         }
+    }
+
+    /// Reports whether the loaded profile carries complete rigid-body contact geometry.
+    pub(crate) fn has_rigid_body_geometry(&self) -> bool {
+        let dimensions = self.dimensions;
+
+        self.mass.is_finite()
+            && self.mass > 0.0
+            && self.gravity.is_finite()
+            && self.gravity >= 0.0
+            && dimensions.x.is_finite()
+            && dimensions.x > 0.0
+            && dimensions.y.is_finite()
+            && dimensions.y > 0.0
+            && dimensions.z.is_finite()
+            && dimensions.z > 0.0
+            && !self.contact_points.is_empty()
+    }
+
+    /// Reports whether either recovered rest threshold was loaded.
+    pub(crate) fn has_rest_thresholds(&self) -> bool {
+        self.rest_speed_threshold > 0.0 || self.rest_energy_threshold > 0.0
+    }
+
+    /// Returns the inverse body mass in recovered physics units.
+    pub(crate) fn inverse_mass(&self) -> f32 {
+        (1.0 / self.mass) as f32
+    }
+
+    /// Returns the inverse box inertia diagonal in recovered raw-unit axes.
+    pub(crate) fn box_inverse_inertia(&self) -> InverseInertia {
+        const RAW_UNITS_PER_METRE: f64 = 4096.0;
+        const BOX_INERTIA_FACTOR: f32 = 0.083_333_336;
+
+        let a = (self.dimensions.x * RAW_UNITS_PER_METRE) as f32;
+        let b = (self.dimensions.y * RAW_UNITS_PER_METRE) as f32;
+        let c = (self.dimensions.z * RAW_UNITS_PER_METRE) as f32;
+        let a2 = a * a;
+        let b2 = b * b;
+        let c2 = c * c;
+        let mass = self.mass as f32;
+        let inertia_z = (b2 + a2) * mass * BOX_INERTIA_FACTOR;
+        let inertia_y = (c2 + a2) * mass * BOX_INERTIA_FACTOR;
+        let inertia_x = (c2 + b2) * mass * BOX_INERTIA_FACTOR;
+
+        InverseInertia {
+            x: 1.0 / inertia_x,
+            y: 1.0 / inertia_y,
+            z: 1.0 / inertia_z,
+        }
+    }
+
+    /// Returns the loaded final tuning as the raw angular rest threshold squared.
+    pub(crate) fn rest_spin_speed_squared_raw(&self) -> f32 {
+        const RAW_SPEED_TO_METRES: f64 = 30.0 / 4096.0;
+
+        let raw_squared = RAW_SPEED_TO_METRES * RAW_SPEED_TO_METRES;
+
+        (self.rest_energy_threshold / raw_squared) as f32
     }
 }
 
@@ -163,19 +267,34 @@ fn try_schedule_grenade(
     let origin = agent.position;
     let velocity = launch_velocity(origin, target, timings.flight_ticks, physics.gravity);
 
-    agent.combat.weapon_state.grenades_thrown =
-        agent.combat.weapon_state.grenades_thrown.wrapping_add(1);
-    agent.combat.grenade_state.grenade_origin = Some(origin);
-    agent.combat.grenade_state.grenade_target = Some(target);
-    agent.combat.grenade_state.grenade_position = Some(origin);
-    agent.combat.grenade_state.grenade_velocity = Some(velocity);
-    agent.combat.grenade_state.grenade_bounces = 0;
-    agent.combat.grenade_state.grenade_fuse_total_ticks = timings.fuse_ticks;
-    agent.combat.grenade_state.grenade_flight_ticks = timings.flight_ticks;
-    agent.combat.grenade_state.grenade_fuse_ticks = timings.fuse_ticks;
-    agent.combat.grenade_state.grenade_cooldown_ticks = timings.fuse_ticks;
+    start_grenade_flight(agent, origin, target, velocity, timings);
 
     None
+}
+
+/// Stores one newly launched grenade flight and fuse state on its agent.
+fn start_grenade_flight(
+    agent: &mut AiAgent,
+    origin: WorldVector,
+    target: WorldVector,
+    velocity: WorldVector,
+    timings: GrenadeTimings,
+) {
+    agent.combat.weapon_state.grenades_thrown =
+        agent.combat.weapon_state.grenades_thrown.wrapping_add(1);
+
+    let state = &mut agent.combat.grenade_state;
+
+    state.grenade_origin = Some(origin);
+    state.grenade_target = Some(target);
+    state.grenade_position = Some(origin);
+    state.grenade_velocity = Some(velocity);
+    state.grenade_body = Some(GrenadeBodyState::new(origin, velocity));
+    state.grenade_bounces = 0;
+    state.grenade_fuse_total_ticks = timings.fuse_ticks;
+    state.grenade_flight_ticks = timings.flight_ticks;
+    state.grenade_fuse_ticks = timings.fuse_ticks;
+    state.grenade_cooldown_ticks = timings.fuse_ticks;
 }
 
 /// Authored minimum and maximum grenade throw distances in metres.
@@ -225,27 +344,34 @@ fn step_projectile(
     world: &CollisionWorld,
     physics: &GrenadePhysics,
 ) -> Result<(), GameplayError> {
-    let (Some(mut position), Some(mut velocity)) = (
+    let (Some(position), Some(velocity)) = (
         agent.combat.grenade_state.grenade_position,
         agent.combat.grenade_state.grenade_velocity,
     ) else {
         return Ok(());
     };
+    let mut body = agent
+        .combat
+        .grenade_state
+        .grenade_body
+        .unwrap_or_else(|| GrenadeBodyState::new(position, velocity));
 
-    step_grenade_projectile(&mut position, &mut velocity, TICK_SECONDS, world, physics)?;
+    body.advance(TICK_SECONDS, world, physics)?;
 
-    agent.combat.grenade_state.grenade_position = Some(position);
-    agent.combat.grenade_state.grenade_velocity = Some(velocity);
+    agent.combat.grenade_state.grenade_body = Some(body);
+    agent.combat.grenade_state.grenade_position = Some(body.position());
+    agent.combat.grenade_state.grenade_velocity = Some(body.velocity());
+    agent.combat.grenade_state.grenade_bounces = body.bounces();
 
     Ok(())
 }
 
-/// Advances one ballistic grenade segment by a timestep.
+/// Advances one grenade projectile through the recovered rigid-body contact solver.
 ///
-/// Surface contact fails closed until the recovered rigid-body slot contact
-/// solver (`UpdatePhysicsObjContacts`) is ported; no provisional restitution or
-/// friction response is substituted. In-flight gravity and loaded rest
-/// thresholds remain consumed.
+/// Loaded profiles step the oriented box with per-contact magic-vertex points,
+/// authored restitution/friction and fixed 30 Hz integration. A profile without
+/// loaded rigid-body contact geometry uses the ballistic fallback and fails
+/// closed if it meets a surface because no contact response is available.
 pub fn step_grenade_projectile(
     position: &mut WorldVector,
     velocity: &mut WorldVector,
@@ -253,27 +379,11 @@ pub fn step_grenade_projectile(
     world: &CollisionWorld,
     physics: &GrenadePhysics,
 ) -> Result<(), GameplayError> {
-    if physics.is_at_rest(velocity.length()) {
-        return Ok(());
-    }
+    let mut body = GrenadeBodyState::new(*position, *velocity);
 
-    let gravity = WorldVector::vertical(-physics.gravity.max(0.0));
-    let next_velocity = velocity.offset_by(gravity.scale(dt_seconds));
-    let next_position = position.offset_by(next_velocity.scale(dt_seconds));
-
-    if world
-        .segment_hit(*position, next_position)
-        .is_some_and(|hit| hit.distance > MIN_HIT_DISTANCE || next_velocity.dot(hit.normal) < 0.0)
-    {
-        return Err(GameplayError::without_offset(
-            GameplayErrorKind::UnsupportedBehavior,
-            "grenade contact",
-            "surface contact requires the recovered multi-slot PhysicsObj contact solver; simplified restitution/friction response was removed (#296)",
-        ));
-    }
-
-    *position = next_position;
-    *velocity = next_velocity;
+    body.advance(dt_seconds, world, physics)?;
+    *position = body.position();
+    *velocity = body.velocity();
 
     Ok(())
 }
@@ -289,6 +399,7 @@ fn detonate(agent: &mut AiAgent) -> Option<AiGrenadeExplosion> {
     agent.combat.grenade_state.grenade_origin = None;
     agent.combat.grenade_state.grenade_target = None;
     agent.combat.grenade_state.grenade_velocity = None;
+    agent.combat.grenade_state.grenade_body = None;
     agent.combat.grenade_state.grenade_bounces = 0;
 
     position.map(|position| AiGrenadeExplosion { position })
@@ -305,6 +416,7 @@ impl AiAgent {
         self.combat.grenade_state.grenade_flight_ticks = 0;
         self.combat.grenade_state.grenade_position = None;
         self.combat.grenade_state.grenade_velocity = None;
+        self.combat.grenade_state.grenade_body = None;
         self.combat.grenade_state.grenade_bounces = 0;
     }
 

@@ -93,6 +93,9 @@ pub struct AiCombatGrenadeState {
 
     /// Number of world surfaces hit since the throw.
     pub grenade_bounces: u32,
+
+    /// Recovered oriented rigid-body state for the in-flight grenade.
+    pub(crate) grenade_body: Option<super::grenade_body::GrenadeBodyState>,
 }
 
 /// AI combat bound weapon, configuration, prone and recoil state.
@@ -182,6 +185,7 @@ impl AiCombatState {
         self.grenade_state.grenade_flight_ticks = 0;
         self.grenade_state.grenade_position = None;
         self.grenade_state.grenade_velocity = None;
+        self.grenade_state.grenade_body = None;
         self.grenade_state.grenade_bounces = 0;
     }
 

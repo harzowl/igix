@@ -154,11 +154,21 @@ pub struct GameplaySessionRuntimeFields {
     /// Deterministic random state for player firing spread and recoil.
     pub(super) combat_random: PseudoRandomState,
 
+    /// Loaded model geometry anchors and collision bounds.
+    pub(super) model_geometry: GameplaySessionModelGeometryFields,
+}
+
+/// Loaded model-derived anchors and collision geometry provided by the host.
+#[derive(Debug, Default)]
+pub struct GameplaySessionModelGeometryFields {
     /// Loaded gun-model point 3 anchors keyed by authored weapon id.
     pub(super) weapon_model_points: BTreeMap<i32, WorldVector>,
 
     /// Loaded gun-model point 2 firing anchors keyed by authored weapon id.
     pub(super) weapon_launch_points: BTreeMap<i32, WorldVector>,
+
+    /// Loaded model magic vertices keyed by model stem for physics contact points.
+    pub(super) model_magic_vertices: BTreeMap<String, Vec<WorldVector>>,
 
     /// Loaded character-model collision spheres keyed by soldier raw task index.
     pub(super) actor_collision_bounds: BTreeMap<usize, crate::systems::ActorCollisionBounds>,

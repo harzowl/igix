@@ -160,7 +160,7 @@ impl GameplaySession {
             weapon.identity.script_constant.as_str(),
             camera.position,
             direction,
-            &self.session_runtime.weapon_launch_points,
+            &self.session_runtime.model_geometry.weapon_launch_points,
         )?;
 
         self.queue_effect_sound(&profile.sound_name, position, false);

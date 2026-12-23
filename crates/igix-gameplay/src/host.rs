@@ -74,7 +74,6 @@ pub struct GameplayFrame {
 mod session_parts;
 
 pub use explosion_events::ExplosionEvent;
-use session_parts::GuardSpawn;
 pub use session_parts::{
     GameplaySessionAiScriptFields, GameplaySessionCameraFields, GameplaySessionDefinitionFields,
     GameplaySessionDynamicState, GameplaySessionEffectFields, GameplaySessionFlowFields,
@@ -83,6 +82,7 @@ pub use session_parts::{
     GameplaySessionRuntimeFields, GameplaySessionRuntimeTrackers, GameplaySessionSoundState,
     GameplaySessionSpawnFields, GameplaySessionState,
 };
+use session_parts::{GameplaySessionModelGeometryFields, GuardSpawn};
 
 /// Integrated mission gameplay session driven by recovered data scripts.
 #[derive(Debug)]
@@ -218,9 +218,7 @@ impl GameplaySession {
                 input_journal: setup.input_journal,
                 sound_bank,
                 combat_random: crate::random::PseudoRandomState::seeded(0),
-                weapon_model_points: BTreeMap::new(),
-                weapon_launch_points: BTreeMap::new(),
-                actor_collision_bounds: BTreeMap::new(),
+                model_geometry: GameplaySessionModelGeometryFields::default(),
             },
             state: GameplaySessionState {
                 dynamic_state: GameplaySessionDynamicState {
@@ -345,7 +343,7 @@ impl GameplaySession {
     /// loaded `Gun Model` `MVTX` record 3. Firing a weapon with an authored
     /// `Casing Model` fails closed when its anchor is absent.
     pub fn set_weapon_model_points(&mut self, points: BTreeMap<i32, WorldVector>) {
-        self.session_runtime.weapon_model_points = points;
+        self.session_runtime.model_geometry.weapon_model_points = points;
     }
 
     /// Installs loaded gun-model point 2 firing anchors keyed by weapon id.
@@ -354,7 +352,16 @@ impl GameplaySession {
     /// loaded `Gun Model` `MVTX` record 2. Player grenade and missile launch
     /// fail closed when the active weapon has no loaded firing anchor.
     pub fn set_weapon_launch_points(&mut self, points: BTreeMap<i32, WorldVector>) {
-        self.session_runtime.weapon_launch_points = points;
+        self.session_runtime.model_geometry.weapon_launch_points = points;
+    }
+
+    /// Installs loaded model magic vertices keyed by model stem.
+    ///
+    /// Callers provide each loaded model's base `MVTX` points in model-local
+    /// metres. Grenade physics contact points fail closed when their referenced
+    /// model magic vertex is absent.
+    pub fn set_model_magic_vertices(&mut self, vertices: BTreeMap<String, Vec<WorldVector>>) {
+        self.session_runtime.model_geometry.model_magic_vertices = vertices;
     }
 
     /// Installs loaded character-model collision spheres keyed by soldier raw
@@ -363,7 +370,7 @@ impl GameplaySession {
         &mut self,
         bounds: BTreeMap<usize, crate::systems::ActorCollisionBounds>,
     ) {
-        self.session_runtime.actor_collision_bounds = bounds;
+        self.session_runtime.model_geometry.actor_collision_bounds = bounds;
     }
 
     /// Returns the current mission-flow HUD snapshot.

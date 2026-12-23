@@ -257,7 +257,7 @@ impl GameplaySession {
             .any(|agent| {
                 agent.state != AiAgentState::Dead && agent.combat.weapon_state.config.is_some()
             })
-            .then(|| self.session_definitions.definitions.grenade_physics())
+            .then(|| self.grenade_physics())
             .transpose()?;
 
         for index in 0..self.state.dynamic_state.ai.len() {

@@ -1,11 +1,16 @@
 //! Authored AI weapon damage application against the player.
 
+use std::collections::BTreeMap;
+
 use crate::DataValue;
 use crate::definitions::{
     GameplayDefinitions, PhysicsObjectDefinition, WeaponDefinition, WeaponExtra,
 };
 use crate::error::{GameplayError, GameplayErrorKind};
-use crate::systems::{ExplosionConfig, GrenadePhysics, blast_damage_at, deterministic_unit};
+use crate::player::WorldVector;
+use crate::systems::{
+    ExplosionConfig, GrenadeContactPoint, GrenadePhysics, blast_damage_at, deterministic_unit,
+};
 
 use super::GameplaySession;
 
@@ -134,13 +139,6 @@ impl GameplayDefinitions {
         })
     }
 
-    /// Resolves loaded grenade physics dimensions, bounce count and rest threshold.
-    pub(super) fn grenade_physics(&self) -> Result<GrenadePhysics, GameplayError> {
-        let weapon = grenade_weapon(self)?;
-
-        self.grenade_physics_for_weapon(weapon)
-    }
-
     /// Resolves loaded physics parameters for one grenade-family weapon.
     pub(super) fn grenade_physics_for_weapon(
         &self,
@@ -167,8 +165,77 @@ impl GameplayDefinitions {
         resolved.rest_energy_threshold = f64::from(physics.spec.final_tuning.max(0.0))
             * raw_speed_to_metres
             * raw_speed_to_metres;
+        resolved.dimensions = crate::systems::GrenadeBoxDimensions {
+            x: f64::from(physics.spec.secondary_tuning.max(0.0)),
+            y: f64::from(physics.spec.quaternary_tuning.max(0.0)),
+            z: f64::from(physics.spec.tertiary_tuning.max(0.0)),
+        };
 
         Ok(resolved)
+    }
+
+    /// Resolves loaded model magic-vertex contact points for one grenade physics definition.
+    pub(super) fn grenade_contact_points_for_weapon(
+        &self,
+        weapon: &WeaponDefinition,
+        model_magic_vertices: &BTreeMap<String, Vec<WorldVector>>,
+    ) -> Result<Vec<GrenadeContactPoint>, GameplayError> {
+        let physics =
+            grenade_physics_object(self, weapon).ok_or_else(|| missing_grenade_physics(weapon))?;
+        let model = physics.spec.model.trim();
+
+        if physics.spec.bones.is_empty() {
+            return Err(GameplayError::without_offset(
+                GameplayErrorKind::InvalidValue,
+                weapon.identity.script_constant.as_str(),
+                format!("grenade physics definition '{model}' has no authored contact points"),
+            ));
+        }
+
+        let Some(points) = model_magic_vertices.get(model) else {
+            return Err(GameplayError::without_offset(
+                GameplayErrorKind::InvalidValue,
+                weapon.identity.script_constant.as_str(),
+                format!(
+                    "grenade physics model '{model}' has no loaded model magic vertices for its contact points"
+                ),
+            ));
+        };
+        let mut contacts = Vec::with_capacity(physics.spec.bones.len());
+
+        for (index, bone) in physics.spec.bones.iter().enumerate() {
+            let vertex = usize::try_from(bone.kind)
+                .ok()
+                .and_then(|kind| points.get(kind))
+                .ok_or_else(|| {
+                    GameplayError::without_offset(
+                        GameplayErrorKind::InvalidValue,
+                        weapon.identity.script_constant.as_str(),
+                        format!(
+                            "grenade physics definition '{model}' contact point {index} references missing model magic vertex {}",
+                            bone.kind
+                        ),
+                    )
+                })?;
+
+            if !bone.x.is_finite() || !bone.z.is_finite() {
+                return Err(GameplayError::without_offset(
+                    GameplayErrorKind::InvalidValue,
+                    weapon.identity.script_constant.as_str(),
+                    format!(
+                        "grenade physics definition '{model}' contact point {index} has non-finite restitution/friction"
+                    ),
+                ));
+            }
+
+            contacts.push(GrenadeContactPoint {
+                local_position: *vertex,
+                restitution: bone.x,
+                friction: bone.z,
+            });
+        }
+
+        Ok(contacts)
     }
 
     /// Resolves the authored player grenade fuse duration in seconds.
@@ -359,6 +426,31 @@ impl GameplaySession {
     }
 }
 
+impl GameplaySession {
+    /// Resolves the loaded grenade rigid-body profile including model contact points.
+    pub(super) fn grenade_physics(&self) -> Result<GrenadePhysics, GameplayError> {
+        let weapon = grenade_weapon(&self.session_definitions.definitions)?;
+
+        self.grenade_physics_for_weapon(weapon)
+    }
+
+    /// Resolves one grenade-family weapon's profile including model contact points.
+    pub(super) fn grenade_physics_for_weapon(
+        &self,
+        weapon: &WeaponDefinition,
+    ) -> Result<GrenadePhysics, GameplayError> {
+        let definitions = &self.session_definitions.definitions;
+        let mut physics = definitions.grenade_physics_for_weapon(weapon)?;
+
+        physics.contact_points = definitions.grenade_contact_points_for_weapon(
+            weapon,
+            &self.session_runtime.model_geometry.model_magic_vertices,
+        )?;
+
+        Ok(physics)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use igix_assets::DataRoot;
@@ -376,11 +468,25 @@ mod tests {
         crate::definitions::GameplayDefinitions::load(&root).expect("load definitions")
     }
 
+    /// Finds the loaded grenade weapon definition.
+    fn grenade_weapon(
+        definitions: &crate::definitions::GameplayDefinitions,
+    ) -> &crate::definitions::WeaponDefinition {
+        definitions
+            .weapons
+            .iter()
+            .find(|weapon| weapon.identity.script_constant == "WEAPON_ID_GRENADE")
+            .expect("grenade weapon")
+    }
+
     #[test]
     #[ignore = "requires IGIX_CORPUS_DIR"]
     fn retail_grenade_physics_consumes_primary_tuning_mass() {
         let definitions = retail_definitions();
-        let physics = definitions.grenade_physics().expect("grenade physics");
+        let weapon = grenade_weapon(&definitions);
+        let physics = definitions
+            .grenade_physics_for_weapon(weapon)
+            .expect("grenade physics");
         let raw_speed = 30.0 / 4096.0;
 
         assert!((physics.mass - 0.3).abs() < 1.0e-6);
@@ -394,11 +500,7 @@ mod tests {
     #[ignore = "requires IGIX_CORPUS_DIR"]
     fn retail_grenade_fuse_and_engine_burst_counts_follow_loaded_weapon() {
         let definitions = retail_definitions();
-        let weapon = definitions
-            .weapons
-            .iter()
-            .find(|weapon| weapon.identity.script_constant == "WEAPON_ID_GRENADE")
-            .expect("grenade weapon");
+        let weapon = grenade_weapon(&definitions);
         let fuse = definitions
             .grenade_fuse_seconds_for_weapon(weapon)
             .expect("loaded grenade fuse");

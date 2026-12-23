@@ -98,6 +98,7 @@ impl GameplaySession {
 
         let Some(anchor) = self
             .session_runtime
+            .model_geometry
             .weapon_model_points
             .get(&weapon.identity.weapon_id)
             .copied()
