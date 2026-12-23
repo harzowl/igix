@@ -121,6 +121,34 @@ fn anim_task_stream_waits_for_delay_and_publishes_target_parameters() {
 }
 
 #[test]
+fn anim_task_restart_preserves_target_binding_and_reset_parameters() {
+    let mut runtime = running_after_delay();
+    runtime.step().expect("release tick");
+    assert_eq!(drive(&runtime).parameters[1], 0.5);
+    runtime.restart();
+
+    let restarted = drive(&runtime);
+
+    assert_eq!(restarted.target_task_id, 10);
+    assert_eq!(restarted.target_raw_task_index, Some(0));
+    assert!(!restarted.running);
+    assert_eq!(restarted.dispatch_count, 0);
+    assert_eq!(restarted.tick, 0);
+    assert_eq!(restarted.parameters[1], -1.0);
+    assert_eq!(restarted.parameters[2], -2.0);
+
+    runtime.set_symbol("external.run", Scalar::Bool { value: true });
+    runtime.step().expect("restart delay tick");
+    runtime.step().expect("restart release tick");
+
+    let resumed = drive(&runtime);
+
+    assert_eq!(resumed.dispatch_count, 1);
+    assert_eq!(resumed.parameters[1], 0.5);
+    assert_eq!(resumed.parameters[2], 0.25);
+}
+
+#[test]
 fn anim_task_script_write_applies_heli_reset_sentinels() {
     let mut runtime = runtime_from(vec![
         target_record(0, 10, "Heli"),

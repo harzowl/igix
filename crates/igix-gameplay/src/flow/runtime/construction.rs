@@ -134,12 +134,18 @@ impl MissionFlowRuntime {
         task.task_state.initial_flags = task.task_state.flags.clone();
         task.runtime_state.initial_integers = task.task_state.integers.clone();
         task.runtime_state.initial_reals = task.task_state.reals.clone();
-        task.initial_object = task.object.clone();
         self.execution.tasks.push(task);
         self.sync_task_symbols(self.execution.tasks.len() - 1);
         self.refresh_hud();
 
         Ok(())
+    }
+
+    /// Captures finalized object state snapshots after post-load target binding.
+    pub(super) fn snapshot_initial_objects(&mut self) {
+        for task in &mut self.execution.tasks {
+            task.initial_object = task.object.clone();
+        }
     }
 
     /// Registers one expression, flag or scalar field from a flow task.
