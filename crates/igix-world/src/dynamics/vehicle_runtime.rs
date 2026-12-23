@@ -19,6 +19,7 @@ use super::attachment::RelativeChildTransform;
 use super::cockpit::{CockpitState, HatchState, VehicleCockpitState, VehicleHatchState};
 use super::door::{DoorState, VehicleDoorState};
 use super::gear::{GearState, VehicleGearState};
+use super::radar::{RadarDishInstance, RadarDishState};
 use super::rudder::{VehicleRudderConfig, VehicleRudderState};
 use super::vehicle_raw::{VehicleControlCurrent, VehicleRawState};
 use super::{DynamicPlacementUpdate, PlacementBehavior, SceneDynamics};
@@ -933,6 +934,9 @@ pub struct VehicleRuntime {
     /// Attachment and character followers parented to vehicle placements.
     followers: Vec<AttachmentFollower>,
 
+    /// Loaded radar dish sweep states.
+    radars: Vec<RadarDishInstance>,
+
     /// Continuous simulation clock in seconds used for 30 Hz tick alignment.
     elapsed_seconds: f64,
 }
@@ -1072,10 +1076,28 @@ impl SceneDynamics {
             })
             .collect();
 
+        let radars = self
+            .placements
+            .iter()
+            .filter_map(|placement| {
+                let PlacementBehavior::RadarDish { behavior } = &placement.behavior else {
+                    return None;
+                };
+
+                Some(RadarDishInstance::new(
+                    placement.placement_index,
+                    placement.raw_task_index,
+                    placement.initial,
+                    behavior.clone(),
+                ))
+            })
+            .collect();
+
         VehicleRuntime {
             vehicles,
             trains,
             followers,
+            radars,
             elapsed_seconds: 0.0,
         }
     }
@@ -1539,6 +1561,10 @@ impl VehicleRuntime {
             }
         }
 
+        for radar in &mut self.radars {
+            radar.reset();
+        }
+
         self.elapsed_seconds = 0.0;
     }
 
@@ -1899,6 +1925,7 @@ impl VehicleRuntime {
         self.step_trains(&controls_by_task, true);
         self.step_vehicle_doors();
         self.step_vehicle_parts();
+        self.step_radars();
     }
 
     /// Advances every loaded vehicle door one fixed 30 Hz callback tick.
@@ -1907,6 +1934,13 @@ impl VehicleRuntime {
             if let Some(door) = &mut follower.door {
                 door.advance_tick();
             }
+        }
+    }
+
+    /// Advances every loaded radar dish one fixed 30 Hz callback tick.
+    fn step_radars(&mut self) {
+        for radar in &mut self.radars {
+            radar.advance_tick();
         }
     }
 
@@ -2004,6 +2038,7 @@ impl VehicleRuntime {
         self.step_trains(&controls_by_task, false);
         self.step_vehicle_doors();
         self.step_vehicle_parts();
+        self.step_radars();
     }
 
     /// Builds sampled placement updates at the latest fixed-tick poses.
@@ -2116,6 +2151,12 @@ impl VehicleRuntime {
             );
         }
 
+        for radar in &self.radars {
+            updates.push(
+                DynamicPlacementUpdate::new(radar.placement_index, radar.local_pose(alpha)).build(),
+            );
+        }
+
         updates.sort_by_key(|update| update.placement_index);
 
         updates
@@ -2204,6 +2245,26 @@ impl VehicleRuntime {
         }
 
         transforms
+    }
+
+    /// Returns live loaded radar dish sweep states.
+    #[must_use]
+    pub fn radar_dish_states(&self) -> Vec<RadarDishState> {
+        self.radars
+            .iter()
+            .map(RadarDishInstance::snapshot)
+            .collect()
+    }
+
+    /// Stops one loaded radar dish by setting its target sweep rate to zero.
+    pub fn stop_radar_dish(&mut self, placement_index: usize) {
+        if let Some(radar) = self
+            .radars
+            .iter_mut()
+            .find(|radar| radar.placement_index == placement_index)
+        {
+            radar.motion.stop();
+        }
     }
 
     /// Returns loaded vehicle and train sound source states.

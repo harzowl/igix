@@ -14,8 +14,8 @@ use super::motion::append_static_motion;
 use super::patrol::{PatrolLookup, PatrolSpeeds};
 use super::{
     CharacterBehavior, CharacterRuntimeParent, CharacterRuntimeParents, DynamicPlacement,
-    PlacementBehavior, SceneDynamics, TrainBinding, VehicleCockpitConfig, VehicleDoorConfig,
-    VehicleGearConfig, VehicleHatchConfig, VehicleRudderConfig,
+    PlacementBehavior, RadarDishConfig, SceneDynamics, TrainBinding, VehicleCockpitConfig,
+    VehicleDoorConfig, VehicleGearConfig, VehicleHatchConfig, VehicleRudderConfig,
 };
 
 mod entry;
@@ -82,14 +82,24 @@ fn append_scripted_objects(
     }
 }
 
-/// Appends attachments owned by dynamic roots so parts follow parent motion.
+/// Appends radar dish attachments and attachments owned by dynamic roots.
 fn append_dynamic_attachments(
     dynamic: &mut Vec<DynamicPlacement>,
     models: &ModelLoad,
     placements: &[ModelPlacement],
 ) {
+    append_radar_dishes(dynamic, models, placements);
+
     let roots: Vec<(usize, SceneTransform)> = dynamic
         .iter()
+        .filter(|placement| {
+            !matches!(
+                placement.behavior,
+                PlacementBehavior::Attachment { .. }
+                    | PlacementBehavior::RadarDish { .. }
+                    | PlacementBehavior::CharacterWeapon { .. }
+            )
+        })
         .map(|placement| (placement.placement_index, placement.initial))
         .collect();
     let mut claimed = dynamic_indices(dynamic);
@@ -103,6 +113,36 @@ fn append_dynamic_attachments(
             root_initial,
             &mut claimed,
         );
+    }
+}
+
+/// Appends every loaded radar dish attachment as its own dynamic placement.
+fn append_radar_dishes(
+    dynamic: &mut Vec<DynamicPlacement>,
+    models: &ModelLoad,
+    placements: &[ModelPlacement],
+) {
+    let mut existing = dynamic_indices(dynamic);
+
+    for (placement_index, placement) in placements.iter().enumerate() {
+        if placement.attachment_path.is_empty() || existing.contains(&placement_index) {
+            continue;
+        }
+
+        let Some(behavior) =
+            attachment_behavior(models, placement).and_then(RadarDishConfig::from_magic)
+        else {
+            continue;
+        };
+
+        existing.insert(placement_index);
+        dynamic.push(DynamicPlacement {
+            placement_index,
+            raw_task_index: placement.raw_task_index,
+            kind: placement.kind,
+            initial: placement.transform,
+            behavior: PlacementBehavior::RadarDish { behavior },
+        });
     }
 }
 

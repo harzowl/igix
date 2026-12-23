@@ -7,6 +7,7 @@ mod door;
 mod gear;
 mod motion;
 mod patrol;
+mod radar;
 mod raw_rigid_body;
 mod rudder;
 mod sample;
@@ -39,6 +40,8 @@ pub(crate) use door::VehicleDoorConfig;
 pub use door::{VehicleDoorKind, VehicleDoorState};
 pub(crate) use gear::VehicleGearConfig;
 pub use gear::VehicleGearState;
+pub(crate) use radar::RadarDishConfig;
+pub use radar::RadarDishState;
 pub(crate) use rudder::VehicleRudderConfig;
 pub use rudder::VehicleRudderState;
 pub use vehicle_runtime::{
@@ -199,6 +202,12 @@ pub(super) enum PlacementBehavior {
     Turret {
         /// Turret tracking state and limit.
         behavior: TurretBehavior,
+    },
+
+    /// Loaded radar dish sweeping about its raw Z axis.
+    RadarDish {
+        /// Authored radar dish sweep configuration.
+        behavior: RadarDishConfig,
     },
 
     /// Train car driven by a consist plan.
