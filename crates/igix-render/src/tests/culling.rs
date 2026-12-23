@@ -245,6 +245,7 @@ fn disabled_container_task_hides_dynamic_section_entity() {
                 },
                 section_indices: vec![0],
                 copy_index: 0,
+                level_index: 0,
             },
         ))
         .id();
