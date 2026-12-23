@@ -1029,6 +1029,34 @@ mod tests {
     }
 
     #[test]
+    fn magic_object_cockpit_and_hatch_decode_and_reject_bad_shapes() {
+        let cockpit =
+            parse("TASKTYPE_COCKPITSHIELD", vec![Value::int(60)]).expect("cockpit shield");
+        let hatch = parse("TASKTYPE_HATCH", vec![Value::Float { value: 90.0 }]).expect("hatch");
+
+        assert_eq!(
+            cockpit.behavior,
+            MagicObjectParameters::CockpitShield {
+                angle_degrees: 60.0
+            }
+        );
+        assert_eq!(
+            hatch.behavior,
+            MagicObjectParameters::Hatch {
+                angle_degrees: 90.0
+            }
+        );
+        assert_error_kind(
+            parse("TASKTYPE_COCKPITSHIELD", Vec::new()),
+            MissionErrorKind::MalformedCallback,
+        );
+        assert_error_kind(
+            parse("TASKTYPE_HATCH", vec![text("bad angle")]),
+            MissionErrorKind::InvalidValue,
+        );
+    }
+
+    #[test]
     fn magic_object_visibility_filters_gameplay_volumes() {
         for task_type in ["TASKTYPE_DEATHZONE", "TASKTYPE_SCAMERALENSVIEWCONE"] {
             let hidden = parse(task_type, Vec::new()).expect("hidden zone");
