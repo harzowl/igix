@@ -395,3 +395,43 @@ fn retail_zoom_weapon_uses_loaded_min_fov_extra() {
 
     assert!((released - 1.0).abs() < 1.0e-6);
 }
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn retail_binocular_weapon_uses_loaded_fov_extras() {
+    let mut session = level_session("location0/level1");
+    let binocular = weapon_id(&session, "WEAPON_ID_BINOCULARS");
+    let has_extra = session
+        .definitions()
+        .weapons
+        .iter()
+        .find(|weapon| weapon.identity.weapon_id == binocular)
+        .is_some_and(|weapon| {
+            weapon
+                .presentation
+                .extras
+                .iter()
+                .any(|extra| extra.name().contains("Binocular - Default FOV"))
+        });
+
+    assert!(has_extra);
+
+    let state = session
+        .step(
+            &PlayerInput {
+                weapon: igix_gameplay::player::PlayerWeaponInput {
+                    binoculars: true,
+                    ..Default::default()
+                },
+                ..PlayerInput::default()
+            },
+            &[],
+            &CollisionWorld::default(),
+        )
+        .expect("toggle binoculars")
+        .player
+        .camera
+        .fov_scale;
+
+    assert!(state < 1.0);
+}
