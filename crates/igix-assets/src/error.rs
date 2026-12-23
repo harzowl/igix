@@ -25,6 +25,9 @@ pub enum AssetErrorKind {
     /// A file exists but could not be read.
     ReadFailed,
 
+    /// A loose file could not be created or written.
+    WriteFailed,
+
     /// An ILFF archive failed structural validation.
     ArchiveParse,
 
@@ -41,6 +44,7 @@ impl fmt::Display for AssetErrorKind {
             Self::InvalidLogicalPath => "invalid relative logical path",
             Self::MissingFile => "file not found",
             Self::ReadFailed => "file read failed",
+            Self::WriteFailed => "file write failed",
             Self::ArchiveParse => "invalid resource archive",
             Self::MissingResource => "logical resource not found",
         };

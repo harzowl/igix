@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -103,6 +104,50 @@ impl DataRoot {
 
         Ok(Arc::from(bytes.into_boxed_slice()))
     }
+
+    /// Writes a loose file at a safe relative logical path without archive lookup.
+    pub fn write_relative(&self, relative_path: &str, bytes: &[u8]) -> Result<(), AssetError> {
+        validate_relative_path(relative_path)?;
+
+        let path = self.root.join(relative_path);
+
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).map_err(|error| {
+                AssetError::new(
+                    AssetErrorKind::WriteFailed,
+                    relative_path,
+                    format!("create directory failed: {}", error.kind()),
+                )
+            })?;
+        }
+
+        write_durable(&path, bytes).map_err(|error| {
+            AssetError::new(
+                AssetErrorKind::WriteFailed,
+                relative_path,
+                format!("write failed: {}", error.kind()),
+            )
+        })
+    }
+}
+
+/// Writes bytes through a sibling temporary file and durable rename.
+fn write_durable(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let mut temporary = path.as_os_str().to_os_string();
+
+    temporary.push(".tmp");
+
+    let temporary = PathBuf::from(temporary);
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(&temporary)?;
+
+    file.write_all(bytes)?;
+    file.sync_all()?;
+
+    fs::rename(&temporary, path)
 }
 
 /// Mounted archive resources plus loose-file fallback under one data root.

@@ -78,6 +78,21 @@ fn data_root_requires_directory_and_missions_and_validates_lookup_paths() {
             AssetErrorKind::InvalidLogicalPath
         );
     }
+
+    root.write_relative("missions/nested/recording.bin", b"recorded")
+        .expect("write nested file");
+    assert_eq!(
+        root.read_relative("missions/nested/recording.bin")
+            .expect("read written file")
+            .as_ref(),
+        b"recorded"
+    );
+    assert_eq!(
+        root.write_relative("../escape", b"x")
+            .expect_err("invalid write path")
+            .kind(),
+        AssetErrorKind::InvalidLogicalPath
+    );
 }
 
 fn store_with_two_archives() -> (tempfile::TempDir, ResourceStore) {
