@@ -50,7 +50,8 @@ pub use sound_types::{SoundBase, SoundDefinition, SoundDefinitionKind, SoundOffs
 pub use subtitle::{MovieSubtitleCatalog, MovieSubtitleFont, MovieSubtitleText};
 pub use types::{ColorBytes, TaskTypeRef};
 pub use weapon_model::{
-    AmmoDisplayType, SightDisplayType, WeaponAnimations, WeaponDefinition, WeaponExtra,
+    AmmoDisplayType, PlayerActionAnimation, PlayerAnimationClips, SightDisplayType,
+    WeaponAnimations, WeaponDefinition, WeaponExtra,
 };
 
 use ammo::AmmoDefinitionBindings;

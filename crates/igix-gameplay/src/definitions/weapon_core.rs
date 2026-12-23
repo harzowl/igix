@@ -229,12 +229,12 @@ fn read_presentation(
 /// clips; decoding must preserve that order rather than grouping the core
 /// clips together.
 fn read_animations(reader: &mut ArgumentReader<'_>) -> Result<WeaponAnimations, GameplayError> {
-    let stand = reader.int("StandAnim")?;
-    let moving = reader.int("MoveAnim")?;
-    let fire_primary = reader.int("FireAnim1")?;
-    let fire_secondary = reader.int("FireAnim2")?;
-    let fire_tertiary = reader.int("FireAnim3")?;
-    let reload = reader.int("ReloadAnim")?;
+    let stand = read_clip(reader, "StandAnim")?;
+    let moving = read_clip(reader, "MoveAnim")?;
+    let fire_primary = read_clip(reader, "FireAnim1")?;
+    let fire_secondary = read_clip(reader, "FireAnim2")?;
+    let fire_tertiary = read_clip(reader, "FireAnim3")?;
+    let reload = read_clip(reader, "ReloadAnim")?;
 
     Ok(WeaponAnimations {
         core: crate::definitions::weapon_model::WeaponAnimationsCore {
@@ -248,15 +248,26 @@ fn read_animations(reader: &mut ArgumentReader<'_>) -> Result<WeaponAnimations, 
             fire_tertiary,
         },
         upper: crate::definitions::weapon_model::WeaponAnimationsUpper {
-            upper_stand: reader.int("UpperBodyStandAnim")?,
-            upper_walk: reader.int("UpperBodyWalkAnim")?,
-            upper_crouch: reader.int("UpperBodyCrouchAnim")?,
-            upper_crouch_run: reader.int("UpperBodyCrouchRunAnim")?,
-            upper_run: reader.int("UpperBodyRunAnim")?,
-            upper_fire: reader.int("UpperBodyFireAnim")?,
-            upper_reload: reader.int("UpperBodyReloadAnim")?,
+            upper_stand: read_clip(reader, "UpperBodyStandAnim")?,
+            upper_walk: read_clip(reader, "UpperBodyWalkAnim")?,
+            upper_crouch: read_clip(reader, "UpperBodyCrouchAnim")?,
+            upper_crouch_run: read_clip(reader, "UpperBodyCrouchRunAnim")?,
+            upper_run: read_clip(reader, "UpperBodyRunAnim")?,
+            upper_fire: read_clip(reader, "UpperBodyFireAnim")?,
+            upper_reload: read_clip(reader, "UpperBodyReloadAnim")?,
         },
     })
+}
+
+/// Reads one animation clip id, allowing only -1 (unset) or non-negative ids.
+fn read_clip(reader: &mut ArgumentReader<'_>, field: &str) -> Result<i32, GameplayError> {
+    let clip = reader.int(field)?;
+
+    if clip < -1 {
+        return Err(reader.invalid_choice(field, "-1 or a non-negative clip id", clip));
+    }
+
+    Ok(clip)
 }
 
 /// Seed task type token default when a seed omits an optional task type.

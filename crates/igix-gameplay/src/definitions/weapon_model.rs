@@ -78,6 +78,93 @@ pub struct WeaponAnimations {
     pub upper: WeaponAnimationsUpper,
 }
 
+/// Recovered player action animation selection from `SetPlayerActionState`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlayerActionAnimation {
+    /// Standing, weapon switching or ready state (`StandAnim` + upper stand).
+    Stand,
+
+    /// Walking movement (`MoveAnim` + upper walk).
+    Walk,
+
+    /// Running movement (`MoveAnim` + upper run).
+    Run,
+
+    /// Stationary crouch (`StandAnim` + upper crouch).
+    Crouch,
+
+    /// Moving crouch (`StandAnim` + upper crouch-run).
+    CrouchRun,
+
+    /// Ordinary firing (`FireAnim1` + upper fire).
+    Fire,
+
+    /// Reload or weapon use (`ReloadAnim` + upper reload).
+    Reload,
+
+    /// Repeating action variant (`FireAnim1..3` + upper fire).
+    Variant {
+        /// Zero-based action variant index selecting primary/secondary/tertiary fire.
+        index: u8,
+    },
+}
+
+/// Resolved primary and upper-body clips for one player action animation state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct PlayerAnimationClips {
+    /// Weapon or first-person model track clip id when authored.
+    pub weapon_clip: Option<i32>,
+
+    /// Upper-body or player-body secondary track clip id when authored.
+    pub upper_body_clip: Option<i32>,
+}
+
+/// Converts one authored animation clip id into an optional valid clip.
+fn valid_clip_id(clip_id: i32) -> Option<i32> {
+    (clip_id >= 0).then_some(clip_id)
+}
+
+impl WeaponAnimations {
+    /// Resolves authored clips for one recovered player action animation state.
+    ///
+    /// The state-to-field mapping comes from the recovered
+    /// `SetPlayerActionState` switch: primary clips come from the
+    /// `StandAnim`/`MoveAnim`/`FireAnim1..3`/`ReloadAnim` slots and secondary
+    /// clips come from the seven `UpperBody*` slots.
+    #[must_use]
+    pub fn action_clips(&self, state: PlayerActionAnimation) -> PlayerAnimationClips {
+        let (weapon_clip, upper_body_clip) = match state {
+            PlayerActionAnimation::Stand => (self.core.stand, self.upper.upper_stand),
+            PlayerActionAnimation::Walk => (self.core.moving, self.upper.upper_walk),
+            PlayerActionAnimation::Run => (self.core.moving, self.upper.upper_run),
+            PlayerActionAnimation::Crouch => (self.core.stand, self.upper.upper_crouch),
+            PlayerActionAnimation::CrouchRun => (self.core.stand, self.upper.upper_crouch_run),
+            PlayerActionAnimation::Fire => (self.fire.fire_primary, self.upper.upper_fire),
+            PlayerActionAnimation::Reload => (self.core.reload, self.upper.upper_reload),
+            PlayerActionAnimation::Variant { index: 0 } => {
+                (self.fire.fire_primary, self.upper.upper_fire)
+            }
+            PlayerActionAnimation::Variant { index: 1 } => {
+                (self.fire.fire_secondary, self.upper.upper_fire)
+            }
+            PlayerActionAnimation::Variant { index: _ } => {
+                (self.fire.fire_tertiary, self.upper.upper_fire)
+            }
+        };
+
+        PlayerAnimationClips {
+            weapon_clip: valid_clip_id(weapon_clip),
+            upper_body_clip: valid_clip_id(upper_body_clip),
+        }
+    }
+
+    /// Resolves the recovered M16A2 M203 alternate-fire body clip (`FireAnim2`).
+    #[must_use]
+    pub fn alternate_fire_clip(&self) -> Option<i32> {
+        valid_clip_id(self.fire.fire_secondary)
+    }
+}
+
 /// One named weapon configuration extra attached by a TagItem child task.
 #[derive(Debug, Clone, PartialEq)]
 pub enum WeaponExtra {

@@ -3,7 +3,8 @@
 use crate::DataValue;
 use crate::GameplayErrorKind;
 use crate::definitions::{
-    DefinitionRuntime, WeaponDefinition, definition_runtime, load_sound_definitions,
+    DefinitionRuntime, PlayerActionAnimation, PlayerAnimationClips, WeaponAnimations,
+    WeaponDefinition, definition_runtime, load_sound_definitions,
 };
 use crate::definitions::{PhysicsEffectPayload, PhysicsObjectDefinition};
 use crate::tests::fixtures::{
@@ -26,6 +27,38 @@ fn register_weapon_and_ammo(runtime: &mut DefinitionRuntime) {
         ],
     )
     .expect("register weapon and ammo constants");
+}
+
+/// Seeds one synthetic Glock weapon and returns its decoded animations.
+fn seeded_weapon_animations(args: Vec<crate::tests::fixtures::FixtureArg>) -> WeaponAnimations {
+    let mut runtime = definition_runtime().expect("runtime");
+
+    run_calls(
+        &mut runtime,
+        "test/weapon.qvm",
+        &[call("DefineWeaponType", args)],
+    )
+    .expect("seed");
+
+    runtime.state().core_state.weapon_seeds[0]
+        .animations
+        .clone()
+}
+
+/// Asserts one recovered action state resolves the supplied loaded clip pair.
+fn assert_action_clip_pair(
+    animations: &WeaponAnimations,
+    state: PlayerActionAnimation,
+    weapon_clip: i32,
+    upper_body_clip: i32,
+) {
+    assert_eq!(
+        animations.action_clips(state),
+        PlayerAnimationClips {
+            weapon_clip: Some(weapon_clip),
+            upper_body_clip: Some(upper_body_clip),
+        }
+    );
 }
 
 fn configured_weapon_call() -> ScriptCall {
@@ -100,19 +133,13 @@ fn weapon_seed_config_override_and_tag_extras_apply() {
 
 #[test]
 fn weapon_animation_clip_fields_follow_script_token_order() {
-    let mut runtime = definition_runtime().expect("runtime");
-
-    run_calls(
-        &mut runtime,
-        "test/weapon.qvm",
-        &[call(
-            "DefineWeaponType",
-            weapon_seed_args(1, "WEAPON_ID_GLOCK", "Glock 17", 0.25, 400),
-        )],
-    )
-    .expect("seed");
-
-    let animations = &runtime.state().core_state.weapon_seeds[0].animations;
+    let animations = seeded_weapon_animations(weapon_seed_args(
+        1,
+        "WEAPON_ID_GLOCK",
+        "Glock 17",
+        0.25,
+        400,
+    ));
 
     assert_eq!(animations.core.stand, 10);
     assert_eq!(animations.core.moving, 11);
@@ -127,6 +154,62 @@ fn weapon_animation_clip_fields_follow_script_token_order() {
     assert_eq!(animations.upper.upper_run, 20);
     assert_eq!(animations.upper.upper_fire, 21);
     assert_eq!(animations.upper.upper_reload, 22);
+}
+
+#[test]
+fn weapon_action_animation_selection_uses_loaded_clips() {
+    let animations = seeded_weapon_animations(weapon_seed_args(
+        1,
+        "WEAPON_ID_GLOCK",
+        "Glock 17",
+        0.25,
+        400,
+    ));
+
+    assert_action_clip_pair(&animations, PlayerActionAnimation::Stand, 10, 16);
+    assert_action_clip_pair(&animations, PlayerActionAnimation::Walk, 11, 17);
+    assert_action_clip_pair(&animations, PlayerActionAnimation::Run, 11, 20);
+    assert_action_clip_pair(&animations, PlayerActionAnimation::Crouch, 10, 18);
+    assert_action_clip_pair(&animations, PlayerActionAnimation::CrouchRun, 10, 19);
+    assert_action_clip_pair(&animations, PlayerActionAnimation::Fire, 12, 21);
+    assert_action_clip_pair(&animations, PlayerActionAnimation::Reload, 15, 22);
+    assert_action_clip_pair(
+        &animations,
+        PlayerActionAnimation::Variant { index: 0 },
+        12,
+        21,
+    );
+    assert_action_clip_pair(
+        &animations,
+        PlayerActionAnimation::Variant { index: 1 },
+        13,
+        21,
+    );
+    assert_action_clip_pair(
+        &animations,
+        PlayerActionAnimation::Variant { index: 2 },
+        14,
+        21,
+    );
+    assert_eq!(animations.alternate_fire_clip(), Some(13));
+}
+
+#[test]
+fn weapon_animation_clip_below_unset_sentinel_fails_closed() {
+    let mut runtime = definition_runtime().expect("runtime");
+    let mut args = weapon_seed_args(1, "WEAPON_ID_GLOCK", "Glock 17", 0.25, 400);
+
+    args[31] = int(-2);
+
+    let error = run_calls(
+        &mut runtime,
+        "test/weapon.qvm",
+        &[call("DefineWeaponType", args)],
+    )
+    .expect_err("invalid clip id must fail closed");
+
+    assert_eq!(error.kind(), GameplayErrorKind::InvalidValue);
+    assert!(error.reason().contains("StandAnim"));
 }
 
 #[test]
