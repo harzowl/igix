@@ -62,7 +62,7 @@ fn expect_pixels(container: &SpriteContainer<'_>, index: usize, expected: Rgba8)
 
 #[test]
 fn version_one_sprite_exposes_single_surface_frame() {
-    let pixels = [0x00, 0x7c, 0xe0, 0x03];
+    let pixels = [0x00, 0xfc, 0xe0, 0x83];
     let bytes = build_v1(2, 1, 4, &pixels);
     let container = SpriteContainer::parse(&bytes).expect("v1 sprite");
 
@@ -93,6 +93,31 @@ fn version_one_sprite_exposes_single_surface_frame() {
 
     assert_eq!(decoded[0], Rgba8::opaque(255, 0, 0));
     assert_eq!(decoded[1], Rgba8::opaque(0, 255, 0));
+}
+
+#[test]
+fn version_one_rgb555_clear_top_bit_decodes_transparent() {
+    let bytes = build_v1(2, 1, 4, &[0x00, 0x7c, 0x1f, 0x00]);
+    let container = SpriteContainer::parse(&bytes).expect("v1 sprite");
+    let decoded = container.frame(0).expect("frame").data().decode_pixels();
+
+    assert_eq!(
+        decoded,
+        vec![
+            Rgba8 {
+                red: 255,
+                green: 0,
+                blue: 0,
+                alpha: 0,
+            },
+            Rgba8 {
+                red: 0,
+                green: 0,
+                blue: 255,
+                alpha: 0,
+            },
+        ]
+    );
 }
 
 /// Asserts version 7 container metadata, frame metrics, format and BGRA pixels.
@@ -163,7 +188,7 @@ fn version_seven_sprite_decodes_frames_metrics_and_bgra_alpha() {
 
 #[test]
 fn version_nine_sprite_reads_per_frame_formats_metrics_and_flags() {
-    let pixels = [0x00, 0x7c, 5, 6, 7, 8];
+    let pixels = [0x00, 0xfc, 5, 6, 7, 8];
     let mut record0 = vec![0_u8; 0x20];
     let mut record1 = vec![0_u8; 0x20];
     let pixel_base = 0x34 + 2 * 0x20;

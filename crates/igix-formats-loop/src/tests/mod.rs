@@ -114,8 +114,8 @@ fn rgb_test_pixels() -> Vec<Rgba8> {
 }
 
 #[test]
-fn version_eleven_decodes_rgb555_and_ignores_high_bit() {
-    let pixels = [0x00, 0x7c, 0xe0, 0x03, 0x1f, 0x00, 0x00, 0xfc];
+fn version_eleven_decodes_rgb555_top_bit_as_alpha() {
+    let pixels = [0x00, 0xfc, 0xe0, 0x83, 0x1f, 0x80, 0x00, 0x7c];
     let bytes = build_texture11(2, 4, 1, &pixels, &[]);
     let texture = TextureModern::parse(&bytes).expect("rgb555");
 
@@ -124,7 +124,12 @@ fn version_eleven_decodes_rgb555_and_ignores_high_bit() {
 
     let mut expected = rgb_test_pixels();
 
-    expected.push(Rgba8::opaque(255, 0, 0));
+    expected.push(Rgba8 {
+        red: 255,
+        green: 0,
+        blue: 0,
+        alpha: 0,
+    });
 
     assert_eq!(texture.data().decode_pixels(), expected);
 }
@@ -201,14 +206,25 @@ fn version_eleven_rejects_bad_headers_and_payloads() {
 
 #[test]
 fn legacy_version_two_decodes_rgb555() {
-    let bytes = build_legacy(2, 1, 2, &[0x00, 0x7c, 0xe0, 0x03]);
+    let bytes = build_legacy(2, 1, 2, &[0x00, 0xfc, 0xe0, 0x03]);
 
     match LoopTexture::parse(&bytes).expect("legacy") {
         LoopTexture::Legacy { texture } => {
             assert_eq!(texture.data().width(), 2);
             assert_eq!(texture.data().height(), 1);
             assert_eq!(texture.data().format(), TextureFormat::Rgb555);
-            assert_eq!(texture.data().decode_pixels().len(), 2);
+            assert_eq!(
+                texture.data().decode_pixels(),
+                vec![
+                    Rgba8::opaque(255, 0, 0),
+                    Rgba8 {
+                        red: 0,
+                        green: 255,
+                        blue: 0,
+                        alpha: 0,
+                    }
+                ]
+            );
         }
         _ => panic!("expected legacy variant"),
     }
@@ -227,7 +243,7 @@ fn legacy_version_two_decodes_rgb555() {
 fn version_nine_parses_atlas_blocks_and_trailer() {
     let trailer = b"LOOP\x06\x00\x00\x00\xaa\xbb";
     let bytes = build_atlas(
-        &[(&[0x00, 0x7c, 0xe0, 0x03], 2, 1), (&[0x1f, 0x00], 1, 1)],
+        &[(&[0x00, 0xfc, 0xe0, 0x83], 2, 1), (&[0x1f, 0x80], 1, 1)],
         trailer,
     );
     let atlas = TerrainAtlas::parse(&bytes).expect("terrain atlas");

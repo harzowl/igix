@@ -93,7 +93,7 @@ fn build_single_sprite() -> Vec<u8> {
     write_u16_le(&mut sprite, 0x18, 1);
     write_u16_le(&mut sprite, 0x16, 2);
     write_u32_le(&mut sprite, 4, 1);
-    sprite.extend_from_slice(&0x001f_u16.to_le_bytes());
+    sprite.extend_from_slice(&0x801f_u16.to_le_bytes());
 
     sprite
 }

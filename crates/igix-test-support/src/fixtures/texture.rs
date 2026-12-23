@@ -36,7 +36,7 @@ pub fn build_loop_v11_rgb555(width: u16, height: u16) -> Vec<u8> {
     let texels = usize::from(width) * usize::from(height);
 
     for _ in 0..texels {
-        raw.extend_from_slice(&0x7c00_u16.to_le_bytes());
+        raw.extend_from_slice(&0xfc00_u16.to_le_bytes());
     }
 
     raw
@@ -83,7 +83,7 @@ pub fn build_terrain_atlas() -> Vec<u8> {
     for index in 0..4 {
         let offset = 0x54 + index * 2;
 
-        raw[offset..offset + 2].copy_from_slice(&0x03e0_u16.to_le_bytes());
+        raw[offset..offset + 2].copy_from_slice(&0x83e0_u16.to_le_bytes());
     }
 
     raw

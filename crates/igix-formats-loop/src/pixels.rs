@@ -17,7 +17,9 @@ pub trait TextureDataView<'a> {
 /// Pixel encoding recognised in LOOP texture headers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TextureFormat {
-    /// 16-bit little-endian RGB555 with bit 15 ignored.
+    /// 16-bit little-endian RGB555 with bit 15 as opacity/alpha.
+    ///
+    /// Bit 15 set means opaque; clear means transparent.
     Rgb555,
 
     /// 16-bit little-endian RGB565; unobserved in the retail corpus.
@@ -191,17 +193,21 @@ fn decode_pixels(format: TextureFormat, bytes: &[u8]) -> Vec<Rgba8> {
     }
 }
 
-/// Expands one RGB555 value with bit replication and opaque alpha.
+/// Expands one RGB555 value with bit 15 as opacity/alpha.
+///
+/// The recovered `RenderDirectSprite` format-2 path draws a texel only when
+/// bit 15 is set, so clear high-bit texels decode fully transparent.
 fn decode_rgb555(pixel: u16) -> Rgba8 {
     let red = ((pixel >> 10) & 0x1f) as u8;
     let green = ((pixel >> 5) & 0x1f) as u8;
     let blue = (pixel & 0x1f) as u8;
+    let alpha = if pixel & 0x8000 != 0 { u8::MAX } else { 0 };
 
     Rgba8 {
         red: expand_five_bits(red),
         green: expand_five_bits(green),
         blue: expand_five_bits(blue),
-        alpha: u8::MAX,
+        alpha,
     }
 }
 
