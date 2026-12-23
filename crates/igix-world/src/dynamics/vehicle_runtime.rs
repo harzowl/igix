@@ -784,6 +784,9 @@ struct VehicleState {
 
     /// Whether the controlling CarAI task's container ancestry is enabled.
     car_ai_enabled: bool,
+
+    /// Whether the vehicle task's `Play sound` expression allows sound.
+    play_sound_enabled: bool,
 }
 
 /// Mutable state for one train consist.
@@ -1015,6 +1018,7 @@ impl VehicleState {
             raw,
             last_dispatch: None,
             car_ai_enabled: true,
+            play_sound_enabled: true,
         }
         .with_initial_options()
     }
@@ -1264,8 +1268,10 @@ impl VehicleState {
     fn sound_state(&self) -> Option<VehicleSoundState> {
         let sound_name = self.descriptor.physics.details.effects.sound_name.clone()?;
         let throttle = self.raw.throttle().max(0.0);
-        let active =
-            !self.life.exploded && !self.life.destroyed && throttle > VEHICLE_SOUND_ACTIVE_THROTTLE;
+        let active = self.play_sound_enabled
+            && !self.life.exploded
+            && !self.life.destroyed
+            && throttle > VEHICLE_SOUND_ACTIVE_THROTTLE;
         let speed_ratio = (self.raw.speed_metres_per_second().abs() * 0.1).clamp(0.0, 1.0);
 
         Some(VehicleSoundState {
@@ -1368,6 +1374,15 @@ impl VehicleRuntime {
         }
 
         self.elapsed_seconds = 0.0;
+    }
+
+    /// Synchronizes vehicle `Play sound` expression gates from the live mission flow.
+    pub fn sync_vehicle_sound_gates(&mut self, session: &GameplaySession) {
+        for state in &mut self.vehicles {
+            let raw_task_index = state.descriptor.raw_task_index;
+
+            state.play_sound_enabled = session.vehicle_play_sound(raw_task_index).unwrap_or(true);
+        }
     }
 
     /// Synchronizes train `Play Sound` expression gates from the live mission flow.
@@ -3329,6 +3344,11 @@ mod tests {
         assert!(states[0].active);
         assert_eq!(states[0].parameters[0], 0.5);
         assert_eq!(states[0].parameters[1], 1.0);
+
+        runtime.vehicles[0].play_sound_enabled = false;
+        assert!(!runtime.sound_states()[0].active);
+        runtime.vehicles[0].play_sound_enabled = true;
+        assert!(runtime.sound_states()[0].active);
 
         runtime.detonate(1);
         assert!(!runtime.sound_states()[0].active);
