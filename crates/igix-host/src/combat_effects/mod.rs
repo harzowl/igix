@@ -1,6 +1,6 @@
 //! Host presentation of transient gameplay combat effects.
 //!
-//! Smoke, explosions, impacts, decals and tracers consume gameplay descriptors
+//! Smoke, explosions, decals and tracers consume gameplay descriptors
 //! and decoded LOOP effect art. Missing authored art fails closed with a
 //! diagnostic instead of rendering synthetic fallback cards.
 

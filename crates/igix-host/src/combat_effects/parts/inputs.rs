@@ -1,4 +1,4 @@
-//! Authored input records for sprite and impact effect part builders.
+//! Authored input records for sprite effect part builders.
 
 use igix_gameplay::ColorRgb;
 use igix_gameplay::player::WorldVector;
@@ -32,28 +32,4 @@ pub(super) struct SpritePartInput {
 
     /// Authored fade mode selecting the blend state.
     pub(super) fade: SmokeFadeMode,
-}
-
-/// Input values for one impact flash descriptor.
-pub(super) struct ImpactPartInput {
-    /// Impact world position.
-    pub(super) position: WorldVector,
-
-    /// Hit surface normal.
-    pub(super) normal: WorldVector,
-
-    /// Authored decal texture name.
-    pub(super) decal_texture: String,
-
-    /// Authored decal scale in metres.
-    pub(super) decal_scale: f32,
-
-    /// Normalized impact expansion in 0..=1.
-    pub(super) expansion: f32,
-
-    /// Maximum impact flash radius in metres.
-    pub(super) radius: f32,
-
-    /// Authored material tint.
-    pub(super) colour: ColorRgb,
 }

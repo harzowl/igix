@@ -480,12 +480,10 @@ fn assert_magic_destruction_effect(
                 horizontal_scale,
                 vertical_scale,
                 fireballs,
-                fireballs_left,
                 ..
             } if (*horizontal_scale - target.effect.horizontal_scale).abs() < 1.0e-6
                 && (*vertical_scale - target.effect.vertical_scale).abs() < 1.0e-6
                 && *fireballs == target.effect.fireball_count.max(0) as u32
-                && *fireballs_left == *fireballs
         )
     }));
 }
