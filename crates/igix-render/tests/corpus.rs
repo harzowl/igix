@@ -41,9 +41,7 @@ fn level1_render_scene_plan_matches_world_invariants() {
 
     let expected_images = expected_image_count(&world);
 
-    assert_eq!(world.presentation.effect_art.sprites.len(), 4);
-    assert_eq!(world.presentation.effect_art.decals.len(), 7);
-    assert!(world.presentation.effect_art.snow.is_some());
+    assert_effect_art(&world);
     assert_eq!(stats.render_core.texture_image_count, expected_images);
     verify_terrain_draws(&world, &scene);
     assert!(stats.render_core.material_asset_count > 0);
@@ -65,6 +63,16 @@ fn level1_render_scene_plan_matches_world_invariants() {
             .any(|marker| marker.capability == "render.fog")
     );
     assert_eq!(RenderSceneData::from_world(&world).stats(), stats);
+}
+
+/// Asserts decoded retail effect art counts and the concrete dust sprite.
+fn assert_effect_art(world: &WorldScene) {
+    let art = &world.presentation.effect_art;
+
+    assert_eq!(art.sprites.len(), 5);
+    assert!(art.sprite("concrete1.spr").is_some());
+    assert_eq!(art.decals.len(), 7);
+    assert!(art.snow.is_some());
 }
 
 /// Counts global image table entries expected from terrain, sky and effect art.
