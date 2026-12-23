@@ -821,3 +821,83 @@ fn retail_magic_door_attachments_reach_vehicle_runtime() {
     assert_eq!(heli.target, 2.65);
     assert!((heli.speed_per_tick - 0.02).abs() < 1.0e-6);
 }
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn retail_rudder_attachments_follow_loaded_channels_and_plane_controls() {
+    let (scene, _session, mut runtime) = runtime_level("location0/level3");
+    let aileron_index = rudder_placement(&scene, "702_06_1");
+    let gamma_index = rudder_placement(&scene, "702_08_1");
+    let left_index = rudder_placement(&scene, "702_14_1");
+    let right_index = rudder_placement(&scene, "702_13_1");
+    let initial = runtime.rudder_states();
+
+    assert!(initial.iter().all(|state| state.deflection_radians == 0.0));
+    assert!(
+        initial
+            .iter()
+            .any(|state| state.channel == "RUDDER_AILERON" && state.angle_degrees == 10.0)
+    );
+
+    step_plane_rudder_controls(&mut runtime);
+
+    let states = runtime.rudder_states();
+    let aileron = rudder_state(&states, aileron_index);
+    let gamma = rudder_state(&states, gamma_index);
+    let left = rudder_state(&states, left_index);
+    let right = rudder_state(&states, right_index);
+
+    assert!(aileron.deflection_radians < 0.0);
+    assert!((aileron.deflection_radians - gamma.deflection_radians * 2.0).abs() < 1.0e-5);
+    assert!((aileron.deflection_radians - left.deflection_radians).abs() < 1.0e-5);
+    assert!((aileron.deflection_radians + right.deflection_radians).abs() < 1.0e-5);
+
+    let updates = runtime.sample_updates();
+    let closed = scene.geometry.placements[aileron_index].transform.rotation;
+
+    assert_ne!(
+        update_for(&updates, aileron_index).transform.rotation,
+        closed
+    );
+}
+
+fn rudder_placement(scene: &WorldScene, model: &str) -> usize {
+    scene
+        .geometry
+        .placements
+        .iter()
+        .position(|placement| placement.raw_task_index == 1442 && placement.model_name == model)
+        .expect("plane rudder placement")
+}
+
+fn step_plane_rudder_controls(runtime: &mut VehicleRuntime) {
+    let mut parameters = vec![-1.0; 32];
+
+    parameters[3] = 1.0;
+    parameters[2] = 0.5;
+    parameters[1] = 0.0;
+    parameters[0] = 1.0;
+
+    for dispatch_count in 1..=4 {
+        let control = VehicleControlInput {
+            raw_task_index: 1442,
+            running: true,
+            dispatch_count,
+            parameters: parameters.clone(),
+            dispatches: Vec::new(),
+        };
+
+        runtime.step_tick(&[control], &CollisionWorld::default());
+    }
+}
+
+fn rudder_state(
+    states: &[igix_world::VehicleRudderState],
+    placement_index: usize,
+) -> igix_world::VehicleRudderState {
+    states
+        .iter()
+        .find(|state| state.placement_index == placement_index)
+        .expect("rudder state")
+        .clone()
+}
