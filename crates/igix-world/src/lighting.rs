@@ -308,9 +308,17 @@ fn direction_for_angles(beta: f32, gamma: f32) -> SceneDirection {
 }
 
 /// Builds the 256-entry lightmap palette from terrain ambient and dirlight colour.
+///
+/// The directional ramp term is included only when a `Dirlight` task exists
+/// and its authored `Affects terrain` flag is set; otherwise terrain lightmaps
+/// receive ambient-only illumination.
 fn build_palette(terrain: &StaticLightCategory, dirlight: &DirectionalLightState) -> Vec<Rgba8> {
     let ambient = terrain.ambient_colour.clamped();
-    let front = dirlight.front_colour.clamped();
+    let front = if dirlight.has_task && dirlight.affects_terrain {
+        dirlight.front_colour.clamped()
+    } else {
+        SceneColor::new(0.0, 0.0, 0.0)
+    };
     let mut palette = Vec::with_capacity(256);
 
     for index in 0..256 {
@@ -337,7 +345,9 @@ fn clamp_byte(value: f32) -> u8 {
 
 #[cfg(test)]
 mod tests {
-    use super::direction_for_angles;
+    use super::{DirectionalLightState, StaticLightCategory, build_palette, direction_for_angles};
+    use crate::geometry::SceneDirection;
+    use crate::material::SceneColor;
 
     #[test]
     fn directional_light_angles_point_toward_the_baked_light_source() {
@@ -353,5 +363,36 @@ mod tests {
         assert!((low_sun.x + 0.614_015).abs() < 1.0e-4);
         assert!((low_sun.y - 0.224_133).abs() < 1.0e-4);
         assert!((low_sun.z - 0.756_802).abs() < 1.0e-4);
+    }
+
+    #[test]
+    fn terrain_palette_omits_directional_ramp_when_terrain_flag_is_clear() {
+        let terrain = StaticLightCategory {
+            ambient_colour: SceneColor::new(0.5, 0.25, 0.125),
+            fog_colour: SceneColor::new(1.0, 1.0, 1.0),
+            fog_density: 0.0,
+        };
+        let dirlight = DirectionalLightState {
+            direction: SceneDirection::up(),
+            front_colour: SceneColor::new(1.0, 1.0, 1.0),
+            back_colour: SceneColor::new(0.0, 0.0, 0.0),
+            affects_terrain: false,
+            affects_objects: true,
+            radiosity_intensity: 1.0,
+            time: 0.0,
+            has_task: true,
+        };
+        let palette = build_palette(&terrain, &dirlight);
+
+        assert_eq!(palette[0], palette[255]);
+        assert_eq!(palette[255].red, 128);
+
+        let enabled = DirectionalLightState {
+            affects_terrain: true,
+            ..dirlight
+        };
+        let lit = build_palette(&terrain, &enabled);
+
+        assert!(lit[255].red > lit[0].red);
     }
 }
