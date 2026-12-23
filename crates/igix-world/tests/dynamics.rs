@@ -778,3 +778,46 @@ fn retail_vehicle_option_fields_reach_runtime_gates_and_viewcone() {
 
     assert!(locate(&runtime).can_fire);
 }
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn retail_magic_door_attachments_reach_vehicle_runtime() {
+    let (level1, _session1, runtime1) = runtime_level("location0/level1");
+    let car = runtime1
+        .door_states()
+        .into_iter()
+        .find(|door| door.raw_task_index == 809)
+        .expect("level1 car door state");
+
+    assert_eq!(car.kind, igix_world::VehicleDoorKind::Car);
+    assert_eq!(car.axis, 0);
+    assert!(!car.open);
+    assert_eq!(car.current, 0.0);
+    assert!((car.target - (-118.0_f32).to_radians()).abs() < 1.0e-5);
+    assert!((car.speed_per_tick - 30.0_f32.to_radians() / 30.0).abs() < 1.0e-6);
+
+    let initial = level1.geometry.placements[car.placement_index].transform;
+    let update = runtime1
+        .sample_updates()
+        .into_iter()
+        .find(|update| update.placement_index == car.placement_index)
+        .expect("closed door update");
+
+    assert!((update.transform.translation.x - initial.translation.x).abs() < 1.0e-4);
+    assert!((update.transform.translation.y - initial.translation.y).abs() < 1.0e-4);
+    assert!((update.transform.translation.z - initial.translation.z).abs() < 1.0e-4);
+
+    let (_level6, _session6, runtime6) = runtime_level("location0/level6");
+    let heli = runtime6
+        .door_states()
+        .into_iter()
+        .find(|door| door.raw_task_index == 1300)
+        .expect("level6 heli door state");
+
+    assert_eq!(heli.kind, igix_world::VehicleDoorKind::Heli);
+    assert_eq!(heli.axis, 1);
+    assert!(!heli.open);
+    assert_eq!(heli.current, 0.0);
+    assert_eq!(heli.target, 2.65);
+    assert!((heli.speed_per_tick - 0.02).abs() < 1.0e-6);
+}
