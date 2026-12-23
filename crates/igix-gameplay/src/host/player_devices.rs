@@ -3,7 +3,7 @@
 use crate::definitions::{WeaponDefinition, WeaponExtra};
 use crate::error::GameplayError;
 use crate::player::{CollisionWorld, WorldVector};
-use crate::systems::{AiAgentState, AiScriptEventType, EffectSprite};
+use crate::systems::{AiAgentState, AiScriptEventType, MissileTrailConfig};
 
 use super::GameplaySession;
 use super::combat::{
@@ -63,8 +63,8 @@ struct MissileProfile {
     /// Authored physics-payload sound name.
     sound_name: String,
 
-    /// Optional authored physics-payload smoke sprite selection.
-    smoke_sprite: Option<EffectSprite>,
+    /// Loaded authored physics-payload trail configuration.
+    trail: Option<MissileTrailConfig>,
 }
 
 /// One deployed player proximity mine.
@@ -103,6 +103,12 @@ pub(super) struct PlayerMissile {
 
     /// Loaded behavior profile.
     profile: MissileProfile,
+
+    /// Remaining loaded 30 Hz trail emission ticks.
+    trail_emission_remaining: f32,
+
+    /// Trail emission interval counter.
+    trail_emit_counter: u32,
 }
 
 /// Reads one required weapon extra for a mine behavior field.
@@ -151,6 +157,11 @@ impl GameplaySession {
         let position = camera.position.offset_by(direction.scale(0.35));
 
         self.queue_effect_sound(&profile.sound_name, position, false);
+
+        let trail_emission_remaining = profile
+            .trail
+            .as_ref()
+            .map_or(0.0, |trail| trail.emission_ticks);
         self.state
             .dynamic_state
             .player_missiles
@@ -161,6 +172,8 @@ impl GameplaySession {
                 distance: 0.0,
                 max_range: profile.max_range,
                 profile,
+                trail_emission_remaining,
+                trail_emit_counter: 0,
             });
 
         Ok(())
@@ -266,7 +279,6 @@ impl GameplaySession {
         for mut missile in missiles {
             let mut remaining = delta_seconds;
             let mut detonated = false;
-            let mut smoke_spawned = false;
 
             while remaining > 1.0e-6 && !detonated {
                 let dt = remaining.min(DEVICE_SUBSTEP_SECONDS);
@@ -288,15 +300,7 @@ impl GameplaySession {
                     detonated = missile.distance >= missile.max_range;
                 }
 
-                if !smoke_spawned {
-                    if let Some(sprite) = missile.profile.smoke_sprite {
-                        self.session_effects
-                            .effects
-                            .spawn_trail_puff(missile.position, sprite);
-                    }
-
-                    smoke_spawned = true;
-                }
+                self.advance_missile_trail(&mut missile, dt);
 
                 if detonated {
                     self.detonate_missile(&missile)?;
@@ -311,6 +315,44 @@ impl GameplaySession {
         self.state.dynamic_state.player_missiles = remaining_missiles;
 
         Ok(())
+    }
+
+    /// Advances loaded missile trail emission for one 30 Hz update tick.
+    fn advance_missile_trail(&mut self, missile: &mut PlayerMissile, dt: f64) {
+        if missile.trail_emission_remaining <= 0.0 {
+            return;
+        }
+
+        missile.trail_emission_remaining -= 1.0;
+
+        let Some(interval) = missile
+            .profile
+            .trail
+            .as_ref()
+            .map(|trail| trail.emit_interval_ticks.max(1))
+        else {
+            return;
+        };
+
+        missile.trail_emit_counter = missile.trail_emit_counter.saturating_add(1);
+
+        if missile.trail_emit_counter < interval {
+            return;
+        }
+
+        missile.trail_emit_counter = 0;
+
+        let Some(trail) = missile.profile.trail.as_ref() else {
+            return;
+        };
+        let distance = (missile.speed * dt).max(0.0);
+        let samples = ((distance / f64::from(trail.sample_spacing_metres)) + 0.5)
+            .floor()
+            .max(1.0) as u32;
+
+        self.session_effects
+            .effects
+            .spawn_missile_trail(missile.position, trail, samples);
     }
 
     /// Detonates one player missile at its current impact or range-expiry position.
@@ -393,14 +435,15 @@ fn missile_profile(
     }
 
     let physics = missile_physics(definitions, weapon)?;
-    let effect_payload = physics.effect_payload();
-    let direct = effect_payload.missile_type.as_deref();
+    let physics_payload = physics
+        .missile_payload()
+        .map_err(|reason| missile_error(crate::GameplayErrorKind::InvalidValue, weapon, reason))?;
 
-    if direct.is_some_and(|mode| !mode.eq_ignore_ascii_case("MISSILE_TYPE_MISSILE_DIRECT")) {
+    if !physics_payload.missile_type.is_direct() {
         return Ok(None);
     }
 
-    let payload = MissileEffectPayload::resolve(&effect_payload, weapon)?;
+    let payload = MissileEffectPayload::resolve(&physics_payload, weapon)?;
 
     Ok(Some(MissileProfile {
         speed: f64::from(weapon.ballistics.muzzle_velocity.max(0.0))
@@ -412,7 +455,7 @@ fn missile_profile(
         fireballs: ENGINE_MISSILE_BLAST.fireballs,
         damage_factor: weapon.identity.damage_factor.max(0.0),
         sound_name: payload.sound_name,
-        smoke_sprite: payload.smoke_sprite,
+        trail: payload.trail,
     }))
 }
 

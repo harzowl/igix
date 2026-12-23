@@ -163,6 +163,39 @@ fn retail_m203_profile_fails_closed_without_required_extras() {
     );
 }
 
+/// Asserts the emitted missile trail descriptor uses loaded size and growth.
+fn assert_loaded_missile_trail_effect(session: &GameplaySession) {
+    assert!(
+        session.effect_descriptors().iter().any(|descriptor| {
+            matches!(
+                descriptor,
+                EffectDescriptor::Sprite {
+                    sprite: crate::systems::EffectSprite::SmokeSpriteTwo,
+                    base_size,
+                    size_delta,
+                    ..
+                } if (*base_size - 0.25).abs() < 1.0e-6
+                    && (*size_delta - 1.0).abs() < 1.0e-6
+            )
+        }),
+        "missile trail should consume loaded size and growth fields"
+    );
+}
+
+/// Asserts the loaded RPG missile trail parameters.
+fn assert_rpg_missile_trail(profile: &super::MissileProfile) {
+    let trail = profile.trail.as_ref().expect("loaded missile trail");
+
+    assert_eq!(trail.sprite, crate::systems::EffectSprite::SmokeSpriteTwo);
+    assert_eq!(trail.emission_ticks, 4.0);
+    assert_eq!(trail.emit_interval_ticks, 1);
+    assert_eq!(trail.sample_spacing_metres, 0.25);
+    assert_eq!(trail.base_size_metres, 0.25);
+    assert_eq!(trail.max_size_metres, 0.5);
+    assert_eq!(trail.duration_seconds, 1.0);
+    assert!((trail.growth_per_second() - 1.0).abs() < 1.0e-6);
+}
+
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn retail_player_missile_profile_and_impact_follow_loaded_metadata() {
@@ -178,6 +211,9 @@ fn retail_player_missile_profile_and_impact_follow_loaded_metadata() {
     assert_eq!(profile.fragments, 10);
     assert_eq!(profile.fireballs, 5);
     assert_eq!(profile.damage_factor, 0.25);
+
+    assert_rpg_missile_trail(&profile);
+
     assert_eq!(
         PlayerFireKind::from_weapon(&weapon),
         Some(PlayerFireKind::Missile)
@@ -200,4 +236,30 @@ fn retail_player_missile_profile_and_impact_follow_loaded_metadata() {
     let exploded = wait_for_explosion(&mut session, &world, 30, 2.5, "missile step");
 
     assert!(exploded, "missile should detonate on wall impact");
+
+    assert_loaded_missile_trail_effect(&session);
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn retail_missile_profile_fails_closed_on_malformed_physics_payload() {
+    let (session, weapon) = level1_session_with_weapon("WEAPON_ID_RPG18");
+    let mut definitions = session.definitions().clone();
+    let physics = definitions
+        .physics_objects
+        .iter_mut()
+        .find(|physics| physics.spec.model == "110_02_1")
+        .expect("RPG physics definition");
+
+    physics.spec.payload[47] = crate::DataValue::Float { value: -1.0 };
+
+    let error = missile_profile(&definitions, &weapon)
+        .expect_err("malformed missile trail field must fail closed");
+
+    assert_eq!(error.kind(), crate::GameplayErrorKind::InvalidValue);
+    assert!(
+        error.reason().contains("missile smoke base size"),
+        "{}",
+        error.reason()
+    );
 }

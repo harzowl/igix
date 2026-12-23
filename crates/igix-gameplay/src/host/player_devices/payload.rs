@@ -1,68 +1,73 @@
 //! Authored missile smoke and sound effect payload resolution.
 
-use crate::definitions::PhysicsEffectPayload;
+use crate::definitions::MissilePhysicsPayload;
+use crate::definitions::MissileSmokeMode;
 use crate::definitions::WeaponDefinition;
-use crate::definitions::physics::MissileSmokeMode;
 use crate::error::GameplayError;
-use crate::systems::EffectSprite;
+use crate::systems::{EffectSprite, MissileTrailConfig};
 
 use super::missile_error;
 
-/// Authored smoke sprite and sound payload resolved for one direct missile.
+/// Authored smoke trail and sound payload resolved for one direct missile.
 pub(super) struct MissileEffectPayload {
-    /// Optional trail sprite selected by the authored smoke mode.
-    pub(super) smoke_sprite: Option<EffectSprite>,
+    /// Loaded trail configuration when the authored smoke mode emits smoke.
+    pub(super) trail: Option<MissileTrailConfig>,
 
     /// Sound definition name carried by the physics effect payload.
     pub(super) sound_name: String,
 }
 
-/// Resolves the authored smoke sprite and sound payload for a direct missile.
+/// Resolves the authored smoke trail and sound payload for a direct missile.
 impl MissileEffectPayload {
-    /// Resolves the authored smoke sprite and sound payload for a direct missile.
+    /// Resolves the authored smoke trail and sound payload for a direct missile.
     pub(super) fn resolve(
-        effect_payload: &PhysicsEffectPayload,
+        payload: &MissilePhysicsPayload,
         weapon: &WeaponDefinition,
     ) -> Result<Self, GameplayError> {
-        let smoke_mode = effect_payload.missile_smoke_mode().ok_or_else(|| {
-            let reason = match effect_payload.smoke_mode.as_deref() {
-                Some(mode) => format!("unsupported missile smoke mode '{mode}'"),
-                None => {
-                    "direct missile physics definition is missing an authored smoke mode".to_owned()
-                }
-            };
-
-            missile_error(crate::GameplayErrorKind::InvalidValue, weapon, reason)
-        })?;
-        let smoke_sprite = match smoke_mode {
+        let trail = match payload.smoke_mode {
             MissileSmokeMode::None => None,
-            MissileSmokeMode::Normal => Some(
-                effect_payload
-                    .smoke_sprite
-                    .as_deref()
-                    .and_then(EffectSprite::from_file_name)
-                    .ok_or_else(|| {
-                        missile_error(
-                            crate::GameplayErrorKind::InvalidValue,
-                            weapon,
-                            "direct missile physics definition is missing an authored smoke sprite payload"
-                                .to_owned(),
-                        )
-                    })?,
-            ),
+            MissileSmokeMode::Normal => Some(resolve_trail(payload, weapon)?),
         };
-        let sound_name = effect_payload.sound_name.clone().ok_or_else(|| {
-            missile_error(
-                crate::GameplayErrorKind::InvalidValue,
-                weapon,
-                "direct missile physics definition is missing an authored effect sound payload"
-                    .to_owned(),
-            )
-        })?;
 
         Ok(Self {
-            smoke_sprite,
-            sound_name,
+            trail,
+            sound_name: payload.sound_name.clone(),
         })
     }
+}
+
+/// Builds one loaded missile trail configuration from validated payload fields.
+fn resolve_trail(
+    payload: &MissilePhysicsPayload,
+    weapon: &WeaponDefinition,
+) -> Result<MissileTrailConfig, GameplayError> {
+    let sprite = EffectSprite::from_file_name(&payload.smoke_sprite).ok_or_else(|| {
+        missile_error(
+            crate::GameplayErrorKind::InvalidValue,
+            weapon,
+            format!(
+                "unsupported direct missile smoke sprite '{}'",
+                payload.smoke_sprite
+            ),
+        )
+    })?;
+    let emit_interval_ticks = (payload.emit_threshold + 0.5).floor();
+
+    if !emit_interval_ticks.is_finite() || emit_interval_ticks > f32::from(u16::MAX) {
+        return Err(missile_error(
+            crate::GameplayErrorKind::InvalidValue,
+            weapon,
+            "direct missile smoke emission threshold is out of range".to_owned(),
+        ));
+    }
+
+    Ok(MissileTrailConfig {
+        sprite,
+        emission_ticks: payload.emission_ticks,
+        emit_interval_ticks: (emit_interval_ticks.max(1.0) as u32),
+        sample_spacing_metres: payload.smoke_size_metres,
+        base_size_metres: payload.smoke_size_metres,
+        max_size_metres: payload.max_smoke_size_metres,
+        duration_seconds: payload.trail_duration_seconds,
+    })
 }
