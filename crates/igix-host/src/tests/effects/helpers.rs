@@ -49,15 +49,18 @@ pub(crate) fn sprite_descriptor(x: f64) -> EffectDescriptor {
         position: WorldVector::new(x, 0.0, 0.0),
         sprite: EffectSprite::SmokeSpriteOne,
         frame: 0,
-        size: 1.0,
-        base_size: 1.0,
-        size_delta: 0.0,
+        size: igix_gameplay::systems::SpriteSizeState {
+            current: 1.0,
+            base: 1.0,
+            delta: 0.0,
+        },
         age_ticks: 0,
         life_ticks: 30,
         rotation: 0.0,
         alpha: 1.0,
         colour: ColorRgb::WHITE,
         fade_mode: SmokeFadeMode::Alpha,
+        min_screen_half_pixels: None,
     }
 }
 

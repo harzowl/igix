@@ -9,7 +9,8 @@ use igix_gameplay::systems::{EffectDescriptor, EffectSprite, SmokeFadeMode};
 use igix_render::{EffectBlendMode, EffectSpriteFrameScene};
 
 use crate::combat_effects::geometry::{
-    billboard_transform, decal_transform, fallback_material, sprite_material, tracer_ribbon_mesh,
+    EffectCameraView, billboard_transform, decal_transform, fallback_material,
+    min_screen_billboard_size, sprite_material, tracer_ribbon_mesh,
 };
 use crate::combat_effects::{ENGINE_DECAL_SURFACE_OFFSET, ENGINE_TRACER_THICKNESS};
 use crate::effect_policy::{
@@ -153,6 +154,35 @@ fn billboard_transform_faces_camera_and_applies_screen_rotation_and_size() {
             .length()
             < 1.0e-5
     );
+}
+
+#[test]
+fn minimum_screen_size_expands_billboard_using_camera_depth_and_viewport() {
+    let camera = EffectCameraView {
+        transform: Transform::IDENTITY,
+        tan_half_fov_y: Some(0.75),
+        viewport_height: Some(480.0),
+    };
+    let position = WorldVector::new(0.0, 0.0, -10.0);
+    let size = min_screen_billboard_size(0.0, Some(0.5), position, &camera);
+    let expected = 2.0 * 0.5 * 10.0 * 0.75 / 480.0;
+
+    assert!(approx(size, expected));
+
+    let larger = min_screen_billboard_size(2.0, Some(0.5), position, &camera);
+
+    assert!(approx(larger, 2.0));
+
+    let missing_projection = EffectCameraView {
+        transform: Transform::IDENTITY,
+        tan_half_fov_y: None,
+        viewport_height: None,
+    };
+
+    assert!(approx(
+        min_screen_billboard_size(0.0, Some(0.5), position, &missing_projection),
+        0.0
+    ));
 }
 
 #[test]

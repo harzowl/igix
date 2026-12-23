@@ -9,8 +9,8 @@ use igix_gameplay::systems::{EffectDescriptor, EffectSprite, SmokeFadeMode};
 use igix_render::{EffectArtHandles, EffectMaterial};
 
 use super::geometry::{
-    billboard_transform, decal_transform, fallback_material, sprite_material, tracer_material,
-    tracer_ribbon_mesh, world_vec,
+    EffectCameraView, billboard_transform, decal_transform, fallback_material,
+    min_screen_billboard_size, sprite_material, tracer_material, tracer_ribbon_mesh, world_vec,
 };
 use super::{
     ENGINE_BILLBOARD_DIAMETER_SCALE, ENGINE_DECAL_FALLBACK_ALPHA, ENGINE_DECAL_FALLBACK_COLOUR,
@@ -45,7 +45,7 @@ impl EffectParts {
     pub(super) fn build(
         descriptor: EffectDescriptor,
         art: Option<&EffectArtHandles>,
-        camera_rotation: Quat,
+        camera: &EffectCameraView,
         fallback_image: Handle<Image>,
     ) -> Option<Self> {
         match descriptor {
@@ -57,7 +57,7 @@ impl EffectParts {
                 alpha,
                 ..
             } => EffectParts::tracer_parts(
-                camera_rotation,
+                camera.rotation(),
                 fallback_image,
                 igix_gameplay::systems::effects::types::ShotTracer {
                     start,
@@ -70,7 +70,7 @@ impl EffectParts {
                     alpha,
                 },
             ),
-            other => build_card_parts(art, fallback_image, camera_rotation, other),
+            other => build_card_parts(art, fallback_image, camera, other),
         }
     }
 }
@@ -79,15 +79,15 @@ impl EffectParts {
 fn build_card_parts(
     art: Option<&EffectArtHandles>,
     fallback_image: Handle<Image>,
-    camera_rotation: Quat,
+    camera: &EffectCameraView,
     descriptor: EffectDescriptor,
 ) -> Option<EffectParts> {
     match descriptor {
         EffectDescriptor::Sprite { .. } => {
-            build_sprite_card_parts(art, fallback_image, camera_rotation, descriptor)
+            build_sprite_card_parts(art, fallback_image, camera, descriptor)
         }
         EffectDescriptor::Explosion { .. } => {
-            build_explosion_card_parts(art, fallback_image, camera_rotation, descriptor)
+            build_explosion_card_parts(art, fallback_image, camera.rotation(), descriptor)
         }
         other => build_surface_parts(art, fallback_image, other),
     }
@@ -97,7 +97,7 @@ fn build_card_parts(
 fn build_sprite_card_parts(
     art: Option<&EffectArtHandles>,
     fallback_image: Handle<Image>,
-    camera_rotation: Quat,
+    camera: &EffectCameraView,
     descriptor: EffectDescriptor,
 ) -> Option<EffectParts> {
     let EffectDescriptor::Sprite {
@@ -110,22 +110,25 @@ fn build_sprite_card_parts(
         alpha,
         colour,
         fade_mode,
+        min_screen_half_pixels,
         ..
     } = descriptor
     else {
         return None;
     };
+    let billboard_size =
+        min_screen_billboard_size(size.current, min_screen_half_pixels, position, camera);
 
     Some(EffectParts::sprite_parts(
         art,
         fallback_image,
-        camera_rotation,
+        camera.rotation(),
         SpritePartInput {
             billboard_position: position,
             sprite_kind: sprite,
             frame_hint: frame,
             particle_age: age_ticks,
-            billboard_size: size,
+            billboard_size,
             screen_rotation: rotation,
             opacity: alpha,
             tint: colour,

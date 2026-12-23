@@ -8,17 +8,18 @@ pub(crate) mod geometry;
 mod parts;
 
 use bevy::camera::Camera3d;
+use bevy::ecs::query::QueryData;
 use bevy::ecs::system::SystemParam;
 use bevy::mesh::Mesh;
 use bevy::prelude::{
-    Assets, Commands, Entity, Handle, Image, Mesh3d, MeshMaterial3d, Query, Res, ResMut, Resource,
-    Transform, Visibility, With,
+    Assets, Camera, Commands, Entity, Handle, Image, Mesh3d, MeshMaterial3d, Projection, Query,
+    Res, ResMut, Resource, Transform, Visibility, With,
 };
 use igix_gameplay::ColorRgb;
 use igix_render::{EffectArtHandles, EffectMaterial};
 
-use crate::effect_policy::{active_effect_camera, effect_sort_bias, order_effect_descriptors};
-use geometry::unit_quad_mesh;
+use crate::effect_policy::{effect_sort_bias, order_effect_descriptors};
+use geometry::{EffectCameraView, unit_quad_mesh};
 use parts::EffectParts;
 
 use crate::gameplay::ViewerGameplay;
@@ -63,6 +64,19 @@ pub(crate) const ENGINE_TRACER_THICKNESS: f32 = 0.025;
 
 /// Converts a unit billboard half-extent into its full card side length.
 const ENGINE_BILLBOARD_DIAMETER_SCALE: f32 = 2.0;
+
+/// Active camera components used for effect screen-size projection.
+#[derive(QueryData)]
+pub(crate) struct EffectCameraQuery {
+    /// Active camera transform.
+    pub transform: &'static Transform,
+
+    /// Optional active camera projection.
+    pub projection: Option<&'static Projection>,
+
+    /// Optional active camera component carrying viewport dimensions.
+    pub camera: Option<&'static Camera>,
+}
 
 /// Mutable ECS command and asset bundle used while spawning effect visuals.
 #[derive(SystemParam)]
@@ -122,11 +136,11 @@ pub(crate) fn update_combat_effects(
     gameplay: Option<Res<ViewerGameplay>>,
     art: Option<Res<EffectArtHandles>>,
     mut visuals: ResMut<CombatEffectVisuals>,
-    cameras: Query<&Transform, With<Camera3d>>,
+    cameras: Query<EffectCameraQuery, With<Camera3d>>,
     mut assets: EffectDrawContext<'_, '_>,
 ) {
     let _span = tracing::trace_span!("host_combat_effects").entered();
-    let camera_transform = active_effect_camera(gameplay.as_deref(), &cameras);
+    let camera = active_effect_view(gameplay.as_deref(), &cameras);
     let descriptors = gameplay
         .as_deref()
         .map_or_else(Vec::new, |gameplay| gameplay.session.effect_descriptors());
@@ -147,7 +161,7 @@ pub(crate) fn update_combat_effects(
     let frame = spawn_effect_descriptors(
         descriptors,
         art.as_deref(),
-        &camera_transform,
+        &camera,
         &quad_mesh,
         fallback_image,
         &mut assets,
@@ -162,23 +176,21 @@ pub(crate) fn update_combat_effects(
 fn spawn_effect_descriptors(
     descriptors: Vec<igix_gameplay::systems::EffectDescriptor>,
     art: Option<&EffectArtHandles>,
-    camera_transform: &Transform,
+    camera: &EffectCameraView,
     quad_mesh: &Handle<Mesh>,
     fallback_image: Handle<Image>,
     assets: &mut EffectDrawContext<'_, '_>,
 ) -> SpawnedEffectFrame {
-    let camera_rotation = camera_transform.rotation;
     let mut entities = Vec::with_capacity(descriptors.len());
     let mut owned_materials = Vec::with_capacity(descriptors.len());
     let mut owned_meshes = Vec::new();
 
     for (order_index, descriptor) in descriptors.into_iter().enumerate() {
-        let Some(mut parts) =
-            EffectParts::build(descriptor, art, camera_rotation, fallback_image.clone())
+        let Some(mut parts) = EffectParts::build(descriptor, art, camera, fallback_image.clone())
         else {
             continue;
         };
-        let sort_bias = effect_sort_bias(camera_transform, parts.sort_center, order_index);
+        let sort_bias = effect_sort_bias(&camera.transform, parts.sort_center, order_index);
 
         parts.material.set_sort_bias(sort_bias);
 
@@ -198,6 +210,38 @@ fn spawn_effect_descriptors(
         entities,
         owned_materials,
         owned_meshes,
+    }
+}
+
+/// Resolves the active camera transform, vertical tangent and viewport height.
+fn active_effect_view(
+    gameplay: Option<&ViewerGameplay>,
+    cameras: &Query<EffectCameraQuery, With<Camera3d>>,
+) -> EffectCameraView {
+    let selected = cameras.iter().next();
+    let transform = gameplay.filter(|gameplay| !gameplay.free_fly).map_or_else(
+        || {
+            selected
+                .as_ref()
+                .map_or(Transform::IDENTITY, |view| *view.transform)
+        },
+        |gameplay| gameplay.render_camera().transform,
+    );
+    let tan_half_fov_y = selected.as_ref().and_then(|view| match view.projection {
+        Some(Projection::Perspective(perspective)) => Some((perspective.fov * 0.5).tan().max(0.01)),
+        _ => None,
+    });
+    let viewport_height = selected.as_ref().and_then(|view| {
+        view.camera
+            .and_then(Camera::logical_viewport_size)
+            .map(|size| size.y)
+            .filter(|height| *height > 0.0)
+    });
+
+    EffectCameraView {
+        transform,
+        tan_half_fov_y,
+        viewport_height,
     }
 }
 

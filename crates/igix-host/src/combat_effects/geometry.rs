@@ -9,7 +9,7 @@ use igix_render::{EffectMaterial, EffectSpriteFrameScene, EffectTint, EffectUvRe
 
 use super::ENGINE_DECAL_SURFACE_OFFSET;
 use crate::effect_mesh::{QuadUvCorners, empty_triangle_mesh};
-use crate::effect_policy::EffectRenderPolicy;
+use crate::effect_policy::{EffectRenderPolicy, camera_view_distance};
 
 /// Builds one unit-square quad in the XY plane with +Z normal, white vertex colour and full UVs.
 #[must_use]
@@ -34,6 +34,62 @@ pub(crate) fn unit_quad_mesh() -> Mesh {
     mesh.insert_indices(Indices::U32(vec![0, 1, 2, 0, 2, 3]));
 
     mesh
+}
+
+/// Projection and transform inputs for effect screen-size limits.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct EffectCameraView {
+    /// Active camera transform in world space.
+    pub(crate) transform: Transform,
+
+    /// Tangent of half the vertical perspective field of view.
+    pub(crate) tan_half_fov_y: Option<f32>,
+
+    /// Logical viewport height in screen pixels.
+    pub(crate) viewport_height: Option<f32>,
+}
+
+impl Default for EffectCameraView {
+    fn default() -> Self {
+        Self {
+            transform: Transform::IDENTITY,
+            tan_half_fov_y: None,
+            viewport_height: None,
+        }
+    }
+}
+
+impl EffectCameraView {
+    /// Returns the active camera rotation.
+    pub(crate) fn rotation(&self) -> Quat {
+        self.transform.rotation
+    }
+}
+
+/// Expands a billboard side length to satisfy an optional minimum screen size.
+pub(crate) fn min_screen_billboard_size(
+    size: f32,
+    min_half_pixels: Option<f32>,
+    position: WorldVector,
+    camera: &EffectCameraView,
+) -> f32 {
+    let Some(min_half_pixels) = min_half_pixels else {
+        return size;
+    };
+    let (Some(tan_half_fov_y), Some(viewport_height)) =
+        (camera.tan_half_fov_y, camera.viewport_height)
+    else {
+        return size;
+    };
+
+    if viewport_height <= 0.0 || tan_half_fov_y <= 0.0 || min_half_pixels <= 0.0 {
+        return size;
+    }
+
+    let depth = (-camera_view_distance(&camera.transform, world_vec(position))).max(1.0e-4);
+    let minimum_side = 2.0 * min_half_pixels * depth * tan_half_fov_y / viewport_height;
+
+    size.max(minimum_side)
 }
 
 /// Builds one camera-facing billboard transform with screen-space rotation.
