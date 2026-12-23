@@ -219,7 +219,7 @@ pub struct WorldPresentation {
     /// Structural counts for diagnostics, tests and the debug HUD.
     pub stats: WorldStats,
 
-    /// Runtime animation, look-aiming, patrol and vehicle/train motion data.
+    /// Runtime animation, patrol and vehicle/train motion data.
     pub dynamics: crate::SceneDynamics,
 
     /// Decoded status-screen HUD sprites for the gameplay overlay.

@@ -65,7 +65,7 @@ pub struct CharacterAnimationSelection {
     /// Whether the active clip root-motion delta moves the character placement.
     pub apply_root_motion: bool,
 
-    /// Whether to keep the authored/carried transform without look-aim.
+    /// Whether to keep the authored/carried transform without gameplay overrides.
     pub lock_transform: bool,
 }
 

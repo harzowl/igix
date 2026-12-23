@@ -161,12 +161,6 @@ fn forward_x(rotation: SceneRotation) -> (f32, f32) {
     (direction.x, direction.z)
 }
 
-fn model_forward(rotation: SceneRotation) -> (f32, f32) {
-    let direction = rotation.rotate_direction(SceneDirection::horizontal(0.0, -1.0));
-
-    (direction.x, direction.z)
-}
-
 /// Finds one root placement matching a raw mission task index.
 fn root_placement_index(scene: &WorldScene, raw_task_index: usize) -> usize {
     scene
@@ -627,7 +621,7 @@ fn same_model_poses_vary(
 
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
-fn level14_turrets_track_viewer_and_stationary_characters_look_aim() {
+fn level14_turrets_track_viewer_without_synthetic_character_look_aim() {
     let (scene, _session, mut runtime) = runtime_level("location0/level14");
     let dynamics = &scene.presentation.dynamics;
 
@@ -659,10 +653,11 @@ fn level14_turrets_track_viewer_and_stationary_characters_look_aim() {
         .expect("turret update");
 
     assert_ne!(turret_update.transform.rotation, turret.transform.rotation);
-    assert_look_aim(&scene, dynamics);
+    assert_stationary_character_keeps_orientation(&scene, dynamics);
 }
 
-fn assert_look_aim(scene: &WorldScene, dynamics: &SceneDynamics) {
+/// Asserts a stationary soldier ignores a viewer offset instead of synthetic look-aim.
+fn assert_stationary_character_keeps_orientation(scene: &WorldScene, dynamics: &SceneDynamics) {
     let soldier_index = scene
         .geometry
         .placements
@@ -670,24 +665,20 @@ fn assert_look_aim(scene: &WorldScene, dynamics: &SceneDynamics) {
         .position(|placement| placement.kind == PlacementKind::HumanSoldier)
         .expect("level14 soldier");
     let soldier = &scene.geometry.placements[soldier_index];
-    let (fx, fz) = model_forward(soldier.transform.rotation);
-    let side_target = RenderPosition {
-        x: soldier.transform.translation.x - fz * 4.0,
-        y: soldier.transform.translation.y,
-        z: soldier.transform.translation.z + fx * 4.0,
-    };
     let update = dynamics
-        .sample(0.0, side_target)
+        .sample(
+            0.0,
+            RenderPosition {
+                x: soldier.transform.translation.x + 4.0,
+                y: soldier.transform.translation.y,
+                z: soldier.transform.translation.z,
+            },
+        )
         .into_iter()
         .find(|update| update.placement_index == soldier_index)
         .expect("soldier update");
-    let (aimed_x, aimed_z) = model_forward(update.transform.rotation);
-    let target_dx = side_target.x - soldier.transform.translation.x;
-    let target_dz = side_target.z - soldier.transform.translation.z;
-    let target_length = target_dx.hypot(target_dz);
-    let dot = (aimed_x * target_dx + aimed_z * target_dz) / target_length;
 
-    assert!(dot > 0.99, "stationary soldier should aim toward viewer");
+    assert_eq!(update.transform.rotation, soldier.transform.rotation);
 }
 
 /// Asserts attachments of every vehicle root move with their parent.
