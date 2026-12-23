@@ -78,17 +78,20 @@ pub struct GameMaterialSpec {
 
     /// Third response/footstep scalar in declaration order.
     ///
-    /// Recovered script write at material record `+0x48`; no recovered
-    /// gameplay read was found, so it is preserved without invention pending #296.
+    /// Unused metadata: `ScriptDefineGameMaterial` writes material record
+    /// `+0x48`; no recovered runtime reader references that field.
     pub response_tertiary: f32,
 
     /// First boolean material flag.
     ///
-    /// Recovered script write at material record `+0x4c`; no recovered
-    /// gameplay read was found, so it is preserved without invention pending #296.
+    /// Unused metadata: `ScriptDefineGameMaterial` writes material record
+    /// `+0x4c`; no recovered runtime reader references that byte.
     pub flag: bool,
 
-    /// Stored tuning scalar; no recovered runtime read found pending #296.
+    /// Stored tuning scalar.
+    ///
+    /// Unused metadata: `ScriptDefineGameMaterial` writes material record
+    /// `+0x50`; no recovered runtime reader references that field.
     pub tuning_value: f32,
 
     /// Six footstep surface-sound names in declaration order.
@@ -105,14 +108,14 @@ pub struct GameMaterialSpec {
 
     /// First general hit sound name.
     ///
-    /// Stored at `+0x214`; no recovered runtime playback consumer was found
-    /// pending verification in #296.
+    /// Unused metadata: `ScriptDefineGameMaterial` writes record `+0x214`;
+    /// no recovered runtime playback consumer references that string.
     pub hit_sound_a: String,
 
     /// Second general hit sound name.
     ///
-    /// Stored at `+0x234`; no recovered runtime playback consumer was found
-    /// pending verification in #296.
+    /// Unused metadata: `ScriptDefineGameMaterial` writes record `+0x234`;
+    /// no recovered runtime playback consumer references that string.
     pub hit_sound_b: String,
 }
 
@@ -124,9 +127,9 @@ pub struct GameMaterialDefinition {
 
     /// Task type referenced by the primary impact block.
     ///
-    /// The recovered material event dispatch routes this type to the
-    /// `GunShotEffect` callbacks; IGIX evaluates the parsed impact blocks
-    /// directly and treats this field as validated routing metadata pending #296.
+    /// Unused metadata: the recovered material event dispatch routes this
+    /// record `+0x254` task type to its registered callbacks; IGIX evaluates
+    /// the parsed impact blocks directly while still validating the token.
     pub primary_task_type: TaskTypeRef,
 
     /// Primary impact-effect parameters.
@@ -134,8 +137,9 @@ pub struct GameMaterialDefinition {
 
     /// Task type referenced by the secondary impact block.
     ///
-    /// Routing metadata for the recovered `GunShotEffect` callback dispatch;
-    /// direct runtime validation is tracked by #296.
+    /// Unused metadata: the recovered material event dispatch routes this
+    /// record `+0x25c` task type to its registered callbacks; IGIX evaluates
+    /// the parsed impact blocks directly while still validating the token.
     pub secondary_task_type: TaskTypeRef,
 
     /// Secondary impact-effect parameters.

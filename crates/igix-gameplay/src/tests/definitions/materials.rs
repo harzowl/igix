@@ -27,6 +27,19 @@ pub(super) fn assert_material_scalar_responses(material: &crate::definitions::Ma
     assert_eq!(material.ricochet_angle_degrees(), 2.0);
     assert!(material.ricochet_chance(std::f32::consts::FRAC_PI_2, false) > 0.0);
     assert_eq!(material.ricochet_chance(0.0, true), 0.0);
+    assert_eq!(material.game_material.spec.response_tertiary, 3.0);
+    assert!(!material.game_material.spec.flag);
+    assert_eq!(material.game_material.spec.tuning_value, 4.0);
+    assert_eq!(material.game_material.spec.hit_sound_a, "Hit0");
+    assert_eq!(material.game_material.spec.hit_sound_b, "Hit1");
+    assert_eq!(
+        material.game_material.primary_task_type.name(),
+        Some("TASKTYPE_GUNSHOTEFFECT")
+    );
+    assert_eq!(
+        material.game_material.secondary_task_type.name(),
+        Some("TASKTYPE_GUNSHOTEFFECT")
+    );
 }
 
 /// Asserts material impact, footstep, landing and rain sound slots.
