@@ -43,6 +43,7 @@ impl ModelCollisionPart {
             .collect();
 
         Self {
+            layer: part.layer,
             vertices,
             triangles,
             materials,

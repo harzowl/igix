@@ -8,6 +8,8 @@
 //! multi-pass terrain groups, decoded textures, lightmap ramps, sky parameters
 //! and static mission-start lighting. It never imports Bevy or window types.
 
+pub use igix_formats_mef::MefCollisionLayer as ModelCollisionLayer;
+
 pub mod baked_light;
 pub mod bitmap_font;
 pub mod cursor;

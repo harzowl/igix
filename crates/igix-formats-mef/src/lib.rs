@@ -20,7 +20,8 @@ mod vertices;
 
 pub use attachments::{ATTACHMENT_RECORD_SIZE, MefAttachment, MefAttachmentRotation};
 pub use collision::{
-    MefCollisionMaterial, MefCollisionPart, MefCollisionTriangle, MefCollisionVertex,
+    MefCollisionLayer, MefCollisionMaterial, MefCollisionPart, MefCollisionTriangle,
+    MefCollisionVertex,
 };
 pub use error::{MefError, MefErrorKind};
 pub use mesh::{GeometryCounts, MeshHeader, RenderSection};

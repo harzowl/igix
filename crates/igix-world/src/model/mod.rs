@@ -302,6 +302,9 @@ pub struct ModelCollisionTriangle {
 /// One decoded model collision part in model-local engine metres.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ModelCollisionPart {
+    /// Recovered collision mesh level this part belongs to.
+    pub layer: igix_formats_mef::MefCollisionLayer,
+
     /// Collision vertices converted to model-local engine metres.
     pub vertices: Vec<RenderPosition>,
 
