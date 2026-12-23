@@ -232,16 +232,24 @@ fn ai_perception_team_filter_patrol_and_events_transition() {
     assert_eq!(agent.perceive(&[], 4), None);
 }
 
-/// Asserts a detached stationary gun only fires after attachment and aiming.
+/// Asserts a detached stationary gun only fires after attachment and loaded-limit aiming.
 fn assert_stationary_gun_mount_cycle() {
     let mut mount = StationaryGunMount::detached();
+    let limits = crate::systems::StationaryGunLimits::from_authored(25.0, -15.0, 75.0)
+        .expect("valid stationary gun limits");
 
     assert!(!mount.fire());
-    mount.attach(44, 2, 0.0);
-    mount.aim(0.0, 100.0);
-    assert_eq!(mount.pitch_degrees, 75.0);
+    mount.attach(44, 2, 0.0, limits);
+    mount.aim(100.0, 100.0);
+    assert_eq!(mount.yaw_degrees, 75.0);
+    assert_eq!(mount.pitch_degrees, 25.0);
+    mount.aim(-200.0, -100.0);
+    assert_eq!(mount.yaw_degrees, 285.0);
+    assert_eq!(mount.pitch_degrees, -15.0);
     assert!(mount.fire());
-    assert!(mount.recoil > 0.0);
+    assert_eq!(mount.ammo, 1);
+    assert!(mount.fire());
+    assert!(!mount.fire());
     mount.detach();
     assert!(!mount.mounted());
 }

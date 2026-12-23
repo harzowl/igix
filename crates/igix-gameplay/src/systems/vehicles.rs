@@ -193,7 +193,54 @@ impl TurretMount {
     }
 }
 
-/// Player stationary-gun mount state with mount/detach and fire control.
+/// Loaded pitch and yaw travel limits for one stationary gun.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct StationaryGunLimits {
+    /// Minimum downward pitch angle in degrees.
+    pub min_pitch_degrees: f64,
+
+    /// Maximum upward pitch angle in degrees.
+    pub max_pitch_degrees: f64,
+
+    /// Maximum absolute yaw deviation from the initial gun heading in degrees.
+    pub max_sideways_degrees: f64,
+}
+
+impl StationaryGunLimits {
+    /// Builds validated limits from authored `Max up`, `Max down` and `Max sideways` values.
+    #[must_use]
+    pub fn from_authored(
+        max_up_degrees: f64,
+        max_down_degrees: f64,
+        max_sideways_degrees: f64,
+    ) -> Option<Self> {
+        if !max_up_degrees.is_finite()
+            || !max_down_degrees.is_finite()
+            || !max_sideways_degrees.is_finite()
+            || max_sideways_degrees < 0.0
+        {
+            return None;
+        }
+
+        let min_pitch_degrees = if max_down_degrees <= 0.0 {
+            max_down_degrees
+        } else {
+            -max_down_degrees
+        };
+
+        if min_pitch_degrees > max_up_degrees {
+            return None;
+        }
+
+        Some(Self {
+            min_pitch_degrees,
+            max_pitch_degrees: max_up_degrees,
+            max_sideways_degrees: max_sideways_degrees.min(180.0),
+        })
+    }
+}
+
+/// Player stationary-gun mount state with loaded aim limits and fire control.
 #[derive(Debug, Clone, PartialEq)]
 pub struct StationaryGunMount {
     /// Task id of the mounted gun.
@@ -208,8 +255,11 @@ pub struct StationaryGunMount {
     /// Remaining gun rounds.
     pub ammo: i32,
 
-    /// Recoil offset accumulated from firing.
-    pub recoil: f64,
+    /// Authored initial yaw in degrees used as the sideways limit anchor.
+    base_yaw_degrees: f64,
+
+    /// Loaded pitch and sideways travel limits.
+    limits: Option<StationaryGunLimits>,
 }
 
 impl StationaryGunMount {
@@ -221,23 +271,47 @@ impl StationaryGunMount {
             yaw_degrees: 0.0,
             pitch_degrees: 0.0,
             ammo: 0,
-            recoil: 0.0,
+            base_yaw_degrees: 0.0,
+            limits: None,
         }
     }
 
-    /// Attaches the player to one stationary gun task.
-    pub fn attach(&mut self, task_id: i32, ammo: i32, yaw_degrees: f64) {
+    /// Attaches the player to one stationary gun task with its loaded limits.
+    pub fn attach(
+        &mut self,
+        task_id: i32,
+        ammo: i32,
+        yaw_degrees: f64,
+        limits: StationaryGunLimits,
+    ) {
+        if !yaw_degrees.is_finite()
+            || !limits.min_pitch_degrees.is_finite()
+            || !limits.max_pitch_degrees.is_finite()
+            || !limits.max_sideways_degrees.is_finite()
+            || limits.min_pitch_degrees > limits.max_pitch_degrees
+            || limits.max_sideways_degrees < 0.0
+        {
+            self.detach();
+
+            return;
+        }
+
         self.task_id = Some(task_id);
-        self.ammo = ammo;
-        self.yaw_degrees = yaw_degrees;
+        self.ammo = ammo.max(0);
+        self.base_yaw_degrees = yaw_degrees.rem_euclid(360.0);
+        self.yaw_degrees = self.base_yaw_degrees;
         self.pitch_degrees = 0.0;
-        self.recoil = 0.0;
+        self.limits = Some(limits);
     }
 
     /// Detaches the player from the gun.
     pub fn detach(&mut self) {
         self.task_id = None;
-        self.recoil = 0.0;
+        self.yaw_degrees = 0.0;
+        self.pitch_degrees = 0.0;
+        self.ammo = 0;
+        self.base_yaw_degrees = 0.0;
+        self.limits = None;
     }
 
     /// Reports whether the player is currently mounted.
@@ -246,38 +320,50 @@ impl StationaryGunMount {
         self.task_id.is_some()
     }
 
-    /// Aims with deltas within the retail ±75 degree pitch limit.
+    /// Returns the loaded limits for the mounted gun, when one is attached.
+    #[must_use]
+    pub fn limits(&self) -> Option<StationaryGunLimits> {
+        self.limits
+    }
+
+    /// Aims with look deltas inside the loaded sideways and pitch limits.
     pub fn aim(&mut self, yaw_delta: f64, pitch_delta: f64) {
         if !self.mounted() {
             return;
         }
 
-        self.yaw_degrees = (self.yaw_degrees + yaw_delta).rem_euclid(360.0);
-        self.pitch_degrees = (self.pitch_degrees + pitch_delta).clamp(-75.0, 75.0);
+        let Some(limits) = self.limits else {
+            return;
+        };
+
+        let yaw_delta = if yaw_delta.is_finite() { yaw_delta } else { 0.0 };
+        let pitch_delta = if pitch_delta.is_finite() {
+            pitch_delta
+        } else {
+            0.0
+        };
+        let current_delta = wrap_degrees(self.yaw_degrees - self.base_yaw_degrees);
+        let next_delta = (current_delta + yaw_delta)
+            .clamp(-limits.max_sideways_degrees, limits.max_sideways_degrees);
+
+        self.yaw_degrees = (self.base_yaw_degrees + next_delta).rem_euclid(360.0);
+        self.pitch_degrees = (self.pitch_degrees + pitch_delta)
+            .clamp(limits.min_pitch_degrees, limits.max_pitch_degrees);
     }
 
-    /// Fires one round with recoil impulse when mounted and loaded.
+    /// Consumes one round when mounted and loaded.
     pub fn fire(&mut self) -> bool {
         if !self.mounted() || self.ammo <= 0 {
             return false;
         }
 
         self.ammo -= 1;
-        self.recoil = (self.recoil + 0.1).min(1.0);
-        self.pitch_degrees = (self.pitch_degrees + 0.1).min(75.0);
 
         true
     }
+}
 
-    /// Decays recoil one 30 Hz tick.
-    pub fn step(&mut self) {
-        self.advance(1.0 / 30.0);
-    }
-
-    /// Decays recoil by one real elapsed time delta in seconds.
-    pub fn advance(&mut self, delta_seconds: f64) {
-        if delta_seconds.is_finite() && delta_seconds > 0.0 {
-            self.recoil = (self.recoil * 0.9_f64.powf(delta_seconds * 30.0)).max(0.0);
-        }
-    }
+/// Wraps one angle in degrees into `-180..=180`.
+fn wrap_degrees(angle: f64) -> f64 {
+    (angle + 180.0).rem_euclid(360.0) - 180.0
 }

@@ -42,4 +42,6 @@ pub use effects::{
 pub use navigation::{
     NavigationGraph, NavigationPatrolCommand, NavigationPatrolStep, NavigationWaypoint,
 };
-pub use vehicles::{StationaryGunMount, TrainConsist, TurretMount, VehicleBody, VehicleKind};
+pub use vehicles::{
+    StationaryGunLimits, StationaryGunMount, TrainConsist, TurretMount, VehicleBody, VehicleKind,
+};

@@ -120,7 +120,6 @@ impl GameplaySession {
         self.reconcile_guard_deaths()?;
         self.sync_ai_detection()?;
         self.session_effects.effects.advance(delta);
-        self.session_mount.mount.advance(delta);
 
         Ok(GameplayFrame {
             player,
