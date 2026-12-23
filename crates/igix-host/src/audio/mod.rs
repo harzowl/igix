@@ -349,8 +349,8 @@ impl HostAudio {
         self.voices = next;
     }
 
-    /// Collects persistent vehicle graph voices and edge-triggered one-shot requests.
-    fn collect_vehicle_requests(
+    /// Collects persistent world graph voices and edge-triggered one-shot requests.
+    fn collect_world_requests(
         &mut self,
         session: &GameplaySession,
         sounds: &[WorldSoundState],
