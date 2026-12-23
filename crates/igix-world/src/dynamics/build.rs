@@ -164,7 +164,7 @@ fn append_magic_attachments<B>(
             continue;
         }
 
-        let Some(behavior) = attachment_behavior(models, placement).and_then(resolve) else {
+        let Some(behavior) = attachment_behavior(models, placement).and_then(&resolve) else {
             continue;
         };
 

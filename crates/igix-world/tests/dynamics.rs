@@ -628,7 +628,7 @@ fn same_model_poses_vary(
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn level14_turrets_track_viewer_and_stationary_characters_look_aim() {
-    let scene = support::world_scene("location0/level14");
+    let (scene, _session, mut runtime) = runtime_level("location0/level14");
     let dynamics = &scene.presentation.dynamics;
 
     assert_eq!(dynamics.animated_character_count(), 61);
@@ -637,8 +637,10 @@ fn level14_turrets_track_viewer_and_stationary_characters_look_aim() {
         .geometry
         .placements
         .iter()
-        .position(|placement| placement.kind == PlacementKind::AiStationaryGunHolder)
-        .expect("level14 turret");
+        .position(|placement| {
+            placement.kind == PlacementKind::Attachment && placement.model_name == "456_12_1"
+        })
+        .expect("level14 AI gun attachment");
     let turret = &scene.geometry.placements[turret_index];
     let (fx, fz) = forward_x(turret.transform.rotation);
     let behind = RenderPosition {
@@ -646,8 +648,12 @@ fn level14_turrets_track_viewer_and_stationary_characters_look_aim() {
         y: turret.transform.translation.y,
         z: turret.transform.translation.z - fz * 5.0,
     };
-    let turret_update = dynamics
-        .sample(0.0, behind)
+
+    runtime.set_viewer_position(behind);
+    runtime.step_tick(&[], &CollisionWorld::default());
+
+    let turret_update = runtime
+        .sample_updates()
         .into_iter()
         .find(|update| update.placement_index == turret_index)
         .expect("turret update");
@@ -1081,6 +1087,106 @@ fn hatch_state(
         .iter()
         .find(|state| state.placement_index == placement_index)
         .expect("hatch state")
+        .clone()
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn retail_ai_stationary_guns_use_loaded_limits_rates_and_sound() {
+    let (scene, _session, mut runtime) = runtime_level("location0/level14");
+    let states = runtime.ai_gun_states();
+
+    assert_eq!(states.len(), 10);
+
+    let initial = ai_gun_state(&states, 96);
+    let gun_index = initial.placement_index;
+    let gun = &scene.geometry.placements[gun_index];
+
+    assert_ai_gun_initial(&initial, gun);
+
+    let (fx, fz) = forward_x(gun.transform.rotation);
+    let target = RenderPosition {
+        x: gun.transform.translation.x - fx * 5.0,
+        y: gun.transform.translation.y,
+        z: gun.transform.translation.z - fz * 5.0,
+    };
+
+    runtime.set_viewer_position(target);
+    runtime.step_tick(&[], &CollisionWorld::default());
+    assert_ai_gun_turning(&runtime, 96, gun_index);
+
+    for _ in 0..119 {
+        runtime.step_tick(&[], &CollisionWorld::default());
+    }
+
+    assert_ai_gun_aligned(&runtime, 96, gun_index);
+    assert_ai_gun_update_changed(&runtime, gun_index, gun.transform.rotation);
+}
+
+fn assert_ai_gun_initial(state: &igix_world::AiGunState, gun: &igix_world::ModelPlacement) {
+    assert_eq!(gun.model_name, "456_12_1");
+    assert!(support::approx(state.yaw_limit_degrees, 180.0));
+    assert!(support::approx(state.min_pitch_degrees, -90.0));
+    assert!(support::approx(state.max_pitch_degrees, -10.0));
+    assert!(support::approx(state.yaw_speed_degrees_per_second, 60.0));
+    assert!(support::approx(state.pitch_speed_degrees_per_second, 60.0));
+    assert_eq!(state.sound_name, "tank_turret");
+    assert!(!state.sound_active);
+}
+
+fn assert_ai_gun_turning(runtime: &VehicleRuntime, raw_task_index: usize, gun_index: usize) {
+    let turning = ai_gun_state(&runtime.ai_gun_states(), raw_task_index);
+
+    assert!((turning.yaw_degrees.abs() - 2.0).abs() < 1.0e-2);
+    assert!((turning.pitch_degrees + 10.0).abs() < 1.0e-2);
+    assert!(turning.sound_active);
+
+    let sound = runtime
+        .sound_states()
+        .into_iter()
+        .find(|state| state.placement_index == gun_index)
+        .expect("AI gun movement sound");
+
+    assert_eq!(sound.sound_name, "tank_turret");
+    assert!(sound.active);
+}
+
+fn assert_ai_gun_aligned(runtime: &VehicleRuntime, raw_task_index: usize, gun_index: usize) {
+    let aligned = ai_gun_state(&runtime.ai_gun_states(), raw_task_index);
+
+    assert!((aligned.yaw_degrees.abs() - 180.0).abs() < 1.0e-2);
+    assert!((aligned.pitch_degrees + 10.0).abs() < 1.0e-2);
+    assert!(!aligned.sound_active);
+    assert!(
+        runtime
+            .sound_states()
+            .iter()
+            .all(|state| state.placement_index != gun_index)
+    );
+}
+
+fn assert_ai_gun_update_changed(
+    runtime: &VehicleRuntime,
+    gun_index: usize,
+    initial_rotation: SceneRotation,
+) {
+    let update = runtime
+        .sample_updates()
+        .into_iter()
+        .find(|update| update.placement_index == gun_index)
+        .expect("AI gun update");
+
+    assert_ne!(update.transform.rotation, initial_rotation);
+}
+
+fn ai_gun_state(
+    states: &[igix_world::AiGunState],
+    raw_task_index: usize,
+) -> igix_world::AiGunState {
+    states
+        .iter()
+        .find(|state| state.raw_task_index == raw_task_index)
+        .expect("AI gun state")
         .clone()
 }
 

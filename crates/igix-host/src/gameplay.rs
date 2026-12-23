@@ -315,6 +315,10 @@ fn advance_gameplay_frame(
             .vehicles
             .sync_vehicle_option_gates(&gameplay.session);
         gameplay.vehicles.sync_train_sound_gates(&gameplay.session);
+
+        let viewer = gameplay.render_camera().position;
+
+        gameplay.vehicles.set_viewer_position(viewer);
         gameplay
             .vehicles
             .step(delta_seconds, &controls, &gameplay.collision);
