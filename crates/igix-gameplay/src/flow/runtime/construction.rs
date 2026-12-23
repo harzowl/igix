@@ -32,6 +32,7 @@ impl MissionFlowRuntime {
             outcome: MissionFlowOutcome::Running,
             origin_engine,
             subsystems: MissionFlowSubsystems {
+                ambient_listener: None,
                 area_vehicles: Vec::new(),
                 task_positions: HashMap::new(),
                 task_initial_positions: HashMap::new(),

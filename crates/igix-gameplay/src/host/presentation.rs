@@ -18,6 +18,27 @@ mod sound;
 
 use sound::{ENGINE_SIMPLE_SOUND_MAX_DISTANCE, append_sound_requests};
 
+/// Description of one persistent named sound playback request.
+struct NamedSoundRequest<'a> {
+    /// Unique gameplay source id used by the mixer voice table.
+    source_id: i32,
+
+    /// Authored sound definition or sample name.
+    sound_name: &'a str,
+
+    /// Monotonic generation for reloading changed samples.
+    generation: u64,
+
+    /// Render-local source position.
+    position: WorldVector,
+
+    /// Whether the simple streaming path is selected.
+    simple: bool,
+
+    /// Additional linear gain scale applied to the authored volume.
+    volume_scale: f32,
+}
+
 impl GameplaySession {
     /// Allocates one positive transient sound source task id.
     fn next_transient_sound_id(&mut self) -> i32 {
@@ -194,9 +215,28 @@ impl GameplaySession {
             append_sound_requests(&self.resolved_sound_specs(&drive), &drive, &mut requests);
         }
 
+        self.append_ambient_sound_requests(&mut requests);
         self.append_player_fire_loop_requests(&mut requests);
 
         requests
+    }
+
+    /// Appends active ambient-area sound sources as looping spatial voices.
+    fn append_ambient_sound_requests(&self, requests: &mut Vec<SoundPlaybackRequest>) {
+        const AMBIENT_SOUND_SOURCE_BASE: i32 = i32::MIN + 1024;
+
+        for ambient in self.session_flow.flow.ambient_area_sounds() {
+            let request = NamedSoundRequest {
+                source_id: AMBIENT_SOUND_SOURCE_BASE.wrapping_add(ambient.raw_task_index as i32),
+                sound_name: &ambient.sound_name,
+                generation: ambient.generation,
+                position: ambient.position,
+                simple: false,
+                volume_scale: ambient.volume,
+            };
+
+            self.append_named_sound_requests(requests, &request);
+        }
     }
 
     /// Appends the active automatic-weapon fire loop as a persistent voice request.
@@ -206,31 +246,54 @@ impl GameplaySession {
         let Some(active) = &self.state.sound_state.player_fire_loop else {
             return;
         };
-        let mut specs = self.named_sound_specs(&active.sound_name);
 
-        if specs.is_empty() {
-            specs.push(SoundPlaybackSpec::simple_stream(active.sound_name.clone()));
-        }
+        let request = NamedSoundRequest {
+            source_id: PLAYER_FIRE_LOOP_SOURCE_ID,
+            sound_name: &active.sound_name,
+            generation: active.generation,
+            position: active.position,
+            simple: true,
+            volume_scale: 1.0,
+        };
 
+        self.append_named_sound_requests(requests, &request);
+    }
+
+    /// Appends looping requests for one named sound request description.
+    fn append_named_sound_requests(
+        &self,
+        requests: &mut Vec<SoundPlaybackRequest>,
+        named: &NamedSoundRequest<'_>,
+    ) {
+        let specs = self.named_sound_specs_or_simple(named.sound_name);
         let parameters = SoundPlaybackParameters::default();
 
         for (leaf_index, spec) in specs.iter().enumerate() {
             let mut request = SoundPlaybackRequest::from_spec(
-                PLAYER_FIRE_LOOP_SOURCE_ID,
+                named.source_id,
                 leaf_index,
                 spec,
-                active.position,
-                true,
+                named.position,
+                named.simple,
                 false,
                 &parameters,
             );
-            request.generation = active.generation;
-
-            // The loaded `Fire Sound Loop/Single Sample` field is the loop
-            // sample for weapons with `Maximum Rounds/Burst >= 2`.
+            request.generation = named.generation;
+            request.mix.volume *= named.volume_scale;
             request.spatial.looping = true;
             requests.push(request);
         }
+    }
+
+    /// Resolves authored specs or a simple stream fallback for one sound name.
+    fn named_sound_specs_or_simple(&self, sound_name: &str) -> Vec<SoundPlaybackSpec> {
+        let mut specs = self.named_sound_specs(sound_name);
+
+        if specs.is_empty() {
+            specs.push(SoundPlaybackSpec::simple_stream(sound_name.to_owned()));
+        }
+
+        specs
     }
 
     /// Resolves leaf playback specs for one conditional sound drive.

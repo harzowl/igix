@@ -55,6 +55,9 @@ pub struct MissionFlowExecution {
 /// Mission-flow vehicle, container, cutscene and camera-filter subsystem state.
 #[derive(Debug)]
 pub struct MissionFlowSubsystems {
+    /// Optional render-local player listener position for ambient sound areas.
+    pub(in crate::flow) ambient_listener: Option<WorldVector>,
+
     /// Vehicle candidates supplied for `AreaActivate` counting.
     pub(in crate::flow) area_vehicles: Vec<WorldVector>,
 

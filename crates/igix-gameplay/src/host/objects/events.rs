@@ -16,6 +16,7 @@ impl GameplaySession {
         world: &CollisionWorld,
     ) -> Result<(), GameplayError> {
         self.session_flow.flow.set_scamera_observer(Some(observer));
+        self.session_flow.flow.set_ambient_listener(Some(observer));
 
         let poses = self.session_flow.flow.scamera_poses();
 
