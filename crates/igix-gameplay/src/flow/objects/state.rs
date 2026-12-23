@@ -220,6 +220,12 @@ pub(in crate::flow) enum ObjectBehavior {
         /// Evaluated fence activity from its authored expression.
         state: FenceState,
     },
+
+    /// Loaded computer-map highlight marker state.
+    ComputerHilight {
+        /// Marker fields and live expression state.
+        state: super::computer::ComputerHilightState,
+    },
 }
 
 impl ObjectState {

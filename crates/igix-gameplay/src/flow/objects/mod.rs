@@ -4,6 +4,7 @@ pub(in crate::flow) mod anim;
 mod api;
 mod area;
 mod audio;
+mod computer;
 mod door;
 mod effects;
 mod effects_step;

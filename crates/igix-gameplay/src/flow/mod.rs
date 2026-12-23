@@ -21,9 +21,10 @@ pub use cutscene_pose::TaskRotation;
 pub use objects::FenceActivityState;
 pub use runtime::MissionFlowRuntime;
 pub use types::{
-    AnimTaskDrive, AreaHuman, ConditionalSoundDrive, CutsceneCameraPose, CutsceneFilterColor,
-    CutsceneFilterMode, ElevatorPose, ExplosionSpec, FlowHudState, FlowObjective,
-    FlowStatusMessage, FlowTimer, MissionEffectEvent, MissionFlowOutcome, MissionFlowStep,
-    MissionFlowTransition, MissionObjectEvent, ObjectModelSelection, ObjectVisibility,
-    RotatingObjectClock, ScameraPose, ScriptedObjectPose, TbaActivation, WeatherState,
+    AnimTaskDrive, AreaHuman, ComputerHighlight, ConditionalSoundDrive, CutsceneCameraPose,
+    CutsceneFilterColor, CutsceneFilterMode, ElevatorPose, ExplosionSpec, FlowHudState,
+    FlowObjective, FlowStatusMessage, FlowTimer, MissionEffectEvent, MissionFlowOutcome,
+    MissionFlowStep, MissionFlowTransition, MissionObjectEvent, ObjectModelSelection,
+    ObjectVisibility, RotatingObjectClock, ScameraPose, ScriptedObjectPose, TbaActivation,
+    WeatherState,
 };

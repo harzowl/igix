@@ -13,6 +13,37 @@ pub use drives::{
     RotatingObjectClock,
 };
 
+/// Loaded computer-map highlight marker snapshot.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ComputerHighlight {
+    /// Script task id of the `ComputerHilight` task.
+    pub task_id: i32,
+
+    /// Whether the authored `Hilight` expression currently evaluates true.
+    pub active: bool,
+
+    /// Render-local marker position.
+    pub position: WorldVector,
+
+    /// Parsed task ids receiving computer-object marker events.
+    pub target_task_ids: Vec<i32>,
+
+    /// Authored map sprite selection token.
+    pub click_sprite: String,
+
+    /// Authored marker mesh resource token.
+    pub marker_mesh: String,
+
+    /// Authored marker color resource token.
+    pub marker_color: String,
+
+    /// Authored title localized text resource key.
+    pub title_text_resource: String,
+
+    /// Authored information localized text resource key.
+    pub info_text_resource: String,
+}
+
 pub use igix_mission::TbaActivation;
 
 /// Mission-level win/lose state produced by `LevelFlow`.
