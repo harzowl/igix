@@ -302,3 +302,24 @@ fn retail_level9_conditional_containers_gate_alternate_cutscene_poses() {
     assert_eq!(hidden_after.len(), 1);
     assert_ne!(hidden_before, hidden_after);
 }
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn retail_computer_highlights_and_input_state_load_from_level9() {
+    let mission = support::corpus_mission("location0/level9");
+    let mut flow = MissionFlowRuntime::load(&mission).expect("level9 flow");
+
+    flow.step().expect("level9 step");
+
+    let highlights = flow.computer_highlights();
+    let terminal = highlights
+        .iter()
+        .find(|highlight| highlight.target_task_ids == vec![94])
+        .expect("terminal computer highlight");
+
+    assert!(terminal.active);
+    assert_eq!(terminal.click_sprite, "COMPUTER:h_1.spr");
+    assert_eq!(terminal.marker_mesh, "MARKER_NONE");
+    assert_eq!(terminal.marker_color, "MARKER_COLOR_NONE");
+    assert_eq!(flow.map_computer_task(), Some(1));
+}
