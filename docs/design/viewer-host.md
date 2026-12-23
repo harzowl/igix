@@ -48,4 +48,4 @@ The host enables Bevy windowing, UI, text, input, logging and font features. It 
 
 ## Provisional behavior and deferred work
 
-Viewer defaults for speed, boost, vertical speed, wheel steps, sensitivity, HUD visibility and window size are provisional tuning values, not parity constants. Camera feel, pointer capture on the selected desktop backend, HUD legibility, resize behavior and clean quit remain provisional until the maintainer playtest. Main-menu screens, full in-app settings pages, fullscreen switching, automatic config writes, other missions and LOD or animated-lighting behavior remain outside this host slice.
+Viewer defaults for speed, boost, vertical speed, wheel steps, sensitivity, HUD visibility and window size are provisional tuning values, not parity constants. Camera feel, pointer capture on the selected desktop backend, HUD legibility, resize behavior and clean quit remain provisional until the maintainer playtest. Main-menu screens, full in-app settings pages, fullscreen switching, automatic config writes, other missions and LOD or mission-clock animated-lighting behavior remain outside this host slice.
