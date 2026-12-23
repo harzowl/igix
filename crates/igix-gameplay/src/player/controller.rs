@@ -64,6 +64,21 @@ const FALL_GRAVITY_METRES_PER_SECOND_SQUARED: f64 =
 /// Animation trigger identifier authored on grounded locomotion footstep events.
 const FOOTSTEP_EVENT_TRIGGER_ID: i32 = 1010;
 
+/// Recovered landing camera dip amplitude at full strength in metres.
+///
+/// `UpdateHumanPlayerFall` installs `-clamp(speed * 0.125, 0, 1) * 1024`
+/// raw units through `SetHumanCameraOffset`, and 4096 raw units equal one metre.
+const FALL_CAMERA_MAX_DIP_METRES: f64 = 1024.0 / 4096.0;
+
+/// Recovered landing dip strength per metre per second of fall speed.
+const FALL_CAMERA_SPEED_TO_DIP: f64 = 0.125;
+
+/// Recovered landing dip phase step per 30 Hz tick (`pi / 15` radians).
+const FALL_CAMERA_PHASE_STEP_RADIANS: f64 = 0.209_439_516_067_504_88;
+
+/// Recovered landing dip end phase in radians.
+const FALL_CAMERA_END_PHASE_RADIANS: f64 = 3.141_592_741_012_573_2;
+
 /// Player pause and electric-fence shock lockout control state.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(super) struct PlayerControlState {
@@ -234,6 +249,55 @@ impl PlayerController {
 
         if !self.motion_state.control.paused {
             self.aim_state.paused_frame = None;
+        }
+    }
+
+    /// Arms the recovered landing camera dip from the just-finished fall speed.
+    ///
+    /// `UpdateHumanPlayerFall` calls `SetHumanCameraOffset` on every ground
+    /// contact before deciding whether the landing dealt damage, so even a
+    /// harmless step off a crate starts a small downward view dip. The
+    /// amplitude is clamped to a quarter metre; a following landing restarts
+    /// the phase from zero without disturbing the current frame's offset.
+    pub(super) fn install_fall_landing_reaction(&mut self, fall_speed_metres_per_second: f64) {
+        let speed = if fall_speed_metres_per_second.is_finite() {
+            fall_speed_metres_per_second.abs()
+        } else {
+            0.0
+        };
+        let strength = (speed * FALL_CAMERA_SPEED_TO_DIP).clamp(0.0, 1.0);
+
+        self.aim_state.fall_landing.amplitude_metres = -strength * FALL_CAMERA_MAX_DIP_METRES;
+        self.aim_state.fall_landing.phase_radians = 0.0;
+    }
+
+    /// Advances the recovered single half-sine landing camera dip by elapsed time.
+    ///
+    /// `UpdateHumanTaskAimAndCollision` runs on the 30 Hz logic tick: it samples
+    /// `sin(phase)`, applies the amplitude to the view height and `0.075` of it
+    /// to the view-model rig, then advances the phase by `pi / 15` and disarms
+    /// at `pi`. The fixed-step phase step is converted through `delta_seconds`
+    /// so the half-second reaction has the same real duration at any frame rate.
+    fn advance_fall_landing_reaction(&mut self, delta_seconds: f64) {
+        let amplitude = self.aim_state.fall_landing.amplitude_metres;
+
+        if amplitude == 0.0 {
+            self.aim_state.fall_landing.offset_metres = 0.0;
+
+            return;
+        }
+
+        let ticks = (delta_seconds / TICK_SECONDS).max(0.0);
+        let phase = self.aim_state.fall_landing.phase_radians;
+
+        self.aim_state.fall_landing.offset_metres = amplitude * phase.sin();
+
+        let next_phase = phase + FALL_CAMERA_PHASE_STEP_RADIANS * ticks;
+
+        self.aim_state.fall_landing.phase_radians = next_phase;
+
+        if next_phase + 1.0e-9 >= FALL_CAMERA_END_PHASE_RADIANS {
+            self.aim_state.fall_landing.amplitude_metres = 0.0;
         }
     }
 
@@ -417,20 +481,34 @@ impl PlayerController {
         self.aim_state.gun_view = view;
     }
 
+    /// Starts a fresh controller above any ground support so the first tick falls.
+    ///
+    /// The retail HumanPlayer task starts with no ground-contact flag set; its
+    /// authored body origin may sit above terrain and gravity resolves contact
+    /// during normal updates rather than snapping at spawn.
+    pub(crate) fn start_airborne(&mut self) {
+        self.motion_state.on_ground = false;
+        self.motion_state.ground_material = -1;
+        self.ground_normal = None;
+        self.stance = PlayerStance::Falling;
+    }
+
+    /// Returns a non-advancing frame for scripted cutscene playback.
+    ///
+    /// The retail `HumanPlayer` task does not update while a scripted
+    /// cutscene owns the camera, preserving the authored spawn state until
+    /// gameplay resumes.
+    pub(crate) fn cutscene_hold_frame(&mut self, world: &CollisionWorld) -> PlayerFrame {
+        self.motion_state.pending_motion_events.clear();
+
+        return self.frame(Vec::new(), Vec::new(), world);
+    }
+
     /// Places the player's feet on the highest support below the current position.
     pub fn settle_on_ground(&mut self, world: &CollisionWorld) {
         let probe = GroundProbe::probe(self.position, self.stance == PlayerStance::Crouched, world);
 
-        if let Some(ground_y) = probe.ground_y {
-            self.apply_ground_contact(
-                self.position.x,
-                self.position.z,
-                ground_y,
-                probe.material,
-                probe.normal,
-            );
-            self.under_roof = world.is_under_roof(self.position);
-        }
+        self.apply_probed_ground(probe, world);
     }
 
     /// Advances one reference fixed-step gameplay tick.
@@ -480,6 +558,8 @@ impl PlayerController {
         self.motion_state.pending_motion_events.clear();
 
         if delta_seconds > 0.0 {
+            self.advance_fall_landing_reaction(delta_seconds);
+            self.resolve_initial_ground_contact(world);
             self.move_body(input, general, locomotion, world, delta_seconds);
             self.update_stance(input);
             self.advance_locomotion_clip(input, locomotion, delta_seconds);
@@ -619,6 +699,7 @@ impl PlayerController {
                 .flight_delta(self.motion_state.vertical_velocity, delta_seconds);
 
             self.integrate_motion(delta, world, general, delta_seconds);
+            self.push_motion_event(PlayerMotionEventKind::Jump);
 
             return;
         }

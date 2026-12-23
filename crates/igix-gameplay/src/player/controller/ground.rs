@@ -32,6 +32,39 @@ impl PlayerController {
         self.ground_normal = normal;
     }
 
+    /// Applies one probed ground surface to the current feet position.
+    pub(super) fn apply_probed_ground(&mut self, probe: GroundProbe, world: &CollisionWorld) {
+        if let Some(ground_y) = probe.ground_y {
+            self.apply_ground_contact(
+                self.position.x,
+                self.position.z,
+                ground_y,
+                probe.material,
+                probe.normal,
+            );
+            self.under_roof = world.is_under_roof(self.position);
+        }
+    }
+
+    /// Resolves initial ground contact for a fresh airborne spawn at surface height.
+    pub(super) fn resolve_initial_ground_contact(&mut self, world: &CollisionWorld) {
+        if self.motion_state.on_ground
+            || self.motion_state.vertical_velocity != 0.0
+            || self.air_velocity != WorldVector::ZERO
+        {
+            return;
+        }
+
+        let probe = GroundProbe::probe(self.position, self.stance == PlayerStance::Crouched, world);
+
+        if probe
+            .ground_y
+            .is_some_and(|ground_y| self.position.y <= ground_y)
+        {
+            self.apply_probed_ground(probe, world);
+        }
+    }
+
     /// Resolves ground contact and landing damage after the swept motion.
     pub(super) fn apply_ground_probe(
         &mut self,
@@ -73,6 +106,10 @@ impl PlayerController {
                     fall_sound_tier = general.fall_sound_tier(damage);
                     self.set_health(self.motion_state.health - damage);
                 }
+            }
+
+            if !snapped_from_ground {
+                self.install_fall_landing_reaction(fall_speed);
             }
 
             self.apply_ground_contact(

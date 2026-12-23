@@ -1,10 +1,10 @@
 //! Recovered first-person player camera height constants.
 
-/// Height of the grounded HumanPlayer body origin above the feet in metres.
+/// Height of the HumanPlayer task body origin above its feet in metres.
 ///
-/// The retail Human task sits roughly 0.928 m above its ground support; the
-/// spawn marker is authored at this offset and the grounded gameplay feet
-/// rest directly on the support surface.
+/// The authored task position is the body origin; gameplay feet sit this far
+/// below that origin, with ground contact reached through normal falling and
+/// support resolution rather than spawn-time snapping.
 pub const HUMAN_BODY_ORIGIN_HEIGHT: f64 = 0.928;
 
 /// Recovered Human camera target offset above the task origin when standing.

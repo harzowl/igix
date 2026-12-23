@@ -2,6 +2,19 @@
 
 use super::super::types::{InteractionTarget, PlayerFrame, StationaryGunView};
 
+/// One active landing camera/view-model dip state.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub(in crate::player) struct PlayerFallLandingState {
+    /// Armed landing dip amplitude in metres, negative for a downward view drop.
+    pub(in crate::player) amplitude_metres: f64,
+
+    /// Landing dip phase in radians, sampled before advancing each tick.
+    pub(in crate::player) phase_radians: f64,
+
+    /// Current landing dip camera offset in metres, non-positive while active.
+    pub(in crate::player) offset_metres: f64,
+}
+
 /// Stationary-gun view, target and aim progress state for the player controller.
 #[derive(Debug, bon::Builder)]
 pub struct PlayerControllerAimState {
@@ -48,6 +61,10 @@ pub struct PlayerControllerAimState {
     /// Current binocular horizontal half-FOV tangent.
     #[builder(skip = 1.0)]
     pub(in crate::player) binocular_fov_tangent: f64,
+
+    /// Recovered landing camera and view-model dip state.
+    #[builder(skip = PlayerFallLandingState::default())]
+    pub(in crate::player) fall_landing: PlayerFallLandingState,
 }
 
 impl Default for PlayerControllerAimState {
@@ -85,4 +102,22 @@ impl super::PlayerController {
         self.aim_state.binocular_active = active;
         self.aim_state.binocular_fov_tangent = tangent;
     }
+
+    /// Returns the current landing camera dip offset in world metres.
+    #[must_use]
+    pub(crate) fn fall_camera_offset_metres(&self) -> f64 {
+        self.aim_state.fall_landing.offset_metres
+    }
+
+    /// Returns the extra vertical offset applied to the first-person view model.
+    ///
+    /// Recovered `UpdateHumanTaskAimAndCollision` adds `0.075` times the
+    /// landing dip to the view-model rig position on top of the dipped eye.
+    #[must_use]
+    pub(crate) fn fall_view_model_offset_metres(&self) -> f64 {
+        self.aim_state.fall_landing.offset_metres * FALL_VIEW_MODEL_DIP_SHARE
+    }
 }
+
+/// Share of the landing camera dip applied again to the view-model rig.
+pub(super) const FALL_VIEW_MODEL_DIP_SHARE: f64 = 0.075;

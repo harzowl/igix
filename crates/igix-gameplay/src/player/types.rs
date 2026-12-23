@@ -258,6 +258,13 @@ pub struct CameraPose {
     /// Recovered Peek/lean offsets applied to the camera eye.
     pub lean_offset: CameraLeanOffset,
 
+    /// Additional world-vertical view-model offset beyond the camera eye in metres.
+    ///
+    /// Recovered landing reaction adds `0.075` times the camera's downward dip
+    /// to the first-person rig so the view model drops slightly further than
+    /// the camera and returns with it. Negative values move down.
+    pub view_model_offset_metres: f64,
+
     /// Field-of-view multiplier from the loaded weapon optic state.
     pub fov_scale: f64,
 }
@@ -371,6 +378,9 @@ pub enum PlayerMotionEventKind {
         /// Authored `player_fall_1..3` sound tier when impact exceeds damage threshold.
         fall_sound_tier: Option<u8>,
     },
+
+    /// Take-off launch from a grounded jump input edge.
+    Jump,
 }
 
 /// One material-aware player movement sound event.
