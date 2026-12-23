@@ -5,6 +5,7 @@ mod attachment;
 mod build;
 mod cockpit;
 mod door;
+mod explode_magic;
 mod gear;
 mod motion;
 mod patrol;
@@ -41,6 +42,7 @@ pub(crate) use cockpit::{VehicleCockpitConfig, VehicleHatchConfig};
 pub use cockpit::{VehicleCockpitState, VehicleHatchState};
 pub(crate) use door::VehicleDoorConfig;
 pub use door::{VehicleDoorKind, VehicleDoorState};
+pub use explode_magic::ExplodeMagicObjectState;
 pub(crate) use gear::VehicleGearConfig;
 pub use gear::VehicleGearState;
 pub(crate) use radar::RadarDishConfig;
@@ -376,6 +378,9 @@ pub struct SceneDynamics {
 
     /// Non-train vehicle descriptors built from loaded mission and physics data.
     pub(super) vehicles: Vec<VehicleDescriptor>,
+
+    /// Loaded exploding magic-object attachment descriptors.
+    pub(super) explode_magic_objects: Vec<explode_magic::ExplodeMagicObjectDescriptor>,
 }
 
 impl SceneDynamics {

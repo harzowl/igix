@@ -22,6 +22,7 @@ impl SceneDynamics {
             .iter()
             .map(|skin| skin.as_ref().map(|skin| Arc::new(skin.clone())))
             .collect();
+        let explode_magic_objects = collect_explode_magic_objects(models, placements);
         let mut dynamic = Vec::new();
         let container_controlled = conditional_container_descendants(mission);
         let presentation_tasks: HashSet<usize> = models
@@ -68,6 +69,41 @@ impl SceneDynamics {
             placements: dynamic,
             trains,
             vehicles,
+            explode_magic_objects,
         }
     }
+}
+
+/// Collects loaded exploding magic attachment descriptors from placed attachments.
+fn collect_explode_magic_objects(
+    models: &ModelLoad,
+    placements: &[ModelPlacement],
+) -> Vec<super::super::explode_magic::ExplodeMagicObjectDescriptor> {
+    let mut objects = Vec::new();
+
+    for (placement_index, placement) in placements.iter().enumerate() {
+        let key = AttachmentPlacementKey::new(
+            placement.raw_task_index,
+            placement.model_instance_index,
+            placement.attachment_path.clone(),
+        );
+        let Some(behavior) = models.attachment_behaviors.get(&key) else {
+            continue;
+        };
+        let Some(config) =
+            super::super::explode_magic::ExplodeMagicObjectConfig::from_magic(behavior)
+        else {
+            continue;
+        };
+
+        objects.push(super::super::explode_magic::ExplodeMagicObjectDescriptor {
+            placement_index,
+            raw_task_index: placement.raw_task_index,
+            position: placement.transform.translation,
+            radius: placement.local_radius,
+            config,
+        });
+    }
+
+    objects
 }

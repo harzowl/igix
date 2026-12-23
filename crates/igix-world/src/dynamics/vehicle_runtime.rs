@@ -19,6 +19,7 @@ use super::ai_gun::{AiGunInstance, AiGunState};
 use super::attachment::RelativeChildTransform;
 use super::cockpit::{CockpitState, HatchState, VehicleCockpitState, VehicleHatchState};
 use super::door::{DoorState, VehicleDoorState};
+use super::explode_magic::{ExplodeMagicObjectInstance, ExplodeMagicObjectState};
 use super::gear::{GearState, VehicleGearState};
 use super::radar::{RadarDishInstance, RadarDishState};
 use super::rudder::{VehicleRudderConfig, VehicleRudderState};
@@ -944,6 +945,9 @@ pub struct VehicleRuntime {
     /// Loaded AI stationary gun aiming states.
     ai_guns: Vec<AiGunInstance>,
 
+    /// Loaded exploding magic-object attachment states.
+    explode_magic_objects: Vec<ExplodeMagicObjectInstance>,
+
     /// Render-local viewer position targeted by AI stationary guns.
     viewer: Option<RenderPosition>,
 
@@ -1119,12 +1123,20 @@ impl SceneDynamics {
             })
             .collect();
 
+        let explode_magic_objects = self
+            .explode_magic_objects
+            .iter()
+            .cloned()
+            .map(ExplodeMagicObjectInstance::new)
+            .collect();
+
         VehicleRuntime {
             vehicles,
             trains,
             followers,
             radars,
             ai_guns,
+            explode_magic_objects,
             viewer: None,
             elapsed_seconds: 0.0,
         }
@@ -1606,6 +1618,10 @@ impl VehicleRuntime {
 
         for gun in &mut self.ai_guns {
             gun.reset();
+        }
+
+        for object in &mut self.explode_magic_objects {
+            object.reset();
         }
 
         self.viewer = None;
@@ -2317,6 +2333,32 @@ impl VehicleRuntime {
         self.radars
             .iter()
             .map(RadarDishInstance::snapshot)
+            .collect()
+    }
+
+    /// Applies one radial explosion to all loaded exploding magic attachments.
+    pub fn apply_explosion(
+        &mut self,
+        center: RenderPosition,
+        radius: f32,
+        falloff: f32,
+        damage: f32,
+    ) {
+        if !radius.is_finite() || !falloff.is_finite() || !damage.is_finite() {
+            return;
+        }
+
+        for object in &mut self.explode_magic_objects {
+            object.apply_explosion(center, radius, falloff, damage);
+        }
+    }
+
+    /// Returns live loaded exploding magic-object blast and destruction states.
+    #[must_use]
+    pub fn explode_magic_object_states(&self) -> Vec<ExplodeMagicObjectState> {
+        self.explode_magic_objects
+            .iter()
+            .map(ExplodeMagicObjectInstance::snapshot)
             .collect()
     }
 
