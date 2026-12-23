@@ -72,6 +72,7 @@ impl SpriteParticle {
                 base_alpha: config.smoke_core.intensity.clamp(0.0, 1.0),
                 alpha: config.smoke_core.intensity.clamp(0.0, 1.0),
             },
+            min_screen_half_pixels: None,
         }
     }
 
@@ -121,6 +122,7 @@ impl SpriteParticle {
                 base_alpha,
                 alpha: base_alpha,
             },
+            min_screen_half_pixels: None,
         }
     }
 }

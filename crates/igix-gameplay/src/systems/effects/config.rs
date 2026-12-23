@@ -55,6 +55,42 @@ pub(super) const MISSILE_TRAIL_COLOUR: ColorRgb = ColorRgb {
     blue: MISSILE_TRAIL_COLOUR_CHANNEL,
 };
 
+/// Recovered M203 emitter sprite resource (`smoke1.spr`).
+pub(super) const M203_TRAIL_SPRITE: EffectSprite = EffectSprite::SmokeSpriteOne;
+
+/// Recovered M203 particle delay in 30 Hz ticks (`SpawnParticleRecord` delay 7).
+pub(super) const M203_TRAIL_DELAY_TICKS: u32 = 7;
+
+/// Recovered M203 particle life-decay denominator (`lifetimeTicks = 7`).
+pub(super) const M203_TRAIL_LIFE_DECAY_TICKS: f32 = 7.0;
+
+/// Recovered M203 random particle lifetime base (`(rand + 1) * 0.35`).
+pub(super) const M203_TRAIL_LIFE_BASE_SECONDS: f32 = 0.35;
+
+/// Recovered M203 particle horizontal velocity base in raw units per tick.
+pub(super) const M203_TRAIL_VELOCITY_BASE_RAW: f64 = 0.15;
+
+/// Recovered M203 particle horizontal velocity random span in raw units per tick.
+pub(super) const M203_TRAIL_VELOCITY_RANGE_RAW: f64 = 0.75;
+
+/// Recovered M203 random rotation spread in radians per tick.
+pub(super) const M203_TRAIL_ROTATION_SPREAD: f64 = 0.052_359_879_016_876_22;
+
+/// Recovered M203 base rotation step in radians per tick.
+pub(super) const M203_TRAIL_ROTATION_BASE: f64 = 0.012_799_081_392_586_231;
+
+/// Recovered M203 particle colour channel before the 1/128 primitive scale.
+pub(super) const M203_TRAIL_COLOUR_RAW: f32 = 614.4;
+
+/// Recovered M203 maximum primitive colour channel after 1/128 scaling.
+pub(super) const M203_TRAIL_PEAK_CHANNEL: f32 = M203_TRAIL_COLOUR_RAW / 128.0;
+
+/// Recovered M203 minimum projected particle half-size in pixels.
+pub(super) const M203_TRAIL_MIN_SCREEN_HALF_PIXELS: f32 = 0.5;
+
+/// Raw project units per metre.
+pub(super) const M203_RAW_UNITS_PER_METRE: f64 = 4096.0;
+
 /// Sprite resource selected by authored `Smoke.Sprite index` values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EffectSprite {

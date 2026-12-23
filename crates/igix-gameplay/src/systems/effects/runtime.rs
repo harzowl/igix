@@ -4,7 +4,11 @@ use igix_mission::ColorRgb;
 
 use super::config::{
     ENGINE_EXPLOSION_DURATION_TICK_COUNT, ENGINE_EXPLOSION_FRAGMENT_INTERVAL_TICK_COUNT,
-    ExplosionConfig, MissileTrailConfig, RECOVERED_MISSILE_TRAIL_CAPACITY, SmokeConfig,
+    ExplosionConfig, M203_RAW_UNITS_PER_METRE, M203_TRAIL_COLOUR_RAW, M203_TRAIL_DELAY_TICKS,
+    M203_TRAIL_LIFE_BASE_SECONDS, M203_TRAIL_LIFE_DECAY_TICKS, M203_TRAIL_MIN_SCREEN_HALF_PIXELS,
+    M203_TRAIL_PEAK_CHANNEL, M203_TRAIL_ROTATION_BASE, M203_TRAIL_ROTATION_SPREAD,
+    M203_TRAIL_SPRITE, M203_TRAIL_VELOCITY_BASE_RAW, M203_TRAIL_VELOCITY_RANGE_RAW,
+    MissileTrailConfig, RECOVERED_MISSILE_TRAIL_CAPACITY, SmokeConfig,
 };
 use super::runtime_helpers::{
     advance_decals, advance_effect_clock, advance_impacts, advance_tracers,
@@ -231,6 +235,58 @@ impl EffectRuntime {
         }
     }
 
+    /// Spawns one recovered M203 projectile trail particle for one update tick.
+    pub fn spawn_m203_trail(&mut self, position: WorldVector) {
+        let mut random = self.particle_random(0x4d32_3033, 0);
+        let velocity_raw =
+            M203_TRAIL_VELOCITY_BASE_RAW + random.next_unit() * M203_TRAIL_VELOCITY_RANGE_RAW;
+        let life_seconds = M203_TRAIL_LIFE_BASE_SECONDS * (1.0 + random.next_unit() as f32);
+        let rotation_roll = random.next_unit();
+        let rotation_step = ((rotation_roll - 0.5) + (rotation_roll - 0.5))
+            * M203_TRAIL_ROTATION_SPREAD
+            + M203_TRAIL_ROTATION_BASE;
+        let decay_ticks = life_seconds * M203_TRAIL_LIFE_DECAY_TICKS;
+        let life_after_delay = decay_ticks.ceil().max(1.0) as u32;
+        let full_alpha_ticks = ((life_seconds - 1.0 / M203_TRAIL_PEAK_CHANNEL).max(0.0)
+            * M203_TRAIL_LIFE_DECAY_TICKS)
+            .floor() as u32;
+        let full_alpha_ticks = full_alpha_ticks.min(life_after_delay);
+        let fade_ticks = life_after_delay.saturating_sub(full_alpha_ticks).max(1);
+        let hold_ticks = M203_TRAIL_DELAY_TICKS + full_alpha_ticks;
+        let colour_channel = (M203_TRAIL_COLOUR_RAW / 128.0).clamp(0.0, 1.0);
+
+        self.particles.push(SpriteParticle {
+            timing_state: crate::systems::effects::types::SpriteParticleTimingState {
+                emitter_id: -2,
+                age_ticks: 0,
+                age_fraction: 0.0,
+                hold_ticks,
+                fade_ticks,
+                life_ticks: hold_ticks + fade_ticks,
+                frame: 0,
+                size: 0.0,
+                base_size: 0.0,
+                size_delta: 0.0,
+                rotation: 0.0,
+                rotation_speed: (rotation_step * 30.0) as f32,
+            },
+            position,
+            velocity: WorldVector::horizontal(velocity_raw * 30.0 / M203_RAW_UNITS_PER_METRE, 0.0),
+            sprite: M203_TRAIL_SPRITE,
+            colour: ColorRgb {
+                red: colour_channel,
+                green: colour_channel,
+                blue: colour_channel,
+            },
+            fade_mode: super::config::SmokeFadeMode::Additive,
+            alpha_state: crate::systems::effects::types::SpriteParticleAlphaState {
+                base_alpha: 1.0,
+                alpha: 1.0,
+            },
+            min_screen_half_pixels: Some(M203_TRAIL_MIN_SCREEN_HALF_PIXELS),
+        });
+    }
+
     /// Builds one deterministic particle generator and advances the serial.
     fn particle_random(&mut self, prefix: u32, index: u32) -> PseudoRandomState {
         let seed = prefix ^ ((self.serial as u32).wrapping_mul(0x9e37_79b9)) ^ index;
@@ -327,15 +383,18 @@ impl EffectRuntime {
                 position: particle.position,
                 sprite: particle.sprite,
                 frame: particle.timing_state.frame,
-                size: particle.timing_state.size,
-                base_size: particle.timing_state.base_size,
-                size_delta: particle.timing_state.size_delta,
+                size: crate::systems::effects::types::SpriteSizeState {
+                    current: particle.timing_state.size,
+                    base: particle.timing_state.base_size,
+                    delta: particle.timing_state.size_delta,
+                },
                 age_ticks: particle.timing_state.age_ticks,
                 life_ticks: particle.timing_state.life_ticks,
                 rotation: particle.timing_state.rotation,
                 alpha: particle.alpha_state.alpha,
                 colour: particle.colour,
                 fade_mode: particle.fade_mode,
+                min_screen_half_pixels: particle.min_screen_half_pixels,
             });
         }
 

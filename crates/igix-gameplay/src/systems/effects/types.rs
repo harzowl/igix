@@ -78,6 +78,9 @@ pub struct SpriteParticle {
 
     /// Sprite particle base and current alpha values.
     pub alpha_state: SpriteParticleAlphaState,
+
+    /// Optional minimum projected billboard half-size in screen pixels.
+    pub min_screen_half_pixels: Option<f32>,
 }
 
 /// Elapsed and total lifetime timing for one explosion burst.
@@ -356,6 +359,19 @@ pub struct ModelEffectDescriptor {
     pub basis: ModelEffectBasis,
 }
 
+/// Current, base and growth values for one sprite billboard.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SpriteSizeState {
+    /// Current world size in metres.
+    pub current: f32,
+
+    /// Authored base billboard size in metres.
+    pub base: f32,
+
+    /// Authored per-second billboard size growth factor.
+    pub delta: f32,
+}
+
 /// Renderer-facing effect draw descriptor.
 #[derive(Debug, Clone, PartialEq)]
 pub enum EffectDescriptor {
@@ -370,14 +386,8 @@ pub enum EffectDescriptor {
         /// Authored sprite frame hint from the effect task.
         frame: usize,
 
-        /// Current world size in metres.
-        size: f32,
-
-        /// Authored base billboard size in metres.
-        base_size: f32,
-
-        /// Authored per-second billboard size growth factor.
-        size_delta: f32,
+        /// Current, base and growth billboard size values.
+        size: SpriteSizeState,
 
         /// Elapsed particle age in 30 Hz ticks for sprite-frame selection.
         age_ticks: u32,
@@ -396,6 +406,9 @@ pub enum EffectDescriptor {
 
         /// Authored fade mode.
         fade_mode: SmokeFadeMode,
+
+        /// Optional minimum projected billboard half-size in screen pixels.
+        min_screen_half_pixels: Option<f32>,
     },
 
     /// Expanding textured fireball descriptor.
