@@ -2,12 +2,15 @@
 
 use igix_mission::TaskType;
 
+use crate::coords::RawPositionExt;
 use crate::player::WorldVector;
 
 use crate::error::{GameplayError, GameplayErrorKind};
 use crate::flow::{
     runtime::MissionFlowRuntime, state::ticks_from_seconds, types::MissionObjectEvent,
 };
+
+use super::ObjectBehavior;
 
 mod explosion;
 
@@ -136,15 +139,6 @@ impl MissionFlowRuntime {
         let is_open = requested && progress >= 1.0 - 1.0e-4;
         let is_closed = !requested && progress <= 1.0e-4;
 
-        self.queue_door_sound_edges(
-            index,
-            was_closed,
-            was_open,
-            progress_before,
-            progress,
-            requested,
-        );
-
         self.execution.tasks[index].set_flag("isLastOpen", was_open);
         self.execution.tasks[index].set_flag("isLastClosed", was_closed);
         self.execution.tasks[index].set_flag("isOpen", is_open);
@@ -168,39 +162,39 @@ impl MissionFlowRuntime {
             .object_door
             .door_open_requested = requested;
         self.execution.tasks[index].object.object_door.door_progress = progress;
+        self.queue_door_sounds(index, was_closed, was_open, is_open, is_closed);
         self.sync_task_symbols(index);
 
         Ok(())
     }
 
-    /// Queues authored door open, close and movement sounds on state edges.
-    fn queue_door_sound_edges(
+    /// Applies recovered door open/close edge cues and the moving sound loop.
+    fn queue_door_sounds(
         &mut self,
         index: usize,
         was_closed: bool,
         was_open: bool,
-        previous_progress: f32,
-        progress: f32,
-        requested: bool,
+        is_open: bool,
+        is_closed: bool,
     ) {
-        let moving_before = previous_progress > 0.0 && previous_progress < 1.0;
-        let moving_after = progress > 0.0 && progress < 1.0;
-
-        if requested && was_closed && progress > previous_progress {
-            self.queue_object_sound(index, "Open sound");
-        }
-
-        if !requested && was_open && progress < previous_progress {
+        if is_closed && !was_closed {
             self.queue_object_sound(index, "Close sound");
         }
 
-        if moving_after && !moving_before {
-            self.queue_object_sound(index, "Move sound");
+        if is_open && !was_open {
+            self.queue_object_sound(index, "Open sound");
         }
+
+        let moving = !is_open && !is_closed;
+        self.set_loop_for_power(index, moving, "Move sound");
     }
 
     /// Emits one authored object sound field at the task's resolved position.
     pub(in crate::flow) fn queue_object_sound(&mut self, index: usize, field: &str) {
+        if !self.task_container_enabled(index) {
+            return;
+        }
+
         let Some(sound_name) = self.execution.tasks[index]
             .task_state
             .texts
@@ -210,13 +204,8 @@ impl MissionFlowRuntime {
         else {
             return;
         };
-        let task = &self.execution.tasks[index];
-        let task_id = task.task_state.task_id;
-        let authored = task.object.object_core.authored_position;
-        let position = self
-            .task_position_local(task_id)
-            .or(authored)
-            .unwrap_or(WorldVector::ZERO);
+        let task_id = self.execution.tasks[index].task_state.task_id;
+        let position = self.object_sound_position(index);
 
         self.execution
             .object_events
@@ -225,6 +214,25 @@ impl MissionFlowRuntime {
                 sound_name,
                 position,
             });
+    }
+
+    /// Resolves one object sound emitter position in render-local metres.
+    fn object_sound_position(&self, index: usize) -> WorldVector {
+        let task = &self.execution.tasks[index];
+        let task_id = task.task_state.task_id;
+
+        match &task.object.behavior {
+            ObjectBehavior::Door { state } => state.sound_position(),
+            ObjectBehavior::Elevator { state } => {
+                state
+                    .pose(task_id, |raw| raw.raw_to_local(self.origin_engine))
+                    .position
+            }
+            _ => self
+                .task_position_local(task_id)
+                .or(task.object.object_core.authored_position)
+                .unwrap_or(WorldVector::ZERO),
+        }
     }
 
     /// Advances one `Cabinet` authored search duration and state flags.
@@ -640,7 +648,7 @@ impl MissionFlowRuntime {
     }
 
     /// Selects or stops a persistent sound field based on powered state.
-    fn set_loop_for_power(&mut self, index: usize, on: bool, field: &str) {
+    pub(in crate::flow) fn set_loop_for_power(&mut self, index: usize, on: bool, field: &str) {
         if on {
             self.set_object_looping_sound(index, Some(field));
         } else {
@@ -692,13 +700,27 @@ impl MissionFlowRuntime {
         self.execution
             .tasks
             .iter()
-            .filter_map(|task| {
+            .enumerate()
+            .filter_map(|(index, task)| {
+                if !self.task_container_enabled(index) {
+                    return None;
+                }
+
                 let sound_name = task.object.audio.active_sound.clone()?;
                 let task_id = task.task_state.task_id;
-                let position = self
-                    .task_position_local(task_id)
-                    .or(task.object.object_core.authored_position)
-                    .unwrap_or(WorldVector::ZERO);
+                let position = self.object_sound_position(index);
+                let placement = match task.task_state.task_type {
+                    Some(TaskType::Siren | TaskType::RotatingObject) => {
+                        crate::sound::SoundPlaybackPlacement::OwnerTransformed {
+                            orientation: task
+                                .object
+                                .object_core
+                                .authored_orientation
+                                .map(crate::sound::SoundSourceOrientation::from_raw_angles),
+                        }
+                    }
+                    _ => crate::sound::SoundPlaybackPlacement::Positioned,
+                };
 
                 Some(crate::flow::types::ConditionalSoundDrive {
                     playback: crate::flow::types::ConditionalSoundPlayback {
@@ -713,6 +735,7 @@ impl MissionFlowRuntime {
                     sound_task_id: task_id,
                     running: true,
                     position,
+                    placement,
                 })
             })
             .collect()

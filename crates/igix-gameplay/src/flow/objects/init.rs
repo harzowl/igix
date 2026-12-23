@@ -32,6 +32,7 @@ impl FlowTask {
         self.object.presentation = ObjectPresentation::from_record(task_type, record)?;
         self.object.object_core.authored_position = field_position(record, "Position")
             .map(|position| position.object_to_local(origin_engine));
+        self.object.object_core.authored_orientation = field_orientation(record, "Orientation");
 
         let behavior = build_behavior(self, task_type, record, mission, origin_engine)?;
         self.object.behavior = behavior;

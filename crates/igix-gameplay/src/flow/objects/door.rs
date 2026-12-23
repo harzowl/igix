@@ -49,6 +49,11 @@ impl DoorState {
         })
     }
 
+    /// Returns the authored closed render-local door position used for sounds.
+    pub(in crate::flow) fn sound_position(&self) -> WorldVector {
+        self.start
+    }
+
     /// Computes the current render-local pose for one normalized open progress.
     pub(in crate::flow) fn pose(
         &self,

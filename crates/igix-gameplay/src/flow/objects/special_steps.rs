@@ -119,12 +119,14 @@ impl MissionFlowRuntime {
 
         if start_pulse {
             self.queue_object_sound(index, "Start sound");
-            self.queue_object_sound(index, "Move sound");
         }
 
         if stop_pulse {
             self.queue_object_sound(index, "Stop sound");
         }
+
+        let moving = self.task_flag(index, "isMoving");
+        self.set_loop_for_power(index, moving, "Move sound");
 
         if let Some(floor) = arrived {
             self.execution
