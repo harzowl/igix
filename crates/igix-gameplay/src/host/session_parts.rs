@@ -156,6 +156,9 @@ pub struct GameplaySessionRuntimeFields {
 
     /// Loaded gun-model point 3 anchors keyed by authored weapon id.
     pub(super) weapon_model_points: BTreeMap<i32, WorldVector>,
+
+    /// Loaded character-model collision spheres keyed by soldier raw task index.
+    pub(super) actor_collision_bounds: BTreeMap<usize, crate::systems::ActorCollisionBounds>,
 }
 
 /// Last resolved camera pose for a gameplay session.

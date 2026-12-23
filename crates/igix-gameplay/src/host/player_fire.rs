@@ -14,12 +14,6 @@ use super::GameplaySession;
 use super::combat::required_weapon_real_extra;
 use super::session_parts::PlayerFireLoopSound;
 
-/// Hit-test radius in metres used for one human AI actor sphere.
-const ACTOR_HIT_RADIUS: f64 = 0.6;
-
-/// Vertical centre offset in metres from an agent's feet.
-const ACTOR_CENTRE_HEIGHT: f64 = 1.0;
-
 /// Engine weapon type code for medipack use actions when task metadata is absent.
 const WEAPON_TYPE_MEDIPACK: i32 = 6;
 
@@ -410,7 +404,7 @@ impl GameplaySession {
 
         for _ in 0..pellets {
             let direction = self.sample_spread_direction(camera.direction, spread_radians);
-            let targets = self.player_hitscan_targets();
+            let targets = self.player_hitscan_targets()?;
             let outcome = HitOutcome::builder()
                 .origin(origin)
                 .direction(direction)
@@ -441,7 +435,7 @@ impl GameplaySession {
         world: &CollisionWorld,
         angles_degrees: &[f64],
     ) -> Result<(), GameplayError> {
-        let targets = self.player_hitscan_targets();
+        let targets = self.player_hitscan_targets()?;
         let camera = self.session_camera.last_camera;
         let range = f64::from(weapon.presentation.effective_range);
         let materials = self.session_definitions.definitions.materials.clone();
@@ -688,32 +682,57 @@ impl GameplaySession {
         Ok(())
     }
 
-    /// Builds living AI actor hit spheres for player ray queries.
-    fn player_hitscan_targets(&self) -> Vec<ActorTarget> {
-        self.state
-            .dynamic_state
-            .ai
-            .iter()
-            .filter(|agent| agent.state != crate::systems::AiAgentState::Dead)
-            .map(|agent| {
-                let combatant = Combatant {
-                    id: agent.core.id,
-                    team: agent.core.team,
-                    health: agent.core.health,
-                    max_health: agent.vitals.max_health,
-                    dead: agent.state == crate::systems::AiAgentState::Dead,
-                };
-                let centre = agent
-                    .position
-                    .offset_by(WorldVector::vertical(ACTOR_CENTRE_HEIGHT));
+    /// Builds living AI actor hit spheres from loaded model collision bounds.
+    pub(super) fn player_hitscan_targets(&self) -> Result<Vec<ActorTarget>, GameplayError> {
+        let mut targets = Vec::new();
 
-                ActorTarget {
-                    combatant,
-                    center: centre,
-                    radius: ACTOR_HIT_RADIUS,
-                }
-            })
-            .collect()
+        for agent in &self.state.dynamic_state.ai {
+            if agent.state == crate::systems::AiAgentState::Dead {
+                continue;
+            }
+
+            let Some(raw_task_index) = agent.target.soldier_raw_task_index else {
+                return Err(actor_bounds_error("agent has no paired soldier placement"));
+            };
+            let Some(bounds) = self
+                .session_runtime
+                .actor_collision_bounds
+                .get(&raw_task_index)
+                .copied()
+            else {
+                return Err(actor_bounds_error(&format!(
+                    "living AI soldier task {raw_task_index} has no loaded model bounds"
+                )));
+            };
+            let valid = bounds.radius.is_finite()
+                && bounds.radius > 0.0
+                && bounds.center_offset.x.is_finite()
+                && bounds.center_offset.y.is_finite()
+                && bounds.center_offset.z.is_finite();
+
+            if !valid {
+                return Err(actor_bounds_error(&format!(
+                    "living AI soldier task {raw_task_index} has malformed loaded model bounds"
+                )));
+            }
+
+            let combatant = Combatant {
+                id: agent.core.id,
+                team: agent.core.team,
+                health: agent.core.health,
+                max_health: agent.vitals.max_health,
+                dead: false,
+            };
+            let center = agent.position.offset_by(bounds.center_offset);
+
+            targets.push(ActorTarget {
+                combatant,
+                center,
+                radius: bounds.radius,
+            });
+        }
+
+        Ok(targets)
     }
 
     /// Applies one player hit outcome to effects, AI health and soldier task state.
@@ -1003,4 +1022,13 @@ fn zoom_profile(weapon: &WeaponDefinition) -> Result<Option<ZoomProfile>, Gamepl
         min_tangent,
         step_factor: kind.step_factor(),
     }))
+}
+
+/// Builds one fail-closed missing or malformed actor collision bounds error.
+fn actor_bounds_error(detail: &str) -> GameplayError {
+    GameplayError::without_offset(
+        GameplayErrorKind::InvalidValue,
+        "actor collision bounds",
+        detail.to_owned(),
+    )
 }

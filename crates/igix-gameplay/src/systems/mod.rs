@@ -33,7 +33,9 @@ pub use audio::{
     AudioMixer, MAX_PITCH, MAX_VOICES, MIN_PITCH, MixedVoice, StreamRing, VoiceRequest,
     distance_attenuation, evaluate_curve, lateral_pan,
 };
-pub use combat::{ActorTarget, Combatant, HitOutcome, Inventory, WeaponRuntime};
+pub use combat::{
+    ActorCollisionBounds, ActorTarget, Combatant, HitOutcome, Inventory, WeaponRuntime,
+};
 pub use effects::ENGINE_TRACER_LIFE_TICKS;
 pub use effects::{
     EFFECT_SPRITES, EffectDescriptor, EffectRuntime, EffectSprite, ExplosionBurst,

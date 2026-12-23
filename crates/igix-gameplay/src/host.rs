@@ -219,6 +219,7 @@ impl GameplaySession {
                 sound_bank,
                 combat_random: crate::random::PseudoRandomState::seeded(0),
                 weapon_model_points: BTreeMap::new(),
+                actor_collision_bounds: BTreeMap::new(),
             },
             state: GameplaySessionState {
                 dynamic_state: GameplaySessionDynamicState {
@@ -344,6 +345,15 @@ impl GameplaySession {
     /// `Casing Model` fails closed when its anchor is absent.
     pub fn set_weapon_model_points(&mut self, points: BTreeMap<i32, WorldVector>) {
         self.session_runtime.weapon_model_points = points;
+    }
+
+    /// Installs loaded character-model collision spheres keyed by soldier raw
+    /// task index. Firing at a living AI whose bounds are absent fails closed.
+    pub fn set_actor_collision_bounds(
+        &mut self,
+        bounds: BTreeMap<usize, crate::systems::ActorCollisionBounds>,
+    ) {
+        self.session_runtime.actor_collision_bounds = bounds;
     }
 
     /// Returns the current mission-flow HUD snapshot.

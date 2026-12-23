@@ -105,6 +105,16 @@ pub struct ActorTarget {
     pub radius: f64,
 }
 
+/// Loaded actor model bounds expressed relative to the gameplay agent.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ActorCollisionBounds {
+    /// Offset from the agent's authored position to the loaded model bounds centre.
+    pub center_offset: WorldVector,
+
+    /// Radius enclosing the loaded model bounds in metres.
+    pub radius: f64,
+}
+
 /// Nearest actor-sourced hit resolved along one hitscan ray.
 struct NearestActorHit {
     /// Ray projection distance to the actor sphere in metres.
