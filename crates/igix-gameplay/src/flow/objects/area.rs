@@ -129,7 +129,7 @@ struct AreaHalfExtents {
 
 /// One row of the raw local-to-world rotation matrix for an oriented area box.
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct AreaRotationRow {
+pub(in crate::flow) struct AreaRotationRow {
     /// Row component multiplying raw X deltas.
     x: f64,
 
@@ -142,7 +142,7 @@ struct AreaRotationRow {
 
 /// Raw local-to-world rotation matrix stored as three named rows.
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct AreaRotation {
+pub(in crate::flow) struct AreaRotation {
     /// First matrix row applied to the raw delta X component.
     first_row: AreaRotationRow,
 
@@ -151,6 +151,45 @@ struct AreaRotation {
 
     /// Third matrix row applied to the raw delta Z component.
     third_row: AreaRotationRow,
+}
+
+/// Rotated raw-axis local point for an oriented area box.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(in crate::flow) struct AreaLocalPoint {
+    /// Local raw X-axis coordinate in metres.
+    pub x: f64,
+
+    /// Local raw Y-axis coordinate in metres.
+    pub y: f64,
+
+    /// Local raw Z-axis coordinate in metres.
+    pub z: f64,
+}
+
+impl AreaRotation {
+    /// Rotates one render-local delta into raw local axis metres.
+    pub(in crate::flow) fn local_point(&self, delta: WorldVector) -> AreaLocalPoint {
+        let raw_x = delta.x;
+        let raw_y = -delta.z;
+        let raw_z = delta.y;
+        let x = self.first_row.x * raw_x + self.second_row.x * raw_y + self.third_row.x * raw_z;
+        let y = self.first_row.y * raw_x + self.second_row.y * raw_y + self.third_row.y * raw_z;
+        let z = self.first_row.z * raw_x + self.second_row.z * raw_y + self.third_row.z * raw_z;
+
+        AreaLocalPoint { x, y, z }
+    }
+
+    /// Builds the raw z-up Euler rotation matrix `Rz(third) * Ry(second) * Rx(first)`.
+    pub(in crate::flow) fn from_euler(angles: OrientationAngles) -> Self {
+        let (sx, cx) = f64::from(angles.first).sin_cos();
+        let (sy, cy) = f64::from(angles.second).sin_cos();
+        let (sz, cz) = f64::from(angles.third).sin_cos();
+        let rotate_x = rotation_x(sx, cx);
+        let rotate_y = rotation_y(sy, cy);
+        let rotate_z = rotation_z(sz, cz);
+
+        multiply_matrix(multiply_matrix(rotate_z, rotate_y), rotate_x)
+    }
 }
 
 /// Loaded oriented-box geometry and criteria mask for one `AreaActivate` task.
@@ -196,7 +235,7 @@ impl AreaState {
         Ok(Self {
             center: position.object_to_local(origin_engine),
             half_extents,
-            rotation: raw_euler_matrix(orientation),
+            rotation: AreaRotation::from_euler(orientation),
             criteria,
         })
     }
@@ -229,31 +268,11 @@ impl AreaState {
 
     /// Reports whether one render-local point lies inside this oriented box.
     fn contains(&self, position: WorldVector) -> bool {
-        let delta = position.minus(self.center);
-        let raw_x = delta.x;
-        let raw_y = -delta.z;
-        let raw_z = delta.y;
-        let local_x = self.rotation.first_row.x * raw_x
-            + self.rotation.second_row.x * raw_y
-            + self.rotation.third_row.x * raw_z;
+        let local = self.rotation.local_point(position.minus(self.center));
 
-        if local_x.abs() > self.half_extents.x {
-            return false;
-        }
-
-        let local_y = self.rotation.first_row.y * raw_x
-            + self.rotation.second_row.y * raw_y
-            + self.rotation.third_row.y * raw_z;
-
-        if local_y.abs() > self.half_extents.y {
-            return false;
-        }
-
-        let local_z = self.rotation.first_row.z * raw_x
-            + self.rotation.second_row.z * raw_y
-            + self.rotation.third_row.z * raw_z;
-
-        local_z.abs() <= self.half_extents.z
+        local.x.abs() <= self.half_extents.x
+            && local.y.abs() <= self.half_extents.y
+            && local.z.abs() <= self.half_extents.z
     }
 }
 
@@ -285,18 +304,6 @@ fn parse_criteria(source: &str) -> Result<u32, String> {
 /// Resolves one script criteria selector name into its internal bit.
 fn criteria_token(token: &str) -> Option<u32> {
     CriteriaSelector::from_name(token).map(CriteriaSelector::bits)
-}
-
-/// Builds a raw z-up Euler rotation matrix `Rz(third) * Ry(second) * Rx(first)`.
-fn raw_euler_matrix(angles: OrientationAngles) -> AreaRotation {
-    let (sx, cx) = f64::from(angles.first).sin_cos();
-    let (sy, cy) = f64::from(angles.second).sin_cos();
-    let (sz, cz) = f64::from(angles.third).sin_cos();
-    let rotate_x = rotation_x(sx, cx);
-    let rotate_y = rotation_y(sy, cy);
-    let rotate_z = rotation_z(sz, cz);
-
-    multiply_matrix(multiply_matrix(rotate_z, rotate_y), rotate_x)
 }
 
 /// Builds the raw X-axis rotation matrix from its sine and cosine.
@@ -421,6 +428,6 @@ fn area_error(record: &GameplayTaskRecord, message: &str) -> GameplayError {
     GameplayError::without_offset(
         GameplayErrorKind::InvalidValue,
         &record.header.script_name,
-        message.to_owned(),
+        format!("AreaActivate: {message}"),
     )
 }

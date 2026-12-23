@@ -1,6 +1,7 @@
 //! Object task-state initialization, expression updates and interaction events.
 
-pub(in crate::flow) mod anim;
+pub(in crate::flow) mod ambient;
+mod anim;
 mod api;
 mod area;
 mod audio;

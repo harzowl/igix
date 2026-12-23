@@ -13,6 +13,28 @@ pub use drives::{
     RotatingObjectClock,
 };
 
+/// One active ambient-area sound source snapshot for host playback.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AmbientSoundState {
+    /// Raw mission task index owning the ambient area.
+    pub raw_task_index: usize,
+
+    /// Script task id owning the ambient area.
+    pub task_id: i32,
+
+    /// Selected ambient sound definition name.
+    pub sound_name: String,
+
+    /// Render-local emitter/listener position in metres.
+    pub position: WorldVector,
+
+    /// Current fading volume in `0..=1`.
+    pub volume: f32,
+
+    /// Monotonic generation incremented when the selected sound changes.
+    pub generation: u64,
+}
+
 /// Live AI stationary gun-holder expression, team and view-cone state.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AiGunHolderState {
