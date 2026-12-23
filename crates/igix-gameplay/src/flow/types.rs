@@ -13,6 +13,28 @@ pub use drives::{
     RotatingObjectClock,
 };
 
+/// Live AI stationary gun-holder expression, team and view-cone state.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AiGunHolderState {
+    /// Script task id of the `AIStationaryGunHolder` task.
+    pub task_id: i32,
+
+    /// Whether the authored `On expression` currently evaluates true.
+    pub active: bool,
+
+    /// Rounded `Team expression` owner/team id, defaulting to one.
+    pub team: i32,
+
+    /// Authored view-cone alpha angle in degrees.
+    pub viewcone_alpha_degrees: f32,
+
+    /// Authored view-cone gamma angle in degrees.
+    pub viewcone_gamma_degrees: f32,
+
+    /// Authored view-cone length in metres.
+    pub viewcone_length_metres: f32,
+}
+
 /// Loaded computer-map highlight marker snapshot.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ComputerHighlight {

@@ -29,7 +29,7 @@ impl MissionFlowRuntime {
             Some(TaskType::AnimTask) => self.step_anim_task(index, delta_seconds),
             Some(TaskType::ConditionalSound) => self.step_conditional_sound(index),
             Some(TaskType::AiStationaryGunHolder) => {
-                self.step_visibility(index, "On expression", "isOn");
+                self.step_ai_gun_holder(index);
             }
             Some(TaskType::BinocularOverlayHolder) => {
                 self.step_visibility(index, "Visible expression", "isVisible");
@@ -783,12 +783,53 @@ impl MissionFlowRuntime {
         }
     }
 
+    /// Evaluates AI gun-holder enable and team expressions.
+    fn step_ai_gun_holder(&mut self, index: usize) {
+        let active = self
+            .expression_truthy(index, "On expression")
+            .unwrap_or(false);
+        let team = self
+            .expression_number(index, "Team expression")
+            .map(|value| {
+                if value.is_finite() {
+                    value.round_ties_even() as i32
+                } else {
+                    0
+                }
+            })
+            .unwrap_or(1);
+
+        self.execution.tasks[index].set_flag("isOn", active);
+        self.execution.tasks[index]
+            .object
+            .object_core
+            .ai_gun_holder_team = team;
+        self.sync_task_symbols(index);
+    }
+
     /// Evaluates one loaded visibility expression into a task boolean flag.
     fn step_visibility(&mut self, index: usize, expression: &str, flag: &str) {
         let visible = self.expression_truthy(index, expression).unwrap_or(false);
 
         self.execution.tasks[index].set_flag(flag, visible);
         self.sync_task_symbols(index);
+    }
+
+    /// Returns one previously evaluated numeric expression value for a task.
+    pub(in crate::flow) fn expression_number(&self, index: usize, name: &str) -> Option<f64> {
+        if let Some(value) = self.execution.tasks[index].task_state.integers.get(name) {
+            return Some(*value as f64);
+        }
+
+        if let Some(value) = self.execution.tasks[index].task_state.reals.get(name) {
+            return Some(*value);
+        }
+
+        self.execution.tasks[index]
+            .task_state
+            .flags
+            .get(name)
+            .map(|value| f64::from(u8::from(*value)))
     }
 
     /// Returns a previously evaluated boolean expression value for one task.

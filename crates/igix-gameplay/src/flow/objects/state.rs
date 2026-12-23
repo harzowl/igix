@@ -115,6 +115,9 @@ pub(in crate::flow) struct ObjectCore {
 
     /// Render-local authored task position when the declaration carries `Position`.
     pub(in crate::flow) authored_position: Option<crate::player::WorldVector>,
+
+    /// Rounded AI gun-holder `Team expression` owner id.
+    pub(in crate::flow) ai_gun_holder_team: i32,
 }
 
 /// Internal timers and interpolation state for one object task instance.
@@ -324,6 +327,9 @@ fn initialize_authored_defaults(
             task.task_state
                 .integers
                 .insert("nTriggerLastTick".to_owned(), -10_000);
+        }
+        Some(TaskType::AiStationaryGunHolder) => {
+            task.object.object_core.ai_gun_holder_team = 1;
         }
         _ => {}
     }

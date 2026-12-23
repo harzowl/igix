@@ -323,7 +323,7 @@ fn required_expressions(task_type: Option<TaskType>) -> &'static [&'static str] 
         Some(TaskType::LevelFlow) => &["Complete", "Failed"],
         Some(TaskType::ConditionalContainer) => &["Condition", "Run at start", "Run at stop"],
         Some(TaskType::ConditionalSound) => &["Condition"],
-        Some(TaskType::AiStationaryGunHolder) => &["On expression"],
+        Some(TaskType::AiStationaryGunHolder) => &["On expression", "Team expression"],
         Some(TaskType::BinocularOverlayHolder) => &["Visible expression"],
         _ => &[],
     }
@@ -332,6 +332,9 @@ fn required_expressions(task_type: Option<TaskType>) -> &'static [&'static str] 
 /// Returns floating-point fields every task of one type must declare.
 fn required_floats(task_type: Option<TaskType>) -> &'static [&'static str] {
     match task_type {
+        Some(TaskType::AiStationaryGunHolder) => {
+            &["Viewcone Alpha", "Viewcone Gamma", "Viewcone Length"]
+        }
         Some(TaskType::Generator) => &["Explosion delay", "Seconds until power backup"],
         Some(
             TaskType::AlarmControl
