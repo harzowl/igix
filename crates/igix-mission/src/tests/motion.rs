@@ -126,6 +126,12 @@ fn assert_turret_and_holder_motion(data: &crate::MissionData) {
         StaticModelKind::AiStationaryGunHolder
     );
     assert_eq!(data.model_state.static_models[2].model, "456_11_1");
+
+    let StaticModelMotion::Turret { motion } = &data.model_state.static_models[2].motion else {
+        panic!("AI gun holder turret motion expected");
+    };
+    assert_eq!(motion.on_expression, "1");
+    assert_eq!(motion.team_expression, "0");
 }
 
 #[test]

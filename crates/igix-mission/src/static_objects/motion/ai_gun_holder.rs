@@ -43,13 +43,13 @@ struct AiStationaryGunHolderTask {
     #[task(field = "Viewcone Length")]
     viewcone_length: f32,
 
-    /// Skipped state expression field for `AiStationaryGunHolderTask`.
-    #[task(field = "On expression", ty = VarString, skip)]
-    _on_expression: (),
+    /// State expression field for `AiStationaryGunHolderTask`.
+    #[task(field = "On expression", ty = VarString)]
+    on_expression: String,
 
-    /// Skipped team expression field for `AiStationaryGunHolderTask`.
-    #[task(field = "Team expression", ty = VarString, skip)]
-    _team_expression: (),
+    /// Team expression field for `AiStationaryGunHolderTask`.
+    #[task(field = "Team expression", ty = VarString)]
+    team_expression: String,
 }
 
 impl StaticModelRecord {
@@ -79,6 +79,10 @@ impl StaticModelRecord {
                     viewcone_length_metres: task.viewcone_length,
 
                     ammo: -1,
+
+                    on_expression: task.on_expression,
+
+                    team_expression: task.team_expression,
                 },
             },
         )

@@ -105,6 +105,12 @@ pub struct TurretMotion {
 
     /// Optional initial ammunition count.
     pub ammo: i32,
+
+    /// Authored holder `On expression` source when declared.
+    pub on_expression: String,
+
+    /// Authored holder `Team expression` source when declared.
+    pub team_expression: String,
 }
 
 /// Authored activation, placement and status fields carried by TBA task families.

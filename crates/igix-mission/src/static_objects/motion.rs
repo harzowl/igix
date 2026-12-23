@@ -404,6 +404,10 @@ fn convert_stationary_gun(_task_type: TaskType, task: StationaryGunTask) -> Stat
                 viewcone_length_metres: 0.0,
 
                 ammo: task.ammo,
+
+                on_expression: String::new(),
+
+                team_expression: String::new(),
             },
         },
     )
