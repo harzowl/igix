@@ -50,6 +50,9 @@ use player_combat::PlayerCombat;
 use setup::MissionSetup;
 
 #[cfg(test)]
+pub(crate) use setup::MissionSpawn;
+
+#[cfg(test)]
 pub(crate) use input_recording::encode_player_inputs;
 
 /// Output of one integrated gameplay update.
@@ -252,13 +255,6 @@ impl GameplaySession {
         session.queue_pending_ai_sounds();
 
         Ok(session)
-    }
-
-    /// Grounds the current spawn and player feet on loaded world collision.
-    pub fn settle_spawn(&mut self, world: &CollisionWorld) {
-        self.session_player.player.settle_on_ground(world);
-        self.session_spawn.spawn_position = self.session_player.player.position();
-        self.session_camera.last_camera = self.session_player.player.camera_pose(world);
     }
 
     /// Applies loaded QMaterial camera-sweep pass-through flags to collision.
@@ -516,6 +512,7 @@ impl GameplaySession {
                 .general
                 .max_health(),
         );
+        self.session_player.player.start_airborne();
         self.session_camera.last_camera = self
             .session_player
             .player

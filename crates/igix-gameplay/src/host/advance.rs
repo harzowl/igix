@@ -31,8 +31,8 @@ impl GameplaySession {
             0.0
         };
         let disabled_input = PlayerInput::default();
-        let accepting_input = self.session_flow.flow.player_input_enabled()
-            && !self.session_flow.flow.cutscene_active();
+        let cutscene_active = self.session_flow.flow.cutscene_active();
+        let accepting_input = self.session_flow.flow.player_input_enabled() && !cutscene_active;
         let mut effective_input = if accepting_input {
             *input
         } else {
@@ -64,14 +64,18 @@ impl GameplaySession {
         self.session_player.player.set_other_humans(other_humans);
 
         let mut player = tracing::trace_span!("player_step").in_scope(|| {
-            self.session_player.player.step_delta(
-                active_input,
-                &self.session_definitions.definitions.player.general,
-                &self.session_definitions.definitions.locomotion,
-                targets,
-                world,
-                delta,
-            )
+            if cutscene_active {
+                self.session_player.player.cutscene_hold_frame(world)
+            } else {
+                self.session_player.player.step_delta(
+                    active_input,
+                    &self.session_definitions.definitions.player.general,
+                    &self.session_definitions.definitions.locomotion,
+                    targets,
+                    world,
+                    delta,
+                )
+            }
         });
 
         let motion_events = player.motion_events.clone();

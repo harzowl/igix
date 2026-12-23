@@ -72,7 +72,10 @@ impl PlayerController {
         motion_events: Vec<PlayerMotionEvent>,
         world: &CollisionWorld,
     ) -> PlayerFrame {
-        let eye = self.eye_position(world);
+        let fall_offset = self.fall_camera_offset_metres();
+        let eye = self
+            .eye_position(world)
+            .offset_by(WorldVector::vertical(fall_offset));
         let direction = self.look_direction();
         let mode = self.camera_mode();
         let camera_position = match mode {
@@ -92,6 +95,7 @@ impl PlayerController {
                 mode,
                 pitch_degrees: self.effective_pitch_degrees(),
                 lean_offset: self.lean_offset(),
+                view_model_offset_metres: self.fall_view_model_offset_metres(),
                 fov_scale: self.aim_state.fov_scale,
             },
             hud: self.hud_snapshot(self.aim_state.active_target.is_some()),
@@ -176,6 +180,7 @@ impl PlayerController {
                 },
                 pitch_degrees: view_pitch,
                 lean_offset: CameraLeanOffset::default(),
+                view_model_offset_metres: 0.0,
                 fov_scale: self.aim_state.fov_scale,
             },
             hud: self.hud_snapshot(false),

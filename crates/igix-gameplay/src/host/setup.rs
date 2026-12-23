@@ -1,8 +1,10 @@
 //! Mission setup, spawn derivation and manifest next-mission lookup.
 
 use igix_assets::DataRoot;
+use igix_core::HUMAN_BODY_ORIGIN_HEIGHT;
 use igix_mission::MissionData;
 
+use crate::coords::{MissionOriginExt, ObjectPositionExt};
 use crate::definitions::GameplayDefinitions;
 use crate::error::GameplayError;
 use crate::flow::MissionFlowRuntime;
@@ -61,6 +63,7 @@ impl MissionSetup {
             .build();
 
         player.set_max_health(definitions.player.general.max_health());
+        player.start_airborne();
 
         let last_camera = player.camera_pose(&CollisionWorld::default());
         let navigation = NavigationGraph::from_mission(mission);
@@ -92,17 +95,17 @@ impl MissionSetup {
 
 /// Render-local mission spawn position and facing yaw for a new player controller.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) struct MissionSpawn {
+pub(crate) struct MissionSpawn {
     /// Render-local starting player position in metres.
-    pub(super) position: WorldVector,
+    pub(crate) position: WorldVector,
 
     /// Initial player yaw in degrees derived from the HumanPlayer gamma angle.
-    pub(super) yaw: f64,
+    pub(crate) yaw: f64,
 }
 
 impl MissionSpawn {
     /// Derives render-local spawn position and yaw from the mission HumanPlayer.
-    pub(super) fn from_mission(mission: &MissionData) -> Self {
+    pub(crate) fn from_mission(mission: &MissionData) -> Self {
         let Some(human) = mission.world_state.human_players.first() else {
             return Self {
                 position: WorldVector::ZERO,
@@ -111,10 +114,12 @@ impl MissionSpawn {
         };
 
         let yaw = f64::from(human.heading_model.gamma + std::f32::consts::PI).to_degrees();
+        let origin = mission.mission_origin_engine();
+        let position = human
+            .position
+            .object_to_local(origin)
+            .offset_by(WorldVector::vertical(-HUMAN_BODY_ORIGIN_HEIGHT));
 
-        Self {
-            position: WorldVector::ZERO,
-            yaw,
-        }
+        Self { position, yaw }
     }
 }

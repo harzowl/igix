@@ -35,8 +35,8 @@ pub(crate) fn view_model_clip_request(
         .flatten()
 }
 
-/// Resolved active weapon, requested clip and loop mode for one host frame.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Resolved active weapon, clip and view-model offset for one host frame.
+#[derive(Debug, Clone, Copy, PartialEq)]
 struct ViewModelSync {
     /// Active gameplay weapon id, or `None` during cutscenes.
     active_weapon_id: Option<i32>,
@@ -46,6 +46,9 @@ struct ViewModelSync {
 
     /// Whether the requested clip repeats.
     clip_loops: bool,
+
+    /// Extra world-vertical offset from the recovered landing reaction.
+    vertical_offset_metres: f32,
 }
 
 impl ViewModelSync {
@@ -56,6 +59,7 @@ impl ViewModelSync {
                 active_weapon_id: None,
                 clip_id: None,
                 clip_loops: false,
+                vertical_offset_metres: 0.0,
             };
         }
 
@@ -64,11 +68,13 @@ impl ViewModelSync {
             .player_weapon()
             .map(|runtime| runtime.weapon_id);
         let clips = gameplay.session.player_animation_clips();
+        let vertical_offset_metres = gameplay.session.camera_pose().view_model_offset_metres as f32;
 
         Self {
             active_weapon_id,
             clip_id: clips.weapon_clip,
             clip_loops: clips.weapon_clip_loops,
+            vertical_offset_metres,
         }
     }
 }
@@ -109,6 +115,10 @@ fn apply_view_model_sync(
 
     if model.clip_loops != sync.clip_loops {
         model.clip_loops = sync.clip_loops;
+    }
+
+    if model.vertical_offset_metres != sync.vertical_offset_metres {
+        model.vertical_offset_metres = sync.vertical_offset_metres;
     }
 
     let target = if selected {
