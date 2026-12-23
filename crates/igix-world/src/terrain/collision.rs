@@ -314,9 +314,9 @@ impl TerrainCollider {
             };
 
             let raw_point = lerp_raw(probe.segment.start, probe.segment.end, hit.parameter);
-            let material = self
-                .material_setup
-                .material_id(&probe.bitmaps, raw_point.x, raw_point.y)?;
+            let material =
+                self.material_setup
+                    .material_id(&probe.bitmaps, raw_point.x, raw_point.y)?;
             let point = raw_to_local(raw_point, self.origin_raw);
             let distance = (point.x - probe.local_start.x)
                 .hypot(point.y - probe.local_start.y)
