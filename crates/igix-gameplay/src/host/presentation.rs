@@ -160,6 +160,12 @@ impl GameplaySession {
         self.session_flow.flow.rotating_object_clocks()
     }
 
+    /// Returns one vehicle task's evaluated `Play sound` gate by raw task index.
+    #[must_use]
+    pub fn vehicle_play_sound(&self, raw_task_index: usize) -> Option<bool> {
+        self.session_flow.flow.vehicle_play_sound(raw_task_index)
+    }
+
     /// Returns one train task's evaluated `Play Sound` gate by raw task index.
     #[must_use]
     pub fn train_play_sound(&self, raw_task_index: usize) -> Option<bool> {

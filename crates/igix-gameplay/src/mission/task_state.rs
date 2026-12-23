@@ -141,7 +141,7 @@ fn simple_state_fields(task_type: Option<TaskType>) -> Option<&'static [&'static
     Some(match task_type? {
         TaskType::AlarmLight => &["isDestroyed", "isLastDestroyed", "isLastOn", "isOn"],
         TaskType::Cabinet => CABINET_FIELDS,
-        TaskType::Car => &["isExploded"],
+        TaskType::Car | TaskType::Heli | TaskType::Plane => &["isExploded", "isPlaySound"],
         TaskType::ControlsMenu => &["isReset", "nOffset"],
         TaskType::ExplodeObject => &["isExploded"],
         TaskType::Generator => &["isExploded", "isLastOn", "isOn"],

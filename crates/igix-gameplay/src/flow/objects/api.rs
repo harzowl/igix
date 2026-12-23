@@ -265,11 +265,33 @@ impl MissionFlowRuntime {
             .collect()
     }
 
+    /// Returns one vehicle task's evaluated `Play sound` gate by raw task index.
+    #[must_use]
+    pub fn vehicle_play_sound(&self, raw_task_index: usize) -> Option<bool> {
+        self.play_sound_gate(raw_task_index, |task_type| {
+            matches!(
+                task_type,
+                Some(TaskType::Car | TaskType::Heli | TaskType::Plane)
+            )
+        })
+    }
+
     /// Returns one train task's evaluated `Play Sound` gate by raw task index.
     #[must_use]
     pub fn train_play_sound(&self, raw_task_index: usize) -> Option<bool> {
+        self.play_sound_gate(raw_task_index, |task_type| {
+            task_type == Some(TaskType::Train)
+        })
+    }
+
+    /// Looks up one task's published `isPlaySound` flag by raw task index.
+    fn play_sound_gate(
+        &self,
+        raw_task_index: usize,
+        accepts_type: impl Fn(Option<TaskType>) -> bool,
+    ) -> Option<bool> {
         self.execution.tasks.iter().find_map(|task| {
-            (task.task_state.task_type == Some(TaskType::Train)
+            (accepts_type(task.task_state.task_type)
                 && task.task_state.raw_task_index == raw_task_index)
                 .then(|| {
                     task.task_state

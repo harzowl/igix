@@ -294,6 +294,7 @@ fn required_expressions(task_type: Option<TaskType>) -> &'static [&'static str] 
         Some(TaskType::AlarmLight) => &["On expression"],
         Some(TaskType::RotatingObject) => &["On expression"],
         Some(TaskType::Train) => &["Play Sound"],
+        Some(TaskType::Car | TaskType::Heli | TaskType::Plane) => &["Play sound"],
         Some(TaskType::LevelTimer) => &["On", "Reset"],
         Some(TaskType::LevelFlow) => &["Complete", "Failed"],
         Some(TaskType::ConditionalContainer) => &["Condition", "Run at start", "Run at stop"],

@@ -58,6 +58,9 @@ impl MissionFlowRuntime {
             Some(TaskType::AlarmLight) => self.step_alarm_light(index),
             Some(TaskType::RotatingObject) => self.step_rotating_object(index, delta_seconds),
             Some(TaskType::Train) => self.step_train(index),
+            Some(TaskType::Car | TaskType::Heli | TaskType::Plane) => {
+                self.step_vehicle(index);
+            }
             Some(TaskType::Smoke) => self.step_smoke(index, self.execution.tick)?,
             Some(TaskType::RainEffect) => self.step_rain(index, delta_seconds),
             Some(TaskType::MineField) => self.step_mine_field(index, delta_seconds)?,
@@ -738,6 +741,14 @@ impl MissionFlowRuntime {
             self.set_object_looping_sound(index, None);
         }
 
+        self.sync_task_symbols(index);
+    }
+
+    /// Evaluates one vehicle's authored `Play sound` expression gate.
+    fn step_vehicle(&mut self, index: usize) {
+        let enabled = self.expression_truthy(index, "Play sound").unwrap_or(true);
+
+        self.execution.tasks[index].set_flag("isPlaySound", enabled);
         self.sync_task_symbols(index);
     }
 
