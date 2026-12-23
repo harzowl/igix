@@ -418,6 +418,7 @@ struct DecodedCarEffects {
 }
 
 /// Decoded trailing helicopter child and explosion index arrays.
+#[derive(Debug)]
 struct HeliPayloadArrays {
     /// Authored part or object bone indices.
     child_indices: Vec<i32>,
@@ -2878,7 +2879,10 @@ fn decode_record_physics(
     if kind == VehicleKind::Heli
         && let Some(definitions) = definitions
     {
-        physics.details.rotors = collect_rotor_configs(definitions, placements, placement_index);
+        physics.details.rotors = collect_rotor_configs(definitions, placements, placement_index)
+            .map_err(|reason| {
+                WorldError::context(WorldErrorKind::InvalidScene, &record.model, reason)
+            })?;
     }
 
     if kind == VehicleKind::Car
@@ -2900,9 +2904,9 @@ fn collect_rotor_configs(
     definitions: &GameplayDefinitions,
     placements: &[crate::model::ModelPlacement],
     root_placement_index: usize,
-) -> Vec<VehicleRotorConfig> {
+) -> Result<Vec<VehicleRotorConfig>, String> {
     let Some(root) = placements.get(root_placement_index) else {
-        return Vec::new();
+        return Ok(Vec::new());
     };
     let mut rotors = Vec::new();
 
@@ -2930,26 +2934,46 @@ fn collect_rotor_configs(
             continue;
         }
 
-        let mut rotor = decode_rotor_config(definition);
+        let mut rotor = decode_rotor_config(definition)?;
         rotor.placement_index = Some(placement_index);
         rotors.push(rotor);
     }
 
-    rotors
+    Ok(rotors)
 }
 
 /// Decodes one loaded `TASKTYPE_ROTOR` payload into runtime configuration.
-fn decode_rotor_config(definition: &PhysicsObjectDefinition) -> VehicleRotorConfig {
+fn decode_rotor_config(definition: &PhysicsObjectDefinition) -> Result<VehicleRotorConfig, String> {
     let payload = &definition.spec.payload;
 
-    VehicleRotorConfig {
-        main_force: payload_i32(payload, 0).unwrap_or(0) != 0,
-        tail_force: payload_i32(payload, 1).unwrap_or(0) != 0,
-        blade_count: payload_i32(payload, 2).unwrap_or(0),
-        tilt_limit: payload_number(payload, 3).unwrap_or(0.0) * AUDIO_DEGREES_TO_RADIANS,
-        blade_speed: payload_number(payload, 4).unwrap_or(0.0),
-        placement_index: None,
+    if payload.len() != 6 {
+        return Err(format!(
+            "rotor physics payload for '{}' has {} values, expected 6",
+            definition.spec.model,
+            payload.len()
+        ));
     }
+
+    let blade_count = require_payload_i32(payload, 2, "rotor blade count")?;
+
+    if blade_count < 0 {
+        return Err(format!(
+            "rotor physics payload for '{}' has negative blade count",
+            definition.spec.model
+        ));
+    }
+
+    let _name = require_payload_text(payload, 5, "rotor name")?;
+
+    Ok(VehicleRotorConfig {
+        main_force: require_payload_i32(payload, 0, "rotor main force")? != 0,
+        tail_force: require_payload_i32(payload, 1, "rotor tail force")? != 0,
+        blade_count,
+        tilt_limit: require_payload_number(payload, 3, "rotor tilt limit")?
+            * AUDIO_DEGREES_TO_RADIANS,
+        blade_speed: require_payload_number(payload, 4, "rotor blade speed")?,
+        placement_index: None,
+    })
 }
 
 /// Copies loaded model MVTX bone anchors and scales into car wheel entries.
@@ -3177,11 +3201,11 @@ fn decode_physics(
 
     validate_vehicle_payload(payload)?;
 
-    let header = decode_header(payload);
+    let header = decode_header(payload)?;
     let mut physics = match kind {
-        VehicleKind::Car => decode_car_physics(payload, primary, &header),
-        VehicleKind::Heli => decode_air_physics(payload, primary, kind, &header),
-        VehicleKind::Plane => decode_air_physics(payload, primary, kind, &header),
+        VehicleKind::Car => decode_car_physics(payload, primary, &header)?,
+        VehicleKind::Heli => decode_air_physics(payload, primary, kind, &header)?,
+        VehicleKind::Plane => decode_air_physics(payload, primary, kind, &header)?,
     };
 
     physics.details.dimensions = dimensions;
@@ -3207,7 +3231,7 @@ fn validate_vehicle_payload(payload: &[DataValue]) -> Result<(), String> {
     }
 
     for index in 0..10 {
-        require_finite_payload(payload, index, "header")?;
+        require_payload_number(payload, index, "header")?;
     }
 
     let count = payload_i32(payload, 10)
@@ -3224,85 +3248,84 @@ fn validate_vehicle_payload(payload: &[DataValue]) -> Result<(), String> {
     }
 
     while cursor < records_end {
-        require_finite_payload(payload, cursor, "force source")?;
+        require_payload_number(payload, cursor, "force source")?;
         cursor += 1;
     }
 
     for index in records_end..records_end + 3 {
-        require_finite_payload(payload, index, "trailing scalar")?;
+        require_payload_number(payload, index, "trailing scalar")?;
     }
 
     Ok(())
 }
 
-/// Reads one required finite numeric payload entry.
-fn require_finite_payload(payload: &[DataValue], index: usize, field: &str) -> Result<f32, String> {
-    payload_number(payload, index)
-        .filter(|value| value.is_finite())
-        .ok_or_else(|| format!("vehicle physics payload {field} at {index} is missing or invalid"))
-}
-
 /// Decodes the shared ten-value header, force-source records and trailing scalars.
-fn decode_header(payload: &[DataValue]) -> PhysicsHeader {
-    let value = |index: usize| payload_number(payload, index).unwrap_or(0.0);
-    let decoded = decode_force_sources(payload);
+fn decode_header(payload: &[DataValue]) -> Result<PhysicsHeader, String> {
+    let value = |index: usize| require_payload_number(payload, index, "header");
+    let decoded = decode_force_sources(payload)?;
 
-    PhysicsHeader {
-        primary_health: value(0),
-        first_scale: value(1),
-        first_damping: value(2),
-        second_scale: value(3),
-        second_damping: value(4),
-        third_scale: value(5),
-        third_damping: value(6),
-        drive_tuning: value(7),
-        high_thrust: value(8),
-        low_thrust: value(9),
+    Ok(PhysicsHeader {
+        primary_health: value(0)?,
+        first_scale: value(1)?,
+        first_damping: value(2)?,
+        second_scale: value(3)?,
+        second_damping: value(4)?,
+        third_scale: value(5)?,
+        third_damping: value(6)?,
+        drive_tuning: value(7)?,
+        high_thrust: value(8)?,
+        low_thrust: value(9)?,
         force_sources: decoded.sources,
         cursor: decoded.cursor,
-    }
+    })
 }
 
 /// Decodes authored distributed force source records after the header values.
-fn decode_force_sources(payload: &[DataValue]) -> DecodedForceSources {
-    let count = payload_i32(payload, 10)
-        .unwrap_or(0)
-        .clamp(0, MAX_FORCE_SOURCES as i32) as usize;
+fn decode_force_sources(payload: &[DataValue]) -> Result<DecodedForceSources, String> {
+    let count = require_payload_i32(payload, 10, "force-source count")?;
+
+    if !(0..=MAX_FORCE_SOURCES as i32).contains(&count) {
+        return Err("vehicle physics force-source count is invalid".to_owned());
+    }
+
     let mut cursor = 11;
-    let mut force_sources = Vec::with_capacity(count);
+    let mut force_sources = Vec::with_capacity(count as usize);
 
     for _ in 0..count {
-        if cursor + 7 > payload.len() {
-            break;
-        }
-
-        force_sources.push(decode_force_source(payload, cursor));
+        force_sources.push(decode_force_source(payload, cursor)?);
         cursor += 7;
     }
 
-    cursor = (cursor + 3).min(payload.len());
+    for index in cursor..cursor + 3 {
+        require_payload_number(payload, index, "trailing scalar")?;
+    }
 
-    DecodedForceSources {
+    cursor += 3;
+
+    Ok(DecodedForceSources {
         sources: force_sources,
         cursor,
-    }
+    })
 }
 
 /// Decodes one seven-value force record into raw model-local coordinates.
-fn decode_force_source(payload: &[DataValue], cursor: usize) -> VehicleForceSource {
-    let value = |index: usize| payload_number(payload, index).unwrap_or(0.0);
-    let position_x = value(cursor + 1) * RAW_UNITS_PER_METRE;
-    let position_y = value(cursor + 2) * RAW_UNITS_PER_METRE;
-    let position_z = value(cursor + 3) * RAW_UNITS_PER_METRE;
-    let direction_x = value(cursor + 4);
-    let direction_y = value(cursor + 5);
-    let direction_z = value(cursor + 6);
+fn decode_force_source(payload: &[DataValue], cursor: usize) -> Result<VehicleForceSource, String> {
+    let magnitude = require_payload_number(payload, cursor, "force magnitude")?;
+    let position_x =
+        require_payload_number(payload, cursor + 1, "force position")? * RAW_UNITS_PER_METRE;
+    let position_y =
+        require_payload_number(payload, cursor + 2, "force position")? * RAW_UNITS_PER_METRE;
+    let position_z =
+        require_payload_number(payload, cursor + 3, "force position")? * RAW_UNITS_PER_METRE;
+    let direction_x = require_payload_number(payload, cursor + 4, "force direction")?;
+    let direction_y = require_payload_number(payload, cursor + 5, "force direction")?;
+    let direction_z = require_payload_number(payload, cursor + 6, "force direction")?;
     let length =
         (direction_x * direction_x + direction_y * direction_y + direction_z * direction_z).sqrt();
     let scale = if length > 1.0e-6 { 1.0 / length } else { 0.0 };
 
-    VehicleForceSource {
-        magnitude: value(cursor),
+    Ok(VehicleForceSource {
+        magnitude,
         position: RenderPosition {
             x: position_x,
             y: position_y,
@@ -3313,7 +3336,7 @@ fn decode_force_source(payload: &[DataValue], cursor: usize) -> VehicleForceSour
             y: direction_y * scale,
             z: direction_z * scale,
         },
-    }
+    })
 }
 
 /// Decodes car handling fields, wheel entries and authored effect metadata.
@@ -3321,9 +3344,9 @@ fn decode_car_physics(
     payload: &[DataValue],
     primary: f32,
     header: &PhysicsHeader,
-) -> VehiclePhysics {
-    let decoded_wheels = decode_wheel_entries(payload, header.cursor);
-    let decoded_effects = decode_car_effects(payload, decoded_wheels.cursor);
+) -> Result<VehiclePhysics, String> {
+    let decoded_wheels = decode_wheel_entries(payload, header.cursor)?;
+    let decoded_effects = decode_car_effects(payload, decoded_wheels.cursor)?;
     let wheels = decoded_wheels.wheels;
     let driven = wheels.iter().any(|wheel| wheel.driven);
     let max_steer = wheels
@@ -3332,7 +3355,7 @@ fn decode_car_physics(
         .fold(header.third_scale, f32::max);
     let damping = header.third_damping.clamp(0.0, 1.0);
 
-    VehiclePhysics {
+    Ok(VehiclePhysics {
         mass: primary,
         engine_force: header.drive_tuning,
         control_damping: damping,
@@ -3363,27 +3386,34 @@ fn decode_car_physics(
             effects: decoded_effects.effects,
             child_indices: Vec::new(),
         },
-    }
+    })
 }
 
 /// Decodes one car's six-field wheel entries and returns the following cursor.
-fn decode_wheel_entries(payload: &[DataValue], start: usize) -> DecodedWheels {
-    let count = payload_i32(payload, start).unwrap_or(0).clamp(0, 16) as usize;
-    let mut cursor = start + 1;
-    let mut wheels = Vec::with_capacity(count);
+fn decode_wheel_entries(payload: &[DataValue], start: usize) -> Result<DecodedWheels, String> {
+    let count = require_payload_i32(payload, start, "car wheel count")?;
 
-    for _ in 0..count {
-        if cursor + 6 > payload.len() {
-            break;
-        }
+    if !(0..=16).contains(&count) {
+        return Err("vehicle car wheel count is out of range".to_owned());
+    }
+
+    let mut cursor = start + 1;
+    let mut wheels = Vec::with_capacity(count as usize);
+
+    for index in 0..count {
+        let field = |name: &str| format!("car wheel[{index}].{name}");
 
         wheels.push(VehicleWheel {
-            steering: payload_i32(payload, cursor).unwrap_or(0) != 0,
-            driven: payload_i32(payload, cursor + 1).unwrap_or(0) != 0,
-            max_steer_degrees: payload_number(payload, cursor + 2).unwrap_or(0.0),
-            node_index: payload_i32(payload, cursor + 3).unwrap_or(0),
-            probe_range_metres: payload_number(payload, cursor + 4).unwrap_or(0.0),
-            support_stiffness: payload_number(payload, cursor + 5).unwrap_or(0.0),
+            steering: require_payload_i32(payload, cursor, &field("steering"))? != 0,
+            driven: require_payload_i32(payload, cursor + 1, &field("driven"))? != 0,
+            max_steer_degrees: require_payload_number(payload, cursor + 2, &field("max steer"))?,
+            node_index: require_payload_i32(payload, cursor + 3, &field("node index"))?,
+            probe_range_metres: require_payload_number(payload, cursor + 4, &field("probe range"))?,
+            support_stiffness: require_payload_number(
+                payload,
+                cursor + 5,
+                &field("support stiffness"),
+            )?,
             local_position: None,
             primary_scale: 0.0,
             secondary_scale: 0.0,
@@ -3392,34 +3422,42 @@ fn decode_wheel_entries(payload: &[DataValue], start: usize) -> DecodedWheels {
         cursor += 6;
     }
 
-    DecodedWheels { wheels, cursor }
+    Ok(DecodedWheels { wheels, cursor })
 }
 
 /// Decodes the car suspension offset, sound name, explosion bones and smoke model.
-fn decode_car_effects(payload: &[DataValue], start: usize) -> DecodedCarEffects {
-    let suspension_offset_metres = payload_number(payload, start).unwrap_or(0.0);
-    let use_wheel_task_flags = payload_i32(payload, start + 1).unwrap_or(0) != 0;
-    let steer_scales_drive = payload_i32(payload, start + 2).unwrap_or(0) != 0;
+fn decode_car_effects(payload: &[DataValue], start: usize) -> Result<DecodedCarEffects, String> {
+    let suspension_offset_metres = require_payload_number(payload, start, "car suspension offset")?;
+    let use_wheel_task_flags = require_payload_i32(payload, start + 1, "car wheel task flag")? != 0;
+    let steer_scales_drive = require_payload_i32(payload, start + 2, "car steer drive flag")? != 0;
     let mut cursor = start + 3;
-    let sound_name = payload_text(payload, cursor).filter(|name| !name.is_empty());
+    let sound_text = require_payload_text(payload, cursor, "car sound name")?;
+    let sound_name = (!sound_text.is_empty()).then_some(sound_text);
     cursor += 1;
 
-    let bone_count = payload_i32(payload, cursor).unwrap_or(0).clamp(0, 64) as usize;
-    cursor += 1;
+    let bone_count = require_payload_i32(payload, cursor, "car explosion bone count")?;
 
-    let mut bones = Vec::with_capacity(bone_count);
-
-    for index in 0..bone_count {
-        if let Some(bone) = payload_i32(payload, cursor + index) {
-            bones.push(bone);
-        }
+    if !(0..=10).contains(&bone_count) {
+        return Err("vehicle car explosion bone count is out of range".to_owned());
     }
 
-    cursor += bone_count;
+    cursor += 1;
 
-    let smoke_model = payload_text(payload, cursor).filter(|name| !name.is_empty());
+    let bones = collect_i32(payload, cursor, bone_count as usize, "car explosion bone")?;
 
-    DecodedCarEffects {
+    cursor += bone_count as usize;
+
+    let smoke_text = require_payload_text(payload, cursor, "car smoke model")?;
+    let smoke_model = (!smoke_text.is_empty()).then_some(smoke_text);
+
+    if cursor + 1 != payload.len() {
+        return Err(format!(
+            "vehicle car physics payload has {} unexpected trailing value(s)",
+            payload.len().saturating_sub(cursor + 1)
+        ));
+    }
+
+    Ok(DecodedCarEffects {
         suspension_offset_metres,
         use_wheel_task_flags,
         steer_scales_drive,
@@ -3428,7 +3466,7 @@ fn decode_car_effects(payload: &[DataValue], start: usize) -> DecodedCarEffects 
             explosion_bone_indices: bones,
             smoke_model,
         },
-    }
+    })
 }
 
 /// Decodes helicopter or plane handling, flight scales, forces and effects.
@@ -3437,11 +3475,11 @@ fn decode_air_physics(
     primary: f32,
     kind: VehicleKind,
     header: &PhysicsHeader,
-) -> VehiclePhysics {
-    let decoded = decode_air_effects(payload, kind, header.cursor);
+) -> Result<VehiclePhysics, String> {
+    let decoded = decode_air_effects(payload, kind, header.cursor)?;
     let first_damping = header.first_damping.clamp(0.0, 1.0);
 
-    VehiclePhysics {
+    Ok(VehiclePhysics {
         mass: primary,
         engine_force: primary,
         control_damping: first_damping,
@@ -3473,7 +3511,7 @@ fn decode_air_physics(
             effects: decoded.effects,
             child_indices: decoded.child_indices,
         },
-    }
+    })
 }
 
 /// Decoded aircraft effect metadata and helicopter part bone indices.
@@ -3490,10 +3528,17 @@ fn decode_air_effects(
     payload: &[DataValue],
     kind: VehicleKind,
     cursor: usize,
-) -> DecodedAirEffects {
+) -> Result<DecodedAirEffects, String> {
     let arrays = if kind == VehicleKind::Heli {
-        decode_heli_arrays(payload, cursor)
+        decode_heli_arrays(payload, cursor)?
     } else {
+        if cursor != payload.len() {
+            return Err(format!(
+                "vehicle plane physics payload has {} unexpected trailing value(s)",
+                payload.len().saturating_sub(cursor)
+            ));
+        }
+
         HeliPayloadArrays {
             child_indices: Vec::new(),
             explosion_bones: Vec::new(),
@@ -3501,45 +3546,71 @@ fn decode_air_effects(
     };
     let sound_name = (kind == VehicleKind::Heli).then(|| "helicopter_1".to_owned());
 
-    DecodedAirEffects {
+    Ok(DecodedAirEffects {
         effects: VehicleEffects {
             sound_name,
             explosion_bone_indices: arrays.explosion_bones,
             smoke_model: None,
         },
         child_indices: arrays.child_indices,
-    }
+    })
 }
 
 /// Decodes the two trailing helicopter child/explosion index arrays.
-fn decode_heli_arrays(payload: &[DataValue], start: usize) -> HeliPayloadArrays {
-    let first_count = payload_i32(payload, start).unwrap_or(0).clamp(0, 64) as usize;
-    let mut cursor = start + 1;
-    let child_indices = collect_i32(payload, cursor, first_count);
-    cursor += first_count;
+fn decode_heli_arrays(payload: &[DataValue], start: usize) -> Result<HeliPayloadArrays, String> {
+    let first_count = require_payload_i32(payload, start, "heli child index count")?;
 
-    let second_count = payload_i32(payload, cursor).unwrap_or(0).clamp(0, 64) as usize;
+    if !(0..=64).contains(&first_count) {
+        return Err("vehicle heli child index count is out of range".to_owned());
+    }
+
+    let mut cursor = start + 1;
+    let child_indices = collect_i32(payload, cursor, first_count as usize, "heli child index")?;
+    cursor += first_count as usize;
+
+    let second_count = require_payload_i32(payload, cursor, "heli explosion bone count")?;
+
+    if !(0..=64).contains(&second_count) {
+        return Err("vehicle heli explosion bone count is out of range".to_owned());
+    }
+
     cursor += 1;
 
-    let explosion_bones = collect_i32(payload, cursor, second_count);
+    let explosion_bones = collect_i32(
+        payload,
+        cursor,
+        second_count as usize,
+        "heli explosion bone",
+    )?;
+    cursor += second_count as usize;
 
-    HeliPayloadArrays {
+    if cursor != payload.len() {
+        return Err(format!(
+            "vehicle heli physics payload has {} unexpected trailing value(s)",
+            payload.len().saturating_sub(cursor)
+        ));
+    }
+
+    Ok(HeliPayloadArrays {
         child_indices,
         explosion_bones,
-    }
+    })
 }
 
 /// Reads an index array of authored integer values.
-fn collect_i32(payload: &[DataValue], start: usize, count: usize) -> Vec<i32> {
+fn collect_i32(
+    payload: &[DataValue],
+    start: usize,
+    count: usize,
+    field: &str,
+) -> Result<Vec<i32>, String> {
     let mut output = Vec::with_capacity(count);
 
     for index in 0..count {
-        if let Some(value) = payload_i32(payload, start + index) {
-            output.push(value);
-        }
+        output.push(require_payload_i32(payload, start + index, field)?);
     }
 
-    output
+    Ok(output)
 }
 
 /// Reads one integer payload field.
@@ -3558,6 +3629,29 @@ fn payload_text(payload: &[DataValue], index: usize) -> Option<String> {
         .get(index)
         .and_then(DataValue::as_text)
         .map(str::to_owned)
+}
+
+/// Requires one integer payload field.
+fn require_payload_i32(payload: &[DataValue], index: usize, field: &str) -> Result<i32, String> {
+    payload_i32(payload, index)
+        .ok_or_else(|| format!("vehicle physics payload {field} at {index} is missing or invalid"))
+}
+
+/// Requires one finite numeric payload field.
+fn require_payload_number(payload: &[DataValue], index: usize, field: &str) -> Result<f32, String> {
+    payload_number(payload, index)
+        .filter(|value| value.is_finite())
+        .ok_or_else(|| format!("vehicle physics payload {field} at {index} is missing or invalid"))
+}
+
+/// Requires one text payload field.
+fn require_payload_text(
+    payload: &[DataValue],
+    index: usize,
+    field: &str,
+) -> Result<String, String> {
+    payload_text(payload, index)
+        .ok_or_else(|| format!("vehicle physics payload {field} at {index} is missing or invalid"))
 }
 
 #[cfg(test)]
@@ -4807,14 +4901,14 @@ mod tests {
     #[test]
     fn decode_car_physics_reads_wheels_forces_and_effects() {
         let payload = car_physics_payload();
-        let header = decode_header(&payload);
+        let header = decode_header(&payload).expect("header");
 
         assert_eq!(header.force_sources.len(), 1);
         assert_eq!(header.force_sources[0].magnitude, 2.0);
         assert_eq!(header.force_sources[0].position.y, 2.0 * 4096.0);
         assert_eq!(header.force_sources[0].direction.y, 1.0);
 
-        let car = decode_car_physics(&payload, 3000.0, &header);
+        let car = decode_car_physics(&payload, 3000.0, &header).expect("car");
 
         assert_eq!(car.wheel_count, 1);
         assert_eq!(car.thrust_up, 0.95);
@@ -4853,8 +4947,8 @@ mod tests {
             int(0),
             int(0),
         ];
-        let header = decode_header(&payload);
-        let heli = decode_air_physics(&payload, 3000.0, VehicleKind::Heli, &header);
+        let header = decode_header(&payload).expect("header");
+        let heli = decode_air_physics(&payload, 3000.0, VehicleKind::Heli, &header).expect("heli");
 
         assert_eq!(heli.mass, 3000.0);
         assert_eq!(heli.details.aero.vertical_scale, 50.0);
@@ -4863,6 +4957,98 @@ mod tests {
         assert_eq!(heli.thrust_up, 0.027);
         assert_eq!(heli.thrust_down, 0.003);
         assert_eq!(heli.details.child_indices, vec![0]);
+    }
+
+    /// Builds one synthetic rotor physics definition around raw payload values.
+    fn rotor_definition(payload: Vec<DataValue>) -> PhysicsObjectDefinition {
+        PhysicsObjectDefinition {
+            task_type: DataValue::Symbol {
+                name: "TASKTYPE_ROTOR".to_owned(),
+            },
+            spec: igix_gameplay::definitions::PhysicsObjectSpec {
+                variant: 0,
+                primary_tuning: 1.0,
+                secondary_tuning: 1.0,
+                tertiary_tuning: 1.0,
+                quaternary_tuning: 1.0,
+                name: "Rotor".to_owned(),
+                description: "Rotor".to_owned(),
+                model: "711_01_1".to_owned(),
+                bones: Vec::new(),
+                penultimate_tuning: 0.0,
+                final_tuning: 0.0,
+                payload,
+            },
+        }
+    }
+
+    #[test]
+    fn decode_rotor_config_consumes_loaded_fields_and_fails_closed() {
+        let definition = rotor_definition(vec![
+            int(1),
+            int(0),
+            int(2),
+            float(10.0),
+            float(0.25),
+            text("rotor_model"),
+        ]);
+        let rotor = decode_rotor_config(&definition).expect("valid rotor");
+
+        assert!(rotor.main_force);
+        assert!(!rotor.tail_force);
+        assert_eq!(rotor.blade_count, 2);
+        assert!((rotor.tilt_limit - 10.0_f32.to_radians()).abs() < 1.0e-6);
+        assert_eq!(rotor.blade_speed, 0.25);
+        assert_eq!(rotor.placement_index, None);
+
+        let truncated = rotor_definition(vec![int(1), int(0)]);
+        let error = decode_rotor_config(&truncated).expect_err("truncated rotor payload");
+
+        assert!(error.contains("expected 6"), "{error}");
+
+        let mut invalid = definition.spec.payload;
+        invalid[3] = float(f32::NAN);
+
+        let error = decode_rotor_config(&rotor_definition(invalid)).expect_err("invalid tilt");
+
+        assert!(error.contains("rotor tilt limit"), "{error}");
+    }
+
+    #[test]
+    fn vehicle_type_payloads_fail_closed_on_malformed_fields() {
+        let payload = car_physics_payload();
+        let header = decode_header(&payload).expect("header");
+        let mut truncated = payload.clone();
+        truncated.truncate(24);
+
+        let error = decode_car_physics(&truncated, 3000.0, &header)
+            .expect_err("truncated car wheels must fail closed");
+
+        assert!(error.contains("car wheel"), "{error}");
+
+        let mut invalid_bones = payload.clone();
+        invalid_bones[32] = int(11);
+
+        let error = decode_car_physics(&invalid_bones, 3000.0, &header)
+            .expect_err("excess car explosion bones must fail closed");
+
+        assert!(error.contains("explosion bone count"), "{error}");
+
+        let error = decode_heli_arrays(&[int(1), int(0)], 0)
+            .expect_err("truncated heli arrays must fail closed");
+
+        assert!(error.contains("heli explosion bone count"), "{error}");
+
+        let mut extra = vec![float(1.0); 14];
+        extra[10] = int(0);
+        extra.push(float(1.0));
+
+        let header = decode_header(&extra).expect("plane header");
+
+        let error = decode_air_physics(&extra, 3000.0, VehicleKind::Plane, &header)
+            .expect_err("unexpected plane payload values must fail closed");
+
+        assert!(error.contains("plane physics payload"), "{error}");
     }
 
     #[test]

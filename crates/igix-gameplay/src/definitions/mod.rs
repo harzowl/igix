@@ -36,7 +36,7 @@ pub use material::{
 };
 pub use physics::{
     MissilePhysicsPayload, MissileSmokeMode, MissileType, PhysicsBone, PhysicsEffectPayload,
-    PhysicsObjectDefinition,
+    PhysicsObjectDefinition, PhysicsObjectSpec,
 };
 pub use player::{HumanPlayerGeneral, PlayerAmmoLimit, PlayerDefinition, PlayerWeaponCategory};
 pub use player_motion::{DirectionalMotion, DirectionalVelocity, PlayerLocomotion};
