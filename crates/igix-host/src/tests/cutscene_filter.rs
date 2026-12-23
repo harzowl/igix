@@ -1,6 +1,8 @@
 //! Cutscene filter data mapping and overlay label tests.
 
-use igix_gameplay::flow::{CutsceneCameraPose, CutsceneFilterColor, CutsceneFilterMode};
+use igix_gameplay::flow::{
+    CutsceneCameraEffects, CutsceneCameraPose, CutsceneFilterColor, CutsceneFilterMode,
+};
 use igix_gameplay::player::WorldVector;
 use igix_gameplay::random::PseudoRandomState;
 
@@ -25,10 +27,13 @@ fn pose(
         up: WorldVector::new(0.0, 1.0, 0.0),
         fov_scale: 1.0,
         viewport_height_factor: 0.7,
-        noise,
         filter_mode_number,
-        camera_shake: 0.0,
+        effects: CutsceneCameraEffects {
+            noise,
+            camera_shake: 0.0,
+        },
         playback_seconds: 0.0,
+        time_of_day: 0.0,
         camera_keyframe_index: 0,
         filter_mode,
         filter_color,

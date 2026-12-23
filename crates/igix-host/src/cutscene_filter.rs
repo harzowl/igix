@@ -128,7 +128,7 @@ impl CutsceneFilterUniform {
         screen.w = line_spacing;
 
         Self {
-            params: Vec4::new(mode, pose.noise as f32, extra_alpha, extra_count),
+            params: Vec4::new(mode, pose.effects.noise as f32, extra_alpha, extra_count),
             color: Vec4::new(
                 pose.filter_color.red as f32,
                 pose.filter_color.green as f32,
@@ -267,7 +267,7 @@ pub(crate) fn band_label_visible(pose: Option<CutsceneCameraPose>) -> bool {
         matches!(
             pose.filter_mode,
             CutsceneFilterMode::Band | CutsceneFilterMode::BandUpdate
-        ) && pose.noise > 0.0
+        ) && pose.effects.noise > 0.0
     })
 }
 
@@ -344,7 +344,7 @@ fn update_cutscene_animation(
     let Some(mut image) = images.get_mut(&asset.line_data) else {
         return;
     };
-    let state = animation.build_line_frame(pose.noise as f32, width, height, &mut image);
+    let state = animation.build_line_frame(pose.effects.noise as f32, width, height, &mut image);
 
     animation.set_line_state(state);
 }

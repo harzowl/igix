@@ -192,7 +192,7 @@ impl ViewerGameplay {
 
 /// Applies deterministic authored camera shake to one cutscene transform.
 fn apply_cutscene_shake(transform: &mut Transform, pose: &CutsceneCameraPose, tick: u64) {
-    let shake = pose.camera_shake;
+    let shake = pose.effects.camera_shake;
 
     if shake <= 0.0 {
         return;

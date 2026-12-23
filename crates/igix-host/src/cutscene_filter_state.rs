@@ -194,7 +194,7 @@ impl CutsceneFilterAnimation {
             self.reset();
             self.task.entry = Some(pose.camera_keyframe_index);
             self.task.active_mode = Some(pose.filter_mode);
-            self.band.noise_max = (pose.noise as f32).clamp(0.0, 1.0);
+            self.band.noise_max = (pose.effects.noise as f32).clamp(0.0, 1.0);
             self.band.rng =
                 0xa341_316c ^ (pose.camera_keyframe_index as u32).wrapping_mul(2654435761);
         }
