@@ -583,7 +583,7 @@ fn actor_collision_bounds_map_loaded_world_spheres_by_raw_task() {
         model_instance_index: 0,
         local_radius: 4.2,
         lightmap: None,
-        baked_vertex_colours: None,
+        shading: igix_world::PlacementShading::default(),
         attachment_path: Vec::new(),
         transform: SceneTransform::from_translation(RenderPosition::new(4.0, 5.0, -2.0)),
         source_position: RawPosition {

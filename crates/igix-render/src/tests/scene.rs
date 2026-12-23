@@ -241,13 +241,41 @@ fn assert_mip_colour(data: &[u8], offset: usize, x: usize, y: usize, expected: [
 }
 
 #[test]
+fn object_lighting_effect_splits_and_preserves_model_batches() {
+    let mut world = fixture::synthetic_scene();
+    let effect = igix_world::PlacementLightingEffect {
+        ambient: SceneColor::new(0.25, 0.5, 0.75),
+        angular: SceneColor::new(0.8, 0.6, 0.4),
+    };
+
+    world.geometry.placements[0].shading.lighting_effect = effect;
+
+    let scene = RenderSceneData::from_world(&world);
+    let authored = scene
+        .plan
+        .model_batches
+        .iter()
+        .find(|batch| batch.object_lighting == effect)
+        .expect("authored effect batch");
+    let default = scene
+        .plan
+        .model_batches
+        .iter()
+        .find(|batch| batch.object_lighting == igix_world::PlacementLightingEffect::default())
+        .expect("default effect batch");
+
+    assert_eq!(scene.plan.model_batches.len(), 2);
+    assert_ne!(authored.mesh_index, default.mesh_index);
+}
+
+#[test]
 fn lit_model_batches_ignore_baked_terrain_fallback_colours() {
     let mut world = fixture::synthetic_scene();
     let baseline = RenderSceneData::from_world(&world);
     let baked = vec![Rgba8::opaque(64, 96, 128); 6];
 
-    world.geometry.placements[0].baked_vertex_colours = Some(baked.clone());
-    world.geometry.placements[1].baked_vertex_colours = Some(baked);
+    world.geometry.placements[0].shading.baked_vertex_colours = Some(baked.clone());
+    world.geometry.placements[1].shading.baked_vertex_colours = Some(baked);
 
     let scene = RenderSceneData::from_world(&world);
     let batch = &scene.plan.model_batches[0];
