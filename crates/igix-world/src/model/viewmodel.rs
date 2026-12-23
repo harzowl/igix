@@ -4,8 +4,9 @@ use std::collections::{HashMap, HashSet};
 
 use igix_assets::ResourceStore;
 use igix_gameplay::definitions::{GameplayDefinitions, WeaponDefinition};
-use igix_mission::CharacterRig;
+use igix_mission::{CharacterRig, MagicObjectDefinition};
 
+use super::attachments::AttachmentRegistry;
 use super::load::ModelTables;
 use super::{ModelMesh, MtpCatalog};
 use crate::error::WorldError;
@@ -32,10 +33,24 @@ pub(crate) fn load_view_model(
     catalog: &MtpCatalog,
     world_textures: &mut Vec<SceneTexture>,
     definitions: Option<&GameplayDefinitions>,
+    magic_objects: &[MagicObjectDefinition],
 ) -> Result<crate::ViewModelScene, WorldError> {
     let Some(definitions) = definitions else {
         return Ok(crate::ViewModelScene::default());
     };
+    let variants = load_cycle_variants(definitions, store, catalog, world_textures, magic_objects)?;
+
+    Ok(crate::ViewModelScene { variants })
+}
+
+/// Loads one deduplicated first-person variant per cycle weapon.
+fn load_cycle_variants(
+    definitions: &GameplayDefinitions,
+    store: &ResourceStore,
+    catalog: &MtpCatalog,
+    world_textures: &mut Vec<SceneTexture>,
+    magic_objects: &[MagicObjectDefinition],
+) -> Result<Vec<ViewModelVariant>, WorldError> {
     let mut textures_by_name = world_texture_indices(world_textures);
     let mut seen = HashSet::new();
     let mut variants = Vec::new();
@@ -53,21 +68,20 @@ pub(crate) fn load_view_model(
             continue;
         };
 
-        let Some(variant) = build_view_model_variant(
+        if let Some(variant) = build_view_model_variant(
             *weapon_id,
             weapon,
             store,
             catalog,
             world_textures,
             &mut textures_by_name,
-        ) else {
-            continue;
-        };
-
-        variants.push(variant);
+            magic_objects,
+        )? {
+            variants.push(variant);
+        }
     }
 
-    Ok(crate::ViewModelScene { variants })
+    Ok(variants)
 }
 
 /// Builds one deduplicated first-person variant for a cycle weapon definition.
@@ -78,8 +92,11 @@ fn build_view_model_variant(
     catalog: &MtpCatalog,
     world_textures: &mut Vec<SceneTexture>,
     textures_by_name: &mut HashMap<String, usize>,
-) -> Option<ViewModelVariant> {
-    let mut meshes = view_model_meshes(store, catalog, weapon)?;
+    magic_objects: &[MagicObjectDefinition],
+) -> Result<Option<ViewModelVariant>, WorldError> {
+    let Some(mut meshes) = view_model_meshes(store, catalog, weapon, magic_objects)? else {
+        return Ok(None);
+    };
 
     remap_view_model_textures(
         &mut meshes.hand,
@@ -89,7 +106,7 @@ fn build_view_model_variant(
         textures_by_name,
     );
 
-    Some(meshes.into_variant(weapon_id))
+    Ok(Some(meshes.into_variant(weapon_id)))
 }
 
 /// Maps existing world texture names to their indices for deduplication.
@@ -118,6 +135,21 @@ struct ViewModelMeshes {
 
     /// Retained runtime animation source for this weapon variant.
     animation: Option<ViewModelAnimationSource>,
+}
+
+/// Resolved HumanView hand, weapon source and attachment bone before posing.
+struct ViewModelSourceMeshes {
+    /// Index of the HumanView hand mesh and skin.
+    hand_index: usize,
+
+    /// Posed arm and hand mesh.
+    hand: ModelMesh,
+
+    /// Rigid weapon mesh with merged attachments before bone attachment.
+    weapon_base: ModelMesh,
+
+    /// HumanView weapon attachment bone transform at the stand clip start.
+    bone: super::BonePoseTransform,
 }
 
 /// Runtime animation inputs retained before converting to the public variant.
@@ -158,7 +190,8 @@ fn view_model_meshes(
     store: &ResourceStore,
     catalog: &MtpCatalog,
     weapon: &WeaponDefinition,
-) -> Option<ViewModelMeshes> {
+    magic_objects: &[MagicObjectDefinition],
+) -> Result<Option<ViewModelMeshes>, WorldError> {
     let weapon_name = weapon.presentation.gun_model.as_str();
     let clip_id = weapon.animations.core.stand;
 
@@ -167,35 +200,75 @@ fn view_model_meshes(
         || !catalog.has_model_mapping(HUMAN_VIEW_MODEL)
         || !catalog.has_model_mapping(weapon_name)
     {
-        return None;
+        return Ok(None);
     }
 
     let mut tables = human_view_tables(clip_id);
-    let hand_index = tables
+    let Some(mut sources) =
+        resolve_view_model_sources(&mut tables, weapon_name, clip_id, catalog, store)?
+    else {
+        return Ok(None);
+    };
+    let registry = AttachmentRegistry::new(magic_objects);
+
+    sources
+        .weapon_base
+        .merge_attachments(&registry, &mut |child_name| {
+            tables.load_attachment_child_mesh(child_name, catalog, store)
+        })?;
+
+    let mut weapon_mesh = sources.weapon_base.clone();
+    let animation = view_model_animation(&tables, sources.hand_index, sources.weapon_base, clip_id);
+
+    weapon_mesh.attach_to_bone(sources.bone);
+
+    Ok(Some(ViewModelMeshes {
+        hand: sources.hand,
+        weapon: weapon_mesh,
+        textures: tables.load.textures,
+        animation,
+    }))
+}
+
+/// Resolves HumanView hand, weapon mesh and weapon bone sources in fresh tables.
+fn resolve_view_model_sources(
+    tables: &mut ModelTables,
+    weapon_name: &str,
+    clip_id: i32,
+    catalog: &MtpCatalog,
+    store: &ResourceStore,
+) -> Result<Option<ViewModelSourceMeshes>, WorldError> {
+    let Some(hand_index) = tables
         .resolve_model_index(HUMAN_VIEW_MODEL, catalog, store)
-        .ok()?;
-    let weapon_index = tables
-        .resolve_model_index(weapon_name, catalog, store)
-        .ok()?;
-    let bone = tables
+        .ok()
+    else {
+        return Ok(None);
+    };
+    let Some(weapon_index) = tables.resolve_model_index(weapon_name, catalog, store).ok() else {
+        return Ok(None);
+    };
+    let Some(bone) = tables
         .animation_sets
         .get(&HUMAN_VIEW_SKELETON_ID)
         .and_then(|set| {
             set.pose_bone_transform_with_root_motion(clip_id, 0.0, HUMAN_VIEW_WEAPON_BONE)
-        })?;
-    let hand = tables.load.models.get(hand_index)?.clone();
-    let weapon_base = tables.load.models.get(weapon_index)?.clone();
-    let mut weapon_mesh = weapon_base.clone();
-    let animation = view_model_animation(&tables, hand_index, weapon_base, clip_id);
+        })
+    else {
+        return Ok(None);
+    };
+    let Some(hand) = tables.load.models.get(hand_index).cloned() else {
+        return Ok(None);
+    };
+    let Some(weapon_base) = tables.load.models.get(weapon_index).cloned() else {
+        return Ok(None);
+    };
 
-    weapon_mesh.attach_to_bone(bone);
-
-    Some(ViewModelMeshes {
+    Ok(Some(ViewModelSourceMeshes {
+        hand_index,
         hand,
-        weapon: weapon_mesh,
-        textures: tables.load.textures,
-        animation,
-    })
+        weapon_base,
+        bone,
+    }))
 }
 
 /// Retains HumanView skin, animation set and rigid weapon source for sampling.

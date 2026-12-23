@@ -3,8 +3,9 @@
 use std::collections::HashMap;
 
 use igix_assets::ResourceStore;
-use igix_mission::{GunRecord, MissionData, TaskTree};
+use igix_mission::{GunRecord, MagicObjectDefinition, MissionData, TaskTree};
 
+use super::attachments::AttachmentRegistry;
 use super::{ModelPlacement, ModelTables, MtpCatalog, PlacementKind, resolve_optional_model};
 use crate::error::WorldError;
 
@@ -56,6 +57,7 @@ pub(crate) fn add_enemy_weapon_placements(
     catalog: &MtpCatalog,
     store: &ResourceStore,
     definitions: Option<&igix_gameplay::definitions::GameplayDefinitions>,
+    magic_objects: &[MagicObjectDefinition],
 ) -> Result<(), WorldError> {
     let Some(definitions) = definitions else {
         return Ok(());
@@ -74,7 +76,16 @@ pub(crate) fn add_enemy_weapon_placements(
         .collect();
 
     for record in &mission.model_state.static_models {
-        add_enemy_weapon_for_record(tables, record, &tree, &guns, definitions, catalog, store)?;
+        add_enemy_weapon_for_record(
+            tables,
+            record,
+            &tree,
+            &guns,
+            definitions,
+            catalog,
+            store,
+            magic_objects,
+        )?;
     }
 
     Ok(())
@@ -89,6 +100,7 @@ fn add_enemy_weapon_for_record(
     definitions: &igix_gameplay::definitions::GameplayDefinitions,
     catalog: &MtpCatalog,
     store: &ResourceStore,
+    magic_objects: &[MagicObjectDefinition],
 ) -> Result<(), WorldError> {
     let Some(rig) = record.rig else {
         return Ok(());
@@ -119,6 +131,7 @@ fn add_enemy_weapon_for_record(
         weapon.animations.core.stand,
         catalog,
         store,
+        magic_objects,
     )
 }
 
@@ -131,16 +144,54 @@ fn append_weapon_placement(
     stand_animation: i32,
     catalog: &MtpCatalog,
     store: &ResourceStore,
+    magic_objects: &[MagicObjectDefinition],
 ) -> Result<(), WorldError> {
     if model_name.is_empty() || !catalog.has_model_mapping(model_name) {
         return Ok(());
     }
 
-    let Some(parent) = parent_placement(&tables.load.placements, raw_task_index).cloned() else {
+    let Some(pose) = weapon_parent_pose(tables, raw_task_index, rig, stand_animation)? else {
         return Ok(());
     };
-    let Some(set) = tables.animation_sets.get(&rig.skeleton_id) else {
+    let Some(mesh_index) =
+        enemy_weapon_mesh_index(tables, model_name, catalog, store, magic_objects)?
+    else {
         return Ok(());
+    };
+    let placement = build_enemy_weapon_placement(
+        &pose.parent,
+        &tables.load.models[mesh_index],
+        mesh_index,
+        model_name,
+        pose.bone,
+    );
+
+    tables.load.placements.push(placement);
+
+    Ok(())
+}
+
+/// Resolved parent placement and posed attachment bone for one carried weapon.
+struct CarriedWeaponPose {
+    /// Character placement owning the carried weapon.
+    parent: ModelPlacement,
+
+    /// Posed weapon attachment bone transform.
+    bone: super::BonePoseTransform,
+}
+
+/// Resolves one carried weapon's parent placement and posed attachment bone.
+fn weapon_parent_pose(
+    tables: &ModelTables,
+    raw_task_index: usize,
+    rig: igix_mission::CharacterRig,
+    stand_animation: i32,
+) -> Result<Option<CarriedWeaponPose>, WorldError> {
+    let Some(parent) = parent_placement(&tables.load.placements, raw_task_index).cloned() else {
+        return Ok(None);
+    };
+    let Some(set) = tables.animation_sets.get(&rig.skeleton_id) else {
+        return Ok(None);
     };
     let Some(skin) = tables
         .load
@@ -148,26 +199,47 @@ fn append_weapon_placement(
         .get(parent.mesh_index)
         .and_then(Option::as_ref)
     else {
-        return Ok(());
+        return Ok(None);
     };
     let clip_id = resolved_weapon_clip(set, stand_animation, rig.stand_animation);
     let Some(bone) = weapon_pose_bone(set, skin, clip_id) else {
-        return Ok(());
+        return Ok(None);
     };
-    let Some(mesh_index) = resolve_optional_model(tables, model_name, catalog, store)? else {
-        return Ok(());
+
+    Ok(Some(CarriedWeaponPose { parent, bone }))
+}
+
+/// Resolves one enemy weapon mesh, merging attachments into a private mesh clone.
+fn enemy_weapon_mesh_index(
+    tables: &mut ModelTables,
+    model_name: &str,
+    catalog: &MtpCatalog,
+    store: &ResourceStore,
+    magic_objects: &[MagicObjectDefinition],
+) -> Result<Option<usize>, WorldError> {
+    let Some(base_index) = resolve_optional_model(tables, model_name, catalog, store)? else {
+        return Ok(None);
     };
-    let placement = build_enemy_weapon_placement(
-        &parent,
-        &tables.load.models[mesh_index],
-        mesh_index,
-        model_name,
-        bone,
-    );
+    let base_sections = tables.load.models[base_index].sections.len();
+    let mut merged = tables.load.models[base_index].clone();
+    let registry = AttachmentRegistry::new(magic_objects);
 
-    tables.load.placements.push(placement);
+    let appended = merged.merge_attachments(&registry, &mut |child_name| {
+        tables.load_attachment_child_mesh(child_name, catalog, store)
+    })?;
 
-    Ok(())
+    if !appended {
+        return Ok(Some(base_index));
+    }
+
+    let index = tables.load.models.len();
+
+    tables.load.section_count += merged.sections.len().saturating_sub(base_sections);
+    merged.collision_parts.clear();
+    tables.load.models.push(merged);
+    tables.load.skins.push(None);
+
+    Ok(Some(index))
 }
 
 /// Selects the authored stand clip or falls back to the skeleton's idle clip.

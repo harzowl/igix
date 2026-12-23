@@ -50,6 +50,30 @@ impl WorldScene {
         SceneTransform::from_translation(self.geometry.spawn.render_position)
     }
 
+    /// Collects loaded model magic vertices keyed by model stem.
+    ///
+    /// Geometry models provide base model `MVTX` points when present. First-person
+    /// view-model variants supply the unattached base weapon magic vertices for
+    /// weapon models that are only loaded by the HumanView cycle.
+    #[must_use]
+    pub fn model_magic_vertices(&self) -> std::collections::BTreeMap<String, Vec<RenderPosition>> {
+        let mut vertices = std::collections::BTreeMap::new();
+
+        for model in &self.geometry.models {
+            vertices.insert(model.model_name.clone(), model.magic_vertices.clone());
+        }
+
+        for variant in &self.presentation.view_model.variants {
+            if !vertices.contains_key(&variant.weapon.model_name)
+                && let Some(points) = variant.weapon_base_magic_vertices()
+            {
+                vertices.insert(variant.weapon.model_name.clone(), points.to_vec());
+            }
+        }
+
+        vertices
+    }
+
     /// Resolves loaded character-model collision spheres for gameplay actors.
     ///
     /// Each sphere is derived from the loaded soldier model's local bounds,
@@ -324,7 +348,7 @@ fn load_world_models(
     let mut models =
         crate::model::ModelLoad::load(mission, store, catalog, origin_engine, magic, definitions)?;
     let view_model =
-        crate::model::load_view_model(store, catalog, &mut models.textures, definitions)?;
+        crate::model::load_view_model(store, catalog, &mut models.textures, definitions, magic)?;
     let lightmaps = load_placement_lightmaps(mission, store, catalog, magic, &mut models)?;
 
     Ok(WorldModelBundle {
