@@ -1,7 +1,9 @@
 //! Host effect policy, material, geometry, ordering and weather rendering tests.
 
 use bevy::mesh::VertexAttributeValues;
-use bevy::prelude::{Handle, Quat, Transform, Vec2, Vec3};
+use bevy::prelude::{
+    Handle, OrthographicProjection, PerspectiveProjection, Projection, Quat, Transform, Vec2, Vec3,
+};
 use igix_gameplay::ColorRgb;
 use igix_gameplay::flow::WeatherState;
 use igix_gameplay::player::WorldVector;
@@ -368,6 +370,36 @@ fn weather_camera_world_point_uses_camera_basis_and_metre_offsets() {
     assert_eq!(built.snapshot.forward, Vec3::NEG_Z);
     assert_eq!(built.snapshot.right, Vec3::X);
     assert_eq!(built.snapshot.up, Vec3::Y);
+}
+
+#[test]
+fn weather_camera_requires_a_finite_perspective_projection() {
+    let transform = Transform::IDENTITY;
+
+    assert!(
+        WeatherCamera::from_view(&transform, None).is_none(),
+        "missing projection must fail closed"
+    );
+    assert!(
+        WeatherCamera::from_view(
+            &transform,
+            Some(&Projection::Orthographic(
+                OrthographicProjection::default_3d()
+            ))
+        )
+        .is_none(),
+        "orthographic projection must fail closed"
+    );
+
+    let perspective = Projection::Perspective(PerspectiveProjection {
+        fov: 1.2,
+        aspect_ratio: 1.5,
+        ..Default::default()
+    });
+    let built = WeatherCamera::from_view(&transform, Some(&perspective)).expect("perspective");
+
+    assert!(approx(built.snapshot.aspect, 1.5));
+    assert!(approx(built.snapshot.tan_half_fov_y, (1.2_f32 * 0.5).tan()));
 }
 
 #[test]

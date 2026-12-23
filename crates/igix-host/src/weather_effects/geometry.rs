@@ -37,12 +37,6 @@ const ENGINE_SNOW_QUAD_HALF_SIZE: f32 = 81.92 / RAW_UNITS_PER_METRE;
 /// Engine fallback hashed seed salt per weather particle channel.
 const WEATHER_HASH_SEED: u64 = 0x9e37_79b9_7f4a_7c15;
 
-/// Fallback viewport aspect ratio when no perspective projection is supplied.
-const ENGINE_WEATHER_FALLBACK_ASPECT: f32 = 16.0 / 9.0;
-
-/// Fallback half vertical field tangent when no perspective projection is supplied.
-const ENGINE_WEATHER_FALLBACK_TAN_HALF_FOV: f32 = 0.75;
-
 mod camera;
 
 pub(crate) use camera::WeatherCamera;

@@ -97,7 +97,9 @@ pub(crate) fn update_weather_effects(
 
     let camera_transform = active_effect_camera(Some(&gameplay), &cameras);
     let projection = projections.iter().next();
-    let camera = WeatherCamera::from_view(&camera_transform, projection);
+    let Some(camera) = WeatherCamera::from_view(&camera_transform, projection) else {
+        return;
+    };
     let time_seconds = time.elapsed_secs_f64();
     let snow_image = art.as_deref().and_then(|art| art.snow.clone());
     let fallback_image = art

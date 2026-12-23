@@ -11,16 +11,19 @@ pub(crate) struct WeatherCamera {
 }
 
 impl WeatherCamera {
-    /// Builds one weather camera basis from a Bevy transform and optional projection.
+    /// Builds one weather camera basis from a Bevy transform and perspective projection.
+    ///
+    /// Weather projection fails closed when the active camera has no perspective
+    /// projection instead of substituting a synthetic field of view.
     #[must_use]
-    pub(crate) fn from_view(transform: &Transform, projection: Option<&Projection>) -> Self {
+    pub(crate) fn from_view(
+        transform: &Transform,
+        projection: Option<&Projection>,
+    ) -> Option<Self> {
         let rotation = transform.rotation;
-        let shape = projection_shape(projection).unwrap_or(ProjectionShape {
-            aspect: super::ENGINE_WEATHER_FALLBACK_ASPECT,
-            tan_half_fov_y: super::ENGINE_WEATHER_FALLBACK_TAN_HALF_FOV,
-        });
+        let shape = projection_shape(projection?)?;
 
-        Self {
+        Some(Self {
             snapshot: igix_render::CameraSnapshot {
                 position: transform.translation,
                 forward: rotation * Vec3::NEG_Z,
@@ -29,14 +32,20 @@ impl WeatherCamera {
                 aspect: shape.aspect,
                 tan_half_fov_y: shape.tan_half_fov_y,
             },
-        }
+        })
     }
 
-    /// Builds one weather camera basis using the fallback viewport projection.
+    /// Builds one weather camera basis with an explicit test perspective projection.
     #[cfg(test)]
     #[must_use]
     pub(crate) fn from_transform(transform: &Transform) -> Self {
-        Self::from_view(transform, None)
+        let projection = Projection::Perspective(bevy::camera::PerspectiveProjection {
+            fov: std::f32::consts::FRAC_PI_2,
+            aspect_ratio: 1.0,
+            ..Default::default()
+        });
+
+        Self::from_view(transform, Some(&projection)).expect("test perspective projection")
     }
 
     /// Reports whether one axis-aligned box intersects the vertical perspective frustum.
@@ -104,14 +113,22 @@ struct ProjectionShape {
     tan_half_fov_y: f32,
 }
 
-/// Resolves viewport aspect and half vertical field tangent from one projection.
-fn projection_shape(projection: Option<&Projection>) -> Option<ProjectionShape> {
-    let Some(Projection::Perspective(perspective)) = projection else {
+/// Resolves viewport aspect and half vertical field tangent from one perspective projection.
+fn projection_shape(projection: &Projection) -> Option<ProjectionShape> {
+    let Projection::Perspective(perspective) = projection else {
         return None;
     };
 
+    if !perspective.aspect_ratio.is_finite() || !perspective.fov.is_finite() {
+        return None;
+    }
+
     let aspect = perspective.aspect_ratio.max(0.01);
-    let tan_half_fov_y = (perspective.fov * 0.5).tan().max(0.01);
+    let tan_half_fov_y = (perspective.fov * 0.5).tan();
+
+    if !tan_half_fov_y.is_finite() || tan_half_fov_y <= 0.01 {
+        return None;
+    }
 
     Some(ProjectionShape {
         aspect,
