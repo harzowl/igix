@@ -148,6 +148,15 @@ impl AiScriptRuntime {
         self.bank.common_count()
     }
 
+    /// Advances one agent's 30 Hz animation interval and reports whether an event is due.
+    pub fn advance_animation_interval(&mut self, agent_index: usize) -> bool {
+        let Some(instance) = self.instances.get_mut(agent_index).and_then(Option::as_mut) else {
+            return false;
+        };
+
+        instance.runtime.state_mut().advance_animation_interval()
+    }
+
     /// Returns the current settings snapshot for one agent slot when bound.
     #[must_use]
     pub fn settings(&self, agent_index: usize) -> Option<AiScriptSettings> {

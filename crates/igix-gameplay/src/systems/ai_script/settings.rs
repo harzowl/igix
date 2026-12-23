@@ -88,6 +88,15 @@ pub struct AiScriptSettingsCore {
     /// Stored weighted animation clip ids in entry order.
     pub animation_clip_ids: Vec<i32>,
 
+    /// Minimum animation event interval in 30 Hz ticks.
+    pub animation_interval_min_ticks: i32,
+
+    /// Maximum animation event interval in 30 Hz ticks.
+    pub animation_interval_max_ticks: i32,
+
+    /// Remaining ticks before the next AIEVENT_ANIMATION dispatch.
+    pub animation_interval_remaining_ticks: i32,
+
     /// Whether the last event sent an alert response.
     pub response_sent: bool,
 }
@@ -140,10 +149,14 @@ impl AiScriptSettings {
                 priority_events,
                 animation_clip_ids: host
                     .core
-                    .animation_entries
+                    .animation
+                    .entries
                     .iter()
                     .map(|entry| entry.clip_id)
                     .collect(),
+                animation_interval_min_ticks: host.core.animation.interval_min_ticks,
+                animation_interval_max_ticks: host.core.animation.interval_max_ticks,
+                animation_interval_remaining_ticks: host.core.animation.interval_remaining_ticks,
                 response_sent: host.response_state.response_sent,
             },
             view: AiScriptSettingsView {

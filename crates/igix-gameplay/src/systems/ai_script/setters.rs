@@ -2,6 +2,8 @@
 
 use igix_qvm::{BootstrapError, Value, VmArguments};
 
+use crate::error::{GameplayError, GameplayErrorKind};
+
 use super::args::{AiRuntimeArgs, float_value, int_value};
 use super::host::{AiRuntime, AnimationEntry, RAW_UNITS_PER_METRE};
 
@@ -264,13 +266,38 @@ impl AiFunctionSetters for AiRuntime {
         Ok(float_value(self.state().event_distance_raw()))
     }
 
-    /// Evaluates dormant animation interval arguments and returns the callback count.
+    /// Stores the animation event interval and draws its initial deterministic delay.
     fn set_animation_interval(
         &mut self,
         arguments: &mut VmArguments<'_>,
     ) -> Result<Value, BootstrapError> {
-        let _minimum = self.arg_float(arguments, 0)?;
-        let _maximum = self.arg_float(arguments, 1)?;
+        let minimum_seconds = self.arg_float(arguments, 0)?;
+        let maximum_seconds = self.arg_float(arguments, 1)?;
+
+        if !minimum_seconds.is_finite()
+            || !maximum_seconds.is_finite()
+            || minimum_seconds < 0.0
+            || maximum_seconds < 0.0
+        {
+            self.state_mut().record_failure(GameplayError::without_offset(
+                GameplayErrorKind::InvalidValue,
+                "common/ai",
+                format!(
+                    "AIFunction_SetAnimationInterval expects finite non-negative seconds, found {minimum_seconds}, {maximum_seconds}"
+                ),
+            ));
+
+            return Ok(int_value(2));
+        }
+
+        let minimum_ticks = (f64::from(minimum_seconds) * 30.0).round() as i32;
+        let maximum_ticks = (f64::from(maximum_seconds) * 30.0).round() as i32;
+        let offset = self.state_mut().random.bounded(maximum_ticks.max(0) as u32) as i32;
+        let state = self.state_mut();
+
+        state.core.animation.interval_min_ticks = minimum_ticks;
+        state.core.animation.interval_max_ticks = maximum_ticks;
+        state.core.animation.interval_remaining_ticks = minimum_ticks + offset;
 
         Ok(int_value(2))
     }
@@ -283,10 +310,11 @@ impl AiFunctionSetters for AiRuntime {
         let clip_id = self.arg_int(arguments, 0)?;
         let duration = f64::from(self.arg_float(arguments, 1)?);
 
-        if self.state().core.animation_entries.len() < MAX_ANIMATION_ENTRIES {
+        if self.state().core.animation.entries.len() < MAX_ANIMATION_ENTRIES {
             self.state_mut()
                 .core
-                .animation_entries
+                .animation
+                .entries
                 .push(AnimationEntry { clip_id, duration });
         }
 
@@ -295,7 +323,7 @@ impl AiFunctionSetters for AiRuntime {
 
     /// Selects one animation clip id by uniform or weighted deterministic roll.
     fn get_animation_to_play(&mut self) -> Result<Value, BootstrapError> {
-        let count = self.state().core.animation_entries.len();
+        let count = self.state().core.animation.entries.len();
 
         if count == 0 {
             return Ok(int_value(-1));
@@ -304,7 +332,8 @@ impl AiFunctionSetters for AiRuntime {
         let total = self
             .state()
             .core
-            .animation_entries
+            .animation
+            .entries
             .iter()
             .map(|entry| entry.duration)
             .sum::<f64>();
@@ -313,7 +342,7 @@ impl AiFunctionSetters for AiRuntime {
             let index = self.state_mut().random.bounded(count as u32) as usize;
 
             return Ok(int_value(
-                self.state().core.animation_entries[index].clip_id,
+                self.state().core.animation.entries[index].clip_id,
             ));
         }
 
@@ -322,7 +351,8 @@ impl AiFunctionSetters for AiRuntime {
         let clip_ids: Vec<(i32, f64)> = self
             .state()
             .core
-            .animation_entries
+            .animation
+            .entries
             .iter()
             .map(|entry| (entry.clip_id, entry.duration))
             .collect();
@@ -338,7 +368,8 @@ impl AiFunctionSetters for AiRuntime {
         Ok(int_value(
             self.state()
                 .core
-                .animation_entries
+                .animation
+                .entries
                 .last()
                 .map_or(-1, |entry| entry.clip_id),
         ))

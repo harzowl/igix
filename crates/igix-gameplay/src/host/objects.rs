@@ -223,6 +223,20 @@ impl GameplaySession {
             for index in idle_agents {
                 self.dispatch_ai_event(index, AiScriptEventType::Idle, player_eye)?;
             }
+
+            let animation_agents: Vec<usize> = (0..self.state.dynamic_state.ai.len())
+                .filter(|&index| {
+                    self.state.dynamic_state.ai[index].state != AiAgentState::Dead
+                        && self
+                            .session_ai_scripts
+                            .ai_scripts
+                            .advance_animation_interval(index)
+                })
+                .collect();
+
+            for index in animation_agents {
+                self.dispatch_ai_event(index, AiScriptEventType::Animation, player_eye)?;
+            }
         }
 
         let player_team = self

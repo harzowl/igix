@@ -67,6 +67,33 @@ pub(super) struct AnimationEntry {
     pub(super) duration: f64,
 }
 
+/// Per-agent animation entries and AIEVENT_ANIMATION interval timer.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct AiAnimationState {
+    /// Weighted animation selection entries in declaration order.
+    pub(super) entries: Vec<AnimationEntry>,
+
+    /// Minimum animation event interval in 30 Hz ticks.
+    pub(super) interval_min_ticks: i32,
+
+    /// Maximum animation event interval in 30 Hz ticks.
+    pub(super) interval_max_ticks: i32,
+
+    /// Remaining ticks before the next AIEVENT_ANIMATION dispatch.
+    pub(super) interval_remaining_ticks: i32,
+}
+
+impl Default for AiAnimationState {
+    fn default() -> Self {
+        Self {
+            entries: Vec::new(),
+            interval_min_ticks: 0,
+            interval_max_ticks: 0,
+            interval_remaining_ticks: 0,
+        }
+    }
+}
+
 /// AI script host active script id and integer and real slot values.
 #[derive(Debug)]
 pub(super) struct AiScriptHostScript {
@@ -145,8 +172,8 @@ pub(super) struct AiScriptHostCore {
     /// Event ids registered as priority events.
     pub(super) event_priorities: HashSet<i32>,
 
-    /// Weighted animation selection entries for AIEVENT_ANIMATION.
-    pub(super) animation_entries: Vec<AnimationEntry>,
+    /// Weighted animation entries and AIEVENT_ANIMATION interval state.
+    pub(super) animation: AiAnimationState,
 }
 
 /// AI script host pending response flag.
@@ -206,7 +233,7 @@ impl AiScriptHost {
                 invulnerability: 0,
                 instant_death: false,
                 event_priorities: HashSet::new(),
-                animation_entries: Vec::new(),
+                animation: AiAnimationState::default(),
             },
             script: AiScriptHostScript {
                 script_id,
@@ -271,6 +298,29 @@ impl AiScriptHost {
     /// Returns the current event distance in raw world units.
     pub(super) fn event_distance_raw(&self) -> f64 {
         self.event_position.minus(self.agent_position).length() * f64::from(RAW_UNITS_PER_METRE)
+    }
+
+    /// Advances one 30 Hz animation interval tick and reports whether an event is due.
+    pub(super) fn advance_animation_interval(&mut self) -> bool {
+        let remaining = self.core.animation.interval_remaining_ticks;
+
+        if remaining < 0 || self.core.animation.entries.is_empty() {
+            return false;
+        }
+
+        if remaining > 0 {
+            self.core.animation.interval_remaining_ticks = remaining - 1;
+
+            return false;
+        }
+
+        let max_ticks = self.core.animation.interval_max_ticks.max(0) as u32;
+        let offset = self.random.bounded(max_ticks) as i32;
+
+        self.core.animation.interval_remaining_ticks =
+            self.core.animation.interval_min_ticks.max(0) + offset;
+
+        true
     }
 
     /// Updates the alarm-control status observed by script query callbacks.
