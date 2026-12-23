@@ -79,6 +79,7 @@ fn collision_chunks_decode_vertices_triangles_and_materials() {
 
     let part = &model.collision_parts()[0];
 
+    assert_eq!(part.layer, crate::MefCollisionLayer::DefaultWorld);
     assert_eq!(part.vertices.len(), 3);
     assert_eq!(part.vertices[1].x, 4096.0);
     assert_eq!(part.triangles.len(), 1);
@@ -115,4 +116,98 @@ fn malformed_collision_chunks_fail_closed() {
     ]);
 
     expect_kind(&bad_material, MefErrorKind::InvalidCollision);
+}
+
+/// Builds one two-level `CMSH` header payload with the supplied counts.
+fn collision_levels_payload(
+    default_faces: u32,
+    default_vertices: u32,
+    player_faces: u32,
+    player_vertices: u32,
+) -> Vec<u8> {
+    let mut bytes = vec![0_u8; 64];
+
+    bytes[0..4].copy_from_slice(&default_faces.to_le_bytes());
+    bytes[4..8].copy_from_slice(&default_vertices.to_le_bytes());
+    bytes[32..36].copy_from_slice(&player_faces.to_le_bytes());
+    bytes[36..40].copy_from_slice(&player_vertices.to_le_bytes());
+
+    bytes
+}
+
+fn collision_level_model(default_present: bool, player_present: bool) -> Vec<u8> {
+    let vertices =
+        collision_vertex_payload(&[(0.0, 0.0, 0.0), (4096.0, 0.0, 0.0), (0.0, 0.0, 4096.0)]);
+    let triangles = collision_triangle_payload(&[(0, 1, 2, 0)]);
+    let materials = collision_material_payload(0xffff, 7);
+    let empty_vertices = Vec::new();
+    let empty_triangles = Vec::new();
+    let empty_materials = Vec::new();
+    let default = if default_present {
+        (&vertices, &triangles, &materials)
+    } else {
+        (&empty_vertices, &empty_triangles, &empty_materials)
+    };
+    let player = if player_present {
+        (&vertices, &triangles, &materials)
+    } else {
+        (&empty_vertices, &empty_triangles, &empty_materials)
+    };
+
+    collision_fixture_model(&[
+        (b"CVTX", default.0.clone()),
+        (b"CFCE", default.1.clone()),
+        (b"CMAT", default.2.clone()),
+        (b"CVTX", player.0.clone()),
+        (b"CFCE", player.1.clone()),
+        (b"CMAT", player.2.clone()),
+        (
+            b"CMSH",
+            collision_levels_payload(
+                u32::from(default_present),
+                u32::from(default_present) * 3,
+                u32::from(player_present),
+                u32::from(player_present) * 3,
+            ),
+        ),
+    ])
+}
+
+#[test]
+fn collision_hsmc_headers_label_default_world_and_player_levels() {
+    let bytes = collision_level_model(true, true);
+    let model = MefModel::parse(&bytes).expect("two-level collision model");
+
+    assert_eq!(model.collision_parts().len(), 2);
+    assert_eq!(
+        model.collision_parts()[0].layer,
+        crate::MefCollisionLayer::DefaultWorld
+    );
+    assert_eq!(
+        model.collision_parts()[1].layer,
+        crate::MefCollisionLayer::Player
+    );
+}
+
+#[test]
+fn collision_hsmc_headers_preserve_player_level_when_default_is_empty() {
+    let bytes = collision_level_model(false, true);
+    let model = MefModel::parse(&bytes).expect("player-only collision model");
+
+    assert_eq!(model.collision_parts().len(), 1);
+    assert_eq!(
+        model.collision_parts()[0].layer,
+        crate::MefCollisionLayer::Player
+    );
+}
+
+#[test]
+fn truncated_collision_hsmc_header_fails_closed() {
+    let mut chunks = empty_model_chunks();
+
+    chunks.push((b"CMSH", vec![0_u8; 16]));
+
+    let bytes = build_model(&chunks);
+
+    expect_kind(&bytes, MefErrorKind::InvalidCollision);
 }
