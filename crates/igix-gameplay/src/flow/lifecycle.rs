@@ -26,6 +26,7 @@ impl MissionFlowRuntime {
         self.execution.object_events.clear();
         self.execution.effect_events.clear();
         self.execution.area_humans.clear();
+        self.subsystems.ambient_listener = None;
         self.subsystems.area_vehicles.clear();
         self.subsystems.task_positions = self.subsystems.task_initial_positions.clone();
         self.subsystems.task_rotations = self.subsystems.task_initial_rotations.clone();
