@@ -13,6 +13,7 @@ pub mod bitmap_font;
 pub mod cursor;
 pub mod dynamics;
 pub mod effect_art;
+pub mod effect_model;
 pub mod error;
 pub mod geometry;
 pub mod hud;
@@ -46,6 +47,7 @@ pub use dynamics::{
     VehicleRudderState, VehicleRuntime, VehicleTaskPose, WorldSoundState,
 };
 pub use effect_art::{EffectArtScene, EffectSpriteFrameScene, EffectSpriteScene};
+pub use effect_model::{EffectModel, EffectModelScene};
 pub use error::{WorldError, WorldErrorKind};
 pub use geometry::{
     AxisAlignedBounds, ProvisionalMarker, SceneDirection, SceneNormal, SceneRotation,

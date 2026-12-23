@@ -5,10 +5,12 @@ use std::sync::Arc;
 
 use igix_assets::ResourceStore;
 use igix_core::EnginePosition;
+use igix_gameplay::definitions::{GameplayDefinitions, WeaponDefinition, WeaponExtra};
 use igix_mission::{CharacterRig, MagicObjectDefinition, MagicObjectParameters, MissionData};
 
 use super::skin::{AnimationSet, ModelSkin, load_animation_set};
 use super::{ModelMesh, ModelPlacement, MtpCatalog, mesh, placement};
+use crate::effect_model::EffectModelScene;
 use crate::error::{WorldError, WorldErrorKind};
 use crate::lod::{LodScene, MAX_MODEL_LOD_LEVELS, ModelLodLevel};
 
@@ -78,6 +80,9 @@ pub(crate) struct ModelLoad {
 
     /// Validated mission LOD settings with resolved model LOD chains.
     pub lod: LodScene,
+
+    /// Loaded models rendered for transient gameplay effect instances.
+    pub effect_models: EffectModelScene,
 }
 
 /// Collector state passed through model resolution.
@@ -120,6 +125,7 @@ impl ModelTables {
                 character_stand_clips: HashMap::new(),
                 attachment_behaviors: HashMap::new(),
                 lod: LodScene::default(),
+                effect_models: EffectModelScene::default(),
             },
             model_indices: HashMap::new(),
             texture_indices: HashMap::new(),
@@ -142,6 +148,34 @@ impl ModelTables {
             return Ok(*index);
         }
 
+        let parsed = self.parse_model(model_name, catalog, store)?;
+        let index = self.load.models.len();
+
+        self.load.section_count += parsed.mesh.sections.len();
+        self.load.models.push(parsed.mesh);
+        self.load.skins.push(parsed.skin);
+        self.model_indices.insert(key, index);
+
+        Ok(index)
+    }
+
+    /// Loads one standalone effect model while sharing the global texture table.
+    pub(super) fn load_effect_model(
+        &mut self,
+        model_name: &str,
+        catalog: &MtpCatalog,
+        store: &ResourceStore,
+    ) -> Result<ModelMesh, WorldError> {
+        Ok(self.parse_model(model_name, catalog, store)?.mesh)
+    }
+
+    /// Parses one MEF model and resolves its texture references.
+    fn parse_model(
+        &mut self,
+        model_name: &str,
+        catalog: &MtpCatalog,
+        store: &ResourceStore,
+    ) -> Result<mesh::ParsedModel, WorldError> {
         let texture_names = catalog.textures_for(model_name).or_else(|| {
             model_name
                 .strip_prefix('s')
@@ -166,8 +200,12 @@ impl ModelTables {
         let bytes = store
             .read_archive(&format!("LOCAL:models/{resolved_name}.mef"))
             .map_err(|error| WorldError::from_asset(&error))?;
-        let character_rig = self.character_rigs.get(&key).copied();
-        let parsed = mesh::ParsedModel::parse(
+        let character_rig = self
+            .character_rigs
+            .get(&model_name.to_ascii_uppercase())
+            .copied();
+
+        mesh::ParsedModel::parse(
             resolved_name,
             &bytes,
             texture_names,
@@ -179,15 +217,7 @@ impl ModelTables {
                 animation_sets: &mut self.animation_sets,
                 preserve_root_motion: self.preserve_root_motion,
             },
-        )?;
-        let index = self.load.models.len();
-
-        self.load.section_count += parsed.mesh.sections.len();
-        self.load.models.push(parsed.mesh);
-        self.load.skins.push(parsed.skin);
-        self.model_indices.insert(key, index);
-
-        Ok(index)
+        )
     }
 }
 
@@ -275,6 +305,10 @@ impl ModelLoad {
             .placements
             .sort_by_key(|placement| placement.raw_task_index);
 
+        if let Some(definitions) = definitions {
+            load_effect_models(&mut tables, catalog, store, definitions)?;
+        }
+
         tables.load.lod = build_lod_scene(mission, &mut tables, catalog, store)?;
 
         let mut sets: Vec<Arc<AnimationSet>> = tables.animation_sets.into_values().collect();
@@ -284,6 +318,70 @@ impl ModelLoad {
 
         Ok(tables.load)
     }
+}
+
+/// Loads models referenced by transient weapon effect descriptors.
+///
+/// Player casings use `Casing Model`; M203 projectiles use the authored
+/// `M203 - Model` weapon extra. Missing mappings fail closed so the runtime
+/// cannot silently substitute a placeholder mesh.
+fn load_effect_models(
+    tables: &mut ModelTables,
+    catalog: &MtpCatalog,
+    store: &ResourceStore,
+    definitions: &GameplayDefinitions,
+) -> Result<(), WorldError> {
+    for model_name in effect_model_names(definitions) {
+        if tables.load.effect_models.contains(&model_name) {
+            continue;
+        }
+
+        let mesh = tables.load_effect_model(&model_name, catalog, store)?;
+
+        tables.load.effect_models.insert(&model_name, mesh);
+    }
+
+    Ok(())
+}
+
+/// Collects authored effect model stems from loaded weapon definitions.
+fn effect_model_names(definitions: &GameplayDefinitions) -> Vec<String> {
+    let mut names = Vec::new();
+
+    for weapon in &definitions.weapons {
+        if let Some(name) = casing_model_name(weapon) {
+            names.push(name.to_owned());
+        }
+
+        if let Some(name) = m203_model_name(weapon) {
+            names.push(name.to_owned());
+        }
+    }
+
+    names
+}
+
+/// Returns one weapon's non-empty casing model stem.
+fn casing_model_name(weapon: &WeaponDefinition) -> Option<&str> {
+    let name = weapon.presentation.casing_model.trim();
+
+    (!name.is_empty()).then_some(name)
+}
+
+/// Returns one weapon's non-empty M203 projectile model extra.
+fn m203_model_name(weapon: &WeaponDefinition) -> Option<&str> {
+    weapon
+        .presentation
+        .extras
+        .iter()
+        .find_map(|extra| match extra {
+            WeaponExtra::Text { name, value } if name.eq_ignore_ascii_case("M203 - Model") => {
+                let model = value.trim();
+
+                (!model.is_empty()).then_some(model)
+            }
+            _ => None,
+        })
 }
 
 /// Builds validated mission LOD settings and resolves used model chains.

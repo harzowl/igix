@@ -199,6 +199,9 @@ pub struct WorldPresentation {
     /// Mission LOD scales, explicit model distances and resolved LOD chains.
     pub lod: crate::LodScene,
 
+    /// Loaded models rendered for transient gameplay effect instances.
+    pub effect_models: crate::EffectModelScene,
+
     /// Structural counts for diagnostics, tests and the debug HUD.
     pub stats: WorldStats,
 

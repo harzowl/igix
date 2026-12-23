@@ -138,7 +138,7 @@ fn assemble_scene(root: &DataRoot, mission: &MissionData, parts: WorldSceneAssem
     let stats = assembly_stats(mission, &parts);
     let overlays = crate::hud::SceneOverlays::load(root);
     let presentation_objects = parts.models.presentation_objects.clone();
-    let lod = parts.models.lod.clone();
+    let (lod, effect_models) = (parts.models.lod.clone(), parts.models.effect_models.clone());
     let WorldSceneAssembly {
         spawn,
         origin_raw,
@@ -162,12 +162,12 @@ fn assemble_scene(root: &DataRoot, mission: &MissionData, parts: WorldSceneAssem
         terrain,
         lightmaps,
     );
-
     let presentation = WorldPresentation {
         sky,
         lighting,
         mipmap,
         lod,
+        effect_models,
         stats,
         dynamics,
         hud: overlays.hud,
