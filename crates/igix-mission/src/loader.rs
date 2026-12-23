@@ -42,10 +42,23 @@ impl MissionData {
 
         let mut mission = runtime.into_state().finish()?;
 
+        mission.lod_state.model_lod_settings = load_global_model_lod_settings(root)?;
         crate::ai_graph::load_ai_graphs(root, &mut mission)?;
 
         Ok(mission)
     }
+}
+
+/// Loads the global `lod.qvm` explicit model distance settings.
+fn load_global_model_lod_settings(
+    root: &DataRoot,
+) -> Result<Vec<crate::ModelLodSettingsRecord>, MissionError> {
+    let mut runtime =
+        MissionRuntime::new().map_err(|error| MissionError::from_bootstrap(&error))?;
+
+    runtime.run_script_file(root, "lod.qvm")?;
+
+    runtime.into_state().finish_model_lod_settings()
 }
 
 #[bon::bon]

@@ -41,6 +41,36 @@ fn level3_data() -> MissionData {
 
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
+fn level1_loads_lod_settings_and_global_model_distances() {
+    let data = level1_data();
+    let lod_settings = data.lod_state.lod_settings.expect("level1 LODSettings");
+
+    assert_eq!(lod_settings.spline_first_switch_scale, 50.0);
+    assert_eq!(lod_settings.rigid_first_switch_scale, 65.0);
+    assert_eq!(lod_settings.bone_first_switch_scale, 65.0);
+    assert_eq!(lod_settings.spline_cutoff_scale, 2450.0);
+    assert_eq!(lod_settings.rigid_cutoff_scale, 2450.0);
+    assert_eq!(lod_settings.bone_cutoff_scale, 1600.0);
+    assert_eq!(lod_settings.radius_influence, 0.25);
+    assert_eq!(lod_settings.ideal_radius, 15.0);
+    assert_eq!(data.lod_state.model_lod_settings.len(), 462);
+
+    let entry = data
+        .lod_state
+        .model_lod_settings
+        .iter()
+        .find(|record| record.model == "300_01_1")
+        .expect("300_01_1 model LOD settings");
+
+    assert_eq!(entry.distance_to_lod1, 7.0);
+    assert_eq!(entry.distance_to_lod2, 17.0);
+    assert_eq!(entry.distance_to_lod3, 30.0);
+    assert_eq!(entry.distance_to_lod4, 35.0);
+    assert_eq!(entry.distance_to_cutoff, 50.0);
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
 fn level1_extracts_manifest_and_placement_counts() {
     let data = level1_data();
     let manifest = &data.world_state.manifest;
