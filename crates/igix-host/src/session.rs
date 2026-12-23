@@ -104,9 +104,28 @@ impl ViewerSession {
             fx_enabled: settings.audio.fx_enabled,
             fx_volume: settings.audio.fx_volume,
         };
+        let weapon_model_points: std::collections::BTreeMap<i32, WorldVector> = world
+            .presentation
+            .view_model
+            .variants
+            .iter()
+            .filter_map(|variant| {
+                variant.weapon.magic_vertices.get(3).map(|point| {
+                    (
+                        variant.weapon_id,
+                        WorldVector::new(
+                            f64::from(point.x),
+                            f64::from(point.y),
+                            f64::from(point.z),
+                        ),
+                    )
+                })
+            })
+            .collect();
         let gameplay = gameplay
             .map(|mut session| {
                 session.set_fence_hazards(fence_hazards);
+                session.set_weapon_model_points(weapon_model_points);
                 session.set_audio_settings(audio)?;
                 seed_initial_task_rotations(&mut session, world);
                 session.settle_spawn(&collision);

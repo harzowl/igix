@@ -22,6 +22,7 @@ mod cutscene_overlay_metrics;
 mod cutscene_overlay_text;
 mod effect_hash;
 mod effect_mesh;
+mod effect_models;
 mod effect_policy;
 mod error;
 mod gameplay;

@@ -379,3 +379,78 @@ fn spawn_scene_creates_toggleable_view_model_variants() {
             .all(|state| { state.0 == 2 && !state.1 && state.2 == Visibility::Hidden })
     );
 }
+
+/// Builds one synthetic scene with a loaded transient effect model.
+fn effect_model_scene() -> RenderSceneData {
+    let mut world = fixture::synthetic_scene();
+
+    world
+        .presentation
+        .effect_models
+        .models
+        .push(igix_world::EffectModel {
+            model_name: "effect_prop".to_owned(),
+            mesh: world.geometry.models[0].clone(),
+        });
+
+    RenderSceneData::from_world(&world)
+}
+
+/// Returns spawned transient effect model transforms.
+fn transient_transform_count(app: &mut App) -> Vec<Transform> {
+    let mut query = app
+        .world_mut()
+        .query_filtered::<&Transform, With<crate::transient_models::TransientModelEntity>>();
+
+    query.iter(app.world()).copied().collect()
+}
+
+#[test]
+fn transient_effect_model_instances_spawn_and_clear_from_published_descriptors() {
+    let scene = effect_model_scene();
+
+    assert_eq!(scene.plan.model_placements.effect_models.len(), 1);
+    assert_eq!(
+        scene.plan.model_placements.effect_models[0].model_name,
+        "effect_prop"
+    );
+
+    let mut app = headless_app(scene);
+
+    app.add_systems(
+        bevy::prelude::PostUpdate,
+        crate::transient_models::update_transient_models,
+    );
+    app.update();
+
+    let spawn_transform = igix_world::SceneTransform {
+        translation: igix_core::RenderPosition {
+            x: 3.0,
+            y: 1.25,
+            z: -4.0,
+        },
+        rotation: igix_world::SceneRotation::identity(),
+    };
+
+    app.world_mut()
+        .resource_mut::<crate::TransientModelInstances>()
+        .replace(vec![crate::TransientModelInstance {
+            model_name: "effect_prop".to_owned(),
+            transform: spawn_transform,
+        }]);
+    app.update();
+
+    let spawned = transient_transform_count(&mut app);
+
+    assert_eq!(spawned.len(), 1);
+    assert!(approx(spawned[0].translation.x, 3.0));
+    assert!(approx(spawned[0].translation.y, 1.25));
+    assert!(approx(spawned[0].translation.z, -4.0));
+
+    app.world_mut()
+        .resource_mut::<crate::TransientModelInstances>()
+        .replace(Vec::new());
+    app.update();
+
+    assert!(transient_transform_count(&mut app).is_empty());
+}

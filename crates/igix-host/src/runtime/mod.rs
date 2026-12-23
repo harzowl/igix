@@ -50,6 +50,7 @@ impl Plugin for ViewerPlugin {
                 crate::audio::update_gameplay_audio,
                 crate::gameplay::sync_vehicle_overrides,
                 crate::gameplay::sync_object_overrides,
+                crate::effect_models::sync_effect_models,
                 crate::cutscene_filter::update_cutscene_filter_material,
                 crate::cutscene_overlay::update_cutscene_overlay,
                 crate::cutscene_overlay::update_cutscene_band_label,
