@@ -55,6 +55,48 @@ const SHAKE_HASH_PRIME: u64 = 0x0000_0100_0000_01b3;
 /// SplitMix64 increment used to decorrelate frame shake channels.
 const SHAKE_CHANNEL_STEP: u64 = 0x9e37_79b9_7f4a_7c15;
 
+/// One-shot action input latch held until the next fixed combat tick.
+#[derive(Debug, Clone, Copy, Default)]
+struct ActionPressLatch {
+    /// Whether the action was down on the previous host frame.
+    was_down: bool,
+
+    /// Whether a press pulse is waiting for the next fixed combat tick.
+    pending: bool,
+}
+
+impl ActionPressLatch {
+    /// Samples one action value, latching presses and pulses until combat runs.
+    fn apply(&mut self, value: &mut bool, pulse: bool) {
+        let down = *value;
+
+        if down && (!self.was_down || pulse) {
+            self.pending = true;
+        }
+
+        self.was_down = down;
+        *value |= self.pending;
+    }
+
+    /// Clears a consumed latch once a fixed combat tick has run.
+    fn finish_advance(&mut self, combat_ticks: u32) {
+        self.pending &= combat_ticks == 0;
+    }
+}
+
+/// Per-action latches for one-shot host controls.
+#[derive(Debug, Clone, Copy, Default)]
+struct ViewerInputLatches {
+    /// Alternate-fire press edge.
+    alternate_fire: ActionPressLatch,
+
+    /// Zoom-in wheel notch or key press.
+    zoom_in: ActionPressLatch,
+
+    /// Zoom-out wheel notch or key press.
+    zoom_out: ActionPressLatch,
+}
+
 /// Bevy resource wrapping the Bevy-free integrated gameplay session.
 #[derive(Resource, Debug)]
 pub(crate) struct ViewerGameplay {
@@ -76,11 +118,8 @@ pub(crate) struct ViewerGameplay {
     /// Retail in-mission pause menu state.
     pub(crate) pause: PauseMenuState,
 
-    /// Whether alternate fire was down on the previous host frame.
-    alternate_fire_was_down: bool,
-
-    /// One-off alternate-fire press waiting for the next fixed combat tick.
-    alternate_fire_pending: bool,
+    /// Latched one-shot gameplay controls.
+    input_latches: ViewerInputLatches,
 
     /// Stage collision geometry derived from loaded model meshes and terrain.
     pub(crate) collision: CollisionWorld,
@@ -105,8 +144,7 @@ impl ViewerGameplay {
             look_sensitivity_degrees,
             mouse_invert,
             pause: PauseMenuState::new(),
-            alternate_fire_was_down: false,
-            alternate_fire_pending: false,
+            input_latches: ViewerInputLatches::default(),
             collision,
             vehicles,
         };
@@ -290,7 +328,12 @@ fn advance_gameplay_input(
     let input = sample_gameplay_input(gameplay, state, keys, mouse, scroll, scroll_ratio);
     let combat_ticks = advance_gameplay_frame(gameplay, dynamic_poses, &input, delta_seconds);
 
-    gameplay.alternate_fire_pending &= combat_ticks == 0;
+    gameplay
+        .input_latches
+        .alternate_fire
+        .finish_advance(combat_ticks);
+    gameplay.input_latches.zoom_in.finish_advance(combat_ticks);
+    gameplay.input_latches.zoom_out.finish_advance(combat_ticks);
 }
 
 /// Updates the cutscene-break key and returns whether a cutscene is active.
@@ -318,17 +361,18 @@ fn sample_gameplay_input(
     let mut input = state
         .input_bindings
         .player_input(keys, mouse, wheel, captured);
-    let alternate_fire_down = input.weapon.alternate_fire;
-
-    if alternate_fire_down && !gameplay.alternate_fire_was_down {
-        gameplay.alternate_fire_pending = true;
-    }
-
-    gameplay.alternate_fire_was_down = alternate_fire_down;
-
-    if gameplay.alternate_fire_pending {
-        input.weapon.alternate_fire = true;
-    }
+    gameplay
+        .input_latches
+        .alternate_fire
+        .apply(&mut input.weapon.alternate_fire, false);
+    gameplay
+        .input_latches
+        .zoom_in
+        .apply(&mut input.weapon.zoom_in, wheel.up);
+    gameplay
+        .input_latches
+        .zoom_out
+        .apply(&mut input.weapon.zoom_out, wheel.down);
 
     input
 }
