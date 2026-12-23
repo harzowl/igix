@@ -171,3 +171,38 @@ fn view_model_samples_loaded_action_clips_at_runtime() {
     assert!(variant.pose(-1, 0.0).is_none());
     assert!(variant.pose(999_999, 0.0).is_none());
 }
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn glock_view_model_merges_all_mef_weapon_attachments() {
+    let scene = support::world_scene("location0/level4");
+    let glock = scene
+        .presentation
+        .view_model
+        .variants
+        .iter()
+        .find(|variant| variant.weapon.model_name == "117_01_1")
+        .expect("glock variant");
+    let sections = &glock.weapon.sections;
+
+    assert_eq!(glock.weapon.attachments.len(), 3);
+    assert_eq!(sections.len(), 6);
+    assert_eq!(sections[0].vertices.len(), 528);
+    assert_eq!(
+        sections
+            .iter()
+            .map(|section| section.vertices.len())
+            .sum::<usize>(),
+        902
+    );
+    assert!(
+        sections
+            .iter()
+            .any(|section| section.texture_name.as_deref() == Some("1005_01_1"))
+    );
+    assert!(
+        sections
+            .iter()
+            .any(|section| section.texture_name.as_deref() == Some("117_03_1"))
+    );
+}
