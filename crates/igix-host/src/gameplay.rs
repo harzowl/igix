@@ -2,6 +2,7 @@
 
 use bevy::input::ButtonInput;
 use bevy::input::mouse::AccumulatedMouseMotion;
+use bevy::input::mouse::{AccumulatedMouseScroll, MouseScrollPixelsPerLine};
 use bevy::math::{EulerRot, Quat, Vec3};
 use bevy::prelude::{KeyCode, MouseButton, Res, ResMut, Resource, Time, Transform};
 use igix_core::RenderPosition;
@@ -14,6 +15,7 @@ use igix_render::{
 };
 use igix_world::{SceneDirection, SceneRotation, VehicleControlInput, VehicleRuntime};
 
+use crate::input_map::MouseWheelInput;
 use crate::pause::PauseMenuState;
 use crate::runtime::ViewerState;
 
@@ -225,6 +227,8 @@ pub(crate) fn update_gameplay(
     keys: Res<ButtonInput<KeyCode>>,
     mouse: Option<Res<ButtonInput<MouseButton>>>,
     motion: Res<AccumulatedMouseMotion>,
+    scroll: Res<AccumulatedMouseScroll>,
+    scroll_ratio: Res<MouseScrollPixelsPerLine>,
     state: Res<ViewerState>,
     time: Res<Time>,
 ) {
@@ -254,9 +258,10 @@ pub(crate) fn update_gameplay(
     apply_gameplay_look(&mut gameplay, &state, &motion, cutscene_active);
 
     let captured = state.input.captured();
+    let wheel = MouseWheelInput::from_notches(scroll.to_lines(&scroll_ratio).delta.y);
     let input = state
         .input_bindings
-        .player_input(&keys, mouse.as_deref(), captured);
+        .player_input(&keys, mouse.as_deref(), wheel, captured);
     advance_gameplay_frame(
         &mut gameplay,
         dynamic_poses.as_deref(),

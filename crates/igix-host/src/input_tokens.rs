@@ -2,6 +2,34 @@
 
 use bevy::prelude::{KeyCode, MouseButton};
 
+/// Direction of one mouse-wheel scroll input binding.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum WheelDirection {
+    /// Wheel scrolled away from the user.
+    Up,
+
+    /// Wheel scrolled toward the user.
+    Down,
+}
+
+impl WheelDirection {
+    /// Parses one mouse-wheel scroll token from a viewer setting or profile script.
+    pub(crate) fn from_token(token: &str) -> Option<Self> {
+        let normalized = normalize_token(token)?;
+        let suffix = normalized
+            .strip_prefix("MOUSEWHEEL")
+            .or_else(|| normalized.strip_prefix("WHEEL"))
+            .or_else(|| normalized.strip_prefix("SCROLL"))?;
+        let direction = match suffix {
+            "UP" => Self::Up,
+            "DOWN" => Self::Down,
+            _ => return None,
+        };
+
+        Some(direction)
+    }
+}
+
 /// Parses one keyboard token from a profile script or viewer setting.
 pub(crate) fn parse_key_token(token: &str) -> Option<KeyCode> {
     let normalized = normalize_token(token)?;

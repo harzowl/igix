@@ -153,7 +153,7 @@ fn prepare_applies_configured_input_and_rejects_invalid_tokens() {
         session
             .state()
             .input_bindings
-            .player_input(&keys, None, true)
+            .player_input(&keys, None, Default::default(), true)
             .forward
     );
 

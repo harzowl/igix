@@ -9,7 +9,7 @@ use igix_gameplay::player::{PlayerInput, PlayerWeaponInput};
 use igix_settings::{ActionInputs, Inputs};
 
 use crate::error::HostError;
-use crate::input_tokens::{parse_key_token, parse_mouse_token};
+use crate::input_tokens::{WheelDirection, parse_key_token, parse_mouse_token};
 
 /// Number of weapon category actions authored by configuration scripts.
 const WEAPON_CATEGORY_COUNT: u8 = 9;
@@ -134,6 +134,33 @@ pub(crate) enum InputBinding {
         /// Mouse button bound to the action.
         button: MouseButton,
     },
+
+    /// Mouse-wheel scroll direction binding.
+    Wheel {
+        /// Wheel direction bound to the action.
+        direction: WheelDirection,
+    },
+}
+
+/// Per-frame mouse-wheel scroll state passed to gameplay input sampling.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct MouseWheelInput {
+    /// Whether the wheel scrolled up this frame.
+    pub(crate) up: bool,
+
+    /// Whether the wheel scrolled down this frame.
+    pub(crate) down: bool,
+}
+
+impl MouseWheelInput {
+    /// Builds wheel state from one frame's wheel notch delta.
+    #[must_use]
+    pub(crate) fn from_notches(notches: f32) -> Self {
+        Self {
+            up: notches > 0.0,
+            down: notches < 0.0,
+        }
+    }
 }
 
 impl InputBinding {
@@ -147,9 +174,15 @@ impl InputBinding {
             "INPUTPORT_DEVICE_KEYBOARD" => parse_key_token(key)
                 .map(|code| Self::Key { code })
                 .ok_or_else(|| HostError::unsupported_input(input_path, "key", key)),
-            "INPUTPORT_DEVICE_MOUSE" => parse_mouse_token(key)
-                .map(|button| Self::Mouse { button })
-                .ok_or_else(|| HostError::unsupported_input(input_path, "mouse button", key)),
+            "INPUTPORT_DEVICE_MOUSE" => {
+                if let Some(button) = parse_mouse_token(key) {
+                    return Ok(Self::Mouse { button });
+                }
+
+                WheelDirection::from_token(key)
+                    .map(|direction| Self::Wheel { direction })
+                    .ok_or_else(|| HostError::unsupported_input(input_path, "mouse button", key))
+            }
             _ => Err(HostError::unsupported_input(
                 input_path,
                 "input device",
@@ -164,6 +197,10 @@ impl InputBinding {
             return Some(Self::Mouse { button });
         }
 
+        if let Some(direction) = WheelDirection::from_token(token) {
+            return Some(Self::Wheel { direction });
+        }
+
         parse_key_token(token).map(|code| Self::Key { code })
     }
 
@@ -172,6 +209,7 @@ impl InputBinding {
         self,
         keys: &ButtonInput<KeyCode>,
         mouse: Option<&ButtonInput<MouseButton>>,
+        wheel: MouseWheelInput,
         edge: bool,
     ) -> bool {
         match self {
@@ -189,6 +227,10 @@ impl InputBinding {
                     buttons.pressed(button)
                 }
             }),
+            Self::Wheel { direction } => match direction {
+                WheelDirection::Up => wheel.up,
+                WheelDirection::Down => wheel.down,
+            },
         }
     }
 }
@@ -220,12 +262,13 @@ impl PlayerInputBindings {
         &self,
         keys: &ButtonInput<KeyCode>,
         mouse: Option<&ButtonInput<MouseButton>>,
+        wheel: MouseWheelInput,
         action: InputAction,
         edge: bool,
     ) -> bool {
         self.bindings(action)
             .iter()
-            .any(|binding| binding.is_active(keys, mouse, edge))
+            .any(|binding| binding.is_active(keys, mouse, wheel, edge))
     }
 
     /// Returns the just-pressed zero-based weapon category slot.
@@ -233,11 +276,13 @@ impl PlayerInputBindings {
         &self,
         keys: &ButtonInput<KeyCode>,
         mouse: Option<&ButtonInput<MouseButton>>,
+        wheel: MouseWheelInput,
     ) -> Option<u8> {
         (0..WEAPON_CATEGORY_COUNT).find(|slot| {
             self.action_active(
                 keys,
                 mouse,
+                wheel,
                 InputAction::WeaponCategory { slot: *slot },
                 true,
             )
@@ -249,32 +294,35 @@ impl PlayerInputBindings {
         &self,
         keys: &ButtonInput<KeyCode>,
         mouse: Option<&ButtonInput<MouseButton>>,
+        wheel: MouseWheelInput,
         captured: bool,
     ) -> PlayerInput {
         PlayerInput {
-            forward: self.action_active(keys, mouse, InputAction::MoveForward, false),
-            backward: self.action_active(keys, mouse, InputAction::MoveBackward, false),
-            left: self.action_active(keys, mouse, InputAction::MoveLeft, false),
-            right: self.action_active(keys, mouse, InputAction::MoveRight, false),
-            jump: self.action_active(keys, mouse, InputAction::Jump, true),
-            crouch: self.action_active(keys, mouse, InputAction::Crouch, false),
-            interact: self.action_active(keys, mouse, InputAction::Activate, false),
-            peek: self.action_active(keys, mouse, InputAction::Peek, false),
-            fire: captured && self.action_active(keys, mouse, InputAction::Fire, false),
-            reload: captured && self.action_active(keys, mouse, InputAction::Reload, true),
+            forward: self.action_active(keys, mouse, wheel, InputAction::MoveForward, false),
+            backward: self.action_active(keys, mouse, wheel, InputAction::MoveBackward, false),
+            left: self.action_active(keys, mouse, wheel, InputAction::MoveLeft, false),
+            right: self.action_active(keys, mouse, wheel, InputAction::MoveRight, false),
+            jump: self.action_active(keys, mouse, wheel, InputAction::Jump, true),
+            crouch: self.action_active(keys, mouse, wheel, InputAction::Crouch, false),
+            interact: self.action_active(keys, mouse, wheel, InputAction::Activate, false),
+            peek: self.action_active(keys, mouse, wheel, InputAction::Peek, false),
+            fire: captured && self.action_active(keys, mouse, wheel, InputAction::Fire, false),
+            reload: captured && self.action_active(keys, mouse, wheel, InputAction::Reload, true),
             weapon: PlayerWeaponInput {
                 alternate_fire: captured
-                    && self.action_active(keys, mouse, InputAction::AlternateFire, false),
+                    && self.action_active(keys, mouse, wheel, InputAction::AlternateFire, false),
                 binoculars: captured
-                    && self.action_active(keys, mouse, InputAction::Binoculars, true),
-                zoom_in: captured && self.action_active(keys, mouse, InputAction::ZoomIn, true),
-                zoom_out: captured && self.action_active(keys, mouse, InputAction::ZoomOut, true),
+                    && self.action_active(keys, mouse, wheel, InputAction::Binoculars, true),
+                zoom_in: captured
+                    && self.action_active(keys, mouse, wheel, InputAction::ZoomIn, true),
+                zoom_out: captured
+                    && self.action_active(keys, mouse, wheel, InputAction::ZoomOut, true),
                 next_weapon: captured
-                    && self.action_active(keys, mouse, InputAction::NextWeapon, true),
+                    && self.action_active(keys, mouse, wheel, InputAction::NextWeapon, true),
                 previous_weapon: captured
-                    && self.action_active(keys, mouse, InputAction::PrevWeapon, true),
+                    && self.action_active(keys, mouse, wheel, InputAction::PrevWeapon, true),
                 weapon_category: captured
-                    .then(|| self.weapon_category(keys, mouse))
+                    .then(|| self.weapon_category(keys, mouse, wheel))
                     .flatten(),
             },
         }
@@ -282,17 +330,18 @@ impl PlayerInputBindings {
 
     /// Samples free-fly forward, right and vertical movement axes.
     pub(crate) fn camera_axes(&self, keys: &ButtonInput<KeyCode>) -> CameraAxes {
+        let wheel = MouseWheelInput::default();
         let forward = pressed_axis(
-            self.action_active(keys, None, InputAction::MoveForward, false),
-            self.action_active(keys, None, InputAction::MoveBackward, false),
+            self.action_active(keys, None, wheel, InputAction::MoveForward, false),
+            self.action_active(keys, None, wheel, InputAction::MoveBackward, false),
         );
         let right = pressed_axis(
-            self.action_active(keys, None, InputAction::MoveRight, false),
-            self.action_active(keys, None, InputAction::MoveLeft, false),
+            self.action_active(keys, None, wheel, InputAction::MoveRight, false),
+            self.action_active(keys, None, wheel, InputAction::MoveLeft, false),
         );
         let up = pressed_axis(
-            self.action_active(keys, None, InputAction::Jump, false),
-            self.action_active(keys, None, InputAction::Crouch, false),
+            self.action_active(keys, None, wheel, InputAction::Jump, false),
+            self.action_active(keys, None, wheel, InputAction::Crouch, false),
         );
 
         CameraAxes { forward, right, up }
