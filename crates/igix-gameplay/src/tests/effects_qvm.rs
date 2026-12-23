@@ -384,3 +384,278 @@ fn shared_explodable_owner_damage_scale_is_required() {
         error.reason()
     );
 }
+
+/// Rewrites one synthetic projected record with a chosen raw index and id.
+fn indexed_record(
+    mut record: GameplayTaskRecord,
+    raw_task_index: usize,
+    task_id: i32,
+) -> GameplayTaskRecord {
+    record.header.raw_task_index = raw_task_index;
+    record.header.task_id = task_id;
+
+    record
+}
+
+/// Builds one runtime from a raw parent tree and matching projected tasks.
+fn raw_tree_runtime(
+    raw_parent: igix_qvm::RecordedCall,
+    tasks: Vec<GameplayTaskRecord>,
+) -> crate::flow::MissionFlowRuntime {
+    use crate::tests::fixtures::{int, manifest_args, recorded, text};
+
+    let calls = vec![
+        recorded("DefineMission", &manifest_args()),
+        recorded("Task_New", &[int(-1), text("Marker"), text("")]),
+        raw_parent,
+    ];
+    let data = igix_mission::MissionData::extract(&calls).expect("mission data");
+    let projected = crate::mission::MissionGameplayData { tasks };
+
+    crate::flow::MissionFlowRuntime::builder()
+        .data(&data)
+        .projected(&projected)
+        .build()
+        .expect("raw-tree runtime")
+}
+
+/// Builds the synthetic raw parent declaration used by owner attachment tests.
+fn attached_parent_raw_call() -> igix_qvm::RecordedCall {
+    use crate::tests::fixtures::{FixtureArg, float, int, recorded, text};
+
+    recorded(
+        "Task_New",
+        &[
+            int(1),
+            text("Building"),
+            text(""),
+            float(0.0),
+            float(0.0),
+            float(0.0),
+            float(0.0),
+            float(0.0),
+            float(0.0),
+            text("model"),
+            FixtureArg::Nested { calls: Vec::new() },
+        ],
+    )
+}
+
+/// Builds one projected parent task carrying a valid play-sound field.
+fn attached_parent_record() -> GameplayTaskRecord {
+    crate::mission::GameplayTaskRecord {
+        header: igix_mission::TaskHeader {
+            raw_task_index: 1,
+            task_id: 1,
+            script_name: String::new(),
+        },
+        type_name: "Train".to_owned(),
+        script_name: String::new(),
+        family: crate::mission::GameplayTaskFamily::Vehicle,
+        fields: vec![fields::gameplay_expression("Play Sound", "TRUE")],
+        trailing: Vec::new(),
+    }
+}
+
+/// Builds a synthetic runtime with one effect task nested under one parent.
+fn attached_effect_runtime(child: GameplayTaskRecord) -> crate::flow::MissionFlowRuntime {
+    raw_tree_runtime(
+        attached_parent_raw_call(),
+        vec![indexed_record(child, 0, -1), attached_parent_record()],
+    )
+}
+
+/// Builds one smoke record whose authored position is `x` metres along raw X.
+fn smoke_at_metres_x(x: f32) -> GameplayTaskRecord {
+    let mut smoke = smoke_record();
+    let Some(field) = smoke
+        .fields
+        .iter_mut()
+        .find(|field| field.name == "Position")
+    else {
+        return smoke;
+    };
+
+    field.value = crate::mission::GameplayFieldValue::Position {
+        value: igix_mission::ObjectPosition {
+            x: x * 4096.0,
+            y: 0.0,
+            z: 0.0,
+        },
+    };
+
+    smoke
+}
+
+/// Seeds the test parent at its initial position with identity rotation.
+fn seed_attached_parent(runtime: &mut crate::flow::MissionFlowRuntime) {
+    runtime.seed_task_position_by_raw_index(1, WorldVector::new(10.0, 0.0, 0.0));
+    runtime.seed_task_rotation_by_raw_index(
+        1,
+        crate::flow::TaskRotation::from_components(0.0, 0.0, 0.0, 1.0),
+    );
+}
+
+/// Moves the test parent and rotates it a quarter turn around engine Y.
+fn move_attached_parent(runtime: &mut crate::flow::MissionFlowRuntime) {
+    let half_turn = std::f32::consts::FRAC_1_SQRT_2;
+
+    runtime.set_task_pose_by_raw_index(
+        1,
+        WorldVector::new(15.0, 0.0, 0.0),
+        crate::flow::TaskRotation::from_components(0.0, half_turn, 0.0, half_turn),
+    );
+}
+
+/// Asserts one owner-transformed effect position matches the moved parent basis.
+fn assert_owner_transformed_position(position: &WorldVector) {
+    assert!((position.x - 15.0).abs() < 1e-4);
+    assert!(position.y.abs() < 1e-4);
+    assert!((position.z + 2.0).abs() < 1e-4);
+}
+
+#[test]
+fn attached_smoke_follows_moving_rotated_owner() {
+    let smoke = smoke_at_metres_x(12.0);
+    let mut runtime = attached_effect_runtime(smoke);
+
+    runtime.set_symbol("external.gen", Scalar::Int { value: 0 });
+    seed_attached_parent(&mut runtime);
+    runtime.step().expect("initial attached smoke step");
+    assert!(runtime.drain_effect_events().is_empty());
+
+    move_attached_parent(&mut runtime);
+    runtime.step().expect("moving attached smoke step");
+
+    let events = runtime.drain_effect_events();
+    let MissionEffectEvent::SmokeEmission {
+        raw_task_index,
+        particles,
+        position,
+        movement,
+        ..
+    } = &events[0]
+    else {
+        panic!("expected attached smoke emission");
+    };
+
+    assert_eq!(*raw_task_index, 0);
+    assert_eq!(*particles, 0);
+    assert_owner_transformed_position(position);
+    assert!((movement.x - 3.0).abs() < 1e-4);
+    assert!(movement.y.abs() < 1e-4);
+    assert!((movement.z + 2.0).abs() < 1e-4);
+}
+
+#[test]
+fn attached_explode_object_reports_owner_transformed_position() {
+    let mut explode = explode_object_record();
+
+    explode.fields.push(fields::gameplay_position(
+        "Position",
+        12.0 * 4096.0,
+        0.0,
+        0.0,
+    ));
+
+    let mut runtime = attached_effect_runtime(explode);
+
+    seed_attached_parent(&mut runtime);
+    move_attached_parent(&mut runtime);
+    runtime.set_symbol("external.boom", Scalar::Bool { value: true });
+    runtime.step().expect("attached explode object step");
+
+    let events = runtime.drain_effect_events();
+    let MissionEffectEvent::ObjectExplosion { position, .. } = &events[0] else {
+        panic!("expected attached object explosion");
+    };
+
+    assert_owner_transformed_position(position);
+}
+
+#[test]
+fn smoke_emissions_keep_distinct_identities_for_negative_task_ids() {
+    let first = indexed_record(smoke_record(), 0, -1);
+    let second = indexed_record(smoke_record(), 1, -1);
+    let mut runtime = runtime_from(vec![first, second]);
+
+    runtime.set_symbol("external.gen", Scalar::Int { value: 90 });
+    runtime.step().expect("smoke emitter step");
+
+    let events = runtime.drain_effect_events();
+    let ids: Vec<usize> = events
+        .iter()
+        .filter_map(|event| match event {
+            MissionEffectEvent::SmokeEmission { raw_task_index, .. } => Some(*raw_task_index),
+            MissionEffectEvent::ObjectExplosion { .. } => None,
+        })
+        .collect();
+
+    assert_eq!(ids, vec![0, 1]);
+}
+
+/// Builds the raw container call wrapping one smoke child placeholder.
+fn gated_container_raw_call() -> igix_qvm::RecordedCall {
+    use crate::tests::fixtures::{FixtureArg, int, recorded, text};
+
+    recorded(
+        "Task_New",
+        &[
+            int(2),
+            text("ConditionalContainer"),
+            text(""),
+            text("external.smoke_gate"),
+            text(""),
+            text(""),
+            FixtureArg::Nested { calls: Vec::new() },
+        ],
+    )
+}
+
+/// Builds one smoke task nested under an external-condition container.
+fn container_gated_smoke_runtime() -> crate::flow::MissionFlowRuntime {
+    let container = crate::mission::GameplayTaskRecord {
+        header: igix_mission::TaskHeader {
+            raw_task_index: 1,
+            task_id: 2,
+            script_name: String::new(),
+        },
+        type_name: "ConditionalContainer".to_owned(),
+        script_name: String::new(),
+        family: crate::mission::GameplayTaskFamily::MissionFlow,
+        fields: vec![
+            fields::gameplay_expression("Condition", "external.smoke_gate"),
+            fields::gameplay_expression("Run at start", ""),
+            fields::gameplay_expression("Run at stop", ""),
+        ],
+        trailing: Vec::new(),
+    };
+
+    raw_tree_runtime(
+        gated_container_raw_call(),
+        vec![indexed_record(smoke_record(), 0, -1), container],
+    )
+}
+
+#[test]
+fn disabled_container_stops_smoke_emission_until_reenabled() {
+    let mut runtime = container_gated_smoke_runtime();
+
+    runtime.set_symbol("external.gen", Scalar::Int { value: 90 });
+    runtime.set_symbol("external.smoke_gate", Scalar::Bool { value: false });
+    runtime.step().expect("initial gated smoke step");
+    runtime.drain_effect_events();
+    runtime.step().expect("hidden smoke step");
+    assert!(runtime.drain_effect_events().is_empty());
+
+    runtime.set_symbol("external.smoke_gate", Scalar::Bool { value: true });
+    runtime.step().expect("container enable step");
+    runtime.step().expect("visible smoke step");
+
+    assert!(
+        runtime
+            .drain_effect_events()
+            .iter()
+            .any(|event| matches!(event, MissionEffectEvent::SmokeEmission { .. }))
+    );
+}

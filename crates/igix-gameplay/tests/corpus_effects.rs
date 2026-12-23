@@ -113,6 +113,17 @@ fn assert_missile_payload(definitions: &GameplayDefinitions) {
     assert_eq!(hind.trail_duration_seconds, 4.0);
 }
 
+/// Loads one retail mission by level number for corpus effect checks.
+fn load_level_mission(root: &DataRoot, level: usize) -> MissionData {
+    let mission_path = MissionPath::parse(&format!("location0/level{level}")).expect("path");
+
+    MissionData::builder()
+        .root(root)
+        .mission(&mission_path)
+        .build()
+        .expect("load mission")
+}
+
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn all_location_missions_load_authored_effect_tasks_and_material_data() {
@@ -128,12 +139,7 @@ fn all_location_missions_load_authored_effect_tasks_and_material_data() {
     let mut explode_objects = 0_usize;
 
     for level in 1..=14 {
-        let mission_path = MissionPath::parse(&format!("location0/level{level}")).expect("path");
-        let mission = MissionData::builder()
-            .root(&root)
-            .mission(&mission_path)
-            .build()
-            .expect("load mission");
+        let mission = load_level_mission(&root, level);
         let mut flow = MissionFlowRuntime::load(&mission).expect("load flow");
 
         smoke += mission.effect_state.smoke_effects.len();
@@ -161,4 +167,28 @@ fn all_location_missions_load_authored_effect_tasks_and_material_data() {
     assert_eq!(rain, 8);
     assert_eq!(mines, 2);
     assert_eq!(explode_objects, 200);
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn level1_hidden_smoke_stops_after_container_disables() {
+    let root = DataRoot::open(corpus_root()).expect("open corpus root");
+    let mission = load_level_mission(&root, 1);
+    let mut flow = MissionFlowRuntime::load(&mission).expect("load flow");
+
+    flow.step().expect("initial flow step");
+    flow.drain_effect_events();
+
+    for step in 0..120 {
+        flow.step().expect("hidden smoke step");
+
+        let emitted_smoke = flow.drain_effect_events().iter().any(|event| {
+            matches!(
+                event,
+                igix_gameplay::flow::MissionEffectEvent::SmokeEmission { .. }
+            )
+        });
+
+        assert!(!emitted_smoke, "hidden smoke emitted on step {step}");
+    }
 }
