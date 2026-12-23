@@ -85,13 +85,29 @@ fn sound_fixture_script() -> Vec<u8> {
 pub(super) fn session_from_fixture_root(root: &igix_assets::DataRoot) -> GameplaySession {
     let mission = igix_core::MissionPath::parse("location0/level1").expect("valid mission path");
 
-    GameplaySession::builder()
+    let mut session = GameplaySession::builder()
         .root(root)
         .mission_path(&mission)
         .spawn_position(WorldVector::ZERO)
         .spawn_yaw(0.0)
         .build()
-        .expect("load gameplay session")
+        .expect("load gameplay session");
+
+    install_test_weapon_model_points(&mut session);
+
+    session
+}
+
+/// Installs a synthetic loaded gun-model point 3 for every fixture weapon.
+pub(crate) fn install_test_weapon_model_points(session: &mut GameplaySession) {
+    let points = session
+        .definitions()
+        .weapons
+        .iter()
+        .map(|weapon| (weapon.identity.weapon_id, WorldVector::new(0.2, -0.15, 0.5)))
+        .collect();
+
+    session.set_weapon_model_points(points);
 }
 
 pub(super) fn root_files() -> Vec<(&'static str, Vec<u8>)> {
@@ -149,12 +165,16 @@ pub(super) fn session_with_objects(
 
     let (temp, root) = write_root(&files);
     let mission = igix_core::MissionPath::parse("location0/level1").expect("valid mission path");
-    let result = GameplaySession::builder()
+    let mut result = GameplaySession::builder()
         .root(&root)
         .mission_path(&mission)
         .spawn_position(WorldVector::ZERO)
         .spawn_yaw(0.0)
         .build();
+
+    if let Ok(session) = &mut result {
+        install_test_weapon_model_points(session);
+    }
 
     (temp, root, result)
 }

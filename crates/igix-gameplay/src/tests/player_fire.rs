@@ -53,6 +53,9 @@ struct TestWeapon {
 
     /// Loaded AI detection range symbol.
     detection_symbol: &'static str,
+
+    /// Loaded `Casing Model` weapon presentation stem.
+    casing_model: &'static str,
 }
 
 impl Default for TestWeapon {
@@ -70,6 +73,7 @@ impl Default for TestWeapon {
             fire_sound: "",
             fire_sound_loop_end: "",
             detection_symbol: "HUMANAI_DETECTIONEVENT_GUNSHOT_RANGE",
+            casing_model: "113_01_1",
         }
     }
 }
@@ -105,6 +109,7 @@ fn test_weapon_fields(options: &TestWeapon) -> Vec<FixtureArg> {
     fields[21] = float(options.fixed_view_change_z);
     fields[22] = float(options.random_view_change_x);
     fields[23] = float(options.random_view_change_z);
+    fields[30] = text(options.casing_model);
     fields[44] = text(options.fire_sound);
     fields[45] = text(options.fire_sound_loop_end);
     fields[46] = symbol(options.detection_symbol);
@@ -255,6 +260,30 @@ fn fire_once(session: &mut GameplaySession) -> Vec<EffectDescriptor> {
         )
         .expect("fire step")
         .effects
+}
+
+/// Steps one fire input expected to fail closed.
+fn fire_error(session: &mut GameplaySession) -> crate::GameplayError {
+    session
+        .step(
+            &PlayerInput {
+                fire: true,
+                ..PlayerInput::default()
+            },
+            &[],
+            &CollisionWorld::default(),
+        )
+        .expect_err("fire step must fail closed")
+}
+
+/// Loads one synthetic session with the supplied casing model stem.
+fn casing_session(casing_model: &'static str) -> (TempDir, GameplaySession) {
+    let options = TestWeapon {
+        casing_model,
+        ..TestWeapon::default()
+    };
+
+    test_session(&options, false, &[], false)
 }
 
 /// Steps one neutral input to release the trigger.
@@ -496,16 +525,7 @@ fn gunshot_detection_fails_closed_on_unknown_symbol() {
         ..TestWeapon::default()
     };
     let (_temp, mut session) = test_session(&options, true, &[], false);
-    let error = session
-        .step(
-            &PlayerInput {
-                fire: true,
-                ..PlayerInput::default()
-            },
-            &[],
-            &CollisionWorld::default(),
-        )
-        .expect_err("unknown detection range must fail closed");
+    let error = fire_error(&mut session);
 
     assert_eq!(error.kind(), crate::GameplayErrorKind::InvalidValue);
 }
@@ -984,6 +1004,13 @@ fn loaded_m203_extras_drive_secondary_projectile_blast_and_ammo() {
     assert_eq!(m203_reserve(&session), 5);
     step_alternate_fire(&mut session, &world).expect("secondary fire");
     assert_eq!(m203_reserve(&session), 4);
+    assert!(
+        session
+            .effect_model_descriptors()
+            .iter()
+            .any(|descriptor| descriptor.model_name == "108_05_1"),
+        "loaded M203 - Model must drive the projectile model descriptor"
+    );
 
     step_alternate_fire(&mut session, &world).expect("held secondary fire");
     assert_eq!(m203_reserve(&session), 4);
@@ -992,6 +1019,79 @@ fn loaded_m203_extras_drive_secondary_projectile_blast_and_ammo() {
         wait_for_m203_blast(&mut session, &world, 3.0, 0.5),
         "loaded M203 blast radius and peak must drive explosion"
     );
+}
+
+#[test]
+fn loaded_m203_model_uses_configured_extra_value() {
+    let (_temp, mut session) = m203_session(
+        &M203Extras {
+            model: Some("999_05_1"),
+            ..M203Extras::default()
+        },
+        5,
+    );
+
+    step_alternate_fire(&mut session, &CollisionWorld::default()).expect("secondary fire");
+    assert!(
+        session
+            .effect_model_descriptors()
+            .iter()
+            .any(|descriptor| descriptor.model_name == "999_05_1"),
+        "configured M203 model value must reach transient model descriptors"
+    );
+}
+
+#[test]
+fn loaded_casing_model_spawns_transient_model_and_expires() {
+    let (_temp, mut session) = casing_session("999_01_1");
+
+    fire_once(&mut session);
+
+    let descriptors = session.effect_model_descriptors();
+    assert_eq!(descriptors.len(), 1);
+    assert_eq!(descriptors[0].model_name, "999_01_1");
+
+    let first_position = descriptors[0].position;
+    let first_basis = descriptors[0].basis;
+
+    release_trigger(&mut session);
+
+    let moved = session.effect_model_descriptors();
+    assert_eq!(moved.len(), 1);
+    assert_ne!(moved[0].position, first_position);
+    assert_ne!(moved[0].basis, first_basis);
+
+    for _ in 0..18 {
+        release_trigger(&mut session);
+    }
+
+    assert!(session.effect_model_descriptors().is_empty());
+}
+
+#[test]
+fn loaded_empty_casing_model_emits_no_casing_instance() {
+    let (_temp, mut session) = casing_session("");
+
+    fire_once(&mut session);
+
+    assert!(session.effect_model_descriptors().is_empty());
+}
+
+#[test]
+fn casing_fails_closed_without_loaded_weapon_model_point() {
+    let (_temp, mut session) = casing_session("113_01_1");
+
+    session.set_weapon_model_points(std::collections::BTreeMap::new());
+
+    let error = fire_error(&mut session);
+
+    assert_eq!(error.kind(), crate::GameplayErrorKind::InvalidValue);
+    assert!(
+        error.reason().contains("Casing Model"),
+        "{}",
+        error.reason()
+    );
+    assert!(error.reason().contains("point 3"), "{}", error.reason());
 }
 
 #[test]

@@ -34,11 +34,14 @@ pub(crate) fn corpus_session(level: &str) -> GameplaySession {
     let data_root = DataRoot::open(igix_test_support::corpus_root()).expect("open corpus root");
     let mission_file = MissionPath::parse(level).expect("mission path");
 
-    GameplaySession::builder()
+    let mut session = GameplaySession::builder()
         .root(&data_root)
         .mission_path(&mission_file)
         .spawn_position(WorldVector::ZERO)
         .spawn_yaw(0.0)
         .build()
-        .expect("level session")
+        .expect("level session");
+    crate::tests::loader::install_test_weapon_model_points(&mut session);
+
+    session
 }
