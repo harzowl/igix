@@ -5,8 +5,10 @@ use std::collections::HashMap;
 use igix_core::EnginePosition;
 use igix_mission::{GunRecord, HumanAiRecord, MissionData, StaticModelRecord, TaskTree};
 
-use crate::coords::{MissionOriginExt, ObjectPositionExt};
+use crate::coords::MissionOriginExt;
+use crate::coords::ObjectPositionExt;
 use crate::definitions::GameplayDefinitions;
+use crate::error::{GameplayError, GameplayErrorKind};
 use crate::player::WorldVector;
 use crate::systems::ai::AiAgentScript;
 use crate::systems::ai_types::AiPerceptionViews;
@@ -15,11 +17,11 @@ use crate::systems::{AiAgent, AiCombatConfig, AiMovementConfig, AiPerception};
 /// Builds AI agents from authored soldier placements, guns and AI config.
 pub(super) fn mission_ai_agents(
     mission: &MissionData,
-    spawn: WorldVector,
-    spawn_yaw: f64,
+    _spawn: WorldVector,
+    _spawn_yaw: f64,
     definitions: &GameplayDefinitions,
     difficulty: &str,
-) -> Vec<AiAgent> {
+) -> Result<Vec<AiAgent>, GameplayError> {
     let tree = TaskTree::build(&mission.world_state.raw_tasks);
     let origin = mission.mission_origin_engine();
     let static_models: HashMap<usize, &StaticModelRecord> = mission
@@ -30,32 +32,43 @@ pub(super) fn mission_ai_agents(
         .collect();
     let guns = gun_map(mission);
     let movement = movement_config(definitions);
+    let mut agents = Vec::with_capacity(mission.model_state.human_ai.len());
 
-    mission
-        .model_state
-        .human_ai
-        .iter()
-        .enumerate()
-        .map(|(index, record)| {
-            let soldier =
-                soldier_for_ai(mission, &tree, &static_models, record.header.raw_task_index);
-            let mut agent = agent_for_record(index, record, soldier, origin, spawn, spawn_yaw);
+    for (index, record) in mission.model_state.human_ai.iter().enumerate() {
+        let soldier = soldier_for_ai(mission, &tree, &static_models, record.header.raw_task_index)
+            .ok_or_else(|| unpaired_human_ai_error(record))?;
+        let mut agent = agent_from_soldier(
+            index,
+            record.header.task_id,
+            soldier,
+            origin,
+            record.graph_id,
+        );
+        let gun = primary_gun_for_soldier(&tree, soldier, &guns);
+        let weapon = gun.and_then(|gun| resolve_weapon(definitions, gun));
 
-            if let Some(soldier) = soldier {
-                let gun = primary_gun_for_soldier(&tree, soldier, &guns);
-                let weapon = gun.and_then(|gun| resolve_weapon(definitions, gun));
+        if let Some(weapon) = weapon {
+            apply_weapon_state(&mut agent, weapon);
+        }
 
-                if let Some(weapon) = weapon {
-                    apply_weapon_state(&mut agent, weapon);
-                }
-            }
+        agent.combat.movement = movement;
+        configure_agent(&mut agent, record, &tree, mission, definitions, difficulty);
+        agents.push(agent);
+    }
 
-            agent.combat.movement = movement;
-            configure_agent(&mut agent, record, &tree, mission, definitions, difficulty);
+    Ok(agents)
+}
 
-            agent
-        })
-        .collect()
+/// Builds the fail-closed error for a HumanAI task without an authored soldier parent.
+fn unpaired_human_ai_error(record: &HumanAiRecord) -> GameplayError {
+    GameplayError::without_offset(
+        GameplayErrorKind::InvalidValue,
+        "missions/objects.qvm",
+        format!(
+            "HumanAI task {} has no authored soldier placement parent",
+            record.header.task_id
+        ),
+    )
 }
 
 /// Binds one loaded weapon's magazine capacity and reload duration to an AI agent.
@@ -113,28 +126,6 @@ pub(super) fn gun_map(mission: &MissionData) -> HashMap<usize, &GunRecord> {
         .collect()
 }
 
-/// Builds either the authored soldier agent or the fallback spawn agent.
-fn agent_for_record(
-    index: usize,
-    record: &HumanAiRecord,
-    soldier: Option<&StaticModelRecord>,
-    origin: EnginePosition,
-    spawn: WorldVector,
-    spawn_yaw: f64,
-) -> AiAgent {
-    if let Some(soldier) = soldier {
-        agent_from_soldier(
-            index,
-            record.header.task_id,
-            soldier,
-            origin,
-            record.graph_id,
-        )
-    } else {
-        default_agent(index, spawn, spawn_yaw, record.graph_id)
-    }
-}
-
 /// Builds one agent from authored soldier placement fields.
 fn agent_from_soldier(
     index: usize,
@@ -160,23 +151,6 @@ fn agent_from_soldier(
         .target(target)
         .script(script_perception_views())
         .build()
-}
-
-/// Builds a fallback agent when no authored soldier placement is paired.
-fn default_agent(index: usize, spawn: WorldVector, spawn_yaw: f64, graph_id: i32) -> AiAgent {
-    let offset = index as f64 * 1.5;
-
-    let core = crate::systems::ai::AiAgentCore::new(index as i32 + 1, 1, spawn_yaw)
-        .graph_id(graph_id)
-        .build();
-
-    AiAgent::new(
-        core,
-        WorldVector::new(spawn.x + offset, spawn.y, spawn.z + 4.0),
-        default_perception(),
-    )
-    .script(script_perception_views())
-    .build()
 }
 
 /// Builds script state carrying the recovered default primary/secondary view cones.

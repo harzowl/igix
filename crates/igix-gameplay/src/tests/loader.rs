@@ -280,6 +280,22 @@ fn loader_reports_missing_definition_scripts_as_asset_errors() {
 }
 
 #[test]
+fn unpaired_human_ai_task_fails_closed() {
+    let human_ai = flat_call(
+        "Task_New",
+        task_new_args(11, "HumanAI", &[text("AITYPE_PATROL_AK"), int(0)]),
+    );
+    let (_temp, _root, result) = session_with_objects(vec![human_ai]);
+    let error = result.expect_err("unpaired HumanAI must fail closed");
+
+    assert!(
+        error
+            .reason()
+            .contains("HumanAI task 11 has no authored soldier placement parent")
+    );
+}
+
+#[test]
 fn gameplay_session_loads_and_steps_synthetic_mission() {
     let (_temp, root) = write_root(&root_files());
     let mut session = session_from_fixture_root(&root);

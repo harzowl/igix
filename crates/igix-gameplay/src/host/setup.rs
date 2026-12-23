@@ -59,7 +59,8 @@ impl MissionSetup {
 
         let last_camera = player.camera_pose(&CollisionWorld::default());
         let navigation = NavigationGraph::from_mission(mission);
-        let mut ai = mission_ai_agents(mission, spawn_position, spawn_yaw, definitions, difficulty);
+        let mut ai =
+            mission_ai_agents(mission, spawn_position, spawn_yaw, definitions, difficulty)?;
         let mut ai_scripts = AiScriptRuntime::builder()
             .root(root)
             .mission_rel(mission_rel)

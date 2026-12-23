@@ -429,7 +429,8 @@ impl GameplaySession {
             self.state.dynamic_state.spawn_yaw,
             &self.session_definitions.definitions,
             &self.state.dynamic_state.mission_context.difficulty,
-        );
+        )
+        .expect("validated mission AI agents");
         self.state.dynamic_state.ai_templates = self.state.dynamic_state.ai.clone();
         self.state.dynamic_state.guard_spawns.clear();
         self.session_ai_scripts

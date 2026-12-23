@@ -164,10 +164,31 @@ fn test_objects_script(with_agent: bool) -> Vec<u8> {
         return build_script(&[]);
     }
 
-    build_script(&[flat_call(
+    let ai = flat_call(
         "Task_New",
         task_new_args(11, "HumanAI", &[text("AITYPE_PATROL_AK"), int(0)]),
-    )])
+    );
+    let soldier = flat_call(
+        "Task_New",
+        task_new_args(
+            10,
+            "HumanSoldier",
+            &[
+                float(10.0),
+                float(0.0),
+                float(0.0),
+                float(0.0),
+                text("003_01_1"),
+                int(1),
+                int(1),
+                int(-1),
+                nested(vec![ai]),
+                nested(Vec::new()),
+            ],
+        ),
+    );
+
+    build_script(&[soldier])
 }
 
 /// Builds a synthetic data root with custom firing definitions and optional AI.
