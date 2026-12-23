@@ -280,3 +280,24 @@ fn rotating_object_honors_expression_sound_clock_and_destructable() {
     assert!(flag(&runtime, "RotatingObject_55.isDestroyed"));
     assert!(!flag(&runtime, "RotatingObject_55.isOn"));
 }
+
+#[test]
+fn vehicle_play_sound_expression_gates_runtime_flag() {
+    let task = fields::gameplay_record(
+        60,
+        "Car",
+        vec![fields::gameplay_expression(
+            "Play sound",
+            "external.vehicle_sound",
+        )],
+    );
+    let mut runtime = runtime_from(vec![task]);
+
+    set_bool_symbol(&mut runtime, "external.vehicle_sound", false);
+    runtime.step().expect("vehicle sound off");
+    assert_eq!(runtime.vehicle_play_sound(0), Some(false));
+
+    set_bool_symbol(&mut runtime, "external.vehicle_sound", true);
+    runtime.step().expect("vehicle sound on");
+    assert_eq!(runtime.vehicle_play_sound(0), Some(true));
+}

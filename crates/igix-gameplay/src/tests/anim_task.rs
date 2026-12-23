@@ -3,7 +3,7 @@
 use igix_task::Scalar;
 
 use crate::flow::{AnimTaskDrive, MissionFlowRuntime};
-use crate::mission::{GameplayField, GameplayFieldValue, GameplayTaskRecord, MissionGameplayData};
+use crate::mission::{GameplayFieldValue, GameplayTaskRecord, MissionGameplayData};
 use crate::tests::gameplay_fields::{
     gameplay_bool as bool_field, gameplay_expression as expression, gameplay_field,
     gameplay_int as int_field, gameplay_record as record,
@@ -47,7 +47,12 @@ fn anim_task_record(
 
 /// Builds one target task record with a stable raw mission task index.
 fn target_record(raw_index: usize, task_id: i32, type_name: &str) -> GameplayTaskRecord {
-    let mut task = record(task_id, type_name, Vec::<GameplayField>::new());
+    let fields = if matches!(type_name, "Car" | "Heli" | "Plane") {
+        vec![expression("Play sound", "1")]
+    } else {
+        Vec::new()
+    };
+    let mut task = record(task_id, type_name, fields);
     task.header.raw_task_index = raw_index;
 
     task
