@@ -387,3 +387,37 @@ fn corpus_task_types_resolve_or_are_reported() {
     assert!(data.summary_state.unknown_task_types.is_empty());
     assert!(!observed.is_empty());
 }
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn sound_def_sound_edit_declaration_is_editor_only_not_a_runtime_task() {
+    let root = DataRoot::open(corpus_root()).expect("valid retail data root");
+    let path = MissionPath::parse("location0/level5").expect("mission path");
+    let data = MissionData::builder()
+        .root(&root)
+        .mission(&path)
+        .build()
+        .expect("level5 extraction");
+    let declaration = data
+        .world_state
+        .declarations
+        .iter()
+        .find(|declaration| declaration.type_name == "SoundDefSoundEdit")
+        .expect("SoundDefSoundEdit declaration");
+    let names: Vec<&str> = declaration
+        .fields
+        .iter()
+        .map(|field| field.name.as_str())
+        .collect();
+
+    assert_eq!(names.len(), 11);
+    assert!(names.contains(&"Falloff Begin"));
+    assert!(names.contains(&"MinPlayLength"));
+    assert!(
+        data.world_state
+            .raw_tasks
+            .iter()
+            .all(|task| task.type_name != "SoundDefSoundEdit"),
+        "SoundDefSoundEdit must remain editor declaration metadata only"
+    );
+}
