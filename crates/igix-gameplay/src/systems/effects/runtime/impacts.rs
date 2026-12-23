@@ -313,5 +313,6 @@ fn impact_dust_particle(
             base_alpha: alpha,
             alpha,
         },
+        min_screen_half_pixels: None,
     }
 }

@@ -15,8 +15,6 @@ fn descriptor_exposes_frame_growth_timing_colour_and_fade_mode() {
         sprite,
         frame,
         size,
-        base_size,
-        size_delta,
         age_ticks,
         life_ticks,
         rotation,
@@ -31,9 +29,9 @@ fn descriptor_exposes_frame_growth_timing_colour_and_fade_mode() {
 
     assert_eq!(*sprite, EffectSprite::SmokeSpriteOne);
     assert_eq!(*frame, 0);
-    assert_eq!(*base_size, 0.7);
-    assert_eq!(*size_delta, 2.5);
-    assert!(*size > *base_size);
+    assert_eq!(size.base, 0.7);
+    assert_eq!(size.delta, 2.5);
+    assert!(size.current > size.base);
     assert_eq!(*age_ticks, 1);
     assert_eq!(*life_ticks, 6);
     assert!(rotation.is_finite());
@@ -42,6 +40,43 @@ fn descriptor_exposes_frame_growth_timing_colour_and_fade_mode() {
     assert_eq!(colour.blue, 1.0);
     assert_eq!(*fade_mode, SmokeFadeMode::Darkening);
     assert!(*alpha > 0.0 && *alpha <= 1.0);
+}
+
+#[test]
+fn m203_trail_particle_uses_recovered_delay_life_rotation_and_screen_size() {
+    let mut effects = EffectRuntime::new();
+
+    effects.spawn_m203_trail(WorldVector::new(1.0, 2.0, 3.0));
+
+    let particle = effects.particles.first().expect("M203 trail particle");
+
+    assert_eq!(particle.sprite, EffectSprite::SmokeSpriteOne);
+    assert_eq!(particle.fade_mode, SmokeFadeMode::Additive);
+    assert_eq!(particle.min_screen_half_pixels, Some(0.5));
+    assert!(particle.timing_state.hold_ticks >= 7);
+    assert!(particle.timing_state.life_ticks > particle.timing_state.hold_ticks);
+    assert!(particle.timing_state.size == 0.0 && particle.timing_state.base_size == 0.0);
+    assert!(particle.timing_state.rotation_speed.abs() < 2.0);
+    assert!(particle.velocity.x.abs() > 0.0 && particle.velocity.y == 0.0);
+
+    let initial_tick = effects.descriptors().first().cloned().expect("descriptor");
+
+    for _ in 0..20 {
+        effects.step();
+    }
+
+    assert!(effects.particles.is_empty());
+    assert!(effects.descriptors().is_empty());
+
+    let EffectDescriptor::Sprite {
+        min_screen_half_pixels,
+        ..
+    } = initial_tick
+    else {
+        panic!("sprite descriptor expected");
+    };
+
+    assert_eq!(min_screen_half_pixels, Some(0.5));
 }
 
 #[test]

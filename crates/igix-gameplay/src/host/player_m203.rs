@@ -282,6 +282,10 @@ impl GameplaySession {
 
                 return Ok(None);
             }
+
+            self.session_effects
+                .effects
+                .spawn_m203_trail(projectile.position);
         }
 
         Ok(Some(projectile))

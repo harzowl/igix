@@ -1134,6 +1134,36 @@ fn loaded_m203_extras_drive_secondary_projectile_blast_and_ammo() {
     );
 }
 
+/// Loads a synthetic M16A2 session with default loaded M203 extras.
+fn default_m203_fire_session() -> (TempDir, GameplaySession) {
+    m203_session(&M203Extras::default(), 5)
+}
+
+#[test]
+fn loaded_m203_secondary_fire_spawns_recovered_smoke_trail() {
+    let (_temp, mut session) = default_m203_fire_session();
+    let empty_world = CollisionWorld::default();
+
+    step_alternate_fire(&mut session, &empty_world).expect("secondary fire");
+
+    let trail = session.effect_descriptors().into_iter().find(|descriptor| {
+        matches!(
+            descriptor,
+            crate::systems::EffectDescriptor::Sprite {
+                sprite: crate::systems::EffectSprite::SmokeSpriteOne,
+                fade_mode: crate::systems::SmokeFadeMode::Additive,
+                min_screen_half_pixels: Some(pixels),
+                ..
+            } if (*pixels - 0.5).abs() < 1.0e-6
+        )
+    });
+
+    assert!(
+        trail.is_some(),
+        "M203 projectile must emit the recovered smoke1 trail particle"
+    );
+}
+
 #[test]
 fn loaded_m203_model_uses_configured_extra_value() {
     let (_temp, mut session) = m203_session(

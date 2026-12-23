@@ -41,7 +41,7 @@ pub use effects::{
     EFFECT_SPRITES, EffectDescriptor, EffectRuntime, EffectSprite, ExplosionBurst,
     ExplosionBurstTiming, ExplosionConfig, ImpactBurst, ImpactDecal, MissileTrailConfig,
     ModelEffectBasis, ModelEffectDescriptor, ShotTracer, SmokeConfig, SmokeFadeMode,
-    SpriteParticle,
+    SpriteParticle, SpriteSizeState,
 };
 pub use navigation::{
     NavigationGraph, NavigationPatrolCommand, NavigationPatrolStep, NavigationWaypoint,
