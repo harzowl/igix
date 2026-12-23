@@ -46,11 +46,7 @@ pub(super) fn mission_ai_agents(
                 let weapon = gun.and_then(|gun| resolve_weapon(definitions, gun));
 
                 if let Some(weapon) = weapon {
-                    let capacity = weapon.ballistics.rounds_per_clip.max(0);
-
-                    agent.combat.weapon_state.weapon_id = Some(weapon.identity.weapon_id);
-                    agent.combat.weapon_state.clip_capacity = capacity;
-                    agent.combat.weapon_state.clip_remaining = capacity;
+                    apply_weapon_state(&mut agent, weapon);
                 }
             }
 
@@ -60,6 +56,19 @@ pub(super) fn mission_ai_agents(
             agent
         })
         .collect()
+}
+
+/// Binds one loaded weapon's magazine capacity and reload duration to an AI agent.
+fn apply_weapon_state(agent: &mut AiAgent, weapon: &crate::definitions::WeaponDefinition) {
+    let capacity = weapon.ballistics.rounds_per_clip.max(0);
+    let reload_ticks = (f64::from(weapon.ballistics.reload_time.max(0.0)) * 30.0)
+        .ceil()
+        .max(0.0) as i32;
+
+    agent.combat.weapon_state.weapon_id = Some(weapon.identity.weapon_id);
+    agent.combat.weapon_state.clip_capacity = capacity;
+    agent.combat.weapon_state.clip_remaining = capacity;
+    agent.combat.weapon_state.reload_duration_ticks = reload_ticks;
 }
 
 /// Applies authored AI config and generator state to one agent.

@@ -41,19 +41,23 @@ fn state_clip_prefers_weapon_movement_and_firing_clips() {
     let animations = weapon_animations();
 
     assert_eq!(
-        state_animation_clip(Some(&animations), true, false, 4),
+        state_animation_clip(Some(&animations), true, false, false, 4),
         Some(11)
     );
     assert_eq!(
-        state_animation_clip(Some(&animations), false, true, 4),
+        state_animation_clip(Some(&animations), false, true, false, 4),
         Some(12)
     );
     assert_eq!(
-        state_animation_clip(Some(&animations), false, false, 4),
+        state_animation_clip(Some(&animations), false, false, false, 4),
         Some(10)
     );
-    assert_eq!(state_animation_clip(None, true, false, 4), Some(4));
-    assert_eq!(state_animation_clip(None, true, false, -1), None);
+    assert_eq!(
+        state_animation_clip(Some(&animations), true, true, true, 4),
+        Some(13)
+    );
+    assert_eq!(state_animation_clip(None, true, false, false, 4), Some(4));
+    assert_eq!(state_animation_clip(None, true, false, false, -1), None);
 }
 
 #[test]

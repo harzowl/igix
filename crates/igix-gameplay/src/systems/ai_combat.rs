@@ -107,6 +107,12 @@ pub struct AiCombatWeaponState {
     /// Rounds remaining in the AI weapon magazine.
     pub clip_remaining: i32,
 
+    /// Authored reload duration in 30 Hz ticks.
+    pub reload_duration_ticks: i32,
+
+    /// Remaining ticks of an active authored magazine reload.
+    pub reload_ticks_remaining: i32,
+
     /// Authored AI type and difficulty combat configuration.
     pub config: Option<AiCombatConfig>,
 
@@ -157,6 +163,7 @@ impl AiCombatState {
         self.ai_combat_sequence.sequence_round_limit = 0;
         self.ai_combat_sequence.sequence_cooldown_ticks = 0;
         self.weapon_state.clip_remaining = self.weapon_state.clip_capacity;
+        self.weapon_state.reload_ticks_remaining = 0;
         self.evasive_action = AiEvasiveAction::None;
         self.evasive_state.evasive_direction = 0;
         self.evasive_state.evasive_ticks_remaining = 0;
@@ -321,6 +328,10 @@ impl AiAgent {
             return false;
         }
 
+        if self.advance_weapon_reload() {
+            return false;
+        }
+
         let Some(config) = self.combat.weapon_state.config else {
             return true;
         };
@@ -340,6 +351,7 @@ impl AiAgent {
         if self.combat.weapon_state.clip_capacity > 0
             && self.combat.weapon_state.clip_remaining <= 0
         {
+            self.start_weapon_reload();
             begin_sequence_delay(self, &config);
 
             return false;
@@ -383,6 +395,34 @@ impl AiAgent {
         apply_recoil_recovery(self, &config);
 
         true
+    }
+
+    /// Advances an active magazine reload and refills on completion.
+    fn advance_weapon_reload(&mut self) -> bool {
+        let state = &mut self.combat.weapon_state;
+
+        if state.reload_ticks_remaining <= 0 {
+            return false;
+        }
+
+        state.reload_ticks_remaining -= 1;
+
+        if state.reload_ticks_remaining == 0 {
+            state.clip_remaining = state.clip_capacity;
+        }
+
+        true
+    }
+
+    /// Starts a configured reload or refills immediately when no duration is authored.
+    fn start_weapon_reload(&mut self) {
+        let state = &mut self.combat.weapon_state;
+
+        if state.reload_duration_ticks > 0 {
+            state.reload_ticks_remaining = state.reload_duration_ticks;
+        } else {
+            state.clip_remaining = state.clip_capacity;
+        }
     }
 }
 
@@ -472,11 +512,6 @@ fn begin_sequence_delay(agent: &mut AiAgent, config: &AiCombatConfig) {
     agent.combat.ai_combat_sequence.sequence_rounds = 0;
     agent.combat.ai_combat_sequence.sequence_round_limit = 0;
     agent.combat.ai_combat_sequence.sequence_cooldown_ticks = delay_ticks(delay);
-
-    if agent.combat.weapon_state.clip_capacity > 0 && agent.combat.weapon_state.clip_remaining <= 0
-    {
-        agent.combat.weapon_state.clip_remaining = agent.combat.weapon_state.clip_capacity;
-    }
 }
 
 /// Converts one authored delay in seconds into rounded 30 Hz ticks.

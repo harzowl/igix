@@ -44,6 +44,7 @@ pub(crate) fn selected_ai_clip(session: &GameplaySession, raw_task_index: usize)
         animations,
         agent.core.destination.is_some(),
         agent.combat.ai_combat_shot.shot_cooldown_ticks > 0,
+        agent.combat.weapon_state.reload_ticks_remaining > 0,
         agent.core.animation.clip_id,
     )
 }
@@ -54,12 +55,15 @@ pub(crate) fn state_animation_clip(
     animations: Option<&WeaponAnimations>,
     moving: bool,
     firing: bool,
+    reloading: bool,
     script_clip: i32,
 ) -> Option<i32> {
     let state_clip = animations.and_then(|animations| {
         let stand = clip_id_from_agent(animations.core.stand);
 
-        if moving {
+        if reloading {
+            clip_id_from_agent(animations.core.reload).or(stand)
+        } else if moving {
             clip_id_from_agent(animations.core.moving).or(stand)
         } else if firing {
             clip_id_from_agent(animations.fire.fire_primary).or(stand)
