@@ -89,11 +89,7 @@ fn build_view_model_variant(
         textures_by_name,
     );
 
-    Some(ViewModelVariant {
-        weapon_id,
-        hand: meshes.hand,
-        weapon: meshes.weapon,
-    })
+    Some(meshes.into_variant(weapon_id))
 }
 
 /// Maps existing world texture names to their indices for deduplication.
@@ -119,6 +115,42 @@ struct ViewModelMeshes {
 
     /// Textures referenced by either mesh before global remapping.
     textures: Vec<SceneTexture>,
+
+    /// Retained runtime animation source for this weapon variant.
+    animation: Option<ViewModelAnimationSource>,
+}
+
+/// Runtime animation inputs retained before converting to the public variant.
+struct ViewModelAnimationSource {
+    /// Raw skin bindings for the HumanView hand model.
+    hand_skin: std::sync::Arc<super::ModelSkin>,
+
+    /// HumanView skeleton animation set.
+    hand_set: std::sync::Arc<super::AnimationSet>,
+
+    /// Rigid weapon mesh before bone attachment.
+    weapon_base: ModelMesh,
+
+    /// Initial authored stand clip id.
+    stand_clip: i32,
+}
+
+impl ViewModelMeshes {
+    /// Converts loaded meshes and optional animation source into a public variant.
+    fn into_variant(self, weapon_id: i32) -> ViewModelVariant {
+        match self.animation {
+            Some(source) => ViewModelVariant::with_animation(
+                weapon_id,
+                self.hand,
+                self.weapon,
+                source.hand_skin,
+                source.hand_set,
+                source.weapon_base,
+                source.stand_clip,
+            ),
+            None => ViewModelVariant::new(weapon_id, self.hand, self.weapon).build(),
+        }
+    }
 }
 
 /// Resolves posed hand and bone-attached weapon meshes plus their textures.
@@ -152,7 +184,9 @@ fn view_model_meshes(
             set.pose_bone_transform_with_root_motion(clip_id, 0.0, HUMAN_VIEW_WEAPON_BONE)
         })?;
     let hand = tables.load.models.get(hand_index)?.clone();
-    let mut weapon_mesh = tables.load.models.get(weapon_index)?.clone();
+    let weapon_base = tables.load.models.get(weapon_index)?.clone();
+    let mut weapon_mesh = weapon_base.clone();
+    let animation = view_model_animation(&tables, hand_index, weapon_base, clip_id);
 
     weapon_mesh.attach_to_bone(bone);
 
@@ -160,7 +194,32 @@ fn view_model_meshes(
         hand,
         weapon: weapon_mesh,
         textures: tables.load.textures,
+        animation,
     })
+}
+
+/// Retains HumanView skin, animation set and rigid weapon source for sampling.
+fn view_model_animation(
+    tables: &ModelTables,
+    hand_index: usize,
+    weapon_base: ModelMesh,
+    clip_id: i32,
+) -> Option<ViewModelAnimationSource> {
+    let hand_skin = tables
+        .load
+        .skins
+        .get(hand_index)
+        .and_then(|skin| skin.as_ref().cloned());
+    let hand_set = tables.animation_sets.get(&HUMAN_VIEW_SKELETON_ID).cloned();
+
+    hand_skin
+        .zip(hand_set)
+        .map(|(hand_skin, hand_set)| ViewModelAnimationSource {
+            hand_skin: std::sync::Arc::new(hand_skin),
+            hand_set,
+            weapon_base,
+            stand_clip: clip_id,
+        })
 }
 
 /// Builds standalone HumanView model tables that keep the stand clip root translation.

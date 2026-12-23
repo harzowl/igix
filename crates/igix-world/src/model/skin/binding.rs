@@ -364,6 +364,21 @@ impl ModelSkin {
         self.sections_from_posed(&posed)
     }
 
+    /// Poses every section and normal with the clip root translation applied.
+    ///
+    /// The first-person HumanView rig preserves the authored root translation.
+    pub(crate) fn pose_sections_and_normals_with_root_motion(
+        &self,
+        set: &AnimationSet,
+        clip_id: i32,
+        time_seconds: f32,
+    ) -> PosedSections {
+        let poses = set.evaluate_bone_poses_with_root_motion(clip_id, time_seconds);
+        let posed = self.pose_from_poses(&poses);
+
+        self.sections_from_posed(&posed)
+    }
+
     /// Splits posed base vertices into per-section positions and normals.
     fn sections_from_posed(&self, posed: &[PosedSkinnedVertex]) -> PosedSections {
         let mut positions = Vec::with_capacity(self.section_spans.len());

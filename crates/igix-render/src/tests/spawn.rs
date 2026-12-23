@@ -348,11 +348,7 @@ fn spawn_scene_creates_toggleable_view_model_variants() {
             .presentation
             .view_model
             .variants
-            .push(igix_world::ViewModelVariant {
-                weapon_id,
-                hand: part.clone(),
-                weapon: part.clone(),
-            });
+            .push(igix_world::ViewModelVariant::new(weapon_id, part.clone(), part.clone()).build());
     }
 
     let scene = RenderSceneData::from_world(&world);

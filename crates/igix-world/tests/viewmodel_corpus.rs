@@ -129,3 +129,45 @@ fn world_loads_transient_weapon_effect_models_and_gun_model_points() {
         );
     }
 }
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn view_model_samples_loaded_action_clips_at_runtime() {
+    let root = igix_assets::DataRoot::open(igix_test_support::corpus_root()).expect("root");
+    let definitions =
+        igix_gameplay::definitions::GameplayDefinitions::load(&root).expect("definitions");
+    let scene = support::world_scene("location0/level4");
+    let variant = scene
+        .presentation
+        .view_model
+        .variants
+        .iter()
+        .find(|variant| {
+            definitions.weapons.iter().any(|weapon| {
+                weapon.identity.weapon_id == variant.weapon_id
+                    && weapon.animations.fire.fire_primary >= 0
+            })
+        })
+        .expect("animated variant");
+    let weapon = definitions
+        .weapons
+        .iter()
+        .find(|weapon| weapon.identity.weapon_id == variant.weapon_id)
+        .expect("weapon definition");
+    let stand_clip = weapon.animations.core.stand;
+    let fire_clip = weapon.animations.fire.fire_primary;
+
+    assert_eq!(variant.stand_clip(), stand_clip);
+    assert!(variant.has_clip(stand_clip));
+    assert!(variant.has_clip(fire_clip));
+
+    let stand = variant.pose(stand_clip, 0.0).expect("stand pose");
+    let fire = variant.pose(fire_clip, 0.25).expect("fire pose");
+
+    assert_eq!(stand.hand.len(), variant.hand.sections.len());
+    assert_eq!(stand.weapon.len(), variant.weapon.sections.len());
+    assert_eq!(fire.hand.len(), stand.hand.len());
+    assert_ne!(stand.hand, fire.hand);
+    assert!(variant.pose(-1, 0.0).is_none());
+    assert!(variant.pose(999_999, 0.0).is_none());
+}
