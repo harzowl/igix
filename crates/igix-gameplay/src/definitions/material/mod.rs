@@ -198,6 +198,27 @@ pub struct MaterialImpactEffect {
     pub secondary_explosion_enabled: bool,
 }
 
+/// Required penetration-power margin above the authored threshold.
+///
+/// Recovered `ProcessGunShotEntry` compares the positive difference against
+/// `1.0` before continuing the shot.
+const GUNSHOT_PENETRATION_MARGIN: f32 = 1.0;
+
+/// Recovered equal-energy penetration probability.
+///
+/// When `penetration_power - response_primary == 0`, `ProcessGunShotEntry`
+/// continues the ray with probability `0.6` against a target task.
+const GUNSHOT_EQUAL_PENETRATION_CHANCE: f64 = 0.6;
+
+/// Converts authored material response degrees to radians.
+///
+/// `ProcessGunShotEntry` multiplies `response_secondary` by
+/// `0.01745329238474369`.
+const GUNSHOT_DEGREES_TO_RADIANS: f32 = 0.017_453_292;
+
+/// Right-angle offset used by the recovered ricochet-angle formula.
+const GUNSHOT_RIGHT_ANGLE_RADIANS: f32 = std::f32::consts::FRAC_PI_2;
+
 impl MaterialDefinition {
     /// Reports whether the recovered camera sweep skips this material.
     ///
