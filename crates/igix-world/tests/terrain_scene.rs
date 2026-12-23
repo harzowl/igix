@@ -26,6 +26,37 @@ fn synthetic_world_carries_sky_lighting_and_terrain_inputs() {
 }
 
 #[test]
+fn synthetic_world_propagates_authored_object_lighting_effects() {
+    let (_temp, root, mission) = support::write_default_case();
+    let scene = support::scene(&root, &mission).expect("synthetic world assembles");
+    let rigid = scene
+        .geometry
+        .placements
+        .iter()
+        .find(|placement| placement.kind == igix_world::PlacementKind::RigidObject)
+        .expect("rigid object placement");
+    let building = scene
+        .geometry
+        .placements
+        .iter()
+        .find(|placement| placement.kind == igix_world::PlacementKind::Building)
+        .expect("building placement");
+
+    assert_eq!(
+        rigid.shading.lighting_effect.ambient,
+        SceneColor::new(0.5, 0.5, 0.5)
+    );
+    assert_eq!(
+        rigid.shading.lighting_effect.angular,
+        SceneColor::new(1.0, 1.0, 1.0)
+    );
+    assert_eq!(
+        building.shading.lighting_effect,
+        igix_world::PlacementLightingEffect::default()
+    );
+}
+
+#[test]
 fn synthetic_world_accepts_missing_optional_height_grid() {
     let mut files = support::data::default_files();
 

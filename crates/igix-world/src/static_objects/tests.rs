@@ -90,6 +90,7 @@ fn spline_spec(raw_task_index: usize, collision_lod: i32) -> SplineSegmentSpec {
         },
         start_orientation: OrientationAngles::zero(),
         end_orientation: OrientationAngles::zero(),
+        lighting_effect: crate::model::PlacementLightingEffect::default(),
     }
 }
 

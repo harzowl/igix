@@ -487,7 +487,7 @@ mod tests {
             model_instance_index: 0,
             local_radius: 3.7,
             lightmap: None,
-            baked_vertex_colours: None,
+            shading: crate::model::PlacementShading::default(),
             attachment_path: Vec::new(),
             transform: SceneTransform::from_translation(RenderPosition::new(10.0, 2.0, -3.0)),
             source_position: RawPosition {
