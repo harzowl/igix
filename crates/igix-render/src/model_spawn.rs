@@ -38,6 +38,7 @@ impl SpawnContext<'_, '_> {
                     plan,
                     batch.state,
                     false,
+                    igix_world::PlacementLightingEffect::default(),
                     texture.clone(),
                     image_handles,
                 );
@@ -85,6 +86,7 @@ impl SpawnContext<'_, '_> {
                     plan,
                     batch.state,
                     batch.lightmapped,
+                    igix_world::PlacementLightingEffect::default(),
                     atlas.clone(),
                     images,
                 );
@@ -238,6 +240,7 @@ fn spawn_lod_batch(
         assets.plan,
         batch.state,
         batch.lightmapped,
+        batch.object_lighting,
         frame.atlas.clone(),
         assets.images,
     );
@@ -283,6 +286,7 @@ fn spawn_model_batch(
         plan,
         batch.state,
         batch.lightmapped,
+        batch.object_lighting,
         texture.clone(),
         images,
     );

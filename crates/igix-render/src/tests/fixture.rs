@@ -232,7 +232,7 @@ fn placement(origin: (f32, f32, f32), task_index: usize) -> ModelPlacement {
         model_instance_index: 0,
         local_radius: 1.5,
         lightmap: None,
-        baked_vertex_colours: None,
+        shading: igix_world::PlacementShading::default(),
         attachment_path: Vec::new(),
         transform: SceneTransform {
             translation: RenderPosition {

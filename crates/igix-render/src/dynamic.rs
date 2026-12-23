@@ -465,6 +465,7 @@ fn spawn_placement_batch(
         spawn.plan,
         batch_state,
         batch_lightmapped,
+        spawn.batch.object_lighting,
         batch_texture,
         spawn.images,
     );
@@ -522,12 +523,14 @@ impl SpawnContext<'_, '_> {
         plan: &ScenePlan,
         state: igix_world::MaterialDrawState,
         lightmapped: bool,
+        object_lighting: igix_world::PlacementLightingEffect,
         texture: Handle<Image>,
         images: &[Handle<Image>],
     ) -> Handle<ModelMaterial> {
-        let mut uniform = plan.model_lighting.model_uniform(&state);
+        let lighting = plan.model_lighting.with_object_effect(object_lighting);
+        let mut uniform = lighting.model_uniform(&state);
 
-        uniform.lightmap = crate::vectors::vec4_lightmap(lightmapped, plan.model_lighting.mip_bias);
+        uniform.lightmap = crate::vectors::vec4_lightmap(lightmapped, lighting.mip_bias);
 
         let lightmap = if lightmapped {
             images

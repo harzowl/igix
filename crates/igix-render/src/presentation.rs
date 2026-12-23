@@ -107,6 +107,7 @@ fn spawn_variant(
             frame.plan,
             batch.state,
             batch.lightmapped,
+            batch.object_lighting,
             frame.atlas.clone(),
             frame.images,
         );
