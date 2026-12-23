@@ -986,6 +986,49 @@ mod tests {
     }
 
     #[test]
+    fn magic_object_gear_decodes_and_rejects_bad_shapes() {
+        let gear = parse(
+            "TASKTYPE_GEAR",
+            vec![
+                Value::Float { value: 90.0 },
+                Value::int(1),
+                Value::Float { value: 0.98 },
+                Value::Float { value: 0.1 },
+                Value::Float { value: 0.5 },
+            ],
+        )
+        .expect("gear definition");
+
+        assert_eq!(
+            gear.behavior,
+            MagicObjectParameters::Gear {
+                angle_degrees: 90.0,
+                mode: 1,
+                smoothing: 0.98,
+                threshold_a: 0.1,
+                threshold_b: 0.5,
+            }
+        );
+        assert_error_kind(
+            parse("TASKTYPE_GEAR", vec![Value::int(90)]),
+            MissionErrorKind::MalformedCallback,
+        );
+        assert_error_kind(
+            parse(
+                "TASKTYPE_GEAR",
+                vec![
+                    Value::int(90),
+                    text("bad mode"),
+                    Value::int(0),
+                    Value::int(0),
+                    Value::int(0),
+                ],
+            ),
+            MissionErrorKind::InvalidValue,
+        );
+    }
+
+    #[test]
     fn magic_object_visibility_filters_gameplay_volumes() {
         for task_type in ["TASKTYPE_DEATHZONE", "TASKTYPE_SCAMERALENSVIEWCONE"] {
             let hidden = parse(task_type, Vec::new()).expect("hidden zone");
