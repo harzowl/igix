@@ -11,5 +11,6 @@ pub use config::{
 };
 pub use runtime::EffectRuntime;
 pub use types::{
-    EffectDescriptor, ExplosionBurst, ImpactBurst, ImpactDecal, ShotTracer, SpriteParticle,
+    EffectDescriptor, ExplosionBurst, ExplosionBurstTiming, ImpactBurst, ImpactDecal, ShotTracer,
+    SpriteParticle,
 };

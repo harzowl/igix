@@ -36,8 +36,9 @@ pub use audio::{
 pub use combat::{ActorTarget, Combatant, HitOutcome, Inventory, WeaponRuntime};
 pub use effects::ENGINE_TRACER_LIFE_TICKS;
 pub use effects::{
-    EFFECT_SPRITES, EffectDescriptor, EffectRuntime, EffectSprite, ExplosionBurst, ExplosionConfig,
-    ImpactBurst, ImpactDecal, ShotTracer, SmokeConfig, SmokeFadeMode, SpriteParticle,
+    EFFECT_SPRITES, EffectDescriptor, EffectRuntime, EffectSprite, ExplosionBurst,
+    ExplosionBurstTiming, ExplosionConfig, ImpactBurst, ImpactDecal, ShotTracer, SmokeConfig,
+    SmokeFadeMode, SpriteParticle,
 };
 pub use navigation::{
     NavigationGraph, NavigationPatrolCommand, NavigationPatrolStep, NavigationWaypoint,

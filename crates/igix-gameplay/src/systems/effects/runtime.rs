@@ -10,7 +10,8 @@ use super::runtime_helpers::{
     advance_decals, advance_effect_clock, advance_impacts, advance_tracers,
 };
 use super::types::{
-    EffectDescriptor, ExplosionBurst, ImpactBurst, ImpactDecal, ShotTracer, SpriteParticle,
+    EffectDescriptor, ExplosionBurst, ExplosionBurstTiming, ImpactBurst, ImpactDecal, ShotTracer,
+    SpriteParticle,
 };
 use crate::player::WorldVector;
 use crate::random::PseudoRandomState;
@@ -37,6 +38,36 @@ pub struct EffectRuntime {
 
     /// Monotonic serial used for deterministic effect randomness.
     pub serial: u64,
+}
+
+/// Loaded fields needed to append one explosion burst record.
+struct ExplosionBurstSpec<'a> {
+    /// Burst origin in metres.
+    position: WorldVector,
+
+    /// Burst radius in metres.
+    radius: f32,
+
+    /// Falloff radius in metres.
+    falloff_radius: f32,
+
+    /// Explosion damage scale.
+    damage_scale: f32,
+
+    /// Horizontal effect scale in metres.
+    horizontal_scale: f32,
+
+    /// Vertical effect scale in metres.
+    vertical_scale: f32,
+
+    /// Fragment spawn budget.
+    fragments: u32,
+
+    /// Fireball spawn budget.
+    fireballs: u32,
+
+    /// Authored explosion sound name.
+    sound_name: &'a str,
 }
 
 impl EffectRuntime {
@@ -100,18 +131,62 @@ impl EffectRuntime {
 
     /// Spawns one explosion burst from authored explosion configuration.
     pub fn spawn_explosion(&mut self, position: WorldVector, config: &ExplosionConfig) {
-        self.explosions.push(ExplosionBurst {
+        let radius = config.tuning.radius.max(0.0);
+
+        self.spawn_explosion_spec(ExplosionBurstSpec {
             position,
-            radius: config.tuning.radius.max(0.0),
+            radius,
             falloff_radius: config.tuning.falloff_radius.max(0.0),
             damage_scale: config.tuning.damage_scale.max(0.0),
-            age_ticks: 0,
-            age_fraction: 0.0,
-            duration_ticks: ENGINE_EXPLOSION_DURATION_TICK_COUNT.max(1),
-            fragments_left: config.tuning.fragments,
+            horizontal_scale: radius,
+            vertical_scale: radius,
+            fragments: config.tuning.fragments,
             fireballs: config.tuning.fireballs,
-            fireballs_left: config.tuning.fireballs,
-            sound_name: config.tuning.sound_name.trim().to_owned(),
+            sound_name: &config.tuning.sound_name,
+        });
+    }
+
+    /// Spawns one burst with independent horizontal and vertical effect scales.
+    pub fn spawn_magic_explosion(
+        &mut self,
+        position: WorldVector,
+        horizontal_scale: f32,
+        vertical_scale: f32,
+        fragments: u32,
+        fireballs: u32,
+        sound_name: &str,
+    ) {
+        self.spawn_explosion_spec(ExplosionBurstSpec {
+            position,
+            radius: horizontal_scale.max(vertical_scale).max(0.0),
+            falloff_radius: 0.0,
+            damage_scale: 0.0,
+            horizontal_scale,
+            vertical_scale,
+            fragments,
+            fireballs,
+            sound_name,
+        });
+    }
+
+    /// Appends one burst record with explicit scale and budget fields.
+    fn spawn_explosion_spec(&mut self, spec: ExplosionBurstSpec<'_>) {
+        self.explosions.push(ExplosionBurst {
+            position: spec.position,
+            radius: spec.radius,
+            falloff_radius: spec.falloff_radius,
+            damage_scale: spec.damage_scale,
+            horizontal_scale: spec.horizontal_scale.max(0.0),
+            vertical_scale: spec.vertical_scale.max(0.0),
+            timing: ExplosionBurstTiming {
+                age_ticks: 0,
+                age_fraction: 0.0,
+                duration_ticks: ENGINE_EXPLOSION_DURATION_TICK_COUNT.max(1),
+            },
+            fragments_left: spec.fragments,
+            fireballs: spec.fireballs,
+            fireballs_left: spec.fireballs,
+            sound_name: spec.sound_name.trim().to_owned(),
         });
     }
 
@@ -180,23 +255,25 @@ impl EffectRuntime {
         self.retain_particles();
 
         for explosion in &mut self.explosions {
-            explosion.age_fraction += tick_delta;
+            explosion.timing.age_fraction += tick_delta;
 
-            let whole = explosion.age_fraction.floor();
+            let whole = explosion.timing.age_fraction.floor();
 
-            explosion.age_fraction -= whole;
+            explosion.timing.age_fraction -= whole;
 
             for _ in 0..whole as u32 {
-                explosion.age_ticks += 1;
+                explosion.timing.age_ticks += 1;
 
                 if explosion.fragments_left > 0
-                    && explosion.age_ticks % ENGINE_EXPLOSION_FRAGMENT_INTERVAL_TICK_COUNT == 0
+                    && explosion.timing.age_ticks % ENGINE_EXPLOSION_FRAGMENT_INTERVAL_TICK_COUNT
+                        == 0
                 {
                     explosion.fragments_left -= 1;
                 }
 
                 if explosion.fireballs_left > 0
-                    && explosion.age_ticks % ENGINE_EXPLOSION_FRAGMENT_INTERVAL_TICK_COUNT == 0
+                    && explosion.timing.age_ticks % ENGINE_EXPLOSION_FRAGMENT_INTERVAL_TICK_COUNT
+                        == 0
                 {
                     explosion.fireballs_left -= 1;
                 }
@@ -204,7 +281,7 @@ impl EffectRuntime {
         }
 
         self.explosions
-            .retain(|explosion| explosion.age_ticks < explosion.duration_ticks);
+            .retain(|explosion| explosion.timing.age_ticks < explosion.timing.duration_ticks);
 
         advance_tracers(&mut self.tracers, tick_delta);
         advance_impacts(&mut self.impacts, tick_delta);
@@ -242,9 +319,12 @@ impl EffectRuntime {
         for explosion in &self.explosions {
             output.push(EffectDescriptor::Explosion {
                 position: explosion.position,
-                expansion: explosion.age_ticks as f32 / explosion.duration_ticks as f32,
+                expansion: explosion.timing.age_ticks as f32
+                    / explosion.timing.duration_ticks as f32,
                 radius: explosion.radius,
                 falloff_radius: explosion.falloff_radius,
+                horizontal_scale: explosion.horizontal_scale,
+                vertical_scale: explosion.vertical_scale,
                 damage_scale: explosion.damage_scale,
                 fireballs: explosion.fireballs,
                 fireballs_left: explosion.fireballs_left,

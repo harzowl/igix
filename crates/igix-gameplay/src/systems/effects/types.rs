@@ -80,6 +80,19 @@ pub struct SpriteParticle {
     pub alpha_state: SpriteParticleAlphaState,
 }
 
+/// Elapsed and total lifetime timing for one explosion burst.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExplosionBurstTiming {
+    /// Elapsed ticks since detonation.
+    pub age_ticks: u32,
+
+    /// Fractional elapsed tick awaiting integer lifetime publication.
+    pub age_fraction: f32,
+
+    /// Total burst duration ticks.
+    pub duration_ticks: u32,
+}
+
 /// One explosion fireball/fragment burst state.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExplosionBurst {
@@ -95,14 +108,14 @@ pub struct ExplosionBurst {
     /// Explosion damage scale.
     pub damage_scale: f32,
 
-    /// Elapsed ticks since detonation.
-    pub age_ticks: u32,
+    /// Authored horizontal effect scale in metres.
+    pub horizontal_scale: f32,
 
-    /// Fractional elapsed tick awaiting integer lifetime publication.
-    pub age_fraction: f32,
+    /// Authored vertical effect scale in metres.
+    pub vertical_scale: f32,
 
-    /// Total burst duration ticks.
-    pub duration_ticks: u32,
+    /// Elapsed and total lifetime timing.
+    pub timing: ExplosionBurstTiming,
 
     /// Remaining fragment spawn budget.
     pub fragments_left: u32,
@@ -302,6 +315,12 @@ pub enum EffectDescriptor {
 
         /// Falloff radius in metres.
         falloff_radius: f32,
+
+        /// Authored horizontal effect scale in metres.
+        horizontal_scale: f32,
+
+        /// Authored vertical effect scale in metres.
+        vertical_scale: f32,
 
         /// Authored damage scale.
         damage_scale: f32,
