@@ -129,6 +129,10 @@ fn all_location_missions_cutscene_audio_definitions_resolve_samples() {
             .iter()
             .any(|trigger| trigger.sound_name() == Some("glock_reload_1"))
     );
+    assert!(loaded.anim_triggers.iter().all(|trigger| {
+        trigger.event_type == igix_gameplay::definitions::AnimTriggerEventType::AnimSound
+            && !trigger.sound_name.trim().is_empty()
+    }));
 
     let mut sound_tasks = 0_usize;
     let mut samples = 0_usize;

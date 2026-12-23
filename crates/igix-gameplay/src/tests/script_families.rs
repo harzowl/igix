@@ -197,7 +197,7 @@ fn animation_trigger_callbacks_preserve_event_and_payload() {
             "DefineAnimTrigger",
             vec![
                 int(7),
-                symbol("ANIMTRIGGER_SOUND"),
+                symbol("TASKTYPE_ANIMSOUND"),
                 text("trigger.wav"),
                 symbol("TRUE"),
             ],
@@ -211,12 +211,49 @@ fn animation_trigger_callbacks_preserve_event_and_payload() {
     assert_eq!(triggers[0].trigger_id, 7);
     assert_eq!(
         triggers[0].event_type,
-        crate::DataValue::Symbol {
-            name: "ANIMTRIGGER_SOUND".to_owned()
-        }
+        crate::definitions::AnimTriggerEventType::AnimSound
     );
-    assert_eq!(triggers[0].payload.len(), 2);
+    assert_eq!(triggers[0].sound_name, "trigger.wav");
     assert!(triggers[0].trigger_flag());
+}
+
+#[test]
+fn animation_trigger_callback_rejects_unknown_type_and_shape() {
+    let mut runtime = definition_runtime().expect("runtime");
+
+    let unknown = call(
+        "DefineAnimTrigger",
+        vec![
+            int(7),
+            symbol("TASKTYPE_ANIMSOUND"),
+            text("trigger.wav"),
+            symbol("TRUE"),
+        ],
+    );
+    let wrong_shape = call(
+        "DefineAnimTrigger",
+        vec![int(7), symbol("TASKTYPE_ANIMSOUND"), text("trigger.wav")],
+    );
+    let unknown_type = call(
+        "DefineAnimTrigger",
+        vec![
+            int(7),
+            symbol("TASKTYPE_UNKNOWN"),
+            text("trigger.wav"),
+            symbol("TRUE"),
+        ],
+    );
+    run_calls(&mut runtime, "animtrigger/animtrigger.qvm", &[unknown]).expect("valid trigger");
+
+    let error = run_calls(&mut runtime, "animtrigger/animtrigger.qvm", &[wrong_shape])
+        .expect_err("short trigger");
+
+    assert_eq!(error.kind(), crate::GameplayErrorKind::MalformedCallback);
+
+    let error = run_calls(&mut runtime, "animtrigger/animtrigger.qvm", &[unknown_type])
+        .expect_err("unknown trigger type");
+
+    assert_eq!(error.kind(), crate::GameplayErrorKind::InvalidValue);
 }
 
 #[test]

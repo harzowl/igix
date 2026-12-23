@@ -29,7 +29,7 @@ use crate::script::list_subdirectories;
 
 pub use ai_config::{AiConfigCatalog, AiConfigProfile};
 pub use ammo::AmmoDefinition;
-pub use anim_trigger::AnimTriggerDefinition;
+pub use anim_trigger::{AnimTriggerDefinition, AnimTriggerEventType};
 pub use material::{
     GameMaterialDefinition, MaterialDefinition, MaterialImpactBlock, MaterialImpactEffect,
     QMaterialComponent, QMaterialValues,

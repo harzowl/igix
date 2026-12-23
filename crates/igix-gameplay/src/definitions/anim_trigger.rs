@@ -4,12 +4,29 @@ use igix_assets::{AssetErrorKind, DataRoot};
 use igix_qvm::{BootstrapError, Value};
 
 use crate::error::{GameplayError, GameplayErrorKind};
-use crate::value::DataValue;
-use crate::value::arg_int;
+use crate::value::{DataValue, arg_bool, arg_int, arg_text};
 
 use super::script::{
     DefinitionRuntime, DefinitionRuntimeBindings, ScriptCall, load_definition_file,
 };
+
+/// Supported animation-trigger task families.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AnimTriggerEventType {
+    /// Plays an authored sound definition at the clip event.
+    AnimSound,
+}
+
+impl AnimTriggerEventType {
+    /// Resolves one script task-type token without substituting a fallback.
+    fn from_name(name: &str) -> Option<Self> {
+        if name.eq_ignore_ascii_case("TASKTYPE_ANIMSOUND") {
+            return Some(Self::AnimSound);
+        }
+
+        None
+    }
+}
 
 /// One animation-trigger entry defined by `animtrigger/animtrigger.qvm`.
 #[derive(Debug, Clone, PartialEq)]
@@ -17,11 +34,14 @@ pub struct AnimTriggerDefinition {
     /// Trigger id matched against animation clip event ids.
     pub trigger_id: i32,
 
-    /// Type-specific trailing trigger payload preserved losslessly.
-    pub payload: Vec<DataValue>,
+    /// Validated task family selecting how the trigger is played.
+    pub event_type: AnimTriggerEventType,
 
-    /// Event/task type token preserved as authored.
-    pub event_type: DataValue,
+    /// Authored sound definition name played by the trigger.
+    pub sound_name: String,
+
+    /// Whether the sound plays listener-relative rather than at the event.
+    pub listener_relative: bool,
 }
 
 /// Binds animation-trigger definition callbacks onto a definition runtime.
@@ -41,27 +61,7 @@ fn handle_definition(
     runtime: &mut DefinitionRuntime,
     call: &ScriptCall,
 ) -> Result<Value, GameplayError> {
-    if call.values().len() < 2 {
-        return Err(GameplayError::at(
-            GameplayErrorKind::MalformedCallback,
-            &call.script,
-            call.pc,
-            "DefineAnimTrigger expects trigger id and event type arguments",
-        ));
-    }
-
-    let trigger_id = arg_int(
-        call.values(),
-        0,
-        &call.script,
-        call.pc,
-        "DefineAnimTrigger.triggerId",
-    )?;
-    let definition = AnimTriggerDefinition {
-        trigger_id,
-        payload: call.values()[2..].to_vec(),
-        event_type: call.values()[1].clone(),
-    };
+    let definition = parse_definition(call)?;
 
     runtime
         .state_mut()
@@ -72,24 +72,103 @@ fn handle_definition(
     Ok(Value::int(1))
 }
 
+/// Parses one exact `DefineAnimTrigger` AnimSound definition.
+fn parse_definition(call: &ScriptCall) -> Result<AnimTriggerDefinition, GameplayError> {
+    call.require_arity(4, "DefineAnimTrigger")?;
+
+    let values = call.values();
+    let trigger_id = arg_int(
+        values,
+        0,
+        &call.script,
+        call.pc,
+        "DefineAnimTrigger.triggerId",
+    )?;
+    let event_type = parse_event_type(values, &call.script, call.pc)?;
+    let sound_name = arg_text(
+        values,
+        2,
+        &call.script,
+        call.pc,
+        "DefineAnimTrigger.soundName",
+    )?;
+
+    if sound_name.trim().is_empty() {
+        return Err(GameplayError::at(
+            GameplayErrorKind::InvalidValue,
+            &call.script,
+            call.pc,
+            "DefineAnimTrigger.soundName must not be empty",
+        ));
+    }
+
+    let listener_relative = arg_bool(
+        values,
+        3,
+        &call.script,
+        call.pc,
+        "DefineAnimTrigger.listenerRelative",
+    )?;
+
+    Ok(AnimTriggerDefinition {
+        trigger_id,
+        event_type,
+        sound_name,
+        listener_relative,
+    })
+}
+
+/// Parses and validates one animation-trigger task-type token.
+fn parse_event_type(
+    values: &[DataValue],
+    script: &str,
+    pc: usize,
+) -> Result<AnimTriggerEventType, GameplayError> {
+    let value = values.get(1).ok_or_else(|| {
+        GameplayError::at(
+            GameplayErrorKind::MalformedCallback,
+            script,
+            pc,
+            "DefineAnimTrigger missing event type",
+        )
+    })?;
+    let name = match value {
+        DataValue::Symbol { name } => name.as_str(),
+        DataValue::Text { value } => value.as_str(),
+        other => {
+            return Err(GameplayError::invalid_value(
+                script,
+                pc,
+                "DefineAnimTrigger.eventType",
+                "task type symbol",
+                other,
+            ));
+        }
+    };
+
+    AnimTriggerEventType::from_name(name).ok_or_else(|| {
+        GameplayError::at(
+            GameplayErrorKind::InvalidValue,
+            script,
+            pc,
+            format!("DefineAnimTrigger.eventType: unsupported task type '{name}'"),
+        )
+    })
+}
+
 impl AnimTriggerDefinition {
     /// Returns the authored sound definition name for a sound trigger.
     #[must_use]
     pub fn sound_name(&self) -> Option<&str> {
-        if self.event_type.as_symbol() != Some("TASKTYPE_ANIMSOUND") {
-            return None;
+        match self.event_type {
+            AnimTriggerEventType::AnimSound => Some(&self.sound_name),
         }
-
-        self.payload.first().and_then(crate::DataValue::as_text)
     }
 
-    /// Returns the authored trigger owner/global selector boolean.
+    /// Returns the authored listener-relative playback flag.
     #[must_use]
     pub fn trigger_flag(&self) -> bool {
-        matches!(
-            self.payload.get(1),
-            Some(crate::DataValue::Bool { value: true })
-        )
+        self.listener_relative
     }
 
     /// Loads every animation-trigger definition from `animtrigger/animtrigger.qvm`.

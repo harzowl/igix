@@ -259,13 +259,13 @@ Source: `crates/igix-gameplay/src/definitions/sound.rs`,
 Source: `crates/igix-gameplay/src/definitions/anim_trigger.rs`;
 runtime: `host/presentation.rs`, `host/audio`, world animation event sampling.
 
-| Field                                               | Status       | Consumer or classification                                                                  |
-| --------------------------------------------------- | ------------ | ------------------------------------------------------------------------------------------- |
-| `trigger_id`                                        | Consumed     | Matched against sampled animation clip event ids and used to queue authored trigger sounds. |
-| `event_type`                                        | Consumed     | `TASKTYPE_ANIMSOUND` selects the sound-name payload path.                                   |
-| `payload[0]` sound name                             | Consumed     | Resolved authored sound definition name queued at the event position.                       |
-| `payload[1]` trigger flag                           | Consumed     | Selects listener-relative playback for queued animation-trigger sound requests.             |
-| Remaining `payload` and non-`ANIMSOUND` event types | Pending #294 | Preserved losslessly; remaining trigger families are not mapped to gameplay effects yet.    |
+| Field                              | Status   | Consumer or classification                                                                                                                  |
+| ---------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `trigger_id`                       | Consumed | Matched against sampled animation clip event ids and used to queue authored trigger sounds.                                                 |
+| `event_type`                       | Consumed | Validated as `TASKTYPE_ANIMSOUND`; unsupported task types fail closed during definition loading.                                            |
+| `sound_name` (`payload[0]`)        | Consumed | Non-empty authored sound definition name queued at the event position or listener-relative according to the playback flag.                  |
+| `listener_relative` (`payload[1]`) | Consumed | Validated `TRUE`/`FALSE` or `0`/`1` flag selecting listener-relative playback for queued animation-trigger sound requests.                  |
+| Callback shape                     | Consumed | Exact four-argument AnimSound layout (trigger id, task type, 32-byte sound name, flag byte) is enforced; malformed definitions fail closed. |
 
 ### Magic-object definitions (`magicobj/magicobj.qvm`)
 
