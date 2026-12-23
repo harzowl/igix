@@ -276,6 +276,7 @@ pub fn default_mission() -> MissionData {
             terrain_light_maps: light_maps(),
             global_lights: global_light_records(),
             dir_lights: dir_light_records(),
+            mipmap_control: None,
         },
         static_state: igix_mission::extractor::MissionStaticData {
             global_light_keyframes: global_keyframe_records(),
