@@ -161,7 +161,7 @@ fn model_and_terrain_fog_share_colour_rate_and_depth_curve() {
 
 #[test]
 fn terrain_fog_uniform_and_cloud_scroll_wraps() {
-    let terrain = TerrainUniform::new(SceneColor::new(0.5, 0.5, 0.5), 0.2048);
+    let terrain = TerrainUniform::new(SceneColor::new(0.5, 0.5, 0.5), 0.2048, -0.4);
 
     assert!(approx(terrain.fog_colour.x, 0.5));
     assert!(approx(terrain.params.x, 0.2048));
@@ -301,4 +301,23 @@ fn effect_material_maps_blend_mode_states_and_capabilities() {
     assert!(!EffectMaterial::enable_prepass());
     assert!(!EffectMaterial::enable_shadows());
     assert!(!EffectMaterial::enable_oit());
+}
+
+#[test]
+fn authored_mipmap_bias_reaches_model_terrain_and_cloud_uniforms() {
+    let mut scene = fixture::synthetic_scene();
+
+    scene.presentation.mipmap.standard_lod_bias = -0.4;
+
+    let model_lighting = ModelLighting::from_world(&scene);
+    let model_uniform = model_lighting.model_uniform(&MaterialDrawState::model_section());
+    let terrain_fog = TerrainFog::from_world(&scene);
+    let terrain_uniform = terrain_fog.uniform();
+    let cloud = crate::material::cloud_sky_params(&scene.presentation.sky, -0.4);
+
+    assert!(approx(model_lighting.mip_bias, -0.4));
+    assert!(approx(model_uniform.lightmap.z, -0.4));
+    assert!(approx(terrain_uniform.params.y, -0.4));
+    assert!(approx(cloud.w, -0.4));
+    assert!(approx(crate::vectors::vec4_lightmap(true, -0.4).z, -0.4));
 }

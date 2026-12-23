@@ -62,7 +62,9 @@ fn shader_sources_declare_material_bindings_and_legacy_features() {
     assert!(base.contains("textureSample") && base.contains("input.colour.r"));
     assert!(base.contains("let rgb = sampled.rgb * input.colour.r;"));
     assert!(additive.contains("let rgb = sampled.rgb * input.colour.r;"));
-    assert!(lightmap.contains("textureSample(lightmap_texture, lightmap_sampler, input.uv)"));
+    assert!(lightmap.contains(
+        "textureSampleBias(lightmap_texture, lightmap_sampler, input.uv, material.params.y)"
+    ));
     assert!(dome.contains("input.colour.rgb * material.tint.rgb"));
     assert!(cloud.contains("@vertex") && cloud.contains("near_distance"));
     assert!(cloud.contains("scaled_depth"));
@@ -101,7 +103,8 @@ fn assert_model_shader_features(model: &str) {
     assert!(model.contains("@location(4) model_normal: vec4<f32>"));
     assert!(model.contains("mesh_normal_local_to_world(input.model_normal.xyz"));
     assert!(model.contains("input.lightmap_uv.x >= 0.0"));
-    assert!(model.contains("textureSample(lightmap_texture, lightmap_sampler, input.lightmap_uv)"));
+    assert!(model.contains("textureSampleBias("));
+    assert!(model.contains("material.lightmap.z"));
     assert!(model.contains("discard"));
     assert!(model.contains("view_from_world"));
     assert!(model.contains("exp(-depth * material.fog.x)"));
@@ -111,7 +114,7 @@ fn assert_model_shader_features(model: &str) {
 #[test]
 fn terrain_vertex_shader_morph_constants_match_world_grid() {
     let vertex_shader = include_str!("../shaders/terrain.wesl");
-    let uniform = TerrainUniform::new(SceneColor::new(0.5, 0.5, 0.5), 0.1);
+    let uniform = TerrainUniform::new(SceneColor::new(0.5, 0.5, 0.5), 0.1, -0.4);
     let expected_offset = ((igix_world::TERRAIN_LOD_GRID_SIZE + 64) as f32 * 0.375 + 0.5).floor();
     let expected_factor = 2.666_666_7_f32 / (igix_world::TERRAIN_LOD_GRID_SIZE - 64) as f32;
 

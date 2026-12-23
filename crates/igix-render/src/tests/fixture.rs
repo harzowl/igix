@@ -26,6 +26,7 @@ pub(crate) fn synthetic_scene() -> WorldScene {
         presentation: igix_world::scene::WorldPresentation {
             sky: sky_scene(sky_texture),
             lighting: lighting_scene(),
+            mipmap: igix_world::MipmapScene::default(),
             stats: WorldStats::default(),
             dynamics: igix_world::SceneDynamics::default(),
             effect_art: igix_world::EffectArtScene::default(),
