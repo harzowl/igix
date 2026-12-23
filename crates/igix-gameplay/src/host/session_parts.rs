@@ -37,6 +37,9 @@ pub struct GameplaySessionRuntimeTrackers {
 
     /// Last gameplay tick that dispatched recurring AI idle script events.
     pub(super) last_ai_idle_tick: u64,
+
+    /// Monotonic revision incremented for each retry or mission advance.
+    pub(super) mission_revision: u64,
 }
 
 /// Mission path, profile difficulty and optional mission sound catalog.

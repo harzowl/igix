@@ -490,7 +490,12 @@ fn handle_hotkeys(gameplay: &mut ViewerGameplay, keys: &ButtonInput<KeyCode>) {
     }
 
     if keys.just_pressed(KeyCode::Enter) {
+        let retrying = matches!(gameplay.session.outcome(), MissionFlowOutcome::Failed);
         let outcome = gameplay.session.handle_enter();
+
+        if retrying {
+            gameplay.vehicles.restart();
+        }
 
         if matches!(outcome, MissionFlowOutcome::Running) {
             gameplay.free_fly = false;

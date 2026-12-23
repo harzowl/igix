@@ -628,6 +628,12 @@ impl GameplaySession {
         self.session_flow.flow.tick()
     }
 
+    /// Returns the monotonic revision incremented by retry and mission advance.
+    #[must_use]
+    pub fn mission_revision(&self) -> u64 {
+        self.state.dynamic_state.runtime_trackers.mission_revision
+    }
+
     /// Returns the current relative mission path.
     #[must_use]
     pub fn mission_path(&self) -> &str {
