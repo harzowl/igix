@@ -6,7 +6,7 @@ use bevy::input::ButtonInput;
 use bevy::prelude::{KeyCode, MouseButton};
 use igix_gameplay::ActivePlayerProfile;
 use igix_gameplay::player::{PlayerInput, PlayerWeaponInput};
-use igix_settings::Inputs;
+use igix_settings::{ActionInputs, Inputs};
 
 use crate::error::HostError;
 use crate::input_tokens::{parse_key_token, parse_mouse_token};
@@ -209,9 +209,10 @@ impl PlayerInputBindings {
     /// Builds bindings from viewer settings with optional profile inheritance.
     pub(crate) fn from_config_and_profile(
         inputs: &Inputs,
+        actions: &ActionInputs,
         profile: Option<&ActivePlayerProfile>,
     ) -> Result<Self, HostError> {
-        Self::resolve_bindings(inputs, profile)
+        Self::resolve_bindings(inputs, actions, profile)
     }
 
     /// Reports whether any binding for an action matches one input query.

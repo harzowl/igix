@@ -27,7 +27,8 @@ fn configured_bindings(
     settings: &Settings,
     profile: Option<&ActivePlayerProfile>,
 ) -> PlayerInputBindings {
-    PlayerInputBindings::from_config_and_profile(&settings.inputs, profile).expect("bindings")
+    PlayerInputBindings::from_config_and_profile(&settings.inputs, &settings.actions, profile)
+        .expect("bindings")
 }
 
 /// Builds a pressed keyboard state from the supplied codes.
@@ -152,6 +153,33 @@ fn profile_sentinel_inherits_loaded_remaps_per_action() {
 }
 
 #[test]
+fn configured_weapon_optics_peek_and_alternate_fire_bind() {
+    let mut settings = Settings::default();
+
+    settings.actions.alternate_fire = "F".into();
+    settings.actions.peek = "Z".into();
+    settings.actions.binoculars = "B".into();
+    settings.actions.zoom_in = "PageUp".into();
+    settings.actions.zoom_out = "PageDown".into();
+
+    let bindings = configured_bindings(&settings, None);
+    let keys = pressed_keys(vec![
+        KeyCode::KeyF,
+        KeyCode::KeyZ,
+        KeyCode::KeyB,
+        KeyCode::PageUp,
+        KeyCode::PageDown,
+    ]);
+    let snapshot = gameplay_snapshot(&bindings, &keys, &pressed_mouse(vec![]));
+
+    assert!(snapshot.weapon.alternate_fire);
+    assert!(snapshot.peek);
+    assert!(snapshot.weapon.binoculars);
+    assert!(snapshot.weapon.zoom_in);
+    assert!(snapshot.weapon.zoom_out);
+}
+
+#[test]
 fn configured_binding_lists_replace_or_unbind_actions() {
     let mut settings = Settings::default();
 
@@ -203,8 +231,9 @@ fn invalid_configured_tokens_fail_with_settings_key() {
 
 /// Asserts one invalid configured binding reports its settings key and reason.
 fn assert_configured_error(settings: &Settings, key: &str, reason: &str) {
-    let error = PlayerInputBindings::from_config_and_profile(&settings.inputs, None)
-        .expect_err("invalid configured binding");
+    let error =
+        PlayerInputBindings::from_config_and_profile(&settings.inputs, &settings.actions, None)
+            .expect_err("invalid configured binding");
 
     assert_eq!(error.input(), key);
     assert!(error.reason().contains(reason), "{}", error.reason());
@@ -217,8 +246,9 @@ fn conflicting_configured_bindings_fail_closed() {
     settings.inputs.jump = "C".into();
     settings.inputs.crouch = "LeftCtrl,C".into();
 
-    let error = PlayerInputBindings::from_config_and_profile(&settings.inputs, None)
-        .expect_err("conflicting bindings");
+    let error =
+        PlayerInputBindings::from_config_and_profile(&settings.inputs, &settings.actions, None)
+            .expect_err("conflicting bindings");
 
     assert_eq!(error.input(), "inputs.crouch");
     assert!(
@@ -233,8 +263,9 @@ fn conflicting_configured_bindings_fail_closed() {
     settings.inputs.crouch = "LeftCtrl".into();
     settings.inputs.interact = "c".into();
 
-    let synonym_error = PlayerInputBindings::from_config_and_profile(&settings.inputs, None)
-        .expect_err("conflicting token spellings");
+    let synonym_error =
+        PlayerInputBindings::from_config_and_profile(&settings.inputs, &settings.actions, None)
+            .expect_err("conflicting token spellings");
 
     assert_eq!(synonym_error.input(), "inputs.interact");
     assert!(synonym_error.reason().contains("`inputs.jump`"));
@@ -248,8 +279,12 @@ fn conflicting_inherited_profile_bindings_fail_closed() {
     settings.inputs.jump = "RightCtrl".into();
     settings.inputs.crouch = "profile".into();
 
-    let error = PlayerInputBindings::from_config_and_profile(&settings.inputs, Some(&active))
-        .expect_err("conflicting profile inheritance");
+    let error = PlayerInputBindings::from_config_and_profile(
+        &settings.inputs,
+        &settings.actions,
+        Some(&active),
+    )
+    .expect_err("conflicting profile inheritance");
 
     assert_eq!(error.input(), "inputs.crouch");
     assert!(
@@ -272,9 +307,12 @@ fn unsupported_profile_action_or_key_fails_closed() {
         device: "INPUTPORT_DEVICE_KEYBOARD".to_owned(),
         key: "KEY_W".to_owned(),
     });
-    let action_error =
-        PlayerInputBindings::from_config_and_profile(&settings.inputs, Some(&unknown_action))
-            .expect_err("unknown action");
+    let action_error = PlayerInputBindings::from_config_and_profile(
+        &settings.inputs,
+        &settings.actions,
+        Some(&unknown_action),
+    )
+    .expect_err("unknown action");
 
     assert_eq!(action_error.input(), "config.qvm");
     assert!(action_error.reason().contains("input action"));
@@ -284,9 +322,12 @@ fn unsupported_profile_action_or_key_fails_closed() {
         device: "INPUTPORT_DEVICE_KEYBOARD".to_owned(),
         key: "KEY_UNKNOWN".to_owned(),
     });
-    let key_error =
-        PlayerInputBindings::from_config_and_profile(&settings.inputs, Some(&unknown_key))
-            .expect_err("unknown key");
+    let key_error = PlayerInputBindings::from_config_and_profile(
+        &settings.inputs,
+        &settings.actions,
+        Some(&unknown_key),
+    )
+    .expect_err("unknown key");
 
     assert_eq!(key_error.input(), "config.qvm");
     assert!(key_error.reason().contains("key"));

@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use igix_gameplay::ActivePlayerProfile;
-use igix_settings::{BindingList, Inputs, WeaponCategories};
+use igix_settings::{ActionInputs, BindingList, Inputs, WeaponCategories};
 
 use crate::error::HostError;
 use crate::input_map::{InputAction, InputBinding, PlayerInputBindings};
@@ -44,13 +44,14 @@ impl PlayerInputBindings {
     /// Resolves configured viewer bindings with optional profile remaps.
     pub(crate) fn resolve_bindings(
         inputs: &Inputs,
+        action_inputs: &ActionInputs,
         profile: Option<&ActivePlayerProfile>,
     ) -> Result<Self, HostError> {
         let profile_actions = profile_bindings(profile)?;
         let mut actions = BTreeMap::new();
         let mut assigned = Vec::new();
 
-        for configured in configured_bindings(inputs) {
+        for configured in configured_bindings(inputs, action_inputs) {
             insert_configured_binding(
                 &mut actions,
                 &mut assigned,
@@ -64,10 +65,14 @@ impl PlayerInputBindings {
 }
 
 /// Builds all configured action fields in viewer order.
-fn configured_bindings(inputs: &Inputs) -> Vec<ConfiguredBinding<'_>> {
+fn configured_bindings<'a>(
+    inputs: &'a Inputs,
+    action_inputs: &'a ActionInputs,
+) -> Vec<ConfiguredBinding<'a>> {
     let mut bindings = action_bindings(inputs);
 
     bindings.extend(weapon_bindings(&inputs.weapon_categories));
+    bindings.extend(action_input_bindings(action_inputs));
 
     bindings
 }
@@ -106,6 +111,25 @@ fn action_bindings(input: &Inputs) -> Vec<ConfiguredBinding<'_>> {
             InputAction::PrevWeapon,
             &input.prev_weapon,
         ),
+    ]
+}
+
+/// Builds the configured weapon-fire, optics and Peek action bindings.
+fn action_input_bindings(actions: &ActionInputs) -> Vec<ConfiguredBinding<'_>> {
+    vec![
+        configured(
+            "actions.alternate_fire",
+            InputAction::AlternateFire,
+            &actions.alternate_fire,
+        ),
+        configured("actions.peek", InputAction::Peek, &actions.peek),
+        configured(
+            "actions.binoculars",
+            InputAction::Binoculars,
+            &actions.binoculars,
+        ),
+        configured("actions.zoom_in", InputAction::ZoomIn, &actions.zoom_in),
+        configured("actions.zoom_out", InputAction::ZoomOut, &actions.zoom_out),
     ]
 }
 

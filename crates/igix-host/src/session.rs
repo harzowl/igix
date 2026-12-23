@@ -77,6 +77,7 @@ impl ViewerSession {
         );
         let input_bindings = PlayerInputBindings::from_config_and_profile(
             &settings.inputs,
+            &settings.actions,
             gameplay.as_ref().map(GameplaySession::active_profile),
         )?;
         let state = ViewerState::new(
