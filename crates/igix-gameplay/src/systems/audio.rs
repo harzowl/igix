@@ -7,12 +7,19 @@ use igix_formats_ilsf::{AdpcmDecodeState, IlsfError};
 use crate::player::WorldVector;
 
 /// Maximum concurrent retail software mixer voices.
+///
+/// Recovered engine constant from `InitializeDirectSound`/`GetSoundSlotCount`
+/// (`SOUND_SLOT_CAPACITY` = 32), not a QVM-authored field.
 pub const MAX_VOICES: usize = 32;
 
 /// Minimum playback pitch multiplier.
+///
+/// Recovered engine clamp from `UpdateSoundInstanceSpatial`.
 pub const MIN_PITCH: f32 = 0.5;
 
 /// Maximum playback pitch multiplier.
+///
+/// Recovered engine clamp from `UpdateSoundInstanceSpatial`.
 pub const MAX_PITCH: f32 = 2.0;
 
 /// One queued sound request occupying a voice.
@@ -106,7 +113,7 @@ impl AudioMixer {
                 let delta = voice.position.minus(listener_position);
                 let distance = delta.length() as f32;
                 let attenuation = distance_attenuation(distance, min_distance, max_distance);
-                let pan = lateral_pan(delta, listener_right, max_distance);
+                let pan = lateral_pan(delta, listener_right, min_distance, max_distance);
                 let pitch = voice.pitch.clamp(MIN_PITCH, MAX_PITCH);
                 let frequency = (voice.sample_rate as f32 * pitch).round() as u32;
 
@@ -123,7 +130,10 @@ impl AudioMixer {
     }
 }
 
-/// Computes linear distance rolloff and a shared logarithmic attenuation curve.
+/// Computes recovered linear distance rolloff between authored min and max range.
+///
+/// Mirrors `UpdateSoundInstanceSpatial`: full volume up to `min_distance`,
+/// linear fade to zero at `max_distance`, then silence beyond it.
 #[must_use]
 pub fn distance_attenuation(distance: f32, min_distance: f32, max_distance: f32) -> f32 {
     if distance <= min_distance {
@@ -134,20 +144,26 @@ pub fn distance_attenuation(distance: f32, min_distance: f32, max_distance: f32)
         return 0.0;
     }
 
-    let linear = 1.0 - (distance - min_distance) / (max_distance - min_distance);
-    let log_curve = (-3.0 * (1.0 - linear)).exp();
-
-    (linear * 0.5 + log_curve * 0.5).clamp(0.0, 1.0)
+    (1.0 - (distance - min_distance) / (max_distance - min_distance)).clamp(0.0, 1.0)
 }
 
-/// Computes lateral pan from listener right axis and source offset.
+/// Computes recovered lateral pan from listener right axis and source offset.
+///
+/// Mirrors `UpdateSoundInstanceSpatial`: the lateral projection is divided by
+/// the sum of the authored min and max distances before clamping to `-1..=1`.
 #[must_use]
-pub fn lateral_pan(delta: WorldVector, listener_right: WorldVector, max_distance: f32) -> f32 {
-    if max_distance <= 0.0 {
+pub fn lateral_pan(
+    delta: WorldVector,
+    listener_right: WorldVector,
+    min_distance: f32,
+    max_distance: f32,
+) -> f32 {
+    let denominator = min_distance + max_distance;
+
+    if denominator <= 0.0 {
         return 0.0;
     }
 
-    let denominator = max_distance.max(delta.length() as f32);
     let lateral =
         delta.x * listener_right.x + delta.y * listener_right.y + delta.z * listener_right.z;
 

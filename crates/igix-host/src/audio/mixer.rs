@@ -342,7 +342,7 @@ impl VoiceGain {
         let delta = self.position.minus(listener);
         let distance = delta.length() as f32;
         let attenuation = distance_attenuation(distance, self.min_distance, self.max_distance);
-        let pan = lateral_pan(delta, listener_right, self.max_distance);
+        let pan = lateral_pan(delta, listener_right, self.min_distance, self.max_distance);
         let gain = (base * attenuation).clamp(0.0, 1.0);
         let left = if pan > 0.0 { 1.0 - pan } else { 1.0 };
         let right = if pan < 0.0 { 1.0 + pan } else { 1.0 };

@@ -8,7 +8,8 @@ use crate::systems::{
     ACTION_CHANNEL_COUNT, AiAgentState, AiCombatConfig, AiEvent, AiPerception, AnimationRuntime,
     AudioMixer, Combatant, Inventory, Mechanism, MechanismKind, MechanismState,
     PerceptionCandidate, StationaryGunMount, StreamRing, TrainConsist, TurretMount, VehicleBody,
-    VehicleKind, VoiceRequest, WeaponRuntime, deterministic_unit,
+    VehicleKind, VoiceRequest, WeaponRuntime, deterministic_unit, distance_attenuation,
+    lateral_pan,
 };
 
 fn sample_perception() -> AiPerception {
@@ -324,6 +325,23 @@ fn audio_mixer_enforces_voice_pool_and_spatial_math() {
     assert_eq!(evaluate_curve(&[0.0, 0.5, 1.0], 0.5), 0.5);
     mixer.release(0);
     assert_eq!(mixer.voices.len(), 31);
+}
+
+#[test]
+fn audio_envelope_uses_recovered_inverse_distance_and_pan_math() {
+    assert!((distance_attenuation(1.0, 1.0, 21.0) - 1.0).abs() < 1.0e-6);
+    assert!((distance_attenuation(11.0, 1.0, 21.0) - 0.5).abs() < 1.0e-6);
+    assert!(distance_attenuation(21.0, 1.0, 21.0).abs() < 1.0e-6);
+    assert!(distance_attenuation(22.0, 1.0, 21.0).abs() < 1.0e-6);
+    assert!((distance_attenuation(0.0, 2.0, 2.0) - 1.0).abs() < 1.0e-6);
+    assert!(distance_attenuation(3.0, 2.0, 2.0).abs() < 1.0e-6);
+
+    let right = WorldVector::horizontal(1.0, 0.0);
+    let pan = lateral_pan(WorldVector::horizontal(10.0, 0.0), right, 1.0, 20.0);
+
+    assert!((pan - 10.0 / 21.0).abs() < 1.0e-6);
+    assert!(lateral_pan(WorldVector::horizontal(50.0, 0.0), right, 1.0, 20.0).abs() <= 1.0);
+    assert!(lateral_pan(WorldVector::ZERO, right, 0.0, 0.0).abs() < 1.0e-6);
 }
 
 #[test]

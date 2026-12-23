@@ -252,7 +252,8 @@ Source: `crates/igix-gameplay/src/definitions/sound.rs`,
 | `DefineGraph` `gain_param`, `pitch_param`, `key_param`, `pitch_add_param`                                   | Consumed        | Parameter indices resolved into graph playback specs.                                                                           |
 | `DefineGraph` `gain_curve[11]`, `pitch_curve[11]`                                                           | Consumed        | Eleven-point curve evaluation for gain and pitch at runtime parameters.                                                         |
 | `DefineTriggerOnce` `duration`, `trigger_param`, `gain_param`, `pitch_param`, `key_param`, `loop`, `invert` | Consumed        | Trigger condition, duration cap, looping, gain/pitch/key binding and curve resolution.                                          |
-| `AudioMixer` voice limit `32`, pitch clamp `0.5..=2.0`, fixed distance/spatial envelope                     | Pending #294    | Mixer envelopes and voice limits remain hardcoded engine approximations; sound-graph runtime wiring follow-up is owned by #294. |
+| `AudioMixer` voice limit `32`, pitch clamp `0.5..=2.0`                                                      | Engine-only     | Recovered engine constants: 32-voice pool from `InitializeDirectSound`/`GetSoundSlotCount`, pitch clamp from `UpdateSoundInstanceSpatial`. |
+| `AudioMixer` distance rolloff and lateral pan envelope                                                      | Consumed        | `distance_attenuation` and `lateral_pan` implement the recovered linear min/max rolloff and lateral projection divided by min+max distance. |
 
 ### Animation-trigger definitions (`animtrigger/animtrigger.qvm`)
 
