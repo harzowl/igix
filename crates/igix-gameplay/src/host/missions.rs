@@ -16,6 +16,11 @@ impl GameplaySession {
     pub(super) fn reset_transient_runtime(&mut self) {
         self.session_effects.effects = crate::systems::EffectRuntime::new();
         self.session_mount.mount = crate::systems::StationaryGunMount::detached();
+
+        if let Some(journal) = &mut self.session_runtime.input_journal {
+            journal.reset();
+        }
+
         self.session_runtime.player_combat = self.session_runtime.player_combat_template.clone();
         self.state.dynamic_state.player_grenades.clear();
         self.state.dynamic_state.player_mines.clear();
@@ -91,6 +96,7 @@ impl GameplaySession {
         self.session_runtime.player_combat_template = player_combat;
         self.state.dynamic_state.pickups = pickups;
         self.session_runtime.ai_task_targets = setup.ai_task_targets;
+        self.session_runtime.input_journal = setup.input_journal;
         self.session_flow.flow = setup.flow;
         self.apply_profile_options();
         self.session_player.player = setup.player;

@@ -4,9 +4,9 @@ use crate::GameplaySession;
 use crate::definitions::GameplayDefinitions;
 use crate::player::{CollisionWorld, PlayerInput, WorldVector};
 use crate::tests::fixtures::{
-    FixtureArg, ScriptCall, ammo_args, build_script, float, graph_args, int, manifest_args,
-    material_game_args, nested, player_general_args, sound_definition_args, symbol, task_new_args,
-    text, weapon_config_fields, weapon_seed_args, write_root,
+    FixtureArg, ScriptCall, ammo_args, build_script, declaration_args, float, graph_args, int,
+    manifest_args, material_game_args, nested, player_general_args, sound_definition_args, symbol,
+    task_new_args, text, weapon_config_fields, weapon_seed_args, write_root,
 };
 
 fn flat_call(name: &'static str, args: Vec<FixtureArg>) -> ScriptCall {
@@ -315,6 +315,114 @@ fn gameplay_session_loads_and_steps_synthetic_mission() {
     assert_eq!(frame.flow.tick, 1);
     session.retry();
     assert_eq!(session.tick(), 0);
+}
+
+/// Builds synthetic `HumanPlayerInput` script calls with the supplied file options.
+fn human_input_objects(record: bool, playback: bool, file: &str) -> Vec<ScriptCall> {
+    let declaration = flat_call(
+        "Task_DeclareParameters",
+        declaration_args(
+            "HumanPlayerInput",
+            &[
+                ("Record", "bool8"),
+                ("Playback", "bool8"),
+                ("File", "String256"),
+                ("Mapcomputer on expression", "VarString"),
+            ],
+        ),
+    );
+    let task = flat_call(
+        "Task_New",
+        task_new_args(
+            75,
+            "HumanPlayerInput",
+            &[
+                symbol(if record { "TRUE" } else { "FALSE" }),
+                symbol(if playback { "TRUE" } else { "FALSE" }),
+                text(file),
+                text(""),
+            ],
+        ),
+    );
+
+    vec![declaration, task]
+}
+
+/// Builds one synthetic fixture root with the supplied object script calls.
+fn root_with_objects(calls: Vec<ScriptCall>) -> (tempfile::TempDir, igix_assets::DataRoot) {
+    let mut files = root_files();
+
+    for (path, bytes) in &mut files {
+        if *path == "missions/location0/level1/objects.qvm" {
+            *bytes = build_script(&calls);
+        }
+    }
+
+    write_root(&files)
+}
+
+/// Builds one synthetic session with the supplied object script calls.
+fn session_with_root_objects(
+    calls: Vec<ScriptCall>,
+) -> (tempfile::TempDir, igix_assets::DataRoot, GameplaySession) {
+    let (temp, root) = root_with_objects(calls);
+    let session = session_from_fixture_root(&root);
+
+    (temp, root, session)
+}
+
+#[test]
+fn gameplay_session_records_and_replays_human_player_input() {
+    let (_temp, root, mut recording) =
+        session_with_root_objects(human_input_objects(true, false, "missions/rec/start.bin"));
+    let input = PlayerInput {
+        forward: true,
+        ..PlayerInput::default()
+    };
+
+    recording
+        .step(&input, &[], &CollisionWorld::default())
+        .expect("record step");
+
+    let bytes = root
+        .read_relative("missions/rec/start.bin")
+        .expect("recorded file");
+    let encoded = crate::host::encode_player_inputs(&[input]);
+
+    assert_eq!(bytes.as_ref(), encoded.as_slice());
+
+    let (_play_temp, play_root) =
+        root_with_objects(human_input_objects(false, true, "missions/rec/play.bin"));
+
+    play_root
+        .write_relative("missions/rec/play.bin", &encoded)
+        .expect("write playback file");
+
+    let mut playback = session_from_fixture_root(&play_root);
+    let frame = playback
+        .step(&PlayerInput::default(), &[], &CollisionWorld::default())
+        .expect("playback step");
+
+    assert!(frame.player.camera.position.z > 0.0);
+}
+
+#[test]
+fn gameplay_session_rejects_malformed_playback_file() {
+    let (_temp, root) = root_with_objects(human_input_objects(false, true, "missions/rec/bad.bin"));
+
+    root.write_relative("missions/rec/bad.bin", &[0_u8; 3])
+        .expect("write malformed");
+
+    let mission = igix_core::MissionPath::parse("location0/level1").expect("mission path");
+    let error = GameplaySession::builder()
+        .root(&root)
+        .mission_path(&mission)
+        .spawn_position(WorldVector::ZERO)
+        .spawn_yaw(0.0)
+        .build()
+        .expect_err("malformed playback");
+
+    assert_eq!(error.kind(), crate::GameplayErrorKind::InvalidValue);
 }
 
 /// Builds a minimal animation set containing every player locomotion clip.

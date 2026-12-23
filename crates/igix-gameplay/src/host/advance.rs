@@ -33,11 +33,21 @@ impl GameplaySession {
         let disabled_input = PlayerInput::default();
         let accepting_input = self.session_flow.flow.player_input_enabled()
             && !self.session_flow.flow.cutscene_active();
-        let active_input = if accepting_input {
-            input
+        let mut effective_input = if accepting_input {
+            *input
         } else {
-            &disabled_input
+            disabled_input
         };
+
+        if accepting_input {
+            let root = self.session_runtime.root.clone();
+
+            if let Some(journal) = &mut self.session_runtime.input_journal {
+                effective_input = journal.prepare_input(&root, effective_input)?;
+            }
+        }
+
+        let active_input = &effective_input;
         let mut player = tracing::trace_span!("player_step").in_scope(|| {
             self.session_player.player.step_delta(
                 active_input,
