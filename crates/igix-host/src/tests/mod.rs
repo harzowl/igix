@@ -3,6 +3,7 @@
 mod audio;
 mod camera;
 mod character_animation;
+mod collision_layers;
 mod cursor;
 mod cutscene_filter;
 mod effects;
