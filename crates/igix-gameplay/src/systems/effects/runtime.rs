@@ -4,8 +4,7 @@ use igix_mission::ColorRgb;
 
 use super::config::{
     ENGINE_EXPLOSION_DURATION_TICK_COUNT, ENGINE_EXPLOSION_FRAGMENT_INTERVAL_TICK_COUNT,
-    EffectSprite, ExplosionConfig, MissileTrailConfig, RECOVERED_MISSILE_TRAIL_CAPACITY,
-    SmokeConfig,
+    ExplosionConfig, MissileTrailConfig, RECOVERED_MISSILE_TRAIL_CAPACITY, SmokeConfig,
 };
 use super::runtime_helpers::{
     advance_decals, advance_effect_clock, advance_impacts, advance_tracers,
@@ -207,13 +206,6 @@ impl EffectRuntime {
             life_ticks: life_ticks.max(1),
             alpha: 1.0,
         });
-    }
-
-    /// Spawns a short engine-fallback trail puff using an authored sprite.
-    pub fn spawn_trail_puff(&mut self, position: WorldVector, sprite: EffectSprite) {
-        let config = SmokeConfig::engine_trail(sprite);
-
-        self.emit_smoke(-1, position, WorldVector::ZERO, &config, 1, self.serial);
     }
 
     /// Spawns loaded missile-trail smoke samples along one flight update.

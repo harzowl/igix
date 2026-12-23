@@ -55,37 +55,6 @@ pub(super) const MISSILE_TRAIL_COLOUR: ColorRgb = ColorRgb {
     blue: MISSILE_TRAIL_COLOUR_CHANNEL,
 };
 
-/// Engine fallback particle capacity used by physics-payload trail smoke.
-pub const ENGINE_TRAIL_SMOKE_CAPACITY: usize = 32;
-
-/// Engine fallback trail smoke lifetime in seconds.
-pub const ENGINE_TRAIL_SMOKE_LIFE_SECONDS: f32 = 0.3;
-
-/// Engine fallback trail smoke fade time in seconds.
-pub const ENGINE_TRAIL_SMOKE_FADE_SECONDS: f32 = 0.1;
-
-/// Engine fallback trail billboard size in metres.
-pub const ENGINE_TRAIL_SMOKE_SIZE: f32 = 0.35;
-
-/// Engine fallback trail particle velocity in metres per second.
-pub const ENGINE_TRAIL_SMOKE_MIN_VELOCITY: f32 = 0.1;
-
-/// Engine fallback maximum trail particle velocity in metres per second.
-pub const ENGINE_TRAIL_SMOKE_MAX_VELOCITY: f32 = 0.4;
-
-/// Engine fallback trail colour tint.
-pub const ENGINE_TRAIL_SMOKE_COLOUR: ColorRgb = ColorRgb {
-    red: 0.8,
-    green: 0.8,
-    blue: 0.8,
-};
-
-/// Engine fallback initial particle intensity.
-pub const ENGINE_TRAIL_SMOKE_INTENSITY: f32 = 0.6;
-
-/// Engine fallback emission factor in particles per 30 Hz tick.
-pub const ENGINE_TRAIL_SMOKE_GENERATE_FACTOR: f32 = 30.0;
-
 /// Sprite resource selected by authored `Smoke.Sprite index` values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EffectSprite {
@@ -276,43 +245,6 @@ pub struct SmokeConfig {
 
     /// Authored effect sprite selection.
     pub sprite: EffectSprite,
-}
-
-impl SmokeConfig {
-    /// Builds an explicitly labelled engine fallback trail smoke configuration
-    /// using an authored physics-payload sprite.
-    #[must_use]
-    pub fn engine_trail(sprite: EffectSprite) -> Self {
-        Self {
-            smoke_core: SmokeCore {
-                alpha: 0.0,
-                gamma: 0.0,
-                radius: 0.0,
-                life_time: ENGINE_TRAIL_SMOKE_LIFE_SECONDS,
-                fade_time: ENGINE_TRAIL_SMOKE_FADE_SECONDS,
-                intensity: ENGINE_TRAIL_SMOKE_INTENSITY,
-                initial_generate_factor: ENGINE_TRAIL_SMOKE_GENERATE_FACTOR,
-                move_particles: false,
-            },
-            smoke_particle: SmokeParticle {
-                particle_count: ENGINE_TRAIL_SMOKE_CAPACITY,
-                particle_size: ENGINE_TRAIL_SMOKE_SIZE,
-                particle_size_delta: 1.0,
-            },
-            smoke_max: SmokeMax {
-                max_random_angle: 0.2,
-                max_velocity: ENGINE_TRAIL_SMOKE_MAX_VELOCITY,
-                max_rotation_speed: 0.0,
-            },
-            smoke_min: SmokeMin {
-                min_velocity: ENGINE_TRAIL_SMOKE_MIN_VELOCITY,
-                min_rotation_speed: 0.0,
-            },
-            colour: ENGINE_TRAIL_SMOKE_COLOUR,
-            fade_mode: SmokeFadeMode::Alpha,
-            sprite,
-        }
-    }
 }
 
 /// Loaded direct-missile trail configuration resolved from the physics payload.

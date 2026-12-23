@@ -3,9 +3,7 @@
 use crate::definitions::WeaponDefinition;
 use crate::error::{GameplayError, GameplayErrorKind};
 use crate::player::{CollisionWorld, WorldVector};
-use crate::systems::{
-    ActorTarget, AiScriptEventType, EffectSprite, ModelEffectBasis, ModelEffectDescriptor,
-};
+use crate::systems::{ActorTarget, AiScriptEventType, ModelEffectBasis, ModelEffectDescriptor};
 
 use super::GameplaySession;
 use super::combat::{GrenadeBlast, required_weapon_real_extra};
@@ -41,9 +39,6 @@ const ENGINE_M203_BLAST_FRAGMENTS: u32 = 3;
 
 /// Engine M203 explosion fireball count passed to `CreateRandomizedExplosion0Task`.
 const ENGINE_M203_BLAST_FIREBALLS: u32 = 1;
-
-/// Engine M203 trail smoke sprite resource.
-const ENGINE_M203_TRAIL_SPRITE: EffectSprite = EffectSprite::SmokeSpriteOne;
 
 /// Engine M203 launch sound definition name.
 const ENGINE_M203_LAUNCH_SOUND: &str = "m203_launch_1";
@@ -279,9 +274,6 @@ impl GameplaySession {
             let impact = m203_impact_point(previous, projectile.position, world, &targets);
 
             if let Some(point) = impact {
-                self.session_effects
-                    .effects
-                    .spawn_trail_puff(point, ENGINE_M203_TRAIL_SPRITE);
                 self.apply_player_explosion(
                     point,
                     projectile.profile.blast,
@@ -290,10 +282,6 @@ impl GameplaySession {
 
                 return Ok(None);
             }
-
-            self.session_effects
-                .effects
-                .spawn_trail_puff(projectile.position, ENGINE_M203_TRAIL_SPRITE);
         }
 
         Ok(Some(projectile))

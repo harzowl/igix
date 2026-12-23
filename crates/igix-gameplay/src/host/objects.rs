@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use crate::error::GameplayError;
 use crate::player::{CollisionWorld, WorldVector};
-use crate::systems::{AiAgentState, AiEvent, AiScriptEventType, EffectSprite, PerceptionCandidate};
+use crate::systems::{AiAgentState, AiEvent, AiScriptEventType, PerceptionCandidate};
 
 use super::ai::{advance_ai_order, seed_agent_script};
 use super::ai_tasks::AiTaskKind;
@@ -290,7 +290,7 @@ impl GameplaySession {
                 has_line_of_sight: has_los,
                 position: player_feet,
             };
-            let (fired, flight, explosion) = {
+            let (fired, explosion) = {
                 let agent = &mut self.state.dynamic_state.ai[index];
                 let started = trace.then(Instant::now);
                 let _ = agent.perceive([&candidate], tick);
@@ -321,7 +321,6 @@ impl GameplaySession {
                     grenade_ns += started.elapsed().as_nanos() as u64;
                 }
 
-                let flight = agent.grenade_position();
                 let damage_scale = agent
                     .combat
                     .weapon_state
@@ -340,11 +339,7 @@ impl GameplaySession {
                     }
                 }
 
-                (
-                    fired,
-                    flight,
-                    explosion.map(|explosion| (explosion, damage_scale)),
-                )
+                (fired, explosion.map(|explosion| (explosion, damage_scale)))
             };
 
             let started = trace.then(Instant::now);
@@ -360,10 +355,6 @@ impl GameplaySession {
                 let distance = player_feet.minus(position).length();
                 self.spawn_blast_explosion_event(position, &blast);
                 pending_damage += blast.damage(explosion.1, distance);
-            } else if let Some(flight) = flight {
-                self.session_effects
-                    .effects
-                    .spawn_trail_puff(flight, EffectSprite::SmokeSpriteTwo);
             }
 
             if fired && has_los && self.state.dynamic_state.ai[index].target.target_id == Some(0) {

@@ -85,7 +85,7 @@ impl GameplaySession {
         Ok(())
     }
 
-    /// Advances all player grenades, spawning smoke trails and detonations.
+    /// Advances all player grenades and detonations.
     pub(super) fn advance_player_grenades(
         &mut self,
         delta_seconds: f64,
@@ -104,7 +104,6 @@ impl GameplaySession {
         for mut grenade in grenades {
             let mut remaining = delta_seconds;
             let mut exploded = false;
-            let mut smoke_spawned = false;
 
             while remaining > 1.0e-6 && !exploded {
                 let dt = remaining.min(GRENADE_SUBSTEP_SECONDS);
@@ -119,14 +118,6 @@ impl GameplaySession {
                     world,
                     &grenade.physics,
                 );
-
-                if !smoke_spawned {
-                    self.session_effects.effects.spawn_trail_puff(
-                        grenade.position,
-                        crate::systems::EffectSprite::SmokeSpriteTwo,
-                    );
-                    smoke_spawned = true;
-                }
 
                 if grenade.fuse_seconds <= 0.0 {
                     self.detonate_player_grenade(&grenade)?;
