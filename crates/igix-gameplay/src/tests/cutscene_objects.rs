@@ -20,7 +20,13 @@ fn holder_and_binocular_visibility_follow_script_expressions() {
         record(
             20,
             "AIStationaryGunHolder",
-            vec![expression("On expression", "external.gun_on")],
+            vec![
+                expression("On expression", "external.gun_on"),
+                expression("Team expression", "1"),
+                crate::tests::gameplay_fields::gameplay_float("Viewcone Alpha", 120.0),
+                crate::tests::gameplay_fields::gameplay_float("Viewcone Gamma", 360.0),
+                crate::tests::gameplay_fields::gameplay_float("Viewcone Length", 25.0),
+            ],
         ),
         record(
             21,
