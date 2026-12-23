@@ -6,8 +6,8 @@ pub(crate) mod runtime_helpers;
 pub mod types;
 
 pub use config::{
-    EFFECT_SPRITES, ENGINE_TRACER_LIFE_TICKS, EffectSprite, ExplosionConfig, SmokeConfig,
-    SmokeFadeMode,
+    EFFECT_SPRITES, ENGINE_TRACER_LIFE_TICKS, EffectSprite, ExplosionConfig, MissileTrailConfig,
+    SmokeConfig, SmokeFadeMode,
 };
 pub use runtime::EffectRuntime;
 pub use types::{

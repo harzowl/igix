@@ -1,6 +1,10 @@
 //! Particle, tracer, impact and decal stepping helpers for the effect runtime.
 
-use super::config::SmokeConfig;
+use super::config::{
+    MISSILE_TRAIL_ALPHA_MIN, MISSILE_TRAIL_ALPHA_RANGE, MISSILE_TRAIL_COLOUR,
+    MISSILE_TRAIL_DELAY_TICKS_PER_SECOND, MISSILE_TRAIL_LIFE_FACTOR_MIN,
+    MISSILE_TRAIL_LIFE_FACTOR_RANGE, MISSILE_TRAIL_SPIN_STEP, MissileTrailConfig, SmokeConfig,
+};
 use super::types::{ImpactBurst, ImpactDecal, ShotTracer, SpriteParticle};
 use crate::player::WorldVector;
 use crate::random::PseudoRandomState;
@@ -67,6 +71,55 @@ impl SpriteParticle {
             alpha_state: crate::systems::effects::types::SpriteParticleAlphaState {
                 base_alpha: config.smoke_core.intensity.clamp(0.0, 1.0),
                 alpha: config.smoke_core.intensity.clamp(0.0, 1.0),
+            },
+        }
+    }
+
+    /// Spawns one deterministic missile-trail particle from authored physics values.
+    pub(super) fn spawn_missile_trail(
+        emitter_id: i32,
+        position: WorldVector,
+        config: &MissileTrailConfig,
+        random: &mut PseudoRandomState,
+    ) -> Self {
+        let life_factor = MISSILE_TRAIL_LIFE_FACTOR_MIN
+            + random.next_unit() as f32 * MISSILE_TRAIL_LIFE_FACTOR_RANGE;
+        let lifetime_ticks = (life_factor * config.duration_seconds * 30.0)
+            .round()
+            .max(1.0) as u32;
+        let delay_ticks = (config.duration_seconds * MISSILE_TRAIL_DELAY_TICKS_PER_SECOND)
+            .round()
+            .max(0.0) as u32;
+        let rotation = (random.next_unit() * std::f64::consts::TAU) as f32;
+        let spin_step = (0.5 - random.next_unit() as f32) * MISSILE_TRAIL_SPIN_STEP;
+        let base_alpha = (MISSILE_TRAIL_ALPHA_MIN
+            + random.next_unit() as f32 * MISSILE_TRAIL_ALPHA_RANGE)
+            .clamp(0.0, 1.0);
+        let base_size = config.base_size_metres.max(0.0);
+
+        Self {
+            timing_state: crate::systems::effects::types::SpriteParticleTimingState {
+                emitter_id,
+                age_ticks: 0,
+                age_fraction: 0.0,
+                hold_ticks: delay_ticks,
+                fade_ticks: lifetime_ticks,
+                life_ticks: delay_ticks.saturating_add(lifetime_ticks).max(1),
+                frame: 0,
+                size: base_size,
+                base_size,
+                size_delta: config.growth_per_second(),
+                rotation,
+                rotation_speed: spin_step * 30.0,
+            },
+            position,
+            velocity: WorldVector::ZERO,
+            sprite: config.sprite,
+            colour: MISSILE_TRAIL_COLOUR,
+            fade_mode: crate::systems::effects::config::SmokeFadeMode::Alpha,
+            alpha_state: crate::systems::effects::types::SpriteParticleAlphaState {
+                base_alpha,
+                alpha: base_alpha,
             },
         }
     }

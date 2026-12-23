@@ -23,6 +23,38 @@ pub const ENGINE_EXPLOSION_DURATION_TICK_COUNT: u32 = 24;
 /// Engine fallback tick interval between explosion fragment spawn steps.
 pub const ENGINE_EXPLOSION_FRAGMENT_INTERVAL_TICK_COUNT: u32 = 3;
 
+/// Recovered `InitializeMissileTrailEffect` particle-pool capacity.
+pub const RECOVERED_MISSILE_TRAIL_CAPACITY: usize = 2000;
+
+/// Recovered missile trail initial alpha range low bound.
+pub(super) const MISSILE_TRAIL_ALPHA_MIN: f32 = 0.15;
+
+/// Recovered missile trail initial alpha random range.
+pub(super) const MISSILE_TRAIL_ALPHA_RANGE: f32 = 0.3;
+
+/// Recovered missile trail lifetime random low factor of loaded duration.
+pub(super) const MISSILE_TRAIL_LIFE_FACTOR_MIN: f32 = 0.6;
+
+/// Recovered missile trail lifetime random range around the loaded duration.
+pub(super) const MISSILE_TRAIL_LIFE_FACTOR_RANGE: f32 = 0.3;
+
+/// Recovered missile trail spin increment per tick random amplitude.
+pub(super) const MISSILE_TRAIL_SPIN_STEP: f32 = 0.037_699_114;
+
+/// Recovered missile trail particle delay in ticks per loaded duration second.
+pub(super) const MISSILE_TRAIL_DELAY_TICKS_PER_SECOND: f32 = 3.0;
+
+/// Recovered missile trail RGB channel literal normalized by the 1/128
+/// primitive colour scale in `SetPrimitiveVertex`.
+pub(super) const MISSILE_TRAIL_COLOUR_CHANNEL: f32 = 12.7 / 128.0;
+
+/// Recovered missile trail grey tint from `InitializeMissileTrailEffect`.
+pub(super) const MISSILE_TRAIL_COLOUR: ColorRgb = ColorRgb {
+    red: MISSILE_TRAIL_COLOUR_CHANNEL,
+    green: MISSILE_TRAIL_COLOUR_CHANNEL,
+    blue: MISSILE_TRAIL_COLOUR_CHANNEL,
+};
+
 /// Engine fallback particle capacity used by physics-payload trail smoke.
 pub const ENGINE_TRAIL_SMOKE_CAPACITY: usize = 32;
 
@@ -280,6 +312,43 @@ impl SmokeConfig {
             fade_mode: SmokeFadeMode::Alpha,
             sprite,
         }
+    }
+}
+
+/// Loaded direct-missile trail configuration resolved from the physics payload.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MissileTrailConfig {
+    /// Authored smoke sprite selected by the missile payload.
+    pub sprite: EffectSprite,
+
+    /// Authored number of 30 Hz update ticks that emit trail particles (+0x120).
+    pub emission_ticks: f32,
+
+    /// Authored tick interval between trail emission updates (+0x134 rounded).
+    pub emit_interval_ticks: u32,
+
+    /// Authored trail sample spacing in metres per 30 Hz tick (+0x12c).
+    pub sample_spacing_metres: f32,
+
+    /// Authored initial billboard size in metres (+0x12c).
+    pub base_size_metres: f32,
+
+    /// Authored maximum billboard size in metres (+0x130).
+    pub max_size_metres: f32,
+
+    /// Authored trail duration in seconds (+0x138).
+    pub duration_seconds: f32,
+}
+
+impl MissileTrailConfig {
+    /// Computes per-second size growth matching the recovered particle task.
+    #[must_use]
+    pub fn growth_per_second(&self) -> f32 {
+        if self.base_size_metres <= 0.0 || self.duration_seconds <= 0.0 {
+            return 0.0;
+        }
+
+        (self.max_size_metres / self.base_size_metres - 1.0) / self.duration_seconds
     }
 }
 

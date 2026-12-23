@@ -39,8 +39,9 @@ pub use combat::{
 pub use effects::ENGINE_TRACER_LIFE_TICKS;
 pub use effects::{
     EFFECT_SPRITES, EffectDescriptor, EffectRuntime, EffectSprite, ExplosionBurst,
-    ExplosionBurstTiming, ExplosionConfig, ImpactBurst, ImpactDecal, ModelEffectBasis,
-    ModelEffectDescriptor, ShotTracer, SmokeConfig, SmokeFadeMode, SpriteParticle,
+    ExplosionBurstTiming, ExplosionConfig, ImpactBurst, ImpactDecal, MissileTrailConfig,
+    ModelEffectBasis, ModelEffectDescriptor, ShotTracer, SmokeConfig, SmokeFadeMode,
+    SpriteParticle,
 };
 pub use navigation::{
     NavigationGraph, NavigationPatrolCommand, NavigationPatrolStep, NavigationWaypoint,

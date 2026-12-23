@@ -4,7 +4,8 @@ use igix_mission::ColorRgb;
 
 use super::config::{
     ENGINE_EXPLOSION_DURATION_TICK_COUNT, ENGINE_EXPLOSION_FRAGMENT_INTERVAL_TICK_COUNT,
-    EffectSprite, ExplosionConfig, SmokeConfig,
+    EffectSprite, ExplosionConfig, MissileTrailConfig, RECOVERED_MISSILE_TRAIL_CAPACITY,
+    SmokeConfig,
 };
 use super::runtime_helpers::{
     advance_decals, advance_effect_clock, advance_impacts, advance_tracers,
@@ -112,14 +113,11 @@ impl EffectRuntime {
             .unwrap_or(usize::MAX)
             .min(available);
 
-        for index in 0..count {
-            let seed = ((tick as u32).rotate_left(13))
-                ^ ((emitter_id as u32).rotate_left(7))
-                ^ ((self.serial as u32).wrapping_mul(0x9e37_79b9))
-                ^ index as u32;
-            let mut random = PseudoRandomState::seeded(seed);
+        let prefix = ((tick as u32).rotate_left(13)) ^ ((emitter_id as u32).rotate_left(7));
 
-            self.serial = self.serial.wrapping_add(1);
+        for index in 0..count {
+            let mut random = self.particle_random(prefix, index as u32);
+
             self.particles.push(SpriteParticle::spawn_smoke(
                 emitter_id,
                 position,
@@ -216,6 +214,39 @@ impl EffectRuntime {
         let config = SmokeConfig::engine_trail(sprite);
 
         self.emit_smoke(-1, position, WorldVector::ZERO, &config, 1, self.serial);
+    }
+
+    /// Spawns loaded missile-trail smoke samples along one flight update.
+    pub fn spawn_missile_trail(
+        &mut self,
+        position: WorldVector,
+        config: &MissileTrailConfig,
+        samples: u32,
+    ) {
+        let requested = samples as usize;
+        let available = RECOVERED_MISSILE_TRAIL_CAPACITY.saturating_sub(self.particles.len());
+        let count = requested.min(available);
+
+        for index in 0..count {
+            let mut random = self.particle_random(0, index as u32);
+
+            self.particles.push(SpriteParticle::spawn_missile_trail(
+                -1,
+                position,
+                config,
+                &mut random,
+            ));
+        }
+    }
+
+    /// Builds one deterministic particle generator and advances the serial.
+    fn particle_random(&mut self, prefix: u32, index: u32) -> PseudoRandomState {
+        let seed = prefix ^ ((self.serial as u32).wrapping_mul(0x9e37_79b9)) ^ index;
+        let random = PseudoRandomState::seeded(seed);
+
+        self.serial = self.serial.wrapping_add(1);
+
+        random
     }
 
     /// Advances all particles and bursts one tick and removes expired ones.
