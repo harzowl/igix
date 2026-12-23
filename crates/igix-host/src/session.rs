@@ -122,10 +122,16 @@ impl ViewerSession {
                 })
             })
             .collect();
+        let actor_collision_bounds = if gameplay.is_some() {
+            actor_collision_bounds(world)?
+        } else {
+            std::collections::BTreeMap::new()
+        };
         let gameplay = gameplay
             .map(|mut session| {
                 session.set_fence_hazards(fence_hazards);
                 session.set_weapon_model_points(weapon_model_points);
+                session.set_actor_collision_bounds(actor_collision_bounds);
                 session.set_audio_settings(audio)?;
                 seed_initial_task_rotations(&mut session, world);
                 session.settle_spawn(&collision);
@@ -221,6 +227,41 @@ impl ViewerSession {
     pub(crate) fn state(&self) -> &ViewerState {
         &self.state
     }
+}
+
+/// Converts loaded world actor model bounds into gameplay collision spheres.
+pub(crate) fn actor_collision_bounds(
+    world: &WorldScene,
+) -> Result<
+    std::collections::BTreeMap<usize, igix_gameplay::systems::ActorCollisionBounds>,
+    HostError,
+> {
+    let bounds = world.actor_collision_bounds().map_err(|error| {
+        HostError::new(
+            DiagnosticStage::Scene,
+            "actor collision bounds",
+            error.to_string(),
+        )
+    })?;
+
+    Ok(bounds
+        .into_iter()
+        .map(|bounds| {
+            let center_offset = bounds.center_offset;
+
+            (
+                bounds.raw_task_index,
+                igix_gameplay::systems::ActorCollisionBounds {
+                    center_offset: WorldVector::new(
+                        f64::from(center_offset.x),
+                        f64::from(center_offset.y),
+                        f64::from(center_offset.z),
+                    ),
+                    radius: f64::from(bounds.radius),
+                },
+            )
+        })
+        .collect())
 }
 
 /// Builds stage collision geometry from model collision meshes and terrain cells.

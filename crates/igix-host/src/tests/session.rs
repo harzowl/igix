@@ -554,3 +554,52 @@ fn level1_magic_explosion_event_destroys_model_emits_effect_and_sound() {
     assert_magic_destruction_variant(&level, &target);
     assert!(!level.session.drain_transient_sound_requests().is_empty());
 }
+
+#[test]
+fn actor_collision_bounds_map_loaded_world_spheres_by_raw_task() {
+    use igix_core::{RawPosition, RenderPosition};
+    use igix_world::{AxisAlignedBounds, ModelMesh, ModelPlacement, PlacementKind, SceneTransform};
+
+    let (mut world, _render) = fixture::world_and_render();
+    let local_bounds = AxisAlignedBounds {
+        min: RenderPosition::new(-1.0, -2.0, -1.0),
+        max: RenderPosition::new(3.0, 6.0, 7.0),
+    };
+
+    world.geometry.models.push(ModelMesh {
+        model_name: "host_actor".to_owned(),
+        sections: Vec::new(),
+        bounds: Some(local_bounds),
+        bounding_radius: 4.2,
+        attachments: Vec::new(),
+        magic_vertices: Vec::new(),
+        collision_parts: Vec::new(),
+    });
+    world.geometry.placements.push(ModelPlacement {
+        kind: PlacementKind::HumanSoldierRpg,
+        model_name: "host_actor".to_owned(),
+        mesh_index: 0,
+        raw_task_index: 19,
+        model_instance_index: 0,
+        local_radius: 4.2,
+        lightmap: None,
+        baked_vertex_colours: None,
+        attachment_path: Vec::new(),
+        transform: SceneTransform::from_translation(RenderPosition::new(4.0, 5.0, -2.0)),
+        source_position: RawPosition {
+            x: 4.0 * 4096.0,
+            y: 2.0 * 4096.0,
+            z: 0.0,
+        },
+        render_bounds: local_bounds,
+    });
+
+    let bounds = crate::session::actor_collision_bounds(&world).expect("actor bounds");
+    let authored = bounds.get(&19).expect("soldier bounds");
+
+    assert_eq!(bounds.len(), 1);
+    assert!((authored.center_offset.x - 1.0).abs() < 1.0e-6);
+    assert!((authored.center_offset.y - 7.0).abs() < 1.0e-6);
+    assert!((authored.center_offset.z - 3.0).abs() < 1.0e-6);
+    assert!((authored.radius - 6.0).abs() < 1.0e-6);
+}
