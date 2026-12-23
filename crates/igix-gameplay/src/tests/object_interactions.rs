@@ -454,3 +454,53 @@ fn human_player_input_defaults_and_fails_closed_on_unsupported_recording() {
         file_error.reason()
     );
 }
+
+/// Builds AIStationaryGunHolder fields with authored expressions and view cone.
+fn ai_gun_holder_fields(team_expression: &str) -> Vec<crate::mission::GameplayField> {
+    vec![
+        expression("On expression", "external.holder_on"),
+        expression("Team expression", team_expression),
+        float_field("Viewcone Alpha", 120.0),
+        float_field("Viewcone Gamma", 360.0),
+        float_field("Viewcone Length", 25.0),
+    ]
+}
+
+#[test]
+fn ai_gun_holder_evaluates_team_and_viewcone_fields() {
+    let mut runtime = runtime_from(vec![record(
+        80,
+        "AIStationaryGunHolder",
+        ai_gun_holder_fields("external.holder_team"),
+    )]);
+
+    set_bool_symbol(&mut runtime, "external.holder_on", true);
+    runtime.set_symbol("external.holder_team", Scalar::Float { value: 2.6 });
+    runtime.step().expect("holder step");
+
+    let holders = runtime.ai_gun_holder_states();
+
+    assert_eq!(holders.len(), 1);
+    assert_eq!(holders[0].task_id, 80);
+    assert!(holders[0].active);
+    assert_eq!(holders[0].team, 3);
+    assert_eq!(holders[0].viewcone_alpha_degrees, 120.0);
+    assert_eq!(holders[0].viewcone_gamma_degrees, 360.0);
+    assert_eq!(holders[0].viewcone_length_metres, 25.0);
+}
+
+#[test]
+fn ai_gun_holder_fails_closed_on_missing_team_expression() {
+    let missing_team = ai_gun_holder_fields("external.holder_team")
+        .into_iter()
+        .filter(|field| field.name != "Team expression")
+        .collect();
+    let error = try_runtime_from(vec![record(81, "AIStationaryGunHolder", missing_team)])
+        .expect_err("missing team expression");
+
+    assert!(
+        error.reason().contains("Team expression"),
+        "{}",
+        error.reason()
+    );
+}

@@ -8,8 +8,8 @@ use crate::player::WorldVector;
 
 use super::super::runtime::MissionFlowRuntime;
 use super::super::types::{
-    AreaHuman, ComputerHighlight, ElevatorPose, MissionObjectEvent, ObjectModelSelection,
-    ObjectVisibility, ScameraPose, ScriptedObjectPose, TbaActivation,
+    AiGunHolderState, AreaHuman, ComputerHighlight, ElevatorPose, MissionObjectEvent,
+    ObjectModelSelection, ObjectVisibility, ScameraPose, ScriptedObjectPose, TbaActivation,
 };
 use super::state::ObjectBehavior;
 
@@ -261,6 +261,39 @@ impl MissionFlowRuntime {
                     activate_radius_metres: task.object.object_tba.activate_radius_metres,
                     task_id_to_place: task.object.object_tba.task_id_to_place,
                 })
+            })
+            .collect()
+    }
+
+    /// Returns loaded AI stationary gun-holder expression, team and view-cone state.
+    #[must_use]
+    pub fn ai_gun_holder_states(&self) -> Vec<AiGunHolderState> {
+        self.execution
+            .tasks
+            .iter()
+            .filter(|task| task.task_state.task_type == Some(TaskType::AiStationaryGunHolder))
+            .map(|task| AiGunHolderState {
+                task_id: task.task_state.task_id,
+                active: task.task_state.flags.get("isOn").copied().unwrap_or(false),
+                team: task.object.object_core.ai_gun_holder_team,
+                viewcone_alpha_degrees: task
+                    .task_state
+                    .reals
+                    .get("Viewcone Alpha")
+                    .copied()
+                    .unwrap_or(0.0) as f32,
+                viewcone_gamma_degrees: task
+                    .task_state
+                    .reals
+                    .get("Viewcone Gamma")
+                    .copied()
+                    .unwrap_or(0.0) as f32,
+                viewcone_length_metres: task
+                    .task_state
+                    .reals
+                    .get("Viewcone Length")
+                    .copied()
+                    .unwrap_or(0.0) as f32,
             })
             .collect()
     }

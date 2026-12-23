@@ -61,7 +61,8 @@ impl HumanPlayerInputState {
 impl MissionFlowRuntime {
     /// Advances one `HumanPlayerInput` map-computer expression value.
     pub(in crate::flow) fn step_human_player_input(&mut self, index: usize) {
-        let task = expression_number(&self.execution.tasks[index], "Mapcomputer on expression")
+        let task = self
+            .expression_number(index, "Mapcomputer on expression")
             .map(round_script_integer)
             .unwrap_or(1);
 
@@ -71,22 +72,6 @@ impl MissionFlowRuntime {
             state.map_computer_task = task;
         }
     }
-}
-
-/// Reads one already-evaluated numeric expression from task state maps.
-fn expression_number(task: &crate::flow::state::FlowTask, name: &str) -> Option<f64> {
-    if let Some(value) = task.task_state.integers.get(name) {
-        return Some(*value as f64);
-    }
-
-    if let Some(value) = task.task_state.reals.get(name) {
-        return Some(*value);
-    }
-
-    task.task_state
-        .flags
-        .get(name)
-        .map(|value| f64::from(u8::from(*value)))
 }
 
 /// Rounds a script expression value using the recovered round-to-even rule.
