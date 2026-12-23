@@ -301,3 +301,84 @@ fn vehicle_play_sound_expression_gates_runtime_flag() {
     runtime.step().expect("vehicle sound on");
     assert_eq!(runtime.vehicle_play_sound(0), Some(true));
 }
+
+/// Builds AmbientArea fields with one authored sound-name list.
+fn ambient_area_fields(sound_def: &str) -> Vec<crate::mission::GameplayField> {
+    vec![
+        fields::gameplay_position("Position", 0.0, 0.0, 0.0),
+        fields::gameplay_orientation("Orientation"),
+        fields::gameplay_field(
+            "Size",
+            "Real64x3",
+            crate::mission::GameplayFieldValue::Triple {
+                first: 10.0,
+                second: 10.0,
+                third: 10.0,
+            },
+        ),
+        fields::gameplay_float("Min Delay", 0.0),
+        fields::gameplay_float("Random wait", 0.0),
+        fields::gameplay_text("SoundDef", sound_def),
+    ]
+}
+
+#[test]
+fn ambient_area_fades_and_schedules_authored_sounds() {
+    let mut runtime = runtime_from(vec![fields::gameplay_record(
+        90,
+        "AmbientArea",
+        ambient_area_fields("wind_1, rain_2"),
+    )]);
+
+    runtime.set_ambient_listener(Some(crate::player::WorldVector::ZERO));
+
+    for _ in 0..21 {
+        runtime.step().expect("ambient step");
+    }
+
+    let sounds = runtime.ambient_area_sounds();
+
+    assert_eq!(sounds.len(), 1);
+    assert!(matches!(sounds[0].sound_name.as_str(), "wind_1" | "rain_2"));
+    assert_eq!(sounds[0].raw_task_index, 0);
+    assert!((sounds[0].volume - 1.0).abs() < 1.0e-6);
+    assert_eq!(sounds[0].position, crate::player::WorldVector::ZERO);
+    assert_eq!(sounds[0].generation, 1);
+
+    runtime.set_ambient_listener(Some(crate::player::WorldVector::horizontal(20.0, 0.0)));
+
+    for _ in 0..21 {
+        runtime.step().expect("ambient fade step");
+    }
+
+    assert!(runtime.ambient_area_sounds().is_empty());
+}
+
+#[test]
+fn ambient_area_fails_closed_on_missing_or_invalid_fields() {
+    let missing_sound = ambient_area_fields("wind_1")
+        .into_iter()
+        .filter(|field| field.name != "SoundDef")
+        .collect();
+    let error = try_runtime_from(vec![fields::gameplay_record(
+        91,
+        "AmbientArea",
+        missing_sound,
+    )])
+    .expect_err("missing sound def");
+
+    assert!(error.reason().contains("SoundDef"), "{}", error.reason());
+
+    let empty_sound = try_runtime_from(vec![fields::gameplay_record(
+        92,
+        "AmbientArea",
+        ambient_area_fields(" "),
+    )])
+    .expect_err("empty sound def list");
+
+    assert!(
+        empty_sound.reason().contains("SoundDef"),
+        "{}",
+        empty_sound.reason()
+    );
+}

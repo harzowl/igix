@@ -323,3 +323,21 @@ fn retail_computer_highlights_and_input_state_load_from_level9() {
     assert_eq!(terminal.marker_color, "MARKER_COLOR_NONE");
     assert_eq!(flow.map_computer_task(), Some(1));
 }
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn retail_ambient_areas_schedule_sounds_for_listener() {
+    let mission = support::corpus_mission("location0/level9");
+    let mut flow = MissionFlowRuntime::load(&mission).expect("level9 flow");
+
+    flow.set_ambient_listener(Some(WorldVector::ZERO));
+
+    for _ in 0..21 {
+        flow.step().expect("ambient step");
+    }
+
+    let sounds = flow.ambient_area_sounds();
+
+    assert!(!sounds.is_empty());
+    assert!(sounds.iter().all(|sound| sound.volume > 0.0));
+}
