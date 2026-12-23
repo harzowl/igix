@@ -350,3 +350,48 @@ fn retail_player_weapon_hud_reports_loaded_name_and_ammo_counts() {
     assert_eq!(melee.sight_display, SightDisplayType::None);
     assert_eq!(melee.ammo_display, AmmoDisplayType::None);
 }
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn retail_zoom_weapon_uses_loaded_min_fov_extra() {
+    let mut session = level_session("location0/level1");
+    let mp5 = weapon_id(&session, "WEAPON_ID_MP5SD");
+    let task_type = session
+        .definitions()
+        .weapons
+        .iter()
+        .find(|weapon| weapon.identity.weapon_id == mp5)
+        .and_then(|weapon| weapon.weapon_task_type.name())
+        .map(str::to_owned);
+
+    assert_eq!(task_type.as_deref(), Some("TASKTYPE_GUNMP5SD"));
+    assert_eq!(session.player_weapon().expect("weapon").weapon_id, mp5);
+
+    let zoomed = session
+        .step(
+            &PlayerInput {
+                weapon: igix_gameplay::player::PlayerWeaponInput {
+                    alternate_fire: true,
+                    ..Default::default()
+                },
+                ..PlayerInput::default()
+            },
+            &[],
+            &CollisionWorld::default(),
+        )
+        .expect("zoom tick")
+        .player
+        .camera
+        .fov_scale;
+
+    assert!(zoomed < 1.0);
+
+    let released = session
+        .step(&PlayerInput::default(), &[], &CollisionWorld::default())
+        .expect("release zoom")
+        .player
+        .camera
+        .fov_scale;
+
+    assert!((released - 1.0).abs() < 1.0e-6);
+}
