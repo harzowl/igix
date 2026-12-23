@@ -2,8 +2,8 @@
 
 use igix_core::RenderPosition;
 use igix_world::{
-    BlendMode, MaterialDrawState, ModelMeshSection, ModelPlacement, Rgba8, SceneDirection,
-    SceneNormal, TextureCoordinate,
+    BlendMode, MaterialDrawState, ModelMeshSection, ModelPlacement, PlacementLightingEffect, Rgba8,
+    SceneDirection, SceneNormal, TextureCoordinate,
 };
 
 use crate::mesh::{BatchAtlasRect, BatchColour, ModelBatchVertex};
@@ -20,6 +20,9 @@ pub(super) struct BatchBuilder {
     /// Whether geometry samples the packed object lightmap atlas.
     pub(super) lightmapped: bool,
 
+    /// Authored per-object dirlight response for vertices in this batch.
+    pub(super) lighting_effect: PlacementLightingEffect,
+
     /// World-space or model-local vertices.
     pub(super) vertices: Vec<ModelBatchVertex>,
 
@@ -35,10 +38,15 @@ pub(super) struct BatchBuilder {
 
 impl BatchBuilder {
     /// Creates an empty builder for one material key.
-    pub(super) fn new(state: MaterialDrawState, lightmapped: bool) -> Self {
+    pub(super) fn new(
+        state: MaterialDrawState,
+        lightmapped: bool,
+        lighting_effect: PlacementLightingEffect,
+    ) -> Self {
         Self {
             state,
             lightmapped,
+            lighting_effect,
             vertices: Vec::new(),
             indices: Vec::new(),
             min: RenderPosition {

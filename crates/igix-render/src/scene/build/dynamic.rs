@@ -97,6 +97,10 @@ impl LocalBatchGeometry {
             .bounds
             .map_or(Vec3::ZERO, |bounds| render_position_vec3(bounds.center()));
         let local_radius = model.bounding_radius.max(0.01);
+        let lighting_effect = match placement {
+            Some(value) => value.shading.lighting_effect,
+            None => Default::default(),
+        };
         let mut batches = Vec::new();
         let mut triangle_count = 0;
 
@@ -115,7 +119,7 @@ impl LocalBatchGeometry {
             triangle_count += section.indices.len() / 3;
         }
 
-        let plans = finish_batches(batches, dynamic_meshes);
+        let plans = finish_batches(batches, dynamic_meshes, lighting_effect);
 
         Self {
             triangle_count,
@@ -163,7 +167,7 @@ fn find_or_create_batch(
         state,
         lightmapped,
         section_indices: Vec::new(),
-        builder: BatchBuilder::new(state, lightmapped),
+        builder: BatchBuilder::new(state, lightmapped, Default::default()),
     });
 
     batches.len() - 1
@@ -173,6 +177,7 @@ fn find_or_create_batch(
 fn finish_batches(
     batches: Vec<LocalBatchBuilder>,
     dynamic_meshes: &mut Vec<Mesh>,
+    object_lighting: igix_world::PlacementLightingEffect,
 ) -> Vec<DynamicBatchPlan> {
     let mut plans = Vec::with_capacity(batches.len());
 
@@ -187,6 +192,7 @@ fn finish_batches(
             mesh_index,
             section_indices: batch.section_indices,
             lightmapped: batch.lightmapped,
+            object_lighting,
             state: batch.state,
         });
     }

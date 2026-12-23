@@ -457,7 +457,12 @@ fn collect_static_placement(
         let Some(binding) = SectionBinding::prepare(placement, section, textures) else {
             continue;
         };
-        let batch_index = find_or_create_builder(builders, binding.state, binding.lightmapped);
+        let batch_index = find_or_create_builder(
+            builders,
+            binding.state,
+            binding.lightmapped,
+            placement.shading.lighting_effect,
+        );
 
         builders[batch_index].append_section(placement, section, &binding, true);
         triangle_count += section.indices.len() / 3;
@@ -471,20 +476,26 @@ fn find_or_create_builder(
     builders: &mut Vec<BatchBuilder>,
     state: MaterialDrawState,
     lightmapped: bool,
+    lighting_effect: igix_world::PlacementLightingEffect,
 ) -> usize {
     let sprite = state.blend == BlendMode::AlphaBlend;
 
-    if let Some(index) = builders
-        .iter()
-        .position(|batch| batch.state == state && (sprite || batch.lightmapped == lightmapped))
-    {
+    if let Some(index) = builders.iter().position(|batch| {
+        batch.state == state
+            && batch.lighting_effect == lighting_effect
+            && (sprite || batch.lightmapped == lightmapped)
+    }) {
         return index;
     }
 
     // Sprite batches sample the object-lightmap atlas so lightmapped and
     // unlightmapped sections can share one camera-sorted transparent mesh,
     // while unlightmapped sections carry a sentinel UV that skips the sample.
-    builders.push(BatchBuilder::new(state, lightmapped || sprite));
+    builders.push(BatchBuilder::new(
+        state,
+        lightmapped || sprite,
+        lighting_effect,
+    ));
 
     builders.len() - 1
 }
@@ -504,6 +515,7 @@ fn finish_batches(builders: Vec<BatchBuilder>, result: &mut ModelBuildResult) {
             lightmapped: builder.lightmapped,
             cull_center: cull_bound.center,
             cull_radius: cull_bound.radius,
+            object_lighting: builder.lighting_effect,
             state: builder.state,
         });
         result.build_summary.mesh_count += 1;

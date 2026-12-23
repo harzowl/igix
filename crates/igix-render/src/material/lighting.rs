@@ -1,7 +1,7 @@
 //! Shared lighting and fog uniform builders fed by the static world scene.
 
 use bevy::math::Vec4;
-use igix_world::{AlphaTest, MaterialDrawState, WorldScene};
+use igix_world::{AlphaTest, MaterialDrawState, PlacementLightingEffect, WorldScene};
 
 use crate::fog::terrain_fog_rate;
 use crate::material::model::ModelUniform;
@@ -55,6 +55,18 @@ impl ModelLighting {
             fog_rate: terrain_fog_rate(lighting.object_category_one.fog_density),
             mip_bias: world.presentation.mipmap.standard_lod_bias,
         }
+    }
+
+    /// Applies one placement's authored dirlight ambient and angular response.
+    pub(crate) fn with_object_effect(mut self, effect: PlacementLightingEffect) -> Self {
+        let ambient = effect.ambient.clamped();
+        let angular = effect.angular.clamped();
+
+        self.ambient = scale_rgb(self.ambient, ambient);
+        self.light_front = scale_rgb(self.light_front, angular);
+        self.light_back = scale_rgb(self.light_back, angular);
+
+        self
     }
 
     /// Builds one model section uniform from its static draw state.
@@ -129,4 +141,14 @@ impl TerrainFog {
 
         TerrainUniform::new(colour, self.rate, self.mip_bias)
     }
+}
+
+/// Multiplies an RGB uniform vector by one clamped scene colour.
+fn scale_rgb(vector: Vec4, colour: igix_world::SceneColor) -> Vec4 {
+    Vec4::new(
+        vector.x * colour.red,
+        vector.y * colour.green,
+        vector.z * colour.blue,
+        vector.w,
+    )
 }

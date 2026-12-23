@@ -345,6 +345,9 @@ pub(crate) struct DynamicBatchPlan {
     /// Whether the section samples the packed object lightmap atlas.
     pub lightmapped: bool,
 
+    /// Authored per-object dirlight response for this batch.
+    pub object_lighting: igix_world::PlacementLightingEffect,
+
     /// Legacy draw state controlling blend, culling, depth and alpha test.
     pub state: MaterialDrawState,
 }
@@ -368,6 +371,9 @@ pub(crate) struct ModelBatchPlan {
 
     /// Render-local bounding-sphere radius used for batch culling.
     pub cull_radius: f32,
+
+    /// Authored per-object dirlight response for this batch.
+    pub object_lighting: igix_world::PlacementLightingEffect,
 
     /// Legacy draw state controlling blend, culling, depth, alpha test and fog.
     pub state: MaterialDrawState,
