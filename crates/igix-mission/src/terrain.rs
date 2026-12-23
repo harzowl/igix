@@ -39,7 +39,11 @@ pub struct TerrainMaterial {
     /// First callback argument selecting a material slot in `0..=31`.
     pub material_index: i32,
 
-    /// Stored integer field from callback argument one.
+    /// Terrain surface material id returned by terrain point queries.
+    ///
+    /// Recovered `FindTerrainCellAtPoint` selects the material row through the
+    /// matching texture modifier and returns this unsigned byte as the surface
+    /// material id used by collision and footstep consumers.
     pub stored_field: i32,
 
     /// Thirty-two level records in level order.
@@ -50,12 +54,21 @@ pub struct TerrainMaterial {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TerrainMaterialLevel {
     /// Field zero boolean/int flag stored as zero or one.
+    ///
+    /// Unused metadata: written at material row offset `+0x04` by
+    /// `CreateTerrainMaterialHandler`; no recovered runtime reader references it.
     pub flag: i32,
 
     /// Unconfirmed first real field.
+    ///
+    /// Unused metadata: written at material row offset `+0x08` by
+    /// `CreateTerrainMaterialHandler`; no recovered runtime reader references it.
     pub first_real: f32,
 
     /// Unconfirmed second real field.
+    ///
+    /// Unused metadata: written at material row offset `+0x0c` by
+    /// `CreateTerrainMaterialHandler`; no recovered runtime reader references it.
     pub second_real: f32,
 
     /// X projection scale after the documented half-scale handler conversion.
@@ -195,6 +208,16 @@ impl TerrainMaterial {
             call.pc,
             "CreateTerrainMaterial.storedField",
         )?;
+
+        validate_index(
+            stored_field,
+            0,
+            255,
+            &call.script,
+            call.pc,
+            "stored material id",
+        )?;
+
         let mut levels = Vec::with_capacity(MATERIAL_LEVEL_COUNT);
 
         for level_index in 0..MATERIAL_LEVEL_COUNT {

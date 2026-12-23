@@ -202,3 +202,14 @@ fn terrain_callbacks_validate_counts_ranges_and_duplicates() {
         MissionErrorKind::DuplicateTableIndex,
     );
 }
+
+#[test]
+fn terrain_material_rejects_out_of_range_stored_field() {
+    let mut bad_stored_material = material_call(0);
+
+    bad_stored_material.arguments[1] = int(256);
+    expect_kind(
+        &[manifest_call(), bad_stored_material],
+        MissionErrorKind::OutOfRange,
+    );
+}
