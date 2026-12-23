@@ -1,5 +1,6 @@
 //! Runtime character animation, look aiming, locomotion and vehicle/train motion.
 
+mod ai_gun;
 mod attachment;
 mod build;
 mod cockpit;
@@ -34,6 +35,8 @@ use igix_mission::MotionAxes;
 use crate::geometry::{SceneDirection, SceneNormal, SceneRotation, SceneTransform};
 use crate::model::{AnimationSet, ModelSkin};
 use crate::static_objects::TrainConsistPlan;
+pub(crate) use ai_gun::AiGunConfig;
+pub use ai_gun::AiGunState;
 pub(crate) use cockpit::{VehicleCockpitConfig, VehicleHatchConfig};
 pub use cockpit::{VehicleCockpitState, VehicleHatchState};
 pub(crate) use door::VehicleDoorConfig;
@@ -208,6 +211,12 @@ pub(super) enum PlacementBehavior {
     RadarDish {
         /// Authored radar dish sweep configuration.
         behavior: RadarDishConfig,
+    },
+
+    /// Loaded AI stationary gun tracking the runtime viewer.
+    AiGun {
+        /// Authored gun aiming configuration.
+        behavior: AiGunConfig,
     },
 
     /// Train car driven by a consist plan.

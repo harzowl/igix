@@ -13,9 +13,10 @@ use super::attachment::RelativeChildTransform;
 use super::motion::append_static_motion;
 use super::patrol::{PatrolLookup, PatrolSpeeds};
 use super::{
-    CharacterBehavior, CharacterRuntimeParent, CharacterRuntimeParents, DynamicPlacement,
-    PlacementBehavior, RadarDishConfig, SceneDynamics, TrainBinding, VehicleCockpitConfig,
-    VehicleDoorConfig, VehicleGearConfig, VehicleHatchConfig, VehicleRudderConfig,
+    AiGunConfig, CharacterBehavior, CharacterRuntimeParent, CharacterRuntimeParents,
+    DynamicPlacement, PlacementBehavior, RadarDishConfig, SceneDynamics, TrainBinding,
+    VehicleCockpitConfig, VehicleDoorConfig, VehicleGearConfig, VehicleHatchConfig,
+    VehicleRudderConfig,
 };
 
 mod entry;
@@ -88,6 +89,7 @@ fn append_dynamic_attachments(
     models: &ModelLoad,
     placements: &[ModelPlacement],
 ) {
+    append_ai_guns(dynamic, models, placements);
     append_radar_dishes(dynamic, models, placements);
 
     let roots: Vec<(usize, SceneTransform)> = dynamic
@@ -96,6 +98,7 @@ fn append_dynamic_attachments(
             !matches!(
                 placement.behavior,
                 PlacementBehavior::Attachment { .. }
+                    | PlacementBehavior::AiGun { .. }
                     | PlacementBehavior::RadarDish { .. }
                     | PlacementBehavior::CharacterWeapon { .. }
             )
@@ -116,11 +119,43 @@ fn append_dynamic_attachments(
     }
 }
 
+/// Appends every loaded AI stationary gun attachment as its own dynamic placement.
+fn append_ai_guns(
+    dynamic: &mut Vec<DynamicPlacement>,
+    models: &ModelLoad,
+    placements: &[ModelPlacement],
+) {
+    append_magic_attachments(
+        dynamic,
+        models,
+        placements,
+        AiGunConfig::from_magic,
+        |behavior| PlacementBehavior::AiGun { behavior },
+    );
+}
+
 /// Appends every loaded radar dish attachment as its own dynamic placement.
 fn append_radar_dishes(
     dynamic: &mut Vec<DynamicPlacement>,
     models: &ModelLoad,
     placements: &[ModelPlacement],
+) {
+    append_magic_attachments(
+        dynamic,
+        models,
+        placements,
+        RadarDishConfig::from_magic,
+        |behavior| PlacementBehavior::RadarDish { behavior },
+    );
+}
+
+/// Appends attachments whose magic behavior resolves to one dynamic placement.
+fn append_magic_attachments<B>(
+    dynamic: &mut Vec<DynamicPlacement>,
+    models: &ModelLoad,
+    placements: &[ModelPlacement],
+    resolve: impl Fn(&igix_mission::MagicObjectParameters) -> Option<B>,
+    build: impl Fn(B) -> PlacementBehavior,
 ) {
     let mut existing = dynamic_indices(dynamic);
 
@@ -129,9 +164,7 @@ fn append_radar_dishes(
             continue;
         }
 
-        let Some(behavior) =
-            attachment_behavior(models, placement).and_then(RadarDishConfig::from_magic)
-        else {
+        let Some(behavior) = attachment_behavior(models, placement).and_then(resolve) else {
             continue;
         };
 
@@ -141,7 +174,7 @@ fn append_radar_dishes(
             raw_task_index: placement.raw_task_index,
             kind: placement.kind,
             initial: placement.transform,
-            behavior: PlacementBehavior::RadarDish { behavior },
+            behavior: build(behavior),
         });
     }
 }

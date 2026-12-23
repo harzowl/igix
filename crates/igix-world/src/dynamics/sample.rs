@@ -203,6 +203,7 @@ impl SceneDynamics {
                 PlacementBehavior::Vehicle
                 | PlacementBehavior::Train
                 | PlacementBehavior::Attachment { .. }
+                | PlacementBehavior::AiGun { .. }
                 | PlacementBehavior::RadarDish { .. }
                 | PlacementBehavior::CharacterWeapon { .. } => None,
             };
