@@ -39,6 +39,9 @@ pub enum GameplayErrorKind {
 
     /// Animation set or root-motion format failure.
     AnimationFormat,
+
+    /// Recovered behavior is not yet implemented and must not be approximated.
+    UnsupportedBehavior,
 }
 
 impl fmt::Display for GameplayErrorKind {
@@ -54,6 +57,7 @@ impl fmt::Display for GameplayErrorKind {
             Self::InvalidDeclaration => "invalid gameplay declaration",
             Self::Mission => "mission load failure",
             Self::AnimationFormat => "gameplay animation format failure",
+            Self::UnsupportedBehavior => "unsupported gameplay behavior",
         };
 
         formatter.write_str(text)

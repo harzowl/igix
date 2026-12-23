@@ -2,7 +2,7 @@
 
 use std::time::Instant;
 
-use crate::error::GameplayError;
+use crate::error::{GameplayError, GameplayErrorKind};
 use crate::player::{CollisionWorld, WorldVector};
 use crate::systems::{AiAgentState, AiEvent, AiScriptEventType, PerceptionCandidate};
 
@@ -313,13 +313,33 @@ impl GameplaySession {
 
                 let reloading = agent.combat.ai_combat_sequence.sequence_cooldown_ticks > 0;
                 let started = trace.then(Instant::now);
-                let explosion = grenade_physics
-                    .as_ref()
-                    .and_then(|physics| agent.advance_grenade(reloading, world, physics));
+                let explosion = match grenade_physics.as_ref() {
+                    Some(physics) => {
+                        let result = agent.advance_grenade(reloading, world, physics);
 
-                if let Some(started) = started {
-                    grenade_ns += started.elapsed().as_nanos() as u64;
-                }
+                        if let Some(started) = started {
+                            grenade_ns += started.elapsed().as_nanos() as u64;
+                        }
+
+                        match result {
+                            Ok(explosion) => explosion,
+                            Err(error)
+                                if error.kind() == GameplayErrorKind::UnsupportedBehavior =>
+                            {
+                                tracing::error!(
+                                    agent = index,
+                                    %error,
+                                    "AI grenade contact failed closed"
+                                );
+                                agent.cancel_grenade();
+
+                                None
+                            }
+                            other => other?,
+                        }
+                    }
+                    None => None,
+                };
 
                 let damage_scale = agent
                     .combat

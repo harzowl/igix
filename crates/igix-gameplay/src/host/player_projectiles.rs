@@ -1,6 +1,6 @@
 //! Player-thrown grenade-family ballistic projectiles and explosions.
 
-use crate::error::GameplayError;
+use crate::error::{GameplayError, GameplayErrorKind};
 use crate::player::CollisionWorld;
 use crate::player::WorldVector;
 use crate::systems::{
@@ -100,8 +100,9 @@ impl GameplaySession {
 
         let grenades = std::mem::take(&mut self.state.dynamic_state.player_grenades);
         let mut remaining_grenades = Vec::with_capacity(grenades.len());
+        let mut grenades = grenades.into_iter();
 
-        for mut grenade in grenades {
+        while let Some(mut grenade) = grenades.next() {
             let mut remaining = delta_seconds;
             let mut exploded = false;
 
@@ -110,14 +111,29 @@ impl GameplaySession {
 
                 remaining -= dt;
                 grenade.fuse_seconds -= dt;
-                step_grenade_projectile(
+
+                match step_grenade_projectile(
                     &mut grenade.position,
                     &mut grenade.velocity,
-                    &mut grenade.bounces,
                     dt,
                     world,
                     &grenade.physics,
-                );
+                ) {
+                    Ok(()) => {}
+                    Err(error) if error.kind() == GameplayErrorKind::UnsupportedBehavior => {
+                        tracing::error!(%error, "player grenade contact failed closed");
+                        exploded = true;
+
+                        break;
+                    }
+                    Err(error) => {
+                        remaining_grenades.push(grenade);
+                        remaining_grenades.extend(grenades);
+                        self.state.dynamic_state.player_grenades = remaining_grenades;
+
+                        return Err(error);
+                    }
+                }
 
                 if grenade.fuse_seconds <= 0.0 {
                     self.detonate_player_grenade(&grenade)?;

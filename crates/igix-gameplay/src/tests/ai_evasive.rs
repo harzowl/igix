@@ -45,6 +45,22 @@ fn grenade_config(fly_time_seconds: f32, explode_time_seconds: f32) -> AiCombatC
     }
 }
 
+/// Builds a flat ground plane used by grenade contact tests.
+fn flat_ground_world() -> CollisionWorld {
+    let ground = CollisionBox {
+        min: WorldVector::new(-100.0, -1.0, -100.0),
+        max: WorldVector::horizontal(100.0, 100.0),
+    };
+
+    CollisionWorld::from_boxes(&[ground])
+}
+
+/// Asserts that one grenade contact reports the fail-closed diagnostic.
+fn assert_contact_failure(error: &crate::GameplayError) {
+    assert_eq!(error.kind(), crate::GameplayErrorKind::UnsupportedBehavior);
+    assert!(error.reason().contains("PhysicsObj contact solver"));
+}
+
 #[test]
 fn ai_movement_uses_loaded_walk_and_run_speeds() {
     let mut agent = agent_at(1, 1, WorldVector::ZERO, 0.0, sample_perception());
@@ -182,7 +198,12 @@ fn ai_grenade_schedules_authored_fuse_and_emits_explosion() {
     let world = CollisionWorld::default();
     let physics = GrenadePhysics::default();
 
-    assert_eq!(agent.advance_grenade(false, &world, &physics), None);
+    assert_eq!(
+        agent
+            .advance_grenade(false, &world, &physics)
+            .expect("advance grenade"),
+        None
+    );
     assert_eq!(agent.combat.weapon_state.grenades_thrown, 1);
     assert_eq!(agent.combat.grenade_state.grenade_fuse_ticks, 45);
     assert_eq!(agent.combat.grenade_state.grenade_flight_ticks, 30);
@@ -190,7 +211,12 @@ fn ai_grenade_schedules_authored_fuse_and_emits_explosion() {
     assert_eq!(agent.grenade_position(), Some(WorldVector::ZERO));
     assert!(agent.combat.grenade_state.grenade_velocity.is_some());
 
-    assert_eq!(agent.advance_grenade(false, &world, &physics), None);
+    assert_eq!(
+        agent
+            .advance_grenade(false, &world, &physics)
+            .expect("advance grenade"),
+        None
+    );
 
     let projectile = agent.grenade_position().expect("flight projectile");
 
@@ -198,11 +224,17 @@ fn ai_grenade_schedules_authored_fuse_and_emits_explosion() {
     assert!(projectile.y > 0.0);
 
     for _ in 0..43 {
-        assert_eq!(agent.advance_grenade(false, &world, &physics), None);
+        assert_eq!(
+            agent
+                .advance_grenade(false, &world, &physics)
+                .expect("advance grenade"),
+            None
+        );
     }
 
     let explosion = agent
         .advance_grenade(false, &world, &physics)
+        .expect("advance grenade")
         .expect("explosion");
 
     assert!(explosion.position.x > 10.0);
@@ -211,82 +243,61 @@ fn ai_grenade_schedules_authored_fuse_and_emits_explosion() {
 }
 
 #[test]
-fn ai_grenade_ballistic_flight_bounces_off_ground() {
+fn ai_grenade_surface_contact_fails_closed_without_recovered_solver() {
     let config = grenade_config(0.5, 2.0);
     let mut agent = engaged_agent(5, 10.0, config);
-    let ground = CollisionBox {
-        min: WorldVector::new(-100.0, -1.0, -100.0),
-        max: WorldVector::horizontal(100.0, 100.0),
-    };
-    let world = CollisionWorld::from_boxes(&[ground]);
+    let world = flat_ground_world();
     let physics = GrenadePhysics::default();
 
-    assert_eq!(agent.advance_grenade(false, &world, &physics), None);
+    assert_eq!(
+        agent
+            .advance_grenade(false, &world, &physics)
+            .expect("advance grenade"),
+        None
+    );
 
-    let mut bounced = false;
+    let mut failure = None;
 
     for _ in 0..40 {
-        let _ = agent.advance_grenade(false, &world, &physics);
+        match agent.advance_grenade(false, &world, &physics) {
+            Ok(None) => {}
+            Ok(Some(_)) => panic!("unexpected detonation before surface contact"),
+            Err(error) => {
+                failure = Some(error);
 
-        if agent.combat.grenade_state.grenade_bounces > 0 {
-            bounced = true;
-
-            break;
+                break;
+            }
         }
     }
 
-    assert!(bounced, "grenade should bounce off the ground");
+    let error = failure.expect("surface contact must fail closed");
 
-    let position = agent.grenade_position().expect("bounced position");
-    let velocity = agent
-        .combat
-        .grenade_state
-        .grenade_velocity
-        .expect("bounced velocity");
-
-    assert!(
-        position.y >= 0.0,
-        "pos={position:?} vel={velocity:?} bounces={}",
-        agent.combat.grenade_state.grenade_bounces
-    );
-    assert!(velocity.y > 0.0, "pos={position:?} vel={velocity:?}");
+    assert_contact_failure(&error);
+    assert!(agent.grenade_position().is_some());
+    assert_eq!(agent.combat.grenade_state.grenade_bounces, 0);
 }
 
 #[test]
-fn ai_grenade_ballistic_flight_bounces_off_wall() {
-    let config = grenade_config(1.0, 2.0);
-    let mut agent = engaged_agent(5, 10.0, config);
-    let wall = CollisionBox {
-        min: WorldVector::horizontal(2.0, -5.0),
-        max: WorldVector::new(3.0, 10.0, 5.0),
-    };
-    let world = CollisionWorld::from_boxes(&[wall]);
+fn step_grenade_projectile_contact_fails_closed_without_mutating_state() {
     let physics = GrenadePhysics::default();
+    let world = flat_ground_world();
+    let mut position = WorldVector::new(0.0, 0.5, 0.0);
+    let mut velocity = WorldVector::vertical(-5.0);
+    let original_position = position;
+    let original_velocity = velocity;
 
-    assert_eq!(agent.advance_grenade(false, &world, &physics), None);
+    let error = crate::systems::step_grenade_projectile(
+        &mut position,
+        &mut velocity,
+        0.5,
+        &world,
+        &physics,
+    )
+    .expect_err("contact must fail closed");
 
-    for _ in 0..40 {
-        let _ = agent.advance_grenade(false, &world, &physics);
-
-        if agent.combat.grenade_state.grenade_bounces > 0 {
-            break;
-        }
-    }
-
-    assert!(
-        agent.combat.grenade_state.grenade_bounces > 0,
-        "grenade should hit the wall"
-    );
-    assert!(agent.grenade_position().expect("wall bounce position").x <= 3.0);
-    assert!(
-        agent
-            .combat
-            .grenade_state
-            .grenade_velocity
-            .expect("wall bounce velocity")
-            .x
-            < 0.0
-    );
+    assert_contact_failure(&error);
+    assert_eq!(position, original_position);
+    assert_eq!(velocity, original_velocity);
 }
 
 #[test]

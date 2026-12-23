@@ -1,5 +1,6 @@
 //! Authored AI grenade throw scheduling, ballistic flight and fuse timing.
 
+use crate::error::{GameplayError, GameplayErrorKind};
 use crate::player::{CollisionWorld, WorldVector};
 
 use super::ai::AiAgent;
@@ -23,19 +24,6 @@ const ENGINE_GRENADE_GRAVITY_METRES_PER_SECOND_SQUARED: f64 =
 /// Converts a raw engine speed unit per tick into metres per second.
 pub(crate) const ENGINE_RAW_SPEED_PER_TICK_TO_METRES_PER_SECOND: f64 = 30.0 / 4096.0;
 
-/// Unconfirmed normal-velocity retention for the simplified point-contact path.
-///
-/// The recovered executable resolves grenade contacts through the full
-/// rigid-body slot impulse solver (`UpdatePhysicsObjContacts`), whose
-/// multi-slot response is not yet ported. This value is not an authored field
-/// and is tracked as a pending simplification in #296.
-const SIMPLIFIED_CONTACT_RESTITUTION: f64 = 0.35;
-
-/// Unconfirmed tangential-velocity retention for the simplified point-contact path.
-///
-/// The full rigid-body contact impulse path is tracked in #296.
-const SIMPLIFIED_CONTACT_FRICTION: f64 = 0.65;
-
 /// Minimum segment hit distance accepted to ignore a start point on a surface.
 const MIN_HIT_DISTANCE: f64 = 1.0e-5;
 
@@ -50,16 +38,6 @@ pub struct GrenadePhysics {
 
     /// Gravitational acceleration in metres per second squared.
     pub gravity: f64,
-
-    /// Fraction of normal velocity retained by the simplified bounce path.
-    ///
-    /// Pending full recovered contact solver in #296; not an authored field.
-    pub restitution: f64,
-
-    /// Fraction of tangential velocity retained by the simplified impact path.
-    ///
-    /// Pending full recovered contact solver in #296; not an authored field.
-    pub friction: f64,
 
     /// Collision skin radius in metres.
     pub radius: f64,
@@ -83,8 +61,6 @@ impl Default for GrenadePhysics {
         Self {
             mass: 0.0,
             gravity: ENGINE_GRENADE_GRAVITY_METRES_PER_SECOND_SQUARED,
-            restitution: SIMPLIFIED_CONTACT_RESTITUTION,
-            friction: SIMPLIFIED_CONTACT_FRICTION,
             radius: 0.0,
             rest_speed_threshold: 0.0,
             rest_energy_threshold: 0.0,
@@ -124,9 +100,9 @@ impl AiAgent {
         reloading: bool,
         world: &CollisionWorld,
         physics: &GrenadePhysics,
-    ) -> Option<AiGrenadeExplosion> {
+    ) -> Result<Option<AiGrenadeExplosion>, GameplayError> {
         if self.state == AiAgentState::Dead {
-            return None;
+            return Ok(None);
         }
 
         if self.combat.grenade_state.grenade_cooldown_ticks > 0 {
@@ -134,21 +110,21 @@ impl AiAgent {
         }
 
         if self.combat.grenade_state.grenade_fuse_ticks > 0 {
-            step_projectile(self, world, physics);
+            step_projectile(self, world, physics)?;
             self.combat.grenade_state.grenade_fuse_ticks -= 1;
 
             if self.combat.grenade_state.grenade_fuse_ticks == 0 {
-                return detonate(self);
+                return Ok(detonate(self));
             }
 
-            return None;
+            return Ok(None);
         }
 
         if self.combat.grenade_state.grenade_cooldown_ticks > 0 {
-            return None;
+            return Ok(None);
         }
 
-        try_schedule_grenade(self, reloading, physics)
+        Ok(try_schedule_grenade(self, reloading, physics))
     }
 }
 
@@ -244,96 +220,62 @@ fn launch_velocity(
 }
 
 /// Advances one in-flight grenade segment against world collision surfaces.
-fn step_projectile(agent: &mut AiAgent, world: &CollisionWorld, physics: &GrenadePhysics) {
+fn step_projectile(
+    agent: &mut AiAgent,
+    world: &CollisionWorld,
+    physics: &GrenadePhysics,
+) -> Result<(), GameplayError> {
     let (Some(mut position), Some(mut velocity)) = (
         agent.combat.grenade_state.grenade_position,
         agent.combat.grenade_state.grenade_velocity,
     ) else {
-        return;
+        return Ok(());
     };
-    let mut bounces = agent.combat.grenade_state.grenade_bounces;
 
-    step_grenade_projectile(
-        &mut position,
-        &mut velocity,
-        &mut bounces,
-        TICK_SECONDS,
-        world,
-        physics,
-    );
+    step_grenade_projectile(&mut position, &mut velocity, TICK_SECONDS, world, physics)?;
 
     agent.combat.grenade_state.grenade_position = Some(position);
     agent.combat.grenade_state.grenade_velocity = Some(velocity);
-    agent.combat.grenade_state.grenade_bounces = bounces;
+
+    Ok(())
 }
 
-/// Advances one ballistic grenade segment by a timestep and reflects surface hits.
+/// Advances one ballistic grenade segment by a timestep.
+///
+/// Surface contact fails closed until the recovered rigid-body slot contact
+/// solver (`UpdatePhysicsObjContacts`) is ported; no provisional restitution or
+/// friction response is substituted. In-flight gravity and loaded rest
+/// thresholds remain consumed.
 pub fn step_grenade_projectile(
     position: &mut WorldVector,
     velocity: &mut WorldVector,
-    bounces: &mut u32,
     dt_seconds: f64,
     world: &CollisionWorld,
     physics: &GrenadePhysics,
-) {
+) -> Result<(), GameplayError> {
     if physics.is_at_rest(velocity.length()) {
-        return;
+        return Ok(());
     }
 
     let gravity = WorldVector::vertical(-physics.gravity.max(0.0));
     let next_velocity = velocity.offset_by(gravity.scale(dt_seconds));
     let next_position = position.offset_by(next_velocity.scale(dt_seconds));
 
-    if let Some(hit) = world
+    if world
         .segment_hit(*position, next_position)
-        .filter(|hit| hit.distance > MIN_HIT_DISTANCE || next_velocity.dot(hit.normal) < 0.0)
+        .is_some_and(|hit| hit.distance > MIN_HIT_DISTANCE || next_velocity.dot(hit.normal) < 0.0)
     {
-        bounce_off_surface(
-            position,
-            velocity,
-            bounces,
-            hit.point,
-            hit.normal,
-            next_velocity,
-            physics,
-        );
-    } else {
-        *position = next_position;
-        *velocity = next_velocity;
-    }
-}
-
-/// Reflects projectile velocity off one surface hit and advances its bounce count.
-fn bounce_off_surface(
-    position: &mut WorldVector,
-    velocity: &mut WorldVector,
-    bounces: &mut u32,
-    point: WorldVector,
-    mut normal: WorldVector,
-    incoming: WorldVector,
-    physics: &GrenadePhysics,
-) {
-    if normal.dot(incoming) > 0.0 {
-        normal = normal.scale(-1.0);
+        return Err(GameplayError::without_offset(
+            GameplayErrorKind::UnsupportedBehavior,
+            "grenade contact",
+            "surface contact requires the recovered multi-slot PhysicsObj contact solver; simplified restitution/friction response was removed (#296)",
+        ));
     }
 
-    let normal_speed = incoming.dot(normal);
-    let reflected = incoming.minus(normal.scale((1.0 + physics.restitution) * normal_speed));
-    let normal_after = normal.scale(reflected.dot(normal));
-    let tangent_after = reflected
-        .minus(normal_after)
-        .scale(physics.friction.clamp(0.0, 1.0));
-    let mut bounced = normal_after.offset_by(tangent_after);
-    let count = bounces.saturating_add(1);
+    *position = next_position;
+    *velocity = next_velocity;
 
-    *bounces = count;
-
-    if physics.is_at_rest(bounced.length()) {
-        bounced = WorldVector::ZERO;
-    }
-
-    *position = point.offset_by(normal.scale(physics.radius.max(0.0)));
-    *velocity = bounced;
+    Ok(())
 }
 
 /// Builds the detonation at the current projectile position and clears flight state.
@@ -353,6 +295,19 @@ fn detonate(agent: &mut AiAgent) -> Option<AiGrenadeExplosion> {
 }
 
 impl AiAgent {
+    /// Removes an in-flight grenade after a fail-closed contact rejection.
+    pub fn cancel_grenade(&mut self) {
+        self.combat.grenade_state.grenade_fuse_ticks = 0;
+        self.combat.grenade_state.grenade_cooldown_ticks = 0;
+        self.combat.grenade_state.grenade_target = None;
+        self.combat.grenade_state.grenade_origin = None;
+        self.combat.grenade_state.grenade_fuse_total_ticks = 0;
+        self.combat.grenade_state.grenade_flight_ticks = 0;
+        self.combat.grenade_state.grenade_position = None;
+        self.combat.grenade_state.grenade_velocity = None;
+        self.combat.grenade_state.grenade_bounces = 0;
+    }
+
     /// Returns the current render-local projectile position for an in-flight grenade.
     #[must_use]
     pub fn grenade_position(&self) -> Option<WorldVector> {
