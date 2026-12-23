@@ -8,15 +8,15 @@ use crate::flow::{
 };
 use crate::player::{CameraPose, CollisionWorld, PlayerHud, WorldVector};
 use crate::sound::{
-    SoundChannel, SoundPlaybackFlags, SoundPlaybackMix, SoundPlaybackParameters,
-    SoundPlaybackPlacement, SoundPlaybackRequest, SoundPlaybackSpatial,
+    SoundChannel, SoundPlaybackFlags, SoundPlaybackParameters, SoundPlaybackPlacement,
+    SoundPlaybackRequest,
 };
 
 use super::GameplaySession;
 
 mod sound;
 
-use sound::{ENGINE_SIMPLE_SOUND_MAX_DISTANCE, append_sound_requests, spec_offset};
+use sound::{append_sound_requests, spec_offset};
 
 impl GameplaySession {
     /// Allocates one positive transient sound source task id.
@@ -50,37 +50,6 @@ impl GameplaySession {
         }
 
         let specs = self.named_sound_specs(trimmed);
-
-        if specs.is_empty() {
-            let source_task_id = self.next_transient_sound_id();
-
-            self.state
-                .sound_state
-                .pending_sound_requests
-                .push(SoundPlaybackRequest {
-                    source_task_id,
-                    leaf_index: 0,
-                    generation: 0,
-                    sample_key: trimmed.to_owned(),
-                    mix: SoundPlaybackMix {
-                        channel: SoundChannel::Effects,
-                        volume: 1.0,
-                        pitch: 1.0,
-                    },
-                    spatial: SoundPlaybackSpatial {
-                        min_distance: 0.0,
-                        max_distance: ENGINE_SIMPLE_SOUND_MAX_DISTANCE,
-                        looping: false,
-                        duration_seconds: None,
-                        simple: true,
-                        relative_to_microphone,
-                        position,
-                    },
-                });
-
-            return;
-        }
-
         let parameters = SoundPlaybackParameters::default();
 
         for (leaf_index, spec) in specs.iter().enumerate() {
@@ -92,7 +61,7 @@ impl GameplaySession {
                 spec,
                 position,
                 SoundPlaybackFlags {
-                    simple: true,
+                    simple: false,
                     relative_to_microphone,
                     channel: SoundChannel::Effects,
                     placement: SoundPlaybackPlacement::Positioned,
@@ -277,13 +246,7 @@ impl GameplaySession {
             return;
         };
 
-        let mut specs = self.named_sound_specs(&active.sound_name);
-        let fallback = specs.is_empty();
-
-        if fallback {
-            specs.push(SoundPlaybackSpec::simple_stream(active.sound_name.clone()));
-        }
-
+        let specs = self.named_sound_specs(&active.sound_name);
         let parameters = SoundPlaybackParameters::default();
 
         for (leaf_index, spec) in specs.iter().enumerate() {
@@ -295,12 +258,11 @@ impl GameplaySession {
                 leaf_index,
                 spec,
                 position,
-                true,
+                false,
                 false,
                 &parameters,
             );
             request.generation = active.generation;
-            request.spatial.looping = if fallback { true } else { spec.looping };
             requests.push(request);
         }
     }

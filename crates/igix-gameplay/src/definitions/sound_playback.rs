@@ -131,7 +131,7 @@ impl SoundPlaybackSpec {
                 sample_key,
                 volume: 1.0,
                 min_distance: 0.0,
-                max_distance: 0.0,
+                max_distance: 1.0,
                 offset: super::sound_types::SoundOffset {
                     x: 0.0,
                     y: 0.0,

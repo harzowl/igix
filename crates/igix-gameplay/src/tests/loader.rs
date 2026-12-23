@@ -92,13 +92,49 @@ fn config_fixture_script() -> Vec<u8> {
 }
 
 fn sound_fixture_script() -> Vec<u8> {
-    build_script(&[
-        flat_call(
+    let mut calls = vec![flat_call(
+        "DefineSound",
+        sound_definition_args("sound_a", "SOUND_A", false),
+    )];
+
+    for prefix in ["step_", "step_ground_", "impact_", "impact_ground_"] {
+        for index in 0..6 {
+            let name = format!("{prefix}{index}");
+
+            calls.push(flat_call(
+                "DefineSound",
+                sound_definition_args(&name, &name, false),
+            ));
+        }
+    }
+
+    for name in [
+        "land",
+        "land_ground",
+        "rain",
+        "rain_ground",
+        "jump_1",
+        "elfence_spark1",
+        "explo_02_m",
+    ] {
+        calls.push(flat_call(
             "DefineSound",
-            sound_definition_args("sound_a", "SOUND_A", false),
-        ),
-        flat_call("DefineGraph", graph_args()),
-    ])
+            sound_definition_args(name, name, false),
+        ));
+    }
+
+    for index in 1..=6 {
+        let name = format!("walk_rain_{index}");
+
+        calls.push(flat_call(
+            "DefineSound",
+            sound_definition_args(&name, &name, false),
+        ));
+    }
+
+    calls.push(flat_call("DefineGraph", graph_args()));
+
+    build_script(&calls)
 }
 
 /// Loads a gameplay session over the synthetic level1 fixture root.
@@ -284,7 +320,7 @@ fn loader_builds_canonical_definitions_and_applies_weapon_override() {
     assert_eq!(definitions.materials[0].game_material.spec.name, "Concrete");
     assert_eq!(definitions.materials[1].index, 1);
     assert_eq!(definitions.materials[1].game_material.spec.name, "Ground");
-    assert_eq!(definitions.sounds.count_kind("sound"), 1);
+    assert_eq!(definitions.sounds.count_kind("sound"), 38);
     assert_eq!(definitions.sounds.count_kind("graph"), 1);
 }
 

@@ -74,3 +74,19 @@ fn magic_object_destruction_consumes_loaded_effect_fields_and_sound() {
 
     assert!(sounds.iter().any(|sound| sound.sample_key == "explo_02_m"));
 }
+
+#[test]
+fn missing_sound_definition_does_not_fabricate_a_sample_voice() {
+    let (_temp, _root, mut session) = fixture_session();
+
+    session.apply_magic_object_destruction(
+        "unresolved_sound_name",
+        WorldVector::new(1.0, 2.0, 3.0),
+        2.0,
+        5.0,
+        5,
+        2,
+    );
+
+    assert!(session.drain_transient_sound_requests().is_empty());
+}

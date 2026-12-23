@@ -8,9 +8,6 @@ use crate::sound::{
     SoundPlaybackPlacement, SoundPlaybackRequest, SoundPlaybackSpatial,
 };
 
-/// Engine fallback maximum audible distance for unbounded simple material/trail samples.
-pub(super) const ENGINE_SIMPLE_SOUND_MAX_DISTANCE: f32 = 60.0;
-
 /// Raw project units per metre used by authored `DefineSound` offsets.
 const RAW_UNITS_PER_METRE: f64 = 4096.0;
 
@@ -115,15 +112,22 @@ pub(super) fn append_sound_requests(
     let parameters = SoundPlaybackParameters::default();
 
     for (leaf_index, spec) in specs.iter().enumerate() {
+        let simple = drive.playback.simple;
         let Some(mut request) = SoundPlaybackRequest::build(
             drive.sound_task_id,
             leaf_index,
             spec,
-            drive.position,
+            if simple {
+                WorldVector::ZERO
+            } else {
+                drive.position
+            },
             SoundPlaybackFlags {
-                simple: drive.playback.simple,
-                relative_to_microphone: drive.playback.relative_to_microphone,
-                channel: if drive.playback.simple {
+                simple,
+                // The recovered ConditionalSound streaming path submits its
+                // request with flags 0, so it ignores position and attenuation.
+                relative_to_microphone: simple || drive.playback.relative_to_microphone,
+                channel: if simple {
                     SoundChannel::Speech
                 } else {
                     SoundChannel::Effects
@@ -143,6 +147,7 @@ pub(super) fn append_sound_requests(
 mod tests {
     use super::*;
     use crate::definitions::{SoundBase, SoundOffset};
+    use crate::flow::types::ConditionalSoundPlayback;
     use crate::sound::SoundSourceOrientation;
 
     fn spec(offset: SoundOffset, offset_is_group_local: bool) -> SoundPlaybackSpec {
@@ -172,6 +177,36 @@ mod tests {
             channel: SoundChannel::Effects,
             placement,
         }
+    }
+
+    #[test]
+    fn simple_conditional_stream_is_listener_relative_with_engine_defaults() {
+        let spec = SoundPlaybackSpec::simple_stream("_CUT01_01".to_owned());
+        let drive = ConditionalSoundDrive {
+            playback: ConditionalSoundPlayback {
+                sound_name: "_cut01_01".to_owned(),
+                simple: true,
+                one_shot: true,
+                relative_to_microphone: false,
+                started: true,
+                playing: true,
+                generation: 1,
+            },
+            sound_task_id: 7,
+            running: true,
+            position: WorldVector::new(-6_000.0, -42_000.0, -13_000.0),
+            placement: SoundPlaybackPlacement::Positioned,
+        };
+        let mut requests = Vec::new();
+
+        append_sound_requests(&[spec], &drive, &mut requests);
+
+        assert_eq!(requests.len(), 1);
+        assert!(requests[0].spatial.relative_to_microphone);
+        assert!(!requests[0].spatial.looping);
+        assert_eq!(requests[0].spatial.position, WorldVector::ZERO);
+        assert_eq!(requests[0].spatial.min_distance, 0.0);
+        assert_eq!(requests[0].spatial.max_distance, 1.0);
     }
 
     #[test]
