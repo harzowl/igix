@@ -117,11 +117,9 @@ fn append_turret(
         return;
     };
     let initial_yaw = (-axes.z).atan2(axes.x);
-    let yaw_limit = turret
-        .max_sideways_degrees
-        .abs()
-        .to_radians()
-        .min(std::f32::consts::PI);
+    let yaw_limit = finite_radians(turret.max_sideways_degrees.abs()).min(std::f32::consts::PI);
+    let pitch_up = finite_radians(turret.max_up_degrees.max(0.0));
+    let pitch_down = finite_radians(turret.max_down_degrees.max(0.0));
 
     dynamic.push(DynamicPlacement {
         placement_index,
@@ -132,9 +130,20 @@ fn append_turret(
             behavior: TurretBehavior {
                 initial_yaw,
                 yaw_limit,
+                pitch_up,
+                pitch_down,
             },
         },
     });
+}
+
+/// Converts one authored degree limit into a finite non-negative radian clamp.
+fn finite_radians(degrees: f32) -> f32 {
+    if degrees.is_finite() {
+        degrees.to_radians()
+    } else {
+        0.0
+    }
 }
 
 /// Reports whether any component of one motion vector is non-zero.

@@ -199,24 +199,38 @@ fn angular_displacement(rotating: &RotatingBehavior, time: f32) -> AngularDispla
 }
 
 impl DynamicPlacement {
-    /// Computes clamped turret yaw toward the viewer.
+    /// Computes clamped turret yaw and pitch toward the viewer.
     pub(super) fn sample_turret(
         &self,
         turret: &TurretBehavior,
         viewer: RenderPosition,
     ) -> DynamicPlacementUpdate {
-        let mut rotation = self.initial.rotation;
         let delta_x = viewer.x - self.initial.translation.x;
+        let delta_y = viewer.y - self.initial.translation.y;
         let delta_z = viewer.z - self.initial.translation.z;
-
-        if delta_x.hypot(delta_z) > 1.0e-4 && turret.yaw_limit > 0.0 {
+        let horizontal = delta_x.hypot(delta_z);
+        let yaw_delta = if horizontal > 1.0e-4 && turret.yaw_limit > 0.0 {
             let target_yaw = (-delta_z).atan2(delta_x);
-            let delta = wrap_angle(target_yaw - turret.initial_yaw)
-                .clamp(-turret.yaw_limit, turret.yaw_limit);
-            let turn = SceneRotation::from_raw_angles(OrientationAngles::yaw(delta));
 
-            rotation = turn.combined(self.initial.rotation);
-        }
+            wrap_angle(target_yaw - turret.initial_yaw).clamp(-turret.yaw_limit, turret.yaw_limit)
+        } else {
+            0.0
+        };
+        let target_pitch = if horizontal > 1.0e-4 || delta_y.abs() > 1.0e-4 {
+            delta_y.atan2(horizontal)
+        } else {
+            0.0
+        };
+        let pitch_delta = target_pitch.clamp(-turret.pitch_down, turret.pitch_up);
+        let yaw_turn = SceneRotation::from_raw_angles(OrientationAngles::yaw(yaw_delta));
+        let pitch_turn = SceneRotation::from_raw_angles(OrientationAngles {
+            first: 0.0,
+            second: -pitch_delta,
+            third: 0.0,
+        });
+        let rotation = yaw_turn
+            .combined(pitch_turn)
+            .combined(self.initial.rotation);
 
         self.update_for_rotation(rotation)
     }

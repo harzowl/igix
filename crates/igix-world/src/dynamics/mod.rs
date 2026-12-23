@@ -288,7 +288,7 @@ pub(super) struct RotatingBehavior {
     pub(super) acceleration: MotionAxes,
 }
 
-/// Turret tracking state and side-angle limit.
+/// Turret tracking state and authored yaw/pitch limits.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct TurretBehavior {
     /// Initial world yaw in radians.
@@ -296,6 +296,12 @@ pub(super) struct TurretBehavior {
 
     /// Maximum absolute yaw deviation in radians.
     pub(super) yaw_limit: f32,
+
+    /// Maximum upward pitch deviation in radians.
+    pub(super) pitch_up: f32,
+
+    /// Maximum downward pitch deviation in radians.
+    pub(super) pitch_down: f32,
 }
 
 /// Runtime train consist bound to final sorted placement indices.

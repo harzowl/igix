@@ -247,6 +247,8 @@ fn turret_clamps_yaw_to_its_sideways_limit() {
         behavior: TurretBehavior {
             initial_yaw: 0.0,
             yaw_limit: std::f32::consts::FRAC_PI_6,
+            pitch_up: 0.0,
+            pitch_down: 0.0,
         },
     };
     let update = sample_one(behavior, 0.0, position(0.0, 0.0, -5.0));
@@ -254,6 +256,31 @@ fn turret_clamps_yaw_to_its_sideways_limit() {
 
     assert!((x - 30.0_f32.to_radians().cos()).abs() < 1.0e-4);
     assert!((z + 0.5).abs() < 1.0e-4);
+}
+
+#[test]
+fn turret_clamps_pitch_to_authored_up_and_down_limits() {
+    let behavior = PlacementBehavior::Turret {
+        behavior: TurretBehavior {
+            initial_yaw: 0.0,
+            yaw_limit: std::f32::consts::FRAC_PI_6,
+            pitch_up: std::f32::consts::FRAC_PI_6,
+            pitch_down: 15.0_f32.to_radians(),
+        },
+    };
+    let up = sample_one(behavior.clone(), 0.0, position(5.0, 5.0, 0.0));
+    let up_forward = up
+        .transform
+        .rotation
+        .rotate_position(position(1.0, 0.0, 0.0));
+    let down = sample_one(behavior, 0.0, position(5.0, -5.0, 0.0));
+    let down_forward = down
+        .transform
+        .rotation
+        .rotate_position(position(1.0, 0.0, 0.0));
+
+    assert!((up_forward.y - 0.5).abs() < 1.0e-4);
+    assert!((down_forward.y + 15.0_f32.to_radians().sin()).abs() < 1.0e-4);
 }
 
 #[test]
