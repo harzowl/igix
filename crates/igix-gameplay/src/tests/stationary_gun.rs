@@ -1,7 +1,7 @@
 //! Loaded stationary-gun mount, aim, fire and fail-closed data tests.
 
 use crate::GameplaySession;
-use crate::player::{CameraMode, CollisionWorld, PlayerInput, WorldVector};
+use crate::player::{CameraMode, CollisionWorld, PlayerInput};
 use crate::tests::fixtures::{
     FixtureArg, ScriptCall, corpus_session, float, int, task_new_args, text,
 };

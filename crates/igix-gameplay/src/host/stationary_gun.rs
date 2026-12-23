@@ -375,28 +375,27 @@ impl GameplaySession {
             ));
         };
 
-        let (fired, clip, weapon_id, trigger) =
-            tick_mounted_weapon(&mut self.session_mount.sites[index], input.fire);
+        let tick = tick_mounted_weapon(&mut self.session_mount.sites[index], input.fire);
 
-        self.session_mount.mount.ammo = clip;
+        self.session_mount.mount.ammo = tick.clip;
 
         let mut recoil = ViewRecoil::default();
 
-        if fired {
+        if tick.fired {
             let weapon = self
                 .session_definitions
                 .definitions
-                .weapon_by_id(weapon_id)
+                .weapon_by_id(tick.weapon_id)
                 .cloned()
                 .ok_or_else(|| {
                     GameplayError::without_offset(
                         GameplayErrorKind::UnknownDefinition,
                         "StationaryGun",
-                        format!("stationary gun weapon id {weapon_id} is not loaded"),
+                        format!("stationary gun weapon id {} is not loaded", tick.weapon_id),
                     )
                 })?;
 
-            recoil = self.fire_player_hitscan(&weapon, trigger, world)?;
+            recoil = self.fire_player_hitscan(&weapon, tick.trigger_shot, world)?;
         }
 
         self.session_player
@@ -404,7 +403,7 @@ impl GameplaySession {
             .apply_weapon_recoil(recoil.pitch_degrees, recoil.yaw_degrees);
         self.refresh_stationary_gun_view();
         self.session_camera.last_camera = self.session_player.player.camera_pose(world);
-        self.update_mounted_fire_loop(input, weapon_id, clip);
+        self.update_mounted_fire_loop(input, tick.weapon_id, tick.clip);
 
         Ok(())
     }
