@@ -358,11 +358,7 @@ impl GameplaySession {
                 let blast = self.session_definitions.definitions.grenade_blast()?;
                 let position = explosion.0.position;
                 let distance = player_feet.minus(position).length();
-                let config = blast.engine_explosion_config();
-
-                self.session_effects
-                    .effects
-                    .spawn_explosion(position, &config);
+                self.spawn_blast_explosion_event(position, &blast);
                 pending_damage += blast.damage(explosion.1, distance);
             } else if let Some(flight) = flight {
                 self.session_effects

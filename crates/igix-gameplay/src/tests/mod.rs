@@ -20,6 +20,7 @@ mod cutscene_objects;
 mod definitions;
 mod effects_qvm;
 mod effects_runtime;
+mod explosion_events;
 mod fences;
 pub(crate) mod fixtures;
 mod flow;

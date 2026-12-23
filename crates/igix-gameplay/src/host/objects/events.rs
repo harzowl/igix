@@ -111,6 +111,12 @@ impl GameplaySession {
                         .effects
                         .spawn_explosion(position, &config);
                     self.queue_effect_sound(&spec.tuning.sound_name, position, false);
+                    self.record_explosion_event(
+                        position,
+                        f64::from(spec.tuning.radius),
+                        f64::from(spec.tuning.falloff_radius),
+                        config.tuning.damage_scale,
+                    );
                 }
             }
         }

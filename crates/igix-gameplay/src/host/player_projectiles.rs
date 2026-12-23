@@ -173,11 +173,7 @@ impl GameplaySession {
         blast: GrenadeBlast,
         event_type: AiScriptEventType,
     ) -> Result<(), GameplayError> {
-        let config = blast.engine_explosion_config();
-
-        self.session_effects
-            .effects
-            .spawn_explosion(position, &config);
+        self.spawn_blast_explosion_event(position, &blast);
 
         let hits: Vec<(usize, f32)> = self
             .state
