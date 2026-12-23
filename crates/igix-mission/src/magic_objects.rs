@@ -30,6 +30,53 @@ pub struct MagicObjectDefinition {
     pub behavior: MagicObjectParameters,
 }
 
+/// Authored rudder control channel selector.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(usize)]
+pub enum RudderChannel {
+    /// `RUDDER_AILERON` roll control surface.
+    Aileron = 0,
+
+    /// `RUDDER_TAILERON_LEFT` combined pitch/roll surface.
+    TaileronLeft = 1,
+
+    /// `RUDDER_TAILERON_RIGHT` combined pitch/roll surface.
+    TaileronRight = 2,
+
+    /// `RUDDER_GAMMA` yaw control surface.
+    Gamma = 3,
+}
+
+/// Ordered authored rudder channel symbols matching `RudderChannel` discriminants.
+const RUDDER_CHANNEL_SYMBOLS: [&str; 4] = [
+    "RUDDER_AILERON",
+    "RUDDER_TAILERON_LEFT",
+    "RUDDER_TAILERON_RIGHT",
+    "RUDDER_GAMMA",
+];
+
+impl RudderChannel {
+    /// Decodes one authored channel symbol.
+    #[must_use]
+    pub fn from_symbol(name: &str) -> Option<Self> {
+        let name = name.trim();
+
+        match name {
+            "RUDDER_AILERON" => Some(Self::Aileron),
+            "RUDDER_TAILERON_LEFT" => Some(Self::TaileronLeft),
+            "RUDDER_TAILERON_RIGHT" => Some(Self::TaileronRight),
+            "RUDDER_GAMMA" => Some(Self::Gamma),
+            _ => None,
+        }
+    }
+
+    /// Returns the authored channel symbol for runtime snapshots.
+    #[must_use]
+    pub fn symbol(self) -> &'static str {
+        RUDDER_CHANNEL_SYMBOLS[self as usize]
+    }
+}
+
 /// Typed authored parameters for one `DefineMagicObj` task family.
 #[derive(Debug, Clone, PartialEq)]
 pub enum MagicObjectParameters {
@@ -162,7 +209,7 @@ pub enum MagicObjectParameters {
     /// `TASKTYPE_RUDDER` control channel and deflection limit.
     Rudder {
         /// Authored control channel symbol.
-        channel: String,
+        channel: RudderChannel,
 
         /// Authored deflection limit in degrees.
         angle_degrees: f32,
@@ -581,8 +628,18 @@ fn decode_rudder(
 ) -> Result<MagicObjectParameters, MissionError> {
     require_count(parameters, 2, "TASKTYPE_RUDDER", call)?;
 
+    let channel_name = param_symbol_or_text(&parameters[0], call, "channel")?;
+    let channel = RudderChannel::from_symbol(&channel_name).ok_or_else(|| {
+        MissionError::at(
+            MissionErrorKind::InvalidValue,
+            &call.script,
+            call.pc,
+            format!("DefineMagicObj channel: unknown rudder channel {channel_name}"),
+        )
+    })?;
+
     Ok(MagicObjectParameters::Rudder {
-        channel: param_symbol_or_text(&parameters[0], call, "channel")?,
+        channel,
         angle_degrees: param_number(&parameters[1], call, "angle")?,
     })
 }
@@ -899,6 +956,30 @@ mod tests {
             parse(
                 "TASKTYPE_HELIDOOR",
                 vec![Value::int(-1), Value::Float { value: 0.6 }, Value::int(2)],
+            ),
+            MissionErrorKind::InvalidValue,
+        );
+    }
+
+    #[test]
+    fn magic_object_rudder_validates_channel_and_decodes_angle() {
+        let valid = parse(
+            "TASKTYPE_RUDDER",
+            vec![symbol("RUDDER_TAILERON_LEFT"), Value::int(10)],
+        )
+        .expect("valid rudder");
+
+        assert_eq!(
+            valid.behavior,
+            MagicObjectParameters::Rudder {
+                channel: RudderChannel::TaileronLeft,
+                angle_degrees: 10.0,
+            }
+        );
+        assert_error_kind(
+            parse(
+                "TASKTYPE_RUDDER",
+                vec![symbol("RUDDER_UNKNOWN"), Value::int(10)],
             ),
             MissionErrorKind::InvalidValue,
         );

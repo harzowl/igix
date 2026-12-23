@@ -54,7 +54,7 @@ pub use lighting::{
     LightCategoryState, LightmapInfoRecord, MipMapControlRecord,
 };
 
-pub use magic_objects::{MagicObjectDefinition, MagicObjectParameters};
+pub use magic_objects::{MagicObjectDefinition, MagicObjectParameters, RudderChannel};
 pub use patrol::{HumanAiRecord, PatrolPathCommandRecord, PatrolPathRecord};
 pub use pickup::{AmmoPickupRecord, GunPickupRecord};
 pub use placements::{Building, Door, EditRigidObj, HumanPlayerSpawn};
