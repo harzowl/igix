@@ -56,6 +56,7 @@ impl RenderSceneData {
             object_lightmap_atlas_index: textures.object_lightmap_atlas_index(),
             terrain_draws: terrain.draws,
             model_placements: models.build_summary.model_placements,
+            lod: world.presentation.lod.clone(),
             model_lighting,
             terrain_fog,
             sky: sky.plan,

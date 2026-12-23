@@ -71,6 +71,9 @@ pub(crate) struct ScenePlan {
     /// Dynamic, presentation and LOD placement plans rendered separately.
     pub model_placements: ModelPlacementPlans,
 
+    /// Mission LOD scales and model chains used by runtime selection.
+    pub lod: igix_world::LodScene,
+
     /// Shared lighting uniform values for model materials.
     pub model_lighting: ModelLighting,
 

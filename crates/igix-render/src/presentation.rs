@@ -65,7 +65,7 @@ impl SpawnContext<'_, '_> {
         };
         let mut sprites = Vec::new();
 
-        for object in &plan.presentation_objects {
+        for object in &plan.model_placements.presentation_objects {
             let frame = VariantFrame {
                 plan,
                 raw_task_index: object.raw_task_index,

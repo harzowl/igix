@@ -315,7 +315,7 @@ impl SpawnContext<'_, '_> {
         meshes: &[Handle<Mesh>],
         images: &[Handle<Image>],
     ) -> Vec<SpriteBatchInit> {
-        let placements = std::mem::take(&mut scene.plan.dynamic_placements);
+        let placements = std::mem::take(&mut scene.plan.model_placements.dynamic_placements);
         let dynamics = std::mem::take(&mut scene.plan.dynamics);
         let bounds: HashMap<usize, ObjectCullBound> = placements
             .iter()
