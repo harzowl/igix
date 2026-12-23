@@ -153,7 +153,7 @@ fn unknown_pickup_definition(type_name: &str, constant: &str) -> GameplayError {
 }
 
 /// Reports whether one player position is within collection range of a pickup.
-fn pickup_in_range(player: WorldVector, pickup: WorldVector) -> bool {
+pub(super) fn pickup_in_range(player: WorldVector, pickup: WorldVector) -> bool {
     let radius = PICKUP_MIN_RADIUS_RAW / RAW_UNITS_PER_METRE;
     let delta = player.minus(pickup);
 
