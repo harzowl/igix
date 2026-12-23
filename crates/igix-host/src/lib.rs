@@ -53,4 +53,4 @@ mod tests;
 
 pub use error::HostError;
 pub use profile_settings::ProfileStartupSettings;
-pub use session::ViewerSession;
+pub use session::{ViewerSession, world_model_magic_vertices};
