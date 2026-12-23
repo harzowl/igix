@@ -8,8 +8,8 @@ use crate::player::WorldVector;
 
 use super::super::runtime::MissionFlowRuntime;
 use super::super::types::{
-    AreaHuman, ElevatorPose, MissionObjectEvent, ObjectModelSelection, ObjectVisibility,
-    ScameraPose, ScriptedObjectPose, TbaActivation,
+    AreaHuman, ComputerHighlight, ElevatorPose, MissionObjectEvent, ObjectModelSelection,
+    ObjectVisibility, ScameraPose, ScriptedObjectPose, TbaActivation,
 };
 use super::state::ObjectBehavior;
 
@@ -261,6 +261,21 @@ impl MissionFlowRuntime {
                     activate_radius_metres: task.object.object_tba.activate_radius_metres,
                     task_id_to_place: task.object.object_tba.task_id_to_place,
                 })
+            })
+            .collect()
+    }
+
+    /// Returns loaded computer-map highlight markers in mission task order.
+    #[must_use]
+    pub fn computer_highlights(&self) -> Vec<ComputerHighlight> {
+        self.execution
+            .tasks
+            .iter()
+            .filter_map(|task| match &task.object.behavior {
+                ObjectBehavior::ComputerHilight { state } => {
+                    Some(state.snapshot(task.task_state.task_id))
+                }
+                _ => None,
             })
             .collect()
     }

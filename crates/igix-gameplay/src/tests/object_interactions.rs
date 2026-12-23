@@ -326,3 +326,57 @@ fn tba_activation_fields_fail_closed_when_missing_or_malformed() {
         bad_target.reason()
     );
 }
+
+/// Builds computer-map highlight fields with one authored expression source.
+fn computer_hilight_fields(expression_source: &str) -> Vec<crate::mission::GameplayField> {
+    vec![
+        crate::tests::gameplay_fields::gameplay_position("Position", 100.0, 200.0, 300.0),
+        expression("Hilight", expression_source),
+        crate::tests::gameplay_fields::gameplay_text("TaskID", "94 1700-1702"),
+        crate::tests::gameplay_fields::gameplay_text("Click to select sprite", "COMPUTER:h_1.spr"),
+        crate::tests::gameplay_fields::gameplay_text("Marker mesh", "MARKER_NONE"),
+        crate::tests::gameplay_fields::gameplay_text("Marker color", "MARKER_COLOR_NONE"),
+        crate::tests::gameplay_fields::gameplay_text("Title text resource", "TITLE_KEY"),
+        crate::tests::gameplay_fields::gameplay_text("Info text resource", "INFO_KEY"),
+    ]
+}
+
+#[test]
+fn computer_hilight_evaluates_expression_and_preserves_marker_fields() {
+    let mut runtime = runtime_from(vec![record(
+        70,
+        "ComputerHilight",
+        computer_hilight_fields("external.hilight"),
+    )]);
+
+    set_bool_symbol(&mut runtime, "external.hilight", false);
+    runtime.step().expect("hidden marker step");
+
+    let hidden = runtime.computer_highlights();
+
+    assert_eq!(hidden.len(), 1);
+    assert!(!hidden[0].active);
+    assert_eq!(hidden[0].task_id, 70);
+    assert_eq!(hidden[0].target_task_ids, vec![94, 1700, 1701, 1702]);
+    assert_eq!(hidden[0].click_sprite, "COMPUTER:h_1.spr");
+    assert_eq!(hidden[0].marker_mesh, "MARKER_NONE");
+    assert_eq!(hidden[0].marker_color, "MARKER_COLOR_NONE");
+    assert_eq!(hidden[0].title_text_resource, "TITLE_KEY");
+    assert_eq!(hidden[0].info_text_resource, "INFO_KEY");
+
+    set_bool_symbol(&mut runtime, "external.hilight", true);
+    runtime.step().expect("visible marker step");
+    assert!(runtime.computer_highlights()[0].active);
+}
+
+#[test]
+fn computer_hilight_fails_closed_on_missing_required_fields() {
+    let missing_mesh = computer_hilight_fields("1")
+        .into_iter()
+        .filter(|field| field.name != "Marker mesh")
+        .collect();
+    let error = try_runtime_from(vec![record(71, "ComputerHilight", missing_mesh)])
+        .expect_err("missing marker mesh");
+
+    assert!(error.reason().contains("Marker mesh"), "{}", error.reason());
+}

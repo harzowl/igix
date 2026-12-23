@@ -182,6 +182,9 @@ fn build_behavior(
         Some(TaskType::Fence) => ObjectBehavior::Fence {
             state: super::state::FenceState::default(),
         },
+        Some(TaskType::ComputerHilight) => ObjectBehavior::ComputerHilight {
+            state: super::computer::ComputerHilightState::from_record(record, origin_engine)?,
+        },
         _ => ObjectBehavior::None,
     };
 
@@ -293,6 +296,7 @@ fn required_expressions(task_type: Option<TaskType>) -> &'static [&'static str] 
         Some(TaskType::Siren) => &["On Expression", "Explosion expression"],
         Some(TaskType::AlarmLight) => &["On expression"],
         Some(TaskType::RotatingObject) => &["On expression"],
+        Some(TaskType::ComputerHilight) => &["Hilight"],
         Some(TaskType::Train) => &["Play Sound"],
         Some(TaskType::Car | TaskType::Heli | TaskType::Plane) => &["Play sound"],
         Some(TaskType::LevelTimer) => &["On", "Reset"],
@@ -347,6 +351,14 @@ fn required_texts(task_type: Option<TaskType>) -> &'static [&'static str] {
         Some(TaskType::Siren) => &["Working Sound", "Faulty Sound"],
         Some(TaskType::AlarmLight) => &["On sound", "Explode sound"],
         Some(TaskType::RotatingObject) => &["Rotate sound"],
+        Some(TaskType::ComputerHilight) => &[
+            "TaskID",
+            "Click to select sprite",
+            "Marker mesh",
+            "Marker color",
+            "Title text resource",
+            "Info text resource",
+        ],
         _ => &[],
     }
 }
