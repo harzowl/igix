@@ -38,6 +38,10 @@ impl GameplaySession {
             .runtime_trackers
             .last_cutscene_deletions = 0;
         self.state.dynamic_state.runtime_trackers.last_ai_idle_tick = 0;
+        self.state
+            .dynamic_state
+            .runtime_trackers
+            .combat_tick_remainder = 0.0;
         self.session_runtime.combat_random = crate::random::PseudoRandomState::seeded(0);
 
         for pickup in &mut self.state.dynamic_state.pickups {

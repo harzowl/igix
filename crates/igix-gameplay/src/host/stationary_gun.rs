@@ -403,7 +403,7 @@ impl GameplaySession {
             .apply_weapon_recoil(recoil.pitch_degrees, recoil.yaw_degrees);
         self.refresh_stationary_gun_view();
         self.session_camera.last_camera = self.session_player.player.camera_pose(world);
-        self.update_mounted_fire_loop(input, tick.weapon_id, tick.clip);
+        self.update_mounted_fire_loop(input, tick.weapon_id, tick.clip, tick.burst);
 
         Ok(())
     }
@@ -416,6 +416,9 @@ struct MountedWeaponTick {
 
     /// Remaining loaded round count.
     clip: i32,
+
+    /// Remaining burst round count.
+    burst: i32,
 
     /// Loaded weapon id being fired.
     weapon_id: i32,
@@ -441,6 +444,7 @@ fn tick_mounted_weapon(site: &mut StationaryGunSite, trigger: bool) -> MountedWe
     MountedWeaponTick {
         fired,
         clip: site.runtime.clip,
+        burst: site.runtime.burst,
         weapon_id: site.weapon_id,
         trigger_shot,
     }

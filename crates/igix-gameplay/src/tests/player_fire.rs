@@ -426,6 +426,39 @@ fn spread_uses_minimum_for_first_four_shots_and_maximum_afterward() {
 }
 
 #[test]
+fn player_weapon_cadence_uses_fixed_30_hz_ticks_across_frame_rates() {
+    let options = TestWeapon {
+        max_rounds_per_burst: 20,
+        rounds_per_minute: 600,
+        ..TestWeapon::default()
+    };
+
+    for (frames, delta) in [
+        (30_usize, 1.0_f64 / 30.0),
+        (60, 1.0 / 60.0),
+        (144, 1.0 / 144.0),
+    ] {
+        let (_temp, mut session) = test_session(&options, true, &[], false);
+        let input = PlayerInput {
+            fire: true,
+            ..PlayerInput::default()
+        };
+
+        for _ in 0..frames {
+            session
+                .advance(delta, &input, &[], &CollisionWorld::default())
+                .expect("fire frame");
+        }
+
+        let runtime = session.player_weapon().expect("weapon runtime");
+
+        assert_eq!(runtime.shots_fired, 10, "frames={frames} delta={delta}");
+        assert_eq!(runtime.clip, 7, "frames={frames} delta={delta}");
+        assert_eq!(runtime.cooldown_ticks, 1, "frames={frames} delta={delta}");
+    }
+}
+
+#[test]
 fn burst_limit_gates_consecutive_shots_until_trigger_release() {
     let options = TestWeapon {
         max_rounds_per_burst: 2,
@@ -508,6 +541,7 @@ fn automatic_weapon_loops_fire_sound_and_plays_loop_end_on_release() {
     assert_eq!(looping.len(), 1);
     assert_eq!(looping[0].sample_key, "FIRE_LOOP");
     assert!(looping[0].spatial.looping);
+    assert_eq!(looping[0].mix.pitch, 1.0);
 
     release_trigger(&mut session);
 
@@ -518,6 +552,18 @@ fn automatic_weapon_loops_fire_sound_and_plays_loop_end_on_release() {
     assert_eq!(transient.len(), 1);
     assert_eq!(transient[0].sample_key, "FIRE_END");
     assert!(!transient[0].spatial.looping);
+
+    let _ = fire_once(&mut session);
+    assert_eq!(session.sound_playback_requests().len(), 1);
+
+    let _ = fire_once(&mut session);
+    assert!(session.sound_playback_requests().is_empty());
+
+    let exhausted = session.drain_transient_sound_requests();
+
+    assert_eq!(exhausted.len(), 1);
+    assert_eq!(exhausted[0].sample_key, "FIRE_END");
+    assert!(!exhausted[0].spatial.looping);
 }
 
 #[test]

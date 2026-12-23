@@ -442,6 +442,47 @@ fn ai_firing_cadence_uses_authored_sequence_and_shot_delays() {
 }
 
 #[test]
+fn ai_fire_order_ticks_are_explicit_per_frame() {
+    let mut agent = firing_agent(
+        0,
+        AiCombatConfig {
+            ai_combat_firing: crate::systems::ai_combat::config::AiCombatFiring {
+                firing_max_rounds_per_sequence: 2,
+                firing_minimum_delay_seconds: 1.0,
+                firing_random_delay_seconds: 0.0,
+                firing_minimum_shot_delay_seconds: 0.1,
+                firing_random_shot_delay_seconds: 0.0,
+                ..Default::default()
+            },
+            ..AiCombatConfig::default()
+        },
+    );
+    let world = crate::player::CollisionWorld::default();
+
+    agent.combat.movement.walk_speed = 2.0;
+    agent.set_destination(WorldVector::horizontal(20.0, 0.0));
+
+    let steps = [
+        (1.0 / 30.0, 1, 1, 2.0 / 30.0, 3),
+        (1.0 / 60.0, 0, 0, 3.0 / 30.0, 3),
+        (1.0 / 60.0, 2, 0, 4.0 / 30.0, 1),
+        (1.0 / 60.0, 1, 0, 5.0 / 30.0, 0),
+        (1.0 / 60.0, 1, 1, 6.0 / 30.0, 3),
+    ];
+
+    for (delta, ticks, fired, position, cooldown) in steps {
+        assert_eq!(
+            agent.advance_order_with_fire_ticks(delta, ticks, &world),
+            fired
+        );
+        assert!((agent.position.x - position).abs() < 1.0e-6);
+        assert_eq!(agent.combat.ai_combat_shot.shot_cooldown_ticks, cooldown);
+    }
+
+    assert_eq!(agent.combat.ai_combat_sequence.sequence_rounds, 0);
+}
+
+#[test]
 fn ai_firing_sequence_uses_loaded_clip_percentages() {
     let config = AiCombatConfig {
         ai_combat_firing: crate::systems::ai_combat::config::AiCombatFiring {
