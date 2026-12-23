@@ -354,55 +354,6 @@ pub struct ModelLightmapBinding {
     pub page_texture_indices: Vec<usize>,
 }
 
-/// Per-object directional-light response authored by mission tasks.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct PlacementLightingEffect {
-    /// Multiplier applied to the global ambient light contribution.
-    pub ambient: crate::material::SceneColor,
-
-    /// Multiplier applied to the global directional light contribution.
-    pub angular: crate::material::SceneColor,
-}
-
-impl Default for PlacementLightingEffect {
-    fn default() -> Self {
-        Self {
-            ambient: crate::material::SceneColor::new(1.0, 1.0, 1.0),
-            angular: crate::material::SceneColor::new(1.0, 1.0, 1.0),
-        }
-    }
-}
-
-impl PlacementLightingEffect {
-    /// Builds one authored effect pair from mission RGB values.
-    #[must_use]
-    pub fn from_authored(ambient: igix_mission::ColorRgb, angular: igix_mission::ColorRgb) -> Self {
-        Self {
-            ambient: crate::material::SceneColor::new(ambient.red, ambient.green, ambient.blue),
-            angular: crate::material::SceneColor::new(angular.red, angular.green, angular.blue),
-        }
-    }
-}
-
-/// Baked lighting and authored dirlight response for one placement.
-#[derive(Debug, Clone, PartialEq)]
-pub struct PlacementShading {
-    /// Baked terrain-lightmap vertex colours for placements without `.olm` pages.
-    pub baked_vertex_colours: Option<Vec<Rgba8>>,
-
-    /// Authored per-object dirlight ambient and angular response.
-    pub lighting_effect: PlacementLightingEffect,
-}
-
-impl Default for PlacementShading {
-    fn default() -> Self {
-        Self {
-            baked_vertex_colours: None,
-            lighting_effect: PlacementLightingEffect::default(),
-        }
-    }
-}
-
 /// One static model placement in render-local space.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ModelPlacement {
@@ -427,8 +378,11 @@ pub struct ModelPlacement {
     /// Baked object lightmap binding for LOD 0 when one was resolved.
     pub lightmap: Option<ModelLightmapBinding>,
 
-    /// Baked lighting and authored dirlight response for this placement.
-    pub shading: PlacementShading,
+    /// Baked terrain-lightmap vertex colours for placements without `.olm` pages.
+    ///
+    /// One display-space colour per vertex, flattened across model sections in
+    /// section and vertex order.
+    pub baked_vertex_colours: Option<Vec<Rgba8>>,
 
     /// Index chain through `ATTA` records from the owning task model.
     pub attachment_path: Vec<usize>,

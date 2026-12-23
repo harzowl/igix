@@ -1,22 +1,16 @@
 //! Merged static model batches and separate local-space dynamic sections.
 
-use std::collections::HashSet;
-
 use bevy::math::Vec3;
 use bevy::mesh::Mesh;
 use igix_core::RenderPosition;
-use igix_world::{
-    BlendMode, DetailMeshCategory, MaterialDrawState, ModelPlacement, PlacementKind, WorldScene,
-};
+use igix_world::{BlendMode, MaterialDrawState, ModelPlacement, WorldScene};
 
 use crate::mesh::model_batch_mesh;
 use crate::scene::build::batch::{BatchBuilder, SectionBinding};
-use crate::scene::build::dynamic::{
-    DynamicLodModel, LocalBatchGeometry, collect_dynamic_placement,
-};
+use crate::scene::build::dynamic::{LocalBatchGeometry, collect_dynamic_placement};
 use crate::scene::build::images::TextureTable;
 use crate::scene::data::{
-    EffectModelPlan, LodLevelPlan, LodPlacementPlan, ModelBatchPlan, ModelPlacementPlans,
+    DynamicPlacementPlan, EffectModelPlan, ModelBatchPlan, ModelPlacementPlans,
     PresentationObjectPlan, PresentationVariantPlan, ViewModelPlan,
 };
 use crate::systems::ObjectCullBound;
@@ -29,7 +23,7 @@ pub(crate) struct ModelBuildSummary {
     /// Material and culling plans for each static model batch.
     pub batches: Vec<ModelBatchPlan>,
 
-    /// Dynamic, presentation and LOD placement descriptors.
+    /// Dynamic, presentation and effect placement plans referencing local meshes.
     pub model_placements: ModelPlacementPlans,
 
     /// Number of model meshes created across static batches and dynamic sections.
@@ -71,18 +65,20 @@ impl ModelBuildResult {
     pub(crate) fn build(world: &WorldScene, textures: &TextureTable) -> Self {
         let mut builders: Vec<BatchBuilder> = Vec::new();
         let mut local_meshes = Vec::new();
-        let mut model_placements = ModelPlacementPlans::default();
+        let mut dynamic_placements = Vec::new();
+        let mut presentation_objects = Vec::new();
+        let mut effect_models = Vec::new();
         let geometry = collect_geometry(
             world,
             textures,
             &mut builders,
             &mut local_meshes,
-            &mut model_placements,
+            &mut dynamic_placements,
+            &mut presentation_objects,
         );
-        collect_effect_models(world, textures, &mut local_meshes, &mut model_placements);
+        collect_effect_models(world, textures, &mut local_meshes, &mut effect_models);
 
-        let presentation_variant_count = model_placements
-            .presentation_objects
+        let presentation_variant_count = presentation_objects
             .iter()
             .map(|object| {
                 object
@@ -96,7 +92,11 @@ impl ModelBuildResult {
             build_summary: ModelBuildSummary {
                 meshes: Vec::with_capacity(builders.len() + local_meshes.len()),
                 batches: Vec::with_capacity(builders.len()),
-                model_placements,
+                model_placements: ModelPlacementPlans {
+                    dynamic_placements,
+                    presentation_objects,
+                    effect_models,
+                },
                 mesh_count: 0,
                 triangle_count: geometry.triangle_count,
                 placement_count: world.geometry.placements.len(),
@@ -134,29 +134,13 @@ fn collect_geometry(
     textures: &TextureTable,
     builders: &mut Vec<BatchBuilder>,
     local_meshes: &mut Vec<Mesh>,
-    plans: &mut ModelPlacementPlans,
+    dynamic_placements: &mut Vec<DynamicPlacementPlan>,
+    presentation_objects: &mut Vec<PresentationObjectPlan>,
 ) -> GeometryCounts {
-    let presentation_tasks: HashSet<usize> = world
-        .presentation
-        .presentation_objects
-        .iter()
-        .map(|object| object.raw_task_index)
-        .collect();
-    let triangle_count = {
-        let mut state = PlacementCollectState {
-            builders,
-            local_meshes,
-            plans,
-        };
-
-        collect_placements(world, textures, &presentation_tasks, &mut state)
-    };
-    let presentation_triangles = collect_presentation_objects(
-        world,
-        textures,
-        local_meshes,
-        &mut plans.presentation_objects,
-    );
+    let triangle_count =
+        collect_placements(world, textures, builders, local_meshes, dynamic_placements);
+    let presentation_triangles =
+        collect_presentation_objects(world, textures, local_meshes, presentation_objects);
 
     GeometryCounts {
         triangle_count: triangle_count + presentation_triangles,
@@ -165,52 +149,30 @@ fn collect_geometry(
 }
 
 /// Reports whether a placement is replaced by an initial presentation variant.
-fn is_presentation_placement_initial(
-    world: &WorldScene,
-    placement: &ModelPlacement,
-    presentation_tasks: &HashSet<usize>,
-) -> bool {
-    (presentation_tasks.contains(&placement.raw_task_index) && placement.attachment_path.is_empty())
-        || is_presentation_attachment_initial(world, placement)
-}
-
-/// Reports whether a placement is the initial model of an attachment variant group.
-fn is_presentation_attachment_initial(world: &WorldScene, placement: &ModelPlacement) -> bool {
-    !placement.attachment_path.is_empty()
-        && world
-            .presentation
-            .presentation_objects
-            .iter()
-            .any(|object| {
-                object.raw_task_index == placement.raw_task_index
-                    && object.model_instance_index == placement.model_instance_index
-                    && object.attachment_path == placement.attachment_path
-                    && object.variants.first().is_some_and(|initial| {
-                        initial
-                            .model_name
-                            .eq_ignore_ascii_case(&placement.model_name)
-                    })
-            })
-}
-
-/// Mutable collection targets shared across placement routing.
-struct PlacementCollectState<'a> {
-    /// Static merged batch builders.
-    builders: &'a mut Vec<BatchBuilder>,
-
-    /// Local-space meshes appended for dynamic and LOD placements.
-    local_meshes: &'a mut Vec<Mesh>,
-
-    /// Dynamic, presentation and LOD placement plans.
-    plans: &'a mut ModelPlacementPlans,
+fn is_presentation_placement_initial(world: &WorldScene, placement: &ModelPlacement) -> bool {
+    world
+        .presentation
+        .presentation_objects
+        .iter()
+        .any(|object| {
+            object.raw_task_index == placement.raw_task_index
+                && object.model_instance_index == placement.model_instance_index
+                && object.attachment_path == placement.attachment_path
+                && object.variants.first().is_some_and(|initial| {
+                    initial
+                        .model_name
+                        .eq_ignore_ascii_case(&placement.model_name)
+                })
+        })
 }
 
 /// Collects static, dynamic and skipped placements in source order.
 fn collect_placements(
     world: &WorldScene,
     textures: &TextureTable,
-    presentation_tasks: &HashSet<usize>,
-    state: &mut PlacementCollectState<'_>,
+    builders: &mut Vec<BatchBuilder>,
+    local_meshes: &mut Vec<Mesh>,
+    dynamic_placements: &mut Vec<DynamicPlacementPlan>,
 ) -> usize {
     let mut triangle_count = 0;
 
@@ -219,214 +181,32 @@ fn collect_placements(
             continue;
         };
 
-        triangle_count += collect_placement_entry(
-            world,
-            textures,
-            presentation_tasks,
-            state,
-            placement_index,
-            placement,
-            model,
-        );
-    }
-
-    triangle_count
-}
-
-/// Collects one placement into its dynamic, presentation, LOD or static path.
-fn collect_placement_entry(
-    world: &WorldScene,
-    textures: &TextureTable,
-    presentation_tasks: &HashSet<usize>,
-    state: &mut PlacementCollectState<'_>,
-    placement_index: usize,
-    placement: &ModelPlacement,
-    model: &igix_world::ModelMesh,
-) -> usize {
-    if world
-        .presentation
-        .dynamics
-        .is_dynamic_placement(placement_index)
-    {
-        let instance_count = world
+        if world
             .presentation
             .dynamics
-            .rotor_copy_count(placement_index);
-        let lod_models = dynamic_lod_models(world, placement);
-
-        return collect_dynamic_placement(
-            placement_index,
-            placement,
-            model,
-            &lod_models,
-            textures,
-            instance_count,
-            state.local_meshes,
-            &mut state.plans.dynamic_placements,
-        );
-    }
-
-    if is_presentation_placement_initial(world, placement, presentation_tasks) {
-        return 0;
-    }
-
-    if should_collect_lod(world, placement) {
-        return collect_lod_placement(
-            world,
-            placement,
-            textures,
-            state.local_meshes,
-            &mut state.plans.lod_placements,
-        );
-    }
-
-    collect_static_placement(placement, model, textures, state.builders)
-}
-
-/// Reports whether one static placement has a multi-level runtime LOD entry.
-fn should_collect_lod(world: &WorldScene, placement: &ModelPlacement) -> bool {
-    if placement.kind == PlacementKind::Wire {
-        return false;
-    }
-
-    if placement.kind == PlacementKind::SplineSegment {
-        return world
-            .presentation
-            .lod
-            .generated_mesh_levels(placement.raw_task_index)
-            .is_some_and(|levels| levels.len() > 1);
-    }
-
-    world
-        .presentation
-        .lod
-        .has_multiple_levels(&placement.model_name)
-}
-
-/// One loaded mesh source selected for an LOD level plan.
-struct LevelMeshSource {
-    /// Zero-based LOD level index.
-    level_index: usize,
-
-    /// Index into `WorldGeometry::models`.
-    mesh_index: usize,
-
-    /// Model stem associated with this level.
-    model_name: String,
-}
-
-/// Resolves every loaded mesh source for one placement's LOD chain.
-fn resolve_level_meshes(
-    world: &WorldScene,
-    placement: &ModelPlacement,
-) -> Option<Vec<LevelMeshSource>> {
-    if placement.kind == PlacementKind::SplineSegment
-        && let Some(levels) = world
-            .presentation
-            .lod
-            .generated_mesh_levels(placement.raw_task_index)
-    {
-        return Some(
-            levels
-                .iter()
-                .enumerate()
-                .map(|(level_index, mesh_index)| LevelMeshSource {
-                    level_index,
-                    mesh_index: *mesh_index,
-                    model_name: placement.model_name.clone(),
-                })
-                .collect(),
-        );
-    }
-
-    let entry = world.presentation.lod.entry(&placement.model_name)?;
-
-    Some(
-        entry
-            .levels
-            .iter()
-            .enumerate()
-            .map(|(level_index, level)| LevelMeshSource {
-                level_index,
-                mesh_index: level.mesh_index,
-                model_name: level.model_name.clone(),
-            })
-            .collect(),
-    )
-}
-
-/// One built LOD level and its source triangle count.
-struct BuiltLodLevel {
-    /// Local-space level plan.
-    plan: LodLevelPlan,
-
-    /// Source triangles represented by this level.
-    triangles: usize,
-}
-
-/// Builds one LOD level plan from a resolved model mesh source.
-fn build_lod_level(
-    world: &WorldScene,
-    placement: &ModelPlacement,
-    source: LevelMeshSource,
-    textures: &TextureTable,
-    local_meshes: &mut Vec<Mesh>,
-) -> Option<BuiltLodLevel> {
-    let model = world.geometry.models.get(source.mesh_index)?;
-    let triangles = model
-        .sections
-        .iter()
-        .map(|section| section.indices.len() / 3)
-        .sum();
-    let mut level_placement = placement.clone();
-
-    level_placement.mesh_index = source.mesh_index;
-    level_placement.model_name = source.model_name;
-
-    let geometry = LocalBatchGeometry::collect(&level_placement, model, textures, local_meshes);
-
-    Some(BuiltLodLevel {
-        plan: LodLevelPlan {
-            level_index: source.level_index,
-            local_center: geometry.local_center,
-            batches: geometry.batches,
-        },
-        triangles,
-    })
-}
-
-/// Builds local-space LOD level plans for one static placement.
-fn collect_lod_placement(
-    world: &WorldScene,
-    placement: &ModelPlacement,
-    textures: &TextureTable,
-    local_meshes: &mut Vec<Mesh>,
-    lod_placements: &mut Vec<LodPlacementPlan>,
-) -> usize {
-    let Some(level_meshes) = resolve_level_meshes(world, placement) else {
-        return 0;
-    };
-    let mut levels = Vec::with_capacity(level_meshes.len());
-    let mut triangle_count = 0;
-
-    for source in level_meshes {
-        let Some(built) = build_lod_level(world, placement, source, textures, local_meshes) else {
+            .is_dynamic_placement(placement_index)
+        {
+            let instance_count = world
+                .presentation
+                .dynamics
+                .rotor_copy_count(placement_index);
+            triangle_count += collect_dynamic_placement(
+                placement_index,
+                placement,
+                model,
+                textures,
+                instance_count,
+                local_meshes,
+                dynamic_placements,
+            );
             continue;
-        };
+        }
 
-        triangle_count += built.triangles;
-        levels.push(built.plan);
-    }
+        if is_presentation_placement_initial(world, placement) {
+            continue;
+        }
 
-    if !levels.is_empty() {
-        lod_placements.push(LodPlacementPlan {
-            raw_task_index: placement.raw_task_index,
-            model_name: placement.model_name.clone(),
-            category: lod_category(placement.kind),
-            initial_transform: placement.transform,
-            object_radius: placement.local_radius,
-            levels,
-        });
+        triangle_count += collect_static_placement(placement, model, textures, builders);
     }
 
     triangle_count
@@ -437,60 +217,16 @@ fn collect_effect_models(
     world: &WorldScene,
     textures: &TextureTable,
     local_meshes: &mut Vec<Mesh>,
-    plans: &mut ModelPlacementPlans,
+    plans: &mut Vec<EffectModelPlan>,
 ) {
     for effect_model in &world.presentation.effect_models.models {
         let geometry =
             LocalBatchGeometry::collect_transient(&effect_model.mesh, textures, local_meshes);
 
-        plans.effect_models.push(EffectModelPlan {
+        plans.push(EffectModelPlan {
             model_name: effect_model.model_name.clone(),
             batches: geometry.batches,
         });
-    }
-}
-
-/// Resolves higher skinned character LOD models loaded for one dynamic placement.
-fn dynamic_lod_models<'a>(
-    world: &'a WorldScene,
-    placement: &ModelPlacement,
-) -> Vec<DynamicLodModel<'a>> {
-    if !matches!(
-        placement.kind,
-        PlacementKind::HumanSoldier
-            | PlacementKind::HumanSoldierFemale
-            | PlacementKind::HumanSoldierRpg
-    ) {
-        return Vec::new();
-    }
-
-    let Some(entry) = world.presentation.lod.entry(&placement.model_name) else {
-        return Vec::new();
-    };
-
-    entry
-        .levels
-        .iter()
-        .enumerate()
-        .skip(1)
-        .filter_map(|(level_index, level)| {
-            world
-                .geometry
-                .models
-                .get(level.mesh_index)
-                .map(|model| DynamicLodModel { level_index, model })
-        })
-        .collect()
-}
-
-/// Maps one placement family to its recovered LOD scale category.
-fn lod_category(kind: PlacementKind) -> DetailMeshCategory {
-    match kind {
-        PlacementKind::SplineSegment | PlacementKind::Wire => DetailMeshCategory::Spline,
-        PlacementKind::HumanSoldier
-        | PlacementKind::HumanSoldierFemale
-        | PlacementKind::HumanSoldierRpg => DetailMeshCategory::Bone,
-        _ => DetailMeshCategory::Rigid,
     }
 }
 
@@ -581,12 +317,7 @@ fn collect_static_placement(
         let Some(binding) = SectionBinding::prepare(placement, section, textures) else {
             continue;
         };
-        let batch_index = find_or_create_builder(
-            builders,
-            binding.state,
-            binding.lightmapped,
-            placement.shading.lighting_effect,
-        );
+        let batch_index = find_or_create_builder(builders, binding.state, binding.lightmapped);
 
         builders[batch_index].append_section(placement, section, &binding, true);
         triangle_count += section.indices.len() / 3;
@@ -600,26 +331,20 @@ fn find_or_create_builder(
     builders: &mut Vec<BatchBuilder>,
     state: MaterialDrawState,
     lightmapped: bool,
-    lighting_effect: igix_world::PlacementLightingEffect,
 ) -> usize {
     let sprite = state.blend == BlendMode::AlphaBlend;
 
-    if let Some(index) = builders.iter().position(|batch| {
-        batch.state == state
-            && batch.lighting_effect == lighting_effect
-            && (sprite || batch.lightmapped == lightmapped)
-    }) {
+    if let Some(index) = builders
+        .iter()
+        .position(|batch| batch.state == state && (sprite || batch.lightmapped == lightmapped))
+    {
         return index;
     }
 
     // Sprite batches sample the object-lightmap atlas so lightmapped and
     // unlightmapped sections can share one camera-sorted transparent mesh,
     // while unlightmapped sections carry a sentinel UV that skips the sample.
-    builders.push(BatchBuilder::new(
-        state,
-        lightmapped || sprite,
-        lighting_effect,
-    ));
+    builders.push(BatchBuilder::new(state, lightmapped || sprite));
 
     builders.len() - 1
 }
@@ -639,7 +364,6 @@ fn finish_batches(builders: Vec<BatchBuilder>, result: &mut ModelBuildResult) {
             lightmapped: builder.lightmapped,
             cull_center: cull_bound.center,
             cull_radius: cull_bound.radius,
-            object_lighting: builder.lighting_effect,
             state: builder.state,
         });
         result.build_summary.mesh_count += 1;
@@ -654,25 +378,11 @@ fn append_local_meshes(result: &mut ModelBuildResult, local_meshes: Vec<Mesh>, l
         for batch in &mut placement.batches {
             batch.mesh_index += offset;
         }
-
-        for level in &mut placement.lod_levels {
-            for batch in &mut level.batches {
-                batch.mesh_index += offset;
-            }
-        }
     }
 
     for object in &mut result.build_summary.model_placements.presentation_objects {
         for variant in &mut object.variants {
             for batch in &mut variant.batches {
-                batch.mesh_index += offset;
-            }
-        }
-    }
-
-    for placement in &mut result.build_summary.model_placements.lod_placements {
-        for level in &mut placement.levels {
-            for batch in &mut level.batches {
                 batch.mesh_index += offset;
             }
         }

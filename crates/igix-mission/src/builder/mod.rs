@@ -13,14 +13,13 @@ use crate::environment::{
 };
 use crate::error::{MissionError, MissionErrorKind};
 use crate::extractor::{
-    MissionData, MissionEffectData, MissionEnvironmentData, MissionLodData, MissionManifest,
-    MissionModelData, MissionStaticData, MissionSummaryData, MissionWorldData, RawTask,
+    MissionData, MissionEffectData, MissionEnvironmentData, MissionManifest, MissionModelData,
+    MissionStaticData, MissionSummaryData, MissionWorldData, RawTask,
 };
 use crate::lighting::{
     DirlightKeyframeRecord, DirlightRecord, GlobalLightKeyframeRecord, GlobalLightRecord,
     LightmapInfoRecord, MipMapControlRecord,
 };
-use crate::lod::{LodSettingsRecord, ModelLodSettingsRecord};
 use crate::patrol::{HumanAiRecord, PatrolPathCommandRecord, PatrolPathRecord};
 use crate::placements::{Building, Door, EditRigidObj, HumanPlayerSpawn};
 use crate::schema::{TaskDeclaration, TaskRegistration, missing_schema_field};
@@ -113,16 +112,6 @@ pub(crate) struct BuilderLighting {
 
     /// Typed MipMapControl projections in task order.
     pub(crate) mipmap_controls: Vec<MipMapControlRecord>,
-}
-
-/// Mission builder LOD scale and per-model explicit distance task state.
-#[derive(Debug, Default)]
-pub(crate) struct BuilderLod {
-    /// Typed LODSettings projections in task order.
-    pub(crate) lod_settings: Vec<LodSettingsRecord>,
-
-    /// Typed ModelLODSettings projections in task order.
-    pub(crate) model_lod_settings: Vec<ModelLodSettingsRecord>,
 }
 
 /// Mission builder fence, wire, switch, terminal and explodable task state.
@@ -238,9 +227,6 @@ pub(crate) struct Builder {
     /// Mission builder gun, ammo and pickup task state.
     pub(crate) weapons: BuilderWeapons,
 
-    /// Mission builder LOD scale and per-model distance task state.
-    pub(crate) lod: BuilderLod,
-
     /// Mission builder unknown task and declaration type state.
     pub(crate) unknowns: BuilderUnknowns,
 }
@@ -302,17 +288,6 @@ impl Builder {
         Ok(())
     }
 
-    /// Finalizes the global LOD script into extracted model distance records.
-    pub(crate) fn finish_model_lod_settings(
-        mut self,
-    ) -> Result<Vec<ModelLodSettingsRecord>, MissionError> {
-        if let Some(error) = self.take_pending_failure() {
-            return Err(error);
-        }
-
-        Ok(self.lod.model_lod_settings)
-    }
-
     /// Processes one call for compatibility helpers and native callback state.
     pub(crate) fn add_call(&mut self, call: &RecordedCall) -> Result<(), MissionError> {
         match call.name.as_str() {
@@ -360,10 +335,6 @@ impl Builder {
                 global_lights: self.lighting.global_lights,
                 dir_lights: self.lighting.dir_lights,
                 mipmap_control: self.lighting.mipmap_controls.into_iter().last(),
-            },
-            lod_state: MissionLodData {
-                lod_settings: self.lod.lod_settings.into_iter().last(),
-                model_lod_settings: self.lod.model_lod_settings,
             },
             static_state: MissionStaticData {
                 global_light_keyframes: self.lighting.global_light_keyframes,

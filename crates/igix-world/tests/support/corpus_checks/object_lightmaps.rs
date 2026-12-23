@@ -52,7 +52,6 @@ fn verify_unbound_wall_segments(scene: &WorldScene) {
             .find(|placement| placement.raw_task_index == task)
             .expect("perimeter wall segment");
         let colours = wall
-            .shading
             .baked_vertex_colours
             .as_ref()
             .expect("wall baked vertex colours");

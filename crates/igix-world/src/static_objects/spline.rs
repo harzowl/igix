@@ -4,7 +4,7 @@ use igix_core::{EnginePosition, RawPosition, RenderPosition};
 use igix_mission::OrientationAngles;
 
 use crate::geometry::{AxisAlignedBounds, SceneNormal, rebase_engine};
-use crate::model::{ModelCollisionPart, ModelMesh, ModelMeshSection, ModelVertex, PlacementKind};
+use crate::model::{ModelMesh, ModelMeshSection, ModelVertex, PlacementKind};
 
 use super::spline_math::{HermiteSample, RawVector, SplineFrame};
 
@@ -19,9 +19,6 @@ pub(crate) struct SplineSegmentSpec {
     /// Segment model stem.
     pub model_name: String,
 
-    /// Authored collision LOD model index from the owning `SplineObj` task.
-    pub collision_lod: i32,
-
     /// First raw waypoint position.
     pub start: RawPosition,
 
@@ -33,9 +30,6 @@ pub(crate) struct SplineSegmentSpec {
 
     /// Second waypoint orientation.
     pub end_orientation: OrientationAngles,
-
-    /// Authored per-segment dirlight response.
-    pub lighting_effect: crate::model::PlacementLightingEffect,
 }
 
 /// One linear wire segment to emit between two endpoints.
@@ -66,9 +60,6 @@ pub(crate) struct DeformedMesh {
 
     /// Source raw anchor position.
     pub source_position: RawPosition,
-
-    /// Authored dirlight response for this generated placement.
-    pub lighting_effect: crate::model::PlacementLightingEffect,
 }
 
 /// Raw local axis carrying model length for normal remapping.
@@ -82,10 +73,9 @@ enum SplineNormal {
 }
 
 impl DeformedMesh {
-    /// Deforms one spline model and its selected collision-LOD mesh.
+    /// Deforms one spline model along the segment between two waypoints.
     pub(crate) fn from_spline_mesh(
         source: &ModelMesh,
-        collision_source: &ModelMesh,
         spec: &SplineSegmentSpec,
         origin_engine: EnginePosition,
     ) -> Self {
@@ -98,7 +88,7 @@ impl DeformedMesh {
         let tangent_end = end_frame.forward().scale(chord_length);
         let extents = raw_extents(source, 0);
         let span = (extents.max - extents.min).max(1.0e-9);
-        let map = |raw: RawVector| {
+        let mesh = deform_sections(source, origin_engine, SplineNormal::LocalX, |raw| {
             let t = ((raw.x - extents.min) / span).clamp(0.0, 1.0);
             let sample =
                 HermiteSample::evaluate(spec.start, spec.end, tangent_start, tangent_end, t);
@@ -109,18 +99,13 @@ impl DeformedMesh {
                 position: sample.position.add(offset),
                 frame,
             }
-        };
-        let sections = deform_sections(source, origin_engine, SplineNormal::LocalX, &map);
-        let collision_parts =
-            deform_collision_parts(collision_source, origin_engine, SplineNormal::LocalX, &map);
-        let mesh = finish_mesh(source, sections, collision_parts);
+        });
 
         Self {
             mesh,
             kind: PlacementKind::SplineSegment,
             raw_task_index: spec.raw_task_index,
             source_position: spec.start,
-            lighting_effect: spec.lighting_effect,
         }
     }
 
@@ -136,7 +121,7 @@ impl DeformedMesh {
         let frame = SplineFrame::from_forward(delta, RawVector::Z_AXIS);
         let extents = raw_extents(source, 1);
         let span = (extents.max - extents.min).max(1.0e-9);
-        let map = |raw: RawVector| {
+        let mesh = deform_sections(source, origin_engine, SplineNormal::LocalY, |raw| {
             let t = ((raw.y - extents.min) / span).clamp(0.0, 1.0);
             let base =
                 RawVector::from_position(spec.start).add(frame.forward().scale(t * wire_length));
@@ -146,16 +131,13 @@ impl DeformedMesh {
                 position: base.add(offset),
                 frame,
             }
-        };
-        let sections = deform_sections(source, origin_engine, SplineNormal::LocalY, &map);
-        let mesh = finish_mesh(source, sections, Vec::new());
+        });
 
         Self {
             mesh,
             kind: PlacementKind::Wire,
             raw_task_index: spec.raw_task_index,
             source_position: spec.start,
-            lighting_effect: crate::model::PlacementLightingEffect::default(),
         }
     }
 }
@@ -183,49 +165,18 @@ fn deform_sections<F>(
     source: &ModelMesh,
     origin_engine: EnginePosition,
     normal_mode: SplineNormal,
-    map: &F,
-) -> Vec<ModelMeshSection>
+    map: F,
+) -> ModelMesh
 where
     F: Fn(RawVector) -> RawSplineSample,
 {
-    source
+    let sections = source
         .sections
         .iter()
-        .map(|section| deform_section(section, map, origin_engine, normal_mode))
-        .collect()
-}
+        .map(|section| deform_section(section, &map, origin_engine, normal_mode))
+        .collect();
 
-/// Deforms every collision vertex of the selected LOD model onto the spline.
-fn deform_collision_parts<F>(
-    source: &ModelMesh,
-    origin_engine: EnginePosition,
-    _normal_mode: SplineNormal,
-    map: &F,
-) -> Vec<ModelCollisionPart>
-where
-    F: Fn(RawVector) -> RawSplineSample,
-{
-    source
-        .collision_parts
-        .iter()
-        .map(|part| {
-            let vertices = part
-                .vertices
-                .iter()
-                .map(|vertex| {
-                    let mapped = map(raw_point_from_render(*vertex));
-
-                    rebase_engine(raw_to_engine(mapped.position), origin_engine)
-                })
-                .collect();
-
-            ModelCollisionPart {
-                vertices,
-                triangles: part.triangles.clone(),
-                materials: part.materials.clone(),
-            }
-        })
-        .collect()
+    finish_mesh(source, sections)
 }
 
 /// Deforms every vertex in one source section using a raw-space mapping closure.
@@ -274,11 +225,7 @@ where
 }
 
 /// Computes mesh bounds and radius for a list of deformed sections.
-fn finish_mesh(
-    source: &ModelMesh,
-    sections: Vec<ModelMeshSection>,
-    collision_parts: Vec<ModelCollisionPart>,
-) -> ModelMesh {
+fn finish_mesh(source: &ModelMesh, sections: Vec<ModelMeshSection>) -> ModelMesh {
     let positions: Vec<RenderPosition> = sections
         .iter()
         .flat_map(|section| section.vertices.iter().map(|vertex| vertex.position))
@@ -296,7 +243,7 @@ fn finish_mesh(
         bounding_radius,
         attachments: Vec::new(),
         magic_vertices: Vec::new(),
-        collision_parts,
+        collision_parts: Vec::new(),
     }
 }
 

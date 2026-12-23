@@ -142,45 +142,6 @@ fn runtime_task_override_transform_drives_culling_bound() {
 
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
-fn dynamic_scene_plans_skinned_character_and_deformed_spline_lods() {
-    let world = level1_world();
-    let scene = RenderSceneData::from_world(&world);
-    let character = scene
-        .plan
-        .model_placements
-        .dynamic_placements
-        .iter()
-        .find(|placement| {
-            matches!(
-                world.geometry.placements[placement.position.placement_index].kind,
-                igix_world::PlacementKind::HumanSoldier
-            )
-        })
-        .expect("character dynamic placement");
-
-    assert!(character.lod_model_name.is_some());
-    assert!(character.lod_levels.len() >= 4);
-    assert!(
-        character
-            .lod_levels
-            .iter()
-            .all(|level| level.level_index > 0)
-    );
-    assert!(
-        scene
-            .plan
-            .model_placements
-            .lod_placements
-            .iter()
-            .any(|placement| {
-                placement.category == igix_world::DetailMeshCategory::Spline
-                    && placement.levels.len() > 1
-            })
-    );
-}
-
-#[test]
-#[ignore = "requires IGIX_CORPUS_DIR"]
 fn dynamic_scene_updates_character_vertices_and_applies_published_train_pose() {
     let (world, mut app) = level1_dynamic_app();
     let links = dynamic_links(&mut app);

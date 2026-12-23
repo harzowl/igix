@@ -210,9 +210,6 @@ pub struct WorldPresentation {
     /// Mission mipmap sampling control and preserved authored metadata.
     pub mipmap: crate::MipmapScene,
 
-    /// Mission LOD scales, explicit model distances and resolved LOD chains.
-    pub lod: crate::LodScene,
-
     /// Loaded models rendered for transient gameplay effect instances.
     pub effect_models: crate::EffectModelScene,
 

@@ -27,7 +27,6 @@ pub(crate) fn synthetic_scene() -> WorldScene {
             sky: sky_scene(sky_texture),
             lighting: lighting_scene(),
             mipmap: igix_world::MipmapScene::default(),
-            lod: igix_world::LodScene::default(),
             stats: WorldStats::default(),
             dynamics: igix_world::SceneDynamics::default(),
             effect_art: igix_world::EffectArtScene::default(),
@@ -232,7 +231,7 @@ fn placement(origin: (f32, f32, f32), task_index: usize) -> ModelPlacement {
         model_instance_index: 0,
         local_radius: 1.5,
         lightmap: None,
-        shading: igix_world::PlacementShading::default(),
+        baked_vertex_colours: None,
         attachment_path: Vec::new(),
         transform: SceneTransform {
             translation: RenderPosition {

@@ -104,7 +104,7 @@ fn placement(
         model_instance_index: 0,
         local_radius: 1.0,
         lightmap: None,
-        shading: crate::model::PlacementShading::default(),
+        baked_vertex_colours: None,
         attachment_path: Vec::new(),
         transform,
         source_position: RawPosition {

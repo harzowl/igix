@@ -74,19 +74,6 @@ pub struct AnimationEventDescriptor {
     pub position: RenderPosition,
 }
 
-/// One higher-LOD character pose matching a spawned LOD level.
-#[derive(Debug, Clone, PartialEq)]
-pub struct CharacterLodPose {
-    /// Zero-based LOD level represented by this pose.
-    pub level_index: usize,
-
-    /// Posed section vertex positions at this LOD.
-    pub sections: Vec<Vec<RenderPosition>>,
-
-    /// Posed section vertex normals matching `sections`.
-    pub section_normals: Vec<Vec<SceneNormal>>,
-}
-
 /// One dynamic placement transform and optional posed character sections.
 #[derive(Debug, Clone, PartialEq, bon::Builder)]
 #[builder(start_fn = new)]
@@ -108,11 +95,6 @@ pub struct DynamicPlacementUpdate {
     /// Defaults to empty.
     #[builder(default)]
     pub section_normals: Vec<Vec<SceneNormal>>,
-
-    /// Posed higher-LOD meshes matching spawned character LOD levels.
-    /// Defaults to empty.
-    #[builder(default)]
-    pub lod_poses: Vec<CharacterLodPose>,
 
     /// Clip events emitted during the sampled interval for this placement.
     /// Defaults to empty.
@@ -294,9 +276,6 @@ pub(super) enum PlacementBehavior {
 pub(super) struct CharacterBehavior {
     /// Shared model mesh index.
     pub(super) mesh_index: usize,
-
-    /// Higher-LOD model mesh indices in ascending LOD level order.
-    pub(super) lod_mesh_indices: Vec<usize>,
 
     /// Skeleton animation set index.
     pub(super) skeleton_index: usize,

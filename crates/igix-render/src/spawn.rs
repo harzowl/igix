@@ -22,7 +22,7 @@ use crate::material::{
 use crate::scene::EffectArtImagePlan;
 use crate::scene::{CloudLayerPlan, RenderSceneData, SkyPlan, TerrainDrawPlan};
 use crate::sprite_runtime::{SpriteBatchInit, SpriteRuntime};
-use crate::systems::{CameraTracking, CloudMaterialHandles, LodRuntime, SkyDomeTarget};
+use crate::systems::{CameraTracking, CloudMaterialHandles, SkyDomeTarget};
 use crate::terrain_runtime::{
     SpawnedTerrain, TerrainDrawKey, TerrainDrawSlot, TerrainRuntime, TerrainRuntimeInit,
 };
@@ -110,7 +110,6 @@ pub(crate) fn spawn_scene(mut scene: ResMut<RenderSceneData>, mut context: Spawn
         &scene.plan.terrain_fog,
     );
     let sprite_batches = spawn_models(&mut context, &mut scene, &model_meshes, &image_handles);
-
     spawn_sky(
         &mut context,
         &scene.plan.sky,
@@ -357,16 +356,6 @@ fn spawn_models(
 ) -> Vec<SpriteBatchInit> {
     let mut sprites = context.spawn_model_batches(&scene.plan, model_meshes, image_handles);
     sprites.extend(context.spawn_presentation_models(&scene.plan, image_handles, model_meshes));
-    sprites.extend(
-        context.spawn_lod_placements(crate::model_spawn::LodSpawnAssets {
-            plan: &scene.plan,
-            meshes: model_meshes,
-            images: image_handles,
-        }),
-    );
-    context.commands.insert_resource(LodRuntime {
-        scene: scene.plan.lod.clone(),
-    });
 
     let dynamic = context.spawn_dynamic_scene(scene, model_meshes, image_handles);
     sprites.extend(dynamic);

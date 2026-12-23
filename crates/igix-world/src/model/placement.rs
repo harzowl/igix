@@ -28,9 +28,6 @@ pub(crate) struct PendingPlacement {
 
     /// Model stem string.
     pub model_name: String,
-
-    /// Authored dirlight response for this placement.
-    pub lighting_effect: crate::model::PlacementLightingEffect,
 }
 
 impl PendingPlacement {
@@ -47,7 +44,6 @@ impl PendingPlacement {
                     model_name: building.placement.model_name.model.clone(),
                     position: building.placement.position,
                     orientation: building.placement.orientation,
-                    lighting_effect: crate::model::PlacementLightingEffect::default(),
                 });
             }
         }
@@ -61,10 +57,6 @@ impl PendingPlacement {
                     model_name: rigid.model.clone(),
                     position: rigid.position,
                     orientation: rigid.orientation,
-                    lighting_effect: crate::model::PlacementLightingEffect::from_authored(
-                        rigid.dirlight_ambient_effect,
-                        rigid.dirlight_angular_effect,
-                    ),
                 });
             }
         }
@@ -78,7 +70,6 @@ impl PendingPlacement {
                     model_name: door.state.model.clone(),
                     position: door.position_start,
                     orientation: door.orientation,
-                    lighting_effect: crate::model::PlacementLightingEffect::default(),
                 });
             }
         }
@@ -121,10 +112,7 @@ impl ModelPlacement {
             model_instance_index: entry.model_instance_index,
             local_radius: mesh.bounding_radius,
             lightmap: lighting.lightmap,
-            shading: crate::model::PlacementShading {
-                baked_vertex_colours: lighting.baked_vertex_colours,
-                lighting_effect: entry.lighting_effect,
-            },
+            baked_vertex_colours: lighting.baked_vertex_colours,
             attachment_path: Vec::new(),
             transform,
             source_position,
@@ -140,7 +128,6 @@ impl ModelPlacement {
         source_position: RawPosition,
         mesh_index: usize,
         mesh: &ModelMesh,
-        lighting_effect: crate::model::PlacementLightingEffect,
     ) -> Self {
         let zero = RenderPosition {
             x: 0.0,
@@ -158,10 +145,7 @@ impl ModelPlacement {
             model_instance_index: 0,
             local_radius: mesh.bounding_radius,
             lightmap: lighting.lightmap,
-            shading: crate::model::PlacementShading {
-                baked_vertex_colours: lighting.baked_vertex_colours,
-                lighting_effect,
-            },
+            baked_vertex_colours: lighting.baked_vertex_colours,
             attachment_path: Vec::new(),
             transform: SceneTransform::from_translation(zero),
             source_position,
@@ -229,7 +213,6 @@ mod tests {
                 z: 0.0,
             },
             orientation: OrientationAngles::zero(),
-            lighting_effect: crate::model::PlacementLightingEffect::default(),
         }
     }
 

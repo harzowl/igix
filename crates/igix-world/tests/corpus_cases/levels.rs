@@ -36,7 +36,7 @@ fn level2_static_world_assembles_without_optional_height_grid() {
 
     assert_eq!(added.len(), 4);
     assert!(added.iter().all(|placement| {
-        placement.lightmap.is_none() && placement.shading.baked_vertex_colours.is_some()
+        placement.lightmap.is_none() && placement.baked_vertex_colours.is_some()
     }));
 }
 
@@ -83,7 +83,7 @@ fn level3_renders_additional_static_model_families_with_baked_lighting() {
         )
     }) {
         assert!(
-            placement.lightmap.is_some() || placement.shading.baked_vertex_colours.is_some(),
+            placement.lightmap.is_some() || placement.baked_vertex_colours.is_some(),
             "{} lacks baked lighting",
             placement.model_name
         );

@@ -298,9 +298,8 @@ fn component_count<T: bevy::ecs::component::Component>(app: &mut App) -> usize {
     query.iter(app.world()).count()
 }
 
-#[test]
-fn spawn_scene_creates_toggleable_presentation_variants() {
-    let mut world = fixture::synthetic_scene();
+/// Adds one two-variant presentation object for the synthetic root placement.
+fn push_presentation_variant(world: &mut igix_world::WorldScene, attachment_path: Vec<usize>) {
     let initial = world.geometry.placements[0].clone();
     let mut alternate = initial.clone();
 
@@ -311,9 +310,15 @@ fn spawn_scene_creates_toggleable_presentation_variants() {
         .push(igix_world::PresentationObjectPlacement {
             raw_task_index: initial.raw_task_index,
             model_instance_index: initial.model_instance_index,
-            attachment_path: initial.attachment_path.clone(),
+            attachment_path,
             variants: vec![initial, alternate],
         });
+}
+
+#[test]
+fn spawn_scene_creates_toggleable_presentation_variants() {
+    let mut world = fixture::synthetic_scene();
+    push_presentation_variant(&mut world, Vec::new());
 
     let scene = RenderSceneData::from_world(&world);
     let stats = scene.stats();
@@ -336,6 +341,19 @@ fn spawn_scene_creates_toggleable_presentation_variants() {
         flags,
         vec![("alt".to_owned(), false), ("prop".to_owned(), true)]
     );
+}
+
+#[test]
+fn attachment_only_presentation_variants_keep_root_static_batches() {
+    let mut world = fixture::synthetic_scene();
+    let baseline_batches = RenderSceneData::from_world(&world).plan.model_batches.len();
+    assert!(baseline_batches > 0);
+
+    push_presentation_variant(&mut world, vec![0]);
+
+    let scene = RenderSceneData::from_world(&world);
+
+    assert_eq!(scene.plan.model_batches.len(), baseline_batches);
 }
 
 #[test]

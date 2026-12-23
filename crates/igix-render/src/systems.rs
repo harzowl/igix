@@ -9,14 +9,13 @@ use bevy::prelude::{
     Res, ResMut, Resource, Time, Transform, Vec3, Visibility, With, Without,
 };
 
-use igix_world::{DetailMeshCategory, LodScene, ViewModelVariant};
-
 use crate::camera::CameraSnapshot;
 use crate::dynamic::DynamicSectionLink;
 use crate::material::CloudMaterial;
 use crate::object_override::DynamicObjectOverrides;
 use crate::scene::RenderSceneData;
 use crate::scene::data::{ViewModelBatchPart, projected_view_model_position};
+use igix_world::ViewModelVariant;
 
 /// Tracks the active perspective camera snapshot for material and sky updates.
 #[derive(Resource, Debug, Clone)]
@@ -150,29 +149,6 @@ pub struct PresentationVariant {
     pub active: bool,
 }
 
-/// Mission LOD selection inputs shared by spawned LOD variant entities.
-#[derive(Resource, Debug, Clone, Default)]
-pub(crate) struct LodRuntime {
-    /// Mission LOD scales, explicit thresholds and resolved chains.
-    pub scene: LodScene,
-}
-
-/// One spawned batch entity belonging to a selectable static LOD level.
-#[derive(Component, Debug, Clone)]
-pub(crate) struct LodVariant {
-    /// Raw mission task index owning the placement.
-    pub raw_task_index: usize,
-
-    /// Model stem selecting the LOD registry entry.
-    pub model_name: String,
-
-    /// Mesh family selecting the global LOD scale category.
-    pub category: DetailMeshCategory,
-
-    /// Zero-based LOD level represented by this entity.
-    pub level_index: usize,
-}
-
 /// Render-local bounding sphere used to cull one model placement root.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
 pub(crate) struct ObjectCullBound {
@@ -199,9 +175,6 @@ pub(crate) struct ModelCullQuery {
     /// Optional dynamic section link carrying raw task visibility state.
     section: Option<&'static DynamicSectionLink>,
 
-    /// Optional static model LOD variant selection.
-    lod_variant: Option<&'static LodVariant>,
-
     /// Entity visibility updated from culling and hidden task overrides.
     visibility: &'static mut Visibility,
 }
@@ -210,7 +183,6 @@ pub(crate) struct ModelCullQuery {
 pub(crate) fn cull_model_objects(
     tracking: Res<CameraTracking>,
     hidden: Res<DynamicObjectOverrides>,
-    lod_runtime: Option<Res<LodRuntime>>,
     mut objects: Query<ModelCullQuery>,
 ) {
     let _span = tracing::trace_span!("render_cull_objects").entered();
@@ -223,13 +195,7 @@ pub(crate) fn cull_model_objects(
             !hidden
                 .hidden_tasks()
                 .contains(&section.position.raw_task_index)
-        }) && lod_variant_visible(
-            object.lod_variant,
-            lod_runtime.as_deref(),
-            hidden.hidden_tasks(),
-            &object.bound,
-            camera,
-        );
+        });
         let target = if selected && object.bound.is_visible(camera) {
             Visibility::Visible
         } else {
@@ -240,38 +206,6 @@ pub(crate) fn cull_model_objects(
             *object.visibility = target;
         }
     }
-}
-
-/// Reports whether one static LOD batch entity matches the selected level.
-fn lod_variant_visible(
-    variant: Option<&LodVariant>,
-    runtime: Option<&LodRuntime>,
-    hidden_tasks: &[usize],
-    bound: &ObjectCullBound,
-    camera: &CameraSnapshot,
-) -> bool {
-    let Some(variant) = variant else {
-        return true;
-    };
-
-    if hidden_tasks.contains(&variant.raw_task_index) {
-        return false;
-    }
-
-    let Some(runtime) = runtime else {
-        return true;
-    };
-    let depth = (bound.center - camera.position).dot(camera.forward);
-    let projection = (camera.tan_half_fov_y * camera.aspect).max(0.001);
-    let selected = runtime.scene.select_level(
-        &variant.model_name,
-        variant.category,
-        depth,
-        bound.radius,
-        projection,
-    );
-
-    selected == Some(variant.level_index)
 }
 
 impl ObjectCullBound {

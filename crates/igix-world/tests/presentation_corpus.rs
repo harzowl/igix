@@ -13,7 +13,7 @@ fn assert_variants_lit(scene: &igix_world::WorldScene, context: &str) {
                 scene.geometry.models[variant.mesh_index].model_name
             );
             assert!(
-                variant.lightmap.is_some() || variant.shading.baked_vertex_colours.is_some(),
+                variant.lightmap.is_some() || variant.baked_vertex_colours.is_some(),
                 "{context} task {} variant {} lacks lighting",
                 object.raw_task_index,
                 variant.model_name

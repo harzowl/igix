@@ -22,7 +22,7 @@ fn category(ambient: f32, fog: f32, density: f32) -> LightCategoryState {
         ambient_colour: color(ambient, ambient, ambient),
         fog_colour: color(fog, fog, fog),
         fog_density: density,
-        link_setting: -1,
+        link_setting: 0,
     }
 }
 

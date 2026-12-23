@@ -206,7 +206,7 @@ fn assert_placement_transform_and_bounds(scene: &WorldScene) {
             .geometry
             .placements
             .iter()
-            .all(|placement| { placement.shading.baked_vertex_colours.is_some() })
+            .all(|placement| { placement.baked_vertex_colours.is_some() })
     );
     assert!(
         scene.geometry.placements[0].render_bounds.min.x

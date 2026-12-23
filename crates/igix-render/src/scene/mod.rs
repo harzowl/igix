@@ -12,9 +12,9 @@ use crate::camera::CameraSnapshot;
 
 pub(crate) use build::TerrainBuildResult;
 pub(crate) use data::{
-    CloudLayerPlan, DynamicPlacementPlan, EffectArtImagePlan, LodLevelPlan, LodPlacementPlan,
-    ModelBatchPlan, PresentationVariantPlan, SceneAssets, ScenePlan, SkyPlan, TerrainDrawPlan,
-    TerrainRuntimePlan, scene_colour_rgb,
+    CloudLayerPlan, DynamicPlacementPlan, EffectArtImagePlan, ModelBatchPlan,
+    PresentationVariantPlan, SceneAssets, ScenePlan, SkyPlan, TerrainDrawPlan, TerrainRuntimePlan,
+    scene_colour_rgb,
 };
 pub use data::{HudIconImage, HudSpriteImages};
 pub use stats::RenderStats;
@@ -155,11 +155,7 @@ static RENDER_PROVISIONAL_MARKERS: &[ProvisionalMarker] = &[
     },
     ProvisionalMarker {
         capability: "render.object_lightmaps",
-        note: "LOD-0 placement and attached sub-model .olm pages pack into one shared atlas with remapped secondary UVs and multiply texture by baked light; static multi-level placements reuse the root binding while separate higher-LOD .olm page alignment, attachment runtime behavior and retail accept-test timestamps remain deferred.",
-    },
-    ProvisionalMarker {
-        capability: "render.model_lod",
-        note: "Static placements, generated deformed spline segments and skinned characters spawn per-level batches and select visibility each camera update from loaded explicit thresholds or implicit radius/complexity scales, hiding levels past authored cutoffs; skinned higher LOD meshes receive per-level posed vertices and normals.",
+        note: "LOD-0 placement and attached sub-model .olm pages pack into one shared atlas with remapped secondary UVs and multiply texture by baked light; higher LODs, attachment runtime behavior and retail accept-test timestamps remain deferred.",
     },
     ProvisionalMarker {
         capability: "render.fog",

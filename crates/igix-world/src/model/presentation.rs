@@ -40,7 +40,6 @@ impl ModelTables {
                     model_name,
                     position: group.position,
                     orientation: group.orientation,
-                    lighting_effect: initial.shading.lighting_effect,
                 };
                 let variant = ModelPlacement::from_pending(
                     entry,
@@ -139,7 +138,7 @@ impl ModelTables {
         variant.mesh_index = mesh_index;
         variant.local_radius = mesh.bounding_radius;
         variant.lightmap = None;
-        variant.shading.baked_vertex_colours = None;
+        variant.baked_vertex_colours = None;
         variant.render_bounds = placement.transform.transform_bounds(&mesh.local_bounds());
         variants.push(variant);
 

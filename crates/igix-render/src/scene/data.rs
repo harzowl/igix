@@ -7,8 +7,8 @@ use bevy::math::{Vec3, Vec4};
 use bevy::mesh::Mesh;
 use igix_core::RenderPosition;
 use igix_world::{
-    DetailMeshCategory, EffectSpriteFrameScene, MaterialDrawState, SceneColor, SceneDynamics,
-    SceneTransform, TerrainPassStates, TerrainSource, ViewModelVariant,
+    EffectSpriteFrameScene, MaterialDrawState, SceneColor, SceneDynamics, SceneTransform,
+    TerrainPassStates, TerrainSource, ViewModelVariant,
 };
 
 use crate::material::{CloudUniform, ModelLighting, TerrainFog};
@@ -70,11 +70,8 @@ pub(crate) struct ScenePlan {
     /// Terrain draw descriptors in base, additive and lightmap order.
     pub terrain_draws: Vec<TerrainDrawPlan>,
 
-    /// Dynamic, presentation and LOD placement plans rendered separately.
+    /// Dynamic, presentation and transient effect placement plans.
     pub model_placements: ModelPlacementPlans,
-
-    /// Mission LOD scales and model chains used by runtime selection.
-    pub lod: igix_world::LodScene,
 
     /// Shared lighting uniform values for model materials.
     pub model_lighting: ModelLighting,
@@ -227,36 +224,11 @@ pub(crate) struct DynamicPlacementPlan {
     /// Local-space section meshes making up this placement.
     pub batches: Vec<DynamicBatchPlan>,
 
-    /// Higher-LOD local-space section meshes for skinned character selection.
-    pub lod_levels: Vec<DynamicLodLevelPlan>,
-
-    /// Model stem selecting the loaded LOD entry when `lod_levels` is nonempty.
-    pub lod_model_name: Option<String>,
-
-    /// Mesh family selecting the global LOD scale category.
-    pub lod_category: DetailMeshCategory,
-
     /// Number of display instance copies emitted for this placement.
     pub instance_count: usize,
 
     /// Initial authored placement transform.
     pub initial_transform: SceneTransform,
-}
-
-/// One higher-LOD local-space batch set of a dynamic placement.
-#[derive(Debug, Clone)]
-pub(crate) struct DynamicLodLevelPlan {
-    /// Zero-based LOD level represented by this batch set.
-    pub level_index: usize,
-
-    /// Model-local culling sphere centre.
-    pub local_center: Vec3,
-
-    /// Model-local culling sphere radius.
-    pub local_radius: f32,
-
-    /// Local-space section meshes making up this LOD level.
-    pub batches: Vec<DynamicBatchPlan>,
 }
 
 /// One selectable presentation object with all decoded model variants.
@@ -306,9 +278,6 @@ pub(crate) struct ModelPlacementPlans {
     /// Selectable object model variants rendered as toggleable local entities.
     pub presentation_objects: Vec<PresentationObjectPlan>,
 
-    /// Model LOD selections rendered as switchable local entities.
-    pub lod_placements: Vec<LodPlacementPlan>,
-
     /// Transient gameplay effect models rendered as runtime instances.
     pub effect_models: Vec<EffectModelPlan>,
 }
@@ -323,41 +292,6 @@ pub(crate) struct EffectModelPlan {
     pub batches: Vec<DynamicBatchPlan>,
 }
 
-/// One static placement with authored model LOD levels selected at runtime.
-#[derive(Debug, Clone)]
-pub(crate) struct LodPlacementPlan {
-    /// Raw task index owning the placement.
-    pub raw_task_index: usize,
-
-    /// Registered model stem selecting the LOD entry.
-    pub model_name: String,
-
-    /// Recovered mesh category selecting the global LOD scale fields.
-    pub category: DetailMeshCategory,
-
-    /// Authored placement transform applied to every level.
-    pub initial_transform: SceneTransform,
-
-    /// Object bounding radius in metres passed as the LOD extent.
-    pub object_radius: f32,
-
-    /// Loaded LOD levels starting with LOD 0.
-    pub levels: Vec<LodLevelPlan>,
-}
-
-/// One selectable LOD level of a static placement.
-#[derive(Debug, Clone)]
-pub(crate) struct LodLevelPlan {
-    /// Zero-based LOD level index.
-    pub level_index: usize,
-
-    /// Model-local culling sphere centre.
-    pub local_center: Vec3,
-
-    /// Local-space material batches making up this LOD level.
-    pub batches: Vec<DynamicBatchPlan>,
-}
-
 /// One local-space material batch bound to a dynamic placement entity.
 #[derive(Debug, Clone)]
 pub(crate) struct DynamicBatchPlan {
@@ -369,9 +303,6 @@ pub(crate) struct DynamicBatchPlan {
 
     /// Whether the section samples the packed object lightmap atlas.
     pub lightmapped: bool,
-
-    /// Authored per-object dirlight response for this batch.
-    pub object_lighting: igix_world::PlacementLightingEffect,
 
     /// Legacy draw state controlling blend, culling, depth and alpha test.
     pub state: MaterialDrawState,
@@ -396,9 +327,6 @@ pub(crate) struct ModelBatchPlan {
 
     /// Render-local bounding-sphere radius used for batch culling.
     pub cull_radius: f32,
-
-    /// Authored per-object dirlight response for this batch.
-    pub object_lighting: igix_world::PlacementLightingEffect,
 
     /// Legacy draw state controlling blend, culling, depth, alpha test and fog.
     pub state: MaterialDrawState,
