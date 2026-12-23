@@ -2312,6 +2312,8 @@ impl VehicleRuntime {
             }
         }
 
+        states.extend(self.radars.iter().map(RadarDishInstance::sound_state));
+
         states
     }
 

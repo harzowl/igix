@@ -2,9 +2,9 @@
 
 use igix_mission::MagicObjectParameters;
 
-use crate::geometry::{RawAxis, SceneRotation, SceneTransform};
+use crate::geometry::{RawAxis, SceneTransform};
 
-use super::vehicle_runtime::SIMULATION_HZ;
+use super::vehicle_runtime::{SIMULATION_HZ, WorldSoundState};
 
 /// Live state for one loaded radar dish placement.
 #[derive(Debug, Clone, PartialEq)]
@@ -178,6 +178,11 @@ impl RadarDishMotion {
         (self.current_rate / self.config.rate_degrees_per_second).clamp(0.0, 1.0)
     }
 
+    /// Returns the authored looped sweep sound definition name.
+    pub(super) fn sound_name(&self) -> &str {
+        &self.config.sound_name
+    }
+
     /// Builds one public state snapshot for this dish placement.
     pub(super) fn snapshot(&self, placement_index: usize, raw_task_index: usize) -> RadarDishState {
         RadarDishState {
@@ -248,11 +253,26 @@ impl RadarDishInstance {
         self.motion
             .snapshot(self.placement_index, self.raw_task_index)
     }
+
+    /// Builds one host sound source state from the live sweep rate.
+    pub(super) fn sound_state(&self) -> WorldSoundState {
+        let sound_name = self.motion.sound_name().to_owned();
+
+        WorldSoundState {
+            placement_index: self.placement_index,
+            raw_task_index: self.raw_task_index,
+            active: !sound_name.trim().is_empty(),
+            sound_name,
+            position: self.initial.translation,
+            parameters: vec![self.motion.sound_parameter()],
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::geometry::SceneRotation;
     use igix_core::RenderPosition;
 
     fn config(rate: f32, acceleration: f32) -> RadarDishConfig {
@@ -347,6 +367,35 @@ mod tests {
         let frozen_angle = slow.angle_degrees;
         slow.advance_tick();
         assert_eq!(slow.angle_degrees, frozen_angle);
+    }
+
+    #[test]
+    fn radar_sound_state_uses_authored_name_position_and_sweep_parameter() {
+        let initial = base_transform();
+        let mut dish = RadarDishInstance::new(9, 134, initial, config(90.0, 45.0));
+        let running = dish.sound_state();
+
+        assert_eq!(running.placement_index, 9);
+        assert_eq!(running.raw_task_index, 134);
+        assert!(running.active);
+        assert_eq!(running.sound_name, "radardishsounds");
+        assert_eq!(running.position, initial.translation);
+        assert_eq!(running.parameters, vec![1.0]);
+
+        dish.motion.stop();
+
+        for _ in 0..3 {
+            dish.advance_tick();
+        }
+
+        let slowing = dish.sound_state();
+        assert!((slowing.parameters[0] - (85.5 / 90.0)).abs() < 1.0e-4);
+
+        for _ in 0..100 {
+            dish.advance_tick();
+        }
+
+        assert_eq!(dish.sound_state().parameters, vec![0.0]);
     }
 
     #[test]
