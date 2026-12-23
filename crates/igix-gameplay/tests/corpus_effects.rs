@@ -7,8 +7,8 @@ use igix_gameplay::flow::MissionFlowRuntime;
 use igix_mission::MissionData;
 use igix_test_support::corpus_root;
 
-/// Asserts authored Concrete material and missile physics payload fields.
-fn assert_material_and_missile_payload(definitions: &GameplayDefinitions) {
+/// Asserts authored Concrete material response and camera pass-through fields.
+fn assert_material_payload(definitions: &GameplayDefinitions) {
     let concrete = definitions
         .material_by_name("Concrete")
         .expect("Concrete material");
@@ -27,6 +27,19 @@ fn assert_material_and_missile_payload(definitions: &GameplayDefinitions) {
         "bullethole_concrete.tex"
     );
     assert!((concrete.impact_effect(true, 0).decal_scale - 0.06).abs() < 1e-6);
+    assert!(!concrete.camera_pass_through());
+    assert!(
+        definitions
+            .material_by_name("Glass")
+            .expect("Glass material")
+            .camera_pass_through()
+    );
+    assert!(
+        !definitions
+            .material_by_name("Wood")
+            .expect("Wood material")
+            .camera_pass_through()
+    );
 
     let primary = concrete.impact_effect(false, 0);
 
@@ -37,7 +50,10 @@ fn assert_material_and_missile_payload(definitions: &GameplayDefinitions) {
 
     assert!(!secondary.dust_enabled);
     assert!(!secondary.secondary_explosion_enabled);
+}
 
+/// Asserts missile physics payload fields.
+fn assert_missile_payload(definitions: &GameplayDefinitions) {
     let missile = definitions
         .physics_objects
         .iter()
@@ -60,7 +76,8 @@ fn all_location_missions_load_authored_effect_tasks_and_material_data() {
     let root = DataRoot::open(corpus_root()).expect("open corpus root");
     let definitions = GameplayDefinitions::load(&root).expect("load definitions");
 
-    assert_material_and_missile_payload(&definitions);
+    assert_material_payload(&definitions);
+    assert_missile_payload(&definitions);
 
     let mut smoke = 0_usize;
     let mut rain = 0_usize;

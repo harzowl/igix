@@ -95,3 +95,54 @@ fn segment_blocked_reports_any_static_hit() {
     assert!(world.segment_blocked(WorldVector::vertical(-0.5), WorldVector::vertical(-2.0)));
     assert!(!world.segment_blocked(WorldVector::vertical(1.0), WorldVector::vertical(2.0)));
 }
+
+/// Builds a vertical barrier at one world Z with an explicit material index.
+fn z_barrier(z: f64, material: i16) -> CollisionTriangle {
+    CollisionTriangle {
+        first: WorldVector::new(-3.0, 0.0, z),
+        second: WorldVector::new(3.0, 0.0, z),
+        third: WorldVector::new(3.0, 3.0, z),
+        material,
+    }
+}
+
+#[test]
+fn camera_sweep_skips_loaded_pass_through_materials() {
+    let start = WorldVector::new(0.0, 1.0, 0.0);
+    let end = WorldVector::new(0.0, 1.0, -3.0);
+    let mut world = CollisionWorld::from_triangles(vec![z_barrier(-1.0, 5)]);
+
+    let solid = world.segment_camera_hit(start, end).expect("solid hit");
+
+    assert_eq!(solid.material, 5);
+    assert!((solid.distance - 1.0).abs() < 1e-5);
+    world.set_camera_pass_through_material(5, true);
+    assert!(world.segment_camera_hit(start, end).is_none());
+
+    let mut layered = CollisionWorld::from_triangles(vec![z_barrier(-1.0, 5), z_barrier(-2.0, 9)]);
+
+    layered.set_camera_pass_through_material(5, true);
+
+    let hit = layered
+        .segment_camera_hit(start, end)
+        .expect("solid second wall");
+
+    assert_eq!(hit.material, 9);
+    assert!((hit.distance - 2.0).abs() < 1e-5);
+}
+
+#[test]
+fn camera_orbit_ignores_pass_through_material_occluders() {
+    let eye = WorldVector::vertical(1.0);
+    let direction = WorldVector::horizontal(0.0, 1.0);
+    let solid_world = CollisionWorld::from_triangles(vec![z_barrier(-1.0, 5)]);
+    let mut clear_world = CollisionWorld::from_triangles(vec![z_barrier(-1.0, 5)]);
+
+    clear_world.set_camera_pass_through_material(5, true);
+
+    let solid_distance = eye.orbit_distance(direction, &solid_world, 2.0);
+    let clear_distance = eye.orbit_distance(direction, &clear_world, 2.0);
+
+    assert!((solid_distance - 0.95).abs() < 1e-5);
+    assert!((clear_distance - 2.0).abs() < 1e-5);
+}

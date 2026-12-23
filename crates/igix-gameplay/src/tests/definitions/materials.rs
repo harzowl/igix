@@ -24,6 +24,12 @@ pub(super) fn assert_material_scalar_responses(material: &crate::definitions::Ma
     assert!(material.penetrated_with_roll(1.0, 0.59));
     assert!(!material.penetrated_with_roll(1.0, 0.6));
     assert!(!material.penetrated_by(0.5));
+    assert!(material.camera_pass_through());
+
+    let mut solid = material.clone();
+
+    solid.q_material.primary.real = 0.0;
+    assert!(!solid.camera_pass_through());
     assert_eq!(material.ricochet_angle_degrees(), 2.0);
     assert!(material.ricochet_chance(std::f32::consts::FRAC_PI_2, false) > 0.0);
     assert_eq!(material.ricochet_chance(0.0, true), 0.0);
