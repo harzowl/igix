@@ -453,20 +453,14 @@ fn select_explicit(
     let mut selected = 0;
 
     if distances[0] == 0.0 {
-        selected = (level_count - 1).min(1);
+        selected = level_count.saturating_sub(1).min(1);
     }
 
-    if distances[selected] < metric {
-        while selected < level_count - 1 {
-            selected += 1;
-
-            if metric <= distances[selected] {
-                break;
-            }
-        }
+    while selected + 1 < level_count && selected < distances.len() && distances[selected] < metric {
+        selected += 1;
     }
 
-    Some(selected.min(level_count - 1))
+    Some(selected.min(level_count.saturating_sub(1)))
 }
 
 /// Builds one malformed/settings validation error.
@@ -581,6 +575,38 @@ mod tests {
         );
         assert_eq!(
             clamped.select_level("300_01_1", DetailMeshCategory::Rigid, 36.0, 0.0, 1.0),
+            None
+        );
+    }
+
+    /// Builds one model entry with explicit thresholds and five LOD levels.
+    fn five_level_explicit_scene() -> LodScene {
+        let mut scene = explicit_scene([7.0, 17.0, 30.0, 35.0, 50.0]);
+        let entry = scene.entry_mut("300_01_1");
+
+        entry.levels.push(ModelLodLevel {
+            model_name: "300_01_5".to_owned(),
+            mesh_index: 4,
+            complexity: 100,
+        });
+
+        scene
+    }
+
+    #[test]
+    fn explicit_thresholds_select_highest_five_level_lod() {
+        let scene = five_level_explicit_scene();
+
+        assert_eq!(
+            scene.select_level("300_01_1", DetailMeshCategory::Rigid, 34.0, 0.0, 1.0),
+            Some(3)
+        );
+        assert_eq!(
+            scene.select_level("300_01_1", DetailMeshCategory::Rigid, 36.0, 0.0, 1.0),
+            Some(4)
+        );
+        assert_eq!(
+            scene.select_level("300_01_1", DetailMeshCategory::Rigid, 51.0, 0.0, 1.0),
             None
         );
     }
