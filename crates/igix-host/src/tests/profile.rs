@@ -186,7 +186,7 @@ fn action_remap_calls() -> Vec<Call> {
             vec![
                 Arg::Symbol("NextWeapon"),
                 Arg::Symbol("INPUTPORT_DEVICE_MOUSE"),
-                Arg::Symbol("MOUSE_BUTTON_2"),
+                Arg::Symbol("MOUSE_BUTTON_3"),
             ],
         ),
         keyboard_remap("WeaponCategory1", "KEY_Q"),

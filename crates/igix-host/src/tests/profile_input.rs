@@ -7,7 +7,7 @@ use igix_gameplay::definitions::ProfileInputRemap;
 use igix_gameplay::player::PlayerInput;
 use igix_settings::{ExplicitSettings, Settings};
 
-use crate::input_map::PlayerInputBindings;
+use crate::input_map::{MouseWheelInput, PlayerInputBindings};
 use crate::tests::profile::{assert_profile_settings_seeded, loaded_profile, resolved_settings};
 
 /// Builds a direct profile with authored remaps for parser tests.
@@ -59,7 +59,7 @@ fn gameplay_snapshot(
     keys: &ButtonInput<KeyCode>,
     mouse: &ButtonInput<MouseButton>,
 ) -> PlayerInput {
-    bindings.player_input(keys, Some(mouse), true)
+    bindings.player_input(keys, Some(mouse), MouseWheelInput::default(), true)
 }
 
 /// Asserts the shared movement, reload and fire actions matched.
@@ -89,15 +89,25 @@ fn assert_default_input_overrides_profile(active: &ActivePlayerProfile) {
     assert_eq!(bindings.camera_axes(&keys).up, 1.0);
 
     let profile_keys = pressed_keys(vec![KeyCode::ArrowUp, KeyCode::Numpad0]);
-    let profile_snapshot = bindings.player_input(&profile_keys, Some(&mouse), true);
+    let profile_snapshot = bindings.player_input(
+        &profile_keys,
+        Some(&mouse),
+        MouseWheelInput::default(),
+        true,
+    );
 
     assert!(!profile_snapshot.forward);
     assert!(!profile_snapshot.jump);
     assert_eq!(bindings.camera_axes(&profile_keys).forward, 0.0);
     assert_eq!(bindings.camera_axes(&profile_keys).up, 0.0);
 
-    let profile_mouse = pressed_mouse(vec![MouseButton::Right]);
-    let mouse_snapshot = bindings.player_input(&profile_keys, Some(&profile_mouse), true);
+    let profile_mouse = pressed_mouse(vec![MouseButton::Middle]);
+    let mouse_snapshot = bindings.player_input(
+        &profile_keys,
+        Some(&profile_mouse),
+        MouseWheelInput::default(),
+        true,
+    );
 
     assert!(!mouse_snapshot.weapon.next_weapon);
 }
@@ -123,7 +133,7 @@ fn assert_profile_inheritance(active: &ActivePlayerProfile) {
         KeyCode::Digit1,
         KeyCode::KeyE,
     ]);
-    let mouse = pressed_mouse(vec![MouseButton::Left, MouseButton::Right]);
+    let mouse = pressed_mouse(vec![MouseButton::Left, MouseButton::Middle]);
     let snapshot = gameplay_snapshot(&bindings, &keys, &mouse);
 
     assert_movement_fire(snapshot);
@@ -133,7 +143,11 @@ fn assert_profile_inheritance(active: &ActivePlayerProfile) {
 
     let default_keys = pressed_keys(vec![KeyCode::KeyW, KeyCode::Digit1]);
 
-    assert!(!bindings.player_input(&default_keys, None, true).forward);
+    assert!(
+        !bindings
+            .player_input(&default_keys, None, MouseWheelInput::default(), true)
+            .forward
+    );
 }
 
 #[test]
@@ -150,6 +164,40 @@ fn profile_sentinel_inherits_loaded_remaps_per_action() {
     let active = loaded_profile();
 
     assert_profile_inheritance(&active);
+}
+
+#[test]
+fn default_weapon_optics_peek_and_alternate_fire_bind() {
+    let settings = Settings::default();
+    let bindings = configured_bindings(&settings, None);
+    let keys = pressed_keys(vec![KeyCode::AltLeft]);
+    let mouse = pressed_mouse(vec![MouseButton::Right]);
+    let wheel_up = bindings.player_input(
+        &keys,
+        Some(&mouse),
+        MouseWheelInput::from_notches(1.0),
+        true,
+    );
+
+    assert!(wheel_up.weapon.alternate_fire);
+    assert!(wheel_up.peek);
+    assert!(wheel_up.weapon.zoom_in);
+    assert!(!wheel_up.weapon.zoom_out);
+
+    let wheel_down = bindings.player_input(
+        &keys,
+        Some(&pressed_mouse(vec![])),
+        MouseWheelInput::from_notches(-1.0),
+        true,
+    );
+
+    assert!(wheel_down.weapon.zoom_out);
+    assert!(!wheel_down.weapon.zoom_in);
+
+    let binocular_keys = pressed_keys(vec![KeyCode::KeyB]);
+    let binoculars = gameplay_snapshot(&bindings, &binocular_keys, &pressed_mouse(vec![]));
+
+    assert!(binoculars.weapon.binoculars);
 }
 
 #[test]
@@ -207,7 +255,7 @@ fn configured_binding_lists_replace_or_unbind_actions() {
     assert_eq!(snapshot.weapon.weapon_category, Some(0));
 
     let alternate_keys = pressed_keys(vec![KeyCode::KeyW, KeyCode::ControlLeft, KeyCode::Digit5]);
-    let alternate = bindings.player_input(&alternate_keys, None, true);
+    let alternate = bindings.player_input(&alternate_keys, None, MouseWheelInput::default(), true);
 
     assert!(alternate.forward);
     assert!(alternate.crouch);
