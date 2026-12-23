@@ -826,10 +826,10 @@ fn retail_magic_door_attachments_reach_vehicle_runtime() {
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn retail_rudder_attachments_follow_loaded_channels_and_plane_controls() {
     let (scene, _session, mut runtime) = runtime_level("location0/level3");
-    let aileron_index = rudder_placement(&scene, "702_06_1");
-    let gamma_index = rudder_placement(&scene, "702_08_1");
-    let left_index = rudder_placement(&scene, "702_14_1");
-    let right_index = rudder_placement(&scene, "702_13_1");
+    let aileron_index = plane_attachment_placement(&scene, "702_06_1");
+    let gamma_index = plane_attachment_placement(&scene, "702_08_1");
+    let left_index = plane_attachment_placement(&scene, "702_14_1");
+    let right_index = plane_attachment_placement(&scene, "702_13_1");
     let initial = runtime.rudder_states();
 
     assert!(initial.iter().all(|state| state.deflection_radians == 0.0));
@@ -861,13 +861,13 @@ fn retail_rudder_attachments_follow_loaded_channels_and_plane_controls() {
     );
 }
 
-fn rudder_placement(scene: &WorldScene, model: &str) -> usize {
+fn plane_attachment_placement(scene: &WorldScene, model: &str) -> usize {
     scene
         .geometry
         .placements
         .iter()
         .position(|placement| placement.raw_task_index == 1442 && placement.model_name == model)
-        .expect("plane rudder placement")
+        .expect("plane attachment placement")
 }
 
 fn step_plane_rudder_controls(runtime: &mut VehicleRuntime) {
@@ -900,4 +900,101 @@ fn rudder_state(
         .find(|state| state.placement_index == placement_index)
         .expect("rudder state")
         .clone()
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn retail_gear_attachments_follow_loaded_angles_modes_and_gear_toggle() {
+    let (scene, _session, mut runtime) = runtime_level("location0/level3");
+    let retract = plane_attachment_placement(&scene, "702_10_1");
+    let left = plane_attachment_placement(&scene, "702_12_1");
+    let right = plane_attachment_placement(&scene, "702_15_1");
+    let initial = runtime.gear_states();
+
+    assert_gear_spec(&initial, retract, 110.0, 1);
+    assert_gear_spec(&initial, left, 90.0, 0);
+    assert_gear_spec(&initial, right, -90.0, 0);
+    assert_eq!(gear_state(&initial, retract).current_radians, 0.0);
+
+    step_plane_part_controls(&mut runtime, false, 12, 0.5);
+
+    let deployed = runtime.gear_states();
+
+    assert!(gear_state(&deployed, retract).steering_radians.abs() > 0.2);
+    assert_eq!(gear_state(&deployed, left).steering_radians, 0.0);
+
+    step_plane_part_controls(&mut runtime, true, 30, 0.5);
+
+    let extended = runtime.gear_states();
+    let retract = gear_state(&extended, retract);
+    let left = gear_state(&extended, left);
+    let right = gear_state(&extended, right);
+
+    assert!(retract.current_radians > 0.5);
+    assert!(left.current_radians > 0.5);
+    assert!(right.current_radians < -0.5);
+    assert_eq!(left.gear_phase, 0xff);
+    assert_eq!(retract.steering_radians, 0.0);
+
+    let updates = runtime.sample_updates();
+    let closed = scene.geometry.placements[left.placement_index]
+        .transform
+        .rotation;
+
+    assert_ne!(
+        update_for(&updates, left.placement_index)
+            .transform
+            .rotation,
+        closed
+    );
+}
+
+fn assert_gear_spec(
+    states: &[igix_world::VehicleGearState],
+    placement_index: usize,
+    angle_degrees: f32,
+    mode: i32,
+) {
+    let state = gear_state(states, placement_index);
+
+    assert_eq!(state.angle_degrees, angle_degrees);
+    assert_eq!(state.mode, mode);
+}
+
+fn gear_state(
+    states: &[igix_world::VehicleGearState],
+    placement_index: usize,
+) -> igix_world::VehicleGearState {
+    states
+        .iter()
+        .find(|state| state.placement_index == placement_index)
+        .expect("gear state")
+        .clone()
+}
+
+fn step_plane_part_controls(
+    runtime: &mut VehicleRuntime,
+    toggle_gear: bool,
+    ticks: usize,
+    third: f32,
+) {
+    for tick in 1..=ticks {
+        let mut parameters = vec![-1.0; 32];
+
+        parameters[0] = 0.0;
+        parameters[1] = 0.0;
+        parameters[2] = third;
+        parameters[3] = 1.0;
+        parameters[6] = if toggle_gear && tick == 1 { 1.0 } else { -1.0 };
+
+        let control = VehicleControlInput {
+            raw_task_index: 1442,
+            running: true,
+            dispatch_count: tick as u64,
+            parameters,
+            dispatches: Vec::new(),
+        };
+
+        runtime.step_tick(&[control], &CollisionWorld::default());
+    }
 }
