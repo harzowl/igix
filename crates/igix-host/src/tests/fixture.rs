@@ -80,6 +80,7 @@ pub(crate) fn world() -> WorldScene {
             sky: sky(),
             lighting: lighting(),
             mipmap: igix_world::MipmapScene::default(),
+            lod: igix_world::LodScene::default(),
             stats,
             dynamics: igix_world::SceneDynamics::default(),
             effect_art: igix_world::EffectArtScene::default(),

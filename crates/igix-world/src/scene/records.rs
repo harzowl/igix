@@ -196,6 +196,9 @@ pub struct WorldPresentation {
     /// Mission mipmap sampling control and preserved authored metadata.
     pub mipmap: crate::MipmapScene,
 
+    /// Mission LOD scales, explicit model distances and resolved LOD chains.
+    pub lod: crate::LodScene,
+
     /// Structural counts for diagnostics, tests and the debug HUD.
     pub stats: WorldStats,
 

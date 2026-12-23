@@ -10,6 +10,7 @@ use igix_mission::{CharacterRig, MagicObjectDefinition, MagicObjectParameters, M
 use super::skin::{AnimationSet, ModelSkin, load_animation_set};
 use super::{ModelMesh, ModelPlacement, MtpCatalog, mesh, placement};
 use crate::error::{WorldError, WorldErrorKind};
+use crate::lod::{LodScene, MAX_MODEL_LOD_LEVELS, ModelLodLevel};
 
 /// Maximum authored SplineObj collision-LOD model index.
 const MAX_SPLINE_COLLISION_LOD: i32 = 4;
@@ -74,6 +75,9 @@ pub(crate) struct ModelLoad {
 
     /// Typed magic-object behavior keyed by imported attachment placement.
     pub attachment_behaviors: HashMap<AttachmentPlacementKey, MagicObjectParameters>,
+
+    /// Validated mission LOD settings with resolved model LOD chains.
+    pub lod: LodScene,
 }
 
 /// Collector state passed through model resolution.
@@ -115,6 +119,7 @@ impl ModelTables {
                 presentation_objects: Vec::new(),
                 character_stand_clips: HashMap::new(),
                 attachment_behaviors: HashMap::new(),
+                lod: LodScene::default(),
             },
             model_indices: HashMap::new(),
             texture_indices: HashMap::new(),
@@ -270,6 +275,8 @@ impl ModelLoad {
             .placements
             .sort_by_key(|placement| placement.raw_task_index);
 
+        tables.load.lod = build_lod_scene(mission, &mut tables, catalog, store)?;
+
         let mut sets: Vec<Arc<AnimationSet>> = tables.animation_sets.into_values().collect();
 
         sets.sort_by_key(|set| set.skeleton_id);
@@ -277,6 +284,110 @@ impl ModelLoad {
 
         Ok(tables.load)
     }
+}
+
+/// Builds validated mission LOD settings and resolves used model chains.
+fn build_lod_scene(
+    mission: &MissionData,
+    tables: &mut ModelTables,
+    catalog: &MtpCatalog,
+    store: &ResourceStore,
+) -> Result<LodScene, WorldError> {
+    let mut lod = LodScene::build(mission)?;
+
+    populate_lod_levels(tables, &mut lod, catalog, store)?;
+
+    Ok(lod)
+}
+
+/// Resolves trailing-character LOD chains for every placed model stem.
+fn populate_lod_levels(
+    tables: &mut ModelTables,
+    lod: &mut LodScene,
+    catalog: &MtpCatalog,
+    store: &ResourceStore,
+) -> Result<(), WorldError> {
+    let mut seen = std::collections::BTreeSet::new();
+    let mut model_names = Vec::new();
+
+    for placement in &tables.load.placements {
+        if seen.insert(placement.model_name.to_ascii_uppercase()) {
+            model_names.push(placement.model_name.clone());
+        }
+    }
+
+    for model_name in model_names {
+        let Some(&base_index) = tables.model_indices.get(&model_name.to_ascii_uppercase()) else {
+            continue;
+        };
+
+        let levels = resolve_model_levels(tables, catalog, store, &model_name, base_index)?;
+
+        lod.entry_mut(&model_name).levels = levels;
+    }
+
+    Ok(())
+}
+
+/// Resolves the base mesh and up to four incremented LOD model variants.
+fn resolve_model_levels(
+    tables: &mut ModelTables,
+    catalog: &MtpCatalog,
+    store: &ResourceStore,
+    model_name: &str,
+    base_index: usize,
+) -> Result<Vec<ModelLodLevel>, WorldError> {
+    let mut levels = vec![lod_level(
+        &tables.load.models[base_index],
+        model_name,
+        base_index,
+    )];
+    let mut current = model_name.to_owned();
+
+    while levels.len() < MAX_MODEL_LOD_LEVELS {
+        let Some(next) = next_model_lod_variant(&current) else {
+            break;
+        };
+        let Some(index) = super::resolve_optional_model(tables, &next, catalog, store)? else {
+            break;
+        };
+
+        levels.push(lod_level(&tables.load.models[index], &next, index));
+        current = next;
+    }
+
+    Ok(levels)
+}
+
+/// Builds one LOD level descriptor from its loaded model mesh.
+fn lod_level(mesh: &ModelMesh, model_name: &str, mesh_index: usize) -> ModelLodLevel {
+    let triangles: usize = mesh
+        .sections
+        .iter()
+        .map(|section| section.indices.len() / 3)
+        .sum();
+
+    ModelLodLevel {
+        model_name: model_name.to_owned(),
+        mesh_index,
+        complexity: u32::try_from(triangles).unwrap_or(u32::MAX),
+    }
+}
+
+/// Increments the final alphanumeric stem character for the next LOD variant.
+fn next_model_lod_variant(model_name: &str) -> Option<String> {
+    let mut chars: Vec<char> = model_name.chars().collect();
+    let last = chars.pop()?;
+
+    if !last.is_ascii_alphanumeric() {
+        return None;
+    }
+
+    let next = char::from_u32(u32::from(last).checked_add(1)?)?;
+
+    chars.push(next);
+
+    Some(chars.into_iter().collect())
 }
 
 /// Loads character animation sets referenced by mission soldier rigs.
