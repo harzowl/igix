@@ -85,11 +85,11 @@ pub struct TurretMotion {
     /// Model stem shown for the gun itself when supplied.
     pub weapon_model: String,
 
-    /// Maximum upward pitch in degrees.
-    pub max_up_degrees: f32,
+    /// Signed upper pitch bound in degrees when authored by the task.
+    pub max_up_degrees: Option<f32>,
 
-    /// Maximum downward pitch in degrees.
-    pub max_down_degrees: f32,
+    /// Signed lower pitch bound in degrees when authored by the task.
+    pub max_down_degrees: Option<f32>,
 
     /// Maximum sideways scan angle in degrees.
     pub max_sideways_degrees: f32,

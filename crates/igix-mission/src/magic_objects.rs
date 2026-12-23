@@ -91,28 +91,28 @@ pub enum MagicObjectParameters {
         /// Yaw sweep limit in degrees.
         yaw_limit_degrees: f32,
 
-        /// Upper aim limit in degrees.
+        /// Signed upper pitch bound in degrees.
         max_up_degrees: f32,
 
-        /// Lower aim limit in degrees.
+        /// Signed lower pitch bound in degrees.
         max_down_degrees: f32,
 
         /// Authored range scalar.
         range: i32,
 
-        /// Authored rotation speed scalar.
-        rotation_speed: f32,
+        /// Authored pitch/elevation speed in degrees per second.
+        pitch_speed_degrees_per_second: f32,
 
-        /// Authored elevation speed scalar.
-        elevation_speed: f32,
+        /// Authored yaw/rotation speed in degrees per second.
+        yaw_speed_degrees_per_second: f32,
 
         /// Authored turret sound definition name.
         sound_name: String,
 
-        /// Authored return speed scalar.
+        /// Authored per-fire yaw increment scalar.
         return_speed: f32,
 
-        /// Authored return scale scalar.
+        /// Authored firing distance scalar.
         return_scale: f32,
     },
 
@@ -453,14 +453,42 @@ fn decode_ai_stationary_gun(
 ) -> Result<MagicObjectParameters, MissionError> {
     require_count(parameters, 10, "TASKTYPE_AISTATIONARYGUN", call)?;
 
+    let child_model = param_text(&parameters[0], call, "child model")?;
+    let yaw_limit_degrees = param_number(&parameters[1], call, "yaw limit")?;
+    let max_up_degrees = param_number(&parameters[2], call, "max up angle")?;
+    let max_down_degrees = param_number(&parameters[3], call, "max down angle")?;
+
+    if yaw_limit_degrees < 0.0 || max_down_degrees > max_up_degrees {
+        return Err(MissionError::at(
+            MissionErrorKind::InvalidValue,
+            &call.script,
+            call.pc,
+            "DefineMagicObj TASKTYPE_AISTATIONARYGUN: invalid yaw or pitch bounds".to_owned(),
+        ));
+    }
+
+    let range = param_int(&parameters[4], call, "range")?;
+    let pitch_speed_degrees_per_second =
+        param_number(&parameters[5], call, "pitch speed")?;
+    let yaw_speed_degrees_per_second = param_number(&parameters[6], call, "yaw speed")?;
+
+    if pitch_speed_degrees_per_second < 0.0 || yaw_speed_degrees_per_second < 0.0 {
+        return Err(MissionError::at(
+            MissionErrorKind::InvalidValue,
+            &call.script,
+            call.pc,
+            "DefineMagicObj TASKTYPE_AISTATIONARYGUN: negative turret speed".to_owned(),
+        ));
+    }
+
     Ok(MagicObjectParameters::AiStationaryGun {
-        child_model: param_text(&parameters[0], call, "child model")?,
-        yaw_limit_degrees: param_number(&parameters[1], call, "yaw limit")?,
-        max_up_degrees: param_number(&parameters[2], call, "max up angle")?,
-        max_down_degrees: param_number(&parameters[3], call, "max down angle")?,
-        range: param_int(&parameters[4], call, "range")?,
-        rotation_speed: param_number(&parameters[5], call, "rotation speed")?,
-        elevation_speed: param_number(&parameters[6], call, "elevation speed")?,
+        child_model,
+        yaw_limit_degrees,
+        max_up_degrees,
+        max_down_degrees,
+        range,
+        pitch_speed_degrees_per_second,
+        yaw_speed_degrees_per_second,
         sound_name: param_text(&parameters[7], call, "sound name")?,
         return_speed: param_number(&parameters[8], call, "return speed")?,
         return_scale: param_number(&parameters[9], call, "return scale")?,
@@ -1113,6 +1141,56 @@ mod tests {
         );
         assert_error_kind(
             parse("TASKTYPE_HATCH", vec![text("bad angle")]),
+            MissionErrorKind::InvalidValue,
+        );
+    }
+
+    #[test]
+    fn magic_object_ai_gun_decodes_signed_limits_and_speeds() {
+        let params = vec![
+            text("456_13_1"),
+            Value::int(361),
+            Value::int(-10),
+            Value::int(-90),
+            Value::int(10000),
+            Value::int(60),
+            Value::int(20),
+            text("tank_turret"),
+            Value::int(45),
+            Value::Float { value: 0.2 },
+        ];
+        let gun = parse("TASKTYPE_AISTATIONARYGUN", params.clone()).expect("AI gun");
+
+        assert_eq!(
+            gun.behavior,
+            MagicObjectParameters::AiStationaryGun {
+                child_model: "456_13_1".to_owned(),
+                yaw_limit_degrees: 361.0,
+                max_up_degrees: -10.0,
+                max_down_degrees: -90.0,
+                range: 10000,
+                pitch_speed_degrees_per_second: 60.0,
+                yaw_speed_degrees_per_second: 20.0,
+                sound_name: "tank_turret".to_owned(),
+                return_speed: 45.0,
+                return_scale: 0.2,
+            }
+        );
+
+        let mut inverted = params.clone();
+
+        inverted[2] = Value::int(-80);
+        inverted[3] = Value::int(-10);
+        assert_error_kind(
+            parse("TASKTYPE_AISTATIONARYGUN", inverted),
+            MissionErrorKind::InvalidValue,
+        );
+
+        let mut negative_speed = params;
+
+        negative_speed[5] = Value::int(-1);
+        assert_error_kind(
+            parse("TASKTYPE_AISTATIONARYGUN", negative_speed),
             MissionErrorKind::InvalidValue,
         );
     }

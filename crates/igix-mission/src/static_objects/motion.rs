@@ -391,9 +391,9 @@ fn convert_stationary_gun(_task_type: TaskType, task: StationaryGunTask) -> Stat
             motion: TurretMotion {
                 weapon_model: task.weapon_model,
 
-                max_up_degrees: task.max_up_degrees,
+                max_up_degrees: Some(task.max_up_degrees),
 
-                max_down_degrees: task.max_down_degrees,
+                max_down_degrees: Some(task.max_down_degrees),
 
                 max_sideways_degrees: task.max_sideways_degrees,
 

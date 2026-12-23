@@ -66,9 +66,9 @@ impl StaticModelRecord {
                 motion: TurretMotion {
                     weapon_model: String::new(),
 
-                    max_up_degrees: 45.0,
+                    max_up_degrees: None,
 
-                    max_down_degrees: 30.0,
+                    max_down_degrees: None,
 
                     max_sideways_degrees: task.viewcone_gamma.abs().min(180.0),
 
