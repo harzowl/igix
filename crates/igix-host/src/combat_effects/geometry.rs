@@ -86,7 +86,10 @@ pub(crate) fn min_screen_billboard_size(
     }
 
     let depth = (-camera_view_distance(&camera.transform, world_vec(position))).max(1.0e-4);
-    let minimum_side = 2.0 * min_half_pixels * depth * tan_half_fov_y / viewport_height;
+
+    // The projected billboard spans `size`; a half-extent of `min_half_pixels`
+    // requires a full side of `4 * half_pixels * depth * tan(fov/2) / height`.
+    let minimum_side = 4.0 * min_half_pixels * depth * tan_half_fov_y / viewport_height;
 
     size.max(minimum_side)
 }

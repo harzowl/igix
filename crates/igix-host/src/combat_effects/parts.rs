@@ -114,8 +114,11 @@ fn build_sprite_card_parts(
     else {
         return None;
     };
+
+    // Recovered particle size is the projected card half-extent.
+    let billboard_side = size.current * ENGINE_BILLBOARD_DIAMETER_SCALE;
     let billboard_size =
-        min_screen_billboard_size(size.current, min_screen_half_pixels, position, camera);
+        min_screen_billboard_size(billboard_side, min_screen_half_pixels, position, camera);
 
     let Some(art) = art else {
         tracing::warn!("sprite effect skipped: missing effect art handles");
@@ -287,5 +290,31 @@ mod tests {
         assert!(
             EffectParts::build(sample_explosion(0), Some(&fireball_art()), &camera, None).is_none()
         );
+    }
+
+    #[test]
+    fn sprite_particle_expands_half_extent_to_full_billboard_side() {
+        let camera = sample_camera();
+        let sprite = EffectDescriptor::Sprite {
+            position: WorldVector::ZERO,
+            sprite: igix_gameplay::systems::EffectSprite::Fireball,
+            frame: 0,
+            size: igix_gameplay::systems::SpriteSizeState {
+                current: 0.7,
+                base: 0.7,
+                delta: 0.0,
+            },
+            age_ticks: 0,
+            life_ticks: 30,
+            rotation: 0.0,
+            alpha: 1.0,
+            colour: igix_gameplay::ColorRgb::WHITE,
+            fade_mode: igix_gameplay::systems::SmokeFadeMode::Alpha,
+            min_screen_half_pixels: Some(0.5),
+        };
+        let parts = EffectParts::build(sprite, Some(&fireball_art()), &camera, None)
+            .expect("sprite parts with fireball art");
+
+        assert!(approx(parts.transform.scale.x, 1.4));
     }
 }

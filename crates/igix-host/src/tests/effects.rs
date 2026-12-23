@@ -168,7 +168,7 @@ fn minimum_screen_size_expands_billboard_using_camera_depth_and_viewport() {
     };
     let position = WorldVector::new(0.0, 0.0, -10.0);
     let size = min_screen_billboard_size(0.0, Some(0.5), position, &camera);
-    let expected = 2.0 * 0.5 * 10.0 * 0.75 / 480.0;
+    let expected = 4.0 * 0.5 * 10.0 * 0.75 / 480.0;
 
     assert!(approx(size, expected));
 
