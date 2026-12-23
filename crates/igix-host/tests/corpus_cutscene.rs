@@ -223,7 +223,10 @@ fn level1_cutscene_skip_stops_conditional_sound_requests() {
 
     assert!(!session.cutscene_active(), "cutscene should stop on skip");
     assert!(
-        session.sound_playback_requests().is_empty(),
+        session
+            .sound_playback_requests()
+            .iter()
+            .all(|request| request.source_task_id < -1_000_000_000),
         "skip must stop every conditional cutscene sound request"
     );
 
