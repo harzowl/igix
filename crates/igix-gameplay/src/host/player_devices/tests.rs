@@ -7,6 +7,7 @@ use crate::systems::EffectDescriptor;
 use crate::definitions::WeaponDefinition;
 
 use super::super::player_fire::PlayerFireKind;
+use super::super::player_m203::M203Profile;
 use super::{mine_profile, missile_profile};
 use crate::tests::fixtures::corpus_session;
 
@@ -97,6 +98,69 @@ fn retail_mine_profile_fails_closed_without_required_extra() {
 
     assert_eq!(error.kind(), crate::GameplayErrorKind::InvalidValue);
     assert!(error.reason().contains(name), "{}", error.reason());
+}
+
+/// Loads one clone of the retail level9 M16A2 weapon definition.
+fn level9_m16a2_weapon() -> crate::definitions::WeaponDefinition {
+    corpus_session("location0/level9")
+        .definitions()
+        .weapons
+        .iter()
+        .find(|weapon| weapon.identity.script_constant == "WEAPON_ID_M16A2")
+        .cloned()
+        .expect("M16A2 definition")
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn retail_m203_profile_follows_loaded_m16a2_extras() {
+    let weapon = level9_m16a2_weapon();
+    let profile = M203Profile::resolve(&weapon)
+        .expect("m203 profile query")
+        .expect("m203 profile");
+
+    assert!((profile.muzzle_speed - 75.0).abs() < 1.0e-9);
+    assert_eq!(profile.blast.radius, 5.0);
+    assert_eq!(profile.blast.falloff, 0.0);
+    assert_eq!(profile.blast.damage_factor, 1.0);
+    assert_eq!(profile.blast.fragments, 3);
+    assert_eq!(profile.blast.fireballs, 1);
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn retail_m203_profile_fails_closed_without_required_extras() {
+    let mut missing_model = level9_m16a2_weapon();
+    missing_model.presentation.extras.retain(|extra| {
+        !matches!(
+            extra,
+            crate::definitions::WeaponExtra::Text { name, .. } if name == "M203 - Model"
+        )
+    });
+
+    let error = M203Profile::resolve(&missing_model).expect_err("missing M203 model");
+    assert!(
+        error.reason().contains("M203 - Model"),
+        "{}",
+        error.reason()
+    );
+
+    let mut missing_muzzle = level9_m16a2_weapon();
+    missing_muzzle.presentation.extras.retain(|extra| {
+        !matches!(
+            extra,
+            crate::definitions::WeaponExtra::Real { name, .. }
+                if name == "M203 - Muzzle velocity (km/h)"
+        )
+    });
+
+    let error = M203Profile::resolve(&missing_muzzle).expect_err("missing M203 muzzle");
+    assert_eq!(error.kind(), crate::GameplayErrorKind::InvalidValue);
+    assert!(
+        error.reason().contains("M203 - Muzzle velocity (km/h)"),
+        "{}",
+        error.reason()
+    );
 }
 
 #[test]

@@ -3,7 +3,7 @@
 use tempfile::TempDir;
 
 use crate::GameplaySession;
-use crate::player::{CollisionWorld, PlayerInput, WorldVector};
+use crate::player::{CollisionBox, CollisionWorld, PlayerInput, WorldVector};
 use crate::systems::{AiAgentState, EffectDescriptor};
 use crate::tests::fixtures::{
     FixtureArg, ScriptCall, ammo_args, build_script, float, graph_args, int, nested,
@@ -489,8 +489,8 @@ fn gunshot_detection_fails_closed_on_unknown_symbol() {
     assert_eq!(error.kind(), crate::GameplayErrorKind::InvalidValue);
 }
 
-/// Builds a weapon config script with supplied task type and real tag extras.
-fn optic_weapon_config(task_type: &str, extras: &[(&str, f32)]) -> Vec<u8> {
+/// Builds one weapon config script with supplied weapon task type and TagItem calls.
+fn weapon_config_with_tags(task_type: &str, tag_calls: Vec<ScriptCall>) -> Vec<u8> {
     let options = TestWeapon::default();
     let mut args = vec![int(10), text("WeaponConfig"), text("glock.config")];
 
@@ -501,6 +501,15 @@ fn optic_weapon_config(task_type: &str, extras: &[(&str, f32)]) -> Vec<u8> {
         symbol("TRUE"),
     ]);
 
+    if !tag_calls.is_empty() {
+        args.push(nested(tag_calls));
+    }
+
+    build_script(&[flat_call("Task_New", args)])
+}
+
+/// Builds a weapon config script with supplied task type and real tag extras.
+fn optic_weapon_config(task_type: &str, extras: &[(&str, f32)]) -> Vec<u8> {
     let tag_calls: Vec<ScriptCall> = extras
         .iter()
         .enumerate()
@@ -518,15 +527,15 @@ fn optic_weapon_config(task_type: &str, extras: &[(&str, f32)]) -> Vec<u8> {
         })
         .collect();
 
-    if !tag_calls.is_empty() {
-        args.push(nested(tag_calls));
-    }
-
-    build_script(&[flat_call("Task_New", args)])
+    weapon_config_with_tags(task_type, tag_calls)
 }
 
-/// Loads one synthetic session with a configurable optic weapon.
-fn optic_session(task_type: &str, extras: &[(&str, f32)]) -> (TempDir, GameplaySession) {
+/// Loads one synthetic weapon session with custom config, objects and extra files.
+fn weapon_session(
+    config: Vec<u8>,
+    objects: Vec<u8>,
+    extra_files: Vec<(&'static str, Vec<u8>)>,
+) -> (TempDir, GameplaySession) {
     let mut files = root_files();
 
     replace_file(
@@ -534,22 +543,24 @@ fn optic_session(task_type: &str, extras: &[(&str, f32)]) -> (TempDir, GameplayS
         "weapons/glock/weapon.qvm",
         test_weapon_seed(&TestWeapon::default()),
     );
-    replace_file(
-        &mut files,
-        "weapons/weaponconfig.qvm",
-        optic_weapon_config(task_type, extras),
-    );
+    replace_file(&mut files, "weapons/weaponconfig.qvm", config);
     replace_file(&mut files, "ammo/919/ammo.qvm", test_ammo_script(false));
-    replace_file(
-        &mut files,
-        "missions/location0/level1/objects.qvm",
-        test_objects_script(false),
-    );
+    replace_file(&mut files, "missions/location0/level1/objects.qvm", objects);
+    files.extend(extra_files);
 
     let (temp, root) = write_root(&files);
     let session = session_from_fixture_root(&root);
 
     (temp, session)
+}
+
+/// Loads one synthetic session with a configurable optic weapon.
+fn optic_session(task_type: &str, extras: &[(&str, f32)]) -> (TempDir, GameplaySession) {
+    weapon_session(
+        optic_weapon_config(task_type, extras),
+        test_objects_script(false),
+        Vec::new(),
+    )
 }
 
 /// Loads one synthetic session with a zoom weapon and optional FOV extra.
@@ -726,4 +737,267 @@ fn binocular_fov_extras_reject_inverted_bounds() {
     let reason = binocular_toggle_error(&extras);
 
     assert!(reason.contains("ordered"));
+}
+
+/// Configurable loaded M203 TagItem extras for synthetic sessions.
+struct M203Extras<'a> {
+    /// Loaded `M203 - Muzzle velocity (km/h)` value.
+    muzzle: Option<f32>,
+
+    /// Loaded `M203 - Explosion radius (meters)` value.
+    blast_radius: Option<f32>,
+
+    /// Loaded `M203 - Activate radius (meters)` value.
+    activate_radius: Option<f32>,
+
+    /// Loaded `M203 - Model` text value.
+    model: Option<&'a str>,
+}
+
+impl Default for M203Extras<'static> {
+    fn default() -> Self {
+        Self {
+            muzzle: Some(360.0),
+            blast_radius: Some(3.0),
+            activate_radius: Some(0.5),
+            model: Some("108_05_1"),
+        }
+    }
+}
+
+/// Appends one optional real TagItem callback to a weapon config argument list.
+fn push_real_tag(tag: &mut Vec<ScriptCall>, index: usize, name: &str, value: Option<f32>) {
+    if let Some(value) = value {
+        tag.push(flat_call(
+            "Task_New",
+            vec![
+                int(20 + index as i32),
+                text("TagItemReal32"),
+                text("tag"),
+                text(name),
+                float(value),
+            ],
+        ));
+    }
+}
+
+/// Builds one real or text TagItem callback list from M203 extra values.
+fn m203_tag_calls(extras: &M203Extras<'_>) -> Vec<ScriptCall> {
+    let mut calls = Vec::new();
+
+    push_real_tag(
+        &mut calls,
+        0,
+        "M203 - Muzzle velocity (km/h)",
+        extras.muzzle,
+    );
+    push_real_tag(
+        &mut calls,
+        1,
+        "M203 - Explosion radius (meters)",
+        extras.blast_radius,
+    );
+    push_real_tag(
+        &mut calls,
+        2,
+        "M203 - Activate radius (meters)",
+        extras.activate_radius,
+    );
+
+    if let Some(model) = extras.model {
+        calls.push(flat_call(
+            "Task_New",
+            vec![
+                int(23),
+                text("TagItemString16"),
+                text("tag"),
+                text("M203 - Model"),
+                text(model),
+            ],
+        ));
+    }
+
+    calls
+}
+
+/// Builds one `WeaponConfig` script for a M16A2 M203 test weapon.
+fn m203_weapon_config(extras: &M203Extras<'_>) -> Vec<u8> {
+    weapon_config_with_tags("TASKTYPE_GUNM16A2", m203_tag_calls(extras))
+}
+
+/// Builds synthetic objects with a HumanPlayer owning M203 reserve ammunition.
+fn m203_objects_script(ammo_amount: i32) -> Vec<u8> {
+    let add_ammo = flat_call(
+        "Task_New",
+        task_new_args(-1, "AddAmmo", &[text("AMMO_ID_M203"), int(ammo_amount)]),
+    );
+    let player_fields = [
+        float(1.0),
+        float(1.0),
+        float(1.0),
+        float(1.0),
+        text("000_01_1"),
+        int(0),
+        nested(vec![add_ammo]),
+    ];
+    let player = flat_call("Task_New", task_new_args(0, "HumanPlayer", &player_fields));
+
+    build_script(&[player])
+}
+
+/// Builds the synthetic M203 ammunition definition file.
+fn m203_ammo_script() -> Vec<u8> {
+    build_script(&[flat_call(
+        "DefineAmmoType",
+        ammo_args(13, "AMMO_ID_M203", 10002),
+    )])
+}
+
+/// Loads one synthetic M16A2 session with configured M203 extras and reserve ammo.
+fn m203_session(extras: &M203Extras<'_>, ammo_amount: i32) -> (TempDir, GameplaySession) {
+    weapon_session(
+        m203_weapon_config(extras),
+        m203_objects_script(ammo_amount),
+        vec![("ammo/m203/ammo.qvm", m203_ammo_script())],
+    )
+}
+
+/// Returns the M203 reserve count for one synthetic session.
+fn m203_reserve(session: &GameplaySession) -> i32 {
+    session
+        .player_inventory()
+        .ammo
+        .get(&13)
+        .copied()
+        .unwrap_or(0)
+}
+
+/// Steps one alternate-fire input tick.
+fn step_alternate_fire(
+    session: &mut GameplaySession,
+    world: &CollisionWorld,
+) -> Result<(), crate::GameplayError> {
+    session
+        .step(
+            &PlayerInput {
+                weapon: crate::player::PlayerWeaponInput {
+                    alternate_fire: true,
+                    ..Default::default()
+                },
+                ..PlayerInput::default()
+            },
+            &[],
+            world,
+        )
+        .map(|_| ())
+}
+
+/// Steps one neutral input tick against the supplied world.
+fn step_neutral(session: &mut GameplaySession, world: &CollisionWorld) {
+    session
+        .step(&PlayerInput::default(), &[], world)
+        .expect("neutral step");
+}
+
+/// Builds a collision world with one wall box ahead of the player camera.
+fn wall_ahead_world(session: &GameplaySession, distance: f64) -> CollisionWorld {
+    let pose = session.camera_pose();
+    let ahead = pose
+        .position
+        .offset_by(pose.direction.normalized().scale(distance));
+    let half = WorldVector::new(1.0, 1.0, 1.0);
+    let wall = CollisionBox {
+        min: ahead.minus(half),
+        max: ahead.offset_by(half),
+    };
+
+    CollisionWorld::from_boxes(&[wall])
+}
+
+/// Steps neutral ticks until an explosion with the expected radius and peak appears.
+fn wait_for_m203_blast(
+    session: &mut GameplaySession,
+    world: &CollisionWorld,
+    radius: f32,
+    damage_scale: f32,
+) -> bool {
+    for _ in 0..8 {
+        step_neutral(session, world);
+
+        let matched = session.effect_descriptors().iter().any(|descriptor| {
+            matches!(
+                descriptor,
+                EffectDescriptor::Explosion {
+                    radius: found_radius,
+                    damage_scale: found_scale,
+                    ..
+                } if (*found_radius - radius).abs() < 0.01
+                    && (*found_scale - damage_scale).abs() < 0.01
+            )
+        });
+
+        if matched {
+            return true;
+        }
+    }
+
+    false
+}
+
+/// Steps one invalid M203 secondary fire and asserts its ammo stays reserved.
+fn m203_error(extras: &M203Extras<'_>) -> crate::GameplayError {
+    let (_temp, mut session) = m203_session(extras, 5);
+    let error = step_alternate_fire(&mut session, &CollisionWorld::default())
+        .expect_err("invalid M203 extras must fail closed");
+
+    assert_eq!(m203_reserve(&session), 5);
+
+    error
+}
+
+#[test]
+fn loaded_m203_extras_drive_secondary_projectile_blast_and_ammo() {
+    let (_temp, mut session) = m203_session(&M203Extras::default(), 5);
+    let world = wall_ahead_world(&session, 5.0);
+
+    assert_eq!(m203_reserve(&session), 5);
+    step_alternate_fire(&mut session, &world).expect("secondary fire");
+    assert_eq!(m203_reserve(&session), 4);
+
+    step_alternate_fire(&mut session, &world).expect("held secondary fire");
+    assert_eq!(m203_reserve(&session), 4);
+
+    assert!(
+        wait_for_m203_blast(&mut session, &world, 3.0, 0.5),
+        "loaded M203 blast radius and peak must drive explosion"
+    );
+}
+
+#[test]
+fn m203_secondary_fire_fails_closed_without_loaded_model() {
+    let error = m203_error(&M203Extras {
+        model: None,
+        ..M203Extras::default()
+    });
+
+    assert_eq!(error.kind(), crate::GameplayErrorKind::InvalidValue);
+    assert!(
+        error.reason().contains("M203 - Model"),
+        "{}",
+        error.reason()
+    );
+}
+
+#[test]
+fn m203_secondary_fire_rejects_non_positive_loaded_radius() {
+    let error = m203_error(&M203Extras {
+        blast_radius: Some(0.0),
+        ..M203Extras::default()
+    });
+
+    assert!(
+        error.reason().contains("M203 - Explosion radius (meters)"),
+        "{}",
+        error.reason()
+    );
 }
