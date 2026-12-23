@@ -15,6 +15,7 @@ use crate::geometry::{SceneDirection, SceneRotation, SceneTransform};
 use crate::model::ModelMesh;
 use crate::static_objects::{TrainConsistPlan, TrainTravelState};
 
+use super::ai_gun::{AiGunInstance, AiGunState};
 use super::attachment::RelativeChildTransform;
 use super::cockpit::{CockpitState, HatchState, VehicleCockpitState, VehicleHatchState};
 use super::door::{DoorState, VehicleDoorState};
@@ -940,6 +941,12 @@ pub struct VehicleRuntime {
     /// Loaded radar dish sweep states.
     radars: Vec<RadarDishInstance>,
 
+    /// Loaded AI stationary gun aiming states.
+    ai_guns: Vec<AiGunInstance>,
+
+    /// Render-local viewer position targeted by AI stationary guns.
+    viewer: Option<RenderPosition>,
+
     /// Continuous simulation clock in seconds used for 30 Hz tick alignment.
     elapsed_seconds: f64,
 }
@@ -1095,12 +1102,30 @@ impl SceneDynamics {
                 ))
             })
             .collect();
+        let ai_guns = self
+            .placements
+            .iter()
+            .filter_map(|placement| {
+                let PlacementBehavior::AiGun { behavior } = &placement.behavior else {
+                    return None;
+                };
+
+                Some(AiGunInstance::new(
+                    placement.placement_index,
+                    placement.raw_task_index,
+                    placement.initial,
+                    behavior.clone(),
+                ))
+            })
+            .collect();
 
         VehicleRuntime {
             vehicles,
             trains,
             followers,
             radars,
+            ai_guns,
+            viewer: None,
             elapsed_seconds: 0.0,
         }
     }
@@ -1579,7 +1604,19 @@ impl VehicleRuntime {
             radar.reset();
         }
 
+        for gun in &mut self.ai_guns {
+            gun.reset();
+        }
+
+        self.viewer = None;
         self.elapsed_seconds = 0.0;
+    }
+
+    /// Sets the render-local viewer position tracked by AI stationary guns.
+    pub fn set_viewer_position(&mut self, viewer: RenderPosition) {
+        if viewer.x.is_finite() && viewer.y.is_finite() && viewer.z.is_finite() {
+            self.viewer = Some(viewer);
+        }
     }
 
     /// Synchronizes vehicle `Play sound` expression gates from the live mission flow.
@@ -1940,6 +1977,7 @@ impl VehicleRuntime {
         self.step_vehicle_doors();
         self.step_vehicle_parts();
         self.step_radars();
+        self.step_ai_guns();
     }
 
     /// Advances every loaded vehicle door one fixed 30 Hz callback tick.
@@ -1955,6 +1993,15 @@ impl VehicleRuntime {
     fn step_radars(&mut self) {
         for radar in &mut self.radars {
             radar.advance_tick();
+        }
+    }
+
+    /// Advances every loaded AI stationary gun one fixed 30 Hz aiming tick.
+    fn step_ai_guns(&mut self) {
+        let viewer = self.viewer;
+
+        for gun in &mut self.ai_guns {
+            gun.advance_tick(viewer);
         }
     }
 
@@ -2053,6 +2100,7 @@ impl VehicleRuntime {
         self.step_vehicle_doors();
         self.step_vehicle_parts();
         self.step_radars();
+        self.step_ai_guns();
     }
 
     /// Builds sampled placement updates at the latest fixed-tick poses.
@@ -2171,6 +2219,12 @@ impl VehicleRuntime {
             );
         }
 
+        for gun in &self.ai_guns {
+            updates.push(
+                DynamicPlacementUpdate::new(gun.placement_index, gun.local_pose(alpha)).build(),
+            );
+        }
+
         updates.sort_by_key(|update| update.placement_index);
 
         updates
@@ -2266,6 +2320,12 @@ impl VehicleRuntime {
             .collect()
     }
 
+    /// Returns live loaded AI stationary gun aiming states.
+    #[must_use]
+    pub fn ai_gun_states(&self) -> Vec<AiGunState> {
+        self.ai_guns.iter().map(AiGunInstance::snapshot).collect()
+    }
+
     /// Stops one loaded radar dish by setting its target sweep rate to zero.
     pub fn stop_radar_dish(&mut self, placement_index: usize) {
         if let Some(radar) = self
@@ -2313,6 +2373,7 @@ impl VehicleRuntime {
         }
 
         states.extend(self.radars.iter().map(RadarDishInstance::sound_state));
+        states.extend(self.ai_guns.iter().filter_map(AiGunInstance::sound_state));
 
         states
     }

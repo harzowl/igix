@@ -37,11 +37,11 @@ pub mod viewmodel;
 pub use bitmap_font::{BitmapFontGlyph, BitmapFontScene};
 pub use cursor::CursorScene;
 pub use dynamics::{
-    AnimationEventDescriptor, CarAiRouteCommand, CharacterOverride, DynamicPlacementUpdate,
-    RadarDishState, SceneDynamics, VehicleCarAiStatus, VehicleCockpitState, VehicleControlInput,
-    VehicleDescriptor, VehicleDoorKind, VehicleDoorState, VehicleGearState, VehicleHatchState,
-    VehicleKind, VehicleOptionState, VehiclePhysics, VehicleRudderState, VehicleRuntime,
-    VehicleTaskPose, WorldSoundState,
+    AiGunState, AnimationEventDescriptor, CarAiRouteCommand, CharacterOverride,
+    DynamicPlacementUpdate, RadarDishState, SceneDynamics, VehicleCarAiStatus, VehicleCockpitState,
+    VehicleControlInput, VehicleDescriptor, VehicleDoorKind, VehicleDoorState, VehicleGearState,
+    VehicleHatchState, VehicleKind, VehicleOptionState, VehiclePhysics, VehicleRudderState,
+    VehicleRuntime, VehicleTaskPose, WorldSoundState,
 };
 pub use effect_art::{EffectArtScene, EffectSpriteFrameScene, EffectSpriteScene};
 pub use error::{WorldError, WorldErrorKind};
