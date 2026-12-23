@@ -1,8 +1,8 @@
 //! Host presentation of transient gameplay combat effects.
 //!
 //! Smoke, explosions, impacts, decals and tracers consume gameplay descriptors
-//! and decoded LOOP effect art. Untextured white-quad fallbacks remain for
-//! missing-art fixtures, synthetic roots and engine-only presentation values.
+//! and decoded LOOP effect art. Missing authored art fails closed with a
+//! diagnostic instead of rendering synthetic fallback cards.
 
 pub(crate) mod geometry;
 mod parts;
@@ -15,7 +15,6 @@ use bevy::prelude::{
     Assets, Camera, Commands, Entity, Handle, Image, Mesh3d, MeshMaterial3d, Projection, Query,
     Res, ResMut, Resource, Transform, Visibility, With,
 };
-use igix_gameplay::ColorRgb;
 use igix_render::{EffectArtHandles, EffectMaterial};
 
 use crate::effect_policy::{effect_sort_bias, order_effect_descriptors};
@@ -24,43 +23,11 @@ use parts::EffectParts;
 
 use crate::gameplay::ViewerGameplay;
 
-/// Engine fallback explosion tint when no authored fireball texture resolves.
-pub(crate) const ENGINE_EXPLOSION_FALLBACK_COLOUR: ColorRgb = ColorRgb {
-    red: 1.0,
-    green: 0.35,
-    blue: 0.05,
-};
-
-/// Engine fallback explosion alpha without authored descriptor opacity.
-pub(crate) const ENGINE_EXPLOSION_FALLBACK_ALPHA: f32 = 0.55;
-
-/// Engine fallback minimum explosion card size in metres.
-pub(crate) const ENGINE_EXPLOSION_MIN_SCALE: f32 = 0.05;
-
-/// Engine fallback minimum impact card size in metres.
-pub(crate) const ENGINE_IMPACT_MIN_SCALE: f32 = 0.03;
-
-/// Engine fallback lethal impact flash alpha.
-pub(crate) const ENGINE_IMPACT_LETHAL_ALPHA: f32 = 0.9;
-
-/// Engine fallback non-lethal impact flash alpha.
-pub(crate) const ENGINE_IMPACT_FLASH_ALPHA: f32 = 0.75;
-
-/// Engine fallback decal tint when no authored decal texture resolves.
-pub(crate) const ENGINE_DECAL_FALLBACK_COLOUR: ColorRgb = ColorRgb {
-    red: 0.12,
-    green: 0.12,
-    blue: 0.12,
-};
-
-/// Engine fallback decal alpha multiplier for translucent bullet holes.
-pub(crate) const ENGINE_DECAL_FALLBACK_ALPHA: f32 = 0.85;
-
-/// Engine fallback surface offset preventing decal z-fighting in metres.
-pub(crate) const ENGINE_DECAL_SURFACE_OFFSET: f32 = 0.01;
-
-/// Engine fallback tracer cross-section thickness in metres.
-pub(crate) const ENGINE_TRACER_THICKNESS: f32 = 0.025;
+/// Recovered tracer ribbon cross-section thickness in metres.
+///
+/// `ConfigureGunShotProjectileRender` offsets quad corners by `286.72` raw
+/// units on each side of the projectile segment.
+pub(crate) const RECOVERED_TRACER_THICKNESS_METRES: f32 = (2.0 * 286.720_001_220_703_1) / 4096.0;
 
 /// Converts a unit billboard half-extent into its full card side length.
 const ENGINE_BILLBOARD_DIAMETER_SCALE: f32 = 2.0;
@@ -155,15 +122,12 @@ pub(crate) fn update_combat_effects(
     let Some(quad_mesh) = visuals.quad_mesh.clone() else {
         return;
     };
-    let Some(fallback_image) = art.as_deref().and_then(|art| art.fallback_image.clone()) else {
-        return;
-    };
     let frame = spawn_effect_descriptors(
         descriptors,
         art.as_deref(),
         &camera,
         &quad_mesh,
-        fallback_image,
+        art.as_deref().and_then(|art| art.fallback_image.as_ref()),
         &mut assets,
     );
 
@@ -178,7 +142,7 @@ fn spawn_effect_descriptors(
     art: Option<&EffectArtHandles>,
     camera: &EffectCameraView,
     quad_mesh: &Handle<Mesh>,
-    fallback_image: Handle<Image>,
+    white_image: Option<&Handle<Image>>,
     assets: &mut EffectDrawContext<'_, '_>,
 ) -> SpawnedEffectFrame {
     let mut entities = Vec::with_capacity(descriptors.len());
@@ -186,8 +150,7 @@ fn spawn_effect_descriptors(
     let mut owned_meshes = Vec::new();
 
     for (order_index, descriptor) in descriptors.into_iter().enumerate() {
-        let Some(mut parts) = EffectParts::build(descriptor, art, camera, fallback_image.clone())
-        else {
+        let Some(mut parts) = EffectParts::build(descriptor, art, camera, white_image) else {
             continue;
         };
         let sort_bias = effect_sort_bias(&camera.transform, parts.sort_center, order_index);

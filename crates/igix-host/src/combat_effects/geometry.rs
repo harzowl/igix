@@ -7,7 +7,6 @@ use igix_gameplay::player::WorldVector;
 use igix_gameplay::systems::SmokeFadeMode;
 use igix_render::{EffectMaterial, EffectSpriteFrameScene, EffectTint, EffectUvRect};
 
-use super::ENGINE_DECAL_SURFACE_OFFSET;
 use crate::effect_mesh::{QuadUvCorners, empty_triangle_mesh};
 use crate::effect_policy::{EffectRenderPolicy, camera_view_distance};
 
@@ -108,12 +107,15 @@ pub(crate) fn billboard_transform(
         .with_scale(Vec3::splat(scale))
 }
 
+/// Recovered bullet-hole decal depth offset in metres (`12.288` raw units).
+pub(crate) const DECAL_SURFACE_OFFSET_METRES: f32 = 12.288 / 4096.0;
+
 /// Builds one oriented surface decal transform offset along its hit normal.
 #[must_use]
 pub(crate) fn decal_transform(position: WorldVector, normal: WorldVector, size: f32) -> Transform {
     let direction = normalized_normal(normal);
     let rotation = Quat::from_rotation_arc(Vec3::Z, direction);
-    let offset = direction * ENGINE_DECAL_SURFACE_OFFSET;
+    let offset = direction * DECAL_SURFACE_OFFSET_METRES;
     let translation = world_vec(position) + offset;
     let scale = size.max(0.0);
 
@@ -140,17 +142,6 @@ pub(crate) fn sprite_material(
         EffectRenderPolicy::card(fade_mode),
         uv_rect,
     )
-}
-
-/// Builds one untextured fallback material using the shared white image handle.
-#[must_use]
-pub(crate) fn fallback_material(
-    texture: Handle<Image>,
-    colour: ColorRgb,
-    alpha: f32,
-    policy: EffectRenderPolicy,
-) -> EffectMaterial {
-    material_for_policy(texture, colour, alpha, policy, EffectUvRect::FULL)
 }
 
 /// Builds one unlit effect material using the supplied explicit policy.

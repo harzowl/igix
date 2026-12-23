@@ -42,9 +42,6 @@ pub(super) struct ImpactPartInput {
     /// Hit surface normal.
     pub(super) normal: WorldVector,
 
-    /// Whether the hit killed its target.
-    pub(super) lethal: bool,
-
     /// Authored decal texture name.
     pub(super) decal_texture: String,
 
