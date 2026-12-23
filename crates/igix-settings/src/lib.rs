@@ -19,8 +19,9 @@ mod input;
 
 pub use bindings::BindingList;
 pub use explicit::ExplicitSettings;
+use input::__SettingsSchemaActionInputsFile;
 use input::__SettingsSchemaInputsFile;
-pub use input::{Inputs, WeaponCategories};
+pub use input::{ActionInputs, Inputs, WeaponCategories};
 pub use keel_tools::config::{ConfigError, UiValue, clap};
 
 /// Smallest positive speed or sensitivity value accepted for viewer controls.
@@ -59,6 +60,13 @@ pub struct Settings {
     /// window launch.
     #[config(section)]
     pub inputs: Inputs,
+
+    /// Weapon fire, optics and Peek input bindings owned by IGIX.
+    ///
+    /// One key or mouse token can bind only one action; conflicts fail before
+    /// window launch.
+    #[config(section)]
+    pub actions: ActionInputs,
 
     /// Debug HUD defaults owned by the viewer.
     #[config(section)]

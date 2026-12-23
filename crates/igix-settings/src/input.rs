@@ -112,3 +112,32 @@ pub struct WeaponCategories {
     #[config(default = BindingList::from_tokens(["9"]), default_text = "9")]
     pub slot_9: BindingList,
 }
+
+/// Weapon fire, optics and Peek input bindings owned by IGIX.
+///
+/// Each field accepts either one string or a list of key or mouse tokens.
+/// `"profile"` inherits the loaded `GOInRemap` binding for that action, and
+/// `"none"` or an empty list unbinds it. One key or mouse token can bind only
+/// one action; conflicts with other input bindings fail before window launch.
+#[derive(Debug, Clone, PartialEq, SettingsSchema)]
+pub struct ActionInputs {
+    /// Alternate weapon fire, aim or scope hold.
+    #[config(default = BindingList::from_tokens(["Backspace"]), default_text = "Backspace")]
+    pub alternate_fire: BindingList,
+
+    /// Held Peek lean action.
+    #[config(default = BindingList::from_tokens(["Numpad1"]), default_text = "Numpad1")]
+    pub peek: BindingList,
+
+    /// Toggles the loaded binocular view.
+    #[config(default = BindingList::from_tokens(["B"]), default_text = "B")]
+    pub binoculars: BindingList,
+
+    /// Steps the active optic zoom toward its minimum field of view.
+    #[config(default = BindingList::from_tokens(["PageUp"]), default_text = "PageUp")]
+    pub zoom_in: BindingList,
+
+    /// Steps the active optic zoom toward its maximum field of view.
+    #[config(default = BindingList::from_tokens(["PageDown"]), default_text = "PageDown")]
+    pub zoom_out: BindingList,
+}

@@ -310,6 +310,53 @@ Selects the LAW.
 
 Selects the medipack.
 
+## Actions
+
+Weapon fire, optics and Peek input bindings owned by IGIX.
+
+One key or mouse token can bind only one action; conflicts fail before
+window launch.
+
+### `actions.alternate_fire`
+
+- TOML: `actions.alternate_fire`
+- Override: `--set actions.alternate_fire=<VALUE>`
+- Default: Backspace
+
+Alternate weapon fire, aim or scope hold.
+
+### `actions.peek`
+
+- TOML: `actions.peek`
+- Override: `--set actions.peek=<VALUE>`
+- Default: Numpad1
+
+Held Peek lean action.
+
+### `actions.binoculars`
+
+- TOML: `actions.binoculars`
+- Override: `--set actions.binoculars=<VALUE>`
+- Default: B
+
+Toggles the loaded binocular view.
+
+### `actions.zoom_in`
+
+- TOML: `actions.zoom_in`
+- Override: `--set actions.zoom_in=<VALUE>`
+- Default: PageUp
+
+Steps the active optic zoom toward its minimum field of view.
+
+### `actions.zoom_out`
+
+- TOML: `actions.zoom_out`
+- Override: `--set actions.zoom_out=<VALUE>`
+- Default: PageDown
+
+Steps the active optic zoom toward its maximum field of view.
+
 ## Hud
 
 Debug HUD defaults owned by the viewer.
