@@ -7,6 +7,7 @@ use igix_core::MissionPath;
 use igix_gameplay::GameplaySession;
 use igix_gameplay::flow::MissionFlowRuntime;
 use igix_gameplay::player::{FenceHazard, WorldVector};
+use igix_gameplay::systems::ActorCollisionBounds;
 use igix_mission::MissionData;
 use igix_task::Scalar;
 
@@ -67,8 +68,36 @@ pub(crate) fn session_at(
 
     install_remote_fence_hazards(&mut session);
     install_test_weapon_model_points(&mut session);
+    install_test_actor_collision_bounds(&mut session);
 
     session
+}
+
+/// Installs synthetic loaded character bounds for every corpus rigged model.
+fn install_test_actor_collision_bounds(session: &mut GameplaySession) {
+    let task_indices: Vec<usize> = session
+        .mission()
+        .model_state
+        .static_models
+        .iter()
+        .filter(|record| record.rig.is_some())
+        .map(|record| record.header.raw_task_index)
+        .collect();
+
+    let bounds = task_indices
+        .into_iter()
+        .map(|task_index| {
+            (
+                task_index,
+                ActorCollisionBounds {
+                    center_offset: WorldVector::vertical(1.0),
+                    radius: 0.6,
+                },
+            )
+        })
+        .collect();
+
+    session.set_actor_collision_bounds(bounds);
 }
 
 /// Installs a synthetic loaded gun-model point 3 for every corpus weapon.

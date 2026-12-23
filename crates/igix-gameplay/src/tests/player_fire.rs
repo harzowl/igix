@@ -4,7 +4,7 @@ use tempfile::TempDir;
 
 use crate::GameplaySession;
 use crate::player::{CollisionBox, CollisionWorld, PlayerInput, WorldVector};
-use crate::systems::{AiAgentState, EffectDescriptor};
+use crate::systems::{ActorCollisionBounds, AiAgentState, EffectDescriptor};
 use crate::tests::fixtures::{
     FixtureArg, ScriptCall, ammo_args, build_script, float, graph_args, int, nested,
     sound_definition_args, symbol, task_new_args, text, weapon_base_args, write_root,
@@ -163,23 +163,20 @@ fn test_sound_script(sounds: &[(&str, &str, bool)]) -> Vec<u8> {
     build_script(&calls)
 }
 
-/// Builds one synthetic mission object script with an optional HumanAI task.
-fn test_objects_script(with_agent: bool) -> Vec<u8> {
-    if !with_agent {
-        return build_script(&[]);
-    }
-
+/// Builds one paired HumanSoldier + HumanAI task at the supplied raw X.
+fn soldier_agent_call(x: f32) -> ScriptCall {
     let ai = flat_call(
         "Task_New",
         task_new_args(11, "HumanAI", &[text("AITYPE_PATROL_AK"), int(0)]),
     );
-    let soldier = flat_call(
+
+    flat_call(
         "Task_New",
         task_new_args(
             10,
             "HumanSoldier",
             &[
-                float(10.0),
+                float(x),
                 float(0.0),
                 float(0.0),
                 float(0.0),
@@ -191,9 +188,16 @@ fn test_objects_script(with_agent: bool) -> Vec<u8> {
                 nested(Vec::new()),
             ],
         ),
-    );
+    )
+}
 
-    build_script(&[soldier])
+/// Builds one synthetic mission object script with an optional HumanAI task.
+fn test_objects_script(with_agent: bool) -> Vec<u8> {
+    if !with_agent {
+        return build_script(&[]);
+    }
+
+    build_script(&[soldier_agent_call(10.0)])
 }
 
 /// Builds a synthetic data root with custom firing definitions and optional AI.
@@ -274,6 +278,26 @@ fn fire_error(session: &mut GameplaySession) -> crate::GameplayError {
             &CollisionWorld::default(),
         )
         .expect_err("fire step must fail closed")
+}
+
+/// Asserts one invalid-value diagnostic kind and reason substring.
+fn assert_invalid_value_error(error: &crate::GameplayError, expected: &str) {
+    assert_eq!(error.kind(), crate::GameplayErrorKind::InvalidValue);
+    assert!(error.reason().contains(expected), "{}", error.reason());
+}
+
+/// Steps one fire input, asserts an invalid-value diagnostic and returns its error.
+fn assert_fire_error(session: &mut GameplaySession, expected: &str) -> crate::GameplayError {
+    let error = fire_error(session);
+
+    assert_invalid_value_error(&error, expected);
+
+    error
+}
+
+/// Loads one synthetic firing session containing a paired living AI soldier.
+fn actor_fire_session() -> (TempDir, GameplaySession) {
+    test_session(&TestWeapon::default(), true, &[], true)
 }
 
 /// Loads one synthetic session with the supplied casing model stem.
@@ -868,6 +892,11 @@ fn m203_weapon_config(extras: &M203Extras<'_>) -> Vec<u8> {
 
 /// Builds synthetic objects with a HumanPlayer owning M203 reserve ammunition.
 fn m203_objects_script(ammo_amount: i32) -> Vec<u8> {
+    m203_objects_script_with_agent(ammo_amount, false)
+}
+
+/// Builds synthetic M203 objects with an optional paired soldier and AI agent.
+fn m203_objects_script_with_agent(ammo_amount: i32, with_agent: bool) -> Vec<u8> {
     let add_ammo = flat_call(
         "Task_New",
         task_new_args(-1, "AddAmmo", &[text("AMMO_ID_M203"), int(ammo_amount)]),
@@ -883,7 +912,11 @@ fn m203_objects_script(ammo_amount: i32) -> Vec<u8> {
     ];
     let player = flat_call("Task_New", task_new_args(0, "HumanPlayer", &player_fields));
 
-    build_script(&[player])
+    if !with_agent {
+        return build_script(&[player]);
+    }
+
+    build_script(&[player, soldier_agent_call(0.0)])
 }
 
 /// Builds the synthetic M203 ammunition definition file.
@@ -899,6 +932,18 @@ fn m203_session(extras: &M203Extras<'_>, ammo_amount: i32) -> (TempDir, Gameplay
     weapon_session(
         m203_weapon_config(extras),
         m203_objects_script(ammo_amount),
+        vec![("ammo/m203/ammo.qvm", m203_ammo_script())],
+    )
+}
+
+/// Loads one synthetic M203 session containing a paired living AI soldier.
+fn m203_session_with_agent(
+    extras: &M203Extras<'_>,
+    ammo_amount: i32,
+) -> (TempDir, GameplaySession) {
+    weapon_session(
+        m203_weapon_config(extras),
+        m203_objects_script_with_agent(ammo_amount, true),
         vec![("ammo/m203/ammo.qvm", m203_ammo_script())],
     )
 }
@@ -1083,14 +1128,8 @@ fn casing_fails_closed_without_loaded_weapon_model_point() {
 
     session.set_weapon_model_points(std::collections::BTreeMap::new());
 
-    let error = fire_error(&mut session);
+    let error = assert_fire_error(&mut session, "Casing Model");
 
-    assert_eq!(error.kind(), crate::GameplayErrorKind::InvalidValue);
-    assert!(
-        error.reason().contains("Casing Model"),
-        "{}",
-        error.reason()
-    );
     assert!(error.reason().contains("point 3"), "{}", error.reason());
 }
 
@@ -1101,12 +1140,7 @@ fn m203_secondary_fire_fails_closed_without_loaded_model() {
         ..M203Extras::default()
     });
 
-    assert_eq!(error.kind(), crate::GameplayErrorKind::InvalidValue);
-    assert!(
-        error.reason().contains("M203 - Model"),
-        "{}",
-        error.reason()
-    );
+    assert_invalid_value_error(&error, "M203 - Model");
 }
 
 #[test]
@@ -1116,9 +1150,143 @@ fn m203_secondary_fire_rejects_non_positive_loaded_radius() {
         ..M203Extras::default()
     });
 
+    assert_invalid_value_error(&error, "M203 - Explosion radius (meters)");
+}
+
+/// Returns one side vector perpendicular to a camera-facing horizontal ray.
+fn side_direction(forward: WorldVector) -> WorldVector {
+    let side = forward.cross(WorldVector::Y_AXIS);
+
+    if side.length() <= 1.0e-6 {
+        WorldVector::X_AXIS
+    } else {
+        side.normalized()
+    }
+}
+
+/// Builds one actor collision bounds map placing a sphere relative to a ray target.
+fn actor_bounds_for_ray(
+    session: &GameplaySession,
+    distance: f64,
+    side_offset: f64,
+    radius: f64,
+) -> std::collections::BTreeMap<usize, ActorCollisionBounds> {
+    let agent = session.ai_agent(0).expect("agent");
+    let raw_task_index = agent
+        .target
+        .soldier_raw_task_index
+        .expect("agent raw task index");
+    let pose = session.camera_pose();
+    let forward = pose.direction.normalized();
+    let target = pose
+        .position
+        .offset_by(forward.scale(distance))
+        .offset_by(side_direction(forward).scale(side_offset));
+    let bounds = ActorCollisionBounds {
+        center_offset: target.minus(agent.position),
+        radius,
+    };
+
+    std::collections::BTreeMap::from([(raw_task_index, bounds)])
+}
+
+/// Returns the first AI agent's current health in one synthetic session.
+fn agent_health(session: &GameplaySession) -> f32 {
+    session.ai_agent(0).expect("agent").core.health
+}
+
+#[test]
+fn loaded_actor_collision_bounds_drive_hitscan_hit_and_miss() {
+    let (_hit_temp, mut hit_session) = actor_fire_session();
+    let hit_before = agent_health(&hit_session);
+
+    hit_session.set_actor_collision_bounds(actor_bounds_for_ray(&hit_session, 5.0, 0.4, 0.5));
+    fire_once(&mut hit_session);
+
     assert!(
-        error.reason().contains("M203 - Explosion radius (meters)"),
-        "{}",
-        error.reason()
+        agent_health(&hit_session) < hit_before,
+        "loaded actor model bounds must drive hitscan hits"
     );
+
+    let (_miss_temp, mut miss_session) = actor_fire_session();
+    let miss_before = agent_health(&miss_session);
+
+    miss_session.set_actor_collision_bounds(actor_bounds_for_ray(&miss_session, 5.0, 0.4, 0.2));
+    fire_once(&mut miss_session);
+
+    assert_eq!(
+        agent_health(&miss_session),
+        miss_before,
+        "smaller loaded model bounds must miss the same ray"
+    );
+}
+
+#[test]
+fn player_hitscan_fails_closed_without_loaded_actor_bounds() {
+    let (_temp, mut session) = actor_fire_session();
+
+    session.set_actor_collision_bounds(std::collections::BTreeMap::new());
+
+    let error = fire_error(&mut session);
+
+    assert_invalid_value_error(&error, "no loaded model bounds");
+}
+
+#[test]
+fn player_hitscan_rejects_malformed_loaded_actor_bounds() {
+    let (_temp, mut session) = actor_fire_session();
+    let raw_task_index = session
+        .ai_agent(0)
+        .expect("agent")
+        .target
+        .soldier_raw_task_index
+        .expect("raw task index");
+
+    session.set_actor_collision_bounds(std::collections::BTreeMap::from([(
+        raw_task_index,
+        ActorCollisionBounds {
+            center_offset: WorldVector::ZERO,
+            radius: 0.0,
+        },
+    )]));
+
+    let error = fire_error(&mut session);
+
+    assert_invalid_value_error(&error, "malformed loaded model bounds");
+}
+
+#[test]
+fn m203_detonates_on_loaded_actor_collision_bounds() {
+    let (_temp, mut session) = m203_session_with_agent(&M203Extras::default(), 5);
+    let world = CollisionWorld::default();
+    let before = agent_health(&session);
+
+    session.set_actor_collision_bounds(actor_bounds_for_ray(&session, 2.0, 0.0, 0.25));
+    step_alternate_fire(&mut session, &world).expect("secondary fire");
+
+    assert!(
+        wait_for_m203_blast(&mut session, &world, 3.0, 0.5),
+        "M203 must detonate when its step overlaps loaded actor bounds"
+    );
+    assert!(
+        agent_health(&session) < before,
+        "actor-overlap detonation must apply loaded blast damage"
+    );
+}
+
+#[test]
+fn m203_actor_overlap_fails_closed_without_loaded_bounds() {
+    let (_temp, mut session) = m203_session_with_agent(&M203Extras::default(), 5);
+    let world = CollisionWorld::default();
+
+    session.set_actor_collision_bounds(std::collections::BTreeMap::new());
+
+    let result = step_alternate_fire(&mut session, &world).and_then(|_| {
+        session
+            .step(&PlayerInput::default(), &[], &world)
+            .map(|_| ())
+    });
+    let error = result.expect_err("missing actor bounds must fail closed");
+
+    assert_invalid_value_error(&error, "no loaded model bounds");
 }

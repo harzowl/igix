@@ -42,6 +42,7 @@ pub(crate) fn corpus_session(level: &str) -> GameplaySession {
         .build()
         .expect("level session");
     crate::tests::loader::install_test_weapon_model_points(&mut session);
+    crate::tests::loader::install_test_actor_collision_bounds(&mut session);
 
     session
 }

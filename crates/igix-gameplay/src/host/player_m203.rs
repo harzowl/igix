@@ -3,7 +3,9 @@
 use crate::definitions::WeaponDefinition;
 use crate::error::{GameplayError, GameplayErrorKind};
 use crate::player::{CollisionWorld, WorldVector};
-use crate::systems::{AiScriptEventType, EffectSprite, ModelEffectBasis, ModelEffectDescriptor};
+use crate::systems::{
+    ActorTarget, AiScriptEventType, EffectSprite, ModelEffectBasis, ModelEffectDescriptor,
+};
 
 use super::GameplaySession;
 use super::combat::{GrenadeBlast, required_weapon_real_extra};
@@ -92,6 +94,15 @@ impl PlayerM203Projectile {
 
         previous
     }
+}
+
+/// Nearest loaded actor-bounds impact along one M203 substep segment.
+struct ActorBoundsHit {
+    /// Distance from the substep start in metres.
+    distance: f64,
+
+    /// World-space entry point on the actor bounds sphere.
+    point: WorldVector,
 }
 
 /// Reads one required positive finite M203 numeric extra.
@@ -258,19 +269,21 @@ impl GameplaySession {
         world: &CollisionWorld,
     ) -> Result<Option<PlayerM203Projectile>, GameplayError> {
         let mut remaining = delta_seconds;
+        let targets = self.player_hitscan_targets()?;
 
         while remaining > 1.0e-6 {
             let dt = remaining.min(M203_SUBSTEP_SECONDS);
             remaining -= dt;
 
             let previous = projectile.advance_step(dt);
+            let impact = m203_impact_point(previous, projectile.position, world, &targets);
 
-            if let Some(hit) = world.segment_hit(previous, projectile.position) {
+            if let Some(point) = impact {
                 self.session_effects
                     .effects
-                    .spawn_trail_puff(hit.point, ENGINE_M203_TRAIL_SPRITE);
+                    .spawn_trail_puff(point, ENGINE_M203_TRAIL_SPRITE);
                 self.apply_player_explosion(
-                    hit.point,
+                    point,
                     projectile.profile.blast,
                     AiScriptEventType::Explosion,
                 )?;
@@ -285,4 +298,75 @@ impl GameplaySession {
 
         Ok(Some(projectile))
     }
+}
+
+/// Returns the nearest world-surface or loaded actor-bounds impact along one substep.
+fn m203_impact_point(
+    start: WorldVector,
+    end: WorldVector,
+    world: &CollisionWorld,
+    targets: &[ActorTarget],
+) -> Option<WorldVector> {
+    let world_hit = world
+        .segment_hit(start, end)
+        .map(|hit| (hit.distance, hit.point));
+    let actor_hit = nearest_actor_bounds_hit(start, end, targets);
+
+    match (world_hit, actor_hit) {
+        (Some((world_distance, world_point)), Some(hit)) if world_distance <= hit.distance => {
+            Some(world_point)
+        }
+        (_, Some(hit)) => Some(hit.point),
+        (Some((_, point)), None) => Some(point),
+        (None, None) => None,
+    }
+}
+
+/// Finds the nearest entry point on one loaded actor bounds sphere along a segment.
+fn nearest_actor_bounds_hit(
+    start: WorldVector,
+    end: WorldVector,
+    targets: &[ActorTarget],
+) -> Option<ActorBoundsHit> {
+    let delta = end.minus(start);
+    let length = delta.length();
+
+    if length <= f64::EPSILON {
+        return None;
+    }
+
+    let direction = delta.scale(1.0 / length);
+    let mut nearest: Option<ActorBoundsHit> = None;
+
+    for target in targets {
+        let offset = target.center.minus(start);
+        let projection = offset.dot(direction);
+        let closest = start.offset_by(direction.scale(projection));
+        let perpendicular = target.center.minus(closest).length();
+
+        if perpendicular > target.radius {
+            continue;
+        }
+
+        let half_chord = (target.radius * target.radius - perpendicular * perpendicular).sqrt();
+
+        if projection + half_chord < 0.0 {
+            continue;
+        }
+
+        let entry = (projection - half_chord).max(0.0);
+
+        if entry > length {
+            continue;
+        }
+
+        if nearest.as_ref().is_none_or(|best| entry < best.distance) {
+            nearest = Some(ActorBoundsHit {
+                distance: entry,
+                point: start.offset_by(direction.scale(entry)),
+            });
+        }
+    }
+
+    nearest
 }

@@ -3,6 +3,7 @@
 use crate::GameplaySession;
 use crate::definitions::GameplayDefinitions;
 use crate::player::{CollisionWorld, PlayerInput, WorldVector};
+use crate::systems::ActorCollisionBounds;
 use crate::tests::fixtures::{
     FixtureArg, ScriptCall, ammo_args, build_script, declaration_args, float, graph_args, int,
     manifest_args, material_game_args, nested, player_general_args, sound_definition_args, symbol,
@@ -94,8 +95,30 @@ pub(super) fn session_from_fixture_root(root: &igix_assets::DataRoot) -> Gamepla
         .expect("load gameplay session");
 
     install_test_weapon_model_points(&mut session);
+    install_test_actor_collision_bounds(&mut session);
 
     session
+}
+
+/// Installs synthetic loaded character-model bounds for every fixture AI agent.
+pub(crate) fn install_test_actor_collision_bounds(session: &mut GameplaySession) {
+    let mut bounds = std::collections::BTreeMap::new();
+
+    for index in 0..session.mission().model_state.human_ai.len() {
+        if let Some(agent) = session.ai_agent(index)
+            && let Some(raw_task_index) = agent.target.soldier_raw_task_index
+        {
+            bounds.insert(
+                raw_task_index,
+                ActorCollisionBounds {
+                    center_offset: WorldVector::vertical(1.0),
+                    radius: 0.6,
+                },
+            );
+        }
+    }
+
+    session.set_actor_collision_bounds(bounds);
 }
 
 /// Installs a synthetic loaded gun-model point 3 for every fixture weapon.
@@ -174,6 +197,7 @@ pub(super) fn session_with_objects(
 
     if let Ok(session) = &mut result {
         install_test_weapon_model_points(session);
+        install_test_actor_collision_bounds(session);
     }
 
     (temp, root, result)
