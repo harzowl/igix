@@ -6,8 +6,8 @@ pub mod lighting;
 pub mod spawn;
 pub mod terrain;
 
-use igix_mission::MissionData;
-use igix_world::{PlacementKind, WorldScene};
+use igix_mission::{MissionData, TaskTree};
+use igix_world::{PlacementKind, PlacementLightingEffect, WorldScene};
 
 fn verify_alpha_section_states(scene: &WorldScene) {
     let tree = scene
@@ -58,7 +58,49 @@ pub fn verify_models(scene: &WorldScene, data: &MissionData) {
     verify_placement_counts(scene);
     verify_model_meshes(scene);
     verify_alpha_section_states(scene);
+    verify_object_lighting_effects(scene, data);
     object_lightmaps::verify_object_lightmaps(scene);
+}
+
+/// Asserts authored rigid-object and spline dirlight effects reach placements.
+fn verify_object_lighting_effects(scene: &WorldScene, data: &MissionData) {
+    for rigid in &data.world_state.rigid_objects {
+        let expected = PlacementLightingEffect::from_authored(
+            rigid.dirlight_ambient_effect,
+            rigid.dirlight_angular_effect,
+        );
+        let placement = scene
+            .geometry
+            .placements
+            .iter()
+            .find(|placement| {
+                placement.kind == PlacementKind::RigidObject
+                    && placement.raw_task_index == rigid.header.raw_task_index
+            })
+            .expect("rigid placement");
+
+        assert_eq!(placement.shading.lighting_effect, expected);
+    }
+
+    let tree = TaskTree::build(&data.world_state.raw_tasks);
+
+    for spline in &data.effect_state.spline_objects {
+        let expected = PlacementLightingEffect::from_authored(
+            spline.dirlight_ambient_effect,
+            spline.dirlight_angular_effect,
+        );
+        let ordered =
+            igix_mission::ordered_spline_waypoints(data, &tree, spline.header.raw_task_index);
+
+        for waypoint in ordered.iter().skip(1) {
+            if let Some(placement) = scene.geometry.placements.iter().find(|placement| {
+                placement.kind == PlacementKind::SplineSegment
+                    && placement.raw_task_index == waypoint.header.raw_task_index
+            }) {
+                assert_eq!(placement.shading.lighting_effect, expected);
+            }
+        }
+    }
 }
 
 /// Checks placement counts for each task family in the level-1 scene.
@@ -170,7 +212,7 @@ fn verify_model_meshes(scene: &WorldScene) {
             && placement.render_bounds.min.z <= placement.render_bounds.max.z
     }));
     assert!(scene.geometry.placements.iter().all(|placement| {
-        placement.lightmap.is_some() || placement.baked_vertex_colours.is_some()
+        placement.lightmap.is_some() || placement.shading.baked_vertex_colours.is_some()
     }));
 }
 
