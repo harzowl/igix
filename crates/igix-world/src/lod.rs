@@ -585,9 +585,9 @@ mod tests {
         );
     }
 
-    #[test]
-    fn implicit_selection_consumes_authored_lod_settings() {
-        let settings = lod_settings([50.0, 50.0, 50.0, 2450.0, 2450.0, 2450.0, 0.25, 15.0]);
+    /// Builds one implicit two-level scene with equal level complexity.
+    fn implicit_scene(values: [f32; 8]) -> LodScene {
+        let settings = lod_settings(values);
         let mut scene = LodScene::from_records(Some(&settings), &[]).expect("scene");
         let entry: &mut ModelLodEntry = scene.entry_mut("prop");
 
@@ -604,6 +604,13 @@ mod tests {
             },
         ];
 
+        scene
+    }
+
+    #[test]
+    fn implicit_selection_consumes_authored_lod_settings() {
+        let scene = implicit_scene([50.0, 50.0, 50.0, 2450.0, 2450.0, 2450.0, 0.25, 15.0]);
+
         assert_eq!(
             scene.select_level("prop", DetailMeshCategory::Rigid, 20.0, 1.0, 1.0),
             Some(0)
@@ -615,6 +622,24 @@ mod tests {
         assert_eq!(
             scene.select_level("prop", DetailMeshCategory::Rigid, 600.0, 1.0, 1.0),
             None
+        );
+    }
+
+    #[test]
+    fn implicit_selection_uses_spline_rigid_and_bone_scales() {
+        let scene = implicit_scene([10.0, 20.0, 40.0, 100.0, 100.0, 100.0, 0.5, 10.0]);
+
+        assert_eq!(
+            scene.select_level("prop", DetailMeshCategory::Spline, 8.0, 2.0, 1.0),
+            Some(1)
+        );
+        assert_eq!(
+            scene.select_level("prop", DetailMeshCategory::Rigid, 8.0, 2.0, 1.0),
+            Some(0)
+        );
+        assert_eq!(
+            scene.select_level("prop", DetailMeshCategory::Bone, 8.0, 2.0, 1.0),
+            Some(0)
         );
     }
 

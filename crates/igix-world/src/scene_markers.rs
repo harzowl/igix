@@ -26,7 +26,11 @@ pub(crate) static PROVISIONAL_MARKERS: &[ProvisionalMarker] = &[
     },
     ProvisionalMarker {
         capability: "render.object_lightmaps",
-        note: "LOD-0 placements, magic parameter children and attached sub-models align .olm pages to LightmapInfo task-tree refs by model LTMP page dimensions, pairing displaced chains and skipping extra archive refs for every placed model instance keyed by task, model-instance index and attachment path; higher LODs, attachment runtime behavior and timestamp accept-test rejection remain deferred.",
+        note: "LOD-0 placements, magic parameter children and attached sub-models align .olm pages to LightmapInfo task-tree refs by model LTMP page dimensions, pairing displaced chains and skipping extra archive refs for every placed model instance keyed by task, model-instance index and attachment path; static multi-level placements reuse their root binding while separate higher-LOD .olm page alignment, attachment runtime behavior and timestamp accept-test rejection remain deferred.",
+    },
+    ProvisionalMarker {
+        capability: "world.model_lod",
+        note: "Mission LODSettings and global ModelLODSettings records load fail-closed into scaled detail categories and explicit model distances; static placements with loaded trailing-character model chains switch levels and apply cutoff distances by live camera depth, while skinned character and deformed spline higher-LOD chains remain deferred.",
     },
     ProvisionalMarker {
         capability: "world.static_dynamic_families",

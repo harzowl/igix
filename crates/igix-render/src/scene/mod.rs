@@ -155,7 +155,11 @@ static RENDER_PROVISIONAL_MARKERS: &[ProvisionalMarker] = &[
     },
     ProvisionalMarker {
         capability: "render.object_lightmaps",
-        note: "LOD-0 placement and attached sub-model .olm pages pack into one shared atlas with remapped secondary UVs and multiply texture by baked light; higher LODs, attachment runtime behavior and retail accept-test timestamps remain deferred.",
+        note: "LOD-0 placement and attached sub-model .olm pages pack into one shared atlas with remapped secondary UVs and multiply texture by baked light; static multi-level placements reuse the root binding while separate higher-LOD .olm page alignment, attachment runtime behavior and retail accept-test timestamps remain deferred.",
+    },
+    ProvisionalMarker {
+        capability: "render.model_lod",
+        note: "Static placements with multiple loaded LOD levels spawn per-level batches and select visibility each camera update from loaded explicit thresholds or implicit radius/complexity scales, hiding levels past authored cutoffs; skinned character and deformed spline higher-LOD meshes remain deferred.",
     },
     ProvisionalMarker {
         capability: "render.fog",
