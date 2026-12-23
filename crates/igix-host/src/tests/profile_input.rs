@@ -207,23 +207,30 @@ fn default_weapon_optics_peek_and_alternate_fire_bind() {
     assert!(binoculars.weapon.binoculars);
 }
 
-#[test]
-fn quick_tap_alternate_fire_is_sampled() {
-    let settings = Settings::default();
-    let bindings = configured_bindings(&settings, None);
+/// Samples one mouse button pressed and released before a host frame.
+fn quick_mouse_tap(bindings: &PlayerInputBindings, button: MouseButton) -> PlayerInput {
     let mut mouse = ButtonInput::<MouseButton>::default();
 
-    mouse.press(MouseButton::Right);
-    mouse.release(MouseButton::Right);
+    mouse.press(button);
+    mouse.release(button);
 
-    let quick_tap = bindings.player_input(
+    bindings.player_input(
         &pressed_keys(vec![]),
         Some(&mouse),
         MouseWheelInput::default(),
         true,
-    );
+    )
+}
 
-    assert!(quick_tap.weapon.alternate_fire);
+#[test]
+fn quick_mouse_clicks_sample_fire_and_alternate_fire() {
+    let settings = Settings::default();
+    let bindings = configured_bindings(&settings, None);
+    let fire = quick_mouse_tap(&bindings, MouseButton::Left);
+    let alternate = quick_mouse_tap(&bindings, MouseButton::Right);
+
+    assert!(fire.fire);
+    assert!(alternate.weapon.alternate_fire);
 }
 
 #[test]

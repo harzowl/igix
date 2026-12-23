@@ -84,9 +84,37 @@ impl ActionPressLatch {
     }
 }
 
+/// Category-selection press latch held until the next fixed combat tick.
+#[derive(Debug, Clone, Copy, Default)]
+struct CategoryPressLatch {
+    /// Category slot waiting for the next fixed combat tick.
+    pending: Option<u8>,
+}
+
+impl CategoryPressLatch {
+    /// Samples one selected category, holding it until combat runs.
+    fn apply(&mut self, value: &mut Option<u8>) {
+        if let Some(slot) = *value {
+            self.pending = Some(slot);
+        }
+
+        *value = self.pending;
+    }
+
+    /// Clears a consumed latch once a fixed combat tick has run.
+    fn finish_advance(&mut self, combat_ticks: u32) {
+        if combat_ticks > 0 {
+            self.pending = None;
+        }
+    }
+}
+
 /// Per-action latches for one-shot host controls.
 #[derive(Debug, Clone, Copy, Default)]
 struct ViewerInputLatches {
+    /// Primary-fire press edge.
+    fire: ActionPressLatch,
+
     /// Alternate-fire press edge.
     alternate_fire: ActionPressLatch,
 
@@ -95,6 +123,57 @@ struct ViewerInputLatches {
 
     /// Zoom-out wheel notch or key press.
     zoom_out: ActionPressLatch,
+
+    /// Jump press edge.
+    jump: ActionPressLatch,
+
+    /// Reload press edge.
+    reload: ActionPressLatch,
+
+    /// Binocular toggle press edge.
+    binoculars: ActionPressLatch,
+
+    /// Next-weapon press edge.
+    next_weapon: ActionPressLatch,
+
+    /// Previous-weapon press edge.
+    previous_weapon: ActionPressLatch,
+
+    /// Weapon-category selection edge.
+    weapon_category: CategoryPressLatch,
+}
+
+impl ViewerInputLatches {
+    /// Applies latched one-shot values onto a sampled player input.
+    fn apply(&mut self, input: &mut PlayerInput, wheel: MouseWheelInput) {
+        self.fire.apply(&mut input.fire, false);
+        self.alternate_fire
+            .apply(&mut input.weapon.alternate_fire, false);
+        self.zoom_in.apply(&mut input.weapon.zoom_in, wheel.up);
+        self.zoom_out.apply(&mut input.weapon.zoom_out, wheel.down);
+        self.jump.apply(&mut input.jump, false);
+        self.reload.apply(&mut input.reload, false);
+        self.binoculars.apply(&mut input.weapon.binoculars, false);
+        self.next_weapon.apply(&mut input.weapon.next_weapon, false);
+        self.previous_weapon
+            .apply(&mut input.weapon.previous_weapon, false);
+        self.weapon_category
+            .apply(&mut input.weapon.weapon_category);
+    }
+
+    /// Clears consumed latches once a fixed combat tick has run.
+    fn finish_advance(&mut self, combat_ticks: u32) {
+        self.fire.finish_advance(combat_ticks);
+        self.alternate_fire.finish_advance(combat_ticks);
+        self.zoom_in.finish_advance(combat_ticks);
+        self.zoom_out.finish_advance(combat_ticks);
+        self.jump.finish_advance(combat_ticks);
+        self.reload.finish_advance(combat_ticks);
+        self.binoculars.finish_advance(combat_ticks);
+        self.next_weapon.finish_advance(combat_ticks);
+        self.previous_weapon.finish_advance(combat_ticks);
+        self.weapon_category.finish_advance(combat_ticks);
+    }
 }
 
 /// Bevy resource wrapping the Bevy-free integrated gameplay session.
@@ -328,12 +407,7 @@ fn advance_gameplay_input(
     let input = sample_gameplay_input(gameplay, state, keys, mouse, scroll, scroll_ratio);
     let combat_ticks = advance_gameplay_frame(gameplay, dynamic_poses, &input, delta_seconds);
 
-    gameplay
-        .input_latches
-        .alternate_fire
-        .finish_advance(combat_ticks);
-    gameplay.input_latches.zoom_in.finish_advance(combat_ticks);
-    gameplay.input_latches.zoom_out.finish_advance(combat_ticks);
+    gameplay.input_latches.finish_advance(combat_ticks);
 }
 
 /// Updates the cutscene-break key and returns whether a cutscene is active.
@@ -361,18 +435,7 @@ fn sample_gameplay_input(
     let mut input = state
         .input_bindings
         .player_input(keys, mouse, wheel, captured);
-    gameplay
-        .input_latches
-        .alternate_fire
-        .apply(&mut input.weapon.alternate_fire, false);
-    gameplay
-        .input_latches
-        .zoom_in
-        .apply(&mut input.weapon.zoom_in, wheel.up);
-    gameplay
-        .input_latches
-        .zoom_out
-        .apply(&mut input.weapon.zoom_out, wheel.down);
+    gameplay.input_latches.apply(&mut input, wheel);
 
     input
 }
@@ -623,5 +686,73 @@ fn handle_hotkeys(gameplay: &mut ViewerGameplay, keys: &ButtonInput<KeyCode>) {
             gameplay.free_fly = false;
             gameplay.session.set_paused(false);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Builds one empty gameplay input snapshot for latch tests.
+    fn empty_input() -> PlayerInput {
+        PlayerInput::default()
+    }
+
+    #[test]
+    fn category_and_cycle_presses_latch_until_combat_tick() {
+        let mut latches = ViewerInputLatches::default();
+        let mut input = empty_input();
+
+        input.weapon.weapon_category = Some(2);
+        input.weapon.next_weapon = true;
+        latches.apply(&mut input, MouseWheelInput::default());
+
+        assert_eq!(input.weapon.weapon_category, Some(2));
+        assert!(input.weapon.next_weapon);
+
+        let mut released = empty_input();
+        latches.apply(&mut released, MouseWheelInput::default());
+
+        assert_eq!(released.weapon.weapon_category, Some(2));
+        assert!(released.weapon.next_weapon);
+
+        latches.finish_advance(0);
+
+        let mut still_pending = empty_input();
+        latches.apply(&mut still_pending, MouseWheelInput::default());
+
+        assert_eq!(still_pending.weapon.weapon_category, Some(2));
+        assert!(still_pending.weapon.next_weapon);
+
+        latches.finish_advance(1);
+
+        let mut consumed = empty_input();
+        latches.apply(&mut consumed, MouseWheelInput::default());
+
+        assert_eq!(consumed.weapon.weapon_category, None);
+        assert!(!consumed.weapon.next_weapon);
+    }
+
+    #[test]
+    fn quick_fire_click_latches_until_combat_tick() {
+        let mut latches = ViewerInputLatches::default();
+        let mut pressed = empty_input();
+
+        pressed.fire = true;
+        latches.apply(&mut pressed, MouseWheelInput::default());
+
+        assert!(pressed.fire);
+
+        let mut released = empty_input();
+        latches.apply(&mut released, MouseWheelInput::default());
+
+        assert!(released.fire);
+
+        latches.finish_advance(1);
+
+        let mut consumed = empty_input();
+        latches.apply(&mut consumed, MouseWheelInput::default());
+
+        assert!(!consumed.fire);
     }
 }

@@ -306,7 +306,9 @@ impl PlayerInputBindings {
             crouch: self.action_active(keys, mouse, wheel, InputAction::Crouch, false),
             interact: self.action_active(keys, mouse, wheel, InputAction::Activate, false),
             peek: self.action_active(keys, mouse, wheel, InputAction::Peek, false),
-            fire: captured && self.action_active(keys, mouse, wheel, InputAction::Fire, false),
+            fire: captured
+                && (self.action_active(keys, mouse, wheel, InputAction::Fire, false)
+                    || self.action_active(keys, mouse, wheel, InputAction::Fire, true)),
             reload: captured && self.action_active(keys, mouse, wheel, InputAction::Reload, true),
             weapon: PlayerWeaponInput {
                 alternate_fire: captured
