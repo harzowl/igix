@@ -28,6 +28,16 @@ fn assert_material_and_missile_payload(definitions: &GameplayDefinitions) {
     );
     assert!((concrete.impact_effect(true, 0).decal_scale - 0.06).abs() < 1e-6);
 
+    let primary = concrete.impact_effect(false, 0);
+
+    assert!(primary.dust_enabled);
+    assert!(primary.secondary_explosion_enabled);
+
+    let secondary = concrete.impact_effect(true, 0);
+
+    assert!(!secondary.dust_enabled);
+    assert!(!secondary.secondary_explosion_enabled);
+
     let missile = definitions
         .physics_objects
         .iter()

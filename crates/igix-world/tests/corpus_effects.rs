@@ -15,7 +15,9 @@ fn level1_loads_authored_effect_sprites_material_decals_and_snow_texture() {
     let scene = world_scene("location0/level1");
     let art = &scene.presentation.effect_art;
 
-    assert_eq!(art.sprites.len(), 4);
+    assert_eq!(art.sprites.len(), 5);
+
+    assert!(art.sprite("concrete1.spr").is_some());
 
     let blood = art.sprite("blood1.spr").expect("blood sprite");
 
