@@ -428,8 +428,8 @@ fn decode_car_door(
     require_count(parameters, 3, "TASKTYPE_CARDOOR", call)?;
 
     Ok(MagicObjectParameters::CarDoor {
-        axis: param_int(&parameters[0], call, "axis")?,
-        speed: param_number(&parameters[1], call, "speed")?,
+        axis: param_axis(&parameters[0], call, "axis")?,
+        speed: param_positive_number(&parameters[1], call, "speed")?,
         open_angle_degrees: param_number(&parameters[2], call, "open angle")?,
     })
 }
@@ -442,10 +442,46 @@ fn decode_heli_door(
     require_count(parameters, 3, "TASKTYPE_HELIDOOR", call)?;
 
     Ok(MagicObjectParameters::HeliDoor {
-        mode: param_int(&parameters[0], call, "mode")?,
-        speed: param_number(&parameters[1], call, "speed")?,
+        mode: param_axis(&parameters[0], call, "mode")?,
+        speed: param_positive_number(&parameters[1], call, "speed")?,
         distance_metres: param_number(&parameters[2], call, "distance")?,
     })
+}
+
+/// Reads one raw coordinate axis selector in the `0..=2` range.
+fn param_axis(value: &Value, call: &RecordedCall, label: &str) -> Result<i32, MissionError> {
+    let axis = param_int(value, call, label)?;
+
+    if (0..=2).contains(&axis) {
+        return Ok(axis);
+    }
+
+    Err(MissionError::at(
+        MissionErrorKind::InvalidValue,
+        &call.script,
+        call.pc,
+        format!("DefineMagicObj {label}: expected axis 0..=2, found {axis}"),
+    ))
+}
+
+/// Reads one finite strictly positive motion speed parameter.
+fn param_positive_number(
+    value: &Value,
+    call: &RecordedCall,
+    label: &str,
+) -> Result<f32, MissionError> {
+    let speed = param_number(value, call, label)?;
+
+    if speed > 0.0 {
+        return Ok(speed);
+    }
+
+    Err(MissionError::at(
+        MissionErrorKind::InvalidValue,
+        &call.script,
+        call.pc,
+        format!("DefineMagicObj {label}: expected positive speed, found {speed}"),
+    ))
 }
 
 /// Decodes `TASKTYPE_HELIWHEEL` parameters.
@@ -805,6 +841,67 @@ mod tests {
             }
         );
         assert!(!hit_zone.has_visible_geometry());
+    }
+
+    #[test]
+    fn magic_object_car_door_rejects_invalid_axis() {
+        let valid = parse(
+            "TASKTYPE_CARDOOR",
+            vec![Value::int(1), Value::Float { value: 30.0 }, Value::int(-90)],
+        )
+        .expect("valid car door");
+
+        assert_eq!(
+            valid.behavior,
+            MagicObjectParameters::CarDoor {
+                axis: 1,
+                speed: 30.0,
+                open_angle_degrees: -90.0,
+            }
+        );
+        assert_error_kind(
+            parse(
+                "TASKTYPE_CARDOOR",
+                vec![Value::int(3), Value::int(30), Value::int(-90)],
+            ),
+            MissionErrorKind::InvalidValue,
+        );
+    }
+
+    #[test]
+    fn magic_object_heli_door_rejects_bad_mode_and_speed() {
+        let heli = parse(
+            "TASKTYPE_HELIDOOR",
+            vec![
+                Value::int(1),
+                Value::Float { value: 0.6 },
+                Value::Float { value: 2.65 },
+            ],
+        )
+        .expect("valid heli door");
+
+        assert_eq!(
+            heli.behavior,
+            MagicObjectParameters::HeliDoor {
+                mode: 1,
+                speed: 0.6,
+                distance_metres: 2.65,
+            }
+        );
+        assert_error_kind(
+            parse(
+                "TASKTYPE_HELIDOOR",
+                vec![Value::int(1), Value::int(0), Value::int(2)],
+            ),
+            MissionErrorKind::InvalidValue,
+        );
+        assert_error_kind(
+            parse(
+                "TASKTYPE_HELIDOOR",
+                vec![Value::int(-1), Value::Float { value: 0.6 }, Value::int(2)],
+            ),
+            MissionErrorKind::InvalidValue,
+        );
     }
 
     #[test]
