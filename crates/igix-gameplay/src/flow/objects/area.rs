@@ -181,14 +181,25 @@ impl AreaRotation {
 
     /// Builds the raw z-up Euler rotation matrix `Rz(third) * Ry(second) * Rx(first)`.
     pub(in crate::flow) fn from_euler(angles: OrientationAngles) -> Self {
-        let (sx, cx) = f64::from(angles.first).sin_cos();
-        let (sy, cy) = f64::from(angles.second).sin_cos();
-        let (sz, cz) = f64::from(angles.third).sin_cos();
-        let rotate_x = rotation_x(sx, cx);
-        let rotate_y = rotation_y(sy, cy);
-        let rotate_z = rotation_z(sz, cz);
+        let matrix = crate::coords::RawEulerMatrix::from_angles(angles);
 
-        multiply_matrix(multiply_matrix(rotate_z, rotate_y), rotate_x)
+        Self {
+            first_row: AreaRotationRow {
+                x: matrix.first_row.x,
+                y: matrix.first_row.y,
+                z: matrix.first_row.z,
+            },
+            second_row: AreaRotationRow {
+                x: matrix.second_row.x,
+                y: matrix.second_row.y,
+                z: matrix.second_row.z,
+            },
+            third_row: AreaRotationRow {
+                x: matrix.third_row.x,
+                y: matrix.third_row.y,
+                z: matrix.third_row.z,
+            },
+        }
     }
 }
 
@@ -304,108 +315,6 @@ fn parse_criteria(source: &str) -> Result<u32, String> {
 /// Resolves one script criteria selector name into its internal bit.
 fn criteria_token(token: &str) -> Option<u32> {
     CriteriaSelector::from_name(token).map(CriteriaSelector::bits)
-}
-
-/// Builds the raw X-axis rotation matrix from its sine and cosine.
-fn rotation_x(sin: f64, cos: f64) -> AreaRotation {
-    AreaRotation {
-        first_row: AreaRotationRow {
-            x: 1.0,
-            y: 0.0,
-            z: 0.0,
-        },
-        second_row: AreaRotationRow {
-            x: 0.0,
-            y: cos,
-            z: -sin,
-        },
-        third_row: AreaRotationRow {
-            x: 0.0,
-            y: sin,
-            z: cos,
-        },
-    }
-}
-
-/// Builds the raw Y-axis rotation matrix from its sine and cosine.
-fn rotation_y(sin: f64, cos: f64) -> AreaRotation {
-    AreaRotation {
-        first_row: AreaRotationRow {
-            x: cos,
-            y: 0.0,
-            z: sin,
-        },
-        second_row: AreaRotationRow {
-            x: 0.0,
-            y: 1.0,
-            z: 0.0,
-        },
-        third_row: AreaRotationRow {
-            x: -sin,
-            y: 0.0,
-            z: cos,
-        },
-    }
-}
-
-/// Builds the raw Z-axis rotation matrix from its sine and cosine.
-fn rotation_z(sin: f64, cos: f64) -> AreaRotation {
-    AreaRotation {
-        first_row: AreaRotationRow {
-            x: cos,
-            y: -sin,
-            z: 0.0,
-        },
-        second_row: AreaRotationRow {
-            x: sin,
-            y: cos,
-            z: 0.0,
-        },
-        third_row: AreaRotationRow {
-            x: 0.0,
-            y: 0.0,
-            z: 1.0,
-        },
-    }
-}
-
-/// Multiplies two row-major 3x3 rotation matrices.
-fn multiply_matrix(left: AreaRotation, right: AreaRotation) -> AreaRotation {
-    AreaRotation {
-        first_row: AreaRotationRow {
-            x: left.first_row.x * right.first_row.x
-                + left.first_row.y * right.second_row.x
-                + left.first_row.z * right.third_row.x,
-            y: left.first_row.x * right.first_row.y
-                + left.first_row.y * right.second_row.y
-                + left.first_row.z * right.third_row.y,
-            z: left.first_row.x * right.first_row.z
-                + left.first_row.y * right.second_row.z
-                + left.first_row.z * right.third_row.z,
-        },
-        second_row: AreaRotationRow {
-            x: left.second_row.x * right.first_row.x
-                + left.second_row.y * right.second_row.x
-                + left.second_row.z * right.third_row.x,
-            y: left.second_row.x * right.first_row.y
-                + left.second_row.y * right.second_row.y
-                + left.second_row.z * right.third_row.y,
-            z: left.second_row.x * right.first_row.z
-                + left.second_row.y * right.second_row.z
-                + left.second_row.z * right.third_row.z,
-        },
-        third_row: AreaRotationRow {
-            x: left.third_row.x * right.first_row.x
-                + left.third_row.y * right.second_row.x
-                + left.third_row.z * right.third_row.x,
-            y: left.third_row.x * right.first_row.y
-                + left.third_row.y * right.second_row.y
-                + left.third_row.z * right.third_row.y,
-            z: left.third_row.x * right.first_row.z
-                + left.third_row.y * right.second_row.z
-                + left.third_row.z * right.third_row.z,
-        },
-    }
 }
 
 /// Registers script criteria constants on the flow expression runtime.

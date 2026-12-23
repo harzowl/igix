@@ -93,6 +93,13 @@ pub struct SoundPlaybackSpec {
     /// Shared sample key, offset, gain and audible distance fields.
     pub base: SoundBase,
 
+    /// Whether this leaf is nested under a group root.
+    ///
+    /// A root leaf's local position is overwritten when the engine calls
+    /// `SetSoundInstancePosition`, while a group instantiation retains each
+    /// child leaf's authored `DefineSound` offset.
+    pub offset_is_group_local: bool,
+
     /// Whether playback repeats until stopped.
     pub looping: bool,
 
@@ -131,6 +138,7 @@ impl SoundPlaybackSpec {
                     z: 0.0,
                 },
             },
+            offset_is_group_local: false,
             looping: false,
             duration_seconds: None,
             graph: None,
@@ -291,13 +299,18 @@ impl SoundCatalog {
         };
         let mut specs = Vec::new();
 
-        self.collect_playback_specs(index, &mut specs);
+        self.collect_playback_specs(index, false, &mut specs);
 
         specs
     }
 
     /// Collects leaf playback specs under one definition index.
-    fn collect_playback_specs(&self, index: usize, specs: &mut Vec<SoundPlaybackSpec>) {
+    fn collect_playback_specs(
+        &self,
+        index: usize,
+        group_local: bool,
+        specs: &mut Vec<SoundPlaybackSpec>,
+    ) {
         let Some(definition) = self.definitions.get(index) else {
             return;
         };
@@ -305,7 +318,7 @@ impl SoundCatalog {
         match &definition.kind {
             SoundDefinitionKind::Group => {
                 for &child in &definition.children {
-                    self.collect_playback_specs(child, specs);
+                    self.collect_playback_specs(child, true, specs);
                 }
             }
             SoundDefinitionKind::Sound {
@@ -318,6 +331,7 @@ impl SoundCatalog {
             } => {
                 specs.push(playback_spec(
                     base,
+                    group_local,
                     *looping,
                     None,
                     None,
@@ -349,6 +363,7 @@ impl SoundCatalog {
 
                 specs.push(playback_spec(
                     base,
+                    group_local,
                     true,
                     None,
                     Some(graph),
@@ -377,6 +392,7 @@ impl SoundCatalog {
 
                 specs.push(playback_spec(
                     base,
+                    group_local,
                     *looping,
                     duration_seconds,
                     None,
@@ -413,6 +429,7 @@ impl SoundParameterIndices {
 /// Builds one leaf playback spec from shared base and timing fields.
 fn playback_spec(
     base: &SoundBase,
+    offset_is_group_local: bool,
     looping: bool,
     duration_seconds: Option<f32>,
     graph: Option<SoundGraphSpec>,
@@ -421,6 +438,7 @@ fn playback_spec(
 ) -> SoundPlaybackSpec {
     SoundPlaybackSpec {
         base: base.clone(),
+        offset_is_group_local,
         looping,
         duration_seconds,
         graph,

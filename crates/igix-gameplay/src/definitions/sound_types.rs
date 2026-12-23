@@ -1,15 +1,20 @@
 //! Sound definition metadata shared by scripts and playback resolution.
 
-/// Emitter-local three-axis position offset in metres.
+/// Authored emitter-local three-axis position offset in raw z-up project units.
+///
+/// `DefineSound` arguments 2..4 store raw world units (4096 units per metre)
+/// in the engine's z-up axes. Playback converts the offset to render-local
+/// metres and applies it only while the corresponding sound hierarchy keeps
+/// the leaf's local position.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SoundOffset {
-    /// Offset along the emitter local X axis.
+    /// Offset along the raw local X axis.
     pub x: f32,
 
-    /// Offset along the emitter local Y axis.
+    /// Offset along the raw local Y axis.
     pub y: f32,
 
-    /// Offset along the emitter local Z axis.
+    /// Offset along the raw local Z axis.
     pub z: f32,
 }
 
@@ -28,7 +33,7 @@ pub struct SoundBase {
     /// Maximum audible distance in metres.
     pub max_distance: f32,
 
-    /// Emitter-local position offset in metres.
+    /// Authored emitter-local raw-unit position offset.
     pub offset: SoundOffset,
 }
 

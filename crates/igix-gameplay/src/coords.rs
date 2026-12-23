@@ -1,9 +1,62 @@
 //! Raw mission to render-local gameplay coordinate conversion helpers.
 
 use igix_core::{EnginePosition, RawPosition};
-use igix_mission::{MissionData, ObjectPosition};
+use igix_mission::{MissionData, ObjectPosition, OrientationAngles};
 
 use crate::player::WorldVector;
+
+/// One row of a raw z-up Euler rotation matrix.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct RawEulerRow {
+    /// Component multiplying input X.
+    pub x: f64,
+
+    /// Component multiplying input Y.
+    pub y: f64,
+
+    /// Component multiplying input Z.
+    pub z: f64,
+}
+
+/// Named rows of the raw z-up Euler rotation matrix.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct RawEulerMatrix {
+    /// Row mapping raw local inputs into the raw X world component.
+    pub first_row: RawEulerRow,
+
+    /// Row mapping raw local inputs into the raw Y world component.
+    pub second_row: RawEulerRow,
+
+    /// Row mapping raw local inputs into the raw Z world component.
+    pub third_row: RawEulerRow,
+}
+
+impl RawEulerMatrix {
+    /// Builds the raw z-up Euler rotation matrix `Rz(third) * Ry(second) * Rx(first)`.
+    pub(crate) fn from_angles(angles: OrientationAngles) -> Self {
+        let (sx, cx) = f64::from(angles.first).sin_cos();
+        let (sy, cy) = f64::from(angles.second).sin_cos();
+        let (sz, cz) = f64::from(angles.third).sin_cos();
+
+        Self {
+            first_row: RawEulerRow {
+                x: cz * cy,
+                y: cz * sy * sx - sz * cx,
+                z: cz * sy * cx + sz * sx,
+            },
+            second_row: RawEulerRow {
+                x: sz * cy,
+                y: sz * sy * sx + cz * cx,
+                z: sz * sy * cx - cz * sx,
+            },
+            third_row: RawEulerRow {
+                x: -sy,
+                y: cy * sx,
+                z: cy * cx,
+            },
+        }
+    }
+}
 
 /// Mission-data adapter resolving the authored player coordinate origin.
 pub(crate) trait MissionOriginExt {
