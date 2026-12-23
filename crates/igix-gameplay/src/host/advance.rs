@@ -82,6 +82,7 @@ impl GameplaySession {
             .in_scope(|| self.advance_player_grenades(delta, world))?;
         tracing::trace_span!("player_devices")
             .in_scope(|| self.advance_player_devices(delta, world))?;
+        tracing::trace_span!("player_casings").in_scope(|| self.advance_player_casings(delta));
 
         let player_dead = self.session_player.player.health() <= 0.0;
 
@@ -152,6 +153,8 @@ impl GameplaySession {
                 .runtime_trackers
                 .last_cutscene_deletions = deletions;
             self.session_effects.effects = crate::systems::EffectRuntime::new();
+            self.session_effects.casings.clear();
+            self.session_effects.casing_tick_remainder = 0.0;
         }
     }
 

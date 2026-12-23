@@ -13,6 +13,7 @@ mod input_recording;
 mod missions;
 mod objects;
 mod pickups;
+mod player_casings;
 mod player_combat;
 mod player_devices;
 mod player_fire;
@@ -190,6 +191,8 @@ impl GameplaySession {
             },
             session_effects: GameplaySessionEffectFields {
                 effects: EffectRuntime::new(),
+                casings: Vec::new(),
+                casing_tick_remainder: 0.0,
                 pending_explosion_events: Vec::new(),
             },
             session_mount: GameplaySessionMountFields {
@@ -215,6 +218,7 @@ impl GameplaySession {
                 input_journal: setup.input_journal,
                 sound_bank,
                 combat_random: crate::random::PseudoRandomState::seeded(0),
+                weapon_model_points: BTreeMap::new(),
             },
             state: GameplaySessionState {
                 dynamic_state: GameplaySessionDynamicState {
@@ -321,6 +325,25 @@ impl GameplaySession {
     #[must_use]
     pub fn effect_descriptors(&self) -> Vec<EffectDescriptor> {
         self.session_effects.effects.descriptors()
+    }
+
+    /// Returns renderer-facing descriptors for active transient effect models.
+    #[must_use]
+    pub fn effect_model_descriptors(&self) -> Vec<crate::systems::ModelEffectDescriptor> {
+        let mut descriptors = self.casing_model_descriptors();
+
+        descriptors.extend(self.m203_model_descriptors());
+
+        descriptors
+    }
+
+    /// Installs loaded gun-model point 3 anchors keyed by weapon id.
+    ///
+    /// Callers provide the camera-local anchor transformed from each weapon's
+    /// loaded `Gun Model` `MVTX` record 3. Firing a weapon with an authored
+    /// `Casing Model` fails closed when its anchor is absent.
+    pub fn set_weapon_model_points(&mut self, points: BTreeMap<i32, WorldVector>) {
+        self.session_runtime.weapon_model_points = points;
     }
 
     /// Returns the current mission-flow HUD snapshot.

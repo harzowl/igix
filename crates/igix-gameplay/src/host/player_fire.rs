@@ -397,6 +397,7 @@ impl GameplaySession {
         let tracer = tracer_for_weapon(&self.session_definitions.definitions, weapon);
 
         self.play_player_fire_sound(weapon, origin);
+        self.spawn_player_casing(weapon, &camera)?;
 
         let recoil = self.sample_weapon_recoil(weapon);
         let spread_degrees = if trigger_shot_index < FIRST_MAX_SPREAD_SHOT_INDEX {
