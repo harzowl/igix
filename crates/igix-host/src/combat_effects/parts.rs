@@ -151,11 +151,18 @@ fn build_explosion_card_parts(
         expansion,
         horizontal_scale,
         vertical_scale,
+        fireballs,
         ..
     } = descriptor
     else {
         return None;
     };
+
+    // Recovered `Explosion0` stores fragments at +0x68 and fireballs at +0x6c.
+    // Only a non-zero fireball budget creates expanding fireball cards.
+    if fireballs == 0 {
+        return None;
+    }
 
     let Some(art) = art else {
         tracing::warn!("explosion effect skipped: missing effect art handles");
@@ -215,7 +222,7 @@ mod tests {
         }
     }
 
-    fn sample_explosion() -> EffectDescriptor {
+    fn sample_explosion(fireballs: u32) -> EffectDescriptor {
         EffectDescriptor::Explosion {
             position: WorldVector::ZERO,
             expansion: 0.25,
@@ -224,32 +231,12 @@ mod tests {
             horizontal_scale: 1.0,
             vertical_scale: 1.0,
             damage_scale: 1.0,
-            fireballs: 1,
+            fireballs,
         }
     }
 
-    #[test]
-    fn effect_parts_fail_closed_without_authored_art() {
-        let camera = sample_camera();
-        let explosion = sample_explosion();
-        let decal = EffectDescriptor::Decal {
-            position: WorldVector::ZERO,
-            normal: WorldVector::vertical(1.0),
-            texture: "missing.tex".to_owned(),
-            scale: 0.2,
-            alpha: 1.0,
-        };
-
-        assert!(EffectParts::build(explosion, None, &camera, None).is_none());
-        assert!(
-            EffectParts::build(decal, Some(&EffectArtHandles::default()), &camera, None).is_none()
-        );
-    }
-
-    #[test]
-    fn explosion_card_uses_additive_fireball_blend() {
-        let camera = sample_camera();
-        let art = EffectArtHandles {
+    fn fireball_art() -> EffectArtHandles {
+        EffectArtHandles {
             sprites: vec![EffectSpriteHandles {
                 file_name: "fireball.spr".to_owned(),
                 image: Default::default(),
@@ -263,11 +250,42 @@ mod tests {
                 }],
             }],
             ..Default::default()
+        }
+    }
+
+    #[test]
+    fn effect_parts_fail_closed_without_authored_art() {
+        let camera = sample_camera();
+        let decal = EffectDescriptor::Decal {
+            position: WorldVector::ZERO,
+            normal: WorldVector::vertical(1.0),
+            texture: "missing.tex".to_owned(),
+            scale: 0.2,
+            alpha: 1.0,
         };
-        let parts = EffectParts::build(sample_explosion(), Some(&art), &camera, None)
+
+        assert!(EffectParts::build(sample_explosion(1), None, &camera, None).is_none());
+        assert!(
+            EffectParts::build(decal, Some(&EffectArtHandles::default()), &camera, None).is_none()
+        );
+    }
+
+    #[test]
+    fn explosion_card_uses_additive_fireball_blend() {
+        let camera = sample_camera();
+        let parts = EffectParts::build(sample_explosion(1), Some(&fireball_art()), &camera, None)
             .expect("explosion parts with fireball art");
 
         assert_eq!(parts.material.blend_mode(), EffectBlendMode::Additive);
         assert!(approx(parts.material.tint().alpha, 0.75));
+    }
+
+    #[test]
+    fn explosion_card_is_skipped_without_fireballs() {
+        let camera = sample_camera();
+
+        assert!(
+            EffectParts::build(sample_explosion(0), Some(&fireball_art()), &camera, None).is_none()
+        );
     }
 }
