@@ -25,6 +25,7 @@ impl GameplaySession {
         self.state.dynamic_state.player_grenades.clear();
         self.state.dynamic_state.player_mines.clear();
         self.state.dynamic_state.player_missiles.clear();
+        self.session_effects.pending_explosion_events.clear();
         self.state.sound_state.pending_sound_requests.clear();
         self.state.sound_state.next_transient_sound_id = 1;
         self.state.sound_state.footstep_counter = 0;

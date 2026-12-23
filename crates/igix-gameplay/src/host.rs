@@ -7,6 +7,7 @@ mod ai_events;
 mod ai_tasks;
 mod areas;
 mod combat;
+mod explosion_events;
 mod fences;
 mod input_recording;
 mod missions;
@@ -71,6 +72,7 @@ pub struct GameplayFrame {
 
 mod session_parts;
 
+pub use explosion_events::ExplosionEvent;
 use session_parts::GuardSpawn;
 pub use session_parts::{
     GameplaySessionAiScriptFields, GameplaySessionCameraFields, GameplaySessionDefinitionFields,
@@ -188,6 +190,7 @@ impl GameplaySession {
             },
             session_effects: GameplaySessionEffectFields {
                 effects: EffectRuntime::new(),
+                pending_explosion_events: Vec::new(),
             },
             session_mount: GameplaySessionMountFields {
                 mount: StationaryGunMount::detached(),

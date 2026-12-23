@@ -25,7 +25,7 @@ pub mod systems;
 mod value;
 
 pub use error::{GameplayError, GameplayErrorKind};
-pub use host::{GameplayFrame, GameplaySession};
+pub use host::{ExplosionEvent, GameplayFrame, GameplaySession};
 pub use igix_mission::ColorRgb;
 pub use localization::MessageCatalog;
 pub use player_profile::{ActivePlayerProfile, GameplayAudioSettings};

@@ -187,6 +187,9 @@ pub struct GameplaySessionMountFields {
 pub struct GameplaySessionEffectFields {
     /// Transient effect runtime.
     pub(super) effects: EffectRuntime,
+
+    /// Queued radial explosions awaiting world-object blast consumption.
+    pub(super) pending_explosion_events: Vec<crate::host::ExplosionEvent>,
 }
 
 /// Loaded navigation graph state for a gameplay session.
