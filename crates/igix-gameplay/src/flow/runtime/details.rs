@@ -52,6 +52,48 @@ pub struct MissionFlowExecution {
     pub(in crate::flow) area_humans: Vec<AreaHuman>,
 }
 
+/// Script task-id-keyed pose tables.
+#[derive(Debug, Default)]
+pub struct TaskPoseTables {
+    /// Current raw task positions keyed by script task id.
+    pub(in crate::flow) positions: HashMap<i32, RawPosition>,
+
+    /// Initial raw task positions keyed by script task id.
+    pub(in crate::flow) initial_positions: HashMap<i32, RawPosition>,
+
+    /// Current engine-space task rotations keyed by script task id.
+    pub(in crate::flow) rotations: HashMap<i32, TaskRotation>,
+
+    /// Initial engine-space task rotations keyed by script task id.
+    pub(in crate::flow) initial_rotations: HashMap<i32, TaskRotation>,
+}
+
+/// Raw mission-index-keyed pose tables for owner attachment composition.
+#[derive(Debug, Default)]
+pub struct RawTaskPoseTables {
+    /// Current raw task positions keyed by raw mission task index.
+    pub(in crate::flow) positions: HashMap<usize, RawPosition>,
+
+    /// Initial raw task positions keyed by raw mission task index.
+    pub(in crate::flow) initial_positions: HashMap<usize, RawPosition>,
+
+    /// Current engine-space rotations keyed by raw mission task index.
+    pub(in crate::flow) rotations: HashMap<usize, TaskRotation>,
+
+    /// Initial engine-space rotations keyed by raw mission task index.
+    pub(in crate::flow) initial_rotations: HashMap<usize, TaskRotation>,
+}
+
+/// Bidirectional script task id and raw mission task index lookup tables.
+#[derive(Debug, Default)]
+pub struct TaskIndexTables {
+    /// Script task id for each raw mission task index when non-negative.
+    pub(in crate::flow) raw_to_task_id: HashMap<usize, i32>,
+
+    /// First raw mission task index for each non-negative script task id.
+    pub(in crate::flow) task_to_raw: HashMap<i32, usize>,
+}
+
 /// Mission-flow vehicle, container, cutscene and camera-filter subsystem state.
 #[derive(Debug)]
 pub struct MissionFlowSubsystems {
@@ -61,17 +103,17 @@ pub struct MissionFlowSubsystems {
     /// Vehicle candidates supplied for `AreaActivate` counting.
     pub(in crate::flow) area_vehicles: Vec<WorldVector>,
 
-    /// Current raw task positions used by cutscene link and look-at references.
-    pub(in crate::flow) task_positions: HashMap<i32, RawPosition>,
+    /// Script task-id-keyed current and initial pose tables.
+    pub(in crate::flow) task_poses: TaskPoseTables,
 
-    /// Initial raw task positions used to follow moving link references.
-    pub(in crate::flow) task_initial_positions: HashMap<i32, RawPosition>,
+    /// Raw-index-keyed current and initial pose tables.
+    pub(in crate::flow) raw_task_poses: RawTaskPoseTables,
 
-    /// Current engine-space task rotations used to follow linked cutscene tasks.
-    pub(in crate::flow) task_rotations: HashMap<i32, TaskRotation>,
+    /// Script task id and raw mission task index lookups.
+    pub(in crate::flow) task_index: TaskIndexTables,
 
-    /// Initial engine-space task rotations stored when cutscene links resolve.
-    pub(in crate::flow) task_initial_rotations: HashMap<i32, TaskRotation>,
+    /// Nearest object-base owner raw task index for each raw mission task.
+    pub(in crate::flow) object_parent_by_raw: Vec<Option<usize>>,
 
     /// Raw mission tasks gated by one or more ancestor conditional containers.
     pub(in crate::flow) container_members: Vec<ContainerMember>,

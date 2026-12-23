@@ -427,55 +427,102 @@ pub(super) fn cutscene_start_seconds(record: &GameplayTaskRecord) -> Result<f64,
     Ok(f64::from(value))
 }
 
-/// Collects initial raw positions for tasks referenced by cutscene cameras.
-pub(super) fn collect_task_positions(
-    mission: &MissionData,
-    tree: &TaskTree,
-    projected: &[GameplayTaskRecord],
-) -> HashMap<i32, RawPosition> {
-    let mut positions = HashMap::new();
+/// Initial task positions collected by script id and raw task index.
+pub(super) struct CollectedTaskPositions {
+    /// Initial positions keyed by raw mission task index.
+    pub(super) raw_positions: HashMap<usize, RawPosition>,
 
-    for record in projected {
-        if record.header.task_id < 0 {
-            continue;
-        }
+    /// Initial positions keyed by non-negative script task id.
+    pub(super) task_positions: HashMap<i32, RawPosition>,
+}
 
-        if let Some(position) = task_record_position(record) {
-            positions.insert(record.header.task_id, position);
-        }
-    }
-
-    let mut splines: HashMap<i32, Option<SplinePath>> = HashMap::new();
-
-    for train in &mission.model_state.trains {
-        if train.header.task_id < 0 || positions.contains_key(&train.header.task_id) {
-            continue;
-        }
-
-        let path = splines
-            .entry(train.parameters.railroad_task_id)
-            .or_insert_with(|| build_rail_path(mission, tree, train.parameters.railroad_task_id));
-        let Some(path) = path.as_ref() else {
-            continue;
+impl CollectedTaskPositions {
+    /// Collects initial raw positions for cutscene and attached-object queries.
+    pub(super) fn collect(
+        mission: &MissionData,
+        tree: &TaskTree,
+        projected: &[GameplayTaskRecord],
+    ) -> Self {
+        let mut collected = Self {
+            raw_positions: HashMap::new(),
+            task_positions: HashMap::new(),
         };
-        let total = path.total_length();
 
-        if total <= 1.0e-9 {
-            continue;
+        for record in projected {
+            collected.insert_record(record);
         }
 
-        let mut distance = f64::from(train.parameters.track_position) % total;
+        collected.insert_train_rail_positions(mission, tree);
 
-        if distance < 0.0 {
-            distance += total;
-        }
+        collected
+    }
 
-        if let Some(position) = path.sample_position(distance) {
-            positions.insert(train.header.task_id, position);
+    /// Inserts one projected record's authored position when declared.
+    fn insert_record(&mut self, record: &GameplayTaskRecord) {
+        let Some(position) = task_record_position(record) else {
+            return;
+        };
+
+        self.raw_positions
+            .insert(record.header.raw_task_index, position);
+
+        if record.header.task_id >= 0 {
+            self.task_positions.insert(record.header.task_id, position);
         }
     }
 
-    positions
+    /// Inserts rail-sampled positions for trains without an authored position.
+    fn insert_train_rail_positions(&mut self, mission: &MissionData, tree: &TaskTree) {
+        let mut splines: HashMap<i32, Option<SplinePath>> = HashMap::new();
+
+        for train in &mission.model_state.trains {
+            if self
+                .raw_positions
+                .contains_key(&train.header.raw_task_index)
+                || (train.header.task_id >= 0
+                    && self.task_positions.contains_key(&train.header.task_id))
+            {
+                continue;
+            }
+
+            let path = splines
+                .entry(train.parameters.railroad_task_id)
+                .or_insert_with(|| {
+                    build_rail_path(mission, tree, train.parameters.railroad_task_id)
+                });
+            let Some(position) = sample_train_rail_position(path.as_ref(), train) else {
+                continue;
+            };
+
+            self.raw_positions
+                .insert(train.header.raw_task_index, position);
+
+            if train.header.task_id >= 0 {
+                self.task_positions.insert(train.header.task_id, position);
+            }
+        }
+    }
+}
+
+/// Samples one train's authored track distance along its resolved rail path.
+fn sample_train_rail_position(
+    path: Option<&SplinePath>,
+    train: &igix_mission::TrainRecord,
+) -> Option<RawPosition> {
+    let path = path?;
+    let total = path.total_length();
+
+    if total <= 1.0e-9 {
+        return None;
+    }
+
+    let mut distance = f64::from(train.parameters.track_position) % total;
+
+    if distance < 0.0 {
+        distance += total;
+    }
+
+    path.sample_position(distance)
 }
 
 /// Resolves one rail spline path by script task id.

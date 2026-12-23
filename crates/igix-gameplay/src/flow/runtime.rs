@@ -13,9 +13,9 @@ use crate::mission::{
 };
 
 use super::commands::{FlowScriptState, register as register_commands};
-use super::cutscene::{CutsceneTimeline, collect_task_positions, cutscene_start_seconds};
+use super::cutscene::{CollectedTaskPositions, CutsceneTimeline, cutscene_start_seconds};
 use super::lifecycle::ContainerAncestry;
-use super::objects::ObjectState;
+use super::objects::{ObjectState, derives_from_object_base};
 use super::state::{
     FlowExpression, FlowTask, FlowTaskState, TaskKind, is_flow_type, scalar_from_field,
     set_bool_map, set_int_map, task_label, ticks_from_seconds,
@@ -67,9 +67,42 @@ impl MissionFlowRuntime {
             .iter()
             .map(|record| (record.header.raw_task_index, record))
             .collect();
-        let task_positions = collect_task_positions(data, &tree, &projected.tasks);
-        runtime.subsystems.task_initial_positions = task_positions.clone();
-        runtime.subsystems.task_positions = task_positions;
+        let collected_positions = CollectedTaskPositions::collect(data, &tree, &projected.tasks);
+        runtime.subsystems.raw_task_poses.initial_positions =
+            collected_positions.raw_positions.clone();
+        runtime.subsystems.raw_task_poses.positions = collected_positions.raw_positions;
+        runtime.subsystems.task_poses.initial_positions =
+            collected_positions.task_positions.clone();
+        runtime.subsystems.task_poses.positions = collected_positions.task_positions;
+
+        for record in &projected.tasks {
+            let raw = record.header.raw_task_index;
+
+            if record.header.task_id >= 0 {
+                runtime
+                    .subsystems
+                    .task_index
+                    .raw_to_task_id
+                    .insert(raw, record.header.task_id);
+                runtime
+                    .subsystems
+                    .task_index
+                    .task_to_raw
+                    .entry(record.header.task_id)
+                    .or_insert(raw);
+            }
+        }
+
+        runtime.subsystems.object_parent_by_raw = (0..data.world_state.raw_tasks.len())
+            .map(|raw| {
+                tree.ancestors(raw).into_iter().find(|parent| {
+                    data.world_state
+                        .raw_tasks
+                        .get(*parent)
+                        .is_some_and(|task| derives_from_object_base(&task.type_name))
+                })
+            })
+            .collect();
 
         let raw_to_task: HashMap<usize, usize> = projected
             .tasks

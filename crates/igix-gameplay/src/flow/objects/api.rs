@@ -118,7 +118,7 @@ impl MissionFlowRuntime {
     /// Resolves one script task's current render-local position when known.
     #[must_use]
     pub fn task_position_local(&self, task_id: i32) -> Option<WorldVector> {
-        let raw = self.subsystems.task_positions.get(&task_id)?;
+        let raw = self.subsystems.task_poses.positions.get(&task_id)?;
 
         Some(raw.raw_to_local(self.origin_engine))
     }

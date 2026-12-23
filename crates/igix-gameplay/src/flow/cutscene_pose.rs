@@ -56,7 +56,7 @@ impl TaskRotation {
     }
 
     /// Returns the inverse rotation for a unit quaternion.
-    fn inverse(self) -> Self {
+    pub(in crate::flow) fn inverse(self) -> Self {
         Self {
             x: -self.x,
             y: -self.y,
@@ -66,7 +66,7 @@ impl TaskRotation {
     }
 
     /// Rotates one engine-space vector by this unit quaternion.
-    fn rotate(self, point: WorldVector) -> WorldVector {
+    pub(in crate::flow) fn rotate(self, point: WorldVector) -> WorldVector {
         let qx = f64::from(self.x);
         let qy = f64::from(self.y);
         let qz = f64::from(self.z);

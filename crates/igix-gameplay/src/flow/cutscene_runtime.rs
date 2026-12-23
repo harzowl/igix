@@ -242,10 +242,10 @@ impl MissionFlowRuntime {
                 .and_then(|timeline| {
                     timeline.sample_camera_pose(
                         self.execution.tasks[index].runtime_state.seconds,
-                        &self.subsystems.task_positions,
-                        &self.subsystems.task_initial_positions,
-                        &self.subsystems.task_rotations,
-                        &self.subsystems.task_initial_rotations,
+                        &self.subsystems.task_poses.positions,
+                        &self.subsystems.task_poses.initial_positions,
+                        &self.subsystems.task_poses.rotations,
+                        &self.subsystems.task_poses.initial_rotations,
                         self.origin_engine,
                         self.subsystems.camera_filter_mode,
                     )
@@ -277,16 +277,37 @@ impl MissionFlowRuntime {
         self.subsystems.cutscene_pose = pose;
     }
 
+    /// Resolves the raw task index mapped to one script task id.
+    fn raw_index_for_task_id(&self, task_id: i32) -> Option<usize> {
+        self.subsystems
+            .task_index
+            .task_to_raw
+            .get(&task_id)
+            .copied()
+    }
+
+    /// Resolves the script task id mapped to one raw task index.
+    fn task_id_for_raw_index(&self, raw_task_index: usize) -> Option<i32> {
+        self.subsystems
+            .task_index
+            .raw_to_task_id
+            .get(&raw_task_index)
+            .copied()
+    }
+
     /// Updates one level task's current position from render-local coordinates.
     pub fn set_task_position(&mut self, task_id: i32, position: WorldVector) {
         let raw = position.local_to_raw(self.origin_engine);
+        let raw_task_index = self.raw_index_for_task_id(task_id);
 
-        self.subsystems.task_positions.insert(task_id, raw);
+        self.store_current_position(Some(task_id), raw_task_index, raw);
     }
 
     /// Updates one level task's current rotation from an engine quaternion.
     pub fn set_task_rotation(&mut self, task_id: i32, rotation: TaskRotation) {
-        self.subsystems.task_rotations.insert(task_id, rotation);
+        let raw_task_index = self.raw_index_for_task_id(task_id);
+
+        self.store_current_rotation(Some(task_id), raw_task_index, rotation);
     }
 
     /// Updates one level task's current position and rotation.
@@ -295,20 +316,142 @@ impl MissionFlowRuntime {
         self.set_task_rotation(task_id, rotation);
     }
 
+    /// Updates one raw task's current position from render-local coordinates.
+    pub fn set_task_position_by_raw_index(&mut self, raw_task_index: usize, position: WorldVector) {
+        let raw = position.local_to_raw(self.origin_engine);
+        let task_id = self.task_id_for_raw_index(raw_task_index);
+
+        self.store_current_position(task_id, Some(raw_task_index), raw);
+    }
+
+    /// Updates one raw task's current rotation from an engine quaternion.
+    pub fn set_task_rotation_by_raw_index(
+        &mut self,
+        raw_task_index: usize,
+        rotation: TaskRotation,
+    ) {
+        let task_id = self.task_id_for_raw_index(raw_task_index);
+
+        self.store_current_rotation(task_id, Some(raw_task_index), rotation);
+    }
+
+    /// Updates one raw task's current position and rotation.
+    pub fn set_task_pose_by_raw_index(
+        &mut self,
+        raw_task_index: usize,
+        position: WorldVector,
+        rotation: TaskRotation,
+    ) {
+        self.set_task_position_by_raw_index(raw_task_index, position);
+        self.set_task_rotation_by_raw_index(raw_task_index, rotation);
+    }
+
     /// Stores one level task's initial position for cutscene link composition.
     pub fn seed_task_position(&mut self, task_id: i32, position: WorldVector) {
         let raw = position.local_to_raw(self.origin_engine);
+        let raw_task_index = self.raw_index_for_task_id(task_id);
 
-        self.subsystems.task_initial_positions.insert(task_id, raw);
-        self.subsystems.task_positions.insert(task_id, raw);
+        self.store_initial_position(Some(task_id), raw_task_index, raw);
     }
 
     /// Stores one level task's initial rotation for cutscene link composition.
     pub fn seed_task_rotation(&mut self, task_id: i32, rotation: TaskRotation) {
-        self.subsystems
-            .task_initial_rotations
-            .insert(task_id, rotation);
-        self.subsystems.task_rotations.insert(task_id, rotation);
+        let raw_task_index = self.raw_index_for_task_id(task_id);
+
+        self.store_initial_rotation(Some(task_id), raw_task_index, rotation);
+    }
+
+    /// Stores one raw task's initial position for attached-object composition.
+    pub fn seed_task_position_by_raw_index(
+        &mut self,
+        raw_task_index: usize,
+        position: WorldVector,
+    ) {
+        let raw = position.local_to_raw(self.origin_engine);
+        let task_id = self.task_id_for_raw_index(raw_task_index);
+
+        self.store_initial_position(task_id, Some(raw_task_index), raw);
+    }
+
+    /// Stores one raw task's initial rotation for attached-object composition.
+    pub fn seed_task_rotation_by_raw_index(
+        &mut self,
+        raw_task_index: usize,
+        rotation: TaskRotation,
+    ) {
+        let task_id = self.task_id_for_raw_index(raw_task_index);
+
+        self.store_initial_rotation(task_id, Some(raw_task_index), rotation);
+    }
+
+    /// Records one current position in script-id and raw-index pose tables.
+    fn store_current_position(
+        &mut self,
+        task_id: Option<i32>,
+        raw_task_index: Option<usize>,
+        raw: igix_core::RawPosition,
+    ) {
+        insert_pose_entry(&mut self.subsystems.task_poses.positions, task_id, raw);
+        insert_pose_entry(
+            &mut self.subsystems.raw_task_poses.positions,
+            raw_task_index,
+            raw,
+        );
+    }
+
+    /// Records one current rotation in script-id and raw-index pose tables.
+    fn store_current_rotation(
+        &mut self,
+        task_id: Option<i32>,
+        raw_task_index: Option<usize>,
+        rotation: TaskRotation,
+    ) {
+        insert_pose_entry(&mut self.subsystems.task_poses.rotations, task_id, rotation);
+        insert_pose_entry(
+            &mut self.subsystems.raw_task_poses.rotations,
+            raw_task_index,
+            rotation,
+        );
+    }
+
+    /// Records one initial position in both current and initial pose tables.
+    fn store_initial_position(
+        &mut self,
+        task_id: Option<i32>,
+        raw_task_index: Option<usize>,
+        raw: igix_core::RawPosition,
+    ) {
+        insert_pose_entry(
+            &mut self.subsystems.task_poses.initial_positions,
+            task_id,
+            raw,
+        );
+        insert_pose_entry(
+            &mut self.subsystems.raw_task_poses.initial_positions,
+            raw_task_index,
+            raw,
+        );
+        self.store_current_position(task_id, raw_task_index, raw);
+    }
+
+    /// Records one initial rotation in both current and initial pose tables.
+    fn store_initial_rotation(
+        &mut self,
+        task_id: Option<i32>,
+        raw_task_index: Option<usize>,
+        rotation: TaskRotation,
+    ) {
+        insert_pose_entry(
+            &mut self.subsystems.task_poses.initial_rotations,
+            task_id,
+            rotation,
+        );
+        insert_pose_entry(
+            &mut self.subsystems.raw_task_poses.initial_rotations,
+            raw_task_index,
+            rotation,
+        );
+        self.store_current_rotation(task_id, raw_task_index, rotation);
     }
 
     /// Reports whether a scripted cutscene is actively playing.
@@ -321,6 +464,17 @@ impl MissionFlowRuntime {
     #[must_use]
     pub fn cutscene_camera_pose(&self) -> Option<CutsceneCameraPose> {
         self.subsystems.cutscene_pose
+    }
+}
+
+/// Inserts one optional-key pose value into a lookup table.
+fn insert_pose_entry<K: std::hash::Hash + Eq, V>(
+    map: &mut std::collections::HashMap<K, V>,
+    key: Option<K>,
+    value: V,
+) {
+    if let Some(key) = key {
+        map.insert(key, value);
     }
 }
 

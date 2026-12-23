@@ -544,11 +544,9 @@ impl GameplaySession {
 
     /// Updates a task position by its raw mission task index.
     pub fn set_task_position_by_raw_index(&mut self, raw_task_index: usize, position: WorldVector) {
-        let Some(task_id) = self.task_id_for_raw_index(raw_task_index) else {
-            return;
-        };
-
-        self.session_flow.flow.set_task_position(task_id, position);
+        self.session_flow
+            .flow
+            .set_task_position_by_raw_index(raw_task_index, position);
     }
 
     /// Updates a task pose by its raw mission task index.
@@ -558,13 +556,9 @@ impl GameplaySession {
         position: WorldVector,
         rotation: TaskRotation,
     ) {
-        let Some(task_id) = self.task_id_for_raw_index(raw_task_index) else {
-            return;
-        };
-
         self.session_flow
             .flow
-            .set_task_pose(task_id, position, rotation);
+            .set_task_pose_by_raw_index(raw_task_index, position, rotation);
     }
 
     /// Seeds a task's initial position by its raw mission task index.
@@ -573,11 +567,9 @@ impl GameplaySession {
         raw_task_index: usize,
         position: WorldVector,
     ) {
-        let Some(task_id) = self.task_id_for_raw_index(raw_task_index) else {
-            return;
-        };
-
-        self.session_flow.flow.seed_task_position(task_id, position);
+        self.session_flow
+            .flow
+            .seed_task_position_by_raw_index(raw_task_index, position);
     }
 
     /// Seeds a task's initial rotation by its raw mission task index.
@@ -586,22 +578,8 @@ impl GameplaySession {
         raw_task_index: usize,
         rotation: TaskRotation,
     ) {
-        let Some(task_id) = self.task_id_for_raw_index(raw_task_index) else {
-            return;
-        };
-
-        self.session_flow.flow.seed_task_rotation(task_id, rotation);
-    }
-
-    /// Resolves the script task id for one raw mission task index.
-    fn task_id_for_raw_index(&self, raw_task_index: usize) -> Option<i32> {
-        let task = self
-            .session_mission
-            .mission
-            .world_state
-            .raw_tasks
-            .get(raw_task_index)?;
-
-        (task.task_id >= 0).then_some(task.task_id)
+        self.session_flow
+            .flow
+            .seed_task_rotation_by_raw_index(raw_task_index, rotation);
     }
 }

@@ -28,8 +28,12 @@ impl MissionFlowRuntime {
         self.execution.area_humans.clear();
         self.subsystems.ambient_listener = None;
         self.subsystems.area_vehicles.clear();
-        self.subsystems.task_positions = self.subsystems.task_initial_positions.clone();
-        self.subsystems.task_rotations = self.subsystems.task_initial_rotations.clone();
+        self.subsystems.task_poses.positions = self.subsystems.task_poses.initial_positions.clone();
+        self.subsystems.task_poses.rotations = self.subsystems.task_poses.initial_rotations.clone();
+        self.subsystems.raw_task_poses.positions =
+            self.subsystems.raw_task_poses.initial_positions.clone();
+        self.subsystems.raw_task_poses.rotations =
+            self.subsystems.raw_task_poses.initial_rotations.clone();
         self.subsystems.cutscene_active = false;
         self.subsystems.cutscene_pose = None;
         self.subsystems.camera_filter_mode = 1;
