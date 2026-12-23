@@ -11,7 +11,7 @@ use crate::{
     error::{MissionError, MissionErrorKind},
     lighting::{
         DirlightKeyframeRecord, DirlightRecord, GlobalLightKeyframeRecord, GlobalLightRecord,
-        LightmapInfoRecord,
+        LightmapInfoRecord, MipMapControlRecord,
     },
     placements::{Building, Door, EditRigidObj, HumanPlayerSpawn},
     schema::TaskDeclaration,
@@ -146,6 +146,9 @@ pub struct MissionEnvironmentData {
 
     /// Typed Dirlight tasks.
     pub dir_lights: Vec<DirlightRecord>,
+
+    /// Selected MipMapControl task, when authored.
+    pub mipmap_control: Option<MipMapControlRecord>,
 }
 
 /// Extracted mission lighting keyframes, lightmap info and static object records.

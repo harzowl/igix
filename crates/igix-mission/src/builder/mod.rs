@@ -18,7 +18,7 @@ use crate::extractor::{
 };
 use crate::lighting::{
     DirlightKeyframeRecord, DirlightRecord, GlobalLightKeyframeRecord, GlobalLightRecord,
-    LightmapInfoRecord,
+    LightmapInfoRecord, MipMapControlRecord,
 };
 use crate::patrol::{HumanAiRecord, PatrolPathCommandRecord, PatrolPathRecord};
 use crate::placements::{Building, Door, EditRigidObj, HumanPlayerSpawn};
@@ -109,6 +109,9 @@ pub(crate) struct BuilderLighting {
 
     /// Typed LightmapInfo projections in task order.
     pub(crate) lightmap_infos: Vec<LightmapInfoRecord>,
+
+    /// Typed MipMapControl projections in task order.
+    pub(crate) mipmap_controls: Vec<MipMapControlRecord>,
 }
 
 /// Mission builder fence, wire, switch, terminal and explodable task state.
@@ -331,6 +334,7 @@ impl Builder {
                 terrain_light_maps: self.environment.terrain_light_maps,
                 global_lights: self.lighting.global_lights,
                 dir_lights: self.lighting.dir_lights,
+                mipmap_control: self.lighting.mipmap_controls.into_iter().last(),
             },
             static_state: MissionStaticData {
                 global_light_keyframes: self.lighting.global_light_keyframes,

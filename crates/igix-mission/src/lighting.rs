@@ -8,7 +8,7 @@ mod records;
 
 pub use records::{
     DirlightKeyframeRecord, DirlightRecord, GlobalLightKeyframeRecord, GlobalLightRecord,
-    LightCategoryState, LightmapInfoRecord,
+    LightCategoryState, LightmapInfoRecord, MipMapControlRecord,
 };
 
 /// Global light keyframe slider link flag.

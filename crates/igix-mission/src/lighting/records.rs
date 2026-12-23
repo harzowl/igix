@@ -4,6 +4,41 @@ use igix_mission_derive::TaskExtractor;
 
 use crate::value::{ColorRgb, TaskHeader};
 
+/// Typed `MipMapControl` renderer sampling task.
+#[derive(Debug, Clone, PartialEq, TaskExtractor)]
+#[task(types = [MipMapControl], store = lighting::mipmap_controls)]
+pub struct MipMapControlRecord {
+    /// Raw task index, id and script name for `MipMapControlRecord`.
+    #[task(header)]
+    pub header: TaskHeader,
+
+    /// Authored `LOD blend` flag preserved from the task.
+    ///
+    /// Unused metadata: recovered `RegisterMipMapControlClass` declares the
+    /// byte at task `+0x2c` and `MipMapControlUpdateHandler` never reads it.
+    #[task(field = "LOD blend")]
+    pub lod_blend: bool,
+
+    /// Authored mipmap mode selector preserved from the task.
+    ///
+    /// Unused metadata: recovered `RegisterMipMapControlClass` declares task
+    /// `+0x28`; `MipMapControlUpdateHandler` only uploads the standard LOD
+    /// bias and never reads this selector.
+    #[task(field = "MipMap mode")]
+    pub mipmap_mode: i32,
+
+    /// Standard mipmapping LOD bias uploaded as texture stage state 19.
+    #[task(field = "LOD bias (Standard MipMapping)")]
+    pub standard_lod_bias: f32,
+
+    /// Trilinear mipmapping LOD bias preserved from the task.
+    ///
+    /// Unused metadata: recovered `RegisterMipMapControlClass` declares task
+    /// `+0x24`; `MipMapControlUpdateHandler` uploads only task `+0x20`.
+    #[task(field = "LOD bias (Trilinear MipMapping)")]
+    pub trilinear_lod_bias: f32,
+}
+
 /// Typed `GlobalLight` task.
 #[derive(Debug, Clone, PartialEq, TaskExtractor)]
 #[task(types = [GlobalLight], store = lighting::global_lights)]

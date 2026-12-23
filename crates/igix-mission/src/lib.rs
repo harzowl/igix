@@ -51,7 +51,7 @@ pub use extractor::{MissionData, MissionManifest, RawTask, ScriptTaskCatalog};
 pub use gun::{AddAmmoRecord, GunRecord};
 pub use lighting::{
     DirlightKeyframeRecord, DirlightRecord, GlobalLightKeyframeRecord, GlobalLightRecord,
-    LightCategoryState, LightmapInfoRecord,
+    LightCategoryState, LightmapInfoRecord, MipMapControlRecord,
 };
 
 pub use magic_objects::{MagicObjectDefinition, MagicObjectParameters};
