@@ -91,7 +91,7 @@ fn material_impact_flags_gate_dust_and_secondary_explosion() {
 
     assert!(!quiet.dust_enabled);
     assert!(!quiet.secondary_explosion_enabled);
-    effects.spawn_material_impact(WorldVector::ZERO, WorldVector::vertical(1.0), &quiet, false);
+    effects.spawn_material_impact(WorldVector::ZERO, WorldVector::vertical(1.0), &quiet);
     assert!(effects.particles.is_empty());
     assert!(effects.explosions.is_empty());
 
@@ -104,12 +104,7 @@ fn material_impact_flags_gate_dust_and_secondary_explosion() {
     assert!(active.secondary_explosion_enabled);
 
     for _ in 0..16 {
-        effects.spawn_material_impact(
-            WorldVector::ZERO,
-            WorldVector::vertical(1.0),
-            &active,
-            false,
-        );
+        effects.spawn_material_impact(WorldVector::ZERO, WorldVector::vertical(1.0), &active);
     }
 
     assert_eq!(effects.explosions.len(), 16);
@@ -117,7 +112,7 @@ fn material_impact_flags_gate_dust_and_secondary_explosion() {
         effects
             .explosions
             .iter()
-            .all(|burst| (2..=4).contains(&burst.fragments_left) && burst.fireballs_left == 0)
+            .all(|burst| (2..=4).contains(&burst.fragments) && burst.fireballs == 0)
     );
     assert!(!effects.particles.is_empty());
     assert!(effects.particles.iter().all(|particle| {

@@ -52,7 +52,6 @@ fn magic_object_destruction_consumes_loaded_effect_fields_and_sound() {
                 horizontal_scale,
                 vertical_scale,
                 fireballs,
-                fireballs_left,
                 ..
             } => Some((
                 *found_position,
@@ -60,7 +59,6 @@ fn magic_object_destruction_consumes_loaded_effect_fields_and_sound() {
                 *horizontal_scale,
                 *vertical_scale,
                 *fireballs,
-                *fireballs_left,
             )),
             _ => None,
         })
@@ -71,7 +69,6 @@ fn magic_object_destruction_consumes_loaded_effect_fields_and_sound() {
     assert_eq!(explosion.2, 2.0);
     assert_eq!(explosion.3, 5.0);
     assert_eq!(explosion.4, 2);
-    assert_eq!(explosion.5, 2);
 
     let sounds = session.drain_transient_sound_requests();
 

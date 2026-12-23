@@ -149,7 +149,6 @@ fn spawn_wood_impact(effects: &mut EffectRuntime) {
         WorldVector::new(2.0, 1.0, -3.0),
         WorldVector::vertical(1.0),
         &impact,
-        false,
     );
 }
 
@@ -251,9 +250,8 @@ fn effects_spawn_step_describe_and_expire() {
             age_fraction: 0.0,
             duration_ticks: 1,
         },
-        fragments_left: 3,
+        fragments: 3,
         fireballs: 2,
-        fireballs_left: 2,
         sound_name: "explo_02_m".to_owned(),
     };
 
@@ -266,8 +264,8 @@ fn effects_spawn_step_describe_and_expire() {
     assert!(effects.particles.is_empty());
 }
 
-/// Asserts tracer and impact descriptors carry authored colours and initial expansion.
-fn assert_tracer_and_impact_descriptors(
+/// Asserts one tracer descriptor carries authored endpoint colours and alpha.
+fn assert_tracer_descriptor(
     descriptors: &[EffectDescriptor],
     start: WorldVector,
     end: WorldVector,
@@ -279,9 +277,11 @@ fn assert_tracer_and_impact_descriptors(
                 start: a,
                 end: b,
                 start_colour,
+                alpha,
                 ..
             } if *a == start
                 && *b == end
+                && *alpha == 1.0
                 && *start_colour
                     == igix_mission::ColorRgb {
                         red: 1.0,
@@ -290,20 +290,10 @@ fn assert_tracer_and_impact_descriptors(
                     }
         )
     }));
-    assert!(descriptors.iter().any(|descriptor| {
-        matches!(
-            descriptor,
-            EffectDescriptor::Impact {
-                lethal: true,
-                    expansion,
-                    ..
-            } if *expansion == 0.0
-        )
-    }));
 }
 
 #[test]
-fn effects_spawn_advance_and_describe_tracers_and_impacts() {
+fn effects_spawn_advance_and_describe_tracers() {
     let mut effects = EffectRuntime::new();
     let start = WorldVector::vertical(1.0);
     let end = WorldVector::new(0.0, 1.0, -5.0);
@@ -311,7 +301,6 @@ fn effects_spawn_advance_and_describe_tracers_and_impacts() {
     effects.spawn_tracer(
         start,
         end,
-        2,
         igix_mission::ColorRgb {
             red: 1.0,
             green: 0.5,
@@ -323,23 +312,21 @@ fn effects_spawn_advance_and_describe_tracers_and_impacts() {
             blue: 0.0,
         },
     );
-    effects.spawn_actor_impact(end, true, None);
     assert_eq!(effects.tracers.len(), 1);
-    assert_eq!(effects.impacts.len(), 1);
+    assert_eq!(effects.tracers[0].life_ticks, 1);
 
     let descriptors = effects.descriptors();
 
-    assert_tracer_and_impact_descriptors(&descriptors, start, end);
+    assert_tracer_descriptor(&descriptors, start, end);
 
     effects.advance(1.0 / 30.0);
 
-    let tracer = &effects.tracers[0];
-
-    assert_eq!(tracer.age_ticks, 1);
-    assert!(tracer.alpha < 1.0);
-    effects.advance(1.0);
+    assert_eq!(effects.tracers.len(), 1);
+    assert_eq!(effects.tracers[0].age_ticks, 1);
+    assert_eq!(effects.tracers[0].alpha, 1.0);
+    effects.advance(1.0 / 30.0);
     assert!(effects.tracers.is_empty());
-    assert!(effects.impacts.is_empty());
+    assert!(effects.descriptors().is_empty());
 }
 
 #[test]
@@ -373,27 +360,13 @@ fn effects_smoke_respects_capacity_and_movement() {
 
     spawn_wood_impact(&mut effects);
 
-    assert_eq!(effects.impacts.len(), 1);
     assert_eq!(effects.decals.len(), 1);
-
-    let impact = &effects.impacts[0];
-
-    assert_eq!(impact.material.material_index, Some(4));
-    assert_eq!(
-        impact.colour,
-        igix_mission::ColorRgb {
-            red: 192.0 / 255.0,
-            green: 96.0 / 255.0,
-            blue: 32.0 / 255.0,
-        }
-    );
-    assert_eq!(impact.core.sound_name.as_deref(), Some("impact"));
     assert_eq!(effects.decals[0].texture, "hole.tex");
     assert_eq!(effects.decals[0].scale, 0.05);
 }
 
 #[test]
-fn effects_material_impact_publishes_decal_and_impact_descriptors() {
+fn effects_material_impact_publishes_authored_decal_descriptor() {
     let mut effects = EffectRuntime::new();
 
     spawn_wood_impact(&mut effects);
@@ -404,20 +377,53 @@ fn effects_material_impact_publishes_decal_and_impact_descriptors() {
         matches!(
             descriptor,
             EffectDescriptor::Decal {
-                texture, scale, ..
-            } if texture == "hole.tex" && (*scale - 0.05).abs() < 1e-6
+                texture,
+                scale,
+                alpha,
+                ..
+            } if texture == "hole.tex"
+                && (*scale - 0.05).abs() < 1e-6
+                && *alpha == 1.0
         )
     }));
-    assert!(descriptors.iter().any(|descriptor| {
+}
+
+#[test]
+fn bullet_hole_decals_persist_without_a_timed_expiry() {
+    let mut effects = EffectRuntime::new();
+
+    spawn_wood_impact(&mut effects);
+    effects.advance(120.0);
+
+    assert_eq!(effects.decals.len(), 1);
+    assert!(effects.descriptors().iter().any(|descriptor| {
         matches!(
             descriptor,
-            EffectDescriptor::Impact {
-                material_name: Some(name),
-                    decal_texture,
-                    ..
-            } if name == "Wood" && decal_texture == "hole.tex"
+            EffectDescriptor::Decal { alpha, .. } if *alpha == 1.0
         )
     }));
+}
+
+#[test]
+fn explosion_uses_recovered_fireball_lifetime() {
+    let mut effects = EffectRuntime::new();
+    let explosion = ExplosionConfig {
+        tuning: crate::flow::types_effects::ExplosionTuning {
+            radius: 1.0,
+            falloff_radius: 0.0,
+            damage_scale: 1.0,
+            sound_name: String::new(),
+            fragments: 2,
+            fireballs: 1,
+        },
+    };
+
+    effects.spawn_explosion(WorldVector::ZERO, &explosion);
+    assert_eq!(effects.explosions[0].timing.duration_ticks, 75);
+    effects.advance(2.0);
+    assert_eq!(effects.explosions.len(), 1);
+    effects.advance(1.0);
+    assert!(effects.explosions.is_empty());
 }
 
 #[test]

@@ -126,54 +126,6 @@ impl EffectParts {
         })
     }
 
-    /// Builds one oriented impact flash quad tinted by authored material data.
-    pub(super) fn impact_parts(
-        art: &EffectArtHandles,
-        input: ImpactPartInput,
-    ) -> Option<EffectParts> {
-        if input.decal_texture.trim().is_empty() {
-            tracing::warn!("impact effect skipped: descriptor has no authored impact texture");
-
-            return None;
-        }
-
-        let Some(texture) = art.decal(&input.decal_texture) else {
-            tracing::warn!(
-                texture = input.decal_texture,
-                "impact effect skipped: missing authored impact texture"
-            );
-
-            return None;
-        };
-        let alpha = (1.0 - input.expansion).clamp(0.0, 1.0);
-        let source_extent = input.radius.max(input.decal_scale);
-        let size = source_extent
-            * (0.25 + 0.75 * input.expansion.clamp(0.0, 1.0))
-            * ENGINE_BILLBOARD_DIAMETER_SCALE;
-
-        if size <= 0.0 {
-            tracing::warn!("impact effect skipped: non-positive authored impact scale");
-
-            return None;
-        }
-
-        let transform = decal_transform(input.position, input.normal, size);
-        let material = sprite_material(
-            texture.clone(),
-            None,
-            input.colour,
-            alpha,
-            SmokeFadeMode::Alpha,
-        );
-
-        Some(EffectParts {
-            transform,
-            sort_center: transform.translation,
-            mesh: None,
-            material,
-        })
-    }
-
     /// Builds one oriented decal quad from the authored texture.
     pub(super) fn decal_parts(
         art: &EffectArtHandles,

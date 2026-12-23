@@ -17,7 +17,7 @@ use super::{ENGINE_BILLBOARD_DIAMETER_SCALE, RECOVERED_TRACER_THICKNESS_METRES};
 mod builders;
 mod inputs;
 
-use inputs::{ImpactPartInput, SpritePartInput};
+use inputs::SpritePartInput;
 
 /// Effect shape and material built from one gameplay descriptor.
 pub(super) struct EffectParts {
@@ -173,70 +173,25 @@ fn build_explosion_card_parts(
     )
 }
 
-/// Builds impact and decal quads from one surface-effect descriptor.
+/// Builds one oriented decal quad from a surface-effect descriptor.
 fn build_surface_parts(
     art: Option<&EffectArtHandles>,
     descriptor: EffectDescriptor,
 ) -> Option<EffectParts> {
-    if matches!(descriptor, EffectDescriptor::Impact { .. }) {
-        return build_impact_surface(art, descriptor);
-    }
-
-    match descriptor {
-        EffectDescriptor::Decal {
-            position,
-            normal,
-            texture,
-            scale,
-            alpha,
-            ..
-        } => {
-            let art = art?;
-
-            EffectParts::decal_parts(art, position, normal, texture, scale, alpha)
-        }
-        _ => None,
-    }
-}
-
-/// Builds one impact surface part from an impact descriptor.
-fn build_impact_surface(
-    art: Option<&EffectArtHandles>,
-    descriptor: EffectDescriptor,
-) -> Option<EffectParts> {
-    let EffectDescriptor::Impact {
+    let EffectDescriptor::Decal {
         position,
         normal,
-        expansion,
-        radius,
-        colour,
-        decal_texture,
-        decal_scale,
+        texture,
+        scale,
+        alpha,
         ..
     } = descriptor
     else {
         return None;
     };
-
     let art = art?;
 
-    surface_impact_parts(
-        art,
-        ImpactPartInput {
-            position,
-            normal,
-            colour,
-            decal_texture,
-            decal_scale,
-            expansion,
-            radius,
-        },
-    )
-}
-
-/// Builds one impact part from a grouped surface request.
-fn surface_impact_parts(art: &EffectArtHandles, input: ImpactPartInput) -> Option<EffectParts> {
-    EffectParts::impact_parts(art, input)
+    EffectParts::decal_parts(art, position, normal, texture, scale, alpha)
 }
 
 #[cfg(test)]
@@ -265,7 +220,6 @@ mod tests {
             vertical_scale: 1.0,
             damage_scale: 1.0,
             fireballs: 1,
-            fireballs_left: 1,
         };
         let decal = EffectDescriptor::Decal {
             position: WorldVector::ZERO,
