@@ -2681,7 +2681,7 @@ id = "gameplay.systems.effects"
 title = "Particle and transient effect runtime"
 area = "gameplay"
 status = "provisional"
-summary = "Data-driven smoke sprite particles with real-delta motion/lifetimes/fade, explosion bursts with fragment budgets, tracer segments, hit impact flashes and renderer-facing effect descriptors."
+summary = "Data-driven smoke sprite particles with real-delta motion/lifetimes/fade, owner-attached effect transforms and per-emitter identity, explosion bursts with fragment budgets, tracer segments, hit impact flashes and renderer-facing effect descriptors."
 source_refs = ["research:168"]
 implementation = [
   "crates/igix-mission/src/effects.rs",
@@ -2690,6 +2690,7 @@ implementation = [
   "crates/igix-gameplay/src/systems/effects/types.rs",
   "crates/igix-gameplay/src/systems/effects/runtime.rs",
   "crates/igix-gameplay/src/systems/effects/runtime_helpers.rs",
+  "crates/igix-gameplay/src/flow/objects/attachment.rs",
   "crates/igix-gameplay/src/flow/objects/effects.rs",
   "crates/igix-gameplay/src/flow/objects/effects_step.rs",
   "crates/igix-gameplay/src/flow/types_effects.rs",
@@ -2727,6 +2728,10 @@ tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/effects_qvm.rs::mine_field_consumes_authored_schedule_and_snaps_flag" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/effects_qvm.rs::shared_explodable_fields_feed_explosion_spec_and_event" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/effects_qvm.rs::effect_tasks_fail_closed_when_required_fields_are_missing_or_invalid" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/effects_qvm.rs::attached_smoke_follows_moving_rotated_owner" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/effects_qvm.rs::attached_explode_object_reports_owner_transformed_position" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/effects_qvm.rs::smoke_emissions_keep_distinct_identities_for_negative_task_ids" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/effects_qvm.rs::disabled_container_stops_smoke_emission_until_reenabled" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/effects_runtime.rs::hitscan_uses_loaded_material_index_and_recovered_penetration_response" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/effects_runtime.rs::effects_smoke_respects_capacity_and_movement" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/effects_runtime.rs::effects_material_impact_publishes_authored_decal_descriptor" },
@@ -2762,10 +2767,11 @@ tests = [
   { tier = "unit", reference = "crates/igix-host/src/tests/effects.rs::weather_camera_world_point_uses_camera_basis_and_metre_offsets" },
   { tier = "unit", reference = "crates/igix-host/src/weather_effects/mod.rs::tests::mission_revision_clears_persistent_weather_simulations" },
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_effects.rs::all_location_missions_load_authored_effect_tasks_and_material_data" },
+  { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_effects.rs::level1_hidden_smoke_stops_after_container_disables" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus_effects.rs::level1_loads_authored_effect_sprites_material_decals_and_snow_texture" },
 ]
 provisional_notes = [
-  "Smoke, weather, mine-field and shared explodable task fields load from mission QVM data and fail closed when required fields are missing or invalid; material.qvm drives material lookup, hitscan penetration/damage response, QMaterial tints, impact sound/decal/effect selection and footstep/landing/rain sound selection; physics-object effect payloads expose missile smoke sprite/sound tokens. Authored LOOP effect sprites, material decals and snow textures decode into display-space images; effect descriptors carry frame hints, sprite growth, age/lifetime, rotation, colour, fade mode and alpha. The dedicated effect material implements the recovered depth-test/no-depth-write/no-cull primitive policy with source-alpha/inverse-source-alpha, source-alpha/one additive and zero-source/inverse-source-color darkening blends; descriptors are emitted in active-list order with camera-compensated sort biases that preserve that order across separate effect entities, sprite frames advance once per 30 Hz tick and clamp, and weather batches use a camera-centred 12×12 grid of 2.66 m weather cells with an 80-particle local mesh, fade-scaled rain lines/snow cards, traceline values treated as the authored terrain-probe band after 4096-unit scaling, loaded QVM scene model and terrain collision probes across the 13×13 cell-corner lattice (band-bottom fallback when unobstructed), per-cell four-corner maximum surface height, full-volume perspective-frustum culling per cell, and three 6 m camera-band slabs (bases 12, 6 and 0 m above the quantized camera anchor) clipped by height-sorted particle prefixes so roofs, ceilings and terrain occlude weather by geometry; explicit weather/effect sort keys keep weather and emission-ordered effects after visible world transparent batches. Untextured white-card fallbacks remain explicitly documented for missing-art fixtures, and engine fallback constants cover values with no authored QVM mapping (missile/mine blast radius/fragments, tracer life/thickness, weather distribution constants, decal offsets). Exact ordering relative to non-effect world transparent batches and maintainer playtest remain provisional.",
+  "Smoke, weather, mine-field and shared explodable task fields load from mission QVM data and fail closed when required fields are missing or invalid; smoke and attached explodable tasks resolve the nearest recovered RigidDynCubeObj-derived owner in the task tree, store their authored offset in the owner initial orientation basis, project it through the live owner pose each tick, identify each smoke emitter by raw task index, apply movement to active particles even on zero-emission ticks and stop smoke updates while all ancestor conditional containers are disabled; material.qvm drives material lookup, hitscan penetration/damage response, QMaterial tints, impact sound/decal/effect selection and footstep/landing/rain sound selection; physics-object effect payloads expose missile smoke sprite/sound tokens. Authored LOOP effect sprites, material decals and snow textures decode into display-space images; effect descriptors carry frame hints, sprite growth, age/lifetime, rotation, colour, fade mode and alpha. The dedicated effect material implements the recovered depth-test/no-depth-write/no-cull primitive policy with source-alpha/inverse-source-alpha, source-alpha/one additive and zero-source/inverse-source-color darkening blends; descriptors are emitted in active-list order with camera-compensated sort biases that preserve that order across separate effect entities, sprite frames advance once per 30 Hz tick and clamp, and weather batches use a camera-centred 12×12 grid of 2.66 m weather cells with an 80-particle local mesh, fade-scaled rain lines/snow cards, traceline values treated as the authored terrain-probe band after 4096-unit scaling, loaded QVM scene model and terrain collision probes across the 13×13 cell-corner lattice (band-bottom fallback when unobstructed), per-cell four-corner maximum surface height, full-volume perspective-frustum culling per cell, and three 6 m camera-band slabs (bases 12, 6 and 0 m above the quantized camera anchor) clipped by height-sorted particle prefixes so roofs, ceilings and terrain occlude weather by geometry; explicit weather/effect sort keys keep weather and emission-ordered effects after visible world transparent batches. Untextured white-card fallbacks remain explicitly documented for missing-art fixtures, and engine fallback constants cover values with no authored QVM mapping (missile/mine blast radius/fragments, tracer life/thickness, weather distribution constants, decal offsets). Exact ordering relative to non-effect world transparent batches and maintainer playtest remain provisional.",
 ]
 
 [[capability]]
