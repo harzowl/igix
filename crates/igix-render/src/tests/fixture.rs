@@ -35,6 +35,7 @@ pub(crate) fn synthetic_scene() -> WorldScene {
             presentation_objects: Vec::new(),
             cursor: igix_world::CursorScene::default(),
             view_model: igix_world::ViewModelScene::default(),
+            effect_models: igix_world::EffectModelScene::default(),
         },
     }
 }

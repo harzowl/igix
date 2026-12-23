@@ -14,8 +14,8 @@ use crate::scene::build::batch::{BatchBuilder, SectionBinding};
 use crate::scene::build::dynamic::{LocalBatchGeometry, collect_dynamic_placement};
 use crate::scene::build::images::TextureTable;
 use crate::scene::data::{
-    LodLevelPlan, LodPlacementPlan, ModelBatchPlan, ModelPlacementPlans, PresentationObjectPlan,
-    PresentationVariantPlan, ViewModelPlan,
+    EffectModelPlan, LodLevelPlan, LodPlacementPlan, ModelBatchPlan, ModelPlacementPlans,
+    PresentationObjectPlan, PresentationVariantPlan, ViewModelPlan,
 };
 use crate::systems::ObjectCullBound;
 
@@ -77,6 +77,8 @@ impl ModelBuildResult {
             &mut local_meshes,
             &mut model_placements,
         );
+        collect_effect_models(world, textures, &mut local_meshes, &mut model_placements);
+
         let presentation_variant_count = model_placements
             .presentation_objects
             .iter()
@@ -339,6 +341,24 @@ fn collect_lod_placement(
     triangle_count
 }
 
+/// Builds transient effect model batches in model-local coordinates.
+fn collect_effect_models(
+    world: &WorldScene,
+    textures: &TextureTable,
+    local_meshes: &mut Vec<Mesh>,
+    plans: &mut ModelPlacementPlans,
+) {
+    for effect_model in &world.presentation.effect_models.models {
+        let geometry =
+            LocalBatchGeometry::collect_transient(&effect_model.mesh, textures, local_meshes);
+
+        plans.effect_models.push(EffectModelPlan {
+            model_name: effect_model.model_name.clone(),
+            batches: geometry.batches,
+        });
+    }
+}
+
 /// Maps one placement family to its recovered LOD scale category.
 fn lod_category(kind: PlacementKind) -> DetailMeshCategory {
     match kind {
@@ -513,6 +533,12 @@ fn append_local_meshes(result: &mut ModelBuildResult, local_meshes: Vec<Mesh>, l
             for batch in &mut level.batches {
                 batch.mesh_index += offset;
             }
+        }
+    }
+
+    for model in &mut result.build_summary.model_placements.effect_models {
+        for batch in &mut model.batches {
+            batch.mesh_index += offset;
         }
     }
 

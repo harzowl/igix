@@ -79,11 +79,33 @@ impl BatchBuilder {
         binding: &SectionBinding,
         transform_points: bool,
     ) {
+        self.append_section_vertices(Some(placement), section, binding, transform_points);
+    }
+
+    /// Appends one transient effect model section in model-local coordinates.
+    pub(super) fn append_transient_section(
+        &mut self,
+        section: &ModelMeshSection,
+        binding: &SectionBinding,
+    ) {
+        self.append_section_vertices(None, section, binding, false);
+    }
+
+    /// Appends section vertices with an optional placement transform.
+    fn append_section_vertices(
+        &mut self,
+        placement: Option<&ModelPlacement>,
+        section: &ModelMeshSection,
+        binding: &SectionBinding,
+        transform_points: bool,
+    ) {
         let base = u32::try_from(self.vertices.len()).unwrap_or(u32::MAX);
 
         for vertex in &section.vertices {
             let position = if transform_points {
-                placement.transform.transform_point(vertex.position)
+                placement.map_or(vertex.position, |value| {
+                    value.transform.transform_point(vertex.position)
+                })
             } else {
                 vertex.position
             };
@@ -93,7 +115,9 @@ impl BatchBuilder {
                 } else {
                     secondary_uv(vertex, binding.page_uv)
                 };
-            let normal = batch_normal(vertex.normal, placement, transform_points);
+            let normal = placement.map_or(vertex.normal, |value| {
+                batch_normal(vertex.normal, value, transform_points)
+            });
             let colour = vertex.colour;
 
             self.push_vertex(ModelBatchVertex::new(
@@ -133,11 +157,20 @@ impl SectionBinding {
         section: &ModelMeshSection,
         textures: &TextureTable,
     ) -> Option<Self> {
-        if section.vertices.is_empty() || section.indices.is_empty() {
-            return None;
-        }
+        section_has_geometry(section).then(|| Self::new(placement, section, textures))
+    }
 
-        Some(Self::new(placement, section, textures))
+    /// Resolves one transient effect model section without object lightmaps.
+    pub(super) fn prepare_transient(
+        section: &ModelMeshSection,
+        textures: &TextureTable,
+    ) -> Option<Self> {
+        section_has_geometry(section).then(|| Self {
+            state: section.draw_state,
+            lightmapped: false,
+            page_uv: None,
+            base_uv: textures.model_atlas_uv(section.texture_index),
+        })
     }
 
     /// Resolves section state, atlas rectangles and lightmap page UVs.
@@ -227,6 +260,11 @@ fn secondary_uv(
             v: uv.offset_v + source.v * uv.scale_v,
         }
     })
+}
+
+/// Reports whether one model section contains drawable geometry.
+fn section_has_geometry(section: &ModelMeshSection) -> bool {
+    !section.vertices.is_empty() && !section.indices.is_empty()
 }
 
 /// Resolves one section's page UV transform into the packed lightmap atlas.

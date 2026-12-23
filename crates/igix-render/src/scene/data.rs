@@ -243,6 +243,19 @@ pub(crate) struct ModelPlacementPlans {
 
     /// Model LOD selections rendered as switchable local entities.
     pub lod_placements: Vec<LodPlacementPlan>,
+
+    /// Transient gameplay effect models rendered as runtime instances.
+    pub effect_models: Vec<EffectModelPlan>,
+}
+
+/// One transient effect model with local-space material batches.
+#[derive(Debug, Clone)]
+pub(crate) struct EffectModelPlan {
+    /// Authored model stem matching runtime instance descriptors.
+    pub model_name: String,
+
+    /// Local-space section batches making up this model.
+    pub batches: Vec<DynamicBatchPlan>,
 }
 
 /// One static placement with authored model LOD levels selected at runtime.

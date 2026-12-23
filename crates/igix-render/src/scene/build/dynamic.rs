@@ -2,7 +2,7 @@
 
 use bevy::math::Vec3;
 use bevy::mesh::Mesh;
-use igix_world::{BlendMode, MaterialDrawState, ModelMesh, ModelPlacement};
+use igix_world::{BlendMode, MaterialDrawState, ModelMesh, ModelMeshSection, ModelPlacement};
 
 use crate::scene::build::batch::{self, BatchBuilder};
 use crate::scene::build::images::TextureTable;
@@ -67,10 +67,29 @@ pub(super) fn collect_dynamic_placement(
 }
 
 impl LocalBatchGeometry {
+    /// Builds local-space material batches for one transient effect model.
+    pub(super) fn collect_transient(
+        model: &ModelMesh,
+        textures: &TextureTable,
+        dynamic_meshes: &mut Vec<Mesh>,
+    ) -> Self {
+        Self::collect_model(model, None, textures, dynamic_meshes)
+    }
+
     /// Builds local-space material batches for one rigid placement variant.
     pub(super) fn collect(
         placement: &ModelPlacement,
         model: &ModelMesh,
+        textures: &TextureTable,
+        dynamic_meshes: &mut Vec<Mesh>,
+    ) -> Self {
+        Self::collect_model(model, Some(placement), textures, dynamic_meshes)
+    }
+
+    /// Builds local-space batches for one model with optional placement matching.
+    fn collect_model(
+        model: &ModelMesh,
+        placement: Option<&ModelPlacement>,
         textures: &TextureTable,
         dynamic_meshes: &mut Vec<Mesh>,
     ) -> Self {
@@ -82,15 +101,16 @@ impl LocalBatchGeometry {
         let mut triangle_count = 0;
 
         for (section_index, section) in model.sections.iter().enumerate() {
-            let Some(binding) = batch::SectionBinding::prepare(placement, section, textures) else {
+            let Some(binding) = placement
+                .and_then(|value| batch::SectionBinding::prepare(value, section, textures))
+                .or_else(|| batch::SectionBinding::prepare_transient(section, textures))
+            else {
                 continue;
             };
             let batch_index =
                 find_or_create_batch(&mut batches, binding.state, binding.lightmapped);
 
-            batches[batch_index]
-                .builder
-                .append_section(placement, section, &binding, false);
+            append_local_section(&mut batches[batch_index], placement, section, &binding);
             batches[batch_index].section_indices.push(section_index);
             triangle_count += section.indices.len() / 3;
         }
@@ -103,6 +123,22 @@ impl LocalBatchGeometry {
             local_radius,
             batches: plans,
         }
+    }
+}
+
+/// Appends one model section to its shared local batch builder.
+fn append_local_section(
+    batch: &mut LocalBatchBuilder,
+    placement: Option<&ModelPlacement>,
+    section: &ModelMeshSection,
+    binding: &batch::SectionBinding,
+) {
+    if let Some(placement) = placement {
+        batch
+            .builder
+            .append_section(placement, section, binding, false);
+    } else {
+        batch.builder.append_transient_section(section, binding);
     }
 }
 
