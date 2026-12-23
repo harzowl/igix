@@ -4,8 +4,8 @@ mod support;
 
 use igix_assets::DataRoot;
 use igix_core::{MissionPath, RenderPosition};
-use igix_gameplay::GameplaySession;
 use igix_gameplay::player::{CollisionWorld, PlayerInput, WorldVector};
+use igix_gameplay::{GameplaySession, SoundChannel, SoundPlaybackFlags, SoundPlaybackParameters};
 use igix_test_support::corpus_root;
 use igix_world::{
     DynamicPlacementUpdate, PlacementKind, SceneDirection, SceneDynamics, SceneRotation,
@@ -1082,4 +1082,199 @@ fn hatch_state(
         .find(|state| state.placement_index == placement_index)
         .expect("hatch state")
         .clone()
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn retail_radar_dish_attachment_sweeps_with_loaded_rate_and_sound_parameter() {
+    let (scene, session, mut runtime) = runtime_level("location0/level3");
+    let dish = scene
+        .geometry
+        .placements
+        .iter()
+        .position(|placement| {
+            placement.raw_task_index == 1224 && placement.model_name == "436_02_1"
+        })
+        .expect("level3 radar dish attachment");
+
+    assert_radar_dish_initial(&radar_state(&runtime.radar_dish_states(), dish));
+    assert_radar_dish_sweep(&scene, &session, &mut runtime, dish);
+    assert_radar_dish_stops(&session, &mut runtime, dish);
+}
+
+fn assert_radar_dish_initial(state: &igix_world::RadarDishState) {
+    assert_eq!(state.raw_task_index, 1224);
+    assert_eq!(state.sound_name, "radardishsounds");
+    assert_eq!(state.rate_degrees_per_second, 90.0);
+    assert_eq!(state.acceleration_degrees_per_second_squared, 15.0);
+    assert_eq!(state.current_rate_degrees_per_second, 90.0);
+    assert_eq!(state.angle_degrees, 0.0);
+    assert_eq!(state.sound_parameter, 1.0);
+}
+
+fn assert_radar_dish_sweep(
+    scene: &WorldScene,
+    session: &GameplaySession,
+    runtime: &mut VehicleRuntime,
+    dish: usize,
+) {
+    for _ in 0..30 {
+        runtime.step_tick(&[], &CollisionWorld::default());
+    }
+
+    let turning = radar_state(&runtime.radar_dish_states(), dish);
+    let initial_pose = scene.geometry.placements[dish].transform;
+    let update = runtime
+        .sample_updates()
+        .into_iter()
+        .find(|update| update.placement_index == dish)
+        .expect("radar dish update");
+
+    assert!((turning.angle_degrees - 90.0).abs() < 1.0e-3);
+    assert_eq!(update.transform.translation, initial_pose.translation);
+    assert_ne!(update.transform.rotation, initial_pose.rotation);
+
+    let sound = radar_sound_state(runtime, dish);
+    let specs = session.named_sound_specs(&sound.sound_name);
+
+    assert!(sound.active);
+    assert_eq!(sound.sound_name, "radardishsounds");
+    assert_eq!(sound.parameters, vec![1.0]);
+    assert_eq!(specs.len(), 3);
+    assert!(radar_engine_volume(session, &sound, &specs) > 0.99);
+}
+
+fn assert_radar_dish_stops(session: &GameplaySession, runtime: &mut VehicleRuntime, dish: usize) {
+    let initial_sound = radar_sound_state(runtime, dish);
+    let specs = session.named_sound_specs(&initial_sound.sound_name);
+
+    runtime.stop_radar_dish(dish);
+
+    for _ in 0..10 {
+        runtime.step_tick(&[], &CollisionWorld::default());
+    }
+
+    let slowing = radar_state(&runtime.radar_dish_states(), dish);
+    let slowing_sound = radar_sound_state(runtime, dish);
+    let slowing_volume = radar_engine_volume(session, &slowing_sound, &specs);
+
+    assert!((slowing.current_rate_degrees_per_second - 85.0).abs() < 1.0e-3);
+    assert!(slowing_volume < 0.95 && slowing_volume > 0.93);
+
+    for _ in 0..200 {
+        runtime.step_tick(&[], &CollisionWorld::default());
+    }
+
+    let stopped = radar_state(&runtime.radar_dish_states(), dish);
+    let stop_angle = stopped.angle_degrees;
+
+    runtime.step_tick(&[], &CollisionWorld::default());
+
+    assert_eq!(stopped.current_rate_degrees_per_second, 0.0);
+    assert_eq!(stopped.sound_parameter, 0.0);
+    assert_eq!(
+        radar_state(&runtime.radar_dish_states(), dish).angle_degrees,
+        stop_angle
+    );
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn retail_radar_dish_attachments_keep_distinct_authored_rates_and_sources() {
+    let (_scene, _session, runtime) = runtime_level("location0/level14");
+    let states = runtime.radar_dish_states();
+
+    assert_radar_rate(&states, 134, 320.0);
+    assert_radar_rate(&states, 2247, 35.0);
+    assert_radar_rate(&states, 2247, 520.0);
+    assert!(states.iter().any(|state| {
+        state.raw_task_index == 878
+            && state.rate_degrees_per_second == 999.0
+            && state.acceleration_degrees_per_second_squared == 900.0
+    }));
+
+    let shared = states
+        .iter()
+        .filter(|state| state.raw_task_index == 2247)
+        .collect::<Vec<_>>();
+    let mut placement_indices = shared
+        .iter()
+        .map(|state| state.placement_index)
+        .collect::<Vec<_>>();
+
+    placement_indices.sort_unstable();
+    placement_indices.dedup();
+    assert_eq!(placement_indices.len(), 3);
+
+    let sources = runtime
+        .sound_states()
+        .into_iter()
+        .filter(|state| state.raw_task_index == 2247)
+        .collect::<Vec<_>>();
+
+    assert_eq!(sources.len(), 3);
+    assert!(
+        sources
+            .iter()
+            .all(|state| state.sound_name == "radardishsounds" && state.active)
+    );
+}
+
+fn assert_radar_rate(states: &[igix_world::RadarDishState], raw: usize, rate: f32) {
+    assert!(
+        states
+            .iter()
+            .any(|state| state.raw_task_index == raw && state.rate_degrees_per_second == rate)
+    );
+}
+
+fn radar_state(
+    states: &[igix_world::RadarDishState],
+    placement_index: usize,
+) -> igix_world::RadarDishState {
+    states
+        .iter()
+        .find(|state| state.placement_index == placement_index)
+        .expect("radar dish state")
+        .clone()
+}
+
+fn radar_sound_state(
+    runtime: &VehicleRuntime,
+    placement_index: usize,
+) -> igix_world::WorldSoundState {
+    runtime
+        .sound_states()
+        .into_iter()
+        .find(|state| state.placement_index == placement_index)
+        .expect("radar dish sound state")
+}
+
+fn radar_engine_volume(
+    session: &GameplaySession,
+    sound: &igix_world::WorldSoundState,
+    specs: &[igix_gameplay::definitions::SoundPlaybackSpec],
+) -> f32 {
+    let parameters = SoundPlaybackParameters::from_floats(&sound.parameters);
+    let position = sound.position;
+    let request = session
+        .sound_playback_request_for_spec(
+            0,
+            2,
+            &specs[2],
+            WorldVector::new(
+                f64::from(position.x),
+                f64::from(position.y),
+                f64::from(position.z),
+            ),
+            SoundPlaybackFlags {
+                simple: false,
+                relative_to_microphone: false,
+                channel: SoundChannel::Effects,
+            },
+            &parameters,
+        )
+        .expect("radar engine request");
+
+    request.mix.volume
 }
