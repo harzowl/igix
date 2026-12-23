@@ -79,6 +79,9 @@ pub struct ConditionalSoundDrive {
 
     /// Render-local authored emitter position.
     pub position: WorldVector,
+
+    /// Engine placement route for authored offset handling.
+    pub placement: crate::sound::SoundPlaybackPlacement,
 }
 
 /// Active rotation clock snapshot for one loaded rotating object.

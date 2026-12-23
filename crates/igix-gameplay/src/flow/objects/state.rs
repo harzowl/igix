@@ -116,6 +116,9 @@ pub(in crate::flow) struct ObjectCore {
     /// Render-local authored task position when the declaration carries `Position`.
     pub(in crate::flow) authored_position: Option<crate::player::WorldVector>,
 
+    /// Authored raw-axis Euler orientation when the declaration carries `Orientation`.
+    pub(in crate::flow) authored_orientation: Option<igix_mission::OrientationAngles>,
+
     /// Rounded AI gun-holder `Team expression` owner id.
     pub(in crate::flow) ai_gun_holder_team: i32,
 }

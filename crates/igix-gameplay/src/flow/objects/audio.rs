@@ -196,6 +196,7 @@ impl MissionFlowRuntime {
                         generation: state.generation(),
                     },
                     position: state.position(),
+                    placement: crate::sound::SoundPlaybackPlacement::Positioned,
                 })
             })
             .collect()

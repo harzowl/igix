@@ -31,7 +31,7 @@ pub use localization::MessageCatalog;
 pub use player_profile::{ActivePlayerProfile, GameplayAudioSettings};
 pub use sound::{
     SoundChannel, SoundPlaybackFlags, SoundPlaybackMix, SoundPlaybackParameters,
-    SoundPlaybackRequest, SoundPlaybackSpatial,
+    SoundPlaybackPlacement, SoundPlaybackRequest, SoundPlaybackSpatial, SoundSourceOrientation,
 };
 pub use value::DataValue;
 

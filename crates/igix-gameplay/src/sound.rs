@@ -119,8 +119,99 @@ impl SoundPlaybackParameters {
     }
 }
 
+/// Render-local basis mapping emitter-local sound offset axes into world axes.
+///
+/// The engine owner-transform handler either supplies no matrix (cars,
+/// helicopters, trains and positioned one-shot owners) or a 3x3 orientation
+/// matrix (radars, sirens and rotating objects). These columns are the
+/// render-local equivalents of that matrix.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SoundSourceOrientation {
+    /// World direction of the emitter-local X axis.
+    pub x_axis: WorldVector,
+
+    /// World direction of the emitter-local Y (up) axis.
+    pub y_axis: WorldVector,
+
+    /// World direction of the emitter-local Z axis.
+    pub z_axis: WorldVector,
+}
+
+impl SoundSourceOrientation {
+    /// Identity orientation matching the render-local axes.
+    #[must_use]
+    pub const fn identity() -> Self {
+        Self {
+            x_axis: WorldVector::X_AXIS,
+            y_axis: WorldVector::Y_AXIS,
+            z_axis: WorldVector::Z_AXIS,
+        }
+    }
+
+    /// Builds one orientation from render-local basis columns.
+    #[must_use]
+    pub const fn from_axes(x_axis: WorldVector, y_axis: WorldVector, z_axis: WorldVector) -> Self {
+        Self {
+            x_axis,
+            y_axis,
+            z_axis,
+        }
+    }
+
+    /// Converts authored raw z-up Euler angles into a render-local sound basis.
+    ///
+    /// Matches the engine `Rz(third) * Ry(second) * Rx(first)` raw owner matrix
+    /// followed by the raw-to-render axis mapping `(x, z, -y)`.
+    #[must_use]
+    pub fn from_raw_angles(angles: igix_mission::OrientationAngles) -> Self {
+        let matrix = crate::coords::RawEulerMatrix::from_angles(angles);
+
+        Self {
+            x_axis: WorldVector::new(matrix.first_row.x, matrix.third_row.x, -matrix.second_row.x),
+            y_axis: WorldVector::new(matrix.first_row.z, matrix.third_row.z, -matrix.second_row.z),
+            z_axis: WorldVector::new(
+                -matrix.first_row.y,
+                -matrix.third_row.y,
+                matrix.second_row.y,
+            ),
+        }
+    }
+
+    /// Rotates one render-local local offset into world axes.
+    #[must_use]
+    pub fn rotate(self, offset: WorldVector) -> WorldVector {
+        self.x_axis
+            .scale(offset.x)
+            .offset_by(self.y_axis.scale(offset.y))
+            .offset_by(self.z_axis.scale(offset.z))
+    }
+}
+
+/// How a playback request supplies the sound task's local position.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum SoundPlaybackPlacement {
+    /// `SetSoundInstancePosition` supplies an explicit world position.
+    ///
+    /// A root leaf definition has its authored local offset overwritten, while
+    /// descendants of a named group keep their authored offsets.
+    Positioned,
+
+    /// The owning task's sound-transform handler supplies position and
+    /// optional orientation, keeping every leaf's authored local offset.
+    OwnerTransformed {
+        /// Optional owner orientation applied to the leaf offset.
+        orientation: Option<SoundSourceOrientation>,
+    },
+}
+
+impl Default for SoundPlaybackPlacement {
+    fn default() -> Self {
+        Self::Positioned
+    }
+}
+
 /// Playback route flags selecting simple streaming and non-spatial routing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SoundPlaybackFlags {
     /// Whether the request uses the simple direct-streaming path.
     pub simple: bool,
@@ -130,6 +221,9 @@ pub struct SoundPlaybackFlags {
 
     /// Profile gain channel applied during host mixing.
     pub channel: SoundChannel,
+
+    /// Engine placement route for authored sound-definition offsets.
+    pub placement: SoundPlaybackPlacement,
 }
 
 /// One resolved gameplay sound request ready for host playback.
