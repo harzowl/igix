@@ -149,7 +149,7 @@ impl WorldScene {
             &bundle.models.placements,
             anchor.origin_engine,
             extras.gameplay_definitions.as_ref(),
-        );
+        )?;
 
         Ok(assemble_scene(
             root,

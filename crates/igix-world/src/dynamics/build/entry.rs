@@ -2,6 +2,8 @@
 
 use super::*;
 
+use crate::error::WorldError;
+
 impl SceneDynamics {
     /// Builds all runtime dynamics for one assembled world.
     pub(crate) fn build(
@@ -10,7 +12,7 @@ impl SceneDynamics {
         placements: &[ModelPlacement],
         origin_engine: EnginePosition,
         definitions: Option<&igix_gameplay::definitions::GameplayDefinitions>,
-    ) -> Self {
+    ) -> Result<Self, WorldError> {
         let patrol_speeds = definitions.map(|definitions| PatrolSpeeds {
             walk: definitions.locomotion.walk.forward.forward as f32,
             run: definitions.locomotion.run.forward.forward as f32,
@@ -48,7 +50,7 @@ impl SceneDynamics {
             &models.models,
             definitions,
             origin_engine,
-        )
+        )?
         .into_vec();
 
         append_runtime_parent_props(&mut dynamic, mission, placements);
@@ -64,7 +66,7 @@ impl SceneDynamics {
 
         dynamic.sort_by_key(|placement| placement.placement_index);
 
-        Self {
+        Ok(Self {
             animation_sets: models.animation_sets.clone(),
             skins,
             placements: dynamic,
@@ -72,7 +74,7 @@ impl SceneDynamics {
             vehicles,
             explode_magic_objects,
             rocket_pods,
-        }
+        })
     }
 }
 

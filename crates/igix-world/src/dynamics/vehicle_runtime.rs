@@ -11,6 +11,7 @@ use igix_mission::{
     PatrolPathCommandRecord, StaticModelKind, StaticModelMotion, TaskTree, VehicleOptions,
 };
 
+use crate::error::{WorldError, WorldErrorKind};
 use crate::geometry::{SceneDirection, SceneRotation, SceneTransform};
 use crate::model::ModelMesh;
 use crate::static_objects::{TrainConsistPlan, TrainTravelState};
@@ -29,16 +30,18 @@ use super::rudder::{VehicleRudderConfig, VehicleRudderState};
 use super::vehicle_raw::{VehicleControlCurrent, VehicleRawState};
 use super::{DynamicPlacementUpdate, PlacementBehavior, SceneDynamics};
 
-/// Fixed vehicle simulation tick rate in hertz.
+/// Fixed vehicle simulation tick rate in hertz (recovered 30 Hz callbacks).
 pub(super) const SIMULATION_HZ: f32 = 30.0;
 
-/// Per-tick air/ground drag fallback when a model omits an explicit coefficient.
-const DEFAULT_DRAG: f32 = 0.95;
-
 /// Distance in metres at which a CarAI vehicle reaches a route node.
+///
+/// Recovered `IsCarNearNode` compares squared distance against
+/// `12288^2 = 150994944` raw units, which is 3.0 m at 4096 units per metre.
 const CAR_AI_NODE_RADIUS: f32 = 3.0;
 
 /// Engine-selected lead train loop sound definition name.
+///
+/// Recovered `UpdateTrainSound` selects this literal from the train consist.
 const TRAIN_LEAD_LOOP_SOUND: &str = "train_loop_1";
 
 /// Engine-selected trailing train loop sound definition name.
@@ -51,9 +54,13 @@ const RAW_UNITS_PER_METRE: f32 = 4096.0;
 const MAX_FORCE_SOURCES: usize = 8;
 
 /// Minimum train loop gain factor derived from throttle.
+///
+/// Recovered train sound update clamps the throttle-derived factor at `0.8`.
 const TRAIN_LOOP_MIN_GAIN: f32 = 0.8;
 
 /// Throttle multiplier used for the train loop gain factor.
+///
+/// Recovered train sound update multiplies `speed` by `5.0` before clamping.
 const TRAIN_LOOP_GAIN_SCALE: f32 = 5.0;
 
 /// Throttle threshold above which a vehicle sound reports active.
@@ -98,6 +105,9 @@ impl CarAiCommandKind {
 }
 
 /// CarAI heading-error deadzone in radians (ten degrees).
+///
+/// Recovered `UpdateCarAiAim`/`UpdateCarAiSteering` clamp heading error at
+/// `0.174532935` radians.
 const CAR_AI_STEER_DEADZONE: f32 = 0.174_532_94;
 
 /// Vehicle family simulated by the runtime.
@@ -121,9 +131,6 @@ pub struct VehiclePhysics {
 
     /// Authored engine or thrust force.
     pub engine_force: f32,
-
-    /// Authored per-tick velocity retention factor.
-    pub drag: f32,
 
     /// Authored first-axis control response damping.
     pub control_damping: f32,
@@ -354,7 +361,7 @@ struct PhysicsHeader {
     /// Throttle damping for cars or high-throttle ramp step for aircraft.
     high_thrust: f32,
 
-    /// Per-tick drag for cars or low-throttle ramp step for aircraft.
+    /// Aircraft low-throttle ramp step (unused by car callbacks).
     low_thrust: f32,
 
     /// Authored distributed force sources.
@@ -496,19 +503,19 @@ impl VehicleDescriptors {
         model_meshes: &[ModelMesh],
         definitions: Option<&GameplayDefinitions>,
         origin_engine: EnginePosition,
-    ) -> Self {
+    ) -> Result<Self, WorldError> {
         let routes = build_car_ai_routes(mission, origin_engine);
         let mut descriptors = Vec::new();
 
         for record in &mission.model_state.static_models {
             if let Some(descriptor) =
-                build_descriptor(record, placements, model_meshes, definitions, &routes)
+                build_descriptor(record, placements, model_meshes, definitions, &routes)?
             {
                 descriptors.push(descriptor);
             }
         }
 
-        Self { descriptors }
+        Ok(Self { descriptors })
     }
 
     /// Consumes the collection into a descriptor vector.
@@ -2759,14 +2766,26 @@ fn update_train_sound(train: &mut TrainState, running: bool) {
         (train.travel.throttle * TRAIN_LOOP_GAIN_SCALE).clamp(TRAIN_LOOP_MIN_GAIN, 1.0);
 }
 
-/// Builds one vehicle descriptor from a static model record and loaded physics.
-fn build_descriptor(
-    record: &igix_mission::StaticModelRecord,
-    placements: &[crate::model::ModelPlacement],
-    model_meshes: &[ModelMesh],
-    definitions: Option<&GameplayDefinitions>,
-    routes: &HashMap<i32, CarAiSchedule>,
-) -> Option<VehicleDescriptor> {
+/// Resolved vehicle record inputs before physics decoding.
+struct ResolvedVehicle<'a> {
+    /// Vehicle family.
+    kind: VehicleKind,
+
+    /// Authored vehicle motion parameters.
+    motion: &'a igix_mission::VehicleMotion,
+
+    /// Root placement index in the world placement list.
+    placement_index: usize,
+
+    /// Root placement supplying the initial transform.
+    placement: &'a crate::model::ModelPlacement,
+}
+
+/// Resolves one mission vehicle record to its kind, motion and root placement.
+fn resolve_vehicle<'a>(
+    record: &'a igix_mission::StaticModelRecord,
+    placements: &'a [crate::model::ModelPlacement],
+) -> Option<ResolvedVehicle<'a>> {
     let kind = match record.kind {
         StaticModelKind::Car => VehicleKind::Car,
         StaticModelKind::Heli => VehicleKind::Heli,
@@ -2778,36 +2797,56 @@ fn build_descriptor(
     };
     let placement_index = find_vehicle_placement(record, placements)?;
     let placement = placements.get(placement_index)?;
+
+    Some(ResolvedVehicle {
+        kind,
+        motion,
+        placement_index,
+        placement,
+    })
+}
+
+/// Builds one vehicle descriptor from a static model record and loaded physics.
+fn build_descriptor(
+    record: &igix_mission::StaticModelRecord,
+    placements: &[crate::model::ModelPlacement],
+    model_meshes: &[ModelMesh],
+    definitions: Option<&GameplayDefinitions>,
+    routes: &HashMap<i32, CarAiSchedule>,
+) -> Result<Option<VehicleDescriptor>, WorldError> {
+    let Some(resolved) = resolve_vehicle(record, placements) else {
+        return Ok(None);
+    };
     let physics = decode_record_physics(
         record,
-        kind,
-        placement_index,
+        resolved.kind,
+        resolved.placement_index,
         placements,
         model_meshes,
         definitions,
-    );
+    )?;
     let schedule = routes
         .get(&record.header.task_id)
         .cloned()
         .unwrap_or_default();
 
-    Some(VehicleDescriptor {
+    Ok(Some(VehicleDescriptor {
         raw_task_index: record.header.raw_task_index,
-        placement_index,
-        kind,
-        initial: placement.transform,
-        original_thrust: motion.original_thrust,
+        placement_index: resolved.placement_index,
+        kind: resolved.kind,
+        initial: resolved.placement.transform,
+        original_thrust: resolved.motion.original_thrust,
         initial_speed: VehicleVector {
-            x: motion.speed.x,
-            y: motion.speed.y,
-            z: motion.speed.z,
+            x: resolved.motion.speed.x,
+            y: resolved.motion.speed.y,
+            z: resolved.motion.speed.z,
         },
         physics,
         route: schedule.nodes,
         route_commands: schedule.commands,
         car_ai_raw_task_index: schedule.raw_task_index,
-        options: motion.options.clone(),
-    })
+        options: resolved.motion.options.clone(),
+    }))
 }
 
 /// Decodes one vehicle's physics definition and binds loaded wheel model anchors.
@@ -2818,14 +2857,23 @@ fn decode_record_physics(
     placements: &[crate::model::ModelPlacement],
     model_meshes: &[ModelMesh],
     definitions: Option<&GameplayDefinitions>,
-) -> VehiclePhysics {
+) -> Result<VehiclePhysics, WorldError> {
     let definition = definitions.and_then(|definitions| {
         definitions
             .physics_objects
             .iter()
             .find(|item| item.spec.model.eq_ignore_ascii_case(&record.model))
     });
-    let mut physics = decode_physics(definition, kind);
+    let definition = definition.ok_or_else(|| {
+        WorldError::context(
+            WorldErrorKind::InvalidScene,
+            &record.model,
+            "vehicle has no physics object definition",
+        )
+    })?;
+    let mut physics = decode_physics(definition, kind).map_err(|reason| {
+        WorldError::context(WorldErrorKind::InvalidScene, &record.model, reason)
+    })?;
 
     if kind == VehicleKind::Heli
         && let Some(definitions) = definitions
@@ -2834,7 +2882,6 @@ fn decode_record_physics(
     }
 
     if kind == VehicleKind::Car
-        && let Some(definition) = definition
         && let Some(mesh) = placements
             .get(placement_index)
             .and_then(|placement| model_meshes.get(placement.mesh_index))
@@ -2842,7 +2889,7 @@ fn decode_record_physics(
         assign_wheel_anchors(&mut physics, definition, mesh);
     }
 
-    physics
+    Ok(physics)
 }
 
 /// Degrees-to-radians factor used by loaded rotor tilt limits.
@@ -3115,21 +3162,21 @@ fn raw_int(value: &igix_qvm::Value) -> Option<i32> {
     }
 }
 
-/// Decodes the loaded physics payload fields used by the runtime.
+/// Validates and decodes the loaded physics payload fields used by the runtime.
 fn decode_physics(
-    definition: Option<&PhysicsObjectDefinition>,
+    definition: &PhysicsObjectDefinition,
     kind: VehicleKind,
-) -> VehiclePhysics {
-    let Some(definition) = definition else {
-        return VehiclePhysics::default();
-    };
+) -> Result<VehiclePhysics, String> {
     let payload = &definition.spec.payload;
-    let primary = definition.spec.primary_tuning.max(1.0);
+    let primary = validate_positive(definition.spec.primary_tuning, "primary tuning")?;
     let dimensions = VehicleVector {
-        x: definition.spec.secondary_tuning,
-        y: definition.spec.tertiary_tuning,
-        z: definition.spec.quaternary_tuning,
+        x: validate_positive(definition.spec.secondary_tuning, "dimension x")?,
+        y: validate_positive(definition.spec.tertiary_tuning, "dimension y")?,
+        z: validate_positive(definition.spec.quaternary_tuning, "dimension z")?,
     };
+
+    validate_vehicle_payload(payload)?;
+
     let header = decode_header(payload);
     let mut physics = match kind {
         VehicleKind::Car => decode_car_physics(payload, primary, &header),
@@ -3139,7 +3186,60 @@ fn decode_physics(
 
     physics.details.dimensions = dimensions;
 
-    physics
+    Ok(physics)
+}
+
+/// Rejects non-finite or non-positive required physics tuning values.
+fn validate_positive(value: f32, field: &str) -> Result<f32, String> {
+    if value.is_finite() && value > 0.0 {
+        Ok(value)
+    } else {
+        Err(format!(
+            "vehicle physics {field} must be finite and positive"
+        ))
+    }
+}
+
+/// Validates the shared vehicle physics header, force records and trailing scalars.
+fn validate_vehicle_payload(payload: &[DataValue]) -> Result<(), String> {
+    if payload.len() < 14 {
+        return Err("vehicle physics payload is truncated".to_owned());
+    }
+
+    for index in 0..10 {
+        require_finite_payload(payload, index, "header")?;
+    }
+
+    let count = payload_i32(payload, 10)
+        .filter(|count| (0..=MAX_FORCE_SOURCES as i32).contains(count))
+        .ok_or_else(|| "vehicle physics force-source count is invalid".to_owned())?
+        as usize;
+    let mut cursor: usize = 11;
+    let records_end = cursor
+        .checked_add(count * 7)
+        .ok_or_else(|| "vehicle physics force-source count overflow".to_owned())?;
+
+    if records_end + 3 > payload.len() {
+        return Err("vehicle physics force-source records are truncated".to_owned());
+    }
+
+    while cursor < records_end {
+        require_finite_payload(payload, cursor, "force source")?;
+        cursor += 1;
+    }
+
+    for index in records_end..records_end + 3 {
+        require_finite_payload(payload, index, "trailing scalar")?;
+    }
+
+    Ok(())
+}
+
+/// Reads one required finite numeric payload entry.
+fn require_finite_payload(payload: &[DataValue], index: usize, field: &str) -> Result<f32, String> {
+    payload_number(payload, index)
+        .filter(|value| value.is_finite())
+        .ok_or_else(|| format!("vehicle physics payload {field} at {index} is missing or invalid"))
 }
 
 /// Decodes the shared ten-value header, force-source records and trailing scalars.
@@ -3235,7 +3335,6 @@ fn decode_car_physics(
     VehiclePhysics {
         mass: primary,
         engine_force: header.drive_tuning,
-        drag: header.low_thrust.clamp(0.01, 1.0),
         control_damping: damping,
         max_steer_degrees: max_steer.max(0.0),
         thrust_up: 0.1,
@@ -3345,7 +3444,6 @@ fn decode_air_physics(
     VehiclePhysics {
         mass: primary,
         engine_force: primary,
-        drag: DEFAULT_DRAG,
         control_damping: first_damping,
         max_steer_degrees: 0.0,
         thrust_up: header.high_thrust.max(0.0),
@@ -3520,7 +3618,6 @@ mod tests {
             physics: VehiclePhysics {
                 mass: 3000.0,
                 engine_force: 5000.0,
-                drag: 0.95,
                 control_damping: 0.9,
                 max_steer_degrees: 30.0,
                 thrust_up: 0.95,
@@ -4764,6 +4861,84 @@ mod tests {
         assert_eq!(heli.thrust_up, 0.027);
         assert_eq!(heli.thrust_down, 0.003);
         assert_eq!(heli.details.child_indices, vec![0]);
+    }
+
+    #[test]
+    fn vehicle_physics_payload_validation_fails_closed_on_malformed_data() {
+        let truncated = vec![float(0.0); 13];
+
+        let error = validate_vehicle_payload(&truncated)
+            .expect_err("truncated physics payload must fail closed");
+
+        assert!(error.contains("truncated"));
+
+        let mut payload = vec![float(1.0); 14];
+
+        payload[10] = int(0);
+        payload[9] = float(f32::NAN);
+
+        let error = validate_vehicle_payload(&payload)
+            .expect_err("non-finite physics header must fail closed");
+
+        assert!(error.contains("header"));
+
+        payload[9] = float(0.0);
+        payload[10] = int(MAX_FORCE_SOURCES as i32 + 1);
+
+        let error =
+            validate_vehicle_payload(&payload).expect_err("excess force sources must fail closed");
+
+        assert!(error.contains("force-source count"));
+
+        assert!(validate_positive(0.0, "primary tuning").is_err());
+        assert!(validate_positive(f32::NAN, "primary tuning").is_err());
+        assert_eq!(validate_positive(3.0, "primary tuning"), Ok(3.0));
+    }
+
+    fn vehicle_record(model: &str) -> igix_mission::StaticModelRecord {
+        let header = igix_mission::TaskHeader {
+            raw_task_index: 4,
+            task_id: 9,
+            script_name: "car".to_owned(),
+        };
+        let position = igix_mission::ObjectPosition {
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+        };
+        let orientation = igix_mission::OrientationAngles::zero();
+        let speed = igix_mission::MotionAxes {
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+        };
+        let motion = igix_mission::VehicleMotion {
+            original_thrust: 0.0,
+            speed,
+            options: VehicleOptions::default(),
+        };
+
+        igix_mission::StaticModelRecord {
+            header,
+            kind: StaticModelKind::Car,
+            position,
+            orientation,
+            model: model.to_owned(),
+            variant_models: Vec::new(),
+            rig: None,
+            motion: StaticModelMotion::Vehicle { motion },
+        }
+    }
+
+    #[test]
+    fn vehicle_without_loaded_physics_definition_fails_closed() {
+        let record = vehicle_record("buggy");
+        let error = decode_record_physics(&record, VehicleKind::Car, 0, &[], &[], None)
+            .expect_err("missing physics definition must fail closed");
+
+        assert_eq!(error.kind(), WorldErrorKind::InvalidScene);
+        assert_eq!(error.input(), "buggy");
+        assert!(error.reason().contains("no physics object definition"));
     }
 
     #[test]
