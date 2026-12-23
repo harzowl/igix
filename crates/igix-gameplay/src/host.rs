@@ -21,6 +21,7 @@ mod player_projectiles;
 mod presentation;
 mod profile_options;
 mod setup;
+mod stationary_gun;
 
 use std::collections::BTreeMap;
 
@@ -160,6 +161,7 @@ impl GameplaySession {
         let player_combat = PlayerCombat::from_definitions(&definitions, &mission)?;
         let player_combat_template = player_combat.clone();
         let pickups = pickups::PickupState::build_all(&mission, &definitions)?;
+        let stationary_guns = stationary_gun::StationaryGunSite::build_all(&mission, &definitions)?;
         let setup = MissionSetup::initialize(
             root,
             mission_path.as_str(),
@@ -189,6 +191,8 @@ impl GameplaySession {
             },
             session_mount: GameplaySessionMountFields {
                 mount: StationaryGunMount::detached(),
+                sites: stationary_guns,
+                interact_held: false,
             },
             session_spawn: GameplaySessionSpawnFields { spawn_position },
             session_camera: GameplaySessionCameraFields {

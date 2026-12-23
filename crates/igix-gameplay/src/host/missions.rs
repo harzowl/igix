@@ -15,7 +15,7 @@ impl GameplaySession {
     /// Clears round-scoped combat state and reinitializes player weapon data.
     pub(super) fn reset_transient_runtime(&mut self) {
         self.session_effects.effects = crate::systems::EffectRuntime::new();
-        self.session_mount.mount = crate::systems::StationaryGunMount::detached();
+        self.reset_stationary_guns();
 
         if let Some(journal) = &mut self.session_runtime.input_journal {
             journal.reset();
@@ -75,6 +75,10 @@ impl GameplaySession {
             PlayerCombat::from_definitions(&self.session_definitions.definitions, &mission)?;
         let pickups =
             pickups::PickupState::build_all(&mission, &self.session_definitions.definitions)?;
+        let stationary_guns = super::stationary_gun::StationaryGunSite::build_all(
+            &mission,
+            &self.session_definitions.definitions,
+        )?;
         let mission_sounds = load_mission_sound_definitions(
             &self.session_runtime.root,
             &mission.world_state.manifest.level_resource_path,
@@ -95,6 +99,7 @@ impl GameplaySession {
         self.session_mission.mission = mission;
         self.session_runtime.player_combat_template = player_combat;
         self.state.dynamic_state.pickups = pickups;
+        self.session_mount.sites = stationary_guns;
         self.session_runtime.ai_task_targets = setup.ai_task_targets;
         self.session_runtime.input_journal = setup.input_journal;
         self.session_flow.flow = setup.flow;

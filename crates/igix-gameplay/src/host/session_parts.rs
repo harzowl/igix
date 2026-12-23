@@ -174,6 +174,12 @@ pub struct GameplaySessionSpawnFields {
 pub struct GameplaySessionMountFields {
     /// Player stationary-gun mount state.
     pub(super) mount: StationaryGunMount,
+
+    /// Loaded stationary gun sites resolved from mission data.
+    pub(super) sites: Vec<super::stationary_gun::StationaryGunSite>,
+
+    /// Whether the interaction input was held on the previous processed tick.
+    pub(super) interact_held: bool,
 }
 
 /// Transient effect runtime state for a gameplay session.

@@ -48,6 +48,10 @@ impl GameplaySession {
         }
 
         let active_input = &effective_input;
+
+        self.handle_stationary_gun_interaction(active_input, accepting_input)?;
+        self.refresh_stationary_gun_view();
+
         let mut player = tracing::trace_span!("player_step").in_scope(|| {
             self.session_player.player.step_delta(
                 active_input,
@@ -65,7 +69,9 @@ impl GameplaySession {
         tracing::trace_span!("player_pickups").in_scope(|| self.collect_pickups())?;
 
         tracing::trace_span!("player_weapons").in_scope(|| {
-            if !accepting_input || player.hud.health <= 0.0 {
+            if self.session_mount.mount.mounted() {
+                self.advance_stationary_gun_weapon(active_input, world)
+            } else if !accepting_input || player.hud.health <= 0.0 {
                 self.advance_player_weapon(&PlayerInput::default(), world)
             } else {
                 self.advance_player_weapon(active_input, world)
