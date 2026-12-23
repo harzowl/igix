@@ -319,6 +319,18 @@ impl MaterialDefinition {
         (!sound.is_empty()).then(|| sound.to_owned())
     }
 
+    /// Selects the recovered wet-weather footstep sound for a step counter.
+    ///
+    /// Walking in active rain layers the authored `walk_rain_1..6` one-shot
+    /// sample matching the current footstep slot rather than the looping
+    /// ambient `rain_sound` bed.
+    #[must_use]
+    pub fn wet_footstep_sound(&self, step_index: u64) -> String {
+        let slot = FOOTSTEP_SLOT_CYCLE[(step_index as usize) % FOOTSTEP_SLOT_CYCLE.len()];
+
+        format!("walk_rain_{}", slot + 1)
+    }
+
     /// Returns the authored landing sound when non-empty.
     #[must_use]
     pub fn landing_sound(&self) -> Option<String> {

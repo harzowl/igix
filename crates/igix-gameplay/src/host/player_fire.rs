@@ -33,6 +33,12 @@ const BASELINE_FOV_TANGENT: f64 = 1.0;
 /// Recovered binocular zoom-in FOV tangent step.
 const BINOCULAR_ZOOM_STEP: f64 = 0.95;
 
+/// Recovered take-off sound definition named by `EnterPlayerState1C`.
+///
+/// The state entry calls `FindSoundDefinitionTaskByName(weapon, "jump_1")`;
+/// the sample, gain and distance come from `common/sounds/sounds.qvm`.
+const PLAYER_JUMP_SOUND_NAME: &str = "jump_1";
+
 /// Loaded optic zoom task family.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ZoomWeaponKind {
@@ -851,10 +857,11 @@ impl GameplaySession {
                     (
                         material.and_then(|material| material.footstep_sound(index)),
                         raining
-                            .then(|| material.and_then(|material| material.rain_sound()))
+                            .then(|| material.map(|material| material.wet_footstep_sound(index)))
                             .flatten(),
                     )
                 }
+                crate::player::PlayerMotionEventKind::Jump => (None, None),
             };
 
             if let Some(sound) = primary {
@@ -867,6 +874,10 @@ impl GameplaySession {
 
             if let Some(sound) = fall_sound {
                 self.queue_effect_sound(&sound, event.position, false);
+            }
+
+            if matches!(event.kind, crate::player::PlayerMotionEventKind::Jump) {
+                self.queue_effect_sound(PLAYER_JUMP_SOUND_NAME, event.position, false);
             }
         }
     }

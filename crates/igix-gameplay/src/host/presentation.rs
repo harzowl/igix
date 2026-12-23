@@ -9,35 +9,14 @@ use crate::flow::{
 use crate::player::{CameraPose, CollisionWorld, PlayerHud, WorldVector};
 use crate::sound::{
     SoundChannel, SoundPlaybackFlags, SoundPlaybackMix, SoundPlaybackParameters,
-    SoundPlaybackRequest, SoundPlaybackSpatial,
+    SoundPlaybackPlacement, SoundPlaybackRequest, SoundPlaybackSpatial,
 };
 
 use super::GameplaySession;
 
 mod sound;
 
-use sound::{ENGINE_SIMPLE_SOUND_MAX_DISTANCE, append_sound_requests};
-
-/// Description of one persistent named sound playback request.
-struct NamedSoundRequest<'a> {
-    /// Unique gameplay source id used by the mixer voice table.
-    source_id: i32,
-
-    /// Authored sound definition or sample name.
-    sound_name: &'a str,
-
-    /// Monotonic generation for reloading changed samples.
-    generation: u64,
-
-    /// Render-local source position.
-    position: WorldVector,
-
-    /// Whether the simple streaming path is selected.
-    simple: bool,
-
-    /// Additional linear gain scale applied to the authored volume.
-    volume_scale: f32,
-}
+use sound::{ENGINE_SIMPLE_SOUND_MAX_DISTANCE, append_sound_requests, spec_offset};
 
 impl GameplaySession {
     /// Allocates one positive transient sound source task id.
@@ -107,7 +86,7 @@ impl GameplaySession {
         for (leaf_index, spec) in specs.iter().enumerate() {
             let source_task_id = self.next_transient_sound_id();
 
-            if let Some(request) = SoundPlaybackRequest::build(
+            if let Some(mut request) = SoundPlaybackRequest::build(
                 source_task_id,
                 leaf_index,
                 spec,
@@ -116,9 +95,13 @@ impl GameplaySession {
                     simple: true,
                     relative_to_microphone,
                     channel: SoundChannel::Effects,
+                    placement: SoundPlaybackPlacement::Positioned,
                 },
                 &parameters,
             ) {
+                // Event sounds are submitted once and must stop at sample end
+                // even if the named definition is authored as a loop.
+                request.spatial.looping = false;
                 self.state.sound_state.pending_sound_requests.push(request);
             }
         }
@@ -133,6 +116,20 @@ impl GameplaySession {
             .iter()
             .find(|trigger| trigger.trigger_id == trigger_id)
             .and_then(crate::definitions::AnimTriggerDefinition::sound_name)
+    }
+
+    /// Queues one animation-trigger sound when its owning task is not container-hidden.
+    pub fn queue_task_animation_trigger_sound(
+        &mut self,
+        raw_task_index: usize,
+        trigger_id: i32,
+        position: WorldVector,
+    ) {
+        if !self.raw_task_container_enabled(raw_task_index) {
+            return;
+        }
+
+        self.queue_animation_trigger_sound(trigger_id, position);
     }
 
     /// Queues one authored animation-trigger sound at a render-local position.
@@ -243,21 +240,32 @@ impl GameplaySession {
         requests
     }
 
-    /// Appends active ambient-area sound sources as looping spatial voices.
+    /// Appends active ambient-area beds using their authored looping flags.
     fn append_ambient_sound_requests(&self, requests: &mut Vec<SoundPlaybackRequest>) {
         const AMBIENT_SOUND_SOURCE_BASE: i32 = i32::MIN + 1024;
 
         for ambient in self.session_flow.flow.ambient_area_sounds() {
-            let request = NamedSoundRequest {
-                source_id: AMBIENT_SOUND_SOURCE_BASE.wrapping_add(ambient.raw_task_index as i32),
-                sound_name: &ambient.sound_name,
-                generation: ambient.generation,
-                position: ambient.position,
-                simple: false,
-                volume_scale: ambient.volume,
-            };
+            let source_id = AMBIENT_SOUND_SOURCE_BASE.wrapping_add(ambient.raw_task_index as i32);
+            let specs = self.named_sound_specs(&ambient.sound_name);
+            let parameters = SoundPlaybackParameters::default();
 
-            self.append_named_sound_requests(requests, &request);
+            for (leaf_index, spec) in specs.iter().enumerate() {
+                let position = ambient
+                    .position
+                    .offset_by(spec_offset(spec, SoundPlaybackPlacement::Positioned));
+                let mut request = SoundPlaybackRequest::from_spec(
+                    source_id,
+                    leaf_index,
+                    spec,
+                    position,
+                    false,
+                    false,
+                    &parameters,
+                );
+                request.generation = ambient.generation;
+                request.mix.volume *= ambient.volume;
+                requests.push(request);
+            }
         }
     }
 
@@ -269,53 +277,32 @@ impl GameplaySession {
             return;
         };
 
-        let request = NamedSoundRequest {
-            source_id: PLAYER_FIRE_LOOP_SOURCE_ID,
-            sound_name: &active.sound_name,
-            generation: active.generation,
-            position: active.position,
-            simple: true,
-            volume_scale: 1.0,
-        };
+        let mut specs = self.named_sound_specs(&active.sound_name);
+        let fallback = specs.is_empty();
 
-        self.append_named_sound_requests(requests, &request);
-    }
+        if fallback {
+            specs.push(SoundPlaybackSpec::simple_stream(active.sound_name.clone()));
+        }
 
-    /// Appends looping requests for one named sound request description.
-    fn append_named_sound_requests(
-        &self,
-        requests: &mut Vec<SoundPlaybackRequest>,
-        named: &NamedSoundRequest<'_>,
-    ) {
-        let specs = self.named_sound_specs_or_simple(named.sound_name);
         let parameters = SoundPlaybackParameters::default();
 
         for (leaf_index, spec) in specs.iter().enumerate() {
+            let position = active
+                .position
+                .offset_by(spec_offset(spec, SoundPlaybackPlacement::Positioned));
             let mut request = SoundPlaybackRequest::from_spec(
-                named.source_id,
+                PLAYER_FIRE_LOOP_SOURCE_ID,
                 leaf_index,
                 spec,
-                named.position,
-                named.simple,
+                position,
+                true,
                 false,
                 &parameters,
             );
-            request.generation = named.generation;
-            request.mix.volume *= named.volume_scale;
-            request.spatial.looping = true;
+            request.generation = active.generation;
+            request.spatial.looping = if fallback { true } else { spec.looping };
             requests.push(request);
         }
-    }
-
-    /// Resolves authored specs or a simple stream fallback for one sound name.
-    fn named_sound_specs_or_simple(&self, sound_name: &str) -> Vec<SoundPlaybackSpec> {
-        let mut specs = self.named_sound_specs(sound_name);
-
-        if specs.is_empty() {
-            specs.push(SoundPlaybackSpec::simple_stream(sound_name.to_owned()));
-        }
-
-        specs
     }
 
     /// Resolves leaf playback specs for one conditional sound drive.
@@ -453,6 +440,7 @@ impl GameplaySession {
                 } else {
                     SoundChannel::Effects
                 },
+                placement: SoundPlaybackPlacement::Positioned,
             };
 
             if let Some(request) =

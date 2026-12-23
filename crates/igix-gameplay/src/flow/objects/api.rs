@@ -387,11 +387,13 @@ impl MissionFlowRuntime {
             (accepts_type(task.task_state.task_type)
                 && task.task_state.raw_task_index == raw_task_index)
                 .then(|| {
-                    task.task_state
-                        .flags
-                        .get("isPlaySound")
-                        .copied()
-                        .unwrap_or(true)
+                    self.raw_task_container_enabled(raw_task_index)
+                        && task
+                            .task_state
+                            .flags
+                            .get("isPlaySound")
+                            .copied()
+                            .unwrap_or(true)
                 })
         })
     }
