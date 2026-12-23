@@ -197,6 +197,18 @@ impl GameplaySession {
         self.session_flow.flow.vehicle_play_sound(raw_task_index)
     }
 
+    /// Returns one vehicle task's evaluated `Open door` gate by raw task index.
+    #[must_use]
+    pub fn vehicle_open_door(&self, raw_task_index: usize) -> Option<bool> {
+        self.session_flow.flow.vehicle_open_door(raw_task_index)
+    }
+
+    /// Returns one vehicle task's evaluated `Can fire` gate by raw task index.
+    #[must_use]
+    pub fn vehicle_can_fire(&self, raw_task_index: usize) -> Option<bool> {
+        self.session_flow.flow.vehicle_can_fire(raw_task_index)
+    }
+
     /// Returns one train task's evaluated `Play Sound` gate by raw task index.
     #[must_use]
     pub fn train_play_sound(&self, raw_task_index: usize) -> Option<bool> {

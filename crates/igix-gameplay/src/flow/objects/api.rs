@@ -341,11 +341,39 @@ impl MissionFlowRuntime {
         })
     }
 
+    /// Returns one vehicle task's evaluated `Open door` gate by raw task index.
+    #[must_use]
+    pub fn vehicle_open_door(&self, raw_task_index: usize) -> Option<bool> {
+        self.vehicle_option_gate(raw_task_index, "isOpenDoor", false)
+    }
+
+    /// Returns one vehicle task's evaluated `Can fire` gate by raw task index.
+    #[must_use]
+    pub fn vehicle_can_fire(&self, raw_task_index: usize) -> Option<bool> {
+        self.vehicle_option_gate(raw_task_index, "isCanFire", false)
+    }
+
     /// Returns one train task's evaluated `Play Sound` gate by raw task index.
     #[must_use]
     pub fn train_play_sound(&self, raw_task_index: usize) -> Option<bool> {
         self.play_sound_gate(raw_task_index, |task_type| {
             task_type == Some(TaskType::Train)
+        })
+    }
+
+    /// Looks up one vehicle option flag by raw task index.
+    fn vehicle_option_gate(
+        &self,
+        raw_task_index: usize,
+        flag: &str,
+        default: bool,
+    ) -> Option<bool> {
+        self.execution.tasks.iter().find_map(|task| {
+            (matches!(
+                task.task_state.task_type,
+                Some(TaskType::Car | TaskType::Heli | TaskType::Plane)
+            ) && task.task_state.raw_task_index == raw_task_index)
+                .then(|| task.task_state.flags.get(flag).copied().unwrap_or(default))
         })
     }
 

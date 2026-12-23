@@ -747,11 +747,16 @@ impl MissionFlowRuntime {
         self.sync_task_symbols(index);
     }
 
-    /// Evaluates one vehicle's authored `Play sound` expression gate.
+    /// Evaluates vehicle expression gates and publishes them as task flags.
     fn step_vehicle(&mut self, index: usize) {
-        let enabled = self.expression_truthy(index, "Play sound").unwrap_or(true);
+        let play_sound = self.expression_truthy(index, "Play sound").unwrap_or(true);
+        let open_door = self.expression_truthy(index, "Open door").unwrap_or(false);
+        let can_fire = self.expression_truthy(index, "Can fire").unwrap_or(false);
 
-        self.execution.tasks[index].set_flag("isPlaySound", enabled);
+        let task = &mut self.execution.tasks[index];
+        task.set_flag("isPlaySound", play_sound);
+        task.set_flag("isOpenDoor", open_door);
+        task.set_flag("isCanFire", can_fire);
         self.sync_task_symbols(index);
     }
 
