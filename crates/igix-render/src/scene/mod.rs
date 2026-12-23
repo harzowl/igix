@@ -159,7 +159,7 @@ static RENDER_PROVISIONAL_MARKERS: &[ProvisionalMarker] = &[
     },
     ProvisionalMarker {
         capability: "render.model_lod",
-        note: "Static placements with multiple loaded LOD levels spawn per-level batches and select visibility each camera update from loaded explicit thresholds or implicit radius/complexity scales, hiding levels past authored cutoffs; skinned character and deformed spline higher-LOD meshes remain deferred.",
+        note: "Static placements, generated deformed spline segments and skinned characters spawn per-level batches and select visibility each camera update from loaded explicit thresholds or implicit radius/complexity scales, hiding levels past authored cutoffs; skinned higher LOD meshes receive per-level posed vertices and normals.",
     },
     ProvisionalMarker {
         capability: "render.fog",
