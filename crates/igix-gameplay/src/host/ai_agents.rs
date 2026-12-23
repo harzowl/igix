@@ -165,8 +165,8 @@ fn script_perception_views() -> AiAgentScript {
 /// Returns the default perception limits before script overrides apply.
 ///
 /// Primary yaw/pitch/range come from `InitializeHumanAiState`; hearing uses
-/// the recovered 60 m HumanAIConfigItem default. Aim tolerance remains an
-/// explicit engine alignment value pending the full retail aim solver.
+/// the recovered 60 m HumanAIConfigItem default. The firing alignment cone
+/// starts from the recovered primary horizontal view half-angle.
 fn default_perception() -> AiPerception {
     let views = AiPerceptionViews::default();
 
@@ -174,7 +174,7 @@ fn default_perception() -> AiPerception {
         cone_half_angle_degrees: views.primary.yaw_half_angle_degrees,
         sight_range: views.primary.normal_range,
         hearing_range: 60.0,
-        aim_tolerance_degrees: 15.0,
+        aim_tolerance_degrees: views.primary.yaw_half_angle_degrees,
     }
 }
 

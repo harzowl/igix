@@ -119,16 +119,13 @@ fn apply_primary_view_settings(
 
         views.primary.yaw_half_angle_degrees = yaw;
         perception.cone_half_angle_degrees = yaw;
+        perception.aim_tolerance_degrees = yaw;
     }
 
     if settings.view.view_alpha_radians > 0.0 {
         let pitch = settings.view.view_alpha_radians.to_degrees();
 
         views.primary.pitch_half_angle_degrees = pitch;
-
-        // Retains the legacy aim field update until the retail aim solver is
-        // recovered; the authored alpha value is the vertical view limit.
-        perception.aim_tolerance_degrees = pitch;
     }
 
     if settings.alarm.alarm_view_length > 0.0 {

@@ -75,7 +75,10 @@ fn script_settings_update_agent_vision_defense_and_death_animation() {
     assert_eq!(agent.vitals.death_animation_id, 85);
     assert!((agent.perception.sight_range - 12.5).abs() < 1.0e-6);
     assert!((agent.perception.cone_half_angle_degrees - 45.0).abs() < 1.0e-6);
-    assert!((agent.perception.aim_tolerance_degrees - 30.0).abs() < 1.0e-6);
+    assert!((agent.perception.aim_tolerance_degrees - 45.0).abs() < 1.0e-6);
+
+    let views = agent.script.perception_views.expect("perception views");
+    assert!((views.primary.pitch_half_angle_degrees - 30.0).abs() < 1.0e-6);
 
     agent.enter_dead();
     assert_eq!(agent.state, AiAgentState::Dead);
