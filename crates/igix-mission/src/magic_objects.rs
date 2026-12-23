@@ -199,11 +199,11 @@ pub enum MagicObjectParameters {
         /// Authored looped sweep sound definition name.
         sound_name: String,
 
-        /// Authored sweep angle range scalar.
-        sweep_limit: f32,
+        /// Authored sweep rate in degrees per second.
+        rate_degrees_per_second: f32,
 
-        /// Authored sweep speed in degrees per second.
-        sweep_speed: f32,
+        /// Authored sweep rate change in degrees per second squared.
+        acceleration_degrees_per_second_squared: f32,
     },
 
     /// `TASKTYPE_RUDDER` control channel and deflection limit.
@@ -531,6 +531,26 @@ fn param_positive_number(
     ))
 }
 
+/// Reads one finite non-negative numeric parameter.
+fn param_non_negative_number(
+    value: &Value,
+    call: &RecordedCall,
+    label: &str,
+) -> Result<f32, MissionError> {
+    let number = param_number(value, call, label)?;
+
+    if number >= 0.0 {
+        return Ok(number);
+    }
+
+    Err(MissionError::at(
+        MissionErrorKind::InvalidValue,
+        &call.script,
+        call.pc,
+        format!("DefineMagicObj {label}: expected non-negative value, found {number}"),
+    ))
+}
+
 /// Decodes `TASKTYPE_HELIWHEEL` parameters.
 fn decode_heli_wheel(
     parameters: &[Value],
@@ -616,8 +636,12 @@ fn decode_radar_dish(
 
     Ok(MagicObjectParameters::RadarDish {
         sound_name: param_text(&parameters[0], call, "sound name")?,
-        sweep_limit: param_number(&parameters[1], call, "sweep limit")?,
-        sweep_speed: param_number(&parameters[2], call, "sweep speed")?,
+        rate_degrees_per_second: param_positive_number(&parameters[1], call, "sweep rate")?,
+        acceleration_degrees_per_second_squared: param_non_negative_number(
+            &parameters[2],
+            call,
+            "sweep acceleration",
+        )?,
     })
 }
 
@@ -879,8 +903,8 @@ mod tests {
             radar.behavior,
             MagicObjectParameters::RadarDish {
                 sound_name: "radar_loop".to_owned(),
-                sweep_limit: 180.0,
-                sweep_speed: 45.0,
+                rate_degrees_per_second: 180.0,
+                acceleration_degrees_per_second_squared: 45.0,
             }
         );
 
@@ -898,6 +922,39 @@ mod tests {
             }
         );
         assert!(!hit_zone.has_visible_geometry());
+    }
+
+    #[test]
+    fn magic_object_radar_dish_rejects_invalid_rate_and_acceleration() {
+        assert_error_kind(
+            parse(
+                "TASKTYPE_RADARDISH",
+                vec![text("radar_loop"), Value::Float { value: 0.0 }, Value::int(15)],
+            ),
+            MissionErrorKind::InvalidValue,
+        );
+        assert_error_kind(
+            parse(
+                "TASKTYPE_RADARDISH",
+                vec![
+                    text("radar_loop"),
+                    Value::Float { value: 90.0 },
+                    Value::Float { value: -1.0 },
+                ],
+            ),
+            MissionErrorKind::InvalidValue,
+        );
+        assert_error_kind(
+            parse("TASKTYPE_RADARDISH", vec![text("radar_loop")]),
+            MissionErrorKind::MalformedCallback,
+        );
+        assert_error_kind(
+            parse(
+                "TASKTYPE_RADARDISH",
+                vec![Value::int(1), Value::int(90), Value::int(15)],
+            ),
+            MissionErrorKind::InvalidValue,
+        );
     }
 
     #[test]

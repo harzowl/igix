@@ -319,8 +319,13 @@ fn assert_typed_magic_behaviors(definitions: &[MagicObjectDefinition]) {
     )));
     assert!(definitions.iter().any(|definition| matches!(
         &definition.behavior,
-        igix_mission::MagicObjectParameters::RadarDish { sound_name, .. }
-            if !sound_name.is_empty()
+        igix_mission::MagicObjectParameters::RadarDish {
+            sound_name,
+            rate_degrees_per_second,
+            acceleration_degrees_per_second_squared,
+        } if !sound_name.is_empty()
+            && *rate_degrees_per_second > 0.0
+            && *acceleration_degrees_per_second_squared >= 0.0
     )));
 }
 
