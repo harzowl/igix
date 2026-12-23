@@ -85,6 +85,26 @@ fn assert_level1_family_lighting_and_anchors(scene: &WorldScene) {
 
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
+fn level1_enemy_weapons_merge_their_mef_attachments() {
+    let scene = support::world_scene("location0/level1");
+    let weapon = scene
+        .geometry
+        .placements
+        .iter()
+        .find(|placement| {
+            placement.kind == PlacementKind::EnemyWeapon
+                && placement.model_name.as_str() == "103_01_1"
+        })
+        .expect("enemy carried weapon");
+    let mesh = &scene.geometry.models[weapon.mesh_index];
+
+    assert_eq!(mesh.attachments.len(), 2);
+    assert!(mesh.sections.len() > 1);
+    assert!(mesh.collision_parts.is_empty());
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
 fn level11_grounds_elevator_soldier_on_nearby_floor() {
     let scene = support::world_scene("location0/level11");
     let soldier = scene

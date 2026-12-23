@@ -105,7 +105,7 @@ fn morph_weight_moves_with_camera_and_level_scale() {
 }
 
 #[test]
-fn morph_weight_ignores_camera_altitude() {
+fn morph_weight_uses_vertical_camera_separation() {
     let vertex = RawPosition::ZERO;
     let ground_camera = RawPosition {
         x: 280_000.0,
@@ -120,7 +120,8 @@ fn morph_weight_ignores_camera_altitude() {
     let weight = morph_weight(vertex, 15, ground_camera, GRID);
 
     assert!(weight > 0.0 && weight < 1.0);
-    assert_eq!(weight, morph_weight(vertex, 15, high_camera, GRID));
+    assert_eq!(morph_weight(vertex, 15, high_camera, GRID), 1.0);
+    assert!(weight < morph_weight(vertex, 15, high_camera, GRID));
 }
 
 #[test]

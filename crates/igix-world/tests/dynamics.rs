@@ -29,13 +29,21 @@ fn runtime_level(level_path: &str) -> (WorldScene, GameplaySession, VehicleRunti
         .mission(&mission)
         .build()
         .expect("world scene");
-    let session = GameplaySession::builder()
+    let mut session = GameplaySession::builder()
         .root(&root)
         .mission_path(&mission)
         .spawn_position(WorldVector::new(1.0, 0.0, 2.0))
         .spawn_yaw(45.0)
         .build()
         .expect("gameplay session");
+    let mut magic = std::collections::BTreeMap::new();
+
+    for (model, points) in world.model_magic_vertices() {
+        magic.insert(model, points.into_iter().map(WorldVector::from).collect());
+    }
+
+    session.set_model_magic_vertices(magic);
+
     let runtime = world.presentation.dynamics.vehicle_runtime();
 
     (world, session, runtime)
