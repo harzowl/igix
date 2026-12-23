@@ -542,6 +542,74 @@ fn gunshot_detection_uses_loaded_range() {
     assert_eq!(agent_state(&session), AiAgentState::Idle);
 }
 
+/// Asserts the current player animation clip pair matches loaded fixture values.
+fn assert_player_clips(session: &GameplaySession, weapon_clip: i32, upper_body_clip: i32) {
+    assert_eq!(
+        session.player_animation_clips(),
+        crate::definitions::PlayerAnimationClips {
+            weapon_clip: Some(weapon_clip),
+            upper_body_clip: Some(upper_body_clip),
+        }
+    );
+}
+
+/// Steps one input snapshot on the empty collision world.
+fn step_input(session: &mut GameplaySession, input: PlayerInput) {
+    session
+        .step(&input, &[], &CollisionWorld::default())
+        .expect("step");
+}
+
+#[test]
+fn loaded_weapon_action_animations_follow_player_state() {
+    let (_temp, mut session) = test_session(&TestWeapon::default(), false, &[], false);
+
+    assert_player_clips(&session, 10, 16);
+    step_input(
+        &mut session,
+        PlayerInput {
+            forward: true,
+            ..PlayerInput::default()
+        },
+    );
+    assert_player_clips(&session, 11, 20);
+    step_input(
+        &mut session,
+        PlayerInput {
+            crouch: true,
+            ..PlayerInput::default()
+        },
+    );
+    assert_player_clips(&session, 10, 18);
+    step_input(
+        &mut session,
+        PlayerInput {
+            forward: true,
+            crouch: true,
+            ..PlayerInput::default()
+        },
+    );
+    assert_player_clips(&session, 10, 19);
+    step_input(&mut session, PlayerInput::default());
+    fire_once(&mut session);
+    assert_player_clips(&session, 12, 21);
+}
+
+#[test]
+fn loaded_weapon_alternate_fire_animation_uses_secondary_clip() {
+    let (_temp, mut session) = m203_session(&M203Extras::default(), 5);
+    let world = CollisionWorld::default();
+
+    step_alternate_fire(&mut session, &world).expect("secondary fire");
+    assert_eq!(
+        session.player_animation_clips(),
+        crate::definitions::PlayerAnimationClips {
+            weapon_clip: Some(13),
+            upper_body_clip: Some(21),
+        }
+    );
+}
+
 #[test]
 fn gunshot_detection_fails_closed_on_unknown_symbol() {
     let options = TestWeapon {

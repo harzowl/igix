@@ -2,7 +2,7 @@
 
 use igix_mission::MissionData;
 
-use crate::definitions::GameplayDefinitions;
+use crate::definitions::{GameplayDefinitions, PlayerActionAnimation, WeaponDefinition};
 use crate::error::GameplayError;
 use crate::player::{PlayerInput, WeaponHud};
 use crate::systems::{Inventory, WeaponRuntime};
@@ -15,6 +15,14 @@ use super::player_m203::PlayerM203Projectile;
 mod cursors;
 
 use cursors::CategoryCursors;
+
+/// Reports whether one loaded weapon uses the recovered knife-stab action family.
+fn is_knife_weapon(weapon: &WeaponDefinition) -> bool {
+    weapon
+        .projectile_task_type
+        .name()
+        .is_some_and(|task| task.eq_ignore_ascii_case("TASKTYPE_KNIFESTAB"))
+}
 
 /// One resolved player trigger shot for the firing metadata layer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,6 +63,9 @@ pub(super) struct PlayerCombat {
 
     /// In-flight M16A2 M203 projectiles launched by secondary fire.
     m203_projectiles: Vec<PlayerM203Projectile>,
+
+    /// Current recovered player action animation state for the active weapon.
+    animation_state: PlayerActionAnimation,
 }
 
 impl PlayerCombat {
@@ -75,6 +86,7 @@ impl PlayerCombat {
             trigger_shots: 0,
             alternate_fire_held: false,
             m203_projectiles: Vec::new(),
+            animation_state: PlayerActionAnimation::Stand,
         })
     }
 
@@ -151,6 +163,16 @@ impl PlayerCombat {
             .any(|runtime| runtime.weapon_id == weapon_id)
     }
 
+    /// Returns the current recovered player action animation state.
+    pub(super) fn animation_state(&self) -> PlayerActionAnimation {
+        self.animation_state
+    }
+
+    /// Sets the current player action animation state.
+    pub(super) fn set_animation_state(&mut self, state: PlayerActionAnimation) {
+        self.animation_state = state;
+    }
+
     /// Returns the active weapon runtime state.
     pub(super) fn weapon(&self) -> Option<&WeaponRuntime> {
         self.active_index.and_then(|index| self.weapons.get(index))
@@ -163,6 +185,61 @@ impl PlayerCombat {
 
     /// Advances reload, switching and trigger state for one tick.
     pub(super) fn advance(
+        &mut self,
+        definitions: &GameplayDefinitions,
+        input: &PlayerInput,
+    ) -> Option<PlayerShot> {
+        let shot = self.advance_weapon(definitions, input);
+
+        self.update_animation_state(definitions, input, shot);
+
+        shot
+    }
+
+    /// Updates the recovered action animation state from the tick result.
+    fn update_animation_state(
+        &mut self,
+        definitions: &GameplayDefinitions,
+        input: &PlayerInput,
+        shot: Option<PlayerShot>,
+    ) {
+        if self.reload_remaining_ticks > 0 || self.weapon().is_some_and(|runtime| runtime.reloading)
+        {
+            self.animation_state = PlayerActionAnimation::Reload;
+
+            return;
+        }
+
+        if let Some(shot) = shot {
+            let melee = self
+                .active_weapon_id()
+                .and_then(|weapon_id| definitions.weapon_by_id(weapon_id))
+                .is_some_and(is_knife_weapon);
+
+            self.animation_state = if melee {
+                PlayerActionAnimation::Variant {
+                    index: shot.trigger_shot_index.rem_euclid(3) as u8,
+                }
+            } else {
+                PlayerActionAnimation::Fire
+            };
+
+            return;
+        }
+
+        let moving = input.forward || input.backward || input.left || input.right;
+        let crouched = input.crouch;
+
+        self.animation_state = match (crouched, moving) {
+            (true, true) => PlayerActionAnimation::CrouchRun,
+            (true, false) => PlayerActionAnimation::Crouch,
+            (false, true) => PlayerActionAnimation::Run,
+            (false, false) => PlayerActionAnimation::Stand,
+        };
+    }
+
+    /// Runs the reload, switching and trigger state transition.
+    fn advance_weapon(
         &mut self,
         definitions: &GameplayDefinitions,
         input: &PlayerInput,
@@ -461,6 +538,30 @@ impl PlayerCombat {
 }
 
 impl GameplaySession {
+    /// Returns the recovered player action animation state for the active weapon.
+    #[must_use]
+    pub fn player_action_animation(&self) -> PlayerActionAnimation {
+        self.session_runtime.player_combat.animation_state()
+    }
+
+    /// Resolves loaded primary and upper-body clips for the current player action.
+    #[must_use]
+    pub fn player_animation_clips(&self) -> crate::definitions::PlayerAnimationClips {
+        let Some(runtime) = self.session_runtime.player_combat.weapon() else {
+            return crate::definitions::PlayerAnimationClips::default();
+        };
+        let Some(weapon) = self
+            .session_definitions
+            .definitions
+            .weapon_by_id(runtime.weapon_id)
+        else {
+            return crate::definitions::PlayerAnimationClips::default();
+        };
+        let state = self.session_runtime.player_combat.animation_state();
+
+        weapon.animations.action_clips(state)
+    }
+
     /// Returns the player's current weapon runtime state.
     #[must_use]
     pub fn player_weapon(&self) -> Option<&WeaponRuntime> {

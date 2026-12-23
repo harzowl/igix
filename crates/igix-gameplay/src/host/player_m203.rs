@@ -170,9 +170,9 @@ impl GameplaySession {
     pub(super) fn fire_player_m203(
         &mut self,
         weapon: &WeaponDefinition,
-    ) -> Result<(), GameplayError> {
+    ) -> Result<bool, GameplayError> {
         let Some(profile) = M203Profile::resolve(weapon)? else {
-            return Ok(());
+            return Ok(false);
         };
         let ammo_id = self
             .session_definitions
@@ -192,7 +192,7 @@ impl GameplaySession {
             .player_combat
             .take_reserve_ammo(ammo_id)
         {
-            return Ok(());
+            return Ok(false);
         }
 
         let camera = self.session_camera.last_camera;
@@ -211,7 +211,7 @@ impl GameplaySession {
                 profile,
             });
 
-        Ok(())
+        Ok(true)
     }
 
     /// Builds transient model descriptors for active M203 projectiles.

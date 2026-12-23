@@ -250,8 +250,11 @@ impl GameplaySession {
             && let Some(weapon) = active_weapon_id
                 .and_then(|weapon_id| self.session_definitions.definitions.weapon_by_id(weapon_id))
                 .cloned()
+            && self.fire_player_m203(&weapon)?
         {
-            self.fire_player_m203(&weapon)?;
+            self.session_runtime.player_combat.set_animation_state(
+                crate::definitions::PlayerActionAnimation::Variant { index: 1 },
+            );
         }
 
         self.update_player_fire_loop(input, active_weapon_id);
