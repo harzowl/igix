@@ -43,7 +43,7 @@ impl<'a> AttachmentRegistry<'a> {
         }
 
         if let Some(definition) = self.definitions.get(&trimmed.to_ascii_uppercase()) {
-            if !visible_task_type(&definition.task_type) {
+            if !definition.has_visible_geometry() {
                 return None;
             }
 
@@ -53,14 +53,6 @@ impl<'a> AttachmentRegistry<'a> {
 
         usable_model(trimmed).then(|| trimmed.to_owned())
     }
-}
-
-/// Reports whether attachment task behavior has visible static geometry.
-fn visible_task_type(task_type: &str) -> bool {
-    !matches!(
-        task_type,
-        "TASKTYPE_DEATHZONE" | "TASKTYPE_HITZONE" | "TASKTYPE_SCAMERALENSVIEWCONE"
-    )
 }
 
 /// Expands all visible static attachments recursively from existing placements.

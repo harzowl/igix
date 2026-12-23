@@ -269,16 +269,27 @@ runtime: `host/presentation.rs`, `host/audio`, world animation event sampling.
 
 ### Magic-object definitions (`magicobj/magicobj.qvm`)
 
-Source: `crates/igix-mission/src/magic_objects.rs`; runtime:
+Source: `crates/igix-mission/src/magic_objects.rs`; consumers:
 `crates/igix-world/src/model/attachments.rs`,
-`object_lightmap/metadata.rs`.
+`crates/igix-world/src/object_lightmap/metadata.rs`.
 
-| Field        | Status                            | Consumer or classification                                                                                                                                                                                |
-| ------------ | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `part_name`  | Consumed                          | Matches MEF `ATTA` attachment names to a magic-object definition.                                                                                                                                         |
-| `model_name` | Consumed                          | Static model stem resolved for visible attachment expansion and lightmap children.                                                                                                                        |
-| `task_type`  | Consumed (partial) / Pending #298 | Filters visible attachment types and selects `TASKTYPE_AISTATIONARYGUN` lightmap metadata; runtime behavior for rotors, wheels, doors, hit/death zones, view cones and other task types is owned by #298. |
-| `parameters` | Consumed (partial) / Pending #298 | First parameter is consumed for `TASKTYPE_AISTATIONARYGUN` lightmap child model lookup; all other trailing parameters remain lossless pending #298.                                                       |
+| Field                                     | Status          | Consumer or classification                                                                                                                                                                                                     |
+| ----------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `part_name`                               | Consumed        | Matches MEF `ATTA` attachment names to a magic-object definition.                                                                                                                                                              |
+| `model_name`                              | Consumed        | Static model stem resolved for visible attachment expansion.                                                                                                                                                                   |
+| `task_type`                               | Consumed        | Selects typed parameter decoding and visibility; `TASKTYPE_DEATHZONE`, `TASKTYPE_HITZONE` and `TASKTYPE_SCAMERALENSVIEWCONE` are gameplay volumes excluded from rendered attachments. Unknown task types fail closed.          |
+| `behavior`                                | Consumed        | Typed task-family parameters decoded with exact arity and scalar/string validation; malformed definitions fail closed with mission diagnostics. `TASKTYPE_AISTATIONARYGUN.child_model` drives lightmap child-model resolution. |
+| `parameters`                              | Unused metadata | Lossless trailing script-argument copy retained for diagnostics; runtime consumers read typed `behavior`, and malformed values never fall back to this copy.                                                                   |
+| `TASKTYPE_AISTATIONARYGUN` fields         | Pending #298    | Child model consumed by lightmap metadata; yaw/up/down limits, range, rotation/elevation/return speeds, sound name and return scale are decoded and validated, and the child AI gun runtime behavior remains owned by #298.    |
+| `TASKTYPE_CARDOOR` fields                 | Pending #298    | Axis, speed and open angle decoded and validated; animated vehicle-door runtime behavior remains owned by #298.                                                                                                                |
+| `TASKTYPE_HELIDOOR` / `HELIWHEEL` fields  | Pending #298    | Mode, speed and travel values decoded and validated; animated helicopter-part runtime behavior remains owned by #298.                                                                                                          |
+| `TASKTYPE_COCKPITSHIELD` / `HATCH` fields | Pending #298    | Opening angle decoded and validated; animated canopy/hatch runtime behavior remains owned by #298.                                                                                                                             |
+| `TASKTYPE_GEAR` fields                    | Pending #298    | Opening, mode and response scalars decoded and validated; landing-gear runtime behavior remains owned by #298.                                                                                                                 |
+| `TASKTYPE_HITZONE` fields                 | Pending #298    | Scalar pair decoded and validated; collision hit-zone runtime behavior remains owned by #298.                                                                                                                                  |
+| `TASKTYPE_ROCKETPOD` field                | Pending #298    | Cooldown range decoded and validated; rocket-pod launch runtime behavior remains owned by #298.                                                                                                                                |
+| `TASKTYPE_RADARDISH` fields               | Pending #298    | Sound name, sweep limit and sweep speed decoded and validated; rotating-dish runtime behavior remains owned by #298.                                                                                                           |
+| `TASKTYPE_RUDDER` fields                  | Pending #298    | Control channel and deflection limit decoded and validated; rudder runtime behavior remains owned by #298.                                                                                                                     |
+| `TASKTYPE_EXPLODEMAGICOBJ` fields         | Pending #298    | Destroyed model, sound name and destruction presentation/blast scalars decoded and validated; destruction effect runtime behavior remains owned by #298.                                                                       |
 
 ### Mission manifest and terrain callbacks
 
