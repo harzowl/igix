@@ -248,9 +248,6 @@ pub(crate) struct ModelPlacementPlans {
 /// One static placement with authored model LOD levels selected at runtime.
 #[derive(Debug, Clone)]
 pub(crate) struct LodPlacementPlan {
-    /// Index into `WorldScene::placements`.
-    pub placement_index: usize,
-
     /// Raw task index owning the placement.
     pub raw_task_index: usize,
 
@@ -275,9 +272,6 @@ pub(crate) struct LodPlacementPlan {
 pub(crate) struct LodLevelPlan {
     /// Zero-based LOD level index.
     pub level_index: usize,
-
-    /// Model stem naming this LOD mesh.
-    pub model_name: String,
 
     /// Model-local culling sphere centre.
     pub local_center: Vec3,

@@ -267,7 +267,6 @@ fn collect_placement_entry(
     if should_collect_lod(world, placement) {
         return collect_lod_placement(
             world,
-            placement_index,
             placement,
             textures,
             state.local_meshes,
@@ -296,7 +295,6 @@ fn should_collect_lod(world: &WorldScene, placement: &ModelPlacement) -> bool {
 /// Builds local-space LOD level plans for one static placement.
 fn collect_lod_placement(
     world: &WorldScene,
-    placement_index: usize,
     placement: &ModelPlacement,
     textures: &TextureTable,
     local_meshes: &mut Vec<Mesh>,
@@ -322,7 +320,6 @@ fn collect_lod_placement(
         triangle_count += geometry.triangle_count;
         levels.push(LodLevelPlan {
             level_index,
-            model_name: level.model_name.clone(),
             local_center: geometry.local_center,
             batches: geometry.batches,
         });
@@ -330,7 +327,6 @@ fn collect_lod_placement(
 
     if !levels.is_empty() {
         lod_placements.push(LodPlacementPlan {
-            placement_index,
             raw_task_index: placement.raw_task_index,
             model_name: placement.model_name.clone(),
             category: lod_category(placement.kind),
