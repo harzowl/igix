@@ -51,9 +51,9 @@ fn graph_task() -> AiGraphTaskRecord {
             z: 0.0,
         },
         update: false,
-        graph_data_flag: 1,
+        graph_data_nodes: 2,
         declared_max_nodes: CAPACITY,
-        graph_data_reserved: 0,
+        graph_data_links: 1,
         params: AiGraphRouteParams {
             cover_mid_offset: 1.5,
             cover_top_offset: 2.5,

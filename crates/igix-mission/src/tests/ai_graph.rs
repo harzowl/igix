@@ -212,9 +212,9 @@ fn new_style_graph(criteria: &str) -> AiGraphRecord {
                 z: 0.0,
             },
             update: false,
-            graph_data_flag: 1,
+            graph_data_nodes: 3,
             declared_max_nodes: CAPACITY as i32,
-            graph_data_reserved: 0,
+            graph_data_links: 2,
             params: AiGraphRouteParams {
                 cover_mid_offset: 1.0,
                 cover_top_offset: 2.0,

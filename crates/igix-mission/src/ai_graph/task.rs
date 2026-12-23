@@ -18,9 +18,9 @@ impl AiGraphTaskRecord {
         let position = reader.position("Graph position")?;
 
         let update = reader.bool("Update")?;
-        let graph_data_flag = reader.int("Graph data flag")?;
+        let graph_data_nodes = reader.int("Graph data node count")?;
         let declared_max_nodes = reader.int("Graph data max nodes")?;
-        let graph_data_reserved = reader.int("Graph data reserved")?;
+        let graph_data_links = reader.int("Graph data link count")?;
         let mut params = AiGraphRouteParams {
             cover_mid_offset: f64::from(reader.float("Node cover midoffset")?),
             cover_top_offset: f64::from(reader.float("Node cover topoffset")?),
@@ -39,9 +39,9 @@ impl AiGraphTaskRecord {
             header,
             position,
             update,
-            graph_data_flag,
+            graph_data_nodes,
             declared_max_nodes,
-            graph_data_reserved,
+            graph_data_links,
             params,
         })
     }

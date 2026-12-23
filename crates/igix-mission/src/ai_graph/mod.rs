@@ -124,14 +124,14 @@ pub struct AiGraphTaskRecord {
     /// Authored `Update` push-button state.
     pub update: bool,
 
-    /// Authored graph-data leading flag preserved for completeness.
-    pub graph_data_flag: i32,
+    /// Authored graph-data exported node count.
+    pub graph_data_nodes: i32,
 
     /// Maximum node count declared in the graph data field.
     pub declared_max_nodes: i32,
 
-    /// Authored graph-data trailing reserved integer.
-    pub graph_data_reserved: i32,
+    /// Authored graph-data exported link count.
+    pub graph_data_links: i32,
 
     /// Route-authoring parameters.
     pub params: AiGraphRouteParams,
@@ -347,8 +347,46 @@ pub(crate) fn validate_graph_capacity(
         ));
     }
 
+    validate_declared_counts(input, task, file)?;
     validate_graph_entries(input, file)?;
     validate_route_params(input, &task.params)?;
+
+    Ok(())
+}
+
+/// Validates authored graph-data node and link counts against loaded entries.
+fn validate_declared_counts(
+    input: &str,
+    task: &AiGraphTaskRecord,
+    file: &AiGraphFileRecord,
+) -> Result<(), MissionError> {
+    if task.graph_data_nodes >= 0
+        && usize::try_from(task.graph_data_nodes).ok() != Some(file.nodes.len())
+    {
+        return Err(MissionError::without_offset(
+            crate::MissionErrorKind::MalformedGraphFile,
+            input,
+            format!(
+                "graph node count {} does not match declared graph data nodes {}",
+                file.nodes.len(),
+                task.graph_data_nodes
+            ),
+        ));
+    }
+
+    if task.graph_data_links >= 0
+        && usize::try_from(task.graph_data_links).ok() != Some(file.links.len())
+    {
+        return Err(MissionError::without_offset(
+            crate::MissionErrorKind::MalformedGraphFile,
+            input,
+            format!(
+                "graph link count {} does not match declared graph data links {}",
+                file.links.len(),
+                task.graph_data_links
+            ),
+        ));
+    }
 
     Ok(())
 }

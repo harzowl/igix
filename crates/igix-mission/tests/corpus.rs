@@ -90,9 +90,9 @@ fn assert_level1_ai_graph(level1: &MissionData) {
         .expect("level1 graph 7 task");
 
     assert!(!task.update);
-    assert!(task.graph_data_flag > 0);
+    assert_eq!(task.graph_data_nodes, 11);
     assert_eq!(task.declared_max_nodes, 100);
-    assert_eq!(task.graph_data_reserved, 0);
+    assert_eq!(task.graph_data_links, 8);
     assert_eq!(task.params.cover_mid_offset, 1.0);
     assert!((task.params.link_width - 0.3).abs() < 1.0e-6);
     assert!(!task.params.precise_links);
