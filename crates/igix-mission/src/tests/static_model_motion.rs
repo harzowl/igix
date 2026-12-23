@@ -199,9 +199,21 @@ fn extracts_spline_objects_and_waypoints_in_task_order() {
         extract_with(vec![waypoint_call(), spline_object_call()]).expect("spline extraction");
 
     assert_eq!(data.effect_state.spline_objects.len(), 1);
-    assert!(data.effect_state.spline_objects[0].linear_segments);
-    assert_eq!(data.effect_state.spline_objects[0].matrices_per_segment, 20);
+
+    let spline = &data.effect_state.spline_objects[0];
+    assert!(spline.linear_segments);
+    assert!(!spline.display_waypoints);
+    assert_eq!(spline.matrices_per_segment, 20);
+    assert_eq!(spline.collision_lod, 0);
+    assert_eq!(spline.gamma, std::f32::consts::PI);
+    assert_eq!(spline.dirlight_angular_effect.blue, 0.0);
+    assert_eq!(spline.dirlight_ambient_effect.red, 0.0);
     assert_eq!(data.effect_state.spline_waypoints.len(), 1);
+    assert!(
+        data.effect_state.spline_waypoints[0]
+            .waypoint_model
+            .is_empty()
+    );
     assert_eq!(data.effect_state.spline_waypoints[0].position.x, 100.0);
     assert_eq!(
         data.effect_state.spline_waypoints[0].segment_model,

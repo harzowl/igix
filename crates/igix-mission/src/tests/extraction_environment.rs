@@ -56,6 +56,10 @@ fn extracts_global_and_directional_light_records() {
     );
     assert_eq!(data.environment_state.dir_lights.len(), 1);
     assert!(data.environment_state.dir_lights[0].affects_terrain);
+    assert_eq!(
+        data.environment_state.dir_lights[0].radiosity_intensity,
+        18.0
+    );
     assert_eq!(data.world_state.raw_tasks[0].arguments.len(), 13);
 }
 
@@ -102,6 +106,11 @@ fn extracts_global_light_keyframe_records() {
         3
     );
     assert_eq!(data.static_state.global_light_keyframes[0].time, 12.0);
+
+    let keyframe = &data.static_state.global_light_keyframes[0];
+    assert_eq!(keyframe.sky_colour.red, 0.1);
+    assert_eq!(keyframe.water_ambient.green, 0.5);
+    assert_eq!(keyframe.water_colour.blue, 0.9);
 }
 
 #[test]
@@ -147,6 +156,18 @@ fn extracts_dirlight_keyframe_and_lightmap_info_records() {
     );
     assert_eq!(data.static_state.lightmap_infos.len(), 1);
     assert_eq!(data.static_state.lightmap_infos[0].filename, "obj00014");
+    assert_lightmap_info_bake_fields(&data.static_state.lightmap_infos[0]);
+}
+
+/// Asserts LightmapInfo bake fields remain losslessly parsed metadata.
+fn assert_lightmap_info_bake_fields(info: &crate::LightmapInfoRecord) {
+    assert_eq!(info.texture_scale, 1.0);
+    assert_eq!(info.passes, 1);
+    assert_eq!(info.hemicube_resolution, 450);
+    assert_eq!(info.dirlight_resolution, 1500);
+    assert_eq!(info.gamma, 1.0);
+    assert_eq!(info.max_radiosity_per_square_meter, 170.0);
+    assert_eq!(info.indoors_ambient_light.red, 0.12);
 }
 
 #[test]

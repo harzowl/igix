@@ -13,6 +13,11 @@ pub struct GlobalLightRecord {
     pub header: TaskHeader,
 
     /// Radiosity intensity from the declared first Real32 field for `GlobalLightRecord`.
+    ///
+    /// Unused metadata: recovered `RegisterGlobalLightTaskTypes` declares the
+    /// value at task `+0x48`, but `GlobalLightEventHandler0`,
+    /// `UpdateGlobalLightKeyframeRange` and `UpdateGlobalLightRendering` never
+    /// read that task field; all live lighting comes from keyframe categories.
     #[task(field = "Radiosity intensity")]
     pub radiosity_intensity: f32,
 
@@ -46,6 +51,10 @@ pub struct DirlightRecord {
     pub affects_objects: bool,
 
     /// Radiosity intensity from the declared third field for `DirlightRecord`.
+    ///
+    /// Unused metadata: recovered `RegisterDirlightTaskTypes` declares the
+    /// value in reserved bytes at task `+0x50`, but `DirlightEventHandler0`,
+    /// `UpdateDirlightLighting` and the pooled effect copy never read it.
     #[task(field = "Radiosity intensity")]
     pub radiosity_intensity: f32,
 }
@@ -84,22 +93,47 @@ pub struct GlobalLightKeyframeRecord {
     /// First object lighting category.
     pub object_category_one: LightCategoryState,
 
-    /// Second object lighting category.
+    /// Second object lighting category and link source.
+    ///
+    /// Resolved by authored link settings into the rendered category set; the
+    /// recovered renderer publishes all five category arrays but only reads
+    /// terrain and first-object category globals.
     pub object_category_two: LightCategoryState,
 
-    /// Third object lighting category.
+    /// Third object lighting category and link source.
+    ///
+    /// Resolved by authored link settings into the rendered category set; the
+    /// recovered renderer publishes all five category arrays but only reads
+    /// terrain and first-object category globals.
     pub object_category_three: LightCategoryState,
 
-    /// Fourth object lighting category.
+    /// Fourth object lighting category and link source.
+    ///
+    /// Resolved by authored link settings into the rendered category set; the
+    /// recovered renderer publishes all five category arrays but only reads
+    /// terrain and first-object category globals.
     pub object_category_four: LightCategoryState,
 
-    /// Sky colour channels.
+    /// Sky colour channels carried as the first base-state vector.
+    ///
+    /// Pending #295: recovered `SetGlobalLightBaseStateA/B` forward this
+    /// three-float base-state prefix to the sky and water light-direction
+    /// globals; IGIX publishes it on `LightingScene` without a water/sky
+    /// lighting consumer.
     pub sky_colour: ColorRgb,
 
-    /// Water ambient colour channels.
+    /// Water ambient colour channels carried later in the base-state block.
+    ///
+    /// Unused metadata: recovered keyframe interpolation copies the base-state
+    /// block, but `SetGlobalLightBaseStateA/B` only read the first three
+    /// floats and no recovered reader touches this vector.
     pub water_ambient: ColorRgb,
 
-    /// Water colour channels.
+    /// Water colour channels carried later in the base-state block.
+    ///
+    /// Unused metadata: recovered keyframe interpolation copies the base-state
+    /// block, but `SetGlobalLightBaseStateA/B` only read the first three
+    /// floats and no recovered reader touches this vector.
     pub water_colour: ColorRgb,
 }
 
@@ -141,30 +175,53 @@ pub struct LightmapInfoRecord {
     pub header: TaskHeader,
 
     /// Lightmap texture scale value for `LightmapInfoRecord`.
+    ///
+    /// Unused metadata: `LightmapInfoParameterHandler` overwrites task
+    /// `+0x8c` with `1.0f` before reloading resources, and the reconstructed
+    /// `LoadLightmapResource` ignores its cell-scale argument.
     #[task(field = "Texture scale")]
     pub texture_scale: f32,
 
     /// Radiosity pass count for `LightmapInfoRecord`.
+    ///
+    /// Unused metadata: recovered `LightmapInfoInitializeHandler` writes `+0xb4`
+    /// to `1` and no recovered runtime reader references the field.
     #[task(field = "Passes")]
     pub passes: i32,
 
     /// Hemicube resolution declared for radiosity lightmap generation for `LightmapInfoRecord`.
+    ///
+    /// Unused metadata: `LightmapInfoParameterHandler` passes `+0xa4` only to
+    /// `CreateLightmapGridTable`, whose result is destroyed immediately; no
+    /// runtime consumer persists or uses the generated grid.
     #[task(field = "Hemicube resolution")]
     pub hemicube_resolution: i32,
 
     /// Dirlight shadow-map resolution declared for generation for `LightmapInfoRecord`.
+    ///
+    /// Unused metadata: recovered `LightmapInfoParameterHandler` never reads
+    /// task `+0xa0`; runtime lightmap reload uses the `.lmp` filename only.
     #[task(field = "Dirlight resolution")]
     pub dirlight_resolution: i32,
 
     /// Gamma adjustment input declared for lightmap generation for `LightmapInfoRecord`.
+    ///
+    /// Unused metadata: recovered `LightmapInfoParameterHandler` never reads
+    /// task `+0x90`; no runtime lightmap shader or bake path consumes it.
     #[task(field = "Gamma")]
     pub gamma: f32,
 
     /// Maximum radiosity per square metre for `LightmapInfoRecord`.
+    ///
+    /// Unused metadata: recovered `LightmapInfoParameterHandler` never reads
+    /// task `+0x94`; the reconstructed resource loader ignores configuration.
     #[task(field = "Max radiosity per square meter")]
     pub max_radiosity_per_square_meter: f32,
 
     /// Indoors ambient light colour channels for `LightmapInfoRecord`.
+    ///
+    /// Unused metadata: recovered `LightmapInfoInitializeHandler` clears task
+    /// `+0xd0` through `+0xd8` and no recovered runtime reader uses the value.
     #[task(field = "Indoors ambient light")]
     pub indoors_ambient_light: ColorRgb,
 

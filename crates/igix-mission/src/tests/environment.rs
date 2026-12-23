@@ -71,6 +71,7 @@ fn extracts_modifier_heightmap_and_terrain_lightmap_tasks() {
     assert!(!data.environment_state.texture_modifiers[0].is_edit);
     assert_eq!(data.environment_state.height_maps.len(), 1);
     assert_eq!(data.environment_state.height_maps[0].normal_smooth, 8);
+    assert_eq!(data.environment_state.height_maps[0].blur_smooth, 7);
     assert_eq!(data.environment_state.terrain_light_maps.len(), 1);
     assert_eq!(
         data.environment_state.terrain_light_maps[0].texture_index,

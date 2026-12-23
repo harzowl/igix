@@ -163,7 +163,11 @@ pub struct HeightMapTask {
     #[task(field = "Size")]
     pub size: i32,
 
-    /// Whether the heightmap is editor-created/edited for `HeightMapTask`.
+    /// Editor-created marker read from the task `isEdit` parameter.
+    ///
+    /// Unused metadata: the recovered `HeightMapParameterHandler` maps the
+    /// byte to `selectionActive`, and retail `HeightMap` tasks carry false;
+    /// no recovered gameplay reader exposes an authored editor marker.
     #[task(field = "isEdit")]
     pub is_edit: bool,
 
@@ -171,11 +175,19 @@ pub struct HeightMapTask {
     #[task(field = "Bitmap ID")]
     pub bitmap_id: i32,
 
-    /// Normal smoothing count for `HeightMapTask`.
+    /// Normal smoothing value from the task `NORMALSMOOTH` parameter.
+    ///
+    /// Unused metadata: recovered `RegisterHeightMapTaskType` declares this
+    /// offset as an editor push-button (`GetPushButtonParameterType`) cleared
+    /// in `HeightMapEventHandler0`; `UpdateHeightMapTask` never reads it.
     #[task(field = "NORMALSMOOTH")]
     pub normal_smooth: i32,
 
-    /// Blur smoothing count for `HeightMapTask`.
+    /// Blur smoothing value from the task `BLURSMOOTH` parameter.
+    ///
+    /// Unused metadata: recovered `RegisterHeightMapTaskType` declares this
+    /// offset as an editor push-button (`GetPushButtonParameterType`) cleared
+    /// in `HeightMapEventHandler0`; `UpdateHeightMapTask` never reads it.
     #[task(field = "BLURSMOOTH")]
     pub blur_smooth: i32,
 }
@@ -204,7 +216,11 @@ pub struct TerrainLightMapTask {
     #[task(field = "TextureIndex")]
     pub texture_index: i32,
 
-    /// Whether the lightmap is generated when created for `TerrainLightMapTask`.
+    /// Lightmap generation flag read from the task `GeneratedWhenCreated` field.
+    ///
+    /// Unused metadata: recovered `TerrainLightMapEventHandler0` initializes
+    /// task byte `+0xc8` to zero and `UpdateTerrainLightMapTask` only reads its
+    /// registration/resource flags; no recovered runtime path reads this byte.
     #[task(field = "GeneratedWhenCreated")]
     pub generated_when_created: bool,
 }

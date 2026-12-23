@@ -343,6 +343,10 @@ pub struct SplineObjRecord {
     pub linear_segments: bool,
 
     /// Whether editor waypoint markers are displayed for `SplineObjRecord`.
+    ///
+    /// Unused metadata: recovered `SplineObjWaypointParameterHandler` gates
+    /// attaching the `Waypoint Model` marker to the scene on this flag; the
+    /// marker is an editor display helper and no gameplay path reads it.
     #[task(field = "Display waypoints")]
     pub display_waypoints: bool,
 
@@ -359,22 +363,43 @@ pub struct SplineObjRecord {
     pub matrices_per_segment: i32,
 
     /// Collision LOD selector stored by the spline owner task for `SplineObjRecord`.
+    ///
+    /// Pending #295: recovered `SplineObjWaypointParameterHandler` forwards
+    /// task `+0x20` as the `modelIndex` argument of
+    /// `InitializeSplineObjSegment`; IGIX segment deformation does not select
+    /// collision model LOD parts yet.
     #[task(field = "Collision LOD")]
     pub collision_lod: i32,
 
     /// Owner position anchor for `SplineObjRecord`.
+    ///
+    /// Pending #295: recovered `SplineObjScriptWriteHandler` consumes task
+    /// `+0x2c..+0x34` as the scripting target position and translates waypoint
+    /// children by its delta; IGIX uses static authored waypoint positions.
     #[task(field = "Position", ty = RealSingleTriple)]
     pub position: ObjectPosition,
 
     /// Owner gamma angle for `SplineObjRecord`.
+    ///
+    /// Pending #295: recovered `SplineObjScriptWriteHandler` consumes task
+    /// `+0x44` as `targetAngle` and rotates waypoint children by its delta;
+    /// IGIX does not yet animate script-driven spline owners.
     #[task(field = "Gamma Orientation", ty = Angle)]
     pub gamma: f32,
 
     /// Dirlight angular effect colour for `SplineObjRecord`.
+    ///
+    /// Pending #295: recovered waypoint handling copies task `+0x50` into
+    /// segment task `+0xa8` for per-segment angular lighting; IGIX renderer
+    /// batches use shared model lighting without per-segment effect colours.
     #[task(field = "Dirlight Angular Effect")]
     pub dirlight_angular_effect: crate::ColorRgb,
 
     /// Dirlight ambient effect colour for `SplineObjRecord`.
+    ///
+    /// Pending #295: recovered waypoint handling copies task `+0x5c` into
+    /// segment task `+0xb4` for per-segment ambient lighting; IGIX renderer
+    /// batches use shared model lighting without per-segment effect colours.
     #[task(field = "Dirlight Ambient Effect")]
     pub dirlight_ambient_effect: crate::ColorRgb,
 }
@@ -396,6 +421,10 @@ pub struct SplineObjWaypointRecord {
     pub position: ObjectPosition,
 
     /// Optional waypoint marker model stem for `SplineObjWaypointRecord`.
+    ///
+    /// Unused metadata: recovered `SplineObjWaypointParameterHandler` resolves
+    /// task `+0x178` only as the editor marker model attached when `Display
+    /// waypoints` is enabled; generated segment geometry uses `Segment Model`.
     #[task(field = "Waypoint Model", ty = StringShort)]
     pub waypoint_model: String,
 
