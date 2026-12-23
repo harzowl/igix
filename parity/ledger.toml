@@ -349,7 +349,7 @@ id = "formats.mef.collision"
 title = "MEF collision mesh chunks"
 area = "formats"
 status = "provisional"
-summary = "Decode optional CVTX collision vertices, CFCE triangles and CMAT material records into up to two model collision parts with fail-closed validation."
+summary = "Decode optional CVTX collision vertices, CFCE triangles and CMAT material records into up to two model collision parts, using the two-level CMSH headers to distinguish default-world level zero from player-movement level one with fail-closed validation."
 source_refs = ["research:4", "issue:206"]
 implementation = [
   "crates/igix-formats-mef/src/collision.rs",
@@ -358,11 +358,14 @@ implementation = [
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-formats-mef/src/tests/collision.rs::collision_chunks_decode_vertices_triangles_and_materials" },
+  { tier = "unit", reference = "crates/igix-formats-mef/src/tests/collision.rs::collision_hsmc_headers_label_default_world_and_player_levels" },
+  { tier = "unit", reference = "crates/igix-formats-mef/src/tests/collision.rs::collision_hsmc_headers_preserve_player_level_when_default_is_empty" },
+  { tier = "unit", reference = "crates/igix-formats-mef/src/tests/collision.rs::truncated_collision_hsmc_header_fails_closed" },
   { tier = "unit", reference = "crates/igix-formats-mef/src/tests/collision.rs::malformed_collision_chunks_fail_closed" },
   { tier = "corpus", reference = "crates/igix-formats-mef/tests/corpus.rs::mission_model_archives_match_measured_geometry_distribution" },
 ]
 provisional_notes = [
-  "Collision chunks are decorative-free collision data with two ordered part sets; CSPH acceleration nodes remain opaque while gameplay queries test the decoded triangles directly.",
+  "Collision chunks are decorative-free collision data with two ordered CMSH level sets; CSPH acceleration nodes remain opaque while gameplay queries test the decoded triangles directly.",
 ]
 
 [[capability]]
@@ -947,7 +950,7 @@ id = "world.collision_geometry"
 title = "Model and terrain collision geometry"
 area = "world"
 status = "provisional"
-summary = "Convert MEF collision parts to model-local geometry and expose transformed model and terrain leaf collision triangles for gameplay movement and camera occlusion."
+summary = "Convert MEF collision parts to model-local geometry with their recovered collision layer and expose transformed model and terrain leaf collision triangles split between default-world level zero and player-movement level one for gameplay movement, material probes and camera occlusion."
 source_refs = ["issue:206"]
 implementation = [
   "crates/igix-world/src/model/collision.rs",
@@ -962,10 +965,12 @@ implementation = [
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-host/src/session.rs::collision_tests::placement_collision_transforms_solid_triangles_and_skips_portals" },
+  { tier = "unit", reference = "crates/igix-host/src/session.rs::collision_tests::placement_collision_resolves_default_global_material_to_ground" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/collision_layers.rs::world_collision_separates_default_world_and_player_layers" },
   { tier = "corpus", reference = "crates/igix-world/tests/collision.rs::level1_collision_meshes_and_terrain_collider_cover_spawn" },
 ]
 provisional_notes = [
-  "Level1 carries 238 loaded model collision parts with 26464 triangles and a terrain collider returning the spawn terrain surface at the rendered height matching the grounded spawn feet; enemy weapon placements are excluded from static collision geometry, terrain discard holes are pruned at contained terminal cells while character-vs-character and moving-object collision updates remain pending.",
+  "Level1 carries 238 loaded model collision parts with 26464 triangles; decoded CMSH layers build separate default-world level-zero and human-movement level-one collision volumes, character placements stay out of static collision geometry, model material rows with no global binding (`0xFFFF`) resolve to the recovered Ground row, and a terrain collider returns the spawn terrain surface at the rendered height matching the grounded spawn feet. Terrain discard holes are pruned at contained terminal cells, visible terrain keeps its loaded material row, and moving-object collision updates remain pending.",
 ]
 
 [[capability]]
@@ -1149,7 +1154,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-world/tests/corpus.rs::level1_scene_matches_typed_mission_records_and_is_deterministic" },
 ]
 provisional_notes = [
-  "Breadth-first table traversal records each shared control record once with its first parent state for statistics, while mesh assembly walks the shared DAG spatially from the live camera and stops branches using the recovered distance metric with the retail default grid size 163 and maximum rendered level 16, emitting terminal cells only at depth seven or deeper like the retail visibility cubes; mission and surrounding terrain share the same pass without a placement-bound core cut. Level14's unsupported 44-byte control stride loads as an empty terrain scene so the level still loads. DiscardTerrain cells are snapped to centered terrain cells and pruned when fully contained at the active terminal level, while partially overlapping cells stay at their distance LOD so discard openings follow the active terrain grid without opening mixed-level morph seams around holes. Exact retail projected-radius and grid-size tuning remains provisional.",
+  "Breadth-first table traversal records each shared control record once with its first parent state for statistics, while mesh assembly walks the shared DAG spatially from the live camera and stops branches using the recovered distance metric with the retail default grid size 163 and maximum rendered level 16, emitting terminal cells only at depth seven or deeper like the retail visibility cubes; mission and surrounding terrain share the same pass without a placement-bound core cut. Level14's unsupported 44-byte control stride loads as an empty terrain scene so the level still loads. DiscardTerrain cells are snapped to centered terrain cells and pruned when fully contained at the active terminal level, while partially overlapping cells stay at their distance LOD so discard openings follow the active terrain grid without opening mixed-level morph seams around holes. The three-axis Chebyshev LOD/morph metric and default high-quality grid size 163 match the recovered traversal, while the cut remains a full panoramic walk without retail frustum/water-floor culling or FOV-scaled view distance, and partial discard refinement remains provisional.",
 ]
 
 [[capability]]
@@ -1225,7 +1230,7 @@ implementation = [
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-world/src/terrain/mesh/tests.rs::reflected_cell_orientations_reverse_source_winding" },
-  { tier = "unit", reference = "crates/igix-world/src/terrain/mesh/tests.rs::morph_weight_ignores_camera_altitude" },
+  { tier = "unit", reference = "crates/igix-world/src/terrain/mesh/tests.rs::morph_weight_uses_vertical_camera_separation" },
   { tier = "unit", reference = "crates/igix-world/src/terrain/control/render.rs::tests::child_lod_level_matches_retail_shift_formula" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus_cases/terrain.rs::level11_high_camera_keeps_coarse_cells_over_discards" },
   { tier = "unit", reference = "crates/igix-world/tests/synthetic.rs::synthetic_world_is_deterministic_and_exposes_provisional_markers" },
@@ -1237,7 +1242,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-render/tests/corpus.rs::level1_render_scene_plan_matches_world_invariants" },
 ]
 provisional_notes = [
-  "Projection-A/B material groups emit recovered crossfade masks with the first material group opaque and later material/layer groups additive; base and additive passes sample display-space textures and apply exponential fog in the shared vertex shader, fading additive layers to black, while each cell multiplies its lightmap once through its first group and the lightmap fades toward white with fog. Terrain cut selection and the shared terrain vertex shader both use horizontal camera separation: cut selection stops branches using the horizontal integer distance metric and the shader evaluates live horizontal-distance morph weights each frame for projection crossfade, group-B endpoints and heightmap displacement, avoiding altitude-driven LOD seams next to finer neighbours; cut topology rebuilds update only batches whose content fingerprint changed. Terrain triangles preserve source winding with index reversal only for reflected cell orientations, and back-face culling hides undersides while keeping steep and vertical source faces visible. Lightmap palette mapping and inter-pass sorting remain provisional.",
+  "Projection-A/B material groups emit recovered crossfade masks with the first material group opaque and later material/layer groups additive; base and additive passes sample display-space textures and apply exponential fog in the shared vertex shader, fading additive layers to black, while each cell multiplies its lightmap once through its first group and the lightmap fades toward white with fog. Terrain cut selection and the shared terrain vertex shader both use the recovered three-axis Chebyshev camera separation: cut selection stops branches using the integer three-axis distance metric and the shader evaluates live Chebyshev morph weights each frame for projection crossfade, group-B endpoints and heightmap displacement; cut topology rebuilds update only batches whose content fingerprint changed. Terrain triangles preserve source winding with index reversal only for reflected cell orientations, and back-face culling hides undersides while keeping steep and vertical source faces visible. Lightmap palette mapping and inter-pass sorting remain provisional.",
 ]
 
 [[capability]]
@@ -2237,8 +2242,9 @@ tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/ai_evasive.rs::ai_recoil_recovery_uses_authored_threshold_probability" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/ai_evasive.rs::ai_aim_precision_and_close_combat_scale_authored_fields" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/ai_evasive.rs::ai_grenade_schedules_authored_fuse_and_emits_explosion" },
-  { tier = "unit", reference = "crates/igix-gameplay/src/tests/ai_evasive.rs::ai_grenade_surface_contact_fails_closed_without_recovered_solver" },
-  { tier = "unit", reference = "crates/igix-gameplay/src/tests/ai_evasive.rs::step_grenade_projectile_contact_fails_closed_without_mutating_state" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/ai_evasive.rs::ai_grenade_surface_contact_bounces_and_detonates_with_loaded_geometry" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/ai_evasive.rs::step_grenade_projectile_contact_applies_recovered_response" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/ai_evasive.rs::step_grenade_projectile_contact_fails_closed_without_loaded_geometry" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/ai_evasive.rs::ai_grenade_blast_damage_applies_authored_falloff" },
   { tier = "unit", reference = "crates/igix-gameplay/src/host/ai_agents.rs::tests::authored_gamma_maps_to_negative_z_forward_heading" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/ai_evasive.rs::ai_engaged_agent_turns_to_face_detected_target" },
@@ -2334,6 +2340,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_objects.rs::retail_guard_generators_spawn_and_reset_agents" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/anim_task.rs::anim_task_stream_waits_for_delay_and_publishes_target_parameters" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/anim_task.rs::anim_task_holds_parameters_when_run_condition_stops" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/anim_task.rs::anim_task_restart_preserves_target_binding_and_reset_parameters" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/anim_task.rs::anim_task_rejects_truncated_anim_data" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/conditional_sound.rs::conditional_sound_tracks_condition_edges_and_generations" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/conditional_sound.rs::conditional_sound_one_shot_latches_after_first_start" },
@@ -2423,6 +2430,7 @@ tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/flow_status.rs::status_message_text_symbol_restores_on_restart" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/localization.rs::message_catalog_loads_configured_locale_and_falls_back_to_english" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/anim_task.rs::anim_task_stream_waits_for_delay_and_publishes_target_parameters" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/anim_task.rs::anim_task_restart_preserves_target_binding_and_reset_parameters" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/conditional_sound.rs::conditional_sound_tracks_condition_edges_and_generations" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/cutscene_objects.rs::door_open_expression_moves_loaded_slide_pose" },
   { tier = "corpus", reference = "crates/igix-gameplay/src/tests/flow_status.rs::retail_level1_status_messages_expose_loaded_text_key" },
@@ -2441,10 +2449,11 @@ id = "gameplay.player.controller"
 title = "First-person player controller and HUD state"
 area = "gameplay"
 status = "provisional"
-summary = "Implement real-delta root-motion movement in all eight directions with loaded run/walk/crouch grids and movement scale, recovered stance eye heights above grounded feet (1.618 m standing, 1.278 m crouched), edge-triggered jump launch with persistent airborne horizontal velocity, loaded air input acceleration, recovered fall gravity and landing reset, three-height triangle collision and ground probing, view-cone interactions with progress, contextual orbit and stationary-gun camera modes, immediate frame camera pose, pitch clamp, pause/resume preservation and HUD snapshots."
+summary = "Implement real-delta root-motion movement in all eight directions with loaded run/walk/crouch grids and movement scale, recovered stance eye heights above grounded feet (1.618 m standing, 1.278 m crouched), edge-triggered jump launch with persistent airborne horizontal velocity, loaded air input acceleration, recovered fall gravity and landing reset, separate default-world and player-movement collision layers with three-height triangle wall probes, level-zero ground-material lookup, slope slide, human separation and roof probing, view-cone interactions with progress, contextual orbit and stationary-gun camera modes, immediate frame camera pose, pitch clamp, pause/resume preservation and HUD snapshots."
 source_refs = ["research:171", "decision:172", "decision:174"]
 implementation = [
   "crates/igix-gameplay/src/player/controller.rs",
+  "crates/igix-gameplay/src/player/controller/slope.rs",
   "crates/igix-gameplay/src/player/motion.rs",
   "crates/igix-gameplay/src/player/view.rs",
   "crates/igix-gameplay/src/player/collision.rs",
@@ -2452,6 +2461,7 @@ implementation = [
   "crates/igix-gameplay/src/player/types.rs",
   "crates/igix-gameplay/src/definitions/player_motion.rs",
   "crates/igix-gameplay/src/tests/movement.rs",
+  "crates/igix-gameplay/src/host/advance.rs",
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/player.rs::player_moves_forward_crouches_and_clamps_pitch" },
@@ -2473,9 +2483,23 @@ tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/collision.rs::collision_world_uses_triangle_gap_instead_of_bounding_box" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/collision.rs::sweep_slides_along_wall_at_retail_skin_distance" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/collision.rs::ground_probe_follows_sloped_terrain_triangles" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/collision.rs::player_ground_hit_resolves_default_level_material_below_player_hull" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/collision.rs::player_ground_hit_keeps_hull_material_when_detail_is_outside_probe_band" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/collision.rs::grounded_sweep_skips_low_probe_but_airborne_blocks_a_kerb" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/collision.rs::crouching_lowers_the_upper_wall_probes" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/collision.rs::airborne_low_probe_snaps_onto_a_thin_floor_it_crossed" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/collision.rs::airborne_high_probe_stops_below_a_ceiling" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/collision.rs::ground_step_down_budgets_are_half_metre_and_two_metres" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/collision.rs::slope_slide_bands_replace_or_add_and_damp" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/collision.rs::human_separation_refuses_closing_moves_inside_the_cylinder" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/collision.rs::grounded_player_slides_down_a_moderate_slope_without_input" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/collision.rs::roof_probe_tracks_a_ceiling_within_standing_clearance" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/player_sounds.rs::footsteps_follow_authored_locomotion_clip_event_timing" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/player_sounds.rs::footsteps_use_the_surface_material_under_the_player" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/player_sounds.rs::footsteps_resolve_authored_material_from_detailed_layer_below_player_hull" },
 ]
 provisional_notes = [
-  "Ground movement uses the loaded skeleton-0 root-motion velocity for each cardinal, diagonal and crouch input direction scaled by HumanPlayerGeneral movement scale and the recovered three-height triangle sweep against transformed model and terrain collision meshes with a grounded 0.5 m snap allowance; ground probing starts from the pre-motion height so large frame deltas cannot tunnel through terrain. Jump launch is edge-triggered, seeds horizontal velocity from the normalized root-motion direction scaled by the loaded forward speed, sets the loaded vertical launch speed, persists horizontal velocity through falling, accelerates airborne input by the loaded side-speed scale without drag and clears horizontal velocity on landing. Airborne feel, walk/run gait toggling, character-vs-character separation, steep-slope slide tuning, step semantics and first-person view-model presentation remain provisional until maintainer playtest.",
+  "Ground movement uses the loaded skeleton-0 root-motion velocity for each cardinal, diagonal and crouch input direction scaled by HumanPlayerGeneral movement scale and the recovered three-height triangle sweep against the player-movement collision layer plus terrain. Grounded movement skips the 0.1 m probe, crouching lowers the middle/high probes to 0.2/1.3 m, airborne movement casts all three, wall hits filter to horizontal normals, flatten their normals, skip non-approaching walls, project with the recovered skin, and stop unchanged slides; airborne low probes snap to upward floors and high probes clamp below ceilings with horizontal cancellation. Wall, ground and roof probes use the recovered three vertical sample shape rather than a capsule. Ground probes start above the feet, retry upward when downward misses, keep the recovered 0.5 m grounded or 2 m sliding snap budget, and resolve static model materials from the detailed default-world level-zero surface inside the recovered 0.05 m above through 0.5 m below probe band while terrain keeps its loaded material row. Ground normals drive the recovered 45/50/60/80 degree slope-slide bands with 0.9 damping and separate replacement/add accumulation; living humans refuse closing moves inside the 1.8 m high, 0.55 m radius separation cylinder; a roof probe raises the under-roof flag below 1.8 m. Jump launch is edge-triggered, seeds horizontal velocity from the normalized root-motion direction scaled by the loaded forward speed, sets the loaded vertical launch speed, persists horizontal velocity through falling, accelerates airborne input by the loaded side-speed scale without drag and clears horizontal velocity on landing. Airborne feel, walk/run gait toggling, step semantics, moving-surface separation and first-person view-model presentation remain provisional until maintainer playtest.",
 ]
 
 [[capability]]
@@ -2717,6 +2741,7 @@ tests = [
   { tier = "unit", reference = "crates/igix-host/src/tests/effects.rs::weather_geometry_follows_fade_camera_volume_alpha_and_snow_selection" },
   { tier = "unit", reference = "crates/igix-host/src/tests/effects.rs::weather_geometry_moves_with_time_and_stops_at_zero_fade" },
   { tier = "unit", reference = "crates/igix-host/src/tests/effects.rs::weather_camera_world_point_uses_camera_basis_and_metre_offsets" },
+  { tier = "unit", reference = "crates/igix-host/src/weather_effects/mod.rs::tests::mission_revision_clears_persistent_weather_simulations" },
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_effects.rs::all_location_missions_load_authored_effect_tasks_and_material_data" },
   { tier = "corpus", reference = "crates/igix-world/tests/corpus_effects.rs::level1_loads_authored_effect_sprites_material_decals_and_snow_texture" },
 ]
@@ -2752,6 +2777,7 @@ tests = [
   { tier = "unit", reference = "crates/igix-host/src/tests/audio.rs::relative_voice_plays_exact_stereo_frames_and_finishes" },
   { tier = "unit", reference = "crates/igix-host/src/tests/audio.rs::looping_voice_wraps_and_spatial_voice_attenuates" },
   { tier = "unit", reference = "crates/igix-host/src/tests/audio.rs::music_gate_pauses_advance_without_moving_cursor" },
+  { tier = "unit", reference = "crates/igix-host/src/audio/mod.rs::tests::mission_revision_resets_audio_state_on_same_level" },
   { tier = "corpus", reference = "crates/igix-gameplay/tests/corpus_audio.rs::all_location_missions_cutscene_audio_definitions_resolve_samples" },
 ]
 provisional_notes = [
@@ -2832,6 +2858,7 @@ tests = [
   { tier = "unit", reference = "crates/igix-host/src/tests/cutscene_filter.rs::overlay_font_size_fits_reference_configured_font_box" },
   { tier = "unit", reference = "crates/igix-host/src/tests/cutscene_filter.rs::filter_label_uses_reference_grey_scale" },
   { tier = "unit", reference = "crates/igix-host/src/tests/cutscene_filter.rs::handicam_battery_blinks_on_retail_task_clock_and_resets_per_keyframe" },
+  { tier = "corpus", reference = "crates/igix-host/src/tests/session.rs::level7_vehicles_move_again_after_retry" },
   { tier = "unit", reference = "crates/igix-host/src/cutscene_overlay_text.rs::tests::bitmap_text_applies_retail_grey_scale_and_advance" },
   { tier = "unit", reference = "crates/igix-host/src/cutscene_overlay_text.rs::tests::bitmap_text_style_flags_thicken_slant_and_outline_glyphs" },
   { tier = "unit", reference = "crates/igix-world/src/bitmap_font.rs::tests::ilff_font_decodes_glyph_metrics_character_map_and_bgra_atlas" },
