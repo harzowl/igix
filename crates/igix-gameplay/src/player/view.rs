@@ -108,13 +108,13 @@ impl PlayerController {
 
     /// Builds the stationary-gun override camera frame.
     pub(super) fn gun_frame(&self, gun: StationaryGunView, _world: &CollisionWorld) -> PlayerFrame {
-        let yaw = gun.yaw_degrees.to_radians();
+        let yaw_degrees = gun.yaw_degrees + self.aim_state.recoil_yaw_degrees;
+        let yaw = yaw_degrees.to_radians();
         let yaw_sin = yaw.sin();
         let yaw_cos = yaw.cos();
         let forward = WorldVector::horizontal(yaw_sin, yaw_cos);
         let right = WorldVector::horizontal(yaw_cos, -yaw_sin);
-        let view_pitch = gun
-            .pitch_degrees
+        let view_pitch = (gun.pitch_degrees + self.aim_state.recoil_pitch_degrees)
             .clamp(-MAX_PITCH_DEGREES, MAX_PITCH_DEGREES);
         let pitch = view_pitch.to_radians();
         let elevation = WorldVector::new(

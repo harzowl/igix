@@ -578,9 +578,16 @@ impl GameplaySession {
         self.session_player.player.set_paused(paused);
     }
 
-    /// Applies mouse look deltas to the player camera.
+    /// Applies mouse look deltas to the player camera or mounted stationary gun.
     pub fn look(&mut self, yaw_delta: f64, pitch_delta: f64) {
         if self.session_flow.flow.cutscene_active() {
+            return;
+        }
+
+        if self.session_mount.mount.mounted() {
+            self.session_mount.mount.aim(yaw_delta, pitch_delta);
+            self.refresh_stationary_gun_view();
+
             return;
         }
 
