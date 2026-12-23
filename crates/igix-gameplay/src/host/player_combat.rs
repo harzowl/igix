@@ -112,6 +112,11 @@ impl PlayerCombat {
         self.m203_projectiles.push(projectile);
     }
 
+    /// Returns the active in-flight M203 projectiles.
+    pub(super) fn m203_projectiles(&self) -> &[PlayerM203Projectile] {
+        &self.m203_projectiles
+    }
+
     /// Grants one picked-up weapon, adding reserve ammo when it is already owned.
     pub(super) fn collect_weapon(
         &mut self,

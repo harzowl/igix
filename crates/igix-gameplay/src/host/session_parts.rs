@@ -153,6 +153,9 @@ pub struct GameplaySessionRuntimeFields {
 
     /// Deterministic random state for player firing spread and recoil.
     pub(super) combat_random: PseudoRandomState,
+
+    /// Loaded gun-model point 3 anchors keyed by authored weapon id.
+    pub(super) weapon_model_points: BTreeMap<i32, WorldVector>,
 }
 
 /// Last resolved camera pose for a gameplay session.
@@ -187,6 +190,12 @@ pub struct GameplaySessionMountFields {
 pub struct GameplaySessionEffectFields {
     /// Transient effect runtime.
     pub(super) effects: EffectRuntime,
+
+    /// Active ejected gun casings simulated on fixed update ticks.
+    pub(super) casings: Vec<super::player_casings::PlayerCasing>,
+
+    /// Fractional casing update tick accumulator.
+    pub(super) casing_tick_remainder: f64,
 
     /// Queued radial explosions awaiting world-object blast consumption.
     pub(super) pending_explosion_events: Vec<crate::host::ExplosionEvent>,

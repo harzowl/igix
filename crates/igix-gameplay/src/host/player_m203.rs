@@ -3,7 +3,7 @@
 use crate::definitions::WeaponDefinition;
 use crate::error::{GameplayError, GameplayErrorKind};
 use crate::player::{CollisionWorld, WorldVector};
-use crate::systems::{AiScriptEventType, EffectSprite};
+use crate::systems::{AiScriptEventType, EffectSprite, ModelEffectBasis, ModelEffectDescriptor};
 
 use super::GameplaySession;
 use super::combat::{GrenadeBlast, required_weapon_real_extra};
@@ -47,23 +47,29 @@ const ENGINE_M203_TRAIL_SPRITE: EffectSprite = EffectSprite::SmokeSpriteOne;
 const ENGINE_M203_LAUNCH_SOUND: &str = "m203_launch_1";
 
 /// Loaded M203 launcher profile resolved from weapon extras.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(super) struct M203Profile {
     /// Initial projectile speed in metres per second.
     pub(super) muzzle_speed: f64,
 
     /// Loaded blast radius, falloff, damage peak and fragment budgets.
     pub(super) blast: GrenadeBlast,
+
+    /// Loaded `M203 - Model` projectile model stem.
+    pub(super) model_name: String,
 }
 
 /// One in-flight player M203 projectile.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(super) struct PlayerM203Projectile {
     /// Current world position in metres.
     pub(super) position: WorldVector,
 
     /// Current world velocity in metres per second.
     pub(super) velocity: WorldVector,
+
+    /// Launch model basis held by the recovered M203 task transform.
+    pub(super) basis: ModelEffectBasis,
 
     /// Loaded launcher profile used for detonation.
     pub(super) profile: M203Profile,
@@ -137,7 +143,7 @@ impl M203Profile {
         let explosion_radius = required_positive_extra(weapon, "M203 - Explosion radius (meters)")?;
         let activate_radius = required_positive_extra(weapon, "M203 - Activate radius (meters)")?;
 
-        let _model = required_text_extra(weapon, "M203 - Model")?;
+        let model_name = required_text_extra(weapon, "M203 - Model")?.to_owned();
 
         Ok(Some(Self {
             muzzle_speed,
@@ -148,6 +154,7 @@ impl M203Profile {
                 fragments: ENGINE_M203_BLAST_FRAGMENTS,
                 fireballs: ENGINE_M203_BLAST_FIREBALLS,
             },
+            model_name,
         }))
     }
 }
@@ -186,15 +193,33 @@ impl GameplaySession {
         let direction = camera.direction.normalized();
 
         self.queue_effect_sound(ENGINE_M203_LAUNCH_SOUND, camera.position, false);
+
+        let basis = ModelEffectBasis::from_direction(direction);
+
         self.session_runtime
             .player_combat
             .push_m203_projectile(PlayerM203Projectile {
                 position: camera.position,
                 velocity: direction.scale(profile.muzzle_speed),
+                basis,
                 profile,
             });
 
         Ok(())
+    }
+
+    /// Builds transient model descriptors for active M203 projectiles.
+    pub(super) fn m203_model_descriptors(&self) -> Vec<ModelEffectDescriptor> {
+        self.session_runtime
+            .player_combat
+            .m203_projectiles()
+            .iter()
+            .map(|projectile| ModelEffectDescriptor {
+                model_name: projectile.profile.model_name.clone(),
+                position: projectile.position,
+                basis: projectile.basis,
+            })
+            .collect()
     }
 
     /// Advances all in-flight M203 projectiles and detonates on world impact.
