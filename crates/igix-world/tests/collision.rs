@@ -48,4 +48,17 @@ fn level1_collision_meshes_and_terrain_collider_cover_spawn() {
     assert!((hit.point.y + 2.084_635_5).abs() < 0.01);
     assert!((scene.geometry.spawn.feet_position().y - hit.point.y).abs() < 0.01);
     assert!(hit.distance > 11.0 && hit.distance < 13.0);
+    assert!(loaded_material_ids(&scene).contains(&hit.material));
+}
+
+/// Collects validated terrain material ids from loaded material rows.
+fn loaded_material_ids(scene: &igix_world::WorldScene) -> Vec<i16> {
+    scene
+        .geometry
+        .terrain
+        .geometry
+        .materials
+        .iter()
+        .filter_map(|material| i16::try_from(material.stored_field).ok())
+        .collect()
 }
