@@ -350,51 +350,53 @@ impl GameplaySession {
     /// Resolves one named sound definition into leaf playback specs.
     #[must_use]
     pub fn named_sound_specs(&self, sound_name: &str) -> Vec<SoundPlaybackSpec> {
+        let exact = self.sound_specs_with(sound_name, false);
+
+        if !exact.is_empty() {
+            return exact;
+        }
+
+        let trimmed = sound_name.trim();
+
+        if trimmed.is_empty() {
+            return Vec::new();
+        }
+
+        if trimmed != sound_name {
+            let trimmed_specs = self.sound_specs_with(trimmed, false);
+
+            if !trimmed_specs.is_empty() {
+                return trimmed_specs;
+            }
+        }
+
+        self.sound_specs_with(trimmed, true)
+    }
+
+    /// Resolves one sound definition from mission then common catalogs.
+    fn sound_specs_with(
+        &self,
+        sound_name: &str,
+        ignore_ascii_case: bool,
+    ) -> Vec<SoundPlaybackSpec> {
         let mission = self
             .state
             .dynamic_state
             .mission_context
             .sounds
             .as_ref()
-            .map_or_else(Vec::new, |catalog| catalog.playback_specs(sound_name));
+            .map_or_else(Vec::new, |catalog| {
+                catalog.playback_specs_matching(sound_name, ignore_ascii_case)
+            });
 
         if !mission.is_empty() {
             return mission;
         }
 
-        let common = self
-            .session_definitions
+        self.session_definitions
             .definitions
             .sounds
-            .playback_specs(sound_name);
-
-        if !common.is_empty() {
-            return common;
-        }
-
-        let trimmed = sound_name.trim();
-
-        if trimmed != sound_name {
-            let mission = self
-                .state
-                .dynamic_state
-                .mission_context
-                .sounds
-                .as_ref()
-                .map_or_else(Vec::new, |catalog| catalog.playback_specs(trimmed));
-
-            if !mission.is_empty() {
-                return mission;
-            }
-
-            return self
-                .session_definitions
-                .definitions
-                .sounds
-                .playback_specs(trimmed);
-        }
-
-        Vec::new()
+            .playback_specs_matching(sound_name, ignore_ascii_case)
     }
 
     /// Builds one-shot non-spatial playback requests for one status sound.

@@ -240,12 +240,22 @@ impl SoundPlaybackSpec {
 impl SoundCatalog {
     /// Finds one definition index depth-first in declaration order.
     pub(super) fn find_index(&self, name: &str) -> Option<usize> {
+        self.find_index_matching(name, false)
+    }
+
+    /// Finds one definition index, optionally comparing names ASCII-insensitively.
+    fn find_index_matching(&self, name: &str, ignore_ascii_case: bool) -> Option<usize> {
         let mut stack: Vec<usize> = self.roots.iter().rev().copied().collect();
 
         while let Some(index) = stack.pop() {
             let definition = self.definitions.get(index)?;
+            let matched = if ignore_ascii_case {
+                definition.name.eq_ignore_ascii_case(name)
+            } else {
+                definition.name == name
+            };
 
-            if definition.name == name {
+            if matched {
                 return Some(index);
             }
 
@@ -260,7 +270,23 @@ impl SoundCatalog {
     /// Resolves a named definition or group into ordered leaf playback specs.
     #[must_use]
     pub fn playback_specs(&self, name: &str) -> Vec<SoundPlaybackSpec> {
-        let Some(index) = self.find_index(name) else {
+        self.playback_specs_matching(name, false)
+    }
+
+    /// Resolves one definition using ASCII case-insensitive name matching.
+    #[must_use]
+    pub fn playback_specs_ignore_ascii_case(&self, name: &str) -> Vec<SoundPlaybackSpec> {
+        self.playback_specs_matching(name, true)
+    }
+
+    /// Resolves one definition into ordered leaf playback specs.
+    #[must_use]
+    pub fn playback_specs_matching(
+        &self,
+        name: &str,
+        ignore_ascii_case: bool,
+    ) -> Vec<SoundPlaybackSpec> {
+        let Some(index) = self.find_index_matching(name, ignore_ascii_case) else {
             return Vec::new();
         };
         let mut specs = Vec::new();

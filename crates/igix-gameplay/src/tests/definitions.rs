@@ -319,6 +319,16 @@ fn sound_callbacks_build_kinds_and_lookup_catalog() {
     assert!(catalog.find("missing").is_none());
     assert_eq!(catalog.find("vehicles").expect("group").children.len(), 1);
     assert!(catalog.find("vehicle_hum").is_some());
+    assert_eq!(catalog.playback_specs("door_open").len(), 1);
+    assert!(catalog.playback_specs("DOOR_OPEN").is_empty());
+    assert_eq!(
+        catalog.playback_specs_ignore_ascii_case("DOOR_OPEN").len(),
+        1
+    );
+    assert_eq!(
+        catalog.playback_specs_ignore_ascii_case("Vehicles").len(),
+        1
+    );
 }
 
 fn player_calls() -> Vec<ScriptCall> {
