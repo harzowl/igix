@@ -118,6 +118,7 @@ fn looping_voice_wraps_and_spatial_voice_attenuates() {
     assert!(chunk[0] > 8_000);
     assert!(chunk[4] > 0);
 
+    request.spatial.simple = true;
     request.spatial.relative_to_microphone = false;
     request.spatial.position = WorldVector::new(6.0, 0.0, 0.0);
 

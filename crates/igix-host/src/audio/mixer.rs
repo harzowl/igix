@@ -314,7 +314,7 @@ impl VoiceGain {
             min_distance: request.spatial.min_distance,
             max_distance: request.spatial.max_distance,
             looping: request.spatial.looping,
-            relative: request.spatial.relative_to_microphone || request.spatial.simple,
+            relative: request.spatial.relative_to_microphone,
         }
     }
 
