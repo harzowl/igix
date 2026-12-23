@@ -209,10 +209,12 @@ AI script view settings (`SetViewLength`, `SetViewAlpha`, `SetViewGamma`,
 secondary normal/alarm cones. `ViewAlpha` updates the vertical pitch limit and
 all authored alarm/secondary lengths and angles are consumed; no loaded script
 view field is silently dropped.
-AI script `SetAnimationInterval(min, max)` arguments are evaluated and return
-the recovered callback count, but dormant-interval scheduling is not modeled;
-pending #294. Fixed-wing `Plane` gear/canopy control latches are propagated to
-runtime snapshots; their physical forces remain part of the #295 vehicle follow-up.
+AI script `SetAnimationInterval(min, max)` converts loaded seconds to rounded
+30 Hz ticks, draws a deterministic initial delay and advances each living agent's
+timer on every flow tick to dispatch `AIEVENT_ANIMATION` when animation entries
+exist; malformed non-finite or negative intervals fail closed. Fixed-wing
+`Plane` gear/canopy control latches are propagated to runtime snapshots; their
+physical forces remain part of the #295 vehicle follow-up.
 
 ## Mission and static-object data
 
