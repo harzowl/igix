@@ -52,6 +52,17 @@ impl GameplaySession {
         self.handle_stationary_gun_interaction(active_input, accepting_input)?;
         self.refresh_stationary_gun_view();
 
+        let other_humans = self
+            .state
+            .dynamic_state
+            .ai
+            .iter()
+            .filter(|agent| agent.state != crate::systems::AiAgentState::Dead)
+            .map(|agent| agent.position)
+            .collect();
+
+        self.session_player.player.set_other_humans(other_humans);
+
         let mut player = tracing::trace_span!("player_step").in_scope(|| {
             self.session_player.player.step_delta(
                 active_input,

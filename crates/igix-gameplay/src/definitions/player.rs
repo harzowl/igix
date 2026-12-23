@@ -23,7 +23,7 @@ const SCRIPT_SPEED_TO_METRES_PER_SECOND: f64 = 5.0 / 18.0;
 const SCRIPT_AIR_ACCELERATION_TO_METRES_PER_SECOND_SQUARED: f64 =
     4096000.0 * 9.259259059e-06 * 30.0 * 30.0 / 4096.0;
 
-/// Converts script-authored player view-model aim-offset distances to metres.
+/// Converts script-authored Peek lean distances to metres.
 ///
 /// `HumanPlayerDefineGeneralScript` multiplies the token by 4096 raw engine
 /// units per metre, so the token itself is the distance in metres and dividing
@@ -50,22 +50,22 @@ pub struct HumanPlayerGeneral {
     /// Sideways speed scale.
     pub side_speed_scale: f32,
 
-    /// Low view-model aim-offset approach distance in script metres.
+    /// Low Peek sideways lean distance in script metres.
     ///
     /// `HumanPlayerDefineGeneralScript` multiplies this token by 4096 raw
-    /// engine units per metre. Recovered action state `0x2c` moves the weapon
-    /// lateral aim offset toward `-fall_scale_low` for left input and
+    /// engine units per metre. Recovered action state `0x2c` moves the HumanView
+    /// sideways lean offset toward `-fall_scale_low` for left input and
     /// `+fall_scale_low` for right input, one tick division at a time.
     pub fall_scale_low: f32,
 
-    /// High view-model aim-offset approach distance in script metres.
+    /// High Peek crouch-forward lean distance in script metres.
     ///
-    /// Recovered action state `0x2c` moves the weapon vertical aim offset
-    /// toward `+fall_scale_high` while crouched with forward input held, and
-    /// back to zero while crouched without forward input.
+    /// Recovered action state `0x2c` moves the HumanView up offset toward
+    /// `+fall_scale_high` while crouched with forward input held, and back to
+    /// zero while crouched without forward input.
     pub fall_scale_high: f32,
 
-    /// View-model aim-offset approach duration in script seconds.
+    /// Peek lean approach duration in script seconds.
     ///
     /// Converted to a 30 Hz tick divisor by truncating `token * 30.0` during
     /// player definition loading. Non-positive converted tick counts fail
@@ -142,28 +142,28 @@ impl HumanPlayerGeneral {
         self.fall_sound_limit.max(0.0)
     }
 
-    /// Returns the lateral view-model aim-offset approach distance in metres.
+    /// Returns the sideways Peek lean approach distance in metres.
     ///
     /// The authored token is scaled by the recovered 4096 raw units per metre.
     #[must_use]
-    pub fn view_model_lateral_offset_metres(&self) -> f64 {
+    pub fn lean_sideways_offset_metres(&self) -> f64 {
         f64::from(self.fall_scale_low.max(0.0)) * SCRIPT_DISTANCE_TO_METRES
     }
 
-    /// Returns the vertical view-model aim-offset approach distance in metres.
+    /// Returns the vertical Peek lean approach distance in metres.
     ///
     /// The authored token is scaled by the recovered 4096 raw units per metre.
     #[must_use]
-    pub fn view_model_vertical_offset_metres(&self) -> f64 {
+    pub fn lean_up_offset_metres(&self) -> f64 {
         f64::from(self.fall_scale_high.max(0.0)) * SCRIPT_DISTANCE_TO_METRES
     }
 
-    /// Returns the truncated 30 Hz tick divisor for view-model aim offsets.
+    /// Returns the truncated 30 Hz tick divisor for Peek lean offsets.
     ///
     /// Definition loading rejects values that do not convert to at least one
     /// tick, so this helper always returns a positive count.
     #[must_use]
-    pub fn view_model_offset_tick_count(&self) -> u32 {
+    pub fn lean_offset_tick_count(&self) -> u32 {
         let ticks = (f64::from(self.fall_tick_count) * SCRIPT_SECONDS_TO_TICKS).trunc();
 
         if !ticks.is_finite() || ticks < 1.0 {

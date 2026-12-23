@@ -40,6 +40,7 @@ pub use physics::{
 };
 pub use player::{HumanPlayerGeneral, PlayerAmmoLimit, PlayerDefinition, PlayerWeaponCategory};
 pub use player_motion::{DirectionalMotion, DirectionalVelocity, PlayerLocomotion};
+pub(crate) use player_motion::{LocomotionClip, LocomotionClipEvent};
 pub use profile::{
     PlayerCore, PlayerDisplay, PlayerFx, PlayerMouse, PlayerMusic, PlayerProfile,
     PlayerProfileCatalog, PlayerSpeech, ProfileInputRemap,

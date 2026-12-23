@@ -2,6 +2,7 @@
 
 mod details;
 mod ground;
+mod slope;
 
 pub use details::PlayerControllerAimState;
 
@@ -32,6 +33,9 @@ pub(super) const ORBIT_MAX_DISTANCE: f64 = 2.5;
 /// Camera occlusion standoff in metres.
 pub(super) const OCCLUSION_STANDOFF: f64 = 0.05;
 
+/// Recovered Peek eye-sweep gap short of a wall hit in metres (`204.8` raw units).
+pub(super) const LEAN_WALL_GAP: f64 = 204.8 / 4096.0;
+
 /// Stationary-gun lateral view offset in metres.
 pub(super) const GUN_VIEW_LATERAL: f64 = 0.2;
 
@@ -57,11 +61,8 @@ const RAW_TICK_SQUARED_TO_METRES_PER_SECOND_SQUARED: f64 = 30.0 * 30.0 / 4096.0;
 const FALL_GRAVITY_METRES_PER_SECOND_SQUARED: f64 =
     FALL_ACCELERATION_RAW_PER_TICK_SQUARED * RAW_TICK_SQUARED_TO_METRES_PER_SECOND_SQUARED;
 
-/// Engine-only stride distance fallback in metres.
-///
-/// Material footstep names come from `material.qvm`; no QVM field carries a
-/// player stride distance, so this remains an explicitly labelled engine value.
-const ENGINE_FOOTSTEP_DISTANCE_METRES: f64 = 1.6;
+/// Animation trigger identifier authored on grounded locomotion footstep events.
+const FOOTSTEP_EVENT_TRIGGER_ID: i32 = 1010;
 
 /// Player pause and electric-fence shock lockout control state.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -71,6 +72,33 @@ pub(super) struct PlayerControlState {
 
     /// Remaining fence shock lockout ticks at 30 Hz.
     pub(super) fence_shock_cooldown_ticks: i32,
+}
+
+/// Active grounded locomotion clip playback for footstep event sampling.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct PlayerLocomotionPlayback {
+    /// Active authored clip id, or `-1` when stationary or airborne.
+    clip_id: i32,
+
+    /// Clip-local elapsed time in seconds.
+    time_seconds: f64,
+}
+
+impl Default for PlayerLocomotionPlayback {
+    fn default() -> Self {
+        Self {
+            clip_id: -1,
+            time_seconds: 0.0,
+        }
+    }
+}
+
+impl PlayerLocomotionPlayback {
+    /// Clears the active clip and elapsed time.
+    fn reset(&mut self) {
+        self.clip_id = -1;
+        self.time_seconds = 0.0;
+    }
 }
 
 /// Player controller turn, movement, ground contact, health and pause state.
@@ -101,13 +129,13 @@ pub struct PlayerControllerMotionState {
     #[builder(skip = -1)]
     ground_material: i16,
 
-    /// Distance accumulated toward the next grounded footstep.
-    #[builder(skip = 0.0)]
-    step_distance: f64,
-
     /// Monotonic grounded step counter selecting material footstep slots.
     #[builder(skip = 0)]
     step_counter: u64,
+
+    /// Active grounded locomotion clip playback for footstep events.
+    #[builder(skip = PlayerLocomotionPlayback::default())]
+    locomotion: PlayerLocomotionPlayback,
 
     /// Pending footstep and landing events for the active frame.
     #[builder(skip = Vec::new())]
@@ -155,6 +183,22 @@ pub struct PlayerController {
     /// Stationary-gun view, target and aim progress state for the player controller.
     #[builder(default)]
     pub(super) aim_state: PlayerControllerAimState,
+
+    /// Grounded surface normal from the latest ground probe.
+    #[builder(skip = None)]
+    ground_normal: Option<WorldVector>,
+
+    /// Damped horizontal slope-slide displacement in metres per reference tick.
+    #[builder(skip = WorldVector::ZERO)]
+    slope_slide: WorldVector,
+
+    /// Whether the latest roof probe found a ceiling within 1.8 metres.
+    #[builder(skip = false)]
+    under_roof: bool,
+
+    /// Other living human feet positions used by the separation pass.
+    #[builder(skip = Vec::new())]
+    other_humans: Vec<WorldVector>,
 }
 
 impl PlayerController {
@@ -193,50 +237,54 @@ impl PlayerController {
         }
     }
 
-    /// Advances recovered action-state `0x2c` view-model aim offsets by one step.
+    /// Advances recovered HumanView lean offsets while Peek holds body state `0x2c`.
     ///
-    /// The horizontal offset approaches the loaded low distance toward the
-    /// active strafe direction and returns to zero when no strafe input is
-    /// held. While crouched, the vertical offset approaches the loaded high
-    /// distance when forward is held and returns to zero otherwise. Each
-    /// 30 Hz tick moves by `distance / truncated_tick_count` metres.
-    fn update_view_model_aim_offsets(
+    /// The sideways offset eases toward the loaded low distance in the held
+    /// strafe direction and toward zero when neither strafe input is held.
+    /// While crouched, the up offset eases toward the loaded high distance
+    /// when forward is held and toward zero otherwise; standing leaves it
+    /// untouched. Leaving Peek zeroes both offsets immediately, as the weapon
+    /// state exit does. Each 30 Hz tick moves by `distance / tick_count`.
+    fn update_lean_offsets(
         &mut self,
         input: &PlayerInput,
         general: &HumanPlayerGeneral,
         delta_seconds: f64,
     ) {
-        let ticks = (delta_seconds / TICK_SECONDS).max(0.0);
-        let low = general.view_model_lateral_offset_metres();
-        let high = general.view_model_vertical_offset_metres();
-        let divisor = f64::from(general.view_model_offset_tick_count());
-        let lateral_target = if input.right {
-            low
-        } else if input.left {
-            -low
-        } else {
-            0.0
-        };
-        let lateral_step = low / divisor * ticks;
-        let vertical_target = if self.stance == PlayerStance::Crouched && input.forward {
-            high
-        } else {
-            0.0
-        };
-        let vertical_step = high / divisor * ticks;
+        if !input.peek || !self.motion_state.on_ground {
+            self.aim_state.lean_sideways_metres = 0.0;
+            self.aim_state.lean_up_metres = 0.0;
 
-        self.aim_state.view_model_lateral_offset_metres = approach_aim_offset(
-            self.aim_state.view_model_lateral_offset_metres,
-            lateral_step,
-            lateral_target,
-        );
+            return;
+        }
+
+        let ticks = (delta_seconds / TICK_SECONDS).max(0.0);
+        let low = general.lean_sideways_offset_metres();
+        let high = general.lean_up_offset_metres();
+        let divisor = f64::from(general.lean_offset_tick_count());
+        let lateral_step = low / divisor * ticks;
+        let vertical_step = high / divisor * ticks;
+        let mut sideways = self.aim_state.lean_sideways_metres;
+
+        if input.left {
+            sideways = approach_aim_offset(sideways, lateral_step, -low);
+        }
+
+        if input.right {
+            sideways = approach_aim_offset(sideways, lateral_step, low);
+        }
+
+        if !input.left && !input.right {
+            sideways = approach_aim_offset(sideways, lateral_step, 0.0);
+        }
+
+        self.aim_state.lean_sideways_metres = sideways;
 
         if self.stance == PlayerStance::Crouched {
-            self.aim_state.view_model_vertical_offset_metres = approach_aim_offset(
-                self.aim_state.view_model_vertical_offset_metres,
-                vertical_step,
-                vertical_target,
-            );
+            let target = if input.forward { high } else { 0.0 };
+
+            self.aim_state.lean_up_metres =
+                approach_aim_offset(self.aim_state.lean_up_metres, vertical_step, target);
         }
     }
 
@@ -282,6 +330,23 @@ impl PlayerController {
     #[must_use]
     pub fn ground_material(&self) -> i16 {
         self.motion_state.ground_material
+    }
+
+    /// Returns the current damped slope-slide displacement in metres per tick.
+    #[must_use]
+    pub fn slope_slide(&self) -> WorldVector {
+        self.slope_slide
+    }
+
+    /// Reports whether the latest roof probe found a ceiling within 1.8 metres.
+    #[must_use]
+    pub fn under_roof(&self) -> bool {
+        self.under_roof
+    }
+
+    /// Replaces the living human feet positions used by the separation pass.
+    pub fn set_other_humans(&mut self, other_humans: Vec<WorldVector>) {
+        self.other_humans = other_humans;
     }
 
     /// Returns the stance derived for the latest tick.
@@ -357,7 +422,14 @@ impl PlayerController {
         let probe = GroundProbe::probe(self.position, self.stance == PlayerStance::Crouched, world);
 
         if let Some(ground_y) = probe.ground_y {
-            self.apply_ground_contact(self.position.x, self.position.z, ground_y, probe.material);
+            self.apply_ground_contact(
+                self.position.x,
+                self.position.z,
+                ground_y,
+                probe.material,
+                probe.normal,
+            );
+            self.under_roof = world.is_under_roof(self.position);
         }
     }
 
@@ -410,7 +482,8 @@ impl PlayerController {
         if delta_seconds > 0.0 {
             self.move_body(input, general, locomotion, world, delta_seconds);
             self.update_stance(input);
-            self.update_view_model_aim_offsets(input, general, delta_seconds);
+            self.advance_locomotion_clip(input, locomotion, delta_seconds);
+            self.update_lean_offsets(input, general, delta_seconds);
 
             if self.motion_state.control.fence_shock_cooldown_ticks > 0 {
                 self.motion_state.control.fence_shock_cooldown_ticks -= 1;
@@ -424,6 +497,81 @@ impl PlayerController {
         self.aim_state.paused_frame = Some(frame.clone());
 
         frame
+    }
+
+    /// Advances the grounded locomotion clip and emits footstep events.
+    ///
+    /// A grounded direction selects the authored `000.iff` clip for its input
+    /// and stance. Entering a clip holds its clock at the start for the entry
+    /// tick, while later ticks advance by elapsed time and wrap at the authored
+    /// duration. Trigger `1010` crossings emit material-step events.
+    fn advance_locomotion_clip(
+        &mut self,
+        input: &PlayerInput,
+        locomotion: &PlayerLocomotion,
+        delta_seconds: f64,
+    ) {
+        let Some(clip_id) = self.grounded_locomotion_clip(input, locomotion) else {
+            self.motion_state.locomotion.reset();
+
+            return;
+        };
+        let Some(clip) = locomotion.clip(clip_id) else {
+            self.motion_state.locomotion.reset();
+
+            return;
+        };
+
+        if self.motion_state.locomotion.clip_id != clip_id {
+            self.motion_state.locomotion = PlayerLocomotionPlayback {
+                clip_id,
+                time_seconds: 0.0,
+            };
+
+            let mut triggers = Vec::new();
+
+            push_clip_triggers(&mut triggers, &clip.events, 0.0, 0.0, true);
+            self.emit_footsteps(triggers.len());
+
+            return;
+        }
+
+        let advance = advance_clip_clock(
+            clip,
+            self.motion_state.locomotion.time_seconds,
+            delta_seconds,
+        );
+
+        self.motion_state.locomotion.time_seconds = advance.time;
+        self.emit_footsteps(advance.triggers.len());
+    }
+
+    /// Resolves the active authored ground clip for current grounded input.
+    fn grounded_locomotion_clip(
+        &self,
+        input: &PlayerInput,
+        locomotion: &PlayerLocomotion,
+    ) -> Option<i32> {
+        if !self.motion_state.on_ground {
+            return None;
+        }
+
+        let forward = i8::from(input.forward) - i8::from(input.backward);
+        let side = i8::from(input.right) - i8::from(input.left);
+
+        locomotion
+            .ground_clip_id(self.stance == PlayerStance::Crouched, forward, side)
+            .filter(|clip_id| locomotion.clip(*clip_id).is_some())
+    }
+
+    /// Appends one material footstep event per crossed footstep trigger.
+    fn emit_footsteps(&mut self, count: usize) {
+        for _ in 0..count {
+            self.motion_state.step_counter = self.motion_state.step_counter.wrapping_add(1);
+            self.push_motion_event(PlayerMotionEventKind::Footstep {
+                crouched: self.stance == PlayerStance::Crouched,
+            });
+        }
     }
 
     /// Moves the body using input axes, jump, gravity and collision.
@@ -452,7 +600,7 @@ impl PlayerController {
 
             let delta = velocity.flight_delta(self.motion_state.vertical_velocity, delta_seconds);
 
-            self.integrate_motion(delta, world, general);
+            self.integrate_motion(delta, world, general, delta_seconds);
 
             if !self.motion_state.on_ground {
                 self.air_velocity = velocity;
@@ -470,7 +618,7 @@ impl PlayerController {
                 .air_velocity
                 .flight_delta(self.motion_state.vertical_velocity, delta_seconds);
 
-            self.integrate_motion(delta, world, general);
+            self.integrate_motion(delta, world, general, delta_seconds);
 
             return;
         }
@@ -501,42 +649,58 @@ impl PlayerController {
             .air_velocity
             .flight_delta(self.motion_state.vertical_velocity, delta_seconds);
 
-        self.integrate_motion(delta, world, general);
+        self.integrate_motion(delta, world, general, delta_seconds);
     }
 
-    /// Applies one swept motion delta and resolves ground contact.
+    /// Applies one swept motion delta and resolves ground, separation and roof contact.
     fn integrate_motion(
         &mut self,
         delta: WorldVector,
         world: &CollisionWorld,
         general: &HumanPlayerGeneral,
+        delta_seconds: f64,
     ) {
-        let was_grounded = self.motion_state.on_ground;
-        let previous = self.position;
-        let desired = self.position.offset_by(delta);
+        let start = self.position;
+        let ticks = (delta_seconds / TICK_SECONDS).max(0.0);
+        let desired = start
+            .offset_by(delta)
+            .offset_by(self.slope_slide.scale(ticks));
         let motion = MotionResult::resolve(
-            self.position,
+            start,
             desired,
             self.stance == PlayerStance::Crouched,
             self.motion_state.on_ground,
             world,
         );
 
+        if motion.stopped_by_overhang {
+            if motion.cancelled_horizontal_motion {
+                self.air_velocity = WorldVector::ZERO;
+            }
+
+            self.motion_state.vertical_velocity = 0.0;
+        }
+
         self.apply_ground_probe(motion, world, general);
 
-        let moved = self.position.minus(previous).horizontal_length();
+        let separated = start.resolve_human_separation(self.position, &self.other_humans);
 
-        if was_grounded && self.motion_state.on_ground && moved.is_finite() {
-            self.motion_state.step_distance += moved;
+        self.position = separated;
+        self.under_roof = world.is_under_roof(self.position);
+        self.update_slope_slide(delta_seconds);
+    }
 
-            while self.motion_state.step_distance >= ENGINE_FOOTSTEP_DISTANCE_METRES {
-                self.motion_state.step_distance -= ENGINE_FOOTSTEP_DISTANCE_METRES;
-                self.motion_state.step_counter = self.motion_state.step_counter.wrapping_add(1);
-                self.push_motion_event(PlayerMotionEventKind::Footstep {
-                    crouched: self.stance == PlayerStance::Crouched,
-                });
-            }
-        }
+    /// Advances the grounded slope-slide accumulator and applies damping.
+    fn update_slope_slide(&mut self, delta_seconds: f64) {
+        let normal = self
+            .motion_state
+            .on_ground
+            .then_some(self.ground_normal)
+            .flatten();
+        let ticks = (delta_seconds / TICK_SECONDS).max(0.0);
+        let accumulated = self.slope_slide.accumulate_slope_slide(normal, ticks);
+
+        self.slope_slide = accumulated.damp_slope_slide();
     }
 
     /// Queues one footstep or landing motion event for the current player state.
@@ -569,11 +733,11 @@ impl PlayerController {
         &mut self,
         input: &PlayerInput,
         targets: &[InteractionTarget],
-        _world: &CollisionWorld,
+        world: &CollisionWorld,
         delta_seconds: f64,
     ) -> Vec<InteractionEvent> {
         let mut events = Vec::new();
-        let eye = self.eye_position();
+        let eye = self.eye_position(world);
         let direction = self.look_direction();
         let candidate = InteractionTarget::nearest(eye, direction, targets);
 
@@ -616,7 +780,73 @@ impl PlayerController {
     }
 }
 
-/// Moves one view-model aim offset toward a target without overshooting.
+/// Result of advancing one looping clip clock by an elapsed delta.
+struct ClipClockAdvance {
+    /// New clip-local time in seconds.
+    time: f64,
+
+    /// Crossed footstep trigger ids.
+    triggers: Vec<i32>,
+}
+
+/// Advances one looping clip clock and collects its crossed step triggers.
+fn advance_clip_clock(
+    clip: &crate::definitions::LocomotionClip,
+    start_time: f64,
+    delta_seconds: f64,
+) -> ClipClockAdvance {
+    let duration = clip.duration_seconds;
+    let mut time = start_time;
+    let mut remaining = delta_seconds.max(0.0);
+    let mut triggers = Vec::new();
+
+    if duration <= 0.0 || !duration.is_finite() {
+        return ClipClockAdvance {
+            time: 0.0,
+            triggers,
+        };
+    }
+
+    while remaining > 0.0 {
+        let until_end = duration - time;
+
+        if remaining < until_end {
+            push_clip_triggers(&mut triggers, &clip.events, time, time + remaining, false);
+            time += remaining;
+            remaining = 0.0;
+        } else {
+            push_clip_triggers(&mut triggers, &clip.events, time, duration, false);
+            remaining -= until_end;
+            time = 0.0;
+            push_clip_triggers(&mut triggers, &clip.events, 0.0, 0.0, true);
+        }
+    }
+
+    ClipClockAdvance { time, triggers }
+}
+
+/// Appends footstep trigger ids inside one forward clip-local interval.
+fn push_clip_triggers(
+    target: &mut Vec<i32>,
+    events: &[crate::definitions::LocomotionClipEvent],
+    start: f64,
+    end: f64,
+    include_start: bool,
+) {
+    for event in events {
+        let in_interval = if start == end {
+            event.time_seconds == start
+        } else {
+            event.time_seconds > start && event.time_seconds <= end
+        } || (include_start && event.time_seconds == start);
+
+        if in_interval && event.trigger_id == FOOTSTEP_EVENT_TRIGGER_ID {
+            target.push(event.trigger_id);
+        }
+    }
+}
+
+/// Moves one Peek lean offset toward a target without overshooting.
 fn approach_aim_offset(value: f64, step: f64, target: f64) -> f64 {
     if value > target {
         (value - step).max(target)

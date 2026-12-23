@@ -2,7 +2,9 @@
 
 use crate::definitions::HumanPlayerGeneral;
 
-use super::super::collision::{CollisionWorld, GroundProbe, MotionResult, ground_snap_distance};
+use super::super::collision::{
+    CollisionWorld, GroundProbe, MotionResult, ground_snap_distance, sliding_ground_snap_distance,
+};
 use super::super::types::{PlayerMotionEventKind, PlayerStance, WorldVector};
 use super::PlayerController;
 
@@ -20,12 +22,14 @@ impl PlayerController {
         z: f64,
         ground_y: f64,
         material: Option<i16>,
+        normal: Option<WorldVector>,
     ) {
         self.position = WorldVector::new(x, ground_y, z);
         self.motion_state.vertical_velocity = 0.0;
         self.air_velocity = WorldVector::ZERO;
         self.motion_state.on_ground = true;
         self.motion_state.ground_material = material.unwrap_or(-1);
+        self.ground_normal = normal;
     }
 
     /// Resolves ground contact and landing damage after the swept motion.
@@ -42,7 +46,10 @@ impl PlayerController {
             motion.position.z,
         );
         let probe = GroundProbe::probe(probe_base, self.stance == PlayerStance::Crouched, world);
-        let snap_limit = if snapped_from_ground {
+        let sliding = snapped_from_ground && self.slope_slide.length() > 0.0;
+        let snap_limit = if sliding {
+            sliding_ground_snap_distance()
+        } else if snapped_from_ground {
             ground_snap_distance()
         } else {
             0.0
@@ -73,6 +80,7 @@ impl PlayerController {
                 motion.position.z,
                 ground_y,
                 probe.material,
+                probe.normal,
             );
 
             if !snapped_from_ground {
@@ -84,5 +92,6 @@ impl PlayerController {
 
         self.position = motion.position;
         self.motion_state.on_ground = false;
+        self.ground_normal = None;
     }
 }

@@ -23,6 +23,12 @@ const MAX_IFF_DEPTH: usize = 8;
 /// Maximum root translation keys accepted for one clip.
 const MAX_ROOT_KEYS: usize = 4096;
 
+/// Maximum clip events accepted for one clip.
+const MAX_CLIP_EVENTS: usize = 4096;
+
+/// Fixed byte stride of one clip event record.
+const EVENT_STRIDE: usize = 24;
+
 /// Root-motion velocity in the player forward/right local basis.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct DirectionalVelocity {
@@ -79,6 +85,26 @@ impl DirectionalMotion {
     }
 }
 
+/// One authored clip event retained for player locomotion playback.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct LocomotionClipEvent {
+    /// Numeric animation trigger identifier.
+    pub(crate) trigger_id: i32,
+
+    /// Event time in seconds from the start of the clip.
+    pub(crate) time_seconds: f64,
+}
+
+/// Authored duration and events for one player locomotion clip.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub(crate) struct LocomotionClip {
+    /// Clip duration in seconds.
+    pub(crate) duration_seconds: f64,
+
+    /// Clip events in authored order.
+    pub(crate) events: Vec<LocomotionClipEvent>,
+}
+
 /// Player run, alternate-gait and crouched root-motion grids.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct PlayerLocomotion {
@@ -90,21 +116,93 @@ pub struct PlayerLocomotion {
 
     /// Crouched movement grid.
     pub crouch: DirectionalMotion,
+
+    /// Per-clip durations and events from the loaded animation set.
+    clips: HashMap<i32, LocomotionClip>,
 }
 
 impl PlayerLocomotion {
-    /// Loads root-motion velocities from the retail player animation set.
+    /// Builds a synthetic locomotion table without animation clip events.
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn from_motions(
+        run: DirectionalMotion,
+        walk: DirectionalMotion,
+        crouch: DirectionalMotion,
+    ) -> Self {
+        Self {
+            run,
+            walk,
+            crouch,
+            clips: HashMap::new(),
+        }
+    }
+
+    /// Loads root-motion velocities and clip events from the retail player animation set.
     pub fn load(root: &DataRoot) -> Result<Self, GameplayError> {
         let bytes = root
             .read_relative(PLAYER_ANIMATION_SET)
             .map_err(|error| GameplayError::from_asset(&error))?;
-        let clips = parse_clip_velocities(&bytes)?;
+        let parsed = parse_animation_set(&bytes)?;
+        let clips: HashMap<i32, LocomotionClip> = parsed
+            .iter()
+            .map(|(clip_id, clip)| {
+                let events = clip
+                    .events
+                    .iter()
+                    .map(|event| LocomotionClipEvent {
+                        trigger_id: event.trigger_id,
+                        time_seconds: event.time_seconds,
+                    })
+                    .collect();
+
+                (
+                    *clip_id,
+                    LocomotionClip {
+                        duration_seconds: clip.duration_seconds,
+                        events,
+                    },
+                )
+            })
+            .collect();
 
         Ok(Self {
-            run: motion_from_clips(&clips, &RUN_CLIPS)?,
-            walk: motion_from_clips(&clips, &WALK_CLIPS)?,
-            crouch: motion_from_clips(&clips, &CROUCH_CLIPS)?,
+            run: motion_from_clips(&parsed, &RUN_CLIPS)?,
+            walk: motion_from_clips(&parsed, &WALK_CLIPS)?,
+            crouch: motion_from_clips(&parsed, &CROUCH_CLIPS)?,
+            clips,
         })
+    }
+
+    /// Returns the authored clip id selected for one grounded movement input.
+    pub(crate) fn ground_clip_id(
+        &self,
+        crouched: bool,
+        forward_axis: i8,
+        side_axis: i8,
+    ) -> Option<i32> {
+        let forward = forward_axis.signum();
+        let right = side_axis.signum();
+
+        if forward == 0 && right == 0 {
+            return None;
+        }
+
+        let slots = if crouched {
+            &CROUCH_CLIPS[..]
+        } else {
+            &RUN_CLIPS[..]
+        };
+
+        slots
+            .iter()
+            .find(|slot| slot.forward == forward && slot.right == right)
+            .map(|slot| slot.clip_id)
+    }
+
+    /// Returns one loaded clip's duration and events.
+    pub(crate) fn clip(&self, clip_id: i32) -> Option<&LocomotionClip> {
+        self.clips.get(&clip_id)
     }
 
     /// Selects the root-motion velocity for standing or crouched movement input.
@@ -123,18 +221,34 @@ impl PlayerLocomotion {
     }
 }
 
-/// One clip's root translation endpoints used to compute cycle velocity.
-#[derive(Debug, Clone, Copy, Default)]
+/// One authored clip event time and trigger identifier in raw parse units.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct ParsedClipEvent {
+    /// Numeric animation trigger identifier.
+    trigger_id: i32,
+
+    /// Event time in seconds from the start of the clip.
+    time_seconds: f64,
+}
+
+/// One clip's root translation endpoints, duration and events.
+#[derive(Debug, Clone, PartialEq, Default)]
 struct RootMotionClip {
     /// Horizontal velocity in raw model axes before engine scale conversion.
     raw_forward: f64,
 
     /// Horizontal velocity across raw model X before engine scale conversion.
     raw_right: f64,
+
+    /// Clip duration in seconds.
+    duration_seconds: f64,
+
+    /// Clip events in authored order.
+    events: Vec<ParsedClipEvent>,
 }
 
 /// Parses every animation clip root translation velocity in one IFF file.
-fn parse_clip_velocities(bytes: &[u8]) -> Result<HashMap<i32, RootMotionClip>, GameplayError> {
+fn parse_animation_set(bytes: &[u8]) -> Result<HashMap<i32, RootMotionClip>, GameplayError> {
     if bytes.len() < 12 || &bytes[0..4] != b"FORM" || &bytes[8..12] != b"BOBJ" {
         return Err(animation_error(0, "animation set is not a FORM BOBJ file"));
     }
@@ -199,45 +313,225 @@ fn scan_groups(
     Ok(())
 }
 
-/// Parses one `BOAN` group's header and root translation keys.
+/// One located child chunk payload within a `BOAN` clip group.
+#[derive(Debug, Clone, Copy)]
+struct LocatedChunk<'a> {
+    /// Byte offset of the chunk header in the animation set.
+    offset: usize,
+
+    /// Chunk payload bytes.
+    payload: &'a [u8],
+}
+
+/// Child chunks retained from one `BOAN` clip group.
+#[derive(Debug, Default)]
+struct ClipChunks<'a> {
+    /// `BOAH` header carrying clip duration and id.
+    header: Option<LocatedChunk<'a>>,
+
+    /// `BOTH` root translation key count header.
+    root_header: Option<LocatedChunk<'a>>,
+
+    /// `BOTD` root translation key payload.
+    root_data: Option<LocatedChunk<'a>>,
+
+    /// `BOEH` event count header.
+    event_header: Option<LocatedChunk<'a>>,
+
+    /// `BOED` event payload.
+    event_data: Option<LocatedChunk<'a>>,
+}
+
+/// Parses one `BOAN` group's header, root keys and events.
 fn parse_animation_clip(
     bytes: &[u8],
-    mut offset: usize,
+    offset: usize,
     mut end: usize,
     clips: &mut HashMap<i32, RootMotionClip>,
 ) -> Result<(), GameplayError> {
-    let mut header = None;
-    let mut root_header = None;
-    let mut root_data = None;
+    let chunks = collect_clip_chunks(bytes, offset, &mut end)?;
+    let header_chunk = chunks
+        .header
+        .ok_or_else(|| animation_error(offset, "animation clip has no BOAH header"))?;
+    let header = parse_clip_header(header_chunk)?;
+    let clip_id = header.id;
+    let duration = header.duration;
+    let root_header = chunks
+        .root_header
+        .ok_or_else(|| animation_error(offset, "animation clip has no BOTH root header"))?;
+    let key_count = read_i32_le(root_header.payload, 0)
+        .map_err(|_| animation_error(root_header.offset, "root key count missing"))?;
+    let velocity = chunks
+        .root_data
+        .map(|data| root_cycle_velocity(data.offset, data.payload, key_count, duration))
+        .transpose()?;
+    let events = parse_clip_events(chunks.event_header, chunks.event_data, clip_id, offset)?;
+    let mut clip = velocity.unwrap_or_default();
 
-    while offset.saturating_add(8) <= end {
-        let chunk = read_chunk(bytes, offset, &mut end)?;
+    clip.duration_seconds = clip_duration_seconds(duration);
+    clip.events = events;
+
+    insert_animation_clip(clips, clip_id, clip, header_chunk.offset)
+}
+
+/// Collects the recognized direct child chunks of one `BOAN` clip group.
+fn collect_clip_chunks<'a>(
+    bytes: &'a [u8],
+    mut offset: usize,
+    end: &mut usize,
+) -> Result<ClipChunks<'a>, GameplayError> {
+    let mut chunks = ClipChunks::default();
+
+    while offset.saturating_add(8) <= *end {
+        let chunk = read_chunk(bytes, offset, end)?;
+        let located = LocatedChunk {
+            offset,
+            payload: chunk.payload,
+        };
 
         match chunk.tag {
-            b"BOAH" => header = Some((offset, chunk.payload)),
-            b"BOTH" => root_header = Some((offset, chunk.payload)),
-            b"BOTD" => root_data = Some((offset, chunk.payload)),
+            b"BOAH" => chunks.header = Some(located),
+            b"BOTH" => chunks.root_header = Some(located),
+            b"BOTD" => chunks.root_data = Some(located),
+            b"BOEH" => chunks.event_header = Some(located),
+            b"BOED" => chunks.event_data = Some(located),
             _ => {}
         }
 
         offset = chunk.next;
     }
 
-    let (header_offset, header_bytes) =
-        header.ok_or_else(|| animation_error(offset, "animation clip has no BOAH header"))?;
-    let clip_id = read_i32_le(header_bytes, 8)
-        .map_err(|_| animation_error(header_offset + 8, "clip id is missing"))?;
-    let duration = read_f32_le(header_bytes, 0)
-        .map_err(|_| animation_error(header_offset, "clip duration is missing"))?;
-    let (motion_offset, counts) = root_header
-        .ok_or_else(|| animation_error(offset, "animation clip has no BOTH root header"))?;
-    let key_count = read_i32_le(counts, 0)
-        .map_err(|_| animation_error(motion_offset, "root key count missing"))?;
-    let velocity = root_data
-        .map(|(data_offset, data)| root_cycle_velocity(data_offset, data, key_count, duration))
-        .transpose()?;
+    Ok(chunks)
+}
 
-    insert_animation_clip(clips, clip_id, velocity.unwrap_or_default(), header_offset)
+/// Decoded `BOAH` clip id and raw duration token.
+struct ClipHeader {
+    /// Authored animation clip identifier.
+    id: i32,
+
+    /// Raw clip duration token in animation time units.
+    duration: f32,
+}
+
+/// Reads one clip's id and duration from its `BOAH` header.
+fn parse_clip_header(header: LocatedChunk<'_>) -> Result<ClipHeader, GameplayError> {
+    let clip_id = read_i32_le(header.payload, 8)
+        .map_err(|_| animation_error(header.offset + 8, "clip id is missing"))?;
+    let duration = read_f32_le(header.payload, 0)
+        .map_err(|_| animation_error(header.offset, "clip duration is missing"))?;
+
+    Ok(ClipHeader {
+        id: clip_id,
+        duration,
+    })
+}
+
+/// Converts one raw clip duration token into seconds.
+fn clip_duration_seconds(duration: f32) -> f64 {
+    if duration.is_finite() && duration > 0.0 {
+        f64::from(duration) / TIME_UNITS_PER_SECOND
+    } else {
+        0.0
+    }
+}
+
+/// Parses optional `BOEH`/`BOED` clip events into seconds and trigger ids.
+fn parse_clip_events(
+    header: Option<LocatedChunk<'_>>,
+    data: Option<LocatedChunk<'_>>,
+    clip_id: i32,
+    clip_offset: usize,
+) -> Result<Vec<ParsedClipEvent>, GameplayError> {
+    let Some(header) = header else {
+        return Ok(Vec::new());
+    };
+    let count = parse_event_count(header, clip_id)?;
+
+    if count == 0 {
+        return Ok(Vec::new());
+    }
+
+    parse_event_data(data, count, clip_id, clip_offset)
+}
+
+/// Validates and reads the event count from one `BOEH` header.
+fn parse_event_count(header: LocatedChunk<'_>, clip_id: i32) -> Result<usize, GameplayError> {
+    let count = read_i32_le(header.payload, 0)
+        .map_err(|_| animation_error(header.offset, "clip event count is missing"))?;
+
+    if count < 0 {
+        return Err(animation_error(
+            header.offset,
+            format!("animation {clip_id} event count {count} is negative"),
+        ));
+    }
+
+    let count = usize::try_from(count).unwrap_or_default();
+
+    if count > MAX_CLIP_EVENTS {
+        return Err(animation_error(
+            header.offset,
+            format!("animation {clip_id} event count {count} is too large"),
+        ));
+    }
+
+    Ok(count)
+}
+
+/// Validates and decodes one non-empty `BOED` event payload.
+fn parse_event_data(
+    data: Option<LocatedChunk<'_>>,
+    count: usize,
+    clip_id: i32,
+    clip_offset: usize,
+) -> Result<Vec<ParsedClipEvent>, GameplayError> {
+    let data = data.ok_or_else(|| {
+        animation_error(
+            clip_offset,
+            format!("animation {clip_id} has BOEH without BOED"),
+        )
+    })?;
+    let needed = count
+        .checked_mul(EVENT_STRIDE)
+        .ok_or_else(|| animation_error(data.offset, "clip event table length overflows"))?;
+
+    if data.payload.len() < needed {
+        return Err(animation_error(
+            data.offset,
+            format!("animation {clip_id} event data is truncated"),
+        ));
+    }
+
+    let mut events = Vec::with_capacity(count);
+
+    for index in 0..count {
+        events.push(parse_clip_event(data, index, clip_id)?);
+    }
+
+    Ok(events)
+}
+
+/// Decodes one event record from a validated `BOED` payload.
+fn parse_clip_event(
+    data: LocatedChunk<'_>,
+    index: usize,
+    clip_id: i32,
+) -> Result<ParsedClipEvent, GameplayError> {
+    let offset = index * EVENT_STRIDE;
+    let trigger_id = read_i32_le(data.payload, offset)?;
+    let time = read_f32_le(data.payload, offset + 8)?;
+
+    if !time.is_finite() {
+        return Err(animation_error(
+            data.offset + offset + 8,
+            format!("animation {clip_id} event time is not finite"),
+        ));
+    }
+
+    Ok(ParsedClipEvent {
+        trigger_id,
+        time_seconds: f64::from(time) / TIME_UNITS_PER_SECOND,
+    })
 }
 
 /// Records one parsed clip velocity and rejects duplicate clip ids.
@@ -294,6 +588,7 @@ fn root_cycle_velocity(
     Ok(RootMotionClip {
         raw_forward: dy / duration_seconds / RAW_UNITS_PER_METRE,
         raw_right: dx / duration_seconds / RAW_UNITS_PER_METRE,
+        ..RootMotionClip::default()
     })
 }
 

@@ -158,7 +158,7 @@ fn intersect_segment(
         return None;
     }
 
-    let normal = orient_normal(triangle, wall_only)?;
+    let normal = orient_normal(triangle, wall_only, direction)?;
     let parameter = parameter.clamp(0.0, 1.0);
 
     Some(SurfaceHit {
@@ -170,20 +170,25 @@ fn intersect_segment(
 }
 
 /// Computes and filters one triangle normal for generic or wall-only queries.
-fn orient_normal(triangle: &CollisionTriangle, wall_only: bool) -> Option<WorldVector> {
+fn orient_normal(
+    triangle: &CollisionTriangle,
+    wall_only: bool,
+    ray_direction: WorldVector,
+) -> Option<WorldVector> {
     let collision_edge_one = triangle.second.minus(triangle.first);
     let collision_edge_two = triangle.third.minus(triangle.first);
     let mut normal = collision_edge_one.cross(collision_edge_two).normalized();
+
+    // Recovered world rays report the normal on the side the ray crosses from.
+    if normal.dot(ray_direction) > 0.0 {
+        normal = normal.scale(-1.0);
+    }
 
     if !wall_only {
         return Some(normal);
     }
 
-    if normal.y < 0.0 {
-        normal = normal.scale(-1.0);
-    }
-
-    if normal.y >= WALL_NORMAL_LIMIT {
+    if normal.y.abs() >= WALL_NORMAL_LIMIT {
         return None;
     }
 

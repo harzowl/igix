@@ -56,6 +56,9 @@ mod index {
     /// Next-weapon action.
     pub(super) const NEXT_WEAPON: usize = 12;
 
+    /// Peek/lean action.
+    pub(super) const PEEK: usize = 13;
+
     /// Zoom-in action.
     pub(super) const ZOOM_IN: usize = 16;
 
@@ -283,6 +286,7 @@ fn encode_player_input(input: &PlayerInput) -> InputWords {
     words.set(index::CROUCH, flag(input.crouch));
     words.set(index::JUMP, flag(input.jump));
     words.set(index::NEXT_WEAPON, flag(input.weapon.next_weapon));
+    words.set(index::PEEK, flag(input.peek));
     words.set(index::ZOOM_IN, flag(input.weapon.zoom_in));
     words.set(index::ZOOM_OUT, flag(input.weapon.zoom_out));
     words.set(index::BINOCULARS, flag(input.weapon.binoculars));
@@ -348,6 +352,7 @@ fn decode_player_input(
         jump: active(index::JUMP),
         crouch: active(index::CROUCH),
         interact: active(index::ACTIVATE),
+        peek: active(index::PEEK),
         fire: active(index::FIRE),
         reload: active(index::RELOAD),
         weapon: PlayerWeaponInput {
@@ -424,6 +429,7 @@ mod tests {
             jump: true,
             crouch: false,
             interact: true,
+            peek: true,
             fire: true,
             reload: true,
             weapon: PlayerWeaponInput {
