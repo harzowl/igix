@@ -265,6 +265,18 @@ impl MissionFlowRuntime {
             .collect()
     }
 
+    /// Returns the live rounded map-computer interaction task selector.
+    #[must_use]
+    pub fn map_computer_task(&self) -> Option<i32> {
+        self.execution
+            .tasks
+            .iter()
+            .find_map(|task| match &task.object.behavior {
+                ObjectBehavior::HumanPlayerInput { state } => Some(state.map_computer_task),
+                _ => None,
+            })
+    }
+
     /// Returns loaded computer-map highlight markers in mission task order.
     #[must_use]
     pub fn computer_highlights(&self) -> Vec<ComputerHighlight> {

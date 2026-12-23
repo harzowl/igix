@@ -380,3 +380,77 @@ fn computer_hilight_fails_closed_on_missing_required_fields() {
 
     assert!(error.reason().contains("Marker mesh"), "{}", error.reason());
 }
+
+/// Builds HumanPlayerInput fields with one map-computer expression source.
+fn human_input_fields(
+    record: bool,
+    playback: bool,
+    expression_source: &str,
+) -> Vec<crate::mission::GameplayField> {
+    vec![
+        bool_field("Record", record),
+        bool_field("Playback", playback),
+        crate::tests::gameplay_fields::gameplay_text("File", "missions/level1/humanrec/start"),
+        expression("Mapcomputer on expression", expression_source),
+    ]
+}
+
+#[test]
+fn human_player_input_rounds_mapcomputer_expression() {
+    let mut runtime = runtime_from(vec![record(
+        72,
+        "HumanPlayerInput",
+        human_input_fields(false, false, "external.map_task"),
+    )]);
+
+    runtime.set_symbol("external.map_task", Scalar::Float { value: 3.5 });
+    runtime.step().expect("map computer step");
+    assert_eq!(runtime.map_computer_task(), Some(4));
+
+    runtime.set_symbol("external.map_task", Scalar::Float { value: 2.6 });
+    runtime.step().expect("map computer step");
+    assert_eq!(runtime.map_computer_task(), Some(3));
+
+    let mut empty = runtime_from(vec![record(
+        73,
+        "HumanPlayerInput",
+        human_input_fields(false, false, ""),
+    )]);
+    empty.step().expect("empty map computer step");
+    assert_eq!(empty.map_computer_task(), Some(1));
+}
+
+#[test]
+fn human_player_input_defaults_and_fails_closed_on_unsupported_recording() {
+    let mut runtime = runtime_from(vec![record(
+        74,
+        "HumanPlayerInput",
+        human_input_fields(false, false, ""),
+    )]);
+    runtime.step().expect("empty expression step");
+    assert_eq!(runtime.map_computer_task(), Some(1));
+
+    let record_error = try_runtime_from(vec![record(
+        75,
+        "HumanPlayerInput",
+        human_input_fields(true, false, ""),
+    )])
+    .expect_err("recording flag");
+    assert!(
+        record_error.reason().contains("recording/playback"),
+        "{}",
+        record_error.reason()
+    );
+
+    let missing_file = human_input_fields(false, false, "1")
+        .into_iter()
+        .filter(|field| field.name != "File")
+        .collect();
+    let file_error = try_runtime_from(vec![record(76, "HumanPlayerInput", missing_file)])
+        .expect_err("missing input file field");
+    assert!(
+        file_error.reason().contains("File"),
+        "{}",
+        file_error.reason()
+    );
+}
