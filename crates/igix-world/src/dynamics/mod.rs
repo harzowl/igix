@@ -6,6 +6,7 @@ mod door;
 mod motion;
 mod patrol;
 mod raw_rigid_body;
+mod rudder;
 mod sample;
 mod sample_motion;
 mod vehicle_raw;
@@ -32,6 +33,8 @@ use crate::model::{AnimationSet, ModelSkin};
 use crate::static_objects::TrainConsistPlan;
 pub(crate) use door::VehicleDoorConfig;
 pub use door::{VehicleDoorKind, VehicleDoorState};
+pub(crate) use rudder::VehicleRudderConfig;
+pub use rudder::VehicleRudderState;
 pub use vehicle_runtime::{
     CarAiRouteCommand, VehicleCarAiStatus, VehicleControlInput, VehicleDescriptor, VehicleKind,
     VehicleOptionState, VehiclePhysics, VehicleRuntime, VehicleSoundState, VehicleTaskPose,
@@ -211,6 +214,9 @@ pub(super) enum PlacementBehavior {
 
         /// Optional loaded vehicle-door kinematics for this attachment.
         door: Option<VehicleDoorConfig>,
+
+        /// Optional loaded vehicle-rudder kinematics for this attachment.
+        rudder: Option<VehicleRudderConfig>,
     },
 
     /// Enemy weapon attached to one animated character hand bone.

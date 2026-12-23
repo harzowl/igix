@@ -17,7 +17,8 @@ use crate::static_objects::{TrainConsistPlan, TrainTravelState};
 
 use super::attachment::RelativeChildTransform;
 use super::door::{DoorState, VehicleDoorState};
-use super::vehicle_raw::VehicleRawState;
+use super::rudder::{VehicleRudderConfig, VehicleRudderState};
+use super::vehicle_raw::{VehicleControlCurrent, VehicleRawState};
 use super::{DynamicPlacementUpdate, PlacementBehavior, SceneDynamics};
 
 /// Fixed vehicle simulation tick rate in hertz.
@@ -684,8 +685,24 @@ struct AttachmentFollower {
     /// Loaded vehicle-door kinematics and live state when this part is a door.
     door: Option<DoorState>,
 
+    /// Loaded vehicle-rudder kinematics when this part is a control surface.
+    rudder: Option<VehicleRudderConfig>,
+
     /// Whether this character follower trails one fixed train tick behind its parent.
     lag_parent_tick: bool,
+}
+
+/// Parent-vehicle control snapshot used by attached control surfaces.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct ParentControlState {
+    /// Raw mission task index owning the parent vehicle.
+    raw_task_index: usize,
+
+    /// Smoothed aircraft control channels.
+    controls: VehicleControlCurrent,
+
+    /// Loaded maximum control-surface deflection in radians.
+    limit_radians: f32,
 }
 
 /// Mutable motion state for one vehicle.
@@ -932,6 +949,7 @@ impl SceneDynamics {
                     local_translation,
                     local_rotation,
                     door,
+                    rudder,
                 } if owned.contains(parent_index) => Some(AttachmentFollower {
                     parent_index: *parent_index,
                     placement_index: placement.placement_index,
@@ -939,6 +957,7 @@ impl SceneDynamics {
                     local_rotation: *local_rotation,
                     rotor: rotor_bindings.get(&placement.placement_index).copied(),
                     door: door.clone().map(DoorState::new),
+                    rudder: rudder.clone(),
                     lag_parent_tick: false,
                 }),
                 PlacementBehavior::Character { behavior } => {
@@ -965,6 +984,7 @@ impl SceneDynamics {
                         local_rotation: local.rotation,
                         rotor: None,
                         door: None,
+                        rudder: None,
                         lag_parent_tick: behavior.runtime_parent_lag,
                     })
                 }
@@ -1487,6 +1507,28 @@ impl VehicleRuntime {
             .collect()
     }
 
+    /// Returns live deflection state for every loaded vehicle rudder attachment.
+    #[must_use]
+    pub fn rudder_states(&self) -> Vec<VehicleRudderState> {
+        let by_parent = self.parent_control_states();
+
+        self.followers
+            .iter()
+            .filter_map(|follower| {
+                let rudder = follower.rudder.as_ref()?;
+                let parent = by_parent.get(&follower.parent_index)?;
+
+                Some(rudder.snapshot(
+                    follower.placement_index,
+                    follower.parent_index,
+                    parent.raw_task_index,
+                    parent.controls,
+                    parent.limit_radians,
+                ))
+            })
+            .collect()
+    }
+
     /// Returns live option gates and authored view-cone parameters for vehicles.
     #[must_use]
     pub fn option_states(&self) -> Vec<VehicleOptionState> {
@@ -1568,6 +1610,23 @@ impl VehicleRuntime {
 
         horizontal_angle <= half_horizontal + 1.0e-4
             && vertical_angle.abs() <= half_vertical + 1.0e-4
+    }
+
+    /// Indexes parent vehicle smoothed controls and loaded deflection limits.
+    fn parent_control_states(&self) -> HashMap<usize, ParentControlState> {
+        self.vehicles
+            .iter()
+            .map(|state| {
+                (
+                    state.descriptor.placement_index,
+                    ParentControlState {
+                        raw_task_index: state.descriptor.raw_task_index,
+                        controls: state.raw.control_current(),
+                        limit_radians: state.descriptor.physics.details.aero.vertical_scale,
+                    },
+                )
+            })
+            .collect()
     }
 
     /// Synchronizes train `Play Sound` expression gates from the live mission flow.
@@ -1745,6 +1804,7 @@ impl VehicleRuntime {
                 DynamicPlacementUpdate::new(placement_index, transform).build()
             })
             .collect::<Vec<_>>();
+        let parent_controls = self.parent_control_states();
 
         for follower in &self.followers {
             let parent_map = if follower.lag_parent_tick {
@@ -1755,14 +1815,24 @@ impl VehicleRuntime {
             let Some(&parent) = parent_map.get(&follower.parent_index) else {
                 continue;
             };
-            let local_pose = match &follower.door {
-                Some(door) => {
-                    door.local_pose(follower.local_translation, follower.local_rotation, alpha)
-                }
-                None => SceneTransform {
+            let local_pose = if let Some(rudder) = &follower.rudder {
+                let Some(control) = parent_controls.get(&follower.parent_index) else {
+                    continue;
+                };
+
+                rudder.local_pose(
+                    follower.local_translation,
+                    follower.local_rotation,
+                    control.controls,
+                    control.limit_radians,
+                )
+            } else if let Some(door) = &follower.door {
+                door.local_pose(follower.local_translation, follower.local_rotation, alpha)
+            } else {
+                SceneTransform {
                     translation: follower.local_translation,
                     rotation: follower.local_rotation,
-                },
+                }
             };
             let composed = parent.compose(local_pose.translation, local_pose.rotation);
             let (transform, replicas) = follower
@@ -3204,6 +3274,7 @@ mod tests {
                 rotor_index: 0,
             }),
             door: None,
+            rudder: None,
             lag_parent_tick: false,
         });
 
@@ -3712,6 +3783,7 @@ mod tests {
             local_rotation: SceneRotation::identity(),
             rotor: None,
             door: Some(DoorState::new(config)),
+            rudder: None,
             lag_parent_tick: false,
         }
     }
@@ -3808,6 +3880,89 @@ mod tests {
         assert!(runtime.door_states()[0].current.abs() < 1.0e-5);
     }
 
+    fn rudder_follower(
+        placement_index: usize,
+        config: crate::dynamics::VehicleRudderConfig,
+    ) -> AttachmentFollower {
+        AttachmentFollower {
+            parent_index: 0,
+            placement_index,
+            local_translation: RenderPosition::new(0.0, 1.0, 0.0),
+            local_rotation: SceneRotation::identity(),
+            rotor: None,
+            door: None,
+            rudder: Some(config),
+            lag_parent_tick: false,
+        }
+    }
+
+    fn plane_rudder_runtime() -> VehicleRuntime {
+        let mut descriptor = descriptor(VehicleKind::Plane, 0.0);
+
+        descriptor.original_thrust = 1.0;
+        descriptor.physics.details.aero.vertical_scale = 1.7;
+        descriptor.physics.details.tuning.steering_damping = 0.9;
+        descriptor.physics.details.tuning.control_damping_second = 0.9;
+        descriptor.physics.details.tuning.control_damping_third = 0.9;
+
+        runtime(descriptor)
+    }
+
+    fn rudder_config(channel: igix_mission::RudderChannel) -> crate::dynamics::VehicleRudderConfig {
+        let magic = igix_mission::MagicObjectParameters::Rudder {
+            channel,
+            angle_degrees: 10.0,
+        };
+
+        crate::dynamics::VehicleRudderConfig::from_magic(&magic).expect("rudder config")
+    }
+
+    #[test]
+    fn vehicle_rudder_follows_loaded_channel_and_plane_controls() {
+        use igix_mission::RudderChannel;
+
+        let aileron = rudder_config(RudderChannel::Aileron);
+        let gamma = rudder_config(RudderChannel::Gamma);
+        let mut runtime = plane_rudder_runtime();
+
+        runtime.followers.push(rudder_follower(7, aileron));
+        runtime.followers.push(rudder_follower(8, gamma));
+
+        let mut parameters = vec![-1.0; 32];
+
+        parameters[0] = 1.0;
+        parameters[1] = 0.0;
+        parameters[2] = 0.5;
+        parameters[3] = 1.0;
+        step_dispatches(&mut runtime, &parameters, &CollisionWorld::default(), 4);
+
+        let states = runtime.rudder_states();
+        let aileron = states
+            .iter()
+            .find(|state| state.placement_index == 7)
+            .expect("aileron");
+        let gamma = states
+            .iter()
+            .find(|state| state.placement_index == 8)
+            .expect("gamma");
+
+        assert_eq!(aileron.channel, "RUDDER_AILERON");
+        assert_eq!(aileron.angle_degrees, 10.0);
+        assert!(aileron.deflection_radians < 0.0);
+        assert!((aileron.deflection_radians - gamma.deflection_radians * 2.0).abs() < 1.0e-6);
+
+        let updates = runtime.sample_updates();
+        let parent = update_at(&updates, 0);
+        let surface = update_at(&updates, 7);
+        let base = parent.compose(
+            RenderPosition::new(0.0, 1.0, 0.0),
+            SceneRotation::identity(),
+        );
+
+        assert_ne!(surface.rotation, base.rotation);
+        assert_eq!(surface.translation, base.translation);
+    }
+
     #[test]
     fn attachment_followers_compose_onto_interpolated_vehicle_pose() {
         let mut vehicle_descriptor = heli_descriptor();
@@ -3818,14 +3973,11 @@ mod tests {
         vehicle_runtime.followers.push(AttachmentFollower {
             parent_index: 0,
             placement_index: 7,
-            local_translation: RenderPosition {
-                x: 0.0,
-                y: 2.0,
-                z: -4.0,
-            },
+            local_translation: RenderPosition::new(0.0, 2.0, -4.0),
             local_rotation: SceneRotation::identity(),
             rotor: None,
             door: None,
+            rudder: None,
             lag_parent_tick: false,
         });
 
@@ -3847,11 +3999,7 @@ mod tests {
             .find(|update| update.placement_index == 7)
             .expect("model part follower");
         let expected = parent.transform.compose(
-            RenderPosition {
-                x: 0.0,
-                y: 2.0,
-                z: -4.0,
-            },
+            RenderPosition::new(0.0, 2.0, -4.0),
             SceneRotation::identity(),
         );
 

@@ -403,6 +403,19 @@ fn decode_wheels(wheels: &[VehicleWheel], suspension_metres: f32) -> Vec<RawWhee
         .collect()
 }
 
+/// Smoothed aircraft control channels exposed to attached control surfaces.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub(super) struct VehicleControlCurrent {
+    /// First smoothed control channel.
+    pub(super) first: f32,
+
+    /// Second smoothed control channel.
+    pub(super) second: f32,
+
+    /// Third smoothed control channel.
+    pub(super) third: f32,
+}
+
 /// Mutable raw state for one vehicle task.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct VehicleRawState {
@@ -691,6 +704,15 @@ impl VehicleRawState {
     /// Returns the Force Z control latch.
     pub(super) fn force_z(&self) -> bool {
         self.plane_controls.force_z
+    }
+
+    /// Returns the current smoothed aircraft control channels.
+    pub(super) fn control_current(&self) -> VehicleControlCurrent {
+        VehicleControlCurrent {
+            first: self.flight.control_current.x,
+            second: self.flight.control_current.y,
+            third: self.flight.control_current.z,
+        }
     }
 
     /// Returns how many display copies one loaded rotor emits.

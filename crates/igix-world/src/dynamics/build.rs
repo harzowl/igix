@@ -14,7 +14,7 @@ use super::motion::append_static_motion;
 use super::patrol::{PatrolLookup, PatrolSpeeds};
 use super::{
     CharacterBehavior, CharacterRuntimeParent, CharacterRuntimeParents, DynamicPlacement,
-    PlacementBehavior, SceneDynamics, TrainBinding, VehicleDoorConfig,
+    PlacementBehavior, SceneDynamics, TrainBinding, VehicleDoorConfig, VehicleRudderConfig,
 };
 
 mod entry;
@@ -142,6 +142,7 @@ fn append_runtime_parent_props(
             placement,
             local,
             None,
+            None,
         ));
     }
 }
@@ -168,6 +169,9 @@ fn append_root_attachments(
         }
 
         let local = RelativeChildTransform::from_parent_child(root_initial, attachment.transform);
+        let behavior = attachment_behavior(models, attachment);
+        let door = behavior.and_then(VehicleDoorConfig::from_magic);
+        let rudder = behavior.and_then(VehicleRudderConfig::from_magic);
 
         claimed.insert(attachment_index);
         dynamic.push(attachment_placement(
@@ -175,21 +179,24 @@ fn append_root_attachments(
             root_index,
             attachment,
             local,
-            attachment_door(models, attachment),
+            door,
+            rudder,
         ));
     }
 }
 
-/// Resolves loaded vehicle-door kinematics for one attachment placement.
-fn attachment_door(models: &ModelLoad, attachment: &ModelPlacement) -> Option<VehicleDoorConfig> {
+/// Resolves one attachment's preserved magic-object behavior.
+fn attachment_behavior<'a>(
+    models: &'a ModelLoad,
+    attachment: &ModelPlacement,
+) -> Option<&'a igix_mission::MagicObjectParameters> {
     let key = AttachmentPlacementKey::new(
         attachment.raw_task_index,
         attachment.model_instance_index,
         attachment.attachment_path.clone(),
     );
-    let behavior = models.attachment_behaviors.get(&key)?;
 
-    VehicleDoorConfig::from_magic(behavior)
+    models.attachment_behaviors.get(&key)
 }
 
 /// Builds one dynamic attachment placement beneath its owning root.
@@ -199,6 +206,7 @@ fn attachment_placement(
     attachment: &ModelPlacement,
     local: RelativeChildTransform,
     door: Option<VehicleDoorConfig>,
+    rudder: Option<VehicleRudderConfig>,
 ) -> DynamicPlacement {
     DynamicPlacement {
         placement_index,
@@ -210,6 +218,7 @@ fn attachment_placement(
             local_translation: local.translation,
             local_rotation: local.rotation,
             door,
+            rudder,
         },
     }
 }
