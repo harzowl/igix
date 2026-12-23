@@ -78,6 +78,26 @@ struct VehicleTriggerKey {
     leaf_index: usize,
 }
 
+/// Level resource path and mission run revision used to detect resets.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct HostSessionKey {
+    /// Current manifest level resource path.
+    level_path: String,
+
+    /// Monotonic gameplay mission revision.
+    mission_revision: u64,
+}
+
+impl HostSessionKey {
+    /// Creates the initial empty session key before any mission loads.
+    fn empty() -> Self {
+        Self {
+            level_path: String::new(),
+            mission_revision: 0,
+        }
+    }
+}
+
 /// Host-side audio mixer state and Bevy streaming output queue.
 #[derive(Resource)]
 pub(crate) struct HostAudio {
@@ -105,8 +125,8 @@ pub(crate) struct HostAudio {
     /// Whether the current mission music sample has been probed.
     music_probed: bool,
 
-    /// Current manifest level resource path used to detect mission changes.
-    level_path: String,
+    /// Current level resource path and mission run revision used to detect resets.
+    session_key: HostSessionKey,
 
     /// Whether the previous update was inside an active cutscene.
     was_cutscene_active: bool,
@@ -136,7 +156,7 @@ impl HostAudio {
             vehicle_trigger_generation: 0,
             music: None,
             music_probed: false,
-            level_path: String::new(),
+            session_key: HostSessionKey::empty(),
             was_cutscene_active: false,
             buffer: PcmBuffer::new(),
             enabled,
@@ -154,6 +174,23 @@ impl HostAudio {
         self.one_shots.clear();
         self.status_message_sends.clear();
         self.vehicle_trigger_states.clear();
+        self.session_key = HostSessionKey::empty();
+    }
+
+    /// Resets playback state when the level path or mission revision changes.
+    fn begin_session(&mut self, level_path: String, mission_revision: u64) -> bool {
+        let key = HostSessionKey {
+            level_path,
+            mission_revision,
+        };
+
+        if self.session_key == key {
+            return false;
+        }
+
+        self.reset_level(key);
+
+        true
     }
 
     /// Synchronizes active sound requests, mixes one frame chunk and writes it.
@@ -170,10 +207,9 @@ impl HostAudio {
         }
 
         let level_path = session.level_resource_path().to_owned();
+        let mission_revision = session.mission_revision();
 
-        if self.level_path != level_path {
-            self.reset_level(level_path);
-        }
+        self.begin_session(level_path, mission_revision);
 
         if self.cutscene_exited(session.cutscene_active()) {
             let _ = session.drain_transient_sound_requests();
@@ -261,9 +297,9 @@ impl HostAudio {
         exited
     }
 
-    /// Resets caches and voices when a new mission level path is loaded.
-    fn reset_level(&mut self, level_path: String) {
-        self.level_path = level_path;
+    /// Resets caches, voices and queued PCM for a new level or mission run.
+    fn reset_level(&mut self, session_key: HostSessionKey) {
+        self.session_key = session_key;
         self.voices.clear();
         self.one_shots.clear();
         self.status_message_sends.clear();
@@ -273,6 +309,7 @@ impl HostAudio {
         self.music = None;
         self.music_probed = false;
         self.was_cutscene_active = false;
+        self.buffer.clear();
     }
 
     /// Queues one-shot sounds for status messages that entered display.
@@ -498,6 +535,33 @@ fn mix_frames(delta_seconds: f64) -> Option<usize> {
     Some(frames.clamp(1, MAX_MIX_FRAMES))
 }
 
+/// Resets host audio on mission changes and queues new animation trigger sounds.
+fn begin_audio_frame(
+    gameplay: &mut ViewerGameplay,
+    poses: Option<&igix_render::DynamicTaskPoses>,
+    audio: &mut HostAudio,
+) {
+    let reset = audio.begin_session(
+        gameplay.session.level_resource_path().to_owned(),
+        gameplay.session.mission_revision(),
+    );
+
+    let Some(poses) = poses.filter(|_| !reset) else {
+        return;
+    };
+
+    for event in poses.events() {
+        gameplay.session.queue_animation_trigger_sound(
+            event.trigger_id,
+            WorldVector::new(
+                f64::from(event.position.x),
+                f64::from(event.position.y),
+                f64::from(event.position.z),
+            ),
+        );
+    }
+}
+
 /// Synchronizes host audio with gameplay sound requests and music state.
 pub(crate) fn update_gameplay_audio(
     gameplay: Option<ResMut<ViewerGameplay>>,
@@ -510,34 +574,23 @@ pub(crate) fn update_gameplay_audio(
 
         return;
     };
+
+    begin_audio_frame(&mut gameplay, poses.as_deref(), &mut audio);
+
     let camera = gameplay.render_camera();
     let listener = WorldVector::new(
         f64::from(camera.position.x),
         f64::from(camera.position.y),
         f64::from(camera.position.z),
     );
-
-    if let Some(poses) = poses {
-        for event in poses.events() {
-            gameplay.session.queue_animation_trigger_sound(
-                event.trigger_id,
-                WorldVector::new(
-                    f64::from(event.position.x),
-                    f64::from(event.position.y),
-                    f64::from(event.position.z),
-                ),
-            );
-        }
-    }
-
     let right = camera.transform.rotation * Vec3::X;
     let listener_right = normalize_listener_right(WorldVector::new(
         f64::from(right.x),
         f64::from(right.y),
         f64::from(right.z),
     ));
-
     let vehicle_sounds = gameplay.vehicles.sound_states();
+
     audio.sync(
         &mut gameplay.session,
         &vehicle_sounds,
@@ -590,19 +643,67 @@ mod tests {
         }
     }
 
-    #[test]
-    fn cutscene_exit_mutes_host_voices_and_queued_pcm() {
+    fn test_audio_state() -> (Arc<DecodedSample>, HostAudio) {
         let sample = Arc::new(DecodedSample::from_stereo_pcm(vec![16_384, 16_384]));
-        let mut audio = HostAudio::new(true);
 
-        assert!(!audio.cutscene_exited(true));
+        (sample, HostAudio::new(true))
+    }
+
+    fn push_audio_state(audio: &mut HostAudio, sample: &Arc<DecodedSample>, queued_pcm: &[i16]) {
         audio
             .voices
             .push(HostVoice::new(&request(), Some(sample.clone())));
         audio
             .one_shots
-            .push(HostVoice::new(&request(), Some(sample)));
-        audio.buffer.push_i16(&[16_384, -16_384, 16_384]);
+            .push(HostVoice::new(&request(), Some(sample.clone())));
+        audio.buffer.push_i16(queued_pcm);
+    }
+
+    #[test]
+    fn mission_revision_resets_audio_state_on_same_level() {
+        let (sample, mut audio) = test_audio_state();
+
+        assert!(audio.begin_session("missions/location0/level1".to_owned(), 0));
+        push_audio_state(&mut audio, &sample, &[16_384, -16_384]);
+        audio.status_message_sends.insert(
+            7,
+            StatusMessageSendState {
+                sent: true,
+                sent_tick: 3,
+            },
+        );
+        audio.vehicle_trigger_states.insert(
+            VehicleTriggerKey {
+                source_task_id: -1,
+                leaf_index: 0,
+            },
+            true,
+        );
+        audio.vehicle_trigger_generation = 9;
+        audio.music = Some(MusicVoice {
+            sample: sample.clone(),
+            cursor: 4,
+        });
+        audio.music_probed = true;
+        assert!(!audio.begin_session("missions/location0/level1".to_owned(), 0));
+        assert!(audio.begin_session("missions/location0/level1".to_owned(), 1));
+        assert!(audio.voices.is_empty());
+        assert!(audio.one_shots.is_empty());
+        assert!(audio.status_message_sends.is_empty());
+        assert!(audio.vehicle_trigger_states.is_empty());
+        assert_eq!(audio.vehicle_trigger_generation, 0);
+        assert!(audio.music.is_none());
+        assert!(!audio.music_probed);
+        assert_eq!(audio.buffer.queued_samples(), 0);
+        assert!(audio.begin_session("missions/location0/level2".to_owned(), 1));
+    }
+
+    #[test]
+    fn cutscene_exit_mutes_host_voices_and_queued_pcm() {
+        let (sample, mut audio) = test_audio_state();
+
+        assert!(!audio.cutscene_exited(true));
+        push_audio_state(&mut audio, &sample, &[16_384, -16_384, 16_384]);
         assert!(!audio.cutscene_exited(true));
         assert!(!audio.voices.is_empty());
         assert_eq!(audio.buffer.queued_samples(), 3);

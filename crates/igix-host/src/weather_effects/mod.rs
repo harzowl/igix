@@ -83,6 +83,19 @@ pub(crate) struct WeatherVisuals {
 
     /// Persistent particle simulations keyed by authored `RainEffect` task id.
     simulations: HashMap<i32, WeatherSimulationState>,
+
+    /// Last observed gameplay mission revision for simulation resets.
+    mission_revision: Option<u64>,
+}
+
+/// Clears persistent weather simulations when a new mission run begins.
+fn sync_mission_revision(visuals: &mut WeatherVisuals, mission_revision: u64) {
+    if visuals.mission_revision == Some(mission_revision) {
+        return;
+    }
+
+    visuals.mission_revision = Some(mission_revision);
+    visuals.simulations.clear();
 }
 
 /// Rebuilds viewport weather geometry from active `RainEffect` states.
@@ -99,8 +112,12 @@ pub(crate) fn update_weather_effects(
     clear_weather(&mut visuals, &mut assets);
 
     let Some(gameplay) = gameplay else {
+        visuals.mission_revision = None;
+
         return;
     };
+
+    sync_mission_revision(&mut visuals, gameplay.session.mission_revision());
 
     let states = gameplay.session.weather_states();
 
@@ -108,18 +125,38 @@ pub(crate) fn update_weather_effects(
         return;
     }
 
-    let camera_transform = active_effect_camera(Some(&gameplay), &cameras);
+    spawn_weather_states(
+        &gameplay,
+        &states,
+        art.as_deref(),
+        time.delta_secs_f64(),
+        &cameras,
+        &projections,
+        &mut visuals,
+        &mut assets,
+    );
+}
+
+/// Spawns active weather geometry from the current camera and mission state.
+fn spawn_weather_states(
+    gameplay: &ViewerGameplay,
+    states: &[WeatherState],
+    art: Option<&EffectArtHandles>,
+    delta_seconds: f64,
+    cameras: &Query<&Transform, With<Camera3d>>,
+    projections: &Query<&Projection, With<Camera3d>>,
+    visuals: &mut WeatherVisuals,
+    assets: &mut WeatherDrawContext<'_, '_>,
+) {
+    let camera_transform = active_effect_camera(Some(gameplay), cameras);
     let projection = projections.iter().next();
     let Some(camera) = WeatherCamera::from_view(&camera_transform, projection) else {
         return;
     };
-    let delta_seconds = time.delta_secs_f64();
-    let snow_image = art.as_deref().and_then(|art| art.snow.clone());
+    let snow_image = art.and_then(|art| art.snow.clone());
     let fallback_image = art
-        .as_deref()
         .and_then(|art| art.fallback_image.clone())
         .unwrap_or_default();
-
     let frame = WeatherFrame {
         camera: &camera,
         delta_seconds,
@@ -129,10 +166,10 @@ pub(crate) fn update_weather_effects(
         fallback_image: &fallback_image,
     };
 
-    prune_inactive_simulations(&mut visuals.simulations, &states);
+    prune_inactive_simulations(&mut visuals.simulations, states);
 
-    for state in &states {
-        spawn_weather_state(state, &frame, &mut visuals, &mut assets);
+    for state in states {
+        spawn_weather_state(state, &frame, visuals, assets);
     }
 }
 
@@ -392,4 +429,23 @@ fn weather_material(texture: Handle<bevy::image::Image>) -> EffectMaterial {
         },
         EffectUvRect::FULL,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mission_revision_clears_persistent_weather_simulations() {
+        let mut visuals = WeatherVisuals::default();
+
+        sync_mission_revision(&mut visuals, 1);
+        visuals
+            .simulations
+            .insert(7, WeatherSimulationState::default());
+        sync_mission_revision(&mut visuals, 1);
+        assert!(visuals.simulations.contains_key(&7));
+        sync_mission_revision(&mut visuals, 2);
+        assert!(visuals.simulations.is_empty());
+    }
 }
