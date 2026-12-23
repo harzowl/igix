@@ -6,8 +6,9 @@ use crate::player::{CollisionWorld, PlayerInput, WorldVector};
 use crate::systems::ActorCollisionBounds;
 use crate::tests::fixtures::{
     FixtureArg, ScriptCall, ammo_args, build_script, declaration_args, float, graph_args, int,
-    manifest_args, material_game_args, nested, player_general_args, sound_definition_args, symbol,
-    task_new_args, text, weapon_config_fields, weapon_seed_args, write_root,
+    manifest_args, material_game_args, material_game_args_named, nested, player_general_args,
+    sound_definition_args, symbol, task_new_args, text, weapon_config_fields, weapon_seed_args,
+    write_root,
 };
 
 fn flat_call(name: &'static str, args: Vec<FixtureArg>) -> ScriptCall {
@@ -41,8 +42,7 @@ pub(super) fn player_fixture_script_with_general(general_args: Vec<FixtureArg>) 
 }
 
 fn material_fixture_script() -> Vec<u8> {
-    build_script(&[
-        flat_call("SetActiveMaterial", vec![int(0)]),
+    let q_material = || {
         flat_call(
             "DefineQMaterial",
             vec![
@@ -53,8 +53,27 @@ fn material_fixture_script() -> Vec<u8> {
                 int(1_048_576),
                 int(1_048_576),
             ],
-        ),
+        )
+    };
+
+    build_script(&[
+        flat_call("SetActiveMaterial", vec![int(0)]),
+        q_material(),
         flat_call("DefineGameMaterial", material_game_args()),
+        flat_call("SetActiveMaterial", vec![int(1)]),
+        q_material(),
+        flat_call(
+            "DefineGameMaterial",
+            material_game_args_named(
+                "Ground",
+                "step_ground_",
+                "land_ground",
+                "rain_ground",
+                "impact_ground_",
+                "bullethole_ground.tex",
+                "dent_ground.tex",
+            ),
+        ),
     ])
 }
 
@@ -132,6 +151,24 @@ pub(crate) fn install_test_weapon_model_points(session: &mut GameplaySession) {
 
     session.set_weapon_launch_points(points.clone());
     session.set_weapon_model_points(points);
+
+    let contacts: Vec<WorldVector> = [
+        (-0.05, 0.0, 0.0),
+        (0.05, 0.0, 0.0),
+        (0.0, 0.0, -0.05),
+        (0.0, 0.0, 0.05),
+        (0.0, -0.08, 0.0),
+        (0.0, 0.08, 0.0),
+    ]
+    .into_iter()
+    .map(|(x, y, z)| WorldVector::new(x, y, z))
+    .collect();
+    let magic = ["135_01_1", "137_01_1"]
+        .into_iter()
+        .map(|name| (name.to_owned(), contacts.clone()))
+        .collect();
+
+    session.set_model_magic_vertices(magic);
 }
 
 pub(super) fn root_files() -> Vec<(&'static str, Vec<u8>)> {
@@ -225,8 +262,10 @@ fn loader_builds_canonical_definitions_and_applies_weapon_override() {
     assert_eq!(definitions.ammo[0].calibre_id, 919);
     assert_eq!(definitions.player.weapon_cycle, vec![1]);
     assert_eq!(definitions.player.ammo_limits[0].limit, 196);
-    assert_eq!(definitions.materials.len(), 1);
+    assert_eq!(definitions.materials.len(), 2);
     assert_eq!(definitions.materials[0].game_material.spec.name, "Concrete");
+    assert_eq!(definitions.materials[1].index, 1);
+    assert_eq!(definitions.materials[1].game_material.spec.name, "Ground");
     assert_eq!(definitions.sounds.count_kind("sound"), 1);
     assert_eq!(definitions.sounds.count_kind("graph"), 1);
 }
@@ -358,8 +397,12 @@ fn gameplay_session_loads_and_steps_synthetic_mission() {
     assert_eq!(session.definitions().weapons.len(), 1);
     assert!(frame.player.camera.position.z > 0.0);
     assert_eq!(frame.flow.tick, 1);
+
+    let revision = session.mission_revision();
+
     session.retry();
     assert_eq!(session.tick(), 0);
+    assert_eq!(session.mission_revision(), revision + 1);
 }
 
 /// Builds synthetic `HumanPlayerInput` script calls with the supplied file options.
@@ -524,6 +567,15 @@ fn animation_group_fixture(clip_id: i32) -> Vec<u8> {
 
     children.extend(iff_chunk(b"BOTH", &2_i32.to_le_bytes()));
     children.extend(iff_chunk(b"BOTD", &root_keys));
+
+    let mut event = Vec::new();
+
+    event.extend(1010_i32.to_le_bytes());
+    event.extend(0_u32.to_le_bytes());
+    event.extend(320.0_f32.to_le_bytes());
+    event.extend([0_u8; 12]);
+    children.extend(iff_chunk(b"BOEH", &1_i32.to_le_bytes()));
+    children.extend(iff_chunk(b"BOED", &event));
 
     let mut group = b"BOAN".to_vec();
 

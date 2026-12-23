@@ -109,11 +109,7 @@ fn all_direction_locomotion() -> PlayerLocomotion {
         },
     };
 
-    PlayerLocomotion {
-        run: motion.clone(),
-        walk: motion.clone(),
-        crouch: motion,
-    }
+    PlayerLocomotion::from_motions(motion.clone(), motion.clone(), motion)
 }
 
 /// Builds a flat synthetic floor at one top height.

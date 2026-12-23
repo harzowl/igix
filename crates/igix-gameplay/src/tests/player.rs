@@ -46,11 +46,7 @@ pub(super) fn locomotion() -> PlayerLocomotion {
         ..DirectionalMotion::default()
     };
 
-    PlayerLocomotion {
-        run: motion.clone(),
-        walk: motion.clone(),
-        crouch: motion,
-    }
+    PlayerLocomotion::from_motions(motion.clone(), motion.clone(), motion)
 }
 
 pub(super) fn forward_input() -> PlayerInput {
@@ -69,6 +65,28 @@ fn step_player(player: &mut PlayerController, input: &PlayerInput) -> crate::pla
         &[],
         &CollisionWorld::default(),
     )
+}
+
+/// Advances a test player a fixed number of reference ticks.
+fn step_player_ticks(player: &mut PlayerController, input: &PlayerInput, ticks: usize) {
+    for _ in 0..ticks {
+        step_player(player, input);
+    }
+}
+
+/// Returns one player's un-leaned eye position at the supplied eye height.
+fn base_eye(player: &PlayerController, eye_height: f64) -> WorldVector {
+    let position = player.position();
+
+    WorldVector::new(position.x, position.y + eye_height, position.z)
+}
+
+/// Builds a flat ground collision box used by lean sweep tests.
+fn flat_ground_box() -> CollisionBox {
+    CollisionBox {
+        min: WorldVector::new(-10.0, -1.0, -10.0),
+        max: WorldVector::new(10.0, 0.0, 10.0),
+    }
 }
 
 #[test]
@@ -375,11 +393,7 @@ fn retail_speed_locomotion() -> PlayerLocomotion {
         ..DirectionalMotion::default()
     };
 
-    PlayerLocomotion {
-        run: motion.clone(),
-        walk: motion.clone(),
-        crouch: motion,
-    }
+    PlayerLocomotion::from_motions(motion.clone(), motion.clone(), motion)
 }
 
 #[test]
@@ -419,60 +433,104 @@ fn forward_speed_uses_loaded_retail_player_scales() {
 }
 
 #[test]
-fn view_model_aim_offsets_use_loaded_lateral_distance_and_tick_count() {
+fn strafing_without_peek_keeps_the_view_model_on_the_camera() {
     let mut player = player_at(WorldVector::ZERO, 0.0);
     let strafe = PlayerInput {
         right: true,
         ..PlayerInput::default()
     };
 
-    for _ in 0..7 {
-        step_player(&mut player, &strafe);
-    }
+    step_player_ticks(&mut player, &strafe, 7);
 
     let pose = player.camera_pose(&CollisionWorld::default());
+    let eye = base_eye(&player, igix_core::STANDING_EYE_HEIGHT);
 
-    assert!((pose.view_model_offset.lateral_metres - 0.85).abs() < 1.0e-6);
-    assert!(pose.view_model_offset.vertical_metres.abs() < 1.0e-6);
-
-    for _ in 0..7 {
-        step_player(&mut player, &PlayerInput::default());
-    }
-
-    let pose = player.camera_pose(&CollisionWorld::default());
-
-    assert!(pose.view_model_offset.lateral_metres.abs() < 1.0e-6);
+    assert_eq!(pose.lean_offset, crate::player::CameraLeanOffset::default());
+    assert!((pose.position.x - eye.x).abs() < 1.0e-9);
+    assert!((pose.position.y - eye.y).abs() < 1.0e-9);
+    assert!((pose.position.z - eye.z).abs() < 1.0e-9);
 }
 
 #[test]
-fn view_model_aim_offsets_use_loaded_vertical_distance_and_tick_count() {
+fn peek_lean_uses_loaded_lateral_distance_and_tick_count() {
     let mut player = player_at(WorldVector::ZERO, 0.0);
-    let crouch_forward = PlayerInput {
+    let peek_right = PlayerInput {
+        peek: true,
+        right: true,
+        ..PlayerInput::default()
+    };
+
+    step_player_ticks(&mut player, &peek_right, 7);
+
+    let pose = player.camera_pose(&CollisionWorld::default());
+    let eye = base_eye(&player, igix_core::STANDING_EYE_HEIGHT);
+
+    assert!((pose.lean_offset.sideways_metres - 0.85).abs() < 1.0e-6);
+    assert!(pose.lean_offset.up_metres.abs() < 1.0e-6);
+    assert!((pose.position.x - (eye.x - 0.85)).abs() < 1.0e-6);
+    assert!((pose.position.y - eye.y).abs() < 1.0e-6);
+    assert!((pose.position.z - eye.z).abs() < 1.0e-6);
+
+    step_player(&mut player, &PlayerInput::default());
+
+    let pose = player.camera_pose(&CollisionWorld::default());
+
+    assert_eq!(pose.lean_offset, crate::player::CameraLeanOffset::default());
+}
+
+#[test]
+fn peek_lean_uses_loaded_vertical_distance_and_tick_count() {
+    let mut player = player_at(WorldVector::ZERO, 0.0);
+    let peek_crouch_forward = PlayerInput {
+        peek: true,
         forward: true,
         crouch: true,
         ..PlayerInput::default()
     };
 
-    for _ in 0..7 {
-        step_player(&mut player, &crouch_forward);
-    }
+    step_player_ticks(&mut player, &peek_crouch_forward, 7);
 
     let pose = player.camera_pose(&CollisionWorld::default());
+    let eye_y = base_eye(&player, igix_core::CROUCHED_EYE_HEIGHT).y;
 
-    assert!((pose.view_model_offset.vertical_metres - 0.85).abs() < 1.0e-6);
+    assert!((pose.lean_offset.up_metres - 0.85).abs() < 1.0e-6);
+    assert!((pose.position.y - (eye_y + 0.85)).abs() < 1.0e-6);
 
-    let crouch_only = PlayerInput {
+    let peek_crouch = PlayerInput {
+        peek: true,
         crouch: true,
         ..PlayerInput::default()
     };
 
-    for _ in 0..7 {
-        step_player(&mut player, &crouch_only);
-    }
+    step_player_ticks(&mut player, &peek_crouch, 7);
 
     let pose = player.camera_pose(&CollisionWorld::default());
+    let eye_y = base_eye(&player, igix_core::CROUCHED_EYE_HEIGHT).y;
 
-    assert!(pose.view_model_offset.vertical_metres.abs() < 1.0e-6);
+    assert!(pose.lean_offset.up_metres.abs() < 1.0e-6);
+    assert!((pose.position.y - eye_y).abs() < 1.0e-6);
+}
+
+#[test]
+fn peek_lean_sweeps_the_eye_short_of_walls() {
+    let wall = CollisionBox {
+        min: WorldVector::new(-10.0, 1.5, -10.0),
+        max: WorldVector::new(-0.35, 1.75, 10.0),
+    };
+    let world = CollisionWorld::from_boxes(&[flat_ground_box(), wall]);
+    let mut player = player_at(WorldVector::ZERO, 0.0);
+    let peek_right = PlayerInput {
+        peek: true,
+        right: true,
+        ..PlayerInput::default()
+    };
+
+    player.step(&peek_right, &general(), &locomotion(), &[], &world);
+    player.step(&peek_right, &general(), &locomotion(), &[], &world);
+
+    let pose = player.camera_pose(&world);
+
+    assert!((pose.position.x + 0.30).abs() < 1.0e-4);
 }
 
 #[test]

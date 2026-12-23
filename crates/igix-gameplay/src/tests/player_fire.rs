@@ -548,6 +548,7 @@ fn assert_player_clips(session: &GameplaySession, weapon_clip: i32, upper_body_c
         session.player_animation_clips(),
         crate::definitions::PlayerAnimationClips {
             weapon_clip: Some(weapon_clip),
+            weapon_clip_loops: session.player_action_animation().loops_weapon_clip(),
             upper_body_clip: Some(upper_body_clip),
         }
     );
@@ -605,6 +606,7 @@ fn loaded_weapon_alternate_fire_animation_uses_secondary_clip() {
         session.player_animation_clips(),
         crate::definitions::PlayerAnimationClips {
             weapon_clip: Some(13),
+            weapon_clip_loops: false,
             upper_body_clip: Some(21),
         }
     );
