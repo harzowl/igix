@@ -171,7 +171,7 @@ fn default_weapon_optics_peek_and_alternate_fire_bind() {
     let settings = Settings::default();
     let bindings = configured_bindings(&settings, None);
     let keys = pressed_keys(vec![KeyCode::AltLeft]);
-    let mouse = pressed_mouse(vec![MouseButton::Right]);
+    let mut mouse = pressed_mouse(vec![MouseButton::Right]);
     let wheel_up = bindings.player_input(
         &keys,
         Some(&mouse),
@@ -183,6 +183,13 @@ fn default_weapon_optics_peek_and_alternate_fire_bind() {
     assert!(wheel_up.peek);
     assert!(wheel_up.weapon.zoom_in);
     assert!(!wheel_up.weapon.zoom_out);
+
+    mouse.clear();
+
+    let held = bindings.player_input(&keys, Some(&mouse), MouseWheelInput::default(), true);
+
+    assert!(!held.weapon.alternate_fire);
+    assert!(held.peek);
 
     let wheel_down = bindings.player_input(
         &keys,
@@ -211,7 +218,7 @@ fn configured_weapon_optics_peek_and_alternate_fire_bind() {
     settings.actions.zoom_out = "PageDown".into();
 
     let bindings = configured_bindings(&settings, None);
-    let keys = pressed_keys(vec![
+    let mut keys = pressed_keys(vec![
         KeyCode::KeyF,
         KeyCode::KeyZ,
         KeyCode::KeyB,
@@ -225,6 +232,16 @@ fn configured_weapon_optics_peek_and_alternate_fire_bind() {
     assert!(snapshot.weapon.binoculars);
     assert!(snapshot.weapon.zoom_in);
     assert!(snapshot.weapon.zoom_out);
+
+    keys.clear();
+
+    let held = gameplay_snapshot(&bindings, &keys, &pressed_mouse(vec![]));
+
+    assert!(!held.weapon.alternate_fire);
+    assert!(held.peek);
+    assert!(!held.weapon.binoculars);
+    assert!(held.weapon.zoom_in);
+    assert!(held.weapon.zoom_out);
 }
 
 #[test]

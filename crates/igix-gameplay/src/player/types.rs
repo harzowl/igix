@@ -133,7 +133,7 @@ impl WorldVector {
 /// Weapon selection and alternate-fire input for one player tick.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct PlayerWeaponInput {
-    /// Held alternate-fire or weapon aim intent.
+    /// One-off alternate-fire trigger or held weapon aim intent.
     pub alternate_fire: bool,
 
     /// Toggle the loaded binocular view.

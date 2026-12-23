@@ -310,13 +310,13 @@ impl PlayerInputBindings {
             reload: captured && self.action_active(keys, mouse, wheel, InputAction::Reload, true),
             weapon: PlayerWeaponInput {
                 alternate_fire: captured
-                    && self.action_active(keys, mouse, wheel, InputAction::AlternateFire, false),
+                    && self.action_active(keys, mouse, wheel, InputAction::AlternateFire, true),
                 binoculars: captured
                     && self.action_active(keys, mouse, wheel, InputAction::Binoculars, true),
                 zoom_in: captured
-                    && self.action_active(keys, mouse, wheel, InputAction::ZoomIn, true),
+                    && self.action_active(keys, mouse, wheel, InputAction::ZoomIn, false),
                 zoom_out: captured
-                    && self.action_active(keys, mouse, wheel, InputAction::ZoomOut, true),
+                    && self.action_active(keys, mouse, wheel, InputAction::ZoomOut, false),
                 next_weapon: captured
                     && self.action_active(keys, mouse, wheel, InputAction::NextWeapon, true),
                 previous_weapon: captured
