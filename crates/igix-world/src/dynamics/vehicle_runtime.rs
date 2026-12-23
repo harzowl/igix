@@ -630,6 +630,28 @@ pub struct VehicleSoundState {
     pub parameters: Vec<f32>,
 }
 
+/// Live vehicle task option gates and authored view-cone parameters.
+#[derive(Debug, Clone, PartialEq)]
+pub struct VehicleOptionState {
+    /// Raw mission task index owning the vehicle options.
+    pub raw_task_index: usize,
+
+    /// Whether the vehicle `Open door` expression is currently active.
+    pub open_door: bool,
+
+    /// Whether the vehicle `Can fire` expression currently enables detection.
+    pub can_fire: bool,
+
+    /// Authored view-cone vertical angle in degrees.
+    pub viewcone_alpha_degrees: f32,
+
+    /// Authored view-cone horizontal angle in degrees.
+    pub viewcone_gamma_degrees: f32,
+
+    /// Authored view-cone range in metres.
+    pub viewcone_length_metres: f32,
+}
+
 /// Link from one rotor attachment to its runtime vehicle and rotor entry.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct RotorBinding {
@@ -787,6 +809,12 @@ struct VehicleState {
 
     /// Whether the vehicle task's `Play sound` expression allows sound.
     play_sound_enabled: bool,
+
+    /// Whether the vehicle task's `Open door` expression is active.
+    open_door: bool,
+
+    /// Whether the vehicle task's `Can fire` expression enables detection.
+    can_fire: bool,
 }
 
 /// Mutable state for one train consist.
@@ -1019,6 +1047,8 @@ impl VehicleState {
             last_dispatch: None,
             car_ai_enabled: true,
             play_sound_enabled: true,
+            open_door: false,
+            can_fire: false,
         }
         .with_initial_options()
     }
@@ -1383,6 +1413,99 @@ impl VehicleRuntime {
 
             state.play_sound_enabled = session.vehicle_play_sound(raw_task_index).unwrap_or(true);
         }
+    }
+
+    /// Synchronizes vehicle `Open door` and `Can fire` gates from the live flow.
+    pub fn sync_vehicle_option_gates(&mut self, session: &GameplaySession) {
+        for state in &mut self.vehicles {
+            let raw_task_index = state.descriptor.raw_task_index;
+
+            state.open_door = session.vehicle_open_door(raw_task_index).unwrap_or(false);
+            state.can_fire = session.vehicle_can_fire(raw_task_index).unwrap_or(false);
+        }
+    }
+
+    /// Returns live option gates and authored view-cone parameters for vehicles.
+    #[must_use]
+    pub fn option_states(&self) -> Vec<VehicleOptionState> {
+        self.vehicles
+            .iter()
+            .map(|state| VehicleOptionState {
+                raw_task_index: state.descriptor.raw_task_index,
+                open_door: state.open_door,
+                can_fire: state.can_fire,
+                viewcone_alpha_degrees: state.descriptor.options.viewcone_alpha_degrees,
+                viewcone_gamma_degrees: state.descriptor.options.viewcone_gamma_degrees,
+                viewcone_length_metres: state.descriptor.options.viewcone_length_metres,
+            })
+            .collect()
+    }
+
+    /// Reports whether one point lies in a vehicle's enabled detection view cone.
+    #[must_use]
+    pub fn vehicle_detection_contains(&self, raw_task_index: usize, point: RenderPosition) -> bool {
+        let Some(state) = self
+            .vehicles
+            .iter()
+            .find(|state| state.descriptor.raw_task_index == raw_task_index)
+        else {
+            return false;
+        };
+
+        if !state.can_fire || state.descriptor.options.viewcone_length_metres <= 0.0 {
+            return false;
+        }
+
+        let origin = state.motion.position;
+        let offset = RenderPosition {
+            x: point.x - origin.x,
+            y: point.y - origin.y,
+            z: point.z - origin.z,
+        };
+        let distance = (offset.x * offset.x + offset.y * offset.y + offset.z * offset.z).sqrt();
+
+        if distance <= f32::EPSILON || distance > state.descriptor.options.viewcone_length_metres {
+            return false;
+        }
+
+        let rotation = state.motion.rotation;
+        let inverse = SceneRotation {
+            x: -rotation.x,
+            y: -rotation.y,
+            z: -rotation.z,
+            w: rotation.w,
+        };
+        let local = inverse.rotate_direction(SceneDirection {
+            x: offset.x,
+            y: offset.y,
+            z: offset.z,
+        });
+        let horizontal = (local.x * local.x + local.z * local.z).sqrt();
+        let horizontal_angle = if horizontal <= f32::EPSILON {
+            0.0
+        } else {
+            let horizontal_alignment = (-local.z / horizontal).clamp(-1.0, 1.0);
+
+            horizontal_alignment.acos()
+        };
+        let vertical_angle = (local.y / distance).clamp(-1.0, 1.0).asin();
+        let half_horizontal = state
+            .descriptor
+            .options
+            .viewcone_gamma_degrees
+            .abs()
+            .to_radians()
+            * 0.5;
+        let half_vertical = state
+            .descriptor
+            .options
+            .viewcone_alpha_degrees
+            .abs()
+            .to_radians()
+            * 0.5;
+
+        horizontal_angle <= half_horizontal + 1.0e-4
+            && vertical_angle.abs() <= half_vertical + 1.0e-4
     }
 
     /// Synchronizes train `Play Sound` expression gates from the live mission flow.
@@ -3650,5 +3773,53 @@ mod tests {
         assert_eq!(heli.thrust_up, 0.027);
         assert_eq!(heli.thrust_down, 0.003);
         assert_eq!(heli.details.child_indices, vec![0]);
+    }
+
+    #[test]
+    fn vehicle_option_gates_and_viewcone_detection_follow_authored_values() {
+        let mut descriptor = descriptor(VehicleKind::Car, 0.0);
+        descriptor.options.open_door = "1".to_owned();
+        descriptor.options.can_fire = "1".to_owned();
+        descriptor.options.viewcone_alpha_degrees = 90.0;
+        descriptor.options.viewcone_gamma_degrees = 60.0;
+        descriptor.options.viewcone_length_metres = 20.0;
+
+        let mut runtime = runtime(descriptor);
+        runtime.vehicles[0].open_door = true;
+        runtime.vehicles[0].can_fire = true;
+
+        let options = runtime.option_states();
+
+        assert_eq!(options.len(), 1);
+        assert!(options[0].open_door);
+        assert!(options[0].can_fire);
+        assert_eq!(options[0].viewcone_alpha_degrees, 90.0);
+        assert_eq!(options[0].viewcone_gamma_degrees, 60.0);
+        assert_eq!(options[0].viewcone_length_metres, 20.0);
+        assert!(runtime.vehicle_detection_contains(
+            1,
+            RenderPosition {
+                x: 0.0,
+                y: 0.0,
+                z: -10.0,
+            }
+        ));
+        assert!(!runtime.vehicle_detection_contains(
+            1,
+            RenderPosition {
+                x: 0.0,
+                y: 0.0,
+                z: 10.0,
+            }
+        ));
+        runtime.vehicles[0].can_fire = false;
+        assert!(!runtime.vehicle_detection_contains(
+            1,
+            RenderPosition {
+                x: 0.0,
+                y: 0.0,
+                z: -10.0,
+            }
+        ));
     }
 }

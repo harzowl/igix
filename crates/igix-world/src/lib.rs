@@ -39,7 +39,7 @@ pub use cursor::CursorScene;
 pub use dynamics::{
     AnimationEventDescriptor, CarAiRouteCommand, CharacterOverride, DynamicPlacementUpdate,
     SceneDynamics, VehicleCarAiStatus, VehicleControlInput, VehicleDescriptor, VehicleKind,
-    VehiclePhysics, VehicleRuntime, VehicleSoundState, VehicleTaskPose,
+    VehicleOptionState, VehiclePhysics, VehicleRuntime, VehicleSoundState, VehicleTaskPose,
 };
 pub use effect_art::{EffectArtScene, EffectSpriteFrameScene, EffectSpriteScene};
 pub use error::{WorldError, WorldErrorKind};

@@ -31,7 +31,7 @@ use crate::model::{AnimationSet, ModelSkin};
 use crate::static_objects::TrainConsistPlan;
 pub use vehicle_runtime::{
     CarAiRouteCommand, VehicleCarAiStatus, VehicleControlInput, VehicleDescriptor, VehicleKind,
-    VehiclePhysics, VehicleRuntime, VehicleSoundState, VehicleTaskPose,
+    VehicleOptionState, VehiclePhysics, VehicleRuntime, VehicleSoundState, VehicleTaskPose,
 };
 
 /// One timestamped animation event transformed into render-local space.

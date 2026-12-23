@@ -311,6 +311,9 @@ fn advance_gameplay_frame(
         gameplay
             .vehicles
             .sync_vehicle_sound_gates(&gameplay.session);
+        gameplay
+            .vehicles
+            .sync_vehicle_option_gates(&gameplay.session);
         gameplay.vehicles.sync_train_sound_gates(&gameplay.session);
         gameplay
             .vehicles
