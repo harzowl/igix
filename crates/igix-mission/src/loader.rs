@@ -49,14 +49,21 @@ impl MissionData {
     }
 }
 
-/// Loads the global `lod.qvm` explicit model distance settings.
+/// Loads the optional global `lod.qvm` explicit model distance settings.
 fn load_global_model_lod_settings(
     root: &DataRoot,
 ) -> Result<Vec<crate::ModelLodSettingsRecord>, MissionError> {
+    let bytes = match root.read_relative("lod.qvm") {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == igix_assets::AssetErrorKind::MissingFile => {
+            return Ok(Vec::new());
+        }
+        Err(error) => return Err(MissionError::from_asset(&error)),
+    };
     let mut runtime =
         MissionRuntime::new().map_err(|error| MissionError::from_bootstrap(&error))?;
 
-    runtime.run_script_file(root, "lod.qvm")?;
+    runtime.run_script_bytes("lod.qvm", &bytes)?;
 
     runtime.into_state().finish_model_lod_settings()
 }
