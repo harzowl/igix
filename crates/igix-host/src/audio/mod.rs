@@ -8,10 +8,14 @@ use std::sync::Arc;
 
 use bevy::audio::{AudioPlayer, PlaybackSettings};
 use bevy::prelude::{Commands, Res, ResMut, Resource, Time, Vec3};
+use igix_core::RenderPosition;
 use igix_gameplay::player::WorldVector;
-use igix_gameplay::{GameplaySession, SoundChannel, SoundPlaybackFlags, SoundPlaybackParameters};
+use igix_gameplay::{
+    GameplaySession, SoundChannel, SoundPlaybackFlags, SoundPlaybackParameters,
+    SoundPlaybackPlacement, SoundSourceOrientation,
+};
 
-use igix_world::WorldSoundState;
+use igix_world::{SceneRotation, WorldSoundState};
 
 use crate::gameplay::ViewerGameplay;
 use mixer::{DecodedSample, HostVoice, MAX_MIX_FRAMES, MixGains, MusicVoice, mix_chunk};
@@ -66,6 +70,19 @@ impl PendingStatusSound {
 
         pending
     }
+}
+
+/// Cutscene active-state transition observed during one host audio update.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CutsceneEdge {
+    /// No transition between active and inactive cutscene states.
+    None,
+
+    /// Host audio entered an active cutscene.
+    Entered,
+
+    /// Host audio exited an active cutscene.
+    Exited,
 }
 
 /// Identity of one vehicle trigger-once leaf for edge tracking.
@@ -211,7 +228,7 @@ impl HostAudio {
 
         self.begin_session(level_path, mission_revision);
 
-        if self.cutscene_exited(session.cutscene_active()) {
+        if self.cutscene_edge(session.cutscene_active()) == CutsceneEdge::Exited {
             let _ = session.drain_transient_sound_requests();
 
             return;
@@ -282,19 +299,23 @@ impl HostAudio {
         self.write_output(&chunk);
     }
 
-    /// Clears all cutscene playback on the active-to-inactive cutscene edge.
-    fn cutscene_exited(&mut self, cutscene_active: bool) -> bool {
-        let exited = self.was_cutscene_active && !cutscene_active;
+    /// Reports cutscene entry/exit edges and clears playback on either edge.
+    fn cutscene_edge(&mut self, cutscene_active: bool) -> CutsceneEdge {
+        let edge = match (self.was_cutscene_active, cutscene_active) {
+            (false, true) => CutsceneEdge::Entered,
+            (true, false) => CutsceneEdge::Exited,
+            _ => CutsceneEdge::None,
+        };
 
         self.was_cutscene_active = cutscene_active;
 
-        if exited {
+        if edge != CutsceneEdge::None {
             self.voices.clear();
             self.one_shots.clear();
             self.buffer.clear();
         }
 
-        exited
+        edge
     }
 
     /// Resets caches, voices and queued PCM for a new level or mission run.
@@ -396,6 +417,10 @@ impl HostAudio {
         let mut observed_triggers = HashSet::new();
 
         for state in sounds {
+            if !session.raw_task_container_enabled(state.raw_task_index) {
+                continue;
+            }
+
             let source_id = -(1 + state.placement_index as i32);
             let position = WorldVector::new(
                 f64::from(state.position.x),
@@ -404,6 +429,9 @@ impl HostAudio {
             );
             let parameters = SoundPlaybackParameters::from_floats(&state.parameters);
             let specs = session.named_sound_specs(&state.sound_name);
+            let placement = SoundPlaybackPlacement::OwnerTransformed {
+                orientation: state.orientation.map(sound_source_orientation),
+            };
 
             for (leaf_index, spec) in specs.iter().enumerate() {
                 if spec.trigger.is_some() {
@@ -427,11 +455,7 @@ impl HostAudio {
                             leaf_index,
                             spec,
                             position,
-                            SoundPlaybackFlags {
-                                simple: false,
-                                relative_to_microphone: false,
-                                channel: SoundChannel::Effects,
-                            },
+                            world_sound_flags(placement),
                             &parameters,
                         ) {
                             request.generation = self.vehicle_trigger_generation;
@@ -451,11 +475,7 @@ impl HostAudio {
                     leaf_index,
                     spec,
                     position,
-                    SoundPlaybackFlags {
-                        simple: false,
-                        relative_to_microphone: false,
-                        channel: SoundChannel::Effects,
-                    },
+                    world_sound_flags(placement),
                     &parameters,
                 ) {
                     requests.push(request);
@@ -551,7 +571,8 @@ fn begin_audio_frame(
     };
 
     for event in poses.events() {
-        gameplay.session.queue_animation_trigger_sound(
+        gameplay.session.queue_task_animation_trigger_sound(
+            event.raw_task_index,
             event.trigger_id,
             WorldVector::new(
                 f64::from(event.position.x),
@@ -598,6 +619,31 @@ pub(crate) fn update_gameplay_audio(
         listener_right,
         time.delta_secs_f64(),
     );
+}
+
+/// Builds world-source playback flags with one placement route.
+fn world_sound_flags(placement: SoundPlaybackPlacement) -> SoundPlaybackFlags {
+    SoundPlaybackFlags {
+        simple: false,
+        relative_to_microphone: false,
+        channel: SoundChannel::Effects,
+        placement,
+    }
+}
+
+/// Converts one world rotation into gameplay sound-offset basis columns.
+fn sound_source_orientation(rotation: SceneRotation) -> SoundSourceOrientation {
+    let axis = |x: f32, y: f32, z: f32| {
+        let point = rotation.rotate_position(RenderPosition::new(x, y, z));
+
+        WorldVector::new(f64::from(point.x), f64::from(point.y), f64::from(point.z))
+    };
+
+    SoundSourceOrientation::from_axes(
+        axis(1.0, 0.0, 0.0),
+        axis(0.0, 1.0, 0.0),
+        axis(0.0, 0.0, 1.0),
+    )
 }
 
 /// Normalizes a listener right vector, falling back to engine +X.
@@ -698,19 +744,27 @@ mod tests {
         assert!(audio.begin_session("missions/location0/level2".to_owned(), 1));
     }
 
-    #[test]
-    fn cutscene_exit_mutes_host_voices_and_queued_pcm() {
-        let (sample, mut audio) = test_audio_state();
-
-        assert!(!audio.cutscene_exited(true));
-        push_audio_state(&mut audio, &sample, &[16_384, -16_384, 16_384]);
-        assert!(!audio.cutscene_exited(true));
-        assert!(!audio.voices.is_empty());
-        assert_eq!(audio.buffer.queued_samples(), 3);
-
-        assert!(audio.cutscene_exited(false));
+    /// Asserts one cutscene edge drops queued voices, one-shots and PCM.
+    fn assert_edge_mutes(
+        audio: &mut HostAudio,
+        sample: &Arc<DecodedSample>,
+        active: bool,
+        expected: CutsceneEdge,
+    ) {
+        push_audio_state(audio, sample, &[16_384, -16_384, 16_384]);
+        assert_eq!(audio.cutscene_edge(active), expected);
         assert!(audio.voices.is_empty());
         assert!(audio.one_shots.is_empty());
         assert_eq!(audio.buffer.queued_samples(), 0);
+    }
+
+    #[test]
+    fn cutscene_edges_mute_host_voices_and_queued_pcm() {
+        let (sample, mut audio) = test_audio_state();
+
+        assert_eq!(audio.cutscene_edge(false), CutsceneEdge::None);
+        assert_edge_mutes(&mut audio, &sample, true, CutsceneEdge::Entered);
+        assert_eq!(audio.cutscene_edge(true), CutsceneEdge::None);
+        assert_edge_mutes(&mut audio, &sample, false, CutsceneEdge::Exited);
     }
 }

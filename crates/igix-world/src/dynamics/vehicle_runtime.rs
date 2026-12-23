@@ -660,6 +660,9 @@ pub struct WorldSoundState {
     /// Render-local source position in metres.
     pub position: RenderPosition,
 
+    /// Owner orientation matrix supplied by the recovered sound-transform handler.
+    pub orientation: Option<SceneRotation>,
+
     /// Whether the source is actively running.
     pub active: bool,
 
@@ -1550,6 +1553,7 @@ impl VehicleState {
             raw_task_index: self.descriptor.raw_task_index,
             sound_name,
             position: self.motion.position,
+            orientation: None,
             active,
             parameters: vec![throttle.min(1.0), f32::from(active), speed_ratio],
         })
@@ -1709,6 +1713,14 @@ impl VehicleRuntime {
             let raw_task_index = state.descriptor.raw_task_index;
 
             state.play_sound_enabled = session.vehicle_play_sound(raw_task_index).unwrap_or(true);
+        }
+
+        for radar in &mut self.radars {
+            radar.container_enabled = session.raw_task_container_enabled(radar.raw_task_index);
+        }
+
+        for gun in &mut self.ai_guns {
+            gun.container_enabled = session.raw_task_container_enabled(gun.raw_task_index);
         }
     }
 
@@ -2538,6 +2550,7 @@ impl VehicleRuntime {
                     raw_task_index: sample.raw_task_index,
                     sound_name: sound_name.to_owned(),
                     position: sample.transform.translation,
+                    orientation: None,
                     active: train.sound_active,
                     parameters: vec![train.sound_factor, f32::from(train.sound_active)],
                 });

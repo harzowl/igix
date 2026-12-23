@@ -215,6 +215,9 @@ pub(super) struct RadarDishInstance {
 
     /// Mutable sweep motion state.
     pub(super) motion: RadarDishMotion,
+
+    /// Whether every ancestor `ConditionalContainer` currently enables the dish task.
+    pub(super) container_enabled: bool,
 }
 
 impl RadarDishInstance {
@@ -230,16 +233,22 @@ impl RadarDishInstance {
             raw_task_index,
             initial,
             motion: RadarDishMotion::new(config),
+            container_enabled: true,
         }
     }
 
     /// Restores the authored initial pose and sweep state.
     pub(super) fn reset(&mut self) {
         self.motion.reset();
+        self.container_enabled = true;
     }
 
-    /// Advances one 30 Hz sweep callback tick.
+    /// Advances one 30 Hz sweep callback tick while the container is enabled.
     pub(super) fn advance_tick(&mut self) {
+        if !self.container_enabled {
+            return;
+        }
+
         self.motion.advance_tick();
     }
 
@@ -261,9 +270,10 @@ impl RadarDishInstance {
         WorldSoundState {
             placement_index: self.placement_index,
             raw_task_index: self.raw_task_index,
-            active: !sound_name.trim().is_empty(),
+            active: self.container_enabled && !sound_name.trim().is_empty(),
             sound_name,
             position: self.initial.translation,
+            orientation: Some(self.motion.local_pose(self.initial, 1.0).rotation),
             parameters: vec![self.motion.sound_parameter()],
         }
     }
@@ -396,6 +406,25 @@ mod tests {
         }
 
         assert_eq!(dish.sound_state().parameters, vec![0.0]);
+    }
+
+    #[test]
+    fn hidden_radar_pauses_sweep_and_mutes_sound_state() {
+        let mut dish = RadarDishInstance::new(9, 134, base_transform(), config(90.0, 45.0));
+        dish.container_enabled = false;
+
+        let angle = dish.motion.angle_degrees;
+
+        dish.advance_tick();
+
+        assert_eq!(dish.motion.angle_degrees, angle);
+        assert!(!dish.sound_state().active);
+
+        dish.container_enabled = true;
+        dish.advance_tick();
+
+        assert_ne!(dish.motion.angle_degrees, angle);
+        assert!(dish.sound_state().active);
     }
 
     #[test]

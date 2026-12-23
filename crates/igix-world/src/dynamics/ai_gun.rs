@@ -352,6 +352,9 @@ pub(super) struct AiGunInstance {
 
     /// Mutable aiming state.
     motion: AiGunMotion,
+
+    /// Whether every ancestor `ConditionalContainer` currently enables the gun task.
+    pub(super) container_enabled: bool,
 }
 
 impl AiGunInstance {
@@ -367,16 +370,22 @@ impl AiGunInstance {
             raw_task_index,
             initial,
             motion: AiGunMotion::new(config, initial),
+            container_enabled: true,
         }
     }
 
     /// Restores the authored initial pose and aiming state.
     pub(super) fn reset(&mut self) {
         self.motion.reset();
+        self.container_enabled = true;
     }
 
     /// Advances one fixed 30 Hz aiming tick toward an optional viewer target.
     pub(super) fn advance_tick(&mut self, viewer: Option<RenderPosition>) {
+        if !self.container_enabled {
+            return;
+        }
+
         self.motion.advance_tick(self.initial, viewer);
     }
 
@@ -395,7 +404,7 @@ impl AiGunInstance {
     pub(super) fn sound_state(&self) -> Option<WorldSoundState> {
         let sound_name = self.motion.config.sound_name.trim();
 
-        if sound_name.is_empty() || !self.motion.sound_active {
+        if !self.container_enabled || sound_name.is_empty() || !self.motion.sound_active {
             return None;
         }
 
@@ -404,6 +413,7 @@ impl AiGunInstance {
             raw_task_index: self.raw_task_index,
             sound_name: sound_name.to_owned(),
             position: self.initial.translation,
+            orientation: None,
             active: true,
             parameters: Vec::new(),
         })
@@ -501,16 +511,23 @@ mod tests {
         assert!(!motion.sound_active);
     }
 
-    #[test]
-    fn ai_gun_snapshot_exposes_authored_limits_and_interpolated_pose() {
+    /// Builds one loaded AI gun instance for aiming snapshot tests.
+    fn sample_gun_instance() -> AiGunInstance {
         let config = AiGunConfig::from_magic(&magic(361.0, -10.0, -90.0, 30.0, 60.0))
             .expect("valid AI gun config");
-        let mut instance = AiGunInstance::new(9, 4, identity(), config);
-        instance.advance_tick(Some(RenderPosition {
-            x: 0.0,
-            y: 0.0,
-            z: -5.0,
-        }));
+
+        AiGunInstance::new(9, 4, identity(), config)
+    }
+
+    /// Builds one viewer target at a chosen horizontal offset.
+    fn gun_viewer(x: f32) -> RenderPosition {
+        RenderPosition { x, y: 0.0, z: -5.0 }
+    }
+
+    #[test]
+    fn ai_gun_snapshot_exposes_authored_limits_and_interpolated_pose() {
+        let mut instance = sample_gun_instance();
+        instance.advance_tick(Some(gun_viewer(0.0)));
 
         let state = instance.snapshot();
 
@@ -523,6 +540,20 @@ mod tests {
         assert_eq!(state.pitch_degrees, -10.0);
         assert_ne!(instance.local_pose(1.0).rotation, identity().rotation);
         assert_eq!(instance.local_pose(1.0).translation, identity().translation);
+    }
+
+    #[test]
+    fn hidden_ai_gun_pauses_aim_and_omits_sound_state() {
+        let mut instance = sample_gun_instance();
+        instance.advance_tick(Some(gun_viewer(0.0)));
+        assert!(instance.sound_state().is_some());
+
+        let pose = instance.local_pose(1.0);
+        instance.container_enabled = false;
+        instance.advance_tick(Some(gun_viewer(5.0)));
+
+        assert_eq!(instance.local_pose(1.0), pose);
+        assert!(instance.sound_state().is_none());
     }
 
     #[test]

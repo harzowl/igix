@@ -155,17 +155,30 @@ impl MissionFlowRuntime {
         })
     }
 
-    /// Reports whether every ancestor conditional container currently enables one task.
-    pub(in crate::flow) fn task_container_enabled(&self, index: usize) -> bool {
+    /// Iterates one task's compiled ancestor container tasks.
+    fn task_container_parents(&self, index: usize) -> impl Iterator<Item = Option<&FlowTask>> {
         self.execution.tasks[index]
             .runtime_state
             .container_ancestors
             .iter()
-            .all(|parent| {
-                self.execution.tasks.get(*parent).is_some_and(|task| {
-                    task.task_state.flags.get("isRun").copied().unwrap_or(false)
-                })
+            .map(|parent| self.execution.tasks.get(*parent))
+    }
+
+    /// Reports whether every ancestor conditional container currently enables one task.
+    pub(in crate::flow) fn task_container_enabled(&self, index: usize) -> bool {
+        self.task_container_parents(index).all(|parent| {
+            parent.is_some_and(|task| task.task_state.flags.get("isRun").copied().unwrap_or(false))
+        })
+    }
+
+    /// Reports whether task updates are allowed before initial container evaluation.
+    fn task_update_allowed(&self, index: usize) -> bool {
+        self.task_container_parents(index).all(|parent| {
+            parent.is_some_and(|task| {
+                !task.runtime_state.evaluated
+                    || task.task_state.flags.get("isRun").copied().unwrap_or(false)
             })
+        })
     }
 
     /// Evaluates one flow task and updates its script-visible state.
@@ -176,6 +189,31 @@ impl MissionFlowRuntime {
         transitions: &mut Vec<MissionFlowTransition>,
     ) -> Result<(), GameplayError> {
         let kind = self.execution.tasks[index].kind;
+        let task_type = self.execution.tasks[index].task_state.task_type;
+
+        // Recovered ConditionalContainer updates stop dispatching child task
+        // updates while disabled. Sound/ambient/animation drivers observe the
+        // gate themselves, and weather/smoke presentation continues stepping.
+        if kind != TaskKind::ConditionalContainer
+            && !self.task_update_allowed(index)
+            && !matches!(
+                task_type,
+                Some(
+                    TaskType::AnimTask
+                        | TaskType::ConditionalSound
+                        | TaskType::AmbientArea
+                        | TaskType::Smoke
+                        | TaskType::RainEffect
+                )
+            )
+        {
+            if kind == TaskKind::Object {
+                self.execution.tasks[index].object.audio.active_sound = None;
+            }
+
+            return Ok(());
+        }
+
         let expression_count = self.execution.tasks[index].task_state.expressions.len();
 
         for expression_index in 0..expression_count {
