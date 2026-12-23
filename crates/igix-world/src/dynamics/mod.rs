@@ -46,7 +46,7 @@ pub(crate) use rudder::VehicleRudderConfig;
 pub use rudder::VehicleRudderState;
 pub use vehicle_runtime::{
     CarAiRouteCommand, VehicleCarAiStatus, VehicleControlInput, VehicleDescriptor, VehicleKind,
-    VehicleOptionState, VehiclePhysics, VehicleRuntime, VehicleSoundState, VehicleTaskPose,
+    VehicleOptionState, VehiclePhysics, VehicleRuntime, VehicleTaskPose, WorldSoundState,
 };
 
 /// One timestamped animation event transformed into render-local space.

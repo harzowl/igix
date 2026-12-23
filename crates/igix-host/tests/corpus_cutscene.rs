@@ -8,7 +8,7 @@ use igix_gameplay::GameplaySession;
 use igix_gameplay::SoundPlaybackParameters;
 use igix_gameplay::player::{CollisionWorld, PlayerInput, WorldVector};
 use igix_test_support::corpus_root;
-use igix_world::{VehicleControlInput, VehicleRuntime, VehicleSoundState, WorldScene};
+use igix_world::{VehicleControlInput, VehicleRuntime, WorldScene, WorldSoundState};
 
 /// Verifies one playback request's sample decodes to audible PCM.
 fn sample_request_audible(
@@ -56,7 +56,7 @@ fn sample_audio(session: &GameplaySession, active_sounds: &mut HashSet<String>) 
 }
 
 /// Builds runtime sound parameters and world position for one vehicle sound source.
-fn sound_inputs(state: &VehicleSoundState) -> (SoundPlaybackParameters, WorldVector) {
+fn sound_inputs(state: &WorldSoundState) -> (SoundPlaybackParameters, WorldVector) {
     let position = state.position;
     let world = WorldVector::new(
         f64::from(position.x),
@@ -85,7 +85,7 @@ fn sample_vehicle_audio(
 
         let (parameters, position) = sound_inputs(&state);
         let requests = session.named_sound_requests_with_parameters(
-            -(1 + state.raw_task_index as i32),
+            -(1 + state.placement_index as i32),
             &state.sound_name,
             position,
             false,

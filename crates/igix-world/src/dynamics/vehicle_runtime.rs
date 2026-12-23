@@ -616,9 +616,12 @@ pub struct VehicleCarAiStatus {
     pub status_counter: u64,
 }
 
-/// One runtime vehicle or train sound source state for host playback.
+/// One runtime world sound source state for host playback.
 #[derive(Debug, Clone, PartialEq)]
-pub struct VehicleSoundState {
+pub struct WorldSoundState {
+    /// Dynamic placement index owning the sound source.
+    pub placement_index: usize,
+
     /// Raw mission task index owning the sound source.
     pub raw_task_index: usize,
 
@@ -1429,7 +1432,7 @@ impl VehicleState {
     }
 
     /// Builds one loaded sound state for this vehicle when a definition name exists.
-    fn sound_state(&self) -> Option<VehicleSoundState> {
+    fn sound_state(&self) -> Option<WorldSoundState> {
         let sound_name = self.descriptor.physics.details.effects.sound_name.clone()?;
         let throttle = self.raw.throttle().max(0.0);
         let active = self.play_sound_enabled
@@ -1438,7 +1441,8 @@ impl VehicleState {
             && throttle > VEHICLE_SOUND_ACTIVE_THROTTLE;
         let speed_ratio = (self.raw.speed_metres_per_second().abs() * 0.1).clamp(0.0, 1.0);
 
-        Some(VehicleSoundState {
+        Some(WorldSoundState {
+            placement_index: self.descriptor.placement_index,
             raw_task_index: self.descriptor.raw_task_index,
             sound_name,
             position: self.motion.position,
@@ -1515,6 +1519,16 @@ fn interpolate_rotation(start: SceneRotation, end: SceneRotation, alpha: f32) ->
         z: z / length,
         w: w / length,
     }
+}
+
+/// Resolves one raw task index to its bound train placement index.
+fn train_placement_index(train: &TrainState, raw_task_index: usize) -> Option<usize> {
+    train
+        .placement_indices
+        .iter()
+        .copied()
+        .zip(train.plan.raw_task_indices().iter().copied())
+        .find_map(|(placement_index, raw)| (raw == raw_task_index).then_some(placement_index))
 }
 
 impl VehicleRuntime {
@@ -2232,11 +2246,7 @@ impl VehicleRuntime {
             };
 
             for sample in samples {
-                let Some((&placement_index, _)) = train
-                    .placement_indices
-                    .iter()
-                    .zip(train.plan.raw_task_indices())
-                    .find(|(_, raw)| **raw == sample.raw_task_index)
+                let Some(placement_index) = train_placement_index(train, sample.raw_task_index)
                 else {
                     continue;
                 };
@@ -2267,10 +2277,10 @@ impl VehicleRuntime {
         }
     }
 
-    /// Returns loaded vehicle and train sound source states.
+    /// Returns loaded world sound source states.
     #[must_use]
-    pub fn sound_states(&self) -> Vec<VehicleSoundState> {
-        let mut states: Vec<VehicleSoundState> = self
+    pub fn sound_states(&self) -> Vec<WorldSoundState> {
+        let mut states: Vec<WorldSoundState> = self
             .vehicles
             .iter()
             .filter_map(VehicleState::sound_state)
@@ -2281,13 +2291,18 @@ impl VehicleRuntime {
             let multiple_cars = train.plan.raw_task_indices().len() > 1;
 
             for (index, sample) in samples.into_iter().enumerate() {
+                let Some(placement_index) = train_placement_index(train, sample.raw_task_index)
+                else {
+                    continue;
+                };
                 let sound_name = if index == 0 && multiple_cars {
                     TRAIN_LEAD_LOOP_SOUND
                 } else {
                     TRAIN_TRAILER_LOOP_SOUND
                 };
 
-                states.push(VehicleSoundState {
+                states.push(WorldSoundState {
+                    placement_index,
                     raw_task_index: sample.raw_task_index,
                     sound_name: sound_name.to_owned(),
                     position: sample.transform.translation,

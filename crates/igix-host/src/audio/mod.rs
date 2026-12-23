@@ -11,7 +11,7 @@ use bevy::prelude::{Commands, Res, ResMut, Resource, Time, Vec3};
 use igix_gameplay::player::WorldVector;
 use igix_gameplay::{GameplaySession, SoundChannel, SoundPlaybackFlags, SoundPlaybackParameters};
 
-use igix_world::VehicleSoundState;
+use igix_world::WorldSoundState;
 
 use crate::gameplay::ViewerGameplay;
 use mixer::{DecodedSample, HostVoice, MAX_MIX_FRAMES, MixGains, MusicVoice, mix_chunk};
@@ -160,7 +160,7 @@ impl HostAudio {
     fn sync(
         &mut self,
         session: &mut GameplaySession,
-        vehicles: &[VehicleSoundState],
+        sounds: &[WorldSoundState],
         listener: WorldVector,
         listener_right: WorldVector,
         delta_seconds: f64,
@@ -190,8 +190,8 @@ impl HostAudio {
         self.queue_status_sounds(session);
 
         let mut requests = session.sound_playback_requests();
-        let vehicle_requests = self.collect_vehicle_requests(session, vehicles);
-        requests.extend(vehicle_requests);
+        let world_requests = self.collect_world_requests(session, sounds);
+        requests.extend(world_requests);
 
         for request in &requests {
             self.ensure_sample(session, &request.sample_key);
@@ -353,13 +353,13 @@ impl HostAudio {
     fn collect_vehicle_requests(
         &mut self,
         session: &GameplaySession,
-        vehicles: &[VehicleSoundState],
+        sounds: &[WorldSoundState],
     ) -> Vec<igix_gameplay::SoundPlaybackRequest> {
         let mut requests = Vec::new();
         let mut observed_triggers = HashSet::new();
 
-        for state in vehicles {
-            let source_id = -(1 + state.raw_task_index as i32);
+        for state in sounds {
+            let source_id = -(1 + state.placement_index as i32);
             let position = WorldVector::new(
                 f64::from(state.position.x),
                 f64::from(state.position.y),
