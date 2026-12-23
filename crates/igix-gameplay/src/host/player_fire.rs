@@ -129,12 +129,12 @@ struct UnitDiskPoint {
 
 /// One resolved per-tick weapon view-recoil offset in degrees.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
-struct ViewRecoil {
+pub(super) struct ViewRecoil {
     /// Upward pitch recoil in degrees.
-    pitch_degrees: f64,
+    pub(super) pitch_degrees: f64,
 
     /// Lateral yaw recoil in degrees.
-    yaw_degrees: f64,
+    pub(super) yaw_degrees: f64,
 }
 
 /// Action family selected by one weapon's authored projectile task type.
@@ -383,7 +383,7 @@ impl GameplaySession {
     }
 
     /// Fires one loaded hitscan trigger pull with spread, recoil, sound and detection.
-    fn fire_player_hitscan(
+    pub(super) fn fire_player_hitscan(
         &mut self,
         weapon: &WeaponDefinition,
         trigger_shot_index: i32,
