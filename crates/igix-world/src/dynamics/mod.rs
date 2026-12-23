@@ -2,6 +2,7 @@
 
 mod attachment;
 mod build;
+mod cockpit;
 mod door;
 mod gear;
 mod motion;
@@ -32,6 +33,8 @@ use igix_mission::MotionAxes;
 use crate::geometry::{SceneDirection, SceneNormal, SceneRotation, SceneTransform};
 use crate::model::{AnimationSet, ModelSkin};
 use crate::static_objects::TrainConsistPlan;
+pub(crate) use cockpit::{VehicleCockpitConfig, VehicleHatchConfig};
+pub use cockpit::{VehicleCockpitState, VehicleHatchState};
 pub(crate) use door::VehicleDoorConfig;
 pub use door::{VehicleDoorKind, VehicleDoorState};
 pub(crate) use gear::VehicleGearConfig;
@@ -223,6 +226,12 @@ pub(super) enum PlacementBehavior {
 
         /// Optional loaded vehicle landing-gear kinematics for this attachment.
         gear: Option<VehicleGearConfig>,
+
+        /// Optional loaded cockpit-shield kinematics for this attachment.
+        cockpit: Option<VehicleCockpitConfig>,
+
+        /// Optional loaded hatch kinematics for this attachment.
+        hatch: Option<VehicleHatchConfig>,
     },
 
     /// Enemy weapon attached to one animated character hand bone.

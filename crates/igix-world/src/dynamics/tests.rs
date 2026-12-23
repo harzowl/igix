@@ -357,6 +357,8 @@ fn attachment_follows_dynamic_parent_transform() {
         door: None,
         rudder: None,
         gear: None,
+        cockpit: None,
+        hatch: None,
     };
     let dynamics = SceneDynamics {
         placements: vec![

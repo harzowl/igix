@@ -38,9 +38,10 @@ pub use bitmap_font::{BitmapFontGlyph, BitmapFontScene};
 pub use cursor::CursorScene;
 pub use dynamics::{
     AnimationEventDescriptor, CarAiRouteCommand, CharacterOverride, DynamicPlacementUpdate,
-    SceneDynamics, VehicleCarAiStatus, VehicleControlInput, VehicleDescriptor, VehicleDoorKind,
-    VehicleDoorState, VehicleGearState, VehicleKind, VehicleOptionState, VehiclePhysics,
-    VehicleRudderState, VehicleRuntime, VehicleSoundState, VehicleTaskPose,
+    SceneDynamics, VehicleCarAiStatus, VehicleCockpitState, VehicleControlInput, VehicleDescriptor,
+    VehicleDoorKind, VehicleDoorState, VehicleGearState, VehicleHatchState, VehicleKind,
+    VehicleOptionState, VehiclePhysics, VehicleRudderState, VehicleRuntime, VehicleSoundState,
+    VehicleTaskPose,
 };
 pub use effect_art::{EffectArtScene, EffectSpriteFrameScene, EffectSpriteScene};
 pub use error::{WorldError, WorldErrorKind};
