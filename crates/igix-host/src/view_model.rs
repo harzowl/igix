@@ -23,6 +23,18 @@ pub(crate) fn view_model_weapon_active(active_weapon_id: Option<i32>, weapon_id:
     active_weapon_id == Some(weapon_id)
 }
 
+/// Resolves one renderer variant's requested clip from active selection state.
+#[must_use]
+pub(crate) fn view_model_clip_request(
+    active_weapon_id: Option<i32>,
+    weapon_id: i32,
+    requested_clip: Option<i32>,
+) -> Option<i32> {
+    view_model_weapon_active(active_weapon_id, weapon_id)
+        .then_some(requested_clip)
+        .flatten()
+}
+
 /// Toggles renderer view-model variants from the active gameplay weapon.
 pub(crate) fn update_player_view_model(
     gameplay: Option<Res<ViewerGameplay>>,
@@ -41,12 +53,23 @@ pub(crate) fn update_player_view_model(
             .player_weapon()
             .map(|runtime| runtime.weapon_id)
     };
+    let requested_clip = if cutscene_active {
+        None
+    } else {
+        gameplay.session.player_animation_clips().weapon_clip
+    };
 
     for mut item in &mut models {
         let selected = view_model_weapon_active(active_weapon_id, item.model.weapon_id);
 
         if item.model.active != selected {
             item.model.active = selected;
+        }
+
+        let clip = view_model_clip_request(active_weapon_id, item.model.weapon_id, requested_clip);
+
+        if item.model.clip_id != clip {
+            item.model.clip_id = clip;
         }
 
         let target = if selected {

@@ -14,7 +14,7 @@ use crate::dynamic::{
     CharacterAnimationSelection, DynamicSectionLink, bevy_transform, update_dynamic_scene,
 };
 use crate::scene::RenderSceneData;
-use crate::systems::ObjectCullBound;
+use crate::systems::{ObjectCullBound, ViewModelBatchLink, ViewModelWeapon};
 use crate::task_override::DynamicTaskOverrides;
 
 fn mesh_for(app: &App, entity: Entity) -> Option<&bevy::mesh::Mesh> {
@@ -248,23 +248,44 @@ fn rotor_entity(app: &mut App, placement_index: usize, copy_index: usize) -> Ent
         .expect("dynamic copy entity")
 }
 
-/// Loads the level 1 render scene with the dynamic update system installed.
-fn level1_dynamic_app() -> (igix_world::WorldScene, App) {
+/// Loads one retail level 1 static world for render runtime tests.
+fn level1_world() -> igix_world::WorldScene {
     let root = DataRoot::open(corpus_root()).expect("retail data root opens");
     let mission = MissionPath::parse("location0/level1").expect("mission path parses");
-    let world = igix_world::WorldScene::builder()
+
+    igix_world::WorldScene::builder()
         .root(&root)
         .mission(&mission)
         .build()
-        .expect("level1 world loads");
-    let scene = RenderSceneData::from_world(&world);
+        .expect("level1 world loads")
+}
+
+/// Builds a headless render app with a mutable time resource for one world.
+fn render_app_for_world(world: &igix_world::WorldScene) -> App {
+    let scene = RenderSceneData::from_world(world);
     let mut app = headless_app(scene);
 
     app.init_resource::<Time>();
+
+    app
+}
+
+/// Loads the level 1 render scene with the dynamic update system installed.
+fn level1_dynamic_app() -> (igix_world::WorldScene, App) {
+    let world = level1_world();
+    let mut app = render_app_for_world(&world);
+
     app.add_systems(Update, update_dynamic_scene);
     app.update();
 
     (world, app)
+}
+
+/// Loads the level 1 render scene with a mutable time resource.
+fn level1_render_app() -> App {
+    let world = level1_world();
+
+    render_app_for_world(&world)
 }
 
 /// Publishes one runtime train pose and asserts the renderer applies it unchanged.
@@ -337,4 +358,84 @@ fn pin_camera_to_placement(app: &mut App, world: &igix_world::WorldScene, placem
         .resource_mut::<crate::systems::CameraTracking>()
         .snapshot
         .position = bevy::math::Vec3::new(position.x, position.y, position.z);
+}
+
+/// One loaded view-model clip selection used by the renderer runtime test.
+struct ViewModelClipRequest {
+    /// Active weapon variant id.
+    weapon_id: i32,
+
+    /// Non-cyclic loaded clip id switched by the test.
+    clip_id: i32,
+}
+
+/// Finds one loaded non-cyclic action clip for a view-model variant.
+fn view_model_action_request(app: &App) -> ViewModelClipRequest {
+    app.world()
+        .resource::<RenderSceneData>()
+        .plan
+        .view_model
+        .variants
+        .iter()
+        .find_map(|variant| {
+            let source = &variant.source;
+            let stand = source.stand_clip();
+            let clip_id = source
+                .loaded_clip_ids()
+                .into_iter()
+                .find(|clip| *clip != stand && !source.clip_cyclic(*clip))?;
+
+            Some(ViewModelClipRequest {
+                weapon_id: variant.weapon_id,
+                clip_id,
+            })
+        })
+        .expect("view-model weapon with a non-cyclic action clip")
+}
+
+/// Finds one spawned batch entity belonging to the supplied weapon id.
+fn view_model_batch_entity(app: &mut App, weapon_id: i32) -> Entity {
+    let mut batches = app.world_mut().query::<(Entity, &ViewModelBatchLink)>();
+
+    batches
+        .iter(app.world())
+        .find_map(|(entity, link)| (link.weapon_id == weapon_id).then_some(entity))
+        .expect("view-model batch entity")
+}
+
+/// Requests one clip id on every spawned batch of the supplied weapon.
+fn request_view_model_clip(app: &mut App, weapon_id: i32, clip_id: i32) {
+    let world = app.world_mut();
+    let mut weapons = world.query::<&mut ViewModelWeapon>();
+
+    for mut weapon in weapons.iter_mut(world) {
+        if weapon.weapon_id == weapon_id {
+            weapon.clip_id = Some(clip_id);
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn view_model_animation_samples_loaded_clip_on_requested_weapon() {
+    let mut app = level1_render_app();
+
+    app.add_systems(Update, crate::systems::update_view_model_animation);
+    app.update();
+
+    let request = view_model_action_request(&app);
+    let entity = view_model_batch_entity(&mut app, request.weapon_id);
+    let before = mesh_positions(&app, entity);
+
+    request_view_model_clip(&mut app, request.weapon_id, request.clip_id);
+    app.world_mut()
+        .resource_mut::<Time>()
+        .advance_by(Duration::from_secs_f32(0.3));
+    app.update();
+
+    let after = mesh_positions(&app, entity);
+
+    assert!(!before.is_empty());
+    assert_eq!(before.len(), after.len());
+    assert_ne!(before, after);
 }
