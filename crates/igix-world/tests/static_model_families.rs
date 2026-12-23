@@ -66,7 +66,7 @@ fn assert_level1_family_lighting_and_anchors(scene: &WorldScene) {
                     | PlacementKind::Train
             ))
             .all(|placement| {
-                placement.lightmap.is_some() || placement.baked_vertex_colours.is_some()
+                placement.lightmap.is_some() || placement.shading.baked_vertex_colours.is_some()
             })
     );
 
@@ -139,7 +139,7 @@ fn level14_renders_female_soldiers_gun_holders_and_car() {
                     | PlacementKind::AiStationaryGunHolder
             ))
             .all(|placement| {
-                placement.lightmap.is_some() || placement.baked_vertex_colours.is_some()
+                placement.lightmap.is_some() || placement.shading.baked_vertex_colours.is_some()
             })
     );
 }
