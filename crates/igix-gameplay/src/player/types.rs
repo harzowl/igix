@@ -21,6 +21,27 @@ impl WorldVector {
         z: 0.0,
     };
 
+    /// Unit vector along positive X.
+    pub const X_AXIS: Self = Self {
+        x: 1.0,
+        y: 0.0,
+        z: 0.0,
+    };
+
+    /// Unit vector along positive Y.
+    pub const Y_AXIS: Self = Self {
+        x: 0.0,
+        y: 1.0,
+        z: 0.0,
+    };
+
+    /// Unit vector along positive Z.
+    pub const Z_AXIS: Self = Self {
+        x: 0.0,
+        y: 0.0,
+        z: 1.0,
+    };
+
     /// Creates a vector from three coordinates.
     #[must_use]
     pub const fn new(x: f64, y: f64, z: f64) -> Self {

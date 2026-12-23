@@ -260,6 +260,102 @@ pub struct ImpactDecal {
     pub life_ticks: u32,
 }
 
+/// Orthonormal model axis basis carried by transient model effect descriptors.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ModelEffectBasis {
+    /// World direction of the model-local right axis.
+    pub right: WorldVector,
+
+    /// World direction of the model-local up axis.
+    pub up: WorldVector,
+
+    /// World direction of the model-local back axis.
+    pub back: WorldVector,
+}
+
+impl ModelEffectBasis {
+    /// Builds the identity model basis with unit local axes.
+    #[must_use]
+    pub const fn identity() -> Self {
+        Self {
+            right: WorldVector::X_AXIS,
+            up: WorldVector::Y_AXIS,
+            back: WorldVector::Z_AXIS,
+        }
+    }
+
+    /// Builds the renderer camera basis matching a look direction.
+    #[must_use]
+    pub fn from_direction(direction: WorldVector) -> Self {
+        let forward = direction.normalized();
+        let forward = if forward.length() <= f64::EPSILON {
+            WorldVector::Z_AXIS
+        } else {
+            forward
+        };
+        let right = forward.cross(WorldVector::Y_AXIS).normalized();
+        let right = if right.length() <= f64::EPSILON {
+            WorldVector::X_AXIS.scale(-1.0)
+        } else {
+            right
+        };
+        let up = right.cross(forward);
+
+        Self {
+            right,
+            up,
+            back: forward.scale(-1.0),
+        }
+    }
+
+    /// Builds a basis rotated by Euler angles expressed in degrees.
+    #[must_use]
+    pub fn rotated(self, x: f64, y: f64, z: f64) -> Self {
+        Self {
+            right: rotate_euler_degrees(self.right, x, y, z),
+            up: rotate_euler_degrees(self.up, x, y, z),
+            back: rotate_euler_degrees(self.back, x, y, z),
+        }
+    }
+
+    /// Rotates one vector from model-local axes into world axes.
+    #[must_use]
+    pub fn rotate(self, value: WorldVector) -> WorldVector {
+        self.right
+            .scale(value.x)
+            .offset_by(self.up.scale(value.y))
+            .offset_by(self.back.scale(value.z))
+    }
+}
+
+/// Rotates one vector by Euler degrees in X, Y, Z order.
+fn rotate_euler_degrees(value: WorldVector, x: f64, y: f64, z: f64) -> WorldVector {
+    let (sin_x, cos_x) = x.to_radians().sin_cos();
+    let (sin_y, cos_y) = y.to_radians().sin_cos();
+    let (sin_z, cos_z) = z.to_radians().sin_cos();
+    let y1 = value.y * cos_x - value.z * sin_x;
+    let z1 = value.y * sin_x + value.z * cos_x;
+    let x2 = value.x * cos_y + z1 * sin_y;
+    let z2 = -value.x * sin_y + z1 * cos_y;
+    let x3 = x2 * cos_z - y1 * sin_z;
+    let y3 = x2 * sin_z + y1 * cos_z;
+
+    WorldVector::new(x3, y3, z2)
+}
+
+/// One transient world-space model instance emitted by gameplay effects.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ModelEffectDescriptor {
+    /// Authored model stem selecting the loaded effect model.
+    pub model_name: String,
+
+    /// Render-local world position in metres.
+    pub position: WorldVector,
+
+    /// World-space model axis basis.
+    pub basis: ModelEffectBasis,
+}
+
 /// Renderer-facing effect draw descriptor.
 #[derive(Debug, Clone, PartialEq)]
 pub enum EffectDescriptor {
