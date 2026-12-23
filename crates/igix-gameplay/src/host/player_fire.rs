@@ -23,7 +23,7 @@ const ACTOR_CENTRE_HEIGHT: f64 = 1.0;
 /// Engine weapon type code for medipack use actions when task metadata is absent.
 const WEAPON_TYPE_MEDIPACK: i32 = 6;
 
-/// Authored knife stab trace yaw offsets in degrees.
+/// Recovered engine knife stab trace yaw offsets in degrees.
 const KNIFE_STAB_ANGLES_DEGREES: [f64; 3] = [-15.0, -5.0, 5.0];
 
 /// First trigger shot index that uses maximum rather than minimum spread.
