@@ -34,6 +34,17 @@ fn verify_global_lighting(scene: &WorldScene, data: &MissionData) {
         scene.presentation.lighting.terrain.fog_density,
         global.terrain.fog_density * 0.0005
     );
+    assert_eq!(global.object_category_one.link_setting, 0);
+    assert_eq!(global.object_category_four.link_setting, 3);
+    assert_eq!(
+        scene
+            .presentation
+            .lighting
+            .object_category_one
+            .ambient_colour
+            .red,
+        global.terrain.ambient_colour.red
+    );
     assert_eq!(
         scene
             .presentation
@@ -41,7 +52,7 @@ fn verify_global_lighting(scene: &WorldScene, data: &MissionData) {
             .object_category_four
             .ambient_colour
             .blue,
-        global.object_category_four.ambient_colour.blue
+        global.terrain.ambient_colour.blue
     );
 }
 

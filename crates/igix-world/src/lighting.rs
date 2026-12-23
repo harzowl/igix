@@ -202,6 +202,101 @@ fn earliest_dirlight_keyframe(mission: &MissionData) -> Option<&DirlightKeyframe
     selected
 }
 
+/// Resolved raw keyframe categories after authored link-setting copies.
+#[derive(Clone, Copy)]
+struct LinkedCategories {
+    /// Terrain category at link index zero.
+    terrain: LightCategoryState,
+
+    /// First object category copied from its link target when linked.
+    object_category_one: LightCategoryState,
+
+    /// Second object category copied from its link target when linked.
+    object_category_two: LightCategoryState,
+
+    /// Third object category copied from its link target when linked.
+    object_category_three: LightCategoryState,
+
+    /// Fourth object category copied from its link target when linked.
+    object_category_four: LightCategoryState,
+}
+
+/// Copies one category from its valid linked snapshot index.
+fn copy_linked(category: LightCategoryState, snapshot: &LinkedCategories) -> LightCategoryState {
+    let source = category.link_setting;
+
+    if (0..5).contains(&source) {
+        snapshot.at(source as usize)
+    } else {
+        category
+    }
+}
+
+impl LinkedCategories {
+    /// Copies each category from its authored link target over five passes.
+    fn resolve(keyframe: &GlobalLightKeyframeRecord) -> Self {
+        let mut categories = Self {
+            terrain: keyframe.terrain,
+            object_category_one: keyframe.object_category_one,
+            object_category_two: keyframe.object_category_two,
+            object_category_three: keyframe.object_category_three,
+            object_category_four: keyframe.object_category_four,
+        };
+
+        if keyframe.link_all_sliders {
+            categories.apply_link_all();
+        }
+
+        for _ in 0..5 {
+            categories.copy_linked_categories();
+        }
+
+        categories
+    }
+
+    /// Applies the recovered `Link All Sliders` link generation.
+    fn apply_link_all(&mut self) {
+        let link_chain = self.object_category_one.link_setting != 0;
+        let object_one = if link_chain { 0 } else { -1 };
+        let object_two = if link_chain { 1 } else { -1 };
+        let object_three = if link_chain { 2 } else { -1 };
+        let object_four = if link_chain { 3 } else { -1 };
+
+        self.terrain.link_setting = -1;
+        self.object_category_one.link_setting = object_one;
+        self.object_category_two.link_setting = object_two;
+        self.object_category_three.link_setting = object_three;
+        self.object_category_four.link_setting = object_four;
+    }
+
+    /// Returns the category at a link index in terrain-to-object-four order.
+    fn at(&self, index: usize) -> LightCategoryState {
+        match index {
+            0 => self.terrain,
+            1 => self.object_category_one,
+            2 => self.object_category_two,
+            3 => self.object_category_three,
+            _ => self.object_category_four,
+        }
+    }
+
+    /// Copies each category from a valid linked category index once.
+    fn copy_linked_categories(&mut self) {
+        let snapshot = *self;
+        let terrain = copy_linked(self.terrain, &snapshot);
+        let object_one = copy_linked(self.object_category_one, &snapshot);
+        let object_two = copy_linked(self.object_category_two, &snapshot);
+        let object_three = copy_linked(self.object_category_three, &snapshot);
+        let object_four = copy_linked(self.object_category_four, &snapshot);
+
+        self.terrain = terrain;
+        self.object_category_one = object_one;
+        self.object_category_two = object_two;
+        self.object_category_three = object_three;
+        self.object_category_four = object_four;
+    }
+}
+
 /// Maps keyframe categories or script defaults into static scene values.
 fn global_categories(keyframe: Option<&GlobalLightKeyframeRecord>) -> StaticCategories {
     let Some(keyframe) = keyframe else {
@@ -216,12 +311,14 @@ fn global_categories(keyframe: Option<&GlobalLightKeyframeRecord>) -> StaticCate
         };
     };
 
+    let categories = LinkedCategories::resolve(keyframe);
+
     StaticCategories {
-        terrain: map_category(keyframe.terrain),
-        object_category_one: map_category(keyframe.object_category_one),
-        object_category_two: map_category(keyframe.object_category_two),
-        object_category_three: map_category(keyframe.object_category_three),
-        object_category_four: map_category(keyframe.object_category_four),
+        terrain: map_category(categories.terrain),
+        object_category_one: map_category(categories.object_category_one),
+        object_category_two: map_category(categories.object_category_two),
+        object_category_three: map_category(categories.object_category_three),
+        object_category_four: map_category(categories.object_category_four),
     }
 }
 
@@ -345,9 +442,77 @@ fn clamp_byte(value: f32) -> u8 {
 
 #[cfg(test)]
 mod tests {
-    use super::{DirectionalLightState, StaticLightCategory, build_palette, direction_for_angles};
+    use super::{
+        DirectionalLightState, LinkedCategories, StaticLightCategory, build_palette,
+        direction_for_angles,
+    };
     use crate::geometry::SceneDirection;
     use crate::material::SceneColor;
+    use igix_mission::{ColorRgb, GlobalLightKeyframeRecord, LightCategoryState, TaskHeader};
+
+    /// Builds one raw lighting category with a distinct gray level and link setting.
+    fn raw_category(level: f32, link_setting: i32) -> LightCategoryState {
+        let colour = ColorRgb {
+            red: level,
+            green: level,
+            blue: level,
+        };
+
+        LightCategoryState {
+            ambient_colour: colour,
+            fog_colour: colour,
+            fog_density: level * 10.0,
+            link_setting,
+        }
+    }
+
+    /// Builds one keyframe carrying five distinct category levels and links.
+    fn linked_keyframe(links: [i32; 5], link_all_sliders: bool) -> GlobalLightKeyframeRecord {
+        GlobalLightKeyframeRecord {
+            header: TaskHeader {
+                raw_task_index: 0,
+                task_id: 1,
+                script_name: "Lights".to_owned(),
+            },
+            link_all_sliders,
+            time: 0.0,
+            terrain: raw_category(1.0, links[0]),
+            object_category_one: raw_category(2.0, links[1]),
+            object_category_two: raw_category(3.0, links[2]),
+            object_category_three: raw_category(4.0, links[3]),
+            object_category_four: raw_category(5.0, links[4]),
+            sky_colour: raw_category(0.0, -1).ambient_colour,
+            water_ambient: raw_category(0.0, -1).ambient_colour,
+            water_colour: raw_category(0.0, -1).ambient_colour,
+        }
+    }
+
+    #[test]
+    fn keyframe_category_links_copy_the_linked_category_values() {
+        let keyframe = linked_keyframe([-1, 0, 1, -1, 3], false);
+        let categories = LinkedCategories::resolve(&keyframe);
+
+        assert_eq!(categories.object_category_one.ambient_colour.red, 1.0);
+        assert_eq!(categories.object_category_two.ambient_colour.red, 1.0);
+        assert_eq!(categories.object_category_three.ambient_colour.red, 4.0);
+        assert_eq!(categories.object_category_four.ambient_colour.red, 4.0);
+    }
+
+    #[test]
+    fn link_all_sliders_controls_generated_category_links() {
+        let unlinked = linked_keyframe([-1, 0, 2, 3, 4], true);
+        let categories = LinkedCategories::resolve(&unlinked);
+
+        assert_eq!(categories.object_category_one.ambient_colour.red, 2.0);
+        assert_eq!(categories.object_category_four.ambient_colour.red, 5.0);
+
+        let chained = linked_keyframe([-1, 1, 2, 3, 4], true);
+        let categories = LinkedCategories::resolve(&chained);
+
+        assert_eq!(categories.terrain.ambient_colour.red, 1.0);
+        assert_eq!(categories.object_category_one.ambient_colour.red, 1.0);
+        assert_eq!(categories.object_category_four.ambient_colour.red, 1.0);
+    }
 
     #[test]
     fn directional_light_angles_point_toward_the_baked_light_source() {
