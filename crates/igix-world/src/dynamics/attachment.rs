@@ -28,6 +28,7 @@ impl SceneDynamics {
                     parent_index,
                     local_translation,
                     local_rotation,
+                    ..
                 } => {
                     let parent = transforms
                         .get(&parent_index)

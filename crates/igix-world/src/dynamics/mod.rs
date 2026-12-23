@@ -2,6 +2,7 @@
 
 mod attachment;
 mod build;
+mod door;
 mod motion;
 mod patrol;
 mod raw_rigid_body;
@@ -29,6 +30,8 @@ use igix_mission::MotionAxes;
 use crate::geometry::{SceneDirection, SceneNormal, SceneRotation, SceneTransform};
 use crate::model::{AnimationSet, ModelSkin};
 use crate::static_objects::TrainConsistPlan;
+pub(crate) use door::VehicleDoorConfig;
+pub use door::{VehicleDoorKind, VehicleDoorState};
 pub use vehicle_runtime::{
     CarAiRouteCommand, VehicleCarAiStatus, VehicleControlInput, VehicleDescriptor, VehicleKind,
     VehicleOptionState, VehiclePhysics, VehicleRuntime, VehicleSoundState, VehicleTaskPose,
@@ -205,6 +208,9 @@ pub(super) enum PlacementBehavior {
 
         /// Attachment rotation relative to the root initial transform.
         local_rotation: SceneRotation,
+
+        /// Optional loaded vehicle-door kinematics for this attachment.
+        door: Option<VehicleDoorConfig>,
     },
 
     /// Enemy weapon attached to one animated character hand bone.

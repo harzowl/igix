@@ -354,6 +354,7 @@ fn attachment_follows_dynamic_parent_transform() {
         parent_index: 0,
         local_translation,
         local_rotation,
+        door: None,
     };
     let dynamics = SceneDynamics {
         placements: vec![

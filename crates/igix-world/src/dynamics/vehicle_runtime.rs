@@ -1,6 +1,6 @@
 //! Fixed 30 Hz data-driven vehicle and train runtime.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use igix_core::{EnginePosition, RawPosition, RenderPosition};
 use igix_gameplay::definitions::{GameplayDefinitions, PhysicsObjectDefinition};
@@ -16,11 +16,12 @@ use crate::model::ModelMesh;
 use crate::static_objects::{TrainConsistPlan, TrainTravelState};
 
 use super::attachment::RelativeChildTransform;
+use super::door::{DoorState, VehicleDoorState};
 use super::vehicle_raw::VehicleRawState;
 use super::{DynamicPlacementUpdate, PlacementBehavior, SceneDynamics};
 
 /// Fixed vehicle simulation tick rate in hertz.
-const SIMULATION_HZ: f32 = 30.0;
+pub(super) const SIMULATION_HZ: f32 = 30.0;
 
 /// Per-tick air/ground drag fallback when a model omits an explicit coefficient.
 const DEFAULT_DRAG: f32 = 0.95;
@@ -680,6 +681,9 @@ struct AttachmentFollower {
     /// Rotor binding when this attachment is a loaded helicopter rotor part.
     rotor: Option<RotorBinding>,
 
+    /// Loaded vehicle-door kinematics and live state when this part is a door.
+    door: Option<DoorState>,
+
     /// Whether this character follower trails one fixed train tick behind its parent.
     lag_parent_tick: bool,
 }
@@ -927,12 +931,14 @@ impl SceneDynamics {
                     parent_index,
                     local_translation,
                     local_rotation,
+                    door,
                 } if owned.contains(parent_index) => Some(AttachmentFollower {
                     parent_index: *parent_index,
                     placement_index: placement.placement_index,
                     local_translation: *local_translation,
                     local_rotation: *local_rotation,
                     rotor: rotor_bindings.get(&placement.placement_index).copied(),
+                    door: door.clone().map(DoorState::new),
                     lag_parent_tick: false,
                 }),
                 PlacementBehavior::Character { behavior } => {
@@ -958,6 +964,7 @@ impl SceneDynamics {
                         local_translation: local.translation,
                         local_rotation: local.rotation,
                         rotor: None,
+                        door: None,
                         lag_parent_tick: behavior.runtime_parent_lag,
                     })
                 }
@@ -1403,6 +1410,12 @@ impl VehicleRuntime {
             train.last_dispatch = None;
         }
 
+        for follower in &mut self.followers {
+            if let Some(door) = &mut follower.door {
+                door.reset();
+            }
+        }
+
         self.elapsed_seconds = 0.0;
     }
 
@@ -1423,6 +1436,55 @@ impl VehicleRuntime {
             state.open_door = session.vehicle_open_door(raw_task_index).unwrap_or(false);
             state.can_fire = session.vehicle_can_fire(raw_task_index).unwrap_or(false);
         }
+
+        let gates: HashMap<usize, bool> = self
+            .vehicles
+            .iter()
+            .map(|state| (state.descriptor.placement_index, state.open_door))
+            .collect();
+        let mut matched = HashSet::new();
+
+        for follower in &mut self.followers {
+            let Some(door) = &mut follower.door else {
+                continue;
+            };
+
+            let open = matched
+                .insert(follower.parent_index)
+                .then(|| gates.get(&follower.parent_index).copied().unwrap_or(false))
+                .unwrap_or(false);
+
+            door.set_open(open);
+        }
+    }
+
+    /// Returns live kinematics and state for every loaded vehicle door attachment.
+    #[must_use]
+    pub fn door_states(&self) -> Vec<VehicleDoorState> {
+        let raw_by_parent: HashMap<usize, usize> = self
+            .vehicles
+            .iter()
+            .map(|state| {
+                (
+                    state.descriptor.placement_index,
+                    state.descriptor.raw_task_index,
+                )
+            })
+            .collect();
+
+        self.followers
+            .iter()
+            .filter_map(|follower| {
+                let door = follower.door.as_ref()?;
+                let raw_task_index = raw_by_parent.get(&follower.parent_index).copied()?;
+
+                Some(door.snapshot(
+                    follower.placement_index,
+                    follower.parent_index,
+                    raw_task_index,
+                ))
+            })
+            .collect()
     }
 
     /// Returns live option gates and authored view-cone parameters for vehicles.
@@ -1596,12 +1658,22 @@ impl VehicleRuntime {
         }
     }
 
-    /// Advances non-AnimTask-driven vehicles, explosions and consist sound.
+    /// Advances non-AnimTask-driven vehicles, doors, explosions and consist sound.
     fn step_fallback_tick(&mut self, controls: &[VehicleControlInput], collision: &CollisionWorld) {
         let controls_by_task = controls_by_task(controls);
 
         self.step_vehicles(&controls_by_task, collision, false);
         self.step_trains(&controls_by_task, true);
+        self.step_vehicle_doors();
+    }
+
+    /// Advances every loaded vehicle door one fixed 30 Hz callback tick.
+    fn step_vehicle_doors(&mut self) {
+        for follower in &mut self.followers {
+            if let Some(door) = &mut follower.door {
+                door.advance_tick();
+            }
+        }
     }
 
     /// Advances all vehicle states using either direct dispatches or routes.
@@ -1642,12 +1714,13 @@ impl VehicleRuntime {
         phase.clamp(0.0, 1.0) as f32
     }
 
-    /// Advances every vehicle and train by exactly one 30 Hz tick.
+    /// Advances every vehicle, door and train by exactly one 30 Hz tick.
     pub fn step_tick(&mut self, controls: &[VehicleControlInput], collision: &CollisionWorld) {
         let controls_by_task = controls_by_task(controls);
 
         self.step_vehicles(&controls_by_task, collision, true);
         self.step_trains(&controls_by_task, false);
+        self.step_vehicle_doors();
     }
 
     /// Builds sampled placement updates at the latest fixed-tick poses.
@@ -1682,7 +1755,16 @@ impl VehicleRuntime {
             let Some(&parent) = parent_map.get(&follower.parent_index) else {
                 continue;
             };
-            let composed = parent.compose(follower.local_translation, follower.local_rotation);
+            let local_pose = match &follower.door {
+                Some(door) => {
+                    door.local_pose(follower.local_translation, follower.local_rotation, alpha)
+                }
+                None => SceneTransform {
+                    translation: follower.local_translation,
+                    rotation: follower.local_rotation,
+                },
+            };
+            let composed = parent.compose(local_pose.translation, local_pose.rotation);
             let (transform, replicas) = follower
                 .rotor
                 .and_then(|binding| {
@@ -3110,11 +3192,7 @@ mod tests {
             placement_index: Some(7),
         }];
 
-        let offset = RenderPosition {
-            x: 0.0,
-            y: 2.0,
-            z: 0.0,
-        };
+        let offset = RenderPosition::new(0.0, 2.0, 0.0);
         let mut runtime = runtime(descriptor);
         runtime.followers.push(AttachmentFollower {
             parent_index: 0,
@@ -3125,6 +3203,7 @@ mod tests {
                 vehicle_index: 0,
                 rotor_index: 0,
             }),
+            door: None,
             lag_parent_tick: false,
         });
 
@@ -3625,6 +3704,110 @@ mod tests {
         assert!(rotation_dot.abs() > 0.99999);
     }
 
+    fn door_follower(config: crate::dynamics::VehicleDoorConfig) -> AttachmentFollower {
+        AttachmentFollower {
+            parent_index: 0,
+            placement_index: 7,
+            local_translation: RenderPosition::new(0.0, 1.0, 0.0),
+            local_rotation: SceneRotation::identity(),
+            rotor: None,
+            door: Some(DoorState::new(config)),
+            lag_parent_tick: false,
+        }
+    }
+
+    fn set_door_open(runtime: &mut VehicleRuntime, open: bool) {
+        runtime.followers[0]
+            .door
+            .as_mut()
+            .expect("door")
+            .set_open(open);
+    }
+
+    #[test]
+    fn vehicle_car_door_follows_loaded_axis_speed_and_open_angle() {
+        use igix_mission::MagicObjectParameters;
+
+        let car = MagicObjectParameters::CarDoor {
+            axis: 0,
+            speed: 30.0,
+            open_angle_degrees: -90.0,
+        };
+        let config = crate::dynamics::VehicleDoorConfig::from_magic(&car).expect("car door");
+        let mut runtime = runtime(car_with_wheels());
+
+        runtime.followers.push(door_follower(config));
+
+        let closed = update_at(&runtime.sample_updates(), 7);
+        let state = runtime.door_states().remove(0);
+
+        assert_eq!(state.kind, crate::dynamics::VehicleDoorKind::Car);
+        assert_eq!(state.axis, 0);
+        assert!(!state.open);
+        assert!((state.speed_per_tick - 30.0_f32.to_radians() / 30.0).abs() < 1.0e-6);
+        assert!((state.target + std::f32::consts::FRAC_PI_2).abs() < 1.0e-6);
+
+        set_door_open(&mut runtime, true);
+        step_ticks(&mut runtime, &[], &CollisionWorld::default(), 30);
+
+        let halfway = update_at(&runtime.sample_updates(), 7);
+
+        assert!(halfway.rotation.x.abs() > 0.1);
+        assert!((runtime.door_states()[0].current + std::f32::consts::FRAC_PI_6).abs() < 1.0e-5);
+
+        step_ticks(&mut runtime, &[], &CollisionWorld::default(), 70);
+
+        let open = update_at(&runtime.sample_updates(), 7);
+
+        assert!((open.rotation.x - (-std::f32::consts::FRAC_PI_4).sin()).abs() < 1.0e-3);
+        assert!((runtime.door_states()[0].current + std::f32::consts::FRAC_PI_2).abs() < 1.0e-6);
+        assert_eq!(closed.translation, open.translation);
+    }
+
+    #[test]
+    fn vehicle_heli_door_slides_loaded_axis_distance_and_closes() {
+        use igix_mission::MagicObjectParameters;
+
+        let heli = MagicObjectParameters::HeliDoor {
+            mode: 1,
+            speed: 0.6,
+            distance_metres: 2.65,
+        };
+        let config = crate::dynamics::VehicleDoorConfig::from_magic(&heli).expect("heli door");
+        let mut runtime = runtime(heli_descriptor());
+
+        runtime.followers.push(door_follower(config));
+        set_door_open(&mut runtime, true);
+        step_ticks(&mut runtime, &[], &CollisionWorld::default(), 50);
+
+        let state = runtime.door_states().remove(0);
+
+        assert_eq!(state.kind, crate::dynamics::VehicleDoorKind::Heli);
+        assert_eq!(state.axis, 1);
+        assert!(state.open);
+        assert!((state.current - 1.0).abs() < 1.0e-5);
+        assert!((state.speed_per_tick - 0.02).abs() < 1.0e-6);
+
+        let updates = runtime.sample_updates();
+        let parent = update_at(&updates, 0);
+        let door = update_at(&updates, 7);
+        let base = parent.compose(
+            RenderPosition::new(0.0, 1.0, 0.0),
+            SceneRotation::identity(),
+        );
+        let offset = parent
+            .rotation
+            .rotate_position(RenderPosition::new(0.0, 0.0, -1.0));
+
+        assert!((door.translation.x - (base.translation.x + offset.x)).abs() < 1.0e-5);
+        assert!((door.translation.z - (base.translation.z + offset.z)).abs() < 1.0e-5);
+
+        set_door_open(&mut runtime, false);
+        step_ticks(&mut runtime, &[], &CollisionWorld::default(), 60);
+
+        assert!(runtime.door_states()[0].current.abs() < 1.0e-5);
+    }
+
     #[test]
     fn attachment_followers_compose_onto_interpolated_vehicle_pose() {
         let mut vehicle_descriptor = heli_descriptor();
@@ -3642,6 +3825,7 @@ mod tests {
             },
             local_rotation: SceneRotation::identity(),
             rotor: None,
+            door: None,
             lag_parent_tick: false,
         });
 

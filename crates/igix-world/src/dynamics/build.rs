@@ -7,14 +7,14 @@ use igix_core::EnginePosition;
 use igix_mission::{MissionData, StaticModelRecord, TaskTree, TaskType};
 
 use crate::geometry::SceneTransform;
-use crate::model::{ModelLoad, ModelPlacement, PlacementKind, weapon_bone};
+use crate::model::{AttachmentPlacementKey, ModelLoad, ModelPlacement, PlacementKind, weapon_bone};
 
 use super::attachment::RelativeChildTransform;
 use super::motion::append_static_motion;
 use super::patrol::{PatrolLookup, PatrolSpeeds};
 use super::{
     CharacterBehavior, CharacterRuntimeParent, CharacterRuntimeParents, DynamicPlacement,
-    PlacementBehavior, SceneDynamics, TrainBinding,
+    PlacementBehavior, SceneDynamics, TrainBinding, VehicleDoorConfig,
 };
 
 mod entry;
@@ -82,7 +82,11 @@ fn append_scripted_objects(
 }
 
 /// Appends attachments owned by dynamic roots so parts follow parent motion.
-fn append_dynamic_attachments(dynamic: &mut Vec<DynamicPlacement>, placements: &[ModelPlacement]) {
+fn append_dynamic_attachments(
+    dynamic: &mut Vec<DynamicPlacement>,
+    models: &ModelLoad,
+    placements: &[ModelPlacement],
+) {
     let roots: Vec<(usize, SceneTransform)> = dynamic
         .iter()
         .map(|placement| (placement.placement_index, placement.initial))
@@ -90,7 +94,14 @@ fn append_dynamic_attachments(dynamic: &mut Vec<DynamicPlacement>, placements: &
     let mut claimed = dynamic_indices(dynamic);
 
     for (root_index, root_initial) in roots {
-        append_root_attachments(dynamic, placements, root_index, root_initial, &mut claimed);
+        append_root_attachments(
+            dynamic,
+            models,
+            placements,
+            root_index,
+            root_initial,
+            &mut claimed,
+        );
     }
 }
 
@@ -130,6 +141,7 @@ fn append_runtime_parent_props(
             parent_index,
             placement,
             local,
+            None,
         ));
     }
 }
@@ -137,6 +149,7 @@ fn append_runtime_parent_props(
 /// Appends all attachments owned by one dynamic root placement.
 fn append_root_attachments(
     dynamic: &mut Vec<DynamicPlacement>,
+    models: &ModelLoad,
     placements: &[ModelPlacement],
     root_index: usize,
     root_initial: SceneTransform,
@@ -162,8 +175,21 @@ fn append_root_attachments(
             root_index,
             attachment,
             local,
+            attachment_door(models, attachment),
         ));
     }
+}
+
+/// Resolves loaded vehicle-door kinematics for one attachment placement.
+fn attachment_door(models: &ModelLoad, attachment: &ModelPlacement) -> Option<VehicleDoorConfig> {
+    let key = AttachmentPlacementKey::new(
+        attachment.raw_task_index,
+        attachment.model_instance_index,
+        attachment.attachment_path.clone(),
+    );
+    let behavior = models.attachment_behaviors.get(&key)?;
+
+    VehicleDoorConfig::from_magic(behavior)
 }
 
 /// Builds one dynamic attachment placement beneath its owning root.
@@ -172,6 +198,7 @@ fn attachment_placement(
     parent_index: usize,
     attachment: &ModelPlacement,
     local: RelativeChildTransform,
+    door: Option<VehicleDoorConfig>,
 ) -> DynamicPlacement {
     DynamicPlacement {
         placement_index,
@@ -182,6 +209,7 @@ fn attachment_placement(
             parent_index,
             local_translation: local.translation,
             local_rotation: local.rotation,
+            door,
         },
     }
 }

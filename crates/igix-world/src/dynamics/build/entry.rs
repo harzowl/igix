@@ -57,7 +57,7 @@ impl SceneDynamics {
             &container_controlled,
             &presentation_tasks,
         );
-        append_dynamic_attachments(&mut dynamic, placements);
+        append_dynamic_attachments(&mut dynamic, models, placements);
         append_character_weapons(&mut dynamic, models, placements);
 
         dynamic.sort_by_key(|placement| placement.placement_index);
