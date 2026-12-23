@@ -5,6 +5,17 @@ use igix_world::WorldScene;
 pub fn verify_lighting(scene: &WorldScene, data: &MissionData) {
     verify_global_and_directional_lights(scene, data);
     verify_directional_direction_and_palette(scene, data);
+
+    let control = data
+        .static_state
+        .mipmap_controls
+        .last()
+        .expect("mipmap control task");
+
+    assert_eq!(
+        scene.presentation.mipmap.standard_lod_bias,
+        control.standard_lod_bias
+    );
 }
 
 /// Verifies earliest keyframe palette and directional light colour fields.
