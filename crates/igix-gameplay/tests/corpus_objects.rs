@@ -141,6 +141,46 @@ fn retail_navigation_graphs_and_object_models_are_wired_in_session() {
 
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
+fn retail_patrol_commands_decode_into_navigation_paths() {
+    let mission = support::corpus_mission("location0/level1");
+    let navigation = igix_gameplay::systems::NavigationGraph::from_mission(&mission);
+    let mut commands = 0_usize;
+    let mut moves = 0_usize;
+    let mut animations = 0_usize;
+
+    for path in &mission.model_state.patrol_paths {
+        let Some(steps) = navigation.patrol_path(path.header.task_id) else {
+            continue;
+        };
+
+        commands += steps.len();
+        moves += steps
+            .iter()
+            .filter(|step| {
+                matches!(
+                    step.command,
+                    igix_gameplay::systems::NavigationPatrolCommand::Move { .. }
+                )
+            })
+            .count();
+        animations += steps
+            .iter()
+            .filter(|step| {
+                matches!(
+                    step.command,
+                    igix_gameplay::systems::NavigationPatrolCommand::Animation { .. }
+                )
+            })
+            .count();
+    }
+
+    assert!(commands > 0);
+    assert!(moves > 0);
+    assert!(animations > 0);
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
 fn retail_guard_generators_spawn_and_reset_agents() {
     let mission = support::corpus_mission("location0/level4");
     let mut generators = MissionFlowRuntime::load(&mission).expect("level4 flow");
