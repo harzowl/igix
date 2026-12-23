@@ -17,6 +17,7 @@ pub mod error;
 pub mod geometry;
 pub mod hud;
 pub mod lighting;
+pub mod lod;
 pub mod material;
 pub mod mipmap;
 pub mod model;
@@ -53,6 +54,10 @@ pub use geometry::{
 pub use hud::HudScene;
 pub use lighting::{
     DirectionalLightState, GlobalLightBaseState, LightingScene, StaticLightCategory,
+};
+pub use lod::{
+    DetailMeshCategory, DetailScaleCategory, DetailScales, LodScene, ModelLodEntry, ModelLodLevel,
+    ModelLodThresholds,
 };
 pub use material::{
     AlphaTest, BlendMode, CullMode, MaterialDrawState, SceneColor, TerrainPass, TerrainPassStates,
