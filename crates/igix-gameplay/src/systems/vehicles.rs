@@ -336,7 +336,11 @@ impl StationaryGunMount {
             return;
         };
 
-        let yaw_delta = if yaw_delta.is_finite() { yaw_delta } else { 0.0 };
+        let yaw_delta = if yaw_delta.is_finite() {
+            yaw_delta
+        } else {
+            0.0
+        };
         let pitch_delta = if pitch_delta.is_finite() {
             pitch_delta
         } else {
