@@ -253,7 +253,7 @@ fn weather_probe_uses_traceline_raw_scaling_and_not_particle_depth() {
     assert!(approx(probe.above_camera, 50.0));
     assert!(approx(probe.below_camera, 20.0));
 
-    let batch = WeatherBatch::flat(&rain, &sample_camera(), 0.0).expect("rain batch");
+    let batch = WeatherBatch::flat(&rain, &sample_camera(), 6.0).expect("rain batch");
 
     assert!(approx(batch.probe.above_camera, 50.0));
     assert!(approx(batch.probe.below_camera, 20.0));
@@ -275,11 +275,11 @@ fn weather_geometry_follows_fade_camera_volume_alpha_and_snow_selection() {
 
     assert!(approx(rain.weather_opacity(), 0.15625));
 
-    let rain_batch = WeatherBatch::flat(&rain, &camera, 0.0).expect("rain batch");
+    let rain_batch = WeatherBatch::flat(&rain, &camera, 6.0).expect("rain batch");
 
     assert_rain_geometry(&rain_batch, &rain);
 
-    let snow_batch = WeatherBatch::flat(&snow, &camera, 0.0).expect("snow batch");
+    let snow_batch = WeatherBatch::flat(&snow, &camera, 6.0).expect("snow batch");
 
     assert_snow_geometry(&snow_batch, &snow, rain_batch.cells.len());
 }
@@ -298,20 +298,20 @@ fn assert_rain_geometry(rain_batch: &WeatherBatch, rain: &WeatherState) {
         rain_batch
             .cells
             .iter()
-            .all(|cell| cell.particle_count == 80)
+            .all(|cell| cell.particle_count > 0 && cell.particle_count <= 80)
     );
-    assert_eq!(rain_batch.positions.len(), 80 * 4);
-    assert_eq!(rain_batch.indices.len(), 80 * 6);
+    assert_eq!(rain_batch.positions.len(), 80 * 2);
+    assert!(rain_batch.indices.is_empty());
     assert!(approx(rain_batch.colours[0].w, 0.0));
-    assert!(approx(rain_batch.colours[2].w, 0.15625));
+    assert!(approx(rain_batch.colours[1].w, 0.15625));
 
-    let line_length = (rain_batch.positions[2].y - rain_batch.positions[0].y).abs();
+    let line_length = (rain_batch.positions[0].y - rain_batch.positions[1].y).abs();
     let pitch = weather_cell_pitch();
 
     assert!(approx(line_length, 0.5 * rain.overlay.fade));
 
     for position in &rain_batch.positions {
-        assert!(position.x.abs() <= pitch * 0.5 + 0.006 + 1.0e-4);
+        assert!(position.x.abs() <= pitch * 0.5 + 1.0e-4);
         assert!(position.z.abs() <= pitch * 0.5 + 1.0e-4);
         assert!(position.y >= 0.0 && position.y <= 6.5);
     }
@@ -337,6 +337,38 @@ fn assert_snow_geometry(snow_batch: &WeatherBatch, snow: &WeatherState, rain_cel
 }
 
 #[test]
+fn weather_simulation_spawns_recovered_cadence_and_line_buckets() {
+    let camera = sample_camera();
+    let rain = sample_weather(true);
+    let snow = sample_weather(false);
+    let first_rain = WeatherBatch::flat(&rain, &camera, 1.0 / 30.0).expect("rain first tick");
+    let first_snow = WeatherBatch::flat(&snow, &camera, 1.0 / 30.0);
+
+    assert_eq!(first_rain.positions.len(), 6 * 2);
+    assert!(first_snow.is_none());
+
+    let bucket = first_rain
+        .buckets
+        .iter()
+        .position(|range| range.vertex_count > 0)
+        .expect("rain bucket");
+
+    for cell in &first_rain.cells {
+        assert_eq!(
+            cell.bucket,
+            ((cell.grid_z.rem_euclid(2) as usize) << 1) | cell.grid_x.rem_euclid(2) as usize
+        );
+    }
+
+    let mesh = crate::weather_effects::weather_mesh(&first_rain, bucket, 1);
+
+    assert_eq!(
+        mesh.primitive_topology(),
+        bevy::render::render_resource::PrimitiveTopology::LineList
+    );
+}
+
+#[test]
 fn weather_geometry_moves_with_time_and_stops_at_zero_fade() {
     let camera = sample_camera();
     let mut state = sample_weather(true);
@@ -344,12 +376,12 @@ fn weather_geometry_moves_with_time_and_stops_at_zero_fade() {
     state.overlay.rain_alpha = 0.5;
     state.overlay.fade = 1.0;
 
-    let start = WeatherBatch::flat(&state, &camera, 0.0).expect("start batch");
-    let later = WeatherBatch::flat(&state, &camera, 0.5).expect("later batch");
+    let start = WeatherBatch::flat(&state, &camera, 6.0).expect("start batch");
+    let later = WeatherBatch::flat(&state, &camera, 6.5).expect("later batch");
 
     assert_ne!(start.positions, later.positions);
     assert_eq!(start.cells, later.cells);
-    assert!(approx(start.colours[2].w, 0.5));
+    assert!(approx(start.colours[1].w, 0.5));
 
     state.overlay.fade = 0.0;
 

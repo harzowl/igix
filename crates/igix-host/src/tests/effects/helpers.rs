@@ -64,15 +64,17 @@ pub(crate) fn sprite_descriptor(x: f64) -> EffectDescriptor {
     }
 }
 
-/// Computes one weather quad centre from its four vertices.
+/// Computes one weather particle centre from its mesh vertices.
 pub(crate) fn quad_centre(batch: &crate::weather_effects::WeatherBatch, particle: usize) -> Vec3 {
-    let start = particle * 4;
+    let stride = if batch.uses_snow_texture { 4 } else { 2 };
+    let start = particle * stride;
+    let mut sum = Vec3::ZERO;
 
-    (batch.positions[start]
-        + batch.positions[start + 1]
-        + batch.positions[start + 2]
-        + batch.positions[start + 3])
-        / 4.0
+    for index in 0..stride {
+        sum += batch.positions[start + index];
+    }
+
+    sum / stride as f32
 }
 
 /// Counts distinct horizontal grid cells across slab placements.
