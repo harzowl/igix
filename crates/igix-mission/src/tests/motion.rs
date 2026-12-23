@@ -132,6 +132,8 @@ fn assert_turret_and_holder_motion(data: &crate::MissionData) {
     };
     assert_eq!(motion.on_expression, "1");
     assert_eq!(motion.team_expression, "0");
+    assert_eq!(motion.max_up_degrees, None);
+    assert_eq!(motion.max_down_degrees, None);
 }
 
 #[test]

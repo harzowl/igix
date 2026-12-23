@@ -123,8 +123,16 @@ fn append_turret(
     };
     let initial_yaw = (-axes.z).atan2(axes.x);
     let yaw_limit = finite_radians(turret.max_sideways_degrees.abs()).min(std::f32::consts::PI);
-    let pitch_up = finite_radians(max_up_degrees.max(0.0));
-    let pitch_down = finite_radians(max_down_degrees.abs());
+    let pitch_max = finite_radians(max_up_degrees);
+    let pitch_min = if max_down_degrees <= 0.0 {
+        finite_radians(max_down_degrees)
+    } else {
+        -finite_radians(max_down_degrees)
+    };
+
+    if pitch_min > pitch_max {
+        return;
+    }
 
     dynamic.push(DynamicPlacement {
         placement_index,
@@ -135,8 +143,8 @@ fn append_turret(
             behavior: TurretBehavior {
                 initial_yaw,
                 yaw_limit,
-                pitch_up,
-                pitch_down,
+                pitch_min,
+                pitch_max,
             },
         },
     });

@@ -333,11 +333,11 @@ pub(super) struct TurretBehavior {
     /// Maximum absolute yaw deviation in radians.
     pub(super) yaw_limit: f32,
 
-    /// Maximum upward pitch deviation in radians.
-    pub(super) pitch_up: f32,
+    /// Signed minimum pitch deviation in radians.
+    pub(super) pitch_min: f32,
 
-    /// Maximum downward pitch deviation in radians.
-    pub(super) pitch_down: f32,
+    /// Signed maximum pitch deviation in radians.
+    pub(super) pitch_max: f32,
 }
 
 /// Runtime train consist bound to final sorted placement indices.

@@ -221,7 +221,7 @@ impl DynamicPlacement {
         } else {
             0.0
         };
-        let pitch_delta = target_pitch.clamp(-turret.pitch_down, turret.pitch_up);
+        let pitch_delta = target_pitch.clamp(turret.pitch_min, turret.pitch_max);
         let yaw_turn = SceneRotation::from_raw_angles(OrientationAngles::yaw(yaw_delta));
         let pitch_turn = SceneRotation::from_raw_angles(OrientationAngles {
             first: 0.0,
