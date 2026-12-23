@@ -87,7 +87,12 @@ impl ViewerSession {
             settings.display.gamma,
         );
 
-        let collision = world_collision(world)?;
+        let mut collision = world_collision(world)?;
+
+        if let Some(session) = gameplay.as_ref() {
+            session.configure_camera_collision(&mut collision);
+        }
+
         let fence_hazards = fence_hazards(world)?;
         let vehicles = world.presentation.dynamics.vehicle_runtime();
         let look_sensitivity_degrees = f64::from(settings.controls.mouse_sensitivity).to_degrees();

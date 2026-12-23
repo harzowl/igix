@@ -34,6 +34,35 @@ const WALL_NORMAL_LIMIT: f64 = 0.1;
 /// Maximum wall projection corrections before resetting the motion.
 const MAX_WALL_CORRECTIONS: usize = 10;
 
+/// Recovered camera-sweep advance past one transparent surface hit in metres.
+const CAMERA_PASS_THROUGH_STEP_METRES: f64 = 20.48 / 4096.0;
+
+/// Normalized segment direction and length shared by collision sweeps.
+struct SegmentRay {
+    /// Unit direction from segment start to segment end.
+    direction: WorldVector,
+
+    /// Segment length in metres.
+    length: f64,
+}
+
+impl SegmentRay {
+    /// Builds a usable ray or returns `None` for a degenerate segment.
+    fn new(start: WorldVector, end: WorldVector) -> Option<Self> {
+        let delta = end.minus(start);
+        let length = delta.length();
+
+        if length <= f64::EPSILON {
+            return None;
+        }
+
+        Some(Self {
+            direction: delta.scale(1.0 / length),
+            length,
+        })
+    }
+}
+
 /// Axis-aligned world collision box in metres.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CollisionBox {
@@ -113,6 +142,9 @@ pub struct CollisionWorld {
 
     /// Optional terrain collision source queried on demand.
     terrain: Option<Arc<dyn TerrainCollisionSource>>,
+
+    /// Material indices whose recovered camera-sweep real value is positive.
+    camera_pass_through_materials: Vec<bool>,
 }
 
 impl fmt::Debug for CollisionWorld {
@@ -200,6 +232,45 @@ impl CollisionWorld {
     /// Attaches one on-demand terrain collision source.
     pub fn set_terrain(&mut self, terrain: Arc<dyn TerrainCollisionSource>) {
         self.terrain = Some(terrain);
+    }
+
+    /// Marks one loaded material index as camera pass-through.
+    pub fn set_camera_pass_through_material(&mut self, index: usize, pass_through: bool) {
+        if self.camera_pass_through_materials.len() <= index {
+            self.camera_pass_through_materials.resize(index + 1, false);
+        }
+
+        self.camera_pass_through_materials[index] = pass_through;
+    }
+
+    /// Returns the closest camera-blocking hit, skipping loaded pass-through materials.
+    #[must_use]
+    pub fn segment_camera_hit(&self, start: WorldVector, end: WorldVector) -> Option<SurfaceHit> {
+        let ray = SegmentRay::new(start, end)?;
+        let mut traversed = 0.0_f64;
+
+        while traversed < ray.length {
+            let origin = start.offset_by(ray.direction.scale(traversed));
+            let hit = self.segment_hit(origin, end)?;
+            let distance = traversed + hit.distance;
+
+            if !self.camera_material_pass_through(hit.material) {
+                return Some(SurfaceHit { distance, ..hit });
+            }
+
+            traversed = distance + CAMERA_PASS_THROUGH_STEP_METRES;
+        }
+
+        None
+    }
+
+    /// Reports whether one hit material index is marked camera pass-through.
+    fn camera_material_pass_through(&self, material: i16) -> bool {
+        usize::try_from(material)
+            .ok()
+            .and_then(|index| self.camera_pass_through_materials.get(index))
+            .copied()
+            .unwrap_or(false)
     }
 
     /// Reports whether neither static triangles nor terrain geometry are loaded.
@@ -294,15 +365,8 @@ fn nearest_wall_hit(
     heights: &[f64],
     first_sample: usize,
 ) -> Option<SurfaceHit> {
-    let delta = end.minus(start);
-    let length = delta.length();
-
-    if length <= f64::EPSILON {
-        return None;
-    }
-
-    let direction = delta.scale(1.0 / length);
-    let extended = start.offset_by(direction.scale(length + SKIN_DISTANCE));
+    let ray = SegmentRay::new(start, end)?;
+    let extended = start.offset_by(ray.direction.scale(ray.length + SKIN_DISTANCE));
     let mut best: Option<SurfaceHit> = None;
 
     for height in &heights[first_sample..] {

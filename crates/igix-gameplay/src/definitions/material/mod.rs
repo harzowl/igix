@@ -239,6 +239,16 @@ const GUNSHOT_DEGREES_TO_RADIANS: f32 = 0.017_453_292;
 const GUNSHOT_RIGHT_ANGLE_RADIANS: f32 = std::f32::consts::FRAC_PI_2;
 
 impl MaterialDefinition {
+    /// Reports whether the recovered camera sweep skips this material.
+    ///
+    /// `UpdateHumanCameraAimSweep` and `TestHumanCameraSweepClear` read the
+    /// `DefineQMaterial` first real at record `+0x00` and treat values above
+    /// zero as pass-through surfaces while marching the camera occlusion ray.
+    #[must_use]
+    pub fn camera_pass_through(&self) -> bool {
+        self.q_material.primary.real > 0.0
+    }
+
     /// Returns the authored penetration threshold for this surface.
     ///
     /// Recovered `ProcessGunShotEntry` reads `response_primary` at material

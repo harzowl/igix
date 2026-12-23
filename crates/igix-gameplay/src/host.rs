@@ -245,6 +245,13 @@ impl GameplaySession {
         self.session_camera.last_camera = self.session_player.player.camera_pose(world);
     }
 
+    /// Applies loaded QMaterial camera-sweep pass-through flags to collision.
+    pub fn configure_camera_collision(&self, world: &mut CollisionWorld) {
+        for material in &self.session_definitions.definitions.materials {
+            world.set_camera_pass_through_material(material.index, material.camera_pass_through());
+        }
+    }
+
     /// Returns loaded gameplay definitions.
     #[must_use]
     pub fn definitions(&self) -> &GameplayDefinitions {

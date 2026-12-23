@@ -244,7 +244,7 @@ impl InteractionTarget {
 
 impl WorldVector {
     /// Clamps orbit distance and pulls the camera back before occluding geometry.
-    pub(super) fn orbit_distance(
+    pub(crate) fn orbit_distance(
         self,
         direction: WorldVector,
         world: &CollisionWorld,
@@ -253,7 +253,7 @@ impl WorldVector {
         let desired = requested.clamp(ORBIT_MIN_DISTANCE, ORBIT_MAX_DISTANCE);
         let target = self.minus(direction.scale(desired));
 
-        if let Some(hit) = world.segment_hit(self, target) {
+        if let Some(hit) = world.segment_camera_hit(self, target) {
             return (hit.distance - OCCLUSION_STANDOFF).clamp(ORBIT_MIN_DISTANCE, desired);
         }
 
