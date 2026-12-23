@@ -5,12 +5,40 @@ use std::sync::Arc;
 
 use igix_assets::ResourceStore;
 use igix_core::EnginePosition;
-use igix_mission::{CharacterRig, MagicObjectDefinition, MissionData};
+use igix_mission::{CharacterRig, MagicObjectDefinition, MagicObjectParameters, MissionData};
 
 use super::skin::{AnimationSet, ModelSkin, load_animation_set};
 use super::{ModelMesh, ModelPlacement, MtpCatalog, mesh, placement};
 use crate::error::{WorldError, WorldErrorKind};
 use crate::texture::SceneTexture;
+
+/// Stable render-placement identity for one imported model attachment.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct AttachmentPlacementKey {
+    /// Raw task index owning the root placement.
+    pub(crate) raw_task_index: usize,
+
+    /// Model instance index within the owning raw task.
+    pub(crate) model_instance_index: usize,
+
+    /// Authored attachment record path from the root model.
+    pub(crate) attachment_path: Vec<usize>,
+}
+
+impl AttachmentPlacementKey {
+    /// Builds one key from placement identity fields.
+    pub(crate) fn new(
+        raw_task_index: usize,
+        model_instance_index: usize,
+        attachment_path: Vec<usize>,
+    ) -> Self {
+        Self {
+            raw_task_index,
+            model_instance_index,
+            attachment_path,
+        }
+    }
+}
 
 /// Loaded model meshes, placements and texture table for one mission.
 pub(crate) struct ModelLoad {
@@ -40,6 +68,9 @@ pub(crate) struct ModelLoad {
 
     /// Primary weapon standing clip id keyed by raw soldier task index.
     pub character_stand_clips: HashMap<usize, i32>,
+
+    /// Typed magic-object behavior keyed by imported attachment placement.
+    pub attachment_behaviors: HashMap<AttachmentPlacementKey, MagicObjectParameters>,
 }
 
 /// Collector state passed through model resolution.
@@ -80,6 +111,7 @@ impl ModelTables {
                 train_plans: Vec::new(),
                 presentation_objects: Vec::new(),
                 character_stand_clips: HashMap::new(),
+                attachment_behaviors: HashMap::new(),
             },
             model_indices: HashMap::new(),
             texture_indices: HashMap::new(),

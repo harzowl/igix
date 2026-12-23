@@ -3,10 +3,12 @@
 use std::collections::HashMap;
 
 use igix_assets::ResourceStore;
-use igix_mission::MagicObjectDefinition;
+use igix_mission::{MagicObjectDefinition, MagicObjectParameters};
 
 use crate::error::WorldError;
-use crate::model::{ModelAttachment, ModelMesh, ModelPlacement, PlacementKind};
+use crate::model::{
+    AttachmentPlacementKey, ModelAttachment, ModelMesh, ModelPlacement, PlacementKind,
+};
 
 use super::{ModelTables, MtpCatalog};
 use crate::static_objects::usable_model;
@@ -34,8 +36,8 @@ impl<'a> AttachmentRegistry<'a> {
         Self { definitions: index }
     }
 
-    /// Returns the child model stem for one visible attachment part.
-    fn model_for(&self, attachment_name: &str) -> Option<String> {
+    /// Resolves one attachment part to its child model stem and typed behavior.
+    fn resolve<'b>(&'b self, attachment_name: &str) -> Option<ResolvedAttachment<'b>> {
         let trimmed = attachment_name.trim();
 
         if trimmed.is_empty() {
@@ -43,16 +45,33 @@ impl<'a> AttachmentRegistry<'a> {
         }
 
         if let Some(definition) = self.definitions.get(&trimmed.to_ascii_uppercase()) {
-            if !definition.has_visible_geometry() {
+            if !definition.has_visible_geometry() || !usable_model(&definition.model_name) {
                 return None;
             }
 
-            return usable_model(&definition.model_name)
-                .then(|| definition.model_name.trim().to_owned());
+            let behavior = (!matches!(definition.behavior, MagicObjectParameters::None))
+                .then_some(&definition.behavior);
+
+            return Some(ResolvedAttachment {
+                model_name: definition.model_name.trim().to_owned(),
+                behavior,
+            });
         }
 
-        usable_model(trimmed).then(|| trimmed.to_owned())
+        usable_model(trimmed).then(|| ResolvedAttachment {
+            model_name: trimmed.to_owned(),
+            behavior: None,
+        })
     }
+}
+
+/// Resolved model stem and optional magic-object behavior for one attachment.
+struct ResolvedAttachment<'a> {
+    /// Child model stem to resolve and instantiate.
+    model_name: String,
+
+    /// Typed behavior authored for the matched magic-object part.
+    behavior: Option<&'a MagicObjectParameters>,
 }
 
 /// Expands all visible static attachments recursively from existing placements.
@@ -144,9 +163,10 @@ fn expand_child_attachment(
     model_path: &mut Vec<String>,
     attachment_path: &mut Vec<usize>,
 ) -> Result<(), WorldError> {
-    let Some(model_name) = context.registry.model_for(&attachment.name) else {
+    let Some(resolved) = context.registry.resolve(&attachment.name) else {
         return Ok(());
     };
+    let model_name = resolved.model_name;
     let key = model_name.to_ascii_uppercase();
 
     if model_path.contains(&key) {
@@ -167,6 +187,7 @@ fn expand_child_attachment(
         &model_name,
         mesh_index,
         attachment_path,
+        resolved.behavior,
     );
     model_path.push(key);
     expand_children(tables, context, child_index, model_path, attachment_path)?;
@@ -184,6 +205,7 @@ fn append_child_placement(
     model_name: &str,
     mesh_index: usize,
     attachment_path: &[usize],
+    behavior: Option<&MagicObjectParameters>,
 ) -> usize {
     let mesh = tables.load.models[mesh_index].clone();
     let child = build_attachment_placement(
@@ -195,6 +217,18 @@ fn append_child_placement(
         attachment_path,
     );
     let child_index = tables.load.placements.len();
+    let key = AttachmentPlacementKey::new(
+        child.raw_task_index,
+        child.model_instance_index,
+        child.attachment_path.clone(),
+    );
+
+    if let Some(behavior) = behavior {
+        tables
+            .load
+            .attachment_behaviors
+            .insert(key, behavior.clone());
+    }
 
     tables.load.placements.push(child);
 
