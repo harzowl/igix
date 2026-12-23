@@ -916,14 +916,14 @@ fn retail_gear_attachments_follow_loaded_angles_modes_and_gear_toggle() {
     assert_gear_spec(&initial, right, -90.0, 0);
     assert_eq!(gear_state(&initial, retract).current_radians, 0.0);
 
-    step_plane_part_controls(&mut runtime, false, 12, 0.5);
+    step_plane_part_controls(&mut runtime, false, false, 12, 0.5);
 
     let deployed = runtime.gear_states();
 
     assert!(gear_state(&deployed, retract).steering_radians.abs() > 0.2);
     assert_eq!(gear_state(&deployed, left).steering_radians, 0.0);
 
-    step_plane_part_controls(&mut runtime, true, 30, 0.5);
+    step_plane_part_controls(&mut runtime, false, true, 30, 0.5);
 
     let extended = runtime.gear_states();
     let retract = gear_state(&extended, retract);
@@ -974,27 +974,112 @@ fn gear_state(
 
 fn step_plane_part_controls(
     runtime: &mut VehicleRuntime,
+    toggle_canopy: bool,
     toggle_gear: bool,
     ticks: usize,
     third: f32,
 ) {
-    for tick in 1..=ticks {
+    for dispatch_count in 1..=ticks {
         let mut parameters = vec![-1.0; 32];
 
-        parameters[0] = 0.0;
-        parameters[1] = 0.0;
-        parameters[2] = third;
-        parameters[3] = 1.0;
-        parameters[6] = if toggle_gear && tick == 1 { 1.0 } else { -1.0 };
+        parameters[..4].copy_from_slice(&[0.0, 0.0, third, 1.0]);
+        parameters[5] = if toggle_canopy && dispatch_count == 1 {
+            1.0
+        } else {
+            -1.0
+        };
+        parameters[6] = if toggle_gear && dispatch_count == 1 {
+            1.0
+        } else {
+            -1.0
+        };
 
         let control = VehicleControlInput {
             raw_task_index: 1442,
             running: true,
-            dispatch_count: tick as u64,
+            dispatch_count: dispatch_count as u64,
             parameters,
             dispatches: Vec::new(),
         };
 
         runtime.step_tick(&[control], &CollisionWorld::default());
     }
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn retail_cockpit_and_hatch_attachments_follow_loaded_angles_and_latches() {
+    let (scene, _session, mut runtime) = runtime_level("location0/level3");
+    let cockpit_index = plane_attachment_placement(&scene, "702_03_1");
+    let hatch_index = plane_attachment_placement(&scene, "702_11_1");
+
+    let initial_cockpit = cockpit_state(&runtime.cockpit_states(), cockpit_index);
+    let initial_hatch = hatch_state(&runtime.hatch_states(), hatch_index);
+
+    assert_eq!(initial_cockpit.angle_degrees, 60.0);
+    assert!(!initial_cockpit.canopy_open);
+    assert_eq!(initial_cockpit.current_radians, 0.0);
+    assert_eq!(initial_hatch.angle_degrees, 90.0);
+    assert_eq!(initial_hatch.current_radians, 0.0);
+
+    step_plane_part_controls(&mut runtime, true, false, 20, 0.0);
+
+    let cockpit = cockpit_state(&runtime.cockpit_states(), cockpit_index);
+    let hatch = hatch_state(&runtime.hatch_states(), hatch_index);
+
+    assert!(cockpit.canopy_open);
+    assert!(cockpit.current_radians > 0.2);
+    assert_eq!(hatch.current_radians, 0.0);
+
+    assert_retail_surface_rotated(&scene, &runtime, cockpit_index);
+
+    step_plane_part_controls(&mut runtime, true, true, 900, 0.0);
+
+    let cockpit = cockpit_state(&runtime.cockpit_states(), cockpit_index);
+    let hatch = hatch_state(&runtime.hatch_states(), hatch_index);
+
+    assert!(!cockpit.canopy_open);
+    assert!(cockpit.current_radians < 1.0e-3);
+    assert!((hatch.current_radians - 90.0_f32.to_radians()).abs() < 1.0e-4);
+    assert_eq!(hatch.hatch_phase, 0);
+
+    assert_retail_surface_rotated(&scene, &runtime, hatch_index);
+}
+
+fn assert_retail_surface_rotated(
+    scene: &WorldScene,
+    runtime: &VehicleRuntime,
+    placement_index: usize,
+) {
+    let updates = runtime.sample_updates();
+    let closed = scene.geometry.placements[placement_index]
+        .transform
+        .rotation;
+
+    assert_ne!(
+        update_for(&updates, placement_index).transform.rotation,
+        closed
+    );
+}
+
+fn cockpit_state(
+    states: &[igix_world::VehicleCockpitState],
+    placement_index: usize,
+) -> igix_world::VehicleCockpitState {
+    states
+        .iter()
+        .find(|state| state.placement_index == placement_index)
+        .expect("cockpit state")
+        .clone()
+}
+
+fn hatch_state(
+    states: &[igix_world::VehicleHatchState],
+    placement_index: usize,
+) -> igix_world::VehicleHatchState {
+    states
+        .iter()
+        .find(|state| state.placement_index == placement_index)
+        .expect("hatch state")
+        .clone()
 }
