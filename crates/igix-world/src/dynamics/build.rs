@@ -560,7 +560,7 @@ fn append_character(
                 mesh_index: placement.mesh_index,
                 skeleton_index,
                 clip_id,
-                phase: (record.header.raw_task_index as f32 * 0.173) % 12.0,
+                phase: 0.0,
                 patrol,
                 look_aim,
                 runtime_parent,

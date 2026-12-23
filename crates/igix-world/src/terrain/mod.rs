@@ -36,8 +36,12 @@ pub use records::{
 
 /// Recovered default scene grid size controlling terrain LOD thresholds.
 ///
-/// The retail default profile graphics performance flags (`0`) select the
-/// `0xa3` quality level used by the terrain grid and morph formulas.
+/// `GetTerrainGridResolution` reads `PlayerProfile::optionFlags` written by
+/// `GOGfxPerformance`: `0x10` selects level `0x60` (96), otherwise `0x20`
+/// selects `0x81` (129), otherwise the default level `0xa3` (163). Detail
+/// projection scaling divides that level and the result clamps to at least
+/// `70`. Profile graphics options are excluded from this audit, so IGIX uses
+/// the default-flags level `0xa3` = 163.
 pub const TERRAIN_LOD_GRID_SIZE: i32 = 163;
 
 impl TerrainScene {
