@@ -23,8 +23,194 @@ pub struct MagicObjectDefinition {
     /// Script task-type identifier describing attachment behavior.
     pub task_type: String,
 
-    /// Trailing script parameters retained losslessly after the three fixed fields.
+    /// Lossless trailing script parameters retained for diagnostics.
     pub parameters: Vec<Value>,
+
+    /// Typed authored behavior and parameter fields decoded by task type.
+    pub behavior: MagicObjectParameters,
+}
+
+/// Typed authored parameters for one `DefineMagicObj` task family.
+#[derive(Debug, Clone, PartialEq)]
+pub enum MagicObjectParameters {
+    /// Task type has no authored parameters beyond its model stem.
+    None,
+
+    /// `TASKTYPE_AISTATIONARYGUN` turret holder configuration.
+    AiStationaryGun {
+        /// Child gun model stem.
+        child_model: String,
+
+        /// Yaw sweep limit in degrees.
+        yaw_limit_degrees: f32,
+
+        /// Upper aim limit in degrees.
+        max_up_degrees: f32,
+
+        /// Lower aim limit in degrees.
+        max_down_degrees: f32,
+
+        /// Authored range scalar.
+        range: i32,
+
+        /// Authored rotation speed scalar.
+        rotation_speed: f32,
+
+        /// Authored elevation speed scalar.
+        elevation_speed: f32,
+
+        /// Authored turret sound definition name.
+        sound_name: String,
+
+        /// Authored return speed scalar.
+        return_speed: f32,
+
+        /// Authored return scale scalar.
+        return_scale: f32,
+    },
+
+    /// `TASKTYPE_CARDOOR` vehicle door opening configuration.
+    CarDoor {
+        /// Rotation axis selector authored in the script.
+        axis: i32,
+
+        /// Authored angular speed scalar.
+        speed: f32,
+
+        /// Authored door opening angle in degrees.
+        open_angle_degrees: f32,
+    },
+
+    /// `TASKTYPE_HELIDOOR` helicopter door travel configuration.
+    HeliDoor {
+        /// Door mode/axis selector authored in the script.
+        mode: i32,
+
+        /// Authored travel speed scalar.
+        speed: f32,
+
+        /// Authored travel distance in metres.
+        distance_metres: f32,
+    },
+
+    /// `TASKTYPE_HELIWHEEL` helicopter wheel travel configuration.
+    HeliWheel {
+        /// Authored first travel scalar.
+        travel: f32,
+
+        /// Authored second travel scalar.
+        return_travel: f32,
+    },
+
+    /// `TASKTYPE_COCKPITSHIELD` shield opening angle.
+    CockpitShield {
+        /// Authored opening angle in degrees.
+        angle_degrees: f32,
+    },
+
+    /// `TASKTYPE_GEAR` landing gear response configuration.
+    Gear {
+        /// Authored deployment angle in degrees.
+        angle_degrees: f32,
+
+        /// Authored response mode or axis selector.
+        mode: i32,
+
+        /// First authored response scalar.
+        smoothing: f32,
+
+        /// Second authored response scalar.
+        threshold_a: f32,
+
+        /// Third authored response scalar.
+        threshold_b: f32,
+    },
+
+    /// `TASKTYPE_HATCH` hatch opening angle.
+    Hatch {
+        /// Authored opening angle in degrees.
+        angle_degrees: f32,
+    },
+
+    /// `TASKTYPE_HITZONE` collision zone scalar pair.
+    HitZone {
+        /// First authored scalar value.
+        first: f32,
+
+        /// Second authored scalar value.
+        second: f32,
+    },
+
+    /// `TASKTYPE_ROCKETPOD` randomized launch cooldown range.
+    RocketPod {
+        /// Authored cooldown range scalar converted to 30 Hz ticks.
+        cooldown_seconds: i32,
+    },
+
+    /// `TASKTYPE_RADARDISH` sweep and sound configuration.
+    RadarDish {
+        /// Authored looped sweep sound definition name.
+        sound_name: String,
+
+        /// Authored sweep angle range scalar.
+        sweep_limit: f32,
+
+        /// Authored sweep speed in degrees per second.
+        sweep_speed: f32,
+    },
+
+    /// `TASKTYPE_RUDDER` control channel and deflection limit.
+    Rudder {
+        /// Authored control channel symbol.
+        channel: String,
+
+        /// Authored deflection limit in degrees.
+        angle_degrees: f32,
+    },
+
+    /// `TASKTYPE_EXPLODEMAGICOBJ` destruction presentation and blast fields.
+    ExplodeMagicObj {
+        /// Destroyed presentation model stem.
+        destroyed_model: String,
+
+        /// Authored destruction sound name.
+        sound_name: String,
+
+        /// Authored real field stored at record offset `+0x10`.
+        field10: f32,
+
+        /// Authored integer field stored at record offset `+0x28`.
+        field28: i32,
+
+        /// Authored integer field stored at record offset `+0x24`.
+        field24: i32,
+
+        /// Authored real field stored at record offset `+0x20`.
+        field20: f32,
+
+        /// Authored real field stored at record offset `+0x18`.
+        field18: f32,
+
+        /// Authored real field stored at record offset `+0x1c`.
+        field1c: f32,
+
+        /// Authored real field stored at record offset `+0x14`.
+        field14: f32,
+    },
+}
+
+impl MagicObjectDefinition {
+    /// Reports whether this definition contributes visible static geometry.
+    ///
+    /// Death zones, collision hit zones and security-camera view cones are
+    /// gameplay volumes represented by authored sections, not rendered parts.
+    #[must_use]
+    pub fn has_visible_geometry(&self) -> bool {
+        !matches!(
+            self.task_type.as_str(),
+            "TASKTYPE_DEATHZONE" | "TASKTYPE_HITZONE" | "TASKTYPE_SCAMERALENSVIEWCONE"
+        )
+    }
 }
 
 impl MagicObjectDefinition {
@@ -146,13 +332,316 @@ fn parse_magic_object(call: &RecordedCall) -> Result<MagicObjectDefinition, Miss
         "DefineMagicObj.modelName",
     )?;
     let task_type = task_type_name(&call.arguments[2], call)?;
+    let parameters = call.arguments[3..].to_vec();
+    let behavior = decode_magic_parameters(&task_type, &parameters, call)?;
 
     Ok(MagicObjectDefinition {
         part_name,
         model_name,
         task_type,
-        parameters: call.arguments[3..].to_vec(),
+        parameters,
+        behavior,
     })
+}
+
+/// Decodes one task type's authored trailing parameters with exact shape checks.
+fn decode_magic_parameters(
+    task_type: &str,
+    parameters: &[Value],
+    call: &RecordedCall,
+) -> Result<MagicObjectParameters, MissionError> {
+    match task_type {
+        "TASKTYPE_MAGICOBJ"
+        | "TASKTYPE_GLASS"
+        | "TASKTYPE_CABARREL"
+        | "TASKTYPE_CACLIP"
+        | "TASKTYPE_GUNMOVINGPART"
+        | "TASKTYPE_GUNCLIP"
+        | "TASKTYPE_GUNX2"
+        | "TASKTYPE_GUNFLAME"
+        | "TASKTYPE_DRAWER"
+        | "TASKTYPE_LADDER"
+        | "TASKTYPE_ROTOR"
+        | "TASKTYPE_WHEEL"
+        | "TASKTYPE_DEATHZONE"
+        | "TASKTYPE_AFTERBURNER"
+        | "TASKTYPE_ALARMLIGHTREFLECTOR"
+        | "TASKTYPE_SCAMERALENSVIEWCONE" => decode_parameterless(task_type, parameters, call),
+        "TASKTYPE_AISTATIONARYGUN" => decode_ai_stationary_gun(parameters, call),
+        "TASKTYPE_CARDOOR" => decode_car_door(parameters, call),
+        "TASKTYPE_HELIDOOR" => decode_heli_door(parameters, call),
+        "TASKTYPE_HELIWHEEL" => decode_heli_wheel(parameters, call),
+        "TASKTYPE_COCKPITSHIELD" => decode_single_angle(task_type, parameters, call, true),
+        "TASKTYPE_GEAR" => decode_gear(parameters, call),
+        "TASKTYPE_HATCH" => decode_single_angle(task_type, parameters, call, false),
+        "TASKTYPE_HITZONE" => decode_hit_zone(parameters, call),
+        "TASKTYPE_ROCKETPOD" => decode_rocket_pod(parameters, call),
+        "TASKTYPE_RADARDISH" => decode_radar_dish(parameters, call),
+        "TASKTYPE_RUDDER" => decode_rudder(parameters, call),
+        "TASKTYPE_EXPLODEMAGICOBJ" => decode_explode_magic_obj(parameters, call),
+        other => Err(MissionError::at(
+            MissionErrorKind::InvalidValue,
+            &call.script,
+            call.pc,
+            format!("DefineMagicObj.taskType: unsupported magic-object task type '{other}'"),
+        )),
+    }
+}
+
+/// Decodes one parameterless magic-object task type.
+fn decode_parameterless(
+    task_type: &str,
+    parameters: &[Value],
+    call: &RecordedCall,
+) -> Result<MagicObjectParameters, MissionError> {
+    require_count(parameters, 0, task_type, call)?;
+
+    Ok(MagicObjectParameters::None)
+}
+
+/// Decodes `TASKTYPE_AISTATIONARYGUN` parameters.
+fn decode_ai_stationary_gun(
+    parameters: &[Value],
+    call: &RecordedCall,
+) -> Result<MagicObjectParameters, MissionError> {
+    require_count(parameters, 10, "TASKTYPE_AISTATIONARYGUN", call)?;
+
+    Ok(MagicObjectParameters::AiStationaryGun {
+        child_model: param_text(&parameters[0], call, "child model")?,
+        yaw_limit_degrees: param_number(&parameters[1], call, "yaw limit")?,
+        max_up_degrees: param_number(&parameters[2], call, "max up angle")?,
+        max_down_degrees: param_number(&parameters[3], call, "max down angle")?,
+        range: param_int(&parameters[4], call, "range")?,
+        rotation_speed: param_number(&parameters[5], call, "rotation speed")?,
+        elevation_speed: param_number(&parameters[6], call, "elevation speed")?,
+        sound_name: param_text(&parameters[7], call, "sound name")?,
+        return_speed: param_number(&parameters[8], call, "return speed")?,
+        return_scale: param_number(&parameters[9], call, "return scale")?,
+    })
+}
+
+/// Decodes `TASKTYPE_CARDOOR` parameters.
+fn decode_car_door(
+    parameters: &[Value],
+    call: &RecordedCall,
+) -> Result<MagicObjectParameters, MissionError> {
+    require_count(parameters, 3, "TASKTYPE_CARDOOR", call)?;
+
+    Ok(MagicObjectParameters::CarDoor {
+        axis: param_int(&parameters[0], call, "axis")?,
+        speed: param_number(&parameters[1], call, "speed")?,
+        open_angle_degrees: param_number(&parameters[2], call, "open angle")?,
+    })
+}
+
+/// Decodes `TASKTYPE_HELIDOOR` parameters.
+fn decode_heli_door(
+    parameters: &[Value],
+    call: &RecordedCall,
+) -> Result<MagicObjectParameters, MissionError> {
+    require_count(parameters, 3, "TASKTYPE_HELIDOOR", call)?;
+
+    Ok(MagicObjectParameters::HeliDoor {
+        mode: param_int(&parameters[0], call, "mode")?,
+        speed: param_number(&parameters[1], call, "speed")?,
+        distance_metres: param_number(&parameters[2], call, "distance")?,
+    })
+}
+
+/// Decodes `TASKTYPE_HELIWHEEL` parameters.
+fn decode_heli_wheel(
+    parameters: &[Value],
+    call: &RecordedCall,
+) -> Result<MagicObjectParameters, MissionError> {
+    require_count(parameters, 2, "TASKTYPE_HELIWHEEL", call)?;
+
+    Ok(MagicObjectParameters::HeliWheel {
+        travel: param_number(&parameters[0], call, "travel")?,
+        return_travel: param_number(&parameters[1], call, "return")?,
+    })
+}
+
+/// Decodes one single-angle cockpit shield or hatch task.
+fn decode_single_angle(
+    task_type: &str,
+    parameters: &[Value],
+    call: &RecordedCall,
+    shield: bool,
+) -> Result<MagicObjectParameters, MissionError> {
+    require_count(parameters, 1, task_type, call)?;
+
+    let angle = param_number(&parameters[0], call, "angle")?;
+
+    if shield {
+        return Ok(MagicObjectParameters::CockpitShield {
+            angle_degrees: angle,
+        });
+    }
+
+    Ok(MagicObjectParameters::Hatch {
+        angle_degrees: angle,
+    })
+}
+
+/// Decodes `TASKTYPE_GEAR` parameters.
+fn decode_gear(
+    parameters: &[Value],
+    call: &RecordedCall,
+) -> Result<MagicObjectParameters, MissionError> {
+    require_count(parameters, 5, "TASKTYPE_GEAR", call)?;
+
+    Ok(MagicObjectParameters::Gear {
+        angle_degrees: param_number(&parameters[0], call, "angle")?,
+        mode: param_int(&parameters[1], call, "mode")?,
+        smoothing: param_number(&parameters[2], call, "smoothing")?,
+        threshold_a: param_number(&parameters[3], call, "threshold a")?,
+        threshold_b: param_number(&parameters[4], call, "threshold b")?,
+    })
+}
+
+/// Decodes `TASKTYPE_HITZONE` parameters.
+fn decode_hit_zone(
+    parameters: &[Value],
+    call: &RecordedCall,
+) -> Result<MagicObjectParameters, MissionError> {
+    require_count(parameters, 2, "TASKTYPE_HITZONE", call)?;
+
+    Ok(MagicObjectParameters::HitZone {
+        first: param_number(&parameters[0], call, "first")?,
+        second: param_number(&parameters[1], call, "second")?,
+    })
+}
+
+/// Decodes `TASKTYPE_ROCKETPOD` parameters.
+fn decode_rocket_pod(
+    parameters: &[Value],
+    call: &RecordedCall,
+) -> Result<MagicObjectParameters, MissionError> {
+    require_count(parameters, 1, "TASKTYPE_ROCKETPOD", call)?;
+
+    Ok(MagicObjectParameters::RocketPod {
+        cooldown_seconds: param_int(&parameters[0], call, "cooldown")?,
+    })
+}
+
+/// Decodes `TASKTYPE_RADARDISH` parameters.
+fn decode_radar_dish(
+    parameters: &[Value],
+    call: &RecordedCall,
+) -> Result<MagicObjectParameters, MissionError> {
+    require_count(parameters, 3, "TASKTYPE_RADARDISH", call)?;
+
+    Ok(MagicObjectParameters::RadarDish {
+        sound_name: param_text(&parameters[0], call, "sound name")?,
+        sweep_limit: param_number(&parameters[1], call, "sweep limit")?,
+        sweep_speed: param_number(&parameters[2], call, "sweep speed")?,
+    })
+}
+
+/// Decodes `TASKTYPE_RUDDER` parameters.
+fn decode_rudder(
+    parameters: &[Value],
+    call: &RecordedCall,
+) -> Result<MagicObjectParameters, MissionError> {
+    require_count(parameters, 2, "TASKTYPE_RUDDER", call)?;
+
+    Ok(MagicObjectParameters::Rudder {
+        channel: param_symbol_or_text(&parameters[0], call, "channel")?,
+        angle_degrees: param_number(&parameters[1], call, "angle")?,
+    })
+}
+
+/// Decodes `TASKTYPE_EXPLODEMAGICOBJ` parameters.
+fn decode_explode_magic_obj(
+    parameters: &[Value],
+    call: &RecordedCall,
+) -> Result<MagicObjectParameters, MissionError> {
+    require_count(parameters, 9, "TASKTYPE_EXPLODEMAGICOBJ", call)?;
+
+    Ok(MagicObjectParameters::ExplodeMagicObj {
+        destroyed_model: param_text(&parameters[0], call, "destroyed model")?,
+        sound_name: param_text(&parameters[1], call, "sound name")?,
+        field10: param_number(&parameters[2], call, "field10")?,
+        field28: param_int(&parameters[3], call, "field28")?,
+        field24: param_int(&parameters[4], call, "field24")?,
+        field20: param_number(&parameters[5], call, "field20")?,
+        field18: param_number(&parameters[6], call, "field18")?,
+        field1c: param_number(&parameters[7], call, "field1c")?,
+        field14: param_number(&parameters[8], call, "field14")?,
+    })
+}
+
+/// Requires an exact trailing parameter count for one magic-object task type.
+fn require_count(
+    parameters: &[Value],
+    expected: usize,
+    task_type: &str,
+    call: &RecordedCall,
+) -> Result<(), MissionError> {
+    if parameters.len() == expected {
+        return Ok(());
+    }
+
+    Err(MissionError::at(
+        MissionErrorKind::MalformedCallback,
+        &call.script,
+        call.pc,
+        format!(
+            "DefineMagicObj {task_type} expects {expected} parameters, found {}",
+            parameters.len()
+        ),
+    ))
+}
+
+/// Reads one required parameter string.
+fn param_text(value: &Value, call: &RecordedCall, label: &str) -> Result<String, MissionError> {
+    match value {
+        Value::String { text } => Ok(text.clone()),
+        other => Err(param_error(call, label, "string", other)),
+    }
+}
+
+/// Reads one required parameter symbol or string.
+fn param_symbol_or_text(
+    value: &Value,
+    call: &RecordedCall,
+    label: &str,
+) -> Result<String, MissionError> {
+    match value {
+        Value::String { text } => Ok(text.clone()),
+        Value::Identifier { name } => Ok(name.clone()),
+        other => Err(param_error(call, label, "identifier or string", other)),
+    }
+}
+
+/// Reads one integer parameter.
+fn param_int(value: &Value, call: &RecordedCall, label: &str) -> Result<i32, MissionError> {
+    match value {
+        Value::Int { value } => Ok(*value),
+        other => Err(param_error(call, label, "integer", other)),
+    }
+}
+
+/// Reads one numeric parameter accepting integer or floating literals.
+fn param_number(value: &Value, call: &RecordedCall, label: &str) -> Result<f32, MissionError> {
+    match value {
+        Value::Float { value } if value.is_finite() => Ok(*value as f32),
+        Value::Int { value } => Ok(*value as f32),
+        other => Err(param_error(call, label, "number", other)),
+    }
+}
+
+/// Builds one malformed magic-object parameter diagnostic.
+fn param_error(call: &RecordedCall, label: &str, expected: &str, found: &Value) -> MissionError {
+    MissionError::at(
+        MissionErrorKind::InvalidValue,
+        &call.script,
+        call.pc,
+        format!(
+            "DefineMagicObj {label}: expected {expected}, found {}",
+            found.kind_name()
+        ),
+    )
 }
 
 /// Reads the task-type identifier or string from the third callback argument.
@@ -176,8 +665,31 @@ fn task_type_name(value: &Value, call: &RecordedCall) -> Result<String, MissionE
 mod tests {
     use super::*;
 
+    /// Builds one string script value.
+    fn text(value: &str) -> Value {
+        Value::String {
+            text: value.to_owned(),
+        }
+    }
+
+    /// Builds one identifier script value.
+    fn symbol(name: &str) -> Value {
+        Value::Identifier {
+            name: name.to_owned(),
+        }
+    }
+
     /// Builds one synthetic DefineMagicObj callback record.
-    fn magic_call(arguments: Vec<Value>) -> RecordedCall {
+    fn magic_call(
+        part: &str,
+        model: &str,
+        task_type: &str,
+        parameters: Vec<Value>,
+    ) -> RecordedCall {
+        let mut arguments = vec![text(part), text(model), symbol(task_type)];
+
+        arguments.extend(parameters);
+
         RecordedCall {
             script: MAGIC_OBJECT_SCRIPT.to_owned(),
             pc: 4,
@@ -186,31 +698,45 @@ mod tests {
         }
     }
 
+    /// Parses one synthetic magic-object definition.
+    fn parse(
+        task_type: &str,
+        parameters: Vec<Value>,
+    ) -> Result<MagicObjectDefinition, MissionError> {
+        parse_magic_object(&magic_call("part", "model", task_type, parameters))
+    }
+
+    /// Asserts one malformed definition error kind.
+    fn assert_error_kind(
+        result: Result<MagicObjectDefinition, MissionError>,
+        expected: MissionErrorKind,
+    ) {
+        assert_eq!(result.expect_err("invalid definition").kind(), expected);
+    }
+
     #[test]
     fn magic_object_calls_preserve_parameters_and_reject_bad_fields() {
-        let valid = magic_call(vec![
-            Value::String {
-                text: "400_17_1".to_owned(),
-            },
-            Value::String {
-                text: "400_17_1".to_owned(),
-            },
-            Value::Identifier {
-                name: "TASKTYPE_LADDER".to_owned(),
-            },
-            Value::int(3),
-        ]);
-        let extracted = [parse_magic_object(&valid).expect("valid definition")];
+        let valid = magic_call(
+            "400_17_1",
+            "400_17_1",
+            "TASKTYPE_HATCH",
+            vec![Value::int(90)],
+        );
+        let extracted = parse_magic_object(&valid).expect("valid definition");
 
-        assert_eq!(extracted.len(), 1);
-        assert_eq!(extracted[0].part_name, "400_17_1");
-        assert_eq!(extracted[0].model_name, "400_17_1");
-        assert_eq!(extracted[0].task_type, "TASKTYPE_LADDER");
-        assert_eq!(extracted[0].parameters, vec![Value::int(3)]);
+        assert_eq!(extracted.part_name, "400_17_1");
+        assert_eq!(extracted.model_name, "400_17_1");
+        assert_eq!(extracted.task_type, "TASKTYPE_HATCH");
+        assert_eq!(extracted.parameters, vec![Value::int(90)]);
+        assert_eq!(
+            extracted.behavior,
+            MagicObjectParameters::Hatch {
+                angle_degrees: 90.0
+            }
+        );
+        assert!(extracted.has_visible_geometry());
 
-        let short = magic_call(vec![Value::String {
-            text: "only".to_owned(),
-        }]);
+        let short = magic_call("only", "model", "TASKTYPE_HATCH", Vec::new());
         assert_eq!(
             parse_magic_object(&short)
                 .expect_err("short callback")
@@ -218,20 +744,79 @@ mod tests {
             MissionErrorKind::MalformedCallback
         );
 
-        let bad_type = magic_call(vec![
-            Value::String {
-                text: "part".to_owned(),
-            },
-            Value::String {
-                text: "model".to_owned(),
-            },
-            Value::Float { value: 1.0 },
-        ]);
+        let mut bad_type = magic_call("part", "model", "TASKTYPE_HATCH", Vec::new());
+        bad_type.arguments[2] = Value::Float { value: 1.0 };
         assert_eq!(
             parse_magic_object(&bad_type)
                 .expect_err("bad task type")
                 .kind(),
             MissionErrorKind::InvalidValue
         );
+    }
+
+    #[test]
+    fn magic_object_behavior_rejects_bad_parameter_shapes() {
+        assert_error_kind(
+            parse("TASKTYPE_ROCKETPOD", Vec::new()),
+            MissionErrorKind::MalformedCallback,
+        );
+        assert_error_kind(
+            parse("TASKTYPE_ROCKETPOD", vec![text("not an int")]),
+            MissionErrorKind::InvalidValue,
+        );
+        assert_error_kind(
+            parse("TASKTYPE_UNKNOWN", Vec::new()),
+            MissionErrorKind::InvalidValue,
+        );
+    }
+
+    #[test]
+    fn magic_object_decodes_radar_and_hit_zone_families() {
+        let radar = parse(
+            "TASKTYPE_RADARDISH",
+            vec![
+                text("radar_loop"),
+                Value::Float { value: 180.0 },
+                Value::int(45),
+            ],
+        )
+        .expect("radar definition");
+
+        assert_eq!(
+            radar.behavior,
+            MagicObjectParameters::RadarDish {
+                sound_name: "radar_loop".to_owned(),
+                sweep_limit: 180.0,
+                sweep_speed: 45.0,
+            }
+        );
+
+        let hit_zone = parse(
+            "TASKTYPE_HITZONE",
+            vec![Value::Float { value: 1.5 }, Value::Float { value: 2.25 }],
+        )
+        .expect("hit zone definition");
+
+        assert_eq!(
+            hit_zone.behavior,
+            MagicObjectParameters::HitZone {
+                first: 1.5,
+                second: 2.25,
+            }
+        );
+        assert!(!hit_zone.has_visible_geometry());
+    }
+
+    #[test]
+    fn magic_object_visibility_filters_gameplay_volumes() {
+        for task_type in ["TASKTYPE_DEATHZONE", "TASKTYPE_SCAMERALENSVIEWCONE"] {
+            let hidden = parse(task_type, Vec::new()).expect("hidden zone");
+
+            assert!(!hidden.has_visible_geometry(), "{task_type}");
+        }
+
+        let visible = parse("TASKTYPE_MAGICOBJ", Vec::new()).expect("visible part");
+
+        assert!(visible.has_visible_geometry());
     }
 }

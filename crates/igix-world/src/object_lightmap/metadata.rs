@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use igix_assets::ResourceStore;
 use igix_formats_mef::{MefChunkKind, MefModel};
 use igix_mission::MagicObjectDefinition;
-use igix_qvm::Value;
+use igix_mission::MagicObjectParameters;
 
 use crate::model::MtpCatalog;
 
@@ -172,14 +172,11 @@ fn build_magic_children(definitions: &[MagicObjectDefinition]) -> HashMap<String
     let mut children: HashMap<String, Vec<String>> = HashMap::new();
 
     for definition in definitions {
-        if definition.task_type != "TASKTYPE_AISTATIONARYGUN" {
-            continue;
-        }
-
-        let Some(Value::String { text }) = definition.parameters.first() else {
+        let MagicObjectParameters::AiStationaryGun { child_model, .. } = &definition.behavior
+        else {
             continue;
         };
-        let child = text.trim();
+        let child = child_model.trim();
 
         if child.is_empty() {
             continue;

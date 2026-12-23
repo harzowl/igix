@@ -292,11 +292,36 @@ fn global_magic_object_config_matches_attachment_catalog() {
     assert!(definitions.iter().any(|definition| {
         definition.part_name == "400_17_1" && definition.task_type == "TASKTYPE_LADDER"
     }));
+    assert_typed_magic_behaviors(&definitions);
+}
+
+/// Asserts corpus definitions decode task-specific typed parameter families.
+fn assert_typed_magic_behaviors(definitions: &[MagicObjectDefinition]) {
     assert!(definitions.iter().any(|definition| {
         definition.part_name == "300_01_1"
             && definition.task_type == "TASKTYPE_EXPLODEMAGICOBJ"
-            && definition.parameters.len() == 9
+            && matches!(
+                &definition.behavior,
+                igix_mission::MagicObjectParameters::ExplodeMagicObj {
+                    destroyed_model,
+                    sound_name,
+                    ..
+                } if !destroyed_model.is_empty() && !sound_name.is_empty()
+            )
     }));
+    assert!(definitions.iter().any(|definition| matches!(
+        &definition.behavior,
+        igix_mission::MagicObjectParameters::AiStationaryGun {
+            child_model,
+            yaw_limit_degrees,
+            ..
+        } if !child_model.is_empty() && *yaw_limit_degrees > 0.0
+    )));
+    assert!(definitions.iter().any(|definition| matches!(
+        &definition.behavior,
+        igix_mission::MagicObjectParameters::RadarDish { sound_name, .. }
+            if !sound_name.is_empty()
+    )));
 }
 
 #[test]

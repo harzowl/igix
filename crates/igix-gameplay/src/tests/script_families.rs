@@ -1,6 +1,6 @@
 //! Synthetic tests for remaining native script families and task catalogs.
 
-use igix_mission::{MagicObjectDefinition, ScriptTaskCatalog};
+use igix_mission::{MagicObjectDefinition, MagicObjectParameters, ScriptTaskCatalog};
 
 use crate::definitions::definition_runtime;
 use crate::tests::fixtures::{
@@ -273,15 +273,13 @@ fn generic_task_and_magic_scripts_load_through_native_bindings() {
             task_new_args(12, "LevelTimer", &[text("FALSE")]),
         ),
     ]);
-    let magic_script = build_script(&[call(
-        "DefineMagicObj",
-        vec![
-            text("400_17_1"),
-            text("400_17_1"),
-            symbol("TASKTYPE_LADDER"),
-            int(3),
-        ],
-    )]);
+    let magic_args = vec![
+        text("400_17_1"),
+        text("400_17_1"),
+        symbol("TASKTYPE_HATCH"),
+        int(90),
+    ];
+    let magic_script = build_script(&[call("DefineMagicObj", magic_args)]);
     let (_temp, root) = write_root(&[
         ("lod.qvm", task_script),
         ("magicobj/editormagicobj.qvm", magic_script),
@@ -303,6 +301,12 @@ fn generic_task_and_magic_scripts_load_through_native_bindings() {
 
     assert_eq!(magic.len(), 1);
     assert_eq!(magic[0].part_name, "400_17_1");
-    assert_eq!(magic[0].task_type, "TASKTYPE_LADDER");
+    assert_eq!(magic[0].task_type, "TASKTYPE_HATCH");
     assert_eq!(magic[0].parameters.len(), 1);
+    assert_eq!(
+        magic[0].behavior,
+        MagicObjectParameters::Hatch {
+            angle_degrees: 90.0
+        }
+    );
 }
