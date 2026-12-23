@@ -202,7 +202,9 @@ pub struct WeaponIdentity {
 
     /// Localized description token.
     ///
-    /// Loaded presentation metadata; localized UI use is tracked by #293.
+    /// Unused metadata: written at weapon record offset `+0x210` by
+    /// `DefineWeaponTypeScript`; no recovered gameplay reader uses it and
+    /// presentation UI is excluded.
     pub description: String,
 
     /// Weapon type enum code.
@@ -214,9 +216,10 @@ pub struct WeaponIdentity {
     /// Loaded ammunition display mode.
     pub ammo_display_type: AmmoDisplayType,
 
-    /// Weapon mass in grams.
+    /// Weapon mass in grams written at record offset `+0x004`.
     ///
-    /// Loaded metadata whose gameplay consumer is unconfirmed pending #293.
+    /// Unused metadata: no recovered runtime reader references weapon field
+    /// `+0x004`; ballistics and projectile properties come from other fields.
     pub mass_grams: i32,
 
     /// Ammunition calibre key.
@@ -285,24 +288,27 @@ pub struct WeaponPresentation {
     /// Loaded presentation metadata with no recovered gameplay consumer.
     pub weapon_users: String,
 
-    /// Weapon length metadata field.
+    /// Weapon length metadata written at record offset `+0x008`.
     ///
-    /// Loaded metadata whose gameplay/animation consumer is unconfirmed pending #293.
+    /// Unused metadata: no recovered runtime reader references weapon field
+    /// `+0x008`.
     pub weapon_length: i32,
 
-    /// Barrel length metadata field.
+    /// Barrel length metadata written at record offset `+0x00c`.
     ///
-    /// Loaded metadata whose gameplay/animation consumer is unconfirmed pending #293.
+    /// Unused metadata: no recovered runtime reader references weapon field
+    /// `+0x00c`.
     pub barrel_length: i32,
 
     /// Gun view-model resource stem.
     pub gun_model: String,
 
-    /// Ejected casing model stem.
+    /// Ejected casing model stem stored at record offset `+0x62c`.
     ///
-    /// IGIX has no casing physics/render task yet, so player firing does not
-    /// spawn casings from this field; it is explicitly classified as an
-    /// unsupported presentation field rather than replaced by a fixed model.
+    /// Blocked #293: the recovered player gunshot path (`UpdateGunHumanEventA`)
+    /// checks the byte at `+0x62c` and passes the authored model name to
+    /// `CreateGunCasingTask` only for player weapon slot 0. IGIX does not yet
+    /// have a casing task/presentation, so no fixed model is substituted.
     pub casing_model: String,
 
     /// Looping/single fire sound definition name.

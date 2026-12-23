@@ -22,16 +22,19 @@ pub struct AmmoDefinition {
 
     /// Description token.
     ///
-    /// Loaded presentation metadata with no recovered gameplay consumer.
+    /// Unused metadata: written at record offset `+0x48` by
+    /// `HandleDefineAmmoTypeScript`; no recovered runtime reader uses it and
+    /// presentation UI is excluded.
     pub description: String,
 
     /// Calibre key matching weapon calibre ids.
     pub calibre_id: i32,
 
-    /// Unassigned floating-point record field preserved from the script.
+    /// Unused floating-point metadata written at record offset `+0x24`.
     ///
-    /// Meaning and runtime consumer are unconfirmed pending #293; the loaded
-    /// value is preserved and never replaced by a constant.
+    /// `HandleDefineAmmoTypeScript` stores this value and no recovered runtime
+    /// reader references `AmmoTypeDefinition + 0x24`. The loaded value is
+    /// preserved losslessly and never replaced by a constant.
     pub extra_float: f32,
 
     /// Whether projectile/tracer render entries are enabled.
@@ -42,8 +45,10 @@ pub struct AmmoDefinition {
 
     /// Final short string token such as `Sound0`.
     ///
-    /// Meaning and runtime consumer are unconfirmed pending #293; the loaded
-    /// value is preserved and never replaced by a constant.
+    /// Unused metadata written at record offset `+0x158` by
+    /// `HandleDefineAmmoTypeScript`; no recovered runtime reader references
+    /// `AmmoTypeDefinition + 0x158`. The loaded value is preserved losslessly
+    /// and never replaced by a constant.
     pub final_token: String,
 
     /// Source script logical path.

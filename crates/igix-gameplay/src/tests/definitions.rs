@@ -370,6 +370,35 @@ fn player_definition_resolves_symbols_and_limits() {
 }
 
 #[test]
+fn unused_weapon_and_ammo_metadata_preserves_authored_values() {
+    let mut runtime = definition_runtime().expect("runtime");
+    let mut seed = weapon_seed_args(1, "WEAPON_ID_GLOCK", "Glock 17", 0.25, 400);
+
+    seed[27] = int(321);
+    seed[28] = int(123);
+    run_calls(
+        &mut runtime,
+        "test/weapon.qvm",
+        &[call("DefineWeaponType", seed)],
+    )
+    .expect("weapon seed");
+    run_calls(
+        &mut runtime,
+        "test/ammo.qvm",
+        &[call("DefineAmmoType", ammo_args(4, "AMMO_ID_919", 919))],
+    )
+    .expect("ammo definition");
+
+    let weapon = &runtime.state().core_state.weapon_seeds[0];
+    let ammo = &runtime.state().core_state.ammo[0];
+
+    assert_eq!(weapon.presentation.weapon_length, 321);
+    assert_eq!(weapon.presentation.barrel_length, 123);
+    assert_eq!(ammo.extra_float, 3.5);
+    assert_eq!(ammo.final_token, "Sound0");
+}
+
+#[test]
 fn malformed_definition_callbacks_fail_closed() {
     let mut runtime = definition_runtime().expect("runtime");
     let malformed = call(
