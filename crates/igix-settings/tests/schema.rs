@@ -164,11 +164,11 @@ fn assert_default_settings() {
     assert_eq!(defaults.controls.move_speed, 10.0);
     assert_eq!(defaults.inputs.move_forward.to_string(), "W");
     assert_eq!(defaults.inputs.crouch.to_string(), "LeftCtrl, C");
-    assert_eq!(defaults.actions.alternate_fire.to_string(), "Backspace");
-    assert_eq!(defaults.actions.peek.to_string(), "Numpad1");
+    assert_eq!(defaults.actions.alternate_fire.to_string(), "MouseRight");
+    assert_eq!(defaults.actions.peek.to_string(), "LeftAlt");
     assert_eq!(defaults.actions.binoculars.to_string(), "B");
-    assert_eq!(defaults.actions.zoom_in.to_string(), "PageUp");
-    assert_eq!(defaults.actions.zoom_out.to_string(), "PageDown");
+    assert_eq!(defaults.actions.zoom_in.to_string(), "WheelUp");
+    assert_eq!(defaults.actions.zoom_out.to_string(), "WheelDown");
     assert_eq!(defaults.inputs.weapon_categories.slot_1.to_string(), "1");
     assert_eq!(defaults.inputs.weapon_categories.slot_9.to_string(), "9");
 }

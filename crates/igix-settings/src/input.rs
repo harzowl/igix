@@ -122,11 +122,11 @@ pub struct WeaponCategories {
 #[derive(Debug, Clone, PartialEq, SettingsSchema)]
 pub struct ActionInputs {
     /// Alternate weapon fire, aim or scope hold.
-    #[config(default = BindingList::from_tokens(["Backspace"]), default_text = "Backspace")]
+    #[config(default = BindingList::from_tokens(["MouseRight"]), default_text = "MouseRight")]
     pub alternate_fire: BindingList,
 
     /// Held Peek lean action.
-    #[config(default = BindingList::from_tokens(["Numpad1"]), default_text = "Numpad1")]
+    #[config(default = BindingList::from_tokens(["LeftAlt"]), default_text = "LeftAlt")]
     pub peek: BindingList,
 
     /// Toggles the loaded binocular view.
@@ -134,10 +134,10 @@ pub struct ActionInputs {
     pub binoculars: BindingList,
 
     /// Steps the active optic zoom toward its minimum field of view.
-    #[config(default = BindingList::from_tokens(["PageUp"]), default_text = "PageUp")]
+    #[config(default = BindingList::from_tokens(["WheelUp"]), default_text = "WheelUp")]
     pub zoom_in: BindingList,
 
     /// Steps the active optic zoom toward its maximum field of view.
-    #[config(default = BindingList::from_tokens(["PageDown"]), default_text = "PageDown")]
+    #[config(default = BindingList::from_tokens(["WheelDown"]), default_text = "WheelDown")]
     pub zoom_out: BindingList,
 }

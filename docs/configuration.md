@@ -321,7 +321,7 @@ window launch.
 
 - TOML: `actions.alternate_fire`
 - Override: `--set actions.alternate_fire=<VALUE>`
-- Default: Backspace
+- Default: MouseRight
 
 Alternate weapon fire, aim or scope hold.
 
@@ -329,7 +329,7 @@ Alternate weapon fire, aim or scope hold.
 
 - TOML: `actions.peek`
 - Override: `--set actions.peek=<VALUE>`
-- Default: Numpad1
+- Default: LeftAlt
 
 Held Peek lean action.
 
@@ -345,7 +345,7 @@ Toggles the loaded binocular view.
 
 - TOML: `actions.zoom_in`
 - Override: `--set actions.zoom_in=<VALUE>`
-- Default: PageUp
+- Default: WheelUp
 
 Steps the active optic zoom toward its minimum field of view.
 
@@ -353,7 +353,7 @@ Steps the active optic zoom toward its minimum field of view.
 
 - TOML: `actions.zoom_out`
 - Override: `--set actions.zoom_out=<VALUE>`
-- Default: PageDown
+- Default: WheelDown
 
 Steps the active optic zoom toward its maximum field of view.
 
