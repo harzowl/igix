@@ -468,8 +468,7 @@ fn decode_ai_stationary_gun(
     }
 
     let range = param_int(&parameters[4], call, "range")?;
-    let pitch_speed_degrees_per_second =
-        param_number(&parameters[5], call, "pitch speed")?;
+    let pitch_speed_degrees_per_second = param_number(&parameters[5], call, "pitch speed")?;
     let yaw_speed_degrees_per_second = param_number(&parameters[6], call, "yaw speed")?;
 
     if pitch_speed_degrees_per_second < 0.0 || yaw_speed_degrees_per_second < 0.0 {
