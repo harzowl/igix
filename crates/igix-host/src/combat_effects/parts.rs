@@ -199,19 +199,24 @@ mod tests {
     use bevy::prelude::Transform;
     use igix_gameplay::player::WorldVector;
     use igix_gameplay::systems::EffectDescriptor;
-    use igix_render::EffectArtHandles;
+    use igix_render::{
+        EffectArtHandles, EffectBlendMode, EffectSpriteFrameScene, EffectSpriteHandles,
+    };
 
     use super::EffectParts;
     use crate::combat_effects::geometry::EffectCameraView;
+    use crate::tests::approx;
 
-    #[test]
-    fn effect_parts_fail_closed_without_authored_art() {
-        let camera = EffectCameraView {
+    fn sample_camera() -> EffectCameraView {
+        EffectCameraView {
             transform: Transform::IDENTITY,
             tan_half_fov_y: None,
             viewport_height: None,
-        };
-        let explosion = EffectDescriptor::Explosion {
+        }
+    }
+
+    fn sample_explosion() -> EffectDescriptor {
+        EffectDescriptor::Explosion {
             position: WorldVector::ZERO,
             expansion: 0.25,
             radius: 1.0,
@@ -220,7 +225,13 @@ mod tests {
             vertical_scale: 1.0,
             damage_scale: 1.0,
             fireballs: 1,
-        };
+        }
+    }
+
+    #[test]
+    fn effect_parts_fail_closed_without_authored_art() {
+        let camera = sample_camera();
+        let explosion = sample_explosion();
         let decal = EffectDescriptor::Decal {
             position: WorldVector::ZERO,
             normal: WorldVector::vertical(1.0),
@@ -233,5 +244,30 @@ mod tests {
         assert!(
             EffectParts::build(decal, Some(&EffectArtHandles::default()), &camera, None).is_none()
         );
+    }
+
+    #[test]
+    fn explosion_card_uses_additive_fireball_blend() {
+        let camera = sample_camera();
+        let art = EffectArtHandles {
+            sprites: vec![EffectSpriteHandles {
+                file_name: "fireball.spr".to_owned(),
+                image: Default::default(),
+                frames: vec![EffectSpriteFrameScene {
+                    min_u: 0.0,
+                    min_v: 0.0,
+                    max_u: 1.0,
+                    max_v: 1.0,
+                    width: 32,
+                    height: 32,
+                }],
+            }],
+            ..Default::default()
+        };
+        let parts = EffectParts::build(sample_explosion(), Some(&art), &camera, None)
+            .expect("explosion parts with fireball art");
+
+        assert_eq!(parts.material.blend_mode(), EffectBlendMode::Additive);
+        assert!(approx(parts.material.tint().alpha, 0.75));
     }
 }

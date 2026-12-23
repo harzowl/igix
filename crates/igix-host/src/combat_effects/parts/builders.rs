@@ -84,12 +84,16 @@ impl EffectParts {
         let alpha = (1.0 - expansion).clamp(0.0, 1.0);
         let transform = billboard_transform(position, camera_rotation, 0.0, 1.0)
             .with_scale(Vec3::new(horizontal, vertical, 1.0));
+
+        // Recovered fireball sprite emitters use primitive flag 0x8, which
+        // selects source-alpha/one additive blending; opaque black texels then
+        // contribute nothing over the scene.
         let material = sprite_material(
             sprite.image.clone(),
             sprite.frames.first(),
             ColorRgb::WHITE,
             alpha,
-            SmokeFadeMode::Alpha,
+            SmokeFadeMode::Additive,
         );
 
         Some(EffectParts {
