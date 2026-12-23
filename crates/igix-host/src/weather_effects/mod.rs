@@ -205,10 +205,13 @@ fn spawn_weather_state(
         return;
     };
     let texture = if batch.uses_snow_texture {
-        frame
-            .snow_image
-            .cloned()
-            .unwrap_or_else(|| frame.fallback_image.clone())
+        let Some(snow) = frame.snow_image else {
+            tracing::warn!("viewport weather skipped: missing authored snow texture");
+
+            return;
+        };
+
+        snow.clone()
     } else {
         frame.fallback_image.clone()
     };
