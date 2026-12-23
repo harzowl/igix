@@ -5,7 +5,7 @@ use super::config::{
     MISSILE_TRAIL_DELAY_TICKS_PER_SECOND, MISSILE_TRAIL_LIFE_FACTOR_MIN,
     MISSILE_TRAIL_LIFE_FACTOR_RANGE, MISSILE_TRAIL_SPIN_STEP, MissileTrailConfig, SmokeConfig,
 };
-use super::types::{ImpactBurst, ImpactDecal, ShotTracer, SpriteParticle};
+use super::types::{ShotTracer, SpriteParticle};
 use crate::player::WorldVector;
 use crate::random::PseudoRandomState;
 
@@ -192,46 +192,21 @@ impl SpriteParticle {
     }
 }
 
-/// Advances and expires tracer segments for one tick delta.
+/// Advances and expires one-frame tracer segments for one tick delta.
+///
+/// A recovered gun-shot segment is drawn by the post-update pass of the frame
+/// that allocates it and removed before the following post-update. The
+/// runtime advances effects at the end of the spawn frame, so the segment
+/// remains visible through the first elapsed tick and expires once elapsed
+/// time passes its one-tick lifetime.
 pub(super) fn advance_tracers(tracers: &mut Vec<ShotTracer>, tick_delta: f32) {
     for tracer in tracers.iter_mut() {
         advance_effect_clock(&mut tracer.age_ticks, &mut tracer.age_fraction, tick_delta);
-
-        let ratio = (tracer.age_ticks as f32 + tracer.age_fraction) / tracer.life_ticks as f32;
-
-        tracer.alpha = (1.0 - ratio).clamp(0.0, 1.0);
+        tracer.alpha = 1.0;
     }
 
-    tracers.retain(|tracer| tracer.age_ticks < tracer.life_ticks);
-}
-
-/// Advances and expires hit impact flashes for one tick delta.
-pub(super) fn advance_impacts(impacts: &mut Vec<ImpactBurst>, tick_delta: f32) {
-    for impact in impacts.iter_mut() {
-        advance_effect_clock(
-            &mut impact.age.age_ticks,
-            &mut impact.age.age_fraction,
-            tick_delta,
-        );
-    }
-
-    impacts.retain(|impact| impact.age.age_ticks < impact.core.duration_ticks);
-}
-
-/// Advances and expires material decals for one tick delta.
-pub(super) fn advance_decals(decals: &mut Vec<ImpactDecal>, tick_delta: f32) {
-    for decal in decals.iter_mut() {
-        advance_effect_clock(&mut decal.age_ticks, &mut decal.age_fraction, tick_delta);
-    }
-
-    decals.retain(|decal| decal.age_ticks < decal.life_ticks);
-}
-
-impl ImpactDecal {
-    /// Computes remaining decal alpha.
-    pub(super) fn alpha(&self) -> f32 {
-        (1.0 - self.age_ticks as f32 / self.life_ticks.max(1) as f32).clamp(0.0, 1.0)
-    }
+    tracers
+        .retain(|tracer| tracer.age_ticks as f32 + tracer.age_fraction <= tracer.life_ticks as f32);
 }
 
 /// Advances one fractional 30 Hz tick clock into integer age ticks.

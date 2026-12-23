@@ -1,27 +1,20 @@
-//! Authored effect configurations and explicitly labelled engine fallbacks.
+//! Authored effect configurations and recovered engine effect constants.
 
 use igix_mission::ColorRgb;
 
-/// Engine fallback lifetime for one fired-shot tracer in 30 Hz ticks.
+/// Recovered visible lifetime for one fired-shot tracer in 30 Hz ticks.
 ///
-/// Shipped ammo records carry tracer colours and a render flag but no lifetime;
-/// this constant is an explicitly labelled engine fallback.
-pub const ENGINE_TRACER_LIFE_TICKS: u32 = 2;
+/// The gun-shot shot update allocates an inline projectile and the post-update
+/// pass projects it and clears its remaining lifetime; the following update
+/// removes the zero-lifetime entry before rendering again. One update tick is
+/// therefore the visible segment lifetime.
+pub const RECOVERED_TRACER_VISIBLE_TICKS: u32 = 1;
 
-/// Engine fallback duration for one non-lethal/lethal hit impact flash.
-pub const ENGINE_IMPACT_FLASH_TICK_COUNT: u32 = 8;
-
-/// Engine fallback base radius for one hit impact flash in metres.
-pub const ENGINE_IMPACT_FLASH_RADIUS: f32 = 0.35;
-
-/// Engine fallback lifetime for one bullet-hole decal in 30 Hz ticks.
-pub const ENGINE_DECAL_LIFETIME_TICK_COUNT: u32 = 900;
-
-/// Engine fallback explosion burst lifetime in 30 Hz ticks.
-pub const ENGINE_EXPLOSION_DURATION_TICK_COUNT: u32 = 24;
-
-/// Engine fallback tick interval between explosion fragment spawn steps.
-pub const ENGINE_EXPLOSION_FRAGMENT_INTERVAL_TICK_COUNT: u32 = 3;
+/// Recovered `FireBall` effect lifetime in 30 Hz ticks.
+///
+/// `TriggerExplosionBurst` creates each fireball with parameter `0x4b` (75)
+/// stored as both its lifetime counter and animation frame denominator.
+pub const RECOVERED_FIREBALL_LIFETIME_TICKS: u32 = 0x4b;
 
 /// Recovered `InitializeMissileTrailEffect` particle-pool capacity.
 pub const RECOVERED_MISSILE_TRAIL_CAPACITY: usize = 2000;

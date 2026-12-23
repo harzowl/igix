@@ -3,19 +3,16 @@
 use igix_mission::ColorRgb;
 
 use super::config::{
-    ENGINE_EXPLOSION_DURATION_TICK_COUNT, ENGINE_EXPLOSION_FRAGMENT_INTERVAL_TICK_COUNT,
     ExplosionConfig, M203_RAW_UNITS_PER_METRE, M203_TRAIL_COLOUR_RAW, M203_TRAIL_DELAY_TICKS,
     M203_TRAIL_LIFE_BASE_SECONDS, M203_TRAIL_LIFE_DECAY_TICKS, M203_TRAIL_MIN_SCREEN_HALF_PIXELS,
     M203_TRAIL_PEAK_CHANNEL, M203_TRAIL_ROTATION_BASE, M203_TRAIL_ROTATION_SPREAD,
     M203_TRAIL_SPRITE, M203_TRAIL_VELOCITY_BASE_RAW, M203_TRAIL_VELOCITY_RANGE_RAW,
-    MissileTrailConfig, RECOVERED_MISSILE_TRAIL_CAPACITY, SmokeConfig,
+    MissileTrailConfig, RECOVERED_FIREBALL_LIFETIME_TICKS, RECOVERED_MISSILE_TRAIL_CAPACITY,
+    RECOVERED_TRACER_VISIBLE_TICKS, SmokeConfig,
 };
-use super::runtime_helpers::{
-    advance_decals, advance_effect_clock, advance_impacts, advance_tracers,
-};
+use super::runtime_helpers::{advance_effect_clock, advance_tracers};
 use super::types::{
-    EffectDescriptor, ExplosionBurst, ExplosionBurstTiming, ImpactBurst, ImpactDecal, ShotTracer,
-    SpriteParticle,
+    EffectDescriptor, ExplosionBurst, ExplosionBurstTiming, ImpactDecal, ShotTracer, SpriteParticle,
 };
 use crate::player::WorldVector;
 use crate::random::PseudoRandomState;
@@ -33,9 +30,6 @@ pub struct EffectRuntime {
 
     /// Active shot tracer segments.
     pub tracers: Vec<ShotTracer>,
-
-    /// Active hit-point impact flashes.
-    pub impacts: Vec<ImpactBurst>,
 
     /// Active material decals.
     pub decals: Vec<ImpactDecal>,
@@ -182,11 +176,10 @@ impl EffectRuntime {
             timing: ExplosionBurstTiming {
                 age_ticks: 0,
                 age_fraction: 0.0,
-                duration_ticks: ENGINE_EXPLOSION_DURATION_TICK_COUNT.max(1),
+                duration_ticks: RECOVERED_FIREBALL_LIFETIME_TICKS,
             },
-            fragments_left: spec.fragments,
+            fragments: spec.fragments,
             fireballs: spec.fireballs,
-            fireballs_left: spec.fireballs,
             sound_name: spec.sound_name.trim().to_owned(),
         });
     }
@@ -196,7 +189,6 @@ impl EffectRuntime {
         &mut self,
         start: WorldVector,
         end: WorldVector,
-        life_ticks: u32,
         start_colour: ColorRgb,
         end_colour: ColorRgb,
     ) {
@@ -207,7 +199,7 @@ impl EffectRuntime {
             end_colour,
             age_ticks: 0,
             age_fraction: 0.0,
-            life_ticks: life_ticks.max(1),
+            life_ticks: RECOVERED_TRACER_VISIBLE_TICKS.max(1),
             alpha: 1.0,
         });
     }
@@ -334,37 +326,17 @@ impl EffectRuntime {
         self.retain_particles();
 
         for explosion in &mut self.explosions {
-            explosion.timing.age_fraction += tick_delta;
-
-            let whole = explosion.timing.age_fraction.floor();
-
-            explosion.timing.age_fraction -= whole;
-
-            for _ in 0..whole as u32 {
-                explosion.timing.age_ticks += 1;
-
-                if explosion.fragments_left > 0
-                    && explosion.timing.age_ticks % ENGINE_EXPLOSION_FRAGMENT_INTERVAL_TICK_COUNT
-                        == 0
-                {
-                    explosion.fragments_left -= 1;
-                }
-
-                if explosion.fireballs_left > 0
-                    && explosion.timing.age_ticks % ENGINE_EXPLOSION_FRAGMENT_INTERVAL_TICK_COUNT
-                        == 0
-                {
-                    explosion.fireballs_left -= 1;
-                }
-            }
+            advance_effect_clock(
+                &mut explosion.timing.age_ticks,
+                &mut explosion.timing.age_fraction,
+                tick_delta,
+            );
         }
 
         self.explosions
             .retain(|explosion| explosion.timing.age_ticks < explosion.timing.duration_ticks);
 
         advance_tracers(&mut self.tracers, tick_delta);
-        advance_impacts(&mut self.impacts, tick_delta);
-        advance_decals(&mut self.decals, tick_delta);
     }
 
     /// Removes particles whose integer lifetime has elapsed.
@@ -409,7 +381,6 @@ impl EffectRuntime {
                 vertical_scale: explosion.vertical_scale,
                 damage_scale: explosion.damage_scale,
                 fireballs: explosion.fireballs,
-                fireballs_left: explosion.fireballs_left,
             });
         }
 
@@ -423,29 +394,13 @@ impl EffectRuntime {
             });
         }
 
-        for impact in &self.impacts {
-            output.push(EffectDescriptor::Impact {
-                position: impact.position,
-                normal: impact.normal,
-                lethal: impact.core.lethal,
-                effect_resource: impact.core.effect_resource.clone(),
-                expansion: impact.age.age_ticks as f32 / impact.core.duration_ticks as f32,
-                radius: impact.core.radius,
-                material_index: impact.material.material_index,
-                material_name: impact.material.material_name.clone(),
-                colour: impact.colour,
-                decal_texture: impact.decal.decal_texture.clone(),
-                decal_scale: impact.decal.decal_scale,
-            });
-        }
-
         for decal in &self.decals {
             output.push(EffectDescriptor::Decal {
                 position: decal.position,
                 normal: decal.normal,
                 texture: decal.texture.clone(),
                 scale: decal.scale,
-                alpha: decal.alpha(),
+                alpha: 1.0,
             });
         }
 

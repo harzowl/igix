@@ -120,14 +120,11 @@ pub struct ExplosionBurst {
     /// Elapsed and total lifetime timing.
     pub timing: ExplosionBurstTiming,
 
-    /// Remaining fragment spawn budget.
-    pub fragments_left: u32,
+    /// Authored fragment budget spawned by the burst.
+    pub fragments: u32,
 
-    /// Authored fireball count.
+    /// Authored fireball budget spawned by the burst.
     pub fireballs: u32,
-
-    /// Remaining fireball spawn budget.
-    pub fireballs_left: u32,
 
     /// Authored explosion sound name.
     pub sound_name: String,
@@ -161,84 +158,11 @@ pub struct ShotTracer {
     pub alpha: f32,
 }
 
-/// Material lookup key and display name carried by an impact burst descriptor.
-#[derive(Debug, Clone, PartialEq)]
-pub struct ImpactBurstMaterial {
-    /// Resolved material index when the hit struck a material surface.
-    pub material_index: Option<usize>,
-
-    /// Resolved material display name when available.
-    pub material_name: Option<String>,
-}
-
-/// Impact burst decal texture and scale.
-#[derive(Debug, Clone, PartialEq)]
-pub struct ImpactBurstDecal {
-    /// Authored decal texture resource name.
-    pub decal_texture: String,
-
-    /// Authored decal scale in metres.
-    pub decal_scale: f32,
-}
-
-/// Impact burst age ticks and fraction.
-#[derive(Debug, Clone, PartialEq)]
-pub struct ImpactBurstAge {
-    /// Elapsed lifetime ticks.
-    pub age_ticks: u32,
-
-    /// Fractional elapsed tick awaiting integer lifetime publication.
-    pub age_fraction: f32,
-}
-
-/// Impact burst lethality, resources, sound, duration and radius.
-#[derive(Debug, Clone, PartialEq)]
-pub struct ImpactBurstCore {
-    /// Whether the hit killed its target.
-    pub lethal: bool,
-
-    /// Authored secondary texture resource name.
-    pub secondary_texture: String,
-
-    /// Authored material effect resource name.
-    pub effect_resource: String,
-
-    /// Selected material impact sound name.
-    pub sound_name: Option<String>,
-
-    /// Total impact lifetime ticks.
-    pub duration_ticks: u32,
-
-    /// Maximum impact flash radius in metres.
-    pub radius: f32,
-}
-
-/// One short-lived impact flash at a hit point.
-#[derive(Debug, Clone, PartialEq)]
-pub struct ImpactBurst {
-    /// Impact world position.
-    pub position: WorldVector,
-
-    /// Impact surface normal.
-    pub normal: WorldVector,
-
-    /// Impact burst lethality, resources, sound, duration and radius.
-    pub core: ImpactBurstCore,
-
-    /// Material lookup key and display name carried by an impact burst descriptor.
-    pub material: ImpactBurstMaterial,
-
-    /// Material QMaterial display-space RGB tint.
-    pub colour: ColorRgb,
-
-    /// Impact burst decal texture and scale.
-    pub decal: ImpactBurstDecal,
-
-    /// Impact burst age ticks and fraction.
-    pub age: ImpactBurstAge,
-}
-
-/// One material-driven bullet-hole or dent decal lifetime record.
+/// One material-driven bullet-hole or dent decal record.
+///
+/// Bullet-hole decals persist while their owning target task exists and are
+/// replaced only by the owning target's decal-record pool; there is no timed
+/// expiry or fade.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ImpactDecal {
     /// Decal world position.
@@ -252,15 +176,6 @@ pub struct ImpactDecal {
 
     /// Authored decal scale in metres.
     pub scale: f32,
-
-    /// Elapsed lifetime ticks.
-    pub age_ticks: u32,
-
-    /// Fractional elapsed tick awaiting integer lifetime publication.
-    pub age_fraction: f32,
-
-    /// Total decal lifetime ticks.
-    pub life_ticks: u32,
 }
 
 /// Orthonormal model axis basis carried by transient model effect descriptors.
@@ -436,9 +351,6 @@ pub enum EffectDescriptor {
 
         /// Authored fireball count.
         fireballs: u32,
-
-        /// Remaining fireball budget.
-        fireballs_left: u32,
     },
 
     /// Fired-shot tracer line descriptor.
@@ -457,42 +369,6 @@ pub enum EffectDescriptor {
 
         /// Remaining alpha in 0..=1.
         alpha: f32,
-    },
-
-    /// Hit-point flash descriptor.
-    Impact {
-        /// Impact world position.
-        position: WorldVector,
-
-        /// Surface normal.
-        normal: WorldVector,
-
-        /// Whether the hit was lethal.
-        lethal: bool,
-
-        /// Authored effect resource name.
-        effect_resource: String,
-
-        /// Current normalized expansion in 0..=1.
-        expansion: f32,
-
-        /// Maximum flash radius in metres.
-        radius: f32,
-
-        /// Resolved material table index.
-        material_index: Option<usize>,
-
-        /// Resolved material display name.
-        material_name: Option<String>,
-
-        /// Authored QMaterial display-space tint.
-        colour: ColorRgb,
-
-        /// Authored decal texture name.
-        decal_texture: String,
-
-        /// Authored decal scale in metres.
-        decal_scale: f32,
     },
 
     /// Material-driven bullet-hole/dent decal descriptor.
