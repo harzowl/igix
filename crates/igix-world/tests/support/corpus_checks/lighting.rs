@@ -7,9 +7,9 @@ pub fn verify_lighting(scene: &WorldScene, data: &MissionData) {
     verify_directional_direction_and_palette(scene, data);
 
     let control = data
-        .static_state
-        .mipmap_controls
-        .last()
+        .environment_state
+        .mipmap_control
+        .as_ref()
         .expect("mipmap control task");
 
     assert_eq!(
