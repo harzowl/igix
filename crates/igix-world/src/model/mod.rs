@@ -19,7 +19,9 @@ pub(crate) use skin::{AnimationEvent, RootKey};
 
 use igix_core::{RawPosition, RenderPosition};
 
-use crate::geometry::{AxisAlignedBounds, SceneNormal, SceneRotation, SceneTransform};
+use crate::geometry::{
+    AxisAlignedBounds, SceneDirection, SceneNormal, SceneRotation, SceneTransform,
+};
 use crate::material::MaterialDrawState;
 use crate::texture::{Rgba8, TextureCoordinate};
 
@@ -313,6 +315,24 @@ pub struct ModelCollisionPart {
 
     /// Collision material records indexed by triangle material words.
     pub materials: Vec<ModelCollisionMaterial>,
+}
+
+impl ModelVertex {
+    /// Applies one rigid transform to a vertex position and normal.
+    pub(crate) fn apply_rigid_transform(&mut self, transform: SceneTransform) {
+        let normal = transform.rotation.rotate_direction(SceneDirection {
+            x: self.normal.x,
+            y: self.normal.y,
+            z: self.normal.z,
+        });
+
+        self.position = transform.transform_point(self.position);
+        self.normal = SceneNormal {
+            x: normal.x,
+            y: normal.y,
+            z: normal.z,
+        };
+    }
 }
 
 /// One decoded shared model mesh with its material sections.

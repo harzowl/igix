@@ -3,11 +3,14 @@
 use std::collections::HashMap;
 
 use igix_assets::ResourceStore;
+use igix_core::RenderPosition;
 use igix_mission::{MagicObjectDefinition, MagicObjectParameters};
 
 use crate::error::WorldError;
+use crate::geometry::{AxisAlignedBounds, SceneTransform};
 use crate::model::{
-    AttachmentPlacementKey, ModelAttachment, ModelMesh, ModelPlacement, PlacementKind,
+    AttachmentPlacementKey, ModelAttachment, ModelMesh, ModelMeshSection, ModelPlacement,
+    PlacementKind,
 };
 
 use super::{ModelTables, MtpCatalog};
@@ -16,15 +19,18 @@ use crate::static_objects::usable_model;
 /// Maximum nested attachment depth accepted during static expansion.
 const MAX_ATTACHMENT_DEPTH: usize = 16;
 
+/// Callback loading one resolved attachment child model mesh.
+type AttachmentModelLoader<'a> = dyn FnMut(&str) -> Result<Option<ModelMesh>, WorldError> + 'a;
+
 /// Magic-object definitions indexed by upper-case attachment part name.
-struct AttachmentRegistry<'a> {
+pub(super) struct AttachmentRegistry<'a> {
     /// First matching definition per part name, matching engine lookup order.
     definitions: HashMap<String, &'a MagicObjectDefinition>,
 }
 
 impl<'a> AttachmentRegistry<'a> {
     /// Builds the first-wins lookup table from extracted definitions.
-    fn new(definitions: &'a [MagicObjectDefinition]) -> Self {
+    pub(super) fn new(definitions: &'a [MagicObjectDefinition]) -> Self {
         let mut index = HashMap::new();
 
         for definition in definitions {
@@ -37,7 +43,7 @@ impl<'a> AttachmentRegistry<'a> {
     }
 
     /// Resolves one attachment part to its child model stem and typed behavior.
-    fn resolve<'b>(&'b self, attachment_name: &str) -> Option<ResolvedAttachment<'b>> {
+    pub(super) fn resolve<'b>(&'b self, attachment_name: &str) -> Option<ResolvedAttachment<'b>> {
         let trimmed = attachment_name.trim();
 
         if trimmed.is_empty() {
@@ -66,12 +72,141 @@ impl<'a> AttachmentRegistry<'a> {
 }
 
 /// Resolved model stem and optional magic-object behavior for one attachment.
-struct ResolvedAttachment<'a> {
+pub(super) struct ResolvedAttachment<'a> {
     /// Child model stem to resolve and instantiate.
-    model_name: String,
+    pub(super) model_name: String,
 
     /// Typed behavior authored for the matched magic-object part.
     behavior: Option<&'a MagicObjectParameters>,
+}
+
+impl ModelMesh {
+    /// Appends all resolved child attachment geometry into this standalone mesh.
+    ///
+    /// Used by rigid models that do not become parent placements with separate
+    /// attachment children, such as first-person weapons, enemy carried weapons
+    /// and transient effect meshes. Child transforms compose through nested
+    /// attachments in model-local space, and texture indices already point into
+    /// the shared model texture table. Returns whether any child geometry was
+    /// appended.
+    pub(super) fn merge_attachments(
+        &mut self,
+        registry: &AttachmentRegistry<'_>,
+        load_model: &mut AttachmentModelLoader<'_>,
+    ) -> Result<bool, WorldError> {
+        let attachments = self.attachments.clone();
+        let mut model_path = vec![self.model_name.to_ascii_uppercase()];
+        let identity = SceneTransform::from_translation(RenderPosition::new(0.0, 0.0, 0.0));
+        let appended = merge_attachment_children(
+            self,
+            &attachments,
+            identity,
+            &mut model_path,
+            registry,
+            load_model,
+        )?;
+
+        if appended {
+            recompute_mesh_bounds(self);
+        }
+
+        Ok(appended)
+    }
+}
+
+/// Recursively appends child attachment meshes under one composed transform.
+fn merge_attachment_children(
+    output: &mut ModelMesh,
+    attachments: &[ModelAttachment],
+    parent_transform: SceneTransform,
+    model_path: &mut Vec<String>,
+    registry: &AttachmentRegistry<'_>,
+    load_model: &mut AttachmentModelLoader<'_>,
+) -> Result<bool, WorldError> {
+    if model_path.len() > MAX_ATTACHMENT_DEPTH {
+        return Ok(false);
+    }
+
+    let mut appended = false;
+
+    for attachment in attachments {
+        let Some(resolved) = registry.resolve(&attachment.name) else {
+            continue;
+        };
+        let model_name = resolved.model_name;
+        let key = model_name.to_ascii_uppercase();
+
+        if model_path.contains(&key) {
+            continue;
+        }
+
+        let Some(child) = load_model(&model_name)? else {
+            continue;
+        };
+        let transform = parent_transform.compose(attachment.translation, attachment.rotation);
+
+        append_transformed_mesh(output, &child, transform);
+        appended = true;
+        model_path.push(key);
+        appended |= merge_attachment_children(
+            output,
+            &child.attachments,
+            transform,
+            model_path,
+            registry,
+            load_model,
+        )?;
+        model_path.pop();
+    }
+
+    Ok(appended)
+}
+
+/// Appends one child mesh's transformed sections and magic anchors to an output mesh.
+fn append_transformed_mesh(output: &mut ModelMesh, child: &ModelMesh, transform: SceneTransform) {
+    for section in &child.sections {
+        output.sections.push(transform_section(section, transform));
+    }
+
+    for point in &child.magic_vertices {
+        output
+            .magic_vertices
+            .push(transform.transform_point(*point));
+    }
+}
+
+/// Transforms one model section by an attachment transform and recomputes bounds.
+fn transform_section(section: &ModelMeshSection, transform: SceneTransform) -> ModelMeshSection {
+    let mut transformed = section.clone();
+
+    for vertex in &mut transformed.vertices {
+        vertex.apply_rigid_transform(transform);
+    }
+
+    let positions: Vec<RenderPosition> = transformed
+        .vertices
+        .iter()
+        .map(|vertex| vertex.position)
+        .collect();
+
+    transformed.bounds = AxisAlignedBounds::from_positions(&positions);
+
+    transformed
+}
+
+/// Recomputes combined bounds and radius across all mesh sections.
+fn recompute_mesh_bounds(mesh: &mut ModelMesh) {
+    let positions: Vec<RenderPosition> = mesh
+        .sections
+        .iter()
+        .flat_map(|section| section.vertices.iter().map(|vertex| vertex.position))
+        .collect();
+
+    mesh.bounds = AxisAlignedBounds::from_positions(&positions);
+    mesh.bounding_radius = mesh
+        .bounds
+        .as_ref()
+        .map_or(0.0, AxisAlignedBounds::bounding_radius);
 }
 
 /// Expands all visible static attachments recursively from existing placements.
@@ -298,5 +433,112 @@ fn build_attachment_placement(
         transform,
         source_position: parent.source_position,
         render_bounds,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use igix_core::RenderPosition;
+
+    use super::*;
+    use crate::geometry::{SceneNormal, SceneRotation};
+    use crate::material::MaterialDrawState;
+    use crate::model::ModelVertex;
+    use crate::texture::TextureCoordinate;
+
+    /// Builds one single-vertex mesh with the supplied attachment records.
+    fn test_mesh(
+        name: &str,
+        position: RenderPosition,
+        attachments: Vec<ModelAttachment>,
+    ) -> ModelMesh {
+        let vertex = ModelVertex {
+            position,
+            normal: SceneNormal {
+                x: 0.0,
+                y: 1.0,
+                z: 0.0,
+            },
+            uv: TextureCoordinate::zero(),
+            secondary_uv: None,
+            colour: igix_formats_loop::Rgba8::opaque(255, 255, 255),
+        };
+        let bounds = AxisAlignedBounds::from_positions(&[position]);
+
+        ModelMesh {
+            model_name: name.to_owned(),
+            sections: vec![ModelMeshSection {
+                texture_slot: None,
+                texture_name: None,
+                texture_index: None,
+                vertices: vec![vertex],
+                indices: vec![0, 0, 0],
+                bounds,
+                lightmap_page: None,
+                raw_header: Vec::new(),
+                draw_state: MaterialDrawState::model_section(),
+            }],
+            bounds,
+            bounding_radius: 1.0,
+            attachments,
+            magic_vertices: vec![position],
+            collision_parts: Vec::new(),
+        }
+    }
+
+    /// Builds one identity-translated attachment record.
+    fn attachment(name: &str, x: f32, y: f32, z: f32) -> ModelAttachment {
+        ModelAttachment {
+            name: name.to_owned(),
+            translation: RenderPosition::new(x, y, z),
+            rotation: SceneRotation::identity(),
+        }
+    }
+
+    #[test]
+    fn merge_attachments_composes_nested_child_transforms() {
+        let point = RenderPosition::new;
+        let mut root = test_mesh(
+            "root",
+            point(0.0, 0.0, 0.0),
+            vec![attachment("child", 1.0, 0.0, 0.0)],
+        );
+        let registry = AttachmentRegistry::new(&[]);
+        let appended = root
+            .merge_attachments(&registry, &mut |name| {
+                Ok(match name {
+                    "child" => Some(test_mesh(
+                        "child",
+                        point(0.0, 1.0, 0.0),
+                        vec![attachment("grandchild", 0.0, 0.0, 2.0)],
+                    )),
+                    "grandchild" => Some(test_mesh("grandchild", point(0.0, 0.0, 1.0), Vec::new())),
+                    _ => None,
+                })
+            })
+            .expect("merge attachments");
+
+        assert!(appended);
+        assert_eq!(root.sections.len(), 3);
+
+        let positions: Vec<RenderPosition> = root
+            .sections
+            .iter()
+            .map(|section| section.vertices[0].position)
+            .collect();
+
+        assert_eq!(
+            positions,
+            vec![
+                point(0.0, 0.0, 0.0),
+                point(1.0, 1.0, 0.0),
+                point(1.0, 0.0, 3.0)
+            ]
+        );
+        assert_eq!(root.magic_vertices.len(), 3);
+        assert_eq!(
+            root.bounds.expect("combined bounds").max,
+            point(1.0, 1.0, 3.0)
+        );
     }
 }

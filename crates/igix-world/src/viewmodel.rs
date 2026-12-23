@@ -119,6 +119,17 @@ impl ViewModelVariant {
             .is_some_and(|animation| clip_id >= 0 && animation.hand_set.clip(clip_id).is_some())
     }
 
+    /// Returns the attached weapon model's unattached base magic vertices.
+    ///
+    /// These `MVTX` points remain in the weapon model's own local space rather
+    /// than the HumanView hand-bone space used for rendering.
+    #[must_use]
+    pub fn weapon_base_magic_vertices(&self) -> Option<&[RenderPosition]> {
+        self.animation
+            .as_ref()
+            .map(|animation| animation.weapon_base.magic_vertices.as_slice())
+    }
+
     /// Returns one clip duration in seconds when the clip is loaded.
     #[must_use]
     pub fn clip_duration(&self, clip_id: i32) -> Option<f32> {
@@ -210,21 +221,29 @@ impl ModelMesh {
     /// Retail attaches the weapon model at HumanView skeleton-5 bone 3, using the
     /// bone's posed translation and rotation as the rigid model transform.
     pub(crate) fn attach_to_bone(&mut self, bone: BonePoseTransform) {
+        let transform = crate::geometry::SceneTransform {
+            translation: bone.position,
+            rotation: bone.rotation,
+        };
+
         for section in &mut self.sections {
             for vertex in &mut section.vertices {
-                transform_vertex(vertex, bone);
+                vertex.apply_rigid_transform(transform);
             }
 
             section.bounds = bounds_for_vertices(section.vertices.iter());
         }
 
         for point in &mut self.magic_vertices {
-            *point = transform_point(*point, bone);
+            *point = transform.transform_point(*point);
         }
 
         self.bounds =
             bounds_for_vertices(self.sections.iter().flat_map(|section| &section.vertices));
-        self.bounding_radius = self.bounds.map_or(0.0, radius_for_bounds);
+        self.bounding_radius = self
+            .bounds
+            .as_ref()
+            .map_or(0.0, AxisAlignedBounds::bounding_radius);
     }
 }
 
@@ -272,22 +291,6 @@ fn transform_point(point: RenderPosition, bone: BonePoseTransform) -> RenderPosi
     }
 }
 
-/// Applies one bone rotation and translation to a vertex position and normal.
-fn transform_vertex(vertex: &mut ModelVertex, bone: BonePoseTransform) {
-    let normal = bone.rotation.rotate_direction(SceneDirection {
-        x: vertex.normal.x,
-        y: vertex.normal.y,
-        z: vertex.normal.z,
-    });
-
-    vertex.position = transform_point(vertex.position, bone);
-    vertex.normal = SceneNormal {
-        x: normal.x,
-        y: normal.y,
-        z: normal.z,
-    };
-}
-
 /// Computes bounds for a vertex iterator in model-local engine metres.
 fn bounds_for_vertices<'a>(
     vertices: impl Iterator<Item = &'a ModelVertex>,
@@ -295,47 +298,4 @@ fn bounds_for_vertices<'a>(
     let positions: Vec<RenderPosition> = vertices.map(|vertex| vertex.position).collect();
 
     AxisAlignedBounds::from_positions(&positions)
-}
-
-/// Computes a bounding radius covering all eight bounds corners.
-fn radius_for_bounds(bounds: AxisAlignedBounds) -> f32 {
-    let corners = [
-        bounds.min,
-        bounds.max,
-        RenderPosition {
-            x: bounds.min.x,
-            y: bounds.max.y,
-            z: bounds.min.z,
-        },
-        RenderPosition {
-            x: bounds.max.x,
-            y: bounds.min.y,
-            z: bounds.max.z,
-        },
-        RenderPosition {
-            x: bounds.min.x,
-            y: bounds.min.y,
-            z: bounds.max.z,
-        },
-        RenderPosition {
-            x: bounds.max.x,
-            y: bounds.max.y,
-            z: bounds.min.z,
-        },
-        RenderPosition {
-            x: bounds.min.x,
-            y: bounds.max.y,
-            z: bounds.max.z,
-        },
-        RenderPosition {
-            x: bounds.max.x,
-            y: bounds.min.y,
-            z: bounds.min.z,
-        },
-    ];
-
-    corners
-        .into_iter()
-        .map(|point| (point.x * point.x + point.y * point.y + point.z * point.z).sqrt())
-        .fold(0.0_f32, f32::max)
 }

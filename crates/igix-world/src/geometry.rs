@@ -324,6 +324,52 @@ impl AxisAlignedBounds {
     }
 }
 
+impl AxisAlignedBounds {
+    /// Computes a bounding radius covering all eight bounds corners.
+    #[must_use]
+    pub(crate) fn bounding_radius(&self) -> f32 {
+        let corners = [
+            self.min,
+            self.max,
+            RenderPosition {
+                x: self.min.x,
+                y: self.max.y,
+                z: self.min.z,
+            },
+            RenderPosition {
+                x: self.max.x,
+                y: self.min.y,
+                z: self.max.z,
+            },
+            RenderPosition {
+                x: self.min.x,
+                y: self.min.y,
+                z: self.max.z,
+            },
+            RenderPosition {
+                x: self.max.x,
+                y: self.max.y,
+                z: self.min.z,
+            },
+            RenderPosition {
+                x: self.min.x,
+                y: self.max.y,
+                z: self.max.z,
+            },
+            RenderPosition {
+                x: self.max.x,
+                y: self.min.y,
+                z: self.min.z,
+            },
+        ];
+
+        corners
+            .into_iter()
+            .map(|point| (point.x * point.x + point.y * point.y + point.z * point.z).sqrt())
+            .fold(0.0_f32, f32::max)
+    }
+}
+
 /// Rigid render-local placement transform applied to shared model meshes.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SceneTransform {

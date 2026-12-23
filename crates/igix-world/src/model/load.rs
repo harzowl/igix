@@ -151,6 +151,31 @@ impl ModelTables {
         Ok(index)
     }
 
+    /// Parses one attachment child mesh for standalone merging without caching a model.
+    pub(super) fn load_attachment_child_mesh(
+        &mut self,
+        model_name: &str,
+        catalog: &MtpCatalog,
+        store: &ResourceStore,
+    ) -> Result<Option<ModelMesh>, WorldError> {
+        if !catalog.contains_name(model_name) {
+            return Ok(None);
+        }
+
+        match self.parse_model(model_name, catalog, store) {
+            Ok(parsed) => Ok(Some(parsed.mesh)),
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    WorldErrorKind::Asset | WorldErrorKind::MissingModelMapping
+                ) =>
+            {
+                Ok(None)
+            }
+            Err(error) => Err(error),
+        }
+    }
+
     /// Loads one standalone effect model while sharing the global texture table.
     pub(super) fn load_effect_model(
         &mut self,
@@ -291,6 +316,7 @@ impl ModelLoad {
             catalog,
             store,
             definitions,
+            magic_objects,
         )?;
         tables
             .load
@@ -298,7 +324,7 @@ impl ModelLoad {
             .sort_by_key(|placement| placement.raw_task_index);
 
         if let Some(definitions) = definitions {
-            load_effect_models(&mut tables, catalog, store, definitions)?;
+            load_effect_models(&mut tables, catalog, store, definitions, magic_objects)?;
         }
 
         let mut sets: Vec<Arc<AnimationSet>> = tables.animation_sets.into_values().collect();
@@ -320,13 +346,19 @@ fn load_effect_models(
     catalog: &MtpCatalog,
     store: &ResourceStore,
     definitions: &GameplayDefinitions,
+    magic_objects: &[MagicObjectDefinition],
 ) -> Result<(), WorldError> {
     for model_name in effect_model_names(definitions) {
         if tables.load.effect_models.contains(&model_name) {
             continue;
         }
 
-        let mesh = tables.load_effect_model(&model_name, catalog, store)?;
+        let mut mesh = tables.load_effect_model(&model_name, catalog, store)?;
+        let registry = super::attachments::AttachmentRegistry::new(magic_objects);
+
+        mesh.merge_attachments(&registry, &mut |child_name| {
+            tables.load_attachment_child_mesh(child_name, catalog, store)
+        })?;
 
         tables.load.effect_models.insert(&model_name, mesh);
     }
