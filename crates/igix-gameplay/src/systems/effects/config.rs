@@ -78,8 +78,14 @@ pub(super) const M203_TRAIL_COLOUR_RAW: f32 = 614.4;
 /// Recovered M203 maximum primitive colour channel after 1/128 scaling.
 pub(super) const M203_TRAIL_PEAK_CHANNEL: f32 = M203_TRAIL_COLOUR_RAW / 128.0;
 
+/// Recovered minimum projected particle half-size in pixels.
+///
+/// `Particle2DDynCubeObjEventHandler4` clamps every sprite billboard's
+/// projected half-extent to at least `0.5` pixels.
+pub(super) const PARTICLE_MIN_SCREEN_HALF_PIXELS: f32 = 0.5;
+
 /// Recovered M203 minimum projected particle half-size in pixels.
-pub(super) const M203_TRAIL_MIN_SCREEN_HALF_PIXELS: f32 = 0.5;
+pub(super) const M203_TRAIL_MIN_SCREEN_HALF_PIXELS: f32 = PARTICLE_MIN_SCREEN_HALF_PIXELS;
 
 /// Raw project units per metre.
 pub(super) const M203_RAW_UNITS_PER_METRE: f64 = 4096.0;
@@ -193,7 +199,10 @@ pub struct SmokeParticle {
     /// Maximum simultaneously active particles.
     pub particle_count: usize,
 
-    /// Initial billboard size in metres.
+    /// Initial billboard half-extent in metres.
+    ///
+    /// `Particle2DDynCubeObjEventHandler4` projects this value as the card's
+    /// screen-space half-extent, so the full card side is twice this size.
     pub particle_size: f32,
 
     /// Per-second billboard growth factor.

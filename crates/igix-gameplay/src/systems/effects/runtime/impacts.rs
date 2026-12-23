@@ -5,7 +5,9 @@ use igix_mission::ColorRgb;
 use crate::definitions::MaterialImpactEffect;
 use crate::player::WorldVector;
 
-use super::super::config::{EffectSprite, ExplosionConfig, SmokeFadeMode};
+use super::super::config::{
+    EffectSprite, ExplosionConfig, PARTICLE_MIN_SCREEN_HALF_PIXELS, SmokeFadeMode,
+};
 use super::super::types::{
     ImpactDecal, SpriteParticle, SpriteParticleAlphaState, SpriteParticleTimingState,
 };
@@ -51,8 +53,14 @@ const IMPACT_DUST_ROTATION_SPREAD: f64 = 0.052_359_879_016_876_22;
 /// Recovered dust rotation increment base offset.
 const IMPACT_DUST_ROTATION_BASE: f64 = 0.012_799_081_392_586_231;
 
-/// Recovered dust sprite RGB byte (`127`).
-const IMPACT_DUST_COLOUR_CHANNEL: f32 = 127.0 / 255.0;
+/// Recovered dust sprite RGB value scaled by the primitive `1 / 128` factor.
+const IMPACT_DUST_COLOUR_CHANNEL: f32 = 127.0 / 128.0;
+
+/// Recovered dust particle frame delay before life begins decreasing.
+const IMPACT_DUST_DELAY_TICKS: u32 = 15;
+
+/// Recovered dust lifetime decay denominator in ticks.
+const IMPACT_DUST_LIFETIME_DECAY_TICKS: f32 = 30.0;
 
 /// Recovered secondary Explosion0 initial radius (`0x45000000` raw = 0.5 m).
 const IMPACT_BURST_RADIUS_METRES: f32 = 2048.0 / 4096.0;
@@ -189,7 +197,8 @@ fn impact_dust_particle(
     life_seconds: f32,
     rotation_speed: f32,
 ) -> SpriteParticle {
-    let life_ticks = ((life_seconds * 30.0).ceil() as u32).max(1);
+    let fade_ticks = ((life_seconds * IMPACT_DUST_LIFETIME_DECAY_TICKS).ceil() as u32).max(1);
+    let life_ticks = IMPACT_DUST_DELAY_TICKS.saturating_add(fade_ticks);
     let alpha = life_seconds.clamp(0.0, 1.0);
 
     SpriteParticle {
@@ -197,8 +206,8 @@ fn impact_dust_particle(
             emitter_id: -1,
             age_ticks: 0,
             age_fraction: 0.0,
-            hold_ticks: 0,
-            fade_ticks: life_ticks,
+            hold_ticks: IMPACT_DUST_DELAY_TICKS,
+            fade_ticks,
             life_ticks,
             frame: 0,
             size: IMPACT_DUST_BASE_SIZE,
@@ -220,6 +229,6 @@ fn impact_dust_particle(
             base_alpha: alpha,
             alpha,
         },
-        min_screen_half_pixels: None,
+        min_screen_half_pixels: Some(PARTICLE_MIN_SCREEN_HALF_PIXELS),
     }
 }

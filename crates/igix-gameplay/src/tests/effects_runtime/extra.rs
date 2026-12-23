@@ -1,6 +1,7 @@
 //! Sprite descriptor timing and fade-mode tests.
 
 use super::*;
+use crate::systems::SpriteParticle;
 
 #[test]
 fn descriptor_exposes_frame_growth_timing_colour_and_fade_mode() {
@@ -35,9 +36,12 @@ fn descriptor_exposes_frame_growth_timing_colour_and_fade_mode() {
     assert_eq!(*age_ticks, 1);
     assert_eq!(*life_ticks, 6);
     assert!(rotation.is_finite());
-    assert_eq!(colour.red, 1.5);
-    assert_eq!(colour.green, 1.25);
-    assert_eq!(colour.blue, 1.0);
+
+    let scale = 63.0 / 128.0;
+
+    assert!((colour.red - 1.5 * scale).abs() < 1.0e-6);
+    assert!((colour.green - 1.25 * scale).abs() < 1.0e-6);
+    assert!((colour.blue - 1.0 * scale).abs() < 1.0e-6);
     assert_eq!(*fade_mode, SmokeFadeMode::Darkening);
     assert!(*alpha > 0.0 && *alpha <= 1.0);
 }
@@ -115,9 +119,24 @@ fn material_impact_flags_gate_dust_and_secondary_explosion() {
             .all(|burst| (2..=4).contains(&burst.fragments) && burst.fireballs == 0)
     );
     assert!(!effects.particles.is_empty());
-    assert!(effects.particles.iter().all(|particle| {
-        particle.sprite == EffectSprite::ConcreteDust
-            && particle.fade_mode == SmokeFadeMode::Alpha
-            && (particle.alpha_state.base_alpha - 1.0).abs() <= 0.25
-    }));
+    assert!(
+        effects
+            .particles
+            .iter()
+            .all(impact_dust_particle_matches_recovered)
+    );
+}
+
+/// Checks one concrete impact dust particle's recovered timing and tint.
+fn impact_dust_particle_matches_recovered(particle: &SpriteParticle) -> bool {
+    let timing = &particle.timing_state;
+
+    particle.sprite == EffectSprite::ConcreteDust
+        && particle.fade_mode == SmokeFadeMode::Alpha
+        && (particle.alpha_state.base_alpha - 1.0).abs() <= 0.25
+        && timing.hold_ticks == 15
+        && (23..=30).contains(&timing.fade_ticks)
+        && timing.life_ticks == timing.hold_ticks.saturating_add(timing.fade_ticks)
+        && (particle.colour.red - 127.0 / 128.0).abs() < 1.0e-6
+        && particle.min_screen_half_pixels == Some(0.5)
 }

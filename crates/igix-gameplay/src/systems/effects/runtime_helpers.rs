@@ -3,11 +3,17 @@
 use super::config::{
     MISSILE_TRAIL_ALPHA_MIN, MISSILE_TRAIL_ALPHA_RANGE, MISSILE_TRAIL_COLOUR,
     MISSILE_TRAIL_DELAY_TICKS_PER_SECOND, MISSILE_TRAIL_LIFE_FACTOR_MIN,
-    MISSILE_TRAIL_LIFE_FACTOR_RANGE, MISSILE_TRAIL_SPIN_STEP, MissileTrailConfig, SmokeConfig,
+    MISSILE_TRAIL_LIFE_FACTOR_RANGE, MISSILE_TRAIL_SPIN_STEP, MissileTrailConfig,
+    PARTICLE_MIN_SCREEN_HALF_PIXELS, SmokeConfig,
 };
 use super::types::{ShotTracer, SpriteParticle};
 use crate::player::WorldVector;
 use crate::random::PseudoRandomState;
+use igix_mission::ColorRgb;
+
+/// Primitive colour scale recovered from `SetPrimitiveVertex` (`1 / 128`)
+/// combined with `SmokeScriptWriteHandler`'s `63.0` colour multiplier.
+const SMOKE_COLOUR_SCALE: f32 = 63.0 / 128.0;
 
 impl SpriteParticle {
     /// Spawns one deterministic smoke particle from authored configuration.
@@ -19,7 +25,7 @@ impl SpriteParticle {
     ) -> Self {
         let radius = config.smoke_core.radius.max(0.0) as f64;
         let spawn_angle = random.next_unit() * std::f64::consts::TAU;
-        let spawn_radius = radius * random.next_unit().sqrt();
+        let spawn_radius = radius * random.next_unit();
         let spawn_position = position.offset_by(WorldVector::horizontal(
             spawn_radius * spawn_angle.cos(),
             spawn_radius * spawn_angle.sin(),
@@ -66,13 +72,17 @@ impl SpriteParticle {
             position: spawn_position,
             velocity,
             sprite: config.sprite,
-            colour: config.colour,
+            colour: ColorRgb {
+                red: (config.colour.red * SMOKE_COLOUR_SCALE).clamp(0.0, 1.0),
+                green: (config.colour.green * SMOKE_COLOUR_SCALE).clamp(0.0, 1.0),
+                blue: (config.colour.blue * SMOKE_COLOUR_SCALE).clamp(0.0, 1.0),
+            },
             fade_mode: config.fade_mode,
             alpha_state: crate::systems::effects::types::SpriteParticleAlphaState {
                 base_alpha: config.smoke_core.intensity.clamp(0.0, 1.0),
                 alpha: config.smoke_core.intensity.clamp(0.0, 1.0),
             },
-            min_screen_half_pixels: None,
+            min_screen_half_pixels: Some(PARTICLE_MIN_SCREEN_HALF_PIXELS),
         }
     }
 
@@ -122,7 +132,7 @@ impl SpriteParticle {
                 base_alpha,
                 alpha: base_alpha,
             },
-            min_screen_half_pixels: None,
+            min_screen_half_pixels: Some(PARTICLE_MIN_SCREEN_HALF_PIXELS),
         }
     }
 }
