@@ -488,6 +488,10 @@ pub enum TaskType {
     #[task(name = "LODSettings", family = Environment)]
     LodSettings,
 
+    /// Per-model explicit LOD distance settings task.
+    #[task(name = "ModelLODSettings", family = Environment)]
+    ModelLodSettings,
+
     /// Renderer mipmap control task.
     #[task(family = Environment)]
     MipMapControl,
