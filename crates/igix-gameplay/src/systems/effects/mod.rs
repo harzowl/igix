@@ -6,11 +6,11 @@ pub(crate) mod runtime_helpers;
 pub mod types;
 
 pub use config::{
-    EFFECT_SPRITES, ENGINE_TRACER_LIFE_TICKS, EffectSprite, ExplosionConfig, MissileTrailConfig,
-    SmokeConfig, SmokeFadeMode,
+    EFFECT_SPRITES, EffectSprite, ExplosionConfig, MissileTrailConfig,
+    RECOVERED_FIREBALL_LIFETIME_TICKS, RECOVERED_TRACER_VISIBLE_TICKS, SmokeConfig, SmokeFadeMode,
 };
 pub use runtime::EffectRuntime;
 pub use types::{
-    EffectDescriptor, ExplosionBurst, ExplosionBurstTiming, ImpactBurst, ImpactDecal,
-    ModelEffectBasis, ModelEffectDescriptor, ShotTracer, SpriteParticle, SpriteSizeState,
+    EffectDescriptor, ExplosionBurst, ExplosionBurstTiming, ImpactDecal, ModelEffectBasis,
+    ModelEffectDescriptor, ShotTracer, SpriteParticle, SpriteSizeState,
 };

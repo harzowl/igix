@@ -1,7 +1,5 @@
 //! Surface material definitions and resolved material-response helpers.
 
-use igix_mission::ColorRgb;
-
 mod parse;
 
 pub(crate) use parse::{MaterialAccumulator, MaterialDefinitionBindings};
@@ -39,16 +37,14 @@ pub struct QMaterialValues {
 pub struct MaterialImpactBlock {
     /// First boolean feature flag.
     ///
-    /// Recovered `GunShotEffect` parameter `impactData[0]` gates concrete dust
-    /// particles; IGIX's simplified surface-impact path does not yet model dust
-    /// sprites, tracked by #296.
+    /// Recovered `GunShotEffect` parameter `impactData[0]` gates the concrete
+    /// dust-particle burst.
     pub flag_a: bool,
 
     /// Second boolean feature flag.
     ///
-    /// Recovered `GunShotEffect` parameter `impactData[1]` gates an
-    /// Explosion0 burst; IGIX's simplified surface-impact path does not yet
-    /// model that secondary burst, tracked by #296.
+    /// Recovered `GunShotEffect` parameter `impactData[1]` gates the secondary
+    /// `Explosion0` burst.
     pub flag_b: bool,
 
     /// Primary bullet-hole texture resource name.
@@ -177,9 +173,6 @@ pub struct MaterialImpactEffect {
     /// Material display name such as `Concrete`.
     pub material_name: String,
 
-    /// QMaterial display-space RGB tint normalized from the raw byte-like values.
-    pub colour: ColorRgb,
-
     /// Selected decal texture resource name.
     pub decal_texture: String,
 
@@ -204,39 +197,6 @@ pub struct MaterialImpactEffect {
     /// Whether the recovered secondary `Explosion0` burst is enabled.
     pub secondary_explosion_enabled: bool,
 }
-
-impl QMaterialValues {
-    /// Returns the QMaterial display-space colour normalized from the raw values.
-    #[must_use]
-    pub fn display_colour(&self) -> ColorRgb {
-        ColorRgb {
-            red: (self.primary.raw as f32 / 255.0).clamp(0.0, 1.0),
-            green: (self.secondary.raw as f32 / 255.0).clamp(0.0, 1.0),
-            blue: (self.tertiary.raw as f32 / 255.0).clamp(0.0, 1.0),
-        }
-    }
-}
-
-/// Recovered bullet penetration margin from the `GunShot` surface check.
-///
-/// `ProcessGunShotEntry` continues the ray when
-/// `penetration_power - response_primary >= 1.0`.
-const GUNSHOT_PENETRATION_MARGIN: f32 = 1.0;
-
-/// Recovered equal-energy penetration probability.
-///
-/// When `penetration_power - response_primary == 0`, `ProcessGunShotEntry`
-/// continues the ray with probability `0.6` against a target task.
-const GUNSHOT_EQUAL_PENETRATION_CHANCE: f64 = 0.6;
-
-/// Converts authored material response degrees to radians.
-///
-/// `ProcessGunShotEntry` multiplies `response_secondary` by
-/// `0.01745329238474369`.
-const GUNSHOT_DEGREES_TO_RADIANS: f32 = 0.017_453_292;
-
-/// Right-angle offset used by the recovered ricochet-angle formula.
-const GUNSHOT_RIGHT_ANGLE_RADIANS: f32 = std::f32::consts::FRAC_PI_2;
 
 impl MaterialDefinition {
     /// Reports whether the recovered camera sweep skips this material.
@@ -366,7 +326,6 @@ impl MaterialDefinition {
         MaterialImpactEffect {
             material_index: self.index,
             material_name: self.game_material.spec.name.clone(),
-            colour: self.q_material.display_colour(),
             decal_texture: block.primary_texture.trim().to_owned(),
             decal_scale: block.decal_scale.max(0.0),
             secondary_texture: block.secondary_texture.trim().to_owned(),

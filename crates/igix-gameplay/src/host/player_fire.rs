@@ -6,9 +6,7 @@ use crate::definitions::{AmmoDefinition, WeaponDefinition};
 use crate::error::{GameplayError, GameplayErrorKind};
 use crate::player::{CollisionWorld, WorldVector};
 use crate::random::PseudoRandomState;
-use crate::systems::{
-    ActorTarget, AiEvent, AiScriptEventType, Combatant, ENGINE_TRACER_LIFE_TICKS, HitOutcome,
-};
+use crate::systems::{ActorTarget, AiEvent, AiScriptEventType, Combatant, HitOutcome};
 
 use super::GameplaySession;
 use super::combat::required_weapon_real_extra;
@@ -748,7 +746,6 @@ impl GameplaySession {
             self.session_effects.effects.spawn_tracer(
                 tracer.origin,
                 outcome.point,
-                ENGINE_TRACER_LIFE_TICKS,
                 tracer.colours.start,
                 tracer.colours.end,
             );
@@ -776,17 +773,12 @@ impl GameplaySession {
                         outcome.point,
                         outcome.normal,
                         effect,
-                        false,
                     );
                     self.queue_effect_sound(
                         effect.impact_sound.as_deref().unwrap_or(""),
                         outcome.point,
                         false,
                     );
-                } else {
-                    self.session_effects
-                        .effects
-                        .spawn_actor_impact(outcome.point, false, None);
                 }
             }
 
@@ -801,18 +793,17 @@ impl GameplaySession {
         else {
             return Ok(());
         };
-        let killed = self.damage_ai_agent(index, outcome.damage, outcome.point)?;
+        self.damage_ai_agent(index, outcome.damage, outcome.point)?;
+
         let material_effect = self
             .session_definitions
             .definitions
             .material_by_name("Flesh")
             .map(|material| material.impact_effect(false, shot_selector));
 
-        self.session_effects.effects.spawn_actor_impact(
-            outcome.point,
-            killed,
-            material_effect.as_ref(),
-        );
+        self.session_effects
+            .effects
+            .spawn_actor_impact(outcome.point, material_effect.as_ref());
 
         if let Some(effect) = &material_effect {
             self.queue_effect_sound(

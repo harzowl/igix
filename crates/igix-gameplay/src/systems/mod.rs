@@ -36,12 +36,11 @@ pub use audio::{
 pub use combat::{
     ActorCollisionBounds, ActorTarget, Combatant, HitOutcome, Inventory, WeaponRuntime,
 };
-pub use effects::ENGINE_TRACER_LIFE_TICKS;
 pub use effects::{
     EFFECT_SPRITES, EffectDescriptor, EffectRuntime, EffectSprite, ExplosionBurst,
-    ExplosionBurstTiming, ExplosionConfig, ImpactBurst, ImpactDecal, MissileTrailConfig,
-    ModelEffectBasis, ModelEffectDescriptor, ShotTracer, SmokeConfig, SmokeFadeMode,
-    SpriteParticle, SpriteSizeState,
+    ExplosionBurstTiming, ExplosionConfig, ImpactDecal, MissileTrailConfig, ModelEffectBasis,
+    ModelEffectDescriptor, RECOVERED_FIREBALL_LIFETIME_TICKS, RECOVERED_TRACER_VISIBLE_TICKS,
+    ShotTracer, SmokeConfig, SmokeFadeMode, SpriteParticle, SpriteSizeState,
 };
 pub use navigation::{
     NavigationGraph, NavigationPatrolCommand, NavigationPatrolStep, NavigationWaypoint,

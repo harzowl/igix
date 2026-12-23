@@ -8,16 +8,8 @@ pub(super) fn assert_material_resolution(material: &crate::definitions::Material
     assert_material_secondary_impact(material);
 }
 
-/// Asserts material colour, penetration and damage response values.
+/// Asserts material penetration and damage response values.
 pub(super) fn assert_material_scalar_responses(material: &crate::definitions::MaterialDefinition) {
-    assert_eq!(
-        material.q_material.display_colour(),
-        igix_mission::ColorRgb {
-            red: 1.0,
-            green: 1.0,
-            blue: 1.0
-        }
-    );
     assert_eq!(material.penetration_threshold(), 1.0);
     assert!(!material.penetrated_by(1.0));
     assert!(material.penetrated_by(2.0));
@@ -66,14 +58,6 @@ pub(super) fn assert_material_primary_impact(material: &crate::definitions::Mate
 
     assert_eq!(primary.material_index, 0);
     assert_eq!(primary.material_name, "Concrete");
-    assert_eq!(
-        primary.colour,
-        igix_mission::ColorRgb {
-            red: 1.0,
-            green: 1.0,
-            blue: 1.0
-        }
-    );
     assert_eq!(primary.decal_texture, "bullethole_concrete.tex");
     assert_eq!(primary.secondary_texture, "dent_concrete.tex");
     assert_eq!(primary.decal_scale, 0.05);
