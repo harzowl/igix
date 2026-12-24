@@ -255,9 +255,11 @@ impl GameplaySession {
             .session_runtime
             .player_combat
             .alternate_fire_pressed(input.weapon.alternate_fire);
+        let action_locked = self.session_runtime.player_combat.blocks_weapon_actions();
 
         if secondary_pressed
             && !input.fire
+            && !action_locked
             && let Some(weapon) = active_weapon_id
                 .and_then(|weapon_id| self.session_definitions.definitions.weapon_by_id(weapon_id))
                 .cloned()
@@ -619,20 +621,19 @@ impl GameplaySession {
         input: &crate::player::PlayerInput,
         active_weapon_id: Option<i32>,
     ) {
-        let (runtime_clip, runtime_burst, reloading) = self
+        let (runtime_clip, runtime_burst) = self
             .session_runtime
             .player_combat
             .weapon()
-            .map_or((0, 0, false), |runtime| {
-                (runtime.clip, runtime.burst, runtime.reloading)
-            });
+            .map_or((0, 0), |runtime| (runtime.clip, runtime.burst));
+        let action_locked = self.session_runtime.player_combat.blocks_weapon_actions();
 
         self.update_fire_loop_state(
             input,
             active_weapon_id,
             runtime_clip,
             runtime_burst,
-            reloading,
+            action_locked,
         );
     }
 
@@ -654,7 +655,7 @@ impl GameplaySession {
         active_weapon_id: Option<i32>,
         runtime_clip: i32,
         runtime_burst: i32,
-        reloading: bool,
+        action_locked: bool,
     ) {
         let position = self.session_camera.last_camera.position;
         let active_weapon = active_weapon_id
@@ -666,7 +667,7 @@ impl GameplaySession {
             })
             && runtime_clip != 0
             && runtime_burst > 0
-            && !reloading;
+            && !action_locked;
         let active_matches = self
             .state
             .sound_state

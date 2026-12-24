@@ -368,6 +368,13 @@ impl PlayerCombat {
         self.active_index.and_then(|index| self.weapons.get(index))
     }
 
+    /// Reports whether reload or holster/equip currently blocks weapon actions.
+    pub(super) fn blocks_weapon_actions(&self) -> bool {
+        self.reload.timers_active()
+            || self.weapon().is_some_and(|runtime| runtime.reloading)
+            || self.weapon_switch.active()
+    }
+
     /// Returns the active weapon id when one exists.
     fn active_weapon_id(&self) -> Option<i32> {
         self.weapon().map(|runtime| runtime.weapon_id)

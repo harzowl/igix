@@ -367,6 +367,40 @@ fn sound_weapon(
     }
 }
 
+/// Builds one automatic firing session with loop and loop-end sounds.
+fn automatic_loop_session() -> (TempDir, GameplaySession) {
+    let sounds = [
+        ("fire_loop", "FIRE_LOOP", true),
+        ("fire_end", "FIRE_END", false),
+    ];
+    let options = sound_weapon(2, "fire_loop", "fire_end");
+
+    test_session(&options, true, &sounds, false)
+}
+
+/// Grants reserve ammo and installs one authored reload clip duration.
+fn install_reload_fixture(session: &mut GameplaySession, clip_seconds: f32) {
+    let weapon_id = session.player_weapon().expect("weapon").weapon_id;
+    let ammo_id = session.definitions().ammo[0].ammo_id;
+
+    session.add_player_ammo(ammo_id, 5);
+    session.set_weapon_reload_clip_durations(std::collections::BTreeMap::from([(
+        weapon_id,
+        clip_seconds,
+    )]));
+}
+
+/// Steps one held-fire input snapshot.
+fn step_fire(session: &mut GameplaySession) {
+    step_input(
+        session,
+        PlayerInput {
+            fire: true,
+            ..PlayerInput::default()
+        },
+    );
+}
+
 /// Returns the first test AI agent's current state.
 fn agent_state(session: &GameplaySession) -> AiAgentState {
     session.ai_agent(0).expect("agent").state
@@ -539,12 +573,7 @@ fn single_shot_weapon_uses_both_loaded_fire_samples() {
 
 #[test]
 fn automatic_weapon_loops_fire_sound_and_plays_loop_end_on_release() {
-    let sounds = [
-        ("fire_loop", "FIRE_LOOP", true),
-        ("fire_end", "FIRE_END", false),
-    ];
-    let options = sound_weapon(2, "fire_loop", "fire_end");
-    let (_temp, mut session) = test_session(&options, true, &sounds, false);
+    let (_temp, mut session) = automatic_loop_session();
 
     let _ = fire_once(&mut session);
 
@@ -576,6 +605,44 @@ fn automatic_weapon_loops_fire_sound_and_plays_loop_end_on_release() {
     assert_eq!(exhausted.len(), 1);
     assert_eq!(exhausted[0].sample_key, "FIRE_END");
     assert!(!exhausted[0].spatial.looping);
+}
+
+#[test]
+fn automatic_fire_loop_stays_silent_until_reload_animation_ends() {
+    let (_temp, mut session) = automatic_loop_session();
+
+    install_reload_fixture(&mut session, 3.0);
+
+    let _ = fire_once(&mut session);
+
+    release_trigger(&mut session);
+
+    let _ = session.drain_transient_sound_requests();
+    step_input(
+        &mut session,
+        PlayerInput {
+            reload: true,
+            ..PlayerInput::default()
+        },
+    );
+
+    for _ in 0..60 {
+        step_fire(&mut session);
+    }
+
+    assert!(session.sound_playback_requests().is_empty());
+    assert_eq!(session.player_weapon().expect("weapon").clip, 17);
+
+    for _ in 0..29 {
+        step_fire(&mut session);
+    }
+
+    assert!(session.sound_playback_requests().is_empty());
+    step_fire(&mut session);
+
+    let requests = session.sound_playback_requests();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].sample_key, "FIRE_LOOP");
 }
 
 #[test]
@@ -701,12 +768,9 @@ fn firing_restarts_fire_animation_serial_and_holds_while_trigger_stays_down() {
 #[test]
 fn reload_animation_duration_locks_action_after_magazine_refill() {
     let (_temp, mut session) = test_session(&TestWeapon::default(), false, &[], false);
-    let weapon_id = session.player_weapon().expect("weapon").weapon_id;
-    let ammo_id = session.definitions().ammo[0].ammo_id;
     let refilled_clip = 17;
 
-    session.add_player_ammo(ammo_id, 5);
-    session.set_weapon_reload_clip_durations(std::collections::BTreeMap::from([(weapon_id, 3.0)]));
+    install_reload_fixture(&mut session, 3.0);
     fire_once(&mut session);
     step_input(
         &mut session,
