@@ -8,11 +8,11 @@ use igix_gameplay::player::WorldVector;
 use igix_gameplay::systems::{EffectDescriptor, EffectSprite, SmokeFadeMode};
 use igix_render::{EffectArtHandles, EffectMaterial};
 
+use super::ENGINE_BILLBOARD_DIAMETER_SCALE;
 use super::geometry::{
     EffectCameraView, billboard_transform, decal_material, decal_transform,
-    min_screen_billboard_size, sprite_material, tracer_material, tracer_ribbon_mesh, world_vec,
+    min_screen_billboard_size, sprite_material, tracer_material, world_vec,
 };
-use super::{ENGINE_BILLBOARD_DIAMETER_SCALE, RECOVERED_TRACER_THICKNESS_METRES};
 
 mod builders;
 mod inputs;
@@ -48,23 +48,26 @@ impl EffectParts {
                 end,
                 start_colour,
                 end_colour,
+                start_fraction,
+                end_fraction,
                 alpha,
-                ..
             } => {
                 let Some(white_image) = white_image else {
-                    tracing::warn!("combat tracer skipped: missing white ribbon image");
+                    tracing::warn!("combat tracer skipped: missing white tracer image");
 
                     return None;
                 };
 
                 EffectParts::tracer_parts(
-                    camera.rotation(),
+                    camera,
                     white_image.clone(),
                     igix_gameplay::systems::effects::types::ShotTracer {
                         start,
                         end,
                         start_colour,
                         end_colour,
+                        start_fraction,
+                        end_fraction,
                         age_ticks: 0,
                         age_fraction: 0.0,
                         life_ticks: 0,

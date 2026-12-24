@@ -104,20 +104,20 @@ impl EffectParts {
         })
     }
 
-    /// Builds one tracer ribbon mesh with authored start/end colours.
+    /// Builds one recovered screen-width tracer line mesh.
     pub(super) fn tracer_parts(
-        camera_rotation: Quat,
+        camera: &EffectCameraView,
         white_image: Handle<Image>,
         input: igix_gameplay::systems::effects::types::ShotTracer,
     ) -> Option<EffectParts> {
-        let mesh = tracer_ribbon_mesh(
+        let mesh = camera.tracer_line_mesh(
             input.start,
             input.end,
             input.start_colour,
             input.end_colour,
+            input.start_fraction,
+            input.end_fraction,
             input.alpha,
-            camera_rotation,
-            RECOVERED_TRACER_THICKNESS_METRES,
         )?;
         let material = tracer_material(white_image);
         let sort_center = (world_vec(input.start) + world_vec(input.end)) * 0.5;

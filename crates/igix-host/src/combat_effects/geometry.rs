@@ -1,7 +1,7 @@
 //! Billboard, decal, tracer and material builders for transient effects.
 
 use bevy::mesh::{Indices, Mesh};
-use bevy::prelude::{Handle, Image, Quat, Transform, Vec3};
+use bevy::prelude::{Handle, Image, Quat, Transform, Vec2, Vec3};
 use igix_gameplay::ColorRgb;
 use igix_gameplay::player::WorldVector;
 use igix_gameplay::systems::SmokeFadeMode;
@@ -63,6 +63,123 @@ impl EffectCameraView {
     pub(crate) fn rotation(&self) -> Quat {
         self.transform.rotation
     }
+
+    /// Builds one recovered screen-width tracer line as a camera-facing quad.
+    ///
+    /// Retail projects the world segment after clipping against its `409.6` raw
+    /// near plane and submits a two-vertex line strip whose endpoints carry the
+    /// shot-range colour gradient and depth-attenuated alpha. Bevy's 3D pipeline
+    /// has no fixed one-pixel 3D line primitive, so this emits the equivalent
+    /// one-pixel-wide screen-space ribbon in world coordinates.
+    #[must_use]
+    pub(crate) fn tracer_line_mesh(
+        &self,
+        start: WorldVector,
+        end: WorldVector,
+        start_colour: ColorRgb,
+        end_colour: ColorRgb,
+        start_fraction: f32,
+        end_fraction: f32,
+        alpha: f32,
+    ) -> Option<Mesh> {
+        let tan_half_fov_y = self.tan_half_fov_y?;
+        let viewport_height = self.viewport_height?;
+
+        if tan_half_fov_y <= 0.0 || viewport_height <= 0.0 {
+            return None;
+        }
+
+        let clipped = self.clip_tracer_view_segment(start, end)?;
+        let (start_view, end_view) = (clipped.start_view, clipped.end_view);
+        let (start_depth, end_depth) = (clipped.start_depth, clipped.end_depth);
+        let projected_delta = Vec2::new(
+            end_view.x / end_depth - start_view.x / start_depth,
+            end_view.y / end_depth - start_view.y / start_depth,
+        );
+
+        if projected_delta.length_squared() <= 1.0e-12 {
+            return None;
+        }
+
+        let side = Vec2::new(-projected_delta.y, projected_delta.x).normalize();
+        let pixel_ratio = tan_half_fov_y * RECOVERED_TRACER_WIDTH_PIXELS / viewport_height;
+        let start_offset = tracer_view_offset(side, start_depth * pixel_ratio);
+        let end_offset = tracer_view_offset(side, end_depth * pixel_ratio);
+        let start_world = self.transform.translation + self.transform.rotation * start_view;
+        let end_world = self.transform.translation + self.transform.rotation * end_view;
+        let start_side = self.transform.rotation * start_offset;
+        let end_side = self.transform.rotation * end_offset;
+        let start_fraction = start_fraction.clamp(0.0, 1.0);
+        let end_fraction = end_fraction.clamp(0.0, 1.0);
+        let start_tint =
+            tracer_endpoint_tint(start_colour, end_colour, start_fraction, start_depth, alpha);
+        let end_tint =
+            tracer_endpoint_tint(start_colour, end_colour, end_fraction, end_depth, alpha);
+        let positions = vec![
+            start_world - start_side,
+            start_world + start_side,
+            end_world + end_side,
+            end_world - end_side,
+        ];
+
+        Some(tracer_mesh(
+            positions,
+            self.transform.rotation * Vec3::NEG_Z,
+            vec![start_tint, start_tint, end_tint, end_tint],
+        ))
+    }
+
+    /// Clips one tracer segment against the recovered near plane in camera space.
+    fn clip_tracer_view_segment(
+        &self,
+        start: WorldVector,
+        end: WorldVector,
+    ) -> Option<ClippedTracerSegment> {
+        let inverse_rotation = self.transform.rotation.inverse();
+        let near = RECOVERED_TRACER_NEAR_PLANE_METRES;
+        let mut start_view = inverse_rotation * (world_vec(start) - self.transform.translation);
+        let mut end_view = inverse_rotation * (world_vec(end) - self.transform.translation);
+        let mut start_depth = -start_view.z;
+        let mut end_depth = -end_view.z;
+
+        if start_depth <= near && end_depth <= near {
+            return None;
+        }
+
+        if start_depth <= near {
+            let fraction = (near - start_depth) / (end_depth - start_depth);
+
+            start_view = start_view.lerp(end_view, fraction);
+            start_depth = near;
+        } else if end_depth <= near {
+            let fraction = (near - end_depth) / (start_depth - end_depth);
+
+            end_view = end_view.lerp(start_view, fraction);
+            end_depth = near;
+        }
+
+        Some(ClippedTracerSegment {
+            start_view,
+            end_view,
+            start_depth,
+            end_depth,
+        })
+    }
+}
+
+/// Clipped camera-space tracer segment and positive endpoint depths.
+struct ClippedTracerSegment {
+    /// Clipped start position in camera space.
+    start_view: Vec3,
+
+    /// Clipped end position in camera space.
+    end_view: Vec3,
+
+    /// Positive start camera depth in metres.
+    start_depth: f32,
+
+    /// Positive end camera depth in metres.
+    end_depth: f32,
 }
 
 /// Expands a billboard side length to satisfy an optional minimum screen size.
@@ -112,6 +229,19 @@ pub(crate) fn billboard_transform(
 
 /// Recovered bullet-hole decal depth offset in metres (`12.288` raw units).
 pub(crate) const DECAL_SURFACE_OFFSET_METRES: f32 = 12.288 / 4096.0;
+
+/// Recovered tracer near-plane clip distance in metres (`409.6` raw units).
+pub(crate) const RECOVERED_TRACER_NEAR_PLANE_METRES: f32 = 409.6 / 4096.0;
+
+/// Recovered tracer depth-attenuation factor (`4.8828127e-7 * 0.1`).
+pub(crate) const RECOVERED_TRACER_DEPTH_ATTENUATION: f32 =
+    4.882_812_7e-7 * 0.100_000_001_490_116_12;
+
+/// Recovered minimum tracer endpoint alpha.
+pub(crate) const RECOVERED_TRACER_MIN_ALPHA: f32 = 0.2;
+
+/// Recovered fixed-function line width in screen pixels.
+pub(crate) const RECOVERED_TRACER_WIDTH_PIXELS: f32 = 1.0;
 
 /// Builds one oriented surface decal transform offset along its hit normal.
 #[must_use]
@@ -180,7 +310,7 @@ fn frame_uv_rect(frame: &EffectSpriteFrameScene) -> EffectUvRect {
     }
 }
 
-/// Builds the unlit white-textured material used by vertex-coloured tracer ribbons.
+/// Builds the unlit white-textured material used by vertex-coloured tracer lines.
 #[must_use]
 pub(crate) fn tracer_material(white_image: Handle<Image>) -> EffectMaterial {
     EffectRenderPolicy::tracer().material(
@@ -195,61 +325,47 @@ pub(crate) fn tracer_material(white_image: Handle<Image>) -> EffectMaterial {
     )
 }
 
-/// Builds one camera-facing tracer ribbon mesh with start/end vertex colours.
-#[must_use]
-pub(crate) fn tracer_ribbon_mesh(
-    start: WorldVector,
-    end: WorldVector,
-    start_colour: ColorRgb,
-    end_colour: ColorRgb,
-    alpha: f32,
-    camera_rotation: Quat,
-    thickness: f32,
-) -> Option<Mesh> {
-    let start_vec = world_vec(start);
-    let end_vec = world_vec(end);
-    let delta = end_vec - start_vec;
-    let length = delta.length();
+/// Builds the camera-space perpendicular offset for one tracer endpoint.
+fn tracer_view_offset(side: Vec2, depth_scaled_ratio: f32) -> Vec3 {
+    Vec3::new(
+        side.x * depth_scaled_ratio,
+        side.y * depth_scaled_ratio,
+        0.0,
+    )
+}
 
-    if length <= 1.0e-4 {
-        return None;
+/// Builds one endpoint tint from its shot-range gradient fraction and depth alpha.
+fn tracer_endpoint_tint(
+    start: ColorRgb,
+    end: ColorRgb,
+    fraction: f32,
+    depth_metres: f32,
+    alpha: f32,
+) -> EffectTint {
+    EffectTint::from_colour(
+        interpolate_tracer_colour(start, end, fraction),
+        tracer_endpoint_alpha(depth_metres, fraction, alpha),
+    )
+}
+
+/// Interpolates one authored tracer gradient endpoint at a shot-range fraction.
+fn interpolate_tracer_colour(start: ColorRgb, end: ColorRgb, fraction: f32) -> ColorRgb {
+    ColorRgb {
+        red: start.red + (end.red - start.red) * fraction,
+        green: start.green + (end.green - start.green) * fraction,
+        blue: start.blue + (end.blue - start.blue) * fraction,
     }
-
-    let direction = delta / length;
-    let camera_forward = camera_rotation * Vec3::NEG_Z;
-    let side = ribbon_side(direction, camera_forward);
-    let half = thickness.max(0.0) * 0.5;
-    let normal = side.cross(direction).normalize_or_zero();
-    let positions = ribbon_corner_positions(start_vec, end_vec, side, half);
-    let colours = ribbon_corner_colours(start_colour, end_colour, alpha);
-
-    Some(ribbon_mesh(positions, normal, colours))
 }
 
-/// Builds the four camera-facing corner positions of one tracer ribbon quad.
-fn ribbon_corner_positions(start: Vec3, end: Vec3, side: Vec3, half: f32) -> Vec<Vec3> {
-    vec![
-        start - side * half,
-        start + side * half,
-        end + side * half,
-        end - side * half,
-    ]
+/// Applies recovered camera-depth attenuation and minimum alpha to one endpoint.
+fn tracer_endpoint_alpha(depth_metres: f32, fraction: f32, alpha: f32) -> f32 {
+    let depth_factor = 1.0 - depth_metres * 4096.0 * RECOVERED_TRACER_DEPTH_ATTENUATION;
+
+    (depth_factor * fraction * alpha).clamp(RECOVERED_TRACER_MIN_ALPHA, 1.0)
 }
 
-/// Builds per-corner start and end tint colours for one tracer ribbon.
-fn ribbon_corner_colours(
-    start_colour: ColorRgb,
-    end_colour: ColorRgb,
-    alpha: f32,
-) -> Vec<EffectTint> {
-    let start_tint = EffectTint::from_colour(start_colour, alpha);
-    let end_tint = EffectTint::from_colour(end_colour, alpha);
-
-    vec![start_tint, start_tint, end_tint, end_tint]
-}
-
-/// Assembles one quad mesh from tracer ribbon corner attributes.
-fn ribbon_mesh(positions: Vec<Vec3>, normal: Vec3, colours: Vec<EffectTint>) -> Mesh {
+/// Assembles one two-triangle quad mesh from tracer line corner attributes.
+fn tracer_mesh(positions: Vec<Vec3>, normal: Vec3, colours: Vec<EffectTint>) -> Mesh {
     let positions: Vec<[f32; 3]> = positions
         .iter()
         .map(|position| position.to_array())
@@ -275,23 +391,6 @@ fn ribbon_mesh(positions: Vec<Vec3>, normal: Vec3, colours: Vec<EffectTint>) -> 
     mesh.insert_indices(Indices::U32(vec![0, 1, 2, 0, 2, 3]));
 
     mesh
-}
-
-/// Picks the perpendicular ribbon side facing the active camera.
-fn ribbon_side(direction: Vec3, camera_forward: Vec3) -> Vec3 {
-    let side = direction.cross(camera_forward);
-
-    if side.length_squared() > 1.0e-6 {
-        return side.normalize();
-    }
-
-    let fallback = direction.cross(Vec3::Y);
-
-    if fallback.length_squared() > 1.0e-6 {
-        fallback.normalize()
-    } else {
-        Vec3::X
-    }
 }
 
 /// Normalizes one gameplay normal, falling back upward for zero vectors.

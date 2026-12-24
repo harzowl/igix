@@ -10,10 +10,9 @@ use igix_gameplay::player::WorldVector;
 use igix_gameplay::systems::{EffectDescriptor, EffectSprite, SmokeFadeMode};
 use igix_render::{EffectBlendMode, EffectSpriteFrameScene};
 
-use crate::combat_effects::RECOVERED_TRACER_THICKNESS_METRES;
 use crate::combat_effects::geometry::{
-    DECAL_SURFACE_OFFSET_METRES, EffectCameraView, billboard_transform, decal_transform,
-    min_screen_billboard_size, sprite_material, tracer_ribbon_mesh,
+    DECAL_SURFACE_OFFSET_METRES, EffectCameraView, RECOVERED_TRACER_MIN_ALPHA, billboard_transform,
+    decal_transform, min_screen_billboard_size, sprite_material,
 };
 use crate::effect_policy::{
     EffectRenderPolicy, EffectTransparentOrder, camera_view_distance, effect_order_key,
@@ -205,41 +204,112 @@ fn decal_transform_aligns_quad_normal_and_offsets_from_surface() {
     assert!(approx(transformed.scale.y, 0.2));
 }
 
-#[test]
-fn tracer_ribbon_mesh_uses_authored_endpoint_colours_and_alpha() {
-    let start = WorldVector::new(0.0, 1.0, 0.0);
-    let end = WorldVector::new(0.0, 1.0, -3.0);
-    let start_colour = ColorRgb {
-        red: 1.0,
-        green: 0.25,
-        blue: 0.0,
+/// Builds one perspective test camera with a known vertical FOV and viewport.
+fn tracer_camera() -> EffectCameraView {
+    EffectCameraView {
+        transform: Transform::IDENTITY,
+        tan_half_fov_y: Some(0.75),
+        viewport_height: Some(480.0),
+    }
+}
+
+/// Extracts tracer mesh positions and RGBA colours for assertions.
+fn tracer_attributes(mesh: &bevy::mesh::Mesh) -> (Vec<[f32; 3]>, Vec<[f32; 4]>) {
+    let Some(VertexAttributeValues::Float32x3(positions)) =
+        mesh.attribute(bevy::mesh::Mesh::ATTRIBUTE_POSITION)
+    else {
+        panic!("tracer positions expected");
     };
-    let end_colour = ColorRgb {
-        red: 0.0,
-        green: 0.5,
-        blue: 1.0,
-    };
-    let mesh = tracer_ribbon_mesh(
-        start,
-        end,
-        start_colour,
-        end_colour,
-        0.6,
-        Quat::IDENTITY,
-        RECOVERED_TRACER_THICKNESS_METRES,
-    )
-    .expect("tracer mesh");
     let Some(VertexAttributeValues::Float32x4(colours)) =
         mesh.attribute(bevy::mesh::Mesh::ATTRIBUTE_COLOR)
     else {
         panic!("tracer colours expected");
     };
 
+    (positions.clone(), colours.clone())
+}
+
+#[test]
+fn tracer_line_mesh_uses_recovered_screen_width_gradient_and_depth_alpha() {
+    let mesh = tracer_camera()
+        .tracer_line_mesh(
+            WorldVector::new(1.0, 0.0, -2.0),
+            WorldVector::new(5.0, 1.0, -10.0),
+            ColorRgb {
+                red: 1.0,
+                green: 0.25,
+                blue: 0.0,
+            },
+            ColorRgb {
+                red: 0.0,
+                green: 0.5,
+                blue: 1.0,
+            },
+            0.25,
+            0.75,
+            1.0,
+        )
+        .expect("tracer mesh");
+    let (positions, colours) = tracer_attributes(&mesh);
+
+    assert_eq!(positions.len(), 4);
     assert_eq!(colours.len(), 4);
-    assert_eq!(colours[0], [1.0, 0.25, 0.0, 0.6]);
-    assert_eq!(colours[1], [1.0, 0.25, 0.0, 0.6]);
-    assert_eq!(colours[2], [0.0, 0.5, 1.0, 0.6]);
-    assert_eq!(colours[3], [0.0, 0.5, 1.0, 0.6]);
+
+    let start_width = (Vec3::from(positions[1]) - Vec3::from(positions[0])).length();
+    let end_width = (Vec3::from(positions[2]) - Vec3::from(positions[3])).length();
+
+    assert!(approx(start_width, 2.0 * 0.75 * 2.0 / 480.0));
+    assert!(approx(end_width, 2.0 * 0.75 * 10.0 / 480.0));
+    assert!(approx(colours[0][0], 0.75));
+    assert!(approx(colours[0][1], 0.3125));
+    assert!(approx(colours[0][2], 0.25));
+    assert!(approx(colours[0][3], 0.25 * (1.0 - 2.0 * 0.0002)));
+    assert!(approx(colours[2][0], 0.25));
+    assert!(approx(colours[2][1], 0.4375));
+    assert!(approx(colours[2][2], 0.75));
+    assert!(approx(colours[2][3], 0.75 * (1.0 - 10.0 * 0.0002)));
+    assert_eq!(colours[0], colours[1]);
+    assert_eq!(colours[2], colours[3]);
+}
+
+#[test]
+fn tracer_line_mesh_clips_to_recovered_near_plane_and_alpha_floor() {
+    let mesh = tracer_camera()
+        .tracer_line_mesh(
+            WorldVector::new(-1.0, 0.0, 1.0),
+            WorldVector::new(5.0, 1.0, -10.0),
+            ColorRgb::WHITE,
+            ColorRgb::WHITE,
+            0.0,
+            0.5,
+            1.0,
+        )
+        .expect("clipped tracer mesh");
+    let (positions, colours) = tracer_attributes(&mesh);
+    let start_center = (Vec3::from(positions[0]) + Vec3::from(positions[1])) * 0.5;
+
+    assert!(approx(start_center.z, -(409.6 / 4096.0)));
+    assert!(approx(start_center.x, -0.4));
+    assert!(approx(start_center.y, 0.1));
+    assert!(approx(colours[0][3], RECOVERED_TRACER_MIN_ALPHA));
+    assert!(colours[2][3] > RECOVERED_TRACER_MIN_ALPHA);
+}
+
+#[test]
+fn tracer_line_mesh_drops_camera_origin_radial_segment() {
+    assert!(
+        tracer_camera()
+            .tracer_line_mesh(
+                WorldVector::ZERO,
+                WorldVector::new(5.0, 1.0, -10.0),
+                ColorRgb::WHITE,
+                ColorRgb::WHITE,
+                0.0,
+                0.5,
+                1.0,
+            )
+            .is_none()
+    );
 }
 
 #[test]

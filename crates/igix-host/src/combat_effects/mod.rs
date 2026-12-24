@@ -23,12 +23,6 @@ use parts::EffectParts;
 
 use crate::gameplay::ViewerGameplay;
 
-/// Recovered tracer ribbon cross-section thickness in metres.
-///
-/// `ConfigureGunShotProjectileRender` offsets quad corners by `286.72` raw
-/// units on each side of the projectile segment.
-pub(crate) const RECOVERED_TRACER_THICKNESS_METRES: f32 = (2.0 * 286.720_001_220_703_1) / 4096.0;
-
 /// Converts a unit billboard half-extent into its full card side length.
 const ENGINE_BILLBOARD_DIAMETER_SCALE: f32 = 2.0;
 
@@ -51,7 +45,7 @@ pub(crate) struct EffectDrawContext<'w, 's> {
     /// Entity command queue for spawned effect visuals.
     commands: Commands<'w, 's>,
 
-    /// Mesh asset collection receiving tracer ribbon meshes.
+    /// Mesh asset collection receiving tracer line meshes.
     meshes: ResMut<'w, Assets<Mesh>>,
 
     /// Material asset collection receiving descriptor effect materials.
@@ -94,7 +88,7 @@ struct SpawnedEffect {
     /// Material created for this descriptor.
     material: Handle<EffectMaterial>,
 
-    /// Dynamic mesh created for a tracer ribbon when required.
+    /// Dynamic mesh created for a tracer line when required.
     mesh: Option<Handle<Mesh>>,
 }
 
