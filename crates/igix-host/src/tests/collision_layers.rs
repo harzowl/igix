@@ -33,42 +33,62 @@ fn flat_collision_part(layer: ModelCollisionLayer, y: f32, material_id: i16) -> 
     }
 }
 
-#[test]
-fn world_collision_separates_default_world_and_player_layers() {
-    let (mut world, _render) = fixture::world_and_render();
+/// Pushes one synthetic model and placement into the supplied world.
+fn push_collision_placement(
+    world: &mut igix_world::WorldScene,
+    model_name: &str,
+    kind: PlacementKind,
+    raw_task_index: usize,
+    attachment_path: Vec<usize>,
+    collision_parts: Vec<ModelCollisionPart>,
+) {
     let local_bounds = AxisAlignedBounds {
         min: RenderPosition::new(-10.0, 0.0, -10.0),
         max: RenderPosition::new(10.0, 1.0, 10.0),
     };
 
     world.geometry.models.push(ModelMesh {
-        model_name: "two_layer_object".to_owned(),
+        model_name: model_name.to_owned(),
         sections: Vec::new(),
         bounds: Some(local_bounds),
         bounding_radius: 15.0,
         attachments: Vec::new(),
         magic_vertices: Vec::new(),
-        collision_parts: vec![
-            flat_collision_part(ModelCollisionLayer::DefaultWorld, 0.0, 7),
-            flat_collision_part(ModelCollisionLayer::Player, 0.1, 21),
-        ],
+        collision_parts,
     });
     world.geometry.placements.push(ModelPlacement {
-        kind: PlacementKind::Building,
-        model_name: "two_layer_object".to_owned(),
+        kind,
+        model_name: model_name.to_owned(),
         mesh_index: 0,
-        raw_task_index: 2000,
+        raw_task_index,
         model_instance_index: 0,
         local_radius: 15.0,
         lightmap: None,
         baked_vertex_colours: None,
-        attachment_path: Vec::new(),
+        attachment_path,
         transform: SceneTransform::from_translation(RenderPosition::new(0.0, 0.0, 0.0)),
         source_position: RawPosition::ZERO,
         render_bounds: local_bounds,
     });
+}
 
-    let collision = crate::session::world_collision(&world).expect("stage collision");
+#[test]
+fn world_collision_separates_default_world_and_player_layers() {
+    let (mut world, _render) = fixture::world_and_render();
+
+    push_collision_placement(
+        &mut world,
+        "two_layer_object",
+        PlacementKind::Building,
+        2000,
+        Vec::new(),
+        vec![
+            flat_collision_part(ModelCollisionLayer::DefaultWorld, 0.0, 7),
+            flat_collision_part(ModelCollisionLayer::Player, 0.1, 21),
+        ],
+    );
+
+    let collision = crate::session::world_collision(&world, None).expect("stage collision");
     let world_hit = collision
         .segment_hit(WorldVector::vertical(1.0), WorldVector::vertical(-1.0))
         .expect("default world floor");
@@ -80,4 +100,38 @@ fn world_collision_separates_default_world_and_player_layers() {
     assert!(world_hit.point.y.abs() < 1.0e-6);
     assert!((support.point.y - 0.1).abs() < 1.0e-6);
     assert_eq!(support.material, 7);
+}
+
+#[test]
+fn world_collision_adds_glass_attachments_only_for_glass_material_queries() {
+    let (mut world, _render) = fixture::world_and_render();
+
+    push_collision_placement(
+        &mut world,
+        "glass_pane",
+        PlacementKind::Attachment,
+        2001,
+        vec![0],
+        vec![flat_collision_part(
+            ModelCollisionLayer::DefaultWorld,
+            0.0,
+            14,
+        )],
+    );
+
+    let with_glass =
+        crate::session::world_collision(&world, Some(14)).expect("stage collision with glass");
+    let hit = with_glass
+        .segment_hit(WorldVector::vertical(1.0), WorldVector::vertical(-1.0))
+        .expect("glass attachment collision hit");
+
+    assert_eq!(hit.material, 14);
+
+    let without_glass =
+        crate::session::world_collision(&world, None).expect("stage collision without glass");
+    assert!(
+        without_glass
+            .segment_hit(WorldVector::vertical(1.0), WorldVector::vertical(-1.0))
+            .is_none()
+    );
 }

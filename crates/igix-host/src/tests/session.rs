@@ -227,7 +227,7 @@ fn load_level(level: &str) -> LoadedLevel {
         .mission(&mission)
         .build()
         .expect("world scene");
-    let collision = crate::session::world_collision(&world).expect("stage collision");
+    let collision = crate::session::world_collision(&world, None).expect("stage collision");
 
     LoadedLevel {
         root,

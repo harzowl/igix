@@ -90,7 +90,13 @@ impl ViewerSession {
             settings.display.gamma,
         );
 
-        let mut collision = world_collision(world)?;
+        let glass_material = gameplay.as_ref().and_then(|session| {
+            session
+                .definitions()
+                .material_by_name("Glass")
+                .and_then(|material| i16::try_from(material.index).ok())
+        });
+        let mut collision = world_collision(world, glass_material)?;
 
         if let Some(session) = gameplay.as_ref() {
             session.configure_camera_collision(&mut collision);
@@ -374,11 +380,18 @@ pub fn world_model_magic_vertices(
 }
 
 /// Builds stage collision geometry from model collision meshes and terrain cells.
-pub(crate) fn world_collision(world: &WorldScene) -> Result<CollisionWorld, HostError> {
+///
+/// When the gameplay material table provides a Glass index, solid glass
+/// attachment geometry joins default world collision for bullet and camera
+/// queries without joining the player movement layer.
+pub(crate) fn world_collision(
+    world: &WorldScene,
+    glass_material: Option<i16>,
+) -> Result<CollisionWorld, HostError> {
     let mut collision = CollisionWorld::new();
 
     collision.enable_player_layer();
-    add_placement_collision(&mut collision, world);
+    add_placement_collision(&mut collision, world, glass_material);
 
     let collider = world
         .geometry
@@ -502,7 +515,11 @@ struct FenceAnchorExtents {
 }
 
 /// Appends transformed model collision triangles for every placement.
-fn add_placement_collision(collision: &mut CollisionWorld, world: &WorldScene) {
+fn add_placement_collision(
+    collision: &mut CollisionWorld,
+    world: &WorldScene,
+    glass_material: Option<i16>,
+) {
     for placement in &world.geometry.placements {
         if matches!(
             placement.kind,
@@ -513,8 +530,16 @@ fn add_placement_collision(collision: &mut CollisionWorld, world: &WorldScene) {
                 | igix_world::PlacementKind::Heli
                 | igix_world::PlacementKind::Plane
                 | igix_world::PlacementKind::Train
-        ) || !placement.attachment_path.is_empty()
-        {
+        ) {
+            continue;
+        }
+
+        let glass_attachment = !placement.attachment_path.is_empty()
+            && glass_material.is_some_and(|material| {
+                placement_has_collision_material(world, placement, material)
+            });
+
+        if !placement.attachment_path.is_empty() && !glass_attachment {
             continue;
         }
 
@@ -532,6 +557,28 @@ fn add_placement_collision(collision: &mut CollisionWorld, world: &WorldScene) {
             add_part_collision(collision, part, placement.transform, character);
         }
     }
+}
+
+/// Reports whether one placement's solid collision triangles reference a material.
+fn placement_has_collision_material(
+    world: &WorldScene,
+    placement: &igix_world::ModelPlacement,
+    material_id: i16,
+) -> bool {
+    let Some(mesh) = world.geometry.models.get(placement.mesh_index) else {
+        return false;
+    };
+
+    mesh.collision_parts.iter().any(|part| {
+        part.triangles.iter().any(|triangle| {
+            part.materials
+                .get(usize::from(triangle.material))
+                .is_some_and(|material| {
+                    material.portal == 0xffff
+                        && collision_game_material(material.material_id) == material_id
+                })
+        })
+    })
 }
 
 /// Adds one transformed collision part to the layer selected by its CMSH level.

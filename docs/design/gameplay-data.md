@@ -408,6 +408,14 @@
 - Automatic weapons loop `Fire Sound Loop/Single Sample` while trigger, burst and clip allow.
 - They play `Fire Sound Loop End Sample` when firing stops.
 - Each shot resolves `WeaponDefinition` hitscan against AI actor spheres and world collision.
+- Hitscan continues through surfaces when loaded weapon penetration passes material rules.
+- Equal-threshold penetration uses the recovered `0.6` roll per surface.
+- Penetrated surfaces use the passed-through impact block; blocked hits use the primary block.
+- Each traversed surface records its own distance, point, normal and material for effects.
+- Shots check terrain, world and actors segment by segment after each penetration step.
+- Glass attachment collision triangles join default world collision for bullet and camera queries.
+- Undefined materials and impenetrable surfaces stop the remaining shot path.
+- A shot records at most ten world-surface interactions along its path.
 - Damage applies to agent health; dead soldiers mark flow `HumanSoldier_<id>.isDead`.
 - Reload follows `reload_time` in 30 Hz ticks and consumes calibre-matched reserve ammo.
 - It starts automatically on empty trigger or explicit request.
