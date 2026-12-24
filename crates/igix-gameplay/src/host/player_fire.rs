@@ -865,10 +865,6 @@ impl GameplaySession {
 
         if !melee {
             for (surface_index, surface) in outcome.surfaces.iter().enumerate() {
-                if let Some(placement_tag) = surface.object_tag {
-                    self.break_world_object(placement_tag, surface.point, outcome.direction);
-                }
-
                 let material_effect = surface.material_index.and_then(|index| {
                     self.session_definitions
                         .definitions
@@ -882,16 +878,25 @@ impl GameplaySession {
                 });
 
                 if let Some(effect) = &material_effect {
+                    self.queue_effect_sound(
+                        effect.impact_sound.as_deref().unwrap_or(""),
+                        surface.point,
+                        false,
+                    );
+                }
+
+                if let Some(placement_tag) = surface.object_tag {
+                    self.break_world_object(placement_tag, surface.point, outcome.direction);
+
+                    continue;
+                }
+
+                if let Some(effect) = &material_effect {
                     self.session_effects.effects.spawn_material_impact(
                         surface.point,
                         surface.normal,
                         outcome.direction,
                         effect,
-                    );
-                    self.queue_effect_sound(
-                        effect.impact_sound.as_deref().unwrap_or(""),
-                        surface.point,
-                        false,
                     );
                 }
             }

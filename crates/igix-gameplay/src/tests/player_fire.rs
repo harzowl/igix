@@ -1995,7 +1995,7 @@ fn player_hitscan_breaks_tagged_glass_and_emits_shards() {
             .any(|descriptor| descriptor.model_name == "glass_shard_test")
     );
     assert!(
-        effects
+        !effects
             .iter()
             .any(|descriptor| matches!(descriptor, EffectDescriptor::Decal { .. })),
         "{effects:?}"
