@@ -2,6 +2,13 @@
 
 mod support;
 
+/// Loads retail gameplay definitions from the corpus root.
+fn corpus_definitions() -> igix_gameplay::definitions::GameplayDefinitions {
+    let root = igix_assets::DataRoot::open(igix_test_support::corpus_root()).expect("root");
+
+    igix_gameplay::definitions::GameplayDefinitions::load(&root).expect("definitions")
+}
+
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn level4_view_model_loads_human_view_hand_and_weapon_on_bone_three() {
@@ -133,9 +140,7 @@ fn world_loads_transient_weapon_effect_models_and_gun_model_points() {
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
 fn view_model_samples_loaded_action_clips_at_runtime() {
-    let root = igix_assets::DataRoot::open(igix_test_support::corpus_root()).expect("root");
-    let definitions =
-        igix_gameplay::definitions::GameplayDefinitions::load(&root).expect("definitions");
+    let definitions = corpus_definitions();
     let scene = support::world_scene("location0/level4");
     let variant = scene
         .presentation
@@ -170,6 +175,35 @@ fn view_model_samples_loaded_action_clips_at_runtime() {
     assert_ne!(stand.hand, fire.hand);
     assert!(variant.pose(-1, 0.0).is_none());
     assert!(variant.pose(999_999, 0.0).is_none());
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn glock_reload_clip_exposes_authored_animation_trigger_sounds() {
+    let definitions = corpus_definitions();
+    let glock = definitions
+        .weapon_by_script_constant("WEAPON_ID_GLOCK")
+        .expect("glock");
+    let reload_sound_trigger = definitions
+        .anim_triggers
+        .iter()
+        .find(|trigger| trigger.sound_name() == Some("glock_reload_1"))
+        .expect("glock reload animation trigger")
+        .trigger_id;
+    let scene = support::world_scene("location0/level4");
+    let variant = scene
+        .presentation
+        .view_model
+        .variant(glock.identity.weapon_id)
+        .expect("glock variant");
+    let reload_clip = glock.animations.core.reload;
+    let duration = variant
+        .clip_duration(reload_clip)
+        .expect("reload clip duration");
+    let triggers = variant.clip_event_triggers_between(reload_clip, -1.0, duration);
+
+    assert_eq!(triggers.len(), 3);
+    assert!(triggers.contains(&reload_sound_trigger));
 }
 
 #[test]

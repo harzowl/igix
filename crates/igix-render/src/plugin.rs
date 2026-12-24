@@ -135,5 +135,6 @@ pub(crate) fn init_runtime_resources(app: &mut bevy::prelude::App) {
     app.init_resource::<crate::object_override::DynamicObjectOverrides>();
     app.init_resource::<CloudMaterialHandles>();
     app.init_resource::<DynamicRenderState>();
+    app.init_resource::<crate::systems::ViewModelAnimationEvents>();
     app.init_resource::<crate::transient_models::TransientModelInstances>();
 }

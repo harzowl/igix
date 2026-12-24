@@ -148,6 +148,27 @@ impl ViewModelVariant {
             .is_some_and(|clip| clip.cyclic)
     }
 
+    /// Collects authored clip event trigger ids in one interval.
+    #[must_use]
+    pub fn clip_event_triggers_between(
+        &self,
+        clip_id: i32,
+        start_seconds: f32,
+        end_seconds: f32,
+    ) -> Vec<i32> {
+        let Some(animation) = self.animation.as_ref() else {
+            return Vec::new();
+        };
+        let Some(clip) = animation.hand_set.clip(clip_id) else {
+            return Vec::new();
+        };
+
+        clip.events_between(start_seconds, end_seconds)
+            .into_iter()
+            .map(|event| event.trigger_id)
+            .collect()
+    }
+
     /// Samples the hand and attached weapon for one loaded clip at a time.
     ///
     /// Missing clip ids or variants without retained skin data fail closed

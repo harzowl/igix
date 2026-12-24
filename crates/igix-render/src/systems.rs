@@ -83,6 +83,25 @@ pub struct ViewModelWeapon {
     pub vertical_offset_metres: f32,
 }
 
+/// Pending animation-trigger ids emitted by view-model clip playback.
+#[derive(Resource, Debug, Clone, Default)]
+pub struct ViewModelAnimationEvents {
+    /// Trigger ids emitted since the host last drained the queue.
+    triggers: Vec<i32>,
+}
+
+impl ViewModelAnimationEvents {
+    /// Appends one emitted animation trigger id for host audio dispatch.
+    pub(crate) fn push_trigger(&mut self, trigger_id: i32) {
+        self.triggers.push(trigger_id);
+    }
+
+    /// Drains all queued animation trigger ids.
+    pub fn drain_triggers(&mut self) -> Vec<i32> {
+        std::mem::take(&mut self.triggers)
+    }
+}
+
 /// Marker linking one spawned view-model mesh batch to its source section.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ViewModelBatchLink {
@@ -351,6 +370,7 @@ pub(crate) fn update_view_model_animation(
     scene: Option<Res<RenderSceneData>>,
     time: Res<Time>,
     mut playback: Local<HashMap<i32, ViewModelPlayback>>,
+    mut animation_events: ResMut<ViewModelAnimationEvents>,
     batches: Query<ViewModelBatchQuery>,
     mut meshes: ResMut<Assets<Mesh>>,
 ) {
@@ -376,17 +396,57 @@ pub(crate) fn update_view_model_animation(
             continue;
         };
         let source = variant.source.clone();
-        let next = resolve_view_model_playback(
-            &source,
-            &request,
-            playback.get(&request.weapon_id).copied(),
-            delta,
-        );
+        let previous = playback.get(&request.weapon_id).copied();
+        let next = resolve_view_model_playback(&source, &request, previous, delta);
+
+        for trigger_id in view_model_clip_event_triggers(&source, previous, next) {
+            animation_events.push_trigger(trigger_id);
+        }
 
         playback.insert(request.weapon_id, next);
 
         apply_view_model_pose(&source, next, &batches, &mut meshes);
     }
+}
+
+/// Collects authored view-model clip events crossed between two playback states.
+fn view_model_clip_event_triggers(
+    source: &ViewModelVariant,
+    previous: Option<ViewModelPlayback>,
+    next: ViewModelPlayback,
+) -> Vec<i32> {
+    if next.clip_id < 0 {
+        return Vec::new();
+    }
+
+    let Some(previous) = previous else {
+        return source.clip_event_triggers_between(next.clip_id, -1.0, next.time_seconds);
+    };
+    let restarted = previous.clip_id != next.clip_id || previous.clip_serial != next.clip_serial;
+
+    if restarted {
+        return source.clip_event_triggers_between(next.clip_id, -1.0, next.time_seconds);
+    }
+
+    if (next.time_seconds - previous.time_seconds).abs() <= f32::EPSILON {
+        return Vec::new();
+    }
+
+    if next.loops && next.time_seconds < previous.time_seconds {
+        let Some(duration) = source
+            .clip_duration(next.clip_id)
+            .filter(|duration| duration.is_finite() && *duration > 0.0)
+        else {
+            return Vec::new();
+        };
+        let mut triggers =
+            source.clip_event_triggers_between(next.clip_id, previous.time_seconds, duration);
+        triggers.extend(source.clip_event_triggers_between(next.clip_id, -1.0, next.time_seconds));
+
+        return triggers;
+    }
+
+    source.clip_event_triggers_between(next.clip_id, previous.time_seconds, next.time_seconds)
 }
 
 /// Clamps a frame delta into a finite non-negative duration.
