@@ -17,6 +17,9 @@ pub struct EffectModel {
 pub struct EffectModelScene {
     /// Loaded effect model records in first-reference order.
     pub models: Vec<EffectModel>,
+
+    /// Destructible world placements paired with their shard effect models.
+    pub breakable_objects: Vec<crate::breakable::BreakableObject>,
 }
 
 impl EffectModelScene {

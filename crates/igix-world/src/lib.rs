@@ -12,6 +12,7 @@ pub use igix_formats_mef::MefCollisionLayer as ModelCollisionLayer;
 
 pub mod baked_light;
 pub mod bitmap_font;
+pub mod breakable;
 pub mod cursor;
 pub mod dynamics;
 pub mod effect_art;
@@ -38,6 +39,7 @@ pub mod texture;
 pub mod viewmodel;
 
 pub use bitmap_font::{BitmapFontGlyph, BitmapFontScene};
+pub use breakable::{BreakableKind, BreakableObject, BreakableShard, BreakableSource};
 pub use cursor::CursorScene;
 pub use dynamics::{
     AiGunState, AnimationEventDescriptor, CarAiRouteCommand, CharacterOverride,

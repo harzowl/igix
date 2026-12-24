@@ -1,6 +1,7 @@
 //! MEF model meshes, MTP model mappings and render-local static placements.
 
 mod attachments;
+mod breakable;
 mod catalog;
 mod collision;
 mod grounding;
@@ -364,6 +365,36 @@ pub struct ModelMesh {
 
     /// Decoded collision parts from optional `CMSH` collision chunks.
     pub collision_parts: Vec<ModelCollisionPart>,
+}
+
+impl ModelMesh {
+    /// Creates an empty model shell with no sections or auxiliary records.
+    #[must_use]
+    pub(crate) fn empty(model_name: String) -> Self {
+        Self {
+            model_name,
+            sections: Vec::new(),
+            bounds: None,
+            bounding_radius: 0.0,
+            attachments: Vec::new(),
+            magic_vertices: Vec::new(),
+            collision_parts: Vec::new(),
+        }
+    }
+
+    /// Reports whether solid collision triangles reference one material id.
+    #[must_use]
+    pub fn uses_collision_material(&self, material_id: i16) -> bool {
+        self.collision_parts.iter().any(|part| {
+            part.triangles.iter().any(|triangle| {
+                part.materials
+                    .get(usize::from(triangle.material))
+                    .is_some_and(|material| {
+                        material.portal == 0xffff && material.material_id == material_id
+                    })
+            })
+        })
+    }
 }
 
 /// Object lightmap page textures bound to one placement's LOD-0 model.
