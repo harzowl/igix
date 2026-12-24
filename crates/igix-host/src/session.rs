@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use igix_core::{DiagnosticStage, MissionPath, RenderPosition};
-use igix_gameplay::definitions::GameplayDefinitions;
+use igix_gameplay::definitions::{GameplayDefinitions, WeaponFireClipDurations};
 use igix_gameplay::player::{
     CollisionTriangle, CollisionWorld, FenceHazard, SurfaceHit, TerrainCollisionSource, WorldVector,
 };
@@ -134,6 +134,10 @@ impl ViewerSession {
             .as_ref()
             .map(|session| weapon_reload_clip_durations(world, session.definitions()))
             .unwrap_or_default();
+        let action_clip_durations = gameplay
+            .as_ref()
+            .map(|session| weapon_action_clip_durations(world, session.definitions()))
+            .unwrap_or_default();
         let gameplay = gameplay
             .map(|mut session| {
                 session.set_fence_hazards(fence_hazards);
@@ -142,6 +146,7 @@ impl ViewerSession {
                 session.set_model_magic_vertices(model_magic_vertices);
                 session.set_actor_collision_bounds(actor_collision_bounds);
                 session.set_weapon_reload_clip_durations(reload_clip_durations);
+                session.set_weapon_action_clip_durations(action_clip_durations);
                 session.set_audio_settings(audio)?;
                 seed_initial_task_rotations(&mut session, world);
 
@@ -273,24 +278,82 @@ pub(crate) fn actor_collision_bounds(
         .collect())
 }
 
-/// Resolves loaded HumanView reload-clip durations keyed by weapon id.
-pub(crate) fn weapon_reload_clip_durations(
-    world: &WorldScene,
-    definitions: &GameplayDefinitions,
-) -> BTreeMap<i32, f32> {
+/// Loaded view-model variant paired with its canonical weapon definition.
+struct ViewModelWeapon<'a> {
+    /// Active gameplay weapon id.
+    weapon_id: i32,
+
+    /// Loaded HumanView variant.
+    variant: &'a igix_world::ViewModelVariant,
+
+    /// Loaded weapon definition.
+    weapon: &'a igix_gameplay::definitions::WeaponDefinition,
+}
+
+/// Pairs loaded view-model variants with their canonical weapon definitions.
+fn view_model_weapons<'a>(
+    world: &'a WorldScene,
+    definitions: &'a GameplayDefinitions,
+) -> impl Iterator<Item = ViewModelWeapon<'a>> + 'a {
     world
         .presentation
         .view_model
         .variants
         .iter()
-        .filter_map(|variant| {
+        .filter_map(move |variant| {
             let weapon = definitions
                 .weapons
                 .iter()
                 .find(|weapon| weapon.identity.weapon_id == variant.weapon_id)?;
-            let duration = variant.clip_duration(weapon.animations.core.reload)?;
 
-            (duration.is_finite() && duration > 0.0).then_some((variant.weapon_id, duration))
+            Some(ViewModelWeapon {
+                weapon_id: variant.weapon_id,
+                variant,
+                weapon,
+            })
+        })
+}
+
+/// Reads one positive finite HumanView clip duration.
+fn positive_clip_duration(variant: &igix_world::ViewModelVariant, clip_id: i32) -> Option<f32> {
+    variant
+        .clip_duration(clip_id)
+        .filter(|duration| duration.is_finite() && *duration > 0.0)
+}
+
+/// Resolves loaded HumanView reload-clip durations keyed by weapon id.
+pub(crate) fn weapon_reload_clip_durations(
+    world: &WorldScene,
+    definitions: &GameplayDefinitions,
+) -> BTreeMap<i32, f32> {
+    view_model_weapons(world, definitions)
+        .filter_map(|entry| {
+            let duration =
+                positive_clip_duration(entry.variant, entry.weapon.animations.core.reload)?;
+
+            Some((entry.weapon_id, duration))
+        })
+        .collect()
+}
+
+/// Resolves loaded HumanView `FireAnim1..3` clip durations keyed by weapon id.
+pub(crate) fn weapon_action_clip_durations(
+    world: &WorldScene,
+    definitions: &GameplayDefinitions,
+) -> BTreeMap<i32, WeaponFireClipDurations> {
+    view_model_weapons(world, definitions)
+        .filter_map(|entry| {
+            let fire = &entry.weapon.animations.fire;
+            let durations = WeaponFireClipDurations {
+                primary: positive_clip_duration(entry.variant, fire.fire_primary).unwrap_or(0.0),
+                secondary: positive_clip_duration(entry.variant, fire.fire_secondary)
+                    .unwrap_or(0.0),
+                tertiary: positive_clip_duration(entry.variant, fire.fire_tertiary).unwrap_or(0.0),
+            };
+            let loaded =
+                durations.primary > 0.0 || durations.secondary > 0.0 || durations.tertiary > 0.0;
+
+            loaded.then_some((entry.weapon_id, durations))
         })
         .collect()
 }
