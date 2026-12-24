@@ -21,14 +21,87 @@ pub struct ViewModelSectionPose {
     pub normals: Vec<SceneNormal>,
 }
 
-/// Runtime posed hand and weapon sections for one animation clip sample.
+/// Recovered HumanView event-slot bones driving dynamic weapon attachments.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ViewModelWeaponPartRole {
+    /// Gun-clip family synced through gun event slot four on skeleton bone 52.
+    Clip,
+
+    /// Gun-moving-part family synced through gun event slot five on skeleton bone 55.
+    MovingPart,
+}
+
+impl ViewModelWeaponPartRole {
+    /// Returns the HumanView skeleton bone index carrying this attachment.
+    #[must_use]
+    pub const fn bone_index(self) -> usize {
+        match self {
+            Self::Clip => 52,
+            Self::MovingPart => 55,
+        }
+    }
+}
+
+/// One posed dynamic weapon attachment rendered independently from the weapon body.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ViewModelWeaponPart {
+    /// Recovered attachment bone family.
+    pub role: ViewModelWeaponPartRole,
+
+    /// Child attachment mesh posed at its stand-clip bone for initial display.
+    pub mesh: ModelMesh,
+}
+
+/// Runtime posed dynamic weapon attachment for one animation clip sample.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ViewModelWeaponPartPose {
+    /// Recovered attachment bone family.
+    pub role: ViewModelWeaponPartRole,
+
+    /// Posed attachment mesh sections.
+    pub sections: Vec<ViewModelSectionPose>,
+}
+
+/// Runtime posed hand, weapon and dynamic attachment sections for one clip sample.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ViewModelPose {
     /// Posed HumanView hand sections.
     pub hand: Vec<ViewModelSectionPose>,
 
-    /// Posed attached weapon sections.
+    /// Posed attached weapon body sections.
     pub weapon: Vec<ViewModelSectionPose>,
+
+    /// Posed dynamic weapon attachment sections in variant part order.
+    pub parts: Vec<ViewModelWeaponPartPose>,
+}
+
+/// Raw child attachment mesh retained for per-frame skeleton-bone posing.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct ViewModelWeaponPartSource {
+    /// Recovered attachment bone family.
+    pub(crate) role: ViewModelWeaponPartRole,
+
+    /// Child attachment mesh in its own local space before bone attachment.
+    pub(crate) mesh: ModelMesh,
+}
+
+/// Runtime animation inputs retained before converting to the public variant.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct ViewModelAnimationSource {
+    /// Raw skin bindings for the HumanView hand model.
+    pub(crate) hand_skin: Arc<ModelSkin>,
+
+    /// HumanView skeleton animation set.
+    pub(crate) hand_set: Arc<AnimationSet>,
+
+    /// Rigid weapon body mesh before attachment to the HumanView weapon bone.
+    pub(crate) weapon_base: ModelMesh,
+
+    /// Dynamic child attachments placed by recovered HumanView skeleton bones.
+    pub(crate) weapon_parts: Vec<ViewModelWeaponPartSource>,
+
+    /// Initial authored stand clip id.
+    pub(crate) stand_clip: i32,
 }
 
 /// Runtime animation source retained for one first-person weapon variant.
@@ -40,8 +113,11 @@ struct ViewModelAnimation {
     /// HumanView skeleton animation set.
     hand_set: Arc<AnimationSet>,
 
-    /// Rigid weapon mesh before attachment to the HumanView weapon bone.
+    /// Rigid weapon body mesh before attachment to the HumanView weapon bone.
     weapon_base: ModelMesh,
+
+    /// Dynamic child attachments placed by recovered HumanView skeleton bones.
+    weapon_parts: Vec<ViewModelWeaponPartSource>,
 }
 
 /// One selectable first-person hand and weapon model variant.
@@ -56,9 +132,13 @@ pub struct ViewModelVariant {
     #[builder(start_fn)]
     pub hand: ModelMesh,
 
-    /// Equipped weapon mesh attached at the recovered HumanView weapon bone.
+    /// Equipped weapon body mesh attached at the recovered HumanView weapon bone.
     #[builder(start_fn)]
     pub weapon: ModelMesh,
+
+    /// Dynamic weapon attachments posed independently by skeleton bones.
+    #[builder(skip = Vec::new())]
+    pub parts: Vec<ViewModelWeaponPart>,
 
     /// Runtime clip sampling source when the loaded models retained skin data.
     #[builder(skip = None)]
@@ -75,17 +155,18 @@ impl ViewModelVariant {
         weapon_id: i32,
         hand: ModelMesh,
         weapon: ModelMesh,
-        hand_skin: Arc<ModelSkin>,
-        hand_set: Arc<AnimationSet>,
-        weapon_base: ModelMesh,
-        stand_clip: i32,
+        parts: Vec<ViewModelWeaponPart>,
+        source: ViewModelAnimationSource,
     ) -> Self {
         let mut variant = ViewModelVariant::new(weapon_id, hand, weapon).build();
+        let stand_clip = source.stand_clip;
 
+        variant.parts = parts;
         variant.animation = Some(ViewModelAnimation {
-            hand_skin,
-            hand_set,
-            weapon_base,
+            hand_skin: source.hand_skin,
+            hand_set: source.hand_set,
+            weapon_base: source.weapon_base,
+            weapon_parts: source.weapon_parts,
         });
         variant.stand_clip = stand_clip;
 
@@ -169,22 +250,23 @@ impl ViewModelVariant {
             .collect()
     }
 
-    /// Samples the hand and attached weapon for one loaded clip at a time.
+    /// Samples the hand, weapon body and dynamic attachments for one loaded clip.
     ///
     /// Missing clip ids or variants without retained skin data fail closed
     /// with `None` so the caller keeps its last valid pose.
     #[must_use]
     pub fn pose(&self, clip_id: i32, time_seconds: f32) -> Option<ViewModelPose> {
         let animation = self.animation.as_ref()?;
-        let clip = (clip_id >= 0)
-            .then(|| animation.hand_set.clip(clip_id))
-            .flatten()?;
+
+        if clip_id < 0 || animation.hand_set.clip(clip_id).is_none() {
+            return None;
+        }
+
         let time = if time_seconds.is_finite() {
             time_seconds
         } else {
             0.0
         };
-        let _clip = clip;
         let posed = animation
             .hand_skin
             .pose_sections_and_normals_with_root_motion(&animation.hand_set, clip_id, time);
@@ -199,10 +281,25 @@ impl ViewModelVariant {
             .zip(posed.normals)
             .map(|(positions, normals)| ViewModelSectionPose { positions, normals })
             .collect();
+        let mut parts = Vec::with_capacity(animation.weapon_parts.len());
+
+        for part in &animation.weapon_parts {
+            let bone = animation.hand_set.pose_bone_transform_with_root_motion(
+                clip_id,
+                time,
+                part.role.bone_index(),
+            )?;
+
+            parts.push(ViewModelWeaponPartPose {
+                role: part.role,
+                sections: pose_rigid_sections(&part.mesh, bone),
+            });
+        }
 
         Some(ViewModelPose {
             hand,
             weapon: pose_rigid_sections(&animation.weapon_base, bone),
+            parts,
         })
     }
 }

@@ -60,21 +60,26 @@ impl<'a> AttachmentRegistry<'a> {
 
             return Some(ResolvedAttachment {
                 model_name: definition.model_name.trim().to_owned(),
+                task_type: definition.task_type.as_str(),
                 behavior,
             });
         }
 
         usable_model(trimmed).then(|| ResolvedAttachment {
             model_name: trimmed.to_owned(),
+            task_type: "",
             behavior: None,
         })
     }
 }
 
-/// Resolved model stem and optional magic-object behavior for one attachment.
+/// Resolved model stem, task family and optional magic-object behavior for one attachment.
 pub(super) struct ResolvedAttachment<'a> {
     /// Child model stem to resolve and instantiate.
     pub(super) model_name: String,
+
+    /// Authored `DefineMagicObj` task-type token, or empty for an unclassified attachment.
+    pub(super) task_type: &'a str,
 
     /// Typed behavior authored for the matched magic-object part.
     behavior: Option<&'a MagicObjectParameters>,

@@ -171,6 +171,8 @@ fn view_model_samples_loaded_action_clips_at_runtime() {
 
     assert_eq!(stand.hand.len(), variant.hand.sections.len());
     assert_eq!(stand.weapon.len(), variant.weapon.sections.len());
+    assert_eq!(stand.parts.len(), variant.parts.len());
+    assert_eq!(fire.parts.len(), variant.parts.len());
     assert_eq!(fire.hand.len(), stand.hand.len());
     assert_ne!(stand.hand, fire.hand);
     assert!(variant.pose(-1, 0.0).is_none());
@@ -208,7 +210,9 @@ fn glock_reload_clip_exposes_authored_animation_trigger_sounds() {
 
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
-fn glock_view_model_merges_all_mef_weapon_attachments() {
+fn glock_view_model_splits_weapon_body_and_dynamic_attachments() {
+    use igix_world::viewmodel::ViewModelWeaponPartRole;
+
     let scene = support::world_scene("location0/level4");
     let glock = scene
         .presentation
@@ -217,26 +221,84 @@ fn glock_view_model_merges_all_mef_weapon_attachments() {
         .iter()
         .find(|variant| variant.weapon.model_name == "117_01_1")
         .expect("glock variant");
-    let sections = &glock.weapon.sections;
 
     assert_eq!(glock.weapon.attachments.len(), 3);
-    assert_eq!(sections.len(), 6);
-    assert_eq!(sections[0].vertices.len(), 528);
-    assert_eq!(
-        sections
-            .iter()
-            .map(|section| section.vertices.len())
-            .sum::<usize>(),
-        902
-    );
+    assert_eq!(glock.parts.len(), 2);
+
+    let clip = glock
+        .parts
+        .iter()
+        .find(|part| part.role == ViewModelWeaponPartRole::Clip)
+        .expect("gun clip part");
+    let moving = glock
+        .parts
+        .iter()
+        .find(|part| part.role == ViewModelWeaponPartRole::MovingPart)
+        .expect("gun moving part");
+    assert_eq!(clip.mesh.model_name, "117_03_1");
+    assert_eq!(moving.mesh.model_name, "117_02_1");
+
+    let total_sections =
+        glock.weapon.sections.len() + clip.mesh.sections.len() + moving.mesh.sections.len();
+    let total_vertices = glock
+        .weapon
+        .sections
+        .iter()
+        .chain(&clip.mesh.sections)
+        .chain(&moving.mesh.sections)
+        .map(|section| section.vertices.len())
+        .sum::<usize>();
+    assert_eq!(total_sections, 6);
+    assert_eq!(total_vertices, 902);
     assert!(
-        sections
+        glock
+            .weapon
+            .sections
             .iter()
             .any(|section| section.texture_name.as_deref() == Some("1005_01_1"))
     );
-    assert!(
-        sections
-            .iter()
-            .any(|section| section.texture_name.as_deref() == Some("117_03_1"))
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn glock_dynamic_weapon_parts_follow_fire_and_reload_skeleton_bones() {
+    use igix_world::viewmodel::ViewModelWeaponPartRole;
+
+    let definitions = corpus_definitions();
+    let glock = definitions
+        .weapon_by_script_constant("WEAPON_ID_GLOCK")
+        .expect("glock");
+    let scene = support::world_scene("location0/level4");
+    let variant = scene
+        .presentation
+        .view_model
+        .variant(glock.identity.weapon_id)
+        .expect("glock variant");
+    let stand_clip = glock.animations.core.stand;
+    let fire_clip = glock.animations.fire.fire_primary;
+    let reload_clip = glock.animations.core.reload;
+    let stand = variant.pose(stand_clip, 0.0).expect("stand pose");
+    let fire_time = variant.clip_duration(fire_clip).expect("fire duration") * 0.25;
+    let fire = variant.pose(fire_clip, fire_time).expect("fire pose");
+    let reload_time = variant.clip_duration(reload_clip).expect("reload duration") * 0.33;
+    let reload = variant.pose(reload_clip, reload_time).expect("reload pose");
+    let moving_index = variant
+        .parts
+        .iter()
+        .position(|part| part.role == ViewModelWeaponPartRole::MovingPart)
+        .expect("moving part index");
+    let clip_index = variant
+        .parts
+        .iter()
+        .position(|part| part.role == ViewModelWeaponPartRole::Clip)
+        .expect("clip index");
+
+    assert_ne!(
+        stand.parts[moving_index].sections,
+        fire.parts[moving_index].sections
+    );
+    assert_ne!(
+        stand.parts[clip_index].sections,
+        reload.parts[clip_index].sections
     );
 }
