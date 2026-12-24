@@ -1400,7 +1400,7 @@ tests = [
   { tier = "unit", reference = "crates/igix-host/src/tests/character_animation.rs::selected_ai_clip_rejects_unset_clip_ids" },
   { tier = "unit", reference = "crates/igix-host/src/tests/character_animation.rs::state_clip_prefers_weapon_movement_and_firing_clips" },
   { tier = "unit", reference = "crates/igix-host/src/tests/character_animation.rs::facing_for_yaw_matches_forward_sine_cosine_axes" },
-  { tier = "unit", reference = "crates/igix-host/src/tests/effects.rs::tracer_ribbon_mesh_uses_authored_endpoint_colours_and_alpha" },
+  { tier = "unit", reference = "crates/igix-host/src/tests/effects.rs::tracer_line_mesh_uses_recovered_screen_width_gradient_and_depth_alpha" },
   { tier = "unit", reference = "crates/igix-host/src/tests/effects.rs::effect_policies_encode_depth_cull_blend_and_emission_order_rules" },
 ]
 provisional_notes = [
