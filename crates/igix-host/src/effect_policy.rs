@@ -99,7 +99,7 @@ impl EffectRenderPolicy {
         )
     }
 
-    /// Returns the policy for vertex-coloured tracer ribbons.
+    /// Returns the policy for vertex-coloured screen-space tracer lines.
     #[must_use]
     pub(crate) fn tracer() -> Self {
         Self::transparent(
