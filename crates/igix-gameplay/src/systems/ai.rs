@@ -210,19 +210,19 @@ impl AiAgent {
             }
         }
 
-        if self.state == AiAgentState::Engage && self.core.ready_to_fire {
-            let mut fired = 0;
+        let engage = self.state == AiAgentState::Engage && self.core.ready_to_fire;
+        let mut fired = 0;
 
-            for _ in 0..fire_ticks {
-                if self.advance_fire_order() {
-                    fired += 1;
-                }
+        for _ in 0..fire_ticks {
+            self.tick_muzzle_flash();
+
+            if engage && self.advance_fire_order() {
+                self.trigger_muzzle_flash();
+                fired += 1;
             }
-
-            return fired;
         }
 
-        0
+        fired
     }
 
     /// Updates perception from potential hostile actors with line-of-sight results.

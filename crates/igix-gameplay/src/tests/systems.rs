@@ -398,28 +398,30 @@ fn firing_agent(clip_capacity: i32, config: AiCombatConfig) -> crate::systems::A
     agent
 }
 
+/// Builds a two-round burst config with three-tick shot spacing and long pauses.
+fn burst_firing_config() -> AiCombatConfig {
+    AiCombatConfig {
+        ai_combat_firing: crate::systems::ai_combat::config::AiCombatFiring {
+            firing_max_rounds_per_sequence: 2,
+            firing_minimum_delay_seconds: 1.0,
+            firing_random_delay_seconds: 0.0,
+            firing_minimum_shot_delay_seconds: 0.1,
+            firing_random_shot_delay_seconds: 0.0,
+            ..Default::default()
+        },
+        ..AiCombatConfig::default()
+    }
+}
+
 #[test]
 fn ai_firing_cadence_uses_authored_sequence_and_shot_delays() {
-    let mut agent = firing_agent(
-        0,
-        AiCombatConfig {
-            ai_combat_core: crate::systems::ai_combat::config::AiCombatCore {
-                damage_scale: 0.5,
-                ..Default::default()
-            },
-            ai_combat_firing: crate::systems::ai_combat::config::AiCombatFiring {
-                firing_max_rounds_per_sequence: 2,
-                firing_minimum_delay_seconds: 1.0,
-                firing_random_delay_seconds: 0.0,
-                firing_minimum_shot_delay_seconds: 0.1,
-                firing_random_shot_delay_seconds: 0.0,
-                firing_hit_probability_min_range: 1.0,
-                firing_hit_probability_max_range: 0.3,
-                ..Default::default()
-            },
-            ..AiCombatConfig::default()
-        },
-    );
+    let mut config = burst_firing_config();
+
+    config.ai_combat_core.damage_scale = 0.5;
+    config.ai_combat_firing.firing_hit_probability_min_range = 1.0;
+    config.ai_combat_firing.firing_hit_probability_max_range = 0.3;
+
+    let mut agent = firing_agent(0, config);
     let world = crate::player::CollisionWorld::default();
     let shot_delay_ticks = 3;
     let sequence_delay_ticks = 30;
@@ -442,21 +444,24 @@ fn ai_firing_cadence_uses_authored_sequence_and_shot_delays() {
 }
 
 #[test]
+fn ai_firing_shows_muzzle_flash_for_two_combat_ticks() {
+    let mut agent = firing_agent(0, burst_firing_config());
+    let world = crate::player::CollisionWorld::default();
+    let mut shots = Vec::new();
+    let mut flashes = vec![agent.muzzle_flash_visible()];
+
+    for _ in 0..3 {
+        shots.push(agent.advance_order_with_fire_ticks(1.0 / 30.0, 1, &world));
+        flashes.push(agent.muzzle_flash_visible());
+    }
+
+    assert_eq!(shots, vec![1, 0, 0]);
+    assert_eq!(flashes, vec![false, true, true, false]);
+}
+
+#[test]
 fn ai_fire_order_ticks_are_explicit_per_frame() {
-    let mut agent = firing_agent(
-        0,
-        AiCombatConfig {
-            ai_combat_firing: crate::systems::ai_combat::config::AiCombatFiring {
-                firing_max_rounds_per_sequence: 2,
-                firing_minimum_delay_seconds: 1.0,
-                firing_random_delay_seconds: 0.0,
-                firing_minimum_shot_delay_seconds: 0.1,
-                firing_random_shot_delay_seconds: 0.0,
-                ..Default::default()
-            },
-            ..AiCombatConfig::default()
-        },
-    );
+    let mut agent = firing_agent(0, burst_firing_config());
     let world = crate::player::CollisionWorld::default();
 
     agent.combat.movement.walk_speed = 2.0;

@@ -673,6 +673,7 @@ fn firing_restarts_fire_animation_serial_and_holds_while_trigger_stays_down() {
     };
 
     assert_eq!(session.player_animation_serial(), 0);
+    assert!(!session.player_muzzle_flash_visible());
     step_input(&mut session, fire);
     assert_fire_animation_state(&session, 1);
     step_input(&mut session, fire);
@@ -686,6 +687,15 @@ fn firing_restarts_fire_animation_serial_and_holds_while_trigger_stays_down() {
 
     step_input(&mut session, fire);
     assert_fire_animation_state(&session, 2);
+
+    let mut flashes = vec![session.player_muzzle_flash_visible()];
+
+    for input in [PlayerInput::default(), PlayerInput::default()] {
+        step_input(&mut session, input);
+        flashes.push(session.player_muzzle_flash_visible());
+    }
+
+    assert_eq!(flashes, vec![true, true, false]);
 }
 
 #[test]

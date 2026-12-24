@@ -22,6 +22,9 @@ pub struct AiMovementConfig {
     pub run_speed: f64,
 }
 
+/// Recovered gun-flame visibility window in 30 Hz screen ticks.
+const MUZZLE_FLASH_TICKS: i32 = 2;
+
 /// AI combat active shot sequence and cooldown state.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct AiCombatShot {
@@ -30,6 +33,9 @@ pub struct AiCombatShot {
 
     /// Remaining ticks before the next shot is allowed.
     pub shot_cooldown_ticks: i32,
+
+    /// Remaining 30 Hz combat ticks showing the recovered muzzle flash.
+    pub muzzle_flash_ticks: i32,
 }
 
 /// AI combat burst sequence rounds and cooldown state.
@@ -162,6 +168,7 @@ impl AiCombatState {
     pub fn reset_transient(&mut self) {
         self.ai_combat_shot.shot_sequence = 0;
         self.ai_combat_shot.shot_cooldown_ticks = 0;
+        self.ai_combat_shot.muzzle_flash_ticks = 0;
         self.ai_combat_sequence.sequence_rounds = 0;
         self.ai_combat_sequence.sequence_round_limit = 0;
         self.ai_combat_sequence.sequence_cooldown_ticks = 0;
@@ -324,6 +331,26 @@ fn evasive_variant(index: usize, can_lie_down: bool) -> AiEvasiveAction {
 }
 
 impl AiAgent {
+    /// Consumes one 30 Hz combat tick of muzzle-flash visibility.
+    pub(super) fn tick_muzzle_flash(&mut self) {
+        self.combat.ai_combat_shot.muzzle_flash_ticks = self
+            .combat
+            .ai_combat_shot
+            .muzzle_flash_ticks
+            .saturating_sub(1);
+    }
+
+    /// Restarts the recovered muzzle-flash visibility window for one shot.
+    pub(super) fn trigger_muzzle_flash(&mut self) {
+        self.combat.ai_combat_shot.muzzle_flash_ticks = MUZZLE_FLASH_TICKS;
+    }
+
+    /// Reports whether the living agent's muzzle flash is visible this tick.
+    #[must_use]
+    pub fn muzzle_flash_visible(&self) -> bool {
+        self.state != AiAgentState::Dead && self.combat.ai_combat_shot.muzzle_flash_ticks > 0
+    }
+
     /// Advances aim timing and authored firing cadence for one agent tick.
     pub(super) fn advance_fire_order(&mut self) -> bool {
         if self.fire.fire_aim_ticks > 0 {

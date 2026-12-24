@@ -16,6 +16,12 @@ mod cursors;
 
 use cursors::CategoryCursors;
 
+/// Recovered gun-flame visibility window in 30 Hz screen ticks.
+///
+/// `GunFlameScriptEvent` keeps the flash active while the parent gun's last
+/// shot tick is at most one tick behind the current screen tick.
+const MUZZLE_FLASH_TICKS: i32 = 2;
+
 /// Reports whether one loaded weapon uses the recovered knife-stab action family.
 fn is_knife_weapon(weapon: &WeaponDefinition) -> bool {
     weapon
@@ -24,7 +30,7 @@ fn is_knife_weapon(weapon: &WeaponDefinition) -> bool {
         .is_some_and(|task| task.eq_ignore_ascii_case("TASKTYPE_KNIFESTAB"))
 }
 
-/// Current player action animation state and fire-restart counter.
+/// Current player action animation state, restart counter and muzzle flash.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct FireAnimationState {
     /// Current recovered player action animation state.
@@ -32,6 +38,9 @@ struct FireAnimationState {
 
     /// Counter incremented for each fired shot that restarts its fire animation.
     serial: u64,
+
+    /// Remaining 30 Hz combat ticks showing the recovered muzzle flash.
+    muzzle_flash_ticks: i32,
 }
 
 impl Default for FireAnimationState {
@@ -39,6 +48,7 @@ impl Default for FireAnimationState {
         Self {
             state: PlayerActionAnimation::Stand,
             serial: 0,
+            muzzle_flash_ticks: 0,
         }
     }
 }
@@ -217,15 +227,21 @@ impl PlayerCombat {
         self.fire_animation.state
     }
 
-    /// Increments the fire animation restart counter.
+    /// Increments the fire animation restart counter and restarts the muzzle flash.
     pub(super) fn restart_fire_animation(&mut self, state: PlayerActionAnimation) {
         self.fire_animation.state = state;
         self.fire_animation.serial = self.fire_animation.serial.wrapping_add(1);
+        self.fire_animation.muzzle_flash_ticks = MUZZLE_FLASH_TICKS;
     }
 
     /// Returns the fire animation restart counter.
     pub(super) fn fire_animation_serial(&self) -> u64 {
         self.fire_animation.serial
+    }
+
+    /// Reports whether the recovered muzzle flash is visible this tick.
+    pub(super) fn muzzle_flash_visible(&self) -> bool {
+        self.fire_animation.muzzle_flash_ticks > 0
     }
 
     /// Returns the active weapon runtime state.
@@ -244,6 +260,9 @@ impl PlayerCombat {
         definitions: &GameplayDefinitions,
         input: &PlayerInput,
     ) -> Option<PlayerShot> {
+        self.fire_animation.muzzle_flash_ticks =
+            self.fire_animation.muzzle_flash_ticks.saturating_sub(1);
+
         let shot = self.advance_weapon(definitions, input);
 
         self.update_animation_state(definitions, input, shot);
@@ -613,6 +632,12 @@ impl GameplaySession {
     #[must_use]
     pub fn player_animation_serial(&self) -> u64 {
         self.session_runtime.player_combat.fire_animation_serial()
+    }
+
+    /// Reports whether the player's muzzle flash is visible this tick.
+    #[must_use]
+    pub fn player_muzzle_flash_visible(&self) -> bool {
+        self.session_runtime.player_combat.muzzle_flash_visible()
     }
 
     /// Resolves loaded primary and upper-body clips for the current player action.
