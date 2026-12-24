@@ -162,6 +162,7 @@
 - Fields also cover rotation speeds, intensity, generate factor and movement flag.
 - It orients each cone by the recovered raw `Rz(gamma) * Rx(alpha)` pitch/yaw basis.
 - Random cone spread stays within half the authored `Maximum Random Angle`.
+- Emission and emitter movement advance on whole fixed 30 Hz ticks, not per render frame.
 - It emits capacity-limited deterministic particles.
 - Every smoke emitter uses its raw task index as particle identity.
 - `Move Particles` applies per-tick emitter movement even without new emission.
