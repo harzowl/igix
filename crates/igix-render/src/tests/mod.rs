@@ -4,7 +4,7 @@ mod camera;
 mod culling;
 mod dynamic_scene;
 mod effect_art;
-mod fixture;
+pub(crate) mod fixture;
 mod fog;
 mod image;
 mod material;

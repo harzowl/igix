@@ -23,11 +23,11 @@ pub(crate) fn apply_dynamic_updates(
         else {
             continue;
         };
+        let hidden = hidden_indices.contains(&section.link.position.placement_index);
         let firing_flash = section
             .selection
             .is_none_or(|selection| selection.muzzle_flash_visible);
-        let visible = !hidden_indices.contains(&section.link.position.placement_index)
-            && (section.muzzle_flash.is_none() || firing_flash);
+        let visible = dynamic_section_visible(hidden, section.muzzle_flash.is_some(), firing_flash);
 
         let target = DynamicLinkTarget::new(
             section.mesh,
@@ -70,6 +70,11 @@ impl<'a> DynamicLinkTarget<'a> {
             bound,
         }
     }
+}
+
+/// Resolves one batch's visibility from script hiding and firing flash state.
+fn dynamic_section_visible(hidden: bool, muzzle_flash: bool, firing_flash: bool) -> bool {
+    !hidden && (!muzzle_flash || firing_flash)
 }
 
 /// Applies one placement update to one spawned batch entity.
@@ -176,5 +181,19 @@ fn update_mesh_geometry(
 
     if !tangents.is_empty() {
         mesh.insert_attribute(Mesh::ATTRIBUTE_TANGENT, tangents);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::dynamic_section_visible;
+
+    #[test]
+    fn muzzle_flash_batches_require_unhidden_firing_state() {
+        assert!(dynamic_section_visible(false, false, false));
+        assert!(!dynamic_section_visible(true, false, true));
+        assert!(!dynamic_section_visible(false, true, false));
+        assert!(dynamic_section_visible(false, true, true));
+        assert!(!dynamic_section_visible(true, true, true));
     }
 }

@@ -16,7 +16,7 @@ use crate::scene::RenderSceneData;
 use crate::spawn::{TerrainDrawEntity, spawn_scene};
 use crate::systems::{
     CameraTracking, CloudMaterialHandles, ObjectCullBound, PresentationVariant, SkyDomeTarget,
-    ViewModelWeapon, update_camera_tracking, update_clouds, update_sky_dome,
+    ViewModelBatchLink, ViewModelWeapon, update_camera_tracking, update_clouds, update_sky_dome,
 };
 use crate::tests::approx;
 use crate::tests::fixture;
@@ -371,8 +371,7 @@ fn spawn_scene_creates_toggleable_view_model_variants() {
             .push(igix_world::ViewModelVariant::new(weapon_id, part.clone(), part.clone()).build());
     }
 
-    let scene = RenderSceneData::from_world(&world);
-    let mut app = headless_app(scene);
+    let mut app = view_model_app(world);
 
     app.update();
 
@@ -394,6 +393,53 @@ fn spawn_scene_creates_toggleable_view_model_variants() {
             .iter()
             .all(|state| { state.0 == 2 && !state.1 && state.2 == Visibility::Hidden })
     );
+}
+
+#[test]
+fn spawn_hides_view_model_muzzle_flash_batches_until_firing() {
+    let mut world = fixture::synthetic_scene();
+
+    world.geometry.models[0].sections[0].draw_state =
+        igix_world::MaterialDrawState::model_unlit_additive();
+
+    let part = world.geometry.models[0].clone();
+
+    world
+        .presentation
+        .view_model
+        .variants
+        .push(igix_world::ViewModelVariant::new(7, part.clone(), part).build());
+
+    let mut app = view_model_app(world);
+
+    app.update();
+
+    let mut query = app
+        .world_mut()
+        .query::<(&ViewModelBatchLink, &Visibility)>();
+    let states: Vec<(bool, Visibility)> = query
+        .iter(app.world())
+        .map(|(link, visibility)| (link.muzzle_flash, *visibility))
+        .collect();
+
+    assert!(states.iter().any(|(flash, _)| *flash));
+    assert!(
+        states
+            .iter()
+            .filter(|(flash, _)| *flash)
+            .all(|(_, visibility)| *visibility == Visibility::Hidden)
+    );
+    assert!(
+        states
+            .iter()
+            .filter(|(flash, _)| !*flash)
+            .all(|(_, visibility)| *visibility == Visibility::Visible)
+    );
+}
+
+/// Builds a headless app from one synthetic world.
+fn view_model_app(world: igix_world::WorldScene) -> App {
+    headless_app(RenderSceneData::from_world(&world))
 }
 
 /// Builds one synthetic scene with a loaded transient effect model.

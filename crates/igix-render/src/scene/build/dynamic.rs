@@ -210,3 +210,39 @@ fn finish_batches(
 
     plans
 }
+
+#[cfg(test)]
+mod tests {
+    use super::LocalBatchGeometry;
+    use crate::scene::build::images::TextureTable;
+    use crate::tests::fixture;
+    use igix_world::{MaterialDrawState, PlacementKind};
+
+    #[test]
+    fn enemy_weapon_additive_sections_split_into_muzzle_flash_batches() {
+        let world = fixture::synthetic_scene();
+        let textures = TextureTable::build(&world);
+        let mut model = world.geometry.models[0].clone();
+        let mut placement = world.geometry.placements[0].clone();
+
+        model.sections[0].draw_state = MaterialDrawState::model_unlit_additive();
+        placement.kind = PlacementKind::EnemyWeapon;
+
+        let mut meshes = Vec::new();
+        let enemy = LocalBatchGeometry::collect(&placement, &model, &textures, &mut meshes);
+        let flash_batches = enemy
+            .batches
+            .iter()
+            .filter(|batch| batch.muzzle_flash)
+            .count();
+
+        assert_eq!(enemy.batches.len(), 2);
+        assert_eq!(flash_batches, 1);
+
+        placement.kind = PlacementKind::Building;
+
+        let other = LocalBatchGeometry::collect(&placement, &model, &textures, &mut meshes);
+
+        assert!(other.batches.iter().all(|batch| !batch.muzzle_flash));
+    }
+}
