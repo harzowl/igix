@@ -1,5 +1,7 @@
 //! Player primary weapon runtime and hitscan damage application.
 
+use std::collections::BTreeMap;
+
 use igix_mission::MissionData;
 
 use crate::definitions::{GameplayDefinitions, PlayerActionAnimation, WeaponDefinition};
@@ -53,6 +55,34 @@ impl Default for FireAnimationState {
     }
 }
 
+/// Active reload timers, queued switch and authored clip durations.
+#[derive(Debug, Clone, Default)]
+struct ReloadState {
+    /// Remaining reload ticks before the active magazine refills.
+    remaining_ticks: i32,
+
+    /// Remaining ticks until the active reload animation finishes.
+    animation_remaining_ticks: i32,
+
+    /// Owned weapon id queued by a switch input during an active reload.
+    pending_weapon_switch: Option<i32>,
+
+    /// Loaded reload-animation durations in 30 Hz ticks keyed by weapon id.
+    clip_duration_ticks: BTreeMap<i32, i32>,
+}
+
+impl ReloadState {
+    /// Reports whether reload or its animation still locks weapon actions.
+    fn locks_actions(&self, runtime_reloading: bool) -> bool {
+        self.remaining_ticks > 0 || self.animation_remaining_ticks > 0 || runtime_reloading
+    }
+
+    /// Reports whether either reload timer is counting down.
+    fn timers_active(&self) -> bool {
+        self.remaining_ticks > 0 || self.animation_remaining_ticks > 0
+    }
+}
+
 /// Toggleable optic aim state tied to the active weapon id.
 #[derive(Debug, Clone, Copy, Default)]
 struct PlayerAimState {
@@ -82,11 +112,8 @@ pub(super) struct PlayerCombat {
     /// Index of the active weapon in `weapons`.
     active_index: Option<usize>,
 
-    /// Remaining reload ticks before the active magazine refills.
-    reload_remaining_ticks: i32,
-
-    /// Owned weapon id queued by a switch input during an active reload.
-    pending_weapon_switch: Option<i32>,
+    /// Active reload timers, queued switch and loaded clip durations.
+    reload: ReloadState,
 
     /// Category slot whose cursor was last advanced.
     active_category: Option<usize>,
@@ -124,8 +151,7 @@ impl PlayerCombat {
         Ok(Self {
             weapons: loadout.weapons,
             active_index: loadout.active_index,
-            reload_remaining_ticks: 0,
-            pending_weapon_switch: None,
+            reload: ReloadState::default(),
             active_category: None,
             inventory: loadout.inventory,
             category_cursors: CategoryCursors::default(),
@@ -140,6 +166,19 @@ impl PlayerCombat {
     /// Adds reserve ammunition to the shared inventory.
     pub(super) fn add_ammo(&mut self, ammo_id: i32, amount: i32) {
         self.inventory.add_ammo(ammo_id, amount);
+    }
+
+    /// Installs loaded reload-clip durations in seconds keyed by weapon id.
+    pub(super) fn set_reload_clip_durations(&mut self, durations: BTreeMap<i32, f32>) {
+        self.reload.clip_duration_ticks = durations
+            .into_iter()
+            .filter(|(_, seconds)| seconds.is_finite() && *seconds > 0.0)
+            .map(|(weapon_id, seconds)| {
+                let ticks = (f64::from(seconds) * 30.0).ceil().max(1.0) as i32;
+
+                (weapon_id, ticks)
+            })
+            .collect();
     }
 
     /// Reports one alternate-fire press edge for secondary weapon actions.
@@ -287,8 +326,7 @@ impl PlayerCombat {
         input: &PlayerInput,
         shot: Option<PlayerShot>,
     ) {
-        if self.reload_remaining_ticks > 0 || self.weapon().is_some_and(|runtime| runtime.reloading)
-        {
+        if self.reload.timers_active() || self.weapon().is_some_and(|runtime| runtime.reloading) {
             self.fire_animation.state = PlayerActionAnimation::Reload;
 
             return;
@@ -343,27 +381,30 @@ impl PlayerCombat {
             self.reset_active_burst(definitions);
         }
 
-        let reload_was_active = self.reload_remaining_ticks > 0
-            || self.weapon().is_some_and(|runtime| runtime.reloading);
+        let reload_ticking = self.reload.remaining_ticks > 0;
+        let animation_ticking = self.reload.animation_remaining_ticks > 0;
+        let reload_locked = self
+            .reload
+            .locks_actions(self.weapon().is_some_and(|runtime| runtime.reloading));
 
-        if !reload_was_active && let Some(weapon_id) = self.pending_weapon_switch.take() {
+        if !reload_locked && let Some(weapon_id) = self.reload.pending_weapon_switch.take() {
             self.activate_weapon(weapon_id);
             self.reset_active_burst(definitions);
 
             return None;
         }
 
-        if reload_was_active {
+        if reload_locked {
             // Recovered weapon control state processes pending switches only
             // after reload state 10 exits, so switch inputs queue during reload.
-            if self.pending_weapon_switch.is_none() {
+            if self.reload.pending_weapon_switch.is_none() {
                 if let Some(slot) = input.weapon.weapon_category {
-                    self.pending_weapon_switch =
+                    self.reload.pending_weapon_switch =
                         self.category_target(definitions, usize::from(slot));
                 } else if input.weapon.next_weapon {
-                    self.pending_weapon_switch = self.cycle_target(definitions, 1);
+                    self.reload.pending_weapon_switch = self.cycle_target(definitions, 1);
                 } else if input.weapon.previous_weapon {
-                    self.pending_weapon_switch = self.cycle_target(definitions, -1);
+                    self.reload.pending_weapon_switch = self.cycle_target(definitions, -1);
                 }
             }
         } else {
@@ -386,17 +427,21 @@ impl PlayerCombat {
 
         let clip = self.weapon().map_or(0, |runtime| runtime.clip);
 
-        if input.reload || (!reload_was_active && input.fire && clip == 0) {
+        if !reload_locked && (input.reload || (input.fire && clip == 0)) {
             self.begin_reload(definitions);
         }
 
-        if self.reload_remaining_ticks > 0 {
-            if reload_was_active {
-                self.reload_remaining_ticks -= 1;
+        if self.reload.timers_active() {
+            if reload_ticking {
+                self.reload.remaining_ticks -= 1;
 
-                if self.reload_remaining_ticks == 0 {
+                if self.reload.remaining_ticks == 0 {
                     self.finish_reload(definitions);
                 }
+            }
+
+            if animation_ticking {
+                self.reload.animation_remaining_ticks -= 1;
             }
 
             if let Some(index) = self.active_index
@@ -474,7 +519,7 @@ impl PlayerCombat {
         };
         let runtime = &self.weapons[index];
 
-        if runtime.reloading || self.reload_remaining_ticks > 0 {
+        if runtime.reloading || self.reload.timers_active() {
             return;
         }
 
@@ -487,11 +532,19 @@ impl PlayerCombat {
             return;
         }
 
+        let weapon_id = self.weapons[index].weapon_id;
+
         if let Some(runtime) = self.weapons.get_mut(index) {
             runtime.reloading = true;
         }
 
-        self.reload_remaining_ticks = reload.duration_ticks;
+        self.reload.remaining_ticks = reload.duration_ticks;
+        self.reload.animation_remaining_ticks = self
+            .reload
+            .clip_duration_ticks
+            .get(&weapon_id)
+            .copied()
+            .unwrap_or(0);
     }
 
     /// Refills the magazine from reserve ammunition when reload finishes.
@@ -671,6 +724,23 @@ impl GameplaySession {
     #[must_use]
     pub fn player_animation_serial(&self) -> u64 {
         self.session_runtime.player_combat.fire_animation_serial()
+    }
+
+    /// Grants reserve ammunition in unit-test sessions without a mission script.
+    #[cfg(test)]
+    pub(crate) fn add_player_ammo(&mut self, ammo_id: i32, amount: i32) {
+        self.session_runtime.player_combat.add_ammo(ammo_id, amount);
+    }
+
+    /// Installs loaded reload-animation durations in seconds keyed by weapon id.
+    ///
+    /// Hosts supply the authored HumanView reload clip length so reload state
+    /// remains locked until the animation finishes even when it exceeds the
+    /// authored reload reserve-fill time.
+    pub fn set_weapon_reload_clip_durations(&mut self, durations: BTreeMap<i32, f32>) {
+        self.session_runtime
+            .player_combat
+            .set_reload_clip_durations(durations);
     }
 
     /// Reports whether the player's muzzle flash is visible this tick.

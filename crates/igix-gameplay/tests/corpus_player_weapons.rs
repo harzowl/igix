@@ -187,11 +187,31 @@ fn reload_metadata(session: &GameplaySession, weapon_id: i32) -> (i32, usize, i3
     )
 }
 
+/// Builds one next-weapon press combined with fire and reload input.
+fn next_weapon_input() -> PlayerInput {
+    PlayerInput {
+        fire: true,
+        reload: true,
+        weapon: PlayerWeaponInput {
+            next_weapon: true,
+            ..Default::default()
+        },
+        ..PlayerInput::default()
+    }
+}
+
 /// Steps one neutral input snapshot on the empty collision world.
 fn step_default(session: &mut GameplaySession) {
     session
         .step(&PlayerInput::default(), &[], &CollisionWorld::default())
         .expect("player step");
+}
+
+/// Steps several neutral input snapshots.
+fn step_defaults(session: &mut GameplaySession, count: usize) {
+    for _ in 0..count {
+        step_default(session);
+    }
 }
 
 /// Fires one shot and starts a reload, returning the active weapon id.
@@ -526,41 +546,40 @@ fn retail_player_reload_queues_weapon_switch_until_completion() {
     let knife = weapon_id(&session, "WEAPON_ID_KNIFE");
 
     assert_eq!(session.player_weapon().expect("weapon").weapon_id, mp5);
+    session.set_weapon_reload_clip_durations(std::collections::BTreeMap::from([(mp5, 4.0)]));
     fire_and_start_reload(&mut session);
 
     let (capacity, reload_ticks, ammo_id, reserve_before) = reload_metadata(&session, mp5);
     assert!(reload_ticks > 1);
     assert!(session.player_weapon().expect("weapon").reloading);
-    assert_eq!(
-        session.player_action_animation(),
-        PlayerActionAnimation::Reload
-    );
 
-    let switched = step_weapon(
-        &mut session,
-        PlayerInput {
-            fire: true,
-            reload: true,
-            weapon: PlayerWeaponInput {
-                next_weapon: true,
-                ..Default::default()
-            },
-            ..PlayerInput::default()
-        },
-    );
+    let switched = step_weapon(&mut session, next_weapon_input());
     assert_eq!(switched, mp5);
     assert!(session.player_weapon().expect("weapon").reloading);
+
+    step_defaults(&mut session, reload_ticks - 1);
+    assert_eq!(session.player_weapon().expect("weapon").weapon_id, mp5);
+    assert_reload_completed(&session, capacity, ammo_id, reserve_before);
     assert_eq!(
         session.player_action_animation(),
         PlayerActionAnimation::Reload
     );
 
-    for _ in 1..reload_ticks {
-        step_default(&mut session);
-    }
-
+    let animation_ticks = (4.0_f64 * 30.0).ceil() as usize;
+    let remaining = animation_ticks - reload_ticks;
+    step_defaults(&mut session, remaining - 1);
     assert_eq!(session.player_weapon().expect("weapon").weapon_id, mp5);
-    assert_reload_completed(&session, capacity, ammo_id, reserve_before);
+    assert_eq!(
+        session.player_action_animation(),
+        PlayerActionAnimation::Reload
+    );
+
+    step_default(&mut session);
+    assert_eq!(session.player_weapon().expect("weapon").weapon_id, mp5);
+    assert_eq!(
+        session.player_action_animation(),
+        PlayerActionAnimation::Stand
+    );
     step_default(&mut session);
     assert_eq!(session.player_weapon().expect("weapon").weapon_id, knife);
 }

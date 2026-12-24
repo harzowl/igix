@@ -699,6 +699,63 @@ fn firing_restarts_fire_animation_serial_and_holds_while_trigger_stays_down() {
 }
 
 #[test]
+fn reload_animation_duration_locks_action_after_magazine_refill() {
+    let (_temp, mut session) = test_session(&TestWeapon::default(), false, &[], false);
+    let weapon_id = session.player_weapon().expect("weapon").weapon_id;
+    let ammo_id = session.definitions().ammo[0].ammo_id;
+    let refilled_clip = 17;
+
+    session.add_player_ammo(ammo_id, 5);
+    session.set_weapon_reload_clip_durations(std::collections::BTreeMap::from([(weapon_id, 3.0)]));
+    fire_once(&mut session);
+    step_input(
+        &mut session,
+        PlayerInput {
+            reload: true,
+            ..PlayerInput::default()
+        },
+    );
+
+    for _ in 0..60 {
+        step_input(&mut session, PlayerInput::default());
+    }
+
+    let runtime = session.player_weapon().expect("weapon");
+    assert!(!runtime.reloading);
+    assert_eq!(runtime.clip, refilled_clip);
+    assert_reload_animation(&session);
+
+    step_input(
+        &mut session,
+        PlayerInput {
+            fire: true,
+            ..PlayerInput::default()
+        },
+    );
+    assert_eq!(session.player_weapon().expect("weapon").clip, refilled_clip);
+    assert_reload_animation(&session);
+
+    for _ in 0..28 {
+        step_input(&mut session, PlayerInput::default());
+    }
+
+    assert_reload_animation(&session);
+    step_input(&mut session, PlayerInput::default());
+    assert_eq!(
+        session.player_action_animation(),
+        crate::definitions::PlayerActionAnimation::Stand
+    );
+}
+
+/// Asserts the player remains in the reload action animation state.
+fn assert_reload_animation(session: &GameplaySession) {
+    assert_eq!(
+        session.player_action_animation(),
+        crate::definitions::PlayerActionAnimation::Reload
+    );
+}
+
+#[test]
 fn loaded_weapon_alternate_fire_animation_uses_secondary_clip() {
     let (_temp, mut session) = m203_session(&M203Extras::default(), 5);
     let world = CollisionWorld::default();

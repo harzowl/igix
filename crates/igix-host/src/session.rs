@@ -5,9 +5,11 @@ use bevy::audio::AddAudioSource;
 use bevy::prelude::DefaultPlugins;
 use bevy::render::pipelined_rendering::PipelinedRenderingPlugin;
 use bevy::window::WindowPlugin;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use igix_core::{DiagnosticStage, MissionPath, RenderPosition};
+use igix_gameplay::definitions::GameplayDefinitions;
 use igix_gameplay::player::{
     CollisionTriangle, CollisionWorld, FenceHazard, SurfaceHit, TerrainCollisionSource, WorldVector,
 };
@@ -128,6 +130,10 @@ impl ViewerSession {
         } else {
             std::collections::BTreeMap::new()
         };
+        let reload_clip_durations = gameplay
+            .as_ref()
+            .map(|session| weapon_reload_clip_durations(world, session.definitions()))
+            .unwrap_or_default();
         let gameplay = gameplay
             .map(|mut session| {
                 session.set_fence_hazards(fence_hazards);
@@ -135,6 +141,7 @@ impl ViewerSession {
                 session.set_weapon_launch_points(weapon_launch_points);
                 session.set_model_magic_vertices(model_magic_vertices);
                 session.set_actor_collision_bounds(actor_collision_bounds);
+                session.set_weapon_reload_clip_durations(reload_clip_durations);
                 session.set_audio_settings(audio)?;
                 seed_initial_task_rotations(&mut session, world);
 
@@ -264,6 +271,28 @@ pub(crate) fn actor_collision_bounds(
             )
         })
         .collect())
+}
+
+/// Resolves loaded HumanView reload-clip durations keyed by weapon id.
+pub(crate) fn weapon_reload_clip_durations(
+    world: &WorldScene,
+    definitions: &GameplayDefinitions,
+) -> BTreeMap<i32, f32> {
+    world
+        .presentation
+        .view_model
+        .variants
+        .iter()
+        .filter_map(|variant| {
+            let weapon = definitions
+                .weapons
+                .iter()
+                .find(|weapon| weapon.identity.weapon_id == variant.weapon_id)?;
+            let duration = variant.clip_duration(weapon.animations.core.reload)?;
+
+            (duration.is_finite() && duration > 0.0).then_some((variant.weapon_id, duration))
+        })
+        .collect()
 }
 
 /// Collects loaded model magic vertices keyed by model stem.
