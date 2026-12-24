@@ -6,7 +6,7 @@ use igix_mission::MissionData;
 
 use crate::definitions::{GameplayDefinitions, PlayerActionAnimation, WeaponDefinition};
 use crate::error::GameplayError;
-use crate::player::{PlayerInput, WeaponHud};
+use crate::player::{PlayerInput, ViewModelRotation, WeaponHud};
 use crate::systems::{Inventory, WeaponRuntime};
 
 use super::GameplaySession;
@@ -23,6 +23,21 @@ use cursors::CategoryCursors;
 /// `GunFlameScriptEvent` keeps the flash active while the parent gun's last
 /// shot tick is at most one tick behind the current screen tick.
 const MUZZLE_FLASH_TICKS: i32 = 2;
+
+/// Recovered view-model lowering X rotation target in radians.
+const VIEW_MODEL_HOLSTER_X_RADIANS: f32 = -0.610_865_24;
+
+/// Recovered view-model lowering Z rotation target in radians.
+const VIEW_MODEL_HOLSTER_Z_RADIANS: f32 = -0.349_065_87;
+
+/// Recovered per-update view-model lowering X rotation step in radians.
+const VIEW_MODEL_HOLSTER_STEP_X: f32 = 0.058_177_643;
+
+/// Recovered per-update view-model lowering Z rotation step in radians.
+const VIEW_MODEL_HOLSTER_STEP_Z: f32 = 0.033_244_367;
+
+/// Recovered holster/equip phase duration: eleven 30 Hz updates.
+const VIEW_MODEL_SWITCH_PHASE_SECONDS: f32 = 11.0 / 30.0;
 
 /// Reports whether one loaded weapon uses the recovered knife-stab action family.
 fn is_knife_weapon(weapon: &WeaponDefinition) -> bool {
@@ -52,6 +67,57 @@ impl Default for FireAnimationState {
             serial: 0,
             muzzle_flash_ticks: 0,
         }
+    }
+}
+
+/// Non-skippable weapon holster/equip animation phase.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum WeaponSwitchPhase {
+    /// Weapon is held ready.
+    #[default]
+    Ready,
+
+    /// Old weapon lowers before installing the pending weapon.
+    Lowering {
+        /// Owned weapon id installed when lowering completes.
+        target_weapon_id: i32,
+    },
+
+    /// New weapon finishes raising back to the ready pose.
+    Equipping,
+}
+
+/// Recovered view-model holster/equip rotation state.
+#[derive(Debug, Clone, Copy, Default)]
+struct WeaponSwitchState {
+    /// Current holster/equip animation phase.
+    phase: WeaponSwitchPhase,
+
+    /// Current view-model X rotation offset in radians.
+    aim_x_radians: f32,
+
+    /// Current view-model Z rotation offset in radians.
+    aim_z_radians: f32,
+
+    /// Elapsed seconds inside the current holster or equip phase.
+    phase_elapsed_seconds: f32,
+}
+
+impl WeaponSwitchState {
+    /// Reports whether a holster or equip animation is still running.
+    fn active(self) -> bool {
+        self.phase != WeaponSwitchPhase::Ready
+    }
+}
+
+/// Steps one aim angle toward a target without overshoot.
+fn step_aim_value(current: f32, target: f32, step: f32) -> f32 {
+    if target < current {
+        (current - step).max(target)
+    } else if target > current {
+        (current + step).min(target)
+    } else {
+        current
     }
 }
 
@@ -115,6 +181,9 @@ pub(super) struct PlayerCombat {
     /// Active reload timers, queued switch and loaded clip durations.
     reload: ReloadState,
 
+    /// Non-skippable holster/equip view-model animation state.
+    weapon_switch: WeaponSwitchState,
+
     /// Category slot whose cursor was last advanced.
     active_category: Option<usize>,
 
@@ -152,6 +221,7 @@ impl PlayerCombat {
             weapons: loadout.weapons,
             active_index: loadout.active_index,
             reload: ReloadState::default(),
+            weapon_switch: WeaponSwitchState::default(),
             active_category: None,
             inventory: loadout.inventory,
             category_cursors: CategoryCursors::default(),
@@ -326,6 +396,12 @@ impl PlayerCombat {
         input: &PlayerInput,
         shot: Option<PlayerShot>,
     ) {
+        if self.weapon_switch.active() {
+            self.fire_animation.state = PlayerActionAnimation::Stand;
+
+            return;
+        }
+
         if self.reload.timers_active() || self.weapon().is_some_and(|runtime| runtime.reloading) {
             self.fire_animation.state = PlayerActionAnimation::Reload;
 
@@ -387,68 +463,36 @@ impl PlayerCombat {
             .reload
             .locks_actions(self.weapon().is_some_and(|runtime| runtime.reloading));
 
-        if !reload_locked && let Some(weapon_id) = self.reload.pending_weapon_switch.take() {
-            self.activate_weapon(weapon_id);
-            self.reset_active_burst(definitions);
+        if reload_locked {
+            self.queue_reload_switch(definitions, input);
+            self.advance_reload_timers(definitions, reload_ticking, animation_ticking);
 
             return None;
         }
 
-        if reload_locked {
-            // Recovered weapon control state processes pending switches only
-            // after reload state 10 exits, so switch inputs queue during reload.
-            if self.reload.pending_weapon_switch.is_none() {
-                if let Some(slot) = input.weapon.weapon_category {
-                    self.reload.pending_weapon_switch =
-                        self.category_target(definitions, usize::from(slot));
-                } else if input.weapon.next_weapon {
-                    self.reload.pending_weapon_switch = self.cycle_target(definitions, 1);
-                } else if input.weapon.previous_weapon {
-                    self.reload.pending_weapon_switch = self.cycle_target(definitions, -1);
-                }
-            }
-        } else {
-            let mut switched = false;
+        if self.weapon_switch.active() {
+            return None;
+        }
 
-            if let Some(slot) = input.weapon.weapon_category {
-                switched = self.select_category(definitions, usize::from(slot));
-            } else if input.weapon.next_weapon {
-                switched = self.cycle_weapon(definitions, 1);
-            } else if input.weapon.previous_weapon {
-                switched = self.cycle_weapon(definitions, -1);
-            }
+        if let Some(target) = self
+            .reload
+            .pending_weapon_switch
+            .take()
+            .or_else(|| self.resolve_switch_input(definitions, input))
+        {
+            self.begin_weapon_switch(target);
 
-            if switched {
-                self.reset_active_burst(definitions);
-
-                return None;
-            }
+            return None;
         }
 
         let clip = self.weapon().map_or(0, |runtime| runtime.clip);
 
-        if !reload_locked && (input.reload || (input.fire && clip == 0)) {
+        if input.reload || (input.fire && clip == 0) {
             self.begin_reload(definitions);
         }
 
         if self.reload.timers_active() {
-            if reload_ticking {
-                self.reload.remaining_ticks -= 1;
-
-                if self.reload.remaining_ticks == 0 {
-                    self.finish_reload(definitions);
-                }
-            }
-
-            if animation_ticking {
-                self.reload.animation_remaining_ticks -= 1;
-            }
-
-            if let Some(index) = self.active_index
-                && let Some(runtime) = self.weapons.get_mut(index)
-            {
-                runtime.tick(false, false);
-            }
+            self.advance_reload_timers(definitions, reload_ticking, animation_ticking);
 
             return None;
         }
@@ -457,8 +501,11 @@ impl PlayerCombat {
             && self
                 .weapon()
                 .is_some_and(|runtime| runtime.clip == 0 && !runtime.reloading)
-            && self.cycle_weapon(definitions, 1)
+            && let Some(target) = self.cycle_target(definitions, 1)
         {
+            self.active_category = None;
+            self.begin_weapon_switch(target);
+
             return None;
         }
 
@@ -485,6 +532,158 @@ impl PlayerCombat {
             Some(shot)
         } else {
             None
+        }
+    }
+
+    /// Queues one weapon switch requested while reload still locks actions.
+    fn queue_reload_switch(&mut self, definitions: &GameplayDefinitions, input: &PlayerInput) {
+        if self.reload.pending_weapon_switch.is_none() {
+            self.reload.pending_weapon_switch = self.resolve_switch_input(definitions, input);
+        }
+    }
+
+    /// Resolves one switch input into a target weapon id without activating it.
+    fn resolve_switch_input(
+        &mut self,
+        definitions: &GameplayDefinitions,
+        input: &PlayerInput,
+    ) -> Option<i32> {
+        if let Some(slot) = input.weapon.weapon_category {
+            return self.category_target(definitions, usize::from(slot));
+        }
+
+        let direction = if input.weapon.next_weapon {
+            1
+        } else if input.weapon.previous_weapon {
+            -1
+        } else {
+            return None;
+        };
+        let target = self.cycle_target(definitions, direction)?;
+
+        self.active_category = None;
+
+        Some(target)
+    }
+
+    /// Advances both reload countdown timers when active.
+    fn advance_reload_timers(
+        &mut self,
+        definitions: &GameplayDefinitions,
+        reload_ticking: bool,
+        animation_ticking: bool,
+    ) {
+        if reload_ticking {
+            self.reload.remaining_ticks -= 1;
+
+            if self.reload.remaining_ticks == 0 {
+                self.finish_reload(definitions);
+            }
+        }
+
+        if animation_ticking {
+            self.reload.animation_remaining_ticks -= 1;
+        }
+
+        if let Some(index) = self.active_index
+            && let Some(runtime) = self.weapons.get_mut(index)
+        {
+            runtime.tick(false, false);
+        }
+    }
+
+    /// Starts the non-skippable holster phase for one pending weapon.
+    fn begin_weapon_switch(&mut self, target_weapon_id: i32) {
+        if target_weapon_id == self.active_weapon_id().unwrap_or(-1) {
+            return;
+        }
+
+        self.weapon_switch.phase = WeaponSwitchPhase::Lowering { target_weapon_id };
+        self.weapon_switch.phase_elapsed_seconds = 0.0;
+    }
+
+    /// Advances the recovered holster/equip animation by real frame delta.
+    ///
+    /// Angles follow the recovered per-update angular steps at the same
+    /// 11-update phase duration, interpolated continuously for any frame rate.
+    pub(super) fn advance_weapon_switch_frame(&mut self, delta_seconds: f64) {
+        if !delta_seconds.is_finite() || delta_seconds <= 0.0 || !self.weapon_switch.active() {
+            return;
+        }
+
+        let mut remaining = delta_seconds as f32;
+
+        while remaining > 0.0 {
+            let phase_remaining =
+                VIEW_MODEL_SWITCH_PHASE_SECONDS - self.weapon_switch.phase_elapsed_seconds;
+
+            if remaining < phase_remaining {
+                self.weapon_switch.phase_elapsed_seconds += remaining;
+                self.update_weapon_switch_angles();
+                break;
+            }
+
+            remaining -= phase_remaining.max(0.0);
+            self.weapon_switch.phase_elapsed_seconds = VIEW_MODEL_SWITCH_PHASE_SECONDS;
+            self.update_weapon_switch_angles();
+            self.finish_weapon_switch_phase();
+
+            if !self.weapon_switch.active() {
+                break;
+            }
+        }
+    }
+
+    /// Samples lower/equip rotation angles from the current phase elapsed time.
+    fn update_weapon_switch_angles(&mut self) {
+        let elapsed = self.weapon_switch.phase_elapsed_seconds;
+
+        match self.weapon_switch.phase {
+            WeaponSwitchPhase::Ready => {}
+            WeaponSwitchPhase::Lowering { .. } => {
+                self.weapon_switch.aim_x_radians = step_aim_value(
+                    0.0,
+                    VIEW_MODEL_HOLSTER_X_RADIANS,
+                    VIEW_MODEL_HOLSTER_STEP_X * 30.0 * elapsed,
+                );
+                self.weapon_switch.aim_z_radians = step_aim_value(
+                    0.0,
+                    VIEW_MODEL_HOLSTER_Z_RADIANS,
+                    VIEW_MODEL_HOLSTER_STEP_Z * 30.0 * elapsed,
+                );
+            }
+            WeaponSwitchPhase::Equipping => {
+                self.weapon_switch.aim_x_radians = step_aim_value(
+                    VIEW_MODEL_HOLSTER_X_RADIANS,
+                    0.0,
+                    VIEW_MODEL_HOLSTER_STEP_X * 30.0 * elapsed,
+                );
+                self.weapon_switch.aim_z_radians = step_aim_value(
+                    VIEW_MODEL_HOLSTER_Z_RADIANS,
+                    0.0,
+                    VIEW_MODEL_HOLSTER_STEP_Z * 30.0 * elapsed,
+                );
+            }
+        }
+    }
+
+    /// Completes the current holster or equip phase and starts the next.
+    fn finish_weapon_switch_phase(&mut self) {
+        match self.weapon_switch.phase {
+            WeaponSwitchPhase::Ready => {}
+            WeaponSwitchPhase::Lowering { target_weapon_id } => {
+                self.weapon_switch.aim_x_radians = VIEW_MODEL_HOLSTER_X_RADIANS;
+                self.weapon_switch.aim_z_radians = VIEW_MODEL_HOLSTER_Z_RADIANS;
+                self.activate_weapon(target_weapon_id);
+                self.weapon_switch.phase = WeaponSwitchPhase::Equipping;
+                self.weapon_switch.phase_elapsed_seconds = 0.0;
+            }
+            WeaponSwitchPhase::Equipping => {
+                self.weapon_switch.aim_x_radians = 0.0;
+                self.weapon_switch.aim_z_radians = 0.0;
+                self.weapon_switch.phase = WeaponSwitchPhase::Ready;
+                self.weapon_switch.phase_elapsed_seconds = 0.0;
+            }
         }
     }
 
@@ -617,18 +816,6 @@ impl PlayerCombat {
         None
     }
 
-    /// Moves forward or backward through owned, selectable cycle entrants.
-    fn cycle_weapon(&mut self, definitions: &GameplayDefinitions, direction: i32) -> bool {
-        let Some(candidate) = self.cycle_target(definitions, direction) else {
-            return false;
-        };
-
-        self.activate_weapon(candidate);
-        self.active_category = None;
-
-        true
-    }
-
     /// Resolves one category selection target and advances the group cursor.
     fn category_target(&mut self, definitions: &GameplayDefinitions, group: usize) -> Option<i32> {
         let category = definitions.player.categories.get(group)?;
@@ -660,17 +847,6 @@ impl PlayerCombat {
             .set_cursor(group, (cursor + 1) % candidates.len());
 
         (Some(target) != self.active_weapon_id()).then_some(target)
-    }
-
-    /// Selects or cycles one owned weapon in an authored category group.
-    fn select_category(&mut self, definitions: &GameplayDefinitions, group: usize) -> bool {
-        let Some(target) = self.category_target(definitions, group) else {
-            return false;
-        };
-
-        self.activate_weapon(target);
-
-        true
     }
 
     /// Reports whether one weapon can be selected given its ammo state.
@@ -724,6 +900,20 @@ impl GameplaySession {
     #[must_use]
     pub fn player_animation_serial(&self) -> u64 {
         self.session_runtime.player_combat.fire_animation_serial()
+    }
+
+    /// Returns the current recovered view-model lowering rotation in radians.
+    ///
+    /// The pair holds the X and Z angles applied to the first-person hand and
+    /// weapon pose during the non-skippable holster/equip animation.
+    #[must_use]
+    pub fn player_view_model_rotation(&self) -> ViewModelRotation {
+        let state = self.session_runtime.player_combat.weapon_switch;
+
+        ViewModelRotation {
+            x_radians: state.aim_x_radians,
+            z_radians: state.aim_z_radians,
+        }
     }
 
     /// Grants reserve ammunition in unit-test sessions without a mission script.

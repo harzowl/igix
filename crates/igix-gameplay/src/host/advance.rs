@@ -115,6 +115,9 @@ impl GameplaySession {
 
             Ok(())
         })?;
+        self.session_runtime
+            .player_combat
+            .advance_weapon_switch_frame(delta);
         player.camera = self.session_camera.last_camera;
         tracing::trace_span!("player_grenades")
             .in_scope(|| self.advance_player_grenades(delta, world))?;

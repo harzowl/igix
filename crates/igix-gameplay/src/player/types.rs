@@ -411,3 +411,13 @@ pub struct PlayerFrame {
     /// Material-aware footstep and landing events emitted this tick.
     pub motion_events: Vec<PlayerMotionEvent>,
 }
+
+/// Recovered first-person view-model lowering rotation offsets in radians.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct ViewModelRotation {
+    /// X-axis rotation offset in radians.
+    pub x_radians: f32,
+
+    /// Z-axis rotation offset in radians.
+    pub z_radians: f32,
+}

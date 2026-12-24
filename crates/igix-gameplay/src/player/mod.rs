@@ -15,5 +15,5 @@ pub use fence::FenceHazard;
 pub use types::{
     CameraLeanOffset, CameraMode, CameraPose, InteractionEvent, InteractionTarget, PlayerFrame,
     PlayerHud, PlayerInput, PlayerMotionEvent, PlayerMotionEventKind, PlayerStance,
-    PlayerWeaponInput, StationaryGunView, WeaponHud, WorldVector,
+    PlayerWeaponInput, StationaryGunView, ViewModelRotation, WeaponHud, WorldVector,
 };
