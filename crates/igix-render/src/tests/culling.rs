@@ -5,7 +5,9 @@ use bevy::prelude::{App, Update, Visibility};
 use crate::camera::CameraSnapshot;
 use crate::dynamic::DynamicSectionLink;
 use crate::object_override::DynamicObjectOverrides;
-use crate::systems::{CameraTracking, ObjectCullBound, PresentationVariant, cull_model_objects};
+use crate::systems::{
+    BreakableVisual, CameraTracking, ObjectCullBound, PresentationVariant, cull_model_objects,
+};
 
 fn camera(position: Vec3, forward: Vec3) -> CameraSnapshot {
     CameraSnapshot {
@@ -46,6 +48,20 @@ fn culling_app() -> App {
     app.add_systems(Update, cull_model_objects);
 
     app
+}
+
+/// Spawns one culled entity with an explicit marker component.
+fn spawn_culled<T: bevy::ecs::component::Component>(
+    app: &mut App,
+    component: T,
+) -> bevy::prelude::Entity {
+    app.world_mut()
+        .spawn((
+            bound((0.0, 0.0, -10.0), 1.0),
+            Visibility::Visible,
+            component,
+        ))
+        .id()
 }
 
 /// Spawns one culled presentation variant entity for the supplied raw task.
@@ -110,24 +126,20 @@ fn disabled_container_task_hides_active_presentation_variant() {
 #[test]
 fn disabled_container_task_hides_dynamic_section_entity() {
     let mut app = culling_app();
-    let hidden = app
-        .world_mut()
-        .spawn((
-            bound((0.0, 0.0, -10.0), 1.0),
-            Visibility::Visible,
-            DynamicSectionLink {
-                position: crate::scene::data::DynamicPlacementPosition {
-                    placement_index: 0,
-                    raw_task_index: 3,
-                    is_root: true,
-                    local_center: Vec3::ZERO,
-                    local_radius: 1.0,
-                },
-                section_indices: vec![0],
-                copy_index: 0,
+    let hidden = spawn_culled(
+        &mut app,
+        DynamicSectionLink {
+            position: crate::scene::data::DynamicPlacementPosition {
+                placement_index: 0,
+                raw_task_index: 3,
+                is_root: true,
+                local_center: Vec3::ZERO,
+                local_radius: 1.0,
             },
-        ))
-        .id();
+            section_indices: vec![0],
+            copy_index: 0,
+        },
+    );
 
     app.world_mut()
         .resource_mut::<DynamicObjectOverrides>()
@@ -138,6 +150,25 @@ fn disabled_container_task_hides_dynamic_section_entity() {
         *app.world()
             .get::<Visibility>(hidden)
             .expect("dynamic hidden"),
+        Visibility::Hidden
+    );
+}
+
+#[test]
+fn inactive_breakable_visual_stays_hidden_even_when_visible_to_camera() {
+    let mut app = culling_app();
+    let hidden = spawn_culled(
+        &mut app,
+        BreakableVisual {
+            placement_index: 5,
+            active: false,
+        },
+    );
+
+    app.update();
+
+    assert_eq!(
+        *app.world().get::<Visibility>(hidden).expect("hidden"),
         Visibility::Hidden
     );
 }
